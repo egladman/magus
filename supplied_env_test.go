@@ -18,8 +18,8 @@ import (
 	queuetypes "github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -33,14 +33,14 @@ func TestSuppliedEnv(t *testing.T) { suite.Run(t, new(suppliedEnvSuite)) }
 
 func (s *suppliedEnvSuite) SetupTest() { s.dir = testkit.NewWorkspace(s.T()).Root() }
 
-func supplyScript(script string) map[string]spells.Command {
-	return map[string]spells.Command{"TOOL_ROOT": {Bin: "sh", Args: []string{"-c", script}}}
+func supplyScript(script string) map[string]spell.Command {
+	return map[string]spell.Command{"TOOL_ROOT": {Bin: "sh", Args: []string{"-c", script}}}
 }
 
 // step is ctx inside a run of a project binding "tool", which supplies env, and "other".
-func (s *suppliedEnvSuite) step(ctx context.Context, env map[string]spells.Command) context.Context {
-	return withEnvSupplier(testkit.WithEnvResolver(ctx), &types.Project{Path: "lib", Dir: s.dir, ResolvedSpells: []*spells.Spell{
-		spells.New("tool", spells.WithSuppliedEnv(env)), spells.New("other"),
+func (s *suppliedEnvSuite) step(ctx context.Context, env map[string]spell.Command) context.Context {
+	return withEnvSupplier(testkit.WithEnvResolver(ctx), &types.Project{Path: "lib", Dir: s.dir, ResolvedSpells: []*spell.Spell{
+		spell.New("tool", spell.WithSuppliedEnv(env)), spell.New("other"),
 	}})
 }
 
@@ -63,7 +63,7 @@ func (s *suppliedEnvSuite) TestReplacesAValueTheSandboxPassesThrough() {
 	policy := sandbox.BuildPolicy(sandbox.PolicyOptions{
 		Mode: types.SandboxModeBestEffort, Workspace: s.dir, TempDir: s.T().TempDir(),
 		Environ: []string{"PATH=" + os.Getenv("PATH"), "TOOL_ROOT=/wrong"},
-		Sandbox: spells.Sandbox{Env: spells.SandboxEnv{Passthrough: []string{"TOOL_ROOT"}}},
+		Sandbox: spell.Sandbox{Env: spell.SandboxEnv{Passthrough: []string{"TOOL_ROOT"}}},
 	})
 	ctx := s.step(sandbox.WithPolicy(s.T().Context(), policy), supplyScript(`echo "right, asked with [$TOOL_ROOT]"`))
 	s.Equal("right, asked with []", s.toolRoot(ctx, "tool"))
@@ -174,10 +174,10 @@ func (s *suppliedEnvSuite) TestTheQueuesProcessNeverSeesTheCommand() {
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = m.Close() })
 	bound := m.Get(".").ResolvedSpells
-	s.Require().Contains(slices.Collect(maps.Keys(spells.Sandboxes(bound))), "rooted")
+	s.Require().Contains(slices.Collect(maps.Keys(spell.Sandboxes(bound))), "rooted")
 	s.Require().NotEmpty(suppliedEnv(m.Get("."), "rooted"), "the command is there for the queue to see")
 
-	env := queue.HookEnv{Spells: spells.Sandboxes(bound)}
+	env := queue.HookEnv{Spells: spell.Sandboxes(bound)}
 	s.NotContains(fmt.Sprintf("%+v", env), "echo ran >> asked")
 	box := s.T().TempDir()
 	cand := queuetypes.Candidate{Commit: "c", Dir: s.dir, Home: filepath.Join(box, "home"), TempDir: filepath.Join(box, "tmp")}
@@ -218,7 +218,7 @@ func TestRoot(t *testing.T) {
 	}
 }
 `), 0o644))
-	ctx := s.step(s.T().Context(), map[string]spells.Command{"GOROOT": {Bin: "go", Args: []string{"env", "GOROOT"}}})
+	ctx := s.step(s.T().Context(), map[string]spell.Command{"GOROOT": {Bin: "go", Args: []string{"env", "GOROOT"}}})
 	test := func(ctx context.Context) (string, error) {
 		res, err := spawn.Exec(ctx, "go", []string{"test", "-count=1", "-trimpath", "./..."}, spawn.ExecOptions{Dir: s.dir, Capture: true, Quiet: true})
 		return res.Stdout, err

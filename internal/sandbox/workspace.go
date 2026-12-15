@@ -13,7 +13,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/sandbox/env"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
-	"github.com/egladman/magus/spells"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 

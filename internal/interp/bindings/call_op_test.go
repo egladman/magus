@@ -9,16 +9,16 @@ import (
 
 	"github.com/egladman/magus/internal/interp/bindings/gen/providerops"
 	"github.com/egladman/magus/libs/diagnostics"
-	"github.com/egladman/magus/spells"
-	"github.com/egladman/magus/spells/gen/spellstest"
+	"github.com/egladman/magus/libs/spell"
+	"github.com/egladman/magus/libs/spell/gen/spelltest"
 	"github.com/egladman/magus/types"
 )
 
 // buzzProvider is a provider spell backed by src, as an imported spell is, and registered
 // nowhere: a test hands it straight to the adapter under test.
-func buzzProvider(t *testing.T, src string) *spells.Spell {
+func buzzProvider(t *testing.T, src string) *spell.Spell {
 	t.Helper()
-	return spells.New("test-provider", spells.WithFuncSource(`import "magus/spell";
+	return spell.New("test-provider", spell.WithFuncSource(`import "magus/spell";
 `+src))
 }
 
@@ -32,7 +32,7 @@ export fun resolve_secret(target: Target, req: SecretRef) > Secret {
 		types.Target{Name: op.Name, Path: "/ws"}, types.SecretRef{Ref: "vault/token"})
 	require.NoError(t, err)
 	assert.True(t, exported)
-	assert.Equal(t, spells.Secret{Value: "resolve_secret@/ws:vault/token"}, got)
+	assert.Equal(t, spell.Secret{Value: "resolve_secret@/ws:vault/token"}, got)
 }
 
 // A missing export is a capability the provider lacks, not a failure: the caller says what
@@ -103,7 +103,7 @@ export fun resolve_secret(target: Target, req: SecretRef) > result\Result::<Secr
 }`)
 	got, _, err := CallOp(context.Background(), drv, providerops.ResolveSecret, types.Target{}, types.SecretRef{Ref: "token"})
 	require.NoError(t, err)
-	assert.Equal(t, spells.Secret{Value: "token"}, got)
+	assert.Equal(t, spell.Secret{Value: "token"}, got)
 }
 
 func TestCallOpRefusesAResultWithNeitherSide(t *testing.T) {
@@ -117,7 +117,7 @@ export fun resolve_secret(target: Target, req: SecretRef) > result\Result::<Secr
 }
 
 func TestCallOpRefusesADriverWithNoBuzzSource(t *testing.T) {
-	drv := spellstest.NewMockDriver(t)
+	drv := spelltest.NewMockDriver(t)
 	drv.EXPECT().Name().Return("go-driver")
 	_, _, err := CallOp(context.Background(), drv, providerops.CIEnabled, types.Target{}, types.Empty{})
 	require.Error(t, err)

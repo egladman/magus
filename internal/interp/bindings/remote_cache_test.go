@@ -26,9 +26,9 @@ import (
 	"github.com/egladman/magus/internal/proc/environ"
 	"github.com/egladman/magus/internal/sandbox"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
@@ -54,7 +54,7 @@ export fun resolve_secret(target: Target, req: SecretRef) > Secret { return Secr
 	got, exported, err := CallOp(context.Background(), drv, op, types.Target{Name: op.Name}, types.SecretRef{Ref: "there"})
 	require.NoError(t, err)
 	assert.True(t, exported)
-	assert.Equal(t, spells.Secret{Value: "yo there"}, got)
+	assert.Equal(t, spell.Secret{Value: "yo there"}, got)
 }
 
 // blobStore stands in for a remote cache provider: PUT /blob/<hash> stores a
@@ -209,7 +209,7 @@ func repositoryRoot(t *testing.T) string {
 
 func ghaBackend(t *testing.T) *spellRemoteBackend {
 	t.Helper()
-	path := filepath.Join(repositoryRoot(t), "spells", "github", "actions", "spell.buzz")
+	path := filepath.Join(repositoryRoot(t), "libs", "spell", "github", "actions", "spell.buzz")
 	// NOT t.Skipf. This skipped silently for who knows how long (the path carried an
 	// extra "magus" segment from before the repo was flattened), so the only coverage of
 	// magus's own GitHub Actions cache backend was dead, and read as passing.
@@ -278,13 +278,13 @@ func ghaRoundTrip(t *testing.T, emu *remotetest.GHA) {
 // and a PATH the step set reaches neither the provider nor its children.
 func TestGHACacheBackendReachesItsServiceWhileTheStepCannot(t *testing.T) {
 	store, ctx := ghaStore(t, remotetest.NewGHA())
-	spell, ok := store.drv.(*spells.Spell)
-	require.True(t, ok, "the github spell loads as a *spells.Spell")
+	driver, ok := store.drv.(*spell.Spell)
+	require.True(t, ok, "the github spell loads as a *spell.Spell")
 	p := sandbox.BuildPolicy(sandbox.PolicyOptions{
 		TempDir:   t.TempDir(),
 		Environ:   os.Environ(),
-		Spells:    spells.Sandboxes([]*spells.Spell{spell}),
-		Providers: []string{spell.Name()},
+		Spells:    spell.Sandboxes([]*spell.Spell{driver}),
+		Providers: []string{driver.Name()},
 	})
 	step := sandbox.WithStep(sandbox.WithPolicy(environ.With(ctx), p), nil, nil)
 
@@ -399,15 +399,15 @@ export final cname = build().charms[0];
 }
 
 func TestNewCommandRenderer(t *testing.T) {
-	targets := map[string]spells.Op{
-		"lint": {Command: spells.Command{Bin: "go", Args: []string{"tool", "golangci-lint", "run", "./..."}, Charms: map[string]spells.Charm{
-			"write": {Ops: []spells.PatchOp{{Op: "add", Path: "/3", Value: "--fix"}}},
-			"debug": {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
+	targets := map[string]spell.Op{
+		"lint": {Command: spell.Command{Bin: "go", Args: []string{"tool", "golangci-lint", "run", "./..."}, Charms: map[string]spell.Charm{
+			"write": {Ops: []spell.PatchOp{{Op: "add", Path: "/3", Value: "--fix"}}},
+			"debug": {Ops: []spell.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
 		}}},
-		"build": {Command: spells.Command{Bin: "go", Args: []string{"build"}}},
+		"build": {Command: spell.Command{Bin: "go", Args: []string{"build"}}},
 		"noop":  {}, // empty cmd
 	}
-	render := spells.New("test", spells.Options{Operations: targets}).RenderCommand
+	render := spell.New("test", spell.Options{Operations: targets}).RenderCommand
 
 	t.Run("base, no charms", func(t *testing.T) {
 		cmd, args, ok, err := render("lint", nil)
@@ -445,7 +445,7 @@ func TestNewCommandRenderer(t *testing.T) {
 		assert.Nil(t, args)
 	})
 	t.Run("explainer traces base then each charm with the bin prefixed", func(t *testing.T) {
-		command, ok := spells.New("test", spells.Options{Operations: targets}).Command("lint")
+		command, ok := spell.New("test", spell.Options{Operations: targets}).Command("lint")
 		require.True(t, ok)
 		steps, err := command.Explain([]string{"write", "debug"})
 		require.NoError(t, err)
@@ -453,13 +453,13 @@ func TestNewCommandRenderer(t *testing.T) {
 		assert.Empty(t, steps[0].Charm)
 		assert.Equal(t, []string{"go", "tool", "golangci-lint", "run", "./..."}, steps[0].Command)
 		assert.Equal(t, "debug", steps[1].Charm) // sorted: debug before write
-		assert.Equal(t, spells.CharmTraceStep{
+		assert.Equal(t, spell.CharmTraceStep{
 			Charm:   "write",
 			Command: []string{"go", "tool", "golangci-lint", "run", "--fix", "./...", "-v"},
 		}, steps[2])
 	})
 	t.Run("explainer: no active charms → base-only, still ok", func(t *testing.T) {
-		command, ok := spells.New("test", spells.Options{Operations: targets}).Command("lint")
+		command, ok := spell.New("test", spell.Options{Operations: targets}).Command("lint")
 		require.True(t, ok)
 		steps, err := command.Explain(nil)
 		require.NoError(t, err)
@@ -471,12 +471,12 @@ func TestNewCommandRenderer(t *testing.T) {
 		// An out-of-range index is valid in shape (passes ValidatePatch at load) but
 		// cannot apply to a 2-element argv; the renderer surfaces it (MGS6001 upstream)
 		// rather than dropping the command line.
-		oob := map[string]spells.Op{
-			"lint": {Command: spells.Command{Bin: "go", Args: []string{"run", "./..."}, Charms: map[string]spells.Charm{
-				"write": {Ops: []spells.PatchOp{{Op: "add", Path: "/9", Value: "--fix"}}},
+		oob := map[string]spell.Op{
+			"lint": {Command: spell.Command{Bin: "go", Args: []string{"run", "./..."}, Charms: map[string]spell.Charm{
+				"write": {Ops: []spell.PatchOp{{Op: "add", Path: "/9", Value: "--fix"}}},
 			}}},
 		}
-		_, _, ok, err := spells.New("test", spells.Options{Operations: oob}).RenderCommand("lint", []string{"write"})
+		_, _, ok, err := spell.New("test", spell.Options{Operations: oob}).RenderCommand("lint", []string{"write"})
 		assert.Error(t, err)
 		assert.False(t, ok)
 	})
@@ -485,10 +485,10 @@ func TestNewCommandRenderer(t *testing.T) {
 func TestResolveCharmArgs(t *testing.T) {
 	base := []string{"run", "./..."}
 	// write inserts --fix before ./... (index 1); debug/trace append at the end.
-	charmArgs := map[string]spells.Charm{
-		"write": {Ops: []spells.PatchOp{{Op: "add", Path: "/1", Value: "--fix"}}},
-		"debug": {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
-		"trace": {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "--trace"}}},
+	charmArgs := map[string]spell.Charm{
+		"write": {Ops: []spell.PatchOp{{Op: "add", Path: "/1", Value: "--fix"}}},
+		"debug": {Ops: []spell.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
+		"trace": {Ops: []spell.PatchOp{{Op: "add", Path: "/-", Value: "--trace"}}},
 	}
 	with := func(names ...string) context.Context {
 		return types.WithCharms(context.Background(), names)
@@ -551,7 +551,7 @@ func TestDedupStrings(t *testing.T) {
 
 func s3Backend(t *testing.T) *spellRemoteBackend {
 	t.Helper()
-	path := filepath.Join(repositoryRoot(t), "spells", "aws", "s3-cache", "spell.buzz")
+	path := filepath.Join(repositoryRoot(t), "libs", "spell", "aws", "s3-cache", "spell.buzz")
 	// NOT t.Skipf, for the reason ghaBackend gives: this path went stale with the repo
 	// flattening and every S3 test skipped silently until the tier rework found it.
 	require.FileExists(t, path, "s3 spell missing; this test must run, not skip")

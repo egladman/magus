@@ -14,7 +14,7 @@ import (
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/review"
 	"github.com/egladman/magus/libs/safetyscissors/job"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	difftypes "github.com/egladman/magus/types/diff"
 )
 
@@ -219,9 +219,9 @@ func totalHunks(files []changeset.FileHunks) int {
 
 func (t *diffTool) Name() string { return hint.ToolDiff.String() }
 
-func (t *diffTool) Invoke(ctx context.Context, req spells.InvokeRequest) (spells.InvokeResponse, error) {
+func (t *diffTool) Invoke(ctx context.Context, req spell.InvokeRequest) (spell.InvokeResponse, error) {
 	if t.sessions == nil || t.workspaceRoot == "" {
-		return spells.InvokeResponse{}, errors.New("mcp: review sessions are unavailable (no workspace)")
+		return spell.InvokeResponse{}, errors.New("mcp: review sessions are unavailable (no workspace)")
 	}
 	op := strings.TrimSpace(paramString(req.Params, "op", "state"))
 
@@ -230,9 +230,9 @@ func (t *diffTool) Invoke(ctx context.Context, req spells.InvokeRequest) (spells
 	if op == "thread" {
 		rec, terr := t.thread(ctx, strings.TrimSpace(paramString(req.Params, "thread", "")))
 		if terr != nil {
-			return spells.InvokeResponse{}, terr
+			return spell.InvokeResponse{}, terr
 		}
-		return spells.InvokeResponse{Data: rec}, nil
+		return spell.InvokeResponse{Data: rec}, nil
 	}
 
 	// Every op but `state` needs an attached session, and attaching is the HUMAN's act: the
@@ -240,7 +240,7 @@ func (t *diffTool) Invoke(ctx context.Context, req spells.InvokeRequest) (spells
 	// starting a review nobody asked for and then talking into it.
 	sess := t.sessions.Get(t.workspaceRoot)
 	if sess == nil {
-		return spells.InvokeResponse{}, errors.New(
+		return spell.InvokeResponse{}, errors.New(
 			"mcp: no diff session is open: a session attaches when the console's Diff app " +
 				"is opened (GET /api/v1/diff), plain `magus diff` does not attach one, and this tool " +
 				"joins the session the console started")
@@ -253,19 +253,19 @@ func (t *diffTool) Invoke(ctx context.Context, req spells.InvokeRequest) (spells
 		projection := strings.TrimSpace(paramString(req.Params, "projection", "full"))
 		st, serr := t.state(ctx, sess, wantsThreads(projection))
 		if serr != nil {
-			return spells.InvokeResponse{}, serr
+			return spell.InvokeResponse{}, serr
 		}
 		data, perr := projectDiffState(st, projection)
 		if perr != nil {
-			return spells.InvokeResponse{}, perr
+			return spell.InvokeResponse{}, perr
 		}
-		return spells.InvokeResponse{Data: data}, nil
+		return spell.InvokeResponse{Data: data}, nil
 
 	case "comment":
 		body := strings.TrimSpace(paramString(req.Params, "body", ""))
 		path := strings.TrimSpace(paramString(req.Params, "path", ""))
 		if body == "" || path == "" {
-			return spells.InvokeResponse{}, errors.New("mcp: comment needs path and body")
+			return spell.InvokeResponse{}, errors.New("mcp: comment needs path and body")
 		}
 		// agent_name is recorded here as well as on suggest, because the tool documents it
 		// without an op qualifier. Reading it only on suggest would have a comment silently
@@ -274,7 +274,7 @@ func (t *diffTool) Invoke(ctx context.Context, req spells.InvokeRequest) (spells
 		// nothing branches on it, and it can never override the transport-stamped author below.
 		hunk := int(paramFloat(req.Params, "hunk", -1))
 		if verr := t.validateAnchor(ctx, path, hunk); verr != nil {
-			return spells.InvokeResponse{}, verr
+			return spell.InvokeResponse{}, verr
 		}
 		// The MCP client's name is recorded once, as the origin's Host the call's ctx carries;
 		// agent_name stays the separate label the caller chose.
@@ -291,7 +291,7 @@ func (t *diffTool) Invoke(ctx context.Context, req spells.InvokeRequest) (spells
 		if p := observability.FromContext(ctx); p != nil {
 			p.RecordReviewRemark(ctx, string(difftypes.AuthorAgent))
 		}
-		return spells.InvokeResponse{Data: out}, nil
+		return spell.InvokeResponse{Data: out}, nil
 
 	case "suggest":
 		path := strings.TrimSpace(paramString(req.Params, "path", ""))
@@ -299,11 +299,11 @@ func (t *diffTool) Invoke(ctx context.Context, req spells.InvokeRequest) (spells
 		if path == "" || reason == "" {
 			// The reason is required because the suggestion is an INTERRUPTION, and one that
 			// cannot say why it earned the reader's attention should not have been made.
-			return spells.InvokeResponse{}, errors.New("mcp: suggest needs path and reason")
+			return spell.InvokeResponse{}, errors.New("mcp: suggest needs path and reason")
 		}
 		hunk := int(paramFloat(req.Params, "hunk", -1))
 		if verr := t.validateAnchor(ctx, path, hunk); verr != nil {
-			return spells.InvokeResponse{}, verr
+			return spell.InvokeResponse{}, verr
 		}
 		out := t.sessions.Suggest(t.workspaceRoot, difftypes.Suggestion{
 			Path:      path,
@@ -311,14 +311,14 @@ func (t *diffTool) Invoke(ctx context.Context, req spells.InvokeRequest) (spells
 			Reason:    reason,
 			AgentName: strings.TrimSpace(paramString(req.Params, "agent_name", "")),
 		})
-		return spells.InvokeResponse{Data: out}, nil
+		return spell.InvokeResponse{Data: out}, nil
 
 	case "resolve":
 		id := strings.TrimSpace(paramString(req.Params, "id", ""))
 		if id == "" {
-			return spells.InvokeResponse{}, errors.New("mcp: resolve needs id")
+			return spell.InvokeResponse{}, errors.New("mcp: resolve needs id")
 		}
-		return spells.InvokeResponse{Data: t.sessions.ResolveComment(t.workspaceRoot, id, true)}, nil
+		return spell.InvokeResponse{Data: t.sessions.ResolveComment(t.workspaceRoot, id, true)}, nil
 
 	case "outline":
 		// An outline is NOT a reply: it is a few short topics shown to the person, who types
@@ -326,15 +326,15 @@ func (t *diffTool) Invoke(ctx context.Context, req spells.InvokeRequest) (spells
 		// of the same thread replaces the first, so sending one twice is the same as once.
 		thread := strings.TrimSpace(paramString(req.Params, "thread", ""))
 		if thread == "" {
-			return spells.InvokeResponse{}, errors.New("mcp: outline needs thread, the id of a thread's top-level comment")
+			return spell.InvokeResponse{}, errors.New("mcp: outline needs thread, the id of a thread's top-level comment")
 		}
 		topics, perr := paramStrings(req.Params, "topics")
 		if perr != nil {
-			return spells.InvokeResponse{}, perr
+			return spell.InvokeResponse{}, perr
 		}
 		threadID, rerr := t.threadID(ctx, thread)
 		if rerr != nil {
-			return spells.InvokeResponse{}, rerr
+			return spell.InvokeResponse{}, rerr
 		}
 		// SetOutline is where an outline is validated, once, so no transport can hold one it
 		// would refuse.
@@ -344,12 +344,12 @@ func (t *diffTool) Invoke(ctx context.Context, req spells.InvokeRequest) (spells
 			AgentName: paramString(req.Params, "agent_name", ""),
 		})
 		if oerr != nil {
-			return spells.InvokeResponse{}, fmt.Errorf("mcp: outline: %w", oerr)
+			return spell.InvokeResponse{}, fmt.Errorf("mcp: outline: %w", oerr)
 		}
-		return spells.InvokeResponse{Data: out}, nil
+		return spell.InvokeResponse{Data: out}, nil
 
 	default:
-		return spells.InvokeResponse{}, fmt.Errorf("mcp: unknown op %s (one of: state, thread, comment, suggest, resolve, outline)", op)
+		return spell.InvokeResponse{}, fmt.Errorf("mcp: unknown op %s (one of: state, thread, comment, suggest, resolve, outline)", op)
 	}
 }
 
@@ -513,4 +513,4 @@ func changedPaths(files []changeset.FileHunks) []string {
 	return out
 }
 
-var _ spells.Driver = (*diffTool)(nil)
+var _ spell.Driver = (*diffTool)(nil)

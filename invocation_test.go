@@ -12,9 +12,9 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -105,8 +105,8 @@ func TestAttributeRunKeepsAnIdentityItWasGiven(t *testing.T) {
 func TestLibraryRunStampsTheIdentityTheWorkReads(t *testing.T) {
 	var invoked context.Context
 	spellName := register.Spell(t, "zzz-invocation-identity-spell",
-		spells.WithTargets("build"),
-		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
+		spell.WithTargets("build"),
+		spell.WithInvoker(func(ctx context.Context, _ spell.InvokeRequest) (any, error) {
 			invoked = ctx
 			return nil, nil
 		}),

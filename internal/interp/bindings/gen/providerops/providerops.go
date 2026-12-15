@@ -8,7 +8,7 @@ import (
 	"github.com/egladman/magus/internal/interp/bindings/gen/decode"
 	queuetypes "github.com/egladman/magus/internal/queue/types"
 	vm "github.com/egladman/magus/libs/gopherbuzz/vm"
-	"github.com/egladman/magus/spells"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	difftypes "github.com/egladman/magus/types/diff"
 )

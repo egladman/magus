@@ -8,7 +8,7 @@ import (
 	"context"
 
 	"github.com/egladman/magus/internal/service"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -40,7 +40,7 @@ func (_m *MockRunner) EXPECT() *MockRunner_Expecter {
 }
 
 // Start provides a mock function for the type MockRunner
-func (_mock *MockRunner) Start(ctx context.Context, s spells.Service) (service.Handle, error) {
+func (_mock *MockRunner) Start(ctx context.Context, s spell.Service) (service.Handle, error) {
 	ret := _mock.Called(ctx, s)
 
 	if len(ret) == 0 {
@@ -49,17 +49,17 @@ func (_mock *MockRunner) Start(ctx context.Context, s spells.Service) (service.H
 
 	var r0 service.Handle
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, spells.Service) (service.Handle, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, spell.Service) (service.Handle, error)); ok {
 		return returnFunc(ctx, s)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, spells.Service) service.Handle); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, spell.Service) service.Handle); ok {
 		r0 = returnFunc(ctx, s)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(service.Handle)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, spells.Service) error); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, spell.Service) error); ok {
 		r1 = returnFunc(ctx, s)
 	} else {
 		r1 = ret.Error(1)
@@ -74,20 +74,20 @@ type MockRunner_Start_Call struct {
 
 // Start is a helper method to define mock.On call
 //   - ctx context.Context
-//   - s spells.Service
+//   - s spell.Service
 func (_e *MockRunner_Expecter) Start(ctx interface{}, s interface{}) *MockRunner_Start_Call {
 	return &MockRunner_Start_Call{Call: _e.mock.On("Start", ctx, s)}
 }
 
-func (_c *MockRunner_Start_Call) Run(run func(ctx context.Context, s spells.Service)) *MockRunner_Start_Call {
+func (_c *MockRunner_Start_Call) Run(run func(ctx context.Context, s spell.Service)) *MockRunner_Start_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 spells.Service
+		var arg1 spell.Service
 		if args[1] != nil {
-			arg1 = args[1].(spells.Service)
+			arg1 = args[1].(spell.Service)
 		}
 		run(
 			arg0,
@@ -102,7 +102,7 @@ func (_c *MockRunner_Start_Call) Return(handle service.Handle, err error) *MockR
 	return _c
 }
 
-func (_c *MockRunner_Start_Call) RunAndReturn(run func(ctx context.Context, s spells.Service) (service.Handle, error)) *MockRunner_Start_Call {
+func (_c *MockRunner_Start_Call) RunAndReturn(run func(ctx context.Context, s spell.Service) (service.Handle, error)) *MockRunner_Start_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/vcs"
 )
 
@@ -22,7 +22,7 @@ import (
 //
 // A lockfile the spell declares no install for is an error. Running some other
 // manager's command against it would rewrite or ignore it.
-func ResolveInstall(spec *spells.InstallSpec, projectDir, stopDir string) (choice spells.InstallChoice, found bool, err error) {
+func ResolveInstall(spec *spell.InstallSpec, projectDir, stopDir string) (choice spell.InstallChoice, found bool, err error) {
 	if spec == nil {
 		return choice, false, nil
 	}
@@ -44,7 +44,7 @@ func ResolveInstall(spec *spells.InstallSpec, projectDir, stopDir string) (choic
 				if !ok {
 					return choice, false, fmt.Errorf("spell %q declares no install for %s, install it with its own package manager", spec.Spell, path)
 				}
-				return spells.InstallChoice{Manifest: manifest, Lock: path, Install: in}, true, nil
+				return spell.InstallChoice{Manifest: manifest, Lock: path, Install: in}, true, nil
 			}
 			if dir == stopDir || filepath.Dir(dir) == dir {
 				break
@@ -82,7 +82,7 @@ const seedLockSuffix = ".lock"
 // caller to report, and the install runs either way. It never writes over an existing
 // directory, and a clone becomes visible only by an exclusive rename, so an
 // interrupted seed never leaves a partial tree where the package manager would trust it.
-func SeedInstall(ctx context.Context, choice spells.InstallChoice, projectDir string) (from string, found bool, err error) {
+func SeedInstall(ctx context.Context, choice spell.InstallChoice, projectDir string) (from string, found bool, err error) {
 	in := choice.Install
 	if !in.Relocatable || in.Dir == "" || !cloneSupported {
 		return "", false, nil

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,7 +18,7 @@ func TestJournalRecordForget(t *testing.T) {
 	j, err := NewJournal(dir)
 	require.NoError(t, err)
 
-	j.record("abc", spells.Command{Bin: "true"})
+	j.record("abc", spell.Command{Bin: "true"})
 	_, err = os.Stat(j.path("abc"))
 	require.NoError(t, err, "record wrote a file")
 
@@ -33,17 +33,17 @@ func TestJournalRecordForget(t *testing.T) {
 func TestJournalRecordReplacesByRename(t *testing.T) {
 	j, err := NewJournal(t.TempDir())
 	require.NoError(t, err)
-	j.record("svc", spells.Command{Bin: "true"})
+	j.record("svc", spell.Command{Bin: "true"})
 	before, err := os.Stat(j.path("svc"))
 	require.NoError(t, err)
 
-	j.record("svc", spells.Command{Bin: "false"})
+	j.record("svc", spell.Command{Bin: "false"})
 	after, err := os.Stat(j.path("svc"))
 	require.NoError(t, err)
 	assert.False(t, os.SameFile(before, after), "the record was rewritten in place")
 	e, ok := readEntry(j.path("svc"))
 	require.True(t, ok)
-	assert.Equal(t, journalEntry{Key: "svc", Stop: spells.Command{Bin: "false"}}, e)
+	assert.Equal(t, journalEntry{Key: "svc", Stop: spell.Command{Bin: "false"}}, e)
 }
 
 // TestJournalRecordsAnyKey pins that a real registry key, which carries the workspace
@@ -57,7 +57,7 @@ func TestJournalRecordsAnyKey(t *testing.T) {
 	require.NoError(t, err)
 	sentinel := filepath.Join(t.TempDir(), "stopped")
 
-	j.record("/work/space\x00abc123", spells.Command{Bin: "sh", Args: []string{"-c", "touch " + sentinel}})
+	j.record("/work/space\x00abc123", spell.Command{Bin: "sh", Args: []string{"-c", "touch " + sentinel}})
 	assert.Equal(t, SweepResult{Reaped: 1}, j.Sweep(context.Background()))
 	assert.FileExists(t, sentinel)
 }
@@ -73,8 +73,8 @@ func TestJournalSweepRunsStopCommands(t *testing.T) {
 	sentinel := filepath.Join(t.TempDir(), "stopped")
 	// A record whose stop command has an observable effect, as if left by a crashed
 	// broker; and one with no stop command (unreapable).
-	j.record("svc1", spells.Command{Bin: "sh", Args: []string{"-c", "touch " + sentinel}})
-	j.record("svc2", spells.Command{})
+	j.record("svc1", spell.Command{Bin: "sh", Args: []string{"-c", "touch " + sentinel}})
+	j.record("svc2", spell.Command{})
 
 	res := j.Sweep(context.Background())
 	assert.Equal(t, SweepResult{Reaped: 1, Unreapable: 1}, res)
@@ -88,7 +88,7 @@ func TestJournalSweepRunsStopCommands(t *testing.T) {
 
 func TestJournalNilSafe(t *testing.T) {
 	var j *Journal
-	j.record("k", spells.Command{Bin: "true"}) // must not panic
+	j.record("k", spell.Command{Bin: "true"}) // must not panic
 	j.forget("k")
 	assert.Equal(t, SweepResult{}, j.Sweep(context.Background()))
 }
@@ -99,9 +99,9 @@ func TestRegistryRecordsAndForgetsWithJournal(t *testing.T) {
 	require.NoError(t, err)
 	r := New(&countingRunner{}, 0, WithJournal(j)) // idle 0: Release stops immediately
 
-	svc := spells.Service{
-		Command: spells.Command{Bin: "docker", Args: []string{"run", "postgres:15"}},
-		Stop:    spells.Command{Bin: "docker", Args: []string{"stop", "pg"}},
+	svc := spell.Service{
+		Command: spell.Command{Bin: "docker", Args: []string{"run", "postgres:15"}},
+		Stop:    spell.Command{Bin: "docker", Args: []string{"stop", "pg"}},
 	}
 	_, err = r.Acquire(context.Background(), "pg", svc)
 	require.NoError(t, err)
@@ -122,10 +122,10 @@ func TestRegistryJournalsOnlyOwnedServices(t *testing.T) {
 	require.NoError(t, err)
 	r := New(&countingRunner{adopt: true}, time.Hour, WithJournal(j))
 
-	svc := spells.Service{
-		Start:     spells.Command{Bin: "podman", Args: []string{"machine", "start"}},
-		Readiness: spells.Command{Bin: "podman", Args: []string{"info"}},
-		Stop:      spells.Command{Bin: "podman", Args: []string{"machine", "stop"}},
+	svc := spell.Service{
+		Start:     spell.Command{Bin: "podman", Args: []string{"machine", "start"}},
+		Readiness: spell.Command{Bin: "podman", Args: []string{"info"}},
+		Stop:      spell.Command{Bin: "podman", Args: []string{"machine", "stop"}},
 	}
 	h, err := r.Acquire(context.Background(), "machine", svc)
 	require.NoError(t, err)

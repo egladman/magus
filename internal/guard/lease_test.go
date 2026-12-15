@@ -28,8 +28,8 @@ import (
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -858,7 +858,7 @@ func TestWorkerCheckOnlyLetsASliceOfTheCheckRun(t *testing.T) {
 	install := ""
 	for _, s := range spellCatalog() {
 		for _, name := range s.Targets() {
-			if op, _ := s.Op(name); op.Kind == spells.OpKindInstall && install == "" {
+			if op, _ := s.Op(name); op.Kind == spell.OpKindInstall && install == "" {
 				install = fmt.Sprintf("%s::%s", s.Name(), name)
 			}
 		}
@@ -4317,12 +4317,12 @@ func (s *workerCheckReadsSuite) TestABuildWithNoWorkspaceRuleIsRefused() {
 // declares testScope, and runs lint and a test target invoking go-test in its ci chain.
 func moduleWorkspace(t *testing.T) Dependencies {
 	t.Helper()
-	goSpell := spells.New("go", spells.WithTargets("go-test", "go-fmt"), spells.Options{Operations: map[string]spells.Op{
-		"go-test": {Command: spells.Command{TestScope: []string{"./{dir}"}}}, "go-fmt": {},
-	}}, spells.WithLanguageExtensions([]string{".go"}))
+	goSpell := spell.New("go", spell.WithTargets("go-test", "go-fmt"), spell.Options{Operations: map[string]spell.Op{
+		"go-test": {Command: spell.Command{TestScope: []string{"./{dir}"}}}, "go-fmt": {},
+	}}, spell.WithLanguageExtensions([]string{".go"}))
 	module := func(path string) *types.Project {
 		return &types.Project{
-			Path: path, ResolvedSpells: []*spells.Spell{goSpell}, MagusfileTargets: []string{"ci", "lint", "test", "format"},
+			Path: path, ResolvedSpells: []*spell.Spell{goSpell}, MagusfileTargets: []string{"ci", "lint", "test", "format"},
 			TargetChains:   map[string][]types.ChainStep{"ci": {{Target: "lint"}, {Target: "test"}, {Target: "format"}}},
 			TargetSpellOps: map[string][]types.TargetSpellUse{"test": {{Spell: "go", Ops: []string{"go-test"}}}},
 		}

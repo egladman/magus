@@ -13,8 +13,8 @@ import (
 	"github.com/egladman/magus/internal/changeset"
 	"github.com/egladman/magus/internal/interp/bindings"
 	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 )
 
 const agentPatch = `diff --git a/a.go b/a.go
@@ -76,9 +76,9 @@ func diffToolOver(t *testing.T, patch string, src workspaceSource) *diffTool {
 	return &diffTool{sessions: store, workspaceRoot: "/w", src: src}
 }
 
-func invoke(t *testing.T, tool *diffTool, params map[string]any) (spells.InvokeResponse, error) {
+func invoke(t *testing.T, tool *diffTool, params map[string]any) (spell.InvokeResponse, error) {
 	t.Helper()
-	return tool.Invoke(context.Background(), spells.InvokeRequest{Params: params})
+	return tool.Invoke(context.Background(), spell.InvokeRequest{Params: params})
 }
 
 // What makes every other capability usable: comment and suggest take a 0-based hunk index,

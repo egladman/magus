@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -105,13 +105,13 @@ func TestImportProbesNotSpellMissesOnAFileChangedSinceTheMark(t *testing.T) {
 
 func TestImportProbesSpellAtIsPerLoadOrRunAndAbsolute(t *testing.T) {
 	var none *ImportProbes
-	none.RecordSpellAt("/s/spell.buzz", "/w", "src", spells.Descriptor{Name: "s"})
+	none.RecordSpellAt("/s/spell.buzz", "/w", "src", spell.Descriptor{Name: "s"})
 	_, _, known := none.SpellAt("/s/spell.buzz", "/w", "src")
 	assert.False(t, known)
 
 	ctx, seal := WithImportProbes(t.Context())
 	probes := ImportProbesFromContext(ctx)
-	spec := spells.Descriptor{Name: "s"}
+	spec := spell.Descriptor{Name: "s"}
 	probes.RecordSpellAt("/s/spell.buzz", "/w", "src", spec)
 	probes.RecordSpellAt(filepath.Join("rel", "spell.buzz"), "/w", "src", spec)
 
@@ -131,7 +131,7 @@ func TestImportProbesSpellAtMissesOnOtherBytesOrDirectory(t *testing.T) {
 	ctx, seal := WithImportProbes(t.Context())
 	defer seal()
 	probes := ImportProbesFromContext(ctx)
-	probes.RecordSpellAt("/s/spell.buzz", "/a", "v1", spells.Descriptor{Name: "s"})
+	probes.RecordSpellAt("/s/spell.buzz", "/a", "v1", spell.Descriptor{Name: "s"})
 
 	_, _, sameBytes := probes.SpellAt("/s/spell.buzz", "/a", "v1")
 	_, _, otherBytes := probes.SpellAt("/s/spell.buzz", "/a", "v2")

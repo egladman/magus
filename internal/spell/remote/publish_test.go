@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/egladman/magus/internal/spell"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -89,7 +89,7 @@ func TestEjectShippedMatchesBuildShipped(t *testing.T) {
 func TestABuildOfAShippedCheckoutMatchesBuildShipped(t *testing.T) {
 	r := testkit.NewRepository(t, map[string]string{"magus.yaml": ""})
 	dir := r.Path("spells", "golang")
-	require.NoError(t, os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "..", "spells", "golang"))))
+	require.NoError(t, os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "..", "libs", "spell", "golang"))))
 	r.Git("remote", "add", "origin", "https://github.com/egladman/magus.git")
 	r.Commit("the go spell", nil)
 

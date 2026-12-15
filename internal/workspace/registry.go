@@ -13,8 +13,8 @@ import (
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 

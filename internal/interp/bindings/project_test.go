@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,13 +19,13 @@ import (
 // no target, declaration or index almost always lost its mgs_listTargets.
 func TestContributesNothing(t *testing.T) {
 	for name, tc := range map[string]struct {
-		spell *spells.Spell
+		spell *spell.Spell
 		want  bool
 	}{
-		"nothing":        {spells.New("empty"), true},
-		"targets":        {spells.New("go", spells.WithTargets("go-build")), false},
-		"declarations":   {spells.New("magusfile", spells.WithDeclarationFiles("magusfile.buzz")), false},
-		"a symbol index": {spells.New("buzz", spells.WithSymbolIndexer(&spells.SymbolIndexer{})), false},
+		"nothing":        {spell.New("empty"), true},
+		"targets":        {spell.New("go", spell.WithTargets("go-build")), false},
+		"declarations":   {spell.New("magusfile", spell.WithDeclarationFiles("magusfile.buzz")), false},
+		"a symbol index": {spell.New("buzz", spell.WithSymbolIndexer(&spell.SymbolIndexer{})), false},
 	} {
 		assert.Equal(t, tc.want, contributesNothing(tc.spell), name)
 	}
@@ -168,9 +168,9 @@ func TestParseBuzzProjectOpts_TargetSandbox(t *testing.T) {
 	pol.MapSet("sandbox", sb)
 
 	p := applyOptions(t, targetsOptions("test", pol))
-	assert.Equal(t, &spells.Sandbox{
-		Allow: []spells.SandboxAllow{{Env: "FIXTURES", Base: "xdgData", Path: "fixtures", Mode: spells.SandboxAccessRW}},
-		Env:   spells.SandboxEnv{Passthrough: []string{"FIXTURES"}},
+	assert.Equal(t, &spell.Sandbox{
+		Allow: []spell.SandboxAllow{{Env: "FIXTURES", Base: "xdgData", Path: "fixtures", Mode: spell.SandboxAccessRW}},
+		Env:   spell.SandboxEnv{Passthrough: []string{"FIXTURES"}},
 	}, p.TargetPolicies["test"].Sandbox)
 }
 
@@ -568,12 +568,12 @@ func TestParseBuzzProjectOpts_EveryToolBoundKeyAccepted(t *testing.T) {
 func TestParseBuzzProjectOpts_Tools(t *testing.T) {
 	t.Run("both bounds decode", func(t *testing.T) {
 		p := applyOptions(t, toolsOptions("node", map[string]string{"min": "22", "below": "25"}))
-		assert.Equal(t, spells.VersionBounds{Min: "22", Below: "25"}, p.ToolBounds["node"])
+		assert.Equal(t, spell.VersionBounds{Min: "22", Below: "25"}, p.ToolBounds["node"])
 	})
 
 	t.Run("a ceiling alone is enough", func(t *testing.T) {
 		p := applyOptions(t, toolsOptions("node", map[string]string{"below": "25"}))
-		assert.Equal(t, spells.VersionBounds{Below: "25"}, p.ToolBounds["node"])
+		assert.Equal(t, spell.VersionBounds{Below: "25"}, p.ToolBounds["node"])
 	})
 
 	// A bound that is not a version must fail at LOAD. Letting it through would make

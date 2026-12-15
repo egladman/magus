@@ -27,7 +27,7 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/oci"
 	"github.com/egladman/magus/libs/secrets"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -602,7 +602,7 @@ func TestResolveAuthenticatesAPrivatePull(t *testing.T) {
 // digest a release publishes.
 func TestShippedMatchesBuild(t *testing.T) {
 	var dirs []string
-	require.NoError(t, fs.WalkDir(spells.Shipped(), ".", func(p string, d fs.DirEntry, err error) error {
+	require.NoError(t, fs.WalkDir(spell.Shipped(), ".", func(p string, d fs.DirEntry, err error) error {
 		if dir, ok := strings.CutSuffix(p, "/spell.buzz"); ok && err == nil {
 			dirs = append(dirs, dir)
 		}
@@ -612,7 +612,7 @@ func TestShippedMatchesBuild(t *testing.T) {
 	for _, dir := range dirs {
 		ref, shipped, err := Shipped(dir, dir)
 		require.NoError(t, err, dir)
-		built, err := Build(t.Context(), filepath.Join("..", "..", "..", "spells", dir), allTracked{}, ShippedProvenance(dir))
+		built, err := Build(t.Context(), filepath.Join("..", "..", "..", "libs", "spell", dir), allTracked{}, ShippedProvenance(dir))
 		require.NoError(t, err, dir)
 		assert.Equal(t, built, shipped, dir)
 		m, err := built.Manifest()
@@ -634,7 +634,7 @@ func TestEjectReadsBackAsItsOrigin(t *testing.T) {
 	assert.Equal(t, want, ref)
 
 	for _, name := range []string{"spell.buzz", "gomod.buzz"} {
-		embedded, err := fs.ReadFile(spells.Shipped(), "golang/"+name)
+		embedded, err := fs.ReadFile(spell.Shipped(), "golang/"+name)
 		require.NoError(t, err)
 		got, err := os.ReadFile(filepath.Join(dst, name))
 		require.NoError(t, err)
@@ -679,7 +679,7 @@ func TestReadFork(t *testing.T) {
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "extra.buzz"), nil, 0o644))
 		}, Fork{Origin: shipped, Shipped: shipped, Edited: true}},
 		{"no stamp", func(t *testing.T, dir string) {
-			body, err := fs.ReadFile(spells.Shipped(), "golang/spell.buzz")
+			body, err := fs.ReadFile(spell.Shipped(), "golang/spell.buzz")
 			require.NoError(t, err)
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "spell.buzz"), body, 0o644))
 		}, Fork{Shipped: shipped}},

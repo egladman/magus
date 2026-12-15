@@ -8,7 +8,7 @@ import (
 	"github.com/egladman/magus/internal/handler/mcp/origin"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interp/mcpclient"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -21,10 +21,10 @@ type clientTool struct {
 
 func (t *clientTool) Name() string { return hint.ToolClient.String() }
 
-func (t *clientTool) Invoke(ctx context.Context, call spells.InvokeRequest) (spells.InvokeResponse, error) {
+func (t *clientTool) Invoke(ctx context.Context, call spell.InvokeRequest) (spell.InvokeResponse, error) {
 	req, err := t.request(call.Params)
 	if err != nil {
-		return spells.InvokeResponse{}, err
+		return spell.InvokeResponse{}, err
 	}
 	w := worker{
 		tool:          hint.ToolClient,
@@ -41,9 +41,9 @@ func (t *clientTool) Invoke(ctx context.Context, call spells.InvokeRequest) (spe
 	}
 	result, err := runWorker[mcpclient.Result](ctx, w, req)
 	if err != nil {
-		return spells.InvokeResponse{}, err
+		return spell.InvokeResponse{}, err
 	}
-	return spells.InvokeResponse{Data: result}, nil
+	return spell.InvokeResponse{Data: result}, nil
 }
 
 // clientWorkerEnv is the forked worker's confinement plus the caller's identity.
@@ -73,4 +73,4 @@ func (t *clientTool) request(params map[string]any) (mcpclient.Request, error) {
 	return mcpclient.Request{Script: script, Args: args}, nil
 }
 
-var _ spells.Driver = (*clientTool)(nil)
+var _ spell.Driver = (*clientTool)(nil)

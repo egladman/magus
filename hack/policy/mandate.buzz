@@ -35,7 +35,7 @@ export final loopLimit = 3;
 
 // reservedPaths are the workspace paths the root and its workers do not write under a
 // mandate: decisions, design pages, and hook and permission config.
-final reservedPaths = ["docs/decisions/", "docs/design/", ".claude/", ".codex/", "hack/policy/", "spells/harness/", "magus.yaml"];
+final reservedPaths = ["docs/decisions/", "docs/design/", ".claude/", ".codex/", "hack/policy/", "libs/spell/harness/", "magus.yaml"];
 
 // Mandate is one line of the mandate file: an issue, or a revoke.
 export object Mandate {

@@ -3,7 +3,7 @@ package doctor
 import (
 	"testing"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/check"
 	"github.com/stretchr/testify/assert"
@@ -62,14 +62,14 @@ func TestSourceIsAlsoOutputFindsOnlyTheOverlap(t *testing.T) {
 // reports every deliberate footprint in the workspace.
 func TestFootprintDropsOpGlobsFiresOnlyOnTotalOmission(t *testing.T) {
 	r := &runner{}
-	goSpell := spells.New("go", spells.Options{Sources: []string{"**/*.go", "**/*.txtar", "go.mod", "go.sum"}})
+	goSpell := spell.New("go", spell.Options{Sources: []string{"**/*.go", "**/*.txtar", "go.mod", "go.sum"}})
 
 	project := func(globs []string, updates []string) *types.Project {
 		p := &types.Project{
 			Path:           ".",
 			TargetInputs:   map[string][]types.InputRef{"format": {}},
 			TargetSpellOps: map[string][]types.TargetSpellUse{"format": {{Spell: "go", Ops: []string{"go-fmt"}}}},
-			ResolvedSpells: []*spells.Spell{goSpell},
+			ResolvedSpells: []*spell.Spell{goSpell},
 		}
 		for _, g := range globs {
 			p.TargetInputs["format"] = append(p.TargetInputs["format"], types.InputRef{Glob: g})
@@ -119,11 +119,11 @@ func TestFootprintDropsOpGlobsFiresOnlyOnTotalOmission(t *testing.T) {
 	})
 
 	t.Run("globs the spell declares for THIS target survive the reset", func(t *testing.T) {
-		perTarget := spells.New("go",
-			spells.Options{Sources: []string{"**/*.go"}},
-			spells.WithTargetSources(map[string][]string{"format": {"**/*.go"}}))
+		perTarget := spell.New("go",
+			spell.Options{Sources: []string{"**/*.go"}},
+			spell.WithTargetSources(map[string][]string{"format": {"**/*.go"}}))
 		p := project([]string{"**/*.md"}, nil)
-		p.ResolvedSpells = []*spells.Spell{perTarget}
+		p.ResolvedSpells = []*spell.Spell{perTarget}
 		got := r.checkFootprintDropsOpGlobs([]*types.Project{p})
 		assert.Equal(t, check.OK, got.Status,
 			"buildStep folds TargetSources back in after the reset, so such a spell loses nothing")

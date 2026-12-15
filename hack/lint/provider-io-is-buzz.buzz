@@ -15,7 +15,7 @@ import "hack/lint/layout" as layout;
 
 // ALLOWED_DIRS are the module directories that may reach a provider, every *.buzz file
 // inside them at any depth.
-export final ALLOWED_DIRS = ["spells/github/", "spells/gitlab/", ".github/actions/"];
+export final ALLOWED_DIRS = ["libs/spell/github/", "libs/spell/gitlab/", ".github/actions/"];
 
 // ALLOWED_FILES are individual files outside ALLOWED_DIRS and layout\SCRIPT_DIRS that
 // reach a provider, each named with why.
@@ -60,7 +60,7 @@ final providerHost = std\pattern("(github\\.com|gitlab\\.com|bitbucket\\.org|dev
 // names, plus the root magusfile - not "**/*.buzz", which would reach into every
 // nested project's own magusfile and its generated output.
 export fun reads() > [str] {
-    return ["spells/**/*.buzz", "internal/queue/provider/*.buzz", "hack/**/*.buzz",
+    return ["libs/spell/**/*.buzz", "internal/queue/provider/*.buzz", "hack/**/*.buzz",
             ".github/**/*.buzz", "magusfile.buzz"];
 }
 
@@ -210,7 +210,7 @@ fun ping() > void \{
 
 test "the allowed dirs, hack/ drivers and named files pass; another hack/ file does not" {
     final got = check(support\fixture(withNamedStubs({
-        "spells/github/actions/spell.buzz": `namespace x;
+        "libs/spell/github/actions/spell.buzz": `namespace x;
 
 fun a() > void \{ proc\exec("gh", args: ["api", "x"]); \}
 `,

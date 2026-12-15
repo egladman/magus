@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -19,16 +19,16 @@ import (
 // invalidation globs the cache fingerprints, and unregisters it after the test.
 func registerProviderSpell(t *testing.T, name string, globs ...string) {
 	t.Helper()
-	project.DefaultSpellRegistry().RegisterSpell(spells.New(name, spells.Options{Sources: globs}))
+	project.DefaultSpellRegistry().RegisterSpell(spell.New(name, spell.Options{Sources: globs}))
 	t.Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell(name) })
 }
 
 // countingRunner returns a runner that reports one project and counts its calls.
 func countingRunner(t *testing.T, calls *int) ProviderRunner {
 	t.Helper()
-	return func(context.Context, string, string) ([]spells.ProvidedProject, error) {
+	return func(context.Context, string, string) ([]spell.ProvidedProject, error) {
 		*calls++
-		return []spells.ProvidedProject{{Path: "libs/foo"}}, nil
+		return []spell.ProvidedProject{{Path: "libs/foo"}}, nil
 	}
 }
 
@@ -120,7 +120,7 @@ func TestProviderCacheRoundTripsEveryField(t *testing.T) {
 	ws := newWorkspace(t, []string{"libs/foo", "libs/shared"})
 	require.NoError(t, os.WriteFile(filepath.Join(ws.Root, "nx.json"), []byte(`{}`), 0o644))
 	cacheDir := t.TempDir()
-	want := spells.ProvidedProject{
+	want := spell.ProvidedProject{
 		Path:      "libs/foo",
 		Name:      "@acme/foo",
 		Spells:    nil, // a spell name would have to be registered to bind; covered elsewhere
@@ -129,9 +129,9 @@ func TestProviderCacheRoundTripsEveryField(t *testing.T) {
 		Outputs:   []string{"dist/**"},
 	}
 	calls := 0
-	withRunner(t, func(context.Context, string, string) ([]spells.ProvidedProject, error) {
+	withRunner(t, func(context.Context, string, string) ([]spell.ProvidedProject, error) {
 		calls++
-		return []spells.ProvidedProject{want}, nil
+		return []spell.ProvidedProject{want}, nil
 	})
 
 	require.NoError(t, AddProvidedProjects(context.Background(), ws, []string{"nx-fields"}, ProviderCache{Dir: cacheDir}))
@@ -198,7 +198,7 @@ func TestProviderCacheRefusesAnEmptyAnswer(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(ws.Root, "nx.json"), []byte(`{}`), 0o644))
 	cacheDir := t.TempDir()
 	calls := 0
-	withRunner(t, func(context.Context, string, string) ([]spells.ProvidedProject, error) {
+	withRunner(t, func(context.Context, string, string) ([]spell.ProvidedProject, error) {
 		calls++
 		return nil, nil
 	})

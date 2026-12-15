@@ -20,8 +20,8 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/config"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -37,7 +37,7 @@ func probeFixture(t *testing.T, bin string, content []byte) string {
 	return dir
 }
 
-var pnpmProbe = spells.Command{Bin: "pnpm", Args: []string{"--version"}}
+var pnpmProbe = spell.Command{Bin: "pnpm", Args: []string{"--version"}}
 
 // TestProbeCacheKeyMovesWithEveryInput pins the contract: any input the tool reads to
 // pick its version changes the key, and anything else leaves it alone.
@@ -78,20 +78,20 @@ func TestProbeCacheKeyRefusesWhatItCannotEnumerate(t *testing.T) {
 	assert.False(t, ok, "a script decides what runs from inputs nothing here lists")
 
 	dir = probeFixture(t, "cargo", []byte("\x7fELF binary"))
-	_, ok = probeCacheKey(t.Context(), spells.Command{Bin: "cargo", Args: []string{"--version"}}, dir)
+	_, ok = probeCacheKey(t.Context(), spell.Command{Bin: "cargo", Args: []string{"--version"}}, dir)
 	assert.False(t, ok, "a probe with no input list forks")
 
 	dir = probeFixture(t, "govulncheck", []byte("\x7fELF binary"))
-	_, ok = probeCacheKey(t.Context(), spells.Command{Bin: "govulncheck", Args: []string{"-version"}}, dir)
+	_, ok = probeCacheKey(t.Context(), spell.Command{Bin: "govulncheck", Args: []string{"-version"}}, dir)
 	assert.False(t, ok, "govulncheck reports a database that moves on a clock")
 
 	dir = probeFixture(t, "node", []byte("\x7fELF binary"))
 	t.Setenv("PATH", fmt.Sprintf("%s%snode_modules/.bin", os.Getenv("PATH"), string(os.PathListSeparator)))
-	_, ok = probeCacheKey(t.Context(), spells.Command{Bin: "node", Args: []string{"--version"}}, dir)
+	_, ok = probeCacheKey(t.Context(), spell.Command{Bin: "node", Args: []string{"--version"}}, dir)
 	assert.False(t, ok, "a relative PATH entry resolves per directory")
 }
 
-var tscProbe = spells.Command{Bin: "pnpm", Args: []string{"exec", "tsc", "--version"}}
+var tscProbe = spell.Command{Bin: "pnpm", Args: []string{"exec", "tsc", "--version"}}
 
 // tscWorkspace is a pnpm project with a lockfile and no node_modules, on a PATH holding
 // only a pnpm binary, opened over a cache in a fresh directory. probe answers every tsc
@@ -103,27 +103,27 @@ func tscWorkspace(t *testing.T, probe func(dir string) (string, error)) (m *Magu
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"devDependencies":{"typescript":"5.8.3"}}`), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "pnpm-lock.yaml"), []byte("lockfileVersion: '9.0'\n"), 0o644))
 
-	install := spells.Install{
-		Name: "pnpm-install", Command: spells.Command{Bin: "pnpm", Args: []string{"install"}},
+	install := spell.Install{
+		Name: "pnpm-install", Command: spell.Command{Bin: "pnpm", Args: []string{"install"}},
 		Dir: "node_modules", Stamps: []string{"node_modules/.modules.yaml"}, Tools: []string{"node", "pnpm"},
 	}
 	calls = new(int)
-	sp := spells.New("typescript",
-		spells.WithTools(map[string]spells.Tool{"tsc": {Probe: tscProbe}}),
-		spells.Options{Operations: map[string]spells.Op{"pnpm-install": {Kind: spells.OpKindInstall, Install: &spells.InstallSpec{
+	sp := spell.New("typescript",
+		spell.WithTools(map[string]spell.Tool{"tsc": {Probe: tscProbe}}),
+		spell.Options{Operations: map[string]spell.Op{"pnpm-install": {Kind: spell.OpKindInstall, Install: &spell.InstallSpec{
 			Spell: "typescript",
-			Manifests: []spells.Manifest{{
+			Manifests: []spell.Manifest{{
 				Value: "package.json", LockCandidates: []string{"pnpm-lock.yaml"},
-				Installs: map[string]spells.Install{"pnpm-lock.yaml": install},
+				Installs: map[string]spell.Install{"pnpm-lock.yaml": install},
 			}},
 		}}}},
-		spells.WithTargets("pnpm-install"),
-		spells.WithVersionProber(func(_ context.Context, _ spells.Command, dir string) (string, error) {
+		spell.WithTargets("pnpm-install"),
+		spell.WithVersionProber(func(_ context.Context, _ spell.Command, dir string) (string, error) {
 			*calls++
 			return probe(dir)
 		}),
 	)
-	p = &types.Project{Path: "web", Dir: dir, ResolvedSpells: []*spells.Spell{sp}, MagusfileTargets: []string{"install"}}
+	p = &types.Project{Path: "web", Dir: dir, ResolvedSpells: []*spell.Spell{sp}, MagusfileTargets: []string{"install"}}
 	cacheDir := filepath.Join(root, ".magus")
 	c, err := cache.Open(t.Context(), cacheDir)
 	require.NoError(t, err)
@@ -267,7 +267,7 @@ func TestTscProbeKeyFollowsTheInstall(t *testing.T) {
 	assert.NotEqual(t, linked, onPath, "a tsc on PATH, which pnpm exec falls back to")
 }
 
-var goProbe = spells.Command{Bin: "go", Args: []string{"version"}}
+var goProbe = spell.Command{Bin: "go", Args: []string{"version"}}
 
 // go switches toolchains on the go and toolchain lines of the go.work or go.mod it finds,
 // and on GOTOOLCHAIN. Those move its key; the rest of go.mod does not, and two modules
@@ -316,7 +316,7 @@ func newProbeMagus(t *testing.T) *Magus {
 func TestProbeCachedForksOncePerKeyAcrossDirs(t *testing.T) {
 	dir := probeFixture(t, "golangci-lint", []byte("\x7fELF binary"))
 	m := newProbeMagus(t)
-	probe := spells.Command{Bin: "golangci-lint", Args: []string{"--version"}}
+	probe := spell.Command{Bin: "golangci-lint", Args: []string{"--version"}}
 
 	var forks atomic.Int32
 	release := make(chan struct{})
@@ -357,7 +357,7 @@ func TestProbeCachedForksOncePerKeyAcrossDirs(t *testing.T) {
 func TestProbeCachedCachesAFailureForItsTTL(t *testing.T) {
 	dir := probeFixture(t, "pnpm", []byte("\x7fELF binary"))
 	m := newProbeMagus(t)
-	probe := spells.Command{Bin: "pnpm", Args: []string{"exec", "tsc", "--version"}}
+	probe := spell.Command{Bin: "pnpm", Args: []string{"exec", "tsc", "--version"}}
 	forks := 0
 	fork := func() (string, error) {
 		forks++
@@ -388,7 +388,7 @@ func TestProbeCachedCachesAFailureForItsTTL(t *testing.T) {
 func TestProbeCachedDoesNotCacheACancelledProbe(t *testing.T) {
 	dir := probeFixture(t, "buf", []byte("\x7fELF binary"))
 	m := newProbeMagus(t)
-	probe := spells.Command{Bin: "buf", Args: []string{"--version"}}
+	probe := spell.Command{Bin: "buf", Args: []string{"--version"}}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	_, err := m.probeCached(ctx, probe, dir, func() (string, error) { return "", ctx.Err() })
@@ -603,7 +603,7 @@ func (s *ProbeMiseGlobalsSuite) TestAProbeForkedForAFreshDirectorySaysSo() {
 	now := time.Now()
 	s.Require().NoError(os.Chtimes(s.st.trusted, now, now))
 
-	_, ok := probeCacheKey(s.T().Context(), spells.Command{Bin: "node", Args: []string{"--version"}}, dir)
+	_, ok := probeCacheKey(s.T().Context(), spell.Command{Bin: "node", Args: []string{"--version"}}, dir)
 	s.False(ok)
 	s.Contains(logs.String(), "level=INFO")
 	s.Contains(logs.String(), "trusted-configs")
@@ -627,7 +627,7 @@ func TestProbeEnvSuite(t *testing.T) { suite.Run(t, new(ProbeEnvSuite)) }
 // No cached probe picks its version on CI, and a runner sets it per job.
 func (s *ProbeEnvSuite) TestCIDoesNotMoveTheKey() {
 	dir := probeFixture(s.T(), "node", []byte("\x7fELF binary"))
-	probe := spells.Command{Bin: "node", Args: []string{"--version"}}
+	probe := spell.Command{Bin: "node", Args: []string{"--version"}}
 	s.T().Setenv("CI", "false")
 	key, ok := probeCacheKey(s.T().Context(), probe, dir)
 	s.Require().True(ok)

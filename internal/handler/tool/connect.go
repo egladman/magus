@@ -10,9 +10,9 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/egladman/magus/libs/spell"
 	toolv1 "github.com/egladman/magus/proto/gen/go/magus/tool/v1alpha1"
 	"github.com/egladman/magus/proto/gen/go/magus/tool/v1alpha1/toolv1alpha1connect"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -47,7 +47,7 @@ type workspace interface {
 // lifecycleSource is a workspace with a lifecycle provider wired (a *magus.Magus is one).
 // A workspace that is not reads as one with no provider wired.
 type lifecycleSource interface {
-	Lifecycles(ctx context.Context, installed ...types.ToolStatus) (types.LifecycleStatus, []spells.Lifecycle, error)
+	Lifecycles(ctx context.Context, installed ...types.ToolStatus) (types.LifecycleStatus, []spell.Lifecycle, error)
 }
 
 // Service is the ToolService Connect handler.
@@ -69,7 +69,7 @@ type Service struct {
 // lifecycleAnswer is one memoized provider answer.
 type lifecycleAnswer struct {
 	status     types.LifecycleStatus
-	lifecycles []spells.Lifecycle
+	lifecycles []spell.Lifecycle
 	at         time.Time
 }
 
@@ -167,19 +167,19 @@ func placeCycle(key, version string, a lifecycleAnswer, now time.Time) (cycle, e
 	if key == "" || a.status.State == types.LifecycleUnwired {
 		return "", "", toolv1.Support_SUPPORT_UNSPECIFIED
 	}
-	i := slices.IndexFunc(a.lifecycles, func(l spells.Lifecycle) bool { return l.Key == key })
+	i := slices.IndexFunc(a.lifecycles, func(l spell.Lifecycle) bool { return l.Key == key })
 	if i < 0 || version == "" {
 		return "", "", toolv1.Support_SUPPORT_UNKNOWN
 	}
 	c, s := a.lifecycles[i].PlaceVersion(version, now)
 	switch s {
-	case spells.SupportSupported:
+	case spell.SupportSupported:
 		return c.Cycle, c.EOL, toolv1.Support_SUPPORT_SUPPORTED
-	case spells.SupportEOL:
+	case spell.SupportEOL:
 		return c.Cycle, c.EOL, toolv1.Support_SUPPORT_EOL
-	case spells.SupportUnannounced:
+	case spell.SupportUnannounced:
 		return c.Cycle, c.EOL, toolv1.Support_SUPPORT_UNANNOUNCED
-	case spells.SupportUnknown:
+	case spell.SupportUnknown:
 	}
 	return c.Cycle, c.EOL, toolv1.Support_SUPPORT_UNKNOWN
 }
@@ -256,7 +256,7 @@ func (s *Service) projectTools(ctx context.Context, p *types.Project) []*toolv1.
 // Failures are cached too. Absent tools are the population this view exists to show, so
 // caching only successes left exactly them re-forking every request, the fork loop
 // probeTTL exists to prevent.
-func (s *Service) probeVersion(ctx context.Context, sp *spells.Spell, bin, dir string) probe {
+func (s *Service) probeVersion(ctx context.Context, sp *spell.Spell, bin, dir string) probe {
 	// Keyed by spell as well as (bin, dir), because the argv comes from the spell: two
 	// spells declaring the same bin ask different questions and must not share an answer.
 	key := fmt.Sprintf("%s\x00%s\x00%s", sp.Name(), bin, dir)
@@ -281,7 +281,7 @@ func (s *Service) probeVersion(ctx context.Context, sp *spells.Spell, bin, dir s
 	}
 	got := probe{at: time.Now()}
 	if err == nil {
-		got.version, _ = spells.ExtractVersion(raw)
+		got.version, _ = spell.ExtractVersion(raw)
 	}
 	s.mu.Lock()
 	s.probes[key] = got
@@ -291,18 +291,18 @@ func (s *Service) probeVersion(ctx context.Context, sp *spells.Spell, bin, dir s
 
 // verdict maps a window plus a probed version onto the wire enum, so the console and a
 // terminal never disagree about the same pair.
-func verdict(b spells.VersionBounds, version string) toolv1.Verdict {
+func verdict(b spell.VersionBounds, version string) toolv1.Verdict {
 	if version == "" {
 		return toolv1.Verdict_VERDICT_UNKNOWN
 	}
 	switch b.Check(version) {
-	case spells.VerdictTooOld:
+	case spell.VerdictTooOld:
 		return toolv1.Verdict_VERDICT_TOO_OLD
-	case spells.VerdictTooNew:
+	case spell.VerdictTooNew:
 		return toolv1.Verdict_VERDICT_TOO_NEW
-	case spells.VerdictInside:
+	case spell.VerdictInside:
 		return toolv1.Verdict_VERDICT_INSIDE
-	case spells.VerdictUnknown:
+	case spell.VerdictUnknown:
 	}
 	// Inside is explicit above so this arm can be UNKNOWN: a verdict added upstream
 	// must read as "could not check", never "checked, fine".
@@ -324,7 +324,7 @@ func diagnosticCode(v toolv1.Verdict) string {
 
 // boundsToProto converts a window to the wire type, returning nil for an unconstrained one
 // so a client can distinguish "no window" from "a window with empty ends".
-func boundsToProto(b spells.VersionBounds) *toolv1.VersionBounds {
+func boundsToProto(b spell.VersionBounds) *toolv1.VersionBounds {
 	if b.IsZero() {
 		return nil
 	}

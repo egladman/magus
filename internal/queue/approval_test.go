@@ -14,7 +14,7 @@ import (
 
 	"github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/internal/risk"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	magustypes "github.com/egladman/magus/types"
 )
 
@@ -153,7 +153,7 @@ func classifyWith(generated ...string) func(context.Context, string, []byte, []b
 			return roles, nil
 		},
 		Prose:  risk.ProseScopes(nil),
-		Syntax: map[string]spells.CommentSyntax{".go": {LineComments: []string{"//"}, Quotes: []spells.Quote{{Open: `"`, Close: `"`}}}},
+		Syntax: map[string]spell.CommentSyntax{".go": {LineComments: []string{"//"}, Quotes: []spell.Quote{{Open: `"`, Close: `"`}}}},
 	}
 	return func(ctx context.Context, path string, old, cur []byte) (types.ClassifiedPath, error) {
 		c := rc.Edit(ctx, path, old, cur)

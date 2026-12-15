@@ -1,6 +1,6 @@
 ---
 title: python spell
-generated_from: spells/python/spell.buzz
+generated_from: libs/spell/python/spell.buzz
 description: "Python toolchain spell: pytest, ruff check/format, and uv build/clean as magus ops."
 tags: [python, spell, uv, pytest, ruff, tools]
 ---
@@ -9,7 +9,7 @@ tags: [python, spell, uv, pytest, ruff, tools]
 
 The `python` spell wires a Python project's tooling into a magusfile through `uv`. Tests, linting (ruff), and formatting run as `uv run` subcommands so they resolve from the project's locked environment.
 
-**Runtime name:** `python` (source `spells/python/`)
+**Runtime name:** `python` (source `libs/spell/python/`)
 
 **Version probe (python3):** `python3 --version`
 

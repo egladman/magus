@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/sessions"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -64,7 +64,7 @@ func braceJoin(urls []string) string {
 // supportCell qualifies an unknown with the reason the provider gave none, so an
 // unreachable host reads "unknown (unreached)" rather than a bare unknown.
 func supportCell(t types.ToolStatus, state string) string {
-	if t.Support == string(spells.SupportUnknown) && (state == types.LifecycleOffline || state == types.LifecycleUnreached) {
+	if t.Support == string(spell.SupportUnknown) && (state == types.LifecycleOffline || state == types.LifecycleUnreached) {
 		return fmt.Sprintf("%s (%s)", t.Support, state)
 	}
 	return sessions.OrDash(t.Support)

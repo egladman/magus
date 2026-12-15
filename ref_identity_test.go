@@ -14,9 +14,9 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -29,8 +29,8 @@ import (
 func newIdentityWorkspace(t *testing.T, defaultCharms ...string) *Magus {
 	t.Helper()
 	// An op with no Bin computes its argv in the VM, so it reads every charm.
-	spellName := register.Spell(t, "zzz-identify-spell", spells.WithTargets("build"),
-		spells.Options{Operations: map[string]spells.Op{"build": {}}})
+	spellName := register.Spell(t, "zzz-identify-spell", spell.WithTargets("build"),
+		spell.Options{Operations: map[string]spell.Op{"build": {}}})
 
 	w := testkit.NewWorkspace(t)
 	w.Magusfile("")
@@ -153,7 +153,7 @@ func TestIdentifyRef_InvalidRefShape(t *testing.T) {
 // (Inspect) workspace can mint no keys at all, so ComputeTargetKey's
 // types.ErrNoCache must propagate rather than silently resolving to "no matches".
 func TestIdentifyRef_NoCachePropagatesError(t *testing.T) {
-	spellName := register.Spell(t, "zzz-identify-nocache-spell", spells.WithTargets("build"))
+	spellName := register.Spell(t, "zzz-identify-nocache-spell", spell.WithTargets("build"))
 
 	w := testkit.NewWorkspace(t)
 	w.Magusfile("")
@@ -185,8 +185,8 @@ func TestIdentifyRef_SkipsTargetThatFailsToKey(t *testing.T) {
 	}
 
 	spellName := register.Spell(t, "zzz-identify-skip-spell",
-		spells.WithTargets("build", "broken"),
-		spells.WithTargetSources(map[string][]string{"broken": {"secret.txt"}}),
+		spell.WithTargets("build", "broken"),
+		spell.WithTargetSources(map[string][]string{"broken": {"secret.txt"}}),
 	)
 
 	w := testkit.NewWorkspace(t)
@@ -293,8 +293,8 @@ func newIdentitySweepWorkspace(b *testing.B, nProjects, targetsPerProject, files
 		// Unprefixed glob: baseStep joins it with the project path, mirroring how a
 		// real spell declares sources relative to the project it binds to.
 		spellName := register.Spell(b, fmt.Sprintf("zzz-bench-identity-spell-%02d", i),
-			spells.WithTargets(targets...),
-			spells.Options{Sources: []string{"**/*.go"}},
+			spell.WithTargets(targets...),
+			spell.Options{Sources: []string{"**/*.go"}},
 		)
 
 		projDir := filepath.Join(root, projPath)

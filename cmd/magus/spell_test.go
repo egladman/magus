@@ -237,7 +237,7 @@ func TestSpellPullShippedMatchesBuild(t *testing.T) {
 	r := testkit.NewRepository(t, map[string]string{"magus.yaml": ""})
 	repo := r.Root()
 	dir := r.Path("spells", "golang")
-	require.NoError(t, os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "spells", "golang"))))
+	require.NoError(t, os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "libs", "spell", "golang"))))
 	r.Git("remote", "add", "origin", "https://github.com/egladman/magus.git")
 	r.Commit("the go spell", nil)
 

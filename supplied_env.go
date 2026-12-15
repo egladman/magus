@@ -11,8 +11,8 @@ import (
 
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/sandbox"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -45,7 +45,7 @@ func withEnvSupplier(ctx context.Context, p *types.Project) context.Context {
 
 // suppliedEnv is what the named spell supplies. A magusfile can call an op of a spell its
 // project does not bind, so the registry answers for those.
-func suppliedEnv(p *types.Project, spell string) map[string]spells.Command {
+func suppliedEnv(p *types.Project, spell string) map[string]spell.Command {
 	for _, s := range p.ResolvedSpells {
 		if s.Name() == spell {
 			return s.SuppliedEnv()
@@ -86,7 +86,7 @@ func keptAnswer(key suppliedAnswerKey) *suppliedAnswer {
 }
 
 // askSuppliedEnv is the output of cmd, run in p's directory under ctx's sandbox.
-func askSuppliedEnv(ctx context.Context, p *types.Project, spell, name string, cmd spells.Command) (string, error) {
+func askSuppliedEnv(ctx context.Context, p *types.Project, spell, name string, cmd spell.Command) (string, error) {
 	command := strings.Join(append([]string{cmd.Bin}, cmd.Args...), " ")
 	inputs, _ := probeCacheKey(ctx, cmd, p.Dir)
 	answer := keptAnswer(suppliedAnswerKey{p.Dir, spell, name, command, inputs})

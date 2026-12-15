@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/egladman/magus/libs/codec/json/patch"
-	"github.com/egladman/magus/spells"
+	spells "github.com/egladman/magus/libs/spell"
 	"slices"
 	"strconv"
 )

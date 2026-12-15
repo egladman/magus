@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/egladman/magus/libs/spell"
 	toolv1 "github.com/egladman/magus/proto/gen/go/magus/tool/v1alpha1"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -22,19 +22,19 @@ func (f projectWorkspace) All() []*types.Project { return f.projects }
 // probedProject builds a project whose spell probes through an injected function, so the
 // cache, the TTL, and the failure paths are exercised without forking anything. The
 // counter is the only way to prove a probe did not run.
-func probedProject(path, spellName, bin string, supported spells.VersionBounds, ws spells.VersionBounds, out func() (string, error), calls *int) *types.Project {
-	sp := spells.New(spellName,
-		spells.WithTools(map[string]spells.Tool{
-			bin: {Probe: spells.Command{Bin: bin, Args: []string{"--version"}}, Supported: supported},
+func probedProject(path, spellName, bin string, supported spell.VersionBounds, ws spell.VersionBounds, out func() (string, error), calls *int) *types.Project {
+	sp := spell.New(spellName,
+		spell.WithTools(map[string]spell.Tool{
+			bin: {Probe: spell.Command{Bin: bin, Args: []string{"--version"}}, Supported: supported},
 		}),
-		spells.WithVersionProber(func(_ context.Context, _ spells.Command, _ string) (string, error) {
+		spell.WithVersionProber(func(_ context.Context, _ spell.Command, _ string) (string, error) {
 			*calls++
 			return out()
 		}),
 	)
-	p := &types.Project{Path: path, Name: path, Dir: "/tmp/" + path, ResolvedSpells: []*spells.Spell{sp}}
+	p := &types.Project{Path: path, Name: path, Dir: "/tmp/" + path, ResolvedSpells: []*spell.Spell{sp}}
 	if !ws.IsZero() {
-		p.ToolBounds = map[string]spells.VersionBounds{bin: ws}
+		p.ToolBounds = map[string]spell.VersionBounds{bin: ws}
 	}
 	return p
 }
@@ -58,7 +58,7 @@ func TestListToolsSkipsProjectsWithNoProbedTools(t *testing.T) {
 func TestListToolsCarriesBothDeclarationsAndTheIntersection(t *testing.T) {
 	calls := 0
 	p := probedProject("console", "typescript", "node",
-		spells.VersionBounds{Min: "18"}, spells.VersionBounds{Min: "22", Below: "25"},
+		spell.VersionBounds{Min: "18"}, spell.VersionBounds{Min: "22", Below: "25"},
 		func() (string, error) { return "v26.5.0", nil }, &calls)
 	s := NewService(projectWorkspace{projects: []*types.Project{p}})
 
@@ -87,10 +87,10 @@ func TestListToolsCarriesBothDeclarationsAndTheIntersection(t *testing.T) {
 // Below is the first version REJECTED, so it can never print as a maximum: "< 25" accepts
 // 24.19.0 and rejects 25.0.0.
 func TestVersionBoundsWindowNeverPrintsBelowAsAMaximum(t *testing.T) {
-	assert.Equal(t, ">= 22, < 25", spells.VersionBounds{Min: "22", Below: "25"}.Window())
-	assert.Equal(t, ">= 1.26", spells.VersionBounds{Min: "1.26"}.Window())
-	assert.Equal(t, "< 25", spells.VersionBounds{Below: "25"}.Window())
-	assert.Empty(t, spells.VersionBounds{}.Window())
+	assert.Equal(t, ">= 22, < 25", spell.VersionBounds{Min: "22", Below: "25"}.Window())
+	assert.Equal(t, ">= 1.26", spell.VersionBounds{Min: "1.26"}.Window())
+	assert.Equal(t, "< 25", spell.VersionBounds{Below: "25"}.Window())
+	assert.Empty(t, spell.VersionBounds{}.Window())
 }
 
 // The server owns what counts as a violation and how a window reads, so the console shows
@@ -99,18 +99,18 @@ func TestVersionBoundsWindowNeverPrintsBelowAsAMaximum(t *testing.T) {
 func TestListToolsFlagsViolationsAndRendersWindows(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
-		supported spells.VersionBounds
-		ws        spells.VersionBounds
+		supported spell.VersionBounds
+		ws        spell.VersionBounds
 		out       func() (string, error)
 		violation bool
 		effective string
 	}{
-		{"too old", spells.VersionBounds{Min: "22"}, spells.VersionBounds{}, func() (string, error) { return "v20.1.0", nil }, true, ">= 22"},
-		{"too new", spells.VersionBounds{}, spells.VersionBounds{Below: "25"}, func() (string, error) { return "v25.0.0", nil }, true, "< 25"},
-		{"inside", spells.VersionBounds{Min: "18"}, spells.VersionBounds{}, func() (string, error) { return "v22.14.0", nil }, false, ">= 18"},
-		{"unconstrained", spells.VersionBounds{}, spells.VersionBounds{}, func() (string, error) { return "v22.14.0", nil }, false, ""},
-		{"absent", spells.VersionBounds{Min: "22"}, spells.VersionBounds{}, func() (string, error) { return "", errors.New("exec: node: not found") }, false, ">= 22"},
-		{"unreadable bound", spells.VersionBounds{Min: "latest"}, spells.VersionBounds{}, func() (string, error) { return "v22.14.0", nil }, false, ">= latest"},
+		{"too old", spell.VersionBounds{Min: "22"}, spell.VersionBounds{}, func() (string, error) { return "v20.1.0", nil }, true, ">= 22"},
+		{"too new", spell.VersionBounds{}, spell.VersionBounds{Below: "25"}, func() (string, error) { return "v25.0.0", nil }, true, "< 25"},
+		{"inside", spell.VersionBounds{Min: "18"}, spell.VersionBounds{}, func() (string, error) { return "v22.14.0", nil }, false, ">= 18"},
+		{"unconstrained", spell.VersionBounds{}, spell.VersionBounds{}, func() (string, error) { return "v22.14.0", nil }, false, ""},
+		{"absent", spell.VersionBounds{Min: "22"}, spell.VersionBounds{}, func() (string, error) { return "", errors.New("exec: node: not found") }, false, ">= 22"},
+		{"unreadable bound", spell.VersionBounds{Min: "latest"}, spell.VersionBounds{}, func() (string, error) { return "v22.14.0", nil }, false, ">= latest"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
@@ -127,7 +127,7 @@ func TestListToolsFlagsViolationsAndRendersWindows(t *testing.T) {
 // handler holds a cache at all, and it was previously untested.
 func TestListToolsServesTheCacheWithinTheTTL(t *testing.T) {
 	calls := 0
-	p := probedProject("console", "typescript", "node", spells.VersionBounds{}, spells.VersionBounds{},
+	p := probedProject("console", "typescript", "node", spell.VersionBounds{}, spell.VersionBounds{},
 		func() (string, error) { return "v22.14.0", nil }, &calls)
 	s := NewService(projectWorkspace{projects: []*types.Project{p}})
 
@@ -142,7 +142,7 @@ func TestListToolsServesTheCacheWithinTheTTL(t *testing.T) {
 // minutes ago and never notice a toolchain change.
 func TestListToolsReprobesAfterTheTTL(t *testing.T) {
 	calls := 0
-	p := probedProject("console", "typescript", "node", spells.VersionBounds{}, spells.VersionBounds{},
+	p := probedProject("console", "typescript", "node", spell.VersionBounds{}, spell.VersionBounds{},
 		func() (string, error) { return "v22.14.0", nil }, &calls)
 	s := NewService(projectWorkspace{projects: []*types.Project{p}})
 	s.ttl = time.Nanosecond
@@ -157,7 +157,7 @@ func TestListToolsReprobesAfterTheTTL(t *testing.T) {
 // which is the fork loop the TTL was written to prevent.
 func TestListToolsCachesAFailedProbe(t *testing.T) {
 	calls := 0
-	p := probedProject("console", "typescript", "node", spells.VersionBounds{}, spells.VersionBounds{Min: "22"},
+	p := probedProject("console", "typescript", "node", spell.VersionBounds{}, spell.VersionBounds{Min: "22"},
 		func() (string, error) { return "", errors.New("exec: node: not found") }, &calls)
 	s := NewService(projectWorkspace{projects: []*types.Project{p}})
 
@@ -174,7 +174,7 @@ func TestListToolsCachesAFailedProbe(t *testing.T) {
 // render as INSIDE, and it must not be mistaken for a tool that is missing.
 func TestListToolsReportsUnreadableOutputAsUnknown(t *testing.T) {
 	calls := 0
-	p := probedProject("console", "typescript", "node", spells.VersionBounds{}, spells.VersionBounds{Min: "22"},
+	p := probedProject("console", "typescript", "node", spell.VersionBounds{}, spell.VersionBounds{Min: "22"},
 		func() (string, error) { return "nightly", nil }, &calls)
 	s := NewService(projectWorkspace{projects: []*types.Project{p}})
 
@@ -187,12 +187,12 @@ func TestListToolsReportsUnreadableOutputAsUnknown(t *testing.T) {
 // spell), so they must not share one cached answer.
 func TestListToolsKeysTheCacheBySpell(t *testing.T) {
 	calls := 0
-	prober := func(name string) *spells.Spell {
-		return spells.New(name,
-			spells.WithTools(map[string]spells.Tool{
-				"node": {Probe: spells.Command{Bin: "node", Args: []string{name}}},
+	prober := func(name string) *spell.Spell {
+		return spell.New(name,
+			spell.WithTools(map[string]spell.Tool{
+				"node": {Probe: spell.Command{Bin: "node", Args: []string{name}}},
 			}),
-			spells.WithVersionProber(func(_ context.Context, cmd spells.Command, _ string) (string, error) {
+			spell.WithVersionProber(func(_ context.Context, cmd spell.Command, _ string) (string, error) {
 				calls++
 				if cmd.Args[0] == "typescript" {
 					return "v22.14.0", nil
@@ -202,7 +202,7 @@ func TestListToolsKeysTheCacheBySpell(t *testing.T) {
 		)
 	}
 	p := &types.Project{Path: "console", Name: "console", Dir: "/tmp/console",
-		ResolvedSpells: []*spells.Spell{prober("typescript"), prober("bundler")}}
+		ResolvedSpells: []*spell.Spell{prober("typescript"), prober("bundler")}}
 	s := NewService(projectWorkspace{projects: []*types.Project{p}})
 
 	tools := list(t, s, "").Projects[0].Tools
@@ -216,18 +216,18 @@ func TestListToolsKeysTheCacheBySpell(t *testing.T) {
 // describe tools` skips it for the same reason; the two views must agree about which
 // tools exist.
 func TestListToolsSkipsAToolWithNoArgvToRun(t *testing.T) {
-	sp := spells.New("typescript", spells.WithTools(map[string]spells.Tool{
-		"node": {Key: spells.VersionKey{Const: "pinned-1"}},
+	sp := spell.New("typescript", spell.WithTools(map[string]spell.Tool{
+		"node": {Key: spell.VersionKey{Const: "pinned-1"}},
 	}))
-	s := NewService(projectWorkspace{projects: []*types.Project{{Path: "console", Dir: "/tmp/console", ResolvedSpells: []*spells.Spell{sp}}}})
+	s := NewService(projectWorkspace{projects: []*types.Project{{Path: "console", Dir: "/tmp/console", ResolvedSpells: []*spell.Spell{sp}}}})
 	assert.Empty(t, list(t, s, "").Projects)
 }
 
 // Naming a project narrows the response to it.
 func TestListToolsFiltersToOneProject(t *testing.T) {
 	calls := 0
-	a := probedProject("console", "typescript", "node", spells.VersionBounds{}, spells.VersionBounds{}, func() (string, error) { return "v22.14.0", nil }, &calls)
-	b := probedProject("docs", "typescript", "node", spells.VersionBounds{}, spells.VersionBounds{}, func() (string, error) { return "v22.14.0", nil }, &calls)
+	a := probedProject("console", "typescript", "node", spell.VersionBounds{}, spell.VersionBounds{}, func() (string, error) { return "v22.14.0", nil }, &calls)
+	b := probedProject("docs", "typescript", "node", spell.VersionBounds{}, spell.VersionBounds{}, func() (string, error) { return "v22.14.0", nil }, &calls)
 	s := NewService(projectWorkspace{projects: []*types.Project{a, b}})
 
 	msg := list(t, s, "docs")
@@ -248,7 +248,7 @@ func TestListToolsRejectsAnUnknownProject(t *testing.T) {
 // report as success is worse than saying the request was cancelled.
 func TestListToolsStopsProbingWhenTheRequestIsAbandoned(t *testing.T) {
 	calls := 0
-	p := probedProject("console", "typescript", "node", spells.VersionBounds{}, spells.VersionBounds{}, func() (string, error) { return "v22.14.0", nil }, &calls)
+	p := probedProject("console", "typescript", "node", spell.VersionBounds{}, spell.VersionBounds{}, func() (string, error) { return "v22.14.0", nil }, &calls)
 	s := NewService(projectWorkspace{projects: []*types.Project{p}})
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -264,18 +264,18 @@ func TestListToolsStopsProbingWhenTheRequestIsAbandoned(t *testing.T) {
 func TestVerdictMatchesTheCLIDiagnostics(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
-		bounds  spells.VersionBounds
+		bounds  spell.VersionBounds
 		version string
 		want    toolv1.Verdict
 		code    string
 	}{
-		{"inside", spells.VersionBounds{Min: "1.21"}, "v1.26.5", toolv1.Verdict_VERDICT_INSIDE, ""},
-		{"below the floor", spells.VersionBounds{Min: "2.0"}, "v1.4.2", toolv1.Verdict_VERDICT_TOO_OLD, "MGS3005"},
-		{"at the ceiling", spells.VersionBounds{Below: "25"}, "v25.0.0", toolv1.Verdict_VERDICT_TOO_NEW, "MGS3006"},
+		{"inside", spell.VersionBounds{Min: "1.21"}, "v1.26.5", toolv1.Verdict_VERDICT_INSIDE, ""},
+		{"below the floor", spell.VersionBounds{Min: "2.0"}, "v1.4.2", toolv1.Verdict_VERDICT_TOO_OLD, "MGS3005"},
+		{"at the ceiling", spell.VersionBounds{Below: "25"}, "v25.0.0", toolv1.Verdict_VERDICT_TOO_NEW, "MGS3006"},
 		// An unprobeable tool is not a violation (the same call the CLI's window check
 		// makes) and must never render as INSIDE, which would read as "checked, fine".
-		{"unprobed", spells.VersionBounds{Min: "2.0"}, "", toolv1.Verdict_VERDICT_UNKNOWN, ""},
-		{"unparsable bound", spells.VersionBounds{Min: "latest"}, "v1.0.0", toolv1.Verdict_VERDICT_UNKNOWN, ""},
+		{"unprobed", spell.VersionBounds{Min: "2.0"}, "", toolv1.Verdict_VERDICT_UNKNOWN, ""},
+		{"unparsable bound", spell.VersionBounds{Min: "latest"}, "v1.0.0", toolv1.Verdict_VERDICT_UNKNOWN, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := verdict(tc.bounds, tc.version)
@@ -289,14 +289,14 @@ func TestVerdictMatchesTheCLIDiagnostics(t *testing.T) {
 // INSIDE would report an unchecked tool as fine, which is the one wrong answer this view
 // must never give.
 func TestVerdictFallsBackToUnknownNotInside(t *testing.T) {
-	assert.Equal(t, toolv1.Verdict_VERDICT_UNKNOWN, verdict(spells.VersionBounds{Min: "not-a-version"}, "v1.0.0"))
+	assert.Equal(t, toolv1.Verdict_VERDICT_UNKNOWN, verdict(spell.VersionBounds{Min: "not-a-version"}, "v1.0.0"))
 }
 
 // An unconstrained window is nil on the wire, so a client can tell "no window declared"
 // from "a window with empty ends".
 func TestBoundsNilWhenUnconstrained(t *testing.T) {
-	assert.Nil(t, boundsToProto(spells.VersionBounds{}))
-	b := boundsToProto(spells.VersionBounds{Below: "25"})
+	assert.Nil(t, boundsToProto(spell.VersionBounds{}))
+	b := boundsToProto(spell.VersionBounds{Below: "25"})
 	require.NotNil(t, b)
 	assert.Equal(t, "25", b.Below)
 }
@@ -317,11 +317,11 @@ func newLifecycleWS(t *testing.T, project *types.Project) lifecycleWS {
 }
 
 func goProject(version string) *types.Project {
-	sp := spells.New("go",
-		spells.WithTools(map[string]spells.Tool{"go": {Probe: spells.Command{Bin: "go"}, Lifecycle: "go"}}),
-		spells.WithVersionProber(func(context.Context, spells.Command, string) (string, error) { return version, nil }),
+	sp := spell.New("go",
+		spell.WithTools(map[string]spell.Tool{"go": {Probe: spell.Command{Bin: "go"}, Lifecycle: "go"}}),
+		spell.WithVersionProber(func(context.Context, spell.Command, string) (string, error) { return version, nil }),
 	)
-	return &types.Project{Path: ".", Name: "root", Dir: "/tmp/root", ResolvedSpells: []*spells.Spell{sp}}
+	return &types.Project{Path: ".", Name: "root", Dir: "/tmp/root", ResolvedSpells: []*spell.Spell{sp}}
 }
 
 var liveGo = types.LifecycleStatus{
@@ -334,7 +334,7 @@ func TestListToolsCarriesTheLifecycleColumns(t *testing.T) {
 	ws := newLifecycleWS(t, goProject("go version go1.25.3 darwin/arm64"))
 	// A live answer is reused; a dashboard refresh is not a fetch.
 	ws.EXPECT().Lifecycles(mock.Anything, mock.Anything).
-		Return(liveGo, []spells.Lifecycle{{Key: "go", Cycles: []spells.ReleaseCycle{{Cycle: "1.25", EOL: "2026-08-19"}}}}, nil).
+		Return(liveGo, []spell.Lifecycle{{Key: "go", Cycles: []spell.ReleaseCycle{{Cycle: "1.25", EOL: "2026-08-19"}}}}, nil).
 		Once()
 	s := NewService(ws)
 

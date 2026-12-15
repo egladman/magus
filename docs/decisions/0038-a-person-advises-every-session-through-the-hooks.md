@@ -31,7 +31,7 @@ The constraints:
   records it and answers nothing.
 - A stop reply that denies is a `decision: block` on Claude Code and Codex, a
   `followup_message` on Cursor (`cursor-hook.buzz`, `gateStop`) and a follow-up prompt on
-  OpenCode (`spells/harness/opencode/spell.buzz`, the `session.idle` row). Each puts text
+  OpenCode (`libs/spell/harness/opencode/spell.buzz`, the `session.idle` row). Each puts text
   in front of the model and keeps it working.
 - A Claude Code or Codex `UserPromptSubmit` reply may carry
   `hookSpecificOutput.additionalContext`. Cursor's `beforeSubmitPrompt` can only let the

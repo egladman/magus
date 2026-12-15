@@ -138,7 +138,7 @@ refuses a cold tree unless it carries an `:install` charm.
 - Why the charm lost: every fresh clone and every dependency bump ends in the same
   refusal, so the charm is typed every time and carries no meaning. It also cannot say
   whether the install fetches: a warm pnpm store is a link step, a cold one a download
-  (`--prefer-offline`, `spells/typescript/spell.buzz`). `update` marks bytes that differ
+  (`--prefer-offline`, `libs/spell/typescript/spell.buzz`). `update` marks bytes that differ
   by day; a frozen install gives the same bytes every day.
 - What would reopen it: a measurement of how often a missing `ctx.needs(install)` bites
   ordinary ops, for the wiring; a per-install offline form, for a network disclosure.

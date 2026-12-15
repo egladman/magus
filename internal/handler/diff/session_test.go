@@ -18,8 +18,8 @@ import (
 	"github.com/egladman/magus/internal/interp/bindings"
 	"github.com/egladman/magus/internal/service/console"
 	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -673,7 +673,7 @@ func recordReplies(t *testing.T, threadsBody string) func() []string {
 	if threadsBody == "" {
 		threadsBody = "[<ReviewComment>]"
 	}
-	selectReviewProvider(t, register.Spell(t, "reply-recorder", spells.WithFuncSource(fmt.Sprintf(`import "magus/spell";
+	selectReviewProvider(t, register.Spell(t, "reply-recorder", spell.WithFuncSource(fmt.Sprintf(`import "magus/spell";
 import "http";
 export fun find_review(target: Target, req: FindReviewRequest) > ReviewTarget {
     return ReviewTarget{ id = "482", repo = "acme/acme" };
@@ -753,7 +753,7 @@ func TestReviewRouteServesPlacedThreads(t *testing.T) {
 // A malformed thread does not pass unmentioned: the reason rides on the same 200, so the diff
 // still opens.
 func TestReviewRouteCarriesTheReasonAThreadCouldNotBeRead(t *testing.T) {
-	selectReviewProvider(t, register.Spell(t, "malformed-review", spells.WithFuncSource(`import "magus/spell";
+	selectReviewProvider(t, register.Spell(t, "malformed-review", spell.WithFuncSource(`import "magus/spell";
 export fun find_review(target: Target, req: FindReviewRequest) > ReviewTarget {
     return ReviewTarget{ id = "482", repo = "acme/acme" };
 }

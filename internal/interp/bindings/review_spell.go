@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/interp/bindings/gen/providerops"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -261,7 +261,7 @@ func ReviewCommentsReached(ctx context.Context, at diff.ReviewTarget) (comments 
 	return comments, true, nil
 }
 
-func reviewDriver() (*spells.Spell, bool) {
+func reviewDriver() (*spell.Spell, bool) {
 	name := ReviewProvider()
 	if name == "" {
 		return nil, false

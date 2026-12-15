@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/egladman/magus"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,8 +21,8 @@ func TestMain(m *testing.M) { testkit.Main(m) }
 func TestSpellBindsThroughWithSpell(t *testing.T) {
 	var ran []string
 	name := Spell(t, "probe",
-		spells.WithTargets("build", "test"),
-		spells.WithInvoker(func(_ context.Context, req spells.InvokeRequest) (any, error) {
+		spell.WithTargets("build", "test"),
+		spell.WithInvoker(func(_ context.Context, req spell.InvokeRequest) (any, error) {
 			ran = append(ran, req.Target)
 			return nil, nil
 		}),
@@ -40,7 +40,7 @@ func TestSpellBindsThroughWithSpell(t *testing.T) {
 	sp, ok := project.DefaultSpellRegistry().Lookup(name)
 	require.True(t, ok)
 	assert.Equal(t, []string{"build", "test"}, sp.Targets())
-	_, err := sp.Invoke(t.Context(), spells.InvokeRequest{Target: "test"})
+	_, err := sp.Invoke(t.Context(), spell.InvokeRequest{Target: "test"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"test"}, ran)
 }

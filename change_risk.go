@@ -22,9 +22,9 @@ import (
 	"github.com/egladman/magus/internal/coverage"
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/interp"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
 	"github.com/egladman/magus/project/impact"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/check"
 )
@@ -40,13 +40,13 @@ type riskScorer struct {
 	read func(path string) (string, bool)
 	// claimant is the spell bound to path's project that claims its
 	// extension, or nil.
-	claimant func(path string) *spells.Spell
+	claimant func(path string) *spell.Spell
 	owner    func(path string) string
 	// indexed is the complexity an AST-reading indexer counted for a symbol,
 	// and whether it counted.
 	indexed func(symbol string) (int, bool)
 	// report is the coverage report that measures fn, or why there is none.
-	report func(fn touchedFunction, cov spells.Coverage) (keptReport, string)
+	report func(fn touchedFunction, cov spell.Coverage) (keptReport, string)
 }
 
 // keptReport is a project's coverage profile as its last test run left it.
@@ -117,7 +117,7 @@ func (s riskScorer) complexity(fn touchedFunction) (int, string) {
 	return s.indexerDecisions(fn, sp.Name())
 }
 
-func (s riskScorer) countTokens(fn touchedFunction, spellName string, syn spells.Syntax) (int, string) {
+func (s riskScorer) countTokens(fn touchedFunction, spellName string, syn spell.Syntax) (int, string) {
 	src, ok := s.read(fn.Path)
 	body, inRange := bodyLines(src, fn.Line, fn.EndLine)
 	if !ok || !inRange {
@@ -231,7 +231,7 @@ type coverageSource struct {
 	project  string
 	spell    string
 	target   string
-	coverage spells.Coverage
+	coverage spell.Coverage
 }
 
 func (c coverageSource) key() string { return fmt.Sprintf("%s\x00%s", c.project, c.coverage.Profile) }
@@ -301,7 +301,7 @@ func (m *Magus) newRiskMeter(ctx context.Context, set touchedSet, base string) (
 
 // coverageSource is where name, a file of project that sp claims, gets its
 // coverage: the profile sp declares and the target declaring it an output.
-func (m *Magus) coverageSource(project, name string, sp *spells.Spell) (coverageSource, string) {
+func (m *Magus) coverageSource(project, name string, sp *spell.Spell) (coverageSource, string) {
 	if sp == nil {
 		return coverageSource{}, fmt.Sprintf("no spell bound to %s claims %s files", project, path.Ext(name))
 	}
@@ -443,12 +443,12 @@ func readEach(ctx context.Context, sources []coverageSource, read func(context.C
 	return out, nil
 }
 
-type reportLookup func(touchedFunction, spells.Coverage) (keptReport, string)
+type reportLookup func(touchedFunction, spell.Coverage) (keptReport, string)
 
 // atHeadPath answers a base report under head paths. A renamed file is
 // entered there by its old path, and a span looks it up by its new one.
 func (s sinceBase) atHeadPath(lookup reportLookup) reportLookup {
-	return func(fn touchedFunction, cov spells.Coverage) (keptReport, string) {
+	return func(fn touchedFunction, cov spell.Coverage) (keptReport, string) {
 		kept, reason := lookup(fn, cov)
 		old := s.basePath(fn.Path)
 		if reason != "" || old == fn.Path {
@@ -529,7 +529,7 @@ func (r riskMeter) plan(fns []touchedFunction) sourcePlan {
 
 // lookup answers a scorer's report from reads.
 func (p sourcePlan) lookup(reads map[string]profileRead) reportLookup {
-	return func(fn touchedFunction, _ spells.Coverage) (keptReport, string) {
+	return func(fn touchedFunction, _ spell.Coverage) (keptReport, string) {
 		if reason := p.reason[fn.Path]; reason != "" {
 			return keptReport{}, reason
 		}
@@ -975,7 +975,7 @@ func (m *Magus) riskScorer(defs map[string]symbolDef) riskScorer {
 		claimant: m.spellClaiming(),
 		owner:    owner,
 		indexed:  indexedComplexity(defs),
-		report: func(fn touchedFunction, cov spells.Coverage) (keptReport, string) {
+		report: func(fn touchedFunction, cov spell.Coverage) (keptReport, string) {
 			return kept(owner(fn.Path), cov)
 		},
 	}
@@ -988,16 +988,16 @@ func (m *Magus) readWorkspaceFile(p string) (string, bool) {
 
 // spellClaiming finds, among the spells bound to a path's project, the one
 // whose language claims its extension.
-func (m *Magus) spellClaiming() func(p string) *spells.Spell {
+func (m *Magus) spellClaiming() func(p string) *spell.Spell {
 	owner := m.projectOwner()
-	bound := map[string][]*spells.Spell{}
+	bound := map[string][]*spell.Spell{}
 	for _, p := range m.ws.All() {
 		bound[p.Path] = p.ResolvedSpells
 	}
-	return func(p string) *spells.Spell { return claimingSpell(bound[owner(p)], p) }
+	return func(p string) *spell.Spell { return claimingSpell(bound[owner(p)], p) }
 }
 
-func claimingSpell(list []*spells.Spell, p string) *spells.Spell {
+func claimingSpell(list []*spell.Spell, p string) *spell.Spell {
 	ext := strings.ToLower(path.Ext(p))
 	for _, sp := range list {
 		if slices.Contains(sp.LanguageExtensions(), ext) {
@@ -1018,13 +1018,13 @@ func indexedComplexity(defs map[string]symbolDef) func(id string) (int, bool) {
 }
 
 // oncePerProject reads each project's report once per scoring.
-func oncePerProject(read func(string, spells.Coverage) (keptReport, string)) func(string, spells.Coverage) (keptReport, string) {
+func oncePerProject(read func(string, spell.Coverage) (keptReport, string)) func(string, spell.Coverage) (keptReport, string) {
 	type kept struct {
 		report keptReport
 		reason string
 	}
 	seen := map[string]kept{}
-	return func(project string, cov spells.Coverage) (keptReport, string) {
+	return func(project string, cov spell.Coverage) (keptReport, string) {
 		key := fmt.Sprintf("%s\x00%s", project, cov.Profile)
 		k, ok := seen[key]
 		if !ok {
@@ -1037,7 +1037,7 @@ func oncePerProject(read func(string, spells.Coverage) (keptReport, string)) fun
 
 // readCoverageReport is the profile the project's tests last left in the
 // working tree.
-func (m *Magus) readCoverageReport(project string, cov spells.Coverage) (keptReport, string) {
+func (m *Magus) readCoverageReport(project string, cov spell.Coverage) (keptReport, string) {
 	data, err := os.ReadFile(filepath.Join(m.ws.Root, filepath.FromSlash(project), filepath.FromSlash(cov.Profile)))
 	if errors.Is(err, fs.ErrNotExist) {
 		return keptReport{}, fmt.Sprintf("%s holds no coverage profile at %s: run the target that writes it", project, cov.Profile)
@@ -1054,9 +1054,9 @@ func (m *Magus) readCoverageReport(project string, cov spells.Coverage) (keptRep
 
 // parseReport reads a report with workspace-relative paths. A Go profile's
 // paths are stripped of the project directory's import path first.
-func (m *Magus) parseReport(project string, cov spells.Coverage, data []byte) ([]coverage.File, error) {
+func (m *Magus) parseReport(project string, cov spell.Coverage, data []byte) ([]coverage.File, error) {
 	importPath := ""
-	if cov.Format == spells.CoverageFormatGoProfile {
+	if cov.Format == spell.CoverageFormatGoProfile {
 		_, ip, ok := goImportPath(m.ws.Root, path.Join(project, "go.mod"))
 		if !ok {
 			return nil, fmt.Errorf("no go.mod at or above %s names the module its profile's paths are in", project)

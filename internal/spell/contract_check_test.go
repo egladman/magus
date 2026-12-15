@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/libs/gopherbuzz"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -160,12 +160,12 @@ export fun mgs_getVersionProbe() > [str] { return ["node", "--version"]; }`
 
 func TestShippedSpellsMatchTheContract(t *testing.T) {
 	checked := 0
-	err := fs.WalkDir(spells.Shipped(), ".", func(p string, d fs.DirEntry, err error) error {
-		if _, ok := spells.EntryDir(p); err != nil || d.IsDir() || !ok {
+	err := fs.WalkDir(spell.Shipped(), ".", func(p string, d fs.DirEntry, err error) error {
+		if _, ok := spell.EntryDir(p); err != nil || d.IsDir() || !ok {
 			return err
 		}
 		dir := path.Dir(p)
-		src, err := fs.ReadFile(spells.Shipped(), p)
+		src, err := fs.ReadFile(spell.Shipped(), p)
 		require.NoError(t, err)
 		checked++
 		require.NoError(t, checkContract(string(src)), "spells/%s", dir)

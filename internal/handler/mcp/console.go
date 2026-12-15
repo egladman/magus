@@ -6,7 +6,7 @@ import (
 
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/service/console"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 // consoleTool returns a local console link. The MCP client decides how to show it.
@@ -17,15 +17,15 @@ type consoleTool struct {
 
 func (t *consoleTool) Name() string { return hint.ToolConsole.String() }
 
-func (t *consoleTool) Invoke(_ context.Context, req spells.InvokeRequest) (spells.InvokeResponse, error) {
+func (t *consoleTool) Invoke(_ context.Context, req spell.InvokeRequest) (spell.InvokeResponse, error) {
 	if t.unavailable != "" {
-		return spells.InvokeResponse{}, fmt.Errorf("mcp: console presentation is unavailable because %s", t.unavailable)
+		return spell.InvokeResponse{}, fmt.Errorf("mcp: console presentation is unavailable because %s", t.unavailable)
 	}
 	p, err := console.Present(t.host, paramString(req.Params, "app", ""), paramString(req.Params, "reason", ""))
 	if err != nil {
-		return spells.InvokeResponse{}, err
+		return spell.InvokeResponse{}, err
 	}
-	return spells.InvokeResponse{Data: p}, nil
+	return spell.InvokeResponse{Data: p}, nil
 }
 
-var _ spells.Driver = (*consoleTool)(nil)
+var _ spell.Driver = (*consoleTool)(nil)

@@ -5,8 +5,8 @@ import (
 	"github.com/egladman/magus/types/diff"
 	"strings"
 
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 )
 
 // ReviewSpell registers, through [Spell], a Buzz review provider whose find_review answers
@@ -29,7 +29,7 @@ func ReviewSpell(tb testkit.TB, at diff.ReviewTarget, threads []diff.ReviewComme
 	src.WriteString("    return threads;\n}\n\n")
 	src.WriteString("export fun reply_review(target: Target, req: ReplyReviewRequest) > Ack { return Ack{ ok = true }; }\n\n")
 	src.WriteString("export fun publish_review(target: Target, req: PublishReviewRequest) > Ack { return Ack{ ok = true }; }\n")
-	return Spell(tb, "review", spells.WithFuncSource(src.String()))
+	return Spell(tb, "review", spell.WithFuncSource(src.String()))
 }
 
 // buzzString renders s as a Buzz string literal. A brace is escaped too, since an unescaped

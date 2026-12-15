@@ -29,8 +29,8 @@ import (
 	sandboxenv "github.com/egladman/magus/internal/sandbox/env"
 	scissors "github.com/egladman/magus/libs/safetyscissors/sandbox"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	magustypes "github.com/egladman/magus/types"
 )
 
@@ -245,7 +245,7 @@ func TestAHooksEnvironmentIsTheSandboxesInItsBox(t *testing.T) {
 		Sandbox: config.SandboxConfig{Env: config.SandboxEnv{Passthrough: []string{
 			"PASSED", "GLOB_*", "GOCACHE", "GOMODCACHE", "GOPATH", "npm_config_cache", "XDG_*", "MAGUS_CACHE_DIR", "TOOL_CACHE", "HOME",
 		}}},
-		Spells: map[string]spells.Sandbox{"tool": {Allow: []spells.SandboxAllow{{Env: "TOOL_CACHE", Base: "xdgCache", Path: "tool", Mode: spells.SandboxAccessRW}}}},
+		Spells: map[string]spell.Sandbox{"tool": {Allow: []spell.SandboxAllow{{Env: "TOOL_CACHE", Base: "xdgCache", Path: "tool", Mode: spell.SandboxAccessRW}}}},
 		Fixed:  []string{"SET=s", "HOME=/fixed"},
 	}
 	cand := boxed(t, types.Candidate{Commit: "s", Dir: dir})
@@ -343,7 +343,7 @@ func TestABoxedHooksPolicyCarriesATargetsGrantAndNothingMore(t *testing.T) {
 	home, tmp := newBox(t)
 	without := hookCommand{Dir: t.TempDir(), Home: home, TempDir: tmp, Env: boxEnv(home, tmp, "")}
 	with := without
-	with.Spells = map[string]spells.Sandbox{".:test": {Allow: []spells.SandboxAllow{{Path: "/proc", Mode: spells.SandboxAccessRO}}}}
+	with.Spells = map[string]spell.Sandbox{".:test": {Allow: []spell.SandboxAllow{{Path: "/proc", Mode: spell.SandboxAccessRO}}}}
 	before, err := without.policy()
 	require.NoError(t, err)
 	after, err := with.policy()
@@ -363,11 +363,11 @@ func TestABoxedHooksPolicyCarriesATargetsGrantAndNothingMore(t *testing.T) {
 
 // goDecl stands in for the go spell's declaration: its toolchain read and run where the
 // runner installed it, its caches written.
-func goDecl(goroot string) map[string]spells.Sandbox {
-	return map[string]spells.Sandbox{"go": {Allow: []spells.SandboxAllow{
-		{Env: "MAGUS_TEST_GOROOT", Mode: spells.SandboxAccessRX},
-		{Env: "GOCACHE", Base: "userCache", Path: "go-build", Mode: spells.SandboxAccessRWX},
-		{Env: "GOMODCACHE", Base: "home", Path: "go/pkg/mod", Mode: spells.SandboxAccessRW},
+func goDecl(goroot string) map[string]spell.Sandbox {
+	return map[string]spell.Sandbox{"go": {Allow: []spell.SandboxAllow{
+		{Env: "MAGUS_TEST_GOROOT", Mode: spell.SandboxAccessRX},
+		{Env: "GOCACHE", Base: "userCache", Path: "go-build", Mode: spell.SandboxAccessRWX},
+		{Env: "GOMODCACHE", Base: "home", Path: "go/pkg/mod", Mode: spell.SandboxAccessRW},
 	}}}
 }
 
@@ -413,7 +413,7 @@ func TestABoxedHooksPolicyGrantsItsBoxAndNotTheRunnersCaches(t *testing.T) {
 // plant there what this one's gate replays. It never runs.
 func TestAHookIsRefusedWhenItsPolicyWouldWriteOutsideItsBox(t *testing.T) {
 	gocache := filesystem.ResolveRulePath(t.TempDir())
-	env := HookEnv{Sandbox: config.SandboxConfig{Allow: []spells.SandboxAllow{{Path: gocache, Mode: spells.SandboxAccessRW}}}}
+	env := HookEnv{Sandbox: config.SandboxConfig{Allow: []spell.SandboxAllow{{Path: gocache, Mode: spell.SandboxAccessRW}}}}
 	dir := t.TempDir()
 	res, err := CommandGate(script(`touch ran`), env, nil).Validate(context.Background(), boxed(t, types.Candidate{Commit: "s", Dir: dir}), hookUnits)
 	require.ErrorContains(t, err, fmt.Sprintf("the sandbox grants a hook write on `%s`, outside its candidate's box", gocache))
@@ -431,7 +431,7 @@ func TestAHookIsRefusedWhenItsPolicyWouldWriteOutsideItsBox(t *testing.T) {
 // grant out of it, makes that change red and the run goes on.
 func TestABoxAHookChangedIsTheChangesRed(t *testing.T) {
 	outside := t.TempDir()
-	cacheGrant := map[string]spells.Sandbox{"tool": {Allow: []spells.SandboxAllow{{Base: "xdgCache", Path: "tool", Mode: spells.SandboxAccessRW}}}}
+	cacheGrant := map[string]spell.Sandbox{"tool": {Allow: []spell.SandboxAllow{{Base: "xdgCache", Path: "tool", Mode: spell.SandboxAccessRW}}}}
 	for name, tc := range map[string]struct {
 		change func(t *testing.T, home string)
 		why    string
@@ -544,7 +544,7 @@ func TestAHooksProcGrantStopsAtItsLandlockDomainWhereTheKernelCan(t *testing.T) 
 	}
 	body := `ls /proc >/dev/null && cat /proc/$$/status >/dev/null && touch listed
 if cat "/proc/$1/environ" >/dev/null; then touch leaked; fi`
-	proc := map[string]spells.Sandbox{".:test": {Allow: []spells.SandboxAllow{{Path: "/proc", Mode: spells.SandboxAccessRO}}}}
+	proc := map[string]spell.Sandbox{".:test": {Allow: []spell.SandboxAllow{{Path: "/proc", Mode: spell.SandboxAccessRO}}}}
 	for name, c := range map[string]struct {
 		env    HookEnv
 		listed bool
@@ -639,12 +639,12 @@ func TestAHookGetsEverySpellTheBaseLoaded(t *testing.T) {
 	t.Setenv("MAGUS_TEST_SPELL_TOOL", tool)
 	t.Setenv("MAGUS_TEST_SPELL_CACHE", cache)
 	dir := t.TempDir()
-	env := HookEnv{Spells: map[string]spells.Sandbox{"tool": {
-		Allow: []spells.SandboxAllow{
-			{Env: "MAGUS_TEST_SPELL_TOOL", Mode: spells.SandboxAccessRX},
-			{Env: "MAGUS_TEST_SPELL_CACHE", Base: "userCache", Path: "tool", Mode: spells.SandboxAccessRW},
+	env := HookEnv{Spells: map[string]spell.Sandbox{"tool": {
+		Allow: []spell.SandboxAllow{
+			{Env: "MAGUS_TEST_SPELL_TOOL", Mode: spell.SandboxAccessRX},
+			{Env: "MAGUS_TEST_SPELL_CACHE", Base: "userCache", Path: "tool", Mode: spell.SandboxAccessRW},
 		},
-		Env: spells.SandboxEnv{Passthrough: []string{"MAGUS_TEST_SPELL_TOOL", "MAGUS_TEST_SPELL_CACHE"}},
+		Env: spell.SandboxEnv{Passthrough: []string{"MAGUS_TEST_SPELL_TOOL", "MAGUS_TEST_SPELL_CACHE"}},
 	}}}
 	cand := boxed(t, types.Candidate{Commit: "s", Dir: dir})
 	res, err := CommandGate(script(`echo "$MAGUS_TEST_SPELL_TOOL" > seen`), env, nil).Validate(context.Background(), cand, hookUnits)
@@ -1096,11 +1096,11 @@ func TestGateCommitKeepsTheCallersCacheAndReportsTheExitStatus(t *testing.T) {
 
 // goCachingDecl is goDecl with the caches the go spell declares, and a writable grant
 // that is not one.
-func goCachingDecl(goroot string) map[string]spells.Sandbox {
+func goCachingDecl(goroot string) map[string]spell.Sandbox {
 	decl := goDecl(goroot)
 	sb := decl["go"]
-	sb.Allow = append(sb.Allow, spells.SandboxAllow{Env: "GOLANGCI_LINT_CACHE", Base: "workspace", Path: ".magus/golangci-lint", Mode: spells.SandboxAccessRW})
-	sb.Caches = []spells.SandboxCache{{Env: "GOCACHE", StampsUse: true}, {Env: "GOMODCACHE"}}
+	sb.Allow = append(sb.Allow, spell.SandboxAllow{Env: "GOLANGCI_LINT_CACHE", Base: "workspace", Path: ".magus/golangci-lint", Mode: spell.SandboxAccessRW})
+	sb.Caches = []spell.SandboxCache{{Env: "GOCACHE", StampsUse: true}, {Env: "GOMODCACHE"}}
 	decl["go"] = sb
 	return decl
 }
@@ -1111,10 +1111,10 @@ func TestGateCommitBuildsWithTheSpellsCachesUnderTheCallersCache(t *testing.T) {
 	root, commit := gitRepository(t, map[string]string{"a.txt": "a\n"})
 	drv := gitDriver(t, root)
 	dir := t.TempDir()
-	env := HookEnv{Cache: dir, Spells: map[string]spells.Sandbox{"go": {
-		Allow:  []spells.SandboxAllow{{Env: "GOCACHE", Mode: spells.SandboxAccessRWX}, {Env: "GOMODCACHE", Mode: spells.SandboxAccessRW}},
-		Env:    spells.SandboxEnv{Passthrough: []string{"GOCACHE", "GOMODCACHE"}},
-		Caches: []spells.SandboxCache{{Env: "GOCACHE"}, {Env: "GOMODCACHE"}},
+	env := HookEnv{Cache: dir, Spells: map[string]spell.Sandbox{"go": {
+		Allow:  []spell.SandboxAllow{{Env: "GOCACHE", Mode: spell.SandboxAccessRWX}, {Env: "GOMODCACHE", Mode: spell.SandboxAccessRW}},
+		Env:    spell.SandboxEnv{Passthrough: []string{"GOCACHE", "GOMODCACHE"}},
+		Caches: []spell.SandboxCache{{Env: "GOCACHE"}, {Env: "GOMODCACHE"}},
 	}}}
 	require.NoError(t, GateCommit(t.Context(), drv, root, t.TempDir(), commit,
 		Command{"sh", "-c", `test "$GOCACHE" = "$1/spell-caches/go/GOCACHE" && test "$GOMODCACHE" = "$1/spell-caches/go/GOMODCACHE" && mkdir -p "$GOCACHE/ab" "$GOMODCACHE" && echo built > "$GOCACHE/ab/entry" && echo fetched > "$GOMODCACHE/entry"`, "hook", dir}, "", env, nil, nil))
@@ -1194,10 +1194,10 @@ func TestTheCacheDirCarriesOnlyTheSpellsCachesOutOfTheBox(t *testing.T) {
 
 // A box points a variable at one directory, so two spells may not both call it theirs.
 func TestSpellCacheEnvRefusesACacheTwoSpellsDeclare(t *testing.T) {
-	grant := spells.Sandbox{Allow: []spells.SandboxAllow{{Env: "SHARED_CACHE", Mode: spells.SandboxAccessRW}}, Caches: []spells.SandboxCache{{Env: "SHARED_CACHE"}}}
-	_, err := spellCacheEnv("/c", map[string]spells.Sandbox{"a": grant, "b": grant})
+	grant := spell.Sandbox{Allow: []spell.SandboxAllow{{Env: "SHARED_CACHE", Mode: spell.SandboxAccessRW}}, Caches: []spell.SandboxCache{{Env: "SHARED_CACHE"}}}
+	_, err := spellCacheEnv("/c", map[string]spell.Sandbox{"a": grant, "b": grant})
 	require.ErrorContains(t, err, "spells a and b both declare SHARED_CACHE a cache")
-	env, err := spellCacheEnv("", map[string]spells.Sandbox{"a": grant, "b": grant})
+	env, err := spellCacheEnv("", map[string]spell.Sandbox{"a": grant, "b": grant})
 	require.NoError(t, err)
 	assert.Empty(t, env, "no directory keeps every cache in the box")
 }
@@ -1208,7 +1208,7 @@ func TestPassCarriesNamedVariablesAndRefusesWhatWouldMoveTheBox(t *testing.T) {
 	t.Setenv("CI_PROVIDER", "github-actions")
 	t.Setenv("MAGUS_CACHE_SIGNING_KEY", "")
 	t.Setenv("TOOL_CACHE", "/runner/tool")
-	env := HookEnv{Fixed: []string{"SET=s"}, Spells: map[string]spells.Sandbox{"tool": {Allow: []spells.SandboxAllow{{Env: "TOOL_CACHE", Mode: spells.SandboxAccessRW}}}}}
+	env := HookEnv{Fixed: []string{"SET=s"}, Spells: map[string]spell.Sandbox{"tool": {Allow: []spell.SandboxAllow{{Env: "TOOL_CACHE", Mode: spell.SandboxAccessRW}}}}}
 	got, err := env.Pass([]string{"CI_PROVIDER", "MAGUS_CACHE_SIGNING_KEY", "NEVER_SET_ANYWHERE"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"SET=s", "CI_PROVIDER=github-actions", "MAGUS_CACHE_SIGNING_KEY="}, got.Fixed)

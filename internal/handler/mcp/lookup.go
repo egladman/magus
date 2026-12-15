@@ -8,7 +8,7 @@ import (
 
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 )
@@ -22,16 +22,16 @@ type queryTool struct {
 
 func (*queryTool) Name() string { return hint.ToolQuery.String() }
 
-func (t *queryTool) Invoke(ctx context.Context, req spells.InvokeRequest) (spells.InvokeResponse, error) {
+func (t *queryTool) Invoke(ctx context.Context, req spell.InvokeRequest) (spell.InvokeResponse, error) {
 	terms, ok := req.Params["terms"].(string)
 	if !ok || strings.TrimSpace(terms) == "" {
-		return spells.InvokeResponse{}, fmt.Errorf("query: terms must be a nonempty string")
+		return spell.InvokeResponse{}, fmt.Errorf("query: terms must be a nonempty string")
 	}
 	var offset int
 	if raw, present := req.Params["offset"]; present {
 		n, ok := raw.(float64)
 		if !ok || n < 0 || n >= float64(math.MaxInt) || math.Trunc(n) != n {
-			return spells.InvokeResponse{}, fmt.Errorf("query: offset must be a nonnegative integer")
+			return spell.InvokeResponse{}, fmt.Errorf("query: offset must be a nonnegative integer")
 		}
 		offset = int(n)
 	}
@@ -39,9 +39,9 @@ func (t *queryTool) Invoke(ctx context.Context, req spells.InvokeRequest) (spell
 		Budget: lookupPageSize, Limit: lookupPageSize, Offset: offset,
 	})
 	if err != nil {
-		return spells.InvokeResponse{}, err
+		return spell.InvokeResponse{}, err
 	}
-	return spells.InvokeResponse{Data: projectLookup(result)}, nil
+	return spell.InvokeResponse{Data: projectLookup(result)}, nil
 }
 
 type lookupMatch struct {

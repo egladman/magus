@@ -12,13 +12,10 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 )
 
-// The harness spell embeds ./wasm built as js/wasm, so the outputs are
-// committed, unstamped so an unchanged source keeps its bytes. GOTOOLCHAIN=local
-// builds with the Go mise provides, so mise.toml stays the one version source; a
-// machine without that Go fails rather than downloading another.
+// The harness embeds these bytes. Omit the VCS stamp and use the Go version pinned by mise.
 //
-//go:generate env GOTOOLCHAIN=local GOEXPERIMENT=jsonv2 GOOS=js GOARCH=wasm go build -buildvcs=false -trimpath "-ldflags=-s -w" -o ../../../../spells/harness/opencode/gen/magus-opencode.wasm ./wasm
-//go:generate cp $GOROOT/lib/wasm/wasm_exec.js ../../../../spells/harness/opencode/gen/wasm_exec.js
+//go:generate env GOTOOLCHAIN=local GOEXPERIMENT=jsonv2 GOOS=js GOARCH=wasm go build -buildvcs=false -trimpath "-ldflags=-s -w" -o ../../../../libs/spell/harness/opencode/gen/magus-opencode.wasm ./wasm
+//go:generate cp $GOROOT/lib/wasm/wasm_exec.js ../../../../libs/spell/harness/opencode/gen/wasm_exec.js
 
 // moduleName is the Buzz module plugin.buzz imports.
 const moduleName = "opencode"

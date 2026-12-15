@@ -34,7 +34,7 @@ final SKIPPED = ["docs/site/diagrams/", "internal/spell/gen/", "libs/gopherbuzz/
 // EDIT_HOOK checks each file an agent writes; it holds the same EMBEDDED line.
 final EDIT_HOOK = "docs/guides/integrations/agents/magus-buzz-check.buzz";
 
-final EMBEDDED = ["magusfiles/", "spells/", "hack/", "docs/", "std/examples/", "cmd/", "console/", "internal/queue/"];
+final EMBEDDED = ["magusfiles/", "libs/spell/", "hack/", "docs/", "std/examples/", "cmd/", "console/", "internal/queue/"];
 
 // HOST_BOUND are the import prefixes the host binds at load.
 final HOST_BOUND = ["magus/spell/", "project/", "mergequeue", "opencode\"", "pine\""];
@@ -175,7 +175,7 @@ test "findings reads each diagnostic and drops a host-bound import" {
 test "mode follows the path" {
     assert\isTrue(embedded("magusfile.buzz"), message: "root magusfile");
     assert\isTrue(embedded("libs/x/magusfile.buzz"), message: "nested magusfile");
-    assert\isTrue(embedded("spells/go/spell.buzz"), message: "spell");
+    assert\isTrue(embedded("libs/spell/go/spell.buzz"), message: "spell");
     assert\isTrue(embedded("hack/lint/run.buzz"), message: "hack");
     assert\isTrue(!embedded("libs/gopherbuzz/x.buzz"), message: "libs is strict");
     assert\isTrue(!embedded("evals/x.buzz"), message: "evals is strict");

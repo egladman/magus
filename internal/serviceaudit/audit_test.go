@@ -3,8 +3,8 @@ package serviceaudit
 import (
 	"testing"
 
-	"github.com/egladman/magus/spells"
-	"github.com/egladman/magus/spells/gen/catalog"
+	"github.com/egladman/magus/libs/spell"
+	"github.com/egladman/magus/libs/spell/gen/catalog"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,20 +17,20 @@ func dbProject(path string, args ...string) *types.Project {
 }
 
 func distinctDBProject(path, reason string, args ...string) *types.Project {
-	spell := spells.New(catalog.Docker,
-		spells.WithTargets("db"),
-		spells.WithServiceTargets("db"),
-		spells.Options{Operations: map[string]spells.Op{
-			"db": {Command: spells.Command{Bin: "docker", Args: append([]string{"run"}, args...)}},
+	fixture := spell.New(catalog.Docker,
+		spell.WithTargets("db"),
+		spell.WithServiceTargets("db"),
+		spell.Options{Operations: map[string]spell.Op{
+			"db": {Command: spell.Command{Bin: "docker", Args: append([]string{"run"}, args...)}},
 		}},
-		spells.WithServiceView(func(target string) (*spells.ServiceView, bool) {
+		spell.WithServiceView(func(target string) (*spell.ServiceView, bool) {
 			if target != "db" || reason == "" {
 				return nil, false
 			}
-			return &spells.ServiceView{Distinct: reason}, true
+			return &spell.ServiceView{Distinct: reason}, true
 		}),
 	)
-	return &types.Project{Path: path, ResolvedSpells: []*spells.Spell{spell}}
+	return &types.Project{Path: path, ResolvedSpells: []*spell.Spell{fixture}}
 }
 
 func TestCollectMembersRendersServiceTargets(t *testing.T) {
@@ -44,13 +44,13 @@ func TestCollectMembersRendersServiceTargets(t *testing.T) {
 
 func TestCollectMembersSkipsCommandTargets(t *testing.T) {
 	// A non-service target must not be collected even if it renders a command.
-	spell := spells.New("go",
-		spells.WithTargets("build"),
-		spells.Options{Operations: map[string]spells.Op{
-			"build": {Command: spells.Command{Bin: "go", Args: []string{"build"}}},
+	fixture := spell.New("go",
+		spell.WithTargets("build"),
+		spell.Options{Operations: map[string]spell.Op{
+			"build": {Command: spell.Command{Bin: "go", Args: []string{"build"}}},
 		}},
 	)
-	p := &types.Project{Path: "svc", ResolvedSpells: []*spells.Spell{spell}}
+	p := &types.Project{Path: "svc", ResolvedSpells: []*spell.Spell{fixture}}
 	assert.Empty(t, collectMembers([]*types.Project{p}, nil))
 }
 

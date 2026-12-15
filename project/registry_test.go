@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 func TestNewSpellRegistry_Empty(t *testing.T) {
@@ -17,7 +17,7 @@ func TestNewSpellRegistry_Empty(t *testing.T) {
 
 func TestSpellRegistry_RegisterAndLookup(t *testing.T) {
 	r := NewSpellRegistry()
-	s := spells.New("myspell")
+	s := spell.New("myspell")
 	r.RegisterSpell(s)
 
 	got, ok := r.Lookup("myspell")
@@ -27,7 +27,7 @@ func TestSpellRegistry_RegisterAndLookup(t *testing.T) {
 
 func TestSpellRegistry_Unregister(t *testing.T) {
 	r := NewSpellRegistry()
-	s := spells.New("gone")
+	s := spell.New("gone")
 	r.RegisterSpell(s)
 	r.UnregisterSpell("gone")
 
@@ -37,18 +37,18 @@ func TestSpellRegistry_Unregister(t *testing.T) {
 
 func TestSpellRegistry_ReplaceSpell(t *testing.T) {
 	r := NewSpellRegistry()
-	embedded := spells.New("go", spells.WithTargets("build"))
+	embedded := spell.New("go", spell.WithTargets("build"))
 	r.RegisterSpell(embedded)
-	r.RegisterSpell(spells.New("rust"))
+	r.RegisterSpell(spell.New("rust"))
 
-	override := spells.New("go", spells.WithTargets("build", "vet"))
+	override := spell.New("go", spell.WithTargets("build", "vet"))
 	assert.True(t, r.ReplaceSpell(override))
 	got, ok := r.Lookup("go")
 	require.True(t, ok)
 	assert.Same(t, override, got)
 	assert.Equal(t, []string{"go", "rust"}, spellNames(r.All()), "the entry keeps its place")
 
-	assert.False(t, r.ReplaceSpell(spells.New("python")), "a name nothing holds is added")
+	assert.False(t, r.ReplaceSpell(spell.New("python")), "a name nothing holds is added")
 	assert.Equal(t, []string{"go", "python", "rust"}, spellNames(r.All()))
 	assert.False(t, r.ReplaceSpell(nil))
 }
@@ -56,14 +56,14 @@ func TestSpellRegistry_ReplaceSpell(t *testing.T) {
 func TestSpellRegistry_AllIsSortedByName(t *testing.T) {
 	names := []string{"typescript", "go", "rust", "buf", "markdown", "bash"}
 	want := []string{"bash", "buf", "go", "markdown", "rust", "typescript"}
-	for _, reg := range []func(*SpellRegistry, *spells.Spell){
+	for _, reg := range []func(*SpellRegistry, *spell.Spell){
 		(*SpellRegistry).RegisterSpell,
-		func(r *SpellRegistry, s *spells.Spell) { r.RegisterIfAbsent(s) },
-		func(r *SpellRegistry, s *spells.Spell) { r.ReplaceSpell(s) },
+		func(r *SpellRegistry, s *spell.Spell) { r.RegisterIfAbsent(s) },
+		func(r *SpellRegistry, s *spell.Spell) { r.ReplaceSpell(s) },
 	} {
 		r := NewSpellRegistry()
 		for _, n := range names {
-			reg(r, spells.New(n))
+			reg(r, spell.New(n))
 		}
 		first := spellNames(r.All())
 		assert.Equal(t, want, first)
@@ -71,7 +71,7 @@ func TestSpellRegistry_AllIsSortedByName(t *testing.T) {
 	}
 }
 
-func spellNames(all []*spells.Spell) []string {
+func spellNames(all []*spell.Spell) []string {
 	out := make([]string, len(all))
 	for i, s := range all {
 		out[i] = s.Name()

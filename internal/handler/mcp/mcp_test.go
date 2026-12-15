@@ -25,8 +25,8 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/secrets"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/diff"
 	mcplib "github.com/mark3labs/mcp-go/mcp"
@@ -326,12 +326,12 @@ func TestAgentFromRequest(t *testing.T) {
 
 // cannedDriver is a SpellDriver that returns a canned response for adapt tests.
 type cannedDriver struct {
-	resp spells.InvokeResponse
+	resp spell.InvokeResponse
 	err  error
 }
 
 func (f cannedDriver) Name() string { return "canned" }
-func (f cannedDriver) Invoke(context.Context, spells.InvokeRequest) (spells.InvokeResponse, error) {
+func (f cannedDriver) Invoke(context.Context, spell.InvokeRequest) (spell.InvokeResponse, error) {
 	return f.resp, f.err
 }
 
@@ -347,7 +347,7 @@ func TestAdapt(t *testing.T) {
 	})
 
 	t.Run("structured Data is marshaled to JSON text", func(t *testing.T) {
-		h := adapt(cannedDriver{resp: spells.InvokeResponse{Data: map[string]any{"ok": true}}})
+		h := adapt(cannedDriver{resp: spell.InvokeResponse{Data: map[string]any{"ok": true}}})
 		res, err := h(bgCtx(), mcplib.CallToolRequest{})
 		require.NoError(t, err)
 		assert.False(t, res.IsError)
@@ -355,7 +355,7 @@ func TestAdapt(t *testing.T) {
 	})
 
 	t.Run("plain Text is returned verbatim when Data is nil", func(t *testing.T) {
-		h := adapt(cannedDriver{resp: spells.InvokeResponse{Text: "just text"}})
+		h := adapt(cannedDriver{resp: spell.InvokeResponse{Text: "just text"}})
 		res, err := h(bgCtx(), mcplib.CallToolRequest{})
 		require.NoError(t, err)
 		assert.Equal(t, "just text", allText(res))
@@ -371,11 +371,11 @@ func TestUnregisteredDrivers(t *testing.T) {
 
 	// cannedDriver.Name() is "canned": no Registry entry named "canned" exists here, so it
 	// must be reported.
-	got := unregisteredDrivers([]spells.Driver{cannedDriver{}}, []ToolDescriptor{{Name: "other"}})
+	got := unregisteredDrivers([]spell.Driver{cannedDriver{}}, []ToolDescriptor{{Name: "other"}})
 	assert.Equal(t, []string{"canned"}, got)
 
 	// A driver with a matching Registry entry is not reported.
-	got = unregisteredDrivers([]spells.Driver{cannedDriver{}}, []ToolDescriptor{{Name: "canned"}})
+	got = unregisteredDrivers([]spell.Driver{cannedDriver{}}, []ToolDescriptor{{Name: "canned"}})
 	assert.Empty(t, got)
 }
 
@@ -462,7 +462,7 @@ func TestJSONResult(t *testing.T) {
 func TestDeclaredParamsRefusesAnUndeclaredParam(t *testing.T) {
 	t.Parallel()
 
-	h := declaredParams(ToolDescriptor{Name: "demo", Params: []ParamDescriptor{{Name: "script"}}}, adapt(cannedDriver{resp: spells.InvokeResponse{Text: "ran"}}))
+	h := declaredParams(ToolDescriptor{Name: "demo", Params: []ParamDescriptor{{Name: "script"}}}, adapt(cannedDriver{resp: spell.InvokeResponse{Text: "ran"}}))
 	res, err := h(bgCtx(), callRequest("demo", map[string]any{"script": "x", "input": 1}))
 	require.NoError(t, err)
 	assert.True(t, res.IsError)

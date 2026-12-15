@@ -1458,7 +1458,7 @@ func TestCodexHookEventsAreNamedByItsSchema(t *testing.T) {
 // harnessSpellName reads the one identity a harness spell declares, its mgs_getName().
 func harnessSpellName(t *testing.T, id string) string {
 	t.Helper()
-	body, err := os.ReadFile(filepath.Join(repoRoot, "spells", "harness", id, "spell.buzz"))
+	body, err := os.ReadFile(filepath.Join(repoRoot, "libs", "spell", "harness", id, "spell.buzz"))
 	require.NoError(t, err)
 	m := regexp.MustCompile(`export fun mgs_getName\(\) > str \{ return "([^"]+)"; \}`).FindSubmatch(body)
 	require.NotNil(t, m, "spells/harness/%s declares no mgs_getName", id)

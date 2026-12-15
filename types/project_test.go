@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -17,8 +17,8 @@ import (
 // reader nothing while hiding the toolchain they wanted.
 func TestAttachSpellSkipsInternalForThePrimarySlot(t *testing.T) {
 	t.Parallel()
-	internal := spells.New("magusfile", spells.WithInternal())
-	toolchain := spells.New("go")
+	internal := spell.New("magusfile", spell.WithInternal())
+	toolchain := spell.New("go")
 
 	p := &Project{}
 	p.AttachSpell(internal)
@@ -41,7 +41,7 @@ func TestAttachSpellSkipsInternalForThePrimarySlot(t *testing.T) {
 func TestAttachSpellLeavesNoPrimaryWhenOnlyInternal(t *testing.T) {
 	t.Parallel()
 	p := &Project{}
-	p.AttachSpell(spells.New("magusfile", spells.WithInternal()))
+	p.AttachSpell(spell.New("magusfile", spell.WithInternal()))
 	assert.Empty(t, p.Spell)
 	assert.Equal(t, []string{"magusfile"}, p.Spells)
 }
@@ -211,9 +211,9 @@ func TestDeclaredGlobsAndAllOutputsKeepAnExclusionWithItsDeclaration(t *testing.
 }
 
 func TestProject_AttachSpell(t *testing.T) {
-	goSpell := spells.New("go",
-		spells.Options{Sources: []string{"**/*.go"}},
-		spells.WithOutputs("bin/**"),
+	goSpell := spell.New("go",
+		spell.Options{Sources: []string{"**/*.go"}},
+		spell.WithOutputs("bin/**"),
 	)
 
 	p := &Project{Path: "api/"}
@@ -230,9 +230,9 @@ func TestProject_AttachSpell(t *testing.T) {
 	}, p)
 
 	// Attaching a second spell must NOT overwrite the primary Spell field.
-	pySpell := spells.New("python",
-		spells.Options{Sources: []string{"**/*.py"}},
-		spells.WithOutputs("dist/**"),
+	pySpell := spell.New("python",
+		spell.Options{Sources: []string{"**/*.py"}},
+		spell.WithOutputs("dist/**"),
 	)
 	p.AttachSpell(pySpell)
 	assert.Equal(t, "go", p.Spell, "primary Spell must not change on second AttachSpell")

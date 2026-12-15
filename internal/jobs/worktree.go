@@ -26,7 +26,7 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -627,7 +627,7 @@ func relinkingProject(projects []*types.Project) *types.Project {
 	return nil
 }
 
-func runScopes(ctx context.Context, spell string, c spells.Command, dir string) (string, error) {
+func runScopes(ctx context.Context, spell string, c spell.Command, dir string) (string, error) {
 	argv := append(slices.Clone(c.Args), mainPackage)
 	cmd := exec.CommandContext(ctx, c.Bin, argv...)
 	cmd.Dir = dir

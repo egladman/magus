@@ -31,8 +31,8 @@ import (
 	"github.com/egladman/magus/libs/clikit/output"
 	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/secrets"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/xdg"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/std"
 	magustypes "github.com/egladman/magus/types"
 )
@@ -201,7 +201,7 @@ func (e *queueEnv) openProvider(ctx context.Context, spec string) (*provider.Scr
 // It also returns the sandbox declaration of every spell the workspace's projects
 // resolved, for the hooks: like the sandbox config they are the base's, so a
 // candidate's spells widen nothing. Another build tool's base loaded no spell.
-func (e *queueEnv) openFacts(ctx context.Context, verb string, targetGiven bool, facts, target string) (types.BuildFacts, map[string]spells.Sandbox, func() error, error) { //nolint:ireturn // types.BuildFacts: *client.Workspace or the --facts command
+func (e *queueEnv) openFacts(ctx context.Context, verb string, targetGiven bool, facts, target string) (types.BuildFacts, map[string]spell.Sandbox, func() error, error) { //nolint:ireturn // types.BuildFacts: *client.Workspace or the --facts command
 	if facts != "" {
 		if targetGiven {
 			return nil, nil, nil, exit.Usagef("magus queue %s: --target has no effect with --facts", verb)

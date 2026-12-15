@@ -1,6 +1,6 @@
 ---
 title: go spell
-generated_from: spells/golang/spell.buzz
+generated_from: libs/spell/golang/spell.buzz
 description: "Go toolchain spell: build, test, vet, fmt, mod-tidy, golangci-lint, and govulncheck as magus ops."
 tags: [go, spell, golang, build, test, lint, tools]
 ---
@@ -9,7 +9,7 @@ tags: [go, spell, golang, build, test, lint, tools]
 
 The `go` spell wires the Go toolchain into a magusfile: each op forks a `go` (or `gofmt`) subcommand directly, with no shell. Lint and vulnerability scanning run as `go tool` invocations so they resolve from the module's tool block rather than PATH.
 
-**Runtime name:** `go` (source `spells/golang/`)
+**Runtime name:** `go` (source `libs/spell/golang/`)
 
 **Version probe (go):** `go version`
 

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/internal/dry"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/check"
 	"github.com/stretchr/testify/assert"
@@ -16,13 +16,13 @@ import (
 )
 
 func TestCheckManifestScripts(t *testing.T) {
-	declaring := []*spells.Spell{
-		spells.New("golang"),
-		spells.New("typescript", spells.WithScriptRunners(
-			spells.Command{Bin: "pnpm", Args: []string{"run"}},
-			spells.Command{Bin: "npm", Args: []string{"test"}},
+	declaring := []*spell.Spell{
+		spell.New("golang"),
+		spell.New("typescript", spell.WithScriptRunners(
+			spell.Command{Bin: "pnpm", Args: []string{"run"}},
+			spell.Command{Bin: "npm", Args: []string{"test"}},
 		)),
-		spells.New("python", spells.WithScriptRunners(spells.Command{Bin: "poe"})),
+		spell.New("python", spell.WithScriptRunners(spell.Command{Bin: "poe"})),
 	}
 	const delegating = `
 import "magus";
@@ -61,7 +61,7 @@ export fun build(ctx: magus\Context, args: [str]) > void !> any { proc\exec("go"
 
 	t.Run("no spell declares a runner", func(t *testing.T) {
 		root, projects := workspace(t, map[string]string{"magusfile.buzz": delegating})
-		got := checkManifestScripts(context.Background(), root, projects, []*spells.Spell{spells.New("golang")})
+		got := checkManifestScripts(context.Background(), root, projects, []*spell.Spell{spell.New("golang")})
 		assert.Equal(t, check.Check{
 			Name: "manifest-scripts", Status: check.OK, Evidence: check.EvidenceDeclared,
 			Message: "no registered spell declares a script runner",

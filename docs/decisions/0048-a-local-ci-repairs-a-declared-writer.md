@@ -46,7 +46,7 @@ Checked against the code at `bf4460606` before building:
   doublestar has no quoting (`internal/file/diff/diff.go`, `OutputGlobs`). The
   snapshot reads each path literally instead.
 - The lib `generate` targets do not declare their `go.mod` update themselves: the
-  `ctx.writesFiles` sits in `spells/golang/gomod.buzz`, and the static read follows
+  `ctx.writesFiles` sits in `libs/spell/golang/gomod.buzz`, and the static read follows
   only same-file helpers (`internal/describe/extract.go`). A lib's go.mod replace drift
   (MGS1016) is therefore not repaired.
 - `Step.Revision` is never hashed (`internal/cache/cache.go`, `Step`), so the run after

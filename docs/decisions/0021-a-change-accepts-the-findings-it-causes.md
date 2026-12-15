@@ -212,7 +212,7 @@ the line, because only that change's lines are live.
 ### Only a comparison op can be accepted
 
 The declaration folds into the one that already exists. `spells.External` names an op
-whose answer "can differ with the tree byte-identical" (`spells/descriptor.go`), today as
+whose answer "can differ with the tree byte-identical" (`libs/spell/descriptor.go`), today as
 `reads-external` and `mutates-external`. A comparison against the base is the third
 such relation, `compares-base`: the tree holds still and the base moves. `magus doctor`
 already reads `External` for cacheability (MGS1033), so a comparison op needs no second

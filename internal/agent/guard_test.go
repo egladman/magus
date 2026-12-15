@@ -199,7 +199,7 @@ func parseGuardCoverage(t *testing.T) hostCoverage {
 	// OpenCode's integration is a Go/Wasm runtime, not a copyable guide template.
 	// Its host coverage belongs to the canonical harness spell and is kept outside
 	// TEMPLATE_PAGES so that table remains an inventory of reader-facing artifacts.
-	paths = append(paths, filepath.Join(repoRoot, "spells", "harness", "opencode", "spell.buzz"))
+	paths = append(paths, filepath.Join(repoRoot, "libs", "spell", "harness", "opencode", "spell.buzz"))
 	for _, path := range paths {
 		body, err := os.ReadFile(path)
 		require.NoError(t, err, "read %s", path)

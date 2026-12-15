@@ -1,6 +1,6 @@
 ---
 title: bash spell
-generated_from: spells/bash/spell.buzz
+generated_from: libs/spell/bash/spell.buzz
 description: "Bash spell: shellcheck linting for shell scripts."
 tags: [bash, spell, shell, shellcheck, lint, tools]
 ---
@@ -9,7 +9,7 @@ tags: [bash, spell, shell, shellcheck, lint, tools]
 
 The `bash` spell lints shell scripts. Its single op finds every `.sh`/`.bash` file and runs `shellcheck` over the set.
 
-**Runtime name:** `bash` (source `spells/bash/`)
+**Runtime name:** `bash` (source `libs/spell/bash/`)
 
 **Version probe:** none
 

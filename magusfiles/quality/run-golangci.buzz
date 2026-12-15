@@ -11,7 +11,7 @@ import "std";
 import "magus";
 import "crypto";
 import "encoding/json";
-import "spells/golang/golangci" as gcl;
+import "libs/spell/golang/golangci" as gcl;
 
 import "assert";
 

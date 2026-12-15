@@ -20,8 +20,8 @@ import (
 
 	"github.com/egladman/magus/internal/proc/endpoint"
 	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 )
 
 // holderEnv makes the test binary a claim holder: it dials the broker at the address
@@ -624,9 +624,9 @@ func TestAStartServiceReportsWhetherTheBrokerOwnsIt(t *testing.T) {
 }
 
 func TestServiceSpecRoundTripsASpellService(t *testing.T) {
-	svc := spells.Service{
-		Command:   spells.Command{Bin: "postgres", Args: []string{"-D", "/data"}},
-		Readiness: spells.Command{Bin: "pg_isready"},
+	svc := spell.Service{
+		Command:   spell.Command{Bin: "postgres", Args: []string{"-D", "/data"}},
+		Readiness: spell.Command{Bin: "pg_isready"},
 		Idle:      "5m0s",
 	}
 	spec := NewServiceSpec(svc)
@@ -637,7 +637,7 @@ func TestServiceSpecRoundTripsASpellService(t *testing.T) {
 	}, spec)
 	assert.Equal(t, svc, spec.Service())
 
-	assert.Zero(t, NewServiceSpec(spells.Service{Command: spells.Command{Bin: "x"}, Idle: "soon"}).Idle,
+	assert.Zero(t, NewServiceSpec(spell.Service{Command: spell.Command{Bin: "x"}, Idle: "soon"}).Idle,
 		"an idle window that does not parse is the broker's default, as it is in-process")
 }
 

@@ -14,8 +14,8 @@ import (
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -432,12 +432,12 @@ func TestModelTierMatrixMisdeclarationIsCoded(t *testing.T) {
 // A workspace that declares no tiers gets the shipped ones mapped to each wired harness's
 // own model rows, by the exact ids they name, so a spawn's model resolves to a tier.
 func TestModelTiersDefaultMapsTheHarnessRows(t *testing.T) {
-	rows := func(tiers ...string) spells.Option {
+	rows := func(tiers ...string) spell.Option {
 		list := make([]string, len(tiers))
 		for i, name := range tiers {
 			list[i] = fmt.Sprintf("HarnessModel{id = %q, tier = %q}", "m-"+name, name)
 		}
-		return spells.WithFuncSource(fmt.Sprintf("import \"magus/spell\";\nexport fun mgs_listModels() > [HarnessModel] { return [%s]; }\n", strings.Join(list, ", ")))
+		return spell.WithFuncSource(fmt.Sprintf("import \"magus/spell\";\nexport fun mgs_listModels() > [HarnessModel] { return [%s]; }\n", strings.Join(list, ", ")))
 	}
 	full := register.Spell(t, "tiered-test", rows("routine", "bounded", "design", "frontier"))
 	_, tiers, err := loadModelTiers(t, `import "magus";`, full)
@@ -462,7 +462,7 @@ func TestModelTiersDefaultMapsTheHarnessRows(t *testing.T) {
 // A harness spell whose rows still name the three old tiers maps the first
 // three of the four, and names the one it lacks.
 func TestModelTiersDefaultReadsOldTierNamesOnHarnessRows(t *testing.T) {
-	old := register.Spell(t, "old-tiered-test", spells.WithFuncSource(`import "magus/spell";
+	old := register.Spell(t, "old-tiered-test", spell.WithFuncSource(`import "magus/spell";
 export fun mgs_listModels() > [HarnessModel] {
     return [
         HarnessModel{id = "m-low", tier = "economy"}, HarnessModel{id = "m-mid", tier = "standard"},

@@ -91,9 +91,9 @@ export fun runs() > result\Result::<[Run]> {
         modes.append(true);
         skips.append("");
     }
-    patterns.append("spells/**/*.buzz");
+    patterns.append("libs/spell/**/*.buzz");
     modes.append(true);
-    skips.append("spells/examples/");
+    skips.append("libs/spell/examples/");
     foreach (i, pattern in patterns) {
         final glob = globbed(planned, pattern: pattern, embedded: modes[i], skip: skips[i]);
         if (glob.error -> e) {
@@ -208,7 +208,7 @@ test "every lint rule is its own run and no spell example is" {
         assert\equal(modules.indexOf(mod) != null, want: true, message: mod);
     }
     foreach (mod in modules) {
-        assert\equal(mod.startsWith("spells/examples/"), want: false, message: "{mod} is an example");
+        assert\equal(mod.startsWith("libs/spell/examples/"), want: false, message: "{mod} is an example");
     }
 }
 

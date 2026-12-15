@@ -18,8 +18,8 @@ import (
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/spell"
 	"github.com/egladman/magus/libs/codec/json"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 )
 
 // A provider shells out to a foreign tool, and it runs on the LOAD PATH of every

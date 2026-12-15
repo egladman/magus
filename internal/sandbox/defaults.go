@@ -14,7 +14,7 @@ import (
 
 	"github.com/egladman/magus/internal/sandbox/env"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -45,10 +45,10 @@ type PolicyOptions struct {
 	// Environ and Home.
 	Tools *ToolHost
 	// Sandbox is the workspace layer: magus.yaml's sandbox.allow and env.passthrough.
-	Sandbox spells.Sandbox
+	Sandbox spell.Sandbox
 	// Spells is the spell layer: each loaded spell's mgs_getSandbox, keyed by spell
 	// name. Policy.Scoped keeps some of them.
-	Spells map[string]spells.Sandbox
+	Spells map[string]spell.Sandbox
 	// Providers names the spells in Spells that serve magus itself, such as the remote
 	// cache backend. Their declarations stay out of the spell layer every script and step
 	// gets, and reach only their own ops through ForProvider: what a provider needs to
@@ -56,7 +56,7 @@ type PolicyOptions struct {
 	// service stores results for.
 	Providers []string
 	// Target is the target layer, the running target's own `sandbox` policy; nil for none.
-	Target *spells.Sandbox
+	Target *spell.Sandbox
 
 	// confiner is what WithConfiner set; nil is Kernel. Scoped keeps it.
 	confiner Confiner
@@ -104,7 +104,7 @@ func BuildPolicy(o PolicyOptions, opts ...Option) *Policy {
 	rules = append(rules, pathRules(vars["PATH"], pathHome)...)
 	rules = slices.DeleteFunc(rules, func(r filesystem.Rule) bool { return r.Path == "" })
 
-	layers := []spells.Sandbox{o.Sandbox}
+	layers := []spell.Sandbox{o.Sandbox}
 	for _, name := range slices.Sorted(maps.Keys(o.Spells)) {
 		if !slices.Contains(o.Providers, name) {
 			layers = append(layers, o.Spells[name])
@@ -269,7 +269,7 @@ type hostDirs struct {
 // relative, and XDG_CACHE_HOME=$HOME would hand over the whole home tree. A literal
 // path is taken as written. A passthrough pattern that does not parse was refused
 // where it was declared, and is skipped here.
-func (h hostDirs) mergeLayers(layers ...spells.Sandbox) ([]filesystem.Rule, env.Allowlist, map[string]string) {
+func (h hostDirs) mergeLayers(layers ...spell.Sandbox) ([]filesystem.Rule, env.Allowlist, map[string]string) {
 	var rules []filesystem.Rule
 	exports := map[string]string{}
 	allow := env.Allowlist{Names: env.DefaultAllow()}
@@ -290,7 +290,7 @@ func (h hostDirs) mergeLayers(layers ...spells.Sandbox) ([]filesystem.Rule, env.
 			rule.Path = path
 			rule.Create = rule.Write
 			rules = append(rules, rule)
-			if a.Env != "" && a.Base == spells.SandboxBaseWorkspace {
+			if a.Env != "" && a.Base == spell.SandboxBaseWorkspace {
 				exports[a.Env] = path
 			}
 		}
@@ -309,8 +309,8 @@ func (h hostDirs) holdsHome(path string) bool {
 
 // locate returns where a points on this host, and whether that is a literal path the
 // declaration wrote rather than one read from a variable or a base.
-func (h hostDirs) locate(a spells.SandboxAllow) (path string, literal bool) {
-	if a.Env != "" && a.Base != spells.SandboxBaseWorkspace {
+func (h hostDirs) locate(a spell.SandboxAllow) (path string, literal bool) {
+	if a.Env != "" && a.Base != spell.SandboxBaseWorkspace {
 		if v := h.vars[a.Env]; v != "" {
 			return v, false
 		}
@@ -354,7 +354,7 @@ func (h hostDirs) expand(raw string) string {
 // base resolves a's base, "" when it does not resolve on this host. userCache and
 // userConfig follow Go's os.UserCacheDir and os.UserConfigDir; the xdg bases follow the
 // XDG layout on every OS.
-func (h hostDirs) base(a spells.SandboxAllow) string {
+func (h hostDirs) base(a spell.SandboxAllow) string {
 	pick := func(name, def string) string {
 		if v := h.vars[name]; v != "" {
 			return v
@@ -362,27 +362,27 @@ func (h hostDirs) base(a spells.SandboxAllow) string {
 		return def
 	}
 	switch a.Base {
-	case spells.SandboxBaseHome:
+	case spell.SandboxBaseHome:
 		return h.home
-	case spells.SandboxBaseUserCache:
+	case spell.SandboxBaseUserCache:
 		if h.goos == "darwin" {
 			return join(h.home, "Library", "Caches")
 		}
 		return pick("XDG_CACHE_HOME", join(h.home, ".cache"))
-	case spells.SandboxBaseUserConfig:
+	case spell.SandboxBaseUserConfig:
 		if h.goos == "darwin" {
 			return join(h.home, "Library", "Application Support")
 		}
 		return pick("XDG_CONFIG_HOME", join(h.home, ".config"))
-	case spells.SandboxBaseXDGCache:
+	case spell.SandboxBaseXDGCache:
 		return pick("XDG_CACHE_HOME", join(h.home, ".cache"))
-	case spells.SandboxBaseXDGData:
+	case spell.SandboxBaseXDGData:
 		return pick("XDG_DATA_HOME", join(h.home, ".local", "share"))
-	case spells.SandboxBaseXDGState:
+	case spell.SandboxBaseXDGState:
 		return pick("XDG_STATE_HOME", join(h.home, ".local", "state"))
-	case spells.SandboxBaseBinRoot:
+	case spell.SandboxBaseBinRoot:
 		return binRoot(h.vars["PATH"], a.Bin)
-	case spells.SandboxBaseWorkspace:
+	case spell.SandboxBaseWorkspace:
 		return h.workspace
 	}
 	if name, ok := strings.CutPrefix(a.Base, "$"); ok {
@@ -421,7 +421,7 @@ func binRoot(path, bin string) string {
 // magus.yaml takes the same shape and one more form, a literal path holding $VAR, which
 // FromConfig resolves strictly. A spell and a target may not: a variable unset on one
 // host would fail every run there, where env and a base say what to use instead.
-func CheckDeclaration(sb spells.Sandbox) error {
+func CheckDeclaration(sb spell.Sandbox) error {
 	var errs []error
 	for i, a := range sb.Allow {
 		if err := checkAllow(a); err != nil {
@@ -450,14 +450,14 @@ func CheckDeclaration(sb spells.Sandbox) error {
 // checkCache refuses a cache that names no writable grant of sb, since a cache magus
 // carries or a box relocates is one the tool writes, and a skip glob that could reach
 // outside it, and a negative trim size, which no cache can be trimmed back to.
-func checkCache(sb spells.Sandbox, c spells.SandboxCache) error {
+func checkCache(sb spell.Sandbox, c spell.SandboxCache) error {
 	if !envName(c.Env) {
 		return fmt.Errorf("env %q is not a variable name", c.Env)
 	}
 	if c.TrimMB < 0 {
 		return fmt.Errorf("trimMb is %d, want 0 to leave the cache alone or a size in MiB", c.TrimMB)
 	}
-	if !slices.ContainsFunc(sb.Allow, func(a spells.SandboxAllow) bool { return a.Env == c.Env && writable(a.Mode) }) {
+	if !slices.ContainsFunc(sb.Allow, func(a spell.SandboxAllow) bool { return a.Env == c.Env && writable(a.Mode) }) {
 		return fmt.Errorf("no writable allow entry has env %s", c.Env)
 	}
 	for _, g := range c.Skip {
@@ -468,14 +468,14 @@ func checkCache(sb spells.Sandbox, c spells.SandboxCache) error {
 	return nil
 }
 
-func writable(mode spells.SandboxAccess) bool {
-	return mode == spells.SandboxAccessRW || mode == spells.SandboxAccessRWX
+func writable(mode spell.SandboxAccess) bool {
+	return mode == spell.SandboxAccessRW || mode == spell.SandboxAccessRWX
 }
 
 // CacheDirs returns where each cache sb declares lives on a host with environ and home,
 // keyed by its Env: the first writable grant with that Env that resolves, filtered as a
 // policy filters it. A cache that resolves nowhere is left out.
-func CacheDirs(sb spells.Sandbox, environ []string, home string) map[string]string {
+func CacheDirs(sb spell.Sandbox, environ []string, home string) map[string]string {
 	h := hostDirs{vars: envMap(environ), home: home, goos: runtime.GOOS}
 	dirs := make(map[string]string, len(sb.Caches))
 	for _, c := range sb.Caches {
@@ -495,7 +495,7 @@ func CacheDirs(sb spells.Sandbox, environ []string, home string) map[string]stri
 }
 
 // checkAllow refuses an entry no host could resolve the way it reads.
-func checkAllow(a spells.SandboxAllow) error {
+func checkAllow(a spell.SandboxAllow) error {
 	if _, err := filesystem.ModeRule(string(a.Mode)); err != nil {
 		return err
 	}
@@ -518,7 +518,7 @@ func checkAllow(a spells.SandboxAllow) error {
 			return errors.New("requires needs a base to be relative to")
 		}
 		return nil
-	case a.Base == spells.SandboxBaseBinRoot:
+	case a.Base == spell.SandboxBaseBinRoot:
 		if a.Bin == "" || strings.ContainsAny(a.Bin, `/\`) {
 			return fmt.Errorf("bin %q: a binRoot base names a binary looked up on PATH", a.Bin)
 		}
@@ -527,7 +527,7 @@ func checkAllow(a spells.SandboxAllow) error {
 			return fmt.Errorf("base %q is not a variable", a.Base)
 		}
 	case !slices.Contains(symbolicBases, a.Base):
-		return fmt.Errorf("base %q: want one of %s, a $VAR, or %s", a.Base, strings.Join(symbolicBases, ", "), spells.SandboxBaseBinRoot)
+		return fmt.Errorf("base %q: want one of %s, a $VAR, or %s", a.Base, strings.Join(symbolicBases, ", "), spell.SandboxBaseBinRoot)
 	case a.Path == "":
 		// ~/.cache is not one tool's cache: it holds every other program's too.
 		return fmt.Errorf("base %s names no path under it, which would grant the whole directory", a.Base)
@@ -539,9 +539,9 @@ func checkAllow(a spells.SandboxAllow) error {
 }
 
 var symbolicBases = []string{
-	spells.SandboxBaseHome, spells.SandboxBaseUserCache, spells.SandboxBaseUserConfig,
-	spells.SandboxBaseXDGCache, spells.SandboxBaseXDGData, spells.SandboxBaseXDGState,
-	spells.SandboxBaseWorkspace,
+	spell.SandboxBaseHome, spell.SandboxBaseUserCache, spell.SandboxBaseUserConfig,
+	spell.SandboxBaseXDGCache, spell.SandboxBaseXDGData, spell.SandboxBaseXDGState,
+	spell.SandboxBaseWorkspace,
 }
 
 // envName reports whether name can be an environment variable's name. A prefix pattern
@@ -581,13 +581,13 @@ func mergeRulesByPath(rules []filesystem.Rule) []filesystem.Rule {
 // WorkspaceAllows grants each other listed workspace's root read-only, as
 // magus.yaml sandbox.allow entries. A child reads there and never writes:
 // anything built from it lands in this workspace's own tree.
-func WorkspaceAllows(listed []types.ListedWorkspace) []spells.SandboxAllow {
-	out := make([]spells.SandboxAllow, 0, len(listed))
+func WorkspaceAllows(listed []types.ListedWorkspace) []spell.SandboxAllow {
+	out := make([]spell.SandboxAllow, 0, len(listed))
 	for _, w := range listed {
 		if w.Dir == "" {
 			continue
 		}
-		out = append(out, spells.SandboxAllow{Name: "workspace-" + w.Name, Path: w.Root, Mode: spells.SandboxAccessRO})
+		out = append(out, spell.SandboxAllow{Name: "workspace-" + w.Name, Path: w.Root, Mode: spell.SandboxAccessRO})
 	}
 	return out
 }

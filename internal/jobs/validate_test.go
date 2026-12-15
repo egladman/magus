@@ -17,8 +17,8 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -705,7 +705,7 @@ func (s *testPostconditionSuite) module(path string, chain ...string) *types.Pro
 	}
 	return &types.Project{
 		Path: path, Sources: types.MustParseGlobs("**/*.go"),
-		ResolvedSpells:   []*spells.Spell{scopedSpell("go", ".go", map[string][]string{"go-test": {"./{dir}"}})},
+		ResolvedSpells:   []*spell.Spell{scopedSpell("go", ".go", map[string][]string{"go-test": {"./{dir}"}})},
 		MagusfileTargets: []string{"ci", "lint", "test", "go-test"},
 		TargetChains:     map[string][]types.ChainStep{"ci": steps},
 		TargetSpellOps:   map[string][]types.TargetSpellUse{"test": {{Spell: "go", Ops: []string{"go-test"}}}},

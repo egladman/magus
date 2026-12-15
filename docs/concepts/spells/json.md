@@ -1,6 +1,6 @@
 ---
 title: json spell
-generated_from: spells/json/gen/json.buzz
+generated_from: libs/spell/json/gen/json.buzz
 description: "JSON spell: the .json language and the ident and string encodings splice writes it with."
 tags: [json, spell, language, splice, tools]
 ---
@@ -9,7 +9,7 @@ tags: [json, spell, language, splice, tools]
 
 The `json` spell declares the JSON language and runs no tool. It holds the ident and string encodings `splice` uses for `.json` files; a member name is a quoted identifier.
 
-**Runtime name:** `json` (source `spells/json/`)
+**Runtime name:** `json` (source `libs/spell/json/`)
 
 **Version probe:** none
 

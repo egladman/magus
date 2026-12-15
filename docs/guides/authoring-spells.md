@@ -101,7 +101,7 @@ op body, assume you do not.
 
 **A spell cannot import another spell.** `import "magus/spell/<name>"` does not resolve in
 a spell file, deliberately: spells importing spells invites circular loads. Pass the other
-spell in as a parameter instead, the way `spells/golang/gomod.buzz` takes the `go` handle
+spell in as a parameter instead, the way `libs/spell/golang/gomod.buzz` takes the `go` handle
 from its caller.
 
 ## The `mgs_` contract
@@ -304,7 +304,7 @@ final res = proc\exec("op", args: ["read", uri], dir: ".", opts: {"allow_failure
 if (res["code"] != 0) { /* classify res["stderr"], then throw something actionable */ }
 ```
 
-`spells/onepassword/spell.buzz` in this repo is the worked version of exactly this.
+`libs/spell/onepassword/spell.buzz` in this repo is the worked version of exactly this.
 
 ## Testing it
 

@@ -41,9 +41,9 @@ import (
 	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -196,7 +196,7 @@ func TestReportRefLookupError_NoDoubledConsulted(t *testing.T) {
 // needs a live cache (ComputeTargetKey returns types.ErrNoCache on an Inspect workspace).
 func newQueryTestWorkspace(t *testing.T) *magus.Magus {
 	t.Helper()
-	spellName := register.Spell(t, "zzz-query-ref-spell", spells.WithTargets("build"))
+	spellName := register.Spell(t, "zzz-query-ref-spell", spell.WithTargets("build"))
 
 	w := testkit.NewWorkspace(t)
 	w.Magusfile("")
@@ -282,8 +282,8 @@ func TestShowOutputIdentity_RevisionRendering(t *testing.T) {
 	repo := testkit.NewRepository(t, map[string]string{"magusfile.buzz": ""})
 	firstRev := repo.Head()
 
-	spellName := register.Spell(t, "zzz-query-meta-revision-spell", spells.WithTargets("build"),
-		spells.WithInvoker(func(context.Context, spells.InvokeRequest) (any, error) { return nil, nil }))
+	spellName := register.Spell(t, "zzz-query-meta-revision-spell", spell.WithTargets("build"),
+		spell.WithInvoker(func(context.Context, spell.InvokeRequest) (any, error) { return nil, nil }))
 
 	reg := magus.NewWorkspaceRegistry()
 	reg.RegisterProject(".", magus.WithSpell(spellName))
@@ -332,7 +332,7 @@ func TestPrintIdentifyRefSuggestion_MultipleMatches(t *testing.T) {
 	for i := range targets {
 		targets[i] = fmt.Sprintf("build%02d", i)
 	}
-	spellName := register.Spell(t, "zzz-query-multi-spell", spells.WithTargets(targets...))
+	spellName := register.Spell(t, "zzz-query-multi-spell", spell.WithTargets(targets...))
 
 	w := testkit.NewWorkspace(t)
 	w.Magusfile("")
@@ -381,7 +381,7 @@ func TestPrintIdentifyRefSuggestion_MultipleMatches(t *testing.T) {
 // unconditional "share it with --publish" hint that follows every other path. A
 // best-effort suggestion must never partially render around an error it hit.
 func TestPrintIdentifyRefSuggestion_SkipsOnIdentifyRefError(t *testing.T) {
-	spellName := register.Spell(t, "zzz-query-nocache-spell", spells.WithTargets("build"))
+	spellName := register.Spell(t, "zzz-query-nocache-spell", spell.WithTargets("build"))
 
 	w := testkit.NewWorkspace(t)
 	w.Magusfile("")
@@ -897,8 +897,8 @@ func newPrintingWorkspace(t *testing.T, output string) (*magus.Magus, string) {
 // output; a non-nil runErr is a failed run, whose output is stored all the same.
 func newRunningWorkspace(t *testing.T, output string, runErr error) (*magus.Magus, string) {
 	t.Helper()
-	spellName := register.Spell(t, "zzz-output-import", spells.WithTargets("build"),
-		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
+	spellName := register.Spell(t, "zzz-output-import", spell.WithTargets("build"),
+		spell.WithInvoker(func(ctx context.Context, _ spell.InvokeRequest) (any, error) {
 			stdout, _ := spawn.OutputWriters(ctx)
 			fmt.Fprint(stdout, output)
 			return nil, runErr

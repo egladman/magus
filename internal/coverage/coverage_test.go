@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 type ReportSuite struct{ suite.Suite }
@@ -85,18 +85,18 @@ func (s *ReportSuite) TestLCOVSkipsAMalformedDALine() {
 }
 
 func (s *ReportSuite) TestParseRefusesNoFormat() {
-	_, err := Parse(spells.CoverageFormatNone, nil, "")
+	_, err := Parse(spell.CoverageFormatNone, nil, "")
 	s.EqualError(err, `coverage format "unset" is not one magus reads (lcov, go-coverprofile)`)
 }
 
 func (s *ReportSuite) TestParseReadsLCOV() {
-	got, err := Parse(spells.CoverageFormatLCOV, []byte("SF:a.rs\nDA:1,1\nend_of_record\n"), "")
+	got, err := Parse(spell.CoverageFormatLCOV, []byte("SF:a.rs\nDA:1,1\nend_of_record\n"), "")
 	s.Require().NoError(err)
 	s.Equal([]File{{Path: "a.rs", Covered: 1, Total: 1, Blocks: []Block{{StartLine: 1, EndLine: 1, Units: 1, Hits: 1}}}}, got)
 }
 
 func (s *ReportSuite) TestParseReadsAGoProfile() {
-	got, err := Parse(spells.CoverageFormatGoProfile, []byte("mode: set\nm/a.go:1.1,3.2 2 0\n"), "m")
+	got, err := Parse(spell.CoverageFormatGoProfile, []byte("mode: set\nm/a.go:1.1,3.2 2 0\n"), "m")
 	s.Require().NoError(err)
 	s.Equal([]File{{Path: "a.go", Total: 2, Blocks: []Block{{StartLine: 1, EndLine: 3, Units: 2}}}}, got)
 }
@@ -129,29 +129,29 @@ func (s *ReportSuite) TestRebaseDropsAPathOutsideTheWorkspace() {
 }
 
 func (s *ReportSuite) TestParseRefusesAnLCOVReportWithNoRecord() {
-	_, err := Parse(spells.CoverageFormatLCOV, []byte("<html>not a report</html>\n"), "")
+	_, err := Parse(spell.CoverageFormatLCOV, []byte("<html>not a report</html>\n"), "")
 	s.EqualError(err, "the report holds 26 bytes and no lcov record")
 }
 
 func (s *ReportSuite) TestParseRefusesAGoProfileWithNoBlock() {
-	_, err := Parse(spells.CoverageFormatGoProfile, []byte("not a profile\n"), "m")
+	_, err := Parse(spell.CoverageFormatGoProfile, []byte("not a profile\n"), "m")
 	s.EqualError(err, "the report holds 14 bytes and no go-coverprofile record")
 }
 
 func (s *ReportSuite) TestParseAcceptsAnEmptyReport() {
-	got, err := Parse(spells.CoverageFormatLCOV, []byte("\n"), "")
+	got, err := Parse(spell.CoverageFormatLCOV, []byte("\n"), "")
 	s.Require().NoError(err)
 	s.Nil(got)
 }
 
 func (s *ReportSuite) TestParseAcceptsAGoProfileWithOnlyItsModeLine() {
-	got, err := Parse(spells.CoverageFormatGoProfile, []byte("mode: set\n"), "m")
+	got, err := Parse(spell.CoverageFormatGoProfile, []byte("mode: set\n"), "m")
 	s.Require().NoError(err)
 	s.Nil(got)
 }
 
 func (s *ReportSuite) TestParseKeepsAGoProfileWhoseBlocksAreAllForeign() {
-	got, err := Parse(spells.CoverageFormatGoProfile, []byte("mode: set\nother/a.go:1.1,3.2 2 0\n"), "m")
+	got, err := Parse(spell.CoverageFormatGoProfile, []byte("mode: set\nother/a.go:1.1,3.2 2 0\n"), "m")
 	s.Require().NoError(err)
 	s.Nil(got)
 }

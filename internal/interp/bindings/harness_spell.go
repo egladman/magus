@@ -19,8 +19,8 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -137,12 +137,12 @@ func loadHarnessFromSpell(ctx context.Context, id string) (agent.HarnessDescript
 // callHarness calls the harness contract function fn on drv's Buzz source with args and
 // decodes what it returns strictly, through the generated decode.HarnessFuncs row. exported
 // is false, err nil, when drv does not export fn: the capability its host lacks.
-func callHarness[Resp any](ctx context.Context, drv spells.Driver, fn string, args ...vm.Value) (resp Resp, exported bool, err error) {
+func callHarness[Resp any](ctx context.Context, drv spell.Driver, fn string, args ...vm.Value) (resp Resp, exported bool, err error) {
 	row, ok := harnessFunc(fn)
 	if !ok {
 		return resp, false, fmt.Errorf("%s is not a harness contract function", fn)
 	}
-	fs, ok := drv.(spells.FuncSource)
+	fs, ok := drv.(spell.FuncSource)
 	if !ok || fs.FuncSource() == "" {
 		return resp, false, fmt.Errorf("%s: the spell has no Buzz source to call", fn)
 	}
@@ -177,7 +177,7 @@ func callHarness[Resp any](ctx context.Context, drv spells.Driver, fn string, ar
 
 // callHarnessOptional is callHarness for a function whose absence leaves a nil field rather
 // than a zero one, so a reader tells "declares none" from "declares an empty one".
-func callHarnessOptional[Resp any](ctx context.Context, drv spells.Driver, fn string) (*Resp, error) {
+func callHarnessOptional[Resp any](ctx context.Context, drv spell.Driver, fn string) (*Resp, error) {
 	resp, exported, err := callHarness[Resp](ctx, drv, fn)
 	if err != nil || !exported {
 		return nil, err
@@ -453,7 +453,7 @@ func displayName(id string) string {
 	return strings.Join(parts, " ")
 }
 
-func harnessAssetContent(drv spells.Driver, asset types.HarnessAsset) ([]byte, error) {
+func harnessAssetContent(drv spell.Driver, asset types.HarnessAsset) ([]byte, error) {
 	if (asset.Source == "") == (asset.Content == "") {
 		return nil, fmt.Errorf("asset %s requires exactly one of source and content", asset.Path)
 	}
@@ -467,7 +467,7 @@ func harnessAssetContent(drv spells.Driver, asset types.HarnessAsset) ([]byte, e
 	var body []byte
 	var err error
 	if embedded {
-		body, err = fs.ReadFile(spells.Shipped(), name)
+		body, err = fs.ReadFile(spell.Shipped(), name)
 	} else {
 		reader, ok := drv.(interface{ ReadAsset(string) ([]byte, error) })
 		if !ok {

@@ -30,8 +30,8 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/xdg"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -151,7 +151,7 @@ type Dependencies struct {
 	// a workspace leaves empty: a rule graded against an empty catalog refuses nothing
 	// and says so to nobody. What is injected is the CATALOG, not a list of tools, so a
 	// newly registered spell op still needs no guard edit.
-	Spells func() []*spells.Spell
+	Spells func() []*spell.Spell
 	// SymbolDefined reports whether ident is a symbol the workspace has indexed, and
 	// whether that answer is DEFINITIVE. A stale index answers "unknown, not absent",
 	// which is not proof of anything: the guard may only deny a search when it can
@@ -421,7 +421,7 @@ type checkoutRevisions struct {
 	current map[string]string
 }
 
-func (d Dependencies) spells() []*spells.Spell {
+func (d Dependencies) spells() []*spell.Spell {
 	if d.Spells == nil {
 		return nil
 	}

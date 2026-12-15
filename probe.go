@@ -21,7 +21,7 @@ import (
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 // A version probe's answer is a function of its inputs: the binary that runs, the files
@@ -117,7 +117,7 @@ var miseDirInputs = []string{
 const probeCacheFormat = "magus.probe-cache/v1alpha1"
 
 // lookupProbeSpec returns what decides probe's answer, and false for a probe never cached.
-func lookupProbeSpec(probe spells.Command) (probeSpec, bool) {
+func lookupProbeSpec(probe spell.Command) (probeSpec, bool) {
 	spec, ok := probeInputs[strings.Join(append([]string{probe.Bin}, probe.Args...), " ")]
 	return spec, ok
 }
@@ -132,7 +132,7 @@ func lookupProbeSpec(probe spells.Command) (probeSpec, bool) {
 //
 // Every environment read under it is this process's, never the workspace's (WithEnv): a
 // probe forks with the process environment, so that is what decides the version it caches.
-func probeCacheKey(ctx context.Context, probe spells.Command, dir string) (string, bool) {
+func probeCacheKey(ctx context.Context, probe spell.Command, dir string) (string, bool) {
 	spec, ok := lookupProbeSpec(probe)
 	if !ok || !filepath.IsAbs(dir) {
 		return "", false
@@ -418,7 +418,7 @@ const probeAbsentSuffix = ".absent"
 // Concurrent callers asking under one key share a single fork: project directories that
 // see the same inputs share a key, so a sweep over seven Go projects forks `go version`
 // once rather than seven times.
-func (m *Magus) probeCached(ctx context.Context, probe spells.Command, dir string, fork func() (string, error)) (string, error) {
+func (m *Magus) probeCached(ctx context.Context, probe spell.Command, dir string, fork func() (string, error)) (string, error) {
 	key, cacheable := probeCacheKey(ctx, probe, dir)
 	// A Magus with no workspace has no cache directory to answer from.
 	if !cacheable || m.ws == nil {

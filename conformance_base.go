@@ -30,7 +30,7 @@ import (
 	"github.com/egladman/magus/internal/symbols/goindex"
 	"github.com/egladman/magus/internal/symbols/shindex"
 	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
@@ -608,19 +608,19 @@ func trustRoot(environ []string, root string) []string {
 }
 
 // inProcessIndexer is the in-process indexer si's format names over dir, nil for an external one.
-func inProcessIndexer(si *spells.SymbolIndexer, dir, root string) symbols.UnitIndexer { //nolint:ireturn // symbols.UnitIndexer: goindex, buzzindex or shindex
+func inProcessIndexer(si *spell.SymbolIndexer, dir, root string) symbols.UnitIndexer { //nolint:ireturn // symbols.UnitIndexer: goindex, buzzindex or shindex
 	switch si.Format {
-	case spells.SymbolFormatGoPackages:
+	case spell.SymbolFormatGoPackages:
 		patterns := slices.Clone(si.Command.Args)
 		if len(patterns) == 0 {
 			patterns = []string{"."}
 		}
 		return &goindex.Indexer{Dir: dir, Patterns: patterns, Env: trustRoot(os.Environ(), root), Builds: si.Envs}
-	case spells.SymbolFormatBuzzModule:
+	case spell.SymbolFormatBuzzModule:
 		return &buzzindex.Indexer{Dir: dir, WorkspaceRoot: root}
-	case spells.SymbolFormatShellScript:
+	case spell.SymbolFormatShellScript:
 		return &shindex.Indexer{Dir: dir, WorkspaceRoot: root}
-	case spells.SymbolFormatNone, spells.SymbolFormatSCIP:
+	case spell.SymbolFormatNone, spell.SymbolFormatSCIP:
 	}
 	return nil
 }

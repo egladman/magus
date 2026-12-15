@@ -10,8 +10,8 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
@@ -54,7 +54,7 @@ func TestShippedSpellsLoad(t *testing.T) {
 	require.NoError(t, err)
 	var sourceOnly, nesting []string
 	for _, e := range entries {
-		src, err := fs.ReadFile(spells.Shipped(), spells.Entry(e.Name()))
+		src, err := fs.ReadFile(spells.Shipped(), spells.EntryPath(e.Name()))
 		if errors.Is(err, fs.ErrNotExist) {
 			nesting = append(nesting, e.Name())
 			continue

@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -21,7 +21,7 @@ func installLifecycleRunner(t *testing.T, fn LifecycleRunner) *int {
 	t.Helper()
 	calls := 0
 	prev := lifecycleRunner
-	lifecycleRunner = func(ctx context.Context, spellName, root string, keys []string) ([]spells.Lifecycle, error) {
+	lifecycleRunner = func(ctx context.Context, spellName, root string, keys []string) ([]spell.Lifecycle, error) {
 		calls++
 		return fn(ctx, spellName, root, keys)
 	}
@@ -29,15 +29,15 @@ func installLifecycleRunner(t *testing.T, fn LifecycleRunner) *int {
 	return &calls
 }
 
-var goAndNode = []spells.Lifecycle{
+var goAndNode = []spell.Lifecycle{
 	{Key: "go", Source: "https://endoflife.date/api/v1/products/go", AsOf: "2026-09-24T07:44:41Z",
-		Cycles: []spells.ReleaseCycle{{Cycle: "1.26"}}},
+		Cycles: []spell.ReleaseCycle{{Cycle: "1.26"}}},
 	{Key: "nodejs", Source: "https://endoflife.date/api/v1/products/nodejs", AsOf: "2026-09-20T00:00:00Z",
-		Cycles: []spells.ReleaseCycle{{Cycle: "24", EOL: "2028-04-30", LTS: true}}},
+		Cycles: []spell.ReleaseCycle{{Cycle: "24", EOL: "2028-04-30", LTS: true}}},
 }
 
-func answering(got []spells.Lifecycle, err error) LifecycleRunner {
-	return func(context.Context, string, string, []string) ([]spells.Lifecycle, error) { return got, err }
+func answering(got []spell.Lifecycle, err error) LifecycleRunner {
+	return func(context.Context, string, string, []string) ([]spell.Lifecycle, error) { return got, err }
 }
 
 func TestAskLifecyclesUnwiredAsksNothing(t *testing.T) {
@@ -175,11 +175,11 @@ func TestAskLifecyclesWithNoKeysAsksNothing(t *testing.T) {
 }
 
 func TestLifecycleKeysAreDistinctAndSorted(t *testing.T) {
-	sp := spells.New("go", spells.WithTools(map[string]spells.Tool{"go": {Lifecycle: "go"}, "gofmt": {Lifecycle: "go"}}))
-	node := spells.New("typescript", spells.WithTools(map[string]spells.Tool{"node": {Lifecycle: "nodejs"}, "tsc": {}}))
+	sp := spell.New("go", spell.WithTools(map[string]spell.Tool{"go": {Lifecycle: "go"}, "gofmt": {Lifecycle: "go"}}))
+	node := spell.New("typescript", spell.WithTools(map[string]spell.Tool{"node": {Lifecycle: "nodejs"}, "tsc": {}}))
 	projects := []*types.Project{
-		{Path: "a", ResolvedSpells: []*spells.Spell{sp, node}},
-		{Path: "b", ResolvedSpells: []*spells.Spell{sp}},
+		{Path: "a", ResolvedSpells: []*spell.Spell{sp, node}},
+		{Path: "b", ResolvedSpells: []*spell.Spell{sp}},
 	}
 	assert.Equal(t, []string{"go", "nodejs"}, LifecycleKeys(projects))
 }

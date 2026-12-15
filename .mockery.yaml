@@ -6,7 +6,7 @@
 #
 #  - A mock other packages import lands in a gen/<pkg>test/ subdir of the interface's own
 #    package, in package <pkg>test: the standard library's httptest idiom, so an importer
-#    writes spellstest.NewMockDriver(t) and needs no alias. Files are named for the
+#    writes spelltest.NewMockDriver(t) and needs no alias. Files are named for the
 #    interface in snake_case (driver.go), no redundant mock_ prefix. Two packages are
 #    named types, so internal/queue/types sets its own: queuetest.
 #  - A mock only the interface's own package uses lands beside it in mocks_test.go, in
@@ -76,7 +76,7 @@ packages:
       Inspector:
       WorkspaceRepository:
   # Public: the spell driver extension point.
-  github.com/egladman/magus/spells:
+  github.com/egladman/magus/libs/spell:
     interfaces:
       Driver:
   # Public: the symbol index a consumer swaps out.

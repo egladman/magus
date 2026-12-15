@@ -15,9 +15,9 @@ import (
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/symbols"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -27,17 +27,17 @@ func newStampedWorkspace(t *testing.T) (m *Magus, src, index string, probes *ato
 	t.Helper()
 	probes = &atomic.Int32{}
 	spellName := register.Spell(t, "zzz-scip-stamp-test-spell",
-		spells.WithTargets(spells.DefaultSymbolIndexOp),
-		spells.WithSymbolIndexer(&spells.SymbolIndexer{Format: spells.SymbolFormatSCIP}),
-		spells.Options{Sources: []string{"**/*.go"}},
-		spells.WithTools(map[string]spells.Tool{
-			"counted": {Probe: spells.Command{Bin: "counted", Args: []string{"--version"}}},
+		spell.WithTargets(spell.DefaultSymbolIndexOp),
+		spell.WithSymbolIndexer(&spell.SymbolIndexer{Format: spell.SymbolFormatSCIP}),
+		spell.Options{Sources: []string{"**/*.go"}},
+		spell.WithTools(map[string]spell.Tool{
+			"counted": {Probe: spell.Command{Bin: "counted", Args: []string{"--version"}}},
 		}),
-		spells.WithVersionProber(func(context.Context, spells.Command, string) (string, error) {
+		spell.WithVersionProber(func(context.Context, spell.Command, string) (string, error) {
 			probes.Add(1)
 			return "counted 1.2.3", nil
 		}),
-		spells.WithInvoker(writesTheIndex),
+		spell.WithInvoker(writesTheIndex),
 	)
 
 	w := testkit.NewWorkspace(t)
@@ -54,8 +54,8 @@ func newStampedWorkspace(t *testing.T) (m *Magus, src, index string, probes *ato
 	require.NoError(t, err, "Open")
 	t.Cleanup(func() { _ = m.Close() })
 
-	require.NoError(t, m.Run(context.Background(), []types.Target{{Path: ".", Name: spells.DefaultSymbolIndexOp}}), "scip run")
-	index = symbols.IndexPath(resolveCacheDir(m.Root(), m.cfg), ".", spells.DefaultSymbolIndexOp)
+	require.NoError(t, m.Run(context.Background(), []types.Target{{Path: ".", Name: spell.DefaultSymbolIndexOp}}), "scip run")
+	index = symbols.IndexPath(resolveCacheDir(m.Root(), m.cfg), ".", spell.DefaultSymbolIndexOp)
 	probes.Store(0)
 	return m, src, index, probes
 }
@@ -134,7 +134,7 @@ func TestChangedSinceIndexListsSourcesNewerThanTheIndexSorted(t *testing.T) {
 		require.NoError(t, os.Chtimes(path, after, after))
 	}
 
-	changed, err := m.changedSinceIndex(t.Context(), m.Get("."), spells.DefaultSymbolIndexOp, index, cache.NewSourceOnce())
+	changed, err := m.changedSinceIndex(t.Context(), m.Get("."), spell.DefaultSymbolIndexOp, index, cache.NewSourceOnce())
 	require.NoError(t, err)
 	assert.Equal(t, []string{"alpha.go", "zeta.go"}, changed, "newer sources, sorted; main.go and the magusfile predate the index")
 }
@@ -143,7 +143,7 @@ func TestChangedSinceIndexWithoutAnIndexFails(t *testing.T) {
 	m, _, index, _ := newStampedWorkspace(t)
 	require.NoError(t, os.Remove(index))
 
-	_, err := m.changedSinceIndex(t.Context(), m.Get("."), spells.DefaultSymbolIndexOp, index, cache.NewSourceOnce())
+	_, err := m.changedSinceIndex(t.Context(), m.Get("."), spell.DefaultSymbolIndexOp, index, cache.NewSourceOnce())
 	assert.Error(t, err, "no index file is no build time to compare against, never an empty list")
 }
 

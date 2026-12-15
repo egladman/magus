@@ -3,7 +3,7 @@ package doctor
 import (
 	"context"
 	"fmt"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"os/exec"
 	"slices"
 	"strings"
@@ -23,7 +23,7 @@ import (
 func (r *runner) checkReadinessProbes(ctx context.Context, projects []*types.Project) check.Check {
 	type gate struct {
 		spell, tool, cmd string
-		probe            spells.Command
+		probe            spell.Command
 	}
 	var gates []gate
 	seen := map[string]bool{}

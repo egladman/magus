@@ -10,7 +10,7 @@ import (
 
 	"github.com/bmatcuk/doublestar/v4"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 // ProjectRef is the canonical project reference: holds the data once
@@ -170,7 +170,7 @@ type Project struct {
 	// never trigger a VM load and recurse; an exported VALUE there reads as null and
 	// this key would be silently skipped. A policy several projects share is a shared
 	// module, not a side effect of one project's magusfile.
-	ToolBounds map[string]spells.VersionBounds
+	ToolBounds map[string]spell.VersionBounds
 	// ReviewRequired are the globs where a person actually reading a change matters, from
 	// magus.project's "review_required" key. Empty is the default and means magus reports
 	// read receipts without singling anything out.
@@ -306,7 +306,7 @@ type Project struct {
 	// Populated at load, after the walk, once every project is known (the owner may not
 	// be discovered yet when the writer declares it).
 	InboundOutputs map[string][]Glob
-	ResolvedSpells []*spells.Spell // set at the end of magus.Open; immutable thereafter
+	ResolvedSpells []*spell.Spell // set at the end of magus.Open; immutable thereafter
 }
 
 // AllOutputs is every output glob that lands in this project's tree, deduplicated and
@@ -633,7 +633,7 @@ func (p *Project) DeclaredGlobs() []Glob {
 
 // SpellGlobs parses what a spell contributes to every project it binds: its Sources and
 // its Outputs, each one declaration (see [ParseGlobs]).
-func SpellGlobs(spell *spells.Spell) (sources, outputs []Glob, err error) {
+func SpellGlobs(spell *spell.Spell) (sources, outputs []Glob, err error) {
 	if sources, err = ParseGlobs(spell.Sources()); err != nil {
 		return nil, nil, fmt.Errorf("spell %q: sources: %w", spell.Name(), err)
 	}
@@ -646,7 +646,7 @@ func SpellGlobs(spell *spells.Spell) (sources, outputs []Glob, err error) {
 // AttachSpell associates spell with p without applying registration overrides. Its
 // callers re-attach spells a registration already bound, so a contribution
 // [SpellGlobs] refuses was refused there, and one that fails here contributes nothing.
-func (p *Project) AttachSpell(spell *spells.Spell) {
+func (p *Project) AttachSpell(spell *spell.Spell) {
 	// Internal plumbing never claims the primary slot; see the same rule in
 	// magus.bindSpell. The magusfile registration attaches on every project (it is
 	// how a project is discovered), so it won this race everywhere and `magus ls`

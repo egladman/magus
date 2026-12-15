@@ -94,7 +94,7 @@ projects (**ran**).
 **Only `ci` is a required target name.** test, lint and the rest are recommended. The
 record has to hold for a workspace that names its test target otherwise, and for one
 whose language is not Go. The first such workspace is expected to be Python. On main its
-spell's `pytest` op carries only `debug` (`spells/python/spell.buzz:139-143`).
+spell's `pytest` op carries only `debug` (`libs/spell/python/spell.buzz:139-143`).
 
 **Pull request 1043** (`origin/integration-tests-tagged`, tip `b2bf3eb05`, open, **read**):
 
@@ -173,14 +173,14 @@ per kind, and the flags its tool keeps only the last of.
 | `rust:cargo-test`                                                   | not decided                  | not decided          | not decided                                  |
 | `typescript:node-test`, `typescript:vitest`, `buzz:magus-buzz-test` | not decided                  | not decided          | not decided                                  |
 
-Go (`spells/golang/spell.buzz:293-303` at `8bb6faec7`): `test:integration,e2e` reaches go
+Go (`libs/spell/golang/spell.buzz:293-303` at `8bb6faec7`): `test:integration,e2e` reaches go
 as one `-tags e2e,integration`, and a caller's `-tags liblzma,libzstd`
 (`magusfile.buzz:3596`) joins the same list.
 
 Pytest selects by marker the other way round. A plain `pytest` runs marked tests too, so
 the op's default deselects each kind: `-m "not integration" -m "not e2e"`, joined to
 `(not integration) and (not e2e)`. Each kind's charm removes its pair
-(`spells/python/spell.buzz:139-155` at `8bb6faec7`). With both active, no `-m` remains.
+(`libs/spell/python/spell.buzz:139-155` at `8bb6faec7`). With both active, no `-m` remains.
 
 The name is `e2e`. The name normalizer no longer splits a letter from a digit, so `e2e` is
 its own canonical form (pull request 1047). Before that change, 1048's constant reads
@@ -210,7 +210,7 @@ Pull request 1048 implements the spell, runner and workspace changes together:
 
 1. The spell runner and command bindings gained the `joins` and `groups` fields and
    `spell.JoinFlags`.
-2. `spells/golang/spell.buzz` and `spells/python/spell.buzz`: the two charms and their
+2. `libs/spell/golang/spell.buzz` and `libs/spell/python/spell.buzz`: the two charms and their
    `joins`, with spell tests.
 3. `types/charm.go`: `integration` and `e2e` are reserved and described.
 4. `types/charm.go`: `CharmExtended` goes.
@@ -243,7 +243,7 @@ Pull request 1048 implements the spell, runner and workspace changes together:
 | ------------------------------------------------------------------------ | ---------------------------------------------------------------- | ------------------- |
 | the `integration` build tag on Go integration tests                      | 1043's tagged files and its `testpairing` check                  | in progress (#1043) |
 | `joins` and `groups` on a Command, applied by the runner after both args | `internal/spell/builtins_test.go`                                | in progress (#1048) |
-| `go-test` and `pytest` declare `integration`, `e2e` and their joins      | `spells/golang/spell_test.buzz`, `spells/python/spell_test.buzz` | in progress (#1048) |
+| `go-test` and `pytest` declare `integration`, `e2e` and their joins      | `libs/spell/golang/spell_test.buzz`, `libs/spell/python/spell_test.buzz` | in progress (#1048) |
 | `integration` and `e2e` reserved                                         | `types/charm_test.go`                                            | in progress (#1048) |
 | `e2e` is its own canonical name                                          | the normalizer tests                                             | in progress (#1047) |
 | `extended` removed                                                       | `types/charm_test.go`                                            | in progress (#1048) |

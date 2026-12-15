@@ -26,10 +26,10 @@ import (
 	"github.com/egladman/magus/internal/workspace/lock"
 	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -232,9 +232,9 @@ func TestRunReturnsUndeclaredSourceModified(t *testing.T) {
 	src := w.Write("a.txt", "before\n")
 	w.Magusfile("")
 	spellName := register.Spell(t, "zzz-source-mutation-spell",
-		spells.WithTargets("touch"),
-		spells.Options{Sources: []string{"*.txt"}},
-		spells.WithInvoker(func(context.Context, spells.InvokeRequest) (any, error) {
+		spell.WithTargets("touch"),
+		spell.Options{Sources: []string{"*.txt"}},
+		spell.WithInvoker(func(context.Context, spell.InvokeRequest) (any, error) {
 			return nil, os.WriteFile(src, []byte("after\n"), 0o644)
 		}),
 	)
@@ -421,8 +421,8 @@ func TestFreshenInsideATargetReindexesThroughTheOuterRun(t *testing.T) {
 	var freshenErr error
 	var seen types.SymbolIndexFreshness
 	readerSpell := register.Spell(t, "zzz-index-reader-spell",
-		spells.WithTargets("lint"),
-		spells.WithInvoker(func(ctx context.Context, req spells.InvokeRequest) (any, error) {
+		spell.WithTargets("lint"),
+		spell.WithInvoker(func(ctx context.Context, req spell.InvokeRequest) (any, error) {
 			if req.Target != "lint" {
 				return nil, nil
 			}
@@ -450,8 +450,8 @@ func TestFreshenNestedUnderARunReindexesUnderTheAncestorsLock(t *testing.T) {
 	var freshenErr error
 	var seen types.SymbolIndexFreshness
 	readerSpell := register.Spell(t, "zzz-nested-index-reader-spell",
-		spells.WithTargets("lint"),
-		spells.WithInvoker(func(ctx context.Context, req spells.InvokeRequest) (any, error) {
+		spell.WithTargets("lint"),
+		spell.WithInvoker(func(ctx context.Context, req spell.InvokeRequest) (any, error) {
 			if req.Target != "lint" {
 				return nil, nil
 			}
@@ -488,19 +488,19 @@ func TestFreshenOutsideARunReindexesThroughItsOwnRun(t *testing.T) {
 func installingWorkspace(t *testing.T) (m *Magus, src string, freshenErr *error) {
 	t.Helper()
 	indexerOnPath(t)
-	deps := spells.Install{Name: "zzz-deps-install", Dir: "deps"}
+	deps := spell.Install{Name: "zzz-deps-install", Dir: "deps"}
 	depsSpell := register.Spell(t, "zzz-deps-install-spell",
-		spells.WithTargets(deps.Name),
-		spells.Options{Operations: map[string]spells.Op{deps.Name: {Kind: spells.OpKindInstall, Install: &spells.InstallSpec{
-			Spell: "zzz-deps-install-spell", Manifests: []spells.Manifest{{
-				Value: "deps.json", LockCandidates: []string{"deps.lock"}, Installs: map[string]spells.Install{"deps.lock": deps},
+		spell.WithTargets(deps.Name),
+		spell.Options{Operations: map[string]spell.Op{deps.Name: {Kind: spell.OpKindInstall, Install: &spell.InstallSpec{
+			Spell: "zzz-deps-install-spell", Manifests: []spell.Manifest{{
+				Value: "deps.json", LockCandidates: []string{"deps.lock"}, Installs: map[string]spell.Install{"deps.lock": deps},
 			}},
 		}}}},
 	)
 	freshenErr = new(error)
 	readerSpell := register.Spell(t, "zzz-installing-index-reader-spell",
-		spells.WithTargets("lint"),
-		spells.WithInvoker(func(ctx context.Context, req spells.InvokeRequest) (any, error) {
+		spell.WithTargets("lint"),
+		spell.WithInvoker(func(ctx context.Context, req spell.InvokeRequest) (any, error) {
 			if req.Target == "lint" {
 				*freshenErr = m.freshenSymbolIndexes(ctx, []string{"."}, nil)
 			}
@@ -621,30 +621,30 @@ func newIndexedWorkspaceUnder(t *testing.T, magusfile string, extra ...string) (
 	t.Helper()
 	version := "1.0.0"
 	spellName := register.Spell(t, "zzz-scip-freshness-test-spell",
-		spells.WithTargets(spells.DefaultSymbolIndexOp),
-		spells.WithLanguage("go"),
-		spells.WithSymbolIndexer(&spells.SymbolIndexer{Format: spells.SymbolFormatSCIP, Command: spells.Command{Bin: indexerBin}}),
-		spells.Options{Operations: map[string]spells.Op{
-			spells.DefaultSymbolIndexOp: {Kind: spells.OpKindSymbolIndex, Command: spells.Command{Bin: indexerBin}},
+		spell.WithTargets(spell.DefaultSymbolIndexOp),
+		spell.WithLanguage("go"),
+		spell.WithSymbolIndexer(&spell.SymbolIndexer{Format: spell.SymbolFormatSCIP, Command: spell.Command{Bin: indexerBin}}),
+		spell.Options{Operations: map[string]spell.Op{
+			spell.DefaultSymbolIndexOp: {Kind: spell.OpKindSymbolIndex, Command: spell.Command{Bin: indexerBin}},
 		}},
-		spells.Options{Sources: []string{"**/*.go"}},
+		spell.Options{Sources: []string{"**/*.go"}},
 		// The observed indexer is not decoration: its version is a key input the run
 		// scheduler stamps and buildStep does not, so without one every assertion here
 		// would hold just as well for the broken probe this fixture exists to catch. The
 		// probed toolchain is there to prove the scip step does NOT key on it.
-		spells.WithTools(map[string]spells.Tool{
-			indexerBin:      {Observe: spells.Command{Bin: indexerBin, Args: []string{"--version"}}},
-			"zzz-toolchain": {Probe: spells.Command{Bin: "zzz-toolchain", Args: []string{"--version"}}},
+		spell.WithTools(map[string]spell.Tool{
+			indexerBin:      {Observe: spell.Command{Bin: indexerBin, Args: []string{"--version"}}},
+			"zzz-toolchain": {Probe: spell.Command{Bin: "zzz-toolchain", Args: []string{"--version"}}},
 		}),
-		spells.WithVersionProber(func(_ context.Context, cmd spells.Command, _ string) (string, error) {
+		spell.WithVersionProber(func(_ context.Context, cmd spell.Command, _ string) (string, error) {
 			if cmd.Bin == indexerBin {
 				return version, nil
 			}
 			return "toolchain " + version, nil
 		}),
-		spells.WithInvoker(writesTheIndex),
+		spell.WithInvoker(writesTheIndex),
 	)
-	skillsSpell := register.Spell(t, "zzz-scip-freshness-skills-spell", spells.Options{Sources: []string{".claude/skills/**/SKILL.md"}})
+	skillsSpell := register.Spell(t, "zzz-scip-freshness-skills-spell", spell.Options{Sources: []string{".claude/skills/**/SKILL.md"}})
 
 	w := testkit.NewWorkspace(t)
 	w.Magusfile(magusfile)
@@ -668,7 +668,7 @@ func newIndexedWorkspaceUnder(t *testing.T, magusfile string, extra ...string) (
 	t.Cleanup(func() { _ = m.Close() })
 
 	ctx := context.Background()
-	require.NoError(t, m.Run(ctx, []types.Target{{Path: ".", Name: spells.DefaultSymbolIndexOp}}), "scip run")
+	require.NoError(t, m.Run(ctx, []types.Target{{Path: ".", Name: spell.DefaultSymbolIndexOp}}), "scip run")
 	return m, src, &version
 }
 
@@ -678,7 +678,7 @@ var indexersHeld sync.Map
 
 // writesTheIndex is a symbol indexer body that writes a fixed index where dispatch tells a
 // real indexer to, inside the run, so the entry the run files records it.
-func writesTheIndex(ctx context.Context, req spells.InvokeRequest) (any, error) {
+func writesTheIndex(ctx context.Context, req spell.InvokeRequest) (any, error) {
 	root, err := filepath.EvalSymlinks(types.WorkspaceFromContext(ctx).Root())
 	if err != nil {
 		return nil, err
@@ -767,19 +767,19 @@ func TestSymbolIndexStepKeysLikeTheRunThatBuiltIt(t *testing.T) {
 	ps := []*types.Project{p}
 	toolVersions, err := m.toolVersionsByProject(ctx, ps)
 	require.NoError(t, err)
-	step := m.symbolIndexStep(p, spells.DefaultSymbolIndexOp, toolVersions[p.Path], m.probeObservations(ctx, ps, indexesDriven(projectIndexes(p, m.cfg.Spells)))[p.Path])
+	step := m.symbolIndexStep(p, spell.DefaultSymbolIndexOp, toolVersions[p.Path], m.probeObservations(ctx, ps, indexesDriven(projectIndexes(p, m.cfg.Spells)))[p.Path])
 	probeKey, _, err := m.cache.StepKey(ctx, &step)
 	require.NoError(t, err)
 
 	// ReindexSymbols runs the op with no RunOptions, so the key it mints is the charmless one.
-	runKey, _, err := m.ComputeTargetKey(ctx, ".", spells.DefaultSymbolIndexOp, nil)
+	runKey, _, err := m.ComputeTargetKey(ctx, ".", spell.DefaultSymbolIndexOp, nil)
 	require.NoError(t, err)
 
 	assert.Equal(t, runKey, probeKey)
 
 	// And the shape the probe used to have, so a revert to it fails here rather than
 	// quietly reporting every index out-of-date.
-	bare := m.buildStep(p, spells.DefaultSymbolIndexOp)
+	bare := m.buildStep(p, spell.DefaultSymbolIndexOp)
 	bareKey, _, err := m.cache.StepKey(ctx, &bare)
 	require.NoError(t, err)
 	assert.NotEqual(t, runKey, bareKey, "buildStep alone is not the key any run mints")
@@ -792,7 +792,7 @@ func TestSymbolIndexIgnoresAnInstalledSkillRewrite(t *testing.T) {
 	m, _ := newIndexedWorkspace(t)
 	ctx := context.Background()
 	scipKey := func() string {
-		key, _, err := m.ComputeTargetKey(ctx, ".", spells.DefaultSymbolIndexOp, nil)
+		key, _, err := m.ComputeTargetKey(ctx, ".", spell.DefaultSymbolIndexOp, nil)
 		require.NoError(t, err)
 		return key
 	}
@@ -820,7 +820,7 @@ func TestSymbolIndexKeysOnTheIndexerVersionNotTheToolchain(t *testing.T) {
 	require.Equal(t, types.SymbolIndexFresh, freshness(t, m))
 
 	p := m.Get(".")
-	step := m.symbolIndexStep(p, spells.DefaultSymbolIndexOp, []string{"zzz:zzz-toolchain:9.9.9"}, nil)
+	step := m.symbolIndexStep(p, spell.DefaultSymbolIndexOp, []string{"zzz:zzz-toolchain:9.9.9"}, nil)
 	assert.Empty(t, step.ToolVersions, "the scip step drops the spell's tool versions")
 
 	*version = "2.0.0"
@@ -834,37 +834,37 @@ func TestMissingBuzzIndexerFailsOnlyItsOwnIndex(t *testing.T) {
 	t.Setenv("PATH", t.TempDir()) // no scip-buzz, wherever this runs
 	// Neither is the built-in go or buzz spell, which the linked engine registers.
 	const goSpell, buzzSpell = "zzz-missing-buzz-go-spell", "zzz-missing-buzz-spell"
-	goOp := spells.DefaultSymbolIndexOp
+	goOp := spell.DefaultSymbolIndexOp
 	missing := errors.New(`exec: "scip-buzz": executable file not found in $PATH`)
 	buzzProbes := 0
-	goSp := spells.New(goSpell,
-		spells.WithLanguage("go"), spells.Options{Sources: []string{"**/*.go"}}, spells.WithTargets(goOp, "build"),
-		spells.WithSymbolIndexer(&spells.SymbolIndexer{Format: spells.SymbolFormatSCIP, Command: spells.Command{Bin: indexerBin}}),
-		spells.Options{Operations: map[string]spells.Op{goOp: {Kind: spells.OpKindSymbolIndex, Command: spells.Command{Bin: indexerBin}}}},
-		spells.WithInvoker(func(ctx context.Context, req spells.InvokeRequest) (any, error) {
+	goSp := spell.New(goSpell,
+		spell.WithLanguage("go"), spell.Options{Sources: []string{"**/*.go"}}, spell.WithTargets(goOp, "build"),
+		spell.WithSymbolIndexer(&spell.SymbolIndexer{Format: spell.SymbolFormatSCIP, Command: spell.Command{Bin: indexerBin}}),
+		spell.Options{Operations: map[string]spell.Op{goOp: {Kind: spell.OpKindSymbolIndex, Command: spell.Command{Bin: indexerBin}}}},
+		spell.WithInvoker(func(ctx context.Context, req spell.InvokeRequest) (any, error) {
 			if req.Target == goOp {
 				return writesTheIndex(ctx, req)
 			}
 			return nil, nil
 		}),
 	)
-	buzzSp := spells.New(buzzSpell,
-		spells.WithLanguage("buzz"), spells.Options{Sources: []string{"**/*.buzz"}}, spells.WithTargets("scip-buzz"),
-		spells.WithSymbolIndexer(&spells.SymbolIndexer{Format: spells.SymbolFormatSCIP, Op: "scip-buzz", Command: spells.Command{Bin: "scip-buzz"}}),
-		spells.Options{Operations: map[string]spells.Op{"scip-buzz": {Kind: spells.OpKindSymbolIndex, Command: spells.Command{Bin: "scip-buzz"}}}},
-		spells.WithTools(map[string]spells.Tool{"scip-buzz": {Observe: spells.Command{Bin: "scip-buzz", Args: []string{"--version"}}}}),
-		spells.WithVersionProber(func(context.Context, spells.Command, string) (string, error) {
+	buzzSp := spell.New(buzzSpell,
+		spell.WithLanguage("buzz"), spell.Options{Sources: []string{"**/*.buzz"}}, spell.WithTargets("scip-buzz"),
+		spell.WithSymbolIndexer(&spell.SymbolIndexer{Format: spell.SymbolFormatSCIP, Op: "scip-buzz", Command: spell.Command{Bin: "scip-buzz"}}),
+		spell.Options{Operations: map[string]spell.Op{"scip-buzz": {Kind: spell.OpKindSymbolIndex, Command: spell.Command{Bin: "scip-buzz"}}}},
+		spell.WithTools(map[string]spell.Tool{"scip-buzz": {Observe: spell.Command{Bin: "scip-buzz", Args: []string{"--version"}}}}),
+		spell.WithVersionProber(func(context.Context, spell.Command, string) (string, error) {
 			buzzProbes++
 			return "", missing
 		}),
-		spells.WithInvoker(func(ctx context.Context, req spells.InvokeRequest) (any, error) {
+		spell.WithInvoker(func(ctx context.Context, req spell.InvokeRequest) (any, error) {
 			if req.Target == "scip-buzz" {
 				return nil, missing
 			}
 			return nil, nil
 		}),
 	)
-	for _, sp := range []*spells.Spell{goSp, buzzSp} {
+	for _, sp := range []*spell.Spell{goSp, buzzSp} {
 		project.DefaultSpellRegistry().RegisterSpell(sp)
 		t.Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell(sp.Name()) })
 	}
@@ -1211,24 +1211,24 @@ func TestInstalledIndexesUsesTheRunsPATH(t *testing.T) {
 // observation, which keys only the targets whose ops drive the binary. A tool the indexer
 // uses (go, for scip-go) keys the scip op the same way and still no build or test.
 func TestIndexerObservationKeysOnlyTheScipOp(t *testing.T) {
-	sp := spells.New("go",
-		spells.WithSymbolIndexer(&spells.SymbolIndexer{Format: spells.SymbolFormatSCIP, Command: spells.Command{Bin: "scip-go"}, Uses: []string{"go"}}),
-		spells.Options{Operations: map[string]spells.Op{
-			spells.DefaultSymbolIndexOp: {Kind: spells.OpKindSymbolIndex, Command: spells.Command{Bin: "scip-go"}},
-			"go-build":                  {Command: spells.Command{Bin: "go"}},
+	sp := spell.New("go",
+		spell.WithSymbolIndexer(&spell.SymbolIndexer{Format: spell.SymbolFormatSCIP, Command: spell.Command{Bin: "scip-go"}, Uses: []string{"go"}}),
+		spell.Options{Operations: map[string]spell.Op{
+			spell.DefaultSymbolIndexOp: {Kind: spell.OpKindSymbolIndex, Command: spell.Command{Bin: "scip-go"}},
+			"go-build":                 {Command: spell.Command{Bin: "go"}},
 		}},
-		spells.WithTools(map[string]spells.Tool{
-			"go":      {Probe: spells.Command{Bin: "go", Args: []string{"version"}}},
-			"scip-go": {Observe: spells.Command{Bin: "scip-go", Args: []string{"--version"}}},
+		spell.WithTools(map[string]spell.Tool{
+			"go":      {Probe: spell.Command{Bin: "go", Args: []string{"version"}}},
+			"scip-go": {Observe: spell.Command{Bin: "scip-go", Args: []string{"--version"}}},
 		}),
 	)
-	p := &types.Project{Path: ".", ResolvedSpells: []*spells.Spell{sp}}
+	p := &types.Project{Path: ".", ResolvedSpells: []*spell.Spell{sp}}
 	probed := map[string]string{"go:scip-go": "0.2.7", "go:go": "go version go1.26.6"}
 
-	assert.Equal(t, []string{"go:scip-go:0.2.7", "go:go:go version go1.26.6"}, observationsForTarget(p, spells.DefaultSymbolIndexOp, probed))
+	assert.Equal(t, []string{"go:scip-go:0.2.7", "go:go:go version go1.26.6"}, observationsForTarget(p, spell.DefaultSymbolIndexOp, probed))
 	assert.Empty(t, observationsForTarget(p, "go-build", probed), "build keys on go through its version probe, never this line")
 	assert.Empty(t, observationsForTarget(p, "test", probed))
-	assert.Equal(t, map[string]bool{"go:scip-go": true, "go:go@scip": true}, targetDrivenBins(p, spells.DefaultSymbolIndexOp))
+	assert.Equal(t, map[string]bool{"go:scip-go": true, "go:go@scip": true}, targetDrivenBins(p, spell.DefaultSymbolIndexOp))
 	assert.Equal(t, map[string]bool{"go:go": true}, targetDrivenBins(p, "go-build"))
 }
 
@@ -1237,7 +1237,7 @@ func TestIndexerObservationKeysOnlyTheScipOp(t *testing.T) {
 // toolchain moving touches it.
 func TestToolchainUpgradeStalesOnlyTheIndexThatUsesIt(t *testing.T) {
 	goVersion, tscVersion := "go1.26.0", "5.9.0"
-	prober := func(_ context.Context, cmd spells.Command, _ string) (string, error) {
+	prober := func(_ context.Context, cmd spell.Command, _ string) (string, error) {
 		switch cmd.Bin {
 		case "zzz-uses-go":
 			return "go version " + goVersion, nil
@@ -1247,28 +1247,28 @@ func TestToolchainUpgradeStalesOnlyTheIndexThatUsesIt(t *testing.T) {
 			return "indexer 1.0", nil
 		}
 	}
-	indexer := spells.WithInvoker(writesTheIndex)
+	indexer := spell.WithInvoker(writesTheIndex)
 	goSpell := register.Spell(t, "zzz-uses-go-spell",
-		spells.WithTargets(spells.DefaultSymbolIndexOp),
-		spells.Options{Sources: []string{"**/*.go"}},
-		spells.WithSymbolIndexer(&spells.SymbolIndexer{Format: spells.SymbolFormatSCIP, Command: spells.Command{Bin: "zzz-uses-scip-go"}, Uses: []string{"zzz-uses-go"}}),
-		spells.Options{Operations: map[string]spells.Op{spells.DefaultSymbolIndexOp: {Kind: spells.OpKindSymbolIndex, Command: spells.Command{Bin: "zzz-uses-scip-go"}}}},
-		spells.WithTools(map[string]spells.Tool{
-			"zzz-uses-go":      {Probe: spells.Command{Bin: "zzz-uses-go", Args: []string{"version"}}},
-			"zzz-uses-scip-go": {Observe: spells.Command{Bin: "zzz-uses-scip-go", Args: []string{"--version"}}},
+		spell.WithTargets(spell.DefaultSymbolIndexOp),
+		spell.Options{Sources: []string{"**/*.go"}},
+		spell.WithSymbolIndexer(&spell.SymbolIndexer{Format: spell.SymbolFormatSCIP, Command: spell.Command{Bin: "zzz-uses-scip-go"}, Uses: []string{"zzz-uses-go"}}),
+		spell.Options{Operations: map[string]spell.Op{spell.DefaultSymbolIndexOp: {Kind: spell.OpKindSymbolIndex, Command: spell.Command{Bin: "zzz-uses-scip-go"}}}},
+		spell.WithTools(map[string]spell.Tool{
+			"zzz-uses-go":      {Probe: spell.Command{Bin: "zzz-uses-go", Args: []string{"version"}}},
+			"zzz-uses-scip-go": {Observe: spell.Command{Bin: "zzz-uses-scip-go", Args: []string{"--version"}}},
 		}),
-		spells.WithVersionProber(prober), indexer,
+		spell.WithVersionProber(prober), indexer,
 	)
 	tsSpell := register.Spell(t, "zzz-uses-ts-spell",
-		spells.WithTargets(spells.DefaultSymbolIndexOp),
-		spells.Options{Sources: []string{"**/*.ts"}},
-		spells.WithSymbolIndexer(&spells.SymbolIndexer{Format: spells.SymbolFormatSCIP, Command: spells.Command{Bin: "zzz-uses-scip-ts"}}),
-		spells.Options{Operations: map[string]spells.Op{spells.DefaultSymbolIndexOp: {Kind: spells.OpKindSymbolIndex, Command: spells.Command{Bin: "zzz-uses-scip-ts"}}}},
-		spells.WithTools(map[string]spells.Tool{
-			"zzz-uses-tsc":     {Probe: spells.Command{Bin: "zzz-uses-tsc", Args: []string{"--version"}}},
-			"zzz-uses-scip-ts": {Observe: spells.Command{Bin: "zzz-uses-scip-ts", Args: []string{"--version"}}},
+		spell.WithTargets(spell.DefaultSymbolIndexOp),
+		spell.Options{Sources: []string{"**/*.ts"}},
+		spell.WithSymbolIndexer(&spell.SymbolIndexer{Format: spell.SymbolFormatSCIP, Command: spell.Command{Bin: "zzz-uses-scip-ts"}}),
+		spell.Options{Operations: map[string]spell.Op{spell.DefaultSymbolIndexOp: {Kind: spell.OpKindSymbolIndex, Command: spell.Command{Bin: "zzz-uses-scip-ts"}}}},
+		spell.WithTools(map[string]spell.Tool{
+			"zzz-uses-tsc":     {Probe: spell.Command{Bin: "zzz-uses-tsc", Args: []string{"--version"}}},
+			"zzz-uses-scip-ts": {Observe: spell.Command{Bin: "zzz-uses-scip-ts", Args: []string{"--version"}}},
 		}),
-		spells.WithVersionProber(prober), indexer,
+		spell.WithVersionProber(prober), indexer,
 	)
 
 	w := testkit.NewWorkspace(t)
@@ -1288,7 +1288,7 @@ func TestToolchainUpgradeStalesOnlyTheIndexThatUsesIt(t *testing.T) {
 
 	ctx := context.Background()
 	for _, path := range []string{"svc", "web"} {
-		require.NoError(t, m.Run(ctx, []types.Target{{Path: path, Name: spells.DefaultSymbolIndexOp}}), "scip run in %s", path)
+		require.NoError(t, m.Run(ctx, []types.Target{{Path: path, Name: spell.DefaultSymbolIndexOp}}), "scip run in %s", path)
 	}
 	status := func() map[string]types.SymbolIndexFreshness {
 		out := map[string]types.SymbolIndexFreshness{}
@@ -1312,18 +1312,18 @@ func TestToolchainUpgradeStalesOnlyTheIndexThatUsesIt(t *testing.T) {
 func TestSymbolStatusForksNoProbeTheScipOpDoesNotDrive(t *testing.T) {
 	var mu sync.Mutex
 	forked := map[string]int{}
-	goList := spells.Command{Bin: "go", Args: []string{"list", "./..."}}
-	sp := spells.New("go",
-		spells.WithSymbolIndexer(&spells.SymbolIndexer{Format: spells.SymbolFormatGoPackages, Command: goList, Uses: []string{"go"}}),
-		spells.Options{Operations: map[string]spells.Op{
-			spells.DefaultSymbolIndexOp: {Kind: spells.OpKindSymbolIndex, Command: goList},
-			"govulncheck":               {Command: spells.Command{Bin: "govulncheck"}},
+	goList := spell.Command{Bin: "go", Args: []string{"list", "./..."}}
+	sp := spell.New("go",
+		spell.WithSymbolIndexer(&spell.SymbolIndexer{Format: spell.SymbolFormatGoPackages, Command: goList, Uses: []string{"go"}}),
+		spell.Options{Operations: map[string]spell.Op{
+			spell.DefaultSymbolIndexOp: {Kind: spell.OpKindSymbolIndex, Command: goList},
+			"govulncheck":              {Command: spell.Command{Bin: "govulncheck"}},
 		}},
-		spells.WithTools(map[string]spells.Tool{
-			"go":          {Observe: spells.Command{Bin: "go", Args: []string{"version"}}},
-			"govulncheck": {Observe: spells.Command{Bin: "govulncheck", Args: []string{"-version"}}},
+		spell.WithTools(map[string]spell.Tool{
+			"go":          {Observe: spell.Command{Bin: "go", Args: []string{"version"}}},
+			"govulncheck": {Observe: spell.Command{Bin: "govulncheck", Args: []string{"-version"}}},
 		}),
-		spells.WithVersionProber(func(_ context.Context, cmd spells.Command, _ string) (string, error) {
+		spell.WithVersionProber(func(_ context.Context, cmd spell.Command, _ string) (string, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			forked[cmd.Bin]++
@@ -1341,7 +1341,7 @@ func TestSymbolStatusForksNoProbeTheScipOpDoesNotDrive(t *testing.T) {
 	for i := range 7 {
 		dir := filepath.Join(root, fmt.Sprintf("p%d", i))
 		require.NoError(t, os.MkdirAll(dir, 0o755))
-		ps = append(ps, &types.Project{Path: fmt.Sprintf("p%d", i), Dir: dir, ResolvedSpells: []*spells.Spell{sp}})
+		ps = append(ps, &types.Project{Path: fmt.Sprintf("p%d", i), Dir: dir, ResolvedSpells: []*spell.Spell{sp}})
 	}
 	m := &Magus{ws: &types.Workspace{Root: root}}
 	var idxs []projectIndex
@@ -1365,11 +1365,11 @@ func TestSymbolStatusForksNoProbeTheScipOpDoesNotDrive(t *testing.T) {
 // any target that runs it already say MGS3003. One that is installed and cannot answer
 // still warns, since nothing else would.
 func TestProbeObservationsWarnsOnlyForAnInstalledToolThatFails(t *testing.T) {
-	sp := spells.New("buzz",
-		spells.Options{Operations: map[string]spells.Op{"scip-buzz": {Kind: spells.OpKindSymbolIndex, Command: spells.Command{Bin: "scip-buzz"}}}},
-		spells.WithTools(map[string]spells.Tool{"scip-buzz": {Observe: spells.Command{Bin: "scip-buzz", Args: []string{"--version"}}}}),
+	sp := spell.New("buzz",
+		spell.Options{Operations: map[string]spell.Op{"scip-buzz": {Kind: spell.OpKindSymbolIndex, Command: spell.Command{Bin: "scip-buzz"}}}},
+		spell.WithTools(map[string]spell.Tool{"scip-buzz": {Observe: spell.Command{Bin: "scip-buzz", Args: []string{"--version"}}}}),
 		// Answers as the real prober does: MGS3003 for a binary PATH lacks.
-		spells.WithVersionProber(func(_ context.Context, cmd spells.Command, _ string) (string, error) {
+		spell.WithVersionProber(func(_ context.Context, cmd spell.Command, _ string) (string, error) {
 			if _, err := exec.LookPath(cmd.Bin); err != nil {
 				return "", types.DiagnosticErrorf(types.ToolNotOnPath, "%q is not on PATH", cmd.Bin)
 			}
@@ -1379,7 +1379,7 @@ func TestProbeObservationsWarnsOnlyForAnInstalledToolThatFails(t *testing.T) {
 	binDir := testkit.NewWorkspace(t)
 	t.Setenv("PATH", binDir.Root())
 	root := t.TempDir()
-	p := &types.Project{Path: ".", Dir: root, ResolvedSpells: []*spells.Spell{sp}}
+	p := &types.Project{Path: ".", Dir: root, ResolvedSpells: []*spell.Spell{sp}}
 	m := &Magus{ws: &types.Workspace{Root: root}}
 	driven := map[string]map[string]bool{".": {"buzz:scip-buzz": true}}
 
@@ -1653,10 +1653,10 @@ func TestDiagnosticOfKeepsTheCode(t *testing.T) {
 func TestScipReplayNeverKeepsAnIndexOfOtherSources(t *testing.T) {
 	runs := 0
 	spellName := register.Spell(t, "zzz-scip-replay-test-spell",
-		spells.WithTargets(spells.DefaultSymbolIndexOp),
-		spells.WithSymbolIndexer(&spells.SymbolIndexer{Format: spells.SymbolFormatSCIP}),
-		spells.Options{Sources: []string{"**/*.go"}},
-		spells.WithInvoker(func(ctx context.Context, req spells.InvokeRequest) (any, error) {
+		spell.WithTargets(spell.DefaultSymbolIndexOp),
+		spell.WithSymbolIndexer(&spell.SymbolIndexer{Format: spell.SymbolFormatSCIP}),
+		spell.Options{Sources: []string{"**/*.go"}},
+		spell.WithInvoker(func(ctx context.Context, req spell.InvokeRequest) (any, error) {
 			runs++
 			body, err := os.ReadFile(filepath.Join(req.Dir, "main.go"))
 			if err != nil {
@@ -1684,12 +1684,12 @@ func TestScipReplayNeverKeepsAnIndexOfOtherSources(t *testing.T) {
 	m, err := Open(context.Background(), root, WithWorkspaceRegistry(reg), WithSpawnRule(tier.Ceiling))
 	require.NoError(t, err, "Open")
 	t.Cleanup(func() { _ = m.Close() })
-	index := symbols.IndexPath(resolveCacheDir(m.Root(), m.cfg), ".", spells.DefaultSymbolIndexOp)
+	index := symbols.IndexPath(resolveCacheDir(m.Root(), m.cfg), ".", spell.DefaultSymbolIndexOp)
 
 	scip := func(source []byte) {
 		t.Helper()
 		require.NoError(t, os.WriteFile(src, source, 0o644))
-		require.NoError(t, m.Run(context.Background(), []types.Target{{Path: ".", Name: spells.DefaultSymbolIndexOp}}), "scip run")
+		require.NoError(t, m.Run(context.Background(), []types.Target{{Path: ".", Name: spell.DefaultSymbolIndexOp}}), "scip run")
 		got, err := os.ReadFile(index)
 		require.NoError(t, err)
 		require.Equal(t, string(source), string(got), "the index must be built from the sources in the tree")

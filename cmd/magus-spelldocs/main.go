@@ -22,14 +22,14 @@ import (
 	"github.com/egladman/magus/internal/spell"
 	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/patch"
-	"github.com/egladman/magus/spells"
+	spells "github.com/egladman/magus/libs/spell"
 )
 
 // spellInfo is the authored, editorial metadata for a built-in spell (purpose,
 // intro, tags, source directory) that isn't derivable from the Descriptor. The
 // ops table and per-op detail are generated; this only supplies the prose.
 type spellInfo struct {
-	dir         string   // source directory under spells/ (e.g. "golang" for the "go" spell)
+	dir         string   // source directory under libs/spell/ (e.g. "golang" for the "go" spell)
 	language    string   // human language/toolchain label, or "" for language-agnostic tools
 	description string   // one-sentence frontmatter description
 	intro       string   // one-paragraph page intro
@@ -139,7 +139,7 @@ const spellOptsSource = "internal/interp/bindings/spell_object.go"
 // cwd. It is explicit (the -spells flag) rather than discovered by walking up to a
 // module root: the caller knows where spells live in its own context and says so,
 // which keeps resolution contextual instead of imposing a global root.
-var spellsDir = "spells"
+var spellsDir = "libs/spell"
 
 func main() {
 	var outDir string
@@ -148,7 +148,7 @@ func main() {
 		Short: "Render a page per built-in spell and the spell list on its concept page.",
 		Flags: []command.Flag{
 			{Name: "out", Kind: command.String, Default: "docs/spells", Doc: "output directory for spell docs", Target: &outDir},
-			{Name: "spells", Kind: command.String, Default: "spells", Doc: "path to the repo's spells/ directory, relative to cwd", Target: &spellsDir},
+			{Name: "spells", Kind: command.String, Default: "libs/spell", Doc: "path to the repo's libs/spell/ directory, relative to cwd", Target: &spellsDir},
 		},
 		Run: func(_ context.Context, inv command.Invocation) error {
 			return write(outDir, inv.Stderr)
@@ -267,7 +267,7 @@ func renderSpell(d spells.Descriptor) string {
 	docs.WriteFrontmatter(&b, docs.Frontmatter{
 		Title:         d.Name + " spell",
 		Description:   meta.description,
-		GeneratedFrom: "spells/" + spells.Entry(meta.dir),
+		GeneratedFrom: "libs/spell/" + spells.EntryPath(meta.dir),
 		Tags:          dedupe(tags),
 	})
 
@@ -275,7 +275,7 @@ func renderSpell(d spells.Descriptor) string {
 	fmt.Fprintf(&b, "%s\n\n", meta.intro)
 
 	// Facts derivable from the Descriptor, as a short definition list.
-	fmt.Fprintf(&b, "**Runtime name:** `%s` (source `spells/%s/`)\n\n", d.Name, meta.dir)
+	fmt.Fprintf(&b, "**Runtime name:** `%s` (source `libs/spell/%s/`)\n\n", d.Name, meta.dir)
 	// A tool declared only with an observe probe (scip-buzz) keys its own op and has no
 	// version probe, so a spell whose tools are all observed still reads as none.
 	probed := false
@@ -444,7 +444,7 @@ func injectSpellList(path string, builtins map[string]spells.Descriptor, names [
 // doc is keyed under spells.DefaultSymbolIndexOp, since an indexer that declares no op
 // runs under it; the caller moves it to the op the descriptor declares.
 func parseOpDocs(dir string) map[string]string {
-	src, err := os.ReadFile(filepath.Join(spellsDir, spells.Entry(dir)))
+	src, err := os.ReadFile(filepath.Join(spellsDir, spells.EntryPath(dir)))
 	if err != nil {
 		return nil
 	}
@@ -604,7 +604,7 @@ func sortedCharmNames(charms map[string]spells.Charm) []string {
 	return names
 }
 
-// readExample reads spells/examples/<name>/<op>.buzz, or "" when absent so a
+// readExample reads libs/spell/examples/<name>/<op>.buzz, or "" when absent so a
 // missing example skips the Example section (same contract as
 // cmd/magus-docs.readExample).
 func readExample(spell, op string) string {

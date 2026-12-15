@@ -11,7 +11,7 @@ import (
 
 	queuetypes "github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/libs/gopherbuzz/buzzgen"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -38,7 +38,7 @@ const queueFamily = "queue"
 // families may share an op name only with one signature, since a spell carrying both
 // contracts exports one function.
 var providerOps = []providerOp{
-	{Family: "secret", Op: "resolve_secret", Req: reflect.TypeFor[types.SecretRef](), Resp: reflect.TypeFor[spells.Secret]()},
+	{Family: "secret", Op: "resolve_secret", Req: reflect.TypeFor[types.SecretRef](), Resp: reflect.TypeFor[spell.Secret]()},
 
 	{Family: "ci", Op: "enabled", Req: reflect.TypeFor[types.Empty](), Resp: reflect.TypeFor[types.Ack](), Optional: true},
 	{Family: "ci", Op: "group_start", Req: reflect.TypeFor[types.CIGroup](), Resp: reflect.TypeFor[types.Ack](), Optional: true},
@@ -53,7 +53,7 @@ var providerOps = []providerOp{
 	{Family: "cache", Op: "put_artifact", Req: reflect.TypeFor[types.ArtifactRequest](), Resp: reflect.TypeFor[types.Ack]()},
 	{Family: "cache", Op: "prune", Req: reflect.TypeFor[types.PruneRequest](), Resp: reflect.TypeFor[types.PruneResult](), Optional: true},
 
-	{Family: "lifecycle", Op: "list_lifecycles", Req: reflect.TypeFor[types.LifecycleQuery](), Resp: reflect.TypeFor[[]spells.Lifecycle]()},
+	{Family: "lifecycle", Op: "list_lifecycles", Req: reflect.TypeFor[types.LifecycleQuery](), Resp: reflect.TypeFor[[]spell.Lifecycle]()},
 
 	{Family: "review", Op: "find_review", Req: reflect.TypeFor[types.FindReviewRequest](), Resp: reflect.TypeFor[diff.ReviewTarget]()},
 	{Family: "review", Op: "publish_review", Req: reflect.TypeFor[types.PublishReviewRequest](), Resp: reflect.TypeFor[types.Ack]()},
@@ -61,9 +61,9 @@ var providerOps = []providerOp{
 	{Family: "review", Op: "review_threads", Req: reflect.TypeFor[types.ReviewRef](), Resp: reflect.TypeFor[[]diff.ReviewComment](), Optional: true},
 	{Family: "review", Op: "list_pulls", Req: reflect.TypeFor[types.ListPullsRequest](), Resp: reflect.TypeFor[types.PullList](), Optional: true},
 
-	{Family: "workspace", Op: "list_projects", Req: reflect.TypeFor[types.ProjectQuery](), Resp: reflect.TypeFor[[]spells.ProvidedProject]()},
+	{Family: "workspace", Op: "list_projects", Req: reflect.TypeFor[types.ProjectQuery](), Resp: reflect.TypeFor[[]spell.ProvidedProject]()},
 
-	{Family: "discovery", Op: "discover_projects", Req: reflect.TypeFor[spells.DiscoveryQuery](), Resp: reflect.TypeFor[[]spells.DiscoveredProject]()},
+	{Family: "discovery", Op: "discover_projects", Req: reflect.TypeFor[spell.DiscoveryQuery](), Resp: reflect.TypeFor[[]spell.DiscoveredProject]()},
 
 	{Family: queueFamily, Op: "describe", Req: reflect.TypeFor[queuetypes.DescribeRequest](), Resp: reflect.TypeFor[queuetypes.DescribeResult]()},
 	{Family: queueFamily, Op: "list_changes", Req: reflect.TypeFor[queuetypes.ListChangesRequest](), Resp: reflect.TypeFor[queuetypes.Changes]()},

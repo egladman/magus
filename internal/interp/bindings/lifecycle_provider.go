@@ -10,8 +10,8 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/interp/bindings/gen/providerops"
 	"github.com/egladman/magus/internal/workspace"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -32,7 +32,7 @@ const lifecycleDeadline = 15 * time.Second
 // MAGUS_OFFLINE is checked HERE, before the VM runs: std/http would refuse the provider's
 // requests anyway, but answering ErrLifecycleOffline up front is what lets describe tools
 // replay its stored answer instead of reporting the provider unreached.
-func runLifecycleProvider(ctx context.Context, spellName, root string, keys []string) ([]spells.Lifecycle, error) {
+func runLifecycleProvider(ctx context.Context, spellName, root string, keys []string) ([]spell.Lifecycle, error) {
 	if config.Offline() {
 		return nil, workspace.ErrLifecycleOffline
 	}
@@ -61,7 +61,7 @@ func runLifecycleProvider(ctx context.Context, spellName, root string, keys []st
 		if err := checkLifecycle(spellName, keys, i, l); err != nil {
 			return nil, err
 		}
-		if slices.ContainsFunc(got[:i], func(o spells.Lifecycle) bool { return o.Key == l.Key }) {
+		if slices.ContainsFunc(got[:i], func(o spell.Lifecycle) bool { return o.Key == l.Key }) {
 			return nil, fmt.Errorf("spell %q: %s answered key %q twice", spellName, op.Name, l.Key)
 		}
 	}
@@ -71,11 +71,11 @@ func runLifecycleProvider(ctx context.Context, spellName, root string, keys []st
 // checkLifecycle holds one returned Lifecycle to what its fields mean, naming the spell,
 // the key and the field of anything wrong: a silently zeroed date is an end of life
 // nobody was told about.
-func checkLifecycle(spellName string, keys []string, index int, l spells.Lifecycle) error {
+func checkLifecycle(spellName string, keys []string, index int, l spell.Lifecycle) error {
 	if !slices.Contains(keys, l.Key) {
-		return fmt.Errorf("spell %q: %s[%d]: key %q was not asked for (asked: %v)", spellName, spells.ListLifecyclesContract, index, l.Key, keys)
+		return fmt.Errorf("spell %q: %s[%d]: key %q was not asked for (asked: %v)", spellName, spell.ListLifecyclesContract, index, l.Key, keys)
 	}
-	where := fmt.Sprintf("spell %q: %s key %q", spellName, spells.ListLifecyclesContract, l.Key)
+	where := fmt.Sprintf("spell %q: %s key %q", spellName, spell.ListLifecyclesContract, l.Key)
 	if l.Source == "" {
 		return fmt.Errorf("%s: field \"source\" is empty, name the URL the answer was read from", where)
 	}

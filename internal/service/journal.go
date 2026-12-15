@@ -13,7 +13,7 @@ import (
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 // sweepStopTimeout bounds each stop command replayed during a startup sweep so one
@@ -37,8 +37,8 @@ type Journal struct {
 }
 
 type journalEntry struct {
-	Key  string         `json:"key"`
-	Stop spells.Command `json:"stop,omitempty"`
+	Key  string        `json:"key"`
+	Stop spell.Command `json:"stop,omitempty"`
 }
 
 // NewJournal returns a Journal writing under dir (created if absent).
@@ -63,7 +63,7 @@ func (j *Journal) path(key string) string {
 // broker: a record torn by that crash reads as corrupt, and Sweep deletes it without
 // reaping the service it names. A failure is logged rather than returned: the service
 // is already running, and only a later crash would miss the record.
-func (j *Journal) record(key string, stop spells.Command) {
+func (j *Journal) record(key string, stop spell.Command) {
 	if j == nil {
 		return
 	}

@@ -756,7 +756,7 @@ func TestShippedHarnessEntriesRetireWhenRewritten(t *testing.T) {
 			// The merge's fs writes are judged, which opens the workspace.
 			e.Setenv("XDG_CACHE_HOME", filepath.Join(e.WorkDir, ".cache"))
 			for _, id := range []string{"claude-code", "codex", "cursor"} {
-				spell := filepath.Join("spells", "harness", id, "spell.buzz")
+				spell := filepath.Join("libs", "spell", "harness", id, "spell.buzz")
 				body, err := os.ReadFile(filepath.Join("..", "..", spell))
 				if err != nil {
 					return err
@@ -809,9 +809,9 @@ stdout '^cursor harness: current$'
 
 -- magusfile.buzz --
 import "magus";
-import "spells/harness/claude-code" as claude;
-import "spells/harness/codex";
-import "spells/harness/cursor";
+import "libs/spell/harness/claude-code" as claude;
+import "libs/spell/harness/codex";
+import "libs/spell/harness/cursor";
 magus\harness.provider(claude);
 magus\harness.provider(codex);
 magus\harness.provider(cursor);

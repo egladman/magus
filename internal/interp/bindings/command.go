@@ -23,9 +23,9 @@ import (
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/internal/service"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/termkit"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 )

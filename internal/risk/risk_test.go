@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/libs/safetyscissors/job"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -311,11 +311,11 @@ func TestMerge(t *testing.T) {
 // (spells/golang, spells/buzz, spells/python); the spells are the source of truth, and
 // TestBuiltinCommentSyntax in internal/spell pins the decoded declarations, so drift
 // between the two is caught there.
-var testSyntax = map[string]spells.CommentSyntax{
+var testSyntax = map[string]spell.CommentSyntax{
 	".go": {
 		LineComments:  []string{"//"},
-		BlockComments: []spells.CommentBlock{{Open: "/*", Close: "*/"}},
-		Quotes: []spells.Quote{
+		BlockComments: []spell.CommentBlock{{Open: "/*", Close: "*/"}},
+		Quotes: []spell.Quote{
 			{Open: "`", Close: "`", IgnoreEscape: true},
 			{Open: `"`, Close: `"`},
 			{Open: "'", Close: "'"},
@@ -324,15 +324,15 @@ var testSyntax = map[string]spells.CommentSyntax{
 	},
 	".buzz": {
 		LineComments:  []string{"//"},
-		BlockComments: []spells.CommentBlock{{Open: "/*", Close: "*/"}},
-		Quotes: []spells.Quote{
+		BlockComments: []spell.CommentBlock{{Open: "/*", Close: "*/"}},
+		Quotes: []spell.Quote{
 			{Open: "`", Close: "`", IgnoreEscape: true},
 			{Open: `"`, Close: `"`},
 		},
 	},
 	".py": {
 		LineComments: []string{"#"},
-		Quotes: []spells.Quote{
+		Quotes: []spell.Quote{
 			{Open: `"""`, Close: `"""`},
 			{Open: "'''", Close: "'''"},
 			{Open: `"`, Close: `"`},
@@ -342,8 +342,8 @@ var testSyntax = map[string]spells.CommentSyntax{
 	},
 	".ts": {
 		LineComments:  []string{"//"},
-		BlockComments: []spells.CommentBlock{{Open: "/*", Close: "*/"}},
-		Quotes: []spells.Quote{
+		BlockComments: []spell.CommentBlock{{Open: "/*", Close: "*/"}},
+		Quotes: []spell.Quote{
 			{Open: "`", Close: "`"},
 			{Open: `"`, Close: `"`},
 			{Open: "'", Close: "'"},
@@ -352,9 +352,9 @@ var testSyntax = map[string]spells.CommentSyntax{
 	},
 	".rs": {
 		LineComments:  []string{"//"},
-		BlockComments: []spells.CommentBlock{{Open: "/*", Close: "*/"}},
+		BlockComments: []spell.CommentBlock{{Open: "/*", Close: "*/"}},
 		Nested:        true,
-		Quotes: []spells.Quote{
+		Quotes: []spell.Quote{
 			{Open: `r#"`, Close: `"#`, IgnoreEscape: true},
 			{Open: `r"`, Close: `"`, IgnoreEscape: true},
 			{Open: `"`, Close: `"`},
@@ -362,7 +362,7 @@ var testSyntax = map[string]spells.CommentSyntax{
 	},
 }
 
-func commentSyntax(t *testing.T, ext string) spells.CommentSyntax {
+func commentSyntax(t *testing.T, ext string) spell.CommentSyntax {
 	t.Helper()
 	syn, ok := testSyntax[ext]
 	require.True(t, ok, "expected a test declaration for %s", ext)

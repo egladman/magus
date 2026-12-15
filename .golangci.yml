@@ -1,5 +1,5 @@
 # This repository's golangci-lint config, composed over the go spell's default
-# (spells/golang/golangci.yml) by compose in spells/golang/golangci.buzz. It holds only
+# (libs/spell/golang/golangci.yml) by compose in libs/spell/golang/golangci.buzz. It holds only
 # what is this repository's own: its in-repo linters and their policy, depguard, the
 # musttag funnels, and the path exclusions. A linter or reason both need lives there.
 
@@ -80,7 +80,7 @@ linters:
             - "${base-path}/types/release/*.go"
             - "!$test"
           allow:
-            - github.com/egladman/magus/spells$
+            - github.com/egladman/magus/libs/spell$
             - github.com/egladman/magus/libs/diagnostics$
             - github.com/egladman/magus/libs/text/identifier$
             # The version header every record leads with; a leaf library itself.

@@ -20,7 +20,7 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/result"
-	"github.com/egladman/magus/spells"
+	spells "github.com/egladman/magus/libs/spell"
 )
 
 //go:generate go run ../../cmd/magus-utils types -type Path -out gen/types/path.buzz
@@ -70,7 +70,7 @@ func ShippedDir(name string) (string, bool) {
 	if slices.Contains(slices.Collect(maps.Values(dirs)), name) {
 		return "", false // golang is the go built-in's directory, not a spell named golang
 	}
-	if spells.Entry(name) == "" {
+	if spells.EntryPath(name) == "" {
 		return "", false
 	}
 	return name, true
@@ -140,7 +140,7 @@ func loadShipped() shippedSpells {
 	out := shippedSpells{builtins: map[string]spells.Descriptor{}, dirs: map[string]string{}, sourceOnly: map[string]string{}}
 	for _, e := range entries {
 		dir := e.Name()
-		entry := spells.Entry(dir)
+		entry := spells.EntryPath(dir)
 		if entry == "" {
 			continue
 		}

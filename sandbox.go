@@ -19,9 +19,9 @@ import (
 	"github.com/egladman/magus/internal/sandbox"
 	scissors "github.com/egladman/magus/libs/safetyscissors/sandbox"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 )
@@ -76,7 +76,7 @@ func (m *Magus) ApplySandbox(ctx context.Context) (context.Context, error) {
 	cfg := m.cfg.Sandbox
 	cfg.Allow = append(slices.Clone(cfg.Allow), sandbox.WorkspaceAllows(m.ws.Workspaces)...)
 	kernel := sandbox.Kernel{}
-	p, err := sandbox.FromConfig(m.ws.Root, loc.CacheDir, storeDir, cfg, spells.Sandboxes(loaded), m.serviceSpells(loaded), sandbox.WithConfiner(kernel))
+	p, err := sandbox.FromConfig(m.ws.Root, loc.CacheDir, storeDir, cfg, spell.Sandboxes(loaded), m.serviceSpells(loaded), sandbox.WithConfiner(kernel))
 	if err != nil {
 		return ctx, err
 	}
@@ -111,8 +111,8 @@ func (m *Magus) withHostState(ctx context.Context) context.Context {
 }
 
 // resolvedSpells is every project's resolved spells, in project order.
-func (m *Magus) resolvedSpells() []*spells.Spell {
-	var resolved []*spells.Spell
+func (m *Magus) resolvedSpells() []*spell.Spell {
+	var resolved []*spell.Spell
 	for _, p := range m.All() {
 		resolved = append(resolved, p.ResolvedSpells...)
 	}
@@ -135,8 +135,8 @@ func (m *Magus) productPaths() []string {
 
 // TargetSandboxes is each target's own sandbox declaration,
 // keyed project:target, for the targets that declare one.
-func (m *Magus) TargetSandboxes() map[string]spells.Sandbox {
-	out := map[string]spells.Sandbox{}
+func (m *Magus) TargetSandboxes() map[string]spell.Sandbox {
+	out := map[string]spell.Sandbox{}
 	for _, p := range m.All() {
 		for name, pol := range p.TargetPolicies {
 			if pol.Sandbox != nil {
@@ -152,7 +152,7 @@ func (m *Magus) TargetSandboxes() map[string]spells.Sandbox {
 // or secret provider. Such a spell's sandbox declaration exists for its own handler ops,
 // so it must not become a grant every script and step receives: the GitHub Actions
 // spell's cache write token would otherwise reach every target it caches for.
-func (m *Magus) serviceSpells(loaded []*spells.Spell) []string {
+func (m *Magus) serviceSpells(loaded []*spell.Spell) []string {
 	var names []string
 	if name := m.choices.RemoteBackend; name != "" {
 		names = append(names, name)

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,7 +24,7 @@ type countingRunner struct {
 
 type numberedHandle struct{ id int }
 
-func (f *countingRunner) Start(_ context.Context, _ spells.Service) (Handle, error) { //nolint:ireturn // Handle: numberedHandle or Adopted
+func (f *countingRunner) Start(_ context.Context, _ spell.Service) (Handle, error) { //nolint:ireturn // Handle: numberedHandle or Adopted
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.startErr != nil {
@@ -49,8 +49,8 @@ func (f *countingRunner) counts() (int, int) {
 	return f.started, f.stopped
 }
 
-func svc() spells.Service {
-	return spells.Service{Command: spells.Command{Bin: "docker", Args: []string{"run", "postgres:15"}}}
+func svc() spell.Service {
+	return spell.Service{Command: spell.Command{Bin: "docker", Args: []string{"run", "postgres:15"}}}
 }
 
 func TestAcquireSharesOneInstance(t *testing.T) {
@@ -75,13 +75,13 @@ func TestAcquireSharesOneInstance(t *testing.T) {
 // two workspaces asking for the same VM get one entry, so neither's idle reap can stop
 // it under the other, while a Command service stays per workspace.
 func TestKeyScopesOnlyCommandServices(t *testing.T) {
-	machine := spells.Service{
-		Start:     spells.Command{Bin: "podman", Args: []string{"machine", "start"}},
-		Readiness: spells.Command{Bin: "podman", Args: []string{"info"}},
-		Stop:      spells.Command{Bin: "podman", Args: []string{"machine", "stop"}},
+	machine := spell.Service{
+		Start:     spell.Command{Bin: "podman", Args: []string{"machine", "start"}},
+		Readiness: spell.Command{Bin: "podman", Args: []string{"info"}},
+		Stop:      spell.Command{Bin: "podman", Args: []string{"machine", "stop"}},
 	}
 	other := machine
-	other.Start = spells.Command{Bin: "podman", Args: []string{"machine", "start", "dev"}}
+	other.Start = spell.Command{Bin: "podman", Args: []string{"machine", "start", "dev"}}
 
 	assert.Equal(t, Key("/a", machine), Key("/b", machine))
 	assert.NotEqual(t, Key("/a", machine), Key("/a", other), "different start commands are different services")
@@ -234,7 +234,7 @@ type slowRunner struct {
 	proceed chan struct{}
 }
 
-func (s *slowRunner) Start(context.Context, spells.Service) (Handle, error) { //nolint:ireturn // Handle: numberedHandle
+func (s *slowRunner) Start(context.Context, spell.Service) (Handle, error) { //nolint:ireturn // Handle: numberedHandle
 	close(s.entered) // announce we are mid-start (only one start in these tests)
 	<-s.proceed      // block until the test lets it finish
 	s.mu.Lock()
@@ -356,7 +356,7 @@ func TestSessionRoutesToBrokerWhenPresent(t *testing.T) {
 	f := &countingRunner{}
 	var acquired, released []string
 	sess := NewSession(New(f, time.Hour),
-		func(_ context.Context, key string, _ spells.Service) (bool, error) {
+		func(_ context.Context, key string, _ spell.Service) (bool, error) {
 			acquired = append(acquired, key)
 			return true, nil
 		},
@@ -385,7 +385,7 @@ func TestSessionReleaseAllMatchesAcquireCount(t *testing.T) {
 	f := &countingRunner{}
 	var acquireCount, releaseCount int
 	sess := NewSession(New(f, time.Hour),
-		func(context.Context, string, spells.Service) (bool, error) {
+		func(context.Context, string, spell.Service) (bool, error) {
 			acquireCount++
 			return true, nil
 		},
@@ -410,7 +410,7 @@ func TestSessionReleaseAllPassesItsContextToTheBroker(t *testing.T) {
 	f := &countingRunner{}
 	var got context.Context
 	sess := NewSession(New(f, time.Hour),
-		func(context.Context, string, spells.Service) (bool, error) { return true, nil },
+		func(context.Context, string, spell.Service) (bool, error) { return true, nil },
 		func(ctx context.Context, _ string) { got = ctx },
 	)
 	ctx := WithSupervision(WithSession(context.Background(), sess))
@@ -431,7 +431,7 @@ func TestSessionFallsBackToInProcessOnBrokerFailure(t *testing.T) {
 	f := &countingRunner{}
 	var released []string
 	sess := NewSession(New(f, time.Hour),
-		func(context.Context, string, spells.Service) (bool, error) { return false, errors.New("broker gone") },
+		func(context.Context, string, spell.Service) (bool, error) { return false, errors.New("broker gone") },
 		func(_ context.Context, key string) { released = append(released, key) },
 	)
 	ctx := WithSupervision(WithSession(context.Background(), sess))
@@ -475,8 +475,8 @@ func TestConcurrentAcquireStartsOnce(t *testing.T) {
 
 // portSvc is a container service with a published port, for exercising the derived
 // label/command/port fields of a Snapshot entry.
-func portSvc() spells.Service {
-	return spells.Service{Command: spells.Command{Bin: "docker", Args: []string{"run", "-p", "5432:5432", "postgres:15"}}}
+func portSvc() spell.Service {
+	return spell.Service{Command: spell.Command{Bin: "docker", Args: []string{"run", "-p", "5432:5432", "postgres:15"}}}
 }
 
 func TestSnapshotRunningEntry(t *testing.T) {
@@ -547,7 +547,7 @@ func TestSnapshotNonContainerLabel(t *testing.T) {
 	f := &countingRunner{}
 	r := New(f, time.Hour)
 
-	local := spells.Service{Command: spells.Command{Bin: "/usr/local/bin/myserver", Args: []string{"--port", "8080"}}}
+	local := spell.Service{Command: spell.Command{Bin: "/usr/local/bin/myserver", Args: []string{"--port", "8080"}}}
 	_, err := r.Acquire(context.Background(), "local", local)
 	require.NoError(t, err)
 

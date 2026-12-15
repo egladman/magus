@@ -94,7 +94,7 @@ fun fileWorkspace(path: str, session: str) > str {
 
 // EMBEDDED are the dirs the host loads in embedded mode. The static-check
 // lint rule holds the same line, and its test keeps the two equal.
-final EMBEDDED = ["magusfiles/", "spells/", "hack/", "docs/", "std/examples/", "cmd/", "console/", "internal/queue/"];
+final EMBEDDED = ["magusfiles/", "libs/spell/", "hack/", "docs/", "std/examples/", "cmd/", "console/", "internal/queue/"];
 
 // DOCS checks from docs/, where its lib/ and engine/ imports resolve.
 final DOCS = "docs/";
@@ -184,7 +184,7 @@ fun blockReply(failures: [str]) > str {
 }
 
 test "a written path comes from the field the host names it in" {
-    std\assert(writtenPaths({"tool_input": {"file_path": "/r/spells/x/spell.buzz"}}).join(",") == "/r/spells/x/spell.buzz", message: "Claude Code");
+    std\assert(writtenPaths({"tool_input": {"file_path": "/r/libs/spell/x/spell.buzz"}}).join(",") == "/r/libs/spell/x/spell.buzz", message: "Claude Code");
     std\assert(writtenPaths({"tool_input": {"path": "a.buzz"}}).join(",") == "a.buzz", message: "Cursor");
     std\assert(writtenPaths({"tool_input": {"command": "*** Begin Patch\n*** Update File: hack/a.buzz\n@@\n*** Add File: b.go\n"}}).join(",")
         == "hack/a.buzz,b.go", message: "an apply_patch input");
@@ -199,26 +199,26 @@ test "an event that names no written file is answered with a note naming its too
 }
 
 test "the engine's own Buzz is checked embedded and everything else strict" {
-    std\assert(embedded("spells/harness/codex/spell.buzz") and embedded("hack/dev/a.buzz") and embedded("magusfiles/a.buzz"), message: "spells and scripts");
+    std\assert(embedded("libs/spell/harness/codex/spell.buzz") and embedded("hack/dev/a.buzz") and embedded("magusfiles/a.buzz"), message: "spells and scripts");
     std\assert(embedded("cmd/magus/a.buzz") and embedded("console/a.buzz") and embedded("internal/queue/a.buzz") and embedded("std/examples/a.buzz"), message: "Buzz the binary loads");
     std\assert(!embedded("libs/gopherbuzz/x.buzz") and !embedded("evals/x.buzz"), message: "a library and an eval are strict");
-    std\assert((path\rel("/r", target: "/r/spells/a.buzz") catch "") == "spells/a.buzz", message: "under the root");
+    std\assert((path\rel("/r", target: "/r/libs/spell/a.buzz") catch "") == "libs/spell/a.buzz", message: "under the root");
 }
 
 test "docs/ is checked embedded from docs/, where its imports resolve" {
     final gates = checkCall("/r", rel: "docs/engine/gates.buzz");
     std\assert(gates.dir == "/r/docs" and gates.args.join(" ") == "buzz --check --embedded engine/gates.buzz", message: "{gates.dir}: {gates.args.join(" ")}");
-    final spell = checkCall("/r", rel: "spells/a.buzz");
-    std\assert(spell.dir == "/r" and spell.args.join(" ") == "buzz --check --embedded spells/a.buzz", message: "{spell.dir}: {spell.args.join(" ")}");
+    final spell = checkCall("/r", rel: "libs/spell/a.buzz");
+    std\assert(spell.dir == "/r" and spell.args.join(" ") == "buzz --check --embedded libs/spell/a.buzz", message: "{spell.dir}: {spell.args.join(" ")}");
     final lib = checkCall("/r", rel: "libs/x/a.buzz");
     std\assert(lib.args.join(" ") == "buzz --check libs/x/a.buzz", message: lib.args.join(" "));
 }
 
 test "a written file is read against its own workspace, not the session's" {
-    final spell = "{hook\workspaceRoot()}/spells/golang/spell.buzz";
+    final spell = "{hook\workspaceRoot()}/libs/spell/golang/spell.buzz";
     final rel = path\rel(fileWorkspace(spell, session: "/elsewhere"), target: spell) catch spell;
     std\assert(embedded(rel), message: rel);
-    std\assert(fileWorkspace("spells/a.buzz", session: "/elsewhere") == "/elsewhere", message: "a relative path stays the session's");
+    std\assert(fileWorkspace("libs/spell/a.buzz", session: "/elsewhere") == "/elsewhere", message: "a relative path stays the session's");
     std\assert(fileWorkspace("/nowhere/a.buzz", session: "/elsewhere") == "/elsewhere", message: "no workspace above the path");
 }
 

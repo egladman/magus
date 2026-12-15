@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"sync/atomic"
 
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 )
 
 var seq atomic.Uint64

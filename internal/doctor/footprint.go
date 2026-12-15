@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/describe"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/check"
 )
@@ -188,7 +188,7 @@ func qualifiedOps(use types.TargetSpellUse) []string {
 }
 
 // resolvedSpell finds a project's bound spell by name.
-func resolvedSpell(p *types.Project, name string) *spells.Spell {
+func resolvedSpell(p *types.Project, name string) *spell.Spell {
 	for _, s := range p.ResolvedSpells {
 		if s.Name() == name {
 			return s

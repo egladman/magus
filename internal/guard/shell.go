@@ -25,7 +25,7 @@ import (
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/clikit/command"
 	codecjson "github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/spells"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"mvdan.cc/sh/v3/syntax"
 )

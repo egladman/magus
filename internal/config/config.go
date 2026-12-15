@@ -13,7 +13,7 @@ import (
 	"github.com/egladman/magus/internal/config/gen/settings"
 	queuetypes "github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/libs/clikit/configuration"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -429,11 +429,11 @@ type SpellRegistry struct {
 // RunsSymbolIndexer reports whether si, the indexer the spell called name declares, runs
 // in this workspace. A nil si never runs and an in-process indexer always does. An
 // external SCIP command runs only when SymbolIndexers lists name.
-func (s SpellsConfig) RunsSymbolIndexer(name string, si *spells.SymbolIndexer) bool {
+func (s SpellsConfig) RunsSymbolIndexer(name string, si *spell.SymbolIndexer) bool {
 	if si == nil {
 		return false
 	}
-	if si.Format != spells.SymbolFormatSCIP {
+	if si.Format != spell.SymbolFormatSCIP {
 		return true
 	}
 	return slices.Contains(s.SymbolIndexers, name)
@@ -467,13 +467,13 @@ type SandboxConfig struct {
 	// Allow and Env are the workspace layer of the sandbox declaration a spell's
 	// mgs_getSandbox and a target's `sandbox` policy also make, in the same shape; the
 	// three merge, and none narrows another.
-	Allow []spells.SandboxAllow `json:"allow" yaml:"allow"` // extra entries extending the filesystem allowlist
-	Env   SandboxEnv            `json:"env" yaml:"env"`     // env-var passthrough rules
+	Allow []spell.SandboxAllow `json:"allow" yaml:"allow"` // extra entries extending the filesystem allowlist
+	Env   SandboxEnv           `json:"env" yaml:"env"`     // env-var passthrough rules
 }
 
 // Declaration is the workspace layer as the declaration shape the other layers use.
-func (c SandboxConfig) Declaration() spells.Sandbox {
-	return spells.Sandbox{Allow: c.Allow, Env: spells.SandboxEnv{Passthrough: c.Env.Passthrough}}
+func (c SandboxConfig) Declaration() spell.Sandbox {
+	return spell.Sandbox{Allow: c.Allow, Env: spell.SandboxEnv{Passthrough: c.Env.Passthrough}}
 }
 
 // SandboxEnv controls per-child env passthrough when the sandbox is active.

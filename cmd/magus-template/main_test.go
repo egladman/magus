@@ -13,7 +13,7 @@ import (
 	"github.com/egladman/magus/internal/emit/template/testdata/gen"
 	"github.com/egladman/magus/libs/clikit/command"
 	"github.com/egladman/magus/libs/clikit/exit"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/template"
 	"github.com/stretchr/testify/require"
 )
@@ -22,7 +22,7 @@ func TestGeneratedRenderMatchesRuntime(t *testing.T) {
 	const source = "../../internal/emit/template/testdata/example.tmpl"
 	src, err := os.ReadFile(source)
 	require.NoError(t, err)
-	index := map[string]spells.LanguageEncodings{".go": {Language: "Go", Encodings: []spells.Encoding{{Name: "ident", Pattern: "^[A-Za-z]+$"}}}}
+	index := map[string]spell.LanguageEncodings{".go": {Language: "Go", Encodings: []spell.Encoding{{Name: "ident", Pattern: "^[A-Za-z]+$"}}}}
 	for _, first := range []string{"Round", "7"} {
 		dynamic, problems := template.Load(source, src, map[string]any{"first": first, "second": "Zero"})
 		require.Empty(t, problems)

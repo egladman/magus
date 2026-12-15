@@ -3,7 +3,7 @@ package broker
 import (
 	"time"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 // ServiceSpec is a shared service as the broker runs it: resolved argv and nothing a
@@ -14,7 +14,7 @@ type ServiceSpec struct {
 	// service.
 	Command []string
 	// Start brings up a service that outlives it; empty for a Command service. See
-	// spells.Service.
+	// spell.Service.
 	Start []string
 	// Readiness is a probe run until it exits zero; empty means ready once started.
 	Readiness []string
@@ -27,7 +27,7 @@ type ServiceSpec struct {
 
 // NewServiceSpec resolves svc to what the broker runs. An Idle that does not parse
 // resolves to zero, the broker's default, as it does for a service hosted in-process.
-func NewServiceSpec(svc spells.Service) ServiceSpec {
+func NewServiceSpec(svc spell.Service) ServiceSpec {
 	spec := ServiceSpec{
 		Command:   argv(svc.Command),
 		Start:     argv(svc.Start),
@@ -41,8 +41,8 @@ func NewServiceSpec(svc spells.Service) ServiceSpec {
 }
 
 // Service is spec as the service supervisor takes it.
-func (s ServiceSpec) Service() spells.Service {
-	svc := spells.Service{
+func (s ServiceSpec) Service() spell.Service {
+	svc := spell.Service{
 		Command:   command(s.Command),
 		Start:     command(s.Start),
 		Readiness: command(s.Readiness),
@@ -54,18 +54,18 @@ func (s ServiceSpec) Service() spells.Service {
 	return svc
 }
 
-func argv(c spells.Command) []string {
+func argv(c spell.Command) []string {
 	if c.Bin == "" {
 		return nil
 	}
 	return append([]string{c.Bin}, c.Args...)
 }
 
-func command(argv []string) spells.Command {
+func command(argv []string) spell.Command {
 	if len(argv) == 0 {
-		return spells.Command{}
+		return spell.Command{}
 	}
-	return spells.Command{Bin: argv[0], Args: append([]string(nil), argv[1:]...)}
+	return spell.Command{Bin: argv[0], Args: append([]string(nil), argv[1:]...)}
 }
 
 func (s ServiceSpec) wire() serviceWire {

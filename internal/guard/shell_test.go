@@ -23,9 +23,9 @@ import (
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/diff"
 	"github.com/stretchr/testify/assert"
@@ -849,9 +849,9 @@ func TestParseGuardCommandsUnparsable(t *testing.T) {
 
 func TestRawToolGuardFollowsSpellCatalog(t *testing.T) {
 	spellName := register.Spell(t, "guard-catalog-test",
-		spells.WithTargets("verify"),
-		spells.Options{Operations: map[string]spells.Op{
-			"verify": {Command: spells.Command{Bin: "catalog-tool", Args: []string{"verify"}}},
+		spell.WithTargets("verify"),
+		spell.Options{Operations: map[string]spell.Op{
+			"verify": {Command: spell.Command{Bin: "catalog-tool", Args: []string{"verify"}}},
 		}},
 	)
 
@@ -866,10 +866,10 @@ func TestRawToolGuardFollowsSpellCatalog(t *testing.T) {
 // second and misses the first's `^$`.
 func TestRawToolGuardPicksTheClosestOpOfASharedSubcommand(t *testing.T) {
 	spellName := register.Spell(t, "guard-shared-subcommand-test",
-		spells.WithTargets("alpha-fuzz", "beta-test"),
-		spells.Options{Operations: map[string]spells.Op{
-			"alpha-fuzz": {Command: spells.Command{Bin: "shared-tool", Args: []string{"test", "-run", "^$"}}},
-			"beta-test":  {Command: spells.Command{Bin: "shared-tool", Args: []string{"test", "./..."}}},
+		spell.WithTargets("alpha-fuzz", "beta-test"),
+		spell.Options{Operations: map[string]spell.Op{
+			"alpha-fuzz": {Command: spell.Command{Bin: "shared-tool", Args: []string{"test", "-run", "^$"}}},
+			"beta-test":  {Command: spell.Command{Bin: "shared-tool", Args: []string{"test", "./..."}}},
 		}},
 	)
 

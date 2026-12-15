@@ -29,8 +29,8 @@ import (
 	"github.com/egladman/magus/internal/symbols/shindex"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -101,7 +101,7 @@ func (s *ConformanceBaseSuite) TestAFileBesideAnAbsentProjectIsJudged() {
 }
 
 func (s *ConformanceBaseSuite) TestGoRunsInProcessWithItsPatterns() {
-	ix := inProcessIndexer(&spells.SymbolIndexer{Format: spells.SymbolFormatGoPackages}, "/t/p", "/t")
+	ix := inProcessIndexer(&spell.SymbolIndexer{Format: spell.SymbolFormatGoPackages}, "/t/p", "/t")
 	got, ok := ix.(*goindex.Indexer)
 	s.Require().True(ok)
 	s.Equal("/t/p", got.Dir)
@@ -115,7 +115,7 @@ func (s *ConformanceBaseSuite) TestGoIsHandedTheTreeAsATrustedMiseConfig() {
 }
 
 func (s *ConformanceBaseSuite) TestGoIndexerEnvTrustsTheTree() {
-	ix := inProcessIndexer(&spells.SymbolIndexer{Format: spells.SymbolFormatGoPackages}, "/t/p", "/t")
+	ix := inProcessIndexer(&spell.SymbolIndexer{Format: spell.SymbolFormatGoPackages}, "/t/p", "/t")
 
 	var trusted []string
 	for _, kv := range ix.(*goindex.Indexer).Env {
@@ -133,13 +133,13 @@ func (s *ConformanceBaseSuite) TestTheTreeIsTrustedAloneWhenNothingIsInherited()
 
 func (s *ConformanceBaseSuite) TestBuzzAndShellRunInProcessUnderTheBaseRoot() {
 	s.Equal(&buzzindex.Indexer{Dir: "/t/p", WorkspaceRoot: "/t"},
-		inProcessIndexer(&spells.SymbolIndexer{Format: spells.SymbolFormatBuzzModule}, "/t/p", "/t"))
+		inProcessIndexer(&spell.SymbolIndexer{Format: spell.SymbolFormatBuzzModule}, "/t/p", "/t"))
 	s.Equal(&shindex.Indexer{Dir: "/t/p", WorkspaceRoot: "/t"},
-		inProcessIndexer(&spells.SymbolIndexer{Format: spells.SymbolFormatShellScript}, "/t/p", "/t"))
+		inProcessIndexer(&spell.SymbolIndexer{Format: spell.SymbolFormatShellScript}, "/t/p", "/t"))
 }
 
 func (s *ConformanceBaseSuite) TestAnExternalFormatHasNoInProcessIndexer() {
-	s.Nil(inProcessIndexer(&spells.SymbolIndexer{Format: "scip"}, "/t/p", "/t"))
+	s.Nil(inProcessIndexer(&spell.SymbolIndexer{Format: "scip"}, "/t/p", "/t"))
 }
 
 func (s *ConformanceBaseSuite) TestTheBaseTreeIsMadeInThePoliciesPrivateTempDir() {

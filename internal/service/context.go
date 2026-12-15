@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 type sessionKey struct{}
@@ -81,7 +81,7 @@ func supervisionActive(ctx context.Context) bool {
 // the foreground. When there is no Session or supervision is not active it returns
 // handled=false (a no-op probe) and the caller runs the service inline (foreground,
 // blocking): the directly-run-service case.
-func TrySupervise(ctx context.Context, key string, s spells.Service) (handled bool, err error) {
+func TrySupervise(ctx context.Context, key string, s spell.Service) (handled bool, err error) {
 	sess := sessionFromContext(ctx)
 	if sess == nil || !supervisionActive(ctx) {
 		return false, nil

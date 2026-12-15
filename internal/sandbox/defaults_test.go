@@ -16,26 +16,26 @@ import (
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	scissors "github.com/egladman/magus/libs/safetyscissors/sandbox"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
 // goDecl and cargoDecl stand in for the go and rust spells' declarations; the real ones
 // are tested where the spells load (internal/spell).
 var (
-	goDecl = spells.Sandbox{
-		Allow: []spells.SandboxAllow{
-			{Env: "GOROOT", Mode: spells.SandboxAccessRX},
-			{Env: "GOCACHE", Base: spells.SandboxBaseUserCache, Path: "go-build", Mode: spells.SandboxAccessRWX},
+	goDecl = spell.Sandbox{
+		Allow: []spell.SandboxAllow{
+			{Env: "GOROOT", Mode: spell.SandboxAccessRX},
+			{Env: "GOCACHE", Base: spell.SandboxBaseUserCache, Path: "go-build", Mode: spell.SandboxAccessRWX},
 		},
-		Env: spells.SandboxEnv{Passthrough: []string{"GOCACHE", "GOFLAGS"}},
+		Env: spell.SandboxEnv{Passthrough: []string{"GOCACHE", "GOFLAGS"}},
 	}
-	cargoDecl = spells.Sandbox{Allow: []spells.SandboxAllow{
-		{Base: "$CARGO_HOME", Path: "registry", Mode: spells.SandboxAccessRW},
-		{Base: spells.SandboxBaseHome, Path: ".cargo/registry", Mode: spells.SandboxAccessRW},
+	cargoDecl = spell.Sandbox{Allow: []spell.SandboxAllow{
+		{Base: "$CARGO_HOME", Path: "registry", Mode: spell.SandboxAccessRW},
+		{Base: spell.SandboxBaseHome, Path: ".cargo/registry", Mode: spell.SandboxAccessRW},
 	}}
-	miseDecl = spells.Sandbox{Allow: []spells.SandboxAllow{
-		{Env: "MISE_DATA_DIR", Base: spells.SandboxBaseXDGData, Path: "mise", Mode: spells.SandboxAccessRX},
+	miseDecl = spell.Sandbox{Allow: []spell.SandboxAllow{
+		{Env: "MISE_DATA_DIR", Base: spell.SandboxBaseXDGData, Path: "mise", Mode: spell.SandboxAccessRX},
 	}}
 )
 
@@ -68,7 +68,7 @@ func hostOptions(t *testing.T) (PolicyOptions, string) {
 			"MISE_DATA_DIR=/opt/mise",
 		},
 		Sandbox: miseDecl,
-		Spells:  map[string]spells.Sandbox{"go": goDecl, "rust": cargoDecl},
+		Spells:  map[string]spell.Sandbox{"go": goDecl, "rust": cargoDecl},
 	}, root
 }
 
@@ -208,9 +208,9 @@ func TestBuildPolicyGitReadsNoGlobalConfig(t *testing.T) {
 func TestBuildPolicyKeepsUserRulesAndPassthrough(t *testing.T) {
 	o, root := hostOptions(t)
 	extra := filepath.Join(root, "data")
-	o.Sandbox = spells.Sandbox{
-		Allow: []spells.SandboxAllow{{Path: extra, Mode: spells.SandboxAccessRW}},
-		Env:   spells.SandboxEnv{Passthrough: []string{"MISE_*"}},
+	o.Sandbox = spell.Sandbox{
+		Allow: []spell.SandboxAllow{{Path: extra, Mode: spell.SandboxAccessRW}},
+		Env:   spell.SandboxEnv{Passthrough: []string{"MISE_*"}},
 	}
 	p := BuildPolicy(o)
 
@@ -234,7 +234,7 @@ func TestBuildPolicyResolvesRulePaths(t *testing.T) {
 
 func TestBuildPolicyMergesDuplicatePaths(t *testing.T) {
 	ws := t.TempDir()
-	p := BuildPolicy(PolicyOptions{Workspace: ws, Sandbox: spells.Sandbox{Allow: []spells.SandboxAllow{{Path: ws, Mode: spells.SandboxAccessRX}}}})
+	p := BuildPolicy(PolicyOptions{Workspace: ws, Sandbox: spell.Sandbox{Allow: []spell.SandboxAllow{{Path: ws, Mode: spell.SandboxAccessRX}}}})
 	var n int
 	for _, r := range p.FS.Rules {
 		if r.Path == filesystem.ResolveRulePath(ws) {
@@ -251,9 +251,9 @@ func TestBuildPolicyMergesDuplicatePaths(t *testing.T) {
 func TestBuildPolicyCreatesOnlyDeclaredPaths(t *testing.T) {
 	root := t.TempDir()
 	ws, cache := filepath.Join(root, "gone"), filepath.Join(root, "cache")
-	p := BuildPolicy(PolicyOptions{Workspace: ws, Sandbox: spells.Sandbox{Allow: []spells.SandboxAllow{
-		{Path: ws, Mode: spells.SandboxAccessRW},
-		{Path: cache, Mode: spells.SandboxAccessRW},
+	p := BuildPolicy(PolicyOptions{Workspace: ws, Sandbox: spell.Sandbox{Allow: []spell.SandboxAllow{
+		{Path: ws, Mode: spell.SandboxAccessRW},
+		{Path: cache, Mode: spell.SandboxAccessRW},
 	}}})
 	creates := map[string]bool{}
 	for _, r := range p.FS.Rules {
@@ -267,11 +267,11 @@ func TestBuildPolicyCreatesOnlyDeclaredPaths(t *testing.T) {
 // at two layers gets both modes, passthrough unions, and an entry reads its variable
 // before its base.
 func TestMergeLayers(t *testing.T) {
-	entry := func(env, base, path string, mode spells.SandboxAccess) spells.SandboxAllow {
-		return spells.SandboxAllow{Env: env, Base: base, Path: path, Mode: mode}
+	entry := func(env, base, path string, mode spell.SandboxAccess) spell.SandboxAllow {
+		return spell.SandboxAllow{Env: env, Base: base, Path: path, Mode: mode}
 	}
-	layer := func(pass []string, allow ...spells.SandboxAllow) spells.Sandbox {
-		return spells.Sandbox{Allow: allow, Env: spells.SandboxEnv{Passthrough: pass}}
+	layer := func(pass []string, allow ...spell.SandboxAllow) spell.Sandbox {
+		return spell.Sandbox{Allow: allow, Env: spell.SandboxEnv{Passthrough: pass}}
 	}
 	// A declared writable grant may be created when it is missing.
 	created := func(r filesystem.Rule) filesystem.Rule {
@@ -280,58 +280,58 @@ func TestMergeLayers(t *testing.T) {
 	}
 	for name, tc := range map[string]struct {
 		vars      map[string]string
-		layers    []spells.Sandbox
+		layers    []spell.Sandbox
 		want      []filesystem.Rule
 		wantNames []string
 		wantPfx   []string
 	}{
 		"no layers": {},
 		"rx and rw at two layers make rwx": {
-			layers: []spells.Sandbox{
-				layer(nil, entry("", "", "/opt/tool", spells.SandboxAccessRX)),
-				layer(nil, entry("", "", "/opt/tool", spells.SandboxAccessRW)),
+			layers: []spell.Sandbox{
+				layer(nil, entry("", "", "/opt/tool", spell.SandboxAccessRX)),
+				layer(nil, entry("", "", "/opt/tool", spell.SandboxAccessRW)),
 			},
 			want: []filesystem.Rule{created(rwx("/opt/tool"))},
 		},
 		"a later ro layer never narrows": {
-			layers: []spells.Sandbox{
-				layer(nil, entry("", "", "/opt/tool", spells.SandboxAccessRW)),
-				layer(nil, entry("", "", "/opt/tool", spells.SandboxAccessRO)),
+			layers: []spell.Sandbox{
+				layer(nil, entry("", "", "/opt/tool", spell.SandboxAccessRW)),
+				layer(nil, entry("", "", "/opt/tool", spell.SandboxAccessRO)),
 			},
 			want: []filesystem.Rule{created(rw("/opt/tool"))},
 		},
 		"an empty mode is ro": {
-			layers: []spells.Sandbox{layer(nil, entry("", "", "/opt/tool", ""))},
+			layers: []spell.Sandbox{layer(nil, entry("", "", "/opt/tool", ""))},
 			want:   []filesystem.Rule{ro("/opt/tool")},
 		},
 		"the variable wins over the base": {
 			vars:   map[string]string{"GOCACHE": "/fast/gocache"},
-			layers: []spells.Sandbox{layer(nil, entry("GOCACHE", "userCache", "go-build", spells.SandboxAccessRWX))},
+			layers: []spell.Sandbox{layer(nil, entry("GOCACHE", "userCache", "go-build", spell.SandboxAccessRWX))},
 			want:   []filesystem.Rule{created(rwx("/fast/gocache"))},
 		},
 		"the base when the variable is unset": {
 			vars:   map[string]string{"XDG_CACHE_HOME": "/xdg"},
-			layers: []spells.Sandbox{layer(nil, entry("GOCACHE", "userCache", "go-build", spells.SandboxAccessRWX))},
+			layers: []spell.Sandbox{layer(nil, entry("GOCACHE", "userCache", "go-build", spell.SandboxAccessRWX))},
 			want:   []filesystem.Rule{created(rwx("/xdg/go-build"))},
 		},
 		"a $VAR base takes the first entry of a list": {
 			vars:   map[string]string{"GOPATH": "/a:/b"},
-			layers: []spells.Sandbox{layer(nil, entry("", "$GOPATH", "pkg/mod", spells.SandboxAccessRW))},
+			layers: []spell.Sandbox{layer(nil, entry("", "$GOPATH", "pkg/mod", spell.SandboxAccessRW))},
 			want:   []filesystem.Rule{created(rw("/a/pkg/mod"))},
 		},
 		"an unset $VAR base grants nothing": {
-			layers: []spells.Sandbox{layer(nil, entry("", "$CARGO_HOME", "registry", spells.SandboxAccessRW))},
+			layers: []spell.Sandbox{layer(nil, entry("", "$CARGO_HOME", "registry", spell.SandboxAccessRW))},
 		},
 		"a variable naming home, an ancestor or a relative path grants nothing": {
 			vars: map[string]string{"GOCACHE": "off", "GOMODCACHE": "/", "XDG_CACHE_HOME": "/home/u"},
-			layers: []spells.Sandbox{layer(nil,
-				entry("GOCACHE", "userCache", "go-build", spells.SandboxAccessRWX),
-				entry("GOMODCACHE", "home", "go/pkg/mod", spells.SandboxAccessRW),
-				entry("", "$XDG_CACHE_HOME", "", spells.SandboxAccessRW),
+			layers: []spell.Sandbox{layer(nil,
+				entry("GOCACHE", "userCache", "go-build", spell.SandboxAccessRWX),
+				entry("GOMODCACHE", "home", "go/pkg/mod", spell.SandboxAccessRW),
+				entry("", "$XDG_CACHE_HOME", "", spell.SandboxAccessRW),
 			)},
 		},
 		"passthrough unions across layers": {
-			layers:    []spells.Sandbox{layer([]string{"GOFLAGS"}), layer([]string{"CARGO_HOME", "MISE_*"})},
+			layers:    []spell.Sandbox{layer([]string{"GOFLAGS"}), layer([]string{"CARGO_HOME", "MISE_*"})},
 			wantNames: []string{"GOFLAGS", "CARGO_HOME"},
 			wantPfx:   []string{"MISE_*"},
 		},
@@ -351,9 +351,9 @@ func TestMergeLayers(t *testing.T) {
 func TestWorkspaceBaseScopesAnEntryToTheCheckout(t *testing.T) {
 	o, root := hostOptions(t)
 	o.Environ = append(o.Environ, "GOLANGCI_LINT_CACHE=/shared/golangci-lint")
-	o.Spells = map[string]spells.Sandbox{"lint": {
-		Allow: []spells.SandboxAllow{{Env: "GOLANGCI_LINT_CACHE", Base: spells.SandboxBaseWorkspace, Path: ".magus/golangci-lint", Mode: spells.SandboxAccessRW}},
-		Env:   spells.SandboxEnv{Passthrough: []string{"GOLANGCI_LINT_CACHE"}},
+	o.Spells = map[string]spell.Sandbox{"lint": {
+		Allow: []spell.SandboxAllow{{Env: "GOLANGCI_LINT_CACHE", Base: spell.SandboxBaseWorkspace, Path: ".magus/golangci-lint", Mode: spell.SandboxAccessRW}},
+		Env:   spell.SandboxEnv{Passthrough: []string{"GOLANGCI_LINT_CACHE"}},
 	}}
 	cache := filepath.Join(root, "ws", ".magus", "golangci-lint")
 
@@ -364,26 +364,26 @@ func TestWorkspaceBaseScopesAnEntryToTheCheckout(t *testing.T) {
 	assert.Error(t, check(p, filesystem.Write, "/shared/golangci-lint/entry"))
 
 	h := hostDirs{home: "/home/u", goos: "linux", workspace: "/ws"}
-	assert.Equal(t, "/ws", h.base(spells.SandboxAllow{Base: spells.SandboxBaseWorkspace}))
-	assert.Empty(t, hostDirs{goos: "linux"}.base(spells.SandboxAllow{Base: spells.SandboxBaseWorkspace}), "no workspace, no base")
+	assert.Equal(t, "/ws", h.base(spell.SandboxAllow{Base: spell.SandboxBaseWorkspace}))
+	assert.Empty(t, hostDirs{goos: "linux"}.base(spell.SandboxAllow{Base: spell.SandboxBaseWorkspace}), "no workspace, no base")
 	_, _, exports := h.mergeLayers(o.Spells["lint"])
 	assert.Equal(t, map[string]string{"GOLANGCI_LINT_CACHE": "/ws/.magus/golangci-lint"}, exports)
-	require.NoError(t, checkAllow(spells.SandboxAllow{Base: spells.SandboxBaseWorkspace, Path: ".magus/x", Mode: spells.SandboxAccessRW}))
-	assert.Error(t, checkAllow(spells.SandboxAllow{Base: spells.SandboxBaseWorkspace, Mode: spells.SandboxAccessRW}), "the whole checkout is not a cache")
+	require.NoError(t, checkAllow(spell.SandboxAllow{Base: spell.SandboxBaseWorkspace, Path: ".magus/x", Mode: spell.SandboxAccessRW}))
+	assert.Error(t, checkAllow(spell.SandboxAllow{Base: spell.SandboxBaseWorkspace, Mode: spell.SandboxAccessRW}), "the whole checkout is not a cache")
 }
 
 // userCache and userConfig follow the OS the way Go's os.UserCacheDir does; the xdg
 // bases do not.
 func TestBasesFollowTheOS(t *testing.T) {
 	darwin := hostDirs{vars: map[string]string{"XDG_CACHE_HOME": "/xdg"}, home: "/Users/u", goos: "darwin"}
-	assert.Equal(t, "/Users/u/Library/Caches", darwin.base(spells.SandboxAllow{Base: "userCache"}))
-	assert.Equal(t, "/Users/u/Library/Application Support", darwin.base(spells.SandboxAllow{Base: "userConfig"}))
-	assert.Equal(t, "/xdg", darwin.base(spells.SandboxAllow{Base: "xdgCache"}))
+	assert.Equal(t, "/Users/u/Library/Caches", darwin.base(spell.SandboxAllow{Base: "userCache"}))
+	assert.Equal(t, "/Users/u/Library/Application Support", darwin.base(spell.SandboxAllow{Base: "userConfig"}))
+	assert.Equal(t, "/xdg", darwin.base(spell.SandboxAllow{Base: "xdgCache"}))
 	linux := hostDirs{home: "/home/u", goos: "linux"}
-	assert.Equal(t, "/home/u/.cache", linux.base(spells.SandboxAllow{Base: "userCache"}))
-	assert.Equal(t, "/home/u/.local/share", linux.base(spells.SandboxAllow{Base: "xdgData"}))
-	assert.Equal(t, "/home/u/.local/state", linux.base(spells.SandboxAllow{Base: "xdgState"}))
-	assert.Empty(t, hostDirs{goos: "linux"}.base(spells.SandboxAllow{Base: "userCache"}), "no home, no base")
+	assert.Equal(t, "/home/u/.cache", linux.base(spell.SandboxAllow{Base: "userCache"}))
+	assert.Equal(t, "/home/u/.local/share", linux.base(spell.SandboxAllow{Base: "xdgData"}))
+	assert.Equal(t, "/home/u/.local/state", linux.base(spell.SandboxAllow{Base: "xdgState"}))
+	assert.Empty(t, hostDirs{goos: "linux"}.base(spell.SandboxAllow{Base: "userCache"}), "no home, no base")
 }
 
 // A binRoot base is the install root of a binary on PATH, found through its symlinks,
@@ -398,9 +398,9 @@ func TestBinRootFindsTheInstallBehindPath(t *testing.T) {
 	require.NoError(t, os.Symlink(filepath.Join(install, "bin/go"), filepath.Join(dir, "links/go")))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "shims/go"), []byte("#!/bin/sh\n"), 0o755))
 
-	goroot := spells.SandboxAllow{Base: "binRoot", Bin: "go", Requires: "pkg/tool", Mode: spells.SandboxAccessRX}
+	goroot := spell.SandboxAllow{Base: "binRoot", Bin: "go", Requires: "pkg/tool", Mode: spell.SandboxAccessRX}
 	resolve := func(path string) []filesystem.Rule {
-		rules, _, _ := hostDirs{vars: map[string]string{"PATH": path}, goos: "linux"}.mergeLayers(spells.Sandbox{Allow: []spells.SandboxAllow{goroot}})
+		rules, _, _ := hostDirs{vars: map[string]string{"PATH": path}, goos: "linux"}.mergeLayers(spell.Sandbox{Allow: []spell.SandboxAllow{goroot}})
 		return rules
 	}
 	assert.Equal(t, []filesystem.Rule{rx(install)}, resolve(filepath.Join(dir, "links")), "through a symlink")
@@ -430,7 +430,7 @@ func TestScopedCutsTheSpellLayer(t *testing.T) {
 	assert.False(t, rustOnly.AllowsEnv("GOFLAGS"))
 	assert.NotContains(t, rustOnly.BaseEnv, fmt.Sprintf("GOCACHE=%s/gocache", root))
 
-	target := &spells.Sandbox{Allow: []spells.SandboxAllow{{Path: filepath.Join(root, "fixtures"), Mode: spells.SandboxAccessRW}}}
+	target := &spell.Sandbox{Allow: []spell.SandboxAllow{{Path: filepath.Join(root, "fixtures"), Mode: spell.SandboxAccessRW}}}
 	withTarget := p.Scoped([]string{"rust"}, target)
 	require.NoError(t, check(withTarget, filesystem.Write, filepath.Join(root, "fixtures/x")))
 	require.NoError(t, check(withTarget, filesystem.Write, registry))
@@ -474,7 +474,7 @@ func TestScopeToSpellNarrowsOnlyUnderAStep(t *testing.T) {
 	assert.ErrorIs(t, check(PolicyFromContext(ScopeToSpell(step, "rust")), filesystem.Read, gocache), filesystem.ErrDenied)
 	require.NoError(t, check(PolicyFromContext(ScopeToSpell(step, "go")), filesystem.Exec, gocache), "an op gets its own spell")
 
-	target := &spells.Sandbox{Allow: []spells.SandboxAllow{{Path: filepath.Join(root, "fixtures"), Mode: spells.SandboxAccessRW}}}
+	target := &spell.Sandbox{Allow: []spell.SandboxAllow{{Path: filepath.Join(root, "fixtures"), Mode: spell.SandboxAccessRW}}}
 	targetStep := WithStep(ctx, []string{"rust"}, target)
 	for _, q := range []*Policy{PolicyFromContext(targetStep), PolicyFromContext(ScopeToSpell(targetStep, "rust"))} {
 		require.NoError(t, check(q, filesystem.Write, filepath.Join(root, "fixtures/x")), "the target layer reaches both")
@@ -487,51 +487,51 @@ func TestScopeToSpellNarrowsOnlyUnderAStep(t *testing.T) {
 // A spell's or a target's declaration that no host could honor is refused with every
 // bad entry named.
 func TestCheckDeclarationRefuses(t *testing.T) {
-	for name, sb := range map[string]spells.Sandbox{
-		"unknown mode":      {Allow: []spells.SandboxAllow{{Base: "home", Path: ".x", Mode: "RW"}}},
-		"unknown base":      {Allow: []spells.SandboxAllow{{Base: "tmp", Path: "x"}}},
-		"escaping path":     {Allow: []spells.SandboxAllow{{Base: "xdgCache", Path: "../x"}}},
-		"absolute sub-path": {Allow: []spells.SandboxAllow{{Base: "xdgCache", Path: "/x"}}},
-		"whole base":        {Allow: []spells.SandboxAllow{{Base: "userCache"}}},
-		"empty entry":       {Allow: []spells.SandboxAllow{{Mode: spells.SandboxAccessRW}}},
-		"bad env":           {Allow: []spells.SandboxAllow{{Env: "GO*", Base: "home", Path: "go"}}},
-		"bad var base":      {Allow: []spells.SandboxAllow{{Base: "$", Path: "x"}}},
-		"binRoot path bin":  {Allow: []spells.SandboxAllow{{Base: "binRoot", Bin: "/usr/bin/go"}}},
-		"variable in path":  {Allow: []spells.SandboxAllow{{Path: "$HOME/.cache"}}},
-		"relative literal":  {Allow: []spells.SandboxAllow{{Path: "build"}}},
-		"bad passthrough":   {Env: spells.SandboxEnv{Passthrough: []string{"GO*"}}},
-		"cache of no grant": {Caches: []spells.SandboxCache{{Env: "GOCACHE"}}},
+	for name, sb := range map[string]spell.Sandbox{
+		"unknown mode":      {Allow: []spell.SandboxAllow{{Base: "home", Path: ".x", Mode: "RW"}}},
+		"unknown base":      {Allow: []spell.SandboxAllow{{Base: "tmp", Path: "x"}}},
+		"escaping path":     {Allow: []spell.SandboxAllow{{Base: "xdgCache", Path: "../x"}}},
+		"absolute sub-path": {Allow: []spell.SandboxAllow{{Base: "xdgCache", Path: "/x"}}},
+		"whole base":        {Allow: []spell.SandboxAllow{{Base: "userCache"}}},
+		"empty entry":       {Allow: []spell.SandboxAllow{{Mode: spell.SandboxAccessRW}}},
+		"bad env":           {Allow: []spell.SandboxAllow{{Env: "GO*", Base: "home", Path: "go"}}},
+		"bad var base":      {Allow: []spell.SandboxAllow{{Base: "$", Path: "x"}}},
+		"binRoot path bin":  {Allow: []spell.SandboxAllow{{Base: "binRoot", Bin: "/usr/bin/go"}}},
+		"variable in path":  {Allow: []spell.SandboxAllow{{Path: "$HOME/.cache"}}},
+		"relative literal":  {Allow: []spell.SandboxAllow{{Path: "build"}}},
+		"bad passthrough":   {Env: spell.SandboxEnv{Passthrough: []string{"GO*"}}},
+		"cache of no grant": {Caches: []spell.SandboxCache{{Env: "GOCACHE"}}},
 		"read-only cache": {
-			Allow:  []spells.SandboxAllow{{Env: "GOCACHE", Mode: spells.SandboxAccessRX}},
-			Caches: []spells.SandboxCache{{Env: "GOCACHE"}},
+			Allow:  []spell.SandboxAllow{{Env: "GOCACHE", Mode: spell.SandboxAccessRX}},
+			Caches: []spell.SandboxCache{{Env: "GOCACHE"}},
 		},
 		"cache declared twice": {
-			Allow:  []spells.SandboxAllow{{Env: "GOCACHE", Mode: spells.SandboxAccessRW}},
-			Caches: []spells.SandboxCache{{Env: "GOCACHE"}, {Env: "GOCACHE"}},
+			Allow:  []spell.SandboxAllow{{Env: "GOCACHE", Mode: spell.SandboxAccessRW}},
+			Caches: []spell.SandboxCache{{Env: "GOCACHE"}, {Env: "GOCACHE"}},
 		},
 		"escaping skip": {
-			Allow:  []spells.SandboxAllow{{Env: "GOCACHE", Mode: spells.SandboxAccessRW}},
-			Caches: []spells.SandboxCache{{Env: "GOCACHE", Skip: []string{"../x"}}},
+			Allow:  []spell.SandboxAllow{{Env: "GOCACHE", Mode: spell.SandboxAccessRW}},
+			Caches: []spell.SandboxCache{{Env: "GOCACHE", Skip: []string{"../x"}}},
 		},
 		"malformed skip": {
-			Allow:  []spells.SandboxAllow{{Env: "GOCACHE", Mode: spells.SandboxAccessRW}},
-			Caches: []spells.SandboxCache{{Env: "GOCACHE", Skip: []string{"[a"}}},
+			Allow:  []spell.SandboxAllow{{Env: "GOCACHE", Mode: spell.SandboxAccessRW}},
+			Caches: []spell.SandboxCache{{Env: "GOCACHE", Skip: []string{"[a"}}},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.Error(t, CheckDeclaration(sb))
 		})
 	}
-	require.NoError(t, CheckDeclaration(spells.Sandbox{
-		Allow: []spells.SandboxAllow{
-			{Env: "GOROOT", Mode: spells.SandboxAccessRX},
-			{Env: "GOMODCACHE", Base: "$GOPATH", Path: "pkg/mod", Mode: spells.SandboxAccessRW},
-			{Base: "binRoot", Bin: "go", Requires: "pkg/tool", Mode: spells.SandboxAccessRX},
-			{Path: "/opt/tool", Mode: spells.SandboxAccessRX},
+	require.NoError(t, CheckDeclaration(spell.Sandbox{
+		Allow: []spell.SandboxAllow{
+			{Env: "GOROOT", Mode: spell.SandboxAccessRX},
+			{Env: "GOMODCACHE", Base: "$GOPATH", Path: "pkg/mod", Mode: spell.SandboxAccessRW},
+			{Base: "binRoot", Bin: "go", Requires: "pkg/tool", Mode: spell.SandboxAccessRX},
+			{Path: "/opt/tool", Mode: spell.SandboxAccessRX},
 			{Path: "~/.local/share/tool"},
 		},
-		Env:    spells.SandboxEnv{Passthrough: []string{"GOFLAGS", "MISE_*"}},
-		Caches: []spells.SandboxCache{{Env: "GOMODCACHE", Skip: []string{"cache/vcs/**", "**/*.lock"}}},
+		Env:    spell.SandboxEnv{Passthrough: []string{"GOFLAGS", "MISE_*"}},
+		Caches: []spell.SandboxCache{{Env: "GOMODCACHE", Skip: []string{"cache/vcs/**", "**/*.lock"}}},
 	}))
 }
 
@@ -539,15 +539,15 @@ func TestCheckDeclarationRefuses(t *testing.T) {
 // writable grant naming it that resolves on this host.
 func TestCacheDirsLocateEachCacheAsItsGrantDoes(t *testing.T) {
 	home := t.TempDir()
-	sb := spells.Sandbox{
-		Allow: []spells.SandboxAllow{
-			{Env: "GOCACHE", Mode: spells.SandboxAccessRX, Path: "/never/writable"},
-			{Env: "GOCACHE", Base: "xdgCache", Path: "go-build", Mode: spells.SandboxAccessRWX},
-			{Env: "GOMODCACHE", Base: "$GOPATH", Path: "pkg/mod", Mode: spells.SandboxAccessRW},
-			{Env: "GOMODCACHE", Base: "home", Path: "go/pkg/mod", Mode: spells.SandboxAccessRW},
-			{Env: "LINT_CACHE", Base: "xdgCache", Path: "lint", Mode: spells.SandboxAccessRW},
+	sb := spell.Sandbox{
+		Allow: []spell.SandboxAllow{
+			{Env: "GOCACHE", Mode: spell.SandboxAccessRX, Path: "/never/writable"},
+			{Env: "GOCACHE", Base: "xdgCache", Path: "go-build", Mode: spell.SandboxAccessRWX},
+			{Env: "GOMODCACHE", Base: "$GOPATH", Path: "pkg/mod", Mode: spell.SandboxAccessRW},
+			{Env: "GOMODCACHE", Base: "home", Path: "go/pkg/mod", Mode: spell.SandboxAccessRW},
+			{Env: "LINT_CACHE", Base: "xdgCache", Path: "lint", Mode: spell.SandboxAccessRW},
 		},
-		Caches: []spells.SandboxCache{{Env: "GOCACHE"}, {Env: "GOMODCACHE"}, {Env: "OFF_CACHE"}},
+		Caches: []spell.SandboxCache{{Env: "GOCACHE"}, {Env: "GOMODCACHE"}, {Env: "OFF_CACHE"}},
 	}
 	assert.Equal(t, map[string]string{
 		"GOCACHE":    filepath.Join(home, ".cache", "go-build"),
@@ -561,9 +561,9 @@ func TestCacheDirsLocateEachCacheAsItsGrantDoes(t *testing.T) {
 
 // A negative trim size names no size to trim back to; zero leaves the cache alone.
 func TestCheckDeclarationRefusesANegativeTrim(t *testing.T) {
-	sb := spells.Sandbox{
-		Allow:  []spells.SandboxAllow{{Env: "GOCACHE", Mode: spells.SandboxAccessRW}},
-		Caches: []spells.SandboxCache{{Env: "GOCACHE", TrimMB: -1}},
+	sb := spell.Sandbox{
+		Allow:  []spell.SandboxAllow{{Env: "GOCACHE", Mode: spell.SandboxAccessRW}},
+		Caches: []spell.SandboxCache{{Env: "GOCACHE", TrimMB: -1}},
 	}
 	assert.ErrorContains(t, CheckDeclaration(sb), "caches[0]: trimMb is -1")
 	sb.Caches[0].TrimMB = 0
@@ -579,7 +579,7 @@ func (s *WorkspaceAllowsSuite) TestEachOtherRootIsReadOnly() {
 		{Name: "buzzed", Root: "/src/buzzed"},
 		{Name: "magus", Root: "/src/magus", Dir: ".magus/workspaces/magus"},
 	})
-	s.Equal([]spells.SandboxAllow{{Name: "workspace-magus", Path: "/src/magus", Mode: spells.SandboxAccessRO}}, got)
+	s.Equal([]spell.SandboxAllow{{Name: "workspace-magus", Path: "/src/magus", Mode: spell.SandboxAccessRO}}, got)
 }
 
 func (s *WorkspaceAllowsSuite) TestTheEntriesPassTheAllowCheck() {

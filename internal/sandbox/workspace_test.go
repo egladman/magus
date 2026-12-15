@@ -12,7 +12,7 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -32,7 +32,7 @@ func TestFromConfigFlowsAllowIntoPolicy(t *testing.T) {
 	extra := filesystem.ResolveRulePath(t.TempDir())
 
 	withAllow := fromConfig(t, root, cacheDir, config.SandboxConfig{
-		Allow: []spells.SandboxAllow{{Path: extra, Mode: "rw"}},
+		Allow: []spell.SandboxAllow{{Path: extra, Mode: "rw"}},
 	})
 	require.NoError(t, withAllow.CheckWrite(t.Context(), filepath.Join(extra, "out")))
 	assert.Error(t, withAllow.CheckExec(t.Context(), filepath.Join(extra, "tool")), "rw grants no exec")
@@ -60,8 +60,8 @@ func TestFromConfigResolvesTheSpellShape(t *testing.T) {
 	data := filesystem.ResolveRulePath(t.TempDir())
 	t.Setenv("XDG_DATA_HOME", data)
 	t.Setenv("MAGUS_TEST_MISE_DATA_DIR", "")
-	cfg := config.SandboxConfig{Allow: []spells.SandboxAllow{
-		{Name: "mise", Env: "MAGUS_TEST_MISE_DATA_DIR", Base: "xdgData", Path: "mise", Mode: spells.SandboxAccessRX},
+	cfg := config.SandboxConfig{Allow: []spell.SandboxAllow{
+		{Name: "mise", Env: "MAGUS_TEST_MISE_DATA_DIR", Base: "xdgData", Path: "mise", Mode: spell.SandboxAccessRX},
 	}}
 	tool := filepath.Join(data, "mise", "installs", "go", "bin", "go")
 	require.NoError(t, fromConfig(t, root, "", cfg).CheckExec(t.Context(), tool))
@@ -74,9 +74,9 @@ func TestFromConfigResolvesTheSpellShape(t *testing.T) {
 
 	cache := filesystem.ResolveRulePath(t.TempDir())
 	t.Setenv("MAGUS_TEST_TOOL_CACHE", cache)
-	p, err := FromConfig(root, "", "", config.SandboxConfig{}, map[string]spells.Sandbox{"tool": {
-		Allow: []spells.SandboxAllow{{Env: "MAGUS_TEST_TOOL_CACHE", Base: "userCache", Path: "tool", Mode: spells.SandboxAccessRW}},
-		Env:   spells.SandboxEnv{Passthrough: []string{"MAGUS_TEST_TOOL_CACHE"}},
+	p, err := FromConfig(root, "", "", config.SandboxConfig{}, map[string]spell.Sandbox{"tool": {
+		Allow: []spell.SandboxAllow{{Env: "MAGUS_TEST_TOOL_CACHE", Base: "userCache", Path: "tool", Mode: spell.SandboxAccessRW}},
+		Env:   spell.SandboxEnv{Passthrough: []string{"MAGUS_TEST_TOOL_CACHE"}},
 	}}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(p.TempDir) })
@@ -103,12 +103,12 @@ func TestFromConfigRefusesABadAllowOrPassthrough(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("MAGUS_TEST_UNSET_VAR", "")
 	for name, cfg := range map[string]config.SandboxConfig{
-		"mode typo":     {Allow: []spells.SandboxAllow{{Path: "/opt/x", Mode: "RW"}}},
-		"unset var":     {Allow: []spells.SandboxAllow{{Path: "$MAGUS_TEST_UNSET_VAR/", Mode: "rw"}}},
-		"relative path": {Allow: []spells.SandboxAllow{{Path: "build", Mode: "ro"}}},
+		"mode typo":     {Allow: []spell.SandboxAllow{{Path: "/opt/x", Mode: "RW"}}},
+		"unset var":     {Allow: []spell.SandboxAllow{{Path: "$MAGUS_TEST_UNSET_VAR/", Mode: "rw"}}},
+		"relative path": {Allow: []spell.SandboxAllow{{Path: "build", Mode: "ro"}}},
 		"short prefix":  {Env: config.SandboxEnv{Passthrough: []string{"GO*"}}},
-		"unknown base":  {Allow: []spells.SandboxAllow{{Base: "tmp", Path: "x", Mode: "rw"}}},
-		"escaping path": {Allow: []spells.SandboxAllow{{Base: "home", Path: "../x", Mode: "rw"}}},
+		"unknown base":  {Allow: []spell.SandboxAllow{{Base: "tmp", Path: "x", Mode: "rw"}}},
+		"escaping path": {Allow: []spell.SandboxAllow{{Base: "home", Path: "../x", Mode: "rw"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := FromConfig(root, "", "", cfg, nil, nil)
@@ -156,10 +156,10 @@ func TestFromConfigBoxedResolvesWritesInTheBoxAndToolsOnTheHost(t *testing.T) {
 	t.Setenv("MAGUS_TEST_TOOL", filepath.Join(runner, "tool"))
 	t.Setenv("MAGUS_TEST_CACHE", filepath.Join(runner, "cache"))
 	environ := []string{"PATH=/usr/bin", "HOME=" + home, "XDG_CACHE_HOME=" + filepath.Join(home, ".cache")}
-	cfg := config.SandboxConfig{Allow: []spells.SandboxAllow{{Path: "~/notes", Mode: spells.SandboxAccessRW}}}
-	grants := map[string]spells.Sandbox{"tool": {Allow: []spells.SandboxAllow{
-		{Env: "MAGUS_TEST_TOOL", Mode: spells.SandboxAccessRX},
-		{Env: "MAGUS_TEST_CACHE", Base: spells.SandboxBaseXDGCache, Path: "tool", Mode: spells.SandboxAccessRW},
+	cfg := config.SandboxConfig{Allow: []spell.SandboxAllow{{Path: "~/notes", Mode: spell.SandboxAccessRW}}}
+	grants := map[string]spell.Sandbox{"tool": {Allow: []spell.SandboxAllow{
+		{Env: "MAGUS_TEST_TOOL", Mode: spell.SandboxAccessRX},
+		{Env: "MAGUS_TEST_CACHE", Base: spell.SandboxBaseXDGCache, Path: "tool", Mode: spell.SandboxAccessRW},
 	}}}
 	p, err := FromConfigBoxed(root, cfg, grants, Box{Environ: environ, TempDir: tmp})
 	require.NoError(t, err)
@@ -177,7 +177,7 @@ func TestFromConfigBoxedResolvesWritesInTheBoxAndToolsOnTheHost(t *testing.T) {
 
 	_, err = FromConfigBoxed(root, config.SandboxConfig{}, nil, Box{Environ: environ, TempDir: filepath.Join(root, "tmp")})
 	assert.ErrorContains(t, err, "inside the workspace")
-	_, err = FromConfigBoxed(root, config.SandboxConfig{Allow: []spells.SandboxAllow{{Path: "$MAGUS_TEST_TOOL/x", Mode: spells.SandboxAccessRW}}}, nil, Box{Environ: environ, TempDir: tmp})
+	_, err = FromConfigBoxed(root, config.SandboxConfig{Allow: []spell.SandboxAllow{{Path: "$MAGUS_TEST_TOOL/x", Mode: spell.SandboxAccessRW}}}, nil, Box{Environ: environ, TempDir: tmp})
 	assert.ErrorIs(t, err, filesystem.ErrUnsetVariable, "a writable grant reads the box's environment, which does not set it")
 }
 
@@ -197,11 +197,11 @@ func TestWritesOutside(t *testing.T) {
 		TempDir:      filepath.Join(box, "tmp"),
 		GitDir:       filepath.Join(root, "repo", ".git", "worktrees", "ws"),
 		GitCommonDir: filepath.Join(root, "repo", ".git"),
-		Sandbox: spells.Sandbox{Allow: []spells.SandboxAllow{
-			{Path: filepath.Join(box, "cache"), Mode: spells.SandboxAccessRW},
-			{Path: filepath.Join(box, "link", "cache"), Mode: spells.SandboxAccessRW},
-			{Path: filepath.Join(root, "gocache"), Mode: spells.SandboxAccessRWX},
-			{Path: filepath.Join(root, "toolchain"), Mode: spells.SandboxAccessRX},
+		Sandbox: spell.Sandbox{Allow: []spell.SandboxAllow{
+			{Path: filepath.Join(box, "cache"), Mode: spell.SandboxAccessRW},
+			{Path: filepath.Join(box, "link", "cache"), Mode: spell.SandboxAccessRW},
+			{Path: filepath.Join(root, "gocache"), Mode: spell.SandboxAccessRWX},
+			{Path: filepath.Join(root, "toolchain"), Mode: spell.SandboxAccessRX},
 		}},
 	})
 	assert.Equal(t, []OutsideWrite{
@@ -302,8 +302,8 @@ func (s *NestedMagusHandedNoStateSuite) SetupTest() {
 	p, err := FromConfig(s.T().TempDir(), s.T().TempDir(), "", config.SandboxConfig{}, nil, nil)
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = os.RemoveAll(p.TempDir) })
-	s.nested = p.WithNestedTargets(map[string]spells.Sandbox{
-		".:test": {Allow: []spells.SandboxAllow{{Path: s.T().TempDir(), Mode: spells.SandboxAccessRO}}},
+	s.nested = p.WithNestedTargets(map[string]spell.Sandbox{
+		".:test": {Allow: []spell.SandboxAllow{{Path: s.T().TempDir(), Mode: spell.SandboxAccessRO}}},
 	}).ForNestedMagus()
 }
 

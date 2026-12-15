@@ -63,8 +63,8 @@ final METHODS = ["squash", "merge", "rebase"];
 // SENSITIVE holds the paths where a mistake is a security or queue-integrity bug, so a
 // change touching one never goes to the bounded tier.
 final SENSITIVE = ["internal/queue/", "internal/guard/", ".github/", "internal/auth/", "internal/sandbox/",
-    "libs/secrets/", "internal/handler/token/", "internal/selfupdate/", "spells/cosign/",
-    "spells/onepassword/", "spells/system-keychain/", "judge.go",
+    "libs/secrets/", "internal/handler/token/", "internal/selfupdate/", "libs/spell/cosign/",
+    "libs/spell/onepassword/", "libs/spell/system-keychain/", "judge.go",
     "hack/ci/merge-queue.buzz", "hack/policy/"];
 
 // tierName is a tier as a job row names it. The match is exhaustive, so a tier the

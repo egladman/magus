@@ -3,18 +3,18 @@ package ward
 import (
 	"testing"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func service(bin string, args ...string) spells.Op {
-	return spells.Op{Kind: spells.OpKindService, Command: spells.Command{Bin: bin, Args: args}}
+func service(bin string, args ...string) spell.Op {
+	return spell.Op{Kind: spell.OpKindService, Command: spell.Command{Bin: bin, Args: args}}
 }
 
-func command(bin string, args ...string) spells.Op {
-	return spells.Op{Command: spells.Command{Bin: bin, Args: args}}
+func command(bin string, args ...string) spell.Op {
+	return spell.Op{Command: spell.Command{Bin: bin, Args: args}}
 }
 
 func TestDetachOnServiceIsError(t *testing.T) {

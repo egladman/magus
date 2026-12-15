@@ -11,7 +11,7 @@ import (
 
 	"github.com/egladman/magus/libs/text/identifier"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 // ContextParamAnnotation is the exact parameter type annotation that marks a target: an
@@ -154,7 +154,7 @@ type Target struct {
 	// processes may use beyond the workspace's and its spells' grants, merged over them
 	// and never narrowing them. nil declares nothing. Kept out of the Buzz mirror: a
 	// magusfile writes it as a map in magus.project's targets, not on a Target value.
-	Sandbox *spells.Sandbox `json:"sandbox,omitempty" buzz:"-"`
+	Sandbox *spell.Sandbox `json:"sandbox,omitempty" buzz:"-"`
 	// Drift is what happens when this target's declared outputs move under a read-only
 	// run. Empty is the DEFAULT, which gates any target that declares outputs; see
 	// DriftPolicy for why that is on rather than off.

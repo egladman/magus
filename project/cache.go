@@ -6,7 +6,7 @@ import (
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -99,7 +99,7 @@ func saveWSCache(root string, ws *types.Workspace, dirMtimes map[string]int64) {
 // restoreFromCache reconstructs a *types.Workspace from c, re-binding spells from the registry.
 func restoreFromCache(root string, c *wsCache) *types.Workspace {
 	all := defaultRegistry.All()
-	spellByName := make(map[string]*spells.Spell, len(all))
+	spellByName := make(map[string]*spell.Spell, len(all))
 	for _, s := range all {
 		spellByName[s.Name()] = s
 	}

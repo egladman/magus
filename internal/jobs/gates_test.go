@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -401,7 +401,7 @@ func TestModuleChecksAreTheLintAndTestTargetsOfEachWrittenProject(t *testing.T) 
 
 	kit := &types.Project{
 		Path:           "libs/kit",
-		ResolvedSpells: []*spells.Spell{scopedSpell("go", ".go", map[string][]string{"go-test": {"./{dir}"}})},
+		ResolvedSpells: []*spell.Spell{scopedSpell("go", ".go", map[string][]string{"go-test": {"./{dir}"}})},
 		TargetChains: map[string][]types.ChainStep{
 			"ci": {{Target: "lint"}, {Target: "test"}, {Target: "race"}, {Target: "format"}}, "race": {{Target: "generate"}},
 		},

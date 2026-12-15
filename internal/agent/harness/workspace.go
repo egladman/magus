@@ -173,7 +173,7 @@ func (w *workspace) writeFixture(t *testing.T, spell string) {
 		writeFile(t, filepath.Join(w.dir, f.Name), fill.Replace(string(f.Data)))
 	}
 
-	copyFile(t, checkoutPath(t, filepath.Join("spells", "harness", spell, "spell.buzz")),
+	copyFile(t, checkoutPath(t, filepath.Join("libs", "spell", "harness", spell, "spell.buzz")),
 		filepath.Join(w.dir, "spells", "harness", spell, "spell.buzz"), 0o644)
 
 	// The templates a user downloads into docs/guides/integrations/agents/. That

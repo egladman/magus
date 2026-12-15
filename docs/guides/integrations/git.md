@@ -137,7 +137,7 @@ your policy, and whether it blocks is your call. What magus adds is a way to kee
 version control, written in the same language as your magusfile, instead of a script in
 `.git/hooks` that nobody reviews and no clone receives.
 
-`spells/git/hooks.buzz` in the magus repository is a workspace-local Buzz module; copy it
+`libs/spell/git/hooks.buzz` in the magus repository is a workspace-local Buzz module; copy it
 into your workspace's `spells/git/`. It takes a directory of `<hook>.buzz` files, one per
 [git hook](https://git-scm.com/docs/githooks), and installs a short sh shim for each into
 the directory git runs hooks from. That is `core.hooksPath` when it is set, and otherwise

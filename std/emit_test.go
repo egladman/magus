@@ -12,7 +12,7 @@ import (
 
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -44,16 +44,16 @@ func (s *EmitModuleSuite) read(rel string) string {
 // inRoot is a run in s.root carrying the go language, as magus buzz carries the
 // workspace's.
 func (s *EmitModuleSuite) inRoot() context.Context {
-	golang := spells.New("golang",
-		spells.WithLanguage("go"),
-		spells.WithLanguageExtensions([]string{".go"}),
-		spells.WithSyntax(&spells.Syntax{Encodings: []spells.Encoding{
+	golang := spell.New("golang",
+		spell.WithLanguage("go"),
+		spell.WithLanguageExtensions([]string{".go"}),
+		spell.WithSyntax(&spell.Syntax{Encodings: []spell.Encoding{
 			{Name: "ident", Pattern: `[\p{L}_][\p{L}\p{Nd}_]*`, Reserved: []string{"type", "range"}},
-			{Name: "string", Open: `"`, Close: `"`, Control: `\x{hex2}`, Escapes: []spells.Escape{
+			{Name: "string", Open: `"`, Close: `"`, Control: `\x{hex2}`, Escapes: []spell.Escape{
 				{Text: `\`, To: `\\`}, {Text: `"`, To: `\"`}, {Text: "\n", To: `\n`},
 			}},
 		}}))
-	return WithLanguages(WithCurrentWorkingDirectory(context.Background(), s.root), []*spells.Spell{golang})
+	return WithLanguages(WithCurrentWorkingDirectory(context.Background(), s.root), []*spell.Spell{golang})
 }
 
 func (s *EmitModuleSuite) load(ctx context.Context, rel string, values map[string]any) types.Result[types.Template] {

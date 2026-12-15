@@ -1,6 +1,6 @@
 ---
 title: cosign spell
-generated_from: spells/cosign/spell.buzz
+generated_from: libs/spell/cosign/spell.buzz
 description: "Cosign spell: keyless sign, attest, and verify for container artifacts."
 tags: [cosign, spell, sigstore, signing, supply-chain, tools]
 ---
@@ -9,7 +9,7 @@ tags: [cosign, spell, sigstore, signing, supply-chain, tools]
 
 The `cosign` spell forks the Sigstore `cosign` CLI to sign, attest, and verify artifacts. Signing and attestation pass `--yes` for non-interactive (CI) use.
 
-**Runtime name:** `cosign` (source `spells/cosign/`)
+**Runtime name:** `cosign` (source `libs/spell/cosign/`)
 
 **Version probe (cosign):** `cosign version`
 

@@ -26,7 +26,7 @@ import (
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/session"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -153,7 +153,7 @@ type declaredCaches struct {
 // environment. The key is the host platform and the spell's tool versions, as they key
 // its targets, and the lockfiles its manifests name in those projects.
 func (m *Magus) spellCaches(ctx context.Context) ([]declaredCaches, error) {
-	bySpell := map[string]*spells.Spell{}
+	bySpell := map[string]*spell.Spell{}
 	projects := map[string][]*types.Project{}
 	for _, p := range m.All() {
 		for _, s := range p.ResolvedSpells {
@@ -206,7 +206,7 @@ func (m *Magus) spellCaches(ctx context.Context) ([]declaredCaches, error) {
 
 // spellLocks reads the lockfiles s's manifests name in each of projects, keyed by
 // workspace-relative path.
-func (m *Magus) spellLocks(s *spells.Spell, projects []*types.Project) (map[string][]byte, error) {
+func (m *Magus) spellLocks(s *spell.Spell, projects []*types.Project) (map[string][]byte, error) {
 	locks := map[string][]byte{}
 	for _, p := range projects {
 		for _, man := range s.Manifests() {

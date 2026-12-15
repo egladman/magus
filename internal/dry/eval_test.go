@@ -427,7 +427,7 @@ func TestEvalAnnouncesUnrunTestBlocks(t *testing.T) {
 // had to sit in an external test package, since importing this package from `package
 // spells` closes a cycle: dry imports spells.
 func TestSpellExamplesParseAndRecord(t *testing.T) {
-	root := filepath.Join("..", "..", "spells", "examples")
+	root := filepath.Join("..", "..", "libs", "spell", "examples")
 	if _, err := os.Stat(root); os.IsNotExist(err) {
 		t.Skip("no spells/examples/ directory yet")
 	}

@@ -27,9 +27,9 @@ import (
 	"github.com/egladman/magus/libs/diagnostics"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/xdg"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 	"github.com/stretchr/testify/assert"
@@ -1175,8 +1175,8 @@ func TestJobPutResolvesAModelNamedByAHarnessModelRow(t *testing.T) {
 // magus\cmd's nested magus gets the target layer; its caller's exec does not.
 func (s *stdSuite) TestNestedMagusCarriesTheTargetLayerItsCallerDoesNot() {
 	granted := filepath.Join(s.T().TempDir(), "f")
-	p := sandbox.BuildPolicy(sandbox.PolicyOptions{Workspace: s.T().TempDir()}).WithNestedTargets(map[string]spells.Sandbox{
-		".:test": {Allow: []spells.SandboxAllow{{Path: filepath.Dir(granted), Mode: spells.SandboxAccessRO}}},
+	p := sandbox.BuildPolicy(sandbox.PolicyOptions{Workspace: s.T().TempDir()}).WithNestedTargets(map[string]spell.Sandbox{
+		".:test": {Allow: []spell.SandboxAllow{{Path: filepath.Dir(granted), Mode: spell.SandboxAccessRO}}},
 	})
 	ctx := sandbox.WithPolicy(s.T().Context(), p)
 

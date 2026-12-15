@@ -5,7 +5,6 @@ import (
 	"testing/fstest"
 
 	"github.com/egladman/magus/libs/spell"
-	"github.com/egladman/magus/spells"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,7 +33,7 @@ func TestDiscover(t *testing.T) {
 }
 
 func BenchmarkSpellDiscovery(b *testing.B) {
-	root := spells.Shipped()
+	root := spell.Shipped()
 	b.ReportAllocs()
 	for b.Loop() {
 		if _, err := discover(root); err != nil {

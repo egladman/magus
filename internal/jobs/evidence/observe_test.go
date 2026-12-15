@@ -17,9 +17,9 @@ import (
 	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -104,12 +104,12 @@ func TestARunThatEditsInPlaceIsCurrentAtTheKeyItLeft(t *testing.T) {
 	repo.Commit("magusfile", nil)
 	src := filepath.Join(repo.Root(), "a.txt")
 	name := register.Spell(t, "zzz-settled-key-spell",
-		spells.WithTargets("fmt"),
-		spells.Options{Sources: []string{"*.txt"}},
-		spells.Options{Operations: map[string]spells.Op{"fmt": {Command: spells.Command{
-			Bin: "true", Edits: []string{"*.txt"}, Charms: map[string]spells.Charm{types.CharmReadWrite: {}},
+		spell.WithTargets("fmt"),
+		spell.Options{Sources: []string{"*.txt"}},
+		spell.Options{Operations: map[string]spell.Op{"fmt": {Command: spell.Command{
+			Bin: "true", Edits: []string{"*.txt"}, Charms: map[string]spell.Charm{types.CharmReadWrite: {}},
 		}}}},
-		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
+		spell.WithInvoker(func(ctx context.Context, _ spell.InvokeRequest) (any, error) {
 			if !types.HasCharm(ctx, types.CharmReadWrite) {
 				return nil, nil
 			}

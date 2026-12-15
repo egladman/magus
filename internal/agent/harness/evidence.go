@@ -14,7 +14,6 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
-	"github.com/egladman/magus/types"
 )
 
 // hookRequest is what the host sent, restated by magus. Tool is magus's normalized name
@@ -49,7 +48,7 @@ func (r record) subject() string {
 func (w *workspace) records(t *testing.T) []record {
 	t.Helper()
 	var events []journal.Call
-	for c, err := range journal.Calls(t.Context(), recorder.CallsDir(w.cacheDir()), 100000) {
+	for c, err := range recorder.ReadCalls(t.Context(), w.cacheDir(), 100000) {
 		if err != nil {
 			t.Fatalf("read the activity log: %v", err)
 		}
@@ -74,7 +73,7 @@ func readBlob[T any](t *testing.T, w *workspace, ref string) T {
 	if ref == "" {
 		return v
 	}
-	body, err := journal.Payload{Ref: ref}.Read(recorder.CallsDir(w.cacheDir()))
+	body, err := recorder.ReadCallPayload(w.cacheDir(), journal.Payload{Ref: ref})
 	if err != nil {
 		t.Logf("trail blob %s: %v", ref, err)
 		return v

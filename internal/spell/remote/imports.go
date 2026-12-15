@@ -16,7 +16,7 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/libs/oci"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -181,7 +181,7 @@ func frozenRef(path, tag string, lock Lock) (Ref, error) {
 // entry, and reports whether that is a spell. The declaration is the acknowledgment,
 // so it must point at an entry; an embedded spell's copy must be a spell.
 func overrideDir(root, importPath, rel string, embedded func(string) bool) (string, bool, error) {
-	name, builtin := strings.CutPrefix(importPath, spells.ModulePrefix)
+	name, builtin := strings.CutPrefix(importPath, spell.ModulePrefix)
 	if builtin && embedded != nil && !embedded(name) {
 		return "", false, types.DiagnosticErrorf(types.SpellOverrideInvalid,
 			"magus.yaml spells.%s replaces an embedded spell this magus does not ship; check the name with `magus describe spells`", importPath)

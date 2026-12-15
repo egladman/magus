@@ -7,7 +7,7 @@ import "../../magusfiles/quality/run-golangci" as golangci;
 import "project/../proofread" as proofreadlib;
 
 import "magus/spell/go";
-import "../../spells/golang/gomod" as gomod;
+import "../spell/golang/gomod" as gomod;
 
 // go.mod requires tagged gopherbuzz and diagnostics and replaces both with their
 // directories, as every module here does. The release commit drops the replaces, so

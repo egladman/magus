@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/internal/symbols"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -13,11 +13,11 @@ import (
 )
 
 // describe runs the semantic checks over a Contract as Resolve would have decoded it.
-func describe(c Contract) (spells.Descriptor, error) {
+func describe(c Contract) (spell.Descriptor, error) {
 	return Resolved{Contract: c}.Descriptor()
 }
 
-func targets(ops map[string]spells.Command) Contract {
+func targets(ops map[string]spell.Command) Contract {
 	return Contract{Name: "myspell", Targets: ops}
 }
 
@@ -35,25 +35,25 @@ func TestDescriptor_NameOnly(t *testing.T) {
 }
 
 func TestDescriptor_CommandOp(t *testing.T) {
-	m, err := describe(targets(map[string]spells.Command{"build": {Bin: "go", Args: []string{"build", "./..."}}}))
+	m, err := describe(targets(map[string]spell.Command{"build": {Bin: "go", Args: []string{"build", "./..."}}}))
 	require.NoError(t, err)
 	tgt, ok := m.Ops["build"]
 	require.True(t, ok, `Targets["build"] missing`)
-	assert.Equal(t, spells.Op{Command: spells.Command{Bin: "go", Args: []string{"build", "./..."}}}, tgt)
+	assert.Equal(t, spell.Op{Command: spell.Command{Bin: "go", Args: []string{"build", "./..."}}}, tgt)
 }
 
 // A start service's Start, Readiness and Stop land on the Service, and the op's embedded
 // Command mirrors Start, which is what a direct run executes.
 func TestDescriptor_StartService(t *testing.T) {
-	svc := spells.Service{
-		Start:     spells.Command{Bin: "podman", Args: []string{"machine", "start"}},
-		Readiness: spells.Command{Bin: "podman", Args: []string{"info"}},
-		Stop:      spells.Command{Bin: "podman", Args: []string{"machine", "stop"}},
+	svc := spell.Service{
+		Start:     spell.Command{Bin: "podman", Args: []string{"machine", "start"}},
+		Readiness: spell.Command{Bin: "podman", Args: []string{"info"}},
+		Stop:      spell.Command{Bin: "podman", Args: []string{"machine", "stop"}},
 		Idle:      "30m",
 	}
-	m, err := describe(Contract{Name: "vm", Services: map[string]spells.Service{"machine": svc}})
+	m, err := describe(Contract{Name: "vm", Services: map[string]spell.Service{"machine": svc}})
 	require.NoError(t, err)
-	assert.Equal(t, spells.Op{Kind: spells.OpKindService, Command: svc.Start, Service: &svc}, m.Ops["machine"])
+	assert.Equal(t, spell.Op{Kind: spell.OpKindService, Command: svc.Start, Service: &svc}, m.Ops["machine"])
 }
 
 // TestDescriptor_PodmanMachine pins the built-in podman spell's machine op, which
@@ -61,9 +61,9 @@ func TestDescriptor_StartService(t *testing.T) {
 func TestDescriptor_PodmanMachine(t *testing.T) {
 	op, ok := Builtins()["podman"].Ops["machine"]
 	require.True(t, ok, "podman declares a machine op")
-	assert.Equal(t, spells.OpKindService, op.Kind)
+	assert.Equal(t, spell.OpKindService, op.Kind)
 	require.NotNil(t, op.Service)
-	argv := func(c spells.Command) []string { return append([]string{c.Bin}, c.Args...) }
+	argv := func(c spell.Command) []string { return append([]string{c.Bin}, c.Args...) }
 	svc := *op.Service
 	assert.Equal(t, map[string]any{
 		"command":   []string{""},
@@ -85,20 +85,20 @@ func TestDescriptor_PodmanMachine(t *testing.T) {
 // A service the supervisor cannot run is a load error naming the op, not a failure at
 // the first acquire.
 func TestDescriptor_ServiceShapeRefused(t *testing.T) {
-	start := spells.Command{Bin: "podman", Args: []string{"machine", "start"}}
+	start := spell.Command{Bin: "podman", Args: []string{"machine", "start"}}
 	tests := []struct {
 		name    string
-		svc     spells.Service
+		svc     spell.Service
 		wantErr string
 	}{
-		{"neither", spells.Service{}, "service declares neither command nor start"},
-		{"both", spells.Service{Command: spells.Command{Bin: "qemu"}, Start: start, Readiness: start, Stop: start}, "service declares both command and start"},
-		{"start without readiness", spells.Service{Start: start, Stop: start}, "a start service needs readiness"},
-		{"start without stop", spells.Service{Start: start, Readiness: start}, "a start service needs stop"},
+		{"neither", spell.Service{}, "service declares neither command nor start"},
+		{"both", spell.Service{Command: spell.Command{Bin: "qemu"}, Start: start, Readiness: start, Stop: start}, "service declares both command and start"},
+		{"start without readiness", spell.Service{Start: start, Stop: start}, "a start service needs readiness"},
+		{"start without stop", spell.Service{Start: start, Readiness: start}, "a start service needs stop"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := describe(Contract{Name: "vm", Services: map[string]spells.Service{"machine": tt.svc}})
+			_, err := describe(Contract{Name: "vm", Services: map[string]spell.Service{"machine": tt.svc}})
 			require.ErrorContains(t, err, `spell "vm" op "machine": `+tt.wantErr)
 		})
 	}
@@ -106,23 +106,23 @@ func TestDescriptor_ServiceShapeRefused(t *testing.T) {
 
 // A service op refuses what the supervisor cannot honor on any of its four commands.
 func TestDescriptor_ServiceRefusesSecretsAndHints(t *testing.T) {
-	hinted := spells.Command{Bin: "x", Hints: []spells.Hint{{Contains: "a", Advise: "b"}}}
-	secret := spells.Command{Bin: "x", Secrets: map[string]string{"TOKEN": "TOKEN"}}
-	start := spells.Command{Bin: "podman", Args: []string{"info"}}
+	hinted := spell.Command{Bin: "x", Hints: []spell.Hint{{Contains: "a", Advise: "b"}}}
+	secret := spell.Command{Bin: "x", Secrets: map[string]string{"TOKEN": "TOKEN"}}
+	start := spell.Command{Bin: "podman", Args: []string{"info"}}
 	tests := []struct {
 		name    string
-		svc     spells.Service
+		svc     spell.Service
 		wantErr string
 	}{
-		{"secrets on command", spells.Service{Command: secret}, "secrets are not supported on a service op"},
-		{"hints on command", spells.Service{Command: hinted}, "hints are not supported on a service op"},
-		{"secrets on start", spells.Service{Start: secret, Readiness: start, Stop: start}, "secrets are not supported on a service start command"},
-		{"hints on readiness", spells.Service{Start: start, Readiness: hinted, Stop: start}, "hints are not supported on a service readiness command"},
-		{"hints on stop", spells.Service{Start: start, Readiness: start, Stop: hinted}, "hints are not supported on a service stop command"},
+		{"secrets on command", spell.Service{Command: secret}, "secrets are not supported on a service op"},
+		{"hints on command", spell.Service{Command: hinted}, "hints are not supported on a service op"},
+		{"secrets on start", spell.Service{Start: secret, Readiness: start, Stop: start}, "secrets are not supported on a service start command"},
+		{"hints on readiness", spell.Service{Start: start, Readiness: hinted, Stop: start}, "hints are not supported on a service readiness command"},
+		{"hints on stop", spell.Service{Start: start, Readiness: start, Stop: hinted}, "hints are not supported on a service stop command"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := describe(Contract{Name: "vm", Services: map[string]spells.Service{"machine": tt.svc}})
+			_, err := describe(Contract{Name: "vm", Services: map[string]spell.Service{"machine": tt.svc}})
 			require.ErrorContains(t, err, tt.wantErr)
 		})
 	}
@@ -131,20 +131,20 @@ func TestDescriptor_ServiceRefusesSecretsAndHints(t *testing.T) {
 // mgs_getSymbolIndexer decodes onto the descriptor AND synthesizes the op the run path
 // dispatches, tagged with the kind the runner matches on rather than its name.
 func TestDescriptor_SymbolIndexer(t *testing.T) {
-	m, err := describe(Contract{Name: "myspell", SymbolIndexer: &spells.SymbolIndexer{
-		Format:  spells.SymbolFormatSCIP,
-		Command: spells.Command{Bin: "scip-go", Args: []string{"--output", "$MAGUS_SYMBOL_INDEX"}},
+	m, err := describe(Contract{Name: "myspell", SymbolIndexer: &spell.SymbolIndexer{
+		Format:  spell.SymbolFormatSCIP,
+		Command: spell.Command{Bin: "scip-go", Args: []string{"--output", "$MAGUS_SYMBOL_INDEX"}},
 	}})
 	require.NoError(t, err)
 	require.NotNil(t, m.SymbolIndexer)
-	assert.Equal(t, spells.SymbolFormatSCIP, m.SymbolIndexer.Format)
+	assert.Equal(t, spell.SymbolFormatSCIP, m.SymbolIndexer.Format)
 	assert.Equal(t, "scip-go", m.SymbolIndexer.Command.Bin)
 
-	op, ok := m.Ops[spells.DefaultSymbolIndexOp]
+	op, ok := m.Ops[spell.DefaultSymbolIndexOp]
 	require.True(t, ok, "an indexer that declares no op runs under the default, whatever the spell is named")
-	assert.Equal(t, spells.Op{
-		Kind:    spells.OpKindSymbolIndex,
-		Command: spells.Command{Bin: "scip-go", Args: []string{"--output", "$MAGUS_SYMBOL_INDEX"}, Capture: true, Quiet: true},
+	assert.Equal(t, spell.Op{
+		Kind:    spell.OpKindSymbolIndex,
+		Command: spell.Command{Bin: "scip-go", Args: []string{"--output", "$MAGUS_SYMBOL_INDEX"}, Capture: true, Quiet: true},
 	}, op, "a successful index prints nothing and a failure still prints stderr")
 	assert.Len(t, m.Ops, 1)
 }
@@ -153,19 +153,19 @@ func TestDescriptor_SymbolIndexer(t *testing.T) {
 // scip-go on one project neither shares its cache entry nor fails with it. The declared
 // name is normalized like an authored op, and an authored op of the same name collides.
 func TestDescriptor_SymbolIndexerDeclaresItsOp(t *testing.T) {
-	indexer := func(op string) *spells.SymbolIndexer {
-		return &spells.SymbolIndexer{Format: spells.SymbolFormatSCIP, Op: op, Command: spells.Command{Bin: "scip-mine"}}
+	indexer := func(op string) *spell.SymbolIndexer {
+		return &spell.SymbolIndexer{Format: spell.SymbolFormatSCIP, Op: op, Command: spell.Command{Bin: "scip-mine"}}
 	}
 	m, err := describe(Contract{Name: "myspell", SymbolIndexer: indexer("scip_mine")})
 	require.NoError(t, err)
 	assert.Equal(t, "scip-mine", m.SymbolIndexer.OpName())
 	assert.Equal(t, []string{"scip-mine"}, m.OpNames(), "registered once, and not under the default")
-	assert.Equal(t, spells.OpKindSymbolIndex, m.Ops["scip-mine"].Kind)
+	assert.Equal(t, spell.OpKindSymbolIndex, m.Ops["scip-mine"].Kind)
 
 	_, err = describe(Contract{
 		Name:          "myspell",
 		SymbolIndexer: indexer("scip-mine"),
-		Targets:       map[string]spells.Command{"scip-mine": {Bin: "scip-mine"}},
+		Targets:       map[string]spell.Command{"scip-mine": {Bin: "scip-mine"}},
 	})
 	require.ErrorContains(t, err, `declares an op named "scip-mine"`)
 
@@ -178,9 +178,9 @@ func TestDescriptor_SymbolIndexerDeclaresItsOp(t *testing.T) {
 // index nobody reads.
 func TestDescriptor_SymbolIndexerEnvs(t *testing.T) {
 	src := func(envs ...map[string]string) Contract {
-		return Contract{Name: "myspell", SymbolIndexer: &spells.SymbolIndexer{
-			Format:  spells.SymbolFormatSCIP,
-			Command: spells.Command{Bin: "scip-go"},
+		return Contract{Name: "myspell", SymbolIndexer: &spell.SymbolIndexer{
+			Format:  spell.SymbolFormatSCIP,
+			Command: spell.Command{Bin: "scip-go"},
 			Envs:    envs,
 		}}
 	}
@@ -210,7 +210,7 @@ func TestBuiltinIndexersKeepTheirOps(t *testing.T) {
 	for name, d := range Builtins() {
 		if d.SymbolIndexer != nil {
 			ops[name] = d.SymbolIndexer.OpName()
-			assert.Equalf(t, spells.OpKindSymbolIndex, d.Ops[ops[name]].Kind, "%s registers its indexer under the op it names", name)
+			assert.Equalf(t, spell.OpKindSymbolIndex, d.Ops[ops[name]].Kind, "%s registers its indexer under the op it names", name)
 		}
 	}
 	assert.Equal(t, map[string]string{
@@ -241,18 +241,18 @@ func TestBuiltinIndexerOpsAreQuiet(t *testing.T) {
 // tool the spell probes for a version: a used tool with no probe would key the index on
 // nothing, so the load fails naming the spell rather than leaving the index unstaleable.
 func TestDescriptor_SymbolIndexerUses(t *testing.T) {
-	src := func(uses []string, tools map[string]spells.Tool) Contract {
+	src := func(uses []string, tools map[string]spell.Tool) Contract {
 		return Contract{
 			Name:  "myspell",
 			Tools: tools,
-			SymbolIndexer: &spells.SymbolIndexer{
-				Format:  spells.SymbolFormatSCIP,
-				Command: spells.Command{Bin: "scip-go"},
+			SymbolIndexer: &spell.SymbolIndexer{
+				Format:  spell.SymbolFormatSCIP,
+				Command: spell.Command{Bin: "scip-go"},
 				Uses:    uses,
 			},
 		}
 	}
-	probed := map[string]spells.Tool{"go": {Probe: spells.Command{Bin: "go", Args: []string{"version"}}}}
+	probed := map[string]spell.Tool{"go": {Probe: spell.Command{Bin: "go", Args: []string{"version"}}}}
 
 	m, err := describe(src([]string{"go"}, probed))
 	require.NoError(t, err)
@@ -261,7 +261,7 @@ func TestDescriptor_SymbolIndexerUses(t *testing.T) {
 	_, err = describe(src([]string{"gopls"}, probed))
 	require.EqualError(t, err, `spell "myspell": symbol indexer uses "gopls", which mgs_getTools does not declare with a version probe`)
 
-	observed := map[string]spells.Tool{"go": {Observe: spells.Command{Bin: "go", Args: []string{"version"}}}}
+	observed := map[string]spell.Tool{"go": {Observe: spell.Command{Bin: "go", Args: []string{"version"}}}}
 	_, err = describe(src([]string{"go"}, observed))
 	require.Error(t, err, "an observe probe is not a version probe")
 }
@@ -269,7 +269,7 @@ func TestDescriptor_SymbolIndexerUses(t *testing.T) {
 // The format is required rather than defaulted to SCIP: the whole point of naming it is
 // that ingestion no longer assumes.
 func TestDescriptor_SymbolIndexerRequiresAFormat(t *testing.T) {
-	_, err := describe(Contract{Name: "myspell", SymbolIndexer: &spells.SymbolIndexer{Command: spells.Command{Bin: "scip-go"}}})
+	_, err := describe(Contract{Name: "myspell", SymbolIndexer: &spell.SymbolIndexer{Command: spell.Command{Bin: "scip-go"}}})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "format")
 }
@@ -278,26 +278,26 @@ func TestDescriptor_SymbolIndexerRequiresAFormat(t *testing.T) {
 // the export to move to, rather than decoding as an ordinary op that would run with an
 // unresolved destination and silently drop the project out of the symbol graph.
 func TestDescriptor_ReservedSymbolIndexOpIsRefused(t *testing.T) {
-	_, err := describe(targets(map[string]spells.Command{spells.DefaultSymbolIndexOp: {Bin: "scip-go"}}))
+	_, err := describe(targets(map[string]spell.Command{spell.DefaultSymbolIndexOp: {Bin: "scip-go"}}))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "mgs_getSymbolIndexer")
 }
 
 // DefaultArgs lands on Op.DefaultArgs, distinct from Args, and an absent one stays nil.
 func TestDescriptor_CommandDefaultArgs(t *testing.T) {
-	m, err := describe(targets(map[string]spells.Command{
+	m, err := describe(targets(map[string]spell.Command{
 		"test": {Bin: "go", Args: []string{"test"}, DefaultArgs: []string{"./..."}},
 	}))
 	require.NoError(t, err)
-	assert.Equal(t, spells.Op{Command: spells.Command{Bin: "go", Args: []string{"test"}, DefaultArgs: []string{"./..."}}}, m.Ops["test"])
+	assert.Equal(t, spell.Op{Command: spell.Command{Bin: "go", Args: []string{"test"}, DefaultArgs: []string{"./..."}}}, m.Ops["test"])
 
-	m, err = describe(targets(map[string]spells.Command{"test": {Bin: "go", Args: []string{"test"}}}))
+	m, err = describe(targets(map[string]spell.Command{"test": {Bin: "go", Args: []string{"test"}}}))
 	require.NoError(t, err)
 	assert.Nil(t, m.Ops["test"].DefaultArgs)
 }
 
 func TestDescriptor_CommandNeedsArgs(t *testing.T) {
-	m, err := describe(targets(map[string]spells.Command{
+	m, err := describe(targets(map[string]spell.Command{
 		"serve": {Bin: "pnpm", Args: []string{"exec"}, NeedsArgs: "name a command"},
 		"build": {Bin: "go", Args: []string{"build"}},
 	}))
@@ -308,7 +308,7 @@ func TestDescriptor_CommandNeedsArgs(t *testing.T) {
 
 func TestDescriptor_ModeArgs(t *testing.T) {
 	spell := func(modes map[string][]string) Contract {
-		c := targets(map[string]spells.Command{
+		c := targets(map[string]spell.Command{
 			"node_test": {Bin: "node", Args: []string{"--enable-source-maps", "--test"}},
 			"build":     {Bin: "go", Args: []string{"build"}},
 		})
@@ -335,7 +335,7 @@ func TestDescriptor_ModeArgs(t *testing.T) {
 
 // Secrets land on Op.Secrets untouched: no resolution happens at decode time, only at spawn.
 func TestDescriptor_CommandSecrets(t *testing.T) {
-	m, err := describe(targets(map[string]spells.Command{
+	m, err := describe(targets(map[string]spell.Command{
 		"publish": {Bin: "npm", Args: []string{"publish"}, Secrets: map[string]string{"NPM_TOKEN": "NPM_TOKEN"}},
 	}))
 	require.NoError(t, err)
@@ -350,32 +350,32 @@ func TestDecodeSlotsEnvSuite(t *testing.T) {
 	suite.Run(t, new(decodeSlotsEnvSuite))
 }
 
-func (s *decodeSlotsEnvSuite) describeTest(c spells.Command) (spells.Descriptor, error) {
+func (s *decodeSlotsEnvSuite) describeTest(c spell.Command) (spell.Descriptor, error) {
 	c.Bin = "cargo"
-	return describe(targets(map[string]spells.Command{"test": c}))
+	return describe(targets(map[string]spell.Command{"test": c}))
 }
 
 func (s *decodeSlotsEnvSuite) TestNamesReachTheOp() {
-	m, err := s.describeTest(spells.Command{SlotsEnv: []string{"RUST_TEST_THREADS"}})
+	m, err := s.describeTest(spell.Command{SlotsEnv: []string{"RUST_TEST_THREADS"}})
 	s.Require().NoError(err)
 	s.Equal([]string{"RUST_TEST_THREADS"}, m.Ops["test"].SlotsEnv)
 }
 
 func (s *decodeSlotsEnvSuite) TestRefusesANameThatIsNoVariable() {
-	_, err := s.describeTest(spells.Command{SlotsEnv: []string{"1THREADS"}})
+	_, err := s.describeTest(spell.Command{SlotsEnv: []string{"1THREADS"}})
 	s.Require().Error(err)
 	s.Contains(err.Error(), "slotsEnv")
 	s.Contains(err.Error(), `"1THREADS"`)
 }
 
 func (s *decodeSlotsEnvSuite) TestRefusesANameTwice() {
-	_, err := s.describeTest(spells.Command{SlotsEnv: []string{"THREADS", "THREADS"}})
+	_, err := s.describeTest(spell.Command{SlotsEnv: []string{"THREADS", "THREADS"}})
 	s.Require().Error(err)
 	s.Contains(err.Error(), "named twice")
 }
 
 func (s *decodeSlotsEnvSuite) TestRefusesASecretsName() {
-	_, err := s.describeTest(spells.Command{
+	_, err := s.describeTest(spell.Command{
 		SlotsEnv: []string{"TOKEN"},
 		Secrets:  map[string]string{"TOKEN": "TOKEN"},
 	})
@@ -383,24 +383,24 @@ func (s *decodeSlotsEnvSuite) TestRefusesASecretsName() {
 	s.Contains(err.Error(), "also a secret")
 }
 
-// A charm carrying a replace patch op reaches the op as the canonical spells.PatchOp.
+// A charm carrying a replace patch op reaches the op as the canonical spell.PatchOp.
 func TestDescriptor_CharmReplaceOp(t *testing.T) {
-	m, err := describe(targets(map[string]spells.Command{
-		"fmt": {Bin: "gofmt", Args: []string{"-l", "."}, Charms: map[string]spells.Charm{
-			"write": {Ops: []spells.PatchOp{{Op: "replace", Path: "/0", Value: "-w"}}},
+	m, err := describe(targets(map[string]spell.Command{
+		"fmt": {Bin: "gofmt", Args: []string{"-l", "."}, Charms: map[string]spell.Charm{
+			"write": {Ops: []spell.PatchOp{{Op: "replace", Path: "/0", Value: "-w"}}},
 		}},
 	}))
 	require.NoError(t, err)
 	charm, ok := m.Ops["fmt"].Charms["write"]
 	require.True(t, ok, `Charms["write"] missing`)
-	assert.Equal(t, []spells.PatchOp{{Op: "replace", Path: "/0", Value: "-w"}}, charm.Ops)
+	assert.Equal(t, []spell.PatchOp{{Op: "replace", Path: "/0", Value: "-w"}}, charm.Ops)
 }
 
 // An append patch op (add /-) is accepted.
 func TestDescriptor_CharmAddOp(t *testing.T) {
-	_, err := describe(targets(map[string]spells.Command{
-		"test": {Bin: "go", Args: []string{"test", "./..."}, Charms: map[string]spells.Charm{
-			"debug": {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
+	_, err := describe(targets(map[string]spell.Command{
+		"test": {Bin: "go", Args: []string{"test", "./..."}, Charms: map[string]spell.Charm{
+			"debug": {Ops: []spell.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
 		}},
 	}))
 	require.NoError(t, err)
@@ -408,9 +408,9 @@ func TestDescriptor_CharmAddOp(t *testing.T) {
 
 // A root-path op (whole-argv replace) is rejected: charms are element-level.
 func TestDescriptor_CharmRootRejected(t *testing.T) {
-	_, err := describe(targets(map[string]spells.Command{
-		"fmt": {Bin: "gofmt", Charms: map[string]spells.Charm{
-			"write": {Ops: []spells.PatchOp{{Op: "replace", Path: "", Value: "x"}}},
+	_, err := describe(targets(map[string]spell.Command{
+		"fmt": {Bin: "gofmt", Charms: map[string]spell.Charm{
+			"write": {Ops: []spell.PatchOp{{Op: "replace", Path: "", Value: "x"}}},
 		}},
 	}))
 	require.Error(t, err)
@@ -418,7 +418,7 @@ func TestDescriptor_CharmRootRejected(t *testing.T) {
 }
 
 func TestDescriptor_InvalidTargetName(t *testing.T) {
-	_, err := describe(targets(map[string]spells.Command{"has space": {Bin: "echo"}}))
+	_, err := describe(targets(map[string]spell.Command{"has space": {Bin: "echo"}}))
 	assert.Error(t, err, "an op name with a space: want error, got nil")
 }
 
@@ -429,7 +429,7 @@ func TestDescriptor_NeedsAndProvidesAreLexicalValues(t *testing.T) {
 		ProvidedGlobs: []types.Path{{Value: "gen/**"}},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, spells.Descriptor{Name: "myspell", Needs: []string{"**/*.go", "go.mod"}, Provides: []string{"gen/**"}}, m)
+	assert.Equal(t, spell.Descriptor{Name: "myspell", Needs: []string{"**/*.go", "go.mod"}, Provides: []string{"gen/**"}}, m)
 }
 
 // Ignore dirs reduce to their values, and an absent declaration is nil.
@@ -447,7 +447,7 @@ func TestDescriptor_IgnoreDirs(t *testing.T) {
 // already been kebab-normalized by ParseTarget and dispatch is a plain map hit. An op
 // stored as authored would be declared and reachable by nothing.
 func TestDescriptor_OpNameIsNormalized(t *testing.T) {
-	d, err := describe(targets(map[string]spells.Command{
+	d, err := describe(targets(map[string]spell.Command{
 		"go_build": {Bin: "go", Args: []string{"build"}},
 		"goVet":    {Bin: "go", Args: []string{"vet"}},
 	}))
@@ -465,7 +465,7 @@ func TestDescriptor_OpNameIsNormalized(t *testing.T) {
 // Collapsing keys to canonical form means two spellings can land on one, and a plain
 // map assignment would resolve that by last-write-wins: a load error naming both.
 func TestDescriptor_OpNameCollisionIsAnError(t *testing.T) {
-	_, err := describe(targets(map[string]spells.Command{
+	_, err := describe(targets(map[string]spell.Command{
 		"go-build": {Bin: "go", Args: []string{"FIRST"}},
 		"goBuild":  {Bin: "go", Args: []string{"SECOND"}},
 	}))
@@ -473,7 +473,7 @@ func TestDescriptor_OpNameCollisionIsAnError(t *testing.T) {
 	assert.Contains(t, err.Error(), "go-build", "the error names the canonical op")
 	assert.Contains(t, err.Error(), "goBuild", "and both authored spellings")
 
-	d, err := describe(targets(map[string]spells.Command{
+	d, err := describe(targets(map[string]spell.Command{
 		"go-build": {Bin: "go", Args: []string{"build"}},
 		"goVet":    {Bin: "go", Args: []string{"vet"}},
 	}))
@@ -491,19 +491,19 @@ func TestDescriptorToolsAbsent(t *testing.T) {
 // Everything magus knows about one binary arrives in one entry, keyed by the bin an op
 // already names, which is what replaced five parallel declarations.
 func TestDescriptorToolsCarriesProbeKeyAndReady(t *testing.T) {
-	m, err := describe(Contract{Name: "docker", Tools: map[string]spells.Tool{
+	m, err := describe(Contract{Name: "docker", Tools: map[string]spell.Tool{
 		"docker": {
-			Probe: spells.Command{Bin: "docker", Args: []string{"--version"}},
-			Key:   spells.VersionKey{UpTo: spells.VersionPatch},
-			Ready: spells.Command{Bin: "docker", Args: []string{"info"}},
+			Probe: spell.Command{Bin: "docker", Args: []string{"--version"}},
+			Key:   spell.VersionKey{UpTo: spell.VersionPatch},
+			Ready: spell.Command{Bin: "docker", Args: []string{"info"}},
 		},
-		"hadolint": {Probe: spells.Command{Bin: "hadolint", Args: []string{"--version"}}},
+		"hadolint": {Probe: spell.Command{Bin: "hadolint", Args: []string{"--version"}}},
 	}})
 	require.NoError(t, err)
 
 	d := m.Tools["docker"]
 	assert.Equal(t, "docker", d.Probe.Bin)
-	assert.Equal(t, spells.VersionPatch, d.Key.UpTo)
+	assert.Equal(t, spell.VersionPatch, d.Key.UpTo)
 	assert.Equal(t, "info", d.Ready.Args[0])
 
 	h := m.Tools["hadolint"]
@@ -514,13 +514,13 @@ func TestDescriptorToolsCarriesProbeKeyAndReady(t *testing.T) {
 // A malformed probe or ready command must be a load error, not a silently dropped
 // declaration that leaves a tool never probed with nothing to tell the author why.
 func TestDescriptorToolsPropagatesMalformedCommandErrors(t *testing.T) {
-	malformed := spells.Command{Bin: "docker", Quiet: true}
-	for field, tool := range map[string]spells.Tool{
+	malformed := spell.Command{Bin: "docker", Quiet: true}
+	for field, tool := range map[string]spell.Tool{
 		"probe":   {Probe: malformed},
 		"ready":   {Ready: malformed},
 		"observe": {Observe: malformed},
 	} {
-		_, err := describe(Contract{Name: "docker", Tools: map[string]spells.Tool{"docker": tool}})
+		_, err := describe(Contract{Name: "docker", Tools: map[string]spell.Tool{"docker": tool}})
 		require.Error(t, err, field)
 		assert.Contains(t, err.Error(), `spell "docker"`)
 		assert.Contains(t, err.Error(), `tools["docker"].`+field)
@@ -529,8 +529,8 @@ func TestDescriptorToolsPropagatesMalformedCommandErrors(t *testing.T) {
 
 // A constant stands in for a tool that cannot report a version, and needs no probe.
 func TestDescriptorToolsConstNeedsNoProbe(t *testing.T) {
-	m, err := describe(Contract{Name: "x", Tools: map[string]spells.Tool{
-		"protoc-gen-go": {Key: spells.VersionKey{Const: "protoc-gen-go-1"}},
+	m, err := describe(Contract{Name: "x", Tools: map[string]spell.Tool{
+		"protoc-gen-go": {Key: spell.VersionKey{Const: "protoc-gen-go-1"}},
 	}})
 	require.NoError(t, err)
 	tool := m.Tools["protoc-gen-go"]
@@ -541,8 +541,8 @@ func TestDescriptorToolsConstNeedsNoProbe(t *testing.T) {
 // A typo'd component would otherwise leave a spell claiming "major" while the cache
 // silently kept keying on the whole output.
 func TestDescriptorToolsRejectsUnknownComponent(t *testing.T) {
-	_, err := describe(Contract{Name: "go", Tools: map[string]spells.Tool{
-		"go": {Key: spells.VersionKey{UpTo: "mayor"}},
+	_, err := describe(Contract{Name: "go", Tools: map[string]spell.Tool{
+		"go": {Key: spell.VersionKey{UpTo: "mayor"}},
 	}})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `tools["go"].key.upTo`)
@@ -554,17 +554,17 @@ func TestDescriptorToolsRejectsUnknownComponent(t *testing.T) {
 // every Check against it degraded to VerdictUnknown: a window that constrained nothing.
 func TestDescriptorToolsRejectsABoundTheComparisonCannotRead(t *testing.T) {
 	const bound = "01.2"
-	require.False(t, spells.ValidBound(bound), "the bound this pins must be one Check cannot read")
-	require.Equal(t, spells.VerdictUnknown,
-		spells.VersionBounds{Min: bound}.Check("v1.5.0"),
+	require.False(t, spell.ValidBound(bound), "the bound this pins must be one Check cannot read")
+	require.Equal(t, spell.VerdictUnknown,
+		spell.VersionBounds{Min: bound}.Check("v1.5.0"),
 		"and it must be the degradation, not a comparison")
 
-	for field, supported := range map[string]spells.VersionBounds{
+	for field, supported := range map[string]spell.VersionBounds{
 		"min":   {Min: bound},
 		"below": {Below: bound},
 	} {
 		t.Run(field, func(t *testing.T) {
-			_, err := describe(Contract{Name: "go", Tools: map[string]spells.Tool{"go": {Supported: supported}}})
+			_, err := describe(Contract{Name: "go", Tools: map[string]spell.Tool{"go": {Supported: supported}}})
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "tools[\"go\"].supported."+field)
 			assert.Contains(t, err.Error(), bound)
@@ -576,8 +576,8 @@ func TestDescriptorToolsRejectsABoundTheComparisonCannotRead(t *testing.T) {
 // without the v Go spells) keep loading.
 func TestDescriptorToolsAcceptsAuthoredBoundForms(t *testing.T) {
 	for _, bound := range []string{"1.21", "25", "2.0.0", "v1.21.0", "1.0.0-rc1"} {
-		m, err := describe(Contract{Name: "go", Tools: map[string]spells.Tool{
-			"go": {Supported: spells.VersionBounds{Min: bound}},
+		m, err := describe(Contract{Name: "go", Tools: map[string]spell.Tool{
+			"go": {Supported: spell.VersionBounds{Min: bound}},
 		}})
 		require.NoErrorf(t, err, "bound %q", bound)
 		assert.Equal(t, bound, m.Tools["go"].Supported.Min)
@@ -587,7 +587,7 @@ func TestDescriptorToolsAcceptsAuthoredBoundForms(t *testing.T) {
 // An entry declaring nothing at all is dropped rather than kept as a tool magus knows
 // nothing about.
 func TestDescriptorToolsDropsEmptyEntries(t *testing.T) {
-	m, err := describe(Contract{Name: "go", Tools: map[string]spells.Tool{"gofmt": {}}})
+	m, err := describe(Contract{Name: "go", Tools: map[string]spell.Tool{"gofmt": {}}})
 	require.NoError(t, err)
 	assert.Empty(t, m.Tools)
 }
@@ -597,16 +597,16 @@ func TestDescriptorToolsDropsEmptyEntries(t *testing.T) {
 // print nothing, reading as "magus had no idea".
 func TestValidateCommandHints(t *testing.T) {
 	t.Run("a whole hint passes", func(t *testing.T) {
-		cmd := spells.Command{Bin: "docker", Hints: []spells.Hint{{Contains: "denied", Advise: "docker login"}}}
+		cmd := spell.Command{Bin: "docker", Hints: []spell.Hint{{Contains: "denied", Advise: "docker login"}}}
 		require.NoError(t, validateCommand("docker", "docker-buildx", cmd))
 	})
 	t.Run("a hint with no contains is refused", func(t *testing.T) {
-		err := validateCommand("s", "o", spells.Command{Hints: []spells.Hint{{Advise: "do the thing"}}})
+		err := validateCommand("s", "o", spell.Command{Hints: []spell.Hint{{Advise: "do the thing"}}})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "both contains and advise are required")
 	})
 	t.Run("a contains with no advise is refused", func(t *testing.T) {
-		err := validateCommand("s", "o", spells.Command{Hints: []spells.Hint{{Contains: "denied"}}})
+		err := validateCommand("s", "o", spell.Command{Hints: []spell.Hint{{Contains: "denied"}}})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "both contains and advise are required")
 	})
@@ -616,18 +616,18 @@ func TestValidateCommandHints(t *testing.T) {
 // mutates-external and misspelled it would otherwise decode as "declares nothing" and
 // be silently exempt from the one check it was opting into.
 func TestDescriptor_CommandExternal(t *testing.T) {
-	m, err := describe(targets(map[string]spells.Command{
-		"scan":  {Bin: "trivy", Args: []string{"image"}, External: spells.ExternalReads},
-		"push":  {Bin: "cosign", Args: []string{"sign"}, External: spells.ExternalMutates},
+	m, err := describe(targets(map[string]spell.Command{
+		"scan":  {Bin: "trivy", Args: []string{"image"}, External: spell.ExternalReads},
+		"push":  {Bin: "cosign", Args: []string{"sign"}, External: spell.ExternalMutates},
 		"build": {Bin: "go", Args: []string{"build"}},
 	}))
 	require.NoError(t, err)
-	assert.Equal(t, spells.ExternalReads, m.Ops["scan"].External)
-	assert.Equal(t, spells.ExternalMutates, m.Ops["push"].External)
-	assert.Equal(t, spells.ExternalNone, m.Ops["build"].External,
+	assert.Equal(t, spell.ExternalReads, m.Ops["scan"].External)
+	assert.Equal(t, spell.ExternalMutates, m.Ops["push"].External)
+	assert.Equal(t, spell.ExternalNone, m.Ops["build"].External,
 		"declaring nothing is the default and the honest answer for most ops")
 
-	_, err = describe(targets(map[string]spells.Command{"scan": {Bin: "trivy", External: "reads-network"}}))
+	_, err = describe(targets(map[string]spell.Command{"scan": {Bin: "trivy", External: "reads-network"}}))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "reads-network")
 	assert.Contains(t, err.Error(), "reads-external", "the message must name what is accepted")
@@ -635,7 +635,7 @@ func TestDescriptor_CommandExternal(t *testing.T) {
 
 // A lifecycle alone keeps the entry: it names the product a reader looks dates up by.
 func TestDescriptor_ToolLifecycle(t *testing.T) {
-	m, err := describe(Contract{Name: "ts", Tools: map[string]spells.Tool{"node": {Lifecycle: "nodejs"}}})
+	m, err := describe(Contract{Name: "ts", Tools: map[string]spell.Tool{"node": {Lifecycle: "nodejs"}}})
 	require.NoError(t, err)
 	assert.Equal(t, "nodejs", m.Tools["node"].Lifecycle)
 }
@@ -644,12 +644,12 @@ func TestDescriptor_ToolLifecycle(t *testing.T) {
 // only an observe command is still a tool magus knows something about, so it must
 // survive the drop that removes entries declaring nothing.
 func TestDescriptor_ToolObserve(t *testing.T) {
-	m, err := describe(Contract{Name: "myspell", Tools: map[string]spells.Tool{
+	m, err := describe(Contract{Name: "myspell", Tools: map[string]spell.Tool{
 		"trivy": {
-			Probe:   spells.Command{Bin: "trivy", Args: []string{"version"}},
-			Observe: spells.Command{Bin: "trivy", Args: []string{"version", "--format", "json"}},
+			Probe:   spell.Command{Bin: "trivy", Args: []string{"version"}},
+			Observe: spell.Command{Bin: "trivy", Args: []string{"version", "--format", "json"}},
 		},
-		"feed": {Observe: spells.Command{Bin: "feedctl", Args: []string{"revision"}}},
+		"feed": {Observe: spell.Command{Bin: "feedctl", Args: []string{"revision"}}},
 	}})
 	require.NoError(t, err)
 
@@ -665,46 +665,46 @@ func TestDescriptor_ToolObserve(t *testing.T) {
 }
 
 func TestDescriptor_Stubs(t *testing.T) {
-	want := spells.StubSyntax{Kinds: []string{"Function", "Method"}, BodyStyle: "brace", Body: "{ panic() }"}
-	m, err := describe(Contract{Name: "lang", Language: &spells.Language{
+	want := spell.StubSyntax{Kinds: []string{"Function", "Method"}, BodyStyle: "brace", Body: "{ panic() }"}
+	m, err := describe(Contract{Name: "lang", Language: &spell.Language{
 		Name:       "lang",
 		Extensions: []string{".l"},
-		Syntax:     &spells.Syntax{Stubs: &want},
+		Syntax:     &spell.Syntax{Stubs: &want},
 	}})
 	require.NoError(t, err)
 	require.NotNil(t, m.Syntax)
 	assert.Equal(t, &want, m.Syntax.Stubs)
 	assert.Nil(t, m.Syntax.Comments, "stubs alone declare no comment syntax")
 
-	m, err = describe(Contract{Name: "lang", Language: &spells.Language{Name: "lang"}})
+	m, err = describe(Contract{Name: "lang", Language: &spell.Language{Name: "lang"}})
 	require.NoError(t, err)
 	assert.Nil(t, m.Syntax, "a language record without syntax declares none")
 }
 
 func TestDescriptor_StubsRefused(t *testing.T) {
-	valid := func() spells.StubSyntax {
-		return spells.StubSyntax{Kinds: []string{"Function"}, BodyStyle: "indent", Body: "raise"}
+	valid := func() spell.StubSyntax {
+		return spell.StubSyntax{Kinds: []string{"Function"}, BodyStyle: "indent", Body: "raise"}
 	}
 	tests := []struct {
 		name   string
-		mutate func(*spells.StubSyntax)
+		mutate func(*spell.StubSyntax)
 		want   string
 	}{
-		{"unknown body style", func(s *spells.StubSyntax) { s.BodyStyle = "curly" }, `language.syntax: stubs.bodyStyle is "curly", want "brace" or "indent"`},
-		{"missing body style", func(s *spells.StubSyntax) { s.BodyStyle = "" }, `stubs.bodyStyle is ""`},
-		{"no kinds", func(s *spells.StubSyntax) { s.Kinds = nil }, "stubs.kinds is empty"},
-		{"lowercase kind", func(s *spells.StubSyntax) { s.Kinds = []string{"function"} }, `stubs.kinds: "function" is not a SCIP symbol kind`},
-		{"unspecified kind", func(s *spells.StubSyntax) { s.Kinds = []string{"UnspecifiedKind"} }, `"UnspecifiedKind" is not a SCIP symbol kind`},
-		{"no body", func(s *spells.StubSyntax) { s.Body = "" }, "stubs.body is required"},
+		{"unknown body style", func(s *spell.StubSyntax) { s.BodyStyle = "curly" }, `language.syntax: stubs.bodyStyle is "curly", want "brace" or "indent"`},
+		{"missing body style", func(s *spell.StubSyntax) { s.BodyStyle = "" }, `stubs.bodyStyle is ""`},
+		{"no kinds", func(s *spell.StubSyntax) { s.Kinds = nil }, "stubs.kinds is empty"},
+		{"lowercase kind", func(s *spell.StubSyntax) { s.Kinds = []string{"function"} }, `stubs.kinds: "function" is not a SCIP symbol kind`},
+		{"unspecified kind", func(s *spell.StubSyntax) { s.Kinds = []string{"UnspecifiedKind"} }, `"UnspecifiedKind" is not a SCIP symbol kind`},
+		{"no body", func(s *spell.StubSyntax) { s.Body = "" }, "stubs.body is required"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			stubs := valid()
 			tt.mutate(&stubs)
-			_, err := describe(Contract{Name: "lang", Language: &spells.Language{
+			_, err := describe(Contract{Name: "lang", Language: &spell.Language{
 				Name:       "lang",
 				Extensions: []string{".l"},
-				Syntax:     &spells.Syntax{Stubs: &stubs},
+				Syntax:     &spell.Syntax{Stubs: &stubs},
 			}})
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), `spell "lang"`, "the error names the spell")
@@ -715,9 +715,9 @@ func TestDescriptor_StubsRefused(t *testing.T) {
 
 // Comment syntax without the extensions that scope it covers no files.
 func TestDescriptor_CommentsNeedExtensions(t *testing.T) {
-	_, err := describe(Contract{Name: "lang", Language: &spells.Language{
+	_, err := describe(Contract{Name: "lang", Language: &spell.Language{
 		Name:   "lang",
-		Syntax: &spells.Syntax{Comments: &spells.CommentSyntax{LineComments: []string{"//"}}},
+		Syntax: &spell.Syntax{Comments: &spell.CommentSyntax{LineComments: []string{"//"}}},
 	}})
 	require.ErrorContains(t, err, "syntax.comments without extensions covers no files")
 }
@@ -727,7 +727,7 @@ func TestDescriptor_CommentsNeedExtensions(t *testing.T) {
 // under every signature turns every stub it writes into a build failure.
 func TestBuiltinStubSyntax(t *testing.T) {
 	m := Builtins()
-	want := map[string]spells.StubSyntax{
+	want := map[string]spell.StubSyntax{
 		"go": {
 			Kinds: []string{"Function", "Method"}, BodyStyle: "brace",
 			Body: "{\n\tpanic(\"unimplemented: {{&Name}} lands in {{&Branch}}\")\n}",
@@ -760,28 +760,28 @@ func TestBuiltinStubSyntax(t *testing.T) {
 
 type discoveredSuite struct {
 	suite.Suite
-	spell spells.Descriptor
+	spell spell.Descriptor
 }
 
 func TestDiscoveredSuite(t *testing.T) { suite.Run(t, new(discoveredSuite)) }
 
 func (s *discoveredSuite) SetupTest() {
-	s.spell = spells.Descriptor{Name: "go", Ops: map[string]spells.Op{"go-build": {}, "go-test": {}, "go-vet": {}}}
+	s.spell = spell.Descriptor{Name: "go", Ops: map[string]spell.Op{"go-build": {}, "go-test": {}, "go-vet": {}}}
 }
 
-func (s *discoveredSuite) claim() spells.DiscoveredProject {
-	return spells.DiscoveredProject{
+func (s *discoveredSuite) claim() spell.DiscoveredProject {
+	return spell.DiscoveredProject{
 		Path:        ".",
-		Role:        spells.DiscoveryRoleProject,
+		Role:        spell.DiscoveryRoleProject,
 		DependsOn:   []string{"libs/proto"},
 		Targets:     map[string][]string{"build": {"go-build"}, "test": {"go-test"}, "lint": {"go-vet"}},
 		Spans:       []string{"web"},
-		NotInferred: []spells.DiscoveryGap{{File: "Makefile", Why: "make rules: meaning unknown"}},
+		NotInferred: []spell.DiscoveryGap{{File: "Makefile", Why: "make rules: meaning unknown"}},
 	}
 }
 
-func (s *discoveredSuite) refuse(c spells.DiscoveredProject, want string) {
-	err := ValidateDiscovered(s.spell, []spells.DiscoveredProject{c})
+func (s *discoveredSuite) refuse(c spell.DiscoveredProject, want string) {
+	err := ValidateDiscovered(s.spell, []spell.DiscoveredProject{c})
 	s.Require().Error(err)
 	s.Contains(err.Error(), `spell "go": discover_projects:`)
 	s.Contains(err.Error(), want)
@@ -806,18 +806,18 @@ export fun discover_projects(target: Target, req: DiscoveryQuery) > [DiscoveredP
 }
 
 func (s *discoveredSuite) TestAcceptsARootProject() {
-	s.NoError(ValidateDiscovered(s.spell, []spells.DiscoveredProject{s.claim()}))
+	s.NoError(ValidateDiscovered(s.spell, []spell.DiscoveredProject{s.claim()}))
 }
 
 func (s *discoveredSuite) TestAcceptsAMemberWithNoTargets() {
-	member := spells.DiscoveredProject{Path: "scripts", Role: spells.DiscoveryRoleMember}
-	s.NoError(ValidateDiscovered(s.spell, []spells.DiscoveredProject{member}))
+	member := spell.DiscoveredProject{Path: "scripts", Role: spell.DiscoveryRoleMember}
+	s.NoError(ValidateDiscovered(s.spell, []spell.DiscoveredProject{member}))
 }
 
 func (s *discoveredSuite) TestAcceptsAnOpInAnotherSpelling() {
 	c := s.claim()
 	c.Targets = map[string][]string{"build": {"go_build"}}
-	s.NoError(ValidateDiscovered(s.spell, []spells.DiscoveredProject{c}))
+	s.NoError(ValidateDiscovered(s.spell, []spell.DiscoveredProject{c}))
 }
 
 func (s *discoveredSuite) TestRefusesCI() {
@@ -909,44 +909,44 @@ func (s *discoveredSuite) TestAcceptsANestedSpan() {
 	c := s.claim()
 	c.Path = "svc"
 	c.Spans = []string{"svc/web"}
-	s.NoError(ValidateDiscovered(s.spell, []spells.DiscoveredProject{c}))
+	s.NoError(ValidateDiscovered(s.spell, []spell.DiscoveredProject{c}))
 }
 
 func (s *discoveredSuite) TestRefusesAGapWithNoReason() {
 	c := s.claim()
-	c.NotInferred = []spells.DiscoveryGap{{File: "Makefile", Why: " "}}
+	c.NotInferred = []spell.DiscoveryGap{{File: "Makefile", Why: " "}}
 	s.refuse(c, `notInferred "Makefile": why is required`)
 }
 
 func (s *discoveredSuite) TestRefusesTwoClaimsOnOnePath() {
-	err := ValidateDiscovered(s.spell, []spells.DiscoveredProject{s.claim(), s.claim()})
+	err := ValidateDiscovered(s.spell, []spell.DiscoveredProject{s.claim(), s.claim()})
 	s.Require().Error(err)
 	s.Contains(err.Error(), `claims "." twice`)
 }
 
 func (s *discoveredSuite) TestInProcessIndexerNeedsNoCommand() {
-	m, err := describe(Contract{Name: "bash", SymbolIndexer: &spells.SymbolIndexer{Format: spells.SymbolFormatShellScript, Op: "shell-index"}})
+	m, err := describe(Contract{Name: "bash", SymbolIndexer: &spell.SymbolIndexer{Format: spell.SymbolFormatShellScript, Op: "shell-index"}})
 	s.Require().NoError(err)
-	s.Equal(spells.Op{Kind: spells.OpKindSymbolIndex, Command: spells.Command{Capture: true, Quiet: true}}, m.Ops["shell-index"])
+	s.Equal(spell.Op{Kind: spell.OpKindSymbolIndex, Command: spell.Command{Capture: true, Quiet: true}}, m.Ops["shell-index"])
 }
 
 func (s *discoveredSuite) TestInProcessIndexerRefusesACommand() {
-	_, err := describe(Contract{Name: "buzz", SymbolIndexer: &spells.SymbolIndexer{
-		Format: spells.SymbolFormatBuzzModule, Command: spells.Command{Bin: "scip-buzz"},
+	_, err := describe(Contract{Name: "buzz", SymbolIndexer: &spell.SymbolIndexer{
+		Format: spell.SymbolFormatBuzzModule, Command: spell.Command{Bin: "scip-buzz"},
 	}})
 	s.EqualError(err, `spell "buzz": symbol indexer: format buzz-module runs no command, drop command`)
 }
 
 func (s *discoveredSuite) TestInProcessIndexerRefusesUses() {
-	_, err := describe(Contract{Name: "bash", SymbolIndexer: &spells.SymbolIndexer{
-		Format: spells.SymbolFormatShellScript, Uses: []string{"bash"},
+	_, err := describe(Contract{Name: "bash", SymbolIndexer: &spell.SymbolIndexer{
+		Format: spell.SymbolFormatShellScript, Uses: []string{"bash"},
 	}})
 	s.EqualError(err, `spell "bash": symbol indexer: format shell-script runs no tool, drop uses`)
 }
 
 func (s *discoveredSuite) TestInProcessIndexerRefusesEnvs() {
-	_, err := describe(Contract{Name: "buzz", SymbolIndexer: &spells.SymbolIndexer{
-		Format: spells.SymbolFormatBuzzModule, Envs: []map[string]string{{"GOOS": "linux"}},
+	_, err := describe(Contract{Name: "buzz", SymbolIndexer: &spell.SymbolIndexer{
+		Format: spell.SymbolFormatBuzzModule, Envs: []map[string]string{{"GOOS": "linux"}},
 	}})
 	s.EqualError(err, `spell "buzz": symbol indexer: format buzz-module reads one build of the files, drop envs`)
 }
@@ -955,7 +955,7 @@ func (s *discoveredSuite) TestInProcessIndexerRefusesEnvs() {
 func coverageContract() Contract {
 	return Contract{
 		Name:     "golang",
-		Coverage: &spells.Coverage{Format: spells.CoverageFormatGoProfile, Profile: ".magus/coverage.out"},
+		Coverage: &spell.Coverage{Format: spell.CoverageFormatGoProfile, Profile: ".magus/coverage.out"},
 	}
 }
 
@@ -980,7 +980,7 @@ func (s *coverageSuite) TestAnUndeclaredCoverageIsNil() {
 
 func (s *coverageSuite) TestRefusesNoFormat() {
 	c := coverageContract()
-	c.Coverage.Format = spells.CoverageFormatNone
+	c.Coverage.Format = spell.CoverageFormatNone
 	_, err := describe(c)
 	s.EqualError(err, `spell "golang": mgs_getCoverage: format is none, want one of lcov, go-coverprofile`)
 }
@@ -1018,7 +1018,7 @@ type scopesSuite struct{ suite.Suite }
 func TestDecodeScopes(t *testing.T) { suite.Run(t, new(scopesSuite)) }
 
 func (s *scopesSuite) TestCarriesTheCommand() {
-	cmd := &spells.Command{Bin: "go", Args: []string{"list", "-deps"}}
+	cmd := &spell.Command{Bin: "go", Args: []string{"list", "-deps"}}
 	m, err := describe(Contract{Name: "golang", Scopes: cmd})
 	s.Require().NoError(err)
 	s.Equal(cmd, m.Scopes)
@@ -1031,7 +1031,7 @@ func (s *scopesSuite) TestAnUndeclaredScopesIsNil() {
 }
 
 func (s *scopesSuite) TestRefusesACommandNamingNoProgram() {
-	_, err := describe(Contract{Name: "golang", Scopes: &spells.Command{Args: []string{"list"}}})
+	_, err := describe(Contract{Name: "golang", Scopes: &spell.Command{Args: []string{"list"}}})
 	s.EqualError(err, `spell "golang": mgs_getScopes: bin is required, since magus runs the command with the package appended`)
 }
 
@@ -1040,31 +1040,31 @@ type suppliedEnvSuite struct{ suite.Suite }
 func TestDecodeSuppliedEnv(t *testing.T) { suite.Run(t, new(suppliedEnvSuite)) }
 
 func (s *suppliedEnvSuite) TestCarriesTheCommands() {
-	env := map[string]spells.Command{"GOROOT": {Bin: "go", Args: []string{"env", "GOROOT"}}}
+	env := map[string]spell.Command{"GOROOT": {Bin: "go", Args: []string{"env", "GOROOT"}}}
 	m, err := describe(Contract{Name: "golang", SuppliedEnv: env})
 	s.Require().NoError(err)
 	s.Equal(env, m.SuppliedEnv)
 }
 
 func (s *suppliedEnvSuite) TestRefusesANameNoVariableHas() {
-	_, err := describe(Contract{Name: "golang", SuppliedEnv: map[string]spells.Command{"GO=ROOT": {Bin: "go"}}})
+	_, err := describe(Contract{Name: "golang", SuppliedEnv: map[string]spell.Command{"GO=ROOT": {Bin: "go"}}})
 	s.ErrorContains(err, `mgs_getSuppliedEnv: "GO=ROOT" is not an environment variable name`)
 }
 
 func (s *suppliedEnvSuite) TestRefusesACommandNamingNoProgram() {
-	_, err := describe(Contract{Name: "golang", SuppliedEnv: map[string]spells.Command{"GOROOT": {}}})
+	_, err := describe(Contract{Name: "golang", SuppliedEnv: map[string]spell.Command{"GOROOT": {}}})
 	s.EqualError(err, `spell "golang": mgs_getSuppliedEnv["GOROOT"]: bin is required, since magus runs the command for the value`)
 }
 
 // lexLanguage declares a whole syntax, which each case below breaks one way.
-func lexLanguage(edit func(*spells.Syntax)) Contract {
-	syn := spells.Syntax{
-		Comments:  &spells.CommentSyntax{LineComments: []string{"//"}},
-		Stubs:     &spells.StubSyntax{Kinds: []string{"Function"}, BodyStyle: spells.StubBodyBrace, Body: "{}"},
-		Decisions: &spells.DecisionSyntax{Keywords: []string{"if"}},
+func lexLanguage(edit func(*spell.Syntax)) Contract {
+	syn := spell.Syntax{
+		Comments:  &spell.CommentSyntax{LineComments: []string{"//"}},
+		Stubs:     &spell.StubSyntax{Kinds: []string{"Function"}, BodyStyle: spell.StubBodyBrace, Body: "{}"},
+		Decisions: &spell.DecisionSyntax{Keywords: []string{"if"}},
 	}
 	edit(&syn)
-	return Contract{Name: "lang", Language: &spells.Language{Name: "Lang", Extensions: []string{".l"}, Syntax: &syn}}
+	return Contract{Name: "lang", Language: &spell.Language{Name: "Lang", Extensions: []string{".l"}, Syntax: &syn}}
 }
 
 type syntaxFactsSuite struct{ suite.Suite }
@@ -1072,37 +1072,37 @@ type syntaxFactsSuite struct{ suite.Suite }
 func TestDecodeSyntaxFacts(t *testing.T) { suite.Run(t, new(syntaxFactsSuite)) }
 
 func (s *syntaxFactsSuite) TestAcceptsAWholeDeclaration() {
-	m, err := describe(lexLanguage(func(*spells.Syntax) {}))
+	m, err := describe(lexLanguage(func(*spell.Syntax) {}))
 	s.Require().NoError(err)
 	s.Equal([]string{"if"}, m.Syntax.Decisions.Keywords)
 }
 
 func (s *syntaxFactsSuite) TestRefusesDecisionsWithoutComments() {
-	_, err := describe(lexLanguage(func(syn *spells.Syntax) { syn.Comments = nil }))
+	_, err := describe(lexLanguage(func(syn *spell.Syntax) { syn.Comments = nil }))
 	s.EqualError(err, `spell "lang": language.syntax: decisions need comments, `+
 		`or a token in a comment or string counts as code`)
 }
 
 func (s *syntaxFactsSuite) TestRefusesEmptyDecisions() {
-	_, err := describe(lexLanguage(func(syn *spells.Syntax) { syn.Decisions = &spells.DecisionSyntax{} }))
+	_, err := describe(lexLanguage(func(syn *spell.Syntax) { syn.Decisions = &spell.DecisionSyntax{} }))
 	s.EqualError(err, `spell "lang": language.syntax: decisions declare no keyword or operator, `+
 		`so every function would read complexity 1`)
 }
 
 func (s *syntaxFactsSuite) TestAcceptsAnEncoding() {
-	m, err := describe(lexLanguage(func(syn *spells.Syntax) {
-		syn.Encodings = []spells.Encoding{{Name: "ident", Pattern: `^[a-z]+$`, Reserved: []string{"if"}}}
+	m, err := describe(lexLanguage(func(syn *spell.Syntax) {
+		syn.Encodings = []spell.Encoding{{Name: "ident", Pattern: `^[a-z]+$`, Reserved: []string{"if"}}}
 	}))
 	s.Require().NoError(err)
 	s.Equal("ident", m.Syntax.Encodings[0].Name)
 }
 
 func (s *syntaxFactsSuite) TestRefusesAnEncodingTheEngineOwns() {
-	_, err := describe(lexLanguage(func(syn *spells.Syntax) { syn.Encodings = []spells.Encoding{{Name: "raw"}} }))
+	_, err := describe(lexLanguage(func(syn *spell.Syntax) { syn.Encodings = []spell.Encoding{{Name: "raw"}} }))
 	s.EqualError(err, `spell "lang": language.syntax: encodings[0] (raw): name "raw" is the engine's own encoding, pick another name`)
 }
 
 func (s *syntaxFactsSuite) TestRefusesAnEncodingsPatternThatDoesNotCompile() {
-	_, err := describe(lexLanguage(func(syn *spells.Syntax) { syn.Encodings = []spells.Encoding{{Name: "ident", Pattern: "(a"}} }))
+	_, err := describe(lexLanguage(func(syn *spell.Syntax) { syn.Encodings = []spell.Encoding{{Name: "ident", Pattern: "(a"}} }))
 	s.ErrorContains(err, `spell "lang": language.syntax: encodings[0] (ident): pattern does not compile as RE2`)
 }

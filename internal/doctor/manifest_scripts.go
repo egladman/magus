@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/dry"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/check"
 )
@@ -24,16 +24,16 @@ func (r *runner) checkManifestScripts(ctx context.Context, projects []*types.Pro
 	return checkManifestScripts(ctx, r.root, projects, project.DefaultSpellRegistry().All())
 }
 
-func checkManifestScripts(ctx context.Context, root string, projects []*types.Project, all []*spells.Spell) check.Check {
+func checkManifestScripts(ctx context.Context, root string, projects []*types.Project, all []*spell.Spell) check.Check {
 	const name = "manifest-scripts"
-	declaring := slices.DeleteFunc(slices.Clone(all), func(s *spells.Spell) bool { return len(s.ScriptRunners()) == 0 })
+	declaring := slices.DeleteFunc(slices.Clone(all), func(s *spell.Spell) bool { return len(s.ScriptRunners()) == 0 })
 	if len(declaring) == 0 {
 		return check.Check{
 			Name: name, Status: check.OK, Evidence: check.EvidenceDeclared,
 			Message: "no registered spell declares a script runner",
 		}
 	}
-	slices.SortFunc(declaring, func(a, b *spells.Spell) int { return strings.Compare(a.Name(), b.Name()) })
+	slices.SortFunc(declaring, func(a, b *spell.Spell) int { return strings.Compare(a.Name(), b.Name()) })
 
 	var findings, untraced []string
 	var traced int
@@ -92,9 +92,9 @@ func checkManifestScripts(ctx context.Context, root string, projects []*types.Pr
 
 // scriptFinding names the spell whose runner argv matches, and the script when the
 // argv names one.
-func scriptFinding(declaring []*spells.Spell, argv []string) (string, bool) {
+func scriptFinding(declaring []*spell.Spell, argv []string) (string, bool) {
 	for _, s := range declaring {
-		runner, script, ok := spells.MatchScriptRunner(s.ScriptRunners(), argv)
+		runner, script, ok := spell.MatchScriptRunner(s.ScriptRunners(), argv)
 		if !ok {
 			continue
 		}

@@ -421,7 +421,7 @@ func writeContractHeader(b *bytes.Buffer, pkgs map[string]bool) {
 	fmt.Fprintln(b)
 	fmt.Fprintln(b, `	vm "github.com/egladman/magus/libs/gopherbuzz/vm"`)
 	if pkgs["spells"] {
-		fmt.Fprintln(b, `	"github.com/egladman/magus/spells"`)
+		fmt.Fprintln(b, `	spells "github.com/egladman/magus/libs/spell"`)
 	}
 	if pkgs["types"] {
 		fmt.Fprintln(b, `	"github.com/egladman/magus/types"`)

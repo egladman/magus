@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/internal/service/console"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -14,7 +14,7 @@ func TestConsoleTool(t *testing.T) {
 	t.Parallel()
 
 	tool := &consoleTool{host: "127.0.0.1:7391"}
-	resp, err := tool.Invoke(context.Background(), spells.InvokeRequest{Params: map[string]any{
+	resp, err := tool.Invoke(context.Background(), spell.InvokeRequest{Params: map[string]any{
 		"app":    "activity",
 		"reason": "show the completed run",
 	}})
@@ -34,6 +34,6 @@ func TestConsoleToolRejectsDisabledConsole(t *testing.T) {
 	t.Parallel()
 
 	tool := &consoleTool{host: "127.0.0.1:7391", unavailable: "console.enabled is false"}
-	_, err := tool.Invoke(context.Background(), spells.InvokeRequest{})
+	_, err := tool.Invoke(context.Background(), spell.InvokeRequest{})
 	require.EqualError(t, err, "mcp: console presentation is unavailable because console.enabled is false")
 }

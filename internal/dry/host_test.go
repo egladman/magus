@@ -29,7 +29,7 @@ import (
 func TestDryCheckParityWithEngine(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join("..", "..", "docs", "tour", "*.buzz"))
 	require.NoError(t, err)
-	err = filepath.WalkDir(filepath.Join("..", "..", "spells", "examples"), func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(filepath.Join("..", "..", "libs", "spell", "examples"), func(path string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".buzz") {
 			files = append(files, path)
 		}

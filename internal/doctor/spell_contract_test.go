@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types/check"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,7 +19,7 @@ func TestCheckSpellContract(t *testing.T) {
 	// The one thing no spell can function without, and the only required half of the
 	// contract.
 	t.Run("unnamed spell", func(t *testing.T) {
-		got := checkSpellContract([]*spells.Spell{spells.New("")})
+		got := checkSpellContract([]*spell.Spell{spell.New("")})
 		assert.Equal(t, check.Fail, got.Status)
 		assert.Contains(t, got.Message, "do not satisfy the required mgs_ contract")
 		require.Len(t, got.Details, 1)
@@ -29,7 +29,7 @@ func TestCheckSpellContract(t *testing.T) {
 	// An empty target list is NOT a defect: the magusfile spell contributes the targets
 	// a magusfile exports, so it declares none statically and is entirely correct.
 	t.Run("targets supplied by the magusfile", func(t *testing.T) {
-		got := checkSpellContract([]*spells.Spell{spells.New("magusfile")})
+		got := checkSpellContract([]*spell.Spell{spell.New("magusfile")})
 		assert.Equal(t, check.OK, got.Status)
 		require.Len(t, got.Details, 1)
 		assert.Contains(t, got.Details[0], "targets only (no optional hooks)")
@@ -37,18 +37,18 @@ func TestCheckSpellContract(t *testing.T) {
 	})
 
 	t.Run("every optional hook", func(t *testing.T) {
-		full := spells.New("go",
-			spells.WithTargets("build"),
-			spells.Options{Sources: []string{"**/*.go"}},
-			spells.WithOutputs("bin/**"),
-			spells.WithIgnoreDirs("vendor"),
-			spells.WithTools(map[string]spells.Tool{
-				"go": {Probe: spells.Command{Bin: "go", Args: []string{"version"}}},
+		full := spell.New("go",
+			spell.WithTargets("build"),
+			spell.Options{Sources: []string{"**/*.go"}},
+			spell.WithOutputs("bin/**"),
+			spell.WithIgnoreDirs("vendor"),
+			spell.WithTools(map[string]spell.Tool{
+				"go": {Probe: spell.Command{Bin: "go", Args: []string{"version"}}},
 			}),
-			spells.WithLanguage("go"),
-			spells.WithOpaque(),
+			spell.WithLanguage("go"),
+			spell.WithOpaque(),
 		)
-		got := checkSpellContract([]*spells.Spell{full})
+		got := checkSpellContract([]*spell.Spell{full})
 		assert.Equal(t, check.OK, got.Status)
 		assert.Contains(t, got.Message, "1 spell(s) satisfy the required mgs_ contract")
 		require.Len(t, got.Details, 1)
@@ -57,7 +57,7 @@ func TestCheckSpellContract(t *testing.T) {
 
 	// Sorted, because the details are a coverage report a reader scans by spell name.
 	t.Run("details are sorted", func(t *testing.T) {
-		got := checkSpellContract([]*spells.Spell{spells.New("zig"), spells.New("acme")})
+		got := checkSpellContract([]*spell.Spell{spell.New("zig"), spell.New("acme")})
 		require.Len(t, got.Details, 2)
 		assert.True(t, strings.HasPrefix(got.Details[0], "acme:"), got.Details)
 		assert.True(t, strings.HasPrefix(got.Details[1], "zig:"), got.Details)

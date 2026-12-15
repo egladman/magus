@@ -35,9 +35,9 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/secrets"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 )
@@ -1191,7 +1191,7 @@ func remoteImportPaths(src string) []string {
 	}
 	var paths []string
 	for _, stmt := range prog.Stmts {
-		if imp, ok := stmt.(*ast.ImportStmt); ok && spells.IsRemoteImport(imp.Path) {
+		if imp, ok := stmt.(*ast.ImportStmt); ok && spell.IsRemoteImport(imp.Path) {
 			paths = append(paths, imp.Path)
 		}
 	}
@@ -1209,7 +1209,7 @@ func mentionsRemoteImport(src string) bool {
 		}
 		rest = rest[i+len(`import "`):]
 		path, _, ok := strings.Cut(rest, `"`)
-		if ok && spells.IsRemoteImport(path) {
+		if ok && spell.IsRemoteImport(path) {
 			return true
 		}
 	}

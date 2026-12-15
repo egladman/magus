@@ -11,7 +11,7 @@ import (
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/libs/clikit/generate"
 	"github.com/egladman/magus/libs/safetyscissors/job"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -41,7 +41,7 @@ func API(configKeys []string) ([]string, error) {
 	for _, f := range storeFormats {
 		out = append(out, "store "+f.String())
 	}
-	shipped, err := shippedSpells(spells.Shipped())
+	shipped, err := shippedSpells(spell.Shipped())
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +58,7 @@ func shippedSpells(tree fs.FS) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		if dir, ok := spells.EntryDir(p); ok && !d.IsDir() {
+		if dir, ok := spell.EntryDir(p); ok && !d.IsDir() {
 			out = append(out, "spell "+dir)
 		}
 		return nil

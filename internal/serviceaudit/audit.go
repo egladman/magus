@@ -3,7 +3,7 @@ package serviceaudit
 import (
 	"fmt"
 	"github.com/egladman/magus/internal/service/identity"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -29,7 +29,7 @@ func collectMembers(projects []*types.Project, charms []string) []identity.Membe
 				if err != nil || !ok {
 					continue
 				}
-				svc := spells.Service{Command: spells.Command{Bin: bin, Args: args}}
+				svc := spell.Service{Command: spell.Command{Bin: bin, Args: args}}
 				if view, vok := s.ServiceView(target); vok && view != nil {
 					svc.Distinct = view.Distinct
 				}

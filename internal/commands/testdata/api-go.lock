@@ -142,7 +142,7 @@ github.com/egladman/magus.Magus.JudgeCommand method(ptr) func(ctx context.Contex
 github.com/egladman/magus.Magus.JudgeWrite method(ptr) func(ctx context.Context, session string, dir string, path string) (github.com/egladman/magus/libs/safetyscissors/verdict.Judgment, error)
 github.com/egladman/magus.Magus.KnowledgeGraphHealthy method(ptr) func() (watching bool, valid bool)
 github.com/egladman/magus.Magus.LifecycleProvider method(ptr) func() string
-github.com/egladman/magus.Magus.Lifecycles method(ptr) func(ctx context.Context, installed ...github.com/egladman/magus/types.ToolStatus) (github.com/egladman/magus/types.LifecycleStatus, []github.com/egladman/magus/spells.Lifecycle, error)
+github.com/egladman/magus.Magus.Lifecycles method(ptr) func(ctx context.Context, installed ...github.com/egladman/magus/types.ToolStatus) (github.com/egladman/magus/types.LifecycleStatus, []github.com/egladman/magus/libs/spell.Lifecycle, error)
 github.com/egladman/magus.Magus.ListCharms method(ptr) func(ctx context.Context) ([]github.com/egladman/magus/types.CharmEntry, error)
 github.com/egladman/magus.Magus.ListProjects method(ptr) func(ctx context.Context) (github.com/egladman/magus/types.ProjectsOutput, error)
 github.com/egladman/magus.Magus.ListTargets method(ptr) func(ctx context.Context) ([]github.com/egladman/magus/types.TargetEntry, error)
@@ -195,7 +195,7 @@ github.com/egladman/magus.Magus.SymbolOccurrences method(ptr) func(ctx context.C
 github.com/egladman/magus.Magus.SymbolsOccurrences method(ptr) func(ctx context.Context, keys []string) (map[string]github.com/egladman/magus/types.SymbolOccurrenceRead, bool)
 github.com/egladman/magus.Magus.TailLog method(ptr) func(projectPath string, target string) (logPath string, err error)
 github.com/egladman/magus.Magus.TargetGraph method(ptr) func(ctx context.Context) (github.com/egladman/magus/types.TargetGraphOutput, error)
-github.com/egladman/magus.Magus.TargetSandboxes method(ptr) func() map[string]github.com/egladman/magus/spells.Sandbox
+github.com/egladman/magus.Magus.TargetSandboxes method(ptr) func() map[string]github.com/egladman/magus/libs/spell.Sandbox
 github.com/egladman/magus.Magus.Tools method(ptr) func(ctx context.Context, projects ...string) (github.com/egladman/magus/types.ToolReport, error)
 github.com/egladman/magus.Magus.Trend method(ptr) func(ctx context.Context, opts github.com/egladman/magus/types.HistoryMetricsOptions) (github.com/egladman/magus/types.Trend, error)
 github.com/egladman/magus.Magus.Unreferenced method(ptr) func(ctx context.Context) (github.com/egladman/magus/types.Unreferenced, error)
@@ -396,7 +396,7 @@ github.com/egladman/magus/libs/testkit.Workspace.Write method(ptr) func(rel stri
 github.com/egladman/magus/libs/testkit.Workspace.WriteExecutable method(ptr) func(rel string, body string) string
 github.com/egladman/magus/libs/testkit.Workspace.WriteTree method(ptr) func(files map[string]string)
 github.com/egladman/magus/libs/testkit/register.ReviewSpell func(tb github.com/egladman/magus/libs/testkit.TB, at github.com/egladman/magus/types/diff.ReviewTarget, threads []github.com/egladman/magus/types/diff.ReviewComment) string
-github.com/egladman/magus/libs/testkit/register.Spell func(tb github.com/egladman/magus/libs/testkit.TB, name string, opts ...github.com/egladman/magus/spells.Option) string
+github.com/egladman/magus/libs/testkit/register.Spell func(tb github.com/egladman/magus/libs/testkit.TB, name string, opts ...github.com/egladman/magus/libs/spell.Option) string
 github.com/egladman/magus/std.All func() []Module
 github.com/egladman/magus/std.AllSource func() []SourceModule
 github.com/egladman/magus/std.AnalyzerFromContext func(ctx context.Context) (github.com/egladman/magus/types.HistoryMetrics, bool)
@@ -420,24 +420,24 @@ github.com/egladman/magus/std.BuzzSignature func(mod Module, m Method) string
 github.com/egladman/magus/std.BuzzStdlibEquiv func(module string, method string) (string, bool)
 github.com/egladman/magus/std.CamelCase func(s string) string
 github.com/egladman/magus/std.Charm var Module
-github.com/egladman/magus/std.CharmAfter func(_ context.Context, argv []string, anchor string, vals []string) (github.com/egladman/magus/spells.Charm, error)
-github.com/egladman/magus/std.CharmAfterFunc func(ctx context.Context, argv []string, fn func(ctx context.Context, s string) (bool, error), vals []string) (github.com/egladman/magus/spells.Charm, error)
-github.com/egladman/magus/std.CharmAppend func(_ context.Context, vals []string) (github.com/egladman/magus/spells.Charm, error)
-github.com/egladman/magus/std.CharmBefore func(_ context.Context, argv []string, anchor string, vals []string) (github.com/egladman/magus/spells.Charm, error)
-github.com/egladman/magus/std.CharmBeforeFunc func(ctx context.Context, argv []string, fn func(ctx context.Context, s string) (bool, error), vals []string) (github.com/egladman/magus/spells.Charm, error)
-github.com/egladman/magus/std.CharmCopy func(_ context.Context, argv []string, anchor string, to string) (github.com/egladman/magus/spells.Charm, error)
-github.com/egladman/magus/std.CharmCopyFunc func(ctx context.Context, argv []string, fn func(ctx context.Context, s string) (bool, error), to string) (github.com/egladman/magus/spells.Charm, error)
-github.com/egladman/magus/std.CharmDrop func(_ context.Context, argv []string, anchor string) (github.com/egladman/magus/spells.Charm, error)
-github.com/egladman/magus/std.CharmDropFunc func(ctx context.Context, argv []string, fn func(ctx context.Context, s string) (bool, error)) (github.com/egladman/magus/spells.Charm, error)
-github.com/egladman/magus/std.CharmMove func(_ context.Context, argv []string, anchor string, to string) (github.com/egladman/magus/spells.Charm, error)
-github.com/egladman/magus/std.CharmMoveFunc func(ctx context.Context, argv []string, fn func(ctx context.Context, s string) (bool, error), to string) (github.com/egladman/magus/spells.Charm, error)
+github.com/egladman/magus/std.CharmAfter func(_ context.Context, argv []string, anchor string, vals []string) (github.com/egladman/magus/libs/spell.Charm, error)
+github.com/egladman/magus/std.CharmAfterFunc func(ctx context.Context, argv []string, fn func(ctx context.Context, s string) (bool, error), vals []string) (github.com/egladman/magus/libs/spell.Charm, error)
+github.com/egladman/magus/std.CharmAppend func(_ context.Context, vals []string) (github.com/egladman/magus/libs/spell.Charm, error)
+github.com/egladman/magus/std.CharmBefore func(_ context.Context, argv []string, anchor string, vals []string) (github.com/egladman/magus/libs/spell.Charm, error)
+github.com/egladman/magus/std.CharmBeforeFunc func(ctx context.Context, argv []string, fn func(ctx context.Context, s string) (bool, error), vals []string) (github.com/egladman/magus/libs/spell.Charm, error)
+github.com/egladman/magus/std.CharmCopy func(_ context.Context, argv []string, anchor string, to string) (github.com/egladman/magus/libs/spell.Charm, error)
+github.com/egladman/magus/std.CharmCopyFunc func(ctx context.Context, argv []string, fn func(ctx context.Context, s string) (bool, error), to string) (github.com/egladman/magus/libs/spell.Charm, error)
+github.com/egladman/magus/std.CharmDrop func(_ context.Context, argv []string, anchor string) (github.com/egladman/magus/libs/spell.Charm, error)
+github.com/egladman/magus/std.CharmDropFunc func(ctx context.Context, argv []string, fn func(ctx context.Context, s string) (bool, error)) (github.com/egladman/magus/libs/spell.Charm, error)
+github.com/egladman/magus/std.CharmMove func(_ context.Context, argv []string, anchor string, to string) (github.com/egladman/magus/libs/spell.Charm, error)
+github.com/egladman/magus/std.CharmMoveFunc func(ctx context.Context, argv []string, fn func(ctx context.Context, s string) (bool, error), to string) (github.com/egladman/magus/libs/spell.Charm, error)
 github.com/egladman/magus/std.CharmPath func(_ context.Context, argv []string, anchor string) (string, error)
 github.com/egladman/magus/std.CharmPathFunc func(ctx context.Context, argv []string, fn func(ctx context.Context, s string) (bool, error)) (string, error)
-github.com/egladman/magus/std.CharmPrepend func(_ context.Context, vals []string) (github.com/egladman/magus/spells.Charm, error)
-github.com/egladman/magus/std.CharmSet func(_ context.Context, argv []string, anchor string, val string) (github.com/egladman/magus/spells.Charm, error)
-github.com/egladman/magus/std.CharmSetFunc func(ctx context.Context, argv []string, fn func(ctx context.Context, s string) (bool, error), val string) (github.com/egladman/magus/spells.Charm, error)
-github.com/egladman/magus/std.CharmTest func(_ context.Context, argv []string, anchor string) (github.com/egladman/magus/spells.Charm, error)
-github.com/egladman/magus/std.CharmTestFunc func(ctx context.Context, argv []string, fn func(ctx context.Context, s string) (bool, error)) (github.com/egladman/magus/spells.Charm, error)
+github.com/egladman/magus/std.CharmPrepend func(_ context.Context, vals []string) (github.com/egladman/magus/libs/spell.Charm, error)
+github.com/egladman/magus/std.CharmSet func(_ context.Context, argv []string, anchor string, val string) (github.com/egladman/magus/libs/spell.Charm, error)
+github.com/egladman/magus/std.CharmSetFunc func(ctx context.Context, argv []string, fn func(ctx context.Context, s string) (bool, error), val string) (github.com/egladman/magus/libs/spell.Charm, error)
+github.com/egladman/magus/std.CharmTest func(_ context.Context, argv []string, anchor string) (github.com/egladman/magus/libs/spell.Charm, error)
+github.com/egladman/magus/std.CharmTestFunc func(ctx context.Context, argv []string, fn func(ctx context.Context, s string) (bool, error)) (github.com/egladman/magus/libs/spell.Charm, error)
 github.com/egladman/magus/std.CheckRead func(ctx context.Context, path string) error
 github.com/egladman/magus/std.CheckWrite func(ctx context.Context, path string) error
 github.com/egladman/magus/std.Container var Module
@@ -559,7 +559,7 @@ github.com/egladman/magus/std.ImageReferrers func(ctx context.Context, path stri
 github.com/egladman/magus/std.ImageWriteProvenance func(ctx context.Context, layout string, p github.com/egladman/magus/types/image.Provenance, path string) (github.com/egladman/magus/types/image.Document, error)
 github.com/egladman/magus/std.ImageWriteSBOM func(ctx context.Context, layout string, path string) (github.com/egladman/magus/types/image.Document, error)
 github.com/egladman/magus/std.IsEditPreview func(ctx context.Context) bool
-github.com/egladman/magus/std.LanguagesFromContext func(ctx context.Context) ([]github.com/egladman/magus/spells.Language, bool)
+github.com/egladman/magus/std.LanguagesFromContext func(ctx context.Context) ([]github.com/egladman/magus/libs/spell.Language, bool)
 github.com/egladman/magus/std.Log var Module
 github.com/egladman/magus/std.LogAt func(ctx context.Context, level string, message string, attrs map[string]any) error
 github.com/egladman/magus/std.LogDebug func(ctx context.Context, message string, attrs map[string]any) error
@@ -960,7 +960,7 @@ github.com/egladman/magus/std.ValidateModule func(m Module) error
 github.com/egladman/magus/std.Vcs var Module
 github.com/egladman/magus/std.WithCurrentWorkingDirectory func(ctx context.Context, dir string) context.Context
 github.com/egladman/magus/std.WithEditJudge func(ctx context.Context, j EditJudge) context.Context
-github.com/egladman/magus/std.WithLanguages func(ctx context.Context, resolved []*github.com/egladman/magus/spells.Spell) context.Context
+github.com/egladman/magus/std.WithLanguages func(ctx context.Context, resolved []*github.com/egladman/magus/libs/spell.Spell) context.Context
 github.com/egladman/magus/types.APIVersion type string
 github.com/egladman/magus/types.APIVersion.Compare method func(w APIVersion) int
 github.com/egladman/magus/types.APIVersion.Group method func() string
@@ -2053,11 +2053,11 @@ github.com/egladman/magus/types.EvaluatedProjectsOutput.Definition field string 
 github.com/egladman/magus/types.EvaluatedProjectsOutput.Projects field []EvaluatedProject "json:\"projects\"   yaml:\"projects\""
 github.com/egladman/magus/types.EvaluatedProjectsOutput.Workspace field string "json:\"workspace\"  yaml:\"workspace\""
 github.com/egladman/magus/types.EvaluatedSpell type struct
-github.com/egladman/magus/types.EvaluatedSpell.CharmTrace field []github.com/egladman/magus/spells.CharmTraceStep "json:\"charm_trace,omitempty\"       yaml:\"charm_trace,omitempty\""
+github.com/egladman/magus/types.EvaluatedSpell.CharmTrace field []github.com/egladman/magus/libs/spell.CharmTraceStep "json:\"charm_trace,omitempty\"       yaml:\"charm_trace,omitempty\""
 github.com/egladman/magus/types.EvaluatedSpell.Command field []string "json:\"command,omitempty\"           yaml:\"command,omitempty\""
-github.com/egladman/magus/types.EvaluatedSpell.Conflicts field []github.com/egladman/magus/spells.CharmConflict "json:\"conflicts,omitempty\"         yaml:\"conflicts,omitempty\""
+github.com/egladman/magus/types.EvaluatedSpell.Conflicts field []github.com/egladman/magus/libs/spell.CharmConflict "json:\"conflicts,omitempty\"         yaml:\"conflicts,omitempty\""
 github.com/egladman/magus/types.EvaluatedSpell.Name field string "json:\"name\"                        yaml:\"name\""
-github.com/egladman/magus/types.EvaluatedSpell.Service field *github.com/egladman/magus/spells.ServiceView "json:\"service,omitempty\" yaml:\"service,omitempty\""
+github.com/egladman/magus/types.EvaluatedSpell.Service field *github.com/egladman/magus/libs/spell.ServiceView "json:\"service,omitempty\" yaml:\"service,omitempty\""
 github.com/egladman/magus/types.EvaluatedSpell.TargetSources field []string "json:\"target_sources,omitempty\"    yaml:\"target_sources,omitempty\""
 github.com/egladman/magus/types.EvaluatedTarget type struct
 github.com/egladman/magus/types.EvaluatedTarget.BeforeKey field []TargetRef "json:\"before_key,omitempty\" yaml:\"before_key,omitempty\""
@@ -2577,7 +2577,7 @@ github.com/egladman/magus/types.Inspector.ListProjects imethod func(ctx context.
 github.com/egladman/magus/types.Inspector.ListTargets imethod func(ctx context.Context) ([]TargetEntry, error)
 github.com/egladman/magus/types.Inspector.TargetGraph imethod func(ctx context.Context) (TargetGraphOutput, error)
 github.com/egladman/magus/types.Inspector.Workspace imethod func(ctx context.Context, cfg WorkspaceConfig) (WorkspaceEntry, error)
-github.com/egladman/magus/types.InstallRunner type func(ctx context.Context, dir string, spell string, target string, choice github.com/egladman/magus/spells.InstallChoice, run func(context.Context) error) error
+github.com/egladman/magus/types.InstallRunner type func(ctx context.Context, dir string, spell string, target string, choice github.com/egladman/magus/libs/spell.InstallChoice, run func(context.Context) error) error
 github.com/egladman/magus/types.InstallRunnerFromContext func(ctx context.Context) InstallRunner
 github.com/egladman/magus/types.InternalFailure const DiagnosticCode = "MGS9027"
 github.com/egladman/magus/types.Interpolation type struct
@@ -3725,9 +3725,9 @@ github.com/egladman/magus/types.ProfileBalanced const ConcurrencyProfile = "bala
 github.com/egladman/magus/types.ProfileConservative const ConcurrencyProfile = "conservative"
 github.com/egladman/magus/types.Project type struct
 github.com/egladman/magus/types.Project.AllOutputs method(ptr) func() []Glob
-github.com/egladman/magus/types.Project.AttachSpell method(ptr) func(spell *github.com/egladman/magus/spells.Spell)
+github.com/egladman/magus/types.Project.AttachSpell method(ptr) func(spell *github.com/egladman/magus/libs/spell.Spell)
 github.com/egladman/magus/types.Project.Bindings field []*Binding
-github.com/egladman/magus/types.Project.CheckNeedsReady method(ptr) func(ctx context.Context, target string, registered []*github.com/egladman/magus/spells.Spell) error
+github.com/egladman/magus/types.Project.CheckNeedsReady method(ptr) func(ctx context.Context, target string, registered []*github.com/egladman/magus/libs/spell.Spell) error
 github.com/egladman/magus/types.Project.DeclaredGlobs method(ptr) func() []Glob
 github.com/egladman/magus/types.Project.DependsOn field []string
 github.com/egladman/magus/types.Project.Dir field string
@@ -3747,8 +3747,8 @@ github.com/egladman/magus/types.Project.NoLanguage field string
 github.com/egladman/magus/types.Project.Origin field ProjectOrigin
 github.com/egladman/magus/types.Project.Outputs field []Glob
 github.com/egladman/magus/types.Project.Path field string
-github.com/egladman/magus/types.Project.ReadyProbe method(ptr) func(tool string, registered []*github.com/egladman/magus/spells.Spell) (*github.com/egladman/magus/spells.Spell, bool)
-github.com/egladman/magus/types.Project.ResolvedSpells field []*github.com/egladman/magus/spells.Spell
+github.com/egladman/magus/types.Project.ReadyProbe method(ptr) func(tool string, registered []*github.com/egladman/magus/libs/spell.Spell) (*github.com/egladman/magus/libs/spell.Spell, bool)
+github.com/egladman/magus/types.Project.ResolvedSpells field []*github.com/egladman/magus/libs/spell.Spell
 github.com/egladman/magus/types.Project.ReviewRequired field []string
 github.com/egladman/magus/types.Project.SlotPolicy field SlotPolicy "json:\"-\" yaml:\"-\""
 github.com/egladman/magus/types.Project.Sources field []Glob
@@ -3764,7 +3764,7 @@ github.com/egladman/magus/types.Project.TargetOutputs field map[string][]OutputR
 github.com/egladman/magus/types.Project.TargetPolicies field map[string]Target
 github.com/egladman/magus/types.Project.TargetSpellOps field map[string][]TargetSpellUse
 github.com/egladman/magus/types.Project.TargetUpdates field map[string][]UpdateRef
-github.com/egladman/magus/types.Project.ToolBounds field map[string]github.com/egladman/magus/spells.VersionBounds
+github.com/egladman/magus/types.Project.ToolBounds field map[string]github.com/egladman/magus/libs/spell.VersionBounds
 github.com/egladman/magus/types.Project.WatchIgnores field []IgnorePattern
 github.com/egladman/magus/types.Project.WorkspaceSlotPolicy field SlotPolicy "json:\"-\" yaml:\"-\""
 github.com/egladman/magus/types.ProjectDefinition const untyped string = "A project is a directory the workspace recognized as a unit of work, bound to one or more spells. Projects are discovered by the presence of a magusfile (magusfile.buzz, or a magusfiles/ subdirectory), or reported by a workspace provider the magusfile wired, and are the basic unit of caching, scheduling, and dependency tracking."
@@ -4247,7 +4247,7 @@ github.com/egladman/magus/types.Spell.Opaque field bool "json:\"opaque,omitempty
 github.com/egladman/magus/types.Spell.Outputs field []string "json:\"outputs,omitempty\" yaml:\"outputs,omitempty\""
 github.com/egladman/magus/types.Spell.Sources field []string "json:\"sources,omitempty\" yaml:\"sources,omitempty\""
 github.com/egladman/magus/types.Spell.SymbolFormat field string "json:\"symbol_format,omitempty\" yaml:\"symbol_format,omitempty\""
-github.com/egladman/magus/types.Spell.Syntax field *github.com/egladman/magus/spells.Syntax "json:\"syntax,omitempty\"     yaml:\"syntax,omitempty\""
+github.com/egladman/magus/types.Spell.Syntax field *github.com/egladman/magus/libs/spell.Syntax "json:\"syntax,omitempty\"     yaml:\"syntax,omitempty\""
 github.com/egladman/magus/types.Spell.TargetDocs field map[string]string "json:\"target_docs,omitempty\" yaml:\"target_docs,omitempty\""
 github.com/egladman/magus/types.Spell.Targets field []string "json:\"targets,omitempty\" yaml:\"targets,omitempty\""
 github.com/egladman/magus/types.Spell.Toolchains field []SpellToolchain "json:\"toolchains,omitempty\" yaml:\"toolchains,omitempty\""
@@ -4271,7 +4271,7 @@ github.com/egladman/magus/types.SpellErrors.Unwrap method(ptr) func() []error
 github.com/egladman/magus/types.SpellFailure type struct
 github.com/egladman/magus/types.SpellFailure.Err field error
 github.com/egladman/magus/types.SpellFailure.Spell field string
-github.com/egladman/magus/types.SpellGlobs func(spell *github.com/egladman/magus/spells.Spell) (sources []Glob, outputs []Glob, err error)
+github.com/egladman/magus/types.SpellGlobs func(spell *github.com/egladman/magus/libs/spell.Spell) (sources []Glob, outputs []Glob, err error)
 github.com/egladman/magus/types.SpellImportEscapesWorkspace const DiagnosticCode = "MGS1047"
 github.com/egladman/magus/types.SpellOverrideInvalid const DiagnosticCode = "MGS1044"
 github.com/egladman/magus/types.SpellReport type struct
@@ -4453,7 +4453,7 @@ github.com/egladman/magus/types.Target.ProductTarget field string "json:\"produc
 github.com/egladman/magus/types.Target.Relinks field string "json:\"relinks,omitempty\" buzz:\"relinks\""
 github.com/egladman/magus/types.Target.RetryOnVolatile field bool "json:\"retry_on_volatile,omitempty\" buzz:\"retry_on_volatile\""
 github.com/egladman/magus/types.Target.RetryOnVolatileReason field string "json:\"retry_on_volatile_reason,omitempty\" buzz:\"retry_on_volatile_reason\""
-github.com/egladman/magus/types.Target.Sandbox field *github.com/egladman/magus/spells.Sandbox "json:\"sandbox,omitempty\" buzz:\"-\""
+github.com/egladman/magus/types.Target.Sandbox field *github.com/egladman/magus/libs/spell.Sandbox "json:\"sandbox,omitempty\" buzz:\"-\""
 github.com/egladman/magus/types.Target.SkipCache field bool "json:\"skip_cache,omitempty\" buzz:\"skip_cache\""
 github.com/egladman/magus/types.Target.SkipCacheReason field string "json:\"skip_cache_reason,omitempty\" buzz:\"skip_cache_reason\""
 github.com/egladman/magus/types.Target.Slots field int "json:\"slots,omitempty\""

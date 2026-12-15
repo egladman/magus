@@ -15,8 +15,8 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/step"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/secrets"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -289,7 +289,7 @@ func WithSpell(name string, opts ...BindingOption) ProjectOption {
 	}
 }
 
-func bindSpell(p *types.Project, spell *spells.Spell, name string, opts ...BindingOption) error {
+func bindSpell(p *types.Project, spell *spell.Spell, name string, opts ...BindingOption) error {
 	b := &types.Binding{Name: name}
 	for _, opt := range opts {
 		if err := opt(b); err != nil {

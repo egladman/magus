@@ -14,8 +14,8 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/workspace"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/check"
 )
@@ -110,25 +110,25 @@ func TestCheckCITarget_FailDetails(t *testing.T) {
 
 func TestCheckSpellDocs(t *testing.T) {
 	// A local Buzz spell with one documented and one undocumented handler target.
-	localMissing := spells.New("local",
-		spells.WithTargets("build", "test"),
-		spells.WithTargetDocs(map[string]string{"build": "build compiles."}),
-		spells.WithDocRequiredTargets("build", "test"),
+	localMissing := spell.New("local",
+		spell.WithTargets("build", "test"),
+		spell.WithTargetDocs(map[string]string{"build": "build compiles."}),
+		spell.WithDocRequiredTargets("build", "test"),
 	)
-	localComplete := spells.New("local",
-		spells.WithTargets("build", "test"),
-		spells.WithTargetDocs(map[string]string{"build": "build compiles.", "test": "test runs the suite."}),
-		spells.WithDocRequiredTargets("build", "test"),
+	localComplete := spell.New("local",
+		spell.WithTargets("build", "test"),
+		spell.WithTargetDocs(map[string]string{"build": "build compiles.", "test": "test runs the suite."}),
+		spell.WithDocRequiredTargets("build", "test"),
 	)
 	// A record-style target ("deploy" not in the doc-required set) is exempt even
 	// when undocumented, alongside a documented handler target.
-	recordStyle := spells.New("local",
-		spells.WithTargets("build", "deploy"),
-		spells.WithTargetDocs(map[string]string{"build": "build compiles."}),
-		spells.WithDocRequiredTargets("build"),
+	recordStyle := spell.New("local",
+		spell.WithTargets("build", "deploy"),
+		spell.WithTargetDocs(map[string]string{"build": "build compiles."}),
+		spell.WithDocRequiredTargets("build"),
 	)
 	// A spell that opts in nothing (built-in / Teal) is exempt even with no docs.
-	exempt := spells.New("builtin", spells.WithTargets("build", "test"))
+	exempt := spell.New("builtin", spell.WithTargets("build", "test"))
 
 	r := &runner{}
 
@@ -137,23 +137,23 @@ func TestCheckSpellDocs(t *testing.T) {
 		assert.Equal(t, check.OK, got.Status, got.Message)
 	})
 	t.Run("exempt spell with no docs", func(t *testing.T) {
-		got := r.checkSpellDocs([]*spells.Spell{exempt})
+		got := r.checkSpellDocs([]*spell.Spell{exempt})
 		assert.Equal(t, check.OK, got.Status, got.Message)
 	})
 	t.Run("local spell fully documented", func(t *testing.T) {
-		got := r.checkSpellDocs([]*spells.Spell{localComplete})
+		got := r.checkSpellDocs([]*spell.Spell{localComplete})
 		assert.Equal(t, check.OK, got.Status, got.Message)
 	})
 	t.Run("local spell missing a doc", func(t *testing.T) {
-		got := r.checkSpellDocs([]*spells.Spell{localMissing})
+		got := r.checkSpellDocs([]*spell.Spell{localMissing})
 		assert.Equal(t, check.Advice, got.Status, got.Message)
 	})
 	t.Run("record-style target exempt", func(t *testing.T) {
-		got := r.checkSpellDocs([]*spells.Spell{recordStyle})
+		got := r.checkSpellDocs([]*spell.Spell{recordStyle})
 		assert.Equal(t, check.OK, got.Status, got.Message)
 	})
 	t.Run("exempt does not rescue local", func(t *testing.T) {
-		got := r.checkSpellDocs([]*spells.Spell{exempt, localMissing})
+		got := r.checkSpellDocs([]*spell.Spell{exempt, localMissing})
 		assert.Equal(t, check.Advice, got.Status, got.Message)
 	})
 }
@@ -161,12 +161,12 @@ func TestCheckSpellDocs(t *testing.T) {
 // TestCheckSpellDocs_Details pins that the failure lists the exact missing
 // spell:target pairs, which is what tells the user what to document.
 func TestCheckSpellDocs_Details(t *testing.T) {
-	s := spells.New("local",
-		spells.WithTargets("build", "lint", "test"),
-		spells.WithTargetDocs(map[string]string{"build": "build compiles."}),
-		spells.WithDocRequiredTargets("build", "lint", "test"),
+	s := spell.New("local",
+		spell.WithTargets("build", "lint", "test"),
+		spell.WithTargetDocs(map[string]string{"build": "build compiles."}),
+		spell.WithDocRequiredTargets("build", "lint", "test"),
 	)
-	got := (&runner{}).checkSpellDocs([]*spells.Spell{s})
+	got := (&runner{}).checkSpellDocs([]*spell.Spell{s})
 	require.Equal(t, check.Check{
 		Status:  check.Advice,
 		Details: []string{"local:lint", "local:test"},
@@ -343,26 +343,26 @@ func TestCheckCacheableSecretReads(t *testing.T) {
 // the reads-external case has to be exempted by a PROBE as well as by skip_cache, or the
 // check would push every scanner out of the cache when keying its database would do.
 func TestCheckCacheableExternalOps(t *testing.T) {
-	scanner := func(observe bool) *spells.Spell {
-		tool := spells.Tool{Probe: spells.Command{Bin: "trivy", Args: []string{"version"}}}
+	scanner := func(observe bool) *spell.Spell {
+		tool := spell.Tool{Probe: spell.Command{Bin: "trivy", Args: []string{"version"}}}
 		if observe {
-			tool.Observe = spells.Command{Bin: "trivy", Args: []string{"version", "--format", "json"}}
+			tool.Observe = spell.Command{Bin: "trivy", Args: []string{"version", "--format", "json"}}
 		}
-		return spells.New("docker",
-			spells.WithTools(map[string]spells.Tool{"trivy": tool}),
-			spells.Options{Operations: map[string]spells.Op{
-				"trivy-image":  {Command: spells.Command{Bin: "trivy", Args: []string{"image"}, External: spells.ExternalReads}},
-				"docker-push":  {Command: spells.Command{Bin: "docker", Args: []string{"push"}, External: spells.ExternalMutates}},
-				"docker-build": {Command: spells.Command{Bin: "docker", Args: []string{"build"}}},
+		return spell.New("docker",
+			spell.WithTools(map[string]spell.Tool{"trivy": tool}),
+			spell.Options{Operations: map[string]spell.Op{
+				"trivy-image":  {Command: spell.Command{Bin: "trivy", Args: []string{"image"}, External: spell.ExternalReads}},
+				"docker-push":  {Command: spell.Command{Bin: "docker", Args: []string{"push"}, External: spell.ExternalMutates}},
+				"docker-build": {Command: spell.Command{Bin: "docker", Args: []string{"build"}}},
 			}})
 	}
-	run := func(magusfile string, sp *spells.Spell, policies map[string]types.Target) check.Check {
+	run := func(magusfile string, sp *spell.Spell, policies map[string]types.Target) check.Check {
 		w := testkit.NewWorkspace(t)
 		w.Magusfile(magusfile)
 		root := w.Root()
 		r := &runner{root: root}
 		return r.checkCacheableExternalOps([]*types.Project{{
-			Path: ".", Dir: root, TargetPolicies: policies, ResolvedSpells: []*spells.Spell{sp},
+			Path: ".", Dir: root, TargetPolicies: policies, ResolvedSpells: []*spell.Spell{sp},
 		}})
 	}
 	// The import is load-bearing: the extractor only reads a bracket call as a spell op
@@ -863,14 +863,14 @@ func mustSymlink(t *testing.T, target, link string) {
 
 func TestCheckNearDuplicateServices(t *testing.T) {
 	dbProject := func(path string, args ...string) *types.Project {
-		spell := spells.New("docker",
-			spells.WithTargets("db"),
-			spells.WithServiceTargets("db"),
-			spells.Options{Operations: map[string]spells.Op{
-				"db": {Command: spells.Command{Bin: "docker", Args: append([]string{"run"}, args...)}},
+		fixture := spell.New("docker",
+			spell.WithTargets("db"),
+			spell.WithServiceTargets("db"),
+			spell.Options{Operations: map[string]spell.Op{
+				"db": {Command: spell.Command{Bin: "docker", Args: append([]string{"run"}, args...)}},
 			}},
 		)
-		return &types.Project{Path: path, ResolvedSpells: []*spells.Spell{spell}}
+		return &types.Project{Path: path, ResolvedSpells: []*spell.Spell{fixture}}
 	}
 
 	t.Run("clean when no services", func(t *testing.T) {

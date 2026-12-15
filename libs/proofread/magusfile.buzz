@@ -12,7 +12,7 @@ import "./proofread" as proofread;
 import "magus/spell/go";
 // Imported for dprint only. Listing it in spells would claim **/*.md, which the root lints.
 import "magus/spell/markdown";
-import "../../spells/golang/gomod" as gomod;
+import "../spell/golang/gomod" as gomod;
 
 // go.mod requires tagged diagnostics and replaces it with its directory, as every module
 // here does. The release commit drops the replace, so `go install .../cmd/proofread@<tag>`

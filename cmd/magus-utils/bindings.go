@@ -979,7 +979,7 @@ type boundaryPackage struct {
 // rather than by name: two of them are named types. Their order is the generated import
 // order.
 var boundaryPackages = []boundaryPackage{
-	{path: "github.com/egladman/magus/spells", alias: "spells"},
+	{path: "github.com/egladman/magus/libs/spell", alias: "spells"},
 	{path: "github.com/egladman/magus/types", alias: "types"},
 	{path: "github.com/egladman/magus/libs/codec/json/patch", alias: "patch", prefix: "Patch", prefixEnums: true},
 	{path: "github.com/egladman/magus/types/check", alias: "check", prefix: "Check"},

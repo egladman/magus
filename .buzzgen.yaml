@@ -113,7 +113,7 @@ packages:
     types:
       Decision: {config: {name: GuardDecision}}
       Verdict: {config: {name: GuardVerdict}}
-  github.com/egladman/magus/spells:
+  github.com/egladman/magus/libs/spell:
     types:
       CoverageFormat: {config: {cases: {"go-coverprofile": goProfile}}}
       DiscoveredProject: {config: {required: [path, role]}}

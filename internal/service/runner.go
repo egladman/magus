@@ -12,7 +12,7 @@ import (
 
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/proc/spawn"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 // Default readiness polling bounds, used when a service declares a readiness probe.
@@ -36,7 +36,7 @@ type adopted struct{}
 // startedHandle is a start service magus brought up. No process of its is left to
 // watch, so stopping it is running its Stop command.
 type startedHandle struct {
-	stop spells.Command
+	stop spell.Command
 }
 
 // DefaultShutdownTimeout bounds a [Registry.Shutdown] call for a caller whose own ctx
@@ -92,7 +92,7 @@ func (r ExecRunner) readyInterval() time.Duration {
 
 type execHandle struct {
 	cmd   *exec.Cmd
-	stop  spells.Command
+	stop  spell.Command
 	grace time.Duration
 	done  chan struct{} // closed once the process has been reaped
 }
@@ -104,7 +104,7 @@ type execHandle struct {
 // A start service (Service.Start) is probed first: already ready, it is [Adopted].
 // Otherwise its start command must exit 0 and its probe then pass; a probe that never
 // passes runs its stop command before Start returns the error.
-func (r ExecRunner) Start(ctx context.Context, s spells.Service) (Handle, error) { //nolint:ireturn // Handle: execHandle, startedHandle or Adopted
+func (r ExecRunner) Start(ctx context.Context, s spell.Service) (Handle, error) { //nolint:ireturn // Handle: execHandle, startedHandle or Adopted
 	if s.Start.Bin != "" {
 		return r.bringUp(ctx, s)
 	}
@@ -156,7 +156,7 @@ func (ExecRunner) Stop(ctx context.Context, h Handle) {
 }
 
 // bringUp runs a start service's lifecycle up to ready; see Start.
-func (r ExecRunner) bringUp(ctx context.Context, s spells.Service) (Handle, error) { //nolint:ireturn // Handle: startedHandle or Adopted
+func (r ExecRunner) bringUp(ctx context.Context, s spell.Service) (Handle, error) { //nolint:ireturn // Handle: startedHandle or Adopted
 	probeCtx, cancel := context.WithTimeout(ctx, r.readyTimeout())
 	err := exec.CommandContext(probeCtx, s.Readiness.Bin, s.Readiness.Args...).Run()
 	cancel()
@@ -229,7 +229,7 @@ func stopProc(ctx context.Context, h *execHandle) {
 // grace and ctx's remaining time, so a hung stop binary cannot block teardown
 // indefinitely (the caller still escalates to a group kill afterward) and cannot
 // outlive a caller deadline either.
-func runStopCommand(ctx context.Context, stop spells.Command, grace time.Duration) {
+func runStopCommand(ctx context.Context, stop spell.Command, grace time.Duration) {
 	cctx, cancel := context.WithTimeout(ctx, grace)
 	defer cancel()
 	_ = exec.CommandContext(cctx, stop.Bin, stop.Args...).Run()
@@ -241,7 +241,7 @@ func runStopCommand(ctx context.Context, stop spells.Command, grace time.Duratio
 // remaining time to deadline (mirroring runStopCommand's use of CommandContext) so a
 // probe binary that never exits cannot block past ReadyTimeout or an outer ctx
 // cancellation; a plain exec.Command here would run inside c.Run() uninterruptibly.
-func (r ExecRunner) waitReady(ctx context.Context, probe spells.Command) error {
+func (r ExecRunner) waitReady(ctx context.Context, probe spell.Command) error {
 	deadline := time.Now().Add(r.readyTimeout())
 	for {
 		attemptCtx, cancel := context.WithDeadline(ctx, deadline)

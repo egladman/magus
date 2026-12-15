@@ -19,8 +19,8 @@ import (
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 
@@ -46,14 +46,14 @@ func TestSpliceToolAppliesExistingBlockDocument(t *testing.T) {
 	assert.Equal(t, hint.ToolSplice.String(), tool.Name())
 	doc := "## file.txt\n```old\nbefore\n```\n```new\nafter\n```\n"
 
-	preview, err := tool.Invoke(context.Background(), spells.InvokeRequest{Params: map[string]any{"document": doc}})
+	preview, err := tool.Invoke(context.Background(), spell.InvokeRequest{Params: map[string]any{"document": doc}})
 	require.NoError(t, err)
 	assert.Equal(t, "before\n", readSpliceFile(t, path), "a plan does not write")
 	files := preview.Data.(spliceResponse).Plan.Files
 	require.Len(t, files, 1)
 	assert.Equal(t, "file.txt", files[0].Path)
 
-	result, err := tool.Invoke(context.Background(), spells.InvokeRequest{Params: map[string]any{"document": doc, "apply": true}})
+	result, err := tool.Invoke(context.Background(), spell.InvokeRequest{Params: map[string]any{"document": doc, "apply": true}})
 	require.NoError(t, err)
 	assert.Equal(t, "after\n", readSpliceFile(t, path))
 	require.NotNil(t, result.Data.(spliceResponse).Applied)
@@ -328,7 +328,7 @@ func TestSpliceToolHonorsCanceledContext(t *testing.T) {
 	tool := &spliceTool{workspace: m}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	_, err := tool.Invoke(ctx, spells.InvokeRequest{Params: map[string]any{"document": "", "apply": true}})
+	_, err := tool.Invoke(ctx, spell.InvokeRequest{Params: map[string]any{"document": "", "apply": true}})
 	require.ErrorIs(t, err, context.Canceled)
 }
 
@@ -336,7 +336,7 @@ func TestSpliceToolReportsMalformedDocumentOnce(t *testing.T) {
 	m := fixtureMagus(t)
 	tool := &spliceTool{workspace: m}
 	for _, apply := range []bool{false, true} {
-		result, err := tool.Invoke(t.Context(), spells.InvokeRequest{Params: map[string]any{"document": "", "apply": apply}})
+		result, err := tool.Invoke(t.Context(), spell.InvokeRequest{Params: map[string]any{"document": "", "apply": apply}})
 		require.NoError(t, err)
 		response := result.Data.(spliceResponse)
 		require.Len(t, response.Plan.Refused, 1)
@@ -356,7 +356,7 @@ func TestSpliceToolDeniesUnstampedHTTPApply(t *testing.T) {
 	doc := "## file.txt\n```old\nbefore\n```\n```new\nafter\n```\n"
 
 	ctx := withCallerLease(context.Background(), "")
-	result, err := tool.Invoke(ctx, spells.InvokeRequest{Params: map[string]any{"document": doc, "apply": true}})
+	result, err := tool.Invoke(ctx, spell.InvokeRequest{Params: map[string]any{"document": doc, "apply": true}})
 	require.NoError(t, err)
 	response := result.Data.(spliceResponse)
 	require.NotNil(t, response.Applied)
@@ -371,7 +371,7 @@ func TestSpliceToolDeniesWorkspaceEscape(t *testing.T) {
 	tool := &spliceTool{workspace: m}
 	doc := fmt.Sprintf("## %s\n```old\nbefore\n```\n```new\nafter\n```\n", outside)
 
-	result, err := tool.Invoke(context.Background(), spells.InvokeRequest{Params: map[string]any{"document": doc, "apply": true}})
+	result, err := tool.Invoke(context.Background(), spell.InvokeRequest{Params: map[string]any{"document": doc, "apply": true}})
 	require.NoError(t, err)
 	response := result.Data.(spliceResponse)
 	require.NotNil(t, response.Applied)

@@ -1,6 +1,6 @@
 ---
 title: docker spell
-generated_from: spells/docker/spell.buzz
+generated_from: libs/spell/docker/spell.buzz
 description: "Docker spell: image build, build-check, buildx, and hadolint Dockerfile linting."
 tags: [docker, spell, container, image, hadolint, tools]
 ---
@@ -9,7 +9,7 @@ tags: [docker, spell, container, image, hadolint, tools]
 
 The `docker` spell forks the `docker` CLI (and `hadolint`) to build images and lint Dockerfiles. `docker-build-check` runs the builder's `--check` preflight without producing an image.
 
-**Runtime name:** `docker` (source `spells/docker/`)
+**Runtime name:** `docker` (source `libs/spell/docker/`)
 
 **Version probe (docker):** `docker --version`
 

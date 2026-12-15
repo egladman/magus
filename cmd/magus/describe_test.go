@@ -11,9 +11,9 @@ import (
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 )
 
 // TestDescribeTargets_SpellsSorted pins that the spells a target lists come out in name
@@ -22,8 +22,8 @@ import (
 func TestDescribeTargets_SpellsSorted(t *testing.T) {
 	// No two built-in spells share a target, so the fixture registers two that do, the
 	// later name first.
-	later := register.Spell(t, "zz-shared-target", spells.WithTargets("shared"))
-	earlier := register.Spell(t, "aa-shared-target", spells.WithTargets("shared"))
+	later := register.Spell(t, "zz-shared-target", spell.WithTargets("shared"))
+	earlier := register.Spell(t, "aa-shared-target", spell.WithTargets("shared"))
 	w := testkit.NewWorkspace(t)
 	w.Magusfile("")
 	reg := magus.NewWorkspaceRegistry()

@@ -8,7 +8,7 @@ import "magus/spell/go";
 // Imported for dprint only. Listing it in spells would claim **/*.md, which the root lints.
 import "magus/spell/markdown";
 import "magus/spell/podman";
-import "../../spells/golang/gomod" as gomod;
+import "../spell/golang/gomod" as gomod;
 
 import "os";
 import "proc";

@@ -5,16 +5,16 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 // ReadyProbe returns the spell that probes tool for p: a spell p binds first,
 // else the first of registered that declares a probe. A probe needs no binding,
 // and binding a spell only for its probe would add its source globs to every
 // target's cache key.
-func (p *Project) ReadyProbe(tool string, registered []*spells.Spell) (*spells.Spell, bool) {
-	for _, set := range [][]*spells.Spell{p.ResolvedSpells, registered} {
-		if i := slices.IndexFunc(set, func(s *spells.Spell) bool { return s.ProbesReady(tool) }); i >= 0 {
+func (p *Project) ReadyProbe(tool string, registered []*spell.Spell) (*spell.Spell, bool) {
+	for _, set := range [][]*spell.Spell{p.ResolvedSpells, registered} {
+		if i := slices.IndexFunc(set, func(s *spell.Spell) bool { return s.ProbesReady(tool) }); i >= 0 {
 			return set[i], true
 		}
 	}
@@ -25,7 +25,7 @@ func (p *Project) ReadyProbe(tool string, registered []*spells.Spell) (*spells.S
 // lists, through the spell [Project.ReadyProbe] picks from registered. Load
 // refused a tool no spell probes, so reaching that case here is a bug in the
 // caller.
-func (p *Project) CheckNeedsReady(ctx context.Context, target string, registered []*spells.Spell) error {
+func (p *Project) CheckNeedsReady(ctx context.Context, target string, registered []*spell.Spell) error {
 	for _, tool := range p.TargetPolicies[target].NeedsReady {
 		s, ok := p.ReadyProbe(tool, registered)
 		if !ok {

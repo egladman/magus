@@ -40,9 +40,9 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/secrets"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/project/impact"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/daemon"
 	"github.com/egladman/magus/types/diff"
@@ -82,7 +82,7 @@ func TestSpellTargetSources(t *testing.T) {
 	vs := map[string][]string{
 		"lint": {".golangci.yml", ".golangci.yaml", ".golangci.toml", ".golangci.json"},
 	}
-	s := spells.New("testpack", spells.WithTargetSources(vs))
+	s := spell.New("testpack", spell.WithTargetSources(vs))
 
 	assert.Equal(t, []string{".golangci.yml", ".golangci.yaml", ".golangci.toml", ".golangci.json"},
 		s.TargetSources()["lint"], "TargetSources(lint)")
@@ -94,7 +94,7 @@ func TestSpellTargetSources(t *testing.T) {
 // Spell constructed without any verb_sources (the common case for non-Go spells).
 func TestSpellTargetSources_nilMap(t *testing.T) {
 	t.Parallel()
-	s := spells.New("bare")
+	s := spell.New("bare")
 	assert.Nil(t, s.TargetSources()["lint"], "TargetSources on nil-map spell")
 }
 
@@ -124,8 +124,8 @@ func TestForEachSpell_BudgetHonored(t *testing.T) {
 		peak     int
 	)
 
-	newSpell := func(name string) *spells.Spell {
-		return spells.New(name, spells.WithInvoker(func(_ context.Context, _ spells.InvokeRequest) (any, error) {
+	newSpell := func(name string) *spell.Spell {
+		return spell.New(name, spell.WithInvoker(func(_ context.Context, _ spell.InvokeRequest) (any, error) {
 			mu.Lock()
 			inFlight++
 			if inFlight > peak {
@@ -144,13 +144,13 @@ func TestForEachSpell_BudgetHonored(t *testing.T) {
 
 	p := &types.Project{
 		Path: "test-budget",
-		ResolvedSpells: []*spells.Spell{
+		ResolvedSpells: []*spell.Spell{
 			newSpell("a"), newSpell("b"), newSpell("c"), newSpell("d"),
 		},
 	}
 
-	require.NoError(t, forEachSpell(ctx, p, "build", func(ctx context.Context, s *spells.Spell) error {
-		_, err := s.Invoke(ctx, spells.InvokeRequest{Target: "build"})
+	require.NoError(t, forEachSpell(ctx, p, "build", func(ctx context.Context, s *spell.Spell) error {
+		_, err := s.Invoke(ctx, spell.InvokeRequest{Target: "build"})
 		return err
 	}), "forEachSpell")
 
@@ -170,8 +170,8 @@ func TestForEachSpell_NoBudgetUnchanged(t *testing.T) {
 		ran []string
 	)
 
-	newSpell := func(name string) *spells.Spell {
-		return spells.New(name, spells.WithInvoker(func(_ context.Context, _ spells.InvokeRequest) (any, error) {
+	newSpell := func(name string) *spell.Spell {
+		return spell.New(name, spell.WithInvoker(func(_ context.Context, _ spell.InvokeRequest) (any, error) {
 			mu.Lock()
 			ran = append(ran, name)
 			mu.Unlock()
@@ -181,13 +181,13 @@ func TestForEachSpell_NoBudgetUnchanged(t *testing.T) {
 
 	p := &types.Project{
 		Path: "test-no-budget",
-		ResolvedSpells: []*spells.Spell{
+		ResolvedSpells: []*spell.Spell{
 			newSpell("x"), newSpell("y"), newSpell("z"),
 		},
 	}
 
-	require.NoError(t, forEachSpell(context.Background(), p, "build", func(ctx context.Context, s *spells.Spell) error {
-		_, err := s.Invoke(ctx, spells.InvokeRequest{Target: "build"})
+	require.NoError(t, forEachSpell(context.Background(), p, "build", func(ctx context.Context, s *spell.Spell) error {
+		_, err := s.Invoke(ctx, spell.InvokeRequest{Target: "build"})
 		return err
 	}), "forEachSpell")
 
@@ -314,9 +314,9 @@ func TestStepFor_UnionsSpellIgnoreDirs(t *testing.T) {
 	p := &types.Project{
 		Path:    ".",
 		Sources: types.MustParseGlobs("**/*.go"),
-		ResolvedSpells: []*spells.Spell{
-			spells.New("go", spells.WithIgnoreDirs("vendor")),
-			spells.New("ts", spells.WithIgnoreDirs("node_modules", "vendor")), // vendor overlaps -> deduped
+		ResolvedSpells: []*spell.Spell{
+			spell.New("go", spell.WithIgnoreDirs("vendor")),
+			spell.New("ts", spell.WithIgnoreDirs("node_modules", "vendor")), // vendor overlaps -> deduped
 		},
 	}
 	assert.Equal(t, []string{"vendor", "node_modules"}, m.baseStep(p).IgnoreDirs,
@@ -827,10 +827,10 @@ func TestForEachSpell_MagusfileShadowsSpellOp(t *testing.T) {
 	t.Parallel()
 
 	var ran []string
-	newSpell := func(name string, targets ...string) *spells.Spell {
-		return spells.New(name,
-			spells.WithTargets(targets...),
-			spells.WithInvoker(func(_ context.Context, _ spells.InvokeRequest) (any, error) {
+	newSpell := func(name string, targets ...string) *spell.Spell {
+		return spell.New(name,
+			spell.WithTargets(targets...),
+			spell.WithInvoker(func(_ context.Context, _ spell.InvokeRequest) (any, error) {
 				ran = append(ran, name)
 				return nil, nil
 			}))
@@ -840,14 +840,14 @@ func TestForEachSpell_MagusfileShadowsSpellOp(t *testing.T) {
 		Path:             ".",
 		MagusfileTargets: []string{"go-build"},
 	}
-	p.ResolvedSpells = []*spells.Spell{
+	p.ResolvedSpells = []*spell.Spell{
 		newSpell("go", "go-build"),
 		newSpell(types.MagusfileSpellName),
 	}
 
 	require.NoError(t, forEachSpell(context.Background(), p, "go-build",
-		func(ctx context.Context, s *spells.Spell) error {
-			_, err := s.Invoke(ctx, spells.InvokeRequest{Dir: ".", Target: "go-build"})
+		func(ctx context.Context, s *spell.Spell) error {
+			_, err := s.Invoke(ctx, spell.InvokeRequest{Dir: ".", Target: "go-build"})
 			return err
 		}))
 	assert.Equal(t, []string{types.MagusfileSpellName}, ran,

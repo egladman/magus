@@ -41,7 +41,7 @@ import (
     "github.com/egladman/magus/libs/safetyscissors/tier"
     "github.com/egladman/magus/libs/safetyscissors/verdict"
     "github.com/egladman/magus/project"
-    "github.com/egladman/magus/spells"
+    "github.com/egladman/magus/libs/spell"
     "github.com/egladman/magus/std"
     "github.com/egladman/magus/types"
 )
@@ -86,7 +86,7 @@ cache the target and know which projects a change reaches.
 // project's .txt files into out. Declaring those inputs and that output is
 // what lets magus cache it. runs counts the builds that ran.
 func registerCopySpell(name string, runs *int) (unregister func()) {
-    build := func(_ context.Context, req spells.InvokeRequest) (any, error) {
+    build := func(_ context.Context, req spell.InvokeRequest) (any, error) {
         *runs++
         var copied []string
         inputs, err := filepath.Glob(filepath.Join(req.Dir, "*.txt"))
@@ -108,11 +108,11 @@ func registerCopySpell(name string, runs *int) (unregister func()) {
         }
         return copied, nil
     }
-    project.DefaultSpellRegistry().RegisterSpell(spells.New(name,
-        spells.WithTargets("build"),
-        spells.Options{Sources: []string{"*.txt"}},
-        spells.WithOutputs("out/**"),
-        spells.WithInvoker(build),
+    project.DefaultSpellRegistry().RegisterSpell(spell.New(name,
+        spell.WithTargets("build"),
+        spell.Options{Sources: []string{"*.txt"}},
+        spell.WithOutputs("out/**"),
+        spell.WithInvoker(build),
     ))
     return func() { project.DefaultSpellRegistry().UnregisterSpell(name) }
 }
@@ -295,12 +295,12 @@ func Example_readAFailedTarget() {
         "api/magusfile.buzz": "",
     })
     defer cleanup()
-    check := func(context.Context, spells.InvokeRequest) (any, error) {
+    check := func(context.Context, spell.InvokeRequest) (any, error) {
         return nil, acme.Errorf(acmeSchemaOutside, "query touches a table outside the schema")
     }
-    project.DefaultSpellRegistry().RegisterSpell(spells.New("guide-check",
-        spells.WithTargets("check"),
-        spells.WithInvoker(check),
+    project.DefaultSpellRegistry().RegisterSpell(spell.New("guide-check",
+        spell.WithTargets("check"),
+        spell.WithInvoker(check),
     ))
     defer project.DefaultSpellRegistry().UnregisterSpell("guide-check")
 

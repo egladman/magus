@@ -8,18 +8,18 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // installSpell is a spell declaring one pnpm install, the shape the typescript spell
 // ships, with overrides applied to the install record.
-func installSpell(override func(in *spells.Install)) Contract {
-	in := spells.Install{
+func installSpell(override func(in *spell.Install)) Contract {
+	in := spell.Install{
 		Name:        "pnpm-install",
-		Command:     spells.Command{Bin: "pnpm", Args: []string{"install", "--frozen-lockfile"}},
+		Command:     spell.Command{Bin: "pnpm", Args: []string{"install", "--frozen-lockfile"}},
 		Dir:         "node_modules",
 		Relocatable: true,
 		Stamps:      []string{"node_modules/.pnpm/lock.yaml"},
@@ -31,11 +31,11 @@ func installSpell(override func(in *spells.Install)) Contract {
 	}
 	return Contract{
 		Name:  "ts",
-		Tools: map[string]spells.Tool{"pnpm": {Probe: spells.Command{Bin: "pnpm", Args: []string{"--version"}}}},
-		Manifests: []spells.Manifest{{
+		Tools: map[string]spell.Tool{"pnpm": {Probe: spell.Command{Bin: "pnpm", Args: []string{"--version"}}}},
+		Manifests: []spell.Manifest{{
 			Value:          "package.json",
 			LockCandidates: []string{"pnpm-lock.yaml", "package-lock.json"},
-			Installs:       map[string]spells.Install{"pnpm-lock.yaml": in},
+			Installs:       map[string]spell.Install{"pnpm-lock.yaml": in},
 		}},
 	}
 }
@@ -46,22 +46,22 @@ func TestDescriptor_InstallSynthesizesTheOp(t *testing.T) {
 
 	op, ok := m.Ops["pnpm-install"]
 	require.True(t, ok, "a declared install must reach the op table")
-	want := spells.Install{
+	want := spell.Install{
 		Name:        "pnpm-install",
-		Command:     spells.Command{Bin: "pnpm", Args: []string{"install", "--frozen-lockfile"}},
+		Command:     spell.Command{Bin: "pnpm", Args: []string{"install", "--frozen-lockfile"}},
 		Dir:         "node_modules",
 		Relocatable: true,
 		Stamps:      []string{"node_modules/.pnpm/lock.yaml"},
 		Inputs:      []string{".npmrc"},
 		Tools:       []string{"pnpm"},
 	}
-	assert.Equal(t, spells.Op{
-		Kind:    spells.OpKindInstall,
+	assert.Equal(t, spell.Op{
+		Kind:    spell.OpKindInstall,
 		Command: want.Command,
-		Install: &spells.InstallSpec{Spell: "ts", Manifests: []spells.Manifest{{
+		Install: &spell.InstallSpec{Spell: "ts", Manifests: []spell.Manifest{{
 			Value:          "package.json",
 			LockCandidates: []string{"pnpm-lock.yaml"},
-			Installs:       map[string]spells.Install{"pnpm-lock.yaml": want},
+			Installs:       map[string]spell.Install{"pnpm-lock.yaml": want},
 		}}},
 	}, op)
 }
@@ -77,17 +77,17 @@ func TestDescriptor_InstallMisdeclarationsAreErrors(t *testing.T) {
 		{"lock not a candidate", func() Contract {
 			s := installSpell(nil)
 			man := &s.Manifests[0]
-			man.Installs = map[string]spells.Install{"yarn.lock": man.Installs["pnpm-lock.yaml"]}
+			man.Installs = map[string]spell.Install{"yarn.lock": man.Installs["pnpm-lock.yaml"]}
 			return s
 		}(), `"yarn.lock" is not one of this manifest's lockCandidates`},
-		{"relocatable without dir", installSpell(func(in *spells.Install) { in.Dir = "" }), "relocatable names no dir"},
-		{"stamp outside the project", installSpell(func(in *spells.Install) { in.Stamps = []string{"../x"} }), "must be a path inside the project"},
-		{"undeclared tool", installSpell(func(in *spells.Install) { in.Tools = []string{"node"} }), `tool "node" is not declared`},
-		{"no command", installSpell(func(in *spells.Install) { in.Command = spells.Command{} }), "command has no bin"},
-		{"no name", installSpell(func(in *spells.Install) { in.Name = "" }), "name is required"},
+		{"relocatable without dir", installSpell(func(in *spell.Install) { in.Dir = "" }), "relocatable names no dir"},
+		{"stamp outside the project", installSpell(func(in *spell.Install) { in.Stamps = []string{"../x"} }), "must be a path inside the project"},
+		{"undeclared tool", installSpell(func(in *spell.Install) { in.Tools = []string{"node"} }), `tool "node" is not declared`},
+		{"no command", installSpell(func(in *spell.Install) { in.Command = spell.Command{} }), "command has no bin"},
+		{"no name", installSpell(func(in *spell.Install) { in.Name = "" }), "name is required"},
 		{"authored op collides", func() Contract {
 			s := installSpell(nil)
-			s.Targets = map[string]spells.Command{"pnpm-install": {Bin: "pnpm"}}
+			s.Targets = map[string]spell.Command{"pnpm-install": {Bin: "pnpm"}}
 			return s
 		}(), "drop the op"},
 	}
@@ -107,11 +107,11 @@ func writeFile(t *testing.T, path string) {
 }
 
 func TestResolveInstall(t *testing.T) {
-	pnpm := spells.Install{Command: spells.Command{Bin: "pnpm"}}
-	spec := &spells.InstallSpec{Spell: "ts", Manifests: []spells.Manifest{{
+	pnpm := spell.Install{Command: spell.Command{Bin: "pnpm"}}
+	spec := &spell.InstallSpec{Spell: "ts", Manifests: []spell.Manifest{{
 		Value:          "package.json",
 		LockCandidates: []string{"pnpm-lock.yaml", "yarn.lock"},
-		Installs:       map[string]spells.Install{"pnpm-lock.yaml": pnpm},
+		Installs:       map[string]spell.Install{"pnpm-lock.yaml": pnpm},
 	}}}
 
 	t.Run("walks up to a hoisted lock", func(t *testing.T) {
@@ -122,7 +122,7 @@ func TestResolveInstall(t *testing.T) {
 		got, found, err := ResolveInstall(spec, proj, root)
 		require.NoError(t, err)
 		require.True(t, found)
-		assert.Equal(t, spells.InstallChoice{
+		assert.Equal(t, spell.InstallChoice{
 			Manifest: filepath.Join(proj, "package.json"),
 			Lock:     filepath.Join(root, "pnpm-lock.yaml"),
 			Install:  pnpm,
@@ -157,13 +157,13 @@ func TestBuiltinTypescriptInstall(t *testing.T) {
 	require.True(t, ok)
 	op, ok := spec.Ops["pnpm-install"]
 	require.True(t, ok)
-	require.Equal(t, spells.OpKindInstall, op.Kind)
+	require.Equal(t, spell.OpKindInstall, op.Kind)
 	in := op.Install.Manifests[0].Installs["pnpm-lock.yaml"]
 	assert.Equal(t, []string{"install", "--frozen-lockfile", "--prefer-offline"}, in.Command.Args)
-	steps, err := spells.ExplainCharms(in.Command.Args, in.Command.Charms, []string{"update"})
+	steps, err := spell.ExplainCharms(in.Command.Args, in.Command.Charms, []string{"update"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"update"}, steps[len(steps)-1].Command)
-	assert.Equal(t, spells.Install{
+	assert.Equal(t, spell.Install{
 		Name: "pnpm-install",
 		// The hints and charms are the spell's own advice; the argv and update charm are pinned above.
 		Command:     in.Command,
@@ -188,7 +188,7 @@ func TestBuiltinTypescriptInstallSplitsByBinary(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, "npm", npm.Bin)
 	// The command and install spec are the spell's own data, checked below.
-	require.Equal(t, spells.Op{Kind: spells.OpKindInstall, Command: npm.Command, Install: npm.Install}, npm)
+	require.Equal(t, spell.Op{Kind: spell.OpKindInstall, Command: npm.Command, Install: npm.Install}, npm)
 	man := npm.Install.Manifests[0]
 	assert.ElementsMatch(t, []string{"package-lock.json", "npm-shrinkwrap.json"}, man.LockCandidates)
 	for _, lock := range man.LockCandidates {
@@ -204,7 +204,7 @@ func TestDescriptor_InstallGroupsSharedNameOneOp(t *testing.T) {
 	man := &s.Manifests[0]
 	man.LockCandidates = []string{"pnpm-lock.yaml", "npm-lock.json"}
 	other := man.Installs["pnpm-lock.yaml"]
-	other.Command = spells.Command{Bin: "npm-alias-of-pnpm", Args: []string{"install"}}
+	other.Command = spell.Command{Bin: "npm-alias-of-pnpm", Args: []string{"install"}}
 	man.Installs["npm-lock.json"] = other
 
 	m, err := describe(s)
@@ -250,7 +250,7 @@ func TestSeedInstall(t *testing.T) {
 	if !cloneSupported {
 		t.Skip("no whole-tree clone on " + runtime.GOOS)
 	}
-	choice := spells.InstallChoice{Install: spells.Install{Dir: "node_modules", Relocatable: true}}
+	choice := spell.InstallChoice{Install: spell.Install{Dir: "node_modules", Relocatable: true}}
 
 	t.Run("clones an absent tree from a sibling checkout", func(t *testing.T) {
 		primary, linked := layOutWorktrees(t)
@@ -284,7 +284,7 @@ func TestSeedInstall(t *testing.T) {
 		proj := filepath.Join(linked, "app")
 		require.NoError(t, os.MkdirAll(proj, 0o755))
 
-		from, found, err := SeedInstall(context.Background(), spells.InstallChoice{Install: spells.Install{Dir: ".venv"}}, proj)
+		from, found, err := SeedInstall(context.Background(), spell.InstallChoice{Install: spell.Install{Dir: ".venv"}}, proj)
 		require.NoError(t, err)
 		assert.False(t, found)
 		assert.Empty(t, from)

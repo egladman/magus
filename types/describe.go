@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egladman/magus/spells"
+	spells "github.com/egladman/magus/libs/spell"
 )
 
 // Describe-output types and the concept definitions printed by "magus describe".

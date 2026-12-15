@@ -11,8 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 )
 
 func init() { //nolint:gochecknoinits // eager since the first commit, unlike the spells bindings registers lazily; no record says why

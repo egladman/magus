@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 type LanguagesSuite struct{ suite.Suite }
@@ -26,14 +26,14 @@ func (s *LanguagesSuite) TestAWorkspaceWithoutSpellsHasAnEmptyIndex() {
 }
 
 func (s *LanguagesSuite) TestEachSpellContributesItsDeclaredLanguage() {
-	syntax := &spells.Syntax{Comments: &spells.CommentSyntax{LineComments: []string{"//"}}}
-	golang := spells.New("golang",
-		spells.WithLanguage("go"),
-		spells.WithLanguageExtensions([]string{".go"}),
-		spells.WithSyntax(syntax))
-	bare := spells.New("bare")
+	syntax := &spell.Syntax{Comments: &spell.CommentSyntax{LineComments: []string{"//"}}}
+	golang := spell.New("golang",
+		spell.WithLanguage("go"),
+		spell.WithLanguageExtensions([]string{".go"}),
+		spell.WithSyntax(syntax))
+	bare := spell.New("bare")
 
-	langs, ok := LanguagesFromContext(WithLanguages(context.Background(), []*spells.Spell{bare, golang}))
+	langs, ok := LanguagesFromContext(WithLanguages(context.Background(), []*spell.Spell{bare, golang}))
 	s.Require().True(ok)
-	s.Equal([]spells.Language{{Name: "go", Extensions: []string{".go"}, Syntax: syntax}}, langs)
+	s.Equal([]spell.Language{{Name: "go", Extensions: []string{".go"}, Syntax: syntax}}, langs)
 }

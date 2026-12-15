@@ -1,6 +1,6 @@
 ---
 title: typescript spell
-generated_from: spells/typescript/spell.buzz
+generated_from: libs/spell/typescript/spell.buzz
 description: "TypeScript toolchain spell: tsc, eslint, prettier, and vitest run through the project package manager."
 tags: [typescript, spell, node, eslint, vitest, tools]
 ---
@@ -9,7 +9,7 @@ tags: [typescript, spell, node, eslint, vitest, tools]
 
 The `typescript` spell wires a TypeScript project's tooling into a magusfile, forking each tool through the project package manager (`pnpm exec`). Each check is its own op; compose them into your own targets, such as `lint` over `tsc` and `eslint`.
 
-**Runtime name:** `typescript` (source `spells/typescript/`)
+**Runtime name:** `typescript` (source `libs/spell/typescript/`)
 
 **Version probe (node):** `node --version`
 
