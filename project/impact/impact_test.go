@@ -36,8 +36,8 @@ func (f *affectedWorkspace) ListTargets(context.Context) ([]types.TargetEntry, e
 }
 
 func TestCompute(t *testing.T) {
-	goSpell := spells.NewSpell("go", spells.WithTargets("go-build", "go-test", "go-vet"))
-	tsSpell := spells.NewSpell("ts", spells.WithTargets("biome-check"))
+	goSpell := spells.New("go", spells.WithTargets("go-build", "go-test", "go-vet"))
+	tsSpell := spells.New("ts", spells.WithTargets("biome-check"))
 
 	tests := []struct {
 		name     string

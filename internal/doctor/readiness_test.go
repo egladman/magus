@@ -15,7 +15,7 @@ import (
 func TestCheckReadinessProbes(t *testing.T) {
 	gated := []*types.Project{{
 		ResolvedSpells: []*spells.Spell{
-			spells.NewSpell("compose", spells.WithTools(map[string]spells.Tool{
+			spells.New("compose", spells.WithTools(map[string]spells.Tool{
 				"docker": {Ready: spells.Command{Bin: "magus-doctor-no-such-bin", Args: []string{"info"}}},
 				"plain":  {},
 			})),
@@ -77,7 +77,7 @@ func TestCheckReadinessProbes(t *testing.T) {
 		}
 		up := []*types.Project{{
 			ResolvedSpells: []*spells.Spell{
-				spells.NewSpell("compose", spells.WithTools(map[string]spells.Tool{
+				spells.New("compose", spells.WithTools(map[string]spells.Tool{
 					"docker": {Ready: spells.Command{Bin: bin}},
 				})),
 			},

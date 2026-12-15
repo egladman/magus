@@ -11,7 +11,7 @@ export fun bindingsGenerateDiagram() > result\Result::<diagram\Diagram> {
         final godecl = magus\graph().dir("internal/generate/godecl");
         final cfgen = magus\graph().dir("libs/clikit/generate");
         final buzzgen = magus\graph().dir("libs/gopherbuzz/buzzgen");
-        final gen = magus\graph().dir("internal/interp/bindings/gen");
+        final gen = magus\graph().dir("internal/interp/bindings/gen/bridge");
         final bindings = magus\graph().dir("internal/interp/bindings");
         final config = magus\graph().dir("internal/config");
         return result\ok::<diagram\Diagram>(diagram\of("bindings-generate",

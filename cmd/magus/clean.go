@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"os"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/interactive"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/types"
@@ -42,9 +42,9 @@ Use --cache to also drop the magus cache entries, forcing a full rebuild.
 //
 // Pass --dry-run (the global flag) to preview without deleting.
 func cleanCommand(ctx context.Context, root string, args []string) error {
-	var cf *flaggen.CleanFlags
+	var cf *flags.CleanFlags
 	projectArgs, err := commandParse("clean", args, func(fs *flag.FlagSet) {
-		cf = flaggen.BindClean(fs)
+		cf = flags.BindClean(fs)
 		fs.Usage = func() { cleanUsage(fs) }
 	})
 	if err != nil {

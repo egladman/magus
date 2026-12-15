@@ -4317,9 +4317,9 @@ func (s *workerCheckReadsSuite) TestABuildWithNoWorkspaceRuleIsRefused() {
 // declares testScope, and runs lint and a test target invoking go-test in its ci chain.
 func moduleWorkspace(t *testing.T) Dependencies {
 	t.Helper()
-	goSpell := spells.NewSpell("go", spells.WithTargets("go-test", "go-fmt"), spells.WithOps(map[string]spells.Op{
+	goSpell := spells.New("go", spells.WithTargets("go-test", "go-fmt"), spells.Options{Operations: map[string]spells.Op{
 		"go-test": {Command: spells.Command{TestScope: []string{"./{dir}"}}}, "go-fmt": {},
-	}), spells.WithLanguageExtensions([]string{".go"}))
+	}}, spells.WithLanguageExtensions([]string{".go"}))
 	module := func(path string) *types.Project {
 		return &types.Project{
 			Path: path, ResolvedSpells: []*spells.Spell{goSpell}, MagusfileTargets: []string{"ci", "lint", "test", "format"},

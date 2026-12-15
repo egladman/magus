@@ -850,12 +850,9 @@ func TestParseGuardCommandsUnparsable(t *testing.T) {
 func TestRawToolGuardFollowsSpellCatalog(t *testing.T) {
 	spellName := register.Spell(t, "guard-catalog-test",
 		spells.WithTargets("verify"),
-		spells.WithCommandRenderer(func(target string, _ []string) (string, []string, bool, error) {
-			if target != "verify" {
-				return "", nil, false, nil
-			}
-			return "catalog-tool", []string{"verify"}, true, nil
-		}),
+		spells.Options{Operations: map[string]spells.Op{
+			"verify": {Command: spells.Command{Bin: "catalog-tool", Args: []string{"verify"}}},
+		}},
 	)
 
 	match, ok := rawToolMatch(strict(testDependencies()), hint.Invocation{Name: "catalog-tool", Args: []string{"verify", "./..."}})
@@ -870,15 +867,10 @@ func TestRawToolGuardFollowsSpellCatalog(t *testing.T) {
 func TestRawToolGuardPicksTheClosestOpOfASharedSubcommand(t *testing.T) {
 	spellName := register.Spell(t, "guard-shared-subcommand-test",
 		spells.WithTargets("alpha-fuzz", "beta-test"),
-		spells.WithCommandRenderer(func(target string, _ []string) (string, []string, bool, error) {
-			switch target {
-			case "alpha-fuzz":
-				return "shared-tool", []string{"test", "-run", "^$"}, true, nil
-			case "beta-test":
-				return "shared-tool", []string{"test", "./..."}, true, nil
-			}
-			return "", nil, false, nil
-		}),
+		spells.Options{Operations: map[string]spells.Op{
+			"alpha-fuzz": {Command: spells.Command{Bin: "shared-tool", Args: []string{"test", "-run", "^$"}}},
+			"beta-test":  {Command: spells.Command{Bin: "shared-tool", Args: []string{"test", "./..."}}},
+		}},
 	)
 
 	match, ok := rawToolMatch(strict(testDependencies()), hint.Invocation{Name: "shared-tool", Args: []string{"test", "./...", "-run", "TestFocused"}})

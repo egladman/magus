@@ -6,7 +6,6 @@ import (
 	_ "embed"
 	"fmt"
 	"io/fs"
-	"path"
 	"slices"
 
 	"github.com/egladman/magus/internal/guard/builtin"
@@ -59,8 +58,8 @@ func shippedSpells(tree fs.FS) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		if !d.IsDir() && path.Base(p) == "spell.buzz" {
-			out = append(out, "spell "+path.Dir(p))
+		if dir, ok := spells.EntryDir(p); ok && !d.IsDir() {
+			out = append(out, "spell "+dir)
 		}
 		return nil
 	})

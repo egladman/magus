@@ -17,8 +17,8 @@ import (
 // reader nothing while hiding the toolchain they wanted.
 func TestAttachSpellSkipsInternalForThePrimarySlot(t *testing.T) {
 	t.Parallel()
-	internal := spells.NewSpell("magusfile", spells.WithInternal())
-	toolchain := spells.NewSpell("go")
+	internal := spells.New("magusfile", spells.WithInternal())
+	toolchain := spells.New("go")
 
 	p := &Project{}
 	p.AttachSpell(internal)
@@ -41,7 +41,7 @@ func TestAttachSpellSkipsInternalForThePrimarySlot(t *testing.T) {
 func TestAttachSpellLeavesNoPrimaryWhenOnlyInternal(t *testing.T) {
 	t.Parallel()
 	p := &Project{}
-	p.AttachSpell(spells.NewSpell("magusfile", spells.WithInternal()))
+	p.AttachSpell(spells.New("magusfile", spells.WithInternal()))
 	assert.Empty(t, p.Spell)
 	assert.Equal(t, []string{"magusfile"}, p.Spells)
 }
@@ -211,8 +211,8 @@ func TestDeclaredGlobsAndAllOutputsKeepAnExclusionWithItsDeclaration(t *testing.
 }
 
 func TestProject_AttachSpell(t *testing.T) {
-	goSpell := spells.NewSpell("go",
-		spells.WithSources("**/*.go"),
+	goSpell := spells.New("go",
+		spells.Options{Sources: []string{"**/*.go"}},
 		spells.WithOutputs("bin/**"),
 	)
 
@@ -230,8 +230,8 @@ func TestProject_AttachSpell(t *testing.T) {
 	}, p)
 
 	// Attaching a second spell must NOT overwrite the primary Spell field.
-	pySpell := spells.NewSpell("python",
-		spells.WithSources("**/*.py"),
+	pySpell := spells.New("python",
+		spells.Options{Sources: []string{"**/*.py"}},
 		spells.WithOutputs("dist/**"),
 	)
 	p.AttachSpell(pySpell)

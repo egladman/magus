@@ -17,7 +17,7 @@ import (
 	"github.com/egladman/magus/types"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 )
 
 // jobEvidenceEnv is what internal/job/evidence asks of the command line.
@@ -73,9 +73,9 @@ func jobObserver(root string, graphIn func(tree string) *evidence.Graph) jobs.Ob
 // jobGraphCommand is `magus job graph`: the live plan as diagrams that fit
 // magus/diagram's budgets. -o svg writes them and prints each path.
 func jobGraphCommand(ctx context.Context, root string, args []string) error {
-	var gf *flaggen.JobGraphFlags
+	var gf *flags.JobGraphFlags
 	pos, err := commandParse("job graph", args, func(fs *flag.FlagSet) {
-		gf = flaggen.BindJobGraph(fs)
+		gf = flags.BindJobGraph(fs)
 		fs.Usage = func() { commands.WriteJobGraphUsage(os.Stderr, func() { printOwnDefaults(fs) }) }
 	})
 	if err != nil {

@@ -18,7 +18,7 @@ import (
 // nowhere: a test hands it straight to the adapter under test.
 func buzzProvider(t *testing.T, src string) *spells.Spell {
 	t.Helper()
-	return spells.NewSpell("test-provider", spells.WithFuncSource(`import "magus/spell";
+	return spells.New("test-provider", spells.WithFuncSource(`import "magus/spell";
 `+src))
 }
 

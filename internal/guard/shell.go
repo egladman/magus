@@ -15,11 +15,11 @@ import (
 	"strings"
 	"sync"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/config"
-	configgen "github.com/egladman/magus/internal/config/gen"
+	"github.com/egladman/magus/internal/config/gen/env"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
@@ -258,10 +258,10 @@ type runStage struct {
 // never reads its value as a project.
 var runStageFlags = sync.OnceValue(func() map[string]*flag.FlagSet {
 	run := flag.NewFlagSet("run", flag.ContinueOnError)
-	flaggen.BindRun(run)
-	run.String(flaggen.FlagRunSkip, "", "")
+	flags.BindRun(run)
+	run.String(flags.FlagRunSkip, "", "")
 	affected := flag.NewFlagSet("affected", flag.ContinueOnError)
-	flaggen.BindAffected(affected)
+	flags.BindAffected(affected)
 	return map[string]*flag.FlagSet{"run": run, "affected": affected}
 })
 
@@ -417,7 +417,7 @@ func (ch *runChain) breakWith(why string) {
 // pipeStdioFlags change what a stage reads from stdin or writes to stdout, or stop it
 // taking the project locks a pipe orders stages by.
 var pipeStdioFlags = []string{
-	flaggen.FlagRunStdin, flaggen.FlagRunStep, flaggen.FlagRunDetach, flaggen.FlagRunGraph,
+	flags.FlagRunStdin, flags.FlagRunStep, flags.FlagRunDetach, flags.FlagRunGraph,
 	"plan", "impact", "explain", "bisect", "dry-run", "h", "help",
 }
 
@@ -692,7 +692,7 @@ func authoringInvocation(call hint.Invocation, dynamic bool) bool {
 }
 
 func namesRename(args []string) bool {
-	return magusFlag(args, flaggen.FlagRefsRename)
+	return magusFlag(args, flags.FlagRefsRename)
 }
 
 // buzzGradedWriterRe finds the fs members std/fs.go asks the edit judge about.
@@ -1379,7 +1379,7 @@ func trimmableMagus(cmds []hint.Invocation) bool {
 		if magusInvokes(one, "query", "output") {
 			continue
 		}
-		if magusInvokes(one, "refs") && magusFlag(c.Args, flaggen.FlagRefsText) {
+		if magusInvokes(one, "refs") && magusFlag(c.Args, flags.FlagRefsText) {
 			continue
 		}
 		if magusHelpRequest(c.Args) {
@@ -2729,7 +2729,7 @@ func workspaceCacheDir(ctx context.Context, root string) string {
 	}
 	cfg, err := config.LoadWorkspaceOnly(root)
 	cfg, err = skipUnknownKeys(ctx, cfg, err)
-	if err != nil || configgen.ApplyEnv(&cfg, os.Getenv) != nil {
+	if err != nil || env.ApplyEnv(&cfg, os.Getenv) != nil {
 		return ""
 	}
 	return config.CacheDir(root, cfg)

@@ -21,9 +21,9 @@ func init() {
 	// magusfile.tl and magusfiles/*.tl during project discovery in these tests.
 	// The real "magusfile" spell lives in internal/interp and can't be imported
 	// here (cycle).
-	DefaultSpellRegistry().RegisterSpell(spells.NewSpell(
+	DefaultSpellRegistry().RegisterSpell(spells.New(
 		"magusfile",
-		spells.WithSources("magusfile.tl"),
+		spells.Options{Sources: []string{"magusfile.tl"}},
 		spells.WithDeclarationFiles("magusfile.tl"),
 		spells.WithDeclarationDirGlobs("magusfiles/*.tl"),
 	))

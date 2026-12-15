@@ -16,7 +16,7 @@ import (
 	"github.com/egladman/magus/internal/hostmodules"
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/interp/bindings/ffi"
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/interp/bindings/gen/decode"
 	"github.com/egladman/magus/internal/spell"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
@@ -100,7 +100,7 @@ func TestRegisterModulesWithModules(t *testing.T) {
 	sess := buzz.NewSession(ctx, buzz.WithEmbedded())
 	t.Cleanup(func() { _ = sess.Close() })
 
-	modules := bindgen.Modules.With("json", ffi.Registration{
+	modules := bridge.Modules.With("json", ffi.Registration{
 		Register: func(context.Context, *buzz.Session) vm.Value {
 			m := vm.NewMap()
 			m.MapSet("mocked", vm.StringValue("json"))
@@ -278,7 +278,7 @@ func TestMagusModulesSharesDescribeCore(t *testing.T) {
 	require.NotEmpty(t, core)
 
 	// What a magusfile sees from magus.modules(): the same core, marshalled.
-	got, ok := ffi.ValueToAny(ffi.ObjectSlice(core, bindgen.ObjectModuleEntry)).([]any)
+	got, ok := ffi.ValueToAny(ffi.ObjectSlice(core, bridge.ObjectModuleEntry)).([]any)
 	require.True(t, ok)
 	require.Len(t, got, len(core))
 	for i, m := range core {
@@ -1565,15 +1565,15 @@ func TestMirrorFieldsMatchEncoder(t *testing.T) {
 		object  string
 		encoded vm.Value
 	}{
-		{"Tag", bindgen.ObjectVCSTag(types.VCSTag{})},
-		{"Affected", bindgen.ObjectAffectedResult(types.AffectedResult{})},
-		{"ProjectGraph", bindgen.ObjectProjectGraph(types.ProjectGraph{})},
-		{"Projects", bindgen.ObjectProjectsOutput(types.ProjectsOutput{})},
-		{"ProjectEntry", bindgen.ObjectProjectEntry(types.ProjectEntry{})},
-		{"Module", bindgen.ObjectModuleEntry(types.ModuleEntry{})},
-		{"ModuleFieldEntry", bindgen.ObjectModuleFieldEntry(types.ModuleFieldEntry{})},
-		{"ModuleMethodEntry", bindgen.ObjectModuleMethodEntry(types.ModuleMethodEntry{})},
-		{"ExecResult", bindgen.ObjectExecResult(types.ExecResult{})},
+		{"Tag", bridge.ObjectVCSTag(types.VCSTag{})},
+		{"Affected", bridge.ObjectAffectedResult(types.AffectedResult{})},
+		{"ProjectGraph", bridge.ObjectProjectGraph(types.ProjectGraph{})},
+		{"Projects", bridge.ObjectProjectsOutput(types.ProjectsOutput{})},
+		{"ProjectEntry", bridge.ObjectProjectEntry(types.ProjectEntry{})},
+		{"Module", bridge.ObjectModuleEntry(types.ModuleEntry{})},
+		{"ModuleFieldEntry", bridge.ObjectModuleFieldEntry(types.ModuleFieldEntry{})},
+		{"ModuleMethodEntry", bridge.ObjectModuleMethodEntry(types.ModuleMethodEntry{})},
+		{"ExecResult", bridge.ObjectExecResult(types.ExecResult{})},
 	} {
 		t.Run(tc.object, func(t *testing.T) {
 			t.Parallel()
@@ -1616,7 +1616,7 @@ func assertMirrorReadsField(t *testing.T, object, field string) {
 func TestEveryEncodedTypeIsMirrored(t *testing.T) {
 	t.Parallel()
 	encoded := map[string]bool{}
-	for _, bt := range bindgen.RuntimeBoundaryTypes {
+	for _, bt := range bridge.RuntimeBoundaryTypes {
 		encoded[reflect.TypeOf(bt.Zero).Name()] = true
 	}
 	owners := []any{

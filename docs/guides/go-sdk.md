@@ -108,9 +108,9 @@ func registerCopySpell(name string, runs *int) (unregister func()) {
         }
         return copied, nil
     }
-    project.DefaultSpellRegistry().RegisterSpell(spells.NewSpell(name,
+    project.DefaultSpellRegistry().RegisterSpell(spells.New(name,
         spells.WithTargets("build"),
-        spells.WithSources("*.txt"),
+        spells.Options{Sources: []string{"*.txt"}},
         spells.WithOutputs("out/**"),
         spells.WithInvoker(build),
     ))
@@ -298,7 +298,7 @@ func Example_readAFailedTarget() {
     check := func(context.Context, spells.InvokeRequest) (any, error) {
         return nil, acme.Errorf(acmeSchemaOutside, "query touches a table outside the schema")
     }
-    project.DefaultSpellRegistry().RegisterSpell(spells.NewSpell("guide-check",
+    project.DefaultSpellRegistry().RegisterSpell(spells.New("guide-check",
         spells.WithTargets("check"),
         spells.WithInvoker(check),
     ))

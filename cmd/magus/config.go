@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/auth"
 	"github.com/egladman/magus/internal/ci"
 	"github.com/egladman/magus/internal/ci/forecast"
@@ -135,7 +135,7 @@ func printConfigText(cfg config.Config) {
 func runConfigSet(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("config set", flag.ContinueOnError)
 	bindDisplayFlags(fs)
-	sf := flaggen.BindConfigSet(fs)
+	sf := flags.BindConfigSet(fs)
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: magus config set key=<key>,value=<value> [flags]")
 		fmt.Fprintln(os.Stderr, "")
@@ -287,7 +287,7 @@ func configMCPConnector(args []string) error {
 func configMCPConnectorCreate(args []string) error {
 	fs := flag.NewFlagSet("config mcp connector create", flag.ContinueOnError)
 	bindDisplayFlags(fs)
-	cf := flaggen.BindConfigMCPConnectorCreate(fs)
+	cf := flags.BindConfigMCPConnectorCreate(fs)
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: magus config mcp connector create [--name <n>] [--expires <dur>]")
 		fmt.Fprintln(os.Stderr, "")
@@ -536,7 +536,7 @@ func configHistoryCommand(ctx context.Context, _ string, cfg config.Config, args
 func runHistoryPassed(ctx context.Context, cfg config.Config, args []string) error {
 	fs := flag.NewFlagSet("config history passed", flag.ContinueOnError)
 	bindDisplayFlags(fs)
-	hf := flaggen.BindConfigHistoryPassed(fs, flaggen.ConfigHistoryPassedDefaults{
+	hf := flags.BindConfigHistoryPassed(fs, flags.ConfigHistoryPassedDefaults{
 		History: cfg.HistoryPath,
 		Status:  string(forecast.RunPassed),
 	})
@@ -608,7 +608,7 @@ func runHistoryPassed(ctx context.Context, cfg config.Config, args []string) err
 func runHistoryImport(ctx context.Context, cfg config.Config, args []string) error {
 	fs := flag.NewFlagSet("config history import", flag.ContinueOnError)
 	bindDisplayFlags(fs)
-	imf := flaggen.BindConfigHistoryImport(fs, flaggen.ConfigHistoryImportDefaults{History: cfg.HistoryPath})
+	imf := flags.BindConfigHistoryImport(fs, flags.ConfigHistoryImportDefaults{History: cfg.HistoryPath})
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: magus config history import [--history <path>] <history.jsonl>...")
 		fmt.Fprintln(os.Stderr, "")
@@ -792,7 +792,7 @@ func configToken(args []string) error {
 func configTokenGenerate(args []string) error {
 	fs := flag.NewFlagSet("config token generate", flag.ContinueOnError)
 	bindDisplayFlags(fs)
-	gf := flaggen.BindConfigTokenGenerate(fs)
+	gf := flags.BindConfigTokenGenerate(fs)
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: magus config token generate [--force]")
 		fmt.Fprintln(os.Stderr, "")
@@ -1024,7 +1024,7 @@ func configConsoleToken(args []string) error {
 func configConsoleTokenCreate(args []string) error {
 	fs := flag.NewFlagSet("config console token create", flag.ContinueOnError)
 	bindDisplayFlags(fs)
-	cf := flaggen.BindConfigConsoleTokenCreate(fs)
+	cf := flags.BindConfigConsoleTokenCreate(fs)
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: magus config console token create [--name <n>] [--expires <dur>] [--viewer]")
 		fmt.Fprintln(os.Stderr, "")

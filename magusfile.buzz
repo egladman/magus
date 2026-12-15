@@ -1190,12 +1190,11 @@ export fun git_hooks_remove(ctx: magus\Context, args: [str]) > void !> any {
 export fun types_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(termkit_bindings_generate);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".buzzgen.yaml"]);
-    ctx.writesFiles(["internal/interp/bindings/gen/boundary_list.go",
-        "internal/interp/bindings/gen/boundary_objects.go",
-        "internal/interp/bindings/gen/boundary_ops.go",
+    ctx.writesFiles(["internal/interp/bindings/gen/bridge/boundary_list.go",
+        "internal/interp/bindings/gen/bridge/boundary_objects.go",
+        "internal/interp/bindings/gen/bridge/boundary_ops.go",
         "internal/interp/bindings/gen/providerops/providerops.go",
         "internal/interp/bindings/gen/decode/decode.go",
-        "internal/interp/bindings/gen/inbound_list_test.go",
         "internal/interp/bindings/gen/decode/contract.go",
         "internal/queue/provider/gen/types/*.buzz"]);
     _ = proc\exec("go", ["generate", "./cmd/magus-utils"]);
@@ -1205,7 +1204,8 @@ export fun types_generate(ctx: magus\Context, args: [str]) > void !> any {
 }
 
 export fun emit_template_generate(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.readsFiles(["cmd/magus-template/*.go", "template/*.go", "types/**/*.go", "spells/*.go",
+    ctx.needs(spells_generate);
+    ctx.readsFiles(["cmd/magus-template/*.go", "template/*.go", "types/**/*.go", "spells/*.go", "spells/gen/catalog/*.go", "libs/text/identifier/*.go",
         "libs/clikit/command/*.go", "libs/clikit/exit/*.go", "libs/clikit/go.mod", "libs/clikit/go.sum",
         "libs/apiversion/*.go", "libs/codec/*.go", "libs/codec/json/*.go", "libs/codec/json/lines/*.go",
         "libs/codec/json/patch/*.go", "libs/diagnostics/*.go", "libs/safetyscissors/**/*.go",
@@ -1216,7 +1216,7 @@ export fun emit_template_generate(ctx: magus\Context, args: [str]) > void !> any
 }
 
 export fun termkit_bindings_generate(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.writesFiles(["std/termkit/gen/**/*.go"]);
+    ctx.writesFiles(["std/termkit/gen/*/*.go"]);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum"]);
     _ = proc\exec("go", ["run", "./cmd/magus-libmodules", "-dir", "libs/termkit",
         "-outdir", "std/termkit/gen", "-import", "github.com/egladman/magus/std/termkit/gen"]);
@@ -1229,13 +1229,13 @@ export fun buzz_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum",
         "internal/spell/gen/types/*.buzz",
         "internal/spell/gen/decls/**/*.buzz", "internal/jobs/gen/*.json"]);
-    ctx.writesFiles(["internal/interp/bindings/gen/*.go",
-        "!internal/interp/bindings/gen/*_test.go",
-        "!internal/interp/bindings/gen/boundary_*.go"]);
+    ctx.writesFiles(["internal/interp/bindings/gen/bridge/*.go",
+        "!internal/interp/bindings/gen/bridge/*_test.go",
+        "!internal/interp/bindings/gen/bridge/boundary_*.go"]);
     _ = proc\exec("go", ["run", "./cmd/magus-utils", "bindings", "-all",
-        "-outdir", "internal/interp/bindings/gen", "-pkg", "bindgen"]);
+        "-outdir", "internal/interp/bindings/gen/bridge", "-pkg", "bridge"]);
     _ = proc\exec("go", ["run", "./cmd/magus-utils", "moduleset",
-        "-outdir", "internal/interp/bindings/gen", "-pkg", "bindgen"]);
+        "-outdir", "internal/interp/bindings/gen/bridge", "-pkg", "bridge"]);
 }
 
 // Regenerates the magusfile API lock through TestMagusAPILocked and the std method-name
@@ -1275,15 +1275,15 @@ export fun job_generate(ctx: magus\Context, args: [str]) > void !> any {
 // per-module host declarations (internal/spell/gen/decls).
 export fun spells_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(types_generate);
-    ctx.readsFiles(["spells/**/*.go", "spells/**/*.buzz", "!spells/**/gen/**", "libs/gopherbuzz/buzzgen/*.go"]);
-    ctx.writesFiles(["spells/gen/catalog.go", "spells/json/gen/json.buzz", "spells/toml/gen/toml.buzz", "spells/yaml/gen/yaml.buzz",
+    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", "spells/**/*.buzz"]);
+    ctx.writesFiles(["spells/gen/catalog/catalog.go", "spells/json/gen/json.buzz", "spells/toml/gen/toml.buzz", "spells/yaml/gen/yaml.buzz",
                      "internal/spell/gen/types/*.buzz",
                      "internal/spell/gen/decls/**/*.buzz"]);
     _ = proc\exec("go", ["run", "./cmd/magus-utils", "types",
         "-from", "internal/spell/builtins.go",
         "-from", "internal/spell/target.go",
         "-from", "internal/spell/host_types.go"]);
-    _ = proc\exec("go", ["run", "./spells/internal/generate"]);
+    _ = proc\exec("go", ["run", "./cmd/magus-spellgen"]);
     _ = proc\exec("go", ["run", "./cmd/magus-utils", "moduledecls", "-outdir", "internal/spell/gen/decls"]);
 }
 
@@ -1297,7 +1297,7 @@ export fun mocks_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".mockery.yaml",
         "hack/dev/modules/mockassert.buzz", "internal/spell/gen/types/*.buzz",
         "internal/spell/gen/decls/**/*.buzz", "internal/jobs/gen/*.json",
-        "internal/interp/bindings/gen/*.go", "internal/config/gen/*.go"]);
+        "internal/interp/bindings/gen/bridge/*.go", "internal/config/gen/env/*.go"]);
     ctx.writesFiles(["**/gen/*test/*.go", "**/mocks_test.go"]);
     _ = proc\exec("go", ["tool", "mockery"]);
     // mockery emits no interface assertions, so a stale mock would still compile.
@@ -1384,7 +1384,7 @@ export fun config_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum",
         "internal/spell/gen/types/*.buzz",
         "internal/spell/gen/decls/**/*.buzz", "internal/jobs/gen/*.json"]);
-    ctx.writesFiles(["cmd/magus/gen/*.go", "internal/config/gen/settings/*.go", "internal/config/gen/*.go",
+    ctx.writesFiles(["cmd/magus/gen/flags/*.go", "internal/config/gen/settings/*.go", "internal/config/gen/env/*.go",
                 "cmd/magus/completions/*"]);
     _ = proc\exec("go", ["generate", "./cmd/magus/..."]);
 }

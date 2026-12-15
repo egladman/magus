@@ -11,7 +11,7 @@ import (
 	"github.com/egladman/magus/internal/agent/model"
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/interp/bindings/ffi"
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/parsecache"
 	"github.com/egladman/magus/internal/workspace"
@@ -445,7 +445,7 @@ func callModelTierMatrix(ctx context.Context, sess *buzz.Session, set *tier.Set,
 			choice, err = nil, fmt.Errorf("%s: the matrix faulted the interpreter: %v", modelTierMember, r)
 		}
 	}()
-	reqValue := bindgen.ObjectModelTierRequest(req, ffi.SessionEnums(ctx, sess, "magus"))
+	reqValue := bridge.ObjectModelTierRequest(req, ffi.SessionEnums(ctx, sess, "magus"))
 	rv, err := sess.CallValue(ctx, choose, []vm.Value{reqValue})
 	if err != nil {
 		return nil, fmt.Errorf("%s: the matrix raised: %w", modelTierMember, err)

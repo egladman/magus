@@ -1818,7 +1818,7 @@ func projectWith(path string, bounds map[string]spells.VersionBounds, sp *spells
 }
 
 func tsSpell(tool string, supported spells.VersionBounds) *spells.Spell {
-	return spells.NewSpell("typescript", spells.WithTools(map[string]spells.Tool{
+	return spells.New("typescript", spells.WithTools(map[string]spells.Tool{
 		tool: {Probe: spells.Command{Bin: tool, Args: []string{"--version"}}, Supported: supported},
 	}))
 }
@@ -1837,7 +1837,7 @@ func TestToolWindowFailsWithoutAnyOpDispatch(t *testing.T) {
 // The spell's requirement and the project's policy intersect, narrower winning, so a
 // version inside one but outside the other still fails.
 func TestToolWindowIntersectsSpellAndProject(t *testing.T) {
-	p := projectWith(".", map[string]spells.VersionBounds{"go": {Min: "1.26"}}, spells.NewSpell("go", spells.WithTools(map[string]spells.Tool{
+	p := projectWith(".", map[string]spells.VersionBounds{"go": {Min: "1.26"}}, spells.New("go", spells.WithTools(map[string]spells.Tool{
 		"go": {Probe: spells.Command{Bin: "go"}, Supported: spells.VersionBounds{Min: "1.21"}},
 	})))
 	// 1.24 satisfies the spell's 1.21 floor but not the project's 1.26 one.
@@ -1906,7 +1906,7 @@ func TestToolWindowIgnoresUnconstrainedTools(t *testing.T) {
 // real probeTools path without forking anything. The counter is what proves each probe runs once,
 // which is the only reason probeTools threads two outputs out of one pass.
 func probedSpell(name, tool string, key spells.VersionKey, out func(dir string) (string, error), calls *int) *spells.Spell {
-	return spells.NewSpell(name,
+	return spells.New(name,
 		spells.WithTools(map[string]spells.Tool{
 			tool: {Probe: spells.Command{Bin: tool, Args: []string{"--version"}}, Key: key},
 		}),
@@ -1926,7 +1926,7 @@ func probedSpell(name, tool string, key spells.VersionKey, out func(dir string) 
 // date, so every release of that database invalidated every build, test and lint entry in
 // every Go project. Nothing else in this file fails if the line goes.
 func TestProbeToolsLeavesAnObservationOnlyToolOutOfTheVersionKey(t *testing.T) {
-	sp := spells.NewSpell("go", spells.WithTools(map[string]spells.Tool{
+	sp := spells.New("go", spells.WithTools(map[string]spells.Tool{
 		"govulncheck": {Observe: spells.Command{Bin: "govulncheck", Args: []string{"-version"}}},
 	}))
 	p := &types.Project{Path: ".", Dir: "/tmp/root", ResolvedSpells: []*spells.Spell{sp}}
@@ -2043,7 +2043,7 @@ func TestProbeToolsRunsOnceAcrossProjectsSharingADir(t *testing.T) {
 // stay out of the gate: the author typed it to invalidate a cache, and it is not a reading
 // of anything installed.
 func TestProbeToolsDoesNotGateOnADeclaredConstant(t *testing.T) {
-	sp := spells.NewSpell("typescript", spells.WithTools(map[string]spells.Tool{
+	sp := spells.New("typescript", spells.WithTools(map[string]spells.Tool{
 		"node": {Key: spells.VersionKey{Const: "pinned-1"}},
 	}))
 	p := &types.Project{Path: "console", Dir: "/tmp/console", ResolvedSpells: []*spells.Spell{sp}}
@@ -2512,10 +2512,10 @@ func TestUndeclaredScopeEvent(t *testing.T) {
 // project's whole cache on a clock: only the targets that actually drive the binary may
 // carry it.
 func TestObservationsForTarget(t *testing.T) {
-	sp := spells.NewSpell("docker", spells.WithOps(map[string]spells.Op{
+	sp := spells.New("docker", spells.Options{Operations: map[string]spells.Op{
 		"trivy-image":  {Command: spells.Command{Bin: "trivy", Args: []string{"image", "--skip-db-update"}}},
 		"docker-build": {Command: spells.Command{Bin: "docker", Args: []string{"build"}}},
-	}))
+	}})
 	p := &types.Project{
 		Path:           ".",
 		ResolvedSpells: []*spells.Spell{sp},
@@ -2556,7 +2556,7 @@ func TestApplyRunKeyingCarriesObservations(t *testing.T) {
 // no caller that mints the indexer's key can forget to: the run, `describe target --cache`
 // and the freshness probe all hand it the project's versions as they would any target's.
 func TestApplyRunKeyingDropsToolVersionsForAnIndexerOp(t *testing.T) {
-	sp := spells.NewSpell("buzz", spells.WithSymbolIndexer(&spells.SymbolIndexer{
+	sp := spells.New("buzz", spells.WithSymbolIndexer(&spells.SymbolIndexer{
 		Format: spells.SymbolFormatSCIP, Op: "scip-buzz", Command: spells.Command{Bin: "scip-buzz"},
 	}))
 	p := &types.Project{Path: ".", ResolvedSpells: []*spells.Spell{sp}}
@@ -2574,7 +2574,7 @@ func TestApplyRunKeyingDropsToolVersionsForAnIndexerOp(t *testing.T) {
 // An external SCIP indexer the workspace has not opted in is no index at all: its op keys
 // like any other target, so nothing builds, keys or reports it.
 func (s *magusSuite) TestAnIndexerNotOptedInIsAnOrdinaryOp() {
-	sp := spells.NewSpell("typescript", spells.WithSymbolIndexer(&spells.SymbolIndexer{
+	sp := spells.New("typescript", spells.WithSymbolIndexer(&spells.SymbolIndexer{
 		Format: spells.SymbolFormatSCIP, Command: spells.Command{Bin: "scip-typescript"},
 	}))
 	p := &types.Project{Path: ".", ResolvedSpells: []*spells.Spell{sp}}
@@ -2592,10 +2592,10 @@ func (s *magusSuite) TestAnIndexerNotOptedInIsAnOrdinaryOp() {
 // body to extract from at all: what a plain `magus run go-vet` and the `go::go-vet`
 // spell filter both do.
 func TestTargetDrivenEnvKeys(t *testing.T) {
-	sp := spells.NewSpell("go", spells.WithOps(map[string]spells.Op{
+	sp := spells.New("go", spells.Options{Operations: map[string]spells.Op{
 		"go-vet":   {Command: spells.Command{Bin: "go", Args: []string{"vet"}, EnvKeys: []string{"GOOS", "GOARCH"}}},
 		"go-clean": {Command: spells.Command{Bin: "go", Args: []string{"clean"}}},
-	}))
+	}})
 	p := &types.Project{
 		Path:           ".",
 		ResolvedSpells: []*spells.Spell{sp},
@@ -2622,9 +2622,9 @@ func TestTargetDrivenEnvKeys(t *testing.T) {
 // plain `magus run go::go-vet` shared one cache entry and a failure from one replayed onto
 // the other.
 func TestComputeTargetKeyFoldsOpDeclaredEnvKeys(t *testing.T) {
-	spellName := register.Spell(t, "zzz-platform-spell", spells.WithOps(map[string]spells.Op{
+	spellName := register.Spell(t, "zzz-platform-spell", spells.Options{Operations: map[string]spells.Op{
 		"build": {Command: spells.Command{Bin: "true", EnvKeys: []string{"GOOS"}}},
-	}), spells.WithTargets("build"))
+	}}, spells.WithTargets("build"))
 
 	w := testkit.NewWorkspace(t)
 	w.Magusfile("")
@@ -2863,7 +2863,7 @@ func TestOutputGlobsByRootStopsAtNestedProjects(t *testing.T) {
 // the cache step's collector, which the session record reads, though the collector the
 // outcome reads sits between them.
 func TestInvokeSpellHandsItsCostToTheStep(t *testing.T) {
-	s := spells.NewSpell("zzz-cost-hand-over", spells.WithTargets("spent"),
+	s := spells.New("zzz-cost-hand-over", spells.WithTargets("spent"),
 		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
 			types.RecordPeakRSS(ctx, 4096)
 			types.RecordCPUMs(ctx, 700)
@@ -3017,7 +3017,7 @@ func (s *attemptEvaluationSuite) TestARetryGetsItsOwnEvaluation() {
 
 func (s *attemptEvaluationSuite) invokeOnce(ctx context.Context) {
 	s.T().Helper()
-	sp := spells.NewSpell("zzz-attempt-evaluation-site", spells.WithTargets("work"),
+	sp := spells.New("zzz-attempt-evaluation-site", spells.WithTargets("work"),
 		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
 			s.recordHolder(ctx)
 			return nil, nil

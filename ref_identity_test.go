@@ -30,7 +30,7 @@ func newIdentityWorkspace(t *testing.T, defaultCharms ...string) *Magus {
 	t.Helper()
 	// An op with no Bin computes its argv in the VM, so it reads every charm.
 	spellName := register.Spell(t, "zzz-identify-spell", spells.WithTargets("build"),
-		spells.WithOps(map[string]spells.Op{"build": {}}))
+		spells.Options{Operations: map[string]spells.Op{"build": {}}})
 
 	w := testkit.NewWorkspace(t)
 	w.Magusfile("")
@@ -294,7 +294,7 @@ func newIdentitySweepWorkspace(b *testing.B, nProjects, targetsPerProject, files
 		// real spell declares sources relative to the project it binds to.
 		spellName := register.Spell(b, fmt.Sprintf("zzz-bench-identity-spell-%02d", i),
 			spells.WithTargets(targets...),
-			spells.WithSources("**/*.go"),
+			spells.Options{Sources: []string{"**/*.go"}},
 		)
 
 		projDir := filepath.Join(root, projPath)

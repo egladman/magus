@@ -20,7 +20,7 @@ import (
 	"github.com/egladman/magus/libs/apiversion"
 	"github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
-	"github.com/egladman/magus/libs/safetyscissors/job/internal/gen"
+	"github.com/egladman/magus/libs/safetyscissors/job/internal/gen/schema"
 )
 
 // ErrNoID reports a lease with no id. The id is what Update upserts on, so a row without
@@ -935,7 +935,7 @@ type inspectedRow struct {
 func (s *Store) takeHeader(lines []codeclines.Entry, f *Rows, log *jobsLog) ([]inspectedRow, error) {
 	var texts []inspectedRow
 	for _, line := range lines {
-		fields, err := jobgen.Job.Inspect(line.Text)
+		fields, err := schema.Job.Inspect(line.Text)
 		if err != nil {
 			return nil, s.wrap(&codeclines.EntryError{Path: s.path, Line: line.N, Err: err})
 		}
@@ -1407,7 +1407,7 @@ type grantRecord struct {
 
 func (r *grantRecord) UnmarshalJSON(data []byte) error {
 	type plain grantRecord
-	return unmarshalWithSchema(data, (*plain)(r), &jobgen.Grant)
+	return unmarshalWithSchema(data, (*plain)(r), &schema.Grant)
 }
 
 func recordGrant(g Grant) grantRecord {

@@ -360,7 +360,7 @@ func TestSymbolIndexDeclarationsRejectsPathEscape(t *testing.T) {
 // default) for the test's life, and returns how ListSpells would describe it.
 func registerIndexer(t *testing.T, name, language, op, bin string) types.Spell {
 	t.Helper()
-	sp := spellpkg.NewSpell(name, spellpkg.WithLanguage(language),
+	sp := spellpkg.New(name, spellpkg.WithLanguage(language),
 		spellpkg.WithSymbolIndexer(&spellpkg.SymbolIndexer{Format: spellpkg.SymbolFormatSCIP, Op: op, Command: spellpkg.Command{Bin: bin}}))
 	project.DefaultSpellRegistry().RegisterSpell(sp)
 	t.Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell(name) })
@@ -1418,11 +1418,11 @@ func TestBuzzIndexBesideGoIndexOnOneProject(t *testing.T) {
 	// Neither is the built-in go or buzz spell, which the linked engine registers.
 	const goSpell, buzzSpell = "zzz-buzz-beside-go-spell", "zzz-go-beside-buzz-spell"
 	for _, sp := range []*spellpkg.Spell{
-		spellpkg.NewSpell(goSpell, spellpkg.WithLanguage("go"), spellpkg.WithSources("**/*.go"),
+		spellpkg.New(goSpell, spellpkg.WithLanguage("go"), spellpkg.Options{Sources: []string{"**/*.go"}},
 			spellpkg.WithSymbolIndexer(&spellpkg.SymbolIndexer{Format: spellpkg.SymbolFormatSCIP, Command: spellpkg.Command{Bin: "scip-go"}})),
-		spellpkg.NewSpell(buzzSpell, spellpkg.WithLanguage("buzz"), spellpkg.WithSources("**/*.buzz"),
+		spellpkg.New(buzzSpell, spellpkg.WithLanguage("buzz"), spellpkg.Options{Sources: []string{"**/*.buzz"}},
 			spellpkg.WithSymbolIndexer(&spellpkg.SymbolIndexer{Format: spellpkg.SymbolFormatSCIP, Op: "scip-buzz", Command: spellpkg.Command{Bin: "scip-buzz"}}),
-			spellpkg.WithOps(map[string]spellpkg.Op{"scip-buzz": {Kind: spellpkg.OpKindSymbolIndex, Command: spellpkg.Command{Bin: "scip-buzz"}}})),
+			spellpkg.Options{Operations: map[string]spellpkg.Op{"scip-buzz": {Kind: spellpkg.OpKindSymbolIndex, Command: spellpkg.Command{Bin: "scip-buzz"}}}}),
 	} {
 		project.DefaultSpellRegistry().RegisterSpell(sp)
 		t.Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell(sp.Name()) })

@@ -276,7 +276,7 @@ func TestApply_PropagatesOptionError(t *testing.T) {
 
 func TestApply_ResolvesSpellsAndUnionsDeps(t *testing.T) {
 	const spellName = "workspace_apply_test_spell"
-	project.DefaultSpellRegistry().RegisterSpell(spells.NewSpell(
+	project.DefaultSpellRegistry().RegisterSpell(spells.New(
 		spellName,
 		spells.WithDependsOn(func(string) []string { return []string{"shared/lib"} }),
 	))
@@ -313,7 +313,7 @@ func TestApply_UnknownSpellErrorsAndLeavesResolvedNil(t *testing.T) {
 func TestApply_TwoSpellsSupplyingOneVariableIsRefused(t *testing.T) {
 	names := []string{"supplies_root_one", "supplies_root_two"}
 	for _, name := range names {
-		project.DefaultSpellRegistry().RegisterSpell(spells.NewSpell(name,
+		project.DefaultSpellRegistry().RegisterSpell(spells.New(name,
 			spells.WithSuppliedEnv(map[string]spells.Command{"TOOL_ROOT": {Bin: "true"}})))
 		t.Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell(name) })
 	}

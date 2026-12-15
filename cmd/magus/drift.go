@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/changeset"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
@@ -79,9 +79,9 @@ func serverCheckDrift(ctx context.Context, root string, args []string) error {
 // parseCheckDriftArgs reads the worker's flags, the ones [jobs.DriftHook.Argv] writes. With
 // none it is a commit's run, which is what a drift section an older magus installed calls.
 func parseCheckDriftArgs(args []string) (jobs.DriftHook, error) {
-	var f *flaggen.ServerCheckDriftFlags
+	var f *flags.ServerCheckDriftFlags
 	_, err := commandParse("server "+jobs.NameCheckDrift, args, func(fs *flag.FlagSet) {
-		f = flaggen.BindServerCheckDrift(fs)
+		f = flags.BindServerCheckDrift(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "usage: magus server check-drift [--hook <name>] [--remote <name>] [--push <remote>:<local>]...")
 			fmt.Fprintln(os.Stderr, "")

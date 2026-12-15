@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/proc/spawn"
 )
 
@@ -114,7 +114,7 @@ func WithoutDetachFlag(args []string) []string {
 			out = append(out, args[i:]...)
 			break
 		}
-		if key, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "="); strings.HasPrefix(a, "-") && key == flaggen.FlagRunDetach {
+		if key, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "="); strings.HasPrefix(a, "-") && key == flags.FlagRunDetach {
 			continue
 		}
 		out = append(out, a)

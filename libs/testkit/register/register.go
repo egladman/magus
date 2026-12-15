@@ -26,7 +26,7 @@ var seq atomic.Uint64
 func Spell(tb testkit.TB, name string, opts ...spells.Option) string {
 	tb.Helper()
 	unique := fmt.Sprintf("%s-%d", name, seq.Add(1))
-	project.DefaultSpellRegistry().RegisterSpell(spells.NewSpell(unique, opts...))
+	project.DefaultSpellRegistry().RegisterSpell(spells.New(unique, opts...))
 	tb.Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell(unique) })
 	return unique
 }

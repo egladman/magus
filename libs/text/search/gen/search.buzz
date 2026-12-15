@@ -91,17 +91,15 @@ final disjunction: int = 7;
 
 final blockSize: int = 32;
 
-fun space(c: int) > bool {
-    return (((c == 32) or (c == 9)) or (c == 10)) or (c == 13);
-}
+fun space(c: int) > bool { return c == 32 or c == 9 or c == 10 or c == 13; }
 
 fun fieldEnd(raw: str, start: int) > int {
     for (var i: int = start; i < raw.len(); i = i + 1) {
         final c: int = raw.byte(i);
-        if ((c == 58) and (i > start)) {
+        if (c == 58 and i > start) {
             return i;
         }
-        if (!(((((((c >= 97) and (c <= 122)) or ((c >= 65) and (c <= 90))) or ((c >= 48) and (c <= 57))) or (c == 46)) or (c == 95)) or (c == 45))) {
+        if (!(c >= 97 and c <= 122 or c >= 65 and c <= 90 or c >= 48 and c <= 57 or c == 46 or c == 95 or c == 45)) {
             break;
         }
     }
@@ -109,18 +107,18 @@ fun fieldEnd(raw: str, start: int) > int {
 }
 
 fun scan(raw: str, i: int) > mut token {
-    while ((i < raw.len()) and space(raw.byte(i))) {
+    while (i < raw.len() and space(raw.byte(i))) {
         i += 1;
     }
     if (i == raw.len()) {
         return mut token{ kind = endOfInput, next = i };
     }
     {
-        final tag1 = raw.byte(i);
-        if (tag1 == 41) {
+        final tag = raw.byte(i);
+        if (tag == 41) {
             return mut token{ kind = closeGroup, next = i + 1 };
-        } else if (tag1 == 45) {
-            if (((i + 1) < raw.len()) and !space(raw.byte(i + 1))) {
+        } else if (tag == 45) {
+            if (i + 1 < raw.len() and !space(raw.byte(i + 1))) {
                 return mut token{ kind = negation, next = i + 1 };
             }
         }
@@ -131,26 +129,26 @@ fun scan(raw: str, i: int) > mut token {
         field = (raw.sub(i, len: end - i)).lower();
         i = end + 1;
     }
-    if ((i < raw.len()) and (raw.byte(i) == 40)) {
+    if (i < raw.len() and raw.byte(i) == 40) {
         return mut token{ kind = openGroup, field = field, next = i + 1 };
     }
-    final quoted: bool = (i < raw.len()) and (raw.byte(i) == 34);
+    final quoted: bool = i < raw.len() and raw.byte(i) == 34;
     if (quoted) {
         i += 1;
     }
     final start: int = i;
     while (i < raw.len()) {
         final c: int = raw.byte(i);
-        if ((quoted and (c == 34)) or (!quoted and ((space(c) or (c == 40)) or (c == 41)))) {
+        if (quoted and c == 34 or !quoted and (space(c) or c == 40 or c == 41)) {
             break;
         }
         i += 1;
     }
     final value: str = (raw.sub(start, len: i - start)).lower();
-    if (quoted and (i < raw.len())) {
+    if (quoted and i < raw.len()) {
         i += 1;
     }
-    if ((quoted or (field != "")) or ((value.indexOf("*") ?? (if ("*" == "") 0 else -1)) >= 0)) {
+    if (quoted or field != "" or ((value.indexOf("*") ?? (if ("*" == "") 0 else -1)) >= 0)) {
         return mut token{ kind = predicate, field = field, value = value, next = i };
     }
     {
@@ -194,13 +192,13 @@ fun parseExpression(raw: str) > mut Query {
         i = t.next;
         var depth: int = stack.len() - 1;
         {
-            final tag1 = t.kind;
-            if (tag1 == conjunction) {
+            final tag = t.kind;
+            if (tag == conjunction) {
                 continue;
-            } else if (tag1 == negation) {
+            } else if (tag == negation) {
                 negate = !negate;
                 continue;
-            } else if (tag1 == disjunction) {
+            } else if (tag == disjunction) {
                 if (stack[depth].hasLeft) {
                     if (stack[depth].pendingOr) {
                         expr.append(matchEither);
@@ -209,12 +207,12 @@ fun parseExpression(raw: str) > mut Query {
                     stack[depth].hasLeft = false;
                 }
                 continue;
-            } else if (tag1 == openGroup) {
+            } else if (tag == openGroup) {
                 stack.append(mut clause{ field = t.field, negated = negate, excluded = stack[depth].excluded != negate });
                 negate = false;
                 continue;
-            } else if (tag1 == closeGroup or tag1 == endOfInput) {
-                if ((depth == 0) and (t.kind == closeGroup)) {
+            } else if (tag == closeGroup or tag == endOfInput) {
+                if (depth == 0 and t.kind == closeGroup) {
                     continue;
                 }
                 if (stack[depth].pendingOr and stack[depth].hasLeft) {
@@ -234,16 +232,16 @@ fun parseExpression(raw: str) > mut Query {
                     continue;
                 }
                 negate = child.negated;
-            } else if (tag1 == word or tag1 == predicate) {
+            } else if (tag == word or tag == predicate) {
                 var field: str = t.field;
-                if ((field == "") and (t.value == "")) {
+                if (field == "" and t.value == "") {
                     continue;
                 }
                 if (field == "") {
                     field = stack[depth].field;
                 }
                 final excluded: bool = stack[depth].excluded != negate;
-                if (!excluded and (t.value != "")) {
+                if (!excluded and t.value != "") {
                     hasInclude = true;
                 }
                 operands.append(mut term{ field = field, value = t.value, wildcard = ((t.value.indexOf("*") ?? (if ("*" == "") 0 else -1)) >= 0), excluded = excluded });
@@ -270,7 +268,7 @@ export fun Prepare(entry: mut Entry) > mut Document {
     final joined: str = tags.join((" "));
     final description: str = entry.description.lower();
     final body: str = entry.text.lower();
-    return mut Document{ title = title, tags = tags, joined = joined, description = description, text = body, all = (((((title + " ") + joined) + " ") + description) + " ") + body, width = text\UTF16Len(entry.title) };
+    return mut Document{ title = title, tags = tags, joined = joined, description = description, text = body, all = title + " " + joined + " " + description + " " + body, width = text\UTF16Len(entry.title) };
 }
 
 fun wildcard(pattern: str, value: str, whole: bool) > bool {
@@ -280,11 +278,11 @@ fun wildcard(pattern: str, value: str, whole: bool) > bool {
         chunks = chunks.sub(0, len: 5).cloneMutable();
     }
     foreach (i, chunk in chunks) {
-        if (whole and (i == (chunks.len() - 1))) {
+        if (whole and i == chunks.len() - 1) {
             return value.endsWith(chunk);
         }
         final at: int = (value.indexOf(chunk) ?? (if (chunk == "") 0 else -1));
-        if ((at < 0) or ((whole and (i == 0)) and (at != 0))) {
+        if (at < 0 or (whole and i == 0 and at != 0)) {
             return false;
         }
         value = value.sub(at + chunk.len());
@@ -305,7 +303,7 @@ fun hit(term: mut term, value: str, base: int, bonus: int) > int {
     }
     if (at > 0) {
         final c: int = value.byte(at - 1);
-        if (((c >= 97) and (c <= 122)) or ((c >= 48) and (c <= 57))) {
+        if ((c >= 97 and c <= 122) or (c >= 48 and c <= 57)) {
             return base;
         }
     }
@@ -314,8 +312,8 @@ fun hit(term: mut term, value: str, base: int, bonus: int) > int {
 
 fun weight(term: mut term, doc: mut Document) > int {
     {
-        final tag1 = term.field;
-        if (tag1 == "tag" or tag1 == "tags") {
+        final tag2 = term.field;
+        if (tag2 == "tag" or tag2 == "tags") {
             if (!term.wildcard) {
                 if ((doc.tags.indexOf(term.value) != null)) {
                     return 8;
@@ -328,9 +326,9 @@ fun weight(term: mut term, doc: mut Document) > int {
                 }
             }
             return 0;
-        } else if (tag1 == "description" or tag1 == "desc") {
+        } else if (tag2 == "description" or tag2 == "desc") {
             return hit(term, value: doc.description, base: 4, bonus: 2);
-        } else if (tag1 == "text" or tag1 == "body") {
+        } else if (tag2 == "text" or tag2 == "body") {
             return hit(term, value: doc.text, base: 2, bonus: 1);
         }
     }
@@ -343,7 +341,7 @@ fun weight(term: mut term, doc: mut Document) > int {
     if (term.field == "title") {
         return score;
     }
-    return ((score + hit(term, value: doc.joined, base: 8, bonus: 3)) + hit(term, value: doc.description, base: 4, bonus: 2)) + hit(term, value: doc.text, base: 2, bonus: 1);
+    return score + hit(term, value: doc.joined, base: 8, bonus: 3) + hit(term, value: doc.description, base: 4, bonus: 2) + hit(term, value: doc.text, base: 2, bonus: 1);
 }
 
 fun evaluate(query: mut Query, doc: mut Document, stack: mut [bool]) > int {
@@ -351,7 +349,7 @@ fun evaluate(query: mut Query, doc: mut Document, stack: mut [bool]) > int {
         var total: int = 0;
         foreach (item in query.terms) {
             final points: int = weight(item, doc: doc);
-            if ((points == 0) and !((doc.all.indexOf(item.value) ?? (if (item.value == "") 0 else -1)) >= 0)) {
+            if (points == 0 and !((doc.all.indexOf(item.value) ?? (if (item.value == "") 0 else -1)) >= 0)) {
                 return -1;
             }
             total += points;
@@ -363,16 +361,16 @@ fun evaluate(query: mut Query, doc: mut Document, stack: mut [bool]) > int {
     var score: int = 0;
     foreach (op in query.expression) {
         {
-            final tag1 = op;
-            if (tag1 == invertMatch) {
+            final tag = op;
+            if (tag == invertMatch) {
                 stack[top - 1] = !stack[top - 1];
-            } else if (tag1 == matchBoth) {
+            } else if (tag == matchBoth) {
                 top -= 1;
                 stack[top - 1] = stack[top - 1] and stack[top];
-            } else if (tag1 == matchEither) {
+            } else if (tag == matchEither) {
                 top -= 1;
                 stack[top - 1] = stack[top - 1] or stack[top];
-            } else if (tag1 == matchTerm) {
+            } else if (tag == matchTerm) {
                 final term: mut term = query.terms[next];
                 next += 1;
                 final points: int = weight(term, doc: doc);
@@ -384,7 +382,7 @@ fun evaluate(query: mut Query, doc: mut Document, stack: mut [bool]) > int {
                     final tag2 = term.field;
                     if (tag2 == "title" or tag2 == "tags" or tag2 == "tag" or tag2 == "desc" or tag2 == "description" or tag2 == "text" or tag2 == "body") {
                     } else {
-                        matched = matched or (hit(term, value: doc.all, base: 1, bonus: 0) > 0);
+                        matched = matched or hit(term, value: doc.all, base: 1, bonus: 0) > 0;
                     }
                 }
                 stack[top] = matched;
@@ -392,7 +390,7 @@ fun evaluate(query: mut Query, doc: mut Document, stack: mut [bool]) > int {
             }
         }
     }
-    if ((top == 1) and stack[0]) {
+    if (top == 1 and stack[0]) {
         return score;
     }
     return -1;
@@ -406,7 +404,7 @@ export fun New(docs: mut [mut Document]) > mut Index {
     foreach (i, doc in docs) {
         names.append(doc.title);
         fields.append(doc.all);
-        if (((searchShim\rem((i + 1), y: blockSize)) == 0) or ((i + 1) == docs.len())) {
+        if (searchShim\rem((i + 1), y: blockSize) == 0 or i + 1 == docs.len()) {
             titles.append(names.join("\n"));
             text.append(fields.join("\n"));
             names = mut [<str>];
@@ -417,7 +415,7 @@ export fun New(docs: mut [mut Document]) > mut Index {
 }
 
 fun literal(t: mut term, i: int) > mut filter {
-    if (t.wildcard or (t.value == "")) {
+    if (t.wildcard or t.value == "") {
         return mut filter{};
     }
     return mut filter{ first = i, end = i + 1, title = t.field == "title" };
@@ -433,25 +431,25 @@ fun required(query: mut Query) > mut filter {
     var top: int = 0;
     foreach (op in query.expression) {
         {
-            final tag1 = op;
-            if (tag1 == matchTerm) {
+            final tag = op;
+            if (tag == matchTerm) {
                 stack[top] = literal(query.terms[next], i: next);
                 next += 1;
                 top += 1;
-            } else if (tag1 == invertMatch) {
+            } else if (tag == invertMatch) {
                 stack[top - 1] = mut filter{};
-            } else if (tag1 == matchBoth) {
+            } else if (tag == matchBoth) {
                 top -= 1;
                 final left: mut filter = stack[top - 1];
                 final right: mut filter = stack[top];
-                if ((right.end != 0) and (!left.title or right.title)) {
+                if (right.end != 0 and (!left.title or right.title)) {
                     stack[top - 1] = right;
                 }
-            } else if (tag1 == matchEither) {
+            } else if (tag == matchEither) {
                 top -= 1;
                 final left: mut filter = stack[top - 1];
                 final right: mut filter = stack[top];
-                if ((left.title and right.title) and (left.end == right.first)) {
+                if (left.title and right.title and left.end == right.first) {
                     stack[top - 1] = mut filter{ first = left.first, end = right.end, title = true };
                 } else {
                     stack[top - 1] = mut filter{};
@@ -476,14 +474,14 @@ fun scoredAlternatives(query: mut Query) > bool {
         return false;
     }
     foreach (op in query.expression) {
-        if ((op != matchTerm) and (op != matchEither)) {
+        if (op != matchTerm and op != matchEither) {
             return false;
         }
     }
     foreach (item in query.terms) {
         {
-            final tag1 = item.field;
-            if (tag1 == "title" or tag1 == "tags" or tag1 == "tag" or tag1 == "desc" or tag1 == "description" or tag1 == "text" or tag1 == "body") {
+            final tag = item.field;
+            if (tag == "title" or tag == "tags" or tag == "tag" or tag == "desc" or tag == "description" or tag == "text" or tag == "body") {
             } else {
                 return false;
             }
@@ -505,15 +503,15 @@ export fun Run(documents: mut Index, query: mut Query) > mut [mut Match] {
         blocks = documents.titles;
     }
     final scored: bool = scoredAlternatives(query);
-    final single: bool = (((query.terms.len() == 1) and (query.expression.len() <= 1)) and (query.terms[0].field == "")) and (f.end != 0);
+    final single: bool = query.terms.len() == 1 and query.expression.len() <= 1 and query.terms[0].field == "" and f.end != 0;
     final needle: str = query.terms[f.first].value;
-    final alternatives: bool = f.end > (f.first + 1);
+    final alternatives: bool = f.end > f.first + 1;
     foreach (block, text in blocks) {
         if (alternatives) {
             if (!containsAny(text, items: query.terms, f: f)) {
                 continue;
             }
-        } else if ((f.end != 0) and !((text.indexOf(needle) ?? (if (needle == "") 0 else -1)) >= 0)) {
+        } else if (f.end != 0 and !((text.indexOf(needle) ?? (if (needle == "") 0 else -1)) >= 0)) {
             continue;
         }
         final end: int = searchShim\minInt(index.len(), b: (block + 1) * blockSize);
@@ -550,7 +548,7 @@ export fun Run(documents: mut Index, query: mut Query) > mut [mut Match] {
             }
         }
     }
-    if ((matches.len() == 0) and (query.expression.len() == 0)) {
+    if (matches.len() == 0 and query.expression.len() == 0) {
         foreach (i, doc in index) {
             var ok: bool = true;
             foreach (term in query.terms) {
@@ -573,7 +571,7 @@ fun rank(matches: mut [mut Match], index: mut [mut Document]) > void {
     for (var i: int = 1; i < matches.len(); i = i + 1) {
         final a: mut Match = matches[i - 1];
         final b: mut Match = matches[i];
-        if ((a.score < b.score) or ((a.score == b.score) and (index[a.index].width > index[b.index].width))) {
+        if (a.score < b.score or (a.score == b.score and index[a.index].width > index[b.index].width)) {
             ordered = false;
             break;
         }

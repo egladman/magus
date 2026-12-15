@@ -24,7 +24,7 @@ export fun buzzEngineDiagram() > result\Result::<diagram\Diagram> {
         final bindings = magus\graph().dir("internal/interp/bindings");
         final opencode = magus\graph().dir("internal/interp/bindings/opencode");
         final opencodeWasm = magus\graph().dir("internal/interp/bindings/opencode/wasm");
-        final trampolines = magus\graph().dir("internal/interp/bindings/gen");
+        final trampolines = magus\graph().dir("internal/interp/bindings/gen/bridge");
         final hostModules = magus\graph().dir("std");
         final buzzStdlib = magus\graph().dir("libs/gopherbuzz/std");
         final dry = magus\graph().dir("internal/dry");

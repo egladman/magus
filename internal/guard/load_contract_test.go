@@ -459,7 +459,7 @@ func (s *OwnCheckoutContractSuite) TestAMismatchWithNoScriptSaysItFellBack() {
 func TestLoadContractNamesTheTriggerPaths(t *testing.T) {
 	for _, p := range []string{
 		"internal/spell/gen/decls/magus.buzz",
-		"internal/interp/bindings/gen/boundary_objects.go",
+		"internal/interp/bindings/gen/bridge/boundary_objects.go",
 		"std/gen/std-api.lock",
 		"internal/commands/testdata/api-go.lock",
 		"libs/gopherbuzz/checker_members.go",

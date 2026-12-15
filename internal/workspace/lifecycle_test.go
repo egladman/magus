@@ -175,8 +175,8 @@ func TestAskLifecyclesWithNoKeysAsksNothing(t *testing.T) {
 }
 
 func TestLifecycleKeysAreDistinctAndSorted(t *testing.T) {
-	sp := spells.NewSpell("go", spells.WithTools(map[string]spells.Tool{"go": {Lifecycle: "go"}, "gofmt": {Lifecycle: "go"}}))
-	node := spells.NewSpell("typescript", spells.WithTools(map[string]spells.Tool{"node": {Lifecycle: "nodejs"}, "tsc": {}}))
+	sp := spells.New("go", spells.WithTools(map[string]spells.Tool{"go": {Lifecycle: "go"}, "gofmt": {Lifecycle: "go"}}))
+	node := spells.New("typescript", spells.WithTools(map[string]spells.Tool{"node": {Lifecycle: "nodejs"}, "tsc": {}}))
 	projects := []*types.Project{
 		{Path: "a", ResolvedSpells: []*spells.Spell{sp, node}},
 		{Path: "b", ResolvedSpells: []*spells.Spell{sp}},

@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/libs/clikit/command"
@@ -20,7 +20,7 @@ func manCommand(args []string) error {
 	bindDisplayFlags(fs)
 	fs.SetOutput(os.Stderr)
 	fs.Usage = manUsage
-	mf := flaggen.BindSelfMan(fs)
+	mf := flags.BindSelfMan(fs)
 	if err := command.Parse(fs, args); err != nil {
 		return err
 	}

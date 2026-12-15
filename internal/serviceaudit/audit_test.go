@@ -12,31 +12,24 @@ import (
 // dbProject builds a project at path whose one spell exposes a "db" service target
 // rendering "docker run <args>".
 func dbProject(path string, args ...string) *types.Project {
-	spell := spells.NewSpell("docker",
+	return distinctDBProject(path, "", args...)
+}
+
+func distinctDBProject(path, reason string, args ...string) *types.Project {
+	spell := spells.New(spells.Docker,
 		spells.WithTargets("db"),
 		spells.WithServiceTargets("db"),
-		spells.WithCommandRenderer(func(target string, _ []string) (string, []string, bool, error) {
-			if target != "db" {
-				return "", nil, false, nil
+		spells.Options{Operations: map[string]spells.Op{
+			"db": {Command: spells.Command{Bin: "docker", Args: append([]string{"run"}, args...)}},
+		}},
+		spells.WithServiceView(func(target string) (*spells.ServiceView, bool) {
+			if target != "db" || reason == "" {
+				return nil, false
 			}
-			return "docker", append([]string{"run"}, args...), true, nil
+			return &spells.ServiceView{Distinct: reason}, true
 		}),
 	)
 	return &types.Project{Path: path, ResolvedSpells: []*spells.Spell{spell}}
-}
-
-// distinctDBProject is dbProject plus the static service view that carries the MGS5001
-// opt-out. Separate because the reason lives on the op's view and not in the rendered argv:
-// a helper that only rendered a command could never have caught the reason being dropped.
-func distinctDBProject(path, reason string, args ...string) *types.Project {
-	p := dbProject(path, args...)
-	spells.WithServiceView(func(target string) (*spells.ServiceView, bool) {
-		if target != "db" {
-			return nil, false
-		}
-		return &spells.ServiceView{Distinct: reason}, true
-	})(p.ResolvedSpells[0])
-	return p
 }
 
 func TestCollectMembersRendersServiceTargets(t *testing.T) {
@@ -50,11 +43,11 @@ func TestCollectMembersRendersServiceTargets(t *testing.T) {
 
 func TestCollectMembersSkipsCommandTargets(t *testing.T) {
 	// A non-service target must not be collected even if it renders a command.
-	spell := spells.NewSpell("go",
+	spell := spells.New("go",
 		spells.WithTargets("build"),
-		spells.WithCommandRenderer(func(string, []string) (string, []string, bool, error) {
-			return "go", []string{"build"}, true, nil
-		}),
+		spells.Options{Operations: map[string]spells.Op{
+			"build": {Command: spells.Command{Bin: "go", Args: []string{"build"}}},
+		}},
 	)
 	p := &types.Project{Path: "svc", ResolvedSpells: []*spells.Spell{spell}}
 	assert.Empty(t, collectMembers([]*types.Project{p}, nil))

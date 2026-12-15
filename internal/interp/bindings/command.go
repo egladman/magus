@@ -22,7 +22,6 @@ import (
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/internal/service"
-	"github.com/egladman/magus/internal/spell"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/libs/termkit"
 	"github.com/egladman/magus/project"
@@ -127,7 +126,7 @@ func runCommand(ctx context.Context, tgt spells.Op, opts commandOpts) (spawn.Exe
 	if !opts.hasArgs && len(opts.args) == 0 {
 		args = append(args, tgt.TrailingArgs...)
 	}
-	args = spell.JoinFlags(append(args, opts.args...), tgt.Joins, tgt.Groups)
+	args = spells.JoinFlags(append(args, opts.args...), tgt.Joins, tgt.Groups)
 	args = project.NarrowOp(ctx, opts.op, tgt.Bin, dir, opts.env, args)
 	// A static op is resolved to {bin, args} ONCE, with no Target (see recordOp in
 	// internal/spell/resolve.go), so it cannot compute a value only the
@@ -474,7 +473,7 @@ func resolveCharmArgs(ctx context.Context, base []string, charms map[string]spel
 			activeNames = append(activeNames, name)
 		}
 	}
-	return spell.ApplyCharms(base, charms, activeNames)
+	return spells.ApplyCharms(base, charms, activeNames)
 }
 
 // charmConflictWarned dedups the run-time conflict warning: the same overridden
@@ -494,7 +493,7 @@ func warnCharmConflicts(ctx context.Context, base []string, charms map[string]sp
 			activeNames = append(activeNames, name)
 		}
 	}
-	conflicts, err := spell.Conflicts(base, charms, activeNames)
+	conflicts, err := spells.CharmConflicts(base, charms, activeNames)
 	if err != nil {
 		return
 	}

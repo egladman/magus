@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/interp/bindings/ffi"
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/interp/bindings/gen/decode"
 	"github.com/egladman/magus/internal/workspace"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
@@ -52,7 +52,7 @@ func buildHarness(ctx context.Context, obs buzz.DirectObserver) vm.Value {
 			return vm.Null, err
 		}
 		out, err := std.MagusHarnessInstall(ctx, opts)
-		return bindgen.ObjectExecResult(out), err
+		return bridge.ObjectExecResult(out), err
 	}))
 	harness.MapSet("verify", directVal(obs, "magus.harness.verify", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
 		opts, err := harnessCommandOptions("verify", args, 1)
@@ -60,7 +60,7 @@ func buildHarness(ctx context.Context, obs buzz.DirectObserver) vm.Value {
 			return vm.Null, err
 		}
 		out, err := std.MagusHarnessVerify(ctx, ffi.String(args, 0), opts)
-		return bindgen.ObjectExecResult(out), err
+		return bridge.ObjectExecResult(out), err
 	}))
 	return harness
 }

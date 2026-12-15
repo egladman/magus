@@ -25,7 +25,7 @@ import (
 
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/broker"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	cliflags "github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/agent/model"
 	"github.com/egladman/magus/internal/cache"
@@ -609,7 +609,7 @@ func (e evidenceFlag) Set(value string) error {
 func jobFork(ctx context.Context, root string, args []string) error {
 	var (
 		row  jobtypes.Declaration
-		spec *flaggen.JobForkFlags
+		spec *cliflags.JobForkFlags
 		// fromFlags is a fork whose record the flags declare, built once the
 		// store can read the --model word.
 		fromFlags bool
@@ -619,7 +619,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 	)
 	pos, err := commandParse("job fork", args, func(fs *flag.FlagSet) {
 		flags = fs
-		spec = flaggen.BindJobFork(fs)
+		spec = cliflags.BindJobFork(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "Usage: magus job fork <job> [flags]")
 			fmt.Fprintln(os.Stderr, "       magus job fork --stdin < job.json")
@@ -1956,19 +1956,19 @@ func jobDelete(ctx context.Context, root string, args []string) error {
 // upserted in order. Nothing magus records about the job moves.
 // A new id creates the job.
 func jobApply(ctx context.Context, root string, args []string) error {
-	var flags *flaggen.JobApplyFlags
+	var flags *cliflags.JobApplyFlags
 	pos, err := commandParse("job apply", args, func(fs *flag.FlagSet) {
-		flags = flaggen.BindJobApply(fs)
+		flags = cliflags.BindJobApply(fs)
 		fs.Usage = func() { printRegisteredHelp(fs) }
 	})
 	if err != nil {
 		return err
 	}
-	addPaths, err := jobs.ClaimPaths(flaggen.FlagJobApplyAddWritePath, flags.AddWritePath)
+	addPaths, err := jobs.ClaimPaths(cliflags.FlagJobApplyAddWritePath, flags.AddWritePath)
 	if err != nil {
 		return err
 	}
-	releasePaths, err := jobs.ClaimPaths(flaggen.FlagJobApplyReleaseWritePath, flags.ReleaseWritePath)
+	releasePaths, err := jobs.ClaimPaths(cliflags.FlagJobApplyReleaseWritePath, flags.ReleaseWritePath)
 	if err != nil {
 		return err
 	}

@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/clikit/command"
@@ -71,7 +71,7 @@ func configCacheCommand(ctx context.Context, root string, args []string) error {
 func configCachePrune(ctx context.Context, root string, args []string) error {
 	fs := flag.NewFlagSet("config cache prune", flag.ContinueOnError)
 	bindDisplayFlags(fs)
-	pf := flaggen.BindConfigCachePrune(fs)
+	pf := flags.BindConfigCachePrune(fs)
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: magus config cache prune [--older-than <duration>] [--keep-last <count>] [--remote] [flags]")
 		fmt.Fprintln(os.Stderr, "")
@@ -157,7 +157,7 @@ func configCacheExport(ctx context.Context, root string, args []string) error {
 	// --to, not --output: the global --output selects a FORMAT on every other
 	// command, and one command redefining it to mean a destination path is the
 	// kind of inconsistency that makes callers stop trusting the flag set.
-	ef := flaggen.BindConfigCacheExport(fs)
+	ef := flags.BindConfigCacheExport(fs)
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: magus config cache export [--to <file> | --remote]")
 		fmt.Fprintln(os.Stderr, "")
@@ -215,7 +215,7 @@ func configCacheExport(ctx context.Context, root string, args []string) error {
 func configCacheImport(ctx context.Context, root string, args []string) error {
 	fs := flag.NewFlagSet("config cache import", flag.ContinueOnError)
 	bindDisplayFlags(fs)
-	imf := flaggen.BindConfigCacheImport(fs)
+	imf := flags.BindConfigCacheImport(fs)
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: magus config cache import [<file> | --remote]")
 		fmt.Fprintln(os.Stderr, "")

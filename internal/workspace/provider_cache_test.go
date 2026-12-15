@@ -19,7 +19,7 @@ import (
 // invalidation globs the cache fingerprints, and unregisters it after the test.
 func registerProviderSpell(t *testing.T, name string, globs ...string) {
 	t.Helper()
-	project.DefaultSpellRegistry().RegisterSpell(spells.NewSpell(name, spells.WithSources(globs...)))
+	project.DefaultSpellRegistry().RegisterSpell(spells.New(name, spells.Options{Sources: globs}))
 	t.Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell(name) })
 }
 

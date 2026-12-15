@@ -727,9 +727,9 @@ func (s *remedyContractSuite) TestRawTool() {
 	s.contract(denyRuleRawTool, func(t *testing.T, _ location) (Request, string) {
 		spellName := register.Spell(t, "guard-remedy-test",
 			spells.WithTargets("check"),
-			spells.WithCommandRenderer(func(target string, _ []string) (string, []string, bool, error) {
-				return "remedy-tool", []string{"check"}, target == "check", nil
-			}),
+			spells.Options{Operations: map[string]spells.Op{
+				"check": {Command: spells.Command{Bin: "remedy-tool", Args: []string{"check"}}},
+			}},
 		)
 		return Request{Input: "remedy-tool check"}, fmt.Sprintf("magus run %s::check", spellName)
 	})

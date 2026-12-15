@@ -1363,10 +1363,6 @@ proofread:
     internal/interp/bindings/ffi/enums.go: {code-comment-budget: 1, code-comment-sentence: 5}
     internal/interp/bindings/ffi/enums_test.go: {code-comment-sentence: 1}
     internal/interp/bindings/ffi/modules.go: {code-comment-budget: 1, code-comment-sentence: 2}
-    internal/interp/bindings/gen/boundary_list_test.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 2}
-    internal/interp/bindings/gen/boundary_objects_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1}
-    internal/interp/bindings/gen/callbacks_test.go: {code-comment-budget: 1}
-    internal/interp/bindings/gen/modules_test.go: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 2}
     internal/interp/bindings/guard.go: {code-comment-budget: 3, code-comment-sentence: 3, comment-caps: 2}
     internal/interp/bindings/guard_rule.go: {code-comment-budget: 3, code-comment-sentence: 4}
     internal/interp/bindings/guard_rule_test.go: {code-comment-budget: 1, code-comment-sentence: 4}
@@ -1966,7 +1962,6 @@ proofread:
     internal/spell/host_types.go: {code-comment-budget: 1, comment-caps: 1}
     internal/spell/install.go: {code-comment-budget: 6, code-comment-sentence: 7}
     internal/spell/install_test.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 2}
-    internal/spell/patch.go: {code-comment-budget: 5, code-comment-sentence: 6, comment-caps: 1, comment-history: 2}
     internal/spell/patch_test.go: {code-comment-budget: 5, code-comment-sentence: 13, comment-caps: 1, comment-first-person: 3}
     internal/spell/remote/imports.go: {code-comment-budget: 4, code-comment-sentence: 7, comment-history: 1}
     internal/spell/remote/imports_test.go: {code-comment-sentence: 2}
@@ -2187,7 +2182,6 @@ proofread:
     spells/descriptor.go: {code-comment-budget: 12, code-comment-sentence: 27, comment-caps: 9, comment-history: 1}
     spells/discovery.go: {code-comment-sentence: 1}
     spells/docker/spell.buzz: {code-comment-budget: 5, code-comment-sentence: 14, comment-caps: 9, doc-path: 1, provenance: 3}
-    spells/embed.go: {code-comment-budget: 2}
     spells/embed_test.go: {code-comment-budget: 1, code-comment-sentence: 1}
     spells/endoflife-date/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1, doc-path: 2}
     spells/enums.go: {code-comment-budget: 1}
@@ -2221,7 +2215,7 @@ proofread:
     spells/render.go: {code-comment-sentence: 1, comment-history: 1}
     spells/review.go: {code-comment-budget: 2, code-comment-sentence: 8, comment-caps: 3}
     spells/rust/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 7, comment-caps: 2, provenance: 1}
-    spells/spell.go: {code-comment-budget: 8, code-comment-sentence: 21, comment-caps: 10, comment-history: 2, doc-path: 1}
+    spells/spell.go: {code-comment-budget: 6, code-comment-sentence: 16, comment-caps: 10, comment-history: 2, doc-path: 1}
     spells/spell_test.go: {code-comment-sentence: 2}
     spells/stubs.go: {code-comment-budget: 2, code-comment-sentence: 4}
     spells/symbols.go: {code-comment-budget: 1, code-comment-sentence: 5, comment-caps: 1}

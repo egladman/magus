@@ -12,7 +12,7 @@ import (
 
 	"github.com/egladman/magus/libs/apiversion"
 	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/libs/safetyscissors/job/internal/gen"
+	"github.com/egladman/magus/libs/safetyscissors/job/internal/gen/schema"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 )
 
@@ -105,7 +105,7 @@ func (r jobRecord) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON reads the record, keeping the members it does not declare in Unknown.
 func (r *jobRecord) UnmarshalJSON(data []byte) error {
-	fields, err := jobgen.Job.Inspect(data)
+	fields, err := schema.Job.Inspect(data)
 	if err != nil {
 		return err
 	}
@@ -972,5 +972,5 @@ func unmarshalWithSchema(data []byte, dst any, schema *json.ObjectSchema) error 
 
 func (r *attemptRecord) UnmarshalJSON(data []byte) error {
 	type plain attemptRecord
-	return unmarshalWithSchema(data, (*plain)(r), &jobgen.Attempt)
+	return unmarshalWithSchema(data, (*plain)(r), &schema.Attempt)
 }

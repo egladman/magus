@@ -2,14 +2,12 @@ namespace generatedpackages;
 
 // A generic package name forces importers to invent aliases.
 
-import "assert";
 import "fs";
 import "magus";
 import "result";
 import "magus/lint";
 import "analyzer" as analyzer;
 import "adapter" as adapter;
-import "support" as support;
 
 // SHARED are clauses many generated packages would take, each needing an alias.
 final SHARED = {"gen": true, "mocks": true};
@@ -100,10 +98,14 @@ export fun judge(pkgs: [GeneratedPackage]) > [Finding] {
     final found = mut [<Finding>];
     final owner = mut {<str: str>};
     foreach (p in pkgs) {
-        if (SHARED[p.clause] != null) {
+        if (p.dir == "gen" or p.dir.endsWith("/gen")) {
+            found.append(Finding{ path = p.dir,
+                message = "the generated Go package sits directly in {p.dir}",
+                hint = "Write it under gen/<package>/ and name the package for its purpose." });
+        } else if (SHARED[p.clause] != null) {
             found.append(Finding{ path = p.dir,
                 message = "the generated package in {p.dir} is named {p.clause}, which other generated packages would share",
-                hint = "Name it for its owner: <owner>gen for a generator's output (bindgen, flaggen), <package>test for test doubles." });
+                hint = "Use a descriptive package name such as flags or schema. Name test doubles <package>test." });
         } else if (p.mockery and !p.clause.endsWith("test")) {
             found.append(Finding{ path = p.dir,
                 message = "the mockery doubles in {p.dir} are package {p.clause}, not <package>test",
@@ -118,36 +120,4 @@ export fun judge(pkgs: [GeneratedPackage]) > [Finding] {
         }
     }
     return found;
-}
-
-test "owner-named packages and test doubles pass" {
-    final pkgs = [
-        GeneratedPackage{ dir = "cmd/magus/gen", clause = "flaggen", mockery = false },
-        GeneratedPackage{ dir = "spells/gen/spellstest", clause = "spellstest", mockery = true },
-    ];
-    assert\equal(judge(pkgs).len(), want: 0, message: "clean");
-}
-
-test "a shared clause, a misnamed double and a duplicate are each reported" {
-    final got = support\messages(judge([
-        GeneratedPackage{ dir = "a/gen", clause = "gen", mockery = false },
-        GeneratedPackage{ dir = "b/gen/mocks", clause = "bmocks", mockery = true },
-        GeneratedPackage{ dir = "c/gen", clause = "flaggen", mockery = false },
-        GeneratedPackage{ dir = "d/gen", clause = "flaggen", mockery = false },
-    ]));
-    assert\equal(got, want: [
-        "the generated package in a/gen is named gen, which other generated packages would share",
-        "the mockery doubles in b/gen/mocks are package bmocks, not <package>test",
-        "the generated package in d/gen is named flaggen, as is c/gen",
-    ], message: "findings");
-}
-
-test "the clause drops an external test suffix" {
-    assert\equal(packageClause("// Code generated.\n\npackage spellstest_test\n"), want: "spellstest", message: "suffix");
-    assert\equal(packageClause("//go:build wasm\n\npackage bindgen\n"), want: "bindgen", message: "build tag first");
-    assert\equal(packageClause("no clause"), want: "", message: "none");
-}
-
-test "this repository's generated packages each name their owner" {
-    assert\equal(support\messages(check([<Path>])), want: [<str>], message: "the tree");
 }

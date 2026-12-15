@@ -1,6 +1,6 @@
 package main
 
-//go:generate go run . boundarydecode -out ../../internal/interp/bindings/gen/decode/decode.go -list ../../internal/interp/bindings/gen/inbound_list_test.go -bindings-pkg bindgen -ops ../../internal/interp/bindings/gen/boundary_ops.go -op-vars ../../internal/interp/bindings/gen/providerops/providerops.go
+//go:generate go run . boundarydecode -out ../../internal/interp/bindings/gen/decode/decode.go -bindings-pkg bridge -ops ../../internal/interp/bindings/gen/bridge/boundary_ops.go -op-vars ../../internal/interp/bindings/gen/providerops/providerops.go
 
 import (
 	"bytes"
@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"go/format"
 	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"time"
@@ -19,32 +18,22 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/buzzgen"
 )
 
-// boundaryDecodeCommand emits a strict Buzz-to-Go decoder per inbound type into
-// internal/interp/bindings/gen/decode, plus the list of inbound types its round-trip
-// test iterates and the provider op table. -ops and -op-vars, given together, also emit
-// the ProviderOp type into bindgen and its values into package providerops.
-//
-// The decoders replace walking string keys by hand, where a wrong-typed scalar read as
-// absent and decoded to a silent default. Generated from the same registry the mirror
-// and the encoder read, a decoder cannot accept a field the mirror does not declare or
-// miss one it does.
-//
-// The decode package imports only vm and the boundaryPackages, so internal/spell can import it.
+// Generate decoders from the same field registry as the encoders. A missing or
+// mistyped field must fail before a provider can act on a zero value.
 func boundaryDecodeCommand() command.Command {
-	var outPath, listPath, bindingsPkg, opsPath, opVarsPath string
+	var outPath, bindingsPkg, opsPath, opVarsPath string
 	return command.Command{
 		Name:  "boundarydecode",
 		Short: "Generate the Buzz-to-Go decoder of each inbound type",
 		Flags: []command.Flag{
 			{Name: "out", Kind: command.String, Doc: "output Go file path for the decoders", Target: &outPath},
-			{Name: "list", Kind: command.String, Doc: "output Go test file path for the inbound type list, in the bindings package", Target: &listPath},
-			{Name: "bindings-pkg", Kind: command.String, Doc: "package clause of internal/interp/bindings/gen, whose encoders the list calls", Target: &bindingsPkg},
+			{Name: "bindings-pkg", Kind: command.String, Doc: "package clause of internal/interp/bindings/gen/bridge", Target: &bindingsPkg},
 			{Name: "ops", Kind: command.String, Doc: "output Go file path for the ProviderOp type, in the bindings package", Target: &opsPath},
 			{Name: "op-vars", Kind: command.String, Doc: "output Go file path for package providerops", Target: &opVarsPath},
 		},
 		Run: func(context.Context, command.Invocation) error {
-			if outPath == "" || listPath == "" || bindingsPkg == "" || (opsPath == "") != (opVarsPath == "") {
-				return exit.Usagef("usage: magus-utils boundarydecode -out <decode.go> -list <inbound_list_test.go> -bindings-pkg <package> [-ops <boundary_ops.go> -op-vars <providerops.go>]")
+			if outPath == "" || bindingsPkg == "" || (opsPath == "") != (opVarsPath == "") {
+				return exit.Usagef("usage: magus-utils boundarydecode -out <decode.go> -bindings-pkg <package> [-ops <boundary_ops.go> -op-vars <providerops.go>]")
 			}
 			entries := inboundTypes()
 			e := newDecodeEmitter(entries)
@@ -63,13 +52,6 @@ func boundaryDecodeCommand() command.Command {
 			if err := emit.File(outPath, src); err != nil {
 				return err
 			}
-			list, err := e.listFile(entries, bindingsPkg)
-			if err != nil {
-				return err
-			}
-			if err := emit.File(listPath, list); err != nil {
-				return err
-			}
 			if opsPath == "" {
 				return nil
 			}
@@ -84,10 +66,6 @@ func boundaryDecodeCommand() command.Command {
 			if err != nil {
 				return err
 			}
-			// providerops is its own package, so a fresh checkout may not hold its directory yet.
-			if err := os.MkdirAll(filepath.Dir(opVarsPath), 0o755); err != nil {
-				return err
-			}
 			return emit.File(opVarsPath, opVars)
 		},
 	}
@@ -99,13 +77,11 @@ type decodeEmitter struct {
 	funcs   bytes.Buffer
 	inbound map[reflect.Type]string
 	enums   map[string]boundaryEnum
-	// enumTypes keys the same enums by Go type: two types may share one Buzz name.
-	enumTypes map[string]boundaryEnum
-	pkgs      map[string]bool
+	pkgs    map[string]bool
 }
 
 func newDecodeEmitter(entries []boundaryType) *decodeEmitter {
-	e := &decodeEmitter{inbound: map[reflect.Type]string{}, enums: map[string]boundaryEnum{}, enumTypes: map[string]boundaryEnum{}, pkgs: map[string]bool{}}
+	e := &decodeEmitter{inbound: map[reflect.Type]string{}, enums: map[string]boundaryEnum{}, pkgs: map[string]bool{}}
 	for _, entry := range entries {
 		e.inbound[entry.Type] = entry.Name
 	}
@@ -194,7 +170,7 @@ func (e *decodeEmitter) assign(w *bytes.Buffer, src, path, dst, name string, t r
 		return fmt.Errorf("time.Duration has no decoder: the mirror declares it str and the encoder writes int")
 	}
 	if en, ok := buzzEnum(t); ok {
-		e.noteEnum(t, en)
+		e.noteEnum(en)
 		s := "s" + name
 		fmt.Fprintf(w, "%s%s, err := decodeEnum(%s, %s, %q, enum%sValues)\n", indent, s, src, path, en.Name, en.Name)
 		ret(fmt.Sprintf("%s(%s)", e.qualify(t), s))
@@ -397,75 +373,6 @@ func (e *decodeEmitter) file() ([]byte, error) {
 func gofmtError(err error, source string) error {
 	fmt.Fprintf(os.Stderr, "--- source ---\n%s\n", source)
 	return fmt.Errorf("gofmt: %w", err)
-}
-
-// listFile renders the inbound type list the round-trip test iterates, each entry paired
-// with its encoder and decoder, plus every enum's cases so the test can populate an enum
-// field with a value the decoder accepts.
-func (e *decodeEmitter) listFile(entries []boundaryType, bindingsPkg string) ([]byte, error) {
-	var b bytes.Buffer
-	fmt.Fprintln(&b, "// Code generated by magus-utils boundarydecode. DO NOT EDIT.")
-	fmt.Fprintln(&b)
-	// In the bindings package rather than decode: bindgen imports decode for typed host
-	// arguments, so a decode test calling bindgen's encoders would be an import cycle.
-	fmt.Fprintln(&b, "package "+bindingsPkg)
-	fmt.Fprintln(&b)
-	fmt.Fprintln(&b, "import (")
-	fmt.Fprintln(&b, `	"reflect"`)
-	fmt.Fprintln(&b)
-	fmt.Fprintln(&b, `	"github.com/egladman/magus/internal/interp/bindings/gen/decode"`)
-	objects := newBuzzValueEmitter()
-	if slices.ContainsFunc(entries, func(entry boundaryType) bool { return objects.reachesEnum(entry.Type) }) {
-		fmt.Fprintln(&b, `	"github.com/egladman/magus/internal/interp/bindings/ffi"`)
-	}
-	fmt.Fprintln(&b, `	vm "github.com/egladman/magus/libs/gopherbuzz/vm"`)
-	// Decoder-only scalar packages are not referenced by the type list.
-	pkgs := map[string]bool{}
-	for _, entry := range entries {
-		pkgs[typePackage(entry.Type).alias] = true
-	}
-	for _, en := range e.enumTypes {
-		pkgs[typePackage(en.Type).alias] = true
-	}
-	b.WriteString(importLines(pkgs))
-	fmt.Fprintln(&b, ")")
-	fmt.Fprintln(&b)
-	fmt.Fprintln(&b, "var inboundTypes = []inboundType{")
-	for _, entry := range entries {
-		t := entry.Type
-		q := e.qualify(t)
-		// A round trip is by-value data Go decodes back, so an enum field crosses as its
-		// backing str.
-		enums := ""
-		if objects.reachesEnum(t) {
-			enums = ", ffi.EnumBacking"
-		}
-		fmt.Fprintf(&b, "\t{Name: %q, Zero: %s{}, Encode: func(v any) vm.Value { return Object%s(v.(%s)%s) }, Decode: func(v vm.Value) (any, error) { return decode.Decode%s(v) }},\n",
-			entry.key(), q, typeIdent(t), q, enums, typeIdent(t))
-	}
-	fmt.Fprintln(&b, "}")
-	fmt.Fprintln(&b)
-	fmt.Fprintln(&b, "var enumCases = map[reflect.Type][]string{")
-	names := make([]string, 0, len(e.enumTypes))
-	for name := range e.enumTypes {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	for _, name := range names {
-		en := e.enumTypes[name]
-		fmt.Fprintf(&b, "\treflect.TypeFor[%s](): {", e.qualify(en.Type))
-		for _, c := range en.Cases {
-			fmt.Fprintf(&b, "%q, ", c.Value)
-		}
-		fmt.Fprintln(&b, "},")
-	}
-	fmt.Fprintln(&b, "}")
-
-	out, err := format.Source(b.Bytes())
-	if err != nil {
-		return nil, gofmtError(err, b.String())
-	}
-	return out, nil
 }
 
 // decodeHelpers are the leaf readers every generated decoder calls. Each takes the path

@@ -12,7 +12,7 @@ import (
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/internal/spell"
 )
@@ -125,7 +125,7 @@ var procModule = buzz.Module{
 		if !ok {
 			return fmt.Errorf("queue provider: the proc module carries no generated declarations")
 		}
-		s.SetNativeModule("proc", bindgen.RegisterProc(env.Ctx, s))
+		s.SetNativeModule("proc", bridge.RegisterProc(env.Ctx, s))
 		s.SetModuleDecls("proc", decls)
 		return nil
 	},

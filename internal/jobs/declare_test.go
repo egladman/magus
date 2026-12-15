@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/safetyscissors/job"
@@ -29,7 +29,7 @@ func TestRegisterFromFlagsAndFromStdinAgree(t *testing.T) {
 	t.Parallel()
 
 	flags := flag.NewFlagSet("job fork", flag.ContinueOnError)
-	spec := flaggen.BindJobFork(flags)
+	spec := flags.BindJobFork(flags)
 	require.NoError(t, flags.Parse([]string{
 		"--instructions", "the store is the enforcement point",
 		"--parent", "adjacency",
@@ -72,7 +72,7 @@ func TestRegisterFromFlagsAndFromStdinAgree(t *testing.T) {
 // A brief format is one of the two, refused at fork rather than read as markdown later.
 func TestForkRefusesAnUnknownBriefFormat(t *testing.T) {
 	t.Parallel()
-	d, err := FlagDeclaration("adj/store", flaggen.JobForkFlags{Instructions: "c", BriefFormat: "json"}, tierWords())
+	d, err := FlagDeclaration("adj/store", flags.JobForkFlags{Instructions: "c", BriefFormat: "json"}, tierWords())
 	require.NoError(t, err)
 	err = ValidateDeclaration(d)
 	require.Error(t, err)
@@ -102,7 +102,7 @@ func TestForkAgentFlags(t *testing.T) {
 
 func (s *forkAgentFlagsSuite) fork(args ...string) job.Declaration {
 	flags := flag.NewFlagSet("job fork", flag.ContinueOnError)
-	spec := flaggen.BindJobFork(flags)
+	spec := flags.BindJobFork(flags)
 	s.Require().NoError(flags.Parse(args))
 	d, err := FlagDeclaration("adj/store", *spec, tierWords("design"))
 	s.Require().NoError(err)
@@ -150,7 +150,7 @@ func TestForkListFlags(t *testing.T) {
 
 func (s *forkListFlagsSuite) declare(args ...string) (job.Declaration, error) {
 	flags := flag.NewFlagSet("job fork", flag.ContinueOnError)
-	spec := flaggen.BindJobFork(flags)
+	spec := flags.BindJobFork(flags)
 	s.Require().NoError(flags.Parse(args))
 	return FlagDeclaration("adj/store", *spec, tierWords())
 }
@@ -225,7 +225,7 @@ func TestForkDelivery(t *testing.T) { suite.Run(t, new(forkDeliverySuite)) }
 
 func (s *forkDeliverySuite) TestTheFlagReachesTheRecord() {
 	flags := flag.NewFlagSet("job fork", flag.ContinueOnError)
-	spec := flaggen.BindJobFork(flags)
+	spec := flags.BindJobFork(flags)
 	s.Require().NoError(flags.Parse([]string{"--instructions", "c", "--delivery", job.DeliveryFold}))
 	row, err := FlagDeclaration("adj/store", *spec, tierWords())
 	s.Require().NoError(err)

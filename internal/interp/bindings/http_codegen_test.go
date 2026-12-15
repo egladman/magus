@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/spell"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/buzzgen"
@@ -83,7 +83,7 @@ func Fetch(url string) (string, error) {
 	s.SetIncludeDirs([]string{root})
 	decls, ok := spell.ModuleDecls("http")
 	require.True(t, ok)
-	s.SetNativeModule("http", bindgen.RegisterHttp(ctx, s))
+	s.SetNativeModule("http", bridge.RegisterHttp(ctx, s))
 	s.SetModuleDecls("http", decls)
 	driver := fmt.Sprintf(`import "client/gen/client";
 fun run() > str {

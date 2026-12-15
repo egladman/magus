@@ -44,7 +44,7 @@ func (s *EmitModuleSuite) read(rel string) string {
 // inRoot is a run in s.root carrying the go language, as magus buzz carries the
 // workspace's.
 func (s *EmitModuleSuite) inRoot() context.Context {
-	golang := spells.NewSpell("golang",
+	golang := spells.New("golang",
 		spells.WithLanguage("go"),
 		spells.WithLanguageExtensions([]string{".go"}),
 		spells.WithSyntax(&spells.Syntax{Encodings: []spells.Encoding{

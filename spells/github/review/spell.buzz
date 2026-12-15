@@ -51,6 +51,7 @@
 // somebody's repository. Treat the first real publish as the verification.
 
 import "assert";
+import "encoding/url" as urlcodec;
 import "http";
 import "os";
 import "result";
@@ -96,21 +97,20 @@ fun apiBase() > str {
 // and two settings that must agree is one setting plus a way to get it wrong. "api.github.com"
 // loses its "api." because github.com's API lives on a subdomain while an appliance serves
 // both from the same name.
-export fun apiHost(base: str) > str {
-    var h = base;
-    if (h.startsWith("https://")) {
-        h = h.sub(8);
-    } else if (h.startsWith("http://")) {
-        h = h.sub(7);
+export fun apiHost(base: str) > result\Result::<str> {
+    try {
+        final parsed = urlcodec\parse(base);
+        if ((parsed.scheme != "https" and parsed.scheme != "http") or parsed.host == "") {
+            return result\fail::<str>("Expected an HTTP or HTTPS GitHub API endpoint");
+        }
+        var host = parsed.host;
+        if (host == "api.github.com") { host = "github.com"; }
+        if (host.indexOf(":") != null) { host = "[{host}]"; }
+        if (parsed.port != "") { host = "{host}:{parsed.port}"; }
+        return result\ok::<str>(host);
+    } catch (err: any) {
+        return result\caught::<str>(err);
     }
-    final cut = h.indexOf("/");
-    if (cut != null) {
-        h = h.sub(0, len: cut ?? 0);
-    }
-    if (h.startsWith("api.")) {
-        h = h.sub(4);
-    }
-    return h;
 }
 
 // TOKEN_REF is the reference this spell reads its credential by, resolved through whatever
@@ -131,7 +131,7 @@ fun has_token() > bool { return getenv(TOKEN_REF) != ""; }
 fun headers() > result\Result::<any> {
     try {
         return result\ok::<any>(mut {
-            "Authorization": "Bearer " + magus\secret.read(TOKEN_REF),
+            "Authorization": "Bearer {magus\secret.read(TOKEN_REF)}",
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
         });
@@ -156,12 +156,12 @@ fun headers() > result\Result::<any> {
 // mistake should publish nothing, not fail to open a diff.
 export fun slug(remote: str, host: str) > str {
     var s = remote;
-    if (s.startsWith("git@" + host + ":")) {
-        s = s.sub(("git@" + host + ":").len());
-    } else if (s.startsWith("https://" + host + "/")) {
-        s = s.sub(("https://" + host + "/").len());
-    } else if (s.startsWith("ssh://git@" + host + "/")) {
-        s = s.sub(("ssh://git@" + host + "/").len());
+    if (s.startsWith("git@{host}:")) {
+        s = s.sub(("git@{host}:").len());
+    } else if (s.startsWith("https://{host}/")) {
+        s = s.sub(("https://{host}/").len());
+    } else if (s.startsWith("ssh://git@{host}/")) {
+        s = s.sub(("ssh://git@{host}/").len());
     } else {
         return "";
     }
@@ -173,7 +173,7 @@ export fun slug(remote: str, host: str) > str {
     if (parts.len() != 2 or parts[0] == "" or parts[1] == "") {
         return "";
     }
-    return parts[0] + "/" + parts[1];
+    return s;
 }
 
 // reviewBody assembles the payload GitHub's "create a review" endpoint takes.
@@ -223,13 +223,15 @@ export fun find_review(target: Target, req: FindReviewRequest) > result\Result::
     // that re-derived them would be a second opinion about the same working tree - one that
     // only knows git.
     final base = apiBase();
-    final repo = slug(req.remote, host: apiHost(base));
+    final host = apiHost(base);
+    if (host.error -> e) { return result\Result::<ReviewTarget>{ error = e }; }
+    final repo = slug(req.remote, host: host.value!);
     final branch = req.branch;
     if (repo == "" or branch == "") {
-        return result\ok::<ReviewTarget>(ReviewTarget{ reason = "not a {apiHost(base)} remote" });
+        return result\ok::<ReviewTarget>(ReviewTarget{ reason = "not a {host.value!} remote" });
     }
-    final head = repo.split("/")[0] + ":" + branch;
-    final url = base + "/repos/" + repo + "/pulls?head=" + head;
+    final head = "{repo.split("/")[0]}:{branch}";
+    final url = "{base}/repos/{repo}/pulls?head={head}";
     final auth = headers();
     if (auth.error -> e) {
         return result\Result::<ReviewTarget>{ error = e };
@@ -273,7 +275,7 @@ export fun find_review(target: Target, req: FindReviewRequest) > result\Result::
 fun closedReview(url: str, auth: any, repo: str, wantViewer: bool) > result\Result::<ReviewTarget> {
     var closed = [<serialize\Boxed>];
     try {
-        final all = http\get(url + "&state=closed&sort=updated&direction=desc", headers: auth);
+        final all = http\get("{url}&state=closed&sort=updated&direction=desc", headers: auth);
         if (all["status"] != 200) {
             return result\ok::<ReviewTarget>(ReviewTarget{ reason = "no pull request for this branch" });
         }
@@ -330,7 +332,7 @@ fun viewerLogin(want: bool) > result\Result::<str> {
         return result\Result::<str>{ error = e };
     }
     try {
-        final res = http\get(apiBase() + "/user", headers: auth.value!);
+        final res = http\get("{apiBase()}/user", headers: auth.value!);
         if (res["status"] != 200) {
             return result\ok::<str>("");
         }
@@ -356,7 +358,7 @@ export fun publish_review(target: Target, req: PublishReviewRequest) > result\Re
         return result\fail::<Ack>("github-review: publish needs a repo and a pull-request id");
     }
     final payload = reviewBody(req.summary, verdict: req.verdict, drafts: req.drafts);
-    final url = apiBase() + "/repos/" + req.repo + "/pulls/" + req.id + "/reviews";
+    final url = "{apiBase()}/repos/{req.repo}/pulls/{req.id}/reviews";
     final auth = headers();
     if (auth.error -> e) {
         return result\Result::<Ack>{ error = e };
@@ -416,7 +418,7 @@ export fun review_threads(target: Target, req: ReviewRef) > result\Result::<[Rev
     if (!has_token() or req.repo == "" or req.id == "") {
         return result\ok::<[ReviewComment]>([<ReviewComment>]);
     }
-    final base = apiBase() + "/repos/" + req.repo + "/pulls/" + req.id + "/comments?per_page=100&page=";
+    final base = "{apiBase()}/repos/{req.repo}/pulls/{req.id}/comments?per_page=100&page=";
     final auth = headers();
     if (auth.error -> e) {
         return result\Result::<[ReviewComment]>{ error = e };
@@ -426,7 +428,7 @@ export fun review_threads(target: Target, req: ReviewRef) > result\Result::<[Rev
     while (page <= 10) {
         var body = "";
         try {
-            final res = http\get(base + "{page}", headers: auth.value!);
+            final res = http\get("{base}{page}", headers: auth.value!);
             if (res["status"] != 200) {
                 return result\ok::<[ReviewComment]>([<ReviewComment>]);
             }
@@ -454,7 +456,7 @@ export fun reply_review(target: Target, req: ReplyReviewRequest) > result\Result
     if (!has_token() or req.repo == "" or req.id == "" or req.thread == "") {
         return result\ok::<Ack>(Ack{ ok = false });
     }
-    final url = apiBase() + "/repos/" + req.repo + "/pulls/" + req.id + "/comments/" + req.thread + "/replies";
+    final url = "{apiBase()}/repos/{req.repo}/pulls/{req.id}/comments/{req.thread}/replies";
     final auth = headers();
     if (auth.error -> e) {
         return result\Result::<Ack>{ error = e };
@@ -591,7 +593,7 @@ export fun statusState(state: str) > str {
 fun failureLines(api: str, id: int, run: serialize\Boxed, auth: any, tally: Tally) > result\Result::<mut [str]> {
     final lines = mut [<str>];
     final notes = getJson(
-        api + "/check-runs/{id}/annotations",
+        "{api}/check-runs/{id}/annotations",
         auth: auth,
         tally: tally,
     );
@@ -611,10 +613,10 @@ fun failureLines(api: str, id: int, run: serialize\Boxed, auth: any, tally: Tall
 }
 
 fun checksFor(repo: str, sha: str, auth: any, tally: Tally) > result\Result::<[ForgeCheck]> {
-    final api = apiBase() + "/repos/" + repo;
+    final api = "{apiBase()}/repos/{repo}";
     final rows = mut [<ForgeCheck>];
     final runs = getJson(
-        api + "/commits/" + sha + "/check-runs?per_page=100",
+        "{api}/commits/{sha}/check-runs?per_page=100",
         auth: auth,
         tally: tally,
     );
@@ -645,7 +647,7 @@ fun checksFor(repo: str, sha: str, auth: any, tally: Tally) > result\Result::<[F
         });
     }
     final combined = getJson(
-        api + "/commits/" + sha + "/status",
+        "{api}/commits/{sha}/status",
         auth: auth,
         tally: tally,
     );
@@ -703,7 +705,7 @@ export fun landedPull(subject: str) > int {
 
 fun behindBy(api: str, base: str, sha: str, auth: any, tally: Tally) > int {
     final cmp = getJson(
-        api + "/compare/" + base + "..." + sha,
+        "{api}/compare/{base}...{sha}",
         auth: auth,
         tally: tally,
     );
@@ -716,7 +718,7 @@ fun behindBy(api: str, base: str, sha: str, auth: any, tally: Tally) > int {
 fun changedFiles(api: str, number: int, auth: any, tally: Tally) > result\Result::<[str]> {
     final files = mut [<str>];
     final changed = getJson(
-        api + "/pulls/{number}/files?per_page=100",
+        "{api}/pulls/{number}/files?per_page=100",
         auth: auth,
         tally: tally,
     );
@@ -730,7 +732,7 @@ fun changedFiles(api: str, number: int, auth: any, tally: Tally) > result\Result
 fun latestReviews(api: str, number: int, auth: any, tally: Tally) > result\Result::<{str: str}> {
     final latest = mut {<str, str>};
     final reviews = getJson(
-        api + "/pulls/{number}/reviews?per_page=100",
+        "{api}/pulls/{number}/reviews?per_page=100",
         auth: auth,
         tally: tally,
     );
@@ -745,10 +747,10 @@ fun latestReviews(api: str, number: int, auth: any, tally: Tally) > result\Resul
 }
 
 fun readPull(item: serialize\Boxed, repo: str, base: str, auth: any, tally: Tally) > result\Result::<ForgePull> {
-    final api = apiBase() + "/repos/" + repo;
+    final api = "{apiBase()}/repos/{repo}";
     final number = item.q("number").integerValue();
     final sha = item.q("head").q("sha").stringValue();
-    final detail = getJson(api + "/pulls/{number}", auth: auth, tally: tally);
+    final detail = getJson("{api}/pulls/{number}", auth: auth, tally: tally);
     if (detail.error -> e) { return result\Result::<ForgePull>{ error = e }; }
     final mstate = detail.value!.q("mergeable_state").stringValue();
     final mergeable = if (mstate == "dirty") "conflicting"
@@ -759,7 +761,7 @@ fun readPull(item: serialize\Boxed, repo: str, base: str, auth: any, tally: Tall
     if (files.error -> e) { return result\Result::<ForgePull>{ error = e }; }
     final latest = latestReviews(api, number: number, auth: auth, tally: tally);
     if (latest.error -> e) { return result\Result::<ForgePull>{ error = e }; }
-    final pushed = getJson(api + "/git/commits/" + sha, auth: auth, tally: tally);
+    final pushed = getJson("{api}/git/commits/{sha}", auth: auth, tally: tally);
     if (pushed.error -> e) { return result\Result::<ForgePull>{ error = e }; }
     final checks = checksFor(repo, sha: sha, auth: auth, tally: tally);
     if (checks.error -> e) { return result\Result::<ForgePull>{ error = e }; }
@@ -785,11 +787,11 @@ fun readPull(item: serialize\Boxed, repo: str, base: str, auth: any, tally: Tall
 }
 
 fun readBase(repo: str, name: str, auth: any, tally: Tally) > result\Result::<BaseBranch> {
-    final api = apiBase() + "/repos/" + repo;
+    final api = "{apiBase()}/repos/{repo}";
     final commits = mut [<BaseCommit>];
     var tipUrl = "";
     final log = getJson(
-        api + "/commits?sha=" + name + "&per_page=30",
+        "{api}/commits?sha={name}&per_page=30",
         auth: auth,
         tally: tally,
     );
@@ -831,7 +833,7 @@ fun readPulls(req: ListPullsRequest, repo: str, viewer: str, auth: any) > result
     final onBase = readBase(repo, name: req.base, auth: auth, tally: tally);
     if (onBase.error -> e) { return result\Result::<PullList>{ error = e }; }
     final open = getJson(
-        apiBase() + "/repos/" + repo + "/pulls?state=open&base=" + req.base + "&per_page=100",
+        "{apiBase()}/repos/{repo}/pulls?state=open&base={req.base}&per_page=100",
         auth: auth,
         tally: tally,
     );
@@ -867,9 +869,11 @@ export fun list_pulls(target: Target, req: ListPullsRequest) > result\Result::<P
         return result\ok::<PullList>(PullList{ reason = "no credential" });
     }
     final base = apiBase();
-    final repo = slug(req.remote, host: apiHost(base));
+    final host = apiHost(base);
+    if (host.error -> e) { return result\Result::<PullList>{ error = e }; }
+    final repo = slug(req.remote, host: host.value!);
     if (repo == "") {
-        return result\ok::<PullList>(PullList{ reason = "not a {apiHost(base)} remote" });
+        return result\ok::<PullList>(PullList{ reason = "not a {host.value!} remote" });
     }
     final auth = headers();
     if (auth.error -> e) {
@@ -933,10 +937,12 @@ test "an Enterprise appliance is recognised by its own host" {
 }
 
 test "the API host is derived from the endpoint, so two settings cannot disagree" {
-    assert\equal(apiHost("https://api.github.com"), want: "github.com", message: "github.com serves its API on a subdomain");
+    assert\equal(apiHost("https://ghe.test:8443?q=1").value!, want: "ghe.test:8443", message: "authority");
+    assert\equal(apiHost("https://ghe.test:bad").error != null, want: true, message: "invalid port");
+    assert\equal(apiHost("https://api.github.com").value!, want: "github.com", message: "github.com serves its API on a subdomain");
     // An appliance serves both from one name, so there is no subdomain to strip.
-    assert\equal(apiHost("https://github.acme.com/api/v3"), want: "github.acme.com", message: "GHES");
-    assert\equal(apiHost("http://ghe.internal/api/v3"), want: "ghe.internal", message: "plain http appliance");
+    assert\equal(apiHost("https://github.acme.com/api/v3").value!, want: "github.acme.com", message: "GHES");
+    assert\equal(apiHost("http://ghe.internal/api/v3").value!, want: "ghe.internal", message: "plain http appliance");
 }
 
 test "the resolved verdict maps onto GitHub's event vocabulary" {

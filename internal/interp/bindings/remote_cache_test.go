@@ -407,7 +407,7 @@ func TestNewCommandRenderer(t *testing.T) {
 		"build": {Command: spells.Command{Bin: "go", Args: []string{"build"}}},
 		"noop":  {}, // empty cmd
 	}
-	render := newCommandRenderer(targets)
+	render := spells.New("test", spells.Options{Operations: targets}).RenderCommand
 
 	t.Run("base, no charms", func(t *testing.T) {
 		cmd, args, ok, err := render("lint", nil)
@@ -445,7 +445,7 @@ func TestNewCommandRenderer(t *testing.T) {
 		assert.Nil(t, args)
 	})
 	t.Run("explainer traces base then each charm with the bin prefixed", func(t *testing.T) {
-		steps, ok, err := newCommandExplainer(targets)("lint", []string{"write", "debug"})
+		steps, ok, err := spells.New("test", spells.Options{Operations: targets}).ExplainCommand("lint", []string{"write", "debug"})
 		require.NoError(t, err)
 		assert.True(t, ok)
 		require.Len(t, steps, 3) // base + write + debug
@@ -458,7 +458,7 @@ func TestNewCommandRenderer(t *testing.T) {
 		}, steps[2])
 	})
 	t.Run("explainer: no active charms → base-only, still ok", func(t *testing.T) {
-		steps, ok, err := newCommandExplainer(targets)("lint", nil)
+		steps, ok, err := spells.New("test", spells.Options{Operations: targets}).ExplainCommand("lint", nil)
 		require.NoError(t, err)
 		assert.True(t, ok)
 		require.Len(t, steps, 1)
@@ -474,7 +474,7 @@ func TestNewCommandRenderer(t *testing.T) {
 				"write": {Ops: []spells.PatchOp{{Op: "add", Path: "/9", Value: "--fix"}}},
 			}}},
 		}
-		_, _, ok, err := newCommandRenderer(oob)("lint", []string{"write"})
+		_, _, ok, err := spells.New("test", spells.Options{Operations: oob}).RenderCommand("lint", []string{"write"})
 		assert.Error(t, err)
 		assert.False(t, ok)
 	})

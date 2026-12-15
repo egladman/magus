@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/log/quiet"
 )
 
@@ -147,7 +147,7 @@ func WantsUsage(subArgs []string) bool {
 // HasDetachFlag reports whether argv carries --detach, in every spelling the flag
 // package accepts. Scanning stops at "--", past which the tokens belong to a forwarded
 // tool rather than to magus.
-func HasDetachFlag(args []string) bool { return hasFlag(args, flaggen.FlagRunDetach) }
+func HasDetachFlag(args []string) bool { return hasFlag(args, flags.FlagRunDetach) }
 
 // HasBriefFlag reports whether a session invocation selected --brief. The profile
 // decision runs before commandParse, so the flag is peeked the same way --detach is.

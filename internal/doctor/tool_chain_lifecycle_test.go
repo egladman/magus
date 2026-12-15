@@ -28,7 +28,7 @@ func (w lifecycleWorkspace) Root() string              { return w.root }
 func (w lifecycleWorkspace) CacheDir() string          { return filepath.Join(w.root, ".magus") }
 
 func goProjects(bounds spells.VersionBounds) []*types.Project {
-	sp := spells.NewSpell("go", spells.WithTools(map[string]spells.Tool{
+	sp := spells.New("go", spells.WithTools(map[string]spells.Tool{
 		"go": {Probe: spells.Command{Bin: "go"}, Supported: spells.VersionBounds{Min: "1.21"}, Lifecycle: "go"},
 	}))
 	return []*types.Project{{Path: ".", ResolvedSpells: []*spells.Spell{sp}, ToolBounds: map[string]spells.VersionBounds{"go": bounds}}}

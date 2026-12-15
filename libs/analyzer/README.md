@@ -69,7 +69,7 @@ Each rule below is one file. It exports its `NAME` and a constructor that return
 | `magusfiles-hold-no-tests.buzz` | `magusfiles(globs)` | a `test` block in a magusfile | |
 | `package-manifests-carry-no-scripts.buzz` | `manifests()` | a `scripts` block in a `package.json` | |
 | `package-install-targets-never-replay.buzz` | `installs()` | an install target the cache can replay | |
-| `generated-go-packages-name-their-owner.buzz` | `generatedpackages()` | a generated Go package named `gen` | |
+| `generated-go-packages-name-their-owner.buzz` | `generatedpackages()` | a Go package directly in `gen/` or a shared generated package name | |
 | `generated-code-lives-in-gen.buzz` | `generatedcode()` | generated code outside a `gen/` directory, or hand-written code in one | `exempt`: path to reason; a stale entry fails |
 | `stubs-never-reach-main.buzz` | `stubs(spells)` | a stub that reaches the main branch | |
 

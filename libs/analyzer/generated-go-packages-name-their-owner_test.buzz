@@ -1,0 +1,37 @@
+namespace generatedpackagestest;
+
+import "assert";
+import "support" as support;
+import "generated-go-packages-name-their-owner" as generatedpackages;
+
+test "owner-named packages and test doubles pass" {
+    final pkgs = [
+        generatedpackages\GeneratedPackage{ dir = "cmd/magus/gen/flags", clause = "flags", mockery = false },
+        generatedpackages\GeneratedPackage{ dir = "spells/gen/spellstest", clause = "spellstest", mockery = true },
+    ];
+    assert\equal(generatedpackages\judge(pkgs).len(), want: 0, message: "clean");
+}
+
+test "a shared clause, a misnamed double and a duplicate are each reported" {
+    final got = support\messages(generatedpackages\judge([
+        generatedpackages\GeneratedPackage{ dir = "a/gen", clause = "gen", mockery = false },
+        generatedpackages\GeneratedPackage{ dir = "b/gen/mocks", clause = "bmocks", mockery = true },
+        generatedpackages\GeneratedPackage{ dir = "c/gen/flags", clause = "flags", mockery = false },
+        generatedpackages\GeneratedPackage{ dir = "d/gen/flags", clause = "flags", mockery = false },
+    ]));
+    assert\equal(got, want: [
+        "the generated Go package sits directly in a/gen",
+        "the mockery doubles in b/gen/mocks are package bmocks, not <package>test",
+        "the generated package in d/gen/flags is named flags, as is c/gen/flags",
+    ], message: "findings");
+}
+
+test "the clause drops an external test suffix" {
+    assert\equal(generatedpackages\packageClause("// Code generated.\n\npackage spellstest_test\n"), want: "spellstest", message: "suffix");
+    assert\equal(generatedpackages\packageClause("//go:build wasm\n\npackage bridge\n"), want: "bridge", message: "build tag first");
+    assert\equal(generatedpackages\packageClause("no clause"), want: "", message: "none");
+}
+
+test "this repository's generated packages each name their owner" {
+    assert\equal(support\messages(generatedpackages\check([<Path>])), want: [<str>], message: "the tree");
+}

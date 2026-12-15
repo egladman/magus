@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	cliflags "github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/agent/model"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/commands"
@@ -329,9 +329,9 @@ func directiveStore(root string) (sessions.DirectiveStore, error) {
 }
 
 func adviseCommand(ctx context.Context, root string, args []string) error {
-	var flags *flaggen.SessionAdviseFlags
+	var flags *cliflags.SessionAdviseFlags
 	rest, err := commandParse("session advise", args, func(fs *flag.FlagSet) {
-		flags = flaggen.BindSessionAdvise(fs)
+		flags = cliflags.BindSessionAdvise(fs)
 	})
 	if err != nil {
 		return err
@@ -393,9 +393,9 @@ func emitDirective(a sessions.Directive, verb string) error {
 }
 
 func advisoriesCommand(root string, args []string) error {
-	var flags *flaggen.SessionAdvisoriesFlags
+	var flags *cliflags.SessionAdvisoriesFlags
 	rest, err := commandParse("session advisories", args, func(fs *flag.FlagSet) {
-		flags = flaggen.BindSessionAdvisories(fs)
+		flags = cliflags.BindSessionAdvisories(fs)
 	})
 	if err != nil {
 		return err

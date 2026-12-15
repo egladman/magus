@@ -1008,7 +1008,7 @@ func TestSameStepWritesCheckIsRegistered(t *testing.T) {
 // only input MGS1037 reads.
 func spellWithTool(tool string, t spells.Tool) []*types.Project {
 	return []*types.Project{{Path: ".", Name: "root",
-		ResolvedSpells: []*spells.Spell{spells.NewSpell("go", spells.WithTools(map[string]spells.Tool{tool: t}))}}}
+		ResolvedSpells: []*spells.Spell{spells.New("go", spells.WithTools(map[string]spells.Tool{tool: t}))}}}
 }
 
 // TestObservationKeyedAsVersion is MGS1037. The four cases are the four declaration

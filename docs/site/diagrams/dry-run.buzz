@@ -9,7 +9,7 @@ export fun dryRunDiagram() > result\Result::<diagram\Diagram> {
         final dry = magus\graph().dir("internal/dry");
         final spell = magus\graph().dir("internal/spell");
         final ward = magus\graph().dir("internal/ward");
-        final gen = magus\graph().dir("internal/interp/bindings/gen");
+        final gen = magus\graph().dir("internal/interp/bindings/gen/bridge");
         final ffi = magus\graph().dir("internal/interp/bindings/ffi");
         final diagrams = magus\graph().dir("libs/diagram");
         final playground = magus\graph().dir("internal/playground");

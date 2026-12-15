@@ -5,7 +5,7 @@ import (
 	"io/fs"
 	"path"
 
-	"github.com/egladman/magus/spells/gen"
+	"github.com/egladman/magus/spells/gen/catalog"
 )
 
 //go:embed aws bash buf buzz code cosign docker endoflife-date github gitlab golang harness json/gen json/*.buzz latex markdown onepassword podman python rust system-keychain toml/gen toml/*.buzz typescript yaml/gen yaml/*.buzz
@@ -16,7 +16,7 @@ func Shipped() fs.FS { return shipped }
 
 // Entry returns the embedded path exporting the spell contract in dir.
 // An empty path identifies a directory without a spell.
-func Entry(dir string) string { return gen.Entry(dir) }
+func Entry(dir string) string { return catalog.Entry(dir) }
 
 // EntryDir identifies an entry during an asset walk, ignoring helpers.
 func EntryDir(file string) (string, bool) {

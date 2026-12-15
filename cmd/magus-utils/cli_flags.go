@@ -19,7 +19,7 @@ func cliFlagsCommand() command.Command {
 		Name:  "cliflags",
 		Short: "Generate magus's flag binders",
 		Flags: []command.Flag{
-			{Name: "out", Kind: command.String, Default: "cmd/magus/gen/cli_flags.go", Doc: "output file", Target: &out},
+			{Name: "out", Kind: command.String, Default: "cmd/magus/gen/flags/cli_flags.go", Doc: "output file", Target: &out},
 			{Name: "pkg", Kind: command.String, Doc: "package clause of the generated file", Target: &pkg},
 		},
 		Run: func(context.Context, command.Invocation) error {

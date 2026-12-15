@@ -108,15 +108,15 @@ func tscWorkspace(t *testing.T, probe func(dir string) (string, error)) (m *Magu
 		Dir: "node_modules", Stamps: []string{"node_modules/.modules.yaml"}, Tools: []string{"node", "pnpm"},
 	}
 	calls = new(int)
-	sp := spells.NewSpell("typescript",
+	sp := spells.New("typescript",
 		spells.WithTools(map[string]spells.Tool{"tsc": {Probe: tscProbe}}),
-		spells.WithOps(map[string]spells.Op{"pnpm-install": {Kind: spells.OpKindInstall, Install: &spells.InstallSpec{
+		spells.Options{Operations: map[string]spells.Op{"pnpm-install": {Kind: spells.OpKindInstall, Install: &spells.InstallSpec{
 			Spell: "typescript",
 			Manifests: []spells.Manifest{{
 				Value: "package.json", LockCandidates: []string{"pnpm-lock.yaml"},
 				Installs: map[string]spells.Install{"pnpm-lock.yaml": install},
 			}},
-		}}}),
+		}}}},
 		spells.WithTargets("pnpm-install"),
 		spells.WithVersionProber(func(_ context.Context, _ spells.Command, dir string) (string, error) {
 			*calls++

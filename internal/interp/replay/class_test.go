@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/testkit"
@@ -25,7 +25,7 @@ func TestClass(t *testing.T) { suite.Run(t, new(ClassSuite)) }
 // unclassed would make a replay refuse it by accident.
 func (s *ClassSuite) TestEveryModuleHasAReplayClass() {
 	var modules []string
-	for name := range bindgen.Modules {
+	for name := range bridge.Modules {
 		modules = append(modules, name)
 	}
 	for _, m := range buzzstd.Modules {

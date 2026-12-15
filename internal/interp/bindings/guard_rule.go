@@ -14,7 +14,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/interp/bindings/ffi"
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/workspace"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
@@ -160,7 +160,7 @@ func registerVerdictMembers(ctx context.Context, sess *buzz.Session, obs buzz.Di
 	// One per session, so a rule called on every hook reads the enum cases once.
 	enums := ffi.SessionEnums(ctx, sess, "magus")
 	guardMap.MapSet("defer", directVal(obs, "magus.guard.defer", func(context.Context, []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectGuardVerdict(verdict.Verdict{Decision: verdict.Defer}, enums), nil
+		return bridge.ObjectGuardVerdict(verdict.Verdict{Decision: verdict.Defer}, enums), nil
 	}))
 	for _, decision := range []verdict.Decision{verdict.Advise, verdict.Ask, verdict.Deny} {
 		member := string(decision)
@@ -176,7 +176,7 @@ func registerVerdictMembers(ctx context.Context, sess *buzz.Session, obs buzz.Di
 				}
 				answer.Rule = rule
 			}
-			return bindgen.ObjectGuardVerdict(answer, enums), nil
+			return bridge.ObjectGuardVerdict(answer, enums), nil
 		}))
 	}
 	guardMap.MapSet("once", directVal(obs, "magus.guard.once", func(callCtx context.Context, args []vm.Value) (vm.Value, error) {
@@ -197,7 +197,7 @@ func registerVerdictMembers(ctx context.Context, sess *buzz.Session, obs buzz.Di
 		if len(args) != 0 {
 			return vm.Null, errors.New(`magus\guard.binary: takes no arguments`)
 		}
-		return bindgen.ObjectGuardBinary(guardBinary()), nil
+		return bridge.ObjectGuardBinary(guardBinary()), nil
 	}))
 }
 

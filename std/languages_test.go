@@ -27,11 +27,11 @@ func (s *LanguagesSuite) TestAWorkspaceWithoutSpellsHasAnEmptyIndex() {
 
 func (s *LanguagesSuite) TestEachSpellContributesItsDeclaredLanguage() {
 	syntax := &spells.Syntax{Comments: &spells.CommentSyntax{LineComments: []string{"//"}}}
-	golang := spells.NewSpell("golang",
+	golang := spells.New("golang",
 		spells.WithLanguage("go"),
 		spells.WithLanguageExtensions([]string{".go"}),
 		spells.WithSyntax(syntax))
-	bare := spells.NewSpell("bare")
+	bare := spells.New("bare")
 
 	langs, ok := LanguagesFromContext(WithLanguages(context.Background(), []*spells.Spell{bare, golang}))
 	s.Require().True(ok)

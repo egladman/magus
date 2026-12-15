@@ -310,7 +310,7 @@ export fun list_projects(target: Target, req: ProjectQuery) > [Project] {
 // the dependency graph) purely because a provider named it.
 func TestProvidedProjectIsAFullProject(t *testing.T) {
 	root := makeWorkspaceRoot(t, "magusfile.buzz", "libs/foo/package.json", "libs/shared/package.json")
-	ts := register.Spell(t, "ts", spells.WithSources("**/*.ts", "package.json"))
+	ts := register.Spell(t, "ts", spells.Options{Sources: []string{"**/*.ts", "package.json"}})
 	nx := provider(t,
 		spells.ProvidedProject{Path: "libs/shared", Spells: []string{ts}},
 		spells.ProvidedProject{
@@ -439,7 +439,7 @@ func TestRunCIAnchorAllowsProvidedProjectWithCIOp(t *testing.T) {
 // counting provided projects at all must not make the anchor unconditionally pass.
 func TestRunCIAnchorRejectsProvidedProjectWithoutCIOp(t *testing.T) {
 	root := makeWorkspaceRoot(t, "magusfile.buzz", "libs/foo/package.json")
-	ts := register.Spell(t, "ts", spells.WithSources("**/*.ts", "package.json"))
+	ts := register.Spell(t, "ts", spells.Options{Sources: []string{"**/*.ts", "package.json"}})
 	nx := provider(t, spells.ProvidedProject{Path: "libs/foo", Spells: []string{ts}})
 	reg := NewWorkspaceRegistry()
 	reg.AddProvider(nx)
@@ -732,7 +732,7 @@ func ExampleWorkspaceRegistry_withSpell() {
 	defer tb.close()
 
 	const name = "example-lint"
-	project.DefaultSpellRegistry().RegisterSpell(spells.NewSpell(name, spells.WithTargets("lint")))
+	project.DefaultSpellRegistry().RegisterSpell(spells.New(name, spells.WithTargets("lint")))
 	defer project.DefaultSpellRegistry().UnregisterSpell(name)
 
 	reg := NewWorkspaceRegistry()

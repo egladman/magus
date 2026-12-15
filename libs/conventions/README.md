@@ -93,7 +93,8 @@ and a skip entry that matches nothing is a setting the tree moved out from under
 
 `stutter` reads the package name from the package clause, which is what a call
 site spells, and skips `package main`, which has none. Its zero settings check
-every package name of three bytes or more.
+every package name of three bytes or more. When `spell` exports `Spell`, use
+`spell.New` for that type and `spell.NewRegistry` for a `Registry`.
 
 `testisolation` carries reach as a package fact along imports, which needs type
 information; the rest load types only because golangci-lint leaves the package

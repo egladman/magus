@@ -105,10 +105,10 @@ func TestARunThatEditsInPlaceIsCurrentAtTheKeyItLeft(t *testing.T) {
 	src := filepath.Join(repo.Root(), "a.txt")
 	name := register.Spell(t, "zzz-settled-key-spell",
 		spells.WithTargets("fmt"),
-		spells.WithSources("*.txt"),
-		spells.WithOps(map[string]spells.Op{"fmt": {Command: spells.Command{
+		spells.Options{Sources: []string{"*.txt"}},
+		spells.Options{Operations: map[string]spells.Op{"fmt": {Command: spells.Command{
 			Bin: "true", Edits: []string{"*.txt"}, Charms: map[string]spells.Charm{types.CharmReadWrite: {}},
-		}}}),
+		}}}},
 		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
 			if !types.HasCharm(ctx, types.CharmReadWrite) {
 				return nil, nil

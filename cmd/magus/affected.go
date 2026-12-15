@@ -15,7 +15,7 @@ import (
 	"syscall"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	internalci "github.com/egladman/magus/internal/ci"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/describe"
@@ -92,7 +92,7 @@ func affected(ctx context.Context, root string, _ runConfig, args []string) erro
 
 	// Find the target even if global flags precede it (`magus affected --dry-run ci`);
 	// mirrors `magus run`. rest carries the hoisted flags for commandParse below.
-	rawTarget, rest, ok := splitTargetFromArgs(args, func(fs *flag.FlagSet) { flaggen.BindAffected(fs) })
+	rawTarget, rest, ok := splitTargetFromArgs(args, func(fs *flag.FlagSet) { flags.BindAffected(fs) })
 	if !ok {
 		affectedUsage()
 		return flag.ErrHelp
@@ -108,9 +108,9 @@ func affected(ctx context.Context, root string, _ runConfig, args []string) erro
 	// Split on "--" before flag parsing so passthrough args aren't consumed by flag.
 	flagArgs, extraArgs := commands.SplitOnDashDash(rest)
 
-	var af *flaggen.AffectedFlags
+	var af *flags.AffectedFlags
 	operands, err := commandParse("affected "+target, flagArgs, func(fs *flag.FlagSet) {
-		af = flaggen.BindAffected(fs)
+		af = flags.BindAffected(fs)
 		fs.Usage = func() { affectedTargetUsage(fs, target) }
 	})
 	if err != nil {
@@ -531,9 +531,9 @@ func affectedPlan(ctx context.Context, root string, args []string) error {
 	}
 	target = parsed.Name
 
-	var pf *flaggen.AffectedPlanFlags
+	var pf *flags.AffectedPlanFlags
 	if _, err := commandParse(fmt.Sprintf("affected %s --plan", target), flagArgs, func(fs *flag.FlagSet) {
-		pf = flaggen.BindAffectedPlan(fs, flaggen.AffectedPlanDefaults{
+		pf = flags.BindAffectedPlan(fs, flags.AffectedPlanDefaults{
 			MaxShards:         globalCfg.CI.MaxShards,
 			MaxParallelBudget: globalCfg.CI.RunnerPoolBudget,
 		})
@@ -788,9 +788,9 @@ func reportUndeclaredSeeds(ctx context.Context, sink *magus.Sink, undeclaredOnly
 func affectedImpact(ctx context.Context, root string, args []string) error {
 	// --impact routed us here (hasModeFlag); bind it so the flag parser accepts it,
 	// then parse --base like the other forensic modes. No positional target is read.
-	var imf *flaggen.AffectedImpactFlags
+	var imf *flags.AffectedImpactFlags
 	if _, err := commandParse("affected --impact", args, func(fs *flag.FlagSet) {
-		imf = flaggen.BindAffectedImpact(fs)
+		imf = flags.BindAffectedImpact(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "Usage: magus affected --impact [--base <ref>]")
 			fmt.Fprintln(os.Stderr, "")

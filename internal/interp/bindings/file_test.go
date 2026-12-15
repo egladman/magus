@@ -19,7 +19,7 @@ func TestSpellFileSuite(t *testing.T) { suite.Run(t, new(SpellFileSuite)) }
 
 func (s *SpellFileSuite) SetupTest() {
 	s.name = "spell-file-probe"
-	project.DefaultSpellRegistry().RegisterSpell(spells.NewSpell(s.name,
+	project.DefaultSpellRegistry().RegisterSpell(spells.New(s.name,
 		spells.WithAssets(fstest.MapFS{"lint.yml": {Data: []byte("linters: {}\n")}})))
 	s.T().Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell(s.name) })
 }

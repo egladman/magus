@@ -62,7 +62,7 @@ func TestSourceIsAlsoOutputFindsOnlyTheOverlap(t *testing.T) {
 // reports every deliberate footprint in the workspace.
 func TestFootprintDropsOpGlobsFiresOnlyOnTotalOmission(t *testing.T) {
 	r := &runner{}
-	goSpell := spells.NewSpell("go", spells.WithSources("**/*.go", "**/*.txtar", "go.mod", "go.sum"))
+	goSpell := spells.New("go", spells.Options{Sources: []string{"**/*.go", "**/*.txtar", "go.mod", "go.sum"}})
 
 	project := func(globs []string, updates []string) *types.Project {
 		p := &types.Project{
@@ -119,8 +119,8 @@ func TestFootprintDropsOpGlobsFiresOnlyOnTotalOmission(t *testing.T) {
 	})
 
 	t.Run("globs the spell declares for THIS target survive the reset", func(t *testing.T) {
-		perTarget := spells.NewSpell("go",
-			spells.WithSources("**/*.go"),
+		perTarget := spells.New("go",
+			spells.Options{Sources: []string{"**/*.go"}},
 			spells.WithTargetSources(map[string][]string{"format": {"**/*.go"}}))
 		p := project([]string{"**/*.md"}, nil)
 		p.ResolvedSpells = []*spells.Spell{perTarget}

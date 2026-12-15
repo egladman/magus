@@ -11,7 +11,7 @@ import (
 
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interp/bindings/ffi"
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/spell"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
@@ -43,7 +43,7 @@ func installHost(ctx context.Context, sess *buzz.Session, tr *Tracer, spells map
 	// stops at it. proc is the exception: its exec traces, so doctor can see what a
 	// target runs. A wasm registry lists no IO module, so there these imports reach the
 	// resolver below.
-	for name, reg := range bindgen.Modules {
+	for name, reg := range bridge.Modules {
 		if reg.Capabilities.Has(ffi.WASM) {
 			continue
 		}
@@ -442,7 +442,7 @@ func buildMagus(sess *buzz.Session, tr *Tracer) vm.Value {
 		return res, nil
 	}))
 	m.MapSet("magus__Workspace__putJob", function("magus.Workspace.putJob", func(ctx context.Context, _ []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectJob(types.Job{}, ffi.SessionEnums(ctx, sess, "magus")), nil
+		return bridge.ObjectJob(types.Job{}, ffi.SessionEnums(ctx, sess, "magus")), nil
 	}))
 	m.MapSet("magus__Workspace__clearJobs", function("magus.job.clear", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
 		return vm.IntValue(0), nil
@@ -488,10 +488,10 @@ func buildMagus(sess *buzz.Session, tr *Tracer) vm.Value {
 		"ref_count": vm.IntValue(0), "defs": empty, "refs": empty, "answer": vm.NewMap(),
 	}))
 	m.MapSet("magus__Graph__related", function("magus.magus__Graph__related", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectKnowledgeRelated(types.KnowledgeRelated{}), nil
+		return bridge.ObjectKnowledgeRelated(types.KnowledgeRelated{}), nil
 	}))
 	m.MapSet("magus__Graph__routing", function("magus.magus__Graph__routing", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectKnowledgeRouting(types.KnowledgeRouting{APIVersion: types.KnowledgeAPIVersion}), nil
+		return bridge.ObjectKnowledgeRouting(types.KnowledgeRouting{APIVersion: types.KnowledgeAPIVersion}), nil
 	}))
 	m.MapSet("magus__Graph__stats", shaped("magus.stats", map[string]vm.Value{
 		"definition": vm.StringValue(""), "node_count": vm.IntValue(0), "edge_count": vm.IntValue(0),
@@ -536,16 +536,16 @@ func buildMagus(sess *buzz.Session, tr *Tracer) vm.Value {
 	}
 	m.MapSet("magus__Graph__dir", recordMethod("magus.dir", func(_ context.Context, args []vm.Value) (vm.Value, error) {
 		p := firstStr(args)
-		return bindgen.ObjectDir(types.Dir{Path: p, ID: fmt.Sprintf("%s:%s", types.KindDir, p)}), nil
+		return bridge.ObjectDir(types.Dir{Path: p, ID: fmt.Sprintf("%s:%s", types.KindDir, p)}), nil
 	}))
 	m.MapSet("magus__Graph__dirs", function("magus.dirs", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
 		return vm.ListValue(nil), nil
 	}))
 	m.MapSet("magus__Graph__layer", recordMethod("magus.layer", func(_ context.Context, args []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectLayer(types.Layer{Name: firstStr(args)}), nil
+		return bridge.ObjectLayer(types.Layer{Name: firstStr(args)}), nil
 	}))
 	m.MapSet("magus__Graph__neighborhood", recordMethod("magus.neighborhood", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectKnowledgeNeighborhoodOutput(types.KnowledgeNeighborhoodOutput{
+		return bridge.ObjectKnowledgeNeighborhoodOutput(types.KnowledgeNeighborhoodOutput{
 			Definition: types.KnowledgeNeighborhoodDefinition,
 			Focus:      firstStr(args),
 			Answer:     types.KnowledgeAnswer{Verdict: types.VerdictUnknown, Reason: types.ReasonCoverageUnknown},
@@ -561,7 +561,7 @@ func buildMagus(sess *buzz.Session, tr *Tracer) vm.Value {
 	// job.put does.
 
 	m.MapSet("magus__Session__trail", function("magus.Session.trail", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectFeedbackReport(feedback.Report{}), nil
+		return bridge.ObjectFeedbackReport(feedback.Report{}), nil
 	}))
 	guard.MapSet("shape", function("magus.guard.shape", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
 		return vm.StringValue(""), nil
@@ -573,7 +573,7 @@ func buildMagus(sess *buzz.Session, tr *Tracer) vm.Value {
 		return vm.ListValue(nil), nil
 	}))
 	m.MapSet("magus__Session__mark", function("magus.Session.mark", func(ctx context.Context, _ []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectFeedbackMark(feedback.Mark{}, ffi.SessionEnums(ctx, sess, "magus")), nil
+		return bridge.ObjectFeedbackMark(feedback.Mark{}, ffi.SessionEnums(ctx, sess, "magus")), nil
 	}))
 
 	// A tier is proven from a checkout's diff and go list, neither of which the sandbox has,
@@ -583,42 +583,42 @@ func buildMagus(sess *buzz.Session, tr *Tracer) vm.Value {
 	}))
 
 	m.MapSet("workspace", function("magus.workspace", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectMagusWorkspace(types.MagusWorkspace{Dir: firstStr(args)}, ffi.SessionEnums(ctx, sess, "magus")), nil
+		return bridge.ObjectMagusWorkspace(types.MagusWorkspace{Dir: firstStr(args)}, ffi.SessionEnums(ctx, sess, "magus")), nil
 	}))
 	m.MapSet("graph", function("magus.graph", func(ctx context.Context, _ []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectSymbolIndexDigest(types.SymbolIndexDigest{}, ffi.SessionEnums(ctx, sess, "magus")), nil
+		return bridge.ObjectSymbolIndexDigest(types.SymbolIndexDigest{}, ffi.SessionEnums(ctx, sess, "magus")), nil
 	}))
 	m.MapSet("change", function("magus.change", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectChange(types.Change{Base: firstStr(args)}, ffi.SessionEnums(ctx, sess, "magus")), nil
+		return bridge.ObjectChange(types.Change{Base: firstStr(args)}, ffi.SessionEnums(ctx, sess, "magus")), nil
 	}))
 	m.MapSet("history", function("magus.history", func(ctx context.Context, _ []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectHistory(types.History{}, ffi.SessionEnums(ctx, sess, "magus")), nil
+		return bridge.ObjectHistory(types.History{}, ffi.SessionEnums(ctx, sess, "magus")), nil
 	}))
 	m.MapSet("job", function("magus.job", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectJob(types.Job{Job: job.Job{ID: firstStr(args)}}, ffi.SessionEnums(ctx, sess, "magus")), nil
+		return bridge.ObjectJob(types.Job{Job: job.Job{ID: firstStr(args)}}, ffi.SessionEnums(ctx, sess, "magus")), nil
 	}))
 	m.MapSet("session", function("magus.session", func(ctx context.Context, _ []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectSession(types.Session{}, ffi.SessionEnums(ctx, sess, "magus")), nil
+		return bridge.ObjectSession(types.Session{}, ffi.SessionEnums(ctx, sess, "magus")), nil
 	}))
 	m.MapSet("modelTier", function("magus.modelTier", retNull))
 	m.MapSet("magus__Workspace__forkObservations", function("magus.Workspace.forkObservations", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectJobForkObservations(job.ForkObservations{}), nil
+		return bridge.ObjectJobForkObservations(job.ForkObservations{}), nil
 	}))
 	m.MapSet("magus__Workspace__unmerged", function("magus.Workspace.unmerged", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectJobUnmergedReport(job.UnmergedReport{}), nil
+		return bridge.ObjectJobUnmergedReport(job.UnmergedReport{}), nil
 	}))
 	m.MapSet("magus__Workspace__unverified", function("magus.Workspace.unverified", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectUnverifiedReport(types.UnverifiedReport{Unknown: "a dry run reads no recorded runs"}), nil
+		return bridge.ObjectUnverifiedReport(types.UnverifiedReport{Unknown: "a dry run reads no recorded runs"}), nil
 	}))
 	m.MapSet("magus__Workspace__tierOutcomes", function("magus.Workspace.tierOutcomes", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
 		return historyMetric("models"), nil
 	}))
 	m.MapSet("magus__Job__exit", function("magus.Job.exit", func(ctx context.Context, _ []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectJob(types.Job{}, ffi.SessionEnums(ctx, sess, "magus")), nil
+		return bridge.ObjectJob(types.Job{}, ffi.SessionEnums(ctx, sess, "magus")), nil
 	}))
 	m.MapSet("magus__Job__wait", function("magus.Job.wait", retNull))
 	m.MapSet("magus__Job__register", function("magus.Job.register", func(ctx context.Context, _ []vm.Value) (vm.Value, error) {
-		return bindgen.ObjectJobRegistration(types.JobRegistration{}, ffi.SessionEnums(ctx, sess, "magus")), nil
+		return bridge.ObjectJobRegistration(types.JobRegistration{}, ffi.SessionEnums(ctx, sess, "magus")), nil
 	}))
 
 	addPureMagus(m)
@@ -1009,11 +1009,11 @@ func buildProc(tr *Tracer) vm.Value {
 			}
 			tr.addExec(append([]string{bin}, rest...))
 		}
-		return bindgen.ObjectExecResult(types.ExecResult{OK: true}), nil
+		return bridge.ObjectExecResult(types.ExecResult{OK: true}), nil
 	}))
 	m.MapSet("shell", function("proc.shell", func(_ context.Context, args []vm.Value) (vm.Value, error) {
 		shell := cmp.Or(stringArg(args, 1), "/bin/sh")
-		return bindgen.ObjectShellCommand(types.ShellCommand{Bin: shell, Args: []string{"-c", stringArg(args, 0)}}), nil
+		return bridge.ObjectShellCommand(types.ShellCommand{Bin: shell, Args: []string{"-c", stringArg(args, 0)}}), nil
 	}))
 	return m
 }

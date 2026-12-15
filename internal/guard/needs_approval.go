@@ -11,7 +11,7 @@ import (
 
 	"github.com/egladman/magus/internal/ci/forecast"
 	"github.com/egladman/magus/internal/config"
-	configgen "github.com/egladman/magus/internal/config/gen"
+	"github.com/egladman/magus/internal/config/gen/env"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
 )
@@ -231,7 +231,7 @@ func needsApprovalHistory(ctx context.Context, root string, p needsApprovalPair)
 	}
 	cfg, err := config.LoadWithRoot("", root)
 	cfg, err = skipUnknownKeys(ctx, cfg, err)
-	if err != nil || configgen.ApplyEnv(&cfg, os.Getenv) != nil || cfg.HistoryPath == "" {
+	if err != nil || env.ApplyEnv(&cfg, os.Getenv) != nil || cfg.HistoryPath == "" {
 		return fmt.Sprintf("Run history unread; %s.", cached)
 	}
 	var h forecast.History

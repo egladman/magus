@@ -12,7 +12,7 @@ import (
 	"slices"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	cliflags "github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/describe"
@@ -156,9 +156,9 @@ func describeGraphUsage(fs *flag.FlagSet) {
 }
 
 func describeGraph(ctx context.Context, root string, args []string) error {
-	var flags *flaggen.DescribeGraphFlags
+	var flags *cliflags.DescribeGraphFlags
 	pos, err := commandParse("describe graph", args, func(fs *flag.FlagSet) {
-		flags = flaggen.BindDescribeGraph(fs)
+		flags = cliflags.BindDescribeGraph(fs)
 		fs.Usage = func() { describeGraphUsage(fs) }
 	})
 	if err != nil {
@@ -292,9 +292,9 @@ func emitGraphRows[T, R any](opts output.Options, result T, rows []R, name func(
 }
 
 func describeSpells(ctx context.Context, root string, args []string) error {
-	var sf *flaggen.DescribeSpellsFlags
+	var sf *cliflags.DescribeSpellsFlags
 	pos, err := commandParse("describe spells", args, func(fs *flag.FlagSet) {
-		sf = flaggen.BindDescribeSpells(fs)
+		sf = cliflags.BindDescribeSpells(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "Usage: magus describe spell[s] [<name>] [flags]")
 			fmt.Fprintln(os.Stderr, "")
@@ -431,10 +431,10 @@ func describeCharms(ctx context.Context, root string, args []string) error {
 func describeTargetNoun(ctx context.Context, root string, args []string) error {
 	// Single parse for the whole noun: the delegates below take the parsed
 	// positionals and do not re-parse, so flags are handled exactly once.
-	var tf *flaggen.DescribeTargetFlags
+	var tf *cliflags.DescribeTargetFlags
 	args, targetArgs := commands.SplitOnDashDash(args)
 	pos, err := commandParse("describe target", args, func(fs *flag.FlagSet) {
-		tf = flaggen.BindDescribeTarget(fs)
+		tf = cliflags.BindDescribeTarget(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "Usage: magus describe target[s] [<path:target> [project]] [flags] [-- <args>]")
 			fmt.Fprintln(os.Stderr, "")
@@ -691,9 +691,9 @@ func describeProjectsUsage(fs *flag.FlagSet) {
 }
 
 func describeProjects(ctx context.Context, root string, args []string) error {
-	var pf *flaggen.DescribeProjectsFlags
+	var pf *cliflags.DescribeProjectsFlags
 	pos, err := commandParse("describe projects", args, func(fs *flag.FlagSet) {
-		pf = flaggen.BindDescribeProjects(fs)
+		pf = cliflags.BindDescribeProjects(fs)
 		fs.Usage = func() { describeProjectsUsage(fs) }
 	})
 	if err != nil {

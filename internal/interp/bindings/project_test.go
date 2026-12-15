@@ -22,10 +22,10 @@ func TestContributesNothing(t *testing.T) {
 		spell *spells.Spell
 		want  bool
 	}{
-		"nothing":        {spells.NewSpell("empty"), true},
-		"targets":        {spells.NewSpell("go", spells.WithTargets("go-build")), false},
-		"declarations":   {spells.NewSpell("magusfile", spells.WithDeclarationFiles("magusfile.buzz")), false},
-		"a symbol index": {spells.NewSpell("buzz", spells.WithSymbolIndexer(&spells.SymbolIndexer{})), false},
+		"nothing":        {spells.New("empty"), true},
+		"targets":        {spells.New("go", spells.WithTargets("go-build")), false},
+		"declarations":   {spells.New("magusfile", spells.WithDeclarationFiles("magusfile.buzz")), false},
+		"a symbol index": {spells.New("buzz", spells.WithSymbolIndexer(&spells.SymbolIndexer{})), false},
 	} {
 		assert.Equal(t, tc.want, contributesNothing(tc.spell), name)
 	}

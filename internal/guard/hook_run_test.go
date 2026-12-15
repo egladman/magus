@@ -19,7 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/hint"
@@ -91,7 +91,7 @@ func withSecrets(ctx context.Context) context.Context {
 // the shell flags, -o and -q.
 func hookCommand(ctx context.Context, in io.Reader, out, errOut io.Writer, args []string) error {
 	fset := flag.NewFlagSet("shell", flag.ContinueOnError)
-	sf := flaggen.BindShell(fset)
+	sf := flags.BindShell(fset)
 	format := fset.String("o", "", "")
 	quiet := fset.Bool("q", false, "")
 	if err := fset.Parse(reorderFlagsFirst(fset, args)); err != nil {

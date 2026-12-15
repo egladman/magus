@@ -45,10 +45,10 @@ func (s *opEditsSuite) open(edits []string, magusfile string) *Magus {
 	s.w.Magusfile(magusfile)
 	s.spell = register.Spell(s.T(), "zzz-op-edits-spell",
 		spells.WithTargets("fmt"),
-		spells.WithSources("*.txt"),
-		spells.WithOps(map[string]spells.Op{"fmt": {Command: spells.Command{
+		spells.Options{Sources: []string{"*.txt"}},
+		spells.Options{Operations: map[string]spells.Op{"fmt": {Command: spells.Command{
 			Bin: "true", Edits: edits, Charms: map[string]spells.Charm{types.CharmReadWrite: {}},
-		}}}),
+		}}}},
 		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
 			s.runs.Add(1)
 			if types.HasCharm(ctx, types.CharmReadWrite) {

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/guard"
@@ -461,13 +461,8 @@ func resolveRegistryPath(globalFS *flag.FlagSet, args []string) (path []command.
 	return path, matched
 }
 
-// bindUnlessRegistered copies node's own flags onto fs, skipping any name fs
-// already has. A flag documented on the registry can legitimately repeat a
-// GLOBAL flag's name (e.g. "config cache prune --dry-run" repeats the
-// flaggen.BindFlags-bound --dry-run purely so the man page's per-command Options
-// section shows it in context); flag.FlagSet panics on a duplicate Var call,
-// so this is the one safe way to layer several nodes' declared flags onto one
-// FlagSet without assuming which level actually owns a given name.
+// bindUnlessRegistered skips flags repeated for command help. Registering a name
+// twice on the same flag set panics.
 func bindUnlessRegistered(fs *flag.FlagSet, node command.Command) error {
 	if len(node.Flags) == 0 {
 		return nil
@@ -532,7 +527,7 @@ func TestRegistryExamplesParse(t *testing.T) {
 					checked++
 					fs := flag.NewFlagSet(strings.Join(path, " "), flag.ContinueOnError)
 					fs.SetOutput(io.Discard)
-					flaggen.BindFlags(fs, &config.Config{})
+					flags.BindFlags(fs, &config.Config{})
 					bindDisplayFlags(fs)
 
 					cmdPath, matched := resolveRegistryPath(fs, gc.Args)

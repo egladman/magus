@@ -15,7 +15,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/ci/forecast"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/config"
@@ -102,9 +102,9 @@ func graphErrorUsage() {
 // because an outer run holds the project's lock (MGS3007), or because the machine's build
 // budget is full (MGS3009), fails the build once the rest is done.
 func graphBuild(ctx context.Context, root string, args []string) (err error) {
-	var bf *flaggen.GraphBuildFlags
+	var bf *flags.GraphBuildFlags
 	_, err = commandParse("graph build", args, func(fs *flag.FlagSet) {
-		bf = flaggen.BindGraphBuild(fs)
+		bf = flags.BindGraphBuild(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "Usage: magus graph build [flags]")
 			fmt.Fprintln(os.Stderr, "")
@@ -321,9 +321,9 @@ func ingestSessions(ctx context.Context, root string) {
 // `magus run <target> --graph` and `magus affected <target> --graph` scope to a
 // run (those flags remain as scoped passthroughs).
 func graphDeps(ctx context.Context, root string, args []string) error {
-	var gf *flaggen.GraphDepsFlags
+	var gf *flags.GraphDepsFlags
 	pos, err := commandParse("graph deps", args, func(fs *flag.FlagSet) {
-		gf = flaggen.BindGraphDeps(fs)
+		gf = flags.BindGraphDeps(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "Usage: magus graph deps [flags] [project...]")
 			fmt.Fprintln(os.Stderr, "")
@@ -358,9 +358,9 @@ func graphDeps(ctx context.Context, root string, args []string) error {
 // <cache>/knowledge, and writes the node-link export. The cache-first loader
 // makes building implicit: there is no separate build subcommand.
 func graphExport(ctx context.Context, root string, args []string) error {
-	var ef *flaggen.GraphExportFlags
+	var ef *flags.GraphExportFlags
 	pos, err := commandParse("graph export", args, func(fs *flag.FlagSet) {
-		ef = flaggen.BindGraphExport(fs, flaggen.GraphExportDefaults{URL: console.HostedExplorerURL, Budget: knowledge.DefaultBudget})
+		ef = flags.BindGraphExport(fs, flags.GraphExportDefaults{URL: console.HostedExplorerURL, Budget: knowledge.DefaultBudget})
 		fs.Usage = func() { graphExportUsage(fs) }
 	})
 	if err != nil {
@@ -500,9 +500,9 @@ func graphExportSCIP(ctx context.Context, root string, out io.Writer, probe term
 // coverage. It reads the graph cache-first rather than git history, the
 // structural companion to insight's history lenses (insight report embeds it).
 func graphStats(ctx context.Context, root string, args []string) error {
-	var sf *flaggen.GraphStatsFlags
+	var sf *flags.GraphStatsFlags
 	_, err := commandParse("graph stats", args, func(fs *flag.FlagSet) {
-		sf = flaggen.BindGraphStats(fs)
+		sf = flags.BindGraphStats(fs)
 		fs.Usage = func() {
 			fmt.Fprintf(os.Stderr, "Usage: magus graph stats [flags]\n\n%s\n\nFlags (global flags also accepted, see `magus -h`):\n", types.KnowledgeStatsDefinition)
 			printOwnDefaults(fs)
@@ -966,9 +966,9 @@ func graphOpenFollow(ctx context.Context, root string, printOnly, useTargets boo
 // (`magus graph export -o json`, e.g. from the base branch) or, with --rev, a git
 // revision whose tracked files are built into a base graph on the fly.
 func graphDiff(ctx context.Context, root string, args []string) error {
-	var df *flaggen.GraphDiffFlags
+	var df *flags.GraphDiffFlags
 	pos, err := commandParse("graph diff", args, func(fs *flag.FlagSet) {
-		df = flaggen.BindGraphDiff(fs)
+		df = flags.BindGraphDiff(fs)
 		fs.Usage = func() { graphDiffUsage(fs) }
 	})
 	if err != nil {
@@ -1118,9 +1118,9 @@ func baseGraphFromRev(ctx context.Context, root, rev string) (types.KnowledgeGra
 // media types and its transport live in internal/graph/knowledge (publish.go).
 
 func graphPush(ctx context.Context, root string, args []string) error {
-	var pf *flaggen.GraphPushFlags
+	var pf *flags.GraphPushFlags
 	_, err := commandParse("graph push", args, func(fs *flag.FlagSet) {
-		pf = flaggen.BindGraphPush(fs)
+		pf = flags.BindGraphPush(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "Usage: magus graph push [flags]")
 			fmt.Fprintln(os.Stderr, "")
@@ -1189,9 +1189,9 @@ func pushGraph(ctx context.Context, root, ref, user string, refresh bool) (knowl
 }
 
 func graphPull(ctx context.Context, root string, args []string) error {
-	var pf *flaggen.GraphPullFlags
+	var pf *flags.GraphPullFlags
 	_, err := commandParse("graph pull", args, func(fs *flag.FlagSet) {
-		pf = flaggen.BindGraphPull(fs)
+		pf = flags.BindGraphPull(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "Usage: magus graph pull [flags]")
 			fmt.Fprintln(os.Stderr, "")

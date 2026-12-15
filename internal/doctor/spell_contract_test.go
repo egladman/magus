@@ -19,7 +19,7 @@ func TestCheckSpellContract(t *testing.T) {
 	// The one thing no spell can function without, and the only required half of the
 	// contract.
 	t.Run("unnamed spell", func(t *testing.T) {
-		got := checkSpellContract([]*spells.Spell{spells.NewSpell("")})
+		got := checkSpellContract([]*spells.Spell{spells.New("")})
 		assert.Equal(t, check.Fail, got.Status)
 		assert.Contains(t, got.Message, "do not satisfy the required mgs_ contract")
 		require.Len(t, got.Details, 1)
@@ -29,7 +29,7 @@ func TestCheckSpellContract(t *testing.T) {
 	// An empty target list is NOT a defect: the magusfile spell contributes the targets
 	// a magusfile exports, so it declares none statically and is entirely correct.
 	t.Run("targets supplied by the magusfile", func(t *testing.T) {
-		got := checkSpellContract([]*spells.Spell{spells.NewSpell("magusfile")})
+		got := checkSpellContract([]*spells.Spell{spells.New("magusfile")})
 		assert.Equal(t, check.OK, got.Status)
 		require.Len(t, got.Details, 1)
 		assert.Contains(t, got.Details[0], "targets only (no optional hooks)")
@@ -37,9 +37,9 @@ func TestCheckSpellContract(t *testing.T) {
 	})
 
 	t.Run("every optional hook", func(t *testing.T) {
-		full := spells.NewSpell("go",
+		full := spells.New("go",
 			spells.WithTargets("build"),
-			spells.WithSources("**/*.go"),
+			spells.Options{Sources: []string{"**/*.go"}},
 			spells.WithOutputs("bin/**"),
 			spells.WithIgnoreDirs("vendor"),
 			spells.WithTools(map[string]spells.Tool{
@@ -57,7 +57,7 @@ func TestCheckSpellContract(t *testing.T) {
 
 	// Sorted, because the details are a coverage report a reader scans by spell name.
 	t.Run("details are sorted", func(t *testing.T) {
-		got := checkSpellContract([]*spells.Spell{spells.NewSpell("zig"), spells.NewSpell("acme")})
+		got := checkSpellContract([]*spells.Spell{spells.New("zig"), spells.New("acme")})
 		require.Len(t, got.Details, 2)
 		assert.True(t, strings.HasPrefix(got.Details[0], "acme:"), got.Details)
 		assert.True(t, strings.HasPrefix(got.Details[1], "zig:"), got.Details)

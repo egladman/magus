@@ -10,7 +10,7 @@ import (
 	"sync"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/safetyscissors/journal/stream"
@@ -29,9 +29,9 @@ import (
 // magusfile is mid-edit or outright broken. A subscriber that only comes up when
 // the workspace is healthy is useless at exactly the moment someone wants it.
 func eventsCommand(ctx context.Context, root string, args []string) error {
-	var ef *flaggen.EventsFlags
+	var ef *flags.EventsFlags
 	rest, err := commandParse("events", args, func(fs *flag.FlagSet) {
-		ef = flaggen.BindEvents(fs)
+		ef = flags.BindEvents(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "Usage: magus events [flags]")
 			fmt.Fprintln(os.Stderr, "")

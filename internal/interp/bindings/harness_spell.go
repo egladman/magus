@@ -13,7 +13,7 @@ import (
 	"github.com/egladman/magus/internal/agent/model"
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/interp/bindings/ffi"
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/interp/bindings/gen/decode"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
@@ -202,7 +202,7 @@ func shippedAgents(model string) (vm.Value, error) {
 	}
 	items := make([]vm.Value, len(agents))
 	for i, a := range agents {
-		items[i] = bindgen.ObjectShippedAgent(types.ShippedAgent{
+		items[i] = bridge.ObjectShippedAgent(types.ShippedAgent{
 			Name: a.Name, Description: a.Description, Instructions: a.Instructions, ReadOnly: a.ReadOnly, Model: model,
 		})
 	}

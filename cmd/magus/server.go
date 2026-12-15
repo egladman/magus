@@ -13,7 +13,7 @@ import (
 
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/broker"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/changeset"
 	"github.com/egladman/magus/internal/config"
@@ -93,9 +93,9 @@ func serverUsage() {
 
 func serverStart(ctx context.Context, args []string) error {
 	ctx = recorder.ContextWithEntryPoint(ctx, jobtypes.EntryPointServer)
-	var sf *flaggen.ServerStartFlags
+	var sf *flags.ServerStartFlags
 	_, err := commandParse("server start", args, func(fs *flag.FlagSet) {
-		sf = flaggen.BindServerStart(fs)
+		sf = flags.BindServerStart(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "usage: magus server start [--foreground] [flags]")
 			fmt.Fprintln(os.Stderr, "\nStart the server: MCP and the console over HTTP, the APIs, background jobs and")
@@ -300,9 +300,9 @@ func reportDeadSeats(ctx context.Context) {
 // serverStop shuts down the persistent server, or with --pools the live
 // per-process pool parents whose build differs from this binary.
 func serverStop(ctx context.Context, args []string) error {
-	var tf *flaggen.ServerStopFlags
+	var tf *flags.ServerStopFlags
 	_, err := commandParse("server stop", args, func(fs *flag.FlagSet) {
-		tf = flaggen.BindServerStop(fs)
+		tf = flags.BindServerStop(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "usage: magus server stop [flags]")
 			fmt.Fprintln(os.Stderr, "\nSend a graceful shutdown request to the running server. In-flight RPCs")

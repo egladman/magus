@@ -110,7 +110,7 @@ func TestDoubleStarPermitsEveryRegeneratedOutputSubject(t *testing.T) {
 	w := job.Deviation{Code: job.Code(OutputOutsideWritePaths), Subject: "**", Reason: "r"}
 	for _, subject := range []string{
 		"**/gen/*test/*.go",
-		"internal/interp/bindings/gen/*.go !internal/interp/bindings/gen/*_test.go !internal/interp/bindings/gen/boundary_*.go",
+		"internal/interp/bindings/gen/bridge/*.go !internal/interp/bindings/gen/bridge/*_test.go !internal/interp/bindings/gen/bridge/boundary_*.go",
 		"docs/gen/**",
 		"benchmarks/agent/reports/**/*.md",
 		"MAGUS.md",

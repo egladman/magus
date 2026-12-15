@@ -160,7 +160,7 @@ func TestBuiltinTypescriptInstall(t *testing.T) {
 	require.Equal(t, spells.OpKindInstall, op.Kind)
 	in := op.Install.Manifests[0].Installs["pnpm-lock.yaml"]
 	assert.Equal(t, []string{"install", "--frozen-lockfile", "--prefer-offline"}, in.Command.Args)
-	steps, err := ExplainCharms(in.Command.Args, in.Command.Charms, []string{"update"})
+	steps, err := spells.ExplainCharms(in.Command.Args, in.Command.Charms, []string{"update"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"update"}, steps[len(steps)-1].Command)
 	assert.Equal(t, spells.Install{

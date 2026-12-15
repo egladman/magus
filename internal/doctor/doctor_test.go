@@ -110,25 +110,25 @@ func TestCheckCITarget_FailDetails(t *testing.T) {
 
 func TestCheckSpellDocs(t *testing.T) {
 	// A local Buzz spell with one documented and one undocumented handler target.
-	localMissing := spells.NewSpell("local",
+	localMissing := spells.New("local",
 		spells.WithTargets("build", "test"),
 		spells.WithTargetDocs(map[string]string{"build": "build compiles."}),
 		spells.WithDocRequiredTargets("build", "test"),
 	)
-	localComplete := spells.NewSpell("local",
+	localComplete := spells.New("local",
 		spells.WithTargets("build", "test"),
 		spells.WithTargetDocs(map[string]string{"build": "build compiles.", "test": "test runs the suite."}),
 		spells.WithDocRequiredTargets("build", "test"),
 	)
 	// A record-style target ("deploy" not in the doc-required set) is exempt even
 	// when undocumented, alongside a documented handler target.
-	recordStyle := spells.NewSpell("local",
+	recordStyle := spells.New("local",
 		spells.WithTargets("build", "deploy"),
 		spells.WithTargetDocs(map[string]string{"build": "build compiles."}),
 		spells.WithDocRequiredTargets("build"),
 	)
 	// A spell that opts in nothing (built-in / Teal) is exempt even with no docs.
-	exempt := spells.NewSpell("builtin", spells.WithTargets("build", "test"))
+	exempt := spells.New("builtin", spells.WithTargets("build", "test"))
 
 	r := &runner{}
 
@@ -161,7 +161,7 @@ func TestCheckSpellDocs(t *testing.T) {
 // TestCheckSpellDocs_Details pins that the failure lists the exact missing
 // spell:target pairs, which is what tells the user what to document.
 func TestCheckSpellDocs_Details(t *testing.T) {
-	s := spells.NewSpell("local",
+	s := spells.New("local",
 		spells.WithTargets("build", "lint", "test"),
 		spells.WithTargetDocs(map[string]string{"build": "build compiles."}),
 		spells.WithDocRequiredTargets("build", "lint", "test"),
@@ -348,13 +348,13 @@ func TestCheckCacheableExternalOps(t *testing.T) {
 		if observe {
 			tool.Observe = spells.Command{Bin: "trivy", Args: []string{"version", "--format", "json"}}
 		}
-		return spells.NewSpell("docker",
+		return spells.New("docker",
 			spells.WithTools(map[string]spells.Tool{"trivy": tool}),
-			spells.WithOps(map[string]spells.Op{
+			spells.Options{Operations: map[string]spells.Op{
 				"trivy-image":  {Command: spells.Command{Bin: "trivy", Args: []string{"image"}, External: spells.ExternalReads}},
 				"docker-push":  {Command: spells.Command{Bin: "docker", Args: []string{"push"}, External: spells.ExternalMutates}},
 				"docker-build": {Command: spells.Command{Bin: "docker", Args: []string{"build"}}},
-			}))
+			}})
 	}
 	run := func(magusfile string, sp *spells.Spell, policies map[string]types.Target) check.Check {
 		w := testkit.NewWorkspace(t)
@@ -856,12 +856,12 @@ func mustSymlink(t *testing.T, target, link string) {
 
 func TestCheckNearDuplicateServices(t *testing.T) {
 	dbProject := func(path string, args ...string) *types.Project {
-		spell := spells.NewSpell("docker",
+		spell := spells.New("docker",
 			spells.WithTargets("db"),
 			spells.WithServiceTargets("db"),
-			spells.WithCommandRenderer(func(target string, _ []string) (string, []string, bool, error) {
-				return "docker", append([]string{"run"}, args...), true, nil
-			}),
+			spells.Options{Operations: map[string]spells.Op{
+				"db": {Command: spells.Command{Bin: "docker", Args: append([]string{"run"}, args...)}},
+			}},
 		)
 		return &types.Project{Path: path, ResolvedSpells: []*spells.Spell{spell}}
 	}

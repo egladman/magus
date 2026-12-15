@@ -435,7 +435,7 @@ test "engine code ships and the exempt paths do not" {
     std\assert(!ships("cmd/magus-utils/release.go"), message: "a repository tool");
     std\assert(!ships("docs/render.buzz"), message: "the docs renderer");
     std\assert(!ships("gen/target-graph.json"), message: "the repository's own graph");
-    std\assert(ships("cmd/magus/gen/cli_flags.go"), message: "generated code in the binary");
+    std\assert(ships("cmd/magus/gen/flags/cli_flags.go"), message: "generated code in the binary");
 }
 
 test "a change to a public API lock or page without an entry fails" {

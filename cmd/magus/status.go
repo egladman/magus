@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/broker"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/proc"
@@ -29,9 +29,9 @@ import (
 // usage banner. The hand-written options struct this replaced described itself as
 // "the middle ground between loose per-flag vars and a declarative registry"; the
 // registry now exists, so the middle ground is gone.
-func bindStatus(f **flaggen.ServerStatusFlags) func(*flag.FlagSet) {
+func bindStatus(f **flags.ServerStatusFlags) func(*flag.FlagSet) {
 	return func(fs *flag.FlagSet) {
-		*f = flaggen.BindServerStatus(fs)
+		*f = flags.BindServerStatus(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "usage: magus server status [flags]")
 			fmt.Fprintln(os.Stderr, "\nShow magus's configured telemetry, cache settings, and (when a parent")
@@ -49,7 +49,7 @@ func queryCapacity(ctx context.Context) (budget.Snapshot, error) {
 }
 
 func status(ctx context.Context, args []string) error {
-	var f *flaggen.ServerStatusFlags
+	var f *flags.ServerStatusFlags
 	if _, err := commandParse("server status", args, bindStatus(&f)); err != nil {
 		return err
 	}

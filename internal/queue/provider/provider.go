@@ -15,7 +15,7 @@ import (
 	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/interp/bindings/gen/decode"
 	"github.com/egladman/magus/internal/interp/bindings/gen/providerops"
 	"github.com/egladman/magus/internal/log/attr"
@@ -134,7 +134,7 @@ func (p *Script) Close() error { return p.sess.Close() }
 
 // call runs op on p with req and decodes its answer strictly: a member the answer's type
 // does not declare, or one of the wrong kind, is an error naming it.
-func call[Req, Resp any](ctx context.Context, p *Script, op bindgen.ProviderOp[Req, Resp], req Req) (Resp, error) {
+func call[Req, Resp any](ctx context.Context, p *Script, op bridge.ProviderOp[Req, Resp], req Req) (Resp, error) {
 	var zero Resp
 	fn, ok := p.fns[op.Name]
 	if !ok {
@@ -159,7 +159,7 @@ func call[Req, Resp any](ctx context.Context, p *Script, op bindgen.ProviderOp[R
 
 // acknowledged runs op, reading an Ack that is not ok as a refusal: a caller told a
 // status posted when it did not would merge around its own gate.
-func acknowledged[Req any](ctx context.Context, p *Script, op bindgen.ProviderOp[Req, magustypes.Ack], req Req) error {
+func acknowledged[Req any](ctx context.Context, p *Script, op bridge.ProviderOp[Req, magustypes.Ack], req Req) error {
 	ack, err := call(ctx, p, op, req)
 	if err != nil {
 		return err

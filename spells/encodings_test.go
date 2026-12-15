@@ -83,7 +83,7 @@ type encodingIndexSuite struct{ suite.Suite }
 func TestEncodingIndex(t *testing.T) { suite.Run(t, new(encodingIndexSuite)) }
 
 func (s *encodingIndexSuite) TestRoutesAnExtensionToItsSpell() {
-	golang := NewSpell("golang", WithLanguage("go"), WithLanguageExtensions([]string{".go"}),
+	golang := New("golang", WithLanguage("go"), WithLanguageExtensions([]string{".go"}),
 		WithSyntax(&Syntax{Encodings: goEncodings()}))
 	s.Equal(map[string]LanguageEncodings{
 		".go": {Spell: "golang", Language: "go", Encodings: goEncodings()},
@@ -91,13 +91,13 @@ func (s *encodingIndexSuite) TestRoutesAnExtensionToItsSpell() {
 }
 
 func (s *encodingIndexSuite) TestKeepsALanguageThatDeclaresNoEncodings() {
-	bash := NewSpell("bash", WithLanguage("shell"), WithLanguageExtensions([]string{".sh"}))
+	bash := New("bash", WithLanguage("shell"), WithLanguageExtensions([]string{".sh"}))
 	s.Equal(map[string]LanguageEncodings{".sh": {Spell: "bash", Language: "shell"}}, EncodingIndex([]*Spell{bash}))
 }
 
 func (s *encodingIndexSuite) TestTheFirstClaimWins() {
-	builtin := NewSpell("golang", WithLanguage("go"), WithLanguageExtensions([]string{".go"}))
-	workspace := NewSpell("mygo", WithLanguage("go"), WithLanguageExtensions([]string{".go"}),
+	builtin := New("golang", WithLanguage("go"), WithLanguageExtensions([]string{".go"}))
+	workspace := New("mygo", WithLanguage("go"), WithLanguageExtensions([]string{".go"}),
 		WithSyntax(&Syntax{Encodings: goEncodings()}))
 	s.Equal("golang", EncodingIndex([]*Spell{builtin, workspace})[".go"].Spell)
 }

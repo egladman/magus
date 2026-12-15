@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/hostmodules"
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/result"
@@ -349,7 +349,7 @@ func (s *ModuleDeclsSuite) TestDigestStringCallsGo() {
 	s.Require().NoError(err)
 	sess := buzz.NewSession(ctx, buzz.WithEmbedded())
 	s.T().Cleanup(func() { _ = sess.Close() })
-	sess.SetNativeModule("image", bindgen.RegisterImage(ctx, sess))
+	sess.SetNativeModule("image", bridge.RegisterImage(ctx, sess))
 	sess.SetModuleDecls("image", src)
 	s.Require().NoError(sess.Exec(ctx, `
 import "image";
@@ -370,7 +370,7 @@ func TestProgressConstructorsUseTheirOwnNameEnum(t *testing.T) {
 			ctx := t.Context()
 			sess := buzz.NewSession(ctx, buzz.WithEmbedded())
 			t.Cleanup(func() { _ = sess.Close() })
-			sess.SetNativeModule(mod.ImportPath(), bindgen.RegisterProgress(ctx, sess))
+			sess.SetNativeModule(mod.ImportPath(), bridge.RegisterProgress(ctx, sess))
 			sess.SetModuleDecls(result.ModulePath, result.Source)
 			sess.SetModuleDecls(mod.ImportPath(), namespaceImports(mod.Name, decls)+decls)
 			enum, ok := boundaryEnumNamed(kind + "Name")

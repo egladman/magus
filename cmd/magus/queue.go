@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/config"
 	jobstore "github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
@@ -45,8 +45,8 @@ var queueDownloads *http.Client
 var queueOpenVCS = client.OpenVCS
 
 // describeRerunFlags are the describe flags a retry line carries over.
-var describeRerunFlags = []string{flaggen.FlagQueueDescribeProvider, flaggen.FlagQueueDescribeBase, flaggen.FlagQueueDescribeStatusContext,
-	flaggen.FlagQueueDescribeRemote, flaggen.FlagQueueDescribeVCS}
+var describeRerunFlags = []string{flags.FlagQueueDescribeProvider, flags.FlagQueueDescribeBase, flags.FlagQueueDescribeStatusContext,
+	flags.FlagQueueDescribeRemote, flags.FlagQueueDescribeVCS}
 
 // queueEnv is what every verb shares: the checkout and the standard streams.
 type queueEnv struct {
@@ -221,7 +221,7 @@ func (e *queueEnv) openFacts(ctx context.Context, verb string, targetGiven bool,
 }
 
 func queueDescribe(ctx context.Context, e *queueEnv, args []string) error {
-	f, _, fs, err := queueParse(e, "describe", "magus queue describe --provider <provider> --base <branch> [flags]", args, flaggen.BindQueueDescribe)
+	f, _, fs, err := queueParse(e, "describe", "magus queue describe --provider <provider> --base <branch> [flags]", args, flags.BindQueueDescribe)
 	if err != nil {
 		return err
 	}
@@ -269,7 +269,7 @@ func queueDescribe(ctx context.Context, e *queueEnv, args []string) error {
 }
 
 func queueLs(ctx context.Context, e *queueEnv, args []string) error {
-	f, _, _, err := queueParse(e, "ls", "magus queue ls --provider <provider> --base <branch> [flags]", args, flaggen.BindQueueLs)
+	f, _, _, err := queueParse(e, "ls", "magus queue ls --provider <provider> --base <branch> [flags]", args, flags.BindQueueLs)
 	if err != nil {
 		return err
 	}
@@ -332,7 +332,7 @@ func queueLs(ctx context.Context, e *queueEnv, args []string) error {
 }
 
 func queuePlan(ctx context.Context, e *queueEnv, args []string) error {
-	f, _, fs, err := queueParse(e, "plan", "magus queue plan --provider <provider> --out <file> [flags]", args, flaggen.BindQueuePlan)
+	f, _, fs, err := queueParse(e, "plan", "magus queue plan --provider <provider> --out <file> [flags]", args, flags.BindQueuePlan)
 	if err != nil {
 		return err
 	}
@@ -355,7 +355,7 @@ func queuePlan(ctx context.Context, e *queueEnv, args []string) error {
 		return err
 	}
 	defer p.Close()
-	bf, _, closeFacts, err := e.openFacts(ctx, "plan", flagGiven(fs, flaggen.FlagQueuePlanTarget), f.Facts, f.Target)
+	bf, _, closeFacts, err := e.openFacts(ctx, "plan", flagGiven(fs, flags.FlagQueuePlanTarget), f.Facts, f.Target)
 	if err != nil {
 		return err
 	}
@@ -379,7 +379,7 @@ func queuePlan(ctx context.Context, e *queueEnv, args []string) error {
 }
 
 func queueReviews(ctx context.Context, e *queueEnv, args []string) error {
-	f, _, fs, err := queueParse(e, "reviews", "magus queue reviews --provider <provider> --base <branch> --change <id> [flags]", args, flaggen.BindQueueReviews)
+	f, _, fs, err := queueParse(e, "reviews", "magus queue reviews --provider <provider> --base <branch> --change <id> [flags]", args, flags.BindQueueReviews)
 	if err != nil {
 		return err
 	}
@@ -407,7 +407,7 @@ func queueReviews(ctx context.Context, e *queueEnv, args []string) error {
 		return err
 	}
 	defer p.Close()
-	bf, _, closeFacts, err := e.openFacts(ctx, "reviews", flagGiven(fs, flaggen.FlagQueueReviewsTarget), f.Facts, f.Target)
+	bf, _, closeFacts, err := e.openFacts(ctx, "reviews", flagGiven(fs, flags.FlagQueueReviewsTarget), f.Facts, f.Target)
 	if err != nil {
 		return err
 	}
@@ -509,7 +509,7 @@ type queueValidation struct {
 // queueValidate takes no --provider: it runs the changes' code, so it never talks to
 // one.
 func queueValidate(ctx context.Context, e *queueEnv, args []string) error {
-	f, argv, fs, err := queueParse(e, "validate", "magus queue validate --stdin [flags] -- <command> [args...] < plan.json", args, flaggen.BindQueueValidate, "command...")
+	f, argv, fs, err := queueParse(e, "validate", "magus queue validate --stdin [flags] -- <command> [args...] < plan.json", args, flags.BindQueueValidate, "command...")
 	if err != nil {
 		return err
 	}
@@ -525,7 +525,7 @@ func queueValidate(ctx context.Context, e *queueEnv, args []string) error {
 			return err
 		}
 	}
-	run := &queueValidation{stdin: e.stdin, argv: argv, target: f.Target, targetGiven: flagGiven(fs, flaggen.FlagQueueValidateTarget), facts: f.Facts,
+	run := &queueValidation{stdin: e.stdin, argv: argv, target: f.Target, targetGiven: flagGiven(fs, flags.FlagQueueValidateTarget), facts: f.Facts,
 		remote: f.Remote, vcs: f.VCS, only: f.Only, parallel: f.Parallel, env: f.Env, remoteCacheRead: f.RemoteCacheRead,
 		regenerate: regenerate, events: e.stdout}
 	if f.Verdicts != "" {
@@ -700,7 +700,7 @@ func queueCacheRead(remote config.CacheRemote, log *queue.HookLog) (*queue.Cache
 // path validate's gate takes, with the sandbox and grants validate would give it, read
 // by the same openFacts.
 func queueGate(ctx context.Context, e *queueEnv, args []string) error {
-	f, operands, _, err := queueParse(e, "gate", "magus queue gate [flags] -- <command> [args...]", args, flaggen.BindQueueGate, "command...")
+	f, operands, _, err := queueParse(e, "gate", "magus queue gate [flags] -- <command> [args...]", args, flags.BindQueueGate, "command...")
 	if err != nil {
 		return err
 	}
@@ -746,7 +746,7 @@ func queueGate(ctx context.Context, e *queueEnv, args []string) error {
 }
 
 func queueApply(ctx context.Context, e *queueEnv, args []string) error {
-	f, operands, fs, err := queueParse(e, "apply", "magus queue apply --provider <provider> --base <branch> [flags] <source>", args, flaggen.BindQueueApply, "source")
+	f, operands, fs, err := queueParse(e, "apply", "magus queue apply --provider <provider> --base <branch> [flags] <source>", args, flags.BindQueueApply, "source")
 	if err != nil {
 		return err
 	}
@@ -756,7 +756,7 @@ func queueApply(ctx context.Context, e *queueEnv, args []string) error {
 	switch {
 	case f.Interval <= 0:
 		return exit.Usagef("magus queue apply: --interval must be positive")
-	case f.Once && flagGiven(fs, flaggen.FlagQueueApplyInterval):
+	case f.Once && flagGiven(fs, flags.FlagQueueApplyInterval):
 		return exit.Usagef("magus queue apply: --interval has no effect with --once")
 	}
 	src, err := queue.ParseSource(operands[0])
@@ -795,7 +795,7 @@ func queueApply(ctx context.Context, e *queueEnv, args []string) error {
 	if err != nil {
 		return err
 	}
-	bf, grants, closeFacts, err := e.openFacts(ctx, "apply", flagGiven(fs, flaggen.FlagQueueApplyTarget), f.Facts, f.Target)
+	bf, grants, closeFacts, err := e.openFacts(ctx, "apply", flagGiven(fs, flags.FlagQueueApplyTarget), f.Facts, f.Target)
 	if err != nil {
 		return err
 	}

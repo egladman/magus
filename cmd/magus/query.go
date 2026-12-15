@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	cliflags "github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/config"
@@ -72,9 +72,9 @@ const defaultLogViewerURL = "https://eli.gladman.cc/magus/console/logs/"
 // after "--" pass through untouched.
 func splitQueryNegations(args []string) (kept, negations []string) {
 	fs := flag.NewFlagSet("query-prescan", flag.ContinueOnError)
-	flaggen.BindFlags(fs, &globalCfg)
+	cliflags.BindFlags(fs, &globalCfg)
 	bindDisplayFlags(fs)
-	flaggen.BindQuery(fs, flaggen.QueryDefaults{URL: defaultLogViewerURL})
+	cliflags.BindQuery(fs, cliflags.QueryDefaults{URL: defaultLogViewerURL})
 	flags, positionals := commands.PartitionFlags(fs, args)
 	kept = make([]string, 0, len(args))
 	for i := 0; i < len(flags); i++ {
@@ -106,9 +106,9 @@ func splitQueryNegations(args []string) (kept, negations []string) {
 
 func queryCommand(ctx context.Context, root string, args []string) error {
 	args, negations := splitQueryNegations(args)
-	var qf *flaggen.QueryFlags
+	var qf *cliflags.QueryFlags
 	pos, err := commandParse("query", args, func(fs *flag.FlagSet) {
-		qf = flaggen.BindQuery(fs, flaggen.QueryDefaults{URL: defaultLogViewerURL})
+		qf = cliflags.BindQuery(fs, cliflags.QueryDefaults{URL: defaultLogViewerURL})
 		fs.Usage = func() { printQueryUsage(fs) }
 	})
 	if err != nil {
@@ -183,7 +183,7 @@ func writeQueryText(ctx context.Context, w io.Writer, nx nextGate, next []types.
 
 // checkQuerySearch refuses a graph search whose words or flags were meant for
 // something else.
-func checkQuerySearch(ctx context.Context, qf *flaggen.QueryFlags, pos []string) error {
+func checkQuerySearch(ctx context.Context, qf *cliflags.QueryFlags, pos []string) error {
 	// A graph search for an id magus printed would report `matches: 0`,
 	// which reads as "that run does not exist".
 	if len(pos) == 1 && recorder.LooksLikeInvocationID(pos[0]) {
@@ -259,7 +259,7 @@ func printQueryUsage(fs *flag.FlagSet) {
 
 // readQueryLocally prefers the stored graph while an index
 // is behind the tree, then a loaded graph.
-func readQueryLocally(ctx context.Context, root string, qf *flaggen.QueryFlags, read knowledge.GraphRead) (knowledge.QueryResult, error) {
+func readQueryLocally(ctx context.Context, root string, qf *cliflags.QueryFlags, read knowledge.GraphRead) (knowledge.QueryResult, error) {
 	ws, err := openForRead(ctx, root)
 	if err != nil {
 		return knowledge.QueryResult{}, err
@@ -280,11 +280,11 @@ func emitQueryMatches(opts output.Options, out types.KnowledgeQueryOutput, next 
 }
 
 func explainCommand(ctx context.Context, root string, args []string) error {
-	var xf *flaggen.ExplainFlags
+	var xf *cliflags.ExplainFlags
 	var flags *flag.FlagSet
 	pos, err := commandParse("explain", args, func(fs *flag.FlagSet) {
 		flags = fs
-		xf = flaggen.BindExplain(fs)
+		xf = cliflags.BindExplain(fs)
 		fs.Usage = func() { printExplainUsage(fs) }
 	})
 	if err != nil {
@@ -299,10 +299,10 @@ func explainCommand(ctx context.Context, root string, args []string) error {
 	}
 	source := sourceWindow{
 		SourceWindow: knowledge.SourceWindow{
-			Show:     xf.Source || flagGiven(flags, flaggen.FlagExplainMaxLines) || flagGiven(flags, flaggen.FlagExplainSkipLines),
+			Show:     xf.Source || flagGiven(flags, cliflags.FlagExplainMaxLines) || flagGiven(flags, cliflags.FlagExplainSkipLines),
 			MaxLines: xf.MaxLines, SkipLines: xf.SkipLines,
 		},
-		again: commandAgain(hint.Explain.With, flags, pos[0], flaggen.FlagExplainMaxLines, flaggen.FlagExplainSkipLines),
+		again: commandAgain(hint.Explain.With, flags, pos[0], cliflags.FlagExplainMaxLines, cliflags.FlagExplainSkipLines),
 	}
 	if xf.To != "" {
 		if source.Show {
@@ -407,7 +407,7 @@ func (w sourceWindow) refs() knowledge.RefsWindow {
 	return knowledge.RefsWindow{SourceWindow: w.SourceWindow, Again: w.again}
 }
 
-func readExplainResult(ctx context.Context, root string, xf *flaggen.ExplainFlags, read knowledge.GraphRead) (knowledge.ExplainResult, error) {
+func readExplainResult(ctx context.Context, root string, xf *cliflags.ExplainFlags, read knowledge.GraphRead) (knowledge.ExplainResult, error) {
 	var res knowledge.ExplainResult
 	if !xf.Refresh && !xf.Global && askServer(ctx, root, readExplain, &read, &res) {
 		return res, nil
@@ -473,7 +473,7 @@ func writeExplainText(_ context.Context, w io.Writer, root, asked string, nx nex
 
 // explainChain is `magus explain <from> --to <to>`: the shortest chain of edges
 // between the two nodes instead of from's card.
-func explainChain(ctx context.Context, root string, xf *flaggen.ExplainFlags, from, to string) error {
+func explainChain(ctx context.Context, root string, xf *cliflags.ExplainFlags, from, to string) error {
 	opts, err := outputOptionsOrDefault()
 	if err != nil {
 		return err
@@ -821,7 +821,7 @@ func askServer(ctx context.Context, root, verb string, read *knowledge.GraphRead
 }
 
 // queryOutputStdin is `magus query output --stdin`.
-func queryOutputStdin(ctx context.Context, qf *flaggen.QueryFlags, pos []string) error {
+func queryOutputStdin(ctx context.Context, qf *cliflags.QueryFlags, pos []string) error {
 	if len(pos) != 1 || pos[0] != hint.QueryOutput.Leaf() {
 		return exit.Usagef("magus query: --stdin applies only to `%s --stdin`, which takes no ref", hint.QueryOutput)
 	}
@@ -840,7 +840,7 @@ func queryOutputStdin(ctx context.Context, qf *flaggen.QueryFlags, pos []string)
 }
 
 // queryOutputCommand is `magus query output <ref>`; pos follows `query`.
-func queryOutputCommand(ctx context.Context, root string, qf *flaggen.QueryFlags, pos []string) error {
+func queryOutputCommand(ctx context.Context, root string, qf *cliflags.QueryFlags, pos []string) error {
 	if len(pos) != 2 {
 		slog.ErrorContext(ctx, fmt.Sprintf("expected exactly one ref (e.g. %s)", hint.QueryOutput.With("out1a2b3c")), attr.Notice(hint.QueryOutput.String()))
 		return exit.Reported(exit.Usage)
@@ -879,7 +879,7 @@ func queryOutputCommand(ctx context.Context, root string, qf *flaggen.QueryFlags
 }
 
 // queryInvocationCommand is `magus query invocation <id>`; pos follows `query`.
-func queryInvocationCommand(ctx context.Context, root string, qf *flaggen.QueryFlags, pos []string) error {
+func queryInvocationCommand(ctx context.Context, root string, qf *cliflags.QueryFlags, pos []string) error {
 	if len(pos) != 2 {
 		slog.ErrorContext(ctx, fmt.Sprintf("expected exactly one invocation id (e.g. %s)", hint.QueryInvocation.With("invmsm3vcou1")),
 			attr.Notice(hint.QueryInvocation.String()))

@@ -110,7 +110,7 @@ func TestRunToolchainChangeRebuilds(t *testing.T) {
 	versionFile := filepath.Join(projDir, "VERSION")
 	require.NoError(t, os.WriteFile(versionFile, []byte("v1"), 0o644))
 
-	fake := spells.NewSpell(
+	fake := spells.New(
 		"faketool",
 		spells.WithInvoker(func(_ context.Context, req spells.InvokeRequest) (any, error) {
 			// Outside the project, so it is no undeclared write (MGS4011).

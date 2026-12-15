@@ -66,9 +66,6 @@ type Spell struct {
 	invoke      func(ctx context.Context, req InvokeRequest) (any, error)
 	assetFS     fs.FS
 	funcSource  string // Buzz source whose exports a provider op calls; "" for a spell with none
-	renderCmd   func(target string, charms []string) (cmd string, args []string, ok bool, err error)
-	explainCmd  func(target string, charms []string) (steps []CharmTraceStep, ok bool, err error)
-	conflictCmd func(target string, charms []string) (conflicts []CharmConflict, ok bool, err error)
 	serviceView func(target string) (view *ServiceView, ok bool)
 	dependsOn   func(dir string) []string
 	// tools is every binary this spell drives, keyed by bin; see Descriptor.Tools.
@@ -195,43 +192,49 @@ func (s *Spell) TargetSources() map[string][]string {
 }
 func (s *Spell) Charms(target string) []string { return s.targetCharms[target] }
 
-// RenderCommand returns the command a fork target would run with the given
-// charms applied — cmd plus the charm-patched argv — for static preview
-// (`magus describe`). ok is false when the spell has no renderer, the target is
-// a function-op (its argv is computed in-VM, not statically knowable), or it is a
-// no-op marker. A non-nil err means an active charm's patch is valid in shape but
-// does not apply to this target's argv (an out-of-range index, a failing `test`
-// op): the charm is dead on this target and the caller surfaces it instead of
-// dropping the command line silently. It executes nothing.
+// RenderCommand previews a static command without running it. A missing
+// target or a target without a binary has no preview.
 func (s *Spell) RenderCommand(target string, charms []string) (cmd string, args []string, ok bool, err error) {
-	if s.renderCmd == nil {
+	op := s.ops[target]
+	if op.Bin == "" {
 		return "", nil, false, nil
 	}
-	return s.renderCmd(target, charms)
+	args, err = op.PreviewArgs(charms)
+	if err != nil {
+		return "", nil, false, err
+	}
+	return op.Bin, args, true, nil
 }
 
-// ExplainCommand returns the charm-application trace for a static preview: step 0
-// is the base command (no charms), and each later step is the command after one
-// more active charm's patch, in the deterministic order magus applies them. ok is
-// false on the same conditions as RenderCommand (no renderer, function-op, no-op
-// marker). A non-nil err means an active charm's patch does not apply to this
-// op's argv (see RenderCommand). It executes nothing.
-func (s *Spell) ExplainCommand(target string, charms []string) (steps []CharmTraceStep, ok bool, err error) {
-	if s.explainCmd == nil {
+// ExplainCommand shows the base command followed by each active charm's edits.
+func (s *Spell) ExplainCommand(target string, charms []string) ([]CharmTraceStep, bool, error) {
+	op := s.ops[target]
+	if op.Bin == "" {
 		return nil, false, nil
 	}
-	return s.explainCmd(target, charms)
+	steps, err := ExplainCharms(op.Args, op.Charms, op.activeCharms(charms))
+	if err != nil {
+		return nil, false, err
+	}
+	full := func(args []string) []string {
+		return append(append([]string{op.Bin}, op.BareArgs(args)...), op.SourcesPlaceholder()...)
+	}
+	trace := make([]CharmTraceStep, 1, len(steps)+1)
+	trace[0].Command = full(op.Args)
+	for _, step := range steps {
+		trace = append(trace, CharmTraceStep{Charm: step.Charm, Command: full(step.Command)})
+	}
+	return trace, true, nil
 }
 
-// ConflictingCharms returns the active charms whose edit is overridden by another
-// active charm on the target's command (both edit the same argument; the loser has
-// no effect). ok is false on the same conditions as RenderCommand. It executes
-// nothing; `magus describe target ...:a,b` surfaces the result before a run.
-func (s *Spell) ConflictingCharms(target string, charms []string) (conflicts []CharmConflict, ok bool, err error) {
-	if s.conflictCmd == nil {
+// ConflictingCharms reports active charms whose changes another charm overrides.
+func (s *Spell) ConflictingCharms(target string, charms []string) ([]CharmConflict, bool, error) {
+	op := s.ops[target]
+	if op.Bin == "" {
 		return nil, false, nil
 	}
-	return s.conflictCmd(target, charms)
+	conflicts, err := CharmConflicts(op.Args, op.Charms, op.activeCharms(charms))
+	return conflicts, err == nil, err
 }
 
 // ServiceView returns the static, pre-run description of a service target (its
@@ -366,35 +369,31 @@ func (s *Spell) ProbeVersion(ctx context.Context, tool, dir string) (string, err
 }
 
 // Option configures NewSpell.
-type Option func(*Spell)
-
-// WithOps records the spell's resolved ops, so a caller can ask what one op runs and
-// what it declares about the world outside the tree.
-func WithOps(ops map[string]Op) Option {
-	return func(s *Spell) { s.ops = ops }
+type Option interface {
+	apply(*Spell)
 }
 
-func WithSources(sources ...string) Option {
-	return func(s *Spell) { s.sources = append(s.sources, sources...) }
-}
+type optionFunc func(*Spell)
+
+func (f optionFunc) apply(s *Spell) { f(s) }
 
 func WithIgnoreDirs(dirs ...string) Option {
-	return func(s *Spell) { s.ignoreDirs = append(s.ignoreDirs, dirs...) }
+	return optionFunc(func(s *Spell) { s.ignoreDirs = append(s.ignoreDirs, dirs...) })
 }
 
 func WithOutputs(outputs ...string) Option {
-	return func(s *Spell) { s.outputs = append(s.outputs, outputs...) }
+	return optionFunc(func(s *Spell) { s.outputs = append(s.outputs, outputs...) })
 }
 
 func WithTargets(targets ...string) Option {
-	return func(s *Spell) { s.targets = append(s.targets, targets...) }
+	return optionFunc(func(s *Spell) { s.targets = append(s.targets, targets...) })
 }
 
 // WithServiceTargets records which of the spell's targets are backed by a service
 // op (long-running). The runner forces such targets uncacheable so a re-run
 // restarts the process instead of replaying a completed-target result.
 func WithServiceTargets(names ...string) Option {
-	return func(s *Spell) {
+	return optionFunc(func(s *Spell) {
 		if len(names) == 0 {
 			return
 		}
@@ -404,64 +403,64 @@ func WithServiceTargets(names ...string) Option {
 		for _, n := range names {
 			s.serviceTargets[n] = true
 		}
-	}
+	})
 }
 
 // WithLanguage sets the canonical source language the spell adapts, used to tag the
 // spell node so a `language:` query reaches the adapter alongside that language's code.
 func WithLanguage(language string) Option {
-	return func(s *Spell) { s.language = language }
+	return optionFunc(func(s *Spell) { s.language = language })
 }
 
 // WithLanguageExtensions sets the file extensions that are the spell's
 // language, from the Language record.
 func WithLanguageExtensions(exts []string) Option {
-	return func(s *Spell) { s.languageExtensions = exts }
+	return optionFunc(func(s *Spell) { s.languageExtensions = exts })
 }
 
 // WithSymbolIndexer sets the spell's declared symbol-indexing capability. A spell
 // registered without it is not symbol-capable.
 func WithSymbolIndexer(si *SymbolIndexer) Option {
-	return func(s *Spell) { s.symbolIndexer = si }
+	return optionFunc(func(s *Spell) { s.symbolIndexer = si })
 }
 
 // WithCoverage sets where the spell's projects leave a coverage profile.
 func WithCoverage(c *Coverage) Option {
-	return func(s *Spell) { s.coverage = c }
+	return optionFunc(func(s *Spell) { s.coverage = c })
 }
 
 // WithSandbox sets the host grants the spell's tools need under the sandbox.
 func WithSandbox(sb *Sandbox) Option {
-	return func(s *Spell) { s.sandbox = sb }
+	return optionFunc(func(s *Spell) { s.sandbox = sb })
 }
 
 // WithScopes sets the command that prints what a relinked build reads.
 func WithScopes(c *Command) Option {
-	return func(s *Spell) { s.scopes = c }
+	return optionFunc(func(s *Spell) { s.scopes = c })
 }
 
 // WithSuppliedEnv sets the variables magus supplies to the spell's ops.
 func WithSuppliedEnv(env map[string]Command) Option {
-	return func(s *Spell) { s.suppliedEnv = env }
+	return optionFunc(func(s *Spell) { s.suppliedEnv = env })
 }
 
 // WithSlotPolicy sets where the spell's slot policy is defined.
 func WithSlotPolicy(p *SlotPolicySource) Option {
-	return func(s *Spell) { s.slotPolicy = p }
+	return optionFunc(func(s *Spell) { s.slotPolicy = p })
 }
 
 // WithSyntax sets the comment and stub syntax the spell declares for its
 // language, read by the risk classifier's comment-only check and by the
 // branch splitter.
 func WithSyntax(syn *Syntax) Option {
-	return func(s *Spell) { s.syntax = syn }
+	return optionFunc(func(s *Spell) { s.syntax = syn })
 }
 
 // WithOpaque marks the spell as opaque: it delegates to a foreign process that
 // manages its own dependency graph, so magus treats the project as a black box
 // rather than tracking per-file inputs. Informational only.
 func WithOpaque() Option {
-	return func(s *Spell) { s.opaque = true }
+	return optionFunc(func(s *Spell) { s.opaque = true })
 }
 
 // WithInternal marks a registration as dispatch plumbing rather than a spell a
@@ -478,99 +477,81 @@ func WithOpaque() Option {
 // "spell: magusfile" on all of them, a field that told a reader nothing, since it
 // was true by construction.
 func WithInternal() Option {
-	return func(s *Spell) { s.internal = true }
+	return optionFunc(func(s *Spell) { s.internal = true })
 }
 
 // WithInvoker sets the function that runs a target; a spell with none is a no-op.
 // The invoker receives the full request (so function-ops can read Params) and
 // returns structured Data (nil for fork targets), surfaced via InvokeResponse.
 func WithInvoker(fn func(ctx context.Context, req InvokeRequest) (any, error)) Option {
-	return func(s *Spell) { s.invoke = fn }
+	return optionFunc(func(s *Spell) { s.invoke = fn })
 }
 
 // WithFuncSource sets the Buzz source a provider op runs. See [FuncSource].
 func WithFuncSource(src string) Option {
-	return func(s *Spell) { s.funcSource = src }
-}
-
-// WithCommandRenderer sets the fork-command renderer used by `magus describe` to
-// preview the charm-applied argv without executing. See Spell.RenderCommand.
-func WithCommandRenderer(fn func(target string, charms []string) (cmd string, args []string, ok bool, err error)) Option {
-	return func(s *Spell) { s.renderCmd = fn }
-}
-
-// WithCommandExplainer sets the charm-trace renderer used by `magus describe
-// target --explain`. See Spell.ExplainCommand.
-func WithCommandExplainer(fn func(target string, charms []string) (steps []CharmTraceStep, ok bool, err error)) Option {
-	return func(s *Spell) { s.explainCmd = fn }
-}
-
-// WithCommandConflicts sets the charm-conflict detector used by `magus describe` to
-// report active charms whose edit another active charm overrides.
-func WithCommandConflicts(fn func(target string, charms []string) (conflicts []CharmConflict, ok bool, err error)) Option {
-	return func(s *Spell) { s.conflictCmd = fn }
+	return optionFunc(func(s *Spell) { s.funcSource = src })
 }
 
 // WithServiceView sets the static service-facts accessor used by `magus describe
 // target` to describe a service op before it runs.
 func WithServiceView(fn func(target string) (view *ServiceView, ok bool)) Option {
-	return func(s *Spell) { s.serviceView = fn }
+	return optionFunc(func(s *Spell) { s.serviceView = fn })
 }
 
 func WithDependsOn(fn func(dir string) []string) Option {
-	return func(s *Spell) { s.dependsOn = fn }
+	return optionFunc(func(s *Spell) { s.dependsOn = fn })
 }
 
 func WithDeclarationFiles(files ...string) Option {
-	return func(s *Spell) { s.declarationFiles = append(s.declarationFiles, files...) }
+	return optionFunc(func(s *Spell) { s.declarationFiles = append(s.declarationFiles, files...) })
 }
 
 func WithDeclarationDirGlobs(globs ...string) Option {
-	return func(s *Spell) { s.declarationDirGlobs = append(s.declarationDirGlobs, globs...) }
+	return optionFunc(func(s *Spell) { s.declarationDirGlobs = append(s.declarationDirGlobs, globs...) })
 }
 
 // WithManifests sets the ordered candidate manifests this spell's ecosystem
 // declares. See Spell.Manifests for the ordering contract and how this differs from
 // WithSources, WithDeclarationFiles, and WithVersionProbe.
 func WithManifests(manifests ...Manifest) Option {
-	return func(s *Spell) { s.manifests = append(s.manifests, manifests...) }
+	return optionFunc(func(s *Spell) { s.manifests = append(s.manifests, manifests...) })
 }
 
 // WithScriptRunners sets the argv prefixes that run a manifest-defined script. See
 // Spell.ScriptRunners.
 func WithScriptRunners(runners ...Command) Option {
-	return func(s *Spell) { s.scriptRunners = append(s.scriptRunners, runners...) }
+	return optionFunc(func(s *Spell) { s.scriptRunners = append(s.scriptRunners, runners...) })
 }
 
 // WithTargetSources attaches workspace-root globs for the cache key per target.
 // The map is cloned to prevent caller mutation.
 func WithTargetSources(sources map[string][]string) Option {
-	return func(s *Spell) { s.targetSources = maps.Clone(sources) }
+	return optionFunc(func(s *Spell) { s.targetSources = maps.Clone(sources) })
 }
 
 // WithTargetCharms records the charm names each target declares, for discovery
 // (e.g. `magus describe`). The map is cloned to prevent caller mutation.
 func WithTargetCharms(charms map[string][]string) Option {
-	return func(s *Spell) { s.targetCharms = maps.Clone(charms) }
+	return optionFunc(func(s *Spell) { s.targetCharms = maps.Clone(charms) })
 }
 
 // WithTargetDocs records each target handler's doc comment, surfaced by
 // `magus describe`. The map is cloned to prevent caller mutation.
 func WithTargetDocs(docs map[string]string) Option {
-	return func(s *Spell) { s.targetDocs = maps.Clone(docs) }
+	return optionFunc(func(s *Spell) { s.targetDocs = maps.Clone(docs) })
 }
 
 // WithDocRequiredTargets records the function-handler targets `magus doctor`
 // requires a doc comment on (workspace-local Buzz spells).
 func WithDocRequiredTargets(targets ...string) Option {
-	return func(s *Spell) { s.docRequiredTargets = append(s.docRequiredTargets, targets...) }
+	return optionFunc(func(s *Spell) { s.docRequiredTargets = append(s.docRequiredTargets, targets...) })
 }
 
-// NewSpell constructs a Spell with the given name and options.
-func NewSpell(name string, opts ...Option) *Spell {
+// New constructs a spell. Later options replace operations with the same name.
+func New(name string, opts ...Option) *Spell {
 	s := &Spell{name: name}
 	for _, o := range opts {
-		o(s)
+		o.apply(s)
 	}
 	return s
 }
@@ -616,18 +597,18 @@ func ModulePath(name string) string { return ModulePrefix + name }
 
 // WithTools declares every binary this spell drives, keyed by bin name.
 func WithTools(tools map[string]Tool) Option {
-	return func(s *Spell) { s.tools = tools }
+	return optionFunc(func(s *Spell) { s.tools = tools })
 }
 
 // WithVersionProber injects how a tool's version argv is run. The engine owns process
 // execution, so this package never spawns anything itself.
 func WithVersionProber(fn func(ctx context.Context, cmd Command, dir string) (string, error)) Option {
-	return func(s *Spell) { s.probe = fn }
+	return optionFunc(func(s *Spell) { s.probe = fn })
 }
 
 // WithReadyChecker injects how a tool's readiness probe is run.
 func WithReadyChecker(fn func(ctx context.Context, tool string, t Tool, dir string) error) Option {
-	return func(s *Spell) { s.ready = fn }
+	return optionFunc(func(s *Spell) { s.ready = fn })
 }
 
 // ProbesReady reports whether this spell declares a readiness probe for tool.
@@ -646,7 +627,7 @@ func (s *Spell) CheckReady(ctx context.Context, tool, dir string) error {
 }
 
 // WithAssets associates spell-relative runtime assets with a registered spell.
-func WithAssets(files fs.FS) Option { return func(s *Spell) { s.assetFS = files } }
+func WithAssets(files fs.FS) Option { return optionFunc(func(s *Spell) { s.assetFS = files }) }
 
 // ReadAsset reads one runtime file beside the spell's source.
 func (s *Spell) ReadAsset(name string) ([]byte, error) {

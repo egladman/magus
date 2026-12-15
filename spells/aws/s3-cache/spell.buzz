@@ -44,6 +44,7 @@
 //                             (default https://s3.<region>.amazonaws.com; set this
 //                             for MinIO/R2/B2)
 
+import "encoding/url" as urlcodec;
 import "http"
 import "time"
 import "magus/spell"
@@ -120,17 +121,23 @@ fun region() > str {
 fun endpoint() > str {
     final e = getenv("MAGUS_S3_ENDPOINT");
     if (e != "") { return e; }
-    return "https://s3." + region() + ".amazonaws.com";
+    return "https://s3.{region()}.amazonaws.com";
 }
 
 // urlHost extracts the Host header value (authority) from a base URL. SigV4 signs
 // the host header, and the server recomputes the signature against the Host it
 // receives — which Go derives from the URL — so this must equal the URL authority.
-fun urlHost(url: str) > str {
-    final afterScheme = url.split("://");
-    var rest = url;
-    if (afterScheme.len() > 1) { rest = afterScheme[1]; }
-    return rest.split("/")[0];
+fun urlHost(base: str) > result\Result::<str> {
+    try {
+        final parsed = urlcodec\parse(base);
+        if ((parsed.scheme != "http" and parsed.scheme != "https") or parsed.host == "") {
+            return result\fail::<str>("Expected an HTTP or HTTPS S3 endpoint");
+        }
+        final host = if (parsed.host.indexOf(":") != null) "[{parsed.host}]" else parsed.host;
+        return result\ok::<str>(if (parsed.port == "") host else "{host}:{parsed.port}");
+    } catch (err: any) {
+        return result\caught::<str>(err);
+    }
 }
 
 // cache_key derives the object key from the spec hash (already unique per project;
@@ -140,7 +147,7 @@ fun urlHost(url: str) > str {
 // keeps the version in a separate `version` request field. Do NOT change the
 // emitted string here — it would invalidate every existing S3 artifact. Track the
 // inconsistency for follow-up only.
-fun cache_key(hash: str) > str { return "magus-" + hash + "-" + CACHE_VERSION; }
+fun cache_key(hash: str) > str { return "magus-{hash}-{CACHE_VERSION}"; }
 
 // amzTimestamp formats the current UTC time as a SigV4 x-amz-date (YYYYMMDDTHHMMSSZ),
 // handing the calendar math to the host time module (Go's time.Format under the
@@ -154,49 +161,41 @@ fun amzTimestamp() > str {
 // the canonical URI ("/bucket/key"); query is the canonical query string (keys
 // sorted, "" for none); payloadHash is the hex SHA-256 of the body (EMPTY_SHA256
 // for a bodyless GET/DELETE). Returns the header map to hand extra/http.
-fun sign(method: str, path: str, query: str, payloadHash: str) > any {
+fun sign(method: str, path: str, query: str, payloadHash: str) > result\Result::<any> {
     final reg = region();
     final amzdate = amzTimestamp();
     final datestamp = amzdate.sub(0, len: 8);
-    final host = urlHost(endpoint());
-    final scope = datestamp + "/" + reg + "/s3/aws4_request";
+    final authority = urlHost(endpoint());
+    if (authority.error -> e) { return result\Result::<any>{ error = e }; }
+    final host = authority.value!;
+    final scope = "{datestamp}/{reg}/s3/aws4_request";
     final tok = token();
 
     // Canonical + signed headers, sorted by lowercased name. A session token, when
     // present, sorts after x-amz-date, so it appends cleanly.
     var signedHeaders = "host;x-amz-content-sha256;x-amz-date";
-    var canonicalHeaders = "host:" + host + "\n"
-        + "x-amz-content-sha256:" + payloadHash + "\n"
-        + "x-amz-date:" + amzdate + "\n";
+    var canonicalHeaders = ["host:{host}", "x-amz-content-sha256:{payloadHash}", "x-amz-date:{amzdate}", ""].join("\n");
     if (tok != "") {
-        signedHeaders = signedHeaders + ";x-amz-security-token";
-        canonicalHeaders = canonicalHeaders + "x-amz-security-token:" + tok + "\n";
+        signedHeaders = "{signedHeaders};x-amz-security-token";
+        canonicalHeaders = "{canonicalHeaders}x-amz-security-token:{tok}\n";
     }
 
-    // CanonicalRequest: method, URI, query, headers, signed headers, payload hash.
-    final canonicalRequest = method + "\n"
-        + path + "\n"
-        + query + "\n"
-        + canonicalHeaders + "\n"
-        + signedHeaders + "\n"
-        + payloadHash;
-
-    final stringToSign = "AWS4-HMAC-SHA256\n"
-        + amzdate + "\n"
-        + scope + "\n"
-        + crypto\sha256Hex(canonicalRequest);
+    final canonicalRequest = [method, path, query, canonicalHeaders, signedHeaders, payloadHash].join("\n");
+    final stringToSign = ["AWS4-HMAC-SHA256", amzdate, scope, crypto\sha256Hex(canonicalRequest)].join("\n");
 
     // Signing-key chain: each HMAC's byte-list output keys the next (crypto.hmacSha256
     // keeps it as raw bytes, never a string), and the final HMAC is hex-encoded.
-    final kDate = crypto\hmacSha256("AWS4" + secret(), data: datestamp);
+    final kDate = crypto\hmacSha256("AWS4{secret()}", data: datestamp);
     final kRegion = crypto\hmacSha256(kDate, data: reg);
     final kService = crypto\hmacSha256(kRegion, data: "s3");
     final kSigning = crypto\hmacSha256(kService, data: "aws4_request");
     final signature = crypto\hmacSha256Hex(kSigning, data: stringToSign);
 
-    final authorization = "AWS4-HMAC-SHA256 Credential=" + access() + "/" + scope
-        + ", SignedHeaders=" + signedHeaders
-        + ", Signature=" + signature;
+    final authorization = [
+        "AWS4-HMAC-SHA256 Credential={access()}/{scope}",
+        "SignedHeaders={signedHeaders}",
+        "Signature={signature}",
+    ].join(", ");
 
     var headers = mut {
         "x-amz-date": amzdate,
@@ -204,7 +203,7 @@ fun sign(method: str, path: str, query: str, payloadHash: str) > any {
         "Authorization": authorization,
     };
     if (tok != "") { headers["x-amz-security-token"] = tok; }
-    return headers;
+    return result\ok::<any>(headers);
 }
 
 // enabled gates the provider on having credentials and a bucket. The cache probes
@@ -218,10 +217,11 @@ export fun enabled(target: Target, req: Empty) > Ack {
 // failing store is not read as a cold cache.
 export fun get_artifact(target: Target, req: ArtifactRequest) > result\Result::<Ack> {
     if (access() == "" or bucket() == "") { return result\ok::<Ack>(Ack{ ok = false }); }
-    final path = "/" + bucket() + "/" + cache_key(req.hash);
+    final path = "/{bucket()}/{cache_key(req.hash)}";
     try {
         final headers = sign("GET", path, query: "", payloadHash: EMPTY_SHA256);
-        final code = http\download(endpoint() + path, dest: req.path, headers: headers);
+        if (headers.error -> e) { return result\Result::<Ack>{ error = e }; }
+        final code = http\download("{endpoint()}{path}", dest: req.path, headers: headers.value!);
         if (code == 404) { return result\ok::<Ack>(Ack{ ok = false }); }
         if (code != 200) { return result\fail::<Ack>("s3 cache: GET {path}: status {code}"); }
         return result\ok::<Ack>(Ack{ ok = true });
@@ -234,10 +234,11 @@ export fun get_artifact(target: Target, req: ArtifactRequest) > result\Result::<
 // and any other status fails.
 export fun has_artifact(target: Target, req: ArtifactRequest) > result\Result::<Ack> {
     if (access() == "" or bucket() == "") { return result\ok::<Ack>(Ack{ ok = false }); }
-    final path = "/" + bucket() + "/" + cache_key(req.hash);
+    final path = "/{bucket()}/{cache_key(req.hash)}";
     try {
         final headers = sign("HEAD", path, query: "", payloadHash: EMPTY_SHA256);
-        final res = http\request("HEAD", url: endpoint() + path, body: "", headers: headers);
+        if (headers.error -> e) { return result\Result::<Ack>{ error = e }; }
+        final res = http\request("HEAD", url: "{endpoint()}{path}", body: "", headers: headers.value!);
         if (res["status"] == 404) { return result\ok::<Ack>(Ack{ ok = false }); }
         if (res["status"] != 200) { return result\fail::<Ack>("s3 cache: HEAD {path}: status {res["status"]}"); }
         return result\ok::<Ack>(Ack{ ok = true });
@@ -253,10 +254,11 @@ export fun has_artifact(target: Target, req: ArtifactRequest) > result\Result::<
 export fun put_artifact(target: Target, req: ArtifactRequest) > result\Result::<Ack> {
     if (access() == "" or bucket() == "") { return result\fail::<Ack>("s3 cache: put_artifact: no credentials or bucket configured"); }
     final src = req.path;
-    final path = "/" + bucket() + "/" + cache_key(req.hash);
+    final path = "/{bucket()}/{cache_key(req.hash)}";
     try {
         final headers = sign("PUT", path, query: "", payloadHash: crypto\sha256File(src));
-        final res = http\upload_chunked("PUT", url: endpoint() + path, src: src, chunkSize: 0, headers: headers);
+        if (headers.error -> e) { return result\Result::<Ack>{ error = e }; }
+        final res = http\upload_chunked("PUT", url: "{endpoint()}{path}", src: src, chunkSize: 0, headers: headers.value!);
         if (res[0] != 200) { return result\fail::<Ack>("s3 cache: PUT {path}: status {res[0]}"); }
         return result\ok::<Ack>(Ack{ ok = true });
     } catch (err: any) {
@@ -280,11 +282,12 @@ export fun put_artifact(target: Target, req: ArtifactRequest) > result\Result::<
 // completed must stop the prune, not shrink it.
 fun listPage(marker: str) > result\Result::<str> {
     var query = "prefix=magus-";
-    if (marker != "") { query = "marker=" + marker + "&prefix=magus-"; }
-    final path = "/" + bucket();
+    if (marker != "") { query = "marker={marker}&prefix=magus-"; }
+    final path = "/{bucket()}";
     final headers = sign("GET", path, query: query, payloadHash: EMPTY_SHA256);
+    if (headers.error -> e) { return result\Result::<str>{ error = e }; }
     try {
-        final res = http\get(endpoint() + path + "?" + query, headers: headers);
+        final res = http\get("{endpoint()}{path}?{query}", headers: headers.value!);
         if (res["status"] != 200) {
             return result\fail::<str>("s3 prune: listing page failed with status {res["status"]} "
                 + "(marker \"{marker}\"); refusing to prune from a partial listing");
@@ -335,10 +338,11 @@ fun listing() > any {
 // deleteObject removes one object by key (S3 DeleteObject, path-style). DeleteObject
 // is idempotent, returning 204 No Content whether or not the key existed.
 fun deleteObject(key: str) > result\Result::<bool> {
-    final path = "/" + bucket() + "/" + key;
+    final path = "/{bucket()}/{key}";
     final headers = sign("DELETE", path, query: "", payloadHash: EMPTY_SHA256);
+    if (headers.error -> e) { return result\Result::<bool>{ error = e }; }
     try {
-        final res = http\request("DELETE", url: endpoint() + path, body: "", headers: headers);
+        final res = http\request("DELETE", url: "{endpoint()}{path}", body: "", headers: headers.value!);
         return result\ok::<bool>(res["status"] == 204 or res["status"] == 200);
     } catch (err: any) {
         return result\caught::<bool>(err);

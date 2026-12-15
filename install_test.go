@@ -49,8 +49,8 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any { typescript["pnp
 	require.NotNil(t, web)
 	// This package links no spell registry, so the resolved typescript spell is stood in
 	// by one carrying just the install op the magusfile calls.
-	web.ResolvedSpells = []*spells.Spell{spells.NewSpell("typescript",
-		spells.WithOps(map[string]spells.Op{"pnpm-install": {Kind: spells.OpKindInstall}}))}
+	web.ResolvedSpells = []*spells.Spell{spells.New("typescript",
+		spells.Options{Operations: map[string]spells.Op{"pnpm-install": {Kind: spells.OpKindInstall}}})}
 
 	assert.Equal(t, []string{"install"}, web.DispatchOnlyTargets)
 	ops := findInstallOps(web, "install")
@@ -168,12 +168,12 @@ func TestAnInstallGapNamesTheCommandUntilItsTreeAndStampsExist(t *testing.T) {
 	p := m.Get("web")
 	require.NotNil(t, p)
 	pnpm := spells.Install{Name: "pnpm-install", Dir: "node_modules", Stamps: []string{"node_modules/.modules.yaml"}}
-	p.ResolvedSpells = []*spells.Spell{spells.NewSpell("typescript", spells.WithTargets("pnpm-install"), spells.WithOps(map[string]spells.Op{"pnpm-install": {
+	p.ResolvedSpells = []*spells.Spell{spells.New("typescript", spells.WithTargets("pnpm-install"), spells.Options{Operations: map[string]spells.Op{"pnpm-install": {
 		Kind: spells.OpKindInstall,
 		Install: &spells.InstallSpec{Spell: "typescript", Manifests: []spells.Manifest{{
 			Value: "package.json", LockCandidates: []string{"pnpm-lock.yaml"}, Installs: map[string]spells.Install{"pnpm-lock.yaml": pnpm},
 		}}},
-	}}))}
+	}}})}
 	installs := m.projectInstalls(p)
 	require.Len(t, installs, 1)
 	assert.Equal(t, "pnpm-install", installTarget(p, installs[0].op), "a project with no install target runs the spell's op")

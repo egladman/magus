@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/log/quiet"
 )
@@ -17,7 +17,7 @@ import (
 // bindGlobals is the prescan's flag set: the generated config flags and the display value
 // flag -o, which the real binder adds beside bool flags that do not matter here.
 func bindGlobals(fs *flag.FlagSet) {
-	flaggen.BindFlags(fs, &config.Config{})
+	flags.BindFlags(fs, &config.Config{})
 	fs.String("o", "", "")
 }
 
@@ -33,11 +33,11 @@ func TestAffectedTargetSplitSuite(t *testing.T) { suite.Run(t, new(AffectedTarge
 
 func (s *AffectedTargetSplitSuite) TestBaseKeepsItsValueBesideATarget() {
 	var (
-		af     *flaggen.AffectedFlags
+		af     *flags.AffectedFlags
 		format string
 	)
 	bind := func(fs *flag.FlagSet) {
-		af = flaggen.BindAffected(fs)
+		af = flags.BindAffected(fs)
 		fs.StringVar(&format, "o", "", "")
 	}
 

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/egladman/magus/internal/interp/bindings/ffi"
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/libs/codec/json"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
@@ -632,7 +632,7 @@ fun kept(opts: magus\DirsOptions) > str { return opts.language; }`))
 // A built-in may import a host module only when it computes over its arguments alone.
 func (s *discoveredSuite) TestBuiltinParseModulesArePure() {
 	for importPath, name := range builtinParseModules {
-		reg, ok := bindgen.Modules[name]
+		reg, ok := bridge.Modules[name]
 		s.Require().Truef(ok, "%s is a host module", name)
 		s.Truef(reg.Capabilities.Has(ffi.WASM), "%s computes over its arguments alone", name)
 		s.Equal(importPath, cmp.Or(reg.Path, name))

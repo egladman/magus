@@ -40,7 +40,7 @@ func supplyScript(script string) map[string]spells.Command {
 // step is ctx inside a run of a project binding "tool", which supplies env, and "other".
 func (s *suppliedEnvSuite) step(ctx context.Context, env map[string]spells.Command) context.Context {
 	return withEnvSupplier(testkit.WithEnvResolver(ctx), &types.Project{Path: "lib", Dir: s.dir, ResolvedSpells: []*spells.Spell{
-		spells.NewSpell("tool", spells.WithSuppliedEnv(env)), spells.NewSpell("other"),
+		spells.New("tool", spells.WithSuppliedEnv(env)), spells.New("other"),
 	}})
 }
 

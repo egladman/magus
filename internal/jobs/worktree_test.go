@@ -815,7 +815,7 @@ func relinking(scripts ...string) []*types.Project {
 	p := &types.Project{Path: ".", TargetPolicies: map[string]types.Target{"go-build": {Relinks: "./magus"}}}
 	for i, script := range scripts {
 		cmd := &spells.Command{Bin: "sh", Args: []string{"-c", script, "scopes"}}
-		p.ResolvedSpells = append(p.ResolvedSpells, spells.NewSpell(fmt.Sprintf("fake%d", i), spells.WithScopes(cmd)))
+		p.ResolvedSpells = append(p.ResolvedSpells, spells.New(fmt.Sprintf("fake%d", i), spells.WithScopes(cmd)))
 	}
 	return []*types.Project{p}
 }
@@ -894,7 +894,7 @@ func (s *BuildInputsSuite) TestNoRelinkingTargetLeavesTheInputsUnknown() {
 
 func (s *BuildInputsSuite) TestNoSpellDeclaringScopesLeavesTheInputsUnknown() {
 	projects := relinking()
-	projects[0].ResolvedSpells = []*spells.Spell{spells.NewSpell("plain")}
+	projects[0].ResolvedSpells = []*spells.Spell{spells.New("plain")}
 	_, err := relinkScopes(s.T().Context(), projects, s.repo.Root())
 	s.ErrorContains(err, "no spell bound to project ., which relinks ./magus, declares mgs_getScopes")
 }

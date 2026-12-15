@@ -23,7 +23,7 @@ func (f projectWorkspace) All() []*types.Project { return f.projects }
 // cache, the TTL, and the failure paths are exercised without forking anything. The
 // counter is the only way to prove a probe did not run.
 func probedProject(path, spellName, bin string, supported spells.VersionBounds, ws spells.VersionBounds, out func() (string, error), calls *int) *types.Project {
-	sp := spells.NewSpell(spellName,
+	sp := spells.New(spellName,
 		spells.WithTools(map[string]spells.Tool{
 			bin: {Probe: spells.Command{Bin: bin, Args: []string{"--version"}}, Supported: supported},
 		}),
@@ -188,7 +188,7 @@ func TestListToolsReportsUnreadableOutputAsUnknown(t *testing.T) {
 func TestListToolsKeysTheCacheBySpell(t *testing.T) {
 	calls := 0
 	prober := func(name string) *spells.Spell {
-		return spells.NewSpell(name,
+		return spells.New(name,
 			spells.WithTools(map[string]spells.Tool{
 				"node": {Probe: spells.Command{Bin: "node", Args: []string{name}}},
 			}),
@@ -216,7 +216,7 @@ func TestListToolsKeysTheCacheBySpell(t *testing.T) {
 // describe tools` skips it for the same reason; the two views must agree about which
 // tools exist.
 func TestListToolsSkipsAToolWithNoArgvToRun(t *testing.T) {
-	sp := spells.NewSpell("typescript", spells.WithTools(map[string]spells.Tool{
+	sp := spells.New("typescript", spells.WithTools(map[string]spells.Tool{
 		"node": {Key: spells.VersionKey{Const: "pinned-1"}},
 	}))
 	s := NewService(projectWorkspace{projects: []*types.Project{{Path: "console", Dir: "/tmp/console", ResolvedSpells: []*spells.Spell{sp}}}})
@@ -317,7 +317,7 @@ func newLifecycleWS(t *testing.T, project *types.Project) lifecycleWS {
 }
 
 func goProject(version string) *types.Project {
-	sp := spells.NewSpell("go",
+	sp := spells.New("go",
 		spells.WithTools(map[string]spells.Tool{"go": {Probe: spells.Command{Bin: "go"}, Lifecycle: "go"}}),
 		spells.WithVersionProber(func(context.Context, spells.Command, string) (string, error) { return version, nil }),
 	)

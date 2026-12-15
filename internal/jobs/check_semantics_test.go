@@ -19,10 +19,10 @@ func goCheckWorkspace(project string) Workspace {
 	if project == "" {
 		project = "."
 	}
-	goSpell := spells.NewSpell("go", spells.WithTargets("go-test", "go-vet", "lint", "format"), spells.WithOps(map[string]spells.Op{
+	goSpell := spells.New("go", spells.WithTargets("go-test", "go-vet", "lint", "format"), spells.Options{Operations: map[string]spells.Op{
 		"go-test": {Command: spells.Command{TestSelection: "go"}},
 		"go-vet":  {}, "lint": {}, "format": {},
-	}))
+	}})
 	return Workspace{Projects: []*types.Project{{Path: project, ResolvedSpells: []*spells.Spell{goSpell},
 		MagusfileTargets: []string{"test"}, DispatchOnlyTargets: []string{"test"},
 		TargetSpellOps: map[string][]types.TargetSpellUse{"test": {{Spell: "go", Ops: []string{"go-test"}}}},
@@ -38,7 +38,7 @@ func TestTestSelection(t *testing.T) { suite.Run(t, new(testSelectionSuite)) }
 
 func (s *testSelectionSuite) TestNonGoTargetNamedTestDoesNotReadGoSelectors() {
 	ws := goCheckWorkspace(".")
-	ws.Projects[0].ResolvedSpells = []*spells.Spell{spells.NewSpell("node", spells.WithOps(map[string]spells.Op{"unit": {}}))}
+	ws.Projects[0].ResolvedSpells = []*spells.Spell{spells.New("node", spells.Options{Operations: map[string]spells.Op{"unit": {}}})}
 	ws.Projects[0].TargetSpellOps["test"] = []types.TargetSpellUse{{Spell: "node", Ops: []string{"unit"}}}
 	dialect, known := resolvedTestSelection(ws, types.LeaseCheck{Target: "test", Project: "."})
 	s.True(known)
@@ -68,7 +68,7 @@ func (s *testSelectionSuite) TestQualifiedOpReadsMetadataDespiteShadowing() {
 }
 func (s *testSelectionSuite) TestRawRenamedOpReadsMetadata() {
 	ws := goCheckWorkspace(".")
-	ws.Projects[0].ResolvedSpells = []*spells.Spell{spells.NewSpell("cases", spells.WithOps(map[string]spells.Op{"exercise": {Command: spells.Command{TestSelection: "go"}}}))}
+	ws.Projects[0].ResolvedSpells = []*spells.Spell{spells.New("cases", spells.Options{Operations: map[string]spells.Op{"exercise": {Command: spells.Command{TestSelection: "go"}}}})}
 	dialect, known := resolvedTestSelection(ws, types.LeaseCheck{Target: "exercise", Project: "."})
 	s.True(known)
 	s.Equal("go", dialect)
@@ -159,7 +159,7 @@ func scopedSpell(name, ext string, scopes map[string][]string) *spells.Spell {
 		ops[op] = spells.Op{Command: spells.Command{TestScope: scope}}
 		targets = append(targets, op)
 	}
-	return spells.NewSpell(name, spells.WithTargets(targets...), spells.WithOps(ops), spells.WithLanguageExtensions([]string{ext}))
+	return spells.New(name, spells.WithTargets(targets...), spells.Options{Operations: ops}, spells.WithLanguageExtensions([]string{ext}))
 }
 
 type narrowTestScopeSuite struct {

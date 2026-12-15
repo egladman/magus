@@ -6,7 +6,7 @@ import (
 
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/std/encoding"
-	termkitgen "github.com/egladman/magus/std/termkit/gen"
+	"github.com/egladman/magus/std/termkit/gen/registry"
 )
 
 // All returns every host module: std's own set, std/encoding's aggregated
@@ -37,7 +37,7 @@ func Get(name string) (std.Module, bool) {
 // termkit validates the generated modules once, as std validates its own, so
 // a descriptor that disagrees with its Impl fails the first reader.
 var termkit = sync.OnceValue(func() []std.Module {
-	mods := termkitgen.Modules()
+	mods := registry.Modules()
 	for _, m := range mods {
 		if err := std.ValidateModule(m); err != nil {
 			panic(fmt.Sprintf("std/termkit/gen: module %q: %s", m.Name, err))

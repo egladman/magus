@@ -21,7 +21,7 @@ import (
 
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/internal/config"
-	configgen "github.com/egladman/magus/internal/config/gen"
+	"github.com/egladman/magus/internal/config/gen/env"
 	"github.com/egladman/magus/internal/embedtable"
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/workspace"
@@ -71,7 +71,7 @@ func TestRetrievalEval(t *testing.T) {
 
 	cfg, err := config.LoadWithRoot("", root)
 	require.NoError(t, err)
-	require.NoError(t, configgen.ApplyEnv(&cfg, os.Getenv))
+	require.NoError(t, env.ApplyEnv(&cfg, os.Getenv))
 	// A running daemon may be another build; every read here measures this one.
 	cfg.Server.Enabled = false
 	globalCfg = cfg

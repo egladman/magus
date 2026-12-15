@@ -15,7 +15,7 @@ import (
 	"github.com/egladman/magus/libs/apiversion"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
-	"github.com/egladman/magus/libs/safetyscissors/job/internal/gen"
+	"github.com/egladman/magus/libs/safetyscissors/job/internal/gen/schema"
 )
 
 // RunRef names one run the store recorded. Only the store mints one, and a ref grades
@@ -415,12 +415,12 @@ type checkRunRecord struct {
 
 func (r *checkRunRecord) UnmarshalJSON(data []byte) error {
 	type plain checkRunRecord
-	return unmarshalWithSchema(data, (*plain)(r), &jobgen.CheckRun)
+	return unmarshalWithSchema(data, (*plain)(r), &schema.CheckRun)
 }
 
 func (r *gradeRecord) UnmarshalJSON(data []byte) error {
 	type plain gradeRecord
-	return unmarshalWithSchema(data, (*plain)(r), &jobgen.Grade)
+	return unmarshalWithSchema(data, (*plain)(r), &schema.Grade)
 }
 
 func recordCheckRun(r run) checkRunRecord {

@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/cache"
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/interp/bindings/gen/providerops"
 	"github.com/egladman/magus/internal/proc/environ"
 	"github.com/egladman/magus/internal/sandbox"
@@ -101,7 +101,7 @@ func (b *spellRemoteBackend) Active(ctx context.Context) bool {
 // sandbox.ForProvider), and over a fresh environment overlay, so nothing a target set
 // with env\set, a PATH among it, reaches the spell or the processes it starts. Every op
 // goes through here, so a new one cannot run under the target's policy by omission.
-func callBackend[Req, Resp any](ctx context.Context, b *spellRemoteBackend, op bindgen.ProviderOp[Req, Resp], req Req) (Resp, bool, error) {
+func callBackend[Req, Resp any](ctx context.Context, b *spellRemoteBackend, op bridge.ProviderOp[Req, Resp], req Req) (Resp, bool, error) {
 	ctx = environ.With(sandbox.ForProvider(ctx, b.drv.Name()))
 	return CallOp(ctx, b.drv, op, providerTarget(ctx, op.Name, ""), req)
 }

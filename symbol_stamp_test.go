@@ -29,7 +29,7 @@ func newStampedWorkspace(t *testing.T) (m *Magus, src, index string, probes *ato
 	spellName := register.Spell(t, "zzz-scip-stamp-test-spell",
 		spells.WithTargets(spells.DefaultSymbolIndexOp),
 		spells.WithSymbolIndexer(&spells.SymbolIndexer{Format: spells.SymbolFormatSCIP}),
-		spells.WithSources("**/*.go"),
+		spells.Options{Sources: []string{"**/*.go"}},
 		spells.WithTools(map[string]spells.Tool{
 			"counted": {Probe: spells.Command{Bin: "counted", Args: []string{"--version"}}},
 		}),

@@ -1,7 +1,7 @@
 package main
 
-//go:generate go run . boundarylist -out ../../internal/interp/bindings/gen/boundary_list.go -pkg bindgen
-//go:generate go run . boundaryobjects -out ../../internal/interp/bindings/gen/boundary_objects.go -pkg bindgen
+//go:generate go run . boundarylist -out ../../internal/interp/bindings/gen/bridge/boundary_list.go -pkg bridge
+//go:generate go run . boundaryobjects -out ../../internal/interp/bindings/gen/bridge/boundary_objects.go -pkg bridge
 
 import (
 	"errors"

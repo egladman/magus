@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/clikit/exit"
@@ -102,17 +102,17 @@ func listValues(command, name string, values []string) ([]string, error) {
 // An unparsable check is carried through so Validate names the rule,
 // rather than the row going silently checkless. An agent flag writes the
 // agent section, and models reads the --model word.
-func FlagDeclaration(id string, f flaggen.JobForkFlags, models func(string) job.Model) (job.Declaration, error) {
+func FlagDeclaration(id string, f flags.JobForkFlags, models func(string) job.Model) (job.Declaration, error) {
 	var d job.Declaration
 	for _, l := range []struct {
 		name string
 		from []string
 		to   *[]string
 	}{
-		{flaggen.FlagJobForkWritePaths, f.WritePaths, &d.Paths.Write},
-		{flaggen.FlagJobForkDenyPaths, f.DenyPaths, &d.Paths.Deny},
-		{flaggen.FlagJobForkReadPaths, f.ReadPaths, &d.Paths.Read},
-		{flaggen.FlagJobForkDependsOn, f.DependsOn, &d.DependsOn},
+		{flags.FlagJobForkWritePaths, f.WritePaths, &d.Paths.Write},
+		{flags.FlagJobForkDenyPaths, f.DenyPaths, &d.Paths.Deny},
+		{flags.FlagJobForkReadPaths, f.ReadPaths, &d.Paths.Read},
+		{flags.FlagJobForkDependsOn, f.DependsOn, &d.DependsOn},
 	} {
 		var err error
 		if *l.to, err = listValues("magus job fork", l.name, l.from); err != nil {

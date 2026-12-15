@@ -122,12 +122,10 @@ func decodeSpellOp(name string, mv vm.Value) spellOp {
 // no Target of its own), so it cannot run the runner's real expansion the way
 // runCommand does at execution time; see spells.Command.Sources.
 func (o spellOp) renderCommand(activeNames []string) (string, error) {
-	args, err := spell.ApplyCharms(o.cmd.Args, o.cmd.Charms, activeNames)
+	args, err := o.cmd.PreviewArgs(activeNames)
 	if err != nil {
 		return "", err
 	}
-	// The no-args invocation is the one this preview shows.
-	args = append(spell.BareArgs(o.cmd, args), o.cmd.SourcesPlaceholder()...)
 	parts := make([]string, 0, len(args)+1)
 	if o.cmd.Bin != "" {
 		parts = append(parts, o.cmd.Bin)

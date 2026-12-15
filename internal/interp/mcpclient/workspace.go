@@ -6,7 +6,7 @@ import (
 	"os"
 
 	"github.com/egladman/magus/internal/config"
-	configgen "github.com/egladman/magus/internal/config/gen"
+	"github.com/egladman/magus/internal/config/gen/env"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/workspace"
@@ -43,7 +43,7 @@ func OpenWorkspace(ctx context.Context, errOut io.Writer, open Opener) (context.
 		}
 		return os.Getenv(name)
 	}
-	if err := configgen.ApplyEnv(&cfg, knownEnv); err != nil {
+	if err := env.ApplyEnv(&cfg, knownEnv); err != nil {
 		return ctx, err
 	}
 	if err := config.Validate(cfg); err != nil {

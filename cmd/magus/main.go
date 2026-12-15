@@ -1,5 +1,5 @@
-//go:generate go run ../magus-utils config -config ../../internal/config/config.go -settings-out ../../internal/config/gen/settings/settings.go -settings-pkg settings -apply-env-out ../../internal/config/gen/env.go -apply-env-pkg configgen
-//go:generate go run ../magus-utils cliflags -out gen/cli_flags.go -pkg flaggen
+//go:generate go run ../magus-utils config -config ../../internal/config/config.go -settings-out ../../internal/config/gen/settings/settings.go -settings-pkg settings -apply-env-out ../../internal/config/gen/env/env.go -apply-env-pkg env
+//go:generate go run ../magus-utils cliflags -out gen/flags/cli_flags.go -pkg flags
 //go:generate go run ../magus-utils completions -out completions
 package main
 
@@ -22,11 +22,11 @@ import (
 	"time"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/config"
-	configgen "github.com/egladman/magus/internal/config/gen"
+	"github.com/egladman/magus/internal/config/gen/env"
 	"github.com/egladman/magus/internal/gcpolicy"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/hint"
@@ -538,7 +538,7 @@ func bindGlobalsAfterSubcommand(subArgs []string) {
 	fs := flag.NewFlagSet("globals-after-subcommand", flag.ContinueOnError)
 	bindDisplayFlags(fs)
 	fs.SetOutput(io.Discard)
-	flaggen.BindFlags(fs, &globalCfg)
+	flags.BindFlags(fs, &globalCfg)
 	takesValue := map[string]bool{}
 	fs.VisitAll(func(f *flag.Flag) { takesValue[f.Name] = !commands.FlagIsBool(f) })
 
@@ -571,7 +571,7 @@ func bindGlobalsAfterSubcommand(subArgs []string) {
 // this package makes (see commands.GlobalValueFlags).
 var globalValueFlags = sync.OnceValue(func() map[string]bool {
 	return commands.GlobalValueFlags(func(fs *flag.FlagSet) {
-		flaggen.BindFlags(fs, &globalCfg)
+		flags.BindFlags(fs, &globalCfg)
 		bindDisplayFlags(fs)
 	})
 })
@@ -649,7 +649,7 @@ func startup(rootCtx context.Context, args []string) (context.Context, startupRe
 		}
 		return os.Getenv(name)
 	}
-	if err := errors.Join(configgen.ApplyEnv(&cfg, knownEnv), config.Validate(cfg)); err != nil {
+	if err := errors.Join(env.ApplyEnv(&cfg, knownEnv), config.Validate(cfg)); err != nil {
 		err = fmt.Errorf("invalid configuration from the environment: %w", err)
 		if code, answered := refuseUnjudgedHook(rootCtx, earlyRoot, peekedSub, peekedSubArgs, err); answered {
 			return rootCtx, startupResult{cleanup: cleanup}, code
@@ -950,11 +950,7 @@ func logForwardFallback(ctx context.Context, log *slog.Logger, err error) {
 
 func usage() { commands.WriteRootUsage(os.Stderr, printRootFlags) }
 
-// snapshotGlobals captures globalCfg and global, returning a restore func that puts them
-// back. runTarget/affected write flags straight into these package globals via commandParse
-// (flaggen.BindFlags binds the CURRENT field as each flag's default, so an unset flag keeps
-// whatever a previous dispatch left there); dispatchAdopted defers the returned restore
-// so one adopted client's flags cannot bleed into the next one dispatched on this process.
+// snapshotGlobals isolates flag defaults between adopted clients.
 func snapshotGlobals() (restore func()) {
 	savedCfg, savedGlobal := globalCfg, global
 	return func() { globalCfg, global = savedCfg, savedGlobal }

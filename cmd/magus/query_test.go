@@ -27,7 +27,7 @@ import (
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/config"
-	configgen "github.com/egladman/magus/internal/config/gen"
+	"github.com/egladman/magus/internal/config/gen/env"
 	"github.com/egladman/magus/internal/embedtable"
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/hint"
@@ -442,7 +442,7 @@ func openGraphReadFixture(tb testing.TB, root string) graphReadFixture {
 	// The configuration startup builds for a CLI run, tier for tier.
 	cfg, err := config.LoadWithRoot("", root)
 	require.NoError(tb, err)
-	require.NoError(tb, configgen.ApplyEnv(&cfg, os.Getenv))
+	require.NoError(tb, env.ApplyEnv(&cfg, os.Getenv))
 	globalCfg = cfg
 
 	ctx := context.Background()

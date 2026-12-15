@@ -214,7 +214,7 @@ func resolvedArgv(op spells.Op) string {
 	if op.Bin == "" {
 		return ""
 	}
-	argv := slices.Concat([]string{op.Bin}, spell.BareArgs(op.Command, op.Args))
+	argv := slices.Concat([]string{op.Bin}, op.BareArgs(op.Args))
 	words := make([]string, 0, len(argv)+1)
 	for _, a := range argv {
 		words = append(words, shellWord(a))

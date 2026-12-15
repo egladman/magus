@@ -9,7 +9,7 @@ import (
 
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/interp/bindings/ffi"
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/spell"
 	remotespell "github.com/egladman/magus/internal/spell/remote"
@@ -169,7 +169,7 @@ func assembleMagus(ctx context.Context, sess *buzz.Session, obs buzz.DirectObser
 	// unbound. The hand-built members below are the VM-infra ones (project/cache/
 	// pry/log, plus the magus.Context) that can't share a Go Impl across the
 	// boundary; the two sets are disjoint.
-	magus := bindgen.RegisterMagus(ctx, sess)
+	magus := bridge.RegisterMagus(ctx, sess)
 	cache := buildCache(ctx, obs)
 	ci := buildCI(ctx, obs)
 	magus.MapSet("project", buildProject(ctx, obs))
