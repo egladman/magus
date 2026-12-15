@@ -75,7 +75,7 @@ skills, hooks, prompts and runtime assets. To refresh only these integrations:
 ./magus buzz hack/dev/bootstrap-harnesses.buzz
 ```
 
-Commit canonical sources under `spells/harness/`, `hack/policy/`, and `.agents/`,
+Commit canonical sources under `libs/spell/harness/`, `hack/policy/`, and `.agents/`,
 plus the shared `AGENTS.md`. The installed `.claude/`, `.codex/`, `.cursor/`,
 `.opencode/` and `opencode.json` stay local and ignored. Existing personal config
 is merged; conflicting authored skill links or loop files are reported without
@@ -477,7 +477,7 @@ pass the `analyzer\Tier` value through the `tier` parameter.
 
 Names are the API most people meet first, so they get decided deliberately
 rather than by whatever the file was called. From the outside the results can
-look arbitrary (`go` lives in `spells/golang/`, `ls` and `describe` both list
+look arbitrary (`go` lives in `libs/spell/golang/`, `ls` and `describe` both list
 things), so here is the reasoning, which is not arbitrary.
 
 ### Source layout and registered identity are independent
@@ -507,10 +507,10 @@ be unambiguous on its own:
 - **Name the thing, not the job it does here.** The S3 backend registers
   `aws-s3`, not `s3-cache`. Its siblings are named for products, and a
   capability name reads as a different kind of entity in the same list.
-- **Qualify when the bare word names nothing.** `spells/github/actions/`
+- **Qualify when the bare word names nothing.** `libs/spell/github/actions/`
   registers `github-actions`, not `actions`: "GitHub Actions" is the product's
   real name, and `actions` alone identifies nothing.
-- **Never take a word the core model already owns.** `spells/gitlab/ci/` used to
+- **Never take a word the core model already owns.** `libs/spell/gitlab/ci/` used to
   register `ci`, which collides with the `ci` _target_ that `magus affected ci`
   anchors on. A listing then showed a `ci` spell beside a `ci` target meaning
   entirely different things. It registers `gitlab-ci`.

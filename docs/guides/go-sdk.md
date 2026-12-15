@@ -40,8 +40,8 @@ import (
     "github.com/egladman/magus/libs/diagnostics"
     "github.com/egladman/magus/libs/safetyscissors/tier"
     "github.com/egladman/magus/libs/safetyscissors/verdict"
-    "github.com/egladman/magus/project"
     "github.com/egladman/magus/libs/spell"
+    "github.com/egladman/magus/project"
     "github.com/egladman/magus/std"
     "github.com/egladman/magus/types"
 )

@@ -42,7 +42,7 @@ spells/<dir>/spell.buzz
 ```
 
 The directory name and the registered name are **independent**: the `go` spell lives in
-`spells/golang/`. What magus registers is whatever `mgs_getName()` returns.
+`libs/spell/golang/`. What magus registers is whatever `mgs_getName()` returns.
 
 The constraint that decides how your spell is loaded:
 

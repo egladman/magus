@@ -65,13 +65,13 @@ of the wrong shape is an error naming the field.
 A declared provider wins over the built-in, so selecting one is how a laptop avoids
 exporting tokens into a shell while CI keeps using the environment.
 
-magus ships this one at `spells/onepassword/`, imported by path because a spell that
+magus ships this one at `libs/spell/onepassword/`, imported by path because a spell that
 imports a host module cannot be compiled into the binary. Copy it as the starting point
 for any provider with a CLI that prints a secret to stdout.
 
 ### The system keychain provider
 
-`spells/system-keychain/` is the same contract over whatever keychain the
+`libs/spell/system-keychain/` is the same contract over whatever keychain the
 platform ships, chosen at run time: the macOS keychain through `security`, and on
 Linux the freedesktop Secret Service (GNOME Keyring, KDE Wallet) through
 `secret-tool` from libsecret. A reference is the item's service name, and a
