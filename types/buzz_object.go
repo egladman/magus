@@ -78,12 +78,15 @@ type ArchiveEntry struct {
 	IsDir bool `buzz:"is_dir"`
 }
 
-// HTTPResponse mirrors http.get/post/request's {status, body, headers} object.
-// headers maps each response header name to its first value.
+// HTTPResponse mirrors http.get/post/request's {status, body, headers, headerValues}
+// object. Both header maps key each name as Go canonicalizes it ("Set-Cookie").
 type HTTPResponse struct {
-	Status  int
-	Body    string
+	Status int
+	Body   string
+	// Headers holds the first value of each header.
 	Headers map[string]string
+	// HeaderValues holds every value of each header, in the order received.
+	HeaderValues map[string][]string
 }
 
 // SemverVersion mirrors semver.parse's {major, minor, patch, prerelease,

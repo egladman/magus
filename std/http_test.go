@@ -65,7 +65,13 @@ func (s *HTTPRevalidateSuite) TestSendsIfNoneMatchAndServesCachedBodyOn304() {
 	second, err := HTTPGet(context.Background(), srv.URL+"/a", auth, opts, types.HTTPRetry{})
 	s.Require().NoError(err)
 	second.Headers = map[string]string{"X-Marker": second.Headers["X-Marker"]}
-	s.Equal(types.HTTPResponse{Status: 304, Body: "body for Bearer one", Headers: map[string]string{"X-Marker": "fresh"}}, second)
+	second.HeaderValues = map[string][]string{"X-Marker": second.HeaderValues["X-Marker"]}
+	s.Equal(types.HTTPResponse{
+		Status:       304,
+		Body:         "body for Bearer one",
+		Headers:      map[string]string{"X-Marker": "fresh"},
+		HeaderValues: map[string][]string{"X-Marker": {"fresh"}},
+	}, second)
 	s.Equal([]string{"", `"Bearer one"`}, *seen)
 }
 
@@ -80,7 +86,7 @@ func (s *HTTPRevalidateSuite) TestADifferentAuthorizationDoesNotShareAnEntry() {
 	other, err := HTTPGet(context.Background(), srv.URL+"/b", two, opts, types.HTTPRetry{})
 	s.Require().NoError(err)
 
-	other.Headers = nil
+	other.Headers, other.HeaderValues = nil, nil
 	s.Equal(types.HTTPResponse{Status: 200, Body: "body for Bearer two"}, other)
 	s.Equal([]string{"", ""}, *seen)
 }
@@ -138,14 +144,48 @@ func (s *HTTPRevalidateSuite) TestTheETagCacheEvictsOldestPastItsByteBound() {
 // TestParseHTTPOpts checks the curl-style options record is read, including the
 // seconds-to-duration conversion. Retry settings are NOT here any more: they moved
 // to the typed HttpRetry policy.
+func (s *HTTPRevalidateSuite) TestNoTimeoutLeavesTheClientUnbounded() {
+	o, err := parseHTTPOptions(types.HTTPOptions{NoTimeout: true})
+	s.Require().NoError(err)
+	s.True(o.custom(), "noTimeout needs a client of its own")
+	s.Equal(time.Duration(0), o.client(httpRetry{}).Timeout)
+	s.Equal(time.Duration(0), o.client(httpRetry{attempts: 2}).Timeout)
+}
+
+func (s *HTTPRevalidateSuite) TestNoTimeoutBesideATimeoutIsRefused() {
+	_, err := HTTPGet(context.Background(), "http://127.0.0.1:1/", nil, types.HTTPOptions{
+		NoTimeout:      true,
+		TimeoutSeconds: float64(1),
+	}, types.HTTPRetry{})
+	s.Require().Error(err)
+	s.Contains(err.Error(), "noTimeout is set beside timeoutSeconds 1")
+}
+
+func (s *HTTPRevalidateSuite) TestRepeatedHeadersKeepEveryValue() {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Add("set-cookie", "a=1")
+		w.Header().Add("Set-Cookie", "b=2")
+		w.Header().Set("x-marker", "one")
+	}))
+	s.T().Cleanup(srv.Close)
+
+	resp, err := HTTPGet(context.Background(), srv.URL, nil, types.HTTPOptions{}, types.HTTPRetry{})
+	s.Require().NoError(err)
+	s.Equal([]string{"a=1", "b=2"}, resp.HeaderValues["Set-Cookie"])
+	s.Equal([]string{"one"}, resp.HeaderValues["X-Marker"])
+	s.Equal("a=1", resp.Headers["Set-Cookie"])
+	s.Equal("one", resp.Headers["X-Marker"])
+}
+
 func TestParseHTTPOpts(t *testing.T) {
 	t.Parallel()
-	o := parseHTTPOptions(types.HTTPOptions{
+	o, err := parseHTTPOptions(types.HTTPOptions{
 		Fail:           true,
 		FailWithBody:   true,
 		FailEarly:      true,
 		TimeoutSeconds: float64(1.5),
 	})
+	require.NoError(t, err)
 	assert.True(t, o.fail, "fail not set")
 	assert.True(t, o.failWithBody, "failWithBody not set")
 	assert.True(t, o.failEarly, "failEarly not set")
@@ -153,10 +193,14 @@ func TestParseHTTPOpts(t *testing.T) {
 	assert.True(t, o.custom(), "an explicit timeout needs a client of its own")
 
 	// The zero record is the default (non-custom) request.
-	assert.False(t, parseHTTPOptions(types.HTTPOptions{}).custom(), "zero opts should not be custom")
+	zero, err := parseHTTPOptions(types.HTTPOptions{})
+	require.NoError(t, err)
+	assert.False(t, zero.custom(), "zero opts should not be custom")
 	assert.False(t, httpOpts{}.custom(), "zero opts should not be custom")
 	// fail/fail_with_body are applied after the response, so they need no client.
-	assert.False(t, parseHTTPOptions(types.HTTPOptions{Fail: true}).custom())
+	failing, err := parseHTTPOptions(types.HTTPOptions{Fail: true})
+	require.NoError(t, err)
+	assert.False(t, failing.custom())
 }
 
 // TestHTTPOptsShouldRetry exercises the decider directly. It answers "is this
@@ -226,11 +270,13 @@ func TestHTTPClientTimeout(t *testing.T) {
 	assert.Equal(t, defaultHTTPTimeout, defaultHTTPClient.Timeout, "default client timeout")
 
 	// A client built for a retry policy still carries the default timeout.
-	o := parseHTTPOptions(types.HTTPOptions{})
+	o, err := parseHTTPOptions(types.HTTPOptions{})
+	require.NoError(t, err)
 	assert.Equal(t, defaultHTTPTimeout, o.client(httpRetry{attempts: 2}).Timeout, "policy client default timeout")
 
 	// An explicit timeout opt overrides the default.
-	o = parseHTTPOptions(types.HTTPOptions{TimeoutSeconds: float64(0.25)})
+	o, err = parseHTTPOptions(types.HTTPOptions{TimeoutSeconds: float64(0.25)})
+	require.NoError(t, err)
 	assert.True(t, o.custom(), "timeout opt should make the request custom")
 	assert.Equal(t, 250*time.Millisecond, o.client(httpRetry{}).Timeout, "explicit timeout opt")
 }
@@ -356,7 +402,7 @@ func TestHTTPRetryThenSucceeds(t *testing.T) {
 	})
 	require.NoError(t, err)
 	// The response headers are the transport's own (Date, Content-Length), not this test's to pin.
-	assert.Equal(t, types.HTTPResponse{Status: http.StatusOK, Body: "ok", Headers: res.Headers}, res)
+	assert.Equal(t, types.HTTPResponse{Status: http.StatusOK, Body: "ok", Headers: res.Headers, HeaderValues: res.HeaderValues}, res)
 	assert.Equal(t, int32(3), atomic.LoadInt32(&hits), "server hits")
 }
 
