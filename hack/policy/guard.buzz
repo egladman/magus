@@ -756,6 +756,10 @@ export fun judgeWrite(req: WriteRequest) > GuardVerdict !> any {
             before = current;
             after = current.replace(req.oldText, with: req.newText);
         }
+    } else if (req.movedFrom != "") {
+        // A byte-identical move is a rename: only a comment the move adds is
+        // judged. An unreadable source judges the write as a new file.
+        before = fs\readFile(req.movedFrom) catch "";
     }
     return comments\decideWrite(req.path, before: before, after: after, once: once,
         judge: comments\judgeRunner(req.workspace));
@@ -860,6 +864,31 @@ test "a commit and a pull request text denied together open with one verdict" {
     std\assert(both.decision == magus\GuardDecision.deny, message: both.reason);
     verdict\assertVerdict(both.reason, label: "a commit and a pull request together");
     std\assert(both.reason.indexOf("this pull request text breaks") != null, message: "both rationales are kept: " + both.reason);
+}
+
+fun movedPair() > str {
+    final dir = fs\tempDir("moved-write") catch "";
+    fs\writeFile(dir + "/old.buzz", content: "namespace moved;\n\n" + "// one.\n// two.\n// three.\n// four.\n// five.\n// six.\n// seven.\n// eight.\n// nine.\n// ten.\n// eleven.\n// twelve.\n" + "export fun f() > void \{}\n");
+    return dir;
+}
+
+test "a byte-identical move keeps the comments its source already had" {
+    final dir = movedPair();
+    final text = fs\readFile(dir + "/old.buzz");
+    final moved = judgeWrite(WriteRequest{ workspace = dir, path = dir + "/new.buzz", newText = text, movedFrom = dir + "/old.buzz" });
+    std\assert(moved.decision == magus\GuardDecision.defer, message: moved.reason);
+    final fresh = judgeWrite(WriteRequest{ workspace = dir, path = dir + "/new.buzz", newText = text });
+    std\assert(fresh.decision == magus\GuardDecision.deny, message: fresh.reason);
+    std\assert(fresh.reason.indexOf("a comment breaks the house style") != null, message: fresh.reason);
+    std\assert(fresh.reason.indexOf("the comment judge could not run") != null, message: fresh.reason);
+}
+
+test "a move that adds a comment is judged on that comment alone" {
+    final dir = movedPair();
+    final text = fs\readFile(dir + "/old.buzz") + "// added.\n";
+    final moved = judgeWrite(WriteRequest{ workspace = dir, path = dir + "/new.buzz", newText = text, movedFrom = dir + "/old.buzz" });
+    std\assert(moved.decision == magus\GuardDecision.deny, message: moved.reason);
+    std\assert(moved.reason.indexOf("the comment judge could not run") != null, message: moved.reason);
 }
 
 test "a write into a run log is denied with the verdict a command's read gets" {
