@@ -8,7 +8,6 @@ export fun serviceDiagram() > result\Result::<diagram\Diagram> {
     try {
         final service = magus\graph().dir("internal/service");
         final identity = magus\graph().dir("internal/service/identity");
-        final audit = magus\graph().dir("internal/serviceaudit");
         final ward = magus\graph().dir("internal/ward");
         final spawn = magus\graph().dir("internal/proc/spawn");
         final bindings = magus\graph().dir("internal/interp/bindings");
@@ -24,14 +23,13 @@ export fun serviceDiagram() > result\Result::<diagram\Diagram> {
             .box(identity, label: "Identity", sub: "one key per service")
             .box(spawn, label: "Spawner", sub: "the process")
             .box(ward, label: "Ward", sub: "argv against kind")
-            .box(audit, label: "Audit", sub: "recorded, op gone")
             .box(bindings, label: "Host bindings", sub: "ops call it")
-            .box(doctor, label: "Doctor", sub: "reports drift")
+            .box(doctor, label: "Doctor", sub: "audits recorded services")
             .edgesFromGraph()
-            .hideEdges([ward, audit, bindings, doctor], dst: [identity],
+            .hideEdges([ward, bindings, doctor], dst: [identity],
                 why: "every reader keys by identity; one arrow from the service shows where it is defined")
             .legend(diagram\Look.focal, label: "the record")
-            .scope([service, identity, audit, ward]));
+            .scope([service, identity, doctor, ward]));
     } catch (err: any) {
         return result\caught::<diagram\Diagram>(err);
     }

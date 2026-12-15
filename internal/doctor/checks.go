@@ -28,7 +28,6 @@ import (
 	"github.com/egladman/magus/internal/proc/endpoint"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/service/identity"
-	"github.com/egladman/magus/internal/serviceaudit"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/internal/workspace"
 	codecjson "github.com/egladman/magus/libs/codec/json"
@@ -57,7 +56,7 @@ func (r *runner) checkBridgeReachability(ctx context.Context) check.Check {
 // some clusters may never co-occur in one run.
 func (*runner) checkNearDuplicateServices(projects []*types.Project) check.Check {
 	const name = "service-duplication"
-	clusters := serviceaudit.NearDuplicates(projects, nil)
+	clusters := NearDuplicates(projects, nil)
 	if len(clusters) == 0 {
 		return check.Check{Name: name, Status: check.OK, Message: "no near-duplicate services detected"}
 	}
@@ -77,7 +76,7 @@ func (*runner) checkNearDuplicateServices(projects []*types.Project) check.Check
 // be pruned to keep the opt-out meaningful.
 func (*runner) checkStaleServiceSuppressions(projects []*types.Project) check.Check {
 	const name = "service-suppressions"
-	unused := serviceaudit.UnusedDistinct(projects, nil)
+	unused := identity.UnusedDistinct(collectMembers(projects, nil))
 	if len(unused) == 0 {
 		return check.Check{Name: name, Status: check.OK, Message: "no stale distinct-service suppressions"}
 	}
