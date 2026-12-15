@@ -1,3 +1,5 @@
+namespace github\review;
+
 // GitHub review spell for magus: connects a workspace to the pull request its changes are
 // discussed on. Wire it in a magusfile:
 //

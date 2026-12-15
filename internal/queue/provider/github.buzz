@@ -2914,7 +2914,7 @@ export fun mark(req: QueueMarkRequest) > result\Result::<Ack> {
         final hdrs = hdrsRead.value!;
         final repo = req.repo;
         final number = req.id;
-        final read = expect(get(apiBase() + "/repos/" + repo + "/pulls/" + number, hdrs: hdrs), status: 200, what: "mark: read #{number}");
+        final read = expect(mergequeue\request("GET", url: apiBase() + "/repos/" + repo + "/pulls/" + number, headers: hdrs), status: 200, what: "mark: read #{number}");
         if (read.error -> err) { return result\Result::<Ack>{ error = err }; }
         final issue = serialize\jsonDecode(read.value!);
         // A plan may predate a requeue. Never clear renewed intent or put a

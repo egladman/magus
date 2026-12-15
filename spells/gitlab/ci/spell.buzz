@@ -1,4 +1,4 @@
-namespace ci;
+namespace gitlab\ci;
 
 // GitLab CI provider spell for magus. Emits the section markers GitLab folds a
 // job log by. Wire it in a magusfile:

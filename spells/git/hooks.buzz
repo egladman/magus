@@ -1,3 +1,5 @@
+namespace git\hooks;
+
 // Version-controlled git hooks written in Buzz. A workspace keeps one <hook>.buzz per
 // hook in a directory it names, and install writes a sh shim for each into the directory
 // git runs hooks from. The shim runs the checkout's own copy with `magus buzz -s`, so the

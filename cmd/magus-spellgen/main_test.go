@@ -17,7 +17,7 @@ func TestDiscover(t *testing.T) {
 	}
 	got, err := discover(root)
 	require.NoError(t, err)
-	require.Equal(t, map[string]string{"a": "a/custom.buzz", "b": "b/custom.buzz"}, got)
+	require.Equal(t, registry{"a": {file: "a/custom.buzz", name: "tool"}, "b": {file: "b/custom.buzz", name: "tool"}}, got)
 	root["a/helper.buzz"].Data = entry
 	_, err = discover(root)
 	require.ErrorContains(t, err, "a/custom.buzz and a/helper.buzz")

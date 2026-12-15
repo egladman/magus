@@ -39,7 +39,7 @@ func TestShippedMatchesTrackedFiles(t *testing.T) {
 	require.NoError(t, err)
 	var tracked []string
 	for _, p := range strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00") {
-		if p = filepath.ToSlash(p); strings.Contains(p, "/") && !strings.HasPrefix(p, "x/") {
+		if p = filepath.ToSlash(p); strings.Contains(p, "/") && !strings.HasPrefix(p, "x/") && !strings.HasSuffix(p, ".go") {
 			tracked = append(tracked, p)
 		}
 	}

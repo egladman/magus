@@ -1,3 +1,5 @@
+namespace github\actions;
+
 // GitHub integration spell for magus. Provides a remote cache provider over the
 // GitHub Actions Cache, written as an ordinary magus spell. Wire it in a magusfile:
 //

@@ -1,3 +1,5 @@
+namespace code\search;
+
 // The search module: finds the code, files and doc sections a term names, from the
 // knowledge graph rather than a text search, and opens each match one bounded layer at a
 // time, the way an agent reads outward from a hit:

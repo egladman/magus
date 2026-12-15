@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/spells/gen/catalog"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -16,7 +17,7 @@ func dbProject(path string, args ...string) *types.Project {
 }
 
 func distinctDBProject(path, reason string, args ...string) *types.Project {
-	spell := spells.New(spells.Docker,
+	spell := spells.New(catalog.Docker,
 		spells.WithTargets("db"),
 		spells.WithServiceTargets("db"),
 		spells.Options{Operations: map[string]spells.Op{

@@ -3,14 +3,15 @@ package spells
 import (
 	"testing"
 
+	"github.com/egladman/magus/spells/gen/catalog"
 	"github.com/stretchr/testify/require"
 )
 
 func TestWithIsolatesCommandEdits(t *testing.T) {
-	base := New(Go, Options{
+	base := New(catalog.Go, Options{
 		Sources: []string{"*.go"},
 		Operations: map[string]Op{"test": {Command: Command{
-			Bin: Go, Args: []string{"test"},
+			Bin: "go", Args: []string{"test"},
 			Charms: map[string]Charm{"debug": {Ops: []PatchOp{{Op: "add", Path: "/-", Value: "-v"}}}},
 		}}},
 	})

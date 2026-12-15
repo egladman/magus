@@ -2,6 +2,37 @@
 
 package catalog
 
+const (
+	AWSS3Cache           = "aws-s3"
+	Bash                 = "bash"
+	Buf                  = "buf"
+	Buzz                 = "buzz"
+	CodeSearch           = "search"
+	Cosign               = "cosign"
+	Docker               = "docker"
+	EndOfLifeDate        = "endoflife-date"
+	GitHubActions        = "github-actions"
+	GitHubReview         = "github-review"
+	GitLabCI             = "gitlab-ci"
+	Go                   = "go"
+	HarnessClaudeCode    = "claude-code"
+	HarnessClaudeCodeMod = "claude-code-mod"
+	HarnessCodex         = "codex"
+	HarnessCursor        = "cursor"
+	HarnessOpenCode      = "opencode"
+	JSON                 = "json"
+	LaTeX                = "latex"
+	Markdown             = "markdown"
+	OnePassword          = "onepassword"
+	Podman               = "podman"
+	Python               = "python"
+	Rust                 = "rust"
+	SystemKeychain       = "system-keychain"
+	TOML                 = "toml"
+	TypeScript           = "typescript"
+	YAML                 = "yaml"
+)
+
 func Entry(dir string) string {
 	switch dir {
 	case "aws/s3-cache":

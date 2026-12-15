@@ -1,3 +1,5 @@
+namespace system\keychain;
+
 // The system keychain secret provider: resolves a reference from whatever keychain
 // the platform ships, so a magusfile names one provider and a laptop of any kind
 // reads it. macOS asks the `security` CLI for the generic password stored under the
