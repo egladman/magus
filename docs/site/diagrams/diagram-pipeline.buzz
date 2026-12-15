@@ -49,6 +49,8 @@ export fun diagramPipelineDiagram() > result\Result::<diagram\Diagram> {
             .scope(magus\graph().layer("handler").dirs)
             .except([magus\graph().dir("libs/gopherbuzz")],
                 why: "the Buzz runtime every module runs on, diagrams included; drawn in buzz-engine")
+            .except([magus\graph().dir("libs/spell")],
+                why: "spell registration runs outside diagram generation")
             .except([magus\graph().dir("libs/testpairing")],
                 why: "the Go analyzer for test layout; no diagram passes through it")
             .except([magus\graph().dir("libs/proofread")],
