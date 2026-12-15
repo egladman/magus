@@ -67,6 +67,15 @@ type Observed struct {
 	Landed       []string
 	LandedKnown  bool
 	LandedReason string
+	// Inherited are the paths merges of the base brought in and nothing else touched
+	// (see inheritedFromBase). InheritedReason says why a merge could not be judged.
+	Inherited       []string
+	InheritedReason string
+	// baseGuessed says the diff starts from a fallback, not the merge base.
+	baseGuessed bool
+	// sources are the files a derived check may owe a run for: see [changedSources].
+	sources      []string
+	sourcesKnown bool
 	// changedFiles are what a file-scoped postcondition's run must have read: rowFiles.
 	changedFiles []string
 	// namedFiles says which postcondition arguments name a file: see [namedFiles].
@@ -129,6 +138,37 @@ type Observed struct {
 	// tries are the store's attempts. An integration owes runs their
 	// results owe.
 	tries job.Attempts
+}
+
+// own is paths less those a merge of the base brought in.
+func (o Observed) own(paths []string) []string {
+	return slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return slices.Contains(o.Inherited, job.CleanPath(p)) })
+}
+
+// owesNoRun reports a check the fork derived whose project holds no source the job
+// changed. A check the row's author declared always owes its run.
+func (o Observed) owesNoRun(gate job.Postcondition, check types.LeaseCheck) bool {
+	return gate.Derived && gate.Kind == job.PostconditionKindCheck && o.sourcesKnown &&
+		len(filesIn(path.Clean(check.Project), o.sources)) == 0
+}
+
+// scopeNotes tells a reader when the run behind a verified check covered less than the
+// check names, by test selection or by file.
+func (o Observed) scopeNotes(id string, check types.LeaseCheck, ref string, run job.CapturedRun) []string {
+	if o.GreenGate.covers(check) {
+		return nil
+	}
+	var notes []string
+	if scopedRun(check, run, o.TestSelection) {
+		notes = append(notes, fmt.Sprintf("postcondition %q was graded on output ref %q, a run scoped with `-- %s`:"+
+			" -run and -skip select tests inside the packages `%s` runs, so it ran every package the check does",
+			id, ref, strings.Join(run.ExtraArgs, " "), CheckCommand(check)))
+	}
+	if narrowedFiles(check, run, o.namedFiles, o.TestSelection) {
+		notes = append(notes, fmt.Sprintf("postcondition %q was graded on output ref %q, a run over the files this job changed: `-- %s`",
+			id, ref, strings.Join(run.ExtraArgs, " ")))
+	}
+	return notes
 }
 
 // A findings job may use its write paths as scratch. Its output is the
@@ -637,8 +677,16 @@ func VerifyGates(row job.Job, rep job.Result, att job.CapturedRun, postcondition
 		}
 	}
 
+	if seen.InheritedReason != "" {
+		v.Notes = append(v.Notes, fmt.Sprintf("what a merge of the base brought in could not be read (%s), so every changed file counts as the job's own", seen.InheritedReason))
+	}
 	statusByGate := map[string]job.VerificationStatus{}
 	for _, gate := range gates {
+		if strings.TrimSpace(evidenceByGate[gate.ID]) == "" && seen.owesNoRun(gate, checkOf[gate.ID]) {
+			statusByGate[gate.ID] = job.VerificationStatus{ID: gate.ID, Verified: true}
+			v.Notes = append(v.Notes, fmt.Sprintf("postcondition %q owes no run: the fork derived it, and this job changed no source in project %s", gate.ID, path.Clean(checkOf[gate.ID].Project)))
+			continue
+		}
 		if cause, unrun := unrunByGate[gate.ID]; unrun && strings.TrimSpace(evidenceByGate[gate.ID]) == "" {
 			statusByGate[gate.ID] = job.VerificationStatus{ID: gate.ID, Violations: []string{
 				fmt.Sprintf("did not run: %s; it fails until the check runs where that is fixed", cause),
@@ -654,16 +702,8 @@ func VerifyGates(row job.Job, rep job.Result, att job.CapturedRun, postcondition
 		}
 		check := checkOf[gate.ID]
 		statusByGate[gate.ID] = verifyCheckedGate(row, gate, check, evidenceByGate[gate.ID], attemptByGate[gate.ID], seen)
-		if gate.Kind == job.PostconditionKindCheck && statusByGate[gate.ID].Verified && !seen.GreenGate.covers(check) &&
-			scopedRun(check, attemptByGate[gate.ID], seen.TestSelection) {
-			v.Notes = append(v.Notes, fmt.Sprintf("postcondition %q was graded on output ref %q, a run scoped with `-- %s`:"+
-				" -run and -skip select tests inside the packages `%s` runs, so it ran every package the check does",
-				gate.ID, evidenceByGate[gate.ID], strings.Join(attemptByGate[gate.ID].ExtraArgs, " "), CheckCommand(check)))
-		}
-		if gate.Kind == job.PostconditionKindCheck && statusByGate[gate.ID].Verified && !seen.GreenGate.covers(check) &&
-			narrowedFiles(check, attemptByGate[gate.ID], seen.namedFiles, seen.TestSelection) {
-			v.Notes = append(v.Notes, fmt.Sprintf("postcondition %q was graded on output ref %q, a run over the files this job changed: `-- %s`",
-				gate.ID, evidenceByGate[gate.ID], strings.Join(attemptByGate[gate.ID].ExtraArgs, " ")))
+		if gate.Kind == job.PostconditionKindCheck && statusByGate[gate.ID].Verified {
+			v.Notes = append(v.Notes, seen.scopeNotes(gate.ID, check, evidenceByGate[gate.ID], attemptByGate[gate.ID])...)
 		}
 	}
 	v.Notes = append(v.Notes, regradeReadElsewhere(row, gates, checkOf, evidenceByGate, attemptByGate, seen, statusByGate)...)
