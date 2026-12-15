@@ -41,10 +41,10 @@ A check asks these in order:
 2. **Is an item past its anchor growing?** An item already past its anchor at
    the base revision may not move further past it, in a zone or out of one. No
    baseline, exit or zone lifts this.
-3. **Did the change add to the file?** A file the change touches may not hold
+3. **Does the change add violations?** A file the change touches may not hold
    more violations of a checked metric than it held at the base. A change
    answers only for what it did.
-4. **Did a person excuse it?** An `exits` entry excuses one item for good, and
+4. **Is there an explicit exception?** An `exits` entry excuses one item for good, and
    carries a required `reason`.
 5. **Is it debt the rule landed with?** A `baseline` lists today's violations.
    It may only shrink: a stale entry fails, and `magus run format .` drops the
@@ -52,7 +52,7 @@ A check asks these in order:
 6. **Does its path sit in a zone?** A zone swaps the strict budgets for its
    own, licensed by `evidence` and a `reason` (`spec`, `performance` or
    `security`). No rule reads zones yet, so the strict budgets apply everywhere.
-7. **Otherwise, the strict default.** Nothing is excused.
+7. **Is anything left?** Apply the strict default.
 
 An analyzer whose policy a person types (`accessorclone`, `closedswitch`,
 `no-throw`) takes no inline waiver: a marker comment excuses nothing, and a
@@ -89,7 +89,7 @@ rules on every pull request.
 
 ## See also
 
-- [libs/conventions README](https://github.com/egladman/magus/blob/main/libs/conventions/README.md): every Go analyzer and what it reports.
+- [Go analyzer catalog](https://github.com/egladman/magus/blob/main/libs/conventions/rules.md): every Go analyzer and what it reports.
 - [libs/testpairing README](https://github.com/egladman/magus/blob/main/libs/testpairing/README.md): the test-layout analyzers.
 - [A measure is not the goal](../design/principles/a-measure-is-not-the-goal.md)
 - [ADR 0053](../decisions/0053-an-op-declares-the-files-it-edits-in-place.md): a fixer such as `go::golangci-lint:rw` declares the files it rewrites; the check variant still fails on drift.

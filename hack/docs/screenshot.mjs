@@ -48,7 +48,7 @@ const proc = spawn(
   [
     "--headless=new",
     "--disable-gpu",
-    "--no-sandbox",
+    ...(process.env.MAGUS_SHOT_PROFILE ? [`--user-data-dir=${process.env.MAGUS_SHOT_PROFILE}`] : []),
     "--hide-scrollbars",
     "--force-prefers-reduced-motion",
     `--remote-debugging-port=${port}`,

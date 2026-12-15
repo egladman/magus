@@ -10,7 +10,7 @@
 # as a session, and the delays exist so a viewer can follow one step before the
 # next arrives - not to fake work that did not happen. Every timing in the cast
 # is real; only the pauses BETWEEN commands are staged.
-set -u
+set -eu
 
 # shellcheck source=/dev/null
 source "$(dirname "${BASH_SOURCE[0]}")/demo-init.sh"
@@ -36,10 +36,12 @@ say magus run ci
 say magus run ci
 
 # 4. Affected. One file changes; the pipeline narrows to what that reaches.
-printf '\033[38;5;73m$\033[0m %s\n' 'echo "// touched" >> libs/authkit/authkit.go'
+say_change="echo 'const Scheme = \"Bearer\"' >> libs/authkit/authkit.go"
+printf '\033[38;5;73m$\033[0m %s\n' "$say_change"
 sleep 0.7
-echo "// touched" >>libs/authkit/authkit.go
+echo 'const Scheme = "Bearer"' >>libs/authkit/authkit.go
 sleep 0.4
-say magus affected ci
+# Show the full pipeline for each affected project.
+say magus affected ci --no-redundancy-check
 
 sleep 1.2

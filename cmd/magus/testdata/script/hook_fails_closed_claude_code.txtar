@@ -2,7 +2,7 @@
 # hook that exits anything but 0 or 2, and one session logged 2,158 such failures while
 # its ./magus could not read magus.yaml. The rendered wiring turns any other exit into 2,
 # and magus answers its own startup failure with 2, passing only the repair the workspace
-# declares: a release for a consumer, the bootstrap for a checkout of magus. A stop that
+# declares: a release, then the checkout hook and fallback a checkout names. A stop that
 # cannot be judged ends instead, with the 1 Claude Code shows and does not block on.
 #
 # Each case runs the wiring `magus describe harness` renders, as the host would.
@@ -73,27 +73,29 @@ stdout '^exit 2$'
 stderr '127 means no magus was found'
 env PATH=$SAVED_PATH
 
-# --- a checkout of magus, which builds its own ./magus -----------------------------
+# --- a checkout that declares how it builds its own ./magus ------------------------
 
 cd $WORK/source
 mkdir .magus/harness
 symlink .magus/harness/hooks -> $__MAGUS_TEMPLATES
 env CLAUDE_PROJECT_DIR=$WORK/source
 
-# Unreadable config: the bootstrap and the checkout hook are its repair, not a release.
+# Unreadable config: with no ./magus yet, the release, the checkout hook and the fallback
+# are its repair, each one the guard passes.
 cp $WORK/source-unreadable.yaml magus.yaml
 stdin $WORK/touch.json
 exec sh -c 'sh "$0"; echo "exit $?"' $WORK/pre.sh
 stdout '^exit 2$'
-stderr 'GOEXPERIMENT=jsonv2 go run -trimpath ./cmd/magus run go-build --no-cache \.'
-stderr 'hack/dev/bootstrap-checkout.buzz'
-! stderr 'self update'
+stderr '`magus self update` or `\./magus buzz hack/dev/bootstrap-checkout\.buzz` or `GOEXPERIMENT=jsonv2 go run -trimpath \./cmd/magus run go-build --no-cache \.`$'
 stdin $WORK/bootstrap.json
 exec sh -c 'sh "$0"; echo "exit $?"' $WORK/pre.sh
 stdout '^exit 0$'
 stdin $WORK/self-update.json
 exec sh -c 'sh "$0"; echo "exit $?"' $WORK/pre.sh
-stdout '^exit 2$'
+stdout '^exit 0$'
+stdin $WORK/checkout-hook.json
+exec sh -c 'sh "$0"; echo "exit $?"' $WORK/pre.sh
+stdout '^exit 0$'
 
 # No magus anywhere: refused, the bootstrap with it, since nothing is left to judge it.
 env PATH=/usr/bin:/bin
@@ -127,6 +129,8 @@ go 1.25
 -- source-unreadable.yaml --
 checkout:
   bootstrap: hack/dev/bootstrap-checkout.buzz
+  fallback:
+    - GOEXPERIMENT=jsonv2 go run -trimpath ./cmd/magus run go-build --no-cache .
 knowledge:
   conformance:
     checks:
@@ -140,5 +144,7 @@ knowledge:
 {"session_id":"s1","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"magus self update"}}
 -- bootstrap.json --
 {"session_id":"s1","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"GOEXPERIMENT=jsonv2 go run -trimpath ./cmd/magus run go-build --no-cache ."}}
+-- checkout-hook.json --
+{"session_id":"s1","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"./magus buzz hack/dev/bootstrap-checkout.buzz"}}
 -- stop.json --
 {"session_id":"s1","hook_event_name":"Stop","stop_hook_active":false}

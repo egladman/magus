@@ -354,7 +354,7 @@ func TestDiffBaseFallsBackToTheReportedBase(t *testing.T) {
 
 			got := diffBase(t.Context(), driver, "/repo", job.Job{Checkpoint: "abc1234+deadbeef", ReportedBase: tc.reported})
 
-			assert.Equal(t, diffFrom{revision: tc.wantRev, named: tc.wantNamed}, got)
+			assert.Equal(t, diffFrom{revision: tc.wantRev, named: tc.wantNamed, guessed: true}, got)
 		})
 	}
 }
@@ -643,6 +643,274 @@ func (s *landedSuite) TestALineThatDoesNotResolveBroughtNothingIn() {
 
 	s.True(known, reason)
 	s.Equal([]string{"a.go"}, landed)
+}
+
+// baseMergeSuite pins which derived checks a job owes after it merges the base. The job's
+// branch holds one commit from before its checkpoint, so a.go differs on both sides.
+type baseMergeSuite struct {
+	suite.Suite
+	repo *testkit.Repo
+	wt   *testkit.Repo
+	row  job.Job
+}
+
+func TestBaseMerge(t *testing.T) { suite.Run(t, new(baseMergeSuite)) }
+
+const baseMergeSubject = "Merge remote-tracking branch 'origin/main' into job"
+
+func (s *baseMergeSuite) SetupTest() {
+	s.repo = testkit.NewRepository(s.T(), map[string]string{
+		"a.go": "one\ntwo\nthree\nfour\nfive\nsix\nseven\n", "b.go": "package b\n", "MAGUS.md": "seed\n",
+	})
+	s.wt = s.repo.AddWorktree("job")
+	checkpoint := s.wt.Commit("earlier work", map[string]string{"a.go": "ONE\ntwo\nthree\nfour\nfive\nsix\nseven\n"})
+	s.repo.Commit("main moves", map[string]string{
+		"a.go": "one\ntwo\nthree\nfour\nfive\nsix\nSEVEN\n", "b.go": "package b // main\n",
+	})
+	s.publish(s.repo.Head())
+	derived := job.Postcondition{ID: "derived", Derived: true, Check: fixtureCheck(types.LeaseCheck{Target: "go::go-test", Project: ".", Args: []string{"./."}})}
+	declared := job.Postcondition{ID: "declared", Check: fixtureCheck(types.LeaseCheck{Target: "vet", Project: "."})}
+	s.row = job.Job{
+		ID: "job", Created: 1, Paths: job.Paths{Write: []string{"a.go", "b.go", "c.go", "MAGUS.md"}},
+		Checkpoint: checkpoint, CheckoutRoot: s.wt.Root(), Worktree: &job.Worktree{Root: s.wt.Root()},
+		Postconditions: []job.Postcondition{derived.Resolve(), declared.Resolve()},
+	}
+}
+
+// publish moves the base ref, as a fetch does.
+func (s *baseMergeSuite) publish(rev string) {
+	s.repo.Git("update-ref", "refs/remotes/origin/main", rev)
+}
+
+func (s *baseMergeSuite) observe() Observed {
+	seen, err := CheckpointObserver(s.repo.Root(), nil)(s.T().Context(), s.row)
+	s.Require().NoError(err)
+	return seen
+}
+
+func (s *baseMergeSuite) result(changed ...string) job.Result {
+	return job.Result{Job: s.row.ID, ChangedPaths: changed}
+}
+
+func (s *baseMergeSuite) grade(seen Observed, rep job.Result) Status {
+	generated := func(p string) bool { return p == "MAGUS.md" }
+	seen.TestSelection = goCheckSelection
+	seen.changedFiles = rowFiles(s.wt.Root(), seen, rep, generated)
+	seen.sources, seen.sourcesKnown = changedSources(s.wt.Root(), s.row, seen, rep, generated)
+	return VerifyGates(s.row, rep, job.CapturedRun{}, nil, []job.Job{s.row}, seen)
+}
+
+func (s *baseMergeSuite) verified(got Status, id string) bool {
+	i := slices.IndexFunc(got.Gates, func(g job.VerificationStatus) bool { return g.ID == id })
+	s.Require().GreaterOrEqual(i, 0)
+	return got.Gates[i].Verified
+}
+
+func (s *baseMergeSuite) owes(changed ...string) bool {
+	return !s.verified(s.grade(s.observe(), s.result(changed...)), "derived")
+}
+
+func (s *baseMergeSuite) TestAPureMergeOfTheBaseOwesNoDerivedRun() {
+	s.wt.Git("merge", "-q", "--no-edit", "origin/main")
+
+	got := s.grade(s.observe(), s.result("a.go", "b.go"))
+
+	s.True(s.verified(got, "derived"), "%v", got.Violations)
+	s.Contains(strings.Join(got.Notes, "\n"), `postcondition "derived" owes no run`)
+	s.False(s.verified(got, "declared"), "a check its author declared stays owed")
+}
+
+func (s *baseMergeSuite) TestARegeneratedFileAloneOwesNoDerivedRun() {
+	s.wt.Commit("regenerate", map[string]string{"MAGUS.md": "fresh\n"})
+
+	s.False(s.owes("MAGUS.md"))
+}
+
+func (s *baseMergeSuite) TestTheJobsOwnEditIsOwed() {
+	s.wt.Commit("own", map[string]string{"c.go": "package c\n"})
+
+	s.True(s.owes("c.go"))
+}
+
+func (s *baseMergeSuite) TestADeletedSourceIsOwed() {
+	s.wt.Git("rm", "-q", "b.go")
+	s.wt.Git("commit", "-q", "-m", "drop b")
+
+	s.True(s.owes("b.go"))
+}
+
+func (s *baseMergeSuite) TestAnEditHiddenInTheMergeIsOwed() {
+	s.wt.Git("merge", "-q", "--no-ff", "--no-commit", "origin/main")
+	s.wt.Commit(baseMergeSubject, map[string]string{"c.go": "package c // hidden\n"})
+
+	s.True(s.owes("a.go", "b.go"), "the result need not name the file for it to count")
+}
+
+func (s *baseMergeSuite) TestAMergedFileEditedByHandIsOwed() {
+	s.wt.Git("merge", "-q", "--no-ff", "--no-commit", "origin/main")
+	s.wt.Commit(baseMergeSubject, map[string]string{"a.go": "ONE\ntwo\nthree\nhand\nfive\nsix\nSEVEN\n"})
+
+	s.True(s.owes("a.go", "b.go"))
+}
+
+func (s *baseMergeSuite) TestACommitNamedAsAMergeIsOwed() {
+	s.wt.Commit(baseMergeSubject, map[string]string{"b.go": "package b // main\n"})
+
+	s.True(s.owes("b.go"), "one parent is no merge, whatever its message says")
+}
+
+func (s *baseMergeSuite) TestAMergeOfABranchOutsideTheBaseIsOwed() {
+	other := s.repo.AddWorktree("other")
+	other.Commit("unmerged", map[string]string{"c.go": "package c\n"})
+	s.wt.Git("merge", "-q", "--no-ff", "-m", baseMergeSubject, "other")
+
+	s.True(s.owes("c.go"))
+}
+
+func (s *baseMergeSuite) TestABaseHoldingTheMergeItselfProvesNothing() {
+	other := s.repo.AddWorktree("other")
+	other.Commit("unmerged", map[string]string{"c.go": "package c\n"})
+	s.wt.Git("merge", "-q", "--no-ff", "-m", baseMergeSubject, "other")
+	s.publish(s.wt.Head())
+
+	s.True(s.owes("c.go"))
+}
+
+func (s *baseMergeSuite) TestAnEditAfterTheMergeIsOwed() {
+	s.wt.Git("merge", "-q", "--no-edit", "origin/main")
+	s.wt.Commit("after", map[string]string{"b.go": "package b // after\n"})
+
+	s.True(s.owes("b.go"))
+}
+
+func (s *baseMergeSuite) TestAnUncommittedEditIsOwed() {
+	s.wt.Git("merge", "-q", "--no-edit", "origin/main")
+	s.wt.Write("b.go", "package b // unsaved\n")
+
+	s.True(s.owes("a.go"))
+}
+
+func (s *baseMergeSuite) TestAConflictResolvedByHandIsOwed() {
+	s.repo.Commit("conflicting", map[string]string{"a.go": "uno\ntwo\nthree\nfour\nfive\nsix\nSEVEN\n"})
+	s.publish(s.repo.Head())
+	s.wt.Git("merge", "-q", "-X", "ours", "--no-ff", "--no-commit", "origin/main")
+	s.wt.Commit(baseMergeSubject, nil)
+
+	s.True(s.owes("a.go", "b.go"), "a side-picking strategy is not git's plain result")
+}
+
+func (s *baseMergeSuite) TestAConflictSettledAsOneParentIsNotOwed() {
+	s.repo.Commit("conflicting", map[string]string{"a.go": "uno\ntwo\nthree\nfour\nfive\nsix\nSEVEN\n"})
+	s.publish(s.repo.Head())
+	s.wt.Git("merge", "-q", "-X", "ours", "--no-ff", "--no-commit", "origin/main")
+	s.wt.Git("checkout", "origin/main", "--", "a.go")
+	s.wt.Git("commit", "-q", "-m", baseMergeSubject)
+
+	s.False(s.owes("a.go", "b.go"))
+}
+
+func (s *baseMergeSuite) TestAnUnknownChangeIsOwed() {
+	s.wt.Git("merge", "-q", "--no-edit", "origin/main")
+	seen := s.observe()
+	seen.ChangedKnown = false
+
+	s.False(s.verified(s.grade(seen, s.result("a.go")), "derived"))
+}
+
+func (s *baseMergeSuite) TestADiffFromTheReportedBaseIsOwed() {
+	s.wt.Commit("own", map[string]string{"c.go": "package c\n"})
+	s.row.Checkpoint, s.row.ReportedBase = strings.Repeat("0", 40), s.wt.Head()
+	s.wt.Write("MAGUS.md", "fresh\n")
+
+	s.True(s.owes("MAGUS.md"), "the holder named the revision the diff starts from")
+}
+
+func (s *baseMergeSuite) TestAResultClaimingNothingIsOwed() {
+	s.False(s.verified(s.grade(s.observe(), s.result()), "derived"), "a job still running has not shown what it changed")
+}
+
+func (s *baseMergeSuite) TestAnotherCheckoutsDiffIsOwed() {
+	seen := s.observe()
+	s.row.CheckoutRoot = s.T().TempDir() + "/gone"
+
+	s.False(s.verified(s.grade(seen, s.result("MAGUS.md")), "derived"))
+}
+
+func (s *baseMergeSuite) TestAFiledRunIsStillGraded() {
+	s.wt.Git("merge", "-q", "--no-edit", "origin/main")
+	rep := s.result("a.go", "b.go")
+	rep.VerificationEvidence = []job.VerificationEvidence{{GateID: "derived", OutputRef: "out1"}}
+
+	s.False(s.verified(s.grade(s.observe(), rep), "derived"), "a ref nobody recorded is not waved through")
+}
+
+func (s *baseMergeSuite) TestAnUnreadableBaseOwesEveryRunAndSaysWhy() {
+	s.wt.Git("merge", "-q", "--no-edit", "origin/main")
+	s.repo.Git("update-ref", "-d", "refs/remotes/origin/main")
+
+	got := s.grade(s.observe(), s.result("a.go", "b.go"))
+
+	s.False(s.verified(got, "derived"))
+	s.Contains(strings.Join(got.Notes, "\n"), "counts as the job's own")
+}
+
+func (s *baseMergeSuite) TestARowWithNoCheckoutOfItsOwnIsOwed() {
+	seen := s.observe()
+	s.row.CheckoutRoot = ""
+
+	s.False(s.verified(s.grade(seen, s.result("MAGUS.md")), "derived"))
+}
+
+// waited files a result citing no run and returns what the waiter decides.
+func (s *baseMergeSuite) waited(changed ...string) Status {
+	s.row.Postconditions = s.row.Postconditions[:1]
+	s.row.State, s.row.Registered = job.StateRunning, 1
+	loc := declared(s.T(), s.row)
+	result := s.result(changed...)
+	none := func(context.Context, string) (job.CapturedRun, error) { return job.CapturedRun{}, nil }
+	_, err := Exit(s.T().Context(), boundStore(loc, s.row.ID), s.row.ID, &result, none)
+	s.Require().NoError(err)
+	status, err := Wait(s.T().Context(), NewStore(loc), s.row.ID, nil, nil, CheckpointObserver(s.repo.Root(), nil), nil)
+	s.Require().NoError(err)
+	return status
+}
+
+func (s *baseMergeSuite) TestAWaiterAcceptsAPureMergeWithNoRun() {
+	s.wt.Git("merge", "-q", "--no-edit", "origin/main")
+
+	got := s.waited("a.go", "b.go")
+
+	s.True(got.Verified, "%v", got.Violations)
+}
+
+func (s *baseMergeSuite) TestAWaiterRefusesAnEditHiddenInTheMerge() {
+	s.wt.Git("merge", "-q", "--no-ff", "--no-commit", "origin/main")
+	s.wt.Commit(baseMergeSubject, map[string]string{"c.go": "package c // hidden\n"})
+
+	got := s.waited("a.go", "b.go", "c.go")
+
+	s.False(got.Verified)
+	s.Contains(strings.Join(got.Violations, "\n"), `postcondition "derived"`)
+}
+
+func (s *baseMergeSuite) TestABranchPartedFromHeadOwesEveryRunAndSaysWhy() {
+	s.wt.Git("checkout", "-q", "--detach")
+	s.wt.Git("merge", "-q", "--no-edit", "origin/main")
+
+	got := s.grade(s.observe(), s.result("a.go", "b.go"))
+
+	s.False(s.verified(got, "derived"))
+	s.Contains(strings.Join(got.Notes, "\n"), "branch job stands at")
+}
+
+func (s *baseMergeSuite) TestARunFromBeforeTheMergeStillStandsForTheJobsOwnFile() {
+	s.wt.Commit("own", map[string]string{"c.go": "package c\n"})
+	run := job.CapturedRun{Found: true, Ref: "out1", Revision: s.wt.Head(), TimestampMs: 1}
+	s.wt.Git("merge", "-q", "--no-edit", "origin/main")
+
+	stale := staleRuns(s.T().Context(), s.wt.Root(), s.observe(), s.result("c.go"), func(string) bool { return false }, run)
+
+	s.Empty(stale)
 }
 
 // overlapFixture is two checkouts of one repository, job a taken in root and job b in

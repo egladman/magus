@@ -945,17 +945,16 @@ func TestSpawnRulesKeepTheStricterSide(t *testing.T) {
 	}
 }
 
-// An approved rule that fails to resolve judges nothing and says so, following the stance
-// on any broken workspace rule; only running out of time denies.
+// An approved rule that fails to resolve holds a spawn. The working tree alone cannot
+// loosen the committed policy, and the trail names the failure.
 func TestApprovedResolveFailureIsReported(t *testing.T) {
 	ctx, cacheDir := spawnFixture(t)
 	deps := Dependencies{ApprovedSpawnRule: func(context.Context) (workspace.SpawnRule, error) {
 		return nil, errors.New("approved magusfile: magusfile.buzz:3:1: expected expression")
 	}}
 	v := Judge(ctx, deps, Request{Input: claudeSpawnEnvelope, Host: "claude-code"})
-	assert.Equal(t, verdict.Advise, v.Decision)
-	assert.Contains(t, v.Context, "The approved magus\\guard.spawn rule judged nothing: the rule could not be resolved")
-	assert.Contains(t, v.Context, "Only the built-in rules applied to this spawn.")
+	assert.Equal(t, verdict.Deny, v.Decision)
+	assert.Contains(t, v.Reason, "waits until the committed guard policy loads with this binary")
 
 	spawns := callsOfKind(t, cacheDir, journal.CallKindAgentSpawn)
 	require.Len(t, spawns, 1)

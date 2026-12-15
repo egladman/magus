@@ -961,6 +961,65 @@ export fun pullsAt(listing: str, head: str) > result\Result::<[str]> {
     }
 }
 
+// Only a live request can supersede a rejection. The workflow event may describe
+// a previous head, or arrive after the queue withdrew intent.
+export fun intentLabels(pull: str, head: str, base: str, repo: str) > result\Result::<[str]> {
+    final at = queuedAt(pull, head: head, base: base);
+    if (at.error -> err) {
+        return result\Result::<[str]>{ error = err };
+    }
+    final args = mut [<str>];
+    if (!at.value!) {
+        return result\ok::<[str]>(args);
+    }
+    try {
+        final pr = serialize\jsonDecode(pull);
+        if (pr.q("head").q("repo").q("full_name").stringValue() != repo) {
+            return result\ok::<[str]>(args);
+        }
+        var marked = false;
+        foreach (label in pr.q("labels").listValue()) {
+            final name = label.q("name").stringValue();
+            if (name == "queue: kicked back" or name == "queue: needs regeneration") {
+                args.append("--remove-label");
+                args.append(name);
+            }
+            if (name == "queue: queued") {
+                marked = true;
+            }
+        }
+        if (!marked) {
+            args.append("--add-label");
+            args.append("queue: queued");
+        }
+        return result\ok::<[str]>(args);
+    } catch (err: any) {
+        return result\caught::<[str]>(err, doing: "queue: read intent labels");
+    }
+}
+
+fun refreshIntent(n: str, head: str, base: str) > result\Result::<bool> {
+    final repo = need("GITHUB_REPOSITORY");
+    if (repo.error -> err) {
+        return result\Result::<bool>{ error = err };
+    }
+    final pull = capture("gh", args: ["api", "repos/{repo.value!}/pulls/{n}"]);
+    if (pull.error -> err) {
+        return result\Result::<bool>{ error = err };
+    }
+    final labels = intentLabels(pull.value!, head: head, base: base, repo: repo.value!);
+    if (labels.error -> err) {
+        return result\Result::<bool>{ error = err };
+    }
+    if (labels.value!.len() > 0) {
+        final edit = capture("gh", args: ["pr", "edit", n, "--repo", repo.value!] + labels.value!);
+        if (edit.error -> err) {
+            return result\Result::<bool>{ error = err };
+        }
+    }
+    return result\ok::<bool>(true);
+}
+
 // reviews classifies the approvals on pr, or, when the run named none, on each open pull
 // request from owner:branch at head. That lookup is one read of the API; nothing of the
 // fork's is run.
@@ -990,6 +1049,10 @@ fun reviews(pr: str, head: str, base: str, owner: str, branch: str) > result\Res
         }
     }
     foreach (n in prs) {
+        final refreshed = refreshIntent(n, head: head, base: base);
+        if (refreshed.error -> err) {
+            std\print("::warning title=queue-intent-labels::could not refresh #{n}: {err.message}");
+        }
         try {
             _ = proc\exec("magus", args: reviewsArgs(n, head: head, base: base), opts: proc\ExecOptions{});
         } catch (err: any) {

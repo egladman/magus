@@ -14,8 +14,11 @@ export fun importedModule(p: str) > bool {
         or p == "hack/policy/models.buzz";
 }
 
-// scriptDir is the SCRIPT_DIRS entry p sits directly inside, or "".
+// scriptDir identifies runnable scripts. The test runner owns *_test.buzz.
 export fun scriptDir(p: str) > str {
+    if (p.endsWith("_test.buzz")) {
+        return "";
+    }
     foreach (dir in SCRIPT_DIRS) {
         if (p.startsWith(dir) and p.endsWith(".buzz") and p.indexOf("/", from: dir.len()) == null) {
             return dir;

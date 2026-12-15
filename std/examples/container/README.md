@@ -1,10 +1,8 @@
 # Container examples
 
-Each file is a magusfile for a small project that writes image layers by running a
-process in a container. Each `container\layer` call adds one layer, and each call is
-its own target. The container API is the one `user.container.socket` names in your user
-config.
+[Compile from source](compile-from-source.buzz) builds a toolchain layer,
+mounts the source, and copies the compiled program into a smaller image.
+Each `container\layer` call runs in its own target.
 
-| Example                                              | Shows                                                                                 |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| [compile-from-source.buzz](compile-from-source.buzz) | a toolchain layer over a pinned base, a compile over a mount, a small image placed from it |
+Set `user.container.socket` to the container API endpoint. For a build
+that compiles on the host, see the [image examples](../image/).

@@ -230,10 +230,8 @@ func recordSession() error {
 func checkNoise(capture string, allowFailures bool) error {
 	var bad []string
 	for _, line := range strings.Split(capture, "\n") {
-		if strings.Contains(line, "[fail]") && allowFailures {
-			continue
-		}
-		if strings.Contains(line, "[warn]") || strings.Contains(line, "[fail]") {
+		if strings.Contains(line, "[warn]") || strings.Contains(line, "[error]") ||
+			(!allowFailures && strings.Contains(line, "[fail]")) {
 			bad = append(bad, strings.TrimSpace(stripSGR(line)))
 		}
 	}

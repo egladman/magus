@@ -1,13 +1,20 @@
 # apiversion
 
-A zero-dependency envelope for versioned records shaped as Kubernetes objects:
-`api_version`, `kind`, `metadata`, `spec`, every key in snake_case. A reader refuses
-every header but its own.
+Use this package when a reader needs to know which version of a record it
+received. For example, a widget with a size of 3 looks like this on disk.
 
-- `APIVersion.Valid` requires a lowercase DNS-1123 group with a dot, then `/v<major>[alpha<n>|beta<n>]`.
-- `TypeMeta` is the `api_version` and `kind` pair; a record type embeds it.
-- `New` stamps the `TypeMeta` from the spec type, and a reader refuses another with a
-  `RefusedError`.
-- `Metadata` holds only ObjectMeta members; required features live in the
-  annotation `<group>/requires`.
-- `Condition` mirrors `metav1.Condition`.
+```json
+{
+  "api_version": "example.widget/v1alpha1",
+  "kind": "Widget",
+  "metadata": { "name": "w" },
+  "spec": { "size": 3 }
+}
+```
+
+Define `Kind()` and `APIVersion()` on the Go type for `spec`.
+`New(metadata, spec)` fills in the header. A reader can compare that header
+with `SpecHeader[S]()` before interpreting the payload.
+
+[The widget tests](object_test.go) show how to add a record type.
+[Version validation](api_version.go) defines the accepted version strings.

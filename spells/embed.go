@@ -8,7 +8,7 @@ import (
 // shipped holds every spell directory the binary carries, whole: go:embed of a
 // directory is recursive, so a file beside spell.buzz (golang/gomod.buzz) ships with it.
 // The embed reads the disk while a release packs only what the VCS tracks, so
-// TestShippedMatchesTrackedFiles holds the two to the same file set. experimental/ stays
+// TestShippedMatchesTrackedFiles holds the two to the same file set. x/ stays
 // out: nothing there ships.
 //
 //go:embed aws bash buf buzz code cosign docker endoflife-date github gitlab golang harness json latex markdown onepassword podman python rust system-keychain toml typescript yaml

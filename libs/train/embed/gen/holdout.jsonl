@@ -1836,12 +1836,14 @@
 {"group":"dir:libs/embed","path":"libs/embed/table_test.go"}
 {"group":"dir:libs/embed","path":"libs/embed/tokens.go"}
 {"group":"dir:libs/embed","path":"libs/embed/tokens_test.go"}
-{"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/gen","path":"libs/gopherbuzz/benchmarks/buzzgen/gen/buzzgen.buzz"}
 {"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/fuzzy/gen","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/fuzzy/gen/fuzzy.buzz"}
+{"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/fuzzy/gen","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/fuzzy/gen/shim.buzz"}
 {"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/gapbuffer/gen","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/gapbuffer/gen/gapbuffer.buzz"}
+{"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/gapbuffer/gen","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/gapbuffer/gen/shim.buzz"}
 {"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/lines","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/lines/lines.go"}
 {"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/tokenizer","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/tokenizer/tokenizer.go"}
 {"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/lines/gen","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/lines/gen/lines.buzz"}
+{"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/lines/gen","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/lines/gen/shim.buzz"}
 {"group":"dir:libs/gopherbuzz/benchmarks/upstream/programs","path":"libs/gopherbuzz/benchmarks/upstream/programs/closure.buzz"}
 {"group":"dir:libs/gopherbuzz/benchmarks/upstream/programs","path":"libs/gopherbuzz/benchmarks/upstream/programs/fib.buzz"}
 {"group":"dir:libs/gopherbuzz/benchmarks/upstream/programs","path":"libs/gopherbuzz/benchmarks/upstream/programs/fiber.buzz"}
@@ -2063,7 +2065,11 @@
 {"group":"dir:libs/testkit/script","path":"libs/testkit/script/script.go"}
 {"group":"dir:libs/testkit/script","path":"libs/testkit/script/script_test.go"}
 {"group":"dir:libs/text","path":"libs/text/README.md"}
+{"group":"dir:libs/text/gen","path":"libs/text/gen/shim.buzz"}
+{"group":"dir:libs/text/gen","path":"libs/text/gen/text.buzz"}
 {"group":"dir:libs/text","path":"libs/text/magusfile.buzz"}
+{"group":"dir:libs/text","path":"libs/text/text.go"}
+{"group":"dir:libs/text","path":"libs/text/text_test.go"}
 {"group":"dir:libs/train/cmd/train","path":"libs/train/cmd/train/main.go"}
 {"group":"dir:libs/train/eval","path":"libs/train/eval/blobs.go"}
 {"group":"dir:libs/train/eval","path":"libs/train/eval/blobs_test.go"}

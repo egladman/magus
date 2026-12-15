@@ -723,90 +723,104 @@ func (s *UnloadCauseSuite) TestAForeignJudgeOfTheSameContractJudges() {
 
 func TestReadOnlyLine(t *testing.T) {
 	for line, want := range map[string]bool{
-		"ls -la":                          true,
-		"git status":                      true,
-		"git -C ../other log --oneline":   true,
-		"git diff HEAD~1 | head -20":      true,
-		"git branch --list":               true,
-		"git stash list":                  true,
-		"git diff --output=out.patch":     false,
-		"git branch -D old":               false,
-		"git commit -m x":                 false,
-		"git stash":                       false,
-		"git -c alias.st=push st":         false,
-		"cat a.txt b.txt > c.txt":         false,
-		"cat a.txt > /dev/null":           true,
-		"echo hi 2>&1":                    true,
-		"echo hi >> log.txt":              false,
-		"sed -n 1,20p main.go":            true,
-		"sed -i s/a/b/ main.go":           false,
-		"find . -name '*.go'":             true,
-		"find . -name '*.tmp' -delete":    false,
-		"find . -exec rm {} +":            false,
-		"find . -exec grep x {} +":        true,
-		"grep -rn foo . | wc -l":          true,
-		"sort -o out.txt in.txt":          false,
-		"rm -rf build":                    false,
-		"touch a":                         false,
-		"mv a b":                          false,
-		"cd sub && ls":                    true,
-		"echo $(rm -rf x)":                false,
-		"ls & sleep 1":                    false,
-		"gh pr view 412":                  true,
-		"gh pr merge 412":                 false,
-		"gh api -X DELETE /repos/x":       false,
-		"./magus describe job x":          true,
-		"./magus query output out1":       true,
-		"./magus run go-build .":          false,
-		"./magus run test . --dry-run":    true,
-		"./magus affected --explain test": true,
-		"./magus affected test":           false,
-		"./magus job exit scout":          false,
-		"./magus buzz --record p.buzz":    false,
-		"./magus agent install":           false,
-		"./magus refs foo --rename bar":   false,
-		"magus --root . ls":               true,
-		"env FOO=1 ls":                    true,
-		"bash -c 'rm -rf x'":              false,
-		"bash -c 'ls'":                    true,
-		"FOO=1 ls":                        true,
-		"`ls`":                            false,
-		"while read l; do echo  $l; done": true,
-		"while read l; do rm $l; done":    false,
-		"if true; then ls; fi":            true,
-		"f() { rm x; }":                   false,
-		"unterminated 'quote":             false,
-		"git $SUB":                        false,
-		"git status && git push":          false,
-		"hg status":                       true,
-		"jj log":                          true,
-		"jj git push":                     false,
-		"go test ./...":                   false,
-		"mise exec -- git status":         true,
-		"time git status":                 true,
-		"git worktree list":               true,
-		"git worktree remove ../wt":       false,
-		"git config --get user.name":      true,
-		"git config user.name x":          false,
-		"git tag":                         true,
-		"git tag v1":                      false,
-		"git remote -v":                   true,
-		"git remote add o url":            false,
-		"git checkout -b topic":           false,
-		"git show HEAD:file":              true,
-		"git rev-parse --show-toplevel":   true,
-		"git ls-files -m":                 true,
-		"git grep -n foo":                 true,
-		"git reflog":                      true,
-		"git fetch":                       false,
-		"git blame -L 1,5 main.go":        true,
-		"printf '%s' x":                   true,
-		"printf '%s' x > out":             false,
-		"cat <<EOF\nhello\nEOF":           true,
-		"cat <<EOF > out\nhello\nEOF":     false,
-		"test -f go.mod && echo yes":      true,
-		"pwd; ls":                         true,
-		"git log -1 --format=%H":          true,
+		"ls -la":                                 true,
+		"git status":                             true,
+		"git -C ../other log --oneline":          true,
+		"git diff HEAD~1 | head -20":             true,
+		"git branch --list":                      true,
+		"git stash list":                         true,
+		"git diff --output=out.patch":            false,
+		"git branch -D old":                      false,
+		"git commit -m x":                        false,
+		"git stash":                              false,
+		"git -c alias.st=push st":                false,
+		"cat a.txt b.txt > c.txt":                false,
+		"cat a.txt > /dev/null":                  true,
+		"echo hi 2>&1":                           true,
+		"echo hi >> log.txt":                     false,
+		"sed -n 1,20p main.go":                   true,
+		"sed -i s/a/b/ main.go":                  false,
+		"find . -name '*.go'":                    true,
+		"find . -name '*.tmp' -delete":           false,
+		"find . -exec rm {} +":                   false,
+		"find . -exec grep x {} +":               true,
+		"grep -rn foo . | wc -l":                 true,
+		"sort -o out.txt in.txt":                 false,
+		"rm -rf build":                           false,
+		"touch a":                                false,
+		"mv a b":                                 false,
+		"cd sub && ls":                           true,
+		"echo $(rm -rf x)":                       false,
+		"ls & sleep 1":                           false,
+		"gh pr view 412":                         true,
+		"gh pr merge 412":                        false,
+		"gh api -X DELETE /repos/x":              false,
+		"gh api repos/o/r/actions/jobs/123/logs": true,
+		"gh api /repos/o/r/actions/runs/9/jobs --jq .jobs":          true,
+		"gh api -X GET repos/o/r/actions/jobs/123/logs":             true,
+		"gh api --method=GET repos/o/r/actions/runs/9/jobs":         true,
+		"gh api repos/o/r/actions/jobs/123/logs -X POST":            false,
+		"gh api --method PATCH repos/o/r/actions/jobs/123/logs":     false,
+		"gh api repos/o/r/actions/jobs/123/logs -f a=b":             false,
+		"gh api repos/o/r/actions/jobs/123/logs -F a=b":             false,
+		"gh api repos/o/r/actions/jobs/123/logs --field a=b":        false,
+		"gh api repos/o/r/actions/jobs/123/logs --raw-field a=b":    false,
+		"gh api repos/o/r/actions/jobs/123/logs --input body.json":  false,
+		"gh api repos/o/r/actions/runs/9/rerun":                     false,
+		"gh api repos/o/r/issues/1":                                 false,
+		"gh api repos/o/r/actions/jobs/123/logs repos/o/r/issues/1": false,
+		"./magus describe job x":                                    true,
+		"./magus query output out1":                                 true,
+		"./magus run go-build .":                                    false,
+		"./magus run test . --dry-run":                              true,
+		"./magus affected --explain test":                           true,
+		"./magus affected test":                                     false,
+		"./magus job exit scout":                                    false,
+		"./magus buzz --record p.buzz":                              false,
+		"./magus agent install":                                     false,
+		"./magus refs foo --rename bar":                             false,
+		"magus --root . ls":                                         true,
+		"env FOO=1 ls":                                              true,
+		"bash -c 'rm -rf x'":                                        false,
+		"bash -c 'ls'":                                              true,
+		"FOO=1 ls":                                                  true,
+		"`ls`":                                                      false,
+		"while read l; do echo  $l; done":                           true,
+		"while read l; do rm $l; done":                              false,
+		"if true; then ls; fi":                                      true,
+		"f() { rm x; }":                                             false,
+		"unterminated 'quote":                                       false,
+		"git $SUB":                                                  false,
+		"git status && git push":                                    false,
+		"hg status":                                                 true,
+		"jj log":                                                    true,
+		"jj git push":                                               false,
+		"go test ./...":                                             false,
+		"mise exec -- git status":                                   true,
+		"time git status":                                           true,
+		"git worktree list":                                         true,
+		"git worktree remove ../wt":                                 false,
+		"git config --get user.name":                                true,
+		"git config user.name x":                                    false,
+		"git tag":                                                   true,
+		"git tag v1":                                                false,
+		"git remote -v":                                             true,
+		"git remote add o url":                                      false,
+		"git checkout -b topic":                                     false,
+		"git show HEAD:file":                                        true,
+		"git rev-parse --show-toplevel":                             true,
+		"git ls-files -m":                                           true,
+		"git grep -n foo":                                           true,
+		"git reflog":                                                true,
+		"git fetch":                                                 false,
+		"git blame -L 1,5 main.go":                                  true,
+		"printf '%s' x":                                             true,
+		"printf '%s' x > out":                                       false,
+		"cat <<EOF\nhello\nEOF":                                     true,
+		"cat <<EOF > out\nhello\nEOF":                               false,
+		"test -f go.mod && echo yes":                                true,
+		"pwd; ls":                                                   true,
+		"git log -1 --format=%H":                                    true,
 	} {
 		assert.Equal(t, want, readOnlyLine(line, DialectBash), line)
 	}
@@ -1120,7 +1134,7 @@ func TestRecoveryLinePassesEveryCommandTheRemedyNames(t *testing.T) {
 			for _, dirty := range []bool{false, true} {
 				root := t.TempDir()
 				if hasBinary {
-					require.NoError(t, os.WriteFile(filepath.Join(root, "magus"), nil, 0o755))
+					judgeAsOwn(t, root)
 				}
 				declareCheckoutHook(t, root)
 				if dirty {
@@ -1132,8 +1146,12 @@ func TestRecoveryLinePassesEveryCommandTheRemedyNames(t *testing.T) {
 				at.workspace, at.dir = root, root
 				fix := binaryRemedy(t.Context(), true, root, tc.lease, tc.builds)
 				line := replayLine(t, fix.say)
-				if dirty && tc.lease == "" {
+				switch {
+				case dirty && tc.lease == "" && hasBinary:
 					assert.True(t, strings.HasSuffix(line, fmt.Sprintf(" -C %s --recover", root)), line)
+				case dirty && tc.lease == "":
+					// Another binary judges, and it refuses a build of the changes.
+					assert.Contains(t, fix.say, "a person commits or restores any changes first")
 				}
 				// A worker's line is the main session's to run.
 				lease := tc.lease
@@ -1146,8 +1164,17 @@ func TestRecoveryLinePassesEveryCommandTheRemedyNames(t *testing.T) {
 	}
 }
 
+// judgeAsOwn makes root's ./magus the binary judging this test.
+func judgeAsOwn(t *testing.T, root string) {
+	t.Helper()
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	require.NoError(t, os.Symlink(exe, filepath.Join(root, "magus")))
+}
+
 func TestARootHoldingChangesWithNoRecoveryScriptSaysItFellBack(t *testing.T) {
 	root := t.TempDir()
+	judgeAsOwn(t, root)
 	declareCheckoutHook(t, root)
 	out, err := exec.Command("git", "init", "-q", root).CombinedOutput()
 	require.NoError(t, err, string(out))
@@ -1296,6 +1323,31 @@ func (s *LoadRecoverySuite) TestARevertOfAnUnpushedCommitPasses() {
 	for _, line := range []string{"git revert " + head, "git revert --no-edit " + head[:9]} {
 		v := s.judge(line)
 		s.NotEqual(verdict.Deny, v.Decision, "%s: %s", line, v.Reason)
+	}
+}
+
+// unresolved makes the working tree load with this binary while the approved side fails
+// to resolve.
+func (s *LoadRecoverySuite) unresolved() {
+	carryOwnContract(s.T(), s.root)
+	s.deps = approvedUnresolvedDeps()
+}
+
+func (s *LoadRecoverySuite) TestAnUnresolvedPolicyKeepsTheAgentRepairRoutesOpen() {
+	s.unresolved()
+	head := s.git("rev-parse", "HEAD")
+	for _, line := range []string{"git revert --no-edit " + head[:9], "git reset --keep " + s.checkpoint[:9], "git cherry-pick --abort", "git merge --abort"} {
+		v := s.judge(line)
+		s.NotEqual(verdict.Deny, v.Decision, "%s: %s", line, v.Reason)
+	}
+}
+
+func (s *LoadRecoverySuite) TestAnUnresolvedPolicyHoldsACherryPickOfAnyCommit() {
+	s.unresolved()
+	for _, line := range []string{"git cherry-pick " + s.checkpoint[:9], "git cherry-pick -x " + s.checkpoint[:9], "git cherry-pick --continue", "git cherry-pick --skip"} {
+		v := s.judge(line)
+		s.Equal(verdict.Deny, v.Decision, "%s: %s", line, v.Reason)
+		s.Contains(v.Reason, "this command"+unresolvedSay, line)
 	}
 }
 

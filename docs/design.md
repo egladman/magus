@@ -96,6 +96,7 @@ automates a decision and when it hands the decision to you.
 - [Measures in, verdicts out](design/principles/measures-in-verdicts-out.md): magus computes measures; a repository's own analyzers turn them into verdicts, under policy that repository types. No pass or fail is compiled into magus.
 - [Buzz modules live in their layer](design/principles/buzz-modules-live-in-their-layer.md): A Buzz module belongs to one of five layers; a generic library imports no magus module, and a product mechanism is embedded by the package that owns it.
 - [magus is its own first consumer](design/principles/magus-is-its-own-first-consumer.md): magus's own repository gets no privilege a consumer couldn't have; it fills the same declarations any workspace does, and the binary never asks whether it is running in magus's own checkout.
+- [A session belongs to no agent](design/principles/a-session-belongs-to-no-agent.md): A magus session records magus being run and is complete with no agent present; a host's format lives with that host, and the agent record joins to the job, never the other way.
 
 ### Judgment
 
