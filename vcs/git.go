@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/stamp"
 	"github.com/egladman/magus/libs/safetyscissors/job"
@@ -166,6 +167,11 @@ func (v gitVCS) ChangedFiles(ctx context.Context, dir, base string) ([]string, e
 		if recovered == "" {
 			// Report the original failure, not the recovery's: a shallow clone that could
 			// not be deepened is still, to the caller, a repository with no merge base.
+			if ctx.Err() == nil {
+				if _, refErr := v.FindCommit(ctx, dir, base); refErr != nil {
+					return nil, fmt.Errorf("git merge-base: fetch %q or choose a reachable ref (if main is your base, run %s from the workspace root): %w", base, hint.BaseRefExample(), err)
+				}
+			}
 			return nil, fmt.Errorf("git merge-base: %w", err)
 		}
 		mergeBase = recovered
