@@ -75,11 +75,11 @@ final delta = at4 - base;
 	// the script exposed (the same pinned block a zdef pointer arg would receive),
 	// then confirm the bytes are visible at that address.
 	addr := uintptr(base.AsInt())
-	require.NoError(t, buzz.WriteScalar(addr, 0, "i64", 0x1234, 0, false))
-	i, _, _, err := buzz.ReadScalar(addr, 0, "i64")
+	require.NoError(t, vm.WriteScalar(addr, 0, "i64", 0x1234, 0, false))
+	i, _, _, err := vm.ReadScalar(addr, 0, "i64")
 	require.NoError(t, err)
 	assert.Equal(t, int64(0x1234), i, "foreign write through ptr()")
-	_ = buzz.FreeFFI(addr)
+	_ = vm.FreeFFI(addr)
 }
 
 // TestBufferCollectIdempotent confirms collect() frees once, is safe to call
