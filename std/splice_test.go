@@ -183,6 +183,35 @@ func (s *SpliceModuleSuite) TestAChangeWithNoKindIsThePlansRefusal() {
 	s.Equal("package a\n\nvar x = 1\n", s.read("a.go"))
 }
 
+func (s *SpliceModuleSuite) TestMoveGradesBothNamesAndKeepsContentChecks() {
+	s.write("allowed/input.go", "original")
+	for _, m := range []types.Move{
+		{From: "a.go", To: "allowed/output.go"},
+		{From: "allowed/input.go", To: "outside.go"},
+		{From: "allowed/input.go", To: "allowed/claimed.go"},
+	} {
+		p := s.plan(s.leased(), types.SpliceChange{Kind: types.ChangeMove, Path: m.From, To: m.To})
+		s.NotEmpty(p.Refused, "%+v", m)
+	}
+
+	var names []string
+	ctx := WithEditJudge(s.inRoot(), EditJudge{
+		Covers: func(context.Context, string) bool { return true },
+		Grade: func(_ context.Context, name string, before, after []byte) error {
+			if before != nil || after != nil {
+				return errors.New("content edit")
+			}
+			names = append(names, filepath.Base(name))
+			return nil
+		},
+	})
+	move := types.SpliceChange{Kind: types.ChangeMove, Path: "a.go", To: "b.go"}
+	s.Empty(s.plan(ctx, move).Refused)
+	s.ElementsMatch([]string{"a.go", "b.go"}, names)
+	create := types.SpliceChange{Kind: types.ChangeCreate, Path: "c.go", New: "content"}
+	s.NotEmpty(s.plan(ctx, move, create).Refused)
+}
+
 func (s *SpliceModuleSuite) TestMovePreviewAndApply() {
 	ctx := s.inRoot()
 	move, err := SpliceMove(ctx, "a.go", "nested/b.go")
