@@ -192,20 +192,6 @@ func (s *Spell) TargetSources() map[string][]string {
 }
 func (s *Spell) Charms(target string) []string { return s.targetCharms[target] }
 
-// RenderCommand previews a static command without running it. A missing
-// target or a target without a binary has no preview.
-func (s *Spell) RenderCommand(target string, charms []string) (cmd string, args []string, ok bool, err error) {
-	op := s.ops[target]
-	if op.Bin == "" {
-		return "", nil, false, nil
-	}
-	args, err = op.PreviewArgs(charms)
-	if err != nil {
-		return "", nil, false, err
-	}
-	return op.Bin, args, true, nil
-}
-
 // Command returns an independent copy of a target's static command.
 func (s *Spell) Command(target string) (Command, bool) {
 	op := s.ops[target]

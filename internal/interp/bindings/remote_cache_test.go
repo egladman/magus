@@ -407,42 +407,39 @@ func TestNewCommandRenderer(t *testing.T) {
 		"build": {Command: spell.Command{Bin: "go", Args: []string{"build"}}},
 		"noop":  {}, // empty cmd
 	}
-	render := spell.New("test", spell.Options{Operations: targets}).RenderCommand
+	targeted := spell.New("test", spell.Options{Operations: targets})
 
 	t.Run("base, no charms", func(t *testing.T) {
-		cmd, args, ok, err := render("lint", nil)
+		command, ok := targeted.Command("lint")
+		require.True(t, ok)
+		args, err := command.PreviewArgs(nil)
 		require.NoError(t, err)
-		assert.True(t, ok)
-		assert.Equal(t, "go", cmd)
+		assert.Equal(t, "go", command.Bin)
 		assert.Equal(t, []string{"tool", "golangci-lint", "run", "./..."}, args)
 	})
 	t.Run("charms applied", func(t *testing.T) {
-		cmd, args, ok, err := render("lint", []string{"write", "debug"})
+		command, ok := targeted.Command("lint")
+		require.True(t, ok)
+		args, err := command.PreviewArgs([]string{"write", "debug"})
 		require.NoError(t, err)
-		assert.True(t, ok)
-		assert.Equal(t, "go", cmd)
+		assert.Equal(t, "go", command.Bin)
 		assert.Equal(t, []string{"tool", "golangci-lint", "run", "--fix", "./...", "-v"}, args)
 	})
 	t.Run("charmless target", func(t *testing.T) {
-		cmd, args, ok, err := render("build", []string{"write"})
+		command, ok := targeted.Command("build")
+		require.True(t, ok)
+		args, err := command.PreviewArgs([]string{"write"})
 		require.NoError(t, err)
-		assert.True(t, ok)
-		assert.Equal(t, "go", cmd)
+		assert.Equal(t, "go", command.Bin)
 		assert.Equal(t, []string{"build"}, args)
 	})
 	t.Run("no-op (empty cmd) → none", func(t *testing.T) {
-		cmd, args, ok, err := render("noop", nil)
-		require.NoError(t, err)
+		_, ok := targeted.Command("noop")
 		assert.False(t, ok)
-		assert.Empty(t, cmd)
-		assert.Nil(t, args)
 	})
 	t.Run("unknown target → none", func(t *testing.T) {
-		cmd, args, ok, err := render("missing", nil)
-		require.NoError(t, err)
+		_, ok := targeted.Command("missing")
 		assert.False(t, ok)
-		assert.Empty(t, cmd)
-		assert.Nil(t, args)
 	})
 	t.Run("explainer traces base then each charm with the bin prefixed", func(t *testing.T) {
 		command, ok := spell.New("test", spell.Options{Operations: targets}).Command("lint")
@@ -476,9 +473,10 @@ func TestNewCommandRenderer(t *testing.T) {
 				"write": {Ops: []spell.PatchOp{{Op: "add", Path: "/9", Value: "--fix"}}},
 			}}},
 		}
-		_, _, ok, err := spell.New("test", spell.Options{Operations: oob}).RenderCommand("lint", []string{"write"})
+		command, ok := spell.New("test", spell.Options{Operations: oob}).Command("lint")
+		require.True(t, ok)
+		_, err := command.PreviewArgs([]string{"write"})
 		assert.Error(t, err)
-		assert.False(t, ok)
 	})
 }
 

@@ -26,9 +26,10 @@ func TestWithIsolatesCommandEdits(t *testing.T) {
 	require.Equal(t, []string{"*.go"}, base.Sources())
 	require.Equal(t, []string{"*_test.go"}, derived.Sources())
 	for s, want := range map[*Spell][]string{base: {"test", "-v"}, derived: {"list", "-json"}} {
-		_, args, ok, err := s.RenderCommand("test", []string{"debug"})
-		require.NoError(t, err)
+		command, ok := s.Command("test")
 		require.True(t, ok)
+		args, err := command.PreviewArgs([]string{"debug"})
+		require.NoError(t, err)
 		require.Equal(t, want, args)
 	}
 }

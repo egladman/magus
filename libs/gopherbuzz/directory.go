@@ -3,9 +3,7 @@ package buzz
 import (
 	"fmt"
 	"io/fs"
-	"path"
 	"runtime"
-	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -16,21 +14,6 @@ import (
 type SourceFile struct {
 	Path    string
 	Program *ast.Program
-}
-
-// ParseDir returns regular Buzz files in filename order. See ParseFiles.
-func ParseDir(fsys fs.FS, dir string, parse func(string) (*ast.Program, error)) ([]SourceFile, error) {
-	entries, err := fs.ReadDir(fsys, dir)
-	if err != nil {
-		return nil, err
-	}
-	var names []string
-	for _, entry := range entries {
-		if entry.Type().IsRegular() && strings.HasSuffix(entry.Name(), ".buzz") {
-			names = append(names, path.Join(dir, entry.Name()))
-		}
-	}
-	return ParseFiles(fsys, names, parse)
 }
 
 // ParseFiles reads and parses concurrently, returning files or the first error

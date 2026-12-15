@@ -148,13 +148,7 @@ func TestSpellDependsOn(t *testing.T) {
 func TestSpellCommandPreview(t *testing.T) {
 	// Unset: every preview accessor is a graceful (zero, false, nil).
 	bare := New("bare")
-	cmd, args, ok, err := bare.RenderCommand("build", nil)
-	assert.Empty(t, cmd)
-	assert.Nil(t, args)
-	assert.False(t, ok)
-	require.NoError(t, err)
-
-	_, ok = bare.Command("build")
+	_, ok := bare.Command("build")
 	assert.False(t, ok)
 
 	view, ok := bare.ServiceView("serve")
@@ -178,14 +172,13 @@ func TestSpellCommandPreview(t *testing.T) {
 		}),
 	)
 
-	cmd, args, ok, err = s.RenderCommand("build", []string{"rw"})
-	assert.Equal(t, "go", cmd)
-	assert.Equal(t, []string{"build", "rw"}, args)
-	assert.True(t, ok)
-	require.NoError(t, err)
-
 	command, ok := s.Command("build")
 	require.True(t, ok)
+	assert.Equal(t, "go", command.Bin)
+	args, err := command.PreviewArgs([]string{"rw"})
+	assert.Equal(t, []string{"build", "rw"}, args)
+	require.NoError(t, err)
+
 	steps, err := command.Explain(nil)
 	assert.Equal(t, wantSteps, steps)
 	require.NoError(t, err)
@@ -270,7 +263,7 @@ func TestIsEmbeddedImport(t *testing.T) {
 	assert.False(t, IsEmbeddedImport("ghcr.io/egladman/magus/spells/go"))
 }
 
-func ExampleSpell_RenderCommand() {
+func ExampleSpell_Command() {
 	lint := Command{
 		Bin:  "check",
 		Args: []string{"."},
@@ -279,10 +272,11 @@ func ExampleSpell_RenderCommand() {
 		},
 	}
 	s := New("example", Options{Operations: map[string]Op{"lint": {Command: lint}}})
-	bin, args, ok, err := s.RenderCommand("lint", []string{"autoFix"})
+	command, ok := s.Command("lint")
+	args, err := command.PreviewArgs([]string{"autoFix"})
 	if err != nil || !ok {
 		return
 	}
-	fmt.Println(bin, args)
+	fmt.Println(command.Bin, args)
 	// Output: check [--fix .]
 }

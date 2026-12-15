@@ -1503,10 +1503,15 @@ func rawToolMatch(deps Dependencies, c hint.Invocation) (toolMatch, bool) {
 				continue
 			}
 			for _, charms := range [][]string{nil, {"rw"}} {
-				program, args, ok, err := spell.RenderCommand(operation, charms)
-				if err != nil || !ok || program == "" || filepath.Base(program) != c.Name {
+				cmd, ok := spell.Command(operation)
+				if !ok {
 					continue
 				}
+				args, err := cmd.PreviewArgs(charms)
+				if err != nil || filepath.Base(cmd.Bin) != c.Name {
+					continue
+				}
+				program := cmd.Bin
 				prefix := commandPrefix(program, args)
 				if len(prefix) > 0 && (len(have) < len(prefix) || !slices.Equal(have[:len(prefix)], prefix)) {
 					continue
@@ -1799,12 +1804,16 @@ func renderedSubcommands(deps Dependencies, program string) (paths [][]string, r
 	for _, spell := range deps.spells() {
 		for _, operation := range spell.Targets() {
 			for _, charms := range [][]string{nil, {"rw"}} {
-				bin, args, ok, err := spell.RenderCommand(operation, charms)
-				if err != nil || !ok || bin == "" || filepath.Base(bin) != program {
+				cmd, ok := spell.Command(operation)
+				if !ok {
+					continue
+				}
+				args, err := cmd.PreviewArgs(charms)
+				if err != nil || filepath.Base(cmd.Bin) != program {
 					continue
 				}
 				rendered = true
-				if p := commandPrefix(bin, args); p != nil {
+				if p := commandPrefix(cmd.Bin, args); p != nil {
 					paths = append(paths, p)
 				}
 			}

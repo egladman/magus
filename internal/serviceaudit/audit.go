@@ -25,11 +25,15 @@ func collectMembers(projects []*types.Project, charms []string) []identity.Membe
 				if !s.IsServiceTarget(target) {
 					continue
 				}
-				bin, args, ok, err := s.RenderCommand(target, charms)
-				if err != nil || !ok {
+				cmd, ok := s.Command(target)
+				if !ok {
 					continue
 				}
-				svc := spell.Service{Command: spell.Command{Bin: bin, Args: args}}
+				args, err := cmd.PreviewArgs(charms)
+				if err != nil {
+					continue
+				}
+				svc := spell.Service{Command: spell.Command{Bin: cmd.Bin, Args: args}}
 				if view, vok := s.ServiceView(target); vok && view != nil {
 					svc.Distinct = view.Distinct
 				}
