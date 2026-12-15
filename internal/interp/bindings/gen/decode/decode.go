@@ -10083,6 +10083,12 @@ func decodeHTTPOptions(v vm.Value, path string) (types.HTTPOptions, error) {
 				return out, err
 			}
 			out.TimeoutSeconds = nTimeoutSeconds
+		case "noTimeout":
+			bNoTimeout, err := decodeBool(item, path+".noTimeout")
+			if err != nil {
+				return out, err
+			}
+			out.NoTimeout = bNoTimeout
 		case "revalidate":
 			bRevalidate, err := decodeBool(item, path+".revalidate")
 			if err != nil {
