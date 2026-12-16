@@ -754,6 +754,7 @@ github.com/egladman/magus/std.Module.Path field string
 github.com/egladman/magus/std.Module.Protocols field []Protocol
 github.com/egladman/magus/std.Module.WASM field bool
 github.com/egladman/magus/std.Module.WithTags method func() Module
+github.com/egladman/magus/std.MoveSourceFromContext func(ctx context.Context) (string, bool)
 github.com/egladman/magus/std.Namespace type struct
 github.com/egladman/magus/std.Namespace.Doc field string
 github.com/egladman/magus/std.Namespace.Methods field []Method
@@ -961,6 +962,7 @@ github.com/egladman/magus/std.Vcs var Module
 github.com/egladman/magus/std.WithCurrentWorkingDirectory func(ctx context.Context, dir string) context.Context
 github.com/egladman/magus/std.WithEditJudge func(ctx context.Context, j EditJudge) context.Context
 github.com/egladman/magus/std.WithLanguages func(ctx context.Context, resolved []*github.com/egladman/magus/libs/spell.Spell) context.Context
+github.com/egladman/magus/std.WithMoveSource func(ctx context.Context, source string) context.Context
 github.com/egladman/magus/types.APIVersion type string
 github.com/egladman/magus/types.APIVersion.Compare method func(w APIVersion) int
 github.com/egladman/magus/types.APIVersion.Group method func() string
@@ -4997,6 +4999,7 @@ github.com/egladman/magus/types.WriteRequest.Agent field string
 github.com/egladman/magus/types.WriteRequest.Content field string
 github.com/egladman/magus/types.WriteRequest.Host field string
 github.com/egladman/magus/types.WriteRequest.Lease field *Job
+github.com/egladman/magus/types.WriteRequest.MovedFrom field string
 github.com/egladman/magus/types.WriteRequest.NewText field string
 github.com/egladman/magus/types.WriteRequest.OldText field string
 github.com/egladman/magus/types.WriteRequest.Orchestration field Orchestration
