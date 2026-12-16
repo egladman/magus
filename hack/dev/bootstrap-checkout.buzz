@@ -979,7 +979,7 @@ export fun compile(h: Host, dir: str) > result\Result::<str> {
             final rewrote = if (paths.len() > 0) paths.join(", ") else "nothing";
             return result\fail::<str>("bootstrap-checkout: the bootstrap generators rewrote {rewrote}, and the build failed: exit {built.code}:\n{built.stderr}{built.stdout}");
         }
-        foreach (line in unprobedLines(built.stdout + nl + built.stderr)) {
+        foreach (line in unprobedLines(built.stdout + "\n" + built.stderr)) {
             h.say(line);
         }
         return result\ok::<str>(porcelain);
