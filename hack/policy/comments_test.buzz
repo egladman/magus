@@ -1,7 +1,10 @@
 import "assert";
 import "./hack/policy/comments" as comments;
+import "./hack/policy/guard" as guard;
+import "./hack/policy/models";
 
 import "std";
+import "fs";
 import "magus";
 import "./hack/policy/helpers" as helpers;
 
@@ -25,6 +28,30 @@ fun judgeSays(rule: str, line: int, ran: mut [str]) > fun (args: [str], text: st
         ran.append(args.join(" "));
         return [comments\Finding{ rule = rule, line = line, message = "said" }];
     };
+}
+
+test "an edit whose old text is not in the file is not judged as the file" {
+    final dir = fs\tempDir("unlocated-edit") catch "";
+    fs\writeFile(dir + "/types.go", content: "package types\n\n// Conformance is a measure.\ntype Conformance int\n");
+    final text = "// Conformance carries every measure a verdict reads, one per rule, each held beside the limit it is graded against and the baseline it may not exceed, so a reader sees the whole standard in one place.\ntype Conformance int";
+    final edit = guard\judgeWrite(WriteRequest{ workspace = dir, path = dir + "/types.go", oldText = "// Conformance is not here.", newText = text });
+    std\assert(edit.decision == magus\GuardDecision.advise, message: edit.decision.value + " " + edit.reason);
+    std\assert(edit.reason.indexOf("the comment check did not run") != null, message: edit.reason);
+    std\assert(edit.reason.indexOf("old text is not in the file") != null, message: edit.reason);
+}
+
+test "an edit to a file that is not on disk says the comment check did not run" {
+    final dir = fs\tempDir("unlocated-edit") catch "";
+    final edit = guard\judgeWrite(WriteRequest{ workspace = dir, path = dir + "/absent.go", oldText = "x", newText = "// a comment.\nvar x int" });
+    std\assert(edit.decision == magus\GuardDecision.advise, message: edit.decision.value + " " + edit.reason);
+    std\assert(edit.reason.indexOf("the file is not on disk") != null, message: edit.reason);
+}
+
+test "a move whose source cannot be read says so instead of reading it as empty" {
+    final dir = fs\tempDir("unlocated-edit") catch "";
+    final moved = guard\judgeWrite(WriteRequest{ workspace = dir, path = dir + "/new.go", newText = "// a comment.\nvar x int", movedFrom = dir + "/gone.go" });
+    std\assert(moved.decision == magus\GuardDecision.advise, message: moved.decision.value + " " + moved.reason);
+    std\assert(moved.reason.indexOf("is unreadable") != null, message: moved.reason);
 }
 
 test "a write that adds a comment to code is advised once per session" {

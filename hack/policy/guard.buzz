@@ -748,6 +748,7 @@ export fun judgeWrite(req: WriteRequest) > GuardVerdict !> any {
     if (!comments\hasComment(after)) {
         return magus\guard.defer();
     }
+    var unlocated = "";
     if (fs\exists(req.path)) {
         final current = fs\readFile(req.path);
         if (req.content != "") {
@@ -755,11 +756,21 @@ export fun judgeWrite(req: WriteRequest) > GuardVerdict !> any {
         } else if (req.oldText != "" and current.indexOf(req.oldText) != null) {
             before = current;
             after = current.replace(req.oldText, with: req.newText);
+        } else if (req.oldText != "") {
+            unlocated = "its old text is not in the file";
         }
+    } else if (req.oldText != "" and req.content == "" and req.movedFrom == "") {
+        unlocated = "the file is not on disk";
     } else if (req.movedFrom != "") {
-        // A byte-identical move is a rename: only a comment the move adds is
-        // judged. An unreadable source judges the write as a new file.
-        before = fs\readFile(req.movedFrom) catch "";
+        // A byte-identical move is a rename: only a comment the move adds is judged.
+        try {
+            before = fs\readFile(req.movedFrom);
+        } catch (e: any) {
+            unlocated = "the moved-from file {req.movedFrom} is unreadable: {errorText(e)}";
+        }
+    }
+    if (unlocated != "") {
+        return magus\guard.advise("the comment check did not run on {req.path}: {unlocated}; a fragment of an edit is never judged as the file. Nothing in this write was judged.");
     }
     return comments\decideWrite(req.path, before: before, after: after, once: once,
         judge: comments\judgeRunner(req.workspace));
