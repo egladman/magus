@@ -275,7 +275,7 @@ message JobVerificationStatus {
   repeated string violations = 4;
 }
 
-// JobBlock is a live job reaping on a dependency that has not passed. state is empty when
+// JobBlock is a live job waiting on a dependency that has not passed. state is empty when
 // no row declares the dependency.
 message JobBlock {
   string job = 1;

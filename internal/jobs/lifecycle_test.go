@@ -847,7 +847,7 @@ func TestListEndsProvablyDeadJobs(t *testing.T) {
 			ended: map[string]string{"untaken": "declared and never taken, untouched for 3h0m0s (jobs.stale_after is 2h0m0s)"},
 		},
 		{
-			name:       "a declared job reaping on a running dependency is queued, and an exited one starts its clock",
+			name:       "a declared job waiting on a running dependency is queued, and an exited one starts its clock",
 			staleAfter: 2 * time.Hour,
 			rows: []job.Job{
 				{ID: "first", State: job.StateRunning, Registered: fresh, Updated: fresh},
