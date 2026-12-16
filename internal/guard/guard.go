@@ -2171,6 +2171,7 @@ func decodeHookEnvelope(raw string, tools agent.ToolRows) (hookRequest, bool) {
 			ReasoningEffort: envelopeString(env.ToolInput, "reasoning_effort"),
 			Effort:          envelopeString(env.ToolInput, "effort"),
 			Variant:         envelopeString(env.ToolInput, "variant"),
+			Context:         envelopeString(env.ToolInput, "context"),
 			AgentType:       cmp.Or(envelopeString(env.ToolInput, "subagent_type"), env.SubagentType, envelopeString(env.ToolInput, "agent_type")),
 			Description:     envelopeSpawnDescription(env.ToolName, env.ToolInput),
 			Name:            cmp.Or(envelopeString(env.ToolInput, "name"), envelopeString(env.ToolInput, "task_name")),
