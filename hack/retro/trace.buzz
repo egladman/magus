@@ -440,7 +440,7 @@ fun jobStep(r: Record, named: str, isAgent: bool, led: Ledger) > str {
         return "{who(r)} runs job apply naming {named} {leaseText(r)}, {verdict}";
     }
     if (runs(r.command, verb: "wait", id: named)) {
-        return "{who(r)} waits on {named} (job wait), {verdict}";
+        return "{who(r)} waits on {named} (job reap), {verdict}";
     }
     if (runs(r.command, verb: "rm", id: named)) {
         return "{who(r)} removes {named} (job rm), {verdict}";

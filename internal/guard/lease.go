@@ -755,9 +755,9 @@ func writePathsTouch(writePaths []string, pattern string) bool {
 	})
 }
 
-// knockHolder files one attention row for the root of holder's job tree saying me needs
-// what, and returns that root. A holder below me returns "" and files nothing: me reaches
-// it with `magus job wait`. So does a store it cannot read, which leaves that remedy.
+// knockHolder files an attention row for the root of holder's tree, saying what
+// the caller needs, and returns it. A holder below the caller, or an unreadable
+// store, returns "" and files nothing: the caller runs `magus job reap`.
 func knockHolder(ctx context.Context, deps Dependencies, me, holder jobtypes.Job, what string) string {
 	at := hookLocation(ctx, deps)
 	rows, err := leaseRows(ctx, at)
@@ -1934,25 +1934,9 @@ func denyOverdueLease(me jobtypes.Job, now int64) string {
 	}.full()
 }
 
-// denyLeaseScopedRebind refuses, under a bound lease, every command that would rewrite
-// WHO the caller is or what its row says.
-//
-// The store refuses these too, on the ACTING LEASE id; registered_by is provenance
-// recorded beside it and is read by no rule. This rule is the half that arrives BEFORE the
-// call, carrying the reason: an agent that reads a denial naming the tool reaches for the
-// tool. Being told first costs one verdict; finding out from a store error costs a turn
-// and teaches nothing about why.
-//
-// A READ is untouched. `magus describe job` prints the row a worker is bound to, and
-// `magus ls jobs` prints the plan; refusing those would deny a worker the ability to find
-// out what it is bound to, which is the opposite of what this rule is for.
-//
-// Unbound callers are untouched too, for the reason every lease rule here gives: an
-// orchestrator and a person at a terminal both name no lease, and they are the ones who
-// write rows.
-//
-// A child of the caller's own lease, and `job wait` on one of its descendants, pass: the
-// store grades a child against its parent (see childForkRebind for when it cannot).
+// denyLeaseScopedRebind refuses, under a bound lease, a command that rewrites who the
+// caller is or what its row says. The store refuses it too; this half says why, first.
+// Reads, unbound callers, children and `job reap` on descendants pass.
 func denyLeaseScopedRebind(ctx context.Context, deps Dependencies, actingLease, command string) denial {
 	if actingLease == "" {
 		return denial{}
@@ -2107,9 +2091,8 @@ func leaseRebind(c hint.Invocation, stdin string, h holder) rebind {
 	if path.Base(c.Name) != "magus" {
 		return rebind{}
 	}
-	// A usage line and a schema are reads: neither reaches a store, and the rule below
-	// reads the subcommand without them, so `job wait --schema` was refused to the one
-	// caller who needs the shape of the result it has to file.
+	// A usage line and a schema are reads. So `job reap --schema` stays open to the
+	// caller who needs the result's shape.
 	if slices.ContainsFunc(c.Args, func(a string) bool { return a == "--schema" || a == "--help" || a == "-h" }) {
 		return rebind{}
 	}
@@ -2185,10 +2168,9 @@ type childFork struct {
 	id, parent string
 	readOnly   bool
 	writePaths bool
-	// bounded is any declaration beyond the lineage, the prose and read_only: paths, a
-	// target check, gates, a state. Each is something the store grades against the parent.
-	// A check naming only a script is not one: it grants nothing, and it is the one way a
-	// read-only scout's claim can pass `job wait`.
+	// bounded is any declaration beyond lineage, prose and read_only: paths, a target
+	// check, gates, a state, each graded against the parent. A script-only check grants
+	// nothing, yet would let a scout pass `job reap`.
 	bounded bool
 }
 

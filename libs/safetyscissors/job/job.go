@@ -231,7 +231,7 @@ type VerificationEvidence struct {
 	OutputRef string `json:"output_ref" yaml:"output_ref"`
 	Owed      string `json:"owed,omitempty" yaml:"owed,omitempty"`
 	// Unrun is the cause that kept the postcondition's run from running in this
-	// environment. It files a failed attempt: `job wait` fails it.
+	// environment. It files a failed attempt: `job reap` fails it.
 	Unrun string `json:"unrun,omitempty" yaml:"unrun,omitempty"`
 }
 

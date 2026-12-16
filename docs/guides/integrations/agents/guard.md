@@ -409,7 +409,7 @@ matches; a workspace that set `advise` gets the same served command as advice.
   field.
 - **Waiting by hand is refused.** Work you start in the background is
   announced when it ends, so the waiter rules point every wait back at that
-  notice, at `magus job wait <job>` for another agent's job, or at
+  notice, at `magus job reap <job>` for another agent's job, or at
   `magus server status --watch=15s` for the project lock. `sleep-poll` matches a
   sleep of ten seconds or more followed on the line by a one-shot status read
   (`kill -0`, the process table, `magus server status` or a job row,

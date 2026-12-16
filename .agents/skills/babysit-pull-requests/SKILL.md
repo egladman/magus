@@ -29,7 +29,7 @@ Save new rows before dispatch. One worker per row, matching tier, checkout and b
 Resume `live` rows without spawning again.
 
 On completion, match saved row and checkpoint.
-Filed result? Grade with `./magus job wait <row>`. Otherwise report missing evidence.
+Filed result? Grade with `./magus job reap <row>`. Otherwise report missing evidence.
 Recheck PR head before handing off passing commits.
 
 Report [event coverage](../../../docs/guides/integrations/agents/long-running-sessions.md#pull-request-delivery) gaps. Yield after one pass.

@@ -967,32 +967,9 @@ type landing struct {
 	reason  string
 }
 
-// dead returns the live rows nobody will finish, in store order, with why. Ending one row
-// can orphan another, so it repeats until a pass ends nothing. A row is dead when:
-//
-//  1. an ancestor ended (pass, fail or no_return): the tree dies with its root;
-//  2. a holder took it with `magus job exec` and that checkout's directory is gone;
-//  3. it is declared, nobody ever took it, it was not updated within jobs.stale_after,
-//     and no live child hangs under it, so a root outlives the children still working;
-//     a row queued on a declared or running dependency is waiting, and its clock starts
-//     when the last one ends or exits (see [job.IdleSince]);
-//  4. its holder exited, or it runs with no filed result,
-//     its work landed on the base branch (see [Store.landedOnBase]),
-//     and no live child hangs under it;
-//  5. a holder took it and its deadline passed (see [job.Job.Overdue]): the declared
-//     bound is obeyed, not only reported.
-//
-// A landed row ends as no_return rather than pass: landing is not grading, and pass
-// stays the verdict only `magus job wait` records from the job's own evidence. Its
-// end_reason names the base commit.
-//
-// A row a person paused (see [job.Job.PausedAt]) ends by rule 1 alone until its pause
-// lapses.
-//
-// Server rows are the server's own maintenance and never swept. An exited row skips rule
-// 2: its holder already returned, and removing the worktree is the normal end of that. A
-// checkout whose stat fails for any reason but absence stays live, since magus cannot
-// tell a gone directory from an unreadable mount.
+// dead returns the live rows nobody will finish, with why. It repeats until a pass
+// ends nothing, since ending a row can orphan another. A landed row ends no_return:
+// only `magus job reap` records pass.
 func (w *sweeper) dead(rows []job.Job) ([]ending, error) {
 	rows = slices.Clone(rows)
 	var out []ending
@@ -1393,7 +1370,7 @@ func (w *sweeper) pruneReason(row job.Job, flagged job.List, window time.Duratio
 	idle := time.Duration(w.now-row.Updated) * time.Second
 	switch {
 	case row.State == job.StateExited:
-		return fmt.Sprintf("exited %s ago and nobody collected its result with `magus job wait`", idle)
+		return fmt.Sprintf("exited %s ago and nobody collected its result with `magus job reap`", idle)
 	case slices.Contains(flagged.Overdue, row.ID):
 		return fmt.Sprintf("%s%s ago", overdueReasonPrefix, time.Duration(w.now-row.Deadline)*time.Second)
 	case w.unheld[row.ID]:

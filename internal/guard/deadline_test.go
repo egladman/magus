@@ -31,24 +31,24 @@ import (
 
 // lapsedWork holds a wait for each piece of work a deadline stopped waiting for that no
 // test has waited for since. TestMain hands leftRunning its hold.
-var lapsedWork unwaitedWork
+var lapsedWork unreapedWork
 
 // lapsedWorkBound is how long a test waits for the work it left running before it fails.
 const lapsedWorkBound = time.Minute
 
-type unwaitedWork struct {
+type unreapedWork struct {
 	mu      sync.Mutex
 	waits   []func()
 	waiters map[testing.TB]bool
 }
 
-func (u *unwaitedWork) hold(wait func()) {
+func (u *unreapedWork) hold(wait func()) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.waits = append(u.waits, wait)
 }
 
-func (u *unwaitedWork) take() []func() {
+func (u *unreapedWork) take() []func() {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	waits := u.waits
@@ -57,7 +57,7 @@ func (u *unwaitedWork) take() []func() {
 }
 
 // enlist reports whether t had not enlisted yet.
-func (u *unwaitedWork) enlist(t testing.TB) bool {
+func (u *unreapedWork) enlist(t testing.TB) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.waiters[t] {
@@ -70,7 +70,7 @@ func (u *unwaitedWork) enlist(t testing.TB) bool {
 	return true
 }
 
-func (u *unwaitedWork) dismiss(t testing.TB) {
+func (u *unreapedWork) dismiss(t testing.TB) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	delete(u.waiters, t)

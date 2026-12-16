@@ -723,7 +723,7 @@ fun runCheck(dir: str, g: stack\CheckPostcondition) > result\Result::<[str]> {
 }
 
 // verifyLayers runs each merged job's check and check postconditions in dir, serially, then records
-// the grade with `magus job wait --integration`. A job passes only when every run and the
+// the grade with `magus job reap --integration`. A job passes only when every run and the
 // recorded grade pass.
 export fun verifyLayers(dir: str, s: stack\BranchStack) > result\Result::<[Verdict]> {
     final acc = mut [<Verdict>];
@@ -757,10 +757,10 @@ export fun verifyLayers(dir: str, s: stack\BranchStack) > result\Result::<[Verdi
                 "validation": {"command": l.check, "output_ref": primary}, "verification_evidence": evidence, "unresolved_risks": [<str>]}));
             try {
                 _ = magus\cmd("job", args: ["wait", l.job, "--integration", "--stdin"], opts: magus\CommandOptions{ dir = dir, root = dir, quiet = true, stdin = rep });
-                said.append("recorded: job wait --integration passed");
+                said.append("recorded: job reap --integration passed");
             } catch (e: any) {
                 pass = false;
-                said.append("recorded: job wait --integration did not pass: {result\caught::<[Verdict]>(e).error!.message}");
+                said.append("recorded: job reap --integration did not pass: {result\caught::<[Verdict]>(e).error!.message}");
             }
         } catch (err: any) {
             return result\caught::<[Verdict]>(err, doing: "merge-job-branches: encode the grade of {l.job}");

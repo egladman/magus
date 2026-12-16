@@ -1516,19 +1516,11 @@ func verifySubjectGate(gate job.Postcondition, seen Observed) job.VerificationSt
 	return status
 }
 
-// WaitIntegration grades job id's check postconditions, its check included, against the runs rep's
-// evidence names in checkout, the caller's tree, and its symbol postconditions expecting present,
-// absent, unreferenced or a signature against symbols, the caller's graph, and records the
-// grade as the row's Integration. It is `magus job wait --integration`: the question is
-// whether the work still holds once merged with other work, which the holder's own verdict
-// cannot say. A nil symbols leaves those postconditions unmet, never passed.
-//
-// `changed` symbol postconditions, paths postconditions, the diff and the footprint belong to the holder's
-// checkout and were graded there. A run under any lease is accepted: the runs are the
-// caller's, made by whatever validators it ran in its tree. It leaves State alone and works on an ended row, so a
-// pass where the work was written and a failure once merged stay two readable facts.
-// Evidence naming a postcondition the row does not hold as a check is an error, and nothing is
-// recorded.
+// WaitIntegration grades job id's check and symbol postconditions against the runs in rep's
+// evidence, checkout and symbols, then records the grade as the row's Integration. It is
+// `magus job reap --integration`, run on the merged tree. A nil symbols leaves symbol
+// postconditions unmet. Evidence naming a non-check postcondition is
+// an error and records nothing.
 func WaitIntegration(ctx context.Context, store *Store, id string, rep job.Result, resolve AttemptResolver, checkout string, symbols SymbolReader) (job.Integration, error) {
 	if resolve == nil {
 		return job.Integration{}, fmt.Errorf("jobs: no output resolver reads %s's runs", checkout)

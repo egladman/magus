@@ -83,7 +83,7 @@ stderr '0 places hold work off the base'
 exec sh -c 'ref=$(magus run test . -o jsonl | sed -n "s/.*\"ref\":\"\(out[0-9a-f]*\)\".*/\1/p") && sed "s/out<hex>/$ref/" $WORK/evidence.tmpl.json > "$WORK/evidence.json"'
 cp $WORK/owed.json .git/magus-owed-regeneration.json
 stdin $WORK/evidence.json
-! exec magus job wait integrate --integration --stdin
+! exec magus job reap integrate --integration --stdin
 stderr 'owes 1 regeneration\(s\) a merge left: test \.'
 stderr 'run `magus vcs resolve`, commit what it stages, then wait again'
 exec magus vcs resolve
@@ -93,7 +93,7 @@ stdout 'vcs resolve: ran magus run test:rw \.'
 # evidence names a fresh run of the check.
 exec sh -c 'ref=$(magus run test . -o jsonl | sed -n "s/.*\"ref\":\"\(out[0-9a-f]*\)\".*/\1/p") && sed "s/out<hex>/$ref/" $WORK/evidence.tmpl.json > "$WORK/evidence.json"'
 stdin $WORK/evidence.json
-exec magus job wait integrate --integration --stdin
+exec magus job reap integrate --integration --stdin
 stdout '^integration: integrate passes in '
 
 -- owed.json --

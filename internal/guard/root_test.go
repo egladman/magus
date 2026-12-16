@@ -152,7 +152,7 @@ func TestMainThreadPastTheBudgetStillBuilds(t *testing.T) {
 		return Judge(ctx, deps, Request{Input: line, Host: who.Host, Session: who.Session, Transcript: who.Transcript})
 	}
 
-	for _, line := range []string{"./magus run go-build . -s", "git status --short", "./magus job wait a1", "./magus describe job a1 -o name"} {
+	for _, line := range []string{"./magus run go-build . -s", "git status --short", "./magus job reap a1", "./magus describe job a1 -o name"} {
 		assert.False(t, budgetRule(judge(line)), line)
 	}
 	v := judge("git diff")

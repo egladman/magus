@@ -8,6 +8,6 @@
 - **Breaking: `magus job prune <job>...` ends only the jobs named and their
   descendants.** A named job it would not end refuses the prune. A job ending only with
   its ancestor is named with that ancestor: `magus job prune done done/c`.
-- **Breaking: a rejected `magus job wait` whose rework cannot re-claim its paths ends the
+- **Breaking: a rejected `magus job reap` whose rework cannot re-claim its paths ends the
   row as `fail`, its rejection recorded.** The row stayed exited, and its checkout could
   not be removed.

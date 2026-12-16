@@ -115,7 +115,7 @@ var typedMagusMembers = map[string]string{
 	"ls targets":          "describe.graph",
 	"job fork":            "workspace().putJob",
 	"job exit":            "job(id).exit",
-	"job wait":            "job(id).wait",
+	"job reap":            "job(id).wait",
 	"session attention":   "workspace().attention",
 }
 

@@ -317,7 +317,7 @@ magus vcs resolve
 git commit -m 'regenerate after merging done-a and done-b'
 ```
 
-`magus job wait --integration` refuses to grade a checkout that still owes a
+`magus job reap --integration` refuses to grade a checkout that still owes a
 regeneration, naming each owed target and `magus vcs resolve`, since a check passed in
 that tree passed against output nobody rebuilt.
 

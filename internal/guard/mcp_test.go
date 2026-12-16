@@ -169,7 +169,7 @@ func TestBuildCall(t *testing.T) {
 		"a computed value":  {clientScript(imp + `final p = "a"; magus\workspace().putJob("a/b", opts: {"parent": p});`), "client op=put id=a/b parent=%unread%"},
 		"a register":        {clientScript(imp + `magus\job("a/b").register();`), "client op=register id=a/b"},
 		"a clear":           {clientScript(imp + `magus\workspace().clearJobs();`), "client op=clear"},
-		"a wait":            {clientScript(imp + `magus\job("a/b").wait();`), "magus job wait a/b"},
+		"a wait":            {clientScript(imp + `magus\job("a/b").wait();`), "magus job reap a/b"},
 		"an exit":           {clientScript(imp + `magus\job("a/b").exit({"summary": "done"});`), "magus job exit a/b"},
 		"a computed exit":   {clientScript(imp + `final id = "a/b"; magus\job(id).exit();`), "magus job exit %unread%"},
 		"a nested job fork": {clientScript(imp + `magus\cmd("job", ["fork", "a/b", "--write-paths", "x/**"]);`), "magus job fork a/b --write-paths x/**"},

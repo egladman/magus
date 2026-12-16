@@ -160,22 +160,22 @@ fun forkVerdict(req: CommandRequest, programs: [helpers\Program]) > GuardVerdict
     final facts = fun () > spawn\ForkCounts {
         return forkCounts(req.workspace);
     };
-    return spawn\decideForkLine(programs, line: req.command, read: read, observations: facts, limit: spawn\finishedBranchLimit, unwaited: unwaitedReader(req));
+    return spawn\decideForkLine(programs, line: req.command, read: read, observations: facts, limit: spawn\finishedBranchLimit, unreaped: unreapedReader(req));
 }
 
-// unwaitedReader reads the job store when called, for the caller's exited rows no wait
+// unreapedReader reads the job store when called, for the caller's exited rows no wait
 // graded. An unreadable store comes back as the reason, never as no rows.
-fun unwaitedReader(req: CommandRequest) > fun () > helpers\Unwaited {
-    return fun () > helpers\Unwaited {
+fun unreapedReader(req: CommandRequest) > fun () > helpers\Unreaped {
+    return fun () > helpers\Unreaped {
         var lease = "";
         if (req.lease -> row) {
             lease = row.id;
         }
         try {
             final rows = jobSummaries(magus\workspace().jobs().jobs);
-            return helpers\Unwaited{ rows = helpers\unwaitedRows(rows, lease: lease, checkout: req.workspace) };
+            return helpers\Unreaped{ rows = helpers\unreapedRows(rows, lease: lease, checkout: req.workspace) };
         } catch (e) {
-            return helpers\Unwaited{ unknown = errorText(e) };
+            return helpers\Unreaped{ unknown = errorText(e) };
         }
     };
 }
@@ -273,7 +273,7 @@ export fun judge(req: CommandRequest, opens: fun (argv: [str]) > {str: str}?) > 
         baseBranch: baseBranch, line: req.command, files: bodyFiles(texts, dir: req.dir),
         diff: pullRequests\pullRequestDiff(req.workspace), judge: pullRequests\judgeRunner(req.workspace), once: once,
         publishing: Publishing{ pusher = pusher, current = currentBranch(req), remote = requestRemote(req), topic = topic,
-            verified = fun () > GuardVerdict { return pushes\decideUnwaitedPush(req.push, pending: unwaitedReader(req), read: pushes\readUnverified); } },
+            verified = fun () > GuardVerdict { return pushes\decideUnreapedPush(req.push, pending: unreapedReader(req), read: pushes\readUnverified); } },
         reads: host\readsFrom(req.workspace, dir: req.dir), workflow: pullRequests\ciWorkflowAt(req.workspace));
     return lastWord(req, programs: programs, decided: decided, forked: forked, once: once);
 }
@@ -652,7 +652,7 @@ fun jobSummaries(jobs: [Job]) > [helpers\JobSummary] {
     return read;
 }
 
-test "the root's exited rows nobody waited on are the ones its own checkout forked" {
+test "the root's exited rows nobody reaped are the ones its own checkout forked" {
     final rows = jobSummaries([
         Job{ id = "done", state = magus\JobState.exited, forkedIn = "/w" },
         Job{ id = "graded", state = magus\JobState.exited, forkedIn = "/w", rejection = JobRejection{} },
@@ -660,16 +660,16 @@ test "the root's exited rows nobody waited on are the ones its own checkout fork
         Job{ id = "away", state = magus\JobState.exited, forkedIn = "/elsewhere" },
         Job{ id = "live", state = magus\JobState.running, forkedIn = "/w" },
     ]);
-    std\assert(helpers\unwaitedRows(rows, lease: "", checkout: "/w").join(",") == "done", message: "the root's rows");
-    std\assert(helpers\unwaitedRows(rows, lease: "done", checkout: "/w").join(",") == "kid", message: "a worker's rows");
+    std\assert(helpers\unreapedRows(rows, lease: "", checkout: "/w").join(",") == "done", message: "the root's rows");
+    std\assert(helpers\unreapedRows(rows, lease: "done", checkout: "/w").join(",") == "kid", message: "a worker's rows");
 }
 
-test "a push over an unwaited row is refused through the verified closure" {
-    final over = fun () > helpers\Unwaited { return helpers\Unwaited{ rows = ["hfix/a"] }; };
+test "a push over an unreaped row is refused through the verified closure" {
+    final over = fun () > helpers\Unreaped { return helpers\Unreaped{ rows = ["hfix/a"] }; };
     final v = decidePushAs(magus\AgentRole.root, title: "", lease: "", verified: fun () > GuardVerdict {
-        return pushes\decideUnwaitedPush(CommandPush{ tool = "git", dir = "/w", revision = "0123456789abcdef0123" }, pending: over, read: pushes\readUnverified);
+        return pushes\decideUnreapedPush(CommandPush{ tool = "git", dir = "/w", revision = "0123456789abcdef0123" }, pending: over, read: pushes\readUnverified);
     });
-    std\assert(v.decision == magus\GuardDecision.deny and v.rule == "push-unverified" and v.reason.indexOf("./magus job wait hfix/a") != null, message: v.reason);
+    std\assert(v.decision == magus\GuardDecision.deny and v.rule == "push-unverified" and v.reason.indexOf("./magus job reap hfix/a") != null, message: v.reason);
 }
 
 test "Codex retries a hidden brief through task_name and Claude keeps description" {

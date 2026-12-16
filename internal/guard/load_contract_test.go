@@ -201,11 +201,11 @@ func (s *AuthorityContractSuite) TestTheHolderEndsOrAwaitsARowAtAnotherContract(
 		"./magus job exit worker --stdin <<'EOF'\n{}\nEOF",
 		"./magus job exit worker --stdin < result.json",
 		"export BAGGAGE=lease=worker && magus job exit worker",
-		"./magus job wait worker",
+		"./magus job reap worker",
 	} {
 		s.Empty(denyContractSkew(s.T().Context(), s.deps, s.at(moved), line, DialectBash), line)
 	}
-	for _, line := range []string{"./magus job exit worker > out.txt", "./magus job exit worker && touch x", "./magus job wait worker other"} {
+	for _, line := range []string{"./magus job exit worker > out.txt", "./magus job exit worker && touch x", "./magus job reap worker other"} {
 		s.NotEmpty(denyContractSkew(s.T().Context(), s.deps, s.at(moved), line, DialectBash), line)
 	}
 }

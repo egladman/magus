@@ -550,7 +550,7 @@ func TestSessionBriefListsTheJobTreeForkedFromThisCheckout(t *testing.T) {
 		"      next: collect it: " + hint.JobReap.With("plan/exited"),
 		"      depends on: plan/exited (exited, unsatisfied)",
 		"      next: read why: " + hint.DescribeJob.With("plan/failed"),
-		fmt.Sprintf(`exited and never collected, so each ends as no_return unless waited on:
+		fmt.Sprintf(`exited and never collected, so each ends as no_return unless reaped:
   %s
 `, hint.JobReap.With("plan/exited")),
 	} {
@@ -633,7 +633,7 @@ func TestSessionBriefNamesEveryExitedJobNobodyCollected(t *testing.T) {
 	assert.NotContains(t, tree.Uncollected, "root/rejected")
 
 	text := Payload{Jobs: tree}.Text()
-	assert.Contains(t, text, "exited and never collected, so each ends as no_return unless waited on:\n")
+	assert.Contains(t, text, "exited and never collected, so each ends as no_return unless reaped:\n")
 	assert.Contains(t, text, fmt.Sprintf(`
   %s
 `, hint.JobReap.With("root/13")), "a job past the cap is still named")

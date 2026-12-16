@@ -1135,8 +1135,8 @@ func branchLeaves(ctx context.Context, root string, integrates []string) map[str
 }
 
 // ungradedProblems finds a writing job that declares neither a check nor a postcondition, as
-// JobUngraded: `job wait` could never pass it, so the row would end by `job exit` on the
-// holder's word. A read-only job writes nothing to grade and is exempt.
+// JobUngraded: `job reap` could never pass it, so it would end on the holder's word.
+// A read-only job has nothing to grade.
 func ungradedProblems(row job.Job) types.JobProblems {
 	if row.ReadOnly || len(row.Paths.Write) == 0 || !row.Check.IsZero() || strings.TrimSpace(row.Validation) != "" || len(row.Postconditions) > 0 {
 		return nil
@@ -1151,10 +1151,9 @@ func ungradedProblems(row job.Job) types.JobProblems {
 	}}
 }
 
-// unscopedProblems finds a job that is neither read-only nor handed a write path, as
-// JobUngraded. The guard scopes nothing by an empty write set, so its holder could write
-// anywhere, and `job wait` refuses a result that changed nothing on a row that is not
-// read-only: a scout declared this way can only end no_return.
+// unscopedProblems finds a job neither read-only nor handed a write path, as
+// JobUngraded. An empty write set scopes nothing, so its holder could write anywhere,
+// and `job reap` refuses its empty result: it can only end no_return.
 func unscopedProblems(row job.Job) types.JobProblems {
 	if row.ReadOnly || len(row.Paths.Write) > 0 {
 		return nil

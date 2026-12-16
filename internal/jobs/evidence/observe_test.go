@@ -23,8 +23,8 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// describe job reads the graph as built and job wait may build it. On a current index the
-// two grade a row alike; on a stale one describe builds nothing and leaves the symbol postcondition
+// describe job reads the graph as built and job reap may build it. On a current index the
+// two grade a row alike. On a stale one describe builds nothing and leaves the symbol postcondition
 // ungraded, naming the rebuild.
 func TestDescribeAndWaitGradeSymbolsAlike(t *testing.T) {
 	t.Parallel()

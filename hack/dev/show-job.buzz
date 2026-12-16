@@ -277,7 +277,7 @@ fun dependencyLines(row: magus\Job, list: magus\JobList) > [str] {
         if (state == "pass") {
             lines.append("- depends on `{d}`, which passed: build on its result (`./magus describe job {d}`)");
         } else {
-            lines.append("- depends on `{d}`, which is {state}: `./magus job wait {d}` before touching what it changes");
+            lines.append("- depends on `{d}`, which is {state}: `./magus job reap {d}` before touching what it changes");
         }
     }
     return lines;
@@ -396,10 +396,10 @@ fun refLine(label: str, ref: str, owed: str, unrun: str) > str {
 }
 
 // resultView renders filed, the JobResult row's live try filed. None is an
-// error: `magus job wait` says when there is one.
+// error: `magus job reap` says when there is one.
 export fun resultView(row: magus\Job, filed: magus\JobResult?) > result\Result::<str> {
     if (filed == null) {
-        return result\fail::<str>("show-job: job {row.id} has no filed result yet; `./magus job wait {row.id}` waits for one");
+        return result\fail::<str>("show-job: job {row.id} has no filed result yet; `./magus job reap {row.id}` waits for one");
     }
     final r = filed!;
     var validation = "- no check was filed";

@@ -19,21 +19,11 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// Graph is one command's knowledge graph, loaded on first use and handed to every later
-// caller, or the same nil when the load failed.
+// Graph is one command's knowledge graph, loaded once, or nil on failure.
+// One Graph serves one row: the first read naming write paths scopes every later one.
 //
-// A read that must not build (rebuild false, which is `describe job`) asks first whether a
-// stale symbol index could hold a change to the row's write paths. While one could, it
-// loads nothing: bringing the graph up to date is a build of seconds, and the symbol postconditions
-// graded against it would answer from an index that misses that change. They print as not
-// graded, beside the stale-index line that names the rebuild. An index whose changed files
-// all fall outside the write paths does not stop the read: the files the row writes are as
-// the index saw them. An index that names no changed files, or only some of them, stops it
-// as before. With nothing stopping it, it reads the graph as built, so it and
-// `job wait` grade alike. A deleted source names no file, so a deletion inside the write
-// paths does not stop the read.
-//
-// One Graph serves one row: the first read that names write paths scopes every later one.
+// A read that must not build skips a stale index that could miss write paths.
+// Otherwise it reads the graph as built, so it and `job reap` grade alike.
 type Graph struct {
 	rebuild bool
 	// workspace opens the workspace this graph reads.

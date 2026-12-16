@@ -1033,7 +1033,7 @@ func TestHookCmdLetsAnUndeclaredLeaseRepairItself(t *testing.T) {
 
 	for _, command := range []string{
 		"magus ls jobs",
-		"magus job wait --schema",
+		"magus job reap --schema",
 		"magus job exec harness/real",
 		"git status --short",
 		"ls internal/job",

@@ -31,15 +31,9 @@ const maxInputBytes = 1 << 20
 
 // DecodeResult reads a holder's result, and decodeDeclaration one declared job, from r.
 //
-// STRICT AND VERSIONED, in that order of reporting: a sender a release ahead is told which
-// versions this magus knows instead of learning that one of its fields is unknown, and
-// then an unknown member is an error, because a field the verifier never reads looks to its
-// author exactly like one that was taken into account. Any version up to this magus's own
-// is accepted: an older sender's record is a subset of the current shape.
-//
-// Every failure here is one class to a caller: the input could not be understood, as
-// opposed to understood and rejected. `magus job wait` exits 2 for this and 1 for a
-// rejection.
+// A sender a release ahead is told which versions this magus knows. An unknown member
+// is an error, since a field the verifier never reads looks taken into account.
+// `magus job reap` exits 2 for unreadable input and 1 for a rejection.
 func DecodeResult(r io.Reader) (job.Result, error) {
 	raw, err := readInput(r, "result")
 	if err != nil {

@@ -198,8 +198,8 @@ type briefJobTree struct {
 	Root string     `json:"root,omitempty"`
 	Jobs []briefJob `json:"jobs,omitempty"`
 	More int        `json:"more,omitempty"`
-	// Uncollected are the tree's exited jobs no `magus job wait` graded, past the cap too:
-	// a job nobody waits on ends as no_return with its work unread.
+	// Uncollected are the tree's exited jobs no `magus job reap` graded, past the cap too.
+	// A job nobody reaps ends as no_return with its work unread.
 	Uncollected []string `json:"uncollected,omitempty"`
 	// Unread says why the job store could not be read, empty when it was.
 	Unread string `json:"unread,omitempty"`
@@ -219,7 +219,7 @@ type briefJob struct {
 	Head     string         `json:"head,omitempty"`
 	Unpushed *briefUnpushed `json:"unpushed,omitempty"`
 	// DependsOn is each declared dependency with the state it is in; one is satisfied
-	// only at pass, as `magus job wait` grades it.
+	// only at pass, as `magus job reap` grades it.
 	DependsOn []briefDependency `json:"depends_on,omitempty"`
 	// Risk is the first unresolved risk the job's filed result names.
 	Risk string `json:"risk,omitempty"`
@@ -955,7 +955,7 @@ func (b Payload) writeJobs(s *strings.Builder) {
 		briefLine(s, "  and %d more: `%s`", t.More, hint.LsJobs)
 	}
 	if len(t.Uncollected) > 0 {
-		briefLine(s, "exited and never collected, so each ends as no_return unless waited on:")
+		briefLine(s, "exited and never collected, so each ends as no_return unless reaped:")
 		for _, id := range t.Uncollected {
 			briefLine(s, "  %s", hint.JobReap.With(id))
 		}

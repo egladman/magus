@@ -264,10 +264,9 @@ func execCheckout(command string, at location) (string, bool) {
 	return at.workspace, at.workspace != ""
 }
 
-// releaseOnEnd unbinds the caller from each job `job wait` or `job rm` ends,
-// before the command runs. An exited row still grades a worker's writes, so
-// its `job exit` keeps the binding. A root session goes back to orchestrating,
-// so its own exit releases.
+// releaseOnEnd unbinds the caller from each job `job reap` or `job rm` ends, before
+// the command runs. An exited row grades a worker's writes, so `job exit` keeps the
+// binding. A root goes to orchestrating, so its exit releases.
 func releaseOnEnd(at location, who hookAttribution, command string) {
 	if who.caller().Identified() && at.workspace == "" {
 		return

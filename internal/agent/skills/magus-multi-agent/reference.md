@@ -95,7 +95,7 @@ the brief names, so each gate keeps its own ref.
 
 A check its worker found no seat for is owed, not run: `"validation": {"command":
 "<the check>", "output_ref": "", "owed": "no seat"}`, or the same `owed` on a postcondition's
-`verification_evidence` entry. `{{cmd "job wait"}}` passes the result with the postcondition marked
+`verification_evidence` entry. `{{cmd "job reap"}}` passes the result with the postcondition marked
 `[owed]`, and the integration that merges the branch runs it. "no seat" is the only
 reason, and an integration may not owe its own checks.
 
@@ -201,7 +201,7 @@ Moving a live job's boundary is yours. Change its record and run `{{cmd "job app
 - `--dry-run` prints the spec diff and writes nothing.
 - A check you find the job owes, mid-flight or after its exit, is a postcondition you add this way.
   The write bumps the job's `generation`, so its check must run again before
-  `{{cmd "job wait"}}` passes: the wait refuses evidence filed earlier and prints the check to
+  `{{cmd "job reap"}}` passes: the wait refuses evidence filed earlier and prints the check to
   rerun.
 - A revoked path is recorded as a release with its digest. The worker's next write
   there is refused, naming the revocation.
@@ -215,7 +215,7 @@ violations, the guard's denials, unresolved risks and failing run refs, which
 retries on its own; it marks an attempt not retryable when repeating it unchanged cannot
 help, and names what changes first: widen with `{{cmd "job apply"}}`, edit the config, or
 decide it yourself. Then fork it, or do the job locally. A spec change bumps the row's
-`generation`, and `{{cmd "job wait"}}` never passes evidence filed at an earlier one: rerun the
+`generation`, and `{{cmd "job reap"}}` never passes evidence filed at an earlier one: rerun the
 check it names. `max_attempts` on the record caps the forks; past it a fork is refused
 until its record raises the cap.
 
@@ -243,7 +243,7 @@ denies every write graded under that lease, and its paths stop blocking other jo
 The row stays live until you end it. A job with acceptance criteria needs no bound{{if .Full}}: the postconditions end it, and a timeout only helps where a stuck worker
 would otherwise hold paths nobody else can write{{end}}.
 
-`{{cmd "job wait"}}` holds a writing job's `changed_paths` to the diff magus observes since
+`{{cmd "job reap"}}` holds a writing job's `changed_paths` to the diff magus observes since
 its checkpoint:
 
 - Every claimed path must be in that diff, and something in it must be inside the
@@ -270,7 +270,7 @@ A read-only job carries an abbreviated row: no write paths, no deny paths. Fork 
 `--read-only`: `{{cmd "job fork"}}` refuses a row naming no write paths otherwise.{{if .Full}} An
 empty write set bounds nothing, and a writing row that changed nothing never passes.{{end}}
 
-A read-only scout passes `{{cmd "job wait"}}` only through a script check. Fork it with
+A read-only scout passes `{{cmd "job reap"}}` only through a script check. Fork it with
 `--stdin`, run the probe with `{{cmd "buzz"}} --record` after the fork, and cite its
 printed ref as the result's `output_ref`:
 
@@ -302,7 +302,7 @@ before reporting upward.{{end}}
 ## Declare the criteria magus can check for you
 
 A job's acceptance criteria are prose a reader grades. A POSTCONDITION is the part magus grades
-itself, from evidence the worker cannot author. `{{cmd "job wait"}}` refuses to record pass
+itself, from evidence the worker cannot author. `{{cmd "job reap"}}` refuses to record pass
 until every one verifies.
 
 - Postconditions are data: write them in the job record's `postconditions`, never as flags.
@@ -361,7 +361,7 @@ Ask where a job stands without advancing it:
 magus describe job <job>
 ```
 
-It prints where each postcondition stands beside the terms: the same grading `{{cmd "job wait"}}`
+It prints where each postcondition stands beside the terms: the same grading `{{cmd "job reap"}}`
 does, recording nothing. Use it instead of asking a worker how it is going.
 
 SEQUENCE postconditions with `depends_on` between them; a failed prerequisite propagates. Do
@@ -398,7 +398,7 @@ respawning it. Use current status before acting on a process.
 
 ## Integrate and verify
 
-`{{cmd "job wait"}} <job>` checks what is mechanical before you read a result:
+`{{cmd "job reap"}} <job>` checks what is mechanical before you read a result:
 
 - every changed path inside the declared write paths and outside the denied ones;
 - a change set that is not empty on a row that writes;
@@ -411,7 +411,7 @@ respawning it. Use current status before acting on a process.
 A rejection sends the work back to the same job. Read `{{cmd "describe job"}} <id>`
 for its feedback and current write paths. Have the worker correct the result, or
 give a fresh worker that job and its brief. File the corrected result and run
-`{{cmd "job wait"}} <id>` again before accepting the work.
+`{{cmd "job reap"}} <id>` again before accepting the work.
 
 A job that verifies is recorded `pass`. A rejection exits 1 naming every violation;
 a result that will not decode exits 2. A holder does not verify its own job, or a

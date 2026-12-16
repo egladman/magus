@@ -448,7 +448,7 @@ func TestVerifyRefusesAnotherLeasesRun(t *testing.T) {
 }
 
 // The holder's own run is its evidence, and so is a run under no lease at all: the
-// orchestrator runs checks unleased, which is the run `job wait --integration` grades.
+// orchestrator runs checks unleased, which is the run `job reap --integration` grades.
 func TestVerifyAcceptsTheHoldersRunAndAnUnleasedOne(t *testing.T) {
 	t.Parallel()
 
