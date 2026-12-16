@@ -499,10 +499,10 @@ after the subcommand word. Last-write-wins, matching kubectl conventions.
 : Env-only: the secret reference shipped harness spells name for the MCP bearer token; the environment secret provider reads it from this variable
 
 **MAGUS_S3_BUCKET**
-: Env-only: the bucket the aws/s3-cache spell stores remote-cache artifacts in
+: Env-only: the bucket the aws/s3/cache spell stores remote-cache artifacts in
 
 **MAGUS_S3_ENDPOINT**
-: Env-only: the S3-compatible endpoint the aws/s3-cache spell talks to (default: https://s3.\<region\>.amazonaws.com)
+: Env-only: the S3-compatible endpoint the aws/s3/cache spell talks to (default: https://s3.\<region\>.amazonaws.com)
 
 ### Set by magus for the processes it spawns, never by hand
 
