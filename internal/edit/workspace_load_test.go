@@ -35,7 +35,7 @@ func (s *LoadRefusalsSuite) TestAMovedImportIsRefusedAtItsLine() {
 	got := LoadRefusals(s.root, moves, []string{"hack/policy/guard.buzz"}, map[string][]byte{"hack/policy/guard.buzz": nil})
 
 	s.Equal([]types.Refusal{{
-		Path: "magusfile.buzz", Line: 2, Column: 1, Rule: LoadRule,
+		Path: "magusfile.buzz", Line: 2, Column: 1, Rule: loadRule,
 		Reason: `import "./hack/policy/guard" reads hack/policy/guard.buzz, which this plan moves to hack/guard.buzz, and nothing else answers it, so the workspace would stop loading: add the splice\replace of this import in magusfile.buzz to the same plan`,
 	}}, got)
 }
