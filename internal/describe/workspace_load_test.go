@@ -7,6 +7,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
+
+	"github.com/egladman/magus/types"
 )
 
 // TestWorkspaceLoadFilesFindsEveryFileTheWorkspaceMustRead is the classification behind
@@ -50,4 +53,60 @@ func TestWorkspaceLoadFilesReadsTheMagusfilesDirectoryForm(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, "spells", "a.buzz"), []byte("export fun a() {}\n"), 0o644))
 
 	assert.Equal(t, []string{"magusfiles/main.buzz", "spells/a.buzz"}, WorkspaceLoadFiles(root))
+}
+
+type WorkspaceLoadSuite struct {
+	suite.Suite
+	root string
+}
+
+func TestWorkspaceLoad(t *testing.T) { suite.Run(t, new(WorkspaceLoadSuite)) }
+
+func (s *WorkspaceLoadSuite) SetupTest() {
+	s.root = s.T().TempDir()
+	s.write("magusfile.buzz", "import \"magus\";\nimport \"./hack/policy/guard\" as agentpolicy;\n")
+	s.write("hack/policy/guard.buzz", "import \"spells/house\" as house;\n")
+	s.write("spells/house/spell.buzz", "export fun brew() > void {}\n")
+}
+
+func (s *WorkspaceLoadSuite) write(rel, body string) {
+	full := filepath.Join(s.root, filepath.FromSlash(rel))
+	s.Require().NoError(os.MkdirAll(filepath.Dir(full), 0o755))
+	s.Require().NoError(os.WriteFile(full, []byte(body), 0o644))
+}
+
+func (s *WorkspaceLoadSuite) TestImportsAfterAMoveNamesTheBrokenImport() {
+	moves := []types.Move{{From: "hack/policy/guard.buzz", To: "hack/guard.buzz"}}
+
+	got := ImportsAfter(s.root, moves, nil, map[string][]byte{"hack/policy/guard.buzz": nil})
+
+	s.Equal([]BrokenImport{{
+		File: "magusfile.buzz", Line: 2, Column: 1, Import: "./hack/policy/guard",
+		Source: "hack/policy/guard.buzz", MovedTo: "hack/guard.buzz",
+	}}, got)
+}
+
+func (s *WorkspaceLoadSuite) TestImportsAfterFollowsAnImportIntoASpell() {
+	got := ImportsAfter(s.root, nil, []string{"spells/house/spell.buzz"}, nil)
+
+	s.Equal([]BrokenImport{{
+		File: "hack/policy/guard.buzz", Line: 1, Column: 1, Import: "spells/house", Source: "spells/house/spell.buzz",
+	}}, got)
+}
+
+func (s *WorkspaceLoadSuite) TestImportsAfterReadsTheEditedImport() {
+	moves := []types.Move{{From: "hack/policy/guard.buzz", To: "hack/guard.buzz"}}
+	edits := map[string][]byte{"magusfile.buzz": []byte("import \"./hack/guard\" as agentpolicy;\n")}
+
+	s.Empty(ImportsAfter(s.root, moves, nil, edits))
+}
+
+func (s *WorkspaceLoadSuite) TestImportsAfterCannotTellForAnUnparsableImporter() {
+	s.write("magusfile.buzz", "import \"./hack/policy/guard\" as agentpolicy;\nfun broken( > void {\n")
+
+	got := ImportsAfter(s.root, nil, []string{"hack/policy/guard.buzz"}, nil)
+
+	s.Require().Len(got, 1)
+	s.Equal("magusfile.buzz", got[0].File)
+	s.Contains(got[0].Reason, "does not parse")
 }
