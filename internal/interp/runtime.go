@@ -810,6 +810,9 @@ func (s *saltedBytecodeStore) Store(sessionKey string, blob []byte) error {
 // report logs and forgets what the store recorded. A fault is a warning,
 // since it costs every later load a compile.
 func (s *saltedBytecodeStore) report(ctx context.Context, path string) {
+	if s == nil {
+		return
+	}
 	s.mu.Lock()
 	misses := s.misses
 	s.misses = nil
@@ -1445,6 +1448,19 @@ type loadedBuzz struct {
 	Choices Choices
 }
 
+// bindHost installs the host bindings when a host registered them, and closes sess
+// when they fail.
+func bindHost(ctx context.Context, sess *buzz.Session, targets map[string]vm.Callable, exports map[string]vm.Value, parseMode bool) error {
+	if buzzHostBindingsFn == nil {
+		return nil
+	}
+	if err := buzzHostBindingsFn(ctx, sess, targets, exports, parseMode); err != nil {
+		_ = sess.Close()
+		return err
+	}
+	return nil
+}
+
 func newWorkspaceSession(ctx context.Context, dir string, read func(string) ([]byte, error), opts ...buzz.Option) (*buzz.Session, error) {
 	prelude, err := preludeOption()
 	if err != nil {
@@ -1522,15 +1538,10 @@ func execBuzzSource(ctx context.Context, src *Source, parseMode bool, opts ...bu
 	// execute; the bindings close over the map reference, so ctx.needs sees the
 	// populated registry by the time any target body runs.
 	exportVals := map[string]vm.Value{}
-	if buzzHostBindingsFn != nil {
-		if err := buzzHostBindingsFn(ctx, buzzSess, targetMap, exportVals, parseMode); err != nil {
-			_ = buzzSess.Close()
-			return nil, err
-		}
+	if err := bindHost(ctx, buzzSess, targetMap, exportVals, parseMode); err != nil {
+		return nil, err
 	}
-	if salted != nil {
-		salted.report(ctx, src.Dir)
-	}
+	salted.report(ctx, src.Dir)
 
 	// Import names across all the project's magusfiles, to catch a target that shadows one.
 	importNames := map[string]string{}

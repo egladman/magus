@@ -24,7 +24,6 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz"
 	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
-	"github.com/egladman/magus/libs/result"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 )
@@ -304,16 +303,12 @@ func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *
 // offerResult declares the module the prelude imports, so a session built before any
 // host bindings are registered still reads.
 func offerResult(sess *buzz.Session) {
-	sess.SetModuleDecls(result.ModulePath, result.Source)
+	std.DeclareResult(sess)
 }
 
 // preludeOption names Result and Diagnostic bare in the session it is given to.
 func preludeOption() (buzz.Option, error) {
-	p, err := result.Prelude()
-	if err != nil {
-		return nil, fmt.Errorf("result prelude: %w", err)
-	}
-	return buzz.WithPrelude(p), nil
+	return std.PreludeOption()
 }
 
 // scriptIncludeDirs adds the workspace root after the script's directory, for

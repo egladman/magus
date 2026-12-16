@@ -15,7 +15,6 @@ import (
 	"github.com/egladman/magus/libs/diagram"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
-	"github.com/egladman/magus/libs/result"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 )
 
@@ -33,11 +32,11 @@ func PlanSVGDir(root, dir string, cfg config.Config) (string, error) {
 
 // drawPlanDiagram paints rec in a session of its own, as Draw needs.
 func drawPlanDiagram(ctx context.Context, rec diagram.Diagram) (string, error) {
-	prelude, err := result.Prelude()
+	prelude, err := bindings.PreludeOption()
 	if err != nil {
 		return "", err
 	}
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithPrelude(prelude))
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), prelude)
 	defer sess.Close()
 	buzzstd.RegisterWithOutput(sess, io.Discard)
 	if err := bindings.RegisterMagusRecordTypes(sess); err != nil {

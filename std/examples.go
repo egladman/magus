@@ -2,6 +2,7 @@ package std
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -11,6 +12,21 @@ import (
 	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
 	"github.com/egladman/magus/libs/result"
 )
+
+// PreludeOption names Result and Diagnostic bare in the session it is given to.
+func PreludeOption() (buzz.Option, error) {
+	p, err := result.Prelude()
+	if err != nil {
+		return nil, fmt.Errorf("result prelude: %w", err)
+	}
+	return buzz.WithPrelude(p), nil
+}
+
+// DeclareResult declares the module the prelude imports, so a session built before
+// any host bindings are registered still reads.
+func DeclareResult(sess *buzz.Session) {
+	sess.SetModuleDecls(result.ModulePath, result.Source)
+}
 
 // importLine matches the import statements an example opens with, so the session
 // built for it declares exactly the modules it names.

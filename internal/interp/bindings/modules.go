@@ -214,6 +214,9 @@ func InstallClient(ctx context.Context, sess *buzz.Session, out io.Writer) error
 	return spell.DeclareMagusTypes(sess, func(member string) bool { return !slices.Contains(clientWithheld, member) })
 }
 
+// PreludeOption is preludeOption for a caller outside this package.
+func PreludeOption() (buzz.Option, error) { return preludeOption() }
+
 // preludeOption names Result and Diagnostic bare in the session it is given to.
 func preludeOption() (buzz.Option, error) {
 	p, err := result.Prelude()
