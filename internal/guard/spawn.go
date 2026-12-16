@@ -459,9 +459,9 @@ func gradeSessionStart(deps Dependencies, env hookRequest) verdict.Judgment {
 	switch {
 	case env.Spawn.Context == "fork":
 		judged.Decision = verdict.Advise
-		judged.Context = "magus workspace: this session start forks the current session, so it runs on the model this session runs on: start a fresh session that names a model to run on another."
+		judged.Context = "magus workspace: this session start forks this session, so it runs on this session's model: start a fresh session naming a model to run on another."
 	case env.DeclaredModel == "":
-		say := "magus workspace: this session start names no model, so it runs on the app's default: pass `model` with `context` set to fresh, or set `context` to fork to run on this session's model."
+		say := "magus workspace: this session start names no model, so it runs on the app's default: pass `model` with context fresh, or context fork to keep this model."
 		if setting.Decision == builtin.Deny {
 			judged.Decision, judged.Reason = verdict.Deny, say
 		} else {

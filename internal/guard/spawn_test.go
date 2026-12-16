@@ -680,8 +680,7 @@ func (s *SpawnShapeSuite) judgeSessionStart(input map[string]any) verdict.Judgme
 func (s *SpawnShapeSuite) TestAFreshSessionStartWithNoModelIsRefused() {
 	for _, input := range []map[string]any{{}, {"context": "fresh"}} {
 		v := s.judgeSessionStart(input)
-		s.Equal(verdict.Deny, v.Decision)
-		s.Equal(string(denyRuleSpawnNamesModel), v.Rule)
+		s.Equal(verdict.Judgment{APIVersion: v.APIVersion, Decision: verdict.Deny, Rule: string(denyRuleSpawnNamesModel), Reason: v.Reason}, v)
 		s.Contains(v.Reason, "names no model")
 		s.Contains(v.Reason, "pass `model`")
 	}
@@ -689,13 +688,13 @@ func (s *SpawnShapeSuite) TestAFreshSessionStartWithNoModelIsRefused() {
 
 func (s *SpawnShapeSuite) TestASessionStartNamingAModelPasses() {
 	v := s.judgeSessionStart(map[string]any{"context": "fresh", "model": "sonnet"})
-	s.Equal(verdict.Defer, v.Decision)
+	s.Equal(verdict.Judgment{APIVersion: v.APIVersion, Decision: verdict.Defer}, v)
 }
 
 func (s *SpawnShapeSuite) TestAForkSessionStartFollowsTheRuling() {
 	v := s.judgeSessionStart(map[string]any{"context": "fork"})
-	s.Equal(verdict.Advise, v.Decision)
-	s.Contains(v.Context, "runs on the model this session runs on")
+	s.Equal(verdict.Judgment{APIVersion: v.APIVersion, Decision: verdict.Advise, Rule: string(denyRuleSpawnNamesModel), Context: v.Context}, v)
+	s.Contains(v.Context, "runs on this session's model")
 }
 
 // spawnRuleProbe is a workspace rule that records what it was asked and answers as told.
