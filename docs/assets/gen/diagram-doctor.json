@@ -2,11 +2,11 @@
   "claims": {
     "calls": 0,
     "flow": 0,
-    "imports": 6
+    "imports": 5
   },
   "diagram": "doctor",
   "findings": [],
   "level": "package",
-  "stamp": "sha256:55a4c03d8f3ff33bb2b6fd05e577bbef4ae9965cfecf7597ab6408348f4fadde",
+  "stamp": "sha256:a9ca93518cec0e5180e8d0a1a589f02369c10e6b23387498ca61a32a442ec743",
   "undrilled": []
 }

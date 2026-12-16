@@ -2,11 +2,11 @@
   "claims": {
     "calls": 0,
     "flow": 0,
-    "imports": 5
+    "imports": 4
   },
   "diagram": "service",
   "findings": [],
   "level": "package",
-  "stamp": "sha256:27c0083d541f978d9d2c550bee3e258ab71ccb278b4dc887f345a3308e67753d",
+  "stamp": "sha256:9c483a24c6604c0846e4cd502a23e06bed7d9426dbb8aefcda4afcd824a03cf2",
   "undrilled": []
 }
