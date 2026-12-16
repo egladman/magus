@@ -11,7 +11,7 @@ import "encoding/yaml";
 import "hack/lint/code-comments-follow-proofread-rules" as rule;
 import "libs/analyzer/support" as support;
 
-final USAGE = "usage: magus buzz hack/dev/prune-comment-baseline.buzz -- [--apply]";
+final USAGE = "usage: magus buzz hack/dev/prune-comment-baseline.buzz -- [--apply] [<path>...]";
 final HELP = "cost: one proofread run per project with a baseline\n{USAGE}";
 
 // lowerText rewrites the proofread baseline rows of an analyzers.yaml as text,
@@ -108,15 +108,77 @@ export fun held(falls: [rule\Fall], b: rule\Baseline) > {str: {str: int}} {
     return acc;
 }
 
+// refusedPath is the first of paths no project owns: one outside the workspace.
+export fun refusedPath(paths: [str]) > str? {
+    foreach (p in paths) {
+        if (p.startsWith("/") or p == ".." or p.startsWith("../") or p.indexOf("/../") != null) {
+            return p;
+        }
+    }
+    return null;
+}
+
+// scopeOf keys the named paths by their workspace form, without a leading "./".
+export fun scopeOf(paths: [str]) > {str: bool} {
+    final scope = mut {<str: bool>};
+    foreach (p in paths) {
+        final key = if (p.startsWith("./")) p.sub(2) else p;
+        scope[key] = true;
+    }
+    return scope;
+}
+
+// onlyFalls keeps the falls of rows keyed by a scoped path. No scope keeps them all.
+export fun onlyFalls(falls: [rule\Fall], scope: {str: bool}) > [rule\Fall] {
+    if (scope.len() == 0) {
+        return falls;
+    }
+    final kept = mut [<rule\Fall>];
+    foreach (f in falls) {
+        if (scope[f.file] != null) {
+            kept.append(f);
+        }
+    }
+    return kept;
+}
+
+// onlyMoves keeps the moves whose old or new path is scoped. No scope keeps them all.
+export fun onlyMoves(moves: {str: str}, scope: {str: bool}) > {str: str} {
+    if (scope.len() == 0) {
+        return moves;
+    }
+    final kept = mut {<str: str>};
+    foreach (gone, to in moves) {
+        if (scope[gone] != null or scope[to] != null) {
+            kept[gone] = to;
+        }
+    }
+    return kept;
+}
+
+// owns reports whether a scoped path belongs to project.
+fun owns(project: str, scope: {str: bool}, projects: [str]) > bool {
+    foreach (p, on in scope) {
+        if (on and rule\owner(p, projects: projects) == project) {
+            return true;
+        }
+    }
+    return false;
+}
+
 export fun main(args: [str]) > void !> any {
     final parsed = flags\parse(args, switches: ["--apply", "--help"], valued: [<str>]);
     if (parsed.values["--help"] != null) {
         std\print(HELP);
         return;
     }
-    if (parsed.unknown.len() > 0 or parsed.positionals.len() > 0) {
-        throw "prune-comment-baseline: unknown {parsed.unknown.join(" ")}{parsed.positionals.join(" ")}\n{USAGE}";
+    if (parsed.unknown.len() > 0) {
+        throw "prune-comment-baseline: unknown {parsed.unknown.join(" ")}\n{USAGE}";
     }
+    if (refusedPath(parsed.positionals) -> outside) {
+        throw "prune-comment-baseline: {outside} is owned by no project: name a path inside the workspace\n{USAGE}";
+    }
+    final scope = scopeOf(parsed.positionals);
     final dry = parsed.values["--apply"] == null;
     std\print(if (dry) "read-only" else "writes analyzers.yaml baseline rows");
     final listed = support\projects();
@@ -145,7 +207,7 @@ export fun main(args: [str]) > void !> any {
     var total = 0;
     foreach (project in support\sorted(projects)) {
         final file = rule\policyFile(project);
-        if (!fs\exists(file)) {
+        if (!fs\exists(file) or (scope.len() > 0 and !owns(project, scope: scope, projects: projects))) {
             continue;
         }
         final text = fs\readFile(file);
@@ -160,24 +222,62 @@ export fun main(args: [str]) > void !> any {
         }
         final onDisk = fun (p: str) > bool => fs\exists(p) catch false;
         final verdict = rule\compare(run.value!, b: b, present: present, exists: onDisk);
-        final falls = verdict.falls;
-        if (falls.len() == 0 and verdict.moves.len() == 0) {
+        final falls = onlyFalls(verdict.falls, scope: scope);
+        final moves = onlyMoves(verdict.moves, scope: scope);
+        if (falls.len() == 0 and moves.len() == 0) {
             continue;
         }
         total += falls.len();
         foreach (f in falls) {
             std\print("{file}: {f.file} {f.rule} {f.want} -> {f.got}");
         }
-        foreach (gone, to in verdict.moves) {
+        foreach (gone, to in moves) {
             std\print("{file}: {gone} -> {to}");
         }
         final prefix = if (project == ".") "" else project + "/";
-        final next = lowerText(rekeyText(text, moves: verdict.moves, prefix: prefix), now: held(falls, b: b), prefix: prefix);
+        final next = lowerText(rekeyText(text, moves: moves, prefix: prefix), now: held(falls, b: b), prefix: prefix);
         if (!dry and next != text) {
             fs\writeFile(file, content: next);
         }
     }
     std\print("{total} proofread baseline counts " + (if (dry) "could fall" else "lowered"));
+}
+
+test "a path outside the workspace is refused by name" {
+    assert\equal(refusedPath(["a.go", "../b.go"]) ?? "", want: "../b.go", message: "an escaping path");
+    assert\equal(refusedPath(["/abs/c.go"]) ?? "", want: "/abs/c.go", message: "an absolute path");
+    assert\equal(refusedPath(["pkg/a.go", "./b.go"]) == null, want: true, message: "paths inside are accepted");
+}
+
+test "scopeOf drops a leading dot slash" {
+    final got = scopeOf(["./a.go", "pkg/b.go"]);
+    assert\equal(got["a.go"] != null and got["pkg/b.go"] != null and got.len() == 2, want: true, message: "workspace form");
+}
+
+test "with paths only their rows fall" {
+    final falls = [rule\Fall{ file = "a.go", rule = "banner", want = 3, got = 1 }, rule\Fall{ file = "b.go", rule = "banner", want = 2, got = 0 }];
+    final kept = onlyFalls(falls, scope: {"a.go": true});
+    assert\equal(kept.len(), want: 1, message: "one row is in scope");
+    assert\equal(kept[0].file, want: "a.go", message: "the named path's row");
+}
+
+test "with paths a move is kept by its old or new path" {
+    final moves = {"old.go": "pkg/new.go", "x.go": "y.go"};
+    assert\equal(onlyMoves(moves, scope: {"old.go": true}).len(), want: 1, message: "by the old path");
+    assert\equal(onlyMoves(moves, scope: {"y.go": true}).len(), want: 1, message: "by the new path");
+    assert\equal(onlyMoves(moves, scope: {"z.go": true}).len(), want: 0, message: "an unrelated path keeps none");
+}
+
+test "with no paths nothing is filtered" {
+    final falls = [rule\Fall{ file = "a.go", rule = "banner", want = 3, got = 1 }];
+    assert\equal(onlyFalls(falls, scope: {<str: bool>}).len(), want: 1, message: "today's behavior");
+    assert\equal(onlyMoves({"old.go": "new.go"}, scope: {<str: bool>}).len(), want: 1, message: "moves stay too");
+}
+
+test "a project owns a scoped path by its deepest root" {
+    final scope = {"libs/p/x.go": true};
+    assert\equal(owns("libs/p", scope: scope, projects: [".", "libs/p"]), want: true, message: "the nested project");
+    assert\equal(owns(".", scope: scope, projects: [".", "libs/p"]), want: false, message: "not the root");
 }
 
 test "a row falls to what its file holds and a rule at zero goes" {

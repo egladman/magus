@@ -354,6 +354,24 @@ func TestJobsMaxClaims(t *testing.T) {
 	}
 }
 
+func TestPathKeyedFilesRefusesAnUnknownKeysValue(t *testing.T) {
+	t.Parallel()
+
+	load := func(yaml string) error {
+		root := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(root, Filename), []byte(yaml), 0o644))
+		cfg, err := LoadWorkspaceOnly(root)
+		require.NoError(t, err)
+		return Validate(cfg)
+	}
+
+	assert.NoError(t, load("jobs:\n  path_keyed_files:\n    - {glob: \"**/baseline.yaml\", keys: file}\n    - {glob: baseline.yaml, keys: workspace}\n"))
+	assert.NoError(t, load(""), "an absent list declares no path-keyed file")
+	assert.ErrorContains(t, load("jobs:\n  path_keyed_files:\n    - {glob: \"**/baseline.yaml\", keys: project}\n"), "path_keyed_files[0].keys")
+	assert.ErrorContains(t, load("jobs:\n  path_keyed_files:\n    - {glob: \"**/baseline.yaml\"}\n"), "path_keyed_files[0].keys")
+	assert.ErrorContains(t, load("jobs:\n  path_keyed_files:\n    - {keys: file}\n"), "path_keyed_files[0].glob")
+}
+
 type SymbolIndexersSuite struct {
 	suite.Suite
 }

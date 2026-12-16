@@ -127,6 +127,29 @@ func claimed(rep job.Result) Observed {
 	return Observed{Changed: rep.ChangedPaths, ChangedKnown: true, TestSelection: goCheckSelection}
 }
 
+func TestReapAcceptsARekeyedRowForAMovedFile(t *testing.T) {
+	row := acceptRow()
+	rep := passingResult()
+	rep.ChangedPaths = append(rep.ChangedPaths, "lint-baseline.yaml")
+	violations := func(seen Observed) string {
+		return strings.Join(VerifyGates(row, rep, passingRun, nil, nil, seen).Violations, "\n")
+	}
+
+	seen := claimed(rep)
+	seen.Rekey = map[string]Rekeying{"lint-baseline.yaml": {Allowed: true}}
+	assert.NotContains(t, violations(seen), "lint-baseline.yaml", "a claimed re-key is inside the rule")
+
+	seen.Rekey = map[string]Rekeying{"lint-baseline.yaml": {Refusal: "keep.go is no row of a moved file"}}
+	assert.Contains(t, violations(seen), "keep.go is no row of a moved file", "a refused one names why")
+
+	rep.ChangedPaths = rep.ChangedPaths[:len(rep.ChangedPaths)-1]
+	landed := claimed(rep)
+	landed.Landed, landed.LandedKnown = []string{"lint-baseline.yaml"}, true
+	assert.Contains(t, violations(landed), "lint-baseline.yaml", "a committed one with no grade stays refused")
+	landed.Rekey = map[string]Rekeying{"lint-baseline.yaml": {Allowed: true}}
+	assert.NotContains(t, violations(landed), "lint-baseline.yaml", "a committed re-key passes")
+}
+
 func postconditionRow() job.Job {
 	return job.Job{
 		ID:    "harness/gated",

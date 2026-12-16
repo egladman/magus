@@ -417,6 +417,9 @@ func gradeEnrolledEdit(ctx context.Context, deps Dependencies, e ownedEdit) writ
 	}
 	g := gradeAgainstOwnLease(me, owners, rel, enter, knock, func() string { return deps.revision(ctx, checkout, "") }, claim)
 	if g.Decision == verdict.Deny {
+		g = gradeRekey(ctx, checkout, me, owners, rel, fields, g)
+	}
+	if g.Decision == verdict.Deny {
 		return g
 	}
 	if denied := gradeDeniedDeclarations(ctx, checkout, me, rel, fields); denied.Decision != "" {
@@ -436,6 +439,40 @@ func gradeEnrolledEdit(ctx context.Context, deps Dependencies, e ownedEdit) writ
 		return g
 	}
 	return compat
+}
+
+// gradeRekey passes a write to a path-keyed file that only re-keys or drops the rows of files
+// the job's own diff moved or deleted. It names those rows when it refuses anything else.
+func gradeRekey(ctx context.Context, checkout string, me jobtypes.Job, owners []jobtypes.Job, rel string, fields writeFields, denied writeGrade) writeGrade {
+	if me.ReadOnly || me.Registered == 0 {
+		return denied
+	}
+	if _, owned, err := findOwner(owners, rel, me.ID); err != nil || owned {
+		return denied
+	}
+	if _, held, err := declarationCovering(jobs.WholeFileDenies(me.Paths.Deny, rel), rel); err != nil || held {
+		return denied
+	}
+	cfg, err := config.LoadWorkspaceOnly(checkout)
+	cfg, err = skipUnknownKeys(ctx, cfg, err)
+	if err != nil {
+		denied.Reason += fmt.Sprintf("\nmagus.yaml could not be read, so no path-keyed file is known (jobs.path_keyed_files): %v", err)
+		return denied
+	}
+	keyed := jobs.PathKeyed(cfg.Jobs.PathKeyedFiles)
+	if _, ok := keyed.Match(rel); !ok {
+		return denied
+	}
+	after, ok := resolvedWriteContent(filepath.Join(checkout, filepath.FromSlash(rel)), fields)
+	if !ok {
+		return denied
+	}
+	r := jobs.RekeyChange(ctx, checkout, me, keyed, rel, after)
+	if r.Allowed {
+		return writeGrade{}
+	}
+	denied.Reason += fmt.Sprintf("\nA job may change one thing in a path-keyed file (jobs.path_keyed_files), and this write does not: %s.", r.Refusal)
+	return denied
 }
 
 // gradeUnattributedEdit grades a placed write no live lease is acting under.
