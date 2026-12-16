@@ -11,7 +11,7 @@ export fun inputsOutputsDiagram() > result\Result::<diagram\Diagram> {
         if (dataTypes.error -> failed) { return result\Result::<diagram\Diagram>{ error = failed }; }
         // NestedDirs narrows a snapshot here, never the key.
         final cache = magus\graph().dir("internal/cache");
-        final audit = magus\graph().dir("internal/audit");
+        final audit = magus\graph().dir("internal/file/snapshot");
         // types/workspace.go: a nested project owns its files.
         final claims = magus\graph().dir("types");
         // The declarations are lines a person writes in a magusfile; the tool probe runs in the
@@ -47,7 +47,7 @@ export fun inputsOutputsDiagram() > result\Result::<diagram\Diagram> {
             .zone("the cache", dirs: [cache, claims])
             .legend(diagram\Look.focal, label: "what a hit is keyed on")
             .scope(magus\graph().dirs("internal/cache/**", opts: magus\DirsOptions{ language = "go" }))
-            .scope(magus\graph().dirs("internal/audit/**", opts: magus\DirsOptions{ language = "go" }))
+            .scope(magus\graph().dirs("internal/file/snapshot/**", opts: magus\DirsOptions{ language = "go" }))
             .scope(magus\graph().dirs("types/**", opts: magus\DirsOptions{ language = "go" }))
             .except([magus\graph().dir("internal/cache/reflink")],
                 why: "copies files in and out of the store; it reads no glob and keys nothing")

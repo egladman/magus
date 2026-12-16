@@ -1,4 +1,4 @@
-package audit
+package snapshot
 
 import (
 	"context"
@@ -120,7 +120,7 @@ func TestFinishWarnsOnDescendantWrite(t *testing.T) {
 	ctx = types.WithActiveDispatch(ctx, onlyParent)
 
 	a := Begin(ctx, parent, true)
-	require.NotNil(t, a, "Begin returned nil; expected an audit")
+	require.NotNil(t, a, "Begin returned nil; expected a snapshot")
 
 	// Simulate a spell on parent reformatting a file inside the child.
 	writeFile(t, filepath.Join(childDir, "guide.md"), "# new", t2)
@@ -282,7 +282,7 @@ func BenchmarkBeginReadOnly(b *testing.B) {
 	}
 }
 
-// BenchmarkSnapshotAndDiff measures the audit-active path for a realistic
+// BenchmarkSnapshotAndDiff measures the snapshot-active path for a realistic
 // descendant tree: 200 files across nested directories. Mutates one file
 // per iteration so the diff produces a result.
 func BenchmarkSnapshotAndDiff(b *testing.B) {
@@ -344,7 +344,7 @@ func TestMarkedMidRunIsNotAViolation(t *testing.T) {
 
 	// Begin BEFORE the child is known to be dispatching: the real ordering.
 	a := Begin(ctx, parent, true)
-	require.NotNil(t, a, "Begin returned nil; expected an audit")
+	require.NotNil(t, a, "Begin returned nil; expected a snapshot")
 
 	// The child runs its own target mid-body and writes its own output.
 	dispatch.Mark("api/docs")
@@ -433,9 +433,9 @@ func TestFinishCatchesAReplacementThatKeepsMtimeAndSize(t *testing.T) {
 	assert.Contains(t, err.Error(), "modified=[gen/gate.go]")
 }
 
-// auditTree lays out api with descendants api/<name>, each holding src/guide.md, and
+// snapshotTree lays out api with descendants api/<name>, each holding one source file, and
 // returns api and a context whose workspace holds every project.
-func auditTree(t *testing.T, names ...string) (*types.Project, context.Context) {
+func snapshotTree(t *testing.T, names ...string) (*types.Project, context.Context) {
 	t.Helper()
 	parent := &types.Project{Path: "api", Dir: filepath.Join(t.TempDir(), "api")}
 	projects := []*types.Project{parent}
@@ -467,7 +467,7 @@ func chmodUnreadable(t *testing.T, dir string) {
 // Ctrl-C landed after the target wrote into a descendant. The re-walk stopped at the
 // cancellation, so the write went unseen and every file it never reached read as removed.
 func TestFinishJudgesAWriteMadeBeforeACancellation(t *testing.T) {
-	parent, wsCtx := auditTree(t, "docs")
+	parent, wsCtx := snapshotTree(t, "docs")
 	a := Begin(wsCtx, parent, true)
 	require.NotNil(t, a)
 	writeFile(t, filepath.Join(parent.Dir, "docs", "src", "gen.md"), "# gen", time.Unix(1_700_000_100, 0))
@@ -481,7 +481,7 @@ func TestFinishJudgesAWriteMadeBeforeACancellation(t *testing.T) {
 }
 
 func TestFinishPassesACancelledTargetThatWroteNothing(t *testing.T) {
-	parent, wsCtx := auditTree(t, "docs")
+	parent, wsCtx := snapshotTree(t, "docs")
 	a := Begin(wsCtx, parent, true)
 	require.NotNil(t, a)
 
@@ -493,7 +493,7 @@ func TestFinishPassesACancelledTargetThatWroteNothing(t *testing.T) {
 // A directory that turns unlistable during the run is reported itself, its files are not
 // read as removed, and the walk goes on to its siblings and to the other descendants.
 func TestFinishReportsADirectoryThatTurnedUnreadable(t *testing.T) {
-	parent, ctx := auditTree(t, "docs", "web")
+	parent, ctx := snapshotTree(t, "docs", "web")
 	a := Begin(ctx, parent, true)
 	require.NotNil(t, a)
 	chmodUnreadable(t, filepath.Join(parent.Dir, "docs", "src"))
@@ -510,11 +510,11 @@ func TestFinishReportsADirectoryThatTurnedUnreadable(t *testing.T) {
 }
 
 // A directory already unlistable when the window opens is part of the snapshot, so the
-// audit still runs and the same unreadable directory at the end is no change.
+// snapshot still runs and the same unreadable directory at the end is no change.
 func TestBeginRecordsAnUnreadableDirectory(t *testing.T) {
-	parent, ctx := auditTree(t, "docs")
+	parent, ctx := snapshotTree(t, "docs")
 	chmodUnreadable(t, filepath.Join(parent.Dir, "docs", "src"))
 	a := Begin(ctx, parent, true)
-	require.NotNil(t, a, "an unreadable directory does not skip the audit")
+	require.NotNil(t, a, "an unreadable directory does not skip the snapshot")
 	assert.NoError(t, a.Finish(ctx, "lint"))
 }

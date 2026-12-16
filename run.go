@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/bmatcuk/doublestar/v4"
-	"github.com/egladman/magus/internal/audit"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/ci/annotate"
 	"github.com/egladman/magus/internal/ci/forecast"
@@ -28,6 +27,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/describe"
 	"github.com/egladman/magus/internal/file/diff"
+	"github.com/egladman/magus/internal/file/snapshot"
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/handler/mcp/origin"
 	"github.com/egladman/magus/internal/hint"
@@ -2966,7 +2966,7 @@ func (m *Magus) executeStages(ctx context.Context, stages []stage, scopeLabel st
 	cacheOpts = append(cacheOpts, diagnosticCaptureOption(ctx))
 	// runTarget opens the descendant audit around a step's body, which a hit never runs.
 	cacheOpts = append(cacheOpts, cache.AuditReplay(func(ctx context.Context, s cache.Step, written []string) error {
-		return audit.Replayed(ctx, m.Get(s.ProjectPath), s.Target, written, types.HasCharm(ctx, types.CharmReadWrite))
+		return snapshot.Replayed(ctx, m.Get(s.ProjectPath), s.Target, written, types.HasCharm(ctx, types.CharmReadWrite))
 	}))
 	if m.cache == nil {
 		return fmt.Errorf("magus: workspace was constructed with Inspect, use Open to enable Run")
@@ -3442,7 +3442,7 @@ func (m *Magus) runTarget(ctx context.Context, p *types.Project, name string) er
 	if err := p.CheckNeedsReady(ctx, name, project.DefaultSpellRegistry().All()); err != nil {
 		return err
 	}
-	a := audit.Begin(ctx, p, types.HasCharm(ctx, types.CharmReadWrite))
+	a := snapshot.Begin(ctx, p, types.HasCharm(ctx, types.CharmReadWrite))
 	// A magusfile target whose body is provably only these calls runs them directly:
 	// evaluating the file and its imports to make them costs more than a warm install
 	// (docs/magusfile.buzz: ~35ms idle, ~230ms beside three installs starting).

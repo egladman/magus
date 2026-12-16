@@ -1,4 +1,4 @@
-package audit
+package snapshot
 
 import (
 	"context"
@@ -37,7 +37,7 @@ func (s fileState) changed(cur fileState) bool {
 	return s.modTimeNs != cur.modTimeNs || s.size != cur.size || s.ino != cur.ino || s.unreadable != cur.unreadable
 }
 
-type snapshot map[string]fileState
+type tree map[string]fileState
 
 // changeKind classifies a per-file diff result.
 type changeKind uint8
@@ -71,7 +71,7 @@ type Audit struct {
 	project *types.Project
 	descs   []descendant
 	roots   []descendant
-	snap    snapshot
+	snap    tree
 }
 
 type descendant struct {
@@ -96,7 +96,7 @@ func Begin(ctx context.Context, p *types.Project, write bool) *Audit {
 	roots := topmostRoots(descs)
 	snap, err := take(ctx, roots)
 	if err != nil {
-		slog.With(attr.Component("magus")).WarnContext(ctx, "audit snapshot failed",
+		slog.With(attr.Component("magus")).WarnContext(ctx, "snapshot failed",
 			slog.String("project", p.Path),
 			slog.Any("err", err))
 		return nil
@@ -275,8 +275,8 @@ func isMetaDir(name []byte) bool {
 // skipped wholesale; symlinks are not followed. Missing roots are tolerated. roots
 // must already be deduped against nesting via topmostRoots so each file is walked
 // exactly once. Like diff, it fails only on ctx.
-func take(ctx context.Context, roots []descendant) (snapshot, error) {
-	snap := make(snapshot, 256)
+func take(ctx context.Context, roots []descendant) (tree, error) {
+	snap := make(tree, 256)
 	for _, d := range roots {
 		err := walkFiles(ctx, d.dir, func(buf []byte, st fileState) {
 			// Map insertion requires a stable key; copy buf into a new string.
@@ -295,7 +295,7 @@ func take(ctx context.Context, roots []descendant) (snapshot, error) {
 // A directory that turned unreadable since pre is a change of its own, and the files pre
 // holds beneath it count as seen: the walk cannot tell what happened to them, and reading
 // them as removed blamed the target for deleting what it may only have hidden.
-func diff(ctx context.Context, pre snapshot, roots []descendant) ([]change, error) {
+func diff(ctx context.Context, pre tree, roots []descendant) ([]change, error) {
 	var out []change
 	for _, d := range roots {
 		err := walkFiles(ctx, d.dir, func(buf []byte, st fileState) {
@@ -331,7 +331,7 @@ func diff(ctx context.Context, pre snapshot, roots []descendant) ([]change, erro
 }
 
 // markSeenUnder marks every entry of pre beneath dir as seen.
-func markSeenUnder(pre snapshot, dir string) {
+func markSeenUnder(pre tree, dir string) {
 	prefix := dir + string(filepath.Separator)
 	for path, st := range pre {
 		if strings.HasPrefix(path, prefix) {

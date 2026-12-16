@@ -121,7 +121,6 @@ proofread:
     src/apps/graph/diagrams/main.ts: {code-comment-budget: 5, code-comment-sentence: 6}
     src/apps/graph/diagrams/view-dom.test.ts: {code-comment-sentence: 1}
     src/apps/graph/diagrams/view.ts: {code-comment-budget: 1, code-comment-sentence: 2}
-    src/apps/graph/diagrams/wasm-real.test.ts: {code-comment-sentence: 1, comment-caps: 1}
     src/apps/graph/diagrams/wasm.ts: {code-comment-sentence: 2}
     src/apps/graph/duration.ts: {code-comment-budget: 1, code-comment-sentence: 3}
     src/apps/graph/flow.ts: {code-comment-sentence: 2}
@@ -320,7 +319,7 @@ proofread:
     src/ui/menu-toggle-dom.test.ts: {code-comment-sentence: 1}
     src/ui/menu-toggle.ts: {code-comment-sentence: 1}
     src/ui/menu.ts: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
-    src/ui/ref-drawer.ts: {banner: 3, code-comment-budget: 18, code-comment-sentence: 21, comment-caps: 23, comment-first-person: 3, comment-history: 2}
+    src/ui/ref-drawer.ts: {banner: 3, code-comment-budget: 17, code-comment-sentence: 19, comment-caps: 21, comment-first-person: 2, comment-history: 2}
     src/ui/signin-dom.test.ts: {code-comment-budget: 8, code-comment-sentence: 8, comment-caps: 5}
     src/ui/signin.ts: {banner: 2, code-comment-budget: 11, code-comment-sentence: 19, comment-caps: 23, comment-history: 1}
     src/ui/status.ts: {code-comment-sentence: 1}

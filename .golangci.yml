@@ -803,7 +803,7 @@ linters:
         linters: [testpairing]
       - path: ^cmd/magus/bootstrap_exec_unix\.go$
         linters: [testpairing]
-      - path: ^internal/audit/inode_unix\.go$
+      - path: ^internal/file/snapshot/inode_unix\.go$
         linters: [testpairing]
       - path: ^internal/file/identity_unix\.go$
         linters: [testpairing]

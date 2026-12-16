@@ -1,6 +1,6 @@
 //go:build !linux || 386 || arm || mips || mipsle
 
-package audit
+package snapshot
 
 import (
 	"os"
