@@ -173,7 +173,7 @@ func (s *unprobedHarnessSuite) TestAnUnprobedHarnessDoesNotFailTheInstall() {
 
 	var out bytes.Buffer
 	s.Require().NoError(WriteHarnessVerificationText(&out, result))
-	s.Equal("unprobed x harness: harness.yaml (the wired command did not finish within 10s)\n" +
+	s.Equal("unprobed x harness: harness.yaml (the wired command did not finish within 10s)\n"+
 		"unprobed x: not failing the build (the wired command did not finish within 10s); probe again with `magus agent harness verify --id x`\n", out.String())
 }
 

@@ -21,12 +21,12 @@ unless this call runs inside it, a live job's checkout is that directory, or it 
 uncommitted work or commits on no branch. An adopted checkout is never removed.
 Removal runs in four places, all through `endCheckout` in `internal/jobs/end.go`:
 
-| path                                       | entry                                  | rows revisited      |
-| ------------------------------------------ | -------------------------------------- | ------------------- |
+| path                                        | entry                                    | rows revisited      |
+| ------------------------------------------- | ---------------------------------------- | ------------------- |
 | `magus job exit` with a result that ends it | `jobs.EndCheckouts(..., onlyNamed=true)` | the named job only  |
 | `magus job exit` without a result (abandon) | `jobs.EndCheckouts(..., onlyNamed=true)` | the named jobs only |
-| `magus job wait`, `job prune`, the sweep    | `Store.EndCheckouts`                   | every ended row     |
-| deleting a row (`job rm`, retention)        | the store's `StageDelete` hook         | the deleted row     |
+| `magus job wait`, `job prune`, the sweep    | `Store.EndCheckouts`                     | every ended row     |
+| deleting a row (`job rm`, retention)        | the store's `StageDelete` hook           | the deleted row     |
 
 On 2026-12-15 several jobs were forked into one landing checkout: the first made it and
 the rest adopted it. Ending the maker kept the checkout while an adopter was live, but
@@ -40,16 +40,16 @@ for a delay.
 
 ## Decision
 
-| behavior                                                                                                                                                                              | enforcement                                                                    | State |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----- |
-| Every live job whose checkout is a directory holds it, made or adopted. A checkout a fork made is removed only when no live job names it.                                            | `endCheckout` in `internal/jobs/end.go`                                        | done  |
-| Ending a job through a named path also revisits an ended maker whose checkout that job used, so the last holder's end removes it.                                                     | `usedByAny`, `TestSharedCheckout/TestTheMakerEndingFirstKeepsItUntilTheAdopterEnds` | done  |
-| A skipped removal names the job still using the checkout: `job adopter (declared) still uses it; it is removed once no live job does`.                                              | `TestEndCheckoutsKeepsACheckoutALiveJobIsHeldIn`                               | done  |
-| An adopter that ends before the maker records that the maker's fork made it and that magus removes it once no live job uses it.                                                       | `TestSharedCheckout/TestTheAdopterEndingFirstKeepsItUntilTheMakerEnds`         | done  |
-| A directory has one maker: a fork into a directory that stands adopts it.                                                                                                              | `ForkWorktree`, `TestSharedCheckout/TestAForkIntoAMadeCheckoutAdoptsIt`        | done  |
-| Removal still never loses work: uncommitted paths or commits on no branch keep the checkout, with the reason recorded in `Kept`.                                                      | `removeWorktree`, `TestSharedCheckout/TestADirtyCheckoutStaysWithItsReasonAfterTheLastJobEnds` | done  |
-| An adopted checkout that no fork made is never removed.                                                                                                                                | `TestEndCheckoutsNeverRemovesACheckoutTheForkDidNotMake`                       | done  |
-| No row field and no workspace config key was added.                                                                                                                                    | `job.Worktree`, `internal/config/config.go` unchanged                          | done  |
+| behavior                                                                                                                                  | enforcement                                                                                    | State |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----- |
+| Every live job whose checkout is a directory holds it, made or adopted. A checkout a fork made is removed only when no live job names it. | `endCheckout` in `internal/jobs/end.go`                                                        | done  |
+| Ending a job through a named path also revisits an ended maker whose checkout that job used, so the last holder's end removes it.         | `usedByAny`, `TestSharedCheckout/TestTheMakerEndingFirstKeepsItUntilTheAdopterEnds`            | done  |
+| A skipped removal names the job still using the checkout: `job adopter (declared) still uses it; it is removed once no live job does`.    | `TestEndCheckoutsKeepsACheckoutALiveJobIsHeldIn`                                               | done  |
+| An adopter that ends before the maker records that the maker's fork made it and that magus removes it once no live job uses it.           | `TestSharedCheckout/TestTheAdopterEndingFirstKeepsItUntilTheMakerEnds`                         | done  |
+| A directory has one maker: a fork into a directory that stands adopts it.                                                                 | `ForkWorktree`, `TestSharedCheckout/TestAForkIntoAMadeCheckoutAdoptsIt`                        | done  |
+| Removal still never loses work: uncommitted paths or commits on no branch keep the checkout, with the reason recorded in `Kept`.          | `removeWorktree`, `TestSharedCheckout/TestADirtyCheckoutStaysWithItsReasonAfterTheLastJobEnds` | done  |
+| An adopted checkout that no fork made is never removed.                                                                                   | `TestEndCheckoutsNeverRemovesACheckoutTheForkDidNotMake`                                       | done  |
+| No row field and no workspace config key was added.                                                                                       | `job.Worktree`, `internal/config/config.go` unchanged                                          | done  |
 
 Ownership survives the maker's row: deleting a maker row whose checkout stays is refused
 (`StageDelete` in `internal/jobs/store.go`), so the holder relation never outlives its record.

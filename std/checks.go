@@ -56,6 +56,7 @@ func MoveSourceFromContext(ctx context.Context) (string, bool) {
 	source, ok := ctx.Value(moveSourceKey{}).(string)
 	return source, ok && source != ""
 }
+
 type namespaceEditKey struct{}
 
 // gradedPath is path as the edit judge is handed it, every symlink resolved. A rename,

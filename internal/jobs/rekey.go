@@ -160,7 +160,9 @@ func judgeRekey(prefix, before, after string, fates fateOf) Rekeying {
 		case !strings.HasPrefix(f.To, prefix):
 			return refuse("it changes the row for %s, which moved out of this file's keys to %s", l.key, f.To)
 		}
-		i := slices.IndexFunc(added, func(a rekeyLine) bool { return a.isRow && a.section == l.section && a.shape == l.shape && a.key == f.To })
+		i := slices.IndexFunc(added, func(a rekeyLine) bool {
+			return a.isRow && a.section == l.section && a.shape == l.shape && a.key == f.To
+		})
 		if i < 0 {
 			return refuse("it changes the row for %s to something other than the same row keyed %s", l.key, f.To)
 		}
