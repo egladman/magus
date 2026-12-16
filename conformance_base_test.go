@@ -50,7 +50,40 @@ func (s *ConformanceBaseSuite) SetupTest() {
 	}}
 }
 
+// b's test file does not type-check: the index still builds, b's files read as unknown
+// naming the error, and a's symbols answer.
+func (s *ConformanceBaseSuite) TestATypeErrorInATestFileLeavesItsPackageUnmeasured() {
+	tree := s.T().TempDir()
+	for rel, content := range map[string]string{
+		"go.mod":      "module example.com/m\n\ngo 1.22\n",
+		"a/a.go":      "package a\n\nfunc A() int { return 1 }\n",
+		"b/b.go":      "package b\n\nfunc B() int { return 2 }\n",
+		"b/b_test.go": "package b\n\nvar _ int = missing\n",
+	} {
+		path := filepath.Join(tree, filepath.FromSlash(rel))
+		s.Require().NoError(os.MkdirAll(filepath.Dir(path), 0o755))
+		s.Require().NoError(os.WriteFile(path, []byte(content), 0o644))
+	}
+	b := baseIndex{project: ".", language: "go", op: "scip", ix: &goindex.Indexer{Dir: tree}}
+	parsed, unmeasured, err := indexBase(s.T().Context(), tree, filepath.Join(s.T().TempDir(), "scip.pack"), b)
+	s.Require().NoError(err)
+
+	files := map[string]string{}
+	for _, u := range unmeasured {
+		files[u.File] = u.Reason
+	}
+	s.Len(files, 2)
+	s.Contains(files["b/b_test.go"], "b/b_test.go:3:13: undefined: missing")
+	s.Contains(files, "b/b.go")
+	keys := map[string]bool{}
+	for _, ks := range parsed {
+		keys[ks.Key] = true
+	}
+	s.True(keys["gomod example.com/m `example.com/m/a`/A()."], "a's symbols answer")
+}
+
 func (s *ConformanceBaseSuite) TestAFileOfAnExternalLanguageIsUnmeasured() {
+
 	lang, ok := s.plan.unmeasured("console/src/app.ts")
 	s.True(ok)
 	s.Equal("typescript", lang)

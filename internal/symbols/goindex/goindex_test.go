@@ -332,8 +332,18 @@ func (s *goindexSuite) TestRemovedSymbolReindexesItsUsers() {
 	s.Require().NoError(err)
 	s.Equal(symbols.UpdateResult{
 		Indexed: []string{"example.com/m/a"}, Dependents: []string{"example.com/m/b"}, Kept: 1,
-		Gaps: []string{"b/b.go:9:55: undefined: a.Old"},
+		Gaps:       []string{"b/b.go:9:55: undefined: a.Old"},
+		Incomplete: []symbols.IncompleteUnit{brokenB()},
 	}, res, "c, which never used Old, is kept rather than re-indexed")
+}
+
+// brokenB is b once a.Old is gone: both its files are stored, its call to Old unresolved.
+func brokenB() symbols.IncompleteUnit {
+	return symbols.IncompleteUnit{
+		Unit:  "example.com/m/b",
+		Paths: []string{"b/b.go", "b/b_test.go"},
+		Gaps:  []string{"b/b.go:9:55: undefined: a.Old"},
+	}
 }
 
 func (s *goindexSuite) TestEditToAnExcludedFileMovesItsUnit() {
@@ -411,6 +421,7 @@ func (s *goindexSuite) TestAnotherTreesPackUpdatesToTheColdIndex() {
 		Indexed:    []string{"example.com/m/a", "example.com/m/c"},
 		Dependents: []string{"example.com/m/b"},
 		Gaps:       []string{"b/b.go:9:55: undefined: a.Old"},
+		Incomplete: []symbols.IncompleteUnit{brokenB()},
 	}, res)
 
 	s.Equal(s.read(cold), s.read(seeded))

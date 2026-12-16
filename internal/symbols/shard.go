@@ -407,6 +407,24 @@ type UpdateResult struct {
 	Kept       int
 	Rebuilt    bool
 	Gaps       []string
+	// Incomplete is each unit stored incomplete. Its gaps are in Gaps too.
+	Incomplete []IncompleteUnit
+}
+
+// IncompleteUnit is a unit the pack holds incomplete: Paths are its documents, whose
+// references may lack an occurrence, and Gaps say why.
+type IncompleteUnit struct {
+	Unit  string
+	Paths []string
+	Gaps  []string
+}
+
+func incompleteUnit(s Shard) IncompleteUnit {
+	iu := IncompleteUnit{Unit: s.Unit, Gaps: s.Gaps}
+	for _, d := range s.Documents {
+		iu.Paths = append(iu.Paths, d.Path)
+	}
+	return iu
 }
 
 // UpdatePack brings the pack up to date with ix. It indexes each new, moved or
@@ -617,6 +635,9 @@ func writeUpdated(path, version string, old *packFile, units []Unit, fresh map[s
 		if s, ok := fresh[u.ID]; ok {
 			enc, err = encodeShard(s)
 			gaps, incomplete = s.Gaps, s.Incomplete
+			if incomplete {
+				res.Incomplete = append(res.Incomplete, incompleteUnit(s))
+			}
 		} else {
 			e, _ := old.Entry(u.ID)
 			enc, err = old.raw(e)
