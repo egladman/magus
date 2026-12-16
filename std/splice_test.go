@@ -280,8 +280,9 @@ func (s *SpliceModuleSuite) importing() {
 }
 
 func (s *SpliceModuleSuite) brokenHouse(taken string) types.Refusal {
-	return types.Refusal{Path: "magusfile.buzz", Line: 1, Column: 1, Rule: "workspace-load", Reason: `import "spells/house" reads spells/house.buzz, which this plan ` +
-		taken + `, and nothing else answers it, so the workspace would stop loading: add the splice\replace of this import in magusfile.buzz to the same plan`}
+	return types.Refusal{Path: "magusfile.buzz", Line: 1, Column: 1, Rule: "workspace-load", Reason: fmt.Sprintf(
+		`import "spells/house" reads spells/house.buzz, which this plan %s, and nothing else answers it, so the workspace would stop loading: add the splice\replace of this import in magusfile.buzz to the same plan`,
+		taken)}
 }
 
 // A worker moved a spell before editing the magusfile that imports it,

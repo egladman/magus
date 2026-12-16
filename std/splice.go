@@ -454,8 +454,12 @@ func brokenLoads(run editRun, written map[string][]byte) []types.Refusal {
 			removes = append(removes, rel)
 		}
 	}
-	var out []types.Refusal
-	for _, b := range describe.ImportsAfter(run.root, run.plan.Moves(), removes, written) {
+	broken := describe.ImportsAfter(run.root, run.plan.Moves(), removes, written)
+	if len(broken) == 0 {
+		return nil
+	}
+	out := make([]types.Refusal, 0, len(broken))
+	for _, b := range broken {
 		out = append(out, loadRefusal(b))
 	}
 	return out

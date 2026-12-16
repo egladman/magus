@@ -349,7 +349,7 @@ func (t plannedTree) existedBefore(rel string) bool {
 // directories a plan writes into included.
 func (t plannedTree) entries() []loadEntry {
 	dirs := loadDirs(t.root)
-	added := []string{}
+	added := make([]string, 0, len(t.written)+len(t.movedFrom))
 	for rel := range t.written {
 		added = append(added, rel)
 	}
