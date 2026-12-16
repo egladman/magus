@@ -432,7 +432,7 @@ func TestVerifyGatesReportsTheSymbolDeltaAndGradesNothingOnIt(t *testing.T) {
 	assert.Equal(t, wantWith, with, "the delta changes no verdict or violation")
 }
 
-// landedSuite pins job wait's grade of what a row's branch committed.
+// landedSuite pins job reap's grade of what a row's branch committed.
 type landedSuite struct {
 	suite.Suite
 	repo *testkit.Repo

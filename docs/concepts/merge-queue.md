@@ -772,7 +772,7 @@ file settles when every one of these holds:
 - a project's `merge_low_risk` covers it, and a diff driver places its declarations;
 - each side of the merge carries the work of a job that writes the file (the revision
   its checkout has checked out, or a branch named after the job);
-- every such job is recorded `pass` by `magus job wait`;
+- every such job is recorded `pass` by `magus job reap`;
 - each job writes the file by declaration claims only, and no claim of one side names
   a declaration a claim of the other side names.
 

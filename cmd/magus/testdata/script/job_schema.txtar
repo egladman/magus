@@ -21,10 +21,10 @@ exec magus job exit --schema -o name
 stdout '^changed_paths$'
 ! stdout '"type"'
 
-exec magus job wait --schema -o template='{{range $k, $v := .properties}}{{$k}} {{end}}'
+exec magus job reap --schema -o template='{{range $k, $v := .properties}}{{$k}} {{end}}'
 stdout 'changed_paths'
 ! stdout '"description"'
 
-exec magus job wait --schema -o name
+exec magus job reap --schema -o name
 stdout '^changed_paths$'
 ! stdout '"type"'

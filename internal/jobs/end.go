@@ -222,7 +222,7 @@ func refuseLiveDescendants(ctx context.Context, rows []job.Job, id string, resul
 	}
 	if result {
 		return fmt.Errorf("jobs: %s's result is refused: %d job(s) below it are still working: %s: collect each with `%s` or end it with `%s`, then file the result",
-			id, len(descs), joinDescendants(descs), hint.JobWait.With("<id>"), hint.JobExit.With("<id>"))
+			id, len(descs), joinDescendants(descs), hint.JobReap.With("<id>"), hint.JobExit.With("<id>"))
 	}
 	return unnamedError(id, descs)
 }
@@ -510,7 +510,7 @@ func (s *Store) releaseEnded(rows []job.Job) {
 // why it stays: this call runs in it, a live job uses it, or it holds work.
 func endCheckout(ctx context.Context, rows []job.Job, here string, row job.Job, wt job.Worktree, written WrittenPaths) string {
 	if here != "" && within(here, wt.Root) {
-		return fmt.Sprintf("this call runs in it; `%s` from another checkout removes it", hint.JobWait.With(row.ID))
+		return fmt.Sprintf("this call runs in it; `%s` from another checkout removes it", hint.JobReap.With(row.ID))
 	}
 	for _, other := range rows {
 		if other.State.Live() && samePath(heldCheckout(other), wt.Root) {

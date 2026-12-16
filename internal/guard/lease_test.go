@@ -1260,9 +1260,9 @@ func TestRowJudgeHoldersSkipAnExitedRow(t *testing.T) {
 	assert.Equal(t, []string{"running"}, ids)
 }
 
-// TestHeldDenialKnocksOnTheHoldersTreeRoot: `magus job wait` is refused a caller outside
-// the holder's tree, so a held output names the root of the holder's tree and files one
-// attention row for it; a holder below the caller is one it waits on, and nothing is filed.
+// TestHeldDenialKnocksOnTheHoldersTreeRoot: `magus job reap` is refused a caller outside
+// the holder's tree. A held output names that tree's root and files one attention row for
+// it. A holder below the caller is one it reaps, and nothing is filed.
 func TestHeldDenialKnocksOnTheHoldersTreeRoot(t *testing.T) {
 	orch := jobtypes.Job{ID: "orch", Agent: jobtypes.Instructed("plan"), ReadOnly: true, State: jobtypes.StateRunning, Registered: 1}
 	holder := jobtypes.Job{ID: "mover", Parent: "orch", Agent: jobtypes.Instructed("c"), Paths: jobtypes.Paths{Write: []string{"coverage/**"}}, State: jobtypes.StateRunning, Registered: 1}
@@ -1274,7 +1274,7 @@ func TestHeldDenialKnocksOnTheHoldersTreeRoot(t *testing.T) {
 
 	d := heldDenial(v, me, knockHolder(ctx, deps, me, holder, v.held))
 	assert.Contains(t, d.Say, "magus filed an attention row for orch, the root of lease mover's job tree")
-	assert.NotContains(t, d.Say, "job wait")
+	assert.NotContains(t, d.Say, "job reap")
 	queue := heldAttention(t, root)
 	require.Len(t, queue, 1)
 	assert.Equal(t, "orch", queue[0].Lease)
@@ -1282,7 +1282,7 @@ func TestHeldDenialKnocksOnTheHoldersTreeRoot(t *testing.T) {
 
 	v.holder = child
 	d = heldDenial(v, me, knockHolder(ctx, deps, me, child, v.held))
-	assert.Contains(t, d.Say, hint.JobWait.With("child"))
+	assert.Contains(t, d.Say, hint.JobReap.With("child"))
 	assert.Len(t, heldAttention(t, root), 1)
 }
 
@@ -2929,7 +2929,7 @@ func TestDenyLeaseScopedRebind(t *testing.T) {
 		"magus -s job exec harness/other":                            "take the lease on another job",
 		"magus --root /tmp/x job exec harness/other":                 "take the lease on another job",
 		"magus job exec -o json harness/other":                       "take the lease on another job",
-		"magus job wait harness/other":                               "verify a job",
+		"magus job reap harness/other":                               "verify a job",
 		"magus job fork":                                             "declare a job",
 		"client op=clear":                                            "drop every job",
 		"client op=unread":                                           "cannot read",
@@ -3073,7 +3073,7 @@ func TestDenyLeaseScopedRebindHandsAChildToTheStore(t *testing.T) {
 		fmt.Sprintf(`magus job fork --stdin <<'EOF'
 {"api_version": %q, "id": "%s/research", "parent": "%s", "read_only": true}
 EOF`, string(jobtypes.APIVersion), me.ID, me.ID),
-		fmt.Sprintf("magus job wait %s/scout", me.ID),
+		fmt.Sprintf("magus job reap %s/scout", me.ID),
 		fmt.Sprintf("magus job fork %s/wide --parent %s --write-paths docs/**", me.ID, me.ID),
 	} {
 		assert.Empty(t, denyLeaseScopedRebind(ctx, Dependencies{}, me.ID, command), "%q", command)
@@ -3110,8 +3110,8 @@ func TestDenyLeaseScopedRebindRefusesWhatIsNotAChild(t *testing.T) {
 		fmt.Sprintf(`magus job fork --stdin <<EOF
 {"id": "$ID", "parent": "%s"}
 EOF`, me.ID): "cannot read",
-		"magus job wait " + other: "verify a job",
-		"magus job wait " + me.ID: "verify a job",
+		"magus job reap " + other: "verify a job",
+		"magus job reap " + me.ID: "verify a job",
 	} {
 		reason := denyLeaseScopedRebind(ctx, Dependencies{}, me.ID, command)
 		require.NotEmpty(t, reason, "%q", command)
@@ -3142,7 +3142,7 @@ func TestDenyLeaseScopedRebindGradesTheChildWhereTheStoreCannot(t *testing.T) {
 		fmt.Sprintf(`magus job fork --stdin <<'EOF'
 {"api_version": "safetyscissors.job/v1alpha1", "id": "%s/probe", "parent": "%s", "read_only": true, "check": {"target": "", "script": "probe.buzz"}}
 EOF`, me.ID, me.ID)),
-		"a script check grants nothing, and it is how a read-only scout passes job wait")
+		"a script check grants nothing, and it is how a read-only scout passes job reap")
 	for _, command := range []string{
 		fmt.Sprintf("magus job fork %s/wide --parent %s --write-paths cmd/magus/**", me.ID, me.ID),
 		fmt.Sprintf("magus job fork %s/scout --parent %s --read-only --read-paths **", me.ID, me.ID),
@@ -3277,8 +3277,8 @@ func TestDenyLeaseScopedRebindLetsAHolderFinishItsBootstrap(t *testing.T) {
 
 	for _, command := range []string{
 		"./magus job exec " + id,
-		"./magus job wait --schema",
-		"./magus job wait --help",
+		"./magus job reap --schema",
+		"./magus job reap --help",
 		"./magus job fork --schema",
 	} {
 		assert.Empty(t, denyLeaseScopedRebind(ctx, Dependencies{}, id, command),
@@ -3287,7 +3287,7 @@ func TestDenyLeaseScopedRebindLetsAHolderFinishItsBootstrap(t *testing.T) {
 
 	for _, command := range []string{
 		"./magus job exec harness/other",
-		"./magus job wait --state pass",
+		"./magus job reap --state pass",
 	} {
 		reason := denyLeaseScopedRebind(ctx, Dependencies{}, id, command)
 		require.NotEmpty(t, reason, "%q still moves a row", command)

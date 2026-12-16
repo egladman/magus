@@ -44,7 +44,7 @@ that skill writes to and reads from.
 | Give the holder its terms | `magus describe job <job>`                              |
 | Take the lease            | `magus job exec <job>`                                  |
 | Watch it                  | `magus ls jobs`, the console Jobs view                  |
-| Return and verify         | `magus job exit`, `magus job wait`                      |
+| Return and verify         | `magus job exit`, `magus job reap`                      |
 
 Only one thing in that table enforces, and it is not the store. The job row is a
 declaration, the checkpoint is a reading, and the console renders both. The
@@ -209,7 +209,7 @@ identified in a checkout bound to nobody may fork only a `--read-only` child
 that declares no paths or postconditions, and at most a script check. A child neither
 read-only nor handed write paths is refused either way, since an empty write set
 scopes nothing; `magus job fork` refuses it for every caller.
-The guard also lets `magus job wait` through for the session's own
+The guard also lets `magus job reap` through for the session's own
 descendants, and refuses it for any other job.
 
 **Taking a lease is one-way while the job is in flight.** `magus job exec` from a
@@ -258,7 +258,7 @@ refused with an error naming the `mv` that sets it aside.
 
 **A read-only job carries an abbreviated row**: `read_only` set, and empty write
 and deny paths that then read as deliberate rather than forgotten. It passes
-`magus job wait` only through a script check, `{"check": {"script":
+`magus job reap` only through a script check, `{"check": {"script":
 "<probe>.buzz"}}`, whose result cites the ref `magus buzz --record <probe>.buzz`
 printed after the fork. A check grants nothing, so a scout may carry one. A
 read-only row with no check cannot pass: whoever forked it ends it with `magus
@@ -370,7 +370,7 @@ more each time a `fork` or `apply` changes a declared field. A move of `state`,
 a registration, a deadline and anything else the store writes leave it alone.
 Every result, run and grade records the generation it was taken at as
 `observed_generation`, so evidence filed before the spec changed reads as
-prior, never as current. `magus job wait` never passes on it: it says which
+prior, never as current. `magus job reap` never passes on it: it says which
 generation the evidence came from and names the check to run again, and
 `magus describe job` labels it `prior evidence`.
 
@@ -543,7 +543,7 @@ holder took it in. The next write needs another entry.
 
 The holder learns of it three ways: `magus describe job` lists the entries, its
 next write to an entered path is advised to re-read the file first, and a
-continue addressed to it carries the entries. `magus job wait` lists them too,
+continue addressed to it carries the entries. `magus job reap` lists them too,
 and marks each footprint line in an entered path.
 
 The declaration row ([claimed-declaration](../../../reference/rules/claimed-declaration.md))
@@ -663,7 +663,7 @@ record of what happened, not a form to fill in while you are still deciding what
 to do.
 
 ```sh
-magus job wait <job>
+magus job reap <job>
 ```
 
 `wait` verifies the filed result against the job it was handed, and it verifies
@@ -692,7 +692,7 @@ you is the next section's subject.
 ## Postconditions
 
 A job's acceptance criteria are prose a person grades. A **postcondition** is the part
-magus grades itself, and `magus job wait` does not record `pass` until every one
+magus grades itself, and `magus job reap` does not record `pass` until every one
 verifies. Postconditions are data: they live in the job record's `postconditions`, which
 `magus job fork --stdin`, the `client` tool's `magus\workspace().putJob` and a magusfile's `magus\workspace().putJob`
 all accept. There are no flags for them. `fork` refuses a job that writes and
@@ -772,7 +772,7 @@ neither does a file with no diff driver. A row carrying a `signature` postcondit
 stamped `requires: ["signature-postconditions"]`, so a magus too old to grade one leaves
 the row alone.
 
-`magus job wait --integration` grades the `present`, `absent`, `unreferenced`
+`magus job reap --integration` grades the `present`, `absent`, `unreferenced`
 and `signature` symbol postconditions against the integrating checkout's graph, so a
 shape that drifts in the merge fails there. `changed` stays the holder's.
 
@@ -808,7 +808,7 @@ observation.
 
 ### Asking where a job stands
 
-`magus job wait` verifies and RECORDS. To ask the same question without advancing
+`magus job reap` verifies and RECORDS. To ask the same question without advancing
 anything:
 
 ```sh
@@ -956,7 +956,7 @@ into something you can check.
 4. Regenerate declared outputs once, centrally, after the source work converges,
    then run the release gate yourself.
 
-`magus job wait` prints the job's footprint: the declaration each changed line
+`magus job reap` prints the job's footprint: the declaration each changed line
 of its diff since the checkpoint lands in. For a file the job claims only by
 declaration, every declaration the diff touched that none of those claims names
 is a violation, and so is a footprint magus could not read for a job that

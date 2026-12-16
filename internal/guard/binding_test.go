@@ -99,21 +99,21 @@ func (s *ExitedHolderBindingSuite) TestOwnClientExitKeepsTheBinding() {
 }
 
 func (s *ExitedHolderBindingSuite) TestPassedWaitReleasesTheBinding() {
-	s.Require().NotEqual(verdict.Deny, s.judge("./magus job wait held-job", true).Decision)
+	s.Require().NotEqual(verdict.Deny, s.judge("./magus job reap held-job", true).Decision)
 	s.setState(jobtypes.StatePass)
 	s.NotEqual(verdict.Deny, s.judge("sed -n 1,5p x", false).Decision)
 	s.Equal(jobs.Binding{}, boundJob(s.who, s.at))
 }
 
 func (s *ExitedHolderBindingSuite) TestFailedWaitReleasesTheBinding() {
-	s.Require().NotEqual(verdict.Deny, s.judge("./magus job wait held-job", true).Decision)
+	s.Require().NotEqual(verdict.Deny, s.judge("./magus job reap held-job", true).Decision)
 	s.setState(jobtypes.StateFail)
 	s.NotEqual(verdict.Deny, s.judge("sed -n 1,5p x", false).Decision)
 	s.Equal(jobs.Binding{}, boundJob(s.who, s.at))
 }
 
 func (s *ExitedHolderBindingSuite) TestRejectedWaitKeepsTheBinding() {
-	s.Require().NotEqual(verdict.Deny, s.judge("./magus job wait held-job", true).Decision)
+	s.Require().NotEqual(verdict.Deny, s.judge("./magus job reap held-job", true).Decision)
 	s.setState(jobtypes.StateExited)
 	s.NotEqual(verdict.Deny, s.judge("sed -n 1,5p x", false).Decision)
 	s.Equal(jobs.Binding{Job: heldJob}, boundJob(s.who, s.at))
@@ -139,7 +139,7 @@ func (s *ExitedHolderBindingSuite) TestBareExitSchemaReadKeepsTheBinding() {
 }
 
 func (s *ExitedHolderBindingSuite) TestWaitHelpKeepsTheBinding() {
-	releaseOnEnd(s.at, s.who, "./magus job wait held-job --help")
+	releaseOnEnd(s.at, s.who, "./magus job reap held-job --help")
 	s.Equal(jobs.Binding{Job: heldJob}, boundJob(s.who, s.at))
 }
 
@@ -149,7 +149,7 @@ func (s *ExitedHolderBindingSuite) TestRmDryRunKeepsTheBinding() {
 }
 
 func (s *ExitedHolderBindingSuite) TestGlobalDryRunWaitKeepsTheBinding() {
-	releaseOnEnd(s.at, s.who, "./magus --dry-run job wait held-job")
+	releaseOnEnd(s.at, s.who, "./magus --dry-run job reap held-job")
 	s.Equal(jobs.Binding{Job: heldJob}, boundJob(s.who, s.at))
 }
 

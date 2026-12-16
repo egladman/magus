@@ -332,7 +332,7 @@ func (r *clientReader) call(member []string, c *ast.CallExpr) {
 		r.lines = append(r.lines, fmt.Sprintf("%s op=%s", hint.ToolClient.String(), jobOpClear))
 	case `job\wait`:
 		id, _ := literalString(receiverID(c))
-		r.lines = append(r.lines, hint.JobWait.WithAs("magus", quoteValue(orUnread(id))))
+		r.lines = append(r.lines, hint.JobReap.WithAs("magus", quoteValue(orUnread(id))))
 	case `job\exit`:
 		id, _ := literalString(receiverID(c))
 		r.lines = append(r.lines, hint.JobExit.WithAs("magus", quoteValue(orUnread(id))))

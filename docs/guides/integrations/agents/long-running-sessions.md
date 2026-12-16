@@ -33,7 +33,7 @@ Pick the wake by the work, then pick the host that fires it.
 | Work                                | Each wake runs                                                                                                 | Stop when                                                                          |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | Babysit selected pull requests      | Run `status --pr <n>` for the saved selection. Grade finished jobs on completion.                              | Each delivery ends after one pass. Report merged, closed and draft PRs separately. |
-| Let a fanned-out tree finish        | `./magus session attention`, `./magus ls jobs`, then `./magus job wait <job>` for each finished holder         | no job is running and `./magus affected ci` passes                                 |
+| Let a fanned-out tree finish        | `./magus session attention`, `./magus ls jobs`, then `./magus job reap <job>` for each finished holder         | no job is running and `./magus affected ci` passes                                 |
 | Work a queued plan                  | `./magus session attention`, `./magus ls jobs`, then `./magus job fork` and a spawn for each free declared row | no declared row is free and no job is running                                      |
 | Report on the workspace (read-only) | `./magus affected ci`, then `./magus describe` on what changed                                                 | the report is written and nothing is pushed                                        |
 | Read it back later                  | `./magus session --brief`, `./magus session attention`, `./magus ls jobs`                                      | a person has read it                                                               |
@@ -69,7 +69,7 @@ you handle. Report any gaps. A queue workflow does not resume a local chat.
 Only for a separately authorized repair or rerun, pass the observed decision
 to `./magus buzz hack/ci/pull-requests.buzz -- wake --pr <n> --oid <oid> --action <action>`.
 It checks the head and action again. It cannot label a stack. Dispatch a new
-row once and yield. On the worker's completion notice, `magus job wait`
+row once and yield. On the worker's completion notice, `magus job reap`
 grades its filed result. A missing result needs attention.
 
 ### Rules for every wake

@@ -81,8 +81,8 @@ func jobCommand(ctx context.Context, root string, args []string) error {
 		return jobExec(ctx, root, args[1:])
 	case hint.JobExit.Leaf():
 		return jobExit(ctx, root, args[1:])
-	case hint.JobWait.Leaf():
-		return jobWait(ctx, root, args[1:])
+	case hint.JobReap.Leaf():
+		return jobReap(ctx, root, args[1:])
 	case hint.JobWatch.Leaf():
 		return jobWatch(ctx, root, args[1:])
 	case hint.JobRun.Leaf():
@@ -473,7 +473,7 @@ func describeJob(ctx context.Context, root string, args []string) error {
 			fmt.Fprintln(os.Stderr, "It renders context and never a status: magus assembles what it holds and you")
 			fmt.Fprintln(os.Stderr, "hand it to whoever takes the job. Grading a postcondition is")
 			fmt.Fprintln(os.Stderr, "still a READ: it records nothing, so asking never advances a job and never blocks the")
-			fmt.Fprintf(os.Stderr, "holder still working on it. It is the same grading `%s` does, so the\n", hint.JobWait)
+			fmt.Fprintf(os.Stderr, "holder still working on it. It is the same grading `%s` does, so the\n", hint.JobReap)
 			fmt.Fprintln(os.Stderr, "two cannot disagree.")
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Example:")
@@ -607,7 +607,7 @@ func checkoutBaseToken(ctx context.Context, root string) (string, error) {
 	return cp.Token(), nil
 }
 
-// evidenceFlagDoc is `job wait --evidence`, spelled once for the flag set and the registry.
+// evidenceFlagDoc is `job reap --evidence`, spelled once for the flag set and the registry.
 const evidenceFlagDoc = "Grade check postcondition `<postcondition>` against the run `<ref>` recorded in THIS checkout instead of the job's own; `" +
 	jobtypes.PrimaryPostconditionID + "` names the job's check. The paths the job changed must read the same here as in the job's checkout," +
 	" and as the run read them: at its revision for a run of a clean tree, else unchanged since it started; repeatable"
@@ -672,7 +672,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Postconditions are data: the record's `postconditions` declares what done means (a check that")
 			fmt.Fprintln(os.Stderr, "passed; paths or symbols changed, present, absent or unreferenced), and")
-			fmt.Fprintf(os.Stderr, "`%s` grades them. `--schema` prints the record. A job that\n", hint.JobWait)
+			fmt.Fprintf(os.Stderr, "`%s` grades them. `--schema` prints the record. A job that\n", hint.JobReap)
 			fmt.Fprintln(os.Stderr, "writes is refused without a check or a postcondition, and one naming no write paths must")
 			fmt.Fprintln(os.Stderr, "be --read-only. A read-only job passes only by a script check, `\"check\":")
 			fmt.Fprintln(os.Stderr, "{\"script\": \"<probe>.buzz\"}` in a --stdin record, whose result cites the ref")
@@ -1358,7 +1358,7 @@ func jobExit(ctx context.Context, root string, args []string) error {
 			fmt.Fprintln(os.Stderr, "Do the work first, then file this. It is a record of what happened, not a form to")
 			fmt.Fprintln(os.Stderr, "fill in while you are still deciding what to do.")
 			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "A read-only job declaring no check or postcondition has nothing `magus job wait` could")
+			fmt.Fprintln(os.Stderr, "A read-only job declaring no check or postcondition has nothing `magus job reap` could")
 			fmt.Fprintf(os.Stderr, "grade, so filing its result records it %s and ends it.\n", jobtypes.StatePass)
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintf(os.Stderr, "With no --stdin each named job is ended and recorded %s, which is\n", jobtypes.StateNoReturn)
@@ -1442,7 +1442,7 @@ func jobExit(ctx context.Context, root string, args []string) error {
 			fmt.Printf("exited %s, recorded %s: %s\n", stored.ID, stored.State, stored.EndReason)
 		} else {
 			fmt.Printf("exited %s, recorded %s, with its result filed. Whoever forked it verifies with `%s`\n",
-				stored.ID, stored.State, hint.JobWait.With(stored.ID))
+				stored.ID, stored.State, hint.JobReap.With(stored.ID))
 			slog.InfoContext(ctx, jobs.ExitedBindingNote, attr.Notice("note"))
 		}
 		jobs.RenderFiled(os.Stdout, stored)
@@ -1497,26 +1497,13 @@ func recordCheckout(fromRecord, fromFlag string) (string, error) {
 	return abs, nil
 }
 
-// jobWait collects a returned job's result and verifies it against the job's own terms.
-//
-// THE ENFORCEMENT POINT. Everything else about a job is a declaration: the store records,
-// the guard grades writes as they happen, and verification used to be the forking agent
-// reading a paragraph. A result that ran a filtered subset, wrote outside its write paths, or
-// cited a run from somewhere else reads exactly like one that did the work, and this is
-// where that stops being true.
-//
-// THE VERIFIER IS NEVER THE VERIFIED. A session holding a lease is refused before the
-// result is read unless the job sits below that lease: a holder that can verify its own
-// job, a sibling's or an ancestor's is the loop's one remaining self-assessment. Waiting
-// on a child it forked is the orchestrator's seat, one level down.
-//
-// Two failing statuses, because the caller is a shell step and the two send it somewhere
-// different: 2 for a result magus could not read at all (fix the result), 1 for one that
-// was read and rejected (the work is not verified).
-func jobWait(ctx context.Context, root string, args []string) error {
+// jobReap grades a returned job's result against its own terms. A lease holder may
+// grade only jobs below it. Exit 2 is a result magus could not read; exit 1 is one it
+// read and rejected.
+func jobReap(ctx context.Context, root string, args []string) error {
 	var schema, stdin, integration bool
 	evidence := evidenceFlag{}
-	pos, err := commandParse("job wait", args, func(fs *flag.FlagSet) {
+	pos, err := commandParse("job reap", args, func(fs *flag.FlagSet) {
 		fs.BoolVar(&schema, "schema", false, "Print the JSON schema a result must satisfy, and exit")
 		fs.BoolVar(&stdin, "stdin", false, "Read the result from stdin instead of from the job, for one that was never filed")
 		fs.BoolVar(&integration, "integration", false, "Grade only the job's check goals against the runs the --stdin result names in THIS checkout, and record that beside its state")
@@ -1525,10 +1512,10 @@ func jobWait(ctx context.Context, root string, args []string) error {
 		command.NegatedBoolVar(fs, &integration, "integration")
 		fs.Var(evidence, "evidence", evidenceFlagDoc)
 		fs.Usage = func() {
-			fmt.Fprintln(os.Stderr, "Usage: magus job wait <job>")
-			fmt.Fprintln(os.Stderr, "       magus job wait <job> --stdin < result.json")
-			fmt.Fprintln(os.Stderr, "       magus job wait <job> --evidence <postcondition>=<ref> [--evidence <postcondition>=<ref> ...]")
-			fmt.Fprintln(os.Stderr, "       magus job wait <job> --integration --stdin < evidence.json")
+			fmt.Fprintln(os.Stderr, "Usage: magus job reap <job>")
+			fmt.Fprintln(os.Stderr, "       magus job reap <job> --stdin < result.json")
+			fmt.Fprintln(os.Stderr, "       magus job reap <job> --evidence <postcondition>=<ref> [--evidence <postcondition>=<ref> ...]")
+			fmt.Fprintln(os.Stderr, "       magus job reap <job> --integration --stdin < evidence.json")
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Verify the result a job was exited with, against the job it was handed: every")
 			fmt.Fprintln(os.Stderr, "changed path inside its write paths and outside its denied ones, a change set")
@@ -1565,7 +1552,7 @@ func jobWait(ctx context.Context, root string, args []string) error {
 			fmt.Fprintln(os.Stderr, "graded too.")
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Example:")
-			fmt.Fprintln(os.Stderr, "  magus job wait refactor/pricing")
+			fmt.Fprintln(os.Stderr, "  magus job reap refactor/pricing")
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Flags (global flags also accepted, see `magus -h`):")
 			printOwnDefaults(fs)
@@ -1578,7 +1565,7 @@ func jobWait(ctx context.Context, root string, args []string) error {
 		return emitSchema(jobs.ResultSchema)
 	}
 	if len(pos) != 1 {
-		return exit.Usagef("magus job wait: requires exactly one job")
+		return exit.Usagef("magus job reap: requires exactly one job")
 	}
 	root = resolveRootOrEmpty(root)
 
@@ -1592,7 +1579,7 @@ func jobWait(ctx context.Context, root string, args []string) error {
 		return err
 	}
 	if actor := store.Actor(); !actor.Verifies(rows, pos[0]) {
-		return fmt.Errorf("magus job wait: this checkout holds the lease on %s, and a holder does not verify its own work,"+
+		return fmt.Errorf("magus job reap: this checkout holds the lease on %s, and a holder does not verify its own work,"+
 			" exit the job with what you changed and what you ran, and let whoever forked it wait on you", actor.Lease)
 	}
 
@@ -1600,24 +1587,24 @@ func jobWait(ctx context.Context, root string, args []string) error {
 	if stdin {
 		decoded, derr := jobs.DecodeResult(os.Stdin)
 		if derr != nil {
-			return exit.Usagef("magus job wait: %s (`%s` prints the schema it must satisfy)", derr, hint.JobWait.With("--schema"))
+			return exit.Usagef("magus job reap: %s (`%s` prints the schema it must satisfy)", derr, hint.JobReap.With("--schema"))
 		}
 		result = &decoded
 	}
 	if integration {
 		if result == nil {
-			return exit.Usagef("magus job wait: --integration grades runs in this checkout, and only a --stdin result can name them")
+			return exit.Usagef("magus job reap: --integration grades runs in this checkout, and only a --stdin result can name them")
 		}
-		return jobWaitIntegration(ctx, store, root, pos[0], *result)
+		return jobReapIntegration(ctx, store, root, pos[0], *result)
 	}
 	if len(evidence) > 0 && (stdin || integration) {
-		return exit.Usagef("magus job wait: --evidence starts from the result filed with the job, so it takes neither --stdin nor --integration")
+		return exit.Usagef("magus job reap: --evidence starts from the result filed with the job, so it takes neither --stdin nor --integration")
 	}
 	status, err := jobs.Wait(ctx, store, pos[0], result, storedAttempts(root), jobObserver(root, graphsByTree(root, newJobGraph(root, true), true)), evidence)
 	if err != nil {
 		// An ended job that filed nothing still owns its checkout, and its waiter is the one
 		// caller left to remove it.
-		return errors.Join(exit.Usagef("magus job wait: %s", err), endWorktrees(ctx, os.Stdout, store))
+		return errors.Join(exit.Usagef("magus job reap: %s", err), endWorktrees(ctx, os.Stdout, store))
 	}
 	if rows, err := store.List(ctx, jobtypes.IncludingEnded()); err == nil {
 		status.Entries = jobs.Entries(rows, status.Job)
@@ -1646,11 +1633,11 @@ func jobWait(ctx context.Context, root string, args []string) error {
 	return exit.Reported(exit.Failure)
 }
 
-// jobWaitIntegration is `job wait --integration`: the job's check postconditions graded against
+// jobReapIntegration is `job reap --integration`: the job's check postconditions graded against
 // runs recorded in this checkout, with the same exit statuses as a wait.
-func jobWaitIntegration(ctx context.Context, store *jobs.Store, root, id string, result jobtypes.Result) error {
+func jobReapIntegration(ctx context.Context, store *jobs.Store, root, id string, result jobtypes.Result) error {
 	if root == "" {
-		return errors.New("magus job wait: --integration grades runs recorded in a checkout, and there is no workspace here: run from inside one or pass --root <path>")
+		return errors.New("magus job reap: --integration grades runs recorded in a checkout, and there is no workspace here: run from inside one or pass --root <path>")
 	}
 	checkout, err := filepath.Abs(root)
 	if err != nil {
@@ -1660,19 +1647,19 @@ func jobWaitIntegration(ctx context.Context, store *jobs.Store, root, id string,
 	// stale until the regeneration runs, so a grade read now would pass a tree nobody built.
 	owed, err := vcs.OwedRegenerations(ctx, checkout)
 	if err != nil {
-		return exit.Usagef("magus job wait: %s", err)
+		return exit.Usagef("magus job reap: %s", err)
 	}
 	if len(owed) > 0 {
 		runs := make([]string, len(owed))
 		for i, o := range owed {
 			runs[i] = fmt.Sprintf("%s %s", o.Target, o.Project)
 		}
-		return exit.Usagef("magus job wait: %s owes %d regeneration(s) a merge left: %s; run `%s`, commit what it stages, then wait again",
+		return exit.Usagef("magus job reap: %s owes %d regeneration(s) a merge left: %s; run `%s`, commit what it stages, then wait again",
 			checkout, len(owed), strings.Join(runs, ", "), hint.VCSResolve.With())
 	}
 	grade, err := jobs.WaitIntegration(ctx, store, id, result, storedAttempts(root), checkout, evidence.JobSymbolReader(root, true, jobEvidenceEnv()))
 	if err != nil {
-		return exit.Usagef("magus job wait: %s", err)
+		return exit.Usagef("magus job reap: %s", err)
 	}
 	opts, err := outputOptionsOrDefault()
 	if err != nil {
@@ -2188,7 +2175,7 @@ func jobPrune(ctx context.Context, root string, args []string) error {
 			fmt.Fprintln(os.Stderr, "Usage: magus job prune [--all] [<job>...] [flags]")
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintf(os.Stderr, "End, as %s, every job the store can show nobody is working:\n", jobtypes.StateNoReturn)
-			fmt.Fprintf(os.Stderr, "exited and never collected with `%s`, overdue, orphaned by an\n", hint.JobWait)
+			fmt.Fprintf(os.Stderr, "exited and never collected with `%s`, overdue, orphaned by an\n", hint.JobReap)
 			fmt.Fprintln(os.Stderr, "ancestor that ended, or declared and never taken past jobs.stale_after. Each row")
 			fmt.Fprintf(os.Stderr, "keeps its end_reason, as `%s` would leave it.\n", hint.JobExit)
 			fmt.Fprintln(os.Stderr, "")

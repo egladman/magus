@@ -60,7 +60,7 @@ func judgeStopUnfiled(ctx context.Context, deps Dependencies, raw string, who ho
 			Decision:   verdict.Advise,
 			Rule:       string(denyRuleStopUnfiled),
 			Context: fmt.Sprintf("magus workspace: job %s stopped a second time with no filed result, and stop-unfiled let it through; "+
-				"`magus job wait %s` shows the row never passed.", row.ID, row.ID),
+				"`magus job reap %s` shows the row never passed.", row.ID, row.ID),
 		}, true
 	}
 	decision := verdict.Deny

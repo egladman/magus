@@ -324,8 +324,8 @@ fun decideBudget(id: str, m: Mandate, row: JobFacts, got: Assessed) > GuardVerdi
         + "ADR 0019 section 4. To split it, run in {row.checkoutRoot}: `{split}`. Evidence:\n" + got.evidence.join("\n"));
 }
 
-// settled reports whether a job is done with no call left for the person: `job wait`
-// recorded it pass and its exit record names no unresolved risk. A worker's own report can
+// settled reports whether a job is done with no call left for the person.
+// `job reap` recorded it pass and its exit record names no unresolved risk. A worker's own report can
 // only unsettle a job.
 export fun settled(row: JobFacts) > bool {
     return row.state == magus\JobState.pass and row.unresolvedRisks.len() == 0;

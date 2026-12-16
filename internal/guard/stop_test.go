@@ -110,7 +110,7 @@ func (s *StopUnfiledSuite) TestTheSecondStopPassesAndSaysSo() {
 	fields["stop_hook_active"] = true
 	v := s.stop(s.row(), "SubagentStop", fields)
 	s.Equal(ruledAs(verdict.Advise, string(denyRuleStopUnfiled)), judgedAs(v))
-	s.Contains(v.Context, "`magus job wait spec/worker`")
+	s.Contains(v.Context, "`magus job reap spec/worker`")
 }
 
 func (s *StopUnfiledSuite) TestAFiledResultLetsTheChildStop() {
@@ -280,7 +280,7 @@ func TestDenyUnboundedBackground(t *testing.T) {
 		{`magus job exec -- rg x`, "magus"},
 		{`magus job exec --timeout 0s -- rg x`, "magus"},
 		{`magus job exec --timeout 10m --`, "magus"},
-		{`magus job wait w --timeout 10m -- rg x`, "magus"},
+		{`magus job reap w --timeout 10m -- rg x`, "magus"},
 
 		{`timeout 600 grep -r x .`, ""},
 		{`timeout 600 x &`, ""},

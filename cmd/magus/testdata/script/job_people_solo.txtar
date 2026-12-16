@@ -58,7 +58,7 @@ exec sh -c 'sed -e "s|$WORK|~/src|g" "$WORK/raw"'
 cmp stdout $WORK/abandon.out
 
 cd ../shop
-exec magus job wait refactor/pricing
+exec magus job reap refactor/pricing
 cp stdout $WORK/raw
 exec sh -c 'sed -e "s|$WORK|~/src|g" -e "s/out[0-9a-f]\{12\}/out<hex>/g" "$WORK/raw"'
 cmp stdout $WORK/wait.out
@@ -174,7 +174,7 @@ the result `magus job exit refactor/pricing --stdin` reads
 A check the machine would not seat has no ref: set "output_ref": "" and "owed": "no seat" on its validation or verification_evidence entry.
 holder: working
 -- exit.out --
-exited refactor/pricing, recorded exited, with its result filed. Whoever forked it verifies with `magus job wait refactor/pricing`
+exited refactor/pricing, recorded exited, with its result filed. Whoever forked it verifies with `magus job reap refactor/pricing`
   check: out<hex> is attempt out<hex>, which passed
 -- abandon.out --
 ended refactor/tax, recorded no_return: abandoned by its holder, which filed no result

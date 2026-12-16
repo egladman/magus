@@ -5,7 +5,7 @@
   with `magus vcs ls-files` instead of a refused substitution, and the stale-binary and
   unpinned-digest repairs name `./magus job pin <id>` for the root or an unleased caller.
 - **Which magus commands read comes from the command tree.** The stale-binary rule
-  reads each command's declared Effect; the hand list is gone, and `job wait` declares
+  reads each command's declared Effect; the hand list is gone, and `job reap` declares
   a local write.
 - **An in-place `sed` is judged by its file operands.** Its script, `-e`/`-f` values and a
   BSD backup suffix, `''` included, no longer reach a denial as paths.

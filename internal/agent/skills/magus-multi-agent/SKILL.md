@@ -172,7 +172,7 @@ contract, beside a `changed` one on the same name.
 A job's `breaks` list names the flags, JSON keys, exported symbols or stored formats
 you approved it breaking. A worker that finds a break outside it stops and reports.
 Each unreferenced symbol `{{cmd "job fork"}}` lists in the write paths
-(`deletion_candidates`) or `{{cmd "job wait"}}` reports is finished or deleted. Confirm
+(`deletion_candidates`) or `{{cmd "job reap"}}` reports is finished or deleted. Confirm
 first{{if .Full}}: the graph cannot see reflection, interface dispatch or outside consumers{{end}}.
 
 Check each declared name with `{{cmd "refs"}}` before forking.{{if .Full}} A bare name that resolves
@@ -224,7 +224,7 @@ writes. Mark that job's check ROOT-DEFERRED when you fork it:
 - the worker writes the tests, stops at the static checks its environment does run,
   and says so;
 - the root executes the job's target centrally before verifying.{{if .Full}} Otherwise each
-  worker reports "done" with nothing executed, which `{{cmd "job wait"}}` refuses to pass.{{end}}
+  worker reports "done" with nothing executed, which `{{cmd "job reap"}}` refuses to pass.{{end}}
 
 A worker may fork part of its own job. It may not hand it out without shrinking the
 problem{{if .Full}}; that shape does not terminate{{end}}. These instructions give it a
@@ -281,7 +281,7 @@ where the host offers them. Never downgrade the root integration pass or final
 release gate.
 
 To prove something, brute-force it at routine: fork one read-only job per claim, input
-or variant, all at once, each with a script check so `{{cmd "job wait"}}` can pass it{{if .Full}}.
+or variant, all at once, each with a script check so `{{cmd "job reap"}}` can pass it{{if .Full}}.
 Spawn the `magus-scout` agent for each where your harness installed it. Each reports its
 command and output ref, so evidence settles the claim and not a worker's reading.
 The design tier only reconciles the claims where workers disagree{{else}}, or the `magus-scout`
@@ -439,7 +439,7 @@ any cap the user set for the tree. Require the worker to:
   `{{cmd "session"}} ls`, and no verdict is keyed on them{{end}};
 - preserve unrelated changes, stay inside write paths, and avoid generated outputs;
 - run only its assigned magus target, in the foreground with a timeout that covers it, and never end its turn while a run is pending;
-- never wait for the build budget. Its check runs with `--budget-wait 0`, so a refused check (MGS3009) returns at once; it commits and files the check as owed, `"owed": "no seat"` in `validation` or its `verification_evidence`, with no output ref. `{{cmd "job wait"}}` passes that result and the integration runs the check;
+- never wait for the build budget. Its check runs with `--budget-wait 0`, so a refused check (MGS3009) returns at once; it commits and files the check as owed, `"owed": "no seat"` in `validation` or its `verification_evidence`, with no output ref. `{{cmd "job reap"}}` passes that result and the integration runs the check;
 - never exit its row while it waits on a reply from you: ending its turn with the question as its final text leaves the row open and the worker resumable.
 
 End every spawn prompt with the step that files the result, as the worker's LAST act
@@ -467,13 +467,13 @@ After the spawn, the row carries the job:
   recorded pass, and only a row with nothing filed ends no_return.
 
 [reference.md](reference.md) covers bases, read paths, releasing a path, moving a live
-job's boundary, how magus ends abandoned jobs, and what `{{cmd "job wait"}}` checks.
+job's boundary, how magus ends abandoned jobs, and what `{{cmd "job reap"}}` checks.
 
 ## Declare the criteria magus can check for you
 
 A POSTCONDITION is the part of a job's criteria magus grades from evidence the worker
 cannot author. It is a check that passed, or paths or symbols changed, present, absent
-or unreferenced. Write them in the record's `postconditions`. `{{cmd "job wait"}}` refuses pass until
+or unreferenced. Write them in the record's `postconditions`. `{{cmd "job reap"}}` refuses pass until
 each verifies. [reference.md](reference.md) has the table and the rename pattern.
 
 ## Observe through the correct control plane
@@ -495,14 +495,14 @@ branch's unpushed commits into one per merged job, each output beside its source
 merge commit left and the merged tree byte-identical. A commit a remote ref already holds stays.
 
 {{if .Full}}As jobs finish: compare the store to the ACTUAL diff since each checkpoint; run
-`{{cmd "job wait"}} <job>` before reading each result. On rejection, give the
+`{{cmd "job reap"}} <job>` before reading each result. On rejection, give the
 same job and its `{{cmd "describe job"}} <job>` feedback to the worker handling
 the correction. Verify the corrected result on that job. Reopen evidence with
 `{{cmd "query output"}} <ref>`; resolve shared seams once; regenerate declared outputs
 once; re-plan with `{{cmd "affected"}} <target> --plan` if the partition broke; read
 `{{cmd "diff"}} --impact` for context only; validate once per wave; finish with
 `{{cmd "affected"}} ci`.{{else}}As jobs finish: compare the store to the ACTUAL diff since each checkpoint and run
-`{{cmd "job wait"}} <job>` before reading a result. On rejection, give the same job and its
+`{{cmd "job reap"}} <job>` before reading a result. On rejection, give the same job and its
 `{{cmd "describe job"}} <job>` feedback to the worker handling the correction. Resolve shared
 seams and regenerate declared outputs once; re-plan with `{{cmd "affected"}} <target> --plan` if the
 partition broke; validate once per wave; finish with `{{cmd "affected"}} ci`.{{end}}

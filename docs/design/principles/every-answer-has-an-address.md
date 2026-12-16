@@ -37,7 +37,7 @@ it.
   change.
 - The [sandbox](../../concepts/sandbox.md) limits what a target may touch to
   what it declared.
-- `magus job wait` accepts a worker's result only with an output ref bound to a
+- `magus job reap` accepts a worker's result only with an output ref bound to a
   passing run of that job's own check.
 
 ## Good

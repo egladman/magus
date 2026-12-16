@@ -19,7 +19,7 @@ tags:
 
 The [jobs guide](../jobs.md) splits a code change. The same commands split any
 work whose pieces are files: each job names the files it may write, so two people
-cannot quietly take the same slice, and `magus job wait` tells the person keeping
+cannot quietly take the same slice, and `magus job reap` tells the person keeping
 the list whether a piece is done. Three examples, each verified the way the first
 page's are: the transcripts are compared byte for byte by
 `cmd/magus/testdata/script/job_people_*.txtar`.
@@ -62,7 +62,7 @@ piece:
 <!-- golden: job_people_upgrade.txtar wait-api.out -->
 
 ```console
-$ magus job wait upgrade/api
+$ magus job reap upgrade/api
 verified upgrade/api, recorded pass
 its holder reports it ran magus run test api
 postcondition check: verified (out<hex>)
@@ -75,7 +75,7 @@ and the whole set is done when every row reads `pass`:
 
 ```sh
 for job in upgrade/api upgrade/web; do
-  magus job wait "$job" > /dev/null || echo "$job is not done"
+  magus job reap "$job" > /dev/null || echo "$job is not done"
 done
 ```
 
@@ -161,7 +161,7 @@ overlaps
 in flight: never fetched; `magus queue ls --provider <provider> --base <branch>` reads the open changes
 ```
 
-When each exits, `magus job wait` places every changed line under the heading it
+When each exits, `magus job reap` places every changed line under the heading it
 landed in, and a line in the other translator's section is named as a violation.
 
 ## A release checklist
@@ -192,7 +192,7 @@ way out instead of pretending:
 $ magus job exit release-1.3/notes --stdin <<'EOF'
 {"api_version": "safetyscissors.job-result/v1alpha1", "changed_paths": [], "unresolved_risks": ["the notes need the final benchmark numbers"]}
 EOF
-exited release-1.3/notes, recorded exited, with its result filed. Whoever forked it verifies with `magus job wait release-1.3/notes`
+exited release-1.3/notes, recorded exited, with its result filed. Whoever forked it verifies with `magus job reap release-1.3/notes`
 ```
 
 The holder stays bound to the item's write paths after exiting, as the note exit
@@ -221,7 +221,7 @@ Coming back is not being done. The person cutting the release checks each item:
 <!-- golden: job_people_release.txtar wait-changelog.out -->
 
 ```console
-$ magus job wait release-1.3/changelog
+$ magus job reap release-1.3/changelog
 verified release-1.3/changelog, recorded pass
 postcondition changelog: verified
 footprint: where its diff since the checkpoint landed
@@ -232,7 +232,7 @@ checkout ~/src/changelog: kept after job release-1.3/changelog ended: the fork a
 <!-- golden: job_people_release.txtar wait-notes.out -->
 
 ```console
-$ magus job wait release-1.3/notes
+$ magus job reap release-1.3/notes
 rejected release-1.3/notes
   job release-1.3/notes is not read-only and the result claims no changed paths at all
   nothing in the diff since 5f6b136f2721af3fb8a117fbf824b24a3a78b059 is inside its write paths (notes/1.3.md)

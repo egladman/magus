@@ -118,7 +118,7 @@ keeps its `./...` default under forwarded arguments, so the scope narrows the te
 that run, not the packages that compile.
 
 The integration job, the one that merges the workers' branches, owns the full
-`go-test` and `lint` at the root. `magus job wait` grades it on both, and on every
+`go-test` and `lint` at the root. `magus job reap` grades it on both, and on every
 check a merged worker filed as owed.
 
 A worker's check claims the build budget like any run. `budget_wait` defaults to
@@ -129,7 +129,7 @@ files the check as owed in its result, a normal result:
 {"validation": {"command": "magus run go::go-test . -- ./internal/job/...", "output_ref": "", "owed": "no seat"}}
 ```
 
-`magus job wait` passes it with the postcondition marked `[owed] check (no seat)`, and the
+`magus job reap` passes it with the postcondition marked `[owed] check (no seat)`, and the
 integration runs the check. An integration may not owe its own checks: it opts
 into waiting for a seat with `--budget-wait`, bounded by that and its own deadline,
 and a refusal at the bound names the runs holding the budget.

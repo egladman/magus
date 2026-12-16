@@ -16,19 +16,10 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// ByClaims settles the content conflicts that jobs on the two sides of a merge of
-// against into ours reached through disjoint declaration claims, and returns the conflicts
-// still standing. A path settles only when every condition holds:
-//   - a project's merge_low_risk covers it, and a diff driver places its declarations;
-//   - the VCS reports one merge base for the two sides;
-//   - each side carries the work of a job that writes the path, and every such job is
-//     recorded pass by `magus job wait`;
-//   - each of those jobs writes it by declaration claims alone, and the sides' claims are
-//     disjoint;
-//   - risk.MergeByClaims settles every region the two sides' edits meet in.
-//
-// A path some job claims by declaration gets one line saying it settled or which condition
-// failed. A path no job claims is passed over in silence, since claims say nothing about it.
+// ByClaims settles merge conflicts whose jobs reached them through disjoint declaration
+// claims, and returns those still standing. A path settles only when merge_low_risk covers
+// it and the VCS reports one merge base. Every job writing it must be recorded pass by
+// `magus job reap` and claim disjointly. risk.MergeByClaims must settle every region.
 func ByClaims(ctx context.Context, out io.Writer, m *magus.Magus, drv types.VCSDriver, jobs func() ([]job.Job, error), ours, against string, conflicts []types.Conflict) ([]types.Conflict, error) {
 	root := m.Root()
 	rows, err := jobs()
@@ -144,7 +135,7 @@ func (s *claimSettle) settle(ctx context.Context, p string, writers []job.Job) (
 		}
 		for _, row := range rows {
 			if row.State != job.StatePass {
-				return nil, "", unsettledf("job %s is %s, not recorded pass by `magus job wait`", row.ID, cmp.Or(row.State, job.StateDeclared))
+				return nil, "", unsettledf("job %s is %s, not recorded pass by `magus job reap`", row.ID, cmp.Or(row.State, job.StateDeclared))
 			}
 			for _, e := range row.Paths.Write {
 				if !job.PathsIntersect(e, p) {

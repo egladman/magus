@@ -628,7 +628,7 @@ func freeMagus(c hint.Invocation, at location) bool {
 	case "job":
 		if len(words) > 1 {
 			switch words[1] {
-			case "fork", "exit", "apply", "wait":
+			case "fork", "exit", "apply", "reap":
 				return true
 			}
 		}
@@ -843,10 +843,9 @@ func orchestration(st costState, from types.ThreadSource) types.Orchestration {
 	return ""
 }
 
-// sessionCostState is who's main-thread record as of now: forks the store has shown since
-// confirmed, and Orchestrates proven while a row the thread handed out is live (an exited
-// row waits on its `job wait`). The role is the live lease, never history: once every row
-// ends it orchestrates nothing. It writes nothing; observeCall files what it returns.
+// sessionCostState is who's main-thread record now: forks the store has shown.
+// Orchestrates is proven while a handed-out row is live, an exited one until `job reap`.
+// The role is the live lease, never history. It writes nothing.
 func sessionCostState(at location, who hookAttribution, live func(id string) (job.Job, bool), now time.Time) costState {
 	st := readCostState(hint.NewGate(at.cacheDir, who.factsKey()))
 	if len(st.Forks) > 0 {

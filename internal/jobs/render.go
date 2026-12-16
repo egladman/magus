@@ -318,7 +318,7 @@ type DescribeOutput struct {
 	// Postconditions is where each of the job's declared postconditions stands, graded against the evidence
 	// magus holds right now. Grading is still a READ: it records nothing, so asking never
 	// advances a job and never blocks the holder still working on it. It is the same
-	// grading `job wait` does, so the two cannot disagree.
+	// grading `job reap` does, so the two cannot disagree.
 	Postconditions job.Status `json:"postconditions" yaml:"postconditions"`
 }
 

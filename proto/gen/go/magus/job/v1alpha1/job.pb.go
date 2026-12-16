@@ -244,7 +244,7 @@ type Job struct {
 	Releases   []*JobRelease `protobuf:"bytes,19,rep,name=releases,proto3" json:"releases,omitempty"`
 	Created    int64         `protobuf:"varint,20,opt,name=created,proto3" json:"created,omitempty"` // unix SECONDS, as the store records them
 	Updated    int64         `protobuf:"varint,21,opt,name=updated,proto3" json:"updated,omitempty"`
-	// Postconditions are the job's declared definition of done, graded by `magus job wait`,
+	// Postconditions are the job's declared definition of done, graded by `magus job reap`,
 	// empty on a job that named none beyond its primary check. See Postcondition.
 	Postconditions []*Postcondition `protobuf:"bytes,22,rep,name=postconditions,proto3" json:"postconditions,omitempty"`
 	// Result is what the holder filed on exit, unset until it has.
@@ -272,7 +272,7 @@ type Job struct {
 	ApiVersion            string                     `protobuf:"bytes,45,opt,name=api_version,json=apiVersion,proto3" json:"api_version,omitempty"`
 	Requires              []string                   `protobuf:"bytes,37,rep,name=requires,proto3" json:"requires,omitempty"`
 	// waiter_evidence is the postconditions whose passing run came from the waiter's checkout
-	// rather than the holder's, unset unless `magus job wait --evidence` took some.
+	// rather than the holder's, unset unless `magus job reap --evidence` took some.
 	// postcondition_attempts keep the holder's own attempts untouched; this is the second fact
 	// beside them.
 	WaiterEvidence *JobIntegration `protobuf:"bytes,39,opt,name=waiter_evidence,json=waiterEvidence,proto3" json:"waiter_evidence,omitempty"`
@@ -1039,7 +1039,7 @@ func (x *JobOrigin) GetCredential() *v1alpha1.Credential {
 	return nil
 }
 
-// JobAttempt is a recorded run of a check, as `magus job wait` found it.
+// JobAttempt is a recorded run of a check, as `magus job reap` found it.
 type JobAttempt struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	Found       bool                   `protobuf:"varint,1,opt,name=found,proto3" json:"found,omitempty"`

@@ -131,7 +131,7 @@ func (s *AuthorityContractSuite) TestAnUnloadedPolicyServesHumanAuthorityRecover
 func (s *AuthorityContractSuite) TestAnUnloadedPolicyLetsTheHolderEndItsRow() {
 	moved := s.commit("another contract")
 	carryOwnContract(s.T(), s.root)
-	for _, line := range []string{"./magus job exit worker --stdin < result.json", "./magus job wait worker"} {
+	for _, line := range []string{"./magus job exit worker --stdin < result.json", "./magus job reap worker"} {
 		asked := rulesAnswer{unloaded: true, loadFailure: errMissingMember}
 		call := judgedCall{changes: true, lease: "worker", command: line, dialect: DialectBash}
 		s.False(denyUnloaded(s.T().Context(), &asked, call, s.at(moved)), line)
@@ -555,7 +555,7 @@ func (s *AuthorityContractSuite) TestAnUnresolvedApprovedSideServesHumanAuthorit
 func (s *AuthorityContractSuite) TestAnUnresolvedApprovedSideLetsTheHolderEndItsRow() {
 	moved := s.commit("another contract")
 	carryOwnContract(s.T(), s.root)
-	for _, line := range []string{"./magus job exit worker --stdin < result.json", "./magus job wait worker"} {
+	for _, line := range []string{"./magus job exit worker --stdin < result.json", "./magus job reap worker"} {
 		asked := rulesAnswer{unresolved: errApprovedUnresolved}
 		call := judgedCall{seam: seamCommand, changes: true, lease: "worker", command: line, dialect: DialectBash}
 		s.False(denyUnresolved(s.T().Context(), &asked, call, s.at(moved)), line)

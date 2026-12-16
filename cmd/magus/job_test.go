@@ -654,7 +654,7 @@ func TestJobExitResolvesARefInTheJobsCheckout(t *testing.T) {
 // --evidence names a run the WAITER recorded. The holder's checkout is the primary one, the
 // checkout `magus query output` falls back to, so a resolver that searched other checkouts
 // would find the holder's own passing run there and certify it as the waiter's.
-func TestJobWaitEvidenceResolvesOnlyInTheWaitersCheckout(t *testing.T) {
+func TestJobReapEvidenceResolvesOnlyInTheWaitersCheckout(t *testing.T) {
 	t.Cleanup(snapshotGlobals())
 	testkit.Isolate(t)
 	global = globalFlags{}

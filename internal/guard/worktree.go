@@ -190,7 +190,7 @@ func worktreeRemoveDenial(r removal) ShellVerdict {
 			"A checkout a job's fork made and locked is magus's to remove: `%s <job>` once its job ended, `%s <job>` before. "+
 			"An unlock is judged the same, but for the lock. --force changes nothing here but that lock. "+
 			"`rm -r` and fs\\removeAll of a worktree, or of a directory holding one, are judged as removing it is.",
-			strings.ToUpper(r.verb[:1]), r.verb[1:], r.target, strings.Join(r.failed, "\n  - "), hint.JobWait.String(), hint.JobExit.String()),
+			strings.ToUpper(r.verb[:1]), r.verb[1:], r.target, strings.Join(r.failed, "\n  - "), hint.JobReap.String(), hint.JobExit.String()),
 		Rule: denyRule{Name: denyRuleWorktreeRemove},
 	}
 	if r.next.Run == "" {
@@ -398,11 +398,11 @@ func (r *removal) addRemedy(scan checkoutJobScan, lock checkoutLock) {
 			"exit files the result the job never filed")
 	case scan.exited != "":
 		r.lead = fmt.Sprintf("job %s exited and is not graded yet; wait for its grade before %s %s.", scan.exited, r.verb, r.target)
-		r.next = hint.NextForDenyRemedy(string(denyRuleWorktreeRemove), hint.JobWait.Argv(scan.exited),
+		r.next = hint.NextForDenyRemedy(string(denyRuleWorktreeRemove), hint.JobReap.Argv(scan.exited),
 			"a job's worktree is removable once its grade is filed")
 	case forked != nil && len(r.failed) == 1 && forked.State.Terminal():
 		r.lead = fmt.Sprintf("job %s ended, and magus removes the checkout its fork made, keeping it if it holds work.", forked.ID)
-		r.next = hint.NextForDenyRemedy(string(denyRuleWorktreeRemove), hint.JobWait.Argv(forked.ID),
+		r.next = hint.NextForDenyRemedy(string(denyRuleWorktreeRemove), hint.JobReap.Argv(forked.ID),
 			"wait unlocks and removes the checkout of every ended job once it holds no work")
 	case forked != nil && len(r.failed) == 1:
 		r.lead = fmt.Sprintf("job %s owns %s; ending it removes the checkout its fork made, keeping it if it holds work.", forked.ID, r.target)

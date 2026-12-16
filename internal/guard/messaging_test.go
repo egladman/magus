@@ -46,7 +46,7 @@ func (s *MessageNeverRefusedSuite) passes(v verdict.Judgment) {
 // A cross-session message is judged by the envelope fields envelopeContinuation reads.
 func (s *MessageNeverRefusedSuite) TestACrossSessionMessageToANamedSession() {
 	s.passes(s.crossSession(`{"to":"local_813e3352","message":"CI is green on the head."}`, ""))
-	s.passes(s.crossSession(`{"to":"local_813e3352","message":"Filed; job wait has it."}`, "guard-facts"))
+	s.passes(s.crossSession(`{"to":"local_813e3352","message":"Filed; job reap has it."}`, "guard-facts"))
 }
 
 func (s *MessageNeverRefusedSuite) TestARootToAnotherSession() {
@@ -54,7 +54,7 @@ func (s *MessageNeverRefusedSuite) TestARootToAnotherSession() {
 }
 
 func (s *MessageNeverRefusedSuite) TestAWorkerToTheSessionThatStartedIt() {
-	s.passes(s.send("local_813e3352", "session", "Filed; job wait has it.", "guard-facts"))
+	s.passes(s.send("local_813e3352", "session", "Filed; job reap has it.", "guard-facts"))
 }
 
 func (s *MessageNeverRefusedSuite) TestARootToASubagentMagusNeverSaw() {

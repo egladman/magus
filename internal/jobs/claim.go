@@ -655,7 +655,7 @@ func readDeclarations(ctx context.Context, driver types.VCSDriver, root, file st
 }
 
 // ambiguousClaim is the MGS3031 reason for a claim naming several declarations of file:
-// the guard and `job wait` would hold every one of them, not the one its author meant.
+// the guard and `job reap` would hold every one of them, not the one its author meant.
 func ambiguousClaim(file, claim string, matched, all []string) string {
 	message, fix := ambiguousClaimProblem(file, claim, matched, all)
 	return fmt.Sprintf("%s; %s", message, fix)

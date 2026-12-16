@@ -1,4 +1,4 @@
-# describe job and job wait cache the regions a job's diff placed beside the job store,
+# describe job and job reap cache the regions a job's diff placed beside the job store,
 # and under --dry-run they read that cache and write nothing to it. Each dry run is
 # followed by the same command without it, which does write, so a dry run that never
 # reached the cache cannot pass for one that wrote nothing.
@@ -22,13 +22,13 @@ exec find $XDG_STATE_HOME -name footprints
 ! stdout .
 
 stdin result.json
-! exec magus job wait wave/a --stdin --dry-run
+! exec magus job reap wave/a --stdin --dry-run
 stdout 'outside\.go'
 exec find $XDG_STATE_HOME -name footprints
 ! stdout .
 
 stdin result.json
-! exec magus job wait wave/a --stdin
+! exec magus job reap wave/a --stdin
 stdout 'outside\.go'
 exec find $XDG_STATE_HOME -name footprints
 stdout footprints
