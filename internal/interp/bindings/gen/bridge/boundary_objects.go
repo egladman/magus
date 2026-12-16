@@ -5987,6 +5987,7 @@ func ObjectWriteRequest(v types.WriteRequest, enums ffi.EnumCases) vm.Value {
 	out.MapSet("content", vm.StringValue(v.Content))
 	out.MapSet("oldText", vm.StringValue(v.OldText))
 	out.MapSet("newText", vm.StringValue(v.NewText))
+	out.MapSet("movedFrom", vm.StringValue(v.MovedFrom))
 	return out
 }
 

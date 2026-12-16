@@ -26,6 +26,7 @@ import (
 	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
+	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/diff"
 	"github.com/stretchr/testify/assert"
@@ -2758,6 +2759,25 @@ func (s *GradeEditSuite) TestASourceInsideTheLeasePasses() {
 
 func (s *GradeEditSuite) edit(rel string) verdict.Judgment {
 	return judgeEdit(s.testContext(), Dependencies{}, s.root, rel, []byte("package x\n"), []byte("package y\n"), false)
+}
+
+func (s *GradeEditSuite) TestAMoveDestinationTellsTheWriteRuleItsSource() {
+	var seen []types.WriteRequest
+	deps := Dependencies{WriteRule: func(_ context.Context, req types.WriteRequest, _ hint.Gate) (verdict.Verdict, error) {
+		seen = append(seen, req)
+		return verdict.Verdict{Decision: verdict.Defer}, nil
+	}}
+	judge := func(ctx context.Context) {
+		judgeEdit(ctx, deps, s.root, "internal/ledger/store.go", nil, []byte("package x\n"), false)
+	}
+	source := filepath.Join(s.root, "internal/ledger/old.go")
+
+	judge(std.WithMoveSource(s.testContext(), source))
+	judge(s.testContext())
+
+	s.Require().Len(seen, 2)
+	s.Equal(source, seen[0].MovedFrom)
+	s.Empty(seen[1].MovedFrom)
 }
 
 // `magus job exec` binds the checkout, which names the lease with no BAGGAGE.

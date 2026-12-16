@@ -222,6 +222,25 @@ func (s *SpliceModuleSuite) TestMoveGradesTheSourceByNameAndTheDestinationByCont
 	s.Equal(graded{after: want}, seen["b.go"])
 }
 
+func (s *SpliceModuleSuite) TestMoveTellsTheJudgeTheDestinationsSource() {
+	sources := map[string]string{}
+	ctx := WithEditJudge(s.inRoot(), EditJudge{
+		Covers: func(context.Context, string) bool { return true },
+		Grade: func(ctx context.Context, name string, _, _ []byte) error {
+			if source, ok := MoveSourceFromContext(ctx); ok {
+				sources[filepath.Base(name)] = source
+			}
+			return nil
+		},
+	})
+	move := types.SpliceChange{Kind: types.ChangeMove, Path: "a.go", To: "b.go"}
+	create := types.SpliceChange{Kind: types.ChangeCreate, Path: "c.go", New: "content"}
+
+	s.Empty(s.plan(ctx, move, create).Refused)
+
+	s.Equal(map[string]string{"b.go": filepath.Join(s.root, "a.go")}, sources)
+}
+
 func (s *SpliceModuleSuite) TestMoveRefusesDestinationContentTheJudgeDenies() {
 	ctx := WithEditJudge(s.inRoot(), EditJudge{
 		Covers: func(context.Context, string) bool { return true },

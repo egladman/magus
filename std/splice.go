@@ -3,10 +3,12 @@
 package std
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -306,9 +308,9 @@ func leaseGrade(ctx context.Context) func(string, []types.Move) []edit.Option {
 	preview := context.WithValue(ctx, editPreviewKey{}, true)
 	return func(root string, moves []types.Move) []edit.Option {
 		sources := make(map[string]bool, len(moves))
-		dests := make(map[string]bool, len(moves))
+		dests := make(map[string]string, len(moves))
 		for _, m := range moves {
-			sources[m.From], dests[m.To] = true, true
+			sources[m.From], dests[m.To] = true, m.From
 		}
 		grade := func(ctx context.Context) func(rel string, before, after []byte) (string, string) {
 			return func(rel string, before, after []byte) (string, string) {
@@ -326,12 +328,19 @@ func leaseGrade(ctx context.Context) func(string, []types.Move) []edit.Option {
 					}
 					return "", ""
 				}
-				if moving && dests[rel] && before == nil {
+				judging := ctx
+				if from, ok := dests[rel]; moving && ok && before == nil {
 					if err := checkNamespaceEdit(ctx, abs); err != nil {
 						return "", err.Error()
 					}
+					// Only a destination holding its source's bytes is a rename; any other
+					// content is new text and meets the judge as such.
+					source := filepath.Join(root, filepath.FromSlash(from))
+					if held, err := os.ReadFile(source); err == nil && bytes.Equal(held, after) {
+						judging = WithMoveSource(ctx, source)
+					}
 				}
-				if err := checkEdit(ctx, abs, replacing(after)); err != nil {
+				if err := checkEdit(judging, abs, replacing(after)); err != nil {
 					return "", err.Error()
 				}
 				return "", ""
