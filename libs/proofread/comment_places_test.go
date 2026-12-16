@@ -37,6 +37,21 @@ func TestReadCodePlacesGoComments(t *testing.T) {
 		"header:1", "exported-doc:4", "inline:6", "trailing:8", "doc:11", "exported-doc:15", "doc:17")
 }
 
+func TestReadCodePlacesATopLevelFloatingCommentApartFromABodyOne(t *testing.T) {
+	floating := "package p\n\n// Conformance is a doc seen without its declaration.\n"
+	assertPlaces(t, placesIn(t, floating, LanguageGo), "floating:3")
+
+	between := "package p\n\nfunc f() {}\n\n// A note between declarations.\n\nfunc g() {}\n"
+	assertPlaces(t, placesIn(t, between, LanguageGo), "floating:5")
+
+	body := "package p\n\nfunc f() {\n\t// last in the body\n}\n"
+	assertPlaces(t, placesIn(t, body, LanguageGo), "inline:4")
+
+	if got := placeNames[codeFloating]; got == placeNames[codeInline] {
+		t.Errorf("a floating comment is reported %q, the name of a body comment", got)
+	}
+}
+
 func TestReadCodeKeepsGoDirectivesAndGeneratedFilesOut(t *testing.T) {
 	src := "//go:build linux\n\npackage p\n\n//nolint:errcheck\nfunc f() {}\n"
 	if got := placesIn(t, src, LanguageGo); len(got) != 0 {
