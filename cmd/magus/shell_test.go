@@ -515,7 +515,7 @@ func TestGuardRuleLoadPastItsDeadlineWarmsTheNextHook(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, rules.CommandRule())
 	stored := chunks()
-	require.Len(t, stored, 3, "the magusfile, its import, and the magusfile's facts")
+	require.Len(t, stored, 4, "the magusfile, its import, the result module its prelude imports, and the magusfile's facts")
 
 	_, err = loadGuardRules(t.Context(), repo.Root())
 	require.NoError(t, err)
