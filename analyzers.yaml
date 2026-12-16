@@ -96,7 +96,7 @@ clikitmain:
 
 no-throw:
   exits:
-    - path: libs/spell/harness/opencode/plugins/magus.js
+    - path: libs/spell/opencode/harness/plugins/magus.js
       scope: MagusGuard
       reason: a throw from the plugin entry is OpenCode's only way to refuse to load the guard
   # construct: {file: count}
@@ -2160,7 +2160,7 @@ proofread:
     services.go: {code-comment-budget: 5, code-comment-sentence: 4}
     sink.go: {code-comment-budget: 8, code-comment-sentence: 14, comment-caps: 1, comment-history: 2}
     sink_test.go: {code-comment-budget: 2, code-comment-sentence: 6}
-    libs/spell/aws/s3-cache/spell.buzz: {code-comment-budget: 11, code-comment-sentence: 15, comment-caps: 17, comment-history: 1, doc-path: 1}
+    libs/spell/aws/s3/cache/spell.buzz: {code-comment-budget: 11, code-comment-sentence: 15, comment-caps: 17, comment-history: 1, doc-path: 1}
     libs/spell/bash/spell.buzz: {code-comment-budget: 2, code-comment-sentence: 4}
     libs/spell/buf/spell.buzz: {code-comment-budget: 5, code-comment-sentence: 8, comment-caps: 4}
     libs/spell/buzz/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1, comment-history: 1}
@@ -2183,15 +2183,15 @@ proofread:
     libs/spell/golang/golangci.buzz: {code-comment-sentence: 1}
     libs/spell/golang/gomod.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
     libs/spell/golang/spell.buzz: {code-comment-budget: 15, code-comment-sentence: 33, comment-caps: 22, comment-history: 4, provenance: 2}
-    libs/spell/harness/claude-code-mod/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 2, doc-path: 1}
-    libs/spell/harness/claude-code/spell.buzz: {code-comment-budget: 10, code-comment-sentence: 17, provenance: 1}
-    libs/spell/harness/codex/spell.buzz: {code-comment-budget: 9, code-comment-sentence: 10, doc-path: 1}
-    libs/spell/harness/cursor/spell.buzz: {code-comment-budget: 4, code-comment-sentence: 5, doc-path: 1, provenance: 1}
-    libs/spell/harness/opencode/runtime/lib/hook.buzz: {code-comment-budget: 8, code-comment-sentence: 13, comment-caps: 2, comment-history: 1, provenance: 2}
-    libs/spell/harness/opencode/runtime/magus-buzz-check.buzz: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 2}
-    libs/spell/harness/opencode/runtime/magus-observe.buzz: {code-comment-budget: 5, code-comment-sentence: 10, comment-caps: 7}
-    libs/spell/harness/opencode/runtime/magus-reclaim-disk.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 3}
-    libs/spell/harness/opencode/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 3, comment-history: 1}
+    libs/spell/claude-code/mod/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 2, doc-path: 1}
+    libs/spell/claude-code/harness/spell.buzz: {code-comment-budget: 10, code-comment-sentence: 17, provenance: 1}
+    libs/spell/codex/harness/spell.buzz: {code-comment-budget: 9, code-comment-sentence: 10, doc-path: 1}
+    libs/spell/cursor/harness/spell.buzz: {code-comment-budget: 4, code-comment-sentence: 5, doc-path: 1, provenance: 1}
+    libs/spell/opencode/harness/runtime/lib/hook.buzz: {code-comment-budget: 8, code-comment-sentence: 13, comment-caps: 2, comment-history: 1, provenance: 2}
+    libs/spell/opencode/harness/runtime/magus-buzz-check.buzz: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 2}
+    libs/spell/opencode/harness/runtime/magus-observe.buzz: {code-comment-budget: 5, code-comment-sentence: 10, comment-caps: 7}
+    libs/spell/opencode/harness/runtime/magus-reclaim-disk.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 3}
+    libs/spell/opencode/harness/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 3, comment-history: 1}
     libs/spell/latex/spell.buzz: {code-comment-sentence: 1}
     libs/spell/lifecycle.go: {code-comment-budget: 2, code-comment-sentence: 1, comment-caps: 5}
     libs/spell/markdown/spell.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 1}
