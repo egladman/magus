@@ -215,7 +215,11 @@ func declareParseModules(sess *buzz.Session) {
 // builtinParseModules and local, and resolves it. Any other import is a hostImportError.
 // The session reads no file, so local holds each module beside src by import path.
 func compileBuiltin(ctx context.Context, src string, local map[string]string) (spells.Descriptor, error) {
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports(), buzz.WithParseCache(parsecache.Shared()))
+	prelude, err := result.Prelude()
+	if err != nil {
+		return spells.Descriptor{}, err
+	}
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports(), buzz.WithParseCache(parsecache.Shared()), buzz.WithPrelude(prelude))
 	defer func() { _ = sess.Close() }()
 	sess.SetModuleDecls(SpellModulePath, SpellModuleSource)
 	sess.SetModuleDecls(CharmModulePath, CharmModuleSource)
@@ -675,6 +679,10 @@ func sessionRecords(sess *buzz.Session, mod vm.Value, shared []magusRecord) ([]m
 	defer func() { _ = child.Close() }()
 	if err := SetNamespaceDecls(child); err != nil {
 		return nil, err
+	}
+	// A caller may declare result after this runs.
+	if !child.HasModuleDecls(result.ModulePath) {
+		child.SetModuleDecls(result.ModulePath, result.Source)
 	}
 	var body strings.Builder
 	out := slices.Clone(shared)

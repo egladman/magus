@@ -26,6 +26,14 @@ libs/gopherbuzz/buzz -e 'import "std"; std\print("hello");'
 
 Run `magus run test libs/gopherbuzz` from the repository root.
 
+## Embedding options
+
+A host shapes a session with options such as `WithEmbedded` and with calls
+such as `DeclareModuleTypes`. `WithPrelude` takes import lines from
+`ParsePrelude` that every program and module the session reads behaves as if
+it began with. Upstream Buzz has no prelude, so a script that writes the same
+lines itself also runs there.
+
 ## Which platforms this has run on
 
 The JIT has run on Linux amd64, Linux arm64, and macOS arm64. A successful

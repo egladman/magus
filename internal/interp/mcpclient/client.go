@@ -18,6 +18,7 @@ import (
 	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
 	"github.com/egladman/magus/libs/gopherbuzz/token"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
+	"github.com/egladman/magus/libs/result"
 	"github.com/egladman/magus/types"
 )
 
@@ -148,7 +149,11 @@ func Run(ctx context.Context, req Request) (Result, error) {
 	}
 
 	printed := &limitedBuffer{limit: MaxOutputBytes}
-	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithoutFFI())
+	prelude, err := result.Prelude()
+	if err != nil {
+		return Result{}, fmt.Errorf("%s: %w", tool, err)
+	}
+	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithoutFFI(), buzz.WithPrelude(prelude))
 	defer func() { _ = sess.Close() }()
 	stdlib, _ := bindings.PureStdlib()
 	names := make([]string, len(stdlib))

@@ -64,6 +64,17 @@ func TestCheckFileResolvesProjectRelativeImportFromSubdirectory(t *testing.T) {
 
 // A checker error carries the code in Code; a resolution failure renders it into Msg.
 // Either names the handle, so the note can list the spells that resolve.
+// The strict path `magus buzz --check` takes names Result with no import.
+func TestCheckFileNamesResultWithNoImport(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bare.buzz")
+	src := "fun main(args: [str]) > int {\n    final r: Result::<int> = result\\ok::<int>(2);\n    return r.value!;\n}\n"
+	require.NoError(t, os.WriteFile(path, []byte(src), 0o644))
+
+	diags, err := checkRunner().CheckFile(t.Context(), path, false)
+	require.NoError(t, err)
+	assert.Empty(t, diags)
+}
+
 func TestUnresolvedSpellHandleReadsEitherPosition(t *testing.T) {
 	handle, ok := unresolvedSpellHandle(buzz.Diagnostic{Code: unresolvedImportCode, Msg: `cannot resolve import "magus/spell/gooo"`})
 	require.True(t, ok)

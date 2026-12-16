@@ -13,6 +13,7 @@ import (
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	spells "github.com/egladman/magus/libs/spell"
+	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 )
 
@@ -144,7 +145,11 @@ func providerTarget(ctx context.Context, name, dir string) types.Target {
 // script mode resolveWithModules gives a spell's top level, so an op body and that top
 // level see one `magus` namespace. fn names the function the session is for, in errors.
 func execSpellSource(ctx context.Context, src, fn string) (*buzz.Session, error) {
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithParseCache(parsecache.Shared()))
+	prelude, err := std.PreludeOption()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", fn, err)
+	}
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithParseCache(parsecache.Shared()), prelude)
 	interp.AttachSessionObservers(ctx, sess, interp.ModeSpell)
 	RegisterMagusNamespace(ctx, sess)
 	if err := registerMagusModules(ctx, sess); err != nil {

@@ -73,7 +73,8 @@ func TestDryCheckParityWithEngine(t *testing.T) {
 // removing a binding without mirroring it here fails this test instead of silently
 // breaking the playground.
 func TestMagusAPIMatchesBindings(t *testing.T) {
-	realTop := bindings.MagusModuleKeys()
+	realTop, err := bindings.MagusModuleKeys()
+	require.NoError(t, err)
 	require.NotEmpty(t, realTop, "bindings.MagusModuleKeys returned no members")
 
 	m := buildMagus(buzz.NewSession(context.Background(), buzz.WithEmbedded()), newTracer())

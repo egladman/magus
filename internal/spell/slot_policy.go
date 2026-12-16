@@ -113,7 +113,11 @@ func importsName(src string, imp *ast.ImportStmt, fn string) bool {
 // errors. The returned policy keeps the session, serializes its calls and validates
 // each answer (MGS1081).
 func LoadSlotPolicy(ctx context.Context, label, module, fn string) (types.SlotPolicy, error) {
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports(), buzz.WithParseCache(parsecache.Shared()))
+	prelude, err := result.Prelude()
+	if err != nil {
+		return nil, err
+	}
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports(), buzz.WithParseCache(parsecache.Shared()), buzz.WithPrelude(prelude))
 	sess.SetModuleDecls(SpellModulePath, SpellModuleSource)
 	sess.SetModuleDecls(result.ModulePath, result.Source)
 	sess.SetNativeModule("magus", vm.NewMap())

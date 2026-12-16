@@ -12,6 +12,7 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/std"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/pine"
+	"github.com/egladman/magus/libs/result"
 )
 
 // offered are the gopherbuzz modules a page program may import. The rest
@@ -33,7 +34,11 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithoutFFI(), buzz.WithCollection())
+	prelude, err := result.Prelude()
+	if err != nil {
+		return err
+	}
+	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithoutFFI(), buzz.WithCollection(), buzz.WithPrelude(prelude))
 	var mods []buzz.Module
 	for _, m := range std.Modules {
 		if slices.Contains(offered, m.Name) {

@@ -6,6 +6,7 @@ import (
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
+	"github.com/egladman/magus/libs/result"
 )
 
 // Graph is the evaluated shape of a magusfile OR a spell buffer: its registered
@@ -52,7 +53,11 @@ type targetInfo struct {
 func evalAndProbe(ctx context.Context, src string, charms []string, spells map[string][]string) (tr *Tracer, targets []targetInfo, ops []spellOp, isSpellBuf bool, diag *Diag) {
 	tr = newTracer()
 	tr.charms = charms
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded())
+	prelude, err := result.Prelude()
+	if err != nil {
+		return tr, nil, nil, false, toDiag(err)
+	}
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithPrelude(prelude))
 	defer sess.Close()
 	if err := installHost(ctx, sess, tr, spells); err != nil {
 		return tr, nil, nil, false, toDiag(err)
@@ -172,7 +177,11 @@ func Execs(ctx context.Context, src string) (execs []Op, diag *Diag) {
 // created per call, so that execution never leaks across keystrokes. This is the
 // live-linting counterpart to LoadMagusfile's structural load.
 func Diagnostics(ctx context.Context, src string) []Diag {
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded())
+	prelude, err := result.Prelude()
+	if err != nil {
+		return []Diag{*toDiag(err)}
+	}
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithPrelude(prelude))
 	defer sess.Close()
 	if err := installHost(ctx, sess, newTracer(), builtinCatalog{}.BuiltinOps()); err != nil {
 		return []Diag{*toDiag(err)}

@@ -429,7 +429,7 @@ func TestGuardBytecodeStoreIsOutsideTheWorkspace(t *testing.T) {
 	assert.Equal(t, map[string]bool{filepath.Join(root, "magusfile.buzz"): true}, storedChunks(t, root),
 		"nothing is written under the workspace")
 	chunks := storedChunks(t, filepath.Join(cache, "magus", "buzz-bytecode"))
-	require.Len(t, chunks, 1)
+	require.Len(t, chunks, 2, "the magusfile and the result module its prelude imports")
 	for path := range chunks {
 		rel, err := filepath.Rel(filepath.Join(cache, "magus", "buzz-bytecode"), path)
 		require.NoError(t, err)
@@ -503,7 +503,7 @@ func TestGuardLoadOfApprovedSourcesCompilesOnce(t *testing.T) {
 	exports, compiled = compiles(WithApprovedSourceReader(t.Context(), read))
 	assert.Equal(t, []any{[]string{"approved"}, true}, []any{exports, compiled})
 	stored := storedChunks(t, cache)
-	require.Len(t, stored, 1)
+	require.Len(t, stored, 2, "the magusfile and the result module its prelude imports")
 	for path := range stored {
 		rel, err := filepath.Rel(filepath.Join(cache, "magus", "buzz-bytecode-approved"), path)
 		require.NoError(t, err)

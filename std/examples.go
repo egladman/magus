@@ -2,6 +2,7 @@ package std
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -9,7 +10,23 @@ import (
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
+	"github.com/egladman/magus/libs/result"
 )
+
+// PreludeOption names Result and Diagnostic bare in the session it is given to.
+func PreludeOption() (buzz.Option, error) {
+	p, err := result.Prelude()
+	if err != nil {
+		return nil, fmt.Errorf("result prelude: %w", err)
+	}
+	return buzz.WithPrelude(p), nil
+}
+
+// DeclareResult declares the module the prelude imports, so a session built before
+// any host bindings are registered still reads.
+func DeclareResult(sess *buzz.Session) {
+	sess.SetModuleDecls(result.ModulePath, result.Source)
+}
 
 // importLine matches the import statements an example opens with, so the session
 // built for it declares exactly the modules it names.
@@ -28,7 +45,11 @@ var importLine = regexp.MustCompile(`(?m)^import\s+"([^"]+)"`)
 // makes. It is a parameter because the declarations live in internal/spell, whose
 // own tests import this package.
 func compileExample(src, dir string, decls func(module string) (string, bool)) error {
-	sess := buzz.NewSession(context.Background(), buzz.WithEmbedded())
+	prelude, err := result.Prelude()
+	if err != nil {
+		return err
+	}
+	sess := buzz.NewSession(context.Background(), buzz.WithEmbedded(), buzz.WithPrelude(prelude))
 	sess.SetIncludeDirs([]string{dir})
 	defer func() { _ = sess.Close() }()
 
@@ -75,6 +96,6 @@ func compileExample(src, dir string, decls func(module string) (string, bool)) e
 		}
 	}
 
-	_, err := sess.Compile(src)
+	_, err = sess.Compile(src)
 	return err
 }

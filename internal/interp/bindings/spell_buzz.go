@@ -17,6 +17,7 @@ import (
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
+	"github.com/egladman/magus/std"
 )
 
 // CheckSpellFile compiles the Buzz spell at path without registering it and returns
@@ -143,7 +144,11 @@ func resolveWithModules(ctx context.Context, src, dir string) (spell.Resolved, e
 	if source := interp.SourceFromContext(ctx); source != nil && source.Dir != dir {
 		roots = append(roots, source.Dir)
 	}
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithParseCache(parsecache.Shared()), buzz.WithSearchPaths(spellSearchPaths(roots...)...))
+	prelude, err := std.PreludeOption()
+	if err != nil {
+		return spell.Resolved{}, err
+	}
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithParseCache(parsecache.Shared()), buzz.WithSearchPaths(spellSearchPaths(roots...)...), prelude)
 	defer sess.Close()
 	interp.AttachSessionObservers(ctx, sess, interp.ModeSpell)
 	sess.AddCompileObserver(buzz.ProfileFromContext(ctx))
