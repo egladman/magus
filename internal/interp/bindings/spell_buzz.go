@@ -143,7 +143,11 @@ func resolveWithModules(ctx context.Context, src, dir string) (spell.Resolved, e
 	if source := interp.SourceFromContext(ctx); source != nil && source.Dir != dir {
 		roots = append(roots, source.Dir)
 	}
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithParseCache(parsecache.Shared()), buzz.WithSearchPaths(spellSearchPaths(roots...)...))
+	prelude, err := preludeOption()
+	if err != nil {
+		return spell.Resolved{}, err
+	}
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithParseCache(parsecache.Shared()), buzz.WithSearchPaths(spellSearchPaths(roots...)...), prelude)
 	defer sess.Close()
 	interp.AttachSessionObservers(ctx, sess, interp.ModeSpell)
 	sess.AddCompileObserver(buzz.ProfileFromContext(ctx))

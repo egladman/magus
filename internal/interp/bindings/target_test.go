@@ -807,8 +807,10 @@ func TestNoReviewProviderIsEmptyRatherThanAnError(t *testing.T) {
 // MagusModuleKeys reports what the bindings actually register, so it is the
 // authority here rather than a list repeated in this file.
 func TestMagusExternsAreBound(t *testing.T) {
+	keys, err := MagusModuleKeys()
+	require.NoError(t, err)
 	bound := map[string]bool{}
-	for _, k := range MagusModuleKeys() {
+	for _, k := range keys {
 		bound[k] = true
 	}
 
@@ -842,8 +844,10 @@ func TestMagusExternsAreBound(t *testing.T) {
 // cannot be distinguished from a member that does not exist, which is the whole
 // reason these stopped being hand-wired-and-undeclared.
 func TestMagusNamespacesAreBound(t *testing.T) {
+	keys, err := MagusModuleKeys()
+	require.NoError(t, err)
 	top := map[string]bool{}
-	for _, k := range MagusModuleKeys() {
+	for _, k := range keys {
 		top[k] = true
 	}
 
@@ -857,7 +861,9 @@ func TestMagusNamespacesAreBound(t *testing.T) {
 				continue
 			}
 			bound := map[string]bool{}
-			for _, k := range MagusNamespaceKeys(namespace.Name) {
+			nested, err := MagusNamespaceKeys(namespace.Name)
+			require.NoError(t, err)
+			for _, k := range nested {
 				bound[k] = true
 			}
 			for _, meth := range namespace.Methods {

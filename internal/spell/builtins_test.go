@@ -10,6 +10,7 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
+	"github.com/egladman/magus/libs/result"
 	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/std"
@@ -126,6 +127,34 @@ export fun mgs_getName() > str {
 `, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "fixture", spec.Name)
+}
+
+// A spell names Result with no import of the result module.
+func TestSpellSessionsCarryThePrelude(t *testing.T) {
+	spec, err := compileBuiltin(t.Context(), `import "magus/spell";
+
+fun versionOf(text: str) > Result::<str> {
+    return result\ok::<str>(text);
+}
+
+export fun mgs_getName() > str {
+    final version = versionOf("fixture");
+    return version.value!;
+}
+`, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "fixture", spec.Name)
+}
+
+// The records run in a child of the session, which must resolve the prelude's import.
+func TestMagusRecordsDefineUnderThePrelude(t *testing.T) {
+	ctx := t.Context()
+	prelude, err := result.Prelude()
+	require.NoError(t, err)
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithPrelude(prelude))
+	defer sess.Close()
+	sess.SetModuleDecls(result.ModulePath, result.Source)
+	require.NoError(t, DeclareMagusTypes(sess, func(string) bool { return false }))
 }
 
 // BenchmarkLoadShipped is the startup cost every workspace-loading process pays for

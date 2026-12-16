@@ -214,6 +214,15 @@ func InstallClient(ctx context.Context, sess *buzz.Session, out io.Writer) error
 	return spell.DeclareMagusTypes(sess, func(member string) bool { return !slices.Contains(clientWithheld, member) })
 }
 
+// preludeOption names Result and Diagnostic bare in the session it is given to.
+func preludeOption() (buzz.Option, error) {
+	p, err := result.Prelude()
+	if err != nil {
+		return nil, fmt.Errorf("result prelude: %w", err)
+	}
+	return buzz.WithPrelude(p), nil
+}
+
 // mergeModuleMapMissing copies into dst every key of src that dst lacks, so dst
 // keeps winning where the two overlap.
 func mergeModuleMapMissing(dst, src vm.Value) {
@@ -281,6 +290,8 @@ func RegisterModules(ctx context.Context, sess *buzz.Session, opts ...ModuleOpti
 		return cfg.scriptOut
 	}}
 	_ = sess.Provide(env, buzzstd.Modules...)
+	// The guard evaluates source, which reads the prelude's import of result.
+	sess.SetModuleDecls(result.ModulePath, result.Source)
 	guardUpstreamStdlib(sess)
 	_ = sess.Provide(env, magusModules(cfg.modules)...)
 }
@@ -346,12 +357,26 @@ func buzzLogFunction(level slog.Level) func(context.Context, []vm.Value) (vm.Val
 // (internal/playground), which keeps a SEPARATE recording implementation of
 // this same module, can diff against the source of truth in a guard test —
 // the two host implementations must not silently drift.
-func MagusModuleKeys() []string {
-	sess := buzz.NewSession(context.Background(), buzz.WithEmbedded())
-	if err := registerAllBuzz(context.Background(), sess, map[string]vm.Callable{}, map[string]vm.Value{}, true); err != nil {
-		panic("bindings: " + err.Error())
+func MagusModuleKeys() ([]string, error) {
+	sess, err := keysSession()
+	if err != nil {
+		return nil, err
 	}
-	return slices.DeleteFunc(magusNativeModule(sess).MapKeys(), spell.IsMagusEnum)
+	return slices.DeleteFunc(magusNativeModule(sess).MapKeys(), spell.IsMagusEnum), nil
+}
+
+// keysSession is the session whose registered magus module the key readers list.
+func keysSession() (*buzz.Session, error) {
+	prelude, err := preludeOption()
+	if err != nil {
+		return nil, err
+	}
+	sess := buzz.NewSession(context.Background(), buzz.WithEmbedded(), prelude)
+	if err := registerAllBuzz(context.Background(), sess, map[string]vm.Callable{}, map[string]vm.Value{}, true); err != nil {
+		_ = sess.Close()
+		return nil, fmt.Errorf("bindings: %w", err)
+	}
+	return sess, nil
 }
 
 // magusNativeModule is the registered magus module value, and a missing one is a
@@ -372,16 +397,16 @@ func magusNativeModule(sess *buzz.Session) vm.Value {
 // Same role as MagusModuleKeys one level down: std declares these as a Namespace
 // rendering to an object with static extern methods, and nothing but a test connects
 // that declaration to the map buildMagus actually assembles.
-func MagusNamespaceKeys(name string) []string {
-	sess := buzz.NewSession(context.Background(), buzz.WithEmbedded())
-	if err := registerAllBuzz(context.Background(), sess, map[string]vm.Callable{}, map[string]vm.Value{}, true); err != nil {
-		panic("bindings: " + err.Error())
+func MagusNamespaceKeys(name string) ([]string, error) {
+	sess, err := keysSession()
+	if err != nil {
+		return nil, err
 	}
 	nested, ok := magusNativeModule(sess).MapGet(name)
 	if !ok || !nested.IsMap() {
-		return nil
+		return nil, nil
 	}
-	return nested.MapKeys()
+	return nested.MapKeys(), nil
 }
 
 // RunScriptMain evaluates file in dir in-process and calls its main, returning what it
@@ -406,7 +431,11 @@ func RunScriptMain(ctx context.Context, dir, file string) (string, []string, err
 	if err != nil {
 		return "", nil, err
 	}
-	sess := buzz.NewSession(ctx)
+	prelude, err := preludeOption()
+	if err != nil {
+		return "", nil, err
+	}
+	sess := buzz.NewSession(ctx, prelude)
 	defer func() { _ = sess.Close() }()
 	sess.SetIncludeDirs([]string{dir})
 

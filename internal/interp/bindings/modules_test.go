@@ -198,7 +198,48 @@ func TestMagusModesExposeSameMembers(t *testing.T) {
 	script, ok := sess.NativeModule("magus")
 	require.True(t, ok && script.IsMap(), "magus namespace is not installed for a script")
 
-	assert.ElementsMatch(t, MagusModuleKeys(), script.MapKeys())
+	keys, err := MagusModuleKeys()
+	require.NoError(t, err)
+	assert.ElementsMatch(t, keys, script.MapKeys())
+}
+
+const bareResultScript = `import "std";
+
+fun main(args: [str]) > void {
+    final r: Result::<int> = result\ok::<int>(2);
+    std\print("{r.value!}");
+}
+`
+
+// TestAScriptNamesResultWithNoImport runs a script that writes Result with no import
+// through RunScriptMain, then loads the same source in an embedded session.
+func TestAScriptNamesResultWithNoImport(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "bare.buzz"), []byte(bareResultScript), 0o644))
+
+	out, warnings, err := RunScriptMain(ctx, dir, "bare.buzz")
+	require.NoError(t, err)
+	assert.Contains(t, out, "2")
+	assert.Empty(t, warnings)
+
+	prelude, err := preludeOption()
+	require.NoError(t, err)
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), prelude)
+	defer sess.Close()
+	require.NoError(t, registerMagusModules(ctx, sess))
+	require.NoError(t, sess.Exec(ctx, bareResultScript))
+}
+
+// TestAnExplicitResultImportStillChecks keeps a script that still writes the import
+// free of diagnostics beside the prelude.
+func TestAnExplicitResultImportStillChecks(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "explicit.buzz"), []byte("import \"result\";\n"+bareResultScript), 0o644))
+
+	_, warnings, err := RunScriptMain(context.Background(), dir, "explicit.buzz")
+	require.NoError(t, err)
+	assert.Empty(t, warnings)
 }
 
 // TestReplAutoloadsMagusfile covers what a bare `magus buzz` gives you: the REPL

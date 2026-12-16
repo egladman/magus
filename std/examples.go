@@ -9,6 +9,7 @@ import (
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
+	"github.com/egladman/magus/libs/result"
 )
 
 // importLine matches the import statements an example opens with, so the session
@@ -28,7 +29,11 @@ var importLine = regexp.MustCompile(`(?m)^import\s+"([^"]+)"`)
 // makes. It is a parameter because the declarations live in internal/spell, whose
 // own tests import this package.
 func compileExample(src, dir string, decls func(module string) (string, bool)) error {
-	sess := buzz.NewSession(context.Background(), buzz.WithEmbedded())
+	prelude, err := result.Prelude()
+	if err != nil {
+		return err
+	}
+	sess := buzz.NewSession(context.Background(), buzz.WithEmbedded(), buzz.WithPrelude(prelude))
 	sess.SetIncludeDirs([]string{dir})
 	defer func() { _ = sess.Close() }()
 
@@ -75,6 +80,6 @@ func compileExample(src, dir string, decls func(module string) (string, bool)) e
 		}
 	}
 
-	_, err := sess.Compile(src)
+	_, err = sess.Compile(src)
 	return err
 }

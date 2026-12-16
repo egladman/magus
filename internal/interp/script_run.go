@@ -24,6 +24,7 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz"
 	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
+	"github.com/egladman/magus/libs/result"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 )
@@ -241,7 +242,10 @@ func scriptWriters(ctx context.Context) (prose, records io.Writer) {
 }
 
 func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src coverage.BuzzScript, scriptOut io.Writer, cov *buzz.LineCoverage, calls *ReplayLog) error {
-	sess := newScriptSession(ctx, o, src.Name, calls)
+	sess, err := newScriptSession(ctx, o, src.Name, calls)
+	if err != nil {
+		return fmt.Errorf("%s: %w", src.Name, err)
+	}
 	defer func() { _ = sess.Close() }() // the script has run; a close error has no reader
 	if calls != nil && calls.Attach != nil {
 		calls.Attach(sess)
@@ -268,8 +272,12 @@ func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src cove
 
 // newScriptSession opens a strict session, upstream Buzz parity. --embedded
 // opts into the magusfile engine's relaxations, so a magus module can run here.
-func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *ReplayLog) *buzz.Session {
-	var opts []buzz.Option
+func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *ReplayLog) (*buzz.Session, error) {
+	prelude, err := preludeOption()
+	if err != nil {
+		return nil, err
+	}
+	opts := []buzz.Option{prelude}
 	if calls != nil {
 		opts = append(opts, buzz.WithCallInterceptor(calls.Interceptor))
 		if calls.Imports != nil {
@@ -282,6 +290,7 @@ func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *
 		opts = append(opts, buzz.WithEmbedded())
 	}
 	sess := buzz.NewSession(ctx, opts...)
+	offerResult(sess)
 	// A file script's imports resolve beside the file, not beside the process's
 	// working directory. A hook runs in the host's session directory, which is
 	// not the directory the script lives in, and `import "lib/hook"` has to
@@ -289,7 +298,22 @@ func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *
 	if dir := scriptImportDir(name); dir != "" {
 		sess.SetIncludeDirs(append(scriptIncludeDirs(dir), sess.IncludeDirs()...))
 	}
-	return sess
+	return sess, nil
+}
+
+// offerResult declares the module the prelude imports, so a session built before any
+// host bindings are registered still reads.
+func offerResult(sess *buzz.Session) {
+	sess.SetModuleDecls(result.ModulePath, result.Source)
+}
+
+// preludeOption names Result and Diagnostic bare in the session it is given to.
+func preludeOption() (buzz.Option, error) {
+	p, err := result.Prelude()
+	if err != nil {
+		return nil, fmt.Errorf("result prelude: %w", err)
+	}
+	return buzz.WithPrelude(p), nil
 }
 
 // scriptIncludeDirs adds the workspace root after the script's directory, for

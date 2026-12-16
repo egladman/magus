@@ -1445,9 +1445,14 @@ type loadedBuzz struct {
 	Choices Choices
 }
 
-func newWorkspaceSession(ctx context.Context, dir string, read func(string) ([]byte, error), opts ...buzz.Option) *buzz.Session {
-	base := make([]buzz.Option, 0, 4+len(opts))
+func newWorkspaceSession(ctx context.Context, dir string, read func(string) ([]byte, error), opts ...buzz.Option) (*buzz.Session, error) {
+	prelude, err := preludeOption()
+	if err != nil {
+		return nil, err
+	}
+	base := make([]buzz.Option, 0, 5+len(opts))
 	base = append(base,
+		prelude,
 		buzz.WithEmbedded(),
 		buzz.WithParseCache(parsecache.Shared()),
 		buzz.WithSearchPaths(magusSearchPaths(ctx, dir)...),
@@ -1462,12 +1467,13 @@ func newWorkspaceSession(ctx context.Context, dir string, read func(string) ([]b
 		}))
 	}
 	sess := buzz.NewSession(ctx, append(base, opts...)...)
+	offerResult(sess)
 	// The process's BUZZ_INCLUDE_PATH must not widen workspace imports.
 	sess.SetIncludeDirs(nil)
 	if confined := confineImportReads(ctx, dir, read); confined != nil {
 		sess.SetSourceReader(confined)
 	}
-	return sess
+	return sess, nil
 }
 
 func execBuzzSource(ctx context.Context, src *Source, parseMode bool, opts ...buzz.Option) (*loadedBuzz, error) {
@@ -1484,7 +1490,10 @@ func execBuzzSource(ctx context.Context, src *Source, parseMode bool, opts ...bu
 	// Run mode re-executes the top level too, so it needs a record of its own even though
 	// only parse mode returns one to a caller that applies it.
 	ctx, choices := withChoiceRecord(ctx)
-	buzzSess := newWorkspaceSession(ctx, src.Dir, loadReader(ctx), opts...)
+	buzzSess, err := newWorkspaceSession(ctx, src.Dir, loadReader(ctx), opts...)
+	if err != nil {
+		return nil, err
+	}
 	// Magusfiles run as whole files, not incrementally, so a non-exported,
 	// non-captured top-level var is chunk-private and can use a fast stack slot
 	// instead of an Env binding. The cross-file/cross-target API is `export`ed
@@ -1744,7 +1753,10 @@ func NewBuzzReplSession(ctx context.Context, dir string, autoload bool) (engine.
 	// (Parser.zig gates the same warning on `self.flavor != .Repl`): a REPL evaluates
 	// one statement at a time, so an import "unused so far" may just be used by a
 	// line not typed yet.
-	buzzSess := newWorkspaceSession(ctx, dir, nil, buzz.WithREPL())
+	buzzSess, err := newWorkspaceSession(ctx, dir, nil, buzz.WithREPL())
+	if err != nil {
+		return nil, err
+	}
 	AttachSessionObservers(ctx, buzzSess, ModeRepl)
 	if autoload {
 		// An autoloaded magusfile is an evaluation, so its magus\cache.remote and

@@ -108,7 +108,11 @@ func (p *Script) ListsArtifacts() bool {
 
 // newSession is a session with the modules a provider script may import.
 func newSession(ctx context.Context) (*buzz.Session, error) {
-	sess := buzz.NewSession(ctx)
+	prelude, err := result.Prelude()
+	if err != nil {
+		return nil, err
+	}
+	sess := buzz.NewSession(ctx, buzz.WithPrelude(prelude))
 	out := printRecords{ctx: ctx}
 	buzzstd.RegisterWithOutput(sess, out)
 	sess.SetModuleDecls(result.ModulePath, result.Source)
