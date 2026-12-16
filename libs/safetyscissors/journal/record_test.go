@@ -74,6 +74,20 @@ func (s *RecordSuite) TestNewRecordWritesWhatTheWriterWrote() {
 	s.Equal(writtenLines[KindStarted], string(got))
 }
 
+func (s *RecordSuite) TestFinishedCarriesTheSignalOfACancelledRun() {
+	at := time.UnixMilli(1794086081115)
+	cancelled, err := json.Marshal(NewRecord(at, "inv1", Finished{Status: StatusCancelled, Signal: "SIGTERM"}))
+	s.Require().NoError(err)
+	s.Contains(string(cancelled), `"signal":"SIGTERM"`)
+	body, ok := s.decode(string(cancelled)).Finished()
+	s.Require().True(ok)
+	s.Equal(Finished{Status: StatusCancelled, Signal: "SIGTERM"}, body)
+
+	passed, err := json.Marshal(NewRecord(at, "inv1", Finished{Status: StatusPass, Signal: "SIGTERM"}))
+	s.Require().NoError(err)
+	s.NotContains(string(passed), "signal")
+}
+
 func (s *RecordSuite) TestEachAccessorReadsOnlyItsKind() {
 	run, ok := s.decode(writtenLines[KindRun]).Run()
 	s.Require().True(ok)
