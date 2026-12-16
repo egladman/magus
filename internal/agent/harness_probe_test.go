@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -48,6 +49,24 @@ func (s *probeEnvironmentSuite) TestStateLandsInTheScratchDir() {
 	s.Require().NoError(err)
 	s.Equal(HarnessVerified, result.Status, result.Reason)
 	s.NoFileExists(filepath.Join(caller, "recorded"))
+}
+
+// A probe cut off by the deadline is reported with the command that probes it again.
+func (s *probeEnvironmentSuite) TestAProbeTimeoutNamesTheReprobeCommand() {
+	w := testkit.NewWorkspace(s.T())
+	root := w.Root()
+	w.WriteExecutable("magus", "#!/bin/sh\nexec sleep 5\n")
+	writeProbeableHarness(s.T(), root, "slow", probeCommand)
+
+	result, err := VerifyHarness(ContextWithProbeTimeout(context.Background(), 50*time.Millisecond), root, "slow")
+	s.Require().NoError(err)
+	s.Equal(HarnessUnprobed, result.Status, result.Reason)
+	s.NoError(VerificationFailure(result))
+
+	var out bytes.Buffer
+	s.Require().NoError(WriteHarnessVerificationText(&out, result))
+	s.Contains(out.String(), "did not finish within 50ms")
+	s.Contains(out.String(), "probe again with `magus agent harness verify --id slow`")
 }
 
 // untimedProbes lifts the probe deadline: the stand-ins these tests wire answer or
