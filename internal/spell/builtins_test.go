@@ -193,7 +193,7 @@ func TestShippedDir(t *testing.T) {
 		"go":             "golang",
 		"bash":           "bash",
 		"endoflife-date": "endoflife-date", // ships as source only, found by its directory
-		"harness/cursor": "harness/cursor", // nested, so source only
+		"cursor/harness": "cursor/harness", // nested, so source only
 		"harness":        "",               // holds spells, is not one
 		"golang":         "",               // the go built-in's directory, not a spell name
 		"nope":           "",
@@ -578,13 +578,9 @@ func TestBuiltinSpellsDecodeVersionKeyFromEnum(t *testing.T) {
 	}
 }
 
-// TestBuiltinToolsNeverKeyAnObservationAsAVersion is MGS1037's invariant, checked over
-// the SHIPPED registry rather than over one workspace's bindings.
-//
-// The doctor check walks projects -> ResolvedSpells, so it only ever sees a spell some
-// magusfile imports. rust, python, aws/s3-cache and onepassword are compiled into this
-// binary and bound by nothing here, so the same defect reintroduced in any of them would
-// ship green. This is the wider half; MGS1037 is the half that can see a USER's spell.
+// TestBuiltinToolsNeverKeyAnObservationAsAVersion checks MGS1037's invariant over the shipped registry.
+// The doctor check sees only spells a magusfile imports, not built-ins such as
+// rust, python, aws/s3/cache and onepassword.
 func TestBuiltinToolsNeverKeyAnObservationAsAVersion(t *testing.T) {
 	for name, d := range Builtins() {
 		for tool, tl := range d.Tools {

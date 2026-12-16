@@ -1,5 +1,5 @@
 import "assert";
-import "./libs/spell/harness/codex/spell" as _;
+import "./libs/spell/codex/harness/spell" as _;
 
 test "Codex tools distinguish dispatch from continuation" {
     final capability = mut {<str: str>};

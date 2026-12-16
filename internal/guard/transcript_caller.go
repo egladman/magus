@@ -47,7 +47,7 @@ func transcriptCaller(who hookAttribution, usage *types.ContextWindow) (types.Ag
 		DefaultHome string `yaml:"default_home"`
 		Store       string `yaml:"store"`
 	}
-	declaration, err := fs.ReadFile(spell.Shipped(), path.Join("harness", who.Host, "transcript.yaml"))
+	declaration, err := fs.ReadFile(spell.Shipped(), path.Join(who.Host, "harness", "transcript.yaml"))
 	if err != nil || yaml.Unmarshal(declaration, &profile) != nil {
 		return types.AgentThreadUnknown, ""
 	}

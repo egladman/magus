@@ -10,7 +10,7 @@ import (
 
 // Generated spells ship their Buzz sources and tests. Experimental spells stay under x/.
 //
-//go:embed aws bash buf buzz code cosign docker endoflife-date github gitlab golang harness json/gen json/*.buzz latex markdown onepassword podman python rust system-keychain toml/gen toml/*.buzz typescript yaml/gen yaml/*.buzz
+//go:embed aws bash buf buzz claude-code code codex cosign cursor docker endoflife-date github gitlab golang json/gen json/*.buzz latex markdown onepassword opencode podman python rust system-keychain toml/gen toml/*.buzz typescript yaml/gen yaml/*.buzz
 var shipped embed.FS
 
 // Shipped returns embedded spell sources, including nested providers.

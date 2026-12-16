@@ -77,16 +77,16 @@ import "project/libs/textsearch";
 // Declaring trusted keys is what enables the cache; the insecure arm ignores them all.
 // This reads raw env while the engine reads parsed config, so the two can disagree.
 import "libs/spell/github/actions" as github;
-// TODO: import these by registry path (`import "ghcr.io/egladman/magus/spells/harness/cursor";`,
+// TODO: import these by registry path (`import "ghcr.io/egladman/magus/spells/cursor/harness";`,
 // declared in magus.yaml and pinned by spell-lock:update) once a release's spell-publish
 // has published them and the GHCR packages are public (docs/reference/remote-spells.md).
 // Until then a switch would leave magus.lock with nothing to pin and every load of this
 // magusfile failing.
-import "libs/spell/harness/cursor";
-import "libs/spell/harness/codex";
-import "libs/spell/harness/claude-code" as claude;
-import "libs/spell/harness/claude-code-mod" as claudeMod;
-import "libs/spell/harness/opencode";
+import "libs/spell/cursor/harness" as cursor;
+import "libs/spell/codex/harness" as codex;
+import "libs/spell/claude-code/harness" as claude;
+import "libs/spell/claude-code/mod" as claudeMod;
+import "libs/spell/opencode/harness" as opencode;
 final cache_trusted = os\env("MAGUS_CACHE_REMOTE_TRUSTED_KEYS");
 final cache_insecure = os\env("MAGUS_CACHE_REMOTE_INSECURE");
 if ((cache_trusted != null and cache_trusted != "") or cache_insecure == "true" or cache_insecure == "1") {
@@ -114,7 +114,7 @@ import "./magusfiles/build/slots" as slots;
 
 magus\slotPolicy(slots\policy);
 
-// The return value is the harness id a hosts key has to be. claude-code-mod wires
+// The return value is the harness id a hosts key has to be. The claude-code mod wires
 // settings, not a model, so it stays out of the map.
 final cursorID = magus\harness.provider(cursor);
 final codexID = magus\harness.provider(codex);
@@ -173,7 +173,7 @@ magus\project({
         // The repository's Claude Code plugin marketplace; it lists the mod in
         // docs/guides/integrations/agents/claude-code/mod.
         ".claude-plugin/marketplace.json",
-        "libs/spell/harness/**/*.buzz", "libs/spell/harness/**/*.js", "libs/spell/harness/**/probe.ts",
+        "libs/spell/*/harness/**/*.buzz", "libs/spell/*/harness/**/*.js", "libs/spell/*/harness/**/probe.ts", "libs/spell/claude-code/mod/*.buzz",
         // No spell claims these, so a refresh would not invalidate the tests that read them.
         "internal/render/testdata/hosts/**/*.json",
         // Per directory, not **/testdata/**: some testdata files are generate outputs.
@@ -434,7 +434,7 @@ export fun opencode_runtime_generate(ctx: magus\Context, args: [str]) > void !> 
         "internal/interp/bindings/opencode/plugin.buzz",
         "libs/gopherbuzz/std/*.buzz", "libs/gopherbuzz/std/gen/*.buzz",
         "libs/*/go.mod", "libs/*/go.sum"]);
-    ctx.writesFiles(["libs/spell/harness/opencode/gen/magus-opencode.wasm", "libs/spell/harness/opencode/gen/wasm_exec.js"]);
+    ctx.writesFiles(["libs/spell/opencode/harness/gen/magus-opencode.wasm", "libs/spell/opencode/harness/gen/wasm_exec.js"]);
     _ = proc\exec("go", ["generate", "./internal/interp/bindings/opencode"]);
 }
 
@@ -3366,7 +3366,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
 // host config. The reads are what `magus describe harness` plans from.
 export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(harness_install);
-    ctx.readsFiles(["magusfile.buzz", "magusfiles/build/harness.buzz", "libs/spell/harness/**/*.buzz",
+    ctx.readsFiles(["magusfile.buzz", "magusfiles/build/harness.buzz", "libs/spell/*/harness/**/*.buzz", "libs/spell/claude-code/mod/*.buzz",
                     ".claude/settings.json", ".cursor/hooks.json", ".codex/hooks.json",
                     ".codex/rules/*.rules", "opencode.json"]);
     final plans = magus\describe.harness();

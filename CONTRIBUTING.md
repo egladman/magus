@@ -75,7 +75,7 @@ skills, hooks, prompts and runtime assets. To refresh only these integrations:
 ./magus buzz hack/dev/bootstrap-harnesses.buzz
 ```
 
-Commit canonical sources under `libs/spell/harness/`, `hack/policy/`, and `.agents/`,
+Commit canonical sources under `libs/spell/*/harness/`, `hack/policy/`, and `.agents/`,
 plus the shared `AGENTS.md`. The installed `.claude/`, `.codex/`, `.cursor/`,
 `.opencode/` and `opencode.json` stay local and ignored. Existing personal config
 is merged; conflicting authored skill links or loop files are reported without

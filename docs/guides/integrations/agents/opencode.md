@@ -40,7 +40,7 @@ and multi-host apply see it beside the other hosts:
 
 ```buzz
 import "magus";
-import "ghcr.io/egladman/magus/spells/harness/opencode";
+import "ghcr.io/egladman/magus/spells/opencode/harness";
 magus\harness.provider(opencode);
 ```
 

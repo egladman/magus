@@ -679,7 +679,7 @@ func TestSpawnModelTiersReadInstalledClaudeCodeRows(t *testing.T) {
 	require.NoError(t, err)
 	root := t.TempDir()
 	file := filepath.Join(root, "magusfile.buzz")
-	require.NoError(t, os.WriteFile(file, []byte(fmt.Sprintf(`import "%s/libs/spell/harness/claude-code" as claude;`, filepath.ToSlash(repo))), 0o644))
+	require.NoError(t, os.WriteFile(file, []byte(fmt.Sprintf(`import "%s/libs/spell/claude-code/harness" as claude;`, filepath.ToSlash(repo))), 0o644))
 	_, err = interp.Parse(t.Context(), &interp.Source{Dir: root, Files: []string{file}, Engine: "buzz"})
 	require.NoError(t, err)
 	descriptor, _, err := agent.LoadHarness(t.Context(), root, "claude-code")

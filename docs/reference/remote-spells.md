@@ -11,7 +11,7 @@ registry by its repository path, the way a Go import path names its repository:
 
 ```buzz
 import "magus";
-import "ghcr.io/egladman/magus/spells/harness/cursor";   // binds `cursor`
+import "ghcr.io/egladman/magus/spells/cursor/harness";   // binds `cursor`
 magus\harness.provider(cursor);
 ```
 
@@ -40,7 +40,7 @@ tracks:
 
 ```yaml
 spells:
-  ghcr.io/egladman/magus/spells/harness/cursor:
+  ghcr.io/egladman/magus/spells/cursor/harness:
     tag: v0.5.0
 ```
 
@@ -58,7 +58,7 @@ would pin nothing removes the file instead of writing one.
 # Written by `magus spell lock`. Do not edit: change a tag in magus.yaml and run the update charm.
 version: 1
 spells:
-  ghcr.io/egladman/magus/spells/harness/cursor:
+  ghcr.io/egladman/magus/spells/cursor/harness:
     tag: v0.5.0
     digest: sha256:4f1c...
 ```
@@ -221,13 +221,13 @@ Every spell the binary carries is published with each release, one repository pe
 under `ghcr.io/egladman/magus/spells`, tagged with the release version: the built-ins
 (`go`, `docker`, ...), the source-only spells that import a host module
 (`endoflife-date`, `onepassword`, `system-keychain`), and the providers a workspace wires
-by import path, named by their directory (`harness/cursor`, `github/actions`,
-`aws/s3-cache`). List them, each pinned to the digest a release publishes, with no
+by import path, named by their directory (`cursor/harness`, `github/actions`,
+`aws/s3/cache`). List them, each pinned to the digest a release publishes, with no
 network:
 
 ```sh
 magus spell ls magus/spell
-# ghcr.io/egladman/magus/spells/aws/s3-cache@sha256:1a0c...
+# ghcr.io/egladman/magus/spells/aws/s3/cache@sha256:1a0c...
 # ...
 ```
 

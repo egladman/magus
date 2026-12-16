@@ -540,16 +540,12 @@ func TestDedupStrings(t *testing.T) {
 	assert.Equal(t, []string{"a", "b", "c"}, dedupStrings([]string{"a", "b", "c"}))
 }
 
-// These tests exercise the real spells/aws/s3-cache/spell.buzz against an emulator that
-// independently recomputes the AWS SigV4 signature for every request and rejects
-// a mismatch — the same check S3 performs. The signing-key chain is already
-// verified against AWS's published vector in std (extra_crypto_test.go); here we
-// validate the spell's canonical-request and string-to-sign construction by
-// cross-checking it with a second, independent (Go) implementation.
+// These tests run the real aws/s3/cache spell against an emulator that recomputes each
+// SigV4 signature and rejects a mismatch, as S3 does. Std tests the signing-key chain.
 
 func s3Backend(t *testing.T) *spellRemoteBackend {
 	t.Helper()
-	path := filepath.Join(repositoryRoot(t), "libs", "spell", "aws", "s3-cache", "spell.buzz")
+	path := filepath.Join(repositoryRoot(t), "libs", "spell", "aws", "s3", "cache", "spell.buzz")
 	// NOT t.Skipf, for the reason ghaBackend gives: this path went stale with the repo
 	// flattening and every S3 test skipped silently until the tier rework found it.
 	require.FileExists(t, path, "s3 spell missing; this test must run, not skip")

@@ -15,15 +15,11 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// buildHarness assembles magus\harness for a magusfile. provider() wires an imported
-// spell as an agent-host harness (a provider-style contract beside cache, CI, secret and
-// review):
+// buildHarness assembles magus\harness. provider() wires an imported spell as an
+// agent-host harness:
 //
-//	import "ghcr.io/egladman/magus/spells/harness/cursor";
+//	import "ghcr.io/egladman/magus/spells/cursor/harness";
 //	magus\harness.provider(cursor);
-//
-// The spell exports the harness contract's mgs_ functions (internal/spell/contract.go); Magus
-// calls them on describe/verify. A workspace may use several harnesses.
 //
 // provider returns the harness id, the key a magus\modelTiers hosts map is keyed by. A
 // call that discards it wires the harness all the same.

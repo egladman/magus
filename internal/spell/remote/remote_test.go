@@ -211,7 +211,7 @@ func TestPinned(t *testing.T) {
 		OCI:    oci.Reference{Registry: "ghcr.io", Repository: "egladman/magus/spells/cursor", Digest: d},
 	}, got)
 
-	_, err = Pinned("spells/harness/cursor", d)
+	_, err = Pinned("spells/cursor/harness", d)
 	require.ErrorContains(t, err, "not a registry path")
 
 	_, err = Pinned("ghcr.io/egladman/magus/spells/cursor", digest.Digest("sha256:abc"))
@@ -608,7 +608,7 @@ func TestShippedMatchesBuild(t *testing.T) {
 		}
 		return err
 	}))
-	require.Contains(t, dirs, "harness/cursor", "a nested spell publishes through the same path")
+	require.Contains(t, dirs, "cursor/harness", "a nested spell publishes through the same path")
 	for _, dir := range dirs {
 		ref, shipped, err := Shipped(dir, dir)
 		require.NoError(t, err, dir)

@@ -1,18 +1,11 @@
-// Claude Code agent-host harness. Same harness contract as spells/harness/cursor and
-// spells/harness/codex: selected from a magusfile with magus\harness.provider, not a JSON
-// file under harnesses/.
+// Claude Code agent-host harness, selected from a magusfile with magus\harness.provider:
 //
-//   import "spells/harness/claude-code" as claude
+//   import "spells/claude-code/harness" as claude
 //   magus\harness.provider(claude)
 //
-// To adapt without modifying Magus source: copy this spell into the workspace,
-// change only the import path (keep provider), edit Buzz, then
-// merge what `magus describe harness claude-code` prints. See magus-workspace-rules
-// "Adapting a Buzz harness".
-//
-// Magus calls the harness contract's mgs_ functions on describe/verify. The entries are
-// opaque host JSON; Magus prints them for a person to merge and does not rewrite command
-// fields.
+// To adapt it, copy this spell into the workspace, change only the import path, edit the
+// Buzz, then merge what `magus describe harness claude-code` prints. See magus-workspace-rules
+// "Adapting a Buzz harness". The host JSON entries are opaque to Magus.
 
 import "magus/spell";
 import "magus/harness";

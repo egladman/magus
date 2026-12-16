@@ -73,7 +73,7 @@ An exit a person typed, with the reason beside it, from `analyzers.yaml`:
 ```yaml
 no-throw:
   exits:
-    - path: spells/harness/opencode/plugins/magus.js
+    - path: spells/opencode/harness/plugins/magus.js
       scope: MagusGuard
       reason: a throw from the plugin entry is OpenCode's only way to refuse to load the guard
 ```

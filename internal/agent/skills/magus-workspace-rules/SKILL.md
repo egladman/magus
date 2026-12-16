@@ -165,10 +165,10 @@ Shipped harnesses not compiled into binary: OCI artifacts imported by registry p
 
 ```buzz
 import "magus";
-import "ghcr.io/egladman/magus/spells/harness/cursor";
-import "ghcr.io/egladman/magus/spells/harness/codex";
-import "ghcr.io/egladman/magus/spells/harness/claude-code" as claude;
-import "ghcr.io/egladman/magus/spells/harness/opencode";
+import "ghcr.io/egladman/magus/spells/cursor/harness";
+import "ghcr.io/egladman/magus/spells/codex/harness";
+import "ghcr.io/egladman/magus/spells/claude-code/harness" as claude;
+import "ghcr.io/egladman/magus/spells/opencode/harness";
 {{buzz "harness.provider"}}(cursor)
 {{buzz "harness.provider"}}(codex)
 {{buzz "harness.provider"}}(claude)
@@ -178,16 +178,16 @@ import "ghcr.io/egladman/magus/spells/harness/opencode";
 {{if .Full}}To adapt one, declare an override; change no import and no provider call.
 {{else}}Adapt one: declare override; change no import, no provider call.{{end}}
 {{if .Full}}1. Copy the shipped spell into the workspace:
-   `{{cmd "spell pull"}} magus/spell/harness/cursor harness/cursor`. Keep
+   `{{cmd "spell pull"}} magus/spell/cursor/harness cursor/harness`. Keep
    `mgs_getName()` as the host id (`cursor`, `claude-code`, ...) so describe and
-   verify still resolve it.{{else}}1. Copy shipped spell into workspace: `{{cmd "spell pull"}} magus/spell/harness/cursor harness/cursor`. Keep `mgs_getName()` as host id (`cursor`, `claude-code`, ...) so describe and verify still resolve it.{{end}}
+   verify still resolve it.{{else}}1. Copy shipped spell into workspace: `{{cmd "spell pull"}} magus/spell/cursor/harness cursor/harness`. Keep `mgs_getName()` as host id (`cursor`, `claude-code`, ...) so describe and verify still resolve it.{{end}}
 {{if .Full}}2. In `magus.yaml`, replace the registry path with that directory, as Go's
    `replace` does:{{else}}2. In `magus.yaml`, replace registry path with that directory, like Go's `replace`:{{end}}
 
    ```yaml
    spells:
-     ghcr.io/egladman/magus/spells/harness/cursor:
-       path: harness/cursor
+     ghcr.io/egladman/magus/spells/cursor/harness:
+       path: cursor/harness
    ```
 
 {{if .Full}}   The import and `{{buzz "harness.provider"}}(cursor)` stay as they are. A copy at a

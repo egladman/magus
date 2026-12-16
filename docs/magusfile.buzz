@@ -468,9 +468,9 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["**/*.md", "../magusfiles/quality/prose-lint.buzz", "../hack/lint/*.mjs", "lib/conventions.buzz", "lib/adr.buzz", "lib/design.buzz", "lib/crosscheck.buzz",
         "engine/gates.buzz", workspace\file("README.md"), workspace\file("CONTRIBUTING.md"),
         workspace\file("changes/unreleased/*.md"), workspace\file("internal/selfupdate/release-keys.json"),
-        workspace\file("libs/spell/harness/claude-code/*.buzz"), workspace\file("libs/spell/harness/opencode/spell.buzz"),
+        workspace\file("libs/spell/claude-code/harness/*.buzz"), workspace\file("libs/spell/opencode/harness/spell.buzz"),
         agents\file("cursor-hook.buzz"), agents\file("magus-*.buzz"), agents\file("codex-hooks.json"),
-        workspace\file("libs/spell/harness/opencode/plugins/magus.js"), workspace\file("example_test.go"),
+        workspace\file("libs/spell/opencode/harness/plugins/magus.js"), workspace\file("example_test.go"),
         "**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "analyzers.yaml"]);
     final checked = prose\lint("docs", root: "..", args: args);
     if (checked.error -> e) { throw e.message; }

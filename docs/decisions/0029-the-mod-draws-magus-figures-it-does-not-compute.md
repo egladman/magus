@@ -50,7 +50,7 @@ The mod draws three figures. It computes none of them.
 ### The workspace owns the figures
 
 The figure scripts are part of the `claude-code-mod` harness spell
-(`spells/harness/claude-code-mod/diagrams/<view>.buzz`), not the Go source and not the
+(`spells/claude-code/mod/diagrams/<view>.buzz`), not the Go source and not the
 plugin folder. A workspace that wants other figures copies the spell into its tree and
 declares the copy as a `path:` override of the registry path in `magus.yaml`, the
 ownership switch [Agents](../guides/integrations/agents.md#set-up-your-host) already

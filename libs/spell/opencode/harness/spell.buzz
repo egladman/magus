@@ -17,10 +17,10 @@ export fun mgs_getHarness() > Harness {
         config = HarnessConfig{path = ""},
         guard = "plugin",
         assets = [
-            HarnessAsset{path = ".opencode/plugins/magus.js", source = "magus:harness/opencode/plugins/magus.js"},
-            HarnessAsset{path = ".opencode/magus/probe.ts", source = "magus:harness/opencode/probe.ts"},
-            HarnessAsset{path = ".opencode/magus/magus-opencode.wasm", source = "magus:harness/opencode/gen/magus-opencode.wasm"},
-            HarnessAsset{path = ".opencode/magus/wasm_exec.js", source = "magus:harness/opencode/gen/wasm_exec.js"},
+            HarnessAsset{path = ".opencode/plugins/magus.js", source = "magus:opencode/harness/plugins/magus.js"},
+            HarnessAsset{path = ".opencode/magus/probe.ts", source = "magus:opencode/harness/probe.ts"},
+            HarnessAsset{path = ".opencode/magus/magus-opencode.wasm", source = "magus:opencode/harness/gen/magus-opencode.wasm"},
+            HarnessAsset{path = ".opencode/magus/wasm_exec.js", source = "magus:opencode/harness/gen/wasm_exec.js"},
         ],
         probe = ["node", ".opencode/magus/probe.ts"],
     };

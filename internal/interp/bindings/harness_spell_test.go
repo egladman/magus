@@ -581,7 +581,7 @@ func TestCheapestTierModelReadsTheHarnessRows(t *testing.T) {
 }
 
 const (
-	harnessSpellDir = "../../../libs/spell/harness"
+	harnessSpellDir = "../../../libs/spell"
 	glueDir         = "../../../docs/guides/integrations/agents"
 	bindingsGuide   = glueDir + "/README.md"
 )
@@ -596,8 +596,10 @@ func shippedHarnessIDs(t *testing.T) []string {
 	}
 	var ids []string
 	for _, e := range entries {
-		if e.IsDir() {
-			ids = append(ids, e.Name())
+		for _, part := range [][2]string{{"harness", ""}, {"mod", "-mod"}} {
+			if info, err := os.Stat(filepath.Join(harnessSpellDir, e.Name(), part[0])); err == nil && info.IsDir() {
+				ids = append(ids, e.Name()+part[1])
+			}
 		}
 	}
 	if len(ids) == 0 {

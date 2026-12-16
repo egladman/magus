@@ -29,7 +29,7 @@ final dayMs = 86400000;
 final reserved = [
     "new scope: `job fork` of a row the mandate does not name, and any `job apply`",
     "reversing a decision: writes under docs/decisions/ and docs/design/",
-    "hook and permission config: writes to .claude/, .codex/, hack/policy/, libs/spell/harness/, magus.yaml",
+    "hook and permission config: writes to .claude/, .codex/, hack/policy/, libs/spell/{claude-code,codex,cursor,opencode}/, magus.yaml",
     "a grant",
     "merge and push",
     "deleting work not made under the mandate: `job rm`, `git branch -D`, `git worktree remove`",
