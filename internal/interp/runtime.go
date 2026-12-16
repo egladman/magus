@@ -415,7 +415,11 @@ type approvedReaderCtxKey struct{}
 // writes; see approvedBytecodeStore.
 func WithApprovedSourceReader(ctx context.Context, read func(path string) ([]byte, error)) context.Context {
 	// Probes of its own, so this load remembers only spells compiled from approved bytes.
-	ctx = context.WithValue(ctx, importProbesKey{}, newImportProbes())
+	ctx = context.WithValue(ctx, importProbesKey{}, &ImportProbes{
+		dirs:     make(map[string]*probeDir),
+		notSpell: make(map[string]fileStamp),
+		spellAt:  make(map[spellKey]spellEntry),
+	})
 	return context.WithValue(WithSourceReader(ctx, read), approvedReaderCtxKey{}, true)
 }
 

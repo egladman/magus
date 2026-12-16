@@ -184,7 +184,7 @@ func resolveSpellCandidate(ctx context.Context, probes *interp.ImportProbes, pat
 		return spells.Descriptor{}, false, err
 	}
 	if read != nil {
-		ctx = withSpellReader(ctx, read)
+		ctx = context.WithValue(ctx, spellReaderKey{}, read)
 	}
 	// loadLocalSpell absolutizes a relative path and registers the Buzz spell
 	// with handler op support, so the returned handle's name resolves to a
@@ -210,13 +210,9 @@ func spellFileExists(probes *interp.ImportProbes, read func(string) ([]byte, err
 	return false, fmt.Errorf("read the approved %s: %w", path, err)
 }
 
+// spellReaderKey carries the reader a workspace spell's compile reads its file and the
+// modules beside it through. A remote spell or a magus.yaml override still reads the disk.
 type spellReaderKey struct{}
-
-// withSpellReader has a workspace spell's compile read its file and the modules beside it
-// through read. A remote spell or a magus.yaml override still reads its copy from the disk.
-func withSpellReader(ctx context.Context, read func(string) ([]byte, error)) context.Context {
-	return context.WithValue(ctx, spellReaderKey{}, read)
-}
 
 func spellReader(ctx context.Context) func(string) ([]byte, error) {
 	read, _ := ctx.Value(spellReaderKey{}).(func(string) ([]byte, error))

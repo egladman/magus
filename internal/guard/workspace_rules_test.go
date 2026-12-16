@@ -2,6 +2,7 @@ package guard_test //nolint:testpairing // in-package would close a cycle: the r
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -94,7 +95,9 @@ func TestApprovedSpell(t *testing.T) {
 }
 
 func importingRules(spellPath string) string {
-	return "import \"magus\";\nimport \"" + spellPath + "\" as x;\n" + strings.TrimPrefix(shellAndCommandRules, "import \"magus\";\n")
+	return fmt.Sprintf(`import "magus";
+import %q as x;
+%s`, spellPath, strings.TrimPrefix(shellAndCommandRules, "import \"magus\";\n"))
 }
 
 func (s *approvedSpellSuite) SetupTest() {

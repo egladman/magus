@@ -748,7 +748,7 @@ func (s *approvedSpellSuite) TestAWorkingTreeLoadReplacesAnApprovedRegistration(
 	path := s.w.Write("spells/shared/spell.buzz", `export fun mgs_getName() > str { return "approvedshared"; }`)
 	s.T().Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell("approvedshared") })
 
-	_, first, err := loadBuzzSpell(withSpellReader(s.approved(), os.ReadFile), path)
+	_, first, err := loadBuzzSpell(context.WithValue(s.approved(), spellReaderKey{}, os.ReadFile), path)
 	s.Require().NoError(err)
 	_, second, err := loadBuzzSpell(s.workingTree(), path)
 	s.Require().NoError(err)
