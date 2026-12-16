@@ -370,7 +370,7 @@ func (ix *Indexer) loadGaps(p *packages.Package) []string {
 			if pos == "" {
 				pos = owner.PkgPath
 			}
-			gaps = append(gaps, pos+": "+e.Msg)
+			gaps = append(gaps, fmt.Sprintf("%s: %s", pos, e.Msg))
 		}
 	}
 	add(p)
@@ -434,7 +434,6 @@ func (ix *Indexer) indexBuild(ctx context.Context, want map[string]bool, overlay
 			shards[i].Gaps = ix.loadGaps(p)
 			shards[i].Incomplete = len(shards[i].Gaps) > 0
 			return nil
-
 		})
 	}
 	if err := g.Wait(); err != nil {
