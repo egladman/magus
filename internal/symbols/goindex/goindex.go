@@ -28,7 +28,7 @@ import (
 
 // formatVersion changes whenever a shard this indexer writes would come out different
 // for the same source, so a pack written before is rebuilt whole.
-const formatVersion = "magus.goindex/v1alpha1"
+const formatVersion = "magus.goindex/v1alpha2"
 
 // scheme is the SCIP scheme of every symbol the indexer names. Keys drop it with the
 // version, so a key matches the one scip-go named the same symbol by.
@@ -353,6 +353,45 @@ func mergeShard(host *symbols.Shard, extra symbols.Shard) {
 			host.MethodSets = append(host.MethodSets, ms)
 		}
 	}
+	host.Gaps = slices.Compact(slices.Sorted(slices.Values(slices.Concat(host.Gaps, extra.Gaps))))
+	host.Incomplete = host.Incomplete || extra.Incomplete
+}
+
+// loadGaps is every error loading p or a workspace package it imports reported, type
+// errors included. Any of them can leave a reference unresolved.
+func (ix *Indexer) loadGaps(p *packages.Package) []string {
+	var gaps []string
+	add := func(owner *packages.Package) {
+		for _, e := range owner.Errors {
+			if echoesCompile(e, owner.Errors) {
+				continue
+			}
+			pos := strings.TrimPrefix(e.Pos, ix.Dir+string(filepath.Separator))
+			if pos == "" {
+				pos = owner.PkgPath
+			}
+			gaps = append(gaps, fmt.Sprintf("%s: %s", pos, e.Msg))
+		}
+	}
+	add(p)
+	for _, imp := range p.Imports {
+		if _, ok := ix.listed[importPath(imp.ID)]; ok {
+			add(imp)
+		}
+	}
+	slices.Sort(gaps)
+	return slices.Compact(gaps)
+}
+
+// echoesCompile reports whether e is the go command's report of a compile failure that
+// another of errs already names.
+func echoesCompile(e packages.Error, errs []packages.Error) bool {
+	if e.Kind != packages.ListError {
+		return false
+	}
+	return slices.ContainsFunc(errs, func(o packages.Error) bool {
+		return o.Kind != packages.ListError && strings.Contains(e.Msg, o.Msg)
+	})
 }
 
 func (ix *Indexer) indexBuild(ctx context.Context, want map[string]bool, overlay map[string]string) ([]symbols.Shard, error) {
@@ -392,6 +431,8 @@ func (ix *Indexer) indexBuild(ctx context.Context, want map[string]bool, overlay
 				scanned: map[*types.Package]bool{},
 				qual:    packageNameQualifier(p.Types),
 			}).shard()
+			shards[i].Gaps = ix.loadGaps(p)
+			shards[i].Incomplete = len(shards[i].Gaps) > 0
 			return nil
 		})
 	}
