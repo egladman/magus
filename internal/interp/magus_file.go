@@ -87,11 +87,7 @@ type importProbesKey struct{}
 // answer outlives that unit, including in a long-lived server. A nested attach
 // shadows the outer one for the contexts derived from it.
 func WithImportProbes(ctx context.Context) (context.Context, func()) {
-	p := &ImportProbes{
-		dirs:     make(map[string]*probeDir),
-		notSpell: make(map[string]fileStamp),
-		spellAt:  make(map[spellKey]spellEntry),
-	}
+	p := newImportProbes()
 	seal := func() {
 		p.mu.Lock()
 		p.sealed = true
@@ -99,6 +95,14 @@ func WithImportProbes(ctx context.Context) (context.Context, func()) {
 		p.mu.Unlock()
 	}
 	return context.WithValue(ctx, importProbesKey{}, p), seal
+}
+
+func newImportProbes() *ImportProbes {
+	return &ImportProbes{
+		dirs:     make(map[string]*probeDir),
+		notSpell: make(map[string]fileStamp),
+		spellAt:  make(map[spellKey]spellEntry),
+	}
 }
 
 // ImportProbesFromContext returns the ImportProbes in force, or nil outside a load

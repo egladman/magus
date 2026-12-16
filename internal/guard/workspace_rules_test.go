@@ -2,7 +2,9 @@ package guard_test //nolint:testpairing // in-package would close a cycle: the r
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egladman/magus"
@@ -12,6 +14,7 @@ import (
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 // The rule tests in package guard open real workspaces, which only the root package can do,
@@ -77,6 +80,75 @@ func TestNewDependenciesOutsideAWorkspace(t *testing.T) {
 	assert.Nil(t, deps.ApprovedCommandRule)
 	assert.Nil(t, deps.Policy)
 	assert.NotNil(t, deps.Spells, "the raw-tool rule still has the spell catalog")
+}
+
+// approvedSpellSuite commits a magusfile that imports the workspace spell at a/x, for the
+// approved load to resolve while the working tree differs.
+type approvedSpellSuite struct {
+	suite.Suite
+	repo *testkit.Repo
+}
+
+func TestApprovedSpell(t *testing.T) {
+	suite.Run(t, new(approvedSpellSuite))
+}
+
+func importingRules(spellPath string) string {
+	return "import \"magus\";\nimport \"" + spellPath + "\" as x;\n" + strings.TrimPrefix(shellAndCommandRules, "import \"magus\";\n")
+}
+
+func (s *approvedSpellSuite) SetupTest() {
+	testkit.Isolate(s.T())
+	s.repo = testkit.NewRepository(s.T(), map[string]string{
+		"magus.yaml":     "{}\n",
+		"magusfile.buzz": importingRules("a/x"),
+		"a/x/spell.buzz": `export fun mgs_getName() > str { return "approvedguardspell"; }` + "\n",
+	})
+}
+
+// A working tree that moves the spell still loads the committed policy. The commit that
+// approves the move is then judged rather than refused.
+func (s *approvedSpellSuite) TestAMovedSpellStillLoadsTheApprovedPolicy() {
+	s.Require().NoError(os.RemoveAll(filepath.Join(s.repo.Root(), "a")))
+	s.repo.WriteTree(map[string]string{
+		"b/x/spell.buzz": `export fun mgs_getName() > str { return "approvedguardspell"; }` + "\n",
+		"magusfile.buzz": importingRules("b/x"),
+	})
+
+	deps, rules := guard.NewDependencies(s.T().Context(), guard.Wiring{Root: s.repo.Root()})
+	s.Require().NoError(deps.LoadFailure)
+	s.Require().NotNil(rules)
+	rule, err := deps.ApprovedCommandRule(s.T().Context())
+
+	s.Require().NoError(err)
+	s.NotNil(rule)
+}
+
+// The edit gives the spell an embedded spell's name, which the working tree refuses. The
+// approved side reads the committed spell and loads.
+func (s *approvedSpellSuite) TestAnUncommittedSpellEditDoesNotReachTheApprovedPolicy() {
+	s.repo.Write("a/x/spell.buzz", `export fun mgs_getName() > str { return "go"; }`+"\n")
+
+	deps, _ := guard.NewDependencies(s.T().Context(), guard.Wiring{Root: s.repo.Root()})
+	s.Require().ErrorContains(deps.LoadFailure, "magus/spell/go")
+	rule, err := deps.ApprovedCommandRule(s.T().Context())
+
+	s.Require().NoError(err)
+	s.NotNil(rule)
+}
+
+// A spell edit the working tree loads is a pending policy source, so the committed side is
+// evaluated beside it rather than taken to match.
+func (s *approvedSpellSuite) TestALoadableSpellEditStillEvaluatesTheApprovedPolicy() {
+	s.repo.Write("a/x/spell.buzz", `export fun mgs_getName() > str { return "approvededitedguardspell"; }`+"\n")
+
+	deps, rules := guard.NewDependencies(s.T().Context(), guard.Wiring{Root: s.repo.Root()})
+	s.Require().NoError(deps.LoadFailure)
+	s.Require().NotNil(rules)
+	rule, err := deps.ApprovedCommandRule(s.T().Context())
+
+	s.Require().NoError(err)
+	s.NotNil(rule, "the edited spell was not counted as a source the load read")
 }
 
 func TestHostJudgedMarksOnlyItsContext(t *testing.T) {
