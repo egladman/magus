@@ -19,6 +19,7 @@ const (
 	defRole   = int32(scip.SymbolRole_Definition)
 	symA      = "magus gomod example.com/m . `example.com/m/a`/A()."
 	symAOld   = "magus gomod example.com/m . `example.com/m/a`/Old()."
+	symANew   = "magus gomod example.com/m . `example.com/m/a`/New()."
 	symB      = "magus gomod example.com/m . `example.com/m/b`/B()."
 	symC      = "magus gomod example.com/m . `example.com/m/c`/C()."
 	versionV1 = "fake 1"
@@ -324,4 +325,61 @@ func (s *symbolsSuite) TestShardOfAnAbsentUnitIsNotExist() {
 func (s *symbolsSuite) TestDefinedIsSortedAndSkipsReferences() {
 	sh := testShard("a", "a/a.go", []string{symAOld, symA}, symB)
 	s.Equal([]string{symA, symAOld}, sh.Defined())
+}
+
+// a keeps its definitions while it fails to load, so only b's own gap brings b back.
+func (s *symbolsSuite) TestADependentIndexedWhileItsDependencyFailedIsReindexed() {
+	path, ix := s.packPath(), threeUnits()
+	broken := ix.shards["a"]
+	broken.Gaps, broken.Incomplete = []string{"a/a.go:9:2: undefined: x"}, true
+	ix.shards["a"] = broken
+	ix.shards["b"] = Shard{
+		Unit: "b", Documents: testShard("b", "b/b.go", []string{symB}).Documents,
+		Gaps: []string{"b/b.go:3:8: could not import a"}, Incomplete: true,
+	}
+	_, err := UpdatePack(s.T().Context(), path, ix)
+	s.Require().NoError(err)
+
+	ix.asked = nil
+	ix.units[0].Digest = "a2"
+	ix.shards["a"] = testShard("a", "a/a.go", []string{symA, symAOld})
+	ix.shards["b"] = testShard("b", "b/b.go", []string{symB}, symAOld)
+	res, err := UpdatePack(s.T().Context(), path, ix)
+	s.Require().NoError(err)
+	s.Equal([]string{"a", "b"}, ix.asked)
+	s.Empty(res.Gaps)
+	b := s.shard(path, "b")
+	s.True(b.References(map[string]bool{symAOld: true}))
+	s.False(b.Incomplete)
+}
+
+// A unit stored incomplete is indexed again even when no file of it moved.
+func (s *symbolsSuite) TestAnIncompleteUnitIsDirtyOnTheNextRun() {
+	path, ix := s.packPath(), threeUnits()
+	sh := ix.shards["c"]
+	sh.Gaps, sh.Incomplete = []string{"c/c.go:1:1: could not import a"}, true
+	ix.shards["c"] = sh
+	_, err := UpdatePack(s.T().Context(), path, ix)
+	s.Require().NoError(err)
+
+	ix.asked = nil
+	res, err := UpdatePack(s.T().Context(), path, ix)
+	s.Require().NoError(err)
+	s.Equal([]string{"c"}, ix.asked)
+	s.Equal([]string{"c"}, res.Indexed)
+}
+
+// c never referenced the new symbol, but a reference it could not resolve would look the same.
+func (s *symbolsSuite) TestAnAddedSymbolReindexesItsDependents() {
+	path, ix := s.packPath(), threeUnits()
+	_, err := UpdatePack(s.T().Context(), path, ix)
+	s.Require().NoError(err)
+
+	ix.asked = nil
+	ix.units[0].Digest = "a2"
+	ix.shards["a"] = testShard("a", "a/a.go", []string{symA, symAOld, symANew})
+	res, err := UpdatePack(s.T().Context(), path, ix)
+	s.Require().NoError(err)
+	s.Equal([]string{"a", "b", "c"}, ix.asked)
+	s.Equal(UpdateResult{Indexed: []string{"a"}, Dependents: []string{"b", "c"}}, res)
 }
