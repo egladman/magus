@@ -136,6 +136,93 @@ test "proofread's findings parse to their source line" {
     std\assert(found.len() == 1 and found[0].line == 12 and found[0].rule == "banner", message: "{found.len()}");
 }
 
+test "proofread's sizes parse onto a budget finding" {
+    final found = comments\parseFindings(`[{"source":"code-comment:3","rule":"code-comment-budget","message":"m","words":41,"lines":5}]`);
+    std\assert(found.len() == 1 and found[0].words == 41 and found[0].lines == 5, message: "{found.len()}");
+}
+
+// budgetJudge refuses each // block over five words, sized as proofread sizes it.
+fun budgetJudge() > fun (args: [str], text: str) > [comments\Finding] {
+    return fun (args: [str], text: str) > [comments\Finding] {
+        final found = mut [<comments\Finding>];
+        final lines = text.split("\n");
+        var i = 0;
+        while (i < lines.len()) {
+            if (!lines[i].trim().startsWith("//")) {
+                i = i + 1;
+                continue;
+            }
+            final start = i;
+            var words = 0;
+            while (i < lines.len() and lines[i].trim().startsWith("//")) {
+                words = words + lines[i].trim().sub(2).trim().split(" ").len();
+                i = i + 1;
+            }
+            if (words > 5) {
+                found.append(comments\Finding{ rule = "code-comment-budget", line = start + 1, message = "over",
+                    words = words, lines = i - start });
+            }
+        }
+        return found;
+    };
+}
+
+final oldFile = "package p\n\n// f does one old thing that runs long.\nfunc f() \{}\n";
+
+test "one word changed in an old refused comment passes" {
+    final after = "package p\n\n// f does one old thing that runs longer.\nfunc f() \{}\n";
+    final v = comments\decideWrite("/w/p.go", before: oldFile, after: after, once: spent(), judge: budgetJudge());
+    std\assert(v.decision == magus\GuardDecision.defer, message: "{v.decision}: {v.reason}");
+}
+
+test "an old refused comment reworded at the same length passes" {
+    final after = "package p\n\n// f runs one old task that goes long.\nfunc f() \{}\n";
+    final v = comments\decideWrite("/w/p.go", before: oldFile, after: after, once: spent(), judge: budgetJudge());
+    std\assert(v.decision == magus\GuardDecision.defer, message: "{v.decision}: {v.reason}");
+}
+
+test "an old refused comment grown by a line is refused with its sizes" {
+    final after = "package p\n\n// f does one old thing that runs long.\n// It grew a line.\nfunc f() \{}\n";
+    final v = comments\decideWrite("/w/p.go", before: oldFile, after: after, once: spent(), judge: budgetJudge());
+    std\assert(v.decision == magus\GuardDecision.deny, message: "{v.decision}");
+    std\assert(v.reason.indexOf("1 before, 1 after, code-comment-budget") != null, message: v.reason);
+    std\assert(v.reason.indexOf("grew from 8 words on 1 lines to 12 words on 2 lines") != null, message: v.reason);
+}
+
+test "a new refused comment in an old file is refused with both counts" {
+    final after = oldFile + "\n// g does a new thing that runs long.\nfunc g() \{}\n";
+    final v = comments\decideWrite("/w/p.go", before: oldFile, after: after, once: spent(), judge: budgetJudge());
+    std\assert(v.decision == magus\GuardDecision.deny, message: "{v.decision}");
+    std\assert(v.reason.indexOf("/w/p.go: 1 before, 2 after, code-comment-budget") != null, message: v.reason);
+    std\assert(v.reason.indexOf("/w/p.go:6: over [code-comment-budget]") != null, message: v.reason);
+    std\assert(v.reason.indexOf("splice") == null, message: "an edited file names no move: " + v.reason);
+}
+
+test "fixing one refused comment and adding another passes" {
+    final after = "package p\n\n// f is short.\nfunc f() \{}\n\n// g does a new thing that runs long.\nfunc g() \{}\n";
+    final v = comments\decideWrite("/w/p.go", before: oldFile, after: after, once: spent(), judge: budgetJudge());
+    std\assert(v.decision == magus\GuardDecision.defer, message: "{v.decision}: {v.reason}");
+}
+
+test "a whole new file with no source is judged as new and names the move" {
+    final ran = mut [<str>];
+    final judge = budgetJudge();
+    final counting = fun (args: [str], text: str) > [comments\Finding] {
+        ran.append(text);
+        return judge(args, text);
+    };
+    final v = comments\decideWrite("/w/p.go", before: "", after: oldFile, once: spent(), judge: counting);
+    std\assert(v.decision == magus\GuardDecision.deny, message: "{v.decision}");
+    std\assert(v.reason.indexOf("0 before, 1 after, code-comment-budget") != null, message: v.reason);
+    std\assert(v.reason.indexOf("splice\\move") != null, message: v.reason);
+    std\assert(ran.len() == 1, message: "no text before, so one judge run: {ran.len()}");
+}
+
+test "a byte-identical reported move passes" {
+    final v = comments\decideWrite("/w/q.go", before: oldFile, after: oldFile, once: spent(), judge: budgetJudge());
+    std\assert(v.decision == magus\GuardDecision.defer, message: "{v.decision}: {v.reason}");
+}
+
 test "a Buzz namespace comes before prose" {
     foreach (header in ["// prose", "/// docs", "/* block */", "//go:build linux"]) {
         final got = comments\preambleProblem("comments.buzz", before: "", after: "{header}\n\nnamespace policy\\comments;");

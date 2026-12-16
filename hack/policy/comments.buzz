@@ -32,7 +32,8 @@ final houseStyle = "Comments here follow the repository owner's house style, whi
     + "nothing. A sentence holds 25 words. A comment carries no date, pull request number, commit hash or "
     + "incident, no path to docs/design, docs/decisions or a Markdown file, no word in capitals for emphasis, "
     + "no I or we, no banner and no account of what changed. A TODO, FIXME, BUG, compat or Deprecated paragraph "
-    + "is never judged. A line the write keeps costs nothing.";
+    + "is never judged. A write is refused only for leaving a file worse: more findings of a rule than "
+    + "before, or a refused comment grown longer.";
 
 final remedy = "Cut each to the why the code cannot show, in short sentences; a design record belongs in "
     + "the commit message or the docs.";
@@ -97,11 +98,14 @@ export fun hasComment(text: str) > bool {
     return commentLine.match(text) != null or trailingComment.match(text) != null;
 }
 
-// Finding is one finding proofread reports over a write's text.
+// Finding is one finding proofread reports over a write's text. Words and
+// lines size a budget finding's comment, and are 0 when the judge sized none.
 export object Finding {
     rule: str,
     line: int,
     message: str,
+    words: int = 0,
+    lines: int = 0,
 }
 
 // JUDGE_FAILED is the rule of a finding that says proofread could not run.
@@ -147,7 +151,8 @@ export fun parseFindings(stdout: str) > [Finding] {
         if (colon != null) {
             line = std\parseInt(source.sub(colon! + 1)) ?? 0;
         }
-        found.append(Finding{ rule = r["rule"] ?? "", line = line, message = r["message"] ?? "" });
+        found.append(Finding{ rule = r["rule"] ?? "", line = line, message = r["message"] ?? "",
+            words = std\toInt(r["words"] ?? 0), lines = std\toInt(r["lines"] ?? 0) });
     }
     return found;
 }
@@ -267,9 +272,102 @@ fun preambleProblems(path: str, before: str, after: str) > [str] {
     return [<str>];
 }
 
-// judgeCode lists what the comments a write adds to code break, path:line
-// first. Only a finding on a comment the write adds counts. A judge that could
-// not run is one problem naming why.
+fun countRules(found: [Finding]) > {str: int} {
+    final n = mut {<str: int>};
+    foreach (f in found) {
+        n[f.rule] = (n[f.rule] ?? 0) + 1;
+    }
+    return n;
+}
+
+// pairKeys are what a refused comment pairs on across a write: the
+// declaration it documents, then its first line.
+fun pairKeys(lines: [str], f: Finding) > [str] {
+    final first = f.line - 1;
+    if (first < 0 or first >= lines.len()) {
+        return [<str>];
+    }
+    var i = first + 1;
+    while (i < lines.len() and blockLine.match(lines[i]) != null) {
+        i = i + 1;
+    }
+    while (i < lines.len() and lines[i].trim() == "") {
+        i = i + 1;
+    }
+    final keys = mut [<str>];
+    if (i < lines.len()) {
+        keys.append("declaration:" + lines[i].trim());
+    }
+    keys.append("first line:" + lines[first].trim());
+    return keys;
+}
+
+// pairedBefore is the refused comment before the write that f's comment was,
+// or null when none pairs and f's is new. Each comment before pairs once.
+fun pairedBefore(f: Finding, lines: [str], prior: [Finding], priorLines: [str], used: mut {int: bool}) > Finding? {
+    foreach (key in pairKeys(lines, f: f)) {
+        foreach (i, p in prior) {
+            if (p.rule != f.rule or (used[i] ?? false)) {
+                continue;
+            }
+            if (pairKeys(priorLines, f: p).indexOf(key) != null) {
+                used[i] = true;
+                return p;
+            }
+        }
+    }
+    return null;
+}
+
+fun sizeOf(f: Finding) > str {
+    return "{f.words} words on {f.lines} lines";
+}
+
+// worse lists how after leaves the file worse than before: each rule with more
+// findings, and each refused comment that grew. fresh are after's findings on
+// added lines.
+fun worse(path: str, before: str, lines: [str], prior: [Finding], judged: [Finding], fresh: [Finding]) > [str] {
+    final was = countRules(prior);
+    final now = countRules(judged);
+    final listed = mut [<str>];
+    final risen = mut {<str: bool>};
+    foreach (f in fresh) {
+        final b = was[f.rule] ?? 0;
+        final a = now[f.rule] ?? 0;
+        if (a <= b or (risen[f.rule] ?? false)) {
+            continue;
+        }
+        risen[f.rule] = true;
+        listed.append("{path}: {b} before, {a} after, {f.rule}");
+        foreach (g in fresh) {
+            if (g.rule == f.rule) {
+                listed.append("{path}:{g.line}: {g.message} [{g.rule}]");
+            }
+        }
+    }
+    final priorLines = before.split("\n");
+    final used = mut {<int: bool>};
+    foreach (f in fresh) {
+        if (f.rule != "code-comment-budget" or (risen[f.rule] ?? false)) {
+            continue;
+        }
+        if (pairedBefore(f, lines: lines, prior: prior, priorLines: priorLines, used: used) -> o) {
+            final counts = "{was[f.rule] ?? 0} before, {now[f.rule] ?? 0} after, {f.rule}";
+            if ((f.words == 0 and f.lines == 0) or (o.words == 0 and o.lines == 0)) {
+                listed.append("{path}:{f.line}: {f.message} [{f.rule}]; {counts}, and the judge sized "
+                    + "neither this comment nor the one before it, so whether it grew is unknown: run `{proofread\build}`");
+            } else if (f.words > o.words or f.lines > o.lines) {
+                listed.append("{path}:{f.line}: {f.message} [{f.rule}]; {counts}, and the comment grew from "
+                    + "{sizeOf(o)} to {sizeOf(f)}");
+            }
+        }
+    }
+    return listed;
+}
+
+// judgeCode lists how a write leaves code's comments worse, path:line first:
+// more findings of a rule than before, or a refused comment grown longer. Old
+// findings are not the writer's. A judge that could not run is one problem.
 export fun judgeCode(path: str, before: str, after: str, judge: fun (args: [str], text: str) > [Finding]) > [str] {
     final lang = language(path);
     if (lang == "") {
@@ -281,7 +379,8 @@ export fun judgeCode(path: str, before: str, after: str, judge: fun (args: [str]
         return [<str>];
     }
     final found = preamble.cloneMutable();
-    final judged = judge(["code-comment", "--language", lang], after);
+    final args = ["code-comment", "--language", lang];
+    final judged = judge(args, after);
     final failed = judgeFailure(judged);
     if (failed != "") {
         found.append("{path}: the comment judge could not run: {failed}");
@@ -292,10 +391,30 @@ export fun judgeCode(path: str, before: str, after: str, judge: fun (args: [str]
         had[line] = true;
     }
     final lines = after.split("\n");
+    final fresh = mut [<Finding>];
     foreach (f in judged) {
         if (touches(lines, f: f, had: had)) {
-            found.append("{path}:{f.line}: {f.message} [{f.rule}]");
+            fresh.append(f);
         }
+    }
+    if (fresh.len() == 0) {
+        return found;
+    }
+    // A count rises only through an added line, so a passing write runs the judge once.
+    final prior = if (before == "") [<Finding>] else judge(args, before);
+    final priorFailed = judgeFailure(prior);
+    if (priorFailed != "") {
+        found.append("{path}: the comment judge could not run on the file before the write: {priorFailed}");
+        return found;
+    }
+    final problems = worse(path, before: before, lines: lines, prior: prior, judged: judged, fresh: fresh);
+    foreach (p in problems) {
+        found.append(p);
+    }
+    if (before == "" and problems.len() > 0) {
+        found.append("{path} had no text before this write and the host reported no source, so each comment in it "
+            + "is judged as new. If its text came from another file, write it as a move, `splice\\move(<source>, to: <path>)`, "
+            + "and only what the move changes is judged.");
     }
     return found;
 }
