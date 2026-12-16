@@ -2189,19 +2189,15 @@ func decodeHookEnvelope(raw string, tools agent.ToolRows) (hookRequest, bool) {
 		// Most specific label first. A subagent TYPE names what was delegated to and repeats
 		// across spawns, so it groups a spawn feed; a description is per-spawn prose; the
 		// tool name is the last resort that at least says a spawn happened.
-		for _, label := range []string{
+		req.Child = cmp.Or(
 			envelopeString(env.ToolInput, "subagent_type"),
 			env.SubagentType,
 			envelopeString(env.ToolInput, "agent_type"),
-			cmp.Or(envelopeString(env.ToolInput, "description"), envelopeString(env.ToolInput, "title")),
+			envelopeString(env.ToolInput, "description"),
+			envelopeString(env.ToolInput, "title"),
 			envelopeString(env.ToolInput, "task_name"),
 			env.ToolName,
-		} {
-			if label != "" {
-				req.Child = label
-				break
-			}
-		}
+		)
 	case continuesAgent:
 		// A message addressed to an agent that already exists: the continuation of a
 		// subagent. Read by shape like every arm above, so a host's name for the tool

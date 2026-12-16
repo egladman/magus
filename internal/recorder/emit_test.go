@@ -156,6 +156,7 @@ func (s *EmitSuite) TestEveryFreeTextFieldIsRedacted() {
 		"Started.Command.Trigger":  true,
 		"Started.Version":          true,
 		"Finished.Status":          true,
+		"Finished.Signal":          true,
 		"Exec.Project":             true,
 		"Exec.Target":              true,
 		"Output.Project":           true,
