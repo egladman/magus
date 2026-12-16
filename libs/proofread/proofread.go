@@ -454,6 +454,9 @@ type Finding struct {
 	// Protected are the spans Match covers that a fix should keep. A deny
 	// that covers one is reported as advice.
 	Protected []Protected
+	// Size is the judged comment's size on a code comment's budget finding,
+	// nil on every other finding.
+	Size *Size
 }
 
 // Option tunes one [Judge] or [JudgeText] call.
