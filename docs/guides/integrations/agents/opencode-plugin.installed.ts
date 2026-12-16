@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const SPELL = fileURLToPath(new URL("../../../../spells/harness/opencode/", import.meta.url));
+const SPELL = fileURLToPath(new URL("../../../../libs/spell/harness/opencode/", import.meta.url));
 
 const root = mkdtempSync(join(tmpdir(), "magus-opencode-installed-"));
 mkdirSync(join(root, "plugins"));
