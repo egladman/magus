@@ -1,0 +1,4 @@
+{"at":1790800001000,"agent":"a1","command":"sed -i '' 's/FlagsParse/ParseFlags/' std/flags.go","decision":"deny","rule":"edit-tool","nexts":["./magus refs FlagsParse --occurrences"]}
+{"at":1790800002000,"agent":"a1","command":"./magus refs FlagsParse --occurrences","decision":"defer"}
+{"at":1790800003000,"agent":"a1","command":"./magus ls | head -5","decision":"deny","rule":"output-pipe"}
+{"at":1790800004000,"agent":"a1","command":"./magus ls | tail -5","decision":"deny","rule":"output-pipe"}
