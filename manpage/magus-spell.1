@@ -108,13 +108,13 @@ Check magus.lock against magus.yaml, or rewrite it with \-\-update
 \fIPrint the digest a push of this commit would produce\fR
 .PP
 .EX
-magus spell build spells/harness/cursor
+magus spell build spells/cursor/harness
 .EE
 .PP
 \fIPublish under a version and a floating tag\fR
 .PP
 .EX
-magus spell push spells/harness/cursor ghcr.io/owner/repo/spells/cursor:v1.2.0 --tag latest
+magus spell push spells/cursor/harness ghcr.io/owner/repo/spells/cursor:v1.2.0 --tag latest
 .EE
 .PP
 \fIPull a published spell into a directory\fR
