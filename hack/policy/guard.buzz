@@ -721,12 +721,17 @@ fun errorText(e: any) > str {
 // keeps: an edit is applied to the file's text so a comment is graded beside the
 // declaration it documents.
 export fun judgeWrite(req: WriteRequest) > GuardVerdict !> any {
+    return judgeWriteOnce(req, once: fun (key: str) > bool {
+        return magus\guard.once(key);
+    });
+}
+
+// judgeWriteOnce is judgeWrite with the once-per-session counter handed in, which a
+// test cannot reach outside a running rule.
+export fun judgeWriteOnce(req: WriteRequest, once: fun (key: str) > bool) > GuardVerdict !> any {
     if (req.workspace == "") {
         return magus\guard.defer();
     }
-    final once = fun (key: str) > bool {
-        return magus\guard.once(key);
-    };
     var before = req.oldText;
     var after = req.newText;
     if (req.content != "") {
@@ -875,9 +880,9 @@ fun movedPair() > str !> any {
 test "a byte-identical move keeps the comments its source already had" {
     final dir = movedPair();
     final text = fs\readFile(dir + "/old.buzz");
-    final moved = judgeWrite(WriteRequest{ workspace = dir, path = dir + "/new.buzz", newText = text, movedFrom = dir + "/old.buzz" });
+    final moved = judgeWriteOnce(WriteRequest{ workspace = dir, path = dir + "/new.buzz", newText = text, movedFrom = dir + "/old.buzz" }, once: fun (key: str) > bool => true);
     std\assert(moved.decision == magus\GuardDecision.defer, message: moved.reason);
-    final fresh = judgeWrite(WriteRequest{ workspace = dir, path = dir + "/new.buzz", newText = text });
+    final fresh = judgeWriteOnce(WriteRequest{ workspace = dir, path = dir + "/new.buzz", newText = text }, once: fun (key: str) > bool => true);
     std\assert(fresh.decision == magus\GuardDecision.deny, message: fresh.reason);
     std\assert(fresh.reason.indexOf("a comment breaks the house style") != null, message: fresh.reason);
     std\assert(fresh.reason.indexOf("the comment judge could not run") != null, message: fresh.reason);
@@ -886,7 +891,7 @@ test "a byte-identical move keeps the comments its source already had" {
 test "a move that adds a comment is judged on that comment alone" {
     final dir = movedPair();
     final text = fs\readFile(dir + "/old.buzz") + "// added.\n";
-    final moved = judgeWrite(WriteRequest{ workspace = dir, path = dir + "/new.buzz", newText = text, movedFrom = dir + "/old.buzz" });
+    final moved = judgeWriteOnce(WriteRequest{ workspace = dir, path = dir + "/new.buzz", newText = text, movedFrom = dir + "/old.buzz" }, once: fun (key: str) > bool => true);
     std\assert(moved.decision == magus\GuardDecision.deny, message: moved.reason);
     std\assert(moved.reason.indexOf("the comment judge could not run") != null, message: moved.reason);
 }
