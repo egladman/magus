@@ -311,7 +311,7 @@ func TestMutatesTreeJudgesTheCommand(t *testing.T) {
 		{[]string{"magus", "explain", "spell:go"}, false},
 		{[]string{"magus", "query", "kind=target"}, false},
 		{[]string{"magus", "query", "output", "out1a2b3c"}, false},
-		{[]string{"magus", "job", "wait", "harness/worker"}, true},
+		{[]string{"magus", "job", "reap", "harness/worker"}, true},
 		{[]string{"magus", "describe", "job"}, false},
 		{[]string{"magus", "memory", "put", "a", "b"}, true},
 		{[]string{"magus", "notes", "edit", "a"}, true},

@@ -628,7 +628,7 @@ func freeMagus(c hint.Invocation, at location) bool {
 	case "job":
 		if len(words) > 1 {
 			switch words[1] {
-			case "fork", "exit", "apply", "wait":
+			case "fork", "exit", "apply", "reap":
 				return true
 			}
 		}
