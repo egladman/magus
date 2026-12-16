@@ -376,8 +376,7 @@ func keysSession() (*buzz.Session, error) {
 	}
 	sess := buzz.NewSession(context.Background(), buzz.WithEmbedded(), prelude)
 	if err := registerAllBuzz(context.Background(), sess, map[string]vm.Callable{}, map[string]vm.Value{}, true); err != nil {
-		_ = sess.Close()
-		return nil, fmt.Errorf("bindings: %w", err)
+		return nil, fmt.Errorf("register the magus module: %w", err)
 	}
 	return sess, nil
 }

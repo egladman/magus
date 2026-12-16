@@ -1455,8 +1455,7 @@ func bindHost(ctx context.Context, sess *buzz.Session, targets map[string]vm.Cal
 		return nil
 	}
 	if err := buzzHostBindingsFn(ctx, sess, targets, exports, parseMode); err != nil {
-		_ = sess.Close()
-		return err
+		return errors.Join(err, sess.Close())
 	}
 	return nil
 }
