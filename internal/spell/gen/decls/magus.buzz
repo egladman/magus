@@ -2344,6 +2344,7 @@ export object WriteRequest {
     content: str = "",
     oldText: str = "",
     newText: str = "",
+    movedFrom: str = "",
 }
 
 export object ShellBlock {
