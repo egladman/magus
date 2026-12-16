@@ -260,7 +260,8 @@ func WriteHarnessVerificationText(w io.Writer, typed HarnessVerification) error 
 		_, err = fmt.Fprintln(w)
 	}
 	if err == nil && typed.Status == HarnessUnprobed {
-		_, err = fmt.Fprintln(w, unprobedNote(typed))
+		// The probe read this machine's load or tooling, not the config: said, never a failure.
+		_, err = fmt.Fprintf(w, "unprobed %s: not failing the build (%s); probe again with `magus agent harness verify --id %s`\n", typed.ID, typed.Reason, typed.ID)
 	}
 	if err == nil && typed.Prompt.Status != "" {
 		_, err = fmt.Fprintf(w, "%s %s approval prompt", typed.Prompt.Status, typed.ID)
@@ -322,13 +323,6 @@ func WriteHarnessVerificationText(w io.Writer, typed HarnessVerification) error 
 		}
 	}
 	return err
-}
-
-// unprobedNote says a harness's wired command ran to no verdict and how to probe it
-// again. That is evidence about this machine's load or tooling, not the config, so it
-// is said and never fails verification.
-func unprobedNote(result HarnessVerification) string {
-	return fmt.Sprintf("unprobed %s: not failing the build (%s); probe again with `magus agent harness verify --id %s`", result.ID, result.Reason, result.ID)
 }
 
 // VerificationFailure is the first reason `magus agent harness verify` fails one harness,
