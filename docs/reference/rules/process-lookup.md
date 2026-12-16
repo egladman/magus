@@ -14,7 +14,7 @@ Pgrep or pidof used to look up a process by name.
 
 ## Why
 
-A name cannot tell your process from another session's, and the lookup fails on this host as operation not permitted. Wait on the host's background-task notification for work you started, `magus server status` for magus runs, or `magus job wait <job>` for a job.
+A name cannot tell your process from another session's, and the lookup fails on this host as operation not permitted. Wait on the host's background-task notification for work you started, `magus server status` for magus runs, or `magus job reap <job>` for a job.
 
 ## Default and override
 
