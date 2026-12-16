@@ -83,7 +83,6 @@ func (s *ConformanceBaseSuite) TestATypeErrorInATestFileLeavesItsPackageUnmeasur
 }
 
 func (s *ConformanceBaseSuite) TestAFileOfAnExternalLanguageIsUnmeasured() {
-
 	lang, ok := s.plan.unmeasured("console/src/app.ts")
 	s.True(ok)
 	s.Equal("typescript", lang)
