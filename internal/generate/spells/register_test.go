@@ -11,11 +11,11 @@ import (
 func TestDiscover(t *testing.T) {
 	entry := []byte("namespace tool; export fun mgs_getName() > str { return \"tool\"; }")
 	root := fstest.MapFS{
-		"a/custom.buzz": {Data: entry},
-		"a/helper.buzz": {Data: []byte("namespace tool; export fun helper() > int { return 1; }")},
-		"b/custom.buzz": {Data: entry},
+		"a/custom.buzz":          {Data: entry},
+		"a/helper.buzz":          {Data: []byte("namespace tool; export fun helper() > int { return 1; }")},
+		"b/custom.buzz":          {Data: entry},
 		"a/testdata/custom.buzz": {Data: entry},
-		"b/x/custom.buzz": {Data: entry},
+		"b/x/custom.buzz":        {Data: entry},
 		"b/internal/custom.buzz": {Data: entry},
 		"b/examples/custom.buzz": {Data: entry},
 	}

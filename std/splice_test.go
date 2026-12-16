@@ -253,7 +253,6 @@ func (s *SpliceModuleSuite) TestMoveBesideAContentEditStillGradesTheEdit() {
 	s.NotEmpty(s.plan(ctx, move, create).Refused)
 }
 
-
 func (s *SpliceModuleSuite) TestMovePreviewAndApply() {
 	ctx := s.inRoot()
 	move, err := SpliceMove(ctx, "a.go", "nested/b.go")
