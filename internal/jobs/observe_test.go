@@ -322,6 +322,19 @@ func TestCheckpointObserverDiffsFromTheHoldersBase(t *testing.T) {
 	assert.Equal(t, []any{[]string{"on-plan.txt"}, checkpoint}, []any{seen.Changed, seen.ChangedFrom}, "a holder on its checkpoint is diffed from it")
 }
 
+func TestCheckpointObserverGradesARekeyedRowForAMovedFile(t *testing.T) {
+	body := "package a\n\nfunc One() {}\nfunc Two() {}\nfunc Three() {}\n"
+	repo := testkit.NewRepository(t, map[string]string{"old.go": body, "analyzers.yaml": "proofread:\n  baseline:\n    old.go: {banner: 2}\n"})
+	base := repo.Head()
+	require.NoError(t, os.Remove(filepath.Join(repo.Root(), "old.go")))
+	repo.Commit("move", map[string]string{"pkg/new.go": body + "func Four() {}\n", "analyzers.yaml": "proofread:\n  baseline:\n    pkg/new.go: {banner: 2}\n"})
+
+	seen, err := CheckpointObserver(repo.Root(), nil)(t.Context(), job.Job{ID: "w", Checkpoint: base, CheckoutRoot: repo.Root()})
+
+	require.NoError(t, err)
+	assert.True(t, seen.Rekey["analyzers.yaml"].Allowed, "%+v", seen.Rekey)
+}
+
 // With no merge base to read, the diff is taken from the base the holder reported, and
 // with none of that either, from the checkpoint.
 func TestDiffBaseFallsBackToTheReportedBase(t *testing.T) {

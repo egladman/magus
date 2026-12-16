@@ -71,6 +71,9 @@ func CheckpointObserver(root string, symbols SymbolReader) Observer {
 				seen.Inherited, seen.InheritedReason = inheritedFromBase(ctx, driver, tree, base.revision, baseRef(ctx, driver, root), row)
 			}
 		}
+		if seen.ChangedKnown && driver != nil {
+			seen.Rekey = rekeyedFiles(ctx, driver, tree, base.revision, seen.Changed)
+		}
 		seen.Present, seen.PresentKnown = presentIn(tree, row)
 		seen.readSymbols(ctx, row.EffectivePostconditions(), symbols)
 		// Workspace only, as for every rule that acts: a default in one person's global
