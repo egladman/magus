@@ -810,8 +810,8 @@ stdout '^cursor harness: current$'
 -- magusfile.buzz --
 import "magus";
 import "libs/spell/claude-code/harness" as claude;
-import "libs/spell/codex/harness";
-import "libs/spell/cursor/harness";
+import "libs/spell/codex/harness" as codex;
+import "libs/spell/cursor/harness" as cursor;
 magus\harness.provider(claude);
 magus\harness.provider(codex);
 magus\harness.provider(cursor);

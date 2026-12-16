@@ -110,7 +110,7 @@ hosts; `magus describe harness` then covers every wired provider:
 
 ```buzz
 import "magus";
-import "ghcr.io/egladman/magus/spells/codex/harness";
+import "ghcr.io/egladman/magus/spells/codex/harness" as codex;
 magus\harness.provider(codex);
 ```
 

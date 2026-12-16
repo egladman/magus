@@ -165,10 +165,10 @@ Shipped harnesses not compiled into binary: OCI artifacts imported by registry p
 
 ```buzz
 import "magus";
-import "ghcr.io/egladman/magus/spells/cursor/harness";
-import "ghcr.io/egladman/magus/spells/codex/harness";
+import "ghcr.io/egladman/magus/spells/cursor/harness" as cursor;
+import "ghcr.io/egladman/magus/spells/codex/harness" as codex;
 import "ghcr.io/egladman/magus/spells/claude-code/harness" as claude;
-import "ghcr.io/egladman/magus/spells/opencode/harness";
+import "ghcr.io/egladman/magus/spells/opencode/harness" as opencode;
 {{buzz "harness.provider"}}(cursor)
 {{buzz "harness.provider"}}(codex)
 {{buzz "harness.provider"}}(claude)

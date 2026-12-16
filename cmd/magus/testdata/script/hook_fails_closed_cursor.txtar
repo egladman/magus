@@ -56,7 +56,7 @@ env PATH=$SAVED_PATH
 
 -- release/magusfile.buzz --
 import "magus";
-import "spells/cursor/harness";
+import "spells/cursor/harness" as cursor;
 magus\harness.provider(cursor);
 -- release/magus.yaml --
 {}

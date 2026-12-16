@@ -523,10 +523,10 @@ magus\guard.shell({
 })
 
 import "magus";
-import "ghcr.io/egladman/magus/spells/cursor/harness";
-import "ghcr.io/egladman/magus/spells/codex/harness";
+import "ghcr.io/egladman/magus/spells/cursor/harness" as cursor;
+import "ghcr.io/egladman/magus/spells/codex/harness" as codex;
 import "ghcr.io/egladman/magus/spells/claude-code/harness" as claude;
-import "ghcr.io/egladman/magus/spells/opencode/harness";
+import "ghcr.io/egladman/magus/spells/opencode/harness" as opencode;
 magus\harness.provider(cursor)
 magus\harness.provider(codex)
 magus\harness.provider(claude)

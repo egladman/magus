@@ -81,7 +81,7 @@ stdout '^exit 0$'
 
 -- release/magusfile.buzz --
 import "magus";
-import "spells/codex/harness";
+import "spells/codex/harness" as codex;
 magus\harness.provider(codex);
 -- release/magus.yaml --
 {}

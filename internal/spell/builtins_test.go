@@ -76,7 +76,7 @@ func TestShippedSpellsLoad(t *testing.T) {
 		"bash", "buf", "buzz", "cosign", "docker", "go", "json", "latex", "markdown", "podman", "python", "rust", "toml", "typescript", "yaml",
 	}, slices.Collect(maps.Keys(Builtins())))
 	assert.Equal(t, []string{"endoflife-date", "onepassword", "system-keychain"}, sourceOnly)
-	assert.Equal(t, []string{"aws", "code", "github", "gitlab", "harness"}, nesting)
+	assert.Equal(t, []string{"aws", "claude-code", "code", "codex", "cursor", "github", "gitlab", "opencode"}, nesting)
 }
 
 // The built-in session offers the spell type modules and nothing else, so its own

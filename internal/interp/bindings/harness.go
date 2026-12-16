@@ -18,7 +18,7 @@ import (
 // buildHarness assembles magus\harness. provider() wires an imported spell as an
 // agent-host harness:
 //
-//	import "ghcr.io/egladman/magus/spells/cursor/harness";
+//	import "ghcr.io/egladman/magus/spells/cursor/harness" as cursor;
 //	magus\harness.provider(cursor);
 //
 // provider returns the harness id, the key a magus\modelTiers hosts map is keyed by. A

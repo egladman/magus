@@ -30,7 +30,11 @@ const scoutDescription = "Answers standalone lookups and proves or refutes claim
 func loadShippedHarness(t *testing.T, id string) agent.HarnessDescriptor {
 	t.Helper()
 	if _, ok := project.DefaultSpellRegistry().Lookup(id); !ok {
-		_, _, err := loadBuzzSpell(context.Background(), filepath.Join("..", "..", "..", "libs", "spell", "harness", id, "spell.buzz"))
+		dir := filepath.Join("..", "..", "..", "libs", "spell", id, "harness")
+		if id == "claude-code-mod" {
+			dir = filepath.Join("..", "..", "..", "libs", "spell", "claude-code", "mod")
+		}
+		_, _, err := loadBuzzSpell(context.Background(), filepath.Join(dir, "spell.buzz"))
 		require.NoError(t, err)
 	}
 	d, _, ok, err := loadHarnessFromSpell(context.Background(), id)
@@ -836,7 +840,7 @@ func (s *AdapterConformanceSuite) TestEveryBoundJudgingPointDeclaresItsVerdictTr
 			}
 		}
 	}
-	canonical, err := os.ReadFile(filepath.Join("..", "..", "..", "libs", "spell", "harness", "opencode", "spell.buzz"))
+	canonical, err := os.ReadFile(filepath.Join("..", "..", "..", "libs", "spell", "opencode", "harness", "spell.buzz"))
 	s.Require().NoError(err)
 	for _, m := range coverageLine.FindAllStringSubmatch(string(canonical), -1) {
 		declared[fmt.Sprintf("%s/%s", m[1], m[2])] = m[3] != "none"
