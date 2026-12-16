@@ -286,7 +286,7 @@ proofread:
     cmd/magus-protodocs/main_test.go: {code-comment-budget: 1, code-comment-sentence: 17, comment-caps: 1, comment-history: 2}
     cmd/magus-skilldocs/main.go: {code-comment-budget: 12, code-comment-sentence: 18, comment-caps: 8, comment-history: 3, doc-path: 1}
     cmd/magus-skilldocs/main_test.go: {code-comment-budget: 2, code-comment-sentence: 7, comment-caps: 2, comment-history: 3, doc-path: 1}
-    cmd/magus-spelldocs/main.go: {code-comment-budget: 14, code-comment-sentence: 15, comment-caps: 1, comment-history: 2, doc-path: 5}
+    cmd/magus-spelldocs/main.go: {code-comment-budget: 12, code-comment-sentence: 13, comment-caps: 1, comment-history: 2, doc-path: 5}
     cmd/magus-spelldocs/main_test.go: {code-comment-budget: 5, code-comment-sentence: 8, comment-caps: 1}
     cmd/magus-termcast/main.go: {code-comment-budget: 7, code-comment-sentence: 11, comment-caps: 4}
     cmd/magus-termcast/main_test.go: {code-comment-budget: 5, code-comment-sentence: 12, comment-caps: 1, comment-history: 1}
@@ -1877,8 +1877,6 @@ proofread:
     internal/service/runner_test.go: {code-comment-budget: 1, code-comment-sentence: 1}
     internal/service/session.go: {code-comment-budget: 3, code-comment-sentence: 7}
     internal/service/session_test.go: {code-comment-sentence: 1, comment-history: 1}
-    internal/serviceaudit/audit.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-history: 1}
-    internal/serviceaudit/audit_test.go: {code-comment-budget: 1, code-comment-sentence: 2}
     internal/sessions/activity.go: {code-comment-sentence: 1}
     internal/sessions/activity_test.go: {code-comment-sentence: 1}
     internal/sessions/adapter.go: {code-comment-budget: 11, code-comment-sentence: 18, comment-caps: 4, comment-history: 1}
@@ -2178,7 +2176,7 @@ proofread:
     libs/spell/descriptor.go: {code-comment-budget: 12, code-comment-sentence: 27, comment-caps: 9, comment-history: 1}
     libs/spell/discovery.go: {code-comment-sentence: 1}
     libs/spell/docker/spell.buzz: {code-comment-budget: 5, code-comment-sentence: 14, comment-caps: 9, doc-path: 1, provenance: 3}
-    libs/spell/embed_test.go: {code-comment-budget: 1, code-comment-sentence: 1}
+    libs/spell/embed_test.go: {code-comment-sentence: 1}
     libs/spell/endoflife-date/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1, doc-path: 2}
     libs/spell/enums.go: {code-comment-budget: 1}
     libs/spell/examples/typescript/dev-server.buzz: {code-comment-sentence: 1}
@@ -2268,7 +2266,7 @@ proofread:
     std/graph.go: {code-comment-budget: 5, code-comment-sentence: 8, comment-history: 1}
     std/graph_test.go: {code-comment-budget: 1, code-comment-sentence: 2}
     std/handle.go: {comment-history: 1}
-    std/http.go: {code-comment-budget: 16, code-comment-sentence: 18, comment-caps: 11, comment-history: 3, provenance: 1}
+    std/http.go: {code-comment-budget: 16, code-comment-sentence: 17, comment-caps: 11, comment-history: 3, provenance: 1}
     std/http_test.go: {code-comment-sentence: 6, comment-caps: 3, comment-history: 1}
     std/image.go: {code-comment-sentence: 1, comment-caps: 1}
     std/index.go: {code-comment-budget: 1, code-comment-sentence: 1}
