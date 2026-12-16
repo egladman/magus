@@ -42,8 +42,14 @@ func namesImport(imports []string, rel string) bool {
 		for strings.HasPrefix(clean, "../") {
 			clean = strings.TrimPrefix(clean, "../")
 		}
-		file := strings.TrimPrefix(clean, "./") + ".buzz"
-		return rel == file || strings.HasSuffix(rel, "/"+file)
+		base := strings.TrimPrefix(clean, "./")
+		// A spell import also stands for the directory form, <import>/spell.buzz.
+		for _, file := range []string{base + ".buzz", base + "/spell.buzz"} {
+			if rel == file || strings.HasSuffix(rel, "/"+file) {
+				return true
+			}
+		}
+		return false
 	})
 }
 

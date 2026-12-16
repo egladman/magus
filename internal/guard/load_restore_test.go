@@ -36,6 +36,8 @@ func TestNamesImport(t *testing.T) {
 	assert.False(t, namesImport(imports, "xhack/policy/guard.buzz"), "the match is at a directory boundary")
 	assert.False(t, namesImport(imports, "hack/policy/guard"), "an import resolves to a .buzz file")
 	assert.True(t, namesImport([]string{"../lib/x"}, "lib/x.buzz"))
+	assert.True(t, namesImport([]string{"lib/spell/x"}, "lib/spell/x/spell.buzz"), "a spell import also names its directory form")
+	assert.False(t, namesImport([]string{"lib/spell/x"}, "lib/spell/x/main.buzz"))
 }
 
 func TestRestoreTargets(t *testing.T) {
