@@ -461,6 +461,7 @@ github.com/egladman/magus/std.CryptoSign func(_ context.Context, alg string, dat
 github.com/egladman/magus/std.CryptoSignFile func(ctx context.Context, alg string, path string, keyHex string) (string, error)
 github.com/egladman/magus/std.CryptoVerify func(_ context.Context, alg string, data string, sigHex string, pubHex string) (bool, error)
 github.com/egladman/magus/std.CurrentWorkingDirectoryFromContext func(ctx context.Context) (string, bool)
+github.com/egladman/magus/std.DeclareResult func(sess *github.com/egladman/magus/libs/gopherbuzz.Session)
 github.com/egladman/magus/std.Diff var Module
 github.com/egladman/magus/std.DiffEqual func(_ context.Context, a string, b string) (bool, error)
 github.com/egladman/magus/std.DiffStat func(_ context.Context, a string, b string) (string, error)
@@ -806,6 +807,7 @@ github.com/egladman/magus/std.PlatformArch func(_ context.Context, name string, 
 github.com/egladman/magus/std.PlatformCPUs func(_ context.Context) (int, error)
 github.com/egladman/magus/std.PlatformMemoryBytes func(ctx context.Context) (int, error)
 github.com/egladman/magus/std.PlatformOS func(_ context.Context, name string, style string) (string, error)
+github.com/egladman/magus/std.PreludeOption func() (github.com/egladman/magus/libs/gopherbuzz.Option, error)
 github.com/egladman/magus/std.Proc var Module
 github.com/egladman/magus/std.ProcExec func(ctx context.Context, cmd string, args []string, dir string, opts github.com/egladman/magus/types.ExecOptions) (github.com/egladman/magus/types.ExecResult, error)
 github.com/egladman/magus/std.ProcShell func(_ context.Context, line string, shell string) (github.com/egladman/magus/types.ShellCommand, error)
