@@ -2365,10 +2365,12 @@ github.com/egladman/magus/types.HTTPOptions type struct
 github.com/egladman/magus/types.HTTPOptions.Fail field bool
 github.com/egladman/magus/types.HTTPOptions.FailEarly field bool
 github.com/egladman/magus/types.HTTPOptions.FailWithBody field bool
+github.com/egladman/magus/types.HTTPOptions.NoTimeout field bool
 github.com/egladman/magus/types.HTTPOptions.Revalidate field bool
 github.com/egladman/magus/types.HTTPOptions.TimeoutSeconds field float64
 github.com/egladman/magus/types.HTTPResponse type struct
 github.com/egladman/magus/types.HTTPResponse.Body field string
+github.com/egladman/magus/types.HTTPResponse.HeaderValues field map[string][]string
 github.com/egladman/magus/types.HTTPResponse.Headers field map[string]string
 github.com/egladman/magus/types.HTTPResponse.Status field int
 github.com/egladman/magus/types.HTTPRetry type struct
