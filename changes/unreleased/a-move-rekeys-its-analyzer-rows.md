@@ -1,7 +1,6 @@
 ### Fixed
 
-- **A job that moves or deletes a file may fix that file's analyzer rows.** A change to a
-  project's `analyzers.yaml` passes the leased write and both `job wait` checks when it only
-  re-keys the row of a file the job's diff moved, or drops the row of a file it deleted. Any
-  other change there is refused, and the refusal names the rows the diff lets the job touch.
-  The file stays out of every job's write paths.
+- **A job may fix the analyzer rows of files it moved or deleted.** A change to a project's
+  `analyzers.yaml` passes the leased write and `job wait` when it only re-keys the row of a
+  moved file or drops the row of a deleted one. Any other change there is refused, naming
+  the rows the job may touch.

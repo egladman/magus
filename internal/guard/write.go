@@ -457,11 +457,11 @@ func gradeRekey(ctx context.Context, checkout string, me jobtypes.Job, owners []
 	if !ok {
 		return denied
 	}
-	r := jobs.RekeyChange(ctx, me, checkout, rel, after)
+	r := jobs.RekeyChange(ctx, checkout, me, rel, after)
 	if r.Allowed {
 		return writeGrade{}
 	}
-	denied.Reason += "\nA job may change one thing in an analyzers.yaml, and this write does not: " + r.Refusal + "."
+	denied.Reason += fmt.Sprintf("\nA job may change one thing in an analyzers.yaml, and this write does not: %s.", r.Refusal)
 	return denied
 }
 

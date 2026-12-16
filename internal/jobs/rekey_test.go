@@ -23,27 +23,27 @@ exhaustive-switch:
 
 type RekeySuite struct {
 	suite.Suite
-	fates Fates
+	fates fateOf
 }
 
 func TestRekeySuite(t *testing.T) { suite.Run(t, new(RekeySuite)) }
 
 func (s *RekeySuite) SetupTest() {
-	s.fates = func(p string) Fate {
+	s.fates = func(p string) fate {
 		switch p {
 		case "old.go":
-			return Fate{Gone: true, To: "pkg/new.go"}
+			return fate{Gone: true, To: "pkg/new.go"}
 		case "gone.go":
-			return Fate{Gone: true}
+			return fate{Gone: true}
 		}
-		return Fate{}
+		return fate{}
 	}
 }
 
 func (s *RekeySuite) TestAMoveMayRekeyItsRow() {
 	after := strings.NewReplacer("    old.go: {banner", "    pkg/new.go: {banner", "{path: old.go,", "{path: pkg/new.go,").Replace(rekeyBefore)
 
-	got := JudgeRekey("analyzers.yaml", rekeyBefore, after, s.fates)
+	got := judgeRekey("analyzers.yaml", rekeyBefore, after, s.fates)
 
 	s.True(got.Allowed, got.Refusal)
 	s.Equal([]string{"old.go -> pkg/new.go", "gone.go (deleted)", "old.go -> pkg/new.go"}, got.May)
@@ -52,7 +52,7 @@ func (s *RekeySuite) TestAMoveMayRekeyItsRow() {
 func (s *RekeySuite) TestADeletionMayDropItsRow() {
 	after := strings.Replace(rekeyBefore, "    gone.go: {banner: 1}\n", "", 1)
 
-	got := JudgeRekey("analyzers.yaml", rekeyBefore, after, s.fates)
+	got := judgeRekey("analyzers.yaml", rekeyBefore, after, s.fates)
 
 	s.True(got.Allowed, got.Refusal)
 }
@@ -60,7 +60,7 @@ func (s *RekeySuite) TestADeletionMayDropItsRow() {
 func (s *RekeySuite) TestAnUnrelatedRowStaysRefused() {
 	after := strings.Replace(rekeyBefore, "    keep.go: {banner: 3}\n", "", 1)
 
-	got := JudgeRekey("analyzers.yaml", rekeyBefore, after, s.fates)
+	got := judgeRekey("analyzers.yaml", rekeyBefore, after, s.fates)
 
 	s.False(got.Allowed)
 	s.Contains(got.Refusal, "keep.go")
@@ -69,7 +69,7 @@ func (s *RekeySuite) TestAnUnrelatedRowStaysRefused() {
 }
 
 func (s *RekeySuite) refused(after string) bool {
-	return !JudgeRekey("analyzers.yaml", rekeyBefore, after, s.fates).Allowed
+	return !judgeRekey("analyzers.yaml", rekeyBefore, after, s.fates).Allowed
 }
 
 func (s *RekeySuite) TestAValueChangeStaysRefused() {
@@ -82,15 +82,15 @@ func (s *RekeySuite) TestAValueChangeStaysRefused() {
 
 func (s *RekeySuite) TestANestedProjectRowKeysFromItsRoot() {
 	before := "proofread:\n  baseline:\n    x.go: {banner: 4}\n"
-	fates := func(p string) Fate {
+	fates := func(p string) fate {
 		if p == "libs/p/x.go" {
-			return Fate{Gone: true, To: "libs/p/sub/y.go"}
+			return fate{Gone: true, To: "libs/p/sub/y.go"}
 		}
-		return Fate{}
+		return fate{}
 	}
 
-	s.True(JudgeRekey("libs/p/analyzers.yaml", before, "proofread:\n  baseline:\n    sub/y.go: {banner: 4}\n", fates).Allowed)
-	s.False(JudgeRekey("analyzers.yaml", before, "proofread:\n  baseline:\n    sub/y.go: {banner: 4}\n", fates).Allowed,
+	s.True(judgeRekey("libs/p/analyzers.yaml", before, "proofread:\n  baseline:\n    sub/y.go: {banner: 4}\n", fates).Allowed)
+	s.False(judgeRekey("analyzers.yaml", before, "proofread:\n  baseline:\n    sub/y.go: {banner: 4}\n", fates).Allowed,
 		"the same text at the workspace root names other files")
 }
 
