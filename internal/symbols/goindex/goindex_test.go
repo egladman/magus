@@ -464,7 +464,6 @@ func (s *goindexSuite) TestADependencyThatFailsToLoadLeavesAGapUntilItIsFixed() 
 
 // Re-indexing d alone loads a from export data, which omits admissionWire.
 
-
 func (s *goindexSuite) TestAFieldTwoTypesShareNamesOneOwnerUnderEveryLoad() {
 	s.write("a/wire.go", "package a\n\ntype Admission struct{ Project string }\n\ntype admissionWire Admission\n")
 	s.write("d/d.go", "package d\n\nimport \"example.com/m/a\"\n\nfunc P(x a.Admission) string { return x.Project }\n")
