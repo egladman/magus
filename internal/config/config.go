@@ -383,11 +383,8 @@ type PathKeyedFile struct {
 	Keys string `json:"keys" yaml:"keys" validate:"required,oneof=file workspace"`
 }
 
-// The values of PathKeyedFile.Keys.
-const (
-	PathKeysFile      = "file"
-	PathKeysWorkspace = "workspace"
-)
+// PathKeysWorkspace is the PathKeyedFile.Keys value for keys relative to the workspace root.
+const PathKeysWorkspace = "workspace"
 
 // TuiEnabled reports whether `magus diff` may open the viewer.
 func (d Diff) TuiEnabled() bool { return d.Tui == nil || *d.Tui }

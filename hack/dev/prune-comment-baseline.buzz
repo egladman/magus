@@ -120,12 +120,12 @@ export fun refusedPath(paths: [str]) > str? {
 
 // scopeOf keys the named paths by their workspace form, without a leading "./".
 export fun scopeOf(paths: [str]) > {str: bool} {
-    final out = mut {<str: bool>};
+    final scope = mut {<str: bool>};
     foreach (p in paths) {
         final key = if (p.startsWith("./")) p.sub(2) else p;
-        out[key] = true;
+        scope[key] = true;
     }
-    return out;
+    return scope;
 }
 
 // onlyFalls keeps the falls of rows keyed by a scoped path. No scope keeps them all.

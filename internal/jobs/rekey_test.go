@@ -23,7 +23,7 @@ exhaustive-switch:
     - {path: old.go, symbol: A}
 `
 
-var fixtureKeyed = PathKeyed{{Glob: "**/lint-baseline.yaml", Keys: config.PathKeysFile}}
+var fixtureKeyed = PathKeyed{{Glob: "**/lint-baseline.yaml", Keys: "file"}}
 
 type RekeySuite struct {
 	suite.Suite
