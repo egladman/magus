@@ -35,6 +35,12 @@ func leasedClient(t *testing.T, addr, lease, tree string, maxValidations int) *C
 	return c
 }
 
+func TestACancelledHoldNamesTheSignalOrItsCaller(t *testing.T) {
+	h := Hold{Deadline: time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)}
+	assert.Equal(t, "was stopped by SIGTERM before its deadline (2026-12-15T00:00:00Z)", h.CancelReason("SIGTERM"))
+	assert.Equal(t, "was cancelled by its caller before its deadline (2026-12-15T00:00:00Z)", h.CancelReason(""))
+}
+
 func TestAJobTreeRunsAsManyValidationsAsItsCap(t *testing.T) {
 	addr := testAddr(t)
 	serve(t, addr, WithCapacity(0, 10))

@@ -466,6 +466,16 @@ func (h Hold) DeadlineReason() string {
 	return fmt.Sprintf("passed its deadline (%s)", h.Deadline.UTC().Format(time.RFC3339))
 }
 
+// CancelReason is why a hold stopped when its caller was cancelled, as [EndedMessage]
+// takes it. sig names the signal that cancelled the caller, and is empty when none did.
+func (h Hold) CancelReason(sig string) string {
+	by := "cancelled by its caller"
+	if sig != "" {
+		by = "stopped by " + sig
+	}
+	return fmt.Sprintf("was %s before its deadline (%s)", by, h.Deadline.UTC().Format(time.RFC3339))
+}
+
 // EndedMessage is the attention row for a held command magus stopped. One function, so
 // the broker and the client stopping the same command at its deadline file one row.
 func EndedMessage(h Hold, why string) string {

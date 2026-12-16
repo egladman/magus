@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -1272,10 +1273,18 @@ func jobExecCommand(ctx context.Context, root string, pos []string, timeout time
 		if !errors.As(err, &exit) {
 			return err
 		}
+		if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+			jobs.NoteEnded(ctx, root, lease, fmt.Sprintf("the command `%s` was stopped by %s", h.Command, cache.SignalName(status.Signal())))
+		}
 		// A command a signal ended has no status of its own; it failed.
 		return types.ExitError{Code: max(exit.ExitCode(), 1)}
 	case <-ctx.Done():
 		stopGroup(h.PGID, exited)
+		var by string
+		if sig, ok := cache.InterruptedBy(ctx); ok {
+			by = cache.SignalName(sig)
+		}
+		jobs.NoteEnded(context.WithoutCancel(ctx), root, lease, broker.EndedMessage(h, h.CancelReason(by)))
 		return ctx.Err()
 	case <-timer.C:
 		stopGroup(h.PGID, exited)

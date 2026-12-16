@@ -41,11 +41,15 @@ func (m *Magus) BeginInvocation(ctx context.Context, cmd Command, magusVersion s
 		Version: magusVersion,
 	}
 	finish := func(ctx context.Context, runErr error) {
-		status := journal.StatusPass
-		if runErr != nil {
-			status = journal.StatusFail
+		// A signal cancelled ctx, and how that run ended is the line worth keeping.
+		ctx = context.WithoutCancel(ctx)
+		finished := journal.Finished{Status: journal.StatusPass}
+		if sig, ok := cache.InterruptedBy(ctx); ok {
+			finished = journal.Finished{Status: journal.StatusCancelled, Signal: cache.SignalName(sig)}
+		} else if runErr != nil {
+			finished.Status = journal.StatusFail
 		}
-		recorder.Emit(ctx, journal.Finished{Status: status})
+		recorder.Emit(ctx, finished)
 	}
 
 	dir := filepath.Join(resolveCacheDir(m.ws.Root, m.cfg), cache.RunsDir)

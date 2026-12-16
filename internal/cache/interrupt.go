@@ -71,11 +71,50 @@ func WatchInterrupts(parent context.Context) (context.Context, func(), func() (s
 		return 0, false
 	}
 
-	return ctx, func() {
+	return context.WithValue(ctx, interruptedKey{}, interrupted), func() {
 		signal.Stop(sigs)
 		cancel()
 		<-done
 	}, interrupted
+}
+
+// interruptedKey carries the query [WatchInterrupts] returns, so code holding only the
+// context can read which signal stopped the run.
+type interruptedKey struct{}
+
+// InterruptedBy reports the signal that stopped the run, read from a context
+// [WatchInterrupts] returned or one derived from it. Any other context reports false.
+func InterruptedBy(ctx context.Context) (os.Signal, bool) {
+	query, ok := ctx.Value(interruptedKey{}).(func() (syscall.Signal, bool))
+	if !ok {
+		return nil, false
+	}
+	sig, stopped := query()
+	if !stopped {
+		return nil, false
+	}
+	return sig, true
+}
+
+var signalNames = map[syscall.Signal]string{
+	syscall.SIGHUP:  "SIGHUP",
+	syscall.SIGINT:  "SIGINT",
+	syscall.SIGQUIT: "SIGQUIT",
+	syscall.SIGKILL: "SIGKILL",
+	syscall.SIGTERM: "SIGTERM",
+}
+
+// SignalName is the name a record gives sig, such as "SIGTERM" where the runtime says
+// "terminated". A signal with no name here is spelled by its number.
+func SignalName(sig os.Signal) string {
+	s, ok := sig.(syscall.Signal)
+	if !ok {
+		return sig.String()
+	}
+	if name, ok := signalNames[s]; ok {
+		return name
+	}
+	return fmt.Sprintf("signal %d", int(s))
 }
 
 // confirmInterrupts implements the policy described on WatchInterrupts.
