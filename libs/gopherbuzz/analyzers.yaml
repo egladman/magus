@@ -132,7 +132,6 @@ proofread:
     debug.go: {code-comment-budget: 1}
     diagnostics.go: {code-comment-budget: 6, code-comment-sentence: 3, comment-caps: 9}
     diagnostics_test.go: {code-comment-budget: 6, code-comment-sentence: 11, comment-caps: 4, comment-history: 1}
-    ffi_test.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-first-person: 1}
     fiber.go: {code-comment-budget: 5, code-comment-sentence: 4, comment-caps: 7}
     fiber_test.go: {code-comment-budget: 5, code-comment-sentence: 6, comment-caps: 2}
     jit_tagged.go: {code-comment-sentence: 1}
