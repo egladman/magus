@@ -238,7 +238,7 @@ func TestIsRemoteImport(t *testing.T) {
 		"ghcr.io/egladman/magus/spells/go": true,
 		"localhost:5000/team/spells/lint":  true,
 		"127.0.0.1:5000/team/lint":         true,
-		"spells/harness/cursor":            false,
+		"spells/cursor/harness":            false,
 		"magus/spell/go":                   false,
 		"./hack/drift":                     false,
 		"../shared/lint":                   false,

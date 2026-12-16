@@ -119,13 +119,13 @@ evicts old artifacts on its own (7-day idle / repo size cap).
 
 ### S3, MinIO, Cloudflare R2, Backblaze B2
 
-The `aws-s3` spell ([`spells/aws/s3-cache`](../../../spells/aws/s3-cache/spell.buzz))
+The `aws-s3` spell ([`spells/aws/s3/cache`](../../../spells/aws/s3/cache/spell.buzz))
 stores artifacts in any S3-compatible bucket, signing every request with AWS
 Signature V4.
 
 ```buzz
 import "magus";
-import "spells/aws/s3-cache" as s3;
+import "spells/aws/s3/cache" as s3;
 magus\cache.remote(s3);
 ```
 

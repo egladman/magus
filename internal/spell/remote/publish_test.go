@@ -47,8 +47,8 @@ func TestListShipped(t *testing.T) {
 	}
 	assert.ElementsMatch(t, dirs, listed, "every shipped spell, once")
 	assert.True(t, slices.IsSorted(names), "sorted by name: %v", names)
-	assert.Subset(t, names, []string{"go", "endoflife-date", "harness/claude-code", "harness/codex", "harness/cursor",
-		"harness/opencode", "aws/s3-cache", "github/actions", "github/queue", "github/review", "gitlab/ci"})
+	assert.Subset(t, names, []string{"go", "endoflife-date", "claude-code/harness", "codex/harness", "cursor/harness",
+		"opencode/harness", "aws/s3/cache", "github/actions", "github/queue", "github/review", "gitlab/ci"})
 	assert.NotContains(t, names, "golang")
 }
 

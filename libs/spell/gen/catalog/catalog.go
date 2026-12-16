@@ -3,53 +3,61 @@
 package catalog
 
 const (
-	AWSS3Cache           = "aws-s3"
-	Bash                 = "bash"
-	Buf                  = "buf"
-	Buzz                 = "buzz"
-	CodeSearch           = "search"
-	Cosign               = "cosign"
-	Docker               = "docker"
-	EndOfLifeDate        = "endoflife-date"
-	GitHubActions        = "github-actions"
-	GitHubQueue          = "github-queue"
-	GitHubReview         = "github-review"
-	GitLabCI             = "gitlab-ci"
-	Go                   = "go"
-	HarnessClaudeCode    = "claude-code"
-	HarnessClaudeCodeMod = "claude-code-mod"
-	HarnessCodex         = "codex"
-	HarnessCursor        = "cursor"
-	HarnessOpenCode      = "opencode"
-	JSON                 = "json"
-	LaTeX                = "latex"
-	Markdown             = "markdown"
-	OnePassword          = "onepassword"
-	Podman               = "podman"
-	Python               = "python"
-	Rust                 = "rust"
-	SystemKeychain       = "system-keychain"
-	TOML                 = "toml"
-	TypeScript           = "typescript"
-	YAML                 = "yaml"
+	AWSS3Cache        = "aws-s3"
+	Bash              = "bash"
+	Buf               = "buf"
+	Buzz              = "buzz"
+	ClaudeCodeHarness = "claude-code"
+	ClaudeCodeMod     = "claude-code-mod"
+	CodeSearch        = "search"
+	CodexHarness      = "codex"
+	Cosign            = "cosign"
+	CursorHarness     = "cursor"
+	Docker            = "docker"
+	EndOfLifeDate     = "endoflife-date"
+	GitHubActions     = "github-actions"
+	GitHubQueue       = "github-queue"
+	GitHubReview      = "github-review"
+	GitLabCI          = "gitlab-ci"
+	Go                = "go"
+	JSON              = "json"
+	LaTeX             = "latex"
+	Markdown          = "markdown"
+	OnePassword       = "onepassword"
+	OpenCodeHarness   = "opencode"
+	Podman            = "podman"
+	Python            = "python"
+	Rust              = "rust"
+	SystemKeychain    = "system-keychain"
+	TOML              = "toml"
+	TypeScript        = "typescript"
+	YAML              = "yaml"
 )
 
 // Entry returns the embedded path exporting the spell contract in dir, and false
 // when dir holds no spell.
 func Entry(dir string) (string, bool) {
 	switch dir {
-	case "aws/s3-cache":
-		return "aws/s3-cache/spell.buzz", true
+	case "aws/s3/cache":
+		return "aws/s3/cache/spell.buzz", true
 	case "bash":
 		return "bash/spell.buzz", true
 	case "buf":
 		return "buf/spell.buzz", true
 	case "buzz":
 		return "buzz/spell.buzz", true
+	case "claude-code/harness":
+		return "claude-code/harness/spell.buzz", true
+	case "claude-code/mod":
+		return "claude-code/mod/spell.buzz", true
 	case "code/search":
 		return "code/search/spell.buzz", true
+	case "codex/harness":
+		return "codex/harness/spell.buzz", true
 	case "cosign":
 		return "cosign/spell.buzz", true
+	case "cursor/harness":
+		return "cursor/harness/spell.buzz", true
 	case "docker":
 		return "docker/spell.buzz", true
 	case "endoflife-date":
@@ -64,16 +72,6 @@ func Entry(dir string) (string, bool) {
 		return "gitlab/ci/spell.buzz", true
 	case "golang":
 		return "golang/spell.buzz", true
-	case "harness/claude-code":
-		return "harness/claude-code/spell.buzz", true
-	case "harness/claude-code-mod":
-		return "harness/claude-code-mod/spell.buzz", true
-	case "harness/codex":
-		return "harness/codex/spell.buzz", true
-	case "harness/cursor":
-		return "harness/cursor/spell.buzz", true
-	case "harness/opencode":
-		return "harness/opencode/spell.buzz", true
 	case "json":
 		return "json/gen/json.buzz", true
 	case "latex":
@@ -82,6 +80,8 @@ func Entry(dir string) (string, bool) {
 		return "markdown/spell.buzz", true
 	case "onepassword":
 		return "onepassword/spell.buzz", true
+	case "opencode/harness":
+		return "opencode/harness/spell.buzz", true
 	case "podman":
 		return "podman/spell.buzz", true
 	case "python":

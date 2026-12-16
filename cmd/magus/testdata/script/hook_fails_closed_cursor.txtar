@@ -9,8 +9,8 @@
 env SAVED_PATH=$PATH
 
 # The workspace imports the shipped spell from its own tree, as a workspace does.
-mkdir $WORK/release/spells/harness/cursor
-cp $__MAGUS_TEMPLATES/../../../../libs/spell/harness/cursor/spell.buzz $WORK/release/spells/harness/cursor/spell.buzz
+mkdir $WORK/release/spells/cursor/harness
+cp $__MAGUS_TEMPLATES/../../../../libs/spell/cursor/harness/spell.buzz $WORK/release/spells/cursor/harness/spell.buzz
 
 cd $WORK/release
 exec magus describe harness cursor -o 'template={{range .wired}}{{.key}} {{index (index .entries 0) "failClosed"}}{{"\n"}}{{end}}'
@@ -56,7 +56,7 @@ env PATH=$SAVED_PATH
 
 -- release/magusfile.buzz --
 import "magus";
-import "spells/harness/cursor";
+import "spells/cursor/harness" as cursor;
 magus\harness.provider(cursor);
 -- release/magus.yaml --
 {}

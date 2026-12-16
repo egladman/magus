@@ -1,17 +1,11 @@
-// Cursor agent-host harness: selected from a magusfile with magus\harness.provider, not a
-// JSON file under harnesses/.
+// Cursor agent-host harness, selected from a magusfile with magus\harness.provider:
 //
-//   import "spells/harness/cursor" as cursor
+//   import "spells/cursor/harness" as cursor
 //   magus\harness.provider(cursor)
 //
-// To adapt without modifying Magus source: copy this spell into the workspace,
-// change only the import path (keep provider), edit Buzz, then
-// merge what `magus describe harness cursor` prints. See magus-workspace-rules "Adapting a
-// Buzz harness".
-//
-// Magus calls the harness contract's mgs_ functions on describe/verify. The entries are
-// opaque host JSON; Magus prints them for a person to merge and does not rewrite command
-// fields.
+// To adapt it, copy this spell into the workspace, change only the import path, edit the
+// Buzz, then merge what `magus describe harness cursor` prints. See magus-workspace-rules
+// "Adapting a Buzz harness". The host JSON entries are opaque to Magus.
 
 import "magus/spell";
 import "magus/harness";

@@ -61,7 +61,7 @@ func Builtins() map[string]spells.Descriptor { return shipped().builtins }
 
 // ShippedDir returns the directory of spells.Shipped() that holds the spell name. A
 // built-in is found by its registered name (go is golang); a spell that ships only as
-// source is found by its directory path under spells/ (endoflife-date, harness/cursor).
+// source is found by its directory path under spells/ (endoflife-date, cursor/harness).
 func ShippedDir(name string) (string, bool) {
 	dirs := shipped().dirs
 	if dir, ok := dirs[name]; ok {
@@ -111,21 +111,9 @@ type shippedSpells struct {
 
 var shipped = sync.OnceValue(loadShipped)
 
-// loadShipped compiles every shipped spell that is a built-in and resolves its mgs_
-// functions into a spells.Descriptor.
-//
-// A built-in is a spell whose source compiles against the spell type modules and
-// builtinParseModules alone. One
-// that imports a host module (endoflife-date imports http) fails in that session with
-// BZZ2001 and ships as source only: `magus spell pull` copies it into a workspace, which
-// loads it with the host modules. sourceOnlySpells lists each with the import that kept it out.
-//
-// Only a top-level directory is a candidate. A top-level directory with no spell.buzz
-// holds nested spells (harness/cursor), which are providers a workspace wires by import
-// path, so they ship as source only even when they would compile here.
-//
-// It panics on any other failure: the sources are compiled into the binary, so a spell
-// that does not load is a broken build, the same severity as a missing embedded asset.
+// loadShipped compiles each built-in shipped spell into a spells.Descriptor. A spell
+// importing a host module (endoflife-date imports http) or nested under a directory
+// (cursor/harness) ships as source only. It panics on failure: a broken build.
 func loadShipped() shippedSpells {
 	entries, err := fs.ReadDir(spells.Shipped(), ".")
 	if err != nil {

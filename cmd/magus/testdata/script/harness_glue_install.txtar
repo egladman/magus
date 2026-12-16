@@ -6,8 +6,8 @@
 
 [windows] skip 'the wiring is POSIX sh'
 
-mkdir spells/harness/claude-code
-cp $__MAGUS_TEMPLATES/../../../../libs/spell/harness/claude-code/spell.buzz spells/harness/claude-code/spell.buzz
+mkdir spells/claude-code/harness
+cp $__MAGUS_TEMPLATES/../../../../libs/spell/claude-code/harness/spell.buzz spells/claude-code/harness/spell.buzz
 env CLAUDE_PROJECT_DIR=$WORK
 
 # Install copies every script a hook runs, and the module they import, stamped.
@@ -78,7 +78,7 @@ stdout 'hook glue \.magus/harness/hooks/magus-observe\.buzz links to a file that
 {}
 -- magusfile.buzz --
 import "magus";
-import "spells/harness/claude-code" as claude;
+import "spells/claude-code/harness" as claude;
 magus\harness.provider(claude);
 -- touch.json --
 {"session_id":"s1","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch x"}}

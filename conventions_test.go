@@ -170,7 +170,7 @@ type hookEntry struct {
 	} `json:"hooks"`
 }
 
-// checkoutMagusPrefix is how libs/spell/harness/claude-code runs the checkout's own ./magus
+// checkoutMagusPrefix is how libs/spell/claude-code/harness runs the checkout's own ./magus
 // when it is executable and PATH's magus otherwise.
 const checkoutMagusPrefix = `m="$CLAUDE_PROJECT_DIR"/magus; [ -x "$m" ] || m=magus; "$m" `
 

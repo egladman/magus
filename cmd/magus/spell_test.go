@@ -305,7 +305,7 @@ func TestSpellPullShippedRefuses(t *testing.T) {
 func TestSpellPushShipped(t *testing.T) {
 	reg := newSpellRegistry(t)
 	repo := t.TempDir()
-	for name, dir := range map[string]string{"go": "golang", "harness/cursor": "harness/cursor"} {
+	for name, dir := range map[string]string{"go": "golang", "cursor/harness": "cursor/harness"} {
 		want, content, err := remotespell.Shipped(name, dir)
 		require.NoError(t, err)
 		m, err := content.Manifest()

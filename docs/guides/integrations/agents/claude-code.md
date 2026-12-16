@@ -59,7 +59,7 @@ between hosts; `magus describe harness` then covers every wired provider:
 
 ```buzz
 import "magus";
-import "ghcr.io/egladman/magus/spells/harness/claude-code" as claude;
+import "ghcr.io/egladman/magus/spells/claude-code/harness" as claude;
 magus\harness.provider(claude);
 ```
 
@@ -79,7 +79,7 @@ yourself, then verify.
 
 To adapt that Buzz harness without modifying Magus source: copy the spell into
 the workspace, change only the import path (for example
-`import "harness/claude-code" as claude`), edit the workspace Buzz, then describe,
+`import "claude-code/harness" as claude`), edit the workspace Buzz, then describe,
 merge, and verify again. Details:
 [Adapting a Buzz harness](../../../reference/skills/magus-workspace-rules.md) and
 [Recurring guard friction](guard.md#recurring-guard-friction).
@@ -747,7 +747,7 @@ A workspace can register the marketplace and turn the mod on for everyone who op
 it, through an opt-in harness beside the one that wires the guard:
 
 ```buzz
-import "spells/harness/claude-code-mod" as claudeMod;
+import "spells/claude-code/mod" as claudeMod;
 magus\harness.provider(claudeMod);
 ```
 

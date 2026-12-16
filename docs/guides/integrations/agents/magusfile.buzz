@@ -45,7 +45,7 @@ fun generatedOutputs() > [str] {
 
 // OpenCode's plugin runs its glue from .opencode/magus/runtime (internal/interp/bindings/opencode),
 // so its spell carries its own copy rather than the hook glue's.
-final OPENCODE_COPY = "../../../../libs/spell/harness/opencode/runtime";
+final OPENCODE_COPY = "../../../../libs/spell/opencode/harness/runtime";
 final OPENCODE_GLUE = ["magus-observe.buzz", "magus-buzz-check.buzz", "magus-reclaim-disk.buzz", "lib/hook.buzz"];
 
 // The copy of the glue the binary embeds (internal/agent) and installs into a workspace.
@@ -70,14 +70,14 @@ export fun generate(ctx: magus\Context, args: [str]) > void !> any {
 
     ctx.needs(cursor_schemas_generate, index_generate);
     ctx.readsFiles(["guard-templates.md.tmpl", "*.buzz", "lib/*.buzz",
-                    "../../../../libs/spell/harness/*/spell.buzz", "../../../../internal/spell/harness.buzz"]);
+                    "../../../../libs/spell/*/harness/spell.buzz", "../../../../libs/spell/claude-code/mod/spell.buzz", "../../../../internal/spell/harness.buzz"]);
     final copies = mut {<str: str>};
     foreach (name in GLUE) { copies["{GLUE_COPY}/{name}"] = name; }
     foreach (name in OPENCODE_GLUE) { copies["{OPENCODE_COPY}/{name}"] = name; }
     // Literal, as the static read requires: one path per GLUE and OPENCODE_GLUE entry.
     ctx.writesFiles(["guard-templates.md", "README.md",
-        "../../../../libs/spell/harness/opencode/runtime/magus-observe.buzz", "../../../../libs/spell/harness/opencode/runtime/magus-buzz-check.buzz",
-        "../../../../libs/spell/harness/opencode/runtime/magus-reclaim-disk.buzz", "../../../../libs/spell/harness/opencode/runtime/lib/hook.buzz",
+        "../../../../libs/spell/opencode/harness/runtime/magus-observe.buzz", "../../../../libs/spell/opencode/harness/runtime/magus-buzz-check.buzz",
+        "../../../../libs/spell/opencode/harness/runtime/magus-reclaim-disk.buzz", "../../../../libs/spell/opencode/harness/runtime/lib/hook.buzz",
         "../../../../internal/agent/gen/glue/cursor-hook.buzz", "../../../../internal/agent/gen/glue/magus-buzz-check.buzz",
         "../../../../internal/agent/gen/glue/magus-checkpoint.buzz", "../../../../internal/agent/gen/glue/magus-command.buzz",
         "../../../../internal/agent/gen/glue/magus-duration.buzz", "../../../../internal/agent/gen/glue/magus-observe.buzz",
@@ -107,11 +107,11 @@ export fun generate(ctx: magus\Context, args: [str]) > void !> any {
     final listed = fun (alias: str, id: str) > str => row(alias, id: id, hooks: "{alias}\\mgs_listHooks()");
     final script = "import \"io\"; import \"magus/spell\"; "
         + "import \"docs/guides/integrations/agents/lib/bindings\" as bindings; "
-        + "import \"libs/spell/harness/claude-code/spell\" as claudeCode; "
-        + "import \"libs/spell/harness/claude-code-mod/spell\" as claudeCodeMod; "
-        + "import \"libs/spell/harness/codex/spell\" as codex; "
-        + "import \"libs/spell/harness/cursor/spell\" as cursor; "
-        + "import \"libs/spell/harness/opencode/spell\" as opencode; "
+        + "import \"libs/spell/claude-code/harness/spell\" as claudeCode; "
+        + "import \"libs/spell/claude-code/mod/spell\" as claudeCodeMod; "
+        + "import \"libs/spell/codex/harness/spell\" as codex; "
+        + "import \"libs/spell/cursor/harness/spell\" as cursor; "
+        + "import \"libs/spell/opencode/harness/spell\" as opencode; "
         + "fun main(args: [str]) > void !> any \{ final page = bindings\\page(["
         + [listed("claudeCode", id: "claude-code"), row("claudeCodeMod", id: "claude-code-mod", hooks: "[<HookCommand>]"),
            listed("codex", id: "codex"), listed("cursor", id: "cursor"), listed("opencode", id: "opencode")].join(", ")
@@ -239,7 +239,7 @@ fun checkBuzz() > result\Result::<bool> {
 export fun test(ctx: magus\Context, args: [str]) > void !> any {
     // go_build places the <root>/magus the live test's guard judges with.
     ctx.needs(install, workspace\opencode_runtime_generate, workspace\go_build);
-    ctx.readsFiles(["*.ts", "*.json", "../../../../libs/spell/harness/opencode/plugins/*.js", "../../../../libs/spell/harness/opencode/probe.ts", "../../../../libs/spell/harness/opencode/gen/*"]);
+    ctx.readsFiles(["*.ts", "*.json", "../../../../libs/spell/opencode/harness/plugins/*.js", "../../../../libs/spell/opencode/harness/probe.ts", "../../../../libs/spell/opencode/harness/gen/*"]);
     final run = mut ["--test"];
     foreach (t in fs\glob("*.test.ts")) { run.append(t.value); }
     _ = proc\exec("node", run, ".");

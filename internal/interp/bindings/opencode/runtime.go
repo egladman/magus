@@ -14,8 +14,8 @@ import (
 
 // The harness embeds these bytes. Omit the VCS stamp and use the Go version pinned by mise.
 //
-//go:generate env GOTOOLCHAIN=local GOEXPERIMENT=jsonv2 GOOS=js GOARCH=wasm go build -buildvcs=false -trimpath "-ldflags=-s -w" -o ../../../../libs/spell/harness/opencode/gen/magus-opencode.wasm ./wasm
-//go:generate cp $GOROOT/lib/wasm/wasm_exec.js ../../../../libs/spell/harness/opencode/gen/wasm_exec.js
+//go:generate env GOTOOLCHAIN=local GOEXPERIMENT=jsonv2 GOOS=js GOARCH=wasm go build -buildvcs=false -trimpath "-ldflags=-s -w" -o ../../../../libs/spell/opencode/harness/gen/magus-opencode.wasm ./wasm
+//go:generate cp $GOROOT/lib/wasm/wasm_exec.js ../../../../libs/spell/opencode/harness/gen/wasm_exec.js
 
 // moduleName is the Buzz module plugin.buzz imports.
 const moduleName = "opencode"

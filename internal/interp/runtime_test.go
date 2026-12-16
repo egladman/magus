@@ -292,7 +292,7 @@ func TestMentionsRemoteImport(t *testing.T) {
 	t.Parallel()
 	assert.True(t, mentionsRemoteImport(`import "ghcr.io/team/spells/lint";`))
 	assert.True(t, mentionsRemoteImport("import \"magus\";\nimport \"localhost:5000/team/lint\" as lint;"))
-	assert.False(t, mentionsRemoteImport(`import "spells/harness/cursor" as cursor;`))
+	assert.False(t, mentionsRemoteImport(`import "spells/cursor/harness" as cursor;`))
 	assert.False(t, mentionsRemoteImport(`import "magus/spell/go";`))
 	assert.False(t, mentionsRemoteImport(`final url = "ghcr.io/team/spells/lint";`))
 }

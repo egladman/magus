@@ -3057,7 +3057,7 @@ test "an event that names no written file is answered with a note naming its too
 }
 
 test "the engine's own Buzz is checked embedded and everything else strict" {
-    std\assert(embedded("libs/spell/harness/codex/spell.buzz") and embedded("hack/dev/a.buzz") and embedded("magusfiles/a.buzz"), message: "spells and scripts");
+    std\assert(embedded("libs/spell/codex/harness/spell.buzz") and embedded("hack/dev/a.buzz") and embedded("magusfiles/a.buzz"), message: "spells and scripts");
     std\assert(embedded("cmd/magus/a.buzz") and embedded("console/a.buzz") and embedded("internal/queue/a.buzz") and embedded("std/examples/a.buzz"), message: "Buzz the binary loads");
     std\assert(!embedded("libs/gopherbuzz/x.buzz") and !embedded("evals/x.buzz"), message: "a library and an eval are strict");
     std\assert((path\rel("/r", target: "/r/libs/spell/a.buzz") catch "") == "libs/spell/a.buzz", message: "under the root");

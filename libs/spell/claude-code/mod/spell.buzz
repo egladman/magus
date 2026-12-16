@@ -1,17 +1,12 @@
-// The magus Claude Code mod, as an opt-in harness beside spells/harness/claude-code. It
-// wires no guard and no skills: it keeps two settings in .claude/settings.json so a session
-// knows this repository's plugin marketplace and turns the mod on.
+// The magus Claude Code mod, an opt-in harness. It keeps two settings in
+// .claude/settings.json: the plugin marketplace and the mod switch.
 //
-//   import "spells/harness/claude-code-mod" as claudeMod
+//   import "spells/claude-code/mod" as claudeMod
 //   magus\harness.provider(claudeMod)
 //
 // Claude Code reads extraKnownMarketplaces only after the person trusts the folder, and
-// enabling a plugin installs it for nobody: each person runs
-// `claude plugin marketplace add egladman/magus` once, or trusts the folder and starts a
-// session. `magus agent harness verify` fails until installed_plugins.json
-// records the plugin for this checkout. `magus doctor` advises on that gap.
-// See
-// docs/guides/integrations/agents/claude-code.md.
+// enabling a plugin installs it for nobody. Run `claude plugin marketplace add egladman/magus`
+// once. `magus agent harness verify` fails until the plugin is recorded.
 
 import "magus/spell";
 import "assert";
