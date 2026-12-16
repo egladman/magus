@@ -227,6 +227,23 @@ func TestInterruptOffATerminalStopsImmediately(t *testing.T) {
 	assert.Empty(t, out, "nobody is there to read a prompt")
 }
 
+func TestInterruptedByReadsTheSignalFromTheContext(t *testing.T) {
+	ctx, stop, _ := WatchInterrupts(t.Context())
+	defer stop()
+	_, before := InterruptedBy(ctx)
+	assert.False(t, before, "nothing has stopped the run yet")
+
+	require.NoError(t, syscall.Kill(syscall.Getpid(), syscall.SIGTERM))
+	<-ctx.Done()
+
+	sig, ok := InterruptedBy(ctx)
+	require.True(t, ok)
+	assert.Equal(t, syscall.SIGTERM, sig)
+	assert.Equal(t, "SIGTERM", SignalName(sig))
+	_, other := InterruptedBy(t.Context())
+	assert.False(t, other, "a context WatchInterrupts did not return has no signal")
+}
+
 func TestWatchInterruptsStopReleasesTheHandler(t *testing.T) {
 	t.Parallel()
 	ctx, stop, interrupted := WatchInterrupts(t.Context())

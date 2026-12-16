@@ -159,6 +159,24 @@ func (s *RecordsSuite) TestAnInterruptedInvocationEndsAtItsLastRecord() {
 	s.Empty(inv.Status)
 }
 
+func (s *RecordsSuite) TestAProcessKilledBySIGKILLLeavesNoFinishAndReadsInterrupted() {
+	started := NewRecord(time.UnixMilli(10), "inv1", Started{Version: "v1"})
+	s.write("inv1", s.line(started)+"\n"+s.line(s.output(40, "x"))+"\n")
+	inv, err := ReadInvocation(s.T().Context(), s.dir, "inv1")
+	s.Require().NoError(err)
+	s.Empty(inv.Status)
+	s.Equal(time.UnixMilli(40), inv.Finished)
+}
+
+func (s *RecordsSuite) TestACancelledInvocationReadsItsStatus() {
+	started := NewRecord(time.UnixMilli(10), "inv1", Started{Version: "v1"})
+	finished := NewRecord(time.UnixMilli(90), "inv1", Finished{Status: StatusCancelled, Signal: "SIGTERM"})
+	s.write("inv1", s.line(started)+"\n"+s.line(finished)+"\n")
+	inv, err := ReadInvocation(s.T().Context(), s.dir, "inv1")
+	s.Require().NoError(err)
+	s.Equal(StatusCancelled, inv.Status)
+}
+
 func (s *RecordsSuite) TestReadInvocationRefusesAnUnsafeID() {
 	_, err := ReadInvocation(s.T().Context(), s.dir, "../etc/passwd")
 	s.True(errors.Is(err, fs.ErrNotExist))

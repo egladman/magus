@@ -90,9 +90,12 @@ type Run struct {
 	Trigger string `json:"trigger,omitempty"`
 	// MagusVersion is the binary that produced the run. Set on the started phase.
 	MagusVersion string `json:"magus_version,omitempty"`
-	// Status is the overall outcome, "pass" or "fail". Set on the finished phase. There is
-	// no duration: a subscriber subtracts the started event's Ts.
+	// Status is the overall outcome, "pass", "fail" or "cancelled". Set on the finished
+	// phase. There is no duration: a subscriber subtracts the started event's Ts.
 	Status string `json:"status,omitempty"`
+	// Signal names the signal that stopped a cancelled run, such as "SIGTERM". Set on the
+	// finished phase, and only when Status is "cancelled".
+	Signal string `json:"signal,omitempty"`
 }
 
 // EventType reports [RunStarted] or [RunFinished] from Phase. An unset or unrecognized

@@ -26,6 +26,7 @@ import (
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
+	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/clikit/exit"
@@ -1596,6 +1597,48 @@ func (s *RecordCheckoutSuite) TestAcceptsARelativeRecordCheckoutThatMatchesTheFl
 func (s *RecordCheckoutSuite) TestRefusesTwoCheckouts() {
 	_, err := recordCheckout("/work/a", "/work/b")
 	s.ErrorContains(err, "name two checkouts")
+}
+
+type jobExecEndSuite struct{ suite.Suite }
+
+func TestJobExecEnd(t *testing.T) { suite.Run(t, new(jobExecEndSuite)) }
+
+func (s *jobExecEndSuite) attention(root string) []sessions.AttentionRequest {
+	dir, err := sessions.Dir(root)
+	s.Require().NoError(err)
+	fold, err := session.ReadAll(s.T().Context(), dir)
+	s.Require().NoError(err)
+	return sessions.AttentionQueue(fold)
+}
+
+func (s *jobExecEndSuite) TestExecNotesTheEndWhenCancelled() {
+	root, _ := execFixture(s.T())
+	s.T().Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=fleet/env")
+	globalCfg.Broker = types.BrokerOff
+	ctx, cancel := context.WithCancel(s.T().Context())
+	cancel()
+
+	err := jobExecCommand(ctx, root, nil, time.Minute, 1, []string{"sleep", "30"})
+
+	s.ErrorIs(err, context.Canceled)
+	queue := s.attention(root)
+	s.Require().Len(queue, 1)
+	s.Equal("fleet/env", queue[0].Lease)
+	s.Contains(queue[0].Message, "was cancelled by its caller")
+}
+
+func (s *jobExecEndSuite) TestExecNotesTheEndWhenTheCommandIsStoppedBySignal() {
+	root, _ := execFixture(s.T())
+	s.T().Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=fleet/env")
+	globalCfg.Broker = types.BrokerOff
+
+	err := jobExecCommand(s.T().Context(), root, nil, time.Minute, 1, []string{"sh", "-c", "kill -TERM $$"})
+
+	s.Error(err)
+	queue := s.attention(root)
+	s.Require().Len(queue, 1)
+	s.Equal("fleet/env", queue[0].Lease)
+	s.Contains(queue[0].Message, "was stopped by SIGTERM")
 }
 
 type jobApplyReleaseWritePathSuite struct {

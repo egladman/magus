@@ -19,7 +19,7 @@ func fromJournal(workspace string, r journal.Record) (Event, bool) {
 		return out, true
 	}
 	if b, ok := r.Finished(); ok {
-		out.Body = Run{Phase: "finished", Status: string(b.Status)}
+		out.Body = Run{Phase: "finished", Status: string(b.Status), Signal: b.Signal}
 		return out, true
 	}
 	if b, ok := r.Run(); ok {
@@ -59,7 +59,7 @@ func targetStatus(journalStatus journal.Status) (status string, cacheHit bool) {
 		return "ok", true
 	case journal.StatusPermitted:
 		return string(journal.StatusPermitted), false
-	case journal.StatusFail:
+	case journal.StatusFail, journal.StatusCancelled:
 	}
 	return "failed", false
 }
