@@ -367,7 +367,27 @@ type Jobs struct {
 	// a job's own max_claims may name. A claim past the cap, or a fork naming more, is
 	// refused. Default 10; zero or negative is an error. Workspace only, like StaleAfter.
 	MaxClaims int `json:"max_claims" yaml:"max_claims" validate:"gt=0" merge:"written"`
+	// PathKeyedFiles declares the files whose rows are keyed by file path. A job that moves or
+	// deletes a file may re-key or drop that file's rows there, and change nothing else in the
+	// file. Empty means no file is path-keyed. Workspace only, like StaleAfter.
+	PathKeyedFiles []PathKeyedFile `json:"path_keyed_files" yaml:"path_keyed_files" validate:"dive" merge:"written"`
 }
+
+// PathKeyedFile is one kind of path-keyed file: the glob its workspace-relative path matches,
+// and what its row keys are relative to.
+type PathKeyedFile struct {
+	// Glob matches the file's path from the workspace root, such as `**/baseline.yaml`.
+	Glob string `json:"glob" yaml:"glob" validate:"required"`
+	// Keys is `file` when a row key is relative to the file's directory, or `workspace` when
+	// it is relative to the workspace root.
+	Keys string `json:"keys" yaml:"keys" validate:"required,oneof=file workspace"`
+}
+
+// The values of PathKeyedFile.Keys.
+const (
+	PathKeysFile      = "file"
+	PathKeysWorkspace = "workspace"
+)
 
 // TuiEnabled reports whether `magus diff` may open the viewer.
 func (d Diff) TuiEnabled() bool { return d.Tui == nil || *d.Tui }

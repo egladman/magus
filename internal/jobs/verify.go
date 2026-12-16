@@ -71,7 +71,7 @@ type Observed struct {
 	// (see inheritedFromBase). InheritedReason says why a merge could not be judged.
 	Inherited       []string
 	InheritedReason string
-	// Rekey grades each changed analyzers.yaml: a job may re-key or drop only the rows of files it moved or deleted.
+	// Rekey grades each changed path-keyed file: a job may re-key or drop only the rows of files it moved or deleted.
 	Rekey map[string]Rekeying
 	// baseGuessed says the diff starts from a fallback, not the merge base.
 	baseGuessed bool

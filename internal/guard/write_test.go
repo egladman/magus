@@ -1267,7 +1267,8 @@ const rekeyFile = "proofread:\n  baseline:\n    old.go: {banner: 2}\n    keep.go
 func movedRowFleet(t *testing.T) (context.Context, string) {
 	t.Helper()
 	body := "package a\n\nfunc One() {}\nfunc Two() {}\nfunc Three() {}\n"
-	repo := testkit.NewRepository(t, map[string]string{"magusfile.buzz": "", "old.go": body, "keep.go": "package k\n", "analyzers.yaml": rekeyFile})
+	declared := "jobs:\n  path_keyed_files:\n    - {glob: \"**/lint-baseline.yaml\", keys: file}\n"
+	repo := testkit.NewRepository(t, map[string]string{"magusfile.buzz": "", "magus.yaml": declared, "old.go": body, "keep.go": "package k\n", "lint-baseline.yaml": rekeyFile})
 	base := repo.Head()
 	ctx := withSecrets(context.WithValue(t.Context(), locationKey{}, location{cacheDir: t.TempDir(), workspace: repo.Root()}))
 	_, err := storeAt(ctx).Update(ctx, "w", func(cur *jobtypes.Job) {
@@ -1283,7 +1284,7 @@ func movedRowFleet(t *testing.T) (context.Context, string) {
 func TestALeasedRekeyPasses(t *testing.T) {
 	ctx, root := movedRowFleet(t)
 
-	got := gradeLeasedEdit(ctx, Dependencies{}, "w", filepath.Join(root, "analyzers.yaml"),
+	got := gradeLeasedEdit(ctx, Dependencies{}, "w", filepath.Join(root, "lint-baseline.yaml"),
 		writeFields{OldText: "    old.go: {banner: 2}", NewText: "    pkg/new.go: {banner: 2}"})
 
 	assert.Empty(t, got.Decision, got.Reason)
@@ -1291,7 +1292,7 @@ func TestALeasedRekeyPasses(t *testing.T) {
 
 func TestALeasedRowEditStaysRefused(t *testing.T) {
 	ctx, root := movedRowFleet(t)
-	target := filepath.Join(root, "analyzers.yaml")
+	target := filepath.Join(root, "lint-baseline.yaml")
 
 	other := gradeLeasedEdit(ctx, Dependencies{}, "w", target, writeFields{OldText: "    keep.go: {banner: 3}\n", NewText: ""})
 	assert.Equal(t, verdict.Deny, other.Decision)

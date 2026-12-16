@@ -10,13 +10,37 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bmatcuk/doublestar/v4"
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
 
-// IsAnalyzersFile reports whether rel is a project's analyzer policy file, the one file a
-// job's write paths never hold.
-func IsAnalyzersFile(rel string) bool { return path.Base(filepath.ToSlash(rel)) == "analyzers.yaml" }
+// PathKeyed is the workspace's jobs.path_keyed_files: the files whose rows are keyed by file
+// path. An empty list means no file is path-keyed, and a job may re-key nothing.
+type PathKeyed []config.PathKeyedFile
+
+// Match returns the entry whose glob matches the workspace-relative path rel.
+func (k PathKeyed) Match(rel string) (config.PathKeyedFile, bool) {
+	rel = filepath.ToSlash(rel)
+	for _, entry := range k {
+		if ok, err := doublestar.Match(entry.Glob, rel); err == nil && ok {
+			return entry, true
+		}
+	}
+	return config.PathKeyedFile{}, false
+}
+
+// rowPrefix is what a row key of file is relative to, as a path prefix.
+func rowPrefix(entry config.PathKeyedFile, file string) string {
+	if entry.Keys == config.PathKeysWorkspace {
+		return ""
+	}
+	if dir := path.Dir(filepath.ToSlash(file)); dir != "." {
+		return dir + "/"
+	}
+	return ""
+}
 
 // fate is what a job's own diff did to one file: left it, deleted it (Gone), or moved it (To).
 type fate struct {
@@ -27,7 +51,7 @@ type fate struct {
 // fateOf answers for a workspace-relative path.
 type fateOf func(path string) fate
 
-// Rekeying is the verdict on a change to an analyzers.yaml. May names the rows the job's
+// Rekeying is the verdict on a change to a path-keyed file. May names the rows the job's
 // diff lets it touch, so a refusal can say where the line is.
 type Rekeying struct {
 	Allowed bool
@@ -35,8 +59,8 @@ type Rekeying struct {
 	May     []string
 }
 
-// rekeyLine is one line of an analyzers.yaml. section is the top-level key it sits under, so
-// a row moved to another analyzer reads as a change.
+// rekeyLine is one line of a path-keyed file. section is the top-level key it sits under, so
+// a row moved to another section reads as a change.
 type rekeyLine struct {
 	section string
 	raw     string
@@ -106,14 +130,9 @@ func minus(a, b []rekeyLine) []rekeyLine {
 	return out
 }
 
-// judgeRekey grades a change of one analyzers.yaml from before to after. Every changed line
-// must drop the row of a deleted file, or re-key the row of a moved file to its destination.
-// file is workspace-relative.
-func judgeRekey(file, before, after string, fates fateOf) Rekeying {
-	prefix := ""
-	if dir := path.Dir(filepath.ToSlash(file)); dir != "." {
-		prefix = dir + "/"
-	}
+// judgeRekey grades a change of one path-keyed file. Every changed line must drop the row
+// of a deleted file, or re-key the row of a moved file. prefix is what row keys are relative to.
+func judgeRekey(prefix, before, after string, fates fateOf) Rekeying {
 	was, now := rekeyLines(before, prefix), rekeyLines(after, prefix)
 	verdict := Rekeying{}
 	for _, l := range was {
@@ -139,7 +158,7 @@ func judgeRekey(file, before, after string, fates fateOf) Rekeying {
 		case f.To == "":
 			continue
 		case !strings.HasPrefix(f.To, prefix):
-			return refuse("it changes the row for %s, which moved out of this project to %s", l.key, f.To)
+			return refuse("it changes the row for %s, which moved out of this file's keys to %s", l.key, f.To)
 		}
 		i := slices.IndexFunc(added, func(a rekeyLine) bool { return a.isRow && a.section == l.section && a.shape == l.shape && a.key == f.To })
 		if i < 0 {
@@ -168,9 +187,9 @@ func mayLine(may []string) string {
 	return "and this job's diff lets it touch: " + strings.Join(may, ", ")
 }
 
-// difffateOf reads what the diff from rev to the tree did to each path. A changed path gone
+// readFates reads what the diff from rev to the tree did to each path. A changed path gone
 // from the tree was deleted, or moved to the added file most like what rev held.
-func difffateOf(ctx context.Context, reader types.RevisionFileReader, tree, rev string, changed []string) fateOf {
+func readFates(ctx context.Context, reader types.RevisionFileReader, tree, rev string, changed []string) fateOf {
 	var added []string
 	for _, p := range changed {
 		if _, err := os.Stat(filepath.Join(tree, filepath.FromSlash(p))); err != nil {
@@ -238,7 +257,11 @@ func similarity(a, b string) float64 {
 
 // RekeyChange grades a write of after to file against the row's own diff. The guard's leased
 // write calls it; reap reaches the same rule through rekeyedFiles.
-func RekeyChange(ctx context.Context, tree string, row job.Job, file, after string) Rekeying {
+func RekeyChange(ctx context.Context, tree string, row job.Job, keyed PathKeyed, file, after string) Rekeying {
+	entry, ok := keyed.Match(file)
+	if !ok {
+		return Rekeying{Refusal: fmt.Sprintf("no entry of jobs.path_keyed_files matches %s", file)}
+	}
 	driver, unresolved := resolveDriver(ctx, tree)
 	if driver == nil {
 		return Rekeying{Refusal: "its diff could not be read, so no move is known: " + unresolved}
@@ -247,10 +270,10 @@ func RekeyChange(ctx context.Context, tree string, row job.Job, file, after stri
 	if base == "" {
 		return Rekeying{Refusal: "the job has no checkpoint, so its diff and its moves are unknown"}
 	}
-	return rekeyAgainst(ctx, driver, tree, base, file, after)
+	return rekeyAgainst(ctx, driver, tree, base, entry, file, after)
 }
 
-func rekeyAgainst(ctx context.Context, driver types.VCSDriver, tree, base, file, after string) Rekeying {
+func rekeyAgainst(ctx context.Context, driver types.VCSDriver, tree, base string, entry config.PathKeyedFile, file, after string) Rekeying {
 	before, err := driver.ReadFileAt(ctx, tree, base, file)
 	if err != nil {
 		return Rekeying{Refusal: fmt.Sprintf("%s did not exist at %s, so this job has no row of it to re-key: %v", file, base, err)}
@@ -259,14 +282,15 @@ func rekeyAgainst(ctx context.Context, driver types.VCSDriver, tree, base, file,
 	if err != nil {
 		return Rekeying{Refusal: fmt.Sprintf("the diff since %s could not be read: %v", base, err)}
 	}
-	return judgeRekey(file, before, after, difffateOf(ctx, driver, tree, base, changed))
+	return judgeRekey(rowPrefix(entry, file), before, after, readFates(ctx, driver, tree, base, changed))
 }
 
-// rekeyedFiles grades each changed analyzers.yaml as it stands in the tree, for Observed.
-func rekeyedFiles(ctx context.Context, driver types.VCSDriver, tree, base string, changed []string) map[string]Rekeying {
+// rekeyedFiles grades each changed path-keyed file as it stands in the tree, for Observed.
+func rekeyedFiles(ctx context.Context, driver types.VCSDriver, tree, base string, keyed PathKeyed, changed []string) map[string]Rekeying {
 	var out map[string]Rekeying
 	for _, p := range changed {
-		if !IsAnalyzersFile(p) {
+		entry, ok := keyed.Match(p)
+		if !ok {
 			continue
 		}
 		if out == nil {
@@ -277,7 +301,7 @@ func rekeyedFiles(ctx context.Context, driver types.VCSDriver, tree, base string
 			out[p] = Rekeying{Refusal: fmt.Sprintf("%s is gone from the tree: %v", p, err)}
 			continue
 		}
-		out[p] = rekeyAgainst(ctx, driver, tree, base, p, string(body))
+		out[p] = rekeyAgainst(ctx, driver, tree, base, entry, p, string(body))
 	}
 	return out
 }
