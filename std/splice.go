@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egladman/magus/internal/describe"
 	"github.com/egladman/magus/internal/edit"
 	"github.com/egladman/magus/types"
 )
@@ -454,30 +453,7 @@ func brokenLoads(run editRun, written map[string][]byte) []types.Refusal {
 			removes = append(removes, rel)
 		}
 	}
-	broken := describe.ImportsAfter(run.root, run.plan.Moves(), removes, written)
-	if len(broken) == 0 {
-		return nil
-	}
-	out := make([]types.Refusal, 0, len(broken))
-	for _, b := range broken {
-		out = append(out, loadRefusal(b))
-	}
-	return out
-}
-
-func loadRefusal(b describe.BrokenImport) types.Refusal {
-	const rule = "workspace-load"
-	if b.Reason != "" {
-		return types.Refusal{Path: b.File, Rule: rule, Reason: fmt.Sprintf(
-			"%s, so whether it imports a file this plan moves or removes, and the workspace stops loading, is unknown: fix it first, or plan its edit with this one", b.Reason)}
-	}
-	taken := "removes"
-	if b.MovedTo != "" {
-		taken = "moves to " + b.MovedTo
-	}
-	return types.Refusal{Path: b.File, Line: b.Line, Column: b.Column, Rule: rule, Reason: fmt.Sprintf(
-		"import %q reads %s, which this plan %s, and nothing else answers it, so the workspace would stop loading: add the splice\\replace of this import in %s to the same plan",
-		b.Import, b.Source, taken, b.File)}
+	return edit.LoadRefusals(run.root, run.plan.Moves(), removes, written)
 }
 
 func editRefused(refused []types.Refusal) types.Diagnostic {
