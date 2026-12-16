@@ -260,7 +260,7 @@ export fun judge(req: CommandRequest, opens: fun (argv: [str]) > {str: str}?) > 
     final once = fun (key: str) > bool {
         return magus\guard.once(key);
     };
-    final commented = pullRequests\decideCommitComments(programs, read: pullRequests\committedReader(req.dir));
+    final commented = pullRequests\decideCommitComments(programs, workspace: req.workspace, read: pullRequests\committedReader(req.dir));
     if (commented.decision != magus\GuardDecision.defer) {
         return commented;
     }
