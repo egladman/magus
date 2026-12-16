@@ -1153,7 +1153,7 @@ func TestSpellHandle(t *testing.T) {
 		{path: "ghcr.io/egladman/magus/spells/cursor", want: "cursor", ok: true},
 		{path: "ghcr.io/egladman/magus/spells/claude-code", alias: "claude", want: "claude", ok: true},
 		{path: "spells/cursor/harness", alias: "cursor", want: "cursor", ok: true},
-		{path: "spells/cursor/harness", want: "cursor", ok: true},
+		{path: "spells/cursor/harness", want: "harness", ok: true},
 		{path: "project/libs/json", alias: "json"},
 		{path: "ghcr.io/team/libs/widget"},
 		{path: "ghcr.io/team/libs/widget", alias: "w"},
