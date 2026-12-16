@@ -148,7 +148,7 @@ func (m *Magus) MeasureConformanceBase(ctx context.Context, base string) (string
 		return "", fmt.Errorf("conformance: measure %s: %w", commit, err)
 	}
 	m.seedHeadIndexes(ctx, tree, present, head)
-	out.Unmeasured = absent
+	out.Unmeasured = append(absent, out.Unmeasured...)
 	if err := writeConformanceEntry(entry, out); err != nil {
 		return "", err
 	}
@@ -542,10 +542,10 @@ func (p baseIndexPlan) splitAbsent(tree string) (baseIndexPlan, []types.Conforma
 	return present, absent
 }
 
-// insideAbsentProject is the base measure's record of the project holding file.
+// insideAbsentProject is the base measure's record of file, or of the project holding it.
 func insideAbsentProject(absent []types.ConformanceUnmeasured, file string) (types.ConformanceUnmeasured, bool) {
 	for _, project := range absent {
-		if strings.HasPrefix(file, project.File+"/") {
+		if file == project.File || strings.HasPrefix(file, project.File+"/") {
 			return project, true
 		}
 	}
@@ -626,26 +626,53 @@ func inProcessIndexer(si *spell.SymbolIndexer, dir, root string) symbols.UnitInd
 }
 
 // indexBase writes b's index of tree to pack and reads its symbols back. A file the index
-// leaves out fails it, naming the file.
-func indexBase(ctx context.Context, tree, pack string, b baseIndex) ([]types.KnowledgeSymbol, error) {
+// leaves out fails it, naming the file. A file of an incomplete unit is unmeasured instead.
+func indexBase(ctx context.Context, tree, pack string, b baseIndex) ([]types.KnowledgeSymbol, []types.ConformanceUnmeasured, error) {
 	if err := os.MkdirAll(filepath.Dir(pack), 0o700); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var res symbols.UpdateResult
 	res, err := symbols.UpdatePack(ctx, pack, b.ix)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if len(res.Gaps) > 0 {
-		return nil, fmt.Errorf("cannot read %s", strings.Join(res.Gaps, ", "))
+	unmeasured, unread := splitGaps(b, res)
+	if len(unread) > 0 {
+		return nil, nil, fmt.Errorf("cannot read %s", strings.Join(unread, ", "))
 	}
 	idx, err := symbols.ReadIndex(pack, true)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	parsed := symbols.ParseDecoded(ctx, idx, b.project, b.language)
 	symbols.FingerprintBodies(tree, parsed)
-	return parsed, nil
+	return parsed, unmeasured, nil
+}
+
+// splitGaps is each file of a unit res stored incomplete, with the unit's first gap, and
+// every other gap. A unit with no document left nothing to measure, so its gaps stay unread.
+func splitGaps(b baseIndex, res symbols.UpdateResult) ([]types.ConformanceUnmeasured, []string) {
+	told := map[string]bool{}
+	var unmeasured []types.ConformanceUnmeasured
+	for _, iu := range res.Incomplete {
+		if len(iu.Paths) == 0 || len(iu.Gaps) == 0 {
+			continue
+		}
+		reason := fmt.Sprintf("its package did not load cleanly at the base, so its references there are unknown: %s", iu.Gaps[0])
+		for _, p := range iu.Paths {
+			unmeasured = append(unmeasured, types.ConformanceUnmeasured{File: path.Join(b.project, p), Language: b.language, Reason: reason})
+		}
+		for _, g := range iu.Gaps {
+			told[g] = true
+		}
+	}
+	var unread []string
+	for _, g := range res.Gaps {
+		if !told[g] {
+			unread = append(unread, g)
+		}
+	}
+	return unmeasured, unread
 }
 
 // basePack is where measureTree writes b's pack of tree: the path head keeps
@@ -659,15 +686,16 @@ func basePack(tree string, b baseIndex) string {
 // A source an indexer cannot read fails, naming it.
 func (m *Magus) measureTree(ctx context.Context, tree string, plan baseIndexPlan) (types.Conformance, error) {
 	parsed := make([][]types.KnowledgeSymbol, len(plan.indexes))
+	unknown := make([][]types.ConformanceUnmeasured, len(plan.indexes))
 	indexing, ictx := errgroup.WithContext(ctx)
 	indexing.SetLimit(runtime.GOMAXPROCS(0))
 	for i, b := range plan.indexes {
 		indexing.Go(func() error {
-			got, err := indexBase(ictx, tree, basePack(tree, b), b)
+			got, unmeasured, err := indexBase(ictx, tree, basePack(tree, b), b)
 			if err != nil {
 				return fmt.Errorf("%s %s index: %w", b.project, b.language, err)
 			}
-			parsed[i] = got
+			parsed[i], unknown[i] = got, unmeasured
 			return nil
 		})
 	}
@@ -676,8 +704,10 @@ func (m *Magus) measureTree(ctx context.Context, tree string, plan baseIndexPlan
 	}
 	// In plan order: the measure is the same whichever indexer ends first.
 	syms := map[string][]types.KnowledgeSymbol{}
+	var unmeasured []types.ConformanceUnmeasured
 	for i, b := range plan.indexes {
 		syms[b.project] = append(syms[b.project], parsed[i]...)
+		unmeasured = append(unmeasured, unknown[i]...)
 	}
 	graph, err := m.TargetGraph(ctx)
 	if err != nil {
@@ -700,6 +730,7 @@ func (m *Magus) measureTree(ctx context.Context, tree string, plan baseIndexPlan
 	out := g.Conformance(opts)
 	out.Definition = types.ConformanceDefinition
 	out.Packages = g.ConformancePackages(opts)
+	out.Unmeasured = unmeasured
 	if out.Answer.Verdict == types.VerdictUnknown {
 		return types.Conformance{}, errors.New("the in-process indexers read no symbols, so no ceiling can be judged against it")
 	}
