@@ -2,7 +2,9 @@ package bindings
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path"
@@ -151,7 +153,10 @@ func resolveLocalSpellImport(ctx context.Context, im *remotespell.Imports, impor
 				continue
 			}
 			probed = true
-			m, ok := resolveSpellCandidate(ctx, probes, path)
+			m, ok, err := resolveSpellCandidate(ctx, probes, path)
+			if err != nil {
+				return importFailed(ctx, err)
+			}
 			if !ok {
 				continue
 			}
@@ -172,15 +177,46 @@ func resolveLocalSpellImport(ctx context.Context, im *remotespell.Imports, impor
 // resolveSpellCandidate loads the spell at path. The probes answer an absent file
 // from a directory listing and a plain module from a stat; a compiled spell is
 // remembered by compileBuzzSpell, which records nothing when the compile fails.
-func resolveSpellCandidate(ctx context.Context, probes *interp.ImportProbes, path string) (spells.Descriptor, bool) {
-	if !probes.IsFile(path) {
-		return spells.Descriptor{}, false
+func resolveSpellCandidate(ctx context.Context, probes *interp.ImportProbes, path string) (spells.Descriptor, bool, error) {
+	read := interp.ApprovedReader(ctx)
+	found, err := spellFileExists(probes, read, path)
+	if err != nil || !found {
+		return spells.Descriptor{}, false, err
+	}
+	if read != nil {
+		ctx = context.WithValue(ctx, spellReaderKey{}, read)
 	}
 	// loadLocalSpell absolutizes a relative path and registers the Buzz spell
 	// with handler op support, so the returned handle's name resolves to a
 	// handler op-capable spell whether it is bound to a project or wired as
 	// the remote cache backend.
-	return loadLocalSpell(ctx, path)
+	m, ok := loadLocalSpell(ctx, path)
+	return m, ok, nil
+}
+
+// spellFileExists asks read when it is non-nil, so an approved load finds the spell its
+// revision holds and misses one only on disk. Any failure but absence is the error.
+func spellFileExists(probes *interp.ImportProbes, read func(string) ([]byte, error), path string) (bool, error) {
+	if read == nil {
+		return probes.IsFile(path), nil
+	}
+	_, err := read(path)
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	}
+	return false, fmt.Errorf("read the approved %s: %w", path, err)
+}
+
+// spellReaderKey carries the reader a workspace spell's compile reads its file and the
+// modules beside it through. A remote spell or a magus.yaml override still reads the disk.
+type spellReaderKey struct{}
+
+func spellReader(ctx context.Context) func(string) ([]byte, error) {
+	read, _ := ctx.Value(spellReaderKey{}).(func(string) ([]byte, error))
+	return read
 }
 
 // resolveRemoteSpellImport binds a spell imported by registry path from its verified

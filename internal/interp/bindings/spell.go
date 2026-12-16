@@ -745,6 +745,35 @@ func loadLocalBuzzSpell(ctx context.Context, path string) (spells.Descriptor, bo
 	return m, true
 }
 
+// approvedNames are the spells an approved load registered first, guarded by
+// approvedNamesMu. The registry keeps the first entry per name, so a working-tree load
+// replaces one of these.
+var (
+	approvedNamesMu sync.Mutex
+	approvedNames   = map[string]bool{}
+)
+
+// registerSpell registers sp unless a spell holds its name, and returns the entry that
+// does. An approved load needs one only so a project binds by name; its rules run no op.
+func registerSpell(ctx context.Context, sp *spells.Spell) *spells.Spell {
+	approvedNamesMu.Lock()
+	defer approvedNamesMu.Unlock()
+	registry := project.DefaultSpellRegistry()
+	if spellReader(ctx) != nil {
+		got := registry.RegisterIfAbsent(sp)
+		if got == sp {
+			approvedNames[sp.Name()] = true
+		}
+		return got
+	}
+	if approvedNames[sp.Name()] {
+		delete(approvedNames, sp.Name())
+		registry.ReplaceSpell(sp)
+		return sp
+	}
+	return registry.RegisterIfAbsent(sp)
+}
+
 // localSpellBaseOptions builds the SpellOptions common to every workspace-local
 // spell registration (cache metadata, command renderer, charm/doc discovery, language,
 // syntax, symbol indexer, sandbox), minus the invoker, which each registration path supplies itself.

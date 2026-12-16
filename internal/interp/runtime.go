@@ -414,6 +414,12 @@ type approvedReaderCtxKey struct{}
 // store of their own, keyed by the bytes read returned, which no load of working-tree bytes
 // writes; see approvedBytecodeStore.
 func WithApprovedSourceReader(ctx context.Context, read func(path string) ([]byte, error)) context.Context {
+	// Probes of its own, so this load remembers only spells compiled from approved bytes.
+	ctx = context.WithValue(ctx, importProbesKey{}, &ImportProbes{
+		dirs:     make(map[string]*probeDir),
+		notSpell: make(map[string]fileStamp),
+		spellAt:  make(map[spellKey]spellEntry),
+	})
 	return context.WithValue(WithSourceReader(ctx, read), approvedReaderCtxKey{}, true)
 }
 
@@ -422,6 +428,26 @@ func WithApprovedSourceReader(ctx context.Context, read func(path string) ([]byt
 func approvedSources(ctx context.Context) bool {
 	approved, _ := ctx.Value(approvedReaderCtxKey{}).(bool)
 	return approved && ctx.Value(overlayCtxKey{}) == nil
+}
+
+// ApprovedReader returns the reader of a load whose every source is approved, confined to
+// the workspace, or nil for a load that reads the disk. Such a load finds and compiles a
+// workspace spell through it, so the spell comes from the magusfile's revision.
+func ApprovedReader(ctx context.Context) func(path string) ([]byte, error) {
+	if !approvedSources(ctx) {
+		return nil
+	}
+	return confineImportReads(ctx, "", loadReader(ctx))
+}
+
+// ImportExists has a session probe its import candidates through read, the reader that
+// serves their bytes. Only fs.ErrNotExist answers absent.
+func ImportExists(read func(path string) ([]byte, error)) buzz.Option {
+	return buzz.WithImportExists(func(path string) bool {
+		_, err := read(path)
+		// An unreadable file must fail the import, never fall through to another module.
+		return !errors.Is(err, fs.ErrNotExist)
+	})
 }
 
 // SourceFile is one file a magusfile load read, named by the ContentID of the bytes it
@@ -496,6 +522,16 @@ func loadReader(ctx context.Context) func(path string) ([]byte, error) {
 			log.record(path, data)
 		}
 		return data, err
+	}
+}
+
+// LogSource records that the load under ctx read path as data. It is for a disk read made
+// outside loadReader, such as a workspace spell's compile. The guard loads the approved side
+// when a source it logged is pending.
+func LogSource(ctx context.Context, path string, data []byte) {
+	readlog.File(ctx, path)
+	if log, _ := ctx.Value(sourceLogCtxKey{}).(*SourceLog); log != nil {
+		log.record(path, data)
 	}
 }
 
@@ -1474,12 +1510,7 @@ func newWorkspaceSession(ctx context.Context, dir string, read func(string) ([]b
 		buzz.WithImportFile(remotespell.ImportsFromContext(ctx).Module),
 	)
 	if approvedSources(ctx) && read != nil {
-		probe := confineImportReads(ctx, dir, read)
-		base = append(base, buzz.WithImportExists(func(path string) bool {
-			_, err := probe(path)
-			// An unreadable file must fail the import, never fall through to another module.
-			return !errors.Is(err, fs.ErrNotExist)
-		}))
+		base = append(base, ImportExists(confineImportReads(ctx, dir, read)))
 	}
 	sess := buzz.NewSession(ctx, append(base, opts...)...)
 	std.DeclareResult(sess)
