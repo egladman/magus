@@ -416,6 +416,9 @@ func gradeEnrolledEdit(ctx context.Context, deps Dependencies, e ownedEdit) writ
 		return knockHolder(ctx, deps, me, owner, rel)
 	}
 	g := gradeAgainstOwnLease(me, owners, rel, enter, knock, func() string { return deps.revision(ctx, checkout, "") }, claim)
+	if g.Decision == verdict.Deny && jobs.IsAnalyzersFile(rel) {
+		g = gradeRekey(ctx, checkout, me, owners, rel, fields, g)
+	}
 	if g.Decision == verdict.Deny {
 		return g
 	}
@@ -436,6 +439,30 @@ func gradeEnrolledEdit(ctx context.Context, deps Dependencies, e ownedEdit) writ
 		return g
 	}
 	return compat
+}
+
+// gradeRekey passes a write to an analyzers.yaml that only re-keys or drops the rows of files
+// the job's own diff moved or deleted. It names those rows when it refuses anything else.
+func gradeRekey(ctx context.Context, checkout string, me jobtypes.Job, owners []jobtypes.Job, rel string, fields writeFields, denied writeGrade) writeGrade {
+	if me.ReadOnly || me.Registered == 0 {
+		return denied
+	}
+	if _, owned, err := findOwner(owners, rel, me.ID); err != nil || owned {
+		return denied
+	}
+	if _, held, err := declarationCovering(jobs.WholeFileDenies(me.Paths.Deny, rel), rel); err != nil || held {
+		return denied
+	}
+	after, ok := resolvedWriteContent(filepath.Join(checkout, filepath.FromSlash(rel)), fields)
+	if !ok {
+		return denied
+	}
+	r := jobs.RekeyChange(ctx, me, checkout, rel, after)
+	if r.Allowed {
+		return writeGrade{}
+	}
+	denied.Reason += "\nA job may change one thing in an analyzers.yaml, and this write does not: " + r.Refusal + "."
+	return denied
 }
 
 // gradeUnattributedEdit grades a placed write no live lease is acting under.

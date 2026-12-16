@@ -1261,6 +1261,47 @@ func storeAt(ctx context.Context) *jobs.Store {
 	return jobs.NewStore(at.jobs())
 }
 
+const rekeyFile = "proofread:\n  baseline:\n    old.go: {banner: 2}\n    keep.go: {banner: 3}\n"
+
+// movedRowFleet is a job in a git checkout that moved old.go to pkg/new.go since its checkpoint.
+func movedRowFleet(t *testing.T) (context.Context, string) {
+	t.Helper()
+	body := "package a\n\nfunc One() {}\nfunc Two() {}\nfunc Three() {}\n"
+	repo := testkit.NewRepository(t, map[string]string{"magusfile.buzz": "", "old.go": body, "keep.go": "package k\n", "analyzers.yaml": rekeyFile})
+	base := repo.Head()
+	ctx := withSecrets(context.WithValue(t.Context(), locationKey{}, location{cacheDir: t.TempDir(), workspace: repo.Root()}))
+	_, err := storeAt(ctx).Update(ctx, "w", func(cur *jobtypes.Job) {
+		*cur = jobtypes.Job{ID: "w", Paths: jobtypes.Paths{Write: []string{"pkg/*.go"}}, State: jobtypes.StateRunning,
+			Checkpoint: base, ReportedBase: base, BaseVerdict: jobtypes.BaseMatch, Registered: 1, CheckoutRoot: repo.Root()}
+	})
+	require.NoError(t, err)
+	require.NoError(t, os.Remove(filepath.Join(repo.Root(), "old.go")))
+	repo.Commit("move", map[string]string{"pkg/new.go": body + "func Four() {}\n"})
+	return ctx, repo.Root()
+}
+
+func TestALeasedRekeyPasses(t *testing.T) {
+	ctx, root := movedRowFleet(t)
+
+	got := gradeLeasedEdit(ctx, Dependencies{}, "w", filepath.Join(root, "analyzers.yaml"),
+		writeFields{OldText: "    old.go: {banner: 2}", NewText: "    pkg/new.go: {banner: 2}"})
+
+	assert.Empty(t, got.Decision, got.Reason)
+}
+
+func TestALeasedRowEditStaysRefused(t *testing.T) {
+	ctx, root := movedRowFleet(t)
+	target := filepath.Join(root, "analyzers.yaml")
+
+	other := gradeLeasedEdit(ctx, Dependencies{}, "w", target, writeFields{OldText: "    keep.go: {banner: 3}\n", NewText: ""})
+	assert.Equal(t, verdict.Deny, other.Decision)
+	assert.Contains(t, other.Reason, "keep.go")
+	assert.Contains(t, other.Reason, "old.go -> pkg/new.go", "the denial names the rows the diff lets the job touch")
+
+	value := gradeLeasedEdit(ctx, Dependencies{}, "w", target, writeFields{OldText: "    old.go: {banner: 2}", NewText: "    pkg/new.go: {banner: 1}"})
+	assert.Equal(t, verdict.Deny, value.Decision, "a changed count is no re-key")
+}
+
 // vcsOffSwitchWorkspace puts the test in a workspace workspace.FindRoot resolves, the way
 // TestDenyNotesWrite does: a marker file workspace.FindRoot's own walk recognizes, so the rule
 // reaches its real decision instead of bailing out on "no workspace" and passing for the
