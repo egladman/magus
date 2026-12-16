@@ -3482,8 +3482,9 @@ fun commitCall(p: helpers\Program) > helpers\VcsCall? {
 }
 
 // decideCommitComments holds a git commit to the comment limits the write rule
-// keeps, over the text the commit adds. A commit read cannot read is denied.
-export fun decideCommitComments(programs: [helpers\Program], read: fun (all: bool) > CommitRead) > GuardVerdict {
+// keeps, over the text the commit adds, judged by the proofread of workspace.
+// A commit read cannot read is denied.
+export fun decideCommitComments(programs: [helpers\Program], workspace: str, read: fun (all: bool) > CommitRead) > GuardVerdict {
     final found = mut [<str>];
     foreach (p in programs) {
         final call = commitCall(p);
@@ -3496,7 +3497,7 @@ export fun decideCommitComments(programs: [helpers\Program], read: fun (all: boo
                 + "\nEvery comment a commit adds is held to the house limits, and no rule judged this one's.");
         }
         foreach (f in got.files) {
-            foreach (problem in comments\commentProblems(f.path, before: f.before, after: f.after)) {
+            foreach (problem in comments\commentProblems(f.path, before: f.before, after: f.after, workspace: workspace)) {
                 found.append(problem);
             }
         }
@@ -3619,7 +3620,7 @@ fun committing(files: [Committed]) > fun (all: bool) > CommitRead {
 }
 
 fun commitWith(files: [Committed]) > GuardVerdict {
-    return decideCommitComments(commit("trim the key"), read: committing(files));
+    return decideCommitComments(commit("trim the key"), workspace: ".", read: committing(files));
 }
 
 test "a commit that adds a long comment is refused, naming the sentence's length" {
@@ -3651,10 +3652,16 @@ test "a commit whose files cannot be read is refused, naming why" {
     final broken = fun (all: bool) > CommitRead {
         return CommitRead{ files = [<Committed>], unreadable = "`git diff --cached` exited 128: not a git repository" };
     };
-    final v = decideCommitComments(commit("trim the key"), read: broken);
+    final v = decideCommitComments(commit("trim the key"), workspace: ".", read: broken);
     std\assert(v.decision == magus\GuardDecision.deny, message: v.decision);
     verdict\assertVerdict(v.reason, label: "an unread commit");
     std\assert(v.reason.indexOf("exited 128: not a git repository") != null, message: v.reason);
+}
+
+test "a commit is judged by the proofread of the workspace it names" {
+    final v = decideCommitComments(commit("trim the key"), workspace: "/nonexistent/checkout", read: committing([Committed{ path = "a.go", before = "", after = "package p\n\n// f.\nfunc f() \{}\n" }]));
+    std\assert(v.decision == magus\GuardDecision.deny, message: v.decision);
+    std\assert(v.reason.indexOf("/nonexistent/checkout") != null, message: v.reason);
 }
 
 test "only a git commit is read, and -a reads the tracked changes too" {
@@ -3663,12 +3670,12 @@ test "only a git commit is read, and -a reads the tracked changes too" {
         asked.append(all);
         return CommitRead{ files = [<Committed>] };
     };
-    _ = decideCommitComments(helpers\vcsRequest([["git", "status"], ["hg", "commit", "-m", "x"], ["git", "commit", "--help"]]), read: read);
+    _ = decideCommitComments(helpers\vcsRequest([["git", "status"], ["hg", "commit", "-m", "x"], ["git", "commit", "--help"]]), workspace: ".", read: read);
     std\assert(asked.len() == 0, message: "read {asked.len()} times");
-    _ = decideCommitComments(helpers\vcsRequest([["git", "commit", "-am", "trim the key"]]), read: read);
-    _ = decideCommitComments(helpers\vcsRequest([["git", "commit", "-m", "-a is no flag here"]]), read: read);
-    _ = decideCommitComments(helpers\vcsRequest([["git", "commit", "--all", "-m", "x"]]), read: read);
-    _ = decideCommitComments(helpers\vcsRequest([["git", "commit", "-qm", "-a"]]), read: read);
+    _ = decideCommitComments(helpers\vcsRequest([["git", "commit", "-am", "trim the key"]]), workspace: ".", read: read);
+    _ = decideCommitComments(helpers\vcsRequest([["git", "commit", "-m", "-a is no flag here"]]), workspace: ".", read: read);
+    _ = decideCommitComments(helpers\vcsRequest([["git", "commit", "--all", "-m", "x"]]), workspace: ".", read: read);
+    _ = decideCommitComments(helpers\vcsRequest([["git", "commit", "-qm", "-a"]]), workspace: ".", read: read);
     std\assert(asked.len() == 4 and asked[0] and !asked[1] and asked[2] and !asked[3], message: "{asked}");
 }
 
@@ -3756,14 +3763,14 @@ test "a merge grades only the comments neither parent holds" {
     std\assert(merged.files.len() == 2, message: "{merged.files.len()} files");
     foreach (f in merged.files) {
         std\assert(f.before.indexOf(long) != null, message: "{f.path} before lacks the other parent's comment");
-        final problems = comments\commentProblems(f.path, before: f.before, after: f.after);
+        final problems = comments\commentProblems(f.path, before: f.before, after: f.after, workspace: ".");
         std\assert(problems.len() == 0, message: "{f.path}: {problems}");
     }
     git(["merge", "--abort"]);
     git(["checkout", "-q", "side", "--", "b.go"]);
     final plain = committedReader(dir)(false);
     std\assert(plain.unreadable == "" and plain.files.len() == 1 and plain.files[0].before == "", message: "a plain commit keeps before: {plain.unreadable}");
-    std\assert(comments\commentProblems("b.go", before: plain.files[0].before, after: plain.files[0].after).len() > 0, message: "a plain commit still grades the long comment");
+    std\assert(comments\commentProblems("b.go", before: plain.files[0].before, after: plain.files[0].after, workspace: ".").len() > 0, message: "a plain commit still grades the long comment");
     fs\removeAll(dir);
 }
 

@@ -300,10 +300,10 @@ export fun judgeCode(path: str, before: str, after: str, judge: fun (args: [str]
     return found;
 }
 
-// commentProblems is judgeCode with this checkout's built proofread, for a
-// caller running at the workspace root.
-export fun commentProblems(path: str, before: str, after: str) > [str] {
-    return judgeCode(path, before: before, after: after, judge: judgeRunner("."));
+// commentProblems is judgeCode with the proofread built in workspace, the
+// checkout the commit is in, never the hook's working directory.
+export fun commentProblems(path: str, before: str, after: str, workspace: str) > [str] {
+    return judgeCode(path, before: before, after: after, judge: judgeRunner(workspace));
 }
 
 // decideCode denies a write whose comments proofread refuses, naming each
