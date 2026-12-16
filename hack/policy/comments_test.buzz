@@ -83,11 +83,6 @@ test "a judge that cannot run denies a code write that adds a comment" {
     std\assert(v.reason.indexOf("could not run") != null, message: v.reason);
 }
 
-test "a commit's comments are judged by the proofread of the workspace it names" {
-    final problems = comments\commentProblems("p.go", before: "", after: "package p\n\n// f.\nfunc f() \{}\n", workspace: "/nonexistent/checkout");
-    std\assert(problems.len() == 1 and problems[0].indexOf("could not run") != null and problems[0].indexOf("/nonexistent/checkout") != null, message: "{problems}");
-}
-
 test "a comment above the package clause is denied, a directive is not" {
     final v = comments\decideWrite("/w/p.go", before: "", after: "// Package p does things.\npackage p\n", once: spent(), judge: noJudge());
     std\assert(v.decision == magus\GuardDecision.deny, message: "{v.decision}");

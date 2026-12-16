@@ -3569,6 +3569,16 @@ fun committedFile(dir: str, row: str, root: str, merging: bool) > CommitRead {
     return CommitRead{ files = [Committed{ path = path, before = before, after = now.files[0].after }] };
 }
 
+// checkoutRoot is the top of the work tree dir sits in, the checkout a commit
+// there lands in. A dir outside any work tree is its own root.
+export fun checkoutRoot(dir: str) > str {
+    final top = gitIn(dir, args: ["rev-parse", "--show-toplevel"]);
+    if (top.unreadable != "") {
+        return dir;
+    }
+    return top.files[0].after.trim();
+}
+
 // committedReader reads what a git commit in dir records. That is the staged
 // files, or every changed tracked file for `commit -a`. A file in no graded
 // language, or under a gen/ directory, is left out. Outside a work tree the
@@ -3659,9 +3669,32 @@ test "a commit whose files cannot be read is refused, naming why" {
 }
 
 test "a commit is judged by the proofread of the workspace it names" {
-    final v = decideCommitComments(commit("trim the key"), workspace: "/nonexistent/checkout", read: committing([Committed{ path = "a.go", before = "", after = "package p\n\n// f.\nfunc f() \{}\n" }]));
+    final other = proofreadSources();
+    final placed = proofreadSources();
+    fakeProofread(placed, script: "echo '[\{\"source\":\"code-comment:3\",\"rule\":\"code-comment-sentence\",\"message\":\"placed said so\"}]'\n");
+    fakeProofread(other, script: "echo '[]'\n");
+    final files = [Committed{ path = "a.go", before = "", after = "package p\n\n// f.\nfunc f() \{}\n" }];
+    final denied = decideCommitComments(commit("trim the key"), workspace: placed, read: committing(files));
+    std\assert(denied.decision == magus\GuardDecision.deny, message: denied.decision);
+    std\assert(denied.reason.indexOf("placed said so") != null, message: denied.reason);
+    final passed = decideCommitComments(commit("trim the key"), workspace: other, read: committing(files));
+    std\assert(passed.decision == magus\GuardDecision.defer, message: passed.reason);
+    fs\removeAll(placed) catch void;
+    fs\removeAll(other) catch void;
+}
+
+test "a commit placed in a subdirectory is judged by its checkout's proofread" {
+    final placed = proofreadSources();
+    fakeProofread(placed, script: "echo '[\{\"source\":\"code-comment:3\",\"rule\":\"code-comment-sentence\",\"message\":\"placed said so\"}]'\n");
+    final dir = "{placed}/sub";
+    fs\mkdirAll(dir) catch void;
+    fs\writeFile("{dir}/a.go", content: "package p\n\n// f.\nfunc f() \{}\n") catch void;
+    final staged = seedGit(placed, args: ["add", "sub/a.go"]);
+    std\assert(staged.error == null, message: staged.error?.message ?? "");
+    final v = decideCommitComments(commit("trim the key"), workspace: checkoutRoot(dir), read: committedReader(dir));
     std\assert(v.decision == magus\GuardDecision.deny, message: v.decision);
-    std\assert(v.reason.indexOf("/nonexistent/checkout") != null, message: v.reason);
+    std\assert(v.reason.indexOf("placed said so") != null, message: v.reason);
+    fs\removeAll(placed) catch void;
 }
 
 test "only a git commit is read, and -a reads the tracked changes too" {
