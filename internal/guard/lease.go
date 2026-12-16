@@ -784,7 +784,7 @@ func knockClause(root string, holder jobtypes.Job) string {
 // root is knockHolder's answer: a caller who cannot wait on the holder is told who was
 // asked instead.
 func heldDenial(v runVerdict, me jobtypes.Job, root string) denial {
-	wait := hint.JobWait.With(v.holder.ID)
+	wait := hint.JobReap.With(v.holder.ID)
 	why := fmt.Sprintf("lease %s's write paths (%s) hold it", v.holder.ID, strings.Join(v.holder.Paths.Write, ", "))
 	if !writePathsTouch(v.holder.Paths.Write, strings.Fields(v.held)[0]) {
 		why = fmt.Sprintf("lease %s regenerates it from its own write paths too, and was declared before lease %s", v.holder.ID, me.ID)
@@ -2143,7 +2143,7 @@ func leaseRebind(c hint.Invocation, stdin string, h holder) rebind {
 			problem: fmt.Sprintf("would take the lease on another job while lease %s is in flight", h.id),
 			fix:     fmt.Sprintf("end it first with `%s`, then take %s", hint.JobExit.With(h.id, "--stdin"), operand),
 		}
-	case words[0] == hint.JobWait.Head() && words[1] == hint.JobWait.Leaf():
+	case words[0] == hint.JobReap.Head() && words[1] == hint.JobReap.Leaf():
 		if len(words) > 2 && isDescendant(h.standing(), words[2]) {
 			return rebind{}
 		}

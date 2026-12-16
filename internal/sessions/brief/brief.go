@@ -572,7 +572,7 @@ func briefTreeJob(ctx context.Context, rows []jobtypes.Job, result *jobtypes.Res
 func briefNextStep(rows []jobtypes.Job, row jobtypes.Job, unpushed *briefUnpushed) string {
 	switch row.State {
 	case jobtypes.StateExited:
-		return "collect it: " + hint.JobWait.With(row.ID)
+		return "collect it: " + hint.JobReap.With(row.ID)
 	case jobtypes.StateDeclared:
 		if block, blocked := jobtypes.BlockedOn(rows, row); blocked {
 			if block.State == "" {
@@ -957,7 +957,7 @@ func (b Payload) writeJobs(s *strings.Builder) {
 	if len(t.Uncollected) > 0 {
 		briefLine(s, "exited and never collected, so each ends as no_return unless waited on:")
 		for _, id := range t.Uncollected {
-			briefLine(s, "  %s", hint.JobWait.With(id))
+			briefLine(s, "  %s", hint.JobReap.With(id))
 		}
 	}
 }

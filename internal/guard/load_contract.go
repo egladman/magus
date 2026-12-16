@@ -221,7 +221,7 @@ func endsRow(command string, d Dialect, lease string) bool {
 		return false
 	}
 	sub := magusSubcommandWords(words[1:])
-	return (hint.JobExit.MatchedBy(sub) || hint.JobWait.MatchedBy(sub)) && slices.Equal(sub[2:], []string{lease})
+	return (hint.JobExit.MatchedBy(sub) || hint.JobReap.MatchedBy(sub)) && slices.Equal(sub[2:], []string{lease})
 }
 
 // leadPath names the first of paths and how many more there are.

@@ -366,16 +366,16 @@ const (
 	FlagJobPauseUntil = "until"
 	// job prune: --all
 	FlagJobPruneAll = "all"
+	// job reap: --evidence
+	FlagJobReapEvidence = "evidence"
+	// job reap: --integration
+	FlagJobReapIntegration = "integration"
+	// job reap: --schema
+	FlagJobReapSchema = "schema"
+	// job reap: --stdin
+	FlagJobReapStdin = "stdin"
 	// job rm: --force
 	FlagJobRmForce = "force"
-	// job wait: --evidence
-	FlagJobWaitEvidence = "evidence"
-	// job wait: --integration
-	FlagJobWaitIntegration = "integration"
-	// job wait: --schema
-	FlagJobWaitSchema = "schema"
-	// job wait: --stdin
-	FlagJobWaitStdin = "stdin"
 	// notes capture: --anchor
 	FlagNotesCaptureAnchor = "anchor"
 	// notes capture: --gap
@@ -1711,25 +1711,25 @@ func BindJobExit(fs *flag.FlagSet) *JobExitFlags {
 	return &f
 }
 
-// JobWaitFlags are the flags declared for `magus job wait`.
+// JobReapFlags are the flags declared for `magus job reap`.
 //
 // It does NOT carry --evidence: a custom-valued flag is bound by the command itself,
 // which must do so alongside this binder.
-type JobWaitFlags struct {
+type JobReapFlags struct {
 	Schema      bool // --[no-]schema
 	Stdin       bool // --[no-]stdin
 	Integration bool // --[no-]integration
 }
 
-// BindJobWait registers `magus job wait`'s flags on fs and returns the destination.
-func BindJobWait(fs *flag.FlagSet) *JobWaitFlags {
-	var f JobWaitFlags
-	fs.BoolVar(&f.Schema, FlagJobWaitSchema, false, "Print the JSON schema a result must satisfy, and exit")
-	command.NegatedBoolVar(fs, &f.Schema, FlagJobWaitSchema)
-	fs.BoolVar(&f.Stdin, FlagJobWaitStdin, false, "Read the result from stdin instead of from the job, for one that was never filed")
-	command.NegatedBoolVar(fs, &f.Stdin, FlagJobWaitStdin)
-	fs.BoolVar(&f.Integration, FlagJobWaitIntegration, false, "Grade only the job's check postconditions against the runs the --stdin result names in THIS checkout, and record that beside its state")
-	command.NegatedBoolVar(fs, &f.Integration, FlagJobWaitIntegration)
+// BindJobReap registers `magus job reap`'s flags on fs and returns the destination.
+func BindJobReap(fs *flag.FlagSet) *JobReapFlags {
+	var f JobReapFlags
+	fs.BoolVar(&f.Schema, FlagJobReapSchema, false, "Print the JSON schema a result must satisfy, and exit")
+	command.NegatedBoolVar(fs, &f.Schema, FlagJobReapSchema)
+	fs.BoolVar(&f.Stdin, FlagJobReapStdin, false, "Read the result from stdin instead of from the job, for one that was never filed")
+	command.NegatedBoolVar(fs, &f.Stdin, FlagJobReapStdin)
+	fs.BoolVar(&f.Integration, FlagJobReapIntegration, false, "Grade only the job's check postconditions against the runs the --stdin result names in THIS checkout, and record that beside its state")
+	command.NegatedBoolVar(fs, &f.Integration, FlagJobReapIntegration)
 	return &f
 }
 

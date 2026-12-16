@@ -1144,7 +1144,7 @@ func ungradedProblems(row job.Job) types.JobProblems {
 	return types.JobProblems{{
 		Code: types.JobUngraded, Field: "check",
 		Message: fmt.Sprintf("%s writes %s and declares neither a check nor a postcondition, so `%s` has nothing to grade it by",
-			row.ID, strings.Join(row.Paths.Write, ", "), hint.JobWait.With(row.ID)),
+			row.ID, strings.Join(row.Paths.Write, ", "), hint.JobReap.With(row.ID)),
 		Hint: fmt.Sprintf(`add "check" (the target that proves it, as "<target> <project>") or "postconditions" to the record, such as`+
 			` {"id":"done","kind":"paths","expect":"changed","paths":["<glob>"]} (`+"`%s`"+` prints every field),`+
 			` or mark a job that writes nothing "read_only"`, hint.JobFork.With("--schema")),

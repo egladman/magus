@@ -64,7 +64,7 @@ const returnedReason = "returned: its holder filed a result, and a read-only row
 func endedReason(prev job.Job, filed, byHolder bool) string {
 	switch {
 	case filed:
-		return fmt.Sprintf("ended unverified: its holder filed a result and nobody ran `%s` on it", hint.JobWait.With(prev.ID))
+		return fmt.Sprintf("ended unverified: its holder filed a result and nobody ran `%s` on it", hint.JobReap.With(prev.ID))
 	case prev.Registered == 0:
 		return fmt.Sprintf("ended with no result filed, before any holder ran `%s` on it", hint.JobExec.With(prev.ID))
 	case gradedByHolder(prev):

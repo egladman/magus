@@ -251,7 +251,7 @@ func TestWorktreeRemoveRequiresLandedCommitsWhateverTheJobState(t *testing.T) {
 	filed := r.judge("git worktree remove "+wt, jobtypes.Job{ID: "w", State: jobtypes.StateExited, CheckoutRoot: wt})
 	assertRemovalDenied(t, filed, "job w (exited)")
 	require.Len(t, filed.Next, 1)
-	assert.Equal(t, hint.JobWait.Argv("w"), filed.Next[0].Argv, "an exited job with a filed result waits for its grade")
+	assert.Equal(t, hint.JobReap.Argv("w"), filed.Next[0].Argv, "an exited job with a filed result waits for its grade")
 }
 
 // FinishedWorkerWorktreeSuite removes your session's finished worker's
@@ -403,7 +403,7 @@ func (s *UnprovenWorkerLockSuite) TestAnExitedJobWithAFiledResultWaitsForItsGrad
 	v := r.judgeWith(rootSession(s.T(), spawnedW1), r.main, "git worktree remove -f -f "+s.worker, workerRow(jobtypes.StateExited, s.worker))
 	assertRemovalDenied(s.T(), v, "job w1 (exited) was taken in it", "it is locked (claude agent")
 	s.Require().Len(v.Next, 1)
-	s.Equal(hint.JobWait.Argv("w1"), v.Next[0].Argv)
+	s.Equal(hint.JobReap.Argv("w1"), v.Next[0].Argv)
 }
 
 func (s *UnprovenWorkerLockSuite) TestAMagusCheckoutLockIsRefused() {
@@ -456,7 +456,7 @@ func TestWorktreeRemoveHoldsAJobsCheckoutToItsRoot(t *testing.T) {
 		v := r.judgeWith(root, r.main, line, row)
 		assertRemovalDenied(t, v, "job w1's fork made and locked")
 		require.Len(t, v.Next, 1, "%q", line)
-		assert.Equal(t, hint.JobWait.Argv("w1"), v.Next[0].Argv, "an ended job's checkout goes through its waiter: %q", line)
+		assert.Equal(t, hint.JobReap.Argv("w1"), v.Next[0].Argv, "an ended job's checkout goes through its waiter: %q", line)
 	}
 	declared := row
 	declared.State, declared.CheckoutRoot = jobtypes.StateDeclared, ""

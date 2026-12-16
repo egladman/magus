@@ -81,7 +81,7 @@ func jobCommand(ctx context.Context, root string, args []string) error {
 		return jobExec(ctx, root, args[1:])
 	case hint.JobExit.Leaf():
 		return jobExit(ctx, root, args[1:])
-	case hint.JobWait.Leaf():
+	case hint.JobReap.Leaf():
 		return jobWait(ctx, root, args[1:])
 	case hint.JobWatch.Leaf():
 		return jobWatch(ctx, root, args[1:])
@@ -473,7 +473,7 @@ func describeJob(ctx context.Context, root string, args []string) error {
 			fmt.Fprintln(os.Stderr, "It renders context and never a status: magus assembles what it holds and you")
 			fmt.Fprintln(os.Stderr, "hand it to whoever takes the job. Grading a postcondition is")
 			fmt.Fprintln(os.Stderr, "still a READ: it records nothing, so asking never advances a job and never blocks the")
-			fmt.Fprintf(os.Stderr, "holder still working on it. It is the same grading `%s` does, so the\n", hint.JobWait)
+			fmt.Fprintf(os.Stderr, "holder still working on it. It is the same grading `%s` does, so the\n", hint.JobReap)
 			fmt.Fprintln(os.Stderr, "two cannot disagree.")
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Example:")
@@ -672,7 +672,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Postconditions are data: the record's `postconditions` declares what done means (a check that")
 			fmt.Fprintln(os.Stderr, "passed; paths or symbols changed, present, absent or unreferenced), and")
-			fmt.Fprintf(os.Stderr, "`%s` grades them. `--schema` prints the record. A job that\n", hint.JobWait)
+			fmt.Fprintf(os.Stderr, "`%s` grades them. `--schema` prints the record. A job that\n", hint.JobReap)
 			fmt.Fprintln(os.Stderr, "writes is refused without a check or a postcondition, and one naming no write paths must")
 			fmt.Fprintln(os.Stderr, "be --read-only. A read-only job passes only by a script check, `\"check\":")
 			fmt.Fprintln(os.Stderr, "{\"script\": \"<probe>.buzz\"}` in a --stdin record, whose result cites the ref")
@@ -1442,7 +1442,7 @@ func jobExit(ctx context.Context, root string, args []string) error {
 			fmt.Printf("exited %s, recorded %s: %s\n", stored.ID, stored.State, stored.EndReason)
 		} else {
 			fmt.Printf("exited %s, recorded %s, with its result filed. Whoever forked it verifies with `%s`\n",
-				stored.ID, stored.State, hint.JobWait.With(stored.ID))
+				stored.ID, stored.State, hint.JobReap.With(stored.ID))
 			slog.InfoContext(ctx, jobs.ExitedBindingNote, attr.Notice("note"))
 		}
 		jobs.RenderFiled(os.Stdout, stored)
@@ -1600,7 +1600,7 @@ func jobWait(ctx context.Context, root string, args []string) error {
 	if stdin {
 		decoded, derr := jobs.DecodeResult(os.Stdin)
 		if derr != nil {
-			return exit.Usagef("magus job wait: %s (`%s` prints the schema it must satisfy)", derr, hint.JobWait.With("--schema"))
+			return exit.Usagef("magus job wait: %s (`%s` prints the schema it must satisfy)", derr, hint.JobReap.With("--schema"))
 		}
 		result = &decoded
 	}
@@ -2188,7 +2188,7 @@ func jobPrune(ctx context.Context, root string, args []string) error {
 			fmt.Fprintln(os.Stderr, "Usage: magus job prune [--all] [<job>...] [flags]")
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintf(os.Stderr, "End, as %s, every job the store can show nobody is working:\n", jobtypes.StateNoReturn)
-			fmt.Fprintf(os.Stderr, "exited and never collected with `%s`, overdue, orphaned by an\n", hint.JobWait)
+			fmt.Fprintf(os.Stderr, "exited and never collected with `%s`, overdue, orphaned by an\n", hint.JobReap)
 			fmt.Fprintln(os.Stderr, "ancestor that ended, or declared and never taken past jobs.stale_after. Each row")
 			fmt.Fprintf(os.Stderr, "keeps its end_reason, as `%s` would leave it.\n", hint.JobExit)
 			fmt.Fprintln(os.Stderr, "")

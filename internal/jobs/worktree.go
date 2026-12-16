@@ -1204,7 +1204,7 @@ func removeWorktree(ctx context.Context, id string, wt job.Worktree, written Wri
 	}
 	if len(dirty) > 0 {
 		return fmt.Sprintf("%d path(s) in it hold uncommitted work (%s): commit them on a branch or hand them back, and `%s` removes it",
-			len(dirty), listPaths(dirty), hint.JobWait.With(id))
+			len(dirty), listPaths(dirty), hint.JobReap.With(id))
 	}
 	var bases []string
 	if wt.Base != "" {

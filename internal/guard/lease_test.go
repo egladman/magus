@@ -1282,7 +1282,7 @@ func TestHeldDenialKnocksOnTheHoldersTreeRoot(t *testing.T) {
 
 	v.holder = child
 	d = heldDenial(v, me, knockHolder(ctx, deps, me, child, v.held))
-	assert.Contains(t, d.Say, hint.JobWait.With("child"))
+	assert.Contains(t, d.Say, hint.JobReap.With("child"))
 	assert.Len(t, heldAttention(t, root), 1)
 }
 

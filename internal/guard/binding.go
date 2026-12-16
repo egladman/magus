@@ -276,7 +276,7 @@ func releaseOnEnd(at location, who hookAttribution, command string) {
 	if !ok {
 		return
 	}
-	verbs := []hint.Command{hint.JobWait, hint.JobRm}
+	verbs := []hint.Command{hint.JobReap, hint.JobRm}
 	if who.Session != "" && who.Agent == "" {
 		verbs = append(verbs, hint.JobExit)
 	}

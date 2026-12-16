@@ -111,7 +111,7 @@ once, in the forking session's tree, after every job lands.
 It also grades where each declared postcondition stands against the evidence magus holds
 right now, which is still a READ: it records nothing, so asking never advances a
 job and never blocks the holder still working on it. It is the same grading
-` + "`magus job wait`" + ` does, so the two cannot disagree.`,
+` + "`magus job reap`" + ` does, so the two cannot disagree.`,
 			Usage: "magus describe job <job> [flags]",
 		},
 		{
@@ -2373,7 +2373,7 @@ could not be filed, because that one has no row.`,
 var jobCommand = command.Command{
 	Name:        "job",
 	Short:       "Fork a job, take it, return it with its result, and verify that result",
-	Description: "The POSIX child lifecycle over delegated work: fork declares a job, exec takes the lease on it in this checkout, exit returns it with its result, wait verifies that result, and run submits one of the server's own jobs.",
+	Description: "The POSIX child lifecycle over delegated work: fork declares a job, exec takes the lease on it in this checkout, exit returns it with its result, reap verifies that result, and run submits one of the server's own jobs.",
 	Tags:        []string{"cli", "magus job", "job", "jobs", "lease", "agents", "delegation"},
 	Long: `Delegated work on the shell's own lifecycle. A JOB is the unit of work; a LEASE
 is the grant one holder has on it: its write and read paths, plus the one check
@@ -2405,7 +2405,7 @@ exec never binds its parent; a host that names neither binds the checkout. A
 caller holding a job still declared or running is refused another; once its job
 has exited or ended, the next exec takes the next job.
 
-exit returns a job with its result, FILED ONTO THE JOB so whoever waits on it
+exit returns a job with its result, FILED ONTO THE JOB so whoever reaps it
 reads the same record from any checkout. The run behind the result's output ref is
 resolved in the holder's own checkout and its record filed alongside, because an
 output store belongs to a cache dir and nobody else can reopen it. Do the work
@@ -2413,13 +2413,13 @@ first, then file the result: it is a record of what happened, not a form to fill
 in while you are still deciding what to do. With no --stdin the job is abandoned
 and recorded no_return, which is not the same as returning it and failing.
 
-wait verifies what comes back. It reads the filed result and verifies EVIDENCE,
+reap verifies what comes back. It reads the filed result and verifies EVIDENCE,
 not claims: every changed path inside the declared write paths and outside the
 denied ones, a change set that is not empty on a job that writes, descendants the
 store carries, and every declared postcondition held: a recorded passing run for a check,
 the diff since the checkpoint and the knowledge graph for paths and symbols.
 Evidence must have been captured after the job was declared, so an old green run
-cannot satisfy new work. A target's own run policy bounds its execution; wait does
+cannot satisfy new work. A target's own run policy bounds its execution; reap does
 not add a competing wall-clock timeout. There is no field for whether the holder
 thinks it passed. A job that verifies is recorded pass. Exit 1 is a status, naming
 every rule that failed; exit 2 is magus unable to answer, which is a result that
@@ -2445,7 +2445,7 @@ a place in a queue.
 
 Reading is elsewhere, on the verbs that read everywhere else: magus ls jobs lists
 them and magus describe job prints one job's terms.`,
-	Usage: "magus job <fork|apply|exec|exit|wait|watch|run|graph|rm|prune|pause|resume|stop> [flags]",
+	Usage: "magus job <fork|apply|exec|exit|reap|watch|run|graph|rm|prune|pause|resume|stop> [flags]",
 	Children: []command.Command{
 		{
 			Name:   "fork",
@@ -2560,9 +2560,9 @@ record when it refuses a write it can prove. It applies alone.`,
 			},
 		},
 		{
-			Name:   "wait",
+			Name:   "reap",
 			Effect: command.EffectLocalWrite,
-			Short:  "Verify the result a job was exited with",
+			Short:  "Collect and grade the result a job was exited with",
 			Flags: []command.Flag{
 				{Name: "schema", Kind: command.Bool, Default: false, Doc: "Print the JSON schema a result must satisfy, and exit"},
 				{Name: "stdin", Kind: command.Bool, Default: false, Doc: "Read the result from stdin instead of from the job, for one that was never filed"},
@@ -2626,7 +2626,7 @@ shows what it is doing.`,
 			Effect: command.EffectLocalWrite,
 			Short:  "End every job nobody is working",
 			Description: "End, as no_return with an end_reason, every job the store can show nobody is working: exited " +
-				"and never collected with `magus job wait`, overdue, orphaned by an ancestor that ended, or declared and " +
+				"and never collected with `magus job reap`, overdue, orphaned by an ancestor that ended, or declared and " +
 				"never taken past jobs.stale_after. Each ended job prints with its reason, then the count. A job a holder " +
 				"took and touched within jobs.stale_after is never ended, nor is its parent. --all also ends a taken job " +
 				"nobody touched within jobs.stale_after. The global --dry-run lists what would end and ends nothing.",
@@ -2718,12 +2718,12 @@ shows what it is doing.`,
 		{Comment: "Take it in this checkout", Command: "magus job exec session-load/core"},
 		{Comment: "Bound a long command", Command: "magus job exec --timeout 20m -- rg -l TODO ~/src"},
 		{Comment: "Return it with its result", Command: "magus job exit session-load/core --stdin < result.json"},
-		{Comment: "Verify what came back", Command: "magus job wait session-load/core"},
+		{Comment: "Verify what came back", Command: "magus job reap session-load/core"},
 		{Comment: "Print the result schema", Command: "magus job exit --schema"},
 		{Comment: "Submit a server job", Command: "magus job run sync-graph"},
 		{Comment: "Change a live job's spec, keeping its state", Command: "magus job apply -f job.json"},
 		{Comment: "Preview that change", Command: "magus job apply -f job.json --dry-run"},
-		{Comment: "Grade a job's checks in a merged tree", Command: "magus job wait session-load/core --integration --stdin < evidence.json"},
+		{Comment: "Grade a job's checks in a merged tree", Command: "magus job reap session-load/core --integration --stdin < evidence.json"},
 		{Comment: "See which jobs a prune would end", Command: "magus job prune --dry-run"},
 		{Comment: "Hold a job's runs off the budget, then let them back", Command: "magus job pause session-load/core --reason 'release build needs the machine' --until 2h && magus job resume session-load/core"},
 		{Comment: "Push HEAD without the local gate, saying why", Command: `magus job grant --commit HEAD push-unverified --reason "CI gates this release branch"`},
