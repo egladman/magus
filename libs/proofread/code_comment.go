@@ -143,7 +143,7 @@ func (b CommentBudgets) at(p codePlace) CommentBudget {
 	switch p {
 	case codeTrailing:
 		return b.Trailing
-	case codeInline:
+	case codeInline, codeFloating:
 		return b.Inline
 	case codeDoc:
 		return b.Doc
@@ -330,6 +330,7 @@ func measureProse(prose []proseLine) (words, lines int) {
 var placeNames = map[codePlace]string{
 	codeTrailing:    "after code",
 	codeInline:      "inside a body",
+	codeFloating:    "between declarations",
 	codeDoc:         "on an unexported declaration",
 	codeExportedDoc: "on an exported declaration",
 	codeHeader:      "heading the file",

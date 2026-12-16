@@ -50,9 +50,11 @@ type codePlace string
 const (
 	// codeTrailing follows code on its line.
 	codeTrailing codePlace = "trailing"
-	// codeInline stands on its own lines inside a body, or floats between
-	// declarations with no declaration under it.
+	// codeInline stands on its own lines inside a body.
 	codeInline codePlace = "inline"
+	// codeFloating stands at the top level with no declaration under it. It keeps
+	// the inline budget; the name only says where it is.
+	codeFloating codePlace = "floating"
 	// codeDoc sits directly above an unexported declaration or member.
 	codeDoc codePlace = "doc"
 	// codeExportedDoc sits directly above an exported declaration or member.
@@ -356,11 +358,18 @@ func placeBlock(lines []codeLine, next int, frames []frame, seen bool, lang Sour
 		return codeHeader, ""
 	case !seen && (next < 0 || strings.HasPrefix(code, "namespace ") || strings.HasPrefix(code, "import ")):
 		return codeHeader, ""
-	case next < 0:
-		return codeInline, ""
 	}
 
 	inBody := len(frames) > 0 && !frames[len(frames)-1].container
+
+	if next < 0 {
+		if inBody {
+			return codeInline, ""
+		}
+
+		return codeFloating, ""
+	}
+
 	if inBody {
 		return codeInline, code
 	}
