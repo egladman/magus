@@ -10,6 +10,7 @@ import (
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/clikit/exit"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
+	"github.com/egladman/magus/std"
 )
 
 // Check parses and type-checks each named file WITHOUT running it, printing
@@ -67,7 +68,7 @@ func (r *ScriptRunner) CheckFile(ctx context.Context, path string, embedded bool
 	if err != nil {
 		return nil, err
 	}
-	prelude, err := preludeOption()
+	prelude, err := std.PreludeOption()
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +79,7 @@ func (r *ScriptRunner) CheckFile(ctx context.Context, path string, embedded bool
 		opts = append(opts, buzz.WithEmbedded())
 	}
 	sess := buzz.NewSession(ctx, opts...)
-	offerResult(sess)
+	std.DeclareResult(sess)
 	defer func() { _ = sess.Close() }() // the diagnostics are already decided; a close error has no reader
 	if dir := scriptImportDir(resolved); dir != "" {
 		sess.SetIncludeDirs(append(scriptIncludeDirs(dir), sess.IncludeDirs()...))

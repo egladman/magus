@@ -27,6 +27,32 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestAChildReadsTheModulesItsParentDeclared(t *testing.T) {
+	ctx := context.Background()
+	p, err := ParsePrelude("import Result from \"m\";\n")
+	require.NoError(t, err)
+	parent := NewSession(ctx, WithPrelude(p))
+	defer func() { _ = parent.Close() }()
+	parent.SetModuleDecls("m", "export object Result::<T> { value: T? = null }\n")
+
+	child := parent.NewChild()
+	defer func() { _ = child.Close() }()
+	require.NoError(t, child.Exec(ctx, "final r: Result::<int> = Result::<int>{ value = 2 };\nfinal got = r.value!;\n"))
+	assert.Equal(t, "2", child.GetGlobal("got").String())
+}
+
+func TestAChildsDeclarationsStayInTheChild(t *testing.T) {
+	ctx := context.Background()
+	parent := NewSession(ctx)
+	defer func() { _ = parent.Close() }()
+	child := parent.NewChild()
+	defer func() { _ = child.Close() }()
+	child.SetModuleDecls("only", "export fun one() > int { return 1; }\n")
+
+	require.NoError(t, child.Exec(ctx, "import \"only\";\n"))
+	assert.Error(t, parent.Exec(ctx, "import \"only\";\n"))
+}
+
 func TestSelectiveSourceImport(t *testing.T) {
 	const src = `namespace fixture;
 final secret = 20;

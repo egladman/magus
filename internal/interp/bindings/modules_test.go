@@ -223,7 +223,7 @@ func TestAScriptNamesResultWithNoImport(t *testing.T) {
 	assert.Contains(t, out, "2")
 	assert.Empty(t, warnings)
 
-	prelude, err := preludeOption()
+	prelude, err := std.PreludeOption()
 	require.NoError(t, err)
 	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), prelude)
 	defer sess.Close()

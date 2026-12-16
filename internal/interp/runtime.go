@@ -1461,7 +1461,7 @@ func bindHost(ctx context.Context, sess *buzz.Session, targets map[string]vm.Cal
 }
 
 func newWorkspaceSession(ctx context.Context, dir string, read func(string) ([]byte, error), opts ...buzz.Option) (*buzz.Session, error) {
-	prelude, err := preludeOption()
+	prelude, err := std.PreludeOption()
 	if err != nil {
 		return nil, err
 	}
@@ -1482,7 +1482,7 @@ func newWorkspaceSession(ctx context.Context, dir string, read func(string) ([]b
 		}))
 	}
 	sess := buzz.NewSession(ctx, append(base, opts...)...)
-	offerResult(sess)
+	std.DeclareResult(sess)
 	// The process's BUZZ_INCLUDE_PATH must not widen workspace imports.
 	sess.SetIncludeDirs(nil)
 	if confined := confineImportReads(ctx, dir, read); confined != nil {

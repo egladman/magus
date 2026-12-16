@@ -214,17 +214,9 @@ func InstallClient(ctx context.Context, sess *buzz.Session, out io.Writer) error
 	return spell.DeclareMagusTypes(sess, func(member string) bool { return !slices.Contains(clientWithheld, member) })
 }
 
-// PreludeOption is preludeOption for a caller outside this package.
-func PreludeOption() (buzz.Option, error) { return preludeOption() }
-
-// preludeOption names Result and Diagnostic bare in the session it is given to.
-func preludeOption() (buzz.Option, error) {
-	p, err := result.Prelude()
-	if err != nil {
-		return nil, fmt.Errorf("result prelude: %w", err)
-	}
-	return buzz.WithPrelude(p), nil
-}
+// PreludeOption is std.PreludeOption for internal/jobs/evidence, whose import ceiling
+// has no room for std.
+func PreludeOption() (buzz.Option, error) { return std.PreludeOption() }
 
 // mergeModuleMapMissing copies into dst every key of src that dst lacks, so dst
 // keeps winning where the two overlap.
@@ -370,7 +362,7 @@ func MagusModuleKeys() ([]string, error) {
 
 // keysSession is the session whose registered magus module the key readers list.
 func keysSession() (*buzz.Session, error) {
-	prelude, err := preludeOption()
+	prelude, err := std.PreludeOption()
 	if err != nil {
 		return nil, err
 	}
@@ -433,7 +425,7 @@ func RunScriptMain(ctx context.Context, dir, file string) (string, []string, err
 	if err != nil {
 		return "", nil, err
 	}
-	prelude, err := preludeOption()
+	prelude, err := std.PreludeOption()
 	if err != nil {
 		return "", nil, err
 	}

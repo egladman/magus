@@ -157,6 +157,17 @@ func TestMagusRecordsDefineUnderThePrelude(t *testing.T) {
 	require.NoError(t, DeclareMagusTypes(sess, func(string) bool { return false }))
 }
 
+// A session that declares result after the magus types still defines its records.
+func TestMagusRecordsDefineWhenResultIsDeclaredLater(t *testing.T) {
+	ctx := t.Context()
+	prelude, err := result.Prelude()
+	require.NoError(t, err)
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithPrelude(prelude))
+	defer sess.Close()
+	require.NoError(t, DeclareMagusTypes(sess, func(string) bool { return false }))
+	sess.SetModuleDecls(result.ModulePath, result.Source)
+}
+
 // BenchmarkLoadShipped is the startup cost every workspace-loading process pays for
 // the built-in registry.
 func BenchmarkLoadShipped(b *testing.B) {

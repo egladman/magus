@@ -272,7 +272,7 @@ func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src cove
 // newScriptSession opens a strict session, upstream Buzz parity. --embedded
 // opts into the magusfile engine's relaxations, so a magus module can run here.
 func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *ReplayLog) (*buzz.Session, error) {
-	prelude, err := preludeOption()
+	prelude, err := std.PreludeOption()
 	if err != nil {
 		return nil, err
 	}
@@ -289,7 +289,7 @@ func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *
 		opts = append(opts, buzz.WithEmbedded())
 	}
 	sess := buzz.NewSession(ctx, opts...)
-	offerResult(sess)
+	std.DeclareResult(sess)
 	// A file script's imports resolve beside the file, not beside the process's
 	// working directory. A hook runs in the host's session directory, which is
 	// not the directory the script lives in, and `import "lib/hook"` has to
@@ -298,17 +298,6 @@ func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *
 		sess.SetIncludeDirs(append(scriptIncludeDirs(dir), sess.IncludeDirs()...))
 	}
 	return sess, nil
-}
-
-// offerResult declares the module the prelude imports, so a session built before any
-// host bindings are registered still reads.
-func offerResult(sess *buzz.Session) {
-	std.DeclareResult(sess)
-}
-
-// preludeOption names Result and Diagnostic bare in the session it is given to.
-func preludeOption() (buzz.Option, error) {
-	return std.PreludeOption()
 }
 
 // scriptIncludeDirs adds the workspace root after the script's directory, for

@@ -930,11 +930,8 @@ func (s *Session) disableFFI() {
 	}))
 }
 
-// NewChild creates an isolated session that inherits this session's import
-// resolution (search paths, include dirs, native modules, module resolver) and
-// parse cache, but starts with a fresh top-level scope and its own loaded-path set. io.runFile
-// uses it so a run file cannot see or mutate the caller's globals — parity with
-// upstream buzz, whose runFile executes the file in its own scope, not the caller's.
+// NewChild returns a session with a fresh top-level scope. It inherits the parent's
+// import resolution, parse cache and declared modules, so a run file reads what its caller does.
 func (s *Session) NewChild() *Session {
 	c := newSession(s.ctx, withOwner(s.owner))
 	c.embedded = s.embedded // inherit the parent session's parse mode
@@ -949,6 +946,8 @@ func (s *Session) NewChild() *Session {
 	c.importSums = s.importSums
 	c.parseCache = s.parseCache
 	c.prelude = s.prelude
+	// Cloned: SetModuleDecls appends, and a child's declaration must not reach the parent.
+	c.moduleDecls = maps.Clone(s.moduleDecls)
 	c.scanner = s.scanner
 	c.interceptor = s.interceptor
 	c.fileImportsDisabled = s.fileImportsDisabled

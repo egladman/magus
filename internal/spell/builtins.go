@@ -680,8 +680,10 @@ func sessionRecords(sess *buzz.Session, mod vm.Value, shared []magusRecord) ([]m
 	if err := SetNamespaceDecls(child); err != nil {
 		return nil, err
 	}
-	// NewChild keeps the prelude but not the declarations it imports.
-	child.SetModuleDecls(result.ModulePath, result.Source)
+	// A caller may declare result after this runs.
+	if !child.HasModuleDecls(result.ModulePath) {
+		child.SetModuleDecls(result.ModulePath, result.Source)
+	}
 	var body strings.Builder
 	out := slices.Clone(shared)
 	for _, r := range out {

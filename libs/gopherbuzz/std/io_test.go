@@ -4,12 +4,28 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"testing"
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// io.runFile runs its file in a child of the calling session, which reads the modules
+// that session declared.
+func TestRunFileReadsTheCallersDeclaredModules(t *testing.T) {
+	ctx := context.Background()
+	file := filepath.Join(t.TempDir(), "child.buzz")
+	require.NoError(t, os.WriteFile(file, []byte("import \"m\" as m;\nfinal one = m\\one();\n"), 0o644))
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded())
+	defer func() { _ = sess.Close() }()
+	require.NoError(t, sess.Provide(buzz.ModuleEnv{Out: io.Discard}, Modules...))
+	sess.SetModuleDecls("m", "export fun one() > int { return 1; }\n")
+
+	require.NoError(t, sess.Exec(ctx, "import \"io\"; io\\runFile(\""+file+"\");"))
+}
 
 // One session serves two callers; each call's context picks where io.stdout and
 // io.stderr write, the way print's OutFunc does.

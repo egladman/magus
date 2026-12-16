@@ -18,6 +18,7 @@ import (
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 )
 
@@ -375,7 +376,7 @@ func enumCaseValues(ctx context.Context, sess *buzz.Session, def vm.Value, cases
 func defaultModelTierSet(ctx context.Context, wired []string) (*tier.Set, error) {
 	// No registry on this session: it declares nothing into the workspace.
 	ctx = workspace.ContextWithRegistry(ctx, nil)
-	prelude, err := preludeOption()
+	prelude, err := std.PreludeOption()
 	if err != nil {
 		return nil, err
 	}
@@ -477,7 +478,7 @@ func userModelTierMatrix(path string, tiers func(context.Context) *tier.Set) typ
 		}
 		// The module declares nothing into the workspace.
 		ctx = workspace.ContextWithRegistry(ctx, nil)
-		prelude, err := preludeOption()
+		prelude, err := std.PreludeOption()
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", label, err)
 		}
