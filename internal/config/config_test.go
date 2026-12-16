@@ -367,9 +367,9 @@ func TestPathKeyedFilesRefusesAnUnknownKeysValue(t *testing.T) {
 
 	assert.NoError(t, load("jobs:\n  path_keyed_files:\n    - {glob: \"**/baseline.yaml\", keys: file}\n    - {glob: baseline.yaml, keys: workspace}\n"))
 	assert.NoError(t, load(""), "an absent list declares no path-keyed file")
-	assert.ErrorContains(t, load("jobs:\n  path_keyed_files:\n    - {glob: \"**/baseline.yaml\", keys: project}\n"), "Keys")
-	assert.ErrorContains(t, load("jobs:\n  path_keyed_files:\n    - {glob: \"**/baseline.yaml\"}\n"), "Keys")
-	assert.ErrorContains(t, load("jobs:\n  path_keyed_files:\n    - {keys: file}\n"), "Glob")
+	assert.ErrorContains(t, load("jobs:\n  path_keyed_files:\n    - {glob: \"**/baseline.yaml\", keys: project}\n"), "path_keyed_files[0].keys")
+	assert.ErrorContains(t, load("jobs:\n  path_keyed_files:\n    - {glob: \"**/baseline.yaml\"}\n"), "path_keyed_files[0].keys")
+	assert.ErrorContains(t, load("jobs:\n  path_keyed_files:\n    - {keys: file}\n"), "path_keyed_files[0].glob")
 }
 
 type SymbolIndexersSuite struct {
