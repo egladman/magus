@@ -1,6 +1,8 @@
 package describe
 
 import (
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -11,6 +13,7 @@ import (
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 	"github.com/egladman/magus/libs/spell"
+	"github.com/egladman/magus/types"
 )
 
 // loadSkipDirs are the directory names the walk never descends. Every one of them holds
@@ -207,4 +210,213 @@ func spellSearchLevels(dir string) []string {
 		levels = append(levels, path.Join(parts[:i+1]...))
 	}
 	return levels
+}
+
+// BrokenImport is an import in File that resolved to Source before a plan and to nothing
+// after. MovedTo is empty for a removal. A set Reason means File could not be read or
+// parsed, so whether it holds such an import is unknown.
+type BrokenImport struct {
+	File    string
+	Line    int
+	Column  int
+	Import  string
+	Source  string
+	MovedTo string
+	Reason  string
+}
+
+// ImportsAfter reads the tree under root as a plan would leave it, edits holding new
+// bytes, nil for a removal. It returns each import a magusfile, or a source one reaches,
+// would hold whose source the plan takes away.
+//
+// It is static, as WorkspaceLoadFiles is: nothing runs, so it answers for a plan that
+// leaves the workspace unable to load.
+func ImportsAfter(root string, moves []types.Move, removes []string, edits map[string][]byte) []BrokenImport {
+	t := plannedTree{root: root, gone: map[string]bool{}, movedTo: map[string]string{}, movedFrom: map[string]string{}, written: edits}
+	var stems []string
+	take := func(rel string) {
+		t.gone[rel] = true
+		if base := path.Base(rel); base == "spell.buzz" {
+			stems = append(stems, path.Base(path.Dir(rel)))
+		} else if strings.HasSuffix(base, ".buzz") {
+			stems = append(stems, strings.TrimSuffix(base, ".buzz"))
+		}
+	}
+	for _, m := range moves {
+		take(m.From)
+		t.movedTo[m.From], t.movedFrom[m.To] = m.To, m.From
+	}
+	for _, rel := range removes {
+		take(rel)
+	}
+	if len(stems) == 0 {
+		return nil
+	}
+	var out []BrokenImport
+	seen := map[string]bool{}
+	queue := t.entries()
+	for len(queue) > 0 {
+		e := queue[0]
+		queue = queue[1:]
+		if seen[e.file] {
+			continue
+		}
+		seen[e.file] = true
+		body, ok, err := t.read(e.file)
+		if err != nil {
+			out = append(out, undecided(e.file, body, stems, fmt.Sprintf("cannot be read: %v", err)))
+			continue
+		}
+		if !ok {
+			continue
+		}
+		prog, perr := buzz.ParseEmbedded(string(body))
+		if perr != nil || prog == nil {
+			out = append(out, undecided(e.file, body, stems, fmt.Sprintf("does not parse: %v", perr)))
+			continue
+		}
+		for _, stmt := range prog.Stmts {
+			imp, isImport := stmt.(*ast.ImportStmt)
+			if !isImport {
+				continue
+			}
+			found, broken := t.resolve(e, imp)
+			for _, rel := range found {
+				queue = append(queue, loadEntry{file: rel, project: e.project})
+			}
+			if broken.Source != "" {
+				out = append(out, broken)
+			}
+		}
+	}
+	return slices.DeleteFunc(out, func(b BrokenImport) bool { return b.File == "" })
+}
+
+// undecided is the unknown answer for a file it could not read or parse. It is the zero
+// BrokenImport when the bytes name no taken stem: an import must spell its file's stem.
+func undecided(file string, body []byte, stems []string, why string) BrokenImport {
+	if body != nil && !slices.ContainsFunc(stems, func(stem string) bool { return strings.Contains(string(body), stem) }) {
+		return BrokenImport{}
+	}
+	return BrokenImport{File: file, Reason: why}
+}
+
+// plannedTree is the tree under root with a plan's moves, removals and writes laid over it.
+type plannedTree struct {
+	root      string
+	gone      map[string]bool
+	movedTo   map[string]string // source to destination
+	movedFrom map[string]string // destination to source
+	written   map[string][]byte
+}
+
+// loadEntry is a load file and the project directory whose magusfile reached it. The
+// loader also searches that directory for a relative import.
+type loadEntry struct{ file, project string }
+
+func (t plannedTree) read(rel string) ([]byte, bool, error) {
+	if body, ok := t.written[rel]; ok {
+		return body, body != nil, nil
+	}
+	if from, ok := t.movedFrom[rel]; ok {
+		rel = from
+	} else if t.gone[rel] {
+		return nil, false, nil
+	}
+	body, err := os.ReadFile(filepath.Join(t.root, filepath.FromSlash(rel)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
+	}
+	return body, err == nil, err
+}
+
+func (t plannedTree) exists(rel string) bool {
+	if body, ok := t.written[rel]; ok {
+		return body != nil
+	}
+	if _, ok := t.movedFrom[rel]; ok {
+		return true
+	}
+	return !t.gone[rel] && t.existedBefore(rel)
+}
+
+func (t plannedTree) existedBefore(rel string) bool {
+	info, err := os.Stat(filepath.Join(t.root, filepath.FromSlash(rel)))
+	return err == nil && !info.IsDir()
+}
+
+// entries are the magusfile sources of every project directory after the plan, the
+// directories a plan writes into included.
+func (t plannedTree) entries() []loadEntry {
+	dirs := loadDirs(t.root)
+	added := []string{}
+	for rel := range t.written {
+		added = append(added, rel)
+	}
+	for rel := range t.movedFrom {
+		added = append(added, rel)
+	}
+	slices.Sort(added)
+	for _, rel := range added {
+		for dir := path.Dir(rel); dir != "." && !slices.Contains(dirs, dir); dir = path.Dir(dir) {
+			dirs = append(dirs, dir)
+		}
+	}
+	var out []loadEntry
+	for _, dir := range dirs {
+		form := path.Join(dir, magusfilesDir)
+		var sources []string
+		if found, err := filepath.Glob(filepath.Join(t.root, filepath.FromSlash(form), "*.buzz")); err == nil {
+			for _, f := range found {
+				sources = append(sources, path.Join(form, filepath.Base(f)))
+			}
+		}
+		for _, rel := range added {
+			if path.Dir(rel) == form && path.Ext(rel) == ".buzz" {
+				sources = append(sources, rel)
+			}
+		}
+		sources = slices.DeleteFunc(sources, func(rel string) bool { return !t.exists(rel) })
+		if len(sources) == 0 {
+			sources = []string{path.Join(dir, magusfileName)}
+		}
+		slices.Sort(sources)
+		for _, rel := range slices.Compact(sources) {
+			out = append(out, loadEntry{file: rel, project: dir})
+		}
+	}
+	return out
+}
+
+// resolve returns the files imp reaches after the plan, or, reaching none, the break when
+// the plan took away a file it reached before.
+func (t plannedTree) resolve(e loadEntry, imp *ast.ImportStmt) ([]string, BrokenImport) {
+	candidates := importCandidates(e, imp.Path)
+	found := slices.DeleteFunc(slices.Clone(candidates), func(rel string) bool { return !t.exists(rel) })
+	if len(found) > 0 {
+		return found, BrokenImport{}
+	}
+	for _, rel := range candidates {
+		if t.gone[rel] && t.existedBefore(rel) {
+			return nil, BrokenImport{File: e.file, Line: imp.Line, Column: imp.Col, Import: imp.Path, Source: rel, MovedTo: t.movedTo[rel]}
+		}
+	}
+	return nil, BrokenImport{}
+}
+
+// importCandidates are the workspace files p may name from e. The loader searches a
+// relative import in the importer's directory, then the project's.
+func importCandidates(e loadEntry, p string) []string {
+	var out []string
+	switch {
+	case strings.HasPrefix(p, "./") || strings.HasPrefix(p, "../"):
+		for _, dir := range []string{path.Dir(e.file), e.project} {
+			out = append(out, path.Join(dir, p+".buzz"))
+		}
+	case localSpellImport(p):
+		for _, level := range spellSearchLevels(path.Dir(e.file)) {
+			out = append(out, path.Join(level, p+".buzz"), path.Join(level, p, "spell.buzz"))
+		}
+	}
+	return slices.DeleteFunc(slices.Compact(out), func(rel string) bool { return rel == ".." || strings.HasPrefix(rel, "../") })
 }

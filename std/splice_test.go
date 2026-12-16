@@ -272,6 +272,70 @@ func (s *SpliceModuleSuite) TestMoveBesideAContentEditStillGradesTheEdit() {
 	s.NotEmpty(s.plan(ctx, move, create).Refused)
 }
 
+// importing writes a magusfile whose first line imports the spell at
+// spells/house.buzz.
+func (s *SpliceModuleSuite) importing() {
+	s.write("magusfile.buzz", "import \"spells/house\" as house;\n")
+	s.write("spells/house.buzz", "export fun brew() > void {}\n")
+}
+
+func (s *SpliceModuleSuite) brokenHouse(taken string) types.Refusal {
+	return types.Refusal{Path: "magusfile.buzz", Line: 1, Column: 1, Rule: "workspace-load", Reason: `import "spells/house" reads spells/house.buzz, which this plan ` +
+		taken + `, and nothing else answers it, so the workspace would stop loading: add the splice\replace of this import in magusfile.buzz to the same plan`}
+}
+
+// A worker moved a spell before editing the magusfile that imports it,
+// and no edit route could load the workspace again.
+func (s *SpliceModuleSuite) TestAPlanMovingAnImportedSpellIsRefused() {
+	s.importing()
+	move, err := SpliceMove(s.inRoot(), "spells/house.buzz", "spells/kept/house.buzz")
+	s.Require().NoError(err)
+
+	p := s.plan(s.inRoot(), move)
+
+	s.Equal([]types.Refusal{s.brokenHouse("moves to spells/kept/house.buzz")}, p.Refused)
+	s.False(s.apply(s.inRoot(), p).IsOk())
+	s.FileExists(filepath.Join(s.root, "spells", "house.buzz"))
+}
+
+func (s *SpliceModuleSuite) TestAPlanMovingTheSpellAndItsImportPasses() {
+	s.importing()
+	move, err := SpliceMove(s.inRoot(), "spells/house.buzz", "spells/kept/house.buzz")
+	s.Require().NoError(err)
+	fix, err := SpliceReplace(s.inRoot(), "magusfile.buzz", `"spells/house"`, `"spells/kept/house"`, types.ReplaceOptions{})
+	s.Require().NoError(err)
+
+	p := s.plan(s.inRoot(), move, fix)
+
+	s.Require().Empty(p.Refused)
+	s.Require().True(s.apply(s.inRoot(), p).IsOk())
+	s.Equal("import \"spells/kept/house\" as house;\n", s.read("magusfile.buzz"))
+	s.FileExists(filepath.Join(s.root, "spells", "kept", "house.buzz"))
+}
+
+func (s *SpliceModuleSuite) TestAPlanRemovingAnImportedSpellIsRefused() {
+	s.importing()
+	remove, err := SpliceRemove(s.inRoot(), "spells/house.buzz", types.RemoveOptions{})
+	s.Require().NoError(err)
+
+	p := s.plan(s.inRoot(), remove)
+
+	s.Equal([]types.Refusal{s.brokenHouse("removes")}, p.Refused)
+	s.FileExists(filepath.Join(s.root, "spells", "house.buzz"))
+}
+
+func (s *SpliceModuleSuite) TestAPlanMovingAnUnimportedFilePasses() {
+	s.importing()
+	s.write("spells/cold.buzz", "export fun cold() > void {}\n")
+	move, err := SpliceMove(s.inRoot(), "spells/cold.buzz", "spells/kept/cold.buzz")
+	s.Require().NoError(err)
+
+	p := s.plan(s.inRoot(), move)
+
+	s.Require().Empty(p.Refused)
+	s.True(s.apply(s.inRoot(), p).IsOk())
+}
+
 func (s *SpliceModuleSuite) TestMovePreviewAndApply() {
 	ctx := s.inRoot()
 	move, err := SpliceMove(ctx, "a.go", "nested/b.go")

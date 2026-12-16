@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egladman/magus/internal/describe"
 	"github.com/egladman/magus/internal/edit"
 	"github.com/egladman/magus/types"
 )
@@ -213,6 +214,7 @@ func SpliceJSONPatch(_ context.Context, path string, ops []types.ValueOp) (types
 
 // editRun is one expansion and resolution of a plan's changes.
 type editRun struct {
+	root      string
 	expansion edit.Expansion
 	plan      *edit.Plan
 	refused   []types.Refusal
@@ -250,7 +252,7 @@ func planEdits(ctx context.Context, changes []types.SpliceChange, opts func(stri
 	}
 	req := edit.Request{Sites: x.Sites, Creates: x.Creates, Removes: x.Removes, Moves: x.Moves, Kept: x.Kept}
 	p := edit.Resolve(root, req, opts(root, x.Moves)...)
-	return editRun{expansion: x, plan: p, refused: slices.Concat(denied, x.Refused, p.Refused())}
+	return editRun{root: root, expansion: x, plan: p, refused: slices.Concat(denied, x.Refused, p.Refused())}
 }
 
 // unreadable is the read policy's refusal of the first path c names
@@ -304,7 +306,7 @@ func committedFiles(ctx context.Context, root string) edit.CommittedFile {
 // existing file. Resolving grades a preview and spends nothing. Apply
 // grades again under ctx once every check passes, spending what the
 // write uses, such as a lease entry.
-func leaseGrade(ctx context.Context) func(string, []types.Move) []edit.Option {
+func leaseGrade(ctx context.Context, written map[string][]byte) func(string, []types.Move) []edit.Option {
 	preview := context.WithValue(ctx, editPreviewKey{}, true)
 	return func(root string, moves []types.Move) []edit.Option {
 		sources := make(map[string]bool, len(moves))
@@ -346,7 +348,12 @@ func leaseGrade(ctx context.Context) func(string, []types.Move) []edit.Option {
 				return "", ""
 			}
 		}
-		return []edit.Option{edit.WithGrade(grade(preview)), edit.WithSpend(grade(ctx))}
+		graded := grade(preview)
+		observed := func(rel string, before, after []byte) (string, string) {
+			written[rel] = after
+			return graded(rel, before, after)
+		}
+		return []edit.Option{edit.WithGrade(observed), edit.WithSpend(grade(ctx))}
 	}
 }
 
@@ -365,7 +372,11 @@ func SplicePlan(ctx context.Context, changes []types.SpliceChange) (types.Plan, 
 }
 
 func resolveFileChanges(ctx context.Context, changes []types.SpliceChange) types.Plan {
-	run := planEdits(ctx, changes, leaseGrade(ctx))
+	written := map[string][]byte{}
+	run := planEdits(ctx, changes, leaseGrade(ctx, written))
+	if len(run.refused) == 0 {
+		run.refused = brokenLoads(run, written)
+	}
 	out := types.Plan{
 		Changes: changes,
 		Files:   []types.EditedFile{},
@@ -404,7 +415,11 @@ func applyPlan(ctx context.Context, plan types.Plan) types.Result[types.Applied]
 	if len(plan.Refused) > 0 {
 		return types.Fail[types.Applied](editRefused(plan.Refused))
 	}
-	run := planEdits(ctx, plan.Changes, leaseGrade(ctx))
+	written := map[string][]byte{}
+	run := planEdits(ctx, plan.Changes, leaseGrade(ctx, written))
+	if len(run.refused) == 0 {
+		run.refused = brokenLoads(run, written)
+	}
 	if len(run.refused) > 0 {
 		return types.Fail[types.Applied](editRefused(run.refused))
 	}
@@ -427,6 +442,38 @@ func applyPlan(ctx context.Context, plan types.Plan) types.Result[types.Applied]
 	}
 	applied.Written = run.plan.Files()
 	return types.Ok(applied)
+}
+
+// brokenLoads refuses a plan taking away a file a load file still
+// imports. Applied, it leaves a workspace splice cannot load, so
+// nothing could undo it. written is nil for a removal.
+func brokenLoads(run editRun, written map[string][]byte) []types.Refusal {
+	var removes []string
+	for rel, after := range written {
+		if after == nil {
+			removes = append(removes, rel)
+		}
+	}
+	var out []types.Refusal
+	for _, b := range describe.ImportsAfter(run.root, run.plan.Moves(), removes, written) {
+		out = append(out, loadRefusal(b))
+	}
+	return out
+}
+
+func loadRefusal(b describe.BrokenImport) types.Refusal {
+	const rule = "workspace-load"
+	if b.Reason != "" {
+		return types.Refusal{Path: b.File, Rule: rule, Reason: fmt.Sprintf(
+			"%s, so whether it imports a file this plan moves or removes, and the workspace stops loading, is unknown: fix it first, or plan its edit with this one", b.Reason)}
+	}
+	taken := "removes"
+	if b.MovedTo != "" {
+		taken = "moves to " + b.MovedTo
+	}
+	return types.Refusal{Path: b.File, Line: b.Line, Column: b.Column, Rule: rule, Reason: fmt.Sprintf(
+		"import %q reads %s, which this plan %s, and nothing else answers it, so the workspace would stop loading: add the splice\\replace of this import in %s to the same plan",
+		b.Import, b.Source, taken, b.File)}
 }
 
 func editRefused(refused []types.Refusal) types.Diagnostic {
