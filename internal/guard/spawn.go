@@ -20,6 +20,7 @@ import (
 
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/file"
+	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
@@ -415,6 +416,7 @@ type spawnFields struct {
 	ReasoningEffort string
 	Effort          string
 	Variant         string
+	Context         string
 	AgentType       string
 	Description     string
 	Name            string
@@ -442,6 +444,33 @@ func spawnedAgentID(response any) string {
 		return ""
 	}
 	return cmp.Or(envelopeString(m, "agentId"), envelopeString(m, "agent_id"), envelopeString(m, "task_name"))
+}
+
+// gradeSessionStart judges the main session starting a session. A fresh start must
+// name its model, or it runs on the app's default. A fork cannot name one, so it
+// is told which model it runs on.
+func gradeSessionStart(deps Dependencies, env hookRequest) verdict.Judgment {
+	judged := verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Defer}
+	setting := deps.settingLookup(string(denyRuleSpawnNamesModel))
+	if setting.Decision == builtin.Off {
+		return judged
+	}
+	judged.Rule = string(denyRuleSpawnNamesModel)
+	switch {
+	case env.Spawn.Context == "fork":
+		judged.Decision = verdict.Advise
+		judged.Context = "magus workspace: this session start forks the current session, so it runs on the model this session runs on: start a fresh session that names a model to run on another."
+	case env.DeclaredModel == "":
+		say := "magus workspace: this session start names no model, so it runs on the app's default: pass `model` with `context` set to fresh, or set `context` to fork to run on this session's model."
+		if setting.Decision == builtin.Deny {
+			judged.Decision, judged.Reason = verdict.Deny, say
+		} else {
+			judged.Decision, judged.Context = verdict.Advise, say
+		}
+	default:
+		judged.Rule = ""
+	}
+	return judged
 }
 
 func startsSession(host, tool string) bool {
@@ -479,7 +508,7 @@ func judgeAgentEvent(ctx context.Context, deps Dependencies, req Request, env ho
 	// row, so no spawn rule has anything to bind it to. A leased caller is judged as usual.
 	if env.IsSpawn && who.Agent == "" && !who.conflictingCaller && startsSession(who.Host, env.Tool) {
 		if lease, _ := resolveActingLease(who, at, req.Lease); lease == "" {
-			return verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Defer}
+			return gradeSessionStart(deps, env)
 		}
 	}
 	digest := recordPolicy(ctx, deps, at, true)

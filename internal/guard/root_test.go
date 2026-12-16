@@ -559,7 +559,7 @@ func TestRootStartSessionPassesTheSpawnRules(t *testing.T) {
 			judge := func(tool, lease, agent string) verdict.Judgment {
 				return Judge(ctx, deps, Request{Host: tc.host, Lease: lease, ObservesSkillLoads: true, Input: hookJSON(t, map[string]any{
 					"session_id": "s", "agent_id": agent, "hook_event_name": "PreToolUse", "tool_name": tool,
-					"tool_input": map[string]any{"title": "Review", "prompt": "Read internal/job and report."},
+					"tool_input": map[string]any{"title": "Review", "prompt": "Read internal/job and report.", "model": "sonnet"},
 				})})
 			}
 
