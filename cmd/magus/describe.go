@@ -113,7 +113,10 @@ func describeCommand(ctx context.Context, root string, args []string) error {
 // describeJobRecord is `magus describe job --stdin`. It prints a job record that was never
 // forked as a live job's terms read. The problems a fork would refuse follow, in the fork
 // dry run's wording. It writes no job state.
-func describeJobRecord(in io.Reader, out io.Writer) error {
+func describeJobRecord(pos []string, in io.Reader, out io.Writer) error {
+	if len(pos) > 0 {
+		return exit.Usagef("magus describe job: --stdin reads the job from the record, so %q is one job too many", pos[0])
+	}
 	terms, problems, err := jobs.RecordTerms(in)
 	if err != nil {
 		return exit.Usagef("magus describe job --stdin: %s (`%s` prints the schema it must satisfy)", err, hint.JobFork.With("--schema"))
