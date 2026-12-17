@@ -36,7 +36,7 @@ type ReadSuite struct {
 	base   string
 	ws     types.WorkspaceRepository
 	lines  []cache.Coverage
-	proofs []Proof
+	proofs []verdict
 }
 
 func TestReadSuite(t *testing.T) { suite.Run(t, new(ReadSuite)) }
@@ -597,8 +597,8 @@ func (s *ReadSuite) TestAPushOfManyChangedFilesIsReadInAFewGitProcesses() {
 // prove reads revision with the proof store on, kept in s.proofs.
 func (s *ReadSuite) prove(revision string) types.UnverifiedReport {
 	in := s.input(s.base, revision)
-	in.Proven = func() ([]Proof, error) { return slices.Clone(s.proofs), nil }
-	in.Remember = func(_ context.Context, p Proof) error {
+	in.Proven = func() ([]verdict, error) { return slices.Clone(s.proofs), nil }
+	in.Remember = func(_ context.Context, p verdict) error {
 		s.proofs = append(s.proofs, p)
 		return nil
 	}
@@ -648,7 +648,7 @@ func (s *ReadSuite) TestAnUnknownAnswerIsNeverRemembered() {
 	s.record("test", head, nil)
 	in := s.input(s.base, head)
 	in.Runs = func() ([]cache.Coverage, error) { return nil, errors.New("read") }
-	in.Remember = func(_ context.Context, p Proof) error {
+	in.Remember = func(_ context.Context, p verdict) error {
 		s.proofs = append(s.proofs, p)
 		return nil
 	}

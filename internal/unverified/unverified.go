@@ -32,7 +32,7 @@ const (
 	callIndex     = "unverified.index"
 	callRevisions = "unverified.revisions"
 	callIDs       = "unverified.ids"
-	callProof     = "unverified.proof"
+	callverdict     = "unverified.proof"
 )
 
 // readInput is one read: a checkout and the revision to weigh in it.
@@ -50,8 +50,8 @@ type readInput struct {
 
 	// Proven lists the revisions earlier reads found fully verified, and Remember records
 	// one. Both are nil without a store, and the read then weighs every changed file.
-	Proven   func() ([]Proof, error)
-	Remember func(context.Context, Proof) error
+	Proven   func() ([]verdict, error)
+	Remember func(context.Context, verdict) error
 }
 
 // weigh reads the files Revision changed since its merge base with Base against the runs
@@ -113,7 +113,7 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 	}
 	report.Runs = ev.claimingRuns(narrowed.files, report.Unverified)
 	if len(report.Unverified) == 0 && narrowed.mergeBase != "" && in.Remember != nil {
-		proof := Proof{Workspace: workspaceKey(in.Root, in.Workspace), Revision: in.Revision, Base: narrowed.mergeBase, Claims: claims, TimestampMs: time.Now().UnixMilli()}
+		proof := verdict{Workspace: workspaceKey(in.Root, in.Workspace), Revision: in.Revision, Base: narrowed.mergeBase, Claims: claims, TimestampMs: time.Now().UnixMilli()}
 		if err := in.Remember(ctx, proof); err != nil {
 			slog.WarnContext(ctx, "the proof of a fully verified read was not kept", slog.String("revision", in.Revision), slog.Any("error", err))
 		}
@@ -174,8 +174,8 @@ func Open(ctx context.Context, c Checkout, revision string) types.UnverifiedRepo
 		},
 	}
 	if c.StoreDir != "" {
-		read.Proven = func() ([]Proof, error) { return readProven(c.StoreDir) }
-		read.Remember = func(ctx context.Context, p Proof) error { return rememberProof(ctx, c.StoreDir, p) }
+		read.Proven = func() ([]verdict, error) { return readProven(c.StoreDir) }
+		read.Remember = func(ctx context.Context, p verdict) error { return rememberProof(ctx, c.StoreDir, p) }
 	}
 	return weigh(ctx, read)
 }

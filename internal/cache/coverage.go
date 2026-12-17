@@ -53,16 +53,20 @@ func (c Coverage) storeKey() string {
 	return strings.Join([]string{c.Key, c.Revision, c.Lease, strings.Join(c.ExtraArgs, "\x00")}, "\x01")
 }
 
-func coverageStore(storeDir string) (lines.Store[Coverage], error) {
+// AgedStore is the JSON Lines store of T in file under storeDir. A rerun of a key
+// replaces its line, and a line stays live for age past the time stamp names.
+func AgedStore[T any](storeDir, file string, key func(T) string, stamp func(T) time.Time, age time.Duration) (lines.Store[T], error) {
 	now := time.Now()
-	return lines.NewStore(lines.Config[Coverage]{
-		Path: filepath.Join(storeDir, CoverageFile),
+	return lines.NewStore(lines.Config[T]{
+		Path: filepath.Join(storeDir, file),
 		Perm: 0o644,
-		Key:  Coverage.storeKey,
+		Key:  key,
 		Log:  slog.With(attr.Component("magus")),
-	}, lines.WithLive(func(c Coverage) bool {
-		return now.Sub(time.UnixMilli(c.TimestampMs)) < coverageAge
-	}))
+	}, lines.WithLive(func(v T) bool { return now.Sub(stamp(v)) < age }))
+}
+
+func coverageStore(storeDir string) (lines.Store[Coverage], error) {
+	return AgedStore(storeDir, CoverageFile, Coverage.storeKey, func(c Coverage) time.Time { return time.UnixMilli(c.TimestampMs) }, coverageAge)
 }
 
 // ReadCoverage is every live line of the coverage store under storeDir, none when it
