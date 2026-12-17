@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egladman/magus/libs/pure/revision"
+	"github.com/egladman/magus/libs/reagent/object"
 )
 
 // CommandSpec is the spec of a Command record, a program's command tree:
@@ -19,11 +19,11 @@ type CommandSpec struct { //nolint:stutter // the Kubernetes JobSpec shape: a Ki
 	Command `yaml:",inline"`
 }
 
-// Kind names the record revision.NewObject stamps around a CommandSpec.
-func (CommandSpec) Kind() revision.Kind { return "Command" }
+// Kind names the record object.NewObject stamps around a CommandSpec.
+func (CommandSpec) Kind() object.Kind { return "Command" }
 
 // APIVersion names the format group clikit owns for a command tree.
-func (CommandSpec) APIVersion() revision.APIVersion { return "clikit.command/v1alpha1" }
+func (CommandSpec) APIVersion() object.APIVersion { return "clikit.command/v1alpha1" }
 
 // Command is one node of a command tree. The root names the program; its Flags are
 // the global flags, and its Files fill the root man page.

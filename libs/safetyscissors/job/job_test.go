@@ -253,7 +253,7 @@ func (s *jobSuite) TestAStoreHeaderKeepsUnknownMembersAndAddsOneOnACopy() {
 	stamped := h.WithMember("writer", codecjson.RawMessage(`"w"`))
 	s.Equal([]string{"later", "writer"}, stamped.Unknown())
 	s.Equal([]string{"later"}, h.Unknown(), "WithMember derives a copy")
-	s.Equal([]string{"later", "writer"}, stamped.Header().Unknown())
+	s.Equal([]string{"later", "writer"}, stamped.WithoutRows().Unknown())
 	out, err := codecjson.Marshal(stamped)
 	s.Require().NoError(err)
 	s.Contains(string(out), `"later":{"x":[1]}`)

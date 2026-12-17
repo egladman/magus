@@ -14,7 +14,7 @@ import (
 
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
-	"github.com/egladman/magus/libs/pure/revision"
+	"github.com/egladman/magus/libs/reagent/object"
 	"github.com/egladman/magus/libs/safetyscissors/job/internal/gen/schema"
 )
 
@@ -315,12 +315,12 @@ func (s *Store) appendGrades(ctx context.Context, entries ...gradesEntry) error 
 	return s.wrap(log.Update(ctx, func([]gradesEntry) []gradesEntry { return entries }))
 }
 
-func runType() revision.Header {
-	return revision.Header{APIVersion: APIVersion, Kind: "Run"}
+func runType() object.Header {
+	return object.Header{APIVersion: APIVersion, Kind: "Run"}
 }
 
-func gradeType() revision.Header {
-	return revision.Header{APIVersion: APIVersion, Kind: "Grade"}
+func gradeType() object.Header {
+	return object.Header{APIVersion: APIVersion, Kind: "Grade"}
 }
 
 // gradesEntry is one line of grades.jsonl: a run or a grade. A run's last line is keyed
@@ -345,23 +345,23 @@ func (e gradesEntry) MarshalJSON() ([]byte, error) {
 	switch {
 	case e.run != nil:
 		r := *e.run
-		r.TypeMeta = runType()
+		r.Header = runType()
 		return json.Marshal(r)
 	case e.grade != nil:
 		g := *e.grade
-		g.TypeMeta = gradeType()
+		g.Header = gradeType()
 		return json.Marshal(g)
 	}
 	return nil, errors.New("job: a grades.jsonl entry holds neither a run nor a grade")
 }
 
 // UnmarshalJSON reads a run or a grade by the type the line is stamped with, and refuses
-// a line of another version or kind with an [*revision.RefusedError]. A line spelling
+// a line of another version or kind with an [*object.RefusedError]. A line spelling
 // goal or goals, the names postconditions had before, is refused: no migration reads
 // grades.jsonl, and as it stands it would grade nothing.
 func (e *gradesEntry) UnmarshalJSON(data []byte) error {
 	var probe struct {
-		revision.Header
+		object.Header
 		Goal  json.RawMessage `json:"goal"`
 		Goals json.RawMessage `json:"goals"`
 	}
@@ -371,7 +371,7 @@ func (e *gradesEntry) UnmarshalJSON(data []byte) error {
 	if probe.Goal != nil || probe.Goals != nil {
 		return fmt.Errorf("job: a grades.jsonl %s line spells goal, which this build reads only as postcondition", probe.Kind)
 	}
-	switch probe.TypeMeta {
+	switch probe.Header {
 	case runType():
 		var r checkRunRecord
 		if err := r.UnmarshalJSON(data); err != nil {
@@ -385,14 +385,14 @@ func (e *gradesEntry) UnmarshalJSON(data []byte) error {
 		}
 		*e = gradesEntry{grade: &g}
 	default:
-		return &revision.RefusedError{Want: runType(), Got: probe.TypeMeta}
+		return &object.RefusedError{Want: runType(), Got: probe.Header}
 	}
 	return nil
 }
 
 // checkRunRecord is a [run] as grades.jsonl stores it. Started and Ended are unix milliseconds.
 type checkRunRecord struct {
-	revision.Header
+	object.Header
 	Ref           RunRef   `json:"ref,omitempty"`
 	Job           string   `json:"job"`
 	Postcondition string   `json:"postcondition"`
@@ -425,7 +425,7 @@ func (r *gradeRecord) UnmarshalJSON(data []byte) error {
 
 func recordCheckRun(r run) checkRunRecord {
 	return checkRunRecord{
-		TypeMeta: runType(), Job: r.job, Postcondition: r.postcondition, Basis: string(r.basis),
+		Header: runType(), Job: r.job, Postcondition: r.postcondition, Basis: string(r.basis),
 		Check: r.check, Argv: slices.Clone(r.argv), Dir: r.dir, Tree: r.tree, Exit: r.exit,
 		Output: r.output, Started: r.started.UnixMilli(), Ended: r.ended.UnixMilli(), Moved: r.moved,
 		Signer: r.signer, By: r.by,
@@ -448,7 +448,7 @@ func (r checkRunRecord) run() (run, error) {
 
 // gradeRecord is a [Grade] as grades.jsonl stores it. Graded is unix milliseconds.
 type gradeRecord struct {
-	revision.Header
+	object.Header
 	Job            string                     `json:"job"`
 	Graded         int64                      `json:"graded"`
 	Verified       bool                       `json:"verified"`
@@ -465,7 +465,7 @@ type postconditionGradeRecord struct {
 }
 
 func recordGrade(g Grade, now time.Time) *gradeRecord {
-	out := &gradeRecord{TypeMeta: gradeType(), Job: g.Job, Graded: now.UnixMilli(), Verified: g.Verified}
+	out := &gradeRecord{Header: gradeType(), Job: g.Job, Graded: now.UnixMilli(), Verified: g.Verified}
 	for _, gg := range g.Postconditions {
 		out.Postconditions = append(out.Postconditions, postconditionGradeRecord{
 			Postcondition: gg.Postcondition, Ref: gg.Ref, Basis: string(gg.Basis), Passed: gg.Passed, Verified: gg.Verified,

@@ -51,7 +51,7 @@ export fun mocks_generate(ctx: magus\Context, args: [str]) > void !> any {
 
 // Derives the JSON member tables from the job store's wire types.
 export fun job_schema_generate(ctx: magus\Context, args: [str]) > void {
-    ctx.readsFiles(["job/*.go", "../pure/revision/*.go", "internal/cmd/jobschema/*.go"]);
+    ctx.readsFiles(["job/*.go", "../reagent/object/*.go", "internal/cmd/jobschema/*.go"]);
     ctx.writesFiles(["job/internal/gen/schema/schema.go"]);
     go["go-run"](ctx, {"args": ["./internal/cmd/jobschema"]});
 }

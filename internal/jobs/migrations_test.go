@@ -15,7 +15,7 @@ import (
 	"github.com/egladman/magus/internal/buildinfo"
 	"github.com/egladman/magus/internal/store/migrate"
 	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/libs/pure/revision"
+	"github.com/egladman/magus/libs/reagent/object"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/testkit"
@@ -877,7 +877,7 @@ func (s *respellFeaturesSuite) TestARowsSignatureGoalsBecomesSignaturePostcondit
 	s.JSONEq(`{"api_version":"safetyscissors.job/v1alpha1","kind":"Job","metadata":{"name":"a",`+
 		`"annotations":{"safetyscissors.job/requires":"claim-declarations,signature-postconditions","x.example/note":"signature-goals"}}}`, got)
 	var stored struct {
-		Metadata revision.Meta `json:"metadata"`
+		Metadata object.Meta `json:"metadata"`
 	}
 	s.Require().NoError(json.Unmarshal([]byte(got), &stored))
 	var row job.Job
@@ -889,10 +889,10 @@ func (s *respellFeaturesSuite) TestARowsSignatureGoalsBecomesSignaturePostcondit
 }
 
 func (s *respellFeaturesSuite) TestTheHeaderIsRespelledToo() {
-	header, err := job.MarshalHeader([]revision.Feature{"signature-goals"})
+	header, err := job.MarshalHeader([]object.Feature{"signature-goals"})
 	s.Require().NoError(err)
 
-	want, err := job.MarshalHeader([]revision.Feature{"signature-postconditions"})
+	want, err := job.MarshalHeader([]object.Feature{"signature-postconditions"})
 	s.Require().NoError(err)
 	s.JSONEq(string(want), s.respelled(string(header)))
 }

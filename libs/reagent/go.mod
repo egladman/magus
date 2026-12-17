@@ -1,4 +1,4 @@
-module github.com/egladman/magus/libs/pure
+module github.com/egladman/magus/libs/reagent
 
 go 1.27
 

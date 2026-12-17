@@ -1,19 +1,19 @@
 package verdict
 
 import (
-	"github.com/egladman/magus/libs/pure/revision"
+	"github.com/egladman/magus/libs/reagent/object"
 	"github.com/egladman/magus/libs/safetyscissors/internal/apigroup"
 )
 
 // APIVersion is the version of the Judgment envelope, carried as api_version.
-const APIVersion revision.APIVersion = apigroup.Verdict
+const APIVersion object.APIVersion = apigroup.Verdict
 
 // Judgment is the neutral result of judging one call (a shell command, a write, a spawn,
 // a tool call): exactly one decision, carrying the field that decision needs. It is the
 // stable contract a host's hook config shapes or parses; host dialects live in the
 // documentation, never in code.
 type Judgment struct {
-	APIVersion revision.APIVersion `json:"api_version"`
+	APIVersion object.APIVersion `json:"api_version"`
 	// Decision is defer, advise, ask or deny. A defer is no objection: the host's own
 	// permission flow decides the call.
 	Decision Decision `json:"decision"`

@@ -1,4 +1,4 @@
-package revision
+package object
 
 import (
 	"encoding/json"
@@ -76,12 +76,12 @@ func (s *ObjectSuite) TestWithRequiresLeavesReceiverMap() {
 	s.Equal(map[string]string{"example.widget/requires": "a"}, before)
 }
 
-func (s *ObjectSuite) TestEmbeddedTypeMetaStaysTopLevel() {
+func (s *ObjectSuite) TestEmbeddedHeaderStaysTopLevel() {
 	type record struct {
 		Header
 		Status string `json:"status"`
 	}
-	data, err := json.Marshal(record{TypeMeta: Header{APIVersion: "example.widget/v1alpha1", Kind: "Widget"}, Status: "ok"})
+	data, err := json.Marshal(record{Header: Header{APIVersion: "example.widget/v1alpha1", Kind: "Widget"}, Status: "ok"})
 	s.Require().NoError(err)
 	s.JSONEq(`{"api_version":"example.widget/v1alpha1","kind":"Widget","status":"ok"}`, string(data))
 }

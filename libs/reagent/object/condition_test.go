@@ -1,4 +1,4 @@
-package revision
+package object
 
 import (
 	"encoding/json"

@@ -1,4 +1,4 @@
-package revision
+package object
 
 import (
 	"fmt"
@@ -9,7 +9,7 @@ import (
 // Kind names the type of record inside an API version, as `Job`.
 type Kind string
 
-// TypeMeta is the pair every record leads with, as metav1.TypeMeta, but keyed
+// Header is the pair every record leads with, as metav1.TypeMeta, but keyed
 // `api_version` and `kind` in snake_case.
 // A reader that finds any other pair than its own refuses the record.
 // A record embeds it, so the pair stays top-level.
@@ -26,7 +26,7 @@ type Versioned interface {
 	APIVersion() APIVersion
 }
 
-// SpecHeader returns the TypeMeta S stamps and accepts. S must not be a
+// SpecHeader returns the Header S stamps and accepts. S must not be a
 // pointer type.
 func SpecHeader[S Versioned]() Header {
 	var spec S
@@ -36,7 +36,7 @@ func SpecHeader[S Versioned]() Header {
 // Feature names a capability a reader must implement to act on a record.
 type Feature string
 
-// Metadata holds the ObjectMeta members a server keeps when it prunes a
+// Meta holds the ObjectMeta members a server keeps when it prunes a
 // record: anything else would be dropped.
 type Meta struct {
 	Name string `json:"name,omitempty" yaml:"name,omitempty" buzz:"name"`
@@ -95,17 +95,17 @@ func (m Meta) Unmet(group string, known []Feature) []Feature {
 	return out
 }
 
-// Object is a record: the TypeMeta S names, metadata and the spec. It has no
-// MarshalJSON; NewObject stamps APIVersion and Kind.
+// Document is a record: the Header S names, metadata and the spec. It has no
+// MarshalJSON; New stamps APIVersion and Kind.
 type Document[S Versioned] struct {
 	Header `yaml:",inline"`
 	Metadata Meta `json:"metadata" yaml:"metadata" buzz:"metadata"`
 	Spec     S        `json:"spec" yaml:"spec" buzz:"spec"`
 }
 
-// NewObject returns spec as an Object with the TypeMeta S names.
+// New returns spec as a Document with the Header S names.
 func New[S Versioned](metadata Meta, spec S) Document[S] {
-	return Document[S]{TypeMeta: SpecHeader[S](), Metadata: metadata, Spec: spec}
+	return Document[S]{Header: SpecHeader[S](), Metadata: metadata, Spec: spec}
 }
 
 // RefusedError is a reader's refusal of a record whose header is not the

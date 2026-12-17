@@ -1,4 +1,4 @@
-package revision
+package object
 
 import (
 	"cmp"
@@ -80,7 +80,7 @@ func (v APIVersion) Refuse(got APIVersion) error {
 
 // ErrNewer matches a RefusedError whose record is a newer version of the
 // group the reader reads, so the fix is a newer reader.
-var ErrNewer = errors.New("revision: newer than this reader")
+var ErrNewer = errors.New("object: newer than this reader")
 
 type apiVersionComponents struct {
 	group        string
