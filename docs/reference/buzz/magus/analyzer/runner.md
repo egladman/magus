@@ -230,6 +230,18 @@ firingsOf is the lines a recorded run appends. Each finding is one line, deny wh
 
 **Returns:** [Firing]
 
+### declinedLines
+
+declinedLines is one line for each analyzer plan declines, with its reason.
+
+**Signature:** `magus/analyzer/runner\declinedLines(plan) -> [str]`
+
+| Parameter | Type            | Optional | Description |
+| --------- | --------------- | -------- | ----------- |
+| `plan`    | `analyzer\Plan` |          |             |
+
+**Returns:** [str]
+
 ### lint
 
 lint runs plan as args say and prints what it found. Its value is the exit code: 1

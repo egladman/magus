@@ -480,6 +480,7 @@ var modules = []Module{
 			{Name: "stateFile", Doc: "stateFile is firings.jsonl under $XDG_STATE_HOME/magus. Never commit it.", Sig: "magus/analyzer/runner\\stateFile() > result\\Result::<str>"},
 			{Name: "firingLine", Doc: "", Sig: "magus/analyzer/runner\\firingLine(f: Firing) > result\\Result::<str>"},
 			{Name: "firingsOf", Doc: "firingsOf is the lines a recorded run appends. Each finding is one line, deny when it", Sig: "magus/analyzer/runner\\firingsOf(report: Report, ran: [str], at: Firing) > [Firing]"},
+			{Name: "declinedLines", Doc: "declinedLines is one line for each analyzer plan declines, with its reason.", Sig: "magus/analyzer/runner\\declinedLines(plan: analyzer\\Plan) > [str]"},
 			{Name: "lint", Doc: "lint runs plan as args say and prints what it found. Its value is the exit code: 1", Sig: "magus/analyzer/runner\\lint(args: [str], plan: analyzer\\Plan) > result\\Result::<int>"},
 		},
 	},
