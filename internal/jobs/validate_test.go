@@ -1109,12 +1109,17 @@ type remoteGateSuite struct {
 func TestRemoteGate(t *testing.T) { suite.Run(t, new(remoteGateSuite)) }
 
 func (s *remoteGateSuite) SetupTest() {
-	store, _ := validateWorkspace(s.T())
+	store, projects := validateWorkspace(s.T())
+	top := projects[0]
+	top.MagusfileTargets = append(top.MagusfileTargets, "security")
+	top.TargetInputs["security"] = []types.InputRef{{Glob: "**/*.go"}}
+	top.TargetChains["ci"] = append(top.TargetChains["ci"], types.ChainStep{Target: "security"})
 	s.Require().NoError(os.WriteFile(filepath.Join(store.root, "magus.yaml"), []byte("ci:\n  remote_gate: github-actions\n"), 0o644))
 	s.store = store
 }
 
-// lintCheck leaves the test gate unrun, which the remote owns.
+// lintCheck leaves the security gate unrun, which the remote owns. The test gate is
+// regenerated output here, so it is never a gate.
 func lintCheck() job.Check {
 	return fixtureCheck(types.LeaseCheck{Target: "lint", Project: "."})
 }
@@ -1133,7 +1138,7 @@ func (s *remoteGateSuite) TestAGateTheRemoteRunsRaisesNothing() {
 	}
 	s.Empty(v.Permitted)
 	owned := problemAt(s.T(), v.Owned, types.GateNotRun)
-	s.Equal("test .", owned.Subject)
+	s.Equal("security .", owned.Subject)
 	s.Equal("github-actions runs it", owned.Owner)
 }
 
@@ -1142,7 +1147,7 @@ func (s *remoteGateSuite) TestTheDryRunListsTheGatesTheRemoteRuns() {
 
 	RenderValidation(&out, s.validate(lintCheck()), true)
 
-	s.Contains(out.String(), "github-actions runs it: test .\n")
+	s.Contains(out.String(), "github-actions runs it: security .\n")
 }
 
 func (s *remoteGateSuite) TestALintGateStillNeedsItsPostcondition() {
@@ -1156,12 +1161,12 @@ func (s *remoteGateSuite) TestALintGateStillNeedsItsPostcondition() {
 }
 
 func (s *remoteGateSuite) TestADeviationForAnOwnedGateIsRefused() {
-	v := s.validate(lintCheck(), job.Deviation{Code: job.Code(types.GateNotRun), Subject: "test .", Reason: "github-actions runs it"})
+	v := s.validate(lintCheck(), job.Deviation{Code: job.Code(types.GateNotRun), Subject: "security .", Reason: "github-actions runs it"})
 
 	refused := problemAt(s.T(), v.Problems, types.JobRecordInvalid)
 	s.Equal("deviations", refused.Field)
 	s.Contains(refused.Hint, "delete the deviation")
-	s.Contains(refused.Hint, "test .")
+	s.Contains(refused.Hint, "security .")
 }
 
 type acceptValidationSuite struct{ suite.Suite }
