@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/egladman/magus/libs/apiversion"
+	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job/internal/gen/schema"
@@ -191,8 +191,8 @@ func (s *Store) refuseDocument() error {
 // is the store version [WithMigrations] names, and its requires annotation refuses the
 // file to a reader lacking a feature it names.
 type Rows struct {
-	apiversion.TypeMeta
-	Metadata apiversion.Metadata `json:"metadata,omitzero"`
+	revision.TypeMeta
+	Metadata revision.Metadata `json:"metadata,omitzero"`
 	// Retained is when the last retention pass ran, in unix seconds; see [WithRetention].
 	Retained int64 `json:"retained"`
 	Jobs     []Job `json:"-"`
@@ -982,7 +982,7 @@ func (s *Store) decodeRows(texts []inspectedRow, f *Rows, log *jobsLog) error {
 			return s.wrap(&codeclines.EntryError{Path: s.path, Line: line.N, Err: err})
 		}
 		row, err := r.job(s.creds)
-		if refused, ok := errors.AsType[*apiversion.RefusedError](err); ok {
+		if refused, ok := errors.AsType[*revision.RefusedError](err); ok {
 			return s.refuseRecord(refused.Want, refused.Got, line.N)
 		}
 		if err != nil {
@@ -1005,9 +1005,9 @@ func (s *Store) refuseUnmetFeatures(f Rows) error {
 	if err := refuseRetired("", nil, f.Metadata.Requires(recordGroup)); err != nil {
 		return s.wrap(err)
 	}
-	known := make([]apiversion.Feature, len(features()))
+	known := make([]revision.Feature, len(features()))
 	for i, k := range features() {
-		known[i] = apiversion.Feature(k)
+		known[i] = revision.Feature(k)
 	}
 	lacks := f.Metadata.Unmet(recordGroup, known)
 	if lacks == nil {
@@ -1054,8 +1054,8 @@ func MarshalRecord(row Job, unknown map[string]json.RawMessage) ([]byte, error) 
 
 // MarshalHeader is the header line of a file whose rows require features, for a
 // migration.
-func MarshalHeader(features []apiversion.Feature) ([]byte, error) {
-	return json.Marshal(Rows{TypeMeta: jobListType(), Metadata: apiversion.Metadata{}.WithRequires(recordGroup, features)})
+func MarshalHeader(features []revision.Feature) ([]byte, error) {
+	return json.Marshal(Rows{TypeMeta: jobListType(), Metadata: revision.Metadata{}.WithRequires(recordGroup, features)})
 }
 
 // Delete removes one row and returns it, or reports that none exists. It is for a row

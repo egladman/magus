@@ -36,7 +36,7 @@ import (
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/report"
 	"github.com/egladman/magus/internal/workspace"
-	"github.com/egladman/magus/libs/apiversion"
+	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/clikit/output"
 	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
@@ -3114,7 +3114,7 @@ func TestLoadHistorySaysAnUnsupportedVersionOnce(t *testing.T) {
 		var skew *forecast.UnsupportedVersionError
 		require.ErrorAs(t, err, &skew)
 		require.ErrorIs(t, err, types.StoreRecordsNewer)
-		assert.Equal(t, apiversion.APIVersion("magus.forecast-history/v1alpha99"), skew.Have)
+		assert.Equal(t, revision.APIVersion("magus.forecast-history/v1alpha99"), skew.Have)
 	}
 	assert.Equal(t, 1, strings.Count(logs.String(), "run history is unreadable"))
 	assert.Contains(t, logs.String(), string(types.StoreRecordsNewer))

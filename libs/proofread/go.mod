@@ -9,12 +9,12 @@ require (
 	golang.org/x/tools v0.47.0
 )
 
-require github.com/egladman/magus/libs/apiversion v0.1.0 // indirect
+require github.com/egladman/magus/libs/pure v0.1.0 // indirect
 
 replace github.com/egladman/magus/libs/diagnostics => ../diagnostics
 
 replace github.com/egladman/magus/libs/clikit => ../clikit
 
-replace github.com/egladman/magus/libs/apiversion => ../apiversion
+replace github.com/egladman/magus/libs/pure => ../pure
 
 replace github.com/egladman/magus/libs/text => ../text

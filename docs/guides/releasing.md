@@ -120,9 +120,9 @@ half the modules tagged:
   it too:
 
   ```text
-  release: FAIL requires - requires name tags that do not exist: libs/apiversion@0.1.0,
+  release: FAIL requires - requires name tags that do not exist: libs/pure@0.1.0,
   libs/codec@0.1.0. Release them in this run: `magus run release -- libs/xdg@0.1.1
-  libs/apiversion@0.1.0 libs/codec@0.1.0`
+  libs/pure@0.1.0 libs/codec@0.1.0`
   ```
 
   A version that is not a legal next one, or two `go.mod`s requiring different untagged

@@ -26,7 +26,7 @@ func main() {
 	const job = "job"
 	g := generator{types: make(map[string]ast.Expr), names: make(map[string]string), written: make(map[string]bool)}
 	g.load(job, "")
-	g.load("../apiversion", "apiversion.")
+	g.load("../pure/revision", "revision.")
 	roots := []string{"jobRecord", "attemptRecord", "grantRecord", "checkRunRecord", "gradeRecord"}
 	for _, r := range roots {
 		n := strings.TrimSuffix(r, "Record")
@@ -142,10 +142,10 @@ func (g *generator) fields(name string, out *strings.Builder, closed *bool, seen
 		}
 		if len(f.Names) == 0 {
 			sel, ok := f.Type.(*ast.SelectorExpr)
-			if !ok || key != "" || sel.Sel.Name != "TypeMeta" || !isIdent(sel.X, "apiversion") {
+			if !ok || key != "" || sel.Sel.Name != "TypeMeta" || !isIdent(sel.X, "revision") {
 				log.Fatalf("job schema: unsupported embedding in %s", name)
 			}
-			g.fields("apiversion.TypeMeta", out, closed, seen)
+			g.fields("revision.TypeMeta", out, closed, seen)
 			continue
 		}
 		for _, field := range f.Names {

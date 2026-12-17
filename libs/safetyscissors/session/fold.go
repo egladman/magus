@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/egladman/magus/libs/apiversion"
+	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
 )
@@ -27,11 +27,11 @@ func foldCachePath(dir, kind string) string {
 
 // foldCacheAPIVersion moves to a new version whenever the cached shape or what decides an entry's validity
 // does, so an older cache is refolded rather than read under a new meaning.
-const foldCacheAPIVersion apiversion.APIVersion = "safetyscissors.fold-cache/v1alpha1"
+const foldCacheAPIVersion revision.APIVersion = "safetyscissors.fold-cache/v1alpha1"
 
 type foldCache struct {
-	APIVersion apiversion.APIVersion `json:"api_version"`
-	Schema     apiversion.APIVersion `json:"schema"`
+	APIVersion revision.APIVersion `json:"api_version"`
+	Schema     revision.APIVersion `json:"schema"`
 	Kind       string                `json:"kind"`
 	Files      map[string]foldEntry  `json:"files"`
 }
