@@ -97,15 +97,15 @@ func (m Meta) Unmet(group string, known []Feature) []Feature {
 
 // Object is a record: the TypeMeta S names, metadata and the spec. It has no
 // MarshalJSON; NewObject stamps APIVersion and Kind.
-type Object[S Versioned] struct {
+type Document[S Versioned] struct {
 	Header `yaml:",inline"`
 	Metadata Meta `json:"metadata" yaml:"metadata" buzz:"metadata"`
 	Spec     S        `json:"spec" yaml:"spec" buzz:"spec"`
 }
 
 // NewObject returns spec as an Object with the TypeMeta S names.
-func NewObject[S Versioned](metadata Meta, spec S) Object[S] {
-	return Object[S]{TypeMeta: SpecHeader[S](), Metadata: metadata, Spec: spec}
+func NewObject[S Versioned](metadata Meta, spec S) Document[S] {
+	return Document[S]{TypeMeta: SpecHeader[S](), Metadata: metadata, Spec: spec}
 }
 
 // RefusedError is a reader's refusal of a record whose header is not the
