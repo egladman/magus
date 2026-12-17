@@ -98,9 +98,9 @@ func (m Meta) Unmet(group string, known []Feature) []Feature {
 // Document is a record: the Header S names, metadata and the spec. It has no
 // MarshalJSON; New stamps APIVersion and Kind.
 type Document[S Versioned] struct {
-	Header `yaml:",inline"`
+	Header   `yaml:",inline"`
 	Metadata Meta `json:"metadata" yaml:"metadata" buzz:"metadata"`
-	Spec     S        `json:"spec" yaml:"spec" buzz:"spec"`
+	Spec     S    `json:"spec" yaml:"spec" buzz:"spec"`
 }
 
 // New returns spec as a Document with the Header S names.

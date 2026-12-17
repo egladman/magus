@@ -103,7 +103,7 @@ The workspace root is `.`. Follow a project link for its target list or find its
 | libs/pine                                                                   |       4 | `magus query project=libs/pine`                       | `lint`, `build`, `ci`                            |
 | [libs/proofread](libs/proofread/MAGUS.md)                                   |      14 | `magus query project=libs/proofread`                  | `lint`, `proofread-build`, `custom-gcl`          |
 | libs/proofread/train                                                        |       8 | `magus query project=libs/proofread/train`            | `lint`, `golangci-lint`, `test`                  |
-| [libs/pure](libs/pure/MAGUS.md)                                             |       8 | `magus query project=libs/pure`                       | `lint`, `golangci-lint`, `format`                |
+| [libs/reagent](libs/reagent/MAGUS.md)                                       |       8 | `magus query project=libs/reagent`                    | `lint`, `golangci-lint`, `format`                |
 | [libs/safetyscissors](libs/safetyscissors/MAGUS.md)                         |      15 | `magus query project=libs/safetyscissors`             | `lint`, `golangci-lint`, `ci`                    |
 | [libs/scipbuzz](libs/scipbuzz/MAGUS.md)                                     |       9 | `magus query project=libs/scipbuzz`                   | `lint`, `golangci-lint`, `format`                |
 | [libs/secrets](libs/secrets/MAGUS.md)                                       |       8 | `magus query project=libs/secrets`                    | `lint`, `golangci-lint`, `format`                |

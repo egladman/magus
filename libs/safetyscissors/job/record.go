@@ -21,7 +21,7 @@ import (
 // status, is what a newer writer stored, carried back out unchanged.
 type jobRecord struct {
 	object.Header
-	Metadata object.Meta          `json:"metadata"`
+	Metadata object.Meta                `json:"metadata"`
 	Spec     jobSpec                    `json:"spec"`
 	Status   jobStatus                  `json:"status"`
 	Unknown  map[string]json.RawMessage `json:"-" codec:"unknown"`
@@ -56,7 +56,7 @@ type jobSpec struct {
 // jobStatus is what the store computes; its conditions are the row's lifecycle (see
 // [lifecycleConditions]).
 type jobStatus struct {
-	Conditions            []object.Condition         `json:"conditions,omitempty"`
+	Conditions            []object.Condition           `json:"conditions,omitempty"`
 	ModelTier             *modelTierRecord             `json:"model_tier,omitzero"`
 	ReworkRounds          int                          `json:"rework_rounds,omitzero"`
 	Widenings             int                          `json:"widenings,omitzero"`

@@ -83,11 +83,11 @@ const (
 // parse error.
 type Record struct {
 	V          object.APIVersion `json:"v"`
-	Invocation string              `json:"invocation"`
-	Seq        uint64              `json:"seq"` // monotonic within an invocation, from 1
-	Kind       string              `json:"kind"`
-	Ts         int64               `json:"ts"` // unix milliseconds
-	Payload    json.RawMessage     `json:"payload,omitzero"`
+	Invocation string            `json:"invocation"`
+	Seq        uint64            `json:"seq"` // monotonic within an invocation, from 1
+	Kind       string            `json:"kind"`
+	Ts         int64             `json:"ts"` // unix milliseconds
+	Payload    json.RawMessage   `json:"payload,omitzero"`
 }
 
 // InvocationStart is the payload of the first fact an invocation writes: who is running,

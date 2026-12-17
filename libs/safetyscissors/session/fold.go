@@ -30,8 +30,8 @@ func foldCachePath(dir, kind string) string {
 const foldCacheAPIVersion object.APIVersion = "safetyscissors.fold-cache/v1alpha1"
 
 type foldCache struct {
-	APIVersion object.APIVersion  `json:"api_version"`
-	Schema     object.APIVersion  `json:"schema"`
+	APIVersion object.APIVersion    `json:"api_version"`
+	Schema     object.APIVersion    `json:"schema"`
 	Kind       string               `json:"kind"`
 	Files      map[string]foldEntry `json:"files"`
 }
