@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egladman/magus/libs/apiversion"
+	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/internal/apigroup"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
@@ -160,7 +160,7 @@ func idRule(id string) string {
 // APIVersion is the job shape this module writes and the only one a client may send
 // (ADR 0044). A line stamped with another is refused. An added field does not move it,
 // since a record's [Schema] carries unknown members through a rewrite.
-const APIVersion apiversion.APIVersion = apigroup.Job
+const APIVersion revision.APIVersion = apigroup.Job
 
 // ResultAPIVersion is the result shape a holder files, the only one the decoder accepts.
 const ResultAPIVersion = apigroup.JobResult
@@ -1006,7 +1006,7 @@ func (j Job) HoldsNoBuildSeat() bool {
 // [Declaration] carry them.
 type Schema struct {
 	// Version is the format this record is written in. A reader refuses any other.
-	Version apiversion.APIVersion `json:"api_version" yaml:"api_version" buzz:"apiVersion"`
+	Version revision.APIVersion `json:"api_version" yaml:"api_version" buzz:"apiVersion"`
 	// Requires names the features a reader must implement to act on this record at all. A
 	// reader lacking one treats the record read-only. Set only for content an older reader
 	// would act on wrongly.

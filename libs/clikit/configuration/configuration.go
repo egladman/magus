@@ -8,7 +8,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/egladman/magus/libs/apiversion"
+	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/clikit/command"
 )
 
@@ -113,11 +113,11 @@ type ConfigurationSpec struct { //nolint:stutter // the Kubernetes JobSpec shape
 	Settings []Setting
 }
 
-// Kind names the record apiversion.NewObject stamps around a ConfigurationSpec.
-func (ConfigurationSpec) Kind() apiversion.Kind { return "Configuration" }
+// Kind names the record revision.NewObject stamps around a ConfigurationSpec.
+func (ConfigurationSpec) Kind() revision.Kind { return "Configuration" }
 
 // APIVersion names the format group clikit owns for a settings inventory.
-func (ConfigurationSpec) APIVersion() apiversion.APIVersion {
+func (ConfigurationSpec) APIVersion() revision.APIVersion {
 	return "clikit.configuration/v1alpha1"
 }
 

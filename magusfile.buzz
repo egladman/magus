@@ -1209,9 +1209,9 @@ export fun emit_template_generate(ctx: magus\Context, args: [str]) > void !> any
         "libs/gopherbuzz/**/*.go", "libs/gopherbuzz/go.mod", "libs/gopherbuzz/go.sum",
         "libs/spell/*.go", "libs/spell/gen/catalog/*.go", "libs/text/identifier/*.go",
         "libs/clikit/command/*.go", "libs/clikit/exit/*.go", "libs/clikit/go.mod", "libs/clikit/go.sum",
-        "libs/apiversion/*.go", "libs/codec/*.go", "libs/codec/json/*.go", "libs/codec/json/lines/*.go",
+        "libs/pure/revision/*.go", "libs/codec/*.go", "libs/codec/json/*.go", "libs/codec/json/lines/*.go",
         "libs/codec/json/patch/*.go", "libs/diagnostics/*.go", "libs/safetyscissors/**/*.go",
-        "go.mod", "go.sum", "go.work", "go.work.sum", "libs/apiversion/go.mod", "libs/codec/go.mod",
+        "go.mod", "go.sum", "go.work", "go.work.sum", "libs/pure/go.mod", "libs/codec/go.mod",
         "libs/diagnostics/go.mod", "libs/safetyscissors/go.mod", "internal/emit/template/testdata/example.tmpl"]);
     ctx.writesFiles(["internal/emit/template/testdata/gen/example.go", "internal/emit/template/testdata/gen/example.buzz"]);
     _ = proc\exec("go", ["run", "./cmd/magus-template", "-name", "Example", "-out", "internal/emit/template/testdata/gen", "internal/emit/template/testdata/example.tmpl"]);
@@ -3279,9 +3279,9 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "**/magusfile.buzz", "console/magusfile.buzz", "docs/magusfile.buzz",
                     "docs/guides/integrations/agents/magusfile.buzz",
                     "libs/conventions/magusfile.buzz", "libs/proofread/magusfile.buzz",
-                    "libs/apiversion/magusfile.buzz",
+                    "libs/pure/magusfile.buzz",
                     "libs/safetyscissors/magusfile.buzz", "libs/safetyscissors/README.md", "libs/safetyscissors/assets/*.buzz",
-                    "libs/apiversion/**/*.go", "libs/apiversion/**/*.md",
+                    "libs/pure/**/*.go", "libs/pure/**/*.md",
                     "libs/result/result.buzz", "libs/result/*.go",
                     "libs/pine/*.go", "libs/pine/*.buzz", "libs/pine/*.md", "libs/pine/demo/*", "libs/pine/testdata/*.buzz",
                    // proofread's staleness check hashes the labeled cases the binary embeds.
@@ -3303,7 +3303,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "console/analyzers.yaml", "libs/diagram/analyzers.yaml", "libs/gopherbuzz/analyzers.yaml",
                     "libs/proofread/analyzers.yaml", "libs/ssg/analyzers.yaml", "libs/train/analyzers.yaml",
                      "docs/analyzers.yaml", "docs/guides/integrations/agents/analyzers.yaml", "proto/analyzers.yaml",
-                     "libs/apiversion/analyzers.yaml", "libs/clikit/analyzers.yaml", "libs/codec/analyzers.yaml",
+                     "libs/pure/analyzers.yaml", "libs/clikit/analyzers.yaml", "libs/codec/analyzers.yaml",
                      "libs/conventions/analyzers.yaml", "libs/diagnostics/analyzers.yaml", "libs/embed/analyzers.yaml",
                      "libs/kustomize/analyzers.yaml", "libs/proofread/train/analyzers.yaml", "libs/safetyscissors/analyzers.yaml",
                      "libs/scipbuzz/analyzers.yaml", "libs/secrets/analyzers.yaml", "libs/termkit/analyzers.yaml",
@@ -3423,7 +3423,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
                         "console/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "docs/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "docs/guides/integrations/agents/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
-                        "libs/apiversion/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/pure/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/clikit/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/codec/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/conventions/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",

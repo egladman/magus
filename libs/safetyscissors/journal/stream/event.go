@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"fmt"
 
-	"github.com/egladman/magus/libs/apiversion"
+	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/codec/json"
 )
 
@@ -44,7 +44,7 @@ type Event struct {
 // when a field is renamed or removed or changes meaning. A new [EventType] or optional
 // body field is additive and does not bump it: a subscriber must ignore types and fields
 // it does not recognize.
-const APIVersion apiversion.APIVersion = "safetyscissors.journal-stream/v1alpha1"
+const APIVersion revision.APIVersion = "safetyscissors.journal-stream/v1alpha1"
 
 // EventType names the class of fact an event carries. A subscriber switches on it and
 // skips a value it does not recognize.
@@ -150,7 +150,7 @@ func (Output) EventType() EventType { return TargetOutput }
 // streamHead is the envelope half of a marshalled line, so [Event.MarshalJSON] can
 // splice the body beside it rather than hand-write JSON.
 type streamHead struct {
-	APIVersion apiversion.APIVersion `json:"api_version"`
+	APIVersion revision.APIVersion `json:"api_version"`
 	Type       EventType             `json:"type"`
 	Ts         int64                 `json:"ts"`
 	Workspace  string                `json:"workspace"`

@@ -25,7 +25,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/store/migrate"
-	"github.com/egladman/magus/libs/apiversion"
+	"github.com/egladman/magus/libs/pure/revision"
 	codecjson "github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
@@ -724,7 +724,7 @@ func headerLine(extra string) string {
 }
 
 // currentStoreVersion is the store version this build writes.
-func currentStoreVersion() apiversion.APIVersion {
+func currentStoreVersion() revision.APIVersion {
 	return migrate.Store{Migrations: jobMigrations()}.Version()
 }
 
@@ -1551,7 +1551,7 @@ func unmigrated(name string) string {
 }
 
 // headerAt is the JobList line at store version version.
-func headerAt(version apiversion.APIVersion) string {
+func headerAt(version revision.APIVersion) string {
 	return fmt.Sprintf("{\"api_version\":%q,\"kind\":\"JobList\"}", version)
 }
 

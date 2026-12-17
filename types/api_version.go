@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/egladman/magus/libs/apiversion"
+	"github.com/egladman/magus/libs/pure/revision"
 )
 
 // APIVersion names a versioned format Kubernetes-style, as
@@ -27,13 +27,13 @@ const (
 )
 
 // Valid reports whether v parses.
-func (v APIVersion) Valid() bool { return apiversion.APIVersion(v).Valid() }
+func (v APIVersion) Valid() bool { return revision.APIVersion(v).Valid() }
 
 func (v APIVersion) String() string { return string(v) }
 
 // Group is `magus.job` in `safetyscissors.job/v1alpha1`. It is "" when v is
 // malformed.
-func (v APIVersion) Group() string { return apiversion.APIVersion(v).Group() }
+func (v APIVersion) Group() string { return revision.APIVersion(v).Group() }
 
 // Version is `v1alpha1` in `safetyscissors.job/v1alpha1`. It is "" when v is
 // malformed.
@@ -47,32 +47,32 @@ func (v APIVersion) Version() string {
 
 // Stability is alpha, beta or stable. It is "" when v is malformed.
 func (v APIVersion) Stability() Stability {
-	return Stability(apiversion.APIVersion(v).Stability())
+	return Stability(revision.APIVersion(v).Stability())
 }
 
 // Compare orders by group, then by version within the group. A
 // malformed version sorts first.
 func (v APIVersion) Compare(w APIVersion) int {
-	return apiversion.APIVersion(v).Compare(apiversion.APIVersion(w))
+	return revision.APIVersion(v).Compare(revision.APIVersion(w))
 }
 
-// RefuseVersion wraps apiversion's refusal of got where the reader reads
+// RefuseVersion wraps revision's refusal of got where the reader reads
 // only want. It is nil when got is want. what names the record; fix is
 // what the person does next, such as deleting the store. A newer version
 // of the same group asks for a newer magus instead.
 func RefuseVersion(want, got APIVersion, what, fix string) error {
-	err := apiversion.APIVersion(want).Refuse(apiversion.APIVersion(got))
+	err := revision.APIVersion(want).Refuse(revision.APIVersion(got))
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, apiversion.ErrNewer):
+	case errors.Is(err, revision.ErrNewer):
 		return fmt.Errorf("%s: %w", what, refusal{err: err, fix: "upgrade magus"})
 	default:
 		return fmt.Errorf("%s: %w", what, refusal{err: err, fix: fix})
 	}
 }
 
-// refusal is apiversion's refusal followed by what the person does next.
+// refusal is revision's refusal followed by what the person does next.
 type refusal struct {
 	err error
 	fix string

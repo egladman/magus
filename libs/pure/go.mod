@@ -1,4 +1,4 @@
-module github.com/egladman/magus/libs/apiversion
+module github.com/egladman/magus/libs/pure
 
 go 1.27
 

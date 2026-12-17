@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/apiversion"
+	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/clikit/command"
 )
 
@@ -59,10 +59,10 @@ func (s *SpecSuite) TestVariableFindsTheSettingByName() {
 }
 
 func (s *SpecSuite) TestARecordNamesTheClikitConfigurationGroup() {
-	header := apiversion.SpecHeader[ConfigurationSpec]()
-	s.Equal(apiversion.APIVersion("clikit.configuration/v1alpha1"), header.APIVersion)
+	header := revision.SpecHeader[ConfigurationSpec]()
+	s.Equal(revision.APIVersion("clikit.configuration/v1alpha1"), header.APIVersion)
 	s.True(header.APIVersion.Valid())
-	s.Equal(apiversion.Kind("Configuration"), header.Kind)
+	s.Equal(revision.Kind("Configuration"), header.Kind)
 }
 
 func (s *SpecSuite) TestParseSplitsAListOnCommas() {

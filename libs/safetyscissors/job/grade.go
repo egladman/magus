@@ -12,7 +12,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/egladman/magus/libs/apiversion"
+	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job/internal/gen/schema"
@@ -315,12 +315,12 @@ func (s *Store) appendGrades(ctx context.Context, entries ...gradesEntry) error 
 	return s.wrap(log.Update(ctx, func([]gradesEntry) []gradesEntry { return entries }))
 }
 
-func runType() apiversion.TypeMeta {
-	return apiversion.TypeMeta{APIVersion: APIVersion, Kind: "Run"}
+func runType() revision.TypeMeta {
+	return revision.TypeMeta{APIVersion: APIVersion, Kind: "Run"}
 }
 
-func gradeType() apiversion.TypeMeta {
-	return apiversion.TypeMeta{APIVersion: APIVersion, Kind: "Grade"}
+func gradeType() revision.TypeMeta {
+	return revision.TypeMeta{APIVersion: APIVersion, Kind: "Grade"}
 }
 
 // gradesEntry is one line of grades.jsonl: a run or a grade. A run's last line is keyed
@@ -356,12 +356,12 @@ func (e gradesEntry) MarshalJSON() ([]byte, error) {
 }
 
 // UnmarshalJSON reads a run or a grade by the type the line is stamped with, and refuses
-// a line of another version or kind with an [*apiversion.RefusedError]. A line spelling
+// a line of another version or kind with an [*revision.RefusedError]. A line spelling
 // goal or goals, the names postconditions had before, is refused: no migration reads
 // grades.jsonl, and as it stands it would grade nothing.
 func (e *gradesEntry) UnmarshalJSON(data []byte) error {
 	var probe struct {
-		apiversion.TypeMeta
+		revision.TypeMeta
 		Goal  json.RawMessage `json:"goal"`
 		Goals json.RawMessage `json:"goals"`
 	}
@@ -385,14 +385,14 @@ func (e *gradesEntry) UnmarshalJSON(data []byte) error {
 		}
 		*e = gradesEntry{grade: &g}
 	default:
-		return &apiversion.RefusedError{Want: runType(), Got: probe.TypeMeta}
+		return &revision.RefusedError{Want: runType(), Got: probe.TypeMeta}
 	}
 	return nil
 }
 
 // checkRunRecord is a [run] as grades.jsonl stores it. Started and Ended are unix milliseconds.
 type checkRunRecord struct {
-	apiversion.TypeMeta
+	revision.TypeMeta
 	Ref           RunRef   `json:"ref,omitempty"`
 	Job           string   `json:"job"`
 	Postcondition string   `json:"postcondition"`
@@ -448,7 +448,7 @@ func (r checkRunRecord) run() (run, error) {
 
 // gradeRecord is a [Grade] as grades.jsonl stores it. Graded is unix milliseconds.
 type gradeRecord struct {
-	apiversion.TypeMeta
+	revision.TypeMeta
 	Job            string                     `json:"job"`
 	Graded         int64                      `json:"graded"`
 	Verified       bool                       `json:"verified"`

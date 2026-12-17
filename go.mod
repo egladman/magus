@@ -10,7 +10,7 @@ require (
 	github.com/bmatcuk/doublestar/v4 v4.10.0
 	github.com/cbroglie/mustache v1.4.0
 	github.com/ebitengine/purego v0.10.2
-	github.com/egladman/magus/libs/apiversion v0.1.0
+	github.com/egladman/magus/libs/pure v0.1.0
 	github.com/egladman/magus/libs/clikit v0.1.0
 	github.com/egladman/magus/libs/codec v0.1.0
 	github.com/egladman/magus/libs/diagnostics v0.2.0
@@ -138,7 +138,7 @@ tool (
 // the code beside it. `go install github.com/egladman/magus/cmd/magus@...` refuses any
 // module whose go.mod carries a replace directive, so `magus run release` tags a commit
 // that drops them and restores them in the next (docs/guides/releasing.md).
-replace github.com/egladman/magus/libs/apiversion => ./libs/apiversion
+replace github.com/egladman/magus/libs/pure => ./libs/pure
 
 replace github.com/egladman/magus/libs/clikit => ./libs/clikit
 

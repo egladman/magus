@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/store/migrate"
-	"github.com/egladman/magus/libs/apiversion"
+	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
@@ -62,8 +62,8 @@ func jobMigrations() []migrate.Migration {
 
 // storeVersion is the n-th alpha version of the job store, in the group of the records it
 // holds.
-func storeVersion(n int) apiversion.APIVersion {
-	return apiversion.APIVersion(fmt.Sprintf("%s/v1alpha%d", job.APIVersion.Group(), n))
+func storeVersion(n int) revision.APIVersion {
+	return revision.APIVersion(fmt.Sprintf("%s/v1alpha%d", job.APIVersion.Group(), n))
 }
 
 // groupsMoved names the migration [Store.migrate] rewrites attempts.jsonl before, with
@@ -79,12 +79,12 @@ const batchMagusGroup = "batch.magus"
 // comes back unchanged, so the rewrite is the same applied twice.
 func regroup(e migrate.Entry) (migrate.Entry, error) {
 	if raw, ok := e["apiVersion"]; ok {
-		var v apiversion.APIVersion
+		var v revision.APIVersion
 		if err := json.Unmarshal(raw, &v); err != nil {
 			return nil, fmt.Errorf("reading apiVersion: %w", err)
 		}
 		if v.Group() == batchMagusGroup {
-			next, err := json.Marshal(apiversion.APIVersion(fmt.Sprintf("%s/%s", job.APIVersion.Group(), v.Version())))
+			next, err := json.Marshal(revision.APIVersion(fmt.Sprintf("%s/%s", job.APIVersion.Group(), v.Version())))
 			if err != nil {
 				return nil, err
 			}
@@ -224,7 +224,7 @@ func envelopeRow(e migrate.Entry) (migrate.Entry, error) {
 		return e, nil
 	}
 	if raw, ok := e["apiVersion"]; ok {
-		var v apiversion.APIVersion
+		var v revision.APIVersion
 		if err := json.Unmarshal(raw, &v); err != nil {
 			return nil, fmt.Errorf("reading apiVersion: %w", err)
 		}
@@ -297,9 +297,9 @@ func envelopeHeader(e migrate.Entry) (migrate.Entry, error) {
 			return nil, fmt.Errorf("reading requires: %w", err)
 		}
 	}
-	features := make([]apiversion.Feature, len(requires))
+	features := make([]revision.Feature, len(requires))
 	for i, r := range requires {
-		features[i] = apiversion.Feature(r)
+		features[i] = revision.Feature(r)
 	}
 	delete(e, "api_version")
 	delete(e, "requires")

@@ -49,7 +49,7 @@ packages:
       Unread: {config: {name: DiffUnread}}
       Why: {config: {name: DiffWhy}}
       WhyRelation: {config: {name: DiffWhyRelation}}
-  github.com/egladman/magus/libs/apiversion:
+  github.com/egladman/magus/libs/pure/revision:
     types:
       APIVersion:
         config:

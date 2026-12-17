@@ -431,7 +431,7 @@ func (s *DependencySuite) TestJournalDependencies() {
 		"github.com/egladman/magus/libs/safetyscissors/job",
 	}, s.nonStandardImports("journal"))
 	s.Equal([]string{
-		"github.com/egladman/magus/libs/apiversion",
+		"github.com/egladman/magus/libs/pure/revision",
 		"github.com/egladman/magus/libs/codec/json",
 		"github.com/egladman/magus/libs/codec/json/lines",
 		"github.com/egladman/magus/libs/safetyscissors/journal",
