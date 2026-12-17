@@ -4,6 +4,7 @@
 //
 //	magus buzz analyzers.buzz -- [--only <name>] [<path>...]
 import "os";
+import "assert";
 import "magus";
 import "magus/lint";
 import "libs/analyzer/analyzer" as analyzer;
@@ -172,9 +173,19 @@ fun footprint(globs: [str]) > analyzer\Analyzer {
         });
 }
 
+// STATISTICS judge a majority over the whole workspace, which a lint narrowed to a few
+// files cannot see.
+final STATISTICS = [
+    "code-follows-mined-precedents",
+    "new-names-follow-the-workspace-convention",
+    "file-name-words-tell-siblings-apart",
+];
+
+final STATISTICS_REASON = "a workspace statistic; judged on the project's whole lint, not on a narrowed one";
+
 // plan is every analyzer this repository runs: the library's, the rules, then the
-// footprint over their reads.
-fun plan(spells: [magus\Spell]) > analyzer\Plan {
+// footprint over their reads. A narrowed run declines STATISTICS.
+fun plan(spells: [magus\Spell], narrowed: bool = false) > analyzer\Plan {
     final own = rules();
     final use = [stubs\stubs(spells)];
     final globs = mut [<str>];
@@ -183,15 +194,59 @@ fun plan(spells: [magus\Spell]) > analyzer\Plan {
             globs.append(glob);
         }
     }
-    return analyzer\Plan{ use = use, own = own + [footprint(globs)], walk = WALK };
+    final kept = mut [<analyzer\Analyzer>];
+    final declines = mut [<analyzer\Declined>];
+    foreach (a in own + [footprint(globs)]) {
+        if (narrowed and STATISTICS.indexOf(a.name) != null) {
+            declines.append(analyzer\declined(a, reason: STATISTICS_REASON));
+        } else {
+            kept.append(a);
+        }
+    }
+    return analyzer\Plan{ use = use, decline = declines, own = kept, walk = WALK };
 }
 
 fun main(args: [str]) > void !> any {
-    final code = runner\lint(args, plan: plan(magus\describe.spell()));
+    final spells = magus\describe.spell();
+    final names = analyzer\listed(plan(spells)).map(fun (i: int, a: analyzer\Analyzer) > str => a.name);
+    final parsed = runner\parse(args, names: names);
+    if (parsed.error -> failure) {
+        throw failure.message;
+    }
+    final code = runner\lint(args, plan: plan(spells, narrowed: parsed.value!.paths.len() > 0));
     if (code.error -> e) {
         throw e.message;
     }
     if (code.value! != 0) {
         os\exit(code.value!);
     }
+}
+
+test "a narrowed selection declines the three workspace statistics with their reason" {
+    final narrowed = plan([<magus\Spell>], narrowed: true);
+    final declined = narrowed.decline.map(fun (i: int, d: analyzer\Declined) > str => d.name);
+    assert\equal(declined, want: STATISTICS, message: "declined");
+    foreach (d in narrowed.decline) {
+        assert\equal(d.reason, want: STATISTICS_REASON, message: "reason of {d.name}");
+    }
+    final ran = analyzer\listed(narrowed).map(fun (i: int, a: analyzer\Analyzer) > str => a.name);
+    foreach (name in STATISTICS) {
+        assert\equal(ran.indexOf(name), want: null, message: "{name} does not run");
+    }
+    assert\equal(runner\planned(narrowed).len(), want: 0, message: "the narrowed plan is clean");
+}
+
+test "an unnarrowed selection runs the three workspace statistics" {
+    final whole = plan([<magus\Spell>]);
+    assert\equal(whole.decline.len(), want: 0, message: "declined");
+    final ran = analyzer\listed(whole).map(fun (i: int, a: analyzer\Analyzer) > str => a.name);
+    foreach (name in STATISTICS) {
+        assert\equal(ran.indexOf(name) != null, want: true, message: "{name} runs");
+    }
+}
+
+test "a declined analyzer prints with its reason" {
+    final lines = runner\declinedLines(plan([<magus\Spell>], narrowed: true));
+    assert\equal(lines.len(), want: 3, message: "lines");
+    assert\equal(lines[0], want: "analyzers: declined code-follows-mined-precedents: {STATISTICS_REASON}", message: "first line");
 }
