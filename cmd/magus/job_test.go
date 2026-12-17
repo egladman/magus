@@ -621,7 +621,7 @@ func TestEndWorktreesRestoresAWiredHarnessToolRows(t *testing.T) {
 			require.NoError(t, os.WriteFile(filepath.Join(wt.Root, ".host-tools", "models"), []byte("reinstalled\n"), 0o644))
 
 			var out bytes.Buffer
-			require.NoError(t, endWorktrees(t.Context(), &out, store, "w"))
+			require.NoError(t, endWorktrees(t.Context(), &out, store, writtenInCheckout))
 			assert.Contains(t, out.String(), tt.want)
 		})
 	}
@@ -1362,7 +1362,7 @@ func (s *forkObservationsReportSuite) TestATopLevelForkEndsTheRowsNobodyIsWorkin
 	loc.Clock = func() time.Time { return time.Now().Add(3 * time.Hour) }
 	later := jobs.NewStore(loc)
 
-	pruneBeforeFork(s.T().Context(), later)
+	pruneBeforeFork(s.T().Context(), later, nil)
 
 	rows, err := later.List(s.T().Context(), jobtypes.IncludingEnded())
 	s.Require().NoError(err)
@@ -1375,10 +1375,103 @@ func (s *forkObservationsReportSuite) TestAPruneThatRefusesSaysWhyAndLeavesTheFo
 	root := testkit.NewRepository(s.T(), map[string]string{"magus.yaml": "{ not yaml\n"}).Root()
 	store := jobs.NewStore(jobs.Location{StateBase: s.T().TempDir(), CacheDir: s.T().TempDir(), Root: root})
 
-	pruneBeforeFork(s.T().Context(), store)
+	pruneBeforeFork(s.T().Context(), store, nil)
 
 	s.Contains(s.logged.String(), "were not ended before this fork")
 	s.Contains(s.logged.String(), "job prune --dry-run")
+}
+
+// endNamedCheckoutsSuite holds two ended jobs whose checkouts hold uncommitted work, so
+// ending one loads its workspace; asked records which checkouts were loaded.
+type endNamedCheckoutsSuite struct {
+	suite.Suite
+	store *jobs.Store
+	skew  time.Duration
+	asked []string
+}
+
+func TestEndNamedCheckouts(t *testing.T) { suite.Run(t, new(endNamedCheckoutsSuite)) }
+
+func (s *endNamedCheckoutsSuite) SetupTest() {
+	t := s.T()
+	t.Cleanup(snapshotGlobals())
+	testkit.Isolate(t)
+	global = globalFlags{}
+	resetOpenedWorkspaces(t)
+	repo := testkit.NewRepository(t, map[string]string{
+		"magus.yaml":     "jobs:\n  stale_after: 2h\n",
+		"magusfile.buzz": "import \"magus\";\n" + testTarget,
+		"a.go":           "package a\n",
+	})
+	_, cacheDir := seedJobStore(t, repo.Root())
+	s.skew, s.asked = 0, nil
+	s.store = jobs.NewStore(jobs.Location{
+		StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: repo.Root(),
+		Clock: func() time.Time { return time.Now().Add(s.skew) },
+	})
+}
+
+func (s *endNamedCheckoutsSuite) written(_ context.Context, root string, _ []string) ([]string, error) {
+	s.asked = append(s.asked, filepath.Base(root))
+	return nil, nil
+}
+
+func (s *endNamedCheckoutsSuite) checkout(id string, state jobtypes.State) string {
+	ctx := s.T().Context()
+	wt, made, err := s.store.ForkWorktree(ctx, id, filepath.Join(s.T().TempDir(), id), "", "")
+	s.Require().NoError(err)
+	s.Require().True(made)
+	_, err = s.store.Update(ctx, id, func(cur *jobtypes.Job) {
+		*cur = jobtypes.Job{ID: id, State: state, Paths: jobtypes.Paths{Write: []string{"a.go"}}}
+	})
+	s.Require().NoError(err)
+	_, err = s.store.RecordWorktree(ctx, id, wt)
+	s.Require().NoError(err)
+	s.Require().NoError(os.WriteFile(filepath.Join(wt.Root, "a.go"), []byte("package a\n// held\n"), 0o644))
+	return wt.Root
+}
+
+func (s *endNamedCheckoutsSuite) TestReapEndsOnlyTheReapedJobsCheckout() {
+	s.checkout("a", jobtypes.StatePass)
+	s.checkout("b", jobtypes.StatePass)
+
+	var out bytes.Buffer
+	s.Require().NoError(endNamedWorktrees(s.T().Context(), &out, s.store, s.written, "a"))
+
+	s.Equal([]string{"a"}, s.asked)
+}
+
+func (s *endNamedCheckoutsSuite) TestForkEndsOnlyTheRowsItsPruneEnded() {
+	s.checkout("old", jobtypes.StatePass)
+	s.checkout("stale", jobtypes.StateDeclared)
+	s.skew = 3 * time.Hour
+
+	pruneBeforeFork(s.T().Context(), s.store, s.written)
+
+	s.Equal([]string{"stale"}, s.asked)
+}
+
+func (s *endNamedCheckoutsSuite) TestPruneStillSweepsEveryEndedCheckout() {
+	s.checkout("a", jobtypes.StatePass)
+	s.checkout("b", jobtypes.StatePass)
+
+	var out bytes.Buffer
+	s.Require().NoError(endWorktrees(s.T().Context(), &out, s.store, s.written))
+
+	s.ElementsMatch([]string{"a", "b"}, s.asked)
+}
+
+func (s *endNamedCheckoutsSuite) TestAnUnloadableCheckoutIsKeptAndNamedOnce() {
+	root := s.checkout("w", jobtypes.StatePass)
+	s.Require().NoError(os.WriteFile(filepath.Join(root, "magusfile.buzz"), []byte("this is not buzz {\n"), 0o644))
+
+	var first, second bytes.Buffer
+	s.Require().NoError(endWorktrees(s.T().Context(), &first, s.store, writtenInCheckout))
+	s.Require().NoError(endWorktrees(s.T().Context(), &second, s.store, writtenInCheckout))
+
+	s.Contains(first.String(), "kept after job w ended")
+	s.Contains(first.String(), "git worktree remove --force")
+	s.Empty(second.String())
 }
 
 type jobApplyContractSuite struct{ suite.Suite }

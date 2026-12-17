@@ -299,14 +299,14 @@ func endedRows(all bool) []jobtypes.ListOption {
 // beforeTopLevelFork prunes, then reports what the fork leaves waiting, so the
 // report counts the rows the prune just ended.
 func beforeTopLevelFork(ctx context.Context, store *jobs.Store, root string) {
-	pruneBeforeFork(ctx, store)
+	pruneBeforeFork(ctx, store, writtenInCheckout)
 	reportForkObservations(ctx, store, root)
 }
 
 // pruneBeforeFork ends the rows nobody is working before a top-level fork adds one.
 // It never stops the fork: a prune that refuses says why. A bound worker prunes
-// nothing: the plan is not its to end.
-func pruneBeforeFork(ctx context.Context, store *jobs.Store) {
+// nothing. Only the rows it ended have their checkouts loaded.
+func pruneBeforeFork(ctx context.Context, store *jobs.Store, written jobs.WrittenPaths) {
 	if store.Actor().Bound() {
 		return
 	}
@@ -325,7 +325,7 @@ func pruneBeforeFork(ctx context.Context, store *jobs.Store) {
 	for i, e := range ended {
 		ids[i] = e.ID
 	}
-	err = endWorktrees(ctx, &printed, store, ids...)
+	err = endNamedWorktrees(ctx, &printed, store, written, ids...)
 	for _, line := range strings.Split(strings.TrimSpace(printed.String()), "\n") {
 		slog.InfoContext(ctx, line, attr.Notice("note"))
 	}
@@ -1613,7 +1613,7 @@ func jobReap(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		// An ended job that filed nothing still owns its checkout, and its waiter is the one
 		// caller left to remove it.
-		return errors.Join(exit.Usagef("magus job reap: %s", err), endWorktrees(ctx, os.Stdout, store))
+		return errors.Join(exit.Usagef("magus job reap: %s", err), endNamedWorktrees(ctx, os.Stdout, store, writtenInCheckout, pos[0]))
 	}
 	if rows, err := store.List(ctx, jobtypes.IncludingEnded()); err == nil {
 		status.Entries = jobs.Entries(rows, status.Job)
@@ -1635,7 +1635,7 @@ func jobReap(ctx context.Context, root string, args []string) error {
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
 		err = emitFormatted(opts, status)
 	}
-	err = errors.Join(err, endWorktrees(ctx, told, store))
+	err = errors.Join(err, endNamedWorktrees(ctx, told, store, writtenInCheckout, status.Job))
 	if err != nil || status.Verified {
 		return err
 	}
@@ -2229,7 +2229,7 @@ func jobPrune(ctx context.Context, root string, args []string) error {
 		return emitNames(os.Stdout, endedIDs)
 	case outputText:
 		jobs.PrintPruned(os.Stdout, ended, globalCfg.DryRun)
-		return endWorktrees(ctx, os.Stdout, store, endedIDs...)
+		return endWorktrees(ctx, os.Stdout, store, writtenInCheckout)
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
 	}
 	if ended == nil {
@@ -2384,7 +2384,7 @@ var diskProbe = jobs.Disk{
 func writtenInCheckout(ctx context.Context, checkout string, paths []string) ([]string, error) {
 	ws, err := magus.Inspect(ctx, checkout, append(cliOptions(), workspace.WithLoadedConfig(globalCfg), magus.WithVersion(version))...)
 	if err != nil {
-		return nil, jobs.UnloadableMagusfile(err)
+		return nil, fmt.Errorf("%w; `git worktree remove --force %s` removes it by hand once its work is held elsewhere", jobs.UnloadableMagusfile(err), checkout)
 	}
 	files, err := ws.ClassifyFiles(ctx, paths)
 	if err != nil {
@@ -2415,7 +2415,13 @@ func writtenInCheckout(ctx context.Context, checkout string, paths []string) ([]
 	return out, nil
 }
 
-// endWorktrees is [jobs.EndCheckouts] for every ended job.
-func endWorktrees(ctx context.Context, out io.Writer, store *jobs.Store, ended ...string) error {
-	return jobs.EndCheckouts(ctx, out, store, writtenInCheckout, globalCfg.DryRun, false, ended...)
+// endWorktrees is [jobs.EndCheckouts] for every ended job's checkout, each loaded as a
+// workspace. Only `job prune` calls it.
+func endWorktrees(ctx context.Context, out io.Writer, store *jobs.Store, written jobs.WrittenPaths) error {
+	return jobs.EndCheckouts(ctx, out, store, written, globalCfg.DryRun, false)
+}
+
+// endNamedWorktrees is [jobs.EndCheckouts] for the checkouts of the jobs in ids alone.
+func endNamedWorktrees(ctx context.Context, out io.Writer, store *jobs.Store, written jobs.WrittenPaths, ids ...string) error {
+	return jobs.EndCheckouts(ctx, out, store, written, globalCfg.DryRun, true, ids...)
 }
