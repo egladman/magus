@@ -18,9 +18,9 @@ import (
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
+	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/types"
 )
@@ -75,7 +75,7 @@ type Millis int64
 
 // History is the rolling store of per-project/per-target durations and scheduling constants.
 type History struct {
-	Version             revision.APIVersion       `json:"api_version"`
+	Version             revision.APIVersion         `json:"api_version"`
 	UpdatedAt           time.Time                   `json:"updated_at"`
 	Constants           Constants                   `json:"constants"`
 	Projects            map[string]map[string]Stats `json:"projects"`
@@ -861,11 +861,11 @@ type historyLine struct {
 // workspaceEntry is the History fields that are not per project, run or job.
 type workspaceEntry struct {
 	Version             revision.APIVersion `json:"api_version"`
-	UpdatedAt           time.Time             `json:"updated_at"`
-	Constants           Constants             `json:"constants"`
-	Setup               []int64               `json:"setup"`
-	Alpha               []int64               `json:"alpha"`
-	WorkspaceFallbackMs int64                 `json:"workspace_fallback_ms"`
+	UpdatedAt           time.Time           `json:"updated_at"`
+	Constants           Constants           `json:"constants"`
+	Setup               []int64             `json:"setup"`
+	Alpha               []int64             `json:"alpha"`
+	WorkspaceFallbackMs int64               `json:"workspace_fallback_ms"`
 	// Numeric is the version member of a history written before api_version; only
 	// fold reads it, to set the file aside.
 	Numeric *int `json:"version,omitempty"`

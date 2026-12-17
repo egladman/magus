@@ -5,8 +5,8 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/clikit/command"
+	"github.com/egladman/magus/libs/pure/revision"
 )
 
 type SettingSuite struct{ suite.Suite }

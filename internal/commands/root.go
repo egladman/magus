@@ -3,8 +3,8 @@ package commands
 import (
 	"slices"
 
-	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/clikit/command"
+	"github.com/egladman/magus/libs/pure/revision"
 )
 
 // Root is magus's command tree as a Command record: the program, its global

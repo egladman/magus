@@ -16,10 +16,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/codec"
 	"github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
+	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/safetyscissors/internal/apigroup"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -83,11 +83,11 @@ const (
 // parse error.
 type Record struct {
 	V          revision.APIVersion `json:"v"`
-	Invocation string                `json:"invocation"`
-	Seq        uint64                `json:"seq"` // monotonic within an invocation, from 1
-	Kind       string                `json:"kind"`
-	Ts         int64                 `json:"ts"` // unix milliseconds
-	Payload    json.RawMessage       `json:"payload,omitzero"`
+	Invocation string              `json:"invocation"`
+	Seq        uint64              `json:"seq"` // monotonic within an invocation, from 1
+	Kind       string              `json:"kind"`
+	Ts         int64               `json:"ts"` // unix milliseconds
+	Payload    json.RawMessage     `json:"payload,omitzero"`
 }
 
 // InvocationStart is the payload of the first fact an invocation writes: who is running,

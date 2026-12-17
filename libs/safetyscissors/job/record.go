@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/safetyscissors/job/internal/gen/schema"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 )
@@ -21,7 +21,7 @@ import (
 // status, is what a newer writer stored, carried back out unchanged.
 type jobRecord struct {
 	revision.TypeMeta
-	Metadata revision.Metadata        `json:"metadata"`
+	Metadata revision.Metadata          `json:"metadata"`
 	Spec     jobSpec                    `json:"spec"`
 	Status   jobStatus                  `json:"status"`
 	Unknown  map[string]json.RawMessage `json:"-" codec:"unknown"`
@@ -56,7 +56,7 @@ type jobSpec struct {
 // jobStatus is what the store computes; its conditions are the row's lifecycle (see
 // [lifecycleConditions]).
 type jobStatus struct {
-	Conditions            []revision.Condition       `json:"conditions,omitempty"`
+	Conditions            []revision.Condition         `json:"conditions,omitempty"`
 	ModelTier             *modelTierRecord             `json:"model_tier,omitzero"`
 	ReworkRounds          int                          `json:"rework_rounds,omitzero"`
 	Widenings             int                          `json:"widenings,omitzero"`

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/egladman/magus/libs/pure/revision"
 	codecjson "github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"

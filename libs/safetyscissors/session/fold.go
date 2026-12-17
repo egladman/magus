@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
+	"github.com/egladman/magus/libs/pure/revision"
 )
 
 // foldCachePath is the file under a store that keeps one kind's records between reads.
@@ -30,10 +30,10 @@ func foldCachePath(dir, kind string) string {
 const foldCacheAPIVersion revision.APIVersion = "safetyscissors.fold-cache/v1alpha1"
 
 type foldCache struct {
-	APIVersion revision.APIVersion `json:"api_version"`
-	Schema     revision.APIVersion `json:"schema"`
-	Kind       string                `json:"kind"`
-	Files      map[string]foldEntry  `json:"files"`
+	APIVersion revision.APIVersion  `json:"api_version"`
+	Schema     revision.APIVersion  `json:"schema"`
+	Kind       string               `json:"kind"`
+	Files      map[string]foldEntry `json:"files"`
 }
 
 // foldEntry is one invocation file's contribution to a kind's fold, valid while the file

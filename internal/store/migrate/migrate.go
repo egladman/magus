@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
+	"github.com/egladman/magus/libs/pure/revision"
 )
 
 // versionMember is the header member that records a store's version: the api_version the

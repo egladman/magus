@@ -12,9 +12,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
+	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/safetyscissors/job/internal/gen/schema"
 )
 

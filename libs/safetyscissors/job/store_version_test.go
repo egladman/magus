@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/pure/revision"
 )
 
 type StoreVersionSuite struct {

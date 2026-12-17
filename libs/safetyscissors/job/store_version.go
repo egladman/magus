@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
+	"github.com/egladman/magus/libs/pure/revision"
 )
 
 // Migrate converts the store file at path from the store version found (its header's

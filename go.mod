@@ -10,12 +10,12 @@ require (
 	github.com/bmatcuk/doublestar/v4 v4.10.0
 	github.com/cbroglie/mustache v1.4.0
 	github.com/ebitengine/purego v0.10.2
-	github.com/egladman/magus/libs/pure v0.1.0
 	github.com/egladman/magus/libs/clikit v0.1.0
 	github.com/egladman/magus/libs/codec v0.1.0
 	github.com/egladman/magus/libs/diagnostics v0.2.0
 	github.com/egladman/magus/libs/embed v0.1.0
 	github.com/egladman/magus/libs/gopherbuzz v0.2.0
+	github.com/egladman/magus/libs/pure v0.1.0
 	github.com/egladman/magus/libs/safetyscissors v0.1.0
 	github.com/egladman/magus/libs/scipbuzz v0.1.0
 	github.com/egladman/magus/libs/secrets v0.1.0

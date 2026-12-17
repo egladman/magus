@@ -8,8 +8,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/clikit/command"
+	"github.com/egladman/magus/libs/pure/revision"
 )
 
 // FlagNames carries the long and optional short forms of a CLI flag.

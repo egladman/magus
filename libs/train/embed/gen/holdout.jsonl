@@ -38,7 +38,13 @@
 {"group":"dir:broker","path":"broker/units.go"}
 {"group":"dir:broker","path":"broker/units_test.go"}
 {"group":"dir:broker","path":"broker/wire.go"}
+{"group":"file:changes/unreleased/a-floating-comment-is-not-inside-a-body.md","path":"changes/unreleased/a-floating-comment-is-not-inside-a-body.md"}
 {"group":"file:changes/unreleased/a-fork-prunes-first.md","path":"changes/unreleased/a-fork-prunes-first.md"}
+{"group":"file:changes/unreleased/a-fragment-is-never-judged-as-a-file.md","path":"changes/unreleased/a-fragment-is-never-judged-as-a-file.md"}
+{"group":"file:changes/unreleased/a-load-failure-is-said-once.md","path":"changes/unreleased/a-load-failure-is-said-once.md"}
+{"group":"file:changes/unreleased/a-session-start-names-its-model.md","path":"changes/unreleased/a-session-start-names-its-model.md"}
+{"group":"file:changes/unreleased/a-splice-plan-keeps-the-workspace-loading.md","path":"changes/unreleased/a-splice-plan-keeps-the-workspace-loading.md"}
+{"group":"file:changes/unreleased/a-stopped-run-records-its-end.md","path":"changes/unreleased/a-stopped-run-records-its-end.md"}
 {"group":"file:changes/unreleased/a-worker-builds-at-its-product-path.md","path":"changes/unreleased/a-worker-builds-at-its-product-path.md"}
 {"group":"file:changes/unreleased/adr-slots.md","path":"changes/unreleased/adr-slots.md"}
 {"group":"file:changes/unreleased/advice-conformance-counts-only-names.md","path":"changes/unreleased/advice-conformance-counts-only-names.md"}
@@ -89,6 +95,7 @@
 {"group":"file:changes/unreleased/cache-keys-the-binary.md","path":"changes/unreleased/cache-keys-the-binary.md"}
 {"group":"file:changes/unreleased/cache-skips-sibling-outputs.md","path":"changes/unreleased/cache-skips-sibling-outputs.md"}
 {"group":"file:changes/unreleased/cached-module-exports.md","path":"changes/unreleased/cached-module-exports.md"}
+{"group":"file:changes/unreleased/cancelled-is-never-green.md","path":"changes/unreleased/cancelled-is-never-green.md"}
 {"group":"file:changes/unreleased/change-risk-base-from-main-ci.md","path":"changes/unreleased/change-risk-base-from-main-ci.md"}
 {"group":"file:changes/unreleased/change-risk-errors.md","path":"changes/unreleased/change-risk-errors.md"}
 {"group":"file:changes/unreleased/change-risk-keeps-covered-lines.md","path":"changes/unreleased/change-risk-keeps-covered-lines.md"}
@@ -238,6 +245,7 @@
 {"group":"file:changes/unreleased/lease-commits-in-another-repo.md","path":"changes/unreleased/lease-commits-in-another-repo.md"}
 {"group":"file:changes/unreleased/lease-row-one-resolver.md","path":"changes/unreleased/lease-row-one-resolver.md"}
 {"group":"file:changes/unreleased/leased-merge-graded-by-lease.md","path":"changes/unreleased/leased-merge-graded-by-lease.md"}
+{"group":"file:changes/unreleased/libs-pure-holds-declarations.md","path":"changes/unreleased/libs-pure-holds-declarations.md"}
 {"group":"file:changes/unreleased/libs-xdg.md","path":"changes/unreleased/libs-xdg.md"}
 {"group":"file:changes/unreleased/lifecycle-provider-console.md","path":"changes/unreleased/lifecycle-provider-console.md"}
 {"group":"file:changes/unreleased/lint-goal-grades-what-the-row-changed.md","path":"changes/unreleased/lint-goal-grades-what-the-row-changed.md"}
@@ -1126,6 +1134,8 @@
 {"group":"dir:internal/edit","path":"internal/edit/prune_test.go"}
 {"group":"dir:internal/edit","path":"internal/edit/rename.go"}
 {"group":"dir:internal/edit","path":"internal/edit/rename_test.go"}
+{"group":"dir:internal/edit","path":"internal/edit/workspace_load.go"}
+{"group":"dir:internal/edit","path":"internal/edit/workspace_load_test.go"}
 {"group":"dir:internal/embedtable","path":"internal/embedtable/embedtable.go"}
 {"group":"dir:internal/embedtable","path":"internal/embedtable/embedtable_test.go"}
 {"group":"dir:internal/file/record","path":"internal/file/record/record.go"}
@@ -2121,8 +2131,6 @@
 {"group":"dir:libs/spell/examples/docker","path":"libs/spell/examples/docker/docker-build.buzz"}
 {"group":"dir:libs/spell/examples/docker","path":"libs/spell/examples/docker/docker-buildx.buzz"}
 {"group":"dir:libs/spell/examples/docker","path":"libs/spell/examples/docker/hadolint.buzz"}
-{"group":"dir:libs/spell/harness/opencode","path":"libs/spell/harness/opencode/probe.ts"}
-{"group":"dir:libs/spell/harness/opencode","path":"libs/spell/harness/opencode/spell.buzz"}
 {"group":"dir:libs/spell/json","path":"libs/spell/json/spell.go"}
 {"group":"dir:libs/spell/json","path":"libs/spell/json/spell_test.buzz"}
 {"group":"dir:libs/spell/onepassword","path":"libs/spell/onepassword/spell.buzz"}

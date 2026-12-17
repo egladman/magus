@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/egladman/magus/libs/pure/revision"
 	codecjson "github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/stretchr/testify/suite"
 )
 

@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"fmt"
 
-	"github.com/egladman/magus/libs/pure/revision"
 	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/pure/revision"
 )
 
 // Event is one fact about a workspace, addressed to a program: the record an editor
@@ -151,10 +151,10 @@ func (Output) EventType() EventType { return TargetOutput }
 // splice the body beside it rather than hand-write JSON.
 type streamHead struct {
 	APIVersion revision.APIVersion `json:"api_version"`
-	Type       EventType             `json:"type"`
-	Ts         int64                 `json:"ts"`
-	Workspace  string                `json:"workspace"`
-	Inv        string                `json:"inv,omitempty"`
+	Type       EventType           `json:"type"`
+	Ts         int64               `json:"ts"`
+	Workspace  string              `json:"workspace"`
+	Inv        string              `json:"inv,omitempty"`
 }
 
 // MarshalJSON encodes the event as one flat JSON object: the envelope fields followed by
