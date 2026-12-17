@@ -2,14 +2,18 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/internal/config"
+	"github.com/egladman/magus/libs/codec/json"
+	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
@@ -64,6 +68,49 @@ func TestDescribeWorkspacesOutput_MultiDeclared(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, out, 2)
 	assert.NotEqual(t, out[1].Root, out[0].Root, "expected two distinct workspace roots")
+}
+
+type describeJobRecordSuite struct {
+	suite.Suite
+}
+
+func TestDescribeJobRecord(t *testing.T) { suite.Run(t, new(describeJobRecordSuite)) }
+
+// A record that was never forked prints as a live job reads, its long write list cut. The
+// job store stays as it was.
+func (s *describeJobRecordSuite) TestALongRecordPrintsLikeAJob() {
+	t := s.T()
+	t.Cleanup(snapshotGlobals())
+	w := testkit.NewWorkspace(t)
+	w.Write("magus.yaml", "")
+	paths := make([]string, 480)
+	for i := range paths {
+		paths[i] = fmt.Sprintf("pkg/f%03d.go", i)
+	}
+	instructions := "First paragraph of the brief.\n\nSecond, with \"quotes\", kept whole."
+	record, err := json.Marshal(map[string]any{
+		"api_version": "safetyscissors.job/v1alpha1", "id": "rec/long",
+		"agent": map[string]any{"instructions": instructions},
+		"paths": map[string]any{"write": paths},
+		"check": map[string]any{"target": "test", "project": "."},
+	})
+	s.Require().NoError(err)
+
+	var out string
+	withStdin(t, string(record), func() {
+		out = captureStdout(t, func() { s.Require().NoError(describeJob(t.Context(), w.Root(), []string{"--stdin"})) })
+	})
+	s.Contains(out, "job: rec/long\n")
+	s.Contains(out, "\ninstructions\n"+instructions+"\n")
+	s.Contains(out, "  pkg/f004.go\n  475 more not shown\n  next: ")
+	s.NotContains(out, "pkg/f005.go")
+	s.Contains(out, "\npostconditions\n")
+
+	store, err := openJobs(t.Context(), w.Root(), jobOpen{})
+	s.Require().NoError(err)
+	rows, err := store.List(t.Context(), jobtypes.IncludingEnded())
+	s.Require().NoError(err)
+	s.Empty(rows, "describing a record writes no job")
 }
 
 // TestDescribeAlias pins that singular and plural resolve to the same canonical

@@ -110,6 +110,33 @@ func describeCommand(ctx context.Context, root string, args []string) error {
 	}
 }
 
+// describeJobRecord is `magus describe job --stdin`. It prints a job record that was never
+// forked as a live job's terms read. The problems a fork would refuse follow, in the fork
+// dry run's wording. It writes no job state.
+func describeJobRecord(in io.Reader, out io.Writer) error {
+	terms, problems, err := jobs.RecordTerms(in)
+	if err != nil {
+		return exit.Usagef("magus describe job --stdin: %s (`%s` prints the schema it must satisfy)", err, hint.JobFork.With("--schema"))
+	}
+	opts, err := outputOptionsOrDefault()
+	if err != nil {
+		return err
+	}
+	switch opts.Format {
+	case outputName:
+		return emitNames(out, []string{terms.Lease.ID})
+	case outputText:
+		fmt.Fprint(out, terms.String())
+		if len(problems) > 0 {
+			fmt.Fprintln(out)
+			jobs.RenderValidation(out, types.JobValidation{Problems: problems}, false)
+		}
+		return nil
+	case outputJSON, outputJSONL, outputTemplate, outputYAML:
+	}
+	return emitFormatted(opts, jobs.RecordOutput{Terms: terms, Problems: problems})
+}
+
 func describeUnknownNounUsage() {
 	fmt.Fprintln(os.Stderr, "")
 	describeUsage()

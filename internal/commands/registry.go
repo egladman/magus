@@ -112,7 +112,10 @@ It also grades where each declared postcondition stands against the evidence mag
 right now, which is still a READ: it records nothing, so asking never advances a
 job and never blocks the holder still working on it. It is the same grading
 ` + "`magus job reap`" + ` does, so the two cannot disagree.`,
-			Usage: "magus describe job <job> [flags]",
+			Usage: "magus describe job <job|--stdin> [flags]",
+			Flags: []command.Flag{
+				{Name: "stdin", Kind: command.Bool, Default: false, Doc: "Read one job record that was never forked from stdin, as job fork --stdin reads it, and print it as a job; it writes no job state"},
+			},
 		},
 		{
 			Name:   "target",

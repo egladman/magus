@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
@@ -377,4 +378,48 @@ func (s *termsTestScopeSuite) TestJSONCarriesTestScope() {
 	b, err := json.Marshal(NewTerms(briefRow(), s.facts()))
 	s.Require().NoError(err)
 	s.Contains(string(b), `"test_scope":[{"project":".","spell":"go","op":"go::go-test","files":["pkg/a/x.go"],"operands":["./pkg/a"]}`)
+}
+
+type termsPathsSuite struct {
+	suite.Suite
+}
+
+func TestTermsPaths(t *testing.T) { suite.Run(t, new(termsPathsSuite)) }
+
+func (s *termsPathsSuite) paths(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = fmt.Sprintf("p%02d.go", i)
+	}
+	return out
+}
+
+func (s *termsPathsSuite) TestTwelvePathsPrintWhole() {
+	row := briefRow()
+	row.Paths.Write = s.paths(12)
+	brief := NewTerms(row, TermsFacts{}).String()
+	s.Contains(brief, "  p11.go\n")
+	s.NotContains(brief, "more not shown")
+}
+
+func (s *termsPathsSuite) TestALongerListPrintsFiveACountAndTheCommandForTheRest() {
+	row := briefRow()
+	row.Paths.Write, row.Paths.Deny = s.paths(13), s.paths(20)
+	brief := NewTerms(row, TermsFacts{}).String()
+	s.Contains(brief, "\nwrite paths\n  p00.go\n  p01.go\n  p02.go\n  p03.go\n  p04.go\n  8 more not shown\n  next: "+
+		hint.DescribeJob.With(row.ID, "-o", "json")+"\n")
+	s.Contains(brief, "\ndeny paths\n  p00.go\n  p01.go\n  p02.go\n  p03.go\n  p04.go\n  15 more not shown\n")
+}
+
+func (s *termsPathsSuite) TestARecordListsItsPostconditionsAndWhatAForkWouldRefuse() {
+	terms, problems, err := RecordTerms(strings.NewReader(`{"api_version": "safetyscissors.job/v1alpha1", "id": "rec/one",
+		"agent": {"instructions": "do it"}, "paths": {"write": ["a.go"]},
+		"postconditions": [{"id": "gone", "kind": "symbol", "expect": "absent", "symbols": ["Old"]}]}`))
+	s.Require().NoError(err)
+	brief := terms.String()
+	s.Contains(brief, "\npostconditions\n")
+	s.Contains(brief, "gone: symbol absent: Old")
+	s.Require().Len(problems, 1, "the agent section names no worker type")
+	s.Equal(types.JobRecordInvalid, problems[0].Code)
+	s.Equal("agent", problems[0].Field)
 }

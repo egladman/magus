@@ -463,9 +463,12 @@ func lsJobs(root string, args []string) error {
 // holds now. It prints no procedure: taking the job is `magus job exec`'s work to DO,
 // not a paragraph for somebody to follow by hand.
 func describeJob(ctx context.Context, root string, args []string) error {
+	var spec *cliflags.DescribeJobFlags
 	pos, err := commandParse("describe job", args, func(fs *flag.FlagSet) {
+		spec = cliflags.BindDescribeJob(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "Usage: magus describe job <job> [flags]")
+			fmt.Fprintln(os.Stderr, "       magus describe job --stdin < job.json")
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Print one job's terms: its criteria, write paths, check and dependencies, the paths this")
 			fmt.Fprintln(os.Stderr, "workspace puts out of reach, the graph's blast radius for each write path, and where each")
@@ -477,6 +480,10 @@ func describeJob(ctx context.Context, root string, args []string) error {
 			fmt.Fprintf(os.Stderr, "holder still working on it. It is the same grading `%s` does, so the\n", hint.JobReap)
 			fmt.Fprintln(os.Stderr, "two cannot disagree.")
 			fmt.Fprintln(os.Stderr, "")
+			fmt.Fprintln(os.Stderr, "--stdin reads a job record that was never forked, as `job fork --stdin` reads it,")
+			fmt.Fprintln(os.Stderr, "and prints it the same way, then the problems a fork would refuse it for. It writes")
+			fmt.Fprintln(os.Stderr, "no job state.")
+			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Example:")
 			fmt.Fprintln(os.Stderr, "  magus describe job refactor/pricing")
 			fmt.Fprintln(os.Stderr, "")
@@ -486,6 +493,12 @@ func describeJob(ctx context.Context, root string, args []string) error {
 	})
 	if err != nil {
 		return err
+	}
+	if spec.Stdin {
+		if len(pos) > 0 {
+			return exit.Usagef("magus describe job: --stdin reads the job from the record, so %q is one job too many", pos[0])
+		}
+		return describeJobRecord(os.Stdin, os.Stdout)
 	}
 	if len(pos) != 1 {
 		return exit.Usagef("magus describe job: requires exactly one job")
