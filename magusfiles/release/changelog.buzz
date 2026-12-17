@@ -89,9 +89,9 @@ export fun parse(path: str, text: str) > result\Result::<Fragment> {
 // lint returns one "<path>: <problems>" line per malformed fragment among paths, empty
 // when all of them parse. Paths that are not fragments are skipped, so a caller may pass any
 // list.
-export fun lint(paths: [str]) > [str] {
+export fun lint(paths: [str], dir: str = "changes/unreleased/") > [str] {
     final found = mut [<str>];
-    foreach (path in fragments(paths)) {
+    foreach (path in inDirectory(paths, dir)) {
         if (!(fs\exists(path) catch false)) { continue; }
         final text = fs\readFile(path) catch "\u{0}";
         if (text == "\u{0}") {
@@ -122,7 +122,7 @@ export fun read(dir: str) > [Fragment] !> str {
             errs.append("{path}: not a fragment; {dir} holds only <name>.md files");
             continue;
         }
-        final these = lint([path]);
+        final these = lint([path], dir: dir);
         if (these.len() > 0) {
             errs.append(these[0]);
             continue;
@@ -413,9 +413,15 @@ export fun ships(path: str) > bool {
 // changed against the merge base, so a branch behind main finds exactly its own; an
 // edited fragment counts, as a reworded entry always has.
 export fun fragments(changed: [str]) > [str] {
+    return inDirectory(changed, FRAGMENT_DIR);
+}
+
+// inDirectory is fragments against the directory given. A parameter default that names a
+// module constant does not load in the magusfile's import, so lint passes its dir here.
+fun inDirectory(changed: [str], dir: str) > [str] {
     var found = mut [<str>];
     foreach (path in changed) {
-        if (path.startsWith(FRAGMENT_DIR) and path.endsWith(".md")) { found.append(path); }
+        if (path.startsWith(dir) and path.endsWith(".md")) { found.append(path); }
     }
     return found;
 }
@@ -567,35 +573,46 @@ test "parse keeps the group and the entry as written" {
 }
 
 test "lint names every malformed fragment, and passes good ones and skips non-fragments" {
-    final good = FRAGMENT_DIR + ".lint-good.md";
-    final bad = FRAGMENT_DIR + ".lint-bad.md";
-    fs\writeFile(good, content: "### Security\n\n- **Patched.**\n") catch void;
-    fs\writeFile(bad, content: "### Added\n\n- no headline\n") catch void;
-    final got = lint([good, bad, "magusfile.buzz", FRAGMENT_DIR + ".lint-gone.md"]);
-    fs\remove(good) catch void;
-    fs\remove(bad) catch void;
+    final dir = fs\tempDir("fragments");
+    final good = fs\join(dir, name: "lint-good.md");
+    final bad = fs\join(dir, name: "lint-bad.md");
+    fs\writeFile(good, content: "### Security\n\n- **Patched.**\n");
+    fs\writeFile(bad, content: "### Added\n\n- no headline\n");
+    final got = lint([good, bad, "magusfile.buzz", fs\join(dir, name: "lint-gone.md")], dir: dir);
+    fs\removeAll(dir);
     std\assert(got.len() == 1 and got[0] == bad + ": line 3: an entry opens with a **bold headline**; line 3: an entry ends with a period",
         message: "{got}");
 }
 
+test "lint reads only the fragment directory it is given" {
+    final dir = fs\tempDir("fragments");
+    final name = "lint-scope.md";
+    final inside = fs\join(dir, name: name);
+    fs\writeFile(inside, content: "### Added\n\n- no headline\n");
+    final got = lint([inside, FRAGMENT_DIR + name], dir: dir);
+    fs\removeAll(dir);
+    std\assert(got.len() == 1 and got[0].startsWith(inside + ": "), message: "{got}");
+}
+
 test "lint refuses an over-cap fragment, and skips a path that is not a present fragment" {
-    final over = FRAGMENT_DIR + ".lint-over.md";
-    fs\writeFile(over, content: "### Added\n\n- **Probe.** " + "word ".repeat(WORD_CAP) + "end.\n") catch void;
-    final got = lint([over, "internal/cache/key.go", FRAGMENT_DIR + ".lint-gone.md"]);
-    fs\remove(over) catch void;
+    final dir = fs\tempDir("fragments");
+    final over = fs\join(dir, name: "lint-over.md");
+    fs\writeFile(over, content: "### Added\n\n- **Probe.** " + "word ".repeat(WORD_CAP) + "end.\n");
+    final got = lint([over, "internal/cache/key.go", fs\join(dir, name: "lint-gone.md")], dir: dir);
+    fs\removeAll(dir);
     std\assert(got.len() == 1 and got[0].indexOf("the cap is {WORD_CAP}") != null, message: "{got}");
 }
 
 test "read skips dotfiles, reports every bad file, and orders by name" {
     std\assert((read("changes/testdata/absent") catch [<Fragment>]).len() == 0, message: "a missing dir holds none");
-    final dir = fs\tempDir("fragments") catch "";
-    fs\writeFile(fs\join(dir, name: ".DS_Store"), content: "binary") catch void;
-    fs\writeFile(fs\join(dir, name: "b.md"), content: "### Added\n\n- **Second.**\n") catch void;
-    fs\writeFile(fs\join(dir, name: "a.md"), content: "### Added\n\n- **First.**\n") catch void;
+    final dir = fs\tempDir("fragments");
+    fs\writeFile(fs\join(dir, name: ".DS_Store"), content: "binary");
+    fs\writeFile(fs\join(dir, name: "b.md"), content: "### Added\n\n- **Second.**\n");
+    fs\writeFile(fs\join(dir, name: "a.md"), content: "### Added\n\n- **First.**\n");
     final good = read(dir) catch [<Fragment>];
     std\assert(good.len() == 2 and good[0].entry == "- **First.**", message: "{good.len()}");
-    fs\writeFile(fs\join(dir, name: "bad.md"), content: "### Fix\n\n- **Typo.**\n") catch void;
-    fs\writeFile(fs\join(dir, name: "notes.txt"), content: "### Added\n\n- **Wrong extension.**\n") catch void;
+    fs\writeFile(fs\join(dir, name: "bad.md"), content: "### Fix\n\n- **Typo.**\n");
+    fs\writeFile(fs\join(dir, name: "notes.txt"), content: "### Added\n\n- **Wrong extension.**\n");
     var err = "";
     try {
         _ = read(dir);
@@ -604,7 +621,7 @@ test "read skips dotfiles, reports every bad file, and orders by name" {
     }
     std\assert(err.indexOf("bad.md: line 1: \"Fix\" is not a Keep a Changelog section") != null, message: err);
     std\assert(err.indexOf("notes.txt: not a fragment") != null, message: err);
-    fs\removeAll(dir) catch void;
+    fs\removeAll(dir);
 }
 
 test "render groups entries in Keep a Changelog order under the page's template" {
