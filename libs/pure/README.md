@@ -1,9 +1,22 @@
 # pure
 
-Use this module when a package declares data and pure functions over it. A member
-imports no OS package and assigns no package-level state after init. Only a
-person adds a member; the name is the rule.
+`pure` holds what magus declares once. Other code is generated from these
+declarations or built on them: mirrors in other languages, wire formats, and the
+records each store writes.
 
-Members:
+## What belongs here
+
+- The one declaration of a shape, such as a record's header or a closed set's members.
+- An encoder for those shapes.
+
+## What does not
+
+- Code that reads files, the network or the environment.
+- State that changes after the program starts.
+- A second copy of a shape declared elsewhere.
+
+Only a person adds a package.
+
+## Packages
 
 - [revision](revision/) tells a reader which version of a record it received.
