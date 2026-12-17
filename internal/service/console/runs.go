@@ -173,7 +173,7 @@ func resultState(status journal.Status) daemon.TargetRunState {
 		return daemon.TargetRunCached
 	case journal.StatusPermitted:
 		return daemon.TargetRunPermitted
-	case journal.StatusFail:
+	case journal.StatusFail, journal.StatusCancelled:
 		return daemon.TargetRunFailed
 	}
 	return ""

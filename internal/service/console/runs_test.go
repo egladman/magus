@@ -152,6 +152,7 @@ func TestResultState(t *testing.T) {
 	require.Equal(t, daemon.TargetRunCached, resultState(journal.StatusCached))
 	require.Equal(t, daemon.TargetRunPermitted, resultState(journal.StatusPermitted))
 	require.Equal(t, daemon.TargetRunFailed, resultState(journal.StatusFail))
+	require.Equal(t, daemon.TargetRunFailed, resultState(journal.StatusCancelled))
 	require.Equal(t, daemon.TargetRunState(""), resultState("some-future-status"))
 }
 

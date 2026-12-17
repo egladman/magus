@@ -121,9 +121,10 @@ func TestEnumMappingsExhaustive(t *testing.T) {
 	}
 
 	statuses := map[journal.Status]viewerv1.Status{
-		journal.StatusPass:   viewerv1.Status_STATUS_PASS,
-		journal.StatusFail:   viewerv1.Status_STATUS_FAIL,
-		journal.StatusCached: viewerv1.Status_STATUS_CACHED,
+		journal.StatusPass:      viewerv1.Status_STATUS_PASS,
+		journal.StatusFail:      viewerv1.Status_STATUS_FAIL,
+		journal.StatusCached:    viewerv1.Status_STATUS_CACHED,
+		journal.StatusCancelled: viewerv1.Status_STATUS_FAIL,
 
 		journal.StatusPermitted: viewerv1.Status_STATUS_PERMITTED,
 		"bogus":                 viewerv1.Status_STATUS_UNSPECIFIED,
