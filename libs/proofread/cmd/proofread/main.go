@@ -59,6 +59,8 @@ type finding struct {
 	Replacements []string `json:"replacements,omitempty"`
 	// Protected are the specifics Match holds that a fix should keep.
 	Protected []proofread.Protected `json:"protected,omitempty"`
+	Words     int                   `json:"words,omitempty"`
+	Lines     int                   `json:"lines,omitempty"`
 }
 
 func main() {
@@ -654,8 +656,24 @@ func toFinding(node, source string, kind proofread.Kind, f proofread.Finding) fi
 		Node: node, Source: source, Kind: string(kind), Rule: string(f.Rule), Code: string(f.Code),
 		Decision: f.Decision.String(), Message: f.Message, Match: f.Match, URL: f.URL, Weight: f.Weight, WeightSet: f.WeightSet,
 		Line: f.Line, Column: f.Column, EndLine: f.EndLine, EndColumn: f.EndColumn, Replacements: f.Replacements,
-		Protected: f.Protected,
+		Protected: f.Protected, Words: sizeWords(f.Size), Lines: sizeLines(f.Size),
 	}
+}
+
+func sizeWords(s *proofread.Size) int {
+	if s == nil {
+		return 0
+	}
+
+	return s.Words
+}
+
+func sizeLines(s *proofread.Size) int {
+	if s == nil {
+		return 0
+	}
+
+	return s.Lines
 }
 
 func judgeSymbols(stdin io.Reader, opts []proofread.Option) ([]finding, error) {

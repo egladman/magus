@@ -84,6 +84,15 @@ func TestCodeCommentBudgetCountsProseLinesOnly(t *testing.T) {
 	assertRules(t, judgeGo(spaced))
 }
 
+func TestCodeCommentBudgetFindingCarriesItsSize(t *testing.T) {
+	found := judgeGo(inBody("one two.", "three.", "four.", "five six seven."))
+	assertRules(t, found, RuleCodeCommentBudget)
+
+	if want := (Size{Words: 7, Lines: 4}); found[0].Size == nil || *found[0].Size != want {
+		t.Errorf("size = %+v, want %+v", found[0].Size, want)
+	}
+}
+
 func TestCodeCommentBudgetCountsWords(t *testing.T) {
 	long := strings.Repeat("word ", 12) + "end."
 	assertRules(t, judgeGo("package p\n\nfunc f() {\n\tx() // "+long+"\n}\n"), RuleCodeCommentBudget)
