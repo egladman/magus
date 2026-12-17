@@ -211,6 +211,15 @@ func (s *BuzzMeasureSuite) TestAFastForwardOnlyMergeOrPullPasses() {
 	}
 }
 
+// A stale-index refusal names `graph build` as its fix, so refusing it here sent the
+// reader to a route that does not work.
+func (s *BuzzMeasureSuite) TestAGraphBuildWritesOnlyMagusState() {
+	for _, line := range []string{"./magus graph build", "magus graph build --no-sessions", "./magus session dispose req1"} {
+		s.Empty(directAuthoringCommand(line, DialectBash, s.at, s.root), line)
+	}
+	s.Contains(directAuthoringCommand("./magus clean .", DialectBash, s.at, s.root), fmt.Sprintf("[%s]", types.AuthoringSpawnUnclassified))
+}
+
 func (s *BuzzMeasureSuite) TestSettingAVariablePasses() {
 	s.Empty(directAuthoringCommand("export BAGGAGE=magus.lease=x && ./magus run test .", DialectBash, s.at, s.root))
 }
