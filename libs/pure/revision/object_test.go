@@ -19,7 +19,7 @@ type ObjectSuite struct{ suite.Suite }
 func TestObjectSuite(t *testing.T) { suite.Run(t, new(ObjectSuite)) }
 
 func (s *ObjectSuite) TestSpecHeaderNamesSpecType() {
-	s.Equal(TypeMeta{APIVersion: "example.widget/v1alpha1", Kind: "Widget"}, SpecHeader[widgetSpec]())
+	s.Equal(Header{APIVersion: "example.widget/v1alpha1", Kind: "Widget"}, SpecHeader[widgetSpec]())
 }
 
 func (s *ObjectSuite) TestNewObjectStampsHeader() {
@@ -36,12 +36,12 @@ func (s *ObjectSuite) TestMarshalUsesSnakeCaseKeys() {
 }
 
 func (s *ObjectSuite) TestARefusalOfAnotherKindIsNotNewer() {
-	var err error = &RefusedError{Want: SpecHeader[widgetSpec](), Got: TypeMeta{APIVersion: "example.widget/v1alpha1", Kind: "Gadget"}}
+	var err error = &RefusedError{Want: SpecHeader[widgetSpec](), Got: Header{APIVersion: "example.widget/v1alpha1", Kind: "Gadget"}}
 	s.NotErrorIs(err, ErrNewer)
 }
 
 func (s *ObjectSuite) TestARefusalOfANewerVersionIsNewer() {
-	var err error = &RefusedError{Want: SpecHeader[widgetSpec](), Got: TypeMeta{APIVersion: "example.widget/v1", Kind: "Widget"}}
+	var err error = &RefusedError{Want: SpecHeader[widgetSpec](), Got: Header{APIVersion: "example.widget/v1", Kind: "Widget"}}
 	s.ErrorIs(err, ErrNewer)
 }
 
@@ -78,10 +78,10 @@ func (s *ObjectSuite) TestWithRequiresLeavesReceiverMap() {
 
 func (s *ObjectSuite) TestEmbeddedTypeMetaStaysTopLevel() {
 	type record struct {
-		TypeMeta
+		Header
 		Status string `json:"status"`
 	}
-	data, err := json.Marshal(record{TypeMeta: TypeMeta{APIVersion: "example.widget/v1alpha1", Kind: "Widget"}, Status: "ok"})
+	data, err := json.Marshal(record{TypeMeta: Header{APIVersion: "example.widget/v1alpha1", Kind: "Widget"}, Status: "ok"})
 	s.Require().NoError(err)
 	s.JSONEq(`{"api_version":"example.widget/v1alpha1","kind":"Widget","status":"ok"}`, string(data))
 }

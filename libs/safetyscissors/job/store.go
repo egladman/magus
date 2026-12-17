@@ -191,7 +191,7 @@ func (s *Store) refuseDocument() error {
 // is the store version [WithMigrations] names, and its requires annotation refuses the
 // file to a reader lacking a feature it names.
 type Rows struct {
-	revision.TypeMeta
+	revision.Header
 	Metadata revision.Metadata `json:"metadata,omitzero"`
 	// Retained is when the last retention pass ran, in unix seconds; see [WithRetention].
 	Retained int64 `json:"retained"`

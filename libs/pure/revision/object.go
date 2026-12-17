@@ -13,7 +13,7 @@ type Kind string
 // `api_version` and `kind` in snake_case.
 // A reader that finds any other pair than its own refuses the record.
 // A record embeds it, so the pair stays top-level.
-type TypeMeta struct {
+type Header struct {
 	APIVersion APIVersion `json:"api_version" yaml:"api_version" buzz:"apiVersion"`
 	Kind       Kind       `json:"kind" yaml:"kind" buzz:"kind"`
 }
@@ -28,9 +28,9 @@ type Versioned interface {
 
 // SpecHeader returns the TypeMeta S stamps and accepts. S must not be a
 // pointer type.
-func SpecHeader[S Versioned]() TypeMeta {
+func SpecHeader[S Versioned]() Header {
 	var spec S
-	return TypeMeta{APIVersion: spec.APIVersion(), Kind: spec.Kind()}
+	return Header{APIVersion: spec.APIVersion(), Kind: spec.Kind()}
 }
 
 // Feature names a capability a reader must implement to act on a record.
@@ -98,7 +98,7 @@ func (m Metadata) Unmet(group string, known []Feature) []Feature {
 // Object is a record: the TypeMeta S names, metadata and the spec. It has no
 // MarshalJSON; NewObject stamps APIVersion and Kind.
 type Object[S Versioned] struct {
-	TypeMeta `yaml:",inline"`
+	Header `yaml:",inline"`
 	Metadata Metadata `json:"metadata" yaml:"metadata" buzz:"metadata"`
 	Spec     S        `json:"spec" yaml:"spec" buzz:"spec"`
 }
@@ -111,7 +111,7 @@ func NewObject[S Versioned](metadata Metadata, spec S) Object[S] {
 // RefusedError is a reader's refusal of a record whose header is not the
 // one it reads. Callers wrap it with what the record was and what to do.
 type RefusedError struct {
-	Want, Got TypeMeta
+	Want, Got Header
 }
 
 func (e *RefusedError) Error() string {
@@ -134,7 +134,7 @@ func (e *RefusedError) newer() bool {
 	return e.Got.APIVersion.Group() == e.Want.APIVersion.Group() && e.Got.APIVersion.Compare(e.Want.APIVersion) > 0
 }
 
-func describe(h TypeMeta) string {
+func describe(h Header) string {
 	if h.Kind == "" {
 		return string(h.APIVersion)
 	}

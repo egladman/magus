@@ -315,12 +315,12 @@ func (s *Store) appendGrades(ctx context.Context, entries ...gradesEntry) error 
 	return s.wrap(log.Update(ctx, func([]gradesEntry) []gradesEntry { return entries }))
 }
 
-func runType() revision.TypeMeta {
-	return revision.TypeMeta{APIVersion: APIVersion, Kind: "Run"}
+func runType() revision.Header {
+	return revision.Header{APIVersion: APIVersion, Kind: "Run"}
 }
 
-func gradeType() revision.TypeMeta {
-	return revision.TypeMeta{APIVersion: APIVersion, Kind: "Grade"}
+func gradeType() revision.Header {
+	return revision.Header{APIVersion: APIVersion, Kind: "Grade"}
 }
 
 // gradesEntry is one line of grades.jsonl: a run or a grade. A run's last line is keyed
@@ -361,7 +361,7 @@ func (e gradesEntry) MarshalJSON() ([]byte, error) {
 // grades.jsonl, and as it stands it would grade nothing.
 func (e *gradesEntry) UnmarshalJSON(data []byte) error {
 	var probe struct {
-		revision.TypeMeta
+		revision.Header
 		Goal  json.RawMessage `json:"goal"`
 		Goals json.RawMessage `json:"goals"`
 	}
@@ -392,7 +392,7 @@ func (e *gradesEntry) UnmarshalJSON(data []byte) error {
 
 // checkRunRecord is a [run] as grades.jsonl stores it. Started and Ended are unix milliseconds.
 type checkRunRecord struct {
-	revision.TypeMeta
+	revision.Header
 	Ref           RunRef   `json:"ref,omitempty"`
 	Job           string   `json:"job"`
 	Postcondition string   `json:"postcondition"`
@@ -448,7 +448,7 @@ func (r checkRunRecord) run() (run, error) {
 
 // gradeRecord is a [Grade] as grades.jsonl stores it. Graded is unix milliseconds.
 type gradeRecord struct {
-	revision.TypeMeta
+	revision.Header
 	Job            string                     `json:"job"`
 	Graded         int64                      `json:"graded"`
 	Verified       bool                       `json:"verified"`

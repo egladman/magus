@@ -36,8 +36,8 @@ func (s *Store) refuseVersion(f Rows) error {
 }
 
 // listType is the type of the header s writes.
-func (s *Store) listType() revision.TypeMeta {
-	return revision.TypeMeta{APIVersion: s.version, Kind: jobListType().Kind}
+func (s *Store) listType() revision.Header {
+	return revision.Header{APIVersion: s.version, Kind: jobListType().Kind}
 }
 
 // NewerWriterError is a store file a newer writer stamped: a store version past this
@@ -110,7 +110,7 @@ type NewerRecordsError struct {
 	// Lacks are the features a row requires that this build does not implement.
 	Lacks []string
 	// Want and Got are an attempt line's type, set when the refusal is of one.
-	Want, Got revision.TypeMeta
+	Want, Got revision.Header
 }
 
 func (e *NewerRecordsError) Error() string {
@@ -150,7 +150,7 @@ func (e *LegacyDocumentError) Error() string {
 func (e *LegacyDocumentError) Unwrap() error { return e.Err }
 
 // refuseRecord refuses the record at line, got where this build reads only want.
-func (s *Store) refuseRecord(want, got revision.TypeMeta, line int) error {
+func (s *Store) refuseRecord(want, got revision.Header, line int) error {
 	if got.APIVersion != want.APIVersion {
 		return s.wrap(&RecordVersionError{Path: s.path, Line: line, Want: want.APIVersion, Got: got.APIVersion})
 	}

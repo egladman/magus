@@ -20,7 +20,7 @@ import (
 // [recordJob] and [jobRecord.job] are the one conversion. Unknown, here and on spec and
 // status, is what a newer writer stored, carried back out unchanged.
 type jobRecord struct {
-	revision.TypeMeta
+	revision.Header
 	Metadata revision.Metadata          `json:"metadata"`
 	Spec     jobSpec                    `json:"spec"`
 	Status   jobStatus                  `json:"status"`
@@ -745,23 +745,23 @@ func (r *integrationRecord) integration() *Integration {
 // recordGroup prefixes the annotations a record carries.
 const recordGroup = "safetyscissors.job"
 
-func jobListType() revision.TypeMeta {
-	return revision.TypeMeta{APIVersion: APIVersion, Kind: "JobList"}
+func jobListType() revision.Header {
+	return revision.Header{APIVersion: APIVersion, Kind: "JobList"}
 }
 
-func jobType() revision.TypeMeta {
-	return revision.TypeMeta{APIVersion: APIVersion, Kind: "Job"}
+func jobType() revision.Header {
+	return revision.Header{APIVersion: APIVersion, Kind: "Job"}
 }
 
-func attemptType() revision.TypeMeta {
-	return revision.TypeMeta{APIVersion: APIVersion, Kind: "Attempt"}
+func attemptType() revision.Header {
+	return revision.Header{APIVersion: APIVersion, Kind: "Attempt"}
 }
 
 // attemptRecord is one line of attempts.jsonl, the persistence type of [Attempt] (ADR
 // 0030). The last line per job and number is the attempt; a dropped line ends it with
 // its job's row.
 type attemptRecord struct {
-	revision.TypeMeta
+	revision.Header
 	Spec   attemptSpec         `json:"spec"`
 	Status attemptStatusRecord `json:"status"`
 }
