@@ -154,6 +154,8 @@ const (
 	FlagDescribeGraphRelated = "related"
 	// describe graph: --routing
 	FlagDescribeGraphRouting = "routing"
+	// describe job: --stdin
+	FlagDescribeJobStdin = "stdin"
 	// describe projects: --e
 	FlagDescribeProjectsE = "e"
 	// describe projects: --evaluated
@@ -787,6 +789,19 @@ const (
 	// where: --regex
 	FlagWhereRegex = "regex"
 )
+
+// DescribeJobFlags are the flags declared for `magus describe job`.
+type DescribeJobFlags struct {
+	Stdin bool // --[no-]stdin
+}
+
+// BindDescribeJob registers `magus describe job`'s flags on fs and returns the destination.
+func BindDescribeJob(fs *flag.FlagSet) *DescribeJobFlags {
+	var f DescribeJobFlags
+	fs.BoolVar(&f.Stdin, FlagDescribeJobStdin, false, "Read one job record that was never forked from stdin, as job fork --stdin reads it, and print it as a job; it writes no job state")
+	command.NegatedBoolVar(fs, &f.Stdin, FlagDescribeJobStdin)
+	return &f
+}
 
 // DescribeTargetFlags are the flags declared for `magus describe target`.
 type DescribeTargetFlags struct {

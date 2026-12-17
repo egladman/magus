@@ -35,6 +35,11 @@ only, so a step that itself composes is described by its own ref. Add a charm
 and --explain (e.g. "lint:rw --explain") to see each charm reshape the command one
 step at a time.
 
+### describe job options
+
+**--[no-]stdin** (default: off)
+: Read one job record that was never forked from stdin, as job fork --stdin reads it, and print it as a job; it writes no job state
+
 ### describe target options
 
 **--against** *ref*
