@@ -173,6 +173,37 @@ export fun magusfilePath(project: str) > str {
     return project + "/magusfile.buzz";
 }
 
+// owners is the projects among projects owning files, sorted: the deepest holding each
+// file, else the root.
+export fun owners(files: [str], projects: [str]) > [str] {
+    final seen = mut {<str: bool>};
+    foreach (f in files) {
+        var best = ".";
+        foreach (p in projects) {
+            if (p != "." and f.startsWith(p + "/") and (best == "." or p.len() > best.len())) {
+                best = p;
+            }
+        }
+        seen[best] = true;
+    }
+    return sorted(seen.keys());
+}
+
+// projectsOf is owners over the workspace's projects, the scope magus\graph(projects:) takes
+// for a rule judging files.
+export fun projectsOf(files: [Path]) > result\Result::<[str]> {
+    try {
+        final listed = projects();
+        if (listed.error -> e) {
+            return result\Result::<[str]>{ error = e };
+        }
+        final paths = listed.value!.projects.map(fun (i: int, p: magus\ProjectEntry) > str => p.path);
+        return result\ok::<[str]>(owners(files.map(fun (i: int, f: Path) > str => f.value), projects: paths));
+    } catch (err: any) {
+        return result\caught::<[str]>(err);
+    }
+}
+
 // sorted returns keys in byte order, so a rule reports in the same order every run.
 export fun sorted(keys: [str]) > [str] {
     final copy = mut [<str>];
