@@ -74,6 +74,8 @@ const (
 const (
 	OutcomePass = "pass"
 	OutcomeFail = "fail"
+	// OutcomeCancelled is a target a signal stopped; it is neither green nor a failure of the code.
+	OutcomeCancelled = "cancelled"
 )
 
 // Record is one fact, and one JSONL line. Payload stays raw so a reader can pass through
