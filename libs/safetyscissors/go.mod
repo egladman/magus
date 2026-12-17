@@ -4,8 +4,8 @@ go 1.27.0
 
 require (
 	github.com/bmatcuk/doublestar/v4 v4.10.0
-	github.com/egladman/magus/libs/pure v0.1.0
 	github.com/egladman/magus/libs/codec v0.1.0
+	github.com/egladman/magus/libs/pure v0.1.0
 	github.com/stretchr/testify v1.11.1
 	golang.org/x/sync v0.23.0
 	golang.org/x/sys v0.49.0
