@@ -35,6 +35,10 @@ func (s *factOutcomeSuite) TestAPermitIsGreen() {
 	s.Equal(session.OutcomePass, factOutcome(journal.StatusPermitted))
 }
 
+func (s *factOutcomeSuite) TestACancelledTargetIsNeverGreen() {
+	s.Equal(session.OutcomeCancelled, factOutcome(journal.StatusCancelled))
+}
+
 func (s *factOutcomeSuite) TestAFailureIsRed() {
 	s.Equal(session.OutcomeFail, factOutcome(journal.StatusFail))
 }
