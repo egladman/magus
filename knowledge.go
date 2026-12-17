@@ -2398,8 +2398,32 @@ func mergeSymbolScope(ctx context.Context, ws types.Inspector, root string, cfg 
 	if ref := scope.Ref(); ref != "" {
 		return mergeWorkspaceSymbolsForRef(ctx, ws, root, cfg, g, ref, log)
 	}
+	if projects := scope.Projects(); len(projects) > 0 {
+		return mergeProjectSymbols(ctx, ws, root, cfg, g, projects, log)
+	}
 	return mergeWorkspaceSymbols(ctx, ws, root, cfg, g, log)
 }
+
+// mergeProjectSymbols merges the symbol shards of the projects at scope into g. It brings
+// the symbol classes up to date for every project. A class is reassembled whole or not at
+// all, and a current one costs only its stamps.
+func mergeProjectSymbols(ctx context.Context, ws types.Inspector, root string, cfg config.Config, g *knowledge.Graph, scope []string, log *slog.Logger) error {
+	if _, err := ensureKnowledgeGraph(ctx, ws, root, cfg, false, knowledge.SymbolClasses, log); err != nil {
+		return err
+	}
+	listed, err := ws.ListProjects(ctx)
+	if err != nil {
+		return err
+	}
+	paths := make([]string, 0, len(listed.Projects))
+	for _, p := range listed.Projects {
+		paths = append(paths, p.Path)
+	}
+	return symbolStore(ws, root, cfg, log).MergeSymbolShardsOfProjects(ctx, g, scope, func(p string) string {
+		return types.OwningProject(paths, p)
+	})
+}
+
 
 // WriteGuardIndex writes the file a guard hook answers graph questions from (see
 // knowledge.WriteGuardIndex), from a cache-first graph with symbols merged. Called where

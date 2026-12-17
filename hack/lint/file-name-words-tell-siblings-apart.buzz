@@ -380,9 +380,39 @@ fun indexRow(idx: magus\SymbolIndexStatus) > any {
         "changed_count": idx.changedCount};
 }
 
-fun declaredTypes() > result\Result::<Declared> {
+// languagesOf is each of LANGUAGES some path in paths is written in.
+export fun languagesOf(paths: [str]) > [str] {
+    final found = mut [<str>];
+    foreach (p in paths) {
+        final lang = if (p.endsWith(".go")) "go" else if (p.endsWith(".ts") or p.endsWith(".tsx")) "typescript" else if (p.endsWith(".buzz")) "buzz" else "";
+        if (lang != "" and found.indexOf(lang) == null) {
+            found.append(lang);
+        }
+    }
+    return found;
+}
+
+test "the graph is asked for the projects and languages of the files" {
+    final paths = ["libs/proofread/a.go", "console/src/b.tsx", ".gitattributes"];
+    assert\equal(support\owners(paths, projects: [".", "libs/proofread", "console"]),
+        want: [".", "console", "libs/proofread"], message: "scope");
+    assert\equal(languagesOf(paths), want: ["go", "typescript"], message: "languages");
+}
+
+// declaredTypes reads the types of the projects owning files. A language none of files is
+// written in needs no index.
+fun declaredTypes(files: [Path]) > result\Result::<Declared> {
     try {
-        final data = magus\graph(languages: LANGUAGES).symbols();
+        final scope = support\projectsOf(files);
+        if (scope.error -> e) {
+            return result\Result::<Declared>{ error = e };
+        }
+        final needed = languagesOf(files.map(fun (i: int, f: Path) > str => f.value));
+        // magus\graph reads an empty projects list as the whole workspace.
+        if (needed.len() == 0) {
+            return result\ok::<Declared>(Declared{ types = {<str: str>}, findings = [<Finding>] });
+        }
+        final data = magus\graph(languages: LANGUAGES, projects: scope.value!).symbols();
         final found = mut [<Finding>];
         final indexed = mut {<str: bool>};
         foreach (idx in data.indexes) {
@@ -404,7 +434,7 @@ fun declaredTypes() > result\Result::<Declared> {
             pairs.append([if (colon == null) s.source else s.source.sub(0, len: colon!), s.name]);
             seen[s.language] = true;
         }
-        foreach (lang in LANGUAGES) {
+        foreach (lang in needed) {
             if (indexed[lang] == null or seen[lang] == null) {
                 found.append(Finding{ path = ".",
                     message = "no {lang} type was indexed, so its file names cannot be judged: silence, not a pass",
@@ -522,7 +552,7 @@ test "single words separated names and ambiguous abbreviations are not guessed" 
 }
 
 export fun check(files: [Path]) > [Finding] !> any {
-    final declaredResult = declaredTypes();
+    final declaredResult = declaredTypes(files);
     if (declaredResult.error != null) {
         throw declaredResult.error!.message;
     }

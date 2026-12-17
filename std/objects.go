@@ -171,7 +171,8 @@ var magusObjects = []Object{
 	},
 	{
 		Name: "Graph",
-		Doc:  "The symbol index the knowledge graph answers from: magus\\graph(). Each method raises once the index moved since the Graph was built, naming the projects whose index came or went.",
+		Doc:  "The symbol index the knowledge graph answers from: magus\\graph(). Each method raises once the index moved since the Graph was built, naming the projects whose index came or went. scope lists the projects a scoped Graph loads, empty for the whole workspace.",
+
 		Methods: []Method{
 			{
 				Name:    "query",

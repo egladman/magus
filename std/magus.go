@@ -206,11 +206,16 @@ var Magus = Module{
 				"Graph as a declared output that a reader of the index keys its cache on. indexed is false and digest " +
 				"empty when no index was ingested; gaps are the projects declaring an index magus could not read. Raises " +
 				"MGS1022 outside a workspace, and when the gap probe cannot run. languages names the languages whose " +
-				"symbol indexes to freshen; empty is every index.",
-			Args:    []Arg{{Name: "languages", Optional: true}},
+				"symbol indexes to freshen; empty is every index. projects scopes the Graph to those project paths: " +
+				"it freshens and loads only their symbols, dir, dirs and symbols answer inside them, and every member " +
+				"that can need another project's symbols raises. Left out or empty, the Graph is the whole workspace; " +
+				"a path no project has raises.",
+
+			Args:    []Arg{{Name: "languages", Optional: true}, {Name: "projects", Optional: true}},
 			Returns: []Ret{{Object: "Graph"}},
 			Raises:  true,
-			Impl:    MagusGraphOpen,
+			Impl:    MagusGraphOpenIn,
+
 		},
 		{
 			Name: "change",

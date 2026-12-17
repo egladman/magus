@@ -103,6 +103,47 @@ func TestSymbolShardsLazyExcludeAndMerge(t *testing.T) {
 	assert.True(t, nowIn, "symbol node present after the lazy merge")
 }
 
+// TestAScopedMergeReadsOnlyItsProjectsShards removes the other projects' shard files. A merge
+// scoped to pkg/a still succeeds, so it never opened them. It brings the symbol pkg/c's
+// index defines under pkg/a. The whole merge opens them and fails.
+func TestAScopedMergeReadsOnlyItsProjectsShards(t *testing.T) {
+	cacheDir, in := buildFixture(t)
+	in.Graph.Projects = append(in.Graph.Projects, types.TargetGraphProject{Path: "pkg/c", Engine: "buzz", Nodes: []types.TargetGraphNode{{Name: "build"}}})
+	sym := func(key, label, file string) types.KnowledgeSymbol {
+		return types.KnowledgeSymbol{Key: key, Label: label, Source: file + ":1", Defs: []string{file}}
+	}
+	in.Symbols = map[string][]types.KnowledgeSymbol{
+		"pkg/a": {sym("example.com/a Foo#", "Foo", "pkg/a/a.go")},
+		"pkg/b": {sym("example.com/b Bar#", "Bar", "pkg/b/b.go")},
+		"pkg/c": {sym("example.com/c Baz#", "Baz", "pkg/c/c.go"), sym("example.com/a/sub Qux#", "Qux", "pkg/a/sub/q.go")},
+	}
+	build(t, cacheDir, BuildOptions{}, in)
+	store := NewStore(cacheDir, false, 0, nil, nil)
+	for _, name := range []string{"pkg/b@symbols", "pkg/c@symbols"} {
+		require.NoError(t, os.Remove(store.shardPath(name)), "the fixture writes %s", name)
+	}
+	owner := func(p string) string {
+		project, _, _ := strings.Cut(strings.TrimPrefix(p, "pkg/"), "/")
+		return "pkg/" + project
+	}
+
+	scoped, err := store.Load(context.Background())
+	require.NoError(t, err)
+	require.NoError(t, store.MergeSymbolShardsOfProjects(context.Background(), scoped, []string{"pkg/a"}, owner))
+	for id, want := range map[string]bool{
+		"symbol:example.com/a Foo#": true, "symbol:example.com/a/sub Qux#": true,
+		"symbol:example.com/b Bar#": false, "symbol:example.com/c Baz#": false,
+	} {
+		_, ok := scoped.node(id)
+		assert.Equal(t, want, ok, id)
+	}
+
+	whole, err := store.Load(context.Background())
+	require.NoError(t, err)
+	assert.Error(t, store.MergeSymbolShards(context.Background(), whole), "the whole merge reads the removed shards")
+}
+
+
 // TestFingerprintInvalidation: changing one project's assembled inputs rewrites
 // only that shard; untouched projects and the registry keep their fingerprint.
 func TestFingerprintInvalidation(t *testing.T) {

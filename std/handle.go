@@ -43,9 +43,53 @@ func MagusWorkspaceOpen(ctx context.Context, dir string) (types.MagusWorkspace, 
 }
 
 // MagusGraphOpen backs magus\graph(): the symbol index the graph's answers
-// come from, which every Graph method holds the index to.
+// come from, which every Graph method holds the index to. projects scopes the
+// Graph to those projects' symbols; empty is every project, since the binding
+// passes an omitted list as empty. A path no project has raises.
+func MagusGraphOpenIn(ctx context.Context, languages, projects []string) (types.SymbolIndexDigest, error) {
+	scope, err := graphScope(ctx, projects)
+	if err != nil {
+		return types.SymbolIndexDigest{}, err
+	}
+	d, err := MagusSymbolIndexDigest(ctx, languages, scope)
+	if err != nil {
+		return types.SymbolIndexDigest{}, err
+	}
+	d.Scope = scope
+	return d, nil
+}
+
+// MagusGraphOpen is the binding's old shape.
+// compat(until: the next release): exists only while the bridge is regenerated.
 func MagusGraphOpen(ctx context.Context, languages []string) (types.SymbolIndexDigest, error) {
-	return MagusSymbolIndexDigest(ctx, languages)
+	return MagusGraphOpenIn(ctx, languages, nil)
+}
+
+// graphScope checks the projects magus\graph() was given and returns them sorted.
+func graphScope(ctx context.Context, projects []string) ([]string, error) {
+	if len(projects) == 0 {
+		return nil, nil
+	}
+	if types.WorkspaceFromContext(ctx) == nil {
+		return nil, errorNoWorkspace("graph")
+	}
+	known := workspaceProjectPaths(ctx)
+	for _, p := range projects {
+		if !slices.Contains(known, p) {
+			return nil, fmt.Errorf("magus\\graph: no project is at %q; the projects are %s", p, strings.Join(known, ", "))
+		}
+	}
+	return slices.Compact(slices.Sorted(slices.Values(projects))), nil
+}
+
+// unscoped refuses a member whose answer can need any project's symbols on a Graph scoped
+// to projects, rather than answering from the shards it loaded.
+func unscoped(g types.SymbolIndexDigest, member string) error {
+	if len(g.Scope) == 0 {
+		return nil
+	}
+	return fmt.Errorf("magus\\Graph.%s: this Graph is scoped to projects %s, and %s can need any project's symbols, so ask magus\\graph() without projects",
+		member, strings.Join(g.Scope, ", "), member)
 }
 
 // MagusHistoryOpen backs magus\history(opts): the window its metrics read.
@@ -286,7 +330,7 @@ func MagusChangeMergeBase(ctx context.Context, c types.Change) (string, error) {
 // heldGraph refuses a Graph whose symbol index moved since magus\graph()
 // built it, naming the projects whose index came or went.
 func heldGraph(ctx context.Context, g types.SymbolIndexDigest, member string) error {
-	now, err := MagusSymbolIndexDigest(ctx, g.Languages)
+	now, err := MagusSymbolIndexDigest(ctx, g.Languages, g.Scope)
 	if err != nil {
 		return err
 	}
@@ -325,33 +369,46 @@ func graphMethod[T any](ctx context.Context, g types.SymbolIndexDigest, member s
 	return read()
 }
 
+// wholeGraphMethod is graphMethod for a member that can need any project's symbols, so it
+// raises on a scoped g.
+func wholeGraphMethod[T any](ctx context.Context, g types.SymbolIndexDigest, member string, read func() (T, error)) (T, error) {
+	if err := unscoped(g, member); err != nil {
+		var zero T
+		return zero, err
+	}
+	return graphMethod(ctx, g, member, read)
+}
+
 // MagusGraphQuery answers Graph.query.
 // It raises once the index g holds moved.
 func MagusGraphQuery(ctx context.Context, g types.SymbolIndexDigest, query types.KnowledgeQuery, opts types.KnowledgeQueryOptions) (types.KnowledgeQueryOutput, error) {
+	if sel, err := knowledge.CompileQuery(query, opts); err == nil && sel.SeedsSymbols() {
+		return wholeGraphMethod(ctx, g, "query", func() (types.KnowledgeQueryOutput, error) { return MagusQuery(ctx, query, opts) })
+	}
 	return graphMethod(ctx, g, "query", func() (types.KnowledgeQueryOutput, error) { return MagusQuery(ctx, query, opts) })
 }
 
 // MagusGraphExplain answers Graph.explain.
 // It raises once the index g holds moved.
 func MagusGraphExplain(ctx context.Context, g types.SymbolIndexDigest, node string) (types.KnowledgeExplainOutput, error) {
-	return graphMethod(ctx, g, "explain", func() (types.KnowledgeExplainOutput, error) { return MagusExplain(ctx, node) })
+	return wholeGraphMethod(ctx, g, "explain", func() (types.KnowledgeExplainOutput, error) { return MagusExplain(ctx, node) })
 }
 
 // MagusGraphPath answers Graph.path.
 // It raises once the index g holds moved.
 func MagusGraphPath(ctx context.Context, g types.SymbolIndexDigest, node, to string, opts types.KnowledgePathOptions) (types.KnowledgePathOutput, error) {
-	return graphMethod(ctx, g, "path", func() (types.KnowledgePathOutput, error) { return MagusPath(ctx, node, to, opts) })
+	return wholeGraphMethod(ctx, g, "path", func() (types.KnowledgePathOutput, error) { return MagusPath(ctx, node, to, opts) })
 }
 
 // MagusGraphRefs answers Graph.refs.
 // It raises once the index g holds moved.
 func MagusGraphRefs(ctx context.Context, g types.SymbolIndexDigest, symbol string, opts types.KnowledgeRefsOptions) (types.KnowledgeRefsOutput, error) {
-	return graphMethod(ctx, g, "refs", func() (types.KnowledgeRefsOutput, error) { return MagusRefs(ctx, symbol, opts) })
+	return wholeGraphMethod(ctx, g, "refs", func() (types.KnowledgeRefsOutput, error) { return MagusRefs(ctx, symbol, opts) })
 }
 
 // MagusGraphRelated holds the index across successive requests for neighbors.
 func MagusGraphRelated(ctx context.Context, g types.SymbolIndexDigest, ref types.KnowledgeFocus, opts types.KnowledgeRelatedOptions) (types.KnowledgeRelated, error) {
-	return graphMethod(ctx, g, "related", func() (types.KnowledgeRelated, error) { return MagusRelated(ctx, ref, opts) })
+	return wholeGraphMethod(ctx, g, "related", func() (types.KnowledgeRelated, error) { return MagusRelated(ctx, ref, opts) })
 }
 
 // MagusRelated reads just the layers needed by the supplied focus.
@@ -403,25 +460,25 @@ func MagusGraphStats(ctx context.Context, g types.SymbolIndexDigest, kind string
 // MagusGraphNeighborhood answers Graph.neighborhood.
 // It raises once the index g holds moved.
 func MagusGraphNeighborhood(ctx context.Context, g types.SymbolIndexDigest, focus string, opts types.KnowledgeNeighborhoodOptions) (types.KnowledgeNeighborhoodOutput, error) {
-	return graphMethod(ctx, g, "neighborhood", func() (types.KnowledgeNeighborhoodOutput, error) { return MagusNeighborhood(ctx, focus, opts) })
+	return wholeGraphMethod(ctx, g, "neighborhood", func() (types.KnowledgeNeighborhoodOutput, error) { return MagusNeighborhood(ctx, focus, opts) })
 }
 
 // MagusGraphDir answers Graph.dir.
 // It raises once the index g holds moved.
 func MagusGraphDir(ctx context.Context, g types.SymbolIndexDigest, path string) (types.Dir, error) {
-	return graphMethod(ctx, g, "dir", func() (types.Dir, error) { return MagusDir(ctx, path) })
+	return graphMethod(ctx, g, "dir", func() (types.Dir, error) { return scopedDir(ctx, g.Scope, path) })
 }
 
 // MagusGraphDirs answers Graph.dirs.
 // It raises once the index g holds moved.
 func MagusGraphDirs(ctx context.Context, g types.SymbolIndexDigest, glob string, opts types.DirsOptions) ([]types.Dir, error) {
-	return graphMethod(ctx, g, "dirs", func() ([]types.Dir, error) { return MagusDirs(ctx, glob, opts) })
+	return graphMethod(ctx, g, "dirs", func() ([]types.Dir, error) { return scopedDirs(ctx, g.Scope, glob, opts) })
 }
 
 // MagusGraphLayer answers Graph.layer.
 // It raises once the index g holds moved.
 func MagusGraphLayer(ctx context.Context, g types.SymbolIndexDigest, name string) (types.Layer, error) {
-	return graphMethod(ctx, g, "layer", func() (types.Layer, error) { return MagusLayer(ctx, name) })
+	return wholeGraphMethod(ctx, g, "layer", func() (types.Layer, error) { return MagusLayer(ctx, name) })
 }
 
 // MagusGraphProjectGraph answers Graph.projectGraph.
@@ -433,31 +490,32 @@ func MagusGraphProjectGraph(ctx context.Context, g types.SymbolIndexDigest) (typ
 // MagusGraphImports answers Graph.imports.
 // It raises once the index g holds moved.
 func MagusGraphImports(ctx context.Context, g types.SymbolIndexDigest) (types.ImportGraph, error) {
-	return graphMethod(ctx, g, "imports", func() (types.ImportGraph, error) { return MagusImportGraph(ctx) })
+	return wholeGraphMethod(ctx, g, "imports", func() (types.ImportGraph, error) { return MagusImportGraph(ctx) })
 }
 
 // MagusGraphSymbols answers Graph.symbols.
 // It raises once the index g holds moved.
 func MagusGraphSymbols(ctx context.Context, g types.SymbolIndexDigest) (types.Symbols, error) {
-	return graphMethod(ctx, g, "symbols", func() (types.Symbols, error) { return MagusSymbols(ctx, g.Languages) })
+	return graphMethod(ctx, g, "symbols", func() (types.Symbols, error) { return MagusSymbols(ctx, g.Languages, g.Scope) })
 }
 
 // MagusGraphPrecedents answers Graph.precedents.
 // It raises once the index g holds moved.
 func MagusGraphPrecedents(ctx context.Context, g types.SymbolIndexDigest) (types.Holds, error) {
-	return graphMethod(ctx, g, "precedents", func() (types.Holds, error) { return MagusPrecedents(ctx, g.Languages) })
+	return wholeGraphMethod(ctx, g, "precedents", func() (types.Holds, error) { return MagusPrecedents(ctx, g.Languages) })
 }
 
 // MagusGraphUnreferenced answers Graph.unreferenced.
 // It raises once the index g holds moved.
 func MagusGraphUnreferenced(ctx context.Context, g types.SymbolIndexDigest) (types.Unreferenced, error) {
-	return graphMethod(ctx, g, "unreferenced", func() (types.Unreferenced, error) { return MagusUnreferenced(ctx) })
+	return wholeGraphMethod(ctx, g, "unreferenced", func() (types.Unreferenced, error) { return MagusUnreferenced(ctx) })
 }
 
 // MagusGraphDuplication answers Graph.duplication.
 // It raises once the index g holds moved.
 func MagusGraphDuplication(ctx context.Context, g types.SymbolIndexDigest) (types.Duplication, error) {
-	return graphMethod(ctx, g, "duplication", func() (types.Duplication, error) { return MagusDuplication(ctx) })
+	return wholeGraphMethod(ctx, g, "duplication", func() (types.Duplication, error) { return MagusDuplication(ctx) })
+
 }
 
 // MagusHistoryHotspots answers History.hotspots.

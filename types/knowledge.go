@@ -1804,7 +1804,11 @@ type SymbolIndexDigest struct {
 	Gaps []KnowledgeSymbolGap `json:"gaps,omitempty" yaml:"gaps,omitempty"`
 	// Languages limits the freshen to those indexes; empty is all.
 	Languages []string `json:"languages,omitempty" yaml:"languages,omitempty"`
+	// Scope are the project paths whose symbols the Graph's members load; empty is every
+	// project. A member that can need another project's symbols raises on a scoped Graph.
+	Scope []string `json:"scope,omitempty" yaml:"scope,omitempty"`
 }
+
 
 // KnowledgeStats is the knowledge-graph analytics behind `magus graph stats`:
 // where the workspace concentrates (god nodes), where it neglects (orphans),

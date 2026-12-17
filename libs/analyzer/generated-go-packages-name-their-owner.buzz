@@ -35,7 +35,10 @@ export fun reads() > [str] {
 
 export fun check(files: [Path]) > [Finding] !> any {
     final found = mut [<GeneratedPackage>];
+    // Unscoped: a clause is compared across the workspace. A package's dir node sits in the
+    // index covering it, often the root's, not its owning project's.
     final dirs: [magus\Dir] = magus\graph().dirs("**/gen/**", opts: magus\DirsOptions{ language = "go" });
+
     foreach (d in dirs) {
         if (d.path.indexOf("testdata") != null) {
             continue;

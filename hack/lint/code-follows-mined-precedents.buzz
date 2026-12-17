@@ -59,6 +59,8 @@ fun languages(family: magus\PrecedentFamily) > [str] {
 // SANCTIONED departures pass.
 // magus\graph().precedents() mines them from the live symbol index.
 // A missing or stale index is a finding: a rule reading nothing finds nothing.
+// A precedent is mined across the workspace, so the graph stays unscoped: one mined from
+// the files' projects alone would be a different rule.
 export fun check(files: [Path]) > [Finding] !> any {
     return judge(magus\graph(languages: LANGUAGES).precedents(), sanctioned: SANCTIONED);
 }

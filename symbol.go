@@ -983,8 +983,11 @@ func (m *Magus) symbolCapableIn(paths []string) []string {
 // reader mines it. Inside a target the rebuild runs through that target's run, under the lock
 // it holds; outside a run it is a run of its own. The error is freshenSymbolIndexes's MGS7003,
 // naming each index that could not be made current; the others are current regardless.
-// Naming languages leaves the other languages' indexes alone.
-func (m *Magus) FreshenSymbolIndexes(ctx context.Context, languages []string) error {
+// Naming projects or languages leaves the rest alone.
+func (m *Magus) FreshenSymbolIndexes(ctx context.Context, projects, languages []string) error {
+	if len(projects) > 0 {
+		return m.freshenSymbolIndexes(ctx, projects, languages)
+	}
 	var paths []string
 	for _, idx := range m.workspaceIndexes() {
 		if !slices.Contains(paths, idx.project.Path) {
