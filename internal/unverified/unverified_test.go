@@ -619,6 +619,19 @@ func (s *ReadSuite) TestAPushOverAProvenRevisionWeighsOnlyTheDelta() {
 	s.Equal([]string{"c.go", "d.go", "e.go"}, paths(got.Unverified))
 }
 
+func (s *ReadSuite) TestAProofDoesNotHoldWhenTheDeclarationsChange() {
+	proven := s.repo.Commit("proven", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.record("test", proven, nil)
+	s.Empty(s.prove(proven).Unverified)
+	s.lines = nil
+	s.record("test", proven, nil)
+	s.ws.All()[0].TargetInputs["test"] = []types.InputRef{{Glob: "sub/**/*.go"}}
+
+	head := s.repo.Commit("other", map[string]string{"c.go": "package a\n"})
+
+	s.Equal([]string{"a.go", "c.go"}, paths(s.prove(head).Unverified), "test no longer claims a.go")
+}
+
 func (s *ReadSuite) TestAProofDoesNotCoverAFileChangedAfterIt() {
 	proven := s.repo.Commit("proven", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
 	s.record("test", proven, nil)

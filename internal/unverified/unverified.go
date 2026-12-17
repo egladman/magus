@@ -83,7 +83,11 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 		return unknown(step, cmp.Or(err, ctx.Err()))
 	}
 	step = "the proven revisions are unread"
-	narrowed, err := in.narrow(ctx, changed)
+	claims, err := claimsDigest(declared)
+	if err != nil {
+		return unknown(step, err)
+	}
+	narrowed, err := in.narrow(ctx, changed, claims)
 	if err != nil || ctx.Err() != nil {
 		return unknown(step, cmp.Or(err, ctx.Err()))
 	}
@@ -109,7 +113,7 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 	}
 	report.Runs = ev.claimingRuns(narrowed.files, report.Unverified)
 	if len(report.Unverified) == 0 && narrowed.mergeBase != "" && in.Remember != nil {
-		proof := Proof{Workspace: workspaceKey(in.Root, in.Workspace), Revision: in.Revision, Base: narrowed.mergeBase, TimestampMs: time.Now().UnixMilli()}
+		proof := Proof{Workspace: workspaceKey(in.Root, in.Workspace), Revision: in.Revision, Base: narrowed.mergeBase, Claims: claims, TimestampMs: time.Now().UnixMilli()}
 		if err := in.Remember(ctx, proof); err != nil {
 			slog.WarnContext(ctx, "the proof of a fully verified read was not kept", slog.String("revision", in.Revision), slog.Any("error", err))
 		}

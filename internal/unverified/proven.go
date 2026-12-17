@@ -2,6 +2,8 @@ package unverified
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"log/slog"
 	"path/filepath"
 	"slices"
@@ -9,6 +11,7 @@ import (
 
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/types"
 )
@@ -32,11 +35,24 @@ type Proof struct {
 	Workspace string `json:"workspace"`
 	Revision  string `json:"revision"`
 	// Base is the merge base commit the read measured Revision's changes from.
-	Base        string `json:"base"`
+	Base string `json:"base"`
+	// Claims is the digest of the declarations that decided which targets claim a file.
+	Claims      string `json:"claims"`
 	TimestampMs int64  `json:"timestamp_ms"`
 }
 
 func (p Proof) storeKey() string { return p.Workspace + "\x01" + p.Revision }
+
+// claimsDigest names the declarations that decide which targets claim a file. A proof
+// holds only while the same digest holds.
+func claimsDigest(declared types.TargetPolicyIndex) (string, error) {
+	b, err := json.Marshal(declared.Declared)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:]), nil
+}
 
 func provenStore(storeDir string) (lines.Store[Proof], error) {
 	now := time.Now()
@@ -93,7 +109,7 @@ type narrowing struct {
 
 // narrow drops from changed the files a proven ancestor covers. Every other file is as
 // that ancestor held it.
-func (in readInput) narrow(ctx context.Context, changed []string) (narrowing, error) {
+func (in readInput) narrow(ctx context.Context, changed []string, claims string) (narrowing, error) {
 	whole := narrowing{files: changed}
 	merger, canMerge := in.Driver.(types.TreeMerger)
 	if (in.Proven == nil && in.Remember == nil) || !canMerge {
@@ -117,6 +133,10 @@ func (in readInput) narrow(ctx context.Context, changed []string) (narrowing, er
 	tried := 0
 	for _, p := range slices.Backward(proofs) {
 		if p.Workspace != workspace {
+			continue
+		}
+		if p.Claims != claims {
+			slog.WarnContext(ctx, "a proof was weighed under other declarations, so every file is weighed", slog.String("revision", p.Revision))
 			continue
 		}
 		if tried++; tried > maxProofsTried {
