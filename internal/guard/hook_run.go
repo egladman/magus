@@ -170,7 +170,7 @@ func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, 
 		defer stopJudge()
 		return Judge(ctx, deps, req)
 	})
-	verdict = routeDeny(ctx, limits, known, judgedBy(verdict, judge))
+	verdict = routeDeny(ctx, limits, known, judgedBy(verdict, e.saidOnce(judgeRoot, req, judge)))
 	// -q and -s mean the exit code IS the answer, which this command can honor exactly
 	// because its whole output is one verdict. They bound a run's progress chatter
 	// everywhere else; here there is no progress, so suppressing the verdict is the only

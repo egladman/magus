@@ -934,7 +934,8 @@ func TestSpawnRuleFailureFailsOpen(t *testing.T) {
 	assert.Contains(t, first.Context, "Only the built-in rules applied to this spawn.")
 
 	repeat := Judge(ctx, deps, Request{Input: claudeSpawnEnvelope, Host: "claude-code"})
-	assert.Equal(t, first, repeat, "the note is told in full every time")
+	assert.Contains(t, repeat.Context, "Judged nothing again", "the note is told in full once")
+	assert.NotContains(t, repeat.Context, "boom")
 }
 
 // The approved rule and the working-tree rule both run and the stricter answer stands,

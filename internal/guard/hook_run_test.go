@@ -41,6 +41,22 @@ type reportedExit interface {
 	ExitCode() int
 }
 
+// A judge note is said the first time a caller sees it, and again for a new binary.
+func TestJudgedByIsSaidOnce(t *testing.T) {
+	cache := t.TempDir()
+	env := testHookEnv()
+	env.CacheDir = func(string) func(string) (string, error) {
+		return func(string) (string, error) { return cache, nil }
+	}
+	req := Request{Host: "claude-code", Session: "s1"}
+
+	assert.Equal(t, "Judged by /c/magus.", env.saidOnce("/w", req, "Judged by /c/magus."))
+	assert.Empty(t, env.saidOnce("/w", req, "Judged by /c/magus."))
+	assert.Equal(t, "Judged by /d/magus.", env.saidOnce("/w", req, "Judged by /d/magus."))
+	assert.Equal(t, "Judged by /c/magus.", env.saidOnce("/w", Request{Host: "claude-code", Session: "s2"}, "Judged by /c/magus."))
+	assert.Equal(t, "Judged by /c/magus.", testHookEnv().saidOnce("/w", req, "Judged by /c/magus."), "no cache says it every time")
+}
+
 // testHookEnv is a HookEnv that opens no workspace: these tests judge by the built-in rules
 // alone, and the cases that load a workspace's rules stand up their own checkout in cmd/magus,
 // where the openers live.

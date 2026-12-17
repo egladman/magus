@@ -286,8 +286,8 @@ func TestLoadFailureOfATypoRefusesChangesNamingTheError(t *testing.T) {
 // nothing.
 func TestLoadFailurePassesOtherCommandsWithTheNote(t *testing.T) {
 	note := fmt.Sprintf("The working tree's magus\\guard.command rule judged nothing: %s\n\n"+
-		"The approved magus\\guard.command rule judged nothing: %s\n\n"+
-		"Only the built-in rules applied to this command.", staleFailures[0].Error, staleFailures[1].Error)
+		"The approved magus\\guard.command rule judged nothing: the same error.\n\n"+
+		"Only the built-in rules applied to this command.", errStaleLoad.Error())
 	for _, line := range []string{
 		"ls -la",
 		"./magus run go-build .",
@@ -304,14 +304,12 @@ func TestLoadFailurePassesOtherCommandsWithTheNote(t *testing.T) {
 			assert.Contains(t, v.Context, note)
 		})
 	}
-	t.Run("told in full every time", func(t *testing.T) {
+	t.Run("told in full the first time", func(t *testing.T) {
 		ctx, cacheDir := spawnFixture(t)
 		recordLoadedPolicy(t, cacheDir)
 		want := verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Advise, Context: note, Rule: string(advisoryCommandRuleFailed)}
 		first := Judge(ctx, unloadedDeps(), Request{Input: "ls", Host: "claude-code", Session: "s1"})
 		assert.Equal(t, want, first)
-		repeat := Judge(ctx, unloadedDeps(), Request{Input: "ls", Host: "claude-code", Session: "s1"})
-		assert.Equal(t, want, repeat)
 	})
 }
 
@@ -336,7 +334,7 @@ func TestRuleFailureNoteNamesTheJudgingBinary(t *testing.T) {
 		assert.Contains(t, v.Context, fmt.Sprintf("Judged by %s (%s), which is not this checkout's ./magus. %s", other, version, builtFrom))
 		assert.Contains(t, v.Context, "the hook uses ./magus when the call runs inside this checkout")
 		assert.Contains(t, v.Context, rebuildOwnFix(root))
-		assert.Contains(t, v.Context, "judged nothing: the magusfile failed to load: ")
+		assert.Contains(t, v.Context, "judged nothing: [MGS1045] unknown built-in rule")
 	})
 	t.Run("the same file as ./magus", func(t *testing.T) {
 		ctx, cacheDir := spawnFixture(t)
@@ -375,7 +373,7 @@ func TestRuleFailureNoteNamesTheJudgingBinary(t *testing.T) {
 		assert.Contains(t, v.Context, fmt.Sprintf("Judged by %s (%s), this checkout's ./magus.", deps.Binary, version))
 		assert.NotContains(t, v.Context, "Fix:")
 	})
-	t.Run("the repeat is told in full", func(t *testing.T) {
+	t.Run("the repeat points at the first notice", func(t *testing.T) {
 		ctx, cacheDir := spawnFixture(t)
 		recordLoadedPolicy(t, cacheDir)
 		root := ownCheckout(t, ctx, true)
@@ -385,8 +383,8 @@ func TestRuleFailureNoteNamesTheJudgingBinary(t *testing.T) {
 		Judge(ctx, deps, Request{Input: "ls", Host: "claude-code", Session: "s1"})
 		repeat := Judge(ctx, deps, Request{Input: "ls", Host: "claude-code", Session: "s1"})
 
-		assert.Contains(t, repeat.Context, "Judged by")
-		assert.NotContains(t, repeat.Context, "is still failing")
+		assert.Contains(t, repeat.Context, "Judged nothing again")
+		assert.NotContains(t, repeat.Context, "Judged by")
 	})
 }
 
@@ -780,16 +778,75 @@ func TestRuleFailureNoteKeepsLongDiagnosticsRetrievable(t *testing.T) {
 		answered: []string{decidedByApproved},
 	}
 	note := ruleFailureNote(ctx, report)
-	_, ref, ok := strings.Cut(note, "query output ")
-	require.True(t, ok, note)
+	assert.Equal(t, "The working tree's magus\\guard.command rule judged nothing: "+trace+"\n\nOnly the built-in rules and the approved magus\\guard.command rule applied to this command.", note)
 	repeat := ruleFailureNote(ctx, report)
-	assert.Equal(t, "Only the built-in rules and the approved magus\\guard.command rule applied to this command.\ndetails: "+hint.NextForDenial(ref).Run, repeat)
-	assert.Equal(t, "The working tree's magus\\guard.command rule judged nothing: policy load failed\n"+repeat, note)
+	_, ref, ok := strings.Cut(repeat, "query output ")
+	require.True(t, ok, repeat)
+	assert.Equal(t, "Judged nothing again, for the reason and by the magus the first notice this session gave. Only the built-in rules and the approved magus\\guard.command rule applied to this command.\ndetails: "+hint.NextForDenial(ref).Run, repeat)
 	report.failures[0].Error = "new failure\nnew trace"
 	assert.Contains(t, ruleFailureNote(ctx, report), "new failure")
 	full, err := loggedPayload(cache, ref)
 	require.NoError(t, err)
 	assert.Contains(t, string(full), trace)
+}
+
+// A load failure is told in full once a session, and a repeat names the first notice.
+func TestTheLoadFailureIsSaidOncePerSession(t *testing.T) {
+	ctx, cacheDir := spawnFixture(t)
+	recordLoadedPolicy(t, cacheDir)
+	call := func(session string) verdict.Judgment {
+		return Judge(ctx, unloadedDeps(), Request{Input: "ls", Host: "claude-code", Session: session})
+	}
+
+	first := call("s1")
+	repeat := call("s1")
+
+	assert.Contains(t, first.Context, errStaleLoad.Error())
+	assert.NotContains(t, repeat.Context, errStaleLoad.Error())
+	assert.Contains(t, repeat.Context, "Judged nothing again")
+	assert.Contains(t, repeat.Context, "query output ")
+	assert.Contains(t, call("s2").Context, errStaleLoad.Error(), "another session has not been told")
+}
+
+// A different error is a different notice, said in full.
+func TestANewErrorIsSaidAgain(t *testing.T) {
+	ctx, cacheDir := spawnFixture(t)
+	recordLoadedPolicy(t, cacheDir)
+	req := Request{Input: "ls", Host: "claude-code", Session: "s1"}
+	Judge(ctx, unloadedDeps(), req)
+	other := errors.New("magusfile: exec magusfile.buzz: [BZZ1007] buzz: module fs has no member \"nothing\" in this one")
+
+	v := Judge(ctx, unloadedDependencies(other), req)
+
+	assert.Contains(t, v.Context, other.Error())
+	assert.NotContains(t, v.Context, "Judged nothing again")
+}
+
+// A worktree and its approved copy failing alike are named together and say the error once.
+func TestTheSameErrorFromBothSidesPrintsOnce(t *testing.T) {
+	ctx, cacheDir := spawnFixture(t)
+	recordLoadedPolicy(t, cacheDir)
+
+	v := Judge(ctx, unloadedDeps(), Request{Input: "ls", Host: "claude-code", Session: "s1"})
+
+	assert.Equal(t, 1, strings.Count(v.Context, errStaleLoad.Error()))
+	assert.Contains(t, v.Context, "The approved magus\\guard.command rule judged nothing: the same error.")
+}
+
+// A binary that is the checkout's own and current has no fix to hand the main session.
+func TestACurrentBinaryIsNotSentToTheMainSession(t *testing.T) {
+	ctx, cacheDir := spawnFixture(t)
+	recordLoadedPolicy(t, cacheDir)
+	root := ownCheckout(t, ctx, true)
+	carryOwnContract(t, root)
+	deps := unloadedDeps()
+	deps.Binary, deps.BinaryVersion = filepath.Join(root, "magus"), "v1"
+
+	v := Judge(ctx, deps, Request{Input: "ls", Host: "claude-code", Session: "s1", Lease: "lease-a"})
+
+	assert.Contains(t, v.Context, "It is current")
+	assert.NotContains(t, v.Context, "main session")
+	assert.NotContains(t, v.Context, "Fix:")
 }
 
 // The judging binary's line stats the checkout, so a call no rule failed on never builds it.
