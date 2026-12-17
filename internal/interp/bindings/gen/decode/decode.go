@@ -2423,6 +2423,12 @@ func decodeSymbolIndexDigest(v vm.Value, path string) (types.SymbolIndexDigest, 
 				return out, err
 			}
 			out.Languages = strsLanguages
+		case "scope":
+			strsScope, err := decodeStringList(item, path+".scope")
+			if err != nil {
+				return out, err
+			}
+			out.Scope = strsScope
 		default:
 			return out, unknownMember(path, "Graph", key)
 		}

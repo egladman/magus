@@ -478,7 +478,11 @@ func ObjectSymbolIndexDigest(v types.SymbolIndexDigest, enums ffi.EnumCases) vm.
 	for indexLanguages := range v.Languages {
 		itemsLanguages[indexLanguages] = vm.StringValue(v.Languages[indexLanguages])
 	}
-	return enums.Instance("Graph", []string{"digest", "indexed", "projects", "gaps", "languages"}, []vm.Value{vm.StringValue(v.Digest), vm.BoolValue(v.Indexed), vm.ListValue(itemsProjects), vm.ListValue(itemsGaps), vm.ListValue(itemsLanguages)})
+	itemsScope := make([]vm.Value, len(v.Scope))
+	for indexScope := range v.Scope {
+		itemsScope[indexScope] = vm.StringValue(v.Scope[indexScope])
+	}
+	return enums.Instance("Graph", []string{"digest", "indexed", "projects", "gaps", "languages", "scope"}, []vm.Value{vm.StringValue(v.Digest), vm.BoolValue(v.Indexed), vm.ListValue(itemsProjects), vm.ListValue(itemsGaps), vm.ListValue(itemsLanguages), vm.ListValue(itemsScope)})
 }
 
 func ObjectVCSCheckpoint(v vcstypes.Checkpoint) vm.Value {

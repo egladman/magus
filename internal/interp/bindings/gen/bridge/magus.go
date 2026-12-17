@@ -164,7 +164,8 @@ func RegisterMagus(ctx context.Context, sess *buzz.Session) vm.Value {
 	}))
 	m.MapSet("graph", vm.DirectValue("magus.graph", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		languages := ffi.StringSlice(bzArgs, 0)
-		ret0, err := std.MagusGraphOpen(ctx, languages)
+		projects := ffi.StringSlice(bzArgs, 1)
+		ret0, err := std.MagusGraphOpenIn(ctx, languages, projects)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}

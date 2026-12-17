@@ -127,7 +127,7 @@ github.com/egladman/magus.Magus.ExportSCIP method(ptr) func(ctx context.Context,
 github.com/egladman/magus.Magus.FileAt method(ptr) func(ctx context.Context, rev string, path string) (string, error)
 github.com/egladman/magus.Magus.FileDiskAttention method(ptr) func(ctx context.Context, message string) error
 github.com/egladman/magus.Magus.FindOutputProducer method(ptr) func(absPath string) *github.com/egladman/magus/types.Project
-github.com/egladman/magus.Magus.FreshenSymbolIndexes method(ptr) func(ctx context.Context, languages []string) error
+github.com/egladman/magus.Magus.FreshenSymbolIndexes method(ptr) func(ctx context.Context, projects []string, languages []string) error
 github.com/egladman/magus.Magus.Get method(ptr) func(path string) *github.com/egladman/magus/types.Project
 github.com/egladman/magus.Magus.Graph method(ptr) func() (*github.com/egladman/magus/types.Graph, error)
 github.com/egladman/magus.Magus.GroupingLens method(ptr) func(ctx context.Context) (github.com/egladman/magus/types.Grouping, error)
@@ -628,6 +628,7 @@ github.com/egladman/magus/std.MagusGraphImports func(ctx context.Context, g gith
 github.com/egladman/magus/std.MagusGraphLayer func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest, name string) (github.com/egladman/magus/types.Layer, error)
 github.com/egladman/magus/std.MagusGraphNeighborhood func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest, focus string, opts github.com/egladman/magus/types.KnowledgeNeighborhoodOptions) (github.com/egladman/magus/types.KnowledgeNeighborhoodOutput, error)
 github.com/egladman/magus/std.MagusGraphOpen func(ctx context.Context, languages []string) (github.com/egladman/magus/types.SymbolIndexDigest, error)
+github.com/egladman/magus/std.MagusGraphOpenIn func(ctx context.Context, languages []string, projects []string) (github.com/egladman/magus/types.SymbolIndexDigest, error)
 github.com/egladman/magus/std.MagusGraphPath func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest, node string, to string, opts github.com/egladman/magus/types.KnowledgePathOptions) (github.com/egladman/magus/types.KnowledgePathOutput, error)
 github.com/egladman/magus/std.MagusGraphPrecedents func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest) (github.com/egladman/magus/types.Holds, error)
 github.com/egladman/magus/std.MagusGraphProjectGraph func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest) (github.com/egladman/magus/types.ProjectGraph, error)
@@ -679,8 +680,8 @@ github.com/egladman/magus/std.MagusSessionMarks func(ctx context.Context, _ gith
 github.com/egladman/magus/std.MagusSessionOpen func(ctx context.Context, opts github.com/egladman/magus/types/feedback.ReadOptions) (github.com/egladman/magus/types.Session, error)
 github.com/egladman/magus/std.MagusSessionTrail func(ctx context.Context, s github.com/egladman/magus/types.Session) (github.com/egladman/magus/types/feedback.Report, error)
 github.com/egladman/magus/std.MagusStats func(ctx context.Context, kind string) (github.com/egladman/magus/types.KnowledgeStats, error)
-github.com/egladman/magus/std.MagusSymbolIndexDigest func(ctx context.Context, languages []string) (github.com/egladman/magus/types.SymbolIndexDigest, error)
-github.com/egladman/magus/std.MagusSymbols func(ctx context.Context, languages []string) (github.com/egladman/magus/types.Symbols, error)
+github.com/egladman/magus/std.MagusSymbolIndexDigest func(ctx context.Context, languages []string, projects []string) (github.com/egladman/magus/types.SymbolIndexDigest, error)
+github.com/egladman/magus/std.MagusSymbols func(ctx context.Context, languages []string, scope []string) (github.com/egladman/magus/types.Symbols, error)
 github.com/egladman/magus/std.MagusTrend func(ctx context.Context, opts github.com/egladman/magus/types.HistoryMetricsOptions) (github.com/egladman/magus/types.Trend, error)
 github.com/egladman/magus/std.MagusUnmergedJob func(ctx context.Context, workspace string) (github.com/egladman/magus/libs/safetyscissors/job.UnmergedReport, error)
 github.com/egladman/magus/std.MagusUnreferenced func(ctx context.Context) (github.com/egladman/magus/types.Unreferenced, error)
@@ -3596,6 +3597,7 @@ github.com/egladman/magus/types.OwnershipEntry.Path field string "json:\"path\" 
 github.com/egladman/magus/types.OwnershipEntry.Primary field string "json:\"primary\"                yaml:\"primary\""
 github.com/egladman/magus/types.OwnershipEntry.PrimaryShare field int "json:\"primary_share\"          yaml:\"primary_share\""
 github.com/egladman/magus/types.OwnershipEntry.Stale field bool "json:\"stale,omitempty\"        yaml:\"stale,omitempty\""
+github.com/egladman/magus/types.OwningProject func(projects []string, rel string) string
 github.com/egladman/magus/types.ParseCheckpointToken func(token string) (revision string, digest string)
 github.com/egladman/magus/types.ParseGlobs func(declared []string) ([]Glob, error)
 github.com/egladman/magus/types.ParseJobTimeout func(s string) (time.Duration, error)
@@ -4387,6 +4389,7 @@ github.com/egladman/magus/types.SymbolIndexDigest.Gaps field []KnowledgeSymbolGa
 github.com/egladman/magus/types.SymbolIndexDigest.Indexed field bool "json:\"indexed\" yaml:\"indexed\""
 github.com/egladman/magus/types.SymbolIndexDigest.Languages field []string "json:\"languages,omitempty\" yaml:\"languages,omitempty\""
 github.com/egladman/magus/types.SymbolIndexDigest.Projects field []string "json:\"projects\" yaml:\"projects\""
+github.com/egladman/magus/types.SymbolIndexDigest.Scope field []string "json:\"scope,omitempty\" yaml:\"scope,omitempty\""
 github.com/egladman/magus/types.SymbolIndexFresh const SymbolIndexFreshness = "up-to-date"
 github.com/egladman/magus/types.SymbolIndexFreshness type string
 github.com/egladman/magus/types.SymbolIndexFreshness.String method func() string
@@ -4432,11 +4435,13 @@ github.com/egladman/magus/types.SymbolOccurrenceUnreadable const SymbolOccurrenc
 github.com/egladman/magus/types.SymbolOccurrenceVerified const SymbolOccurrenceStatus = "verified"
 github.com/egladman/magus/types.SymbolScope type struct
 github.com/egladman/magus/types.SymbolScope.Loaded method func() bool
+github.com/egladman/magus/types.SymbolScope.Projects method func() []string
 github.com/egladman/magus/types.SymbolScope.Ref method func() string
 github.com/egladman/magus/types.Symbols type struct
 github.com/egladman/magus/types.Symbols.Indexes field []SymbolIndexStatus "json:\"indexes\""
 github.com/egladman/magus/types.Symbols.Symbols field []SymbolDecl "json:\"symbols\""
 github.com/egladman/magus/types.SymbolsMentioning func(ref string) SymbolScope
+github.com/egladman/magus/types.SymbolsOfProjects func(paths []string) SymbolScope
 github.com/egladman/magus/types.Target type struct
 github.com/egladman/magus/types.Target.Advisory field bool "json:\"advisory,omitempty\" buzz:\"advisory\""
 github.com/egladman/magus/types.Target.AdvisoryReason field string "json:\"advisory_reason,omitempty\" buzz:\"advisory_reason\""
