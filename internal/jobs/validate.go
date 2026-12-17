@@ -141,7 +141,10 @@ func validateMerge(ctx context.Context, store *Store, rows []job.Job, id string,
 		v.WriteProof = store.WriteProof(rows, merged)
 	}
 	found, unchecked := workspaceProblems(ctx, store, rows, merged, judged, updates, read)
+	owned, found := splitOwned(found)
 	ps = append(ps, found...)
+	ps = append(ps, ownedDeviationProblems(owned, merged.Deviations)...)
+	v.Owned = owned
 	v.Unchecked = unchecked
 	v.Problems, v.Permitted = permitBut(ps, merged.Deviations)
 	return v
@@ -943,9 +946,8 @@ func regeneratedProblems(outputs []RegeneratedOutput) types.JobProblems {
 	return ps
 }
 
-// unrunGateProblems is each gate as GateNotRun, its Subject `<target> <project>`. A gate no
-// worker may run is the integrator's and raises nothing. With a declared owner, the fix is
-// the deviation naming it.
+// unrunGateProblems is each gate as GateNotRun, its Subject `<target> <project>`. An
+// integrator's gate raises nothing. A gate the owner runs carries Owner, and lint is never owned.
 func unrunGateProblems(gates []UnrunGate, owner gateOwner) types.JobProblems {
 	ps := make(types.JobProblems, 0, len(gates))
 	for _, g := range gates {
@@ -953,20 +955,49 @@ func unrunGateProblems(gates []UnrunGate, owner gateOwner) types.JobProblems {
 			continue
 		}
 		subject := fmt.Sprintf("%s %s", g.Target, g.Project)
-		postcondition, _ := json.Marshal(g.Postcondition)
-		p := types.JobProblem{
-			Code: types.GateNotRun, Field: "postconditions", Subject: subject,
-			Message: fmt.Sprintf("ci runs `%s` over the write paths (it reads %s), and neither the check nor a postcondition runs it", subject, g.Source),
-			Hint: fmt.Sprintf(`add the postcondition %s to postconditions, or permit it in deviations: {"code":%q,"subject":%q,"reason":"the root runs it"}`,
-				postcondition, types.GateNotRun, subject),
-			Postcondition: &g.Postcondition,
-		}
 		if g.Target != lintTarget && owner.runs != "" {
-			p.Postcondition = nil
-			p.Deviation = &job.Deviation{Code: job.Code(types.GateNotRun), Subject: subject, Reason: owner.runs}
-			p.Hint = fmt.Sprintf(`permit it in deviations, since %s: {"code":%q,"subject":%q,"reason":%q}`, owner.runs, types.GateNotRun, subject, owner.runs)
+			ps = append(ps, types.JobProblem{
+				Code: types.GateNotRun, Field: "postconditions", Subject: subject, Owner: owner.runs,
+				Message: fmt.Sprintf("ci runs `%s` over the write paths (it reads %s), and %s", subject, g.Source, owner.runs),
+			})
+			continue
 		}
-		ps = append(ps, p)
+		postcondition, _ := json.Marshal(g.Postcondition)
+		ps = append(ps, types.JobProblem{
+			Code: types.GateNotRun, Field: "postconditions", Subject: subject,
+			Message:       fmt.Sprintf("ci runs `%s` over the write paths (it reads %s), and neither the check nor a postcondition runs it", subject, g.Source),
+			Hint:          fmt.Sprintf("add the postcondition %s to postconditions", postcondition),
+			Postcondition: &g.Postcondition,
+		})
+	}
+	return ps
+}
+
+// splitOwned parts the gates an owner runs from the rest of ps.
+func splitOwned(ps types.JobProblems) (owned, rest types.JobProblems) {
+	for _, p := range ps {
+		if p.Owner != "" {
+			owned = append(owned, p)
+			continue
+		}
+		rest = append(rest, p)
+	}
+	return owned, rest
+}
+
+// ownedDeviationProblems is each deviation that permits a gate its owner runs.
+func ownedDeviationProblems(owned types.JobProblems, deviations []job.Deviation) types.JobProblems {
+	var ps types.JobProblems
+	for _, d := range deviations {
+		i := slices.IndexFunc(owned, func(o types.JobProblem) bool { return types.DeviationPermits(d, o) })
+		if i < 0 {
+			continue
+		}
+		ps = append(ps, types.JobProblem{
+			Code: types.JobRecordInvalid, Field: "deviations",
+			Message: fmt.Sprintf("the deviation for `%s` permits a gate that %s", d.Subject, owned[i].Owner),
+			Hint:    fmt.Sprintf("delete the deviation %q: %s is computed from the workspace configuration and shown, so no record permits it", d.Subject, owned[i].Subject),
+		})
 	}
 	return ps
 }
