@@ -2672,6 +2672,7 @@ github.com/egladman/magus/types.JobProblem.Error method func() *DiagnosticError
 github.com/egladman/magus/types.JobProblem.Field field string "json:\"field,omitempty\""
 github.com/egladman/magus/types.JobProblem.Hint field string "json:\"hint\""
 github.com/egladman/magus/types.JobProblem.Message field string "json:\"message\""
+github.com/egladman/magus/types.JobProblem.Owner field string "json:\"owner,omitempty\""
 github.com/egladman/magus/types.JobProblem.Permissible method func() bool
 github.com/egladman/magus/types.JobProblem.Postcondition field *Postcondition "json:\"postcondition,omitempty\""
 github.com/egladman/magus/types.JobProblem.Subject field string "json:\"subject,omitempty\""
@@ -2689,6 +2690,7 @@ github.com/egladman/magus/types.JobUngraded const DiagnosticCode = "MGS3039"
 github.com/egladman/magus/types.JobValidation type struct
 github.com/egladman/magus/types.JobValidation.Error method func() error
 github.com/egladman/magus/types.JobValidation.Job field github.com/egladman/magus/libs/safetyscissors/job.Job "json:\"job\""
+github.com/egladman/magus/types.JobValidation.Owned field JobProblems "json:\"owned,omitempty\""
 github.com/egladman/magus/types.JobValidation.Permitted field JobProblems "json:\"permitted,omitempty\""
 github.com/egladman/magus/types.JobValidation.Problems field JobProblems "json:\"problems\""
 github.com/egladman/magus/types.JobValidation.Unchecked field []string "json:\"unchecked,omitempty\""
