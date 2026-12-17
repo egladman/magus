@@ -289,9 +289,8 @@ func TestCommandRuleFailureFailsOpen(t *testing.T) {
 	assert.Contains(t, first.Context, "Only the built-in rules applied to this command.")
 
 	repeat := Judge(ctx, deps, Request{Input: "ls", Host: "claude-code", Session: "s1"})
-	assert.Equal(t, first, repeat, "the note is told in full every time")
-	again := Judge(ctx, deps, Request{Input: "ls", Host: "claude-code", Session: "s1"})
-	assert.Equal(t, first, again)
+	assert.Contains(t, repeat.Context, "Judged nothing again", "the note is told in full once")
+	assert.NotContains(t, repeat.Context, "boom")
 
 	commands := callsOfKind(t, cacheDir, journal.CallKindAgentCommand)
 	require.NotEmpty(t, commands)
