@@ -71,10 +71,10 @@ type revisionReader interface {
 // manyTreesDiffer is a backend that compares one revision against many in a
 // fixed number of processes.
 type manyTreesDiffer interface {
-	// diffTreesAmong is DiffTrees between head and each of revisions the
+	// diffTreesAgainst is DiffTrees between head and each of revisions the
 	// repository holds, listing only paths. One it lacks has no entry; a head
 	// it lacks is an error.
-	diffTreesAmong(ctx context.Context, root, head string, revisions, paths []string) (map[string][]string, error)
+	diffTreesAgainst(ctx context.Context, root, head string, revisions, paths []string) (map[string][]string, error)
 }
 
 // DifferingPathsByRevision is, for each revision paths names, those of its
@@ -89,7 +89,7 @@ func DifferingPathsByRevision(ctx context.Context, r revisionReader, dir, head s
 	}
 	revisions := slices.Sorted(maps.Keys(paths))
 	if many, ok := r.(manyTreesDiffer); ok {
-		differ, err := many.diffTreesAmong(ctx, dir, head, revisions, askedPaths(paths))
+		differ, err := many.diffTreesAgainst(ctx, dir, head, revisions, askedPaths(paths))
 		if err != nil {
 			return nil, err
 		}
@@ -115,55 +115,6 @@ func DifferingPathsByRevision(ctx context.Context, r revisionReader, dir, head s
 		out[rev] = differ
 	}
 	return out, nil
-}
-
-// maxPathspecBytes bounds the paths one diffTreesAmong puts on the command line.
-// Past it the diff lists every difference and the caller filters.
-const maxPathspecBytes = 128 << 10
-
-// diffTreesAmong is diffTreesAgainst limited to paths: a head far from main
-// otherwise lists every path between them.
-// TODO: fold into diffTreesAgainst in git.go, which only this file's caller uses.
-func (gitVCS) diffTreesAmong(ctx context.Context, root, head string, revisions, paths []string) (map[string][]string, error) {
-	if err := checkRequiredRev(head); err != nil {
-		return nil, err
-	}
-	ids, err := gitCommitIDs(ctx, root, append([]string{head}, revisions...))
-	if err != nil {
-		return nil, err
-	}
-	headID, ok := ids[head]
-	if !ok {
-		return nil, fmt.Errorf("git: no commit for %q: %w", head, ErrObjectMissing)
-	}
-	revsByID := map[string][]string{}
-	var in strings.Builder
-	for _, rev := range revisions {
-		id, held := ids[rev]
-		if !held || slices.Contains(revsByID[id], rev) {
-			continue
-		}
-		if _, asked := revsByID[id]; !asked {
-			fmt.Fprintf(&in, "%s %s\n", id, headID)
-		}
-		revsByID[id] = append(revsByID[id], rev)
-	}
-	if len(revsByID) == 0 {
-		return map[string][]string{}, nil
-	}
-	args := []string{"diff-tree", "--stdin", "-r", "--no-renames", "-z", "--always"}
-	size := 0
-	for _, p := range paths {
-		size += len(p) + 1
-	}
-	if len(paths) > 0 && size <= maxPathspecBytes {
-		args = append(append(args, "--"), paths...)
-	}
-	out, err := gitExec(ctx, root, gitOpts{Stdin: []byte(in.String()), Literal: true}, args...).Output()
-	if err != nil {
-		return nil, fmt.Errorf("git diff-tree --stdin: %w", gitStderr(err))
-	}
-	return parseDiffTreeAnswers(string(out), revsByID)
 }
 
 // askedPaths is every path byRevision names, cleaned, once and in order. A tree diff

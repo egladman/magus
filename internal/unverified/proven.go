@@ -1,12 +1,14 @@
 package unverified
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"log/slog"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egladman/magus/internal/cache"
@@ -14,6 +16,7 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/vcs"
 )
 
 // provenFile is the proof store's file under the store directory, beside the coverage
@@ -80,6 +83,160 @@ func rememberProof(ctx context.Context, storeDir string, p verdict) error {
 		}
 		return []verdict{p}
 	})
+}
+
+// answerFile is the store of finished revision comparisons, beside the coverage store.
+const answerFile = "revisions.jsonl"
+
+// answerAge is how long a comparison stays kept. A retry follows within minutes.
+const answerAge = 24 * time.Hour
+
+// batchRevisions is how many revisions one git call compares. A call that the deadline
+// cuts loses its batch only, and the batches before it are kept.
+const batchRevisions = 16
+
+// answer is one finished comparison of Revision with Head over the files Asked digests.
+// Paths are those that differ, or with Same those that do not, whichever list is shorter.
+type answer struct {
+	Revision    string   `json:"revision"`
+	Head        string   `json:"head"`
+	Asked       string   `json:"asked"`
+	Paths       []string `json:"paths,omitempty"`
+	Same        bool     `json:"same,omitempty"`
+	TimestampMs int64    `json:"timestamp_ms"`
+}
+
+func (a answer) storeKey() string { return a.Head + "\x01" + a.Revision + "\x01" + a.Asked }
+
+func answerStore(storeDir string) (lines.Store[answer], error) {
+	return cache.AgedStore(storeDir, answerFile, answer.storeKey, func(a answer) time.Time { return time.UnixMilli(a.TimestampMs) }, answerAge)
+}
+
+func readAnswers(storeDir string) ([]answer, error) {
+	store, err := answerStore(storeDir)
+	if err != nil {
+		return nil, err
+	}
+	return store.Load()
+}
+
+func keepAnswers(ctx context.Context, storeDir string, fresh []answer) error {
+	store, err := answerStore(storeDir)
+	if err != nil {
+		return err
+	}
+	return store.Update(ctx, func([]answer) []answer { return fresh })
+}
+
+// askedDigest names the files a comparison was made over.
+func askedDigest(files []string) string {
+	sum := sha256.Sum256([]byte(strings.Join(files, "\x00")))
+	return hex.EncodeToString(sum[:])
+}
+
+// newAnswer is the answer to comparing revision with head over files, differing being
+// the files that differ.
+func newAnswer(revision, head string, files, differing []string) answer {
+	a := answer{Revision: revision, Head: head, Asked: askedDigest(files), Paths: differing, TimestampMs: time.Now().UnixMilli()}
+	if len(differing) > len(files)-len(differing) {
+		differ := make(map[string]bool, len(differing))
+		for _, f := range differing {
+			differ[f] = true
+		}
+		a.Paths, a.Same = nil, true
+		for _, f := range files {
+			if !differ[f] {
+				a.Paths = append(a.Paths, f)
+			}
+		}
+	}
+	return a
+}
+
+// differs is the files among asked that the answer says differ.
+func (a answer) differs(asked []string) map[string]bool {
+	listed := make(map[string]bool, len(a.Paths))
+	for _, f := range a.Paths {
+		listed[f] = true
+	}
+	out := make(map[string]bool, len(asked))
+	for _, f := range asked {
+		if listed[f] != a.Same {
+			out[f] = true
+		}
+	}
+	return out
+}
+
+// compareRevisions fills ev.differing from kept answers, then from git in batches, widest
+// first, keeping each as it finishes. It stops once every file is covered.
+func (ev *evidence) compareRevisions(ctx context.Context, compared map[string][]string, files []string) error {
+	ev.differing = make(map[string]map[string]bool, len(compared))
+	var kept []answer
+	if ev.recall != nil {
+		var err error
+		if kept, err = ev.recall(); err != nil {
+			return err
+		}
+	}
+	var pending []string
+	for rev, asked := range compared {
+		if rev == ev.commit {
+			ev.differing[rev] = map[string]bool{}
+			continue
+		}
+		digest := askedDigest(asked)
+		if i := slices.IndexFunc(kept, func(a answer) bool { return a.Head == ev.commit && a.Revision == rev && a.Asked == digest }); i >= 0 {
+			ev.differing[rev] = kept[i].differs(asked)
+			continue
+		}
+		pending = append(pending, rev)
+	}
+	slices.SortFunc(pending, func(a, b string) int {
+		return cmp.Or(cmp.Compare(len(compared[b]), len(compared[a])), cmp.Compare(a, b))
+	})
+	todo := make(map[string]bool, len(files))
+	for _, f := range files {
+		todo[f] = true
+	}
+	settle := func(settled []string) {
+		for _, f := range settled {
+			if todo[f] && ev.covered(f) {
+				delete(todo, f)
+			}
+		}
+	}
+	settle(files)
+	for len(pending) > 0 && len(todo) > 0 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		batch := pending[:min(len(pending), batchRevisions)]
+		pending = pending[len(batch):]
+		asked := make(map[string][]string, len(batch))
+		for _, rev := range batch {
+			asked[rev] = compared[rev]
+		}
+		got, err := vcs.DifferingPathsByRevision(ctx, ev.driver, ev.root, ev.commit, asked)
+		if err != nil {
+			return err
+		}
+		var fresh []answer
+		for rev, differing := range got {
+			ev.differing[rev] = make(map[string]bool, len(differing))
+			for _, p := range differing {
+				ev.differing[rev][p] = true
+			}
+			fresh = append(fresh, newAnswer(rev, ev.commit, compared[rev], differing))
+			settle(compared[rev])
+		}
+		if ev.keep != nil && len(fresh) > 0 {
+			if err := ev.keep(ctx, fresh); err != nil {
+				slog.WarnContext(ctx, "the finished comparisons were not kept", slog.Any("error", err))
+			}
+		}
+	}
+	return nil
 }
 
 // workspaceKey is workspace's path from root, as a verdict names it.

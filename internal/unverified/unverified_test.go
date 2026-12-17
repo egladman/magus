@@ -694,6 +694,81 @@ func (s *ReadSuite) TestTheReadsCountIsBoundedByFootprintsNotRuns() {
 	s.Positive(ev.evaluated)
 }
 
+// revisionSpy answers as a backend that compares one revision at a time, and records each
+// revision asked. After budget asks it ends the read.
+type revisionSpy struct {
+	types.VCSDriver
+	cancel context.CancelFunc
+	budget int
+	asked  []string
+}
+
+func (r *revisionSpy) FindCommit(ctx context.Context, dir, rev string) (types.Commit, error) {
+	r.asked = append(r.asked, rev)
+	if r.budget > 0 && len(r.asked) > r.budget {
+		r.cancel()
+		return types.Commit{}, ctx.Err()
+	}
+	return r.VCSDriver.FindCommit(ctx, dir, rev)
+}
+
+func (s *ReadSuite) TestARetryAsksOnlyTheRevisionsTheLastReadDidNotFinish() {
+	var revisions []string
+	for i := range 40 {
+		rev := s.repo.Commit(fmt.Sprintf("c%02d", i), map[string]string{"a.go": fmt.Sprintf("package a\n\nvar A = %d\n", i)})
+		s.record("test", rev, nil)
+		revisions = append(revisions, rev)
+	}
+	head := s.repo.Commit("last", map[string]string{"a.go": "package a\n\nvar A = 99\n"})
+	var kept []answer
+	read := func(spy *revisionSpy) readInput {
+		in := s.input(s.base, head)
+		spy.VCSDriver, in.Driver = in.Driver, spy
+		in.Answered = func() ([]answer, error) { return slices.Clone(kept), nil }
+		in.Keep = func(_ context.Context, fresh []answer) error {
+			kept = append(kept, fresh...)
+			return nil
+		}
+		return in
+	}
+	ctx, cancel := context.WithCancel(s.T().Context())
+	s.NotEmpty(weigh(ctx, read(&revisionSpy{cancel: cancel, budget: 20})).Unknown)
+	finished := map[string]bool{}
+	for _, a := range kept {
+		finished[a.Revision] = true
+	}
+	s.Require().NotEmpty(finished)
+
+	retry := &revisionSpy{}
+	got := weigh(s.T().Context(), read(retry))
+
+	s.Empty(got.Unknown)
+	s.Equal([]string{"a.go"}, paths(got.Unverified))
+	var unfinished []string
+	for _, rev := range retry.asked {
+		s.False(finished[rev], "%s was finished", rev)
+		if rev != head {
+			unfinished = append(unfinished, rev)
+		}
+	}
+	s.Len(unfinished, len(revisions)-len(finished))
+}
+
+func (s *ReadSuite) TestNoRevisionIsComparedOnceEveryFileIsCovered() {
+	older := s.repo.Commit("older", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.record("test", older, nil)
+	head := s.repo.Commit("head", map[string]string{"a.go": "package a\n\nvar A = 2\n"})
+	s.record("test", head, nil)
+	spy := &revisionSpy{}
+	in := s.input(s.base, head)
+	spy.VCSDriver, in.Driver = in.Driver, spy
+
+	got := weigh(s.T().Context(), in)
+
+	s.Empty(got.Unverified)
+	s.Empty(spy.asked)
+}
+
 // largeWorkspace answers the two reads evidence reads of a workspace.
 type largeWorkspace struct {
 	types.WorkspaceRepository
