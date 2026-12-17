@@ -44,6 +44,17 @@ func RenderValidation(w io.Writer, v types.JobValidation, dryRun bool) {
 	if len(v.Permitted) > 0 {
 		fmt.Fprintf(w, "permitted %d (recorded deviations; -o json includes the details)\n", len(v.Permitted))
 	}
+	var owners []string
+	subjects := map[string][]string{}
+	for _, o := range v.Owned {
+		if _, seen := subjects[o.Owner]; !seen {
+			owners = append(owners, o.Owner)
+		}
+		subjects[o.Owner] = append(subjects[o.Owner], o.Subject)
+	}
+	for _, owner := range owners {
+		fmt.Fprintf(w, "%s: %s\n", owner, strings.Join(subjects[owner], ", "))
+	}
 	if len(v.Unchecked) > 0 {
 		fmt.Fprintln(w, "not checked:")
 		for _, u := range v.Unchecked {
