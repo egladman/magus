@@ -2893,6 +2893,13 @@ func evaluateLine(ctx context.Context, deps Dependencies, held *heldAdvice, comm
 	// a task capture, this one advises against trimming it once it arrives. It is held
 	// until every deny has had its turn, then answers above the search advisories, which
 	// would otherwise speak for the grep and say nothing about what it was cutting away.
+	if parsed {
+		if path := jobRecordReadFires(cmds, command, d, deps.callDir); path != "" {
+			if v, ok := held.ends(deps, ShellVerdict{Deny: jobRecordReadDeny(path), Why: jobRecordReadWhy, Rule: denyRule{Name: denyRuleJobRecordRead}}); ok {
+				return v
+			}
+		}
+	}
 	var captureAdvice ShellVerdict
 	if parsed && captureFilterFires(cmds, command, d) {
 		captureAdvice = ShellVerdict{Context: captureFilterAdvice, Why: captureFilterAdviceWhy, Kind: advisoryCaptureFilter, Brief: captureFilterBrief}

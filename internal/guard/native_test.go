@@ -2,6 +2,7 @@ package guard
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -98,4 +99,31 @@ func TestJudgeRoutesNativeSearchTools(t *testing.T) {
 		"output_mode": "content", "-C": 3,
 	})})
 	assert.NotEqual(t, verdict.Deny, textContext.Decision, textContext.Reason)
+}
+
+// TestJudgeRefusesAReadOfAJobRecord pins that the host's own read tool reaches the
+// job-record rule, in a tree with no job store.
+func TestJudgeRefusesAReadOfAJobRecord(t *testing.T) {
+	testkit.Isolate(t)
+	root := writeTree(t, map[string]string{
+		"rec.json":   `{"api_version": "safetyscissors.job/v1alpha1", "id": "a/b"}`,
+		"plain.json": `{"id": "a/b"}`,
+	})
+	deps := strict(testDependencies())
+	ctx := withSecrets(context.WithValue(t.Context(), locationKey{}, location{cacheDir: t.TempDir(), workspace: root}))
+	tools := testTools(t)
+	read := func(file string) verdict.Judgment {
+		raw, err := json.Marshal(map[string]any{
+			"session_id": "s1", "hook_event_name": "PreToolUse", "tool_name": "Read", "cwd": root,
+			"tool_input": map[string]any{"file_path": filepath.Join(root, file)},
+		})
+		require.NoError(t, err)
+		return Judge(ctx, deps, Request{Tools: tools, Input: string(raw)})
+	}
+
+	rec := read("rec.json")
+	assert.Equal(t, verdict.Judgment{Decision: verdict.Deny, Rule: string(denyRuleJobRecordRead)}, judgedAs(rec), rec.Reason)
+	assert.Contains(t, rec.Reason, "describe job --stdin < "+filepath.Join(root, "rec.json"))
+	plain := read("plain.json")
+	assert.NotEqual(t, verdict.Deny, plain.Decision, plain.Reason)
 }

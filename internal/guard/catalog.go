@@ -74,6 +74,7 @@ var ruleDocRegistry = []ruleDocEntry{
 	{doc: ruleDocFilterWithoutInput, audience: audiencePerson},
 	{doc: ruleDocGrepReader, audience: audiencePerson},
 	{doc: ruleDocInterpreterRewrite, audience: audiencePerson},
+	{doc: ruleDocJobRecordRead, audience: audienceAgent},
 	{doc: ruleDocInterpreterScript, audience: audiencePerson},
 	{doc: ruleDocConflictRewrite, audience: audiencePerson},
 	{doc: ruleDocConflictCommit, audience: audiencePerson},
@@ -331,6 +332,15 @@ var ruleDocGrepReader = types.RuleDoc{
 		"The single-file allowance symbol-search gives `grep -n 'func X' f.go` does not apply: with -A, -B or -C the search is the read. " +
 		"A deny resting on the index advises instead while the graph describes another tree, as graph-stale; one parsed from a named file does not. " +
 		"It fires only when every alternative is a definition lookup (`func X`, `func (r *T) X`, `type X`, `type X struct`) and a declaration of each name is found; a search for uses, a case-insensitive one, or one with any text alternative is left to the search rules. A pipe after it is named as not reproduced.",
+}
+
+var ruleDocJobRecordRead = types.RuleDoc{
+	Name:    string(denyRuleJobRecordRead),
+	Catches: "a text tool or the host's read tool over a job record that was never forked",
+	Why: "cat, jq, head, tail, grep, sed, awk, less and the like print a record as escaped JSON, the instructions on one line and every write path in full. " +
+		"The refusal names `magus describe job --stdin < <path>`, which prints the record the way a live job reads and lists what a fork would refuse it for, without forking it. " +
+		"A record is known by its content: a .json or .jsonl file whose first value carries an id and an api_version in the safetyscissors.job group. Only the first 64 KiB are read. " +
+		"A job store's first line is its header, which carries no id, so reading a store is not refused; nor is a job result, whose group is another.",
 }
 
 var ruleDocInterpreterRewrite = types.RuleDoc{
