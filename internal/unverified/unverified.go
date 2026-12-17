@@ -32,7 +32,7 @@ const (
 	callIndex     = "unverified.index"
 	callRevisions = "unverified.revisions"
 	callIDs       = "unverified.ids"
-	callverdict     = "unverified.proof"
+	callverdict   = "unverified.proof"
 )
 
 // readInput is one read: a checkout and the revision to weigh in it.
