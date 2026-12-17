@@ -19,7 +19,7 @@ import (
 
 	"github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
-	"github.com/egladman/magus/libs/pure/revision"
+	"github.com/egladman/magus/libs/reagent/object"
 	"github.com/egladman/magus/libs/safetyscissors/job/internal/gen/schema"
 )
 
@@ -191,8 +191,8 @@ func (s *Store) refuseDocument() error {
 // is the store version [WithMigrations] names, and its requires annotation refuses the
 // file to a reader lacking a feature it names.
 type Rows struct {
-	revision.TypeMeta
-	Metadata revision.Metadata `json:"metadata,omitzero"`
+	object.Header
+	Metadata object.Meta `json:"metadata,omitzero"`
 	// Retained is when the last retention pass ran, in unix seconds; see [WithRetention].
 	Retained int64 `json:"retained"`
 	Jobs     []Job `json:"-"`
@@ -238,9 +238,9 @@ func (f *Rows) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Header is f without its rows.
-func (f Rows) Header() Rows {
-	return Rows{TypeMeta: f.TypeMeta, Metadata: f.Metadata, Retained: f.Retained, unknown: f.unknown, stored: f.stored}
+// WithoutRows is f without its rows.
+func (f Rows) WithoutRows() Rows {
+	return Rows{Header: f.Header, Metadata: f.Metadata, Retained: f.Retained, unknown: f.unknown, stored: f.stored}
 }
 
 // jobsLog is the file a write read, so the write appends only the lines that changed.
@@ -614,7 +614,7 @@ func (s *Store) Clear(ctx context.Context) (int, error) {
 			}
 		}
 		dropped = len(f.Jobs)
-		*f = f.Header()
+		*f = f.WithoutRows()
 		return nil
 	})
 	if err != nil {
@@ -908,8 +908,8 @@ func (s *Store) parse(ctx context.Context, wait bool) (jobLedger, error) {
 		}
 		return ledger, nil
 	}
-	if ledger.rows.TypeMeta != s.listType() && ledger.log.header != nil {
-		return jobLedger{}, s.refuseRecord(s.listType(), ledger.rows.TypeMeta, 1)
+	if ledger.rows.Header != s.listType() && ledger.log.header != nil {
+		return jobLedger{}, s.refuseRecord(s.listType(), ledger.rows.Header, 1)
 	}
 	if err := s.decodeRows(texts, &ledger.rows, &ledger.log); err != nil {
 		return jobLedger{}, err
@@ -982,7 +982,7 @@ func (s *Store) decodeRows(texts []inspectedRow, f *Rows, log *jobsLog) error {
 			return s.wrap(&codeclines.EntryError{Path: s.path, Line: line.N, Err: err})
 		}
 		row, err := r.job(s.creds)
-		if refused, ok := errors.AsType[*revision.RefusedError](err); ok {
+		if refused, ok := errors.AsType[*object.RefusedError](err); ok {
 			return s.refuseRecord(refused.Want, refused.Got, line.N)
 		}
 		if err != nil {
@@ -1005,9 +1005,9 @@ func (s *Store) refuseUnmetFeatures(f Rows) error {
 	if err := refuseRetired("", nil, f.Metadata.Requires(recordGroup)); err != nil {
 		return s.wrap(err)
 	}
-	known := make([]revision.Feature, len(features()))
+	known := make([]object.Feature, len(features()))
 	for i, k := range features() {
-		known[i] = revision.Feature(k)
+		known[i] = object.Feature(k)
 	}
 	lacks := f.Metadata.Unmet(recordGroup, known)
 	if lacks == nil {
@@ -1023,7 +1023,7 @@ func (s *Store) refuseUnmetFeatures(f Rows) error {
 // encodeJobs renders the ledger as its lines: the header first, then one per row. Every
 // row keeps what its stored record carries.
 func (s *Store) encodeJobs(f Rows) ([][]byte, error) {
-	f.TypeMeta = s.listType()
+	f.Header = s.listType()
 	header, err := json.Marshal(f)
 	if err != nil {
 		return nil, err
@@ -1054,8 +1054,8 @@ func MarshalRecord(row Job, unknown map[string]json.RawMessage) ([]byte, error) 
 
 // MarshalHeader is the header line of a file whose rows require features, for a
 // migration.
-func MarshalHeader(features []revision.Feature) ([]byte, error) {
-	return json.Marshal(Rows{TypeMeta: jobListType(), Metadata: revision.Metadata{}.WithRequires(recordGroup, features)})
+func MarshalHeader(features []object.Feature) ([]byte, error) {
+	return json.Marshal(Rows{Header: jobListType(), Metadata: object.Meta{}.WithRequires(recordGroup, features)})
 }
 
 // Delete removes one row and returns it, or reports that none exists. It is for a row
@@ -1092,7 +1092,7 @@ func (s *Store) Delete(ctx context.Context, id string, force bool) (Job, error) 
 				return err
 			}
 		}
-		archived := f.Header()
+		archived := f.WithoutRows()
 		archived.Jobs = []Job{dropped}
 		if err := s.archive(ctx, archived); err != nil {
 			return err
@@ -1229,12 +1229,12 @@ func (s *Store) attemptsLog() (codeclines.Store[attemptRecord], error) {
 
 // refuseAttemptVersion refuses a line another writer's version stored.
 func (s *Store) refuseAttemptVersion(r attemptRecord) error {
-	if r.TypeMeta == attemptType() {
+	if r.Header == attemptType() {
 		return nil
 	}
 	return s.wrap(&NewerRecordsError{
 		Record: fmt.Sprintf("attempt %d of %s", r.Spec.N, r.Spec.Job), Path: attemptsFileName,
-		Want: attemptType(), Got: r.TypeMeta,
+		Want: attemptType(), Got: r.Header,
 	})
 }
 

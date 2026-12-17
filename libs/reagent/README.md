@@ -1,6 +1,6 @@
-# pure
+# reagent
 
-`pure` holds what magus declares once. Other code is generated from these
+`reagent` holds what magus declares once. Other code is generated from these
 declarations or built on them: mirrors in other languages, wire formats, and the
 records each store writes.
 
@@ -19,4 +19,4 @@ Only a person adds a package.
 
 ## Packages
 
-- [revision](revision/) tells a reader which version of a record it received.
+- [object](object/) tells a reader which version of a record it received.

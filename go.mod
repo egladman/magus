@@ -15,7 +15,7 @@ require (
 	github.com/egladman/magus/libs/diagnostics v0.2.0
 	github.com/egladman/magus/libs/embed v0.1.0
 	github.com/egladman/magus/libs/gopherbuzz v0.2.0
-	github.com/egladman/magus/libs/pure v0.1.0
+	github.com/egladman/magus/libs/reagent v0.1.0
 	github.com/egladman/magus/libs/safetyscissors v0.1.0
 	github.com/egladman/magus/libs/scipbuzz v0.1.0
 	github.com/egladman/magus/libs/secrets v0.1.0
@@ -138,7 +138,7 @@ tool (
 // the code beside it. `go install github.com/egladman/magus/cmd/magus@...` refuses any
 // module whose go.mod carries a replace directive, so `magus run release` tags a commit
 // that drops them and restores them in the next (docs/guides/releasing.md).
-replace github.com/egladman/magus/libs/pure => ./libs/pure
+replace github.com/egladman/magus/libs/reagent => ./libs/reagent
 
 replace github.com/egladman/magus/libs/clikit => ./libs/clikit
 

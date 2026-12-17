@@ -21,7 +21,7 @@ require (
 	github.com/dlclark/regexp2 v1.12.0 // indirect
 	github.com/ebitengine/purego v0.10.0 // indirect
 	github.com/egladman/magus/libs/diagnostics v0.2.0 // indirect
-	github.com/egladman/magus/libs/pure v0.1.0 // indirect
+	github.com/egladman/magus/libs/reagent v0.1.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/kr/pretty v0.3.1 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
@@ -45,4 +45,4 @@ replace github.com/egladman/magus/libs/diagnostics => ../diagnostics
 
 replace github.com/egladman/magus/libs/clikit => ../clikit
 
-replace github.com/egladman/magus/libs/pure => ../pure
+replace github.com/egladman/magus/libs/reagent => ../reagent

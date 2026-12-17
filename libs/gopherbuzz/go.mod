@@ -17,7 +17,7 @@ require (
 
 require (
 	github.com/davecgh/go-spew v1.1.1 // indirect
-	github.com/egladman/magus/libs/pure v0.1.0 // indirect
+	github.com/egladman/magus/libs/reagent v0.1.0 // indirect
 	github.com/pmezard/go-difflib v1.0.0 // indirect
 	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
@@ -27,4 +27,4 @@ replace github.com/egladman/magus/libs/diagnostics => ../diagnostics
 
 replace github.com/egladman/magus/libs/clikit => ../clikit
 
-replace github.com/egladman/magus/libs/pure => ../pure
+replace github.com/egladman/magus/libs/reagent => ../reagent

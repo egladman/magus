@@ -129,7 +129,7 @@ export fun proofread_build(ctx: magus\Context, args: [str]) > void !> any {
     // The globs leave out train/, its own module, which the binary does not link.
     ctx.readsFiles(["*.go", "cmd/**/*.go", "internal/**/*.go", "internal/wordclass/gen/model.gz",
                     "internal/calibrate/cases/*.txtar", "go.mod", "go.sum", "proofread.buzz",
-                    "../pure/revision/*.go", "../pure/go.mod", "../pure/go.sum",
+                    "../reagent/object/*.go", "../reagent/go.mod", "../reagent/go.sum",
                     "../clikit/command/*.go", "../clikit/configuration/*.go", "../clikit/exit/*.go",
                     "../clikit/output/*.go", "../clikit/go.mod", "../clikit/go.sum",
                     "../diagnostics/*.go", "../diagnostics/go.mod", "../text/ambiguity/*.go", "../text/go.mod"]);

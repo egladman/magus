@@ -9,7 +9,7 @@ import (
 	"testing/iotest"
 
 	codecjson "github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/libs/pure/revision"
+	"github.com/egladman/magus/libs/reagent/object"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
@@ -100,7 +100,7 @@ func TestDecodeReadsItsOwnVersion(t *testing.T) {
 	rep, err := DecodeResult(strings.NewReader(
 		`{"api_version":"safetyscissors.job-result/v1alpha1","changed_paths":[],"validation":{"command":"c","output_ref":"r"},"unresolved_risks":[]}`))
 	require.NoError(t, err)
-	assert.Equal(t, revision.APIVersion(job.ResultAPIVersion), rep.Version)
+	assert.Equal(t, object.APIVersion(job.ResultAPIVersion), rep.Version)
 
 	row, _, err := decodeDeclaration(strings.NewReader(`{"api_version":"safetyscissors.job/v1alpha1","id":"adj/store"}`))
 	require.NoError(t, err)

@@ -9,7 +9,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/egladman/magus/libs/clikit/command"
-	"github.com/egladman/magus/libs/pure/revision"
+	"github.com/egladman/magus/libs/reagent/object"
 )
 
 // FlagNames carries the long and optional short forms of a CLI flag.
@@ -113,11 +113,11 @@ type ConfigurationSpec struct { //nolint:stutter // the Kubernetes JobSpec shape
 	Settings []Setting
 }
 
-// Kind names the record revision.NewObject stamps around a ConfigurationSpec.
-func (ConfigurationSpec) Kind() revision.Kind { return "Configuration" }
+// Kind names the record object.NewObject stamps around a ConfigurationSpec.
+func (ConfigurationSpec) Kind() object.Kind { return "Configuration" }
 
 // APIVersion names the format group clikit owns for a settings inventory.
-func (ConfigurationSpec) APIVersion() revision.APIVersion {
+func (ConfigurationSpec) APIVersion() object.APIVersion {
 	return "clikit.configuration/v1alpha1"
 }
 

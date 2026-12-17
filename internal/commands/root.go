@@ -4,14 +4,14 @@ import (
 	"slices"
 
 	"github.com/egladman/magus/libs/clikit/command"
-	"github.com/egladman/magus/libs/pure/revision"
+	"github.com/egladman/magus/libs/reagent/object"
 )
 
 // Root is magus's command tree as a Command record: the program, its global
 // flags, and its top-level commands in the order `magus help` lists them.
 // The variables it reads are internal/config's Configuration, which this
 // package does not import so the browser terminal compiles it to js/wasm.
-var Root = revision.NewObject(revision.Metadata{Name: "magus"}, command.CommandSpec{Command: command.Command{
+var Root = object.New(object.Meta{Name: "magus"}, command.CommandSpec{Command: command.Command{
 	Name:        "magus",
 	Short:       "workspace-aware build orchestrator and content-addressed cache",
 	Usage:       "magus [flags] <subcommand> [args]",
