@@ -35,7 +35,7 @@ func RenameBlindSpots(id, language string, cov knowledge.Coverage) []types.Refus
 			index = stale.Language + " index"
 		}
 		if files := changedFiles(stale); files != "" {
-			index += " was built (changed: " + files + ")"
+			index = fmt.Sprintf("%s was built (changed: %s)", index, files)
 		} else {
 			index += " was built"
 		}

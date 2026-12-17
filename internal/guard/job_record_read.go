@@ -33,15 +33,26 @@ const jobRecordSniffBytes = 64 << 10
 
 // jobRecordVersionRe is a record's api_version in the job group, whatever its version. A
 // job result's group is another one, so it does not match.
-var jobRecordVersionRe = regexp.MustCompile(`"api_version"\s*:\s*"` + regexp.QuoteMeta(job.APIVersion.Group()) + `/[^"]*"`)
+var jobRecordVersionRe = regexp.MustCompile(fmt.Sprintf(`"api_version"\s*:\s*"%s/[^"]*"`, regexp.QuoteMeta(job.APIVersion.Group())))
 
 var jobRecordIDRe = regexp.MustCompile(`"id"\s*:\s*"`)
 
-// jobRecordReadDeny is the refusal of a reader over the record at path, naming the route
-// that prints it.
-func jobRecordReadDeny(path string) string {
-	return fmt.Sprintf("%s is a job record that was never forked; print it as a job with `%s`.",
-		path, hint.DescribeJob.With("--stdin", "<", shellWord(path)))
+// readerVerdicts are the refusals of the line's readers. A reader nothing feeds comes
+// first, then one over a job record that was never forked.
+func readerVerdicts(cmds []hint.Invocation, parsed bool, command string, d Dialect, dir string) []ShellVerdict {
+	var out []ShellVerdict
+	if tool, ok := unfedReader(command, d); ok {
+		out = append(out, ShellVerdict{Deny: filterWithoutInputDeny(tool), Rule: denyRule{Name: denyRuleFilterWithoutInput, Arg: tool}})
+	}
+	if !parsed {
+		return out
+	}
+	if path := jobRecordReadFires(cmds, command, d, dir); path != "" {
+		deny := fmt.Sprintf("%s is a job record that was never forked; print it as a job with `%s`.",
+			path, hint.DescribeJob.With("--stdin", "<", shellWord(path)))
+		out = append(out, ShellVerdict{Deny: deny, Why: jobRecordReadWhy, Rule: denyRule{Name: denyRuleJobRecordRead}})
+	}
+	return out
 }
 
 const jobRecordReadWhy = "A text tool prints the record as escaped JSON: the instructions on one line, every write path in full. " +

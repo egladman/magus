@@ -276,8 +276,9 @@ func (b Terms) everyPath() string {
 // postconditionLines is one line per postcondition of row, its own check first. A line
 // names the id, the kind and the expectation, then the command, paths or symbols.
 func postconditionLines(row job.Job) []string {
-	var lines []string
-	for _, g := range row.EffectivePostconditions() {
+	postconditions := row.EffectivePostconditions()
+	lines := make([]string, 0, len(postconditions))
+	for _, g := range postconditions {
 		line := fmt.Sprintf("%s: %s", g.ID, g.Kind)
 		if g.Expect != "" {
 			line += " " + string(g.Expect)

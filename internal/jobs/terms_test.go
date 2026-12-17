@@ -406,8 +406,8 @@ func (s *termsPathsSuite) TestALongerListPrintsFiveACountAndTheCommandForTheRest
 	row := briefRow()
 	row.Paths.Write, row.Paths.Deny = s.paths(13), s.paths(20)
 	brief := NewTerms(row, TermsFacts{}).String()
-	s.Contains(brief, "\nwrite paths\n  p00.go\n  p01.go\n  p02.go\n  p03.go\n  p04.go\n  8 more not shown\n  next: "+
-		hint.DescribeJob.With(row.ID, "-o", "json")+"\n")
+	s.Contains(brief, fmt.Sprintf("\nwrite paths\n  p00.go\n  p01.go\n  p02.go\n  p03.go\n  p04.go\n  8 more not shown\n  next: %s\n",
+		hint.DescribeJob.With(row.ID, "-o", "json")))
 	s.Contains(brief, "\ndeny paths\n  p00.go\n  p01.go\n  p02.go\n  p03.go\n  p04.go\n  15 more not shown\n")
 }
 
@@ -420,6 +420,7 @@ func (s *termsPathsSuite) TestARecordListsItsPostconditionsAndWhatAForkWouldRefu
 	s.Contains(brief, "\npostconditions\n")
 	s.Contains(brief, "gone: symbol absent: Old")
 	s.Require().Len(problems, 1, "the agent section names no worker type")
-	s.Equal(types.JobRecordInvalid, problems[0].Code)
-	s.Equal("agent", problems[0].Field)
+	s.Equal(types.JobProblems{{
+		Code: types.JobRecordInvalid, Field: "agent", Message: problems[0].Message, Hint: problems[0].Hint,
+	}}, problems)
 }
