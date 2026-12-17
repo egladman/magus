@@ -84,7 +84,7 @@ func regroup(e migrate.Entry) (migrate.Entry, error) {
 			return nil, fmt.Errorf("reading apiVersion: %w", err)
 		}
 		if v.Group() == batchMagusGroup {
-			next, err := json.Marshal(revision.APIVersion(fmt.Sprintf("%s/%s", job.APIVersion.Group(), v.Version())))
+			next, err := json.Marshal(revision.APIVersion(fmt.Sprintf("%s/%s", job.APIVersion.Group(), v.Release())))
 			if err != nil {
 				return nil, err
 			}

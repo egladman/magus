@@ -38,14 +38,14 @@ func (s *VersionSuite) TestAnOverlongGroupIsInvalid() {
 func (s *VersionSuite) TestGroupVersionStability() {
 	v := APIVersion("example.widget/v2beta3")
 	s.Equal("example.widget", v.Group())
-	s.Equal("v2beta3", v.Version())
+	s.Equal("v2beta3", v.Release())
 	s.Equal(StabilityBeta, v.Stability())
 }
 
 func (s *VersionSuite) TestMalformedHasNoComponents() {
 	v := APIVersion("nope")
 	s.Empty(v.Group())
-	s.Empty(v.Version())
+	s.Empty(v.Release())
 	s.Empty(v.Stability())
 	s.False(v.Valid())
 }

@@ -45,7 +45,7 @@ func (v APIVersion) Group() string { return v.components().group }
 
 // Version is `v1alpha1` in `example.widget/v1alpha1`. It is "" when v is
 // malformed.
-func (v APIVersion) Version() string {
+func (v APIVersion) Release() string {
 	if !v.Valid() {
 		return ""
 	}
