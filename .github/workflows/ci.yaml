@@ -610,7 +610,7 @@ jobs:
         with:
           # The box is a fresh checkout: ci's own dependencies install what it needs, as
           # in a queue candidate's box. --stdin-file hands the saved plan to `magus run --stdin`.
-          command:  queue gate --sandbox=required --cache .magus --env CI_PROVIDER,MAGUS_LOG_STREAM,MAGUS_SHARD,MAGUS_N_SHARDS,MAGUS_HISTORY_PATH,MAGUS_CACHE_SIZE_MB,MAGUS_CACHE_REMOTE_TRUSTED_KEYS,MAGUS_CACHE_REMOTE_WRITE_ENABLED,MAGUS_CACHE_SIGNING_KEY,ACTIONS_RESULTS_URL,ACTIONS_RUNTIME_TOKEN,TZ --stdin-file ${{ github.workspace }}/.magus/plan.json -- magus run ci:gha,integration --no-default-charms --concurrency-profile aggressive --stdin --shard ${{ matrix.shard }}
+          command:  queue gate --sandbox=required --cache .magus --env CI_PROVIDER,MAGUS_LOG_STREAM,MAGUS_SHARD,MAGUS_N_SHARDS,MAGUS_HISTORY_PATH,MAGUS_CACHE_SIZE_MB,MAGUS_CACHE_REMOTE_TRUSTED_KEYS,MAGUS_CACHE_REMOTE_WRITE_ENABLED,MAGUS_CACHE_SIGNING_KEY,ACTIONS_RESULTS_URL,ACTIONS_RUNTIME_TOKEN,TZ --stdin-file ${{ github.workspace }}/.magus/plan.json -- magus run ci:gha,integration --no-default-charms --concurrency-profile aggressive --stdin --shard ${{ matrix.shard }} --stall-timeout 10m
           shard:    ${{ matrix.shard }}
           n-shards: ${{ github.job == 'stage-next' && needs.plan.outputs.next_count || needs.plan.outputs.first_count }}
 
@@ -953,7 +953,7 @@ jobs:
           # site-generate by measured peak memory, as the two OOM 16GB together.
           # The box is a fresh checkout: ci's own dependencies install what it needs, as
           # in a queue candidate's box. --stdin-file hands the saved plan to `magus run --stdin`.
-          command:  queue gate --sandbox=required --cache .magus --env CI_PROVIDER,MAGUS_LOG_STREAM,MAGUS_SHARD,MAGUS_N_SHARDS,MAGUS_HISTORY_PATH,MAGUS_CACHE_SIZE_MB,MAGUS_CACHE_REMOTE_TRUSTED_KEYS,MAGUS_CACHE_REMOTE_WRITE_ENABLED,MAGUS_CACHE_SIGNING_KEY,ACTIONS_RESULTS_URL,ACTIONS_RUNTIME_TOKEN,TZ --stdin-file ${{ github.workspace }}/.magus/plan.json -- magus run ci:gha,integration --no-default-charms --concurrency-profile aggressive --stdin --shard ${{ matrix.shard }}
+          command:  queue gate --sandbox=required --cache .magus --env CI_PROVIDER,MAGUS_LOG_STREAM,MAGUS_SHARD,MAGUS_N_SHARDS,MAGUS_HISTORY_PATH,MAGUS_CACHE_SIZE_MB,MAGUS_CACHE_REMOTE_TRUSTED_KEYS,MAGUS_CACHE_REMOTE_WRITE_ENABLED,MAGUS_CACHE_SIGNING_KEY,ACTIONS_RESULTS_URL,ACTIONS_RUNTIME_TOKEN,TZ --stdin-file ${{ github.workspace }}/.magus/plan.json -- magus run ci:gha,integration --no-default-charms --concurrency-profile aggressive --stdin --shard ${{ matrix.shard }} --stall-timeout 10m
           shard:    ${{ matrix.shard }}
           n-shards: ${{ needs.plan.outputs.count }}
 

@@ -54,6 +54,8 @@ type Cache struct {
 	// inflight records running targets on disk so a killed run can be reported by the
 	// next one; nil when the cache has no directory to write into.
 	inflight *inflight
+	// upstreamWaits lists the steps blocked on an upstream, for the stall watchdog.
+	upstreamWaits upstreamWaits
 	// machine arbitrates concurrency slots and declared memory across every magus on
 	// the host; nil when no arbiter was wired, which admits every step as before. Built
 	// in Open from the fields below, which is where the caller's logger exists.
@@ -1603,6 +1605,7 @@ func (c *Cache) RunAll(ctx context.Context, steps []Step, fn func(context.Contex
 	}
 
 	upstreams := newUpstreamRuns(steps)
+	upstreams.waits = &c.upstreamWaits
 	c.logPlan(ctx, steps)
 
 	var keysMu sync.Mutex

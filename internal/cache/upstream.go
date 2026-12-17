@@ -28,7 +28,8 @@ func formatCycle(cycle []types.TargetRef) string {
 // upstreams' runs before it starts. Unlike TargetRuns nothing races to claim a run: every
 // step is known up front, and checkAcyclic passes before any goroutine launches.
 type upstreamRuns struct {
-	done map[types.TargetRef]*TargetRun
+	done  map[types.TargetRef]*TargetRun
+	waits *upstreamWaits
 }
 
 // newUpstreamRuns builds one run per distinct step. The map is never written after, so
@@ -68,7 +69,10 @@ func (b *upstreamRuns) waitForUpstreams(ctx context.Context, s Step) error {
 		select {
 		case <-run.done:
 		default:
-			if err := waitForUpstream(ctx, run.done, self, ref); err != nil {
+			end := b.waits.begin(self, ref)
+			err := waitForUpstream(ctx, run.done, self, ref)
+			end()
+			if err != nil {
 				return err
 			}
 		}

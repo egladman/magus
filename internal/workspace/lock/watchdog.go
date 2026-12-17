@@ -88,7 +88,7 @@ func WatchForStall(ctx context.Context, prog *cache.Progress, window time.Durati
 				if idle < window {
 					continue
 				}
-				err := stallDiagnostic(prog.Last(), idle, window, c.RunningTargets())
+				err := stallDiagnostic(prog.Last(), idle, window, c.RunningTargets(), gatherStallEvidence(c))
 				w.tripped.Store(err)
 				// Log before unwinding hides the stalled step.
 				slog.ErrorContext(logCtx, "run stalled; aborting it", attr.Error(err))
@@ -197,7 +197,7 @@ func stallPollInterval(window time.Duration) time.Duration {
 	return d
 }
 
-func stallDiagnostic(last cache.Mark, idle, window time.Duration, running []string) *types.DiagnosticError {
+func stallDiagnostic(last cache.Mark, idle, window time.Duration, running []string, ev stallEvidence) *types.DiagnosticError {
 	what := "none; no target had started"
 	if last.Target != "" {
 		what = fmt.Sprintf("%s:%s (%s)", last.Project, last.Target, last.What)
@@ -209,6 +209,7 @@ func stallDiagnostic(last cache.Mark, idle, window time.Duration, running []stri
 	msg := fmt.Sprintf("aborting a stalled run: nothing has started, finished or printed a line for %s, "+
 		"and every selected project's lock is still held.\n  last step: %s\n  still admitted: %s\n  stall window: %s",
 		idle.Round(time.Second), what, inFlight, window)
+	msg += ev.render()
 	if last.Log != "" {
 		msg += "\n  captured log: " + last.Log
 	}
