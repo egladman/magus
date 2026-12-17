@@ -30,7 +30,7 @@ type rebuildingWorkspace struct {
 	indexed map[string][]types.KnowledgeSymbol
 }
 
-func (f *rebuildingWorkspace) FreshenSymbolIndexes(_ context.Context, languages []string) error {
+func (f *rebuildingWorkspace) FreshenSymbolIndexes(_ context.Context, _, languages []string) error {
 	f.calls++
 	f.scopes = append(f.scopes, languages)
 	if f.indexed != nil {
@@ -69,7 +69,7 @@ func indexWorkspace(t testing.TB) *rebuildingWorkspace {
 func TestGraphRouting(t *testing.T) {
 	ws := indexWorkspace(t)
 	ctx := types.WithEvalOnce(types.WithWorkspace(t.Context(), ws))
-	g, err := MagusGraphOpen(ctx, nil)
+	g, err := MagusGraphOpen(ctx, nil, nil)
 	require.NoError(t, err)
 	r, err := MagusGraphRouting(ctx, g)
 	require.NoError(t, err)
@@ -84,7 +84,7 @@ func TestGraphRouting(t *testing.T) {
 func TestMagusSymbolIndexDigest(t *testing.T) {
 	t.Run("freshens indexes before reading the digest", func(t *testing.T) {
 		ws := indexWorkspace(t)
-		_, err := MagusSymbolIndexDigest(types.WithWorkspace(t.Context(), ws), nil)
+		_, err := MagusSymbolIndexDigest(types.WithWorkspace(t.Context(), ws), nil, nil)
 		require.NoError(t, err)
 		assert.Equal(t, 1, ws.calls)
 	})
@@ -92,13 +92,13 @@ func TestMagusSymbolIndexDigest(t *testing.T) {
 	t.Run("does not read a digest when indexes cannot be freshened", func(t *testing.T) {
 		ws := indexWorkspace(t)
 		ws.freshen = assert.AnError
-		_, err := MagusSymbolIndexDigest(types.WithWorkspace(t.Context(), ws), nil)
+		_, err := MagusSymbolIndexDigest(types.WithWorkspace(t.Context(), ws), nil, nil)
 		require.ErrorIs(t, err, assert.AnError)
 		assert.Equal(t, 1, ws.calls)
 	})
 
 	t.Run("no index is not indexed", func(t *testing.T) {
-		got, err := MagusSymbolIndexDigest(types.WithWorkspace(t.Context(), indexWorkspace(t)), nil)
+		got, err := MagusSymbolIndexDigest(types.WithWorkspace(t.Context(), indexWorkspace(t)), nil, nil)
 		require.NoError(t, err)
 		assert.Equal(t, types.SymbolIndexDigest{Projects: []string{}}, got)
 	})
@@ -111,7 +111,7 @@ func TestMagusSymbolIndexDigest(t *testing.T) {
 		ws.gaps = []types.KnowledgeSymbolGap{{Project: types.NewProjectRef("console", ""), State: types.SymbolIndexNotBuilt}}
 		ctx := types.WithWorkspace(t.Context(), ws)
 
-		got, err := MagusSymbolIndexDigest(ctx, nil)
+		got, err := MagusSymbolIndexDigest(ctx, nil, nil)
 		require.NoError(t, err)
 		want, err := knowledge.NewStore(ws.cacheDir, true, 0, nil, nil).SymbolIndexDigest()
 		require.NoError(t, err)
@@ -121,7 +121,7 @@ func TestMagusSymbolIndexDigest(t *testing.T) {
 		assert.Equal(t, []string{"pkg/a"}, got.Projects)
 
 		ws.in.Symbols["pkg/a"][0].Label = "Renamed"
-		moved, err := MagusSymbolIndexDigest(ctx, nil)
+		moved, err := MagusSymbolIndexDigest(ctx, nil, nil)
 		require.NoError(t, err)
 		assert.NotEqual(t, got.Digest, moved.Digest, "an index change reaches the digest without a separate graph build")
 	})
@@ -129,12 +129,12 @@ func TestMagusSymbolIndexDigest(t *testing.T) {
 	t.Run("an unrunnable gap probe raises", func(t *testing.T) {
 		ws := indexWorkspace(t)
 		ws.probed = false
-		_, err := MagusSymbolIndexDigest(types.WithWorkspace(t.Context(), ws), nil)
+		_, err := MagusSymbolIndexDigest(types.WithWorkspace(t.Context(), ws), nil, nil)
 		require.ErrorContains(t, err, "could not probe which declared symbol indexes are missing")
 	})
 
 	t.Run("outside a workspace raises", func(t *testing.T) {
-		_, err := MagusSymbolIndexDigest(t.Context(), nil)
+		_, err := MagusSymbolIndexDigest(t.Context(), nil, nil)
 		require.ErrorContains(t, err, "magus\\graph: no workspace on the context")
 	})
 }
@@ -149,7 +149,7 @@ func TestSymbolIndexLanguageSuite(t *testing.T) {
 
 func (s *symbolIndexLanguageSuite) TestDigestFreshensOnlyTheNamedLanguagesAndKeepsThem() {
 	ws := indexWorkspace(s.T())
-	got, err := MagusSymbolIndexDigest(types.WithWorkspace(s.T().Context(), ws), []string{"go"})
+	got, err := MagusSymbolIndexDigest(types.WithWorkspace(s.T().Context(), ws), []string{"go"}, nil)
 	s.Require().NoError(err)
 	s.Equal([][]string{{"go"}}, ws.scopes)
 	s.Equal([]string{"go"}, got.Languages)
@@ -158,7 +158,7 @@ func (s *symbolIndexLanguageSuite) TestDigestFreshensOnlyTheNamedLanguagesAndKee
 func (s *symbolIndexLanguageSuite) TestGraphMethodHoldsTheIndexWithItsOpeningLanguages() {
 	ws := indexWorkspace(s.T())
 	ctx := types.WithWorkspace(s.T().Context(), ws)
-	g, err := MagusGraphOpen(ctx, []string{"go", "typescript"})
+	g, err := MagusGraphOpen(ctx, []string{"go", "typescript"}, nil)
 	s.Require().NoError(err)
 	s.Require().NoError(heldGraph(ctx, g, "precedents"))
 	s.Equal([][]string{{"go", "typescript"}, {"go", "typescript"}}, ws.scopes)
@@ -183,19 +183,19 @@ func (s *symbolIndexEvaluationSuite) evaluation() context.Context {
 
 func (s *symbolIndexEvaluationSuite) TestOneEvaluationFreshensOnceForEveryGraphRead() {
 	ctx := s.evaluation()
-	g, err := MagusGraphOpen(ctx, nil)
+	g, err := MagusGraphOpen(ctx, nil, nil)
 	s.Require().NoError(err)
 	s.Require().NoError(heldGraph(ctx, g, "dir"))
-	_, err = MagusGraphOpen(ctx, nil)
+	_, err = MagusGraphOpen(ctx, nil, nil)
 	s.Require().NoError(err)
 	s.Equal(1, s.ws.calls)
 }
 
 func (s *symbolIndexEvaluationSuite) TestEachLanguagesListFreshensOnItsOwn() {
 	ctx := s.evaluation()
-	_, err := MagusSymbolIndexDigest(ctx, []string{"go"})
+	_, err := MagusSymbolIndexDigest(ctx, []string{"go"}, nil)
 	s.Require().NoError(err)
-	got, err := MagusSymbolIndexDigest(ctx, nil)
+	got, err := MagusSymbolIndexDigest(ctx, nil, nil)
 	s.Require().NoError(err)
 	s.Equal([][]string{{"go"}, nil}, s.ws.scopes)
 	s.Nil(got.Languages)
@@ -204,19 +204,19 @@ func (s *symbolIndexEvaluationSuite) TestEachLanguagesListFreshensOnItsOwn() {
 func (s *symbolIndexEvaluationSuite) TestAFailedFreshenIsTriedAgain() {
 	ctx := s.evaluation()
 	s.ws.freshen = assert.AnError
-	_, err := MagusSymbolIndexDigest(ctx, nil)
+	_, err := MagusSymbolIndexDigest(ctx, nil, nil)
 	s.Require().ErrorIs(err, assert.AnError)
 	s.ws.freshen = nil
-	_, err = MagusSymbolIndexDigest(ctx, nil)
+	_, err = MagusSymbolIndexDigest(ctx, nil, nil)
 	s.Require().NoError(err)
 	s.Equal(2, s.ws.calls)
 }
 
 func (s *symbolIndexEvaluationSuite) TestANewEvaluationFreshensAgain() {
 	ctx := s.evaluation()
-	_, err := MagusSymbolIndexDigest(ctx, nil)
+	_, err := MagusSymbolIndexDigest(ctx, nil, nil)
 	s.Require().NoError(err)
-	_, err = MagusSymbolIndexDigest(types.WithEvalOnce(ctx), nil)
+	_, err = MagusSymbolIndexDigest(types.WithEvalOnce(ctx), nil, nil)
 	s.Require().NoError(err)
 	s.Equal(2, s.ws.calls)
 }
@@ -238,9 +238,9 @@ func (s *symbolIndexFreshenSuite) SetupTest() {
 }
 
 func (s *symbolIndexFreshenSuite) TestTheDigestComputedOnceIsTheStoresDigest() {
-	plain, err := MagusSymbolIndexDigest(types.WithWorkspace(s.T().Context(), s.ws), nil)
+	plain, err := MagusSymbolIndexDigest(types.WithWorkspace(s.T().Context(), s.ws), nil, nil)
 	s.Require().NoError(err)
-	digest, err := MagusSymbolIndexDigest(types.WithEvalOnce(types.WithWorkspace(s.T().Context(), s.ws)), nil)
+	digest, err := MagusSymbolIndexDigest(types.WithEvalOnce(types.WithWorkspace(s.T().Context(), s.ws)), nil, nil)
 	s.Require().NoError(err)
 	stored, err := knowledge.NewStore(s.ws.cacheDir, true, 0, nil, nil).SymbolIndexDigest()
 	s.Require().NoError(err)
@@ -270,10 +270,10 @@ func (s *symbolIndexFreshenSuite) read(ctx context.Context, req types.GraphReque
 
 func (s *symbolIndexFreshenSuite) TestASecondLanguagesListDigestsTheStoreItsFreshenMoved() {
 	ctx := s.evaluation()
-	first, err := MagusSymbolIndexDigest(ctx, []string{"go"})
+	first, err := MagusSymbolIndexDigest(ctx, []string{"go"}, nil)
 	s.Require().NoError(err)
 	s.indexB()
-	second, err := MagusSymbolIndexDigest(ctx, nil)
+	second, err := MagusSymbolIndexDigest(ctx, nil, nil)
 	s.Require().NoError(err)
 	s.Equal([]string{"pkg/a"}, first.Projects)
 	s.Equal([]string{"pkg/a", "pkg/b"}, second.Projects)
@@ -283,7 +283,7 @@ func (s *symbolIndexFreshenSuite) TestADigestAfterAGraphReadDigestsTheStoreItsFr
 	ctx := s.evaluation()
 	s.read(ctx, types.GraphRequest{})
 	s.indexB()
-	got, err := MagusSymbolIndexDigest(ctx, nil)
+	got, err := MagusSymbolIndexDigest(ctx, nil, nil)
 	s.Require().NoError(err)
 	s.Equal([]string{"pkg/a", "pkg/b"}, got.Projects)
 }
@@ -292,7 +292,7 @@ func (s *symbolIndexFreshenSuite) TestADigestAfterAGraphReadDigestsTheStoreItsFr
 // holds the handle to its index on every member call.
 func graphHandleReads(ctx context.Context, b *testing.B) {
 	b.Helper()
-	g, err := MagusGraphOpen(ctx, nil)
+	g, err := MagusGraphOpen(ctx, nil, nil)
 	if err != nil {
 		b.Fatal(err)
 	}
