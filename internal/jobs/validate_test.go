@@ -1114,14 +1114,19 @@ func (s *remoteGateSuite) SetupTest() {
 	s.store = store
 }
 
-func (s *remoteGateSuite) validate(deviations ...job.Deviation) types.JobValidation {
+// lintCheck leaves the test gate unrun, which the remote owns.
+func lintCheck() job.Check {
+	return fixtureCheck(types.LeaseCheck{Target: "lint", Project: "."})
+}
+
+func (s *remoteGateSuite) validate(check job.Check, deviations ...job.Deviation) types.JobValidation {
 	return validateMerge(s.T().Context(), s.store, nil, "w", func(u *job.Job) {
-		u.Paths.Write, u.Check, u.Deviations = []string{"cli/registry.go"}, forkCheck(), deviations
+		u.Paths.Write, u.Check, u.Deviations = []string{"cli/registry.go"}, check, deviations
 	}, config.Jobs{}, nil)
 }
 
 func (s *remoteGateSuite) TestAGateTheRemoteRunsRaisesNothing() {
-	v := s.validate()
+	v := s.validate(lintCheck())
 
 	for _, p := range v.Problems {
 		s.NotEqual(types.GateNotRun, p.Code, "the remote's gate is no problem: %v", p)
@@ -1135,13 +1140,13 @@ func (s *remoteGateSuite) TestAGateTheRemoteRunsRaisesNothing() {
 func (s *remoteGateSuite) TestTheDryRunListsTheGatesTheRemoteRuns() {
 	var out bytes.Buffer
 
-	RenderValidation(&out, s.validate(), true)
+	RenderValidation(&out, s.validate(lintCheck()), true)
 
 	s.Contains(out.String(), "github-actions runs it: test .\n")
 }
 
 func (s *remoteGateSuite) TestALintGateStillNeedsItsPostcondition() {
-	v := s.validate(job.Deviation{Code: job.Code(types.GateNotRun), Subject: "**", Reason: "someone runs it"})
+	v := s.validate(forkCheck(), job.Deviation{Code: job.Code(types.GateNotRun), Subject: "**", Reason: "someone runs it"})
 
 	lint := problemAt(s.T(), v.Problems, types.GateNotRun)
 	s.Equal("lint .", lint.Subject)
@@ -1151,7 +1156,7 @@ func (s *remoteGateSuite) TestALintGateStillNeedsItsPostcondition() {
 }
 
 func (s *remoteGateSuite) TestADeviationForAnOwnedGateIsRefused() {
-	v := s.validate(job.Deviation{Code: job.Code(types.GateNotRun), Subject: "test .", Reason: "github-actions runs it"})
+	v := s.validate(lintCheck(), job.Deviation{Code: job.Code(types.GateNotRun), Subject: "test .", Reason: "github-actions runs it"})
 
 	refused := problemAt(s.T(), v.Problems, types.JobRecordInvalid)
 	s.Equal("deviations", refused.Field)
