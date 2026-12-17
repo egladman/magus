@@ -23,13 +23,13 @@ func (s *ObjectSuite) TestSpecHeaderNamesSpecType() {
 }
 
 func (s *ObjectSuite) TestNewObjectStampsHeader() {
-	object := NewObject(Meta{Name: "w"}, widgetSpec{Size: 3})
+	object := New(Meta{Name: "w"}, widgetSpec{Size: 3})
 	s.Equal(APIVersion("example.widget/v1alpha1"), object.APIVersion)
 	s.Equal(Kind("Widget"), object.Kind)
 }
 
 func (s *ObjectSuite) TestMarshalUsesSnakeCaseKeys() {
-	data, err := json.Marshal(NewObject(Meta{Name: "w", Generation: 2}, widgetSpec{Size: 3}))
+	data, err := json.Marshal(New(Meta{Name: "w", Generation: 2}, widgetSpec{Size: 3}))
 	s.Require().NoError(err)
 	s.JSONEq(`{"api_version":"example.widget/v1alpha1","kind":"Widget",
 		"metadata":{"name":"w","generation":2},"spec":{"size":3}}`, string(data))

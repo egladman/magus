@@ -104,7 +104,7 @@ type Document[S Versioned] struct {
 }
 
 // NewObject returns spec as an Object with the TypeMeta S names.
-func NewObject[S Versioned](metadata Meta, spec S) Document[S] {
+func New[S Versioned](metadata Meta, spec S) Document[S] {
 	return Document[S]{TypeMeta: SpecHeader[S](), Metadata: metadata, Spec: spec}
 }
 
