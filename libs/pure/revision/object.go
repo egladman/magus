@@ -38,7 +38,7 @@ type Feature string
 
 // Metadata holds the ObjectMeta members a server keeps when it prunes a
 // record: anything else would be dropped.
-type Metadata struct {
+type Meta struct {
 	Name string `json:"name,omitempty" yaml:"name,omitempty" buzz:"name"`
 	// Generation counts revisions of the spec.
 	Generation  int64             `json:"generation,omitzero" yaml:"generation,omitempty" buzz:"generation"`
@@ -48,7 +48,7 @@ type Metadata struct {
 // Requires returns the features the annotation "<group>/requires" lists,
 // in record order, or nil when it is absent or empty. A reader lacking one
 // treats the record as read-only.
-func (m Metadata) Requires(group string) []Feature {
+func (m Meta) Requires(group string) []Feature {
 	var out []Feature
 	for _, name := range strings.Split(m.Annotations[group+"/requires"], ",") {
 		if name = strings.TrimSpace(name); name != "" {
@@ -61,7 +61,7 @@ func (m Metadata) Requires(group string) []Feature {
 // WithRequires returns m with the annotation "<group>/requires" listing
 // features, or without it when features is empty. m's own map is not
 // changed.
-func (m Metadata) WithRequires(group string, features []Feature) Metadata {
+func (m Meta) WithRequires(group string, features []Feature) Meta {
 	key := group + "/requires"
 	annotations := make(map[string]string, len(m.Annotations)+1)
 	for k, v := range m.Annotations {
@@ -85,7 +85,7 @@ func (m Metadata) WithRequires(group string, features []Feature) Metadata {
 
 // Unmet returns the entries of Requires(group) that known does not name,
 // in record order, or nil when the reader can act on the record.
-func (m Metadata) Unmet(group string, known []Feature) []Feature {
+func (m Meta) Unmet(group string, known []Feature) []Feature {
 	var out []Feature
 	for _, feature := range m.Requires(group) {
 		if !slices.Contains(known, feature) {
@@ -99,12 +99,12 @@ func (m Metadata) Unmet(group string, known []Feature) []Feature {
 // MarshalJSON; NewObject stamps APIVersion and Kind.
 type Object[S Versioned] struct {
 	Header `yaml:",inline"`
-	Metadata Metadata `json:"metadata" yaml:"metadata" buzz:"metadata"`
+	Metadata Meta `json:"metadata" yaml:"metadata" buzz:"metadata"`
 	Spec     S        `json:"spec" yaml:"spec" buzz:"spec"`
 }
 
 // NewObject returns spec as an Object with the TypeMeta S names.
-func NewObject[S Versioned](metadata Metadata, spec S) Object[S] {
+func NewObject[S Versioned](metadata Meta, spec S) Object[S] {
 	return Object[S]{TypeMeta: SpecHeader[S](), Metadata: metadata, Spec: spec}
 }
 

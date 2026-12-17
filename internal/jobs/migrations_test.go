@@ -877,7 +877,7 @@ func (s *respellFeaturesSuite) TestARowsSignatureGoalsBecomesSignaturePostcondit
 	s.JSONEq(`{"api_version":"safetyscissors.job/v1alpha1","kind":"Job","metadata":{"name":"a",`+
 		`"annotations":{"safetyscissors.job/requires":"claim-declarations,signature-postconditions","x.example/note":"signature-goals"}}}`, got)
 	var stored struct {
-		Metadata revision.Metadata `json:"metadata"`
+		Metadata revision.Meta `json:"metadata"`
 	}
 	s.Require().NoError(json.Unmarshal([]byte(got), &stored))
 	var row job.Job

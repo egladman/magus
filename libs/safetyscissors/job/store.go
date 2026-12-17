@@ -192,7 +192,7 @@ func (s *Store) refuseDocument() error {
 // file to a reader lacking a feature it names.
 type Rows struct {
 	revision.Header
-	Metadata revision.Metadata `json:"metadata,omitzero"`
+	Metadata revision.Meta `json:"metadata,omitzero"`
 	// Retained is when the last retention pass ran, in unix seconds; see [WithRetention].
 	Retained int64 `json:"retained"`
 	Jobs     []Job `json:"-"`
@@ -1055,7 +1055,7 @@ func MarshalRecord(row Job, unknown map[string]json.RawMessage) ([]byte, error) 
 // MarshalHeader is the header line of a file whose rows require features, for a
 // migration.
 func MarshalHeader(features []revision.Feature) ([]byte, error) {
-	return json.Marshal(Rows{TypeMeta: jobListType(), Metadata: revision.Metadata{}.WithRequires(recordGroup, features)})
+	return json.Marshal(Rows{TypeMeta: jobListType(), Metadata: revision.Meta{}.WithRequires(recordGroup, features)})
 }
 
 // Delete removes one row and returns it, or reports that none exists. It is for a row

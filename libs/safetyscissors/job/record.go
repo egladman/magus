@@ -21,7 +21,7 @@ import (
 // status, is what a newer writer stored, carried back out unchanged.
 type jobRecord struct {
 	revision.Header
-	Metadata revision.Metadata          `json:"metadata"`
+	Metadata revision.Meta          `json:"metadata"`
 	Spec     jobSpec                    `json:"spec"`
 	Status   jobStatus                  `json:"status"`
 	Unknown  map[string]json.RawMessage `json:"-" codec:"unknown"`
