@@ -52,6 +52,11 @@ type readInput struct {
 	// one. Both are nil without a store, and the read then weighs every changed file.
 	Proven   func() ([]verdict, error)
 	Remember func(context.Context, verdict) error
+
+	// Answered lists the comparisons earlier reads finished, and Keep records more. Both
+	// are nil without a store.
+	Answered func() ([]answer, error)
+	Keep     func(context.Context, []answer) error
 }
 
 // weigh reads the files Revision changed since its merge base with Base against the runs
@@ -101,6 +106,7 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 	slices.SortStableFunc(runs, func(a, b cache.Coverage) int { return cmp.Compare(b.TimestampMs, a.TimestampMs) })
 	end = jobs.TimeCall(ctx, callIndex)
 	ev := newEvidence(in.Driver, realPath(in.Root), realPath(in.Workspace), declared, runs, in.Revision, changed)
+	ev.recall, ev.keep = in.Answered, in.Keep
 	end()
 	step = fmt.Sprintf("comparing the runs' revisions with `%s`", short)
 	if err := ev.readRevisions(ctx, narrowed.files); err != nil || ctx.Err() != nil {
@@ -176,6 +182,8 @@ func Open(ctx context.Context, c Checkout, revision string) types.UnverifiedRepo
 	if c.StoreDir != "" {
 		read.Proven = func() ([]verdict, error) { return readProven(c.StoreDir) }
 		read.Remember = func(ctx context.Context, p verdict) error { return rememberProof(ctx, c.StoreDir, p) }
+		read.Answered = func() ([]answer, error) { return readAnswers(c.StoreDir) }
+		read.Keep = func(ctx context.Context, fresh []answer) error { return keepAnswers(ctx, c.StoreDir, fresh) }
 	}
 	return weigh(ctx, read)
 }
@@ -249,6 +257,10 @@ type evidence struct {
 	groups    []footprintGroup
 	active    map[string][]int
 	evaluated int
+
+	// recall and keep read and record finished comparisons. Both are nil without a store.
+	recall func() ([]answer, error)
+	keep   func(context.Context, []answer) error
 }
 
 func newEvidence(driver types.VCSDriver, root, workspace string, ws types.TargetPolicyIndex, runs []cache.Coverage, commit string, changed []string) *evidence {
@@ -669,17 +681,10 @@ func (ev *evidence) readRevisions(ctx context.Context, files []string) error {
 		}
 	}
 	end := jobs.TimeCall(ctx, callRevisions)
-	differing, err := vcs.DifferingPathsByRevision(ctx, ev.driver, ev.root, ev.commit, compared)
+	err := ev.compareRevisions(ctx, compared, files)
 	end()
 	if err != nil {
 		return err
-	}
-	ev.differing = make(map[string]map[string]bool, len(differing))
-	for rev, paths := range differing {
-		ev.differing[rev] = make(map[string]bool, len(paths))
-		for _, p := range paths {
-			ev.differing[rev][p] = true
-		}
 	}
 	return ev.readContentIDs(ctx, edited)
 }
