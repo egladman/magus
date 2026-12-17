@@ -46,7 +46,7 @@ func MagusWorkspaceOpen(ctx context.Context, dir string) (types.MagusWorkspace, 
 // come from, which every Graph method holds the index to. projects scopes the
 // Graph to those projects' symbols; empty is every project, since the binding
 // passes an omitted list as empty. A path no project has raises.
-func MagusGraphOpen(ctx context.Context, languages, projects []string) (types.SymbolIndexDigest, error) {
+func MagusGraphOpenIn(ctx context.Context, languages, projects []string) (types.SymbolIndexDigest, error) {
 	scope, err := graphScope(ctx, projects)
 	if err != nil {
 		return types.SymbolIndexDigest{}, err
@@ -57,6 +57,12 @@ func MagusGraphOpen(ctx context.Context, languages, projects []string) (types.Sy
 	}
 	d.Scope = scope
 	return d, nil
+}
+
+// MagusGraphOpen is the binding's old shape.
+// compat(until: the next release): exists only while the bridge is regenerated.
+func MagusGraphOpen(ctx context.Context, languages []string) (types.SymbolIndexDigest, error) {
+	return MagusGraphOpenIn(ctx, languages, nil)
 }
 
 // graphScope checks the projects magus\graph() was given and returns them sorted.

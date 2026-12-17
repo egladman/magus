@@ -214,7 +214,8 @@ var Magus = Module{
 			Args:    []Arg{{Name: "languages", Optional: true}, {Name: "projects", Optional: true}},
 			Returns: []Ret{{Object: "Graph"}},
 			Raises:  true,
-			Impl:    MagusGraphOpen,
+			Impl:    MagusGraphOpenIn,
+
 		},
 		{
 			Name: "change",
