@@ -14,19 +14,19 @@ func TestProvenSuite(t *testing.T) { suite.Run(t, new(ProvenSuite)) }
 
 func (s *ProvenSuite) TestAProofIsKeptOnceAndReadBack() {
 	dir := s.T().TempDir()
-	p := Proof{Workspace: ".", Revision: "r1", Base: "b1", TimestampMs: time.Now().UnixMilli()}
+	p := verdict{Workspace: ".", Revision: "r1", Base: "b1", TimestampMs: time.Now().UnixMilli()}
 	s.Require().NoError(rememberProof(s.T().Context(), dir, p))
 	s.Require().NoError(rememberProof(s.T().Context(), dir, p))
 
 	got, err := readProven(dir)
 
 	s.Require().NoError(err)
-	s.Equal([]Proof{p}, got)
+	s.Equal([]verdict{p}, got)
 }
 
 func (s *ProvenSuite) TestAnExpiredProofIsNotRead() {
 	dir := s.T().TempDir()
-	old := Proof{Workspace: ".", Revision: "r1", Base: "b1", TimestampMs: time.Now().Add(-provenAge - time.Hour).UnixMilli()}
+	old := verdict{Workspace: ".", Revision: "r1", Base: "b1", TimestampMs: time.Now().Add(-provenAge - time.Hour).UnixMilli()}
 	s.Require().NoError(rememberProof(s.T().Context(), dir, old))
 
 	got, err := readProven(dir)

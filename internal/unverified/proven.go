@@ -9,16 +9,16 @@ import (
 	"slices"
 	"time"
 
+	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/jobs"
-	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/types"
 )
 
-// ProvenFile is the proof store's file under the store directory, beside the coverage
+// provenFile is the proof store's file under the store directory, beside the coverage
 // store.
-const ProvenFile = "proven.jsonl"
+const provenFile = "proven.jsonl"
 
 // provenAge is how long a proof stays live, as long as the runs it was weighed from.
 const provenAge = 14 * 24 * time.Hour
@@ -26,10 +26,10 @@ const provenAge = 14 * 24 * time.Hour
 // maxProofsTried bounds the ancestry questions one read asks of the version control.
 const maxProofsTried = 8
 
-// Proof is a read that found every file Revision changed verified. A later read of a
+// verdict is a read that found every file Revision changed verified. A later read of a
 // descendant weighs only what changed since. A read that was unknown or left a file
-// unverified is never a Proof.
-type Proof struct {
+// unverified is never a verdict.
+type verdict struct {
 	// Workspace is the workspace root relative to its checkout's top level, so every
 	// checkout of the repository finds the proof.
 	Workspace string `json:"workspace"`
@@ -41,7 +41,7 @@ type Proof struct {
 	TimestampMs int64  `json:"timestamp_ms"`
 }
 
-func (p Proof) storeKey() string { return p.Workspace + "\x01" + p.Revision }
+func (p verdict) storeKey() string { return p.Workspace + "\x01" + p.Revision }
 
 // claimsDigest names the declarations that decide which targets claim a file. A proof
 // holds only while the same digest holds.
@@ -54,21 +54,13 @@ func claimsDigest(declared types.TargetPolicyIndex) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-func provenStore(storeDir string) (lines.Store[Proof], error) {
-	now := time.Now()
-	return lines.NewStore(lines.Config[Proof]{
-		Path: filepath.Join(storeDir, ProvenFile),
-		Perm: 0o644,
-		Key:  Proof.storeKey,
-		Log:  slog.With(attr.Component("magus")),
-	}, lines.WithLive(func(p Proof) bool {
-		return now.Sub(time.UnixMilli(p.TimestampMs)) < provenAge
-	}))
+func provenStore(storeDir string) (lines.Store[verdict], error) {
+	return cache.AgedStore(storeDir, provenFile, verdict.storeKey, func(p verdict) time.Time { return time.UnixMilli(p.TimestampMs) }, provenAge)
 }
 
 // readProven is every live proof under storeDir, oldest first, none when it holds no store
 // yet.
-func readProven(storeDir string) ([]Proof, error) {
+func readProven(storeDir string) ([]verdict, error) {
 	store, err := provenStore(storeDir)
 	if err != nil {
 		return nil, err
@@ -77,20 +69,20 @@ func readProven(storeDir string) ([]Proof, error) {
 }
 
 // rememberProof appends p unless the store already holds it.
-func rememberProof(ctx context.Context, storeDir string, p Proof) error {
+func rememberProof(ctx context.Context, storeDir string, p verdict) error {
 	store, err := provenStore(storeDir)
 	if err != nil {
 		return err
 	}
-	return store.Update(ctx, func(held []Proof) []Proof {
-		if slices.ContainsFunc(held, func(h Proof) bool { return h.storeKey() == p.storeKey() && h.Base == p.Base }) {
+	return store.Update(ctx, func(held []verdict) []verdict {
+		if slices.ContainsFunc(held, func(h verdict) bool { return h.storeKey() == p.storeKey() && h.Base == p.Base }) {
 			return nil
 		}
-		return []Proof{p}
+		return []verdict{p}
 	})
 }
 
-// workspaceKey is workspace's path from root, as a Proof names it.
+// workspaceKey is workspace's path from root, as a verdict names it.
 func workspaceKey(root, workspace string) string {
 	rel, err := filepath.Rel(realPath(root), realPath(workspace))
 	if err != nil {
@@ -115,7 +107,7 @@ func (in readInput) narrow(ctx context.Context, changed []string, claims string)
 	if (in.Proven == nil && in.Remember == nil) || !canMerge {
 		return whole, nil
 	}
-	defer jobs.TimeCall(ctx, callProof)()
+	defer jobs.TimeCall(ctx, callverdict)()
 	base, ok, err := merger.MergeBase(ctx, in.Root, in.Base, in.Revision)
 	if err != nil || !ok {
 		return whole, err
@@ -156,7 +148,7 @@ func (in readInput) narrow(ctx context.Context, changed []string, claims string)
 
 // weighedSince is the files of changed that p leaves to weigh. It is false when p proves
 // nothing here, and the read then weighs every file.
-func (in readInput) weighedSince(ctx context.Context, ancestry types.AncestryReporter, p Proof, base string, changed []string) ([]string, bool) {
+func (in readInput) weighedSince(ctx context.Context, ancestry types.AncestryReporter, p verdict, base string, changed []string) ([]string, bool) {
 	unusable := func(err error) ([]string, bool) {
 		slog.WarnContext(ctx, "a proof could not be used", slog.String("revision", p.Revision), slog.Any("error", err))
 		return nil, false
