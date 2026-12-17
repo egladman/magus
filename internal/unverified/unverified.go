@@ -4,11 +4,13 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/hint"
@@ -30,6 +32,7 @@ const (
 	callIndex     = "unverified.index"
 	callRevisions = "unverified.revisions"
 	callIDs       = "unverified.ids"
+	callProof     = "unverified.proof"
 )
 
 // readInput is one read: a checkout and the revision to weigh in it.
@@ -44,6 +47,11 @@ type readInput struct {
 	// order the report's unknown names them.
 	Declared func(context.Context) (types.TargetPolicyIndex, error)
 	Runs     func() ([]cache.Coverage, error)
+
+	// Proven lists the revisions earlier reads found fully verified, and Remember records
+	// one. Both are nil without a store, and the read then weighs every changed file.
+	Proven   func() ([]Proof, error)
+	Remember func(context.Context, Proof) error
 }
 
 // weigh reads the files Revision changed since its merge base with Base against the runs
@@ -74,6 +82,11 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 	if err != nil || ctx.Err() != nil {
 		return unknown(step, cmp.Or(err, ctx.Err()))
 	}
+	step = "the proven revisions are unread"
+	narrowed, err := in.narrow(ctx, changed)
+	if err != nil || ctx.Err() != nil {
+		return unknown(step, cmp.Or(err, ctx.Err()))
+	}
 	step = "the coverage store is unread"
 	end = jobs.TimeCall(ctx, callRuns)
 	runs, err := in.Runs()
@@ -86,15 +99,21 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 	ev := newEvidence(in.Driver, realPath(in.Root), realPath(in.Workspace), declared, runs, in.Revision, changed)
 	end()
 	step = fmt.Sprintf("comparing the runs' revisions with `%s`", short)
-	if err := ev.readRevisions(ctx, changed); err != nil || ctx.Err() != nil {
+	if err := ev.readRevisions(ctx, narrowed.files); err != nil || ctx.Err() != nil {
 		return unknown(step, cmp.Or(err, ctx.Err()))
 	}
-	for _, file := range changed {
+	for _, file := range narrowed.files {
 		if !ev.covered(file) {
 			report.Unverified = append(report.Unverified, types.UnverifiedFile{Path: file, Declared: ev.declares(file), Commands: ev.wouldCover(file)})
 		}
 	}
-	report.Runs = ev.claimingRuns(changed, report.Unverified)
+	report.Runs = ev.claimingRuns(narrowed.files, report.Unverified)
+	if len(report.Unverified) == 0 && narrowed.mergeBase != "" && in.Remember != nil {
+		proof := Proof{Workspace: workspaceKey(in.Root, in.Workspace), Revision: in.Revision, Base: narrowed.mergeBase, TimestampMs: time.Now().UnixMilli()}
+		if err := in.Remember(ctx, proof); err != nil {
+			slog.WarnContext(ctx, "the proof of a fully verified read was not kept", slog.String("revision", in.Revision), slog.Any("error", err))
+		}
+	}
 	return report
 }
 
@@ -139,7 +158,7 @@ func Open(ctx context.Context, c Checkout, revision string) types.UnverifiedRepo
 	if rel, err := filepath.Rel(realPath(root), realPath(c.Workspace)); err != nil || !filepath.IsLocal(rel) {
 		return unknown(fmt.Sprintf("`%s` is in the checkout `%s`, which does not hold the workspace `%s` whose runs this reads; read it from that checkout", c.Dir, root, c.Workspace))
 	}
-	return weigh(ctx, readInput{
+	read := readInput{
 		Driver: res.VCS, Root: root, Workspace: c.Workspace, Base: res.Base, Revision: revision,
 		Declared: c.Declared,
 		Runs: func() ([]cache.Coverage, error) {
@@ -149,7 +168,12 @@ func Open(ctx context.Context, c Checkout, revision string) types.UnverifiedRepo
 			stored, err := cache.ReadCoverage(c.StoreDir)
 			return append(stored, c.Recorded...), err
 		},
-	})
+	}
+	if c.StoreDir != "" {
+		read.Proven = func() ([]Proof, error) { return readProven(c.StoreDir) }
+		read.Remember = func(ctx context.Context, p Proof) error { return rememberProof(ctx, c.StoreDir, p) }
+	}
+	return weigh(ctx, read)
 }
 
 // RecordedRuns are the passing runs among captured that ran over a clean tree at a known
@@ -216,10 +240,15 @@ type evidence struct {
 	// committed holds each workspace path commit changed and every directory above one. A
 	// file commit created may be absent from this tree. Another checkout's run may name it.
 	committed map[string]bool
+	// groups holds each distinct footprint with its runs. A footprint alone says whether a
+	// run read or wrote a file, so active keeps one answer per file. evaluated counts asks.
+	groups    []footprintGroup
+	active    map[string][]int
+	evaluated int
 }
 
 func newEvidence(driver types.VCSDriver, root, workspace string, ws types.TargetPolicyIndex, runs []cache.Coverage, commit string, changed []string) *evidence {
-	ev := &evidence{driver: driver, root: root, workspace: workspace, ws: ws, runs: runs, commit: commit, ids: map[string]string{}, committed: map[string]bool{}}
+	ev := &evidence{driver: driver, root: root, workspace: workspace, ws: ws, runs: runs, commit: commit, ids: map[string]string{}, committed: map[string]bool{}, active: map[string][]int{}}
 	for _, file := range changed {
 		rel, inside := WorkspacePath(root, workspace, file)
 		for ; inside && rel != "." && !ev.committed[rel]; rel = path.Dir(rel) {
@@ -310,6 +339,42 @@ func (ev *evidence) index() {
 			}
 		}
 	}
+	groupIndex := map[string]int{}
+	for i, r := range ev.footprints {
+		if !r.known {
+			continue
+		}
+		key := fmt.Sprint(r.inputs, r.outputs, r.declaresInputs, r.declaresOutputs, r.scoped, strings.Join(r.named, "\x00"))
+		g, seen := groupIndex[key]
+		if !seen {
+			g = len(ev.groups)
+			groupIndex[key] = g
+			ev.groups = append(ev.groups, footprintGroup{runFootprint: r})
+		}
+		ev.groups[g].runs = append(ev.groups[g].runs, i)
+	}
+}
+
+// footprintGroup is the runs, by index in runs, that share one footprint.
+type footprintGroup struct {
+	runFootprint
+	runs []int
+}
+
+// activeGroups is the groups whose runs read or wrote rel, claims being its sets.Claiming.
+func (ev *evidence) activeGroups(rel string, claims []bool) []int {
+	if got, ok := ev.active[rel]; ok {
+		return got
+	}
+	var got []int
+	for g, group := range ev.groups {
+		ev.evaluated++
+		if group.reads(claims, rel) || group.writes(claims) {
+			got = append(got, g)
+		}
+	}
+	ev.active[rel] = got
+	return got
 }
 
 // covered reports a passing run that read file as commit holds it. A run whose target
@@ -319,20 +384,27 @@ func (ev *evidence) covered(file string) bool {
 	if !inside {
 		return false
 	}
-	claims := ev.sets.Claiming(rel)
-	for i := range ev.runs {
-		if ev.counts(i, claims, rel, file) {
-			return true
+	for _, g := range ev.activeGroups(rel, ev.sets.Claiming(rel)) {
+		for _, i := range ev.groups[g].runs {
+			if ev.matches(i, rel, file) {
+				return true
+			}
 		}
 	}
 	return false
 }
 
-// counts reports whether run i passed and read or wrote file as commit holds it. A path
-// the run's edits name compares by content id. Any other compares as its revision holds it.
+// counts reports whether run i passed and read or wrote file as commit holds it.
 func (ev *evidence) counts(i int, claims []bool, rel, file string) bool {
+	r := ev.footprints[i]
+	return (r.reads(claims, rel) || r.writes(claims)) && ev.matches(i, rel, file)
+}
+
+// matches is counts for a run that read or wrote file. A path the run's edits name
+// compares by content id. Any other compares as its revision holds it.
+func (ev *evidence) matches(i int, rel, file string) bool {
 	d := ev.runs[i]
-	if d.Failed || !ev.reads(i, claims, rel) && !ev.writes(i, claims) {
+	if d.Failed {
 		return false
 	}
 	if d.Dirty {
@@ -376,7 +448,7 @@ func (ev *evidence) wouldCover(file string) []string {
 		r := ev.footprints[i]
 		target := bareTarget(d.Target)
 		switch {
-		case ev.writes(i, claims):
+		case r.writes(claims):
 			add(hint.Run.With(target, d.Project))
 		case !r.known || !r.declaresInputs || !claims[r.inputs] || r.declaresOutputs:
 		case r.scoped:
@@ -402,66 +474,76 @@ func (ev *evidence) declares(file string) bool {
 	}
 	claims := ev.sets.Claiming(rel)
 	return slices.ContainsFunc(ev.declared, func(t declaredTarget) bool { return claims[t.inputs] || claims[t.outputs] }) ||
-		slices.ContainsFunc(ev.footprints, func(r runFootprint) bool { return r.known && (claims[r.inputs] || claims[r.outputs]) })
+		slices.ContainsFunc(ev.groups, func(g footprintGroup) bool { return claims[g.inputs] || claims[g.outputs] })
 }
 
 // claimingRuns lists the runs whose target claims a file of unverified, with the files of
 // changed each claims and reads.
 func (ev *evidence) claimingRuns(changed []string, unverified []types.UnverifiedFile) []types.RunEvidence {
-	var relevant []int
-	for i := range ev.runs {
-		if !ev.footprints[i].known {
+	claimed := make([]bool, len(ev.groups))
+	for _, f := range unverified {
+		rel, inside := WorkspacePath(ev.root, ev.workspace, f.Path)
+		if !inside {
 			continue
 		}
-		for _, f := range unverified {
-			if rel, inside := WorkspacePath(ev.root, ev.workspace, f.Path); inside && ev.claimsFile(i, ev.sets.Claiming(rel), rel) {
-				relevant = append(relevant, i)
-				break
-			}
+		claims := ev.sets.Claiming(rel)
+		for g, group := range ev.groups {
+			claimed[g] = claimed[g] || group.claimsFile(claims, rel)
+		}
+	}
+	var relevant []int
+	for g, group := range ev.groups {
+		if claimed[g] {
+			relevant = append(relevant, group.runs...)
 		}
 	}
 	if len(relevant) == 0 {
 		return nil
 	}
-	out := make([]types.RunEvidence, 0, len(relevant))
-	for _, i := range relevant {
+	slices.Sort(relevant)
+	out := make([]types.RunEvidence, len(relevant))
+	at := make(map[int]int, len(relevant))
+	for pos, i := range relevant {
 		d := ev.runs[i]
-		run := types.RunEvidence{
+		at[i] = pos
+		out[pos] = types.RunEvidence{
 			Ref: d.Ref, Project: d.Project, Target: bareTarget(d.Target), Revision: d.Revision,
 			Dirty: d.Dirty, Failed: d.Failed, Cached: d.Cached,
 		}
-		for _, file := range changed {
-			rel, inside := WorkspacePath(ev.root, ev.workspace, file)
-			if !inside {
+	}
+	for _, file := range changed {
+		rel, inside := WorkspacePath(ev.root, ev.workspace, file)
+		if !inside {
+			continue
+		}
+		claims := ev.sets.Claiming(rel)
+		for g, group := range ev.groups {
+			if !claimed[g] || !group.claimsFile(claims, rel) {
 				continue
 			}
-			claims := ev.sets.Claiming(rel)
-			if !ev.claimsFile(i, claims, rel) {
-				continue
-			}
-			run.Claims = append(run.Claims, file)
-			if ev.counts(i, claims, rel, file) {
-				run.Reads = append(run.Reads, file)
+			for _, i := range group.runs {
+				run := &out[at[i]]
+				run.Claims = append(run.Claims, file)
+				if ev.counts(i, claims, rel, file) {
+					run.Reads = append(run.Reads, file)
+				}
 			}
 		}
-		out = append(out, run)
 	}
 	return out
 }
 
-// claimsFile reports whether run i's target declares rel among its inputs or outputs, or,
+// claimsFile reports whether the run's target declares rel among its inputs or outputs, or,
 // for a target that declares no inputs, whether the run's command named it. claims is
 // sets.Claiming(rel).
-func (ev *evidence) claimsFile(i int, claims []bool, rel string) bool {
-	r := ev.footprints[i]
+func (r runFootprint) claimsFile(claims []bool, rel string) bool {
 	return r.known && (claims[r.inputs] || claims[r.outputs] || !r.declaresInputs && r.names(rel, false))
 }
 
-// reads reports whether run i read rel: its target declares rel among its inputs and the
+// reads reports whether the run read rel: its target declares rel among its inputs and the
 // run named no path or one holding rel, or its target declares no inputs and the run named
 // a path holding rel. claims is sets.Claiming(rel).
-func (ev *evidence) reads(i int, claims []bool, rel string) bool {
-	r := ev.footprints[i]
+func (r runFootprint) reads(claims []bool, rel string) bool {
 	switch {
 	case !r.known:
 		return false
@@ -540,16 +622,14 @@ func spelledAsIs(root, rel string) bool {
 	return true
 }
 
-// writes reports whether run i's target declares, among its outputs, the file claims is
+// writes reports whether the run's target declares, among its outputs, the file claims is
 // sets.Claiming of.
-func (ev *evidence) writes(i int, claims []bool) bool {
-	r := ev.footprints[i]
+func (r runFootprint) writes(claims []bool) bool {
 	return r.known && claims[r.outputs]
 }
 
-// readRevisions answers what counts compares: which files each run's revision holds unlike
-// commit, and commit's content id of each file a run's edits name. A process per file and
-// revision spent a 1104-file push's deadline.
+// readRevisions answers what matches compares: the files each run's revision holds unlike
+// commit, and commit's content id of each file a run's edits name.
 func (ev *evidence) readRevisions(ctx context.Context, files []string) error {
 	compared := map[string][]string{}
 	asked := map[[2]string]bool{}
@@ -561,20 +641,23 @@ func (ev *evidence) readRevisions(ctx context.Context, files []string) error {
 		}
 		claims := ev.sets.Claiming(rel)
 		named := false
-		for i, d := range ev.runs {
-			if d.Failed || !ev.reads(i, claims, rel) && !ev.writes(i, claims) {
-				continue
-			}
-			if _, in := d.Edited[rel]; d.Dirty && in {
-				named = true
-				continue
-			}
-			if d.Revision == "" {
-				continue
-			}
-			if key := [2]string{d.Revision, file}; !asked[key] {
-				asked[key] = true
-				compared[d.Revision] = append(compared[d.Revision], file)
+		for _, g := range ev.activeGroups(rel, claims) {
+			for _, i := range ev.groups[g].runs {
+				d := ev.runs[i]
+				if d.Failed {
+					continue
+				}
+				if _, in := d.Edited[rel]; d.Dirty && in {
+					named = true
+					continue
+				}
+				if d.Revision == "" {
+					continue
+				}
+				if key := [2]string{d.Revision, file}; !asked[key] {
+					asked[key] = true
+					compared[d.Revision] = append(compared[d.Revision], file)
+				}
 			}
 		}
 		if named {
