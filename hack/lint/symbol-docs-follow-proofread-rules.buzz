@@ -40,8 +40,17 @@ export fun reads() > [str] {
 // magus\graph().symbols() supplies the docs and the indexes.
 // libs/proofread/cmd/proofread judges them, linked by proofread-build.
 // A stale index, a silent language or a failed runner is a finding.
+// It reads only the symbols of the projects owning files.
 export fun check(files: [Path]) > [Finding] !> any {
-    final data = magus\graph(languages: LANGUAGES).symbols();
+    final scope = support\projectsOf(files);
+    if (scope.error -> e) {
+        throw e.message;
+    }
+    // magus\graph reads an empty projects list as the whole workspace.
+    if (scope.value!.len() == 0) {
+        return [<Finding>];
+    }
+    final data = magus\graph(languages: LANGUAGES, projects: scope.value!).symbols();
     final symbols = ofLanguages(data.symbols);
     final indexes = data.indexes.map(fun (i: int, idx: magus\SymbolIndexStatus) > any => indexRow(idx));
     final bin = "{proofread\home}/{proofread\binary}";
@@ -218,6 +227,11 @@ fun symbol(language: str) > {str: any} {
 fun decl(language: str) > magus\SymbolDecl {
     return magus\SymbolDecl{ node = "symbol:x/Run().", source = "a.go:1", language = language,
         name = "Run", kind = "function", doc = "Run runs." };
+}
+
+test "the graph is asked for the projects owning the files" {
+    assert\equal(support\owners(["libs/proofread/doc.go", "internal/a/a.go", "libs/proofread/cmd/x.go"],
+        projects: [".", "libs/proofread", "console"]), want: [".", "libs/proofread"], message: "scope");
 }
 
 test "a finding is reported at its declaration with the rule and the match" {
