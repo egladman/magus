@@ -1809,7 +1809,6 @@ type SymbolIndexDigest struct {
 	Scope []string `json:"scope,omitempty" yaml:"scope,omitempty"`
 }
 
-
 // KnowledgeStats is the knowledge-graph analytics behind `magus graph stats`:
 // where the workspace concentrates (god nodes), where it neglects (orphans),
 // and where docs are missing (coverage). It is the structural analogue of

@@ -628,7 +628,6 @@ github.com/egladman/magus/std.MagusGraphImports func(ctx context.Context, g gith
 github.com/egladman/magus/std.MagusGraphLayer func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest, name string) (github.com/egladman/magus/types.Layer, error)
 github.com/egladman/magus/std.MagusGraphNeighborhood func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest, focus string, opts github.com/egladman/magus/types.KnowledgeNeighborhoodOptions) (github.com/egladman/magus/types.KnowledgeNeighborhoodOutput, error)
 github.com/egladman/magus/std.MagusGraphOpen func(ctx context.Context, languages []string, projects []string) (github.com/egladman/magus/types.SymbolIndexDigest, error)
-github.com/egladman/magus/std.MagusGraphOpenIn func(ctx context.Context, languages []string, projects []string) (github.com/egladman/magus/types.SymbolIndexDigest, error)
 github.com/egladman/magus/std.MagusGraphPath func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest, node string, to string, opts github.com/egladman/magus/types.KnowledgePathOptions) (github.com/egladman/magus/types.KnowledgePathOutput, error)
 github.com/egladman/magus/std.MagusGraphPrecedents func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest) (github.com/egladman/magus/types.Holds, error)
 github.com/egladman/magus/std.MagusGraphProjectGraph func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest) (github.com/egladman/magus/types.ProjectGraph, error)

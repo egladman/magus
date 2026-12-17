@@ -2424,7 +2424,6 @@ func mergeProjectSymbols(ctx context.Context, ws types.Inspector, root string, c
 	})
 }
 
-
 // WriteGuardIndex writes the file a guard hook answers graph questions from (see
 // knowledge.WriteGuardIndex), from a cache-first graph with symbols merged. Called where
 // indexes are rebuilt: `magus graph build` and the server's auto-indexer.

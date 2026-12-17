@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/libs/codec/json"
@@ -313,15 +312,15 @@ func TestRefsResolvesANameWithOneMatch(t *testing.T) {
 // names another, and conformanceErr fails reading it.
 type precedentGraphs struct {
 	*builtGraphWorkspace
-	indexes        []types.SymbolIndexStatus
-	outputs        map[string]bool
-	freshenErr     error
-	freshened      bool
-	readAfter      bool
+	indexes    []types.SymbolIndexStatus
+	outputs    map[string]bool
+	freshenErr error
+	freshened  bool
+	readAfter  bool
 	// freshenedProjects are the projects the last freshen named.
 	freshenedProjects []string
-	conformance    *types.ConformanceOptions
-	conformanceErr error
+	conformance       *types.ConformanceOptions
+	conformanceErr    error
 }
 
 func (p *precedentGraphs) ConformanceOptions() (types.ConformanceOptions, error) {

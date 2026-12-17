@@ -215,7 +215,6 @@ var Magus = Module{
 			Returns: []Ret{{Object: "Graph"}},
 			Raises:  true,
 			Impl:    MagusGraphOpen,
-
 		},
 		{
 			Name: "change",

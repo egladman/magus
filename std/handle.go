@@ -59,12 +59,6 @@ func MagusGraphOpen(ctx context.Context, languages, projects []string) (types.Sy
 	return d, nil
 }
 
-// MagusGraphOpenIn is MagusGraphOpen under the name the bridge calls until it is regenerated.
-// compat(until: the next release): exists only while the bridge is regenerated.
-func MagusGraphOpenIn(ctx context.Context, languages, projects []string) (types.SymbolIndexDigest, error) {
-	return MagusGraphOpen(ctx, languages, projects)
-}
-
 // graphScope checks the projects magus\graph() was given and returns them sorted.
 func graphScope(ctx context.Context, projects []string) ([]string, error) {
 	if len(projects) == 0 {

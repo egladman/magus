@@ -143,7 +143,6 @@ func TestAScopedMergeReadsOnlyItsProjectsShards(t *testing.T) {
 	assert.Error(t, store.MergeSymbolShards(context.Background(), whole), "the whole merge reads the removed shards")
 }
 
-
 // TestFingerprintInvalidation: changing one project's assembled inputs rewrites
 // only that shard; untouched projects and the registry keep their fingerprint.
 func TestFingerprintInvalidation(t *testing.T) {

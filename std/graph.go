@@ -515,7 +515,6 @@ func globBase(glob string) string {
 	return glob[:j]
 }
 
-
 // MagusLayer backs magus\graph().layer: a declared layer and every dir in it.
 // A name no
 // magus.project "layers" entry declares raises LayerNotDeclared.
