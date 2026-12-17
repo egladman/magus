@@ -97,7 +97,8 @@ func InterruptedBy(ctx context.Context) (os.Signal, bool) {
 }
 
 var signalNames = map[syscall.Signal]string{
-	syscall.SIGHUP:  "SIGHUP",
+	// SIGHUP is 1 on every Unix; the js/wasm syscall package declares no SIGHUP.
+	1:               "SIGHUP",
 	syscall.SIGINT:  "SIGINT",
 	syscall.SIGQUIT: "SIGQUIT",
 	syscall.SIGKILL: "SIGKILL",
