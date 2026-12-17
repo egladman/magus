@@ -28,6 +28,17 @@ func TestRenameCandidatesIncludeAnExactSymbolID(t *testing.T) {
 	assert.Contains(t, ids, id)
 }
 
+// A stale refusal names the files that moved since the build, so a reader whose tree looks
+// unchanged sees what the index disagrees with.
+func TestRenameBlindSpotsNameTheChangedFiles(t *testing.T) {
+	const id = "symbol:gomod x `x`/probeTimeoutFrom()."
+	changed := []string{"a.go", "b.go", "c.go", "d.go", "e.go", "f.go"}
+	stale := types.KnowledgeStaleIndex{Project: ".", Language: "go", Op: "scip", Changed: changed, ChangedCount: 8}
+	got := RenameBlindSpots(id, "go", knowledge.Coverage{Seeded: true, Probed: true, Stale: []types.KnowledgeStaleIndex{stale}})
+	assert.Equal(t, []types.Refusal{{Reason: fmt.Sprintf(
+		"project . changed after its go index was built (changed: a.go, b.go, c.go, d.go, e.go and 3 more); refresh with `%s`", hint.GraphBuild)}}, got)
+}
+
 // A project with a Go and a Buzz index judges them apart, and a rename is refused only for
 // an index that could hold the symbol's sites. `refs probeTimeoutFrom --rename` was refused
 // for "project . changed after its index was built" when only the Buzz index was behind.

@@ -685,7 +685,10 @@ func authoringInvocation(call hint.Invocation, dynamic bool) bool {
 		case "job":
 			return len(words) > 1 && (words[1] != "exec" || !slices.Contains(words, "--"))
 		case "session":
-			return len(words) > 1 && words[1] == "checkpoint"
+			return len(words) > 1 && (words[1] == "checkpoint" || words[1] == "dispose")
+		case "graph":
+			// It writes only magus's own index, and a stale-index refusal names it as the fix.
+			return len(words) > 1 && words[1] == "build"
 		}
 	}
 	return false
@@ -2881,8 +2884,8 @@ func evaluateLine(ctx context.Context, deps Dependencies, held *heldAdvice, comm
 			return v
 		}
 	}
-	if tool, ok := unfedReader(command, d); ok {
-		if v, ok := held.ends(deps, ShellVerdict{Deny: filterWithoutInputDeny(tool), Rule: denyRule{Name: denyRuleFilterWithoutInput, Arg: tool}}); ok {
+	for _, reader := range readerVerdicts(cmds, parsed, command, d, deps.callDir) {
+		if v, ok := held.ends(deps, reader); ok {
 			return v
 		}
 	}

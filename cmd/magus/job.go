@@ -463,29 +463,22 @@ func lsJobs(root string, args []string) error {
 // holds now. It prints no procedure: taking the job is `magus job exec`'s work to DO,
 // not a paragraph for somebody to follow by hand.
 func describeJob(ctx context.Context, root string, args []string) error {
+	var spec *cliflags.DescribeJobFlags
 	pos, err := commandParse("describe job", args, func(fs *flag.FlagSet) {
+		spec = cliflags.BindDescribeJob(fs)
 		fs.Usage = func() {
-			fmt.Fprintln(os.Stderr, "Usage: magus describe job <job> [flags]")
-			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "Print one job's terms: its criteria, write paths, check and dependencies, the paths this")
-			fmt.Fprintln(os.Stderr, "workspace puts out of reach, the graph's blast radius for each write path, and where each")
-			fmt.Fprintln(os.Stderr, "declared postcondition stands graded against the evidence magus holds now.")
-			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "It renders context and never a status: magus assembles what it holds and you")
-			fmt.Fprintln(os.Stderr, "hand it to whoever takes the job. Grading a postcondition is")
-			fmt.Fprintln(os.Stderr, "still a READ: it records nothing, so asking never advances a job and never blocks the")
-			fmt.Fprintf(os.Stderr, "holder still working on it. It is the same grading `%s` does, so the\n", hint.JobReap)
-			fmt.Fprintln(os.Stderr, "two cannot disagree.")
-			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "Example:")
-			fmt.Fprintln(os.Stderr, "  magus describe job refactor/pricing")
-			fmt.Fprintln(os.Stderr, "")
+			if c, ok := commandAt("describe job"); ok {
+				fmt.Fprintf(os.Stderr, "Usage: %s\n\n%s\n\n", c.Usage, c.Long)
+			}
 			fmt.Fprintln(os.Stderr, "Flags (global flags also accepted, see `magus -h`):")
 			printOwnDefaults(fs)
 		}
 	})
 	if err != nil {
 		return err
+	}
+	if spec.Stdin {
+		return describeJobRecord(pos, os.Stdin, os.Stdout)
 	}
 	if len(pos) != 1 {
 		return exit.Usagef("magus describe job: requires exactly one job")
@@ -2384,7 +2377,7 @@ var diskProbe = jobs.Disk{
 func writtenInCheckout(ctx context.Context, checkout string, paths []string) ([]string, error) {
 	ws, err := magus.Inspect(ctx, checkout, append(cliOptions(), workspace.WithLoadedConfig(globalCfg), magus.WithVersion(version))...)
 	if err != nil {
-		return nil, fmt.Errorf("%w; `git worktree remove --force %s` removes it by hand once its work is held elsewhere", jobs.UnloadableMagusfile(err), checkout)
+		return nil, fmt.Errorf("`git worktree remove --force %s` removes it by hand once its work is held elsewhere: %w", checkout, jobs.UnloadableMagusfile(err))
 	}
 	files, err := ws.ClassifyFiles(ctx, paths)
 	if err != nil {

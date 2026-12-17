@@ -214,6 +214,17 @@ func (s *refsSourceSuite) TestTextWithASymbolFlagIsRefusedNamingIt() {
 	s.ErrorContains(s.check("--text", "--offset", "1", "Foo"), "--offset")
 }
 
+// --refresh on a rename brings the indexes it grades up to the tree. Skipping it left the
+// stale-index refusal standing.
+func (s *refsSourceSuite) TestARenameWithRefreshRefreshesFirst() {
+	fs := flag.NewFlagSet("refs", flag.ContinueOnError)
+	rf := flags.BindRefs(fs)
+	s.Require().NoError(fs.Parse([]string{"--rename", "Bar", "--refresh"}))
+	s.True(refreshesFirst(rf))
+	s.Require().NoError(fs.Parse([]string{"--refresh=false"}))
+	s.False(refreshesFirst(rf))
+}
+
 func (s *refsSourceSuite) TestRenameWithAReadModeIsRefused() {
 	s.Equal(exit.Usage, exit.Code(s.check("--rename", "Bar", "--occurrences", "Foo")))
 	s.Equal(exit.Usage, exit.Code(s.check("--rename", "Bar", "--source", "Foo")))

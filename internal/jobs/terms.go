@@ -3,6 +3,7 @@ package jobs
 import (
 	"cmp"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 
@@ -86,6 +87,8 @@ type Terms struct {
 	TestScope []TestScope `json:"test_scope,omitempty" yaml:"test_scope,omitempty"`
 	// Attempts are the lease's tries the store holds, oldest first.
 	Attempts []job.Attempt `json:"attempts,omitempty" yaml:"attempts,omitempty"`
+	// Record marks terms read from a job record that was never forked, by [RecordTerms].
+	Record bool `json:"record,omitempty" yaml:"record,omitempty"`
 }
 
 // TermsEvidence is what the knowledge graph knows about one write path: the node it
@@ -194,8 +197,8 @@ func (b Terms) String() string {
 		writeList(&s, "release stage", []string{stageLine(b.Stage)})
 	}
 	writeList(&s, deletionHeading, deletionLines(b.DeletionCandidates, b.DeletionsLeftOut))
-	writeList(&s, "write paths", b.Lease.Paths.Write)
-	writeList(&s, "deny paths", b.Lease.Paths.Deny)
+	writeList(&s, "write paths", cutPaths(b.Lease.Paths.Write, b.everyPath()))
+	writeList(&s, "deny paths", cutPaths(b.Lease.Paths.Deny, b.everyPath()))
 	writeList(&s, referencedHeading, referencedLines(b.ReferencedOutside, b.ReferencedOutsideGap))
 	writeList(&s, "projects", b.Projects)
 
@@ -237,8 +240,81 @@ func (b Terms) String() string {
 	}
 
 	writeBlock(&s, "the only check you run", b.Lease.Validation)
+	// A live job's postconditions print graded after its terms; a record has no grade.
+	if b.Record {
+		writeList(&s, "postconditions", postconditionLines(b.Lease))
+	}
 	writeList(&s, "depends on", b.Lease.DependsOn)
 	return s.String()
+}
+
+// A path list longer than pathsShownWhole prints its first pathsShownCut and a count of
+// the rest.
+const (
+	pathsShownWhole = 12
+	pathsShownCut   = 5
+)
+
+// cutPaths is paths as a terms section lists them, with next, the command that prints
+// every one, after a cut list.
+func cutPaths(paths []string, next string) []string {
+	if len(paths) <= pathsShownWhole {
+		return paths
+	}
+	lines := slices.Clone(paths[:pathsShownCut])
+	return append(lines, fmt.Sprintf("%d more not shown", len(paths)-pathsShownCut), "next: "+next)
+}
+
+// everyPath is the command that prints every path of the terms.
+func (b Terms) everyPath() string {
+	if b.Record {
+		return hint.DescribeJob.With("--stdin", "-o", "json", "<", "<record>")
+	}
+	return hint.DescribeJob.With(b.Lease.ID, "-o", "json")
+}
+
+// postconditionLines is one line per postcondition of row, its own check first. A line
+// names the id, the kind and the expectation, then the command, paths or symbols.
+func postconditionLines(row job.Job) []string {
+	postconditions := row.EffectivePostconditions()
+	lines := make([]string, 0, len(postconditions))
+	for _, g := range postconditions {
+		line := fmt.Sprintf("%s: %s", g.ID, g.Kind)
+		if g.Expect != "" {
+			line += " " + string(g.Expect)
+		}
+		switch {
+		case g.Kind == job.PostconditionKindCheck:
+			line += ": " + renderPostconditionCheck(g)
+		case len(g.Paths) > 0:
+			line += ": " + strings.Join(g.Paths, ", ")
+		case len(g.Symbols) > 0:
+			line += ": " + strings.Join(g.Symbols, ", ")
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// RecordOutput is `magus describe job --stdin` as a record: the terms, and the problems a
+// fork would refuse the record for.
+type RecordOutput struct {
+	Terms    `yaml:",inline"`
+	Problems types.JobProblems `json:"problems,omitempty" yaml:"problems,omitempty"`
+}
+
+// RecordTerms reads one job record from r as `magus job fork --stdin` reads it, and renders
+// the job it declares. It stores nothing and reads no workspace. The problems are what a
+// fork would refuse; an error is a record that does not read as a job at all.
+func RecordTerms(r io.Reader) (Terms, types.JobProblems, error) {
+	d, _, err := decodeDeclaration(r)
+	if err != nil && d.ID == "" {
+		return Terms{}, nil, err
+	}
+	row := job.Job{ID: d.ID}
+	d.Apply(&row)
+	row.Validation = validationLine(row)
+	return Terms{Lease: row, Record: true}, declarationProblems(d), nil
 }
 
 const testScopeHeading = "narrow test scope"

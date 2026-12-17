@@ -111,8 +111,15 @@ once, in the forking session's tree, after every job lands.
 It also grades where each declared postcondition stands against the evidence magus holds
 right now, which is still a READ: it records nothing, so asking never advances a
 job and never blocks the holder still working on it. It is the same grading
-` + "`magus job reap`" + ` does, so the two cannot disagree.`,
-			Usage: "magus describe job <job> [flags]",
+` + "`magus job reap`" + ` does, so the two cannot disagree.
+
+--stdin reads a job record that was never forked, as ` + "`magus job fork --stdin`" + `
+reads it, and prints it the same way, then the problems a fork would refuse it
+for. It writes no job state.`,
+			Usage: "magus describe job <job|--stdin> [flags]",
+			Flags: []command.Flag{
+				{Name: "stdin", Kind: command.Bool, Default: false, Doc: "Read one job record that was never forked from stdin, as job fork --stdin reads it, and print it as a job; it writes no job state"},
+			},
 		},
 		{
 			Name:   "target",
