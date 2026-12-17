@@ -2,6 +2,7 @@ package edit
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/hint"
@@ -33,7 +34,33 @@ func RenameBlindSpots(id, language string, cov knowledge.Coverage) []types.Refus
 		if stale.Language != "" {
 			index = stale.Language + " index"
 		}
-		blind = append(blind, types.Refusal{Reason: fmt.Sprintf("project %s changed after its %s was built; refresh with `%s`", stale.Project, index, hint.GraphBuild)})
+		if files := changedFiles(stale); files != "" {
+			index += " was built (changed: " + files + ")"
+		} else {
+			index += " was built"
+		}
+		blind = append(blind, types.Refusal{Reason: fmt.Sprintf("project %s changed after its %s; refresh with `%s`", stale.Project, index, hint.GraphBuild)})
 	}
 	return blind
+}
+
+// changedFilesShown is how many changed files a stale refusal names before it counts the rest.
+const changedFilesShown = 5
+
+// changedFiles names the sources s says changed since its build, "" when it names none.
+// knowledge's describeChangedFiles merges several indexes; a refusal names one.
+func changedFiles(s types.KnowledgeStaleIndex) string {
+	total := max(s.ChangedCount, len(s.Changed))
+	if total == 0 {
+		return ""
+	}
+	shown := s.Changed[:min(len(s.Changed), changedFilesShown)]
+	if len(shown) == 0 {
+		return fmt.Sprintf("%d files", total)
+	}
+	out := strings.Join(shown, ", ")
+	if more := total - len(shown); more > 0 {
+		out += fmt.Sprintf(" and %d more", more)
+	}
+	return out
 }

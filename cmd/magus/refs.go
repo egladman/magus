@@ -29,6 +29,12 @@ import (
 	"github.com/egladman/magus/types"
 )
 
+// refreshesFirst reports whether refs brings the stale symbol indexes up to the tree before
+// it reads them. A rename grades the indexes it reads, so it refreshes too.
+func refreshesFirst(rf *cliflags.RefsFlags) bool {
+	return rf.Refresh
+}
+
 // refsUsage prints the usage block for `magus refs -h`.
 func refsUsage(fs *flag.FlagSet) {
 	if c, ok := commandAt("refs"); ok {
@@ -98,7 +104,7 @@ func refsCommand(ctx context.Context, root string, args []string) error {
 	// --rename edits files and --definition/--source read them, so those stay local; the
 	// plain lookup and --occurrences are what a server answers.
 	read := knowledge.GraphRead{Input: pos[0], Occurrences: rf.Occurrences}
-	if rf.Refresh && rf.Rename == "" && refreshIndexesNow(ctx, root, "magus refs") {
+	if refreshesFirst(rf) && refreshIndexesNow(ctx, root, "magus refs") {
 		return nil
 	}
 	routable := !rf.Refresh && rf.Rename == "" && !rf.Definition && !rf.Source
