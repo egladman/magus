@@ -1,6 +1,6 @@
 package diff
 
-import "github.com/egladman/magus/types/enum"
+import "github.com/egladman/magus/libs/reagent/enum"
 
 var diffUncoveredReasons = enum.Set[UncoveredReason]{"no-indexer"}
 

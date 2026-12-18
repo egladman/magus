@@ -3,7 +3,7 @@ package spell
 import (
 	"slices"
 
-	"github.com/egladman/magus/types/enum"
+	"github.com/egladman/magus/libs/reagent/enum"
 )
 
 // DiscoverProjectsContract is the contract function a language spell exports to report

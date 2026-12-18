@@ -1,6 +1,6 @@
 package daemon
 
-import "github.com/egladman/magus/types/enum"
+import "github.com/egladman/magus/libs/reagent/enum"
 
 // The case lists of this package's closed string types, less each zero
 // value. TestBoundaryEnumsMatchTheirSets holds each set equal to the

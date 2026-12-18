@@ -20,3 +20,4 @@ Only a person adds a package.
 ## Packages
 
 - [object](object/) tells a reader which version of a record it received.
+- [enum](enum/) lists the cases of a closed string type; the zero value means unset.

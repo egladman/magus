@@ -1,6 +1,6 @@
 package job
 
-import "github.com/egladman/magus/libs/safetyscissors/internal/enum"
+import "github.com/egladman/magus/libs/reagent/enum"
 
 // Basis names what a recorded run of a check rests on, ordered by how little of it the
 // worker whose check it is can make up. A check postcondition names the bases it accepts; a run on

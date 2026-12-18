@@ -7,7 +7,7 @@ import "result";
 export fun typesDiagram() > result\Result::<diagram\Diagram> {
     try {
         final types = magus\graph().dir("types");
-        final enums = magus\graph().dir("types/enum");
+        final enums = magus\graph().dir("libs/reagent/enum");
         final daemon = magus\graph().dir("types/daemon");
         final diff = magus\graph().dir("types/diff");
         final feedback = magus\graph().dir("types/feedback");
@@ -18,7 +18,7 @@ export fun typesDiagram() > result\Result::<diagram\Diagram> {
                 title: "The shared records sit at the bottom, and the groups lean on them",
                 eyebrow: "types",
                 desc: "types holds the records every other package passes around: targets, runs, "
-                    + "findings, jobs. Its enums sit in types/enum, and the diagnostic codes come from "
+                    + "findings, jobs. Its enums sit in libs/reagent/enum, and the diagnostic codes come from "
                     + "libs/diagnostics. The daemon, diff, feedback and image groups split off records "
                     + "only some callers need, and each imports the base and the enums, never the other "
                     + "way.")
