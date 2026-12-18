@@ -858,14 +858,14 @@ func jobFork(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	// Judged before the worktree is made, so a refusal leaves
-	// nothing behind.
+	// Judged before the worktree is made, so a refusal leaves nothing behind.
 	slog.InfoContext(ctx, fmt.Sprintf("judging %s's postconditions; a postcondition naming a symbol loads the symbol graph", row.ID), attr.Notice("note"))
 	judging := time.Now()
 	forkPlan, err := jobs.PlanFork(ctx, store, row.ID, jobs.JudgedMerge(row, globalCfg.Jobs.DefaultTimeout), globalCfg.Jobs, reader, globalCfg.DryRun)
 	if err != nil {
 		return err
 	}
+	defer noteForkNotices(ctx, opts, forkPlan.Notices)
 	validation := forkPlan.Validation
 	slog.InfoContext(ctx, fmt.Sprintf("judged %s's postconditions in %s", row.ID, cache.FormatDuration(time.Since(judging))), attr.Notice("note"))
 	releaseSeat()
@@ -874,9 +874,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 		beforeTopLevelFork(ctx, store, root)
 	}
 	if globalCfg.DryRun {
-		err := forkDryRun(opts, validation)
-		noteForkNotices(ctx, opts, forkPlan.Notices)
-		return err
+		return forkDryRun(opts, validation)
 	}
 	if len(validation.Problems) > 0 {
 		return jobs.RefuseFork(validation)
@@ -948,7 +946,6 @@ func jobFork(ctx context.Context, root string, args []string) error {
 		jobs.NoteForkRowEnded(ctx, store, row.ID, judgedLive)
 		return exit.Usagef("magus job fork: %w", err)
 	}
-	noteForkNotices(ctx, opts, forkPlan.Notices)
 	var asked jobtypes.Job
 	row.Apply(&asked)
 	derived := slices.DeleteFunc(slices.Clone(stored.Paths.Write), func(p string) bool { return slices.Contains(asked.Paths.Write, p) })
@@ -2121,11 +2118,7 @@ func jobApply(ctx context.Context, root string, args []string) error {
 		return err
 	}
 	if opts.Format == outputName {
-		ids := make([]string, len(applied))
-		for i, a := range applied {
-			ids[i] = a.Next.ID
-		}
-		return emitNames(os.Stdout, ids)
+		return emitNames(os.Stdout, appliedIDs(applied))
 	}
 	claims := applyClaimNotes(ctx, store, applied)
 	if opts.Format == outputText {
@@ -2143,6 +2136,15 @@ func jobApply(ctx context.Context, root string, args []string) error {
 		report.Jobs = append(report.Jobs, jobs.ApplyEntry{Job: a.Next, Created: a.Created, Changed: a.Changed, ClaimNotes: claims[a.Next.ID], SetAside: a.SetAside()})
 	}
 	return emitFormatted(opts, report)
+}
+
+// appliedIDs is each applied row's id, in apply order.
+func appliedIDs(applied []jobs.Applied) []string {
+	ids := make([]string, len(applied))
+	for i, a := range applied {
+		ids[i] = a.Next.ID
+	}
+	return ids
 }
 
 // noteForkNotices prints notices as notices, which a quiet display drops. A record format

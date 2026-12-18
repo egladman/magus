@@ -1097,11 +1097,10 @@ func TestUnrunGateOfTheDeclaredOwnerIsOwnedNotAProblem(t *testing.T) {
 
 		owned, rest := splitOwned(ps)
 		assert.Empty(t, rest, "an owned gate raises no problem")
-		require.Len(t, owned, 1)
-		assert.Equal(t, runs, owned[0].Owner)
-		assert.Equal(t, "unit .", owned[0].Subject)
-		assert.Nil(t, owned[0].Deviation, "no deviation is offered for it")
-		assert.Nil(t, owned[0].Postcondition)
+		assert.Equal(t, types.JobProblems{{
+			Code: types.GateNotRun, Field: "postconditions", Subject: "unit .", Owner: runs,
+			Message: "ci runs `unit .` over the write paths (it reads **/*.go), and " + runs,
+		}}, owned, "no deviation or postcondition is offered for it")
 	}
 }
 
@@ -1226,9 +1225,10 @@ func (s *remoteGateSuite) TestAGateTheRemoteRunsRaisesNothing() {
 		s.NotEqual(types.GateNotRun, p.Code, "the remote's gate is no problem: %v", p)
 	}
 	s.Empty(v.Permitted)
-	owned := problemAt(s.T(), v.Owned, types.GateNotRun)
-	s.Equal("security .", owned.Subject)
-	s.Equal("github-actions runs it", owned.Owner)
+	s.Equal(types.JobProblem{
+		Code: types.GateNotRun, Field: "postconditions", Subject: "security .", Owner: "github-actions runs it",
+		Message: "ci runs `security .` over the write paths (it reads **/*.go), and github-actions runs it",
+	}, problemAt(s.T(), v.Owned, types.GateNotRun))
 }
 
 func (s *remoteGateSuite) TestTheDryRunListsTheGatesTheRemoteRuns() {

@@ -2166,8 +2166,7 @@ func decodeHookEnvelope(raw string, tools agent.ToolRows) (hookRequest, bool) {
 		req.IsSpawn = true
 		req.Tool = env.ToolName
 		// An omitted model inherits the parent’s choice.
-		req.DeclaredModel = envelopeString(env.ToolInput, "model")
-		req.StartsProposal = envelopeString(env.ToolInput, "proposal_id") != ""
+		req.DeclaredModel, req.StartsProposal = envelopeString(env.ToolInput, "model"), envelopeString(env.ToolInput, "proposal_id") != ""
 		req.Spawn = spawnFields{
 			ReasoningEffort: envelopeString(env.ToolInput, "reasoning_effort"),
 			Effort:          envelopeString(env.ToolInput, "effort"),

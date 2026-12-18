@@ -4596,8 +4596,8 @@ func (v gitVCS) Unbundle(ctx context.Context, root, file string) error {
 	return nil
 }
 
-// RegionsConfig is the configuration Regions places lines in root with besides the files and
-// revisions it is handed, so a cache of Regions can key on it. It holds every funcname
+// RegionsConfig is the configuration Regions reads in root besides the files and revisions
+// it is handed, so a cache of Regions can key on it. It holds every funcname
 // pattern the placement runs with: magus's defaults and each diff.<driver>.funcname and
 // xfuncname the repository sees. Then it holds the path and content of each attribute file
 // outside the tree that picks a file's diff driver (info/attributes and
