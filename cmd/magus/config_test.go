@@ -35,6 +35,7 @@ func TestConfigViewSuite(t *testing.T) {
 
 // The Cursor hook reads the reading list here; these keys are its contract.
 func (s *configViewSuite) TestJSONCarriesTheReadingList() {
+	s.T().Cleanup(snapshotGlobals())
 	cfg := config.Defaults()
 	cfg.User.Sources = []config.Source{{URL: "https://go.dev/ref/mod", Topic: "go modules",
 		Verdict: config.SourceFollow, Why: "the reference", Contradicts: "https://blog.example/go"}}
