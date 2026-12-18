@@ -145,6 +145,10 @@ func (x *expander) site(rel string, body []byte, start, end int, repl string) {
 // package plans text and knows no encodings.
 const unrendered = "carries a template this planner cannot render; plan it with splice\\plan"
 
+// absentFromBoth opens the refusal of a file holding neither old nor
+// new, which a replacement across files skips.
+const absentFromBoth = "not found; the file holds neither old nor new"
+
 func templated(c types.SpliceChange) bool { return len(c.Template.Strings) > 0 }
 
 // expand dispatches c on its kind. A kind not built yet refuses in
@@ -310,7 +314,7 @@ func (x *expander) absent(c types.SpliceChange, content string) {
 		x.refuse(c, fmt.Sprintf("old is absent and new occurs %d times, so whether "+
 			"this change was applied cannot be told: pass more of the line's text", news))
 	default:
-		r := types.Refusal{Path: c.Path, Reason: "not found; the file holds neither old nor new"}
+		r := types.Refusal{Path: c.Path, Reason: absentFromBoth}
 		if line, text, ok := nearest(content, c.Old); ok {
 			r.Line, r.Column = line, 1
 			r.Reason += fmt.Sprintf("; the nearest text is line %d: %q", line, text)
@@ -405,13 +409,23 @@ func (x *expander) converge(ctx context.Context, changes []types.SpliceChange) {
 		if ctx.Err() != nil {
 			return
 		}
-		rel, _ := localPath(c.Path)
-		body, edited := after[rel]
-		if c.Kind != types.ChangeReplace || !edited {
+		if c.Kind != types.ChangeReplace {
 			continue
 		}
-		if left, again := x.reapply(c, rel, body); again {
-			x.diverges(i, c, rel, left)
+		paths := []string{c.Path}
+		if len(c.Paths) > 0 {
+			paths = c.Paths
+		}
+		for _, p := range paths {
+			rel, _ := localPath(p)
+			body, edited := after[rel]
+			if !edited {
+				continue
+			}
+			at := acrossAt(c, p)
+			if left, again := x.reapply(at, rel, body); again {
+				x.diverges(i, at, rel, left)
+			}
 		}
 	}
 }
