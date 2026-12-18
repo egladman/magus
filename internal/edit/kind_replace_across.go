@@ -32,7 +32,7 @@ func (x *expander) replaceAcross(c types.SpliceChange) {
 		before := len(x.out.Refused)
 		x.planReplace(acrossAt(c, rel))
 		if len(x.out.Refused) == before+1 && strings.HasPrefix(x.out.Refused[before].Reason, absentFromBoth) {
-			skipped = append(skipped, rel+": "+x.out.Refused[before].Reason)
+			skipped = append(skipped, fmt.Sprintf("%s: %s", rel, x.out.Refused[before].Reason))
 			x.out.Refused = x.out.Refused[:before]
 			if before == 0 {
 				x.out.Refused = nil
