@@ -303,7 +303,8 @@ func (x *expander) absent(c types.SpliceChange, content string) {
 		x.unproven(c, func(committed string) int {
 			return strings.Count(committed, c.Old)
 		},
-			"old is absent", "this deletion", deletionFix(c.Old))
+			"old is absent", "this deletion", fmt.Sprintf("name a line that stays, in old and in new, such as "+
+				"old \"<line that stays>\\n\" + %q and new \"<line that stays>\\n\"", c.Old))
 		return
 	}
 	news := strings.Count(content, c.New)
@@ -350,12 +351,6 @@ func ambiguousFix(content string, c types.SpliceChange, sites int) string {
 		fix += fmt.Sprintf("; the lines around the change repeat, so send old %q new %q with count every", o, n)
 	}
 	return fix
-}
-
-// deletionFix shows the anchored form of a deletion by example.
-func deletionFix(old string) string {
-	return fmt.Sprintf("name a line that stays, in old and in new, such as old \"<line that stays>\\n\" + %q "+
-		"and new \"<line that stays>\\n\"", old)
 }
 
 // absentFix names the change without its padding: new repeats, so the

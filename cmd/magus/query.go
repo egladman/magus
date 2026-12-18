@@ -931,8 +931,11 @@ func queryRefCommand(ctx context.Context, root string, qf *cliflags.QueryFlags, 
 		return queryOutputRef(ctx, root, ref, outputRefOpts{out: outOpts, limit: qf.Limit})
 	case journal.RefInvocation:
 		return queryInvocation(ctx, root, ref, false, outOpts)
+	case journal.RefGuardVerdict, journal.RefMCP, journal.RefToken, journal.RefPolicy, journal.RefAgent,
+		journal.RefSpawn, journal.RefSet, journal.RefText, journal.RefSpec:
+		return queryTrailPayload(ctx, root, ref, outOpts, qf.Limit)
 	}
-	return queryTrailPayload(ctx, root, ref, outOpts, qf.Limit)
+	return exit.Usagef("%s", notARef(ref))
 }
 
 // refuseFlagsForKind refuses a reader's flag on a ref of a kind it does not read,
@@ -1573,11 +1576,10 @@ func openOutputInViewer(ctx context.Context, desc magus.OutputDescriptor, events
 // describes, or prints nothing when none of them reached it.
 //
 // WHY EXPLAIN CARRIES THIS. explain's job is one node's provenance, and it already prints
-// the git half: vcs_commits, vcs_last_author, vcs_last_modified. Printing that a file was
-// last changed by a person three weeks ago while staying silent about the four agent
-// sessions that wrote it yesterday is not a neutral omission, because a reader draws a
-// conclusion from the silence, and the conclusion is wrong. The two halves answer one
-// question and belong in one place.
+// the git half: vcs_commits, vcs_last_author, vcs_last_modified. A file last changed by a
+// person three weeks ago may have been written by four agent sessions yesterday. Silence
+// about them is not neutral: a reader draws a wrong conclusion from it. The two halves
+// answer one question and belong in one place.
 //
 // It reads the session store rather than the @session overlay on purpose. That overlay is
 // a lazy shard keyed to the symbol layer, so reaching it for a single node would load

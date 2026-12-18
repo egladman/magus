@@ -778,7 +778,7 @@ func TestRuleFailureNoteKeepsLongDiagnosticsRetrievable(t *testing.T) {
 		answered: []string{decidedByApproved},
 	}
 	note := ruleFailureNote(ctx, report)
-	assert.Equal(t, "The working tree's magus\\guard.command rule judged nothing: "+trace+"\n\nOnly the built-in rules and the approved magus\\guard.command rule applied to this command.", note)
+	assert.Equal(t, fmt.Sprintf("The working tree's magus\\guard.command rule judged nothing: %s\n\nOnly the built-in rules and the approved magus\\guard.command rule applied to this command.", trace), note)
 	repeat := ruleFailureNote(ctx, report)
 	_, ref, ok := strings.Cut(repeat, "query ref ")
 	require.True(t, ok, repeat)

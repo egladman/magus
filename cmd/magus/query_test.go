@@ -245,7 +245,6 @@ func TestReportRefLookupError_MatchedRefSuggestsRunCommand(t *testing.T) {
 type refKindsSuite struct {
 	suite.Suite
 	m   *magus.Magus
-	ctx context.Context
 	run string
 }
 
@@ -258,32 +257,35 @@ func (s *refKindsSuite) SetupTest() {
 	t.Cleanup(snapshotGlobals())
 	global = globalFlags{}
 	s.m, s.run = newPrintingWorkspace(t, "the run's output\n")
-	s.ctx = withMagus(testkit.WithEnvResolver(context.Background()), s.m)
 }
 
-// refFor stores one ref of kind k and returns it with text its reader prints.
-func (s *refKindsSuite) refFor(k journal.RefKind) (ref, shows string) {
+func (s *refKindsSuite) ctx() context.Context {
+	return withMagus(testkit.WithEnvResolver(context.Background()), s.m)
+}
+
+// storeRef writes one ref of kind k and returns it with text its reader prints.
+func (s *refKindsSuite) storeRef(k journal.RefKind) (ref, shows string) {
 	switch k.Prefix {
 	case journal.RefRun:
 		return s.run, "the run's output"
 	case journal.RefInvocation:
-		runCtx, finish := s.m.BeginInvocation(s.ctx, magus.Command{Arguments: []string{"run", "build"}, Trigger: string(journal.TriggerRun)}, "v0.test")
+		runCtx, finish := s.m.BeginInvocation(s.ctx(), magus.Command{Arguments: []string{"run", "build"}, Trigger: string(journal.TriggerRun)}, "v0.test")
 		id := recorder.InvocationIDFromContext(runCtx)
 		recorder.Emit(runCtx, journal.Run{Status: journal.StatusPass, Project: ".", Target: "build", Ref: s.run})
 		finish(nil)
 		return id, s.run
 	}
 	body := "a stored " + string(k.Prefix)
-	ref = recorder.WritePayload(s.ctx, s.m.CacheDir(), k.Prefix, []byte(body)).Ref
+	ref = recorder.WritePayload(s.ctx(), s.m.CacheDir(), k.Prefix, []byte(body)).Ref
 	s.Require().NotEmpty(ref, "kind %q", k.Prefix)
 	return ref, body
 }
 
 func (s *refKindsSuite) TestQueryRefReadsEveryRegisteredKind() {
 	for _, k := range journal.RefKinds() {
-		ref, shows := s.refFor(k)
+		ref, shows := s.storeRef(k)
 		out := captureStdout(s.T(), func() {
-			s.Require().NoError(queryCommand(s.ctx, "", []string{"ref", ref}), "kind %q", k.Prefix)
+			s.Require().NoError(queryCommand(s.ctx(), "", []string{"ref", ref}), "kind %q", k.Prefix)
 		})
 		s.Contains(out, shows, "kind %q", k.Prefix)
 	}
@@ -291,27 +293,27 @@ func (s *refKindsSuite) TestQueryRefReadsEveryRegisteredKind() {
 
 func (s *refKindsSuite) TestQueryOutputRefusesEveryKindButARunNamingItsReader() {
 	for _, k := range journal.RefKinds() {
-		ref, shows := s.refFor(k)
+		ref, shows := s.storeRef(k)
 		if k.Prefix == journal.RefRun {
 			out := captureStdout(s.T(), func() {
-				s.Require().NoError(queryCommand(s.ctx, "", []string{"output", ref}))
+				s.Require().NoError(queryCommand(s.ctx(), "", []string{"output", ref}))
 			})
 			s.Contains(out, shows)
 			continue
 		}
 		stderr := captureStderr(s.T(), func() {
 			var silent reportedExit
-			s.Require().ErrorAs(queryCommand(s.ctx, "", []string{"output", ref}), &silent, "kind %q", k.Prefix)
+			s.Require().ErrorAs(queryCommand(s.ctx(), "", []string{"output", ref}), &silent, "kind %q", k.Prefix)
 		})
 		s.Contains(stderr, refReader(k).With(ref), "kind %q", k.Prefix)
 	}
 }
 
 func (s *refKindsSuite) TestQueryOutputRefusesAGuardVerdictNamingQueryRef() {
-	ref := recorder.WritePayload(s.ctx, s.m.CacheDir(), journal.RefGuardVerdict, []byte("the full verdict")).Ref
+	ref := recorder.WritePayload(s.ctx(), s.m.CacheDir(), journal.RefGuardVerdict, []byte("the full verdict")).Ref
 	stderr := captureStderr(s.T(), func() {
 		var silent reportedExit
-		s.Require().ErrorAs(queryCommand(s.ctx, "", []string{"output", ref}), &silent)
+		s.Require().ErrorAs(queryCommand(s.ctx(), "", []string{"output", ref}), &silent)
 	})
 	s.Contains(stderr, "is a guard verdict, not a run")
 	s.Contains(stderr, hint.QueryRef.With(ref))
@@ -327,19 +329,19 @@ func (s *refKindsSuite) TestEveryReaderIsADeclaredCommand() {
 func (s *refKindsSuite) TestAnUnknownShapeListsTheKinds() {
 	stderr := captureStderr(s.T(), func() {
 		var silent reportedExit
-		s.Require().ErrorAs(queryCommand(s.ctx, "", []string{"ref", "zzz"}), &silent)
+		s.Require().ErrorAs(queryCommand(s.ctx(), "", []string{"ref", "zzz"}), &silent)
 	})
 	s.Contains(stderr, `"zzz" is not a magus ref: a ref is a kind prefix and a hex digest, one of out (`)
 	s.Contains(stderr, hint.QueryRef.With("--kinds")+" lists them")
 }
 
-func (s *refKindsSuite) TestARunFlagNamesTheReaderItBelongsTo() {
-	verdict := recorder.WritePayload(s.ctx, s.m.CacheDir(), journal.RefGuardVerdict, []byte("v")).Ref
-	err := queryCommand(s.ctx, "", []string{"--attempts", "ref", verdict})
+func (s *refKindsSuite) TestARunFlagNamesItsReader() {
+	verdict := recorder.WritePayload(s.ctx(), s.m.CacheDir(), journal.RefGuardVerdict, []byte("v")).Ref
+	err := queryCommand(s.ctx(), "", []string{"--attempts", "ref", verdict})
 	s.Require().Error(err)
 	s.Contains(err.Error(), "is a guard verdict, not a run; --attempts applies only to out refs")
 
-	err = queryCommand(s.ctx, "", []string{"--attempts", "ref", s.run})
+	err = queryCommand(s.ctx(), "", []string{"--attempts", "ref", s.run})
 	s.Require().Error(err)
 	s.Contains(err.Error(), hint.QueryOutput.With(s.run, "--attempts"))
 }
@@ -348,7 +350,7 @@ func (s *refKindsSuite) TestAnExpiredPayloadSaysNoProducerIsOnRecord() {
 	missing := "grd" + strings.Repeat("0", 16)
 	stderr := captureStderr(s.T(), func() {
 		var silent reportedExit
-		s.Require().ErrorAs(queryCommand(s.ctx, "", []string{"ref", missing}), &silent)
+		s.Require().ErrorAs(queryCommand(s.ctx(), "", []string{"ref", missing}), &silent)
 	})
 	s.Contains(stderr, fmt.Sprintf("no stored payload for ref \"%s\"", missing))
 	s.Contains(stderr, "No call that produced it is on record.")
@@ -356,7 +358,7 @@ func (s *refKindsSuite) TestAnExpiredPayloadSaysNoProducerIsOnRecord() {
 
 func (s *refKindsSuite) TestKindsListsTheRegistry() {
 	out := captureStdout(s.T(), func() {
-		s.Require().NoError(queryCommand(s.ctx, "", []string{"--kinds", "ref"}))
+		s.Require().NoError(queryCommand(s.ctx(), "", []string{"--kinds", "ref"}))
 	})
 	for _, k := range journal.RefKinds() {
 		s.Contains(out, k.Kind)
@@ -365,11 +367,11 @@ func (s *refKindsSuite) TestKindsListsTheRegistry() {
 }
 
 func (s *refKindsSuite) TestLimitPagesAPayload() {
-	ref := recorder.WritePayload(s.ctx, s.m.CacheDir(), journal.RefText, []byte("one\ntwo\nthree\n")).Ref
+	ref := recorder.WritePayload(s.ctx(), s.m.CacheDir(), journal.RefText, []byte("one\ntwo\nthree\n")).Ref
 	var out string
 	stderr := captureStderr(s.T(), func() {
 		out = captureStdout(s.T(), func() {
-			s.Require().NoError(queryCommand(s.ctx, "", []string{"--limit", "1", "ref", ref}))
+			s.Require().NoError(queryCommand(s.ctx(), "", []string{"--limit", "1", "ref", ref}))
 		})
 	})
 	s.Equal("one\n", out)
@@ -377,9 +379,9 @@ func (s *refKindsSuite) TestLimitPagesAPayload() {
 }
 
 func (s *refKindsSuite) TestAPayloadRecordNamesItsKind() {
-	ref := recorder.WritePayload(s.ctx, s.m.CacheDir(), journal.RefGuardVerdict, []byte("the full verdict")).Ref
+	ref := recorder.WritePayload(s.ctx(), s.m.CacheDir(), journal.RefGuardVerdict, []byte("the full verdict")).Ref
 	out := captureStdout(s.T(), func() {
-		s.Require().NoError(queryTrailPayload(s.ctx, "", ref, output.Options{Format: outputJSON}, 0))
+		s.Require().NoError(queryTrailPayload(s.ctx(), "", ref, output.Options{Format: outputJSON}, 0))
 	})
 	s.JSONEq(fmt.Sprintf(`{"ref":%q,"kind":"a guard verdict","output":"the full verdict"}`, ref), out)
 }
