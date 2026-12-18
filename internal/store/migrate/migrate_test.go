@@ -22,8 +22,8 @@ func TestMigrateSuite(t *testing.T) {
 }
 
 // thing is the api_version a test store's n-th migration converts to.
-func thing(n int) object.APIVersion {
-	return object.APIVersion(fmt.Sprintf("magus.thing/v1alpha%d", n))
+func thing(n int) object.Version {
+	return object.Version(fmt.Sprintf("magus.thing/v1alpha%d", n))
 }
 
 // renameMember is a migration to version that renames one member of every entry carrying it.
@@ -262,7 +262,7 @@ func (s *migrateSuite) TestAVersionNoMigrationConvertsToIsRefused() {
 	_, err := st.Apply()
 	var unknown *unknownVersionError
 	s.Require().ErrorAs(err, &unknown)
-	s.Equal(unknownVersionError{Store: "thing store", Path: st.Path, Found: thing(2), Known: []object.APIVersion{thing(1), thing(3)}}, *unknown)
+	s.Equal(unknownVersionError{Store: "thing store", Path: st.Path, Found: thing(2), Known: []object.Version{thing(1), thing(3)}}, *unknown)
 	s.Equal(body, s.contents(st))
 }
 

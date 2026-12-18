@@ -806,7 +806,7 @@ func TestHookCmdAdvisesOncePerSession(t *testing.T) {
 	require.Len(t, lines, 2, "the advice and the ref: %q", first)
 	assert.Contains(t, lines[0], "magus refs", "the advice names the command to run")
 	assert.NotContains(t, first, "SCIP symbol indexes", "the rationale is behind the ref")
-	ref := regexp.MustCompile(`^details: \S*magus query output (grd[0-9a-f]{16})$`).FindStringSubmatch(lines[1])
+	ref := regexp.MustCompile(`^details: \S*magus query ref (grd[0-9a-f]{16})$`).FindStringSubmatch(lines[1])
 	require.Len(t, ref, 2, "line %q must cite a grd ref", lines[1])
 	stored, err := loggedPayload(base, ref[1])
 	require.NoError(t, err)
@@ -855,7 +855,7 @@ func TestHookCmdShortensARepeatedDenial(t *testing.T) {
 	assert.Equal(t, "deny [whole-tree]: denied again [whole-tree]: "+strings.TrimPrefix(strings.Split(first, "\n")[0], "deny [whole-tree]: "), lines[0],
 		"a repeat keeps the command its verdict words")
 	assert.Equal(t, "nothing ran (2 commands)", lines[1], "the repeat still says how much of the line was refused")
-	ref := regexp.MustCompile(`^details: \S*magus query output (grd[0-9a-f]{16})$`).FindStringSubmatch(lines[2])
+	ref := regexp.MustCompile(`^details: \S*magus query ref (grd[0-9a-f]{16})$`).FindStringSubmatch(lines[2])
 	require.Len(t, ref, 2, "line %q must cite a grd ref", lines[2])
 
 	stored, err := loggedPayload(base, ref[1])

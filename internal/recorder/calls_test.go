@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -66,7 +67,7 @@ func stamped(t *testing.T, got, want journal.Call) journal.Call {
 	return want
 }
 
-func writeBlobRef(ctx context.Context, base, prefix string, data []byte) string {
+func writeBlobRef(ctx context.Context, base string, prefix journal.RefPrefix, data []byte) string {
 	return WritePayload(ctx, base, prefix, data).Ref
 }
 
@@ -610,7 +611,7 @@ func (s *CallsSuite) TestWritePayload_RoundTripAndDedup() {
 func (s *CallsSuite) TestWritePayload_RejectsBadPrefixOrEmpty() {
 	t := s.T()
 	dir := t.TempDir()
-	for _, bad := range []string{"", "m", "MCP", "toolong99", "a1"} {
+	for _, bad := range []journal.RefPrefix{"", "m", "MCP", "toolong99", "a1", "fed"} {
 		if ref := WritePayload(testContext(t), dir, bad, []byte("x")).Ref; ref != "" {
 			t.Errorf("WritePayload(prefix=%q) = %q, want empty", bad, ref)
 		}
@@ -732,6 +733,30 @@ func (s *CallsSuite) TestGCBlobs_KeepsTheVerdictARepeatDenyCites() {
 	require.NoError(t, err)
 	assert.Equal(t, "the full verdict", string(got))
 	assert.True(t, journal.ValidPayloadRef(ref))
+}
+
+func (s *CallsSuite) TestCallNamingFindsTheCallThatProducedARef() {
+	t := s.T()
+	dir := t.TempDir()
+	ref := writeBlobRef(testContext(t), dir, journal.RefGuardVerdict, []byte("a verdict"))
+	AppendCall(testContext(t), dir, journal.Call{Time: atMs(1), Kind: journal.CallKindAgentCommand, Name: "shell.command", Guard: &journal.Guard{Verdict: journal.Payload{Ref: ref}}})
+
+	c, found, err := CallNaming(testContext(t), dir, ref)
+	s.Require().NoError(err)
+	s.True(found)
+	s.Equal("shell.command", c.Name)
+
+	_, found, err = CallNaming(testContext(t), dir, "grd"+strings.Repeat("0", refHexLen))
+	s.Require().NoError(err)
+	s.False(found, "no call names a ref nothing wrote")
+}
+
+func (s *CallsSuite) TestPayloadKindsRetentionNamesTheKeptCallCount() {
+	for _, k := range journal.RefKinds() {
+		if k.Payload {
+			s.Contains(k.Retention, strconv.Itoa(maxEvents), "the registry row for %q", k.Prefix)
+		}
+	}
 }
 
 func (s *CallsSuite) TestRotate_UnderCapAndEmptyBaseAreNoops() {

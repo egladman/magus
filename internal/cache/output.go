@@ -27,13 +27,10 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// RefPrefix begins every target-output reference id ("out1a2b3c"). It is the provenance tag in
-// the shared ref namespace: "out" for a target OUTPUT, alongside "mcp" for an MCP call payload
-// (internal/trail). So a ref names where it came from at a glance. No delimiter, matching the
-// other prefixes. LooksLikeRef validates the shape of the argument to `magus query output <ref>`;
-// it is not a router (retrieval is an explicit subcommand), so a shape-collision with a search
-// term is impossible.
-const RefPrefix = "out"
+// RefPrefix begins every target-output reference id ("out1a2b3c"): the registry's
+// [journal.RefRun]. LooksLikeRef validates the shape of the argument to `magus query output
+// <ref>`; it is not a router, so a shape-collision with a search term is impossible.
+const RefPrefix = string(journal.RefRun)
 
 // RunsDir is the cache subdir holding one union event log per invocation
 // (<cacheDir>/runs/<inv>.jsonl). Shared by the writer (magus.BeginInvocation) and the reader

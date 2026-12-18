@@ -33,7 +33,7 @@ import (
 // v7 adds Jobs, the log of terminal job outcomes the model-tier lens reads.
 // v8 adds each job outcome's parent, projects and work profile, which the grouping lens reads.
 // v9 adds Outcome.Curve, the run's memory over its own duration.
-const HistoryVersion object.APIVersion = "magus.forecast-history/v1alpha1"
+const HistoryVersion object.Version = "magus.forecast-history/v1alpha1"
 
 // SampleWindow is the rolling window for duration percentiles (100 runs ≈ 5 CI days).
 const SampleWindow = 100
@@ -75,7 +75,7 @@ type Millis int64
 
 // History is the rolling store of per-project/per-target durations and scheduling constants.
 type History struct {
-	Version             object.APIVersion           `json:"api_version"`
+	Version             object.Version              `json:"api_version"`
 	UpdatedAt           time.Time                   `json:"updated_at"`
 	Constants           Constants                   `json:"constants"`
 	Projects            map[string]map[string]Stats `json:"projects"`
@@ -860,12 +860,12 @@ type historyLine struct {
 
 // workspaceEntry is the History fields that are not per project, run or job.
 type workspaceEntry struct {
-	Version             object.APIVersion `json:"api_version"`
-	UpdatedAt           time.Time         `json:"updated_at"`
-	Constants           Constants         `json:"constants"`
-	Setup               []int64           `json:"setup"`
-	Alpha               []int64           `json:"alpha"`
-	WorkspaceFallbackMs int64             `json:"workspace_fallback_ms"`
+	Version             object.Version `json:"api_version"`
+	UpdatedAt           time.Time      `json:"updated_at"`
+	Constants           Constants      `json:"constants"`
+	Setup               []int64        `json:"setup"`
+	Alpha               []int64        `json:"alpha"`
+	WorkspaceFallbackMs int64          `json:"workspace_fallback_ms"`
 	// Numeric is the version member of a history written before api_version; only
 	// fold reads it, to set the file aside.
 	Numeric *int `json:"version,omitempty"`
@@ -933,7 +933,7 @@ func historyLog(path string) (file.JSONL[historyLine], error) {
 // UnsupportedVersionError is a history file a newer magus wrote. Load leaves the file
 // alone: rewriting it would drop the fields this build cannot decode.
 type UnsupportedVersionError struct {
-	Have, Max object.APIVersion
+	Have, Max object.Version
 	Path      string
 }
 

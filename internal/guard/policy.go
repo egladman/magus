@@ -181,7 +181,7 @@ func RecordPolicy(ctx context.Context, cacheDir, workspace string, now PolicySta
 			Workspace: workspace,
 			Name:      action,
 			Outcome:   journal.OutcomeOK,
-			Request:   recorder.WritePayload(ctx, cacheDir, "policy", body),
+			Request:   recorder.WritePayload(ctx, cacheDir, journal.RefPolicy, body),
 			Guard:     &journal.Guard{PolicyDigest: now.Digest},
 		})
 	}

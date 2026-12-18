@@ -46,9 +46,19 @@ func (s *BlocksSuite) TestOldAllIsEveryOccurrence() {
 		s.parse("## a.go", "```old all", "f()", "```", "```new", "g()", "```").Changes)
 }
 
-func (s *BlocksSuite) TestPatternIsARegexOverEveryMatch() {
-	s.Equal([]types.SpliceChange{{Path: "a.go", Old: `v(\d)alpha1`, New: "v${1}beta1", Count: types.ReplaceEvery, Syntax: types.MatchRegex, Kind: types.ChangeReplace}},
+func (s *BlocksSuite) TestPatternIsARegexOverOneMatch() {
+	s.Equal([]types.SpliceChange{{Path: "a.go", Old: `v(\d)alpha1`, New: "v${1}beta1", Count: types.ReplaceOnce, Syntax: types.MatchRegex, Kind: types.ChangeReplace}},
 		s.parse("## a.go", "```pattern", `v(\d)alpha1`, "```", "```new", "v${1}beta1", "```").Changes)
+}
+
+func (s *BlocksSuite) TestPatternAllIsARegexOverEveryMatch() {
+	s.Equal([]types.SpliceChange{{Path: "a.go", Old: "v1alpha1", New: "v1beta1", Count: types.ReplaceEvery, Syntax: types.MatchRegex, Kind: types.ChangeReplace}},
+		s.parse("## a.go", "```pattern all", "v1alpha1", "```", "```new", "v1beta1", "```").Changes)
+}
+
+func (s *BlocksSuite) TestPatternOnceIsARegexOverOneMatch() {
+	s.Equal([]types.SpliceChange{{Path: "a.go", Old: "v1alpha1", New: "v1beta1", Count: types.ReplaceOnce, Syntax: types.MatchRegex, Kind: types.ChangeReplace}},
+		s.parse("## a.go", "```pattern once", "v1alpha1", "```", "```new", "v1beta1", "```").Changes)
 }
 
 func (s *BlocksSuite) TestCreateKeepsEveryTerminator() {
@@ -142,7 +152,7 @@ func (s *BlocksSuite) TestCRLFTerminatorsLeaveTheText() {
 }
 
 func (s *BlocksSuite) TestUnknownKindRefused() {
-	s.Equal(s.refusal(2, `unknown block kind "go": expected old, old all, pattern, new, create or remove`),
+	s.Equal(s.refusal(2, `unknown block kind "go": expected old, old all, pattern, pattern once, pattern all, new, create or remove`),
 		s.parse("## a.go", "```go", "x", "```"))
 }
 
@@ -150,13 +160,13 @@ func (s *BlocksSuite) TestOldWithAnotherWordRefused() {
 	got := s.parse("## a.go", "```old some", "x", "```", "```new", "y", "```")
 
 	s.Equal([]types.Refusal{
-		{Path: "edits.md", Line: 2, Column: 1, Reason: `unknown block kind "old some": expected old, old all, pattern, new, create or remove`},
-		{Path: "edits.md", Line: 5, Column: 1, Reason: "```new has no ```old, ```old all or ```pattern before it"},
+		{Path: "edits.md", Line: 2, Column: 1, Reason: `unknown block kind "old some": expected old, old all, pattern, pattern once, pattern all, new, create or remove`},
+		{Path: "edits.md", Line: 5, Column: 1, Reason: "```new has no ```old, ```old all, ```pattern, ```pattern once or ```pattern all before it"},
 	}, got.Refused)
 }
 
 func (s *BlocksSuite) TestAFenceWithoutAKindRefused() {
-	s.Equal(s.refusal(2, "the fence names no kind: expected old, old all, pattern, new, create or remove"),
+	s.Equal(s.refusal(2, "the fence names no kind: expected old, old all, pattern, pattern once, pattern all, new, create or remove"),
 		s.parse("## a.go", "```", "x", "```"))
 }
 
@@ -176,7 +186,7 @@ func (s *BlocksSuite) TestOldAtTheEndRefused() {
 }
 
 func (s *BlocksSuite) TestNewWithoutOldRefused() {
-	s.Equal(s.refusal(2, "```new has no ```old, ```old all or ```pattern before it"),
+	s.Equal(s.refusal(2, "```new has no ```old, ```old all, ```pattern, ```pattern once or ```pattern all before it"),
 		s.parse("## a.go", "```new", "x", "```"))
 }
 

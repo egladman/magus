@@ -116,8 +116,8 @@ type ConfigurationSpec struct { //nolint:stutter // the Kubernetes JobSpec shape
 // Kind names the record object.NewObject stamps around a ConfigurationSpec.
 func (ConfigurationSpec) Kind() object.Kind { return "Configuration" }
 
-// APIVersion names the format group clikit owns for a settings inventory.
-func (ConfigurationSpec) APIVersion() object.APIVersion {
+// Version names the format group clikit owns for a settings inventory.
+func (ConfigurationSpec) Version() object.Version {
 	return "clikit.configuration/v1alpha1"
 }
 

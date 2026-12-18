@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/egladman/magus"
@@ -122,6 +123,12 @@ func queryCommand(ctx context.Context, root string, args []string) error {
 	// shape-routed positional, so a search term can never collide with a ref id.
 	if qf.Stdin {
 		return queryOutputStdin(ctx, qf, pos)
+	}
+	if len(pos) >= 1 && pos[0] == hint.QueryRef.Leaf() {
+		return queryRefCommand(ctx, root, qf, pos)
+	}
+	if qf.Kinds || qf.Limit != 0 {
+		return exit.Usagef("magus query: --kinds and --limit apply only to `%s`", hint.QueryRef)
 	}
 	if len(pos) >= 1 && pos[0] == hint.QueryOutput.Leaf() {
 		return queryOutputCommand(ctx, root, qf, pos)
@@ -235,6 +242,10 @@ func printQueryUsage(fs *flag.FlagSet) {
 	fmt.Fprintln(os.Stderr, "holding fewer terms than the query is a partial match. -o json says why")
 	fmt.Fprintln(os.Stderr, "each match ranked (terms held, lists, weights digest). A term holding a")
 	fmt.Fprintln(os.Stderr, "path separator must appear whole, and explain resolves only full matches.")
+	fmt.Fprintln(os.Stderr, "")
+	fmt.Fprintf(os.Stderr, "`%s <ref>` reads back any ref magus prints, of any kind:\n", hint.QueryRef.Leaf())
+	fmt.Fprintf(os.Stderr, "  %-38s a guard verdict, a payload, a set or a spec\n", hint.QueryRef.With("grd0123456789abcdef"))
+	fmt.Fprintf(os.Stderr, "  %-38s every kind, its store, retention and reader\n", hint.QueryRef.With("--kinds"))
 	fmt.Fprintln(os.Stderr, "")
 	fmt.Fprintf(os.Stderr, "`%s <ref>` retrieves one target run's captured output by its\n", hint.QueryOutput.Leaf())
 	fmt.Fprintln(os.Stderr, "output ref (out1a2b3c), shown when the target ran:")
@@ -847,19 +858,12 @@ func queryOutputCommand(ctx context.Context, root string, qf *cliflags.QueryFlag
 	}
 	ref := pos[1]
 	if !cache.LooksLikeRef(ref) {
-		if !journal.ValidPayloadRef(ref) {
-			msg := fmt.Sprintf("%q is not an output ref (expected out<hex> for a run, or a stored payload such as grd<hex> or mcp<hex>)", ref)
-			slog.ErrorContext(ctx, "", attr.Notice("magus query output"), attr.Error(types.DiagnosticErrorf(types.OutputRefMalformed, "%s", msg)))
-			return exit.Reported(exit.Usage)
+		msg := notARef(ref)
+		if kind, ok := journal.RefKindOf(ref); ok {
+			msg = fmt.Sprintf("%s is %s, not a run; %s reads out refs only. Read it with: %s", ref, kind.Kind, hint.QueryOutput, refReader(kind).With(ref))
 		}
-		if qf.Attempts || qf.Identity || qf.Publish || qf.Open || qf.Print {
-			return exit.Usagef("magus query output: %s is a stored payload, not a run; --attempts, --identity, --publish, --open and --print apply only to out<hex> refs", ref)
-		}
-		outOpts, oerr := outputOptionsOrDefault()
-		if oerr != nil {
-			return oerr
-		}
-		return queryTrailPayload(ctx, root, ref, outOpts)
+		slog.ErrorContext(ctx, "", attr.Notice("magus query output"), attr.Error(types.DiagnosticErrorf(types.OutputRefMalformed, "%s", msg)))
+		return exit.Reported(exit.Usage)
 	}
 	outOpts, oerr := outputOptionsOrDefault()
 	if oerr != nil {
@@ -876,6 +880,144 @@ func queryOutputCommand(ctx context.Context, root string, qf *cliflags.QueryFlag
 		return exit.Reported(exit.Usage)
 	}
 	return queryOutputRef(ctx, root, ref, outputRefOpts{open: qf.Open, printURL: qf.Print, viewerBase: qf.URL, attempts: qf.Attempts, identity: qf.Identity, publish: qf.Publish, out: outOpts})
+}
+
+// notARef is the refusal for a word no registered kind reads, listing the registry.
+func notARef(ref string) string {
+	return fmt.Sprintf("%q is not a magus ref: a ref is a kind prefix and a hex digest, one of %s; %s lists them",
+		ref, journal.RefKindList(), hint.QueryRef.With("--kinds"))
+}
+
+// refReader is the command a registry row names as its reader. A test pins that every
+// row resolves, so the fallback to `query ref`, which reads every kind, is never taken.
+func refReader(k journal.RefKind) hint.Command {
+	if c, ok := hint.Lookup(k.Reader); ok {
+		return c
+	}
+	return hint.QueryRef
+}
+
+// queryRefCommand is `magus query ref <ref>` and `magus query ref --kinds`; pos follows
+// `query`. It reads every registered kind, each from its own store.
+func queryRefCommand(ctx context.Context, root string, qf *cliflags.QueryFlags, pos []string) error {
+	outOpts, err := outputOptionsOrDefault()
+	if err != nil {
+		return err
+	}
+	if qf.Kinds {
+		if len(pos) != 1 {
+			return exit.Usagef("%s lists the registry and takes no ref", hint.QueryRef.With("--kinds"))
+		}
+		return printRefKinds(outOpts)
+	}
+	if len(pos) != 2 {
+		slog.ErrorContext(ctx, fmt.Sprintf("expected exactly one ref (e.g. %s)", hint.QueryRef.With("grd0123456789abcdef")), attr.Notice(hint.QueryRef.String()))
+		return exit.Reported(exit.Usage)
+	}
+	if qf.Limit < 0 {
+		return exit.Usagef("%s: --limit takes a line count, or 0 for all", hint.QueryRef)
+	}
+	ref := pos[1]
+	kind, ok := journal.RefKindOf(ref)
+	if !ok {
+		slog.ErrorContext(ctx, "", attr.Notice(hint.QueryRef.String()), attr.Error(types.DiagnosticErrorf(types.OutputRefMalformed, "%s", notARef(ref))))
+		return exit.Reported(exit.Usage)
+	}
+	if err := refuseFlagsForKind(qf, ref, kind); err != nil {
+		return err
+	}
+	switch kind.Prefix {
+	case journal.RefRun:
+		return queryOutputRef(ctx, root, ref, outputRefOpts{out: outOpts, limit: qf.Limit})
+	case journal.RefInvocation:
+		return queryInvocation(ctx, root, ref, false, outOpts)
+	case journal.RefGuardVerdict, journal.RefMCP, journal.RefToken, journal.RefPolicy, journal.RefAgent,
+		journal.RefSpawn, journal.RefSet, journal.RefText, journal.RefSpec:
+		return queryTrailPayload(ctx, root, ref, outOpts, qf.Limit)
+	}
+	return exit.Usagef("%s", notARef(ref))
+}
+
+// refuseFlagsForKind refuses a reader's flag on a ref of a kind it does not read,
+// naming the reader the flag belongs to.
+func refuseFlagsForKind(qf *cliflags.QueryFlags, ref string, kind journal.RefKind) error {
+	if flag := runOnlyFlag(qf); flag != "" {
+		if kind.Prefix == journal.RefRun {
+			return exit.Usagef("%s belongs to the run reader: %s", flag, hint.QueryOutput.With(ref, flag))
+		}
+		return exit.Usagef("%s is %s, not a run; %s applies only to out refs. Read it with: %s", ref, kind.Kind, flag, hint.QueryRef.With(ref))
+	}
+	if qf.Secrets {
+		if kind.Prefix == journal.RefInvocation {
+			return exit.Usagef("--secrets belongs to the journal reader: %s", hint.QueryInvocation.With(ref, "--secrets"))
+		}
+		return exit.Usagef("%s is %s, not an invocation; --secrets applies only to inv ids. Read it with: %s", ref, kind.Kind, hint.QueryRef.With(ref))
+	}
+	if qf.Limit != 0 && kind.Prefix == journal.RefInvocation {
+		return exit.Usagef("--limit pages a ref's text; an invocation's journal is read whole with: %s", hint.QueryInvocation.With(ref))
+	}
+	return nil
+}
+
+// runOnlyFlag names the first flag set that acts on a stored run, or "" for none.
+func runOnlyFlag(qf *cliflags.QueryFlags) string {
+	for _, f := range []struct {
+		set  bool
+		name string
+	}{{qf.Attempts, "--attempts"}, {qf.Identity, "--identity"}, {qf.Publish, "--publish"}, {qf.Open, "--open"}, {qf.Print, "--print"}} {
+		if f.set {
+			return f.name
+		}
+	}
+	return ""
+}
+
+// refKindRecord is the -o json/yaml projection of one registry row.
+type refKindRecord struct {
+	Prefix    string `json:"prefix"`
+	Kind      string `json:"kind"`
+	Reader    string `json:"reader"`
+	Retention string `json:"retention"`
+	Store     string `json:"store"`
+}
+
+// printRefKinds prints the registry: `magus query ref --kinds`.
+func printRefKinds(out output.Options) error {
+	kinds := journal.RefKinds()
+	records := make([]refKindRecord, len(kinds))
+	names := make([]string, len(kinds))
+	for i, k := range kinds {
+		records[i] = refKindRecord{Prefix: string(k.Prefix), Kind: k.Kind, Reader: refReader(k).String(), Retention: k.Retention, Store: k.Store}
+		names[i] = string(k.Prefix)
+	}
+	if out.Format != outputText {
+		return emitRecord(out, records, names)
+	}
+	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "PREFIX\tKIND\tREADER\tKEPT\tSTORE")
+	for _, r := range records {
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.Prefix, r.Kind, r.Reader, r.Retention, r.Store)
+	}
+	return tw.Flush()
+}
+
+// writePage writes at most limit lines of data to stdout, 0 meaning all, and says on
+// stderr how many lines a cut left out.
+func writePage(ctx context.Context, data []byte, limit int) error {
+	lines := bytes.SplitAfter(data, []byte("\n"))
+	if n := len(lines); n > 0 && len(lines[n-1]) == 0 {
+		lines = lines[:n-1]
+	}
+	if limit == 0 || len(lines) <= limit {
+		_, err := os.Stdout.Write(data)
+		return err
+	}
+	if _, err := os.Stdout.Write(bytes.Join(lines[:limit], nil)); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, fmt.Sprintf("showing %d of %d lines (--limit); raise --limit or pass 0 for all", limit, len(lines)),
+		attr.Notice(""), attr.Component(hint.QueryRef.String()))
+	return nil
 }
 
 // queryInvocationCommand is `magus query invocation <id>`; pos follows `query`.
@@ -906,6 +1048,7 @@ type outputRefOpts struct {
 	attempts   bool           // list the ref's stored executions instead of printing output
 	identity   bool           // show the run's identity (descriptor, lineage, key digests)
 	publish    bool           // upload this run's output to the remote as a signed bundle
+	limit      int            // print at most this many lines of the output; 0 prints all
 	out        output.Options // -o: text prints raw bytes, json/yaml prints the descriptor record
 }
 
@@ -954,7 +1097,7 @@ func queryOutputRef(ctx context.Context, root, ref string, o outputRefOpts) erro
 	if desc.Target != "" {
 		interactive.Hint(ctx, fmt.Sprintf("reproduce this invocation here with `%s`", hint.X.With(ref)))
 	}
-	_, err = os.Stdout.Write(data) // default: verbatim bytes, pipe-clean
+	err = writePage(ctx, data, o.limit) // default: verbatim bytes, pipe-clean
 	if err == nil && desc.Failed && desc.ErrMsg != "" {
 		// A failure's reason often lives only in the descriptor (a drift check prints
 		// nothing), and only json showed it. It follows the bytes as a notice on stderr,
@@ -1072,38 +1215,54 @@ func noticeFailedNeeds(ctx context.Context, d magus.OutputDescriptor) {
 }
 
 // trailPayloadRecord is the -o json/yaml projection of a stored payload: no run stands
-// behind it, so the ref and the bytes are the whole record.
+// behind it, so the ref, its kind and the bytes are the whole record.
 type trailPayloadRecord struct {
 	Ref    string `json:"ref"`
+	Kind   string `json:"kind"`
 	Output string `json:"output"`
 }
 
-// queryTrailPayload prints a payload the activity trail stored under a non-out prefix: a
-// guard verdict (grd), an MCP request or response (mcp). The ref names its own store, so a
-// miss here is final and the run-output store is not consulted.
-func queryTrailPayload(ctx context.Context, root, ref string, out output.Options) error {
+// queryTrailPayload prints a payload the activity trail stored under a registered payload
+// kind, at most limit lines of it in text. The ref names its own store, so a miss here is
+// final and the run-output store is not consulted.
+func queryTrailPayload(ctx context.Context, root, ref string, out output.Options, limit int) error {
+	kind, ok := journal.RefKindOf(ref)
+	if !ok || !kind.Payload {
+		return exit.Usagef("%s", notARef(ref))
+	}
 	m, err := loadMagus(ctx, root)
 	if err != nil {
 		return err
 	}
 	data, err := m.PayloadByRef(ctx, ref)
 	if errors.Is(err, fs.ErrNotExist) {
-		msg := err.Error() + "; the activity trail may have rotated it out, or the ref is mistyped"
-		slog.ErrorContext(ctx, "", attr.Notice("magus query output"), attr.Error(types.DiagnosticErrorf(types.OutputRefMissing, "%s", msg)))
+		msg := fmt.Sprintf("%s; the store keeps %s %s. %s", err, kind.Kind, kind.Retention, producerNote(ctx, m.CacheDir(), ref))
+		slog.ErrorContext(ctx, "", attr.Notice(hint.QueryRef.String()), attr.Error(types.DiagnosticErrorf(types.OutputRefMissing, "%s", msg)))
 		return exit.Reported(exit.Usage)
 	}
 	if err != nil {
-		return fmt.Errorf("magus query output: read %s: %w", ref, err)
+		return fmt.Errorf("%s: read %s: %w", hint.QueryRef, ref, err)
 	}
 	if out.Format != outputText {
-		return emitRecord(out, trailPayloadRecord{Ref: ref, Output: string(data)}, []string{ref})
+		return emitRecord(out, trailPayloadRecord{Ref: ref, Kind: kind.Kind, Output: string(data)}, []string{ref})
 	}
 	// A verdict is stored without a trailing newline, so it would run into the prompt.
 	if !bytes.HasSuffix(data, []byte("\n")) {
 		data = append(data, '\n')
 	}
-	_, err = os.Stdout.Write(data)
-	return err
+	return writePage(ctx, data, limit)
+}
+
+// producerNote names the call on record that produced ref, or says none is.
+func producerNote(ctx context.Context, cacheDir, ref string) string {
+	c, found, err := recorder.CallNaming(ctx, cacheDir, ref)
+	switch {
+	case err != nil:
+		return fmt.Sprintf("The activity log that would name its producer could not be read: %v", err)
+	case !found:
+		return "No call that produced it is on record."
+	}
+	return fmt.Sprintf("It was produced by the %s call %q at %s; run that again to recompute it.", c.Kind, c.Name, c.Time.UTC().Format(time.RFC3339))
 }
 
 // listOutputAttempts renders the keep-last-K executions behind one portable ref, newest
@@ -1417,11 +1576,10 @@ func openOutputInViewer(ctx context.Context, desc magus.OutputDescriptor, events
 // describes, or prints nothing when none of them reached it.
 //
 // WHY EXPLAIN CARRIES THIS. explain's job is one node's provenance, and it already prints
-// the git half: vcs_commits, vcs_last_author, vcs_last_modified. Printing that a file was
-// last changed by a person three weeks ago while staying silent about the four agent
-// sessions that wrote it yesterday is not a neutral omission, because a reader draws a
-// conclusion from the silence, and the conclusion is wrong. The two halves answer one
-// question and belong in one place.
+// the git half: vcs_commits, vcs_last_author, vcs_last_modified. A file last changed by a
+// person three weeks ago may have been written by four agent sessions yesterday. Silence
+// about them is not neutral: a reader draws a wrong conclusion from it. The two halves
+// answer one question and belong in one place.
 //
 // It reads the session store rather than the @session overlay on purpose. That overlay is
 // a lazy shard keyed to the symbol layer, so reaching it for a single node would load

@@ -74,8 +74,8 @@ type Migration struct {
 	// Name says what the migration changes, as the notice of a migration names it.
 	Name string
 	// To is the api_version the migration converts the store to. Within a group each
-	// migration's is newer than the one before it by [object.APIVersion.Compare].
-	To object.APIVersion
+	// migration's is newer than the one before it by [object.Version.Compare].
+	To object.Version
 	// Up rewrites one entry. It reads nothing but the entry, so a migration applied to
 	// the same file twice writes the same bytes.
 	Up func(Entry) (Entry, error)
@@ -103,7 +103,7 @@ type Store struct {
 }
 
 // Version is the api_version this build writes: the last migration's To, "" with none.
-func (s Store) Version() object.APIVersion {
+func (s Store) Version() object.Version {
 	if len(s.Migrations) == 0 {
 		return ""
 	}
@@ -115,7 +115,7 @@ func (s Store) Version() object.APIVersion {
 // tell.
 type NewerError struct {
 	Store, Path  string
-	Found, Known object.APIVersion
+	Found, Known object.Version
 }
 
 func (e *NewerError) Error() string {
@@ -128,9 +128,9 @@ func (e *NewerError) Error() string {
 // read: no migration says what its entries mean.
 type unknownVersionError struct {
 	Store, Path string
-	Found       object.APIVersion
+	Found       object.Version
 	// Known are the versions the migrations convert to, in order.
-	Known []object.APIVersion
+	Known []object.Version
 }
 
 func (e *unknownVersionError) Error() string {
@@ -167,7 +167,7 @@ func (s Store) versionAt(header Entry) (int, error) {
 	if !ok {
 		return 0, nil
 	}
-	var found object.APIVersion
+	var found object.Version
 	if err := json.Unmarshal(raw, &found); err != nil {
 		return 0, fmt.Errorf("%s: %s: header member %q: %w", s.Name, s.Path, versionMember, err)
 	}
@@ -184,7 +184,7 @@ func (s Store) versionAt(header Entry) (int, error) {
 	if head := s.Version(); head.Group() == found.Group() && found.Compare(head) > 0 {
 		return 0, &NewerError{Store: s.Name, Path: s.Path, Found: found, Known: head}
 	}
-	known := make([]object.APIVersion, len(s.Migrations))
+	known := make([]object.Version, len(s.Migrations))
 	for i, m := range s.Migrations {
 		known[i] = m.To
 	}
@@ -232,7 +232,7 @@ type result struct {
 	Store, Path string
 	// From and To are the versions the file was converted from and to, From "" for a file
 	// written before the store's first migration.
-	From, To object.APIVersion
+	From, To object.Version
 	// Entries is how many lines the migrations rewrote, superseded versions of an entry
 	// included.
 	Entries int

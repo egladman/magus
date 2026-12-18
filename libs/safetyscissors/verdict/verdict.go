@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egladman/magus/libs/safetyscissors/internal/enum"
+	"github.com/egladman/magus/libs/reagent/enum"
 )
 
 // Decision is what a rule or the judge answers about a call. None says yes: a defer is

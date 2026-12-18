@@ -27,13 +27,13 @@ const (
 )
 
 // Valid reports whether v parses.
-func (v APIVersion) Valid() bool { return object.APIVersion(v).Valid() }
+func (v APIVersion) Valid() bool { return object.Version(v).Valid() }
 
 func (v APIVersion) String() string { return string(v) }
 
 // Group is `magus.job` in `safetyscissors.job/v1alpha1`. It is "" when v is
 // malformed.
-func (v APIVersion) Group() string { return object.APIVersion(v).Group() }
+func (v APIVersion) Group() string { return object.Version(v).Group() }
 
 // Version is `v1alpha1` in `safetyscissors.job/v1alpha1`. It is "" when v is
 // malformed.
@@ -47,13 +47,13 @@ func (v APIVersion) Version() string {
 
 // Stability is alpha, beta or stable. It is "" when v is malformed.
 func (v APIVersion) Stability() Stability {
-	return Stability(object.APIVersion(v).Stability())
+	return Stability(object.Version(v).Stability())
 }
 
 // Compare orders by group, then by version within the group. A
 // malformed version sorts first.
 func (v APIVersion) Compare(w APIVersion) int {
-	return object.APIVersion(v).Compare(object.APIVersion(w))
+	return object.Version(v).Compare(object.Version(w))
 }
 
 // RefuseVersion wraps revision's refusal of got where the reader reads
@@ -61,7 +61,7 @@ func (v APIVersion) Compare(w APIVersion) int {
 // what the person does next, such as deleting the store. A newer version
 // of the same group asks for a newer magus instead.
 func RefuseVersion(want, got APIVersion, what, fix string) error {
-	err := object.APIVersion(want).Refuse(object.APIVersion(got))
+	err := object.Version(want).Refuse(object.Version(got))
 	switch {
 	case err == nil:
 		return nil

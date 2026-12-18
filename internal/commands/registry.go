@@ -466,9 +466,9 @@ that way: magus affected generate --no-default-charms | magus affected ci --plan
 var queryCommand = command.Command{
 	Name:        "query",
 	Effect:      command.EffectRead,
-	Short:       "Search the knowledge graph, and retrieve a run's output or journal by id",
-	Description: "Resolve search terms to knowledge-graph nodes and return the ranked matches plus their neighborhood; also retrieves a target's captured output by ref and a run's journal by invocation id.",
-	Tags:        []string{"cli", "magus query", "query", "knowledge graph", "search", "output", "reference", "invocation", "journal", "audit"},
+	Short:       "Search the knowledge graph, and read back any ref magus prints",
+	Description: "Resolve search terms to knowledge-graph nodes and return the ranked matches plus their neighborhood; also reads back any ref magus prints, a target's captured output by output ref, and a run's journal by invocation id.",
+	Tags:        []string{"cli", "magus query", "query", "knowledge graph", "search", "output", "ref", "reference", "invocation", "journal", "audit"},
 	Long: `Ask the workspace what it knows. query resolves terms to nodes in the
 knowledge graph and returns the ranked matches plus the induced subgraph around
 them, collected up to a node budget. Its sibling explain reads the same graph: one
@@ -479,10 +479,15 @@ relation=uses, id=build, exclusion with kind!=op, and a regex with id=~build$. A
 matches names and documentation. The : grammar (kind:spell, -kind:op) still parses as a
 compat alias.
 
-query is also the retrieval verb for the two ids magus prints, each an EXPLICIT
+query is also the retrieval verb for the refs magus prints, each an EXPLICIT
 subcommand rather than a shape-routed positional, so a search term can never collide
 with an id:
 
+  ref <ref>          Any ref, of any kind: a run (out), a guard verdict (grd),
+                     an MCP payload (mcp), a path set (set), a text (txt), a job
+                     spec (spec) and the rest. --kinds lists every kind with its
+                     store, how long it is kept, and its reader. --limit prints
+                     at most that many lines and says how many there were.
   output <ref>       One target run's captured output, by the output ref
                      shown when the target ran (out1a2b3c). The default prints the
                      exact bytes, so it pipes anywhere. --identity shows the run's
@@ -517,8 +522,11 @@ changed are rebuilt, so a query is cheap to repeat; --refresh forces a full rebu
 		{Name: "print", Kind: command.Bool, Default: false, Doc: "With --open, print the viewer URL instead of launching a browser"},
 		{Name: "url", Kind: command.String, Default: "https://eli.gladman.cc/magus/console/logs/", DefaultAtBind: true, Doc: "With --open, base URL of the log viewer page (override for a self-hosted mirror)"},
 		{Name: "secrets", Kind: command.Bool, Default: false, Doc: "invocation <id>: list only the credential reads (reference and provider, never the value)"},
+		{Name: "kinds", Kind: command.Bool, Default: false, Doc: "ref: list every ref kind with its store, retention and reader"},
+		{Name: "limit", Kind: command.Int, Doc: "ref <ref>: print at most this many lines, then say how many there were (0 for all)"},
 	},
 	Children: []command.Command{
+		{Name: "ref", Effect: command.EffectRead, Short: "Read back any ref magus prints, of any kind"},
 		{Name: "output", Effect: command.EffectRead, Short: "Retrieve one target run's captured output by output ref"},
 		{Name: "invocation", Effect: command.EffectRead, Short: "Read one run's journal by invocation id (--secrets for the credential reads)"},
 	},
@@ -526,6 +534,8 @@ changed are rebuilt, so a query is cheap to repeat; --refresh forces a full rebu
 		{Comment: "Find a spell by name", Command: "magus query kind=spell go"},
 		{Comment: "What uses this target", Command: "magus query relation=uses id=build"},
 		{Comment: "Everything but ops", Command: "magus query docker kind!=op"},
+		{Comment: "Read a guard verdict", Command: "magus query ref grd0123456789abcdef"},
+		{Comment: "List every ref kind", Command: "magus query ref --kinds"},
 		{Comment: "Print a run's captured output", Command: "magus query output out1a2b3c"},
 		{Comment: "Compare a run's cache key", Command: "magus query output out1a2b3c --identity"},
 		{Comment: "Audit a run's credential reads", Command: "magus query invocation invmsm3vcou1 --secrets"},

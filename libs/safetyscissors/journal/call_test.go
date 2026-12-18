@@ -210,7 +210,9 @@ func (s *CallsSuite) TestReadRefusesAnUnsafeRef() {
 func (s *CallsSuite) TestValidPayloadRefSplitsTheHashFromTheEnd() {
 	s.True(ValidPayloadRef("mcp0123456789abcdef"))
 	s.True(ValidPayloadRef("agentabcdefabcdefabcd"), "hex letters after a letter prefix")
-	s.True(ValidPayloadRef("ab0123456789abcdef"), "a two-letter prefix")
+	s.True(ValidPayloadRef("ox0123456789abcdef"), "a two-letter prefix")
+	s.False(ValidPayloadRef("ab0123456789abcdef"), "a prefix of hex letters only")
+	s.False(ValidPayloadRef("fed0123456789abcdef"), "fed reads as hex")
 	s.False(ValidPayloadRef("a0123456789abcdef"), "a one-letter prefix")
 	s.False(ValidPayloadRef("abcdefghi0123456789abcdef"), "a nine-letter prefix")
 	s.False(ValidPayloadRef("mcp0123456789abcdeF"), "an upper-case hex digit")

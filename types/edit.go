@@ -1,6 +1,6 @@
 package types
 
-import "github.com/egladman/magus/types/enum"
+import "github.com/egladman/magus/libs/reagent/enum"
 
 // KnowledgeRenameDefinition is the human-readable description of the rename view.
 const KnowledgeRenameDefinition = "refs --rename replaces a symbol's name at every site its verified occurrences " +

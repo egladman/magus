@@ -422,12 +422,12 @@ func wrap(log *slog.Logger, originFn func(context.Context) origin.Client, trailD
 
 		result, err := fn(ctx, req)
 
-		// Capture both sides the agent exchanged with the tool as content-addressed blobs
-		// (prefixed "mcp"), keeping only refs on the event so a large body never bloats the
-		// trail line. Request = the tool arguments, response = the result text.
-		request := recorder.WritePayload(ctx, trailDir, "mcp", argsJSON(req.GetArguments()))
+		// Capture both sides the agent exchanged with the tool as content-addressed blobs,
+		// keeping only refs on the event so a large body never bloats the trail line.
+		// Request = the tool arguments, response = the result text.
+		request := recorder.WritePayload(ctx, trailDir, journal.RefMCP, argsJSON(req.GetArguments()))
 		respText := allText(result)
-		response := recorder.WritePayload(ctx, trailDir, "mcp", []byte(respText))
+		response := recorder.WritePayload(ctx, trailDir, journal.RefMCP, []byte(respText))
 
 		dur := time.Since(start)
 		ev := journal.Call{

@@ -14,8 +14,8 @@ type Kind string
 // A reader that finds any other pair than its own refuses the record.
 // A record embeds it, so the pair stays top-level.
 type Header struct {
-	APIVersion APIVersion `json:"api_version" yaml:"api_version" buzz:"apiVersion"`
-	Kind       Kind       `json:"kind" yaml:"kind" buzz:"kind"`
+	Version Version `json:"api_version" yaml:"api_version" buzz:"apiVersion"`
+	Kind    Kind    `json:"kind" yaml:"kind" buzz:"kind"`
 }
 
 // Versioned is a spec type that names its own header. Implement it on the
@@ -23,14 +23,14 @@ type Header struct {
 // methods on a zero S.
 type Versioned interface {
 	Kind() Kind
-	APIVersion() APIVersion
+	Version() Version
 }
 
 // SpecHeader returns the Header S stamps and accepts. S must not be a
 // pointer type.
 func SpecHeader[S Versioned]() Header {
 	var spec S
-	return Header{APIVersion: spec.APIVersion(), Kind: spec.Kind()}
+	return Header{Version: spec.Version(), Kind: spec.Kind()}
 }
 
 // Feature names a capability a reader must implement to act on a record.
@@ -96,7 +96,7 @@ func (m Meta) Unmet(group string, known []Feature) []Feature {
 }
 
 // Document is a record: the Header S names, metadata and the spec. It has no
-// MarshalJSON; New stamps APIVersion and Kind.
+// MarshalJSON; New stamps Version and Kind.
 type Document[S Versioned] struct {
 	Header   `yaml:",inline"`
 	Metadata Meta `json:"metadata" yaml:"metadata" buzz:"metadata"`
@@ -116,7 +116,7 @@ type RefusedError struct {
 
 func (e *RefusedError) Error() string {
 	switch {
-	case e.Got.APIVersion == "":
+	case e.Got.Version == "":
 		return fmt.Sprintf("record carries no api_version, and this reader reads only %s", describe(e.Want))
 	case e.newer():
 		return fmt.Sprintf("record is %s, newer than the %s this reader reads", describe(e.Got), describe(e.Want))
@@ -131,12 +131,12 @@ func (e *RefusedError) Is(target error) bool {
 }
 
 func (e *RefusedError) newer() bool {
-	return e.Got.APIVersion.Group() == e.Want.APIVersion.Group() && e.Got.APIVersion.Compare(e.Want.APIVersion) > 0
+	return e.Got.Version.Group() == e.Want.Version.Group() && e.Got.Version.Compare(e.Want.Version) > 0
 }
 
 func describe(h Header) string {
 	if h.Kind == "" {
-		return string(h.APIVersion)
+		return string(h.Version)
 	}
-	return fmt.Sprintf("%s %s", h.APIVersion, h.Kind)
+	return fmt.Sprintf("%s %s", h.Version, h.Kind)
 }

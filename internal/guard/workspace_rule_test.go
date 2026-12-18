@@ -778,9 +778,9 @@ func TestRuleFailureNoteKeepsLongDiagnosticsRetrievable(t *testing.T) {
 		answered: []string{decidedByApproved},
 	}
 	note := ruleFailureNote(ctx, report)
-	assert.Equal(t, "The working tree's magus\\guard.command rule judged nothing: "+trace+"\n\nOnly the built-in rules and the approved magus\\guard.command rule applied to this command.", note)
+	assert.Equal(t, fmt.Sprintf("The working tree's magus\\guard.command rule judged nothing: %s\n\nOnly the built-in rules and the approved magus\\guard.command rule applied to this command.", trace), note)
 	repeat := ruleFailureNote(ctx, report)
-	_, ref, ok := strings.Cut(repeat, "query output ")
+	_, ref, ok := strings.Cut(repeat, "query ref ")
 	require.True(t, ok, repeat)
 	assert.Equal(t, "Judged nothing again, for the reason and by the magus the first notice this session gave. Only the built-in rules and the approved magus\\guard.command rule applied to this command.\ndetails: "+hint.NextForDenial(ref).Run, repeat)
 	report.failures[0].Error = "new failure\nnew trace"
@@ -804,7 +804,7 @@ func TestTheLoadFailureIsSaidOncePerSession(t *testing.T) {
 	assert.Contains(t, first.Context, errStaleLoad.Error())
 	assert.NotContains(t, repeat.Context, errStaleLoad.Error())
 	assert.Contains(t, repeat.Context, "Judged nothing again")
-	assert.Contains(t, repeat.Context, "query output ")
+	assert.Contains(t, repeat.Context, "query ref ")
 	assert.Contains(t, call("s2").Context, errStaleLoad.Error(), "another session has not been told")
 }
 

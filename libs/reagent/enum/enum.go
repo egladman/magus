@@ -4,9 +4,6 @@ import "slices"
 
 // Set is the declared cases of one named string type, excluding the zero value, which
 // means unset and is always valid.
-//
-// libs/safetyscissors/internal/enum carries this check separately because
-// that module cannot import magus.
 type Set[T ~string] []T
 
 // Valid reports whether v is one of s's cases or unset.

@@ -1209,7 +1209,7 @@ export fun emit_template_generate(ctx: magus\Context, args: [str]) > void !> any
         "libs/gopherbuzz/**/*.go", "libs/gopherbuzz/go.mod", "libs/gopherbuzz/go.sum",
         "libs/spell/*.go", "libs/spell/gen/catalog/*.go", "libs/text/identifier/*.go",
         "libs/clikit/command/*.go", "libs/clikit/exit/*.go", "libs/clikit/go.mod", "libs/clikit/go.sum",
-        "libs/reagent/object/*.go", "libs/codec/*.go", "libs/codec/json/*.go", "libs/codec/json/lines/*.go",
+        "libs/reagent/object/*.go", "libs/reagent/enum/*.go", "libs/codec/*.go", "libs/codec/json/*.go", "libs/codec/json/lines/*.go",
         "libs/codec/json/patch/*.go", "libs/diagnostics/*.go", "libs/safetyscissors/**/*.go",
         "go.mod", "go.sum", "go.work", "go.work.sum", "libs/reagent/go.mod", "libs/codec/go.mod",
         "libs/diagnostics/go.mod", "libs/safetyscissors/go.mod", "internal/emit/template/testdata/example.tmpl"]);

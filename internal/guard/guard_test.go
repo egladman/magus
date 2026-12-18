@@ -961,7 +961,7 @@ func (driftWorkspace) ClassifyFiles(context.Context, []string) ([]types.FileEntr
 const verdictRefLine = "\ndetails: "
 
 // verdictRef matches the grd ref a deny cites.
-var verdictRef = regexp.MustCompile(verdictRefPrefix + `[0-9a-f]+`)
+var verdictRef = regexp.MustCompile(string(journal.RefGuardVerdict) + `[0-9a-f]+`)
 
 // storedVerdict is the full verdict a deny's reason cites, read from cacheDir: where the
 // rationale and the rule's page live.
@@ -1222,7 +1222,7 @@ func TestJudgeServesADenyRemedyItThenPreauthorizes(t *testing.T) {
 	require.Equal(t, verdict.Judgment{
 		APIVersion: agent.GuardAPIVersion,
 		Decision:   verdict.Deny,
-		Reason:     fmt.Sprintf("`ls jobs >f` keeps console text, which is not a format anything should parse.\nnext:\n  magus ls jobs -o json --tee f%smagus query output %s", verdictRefLine, ref),
+		Reason:     fmt.Sprintf("`ls jobs >f` keeps console text, which is not a format anything should parse.\nnext:\n  magus ls jobs -o json --tee f%smagus query ref %s", verdictRefLine, ref),
 		Rule:       string(denyRuleOutputRedirect),
 		Lease:      v.Lease, // follows the environment the test ran in
 		LeaseFrom:  v.LeaseFrom,

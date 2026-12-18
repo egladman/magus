@@ -24,6 +24,14 @@ compare anything else. An agent can hand back a ref instead of pasting a
 thousand lines, and the person checks the evidence rather than the agent's prose
 about it.
 
+A run is not the only thing with an address. A guard verdict, an MCP payload, a
+path set, a long text and a job spec each get a ref of their own, named by the
+hash of their content behind a kind prefix: `grd`, `mcp`, `set`, `txt`, `spec`.
+One registry lists every prefix with its store, how long it is kept and its
+reader, and every prefix holds a letter outside a to f, so no prefix reads as
+hex. `magus query ref <ref>` reads any of them; `magus query ref --kinds` lists
+the registry.
+
 The address is only as good as the declaration. A target that reads a file it
 did not declare gets a key that cannot see the file, and a stale hit follows.
 So under-declaring an input is the one way to make an address lie, and the

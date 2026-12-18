@@ -340,6 +340,45 @@ func refsTextCommand(ctx context.Context, root, pattern string, scopeArgs []stri
 	return nil
 }
 
+// renameEmbeddedFields adds the sites of each field embedding the renamed type, which Go
+// names after it, and judges collisions for the type and those fields. ok is false when
+// a field's uses cannot be read.
+func renameEmbeddedFields(ctx context.Context, ws types.WorkspaceRepository, g *knowledge.Graph, id, from, to string, sites []edit.Site) ([]edit.Site, []types.Refusal, bool) {
+	embedded := edit.EmbeddedFields(id, from, g.Resolve(from, 0), func(field string) map[string][]int {
+		lines := map[string][]int{}
+		if refs, ok := g.Refs(field); ok {
+			for _, d := range refs.Defs {
+				lines[d.File] = append(lines[d.File], d.Lines...)
+			}
+		}
+		return lines
+	}, sites)
+	var refused []types.Refusal
+	for _, field := range embedded {
+		uses, ok := graph.SymbolOccurrences(ctx, ws, ws.Root(), globalCfg, slog.Default(), strings.TrimPrefix(field, types.KindSymbol+":"))
+		if !ok {
+			return sites, []types.Refusal{{Reason: fmt.Sprintf("cannot read the uses of embedded field %s", field)}}, false
+		}
+		more, moreRefused := edit.RenameSites(uses.Files, from, to)
+		refused = append(refused, moreRefused...)
+		for _, s := range more {
+			if !slices.Contains(sites, s) {
+				sites = append(sites, s)
+			}
+		}
+	}
+	refused = append(refused, edit.RenameCollisions(append([]string{id}, embedded...), to, g.Resolve(to, 0), func(id string) []string {
+		var files []string
+		if refs, ok := g.Refs(id); ok {
+			for _, d := range refs.Defs {
+				files = append(files, d.File)
+			}
+		}
+		return files
+	}, sites)...)
+	return sites, refused, true
+}
+
 // refsRenameCommand is `magus refs <symbol> --rename <new>`: glue between the graph, the
 // occurrence read, the guard and internal/edit, which owns what a write may do.
 func refsRenameCommand(ctx context.Context, root string, opts output.Options, g *knowledge.Graph, ref, to string, dryRun bool) error {
@@ -392,15 +431,11 @@ func refsRenameCommand(ctx context.Context, root string, opts output.Options, g 
 		out.From = read.Names[0]
 	}
 	sites, refused := edit.RenameSites(read.Files, out.From, to)
-	refused = append(refused, edit.RenameCollisions(to, g.Resolve(to, 0), func(id string) []string {
-		var files []string
-		if refs, ok := g.Refs(id); ok {
-			for _, d := range refs.Defs {
-				files = append(files, d.File)
-			}
-		}
-		return files
-	}, sites)...)
+	sites, more, ok := renameEmbeddedFields(ctx, ws, g, id, out.From, to, sites)
+	if !ok {
+		return refuse(append(blind, more...)...)
+	}
+	refused = append(refused, more...)
 	importers := knowledge.BuzzImporters(g)
 	readFile := func(file string) ([]byte, error) {
 		return os.ReadFile(filepath.Join(ws.Root(), filepath.FromSlash(file)))

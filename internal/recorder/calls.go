@@ -257,8 +257,8 @@ func AppendAgentCommand(ctx context.Context, base string, command AgentCommand) 
 		PreauthorizedBy: command.PreauthorizedBy,
 		RuleFailures:    failures,
 	})
-	request := WritePayload(ctx, base, "agent", requestBody)
-	response := WritePayload(ctx, base, "agent", responseBody)
+	request := WritePayload(ctx, base, journal.RefAgent, requestBody)
+	response := WritePayload(ctx, base, journal.RefAgent, responseBody)
 
 	// The lease is the producer's jobs.LeaseQuery answer, never re-read from BAGGAGE. One
 	// failing job.ValidID is dropped with its source. A lease line in an observation is
@@ -454,7 +454,7 @@ func AppendAgentSpawn(ctx context.Context, base string, spawn AgentSpawn) {
 		RuleFailures:  failures,
 		AgentFacts:    spawn.AgentFacts,
 	})
-	request := WritePayload(ctx, base, "spawn", body)
+	request := WritePayload(ctx, base, journal.RefSpawn, body)
 
 	// The CHILD is the action, the way an MCP call's action is its tool name: it is the field a
 	// reader groups a page of leases by. A host that supplied no label leaves the generic
@@ -714,6 +714,24 @@ func isEnvAssignment(tok string) bool {
 	return true
 }
 
+// CallNaming returns the newest kept call whose request, response or verdict is ref.
+// found is false once the trail rotated every such call out. A line that does not
+// decode is passed over; any other read failure is the error.
+func CallNaming(ctx context.Context, base, ref string) (c journal.Call, found bool, err error) {
+	for c, err := range ReadCalls(ctx, base, maxEvents) {
+		if errors.Is(err, codeclines.ErrUndecodable) {
+			continue
+		}
+		if err != nil {
+			return journal.Call{}, false, err
+		}
+		if c.Request.Ref == ref || c.Response.Ref == ref || (c.Guard != nil && c.Guard.Verdict.Ref == ref) {
+			return c, true, nil
+		}
+	}
+	return journal.Call{}, false, nil
+}
+
 // RecentCalls is up to limit calls from the end of the log under base, newest
 // first. A line that does not decode is passed over; any other read failure
 // is the error, and so is an empty base.
@@ -762,12 +780,12 @@ func AppendCall(ctx context.Context, base string, c journal.Call) {
 	_ = codeclines.Append(path, [][]byte{line}, 0o600, codeclines.WithoutSync())
 }
 
-// WritePayload stores data under a provenance prefix such as "mcp" and
+// WritePayload stores data under a registered prefix such as [journal.RefMCP] and
 // returns the payload that names it. An empty base, a bad prefix, empty data
 // or a failed write gives a payload with no ref and its size still set. The
 // write is idempotent by content and replaces whole, so a concurrent reader
 // never sees a partial payload.
-func WritePayload(ctx context.Context, base, prefix string, data []byte) journal.Payload {
+func WritePayload(ctx context.Context, base string, prefix journal.RefPrefix, data []byte) journal.Payload {
 	// Redacted BEFORE the ref is computed, so the content address names what is actually
 	// stored. Blobs are the highest-risk data in this package: an MCP request/response pair
 	// is a whole tool payload, persisted verbatim, and nothing else on the path scrubs it.
@@ -777,7 +795,7 @@ func WritePayload(ctx context.Context, base, prefix string, data []byte) journal
 		return unkept
 	}
 	unkept.Bytes = int64(len(data))
-	if base == "" || len(data) == 0 || !validPrefix(prefix) {
+	if base == "" || len(data) == 0 || !prefix.Valid() {
 		return unkept
 	}
 	kept := journal.Payload{Ref: blobRef(prefix, data), Bytes: unkept.Bytes}
@@ -1087,22 +1105,9 @@ func gcBlobs(base string, keptLines []string) error {
 
 // blobRef is the content-addressed name for a payload: its provenance prefix plus the first
 // refHexLen hex chars of its SHA-256.
-func blobRef(prefix string, data []byte) string {
+func blobRef(prefix journal.RefPrefix, data []byte) string {
 	sum := sha256.Sum256(data)
-	return prefix + hex.EncodeToString(sum[:])[:refHexLen]
-}
-
-// validPrefix accepts 2 to 8 lowercase letters, a short provenance tag like "mcp".
-func validPrefix(prefix string) bool {
-	if len(prefix) < 2 || len(prefix) > 8 {
-		return false
-	}
-	for i := 0; i < len(prefix); i++ {
-		if prefix[i] < 'a' || prefix[i] > 'z' {
-			return false
-		}
-	}
-	return true
+	return string(prefix) + hex.EncodeToString(sum[:])[:refHexLen]
 }
 
 // redactCall masks every free-text field on a call. The structural fields stay

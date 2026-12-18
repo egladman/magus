@@ -8,14 +8,14 @@ import (
 	"strings"
 )
 
-// APIVersion names a versioned format Kubernetes-style, as
+// Version names a versioned format Kubernetes-style, as
 // `example.widget/v1alpha1`: a group, a slash, then v<major> with an
 // optional alpha<n> or beta<n>. The group is a lowercase DNS-1123
 // subdomain with at least one dot. Within a group the versions order
 // v1alpha1 < v1alpha2 < v1beta1 < v1 < v2alpha1.
 //
 // A reader refuses every version but its own. Nothing migrates.
-type APIVersion string
+type Version string
 
 // Stability is what a version promises. Alpha may break in any
 // release, beta breaks only after a deprecation, stable never breaks.
@@ -33,19 +33,19 @@ var apiVersionRe = regexp.MustCompile(
 	`^([a-z0-9](?:[-a-z0-9]*[a-z0-9])?(?:\.[a-z0-9](?:[-a-z0-9]*[a-z0-9])?)+)/v([1-9][0-9]*)(?:(alpha|beta)([1-9][0-9]*))?$`)
 
 // Valid reports whether v parses.
-func (v APIVersion) Valid() bool {
+func (v Version) Valid() bool {
 	return apiVersionRe.MatchString(string(v)) && len(v.components().group) <= maxGroupLength
 }
 
-func (v APIVersion) String() string { return string(v) }
+func (v Version) String() string { return string(v) }
 
 // Group is `example.widget` in `example.widget/v1alpha1`. It is "" when v
 // is malformed.
-func (v APIVersion) Group() string { return v.components().group }
+func (v Version) Group() string { return v.components().group }
 
 // Version is `v1alpha1` in `example.widget/v1alpha1`. It is "" when v is
 // malformed.
-func (v APIVersion) Release() string {
+func (v Version) Release() string {
 	if !v.Valid() {
 		return ""
 	}
@@ -54,11 +54,11 @@ func (v APIVersion) Release() string {
 }
 
 // Stability is alpha, beta or stable. It is "" when v is malformed.
-func (v APIVersion) Stability() Stability { return v.components().stability }
+func (v Version) Stability() Stability { return v.components().stability }
 
 // Compare orders by group, then by version within the group. A
 // malformed version sorts first.
-func (v APIVersion) Compare(w APIVersion) int {
+func (v Version) Compare(w Version) int {
 	x, y := v.components(), w.components()
 	return cmp.Or(
 		cmp.Compare(x.group, y.group),
@@ -71,11 +71,11 @@ func (v APIVersion) Compare(w APIVersion) int {
 // Refuse is a reader's error for a bare version file that carries got
 // where the reader reads only v. It is nil when got is v, and a
 // *RefusedError otherwise, with no kind on either side.
-func (v APIVersion) Refuse(got APIVersion) error {
+func (v Version) Refuse(got Version) error {
 	if got == v {
 		return nil
 	}
-	return &RefusedError{Want: Header{APIVersion: v}, Got: Header{APIVersion: got}}
+	return &RefusedError{Want: Header{Version: v}, Got: Header{Version: got}}
 }
 
 // ErrNewer matches a RefusedError whose record is a newer version of the
@@ -88,7 +88,7 @@ type apiVersionComponents struct {
 	stability    Stability
 }
 
-func (v APIVersion) components() apiVersionComponents {
+func (v Version) components() apiVersionComponents {
 	m := apiVersionRe.FindStringSubmatch(string(v))
 	if m == nil {
 		return apiVersionComponents{}

@@ -746,15 +746,15 @@ func (r *integrationRecord) integration() *Integration {
 const recordGroup = "safetyscissors.job"
 
 func jobListType() object.Header {
-	return object.Header{APIVersion: APIVersion, Kind: "JobList"}
+	return object.Header{Version: APIVersion, Kind: "JobList"}
 }
 
 func jobType() object.Header {
-	return object.Header{APIVersion: APIVersion, Kind: "Job"}
+	return object.Header{Version: APIVersion, Kind: "Job"}
 }
 
 func attemptType() object.Header {
-	return object.Header{APIVersion: APIVersion, Kind: "Attempt"}
+	return object.Header{Version: APIVersion, Kind: "Attempt"}
 }
 
 // attemptRecord is one line of attempts.jsonl, the persistence type of [Attempt] (ADR

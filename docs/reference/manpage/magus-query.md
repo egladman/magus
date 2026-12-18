@@ -1,13 +1,13 @@
 ---
 title: magus query
 generated_from: internal/commands/registry.go
-description: "Resolve search terms to knowledge-graph nodes and return the ranked matches plus their neighborhood; also retrieves a target's captured output by ref and a run's journal by invocation id."
-tags: [cli, magus query, query, knowledge graph, search, output, reference, invocation, journal, audit]
+description: "Resolve search terms to knowledge-graph nodes and return the ranked matches plus their neighborhood; also reads back any ref magus prints, a target's captured output by output ref, and a run's journal by invocation id."
+tags: [cli, magus query, query, knowledge graph, search, output, ref, reference, invocation, journal, audit]
 ---
 
 # magus-query
 
-Search the knowledge graph, and retrieve a run's output or journal by id
+Search the knowledge graph, and read back any ref magus prints
 
 ## Synopsis
 
@@ -25,11 +25,16 @@ relation=uses, id=build, exclusion with kind!=op, and a regex with id=~build$. A
 matches names and documentation. The : grammar (kind:spell, -kind:op) still parses as a
 compat alias.
 
-query is also the retrieval verb for the two ids magus prints, each an EXPLICIT
+query is also the retrieval verb for the refs magus prints, each an EXPLICIT
 subcommand rather than a shape-routed positional, so a search term can never collide
 with an id:
 
-output \<ref\>       One target run's captured output, by the output ref
+ref \<ref\>          Any ref, of any kind: a run (out), a guard verdict (grd),
+                     an MCP payload (mcp), a path set (set), a text (txt), a job
+                     spec (spec) and the rest. --kinds lists every kind with its
+                     store, how long it is kept, and its reader. --limit prints
+                     at most that many lines and says how many there were.
+  output \<ref\>       One target run's captured output, by the output ref
                      shown when the target ran (out1a2b3c). The default prints the
                      exact bytes, so it pipes anywhere. --identity shows the run's
                      identity instead - descriptor, lineage, cache key, and the
@@ -67,6 +72,12 @@ changed are rebuilt, so a query is cheap to repeat; --refresh forces a full rebu
 **--kind** *string*
 : Restrict matches to these node kinds (comma-separated)
 
+**--[no-]kinds** (default: off)
+: ref: list every ref kind with its store, retention and reader
+
+**--limit** *int*
+: ref \<ref\>: print at most this many lines, then say how many there were (0 for all)
+
 **--[no-]open** (default: off)
 : output \<ref\>: open the captured output in the browser log viewer (delivered privately)
 
@@ -89,6 +100,9 @@ changed are rebuilt, so a query is cheap to repeat; --refresh forces a full rebu
 : With --open, base URL of the log viewer page (override for a self-hosted mirror)
 
 ## Subcommands
+
+**ref**
+: Read back any ref magus prints, of any kind
 
 **output**
 : Retrieve one target run's captured output by output ref
@@ -114,6 +128,18 @@ magus query relation=uses id=build
 
 ```sh
 magus query docker kind!=op
+```
+
+*Read a guard verdict*
+
+```sh
+magus query ref grd0123456789abcdef
+```
+
+*List every ref kind*
+
+```sh
+magus query ref --kinds
 ```
 
 *Print a run's captured output*

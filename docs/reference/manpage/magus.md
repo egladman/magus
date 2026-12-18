@@ -74,7 +74,7 @@ after the subcommand word. Last-write-wins, matching kubectl conventions.
 : Check a command against this workspace's conventions before running it. See [**magus-shell**(1)](magus-shell.md).
 
 **query**
-: Search the knowledge graph, and retrieve a run's output or journal by id. See [**magus-query**(1)](magus-query.md).
+: Search the knowledge graph, and read back any ref magus prints. See [**magus-query**(1)](magus-query.md).
 
 **refs**
 : List where an ingested code symbol is defined and referenced. See [**magus-refs**(1)](magus-refs.md).

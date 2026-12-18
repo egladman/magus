@@ -316,11 +316,11 @@ func (s *Store) appendGrades(ctx context.Context, entries ...gradesEntry) error 
 }
 
 func runType() object.Header {
-	return object.Header{APIVersion: APIVersion, Kind: "Run"}
+	return object.Header{Version: APIVersion, Kind: "Run"}
 }
 
 func gradeType() object.Header {
-	return object.Header{APIVersion: APIVersion, Kind: "Grade"}
+	return object.Header{Version: APIVersion, Kind: "Grade"}
 }
 
 // gradesEntry is one line of grades.jsonl: a run or a grade. A run's last line is keyed

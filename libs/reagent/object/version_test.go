@@ -12,38 +12,38 @@ type VersionSuite struct{ suite.Suite }
 func TestVersionSuite(t *testing.T) { suite.Run(t, new(VersionSuite)) }
 
 func (s *VersionSuite) TestADottedGroupIsValid() {
-	s.True(APIVersion("example.widget/v1alpha1").Valid())
+	s.True(Version("example.widget/v1alpha1").Valid())
 }
 
 func (s *VersionSuite) TestAnUndottedGroupIsInvalid() {
-	s.False(APIVersion("widget/v1alpha1").Valid())
+	s.False(Version("widget/v1alpha1").Valid())
 }
 
 func (s *VersionSuite) TestAnUppercaseGroupIsInvalid() {
-	s.False(APIVersion("Example.widget/v1").Valid())
+	s.False(Version("Example.widget/v1").Valid())
 }
 
 func (s *VersionSuite) TestALeadingHyphenLabelIsInvalid() {
-	s.False(APIVersion("-example.widget/v1").Valid())
+	s.False(Version("-example.widget/v1").Valid())
 }
 
 func (s *VersionSuite) TestABareAlphaIsInvalid() {
-	s.False(APIVersion("example.widget/v1alpha").Valid())
+	s.False(Version("example.widget/v1alpha").Valid())
 }
 
 func (s *VersionSuite) TestAnOverlongGroupIsInvalid() {
-	s.False(APIVersion(strings.Repeat("abcdefghij.", 24) + "widget/v1").Valid())
+	s.False(Version(strings.Repeat("abcdefghij.", 24) + "widget/v1").Valid())
 }
 
 func (s *VersionSuite) TestGroupVersionStability() {
-	v := APIVersion("example.widget/v2beta3")
+	v := Version("example.widget/v2beta3")
 	s.Equal("example.widget", v.Group())
 	s.Equal("v2beta3", v.Release())
 	s.Equal(StabilityBeta, v.Stability())
 }
 
 func (s *VersionSuite) TestMalformedHasNoComponents() {
-	v := APIVersion("nope")
+	v := Version("nope")
 	s.Empty(v.Group())
 	s.Empty(v.Release())
 	s.Empty(v.Stability())
@@ -51,11 +51,11 @@ func (s *VersionSuite) TestMalformedHasNoComponents() {
 }
 
 func (s *VersionSuite) TestStableStability() {
-	s.Equal(StabilityStable, APIVersion("example.widget/v1").Stability())
+	s.Equal(StabilityStable, Version("example.widget/v1").Stability())
 }
 
 func (s *VersionSuite) TestCompareOrdersWithinGroup() {
-	order := []APIVersion{
+	order := []Version{
 		"example.widget/v1alpha1", "example.widget/v1alpha2", "example.widget/v1beta1",
 		"example.widget/v1", "example.widget/v2alpha1",
 	}
@@ -67,29 +67,29 @@ func (s *VersionSuite) TestCompareOrdersWithinGroup() {
 }
 
 func (s *VersionSuite) TestCompareOrdersGroupsFirst() {
-	s.Equal(-1, APIVersion("a.example/v2").Compare("b.example/v1"))
+	s.Equal(-1, Version("a.example/v2").Compare("b.example/v1"))
 }
 
 func (s *VersionSuite) TestCompareSortsMalformedFirst() {
-	s.Equal(-1, APIVersion("nope").Compare("example.widget/v1"))
+	s.Equal(-1, Version("nope").Compare("example.widget/v1"))
 }
 
 func (s *VersionSuite) TestRefuseNilWhenEqual() {
-	s.NoError(APIVersion("example.widget/v1").Refuse("example.widget/v1"))
+	s.NoError(Version("example.widget/v1").Refuse("example.widget/v1"))
 }
 
 func (s *VersionSuite) TestRefuseNewerMatchesNewerSentinel() {
-	s.ErrorIs(APIVersion("example.widget/v1").Refuse("example.widget/v2"), ErrNewer)
+	s.ErrorIs(Version("example.widget/v1").Refuse("example.widget/v2"), ErrNewer)
 }
 
 func (s *VersionSuite) TestRefuseOtherGroupIsNotNewer() {
-	err := APIVersion("example.widget/v1").Refuse("example.gadget/v2")
+	err := Version("example.widget/v1").Refuse("example.gadget/v2")
 	s.Require().Error(err)
 	s.NotErrorIs(err, ErrNewer)
 }
 
 func (s *VersionSuite) TestRefuseMissingVersion() {
-	err := APIVersion("example.widget/v1").Refuse("")
+	err := Version("example.widget/v1").Refuse("")
 	s.Require().Error(err)
 	s.Contains(err.Error(), "no api_version")
 }

@@ -150,6 +150,13 @@ func TestNextForFailure(t *testing.T) {
 	}, runs(next))
 }
 
+// A verdict is no run, so its breadcrumb names the reader of every ref kind.
+func TestNextForDenialReadsTheVerdictWithQueryRef(t *testing.T) {
+	next := NextForDenial("grd0123456789abcdef")
+
+	assert.Equal(t, [][2]string{{"deny-verdict", "magus query ref grd0123456789abcdef"}}, runs([]types.NextStep{next}))
+}
+
 // A failure that captured nothing still has a target to explain, and a ref line
 // pointing at "" would be a command that cannot run.
 func TestNextForFailureWithoutARef(t *testing.T) {

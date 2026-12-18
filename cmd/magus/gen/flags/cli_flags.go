@@ -410,6 +410,10 @@ const (
 	FlagQueryIdentity = "identity"
 	// query: --kind
 	FlagQueryKind = "kind"
+	// query: --kinds
+	FlagQueryKinds = "kinds"
+	// query: --limit
+	FlagQueryLimit = "limit"
 	// query: --open
 	FlagQueryOpen = "open"
 	// query: --print
@@ -1145,6 +1149,8 @@ type QueryFlags struct {
 	Print    bool   // --[no-]print
 	URL      string // --url
 	Secrets  bool   // --[no-]secrets
+	Kinds    bool   // --[no-]kinds
+	Limit    int    // --limit
 }
 
 // QueryDefaults carries the defaults `magus query` resolves at runtime (config, a
@@ -1177,6 +1183,9 @@ func BindQuery(fs *flag.FlagSet, d QueryDefaults) *QueryFlags {
 	fs.StringVar(&f.URL, FlagQueryURL, d.URL, "With --open, base URL of the log viewer page (override for a self-hosted mirror)")
 	fs.BoolVar(&f.Secrets, FlagQuerySecrets, false, "invocation <id>: list only the credential reads (reference and provider, never the value)")
 	command.NegatedBoolVar(fs, &f.Secrets, FlagQuerySecrets)
+	fs.BoolVar(&f.Kinds, FlagQueryKinds, false, "ref: list every ref kind with its store, retention and reader")
+	command.NegatedBoolVar(fs, &f.Kinds, FlagQueryKinds)
+	fs.IntVar(&f.Limit, FlagQueryLimit, 0, "ref <ref>: print at most this many lines, then say how many there were (0 for all)")
 	return &f
 }
 

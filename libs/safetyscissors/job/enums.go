@@ -1,6 +1,6 @@
 package job
 
-import "github.com/egladman/magus/libs/safetyscissors/internal/enum"
+import "github.com/egladman/magus/libs/reagent/enum"
 
 func workerTypes() enum.Set[WorkerType] {
 	return enum.Set[WorkerType]{WorkerTypeResumed, WorkerTypeNew}

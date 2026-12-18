@@ -8,15 +8,14 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-const blockKinds = "old, old all, pattern, new, create or remove"
+const blockKinds = "old, old all, pattern, pattern once, pattern all, new, create or remove"
 
 // ParseBlocks reads a block document: `## <path>` sections of
-// fenced old, old all, pattern, new, create and remove blocks. A
+// fenced old, old all, pattern, pattern once, pattern all, new, create and remove blocks. A
 // block's text is the bytes between its fences, less the last line's
 // terminator. A create block keeps every terminator; a remove block
 // is empty. A
-// refusal names the document, the line and the form expected
-// there, and voids every change.
+// refusal voids every change.
 func ParseBlocks(name string, text []byte) types.EditDocument {
 	b := blockParser{name: name, lines: splitLines(text), text: text}
 	b.parse()
@@ -173,20 +172,20 @@ func (b *blockParser) block(n int, info string, from, to int) {
 	b.blocks++
 	kind := strings.Join(strings.Fields(info), " ")
 	switch kind {
-	case "old", "old all", "pattern":
+	case "old", "old all", "pattern", "pattern once", "pattern all":
 		if b.pending != nil {
 			b.unpaired()
 		}
 		b.pending = &pendingBlock{line: n, kind: kind, text: b.body(from, to), count: types.ReplaceOnce, syntax: types.MatchLiteral}
-		if kind != "old" {
+		if strings.HasSuffix(kind, " all") {
 			b.pending.count = types.ReplaceEvery
 		}
-		if kind == "pattern" {
+		if strings.HasPrefix(kind, "pattern") {
 			b.pending.syntax = types.MatchRegex
 		}
 	case "new":
 		if b.pending == nil {
-			b.refuse(n, "```new has no ```old, ```old all or ```pattern before it")
+			b.refuse(n, "```new has no ```old, ```old all, ```pattern, ```pattern once or ```pattern all before it")
 			return
 		}
 		p := b.pending

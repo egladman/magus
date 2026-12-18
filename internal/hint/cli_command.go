@@ -97,6 +97,7 @@ var (
 	Run                 = command("run")
 	Query               = command("query")
 	QueryOutput         = command("query", "output")
+	QueryRef            = command("query", "ref")
 	QueryInvocation     = command("query", "invocation")
 	GraphExport         = command("graph", "export")
 	GraphStats          = command("graph", "stats")
@@ -209,7 +210,7 @@ func Lookup(path string) (Command, bool) {
 // missing, which is how ServerReload sat outside the guard while serverCommand
 // routed on it.
 var AllCommands = []Command{
-	Run, Query, QueryOutput, QueryInvocation, GraphExport, GraphStats, GraphBuild,
+	Run, Query, QueryOutput, QueryRef, QueryInvocation, GraphExport, GraphStats, GraphBuild,
 	GraphDiff, ServerStart, ServerStop, ServerStatus, ServerReload, ServerBroker, BrokerStatus, BrokerStop, BrokerUnits, Watch, Affected,
 	Describe, DescribeTargets, DescribeTarget, DescribeProject, DescribeFile, DescribeGraph,
 	DescribeMCPTools, DescribeJob, DescribeRule, DescribeRules, DescribeHarness, Explain, Diff, Init, Clean, Doctor, Where, Buzz, X, Ls, LsTargets, LsJobs, Refs, Shell,

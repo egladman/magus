@@ -253,9 +253,12 @@ flag query/budget
 flag query/global
 flag query/identity
 flag query/kind
+flag query/kinds
+flag query/limit
 flag query/no-attempts
 flag query/no-global
 flag query/no-identity
+flag query/no-kinds
 flag query/no-open
 flag query/no-print
 flag query/no-publish

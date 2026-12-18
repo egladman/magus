@@ -3114,7 +3114,7 @@ func TestLoadHistorySaysAnUnsupportedVersionOnce(t *testing.T) {
 		var skew *forecast.UnsupportedVersionError
 		require.ErrorAs(t, err, &skew)
 		require.ErrorIs(t, err, types.StoreRecordsNewer)
-		assert.Equal(t, object.APIVersion("magus.forecast-history/v1alpha99"), skew.Have)
+		assert.Equal(t, object.Version("magus.forecast-history/v1alpha99"), skew.Have)
 	}
 	assert.Equal(t, 1, strings.Count(logs.String(), "run history is unreadable"))
 	assert.Contains(t, logs.String(), string(types.StoreRecordsNewer))

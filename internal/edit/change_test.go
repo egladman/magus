@@ -111,6 +111,23 @@ func (s *ExpandSuite) TestLiteralTwiceListsEveryOccurrence() {
 		"or set count to every"}}, x.Refused)
 }
 
+func (s *ExpandSuite) TestPaddedAmbiguousOldNamesTheShortCall() {
+	x := s.expand(map[string]string{"a.go": "a\nf()\na\nf()\n"}, replace("a.go", "a\nf()\n", "a\ng()\n"))
+
+	s.Empty(x.Sites)
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "old occurs 2 times, at a.go:1:1, a.go:3:1: " +
+		"pass the line's own text, or set count to every; the lines around the change repeat, " +
+		"so send old \"f()\\n\" new \"g()\\n\" with count every"}}, x.Refused)
+}
+
+func (s *ExpandSuite) TestPaddedOldAbsentAndNewTwiceNamesTheChange() {
+	x := s.expand(map[string]string{"a.go": "a\ng()\nb\na\ng()\nb\n"}, replace("a.go", "a\nf()\nb\n", "a\ng()\nb\n"))
+
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "old is absent and new occurs 2 times, so whether " +
+		"this change was applied cannot be told: pass more of the line's text; the change itself is " +
+		"old \"f()\\n\" new \"g()\\n\", so add the one unchanged line next to it that tells its place"}}, x.Refused)
+}
+
 func (s *ExpandSuite) TestLiteralAllIsEverySite() {
 	x := s.expand(map[string]string{"a.go": "f(); f()\nf()\n"}, replaceAll("a.go", "f()", "g()"))
 
@@ -164,21 +181,24 @@ func (s *ExpandSuite) TestDeletionTheCommittedRevisionLacksRefused() {
 		replace("a.go", "// gone\n", ""))
 
 	s.Equal([]types.Refusal{{Path: "a.go", Reason: "old is absent here and in the committed revision, " +
-		"so whether this deletion was applied cannot be told: name a line that stays, in old and in new"}}, x.Refused)
+		"so whether this deletion was applied cannot be told: name a line that stays, in old and in new, such as old " +
+		"\"<line that stays>\\n\" + \"// gone\\n\" and new \"<line that stays>\\n\""}}, x.Refused)
 }
 
 func (s *ExpandSuite) TestDeletionOfAFileTheCommittedRevisionLacksRefused() {
 	x := s.expandCommitted(map[string]string{"a.go": "package a\n"}, nil, replace("a.go", "// gone\n", ""))
 
 	s.Equal([]types.Refusal{{Path: "a.go", Reason: "old is absent and the committed revision cannot be read " +
-		"(absent at the revision), so whether this deletion was applied cannot be told: name a line that stays, in old and in new"}}, x.Refused)
+		"(absent at the revision), so whether this deletion was applied cannot be told: name a line that stays, in old and in new, such as old " +
+		"\"<line that stays>\\n\" + \"// gone\\n\" and new \"<line that stays>\\n\""}}, x.Refused)
 }
 
 func (s *ExpandSuite) TestDeletionWithoutVersionControlRefused() {
 	x := s.expand(map[string]string{"a.go": "package a\n"}, replace("a.go", "// gone\n", ""))
 
 	s.Equal([]types.Refusal{{Path: "a.go", Reason: "old is absent and no version control holds a committed revision to compare, " +
-		"so whether this deletion was applied cannot be told: name a line that stays, in old and in new"}}, x.Refused)
+		"so whether this deletion was applied cannot be told: name a line that stays, in old and in new, such as old " +
+		"\"<line that stays>\\n\" + \"// gone\\n\" and new \"<line that stays>\\n\""}}, x.Refused)
 }
 
 func (s *ExpandSuite) TestDeletionNamingALineThatStaysIsAlready() {

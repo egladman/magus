@@ -100,7 +100,7 @@ func TestDecodeReadsItsOwnVersion(t *testing.T) {
 	rep, err := DecodeResult(strings.NewReader(
 		`{"api_version":"safetyscissors.job-result/v1alpha1","changed_paths":[],"validation":{"command":"c","output_ref":"r"},"unresolved_risks":[]}`))
 	require.NoError(t, err)
-	assert.Equal(t, object.APIVersion(job.ResultAPIVersion), rep.Version)
+	assert.Equal(t, object.Version(job.ResultAPIVersion), rep.Version)
 
 	row, _, err := decodeDeclaration(strings.NewReader(`{"api_version":"safetyscissors.job/v1alpha1","id":"adj/store"}`))
 	require.NoError(t, err)
