@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egladman/magus/types/enum"
+	"github.com/egladman/magus/libs/reagent/enum"
 )
 
 // CarryTier is how far a change made since an approval reaches, from a rebase that

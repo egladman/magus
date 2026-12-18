@@ -3,7 +3,7 @@ package types
 import (
 	"slices"
 
-	"github.com/egladman/magus/types/enum"
+	"github.com/egladman/magus/libs/reagent/enum"
 )
 
 // The case lists of this package's closed string types, excluding each zero value.

@@ -1,6 +1,6 @@
 package check
 
-import "github.com/egladman/magus/types/enum"
+import "github.com/egladman/magus/libs/reagent/enum"
 
 var statuses = enum.Set[Status]{"ok", "fail", "advice"}
 

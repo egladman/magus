@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/types/enum"
+	"github.com/egladman/magus/libs/reagent/enum"
 )
 
 // format is the format a replay log's header names on its first line.

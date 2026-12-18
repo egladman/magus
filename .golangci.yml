@@ -94,7 +94,7 @@ linters:
             # The job record, its claim grammar and the origin every record stamps.
             - github.com/egladman/magus/libs/safetyscissors/job$
             - github.com/egladman/magus/libs/codec/json$
-            - github.com/egladman/magus/types/enum$
+            - github.com/egladman/magus/libs/reagent/enum$
             - github.com/egladman/magus/types/check$
             - github.com/egladman/magus/types/impact$
             - github.com/egladman/magus/types/vcs$
@@ -113,7 +113,7 @@ linters:
             - pkg: os/user$
               desc: types is the near-leaf domain package and may not reach the world
             - pkg: github.com/egladman/magus/
-              desc: types may depend on spells, libs/text/identifier, libs/diagnostics, libs/reagent/object, libs/safetyscissors/budget, verdict, tier and job, libs/codec/json and its own domain packages, nothing else in magus
+              desc: types may depend on spells, libs/text/identifier, libs/diagnostics, libs/reagent/object, libs/reagent/enum, libs/safetyscissors/budget, verdict, tier and job, libs/codec/json and its own domain packages, nothing else in magus
 
         # libs/conventions, libs/proofread and libs/testpairing are magus-repo policy, never shipped.
         root-imports-no-repo-policy:

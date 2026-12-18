@@ -1,6 +1,6 @@
 package tier
 
-import "github.com/egladman/magus/libs/safetyscissors/internal/enum"
+import "github.com/egladman/magus/libs/reagent/enum"
 
 func skillVariants() enum.Set[SkillVariant] {
 	return enum.Set[SkillVariant]{SkillVariantShort, SkillVariantFull}

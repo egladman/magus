@@ -1,6 +1,6 @@
 package spell
 
-import "github.com/egladman/magus/types/enum"
+import "github.com/egladman/magus/libs/reagent/enum"
 
 // The case lists of this package's closed string types, excluding each zero value.
 // cmd/magus-utils's boundaryEnums names the same values for the Buzz mirror, and
