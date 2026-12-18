@@ -27,7 +27,7 @@ func (s *magusHandleSuite) TestJobResultDecodesThroughTheVersionedDecoder() {
 		"unresolved_risks": []any{},
 	})
 	s.Require().NoError(err)
-	s.Equal(object.APIVersion(job.ResultAPIVersion), result.Version)
+	s.Equal(object.Version(job.ResultAPIVersion), result.Version)
 	s.Equal("out123", result.Validation.OutputRef)
 }
 

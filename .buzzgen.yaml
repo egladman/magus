@@ -51,7 +51,7 @@ packages:
       WhyRelation: {config: {name: DiffWhyRelation}}
   github.com/egladman/magus/libs/reagent/object:
     types:
-      APIVersion:
+      Version:
         config:
           open: a reader compares it to the one version it reads and names any other, so the set is every version ever written
   github.com/egladman/magus/libs/safetyscissors/job:

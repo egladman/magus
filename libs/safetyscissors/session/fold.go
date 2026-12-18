@@ -27,11 +27,11 @@ func foldCachePath(dir, kind string) string {
 
 // foldCacheAPIVersion moves to a new version whenever the cached shape or what decides an entry's validity
 // does, so an older cache is refolded rather than read under a new meaning.
-const foldCacheAPIVersion object.APIVersion = "safetyscissors.fold-cache/v1alpha1"
+const foldCacheAPIVersion object.Version = "safetyscissors.fold-cache/v1alpha1"
 
 type foldCache struct {
-	APIVersion object.APIVersion    `json:"api_version"`
-	Schema     object.APIVersion    `json:"schema"`
+	APIVersion object.Version    `json:"api_version"`
+	Schema     object.Version    `json:"schema"`
 	Kind       string               `json:"kind"`
 	Files      map[string]foldEntry `json:"files"`
 }

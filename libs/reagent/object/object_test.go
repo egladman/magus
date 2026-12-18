@@ -12,19 +12,19 @@ type widgetSpec struct {
 }
 
 func (widgetSpec) Kind() Kind             { return "Widget" }
-func (widgetSpec) APIVersion() APIVersion { return "example.widget/v1alpha1" }
+func (widgetSpec) Version() Version { return "example.widget/v1alpha1" }
 
 type DocumentSuite struct{ suite.Suite }
 
 func TestObjectSuite(t *testing.T) { suite.Run(t, new(DocumentSuite)) }
 
 func (s *DocumentSuite) TestSpecHeaderNamesSpecType() {
-	s.Equal(Header{APIVersion: "example.widget/v1alpha1", Kind: "Widget"}, SpecHeader[widgetSpec]())
+	s.Equal(Header{Version: "example.widget/v1alpha1", Kind: "Widget"}, SpecHeader[widgetSpec]())
 }
 
 func (s *DocumentSuite) TestNewObjectStampsHeader() {
 	object := New(Meta{Name: "w"}, widgetSpec{Size: 3})
-	s.Equal(APIVersion("example.widget/v1alpha1"), object.APIVersion)
+	s.Equal(Version("example.widget/v1alpha1"), object.Version)
 	s.Equal(Kind("Widget"), object.Kind)
 }
 
@@ -36,12 +36,12 @@ func (s *DocumentSuite) TestMarshalUsesSnakeCaseKeys() {
 }
 
 func (s *DocumentSuite) TestARefusalOfAnotherKindIsNotNewer() {
-	var err error = &RefusedError{Want: SpecHeader[widgetSpec](), Got: Header{APIVersion: "example.widget/v1alpha1", Kind: "Gadget"}}
+	var err error = &RefusedError{Want: SpecHeader[widgetSpec](), Got: Header{Version: "example.widget/v1alpha1", Kind: "Gadget"}}
 	s.NotErrorIs(err, ErrNewer)
 }
 
 func (s *DocumentSuite) TestARefusalOfANewerVersionIsNewer() {
-	var err error = &RefusedError{Want: SpecHeader[widgetSpec](), Got: Header{APIVersion: "example.widget/v1", Kind: "Widget"}}
+	var err error = &RefusedError{Want: SpecHeader[widgetSpec](), Got: Header{Version: "example.widget/v1", Kind: "Widget"}}
 	s.ErrorIs(err, ErrNewer)
 }
 
@@ -81,7 +81,7 @@ func (s *DocumentSuite) TestEmbeddedHeaderStaysTopLevel() {
 		Header
 		Status string `json:"status"`
 	}
-	data, err := json.Marshal(record{Header: Header{APIVersion: "example.widget/v1alpha1", Kind: "Widget"}, Status: "ok"})
+	data, err := json.Marshal(record{Header: Header{Version: "example.widget/v1alpha1", Kind: "Widget"}, Status: "ok"})
 	s.Require().NoError(err)
 	s.JSONEq(`{"api_version":"example.widget/v1alpha1","kind":"Widget","status":"ok"}`, string(data))
 }

@@ -213,7 +213,7 @@ func TestCheckRefusesAStringListDefault(t *testing.T) {
 
 func TestACommandRecordNamesTheClikitCommandGroup(t *testing.T) {
 	record := object.New(object.Meta{Name: "tool"}, CommandSpec{Command: Command{Name: "tool"}})
-	if got := record.APIVersion; got != "clikit.command/v1alpha1" || !got.Valid() {
+	if got := record.Version; got != "clikit.command/v1alpha1" || !got.Valid() {
 		t.Errorf("apiVersion %q, want a valid clikit.command/v1alpha1", got)
 	}
 	if record.Kind != "Command" {

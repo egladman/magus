@@ -869,10 +869,10 @@ func (s *Store) readFile(ctx context.Context, wait bool) (jobLedger, error) {
 			if err != nil || s.current(ledger) {
 				return err
 			}
-			return s.migrate(ctx, s.path, ledger.rows.APIVersion, ledger.migrationLines)
+			return s.migrate(ctx, s.path, ledger.rows.Version, ledger.migrationLines)
 		})
 	} else {
-		err = s.migrate(ctx, s.path, ledger.rows.APIVersion, ledger.migrationLines)
+		err = s.migrate(ctx, s.path, ledger.rows.Version, ledger.migrationLines)
 	}
 	if err != nil {
 		return jobLedger{}, err

@@ -62,8 +62,8 @@ func jobMigrations() []migrate.Migration {
 
 // storeVersion is the n-th alpha version of the job store, in the group of the records it
 // holds.
-func storeVersion(n int) object.APIVersion {
-	return object.APIVersion(fmt.Sprintf("%s/v1alpha%d", job.APIVersion.Group(), n))
+func storeVersion(n int) object.Version {
+	return object.Version(fmt.Sprintf("%s/v1alpha%d", job.APIVersion.Group(), n))
 }
 
 // groupsMoved names the migration [Store.migrate] rewrites attempts.jsonl before, with
@@ -79,12 +79,12 @@ const batchMagusGroup = "batch.magus"
 // comes back unchanged, so the rewrite is the same applied twice.
 func regroup(e migrate.Entry) (migrate.Entry, error) {
 	if raw, ok := e["apiVersion"]; ok {
-		var v object.APIVersion
+		var v object.Version
 		if err := json.Unmarshal(raw, &v); err != nil {
 			return nil, fmt.Errorf("reading apiVersion: %w", err)
 		}
 		if v.Group() == batchMagusGroup {
-			next, err := json.Marshal(object.APIVersion(fmt.Sprintf("%s/%s", job.APIVersion.Group(), v.Release())))
+			next, err := json.Marshal(object.Version(fmt.Sprintf("%s/%s", job.APIVersion.Group(), v.Release())))
 			if err != nil {
 				return nil, err
 			}
@@ -224,7 +224,7 @@ func envelopeRow(e migrate.Entry) (migrate.Entry, error) {
 		return e, nil
 	}
 	if raw, ok := e["apiVersion"]; ok {
-		var v object.APIVersion
+		var v object.Version
 		if err := json.Unmarshal(raw, &v); err != nil {
 			return nil, fmt.Errorf("reading apiVersion: %w", err)
 		}

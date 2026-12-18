@@ -22,8 +22,8 @@ type CommandSpec struct { //nolint:stutter // the Kubernetes JobSpec shape: a Ki
 // Kind names the record object.NewObject stamps around a CommandSpec.
 func (CommandSpec) Kind() object.Kind { return "Command" }
 
-// APIVersion names the format group clikit owns for a command tree.
-func (CommandSpec) APIVersion() object.APIVersion { return "clikit.command/v1alpha1" }
+// Version names the format group clikit owns for a command tree.
+func (CommandSpec) Version() object.Version { return "clikit.command/v1alpha1" }
 
 // Command is one node of a command tree. The root names the program; its Flags are
 // the global flags, and its Files fill the root man page.

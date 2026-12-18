@@ -15,29 +15,29 @@ import (
 // api_version, "" for a file without a header) to the version given to
 // [WithMigrations], and refuses a file at a newer one. lines are the file as read. It
 // runs under the store's lock, and the store reads the file again after.
-type Migrate func(ctx context.Context, path string, found object.APIVersion, lines []codeclines.Entry) error
+type Migrate func(ctx context.Context, path string, found object.Version, lines []codeclines.Entry) error
 
 // A headerless ledger predates migrations.
 func (s *Store) current(ledger jobLedger) bool {
 	if ledger.log.header == nil {
 		return s.migrate == nil
 	}
-	return ledger.rows.APIVersion == s.version
+	return ledger.rows.Version == s.version
 }
 
 // refuseVersion refuses a file whose header f is at another store version than s
 // writes, for a store with no [WithMigrations]: a newer one is a [*NewerWriterError], any
 // other a header this build does not read.
 func (s *Store) refuseVersion(f Rows) error {
-	if f.APIVersion.Group() == s.version.Group() && f.APIVersion.Compare(s.version) > 0 {
-		return s.wrap(&NewerWriterError{Path: s.path, Found: f.APIVersion, Known: s.version})
+	if f.Version.Group() == s.version.Group() && f.Version.Compare(s.version) > 0 {
+		return s.wrap(&NewerWriterError{Path: s.path, Found: f.Version, Known: s.version})
 	}
 	return s.refuseRecord(s.listType(), f.Header, 1)
 }
 
 // listType is the type of the header s writes.
 func (s *Store) listType() object.Header {
-	return object.Header{APIVersion: s.version, Kind: jobListType().Kind}
+	return object.Header{Version: s.version, Kind: jobListType().Kind}
 }
 
 // NewerWriterError is a store file a newer writer stamped: a store version past this
@@ -47,7 +47,7 @@ type NewerWriterError struct {
 	Path string
 	// Found and Known are the file's store version and this build's, both empty for a
 	// feature refusal.
-	Found, Known object.APIVersion
+	Found, Known object.Version
 	// Lacks are the features the file requires that this build does not implement.
 	Lacks []string
 }
@@ -117,7 +117,7 @@ func (e *NewerRecordsError) Error() string {
 	if len(e.Lacks) > 0 {
 		return fmt.Sprintf("%s requires %s, which this build (%s) lacks", e.Record, quoteAll(e.Lacks), APIVersion)
 	}
-	return fmt.Sprintf("%s: %s is %s %s, and this build reads %s %s", e.Path, e.Record, e.Got.APIVersion, e.Got.Kind, e.Want.APIVersion, e.Want.Kind)
+	return fmt.Sprintf("%s: %s is %s %s, and this build reads %s %s", e.Path, e.Record, e.Got.Version, e.Got.Kind, e.Want.Version, e.Want.Kind)
 }
 
 // RecordVersionError is a line stamped with an api_version this build does not read. A
@@ -125,8 +125,8 @@ func (e *NewerRecordsError) Error() string {
 type RecordVersionError struct {
 	Path string
 	Line int
-	Want object.APIVersion
-	Got  object.APIVersion
+	Want object.Version
+	Got  object.Version
 }
 
 func (e *RecordVersionError) Error() string {
@@ -151,8 +151,8 @@ func (e *LegacyDocumentError) Unwrap() error { return e.Err }
 
 // refuseRecord refuses the record at line, got where this build reads only want.
 func (s *Store) refuseRecord(want, got object.Header, line int) error {
-	if got.APIVersion != want.APIVersion {
-		return s.wrap(&RecordVersionError{Path: s.path, Line: line, Want: want.APIVersion, Got: got.APIVersion})
+	if got.Version != want.Version {
+		return s.wrap(&RecordVersionError{Path: s.path, Line: line, Want: want.Version, Got: got.Version})
 	}
 	return s.wrap(&codeclines.EntryError{Path: s.path, Line: line, Err: &object.RefusedError{Want: want, Got: got}})
 }
