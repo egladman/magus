@@ -64,6 +64,24 @@ func (s *ComputedSpawnSuite) TestARepositoryScriptWithAComputedSpawnPasses() {
 	s.Empty(denyScriptContent(s.T().Context(), s.deps(true), s.root, "magus buzz "+file, DialectBash).Deny)
 }
 
+// A job's linked worktree lies outside the workspace root. Its committed script was
+// reviewed in the diff; an edited or untracked one was not.
+func (s *ComputedSpawnSuite) TestAWorktreeScriptIsReviewedOnlyWhileItIsCommitted() {
+	repo := testkit.NewRepository(s.T(), map[string]string{"magus.yaml": "{}\n", "loop.buzz": computedSpawn})
+	root, err := filepath.EvalSymlinks(repo.Root())
+	s.Require().NoError(err)
+	job := repo.AddWorktree("job").Root()
+	deps := Dependencies{worker: true, scope: workspaceScope{root: root, dir: root}}
+	line := "magus buzz " + filepath.Join(job, "loop.buzz")
+	s.Empty(denyScriptContent(s.T().Context(), deps, root, line, DialectBash).Deny)
+
+	s.Require().NoError(os.WriteFile(filepath.Join(job, "loop.buzz"), []byte(computedSpawn+"\n"), 0o644))
+	s.Contains(denyScriptContent(s.T().Context(), deps, root, line, DialectBash).Deny, "computed argv")
+
+	s.Require().NoError(os.WriteFile(filepath.Join(job, "new.buzz"), []byte(computedSpawn), 0o644))
+	s.Contains(denyScriptContent(s.T().Context(), deps, root, "magus buzz "+filepath.Join(job, "new.buzz"), DialectBash).Deny, "computed argv")
+}
+
 // TestInterpreterScriptDeniesAdHocScripts: Buzz is the scripting language, so a program
 // typed for python, node, perl or ruby, or piped into one, is refused; a version or help
 // query, a module, a program file in node, perl or ruby, and every shell pass. The
