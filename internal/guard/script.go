@@ -66,7 +66,9 @@ func denyScriptContent(ctx context.Context, deps Dependencies, callDir, command 
 			lang = detectScriptLang(file, body)
 		}
 		v := judged(judgeScript(ctx, deps, lang, body), run.path, fmt.Sprintf("\nJudged from the content of %s, which this line runs: a script gets the verdict its lines would get typed inline.", run.path))
-		if _, inside := workspaceRelative(deps.scope.root, file); v.Deny == "" && lang == scriptBuzz && !inside {
+		_, inside := workspaceRelative(deps.scope.root, file)
+		reviewed := !inside && inWorkspaceRepository(deps.scope.root, file) && reviewedScript(ctx, file)
+		if v.Deny == "" && lang == scriptBuzz && !inside && !reviewed {
 			if computed, ok := computedSpawnVerdict(deps, body); ok {
 				v = judged(computed, run.path, fmt.Sprintf("\nJudged from the content of %s, which lies outside the workspace.", run.path))
 			}
