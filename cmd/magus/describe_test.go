@@ -81,6 +81,7 @@ func TestDescribeJobRecord(t *testing.T) { suite.Run(t, new(describeJobRecordSui
 func (s *describeJobRecordSuite) TestALongRecordPrintsLikeAJob() {
 	t := s.T()
 	t.Cleanup(snapshotGlobals())
+	global = globalFlags{}
 	w := testkit.NewWorkspace(t)
 	w.Write("magus.yaml", "")
 	paths := make([]string, 480)
