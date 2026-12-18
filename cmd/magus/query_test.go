@@ -25,6 +25,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus"
+	cliflags "github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/config/gen/env"
@@ -303,7 +304,7 @@ func (s *refKindsSuite) TestQueryOutputRefusesEveryKindButARunNamingItsReader() 
 		}
 		stderr := captureStderr(s.T(), func() {
 			var silent reportedExit
-			s.Require().ErrorAs(queryCommand(s.ctx(), "", []string{"output", ref}), &silent, "kind %q", k.Prefix)
+			s.Require().ErrorAs(queryOutputCommand(s.ctx(), "", &cliflags.QueryFlags{}, []string{"output", ref}), &silent, "kind %q", k.Prefix)
 		})
 		s.Contains(stderr, refReader(k).With(ref), "kind %q", k.Prefix)
 	}
@@ -313,7 +314,7 @@ func (s *refKindsSuite) TestQueryOutputRefusesAGuardVerdictNamingQueryRef() {
 	ref := recorder.WritePayload(s.ctx(), s.m.CacheDir(), journal.RefGuardVerdict, []byte("the full verdict")).Ref
 	stderr := captureStderr(s.T(), func() {
 		var silent reportedExit
-		s.Require().ErrorAs(queryCommand(s.ctx(), "", []string{"output", ref}), &silent)
+		s.Require().ErrorAs(queryOutputCommand(s.ctx(), "", &cliflags.QueryFlags{}, []string{"output", ref}), &silent)
 	})
 	s.Contains(stderr, "is a guard verdict, not a run")
 	s.Contains(stderr, hint.QueryRef.With(ref))
@@ -329,7 +330,7 @@ func (s *refKindsSuite) TestEveryReaderIsADeclaredCommand() {
 func (s *refKindsSuite) TestAnUnknownShapeListsTheKinds() {
 	stderr := captureStderr(s.T(), func() {
 		var silent reportedExit
-		s.Require().ErrorAs(queryCommand(s.ctx(), "", []string{"ref", "zzz"}), &silent)
+		s.Require().ErrorAs(queryRefCommand(s.ctx(), "", &cliflags.QueryFlags{}, []string{"ref", "zzz"}), &silent)
 	})
 	s.Contains(stderr, `"zzz" is not a magus ref: a ref is a kind prefix and a hex digest, one of out (`)
 	s.Contains(stderr, hint.QueryRef.With("--kinds")+" lists them")
@@ -350,7 +351,7 @@ func (s *refKindsSuite) TestAnExpiredPayloadSaysNoProducerIsOnRecord() {
 	missing := "grd" + strings.Repeat("0", 16)
 	stderr := captureStderr(s.T(), func() {
 		var silent reportedExit
-		s.Require().ErrorAs(queryCommand(s.ctx(), "", []string{"ref", missing}), &silent)
+		s.Require().ErrorAs(queryRefCommand(s.ctx(), "", &cliflags.QueryFlags{}, []string{"ref", missing}), &silent)
 	})
 	s.Contains(stderr, fmt.Sprintf("no stored payload for ref \"%s\"", missing))
 	s.Contains(stderr, "No call that produced it is on record.")
@@ -371,7 +372,7 @@ func (s *refKindsSuite) TestLimitPagesAPayload() {
 	var out string
 	stderr := captureStderr(s.T(), func() {
 		out = captureStdout(s.T(), func() {
-			s.Require().NoError(queryCommand(s.ctx(), "", []string{"--limit", "1", "ref", ref}))
+			s.Require().NoError(queryRefCommand(s.ctx(), "", &cliflags.QueryFlags{Limit: 1}, []string{"ref", ref}))
 		})
 	})
 	s.Equal("one\n", out)
