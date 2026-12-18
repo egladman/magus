@@ -101,7 +101,7 @@ var Registry = checkedRegistry([]ToolDescriptor{
 			"The plan is returned without writing unless apply is true. " +
 			"Writes are confined to the workspace and the caller's live lease; a caller with no HTTP lease can only inspect the plan.",
 		Params: []ParamDescriptor{
-			{Name: "document", Type: schemaString, Description: "A splice block document: ## <path> sections of fenced old, old all, pattern, new and create blocks."},
+			{Name: "document", Type: schemaString, Description: "A splice block document: ## <path> sections of fenced old, old all, pattern, pattern once, pattern all, new, create and remove blocks."},
 			{Name: "apply", Type: schemaBoolean, Description: "Apply the plan after showing it; defaults to false."},
 		},
 	},
