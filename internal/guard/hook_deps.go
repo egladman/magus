@@ -109,7 +109,7 @@ func (g EditGrader) grade(ctx context.Context, deps Dependencies, rel string, be
 }
 
 // guardRecords are the entries of a cache dir the guard writes and then judges by.
-var guardRecords = []string{policyMarkerFile, oldPolicyMarkerFile, settingsFile, oldSettingsFile, gateWaiversFileName, advisoryMarkerDirName, unfinishedDir}
+var guardRecords = []string{policyMarkerFile, settingsFile, oldSettingsFile, gateWaiversFileName, advisoryMarkerDirName, unfinishedDir}
 
 // holdsRecord reports whether path is a guard record, lies in one, or is a directory below
 // the workspace root that holds them. Case is ignored, since a filesystem may ignore it.

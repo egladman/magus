@@ -59,9 +59,6 @@ const (
 // file whose last line is the marker.
 const policyMarkerFile = "guard-policy.jsonl"
 
-// oldPolicyMarkerFile is the JSON document an older magus kept the marker in.
-const oldPolicyMarkerFile = "guard-policy.json"
-
 // PolicySource is one file a workspace guard rule can come from, named by the ContentID of
 // its working-tree bytes and of its approved bytes. Approved is "" when the approved
 // state has no such file.
@@ -113,8 +110,7 @@ type policyMarker struct {
 // policyMarkerLog is the marker's file: a line for each change of the rule set, the last one
 // being the marker. The file is the guard's own state, private to its owner.
 func policyMarkerLog(path string) (file.JSONL[policyMarker], error) {
-	return file.NewJSONL(lines.Config[policyMarker]{Log: slog.With(attr.Component("magus")), Path: path, Perm: 0o600, Key: func(policyMarker) string { return "" },
-		Old: filepath.Join(filepath.Dir(path), oldPolicyMarkerFile)})
+	return file.NewJSONL(lines.Config[policyMarker]{Log: slog.With(attr.Component("magus")), Path: path, Perm: 0o600, Key: func(policyMarker) string { return "" }})
 }
 
 // policyAPIVersion is the guard_policy blob's format.
