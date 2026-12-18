@@ -1,6 +1,6 @@
 {
   "fields": {
-    "api_version": "apiversion.APIVersion",
+    "api_version": "object.Version",
     "changed_paths": "[]string",
     "descendants": "[]string",
     "follow_ups": "[]string",
