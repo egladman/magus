@@ -191,7 +191,7 @@ func TestRenameCollisions(t *testing.T) {
 	}
 	sites := []Site{site("a.go", 1, 1, "parse", "decode"), site("./tools/a.py", 1, 1, "parse", "decode")}
 
-	got := RenameCollisions("decode", []types.KnowledgeMatch{
+	got := RenameCollisions([]string{"symbol:gomod example.com/a `example.com/a`/parse()."}, "decode", []types.KnowledgeMatch{
 		match(sameFile, "decode"),
 		match(samePackage, "decode"),
 		match(elsewhere, "decode"),
@@ -204,6 +204,126 @@ func TestRenameCollisions(t *testing.T) {
 		{Path: "a.go", Reason: `already defines "decode" (` + sameFile + `), which the new name would collide with`},
 		{Path: "a_other.go", Reason: `already defines "decode" (` + samePackage + `), which the new name would collide with`},
 	}, got, "a Go package is one scope; another directory or a Python sibling module is not")
+}
+
+// goCollisions renames renamed to "Version" with a site in every file of defs. Each key
+// of defs is a symbol labelled "Version", defined in its files.
+func goCollisions(renamed string, defs map[string][]string) []types.Refusal {
+	var matches []types.KnowledgeMatch
+	var sites []Site
+	for id, files := range defs {
+		matches = append(matches, types.KnowledgeMatch{ID: id, Kind: types.KindSymbol, Label: "Version"})
+		for _, f := range files {
+			sites = append(sites, site(f, 1, 1, "APIVersion", "Version"))
+		}
+	}
+	return RenameCollisions([]string{renamed}, "Version", matches, func(id string) []string { return defs[id] }, sites)
+}
+
+// TypeMeta embedded in Rows names a field TypeMeta, so renaming the type to Header
+// renames that field into Rows's own Header method.
+func TestRenameCollisionsTypeRefusesAMemberOfAStructEmbeddingIt(t *testing.T) {
+	t.Parallel()
+
+	const (
+		pkg      = "symbol:gomod example.com/m `example.com/m/job`/"
+		header   = pkg + "Rows#Header()."
+		elsewise = pkg + "Other#Header()."
+	)
+	defs := map[string][]string{header: {"job/store.go"}, elsewise: {"job/other.go"}}
+	got := RenameCollisions([]string{pkg + "TypeMeta#", pkg + "Rows#TypeMeta."}, "Header", []types.KnowledgeMatch{
+		{ID: header, Kind: types.KindSymbol, Label: "Header"},
+		{ID: elsewise, Kind: types.KindSymbol, Label: "Header"},
+	}, func(id string) []string { return defs[id] }, []Site{site("job/meta.go", 3, 6, "TypeMeta", "Header")})
+
+	assert.Equal(t, []types.Refusal{
+		{Path: "job/store.go", Reason: `already defines "Header" (` + header + `), which the new name would collide with`},
+	}, got, "a struct that does not embed the type keeps its own Header")
+}
+
+func TestEmbeddedFieldsAreFieldsNamedForTheTypeOnASiteLine(t *testing.T) {
+	t.Parallel()
+
+	const (
+		pkg      = "symbol:gomod example.com/m `example.com/m/job`/"
+		typeMeta = pkg + "TypeMeta#"
+		embedded = pkg + "Rows#TypeMeta."
+		named    = pkg + "Other#TypeMeta."
+	)
+	defLines := map[string]map[string][]int{
+		typeMeta: {"job/meta.go": {3}},
+		embedded: {"job/store.go": {12}},
+		named:    {"job/other.go": {7}},
+	}
+	match := func(id string) types.KnowledgeMatch {
+		return types.KnowledgeMatch{ID: id, Kind: types.KindSymbol, Label: "TypeMeta"}
+	}
+	got := EmbeddedFields(typeMeta, "TypeMeta", []types.KnowledgeMatch{match(typeMeta), match(embedded), match(named)},
+		func(id string) map[string][]int { return defLines[id] },
+		[]Site{site("job/meta.go", 3, 6, "TypeMeta", "Header"), site("job/store.go", 12, 2, "TypeMeta", "Header")})
+
+	assert.Equal(t, []string{embedded}, got, "a field named TypeMeta on a line no site writes is not the embedding")
+	assert.Empty(t, EmbeddedFields(pkg+"T#TypeMeta().", "TypeMeta", []types.KnowledgeMatch{match(embedded)},
+		func(id string) map[string][]int { return defLines[id] }, []Site{site("job/store.go", 12, 2, "TypeMeta", "Header")}),
+		"only a type is embedded")
+}
+
+func TestRenameCollisionsPackageLevelNamePassesAMethodOfThatName(t *testing.T) {
+	t.Parallel()
+
+	got := goCollisions("symbol:gomod example.com/m `example.com/m`/APIVersion#", map[string][]string{
+		"symbol:gomod example.com/m `example.com/m`/versioned#Version().": {"conformance_base_test.go"},
+	})
+
+	assert.Empty(t, got, "a method lives in its receiver's method set, not the package scope")
+}
+
+func TestRenameCollisionsPackageLevelNameRefusesItsPackage(t *testing.T) {
+	t.Parallel()
+
+	const version = "symbol:gomod example.com/m `example.com/m`/Version#"
+	got := goCollisions("symbol:gomod example.com/m `example.com/m`/APIVersion#", map[string][]string{
+		version: {"version.go"},
+	})
+
+	assert.Equal(t, []types.Refusal{
+		{Path: "version.go", Reason: `already defines "Version" (` + version + `), which the new name would collide with`},
+	}, got)
+}
+
+func TestRenameCollisionsMethodRefusesOnlyItsReceiversMembers(t *testing.T) {
+	t.Parallel()
+
+	const (
+		field     = "symbol:gomod example.com/m `example.com/m`/T#Version."
+		method    = "symbol:gomod example.com/m `example.com/m`/T#Version()."
+		otherType = "symbol:gomod example.com/m `example.com/m`/U#Version()."
+		pkgLevel  = "symbol:gomod example.com/m `example.com/m`/Version()."
+	)
+	got := goCollisions("symbol:gomod example.com/m `example.com/m`/T#APIVersion().", map[string][]string{
+		field:     {"t.go"},
+		method:    {"t_methods.go"},
+		otherType: {"u.go"},
+		pkgLevel:  {"version.go"},
+	})
+
+	assert.ElementsMatch(t, []types.Refusal{
+		{Path: "t.go", Reason: `already defines "Version" (` + field + `), which the new name would collide with`},
+		{Path: "t_methods.go", Reason: `already defines "Version" (` + method + `), which the new name would collide with`},
+	}, got, "another type's method and a package-level name are other scopes")
+}
+
+func TestRenameCollisionsExternalTestPackageIsItsOwnScope(t *testing.T) {
+	t.Parallel()
+
+	const (
+		pkg      = "symbol:gomod example.com/m `example.com/m`/"
+		external = "symbol:gomod example.com/m `example.com/m_test`/"
+	)
+	assert.Empty(t, goCollisions(pkg+"APIVersion#", map[string][]string{external + "Version#": {"m_test.go"}}),
+		"the package under test does not see its external test package's names")
+	assert.Empty(t, goCollisions(external+"APIVersion#", map[string][]string{pkg + "Version#": {"m.go"}}),
+		"an external test package reaches the package under test only by qualified name")
 }
 
 // The Buzz index records no locals, so a parameter or local already named the new name is
