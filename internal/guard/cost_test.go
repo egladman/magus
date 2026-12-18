@@ -242,7 +242,7 @@ func TestReadTranscriptKeepsTheRefsToolResultsName(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "main.jsonl")
 	appendLines(t, path,
 		`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"./magus query output out000000000001"}}]}}`,
-		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"go-test . failed\nref out0123456789ab\nnothing ran\nfull verdict: ./magus query output grdb492392346a78802"}]}}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"go-test . failed\nref out0123456789ab\nnothing ran\nfull verdict: ./magus query ref grdb492392346a78802"}]}}`,
 		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t2","content":[{"type":"text","text":"invalid input (invmvim3mfh1); outed"}]}]}}`,
 		`{"type":"response_item","payload":{"type":"function_call_output","call_id":"c1","output":"ref outfeedbeef"}}`,
 	)
@@ -517,7 +517,8 @@ func orchestrationLines(notes string) []string {
 		"./magus affected ci",
 		// A fresh checkout runs no gate until its dependencies are installed (gap 219).
 		"./magus run install --all",
-		"./magus query output grd0123456789ab",
+		"./magus query ref grd0123456789abcdef",
+		"./magus query ref --kinds",
 		"./magus query output out1 --identity",
 		`./magus buzz -e 'import "magus"; magus\workspace().putJob("a1", opts: {"parent": "root"});'`,
 		"git branch x",

@@ -2747,7 +2747,7 @@ func TestATombstonedBindingIsRefusedUntilItRebinds(t *testing.T) {
 	assert.Equal(t, refused, judge(write), "a write")
 	ref := verdictRef.FindString(reason)
 	require.NotEmpty(t, ref, "the first firing cites its stored verdict")
-	assert.Equal(t, fmt.Sprintf("magus workspace: your binding to job held-job ended when its row or its checkout was removed; `magus job exec <job>` binds you again.%smagus query output %s", verdictRefLine, ref), reason)
+	assert.Equal(t, fmt.Sprintf("magus workspace: your binding to job held-job ended when its row or its checkout was removed; `magus job exec <job>` binds you again.%smagus query ref %s", verdictRefLine, ref), reason)
 	stored, err := loggedPayload(at.cacheDir, ref)
 	require.NoError(t, err)
 	assert.Contains(t, string(stored), "A caller whose binding ended is refused rather than read as unbound", "the rationale is in the stored verdict")
@@ -2826,7 +2826,7 @@ func TestATombstonedBindingAllowsTheFixItNames(t *testing.T) {
 		"exec under --root":  bashCall(t, who.Session, who.Agent, fmt.Sprintf("./magus --root %s job exec held-job", root)),
 		"exec after cd":      bashCall(t, who.Session, who.Agent, fmt.Sprintf("cd %s && ./magus --root %s job exec held-job", root, root)),
 		"exec silenced":      bashCall(t, who.Session, who.Agent, fmt.Sprintf("./magus -s --root %s job exec held-job", root)),
-		"the stored verdict": bashCall(t, who.Session, who.Agent, "./magus query output grd94c475825232117d"),
+		"the stored verdict": bashCall(t, who.Session, who.Agent, "./magus query ref grd94c475825232117d"),
 		"the job's terms":    bashCall(t, who.Session, who.Agent, "./magus describe job held-job"),
 		"client exec":        client(`magus\cmd("job", args: ["exec", "held-job"]);`),
 		"exec by path":       bashCall(t, who.Session, who.Agent, fmt.Sprintf("%s/magus --root %s job exec held-job", root, root)),
@@ -2835,7 +2835,7 @@ func TestATombstonedBindingAllowsTheFixItNames(t *testing.T) {
 		"exec with stdin":    bashCall(t, who.Session, who.Agent, "./magus job exec held-job --stdin <<'EOF'\n{}\nEOF"),
 		"exec then describe": bashCall(t, who.Session, who.Agent, "./magus job exec held-job && ./magus describe job held-job"),
 		"exec through bash":  bashCall(t, who.Session, who.Agent, `bash -c "./magus job exec held-job"`),
-		"verdict after cd":   bashCall(t, who.Session, who.Agent, fmt.Sprintf("cd %s && ./magus query output grd94c475825232117d", root)),
+		"verdict after cd":   bashCall(t, who.Session, who.Agent, fmt.Sprintf("cd %s && ./magus query ref grd94c475825232117d", root)),
 	} {
 		v := Judge(ctx, Dependencies{}, Request{Input: input, Host: who.Host})
 		assert.NotEqual(t, string(denyRuleLeaseUndeclared), v.Rule, "%s: %s", name, v.Reason)
@@ -4131,7 +4131,7 @@ func TestTheEndedBindingRefusalLetsItsOwnFixRun(t *testing.T) {
 	for command, refused := range map[string]bool{
 		"./magus job exec w":                                 false,
 		"cd /repos/w && ./magus job exec w":                  false,
-		"cd /repos/w; ./magus query output grd1":             false,
+		"cd /repos/w; ./magus query ref grd1":                false,
 		"./magus --root /repos/w job exec w":                 false,
 		"cd /repos/w && go test ./...":                       true,
 		"cd /repos/w && ./magus run go-test .":               true,

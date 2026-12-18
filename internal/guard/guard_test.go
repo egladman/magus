@@ -961,7 +961,7 @@ func (driftWorkspace) ClassifyFiles(context.Context, []string) ([]types.FileEntr
 const verdictRefLine = "\ndetails: "
 
 // verdictRef matches the grd ref a deny cites.
-var verdictRef = regexp.MustCompile(verdictRefPrefix + `[0-9a-f]+`)
+var verdictRef = regexp.MustCompile(string(journal.RefGuardVerdict) + `[0-9a-f]+`)
 
 // storedVerdict is the full verdict a deny's reason cites, read from cacheDir: where the
 // rationale and the rule's page live.

@@ -21,6 +21,7 @@ import (
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 
 	"github.com/egladman/magus/internal/agent/model"
@@ -375,14 +376,14 @@ func (st *costState) noteRefs(raw json.RawMessage) {
 	}
 }
 
-// namesRef reports a word `magus query output` or `query invocation` reads back: a minted
+// namesRef reports a word `magus query ref` reads back: a minted
 // output ref, an invocation id, or a guard verdict ref. An invocation id carries a digit,
 // which keeps words like "invalid" out.
 func namesRef(w string) bool {
 	if cache.IsMintedRef(w) {
 		return true
 	}
-	if tail, ok := strings.CutPrefix(w, verdictRefPrefix); ok && len(tail) == 16 {
+	if tail, ok := strings.CutPrefix(w, string(journal.RefGuardVerdict)); ok && len(tail) == 16 {
 		_, err := hex.DecodeString(tail)
 		return err == nil
 	}
@@ -1064,8 +1065,9 @@ func magusInvocationWork(c hint.Invocation, stdin string, at location) types.Del
 			return types.DelegableRun
 		}
 	case "query":
-		if hint.QueryOutput.MatchedBy(words) && !magusFlag(c.Args, "identity") &&
-			(len(words) < 3 || !strings.HasPrefix(words[2], verdictRefPrefix)) {
+		readsRef := hint.QueryOutput.MatchedBy(words) || (hint.QueryRef.MatchedBy(words) && !magusFlag(c.Args, "kinds"))
+		if readsRef && !magusFlag(c.Args, "identity") &&
+			(len(words) < 3 || !strings.HasPrefix(words[2], string(journal.RefGuardVerdict))) {
 			return types.DelegableRead
 		}
 	case "diff":
@@ -1203,7 +1205,7 @@ func mainWork(ctx context.Context, at location, st costState, line string) types
 		return class
 	}
 	words := magusSubcommandWords(cmds[0].Args)
-	readsBack := (hint.QueryOutput.MatchedBy(words) || hint.QueryInvocation.MatchedBy(words)) && len(words) > 2
+	readsBack := (hint.QueryOutput.MatchedBy(words) || hint.QueryRef.MatchedBy(words) || hint.QueryInvocation.MatchedBy(words)) && len(words) > 2
 	if readsBack && slices.Contains(st.Refs, words[2]) {
 		return ""
 	}

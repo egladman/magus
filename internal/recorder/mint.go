@@ -32,7 +32,7 @@ func AppendMint(ctx context.Context, base, name string, rec MintRecord) {
 	if err != nil {
 		return
 	}
-	request := WritePayload(ctx, base, "tok", blob)
+	request := WritePayload(ctx, base, journal.RefToken, blob)
 	preview := fmt.Sprintf("%s %s", rec.Minted.Phrase(), rec.Minted.Grant.String())
 	if !rec.Expires.IsZero() {
 		preview += " until " + rec.Expires.UTC().Format("2006-01-02 15:04")
