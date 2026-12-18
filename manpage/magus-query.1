@@ -1,6 +1,6 @@
 .TH MAGUS-QUERY 1 "" "magus" "magus Manual"
 .SH NAME
-magus\-query \- Search the knowledge graph, and retrieve a run's output or journal by id
+magus\-query \- Search the knowledge graph, and read back any ref magus prints
 .SH SYNOPSIS
 .B magus
 .RI "query <terms> [flags]"
@@ -15,11 +15,16 @@ relation=uses, id=build, exclusion with kind!=op, and a regex with id=~build$. A
 matches names and documentation. The : grammar (kind:spell, \-kind:op) still parses as a
 compat alias.
 .PP
-query is also the retrieval verb for the two ids magus prints, each an EXPLICIT
+query is also the retrieval verb for the refs magus prints, each an EXPLICIT
 subcommand rather than a shape\-routed positional, so a search term can never collide
 with an id:
 .PP
-output <ref>       One target run's captured output, by the output ref
+ref <ref>          Any ref, of any kind: a run (out), a guard verdict (grd),
+                     an MCP payload (mcp), a path set (set), a text (txt), a job
+                     spec (spec) and the rest. \-\-kinds lists every kind with its
+                     store, how long it is kept, and its reader. \-\-limit prints
+                     at most that many lines and says how many there were.
+  output <ref>       One target run's captured output, by the output ref
                      shown when the target ran (out1a2b3c). The default prints the
                      exact bytes, so it pipes anywhere. \-\-identity shows the run's
                      identity instead \- descriptor, lineage, cache key, and the
@@ -57,6 +62,12 @@ output <ref>: show the run's identity (descriptor, lineage, cache key, component
 \fB\-\-kind\fR \fIstring\fR
 Restrict matches to these node kinds (comma\-separated)
 .TP
+\fB\-\-[no\-]kinds\fR (default: off)
+ref: list every ref kind with its store, retention and reader
+.TP
+\fB\-\-limit\fR \fIint\fR
+ref <ref>: print at most this many lines, then say how many there were (0 for all)
+.TP
 \fB\-\-[no\-]open\fR (default: off)
 output <ref>: open the captured output in the browser log viewer (delivered privately)
 .TP
@@ -81,6 +92,9 @@ With \-\-open, base URL of the log viewer page (override for a self\-hosted mirr
 .SH SUBCOMMANDS
 .RS
 .TP
+\fBref\fR
+Read back any ref magus prints, of any kind
+.TP
 \fBoutput\fR
 Retrieve one target run's captured output by output ref
 .TP
@@ -104,6 +118,18 @@ magus query relation=uses id=build
 .PP
 .EX
 magus query docker kind!=op
+.EE
+.PP
+\fIRead a guard verdict\fR
+.PP
+.EX
+magus query ref grd0123456789abcdef
+.EE
+.PP
+\fIList every ref kind\fR
+.PP
+.EX
+magus query ref --kinds
 .EE
 .PP
 \fIPrint a run's captured output\fR
