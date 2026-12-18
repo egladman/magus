@@ -6,14 +6,14 @@ import (
 )
 
 // APIVersion is the version of the Judgment envelope, carried as api_version.
-const APIVersion object.APIVersion = apigroup.Verdict
+const APIVersion object.Version = apigroup.Verdict
 
 // Judgment is the neutral result of judging one call (a shell command, a write, a spawn,
 // a tool call): exactly one decision, carrying the field that decision needs. It is the
 // stable contract a host's hook config shapes or parses; host dialects live in the
 // documentation, never in code.
 type Judgment struct {
-	APIVersion object.APIVersion `json:"api_version"`
+	APIVersion object.Version `json:"api_version"`
 	// Decision is defer, advise, ask or deny. A defer is no objection: the host's own
 	// permission flow decides the call.
 	Decision Decision `json:"decision"`

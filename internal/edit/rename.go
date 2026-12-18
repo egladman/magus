@@ -93,10 +93,11 @@ func RenameSites(files []types.SymbolOccurrenceFile, from, to string) ([]Site, [
 	return sites, refused
 }
 
-// RenameCollisions refuses a new name the workspace already defines where the rename writes
-// it: in a file a site rewrites or, for Go, in a package one does, where the rename would
-// redeclare or shadow that symbol. definedIn lists the files that define a symbol id.
-func RenameCollisions(to string, matches []types.KnowledgeMatch, definedIn func(id string) []string, sites []Site) []types.Refusal {
+// RenameCollisions refuses a new name the workspace already defines in the scope the
+// rename declares it in. renamed holds the symbol and its embedded fields. Go ids decide by
+// goScope; another symbol collides in a file a site rewrites, or for Go its directory.
+// Dot imports and locals are invisible. definedIn lists a symbol's files.
+func RenameCollisions(renamed []string, to string, matches []types.KnowledgeMatch, definedIn func(id string) []string, sites []Site) []types.Refusal {
 	files, goPackages := map[string]bool{}, map[string]bool{}
 	for _, s := range sites {
 		file := path.Clean(s.Path)
@@ -105,19 +106,95 @@ func RenameCollisions(to string, matches []types.KnowledgeMatch, definedIn func(
 			goPackages[path.Dir(file)] = true
 		}
 	}
+	scopes := map[string]bool{}
+	scoped := len(renamed) > 0
+	for _, id := range renamed {
+		scope, ok := goScope(id)
+		scoped = scoped && ok
+		scopes[scope] = true
+	}
 	var refused []types.Refusal
 	for _, m := range matches {
 		if m.Kind != types.KindSymbol || m.Label != to {
 			continue
 		}
+		other, otherScoped := goScope(m.ID)
 		for _, file := range definedIn(m.ID) {
 			file = path.Clean(file)
-			if files[file] || (fileLanguage(file) == langGo && goPackages[path.Dir(file)]) {
+			collides := files[file] || (fileLanguage(file) == langGo && goPackages[path.Dir(file)])
+			if scoped && otherScoped {
+				collides = other != "" && scopes[other]
+			}
+			if collides {
 				refused = append(refused, types.Refusal{Path: file, Reason: fmt.Sprintf("already defines %q (%s), which the new name would collide with", to, m.ID)})
 			}
 		}
 	}
 	return refused
+}
+
+// goScope reads a Go name's scope from its SCIP id: the backquoted import path, where an
+// external `_test` package is its own, then a member's receiver (`T#M().`, `T#F.`). A
+// package's own id declares no name and scopes to "".
+func goScope(id string) (scope string, ok bool) {
+	rest, isGo := strings.CutPrefix(id, types.KindSymbol+":gomod ")
+	if !isGo {
+		return "", false
+	}
+	_, quoted, found := strings.Cut(rest, "`")
+	if !found {
+		return "", false
+	}
+	pkg, descriptor, found := strings.Cut(quoted, "`/")
+	if !found {
+		return "", false
+	}
+	if descriptor == "" {
+		return "", true
+	}
+	var owner string
+	if i := strings.IndexByte(descriptor, '#'); i >= 0 && i < len(descriptor)-1 {
+		owner = descriptor[:i+1]
+	}
+	return fmt.Sprintf("%s %s", pkg, owner), true
+}
+
+// EmbeddedFields lists the fields embedding the Go type renamed, which Go names after it.
+// The index shows one as a field labelled from, defined on a line a site rewrites. A
+// field named for its type on that line counts too. defLines gives definition lines.
+func EmbeddedFields(renamed, from string, matches []types.KnowledgeMatch, defLines func(id string) map[string][]int, sites []Site) []string {
+	if scope, ok := goScope(renamed); !ok || !strings.HasSuffix(renamed, "#") || strings.HasSuffix(scope, "#") {
+		return nil
+	}
+	rewritten := map[string]bool{}
+	for _, s := range sites {
+		rewritten[fmt.Sprintf("%s:%d", path.Clean(s.Path), s.Start.Line)] = true
+	}
+	var fields []string
+	for _, m := range matches {
+		if m.Kind != types.KindSymbol || m.Label != from || m.ID == renamed {
+			continue
+		}
+		if scope, ok := goScope(m.ID); !ok || !strings.HasSuffix(scope, "#") {
+			continue
+		}
+		if onRewrittenLine(defLines(m.ID), rewritten) {
+			fields = append(fields, m.ID)
+		}
+	}
+	slices.Sort(fields)
+	return fields
+}
+
+func onRewrittenLine(lines map[string][]int, rewritten map[string]bool) bool {
+	for file, at := range lines {
+		for _, line := range at {
+			if rewritten[fmt.Sprintf("%s:%d", path.Clean(file), line)] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // The languages the symbol indexes cover, by the name a refusal prints.

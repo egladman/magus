@@ -1,7 +1,7 @@
 {
   "fields": {
     "agent": "*job.Agent",
-    "api_version": "apiversion.APIVersion",
+    "api_version": "object.Version",
     "breaks": "[]string",
     "brief_format": "job.BriefFormat",
     "check": "*job.LeaseCheck",

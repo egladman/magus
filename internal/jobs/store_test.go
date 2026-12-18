@@ -724,7 +724,7 @@ func headerLine(extra string) string {
 }
 
 // currentStoreVersion is the store version this build writes.
-func currentStoreVersion() object.APIVersion {
+func currentStoreVersion() object.Version {
 	return migrate.Store{Migrations: jobMigrations()}.Version()
 }
 
@@ -1551,7 +1551,7 @@ func unmigrated(name string) string {
 }
 
 // headerAt is the JobList line at store version version.
-func headerAt(version object.APIVersion) string {
+func headerAt(version object.Version) string {
 	return fmt.Sprintf("{\"api_version\":%q,\"kind\":\"JobList\"}", version)
 }
 

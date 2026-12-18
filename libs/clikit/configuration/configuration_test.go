@@ -60,8 +60,8 @@ func (s *SpecSuite) TestVariableFindsTheSettingByName() {
 
 func (s *SpecSuite) TestARecordNamesTheClikitConfigurationGroup() {
 	header := object.SpecHeader[ConfigurationSpec]()
-	s.Equal(object.APIVersion("clikit.configuration/v1alpha1"), header.APIVersion)
-	s.True(header.APIVersion.Valid())
+	s.Equal(object.Version("clikit.configuration/v1alpha1"), header.Version)
+	s.True(header.Version.Valid())
 	s.Equal(object.Kind("Configuration"), header.Kind)
 }
 
