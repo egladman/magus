@@ -15,7 +15,7 @@ type Kind string
 // A record embeds it, so the pair stays top-level.
 type Header struct {
 	Version Version `json:"api_version" yaml:"api_version" buzz:"apiVersion"`
-	Kind       Kind       `json:"kind" yaml:"kind" buzz:"kind"`
+	Kind    Kind    `json:"kind" yaml:"kind" buzz:"kind"`
 }
 
 // Versioned is a spec type that names its own header. Implement it on the

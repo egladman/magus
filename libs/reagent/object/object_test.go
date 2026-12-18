@@ -11,7 +11,7 @@ type widgetSpec struct {
 	Size int `json:"size"`
 }
 
-func (widgetSpec) Kind() Kind             { return "Widget" }
+func (widgetSpec) Kind() Kind       { return "Widget" }
 func (widgetSpec) Version() Version { return "example.widget/v1alpha1" }
 
 type DocumentSuite struct{ suite.Suite }
