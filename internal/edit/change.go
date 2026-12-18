@@ -284,7 +284,7 @@ func (x *expander) literal(c types.SpliceChange, body []byte) {
 	case len(olds) == 0:
 		x.absent(c, content)
 	case c.Count == types.ReplaceOnce && len(olds) > 1:
-		x.ambiguous(c, body, olds, "old occurs", "pass the line's own text, or set count to every")
+		x.ambiguous(c, body, olds, "old occurs", ambiguousFix(content, c, len(olds)))
 	default:
 		for _, at := range olds {
 			x.site(c.Path, body, at, at+len(c.Old), c.New)
@@ -299,7 +299,7 @@ func (x *expander) absent(c types.SpliceChange, content string) {
 		x.unproven(c, func(committed string) int {
 			return strings.Count(committed, c.Old)
 		},
-			"old is absent", "this deletion", "name a line that stays, in old and in new")
+			"old is absent", "this deletion", deletionFix(c.Old))
 		return
 	}
 	news := strings.Count(content, c.New)
@@ -308,7 +308,7 @@ func (x *expander) absent(c types.SpliceChange, content string) {
 		x.already(c)
 	case news > 1:
 		x.refuse(c, fmt.Sprintf("old is absent and new occurs %d times, so whether "+
-			"this change was applied cannot be told: pass more of the line's text", news))
+			"this change was applied cannot be told: %s", news, absentFix(c)))
 	default:
 		r := types.Refusal{Path: c.Path, Reason: "not found; the file holds neither old nor new"}
 		if line, text, ok := nearest(content, c.Old); ok {
@@ -317,6 +317,51 @@ func (x *expander) absent(c types.SpliceChange, content string) {
 		}
 		x.out.Refused = append(x.out.Refused, r)
 	}
+}
+
+// trimmed drops the whole lines old and new share at their start and
+// end, which is the change without its padding. ok is false when
+// nothing was shared, or when nothing is left of old.
+func trimmed(old, new string) (shortOld, shortNew string, ok bool) {
+	o, n := strings.SplitAfter(old, "\n"), strings.SplitAfter(new, "\n")
+	head := 0
+	for head < len(o) && head < len(n) && o[head] == n[head] {
+		head++
+	}
+	tail := 0
+	for tail < len(o)-head && tail < len(n)-head && o[len(o)-1-tail] == n[len(n)-1-tail] {
+		tail++
+	}
+	if head+tail == 0 || head+tail == len(o) {
+		return "", "", false
+	}
+	return strings.Join(o[head:len(o)-tail], ""), strings.Join(n[head:len(n)-tail], ""), true
+}
+
+// ambiguousFix names the call that changes every one of the sites:
+// the trimmed pair, when it matches exactly where old did.
+func ambiguousFix(content string, c types.SpliceChange, sites int) string {
+	fix := "pass the line's own text, or set count to every"
+	if o, n, ok := trimmed(c.Old, c.New); ok && strings.Count(content, o) == sites {
+		fix += fmt.Sprintf("; the lines around the change repeat, so send old %q new %q with count every", o, n)
+	}
+	return fix
+}
+
+// deletionFix shows the anchored form of a deletion by example.
+func deletionFix(old string) string {
+	return fmt.Sprintf("name a line that stays, in old and in new, such as old \"<line that stays>\\n\" + %q "+
+		"and new \"<line that stays>\\n\"", old)
+}
+
+// absentFix names the change without its padding: new repeats, so the
+// call needs the one unchanged line that places it.
+func absentFix(c types.SpliceChange) string {
+	fix := "pass more of the line's text"
+	if o, n, ok := trimmed(c.Old, c.New); ok {
+		fix += fmt.Sprintf("; the change itself is old %q new %q, so add the one unchanged line next to it that tells its place", o, n)
+	}
+	return fix
 }
 
 func (x *expander) ambiguous(c types.SpliceChange, body []byte, at []int, what, fix string) {
