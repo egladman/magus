@@ -18,7 +18,6 @@ import (
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/step"
@@ -70,19 +69,18 @@ func TestPolicyMarkerThatDoesNotParseIsNotARecord(t *testing.T) {
 	assert.False(t, ok)
 }
 
-func TestPolicyMarkerPreservesLegacyState(t *testing.T) {
+func TestPolicyMarkerIgnoresALegacyFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), policyMarkerFile)
 	old := filepath.Join(filepath.Dir(path), "guard-policy.json")
 	const held = "{\"digest\":\"older\"}\n"
 	require.NoError(t, os.WriteFile(old, []byte(held), 0o600))
-	log, err := policyMarkerLog(path)
-	require.NoError(t, err)
-	_, err = log.Load()
-	require.ErrorIs(t, err, lines.ErrLegacyStore)
 	_, ok := readPolicyMarker(path)
 	assert.False(t, ok)
 	writePolicyMarker(path, policyMarker{Digest: "new"})
-	assert.NoFileExists(t, path)
+	assert.FileExists(t, path)
+	got, ok := readPolicyMarker(path)
+	require.True(t, ok)
+	assert.Equal(t, "new", got.Digest)
 	raw, err := os.ReadFile(old)
 	require.NoError(t, err)
 	assert.Equal(t, held, string(raw))

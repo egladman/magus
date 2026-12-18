@@ -77,7 +77,7 @@ func (s *EditGraderSuite) TestAGuardRecordIsRefused() {
 	s.grader.CacheDir = filepath.Join(s.grader.Root, "build", "cache")
 	judge := s.grader.Judge()
 	for _, rel := range []string{
-		"build/cache/guard-policy.jsonl", "build/cache/guard-policy.json", "build/cache/guard-settings.jsonl",
+		"build/cache/guard-policy.jsonl", "build/cache/guard-settings.jsonl",
 		"build/cache/gate-waivers.jsonl", "build/cache/advisories/served-next.jsonl", "build/cache/guard-unfinished",
 		"BUILD/Cache/GUARD-policy.jsonl", "build/cache", "build",
 	} {
