@@ -378,10 +378,11 @@ func readCallLine(br *bufio.Reader) ([]byte, bool, error) {
 	}
 }
 
-// ValidPayloadRef reports whether ref names a payload: a 2 to 8 letter provenance
-// prefix, then 16 hex characters. The hash is a fixed-length suffix, so the split is
+// ValidPayloadRef reports whether ref names a payload: a prefix [RefPrefix.Valid]
+// accepts, then 16 hex characters. The hash is a fixed-length suffix, so the split is
 // len-refHexLen, since a greedy letter scan would misfire on hex digits a-f. It rejects
-// any separator or dot.
+// any separator or dot. It checks the shape only: [RefKindOf] says whether the prefix
+// is registered.
 func ValidPayloadRef(ref string) bool {
 	if len(ref) < 2+refHexLen || len(ref) > 8+refHexLen {
 		return false
@@ -398,17 +399,20 @@ func ValidPayloadRef(ref string) bool {
 	return true
 }
 
-// validPrefix accepts 2 to 8 lowercase letters, a short provenance tag like "mcp".
+// validPrefix accepts 2 to 8 lowercase letters with at least one outside a to f.
+// "fed" is refused, since it would read as the start of the digest.
 func validPrefix(prefix string) bool {
 	if len(prefix) < 2 || len(prefix) > 8 {
 		return false
 	}
+	beyondHex := false
 	for i := 0; i < len(prefix); i++ {
 		if prefix[i] < 'a' || prefix[i] > 'z' {
 			return false
 		}
+		beyondHex = beyondHex || prefix[i] > 'f'
 	}
-	return true
+	return beyondHex
 }
 
 // Read returns the body p names under dir. A ref that fails [ValidPayloadRef] is refused

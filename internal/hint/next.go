@@ -167,7 +167,7 @@ func NextForFailure(project, target, ref string) []types.NextStep {
 // NextForDenial breadcrumbs a repeated guard deny: the full verdict the short form stands
 // in for. Its id is what `magus session hints` counts.
 func NextForDenial(ref string) types.NextStep {
-	return breadcrumb("deny-verdict", QueryOutput,
+	return breadcrumb("deny-verdict", QueryRef,
 		"the ref holds this deny's full verdict, which a repeat within a session shortens to one line.",
 		ref)
 }
@@ -303,7 +303,7 @@ func declaredRead(n types.NextStep) bool {
 // `affected` is absent on purpose: it runs unless asked for one of its dry forms, so
 // it gets a branch below rather than a row here.
 var readCommands = []Command{
-	Query, QueryOutput, QueryInvocation,
+	Query, QueryOutput, QueryRef, QueryInvocation,
 	GraphExport, GraphStats, GraphDiff,
 	ServerStatus, Describe, DescribeTargets, DescribeTarget, DescribeProject, DescribeFile,
 	DescribeGraph, DescribeMCPTools,

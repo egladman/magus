@@ -806,7 +806,7 @@ func TestHookCmdAdvisesOncePerSession(t *testing.T) {
 	require.Len(t, lines, 2, "the advice and the ref: %q", first)
 	assert.Contains(t, lines[0], "magus refs", "the advice names the command to run")
 	assert.NotContains(t, first, "SCIP symbol indexes", "the rationale is behind the ref")
-	ref := regexp.MustCompile(`^details: \S*magus query output (grd[0-9a-f]{16})$`).FindStringSubmatch(lines[1])
+	ref := regexp.MustCompile(`^details: \S*magus query ref (grd[0-9a-f]{16})$`).FindStringSubmatch(lines[1])
 	require.Len(t, ref, 2, "line %q must cite a grd ref", lines[1])
 	stored, err := loggedPayload(base, ref[1])
 	require.NoError(t, err)

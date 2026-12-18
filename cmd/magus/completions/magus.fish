@@ -13,7 +13,7 @@ function __magus_subcommands
         x        'Reproduce an output ref, or pick project + target' \
         clean    'Remove declared outputs (regenerable, never sources)' \
         shell    'Check a command against this workspace\'s conventions before running it' \
-        query    'Search the knowledge graph, and retrieve a run\'s output or journal by id' \
+        query    'Search the knowledge graph, and read back any ref magus prints' \
         refs     'List where an ingested code symbol is defined and referenced' \
         explain  'Show one knowledge-graph node\'s context: data, edges, and reach' \
         graph    'The workspace\'s graphs as objects: deps, export, stats' \

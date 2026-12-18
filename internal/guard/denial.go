@@ -14,6 +14,7 @@ import (
 
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/recorder"
+	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/types"
 )
 
@@ -32,10 +33,6 @@ import (
 
 // ruleDocsBase points to the generated guard rule reference.
 const ruleDocsBase = "https://eli.gladman.cc/magus/reference/rules/"
-
-// verdictRefPrefix names a stored guard verdict in the shared ref namespace, beside out
-// (a run's output) and mcp (an MCP payload).
-const verdictRefPrefix = "grd"
 
 // denial is a refusal in the two parts a rule words it in.
 type denial struct {
@@ -159,12 +156,12 @@ details: %s`, lead, note, command, next.Run), ref, remedy
 // session's checkout, and `magus query output` run from a worker's own checkout reads only
 // that checkout's store and the primary's.
 func storeVerdict(ctx context.Context, cacheDir, verdict string) string {
-	ref := recorder.WritePayload(ctx, cacheDir, verdictRefPrefix, []byte(verdict)).Ref
+	ref := recorder.WritePayload(ctx, cacheDir, journal.RefGuardVerdict, []byte(verdict)).Ref
 	if ref == "" {
 		return ""
 	}
 	if primary, ok := primaryCacheDir(cacheDir); ok {
-		_ = recorder.WritePayload(ctx, primary, verdictRefPrefix, []byte(verdict))
+		_ = recorder.WritePayload(ctx, primary, journal.RefGuardVerdict, []byte(verdict))
 	}
 	return ref
 }

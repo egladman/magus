@@ -473,7 +473,7 @@ func TestRepeatDenyInALinkedWorktreeIsReadableThere(t *testing.T) {
 	require.NotEmpty(t, ref, "a repeat deny cites its full verdict: %s", again.Reason)
 
 	out := captureStdout(t, func() {
-		require.NoError(t, queryTrailPayload(t.Context(), worktree, ref, output.Options{Format: outputText}))
+		require.NoError(t, queryTrailPayload(t.Context(), worktree, ref, output.Options{Format: outputText}, 0))
 	})
 	assert.Contains(t, out, "see: https://eli.gladman.cc/magus/reference/rules/")
 
