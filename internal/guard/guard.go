@@ -2167,6 +2167,7 @@ func decodeHookEnvelope(raw string, tools agent.ToolRows) (hookRequest, bool) {
 		req.Tool = env.ToolName
 		// An omitted model inherits the parent’s choice.
 		req.DeclaredModel = envelopeString(env.ToolInput, "model")
+		req.StartsProposal = envelopeString(env.ToolInput, "proposal_id") != ""
 		req.Spawn = spawnFields{
 			ReasoningEffort: envelopeString(env.ToolInput, "reasoning_effort"),
 			Effort:          envelopeString(env.ToolInput, "effort"),
@@ -2366,6 +2367,8 @@ type hookRequest struct {
 	// guard's coverage vocabulary (deny=model, advise=model), so a bare Model field
 	// here would read as a verdict channel rather than a spawn's own claim.
 	DeclaredModel string
+	// StartsProposal is true when a session start names a proposal_id the host already showed.
+	StartsProposal bool
 	// LoadedSkill is the skill this envelope reports as loaded, or "" when it reports
 	// none. Recorded rather than judged: it is what lets a later spawn ask whether the
 	// session read its brief. See denySpawnWithoutBrief.
