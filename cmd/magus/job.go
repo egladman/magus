@@ -874,7 +874,9 @@ func jobFork(ctx context.Context, root string, args []string) error {
 		beforeTopLevelFork(ctx, store, root)
 	}
 	if globalCfg.DryRun {
-		return forkDryRun(opts, validation)
+		err := forkDryRun(opts, validation)
+		noteForkNotices(ctx, opts, forkPlan.Notices)
+		return err
 	}
 	if len(validation.Problems) > 0 {
 		return jobs.RefuseFork(validation)
@@ -946,6 +948,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 		jobs.NoteForkRowEnded(ctx, store, row.ID, judgedLive)
 		return exit.Usagef("magus job fork: %w", err)
 	}
+	noteForkNotices(ctx, opts, forkPlan.Notices)
 	var asked jobtypes.Job
 	row.Apply(&asked)
 	derived := slices.DeleteFunc(slices.Clone(stored.Paths.Write), func(p string) bool { return slices.Contains(asked.Paths.Write, p) })
@@ -2127,6 +2130,9 @@ func jobApply(ctx context.Context, root string, args []string) error {
 	claims := applyClaimNotes(ctx, store, applied)
 	if opts.Format == outputText {
 		jobs.PrintApply(os.Stdout, applied, claims, globalCfg.DryRun)
+		for _, a := range applied {
+			noteForkNotices(ctx, opts, a.Notices)
+		}
 		if len(applied) == 1 && !globalCfg.DryRun {
 			pointAtConsole(ctx, applied[0].Next.ID, false)
 		}
@@ -2137,6 +2143,17 @@ func jobApply(ctx context.Context, root string, args []string) error {
 		report.Jobs = append(report.Jobs, jobs.ApplyEntry{Job: a.Next, Created: a.Created, Changed: a.Changed, ClaimNotes: claims[a.Next.ID], SetAside: a.SetAside()})
 	}
 	return emitFormatted(opts, report)
+}
+
+// noteForkNotices prints notices as notices, which a quiet display drops. A record format
+// carries none.
+func noteForkNotices(ctx context.Context, opts output.Options, notices []string) {
+	if opts.Format != outputText {
+		return
+	}
+	for _, n := range notices {
+		slog.InfoContext(ctx, n, attr.Notice("note"))
+	}
 }
 
 // applyClaimNotes is jobs.ForkNotes for each applied row, keyed by job id. Notes are read

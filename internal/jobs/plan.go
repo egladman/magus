@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path"
 	"slices"
 	"strings"
@@ -57,7 +56,10 @@ func ForkMerge(ctx context.Context, store *Store, id string, merge func(*job.Job
 	if err != nil {
 		return job.Job{}, err
 	}
-	v, merge := validateFork(ctx, store, rows, id, merge, limits, read)
+	v, merge, notices := validateFork(ctx, store, rows, id, merge, limits, read)
+	for _, n := range notices {
+		fmt.Fprintln(store.noticeWriter(), n)
+	}
 	if err := v.Error(); err != nil {
 		return job.Job{}, err
 	}
@@ -126,6 +128,8 @@ type Applied struct {
 	Next    job.Job
 	Created bool
 	Changed []string
+	// Notices are what resolving the record owes its caller, which prints them after any problem.
+	Notices []string
 }
 
 // ChangeLines is one line per changed field: the entries a list field gained
@@ -277,10 +281,11 @@ func Apply(ctx context.Context, store *Store, records []job.Declaration, limits 
 				u.State = job.StateDeclared
 			}
 		}
-		if resolved, err := resolveMerge(ctx, refusing, rows, rec.ID, merge, read); err != nil {
+		var notices []string
+		if resolved, noted, err := resolveMerge(ctx, refusing, rows, rec.ID, merge, read); err != nil {
 			ps = append(ps, resolveProblem(err))
 		} else {
-			merge = resolved
+			merge, notices = resolved, noted
 		}
 		next := prev.Clone()
 		next.ID = rec.ID
@@ -308,7 +313,7 @@ func Apply(ctx context.Context, store *Store, records []job.Declaration, limits 
 		if err != nil {
 			return nil, err
 		}
-		plan = append(plan, Applied{Prev: prev, Next: next, Created: i < 0, Changed: changed})
+		plan = append(plan, Applied{Prev: prev, Next: next, Created: i < 0, Changed: changed, Notices: notices})
 		merges, proofs = append(merges, merge), append(proofs, v.WriteProof)
 		returning = append(returning, redeclares && !ended)
 		if i >= 0 {
@@ -561,7 +566,7 @@ func declarationWord(signature string) string {
 // resolveMerge wraps merge so the row it writes carries frozen signatures and placeable derived
 // claims. A signature the stored row already froze is kept, so a re-applied record does not
 // re-freeze a shape its holder has since changed.
-func resolveMerge(ctx context.Context, store *Store, rows []job.Job, id string, merge func(*job.Job), read SymbolReader) (func(*job.Job), error) {
+func resolveMerge(ctx context.Context, store *Store, rows []job.Job, id string, merge func(*job.Job), read SymbolReader) (func(*job.Job), []string, error) {
 	probe := job.Job{ID: id}
 	var prev job.Job
 	if i := slices.IndexFunc(rows, func(r job.Job) bool { return r.ID == id }); i >= 0 {
@@ -573,13 +578,14 @@ func resolveMerge(ctx context.Context, store *Store, rows []job.Job, id string, 
 	keepFrozenSignatures(&probe, prev)
 	resolved, derived, err := resolveSymbolPostconditions(ctx, probe, read)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	placed, err := PlaceDerivedClaims(ctx, store, derived)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	postconditions := resolved.Postconditions
+	var notices []string
 	paths := append(slices.Clone(probe.Paths.Write), placed...)
 	if ws, why := store.loadedWorkspace(); why == "" {
 		probe.Postconditions, probe.Paths.Write = postconditions, paths
@@ -588,43 +594,54 @@ func resolveMerge(ctx context.Context, store *Store, rows []job.Job, id string, 
 			for i, g := range added {
 				m, err := g.Module()
 				if err != nil {
-					return nil, err
+					return nil, nil, err
 				}
 				modules[i] = m
 			}
 			postconditions = append(slices.Clone(postconditions), modules...)
-			out := store.notices
-			if out == nil {
-				out = os.Stderr
+			next := hint.DescribeJob.With(id, "-o", "json")
+			if store.dryRun {
+				next = hint.JobFork.With("--stdin", "--dry-run", "-o", "json")
 			}
 			for _, n := range notes {
-				fmt.Fprintf(out, "job: %s: %s\n", id, n)
+				notices = append(notices, fmt.Sprintf("job: %s: %s", id, n))
 			}
 			for _, g := range added {
-				fmt.Fprintf(out, "job: %s: %s\n", id, derivedNotice(g))
+				notices = append(notices, fmt.Sprintf("job: %s: %s", id, derivedNotice(g, next)))
 			}
 		}
 	}
 	return func(u *job.Job) {
 		merge(u)
 		u.Postconditions, u.Paths.Write = postconditions, paths
-	}, nil
+	}, notices, nil
 }
 
 // derivedNotice says why a fork added g. A lint postcondition reads written files; a test
-// postcondition tests its operands, which are packages or dirs, not the files.
-func derivedNotice(g types.Postcondition) string {
+// postcondition tests its operands, which are packages or dirs, not the files. A long list
+// is cut as [cutPaths] cuts one.
+func derivedNotice(g types.Postcondition, next string) string {
 	c := g.Check
+	list, rest := shownArgs(c.Args, next)
 	if c.Target == lintTarget {
-		return fmt.Sprintf("added the postcondition %q: the %s target of %s reads %d written file(s) (%s) and no check or postcondition runs it",
-			g.ID, c.Target, c.Project, len(c.Args), strings.Join(c.Args, " "))
+		return fmt.Sprintf("added the postcondition %q: the %s target of %s reads %d written file(s) (%s) and no check or postcondition runs it%s",
+			g.ID, c.Target, c.Project, len(c.Args), list, rest)
 	}
 	if len(c.Args) == 0 {
 		return fmt.Sprintf("added the postcondition %q: %s tests the whole of %s, which owns a written file, and no check or postcondition runs it unnarrowed",
 			g.ID, c.Target, c.Project)
 	}
-	return fmt.Sprintf("added the postcondition %q: %s tests %d operand(s) of %s (%s) and no check or postcondition runs it over them unnarrowed",
-		g.ID, c.Target, len(c.Args), c.Project, strings.Join(c.Args, " "))
+	return fmt.Sprintf("added the postcondition %q: %s tests %d operand(s) of %s (%s) and no check or postcondition runs it over them unnarrowed%s",
+		g.ID, c.Target, len(c.Args), c.Project, list, rest)
+}
+
+// shownArgs is args as a notice lists them, and the indented lines that follow a cut list.
+func shownArgs(args []string, next string) (list, rest string) {
+	shown := cutPaths(args, next)
+	if len(args) <= pathsShownWhole {
+		return strings.Join(shown, " "), ""
+	}
+	return strings.Join(shown[:pathsShownCut], " "), "\n  " + strings.Join(shown[pathsShownCut:], "\n  ")
 }
 
 // PlaceDerivedClaims holds the claims [resolveSymbolPostconditions] derived to the rule every

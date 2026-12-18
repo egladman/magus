@@ -644,9 +644,12 @@ func validateDryFork(ctx context.Context, store *Store, id string, merge func(*j
 // writes its merge, so the two cannot differ.
 type ForkPlan struct {
 	Validation types.JobValidation
-	id         string
-	merge      func(*job.Job)
-	read       planRead
+	// Notices are what settling the merge owes the caller. It prints them after the problems,
+	// through the notice path; a record format carries none.
+	Notices []string
+	id      string
+	merge   func(*job.Job)
+	read    planRead
 }
 
 // PlanFork settles the merge into job id and validates it once:
@@ -663,14 +666,16 @@ func PlanFork(ctx context.Context, store *Store, id string, merge func(*job.Job)
 	if err != nil {
 		return ForkPlan{}, err
 	}
-	v, settled := validateFork(ctx, store, rows, id, merge, limits, read)
-	return ForkPlan{Validation: v, id: id, merge: settled, read: readPlan(rows)}, nil
+	v, settled, notices := validateFork(ctx, store, rows, id, merge, limits, read)
+	return ForkPlan{Validation: v, Notices: notices, id: id, merge: settled, read: readPlan(rows)}, nil
 }
 
 // WriteFork stores plan's merge and then amend, which may be nil.
-// amend sets only what the fork learned after validating, such as
-// the checkout it made. Nothing is written while a problem
-// remains, or once the plan the fork was judged against moved.
+// amend sets only what the fork learned after validating, such as its
+// checkout. Nothing is written while a problem remains, or once a row
+// related to the forked one moved (see [planRead.movedIn]). An unrelated
+// move rejudges only what reads every row: a new row's contention and
+// the write proof.
 func WriteFork(ctx context.Context, store *Store, plan ForkPlan, amend func(*job.Job), limits config.Jobs) (job.Job, error) {
 	if err := plan.Validation.Error(); err != nil {
 		return job.Job{}, err
@@ -679,8 +684,21 @@ func WriteFork(ctx context.Context, store *Store, plan ForkPlan, amend func(*job
 	if err != nil {
 		return job.Job{}, err
 	}
-	if moved := plan.read.movedIn(readPlan(rows), plan.id); moved != "" {
-		return job.Job{}, fmt.Errorf("jobs: %s changed after %s was validated, so the plan it was judged against no longer stands: fork it again", moved, plan.id)
+	planned := plan.Validation.Job
+	related, moved := plan.read.movedIn(readPlan(rows), planned, WorkingCheckout(store.root, planned), lineageIDs(rows, planned))
+	if related != "" {
+		return job.Job{}, fmt.Errorf("jobs: %s changed after %s was validated, so the plan it was judged against no longer stands: fork it again", related, plan.id)
+	}
+	proof := plan.Validation.WriteProof
+	if moved {
+		if _, updates := plan.read[plan.id]; !updates {
+			if v, refused := contendedFork(ctx, store, rows, plan.id, planned, limits); refused {
+				return job.Job{}, v.Error()
+			}
+		}
+		if proof != "" {
+			proof = store.WriteProof(rows, planned)
+		}
 	}
 	merge := plan.merge
 	if amend != nil {
@@ -689,7 +707,20 @@ func WriteFork(ctx context.Context, store *Store, plan ForkPlan, amend func(*job
 			amend(u)
 		}
 	}
-	return writeMerge(ctx, store, plan.id, merge, limits, plan.Validation.WriteProof)
+	return writeMerge(ctx, store, plan.id, merge, limits, proof)
+}
+
+// lineageIDs is the id of planned's parent, each of its ancestors in
+// rows, and each row it integrates.
+func lineageIDs(rows []job.Job, planned job.Job) []string {
+	if planned.Parent == "" {
+		return planned.Integrates
+	}
+	ids := append([]string{planned.Parent}, planned.Integrates...)
+	for _, a := range job.Ancestors(rows, planned.Parent) {
+		ids = append(ids, a.ID)
+	}
+	return ids
 }
 
 // planRead is what a fork's validation read of each live row of
@@ -698,10 +729,11 @@ type planRead map[string]planEntry
 
 // planEntry is one live row as a fork's validation reads it.
 type planEntry struct {
-	// rest is the row's parent, integrations, deny paths and
-	// checkout, encoded so a change to any of them compares.
-	rest  string
-	write []string
+	parent     string
+	integrates []string
+	write      []string
+	deny       []string
+	checkout   string
 }
 
 func readPlan(rows []job.Job) planRead {
@@ -710,20 +742,21 @@ func readPlan(rows []job.Job) planRead {
 		if r.State.Terminal() {
 			continue
 		}
-		rest, _ := json.Marshal([]any{r.Parent, r.Integrates, r.Paths.Deny, WorkingCheckout(r.CheckoutRoot, r)})
-		read[r.ID] = planEntry{rest: string(rest), write: r.Paths.Write}
+		read[r.ID] = planEntry{
+			parent: r.Parent, integrates: r.Integrates, write: r.Paths.Write, deny: r.Paths.Deny,
+			checkout: WorkingCheckout(r.CheckoutRoot, r),
+		}
 	}
 	return read
 }
 
-// movedIn is the id of a row whose entry in now r did not read,
-// or "". A row that ended or narrowed its write paths only lifts a
-// constraint. The forked row id ending makes its update a new row,
-// judged whole.
-func (r planRead) movedIn(now planRead, id string) string {
-	if _, live := r[id]; live {
-		if _, still := now[id]; !still {
-			return id
+// movedIn is the first moved row relating to planned, or "", and whether
+// any row moved. Ending or narrowing write paths is no move. A row relates
+// as itself, in checkout, by an intersecting write or deny path, or by lineage.
+func (r planRead) movedIn(now planRead, planned job.Job, checkout string, lineage []string) (related string, moved bool) {
+	if _, live := r[planned.ID]; live {
+		if _, still := now[planned.ID]; !still {
+			return planned.ID, true
 		}
 	}
 	for _, at := range slices.Sorted(maps.Keys(now)) {
@@ -732,11 +765,27 @@ func (r planRead) movedIn(now planRead, id string) string {
 		narrowed := !slices.ContainsFunc(is.write, func(p string) bool {
 			return !slices.ContainsFunc(was.write, func(held string) bool { return job.PathWithin(p, held) })
 		})
-		if !read || was.rest != is.rest || !narrowed {
-			return at
+		if read && narrowed && was.parent == is.parent && slices.Equal(was.integrates, is.integrates) &&
+			slices.Equal(was.deny, is.deny) && was.checkout == is.checkout {
+			continue
+		}
+		moved = true
+		if at == planned.ID || samePath(is.checkout, checkout) || slices.Contains(lineage, at) ||
+			is.parent == planned.ID || slices.Contains(is.integrates, planned.ID) ||
+			anyIntersect(slices.Concat(planned.Paths.Write, planned.Paths.Deny), is.write) ||
+			anyIntersect(planned.Paths.Write, is.deny) {
+			return at, true
 		}
 	}
-	return ""
+	return "", moved
+}
+
+// anyIntersect reports whether a path of mine and a path of theirs
+// can name one file.
+func anyIntersect(mine, theirs []string) bool {
+	return slices.ContainsFunc(mine, func(m string) bool {
+		return slices.ContainsFunc(theirs, func(t string) bool { return job.PathsIntersect(m, t) })
+	})
 }
 
 // validateFork settles a fork's merge (its checkpoint expanded, its check postconditions' accept
@@ -744,21 +793,22 @@ func (r planRead) movedIn(now planRead, id string) string {
 // writes. A merge that cannot be settled is a problem in the same pass, and the rest is
 // judged on the merge as given. A check postcondition naming an unknown basis stays as declared,
 // so validation reports it as a JobPostconditionInvalid problem.
-func validateFork(ctx context.Context, store *Store, rows []job.Job, id string, merge func(*job.Job), limits config.Jobs, read SymbolReader) (types.JobValidation, func(*job.Job)) {
+func validateFork(ctx context.Context, store *Store, rows []job.Job, id string, merge func(*job.Job), limits config.Jobs, read SymbolReader) (types.JobValidation, func(*job.Job), []string) {
 	declared := merge
 	merge = func(u *job.Job) {
 		declared(u)
 		u.Postconditions, _ = resolveAccept(u.Postconditions)
 	}
 	merge, ps := store.declaredMerge(ctx, rows, id, merge)
-	if resolved, err := resolveMerge(ctx, store, rows, id, merge, read); err != nil {
+	var notices []string
+	if resolved, noted, err := resolveMerge(ctx, store, rows, id, merge, read); err != nil {
 		ps = append(ps, resolveProblem(err))
 	} else {
-		merge = resolved
+		merge, notices = resolved, noted
 	}
 	v := validateMerge(ctx, store, rows, id, merge, limits, read)
 	v.Problems = append(ps, v.Problems...)
-	return v, merge
+	return v, merge, notices
 }
 
 // InWorkspace returns a Store over s's file whose validation reads ws: its projects for a

@@ -1587,21 +1587,47 @@ type derivedNoticeSuite struct {
 func TestDerivedNotice(t *testing.T) { suite.Run(t, new(derivedNoticeSuite)) }
 
 func (s *derivedNoticeSuite) TestALintPostconditionReadsTheWrittenFiles() {
-	got := derivedNotice(types.Postcondition{Postcondition: job.Postcondition{ID: "lint"}, Check: types.LeaseCheck{Target: "lint", Project: ".", Args: []string{"a.go", "b.go"}}})
+	got := derivedNotice(types.Postcondition{Postcondition: job.Postcondition{ID: "lint"}, Check: types.LeaseCheck{Target: "lint", Project: ".", Args: []string{"a.go", "b.go"}}}, "next")
 
 	s.Equal(`added the postcondition "lint": the lint target of . reads 2 written file(s) (a.go b.go) and no check or postcondition runs it`, got)
 }
 
 func (s *derivedNoticeSuite) TestATestPostconditionTestsItsOperands() {
-	got := derivedNotice(types.Postcondition{Postcondition: job.Postcondition{ID: "go-go-test-libs-kit"}, Check: types.LeaseCheck{Target: "go::go-test", Project: "libs/kit", Args: []string{"./session"}}})
+	got := derivedNotice(types.Postcondition{Postcondition: job.Postcondition{ID: "go-go-test-libs-kit"}, Check: types.LeaseCheck{Target: "go::go-test", Project: "libs/kit", Args: []string{"./session"}}}, "next")
 
 	s.Equal(`added the postcondition "go-go-test-libs-kit": go::go-test tests 1 operand(s) of libs/kit (./session)`+
 		` and no check or postcondition runs it over them unnarrowed`, got)
 }
 
 func (s *derivedNoticeSuite) TestATestPostconditionWithNoOperandsTestsTheWholeProject() {
-	got := derivedNotice(types.Postcondition{Postcondition: job.Postcondition{ID: "go-go-test"}, Check: types.LeaseCheck{Target: "go::go-test", Project: "."}})
+	got := derivedNotice(types.Postcondition{Postcondition: job.Postcondition{ID: "go-go-test"}, Check: types.LeaseCheck{Target: "go::go-test", Project: "."}}, "next")
 
 	s.Equal(`added the postcondition "go-go-test": go::go-test tests the whole of ., which owns a written file,`+
 		` and no check or postcondition runs it unnarrowed`, got)
+}
+
+func (s *derivedNoticeSuite) TestALongListShowsFiveAndSaysHowManyAreNotShown() {
+	args := make([]string, 468)
+	for i := range args {
+		args[i] = fmt.Sprintf("f%03d.go", i)
+	}
+
+	got := derivedNotice(types.Postcondition{Postcondition: job.Postcondition{ID: "lint"}, Check: types.LeaseCheck{Target: "lint", Project: ".", Args: args}}, "describe job x -o json")
+
+	s.Less(len(got), 400)
+	s.Contains(got, "reads 468 written file(s) (f000.go f001.go f002.go f003.go f004.go)")
+	s.NotContains(got, "f005.go")
+	s.Contains(got, "\n  463 more not shown\n  next: describe job x -o json")
+}
+
+func (s *derivedNoticeSuite) TestAListOfTwelveStaysWhole() {
+	args := make([]string, 12)
+	for i := range args {
+		args[i] = fmt.Sprintf("f%d.go", i)
+	}
+
+	got := derivedNotice(types.Postcondition{Postcondition: job.Postcondition{ID: "lint"}, Check: types.LeaseCheck{Target: "lint", Project: ".", Args: args}}, "next")
+
+	s.Contains(got, "f11.go")
+	s.NotContains(got, "not shown")
 }
