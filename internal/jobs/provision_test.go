@@ -111,6 +111,20 @@ func (s *FailedProvisionSuite) TestAnAdoptedCheckoutStaysAndTheErrorSaysSo() {
 	s.DirExists(dir)
 }
 
+func (s *FailedProvisionSuite) TestARetryForkOntoABranchWhoseOnlyCommitIsUnmergedKeepsIt() {
+	tree := s.repo.Git("rev-parse", "HEAD^{tree}")
+	unmerged := s.repo.Git("commit-tree", tree, "-p", s.repo.Head(), "-m", "unmerged")
+	s.repo.Git("branch", "w", unmerged)
+	wt, made, err := s.store.ForkWorktree(s.T().Context(), "w", filepath.Join(s.T().TempDir(), "w"), unmerged, "")
+	s.Require().NoError(err)
+	s.Require().True(made)
+
+	s.Require().ErrorContains(s.failed(wt, made), NoCheckoutHook)
+
+	s.NoDirExists(wt.Root)
+	s.Equal(unmerged, s.repo.Git("rev-parse", "refs/heads/w"))
+}
+
 func (s *FailedProvisionSuite) TestACheckoutThisForkMadeIsRemovedAndTheErrorSaysSo() {
 	wt, made, err := s.store.ForkWorktree(s.T().Context(), "w", filepath.Join(s.T().TempDir(), "w"), "", "")
 	s.Require().NoError(err)

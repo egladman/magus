@@ -920,7 +920,7 @@ func ShortRevision(id string) string {
 
 // DiscardWorktree removes a checkout [Store.ForkWorktree] just made for a fork that was then
 // refused, before anything ran in it.
-// Its branch goes too while it sits at the base.
+// Its branch goes too while it sits at the base and another ref reaches that commit.
 func (s *Store) DiscardWorktree(ctx context.Context, wt job.Worktree) error {
 	drv, why := resolveDriver(ctx, wt.Source)
 	if drv == nil {

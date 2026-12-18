@@ -45,6 +45,33 @@ func (s *DiscardCheckoutSuite) TestADetachedCheckoutIsRemovedWithoutError() {
 	s.NoDirExists(s.dir)
 }
 
+// unmergedCommit makes a commit on top of the base that no branch, tag or remote reaches.
+func (s *DiscardCheckoutSuite) unmergedCommit() string {
+	tree := gitTestOutput(s.T(), s.root, "rev-parse", s.base+"^{tree}")
+	return gitTestOutput(s.T(), s.root, "commit-tree", tree, "-p", s.base, "-m", "unmerged")
+}
+
+func (s *DiscardCheckoutSuite) TestABranchHoldingACommitNoOtherRefReachesStays() {
+	unmerged := s.unmergedCommit()
+	s.Require().NoError(gitVCS{}.CreateCheckout(s.T().Context(), s.root, s.dir, unmerged, "job-a"))
+
+	s.Require().NoError(gitVCS{}.DiscardCheckout(s.T().Context(), s.root, s.dir, unmerged))
+
+	s.NoDirExists(s.dir)
+	s.Equal(unmerged, gitTestOutput(s.T(), s.root, "rev-parse", "refs/heads/job-a"))
+}
+
+func (s *DiscardCheckoutSuite) TestABranchCutAtABaseAnotherRefReachesIsDeleted() {
+	s.Require().NoError(gitVCS{}.CreateCheckout(s.T().Context(), s.root, s.dir, s.base, "job-a"))
+
+	s.Require().NoError(gitVCS{}.DiscardCheckout(s.T().Context(), s.root, s.dir, s.base))
+
+	s.NoDirExists(s.dir)
+	tip, err := branchTip(s.T().Context(), s.root, "job-a")
+	s.Require().NoError(err)
+	s.Empty(tip)
+}
+
 // headRev names the commit init made, in each backend's own spelling: jj's init leaves an
 // empty working-copy commit on top of it.
 var headRev = map[string]string{"git": "HEAD", "hg": ".", "sl": ".", "jj": "@-"}
