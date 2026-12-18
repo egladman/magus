@@ -517,7 +517,7 @@ func TestLintPostconditionLeavesOutTheTestsAForkAddedByItself(t *testing.T) {
 	merge := func(u *job.Job) {
 		u.Paths.Write, u.Paths.Soft, u.Check = []string{"cli/registry.go", "cli/registry_test.go"}, []string{"cli/registry_test.go"}, forkCheck()
 	}
-	merged, err := resolveMerge(t.Context(), s, nil, "w", merge, nil)
+	merged, _, err := resolveMerge(t.Context(), s, nil, "w", merge, nil)
 	require.NoError(t, err)
 	var row job.Job
 	merged(&row)

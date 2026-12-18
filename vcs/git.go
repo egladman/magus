@@ -4060,7 +4060,9 @@ func adoptBranch(ctx context.Context, root, branch, rev string) (bool, error) {
 }
 
 // DiscardCheckout removes the checkout at dir, then the branch it stood on
-// when that branch still points at base. A branch that moved on stays.
+// when that branch still points at base and another branch, tag or remote
+// reaches its commits. A branch that moved on stays, and so does one holding
+// a commit nothing else reaches.
 func (v gitVCS) DiscardCheckout(ctx context.Context, root, dir, base string) error {
 	// A detached HEAD prints HEAD, which no branch can be named.
 	branch, readErr := gitOutput(ctx, dir, gitOpts{Isolated: true}, "rev-parse", "--abbrev-ref", "HEAD")
@@ -4078,6 +4080,15 @@ func (v gitVCS) DiscardCheckout(ctx context.Context, root, dir, base string) err
 	tip, err := branchTip(ctx, root, branch)
 	if err != nil || tip != base {
 		return err
+	}
+	// The branch name is excluded so its own tip does not count as reached;
+	// with --branches git matches --exclude against the name without refs/heads/.
+	unreached, err := gitOutput(ctx, root, gitOpts{Isolated: true}, "rev-list", "--max-count=1", tip, "--not", "--exclude="+branch, "--branches", "--tags", "--remotes", "--")
+	if err != nil {
+		return fmt.Errorf("git rev-list %s: %w", branch, err)
+	}
+	if unreached != "" {
+		return nil
 	}
 	// The old value makes the delete lose to a commit made since the read.
 	if _, err := gitOutput(ctx, root, gitOpts{Isolated: true}, "update-ref", "-d", "refs/heads/"+branch, tip); err != nil {
@@ -4585,8 +4596,8 @@ func (v gitVCS) Unbundle(ctx context.Context, root, file string) error {
 	return nil
 }
 
-// RegionsConfig is the configuration Regions places lines in root with besides the files and
-// revisions it is handed, so a cache of Regions can key on it. It holds every funcname
+// RegionsConfig is the configuration Regions reads in root besides the files and revisions
+// it is handed, so a cache of Regions can key on it. It holds every funcname
 // pattern the placement runs with: magus's defaults and each diff.<driver>.funcname and
 // xfuncname the repository sees. Then it holds the path and content of each attribute file
 // outside the tree that picks a file's diff driver (info/attributes and

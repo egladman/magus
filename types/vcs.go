@@ -1268,7 +1268,8 @@ type CheckoutProvisioner interface {
 	// refuse every one.
 	RemoveCheckout(ctx context.Context, root, dir string) error
 	// DiscardCheckout removes the checkout, then its branch while that
-	// still points at base. An unreadable branch is returned after.
+	// still points at base and another branch, tag or remote reaches its
+	// commits. An unreadable branch is returned after.
 	DiscardCheckout(ctx context.Context, root, dir, base string) error
 	// Checkouts lists the checkouts CreateCheckout made, as absolute paths with symlinks
 	// resolved.

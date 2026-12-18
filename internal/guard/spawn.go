@@ -457,6 +457,8 @@ func gradeSessionStart(deps Dependencies, env hookRequest) verdict.Judgment {
 	}
 	judged.Rule = string(denyRuleSpawnNamesModel)
 	switch {
+	case env.StartsProposal:
+		judged.Rule = ""
 	case env.Spawn.Context == "fork":
 		judged.Decision = verdict.Advise
 		judged.Context = "magus workspace: this session start forks this session, so it runs on this session's model: start a fresh session naming a model to run on another."
@@ -811,11 +813,13 @@ func denyUnisolatedRow(isolated bool, row jobtypes.Job) (denial, bool) {
 		return denial{}, false
 	}
 	return denial{
-		Say: fmt.Sprintf("job %s is taken only in %s, the checkout its fork made: spawn it without isolation, or fork it again without --checkout.",
+		Say: fmt.Sprintf("job %s is taken only in %s, the checkout its fork made: spawn it without isolation, or fork the record `magus job fork --dry-run` printed in another.",
 			row.ID, row.Worktree.Root),
 		Why: "`job exec` takes a row whose fork made a checkout there and nowhere else. " +
 			"A host-isolated worker starts in a fresh checkout of its own, which exec refuses for this row, " +
-			"and the host refuses its edits in the made checkout because that checkout belongs to another worktree.",
+			"and the host refuses its edits in the made checkout because that checkout belongs to another worktree. " +
+			"A record is the whole spec, so a worker whose checkout cannot reach this store forks the same record into its own. " +
+			"Forking it again without --checkout also lets any checkout take it.",
 	}, true
 }
 

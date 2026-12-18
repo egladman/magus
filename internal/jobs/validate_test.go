@@ -318,6 +318,72 @@ func (s *forkPlanSuite) TestForkWritesWhenALiveRowOnlyNarrowed() {
 	s.NoError(err, "a narrowed hold only lifts a constraint")
 }
 
+// permitted is the merge most forkPlanSuite tests plan: w holding one file.
+func permitted(u *job.Job) {
+	u.Paths.Write, u.Check = []string{"cli/registry.go"}, forkCheck()
+	u.Deviations = []job.Deviation{{Code: job.Code(types.OutputOutsideWritePaths), Subject: "**", Reason: job.ReasonIntegratorRegenerates}}
+}
+
+func (s *forkPlanSuite) TestForkWritesWhenAnUnrelatedRowAppeared() {
+	plan := s.plan(permitted, false)
+	s.Require().Empty(plan.Validation.Problems)
+	seed(s.T(), s.store, job.Job{ID: "other", State: job.StateRunning, CheckoutRoot: s.T().TempDir(), Paths: job.Paths{Write: []string{"docs/rules/guard.md"}}, Check: forkCheck()})
+
+	_, err := WriteFork(s.T().Context(), s.store, plan, nil, config.Jobs{})
+
+	s.NoError(err, "a row sharing no path, checkout or lineage with w leaves its plan standing")
+}
+
+func (s *forkPlanSuite) TestForkRefusesWhenASamePathRowAppearedInAnotherCheckout() {
+	plan := s.plan(permitted, false)
+	s.Require().Empty(plan.Validation.Problems)
+	seed(s.T(), s.store, job.Job{ID: "other", State: job.StateRunning, CheckoutRoot: s.T().TempDir(), Paths: job.Paths{Write: []string{"cli/**"}}, Check: forkCheck()})
+
+	_, err := WriteFork(s.T().Context(), s.store, plan, nil, config.Jobs{})
+
+	s.Require().Error(err)
+	s.Contains(err.Error(), "other changed after w was validated")
+}
+
+func (s *forkPlanSuite) TestForkRefusesWhenARowAppearedInItsCheckout() {
+	plan := s.plan(permitted, false)
+	s.Require().Empty(plan.Validation.Problems)
+	seed(s.T(), s.store, job.Job{ID: "other", State: job.StateRunning, CheckoutRoot: s.store.root, Paths: job.Paths{Write: []string{"docs/rules/guard.md"}}, Check: forkCheck()})
+
+	_, err := WriteFork(s.T().Context(), s.store, plan, nil, config.Jobs{})
+
+	s.Require().Error(err)
+	s.Contains(err.Error(), "other changed after w was validated")
+}
+
+func (s *forkPlanSuite) TestForkRecordsTheProofOfTheRowsItWroteBeside() {
+	plan := s.plan(permitted, false)
+	s.Require().Empty(plan.Validation.Problems)
+	s.Require().Equal(job.WriteProofAlone, plan.Validation.WriteProof)
+	seed(s.T(), s.store, job.Job{ID: "other", State: job.StateDeclared, Paths: job.Paths{Write: []string{"docs/rules/guard.md"}}, Check: forkCheck()})
+
+	stored, err := WriteFork(s.T().Context(), s.store, plan, nil, config.Jobs{})
+
+	s.Require().NoError(err)
+	s.Equal(job.WriteProofDisjoint, stored.WriteProof, "an untaken row is a peer of w, so w is no longer alone")
+}
+
+func (s *forkPlanSuite) TestForkRefusesWhenAnUnrelatedRowBreachesMaxLive() {
+	limits := config.Jobs{MaxLive: 2}
+	seed(s.T(), s.store, job.Job{ID: "p", State: job.StateRunning, CheckoutRoot: s.T().TempDir(), Paths: job.Paths{Write: []string{"docs/index.md"}}, Check: forkCheck()})
+	plan, err := PlanFork(s.T().Context(), s.store, "w", func(u *job.Job) {
+		permitted(u)
+		u.Parent = "p"
+	}, limits, nil, false)
+	s.Require().NoError(err)
+	s.Require().NotContains(codes(plan.Validation.Problems), types.JobForkLimitExceeded)
+	seed(s.T(), s.store, job.Job{ID: "sibling", Parent: "p", State: job.StateRunning, CheckoutRoot: s.T().TempDir(), Paths: job.Paths{Write: []string{"docs/rules/guard.md"}}, Check: forkCheck()})
+
+	_, err = WriteFork(s.T().Context(), s.store, plan, nil, limits)
+
+	s.ErrorIs(err, types.JobForkLimitExceeded, "the limit is read again over the rows the fork writes beside")
+}
+
 func TestValidateMergeJudgesAnUpdateByWhatItAdds(t *testing.T) {
 	t.Parallel()
 
@@ -554,11 +620,12 @@ func TestResolveMergeAddsALintPostconditionAndSaysSo(t *testing.T) {
 	resolve := func(merge func(*job.Job)) (job.Job, string) {
 		var notes bytes.Buffer
 		s.notices = &notes
-		merged, err := resolveMerge(t.Context(), s, nil, "w", merge, nil)
+		merged, noted, err := resolveMerge(t.Context(), s, nil, "w", merge, nil)
 		require.NoError(t, err)
+		assert.Empty(t, notes.String(), "resolving writes no notice: the caller prints them")
 		var row job.Job
 		merged(&row)
-		return row, notes.String()
+		return row, strings.Join(noted, "\n")
 	}
 
 	for _, f := range []string{"docs/notes.md", "cli/registry.go"} {
@@ -585,6 +652,27 @@ func TestResolveMergeAddsALintPostconditionAndSaysSo(t *testing.T) {
 	assert.Empty(t, note)
 }
 
+func TestPlanForkReturnsItsNoticesAndWritesNone(t *testing.T) {
+	t.Parallel()
+
+	s, _ := validateWorkspace(t)
+	var out bytes.Buffer
+	s.notices = &out
+	for _, f := range []string{"docs/notes.md", "cli/registry.go"} {
+		full := filepath.Join(s.root, filepath.FromSlash(f))
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.WriteFile(full, nil, 0o644))
+	}
+
+	plan, err := PlanFork(t.Context(), s, "w", func(u *job.Job) {
+		u.Paths.Write, u.Check = []string{"docs/notes.md", "cli/registry.go"}, forkCheck()
+	}, config.Jobs{}, nil, true)
+
+	require.NoError(t, err)
+	assert.Contains(t, strings.Join(plan.Notices, "\n"), `job: w: added the postcondition "lint"`)
+	assert.Empty(t, out.String(), "a notice goes through the caller's notice path, which a quiet display drops")
+}
+
 func TestResolveMergeAddsALintPostconditionForAnyLanguageLintReads(t *testing.T) {
 	t.Parallel()
 
@@ -595,7 +683,7 @@ func TestResolveMergeAddsALintPostconditionForAnyLanguageLintReads(t *testing.T)
 	top.TargetChains = map[string][]types.ChainStep{"ci": {{Target: "lint"}, {Target: "test"}}}
 	s := NewStore(tempLocation(t, root)).InWorkspace(Workspace{Projects: projects})
 
-	merged, err := resolveMerge(t.Context(), s, nil, "w", func(u *job.Job) { u.Paths.Write, u.Check = []string{"web/app.ts"}, forkCheck() }, nil)
+	merged, _, err := resolveMerge(t.Context(), s, nil, "w", func(u *job.Job) { u.Paths.Write, u.Check = []string{"web/app.ts"}, forkCheck() }, nil)
 	require.NoError(t, err)
 	var row job.Job
 	merged(&row)
@@ -912,10 +1000,11 @@ func (s *LintPostconditionTrackedFilesSuite) resolve(repo *testkit.Repo, ws Work
 	st := NewStore(tempLocation(s.T(), repo.Root())).InWorkspace(ws)
 	var notes bytes.Buffer
 	st.notices = &notes
-	merged, err := resolveMerge(s.T().Context(), st, nil, "w", func(u *job.Job) {
+	merged, noted, err := resolveMerge(s.T().Context(), st, nil, "w", func(u *job.Job) {
 		u.Paths.Write, u.Check = []string{"skills/**"}, forkCheck()
 	}, nil)
 	s.Require().NoError(err)
+	notes.WriteString(strings.Join(noted, "\n"))
 	var row job.Job
 	merged(&row)
 	i := slices.IndexFunc(row.Postconditions, func(g job.Postcondition) bool { return g.ID == "lint" })
@@ -1008,11 +1097,10 @@ func TestUnrunGateOfTheDeclaredOwnerIsOwnedNotAProblem(t *testing.T) {
 
 		owned, rest := splitOwned(ps)
 		assert.Empty(t, rest, "an owned gate raises no problem")
-		require.Len(t, owned, 1)
-		assert.Equal(t, runs, owned[0].Owner)
-		assert.Equal(t, "unit .", owned[0].Subject)
-		assert.Nil(t, owned[0].Deviation, "no deviation is offered for it")
-		assert.Nil(t, owned[0].Postcondition)
+		assert.Equal(t, types.JobProblems{{
+			Code: types.GateNotRun, Field: "postconditions", Subject: "unit .", Owner: runs,
+			Message: "ci runs `unit .` over the write paths (it reads **/*.go), and " + runs,
+		}}, owned, "no deviation or postcondition is offered for it")
 	}
 }
 
@@ -1137,9 +1225,10 @@ func (s *remoteGateSuite) TestAGateTheRemoteRunsRaisesNothing() {
 		s.NotEqual(types.GateNotRun, p.Code, "the remote's gate is no problem: %v", p)
 	}
 	s.Empty(v.Permitted)
-	owned := problemAt(s.T(), v.Owned, types.GateNotRun)
-	s.Equal("security .", owned.Subject)
-	s.Equal("github-actions runs it", owned.Owner)
+	s.Equal(types.JobProblem{
+		Code: types.GateNotRun, Field: "postconditions", Subject: "security .", Owner: "github-actions runs it",
+		Message: "ci runs `security .` over the write paths (it reads **/*.go), and github-actions runs it",
+	}, problemAt(s.T(), v.Owned, types.GateNotRun))
 }
 
 func (s *remoteGateSuite) TestTheDryRunListsTheGatesTheRemoteRuns() {
@@ -1236,7 +1325,7 @@ func (s *derivedLintSuite) SetupTest() {
 }
 
 func (s *derivedLintSuite) apply(prev job.Job, merge func(*job.Job)) job.Job {
-	resolved, err := resolveMerge(s.T().Context(), s.store, []job.Job{prev}, prev.ID, merge, nil)
+	resolved, _, err := resolveMerge(s.T().Context(), s.store, []job.Job{prev}, prev.ID, merge, nil)
 	s.Require().NoError(err)
 	next := prev.Clone()
 	resolved(&next)

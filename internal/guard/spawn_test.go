@@ -686,6 +686,11 @@ func (s *SpawnShapeSuite) TestAFreshSessionStartWithNoModelIsRefused() {
 	}
 }
 
+func (s *SpawnShapeSuite) TestAProposalStartIsNotJudgedAgain() {
+	v := s.judgeSessionStart(map[string]any{"proposal_id": "task_1"})
+	s.Equal(verdict.Judgment{APIVersion: v.APIVersion, Decision: verdict.Defer}, v)
+}
+
 func (s *SpawnShapeSuite) TestASessionStartNamingAModelPasses() {
 	v := s.judgeSessionStart(map[string]any{"context": "fresh", "model": "sonnet"})
 	s.Equal(verdict.Judgment{APIVersion: v.APIVersion, Decision: verdict.Defer}, v)
@@ -2512,6 +2517,12 @@ func (s *SpawnUnisolatedSuite) TestRowWhoseForkMadeItsCheckoutIsDenied() {
 
 	v = s.spawn(s.writer(), false, func(root string) *jobtypes.Worktree { return &jobtypes.Worktree{Root: root + "-made", Made: true} })
 	assert.NotEqual(s.T(), string(denyRuleSpawnUnisolatedRow), v.Rule, "without isolation the worker can take it there")
+}
+
+func (s *SpawnUnisolatedSuite) TestTheRefusalNamesTheRecordRoute() {
+	v := s.spawn(s.writer(), true, func(root string) *jobtypes.Worktree { return &jobtypes.Worktree{Root: root + "-made", Made: true} })
+	require.Equal(s.T(), verdict.Deny, v.Decision)
+	assert.Contains(s.T(), v.Reason, "job fork --dry-run")
 }
 
 func (s *SpawnUnisolatedSuite) TestReadOnlyRowPasses() {
