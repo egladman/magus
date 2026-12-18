@@ -136,7 +136,7 @@ The validator rejects an event name it does not know, so this list IS the contra
 `postToolUse`, `postToolUseFailure`, `workspaceOpen`.
 
 Twenty-one, the same twenty-one `https://cursor.com/docs/agent/hooks` lists (read 2026-10-29), and magus wires twelve:
-`spells/harness/cursor/spell.buzz` names them.
+`spells/cursor/harness/spell.buzz` names them.
 
 ## Vendor docs read 2026-10-29
 
@@ -150,7 +150,7 @@ These are the pages the table was settled against, each fetched 2026-10-29.
 | --- | --- | --- |
 | Cursor | `https://cursor.com/docs/agent/hooks` | `stop` and `subagentStop` take `followup_message`, sent as the next message (a subagent's only when its `status` is `completed`); `loop_count` counts the follow-ups, capped by `loop_limit`; `preCompact` is observational; no hook carries an image or a file inline |
 | Claude Code | `https://code.claude.com/docs/en/hooks` | every output channel is text or control; no field carries an image or a file |
-| Claude Code | `https://code.claude.com/docs/en/settings` | `extraKnownMarketplaces` and `enabledPlugins`, the two keys `spells/harness/claude-code-mod` writes |
+| Claude Code | `https://code.claude.com/docs/en/settings` | `extraKnownMarketplaces` and `enabledPlugins`, the two keys `spells/claude-code/mod` writes |
 | Codex | `https://learn.chatgpt.com/docs/hooks` (redirected from `https://developers.openai.com/codex/hooks`) | twelve events; `SessionStart` source `compact` runs after a compaction; outputs are text only |
 | OpenCode | `https://opencode.ai/docs/plugins` | `session.compacted` is a bus event; `experimental.session.compacting` only feeds the summarizer; the page is silent on subagents, the task tool and `parentID` |
 | OpenCode | `https://unpkg.com/@opencode-ai/plugin@1.18.30/dist/index.d.ts` | `tool.execute.after` output is `{title, output, metadata}`; the compacting hook's input is `{sessionID}` |

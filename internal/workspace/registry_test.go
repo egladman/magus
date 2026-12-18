@@ -6,8 +6,8 @@ import (
 
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -276,9 +276,9 @@ func TestApply_PropagatesOptionError(t *testing.T) {
 
 func TestApply_ResolvesSpellsAndUnionsDeps(t *testing.T) {
 	const spellName = "workspace_apply_test_spell"
-	project.DefaultSpellRegistry().RegisterSpell(spells.NewSpell(
+	project.DefaultSpellRegistry().RegisterSpell(spell.New(
 		spellName,
-		spells.WithDependsOn(func(string) []string { return []string{"shared/lib"} }),
+		spell.WithDependsOn(func(string) []string { return []string{"shared/lib"} }),
 	))
 	t.Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell(spellName) })
 
@@ -313,8 +313,8 @@ func TestApply_UnknownSpellErrorsAndLeavesResolvedNil(t *testing.T) {
 func TestApply_TwoSpellsSupplyingOneVariableIsRefused(t *testing.T) {
 	names := []string{"supplies_root_one", "supplies_root_two"}
 	for _, name := range names {
-		project.DefaultSpellRegistry().RegisterSpell(spells.NewSpell(name,
-			spells.WithSuppliedEnv(map[string]spells.Command{"TOOL_ROOT": {Bin: "true"}})))
+		project.DefaultSpellRegistry().RegisterSpell(spell.New(name,
+			spell.WithSuppliedEnv(map[string]spell.Command{"TOOL_ROOT": {Bin: "true"}})))
 		t.Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell(name) })
 	}
 	r := NewWorkspaceRegistry()

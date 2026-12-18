@@ -16,10 +16,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/egladman/magus/libs/apiversion"
 	"github.com/egladman/magus/libs/codec"
 	"github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
+	"github.com/egladman/magus/libs/reagent/object"
 	"github.com/egladman/magus/libs/safetyscissors/internal/apigroup"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -29,7 +29,7 @@ import (
 // interpret, so an old binary reading a newer store shows less instead of refusing. An
 // older record is counted in [Fold.Legacy] and never read; one stamped with
 // [retiredGroup] refuses the store as a [*RetiredGroupError].
-const APIVersion apiversion.APIVersion = apigroup.Session
+const APIVersion object.APIVersion = apigroup.Session
 
 // olderVersion reports whether line is a record stamped older than APIVersion, an
 // integer from an older writer included, but for preFoldVersion.
@@ -40,7 +40,7 @@ func olderVersion(line []byte) bool {
 	if json.Unmarshal(line, &stamp) != nil || stamp.V == nil || string(stamp.V) == preFoldVersion {
 		return false
 	}
-	var v apiversion.APIVersion
+	var v object.APIVersion
 	return json.Unmarshal(stamp.V, &v) != nil || v.Compare(APIVersion) < 0
 }
 
@@ -74,18 +74,20 @@ const (
 const (
 	OutcomePass = "pass"
 	OutcomeFail = "fail"
+	// OutcomeCancelled is a target a signal stopped; it is neither green nor a failure of the code.
+	OutcomeCancelled = "cancelled"
 )
 
 // Record is one fact, and one JSONL line. Payload stays raw so a reader can pass through
 // a record it does not understand; decoding it eagerly would turn an unknown kind into a
 // parse error.
 type Record struct {
-	V          apiversion.APIVersion `json:"v"`
-	Invocation string                `json:"invocation"`
-	Seq        uint64                `json:"seq"` // monotonic within an invocation, from 1
-	Kind       string                `json:"kind"`
-	Ts         int64                 `json:"ts"` // unix milliseconds
-	Payload    json.RawMessage       `json:"payload,omitzero"`
+	V          object.APIVersion `json:"v"`
+	Invocation string            `json:"invocation"`
+	Seq        uint64            `json:"seq"` // monotonic within an invocation, from 1
+	Kind       string            `json:"kind"`
+	Ts         int64             `json:"ts"` // unix milliseconds
+	Payload    json.RawMessage   `json:"payload,omitzero"`
 }
 
 // InvocationStart is the payload of the first fact an invocation writes: who is running,
@@ -437,9 +439,9 @@ func (e *StoreError) Unwrap() error { return e.Err }
 const retiredGroup = "magus.sessions"
 
 // retiredStamp is line's version when its group is [retiredGroup], and empty otherwise.
-func retiredStamp(line []byte) apiversion.APIVersion {
+func retiredStamp(line []byte) object.APIVersion {
 	var stamp struct {
-		V apiversion.APIVersion `json:"v"`
+		V object.APIVersion `json:"v"`
 	}
 	if json.Unmarshal(line, &stamp) != nil || stamp.V.Group() != retiredGroup {
 		return ""
@@ -453,7 +455,7 @@ func retiredStamp(line []byte) apiversion.APIVersion {
 type RetiredGroupError struct {
 	// Path is the invocation file holding the record.
 	Path    string
-	Version apiversion.APIVersion
+	Version object.APIVersion
 }
 
 func (e *RetiredGroupError) Error() string {
@@ -563,7 +565,7 @@ type fileRead struct {
 	// and lines stamped with [retiredGroup].
 	legacy int
 	// retired is the first [retiredGroup] stamp, empty when no line carries one.
-	retired apiversion.APIVersion
+	retired object.APIVersion
 	// vanished says the file was not there at all.
 	vanished bool
 	// err is the open or read failure that ended the file early, nil when read to the end.
@@ -582,7 +584,7 @@ func (r fileRead) refusal(path string) error {
 
 // readFile is [decodeFile]'s result as pruning reads it, without the failure that ended
 // the file: a file it cannot read dates nothing, so pruning keeps it.
-func readFile(path string) (records []Record, skipped, legacy int, retired apiversion.APIVersion, vanished bool) {
+func readFile(path string) (records []Record, skipped, legacy int, retired object.APIVersion, vanished bool) {
 	r := decodeFile(path)
 	return r.records, r.skipped, r.legacy, r.retired, r.vanished
 }

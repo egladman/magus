@@ -518,13 +518,27 @@ func (s *ResolveSuite) TestDigestIsStableAcrossSiteOrder() {
 
 func (s *ResolveSuite) TestDigestNamesEachFileBeforeAndAfter() {
 	root := s.tree(map[string]string{"a.go": "one\n"})
+	info, err := os.Stat(filepath.Join(root, "a.go"))
+	s.Require().NoError(err)
 
 	p := Resolve(root, Request{Sites: []Site{site("a.go", 1, 1, "one", "two")}, Creates: []Creation{{Path: "b.go", Content: "new\n"}}})
 
 	h := sha256.New()
-	fmt.Fprintf(h, "a.go\x00%s\x00%s\n", digest([]byte("one\n")), digest([]byte("two\n")))
-	fmt.Fprintf(h, "b.go\x00\x00%s\n", digest([]byte("new\n")))
+	fmt.Fprintf(h, "a.go\x00%s\x00%s\n%o\n", digest([]byte("one\n")), digest([]byte("two\n")), info.Mode().Perm())
+	fmt.Fprintf(h, "b.go\x00\x00%s\n%o\n", digest([]byte("new\n")), createdMode)
 	s.Equal("sha256:"+hex.EncodeToString(h.Sum(nil)), p.Digest())
+}
+
+func (s *ResolveSuite) TestApplyRefusesAFileWhosePermissionsChanged() {
+	root := s.tree(map[string]string{"a.go": "one\n"})
+	p := Resolve(root, sites(site("a.go", 1, 1, "one", "two")))
+	s.Require().Empty(p.Refused())
+	s.Require().NoError(os.Chmod(filepath.Join(root, "a.go"), 0o600))
+
+	err := p.Apply()
+
+	s.ErrorContains(err, "permissions changed since planning")
+	s.Equal("one\n", readFile(s.T(), root, "a.go"))
 }
 
 func (s *ResolveSuite) TestDigestChangesWithTheAfterBytes() {

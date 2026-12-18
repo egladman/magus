@@ -1,6 +1,6 @@
 ---
 title: markdown spell
-generated_from: spells/markdown/spell.buzz
+generated_from: libs/spell/markdown/spell.buzz
 description: "Markdown docs spell: markdownlint and dprint for linting and formatting prose."
 tags: [markdown, spell, docs, lint, tools]
 ---
@@ -9,7 +9,7 @@ tags: [markdown, spell, docs, lint, tools]
 
 The `markdown` spell declares the Markdown language (`.md` and `.markdown`, with the HTML comment) and lints and formats it. `markdownlint` enforces style, and `dprint` checks formatting; the `rw` charm turns the check into an in-place rewrite. Markdown has no identifier or string literal, so the spell declares no encodings and a template for a `.md` file uses `raw` and `block`.
 
-**Runtime name:** `markdown` (source `spells/markdown/`)
+**Runtime name:** `markdown` (source `libs/spell/markdown/`)
 
 **Version probe:** none
 

@@ -42,6 +42,21 @@ type EditJudge struct {
 }
 
 type editJudgeKey struct{}
+type moveSourceKey struct{}
+
+// WithMoveSource returns ctx marking the write it grades as the destination of a
+// byte-identical move from the absolute path source. The judge then holds the
+// destination only to comments its source did not carry.
+func WithMoveSource(ctx context.Context, source string) context.Context {
+	return context.WithValue(ctx, moveSourceKey{}, source)
+}
+
+// MoveSourceFromContext is the source WithMoveSource put on ctx.
+func MoveSourceFromContext(ctx context.Context) (string, bool) {
+	source, ok := ctx.Value(moveSourceKey{}).(string)
+	return source, ok && source != ""
+}
+
 type namespaceEditKey struct{}
 
 // gradedPath is path as the edit judge is handed it, every symlink resolved. A rename,

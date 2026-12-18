@@ -1,0 +1,135 @@
+namespace forecast;
+
+import "http";
+import "os";
+import "result";
+import "serialize";
+import "std";
+import "time";
+
+final TIMESTAMP = "2006-01-02T15:04:05Z";
+final WEEK_MS = 604800000.0;
+final MAX_RUNS = 8;
+
+// Budget three runner hours per partition behind the front. The upper
+// quartile resists a single slow runner. Failures halve the extra slots,
+// and at one in four failures the front runs alone.
+fun choose(limit: int, seconds: mut [int], failures: int, runs: int) > result\Result::<int> {
+    final n = seconds.len();
+    if (n < 4 or runs < 2) {
+        return result\fail::<int>("queue forecast needs four recent validations across two runs, found {n} across {runs}");
+    }
+    final sorted = seconds.sort(fun (a: int, b: int) > bool => a < b);
+    final cost = sorted[(3 * n - 1) / 4];
+    var extra = (180 * 60) / cost;
+    if (extra >= limit) {
+        extra = limit - 1;
+    }
+    if (4 * failures >= n) {
+        extra = 0;
+    } else if (failures > 0) {
+        extra = extra / 2;
+    }
+    std\print("queue forecast chose depth {1 + extra} of {limit} from {n} validation jobs in {runs} runs, p75 {cost}s, {failures} job failures");
+    return result\ok::<int>(1 + extra);
+}
+
+// Only Actions metadata for completed main Queue runs enters this estimate.
+// A validation can deliver a red verdict successfully. Job failures measure
+// runner reliability, and no job conclusion is proof that a change passed.
+export fun estimate(limit: int, repo: str, now: double, get: fun (path: str) > result\Result::<str>) > result\Result::<int> {
+    if (limit < 1) {
+        return result\fail::<int>("queue forecast needs a positive depth limit");
+    }
+    final listing = get("workflows/queue.yaml/runs?branch=main&status=completed&exclude_pull_requests=true&per_page=50");
+    if (listing.error -> err) {
+        return result\fail::<int>(err.message);
+    }
+    try {
+        final runs = serialize\jsonDecode(listing.value!).q("workflow_runs").list();
+        if (runs == null) {
+            return result\fail::<int>("queue forecast received no workflow_runs list");
+        }
+        final seconds = mut [<int>];
+        var fetched = 0;
+        var sampled = 0;
+        var failures = 0;
+        foreach (run in runs!) {
+            if (fetched >= MAX_RUNS) {
+                break;
+            }
+            final event = run.q("event").stringValue();
+            final outcome = run.q("conclusion").stringValue();
+            if (run.q("status").stringValue() != "completed" or (outcome != "success" and outcome != "failure")
+                or (event != "push" and event != "workflow_dispatch") or run.q("head_branch").stringValue() != "main"
+                or run.q("head_repository").q("full_name").stringValue() != repo) {
+                continue;
+            }
+            final updated = time\parse(TIMESTAMP, value: run.q("updated_at").stringValue());
+            if (updated < now - WEEK_MS or updated > now) {
+                continue;
+            }
+            final id = run.q("id").integerValue();
+            if (id <= 0) {
+                return result\fail::<int>("queue forecast received an invalid run id");
+            }
+            final page = get("runs/{id}/jobs?filter=latest&per_page=100");
+            if (page.error -> err) {
+                return result\fail::<int>(err.message);
+            }
+            fetched += 1;
+            final doc = serialize\jsonDecode(page.value!);
+            final jobs = doc.q("jobs").list();
+            if (jobs == null or doc.q("total_count").integerValue() != jobs!.len()) {
+                return result\fail::<int>("queue forecast received an incomplete jobs list for run {id}");
+            }
+            final before = seconds.len();
+            foreach (job in jobs!) {
+                final conclusion = job.q("conclusion").stringValue();
+                if (!job.q("name").stringValue().startsWith("queue validate (") or job.q("status").stringValue() != "completed"
+                    or (conclusion != "success" and conclusion != "failure" and conclusion != "timed_out")) {
+                    continue;
+                }
+                final start = time\parse(TIMESTAMP, value: job.q("started_at").stringValue());
+                final end = time\parse(TIMESTAMP, value: job.q("completed_at").stringValue());
+                if (start < now - WEEK_MS or end > now or end - start < 1000.0) {
+                    continue;
+                }
+                seconds.append(std\toInt((end - start) / 1000.0));
+                if (conclusion != "success") {
+                    failures += 1;
+                }
+            }
+            if (seconds.len() > before) {
+                sampled += 1;
+            }
+        }
+        return choose(limit, seconds: seconds, failures: failures, runs: sampled);
+    } catch (err: any) {
+        return result\caught::<int>(err, doing: "queue forecast reading Actions history");
+    }
+}
+
+// Forecasting is optional. Bound the delay to one listing and at most
+// eight job pages with a short timeout and no polling or retries.
+export fun depth(limit: int) > result\Result::<int> {
+    final repo = os\env("GITHUB_REPOSITORY") ?? "";
+    final api = os\env("GITHUB_API_URL") ?? "";
+    final token = os\env("GITHUB_TOKEN") ?? "";
+    if (repo == "" or api == "" or token == "") {
+        return result\fail::<int>("queue forecast needs GITHUB_REPOSITORY, GITHUB_API_URL and GITHUB_TOKEN");
+    }
+    final headers = {"Authorization": "Bearer {token}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"};
+    final read = fun (path: str) > result\Result::<str> {
+        try {
+            final response = http\get("{api}/repos/{repo}/actions/{path}", headers: headers, opts: http\Options{ timeoutSeconds = 4.0 });
+            if (response.status != 200) {
+                return result\fail::<str>("queue forecast GET {path} returned HTTP {response.status}");
+            }
+            return result\ok::<str>(response.body);
+        } catch (err: any) {
+            return result\caught::<str>(err, doing: "queue forecast GET {path}");
+        }
+    };
+    return estimate(limit, repo: repo, now: os\time(), get: read);
+}

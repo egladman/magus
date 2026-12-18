@@ -111,7 +111,7 @@ hosts; `magus describe harness` then covers every wired provider:
 
 ```buzz
 import "magus";
-import "ghcr.io/egladman/magus/spells/harness/cursor";
+import "ghcr.io/egladman/magus/spells/cursor/harness" as cursor;
 magus\harness.provider(cursor);
 ```
 
@@ -131,7 +131,7 @@ verify.
 
 To adapt that Buzz harness without modifying Magus source: copy the spell into
 the workspace, change only the import path (for example
-`import "harness/cursor" as cursor`), edit the workspace Buzz, then describe, merge,
+`import "cursor/harness" as cursor`), edit the workspace Buzz, then describe, merge,
 and verify again. Details:
 [Adapting a Buzz harness](../../../reference/skills/magus-workspace-rules.md) and
 [Recurring guard friction](guard.md#recurring-guard-friction).

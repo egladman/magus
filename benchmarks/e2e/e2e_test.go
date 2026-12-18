@@ -10,9 +10,9 @@ import (
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/libs/clikit/output"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -110,9 +110,9 @@ func TestRunToolchainChangeRebuilds(t *testing.T) {
 	versionFile := filepath.Join(projDir, "VERSION")
 	require.NoError(t, os.WriteFile(versionFile, []byte("v1"), 0o644))
 
-	fake := spells.NewSpell(
+	fake := spell.New(
 		"faketool",
-		spells.WithInvoker(func(_ context.Context, req spells.InvokeRequest) (any, error) {
+		spell.WithInvoker(func(_ context.Context, req spell.InvokeRequest) (any, error) {
 			// Outside the project, so it is no undeclared write (MGS4011).
 			f, err := os.OpenFile(filepath.Join(req.Dir, "..", "count"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 			if err != nil {
@@ -122,8 +122,8 @@ func TestRunToolchainChangeRebuilds(t *testing.T) {
 			_, err = f.WriteString("x")
 			return nil, err
 		}),
-		spells.WithTools(map[string]spells.Tool{"tool": {Probe: spells.Command{Bin: "tool", Args: []string{"--version"}}}}),
-		spells.WithVersionProber(func(_ context.Context, _ spells.Command, dir string) (string, error) {
+		spell.WithTools(map[string]spell.Tool{"tool": {Probe: spell.Command{Bin: "tool", Args: []string{"--version"}}}}),
+		spell.WithVersionProber(func(_ context.Context, _ spell.Command, dir string) (string, error) {
 			return readFile(t, filepath.Join(dir, "VERSION")), nil
 		}),
 	)

@@ -952,6 +952,18 @@ export fun generate(h: Host, dir: str) > result\Result::<str> {
     }
 }
 
+// unprobedLines are the lines of a build's output that say a hook could not be probed. The
+// install reports one without failing, so the bootstrap says it and goes on.
+export fun unprobedLines(output: str) > [str] {
+    final found = mut [<str>];
+    foreach (line in lines(output)) {
+        if (line.startsWith("unprobed ")) {
+            found.append(line);
+        }
+    }
+    return found;
+}
+
 // compile generates, then builds in dir, and returns the porcelain the generators left.
 // It never commits what they rewrote.
 export fun compile(h: Host, dir: str) > result\Result::<str> {
@@ -966,6 +978,9 @@ export fun compile(h: Host, dir: str) > result\Result::<str> {
             final paths = regeneratedPaths(porcelain);
             final rewrote = if (paths.len() > 0) paths.join(", ") else "nothing";
             return result\fail::<str>("bootstrap-checkout: the bootstrap generators rewrote {rewrote}, and the build failed: exit {built.code}:\n{built.stderr}{built.stdout}");
+        }
+        foreach (line in unprobedLines(built.stdout + "\n" + built.stderr)) {
+            h.say(line);
         }
         return result\ok::<str>(porcelain);
     } catch (err: any) {
@@ -1153,7 +1168,7 @@ test "the generators are the source's //go:generate lines, with the json experim
 test "the generators run before the build, and the build's result names what they rewrote" {
     final calls = mut [<str>];
     final h = stubHost({
-        "git status --porcelain": Ran{ stdout = " M internal/interp/bindings/gen/boundary_objects.go\n" },
+        "git status --porcelain": Ran{ stdout = " M internal/interp/bindings/gen/bridge/boundary_objects.go\n" },
     }, stamps: {"/c/cmd/magus-utils/boundary_types.go": DIRECTIVES}, calls: calls);
     final rewrote = compile(h, dir: "/c").value!;
     assert\equal(calls, want: [
@@ -1163,20 +1178,31 @@ test "the generators run before the build, and the build's result names what the
         BUILD_LINE,
     ], message: "order");
     final why = regeneratedRefusal("/c", porcelain: rewrote);
-    assert\equal(why.indexOf("git -C /c add internal/interp/bindings/gen/boundary_objects.go") != null, want: true, message: why);
+    assert\equal(why.indexOf("git -C /c add internal/interp/bindings/gen/bridge/boundary_objects.go") != null, want: true, message: why);
+}
+
+test "an unprobed hook in the build's output is said and the bootstrap goes on" {
+    final said = mut [<str>];
+    final h = stubHostSaying({
+        "git status --porcelain": Ran{},
+        BUILD_LINE: Ran{ stdout = "built\nunprobed claude-code: not failing the build (the wired command did not finish within 10s); probe again with `magus agent harness verify --id claude-code`\n" },
+    }, stamps: {"/c/cmd/magus-utils/boundary_types.go": DIRECTIVES}, calls: mut [<str>], said: said);
+    final compiled = compile(h, dir: "/c");
+    assert\equal(compiled.error == null, want: true, message: "an unprobed hook does not fail the build");
+    assert\equal(said, want: ["unprobed claude-code: not failing the build (the wired command did not finish within 10s); probe again with `magus agent harness verify --id claude-code`"], message: "said");
 }
 
 test "the generators of every source run from that source's directory, in order" {
     final calls = mut [<str>];
     final h = stubHost({}, stamps: {
         "/c/cmd/magus-utils/boundary_types.go": DIRECTIVES,
-        "/c/cmd/magus/main.go": "package main\n\n//go:generate go run ../magus-utils cliflags -out gen/cli_flags.go\n",
+        "/c/cmd/magus/main.go": "package main\n\n//go:generate go run ../magus-utils cliflags -out gen/flags/cli_flags.go\n",
     }, calls: calls);
     _ = compile(h, dir: "/c");
     assert\equal(calls, want: [
         "exec /c/cmd/magus-utils: GOEXPERIMENT=jsonv2 go run . boundarylist -out a.go -pkg bindgen",
         "exec /c/cmd/magus-utils: GOEXPERIMENT=jsonv2 go run . boundaryobjects -out b.go -pkg bindgen",
-        "exec /c/cmd/magus: GOEXPERIMENT=jsonv2 go run ../magus-utils cliflags -out gen/cli_flags.go",
+        "exec /c/cmd/magus: GOEXPERIMENT=jsonv2 go run ../magus-utils cliflags -out gen/flags/cli_flags.go",
         "git status --porcelain",
         BUILD_LINE,
     ], message: "order");
@@ -1195,10 +1221,10 @@ test "a failed generator names the directory it ran in and nothing builds" {
 test "a build that fails after the generators reports the compiler and the rewritten paths" {
     final h = stubHost({
         BUILD_LINE: Ran{ code = 2, stderr = "undefined: Other" },
-        "git status --porcelain": Ran{ stdout = " M internal/interp/bindings/gen/boundary_list.go\n" },
+        "git status --porcelain": Ran{ stdout = " M internal/interp/bindings/gen/bridge/boundary_list.go\n" },
     }, stamps: {"/c/cmd/magus-utils/boundary_types.go": DIRECTIVES}, calls: mut [<str>]);
     final why = compile(h, dir: "/c").error!.message;
-    assert\equal(why, want: "bootstrap-checkout: the bootstrap generators rewrote internal/interp/bindings/gen/boundary_list.go, and the build failed: exit 2:\nundefined: Other", message: why);
+    assert\equal(why, want: "bootstrap-checkout: the bootstrap generators rewrote internal/interp/bindings/gen/bridge/boundary_list.go, and the build failed: exit 2:\nundefined: Other", message: why);
 }
 
 test "a bootstrap whose generators rewrite a contract file builds a binary embedding the rewritten contract" {

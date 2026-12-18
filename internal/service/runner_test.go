@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -27,9 +27,9 @@ func TestExecRunnerReadyThenStop(t *testing.T) {
 	if !hasBin("sleep") || !hasBin("true") {
 		t.Skip("needs sleep and true")
 	}
-	h, err := ExecRunner{}.Start(context.Background(), spells.Service{
-		Command:   spells.Command{Bin: "sleep", Args: []string{"60"}},
-		Readiness: spells.Command{Bin: "true"}, // exits 0 immediately: ready at once
+	h, err := ExecRunner{}.Start(context.Background(), spell.Service{
+		Command:   spell.Command{Bin: "sleep", Args: []string{"60"}},
+		Readiness: spell.Command{Bin: "true"}, // exits 0 immediately: ready at once
 	})
 	require.NoError(t, err)
 	eh := h.(*execHandle)
@@ -58,9 +58,9 @@ func TestExecRunnerReadinessFailureCleansUp(t *testing.T) {
 	// a short context so the test stays fast.
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
-	_, err := ExecRunner{}.Start(ctx, spells.Service{
-		Command:   spells.Command{Bin: "sleep", Args: []string{"60"}},
-		Readiness: spells.Command{Bin: "false"}, // never exits 0
+	_, err := ExecRunner{}.Start(ctx, spell.Service{
+		Command:   spell.Command{Bin: "sleep", Args: []string{"60"}},
+		Readiness: spell.Command{Bin: "false"}, // never exits 0
 	})
 	assert.Error(t, err)
 }
@@ -76,7 +76,7 @@ func TestExecRunnerWaitReadyProbeHangTimesOut(t *testing.T) {
 	r := ExecRunner{ReadyTimeout: 150 * time.Millisecond, ReadyInterval: 20 * time.Millisecond}
 	done := make(chan error, 1)
 	go func() {
-		done <- r.waitReady(context.Background(), spells.Command{Bin: "sleep", Args: []string{"60"}})
+		done <- r.waitReady(context.Background(), spell.Command{Bin: "sleep", Args: []string{"60"}})
 	}()
 	select {
 	case err := <-done:
@@ -100,7 +100,7 @@ func TestExecRunnerWaitReadyRespectsCtxCancel(t *testing.T) {
 	}()
 	done := make(chan error, 1)
 	go func() {
-		done <- r.waitReady(ctx, spells.Command{Bin: "sleep", Args: []string{"60"}})
+		done <- r.waitReady(ctx, spell.Command{Bin: "sleep", Args: []string{"60"}})
 	}()
 	select {
 	case err := <-done:
@@ -115,9 +115,9 @@ func TestExecRunnerUsesStopCommand(t *testing.T) {
 		t.Skip("needs sleep")
 	}
 	runner := ExecRunner{StopGrace: 100 * time.Millisecond}
-	h, err := runner.Start(context.Background(), spells.Service{
-		Command: spells.Command{Bin: "sleep", Args: []string{"60"}},
-		Stop:    spells.Command{Bin: "true"}, // stand-in graceful stop; process then killed on grace
+	h, err := runner.Start(context.Background(), spell.Service{
+		Command: spell.Command{Bin: "sleep", Args: []string{"60"}},
+		Stop:    spell.Command{Bin: "true"}, // stand-in graceful stop; process then killed on grace
 	})
 	require.NoError(t, err)
 	done := make(chan struct{})
@@ -131,15 +131,15 @@ func TestExecRunnerUsesStopCommand(t *testing.T) {
 
 // machineService is a start service over a marker file: "up" means the file exists.
 // start and stop each append a line to a log, so a test reads which ran.
-func machineService(t *testing.T, marker, log string) spells.Service {
+func machineService(t *testing.T, marker, log string) spell.Service {
 	t.Helper()
 	if !hasBin("sh") {
 		t.Skip("needs sh")
 	}
-	return spells.Service{
-		Start:     spells.Command{Bin: "sh", Args: []string{"-c", fmt.Sprintf("touch %s; echo start >> %s", marker, log)}},
-		Readiness: spells.Command{Bin: "test", Args: []string{"-e", marker}},
-		Stop:      spells.Command{Bin: "sh", Args: []string{"-c", fmt.Sprintf("rm -f %s; echo stop >> %s", marker, log)}},
+	return spell.Service{
+		Start:     spell.Command{Bin: "sh", Args: []string{"-c", fmt.Sprintf("touch %s; echo start >> %s", marker, log)}},
+		Readiness: spell.Command{Bin: "test", Args: []string{"-e", marker}},
+		Stop:      spell.Command{Bin: "sh", Args: []string{"-c", fmt.Sprintf("rm -f %s; echo stop >> %s", marker, log)}},
 		Idle:      "10ms",
 	}
 }
@@ -201,7 +201,7 @@ func TestStartServiceFailedStartOfARunningServiceIsAdopted(t *testing.T) {
 	dir := t.TempDir()
 	marker, log := filepath.Join(dir, "up"), filepath.Join(dir, "log")
 	s := machineService(t, marker, log)
-	s.Start = spells.Command{Bin: "sh", Args: []string{"-c", fmt.Sprintf("touch %s; exit 125", marker)}}
+	s.Start = spell.Command{Bin: "sh", Args: []string{"-c", fmt.Sprintf("touch %s; exit 125", marker)}}
 	h, err := ExecRunner{ReadyInterval: 10 * time.Millisecond}.Start(context.Background(), s)
 	require.NoError(t, err)
 	assert.Equal(t, Adopted, h)
@@ -209,8 +209,8 @@ func TestStartServiceFailedStartOfARunningServiceIsAdopted(t *testing.T) {
 
 func TestStartServiceFailedStartNamesWhyTheProbeStillFails(t *testing.T) {
 	s := machineService(t, filepath.Join(t.TempDir(), "up"), filepath.Join(t.TempDir(), "log"))
-	s.Start = spells.Command{Bin: "sh", Args: []string{"-c", "exit 125"}}
-	s.Readiness = spells.Command{Bin: "sh", Args: []string{"-c", "echo cannot connect to the socket >&2; exit 1"}}
+	s.Start = spell.Command{Bin: "sh", Args: []string{"-c", "exit 125"}}
+	s.Readiness = spell.Command{Bin: "sh", Args: []string{"-c", "echo cannot connect to the socket >&2; exit 1"}}
 	_, err := ExecRunner{ReadyInterval: 10 * time.Millisecond}.Start(context.Background(), s)
 	require.ErrorContains(t, err, `service: start "sh"`)
 	require.ErrorContains(t, err, `readiness "sh" still fails: cannot connect to the socket`)
@@ -223,7 +223,7 @@ func TestStartServiceFailingStartIsAnError(t *testing.T) {
 		t.Skip("needs false")
 	}
 	s := machineService(t, filepath.Join(t.TempDir(), "up"), filepath.Join(t.TempDir(), "log"))
-	s.Start = spells.Command{Bin: "false"}
+	s.Start = spell.Command{Bin: "false"}
 	_, err := ExecRunner{ReadyInterval: 10 * time.Millisecond}.Start(context.Background(), s)
 	require.ErrorContains(t, err, `service: start "false"`)
 }

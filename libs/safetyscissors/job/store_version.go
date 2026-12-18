@@ -6,16 +6,16 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egladman/magus/libs/apiversion"
 	"github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
+	"github.com/egladman/magus/libs/reagent/object"
 )
 
 // Migrate converts the store file at path from the store version found (its header's
 // api_version, "" for a file without a header) to the version given to
 // [WithMigrations], and refuses a file at a newer one. lines are the file as read. It
 // runs under the store's lock, and the store reads the file again after.
-type Migrate func(ctx context.Context, path string, found apiversion.APIVersion, lines []codeclines.Entry) error
+type Migrate func(ctx context.Context, path string, found object.APIVersion, lines []codeclines.Entry) error
 
 // A headerless ledger predates migrations.
 func (s *Store) current(ledger jobLedger) bool {
@@ -32,12 +32,12 @@ func (s *Store) refuseVersion(f Rows) error {
 	if f.APIVersion.Group() == s.version.Group() && f.APIVersion.Compare(s.version) > 0 {
 		return s.wrap(&NewerWriterError{Path: s.path, Found: f.APIVersion, Known: s.version})
 	}
-	return s.refuseRecord(s.listType(), f.TypeMeta, 1)
+	return s.refuseRecord(s.listType(), f.Header, 1)
 }
 
 // listType is the type of the header s writes.
-func (s *Store) listType() apiversion.TypeMeta {
-	return apiversion.TypeMeta{APIVersion: s.version, Kind: jobListType().Kind}
+func (s *Store) listType() object.Header {
+	return object.Header{APIVersion: s.version, Kind: jobListType().Kind}
 }
 
 // NewerWriterError is a store file a newer writer stamped: a store version past this
@@ -47,7 +47,7 @@ type NewerWriterError struct {
 	Path string
 	// Found and Known are the file's store version and this build's, both empty for a
 	// feature refusal.
-	Found, Known apiversion.APIVersion
+	Found, Known object.APIVersion
 	// Lacks are the features the file requires that this build does not implement.
 	Lacks []string
 }
@@ -87,7 +87,7 @@ func retiredNames() map[string]string {
 // refuseRetired is a [*RetiredNameError] for the first spec member in specUnknown or
 // feature in requires that [retiredNames] lists, nil when none. record is the row's id,
 // "" for the header.
-func refuseRetired(record string, specUnknown map[string]json.RawMessage, requires []apiversion.Feature) error {
+func refuseRetired(record string, specUnknown map[string]json.RawMessage, requires []object.Feature) error {
 	renamed := retiredNames()
 	for member := range specUnknown {
 		if now, ok := renamed["spec."+member]; ok {
@@ -110,7 +110,7 @@ type NewerRecordsError struct {
 	// Lacks are the features a row requires that this build does not implement.
 	Lacks []string
 	// Want and Got are an attempt line's type, set when the refusal is of one.
-	Want, Got apiversion.TypeMeta
+	Want, Got object.Header
 }
 
 func (e *NewerRecordsError) Error() string {
@@ -125,8 +125,8 @@ func (e *NewerRecordsError) Error() string {
 type RecordVersionError struct {
 	Path string
 	Line int
-	Want apiversion.APIVersion
-	Got  apiversion.APIVersion
+	Want object.APIVersion
+	Got  object.APIVersion
 }
 
 func (e *RecordVersionError) Error() string {
@@ -150,11 +150,11 @@ func (e *LegacyDocumentError) Error() string {
 func (e *LegacyDocumentError) Unwrap() error { return e.Err }
 
 // refuseRecord refuses the record at line, got where this build reads only want.
-func (s *Store) refuseRecord(want, got apiversion.TypeMeta, line int) error {
+func (s *Store) refuseRecord(want, got object.Header, line int) error {
 	if got.APIVersion != want.APIVersion {
 		return s.wrap(&RecordVersionError{Path: s.path, Line: line, Want: want.APIVersion, Got: got.APIVersion})
 	}
-	return s.wrap(&codeclines.EntryError{Path: s.path, Line: line, Err: &apiversion.RefusedError{Want: want, Got: got}})
+	return s.wrap(&codeclines.EntryError{Path: s.path, Line: line, Err: &object.RefusedError{Want: want, Got: got}})
 }
 
 // quoteAll is names each quoted, joined by commas.

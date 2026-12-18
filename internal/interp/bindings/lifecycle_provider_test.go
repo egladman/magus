@@ -9,15 +9,15 @@ import (
 
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 )
 
 // withLifecycleSpell registers a stand-in provider whose list_lifecycles runs body, and
 // returns its name. body sees the op's target and req.
 func withLifecycleSpell(t *testing.T, body string) string {
 	t.Helper()
-	return register.Spell(t, "fake-lifecycle", spells.WithFuncSource(fmt.Sprintf(`import "magus/spell";
+	return register.Spell(t, "fake-lifecycle", spell.WithFuncSource(fmt.Sprintf(`import "magus/spell";
 export fun list_lifecycles(target: Target, req: LifecycleQuery) > any !> any {
 %s
 }`, body)))
@@ -52,9 +52,9 @@ func TestRunLifecycleProviderDecodesTheAnswer(t *testing.T) {
 
 	got, err := runLifecycleProvider(t.Context(), name, "/ws", []string{"go", "nodejs"})
 	require.NoError(t, err)
-	assert.Equal(t, []spells.Lifecycle{{
+	assert.Equal(t, []spell.Lifecycle{{
 		Key: "go", Source: "https://endoflife.date/api/v1/products/go", AsOf: "2026-09-24T07:44:41+00:00",
-		Cycles: []spells.ReleaseCycle{
+		Cycles: []spell.ReleaseCycle{
 			{Cycle: "1.25", Released: "2025-08-12", EOL: "2026-08-19", Latest: "1.25.14"},
 			{Cycle: "1.27", Released: "2026-08-19", Latest: "1.27.1"},
 		},

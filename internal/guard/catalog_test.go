@@ -23,8 +23,8 @@ import (
 	"github.com/egladman/magus/libs/clikit/command"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -726,10 +726,10 @@ func (s *remedyContractSuite) TestProcessSignal() {
 func (s *remedyContractSuite) TestRawTool() {
 	s.contract(denyRuleRawTool, func(t *testing.T, _ location) (Request, string) {
 		spellName := register.Spell(t, "guard-remedy-test",
-			spells.WithTargets("check"),
-			spells.WithCommandRenderer(func(target string, _ []string) (string, []string, bool, error) {
-				return "remedy-tool", []string{"check"}, target == "check", nil
-			}),
+			spell.WithTargets("check"),
+			spell.Options{Operations: map[string]spell.Op{
+				"check": {Command: spell.Command{Bin: "remedy-tool", Args: []string{"check"}}},
+			}},
 		)
 		return Request{Input: "remedy-tool check"}, fmt.Sprintf("magus run %s::check", spellName)
 	})
@@ -805,7 +805,7 @@ func (s *remedyContractSuite) TestWorktreeRemove() {
 			row.ID = "remedy-wait"
 			seedRemedyJob(t, at, row)
 			storeTries(t, at, filedTry(row.ID))
-			return Request{Input: "git worktree remove " + wt, Dir: r.main}, hint.JobWait.With("remedy-wait")
+			return Request{Input: "git worktree remove " + wt, Dir: r.main}, hint.JobReap.With("remedy-wait")
 		},
 	)
 }

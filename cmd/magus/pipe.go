@@ -4,7 +4,7 @@ import (
 	"context"
 	"flag"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/pipe"
@@ -85,15 +85,15 @@ func buzzScriptStage(args []string) bool {
 	if len(own) > 0 && own[0] == "lsp" {
 		return false
 	}
-	for _, mode := range []string{flaggen.FlagBuzzT, "test", flaggen.FlagBuzzCheck} {
+	for _, mode := range []string{flags.FlagBuzzT, "test", flags.FlagBuzzCheck} {
 		if hasModeFlag(own, mode) {
 			return false
 		}
 	}
-	if hasModeFlag(own, flaggen.FlagBuzzE) {
+	if hasModeFlag(own, flags.FlagBuzzE) {
 		return true
 	}
-	file, _, ok := splitTargetFromArgs(own, func(fs *flag.FlagSet) { flaggen.BindBuzz(fs) })
+	file, _, ok := splitTargetFromArgs(own, func(fs *flag.FlagSet) { flags.BindBuzz(fs) })
 	return ok && file != "-"
 }
 

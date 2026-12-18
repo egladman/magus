@@ -29,7 +29,7 @@ import (
 func TestDryCheckParityWithEngine(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join("..", "..", "docs", "tour", "*.buzz"))
 	require.NoError(t, err)
-	err = filepath.WalkDir(filepath.Join("..", "..", "spells", "examples"), func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(filepath.Join("..", "..", "libs", "spell", "examples"), func(path string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".buzz") {
 			files = append(files, path)
 		}
@@ -73,7 +73,8 @@ func TestDryCheckParityWithEngine(t *testing.T) {
 // removing a binding without mirroring it here fails this test instead of silently
 // breaking the playground.
 func TestMagusAPIMatchesBindings(t *testing.T) {
-	realTop := bindings.MagusModuleKeys()
+	realTop, err := bindings.MagusModuleKeys()
+	require.NoError(t, err)
 	require.NotEmpty(t, realTop, "bindings.MagusModuleKeys returned no members")
 
 	m := buildMagus(buzz.NewSession(context.Background(), buzz.WithEmbedded()), newTracer())

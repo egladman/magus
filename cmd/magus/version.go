@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/buildinfo"
 	"github.com/egladman/magus/internal/contract"
 	"github.com/egladman/magus/internal/proc"
@@ -35,11 +35,11 @@ var (
 const serverProbeTimeout = 500 * time.Millisecond
 
 func runVersion(ctx context.Context, args []string) error {
-	var vf *flaggen.VersionFlags
+	var vf *flags.VersionFlags
 	// version is dispatched straight from main, so without commandParse the global
 	// display flags are never bound and -o is silently inert in either position.
 	if _, err := commandParse("version", args, func(fs *flag.FlagSet) {
-		vf = flaggen.BindVersion(fs)
+		vf = flags.BindVersion(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "Usage: magus version [flags]")
 			fmt.Fprintln(os.Stderr, "")

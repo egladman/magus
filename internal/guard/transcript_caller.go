@@ -13,7 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -47,7 +47,7 @@ func transcriptCaller(who hookAttribution, usage *types.ContextWindow) (types.Ag
 		DefaultHome string `yaml:"default_home"`
 		Store       string `yaml:"store"`
 	}
-	declaration, err := fs.ReadFile(spells.Shipped(), path.Join("harness", who.Host, "transcript.yaml"))
+	declaration, err := fs.ReadFile(spell.Shipped(), path.Join(who.Host, "harness", "transcript.yaml"))
 	if err != nil || yaml.Unmarshal(declaration, &profile) != nil {
 		return types.AgentThreadUnknown, ""
 	}

@@ -32,10 +32,11 @@ import (
 // and the output store beside it.
 type ReadSuite struct {
 	suite.Suite
-	repo  *testkit.Repo
-	base  string
-	ws    types.WorkspaceRepository
-	lines []cache.Coverage
+	repo   *testkit.Repo
+	base   string
+	ws     types.WorkspaceRepository
+	lines  []cache.Coverage
+	proofs []verdict
 }
 
 func TestReadSuite(t *testing.T) { suite.Run(t, new(ReadSuite)) }
@@ -45,6 +46,7 @@ func (s *ReadSuite) SetupTest() {
 	s.repo = testkit.NewRepository(s.T(), map[string]string{".gitignore": ".magus/\n", "a.go": "package a\n", "b.go": "package a\n"})
 	s.base = s.repo.Head()
 	s.lines = nil
+	s.proofs = nil
 	project := &types.Project{
 		Path: ".", Sources: []types.Glob{{Pattern: "**/*.go"}, {Pattern: "LICENSE"}},
 		MagusfileTargets: []string{"test", "generate", "lint", "build", "vet"},
@@ -590,6 +592,181 @@ func (s *ReadSuite) TestAPushOfManyChangedFilesIsReadInAFewGitProcesses() {
 	s.Less(len(calls()), 20, "git processes for 400 files at two revisions")
 	s.Empty(got.Unknown)
 	s.Empty(got.Unverified)
+}
+
+// prove reads revision with the proof store on, kept in s.proofs.
+func (s *ReadSuite) prove(revision string) types.UnverifiedReport {
+	in := s.input(s.base, revision)
+	in.Proven = func() ([]verdict, error) { return slices.Clone(s.proofs), nil }
+	in.Remember = func(_ context.Context, p verdict) error {
+		s.proofs = append(s.proofs, p)
+		return nil
+	}
+	return weigh(s.T().Context(), in)
+}
+
+func (s *ReadSuite) TestAPushOverAProvenRevisionWeighsOnlyTheDelta() {
+	proven := s.repo.Commit("proven", map[string]string{"a.go": "package a\n\nvar A = 1\n", "b.go": "package a\n\nvar B = 1\n"})
+	s.record("test", proven, nil)
+	s.Empty(s.prove(proven).Unverified)
+	s.Require().Len(s.proofs, 1)
+	s.lines = nil
+
+	head := s.repo.Commit("delta", map[string]string{"c.go": "package a\n", "d.go": "package a\n", "e.go": "package a\n"})
+	got := s.prove(head)
+
+	s.Equal([]string{"a.go", "b.go", "c.go", "d.go", "e.go"}, got.Changed)
+	s.Equal([]string{"c.go", "d.go", "e.go"}, paths(got.Unverified))
+}
+
+func (s *ReadSuite) TestAProofDoesNotHoldWhenTheDeclarationsChange() {
+	proven := s.repo.Commit("proven", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.record("test", proven, nil)
+	s.Empty(s.prove(proven).Unverified)
+	s.lines = nil
+	s.record("test", proven, nil)
+	s.ws.All()[0].TargetInputs["test"] = []types.InputRef{{Glob: "sub/**/*.go"}}
+
+	head := s.repo.Commit("other", map[string]string{"c.go": "package a\n"})
+
+	s.Equal([]string{"a.go", "c.go"}, paths(s.prove(head).Unverified), "test no longer claims a.go")
+}
+
+func (s *ReadSuite) TestAProofDoesNotCoverAFileChangedAfterIt() {
+	proven := s.repo.Commit("proven", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.record("test", proven, nil)
+	s.Empty(s.prove(proven).Unverified)
+	s.lines = nil
+
+	head := s.repo.Commit("edit", map[string]string{"a.go": "package a\n\nvar A = 2\n"})
+
+	s.Equal([]string{"a.go"}, paths(s.prove(head).Unverified))
+}
+
+func (s *ReadSuite) TestAnUnknownAnswerIsNeverRemembered() {
+	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.record("test", head, nil)
+	in := s.input(s.base, head)
+	in.Runs = func() ([]cache.Coverage, error) { return nil, errors.New("read") }
+	in.Remember = func(_ context.Context, p verdict) error {
+		s.proofs = append(s.proofs, p)
+		return nil
+	}
+	s.NotEmpty(weigh(s.T().Context(), in).Unknown)
+
+	s.lines = nil
+	s.NotEmpty(s.prove(head).Unverified)
+	s.Empty(s.proofs, "neither an unknown answer nor an unverified file is a proof")
+}
+
+func (s *ReadSuite) TestTheReadsCountIsBoundedByFootprintsNotRuns() {
+	const footprints, files = 40, 2000
+	ws := largeWorkspace{byPath: map[string]*types.Project{}}
+	for i := range footprints {
+		p := &types.Project{
+			Path: fmt.Sprintf("p%02d", i), Sources: []types.Glob{{Pattern: "**/*.go"}},
+			MagusfileTargets: []string{"test"},
+			TargetInputs:     map[string][]types.InputRef{"test": {{Glob: "**/*.go"}}},
+		}
+		ws.projects = append(ws.projects, p)
+		ws.byPath[p.Path] = p
+	}
+	runs := make([]cache.Coverage, 6000)
+	for i := range runs {
+		runs[i] = cache.Coverage{Project: ws.projects[i%footprints].Path, Target: "test", Revision: fmt.Sprintf("r%03d", i%50)}
+	}
+	changed := make([]string, files)
+	for k := range changed {
+		changed[k] = fmt.Sprintf("p%02d/f%04d.go", k%footprints, k)
+	}
+	dir := s.T().TempDir()
+	driver := typestest.NewMockVCSDriver(s.T())
+	driver.On("FindCommit", mock.Anything, dir, "c1").Return(types.Commit{ID: "c1"}, nil)
+	driver.On("FindCommit", mock.Anything, dir, mock.Anything).Return(types.Commit{}, os.ErrNotExist)
+
+	ev := newEvidence(driver, dir, dir, types.IndexTargetPolicies(ws), runs, "c1", changed)
+	s.Require().NoError(ev.readRevisions(s.T().Context(), changed))
+	for _, file := range changed {
+		ev.covered(file)
+	}
+
+	s.LessOrEqual(ev.evaluated, files*footprints)
+	s.Positive(ev.evaluated)
+}
+
+// revisionSpy answers as a backend that compares one revision at a time, and records each
+// revision asked. After budget asks it ends the read.
+type revisionSpy struct {
+	types.VCSDriver
+	cancel context.CancelFunc
+	budget int
+	asked  []string
+}
+
+func (r *revisionSpy) FindCommit(ctx context.Context, dir, rev string) (types.Commit, error) {
+	r.asked = append(r.asked, rev)
+	if r.budget > 0 && len(r.asked) > r.budget {
+		r.cancel()
+		return types.Commit{}, ctx.Err()
+	}
+	return r.VCSDriver.FindCommit(ctx, dir, rev)
+}
+
+func (s *ReadSuite) TestARetryAsksOnlyTheRevisionsTheLastReadDidNotFinish() {
+	var revisions []string
+	for i := range 40 {
+		rev := s.repo.Commit(fmt.Sprintf("c%02d", i), map[string]string{"a.go": fmt.Sprintf("package a\n\nvar A = %d\n", i)})
+		s.record("test", rev, nil)
+		revisions = append(revisions, rev)
+	}
+	head := s.repo.Commit("last", map[string]string{"a.go": "package a\n\nvar A = 99\n"})
+	var kept []answer
+	read := func(spy *revisionSpy) readInput {
+		in := s.input(s.base, head)
+		spy.VCSDriver, in.Driver = in.Driver, spy
+		in.Answered = func() ([]answer, error) { return slices.Clone(kept), nil }
+		in.Keep = func(_ context.Context, fresh []answer) error {
+			kept = append(kept, fresh...)
+			return nil
+		}
+		return in
+	}
+	ctx, cancel := context.WithCancel(s.T().Context())
+	s.NotEmpty(weigh(ctx, read(&revisionSpy{cancel: cancel, budget: 20})).Unknown)
+	finished := map[string]bool{}
+	for _, a := range kept {
+		finished[a.Revision] = true
+	}
+	s.Require().NotEmpty(finished)
+
+	retry := &revisionSpy{}
+	got := weigh(s.T().Context(), read(retry))
+
+	s.Empty(got.Unknown)
+	s.Equal([]string{"a.go"}, paths(got.Unverified))
+	var unfinished []string
+	for _, rev := range retry.asked {
+		s.False(finished[rev], "%s was finished", rev)
+		if rev != head {
+			unfinished = append(unfinished, rev)
+		}
+	}
+	s.Len(unfinished, len(revisions)-len(finished))
+}
+
+func (s *ReadSuite) TestNoRevisionIsComparedOnceEveryFileIsCovered() {
+	older := s.repo.Commit("older", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.record("test", older, nil)
+	head := s.repo.Commit("head", map[string]string{"a.go": "package a\n\nvar A = 2\n"})
+	s.record("test", head, nil)
+	spy := &revisionSpy{}
+	in := s.input(s.base, head)
+	spy.VCSDriver, in.Driver = in.Driver, spy
+
+	got := weigh(s.T().Context(), in)
+
+	s.Empty(got.Unverified)
+	s.Empty(spy.asked)
 }
 
 // largeWorkspace answers the two reads evidence reads of a workspace.

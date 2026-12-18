@@ -9,9 +9,9 @@ import (
 	"github.com/egladman/magus/internal/interp/bindings/gen/providerops"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/libs/secrets"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/termkit"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -44,7 +44,7 @@ func openSpellSecretProvider(_ context.Context, name string) (spellSecretProvide
 // reference is passed through verbatim. See docs/concepts/secrets.md for why there is no
 // URI scheme.
 type spellSecretProvider struct {
-	drv  spells.Driver
+	drv  spell.Driver
 	name string // for the waiting announcement and the timeout errors
 }
 

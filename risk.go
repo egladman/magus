@@ -9,8 +9,8 @@ import (
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/risk"
 	"github.com/egladman/magus/internal/risk/golang"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
@@ -202,7 +202,7 @@ func sizedRuns(rep types.TierReport) []sizedRun {
 
 // provers are the language provers whose spells resolve in this workspace, keyed by the
 // extension each proves.
-func (m *Magus) provers(syntax map[string]spells.CommentSyntax) map[string]risk.Prover {
+func (m *Magus) provers(syntax map[string]spell.CommentSyntax) map[string]risk.Prover {
 	out := map[string]risk.Prover{}
 	for _, p := range m.All() {
 		for _, s := range p.ResolvedSpells {

@@ -162,6 +162,31 @@ magusfilePath is the workspace path of the magusfile declaring project.
 
 **Returns:** str
 
+### owners
+
+owners is the projects among projects owning files, sorted: the deepest holding each
+
+**Signature:** `magus/analyzer/support\owners(files, projects) -> [str]`
+
+| Parameter  | Type    | Optional | Description |
+| ---------- | ------- | -------- | ----------- |
+| `files`    | `[str]` |          |             |
+| `projects` | `[str]` |          |             |
+
+**Returns:** [str]
+
+### projectsOf
+
+projectsOf is owners over the workspace's projects, the scope magus\graph(projects:) takes
+
+**Signature:** `magus/analyzer/support\projectsOf(files) -> result\Result::<[str]>`
+
+| Parameter | Type     | Optional | Description |
+| --------- | -------- | -------- | ----------- |
+| `files`   | `[Path]` |          |             |
+
+**Returns:** result\Result::<[str]>
+
 ### sorted
 
 sorted returns keys in byte order, so a rule reports in the same order every run.

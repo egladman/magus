@@ -84,10 +84,55 @@ func TestCodeCommentBudgetCountsProseLinesOnly(t *testing.T) {
 	assertRules(t, judgeGo(spaced))
 }
 
+func TestCodeCommentBudgetFindingCarriesItsSize(t *testing.T) {
+	found := judgeGo(inBody("one two.", "three.", "four.", "five six seven."))
+	assertRules(t, found, RuleCodeCommentBudget)
+
+	if want := (Size{Words: 7, Lines: 4}); found[0].Size == nil || *found[0].Size != want {
+		t.Errorf("size = %+v, want %+v", found[0].Size, want)
+	}
+}
+
 func TestCodeCommentBudgetCountsWords(t *testing.T) {
 	long := strings.Repeat("word ", 12) + "end."
 	assertRules(t, judgeGo("package p\n\nfunc f() {\n\tx() // "+long+"\n}\n"), RuleCodeCommentBudget)
 	assertRules(t, judgeGo("package p\n\nfunc f() {\n\tx() // a short one\n}\n"))
+}
+
+func TestCodeCommentFloatingIsNamedBetweenDeclarations(t *testing.T) {
+	long := strings.Repeat("word word end. ", 11)
+	floating := judgeGo("package p\n\nfunc f() {}\n\n// " + long + "\n\nfunc g() {}\n")
+	assertRules(t, floating, RuleCodeCommentBudget)
+
+	if !strings.Contains(floating[0].Message, "between declarations") {
+		t.Errorf("message = %q, want the place named between declarations", floating[0].Message)
+	}
+
+	body := judgeGo("package p\n\nfunc f() {\n\tx()\n\t// " + long + "\n\n\ty()\n}\n")
+	assertRules(t, body, RuleCodeCommentBudget)
+
+	if !strings.Contains(body[0].Message, "inside a body") {
+		t.Errorf("message = %q, want the place named inside a body", body[0].Message)
+	}
+}
+
+func TestCodeCommentExportedDocOfFiftyFiveWordsPasses(t *testing.T) {
+	doc := []string{
+		"one two three four five six seven eight nine ten eleven.",
+		"one two three four five six seven eight nine ten eleven.",
+		"one two three four five six seven eight nine ten eleven.",
+		"one two three four five six seven eight nine ten eleven.",
+		"one two three four five six seven eight nine ten eleven.",
+	}
+
+	go1 := "package p\n\n// " + strings.Join(doc, "\n// ") + "\ntype Conformance struct{}\n"
+	assertRules(t, judgeGo(go1))
+
+	buzz := "namespace m;\n\n// " + strings.Join(doc, "\n// ") + "\nexport fun shown() > void {}\n"
+	assertRules(t, JudgeText(buzz, KindCodeComment, WithLanguage(LanguageBuzz)))
+
+	ts := "// header.\n\n// " + strings.Join(doc, "\n// ") + "\nexport function shown() {}\n"
+	assertRules(t, JudgeText(ts, KindCodeComment, WithLanguage(LanguageTypeScript)))
 }
 
 func TestCodeCommentBudgetsTighten(t *testing.T) {

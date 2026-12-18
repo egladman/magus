@@ -183,6 +183,178 @@ func (s *SpliceModuleSuite) TestAChangeWithNoKindIsThePlansRefusal() {
 	s.Equal("package a\n\nvar x = 1\n", s.read("a.go"))
 }
 
+func (s *SpliceModuleSuite) refusesLeasedMove(from, to string) {
+	p := s.plan(s.leased(), types.SpliceChange{Kind: types.ChangeMove, Path: from, To: to})
+	s.NotEmpty(p.Refused, "%s to %s", from, to)
+}
+
+func (s *SpliceModuleSuite) TestMoveRefusesADestinationOutsideTheLease() {
+	s.write("allowed/input.go", "original")
+	s.refusesLeasedMove("a.go", "allowed/output.go")
+}
+
+func (s *SpliceModuleSuite) TestMoveRefusesADestinationOutsideTheLeaseFromInside() {
+	s.write("allowed/input.go", "original")
+	s.refusesLeasedMove("allowed/input.go", "outside.go")
+}
+
+func (s *SpliceModuleSuite) TestMoveRefusesAClaimedDestination() {
+	s.write("allowed/input.go", "original")
+	s.refusesLeasedMove("allowed/input.go", "allowed/claimed.go")
+}
+
+func (s *SpliceModuleSuite) TestMoveGradesTheSourceByNameAndTheDestinationByContent() {
+	want := s.read("a.go")
+	type graded struct{ before, after string }
+	seen := map[string]graded{}
+	ctx := WithEditJudge(s.inRoot(), EditJudge{
+		Covers: func(context.Context, string) bool { return true },
+		Grade: func(_ context.Context, name string, before, after []byte) error {
+			seen[filepath.Base(name)] = graded{string(before), string(after)}
+			return nil
+		},
+	})
+	move := types.SpliceChange{Kind: types.ChangeMove, Path: "a.go", To: "b.go"}
+
+	s.Empty(s.plan(ctx, move).Refused)
+
+	s.Equal(graded{}, seen["a.go"])
+	s.Equal(graded{after: want}, seen["b.go"])
+}
+
+func (s *SpliceModuleSuite) TestMoveTellsTheJudgeTheDestinationsSource() {
+	sources := map[string]string{}
+	ctx := WithEditJudge(s.inRoot(), EditJudge{
+		Covers: func(context.Context, string) bool { return true },
+		Grade: func(ctx context.Context, name string, _, _ []byte) error {
+			if source, ok := MoveSourceFromContext(ctx); ok {
+				sources[filepath.Base(name)] = source
+			}
+			return nil
+		},
+	})
+	move := types.SpliceChange{Kind: types.ChangeMove, Path: "a.go", To: "b.go"}
+	create := types.SpliceChange{Kind: types.ChangeCreate, Path: "c.go", New: "content"}
+
+	s.Empty(s.plan(ctx, move, create).Refused)
+
+	s.Equal(map[string]string{"b.go": filepath.Join(s.root, "a.go")}, sources)
+}
+
+func (s *SpliceModuleSuite) TestMoveRefusesDestinationContentTheJudgeDenies() {
+	ctx := WithEditJudge(s.inRoot(), EditJudge{
+		Covers: func(context.Context, string) bool { return true },
+		Grade: func(_ context.Context, _ string, _, after []byte) error {
+			if len(after) > 0 {
+				return errors.New("content denied")
+			}
+			return nil
+		},
+	})
+	move := types.SpliceChange{Kind: types.ChangeMove, Path: "a.go", To: "b.go"}
+
+	s.NotEmpty(s.plan(ctx, move).Refused)
+}
+
+func (s *SpliceModuleSuite) TestMoveBesideAContentEditStillGradesTheEdit() {
+	ctx := WithEditJudge(s.inRoot(), EditJudge{
+		Covers: func(context.Context, string) bool { return true },
+		Grade: func(_ context.Context, name string, _, _ []byte) error {
+			if filepath.Base(name) == "c.go" {
+				return errors.New("content edit")
+			}
+			return nil
+		},
+	})
+	move := types.SpliceChange{Kind: types.ChangeMove, Path: "a.go", To: "b.go"}
+	create := types.SpliceChange{Kind: types.ChangeCreate, Path: "c.go", New: "content"}
+
+	s.NotEmpty(s.plan(ctx, move, create).Refused)
+}
+
+// importing writes a magusfile whose first line imports the spell at
+// spells/house.buzz.
+func (s *SpliceModuleSuite) importing() {
+	s.write("magusfile.buzz", "import \"spells/house\" as house;\n")
+	s.write("spells/house.buzz", "export fun brew() > void {}\n")
+}
+
+func (s *SpliceModuleSuite) brokenHouse(taken string) types.Refusal {
+	return types.Refusal{Path: "magusfile.buzz", Line: 1, Column: 1, Rule: "workspace-load", Reason: fmt.Sprintf(
+		`import "spells/house" reads spells/house.buzz, which this plan %s, and nothing else answers it, so the workspace would stop loading: add the splice\replace of this import in magusfile.buzz to the same plan`,
+		taken)}
+}
+
+// A worker moved a spell before editing the magusfile that imports it,
+// and no edit route could load the workspace again.
+func (s *SpliceModuleSuite) TestAPlanMovingAnImportedSpellIsRefused() {
+	s.importing()
+	move, err := SpliceMove(s.inRoot(), "spells/house.buzz", "spells/kept/house.buzz")
+	s.Require().NoError(err)
+
+	p := s.plan(s.inRoot(), move)
+
+	s.Equal([]types.Refusal{s.brokenHouse("moves to spells/kept/house.buzz")}, p.Refused)
+	s.False(s.apply(s.inRoot(), p).IsOk())
+	s.FileExists(filepath.Join(s.root, "spells", "house.buzz"))
+}
+
+func (s *SpliceModuleSuite) TestAPlanMovingTheSpellAndItsImportPasses() {
+	s.importing()
+	move, err := SpliceMove(s.inRoot(), "spells/house.buzz", "spells/kept/house.buzz")
+	s.Require().NoError(err)
+	fix, err := SpliceReplace(s.inRoot(), "magusfile.buzz", `"spells/house"`, `"spells/kept/house"`, types.ReplaceOptions{})
+	s.Require().NoError(err)
+
+	p := s.plan(s.inRoot(), move, fix)
+
+	s.Require().Empty(p.Refused)
+	s.Require().True(s.apply(s.inRoot(), p).IsOk())
+	s.Equal("import \"spells/kept/house\" as house;\n", s.read("magusfile.buzz"))
+	s.FileExists(filepath.Join(s.root, "spells", "kept", "house.buzz"))
+}
+
+func (s *SpliceModuleSuite) TestAPlanRemovingAnImportedSpellIsRefused() {
+	s.importing()
+	remove, err := SpliceRemove(s.inRoot(), "spells/house.buzz", types.RemoveOptions{})
+	s.Require().NoError(err)
+
+	p := s.plan(s.inRoot(), remove)
+
+	s.Equal([]types.Refusal{s.brokenHouse("removes")}, p.Refused)
+	s.FileExists(filepath.Join(s.root, "spells", "house.buzz"))
+}
+
+func (s *SpliceModuleSuite) TestAPlanMovingAnUnimportedFilePasses() {
+	s.importing()
+	s.write("spells/cold.buzz", "export fun cold() > void {}\n")
+	move, err := SpliceMove(s.inRoot(), "spells/cold.buzz", "spells/kept/cold.buzz")
+	s.Require().NoError(err)
+
+	p := s.plan(s.inRoot(), move)
+
+	s.Require().Empty(p.Refused)
+	s.True(s.apply(s.inRoot(), p).IsOk())
+}
+
+func (s *SpliceModuleSuite) TestMovePreviewAndApply() {
+	ctx := s.inRoot()
+	move, err := SpliceMove(ctx, "a.go", "nested/b.go")
+	s.Require().NoError(err)
+	plan, err := SplicePlan(ctx, []types.SpliceChange{move})
+	s.Require().NoError(err)
+	s.Require().Empty(plan.Refused)
+	preview, err := SpliceDiff(ctx, plan, types.DiffOptions{})
+	s.Require().NoError(err)
+	s.Equal("rename from a.go\nrename to nested/b.go\n", preview.Value)
+	want := s.read("a.go")
+	applied, err := SpliceApply(ctx, plan)
+	s.Require().NoError(err)
+	s.Require().Len(applied.Value.Written, 2)
+	s.Equal(want, s.read("nested/b.go"))
+	s.NoFileExists(filepath.Join(s.root, "a.go"))
+}
+
 func (s *SpliceModuleSuite) TestDiffContextDefaultsToThreeLines() {
 	s.write("a.go", "1\n2\n3\n4\n5\n6\n7\n8\n9\n")
 	p := s.plan(s.inRoot(), types.SpliceChange{Kind: types.ChangeReplace, Path: "a.go", Old: "5", New: "five", Count: types.ReplaceOnce, Syntax: types.MatchLiteral})

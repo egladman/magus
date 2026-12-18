@@ -41,6 +41,9 @@ const (
 	// StatusPermitted is green only because a deviation ledger permitted its
 	// findings.
 	StatusPermitted Status = "permitted"
+
+	// StatusCancelled is an invocation a signal stopped; [Finished.Signal] names it.
+	StatusCancelled Status = "cancelled"
 )
 
 // Sizing says where a run's memory claim came from.
@@ -96,6 +99,7 @@ type line struct {
 	Stream         OutputStream     `json:"stream,omitempty"`
 	Level          string           `json:"level,omitempty"`
 	Status         Status           `json:"status,omitempty"`
+	Signal         string           `json:"signal,omitempty"`
 	Ref            string           `json:"ref,omitempty"`
 	DurationMs     int64            `json:"duration_ms"`
 	CacheKey       string           `json:"cache_key,omitempty"`
@@ -133,6 +137,9 @@ func NewRecord[B Body](at time.Time, invocation string, body B) Record {
 	case Finished:
 		r.line.Kind = KindFinished
 		r.line.Status = b.Status
+		if b.Status == StatusCancelled {
+			r.line.Signal = b.Signal
+		}
 	case Exec:
 		r.line.Kind = KindExec
 		r.line.Project, r.line.Target, r.line.Text = b.Project, b.Target, b.Command
@@ -196,7 +203,7 @@ func (r Record) Finished() (Finished, bool) {
 	if r.line.Kind != KindFinished {
 		return Finished{}, false
 	}
-	return Finished{Status: r.line.Status}, true
+	return Finished{Status: r.line.Status, Signal: r.line.Signal}, true
 }
 
 // Exec returns r's body and true when r is a subprocess about to run.
@@ -357,9 +364,13 @@ type Started struct {
 	Version string
 }
 
-// Finished closes an invocation. A journal with no Finished was interrupted.
+// Finished closes an invocation. A journal with no Finished was interrupted: a magus
+// process killed by SIGKILL writes nothing, so readers report that journal interrupted.
 type Finished struct {
 	Status Status
+	// Signal names the signal that stopped the run, such as "SIGTERM". It is
+	// written only with [StatusCancelled]; "signal" on disk.
+	Signal string
 }
 
 // Exec is a subprocess about to run under a target.

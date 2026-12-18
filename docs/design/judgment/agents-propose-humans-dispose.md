@@ -40,7 +40,7 @@ anything lands:
 
 ```sh
 magus job exit design-index --stdin
-magus job wait design-index
+magus job reap design-index
 ```
 
 ## Bad

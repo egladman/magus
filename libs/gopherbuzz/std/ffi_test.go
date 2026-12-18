@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
+	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -50,7 +51,7 @@ func compileLib(t *testing.T, cc, base, csrc string) string {
 // pointer symbol points at the opaque one, so the script can prove the two
 // modes agree without the test hard-coding any address.
 func TestZdefExternVar(t *testing.T) {
-	if buzz.GetFFIProvider() == nil {
+	if vm.GetFFIProvider() == nil {
 		t.Skip("no FFI provider on this platform")
 	}
 	cc := findCC(t)
@@ -101,7 +102,7 @@ export final agree = lib.firstcell == lib.storage;
 // which covers this checkout's CI as well as the macOS frameworks that
 // motivated it (CGEventGetLocation).
 func TestZdefPoint2DReturn(t *testing.T) {
-	if buzz.GetFFIProvider() == nil {
+	if vm.GetFFIProvider() == nil {
 		t.Skip("no FFI provider on this platform")
 	}
 	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
@@ -137,7 +138,7 @@ export final y = p["y"];
 // TestZdefRect4DReturn covers the 32-byte by-value struct return (CGRect
 // shape): hidden sret pointer on amd64, four-register HFA on arm64.
 func TestZdefRect4DReturn(t *testing.T) {
-	if buzz.GetFFIProvider() == nil {
+	if vm.GetFFIProvider() == nil {
 		t.Skip("no FFI provider on this platform")
 	}
 	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
@@ -168,7 +169,7 @@ export final ok = r["x"] == 100.0 and r["y"] == 101.0 and r["w"] == 1920.0 and r
 // TestZdefZigDialect runs the upstream-style Zig declarations end-to-end:
 // same fixture semantics as the C-dialect tests, declared as Zig.
 func TestZdefZigDialect(t *testing.T) {
-	if buzz.GetFFIProvider() == nil {
+	if vm.GetFFIProvider() == nil {
 		t.Skip("no FFI provider on this platform")
 	}
 	cc := findCC(t)
@@ -219,7 +220,7 @@ export final answer = lib.answer;
 // the layout binds as {size, align, offsets}, struct pointers pass by
 // reference, and a two-f64 struct returns by value through the CGPoint path.
 func TestZdefZigStructs(t *testing.T) {
-	if buzz.GetFFIProvider() == nil {
+	if vm.GetFFIProvider() == nil {
 		t.Skip("no FFI provider on this platform")
 	}
 	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
@@ -277,7 +278,7 @@ int apply(int (*f)(int), int x) { return f(x); }
 // path, skipping the test if FFI is unsupported here or no C compiler is present.
 func buildCLib(t *testing.T) string {
 	t.Helper()
-	if buzz.GetFFIProvider() == nil {
+	if vm.GetFFIProvider() == nil {
 		t.Skipf("FFI unsupported on %s/%s", runtime.GOOS, runtime.GOARCH)
 	}
 	cc := ""
@@ -381,7 +382,7 @@ final __r = lib.apply(cb, 14);
 // TestFFILibmStillWorks guards the pre-existing libm path against regressions
 // from the parser/type changes.
 func TestFFILibmStillWorks(t *testing.T) {
-	if buzz.GetFFIProvider() == nil {
+	if vm.GetFFIProvider() == nil {
 		t.Skip("FFI unsupported here")
 	}
 	if runtime.GOOS != "linux" {

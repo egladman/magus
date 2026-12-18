@@ -136,7 +136,7 @@ func authorityRecovery(ctx context.Context, at location, lease, revision string)
 			"In the registered checkout, inspect `git status --short` and confirm that the intended branch preserves the work. "+
 			"If work continues, review the staged and working changes and verify the intended contract is committed on the intended branch. "+
 			"Only then run `./magus job advance %s` in the registered checkout and verify its authority against HEAD. See docs/conventions.md#recovering-a-checkout-binary.",
-			exit, hint.JobWait.With(shellWord(lease)), shellWord(lease)),
+			exit, hint.JobReap.With(shellWord(lease)), shellWord(lease)),
 	}
 }
 

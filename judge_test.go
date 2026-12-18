@@ -16,9 +16,9 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/step"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -43,8 +43,8 @@ func openRefusing(t *testing.T) (*Magus, *atomic.Int32) {
 	testkit.Isolate(t)
 	runs := &atomic.Int32{}
 	spellName := register.Spell(t, "zzz-judge-test-spell",
-		spells.WithTargets("build"),
-		spells.WithInvoker(func(context.Context, spells.InvokeRequest) (any, error) {
+		spell.WithTargets("build"),
+		spell.WithInvoker(func(context.Context, spell.InvokeRequest) (any, error) {
 			runs.Add(1)
 			return nil, nil
 		}),

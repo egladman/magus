@@ -36,19 +36,19 @@ import (
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/report"
 	"github.com/egladman/magus/internal/workspace"
-	"github.com/egladman/magus/libs/apiversion"
 	"github.com/egladman/magus/libs/clikit/output"
 	codecjson "github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/reagent/object"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/secrets"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -133,8 +133,8 @@ func TestTargetHandler_NormalizesVariantSpellings(t *testing.T) {
 func TestRunKeyedStepDropsTheCallersArgs(t *testing.T) {
 	var seen []string
 	spellName := register.Spell(t, "zzz-keyed-step-spell",
-		spells.WithTargets("build"),
-		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
+		spell.WithTargets("build"),
+		spell.WithInvoker(func(ctx context.Context, _ spell.InvokeRequest) (any, error) {
 			seen = project.ExtraArgs(ctx)
 			return nil, nil
 		}),
@@ -174,8 +174,8 @@ func TestForcesNoCache(t *testing.T) {
 func TestRun_RaceReexecutesCachedTarget(t *testing.T) {
 	var calls atomic.Int32
 	spellName := register.Spell(t, "zzz-race-test-spell",
-		spells.WithTargets("build"),
-		spells.WithInvoker(func(context.Context, spells.InvokeRequest) (any, error) {
+		spell.WithTargets("build"),
+		spell.WithInvoker(func(context.Context, spell.InvokeRequest) (any, error) {
 			calls.Add(1)
 			return nil, nil
 		}),
@@ -211,8 +211,8 @@ func TestRun_MachineRefusalReachesTheReport(t *testing.T) {
 	t.Setenv("MAGUS_LEVEL", "")
 	t.Setenv("MAGUS_BUDGET_WAIT", "0")
 	spellName := register.Spell(t, "zzz-machine-refusal-spell",
-		spells.WithTargets("build"),
-		spells.WithInvoker(func(context.Context, spells.InvokeRequest) (any, error) {
+		spell.WithTargets("build"),
+		spell.WithInvoker(func(context.Context, spell.InvokeRequest) (any, error) {
 			t.Error("a refused target must not run")
 			return nil, nil
 		}),
@@ -342,8 +342,8 @@ func TestRun_AKilledRunTakesItsStepGroups(t *testing.T) {
 // kills it first; otherwise the sleep ends within 30 seconds and the run with it.
 func runAStepUntilKilled(t *testing.T, addr string) int {
 	spellName := register.Spell(t, "zzz-killed-run-spell",
-		spells.WithTargets("build"),
-		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
+		spell.WithTargets("build"),
+		spell.WithInvoker(func(ctx context.Context, _ spell.InvokeRequest) (any, error) {
 			// Watching inside the step's own watch, so the print comes after the claim's hold.
 			ctx = spawn.WithGroupWatch(ctx, func(pgid int, _ string) func() {
 				fmt.Println(pgid)
@@ -382,8 +382,8 @@ func groupAlive(pgid int) bool {
 func TestRun_NoCacheReexecutesAndRefreshesEntry(t *testing.T) {
 	var calls atomic.Int32
 	spellName := register.Spell(t, "zzz-no-cache-test-spell",
-		spells.WithTargets("build"),
-		spells.WithInvoker(func(context.Context, spells.InvokeRequest) (any, error) {
+		spell.WithTargets("build"),
+		spell.WithInvoker(func(context.Context, spell.InvokeRequest) (any, error) {
 			calls.Add(1)
 			return nil, nil
 		}),
@@ -420,8 +420,8 @@ func TestRun_NoCacheReexecutesAndRefreshesEntry(t *testing.T) {
 func TestRunAffected_NoCacheReexecutes(t *testing.T) {
 	var calls atomic.Int32
 	spellName := register.Spell(t, "zzz-affected-no-cache-test-spell",
-		spells.WithTargets("build"),
-		spells.WithInvoker(func(context.Context, spells.InvokeRequest) (any, error) {
+		spell.WithTargets("build"),
+		spell.WithInvoker(func(context.Context, spell.InvokeRequest) (any, error) {
 			calls.Add(1)
 			return nil, nil
 		}),
@@ -715,8 +715,8 @@ func TestChainSkipCacheStepsSkipsATargetThatMaintainsNoArtifact(t *testing.T) {
 func TestRun_CachedComposerStillRunsItsSkipCacheGate(t *testing.T) {
 	var composer, gate atomic.Int32
 	spellName := register.Spell(t, "zzz-gate-test-spell",
-		spells.WithTargets("composer", "gate"),
-		spells.WithInvoker(func(_ context.Context, req spells.InvokeRequest) (any, error) {
+		spell.WithTargets("composer", "gate"),
+		spell.WithInvoker(func(_ context.Context, req spell.InvokeRequest) (any, error) {
 			switch req.Target {
 			case "composer":
 				composer.Add(1)
@@ -774,8 +774,8 @@ func TestRun_FirstRunAfterAChangeIsStoredWhenASkipCacheMemberRewritesItsArtifact
 	artifact := filepath.Join(root, "GATE.md")
 	var composer atomic.Int32
 	spellName := register.Spell(t, "zzz-gate-first-run-spell",
-		spells.WithTargets("composer", "gate"),
-		spells.WithInvoker(func(_ context.Context, req spells.InvokeRequest) (any, error) {
+		spell.WithTargets("composer", "gate"),
+		spell.WithInvoker(func(_ context.Context, req spell.InvokeRequest) (any, error) {
 			if req.Target == "composer" {
 				composer.Add(1)
 			}
@@ -810,8 +810,8 @@ func TestRun_FirstRunAfterAChangeIsStoredWhenASkipCacheMemberRewritesItsArtifact
 func TestCheckOnlyTargetNeverReplaysAGeneratedTreeItDoesNotOwn(t *testing.T) {
 	var lint atomic.Int32
 	spellName := register.Spell(t, "zzz-foreign-output-spell",
-		spells.WithTargets("lint", "generate"),
-		spells.WithInvoker(func(_ context.Context, req spells.InvokeRequest) (any, error) {
+		spell.WithTargets("lint", "generate"),
+		spell.WithInvoker(func(_ context.Context, req spell.InvokeRequest) (any, error) {
 			if req.Target == "lint" {
 				lint.Add(1)
 			}
@@ -1425,8 +1425,8 @@ func TestRun_NoVCSLeavesRevisionEmpty(t *testing.T) {
 	t.Setenv("MAGUS_VCS_ENABLED", "false")
 
 	spellName := register.Spell(t, "zzz-no-vcs-revision-test-spell",
-		spells.WithTargets("build"),
-		spells.WithInvoker(func(context.Context, spells.InvokeRequest) (any, error) {
+		spell.WithTargets("build"),
+		spell.WithInvoker(func(context.Context, spell.InvokeRequest) (any, error) {
 			return nil, nil
 		}),
 	)
@@ -1456,9 +1456,9 @@ func TestRun_NoVCSLeavesRevisionEmpty(t *testing.T) {
 func TestDryRunShowsEffectiveTestCharms(t *testing.T) {
 	var traced, executed [][]string
 	spellName := register.Spell(t, "zzz-dry-run-charms-spell",
-		spells.WithTargets("test"),
-		spells.WithTargetCharms(map[string][]string{"test": {types.CharmIntegration, types.CharmE2E}}),
-		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
+		spell.WithTargets("test"),
+		spell.WithTargetCharms(map[string][]string{"test": {types.CharmIntegration, types.CharmE2E}}),
+		spell.WithInvoker(func(ctx context.Context, _ spell.InvokeRequest) (any, error) {
 			if types.Tracing(ctx) {
 				traced = append(traced, types.CharmsFromContext(ctx))
 			} else {
@@ -1498,8 +1498,8 @@ func TestDryRunShowsEffectiveTestCharms(t *testing.T) {
 
 func TestRun_WritesEachDegradedCauseItMetOnce(t *testing.T) {
 	spellName := register.Spell(t, "zzz-degraded-run-record-spell",
-		spells.WithTargets("build", "test"),
-		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
+		spell.WithTargets("build", "test"),
+		spell.WithInvoker(func(ctx context.Context, _ spell.InvokeRequest) (any, error) {
 			types.NoteDegraded(ctx, slog.New(slog.DiscardHandler), types.CapacityNotArbitrated, "no broker answered")
 			return nil, nil
 		}),
@@ -1533,8 +1533,8 @@ func TestRun_WritesEachDegradedCauseItMetOnce(t *testing.T) {
 
 func TestRun_WritesItsDegradedRecordWithCacheWritesOff(t *testing.T) {
 	spellName := register.Spell(t, "zzz-degraded-run-record-immutable-spell",
-		spells.WithTargets("build"),
-		spells.WithInvoker(func(context.Context, spells.InvokeRequest) (any, error) { return nil, nil }),
+		spell.WithTargets("build"),
+		spell.WithInvoker(func(context.Context, spell.InvokeRequest) (any, error) { return nil, nil }),
 	)
 	w := testkit.NewWorkspace(t)
 	w.Magusfile("")
@@ -1666,7 +1666,7 @@ func TestRedactError(t *testing.T) {
 func TestRunCIAnchorIgnoresSpellCIOpOnMagusfileProject(t *testing.T) {
 	root := makeWorkspaceRoot(t, "magusfile.buzz")
 	reg := NewWorkspaceRegistry()
-	reg.RegisterProject(".", WithSpell(register.Spell(t, "ci-capable", spells.WithTargets("ci"))))
+	reg.RegisterProject(".", WithSpell(register.Spell(t, "ci-capable", spell.WithTargets("ci"))))
 
 	ctx := context.Background()
 	m, err := Open(ctx, root, WithWorkspaceRegistry(reg), WithSpawnRule(tier.Ceiling))
@@ -1813,13 +1813,13 @@ func key(project, spell, tool string) string {
 	return fmt.Sprintf("%s\x00%s\x00%s", project, spell, tool)
 }
 
-func projectWith(path string, bounds map[string]spells.VersionBounds, sp *spells.Spell) *types.Project {
-	return &types.Project{Path: path, Dir: "/tmp/" + path, ToolBounds: bounds, ResolvedSpells: []*spells.Spell{sp}}
+func projectWith(path string, bounds map[string]spell.VersionBounds, sp *spell.Spell) *types.Project {
+	return &types.Project{Path: path, Dir: "/tmp/" + path, ToolBounds: bounds, ResolvedSpells: []*spell.Spell{sp}}
 }
 
-func tsSpell(tool string, supported spells.VersionBounds) *spells.Spell {
-	return spells.NewSpell("typescript", spells.WithTools(map[string]spells.Tool{
-		tool: {Probe: spells.Command{Bin: tool, Args: []string{"--version"}}, Supported: supported},
+func tsSpell(tool string, supported spell.VersionBounds) *spell.Spell {
+	return spell.New("typescript", spell.WithTools(map[string]spell.Tool{
+		tool: {Probe: spell.Command{Bin: tool, Args: []string{"--version"}}, Supported: supported},
 	}))
 }
 
@@ -1827,7 +1827,7 @@ func tsSpell(tool string, supported spells.VersionBounds) *spells.Spell {
 // the whole reason it moved out of op dispatch: every TypeScript project here runs its
 // own pnpm scripts, so the op-level check could never reach them.
 func TestToolWindowFailsWithoutAnyOpDispatch(t *testing.T) {
-	p := projectWith("libs/textsearch", map[string]spells.VersionBounds{"node": {Min: "22", Below: "25"}}, tsSpell("node", spells.VersionBounds{}))
+	p := projectWith("libs/textsearch", map[string]spell.VersionBounds{"node": {Min: "22", Below: "25"}}, tsSpell("node", spell.VersionBounds{}))
 	err := checkToolWindows([]*types.Project{p}, map[string]string{key("libs/textsearch", "typescript", "node"): "v26.5.0"})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, types.ToolTooNew)
@@ -1837,8 +1837,8 @@ func TestToolWindowFailsWithoutAnyOpDispatch(t *testing.T) {
 // The spell's requirement and the project's policy intersect, narrower winning, so a
 // version inside one but outside the other still fails.
 func TestToolWindowIntersectsSpellAndProject(t *testing.T) {
-	p := projectWith(".", map[string]spells.VersionBounds{"go": {Min: "1.26"}}, spells.NewSpell("go", spells.WithTools(map[string]spells.Tool{
-		"go": {Probe: spells.Command{Bin: "go"}, Supported: spells.VersionBounds{Min: "1.21"}},
+	p := projectWith(".", map[string]spell.VersionBounds{"go": {Min: "1.26"}}, spell.New("go", spell.WithTools(map[string]spell.Tool{
+		"go": {Probe: spell.Command{Bin: "go"}, Supported: spell.VersionBounds{Min: "1.21"}},
 	})))
 	// 1.24 satisfies the spell's 1.21 floor but not the project's 1.26 one.
 	err := checkToolWindows([]*types.Project{p}, map[string]string{key(".", "go", "go"): "v1.24.0"})
@@ -1851,8 +1851,8 @@ func TestToolWindowIntersectsSpellAndProject(t *testing.T) {
 // Every violation is reported, not just the first: a toolchain mismatch usually has more
 // than one tool to fix, and one-per-rebuild is the experience this replaces.
 func TestToolWindowReportsEveryViolation(t *testing.T) {
-	a := projectWith("console", map[string]spells.VersionBounds{"node": {Below: "25"}}, tsSpell("node", spells.VersionBounds{}))
-	b := projectWith("docs", map[string]spells.VersionBounds{"node": {Below: "25"}}, tsSpell("node", spells.VersionBounds{}))
+	a := projectWith("console", map[string]spell.VersionBounds{"node": {Below: "25"}}, tsSpell("node", spell.VersionBounds{}))
+	b := projectWith("docs", map[string]spell.VersionBounds{"node": {Below: "25"}}, tsSpell("node", spell.VersionBounds{}))
 	err := checkToolWindows([]*types.Project{a, b}, map[string]string{
 		key("console", "typescript", "node"): "v26.5.0",
 		key("docs", "typescript", "node"):    "v26.5.0",
@@ -1866,8 +1866,8 @@ func TestToolWindowReportsEveryViolation(t *testing.T) {
 // The code was previously recovered by sniffing the sorted messages for "older than", so
 // it turned on which project label sorted first: an alphabetical accident.
 func TestToolWindowCodeDoesNotTurnOnProjectOrder(t *testing.T) {
-	old := projectWith("zz", map[string]spells.VersionBounds{"node": {Min: "22"}}, tsSpell("node", spells.VersionBounds{}))
-	recent := projectWith("aa", map[string]spells.VersionBounds{"node": {Below: "25"}}, tsSpell("node", spells.VersionBounds{}))
+	old := projectWith("zz", map[string]spell.VersionBounds{"node": {Min: "22"}}, tsSpell("node", spell.VersionBounds{}))
+	recent := projectWith("aa", map[string]spell.VersionBounds{"node": {Below: "25"}}, tsSpell("node", spell.VersionBounds{}))
 	versions := map[string]string{
 		key("zz", "typescript", "node"): "v18.0.0",
 		key("aa", "typescript", "node"): "v26.5.0",
@@ -1892,25 +1892,25 @@ func TestToolWindowCodeDoesNotTurnOnProjectOrder(t *testing.T) {
 // no version, and probing switched off entirely: magus must not fail on a comparison it
 // could not make.
 func TestToolWindowSkipsUnreadVersions(t *testing.T) {
-	p := projectWith("console", map[string]spells.VersionBounds{"node": {Min: "99"}}, tsSpell("node", spells.VersionBounds{}))
+	p := projectWith("console", map[string]spell.VersionBounds{"node": {Min: "99"}}, tsSpell("node", spell.VersionBounds{}))
 	require.NoError(t, checkToolWindows([]*types.Project{p}, map[string]string{}))
 }
 
 // A tool nobody constrained is never probed against anything.
 func TestToolWindowIgnoresUnconstrainedTools(t *testing.T) {
-	p := projectWith("console", nil, tsSpell("node", spells.VersionBounds{}))
+	p := projectWith("console", nil, tsSpell("node", spell.VersionBounds{}))
 	require.NoError(t, checkToolWindows([]*types.Project{p}, map[string]string{key("console", "typescript", "node"): "v26.5.0"}))
 }
 
 // probedSpell is tsSpell with the version prober injected, so these tests exercise the
 // real probeTools path without forking anything. The counter is what proves each probe runs once,
 // which is the only reason probeTools threads two outputs out of one pass.
-func probedSpell(name, tool string, key spells.VersionKey, out func(dir string) (string, error), calls *int) *spells.Spell {
-	return spells.NewSpell(name,
-		spells.WithTools(map[string]spells.Tool{
-			tool: {Probe: spells.Command{Bin: tool, Args: []string{"--version"}}, Key: key},
+func probedSpell(name, tool string, key spell.VersionKey, out func(dir string) (string, error), calls *int) *spell.Spell {
+	return spell.New(name,
+		spell.WithTools(map[string]spell.Tool{
+			tool: {Probe: spell.Command{Bin: tool, Args: []string{"--version"}}, Key: key},
 		}),
-		spells.WithVersionProber(func(_ context.Context, _ spells.Command, dir string) (string, error) {
+		spell.WithVersionProber(func(_ context.Context, _ spell.Command, dir string) (string, error) {
 			*calls++
 			return out(dir)
 		}),
@@ -1926,10 +1926,10 @@ func probedSpell(name, tool string, key spells.VersionKey, out func(dir string) 
 // date, so every release of that database invalidated every build, test and lint entry in
 // every Go project. Nothing else in this file fails if the line goes.
 func TestProbeToolsLeavesAnObservationOnlyToolOutOfTheVersionKey(t *testing.T) {
-	sp := spells.NewSpell("go", spells.WithTools(map[string]spells.Tool{
-		"govulncheck": {Observe: spells.Command{Bin: "govulncheck", Args: []string{"-version"}}},
+	sp := spell.New("go", spell.WithTools(map[string]spell.Tool{
+		"govulncheck": {Observe: spell.Command{Bin: "govulncheck", Args: []string{"-version"}}},
 	}))
-	p := &types.Project{Path: ".", Dir: "/tmp/root", ResolvedSpells: []*spells.Spell{sp}}
+	p := &types.Project{Path: ".", Dir: "/tmp/root", ResolvedSpells: []*spell.Spell{sp}}
 
 	full := map[string]string{}
 	got, err := (&Magus{}).probeTools(t.Context(), []*types.Project{p}, full)
@@ -1943,8 +1943,8 @@ func TestProbeToolsLeavesAnObservationOnlyToolOutOfTheVersionKey(t *testing.T) {
 // come out of one probe, and the two must not disagree about what was read.
 func TestProbeToolsRecordsTheKeyTokenAndTheFullVersion(t *testing.T) {
 	calls := 0
-	sp := probedSpell("typescript", "node", spells.VersionKey{}, func(string) (string, error) { return "v22.14.0", nil }, &calls)
-	p := &types.Project{Path: "console", Dir: "/tmp/console", ResolvedSpells: []*spells.Spell{sp}}
+	sp := probedSpell("typescript", "node", spell.VersionKey{}, func(string) (string, error) { return "v22.14.0", nil }, &calls)
+	p := &types.Project{Path: "console", Dir: "/tmp/console", ResolvedSpells: []*spell.Spell{sp}}
 
 	full := map[string]string{}
 	got, err := (&Magus{}).probeTools(t.Context(), []*types.Project{p}, full)
@@ -1961,13 +1961,13 @@ func TestProbeToolsRecordsTheKeyTokenAndTheFullVersion(t *testing.T) {
 // must not invent a version and fail a build over a comparison it could not make.
 func TestProbeToolsLeavesAnAbsentToolOutOfTheGate(t *testing.T) {
 	calls := 0
-	sp := probedSpell("typescript", "node", spells.VersionKey{}, func(string) (string, error) {
+	sp := probedSpell("typescript", "node", spell.VersionKey{}, func(string) (string, error) {
 		return "", types.WrapDiagnostic(types.ToolNotOnPath, exec.ErrNotFound, "%q is not on PATH", "node")
 	}, &calls)
 	p := &types.Project{
 		Path: "console", Dir: "/tmp/console",
-		ToolBounds:     map[string]spells.VersionBounds{"node": {Min: "22"}},
-		ResolvedSpells: []*spells.Spell{sp},
+		ToolBounds:     map[string]spell.VersionBounds{"node": {Min: "22"}},
+		ResolvedSpells: []*spell.Spell{sp},
 	}
 
 	full := map[string]string{}
@@ -1983,12 +1983,12 @@ func TestProbeToolsLeavesAnAbsentToolOutOfTheGate(t *testing.T) {
 // ops can pass, and a constant in their key would replay those passes across an upgrade.
 func TestProbeToolsRefusesAPresentToolThatCannotBeProbed(t *testing.T) {
 	calls := 0
-	sp := probedSpell("go", "golangci-lint", spells.VersionKey{}, func(string) (string, error) {
+	sp := probedSpell("go", "golangci-lint", spell.VersionKey{}, func(string) (string, error) {
 		return "", errors.New("version probe golangci-lint [--version] in /tmp/api: exit status 3: panic: runtime error")
 	}, &calls)
-	ok := probedSpell("typescript", "node", spells.VersionKey{}, func(string) (string, error) { return "v22.14.0", nil }, new(int))
-	bad := &types.Project{Path: "api", Dir: "/tmp/api", ResolvedSpells: []*spells.Spell{sp}}
-	good := &types.Project{Path: "console", Dir: "/tmp/console", ResolvedSpells: []*spells.Spell{ok}}
+	ok := probedSpell("typescript", "node", spell.VersionKey{}, func(string) (string, error) { return "v22.14.0", nil }, new(int))
+	bad := &types.Project{Path: "api", Dir: "/tmp/api", ResolvedSpells: []*spell.Spell{sp}}
+	good := &types.Project{Path: "console", Dir: "/tmp/console", ResolvedSpells: []*spell.Spell{ok}}
 
 	got, err := (&Magus{}).probeTools(t.Context(), []*types.Project{bad, good}, nil)
 
@@ -2012,8 +2012,8 @@ func TestProbeToolsRefusesAPresentToolThatCannotBeProbed(t *testing.T) {
 // still has to record what it saw.
 func TestProbeToolsLeavesUnparsableOutputOutOfTheGate(t *testing.T) {
 	calls := 0
-	sp := probedSpell("typescript", "node", spells.VersionKey{}, func(string) (string, error) { return "nightly", nil }, &calls)
-	p := &types.Project{Path: "console", Dir: "/tmp/console", ResolvedSpells: []*spells.Spell{sp}}
+	sp := probedSpell("typescript", "node", spell.VersionKey{}, func(string) (string, error) { return "nightly", nil }, &calls)
+	p := &types.Project{Path: "console", Dir: "/tmp/console", ResolvedSpells: []*spell.Spell{sp}}
 
 	full := map[string]string{}
 	_, err := (&Magus{}).probeTools(t.Context(), []*types.Project{p}, full)
@@ -2025,9 +2025,9 @@ func TestProbeToolsLeavesUnparsableOutputOutOfTheGate(t *testing.T) {
 // Without it the gate would multiply forks by the number of projects sharing a tree.
 func TestProbeToolsRunsOnceAcrossProjectsSharingADir(t *testing.T) {
 	calls := 0
-	sp := probedSpell("go", "go", spells.VersionKey{}, func(string) (string, error) { return "go1.26.5", nil }, &calls)
-	a := &types.Project{Path: "a", Dir: "/tmp/same", ResolvedSpells: []*spells.Spell{sp}}
-	b := &types.Project{Path: "b", Dir: "/tmp/same", ResolvedSpells: []*spells.Spell{sp}}
+	sp := probedSpell("go", "go", spell.VersionKey{}, func(string) (string, error) { return "go1.26.5", nil }, &calls)
+	a := &types.Project{Path: "a", Dir: "/tmp/same", ResolvedSpells: []*spell.Spell{sp}}
+	b := &types.Project{Path: "b", Dir: "/tmp/same", ResolvedSpells: []*spell.Spell{sp}}
 
 	full := map[string]string{}
 	_, err := (&Magus{}).probeTools(t.Context(), []*types.Project{a, b}, full)
@@ -2043,10 +2043,10 @@ func TestProbeToolsRunsOnceAcrossProjectsSharingADir(t *testing.T) {
 // stay out of the gate: the author typed it to invalidate a cache, and it is not a reading
 // of anything installed.
 func TestProbeToolsDoesNotGateOnADeclaredConstant(t *testing.T) {
-	sp := spells.NewSpell("typescript", spells.WithTools(map[string]spells.Tool{
-		"node": {Key: spells.VersionKey{Const: "pinned-1"}},
+	sp := spell.New("typescript", spell.WithTools(map[string]spell.Tool{
+		"node": {Key: spell.VersionKey{Const: "pinned-1"}},
 	}))
-	p := &types.Project{Path: "console", Dir: "/tmp/console", ResolvedSpells: []*spells.Spell{sp}}
+	p := &types.Project{Path: "console", Dir: "/tmp/console", ResolvedSpells: []*spell.Spell{sp}}
 	full := map[string]string{}
 	got, err := (&Magus{}).probeTools(t.Context(), []*types.Project{p}, full)
 	require.NoError(t, err)
@@ -2060,11 +2060,11 @@ func TestProbeToolsDoesNotGateOnADeclaredConstant(t *testing.T) {
 // that can be disabled by a cache knob should at least be disabled on purpose.
 func TestProbeToolsOffAlsoDisablesTheWindowGate(t *testing.T) {
 	calls := 0
-	sp := probedSpell("typescript", "node", spells.VersionKey{}, func(string) (string, error) { return "v26.5.0", nil }, &calls)
+	sp := probedSpell("typescript", "node", spell.VersionKey{}, func(string) (string, error) { return "v26.5.0", nil }, &calls)
 	p := &types.Project{
 		Path: "console", Dir: "/tmp/console",
-		ToolBounds:     map[string]spells.VersionBounds{"node": {Below: "25"}},
-		ResolvedSpells: []*spells.Spell{sp},
+		ToolBounds:     map[string]spell.VersionBounds{"node": {Below: "25"}},
+		ResolvedSpells: []*spell.Spell{sp},
 	}
 
 	full := map[string]string{}
@@ -2080,14 +2080,14 @@ func TestProbeToolsOffAlsoDisablesTheWindowGate(t *testing.T) {
 func TestProbeToolsWorkspaceModeProbesTheRootDir(t *testing.T) {
 	var seen []string
 	calls := 0
-	sp := probedSpell("typescript", "node", spells.VersionKey{}, func(dir string) (string, error) {
+	sp := probedSpell("typescript", "node", spell.VersionKey{}, func(dir string) (string, error) {
 		seen = append(seen, dir)
 		return "v26.5.0", nil
 	}, &calls)
 	p := &types.Project{
 		Path: "console", Dir: "/tmp/console",
-		ToolBounds:     map[string]spells.VersionBounds{"node": {Below: "25"}},
-		ResolvedSpells: []*spells.Spell{sp},
+		ToolBounds:     map[string]spell.VersionBounds{"node": {Below: "25"}},
+		ResolvedSpells: []*spell.Spell{sp},
 	}
 
 	m := &Magus{ws: &types.Workspace{Root: "/tmp/root"}, getenv: envGetter([]string{"MAGUS_CACHE_TOOL_VERSION=workspace"})}
@@ -2103,8 +2103,8 @@ func TestProbeToolsWorkspaceModeProbesTheRootDir(t *testing.T) {
 // panic on the write path, which is the only thing separating the two.
 func TestToolVersionsByProjectTakesTheNilGateMap(t *testing.T) {
 	calls := 0
-	sp := probedSpell("typescript", "node", spells.VersionKey{}, func(string) (string, error) { return "v22.14.0", nil }, &calls)
-	p := &types.Project{Path: "console", Dir: "/tmp/console", ResolvedSpells: []*spells.Spell{sp}}
+	sp := probedSpell("typescript", "node", spell.VersionKey{}, func(string) (string, error) { return "v22.14.0", nil }, &calls)
+	p := &types.Project{Path: "console", Dir: "/tmp/console", ResolvedSpells: []*spell.Spell{sp}}
 	got, err := (&Magus{}).toolVersionsByProject(t.Context(), []*types.Project{p})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"typescript:node:v22.14.0"}, got["console"])
@@ -2148,8 +2148,8 @@ export fun generate(ctx: magus\Context, args: [str]) > void {
 func TestRun_RetryOnVolatileIsPerTargetNotPerRun(t *testing.T) {
 	var flaky, steady atomic.Int32
 	spellName := register.Spell(t, "zzz-retry-granularity-spell",
-		spells.WithTargets("flaky", "steady"),
-		spells.WithInvoker(func(_ context.Context, req spells.InvokeRequest) (any, error) {
+		spell.WithTargets("flaky", "steady"),
+		spell.WithInvoker(func(_ context.Context, req spell.InvokeRequest) (any, error) {
 			switch req.Target {
 			case "flaky":
 				flaky.Add(1)
@@ -2215,8 +2215,8 @@ func (b *syncBuffer) String() string {
 func TestRun_RetryIsAudibleOffCI(t *testing.T) {
 	var calls atomic.Int32
 	spellName := register.Spell(t, "zzz-retry-audible-spell",
-		spells.WithTargets("flaky"),
-		spells.WithInvoker(func(context.Context, spells.InvokeRequest) (any, error) {
+		spell.WithTargets("flaky"),
+		spell.WithInvoker(func(context.Context, spell.InvokeRequest) (any, error) {
 			if calls.Add(1) == 1 {
 				return nil, errors.New("boom")
 			}
@@ -2260,8 +2260,8 @@ func TestRun_RetryIsAudibleOffCI(t *testing.T) {
 // every claim fell back to its declaration and no outcome was recorded.
 func TestRun_UnreadableHistoryIsSaid(t *testing.T) {
 	spellName := register.Spell(t, "zzz-unreadable-history-spell",
-		spells.WithTargets("build"),
-		spells.WithInvoker(func(context.Context, spells.InvokeRequest) (any, error) { return nil, nil }),
+		spell.WithTargets("build"),
+		spell.WithInvoker(func(context.Context, spell.InvokeRequest) (any, error) { return nil, nil }),
 	)
 
 	var logged syncBuffer
@@ -2299,8 +2299,8 @@ func TestRun_UnreadableHistoryIsSaid(t *testing.T) {
 func TestRun_NonRetryableFailureRecordsNotRetried(t *testing.T) {
 	var calls atomic.Int32
 	spellName := register.Spell(t, "zzz-not-retried-spell",
-		spells.WithTargets("refused"),
-		spells.WithInvoker(func(context.Context, spells.InvokeRequest) (any, error) {
+		spell.WithTargets("refused"),
+		spell.WithInvoker(func(context.Context, spell.InvokeRequest) (any, error) {
 			calls.Add(1)
 			return nil, types.NonRetryable(errors.New("hook is not a command"), job.RetryAfterConfig, "edit the hook")
 		}),
@@ -2353,8 +2353,8 @@ func TestRun_NonRetryableFailureRecordsNotRetried(t *testing.T) {
 // the next run to read.
 func TestRun_MemoryClaimFollowsTheRunsShape(t *testing.T) {
 	spellName := register.Spell(t, "zzz-shaped-claim-spell",
-		spells.WithTargets("work"),
-		spells.WithInvoker(func(context.Context, spells.InvokeRequest) (any, error) { return nil, nil }),
+		spell.WithTargets("work"),
+		spell.WithInvoker(func(context.Context, spell.InvokeRequest) (any, error) { return nil, nil }),
 	)
 
 	var logged syncBuffer
@@ -2410,8 +2410,8 @@ func TestRun_MemoryClaimFollowsTheRunsShape(t *testing.T) {
 // nothing, as a cache replay executes nothing, records none.
 func TestRun_OutcomeRecordsTheTargetsCPUTime(t *testing.T) {
 	spellName := register.Spell(t, "zzz-cpu-time-spell",
-		spells.WithTargets("spent", "replayed"),
-		spells.WithInvoker(func(ctx context.Context, req spells.InvokeRequest) (any, error) {
+		spell.WithTargets("spent", "replayed"),
+		spell.WithInvoker(func(ctx context.Context, req spell.InvokeRequest) (any, error) {
 			if req.Target == "spent" {
 				types.RecordCPUMs(ctx, 1_200)
 				types.RecordCPUMs(ctx, 300)
@@ -2512,13 +2512,13 @@ func TestUndeclaredScopeEvent(t *testing.T) {
 // project's whole cache on a clock: only the targets that actually drive the binary may
 // carry it.
 func TestObservationsForTarget(t *testing.T) {
-	sp := spells.NewSpell("docker", spells.WithOps(map[string]spells.Op{
-		"trivy-image":  {Command: spells.Command{Bin: "trivy", Args: []string{"image", "--skip-db-update"}}},
-		"docker-build": {Command: spells.Command{Bin: "docker", Args: []string{"build"}}},
-	}))
+	sp := spell.New("docker", spell.Options{Operations: map[string]spell.Op{
+		"trivy-image":  {Command: spell.Command{Bin: "trivy", Args: []string{"image", "--skip-db-update"}}},
+		"docker-build": {Command: spell.Command{Bin: "docker", Args: []string{"build"}}},
+	}})
 	p := &types.Project{
 		Path:           ".",
-		ResolvedSpells: []*spells.Spell{sp},
+		ResolvedSpells: []*spell.Spell{sp},
 		TargetSpellOps: map[string][]types.TargetSpellUse{
 			"image-scan":  {{Spell: "docker", Ops: []string{"trivy-image"}}},
 			"image-build": {{Spell: "docker", Ops: []string{"docker-build"}}},
@@ -2556,10 +2556,10 @@ func TestApplyRunKeyingCarriesObservations(t *testing.T) {
 // no caller that mints the indexer's key can forget to: the run, `describe target --cache`
 // and the freshness probe all hand it the project's versions as they would any target's.
 func TestApplyRunKeyingDropsToolVersionsForAnIndexerOp(t *testing.T) {
-	sp := spells.NewSpell("buzz", spells.WithSymbolIndexer(&spells.SymbolIndexer{
-		Format: spells.SymbolFormatSCIP, Op: "scip-buzz", Command: spells.Command{Bin: "scip-buzz"},
+	sp := spell.New("buzz", spell.WithSymbolIndexer(&spell.SymbolIndexer{
+		Format: spell.SymbolFormatSCIP, Op: "scip-buzz", Command: spell.Command{Bin: "scip-buzz"},
 	}))
-	p := &types.Project{Path: ".", ResolvedSpells: []*spells.Spell{sp}}
+	p := &types.Project{Path: ".", ResolvedSpells: []*spell.Spell{sp}}
 	optedIn := config.SpellsConfig{SymbolIndexers: []string{"buzz"}}
 
 	indexer := cache.Step{Target: "scip-buzz"}
@@ -2574,16 +2574,16 @@ func TestApplyRunKeyingDropsToolVersionsForAnIndexerOp(t *testing.T) {
 // An external SCIP indexer the workspace has not opted in is no index at all: its op keys
 // like any other target, so nothing builds, keys or reports it.
 func (s *magusSuite) TestAnIndexerNotOptedInIsAnOrdinaryOp() {
-	sp := spells.NewSpell("typescript", spells.WithSymbolIndexer(&spells.SymbolIndexer{
-		Format: spells.SymbolFormatSCIP, Command: spells.Command{Bin: "scip-typescript"},
+	sp := spell.New("typescript", spell.WithSymbolIndexer(&spell.SymbolIndexer{
+		Format: spell.SymbolFormatSCIP, Command: spell.Command{Bin: "scip-typescript"},
 	}))
-	p := &types.Project{Path: ".", ResolvedSpells: []*spells.Spell{sp}}
+	p := &types.Project{Path: ".", ResolvedSpells: []*spell.Spell{sp}}
 
 	s.Empty(projectIndexes(p, config.SpellsConfig{}))
-	s.False(indexesSymbols(p, spells.DefaultSymbolIndexOp, config.SpellsConfig{}))
+	s.False(indexesSymbols(p, spell.DefaultSymbolIndexOp, config.SpellsConfig{}))
 	optedIn := config.SpellsConfig{SymbolIndexers: []string{"typescript"}}
 	s.Len(projectIndexes(p, optedIn), 1)
-	s.True(indexesSymbols(p, spells.DefaultSymbolIndexOp, optedIn))
+	s.True(indexesSymbols(p, spell.DefaultSymbolIndexOp, optedIn))
 }
 
 // TestTargetDrivenEnvKeys pins the two ways an op's EnvKeys reach a target's key: composed
@@ -2592,13 +2592,13 @@ func (s *magusSuite) TestAnIndexerNotOptedInIsAnOrdinaryOp() {
 // body to extract from at all: what a plain `magus run go-vet` and the `go::go-vet`
 // spell filter both do.
 func TestTargetDrivenEnvKeys(t *testing.T) {
-	sp := spells.NewSpell("go", spells.WithOps(map[string]spells.Op{
-		"go-vet":   {Command: spells.Command{Bin: "go", Args: []string{"vet"}, EnvKeys: []string{"GOOS", "GOARCH"}}},
-		"go-clean": {Command: spells.Command{Bin: "go", Args: []string{"clean"}}},
-	}))
+	sp := spell.New("go", spell.Options{Operations: map[string]spell.Op{
+		"go-vet":   {Command: spell.Command{Bin: "go", Args: []string{"vet"}, EnvKeys: []string{"GOOS", "GOARCH"}}},
+		"go-clean": {Command: spell.Command{Bin: "go", Args: []string{"clean"}}},
+	}})
 	p := &types.Project{
 		Path:           ".",
-		ResolvedSpells: []*spells.Spell{sp},
+		ResolvedSpells: []*spell.Spell{sp},
 		TargetSpellOps: map[string][]types.TargetSpellUse{
 			"lint": {{Spell: "go", Ops: []string{"go-vet"}}},
 		},
@@ -2622,9 +2622,9 @@ func TestTargetDrivenEnvKeys(t *testing.T) {
 // plain `magus run go::go-vet` shared one cache entry and a failure from one replayed onto
 // the other.
 func TestComputeTargetKeyFoldsOpDeclaredEnvKeys(t *testing.T) {
-	spellName := register.Spell(t, "zzz-platform-spell", spells.WithOps(map[string]spells.Op{
-		"build": {Command: spells.Command{Bin: "true", EnvKeys: []string{"GOOS"}}},
-	}), spells.WithTargets("build"))
+	spellName := register.Spell(t, "zzz-platform-spell", spell.Options{Operations: map[string]spell.Op{
+		"build": {Command: spell.Command{Bin: "true", EnvKeys: []string{"GOOS"}}},
+	}}, spell.WithTargets("build"))
 
 	w := testkit.NewWorkspace(t)
 	w.Magusfile("")
@@ -2685,8 +2685,8 @@ func TestCharmsForCI(t *testing.T) {
 // child ran, which is why the dispatch set never had anything to mark.
 func TestReplayLeavesNestedProjectOutputsAlone(t *testing.T) {
 	spellName := register.Spell(t, "zzz-nested-output-spell",
-		spells.WithTargets("gen"),
-		spells.WithInvoker(func(_ context.Context, req spells.InvokeRequest) (any, error) {
+		spell.WithTargets("gen"),
+		spell.WithInvoker(func(_ context.Context, req spell.InvokeRequest) (any, error) {
 			return nil, os.WriteFile(filepath.Join(req.Dir, "gen", "own.txt"), []byte("parent"), 0o644)
 		}),
 	)
@@ -2726,8 +2726,8 @@ func TestReplayLeavesNestedProjectOutputsAlone(t *testing.T) {
 // boundary keeps the record, and the replay overwrites the child's own bytes.
 func TestDirectHitReplayIntoANestedProjectIsAudited(t *testing.T) {
 	spellName := register.Spell(t, "zzz-direct-hit-audit-spell",
-		spells.WithTargets("gen"),
-		spells.WithInvoker(func(context.Context, spells.InvokeRequest) (any, error) { return nil, nil }),
+		spell.WithTargets("gen"),
+		spell.WithInvoker(func(context.Context, spell.InvokeRequest) (any, error) { return nil, nil }),
 	)
 
 	w := testkit.NewWorkspace(t)
@@ -2755,13 +2755,13 @@ func TestDirectHitReplayIntoANestedProjectIsAudited(t *testing.T) {
 
 // runCancelledLint runs the root's lint target with write enabled, where lint calls
 // invoke and then cancels the run. leaf, a nested project, holds src/app.ts.
-func runCancelledLint(t *testing.T, spellName string, invoke func(spells.InvokeRequest) error) error {
+func runCancelledLint(t *testing.T, spellName string, invoke func(spell.InvokeRequest) error) error {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	spellName = register.Spell(t, spellName,
-		spells.WithTargets("lint"),
-		spells.WithInvoker(func(ctx context.Context, req spells.InvokeRequest) (any, error) {
+		spell.WithTargets("lint"),
+		spell.WithInvoker(func(ctx context.Context, req spell.InvokeRequest) (any, error) {
 			if err := invoke(req); err != nil {
 				return nil, err
 			}
@@ -2816,14 +2816,14 @@ func boundaryMessages(err error) []string {
 // every console file as removed: the audit's re-walk stopped at the cancellation, and an
 // unfinished listing read as deletions. lint here writes nothing at all.
 func TestCancelledTargetThatWroteNothingReturnsOnlyItsCancellation(t *testing.T) {
-	err := runCancelledLint(t, "zzz-cancelled-quiet-spell", func(spells.InvokeRequest) error { return nil })
+	err := runCancelledLint(t, "zzz-cancelled-quiet-spell", func(spell.InvokeRequest) error { return nil })
 	require.ErrorIs(t, err, context.Canceled)
 	require.NotErrorIs(t, err, types.DescendantBoundaryCrossed)
 }
 
 // The same cancellation after a real write into leaf still reports the write, and only it.
 func TestCancelledTargetStillReportsItsWriteIntoADescendant(t *testing.T) {
-	err := runCancelledLint(t, "zzz-cancelled-writer-spell", func(req spells.InvokeRequest) error {
+	err := runCancelledLint(t, "zzz-cancelled-writer-spell", func(req spell.InvokeRequest) error {
 		return os.WriteFile(filepath.Join(req.Dir, "leaf", "src", "gen.ts"), []byte("y"), 0o644)
 	})
 	require.ErrorIs(t, err, context.Canceled)
@@ -2863,8 +2863,8 @@ func TestOutputGlobsByRootStopsAtNestedProjects(t *testing.T) {
 // the cache step's collector, which the session record reads, though the collector the
 // outcome reads sits between them.
 func TestInvokeSpellHandsItsCostToTheStep(t *testing.T) {
-	s := spells.NewSpell("zzz-cost-hand-over", spells.WithTargets("spent"),
-		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
+	s := spell.New("zzz-cost-hand-over", spell.WithTargets("spent"),
+		spell.WithInvoker(func(ctx context.Context, _ spell.InvokeRequest) (any, error) {
 			types.RecordPeakRSS(ctx, 4096)
 			types.RecordCPUMs(ctx, 700)
 			return nil, nil
@@ -2983,8 +2983,8 @@ func (s *attemptEvaluationSuite) TestHealthyRunSaysNothingAboutAnEndedEvaluation
 func (s *attemptEvaluationSuite) TestARetryGetsItsOwnEvaluation() {
 	var calls atomic.Int32
 	spellName := register.Spell(s.T(), "zzz-attempt-evaluation-retry",
-		spells.WithTargets("flaky"),
-		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
+		spell.WithTargets("flaky"),
+		spell.WithInvoker(func(ctx context.Context, _ spell.InvokeRequest) (any, error) {
 			s.recordHolder(ctx)
 			if calls.Add(1) == 1 {
 				return nil, errors.New("boom")
@@ -3017,8 +3017,8 @@ func (s *attemptEvaluationSuite) TestARetryGetsItsOwnEvaluation() {
 
 func (s *attemptEvaluationSuite) invokeOnce(ctx context.Context) {
 	s.T().Helper()
-	sp := spells.NewSpell("zzz-attempt-evaluation-site", spells.WithTargets("work"),
-		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
+	sp := spell.New("zzz-attempt-evaluation-site", spell.WithTargets("work"),
+		spell.WithInvoker(func(ctx context.Context, _ spell.InvokeRequest) (any, error) {
 			s.recordHolder(ctx)
 			return nil, nil
 		}))
@@ -3060,8 +3060,8 @@ func ExampleMagus_Run() {
 	defer tb.close()
 
 	spell := register.Spell(tb, "example-build",
-		spells.WithTargets("build"),
-		spells.WithInvoker(func(context.Context, spells.InvokeRequest) (any, error) {
+		spell.WithTargets("build"),
+		spell.WithInvoker(func(context.Context, spell.InvokeRequest) (any, error) {
 			fmt.Println("build ran")
 			return nil, nil
 		}),
@@ -3114,7 +3114,7 @@ func TestLoadHistorySaysAnUnsupportedVersionOnce(t *testing.T) {
 		var skew *forecast.UnsupportedVersionError
 		require.ErrorAs(t, err, &skew)
 		require.ErrorIs(t, err, types.StoreRecordsNewer)
-		assert.Equal(t, apiversion.APIVersion("magus.forecast-history/v1alpha99"), skew.Have)
+		assert.Equal(t, object.APIVersion("magus.forecast-history/v1alpha99"), skew.Have)
 	}
 	assert.Equal(t, 1, strings.Count(logs.String(), "run history is unreadable"))
 	assert.Contains(t, logs.String(), string(types.StoreRecordsNewer))
@@ -3318,8 +3318,8 @@ func (s *targetResultsSuite) SetupTest() {
 	s.calls.Store(0)
 	s.fail = nil
 	spellName := register.Spell(s.T(), "zzz-target-results-spell",
-		spells.WithTargets("build"),
-		spells.WithInvoker(func(context.Context, spells.InvokeRequest) (any, error) {
+		spell.WithTargets("build"),
+		spell.WithInvoker(func(context.Context, spell.InvokeRequest) (any, error) {
 			s.calls.Add(1)
 			return nil, s.fail
 		}),

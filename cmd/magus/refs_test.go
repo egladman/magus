@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/libs/clikit/exit"
@@ -68,7 +68,7 @@ func (s *refsSourceSuite) SetupTest() {
 
 func (s *refsSourceSuite) window(args ...string) (knowledge.RefsWindow, error) {
 	fs := flag.NewFlagSet("refs", flag.ContinueOnError)
-	rf := flaggen.BindRefs(fs)
+	rf := flags.BindRefs(fs)
 	s.Require().NoError(fs.Parse(args))
 	return refsSourceWindow(rf, fs)
 }
@@ -111,9 +111,9 @@ func (s *refsSourceSuite) TestLinesTakesASeparateNegativeValue() {
 
 func (s *refsSourceSuite) TestTheBodyNextCommandDropsOnlyItsOwnFlags() {
 	fs := flag.NewFlagSet("refs", flag.ContinueOnError)
-	flaggen.BindRefs(fs)
+	flags.BindRefs(fs)
 	s.Require().NoError(fs.Parse([]string{"--occurrences", "--limit", "5", "--max-lines", "2", "--skip-lines", "2"}))
-	got := commandAgain(hint.Refs.With, fs, "Sym", flaggen.FlagRefsMaxLines, flaggen.FlagRefsSkipLines)
+	got := commandAgain(hint.Refs.With, fs, "Sym", flags.FlagRefsMaxLines, flags.FlagRefsSkipLines)
 	s.Contains(got, "refs 'Sym' --occurrences --limit=5")
 	s.NotContains(got, "lines")
 }
@@ -129,7 +129,7 @@ func (s *refsSourceSuite) TestShellArgQuotesAValueWithASpace() {
 func (s *refsSourceSuite) TestATrailingPathKeepsOneFile() {
 	s.w.Write("a.go", "package a\n")
 	fs := flag.NewFlagSet("refs", flag.ContinueOnError)
-	rf := flaggen.BindRefs(fs)
+	rf := flags.BindRefs(fs)
 	s.Require().NoError(fs.Parse([]string{"--occurrences"}))
 	page, err := refsOccurrencePage(rf, fs, s.w.Root(), []string{"Sym", filepath.Join(s.w.Root(), "a.go")})
 	s.Require().NoError(err)
@@ -138,7 +138,7 @@ func (s *refsSourceSuite) TestATrailingPathKeepsOneFile() {
 
 func (s *refsSourceSuite) TestAPathThatDoesNotExistIsAUsageError() {
 	fs := flag.NewFlagSet("refs", flag.ContinueOnError)
-	rf := flaggen.BindRefs(fs)
+	rf := flags.BindRefs(fs)
 	s.Require().NoError(fs.Parse(nil))
 	_, err := refsOccurrencePage(rf, fs, s.w.Root(), []string{"Sym", filepath.Join(s.w.Root(), "AnotherSymbol")})
 	s.Equal(exit.Usage, exit.Code(err))
@@ -149,7 +149,7 @@ func (s *refsSourceSuite) TestTheNextCommandKeepsTheOutputFlagAndThePath() {
 	s.w.Write("a.go", "package a\n")
 	path := filepath.Join(s.w.Root(), "a.go")
 	fs := flag.NewFlagSet("refs", flag.ContinueOnError)
-	rf := flaggen.BindRefs(fs)
+	rf := flags.BindRefs(fs)
 	fs.String("o", "", "")
 	s.Require().NoError(fs.Parse([]string{"--occurrences", "-o", "json", "--limit", "5"}))
 	page, err := refsOccurrencePage(rf, fs, s.w.Root(), []string{"Sym", path})
@@ -162,7 +162,7 @@ func (s *refsSourceSuite) TestTheNextCommandKeepsTheOutputFlagAndThePath() {
 // and returns what checkRefsInput says of them.
 func (s *refsSourceSuite) check(args ...string) error {
 	fs := flag.NewFlagSet("refs", flag.ContinueOnError)
-	rf := flaggen.BindRefs(fs)
+	rf := flags.BindRefs(fs)
 	s.Require().NoError(fs.Parse(args))
 	source, err := refsSourceWindow(rf, fs)
 	s.Require().NoError(err)
@@ -214,6 +214,17 @@ func (s *refsSourceSuite) TestTextWithASymbolFlagIsRefusedNamingIt() {
 	s.ErrorContains(s.check("--text", "--offset", "1", "Foo"), "--offset")
 }
 
+// --refresh on a rename brings the indexes it grades up to the tree. Skipping it left the
+// stale-index refusal standing.
+func (s *refsSourceSuite) TestARenameWithRefreshRefreshesFirst() {
+	fs := flag.NewFlagSet("refs", flag.ContinueOnError)
+	rf := flags.BindRefs(fs)
+	s.Require().NoError(fs.Parse([]string{"--rename", "Bar", "--refresh"}))
+	s.True(refreshesFirst(rf))
+	s.Require().NoError(fs.Parse([]string{"--refresh=false"}))
+	s.False(refreshesFirst(rf))
+}
+
 func (s *refsSourceSuite) TestRenameWithAReadModeIsRefused() {
 	s.Equal(exit.Usage, exit.Code(s.check("--rename", "Bar", "--occurrences", "Foo")))
 	s.Equal(exit.Usage, exit.Code(s.check("--rename", "Bar", "--source", "Foo")))
@@ -221,7 +232,7 @@ func (s *refsSourceSuite) TestRenameWithAReadModeIsRefused() {
 
 func (s *refsSourceSuite) TestTheNextCommandKeepsTheWindowFlags() {
 	fs := flag.NewFlagSet("refs", flag.ContinueOnError)
-	rf := flaggen.BindRefs(fs)
+	rf := flags.BindRefs(fs)
 	s.Require().NoError(fs.Parse([]string{"--occurrences", "--lines=-5:-1", "--limit", "5"}))
 	page, err := refsOccurrencePage(rf, fs, s.w.Root(), []string{"Sym"})
 	s.Require().NoError(err)
@@ -231,7 +242,7 @@ func (s *refsSourceSuite) TestTheNextCommandKeepsTheWindowFlags() {
 
 func (s *refsSourceSuite) TestOffsetWithoutOccurrencesIsAUsageError() {
 	fs := flag.NewFlagSet("refs", flag.ContinueOnError)
-	rf := flaggen.BindRefs(fs)
+	rf := flags.BindRefs(fs)
 	s.Require().NoError(fs.Parse([]string{"--offset", "5"}))
 	_, err := refsOccurrencePage(rf, fs, s.w.Root(), []string{"Sym"})
 	s.Equal(exit.Usage, exit.Code(err))

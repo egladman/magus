@@ -247,7 +247,7 @@ per process.
 
 ## Embedding on an unsupported platform
 
-`zdef`'s platform boundary is the exported `buzz.FFIProvider` interface. An
+`zdef`'s platform boundary is the exported `vm.FFIProvider` interface. An
 embedder targeting a platform purego does not cover can implement it and install
-it with `buzz.RegisterFFIProvider` before running any Buzz code; the C-decl
+it with `vm.RegisterFFIProvider` before running any Buzz code; the C-decl
 parser, value constructors, and type model are all exported for that purpose.

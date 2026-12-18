@@ -29,8 +29,8 @@ import (
 	"github.com/egladman/magus/internal/symbols/shindex"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -48,6 +48,38 @@ func (s *ConformanceBaseSuite) SetupTest() {
 	s.plan = baseIndexPlan{external: []baseExternal{
 		{dir: "console", language: "typescript", extensions: []string{".ts", ".tsx"}},
 	}}
+}
+
+// b's test file does not type-check: the index still builds, b's files read as unknown
+// naming the error, and a's symbols answer.
+func (s *ConformanceBaseSuite) TestATypeErrorInATestFileLeavesItsPackageUnmeasured() {
+	tree := s.T().TempDir()
+	for rel, content := range map[string]string{
+		"go.mod":      "module example.com/m\n\ngo 1.22\n",
+		"a/a.go":      "package a\n\nfunc A() int { return 1 }\n",
+		"b/b.go":      "package b\n\nfunc B() int { return 2 }\n",
+		"b/b_test.go": "package b\n\nvar _ int = missing\n",
+	} {
+		path := filepath.Join(tree, filepath.FromSlash(rel))
+		s.Require().NoError(os.MkdirAll(filepath.Dir(path), 0o755))
+		s.Require().NoError(os.WriteFile(path, []byte(content), 0o644))
+	}
+	b := baseIndex{project: ".", language: "go", op: "scip", ix: &goindex.Indexer{Dir: tree}}
+	parsed, unmeasured, err := indexBase(s.T().Context(), tree, filepath.Join(s.T().TempDir(), "scip.pack"), b)
+	s.Require().NoError(err)
+
+	files := map[string]string{}
+	for _, u := range unmeasured {
+		files[u.File] = u.Reason
+	}
+	s.Len(files, 2)
+	s.Contains(files["b/b_test.go"], "b/b_test.go:3:13: undefined: missing")
+	s.Contains(files, "b/b.go")
+	keys := map[string]bool{}
+	for _, ks := range parsed {
+		keys[ks.Key] = true
+	}
+	s.True(keys["gomod example.com/m `example.com/m/a`/A()."], "a's symbols answer")
 }
 
 func (s *ConformanceBaseSuite) TestAFileOfAnExternalLanguageIsUnmeasured() {
@@ -101,7 +133,7 @@ func (s *ConformanceBaseSuite) TestAFileBesideAnAbsentProjectIsJudged() {
 }
 
 func (s *ConformanceBaseSuite) TestGoRunsInProcessWithItsPatterns() {
-	ix := inProcessIndexer(&spells.SymbolIndexer{Format: spells.SymbolFormatGoPackages}, "/t/p", "/t")
+	ix := inProcessIndexer(&spell.SymbolIndexer{Format: spell.SymbolFormatGoPackages}, "/t/p", "/t")
 	got, ok := ix.(*goindex.Indexer)
 	s.Require().True(ok)
 	s.Equal("/t/p", got.Dir)
@@ -115,7 +147,7 @@ func (s *ConformanceBaseSuite) TestGoIsHandedTheTreeAsATrustedMiseConfig() {
 }
 
 func (s *ConformanceBaseSuite) TestGoIndexerEnvTrustsTheTree() {
-	ix := inProcessIndexer(&spells.SymbolIndexer{Format: spells.SymbolFormatGoPackages}, "/t/p", "/t")
+	ix := inProcessIndexer(&spell.SymbolIndexer{Format: spell.SymbolFormatGoPackages}, "/t/p", "/t")
 
 	var trusted []string
 	for _, kv := range ix.(*goindex.Indexer).Env {
@@ -133,13 +165,13 @@ func (s *ConformanceBaseSuite) TestTheTreeIsTrustedAloneWhenNothingIsInherited()
 
 func (s *ConformanceBaseSuite) TestBuzzAndShellRunInProcessUnderTheBaseRoot() {
 	s.Equal(&buzzindex.Indexer{Dir: "/t/p", WorkspaceRoot: "/t"},
-		inProcessIndexer(&spells.SymbolIndexer{Format: spells.SymbolFormatBuzzModule}, "/t/p", "/t"))
+		inProcessIndexer(&spell.SymbolIndexer{Format: spell.SymbolFormatBuzzModule}, "/t/p", "/t"))
 	s.Equal(&shindex.Indexer{Dir: "/t/p", WorkspaceRoot: "/t"},
-		inProcessIndexer(&spells.SymbolIndexer{Format: spells.SymbolFormatShellScript}, "/t/p", "/t"))
+		inProcessIndexer(&spell.SymbolIndexer{Format: spell.SymbolFormatShellScript}, "/t/p", "/t"))
 }
 
 func (s *ConformanceBaseSuite) TestAnExternalFormatHasNoInProcessIndexer() {
-	s.Nil(inProcessIndexer(&spells.SymbolIndexer{Format: "scip"}, "/t/p", "/t"))
+	s.Nil(inProcessIndexer(&spell.SymbolIndexer{Format: "scip"}, "/t/p", "/t"))
 }
 
 func (s *ConformanceBaseSuite) TestTheBaseTreeIsMadeInThePoliciesPrivateTempDir() {

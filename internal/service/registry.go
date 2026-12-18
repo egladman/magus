@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/service/identity"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 // Runner starts and stops the OS process behind a service. The Registry owns
@@ -18,7 +18,7 @@ type Runner interface {
 	// Start launches the service and returns once it is ready (Runner-defined), or
 	// an error if it could not be started or never became ready. It returns [Adopted]
 	// for a service it found already running, which the Registry never stops.
-	Start(ctx context.Context, s spells.Service) (Handle, error)
+	Start(ctx context.Context, s spell.Service) (Handle, error)
 	// Stop terminates a running service. It is called at most once per Handle. ctx
 	// bounds how long Stop may take (e.g. a graceful-stop command or the wait for the
 	// process to be reaped); a Runner should still attempt to kill the process on
@@ -65,7 +65,7 @@ type entry struct {
 	// svc and startedAt are the retained descriptor and start time for introspection
 	// (Snapshot). They are written once when the entry is created (before ready closes)
 	// and read only under r.mu, so they need no further synchronization.
-	svc       spells.Service
+	svc       spell.Service
 	startedAt time.Time
 
 	refs  int
@@ -89,7 +89,7 @@ func New(runner Runner, defaultIdle time.Duration, opts ...Option) *Registry {
 // count. Concurrent acquires of the same key share one Start (the others block on
 // its completion). A failed Start is not cached: the entry is discarded so a later
 // Acquire retries.
-func (r *Registry) Acquire(ctx context.Context, key string, s spells.Service) (Handle, error) { //nolint:ireturn // Handle: whatever the Runner started
+func (r *Registry) Acquire(ctx context.Context, key string, s spell.Service) (Handle, error) { //nolint:ireturn // Handle: whatever the Runner started
 	r.mu.Lock()
 	if e := r.entries[key]; e != nil {
 		if e.timer != nil {
@@ -300,7 +300,7 @@ func shortServiceID(key string) string {
 
 // serviceLabel derives a human name for a service: image[:tag] for a recognized
 // container run, else the process binary's basename.
-func serviceLabel(s spells.Service) string {
+func serviceLabel(s spell.Service) string {
 	c := runs(s)
 	if id := identity.Parse(c); id.IsContainer() {
 		if id.Tag != "" {
@@ -313,7 +313,7 @@ func serviceLabel(s spells.Service) string {
 
 // runs is the command a service is known by: its Start for a start service, else its
 // Command.
-func runs(s spells.Service) spells.Command {
+func runs(s spell.Service) spell.Command {
 	if s.Start.Bin != "" {
 		return s.Start
 	}
@@ -321,7 +321,7 @@ func runs(s spells.Service) spells.Command {
 }
 
 // commandString renders a Command as its space-joined bin and args, for display.
-func commandString(c spells.Command) string {
+func commandString(c spell.Command) string {
 	if len(c.Args) == 0 {
 		return c.Bin
 	}
@@ -332,16 +332,16 @@ func commandString(c spells.Command) string {
 // to the workspace at root (see identity.InstanceKey). A start service is not: what it
 // brings up (a VM, a system unit) is one per machine whichever workspace asks, and
 // keying it per workspace would let one workspace's idle reap stop it under another.
-func Key(root string, s spells.Service) string {
+func Key(root string, s spell.Service) string {
 	if s.Start.Bin == "" {
 		return identity.InstanceKey(root, s)
 	}
-	return "start\x00" + identity.Fingerprint(spells.Service{Command: s.Start})
+	return "start\x00" + identity.Fingerprint(spell.Service{Command: s.Start})
 }
 
 // idleWindow resolves a service's idle window: its own Service.Idle override when it
 // parses to a positive duration, else the Registry default.
-func (r *Registry) idleWindow(s spells.Service) time.Duration {
+func (r *Registry) idleWindow(s spell.Service) time.Duration {
 	if s.Idle != "" {
 		if d, err := time.ParseDuration(s.Idle); err == nil && d > 0 {
 			return d

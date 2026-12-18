@@ -29,12 +29,10 @@ export final Punct: int = 5;
 final keywords: mut {str: bool} = mut {"func": true, "return": true, "if": true, "else": true, "for": true, "var": true, "const": true, "type": true, "int": true};
 
 fun isLetter(c: int) > bool {
-    return (((c >= 97) and (c <= 122)) or ((c >= 65) and (c <= 90))) or (c == 95);
+    return (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or c == 95;
 }
 
-fun isDigit(c: int) > bool {
-    return (c >= 48) and (c <= 57);
-}
+fun isDigit(c: int) > bool { return c >= 48 and c <= 57; }
 
 export fun Tokenize(src: str) > mut [mut Token] {
     final tokens: mut [mut Token] = mut [<mut Token>];
@@ -42,46 +40,44 @@ export fun Tokenize(src: str) > mut [mut Token] {
     while (i < src.len()) {
         final c: int = src.byte(i);
         final start: int = i;
-        {
-            if (((c == 32) or (c == 9)) or (c == 10)) {
+        if ((c == 32 or c == 9 or c == 10)) {
+            i += 1;
+            continue;
+        } else if (isLetter(c)) {
+            while (i < src.len() and (isLetter(src.byte(i)) or isDigit(src.byte(i)))) {
                 i += 1;
-                continue;
-            } else if (isLetter(c)) {
-                while ((i < src.len()) and (isLetter(src.byte(i)) or isDigit(src.byte(i)))) {
-                    i += 1;
-                }
-                var kind: int = Ident;
-                if ((keywords[src.sub(start, len: i - start)] ?? false)) {
-                    kind = Keyword;
-                }
-                tokens.append(mut Token{ kind = kind, start = start, end = i });
-            } else if (isDigit(c)) {
-                while ((i < src.len()) and isDigit(src.byte(i))) {
-                    i += 1;
-                }
-                tokens.append(mut Token{ kind = Number, start = start, end = i });
-            } else if (c == 34) {
-                i += 1;
-                while (((i < src.len()) and (src.byte(i) != 34)) and (src.byte(i) != 10)) {
-                    if (src.byte(i) == 92) {
-                        i += 1;
-                    }
-                    i += 1;
-                }
-                i += 1;
-                tokens.append(mut Token{ kind = String, start = start, end = i });
-            } else if (((c == 47) and ((i + 1) < src.len())) and (src.byte(i + 1) == 47)) {
-                while ((i < src.len()) and (src.byte(i) != 10)) {
-                    i += 1;
-                }
-                tokens.append(mut Token{ kind = Comment, start = start, end = i });
-            } else {
-                i += 1;
-                if (((c == 58) and (i < src.len())) and (src.byte(i) == 61)) {
-                    i += 1;
-                }
-                tokens.append(mut Token{ kind = Punct, start = start, end = i });
             }
+            var kind: int = Ident;
+            if ((keywords[src.sub(start, len: i - start)] ?? false)) {
+                kind = Keyword;
+            }
+            tokens.append(mut Token{ kind = kind, start = start, end = i });
+        } else if (isDigit(c)) {
+            while (i < src.len() and isDigit(src.byte(i))) {
+                i += 1;
+            }
+            tokens.append(mut Token{ kind = Number, start = start, end = i });
+        } else if (c == 34) {
+            i += 1;
+            while (i < src.len() and src.byte(i) != 34 and src.byte(i) != 10) {
+                if (src.byte(i) == 92) {
+                    i += 1;
+                }
+                i += 1;
+            }
+            i += 1;
+            tokens.append(mut Token{ kind = String, start = start, end = i });
+        } else if (c == 47 and i + 1 < src.len() and src.byte(i + 1) == 47) {
+            while (i < src.len() and src.byte(i) != 10) {
+                i += 1;
+            }
+            tokens.append(mut Token{ kind = Comment, start = start, end = i });
+        } else {
+            i += 1;
+            if (c == 58 and i < src.len() and src.byte(i) == 61) {
+                i += 1;
+            }
+            tokens.append(mut Token{ kind = Punct, start = start, end = i });
         }
     }
     return tokens;
@@ -101,10 +97,10 @@ export fun Run(@"in": mut Input) > int {
         if (t.kind == Ident) {
             seen[@"in".source.sub(t.start, len: t.end - t.start)] = (seen[@"in".source.sub(t.start, len: t.end - t.start)] ?? 0) + 1;
         }
-        sum = tokenizerShim\rem(((((sum * 31) + (t.kind * 7)) + t.end) - t.start), y: 1000000007);
+        sum = tokenizerShim\rem((sum * 31 + t.kind * 7 + t.end - t.start), y: 1000000007);
     }
     foreach (kind, n in counts) {
-        sum = tokenizerShim\rem((sum + ((kind + 1) * n)), y: 1000000007);
+        sum = tokenizerShim\rem((sum + (kind + 1) * n), y: 1000000007);
     }
-    return tokenizerShim\rem(((sum + (seen.len() * 101)) + (seen["buffer"] ?? 0)), y: 1000000007);
+    return tokenizerShim\rem((sum + seen.len() * 101 + (seen["buffer"] ?? 0)), y: 1000000007);
 }

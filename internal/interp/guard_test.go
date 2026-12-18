@@ -49,7 +49,7 @@ func stmtKinds(prog *ast.Program) []string {
 func TestGuardRulesFilterDropsSpellImport(t *testing.T) {
 	prog := reduce(t, `
 import "magus";
-import "spells/harness/cursor" as harness;
+import "spells/cursor/harness" as harness;
 import "./rules" as rules;
 magus\harness.provider(harness);
 magus\guard.command(rules\judge);
@@ -73,17 +73,17 @@ register();
 func TestGuardRulesFilterLeavesUnrelatedProgram(t *testing.T) {
 	prog := reduce(t, `
 import "magus";
-import "spells/harness/cursor" as harness;
+import "spells/cursor/harness" as harness;
 magus\harness.provider(harness);
 `, nil)
-	assert.Equal(t, []string{"import magus", "import spells/harness/cursor", "expr"}, stmtKinds(prog))
+	assert.Equal(t, []string{"import magus", "import spells/cursor/harness", "expr"}, stmtKinds(prog))
 }
 
 func TestGuardRulesFilterKeepsFlatImport(t *testing.T) {
 	prog := reduce(t, `
 import "magus";
 import "./rules";
-import "spells/harness/cursor";
+import "spells/cursor/harness";
 magus\guard.command(judge);
 `, nil)
 	assert.Equal(t, []string{"import magus", "import ./rules", "expr"}, stmtKinds(prog))

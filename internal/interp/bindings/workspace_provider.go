@@ -10,8 +10,8 @@ import (
 	"github.com/egladman/magus/internal/workspace"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -66,7 +66,7 @@ const providerDeadline = 2 * time.Minute
 // It runs at WORKSPACE scope (target.projectPath and req.root are the root), unlike an
 // ordinary op, which runs in a project directory: a provider is answering what the
 // projects ARE, so there is no project to run it in yet.
-func runWorkspaceProvider(ctx context.Context, spellName, root string) ([]spells.ProvidedProject, error) {
+func runWorkspaceProvider(ctx context.Context, spellName, root string) ([]spell.ProvidedProject, error) {
 	drv, ok := project.DefaultSpellRegistry().Lookup(spellName)
 	if !ok {
 		return nil, fmt.Errorf("spell %q is not registered, import it before wiring it as a workspace provider", spellName)

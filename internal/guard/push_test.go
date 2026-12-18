@@ -190,6 +190,18 @@ func TestGateVerdictSeesAGateRecordedAfterTheLastRead(t *testing.T) {
 	assert.Equal(t, gatePassed, gateVerdictAt(t.Context(), root, commit[:12]))
 }
 
+func TestACancelledGateDoesNotCoverThePush(t *testing.T) {
+	testkit.Isolate(t)
+	root := t.TempDir()
+	dir, err := sessions.Dir(root)
+	require.NoError(t, err)
+	const commit = "42a1c0cc84b21f0e9d8c7b6a5f4e3d2c1b0a9f8"
+	require.NoError(t, sessions.RecordGate(t.Context(), dir, sessions.GateResult{
+		Target: types.TargetCI, Scope: sessions.GateScopeAffected, Commit: commit, Outcome: session.OutcomeCancelled,
+	}, session.InvocationStart{Workspace: root}))
+	assert.NotEqual(t, gatePassed, gateVerdictAt(t.Context(), root, commit[:12]))
+}
+
 // TestGateStandsDownOnARevisionItCannotMatch pins the other half: an id that is not a
 // content hash cannot be prefix-matched against one, so the rule reports unknown and stands
 // down rather than matching by accident or asking on no evidence. hg's local revision

@@ -16,7 +16,7 @@ import (
 	"github.com/egladman/magus/internal/hostmodules"
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/interp/bindings/ffi"
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/interp/bindings/gen/decode"
 	"github.com/egladman/magus/internal/spell"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
@@ -100,7 +100,7 @@ func TestRegisterModulesWithModules(t *testing.T) {
 	sess := buzz.NewSession(ctx, buzz.WithEmbedded())
 	t.Cleanup(func() { _ = sess.Close() })
 
-	modules := bindgen.Modules.With("json", ffi.Registration{
+	modules := bridge.Modules.With("json", ffi.Registration{
 		Register: func(context.Context, *buzz.Session) vm.Value {
 			m := vm.NewMap()
 			m.MapSet("mocked", vm.StringValue("json"))
@@ -198,7 +198,48 @@ func TestMagusModesExposeSameMembers(t *testing.T) {
 	script, ok := sess.NativeModule("magus")
 	require.True(t, ok && script.IsMap(), "magus namespace is not installed for a script")
 
-	assert.ElementsMatch(t, MagusModuleKeys(), script.MapKeys())
+	keys, err := MagusModuleKeys()
+	require.NoError(t, err)
+	assert.ElementsMatch(t, keys, script.MapKeys())
+}
+
+const bareResultScript = `import "std";
+
+fun main(args: [str]) > void {
+    final r: Result::<int> = result\ok::<int>(2);
+    std\print("{r.value!}");
+}
+`
+
+// TestAScriptNamesResultWithNoImport runs a script that writes Result with no import
+// through RunScriptMain, then loads the same source in an embedded session.
+func TestAScriptNamesResultWithNoImport(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "bare.buzz"), []byte(bareResultScript), 0o644))
+
+	out, warnings, err := RunScriptMain(ctx, dir, "bare.buzz")
+	require.NoError(t, err)
+	assert.Contains(t, out, "2")
+	assert.Empty(t, warnings)
+
+	prelude, err := std.PreludeOption()
+	require.NoError(t, err)
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), prelude)
+	defer sess.Close()
+	require.NoError(t, registerMagusModules(ctx, sess))
+	require.NoError(t, sess.Exec(ctx, bareResultScript))
+}
+
+// TestAnExplicitResultImportStillChecks keeps a script that still writes the import
+// free of diagnostics beside the prelude.
+func TestAnExplicitResultImportStillChecks(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "explicit.buzz"), []byte("import \"result\";\n"+bareResultScript), 0o644))
+
+	_, warnings, err := RunScriptMain(context.Background(), dir, "explicit.buzz")
+	require.NoError(t, err)
+	assert.Empty(t, warnings)
 }
 
 // TestReplAutoloadsMagusfile covers what a bare `magus buzz` gives you: the REPL
@@ -278,7 +319,7 @@ func TestMagusModulesSharesDescribeCore(t *testing.T) {
 	require.NotEmpty(t, core)
 
 	// What a magusfile sees from magus.modules(): the same core, marshalled.
-	got, ok := ffi.ValueToAny(ffi.ObjectSlice(core, bindgen.ObjectModuleEntry)).([]any)
+	got, ok := ffi.ValueToAny(ffi.ObjectSlice(core, bridge.ObjectModuleEntry)).([]any)
 	require.True(t, ok)
 	require.Len(t, got, len(core))
 	for i, m := range core {
@@ -1565,15 +1606,15 @@ func TestMirrorFieldsMatchEncoder(t *testing.T) {
 		object  string
 		encoded vm.Value
 	}{
-		{"Tag", bindgen.ObjectVCSTag(types.VCSTag{})},
-		{"Affected", bindgen.ObjectAffectedResult(types.AffectedResult{})},
-		{"ProjectGraph", bindgen.ObjectProjectGraph(types.ProjectGraph{})},
-		{"Projects", bindgen.ObjectProjectsOutput(types.ProjectsOutput{})},
-		{"ProjectEntry", bindgen.ObjectProjectEntry(types.ProjectEntry{})},
-		{"Module", bindgen.ObjectModuleEntry(types.ModuleEntry{})},
-		{"ModuleFieldEntry", bindgen.ObjectModuleFieldEntry(types.ModuleFieldEntry{})},
-		{"ModuleMethodEntry", bindgen.ObjectModuleMethodEntry(types.ModuleMethodEntry{})},
-		{"ExecResult", bindgen.ObjectExecResult(types.ExecResult{})},
+		{"Tag", bridge.ObjectVCSTag(types.VCSTag{})},
+		{"Affected", bridge.ObjectAffectedResult(types.AffectedResult{})},
+		{"ProjectGraph", bridge.ObjectProjectGraph(types.ProjectGraph{})},
+		{"Projects", bridge.ObjectProjectsOutput(types.ProjectsOutput{})},
+		{"ProjectEntry", bridge.ObjectProjectEntry(types.ProjectEntry{})},
+		{"Module", bridge.ObjectModuleEntry(types.ModuleEntry{})},
+		{"ModuleFieldEntry", bridge.ObjectModuleFieldEntry(types.ModuleFieldEntry{})},
+		{"ModuleMethodEntry", bridge.ObjectModuleMethodEntry(types.ModuleMethodEntry{})},
+		{"ExecResult", bridge.ObjectExecResult(types.ExecResult{})},
 	} {
 		t.Run(tc.object, func(t *testing.T) {
 			t.Parallel()
@@ -1616,7 +1657,7 @@ func assertMirrorReadsField(t *testing.T, object, field string) {
 func TestEveryEncodedTypeIsMirrored(t *testing.T) {
 	t.Parallel()
 	encoded := map[string]bool{}
-	for _, bt := range bindgen.RuntimeBoundaryTypes {
+	for _, bt := range bridge.RuntimeBoundaryTypes {
 		encoded[reflect.TypeOf(bt.Zero).Name()] = true
 	}
 	owners := []any{

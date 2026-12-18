@@ -160,22 +160,22 @@ fun forkVerdict(req: CommandRequest, programs: [helpers\Program]) > GuardVerdict
     final facts = fun () > spawn\ForkCounts {
         return forkCounts(req.workspace);
     };
-    return spawn\decideForkLine(programs, line: req.command, read: read, observations: facts, limit: spawn\finishedBranchLimit, unwaited: unwaitedReader(req));
+    return spawn\decideForkLine(programs, line: req.command, read: read, observations: facts, limit: spawn\finishedBranchLimit, unreaped: unreapedReader(req));
 }
 
-// unwaitedReader reads the job store when called, for the caller's exited rows no wait
+// unreapedReader reads the job store when called, for the caller's exited rows no wait
 // graded. An unreadable store comes back as the reason, never as no rows.
-fun unwaitedReader(req: CommandRequest) > fun () > helpers\Unwaited {
-    return fun () > helpers\Unwaited {
+fun unreapedReader(req: CommandRequest) > fun () > helpers\Unreaped {
+    return fun () > helpers\Unreaped {
         var lease = "";
         if (req.lease -> row) {
             lease = row.id;
         }
         try {
             final rows = jobSummaries(magus\workspace().jobs().jobs);
-            return helpers\Unwaited{ rows = helpers\unwaitedRows(rows, lease: lease, checkout: req.workspace) };
+            return helpers\Unreaped{ rows = helpers\unreapedRows(rows, lease: lease, checkout: req.workspace) };
         } catch (e) {
-            return helpers\Unwaited{ unknown = errorText(e) };
+            return helpers\Unreaped{ unknown = errorText(e) };
         }
     };
 }
@@ -260,7 +260,7 @@ export fun judge(req: CommandRequest, opens: fun (argv: [str]) > {str: str}?) > 
     final once = fun (key: str) > bool {
         return magus\guard.once(key);
     };
-    final commented = pullRequests\decideCommitComments(programs, read: pullRequests\committedReader(req.dir));
+    final commented = pullRequests\decideCommitComments(programs, workspace: pullRequests\checkoutRoot(req.dir), read: pullRequests\committedReader(req.dir));
     if (commented.decision != magus\GuardDecision.defer) {
         return commented;
     }
@@ -273,7 +273,7 @@ export fun judge(req: CommandRequest, opens: fun (argv: [str]) > {str: str}?) > 
         baseBranch: baseBranch, line: req.command, files: bodyFiles(texts, dir: req.dir),
         diff: pullRequests\pullRequestDiff(req.workspace), judge: pullRequests\judgeRunner(req.workspace), once: once,
         publishing: Publishing{ pusher = pusher, current = currentBranch(req), remote = requestRemote(req), topic = topic,
-            verified = fun () > GuardVerdict { return pushes\decideUnwaitedPush(req.push, pending: unwaitedReader(req), read: pushes\readUnverified); } },
+            verified = fun () > GuardVerdict { return pushes\decideUnreapedPush(req.push, pending: unreapedReader(req), read: pushes\readUnverified); } },
         reads: host\readsFrom(req.workspace, dir: req.dir), workflow: pullRequests\ciWorkflowAt(req.workspace));
     return lastWord(req, programs: programs, decided: decided, forked: forked, once: once);
 }
@@ -652,7 +652,7 @@ fun jobSummaries(jobs: [Job]) > [helpers\JobSummary] {
     return read;
 }
 
-test "the root's exited rows nobody waited on are the ones its own checkout forked" {
+test "the root's exited rows nobody reaped are the ones its own checkout forked" {
     final rows = jobSummaries([
         Job{ id = "done", state = magus\JobState.exited, forkedIn = "/w" },
         Job{ id = "graded", state = magus\JobState.exited, forkedIn = "/w", rejection = JobRejection{} },
@@ -660,16 +660,16 @@ test "the root's exited rows nobody waited on are the ones its own checkout fork
         Job{ id = "away", state = magus\JobState.exited, forkedIn = "/elsewhere" },
         Job{ id = "live", state = magus\JobState.running, forkedIn = "/w" },
     ]);
-    std\assert(helpers\unwaitedRows(rows, lease: "", checkout: "/w").join(",") == "done", message: "the root's rows");
-    std\assert(helpers\unwaitedRows(rows, lease: "done", checkout: "/w").join(",") == "kid", message: "a worker's rows");
+    std\assert(helpers\unreapedRows(rows, lease: "", checkout: "/w").join(",") == "done", message: "the root's rows");
+    std\assert(helpers\unreapedRows(rows, lease: "done", checkout: "/w").join(",") == "kid", message: "a worker's rows");
 }
 
-test "a push over an unwaited row is refused through the verified closure" {
-    final over = fun () > helpers\Unwaited { return helpers\Unwaited{ rows = ["hfix/a"] }; };
+test "a push over an unreaped row is refused through the verified closure" {
+    final over = fun () > helpers\Unreaped { return helpers\Unreaped{ rows = ["hfix/a"] }; };
     final v = decidePushAs(magus\AgentRole.root, title: "", lease: "", verified: fun () > GuardVerdict {
-        return pushes\decideUnwaitedPush(CommandPush{ tool = "git", dir = "/w", revision = "0123456789abcdef0123" }, pending: over, read: pushes\readUnverified);
+        return pushes\decideUnreapedPush(CommandPush{ tool = "git", dir = "/w", revision = "0123456789abcdef0123" }, pending: over, read: pushes\readUnverified);
     });
-    std\assert(v.decision == magus\GuardDecision.deny and v.rule == "push-unverified" and v.reason.indexOf("./magus job wait hfix/a") != null, message: v.reason);
+    std\assert(v.decision == magus\GuardDecision.deny and v.rule == "push-unverified" and v.reason.indexOf("./magus job reap hfix/a") != null, message: v.reason);
 }
 
 test "Codex retries a hidden brief through task_name and Claude keeps description" {
@@ -748,6 +748,7 @@ export fun judgeWrite(req: WriteRequest) > GuardVerdict !> any {
     if (!comments\hasComment(after)) {
         return magus\guard.defer();
     }
+    var unlocated = "";
     if (fs\exists(req.path)) {
         final current = fs\readFile(req.path);
         if (req.content != "") {
@@ -755,7 +756,21 @@ export fun judgeWrite(req: WriteRequest) > GuardVerdict !> any {
         } else if (req.oldText != "" and current.indexOf(req.oldText) != null) {
             before = current;
             after = current.replace(req.oldText, with: req.newText);
+        } else if (req.oldText != "") {
+            unlocated = "its old text is not in the file";
         }
+    } else if (req.oldText != "" and req.content == "" and req.movedFrom == "") {
+        unlocated = "the file is not on disk";
+    } else if (req.movedFrom != "") {
+        // A byte-identical move is a rename: only a comment the move adds is judged.
+        try {
+            before = fs\readFile(req.movedFrom);
+        } catch (e: any) {
+            unlocated = "the moved-from file {req.movedFrom} is unreadable: {errorText(e)}";
+        }
+    }
+    if (unlocated != "") {
+        return magus\guard.advise("the comment check did not run on {req.path}: {unlocated}; a fragment of an edit is never judged as the file. Nothing in this write was judged.");
     }
     return comments\decideWrite(req.path, before: before, after: after, once: once,
         judge: comments\judgeRunner(req.workspace));
@@ -860,6 +875,26 @@ test "a commit and a pull request text denied together open with one verdict" {
     std\assert(both.decision == magus\GuardDecision.deny, message: both.reason);
     verdict\assertVerdict(both.reason, label: "a commit and a pull request together");
     std\assert(both.reason.indexOf("this pull request text breaks") != null, message: "both rationales are kept: " + both.reason);
+}
+
+test "a byte-identical move keeps the comments its source already had" {
+    final dir = fs\tempDir("moved-write") catch "";
+    final text = "namespace moved;\n\n" + "// one.\n// two.\n// three.\n// four.\n// five.\n// six.\n// seven.\n// eight.\n// nine.\n// ten.\n// eleven.\n// twelve.\n" + "export fun f() > void \{}\n";
+    fs\writeFile(dir + "/old.buzz", content: text);
+    final moved = judgeWrite(WriteRequest{ workspace = dir, path = dir + "/new.buzz", newText = text, movedFrom = dir + "/old.buzz" });
+    std\assert(moved.decision == magus\GuardDecision.defer, message: moved.reason);
+    final fresh = comments\decideWrite(dir + "/new.buzz", before: "", after: text, once: fun (key: str) > bool => true, judge: comments\judgeRunner(dir));
+    std\assert(fresh.decision == magus\GuardDecision.deny, message: fresh.reason);
+    std\assert(fresh.reason.indexOf("a comment breaks the house style") != null, message: fresh.reason);
+    std\assert(fresh.reason.indexOf("the comment judge could not run") != null, message: fresh.reason);
+}
+
+test "a move that adds a comment is judged on that comment alone" {
+    final dir = fs\tempDir("moved-write") catch "";
+    final source = "namespace moved;\n\n" + "// one.\n// two.\n// three.\n// four.\n// five.\n// six.\n// seven.\n// eight.\n// nine.\n// ten.\n// eleven.\n// twelve.\n" + "export fun f() > void \{}\n";
+    final added = comments\decideWrite(dir + "/new.buzz", before: source, after: source + "// added.\n", once: fun (key: str) > bool => true, judge: comments\judgeRunner(dir));
+    std\assert(added.decision == magus\GuardDecision.deny, message: added.reason);
+    std\assert(added.reason.indexOf("the comment judge could not run") != null, message: added.reason);
 }
 
 test "a write into a run log is denied with the verdict a command's read gets" {

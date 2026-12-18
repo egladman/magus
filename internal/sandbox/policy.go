@@ -16,7 +16,7 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	scissors "github.com/egladman/magus/libs/safetyscissors/sandbox"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -69,18 +69,18 @@ type Policy struct {
 	withheld *withheldReads
 	// nested is every target's layer as one declaration.
 	// Only ForNestedMagus grants it; nil grants nothing.
-	nested *spells.Sandbox
+	nested *spell.Sandbox
 }
 
 // WithNestedTargets returns a copy of p whose ForNestedMagus also grants
 // targets, keyed project:target. p's own grants are unchanged.
 // Landlock domains stack: a nested magus grants its targets
 // only what its own domain holds.
-func (p *Policy) WithNestedTargets(targets map[string]spells.Sandbox) *Policy {
+func (p *Policy) WithNestedTargets(targets map[string]spell.Sandbox) *Policy {
 	if p == nil || len(targets) == 0 {
 		return p
 	}
-	merged := &spells.Sandbox{}
+	merged := &spell.Sandbox{}
 	for _, key := range slices.Sorted(maps.Keys(targets)) {
 		merged.Allow = append(merged.Allow, targets[key].Allow...)
 		merged.Env.Passthrough = append(merged.Env.Passthrough, targets[key].Env.Passthrough...)
@@ -106,13 +106,13 @@ func (p *Policy) ForNestedMagus() *Policy {
 // names nil keeps every spell. A provider spell's declaration is left out whatever names
 // says; ForProvider alone grants it. Unknown names contribute nothing, and a nil policy,
 // or one BuildPolicy did not build, is returned as it is.
-func (p *Policy) Scoped(names []string, target *spells.Sandbox) *Policy {
+func (p *Policy) Scoped(names []string, target *spell.Sandbox) *Policy {
 	return p.derive(names, target, false)
 }
 
 // derive is Scoped, with provider spells' declarations kept only when withProviders is
 // set, which ForProvider alone asks for.
-func (p *Policy) derive(names []string, target *spells.Sandbox, withProviders bool) *Policy {
+func (p *Policy) derive(names []string, target *spell.Sandbox, withProviders bool) *Policy {
 	if p == nil || p.opts == nil {
 		return p
 	}
@@ -130,7 +130,7 @@ func (p *Policy) derive(names []string, target *spells.Sandbox, withProviders bo
 		return q
 	}
 	o := *p.opts
-	o.Spells = make(map[string]spells.Sandbox, len(names))
+	o.Spells = make(map[string]spell.Sandbox, len(names))
 	for _, n := range names {
 		if sb, ok := p.opts.Spells[n]; ok {
 			o.Spells[n] = sb
@@ -240,7 +240,7 @@ func WithSuppliedEnv(ctx context.Context, vars map[string]string) context.Contex
 // binds and the target's own declaration.
 type stepScope struct {
 	spells []string
-	target *spells.Sandbox
+	target *spell.Sandbox
 }
 
 type stepScopeKey struct{}
@@ -253,7 +253,7 @@ type stepScopeKey struct{}
 // them, keep every spell's grants. A body shells out to toolchains its project binds
 // no spell for, and landlock domains stack, so a nested magus denied a grant could not
 // pass it to any target it runs.
-func WithStep(ctx context.Context, projectSpells []string, target *spells.Sandbox) context.Context {
+func WithStep(ctx context.Context, projectSpells []string, target *spell.Sandbox) context.Context {
 	ctx = context.WithValue(ctx, stepScopeKey{}, stepScope{spells: projectSpells, target: target})
 	// Rebuilt even without a target: a step reached from inside another carries that
 	// step's policy, and its target's grants are not this one's.

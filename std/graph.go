@@ -191,7 +191,7 @@ func MagusImportGraph(ctx context.Context) (types.ImportGraph, error) {
 // That is an index freshen, the status verdict and the declared outputs.
 // knowledge.conformance's gates and ceilings judge the precedents.
 type precedentWorkspace interface {
-	FreshenSymbolIndexes(ctx context.Context, languages []string) error
+	FreshenSymbolIndexes(ctx context.Context, projects, languages []string) error
 	SymbolIndexStatusByStamp(ctx context.Context) []types.SymbolIndexStatus
 	ClassifyFiles(ctx context.Context, paths []string) ([]types.FileEntry, error)
 	ConformanceOptions() (types.ConformanceOptions, error)
@@ -206,10 +206,10 @@ type indexedGraph struct {
 	generated map[string]bool
 }
 
-// judgedGraph freshens the indexes of languages, every index when empty.
+// judgedGraph freshens the indexes of languages in the projects at scope; empty is all.
 // An index it cannot make current reads as stale, with the freshen's error.
 // Freshness is judged first, so it covers the index the answer came from.
-func judgedGraph(ctx context.Context, member string, languages []string) (indexedGraph, error) {
+func judgedGraph(ctx context.Context, member string, languages, scope []string) (indexedGraph, error) {
 	ws := types.WorkspaceFromContext(ctx)
 	if ws == nil {
 		return indexedGraph{}, errorNoWorkspace(member)
@@ -222,8 +222,12 @@ func judgedGraph(ctx context.Context, member string, languages []string) (indexe
 	if err != nil {
 		return indexedGraph{}, err
 	}
-	freshErr := pw.FreshenSymbolIndexes(ctx, languages)
+	freshErr := pw.FreshenSymbolIndexes(ctx, scope, languages)
 	indexes := pw.SymbolIndexStatusByStamp(ctx)
+	if len(scope) > 0 {
+		indexes = slices.DeleteFunc(slices.Clone(indexes), func(idx types.SymbolIndexStatus) bool { return !slices.Contains(scope, idx.Project.Path) })
+
+	}
 	if freshErr != nil {
 		for i := range indexes {
 			if idx := &indexes[i]; idx.Freshness != types.SymbolIndexFresh {
@@ -232,15 +236,14 @@ func judgedGraph(ctx context.Context, member string, languages []string) (indexe
 			}
 		}
 	}
-	kg, err := g.KnowledgeGraph(ctx, types.GraphRequest{Symbols: types.AllSymbols})
+	kg, err := g.KnowledgeGraph(ctx, types.GraphRequest{Symbols: symbolScope(scope)})
 	if err != nil {
 		return indexedGraph{}, err
 	}
-	var files []string
-	for _, n := range kg.Nodes() {
-		if n.Kind == types.KindFile {
-			files = append(files, n.Source)
-		}
+	files := graphFiles(kg, len(scope) > 0)
+	if len(scope) > 0 {
+		owner := projectOwner(ctx)
+		files = slices.DeleteFunc(files, func(f string) bool { return !slices.Contains(scope, owner(f)) })
 	}
 	slices.Sort(files)
 	entries, err := pw.ClassifyFiles(ctx, slices.Compact(files))
@@ -256,11 +259,77 @@ func judgedGraph(ctx context.Context, member string, languages []string) (indexe
 	return indexedGraph{ws: pw, kg: kg, indexes: indexes, generated: generated}, nil
 }
 
+// graphFiles lists the files kg's file nodes name. A scoped graph lacks the file nodes
+// another project's index keeps, so scoped adds the files symbols and edges name.
+func graphFiles(kg *knowledge.Graph, scoped bool) []string {
+	var files []string
+	for _, n := range kg.Nodes() {
+		switch {
+		case n.Kind == types.KindFile:
+			files = append(files, n.Source)
+		case scoped && n.Kind == types.KindSymbol && n.Source != "":
+			file, _, _ := strings.Cut(n.Source, ":")
+			files = append(files, file)
+		}
+	}
+	if scoped {
+		for _, e := range kg.Edges() {
+			if file, ok := strings.CutPrefix(e.Source, types.KindFile+":"); ok {
+				files = append(files, file)
+			}
+		}
+	}
+	return files
+}
+
+// symbolScope is the symbol shards a Graph scoped to the projects at scope loads, every
+// shard when scope is empty.
+func symbolScope(scope []string) types.SymbolScope {
+	if len(scope) == 0 {
+		return types.AllSymbols
+	}
+	return types.SymbolsOfProjects(scope)
+}
+
+// projectOwner maps a workspace path to the project owning it, among the workspace's.
+func projectOwner(ctx context.Context) func(string) string {
+	paths := workspaceProjectPaths(ctx)
+	return func(p string) string { return types.OwningProject(paths, p) }
+}
+
+// workspaceProjectPaths is every project path of the workspace on ctx, sorted.
+func workspaceProjectPaths(ctx context.Context) []string {
+	ws := types.WorkspaceFromContext(ctx)
+	if ws == nil {
+		return nil
+	}
+	var paths []string
+	for _, p := range ws.All() {
+		paths = append(paths, p.Path)
+	}
+	slices.Sort(paths)
+	return paths
+}
+
+// outsideScope is the error for a path no project of scope owns, or nil when one does or
+// scope is empty.
+func outsideScope(ctx context.Context, member, path string, scope []string) error {
+	if len(scope) == 0 {
+		return nil
+	}
+	owner := projectOwner(ctx)(path)
+	if slices.Contains(scope, owner) {
+		return nil
+	}
+	return fmt.Errorf("magus\\Graph.%s: %q is in project %s, outside this Graph's projects %s, so ask magus\\graph() with that project or without projects",
+		member, path, owner, strings.Join(scope, ", "))
+}
+
 // MagusPrecedents backs magus\graph().precedents from the symbol indexes.
 // knowledge.conformance's gates and ceilings apply.
 // Each index's freshness is judged as judgedGraph describes.
 func MagusPrecedents(ctx context.Context, languages []string) (types.Holds, error) {
-	ig, err := judgedGraph(ctx, "Graph.precedents", languages)
+	ig, err := judgedGraph(ctx, "Graph.precedents", languages, nil)
 	if err != nil {
 		return types.Holds{}, err
 	}
@@ -324,7 +393,7 @@ func MagusKeptConformanceBase(ctx context.Context, base string) (types.Conforman
 // Generated files are never counted. It writes nothing in the workspace. The answer is a
 // Conformance with an indexes list, as a map.
 func MagusConformance(ctx context.Context) (types.ConformanceReport, error) {
-	ig, err := judgedGraph(ctx, "Change.conformance", nil)
+	ig, err := judgedGraph(ctx, "Change.conformance", nil, nil)
 	if err != nil {
 		return types.ConformanceReport{}, err
 	}
@@ -340,13 +409,20 @@ func MagusConformance(ctx context.Context) (types.ConformanceReport, error) {
 
 // MagusSymbols backs magus\graph().symbols: every declaration with its doc.
 // Each index's freshness is judged as judgedGraph describes. Test and
-// generated files are never listed. The answer is a Symbols as a map.
-func MagusSymbols(ctx context.Context, languages []string) (types.Symbols, error) {
-	ig, err := judgedGraph(ctx, "Graph.symbols", languages)
+// generated files are never listed. A scope keeps its projects' declarations and indexes.
+func MagusSymbols(ctx context.Context, languages, scope []string) (types.Symbols, error) {
+	ig, err := judgedGraph(ctx, "Graph.symbols", languages, scope)
 	if err != nil {
 		return types.Symbols{}, err
 	}
 	decls := ig.kg.SymbolDecls(knowledge.SymbolDeclOptions{Generated: ig.generated})
+	if len(scope) > 0 {
+		owner := projectOwner(ctx)
+		decls = slices.DeleteFunc(decls, func(d types.SymbolDecl) bool {
+			file, _, _ := strings.Cut(d.Source, ":")
+			return !slices.Contains(scope, owner(file))
+		})
+	}
 	if decls == nil {
 		// No symbols reads as an empty list, never null.
 		decls = []types.SymbolDecl{}
@@ -359,14 +435,23 @@ func MagusSymbols(ctx context.Context, languages []string) (types.Symbols, error
 // live in the symbol shards, so this reads the graph with them merged. A path with no dir
 // node raises DirNotInGraph: a typo must not come back as an empty Dir.
 func MagusDir(ctx context.Context, dir string) (types.Dir, error) {
+	return scopedDir(ctx, nil, dir)
+}
+
+// scopedDir is MagusDir on a Graph scoped to the projects at scope. A dir no project of
+// scope owns raises rather than answering from shards it never loaded.
+func scopedDir(ctx context.Context, scope []string, dir string) (types.Dir, error) {
 	if strings.TrimSpace(dir) == "" {
 		return types.Dir{}, errors.New("magus\\graph().dir: needs a workspace-relative directory, such as \"internal/httpx\"")
+	}
+	if err := outsideScope(ctx, "dir", dir, scope); err != nil {
+		return types.Dir{}, err
 	}
 	g, err := graphsFromContext(ctx, "dir")
 	if err != nil {
 		return types.Dir{}, err
 	}
-	kg, err := g.KnowledgeGraph(ctx, types.GraphRequest{Symbols: types.AllSymbols})
+	kg, err := g.KnowledgeGraph(ctx, types.GraphRequest{Symbols: symbolScope(scope)})
 	if err != nil {
 		return types.Dir{}, err
 	}
@@ -381,17 +466,28 @@ func MagusDir(ctx context.Context, dir string) (types.Dir, error) {
 // opts is a DirsOptions; a layer it names that nothing declares raises
 // LayerNotDeclared.
 func MagusDirs(ctx context.Context, glob string, opts types.DirsOptions) ([]types.Dir, error) {
+	return scopedDirs(ctx, nil, glob, opts)
+}
+
+// scopedDirs is MagusDirs listing only the dirs the projects at scope own. A glob whose
+// fixed leading directory holds none of them raises.
+func scopedDirs(ctx context.Context, scope []string, glob string, opts types.DirsOptions) ([]types.Dir, error) {
 	if strings.TrimSpace(glob) == "" {
 		return nil, errors.New("magus\\graph().dirs: needs a glob over workspace paths, such as \"internal/**\"")
 	}
 	if err := graph.NonNegative("dirs", map[string]int{"depth": opts.Depth}); err != nil {
 		return nil, err
 	}
+	if base := globBase(glob); base != "" && !slices.ContainsFunc(scope, func(p string) bool { return strings.HasPrefix(p, base+"/") }) {
+		if err := outsideScope(ctx, "dirs", base, scope); err != nil {
+			return nil, err
+		}
+	}
 	g, err := graphsFromContext(ctx, "dirs")
 	if err != nil {
 		return nil, err
 	}
-	kg, err := g.KnowledgeGraph(ctx, types.GraphRequest{Symbols: types.AllSymbols})
+	kg, err := g.KnowledgeGraph(ctx, types.GraphRequest{Symbols: symbolScope(scope)})
 	if err != nil {
 		return nil, err
 	}
@@ -399,7 +495,24 @@ func MagusDirs(ctx context.Context, glob string, opts types.DirsOptions) ([]type
 	if err != nil {
 		return nil, fmt.Errorf("magus\\graph().dirs: %w", err)
 	}
+	if len(scope) > 0 {
+		owner := projectOwner(ctx)
+		dirs = slices.DeleteFunc(dirs, func(d types.Dir) bool { return !slices.Contains(scope, owner(d.Path)) })
+	}
 	return dirs, nil
+}
+
+// globBase is the directory glob names before its first wildcard, "" when it starts with one.
+func globBase(glob string) string {
+	i := strings.IndexAny(glob, "*?[{")
+	if i < 0 {
+		return strings.TrimSuffix(glob, "/")
+	}
+	j := strings.LastIndex(glob[:i], "/")
+	if j < 0 {
+		return ""
+	}
+	return glob[:j]
 }
 
 // MagusLayer backs magus\graph().layer: a declared layer and every dir in it.

@@ -11,7 +11,7 @@ import (
 	"github.com/egladman/magus/internal/interp/bindings/gen/providerops"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -73,7 +73,7 @@ export fun list_projects(target: Target, req: ProjectQuery) > [Project] {
 	got, exported, err := CallOp(context.Background(), drv, op, providerTarget(context.Background(), op.Name, "/ws"), types.ProjectQuery{Root: "/ws"})
 	require.NoError(t, err)
 	assert.True(t, exported)
-	assert.Equal(t, []spells.ProvidedProject{{
+	assert.Equal(t, []spell.ProvidedProject{{
 		Path:      "libs/foo",
 		Name:      "/ws",
 		Spells:    []string{"go"},
@@ -92,7 +92,7 @@ export fun list_projects(target: Target, req: ProjectQuery) > [Project] {
 }`)
 	got, _, err := CallOp(context.Background(), drv, providerops.ListProjects, types.Target{}, types.ProjectQuery{})
 	require.NoError(t, err)
-	assert.Equal(t, []spells.ProvidedProject{{Path: "../outside", Spells: []string{"nope"}}}, got)
+	assert.Equal(t, []spell.ProvidedProject{{Path: "../outside", Spells: []string{"nope"}}}, got)
 }
 
 func TestListProjectsRefusesAMalformedRecord(t *testing.T) {

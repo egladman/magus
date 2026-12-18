@@ -14,6 +14,7 @@ import (
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 // TestHarnessInstallReportsWhatItWroteAndPruned pins the report. This install
@@ -158,4 +159,30 @@ func TestVerificationFailureNamesTheFirstFailingPart(t *testing.T) {
 	err := VerificationFailure(HarnessVerification{ID: "x", Status: HarnessSkillsOnly, Prompt: HarnessCheck{Status: HarnessUncovered, Reason: "no prompt"}})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "approval prompt for x")
+}
+
+type unprobedHarnessSuite struct{ suite.Suite }
+
+func TestUnprobedHarnessSuite(t *testing.T) { suite.Run(t, new(unprobedHarnessSuite)) }
+
+// A probe that missed its deadline reads the machine, not the config, so the build goes on
+// with the reason said.
+func (s *unprobedHarnessSuite) TestAnUnprobedHarnessDoesNotFailTheInstall() {
+	result := HarnessVerification{ID: "x", Status: HarnessUnprobed, Path: "harness.yaml", Reason: "the wired command did not finish within 10s"}
+	s.NoError(VerificationFailure(result))
+
+	var out bytes.Buffer
+	s.Require().NoError(WriteHarnessVerificationText(&out, result))
+	s.Equal("unprobed x harness: harness.yaml (the wired command did not finish within 10s)\n"+
+		"unprobed x: not failing the build (the wired command did not finish within 10s); probe again with `magus agent harness verify --id x`\n", out.String())
+}
+
+func (s *unprobedHarnessSuite) TestAnUncoveredHarnessStillFailsTheInstall() {
+	err := VerificationFailure(HarnessVerification{ID: "x", Status: HarnessUncovered, Reason: "no guard wired"})
+	s.Require().Error(err)
+	s.Contains(err.Error(), "uncovered (no guard wired)")
+
+	var out bytes.Buffer
+	s.Require().NoError(WriteHarnessVerificationText(&out, HarnessVerification{ID: "x", Status: HarnessUncovered}))
+	s.NotContains(out.String(), "probe again")
 }

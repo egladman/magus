@@ -24,8 +24,8 @@ import (
 	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/check"
 	"github.com/stretchr/testify/assert"
@@ -1006,21 +1006,21 @@ func TestSameStepWritesCheckIsRegistered(t *testing.T) {
 
 // spellWithTool builds a project binding one spell that declares one tool, which is the
 // only input MGS1037 reads.
-func spellWithTool(tool string, t spells.Tool) []*types.Project {
+func spellWithTool(tool string, t spell.Tool) []*types.Project {
 	return []*types.Project{{Path: ".", Name: "root",
-		ResolvedSpells: []*spells.Spell{spells.NewSpell("go", spells.WithTools(map[string]spells.Tool{tool: t}))}}}
+		ResolvedSpells: []*spell.Spell{spell.New("go", spell.WithTools(map[string]spell.Tool{tool: t}))}}}
 }
 
 // TestObservationKeyedAsVersion is MGS1037. The four cases are the four declaration
 // shapes that exist in-tree, so each one names the spell it is standing in for.
 func TestObservationKeyedAsVersion(t *testing.T) {
-	probe := spells.Command{Bin: "govulncheck", Args: []string{"-version"}}
+	probe := spell.Command{Bin: "govulncheck", Args: []string{"-version"}}
 
 	t.Run("same command, no key -> fail", func(t *testing.T) {
 		r := &runner{root: t.TempDir(), ws: detectingWorkspace{}}
 
 		got := r.checkObservationKeyedAsVersion(spellWithTool("govulncheck",
-			spells.Tool{Probe: probe, Observe: probe}))
+			spell.Tool{Probe: probe, Observe: probe}))
 
 		require.Equal(t, check.Fail, got.Status, got.Message)
 		require.Len(t, got.Details, 1)
@@ -1033,9 +1033,9 @@ func TestObservationKeyedAsVersion(t *testing.T) {
 		// is the observation. One binary, two commands, no leak.
 		r := &runner{root: t.TempDir(), ws: detectingWorkspace{}}
 
-		got := r.checkObservationKeyedAsVersion(spellWithTool("trivy", spells.Tool{
-			Probe:   spells.Command{Bin: "trivy", Args: []string{"version"}},
-			Observe: spells.Command{Bin: "trivy", Args: []string{"version", "--format", "json"}},
+		got := r.checkObservationKeyedAsVersion(spellWithTool("trivy", spell.Tool{
+			Probe:   spell.Command{Bin: "trivy", Args: []string{"version"}},
+			Observe: spell.Command{Bin: "trivy", Args: []string{"version", "--format", "json"}},
 		}))
 
 		assert.Equal(t, check.OK, got.Status, got.Message)
@@ -1044,8 +1044,8 @@ func TestObservationKeyedAsVersion(t *testing.T) {
 	t.Run("same command with a key -> ok", func(t *testing.T) {
 		r := &runner{root: t.TempDir(), ws: detectingWorkspace{}}
 
-		got := r.checkObservationKeyedAsVersion(spellWithTool("govulncheck", spells.Tool{
-			Probe: probe, Observe: probe, Key: spells.VersionKey{UpTo: spells.VersionPatch},
+		got := r.checkObservationKeyedAsVersion(spellWithTool("govulncheck", spell.Tool{
+			Probe: probe, Observe: probe, Key: spell.VersionKey{UpTo: spell.VersionPatch},
 		}))
 
 		assert.Equal(t, check.OK, got.Status, got.Message)
@@ -1057,7 +1057,7 @@ func TestObservationKeyedAsVersion(t *testing.T) {
 		r := &runner{root: t.TempDir(), ws: detectingWorkspace{}}
 
 		got := r.checkObservationKeyedAsVersion(spellWithTool("govulncheck",
-			spells.Tool{Observe: probe}))
+			spell.Tool{Observe: probe}))
 
 		assert.Equal(t, check.OK, got.Status, got.Message)
 	})

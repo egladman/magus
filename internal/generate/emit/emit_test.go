@@ -110,7 +110,7 @@ func TestFileLeavesUnchangedFileAlone(t *testing.T) {
 }
 
 func TestFileCreatesMissingFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "new.txt")
+	path := filepath.Join(t.TempDir(), "gen", "nested", "new.txt")
 	require.NoError(t, File(path, []byte("x")))
 	info, err := os.Stat(path)
 	require.NoError(t, err)

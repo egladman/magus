@@ -3,8 +3,8 @@ title: magus-workspace-rules
 generated_from: internal/agent/skills/magus-workspace-rules/SKILL.md
 description: "Adapt magus's installed agent integration to THIS workspace without breaking it."
 tags: [agents, skills, magus-workspace-rules]
-skill_full_bytes: 12647
-skill_short_bytes: 8505
+skill_full_bytes: 12678
+skill_short_bytes: 8536
 ---
 
 # magus-workspace-rules
@@ -30,7 +30,7 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `159ec0b76032` |
+| `skill-content` | `178d033734b4` |
 | `skill-variant` | `full` |
 
 The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
@@ -153,10 +153,10 @@ Shipped harnesses not compiled into binary: OCI artifacts imported by registry p
 
 ```buzz
 import "magus";
-import "ghcr.io/egladman/magus/spells/harness/cursor";
-import "ghcr.io/egladman/magus/spells/harness/codex";
-import "ghcr.io/egladman/magus/spells/harness/claude-code" as claude;
-import "ghcr.io/egladman/magus/spells/harness/opencode";
+import "ghcr.io/egladman/magus/spells/cursor/harness" as cursor;
+import "ghcr.io/egladman/magus/spells/codex/harness" as codex;
+import "ghcr.io/egladman/magus/spells/claude-code/harness" as claude;
+import "ghcr.io/egladman/magus/spells/opencode/harness" as opencode;
 magus\harness.provider(cursor)
 magus\harness.provider(codex)
 magus\harness.provider(claude)
@@ -164,13 +164,13 @@ magus\harness.provider(opencode)
 ```
 
 Adapt one: declare override; change no import, no provider call.
-1. Copy shipped spell into workspace: `magus spell pull magus/spell/harness/cursor harness/cursor`. Keep `mgs_getName()` as host id (`cursor`, `claude-code`, ...) so describe and verify still resolve it.
+1. Copy shipped spell into workspace: `magus spell pull magus/spell/cursor/harness cursor/harness`. Keep `mgs_getName()` as host id (`cursor`, `claude-code`, ...) so describe and verify still resolve it.
 2. In `magus.yaml`, replace registry path with that directory, like Go's `replace`:
 
    ```yaml
    spells:
-     ghcr.io/egladman/magus/spells/harness/cursor:
-       path: harness/cursor
+     ghcr.io/egladman/magus/spells/cursor/harness:
+       path: cursor/harness
    ```
 
    Import and `magus\harness.provider(cursor)` unchanged. Copy at path without this entry: never read.
@@ -371,10 +371,10 @@ its digest, so a harness versions apart from the binary:
 
 ```buzz
 import "magus";
-import "ghcr.io/egladman/magus/spells/harness/cursor";
-import "ghcr.io/egladman/magus/spells/harness/codex";
-import "ghcr.io/egladman/magus/spells/harness/claude-code" as claude;
-import "ghcr.io/egladman/magus/spells/harness/opencode";
+import "ghcr.io/egladman/magus/spells/cursor/harness" as cursor;
+import "ghcr.io/egladman/magus/spells/codex/harness" as codex;
+import "ghcr.io/egladman/magus/spells/claude-code/harness" as claude;
+import "ghcr.io/egladman/magus/spells/opencode/harness" as opencode;
 magus\harness.provider(cursor)
 magus\harness.provider(codex)
 magus\harness.provider(claude)
@@ -384,7 +384,7 @@ magus\harness.provider(opencode)
 To adapt one, declare an override; change no import and no provider call.
 
 1. Copy the shipped spell into the workspace:
-   `magus spell pull magus/spell/harness/cursor harness/cursor`. Keep
+   `magus spell pull magus/spell/cursor/harness cursor/harness`. Keep
    `mgs_getName()` as the host id (`cursor`, `claude-code`, ...) so describe and
    verify still resolve it.
 2. In `magus.yaml`, replace the registry path with that directory, as Go's
@@ -392,8 +392,8 @@ To adapt one, declare an override; change no import and no provider call.
 
    ```yaml
    spells:
-     ghcr.io/egladman/magus/spells/harness/cursor:
-       path: harness/cursor
+     ghcr.io/egladman/magus/spells/cursor/harness:
+       path: cursor/harness
    ```
 
    The import and `magus\harness.provider(cursor)` stay as they are. A copy at a

@@ -16,8 +16,8 @@ import (
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/spell"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
@@ -86,11 +86,14 @@ func ListSpells(ctx context.Context) ([]types.Spell, error) {
 			// Render the op's base command (empty charms). ok is false for a function-op
 			// (no static renderer), which simply contributes no entry: exactly the ops
 			// whose argv is not statically knowable.
-			if cmd, args, ok, err := p.RenderCommand(t, nil); ok && err == nil && cmd != "" {
-				if opCommands == nil {
-					opCommands = map[string][]string{}
+			if cmd, ok := p.Command(t); ok && cmd.Bin != "" {
+				args, err := cmd.PreviewArgs(nil)
+				if err == nil {
+					if opCommands == nil {
+						opCommands = map[string][]string{}
+					}
+					opCommands[t] = append([]string{cmd.Bin}, args...)
 				}
-				opCommands[t] = append([]string{cmd}, args...)
 			}
 		}
 		_, builtIn := spell.Builtins()[p.Name()]
@@ -205,9 +208,11 @@ func (m *Magus) ListCharms(ctx context.Context) ([]types.CharmEntry, error) {
 					// Render base -> +charm so the report shows the patch's effect on this
 					// target legibly rather than raw RFC 6902 ops. A charm that changes
 					// nothing leaves Before == After (a no-op declaration).
-					if steps, ok, err := s.ExplainCommand(target, []string{name}); err == nil && ok && len(steps) > 0 {
-						decl.Before = steps[0].Command
-						decl.After = steps[len(steps)-1].Command
+					if cmd, ok := s.Command(target); ok {
+						if steps, err := cmd.Explain([]string{name}); err == nil && len(steps) > 0 {
+							decl.Before = steps[0].Command
+							decl.After = steps[len(steps)-1].Command
+						}
 					}
 					e := ensure(name)
 					e.Declarations = append(e.Declarations, decl)
@@ -1145,14 +1150,15 @@ func (m *Magus) EvaluateTarget(ctx context.Context, t types.Target) ([]types.Eva
 			// well-formed charm patch that does not apply to this op's argv is a
 			// silent no-op at render time, so surface it (MGS6001) rather than
 			// omitting the command line without explanation.
-			cmd, args, ok, rerr := s.RenderCommand(et.Name, t.Charms)
-			if rerr != nil {
-				return nil, types.DiagnosticErrorf(types.CharmPatchInvalid,
-					"target %q in project %q: charm(s) %v do not apply to spell %q's command (%v)",
-					et.Name, et.Path, t.Charms, s.Name(), rerr)
-			}
-			if ok {
-				se.Command = append([]string{cmd}, args...)
+			cmd, static := s.Command(et.Name)
+			if static {
+				args, err := cmd.PreviewArgs(t.Charms)
+				if err != nil {
+					return nil, types.DiagnosticErrorf(types.CharmPatchInvalid,
+						"target %q in project %q: charm(s) %v do not apply to spell %q's command (%v)",
+						et.Name, et.Path, t.Charms, s.Name(), err)
+				}
+				se.Command = append([]string{cmd.Bin}, args...)
 			}
 			// A service target is described, not just rendered: surface its readiness
 			// probe, stop command, idle window, and fingerprint so the supervision plan
@@ -1164,14 +1170,14 @@ func (m *Magus) EvaluateTarget(ctx context.Context, t types.Target) ([]types.Eva
 			// charms are active and actually reshape the command, so `--explain` can
 			// render the RFC 6902 patch as a legible before/after. A trace with only
 			// the base step (no active charm touched this spell) is left off.
-			if len(t.Charms) > 0 {
-				if steps, sok, serr := s.ExplainCommand(et.Name, t.Charms); serr == nil && sok && len(steps) > 1 {
+			if static && len(t.Charms) > 0 {
+				if steps, err := cmd.Explain(t.Charms); err == nil && len(steps) > 1 {
 					se.CharmTrace = steps
 				}
 				// Two active charms that edit the same argument silently override one
 				// another; surface the loser here so a preview catches the mistake
 				// before a run does.
-				if conflicts, cok, cerr := s.ConflictingCharms(et.Name, t.Charms); cerr == nil && cok && len(conflicts) > 0 {
+				if conflicts, err := cmd.Conflicts(t.Charms); err == nil && len(conflicts) > 0 {
 					se.Conflicts = conflicts
 				}
 			}

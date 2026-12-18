@@ -195,7 +195,7 @@ export type Job = Message<"magus.job.v1alpha1.Job"> & {
   updated: bigint;
 
   /**
-   * Postconditions are the job's declared definition of done, graded by `magus job wait`,
+   * Postconditions are the job's declared definition of done, graded by `magus job reap`,
    * empty on a job that named none beyond its primary check. See Postcondition.
    *
    * @generated from field: repeated magus.job.v1alpha1.Postcondition postconditions = 22;
@@ -303,7 +303,7 @@ export type Job = Message<"magus.job.v1alpha1.Job"> & {
 
   /**
    * waiter_evidence is the postconditions whose passing run came from the waiter's checkout
-   * rather than the holder's, unset unless `magus job wait --evidence` took some.
+   * rather than the holder's, unset unless `magus job reap --evidence` took some.
    * postcondition_attempts keep the holder's own attempts untouched; this is the second fact
    * beside them.
    *
@@ -577,7 +577,7 @@ export const JobOriginSchema: GenMessage<JobOrigin> = /*@__PURE__*/
   messageDesc(file_magus_job_v1alpha1_job, 7);
 
 /**
- * JobAttempt is a recorded run of a check, as `magus job wait` found it.
+ * JobAttempt is a recorded run of a check, as `magus job reap` found it.
  *
  * @generated from message magus.job.v1alpha1.JobAttempt
  */

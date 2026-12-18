@@ -108,8 +108,8 @@ into the magus binary: it imports `http`, and the binary carries no release feed
 by copying it:
 
 1. Copy
-   [`spells/endoflife-date/spell.buzz`](https://github.com/egladman/magus/blob/main/spells/endoflife-date/spell.buzz)
-   to `spells/endoflife-date/spell.buzz` in your workspace.
+   [`libs/spell/endoflife-date/spell.buzz`](https://github.com/egladman/magus/blob/main/libs/spell/endoflife-date/spell.buzz)
+   into the `spells/endoflife-date` directory in your workspace.
 2. Wire it in the root magusfile:
 
    ```buzz

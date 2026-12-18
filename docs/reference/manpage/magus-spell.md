@@ -114,13 +114,13 @@ its owner makes it public in the package settings; magus never changes it.
 *Print the digest a push of this commit would produce*
 
 ```sh
-magus spell build spells/harness/cursor
+magus spell build spells/cursor/harness
 ```
 
 *Publish under a version and a floating tag*
 
 ```sh
-magus spell push spells/harness/cursor ghcr.io/owner/repo/spells/cursor:v1.2.0 --tag latest
+magus spell push spells/cursor/harness ghcr.io/owner/repo/spells/cursor:v1.2.0 --tag latest
 ```
 
 *Pull a published spell into a directory*

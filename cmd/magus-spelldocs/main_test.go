@@ -13,7 +13,7 @@ import (
 	"github.com/egladman/magus/internal/docs"
 	"github.com/egladman/magus/internal/spell"
 	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/spells"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -25,7 +25,7 @@ import (
 func TestReadExampleHonorsSpellsDir(t *testing.T) {
 	orig := spellsDir
 	t.Cleanup(func() { spellsDir = orig })
-	spellsDir = "../../spells" // spells/ relative to cmd/magus-spelldocs/
+	spellsDir = "../../libs/spell" // libs/spell/ relative to cmd/magus-spelldocs/
 
 	ex := readExample("go", "go-build")
 	if ex == "" {
@@ -36,14 +36,14 @@ func TestReadExampleHonorsSpellsDir(t *testing.T) {
 	}
 }
 
-// useRepositorySpells points the example and doc-comment readers at the real spells/
+// useRepositorySpells points the example and doc-comment readers at the real libs/spell/
 // tree. The tests run in this command's own directory; main() takes the path as
 // a flag because the caller knows where spells live in its own context.
 func useRepositorySpells(t *testing.T) {
 	t.Helper()
 	orig := spellsDir
 	t.Cleanup(func() { spellsDir = orig })
-	spellsDir = "../../spells"
+	spellsDir = "../../libs/spell"
 }
 
 // TestEveryBuiltinHasEditorialMetadata is the check main() makes before writing
@@ -60,7 +60,11 @@ func TestEveryBuiltinHasEditorialMetadata(t *testing.T) {
 		assert.NotEmpty(t, meta.description, "%s has no frontmatter description", name)
 		assert.NotEmpty(t, meta.intro, "%s has no page intro", name)
 
-		_, err := os.Stat(filepath.Join("../../spells", meta.dir, "spell.buzz"))
+		entry, found := spells.EntryPath(meta.dir)
+		if !assert.True(t, found, "%s names a directory with no spell", name) {
+			continue
+		}
+		_, err := os.Stat(filepath.Join("../../libs/spell", entry))
 		assert.NoError(t, err, "%s points at a source directory that does not exist", name) //nolint:testifylint // reports every gap, not only the first
 	}
 
@@ -78,15 +82,18 @@ func TestRenderSpellReportsTheDescriptor(t *testing.T) {
 
 	for name, d := range spell.Builtins() {
 		t.Run(name, func(t *testing.T) {
-			body := renderSpell(d)
+			body, err := renderSpell(d)
+			require.NoError(t, err)
 			meta := spellMeta[name]
+			entry, found := spells.EntryPath(meta.dir)
+			require.True(t, found)
 
 			fm, ok := docs.ParseFrontmatter(body)
 			require.True(t, ok, "the page has no parsable frontmatter")
 			assert.Equal(t, docs.Frontmatter{
 				Title:         name + " spell",
 				Description:   meta.description,
-				GeneratedFrom: fmt.Sprintf("spells/%s/spell.buzz", meta.dir),
+				GeneratedFrom: "libs/spell/" + entry,
 				Tags:          fm.Tags, // the two assertions below pin them
 			}, fm)
 			assert.Equal(t, fm.Tags[0], name, "the spell's own name leads its tags")
@@ -95,7 +102,7 @@ func TestRenderSpellReportsTheDescriptor(t *testing.T) {
 			assert.Contains(t, body, fmt.Sprintf(`# %s
 
 %s`, name, meta.intro))
-			assert.Contains(t, body, fmt.Sprintf("**Runtime name:** `%s` (source `spells/%s/`)", name, meta.dir))
+			assert.Contains(t, body, fmt.Sprintf("**Runtime name:** `%s` (source `libs/spell/%s/`)", name, meta.dir))
 			assert.Contains(t, body, "## Passing arguments to ops")
 
 			if d.Opaque {
@@ -143,7 +150,8 @@ func TestExamplesAreMarkedRunnable(t *testing.T) {
 
 	d := spell.Builtins()["go"]
 	require.NotEmpty(t, d.Ops)
-	body := renderSpell(d)
+	body, err := renderSpell(d)
+	require.NoError(t, err)
 
 	require.NotEmpty(t, readExample("go", "go-build"), "this test is pinned to an op that ships an example")
 	assert.Contains(t, body, "### Example\n\n<!-- magus-run-recorder -->\n```buzz\n")
@@ -156,8 +164,9 @@ func TestExamplesAreMarkedRunnable(t *testing.T) {
 func TestOpDocsComeFromTheSource(t *testing.T) {
 	useRepositorySpells(t)
 
-	docsByOp := parseOpDocs("golang")
-	require.NotEmpty(t, docsByOp, "no op docs recovered from spells/golang/spell.buzz")
+	docsByOp, err := parseOpDocs("golang")
+	require.NoError(t, err)
+	require.NotEmpty(t, docsByOp, "no op docs recovered from libs/spell/golang/spell.buzz")
 
 	d := spell.Builtins()["go"]
 	for op, doc := range docsByOp {
@@ -167,9 +176,10 @@ func TestOpDocsComeFromTheSource(t *testing.T) {
 	}
 }
 
-func TestParseOpDocsIsBestEffort(t *testing.T) {
+func TestParseOpDocsRefusesAnUnknownSpell(t *testing.T) {
 	useRepositorySpells(t)
-	assert.Nil(t, parseOpDocs("no-such-spell"), "a missing source yields no docs rather than an error")
+	_, err := parseOpDocs("no-such-spell")
+	assert.ErrorContains(t, err, "no-such-spell")
 }
 
 func TestCleanDoc(t *testing.T) {

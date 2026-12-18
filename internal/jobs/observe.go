@@ -71,12 +71,16 @@ func CheckpointObserver(root string, symbols SymbolReader) Observer {
 				seen.Inherited, seen.InheritedReason = inheritedFromBase(ctx, driver, tree, base.revision, baseRef(ctx, driver, root), row)
 			}
 		}
+		cfg, cfgErr := config.LoadWorkspaceOnly(tree)
+		if seen.ChangedKnown && driver != nil {
+			seen.Rekey = rekeyedFiles(ctx, driver, tree, base.revision, PathKeyed(cfg.Jobs.PathKeyedFiles), seen.Changed)
+		}
 		seen.Present, seen.PresentKnown = presentIn(tree, row)
 		seen.readSymbols(ctx, row.EffectivePostconditions(), symbols)
 		// Workspace only, as for every rule that acts: a default in one person's global
 		// config must not loosen what a check accepts. An unreadable magus.yaml leaves no
 		// defaults, so a check binds only to the charms it names.
-		if cfg, err := config.LoadWorkspaceOnly(tree); err == nil {
+		if cfgErr == nil {
 			seen.DefaultCharms = cfg.DefaultCharms
 		}
 		return seen, nil

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -77,7 +77,7 @@ func (e *encoder) pattern(src string) (*regexp.Regexp, error) {
 
 // encode writes v as a token of the encoding's kind. A non-empty message is the
 // refusal, under the code returned beside it.
-func (e *encoder) encode(enc spells.Encoding, v string) (string, types.DiagnosticCode, string) {
+func (e *encoder) encode(enc spell.Encoding, v string) (string, types.DiagnosticCode, string) {
 	if !utf8.ValidString(v) {
 		return "", types.EmitRefusedValue, fmt.Sprintf("the value is not valid UTF-8, so :%s refuses it", enc.Name)
 	}
@@ -118,13 +118,13 @@ func (e *encoder) encode(enc spells.Encoding, v string) (string, types.Diagnosti
 	return b.String(), "", ""
 }
 
-func matchEscape(escapes []spells.Escape, rest string) (spells.Escape, bool) {
+func matchEscape(escapes []spell.Escape, rest string) (spell.Escape, bool) {
 	for _, esc := range escapes {
 		if esc.Text != "" && strings.HasPrefix(rest, esc.Text) {
 			return esc, true
 		}
 	}
-	return spells.Escape{}, false
+	return spell.Escape{}, false
 }
 
 // controlText fills the one placeholder an Encoding.Control holds with c's digits.

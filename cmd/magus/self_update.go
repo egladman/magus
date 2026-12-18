@@ -11,7 +11,7 @@ import (
 	"os"
 	"strings"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/selfupdate"
 	"github.com/egladman/magus/libs/termkit"
 )
@@ -26,7 +26,7 @@ func confirmInstall(out io.Writer, in io.Reader, isTerminal, yes bool, version, 
 		return nil
 	}
 	if !isTerminal {
-		return fmt.Errorf("non-interactive terminal: use --%s (-%s) to confirm the update", flaggen.FlagSelfUpdateYes, flaggen.FlagSelfUpdateY)
+		return fmt.Errorf("non-interactive terminal: use --%s (-%s) to confirm the update", flags.FlagSelfUpdateYes, flags.FlagSelfUpdateY)
 	}
 	fmt.Fprintf(out, "Install magus %s from %s -> %s? [y/N] ", version, host, targetPath)
 	var answer string
@@ -60,7 +60,7 @@ func selfUpdateCommand(ctx context.Context, args []string) error {
 		printOwnDefaults(fs)
 	}
 	// -y and --yes are one switch, which the registry expresses with AliasOf.
-	uf := flaggen.BindSelfUpdate(fs)
+	uf := flags.BindSelfUpdate(fs)
 	if err := command.Parse(fs, args); err != nil {
 		return err
 	}

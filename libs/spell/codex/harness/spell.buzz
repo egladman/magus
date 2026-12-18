@@ -1,0 +1,546 @@
+// Codex agent-host harness, selected from a magusfile with magus\harness.provider:
+//
+//   import "spells/codex/harness" as codex
+//   magus\harness.provider(codex)
+//
+// To adapt it, copy this spell into the workspace, change only the import path, edit the
+// Buzz, then merge what `magus describe harness codex` prints. See magus-workspace-rules
+// "Adapting a Buzz harness". The host JSON entries are opaque to Magus.
+
+import "magus/spell";
+import "magus/harness";
+import "assert";
+
+export fun mgs_getName() > str { return "codex"; }
+
+// Codex documents no project-directory variable for a hook. -C . names the hook's working
+// directory explicitly so PATH's magus can hand off to that workspace's own build.
+final HOOK_DIR = ".";
+
+// A matcher made only of letters, digits and underscores is an exact list of tool names,
+// so each spelling of the spawn tool needs its own member: v1 models call it spawn_agent,
+// v2 models collaborationspawn_agent, and Agent is the documented alias.
+final SPAWN_MATCHER = "spawn_agent|collaborationspawn_agent|Agent";
+
+// Every tool Codex raises PreToolUse for, so magus judges each by its tool and the shape
+// of its input, and names one no rule can read (the unjudged-step rule).
+final EVERY_TOOL = "*";
+
+// Where `magus agent harness install` writes this host's tool rows, beside its hooks.
+final TOOLS_DIR = ".codex/magus/tools";
+
+// Where `magus agent harness install` copies the glue every hook runs.
+final GLUE_DIR = hookGlueDir();
+
+// One glue serves every entry that judges: each event reaches `magus shell` whole, and magus
+// reads off it what the call is, a command, a patch, an MCP call or a spawn. The host name is
+// the one argument: Codex has no skill tool to match, so its limits say no skill load is seen.
+fun codex_guard_flags() > [str] {
+    return ["--agent-name", mgs_getName()];
+}
+
+// Codex parses a SessionStart or SubagentStart hook's stdout as a reply, so the brief has
+// to arrive as JSON, and its instruction file is AGENTS.md.
+fun codex_rehydrate_flags() > [str] {
+    return ["--format", "json", "--rules", "AGENTS.md"];
+}
+
+// codex_hook is a hook with the status line Codex shows while it runs. Codex takes no
+// timeout per entry.
+object CodexHook {
+    hook: HookCommand,
+    status: str,
+}
+
+fun codex_hook(event: str, matcher: str, script: str, flags: [str], status: str, points: [HookPoint]) > CodexHook {
+    return CodexHook{hook = HookCommand{event = event, matcher = matcher, script = script, flags = flags, points = points}, status = status};
+}
+
+// A recorder binds no hook point: it judges and briefs nothing.
+final RECORDS = [<HookPoint>];
+
+// The session starts that are not a compaction.
+final SESSION_START_MATCHER = "startup|resume|clear";
+
+// The disk hook rides UserPromptSubmit, whose plain stdout Codex adds to the turn as context.
+fun codex_reclaim_hook() > CodexHook {
+    final disk = reclaimDiskHook(mgs_getName(), event: "UserPromptSubmit", say: "stdout");
+    return codex_hook(disk.event, matcher: "", script: disk.script, flags: disk.flags, status: "magus: sampling free disk space", points: RECORDS);
+}
+
+fun codex_hooks() > [CodexHook] {
+    final check = buzzCheckHook(mgs_getName());
+    return [
+        codex_hook("PreToolUse", matcher: EVERY_TOOL, script: "magus-command", flags: codex_guard_flags(), status: "magus guard: checking the call",
+            points: [HookPoint.shell, HookPoint.edit, HookPoint.mcp, HookPoint.spawn]),
+        // Judges nothing. The finished spawn is how magus learns the child's name: a v2
+        // spawn answers with its task_name path, a v1 spawn with the agent id.
+        codex_hook("PostToolUse", matcher: SPAWN_MATCHER, script: "magus-command", flags: codex_guard_flags(), status: "magus: recording the subagent",
+            points: [HookPoint.spawn]),
+        // PostToolUse input carries no duration, so no tool time is
+        // recorded: a hook would only spend a process per call.
+        codex_hook("PostToolUse", matcher: "apply_patch", script: check.script, flags: check.flags, status: "magus: checking the Buzz it wrote", points: RECORDS),
+        // The v2 spawn message is encrypted, so nothing the parent wrote can carry a brief
+        // to the child. This hook's context is the child's first instruction. The second
+        // entry names the child by the id its own calls carry, which magus joins to the
+        // spawn just before it.
+        codex_hook("SubagentStart", matcher: "", script: "magus-rehydrate", flags: codex_rehydrate_flags(), status: "magus: briefing the subagent",
+            points: [HookPoint.spawn]),
+        codex_hook("SubagentStart", matcher: "", script: "magus-command", flags: codex_guard_flags(), status: "magus: joining the subagent to its spawn",
+            points: [HookPoint.spawn]),
+        // Judges nothing. The payload names the child's transcript, whose last token_count
+        // record is the context size a later continuation reads.
+        codex_hook("SubagentStop", matcher: "", script: "magus-command", flags: codex_guard_flags(), status: "magus: recording the subagent's context",
+            points: [HookPoint.subagentStop]),
+        // Raised just before Codex's own approval prompt. The shared template answers it
+        // from the verdict: allow for a push a gate covers, no decision for an ungated one
+        // (the person decides), deny for a leased worker.
+        codex_hook("PermissionRequest", matcher: "Bash", script: "magus-command", flags: codex_guard_flags(), status: "magus guard: checking approval",
+            points: [HookPoint.shell]),
+        // SessionStart replies with additionalContext, so a new session reads
+        // the brief first (testdata/hosts/codex/session-start.*.schema.json).
+        codex_hook("SessionStart", matcher: SESSION_START_MATCHER, script: "magus-rehydrate", flags: codex_rehydrate_flags(),
+            status: "magus: briefing the session", points: [HookPoint.sessionStart]),
+        codex_hook("SessionStart", matcher: "compact", script: "magus-rehydrate", flags: codex_rehydrate_flags(), status: "magus: restating this checkout's rules",
+            points: [HookPoint.compact]),
+        // A Stop reply of decision block sends the agent back to work
+        // (testdata/hosts/codex/stop.command.output.schema.json).
+        codex_hook("Stop", matcher: "", script: "magus-command", flags: codex_guard_flags(), status: "magus guard: checking the stop",
+            points: [HookPoint.stop]),
+        codex_hook("Stop", matcher: "", script: "magus-checkpoint", flags: ["--agent-name", mgs_getName()], status: "magus: recording where the work stands",
+            points: RECORDS),
+        // The person's message, which the glue hands to `magus shell --message` and answers
+        // with nothing. Codex ignores a matcher on this event.
+        codex_hook("UserPromptSubmit", matcher: "", script: "magus-command", flags: codex_guard_flags(), status: "magus: noting the request", points: RECORDS),
+        codex_reclaim_hook(),
+    ];
+}
+
+export fun mgs_listHooks() > [HookCommand] {
+    return codex_hooks().map(fun (index: int, h: CodexHook) > HookCommand => h.hook);
+}
+
+// Codex declares no wait limit of its own per entry, so a judgment gets the dry run's bound,
+// well inside CEILING_S. turn_id rides Codex's tool and stop events, and no other host sends
+// it (https://learn.chatgpt.com/docs/hooks).
+// A PreToolUse reply's additionalContext reaches the agent alone, a systemMessage the person
+// alone, and a deny reason both. A Stop reply takes no hookSpecificOutput.
+export fun mgs_getLimits() > Limits {
+    return Limits{payloadFields = ["turn_id"], channels = ["display", "capture", "notice"]};
+}
+
+export fun mgs_listUnsupportedHooks() > [HookBinding] {
+    return [
+        unsupportedHook(HookPoint.attach, reason: "a hook answers with text only (systemMessage, additionalContext); "
+            + "no output field carries an image or a file (https://learn.chatgpt.com/docs/hooks)"),
+    ];
+}
+
+fun codex_command(hook: HookCommand) > str {
+    return codex_fails_closed(buzzCommand(HOOK_DIR, glue: GLUE_DIR, script: hook.script, flags: hook.flags), stops: codex_stops(hook.event));
+}
+
+fun codex_guard_command() > str {
+    return codex_fails_closed(buzzCommand(HOOK_DIR, glue: GLUE_DIR, script: "magus-command", flags: codex_guard_flags()), stops: false);
+}
+
+fun codex_stop_command() > str {
+    return codex_fails_closed(buzzCommand(HOOK_DIR, glue: GLUE_DIR, script: "magus-command", flags: codex_guard_flags()), stops: true);
+}
+
+fun codex_rehydrate_command() > str {
+    return codex_fails_closed(buzzCommand(HOOK_DIR, glue: GLUE_DIR, script: "magus-rehydrate", flags: codex_rehydrate_flags()), stops: false);
+}
+
+fun codex_checkpoint_command() > str {
+    return codex_fails_closed(namedCommand(HOOK_DIR, glue: GLUE_DIR, agentName: mgs_getName(), script: "magus-checkpoint", flags: [<str>]), stops: true);
+}
+
+// Codex marks a hook that exits anything but 0 or 2, or runs past its timeout, as failed
+// and runs the call, so a guard that could not start allowed everything. Exit 2 blocks
+// with stderr as the reason (https://learn.chatgpt.com/docs/hooks). A magus that starts
+// but cannot load the workspace already answers with exit 2, naming the repair it lets
+// through. Each entry names no timeout, so Codex waits its default 600s and the watchdog
+// fires a second before.
+//
+// A stop is the exception: a block there sends the agent back to work no rule can judge,
+// so a stop that could not be judged ends with exit 1, a failed hook Codex reports.
+final CEILING_S = 599;
+final FAILED = "magus guard could not judge this call, so it is refused: its hook exited $s before magus answered, and 127 means no magus was found. Get this workspace a magus from your own terminal, as its setup guide says.";
+final TIMED_OUT = "magus guard could not judge this call, so it is refused: its hook ran past {CEILING_S}s. Run magus doctor from your own terminal.";
+final STOP_FAILED = "magus guard could not judge this stop, so it ends unjudged: its hook exited $s before magus answered, and 127 means no magus was found. Get this workspace a magus from your own terminal, as its setup guide says.";
+final STOP_TIMED_OUT = "magus guard could not judge this stop, so it ends unjudged: its hook ran past {CEILING_S}s. Run magus doctor from your own terminal.";
+
+// codex_stops reports an event whose failed hook ends the agent's turn rather than blocks.
+fun codex_stops(event: str) > bool {
+    return event == "Stop" or event == "SubagentStop";
+}
+
+// codex_fails_closed runs command with its stdin and keeps its exit 0 or 2, or 0 or 1 for
+// a stop, and turns any other exit, or a run past CEILING_S, into exit 2, or 1 for a
+// stop. Copied from claude_fails_closed, which also picks the binary first: each spell is
+// copied and edited on its own.
+fun codex_fails_closed(command: str, stops: bool) > str {
+    final code = if (stops) 1 else 2;
+    final failed = if (stops) STOP_FAILED else FAILED;
+    final timedOut = if (stops) STOP_TIMED_OUT else TIMED_OUT;
+    return "fail_closed() \{ exec 3<&0; trap 'kill $c 2>/dev/null; echo \"" + timedOut + "\" >&2; exit {code}' TERM; "
+        + "\"$@\" <&3 & c=$!; (sleep {CEILING_S}; kill -TERM $$) </dev/null >/dev/null 2>&1 & w=$!; "
+        + "wait $c; s=$?; kill $w 2>/dev/null; [ \"$s\" -eq 0 ] || [ \"$s\" -eq {code} ] || \{ echo \"" + failed + "\" >&2; exit {code}; }; exit $s; }; "
+        + "fail_closed " + command;
+}
+
+// codex_glue is the glue command codex_fails_closed wrapped.
+fun codex_glue(command: str) > str {
+    final runs = command.indexOf("; fail_closed ");
+    if (runs == null) { return command; }
+    return command.sub(runs! + 14, len: command.len() - runs! - 14);
+}
+
+fun codex_entry(h: CodexHook) > {str: any} {
+    final entry = mut {<str: any>};
+    if (h.hook.matcher != "") { entry["matcher"] = h.hook.matcher; }
+    entry["hooks"] = [{"type": "command", "command": codex_command(h.hook), "statusMessage": h.status}];
+    return entry;
+}
+
+// codex_entries groups the hooks by event, in the order each event first appears: the
+// managed entries merged into .codex/hooks.json.
+fun codex_entries() > [ManagedEntries] {
+    final hooks = codex_hooks();
+    final events = mut [<str>];
+    foreach (h in hooks) {
+        if (events.indexOf(h.hook.event) == null) { events.append(h.hook.event); }
+    }
+    final blocks = mut [<ManagedEntries>];
+    foreach (event in events) {
+        final entries = mut [<{str: any}>];
+        foreach (h in hooks) {
+            if (h.hook.event == event) { entries.append(codex_entry(h)); }
+        }
+        blocks.append(ManagedEntries{path = ["hooks", event], entries = entries});
+    }
+    return blocks;
+}
+
+export fun mgs_listEntries() > [ManagedEntries] {
+    return codex_entries();
+}
+
+export fun mgs_getHarness() > Harness {
+    return Harness{config = HarnessConfig{path = ".codex/hooks.json"}, guard = "hooks", assets = glueAssets(GLUE_DIR, hooks: mgs_listHooks())};
+}
+
+export fun mgs_getSkills() > HarnessSkills {
+    return HarnessSkills{paths = [".agents/skills"], form = SkillForm.both};
+}
+
+// No official page names a Codex discovery tool, so no render may restrict one.
+final DISCOVERY_TOOLS = ["tool_search", "search_tool_bm25"];
+
+// Every Codex tool the guard should know whose input's shape does not say what it does. A
+// shell call carries its command and is judged by it; a tool missing here is one the guard
+// cannot judge (unjudged-step).
+export fun mgs_listTools() > HarnessTools {
+    final rows = mut [HarnessTool{name = "apply_patch", capability = ToolCapability.writes}];
+    foreach (name in ["spawn_agent", "collaborationspawn_agent", "mcp__codex_app__create_thread"]) {
+        rows.append(HarnessTool{name = name, capability = ToolCapability.spawns});
+    }
+    foreach (name in ["send_input", "resume_agent", "followup_task", "collaborationfollowup_task", "mcp__codex_app__send_message_to_thread"]) {
+        rows.append(HarnessTool{name = name, capability = ToolCapability.continues});
+    }
+    // A mailbox message never starts a turn, even when the recipient is idle.
+    foreach (name in ["send_message", "collaborationsend_message", "list_agents", "collaborationlist_agents",
+                      "wait_agent", "collaborationwait_agent", "close_agent", "update_plan", "view_image", "web_search", "webrun", "list_agent_models", "mcp__codex_app__update_running_summary"]) {
+        rows.append(HarnessTool{name = name, capability = ToolCapability.inert});
+    }
+    return HarnessTools{dir = TOOLS_DIR, tools = rows};
+}
+
+// Codex MCP lives in ~/.codex/config.toml (user-global). Magus does not write it; describe
+// prints a short paste hint. The relative command resolves in each session's own checkout.
+//
+// The same file carries shell_environment_policy.set, the values Codex injects into every
+// subprocess it spawns (learn.chatgpt.com/docs/config-file/config-reference). This harness
+// merges only .codex/hooks.json, which has no such key, and config.toml is TOML the JSON
+// merge cannot touch, so the variable rides in the paste. A table header rather than a
+// dotted key: pasted after [mcp_servers.magus], a dotted key would land inside that table.
+export fun mgs_getMcp() > McpServer {
+    return McpServer{
+        transport = McpTransport.stdio,
+        command = ["./magus", "mcp"],
+        hint = "Paste into ~/.codex/config.toml. The first table registers the MCP server; "
+            + "the second sets MAGUS_LOG_SILENT=true on every shell command Codex runs, "
+            + "so magus prints its quiet output there:\n\n"
+            + "[mcp_servers.magus]\n"
+            + "command = \"./magus\"\n"
+            + "args = [\"mcp\"]\n"
+            + "enabled = true\n"
+            + "\n"
+            + "[shell_environment_policy.set]\n"
+            + "MAGUS_LOG_SILENT = \"true\"\n",
+        docs = "docs/guides/integrations/mcp.md",
+    };
+}
+
+fun codex_rules_path() > str { return ".codex/rules/magus.rules"; }
+
+// codex_rules makes Codex ask before every git push. Codex hooks cannot ask (a hook ask is
+// parsed, reported as a failure, and the call continues), so the prompt is the rule's, and
+// the PermissionRequest hook above decides whether it reaches the person.
+fun codex_push_rule(pattern: str) > str {
+    return "prefix_rule(\n"
+        + "    pattern = [{pattern}],\n"
+        + "    decision = \"prompt\",\n"
+        + "    justification = \"magus: publishing a commit no passing gate covers needs your approval\",\n"
+        + ")\n";
+}
+
+// codex_needs_approval_rule makes Codex ask before a run whose argv starts with pattern, quoting
+// what the target costs.
+fun codex_needs_approval_rule(pattern: str, reason: str) > str {
+    return "prefix_rule(\n"
+        + "    pattern = [{pattern}],\n"
+        + "    decision = \"prompt\",\n"
+        + "    justification = " + tomlBasic("magus: this target needs approval: " + reason) + ",\n"
+        + ")\n";
+}
+
+// One rule per backend magus drives, since each publishes through its own verb. `sl push
+// --to` is the Sapling push by prefix. Then one rule per spelling of a needs_approval run.
+// Other spellings are refused.
+fun codex_rules(needsApproval: {str: str}) > str {
+    final rules: mut [str] = mut [
+        "# Printed by magus describe harness codex. Delete this file to drop these prompts.\n"
+        + "#\n"
+        + "# Every push raises an approval request, through git, Mercurial, Sapling or Jujutsu. The\n"
+        + "# magus PermissionRequest hook answers it: a push a passing gate covers is approved\n"
+        + "# without asking, an ungated push is left to the person, and a push from a leased worker\n"
+        + "# is refused. A run of each target the workspace declares needs_approval raises one too.\n"
+        + codex_push_rule("\"git\", \"push\"")
+        + codex_push_rule("\"hg\", \"push\"")
+        + codex_push_rule("\"sl\", \"push\"")
+        + codex_push_rule("\"jj\", \"git\", \"push\""),
+    ];
+    final names = needsApproval.keys().cloneMutable();
+    names.sort(fun (left: str, right: str) > bool => left < right);
+    foreach (name in names) {
+        foreach (bin in ["magus", "./magus"]) {
+            foreach (verb in ["run", "affected"]) {
+                rules.append(codex_needs_approval_rule("\"{bin}\", \"{verb}\", \"{name}\"", reason: needsApproval[name] ?? ""));
+            }
+        }
+    }
+    return rules.join("");
+}
+
+// needsApproval maps each target the workspace declares needs_approval to its reason; none prompts
+// for pushes alone.
+export fun mgs_renderPrompts(needsApproval: {str: str}) > [Prompt] {
+    return [Prompt{path = codex_rules_path(), content = codex_rules(needsApproval)}];
+}
+
+// codex_agent renders one shipped agent as a Codex custom agent file.
+// It sets no model, so the agent runs on agents.default_subagent_model.
+// Codex ignores a sandbox here, so read-only is the lease's to enforce.
+fun codex_agent(agent: ShippedAgent) > AgentFile {
+    final lines = mut ["name = " + tomlBasic(agent.name), "description = " + tomlBasic(agent.description)];
+    lines.append("developer_instructions = " + tomlMultiline(agent.instructions.trim() + "\n"));
+    return AgentFile{
+        path = ".codex/agents/{agent.name}.toml",
+        content = lines.join("\n") + "\n",
+        hint = "{agent.name} runs on agents.default_subagent_model; set it under [agents] in ~/.codex/config.toml to a cheaper model to run lookups for less",
+    };
+}
+
+export fun mgs_renderAgents(agents: [ShippedAgent]) > [AgentFile] {
+    return agents.map(fun (index: int, agent: ShippedAgent) > AgentFile => codex_agent(agent));
+}
+
+fun codex_scout_fixture(instructions: str) > ShippedAgent {
+    return ShippedAgent{
+        name = "magus-scout",
+        description = "Answers lookups: read-only, \"quoted\" and \\ escaped.",
+        instructions = instructions,
+        readOnly = true,
+    };
+}
+
+// codex_block is the managed block for one event, null when none is wired.
+fun codex_block(event: str) > ManagedEntries? {
+    foreach (block in codex_entries()) {
+        if (block.path[1] == event) { return block; }
+    }
+    return null;
+}
+
+// codex_commands is the command of each entry in the block for one event.
+fun codex_commands(event: str) > [str] {
+    final commands = mut [<str>];
+    final block = codex_block(event);
+    if (block == null) { return commands; }
+    foreach (entry in block!.entries) {
+        foreach (hook in entry["hooks"] as [any]) { commands.append("{hook["command"]}"); }
+    }
+    return commands;
+}
+
+test "mgs_renderAgents renders name, description and instructions with no model" {
+    final file = codex_agent(codex_scout_fixture("First line.\n\nUse `a\\b` and \"c\".\n"));
+    assert\equal(file.path, want: ".codex/agents/magus-scout.toml", message: "Codex reads .codex/agents");
+    assert\equal(
+        file.content,
+        want: "name = \"magus-scout\"\ndescription = \"Answers lookups: read-only, \\\"quoted\\\" and \\\\ escaped.\"\ndeveloper_instructions = '''\nFirst line.\n\nUse `a\\b` and \"c\".\n'''\n",
+        message: "all three required fields, instructions as a literal",
+    );
+    assert\isTrue(file.content.indexOf("model") == null, message: "default_subagent_model applies");
+}
+
+test "mgs_renderAgents writes no sandbox the host would ignore, read-only or not" {
+    final writable = ShippedAgent{name = "magus-worker", description = "Edits files.", instructions = "First line.\n"};
+    assert\isTrue(codex_agent(writable).content.indexOf("sandbox_mode") == null, message: "the person's default sandbox applies");
+    assert\isTrue(codex_agent(codex_scout_fixture("x\n")).content.indexOf("sandbox_mode") == null, message: "an agent file cannot override the parent");
+}
+
+test "mgs_renderAgents restricts no tool, so discovery stays reachable" {
+    final content = codex_agent(codex_scout_fixture("x\n")).content;
+    foreach (name in DISCOVERY_TOOLS) {
+        assert\isTrue(content.indexOf(name) == null, message: "{name} is not removed");
+    }
+    assert\isTrue(content.indexOf("features.") == null, message: "no feature switched off");
+}
+
+test "mgs_renderAgents escapes instructions that carry the literal delimiter" {
+    final content = codex_agent(codex_scout_fixture("say '''\n")).content;
+    assert\isTrue(content.endsWith("developer_instructions = \"say '''\\n\"\n"), message: "falls back to an escaped basic string");
+}
+
+test "mgs_renderAgents renders nothing when the call carries no agents" {
+    assert\equal(mgs_renderAgents([<ShippedAgent>]).len(), want: 0, message: "no agents, no files");
+}
+
+test "mgs_getName is the harness id describe and verify look up" {
+    assert\equal(mgs_getName(), want: "codex", message: "id must match magus\\harness.provider wiring and --id");
+}
+
+test "mgs_getHarness names the Codex hooks file and mgs_getSkills .agents/skills" {
+    assert\equal(mgs_getHarness().config.path, want: ".codex/hooks.json", message: "workspace-relative host config path");
+    assert\equal(mgs_getSkills().form.value, want: "both", message: "the short skills and their full twins");
+    assert\equal(mgs_getSkills().paths.join(","), want: ".agents/skills", message: "Codex reads .agents/skills");
+}
+
+test "mgs_getHarness copies every script a hook runs, and the module they import" {
+    final paths = mgs_getHarness().assets.map(fun (index: int, asset: HarnessAsset) > str => asset.path);
+    foreach (hook in mgs_listHooks()) {
+        assert\isTrue(paths.indexOf("{GLUE_DIR}/{hook.script}.buzz") != null, message: "{hook.script} is installed");
+    }
+    assert\isTrue(paths.indexOf("{GLUE_DIR}/lib/hook.buzz") != null, message: "the module every script imports");
+}
+
+test "every hook appears in the entries, so the drift check magus runs passes" {
+    final commands = mut [<str>];
+    foreach (block in codex_entries()) {
+        foreach (entry in block.entries) {
+            foreach (hook in entry["hooks"] as [any]) { commands.append("{hook["command"]}"); }
+        }
+    }
+    foreach (hook in mgs_listHooks()) {
+        assert\isTrue(commands.indexOf(codex_command(hook)) != null, message: "{hook.event} {hook.script} is rendered");
+    }
+}
+
+test "every glue command is a plain argv that names this host, and rehydrate takes none" {
+    final named = " --agent-name {mgs_getName()}";
+    assert\isTrue(codex_glue(codex_guard_command()).endsWith(named), message: "command hook, with the host name its one argument");
+    assert\isTrue(codex_glue(codex_checkpoint_command()).endsWith(named), message: "Stop checkpoint");
+    assert\isTrue(codex_rehydrate_command().indexOf("--agent-name") == null, message: "rehydrate reads no host");
+    assert\isTrue(codex_glue(codex_rehydrate_command()).endsWith(" -- --format json --rules AGENTS.md"), message: "SessionStart and SubagentStart need JSON stdout and AGENTS.md");
+    foreach (hook in mgs_listHooks()) {
+        final cmd = codex_glue(codex_command(hook));
+        assert\isTrue(cmd.startsWith("magus buzz -C . -s .magus/harness/hooks/{hook.script}.buzz"), message: "the installed copy, from the named working directory: {cmd}");
+        assert\isTrue(cmd.indexOf(".sh") == null, message: "no entry wires a shell script: {cmd}");
+        assert\isTrue(cmd.indexOf("--tool-rows") == null, message: "magus finds the tool rows by host: {cmd}");
+    }
+}
+
+test "every hook fails closed" {
+    foreach (hook in mgs_listHooks()) {
+        final cmd = codex_command(hook);
+        assert\isTrue(cmd.startsWith("fail_closed() \{ exec 3<&0; trap "), message: "the watchdog arms first: {cmd}");
+        if (codex_stops(hook.event)) {
+            assert\isTrue(cmd.indexOf("|| \{ echo \"magus guard could not judge this stop") != null and cmd.indexOf("exit 2") == null,
+                message: "a failed stop ends the turn, never sends the agent back: {cmd}");
+        } else {
+            assert\isTrue(cmd.indexOf("|| \{ echo \"magus guard could not judge this call") != null, message: "an exit but 0 or 2 is a block: {cmd}");
+        }
+        assert\isTrue(cmd.indexOf("(sleep 599; kill -TERM $$)") != null, message: "the watchdog fires before Codex stops waiting: {cmd}");
+        assert\isTrue(cmd.endsWith("; fail_closed " + codex_glue(cmd)), message: "the line ends in the glue invocation, which is how magus finds its entries: {cmd}");
+    }
+}
+
+test "mgs_renderPrompts keeps the git push prompt rule the shared template looks for" {
+    final none = {<str: str>};
+    final prompts = mgs_renderPrompts(none);
+    assert\equal(prompts.len(), want: 1, message: "one rules file");
+    assert\equal(prompts[0].path, want: ".codex/rules/magus.rules", message: "project-local Codex rules");
+    assert\isTrue(codex_rules(none).indexOf("[\"git\", \"push\"]") != null, message: "magus-command.buzz looks for this exact pattern");
+    assert\isTrue(codex_rules(none).indexOf("decision = \"prompt\"") != null, message: "the rule prompts rather than forbids");
+    assert\isTrue(codex_rules(none).indexOf("\"run\"") == null, message: "no needs-approval target, no run prompt");
+}
+
+test "mgs_renderPrompts prompts for every spelling of a needs-approval target's run" {
+    final rules = codex_rules({"agent-bench-run": "launches \"paid\" sessions"});
+    foreach (pattern in [
+        "[\"magus\", \"run\", \"agent-bench-run\"]",
+        "[\"./magus\", \"run\", \"agent-bench-run\"]",
+        "[\"magus\", \"affected\", \"agent-bench-run\"]",
+        "[\"./magus\", \"affected\", \"agent-bench-run\"]",
+    ]) {
+        assert\isTrue(rules.indexOf(pattern) != null, message: "prefix {pattern}");
+    }
+    assert\isTrue(rules.indexOf("justification = \"magus: this target needs approval: launches \\\"paid\\\" sessions\"") != null,
+        message: "the justification quotes the reason, escaped");
+}
+
+test "mgs_renderPrompts prompts for every backend's push" {
+    final rules = codex_rules({<str: str>});
+    assert\isTrue(rules.indexOf("[\"hg\", \"push\"]") != null, message: "Mercurial push");
+    assert\isTrue(rules.indexOf("[\"sl\", \"push\"]") != null, message: "Sapling push, --to included by prefix");
+    assert\isTrue(rules.indexOf("[\"jj\", \"git\", \"push\"]") != null, message: "Jujutsu push");
+}
+
+test "the entries cover the tool, subagent, session, Stop and message events" {
+    final events = mut [<str>];
+    foreach (block in codex_entries()) { events.append(block.path[1]); }
+    assert\equal(events.join(","), want: "PreToolUse,PostToolUse,SubagentStart,SubagentStop,PermissionRequest,SessionStart,Stop,UserPromptSubmit", message: "eight managed path blocks");
+    final pre = codex_block("PreToolUse")!;
+    assert\equal(pre.entries.len(), want: 1, message: "one catch-all, so no call is judged twice");
+    assert\equal("{pre.entries[0]["matcher"]}", want: EVERY_TOOL, message: "every tool Codex raises the event for");
+    assert\equal(codex_commands("PreToolUse")[0], want: codex_guard_command(), message: "a command, a patch, an MCP call and a spawn reach one glue");
+    final post = codex_block("PostToolUse")!;
+    assert\equal(post.entries.len(), want: 2, message: "the finished spawn and the Buzz check");
+    assert\equal("{post.entries[0]["matcher"]}", want: SPAWN_MATCHER, message: "the child's name rides the spawn's response");
+    assert\equal("{post.entries[1]["matcher"]}", want: "apply_patch", message: "the tool that writes a file");
+    assert\equal(codex_commands("SubagentStart")[0], want: codex_rehydrate_command(), message: "the child is briefed through additionalContext");
+    assert\equal(codex_commands("SubagentStart")[1], want: codex_guard_command(), message: "the child's id is joined to its spawn");
+    assert\equal(codex_commands("PermissionRequest")[0], want: codex_guard_command(), message: "same template as PreToolUse");
+    final start = codex_block("SessionStart")!;
+    assert\equal(start.entries.len(), want: 2, message: "the brief, then the restatement after a compaction");
+    assert\equal("{start.entries[0]["matcher"]}", want: SESSION_START_MATCHER, message: "every start that is not a compaction");
+    assert\equal("{start.entries[1]["matcher"]}", want: "compact", message: "the moment state was lost");
+    assert\equal(codex_commands("Stop").len(), want: 2, message: "the guard, then the checkpoint: the reply check is opt-in");
+    assert\equal(codex_commands("Stop")[0], want: codex_stop_command(), message: "a block sends the agent back to work");
+    assert\equal(codex_commands("Stop")[1], want: codex_checkpoint_command(), message: "records where the work stands");
+    final message = codex_block("UserPromptSubmit")!;
+    assert\isTrue(message.entries[0]["matcher"] == null, message: "Codex ignores a matcher on this event");
+}
+
+test "mgs_getMcp is a stdio paste hint for Codex user config.toml" {
+    final mcp = mgs_getMcp();
+    assert\equal(mcp.transport.value, want: "stdio", message: "the host starts ./magus mcp per session");
+    assert\isTrue(mcp.hint.indexOf("command = \"./magus\"") != null, message: "the checkout's own binary");
+    assert\isTrue(mcp.hint.indexOf("[shell_environment_policy.set]\nMAGUS_LOG_SILENT = \"true\"\n") != null,
+        message: "Codex's own environment table, as a header so a paste after the MCP table stays out of it");
+    assert\isTrue((mcp.hint.indexOf("[mcp_servers.magus]") ?? -1) < (mcp.hint.indexOf("[shell_environment_policy.set]") ?? -1),
+        message: "the MCP table keeps its place at the top of the paste");
+}

@@ -173,6 +173,13 @@ func (s *differingPathsSuite) TestABackendAskedARevisionAtATimeGivesTheSameAnswe
 	s.Equal(batched, paired)
 }
 
+func (s *differingPathsSuite) TestTheTreeDiffIsLimitedToTheAskedPaths() {
+	got, err := (gitVCS{}).diffTreesAgainst(s.T().Context(), s.repo.Root(), s.b, []string{s.a}, []string{"edited.txt"})
+
+	s.Require().NoError(err)
+	s.Equal(map[string][]string{s.a: {"edited.txt"}}, got, "added.txt and removed.txt differ too and were not asked")
+}
+
 func (s *differingPathsSuite) TestAHeadTheRepositoryLacksIsAnError() {
 	_, err := DifferingPathsByRevision(s.T().Context(), gitVCS{}, s.repo.Root(), "f00dfeed", s.byRevision())
 

@@ -74,6 +74,7 @@ var ruleDocRegistry = []ruleDocEntry{
 	{doc: ruleDocFilterWithoutInput, audience: audiencePerson},
 	{doc: ruleDocGrepReader, audience: audiencePerson},
 	{doc: ruleDocInterpreterRewrite, audience: audiencePerson},
+	{doc: ruleDocJobRecordRead, audience: audienceAgent},
 	{doc: ruleDocInterpreterScript, audience: audiencePerson},
 	{doc: ruleDocConflictRewrite, audience: audiencePerson},
 	{doc: ruleDocConflictCommit, audience: audiencePerson},
@@ -207,10 +208,10 @@ var ruleDocRegistry = []ruleDocEntry{
 var ruleDocStopUnfiled = types.RuleDoc{
 	Name:    string(denyRuleStopUnfiled),
 	Catches: "a lease holder stopping before it filed its job's result",
-	Why: "A parent reads what its child did through `magus job wait`, which waits on the row's filed JobResult; a child that stops without one leaves nothing to wait on, and a rule nobody is required to follow is one nobody follows (ADR 0043). " +
+	Why: "A parent reads what its child did through `magus job reap`, which waits on the row's filed JobResult; a child that stops without one leaves nothing to wait on, and a rule nobody is required to follow is one nobody follows (ADR 0043). " +
 		"At any stop by a caller holding a lease whose live row has no result, the stop is refused once, naming `magus job exit <job> --stdin` and `magus job exit --schema`. The lease decides, not how the caller was started: a session another session started is a worker while it holds a row. A read-only row files one too, with an empty changed_paths, so a scout is held to the same rule. " +
 		"A stop that waits on its own `magus job exec --timeout` run passes with advice naming the run and its deadline, since its completion notice resumes the holder. " +
-		"The second stop passes with a note, since the host marks it as one a stop rule already held: nothing re-prompts the child, and `magus job wait` shows the row never passed. " +
+		"The second stop passes with a note, since the host marks it as one a stop rule already held: nothing re-prompts the child, and `magus job reap` shows the row never passed. " +
 		"Where the host's stop hook can block, the refusal blocks the stop, so the child files the record itself. A host that reports no child stop never reaches it. Set to advise, the stop stands and the note says what was not filed.",
 }
 
@@ -296,7 +297,7 @@ var ruleDocClaimedDeclaration = types.RuleDoc{
 	Catches: "a leased edit landing in a declaration another live job claims (`run.go#executeStages`)",
 	Why: "A write path may claim one declaration of a file, so two jobs can start on one file and integrate in order. " +
 		"The claim holds only if an edit into the other job's declaration is caught before it lands, because afterwards both diffs touch it and neither applies over the other. " +
-		"The edit is applied to the file in memory, or a whole-file write's content is compared with the file it replaces, and the changed lines are placed by the same diff-driver matching the job footprint uses, so the declaration this names is the one `magus job wait` would report. " +
+		"The edit is applied to the file in memory, or a whole-file write's content is compared with the file it replaces, and the changed lines are placed by the same diff-driver matching the job footprint uses, so the declaration this names is the one `magus job reap` would report. " +
 		"It fires only for a job-bound writer whose own claims in the file do not name the declaration, and only when another live job claims a declaration of that file; a write that lands in the writer's claims, in no one's, or above the first declaration passes. " +
 		"An edit that does not apply to the file on disk, and a file whose lines cannot be placed, stay graded by path alone.",
 }
@@ -331,6 +332,15 @@ var ruleDocGrepReader = types.RuleDoc{
 		"The single-file allowance symbol-search gives `grep -n 'func X' f.go` does not apply: with -A, -B or -C the search is the read. " +
 		"A deny resting on the index advises instead while the graph describes another tree, as graph-stale; one parsed from a named file does not. " +
 		"It fires only when every alternative is a definition lookup (`func X`, `func (r *T) X`, `type X`, `type X struct`) and a declaration of each name is found; a search for uses, a case-insensitive one, or one with any text alternative is left to the search rules. A pipe after it is named as not reproduced.",
+}
+
+var ruleDocJobRecordRead = types.RuleDoc{
+	Name:    string(denyRuleJobRecordRead),
+	Catches: "a text tool or the host's read tool over a job record that was never forked",
+	Why: "cat, jq, head, tail, grep, sed, awk, less and the like print a record as escaped JSON, the instructions on one line and every write path in full. " +
+		"The refusal names `magus describe job --stdin < <path>`, which prints the record the way a live job reads and lists what a fork would refuse it for, without forking it. " +
+		"A record is known by its content: a .json or .jsonl file whose first value carries an id and an api_version in the safetyscissors.job group. Only the first 64 KiB are read. " +
+		"A job store's first line is its header, which carries no id, so reading a store is not refused; nor is a job result, whose group is another.",
 }
 
 var ruleDocInterpreterRewrite = types.RuleDoc{
@@ -526,7 +536,7 @@ var ruleDocProcessLookup = types.RuleDoc{
 	Name:    string(denyRuleProcessLookup),
 	Catches: "pgrep or pidof used to look up a process by name",
 	Why: "A name cannot tell your process from another session's, and the lookup fails on this host as operation not permitted. " +
-		"Wait on the host's background-task notification for work you started, `magus server status` for magus runs, or `magus job wait <job>` for a job.",
+		"Wait on the host's background-task notification for work you started, `magus server status` for magus runs, or `magus job reap <job>` for a job.",
 }
 
 var ruleDocProcessPoll = types.RuleDoc{
@@ -894,7 +904,7 @@ var ruleDocWorkerCheckOnly = types.RuleDoc{
 		"A `magus run` whose target names the rw charm, the check included, is held to the write paths as well: it passes only when every glob that target declares writing (ctx.writesFiles, with or without editsExistingSource), and every file each target its ctx.needs chain reaches in the same project declares modifying, lies inside them. A needed step's outputs and another project's steps build what the run consumes, and are not counted. A target whose chain declares no write passes, since nothing says what it touches, so a formatter declares the files it rewrites. The refusal names the globs and the same run with neither the charm nor the default charms. A run the workspace's default_charms give rw is judged the same way, unless it passes --no-default-charms. " +
 		"A spell op run on its own under the rw charm (`markdown::dprint:rw`, or a target no magusfile it selects exports) is refused even when the check composes it: an op declares no writes, so it would always pass and what it rewrites shows only after the write, as MGS3001. The refusal names the magusfile target that calls the op, whose declarations are judged, or the run without the charm when none does. An op whose spell declares no rw charm runs unpatched under default_charms [rw] and passes. " +
 		"The exception is an op whose path_scope maps a forwarded file to its operands, since the runner then hands the tool those operands in place of its sources walk: `go::go-fmt:rw . -- a.go` rewrites a.go alone. Such a run passes when every forwarded arg is an existing file the op's path_scope_files take, in every project it selects, and every operand it maps to lies inside the write paths and outside the deny paths; it is refused naming each operand that does not. A flag, a directory, a missing file or one the op takes no operand for leaves the walk in place, so that run is refused as an op. " +
-		"A run regenerating an output another declared or running lease holds is refused, so the two never overwrite each other's copy; a lease that filed its result holds no output. The refusal names `magus job wait` for a holder below the caller, and otherwise the root of the holder's job tree, for which it files one attention row. " +
+		"A run regenerating an output another declared or running lease holds is refused, so the two never overwrite each other's copy; a lease that filed its result holds no output. The refusal names `magus job reap` for a holder below the caller, and otherwise the root of the holder's job tree, for which it files one attention row. " +
 		"`magus affected` is never the check, since it takes its projects from the diff. Rebuilding magus's own binary (`go-build .`, the target whose relinks policy names it) is refused too: there is one binary per base, the integrator builds it and a copy is placed in the worker's checkout. That holds in a checkout the caller's job owns too: the root's hook runs only a ./magus a live job row pins, so a worker's build would judge nothing. An unbound caller, the checkout's integrator and a row declaring no check are untouched. " +
 		"The same rule grades a spawn prompt naming a live row (by `magus.lease=`, `job exec` or its JOB ID line): a prompt telling that worker to run another target is refused under spawn-command, quoting the line, before any worker exists. " +
 		"A run it lets through is still refused unless it carries `--budget-wait 0`, since a claim otherwise queues for the budget's 30m default and a worker never waits: the refusal names the check with the flag. " +
@@ -917,7 +927,7 @@ var ruleDocWorktreeRemove = types.RuleDoc{
 		"`git worktree remove` passes only when every condition holds: the path is a linked worktree of this repository (per `git worktree list`), not the main one and not the checkout the session runs in; " +
 		"it has no modified, staged or untracked files (ignored files do not count); " +
 		"every commit its HEAD carries is on a remote-tracking ref or the base branch, or every path those commits changed reads the same in the HEAD of the session's own checkout, so a cherry-pick under a new id counts, whatever state the job taken in it ended in; " +
-		"no live job was taken in it, and an exited one serves `magus job wait <id>`; " +
+		"no live job was taken in it, and an exited one serves `magus job reap <id>`; " +
 		"and it is not locked, unless the session is the root and spawned that worktree's worker for a job that ended pass or fail, as its own spawn record shows. " +
 		"That lock is the one thing `-f -f` reaches past, and a plain removal of such a worktree is served the `git worktree remove -f -f <path>` line; a `magus checkout` lock never is. " +
 		"`git worktree unlock` is judged by the same conditions but the lock, since an unlocked worktree has nothing else stopping its removal. " +
@@ -1051,7 +1061,7 @@ var ruleDocMonitorPile = types.RuleDoc{
 var ruleDocSpawnWaiter = types.RuleDoc{
 	Name:    string(denyRuleSpawnWaiter),
 	Catches: "a spawn whose child exists to wait on, poll or watch other work",
-	Why: "A host tells a parent when each child ends, and a root waits on a job with `magus job wait`, so an agent spawned to wait spends a context on a notice that already comes. " +
+	Why: "A host tells a parent when each child ends, and a root waits on a job with `magus job reap`, so an agent spawned to wait spends a context on a notice that already comes. " +
 		"It reads only the title and the opening of the brief: one that opens on wait, poll, monitor, watch or babysit, or says to wait for, on or until an agent, worker or job. " +
 		"It cannot tell a brief opening on a feature named for watching (\"Monitor endpoint: add a route\") from one whose child only waits.",
 }

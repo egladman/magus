@@ -1,7 +1,7 @@
 package spell
 
 import (
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -28,34 +28,34 @@ type Contract struct {
 	IgnoreDirs []types.Path `mgs:"mgs_listIgnoreDirs"`
 	// The candidate manifests of the spell's ecosystem, in order: the first one present
 	// in a project directory is its manifest. Each names the lockfiles it may carry.
-	Manifests []spells.Manifest `mgs:"mgs_listManifests"`
+	Manifests []spell.Manifest `mgs:"mgs_listManifests"`
 	// The argv prefixes that run a script a manifest defines, which doctor reports as
 	// MGS1049.
-	ScriptRunners []spells.Command `mgs:"mgs_listScriptRunners"`
+	ScriptRunners []spell.Command `mgs:"mgs_listScriptRunners"`
 	// Every binary the spell's ops run, keyed by the bin name a Command names, each with
 	// the probe that reads its version into the cache key.
-	Tools map[string]spells.Tool `mgs:"mgs_getTools"`
+	Tools map[string]spell.Tool `mgs:"mgs_getTools"`
 	// Each variable magus sets for the spell's ops, keyed by name, with the command whose
 	// output is the value. magus runs it in the project's directory, once per project,
 	// when an op of the spell runs. It replaces an inherited value. A command that fails
 	// or prints nothing fails the op.
-	SuppliedEnv map[string]spells.Command `mgs:"mgs_getSuppliedEnv"`
+	SuppliedEnv map[string]spell.Command `mgs:"mgs_getSuppliedEnv"`
 	// The source language the spell adapts: its name, its file extensions and, when the
 	// spell can declare it honestly, its comment and string syntax. Its encodings are how emit
 	// writes a value into that source.
-	Language *spells.Language `mgs:"mgs_getLanguage"`
+	Language *spell.Language `mgs:"mgs_getLanguage"`
 	// The command that writes the spell's SCIP symbol index. magus runs it as the
 	// reserved index op.
-	SymbolIndexer *spells.SymbolIndexer `mgs:"mgs_getSymbolIndexer"`
+	SymbolIndexer *spell.SymbolIndexer `mgs:"mgs_getSymbolIndexer"`
 	// Where a project's tests leave their line coverage profile. The project
 	// target that declares the profile as an output writes it.
-	Coverage *spells.Coverage `mgs:"mgs_getCoverage"`
+	Coverage *spell.Coverage `mgs:"mgs_getCoverage"`
 	// What the spell's tools need from the host beyond the sandbox's own grants.
-	Sandbox *spells.Sandbox `mgs:"mgs_getSandbox"`
+	Sandbox *spell.Sandbox `mgs:"mgs_getSandbox"`
 	// The command that prints the globs a build of the package magus
 	// appends reads. A leading ! excludes. Without it a relinked binary's
 	// build inputs are unknown.
-	Scopes *spells.Command `mgs:"mgs_getScopes"`
+	Scopes *spell.Command `mgs:"mgs_getScopes"`
 	// Whether the spell delegates to a foreign process that manages its own dependency
 	// graph, so magus treats the project as a black box.
 	Opaque bool `mgs:"mgs_isOpaque"`
@@ -64,10 +64,10 @@ type Contract struct {
 	ModeArgs map[string][]string `mgs:"mgs_getModeArgs"`
 	// The spell's ops, keyed by op name. magus calls each handler once at load, with a
 	// null Target, to read the Command it declares, so a handler must not read its Target.
-	Targets map[string]spells.Command `mgs:"mgs_listTargets,handler"`
+	Targets map[string]spell.Command `mgs:"mgs_listTargets,handler"`
 	// The spell's long-running ops, keyed by op name, each read the way a target handler
 	// is.
-	Services map[string]spells.Service `mgs:"mgs_listServices,handler"`
+	Services map[string]spell.Service `mgs:"mgs_listServices,handler"`
 	// The spell's slot policy: a named top-level fun that answers a step's floor and
 	// ceiling of slots from its measures alone. Return a fun, never call it. Its module
 	// runs with no host modules, so the whole module imports none (MGS1082).

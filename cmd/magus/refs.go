@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	cliflags "github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/edit"
 	"github.com/egladman/magus/internal/graph/knowledge"
@@ -28,6 +28,12 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
+
+// refreshesFirst reports whether refs brings the stale symbol indexes up to the tree before
+// it reads them. A rename grades the indexes it reads, so it refreshes too.
+func refreshesFirst(rf *cliflags.RefsFlags) bool {
+	return rf.Refresh
+}
 
 // refsUsage prints the usage block for `magus refs -h`.
 func refsUsage(fs *flag.FlagSet) {
@@ -48,11 +54,11 @@ func refsUsage(fs *flag.FlagSet) {
 // loads the lazily-loaded @symbols shards. Its output is occurrence-shaped (file:line
 // rows), which is why it is a distinct subcommand rather than a `magus query` neighborhood.
 func refsCommand(ctx context.Context, root string, args []string) error {
-	var rf *flaggen.RefsFlags
+	var rf *cliflags.RefsFlags
 	var flags *flag.FlagSet
 	pos, err := commandParse("refs", args, func(fs *flag.FlagSet) {
 		flags = fs
-		rf = flaggen.BindRefs(fs)
+		rf = cliflags.BindRefs(fs)
 		fs.Usage = func() { refsUsage(fs) }
 	})
 	if err != nil {
@@ -79,7 +85,7 @@ func refsCommand(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	source.Again = refsAgain(flags, pos, flaggen.FlagRefsMaxLines, flaggen.FlagRefsSkipLines)
+	source.Again = refsAgain(flags, pos, cliflags.FlagRefsMaxLines, cliflags.FlagRefsSkipLines)
 
 	if rf.Text {
 		// Computed here, once, and passed down: inspectWorkspace memoizes globally per
@@ -98,7 +104,7 @@ func refsCommand(ctx context.Context, root string, args []string) error {
 	// --rename edits files and --definition/--source read them, so those stay local; the
 	// plain lookup and --occurrences are what a server answers.
 	read := knowledge.GraphRead{Input: pos[0], Occurrences: rf.Occurrences}
-	if rf.Refresh && rf.Rename == "" && refreshIndexesNow(ctx, root, "magus refs") {
+	if refreshesFirst(rf) && refreshIndexesNow(ctx, root, "magus refs") {
 		return nil
 	}
 	routable := !rf.Refresh && rf.Rename == "" && !rf.Definition && !rf.Source
@@ -601,11 +607,11 @@ func commandAgain(with func(...string) string, fs *flag.FlagSet, subject string,
 // givenFlagWords respells the given flags, --occurrences first, less drop.
 func givenFlagWords(fs *flag.FlagSet, drop []string) []string {
 	var words []string
-	if flagGiven(fs, flaggen.FlagRefsOccurrences) && !slices.Contains(drop, flaggen.FlagRefsOccurrences) {
-		words = append(words, "--"+flaggen.FlagRefsOccurrences)
+	if flagGiven(fs, cliflags.FlagRefsOccurrences) && !slices.Contains(drop, cliflags.FlagRefsOccurrences) {
+		words = append(words, "--"+cliflags.FlagRefsOccurrences)
 	}
 	fs.Visit(func(f *flag.Flag) {
-		if f.Name != flaggen.FlagRefsOccurrences && !slices.Contains(drop, f.Name) {
+		if f.Name != cliflags.FlagRefsOccurrences && !slices.Contains(drop, f.Name) {
 			words = append(words, flagWords(f)...)
 		}
 	})
@@ -633,12 +639,12 @@ func shellArg(s string) string {
 
 // refsSourceWindow reads the window off the parsed flags.
 // An explicit --before 0 overrides --context, so flagGiven decides.
-func refsSourceWindow(rf *flaggen.RefsFlags, fs *flag.FlagSet) (knowledge.RefsWindow, error) {
+func refsSourceWindow(rf *cliflags.RefsFlags, fs *flag.FlagSet) (knowledge.RefsWindow, error) {
 	sides, ranged, paged := refsWindowFlagsGiven(fs)
 	return knowledge.NewRefsWindow(knowledge.RefsWindowOptions{
 		Text: rf.Text, Source: rf.Source,
 		Context: rf.Context, Before: rf.Before, After: rf.After,
-		BeforeGiven: flagGiven(fs, flaggen.FlagRefsBefore), AfterGiven: flagGiven(fs, flaggen.FlagRefsAfter),
+		BeforeGiven: flagGiven(fs, cliflags.FlagRefsBefore), AfterGiven: flagGiven(fs, cliflags.FlagRefsAfter),
 		Lines: rf.Lines, MaxLines: rf.MaxLines, SkipLines: rf.SkipLines,
 		Sides: sides, Ranged: ranged, Paged: paged,
 	})
@@ -646,17 +652,17 @@ func refsSourceWindow(rf *flaggen.RefsFlags, fs *flag.FlagSet) (knowledge.RefsWi
 
 func refsWindowFlagsGiven(fs *flag.FlagSet) (sides, ranged, paged bool) {
 	given := func(name string) bool { return flagGiven(fs, name) }
-	sides = given(flaggen.FlagRefsContext) || given(flaggen.FlagRefsBefore) || given(flaggen.FlagRefsAfter)
-	paged = given(flaggen.FlagRefsMaxLines) || given(flaggen.FlagRefsSkipLines)
-	return sides, given(flaggen.FlagRefsLines), paged
+	sides = given(cliflags.FlagRefsContext) || given(cliflags.FlagRefsBefore) || given(cliflags.FlagRefsAfter)
+	paged = given(cliflags.FlagRefsMaxLines) || given(cliflags.FlagRefsSkipLines)
+	return sides, given(cliflags.FlagRefsLines), paged
 }
 
 // checkRefsInput refuses what a form would otherwise drop:
 // an answer that ignored part of its question exits 0 and reads as complete.
 // It runs after refsSourceWindow, so rf.Source counts what implies it.
-func checkRefsInput(rf *flaggen.RefsFlags, fs *flag.FlagSet, pos []string) error {
+func checkRefsInput(rf *cliflags.RefsFlags, fs *flag.FlagSet, pos []string) error {
 	if rf.Text {
-		for _, name := range []string{flaggen.FlagRefsOccurrences, flaggen.FlagRefsDefinition, flaggen.FlagRefsSource, flaggen.FlagRefsRename, flaggen.FlagRefsRefresh, flaggen.FlagRefsOffset} {
+		for _, name := range []string{cliflags.FlagRefsOccurrences, cliflags.FlagRefsDefinition, cliflags.FlagRefsSource, cliflags.FlagRefsRename, cliflags.FlagRefsRefresh, cliflags.FlagRefsOffset} {
 			if flagGiven(fs, name) {
 				return exit.Usagef("magus refs: --text searches text with no symbol index, so --%s has nothing to act on; drop one of them", name)
 			}
@@ -669,7 +675,7 @@ func checkRefsInput(rf *flaggen.RefsFlags, fs *flag.FlagSet, pos []string) error
 		return exit.Usagef("magus refs: --rename takes none of --text, --occurrences, --definition, --source")
 	case rf.Definition && rf.Occurrences:
 		return exit.Usagef("magus refs: --definition lists where the body is and --occurrences every site; drop one (--occurrences --source prints each site's lines)")
-	case flagGiven(fs, flaggen.FlagRefsLimit) && !rf.Occurrences:
+	case flagGiven(fs, cliflags.FlagRefsLimit) && !rf.Occurrences:
 		return exit.Usagef("magus refs: --limit cuts --occurrences sites or --text matches, and this list has neither; add --occurrences")
 	case len(pos) > 1 && (rf.Rename != "" || body):
 		return exit.Usagef("magus refs: --rename, --definition and --source take one symbol and no path (got %q); to scope a symbol's sites, use `%s`",
@@ -699,11 +705,11 @@ func renameGrade(ctx context.Context, deps guard.Dependencies, ws types.Workspac
 
 // refsOccurrencePage reads the paging flags and trailing paths into a page, and spells
 // the next command.
-func refsOccurrencePage(rf *flaggen.RefsFlags, fs *flag.FlagSet, root string, pos []string) (knowledge.RefsPage, error) {
+func refsOccurrencePage(rf *cliflags.RefsFlags, fs *flag.FlagSet, root string, pos []string) (knowledge.RefsPage, error) {
 	return knowledge.NewRefsPage(knowledge.RefsPageOptions{
-		Text: rf.Text, Occurrences: rf.Occurrences, OffsetGiven: flagGiven(fs, flaggen.FlagRefsOffset),
+		Text: rf.Text, Occurrences: rf.Occurrences, OffsetGiven: flagGiven(fs, cliflags.FlagRefsOffset),
 		Limit: rf.Limit, Offset: rf.Offset,
 		Root: root, ScopeArgs: pos[1:],
-		Again: refsAgain(fs, pos, flaggen.FlagRefsLimit, flaggen.FlagRefsOffset),
+		Again: refsAgain(fs, pos, cliflags.FlagRefsLimit, cliflags.FlagRefsOffset),
 	})
 }

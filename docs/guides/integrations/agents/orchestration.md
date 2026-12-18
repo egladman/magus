@@ -29,7 +29,7 @@ its own figure.
 
 | role         | who it is                                       | what it may do                                                          |
 | ------------ | ----------------------------------------------- | ----------------------------------------------------------------------- |
-| orchestrator | the root session                                | fork rows, spawn, `magus job wait`, the final gate, push, open the PR   |
+| orchestrator | the root session                                | fork rows, spawn, `magus job reap`, the final gate, push, open the PR   |
 | worker       | a subagent bound to one row                     | write its row's write paths, run its row's check, exit its row          |
 | integrator   | the subagent spawned `<parent>/integrate <job>` | merge finished branches, build ./magus, regenerate, run the full checks |
 
@@ -51,7 +51,7 @@ final verification, and it hands out everything else:
    check, a model tier, the checkpoint.
 4. Spawn each worker with the description `<parent>/<role> <job>`, which binds
    the worker to that row.
-5. Collect with `magus job wait <job>`, which grades the filed result against
+5. Collect with `magus job reap <job>`, which grades the filed result against
    the diff since the checkpoint and against a recorded passing run of the
    job's own check.
 6. Run `magus affected ci` once, in its own tree, after every unit lands, then
@@ -89,7 +89,7 @@ is handed, and `magus describe job <job>` renders it the same way every time:
   line, and the guard refuses a magus call that resolves outside it.
 - **Its result.** The last act is `magus job exit <job> --stdin` with the
   changed paths, the check's command and output ref, and the risks it could not
-  settle. There is no `passed` field: `magus job wait` reads the outcome from the
+  settle. There is no `passed` field: `magus job reap` reads the outcome from the
   recorded run.
 
 ### Isolation levels

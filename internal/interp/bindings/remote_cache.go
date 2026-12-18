@@ -13,13 +13,13 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/cache"
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/interp/bindings/gen/providerops"
 	"github.com/egladman/magus/internal/proc/environ"
 	"github.com/egladman/magus/internal/sandbox"
 	remotespell "github.com/egladman/magus/internal/spell/remote"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -63,7 +63,7 @@ func openSpellRemoteBackend(ctx context.Context, selector string) (types.CacheBa
 // The adapter moves a temp file across the boundary and reads what the op answers; it
 // has no provider knowledge, so the binary stays CI-provider-agnostic.
 type spellRemoteBackend struct {
-	drv  spells.Driver
+	drv  spell.Driver
 	name string // the selector this was opened with, reported by Name
 
 	mu          sync.Mutex
@@ -101,7 +101,7 @@ func (b *spellRemoteBackend) Active(ctx context.Context) bool {
 // sandbox.ForProvider), and over a fresh environment overlay, so nothing a target set
 // with env\set, a PATH among it, reaches the spell or the processes it starts. Every op
 // goes through here, so a new one cannot run under the target's policy by omission.
-func callBackend[Req, Resp any](ctx context.Context, b *spellRemoteBackend, op bindgen.ProviderOp[Req, Resp], req Req) (Resp, bool, error) {
+func callBackend[Req, Resp any](ctx context.Context, b *spellRemoteBackend, op bridge.ProviderOp[Req, Resp], req Req) (Resp, bool, error) {
 	ctx = environ.With(sandbox.ForProvider(ctx, b.drv.Name()))
 	return CallOp(ctx, b.drv, op, providerTarget(ctx, op.Name, ""), req)
 }
@@ -214,13 +214,13 @@ func (b *spellRemoteBackend) PruneArtifacts(ctx context.Context, policy cache.Re
 // with handler op support; any other value is a spell name looked up in the registry.
 // The magusfile wires the backend by calling magus.cache.remote(<spell handle>), which
 // records the spell's name.
-func resolveBackendSpell(ctx context.Context, selector string) (*spells.Spell, error) {
+func resolveBackendSpell(ctx context.Context, selector string) (*spell.Spell, error) {
 	// Before the registry-path test: a relative file path may carry a dot in its first
 	// element (build.d/cache.buzz) and still name a file.
 	if strings.HasSuffix(selector, ".buzz") {
 		return loadSpellFile(ctx, selector)
 	}
-	if spells.IsRemoteImport(selector) {
+	if spell.IsRemoteImport(selector) {
 		dir, err := remotespell.ImportsFromContext(ctx).Dir(selector)
 		if err != nil {
 			return nil, err

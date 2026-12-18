@@ -9,57 +9,57 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
 // Only three probe outcomes permit a version comparison.
 func TestBuildToolStatusSeparatesEveryProbeOutcome(t *testing.T) {
-	tool := func(sup spells.VersionBounds) spells.Tool {
-		return spells.Tool{Probe: spells.Command{Bin: "node"}, Supported: sup}
+	tool := func(sup spell.VersionBounds) spell.Tool {
+		return spell.Tool{Probe: spell.Command{Bin: "node"}, Supported: sup}
 	}
 	for _, tc := range []struct {
 		name       string
-		t          spells.Tool
-		projBounds spells.VersionBounds
+		t          spell.Tool
+		projBounds spell.VersionBounds
 		raw        string
 		err        error
 		want       types.ToolStatus
 	}{
 		{
-			name: "inside the window", t: tool(spells.VersionBounds{Min: "18"}),
-			projBounds: spells.VersionBounds{Min: "22", Below: "25"}, raw: "v22.14.0",
+			name: "inside the window", t: tool(spell.VersionBounds{Min: "18"}),
+			projBounds: spell.VersionBounds{Min: "22", Below: "25"}, raw: "v22.14.0",
 			want: types.ToolStatus{InstalledVersion: "v22.14.0", Verdict: types.ToolVerdictInside,
 				SpellBounds: ">= 18", WorkspaceBounds: ">= 22, < 25", Effective: ">= 22, < 25"},
 		},
 		{
-			name: "below the floor", t: tool(spells.VersionBounds{}),
-			projBounds: spells.VersionBounds{Min: "22"}, raw: "v18.0.0",
+			name: "below the floor", t: tool(spell.VersionBounds{}),
+			projBounds: spell.VersionBounds{Min: "22"}, raw: "v18.0.0",
 			want: types.ToolStatus{InstalledVersion: "v18.0.0", Verdict: types.ToolVerdictTooOld, DiagnosticCode: "MGS3005",
 				WorkspaceBounds: ">= 22", Effective: ">= 22"},
 		},
 		{
-			name: "at the ceiling", t: tool(spells.VersionBounds{}),
-			projBounds: spells.VersionBounds{Below: "25"}, raw: "v26.5.0",
+			name: "at the ceiling", t: tool(spell.VersionBounds{}),
+			projBounds: spell.VersionBounds{Below: "25"}, raw: "v26.5.0",
 			want: types.ToolStatus{InstalledVersion: "v26.5.0", Verdict: types.ToolVerdictTooNew, DiagnosticCode: "MGS3006",
 				WorkspaceBounds: "< 25", Effective: "< 25"},
 		},
 		{
 			// The binary is absent, or refused to run: the only outcome that is "not found".
-			name: "the probe could not run", t: tool(spells.VersionBounds{Min: "22"}),
+			name: "the probe could not run", t: tool(spell.VersionBounds{Min: "22"}),
 			err: errors.New("exec: node: not found"),
 			want: types.ToolStatus{Verdict: types.ToolVerdictUnprobed, ProbeError: "exec: node: not found",
 				SpellBounds: ">= 22", Effective: ">= 22"},
 		},
 		{
 			// It ran and said nothing version-shaped, which is not a missing binary.
-			name: "the probe printed nothing readable", t: tool(spells.VersionBounds{Min: "22"}),
+			name: "the probe printed nothing readable", t: tool(spell.VersionBounds{Min: "22"}),
 			raw:  "nightly",
 			want: types.ToolStatus{Verdict: types.ToolVerdictUnreadable, SpellBounds: ">= 22", Effective: ">= 22"},
 		},
 		{
 			// A bound that survived decode unparsed. Not a violation, and not "fine".
-			name: "the bound cannot be compared", t: tool(spells.VersionBounds{Min: "latest"}),
+			name: "the bound cannot be compared", t: tool(spell.VersionBounds{Min: "latest"}),
 			raw: "v22.14.0",
 			want: types.ToolStatus{InstalledVersion: "v22.14.0", Verdict: types.ToolVerdictUnknown,
 				SpellBounds: ">= latest", Effective: ">= latest"},
@@ -98,7 +98,7 @@ func TestSortToolStatusesIsTotalOverTiedProjectAndBin(t *testing.T) {
 
 func TestJoinLifecycle(t *testing.T) {
 	now := time.Date(2026, 9, 29, 0, 0, 0, 0, time.UTC)
-	golang := []spells.Lifecycle{{Key: "go", Cycles: []spells.ReleaseCycle{
+	golang := []spell.Lifecycle{{Key: "go", Cycles: []spell.ReleaseCycle{
 		{Cycle: "1.25", EOL: "2026-08-19"},
 		{Cycle: "1.26", EOL: "2027-02-10"},
 		{Cycle: "1.27"},
@@ -107,7 +107,7 @@ func TestJoinLifecycle(t *testing.T) {
 		name      string
 		row       types.ToolStatus
 		state     string
-		lifecycle []spells.Lifecycle
+		lifecycle []spell.Lifecycle
 		cycle     string
 		eol       string
 		support   string

@@ -10,7 +10,7 @@ import (
 
 	"github.com/egladman/magus/internal/parsecache"
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -906,14 +906,14 @@ func charmCall(e *ast.CallExpr) (string, bool) {
 // A registry path may name a module library instead. The source reads a module
 // with a backslash, never a spell, and namespaced holds those names.
 func spellHandle(s *ast.ImportStmt, namespaced map[string]bool) (string, bool) {
-	if !spells.IsEmbeddedImport(s.Path) && !spells.IsRemoteImport(s.Path) && !strings.HasPrefix(s.Path, "spells/") {
+	if !spell.IsEmbeddedImport(s.Path) && !spell.IsRemoteImport(s.Path) && !strings.HasPrefix(s.Path, "spells/") {
 		return "", false
 	}
 	handle := lastPathSegment(s.Path)
 	if s.Alias != "" && s.Alias != "_" {
 		handle = s.Alias
 	}
-	if spells.IsRemoteImport(s.Path) && namespaced[handle] {
+	if spell.IsRemoteImport(s.Path) && namespaced[handle] {
 		return "", false
 	}
 	return handle, true

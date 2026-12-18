@@ -668,6 +668,35 @@ func (s *SpawnShapeSuite) TestTextlessItemsWithASpawnKeyAreASpawn() {
 	s.True(ok)
 }
 
+func (s *SpawnShapeSuite) judgeSessionStart(input map[string]any) verdict.Judgment {
+	t := s.T()
+	ctx := WithLocation(t.Context(), t.TempDir(), t.TempDir(), t.TempDir())
+	input["title"], input["prompt"] = "Review", "Read internal/job and report."
+	return Judge(ctx, strictDeps(t), Request{Host: "claude-code", Input: hookJSON(t, map[string]any{
+		"session_id": "s", "hook_event_name": "PreToolUse", "tool_name": "mcp__ccd_session__start_session", "tool_input": input,
+	})})
+}
+
+func (s *SpawnShapeSuite) TestAFreshSessionStartWithNoModelIsRefused() {
+	for _, input := range []map[string]any{{}, {"context": "fresh"}} {
+		v := s.judgeSessionStart(input)
+		s.Equal(verdict.Judgment{APIVersion: v.APIVersion, Decision: verdict.Deny, Rule: string(denyRuleSpawnNamesModel), Reason: v.Reason}, v)
+		s.Contains(v.Reason, "names no model")
+		s.Contains(v.Reason, "pass `model`")
+	}
+}
+
+func (s *SpawnShapeSuite) TestASessionStartNamingAModelPasses() {
+	v := s.judgeSessionStart(map[string]any{"context": "fresh", "model": "sonnet"})
+	s.Equal(verdict.Judgment{APIVersion: v.APIVersion, Decision: verdict.Defer}, v)
+}
+
+func (s *SpawnShapeSuite) TestAForkSessionStartFollowsTheRuling() {
+	v := s.judgeSessionStart(map[string]any{"context": "fork"})
+	s.Equal(verdict.Judgment{APIVersion: v.APIVersion, Decision: verdict.Advise, Rule: string(denyRuleSpawnNamesModel), Context: v.Context}, v)
+	s.Contains(v.Context, "runs on this session's model")
+}
+
 // spawnRuleProbe is a workspace rule that records what it was asked and answers as told.
 type spawnRuleProbe struct {
 	asked  []types.SpawnRequest
@@ -905,7 +934,8 @@ func TestSpawnRuleFailureFailsOpen(t *testing.T) {
 	assert.Contains(t, first.Context, "Only the built-in rules applied to this spawn.")
 
 	repeat := Judge(ctx, deps, Request{Input: claudeSpawnEnvelope, Host: "claude-code"})
-	assert.Equal(t, first, repeat, "the note is told in full every time")
+	assert.Contains(t, repeat.Context, "Judged nothing again", "the note is told in full once")
+	assert.NotContains(t, repeat.Context, "boom")
 }
 
 // The approved rule and the working-tree rule both run and the stricter answer stands,

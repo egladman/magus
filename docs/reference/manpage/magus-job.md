@@ -1,7 +1,7 @@
 ---
 title: magus job
 generated_from: internal/commands/registry.go
-description: "The POSIX child lifecycle over delegated work: fork declares a job, exec takes the lease on it in this checkout, exit returns it with its result, wait verifies that result, and run submits one of the server's own jobs."
+description: "The POSIX child lifecycle over delegated work: fork declares a job, exec takes the lease on it in this checkout, exit returns it with its result, reap verifies that result, and run submits one of the server's own jobs."
 tags: [cli, magus job, job, jobs, lease, agents, delegation]
 ---
 
@@ -11,7 +11,7 @@ Fork a job, take it, return it with its result, and verify that result
 
 ## Synopsis
 
-**magus** job \<fork|apply|exec|exit|wait|watch|run|graph|rm|prune|pause|resume|stop\> [flags]
+**magus** job \<fork|apply|exec|exit|reap|watch|run|graph|rm|prune|pause|resume|stop\> [flags]
 
 ## Description
 
@@ -45,7 +45,7 @@ exec never binds its parent; a host that names neither binds the checkout. A
 caller holding a job still declared or running is refused another; once its job
 has exited or ended, the next exec takes the next job.
 
-exit returns a job with its result, FILED ONTO THE JOB so whoever waits on it
+exit returns a job with its result, FILED ONTO THE JOB so whoever reaps it
 reads the same record from any checkout. The run behind the result's output ref is
 resolved in the holder's own checkout and its record filed alongside, because an
 output store belongs to a cache dir and nobody else can reopen it. Do the work
@@ -53,13 +53,13 @@ first, then file the result: it is a record of what happened, not a form to fill
 in while you are still deciding what to do. With no --stdin the job is abandoned
 and recorded no_return, which is not the same as returning it and failing.
 
-wait verifies what comes back. It reads the filed result and verifies EVIDENCE,
+reap verifies what comes back. It reads the filed result and verifies EVIDENCE,
 not claims: every changed path inside the declared write paths and outside the
 denied ones, a change set that is not empty on a job that writes, descendants the
 store carries, and every declared postcondition held: a recorded passing run for a check,
 the diff since the checkpoint and the knowledge graph for paths and symbols.
 Evidence must have been captured after the job was declared, so an old green run
-cannot satisfy new work. A target's own run policy bounds its execution; wait does
+cannot satisfy new work. A target's own run policy bounds its execution; reap does
 not add a competing wall-clock timeout. There is no field for whether the holder
 thinks it passed. A job that verifies is recorded pass. Exit 1 is a status, naming
 every rule that failed; exit 2 is magus unable to answer, which is a result that
@@ -169,7 +169,7 @@ them and magus describe job prints one job's terms.
 **--[no-]stdin** (default: off)
 : Read this job's result from stdin; without it the job is abandoned
 
-### job wait options
+### job reap options
 
 **--evidence** *\<postcondition\>*
 : Grade check postcondition \<postcondition\> against the run \`\<ref\>\` recorded in THIS checkout instead of the job's own; \`check\` names the job's check. The changed paths must read the same here as in the job's checkout; repeatable
@@ -234,8 +234,8 @@ them and magus describe job prints one job's terms.
 **exit**
 : Return a job with its result, or abandon it
 
-**wait**
-: Verify the result a job was exited with
+**reap**
+: Collect and grade the result a job was exited with
 
 **watch**
 : Follow what a job's holder is doing, until interrupted
@@ -305,7 +305,7 @@ magus job exit session-load/core --stdin < result.json
 *Verify what came back*
 
 ```sh
-magus job wait session-load/core
+magus job reap session-load/core
 ```
 
 *Print the result schema*
@@ -335,7 +335,7 @@ magus job apply -f job.json --dry-run
 *Grade a job's checks in a merged tree*
 
 ```sh
-magus job wait session-load/core --integration --stdin < evidence.json
+magus job reap session-load/core --integration --stdin < evidence.json
 ```
 
 *See which jobs a prune would end*

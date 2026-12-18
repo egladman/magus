@@ -19,6 +19,7 @@ import (
 	"github.com/egladman/magus/libs/diagram"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
+	"github.com/egladman/magus/libs/result"
 	"github.com/egladman/magus/types"
 )
 
@@ -430,7 +431,11 @@ func (l Lens) describe() string {
 // diagram is a FindingsError telling the reader to narrow the lens. Every call compiles
 // diagram anew; the server reaches it through renderCache.
 func render(ctx context.Context, g graph, desc, anchorHref string) (Diagram, error) {
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded())
+	prelude, err := result.Prelude()
+	if err != nil {
+		return Diagram{}, err
+	}
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithPrelude(prelude))
 	defer sess.Close()
 	buzzstd.RegisterWithOutput(sess, io.Discard)
 	if err := bindings.RegisterMagusRecordTypes(sess); err != nil {

@@ -5,7 +5,7 @@ import (
 	"os/exec"
 	"testing"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/check"
 	"github.com/stretchr/testify/assert"
@@ -14,9 +14,9 @@ import (
 
 func TestCheckReadinessProbes(t *testing.T) {
 	gated := []*types.Project{{
-		ResolvedSpells: []*spells.Spell{
-			spells.NewSpell("compose", spells.WithTools(map[string]spells.Tool{
-				"docker": {Ready: spells.Command{Bin: "magus-doctor-no-such-bin", Args: []string{"info"}}},
+		ResolvedSpells: []*spell.Spell{
+			spell.New("compose", spell.WithTools(map[string]spell.Tool{
+				"docker": {Ready: spell.Command{Bin: "magus-doctor-no-such-bin", Args: []string{"info"}}},
 				"plain":  {},
 			})),
 		},
@@ -76,9 +76,9 @@ func TestCheckReadinessProbes(t *testing.T) {
 			t.Skip("no `true` on PATH to stand in for a healthy gate")
 		}
 		up := []*types.Project{{
-			ResolvedSpells: []*spells.Spell{
-				spells.NewSpell("compose", spells.WithTools(map[string]spells.Tool{
-					"docker": {Ready: spells.Command{Bin: bin}},
+			ResolvedSpells: []*spell.Spell{
+				spell.New("compose", spell.WithTools(map[string]spell.Tool{
+					"docker": {Ready: spell.Command{Bin: bin}},
 				})),
 			},
 		}}

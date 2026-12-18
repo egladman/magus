@@ -7,7 +7,7 @@ import "result";
 export fun configLoadDiagram() > result\Result::<diagram\Diagram> {
     try {
         final config = magus\graph().dir("internal/config");
-        final gen = magus\graph().dir("internal/config/gen");
+        final gen = magus\graph().dir("internal/config/gen/env");
         final cfgen = magus\graph().dir("libs/clikit/generate");
         final httpx = magus\graph().dir("internal/httpx");
         final endpoint = magus\graph().dir("internal/proc/endpoint");

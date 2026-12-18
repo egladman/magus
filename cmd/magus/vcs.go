@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	flaggen "github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interactive"
 	"github.com/egladman/magus/internal/interp"
@@ -170,7 +170,7 @@ func vcsResolveUsage(w io.Writer) {
 	fmt.Fprintln(w, "settle a file one side deleted, which no VCS calls a merge driver for.")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "With --against, a source file two jobs both wrote also settles when each side")
-	fmt.Fprintln(w, "carries one job's work, every such job passed `magus job wait`, their claims on")
+	fmt.Fprintln(w, "carries one job's work, every such job passed `magus job reap`, their claims on")
 	fmt.Fprintln(w, "it (<file>#<declaration>) are disjoint, and a project's merge_low_risk covers it.")
 	fmt.Fprintln(w, "Each edit must sit in its own job's claims; import lines merge as a set. A file")
 	fmt.Fprintln(w, "a job claims gets a line saying it settled or which condition failed. Needs a")

@@ -1,0 +1,352 @@
+// Cursor agent-host harness, selected from a magusfile with magus\harness.provider:
+//
+//   import "spells/cursor/harness" as cursor
+//   magus\harness.provider(cursor)
+//
+// To adapt it, copy this spell into the workspace, change only the import path, edit the
+// Buzz, then merge what `magus describe harness cursor` prints. See magus-workspace-rules
+// "Adapting a Buzz harness". The host JSON entries are opaque to Magus.
+
+import "magus/spell";
+import "magus/harness";
+import "assert";
+
+export fun mgs_getName() > str { return "cursor"; }
+
+// Cursor starts every hook command in the workspace root, so a command names no directory.
+final HOOK_DIR = "";
+
+// How long Cursor may wait on a hook that judges a tool call before it kills the process.
+// Without it a stuck magus can pile up under parallel tool calls. mgs_getLimits returns it,
+// and magus sizes its judgment from it.
+final JUDGE_TIMEOUT_S = 60;
+
+// A hook a person waits on, a session start or a prompt, keeps a short wait. So does one
+// that only records.
+final SHORT_TIMEOUT_S = 10;
+
+fun cursor_timeout(event: str) > int {
+    if (event == "beforeSubmitPrompt" or event == "sessionStart") {
+        return SHORT_TIMEOUT_S;
+    }
+    return JUDGE_TIMEOUT_S;
+}
+
+// Where `magus agent harness install` writes this host's tool rows, beside its hooks.
+final TOOLS_DIR = ".cursor/magus/tools";
+
+// Where `magus agent harness install` copies the glue every hook runs.
+final GLUE_DIR = hookGlueDir();
+
+// Every tool, gated before it runs so a deny lands first. The glue restates Grep, Glob and
+// Read as the shell lines they stand for, judges Shell and Task as a command and a spawn,
+// and hands magus every other call whole. Cursor's validator reads * as every tool, not as
+// a regex.
+final PRETOOL_MATCHER = "*";
+
+// MCP:.* is how Cursor names an MCP tool on postToolUse (MCP:<tool>), probed live.
+final POSTTOOL_MATCHER = "Shell|Write|StrReplace|Delete|Edit|NotebookEdit|Grep|Glob|Read|WebSearch|WebFetch|MCP:.*";
+
+// The tools that write a file, after which the Buzz check runs on a .buzz path.
+final WRITE_MATCHER = "Write|StrReplace|Edit";
+
+// The Buzz port reads the host from `--agent-name` and nowhere else, and refuses a call
+// without it (MGS3024). Cursor splits the command and runs magus itself, so there is no
+// shell. magus reads the rest from this spell: mgs_getLimits and mgs_listTools.
+fun cursor_guard_flags() > [str] {
+    return ["--agent-name", mgs_getName()];
+}
+
+fun cursor_guard_command() > str {
+    return buzzCommand(HOOK_DIR, glue: GLUE_DIR, script: "cursor-hook", flags: cursor_guard_flags());
+}
+
+// Every event the guard port answers, in the order the entries render. The port reads
+// which event it is off the payload, so every one runs the same command.
+fun cursor_event_names() > [str] {
+    return [
+        "sessionStart",
+        "beforeShellExecution",
+        "beforeMCPExecution",
+        "preToolUse",
+        "postToolUse",
+        "postToolUseFailure",
+        // Marks the conversation, so the next postToolUse hands the brief back.
+        "preCompact",
+        "subagentStart",
+        "sessionEnd",
+        // The person's message, recorded for the topics it raises and always let through.
+        "beforeSubmitPrompt",
+        // A deny goes back as followup_message, the next message,
+        // which resumes the agent (https://cursor.com/docs/agent/hooks).
+        "stop",
+        "subagentStop",
+    ];
+}
+
+fun cursor_matcher(event: str) > str {
+    if (event == "preToolUse") { return PRETOOL_MATCHER; }
+    if (event == "postToolUse" or event == "postToolUseFailure") { return POSTTOOL_MATCHER; }
+    return "";
+}
+
+// cursor_points are the hook points the port answers on event.
+fun cursor_points(event: str) > [HookPoint] {
+    if (event == "sessionStart") { return [HookPoint.sessionStart]; }
+    if (event == "beforeShellExecution") { return [HookPoint.shell]; }
+    if (event == "beforeMCPExecution") { return [HookPoint.mcp]; }
+    if (event == "preToolUse") { return [HookPoint.shell, HookPoint.edit, HookPoint.spawn]; }
+    if (event == "preCompact") { return [HookPoint.compact]; }
+    if (event == "subagentStart") { return [HookPoint.spawn]; }
+    if (event == "stop") { return [HookPoint.stop]; }
+    if (event == "subagentStop") { return [HookPoint.subagentStop]; }
+    return [<HookPoint>];
+}
+
+fun cursor_buzz_check_hook() > HookCommand {
+    final check = buzzCheckHook(mgs_getName());
+    return HookCommand{event = "postToolUse", matcher = WRITE_MATCHER, script = check.script, flags = check.flags, timeoutS = check.timeoutS};
+}
+
+fun cursor_hooks() > [HookCommand] {
+    final hooks = mut [<HookCommand>];
+    foreach (event in cursor_event_names()) {
+        hooks.append(HookCommand{event = event, matcher = cursor_matcher(event), script = "cursor-hook", flags = cursor_guard_flags(),
+            timeoutS = cursor_timeout(event), points = cursor_points(event)});
+    }
+    hooks.append(cursor_buzz_check_hook());
+    // postToolUse carries duration in ms. Cursor has no background
+    // mode for a hook, so this one waits on the recorder.
+    hooks.append(HookCommand{event = "postToolUse", matcher = POSTTOOL_MATCHER, script = "magus-duration",
+        flags = cursor_guard_flags(), timeoutS = SHORT_TIMEOUT_S, points = [<HookPoint>]});
+    // Cursor reads a beforeSubmitPrompt hook's stdout as its JSON verdict, so the disk
+    // hook's one line goes to stderr, where Cursor's hook log shows it.
+    hooks.append(reclaimDiskHook(mgs_getName(), event: "beforeSubmitPrompt", say: "stderr"));
+    return hooks;
+}
+
+export fun mgs_listHooks() > [HookCommand] {
+    return cursor_hooks();
+}
+
+export fun mgs_listUnsupportedHooks() > [HookBinding] {
+    return [
+        unsupportedHook(HookPoint.attach, reason: "no hook accepts or returns an image or a file inline; "
+            + "attachments arrive by path and replies carry text (https://cursor.com/docs/agent/hooks)"),
+    ];
+}
+
+// Every entry but a stop fails closed: a hook that crashed, timed out or found no magus
+// cannot judge, and a guard that cannot judge refuses. Otherwise retrying a slow guard
+// becomes a way to run a command it would refuse. A stop's block resumes the agent on
+// work no rule can judge, so a stop that could not be judged ends.
+fun cursor_entry(hook: HookCommand) > {str: any} {
+    final entry = mut {<str: any>};
+    if (hook.matcher != "") { entry["matcher"] = hook.matcher; }
+    final command = buzzCommand(HOOK_DIR, glue: GLUE_DIR, script: hook.script, flags: hook.flags);
+    entry["command"] = if (hook.script == "magus-duration") command + " # magus:harness" else command;
+    entry["timeout"] = hook.timeoutS;
+    if (!cursor_stops(hook.event)) { entry["failClosed"] = true; }
+    return entry;
+}
+
+// cursor_stops reports an event whose failed hook ends the agent's turn rather than blocks.
+fun cursor_stops(event: str) > bool {
+    return event == "stop" or event == "subagentStop";
+}
+
+// cursor_entries groups the hooks by event, in the order each event first appears.
+fun cursor_entries() > [ManagedEntries] {
+    final hooks = cursor_hooks();
+    final events = mut [<str>];
+    foreach (hook in hooks) {
+        if (events.indexOf(hook.event) == null) { events.append(hook.event); }
+    }
+    final blocks = mut [<ManagedEntries>];
+    foreach (event in events) {
+        final entries = mut [<{str: any}>];
+        foreach (hook in hooks) {
+            if (hook.event == event) { entries.append(cursor_entry(hook)); }
+        }
+        blocks.append(ManagedEntries{path = ["hooks", event], entries = entries});
+    }
+    return blocks;
+}
+
+export fun mgs_listEntries() > [ManagedEntries] {
+    return cursor_entries();
+}
+
+// The hooks file and its version, set only where the file lacks it.
+export fun mgs_getHarness() > Harness {
+    return Harness{config = HarnessConfig{path = ".cursor/hooks.json", defaults = {"version": 1}}, guard = "hooks",
+        assets = glueAssets(GLUE_DIR, hooks: cursor_hooks())};
+}
+
+// Cursor reads skills from .agents/skills, .cursor/skills and .claude/skills (probed on
+// cursor-agent 2026.10.01). .agents/skills is the one Codex reads too, so one install
+// serves both.
+export fun mgs_getSkills() > HarnessSkills {
+    return HarnessSkills{paths = [".agents/skills"], form = SkillForm.both};
+}
+
+// Cursor loads a skill by reading its SKILL.md, and the preToolUse matcher covers Read, so
+// every load reaches the guard. PAYLOAD_FIELDS are common hook input fields
+// no other host sends (https://cursor.com/docs/agent/hooks, read 2026-10-29).
+final PAYLOAD_FIELDS = ["cursor_version", "conversation_id", "generation_id", "workspace_roots"];
+
+// A deny's agent_message reaches the agent and its user_message the person.
+export fun mgs_getLimits() > Limits {
+    return Limits{hookTimeoutMs = JUDGE_TIMEOUT_S * 1000, observesSkillLoads = true, payloadFields = PAYLOAD_FIELDS, channels = ["capture", "notice"]};
+}
+
+// Cursor documents no discovery tool, and a subagent inherits all of them.
+final DISCOVERY_TOOLS = [<str>];
+
+// Every Cursor tool the guard should know whose input's shape does not say what it does; a
+// tool missing here is one the guard cannot judge (unjudged-step).
+export fun mgs_listTools() > HarnessTools {
+    return HarnessTools{dir = TOOLS_DIR, tools = [
+        HarnessTool{name = "Shell", capability = ToolCapability.runs},
+        HarnessTool{name = "StrReplace", capability = ToolCapability.writes},
+        HarnessTool{name = "Delete", capability = ToolCapability.writes},
+    ]};
+}
+
+// cursor_env_hint is what the printed config says about MAGUS_LOG_SILENT. Cursor has no
+// setting for the environment of the commands its agent runs, so hooks.json carries no env
+// key, and the guard passes each command on exactly as Cursor sent it.
+fun cursor_env_hint() > str {
+    return "Cursor has no setting for the environment of the commands its agent runs, so hooks.json sets none and the guard hands each command back as Cursor sent it. To quiet magus there, set MAGUS_LOG_SILENT=true in the environment that starts Cursor.";
+}
+
+// User owns Cursor MCP client config. Magus only prints setup guidance.
+export fun mgs_getMcp() > McpServer {
+    return McpServer{
+        transport = McpTransport.stdio,
+        command = ["./magus", "mcp"],
+        hint = "Wire Magus MCP yourself in the project's .cursor/mcp.json as a stdio server: command ./magus, args [\"mcp\"], so each workspace folder starts its own. Magus does not write mcp.json.\n"
+            + cursor_env_hint(),
+        docs = "docs/guides/integrations/mcp.md",
+    };
+}
+
+// cursor_agent renders one shipped agent as a Cursor subagent file. Cursor takes no model
+// per class, so every agent inherits the person's model; a read-only agent is marked so.
+fun cursor_agent(agent: ShippedAgent) > AgentFile {
+    final lines = mut ["---", "name: " + yamlQuote(agent.name), "description: " + yamlQuote(agent.description), "model: inherit"];
+    if (agent.readOnly) { lines.append("readonly: true"); }
+    lines.append("---");
+    lines.append("");
+    lines.append(agent.instructions.trim());
+    return AgentFile{path = ".cursor/agents/{agent.name}.md", content = lines.join("\n") + "\n"};
+}
+
+export fun mgs_renderAgents(agents: [ShippedAgent]) > [AgentFile] {
+    return agents.map(fun (index: int, agent: ShippedAgent) > AgentFile => cursor_agent(agent));
+}
+
+// Cursor's hook reply is the approval prompt, so there is no rules file to write.
+// needsApproval is the same map every harness receives; the hook quotes each reason.
+export fun mgs_renderPrompts(needsApproval: {str: str}) > [Prompt] {
+    return [<Prompt>];
+}
+
+fun cursor_scout_fixture(readOnly: bool) > ShippedAgent {
+    return ShippedAgent{
+        name = "magus-scout",
+        description = "Answers lookups: read-only, \"quoted\" and \\ escaped.",
+        instructions = "First line.\n\nSecond line.\n",
+        readOnly = readOnly,
+    };
+}
+
+test "mgs_renderAgents restricts no tool of a read-only agent, so discovery stays reachable" {
+    final content = cursor_agent(cursor_scout_fixture(true)).content;
+    assert\isTrue(content.indexOf("\ntools:") == null, message: "an allowlist would drop what it omits");
+    foreach (name in DISCOVERY_TOOLS) {
+        assert\isTrue(content.indexOf(name) == null, message: "{name} is not removed");
+    }
+}
+
+test "mgs_renderAgents renders a read-only agent that inherits the model" {
+    final file = cursor_agent(cursor_scout_fixture(true));
+    assert\equal(file.path, want: ".cursor/agents/magus-scout.md", message: "Cursor reads .cursor/agents");
+    assert\equal(
+        file.content,
+        want: "---\nname: \"magus-scout\"\ndescription: \"Answers lookups: read-only, \\\"quoted\\\" and \\\\ escaped.\"\nmodel: inherit\nreadonly: true\n---\n\nFirst line.\n\nSecond line.\n",
+        message: "frontmatter then the instructions",
+    );
+}
+
+test "mgs_renderPrompts writes no file because the hook prompts" {
+    assert\equal(mgs_renderPrompts({"agent-bench-run": "launches paid sessions"}).len(), want: 0, message: "an ask is Cursor's own dialog");
+}
+
+test "mgs_renderAgents omits readonly for a writable agent, and renders none for none" {
+    final content = cursor_agent(cursor_scout_fixture(false)).content;
+    assert\isTrue(content.indexOf("readonly") == null, message: "no read-only mark");
+    assert\isTrue(content.indexOf("model: inherit") != null, message: "still inherits the model");
+    assert\equal(mgs_renderAgents([<ShippedAgent>]).len(), want: 0, message: "no agents, no files");
+}
+
+test "mgs_getName is the harness id describe and verify look up" {
+    assert\equal(mgs_getName(), want: "cursor", message: "id must match magus\\harness.provider wiring and --id");
+}
+
+test "mgs_getHarness names the Cursor hooks file and seeds version 1, and no env" {
+    final cfg = mgs_getHarness().config;
+    assert\equal(cfg.path, want: ".cursor/hooks.json", message: "workspace-relative host config path");
+    assert\equal("{cfg.defaults["version"]}", want: "1", message: "defaults merge on first create");
+    assert\isTrue(cfg.defaults["env"] == null, message: "hooks.json gains no env key");
+}
+
+test "mgs_getSkills installs both forms into .agents/skills" {
+    assert\equal(mgs_getSkills().form.value, want: "both", message: "the short skills and their full twins, as for the other hosts");
+    assert\equal(mgs_getSkills().paths.join(","), want: ".agents/skills", message: "a directory cursor-agent reads skills from");
+}
+
+test "guard command is the shipped Cursor Buzz port, not a shell script" {
+    final cmd = cursor_guard_command();
+    assert\isTrue(cmd.startsWith("magus buzz -s .magus/harness/hooks/cursor-hook.buzz"), message: "host runs the installed Buzz port, with no shell");
+    final paths = mgs_getHarness().assets.map(fun (index: int, asset: HarnessAsset) > str => asset.path);
+    foreach (hook in cursor_hooks()) {
+        assert\isTrue(paths.indexOf("{GLUE_DIR}/{hook.script}.buzz") != null, message: "{hook.script} is installed");
+    }
+    assert\isTrue(cmd.indexOf(" -- --agent-name {mgs_getName()}") != null, message: "names this host on the script argv");
+    assert\isTrue(cmd.endsWith(" -- --agent-name {mgs_getName()}"), message: "the host name is the one argument");
+    assert\isTrue(mgs_getLimits().observesSkillLoads, message: "a SKILL.md Read reaches preToolUse, so skill loads are reported");
+}
+
+test "the entries cover every Cursor event magus uses, one guard entry each" {
+    final names = cursor_event_names();
+    assert\equal(names.len(), want: 12, message: "sessionStart, beforeShell, beforeMCP, preToolUse, postToolUse, postToolUseFailure, preCompact, subagentStart, sessionEnd, beforeSubmitPrompt, stop, subagentStop");
+    assert\equal(cursor_points("stop")[0].value, want: "stop", message: "the guard answers the stop");
+    assert\equal(cursor_points("subagentStop")[0].value, want: "subagent-stop", message: "and the subagent's");
+    final entries = cursor_entries();
+    assert\equal(entries.len(), want: names.len(), message: "one managed block per event");
+    foreach (i, block in entries) {
+        assert\equal(block.path.join("."), want: "hooks.{names[i]}", message: "Cursor nests events under hooks, in order");
+        final guard = block.entries[0];
+        assert\equal("{guard["command"]}", want: cursor_guard_command(), message: "every event names the guard script");
+        assert\equal(guard["timeout"] as? int, want: cursor_timeout(names[i]), message: "every entry bounds how long magus may run");
+        foreach (entry in block.entries) {
+            assert\equal((entry["failClosed"] as? bool) ?? false, want: !cursor_stops(names[i]), message: "a hook that cannot judge lets only a stop through");
+        }
+        assert\equal((guard["matcher"] as? str) ?? "", want: cursor_matcher(names[i]), message: "the matcher the event takes");
+    }
+    final post = entries[names.indexOf("postToolUse")!];
+    assert\equal(post.entries.len(), want: 3, message: "the advice, the Buzz check and the duration recorder");
+    assert\equal("{post.entries[1]["matcher"]}", want: WRITE_MATCHER, message: "every tool that writes a file");
+    assert\isTrue("{post.entries[2]["command"]}".indexOf("magus-duration.buzz") != null, message: "the recorder");
+    assert\isTrue("{post.entries[2]["command"]}".endsWith(" # magus:harness"), message: "magus cannot tell the recorder is its own without the marker");
+}
+
+test "mgs_getMcp prints Cursor stdio setup guidance only" {
+    final mcp = mgs_getMcp();
+    assert\equal(mcp.transport.value, want: "stdio", message: "the host starts ./magus mcp per folder");
+    assert\isTrue(mcp.hint.indexOf(".cursor/mcp.json") != null, message: "points at the project config");
+    assert\isTrue(mcp.hint.indexOf("does not write") != null, message: "no Magus mcp.json write");
+    assert\isTrue(mcp.hint.indexOf(cursor_env_hint()) != null, message: "describe prints the MAGUS_LOG_SILENT note");
+    assert\isTrue(cursor_env_hint().indexOf("export") == null, message: "rewrites no command");
+}

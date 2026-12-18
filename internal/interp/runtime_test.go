@@ -35,8 +35,8 @@ import (
 	remotespell "github.com/egladman/magus/internal/spell/remote"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -292,7 +292,7 @@ func TestMentionsRemoteImport(t *testing.T) {
 	t.Parallel()
 	assert.True(t, mentionsRemoteImport(`import "ghcr.io/team/spells/lint";`))
 	assert.True(t, mentionsRemoteImport("import \"magus\";\nimport \"localhost:5000/team/lint\" as lint;"))
-	assert.False(t, mentionsRemoteImport(`import "spells/harness/cursor" as cursor;`))
+	assert.False(t, mentionsRemoteImport(`import "spells/cursor/harness" as cursor;`))
 	assert.False(t, mentionsRemoteImport(`import "magus/spell/go";`))
 	assert.False(t, mentionsRemoteImport(`final url = "ghcr.io/team/spells/lint";`))
 }
@@ -396,6 +396,25 @@ func guardLoad(t *testing.T, ctx context.Context, root string) []string {
 	return slices.Sorted(maps.Keys(load.Session.Exports()))
 }
 
+func TestGuardImportsFromApprovedTreeAfterMove(t *testing.T) {
+	root := t.TempDir()
+	entry := filepath.Join(root, "magusfile.buzz")
+	require.NoError(t, os.WriteFile(entry, []byte("export final pending = 1;"), 0o600))
+	read := func(path string) ([]byte, error) {
+		switch filepath.Base(path) {
+		case "magusfile.buzz":
+			return []byte(`import "old" as old; export final approved = old\answer;`), nil
+		case "old.buzz":
+			return []byte("export final answer = 42;"), nil
+		}
+		return nil, fs.ErrNotExist
+	}
+	ctx := WithApprovedSourceReader(t.Context(), read)
+	assert.Equal(t, []string{"approved"}, guardLoad(t, ctx, root))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "old.buzz"), []byte("invalid"), 0o600))
+	assert.Equal(t, []string{"approved"}, guardLoad(t, ctx, root))
+}
+
 // A guard load of the working tree keeps its chunks in the user's cache, never
 // the workspace, where the agents it judges can write.
 func TestGuardBytecodeStoreIsOutsideTheWorkspace(t *testing.T) {
@@ -410,7 +429,7 @@ func TestGuardBytecodeStoreIsOutsideTheWorkspace(t *testing.T) {
 	assert.Equal(t, map[string]bool{filepath.Join(root, "magusfile.buzz"): true}, storedChunks(t, root),
 		"nothing is written under the workspace")
 	chunks := storedChunks(t, filepath.Join(cache, "magus", "buzz-bytecode"))
-	require.Len(t, chunks, 1)
+	require.Len(t, chunks, 2, "the magusfile and the result module its prelude imports")
 	for path := range chunks {
 		rel, err := filepath.Rel(filepath.Join(cache, "magus", "buzz-bytecode"), path)
 		require.NoError(t, err)
@@ -484,7 +503,7 @@ func TestGuardLoadOfApprovedSourcesCompilesOnce(t *testing.T) {
 	exports, compiled = compiles(WithApprovedSourceReader(t.Context(), read))
 	assert.Equal(t, []any{[]string{"approved"}, true}, []any{exports, compiled})
 	stored := storedChunks(t, cache)
-	require.Len(t, stored, 1)
+	require.Len(t, stored, 2, "the magusfile and the result module its prelude imports")
 	for path := range stored {
 		rel, err := filepath.Rel(filepath.Join(cache, "magus", "buzz-bytecode-approved"), path)
 		require.NoError(t, err)
@@ -654,13 +673,13 @@ func TestBinaryAnswersCoverEveryForkingMember(t *testing.T) {
 	require.Contains(t, forks, "MagusCommand", "the fork walk must see runMagusSub")
 
 	bindingPrefix := map[string][]string{
-		filepath.Join("bindings", "gen", "magus.go"): nil,
-		filepath.Join("bindings", "describe.go"):     {"describe"},
-		filepath.Join("bindings", "harness.go"):      {"harness"},
-		filepath.Join("bindings", "job.go"):          {"job"},
-		filepath.Join("bindings", "magus_risk.go"):   {"risk"},
-		filepath.Join("bindings", "magus_trail.go"):  {"trail"},
-		filepath.Join("bindings", "magus_vcs.go"):    {"vcs"},
+		filepath.Join("bindings", "gen", "bridge", "magus.go"): nil,
+		filepath.Join("bindings", "describe.go"):               {"describe"},
+		filepath.Join("bindings", "harness.go"):                {"harness"},
+		filepath.Join("bindings", "job.go"):                    {"job"},
+		filepath.Join("bindings", "magus_risk.go"):             {"risk"},
+		filepath.Join("bindings", "magus_trail.go"):            {"trail"},
+		filepath.Join("bindings", "magus_vcs.go"):              {"vcs"},
 	}
 	covered := func(path []string) bool {
 		return slices.ContainsFunc(binaryAnswers(), func(entry []string) bool {

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/ci/forecast"
 	"github.com/egladman/magus/internal/ci/volatility"
 )
@@ -20,9 +20,9 @@ import (
 //
 // Supported VCSes: git, hg, sl. jj reports ErrUnsupported.
 func affectedBisect(ctx context.Context, root string, args []string) error {
-	var bf *flaggen.AffectedBisectFlags
+	var bf *flags.AffectedBisectFlags
 	if _, err := commandParse("affected --bisect", args, func(fs *flag.FlagSet) {
-		bf = flaggen.BindAffectedBisect(fs)
+		bf = flags.BindAffectedBisect(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "Usage: magus affected --bisect <project> [flags]")
 			fmt.Fprintln(os.Stderr, "")

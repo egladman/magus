@@ -47,7 +47,7 @@ is cheap to carry after all, reopens this page.
   [ADR 0023](../../decisions/0023-touched-functions-meet-change-risk-and-their-mutants.md)).
 - The expensive kinds have their own rules. `hack/lint/sdk-exports.buzz` makes
   every SDK export carry a reason in `hack/lint/sdk-exports.yaml`; the
-  `jsonlstate` analyzer holds stored state to JSON Lines; `libs/apiversion`
+  `jsonlstate` analyzer holds stored state to JSON Lines; `libs/reagent/object`
   makes a record reader refuse a header but its own; the `breaking` target in
   `proto/magusfile.buzz` runs buf-breaking.
 - An exception is visible and owned. Exits in `analyzers.yaml` carry a reason,
@@ -73,7 +73,7 @@ An exit a person typed, with the reason beside it, from `analyzers.yaml`:
 ```yaml
 no-throw:
   exits:
-    - path: spells/harness/opencode/plugins/magus.js
+    - path: spells/opencode/harness/plugins/magus.js
       scope: MagusGuard
       reason: a throw from the plugin entry is OpenCode's only way to refuse to load the guard
 ```

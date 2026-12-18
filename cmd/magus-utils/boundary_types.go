@@ -1,7 +1,7 @@
 package main
 
-//go:generate go run . boundarylist -out ../../internal/interp/bindings/gen/boundary_list.go -pkg bindgen
-//go:generate go run . boundaryobjects -out ../../internal/interp/bindings/gen/boundary_objects.go -pkg bindgen
+//go:generate go run . boundarylist -out ../../internal/interp/bindings/gen/bridge/boundary_list.go -pkg bridge
+//go:generate go run . boundaryobjects -out ../../internal/interp/bindings/gen/bridge/boundary_objects.go -pkg bridge
 
 import (
 	"errors"
@@ -18,7 +18,7 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/buzzgen"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 	containertypes "github.com/egladman/magus/types/container"
@@ -31,16 +31,16 @@ import (
 var boundaryRoots = []boundaryRoot{
 	// The spell contract (internal/spell/contract.go). contract.go parses it
 	// rather than linking it, so magus decodes these from a spell by name.
-	{Type: reflect.TypeFor[spells.Manifest](), Inbound: true},
-	{Type: reflect.TypeFor[spells.Service](), Inbound: true},
-	{Type: reflect.TypeFor[spells.Coverage](), Inbound: true},
+	{Type: reflect.TypeFor[spell.Manifest](), Inbound: true},
+	{Type: reflect.TypeFor[spell.Service](), Inbound: true},
+	{Type: reflect.TypeFor[spell.Coverage](), Inbound: true},
 	{Type: reflect.TypeFor[types.Path](), Inbound: true},
-	{Type: reflect.TypeFor[spells.Tool](), Inbound: true},
-	{Type: reflect.TypeFor[spells.Language](), Inbound: true},
+	{Type: reflect.TypeFor[spell.Tool](), Inbound: true},
+	{Type: reflect.TypeFor[spell.Language](), Inbound: true},
 	// A resolved spell's handle carries these back to Buzz as well.
-	{Type: reflect.TypeFor[spells.SymbolIndexer](), Inbound: true, Outbound: true},
-	{Type: reflect.TypeFor[spells.Sandbox](), Inbound: true, Outbound: true},
-	{Type: reflect.TypeFor[spells.Command](), Outbound: true},
+	{Type: reflect.TypeFor[spell.SymbolIndexer](), Inbound: true, Outbound: true},
+	{Type: reflect.TypeFor[spell.Sandbox](), Inbound: true, Outbound: true},
+	{Type: reflect.TypeFor[spell.Command](), Outbound: true},
 	// The harness contract (types/harness_contract.go): a harness spell's
 	// mgs_ functions return these, and magus hands it a ShippedAgent.
 	{Type: reflect.TypeFor[types.Harness](), Inbound: true},

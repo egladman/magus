@@ -3,10 +3,12 @@
 package std
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -211,6 +213,7 @@ func SpliceJSONPatch(_ context.Context, path string, ops []types.ValueOp) (types
 
 // editRun is one expansion and resolution of a plan's changes.
 type editRun struct {
+	root      string
 	expansion edit.Expansion
 	plan      *edit.Plan
 	refused   []types.Refusal
@@ -219,7 +222,7 @@ type editRun struct {
 // planEdits expands changes against the working directory and
 // resolves them with opts. A path the read policy denies is
 // refused before anything reads it.
-func planEdits(ctx context.Context, changes []types.SpliceChange, opts func(root string) []edit.Option) editRun {
+func planEdits(ctx context.Context, changes []types.SpliceChange, opts func(string, []types.Move) []edit.Option) editRun {
 	root, err := EffectiveCurrentWorkingDirectory(ctx)
 	if err != nil {
 		return editRun{plan: edit.Resolve("", edit.Request{}), refused: []types.Refusal{
@@ -247,8 +250,8 @@ func planEdits(ctx context.Context, changes []types.SpliceChange, opts func(root
 		x.Refused = nil
 	}
 	req := edit.Request{Sites: x.Sites, Creates: x.Creates, Removes: x.Removes, Moves: x.Moves, Kept: x.Kept}
-	p := edit.Resolve(root, req, opts(root)...)
-	return editRun{expansion: x, plan: p, refused: slices.Concat(denied, x.Refused, p.Refused())}
+	p := edit.Resolve(root, req, opts(root, x.Moves)...)
+	return editRun{root: root, expansion: x, plan: p, refused: slices.Concat(denied, x.Refused, p.Refused())}
 }
 
 // unreadable is the read policy's refusal of the first path c names
@@ -302,22 +305,54 @@ func committedFiles(ctx context.Context, root string) edit.CommittedFile {
 // existing file. Resolving grades a preview and spends nothing. Apply
 // grades again under ctx once every check passes, spending what the
 // write uses, such as a lease entry.
-func leaseGrade(ctx context.Context) func(root string) []edit.Option {
+func leaseGrade(ctx context.Context, written map[string][]byte) func(string, []types.Move) []edit.Option {
 	preview := context.WithValue(ctx, editPreviewKey{}, true)
-	return func(root string) []edit.Option {
-		grade := func(ctx context.Context) func(rel string, _, after []byte) (string, string) {
-			return func(rel string, _, after []byte) (string, string) {
+	return func(root string, moves []types.Move) []edit.Option {
+		sources := make(map[string]bool, len(moves))
+		dests := make(map[string]string, len(moves))
+		for _, m := range moves {
+			sources[m.From], dests[m.To] = true, m.From
+		}
+		grade := func(ctx context.Context) func(rel string, before, after []byte) (string, string) {
+			return func(rel string, before, after []byte) (string, string) {
 				abs := filepath.Join(root, filepath.FromSlash(rel))
 				if err := checkWrite(ctx, abs); err != nil {
 					return "", err.Error()
 				}
-				if err := checkEdit(ctx, abs, replacing(after)); err != nil {
+				// A moved source is removed, so only its name is graded. The destination
+				// takes the source's bytes, so its content is graded too.
+				_, judged := EditJudgeFromContext(ctx)
+				moving := judged && types.ActiveDispatchFromContext(ctx) == nil
+				if moving && sources[rel] && after == nil {
+					if err := checkNamespaceEdit(ctx, abs); err != nil {
+						return "", err.Error()
+					}
+					return "", ""
+				}
+				judging := ctx
+				if from, ok := dests[rel]; moving && ok && before == nil {
+					if err := checkNamespaceEdit(ctx, abs); err != nil {
+						return "", err.Error()
+					}
+					// Only a destination holding its source's bytes is a rename; any other
+					// content is new text and meets the judge as such.
+					source := filepath.Join(root, filepath.FromSlash(from))
+					if held, err := os.ReadFile(source); err == nil && bytes.Equal(held, after) {
+						judging = WithMoveSource(ctx, source)
+					}
+				}
+				if err := checkEdit(judging, abs, replacing(after)); err != nil {
 					return "", err.Error()
 				}
 				return "", ""
 			}
 		}
-		return []edit.Option{edit.WithGrade(grade(preview)), edit.WithSpend(grade(ctx))}
+		graded := grade(preview)
+		observed := func(rel string, before, after []byte) (string, string) {
+			written[rel] = after
+			return graded(rel, before, after)
+		}
+		return []edit.Option{edit.WithGrade(observed), edit.WithSpend(grade(ctx))}
 	}
 }
 
@@ -336,7 +371,11 @@ func SplicePlan(ctx context.Context, changes []types.SpliceChange) (types.Plan, 
 }
 
 func resolveFileChanges(ctx context.Context, changes []types.SpliceChange) types.Plan {
-	run := planEdits(ctx, changes, leaseGrade(ctx))
+	written := map[string][]byte{}
+	run := planEdits(ctx, changes, leaseGrade(ctx, written))
+	if len(run.refused) == 0 {
+		run.refused = brokenLoads(run, written)
+	}
 	out := types.Plan{
 		Changes: changes,
 		Files:   []types.EditedFile{},
@@ -375,7 +414,11 @@ func applyPlan(ctx context.Context, plan types.Plan) types.Result[types.Applied]
 	if len(plan.Refused) > 0 {
 		return types.Fail[types.Applied](editRefused(plan.Refused))
 	}
-	run := planEdits(ctx, plan.Changes, leaseGrade(ctx))
+	written := map[string][]byte{}
+	run := planEdits(ctx, plan.Changes, leaseGrade(ctx, written))
+	if len(run.refused) == 0 {
+		run.refused = brokenLoads(run, written)
+	}
 	if len(run.refused) > 0 {
 		return types.Fail[types.Applied](editRefused(run.refused))
 	}
@@ -398,6 +441,19 @@ func applyPlan(ctx context.Context, plan types.Plan) types.Result[types.Applied]
 	}
 	applied.Written = run.plan.Files()
 	return types.Ok(applied)
+}
+
+// brokenLoads refuses a plan taking away a file a load file still
+// imports. Applied, it leaves a workspace splice cannot load, so
+// nothing could undo it. written is nil for a removal.
+func brokenLoads(run editRun, written map[string][]byte) []types.Refusal {
+	var removes []string
+	for rel, after := range written {
+		if after == nil {
+			removes = append(removes, rel)
+		}
+	}
+	return edit.LoadRefusals(run.root, run.plan.Moves(), removes, written)
 }
 
 func editRefused(refused []types.Refusal) types.Diagnostic {
@@ -431,16 +487,22 @@ func SpliceDiff(ctx context.Context, plan types.Plan, opts types.DiffOptions) (t
 	}
 	type contents struct{ before, after []byte }
 	seen := map[string]contents{}
-	capture := func(string) []edit.Option {
+	capture := func(string, []types.Move) []edit.Option {
 		return []edit.Option{edit.WithGrade(func(rel string, before, after []byte) (string, string) {
 			seen[rel] = contents{before, after}
 			return "", ""
 		})}
 	}
-	if run := planEdits(ctx, plan.Changes, capture); len(run.refused) > 0 {
+	run := planEdits(ctx, plan.Changes, capture)
+	if len(run.refused) > 0 {
 		return types.Fail[string](editRefused(run.refused)), nil
 	}
 	var b strings.Builder
+	for _, m := range run.plan.Moves() {
+		fmt.Fprintf(&b, "rename from %s\nrename to %s\n", m.From, m.To)
+		delete(seen, m.From)
+		delete(seen, m.To)
+	}
 	for _, rel := range slices.Sorted(maps.Keys(seen)) {
 		c := seen[rel]
 		patch, err := DiffUnified(ctx, string(c.before), string(c.after), rel, "edited", contextLines)

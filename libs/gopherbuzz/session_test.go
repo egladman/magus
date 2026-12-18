@@ -27,6 +27,32 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestAChildReadsTheModulesItsParentDeclared(t *testing.T) {
+	ctx := context.Background()
+	p, err := ParsePrelude("import Result from \"m\";\n")
+	require.NoError(t, err)
+	parent := NewSession(ctx, WithPrelude(p))
+	defer func() { _ = parent.Close() }()
+	parent.SetModuleDecls("m", "export object Result::<T> { value: T? = null }\n")
+
+	child := parent.NewChild()
+	defer func() { _ = child.Close() }()
+	require.NoError(t, child.Exec(ctx, "final r: Result::<int> = Result::<int>{ value = 2 };\nfinal got = r.value!;\n"))
+	assert.Equal(t, "2", child.GetGlobal("got").String())
+}
+
+func TestAChildsDeclarationsStayInTheChild(t *testing.T) {
+	ctx := context.Background()
+	parent := NewSession(ctx)
+	defer func() { _ = parent.Close() }()
+	child := parent.NewChild()
+	defer func() { _ = child.Close() }()
+	child.SetModuleDecls("only", "export fun one() > int { return 1; }\n")
+
+	require.NoError(t, child.Exec(ctx, "import \"only\";\n"))
+	assert.Error(t, parent.Exec(ctx, "import \"only\";\n"))
+}
+
 func TestSelectiveSourceImport(t *testing.T) {
 	const src = `namespace fixture;
 final secret = 20;
@@ -258,6 +284,17 @@ func TestSession_ImportFileDeclined(t *testing.T) {
 
 // The file search still picks the path; the reader only supplies its bytes, so a host can
 // evaluate a revision's copy of a file that also exists on disk.
+func TestSession_ImportProbe(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "local.buzz"), []byte("invalid"), 0o600))
+	s := NewSession(t.Context(), WithEmbedded(), WithSearchPaths(filepath.Join(dir, "?.buzz")),
+		WithImportExists(func(path string) bool { return filepath.Base(path) == "snapshot.buzz" }))
+	defer s.Close()
+	s.SetSourceReader(func(string) ([]byte, error) { return []byte("export final answer = 2;"), nil })
+	require.NoError(t, s.Exec(t.Context(), `import "snapshot";`))
+	require.Error(t, s.Exec(t.Context(), `import "local";`))
+}
+
 func TestSession_SourceReader(t *testing.T) {
 	dir := t.TempDir()
 	onDisk := filepath.Join(dir, "widget.buzz")
@@ -4395,4 +4432,55 @@ func (s *sameNameSuite) TestAnAliasedDeclModuleCallsItsOwnExportInEitherOrder() 
 	v, err := s.decls().Eval(context.Background(), `import "pantry" as pantry; import "kit" as kit; `+sameNameCalls)
 	s.Require().NoError(err)
 	s.Equal("kit pantry kit pantry", v.String())
+}
+
+// echoingFFI binds each signature to a Go closure that returns canned values,
+// for platforms the purego backend does not reach.
+type echoingFFI struct{ opened string }
+
+func (f *echoingFFI) OpenLibrary(libname string, sigs []vm.CFuncSig) (vm.Value, error) {
+	f.opened = libname
+	m := vm.NewMap()
+	for _, sig := range sigs {
+		sig := sig
+		m.MapSet(sig.Name, vm.DirectValue(sig.Name, func(_ context.Context, args []vm.Value) (vm.Value, error) {
+			// Echo: return the first int arg doubled, or a marker string.
+			if len(args) > 0 && args[0].IsInt() {
+				return vm.IntValue(args[0].AsInt() * 2), nil
+			}
+			return vm.StringValue("called:" + sig.Name), nil
+		}))
+	}
+	return m, nil
+}
+
+func TestFFIProviderInjection(t *testing.T) {
+	// Restore the global provider so other tests keep the default backend.
+	prev := vm.GetFFIProvider()
+	defer func() { vm.SetFFIProvider(prev) }()
+	recorded := &echoingFFI{}
+	vm.SetFFIProvider(recorded)
+
+	sess := newSession(context.Background())
+	src := `
+final lib = zdef("mylib", "int dbl(int x);");
+final r = lib.dbl(21);
+`
+	require.NoError(t, sess.Exec(context.Background(), src), "exec")
+	assert.Equal(t, "mylib", recorded.opened, "provider saw lib %q, want mylib", recorded.opened)
+	got := sess.GetGlobal("r")
+	require.True(t, got.IsInt(), "r = %s, want 42", got.String())
+	assert.Equal(t, int64(42), got.AsInt(), "r = %s, want 42", got.String())
+}
+
+func TestFFINoProvider(t *testing.T) {
+	// With no provider installed, zdef() must return a clear error rather than
+	// panic or silently no-op — this is the off-platform path.
+	prev := vm.GetFFIProvider()
+	defer func() { vm.SetFFIProvider(prev) }()
+	vm.SetFFIProvider(nil)
+
+	sess := newSession(context.Background())
+	err := sess.Exec(context.Background(), `final lib = zdef("libm", "double sqrt(double x);");`)
+	assert.Error(t, err, "expected an error when no FFI provider is registered")
 }

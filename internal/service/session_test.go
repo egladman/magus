@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -14,14 +14,14 @@ func TestSessionAcquireReportsOwnership(t *testing.T) {
 	tests := []struct {
 		name         string
 		runner       *countingRunner
-		broker       func(context.Context, string, spells.Service) (bool, error)
+		broker       func(context.Context, string, spell.Service) (bool, error)
 		wantOwned    bool
 		wantBrokered bool
 	}{
 		{"in-process start", &countingRunner{}, nil, true, false},
 		{"in-process adopt", &countingRunner{adopt: true}, nil, false, false},
-		{"broker started it", &countingRunner{}, func(context.Context, string, spells.Service) (bool, error) { return true, nil }, true, true},
-		{"broker adopted it", &countingRunner{}, func(context.Context, string, spells.Service) (bool, error) { return false, nil }, false, true},
+		{"broker started it", &countingRunner{}, func(context.Context, string, spell.Service) (bool, error) { return true, nil }, true, true},
+		{"broker adopted it", &countingRunner{}, func(context.Context, string, spell.Service) (bool, error) { return false, nil }, false, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -39,7 +39,7 @@ func TestSessionAcquireReportsOwnership(t *testing.T) {
 func TestSessionReleaseDropsOneReference(t *testing.T) {
 	var released []string
 	sess := NewSession(New(&countingRunner{}, time.Hour),
-		func(context.Context, string, spells.Service) (bool, error) { return true, nil },
+		func(context.Context, string, spell.Service) (bool, error) { return true, nil },
 		func(_ context.Context, key string) { released = append(released, key) },
 	)
 	ctx := context.Background()

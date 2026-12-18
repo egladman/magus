@@ -1,0 +1,231 @@
+// magus-guard-coverage: api_version=magus.guard-coverage/v1alpha1 host=opencode input=command deny=model advise=model defer=none ask=human
+// magus-guard-coverage: api_version=magus.guard-coverage/v1alpha1 host=opencode input=path deny=model advise=model defer=none ask=model
+// magus-guard-coverage: api_version=magus.guard-coverage/v1alpha1 host=opencode input=mcp deny=model advise=model defer=none ask=model
+// Coverage belongs to the canonical harness; the guide no longer ships a plugin template.
+
+// OpenCode's harness installs the plugin and its complete runtime through the generic
+// harness contract. JSON permissions remain declared separately by mgs_renderPrompts.
+
+import "magus/spell";
+import "magus/harness";
+import "assert";
+
+export fun mgs_getName() > str { return "opencode"; }
+
+export fun mgs_getHarness() > Harness {
+    return Harness{
+        config = HarnessConfig{path = ""},
+        guard = "plugin",
+        assets = [
+            HarnessAsset{path = ".opencode/plugins/magus.js", source = "magus:opencode/harness/plugins/magus.js"},
+            HarnessAsset{path = ".opencode/magus/probe.ts", source = "magus:opencode/harness/probe.ts"},
+            HarnessAsset{path = ".opencode/magus/magus-opencode.wasm", source = "magus:opencode/harness/gen/magus-opencode.wasm"},
+            HarnessAsset{path = ".opencode/magus/wasm_exec.js", source = "magus:opencode/harness/gen/wasm_exec.js"},
+        ],
+        probe = ["node", ".opencode/magus/probe.ts"],
+    };
+}
+
+export fun mgs_getSkills() > HarnessSkills {
+    return HarnessSkills{paths = [".opencode/skills"], form = SkillForm.both};
+}
+
+// The hooks the guard plugin would run were they wired through a config. With no config
+// path magus has no entries to hold them to, and says the check was skipped.
+//
+// Each event is the plugin's own handler. A script named "opencode-plugin" is
+// work the plugin does itself; any other is glue it runs.
+export fun mgs_listHooks() > [HookCommand] {
+    final plugin = "opencode-plugin";
+    final named = ["--agent-name", mgs_getName()];
+    final check = buzzCheckHook(mgs_getName());
+    return [
+        HookCommand{event = "tool.execute.before", matcher = "bash|edit|write|apply_patch|task|<server>_<tool>",
+            script = plugin, flags = named, points = [HookPoint.shell, HookPoint.edit, HookPoint.mcp, HookPoint.spawn]},
+        HookCommand{event = "tool.execute.before", matcher = "read", script = "magus-observe", flags = named},
+        // A foreground task returns when its child finishes, so its after-hook
+        // is the child's stop; a backgrounded child's own idle is.
+        HookCommand{event = "tool.execute.after", matcher = "task", script = plugin, flags = named,
+            points = [HookPoint.spawn, HookPoint.subagentStop]},
+        HookCommand{event = "tool.execute.after", matcher = "edit|write|apply_patch", script = check.script,
+            flags = check.flags, timeoutS = check.timeoutS},
+        // tool.execute.after carries no duration, so no tool time is
+        // recorded. The brief rides the session's first tool result.
+        HookCommand{event = "session.created", script = plugin, flags = named, points = [HookPoint.sessionStart]},
+        // A root session's idle is its stop: a deny goes back as a follow-up.
+        HookCommand{event = "session.idle", script = plugin, flags = named, points = [HookPoint.stop]},
+        // Fires once the summary is written. The brief rides the next result.
+        HookCommand{event = "session.compacted", script = plugin, flags = named, points = [HookPoint.compact]},
+        HookCommand{event = "chat.message", script = plugin, flags = named},
+        // The disk hook's line waits for the next tool result, since no
+        // OpenCode event hands text to the model once a turn.
+        reclaimDiskHook(mgs_getName(), event: "session.idle", say: "stdout"),
+    ];
+}
+
+export fun mgs_listUnsupportedHooks() > [HookBinding] {
+    return [
+        unsupportedHook(HookPoint.attach, reason: "not verified: https://unpkg.com/@opencode-ai/sdk@1.18.30/dist/gen/types.gen.d.ts "
+            + "2026-10-29: a completed tool part carries attachments (FilePart), but no page says an SVG one renders inline"),
+    ];
+}
+
+// The plugin throws a deny as the tool's error, which the agent and the person both read,
+// so a deny arrives as its one line.
+export fun mgs_getLimits() > Limits {
+    return Limits{channels = ["display"]};
+}
+
+// The only tool a subagent loads a skill through. A render must not deny it.
+final DISCOVERY_TOOLS = ["skill"];
+
+// Every OpenCode tool the guard should know, written by `magus agent harness install` to
+// a directory beside a host file naming opencode, where `magus shell --agent-name opencode`
+// finds them. A tool missing here is one
+// the guard cannot judge (unjudged-step).
+export fun mgs_listTools() > HarnessTools {
+    final rows = mut [HarnessTool{name = "bash", capability = ToolCapability.runs}];
+    foreach (name in ["read", "glob", "grep", "lsp"]) { rows.append(HarnessTool{name = name, capability = ToolCapability.reads}); }
+    foreach (name in ["write", "edit", "apply_patch"]) { rows.append(HarnessTool{name = name, capability = ToolCapability.writes}); }
+    rows.append(HarnessTool{name = "task", capability = ToolCapability.spawns});
+    foreach (name in ["todowrite", "webfetch", "websearch", "question", "skill"]) { rows.append(HarnessTool{name = name, capability = ToolCapability.inert}); }
+    return HarnessTools{dir = ".opencode/magus/tools", tools = rows};
+}
+
+// opencode_env_hint is what the printed config says about MAGUS_LOG_SILENT. opencode.json
+// documents no key for the environment of the commands the agent runs. The shipped plugin's
+// shell.env hook sets it, which is the plugin's code and not config this harness prints.
+fun opencode_env_hint() > str {
+    return "OpenCode's config documents no setting for the environment of the commands its agent runs, so this config sets none: the guard plugin's shell.env hook exports MAGUS_LOG_SILENT=true into them unless you already set it in the environment you start OpenCode from.";
+}
+
+// User owns OpenCode MCP client settings. Magus points at docs only; the guard remains the
+// TypeScript plugin.
+export fun mgs_getMcp() > McpServer {
+    return McpServer{
+        transport = McpTransport.stdio,
+        command = ["./magus", "mcp"],
+        hint = "Configure Magus MCP in the project's opencode.json under mcp.magus as a local server: type local, command [\"./magus\", \"mcp\"]. Magus does not write OpenCode MCP config.\n"
+            + opencode_env_hint(),
+        docs = "docs/guides/integrations/mcp.md",
+    };
+}
+
+// opencode_prompts makes OpenCode ask before every push and every run of a needsApproval
+// target. A plugin cannot ask, so the guard plugin answers OpenCode's own permission
+// prompt. Both keys, since "git push *" misses "git push".
+fun opencode_prompts(needsApproval: [str]) > [Prompt] {
+    final verbs = mut ["git push", "hg push", "sl push", "jj git push"];
+    final names = needsApproval.cloneMutable();
+    _ = names.sort(fun (left: str, right: str) > bool => left < right);
+    foreach (name in names) {
+        foreach (bin in ["magus", "./magus"]) {
+            verbs.append("{bin} run {name}");
+            verbs.append("{bin} affected {name}");
+        }
+    }
+    final prompts = mut [<Prompt>];
+    foreach (verb in verbs) {
+        prompts.append(Prompt{path = "opencode.json", key = ["permission", "bash", verb], value = "ask"});
+        prompts.append(Prompt{path = "opencode.json", key = ["permission", "bash", verb + " *"], value = "ask"});
+    }
+    return prompts;
+}
+
+// OpenCode's permission has no place for a needs_approval target's reason, so only the names
+// are read.
+export fun mgs_renderPrompts(needsApproval: {str: str}) > [Prompt] {
+    return opencode_prompts(needsApproval.keys());
+}
+
+// opencode_agent renders one shipped agent as an OpenCode subagent file. It sets no model,
+// so the agent inherits the one the invoking session uses, and OpenCode names its agents
+// by file name rather than a frontmatter field. A read-only agent denies the edit
+// permission, which covers every file-changing tool; bash stays at the session's setting
+// because the agent's job is running read-only magus commands.
+fun opencode_agent(agent: ShippedAgent) > AgentFile {
+    final lines = mut ["---", "description: " + yamlQuote(agent.description), "mode: subagent"];
+    if (agent.readOnly) {
+        lines.append("permission:");
+        lines.append("  edit: deny");
+    }
+    lines.append("---");
+    lines.append("");
+    lines.append(agent.instructions.trim());
+    return AgentFile{path = ".opencode/agents/{agent.name}.md", content = lines.join("\n") + "\n"};
+}
+
+export fun mgs_renderAgents(agents: [ShippedAgent]) > [AgentFile] {
+    return agents.map(fun (index: int, agent: ShippedAgent) > AgentFile => opencode_agent(agent));
+}
+
+test "mgs_renderAgents renders a read-only subagent that denies edits and sets no model" {
+    final file = opencode_agent(ShippedAgent{
+        name = "magus-scout",
+        description = "Answers lookups: read-only, \"quoted\" and \\ escaped.",
+        instructions = "First line.\n\nSecond line.\n",
+        readOnly = true,
+    });
+    assert\equal(file.path, want: ".opencode/agents/magus-scout.md", message: "OpenCode reads .opencode/agents");
+    assert\equal(
+        file.content,
+        want: "---\ndescription: \"Answers lookups: read-only, \\\"quoted\\\" and \\\\ escaped.\"\nmode: subagent\npermission:\n  edit: deny\n---\n\nFirst line.\n\nSecond line.\n",
+        message: "frontmatter then the instructions",
+    );
+    assert\isTrue(file.content.indexOf("model") == null, message: "the invoking session's model applies");
+}
+
+test "mgs_renderAgents denies no discovery tool of a read-only subagent" {
+    final content = opencode_agent(ShippedAgent{name = "magus-scout", description = "Reads.", instructions = "x\n", readOnly = true}).content;
+    assert\isTrue(content.indexOf("\ntools:") == null, message: "tools is deprecated and an allowlist");
+    foreach (name in DISCOVERY_TOOLS) {
+        assert\isTrue(content.indexOf(name) == null, message: "{name} stays allowed");
+    }
+}
+
+test "mgs_renderAgents leaves permissions alone for a writable subagent, and renders none for none" {
+    final file = opencode_agent(ShippedAgent{name = "magus-worker", description = "Edits files.", instructions = "First line.\n"});
+    assert\isTrue(file.content.indexOf("permission") == null, message: "the session's permissions apply");
+    assert\equal(mgs_renderAgents([<ShippedAgent>]).len(), want: 0, message: "no agents, no files");
+}
+
+test "mgs_renderPrompts asks before every spelling of a needs-approval target's run" {
+    final prompts = mgs_renderPrompts({"agent-bench-run": "launches paid sessions"});
+    assert\equal(prompts.len(), want: 16, message: "the 8 push keys, then a bare and an argument key per spelling");
+    final want = ["magus run agent-bench-run", "magus run agent-bench-run *", "magus affected agent-bench-run", "magus affected agent-bench-run *",
+        "./magus run agent-bench-run", "./magus run agent-bench-run *", "./magus affected agent-bench-run", "./magus affected agent-bench-run *"];
+    foreach (i, verb in want) {
+        assert\equal(prompts[8 + i].key[2], want: verb, message: "permission key {8 + i}");
+        assert\equal("{prompts[8 + i].value}", want: "ask", message: "OpenCode prompts rather than refuses");
+    }
+}
+
+test "mgs_renderPrompts asks before every backend's bare push and push with arguments" {
+    final prompts = mgs_renderPrompts({<str: str>});
+    assert\equal(prompts.len(), want: 8, message: "a bare and an argument key per backend");
+    final want = ["git push", "git push *", "hg push", "hg push *", "sl push", "sl push *", "jj git push", "jj git push *"];
+    foreach (i, verb in want) {
+        assert\equal(prompts[i].path, want: "opencode.json", message: "the project config OpenCode loads");
+        assert\equal(prompts[i].key[2], want: verb, message: "permission key {i}");
+        assert\isTrue(prompts[i].key[0] != "env", message: "opencode.json gains no env key");
+    }
+}
+
+test "mgs_getName is the harness id describe and verify look up" {
+    assert\equal(mgs_getName(), want: "opencode", message: "id must match magus\\harness.provider wiring and --id");
+}
+
+test "the harness installs its plugin and runtime beside .opencode/skills" {
+    assert\equal(mgs_getHarness().config.path, want: "", message: "the plugin loads from its project directory");
+    assert\equal(mgs_getHarness().guard, want: "plugin", message: "no config path is not skills-only");
+    assert\equal(mgs_getHarness().assets.len(), want: 4, message: "plugin and activation runtime; the binary owns its managed glue");
+    assert\equal(mgs_getSkills().paths.join(","), want: ".opencode/skills", message: "OpenCode reads .opencode/skills");
+    assert\equal(mgs_getSkills().form.value, want: "both", message: "the short skills and their full twins");
+}
+
+test "mgs_getMcp points OpenCode at a stdio server it configures itself" {
+    final mcp = mgs_getMcp();
+    assert\equal(mcp.transport.value, want: "stdio", message: "the host starts ./magus mcp per session");
+    assert\isTrue(mcp.hint.indexOf("does not write") != null, message: "no Magus write");
+    assert\isTrue(mcp.hint.indexOf(opencode_env_hint()) != null, message: "describe prints the MAGUS_LOG_SILENT note");
+}

@@ -262,7 +262,7 @@ func TestAgentAuthoringAcrossHarnesses(t *testing.T) {
 			if _, ok := project.DefaultSpellRegistry().Lookup(tc.host); !ok {
 				t.Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell(tc.host) })
 			}
-			require.NoError(t, os.WriteFile(file, fmt.Appendf(nil, "import %q as harness;", filepath.ToSlash(filepath.Join(repo, "spells", "harness", tc.host))), 0o644))
+			require.NoError(t, os.WriteFile(file, fmt.Appendf(nil, "import %q as harness;", filepath.ToSlash(filepath.Join(repo, "libs", "spell", tc.host, "harness"))), 0o644))
 			_, err = interp.Parse(ctx, &interp.Source{Dir: root, Files: []string{file}, Engine: "buzz"})
 			require.NoError(t, err)
 			desc, _, err := agent.LoadHarness(ctx, root, tc.host)

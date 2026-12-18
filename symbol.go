@@ -31,7 +31,7 @@ import (
 	"github.com/egladman/magus/internal/symbols"
 	"github.com/egladman/magus/internal/workspace/lock"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/diff"
 	"github.com/egladman/magus/vcs"
@@ -95,7 +95,7 @@ func takeMachineBuildLock(root string) (*maintenance.GraphBuildLock, error) {
 // declarations ingestion records all key on it.
 type indexRef struct {
 	project string // workspace-relative project path
-	op      string // the indexing spell's spells.Spell.SymbolIndexOp
+	op      string // the indexing spell's spell.Spell.SymbolIndexOp
 }
 
 // indexState is one index's scheduling state, guarded by symbolIndexer.mu.
@@ -510,14 +510,14 @@ func projectIndexes(p *types.Project, cfg config.SpellsConfig) []projectIndex {
 
 // indexesSymbols reports whether target is one of p's indexer ops that runs here.
 func indexesSymbols(p *types.Project, target string, cfg config.SpellsConfig) bool {
-	return target != "" && slices.ContainsFunc(p.ResolvedSpells, func(s *spells.Spell) bool { return runningIndexOp(s, cfg) == target })
+	return target != "" && slices.ContainsFunc(p.ResolvedSpells, func(s *spell.Spell) bool { return runningIndexOp(s, cfg) == target })
 }
 
 // runningIndexOp is the op sp's symbol indexer runs under, or "" when sp declares none or
 // its indexer is an external SCIP command spells.symbol_indexers does not list. Every
 // question of which indexes exist goes through it, so an indexer the workspace has not
 // opted in is never built, keyed or reported as stale.
-func runningIndexOp(sp *spells.Spell, cfg config.SpellsConfig) string {
+func runningIndexOp(sp *spell.Spell, cfg config.SpellsConfig) string {
 	if !cfg.RunsSymbolIndexer(sp.Name(), sp.SymbolIndexer()) {
 		return ""
 	}
@@ -631,7 +631,7 @@ func symbolIndexSources(p *types.Project, op string, cfg config.SpellsConfig) []
 // indexerUses is the tools s's symbol indexer runs besides its own binary when target is
 // s's indexer op, and nil for any other target: their versions key the index and nothing
 // else.
-func indexerUses(s *spells.Spell, target string) []string {
+func indexerUses(s *spell.Spell, target string) []string {
 	if target == "" || target != s.SymbolIndexOp() || s.SymbolIndexer() == nil {
 		return nil
 	}
@@ -983,8 +983,11 @@ func (m *Magus) symbolCapableIn(paths []string) []string {
 // reader mines it. Inside a target the rebuild runs through that target's run, under the lock
 // it holds; outside a run it is a run of its own. The error is freshenSymbolIndexes's MGS7003,
 // naming each index that could not be made current; the others are current regardless.
-// Naming languages leaves the other languages' indexes alone.
-func (m *Magus) FreshenSymbolIndexes(ctx context.Context, languages []string) error {
+// Naming projects or languages leaves the rest alone.
+func (m *Magus) FreshenSymbolIndexes(ctx context.Context, projects, languages []string) error {
+	if len(projects) > 0 {
+		return m.freshenSymbolIndexes(ctx, projects, languages)
+	}
 	var paths []string
 	for _, idx := range m.workspaceIndexes() {
 		if !slices.Contains(paths, idx.project.Path) {

@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	flaggen "github.com/egladman/magus/cmd/magus/gen/flags"
 	internalci "github.com/egladman/magus/internal/ci"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/describe"
@@ -527,10 +527,10 @@ func runReadsPlan(args []string) bool {
 	flaggen.BindFlags(fs, &globalCfg)
 	bindDisplayFlags(fs)
 	bindRunFlags(fs, nil)
-	flags, _ := commands.PartitionFlags(fs, args)
+	options, _ := commands.PartitionFlags(fs, args)
 	stdin := false
-	for i := 0; i < len(flags); i++ {
-		name, value, hasValue := strings.Cut(strings.TrimLeft(flags[i], "-"), "=")
+	for i := 0; i < len(options); i++ {
+		name, value, hasValue := strings.Cut(strings.TrimLeft(options[i], "-"), "=")
 		f := fs.Lookup(name)
 		switch {
 		case f == nil:

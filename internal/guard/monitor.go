@@ -165,7 +165,7 @@ func watchSubjects(command string, d Dialect) []string {
 			out = append(out, "gh:"+strings.Join(c.Args, " "))
 		case "magus":
 			switch words := magusSubcommandWords(c.Args); {
-			case len(words) >= 3 && (words[0] == "job" && words[1] == "wait" || words[0] == "describe" && words[1] == "job"):
+			case len(words) >= 3 && (words[0] == "job" && words[1] == "reap" || words[0] == "describe" && words[1] == "job"):
 				out = append(out, "job:"+words[2])
 			case isServerStatus(words):
 				out = append(out, "status")

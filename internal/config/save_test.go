@@ -13,7 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/egladman/magus/internal/stamp"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 // Save validates what it writes with validateAfterMerge, which layers the file
@@ -63,14 +63,14 @@ func TestSave_AllValueTypes(t *testing.T) {
 	assert.Equal(t, 30*time.Minute, cfg.Server.IdleTTL)
 	assert.Equal(t, "Bearer xyz", cfg.Telemetry.Headers["Authorization"])
 
-	var got *spells.SandboxAllow
+	var got *spell.SandboxAllow
 	for i := range cfg.Sandbox.Allow {
 		if cfg.Sandbox.Allow[i].Name == "homebin" {
 			got = &cfg.Sandbox.Allow[i]
 		}
 	}
 	require.NotNil(t, got, "sandbox.allow homebin entry not found")
-	want := spells.SandboxAllow{Name: "homebin", Path: "/home/user/.local/bin", Mode: spells.SandboxAccessRO}
+	want := spell.SandboxAllow{Name: "homebin", Path: "/home/user/.local/bin", Mode: spell.SandboxAccessRO}
 	assert.Equal(t, want, *got)
 }
 

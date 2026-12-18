@@ -15,8 +15,8 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 )
 
 func TestPolicyContextRoundTrip(t *testing.T) {
@@ -58,7 +58,7 @@ func TestSymlinkEscapeRejected(t *testing.T) {
 }
 
 func TestAllowsEnv(t *testing.T) {
-	p := BuildPolicy(PolicyOptions{Sandbox: spells.Sandbox{Env: spells.SandboxEnv{Passthrough: []string{"GOPATH", "NPM_CONFIG_*"}}}})
+	p := BuildPolicy(PolicyOptions{Sandbox: spell.Sandbox{Env: spell.SandboxEnv{Passthrough: []string{"GOPATH", "NPM_CONFIG_*"}}}})
 	for name, want := range map[string]bool{
 		"PATH": true, "HOME": true, "GOPATH": true, "NPM_CONFIG_CACHE": true, "MAGUS_RUN_ID": false,
 		"GITHUB_TOKEN": false, "AWS_ACCESS_KEY_ID": false, "NPM_TOKEN": false,
@@ -158,7 +158,7 @@ func TestWithReadOnlyObjectsTakesOnlyTheStoresWrite(t *testing.T) {
 	require.NoError(t, os.MkdirAll(gitDir, 0o755))
 	require.NoError(t, os.MkdirAll(filepath.Join(common, "objects", "ab"), 0o755))
 	p, err := BuildPolicy(PolicyOptions{Workspace: ws, GitDir: gitDir, GitCommonDir: common,
-		Sandbox: spells.Sandbox{Allow: []spells.SandboxAllow{{Path: filepath.Join(common, "objects", "ab"), Mode: spells.SandboxAccessRW}}}}).WithReadOnlyObjects()
+		Sandbox: spell.Sandbox{Allow: []spell.SandboxAllow{{Path: filepath.Join(common, "objects", "ab"), Mode: spell.SandboxAccessRW}}}}).WithReadOnlyObjects()
 	require.NoError(t, err)
 	ctx := t.Context()
 
@@ -315,9 +315,9 @@ func loggedCalls(t *testing.T, base string) []journal.Call {
 func TestProviderGrantsReachOnlyTheProvidersOwnOp(t *testing.T) {
 	p := BuildPolicy(PolicyOptions{
 		TempDir: t.TempDir(),
-		Spells: map[string]spells.Sandbox{
-			"cache": {Env: spells.SandboxEnv{Passthrough: []string{"CACHE_TOKEN"}}},
-			"go":    {Env: spells.SandboxEnv{Passthrough: []string{"GOFLAGS"}}},
+		Spells: map[string]spell.Sandbox{
+			"cache": {Env: spell.SandboxEnv{Passthrough: []string{"CACHE_TOKEN"}}},
+			"go":    {Env: spell.SandboxEnv{Passthrough: []string{"GOFLAGS"}}},
 		},
 		Providers: []string{"cache"},
 	})
@@ -357,8 +357,8 @@ func TestSuppliedEnvSuite(t *testing.T) { suite.Run(t, new(suppliedEnvSuite)) }
 
 func (s *suppliedEnvSuite) SetupTest() {
 	s.inherited, s.supplied = s.T().TempDir(), s.T().TempDir()
-	grant := spells.Sandbox{Allow: []spells.SandboxAllow{{Env: "TOOL_ROOT", Mode: spells.SandboxAccessRX}}}
-	p := BuildPolicy(PolicyOptions{Workspace: s.T().TempDir(), Environ: []string{"TOOL_ROOT=" + s.inherited}, Spells: map[string]spells.Sandbox{"tool": grant}})
+	grant := spell.Sandbox{Allow: []spell.SandboxAllow{{Env: "TOOL_ROOT", Mode: spell.SandboxAccessRX}}}
+	p := BuildPolicy(PolicyOptions{Workspace: s.T().TempDir(), Environ: []string{"TOOL_ROOT=" + s.inherited}, Spells: map[string]spell.Sandbox{"tool": grant}})
 	step := WithStep(WithPolicy(s.T().Context(), p), []string{"tool"}, nil)
 	s.scoped = func(vars map[string]string) *Policy {
 		return PolicyFromContext(ScopeToSpell(WithSuppliedEnv(step, vars), "tool"))
@@ -394,8 +394,8 @@ func TestNestedTargetsSuite(t *testing.T) {
 
 func (s *NestedTargetsSuite) SetupTest() {
 	s.granted = s.T().TempDir()
-	s.p = BuildPolicy(PolicyOptions{Workspace: s.T().TempDir()}).WithNestedTargets(map[string]spells.Sandbox{
-		".:test": {Allow: []spells.SandboxAllow{{Path: s.granted, Mode: spells.SandboxAccessRO}}},
+	s.p = BuildPolicy(PolicyOptions{Workspace: s.T().TempDir()}).WithNestedTargets(map[string]spell.Sandbox{
+		".:test": {Allow: []spell.SandboxAllow{{Path: s.granted, Mode: spell.SandboxAccessRO}}},
 	})
 }
 
@@ -431,9 +431,9 @@ func TestWithheldStateSuite(t *testing.T) { suite.Run(t, new(WithheldStateSuite)
 func (s *WithheldStateSuite) SetupTest() { s.home = s.T().TempDir() }
 
 func (s *WithheldStateSuite) policy(granted ...string) *Policy {
-	var target spells.Sandbox
+	var target spell.Sandbox
 	for _, dir := range granted {
-		target.Allow = append(target.Allow, spells.SandboxAllow{Path: dir, Mode: spells.SandboxAccessRW})
+		target.Allow = append(target.Allow, spell.SandboxAllow{Path: dir, Mode: spell.SandboxAccessRW})
 	}
 	return BuildPolicy(PolicyOptions{Workspace: s.T().TempDir(), Target: &target})
 }

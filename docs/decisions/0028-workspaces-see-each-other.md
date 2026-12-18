@@ -719,7 +719,7 @@ Pieces the prototype put in the wrong layer:
 | A target reaching a connection that is absent refuses                                                                          | done (MGS1059, for a read pattern and for an import)                                 |
 | Read-only sandbox entry per connected root                                                                                     | done                                                                                 |
 | `describe workspace` lists every entry                                                                                         | done (name, path, link; revision and freshness wait for phase 3)                     |
-| golangci composition in the Go spell                                                                                           | done (spells/golang/golangci.buzz)                                                   |
+| golangci composition in the Go spell                                                                                           | done (libs/spell/golang/golangci.buzz)                                               |
 | `--global` over named entries; the skip and the basename merge refused                                                         | done (`--global` itself goes in phase 3)                                             |
 | Stacked graph view, labels, freshness, weight; `--global` deleted                                                              | proposed                                                                             |
 | Symbol store set and moniker joins                                                                                             | proposed                                                                             |
@@ -911,7 +911,7 @@ questions section is removed, since none remain.
 ### 2026-11-08: lint as main shipped it
 
 Main (#704, #707) shipped the links, reads and imports through them, and the Go spell's
-`spells/golang/golangci.buzz`, but not round 7's lint. Where this record and main differ,
+`libs/spell/golang/golangci.buzz`, but not round 7's lint. Where this record and main differ,
 main holds:
 
 - Each conventions analyzer reads its module from the nearest `go.mod`, as round 7 says,

@@ -18,20 +18,9 @@ import (
 	"github.com/egladman/magus/vcs"
 )
 
-// gradeClaimedDeclarations grades a write the acting lease me may make at the path level
-// by the declarations it changes, when another owning lease claims a declaration of rel.
-//
-// The payload's edit is applied to the file in memory, or a whole-file write's content is
-// taken as the file it leaves, and the changed lines are placed by the same RegionReporter
-// the footprint uses, so the declaration named here is the one `magus job wait` will
-// report. A write landing in a declaration another lease claims, and none of me's own
-// claims names, is denied; a whole-file write that deletes or rewrites such a declaration
-// lands in it as much as an edit does. Everything magus cannot compute stands down to the
-// path-level verdict: an edit that does not apply to the file on disk, a file with no
-// driver, a VCS that places nothing.
-//
-// Nothing is read unless another lease claims a declaration of rel, so a write to a file
-// nobody claims below the whole pays for one scan of the rows and no process.
+// gradeClaimedDeclarations grades a write by the declarations it changes. One that
+// lands in a declaration only another lease claims is denied. What magus cannot
+// compute stands down to the path-level verdict.
 func gradeClaimedDeclarations(ctx context.Context, workspace string, me jobtypes.Job, owners []jobtypes.Job, rel string, fields writeFields) writeGrade {
 	others := otherClaimants(me, owners, rel)
 	if len(others) == 0 {
@@ -131,7 +120,7 @@ func growNarrowedHold(ctx context.Context, at location, checkout string, me jobt
 		return writeGrade{Decision: verdict.Advise,
 			Context: fmt.Sprintf("magus workspace: lease %s holds %s by %s, and this write lands outside them; the claims did not grow: %v.",
 				me.ID, rel, quotedClaims(rel, mine), err),
-			Why: "`magus job wait` grades your changes to the file against your claims, so it will report this one."}
+			Why: "`magus job reap` grades your changes to the file against your claims, so it will report this one."}
 	case err != nil:
 		return writeGrade{Decision: verdict.Advise,
 			Context: fmt.Sprintf("magus workspace: lease %s still holds %s whole through a pattern: %v.", me.ID, rel, err),
@@ -140,12 +129,12 @@ func growNarrowedHold(ctx context.Context, at location, checkout string, me jobt
 		return writeGrade{Decision: verdict.Advise,
 			Context: fmt.Sprintf("magus workspace: lease %s's hold on %s grew by %s; it now holds the file by %s.",
 				me.ID, rel, quotedPaths(added), quotedClaims(rel, claimsOn(row.Paths.Write, rel))),
-			Why: fmt.Sprintf("magus narrowed your hold on %s to the declarations you change. A write to one nobody claims adds it to your claims, and `magus job wait` grades your changes against them.", rel)}
+			Why: fmt.Sprintf("magus narrowed your hold on %s to the declarations you change. A write to one nobody claims adds it to your claims, and `magus job reap` grades your changes against them.", rel)}
 	}
 	return writeGrade{Decision: verdict.Advise,
 		Context: fmt.Sprintf("magus workspace: lease %s now holds %s by %s; the rest of the file is released for other jobs to claim.",
 			me.ID, rel, quotedClaims(rel, claimsOn(row.Paths.Write, rel))),
-		Why: fmt.Sprintf("Your write paths cover %s only through a pattern, so magus narrows the hold to the declarations you change, on the first write to each. `magus job wait` grades your changes to it against these claims.", rel)}
+		Why: fmt.Sprintf("Your write paths cover %s only through a pattern, so magus narrows the hold to the declarations you change, on the first write to each. `magus job reap` grades your changes to it against these claims.", rel)}
 }
 
 // quotedPaths renders write paths as quoted entries.

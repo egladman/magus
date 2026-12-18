@@ -505,6 +505,7 @@ export object Graph {
     projects: [str] = [],
     gaps: [KnowledgeSymbolGap] = [],
     languages: [str] = [],
+    scope: [str] = [],
 
     fun query(query: Query, opts: QueryOptions? = null) > QueryResult !> any {
         return magus__Graph__query(this, query: query, opts: opts);
@@ -2344,6 +2345,7 @@ export object WriteRequest {
     content: str = "",
     oldText: str = "",
     newText: str = "",
+    movedFrom: str = "",
 }
 
 export object ShellBlock {
@@ -2951,8 +2953,8 @@ export extern fun diagnosticCode(text: str) > DiagnosticCode !> any;
 export extern fun doctor(args: [str], opts: CommandOptions? = null) > DoctorReport !> any;
 /// Log at error level, then abort the run with exit status 1.
 export extern fun fatal(msg: str = "") > void;
-/// The knowledge graph at its current symbol index: {digest, indexed, projects, gaps}, digest a hex SHA-256 over each loaded project's symbol shard fingerprint. Its methods (query, explain, path, refs, stats, neighborhood, dir, dirs, layer, projectGraph, imports, symbols, precedents, unreferenced, duplication) answer from that index and raise once it moved, naming the projects whose index came or went. A target writes the Graph as a declared output that a reader of the index keys its cache on. indexed is false and digest empty when no index was ingested; gaps are the projects declaring an index magus could not read. Raises MGS1022 outside a workspace, and when the gap probe cannot run. languages names the languages whose symbol indexes to freshen; empty is every index.
-export extern fun graph(languages: [str] = [<str>]) > Graph !> any;
+/// The knowledge graph at its current symbol index: {digest, indexed, projects, gaps}, digest a hex SHA-256 over each loaded project's symbol shard fingerprint. Its methods (query, explain, path, refs, stats, neighborhood, dir, dirs, layer, projectGraph, imports, symbols, precedents, unreferenced, duplication) answer from that index and raise once it moved, naming the projects whose index came or went. A target writes the Graph as a declared output that a reader of the index keys its cache on. indexed is false and digest empty when no index was ingested; gaps are the projects declaring an index magus could not read. Raises MGS1022 outside a workspace, and when the gap probe cannot run. languages names the languages whose symbol indexes to freshen; empty is every index. projects scopes the Graph to those project paths: it freshens and loads only their symbols, dir, dirs and symbols answer inside them, and every member that can need another project's symbols raises. Left out or empty, the Graph is the whole workspace; a path no project has raises.
+export extern fun graph(languages: [str] = [<str>], projects: [str] = [<str>]) > Graph !> any;
 /// True when execution charm `name` is active, letting a target body branch on a charm carried in context (e.g. has_charm("rw")).
 export extern fun hasCharm(name: str) > bool;
 /// The window of version-control history a metric reads, as a History whose methods are hotspots, affinity, ownership and trend. opts is a HistoryMetricsOptions: commits (default 500), since, dir, and files for file granularity. Raises MGS1022 outside a workspace.

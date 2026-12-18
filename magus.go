@@ -28,7 +28,7 @@ import (
 	"github.com/egladman/magus/internal/ci/forecast"
 	"github.com/egladman/magus/internal/ci/volatility"
 	"github.com/egladman/magus/internal/config"
-	configgen "github.com/egladman/magus/internal/config/gen"
+	"github.com/egladman/magus/internal/config/gen/env"
 	"github.com/egladman/magus/internal/graph/dependency"
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/graph/knowledge/warm"
@@ -55,9 +55,9 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/secrets"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
 	"github.com/egladman/magus/project/impact"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/daemon"
 	difftypes "github.com/egladman/magus/types/diff"
@@ -691,7 +691,7 @@ func loadConfig(root string, opts ...Option) (config.Config, error) {
 		// does: MAGUS_BROKER=off must hold for it as for any other. Not validated: the
 		// zero Config under it is not one Validate accepts, and it never was.
 		var zero config.Config
-		if err := configgen.ApplyEnv(&zero, getenv); err != nil {
+		if err := env.ApplyEnv(&zero, getenv); err != nil {
 			return config.Config{}, fmt.Errorf("invalid configuration from the environment: %w", err)
 		}
 		return zero, nil
@@ -700,7 +700,7 @@ func loadConfig(root string, opts ...Option) (config.Config, error) {
 		return config.Config{}, err
 	}
 	// LoadFile validated the yaml; the environment overwrites those fields after it.
-	if err := errors.Join(configgen.ApplyEnv(&cfg, getenv), config.Validate(cfg)); err != nil {
+	if err := errors.Join(env.ApplyEnv(&cfg, getenv), config.Validate(cfg)); err != nil {
 		return config.Config{}, fmt.Errorf("invalid configuration from the environment: %w", err)
 	}
 	return cfg, nil

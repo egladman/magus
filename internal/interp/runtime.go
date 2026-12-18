@@ -35,9 +35,9 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/secrets"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 )
@@ -414,6 +414,12 @@ type approvedReaderCtxKey struct{}
 // store of their own, keyed by the bytes read returned, which no load of working-tree bytes
 // writes; see approvedBytecodeStore.
 func WithApprovedSourceReader(ctx context.Context, read func(path string) ([]byte, error)) context.Context {
+	// Probes of its own, so this load remembers only spells compiled from approved bytes.
+	ctx = context.WithValue(ctx, importProbesKey{}, &ImportProbes{
+		dirs:     make(map[string]*probeDir),
+		notSpell: make(map[string]fileStamp),
+		spellAt:  make(map[spellKey]spellEntry),
+	})
 	return context.WithValue(WithSourceReader(ctx, read), approvedReaderCtxKey{}, true)
 }
 
@@ -422,6 +428,26 @@ func WithApprovedSourceReader(ctx context.Context, read func(path string) ([]byt
 func approvedSources(ctx context.Context) bool {
 	approved, _ := ctx.Value(approvedReaderCtxKey{}).(bool)
 	return approved && ctx.Value(overlayCtxKey{}) == nil
+}
+
+// ApprovedReader returns the reader of a load whose every source is approved, confined to
+// the workspace, or nil for a load that reads the disk. Such a load finds and compiles a
+// workspace spell through it, so the spell comes from the magusfile's revision.
+func ApprovedReader(ctx context.Context) func(path string) ([]byte, error) {
+	if !approvedSources(ctx) {
+		return nil
+	}
+	return confineImportReads(ctx, "", loadReader(ctx))
+}
+
+// ImportExists has a session probe its import candidates through read, the reader that
+// serves their bytes. Only fs.ErrNotExist answers absent.
+func ImportExists(read func(path string) ([]byte, error)) buzz.Option {
+	return buzz.WithImportExists(func(path string) bool {
+		_, err := read(path)
+		// An unreadable file must fail the import, never fall through to another module.
+		return !errors.Is(err, fs.ErrNotExist)
+	})
 }
 
 // SourceFile is one file a magusfile load read, named by the ContentID of the bytes it
@@ -496,6 +522,16 @@ func loadReader(ctx context.Context) func(path string) ([]byte, error) {
 			log.record(path, data)
 		}
 		return data, err
+	}
+}
+
+// LogSource records that the load under ctx read path as data. It is for a disk read made
+// outside loadReader, such as a workspace spell's compile. The guard loads the approved side
+// when a source it logged is pending.
+func LogSource(ctx context.Context, path string, data []byte) {
+	readlog.File(ctx, path)
+	if log, _ := ctx.Value(sourceLogCtxKey{}).(*SourceLog); log != nil {
+		log.record(path, data)
 	}
 }
 
@@ -810,6 +846,9 @@ func (s *saltedBytecodeStore) Store(sessionKey string, blob []byte) error {
 // report logs and forgets what the store recorded. A fault is a warning,
 // since it costs every later load a compile.
 func (s *saltedBytecodeStore) report(ctx context.Context, path string) {
+	if s == nil {
+		return
+	}
 	s.mu.Lock()
 	misses := s.misses
 	s.misses = nil
@@ -1191,7 +1230,7 @@ func remoteImportPaths(src string) []string {
 	}
 	var paths []string
 	for _, stmt := range prog.Stmts {
-		if imp, ok := stmt.(*ast.ImportStmt); ok && spells.IsRemoteImport(imp.Path) {
+		if imp, ok := stmt.(*ast.ImportStmt); ok && spell.IsRemoteImport(imp.Path) {
 			paths = append(paths, imp.Path)
 		}
 	}
@@ -1209,7 +1248,7 @@ func mentionsRemoteImport(src string) bool {
 		}
 		rest = rest[i+len(`import "`):]
 		path, _, ok := strings.Cut(rest, `"`)
-		if ok && spells.IsRemoteImport(path) {
+		if ok && spell.IsRemoteImport(path) {
 			return true
 		}
 	}
@@ -1445,21 +1484,42 @@ type loadedBuzz struct {
 	Choices Choices
 }
 
-func newWorkspaceSession(ctx context.Context, dir string, read func(string) ([]byte, error), opts ...buzz.Option) *buzz.Session {
-	base := make([]buzz.Option, 0, 4+len(opts))
+// bindHost installs the host bindings when a host registered them, and closes sess
+// when they fail.
+func bindHost(ctx context.Context, sess *buzz.Session, targets map[string]vm.Callable, exports map[string]vm.Value, parseMode bool) error {
+	if buzzHostBindingsFn == nil {
+		return nil
+	}
+	if err := buzzHostBindingsFn(ctx, sess, targets, exports, parseMode); err != nil {
+		return errors.Join(err, sess.Close())
+	}
+	return nil
+}
+
+func newWorkspaceSession(ctx context.Context, dir string, read func(string) ([]byte, error), opts ...buzz.Option) (*buzz.Session, error) {
+	prelude, err := std.PreludeOption()
+	if err != nil {
+		return nil, err
+	}
+	base := make([]buzz.Option, 0, 5+len(opts))
 	base = append(base,
+		prelude,
 		buzz.WithEmbedded(),
 		buzz.WithParseCache(parsecache.Shared()),
 		buzz.WithSearchPaths(magusSearchPaths(ctx, dir)...),
 		buzz.WithImportFile(remotespell.ImportsFromContext(ctx).Module),
 	)
+	if approvedSources(ctx) && read != nil {
+		base = append(base, ImportExists(confineImportReads(ctx, dir, read)))
+	}
 	sess := buzz.NewSession(ctx, append(base, opts...)...)
+	std.DeclareResult(sess)
 	// The process's BUZZ_INCLUDE_PATH must not widen workspace imports.
 	sess.SetIncludeDirs(nil)
 	if confined := confineImportReads(ctx, dir, read); confined != nil {
 		sess.SetSourceReader(confined)
 	}
-	return sess
+	return sess, nil
 }
 
 func execBuzzSource(ctx context.Context, src *Source, parseMode bool, opts ...buzz.Option) (*loadedBuzz, error) {
@@ -1476,7 +1536,10 @@ func execBuzzSource(ctx context.Context, src *Source, parseMode bool, opts ...bu
 	// Run mode re-executes the top level too, so it needs a record of its own even though
 	// only parse mode returns one to a caller that applies it.
 	ctx, choices := withChoiceRecord(ctx)
-	buzzSess := newWorkspaceSession(ctx, src.Dir, loadReader(ctx), opts...)
+	buzzSess, err := newWorkspaceSession(ctx, src.Dir, loadReader(ctx), opts...)
+	if err != nil {
+		return nil, err
+	}
 	// Magusfiles run as whole files, not incrementally, so a non-exported,
 	// non-captured top-level var is chunk-private and can use a fast stack slot
 	// instead of an Env binding. The cross-file/cross-target API is `export`ed
@@ -1505,15 +1568,10 @@ func execBuzzSource(ctx context.Context, src *Source, parseMode bool, opts ...bu
 	// execute; the bindings close over the map reference, so ctx.needs sees the
 	// populated registry by the time any target body runs.
 	exportVals := map[string]vm.Value{}
-	if buzzHostBindingsFn != nil {
-		if err := buzzHostBindingsFn(ctx, buzzSess, targetMap, exportVals, parseMode); err != nil {
-			_ = buzzSess.Close()
-			return nil, err
-		}
+	if err := bindHost(ctx, buzzSess, targetMap, exportVals, parseMode); err != nil {
+		return nil, err
 	}
-	if salted != nil {
-		salted.report(ctx, src.Dir)
-	}
+	salted.report(ctx, src.Dir)
 
 	// Import names across all the project's magusfiles, to catch a target that shadows one.
 	importNames := map[string]string{}
@@ -1736,7 +1794,10 @@ func NewBuzzReplSession(ctx context.Context, dir string, autoload bool) (engine.
 	// (Parser.zig gates the same warning on `self.flavor != .Repl`): a REPL evaluates
 	// one statement at a time, so an import "unused so far" may just be used by a
 	// line not typed yet.
-	buzzSess := newWorkspaceSession(ctx, dir, nil, buzz.WithREPL())
+	buzzSess, err := newWorkspaceSession(ctx, dir, nil, buzz.WithREPL())
+	if err != nil {
+		return nil, err
+	}
 	AttachSessionObservers(ctx, buzzSess, ModeRepl)
 	if autoload {
 		// An autoloaded magusfile is an evaluation, so its magus\cache.remote and

@@ -4,20 +4,23 @@ import (
 	"context"
 	"errors"
 	"os"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 func TestBeginInvocationWritesLifecycle(t *testing.T) {
@@ -57,6 +60,35 @@ func TestBeginInvocationWritesLifecycle(t *testing.T) {
 		Version: "v0.test",
 	}, started)
 	assert.Equal(t, journal.Finished{Status: journal.StatusFail}, finished)
+}
+
+type InvocationSuite struct{ suite.Suite }
+
+func TestInvocation(t *testing.T) { suite.Run(t, new(InvocationSuite)) }
+
+func (s *InvocationSuite) TestASignalledRunWritesCancelled() {
+	w := testkit.NewWorkspace(s.T())
+	w.Magusfile("")
+	m, err := Inspect(context.Background(), w.Root(), WithSpawnRule(tier.Ceiling))
+	s.Require().NoError(err)
+	workspace := m.(*Magus)
+	watched, stop, _ := cache.WatchInterrupts(context.Background())
+	defer stop()
+
+	ctx, finish := workspace.BeginInvocation(withSecrets(watched), Command{Arguments: []string{"test"}, Cwd: w.Root()}, "v0.test")
+	id := recorder.InvocationIDFromContext(ctx)
+	s.Require().NoError(syscall.Kill(os.Getpid(), syscall.SIGTERM))
+	<-ctx.Done()
+	finish(context.Canceled)
+
+	var finished journal.Finished
+	for r, err := range journal.Records(s.T().Context(), workspace.runsDir(), id) {
+		s.Require().NoError(err)
+		if b, ok := r.Finished(); ok {
+			finished = b
+		}
+	}
+	s.Equal(journal.Finished{Status: journal.StatusCancelled, Signal: "SIGTERM"}, finished)
 }
 
 // attributeRun is what keeps a run identifiable when the caller is not the CLI. The two
@@ -105,8 +137,8 @@ func TestAttributeRunKeepsAnIdentityItWasGiven(t *testing.T) {
 func TestLibraryRunStampsTheIdentityTheWorkReads(t *testing.T) {
 	var invoked context.Context
 	spellName := register.Spell(t, "zzz-invocation-identity-spell",
-		spells.WithTargets("build"),
-		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
+		spell.WithTargets("build"),
+		spell.WithInvoker(func(ctx context.Context, _ spell.InvokeRequest) (any, error) {
 			invoked = ctx
 			return nil, nil
 		}),

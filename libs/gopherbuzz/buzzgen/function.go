@@ -156,7 +156,8 @@ type fn struct {
 	privateSlices map[types.Object]bool
 	views         map[types.Object]bool
 	named         []*types.Var
-	tmp           int
+	// taken includes source identifiers and temporaries in nested functions.
+	taken map[string]bool
 }
 
 func (u *unit) newFunction() *fn {
@@ -166,6 +167,7 @@ func (u *unit) newFunction() *fn {
 		nonNull:  map[types.Object]bool{},
 		assigned: map[types.Object]bool{},
 		fresh:    map[types.Object]bool{},
+		taken:    map[string]bool{},
 	}
 }
 
@@ -176,8 +178,12 @@ func (f *fn) line(format string, args ...any) {
 }
 
 func (f *fn) temp(stem string) string {
-	f.tmp++
-	return fmt.Sprintf("%s%d", stem, f.tmp)
+	name := stem
+	for i := 2; f.taken[name] || f.u.aliases[name] || reservedName(name); i++ {
+		name = fmt.Sprintf("%s%d", stem, i)
+	}
+	f.taken[name] = true
+	return name
 }
 
 func (f *fn) typeOptions() TypeOptions { return f.u.typeOptions() }
@@ -278,13 +284,13 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 		}
 		params = append(params, names[i]+": "+bt.Name)
 	}
-	f.scan(fd.Body)
+	f.scan(fd)
 	if f.recv != nil && !f.ptrRecv {
 		if err := f.refuseValueReceiverWrites(fd.Body); err != nil {
 			return "", err
 		}
 	}
-	f.line("%s %s(%s) > %s%s {", head, name, strings.Join(params, ", "), res.Type, res.raises())
+	signature := fmt.Sprintf("%s %s(%s) > %s%s", head, name, strings.Join(params, ", "), res.Type, res.raises())
 	f.depth++
 	for i := range sig.Results().Len() {
 		v := sig.Results().At(i)
@@ -305,9 +311,7 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 	if err := f.stmts(fd.Body.List); err != nil {
 		return "", err
 	}
-	f.depth--
-	f.line("}")
-	return f.b.String(), nil
+	return functionText(signature, f.b.String()), nil
 }
 
 // bareReturn reports whether body returns its named results by a plain
@@ -355,6 +359,8 @@ func (f *fn) scan(body ast.Node) {
 			}
 		}
 		switch s := n.(type) {
+		case *ast.Ident:
+			f.taken[s.Name] = true
 		case *ast.CallExpr:
 			// A strings.Builder write lowers to an assignment of its str.
 			sel, ok := ast.Unparen(s.Fun).(*ast.SelectorExpr)
@@ -549,11 +555,13 @@ func (f *fn) exprStmt(s *ast.ExprStmt) error {
 	}
 	if c.rule.Raises {
 		// Go drops an error nobody reads; Buzz would raise it.
-		f.line("try {")
-		f.depth++
-		f.line("%s;", c.code)
-		f.depth--
-		f.line("} catch (ignored: any) {}")
+		if c.pair != "" {
+			f.line("_ = %s;", c.pair)
+		} else {
+			f.beginCapture("")
+			f.line("%s;", c.code)
+			f.endCapture()
+		}
 		return nil
 	}
 	f.line("%s;", c.code)
@@ -949,18 +957,35 @@ func (f *fn) assignMulti(lhs []ast.Expr, rhs ast.Expr, define bool) error {
 
 // optional lowers v, ok := <T? expression>.
 func (f *fn) optional(code, zero string, lhs []ast.Expr, define bool) error {
-	t := f.temp("found")
-	f.line("final %s = %s;", t, code)
-	if err := f.store(lhs[1], t+" != null", define); err != nil {
-		return err
+	value, _ := lhs[0].(*ast.Ident)
+	ok, _ := lhs[1].(*ast.Ident)
+	if value != nil && value.Name == "_" && ok != nil {
+		if ok.Name == "_" {
+			f.line("_ = %s;", code)
+			return nil
+		}
+		return f.store(ok, paren(code)+" != null", define)
 	}
-	if id, ok := lhs[0].(*ast.Ident); ok && id.Name == "_" {
-		return nil
+	// Keep the lookup ahead of any assignment to a field or index, and
+	// evaluate it just once when both results are used.
+	if ok == nil || ok.Name != "_" || value == nil {
+		t := f.temp("found")
+		f.line("final %s = %s;", t, code)
+		if err := f.store(lhs[1], t+" != null", define); err != nil {
+			return err
+		}
+		if value != nil && value.Name == "_" {
+			return nil
+		}
+		code = t
 	}
 	if zero == "" {
 		return refuseAt(lhs[0].Pos(), gapSignature, "the value has no zero to stand for a miss")
 	}
-	return f.store(lhs[0], t+" ?? "+zero, define)
+	if zero != "null" {
+		code = paren(code) + " ?? " + zero
+	}
+	return f.store(lhs[0], code, define)
 }
 
 // spread lowers a, b := f() for an f that returns an object of its values.
@@ -991,16 +1016,14 @@ func (f *fn) spread(c callText, lhs []ast.Expr, define bool) error {
 	if err != nil {
 		return err
 	}
-	f.line("try {")
-	f.depth++
+	f.beginCapture(errTarget)
 	f.line("final %s = %s;", got, c.code)
 	for i, field := range c.rule.Tuple {
 		if targets[i] != "" {
 			f.line("%s = %s.%s;", targets[i], got, field.Name)
 		}
 	}
-	f.depth--
-	f.catch(errTarget)
+	f.endCapture()
 	return nil
 }
 
@@ -1018,18 +1041,20 @@ func (f *fn) declare(e ast.Expr, typ, zero string, define bool) (string, error) 
 	return f.target(e)
 }
 
-// catch closes a try block, storing what was thrown in errTarget.
-func (f *fn) catch(errTarget string) {
-	if errTarget == "" {
-		f.line("} catch (ignored: any) {}")
-		return
+// A Go error can hold the original host value. Converting it to a diagnostic
+// here would lose its identity before the caller can inspect it.
+func (f *fn) beginCapture(target string) {
+	f.u.helper("results")
+	if target == "" {
+		target = "_"
 	}
-	caught := f.temp("caught")
-	f.line("} catch (%s: any) {", caught)
+	f.line("%s = %s\\capture(fun () > void !> any {", target, f.u.shim)
 	f.depth++
-	f.line("%s = %s;", errTarget, caught)
+}
+
+func (f *fn) endCapture() {
 	f.depth--
-	f.line("}")
+	f.line("});")
 }
 
 // capture lowers v, err := f() for an f declared !> any: Go's error value
@@ -1049,15 +1074,28 @@ func (f *fn) capture(c callText, value, errExpr ast.Expr, define bool) error {
 	if err != nil {
 		return err
 	}
-	f.line("try {")
-	f.depth++
+	if c.pair != "" {
+		if valTarget == "" && errTarget == "" {
+			f.line("_ = %s;", c.pair)
+			return nil
+		}
+		pair := f.temp("pair")
+		f.line("final %s = %s;", pair, c.pair)
+		if valTarget != "" {
+			f.line("%s = %s.value;", valTarget, pair)
+		}
+		if errTarget != "" {
+			f.line("%s = %s.error;", errTarget, pair)
+		}
+		return nil
+	}
+	f.beginCapture(errTarget)
 	if valTarget != "" {
 		f.line("%s = %s;", valTarget, c.code)
 	} else {
 		f.line("%s;", c.code)
 	}
-	f.depth--
-	f.catch(errTarget)
+	f.endCapture()
 	return nil
 }
 
@@ -1488,8 +1526,12 @@ func (f *fn) switchStmt(s *ast.SwitchStmt) error {
 	if err := f.refuseBreakIn(s.Body); err != nil {
 		return err
 	}
-	f.line("{")
-	f.depth++
+	bound := s.Tag != nil && !pure(s.Tag)
+	block := s.Init != nil || bound
+	if block {
+		f.line("{")
+		f.depth++
+	}
 	if s.Init != nil {
 		if err := f.stmt(s.Init); err != nil {
 			return err
@@ -1501,21 +1543,25 @@ func (f *fn) switchStmt(s *ast.SwitchStmt) error {
 		if err != nil {
 			return err
 		}
-		tag = f.temp("tag")
-		f.line("final %s = %s;", tag, val)
+		tag = val
+		if bound {
+			tag = f.temp("tag")
+			f.line("final %s = %s;", tag, val)
+		}
 	}
 	var cases []caseArm
 	for _, st := range s.Body.List {
 		cc := st.(*ast.CaseClause)
-		arm := caseArm{clause: cc}
+		arm := caseArm{clause: cc, skippable: true}
 		for _, e := range cc.List {
+			arm.skippable = arm.skippable && pure(e)
 			v, err := f.expr(e)
 			if err != nil {
 				return err
 			}
 			if tag != "" {
 				v = tag + " == " + paren(v)
-			} else if len(cc.List) > 1 {
+			} else if b, ok := ast.Unparen(e).(*ast.BinaryExpr); len(cc.List) > 1 || ok && b.Op == token.LOR {
 				v = paren(v)
 			}
 			arm.conds = append(arm.conds, v)
@@ -1525,20 +1571,26 @@ func (f *fn) switchStmt(s *ast.SwitchStmt) error {
 	if err := f.ifChain(cases, nil); err != nil {
 		return err
 	}
-	f.depth--
-	f.line("}")
+	if block {
+		f.depth--
+		f.line("}")
+	}
 	return nil
 }
 
 type caseArm struct {
 	clause *ast.CaseClause
 	conds  []string
+	// skippable marks an arm whose conditions have no effect, so an empty
+	// body lets the chain drop it.
+	skippable bool
 }
 
 // ifChain writes a switch's arms as if / else if / else; prelude writes
 // what an arm declares before its body.
 func (f *fn) ifChain(arms []caseArm, prelude func(*ast.CaseClause) error) error {
 	var def *caseArm
+	var skipped []string
 	first := true
 	for i := range arms {
 		arm := arms[i]
@@ -1546,20 +1598,36 @@ func (f *fn) ifChain(arms []caseArm, prelude func(*ast.CaseClause) error) error 
 			def = &arms[i]
 			continue
 		}
+		if arm.skippable && len(arm.clause.Body) == 0 {
+			skipped = append(skipped, arm.conds...)
+			continue
+		}
+		cond := strings.Join(arm.conds, " or ")
+		if len(skipped) > 0 {
+			if len(arm.conds) > 1 {
+				cond = "(" + cond + ")"
+			}
+			cond = "!(" + strings.Join(skipped, " or ") + ") and " + cond
+		}
 		kw := "} else if"
 		if first {
 			kw = "if"
 		}
 		first = false
-		f.line("%s (%s) {", kw, strings.Join(arm.conds, " or "))
+		f.line("%s (%s) {", kw, cond)
 		if err := f.armBody(arm.clause, prelude); err != nil {
 			return err
 		}
 	}
 	if def != nil {
-		if first {
+		switch {
+		case len(skipped) > 0 && first:
+			f.line("if (!(%s)) {", strings.Join(skipped, " or "))
+		case len(skipped) > 0:
+			f.line("} else if (!(%s)) {", strings.Join(skipped, " or "))
+		case first:
 			f.line("{")
-		} else {
+		default:
 			f.line("} else {")
 		}
 		if err := f.armBody(def.clause, prelude); err != nil {
@@ -1702,11 +1770,40 @@ func bareType(name string) string {
 	return strings.TrimSuffix(strings.TrimPrefix(name, "mut "), "?")
 }
 
+// paren groups lowered text used as an operand or receiver. A space outside
+// every bracket and string means an operator sits at the top level.
 func paren(s string) string {
-	if strings.ContainsAny(s, " ") && !(strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")")) {
+	if hasTopLevelSpace(s) {
 		return "(" + s + ")"
 	}
 	return s
+}
+
+func hasTopLevelSpace(s string) bool {
+	// A string on the stack holds its interpolations, which reopen code.
+	var stack []byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		inString := len(stack) > 0 && stack[len(stack)-1] == '"'
+		switch {
+		case inString && c == '\\':
+			i++
+		case inString && c == '"':
+			stack = stack[:len(stack)-1]
+		case inString && c == '{':
+			stack = append(stack, c)
+		case inString:
+		case c == '"' || c == '(' || c == '[' || c == '{':
+			stack = append(stack, c)
+		case c == ')' || c == ']' || c == '}':
+			if len(stack) > 0 {
+				stack = stack[:len(stack)-1]
+			}
+		case c == ' ' && len(stack) == 0:
+			return true
+		}
+	}
+	return false
 }
 
 // lowerValue lowers a package-level constant or variable; "" for an enum's

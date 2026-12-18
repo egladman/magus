@@ -30,7 +30,7 @@ import (
 // optsDoc is the trailing line shared by every method's Doc describing the
 // optional curl-style options map (last argument).
 const optsDoc = " opts is an Options (curl-style): fail, failWithBody, failEarly; " +
-	"timeoutSeconds (default 30); revalidate (GET only; send If-None-Match from the last ETag seen " +
+	"timeoutSeconds (default 30); noTimeout (no overall bound; refused beside a positive timeoutSeconds); revalidate (GET only; send If-None-Match from the last ETag seen " +
 	"for the same URL and Authorization; a 304 returns status 304 with the cached body). Retrying is NOT configured here - pass a typed " +
 	"Retry as the retry argument; without one the request runs exactly once."
 
@@ -52,7 +52,7 @@ var HTTP = Module{
 	Methods: []Method{
 		{
 			Name: "get",
-			Doc:  "Send a GET request; returns {status, body, headers}." + optsDoc,
+			Doc:  "Send a GET request; returns {status, body, headers, headerValues}; headers keeps each name's first value, headerValues every value, both keyed as Go canonicalizes names." + optsDoc,
 			Args: []Arg{
 				{Name: "url"},
 				{Name: "headers", Optional: true},
@@ -79,7 +79,7 @@ var HTTP = Module{
 		},
 		{
 			Name: "post",
-			Doc:  "Send a POST request with body; returns {status, body, headers}." + optsDoc,
+			Doc:  "Send a POST request with body; returns {status, body, headers, headerValues}." + optsDoc,
 			Args: []Arg{
 				{Name: "url"},
 				{Name: "body"},
@@ -93,7 +93,7 @@ var HTTP = Module{
 		},
 		{
 			Name: "request",
-			Doc:  "Send an HTTP request; returns {status, body, headers}." + optsDoc,
+			Doc:  "Send an HTTP request; returns {status, body, headers, headerValues}." + optsDoc,
 			Args: []Arg{
 				{Name: "method"},
 				{Name: "url"},
@@ -193,7 +193,11 @@ func HTTPDownload(ctx context.Context, url, dest string, headers map[string]stri
 		return 0, err
 	}
 
-	resp, err := sendHTTP(ctx, "http.download", http.MethodGet, url, nil, headers, parseHTTPOptions(opts), retryPolicy)
+	o, err := parseHTTPOptions(opts)
+	if err != nil {
+		return 0, fmt.Errorf("http.download %s: %w", url, err)
+	}
+	resp, err := sendHTTP(ctx, "http.download", http.MethodGet, url, nil, headers, o, retryPolicy)
 	if err != nil {
 		return 0, err
 	}
@@ -421,7 +425,10 @@ func doRequest(ctx context.Context, method, url, body string, headers map[string
 	if body != "" {
 		bodyReader = strings.NewReader(body)
 	}
-	o := parseHTTPOptions(opts)
+	o, err := parseHTTPOptions(opts)
+	if err != nil {
+		return types.HTTPResponse{}, fmt.Errorf("http.%s %s: %w", strings.ToLower(method), url, err)
+	}
 	if o.revalidate && !strings.EqualFold(method, http.MethodGet) {
 		return types.HTTPResponse{}, fmt.Errorf("http.%s %s: revalidate is only supported on GET", strings.ToLower(method), url)
 	}
@@ -447,9 +454,10 @@ func doRequest(ctx context.Context, method, url, body string, headers map[string
 	}
 
 	return types.HTTPResponse{
-		Status:  resp.StatusCode,
-		Body:    string(raw),
-		Headers: firstHeaderValues(resp.Header),
+		Status:       resp.StatusCode,
+		Body:         string(raw),
+		Headers:      firstHeaderValues(resp.Header),
+		HeaderValues: resp.Header.Clone(),
 	}, nil
 }
 
@@ -511,7 +519,8 @@ type httpOpts struct {
 	failWithBody bool // --fail-with-body: >= 400 status becomes an error, body kept
 	failEarly    bool // --fail-early: never retry an HTTP error status, fail at once
 
-	timeout time.Duration // --max-time: overall request timeout; 0 = use default
+	timeout   time.Duration // --max-time: overall request timeout; 0 = use default
+	noTimeout bool          // no overall bound, as a Go http.Client with no Timeout
 
 	revalidate bool // send If-None-Match from the process ETag cache
 }
@@ -588,7 +597,7 @@ func withHeader(headers map[string]string, name, value string) map[string]string
 // custom reports whether this call needs a client of its own rather than the
 // shared default. fail and fail_with_body alone do not; they are applied after the
 // response comes back.
-func (o httpOpts) custom() bool { return o.failEarly || o.timeout > 0 }
+func (o httpOpts) custom() bool { return o.failEarly || o.timeout > 0 || o.noTimeout }
 
 // httpRetry is the parsed Retry policy: the caller's answer to "how hard
 // should this try", separate from httpOpts, which is everything else.
@@ -659,14 +668,15 @@ func (o httpOpts) client(r httpRetry) *http.Client {
 	if r.maxElapsed > 0 {
 		ropts = append(ropts, retry.WithMaxElapsed(r.maxElapsed))
 	}
-	// Always carry an overall timeout: the per-call "timeout" opt when set, else
-	// the same default the shared client uses, so a custom client never reverts
-	// to an unbounded (zero) timeout.
-	timeout := defaultHTTPTimeout
-	if o.timeout > 0 {
-		timeout = o.timeout
+	// A custom client is unbounded only when noTimeout says so. Otherwise it
+	// carries the per-call timeout, or the default the shared client uses.
+	if !o.noTimeout {
+		timeout := defaultHTTPTimeout
+		if o.timeout > 0 {
+			timeout = o.timeout
+		}
+		ropts = append(ropts, retry.WithTimeout(timeout))
 	}
-	ropts = append(ropts, retry.WithTimeout(timeout))
 	// Inlined rather than routed through a decider() helper that returns
 	// func(*http.Response, error) bool: bodyclose's return-type check is a plain
 	// substring match, and that signature's text contains "*net/http.Response",
@@ -716,13 +726,23 @@ func (o httpOpts) shouldRetry(r httpRetry, resp *http.Response, err error) bool 
 }
 
 // parseHTTPOptions reads the curl-style options. The timeout is in seconds (curl's unit)
-// and may be fractional; zero or less keeps the default.
-func parseHTTPOptions(opts types.HTTPOptions) httpOpts {
-	o := httpOpts{fail: opts.Fail, failWithBody: opts.FailWithBody, failEarly: opts.FailEarly, revalidate: opts.Revalidate}
+// and may be fractional; zero or less keeps the default unless noTimeout is set.
+// noTimeout beside a positive timeout is an error.
+func parseHTTPOptions(opts types.HTTPOptions) (httpOpts, error) {
+	if opts.NoTimeout && opts.TimeoutSeconds > 0 {
+		return httpOpts{}, fmt.Errorf("noTimeout is set beside timeoutSeconds %g, pass only one", opts.TimeoutSeconds)
+	}
+	o := httpOpts{
+		fail:         opts.Fail,
+		failWithBody: opts.FailWithBody,
+		failEarly:    opts.FailEarly,
+		revalidate:   opts.Revalidate,
+		noTimeout:    opts.NoTimeout,
+	}
 	if opts.TimeoutSeconds > 0 {
 		o.timeout = time.Duration(opts.TimeoutSeconds * float64(time.Second))
 	}
-	return o
+	return o, nil
 }
 
 // isTimeout reports whether err is (or wraps) a network timeout.

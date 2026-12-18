@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/libs/safetyscissors/job"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -191,7 +191,7 @@ func fileTestScope(projects []*types.Project, file, checkout string) TestScope {
 		rel = strings.TrimPrefix(file, p.Path+"/")
 	}
 	ext := strings.ToLower(path.Ext(rel))
-	i := slices.IndexFunc(p.ResolvedSpells, func(sp *spells.Spell) bool { return slices.Contains(sp.LanguageExtensions(), ext) })
+	i := slices.IndexFunc(p.ResolvedSpells, func(sp *spell.Spell) bool { return slices.Contains(sp.LanguageExtensions(), ext) })
 	if i < 0 {
 		scope.Whole = fmt.Sprintf("no spell bound to %s claims its extension %q", p.Path, ext)
 		return scope
@@ -223,7 +223,7 @@ func fileTestScope(projects []*types.Project, file, checkout string) TestScope {
 }
 
 // scopedOps are the sorted names of sp's ops that declare a testScope.
-func scopedOps(sp *spells.Spell) []string {
+func scopedOps(sp *spell.Spell) []string {
 	var names []string
 	for _, name := range sp.Targets() {
 		op, ok := sp.Op(types.Normalize(name))

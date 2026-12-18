@@ -11,8 +11,8 @@ import (
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/file/watch"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -248,7 +248,7 @@ func WithWatchIgnore(patterns ...types.IgnorePattern) ProjectOption {
 // Rejecting at load is what keeps VersionBounds.Check's unknown verdict a backstop
 // rather than the normal path: a typo here would otherwise widen the window to
 // everything and report nothing, which is the opposite of what declaring one is for.
-func WithToolBounds(bounds map[string]spells.VersionBounds) ProjectOption {
+func WithToolBounds(bounds map[string]spell.VersionBounds) ProjectOption {
 	return func(p *types.Project) error {
 		for _, bin := range slices.Sorted(maps.Keys(bounds)) {
 			b := bounds[bin]
@@ -429,7 +429,7 @@ func Timeout(d string) TargetOption {
 
 // Sandbox returns a TargetOption setting the target's own sandbox declaration. See
 // types.Target.Sandbox; check it with sandbox.CheckDeclaration before calling.
-func Sandbox(sb spells.Sandbox) TargetOption {
+func Sandbox(sb spell.Sandbox) TargetOption {
 	return func(t *types.Target) { t.Sandbox = &sb }
 }
 

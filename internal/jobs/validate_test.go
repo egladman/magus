@@ -17,8 +17,8 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -705,7 +705,7 @@ func (s *testPostconditionSuite) module(path string, chain ...string) *types.Pro
 	}
 	return &types.Project{
 		Path: path, Sources: types.MustParseGlobs("**/*.go"),
-		ResolvedSpells:   []*spells.Spell{scopedSpell("go", ".go", map[string][]string{"go-test": {"./{dir}"}})},
+		ResolvedSpells:   []*spell.Spell{scopedSpell("go", ".go", map[string][]string{"go-test": {"./{dir}"}})},
 		MagusfileTargets: []string{"ci", "lint", "test", "go-test"},
 		TargetChains:     map[string][]types.ChainStep{"ci": steps},
 		TargetSpellOps:   map[string][]types.TargetSpellUse{"test": {{Spell: "go", Ops: []string{"go-test"}}}},
@@ -995,23 +995,24 @@ func TestUnrunGateFixAddsThePostconditionWithoutAnOwner(t *testing.T) {
 	assert.Equal(t, types.JobProblems{{
 		Code: types.GateNotRun, Field: "postconditions", Subject: "unit .",
 		Message:       "ci runs `unit .` over the write paths (it reads **/*.go), and neither the check nor a postcondition runs it",
-		Hint:          `add the postcondition {"id":"unit","kind":"check","check":{"target":"unit","project":"."}} to postconditions, or permit it in deviations: {"code":"MGS3045","subject":"unit .","reason":"the root runs it"}`,
+		Hint:          `add the postcondition {"id":"unit","kind":"check","check":{"target":"unit","project":"."}} to postconditions`,
 		Postcondition: &postcondition,
 	}}, ps, "the postcondition is the one remedy")
 }
 
-func TestUnrunGateFixNamesTheDeclaredOwner(t *testing.T) {
+func TestUnrunGateOfTheDeclaredOwnerIsOwnedNotAProblem(t *testing.T) {
 	t.Parallel()
 
 	for _, runs := range []string{"github-actions runs it", integratorRuns} {
 		ps := unrunGateProblems([]UnrunGate{unrunGate()}, gateOwner{runs: runs})
 
-		assert.Equal(t, types.JobProblems{{
-			Code: types.GateNotRun, Field: "postconditions", Subject: "unit .",
-			Message:   "ci runs `unit .` over the write paths (it reads **/*.go), and neither the check nor a postcondition runs it",
-			Hint:      fmt.Sprintf(`permit it in deviations, since %[1]s: {"code":"MGS3045","subject":"unit .","reason":"%[1]s"}`, runs),
-			Deviation: &job.Deviation{Code: "MGS3045", Subject: "unit .", Reason: runs},
-		}}, ps, "the owner's deviation is the one remedy")
+		owned, rest := splitOwned(ps)
+		assert.Empty(t, rest, "an owned gate raises no problem")
+		require.Len(t, owned, 1)
+		assert.Equal(t, runs, owned[0].Owner)
+		assert.Equal(t, "unit .", owned[0].Subject)
+		assert.Nil(t, owned[0].Deviation, "no deviation is offered for it")
+		assert.Nil(t, owned[0].Postcondition)
 	}
 }
 
@@ -1027,7 +1028,7 @@ func TestUnrunLintGateFixStaysThePostconditionWhoeverOwnsTheRest(t *testing.T) {
 	assert.Equal(t, types.JobProblems{{
 		Code: types.GateNotRun, Field: "postconditions", Subject: "lint .",
 		Message:       "ci runs `lint .` over the write paths (it reads **/*.go), and neither the check nor a postcondition runs it",
-		Hint:          fmt.Sprintf(`add the postcondition %s to postconditions, or permit it in deviations: {"code":"MGS3045","subject":"lint .","reason":"the root runs it"}`, `{"id":"unit","kind":"check","check":{"target":"unit","project":"."}}`),
+		Hint:          `add the postcondition {"id":"unit","kind":"check","check":{"target":"unit","project":"."}} to postconditions`,
 		Postcondition: &postcondition,
 	}}, ps)
 }
@@ -1097,6 +1098,75 @@ func (s *declaredGateSuite) TestUnreadableConfigDeclaresNoOwner() {
 	s.writeConfig("ci: [\n")
 
 	s.Equal(gateOwner{}, declaredGateOwner(s.store.root, nil, job.Job{ID: "w"}))
+}
+
+// remoteGateSuite pins a worker's gates when the workspace declares a remote CI that runs them.
+type remoteGateSuite struct {
+	suite.Suite
+	store *Store
+}
+
+func TestRemoteGate(t *testing.T) { suite.Run(t, new(remoteGateSuite)) }
+
+func (s *remoteGateSuite) SetupTest() {
+	store, projects := validateWorkspace(s.T())
+	top := projects[0]
+	top.MagusfileTargets = append(top.MagusfileTargets, "security")
+	top.TargetInputs["security"] = []types.InputRef{{Glob: "**/*.go"}}
+	top.TargetChains["ci"] = append(top.TargetChains["ci"], types.ChainStep{Target: "security"})
+	s.Require().NoError(os.WriteFile(filepath.Join(store.root, "magus.yaml"), []byte("ci:\n  remote_gate: github-actions\n"), 0o644))
+	s.store = store
+}
+
+// lintCheck leaves the security gate unrun, which the remote owns. The test gate is
+// regenerated output here, so it is never a gate.
+func lintCheck() job.Check {
+	return fixtureCheck(types.LeaseCheck{Target: "lint", Project: "."})
+}
+
+func (s *remoteGateSuite) validate(check job.Check, deviations ...job.Deviation) types.JobValidation {
+	return validateMerge(s.T().Context(), s.store, nil, "w", func(u *job.Job) {
+		u.Paths.Write, u.Check, u.Deviations = []string{"cli/registry.go"}, check, deviations
+	}, config.Jobs{}, nil)
+}
+
+func (s *remoteGateSuite) TestAGateTheRemoteRunsRaisesNothing() {
+	v := s.validate(lintCheck())
+
+	for _, p := range v.Problems {
+		s.NotEqual(types.GateNotRun, p.Code, "the remote's gate is no problem: %v", p)
+	}
+	s.Empty(v.Permitted)
+	owned := problemAt(s.T(), v.Owned, types.GateNotRun)
+	s.Equal("security .", owned.Subject)
+	s.Equal("github-actions runs it", owned.Owner)
+}
+
+func (s *remoteGateSuite) TestTheDryRunListsTheGatesTheRemoteRuns() {
+	var out bytes.Buffer
+
+	RenderValidation(&out, s.validate(lintCheck()), true)
+
+	s.Contains(out.String(), "github-actions runs it: security .\n")
+}
+
+func (s *remoteGateSuite) TestALintGateStillNeedsItsPostcondition() {
+	v := s.validate(forkCheck(), job.Deviation{Code: job.Code(types.GateNotRun), Subject: "**", Reason: "someone runs it"})
+
+	lint := problemAt(s.T(), v.Problems, types.GateNotRun)
+	s.Equal("lint .", lint.Subject)
+	s.Empty(lint.Owner)
+	s.NotNil(lint.Postcondition)
+	s.NotContains(lint.Hint, "deviations")
+}
+
+func (s *remoteGateSuite) TestADeviationForAnOwnedGateIsRefused() {
+	v := s.validate(lintCheck(), job.Deviation{Code: job.Code(types.GateNotRun), Subject: "security .", Reason: "github-actions runs it"})
+
+	refused := problemAt(s.T(), v.Problems, types.JobRecordInvalid)
+	s.Equal("deviations", refused.Field)
+	s.Contains(refused.Hint, "delete the deviation")
+	s.Contains(refused.Hint, "security .")
 }
 
 type acceptValidationSuite struct{ suite.Suite }

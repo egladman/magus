@@ -23,9 +23,10 @@ import (
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/diff"
 	"github.com/stretchr/testify/assert"
@@ -849,13 +850,10 @@ func TestParseGuardCommandsUnparsable(t *testing.T) {
 
 func TestRawToolGuardFollowsSpellCatalog(t *testing.T) {
 	spellName := register.Spell(t, "guard-catalog-test",
-		spells.WithTargets("verify"),
-		spells.WithCommandRenderer(func(target string, _ []string) (string, []string, bool, error) {
-			if target != "verify" {
-				return "", nil, false, nil
-			}
-			return "catalog-tool", []string{"verify"}, true, nil
-		}),
+		spell.WithTargets("verify"),
+		spell.Options{Operations: map[string]spell.Op{
+			"verify": {Command: spell.Command{Bin: "catalog-tool", Args: []string{"verify"}}},
+		}},
 	)
 
 	match, ok := rawToolMatch(strict(testDependencies()), hint.Invocation{Name: "catalog-tool", Args: []string{"verify", "./..."}})
@@ -869,16 +867,11 @@ func TestRawToolGuardFollowsSpellCatalog(t *testing.T) {
 // second and misses the first's `^$`.
 func TestRawToolGuardPicksTheClosestOpOfASharedSubcommand(t *testing.T) {
 	spellName := register.Spell(t, "guard-shared-subcommand-test",
-		spells.WithTargets("alpha-fuzz", "beta-test"),
-		spells.WithCommandRenderer(func(target string, _ []string) (string, []string, bool, error) {
-			switch target {
-			case "alpha-fuzz":
-				return "shared-tool", []string{"test", "-run", "^$"}, true, nil
-			case "beta-test":
-				return "shared-tool", []string{"test", "./..."}, true, nil
-			}
-			return "", nil, false, nil
-		}),
+		spell.WithTargets("alpha-fuzz", "beta-test"),
+		spell.Options{Operations: map[string]spell.Op{
+			"alpha-fuzz": {Command: spell.Command{Bin: "shared-tool", Args: []string{"test", "-run", "^$"}}},
+			"beta-test":  {Command: spell.Command{Bin: "shared-tool", Args: []string{"test", "./..."}}},
+		}},
 	)
 
 	match, ok := rawToolMatch(strict(testDependencies()), hint.Invocation{Name: "shared-tool", Args: []string{"test", "./...", "-run", "TestFocused"}})
@@ -2083,7 +2076,7 @@ func TestGuardDeniesBusyWait(t *testing.T) {
 		assert.Equal(t, denyRuleBusyWait, v.Rule.Name, cmd)
 		assert.Contains(t, v.Deny, "announces when it ends", cmd)
 		assert.Contains(t, v.Deny, "magus job exec --timeout <d> -- <command>` and wait for its notice", cmd)
-		assert.NotContains(t, v.Deny, "job wait", cmd, "a job wait only verifies a result; the notice is the wait")
+		assert.NotContains(t, v.Deny, "job reap", cmd, "a job reap only verifies a result; the notice is the wait")
 	}
 	// A loop that works each pass without sleeping, or a for loop over a list that never
 	// breaks out, is not waiting.
@@ -2114,7 +2107,7 @@ func TestBusyWaitOnAForeignProcessSaysWhatItProves(t *testing.T) {
 		assert.Equal(t, denyRuleBusyWait, v.Rule.Name, cmd)
 		assert.Contains(t, v.Deny, "waits on work you did not start", cmd)
 		assert.Contains(t, v.Deny, hint.DescribeJob.With("<job>"), cmd)
-		assert.NotContains(t, v.Deny, "job wait", cmd)
+		assert.NotContains(t, v.Deny, "job reap", cmd)
 		assert.Contains(t, v.Deny, "background your own call as `magus job exec --timeout <d> -- <command>`", cmd)
 		assert.NotContains(t, v.Deny, "monitor", cmd)
 		assert.NotContains(t, v.Deny, "announces when it ends", cmd)
@@ -2244,7 +2237,7 @@ func TestGuardDeniesProcessLookup(t *testing.T) {
 		assert.Equal(t, denyRuleProcessLookup, v.Rule.Name, cmd)
 		assert.Contains(t, v.Deny, "background-task notification", cmd)
 		assert.Contains(t, v.Deny, "magus server status", cmd)
-		assert.Contains(t, v.Why, "magus job wait", cmd)
+		assert.Contains(t, v.Why, "magus job reap", cmd)
 		require.Len(t, v.Next, 1, cmd)
 		assert.Equal(t, hint.ServerStatus.String(), v.Next[0].Run, cmd)
 	}
@@ -2766,6 +2759,25 @@ func (s *GradeEditSuite) TestASourceInsideTheLeasePasses() {
 
 func (s *GradeEditSuite) edit(rel string) verdict.Judgment {
 	return judgeEdit(s.testContext(), Dependencies{}, s.root, rel, []byte("package x\n"), []byte("package y\n"), false)
+}
+
+func (s *GradeEditSuite) TestAMoveDestinationTellsTheWriteRuleItsSource() {
+	var seen []types.WriteRequest
+	deps := Dependencies{WriteRule: func(_ context.Context, req types.WriteRequest, _ hint.Gate) (verdict.Verdict, error) {
+		seen = append(seen, req)
+		return verdict.Verdict{Decision: verdict.Defer}, nil
+	}}
+	judge := func(ctx context.Context) {
+		judgeEdit(ctx, deps, s.root, "internal/ledger/store.go", nil, []byte("package x\n"), false)
+	}
+	source := filepath.Join(s.root, "internal/ledger/old.go")
+
+	judge(std.WithMoveSource(s.testContext(), source))
+	judge(s.testContext())
+
+	s.Require().Len(seen, 2)
+	s.Equal(source, seen[0].MovedFrom)
+	s.Empty(seen[1].MovedFrom)
 }
 
 // `magus job exec` binds the checkout, which names the lease with no BAGGAGE.

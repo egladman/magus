@@ -24,14 +24,14 @@ The constraints:
 
 - magus stays out of the providers' way. A design built on a host's messaging tool
   (SendMessage and the like) would need a magus release each time a provider changes one.
-- Every harness this repository declares (`spells/harness/{claude-code,codex,cursor,opencode}`)
+- Every harness this repository declares (`spells/{claude-code,codex,cursor,opencode}/harness`)
   already wires a stop hook into `magus shell`: the `stop` hook point. Claude Code and
   Codex also send each user prompt to `magus shell --message`
   (`docs/guides/integrations/agents/magus-command.buzz`, `recordMessage`), which today
   records it and answers nothing.
 - A stop reply that denies is a `decision: block` on Claude Code and Codex, a
   `followup_message` on Cursor (`cursor-hook.buzz`, `gateStop`) and a follow-up prompt on
-  OpenCode (`spells/harness/opencode/spell.buzz`, the `session.idle` row). Each puts text
+  OpenCode (`libs/spell/opencode/harness/spell.buzz`, the `session.idle` row). Each puts text
   in front of the model and keeps it working.
 - A Claude Code or Codex `UserPromptSubmit` reply may carry
   `hookSpecificOutput.additionalContext`. Cursor's `beforeSubmitPrompt` can only let the

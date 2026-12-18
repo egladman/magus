@@ -884,19 +884,8 @@ type KnowledgeSymbolCall struct {
 	Count int
 }
 
-// KnowledgeVerdict classifies an answer that came back empty. The distinction is the
-// point: `absent` is a fact magus verified, `unknown` is magus saying it could not see
-// far enough to know. Without it a caller reads every empty result as proof of absence,
-// which is the most expensive way for a lookup to be wrong.
-//
-// Naming rule for the whole family, since magus reaches verdicts in several domains: a
-// VERDICT is the scalar judgment, and the thing carrying it is named for the question it
-// answers. So KnowledgeAnswer holds a Verdict, spells.VersionBounds.Check returns a
-// spells.Verdict, and a record of a judgment is a Result or a Plan rather than a Verdict.
-// Two packages both spelling the scalar `Verdict` is not a collision: Go qualifies it,
-// and both genuinely are verdicts. Prefixing this one to KnowledgeVerdictUnknown would
-// only add stutter and break the tie to what the CLI prints and the JSON key says, which
-// is the one-vocabulary rule the README states.
+// KnowledgeVerdict distinguishes a verified absence from an incomplete lookup.
+// Callers can rely on VerdictAbsent only when the search covered every source.
 type KnowledgeVerdict string
 
 const (
@@ -1815,6 +1804,9 @@ type SymbolIndexDigest struct {
 	Gaps []KnowledgeSymbolGap `json:"gaps,omitempty" yaml:"gaps,omitempty"`
 	// Languages limits the freshen to those indexes; empty is all.
 	Languages []string `json:"languages,omitempty" yaml:"languages,omitempty"`
+	// Scope are the project paths whose symbols the Graph's members load; empty is every
+	// project. A member that can need another project's symbols raises on a scoped Graph.
+	Scope []string `json:"scope,omitempty" yaml:"scope,omitempty"`
 }
 
 // KnowledgeStats is the knowledge-graph analytics behind `magus graph stats`:

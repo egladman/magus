@@ -32,7 +32,7 @@ import (
 	"github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	magustypes "github.com/egladman/magus/types"
 )
 
@@ -168,7 +168,7 @@ type hookCommand struct {
 	// Sandbox is the base's config the hook runs under, and Spells the grants of the
 	// spells it loaded; see [HookEnv].
 	Sandbox config.SandboxConfig
-	Spells  map[string]spells.Sandbox
+	Spells  map[string]spell.Sandbox
 	// Home and TempDir are the candidate's box (see [types.Candidate]); both empty for a
 	// facts hook, which runs in the base's own checkout with the queue's own.
 	Home, TempDir string
@@ -268,9 +268,9 @@ func (c hookCommand) policy() (*sandbox.Policy, error) {
 			return nil, changeFailure{why: "found its box changed: " + err.Error()}
 		}
 	}
-	cfg.Allow = append(slices.Clone(cfg.Allow), spells.SandboxAllow{Path: c.Home, Mode: spells.SandboxAccessRWX})
+	cfg.Allow = append(slices.Clone(cfg.Allow), spell.SandboxAllow{Path: c.Home, Mode: spell.SandboxAccessRWX})
 	if c.Cache != "" {
-		cfg.Allow = append(cfg.Allow, spells.SandboxAllow{Path: c.Cache, Mode: spells.SandboxAccessRW})
+		cfg.Allow = append(cfg.Allow, spell.SandboxAllow{Path: c.Cache, Mode: spell.SandboxAccessRW})
 	}
 	p, err := sandbox.FromConfigBoxed(c.Dir, cfg, c.Spells, sandbox.Box{Environ: c.environ(), TempDir: c.TempDir})
 	if err != nil {
@@ -337,15 +337,15 @@ var boxedFloor = []string{"GOCACHE", "GOMODCACHE", "GOPATH", "CARGO_HOME", "npm_
 // They are every variable a writable grant of cfg or grants names, as its env or as a
 // $VAR base, so a spell's new cache is covered with no list here to extend, the XDG
 // base directories, and boxedFloor.
-func boxedLocations(cfg config.SandboxConfig, grants map[string]spells.Sandbox) func(name string) bool {
+func boxedLocations(cfg config.SandboxConfig, grants map[string]spell.Sandbox) func(name string) bool {
 	names := map[string]bool{}
 	for _, n := range boxedFloor {
 		names[n] = true
 	}
-	decls := append([]spells.Sandbox{cfg.Declaration()}, slices.Collect(maps.Values(grants))...)
+	decls := append([]spell.Sandbox{cfg.Declaration()}, slices.Collect(maps.Values(grants))...)
 	for _, d := range decls {
 		for _, a := range d.Allow {
-			if a.Mode != spells.SandboxAccessRW && a.Mode != spells.SandboxAccessRWX {
+			if a.Mode != spell.SandboxAccessRW && a.Mode != spell.SandboxAccessRWX {
 				continue
 			}
 			if a.Env != "" {
@@ -523,7 +523,7 @@ type HookEnv struct {
 	// usually a nested magus, whose own children need any project's toolchain and any
 	// target's grant, and landlock domains stack: a grant the hook lacks is one no
 	// process under it can have.
-	Spells map[string]spells.Sandbox
+	Spells map[string]spell.Sandbox
 	// Fixed are NAME=VALUE assignments every hook takes as given, such as a
 	// [CacheReadProxy]'s stand-ins or what [HookEnv.Pass] passes.
 	Fixed []string
@@ -558,7 +558,7 @@ func (e HookEnv) assignments(home, tmp string) ([]string, error) {
 // dir, through the variable the declaration names. The spell's own grant for that
 // variable then resolves there in the mode it declares, so the box grants those
 // directories and nothing else of the spell's. None when dir is empty.
-func spellCacheEnv(dir string, grants map[string]spells.Sandbox) ([]string, error) {
+func spellCacheEnv(dir string, grants map[string]spell.Sandbox) ([]string, error) {
 	if dir == "" {
 		return nil, nil
 	}

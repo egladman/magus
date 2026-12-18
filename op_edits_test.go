@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/suite"
 )
@@ -44,12 +44,12 @@ func (s *opEditsSuite) SetupTest() {
 func (s *opEditsSuite) open(edits []string, magusfile string) *Magus {
 	s.w.Magusfile(magusfile)
 	s.spell = register.Spell(s.T(), "zzz-op-edits-spell",
-		spells.WithTargets("fmt"),
-		spells.WithSources("*.txt"),
-		spells.WithOps(map[string]spells.Op{"fmt": {Command: spells.Command{
-			Bin: "true", Edits: edits, Charms: map[string]spells.Charm{types.CharmReadWrite: {}},
-		}}}),
-		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
+		spell.WithTargets("fmt"),
+		spell.Options{Sources: []string{"*.txt"}},
+		spell.Options{Operations: map[string]spell.Op{"fmt": {Command: spell.Command{
+			Bin: "true", Edits: edits, Charms: map[string]spell.Charm{types.CharmReadWrite: {}},
+		}}}},
+		spell.WithInvoker(func(ctx context.Context, _ spell.InvokeRequest) (any, error) {
 			s.runs.Add(1)
 			if types.HasCharm(ctx, types.CharmReadWrite) {
 				return nil, os.WriteFile(s.src, []byte(opEditsFormatted), 0o644)

@@ -50,7 +50,7 @@ func (o RegeneratedOutput) Holds(file string) bool {
 	return g.Match(file)
 }
 
-// RegeneratedDelivered are the outputs `job wait` may note in a diff instead of
+// RegeneratedDelivered are the outputs `job reap` may note in a diff instead of
 // refusing. In-place updates are left out: they rewrite someone else's source.
 // Nothing is read unless a changed path falls outside the write paths.
 func RegeneratedDelivered(root string, row job.Job, changed []string, ws Workspace) []RegeneratedOutput {
@@ -241,7 +241,7 @@ func regeneratedLines(outputs []RegeneratedOutput) []string {
 		lines = append(lines, fmt.Sprintf("and %d more from %d target(s); -o json lists every one", len(rest), len(targets)))
 	}
 	return append(lines,
-		"never hand-edit them: regenerate them with their target. `job wait` notes one in the diff instead of refusing it, and the integrator regenerates it again; unstage what the target named beside one writes")
+		"never hand-edit them: regenerate them with their target. `job reap` notes one in the diff instead of refusing it, and the integrator regenerates it again; unstage what the target named beside one writes")
 }
 
 // outputInside reports whether the row's write paths hold every file g can name, read the

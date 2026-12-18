@@ -14,7 +14,7 @@ A spawn whose child exists to wait on, poll or watch other work.
 
 ## Why
 
-A host tells a parent when each child ends, and a root waits on a job with `magus job wait`, so an agent spawned to wait spends a context on a notice that already comes. It reads only the title and the opening of the brief: one that opens on wait, poll, monitor, watch or babysit, or says to wait for, on or until an agent, worker or job. It cannot tell a brief opening on a feature named for watching ("Monitor endpoint: add a route") from one whose child only waits.
+A host tells a parent when each child ends, and a root waits on a job with `magus job reap`, so an agent spawned to wait spends a context on a notice that already comes. It reads only the title and the opening of the brief: one that opens on wait, poll, monitor, watch or babysit, or says to wait for, on or until an agent, worker or job. It cannot tell a brief opening on a feature named for watching ("Monitor endpoint: add a route") from one whose child only waits.
 
 ## Default and override
 

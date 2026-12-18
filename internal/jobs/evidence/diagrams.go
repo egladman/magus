@@ -32,7 +32,11 @@ func PlanSVGDir(root, dir string, cfg config.Config) (string, error) {
 
 // drawPlanDiagram paints rec in a session of its own, as Draw needs.
 func drawPlanDiagram(ctx context.Context, rec diagram.Diagram) (string, error) {
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded())
+	prelude, err := bindings.PreludeOption()
+	if err != nil {
+		return "", err
+	}
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), prelude)
 	defer sess.Close()
 	buzzstd.RegisterWithOutput(sess, io.Discard)
 	if err := bindings.RegisterMagusRecordTypes(sess); err != nil {

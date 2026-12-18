@@ -184,7 +184,7 @@ Anything a spell _can_ answer, a spell does.
 > The shared spell contract, and the cache and secret provider variants alongside this
 > one, are in [Writing a spell](../../guides/authoring-spells.md).
 
-Start from `spells/gitlab/ci/spell.buzz`; it is the shorter of the two and
+Start from `libs/spell/gitlab/ci/spell.buzz`; it is the shorter of the two and
 exercises the parts of the contract GitHub does not (an id distinct from the
 title, a timestamp per marker, collapse as a flag, and no annotation support at
 all).

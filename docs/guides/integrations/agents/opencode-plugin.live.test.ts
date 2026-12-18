@@ -28,7 +28,7 @@ import { MagusGuard } from "./opencode-plugin.installed.ts";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // docs/guides/integrations/agents -> repo root.
 const WORKSPACE_ROOT = path.resolve(HERE, "../../../..");
-const OPENCODE_SPELL = path.join(WORKSPACE_ROOT, "spells/harness/opencode");
+const OPENCODE_SPELL = path.join(WORKSPACE_ROOT, "libs/spell/opencode/harness");
 // One empty job store and one empty cache for every case in this file; see the env pins in
 // the spawn shim.
 const stateHome = mkdtempSync(path.join(os.tmpdir(), "magus-guard-live-"));

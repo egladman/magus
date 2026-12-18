@@ -9,14 +9,14 @@ import (
 
 	"github.com/egladman/magus/broker"
 	"github.com/egladman/magus/internal/cache"
+	"github.com/egladman/magus/internal/doctor"
 	"github.com/egladman/magus/internal/interactive"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/service"
 	"github.com/egladman/magus/internal/service/identity"
-	"github.com/egladman/magus/internal/serviceaudit"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -79,7 +79,7 @@ func (m *Magus) newServiceSession(_ context.Context) *service.Session {
 	if b == nil {
 		return service.NewSession(reg, nil, nil)
 	}
-	acquire := func(ctx context.Context, key string, svc spells.Service) (bool, error) {
+	acquire := func(ctx context.Context, key string, svc spell.Service) (bool, error) {
 		return b.AcquireService(ctx, key, broker.NewServiceSpec(svc))
 	}
 	release := func(relCtx context.Context, key string) {
@@ -108,7 +108,7 @@ func (w internals) ServiceSession() *service.Session {
 // that repo-wide view is the `magus doctor` audit. A run with fewer than two
 // near-duplicates emits nothing, so the warning stays a real signal.
 func (m *Magus) warnNearDuplicateServices(ctx context.Context, seeds []*types.Project, charms []string) {
-	clusters := serviceaudit.NearDuplicates(m.reachableProjects(seeds), charms)
+	clusters := doctor.NearDuplicates(m.reachableProjects(seeds), charms)
 	msg := identity.FormatWarning(clusters)
 	if msg == "" {
 		return

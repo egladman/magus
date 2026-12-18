@@ -71,6 +71,8 @@ type Observed struct {
 	// (see inheritedFromBase). InheritedReason says why a merge could not be judged.
 	Inherited       []string
 	InheritedReason string
+	// Rekey grades each changed path-keyed file: a job may re-key or drop only the rows of files it moved or deleted.
+	Rekey map[string]Rekeying
 	// baseGuessed says the diff starts from a fallback, not the merge base.
 	baseGuessed bool
 	// sources are the files a derived check may owe a run for: see [changedSources].
@@ -823,12 +825,16 @@ func checkDelivery(v *Status, row job.Job, rep job.Result, seen Observed) {
 					" regenerated beside the change, so it was not graded against them", p))
 				continue
 			}
+			if seen.rekeyAllows(p) {
+				v.Notes = append(v.Notes, fmt.Sprintf("changed path %q is outside the job's write paths and only re-keys or drops rows of files the job moved or deleted, so it was not graded against them", p))
+				continue
+			}
 			if o, ok := seen.regeneratedAs(p); ok {
 				v.Notes = append(v.Notes, fmt.Sprintf("changed path %q is outside the job's write paths and is an output %s regenerates from them (%s),"+
 					" so it was not graded against them", p, o.Target, o.Output))
 				continue
 			}
-			v.Violations = append(v.Violations, fmt.Sprintf("changed path %q is %s (%s)", p, outsideWritePaths, strings.Join(row.Paths.Write, ", ")))
+			v.Violations = append(v.Violations, fmt.Sprintf("changed path %q is %s (%s)%s", p, outsideWritePaths, strings.Join(row.Paths.Write, ", "), seen.rekeyWhy(p)))
 		}
 	}
 }
@@ -844,11 +850,11 @@ func unnamedLanded(rep job.Result, seen Observed) []string {
 func landedViolations(row job.Job, unnamed []string, seen Observed) []string {
 	var out []string
 	for _, p := range unnamed {
-		if _, ok := job.Matching(row.Paths.Write, p); ok || types.IsMagusMaintained(p) {
+		if _, ok := job.Matching(row.Paths.Write, p); ok || types.IsMagusMaintained(p) || seen.rekeyAllows(p) {
 			continue
 		}
-		out = append(out, fmt.Sprintf("the branch committed %q since %s, the result leaves it out, and it is %s (%s): take it off the branch, or ask your orchestrator to widen the row",
-			p, cmp.Or(seen.ChangedFrom, "the job's checkpoint"), outsideWritePaths, strings.Join(row.Paths.Write, ", ")))
+		out = append(out, fmt.Sprintf("the branch committed %q since %s, the result leaves it out, and it is %s (%s)%s: take it off the branch, or ask your orchestrator to widen the row",
+			p, cmp.Or(seen.ChangedFrom, "the job's checkpoint"), outsideWritePaths, strings.Join(row.Paths.Write, ", "), seen.rekeyWhy(p)))
 	}
 	return out
 }
@@ -1510,19 +1516,11 @@ func verifySubjectGate(gate job.Postcondition, seen Observed) job.VerificationSt
 	return status
 }
 
-// WaitIntegration grades job id's check postconditions, its check included, against the runs rep's
-// evidence names in checkout, the caller's tree, and its symbol postconditions expecting present,
-// absent, unreferenced or a signature against symbols, the caller's graph, and records the
-// grade as the row's Integration. It is `magus job wait --integration`: the question is
-// whether the work still holds once merged with other work, which the holder's own verdict
-// cannot say. A nil symbols leaves those postconditions unmet, never passed.
-//
-// `changed` symbol postconditions, paths postconditions, the diff and the footprint belong to the holder's
-// checkout and were graded there. A run under any lease is accepted: the runs are the
-// caller's, made by whatever validators it ran in its tree. It leaves State alone and works on an ended row, so a
-// pass where the work was written and a failure once merged stay two readable facts.
-// Evidence naming a postcondition the row does not hold as a check is an error, and nothing is
-// recorded.
+// WaitIntegration grades job id's check and symbol postconditions against the runs in rep's
+// evidence, checkout and symbols, then records the grade as the row's Integration. It is
+// `magus job reap --integration`, run on the merged tree. A nil symbols leaves symbol
+// postconditions unmet. Evidence naming a non-check postcondition is
+// an error and records nothing.
 func WaitIntegration(ctx context.Context, store *Store, id string, rep job.Result, resolve AttemptResolver, checkout string, symbols SymbolReader) (job.Integration, error) {
 	if resolve == nil {
 		return job.Integration{}, fmt.Errorf("jobs: no output resolver reads %s's runs", checkout)

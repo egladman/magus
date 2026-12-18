@@ -4,6 +4,7 @@ import (
 	"errors"
 	"go/ast"
 	"go/token"
+	"go/types"
 	"slices"
 	"strings"
 
@@ -44,6 +45,48 @@ func New(opts Options) (*analysis.Analyzer, error) {
 	}, nil
 }
 
+func checkConstructor(pass *analysis.Pass, pkg string, id *ast.Ident) {
+	if id.Name != "New" && !strings.EqualFold(id.Name, "New"+pkg) {
+		return
+	}
+	fn, ok := pass.TypesInfo.Defs[id].(*types.Func)
+	if !ok {
+		return
+	}
+	results := fn.Signature().Results()
+	if results.Len() == 0 {
+		return
+	}
+	t := types.Unalias(results.At(0).Type())
+	if ptr, ok := t.(*types.Pointer); ok {
+		t = types.Unalias(ptr.Elem())
+	}
+	named, ok := t.(*types.Named)
+	if !ok || named.Obj().Pkg() != pass.Pkg || !named.Obj().Exported() {
+		return
+	}
+	name := named.Obj().Name()
+	if strings.EqualFold(name, pkg) {
+		if id.Name == "New"+name {
+			pass.Reportf(id.Pos(), "%s.%s repeats the package name, use %s.New", pkg, id.Name, pkg)
+		}
+		return
+	}
+	scope := pass.Pkg.Scope()
+	if id.Name != "New" || scope.Lookup("New"+name) != nil {
+		return
+	}
+	for _, candidate := range scope.Names() {
+		if !ast.IsExported(candidate) || !strings.EqualFold(candidate, pkg) {
+			continue
+		}
+		if _, ok := scope.Lookup(candidate).(*types.TypeName); ok {
+			pass.Reportf(id.Pos(), "%s.New returns %s, use %s.New%s", pkg, name, pkg, name)
+		}
+		return
+	}
+}
+
 func run(pass *analysis.Pass, opts Options) error {
 	pkg := strings.TrimSuffix(pass.Pkg.Name(), "_test")
 	if pkg == "main" || len(pkg) < opts.MinPackageLen || slices.Contains(opts.Allow, pkg) {
@@ -65,6 +108,7 @@ func run(pass *analysis.Pass, opts Options) error {
 			case *ast.FuncDecl:
 				if d.Recv == nil {
 					check(d.Name)
+					checkConstructor(pass, pkg, d.Name)
 				}
 			case *ast.GenDecl:
 				if d.Tok == token.IMPORT {

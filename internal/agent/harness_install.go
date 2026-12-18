@@ -259,6 +259,10 @@ func WriteHarnessVerificationText(w io.Writer, typed HarnessVerification) error 
 	if err == nil {
 		_, err = fmt.Fprintln(w)
 	}
+	if err == nil && typed.Status == HarnessUnprobed {
+		// The probe read this machine's load or tooling, not the config: said, never a failure.
+		_, err = fmt.Fprintf(w, "unprobed %s: not failing the build (%s); probe again with `magus agent harness verify --id %s`\n", typed.ID, typed.Reason, typed.ID)
+	}
 	if err == nil && typed.Prompt.Status != "" {
 		_, err = fmt.Fprintf(w, "%s %s approval prompt", typed.Prompt.Status, typed.ID)
 		if err == nil && typed.Prompt.Reason != "" {
@@ -332,7 +336,7 @@ func WriteHarnessVerificationText(w io.Writer, typed HarnessVerification) error 
 // every call that needs the person's approval, and verify is where that is said.
 func VerificationFailure(result HarnessVerification) error {
 	switch {
-	case result.Status != HarnessVerified && result.Status != HarnessSkillsOnly:
+	case result.Status != HarnessVerified && result.Status != HarnessSkillsOnly && result.Status != HarnessUnprobed:
 		return fmt.Errorf("magus agent harness verify: %s (%s)", result.Status, result.Reason)
 	case result.Prompt.Failing():
 		return fmt.Errorf("magus agent harness verify: %s approval prompt for %s (%s)", result.Prompt.Status, result.ID, result.Prompt.Reason)

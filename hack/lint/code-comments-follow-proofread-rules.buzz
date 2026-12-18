@@ -116,6 +116,8 @@ export object Fall {
 export object Verdict {
     findings: [Finding],
     falls: [Fall],
+    // moves maps each gone row's file to the file that took its counts.
+    moves: {str: str},
 }
 
 // compare holds each file's findings to b's counts. A file past its count
@@ -141,6 +143,7 @@ export fun compare(found: [Judged], b: Baseline, present: {str: bool}, exists: f
         }
     }
     final moved = mut {<str: bool>};
+    final moves = mut {<str: str>};
     final falls = mut [<Fall>];
     foreach (file in support\sorted(b.counts.keys())) {
         final rules = b.counts[file]!;
@@ -151,6 +154,7 @@ export fun compare(found: [Judged], b: Baseline, present: {str: bool}, exists: f
             final to = movedTo(rules, seen: seen, rows: b.counts);
             if (to != null) {
                 moved[to!] = true;
+                moves[file] = to!;
                 final rowLine = support\findLine(b.text, needle: relative(file, file: b.file) + ":");
                 acc.append(Finding{ path = b.file, line = rowLine,
                     message = "the proofread baseline row {file} names a file that moved to {to!}",
@@ -182,7 +186,7 @@ export fun compare(found: [Judged], b: Baseline, present: {str: bool}, exists: f
             kept.append(f);
         }
     }
-    return Verdict{ findings = kept, falls = falls };
+    return Verdict{ findings = kept, falls = falls, moves = moves };
 }
 
 // slack is a line for each count in b above what its file holds, then the

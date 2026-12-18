@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 )
 
 type SpellFileSuite struct {
@@ -19,8 +19,8 @@ func TestSpellFileSuite(t *testing.T) { suite.Run(t, new(SpellFileSuite)) }
 
 func (s *SpellFileSuite) SetupTest() {
 	s.name = "spell-file-probe"
-	project.DefaultSpellRegistry().RegisterSpell(spells.NewSpell(s.name,
-		spells.WithAssets(fstest.MapFS{"lint.yml": {Data: []byte("linters: {}\n")}})))
+	project.DefaultSpellRegistry().RegisterSpell(spell.New(s.name,
+		spell.WithAssets(fstest.MapFS{"lint.yml": {Data: []byte("linters: {}\n")}})))
 	s.T().Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell(s.name) })
 }
 

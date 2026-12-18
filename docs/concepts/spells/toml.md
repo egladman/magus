@@ -1,6 +1,6 @@
 ---
 title: toml spell
-generated_from: spells/toml/spell.buzz
+generated_from: libs/spell/toml/gen/toml.buzz
 description: "TOML spell: the .toml language and the ident and string encodings splice writes it with."
 tags: [toml, spell, language, splice, tools]
 ---
@@ -9,7 +9,7 @@ tags: [toml, spell, language, splice, tools]
 
 The `toml` spell declares the TOML language and runs no tool. It holds the ident and string encodings `splice` uses for `.toml` files; an ident is a bare key and a string is a basic string.
 
-**Runtime name:** `toml` (source `spells/toml/`)
+**Runtime name:** `toml` (source `libs/spell/toml/`)
 
 **Version probe:** none
 

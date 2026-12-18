@@ -27,8 +27,8 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/oci"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/xdg"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -85,7 +85,7 @@ type Ref struct {
 
 // Pinned is the Ref for importPath at the manifest digest pin.
 func Pinned(importPath string, pin digest.Digest) (Ref, error) {
-	if !spells.IsRemoteImport(importPath) {
+	if !spell.IsRemoteImport(importPath) {
 		return Ref{}, fmt.Errorf("remote spell %q: not a registry path", importPath)
 	}
 	if err := pin.Validate(); err != nil {
@@ -609,26 +609,39 @@ type shippedArtifact struct {
 var shippedArtifacts sync.Map // dir -> func() (shippedArtifact, error)
 
 // Shipped returns the artifact a release publishes for the shipped spell name, whose
-// source is the directory dir of spells.Shipped(), and the reference that pins it by
+// source is the directory dir of spell.Shipped(), and the reference that pins it by
 // manifest digest. It packs the embedded files the way Build packs a checkout, with
 // ShippedProvenance, so the two agree on the digest (TestShippedMatchesBuild). The
 // artifact is computed once per dir.
 func Shipped(name, dir string) (oci.Reference, oci.Artifact, error) {
 	f, _ := shippedArtifacts.LoadOrStore(dir, sync.OnceValues(func() (shippedArtifact, error) {
-		sub, err := fs.Sub(spells.Shipped(), dir)
+		sub, err := fs.Sub(spell.Shipped(), dir)
 		if err != nil {
 			return shippedArtifact{}, err
 		}
+		entryPath, ok := spell.EntryPath(dir)
+		if !ok {
+			return shippedArtifact{}, fmt.Errorf("shipped spell %s: the catalog has no entry for it", dir)
+		}
+		entry := strings.TrimPrefix(entryPath, dir+"/")
 		var names []string
 		if err := fs.WalkDir(sub, ".", func(p string, d fs.DirEntry, err error) error {
 			if err == nil && !d.IsDir() {
+				if p == entry {
+					p = entryFile
+				}
 				names = append(names, p)
 			}
 			return err
 		}); err != nil {
 			return shippedArtifact{}, fmt.Errorf("shipped spell %s: %w", dir, err)
 		}
-		layer, err := packFiles(dir, names, func(file string) ([]byte, error) { return fs.ReadFile(sub, file) })
+		layer, err := packFiles(dir, names, func(file string) ([]byte, error) {
+			if file == entryFile {
+				file = entry
+			}
+			return fs.ReadFile(sub, file)
+		})
 		if err != nil {
 			return shippedArtifact{}, err
 		}

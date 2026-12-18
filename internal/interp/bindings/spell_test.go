@@ -15,10 +15,10 @@ import (
 	"github.com/egladman/magus/internal/spell"
 	"github.com/egladman/magus/internal/symbols"
 	"github.com/egladman/magus/libs/secrets"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/termkit"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 	"github.com/scip-code/scip/bindings/go/scip"
@@ -1274,7 +1274,7 @@ export fun mgs_getCoverage() > Coverage {
 }
 
 func (s *spellCoverageSuite) TestTheShippedGoSpellDeclaresItsProfile() {
-	spec, _, err := loadBuzzSpell(context.Background(), filepath.Join("..", "..", "..", "spells", "golang", "spell.buzz"))
+	spec, _, err := loadBuzzSpell(context.Background(), filepath.Join("..", "..", "..", "libs", "spell", "golang", "spell.buzz"))
 	s.Require().NoError(err)
 
 	s.Equal(&spells.Coverage{Format: spells.CoverageFormatGoProfile, Profile: ".magus/coverage.out"}, spec.Coverage)
@@ -1286,15 +1286,15 @@ func TestCommandExplainerAndRendererJoinFlags(t *testing.T) {
 			"debug": {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
 		}}}
 	targets := map[string]spells.Op{"pytest": pytest}
-	steps, ok, err := newCommandExplainer(targets)("pytest", []string{"debug"})
-	require.NoError(t, err)
+	command, ok := spells.New("test", spells.Options{Operations: targets}).Command("pytest")
 	require.True(t, ok)
+	steps, err := command.Explain([]string{"debug"})
+	require.NoError(t, err)
 	require.Len(t, steps, 2)
 	assert.Equal(t, []string{"uv", "run", "pytest", "-m", "(not integration) and (not e2e)"}, steps[0].Command,
 		"the base step shows the one -m pytest receives")
 	assert.Equal(t, []string{"uv", "run", "pytest", "-m", "(not integration) and (not e2e)", "-v"}, steps[1].Command)
-	_, args, ok, err := newCommandRenderer(targets)("pytest", nil)
+	args, err := command.PreviewArgs(nil)
 	require.NoError(t, err)
-	require.True(t, ok)
 	assert.Equal(t, steps[0].Command[1:], args, "the preview and the trace's base step agree")
 }

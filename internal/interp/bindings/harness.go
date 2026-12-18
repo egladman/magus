@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/interp/bindings/ffi"
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/interp/bindings/gen/decode"
 	"github.com/egladman/magus/internal/workspace"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
@@ -15,15 +15,11 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// buildHarness assembles magus\harness for a magusfile. provider() wires an imported
-// spell as an agent-host harness (a provider-style contract beside cache, CI, secret and
-// review):
+// buildHarness assembles magus\harness. provider() wires an imported spell as an
+// agent-host harness:
 //
-//	import "ghcr.io/egladman/magus/spells/harness/cursor";
+//	import "ghcr.io/egladman/magus/spells/cursor/harness" as cursor;
 //	magus\harness.provider(cursor);
-//
-// The spell exports the harness contract's mgs_ functions (internal/spell/contract.go); Magus
-// calls them on describe/verify. A workspace may use several harnesses.
 //
 // provider returns the harness id, the key a magus\modelTiers hosts map is keyed by. A
 // call that discards it wires the harness all the same.
@@ -52,7 +48,7 @@ func buildHarness(ctx context.Context, obs buzz.DirectObserver) vm.Value {
 			return vm.Null, err
 		}
 		out, err := std.MagusHarnessInstall(ctx, opts)
-		return bindgen.ObjectExecResult(out), err
+		return bridge.ObjectExecResult(out), err
 	}))
 	harness.MapSet("verify", directVal(obs, "magus.harness.verify", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
 		opts, err := harnessCommandOptions("verify", args, 1)
@@ -60,7 +56,7 @@ func buildHarness(ctx context.Context, obs buzz.DirectObserver) vm.Value {
 			return vm.Null, err
 		}
 		out, err := std.MagusHarnessVerify(ctx, ffi.String(args, 0), opts)
-		return bindgen.ObjectExecResult(out), err
+		return bridge.ObjectExecResult(out), err
 	}))
 	return harness
 }

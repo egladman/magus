@@ -30,6 +30,9 @@ type Shard struct {
 	Documents  []Document
 	MethodSets []MethodSet
 	Gaps       []string
+	// Incomplete marks a shard indexed while its unit or a dependency failed to load. A
+	// reference left unresolved has no occurrence.
+	Incomplete bool
 }
 
 // Document is one source file's occurrences and the symbols it defines. Path is relative
@@ -168,12 +171,13 @@ var ErrIndexFormat = errors.New("not a symbol index this binary reads")
 // packEntry is one unit's row in a pack's table of contents. Gaps copies the shard's, so
 // listing every gap reads the table and no shard.
 type packEntry struct {
-	Unit   string
-	Digest string
-	Deps   []string
-	Gaps   []string
-	Offset int64
-	Length int64
+	Unit       string
+	Digest     string
+	Deps       []string
+	Gaps       []string
+	Incomplete bool
+	Offset     int64
+	Length     int64
 }
 
 type packTOC struct {
@@ -314,8 +318,11 @@ func (pw *packWriter) write(b []byte) error {
 	return err
 }
 
-func (pw *packWriter) add(unit Unit, gaps []string, encoded []byte) error {
-	pw.entries = append(pw.entries, packEntry{Unit: unit.ID, Digest: unit.Digest, Deps: unit.Deps, Gaps: gaps, Offset: pw.off, Length: int64(len(encoded))})
+func (pw *packWriter) add(unit Unit, gaps []string, incomplete bool, encoded []byte) error {
+	pw.entries = append(pw.entries, packEntry{
+		Unit: unit.ID, Digest: unit.Digest, Deps: unit.Deps, Gaps: gaps, Incomplete: incomplete,
+		Offset: pw.off, Length: int64(len(encoded)),
+	})
 	return pw.write(encoded)
 }
 
@@ -382,7 +389,7 @@ func writePack(path, indexer string, units []Unit, shards []Shard) error {
 		if err != nil {
 			return errors.Join(err, pw.abort())
 		}
-		if err := pw.add(u, s.Gaps, enc); err != nil {
+		if err := pw.add(u, s.Gaps, s.Incomplete, enc); err != nil {
 			return errors.Join(err, pw.abort())
 		}
 	}
@@ -400,20 +407,33 @@ type UpdateResult struct {
 	Kept       int
 	Rebuilt    bool
 	Gaps       []string
+	// Incomplete is each unit stored incomplete. Its gaps are in Gaps too.
+	Incomplete []IncompleteUnit
 }
 
-// UpdatePack brings the pack at path up to date with ix: it indexes each unit whose
-// digest moved or that the pack lacks, drops units ix no longer declares, and copies
-// every other shard's bytes across.
+// IncompleteUnit is a unit the pack holds incomplete: Paths are its documents, whose
+// references may lack an occurrence, and Gaps say why.
+type IncompleteUnit struct {
+	Unit  string
+	Paths []string
+	Gaps  []string
+}
+
+func incompleteUnit(s Shard) IncompleteUnit {
+	iu := IncompleteUnit{Unit: s.Unit, Gaps: s.Gaps}
+	for _, d := range s.Documents {
+		iu.Paths = append(iu.Paths, d.Path)
+	}
+	return iu
+}
+
+// UpdatePack brings the pack up to date with ix. It indexes each new, moved or
+// incomplete unit and drops undeclared ones.
 //
-// A digest covers a unit's own files alone. So a dependent is re-indexed
-// when a unit it depends on stops defining a symbol the dependent references.
-// It is re-indexed too when that unit moves the method set of a type the
-// dependent references or embeds. Rounds repeat until one reaches no
-// dependent.
+// A digest covers a unit's own files alone. So a dependent is re-indexed when a
+// dependency drops or gains a symbol or moves a method set.
 //
-// A missing pack, one in another format, or one
-// written by another indexer version is rebuilt whole, and Rebuilt says so.
+// A missing pack, or one another version wrote, is rebuilt whole.
 func UpdatePack(ctx context.Context, path string, ix UnitIndexer) (UpdateResult, error) {
 	var res UpdateResult
 	old, ok, err := openPrior(path, ix.Version())
@@ -460,14 +480,15 @@ func openPrior(path, version string) (old *packFile, ok bool, err error) {
 	return nil, false, err
 }
 
-// dirtyUnits is the units old lacks or holds at another digest; every unit when old is nil.
+// dirtyUnits is the units old lacks, holds at another digest or holds incomplete; every
+// unit when old is nil.
 func dirtyUnits(old *packFile, units []Unit) []Unit {
 	if old == nil {
 		return slices.Clone(units)
 	}
 	var dirty []Unit
 	for _, u := range units {
-		if e, ok := old.Entry(u.ID); !ok || e.Digest != u.Digest {
+		if e, ok := old.Entry(u.ID); !ok || e.Digest != u.Digest || e.Incomplete {
 			dirty = append(dirty, u)
 		}
 	}
@@ -501,9 +522,9 @@ func droppedDefinitions(old *packFile, units []Unit, res *UpdateResult) (map[str
 	return removed, nil
 }
 
-// reindex indexes dirty, then each round's dependents holding a symbol the
-// round touched, until a round touches none. It returns every shard it
-// indexed by unit. touched starts as the dropped units' definitions.
+// reindex indexes dirty, then each round's dependents of a unit that grew or
+// holding a symbol the round touched, until a round reaches none. It returns
+// every shard it indexed by unit. touched starts as the dropped units' definitions.
 func reindex(ctx context.Context, ix UnitIndexer, old *packFile, units, dirty []Unit, touched map[string]bool, res *UpdateResult) (map[string]Shard, error) {
 	fresh := map[string]Shard{}
 	for pending := dirty; len(pending) > 0; clear(touched) {
@@ -511,17 +532,17 @@ func reindex(ctx context.Context, ix UnitIndexer, old *packFile, units, dirty []
 		if err != nil {
 			return nil, err
 		}
-		changed := map[string]bool{}
+		changed, grown := map[string]bool{}, map[string]bool{}
 		for _, id := range res.Dropped {
 			changed[id] = true
 		}
 		for _, s := range shards {
 			fresh[s.Unit] = s
-			if err := noteTouched(old, s, touched, changed); err != nil {
+			if err := noteTouched(old, s, touched, changed, grown); err != nil {
 				return nil, err
 			}
 		}
-		pending, err = dependentsReferencing(old, units, fresh, changed, touched)
+		pending, err = dependentsReferencing(old, units, fresh, changed, grown, touched)
 		if err != nil {
 			return nil, err
 		}
@@ -532,25 +553,32 @@ func reindex(ctx context.Context, ix UnitIndexer, old *packFile, units, dirty []
 	return fresh, nil
 }
 
-// noteTouched adds to touched each symbol old's shard for s's unit defined
-// and s does not. It adds each type whose method set moved, with the set's
-// methods before and after. It marks the unit changed when it adds any.
-func noteTouched(old *packFile, s Shard, touched, changed map[string]bool) error {
+// noteTouched adds to touched each symbol s's unit stopped defining, and each type whose
+// method set moved with its methods. It marks the unit changed when it adds any, and
+// grown when it defines a new symbol.
+func noteTouched(old *packFile, s Shard, touched, changed, grown map[string]bool) error {
 	if old == nil {
 		return nil
 	}
 	prev, err := old.Shard(s.Unit)
 	if errors.Is(err, fs.ErrNotExist) {
+		grown[s.Unit] = true
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	now := s.Defined()
-	for _, sym := range prev.Defined() {
+	now, before := s.Defined(), prev.Defined()
+	for _, sym := range before {
 		if _, found := slices.BinarySearch(now, sym); !found {
 			touched[sym] = true
 			changed[s.Unit] = true
+		}
+	}
+	for _, sym := range now {
+		if _, found := slices.BinarySearch(before, sym); !found {
+			grown[s.Unit] = true
+			break
 		}
 	}
 	for _, sym := range movedMethodSets(prev.MethodSets, s.MethodSets) {
@@ -603,18 +631,22 @@ func writeUpdated(path, version string, old *packFile, units []Unit, fresh map[s
 	for _, u := range units {
 		var enc []byte
 		var gaps []string
+		var incomplete bool
 		if s, ok := fresh[u.ID]; ok {
 			enc, err = encodeShard(s)
-			gaps = s.Gaps
+			gaps, incomplete = s.Gaps, s.Incomplete
+			if incomplete {
+				res.Incomplete = append(res.Incomplete, incompleteUnit(s))
+			}
 		} else {
 			e, _ := old.Entry(u.ID)
 			enc, err = old.raw(e)
-			gaps = e.Gaps
+			gaps, incomplete = e.Gaps, e.Incomplete
 			res.Kept++
 		}
 		res.Gaps = append(res.Gaps, gaps...)
 		if err == nil {
-			err = pw.add(u, gaps, enc)
+			err = pw.add(u, gaps, incomplete, enc)
 		}
 		if err != nil {
 			return errors.Join(err, pw.abort())
@@ -623,10 +655,11 @@ func writeUpdated(path, version string, old *packFile, units []Unit, fresh map[s
 	return pw.commit(path, version)
 }
 
-// dependentsReferencing is the units not yet re-indexed that depend on a changed unit and
-// whose stored shard references or promotes a touched symbol.
-func dependentsReferencing(old *packFile, units []Unit, fresh map[string]Shard, changed, touched map[string]bool) ([]Unit, error) {
-	if old == nil || len(touched) == 0 {
+// dependentsReferencing is the units not yet re-indexed that depend on a grown unit. It
+// adds those depending on a changed unit whose stored shard references or promotes a
+// touched symbol.
+func dependentsReferencing(old *packFile, units []Unit, fresh map[string]Shard, changed, grown, touched map[string]bool) ([]Unit, error) {
+	if old == nil {
 		return nil, nil
 	}
 	var out []Unit
@@ -634,9 +667,15 @@ func dependentsReferencing(old *packFile, units []Unit, fresh map[string]Shard, 
 		if _, done := fresh[u.ID]; done {
 			continue
 		}
-		if !slices.ContainsFunc(u.Deps, func(d string) bool { return changed[d] }) {
+		// A reference the dependent could not resolve left no occurrence to match.
+		if slices.ContainsFunc(u.Deps, func(d string) bool { return grown[d] }) {
+			out = append(out, u)
 			continue
 		}
+		if len(touched) == 0 || !slices.ContainsFunc(u.Deps, func(d string) bool { return changed[d] }) {
+			continue
+		}
+
 		s, err := old.Shard(u.ID)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue

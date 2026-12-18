@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"fmt"
 
-	"github.com/egladman/magus/libs/apiversion"
 	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/reagent/object"
 )
 
 // Event is one fact about a workspace, addressed to a program: the record an editor
@@ -44,7 +44,7 @@ type Event struct {
 // when a field is renamed or removed or changes meaning. A new [EventType] or optional
 // body field is additive and does not bump it: a subscriber must ignore types and fields
 // it does not recognize.
-const APIVersion apiversion.APIVersion = "safetyscissors.journal-stream/v1alpha1"
+const APIVersion object.APIVersion = "safetyscissors.journal-stream/v1alpha1"
 
 // EventType names the class of fact an event carries. A subscriber switches on it and
 // skips a value it does not recognize.
@@ -90,9 +90,12 @@ type Run struct {
 	Trigger string `json:"trigger,omitempty"`
 	// MagusVersion is the binary that produced the run. Set on the started phase.
 	MagusVersion string `json:"magus_version,omitempty"`
-	// Status is the overall outcome, "pass" or "fail". Set on the finished phase. There is
-	// no duration: a subscriber subtracts the started event's Ts.
+	// Status is the overall outcome, "pass", "fail" or "cancelled". Set on the finished
+	// phase. There is no duration: a subscriber subtracts the started event's Ts.
 	Status string `json:"status,omitempty"`
+	// Signal names the signal that stopped a cancelled run, such as "SIGTERM". Set on the
+	// finished phase, and only when Status is "cancelled".
+	Signal string `json:"signal,omitempty"`
 }
 
 // EventType reports [RunStarted] or [RunFinished] from Phase. An unset or unrecognized
@@ -147,11 +150,11 @@ func (Output) EventType() EventType { return TargetOutput }
 // streamHead is the envelope half of a marshalled line, so [Event.MarshalJSON] can
 // splice the body beside it rather than hand-write JSON.
 type streamHead struct {
-	APIVersion apiversion.APIVersion `json:"api_version"`
-	Type       EventType             `json:"type"`
-	Ts         int64                 `json:"ts"`
-	Workspace  string                `json:"workspace"`
-	Inv        string                `json:"inv,omitempty"`
+	APIVersion object.APIVersion `json:"api_version"`
+	Type       EventType         `json:"type"`
+	Ts         int64             `json:"ts"`
+	Workspace  string            `json:"workspace"`
+	Inv        string            `json:"inv,omitempty"`
 }
 
 // MarshalJSON encodes the event as one flat JSON object: the envelope fields followed by

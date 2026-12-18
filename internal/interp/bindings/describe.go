@@ -6,7 +6,7 @@ import (
 
 	"github.com/egladman/magus/internal/hostmodules"
 	"github.com/egladman/magus/internal/interp/bindings/ffi"
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/interp/bindings/gen/decode"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
@@ -38,7 +38,7 @@ func buildDescribe(sess *buzz.Session, obs buzz.DirectObserver, withheld []strin
 			return vm.Null, err
 		}
 		report, err := std.MagusDescribeFile(ctx, ffi.StringSlice(args, 0), opts)
-		return bindgen.ObjectFileReport(report), err
+		return bridge.ObjectFileReport(report), err
 	})
 	// In-process rather than forked: the registry is this process's own, and
 	// hostmodules.Describe already returns the collection `describe module` prints.
@@ -48,7 +48,7 @@ func buildDescribe(sess *buzz.Session, obs buzz.DirectObserver, withheld []strin
 		if name != "" && len(out) == 0 {
 			return vm.Null, fmt.Errorf("magus.describe.module: unknown module %q", name)
 		}
-		return ffi.ObjectSlice(out, bindgen.ObjectModuleEntry), nil
+		return ffi.ObjectSlice(out, bridge.ObjectModuleEntry), nil
 	})
 	bind("spell", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
 		opts, err := describeOptions("spell", args, 1)
@@ -56,7 +56,7 @@ func buildDescribe(sess *buzz.Session, obs buzz.DirectObserver, withheld []strin
 			return vm.Null, err
 		}
 		out, err := std.MagusDescribeSpell(ctx, ffi.String(args, 0), opts)
-		return ffi.ObjectSlice(out, bindgen.ObjectSpell), err
+		return ffi.ObjectSlice(out, bridge.ObjectSpell), err
 	})
 	bind("charm", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
 		opts, err := describeOptions("charm", args, 1)
@@ -64,7 +64,7 @@ func buildDescribe(sess *buzz.Session, obs buzz.DirectObserver, withheld []strin
 			return vm.Null, err
 		}
 		out, err := std.MagusDescribeCharm(ctx, ffi.String(args, 0), opts)
-		return ffi.ObjectSlice(out, bindgen.ObjectCharmEntry), err
+		return ffi.ObjectSlice(out, bridge.ObjectCharmEntry), err
 	})
 	bind("target", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
 		opts, err := describeOptions("target", args, 0)
@@ -72,7 +72,7 @@ func buildDescribe(sess *buzz.Session, obs buzz.DirectObserver, withheld []strin
 			return vm.Null, err
 		}
 		out, err := std.MagusDescribeTarget(ctx, opts)
-		return ffi.ObjectSlice(out, bindgen.ObjectTargetEntry), err
+		return ffi.ObjectSlice(out, bridge.ObjectTargetEntry), err
 	})
 	bind("evaluatedTarget", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
 		opts, err := describeOptions("evaluatedTarget", args, 1)
@@ -81,12 +81,12 @@ func buildDescribe(sess *buzz.Session, obs buzz.DirectObserver, withheld []strin
 		}
 		out, err := std.MagusDescribeEvaluatedTarget(ctx, ffi.String(args, 0), opts)
 		return ffi.ObjectSlice(out, func(v types.EvaluatedTarget) vm.Value {
-			return bindgen.ObjectEvaluatedTarget(v, ffi.SessionEnums(ctx, sess, "magus"))
+			return bridge.ObjectEvaluatedTarget(v, ffi.SessionEnums(ctx, sess, "magus"))
 		}), err
 	})
 	bind("project", func(ctx context.Context, _ []vm.Value) (vm.Value, error) {
 		out, err := std.MagusDescribeProject(ctx)
-		return bindgen.ObjectProjectsOutput(out), err
+		return bridge.ObjectProjectsOutput(out), err
 	})
 	bind("evaluatedProject", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
 		opts, err := describeOptions("evaluatedProject", args, 1)
@@ -95,7 +95,7 @@ func buildDescribe(sess *buzz.Session, obs buzz.DirectObserver, withheld []strin
 		}
 		out, err := std.MagusDescribeEvaluatedProject(ctx, ffi.String(args, 0), opts)
 		return ffi.ObjectSlice(out, func(v types.EvaluatedProject) vm.Value {
-			return bindgen.ObjectEvaluatedProject(v, ffi.SessionEnums(ctx, sess, "magus"))
+			return bridge.ObjectEvaluatedProject(v, ffi.SessionEnums(ctx, sess, "magus"))
 		}), err
 	})
 	bind("graph", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
@@ -104,7 +104,7 @@ func buildDescribe(sess *buzz.Session, obs buzz.DirectObserver, withheld []strin
 			return vm.Null, err
 		}
 		out, err := std.MagusDescribeGraph(ctx, opts)
-		return bindgen.ObjectTargetGraphOutput(out), err
+		return bridge.ObjectTargetGraphOutput(out), err
 	})
 	bind("graphMarkdown", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
 		opts, err := describeOptions("graphMarkdown", args, 1)
@@ -120,11 +120,11 @@ func buildDescribe(sess *buzz.Session, obs buzz.DirectObserver, withheld []strin
 			return vm.Null, err
 		}
 		out, err := std.MagusDescribeWorkspace(ctx, opts)
-		return ffi.ObjectSlice(out, bindgen.ObjectWorkspaceEntry), err
+		return ffi.ObjectSlice(out, bridge.ObjectWorkspaceEntry), err
 	})
 	bind("tool", func(ctx context.Context, _ []vm.Value) (vm.Value, error) {
 		out, err := std.MagusDescribeTool(ctx)
-		return bindgen.ObjectToolReport(out), err
+		return bridge.ObjectToolReport(out), err
 	})
 	bind("rule", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
 		opts, err := describeOptions("rule", args, 1)
@@ -132,7 +132,7 @@ func buildDescribe(sess *buzz.Session, obs buzz.DirectObserver, withheld []strin
 			return vm.Null, err
 		}
 		out, err := std.MagusDescribeRule(ctx, ffi.String(args, 0), opts)
-		return ffi.ObjectSlice(out, func(v types.RuleDoc) vm.Value { return bindgen.ObjectRuleDoc(v, ffi.SessionEnums(ctx, sess, "magus")) }), err
+		return ffi.ObjectSlice(out, func(v types.RuleDoc) vm.Value { return bridge.ObjectRuleDoc(v, ffi.SessionEnums(ctx, sess, "magus")) }), err
 	})
 	bind("harness", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
 		opts, err := describeOptions("harness", args, 1)
@@ -141,7 +141,7 @@ func buildDescribe(sess *buzz.Session, obs buzz.DirectObserver, withheld []strin
 		}
 		out, err := std.MagusDescribeHarness(ctx, ffi.String(args, 0), opts)
 		return ffi.ObjectSlice(out, func(v types.HarnessInstallation) vm.Value {
-			return bindgen.ObjectHarnessInstallation(v, ffi.SessionEnums(ctx, sess, "magus"))
+			return bridge.ObjectHarnessInstallation(v, ffi.SessionEnums(ctx, sess, "magus"))
 		}), err
 	})
 	bind("mcpTool", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
@@ -150,7 +150,7 @@ func buildDescribe(sess *buzz.Session, obs buzz.DirectObserver, withheld []strin
 			return vm.Null, err
 		}
 		out, err := std.MagusDescribeMCPTool(ctx, ffi.String(args, 0), opts)
-		return ffi.ObjectSlice(out, bindgen.ObjectMCPTool), err
+		return ffi.ObjectSlice(out, bridge.ObjectMCPTool), err
 	})
 	return d
 }

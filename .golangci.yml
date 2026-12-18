@@ -1,5 +1,5 @@
 # This repository's golangci-lint config, composed over the go spell's default
-# (spells/golang/golangci.yml) by compose in spells/golang/golangci.buzz. It holds only
+# (libs/spell/golang/golangci.yml) by compose in libs/spell/golang/golangci.buzz. It holds only
 # what is this repository's own: its in-repo linters and their policy, depguard, the
 # musttag funnels, and the path exclusions. A linter or reason both need lives there.
 
@@ -80,10 +80,11 @@ linters:
             - "${base-path}/types/release/*.go"
             - "!$test"
           allow:
-            - github.com/egladman/magus/spells$
+            - github.com/egladman/magus/libs/spell$
             - github.com/egladman/magus/libs/diagnostics$
+            - github.com/egladman/magus/libs/text/identifier$
             # The version header every record leads with; a leaf library itself.
-            - github.com/egladman/magus/libs/apiversion$
+            - github.com/egladman/magus/libs/reagent/object$
             # The claim and memory types a target's sizing and the broker share.
             - github.com/egladman/magus/libs/safetyscissors/budget$
             # The rule decision an agent context's shadow tally and a rule record count by.
@@ -112,7 +113,7 @@ linters:
             - pkg: os/user$
               desc: types is the near-leaf domain package and may not reach the world
             - pkg: github.com/egladman/magus/
-              desc: types may depend on spells, libs/diagnostics, libs/apiversion, libs/safetyscissors/budget, verdict, tier and job, libs/codec/json and its own domain packages, nothing else in magus
+              desc: types may depend on spells, libs/text/identifier, libs/diagnostics, libs/reagent/object, libs/safetyscissors/budget, verdict, tier and job, libs/codec/json and its own domain packages, nothing else in magus
 
         # libs/conventions, libs/proofread and libs/testpairing are magus-repo policy, never shipped.
         root-imports-no-repo-policy:
@@ -609,11 +610,8 @@ linters:
               reason: the OCI registry a spell pulls from
             - file: cmd/magus/self_update.go
               reason: downloads magus's own release artifacts from GitHub Releases; distribution, not provider I/O
-            # internal/queue/provider/host.go implements mergequeue\request, the Go
-            # binding a provider spell's Buzz calls to reach a host - the same shape as
-            # std/http.go, not an exception to the rule the rule is checking.
-            - file: internal/queue/provider/host.go
-              reason: the Go binding behind the mergequeue Buzz host module, the queue provider script's own primitive
+            - file: internal/queue/transport/http.go
+              reason: implements the HTTP transport for the queue provider's generated request binding
             # The next two are genuine exceptions, not the intended pattern, kept here
             # with the plan (inflight-view-2026-09-27.md sec 3) named rather than moved
             # silently: report them, do not pretend they are clean.
@@ -805,7 +803,7 @@ linters:
         linters: [testpairing]
       - path: ^cmd/magus/bootstrap_exec_unix\.go$
         linters: [testpairing]
-      - path: ^internal/audit/inode_unix\.go$
+      - path: ^internal/file/snapshot/inode_unix\.go$
         linters: [testpairing]
       - path: ^internal/file/identity_unix\.go$
         linters: [testpairing]

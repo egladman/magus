@@ -1,6 +1,6 @@
 ---
 title: podman spell
-generated_from: spells/podman/spell.buzz
+generated_from: libs/spell/podman/spell.buzz
 description: "Podman spell: image build, push, manifest assembly, and run for the podman runtime."
 tags: [podman, spell, container, image, oci, buildah, tools]
 ---
@@ -9,7 +9,7 @@ tags: [podman, spell, container, image, oci, buildah, tools]
 
 The `podman` spell forks the `podman` CLI. It is separate from `docker` rather than a bin substitution because podman has no `buildx`: multi-platform images are `podman build --platform` plus `podman manifest`, so the two runtimes need different ops rather than the same ops with a different binary.
 
-**Runtime name:** `podman` (source `spells/podman/`)
+**Runtime name:** `podman` (source `libs/spell/podman/`)
 
 **Version probe (podman):** `podman --version`
 

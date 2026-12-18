@@ -94,7 +94,7 @@ to the root magusfile. If your workspace already has one, edit that declaration.
 ```buzz
 import "magus";
 import "magus/agent";
-import "spells/harness/claude-code" as claudecode;
+import "spells/claude-code/harness" as claudecode;
 
 enum ModelTier { routine, bounded, design, frontier }
 

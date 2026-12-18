@@ -5,20 +5,8 @@ import (
 	"strings"
 )
 
-// SpellModulePath is the import path of the canonical spell-authored value-types
-// module: the shapes a spell op WRITES (Target, Command, Service, Charm, PatchOp),
-// as opposed to the shapes a host method RETURNS (ExecResult, Tag, Projects, ...),
-// which now ship with the host module that returns them (see host_types.go and
-// internal/interp/bindings/modules.go). A spell does `import "magus/spell";` to
-// bring Target into scope so its mgs_listTargets can be typed as a map of
-// fun(Target) Command handlers, and its provider ops as fun(Target, Req) Resp. The runtime registers the
-// module as embedded source (see the buzz bindings' registerMagusModules), and so
-// does the session that loads the built-ins.
-//
-// "magus/spell" does not collide with the "magus/spell/<name>" path each built-in
-// spell handle is reachable under (spells.ModulePrefix): those are different exact
-// map keys in the session's native-module/declaration tables, and a bare "magus/spell"
-// import reads naturally as "the types a spell is built from".
+// SpellModulePath names the Buzz types shared by spell authors. Built-in handles
+// use the distinct magus/spell/<name> keys in the same session.
 const SpellModulePath = "magus/spell"
 
 // pathSource is the generated lexical filesystem-reference type used by spell
@@ -28,18 +16,11 @@ const SpellModulePath = "magus/spell"
 //go:embed gen/types/path.buzz
 var pathSource string
 
-// manifestSource is the generated mirror of spells.Manifest: the file a project's
-// dependencies are declared in, plus the lockfiles its ecosystem resolves them into.
-// It belongs in magus/spell for the same reason Path does (mgs_listManifests is
-// authored before any host module is invoked). It must FOLLOW installSource in the
-// bundle (Manifest.installs is {str: Install}), which follows commandSource.
+// Manifest.installs references Install, so Install must precede Manifest.
 //
 //go:embed gen/types/manifest.buzz
 var manifestSource string
 
-// installSource is the generated mirror of spells.Install: how one lockfile's
-// dependencies are materialized.
-//
 //go:embed gen/types/install.buzz
 var installSource string
 
@@ -50,13 +31,8 @@ var installSource string
 //go:embed gen/types/target.buzz
 var targetModuleSource string
 
-// patchOpSource / charmTypeSource / commandSource are the generated Buzz `object`
-// mirrors of spells.PatchOp, spells.Charm, and types.Run: the {cmd, args, charms}
-// command a command target's handler hands to its cb callback, down to the RFC 6902
-// ops. Unlike the other object mirrors they are inlined into self-contained
-// built-ins (every command spell references Run), so they ship in the magus/spell
-// bundle (see builtinModuleSources). Order matters in that bundle: PatchOp precedes
-// Charm (Charm.ops is [PatchOp]) precedes Run (Run.charms is {str: Charm}).
+// Self-contained commands inline these declarations. Declare PatchOp before Charm
+// and Charm before Run so each field type is available when Buzz parses it.
 //
 //go:embed gen/types/patchop.buzz
 var patchOpSource string
@@ -64,9 +40,7 @@ var patchOpSource string
 //go:embed gen/types/charm.buzz
 var charmTypeSource string
 
-// hintSource is the generated mirror of spells.Hint: one {match, then} failure
-// classification a command op declares. It must PRECEDE commandSource in the bundle
-// (Command.hints is [Hint]), and it references nothing itself.
+// Hint must precede Command in the bundle.
 //
 //go:embed gen/types/hint.buzz
 var hintSource string
@@ -74,34 +48,20 @@ var hintSource string
 //go:embed gen/types/command.buzz
 var commandSource string
 
-// secretSource is the generated mirror of spells.Secret: what a provider spell's
-// resolve_secret op returns. It references nothing, so it has no ordering constraint in
-// the bundle.
-//
 //go:embed gen/types/secret.buzz
 var secretSource string
 
-// versionKeySource is the generated mirror of spells.VersionKey (what a probed tool
-// contributes to the cache key), together with the VersionComponent enum its upTo
-// field is typed as. It ships in the magus/spell bundle so a spell can declare
-// mgs_getVersionKey, and it carries its own enum, so it has no ordering constraint
-// against the others.
+// VersionKey carries its own VersionComponent enum.
 //
 //go:embed gen/types/versionkey.buzz
 var versionKeySource string
 
-// versionBoundsSource is the generated mirror of spells.VersionBounds: the window of
-// versions a probed tool is allowed to report, as an inclusive min and an exclusive
-// below. It ships in the magus/spell bundle so a spell can declare what its ops need,
-// and it references nothing, so it has no ordering constraint against the others.
+// Tool bounds include the minimum and exclude the maximum.
 //
 //go:embed gen/types/versionbounds.buzz
 var versionBoundsSource string
 
-// toolSource is the generated mirror of spells.Tool: everything a spell declares about
-// one binary it drives. It must FOLLOW versionKeySource and versionBoundsSource in the
-// bundle (Tool.key is a VersionKey and Tool.supported is a VersionBounds), and Command
-// is already declared ahead of all three.
+// Tool depends on VersionKey and VersionBounds.
 //
 //go:embed gen/types/tool.buzz
 var toolSource string
@@ -136,10 +96,7 @@ var quoteSource string
 //go:embed gen/types/commentsyntax.buzz
 var commentSyntaxSource string
 
-// stubSyntaxSource and syntaxSource are the generated mirrors of
-// spells.StubSyntax and spells.Syntax. Syntax carries a CommentSyntax and a
-// StubSyntax and Language carries a Syntax, so the bundle orders them
-// CommentSyntax, StubSyntax, Syntax, Language.
+// StubSyntax and CommentSyntax precede Syntax, which precedes Language.
 //
 //go:generate go run ../../cmd/magus-utils types -type StubSyntax -out gen/types/stubsyntax.buzz
 //go:embed gen/types/stubsyntax.buzz
@@ -168,18 +125,12 @@ var syntaxSource string
 //go:embed gen/types/language.buzz
 var languageSource string
 
-// serviceSource is the generated Buzz `object Service` mirror of spells.Service: the
-// {command, readiness, stop} a service op returns, each field a Command (command is the
-// process; readiness/stop are optional). It ships in the magus/spell bundle so a spell
-// can author a service op; it must follow commandSource there (Service's fields are
-// typed Command).
+// Service uses Command for startup, readiness and shutdown.
 //
 //go:embed gen/types/service.buzz
 var serviceSource string
 
-// symbolIndexerSource is the generated Buzz `object SymbolIndexer` mirror of
-// spells.SymbolIndexer: the {format, command} a spell's mgs_getSymbolIndexer returns.
-// It must follow commandSource in the bundle (its command field is typed Command).
+// SymbolIndexer.command requires Command to be declared first.
 //
 //go:embed gen/types/symbolindexer.buzz
 var symbolIndexerSource string
@@ -190,17 +141,10 @@ var symbolIndexerSource string
 //go:embed gen/types/coverage.buzz
 var coverageSource string
 
-// projectSource is the generated Buzz `object Project` mirror of spells.Project: one
-// project a workspace-provider spell's list_projects contract returns. It ships in
-// the magus/spell bundle beside the other shapes a spell AUTHORS; it references no
-// other mirror, so its position in that bundle is free.
-//
 //go:embed gen/types/project.buzz
 var projectSource string
 
-// releaseCycleSource and lifecycleSource are the generated mirrors of spells.ReleaseCycle
-// and spells.Lifecycle: what a lifecycle provider's list_lifecycles contract returns.
-// ReleaseCycle must precede Lifecycle in the bundle (Lifecycle.cycles is [ReleaseCycle]).
+// ReleaseCycle precedes Lifecycle because Lifecycle.cycles contains ReleaseCycle values.
 //
 //go:embed gen/types/releasecycle.buzz
 var releaseCycleSource string

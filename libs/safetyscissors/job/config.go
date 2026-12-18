@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egladman/magus/libs/apiversion"
+	"github.com/egladman/magus/libs/reagent/object"
 )
 
 // Config is what [Open] opens a Store from. Dir is required; each seam an [Option] left
@@ -41,7 +41,7 @@ type storeConfig struct {
 	clock    func() time.Time
 	declared func(ctx context.Context, path, decl string, body []byte) string
 	head     func(context.Context) string
-	version  apiversion.APIVersion
+	version  object.APIVersion
 	migrate  Migrate
 	creds    wireEnum[CredentialKind]
 	wrapErr  func(error) error
@@ -176,7 +176,7 @@ func WithHead(head func(context.Context) string) Option {
 // and how a file at another is converted to it. Without it the store writes
 // [APIVersion] and refuses a file at any other. A version that does not parse or a nil
 // migrate is an *[OptionError].
-func WithMigrations(version apiversion.APIVersion, migrate Migrate) Option {
+func WithMigrations(version object.APIVersion, migrate Migrate) Option {
 	return func(c *Config) {
 		if !version.Valid() {
 			c.fail("WithMigrations", fmt.Sprintf("api version %q is not group/vN[alphaN|betaN]", version))

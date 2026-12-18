@@ -19,7 +19,7 @@ import (
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/broker"
 	"github.com/egladman/magus/internal/config"
-	configgen "github.com/egladman/magus/internal/config/gen"
+	"github.com/egladman/magus/internal/config/gen/env"
 	"github.com/egladman/magus/internal/file/watch"
 	activityhandler "github.com/egladman/magus/internal/handler/activity"
 	"github.com/egladman/magus/internal/interactive"
@@ -101,7 +101,7 @@ func LoadWorkspaceConfig(root string) (config.Config, error) {
 			return config.Config{}, err
 		}
 	}
-	if err := configgen.ApplyEnv(&cfg, os.Getenv); err != nil {
+	if err := env.ApplyEnv(&cfg, os.Getenv); err != nil {
 		return config.Config{}, fmt.Errorf("invalid configuration from the environment: %w", err)
 	}
 	return cfg, nil

@@ -16,6 +16,8 @@ import (
 type callText struct {
 	code string
 	rule resultRule
+	// pair evaluates the call once and exposes value and error without throwing.
+	pair string
 }
 
 // maxInt is the widest integer a Buzz value holds: 48 bits, signed.
@@ -332,11 +334,11 @@ func (f *fn) binary(x *ast.BinaryExpr) (string, error) {
 			}
 		}
 	}
-	l, err := f.operand(x.X)
+	l, err := f.operand(x.X, x.Op, false)
 	if err != nil {
 		return "", err
 	}
-	r, err := f.operand(x.Y)
+	r, err := f.operand(x.Y, x.Op, true)
 	if err != nil {
 		return "", err
 	}
@@ -350,17 +352,60 @@ func (f *fn) binary(x *ast.BinaryExpr) (string, error) {
 	return l + " " + op + " " + r, nil
 }
 
-func (f *fn) operand(e ast.Expr) (string, error) {
+// Buzz's binary operators associate left. Keep explicit Go parentheses and
+// group the right operand at equal precedence, even for floating-point sums.
+func (f *fn) operand(e ast.Expr, parent token.Token, right bool) (string, error) {
 	s, err := f.expr(e)
 	if err != nil {
 		return "", err
 	}
-	if _, ok := ast.Unparen(e).(*ast.BinaryExpr); ok {
-		if _, already := e.(*ast.ParenExpr); !already {
+	if inner, ok := f.precedence(e); ok {
+		outer := buzzPrecedence(parent)
+		mixed := parent == token.LOR && inner == buzzPrecedence(token.LAND)
+		if inner < outer || (inner == outer && right) || mixed {
 			return "(" + s + ")", nil
 		}
 	}
 	return s, nil
+}
+
+// precedence reports the Buzz precedence of an expression that lowers to a
+// binary operation.
+func (f *fn) precedence(e ast.Expr) (int, bool) {
+	switch x := e.(type) {
+	case *ast.BinaryExpr:
+		return buzzPrecedence(x.Op), true
+	case *ast.UnaryExpr:
+		if _, ok := f.negatedComparison(x); ok {
+			return buzzPrecedence(token.EQL), true
+		}
+	}
+	return 0, false
+}
+
+// negatedComparison finds the == or != that a ! reads as its opposite. The
+// kinds binary lowers to a helper call keep their ! in front.
+func (f *fn) negatedComparison(x *ast.UnaryExpr) (*ast.BinaryExpr, bool) {
+	if x.Op != token.NOT {
+		return nil, false
+	}
+	b, ok := ast.Unparen(x.X).(*ast.BinaryExpr)
+	if !ok || (b.Op != token.EQL && b.Op != token.NEQ) {
+		return nil, false
+	}
+	for _, side := range []ast.Expr{b.X, b.Y} {
+		switch f.exprType(side).Underlying().(type) {
+		case *types.Struct, *types.Slice, *types.Map, *types.Signature, *types.Array:
+			return nil, false
+		}
+	}
+	return b, true
+}
+
+// nonEmptyConst reports a string constant other than "".
+func (f *fn) nonEmptyConst(e ast.Expr) bool {
+	tv := f.info.Types[e]
+	return tv.Value != nil && tv.Value.Kind() == constant.String && constant.StringVal(tv.Value) != ""
 }
 
 func (f *fn) unary(x *ast.UnaryExpr) (string, error) {
@@ -377,7 +422,22 @@ func (f *fn) unary(x *ast.UnaryExpr) (string, error) {
 	case token.ARROW:
 		return f.receiveValue(x)
 	}
-	v, err := f.operand(x.X)
+	if b, ok := f.negatedComparison(x); ok {
+		l, err := f.operand(b.X, b.Op, false)
+		if err != nil {
+			return "", err
+		}
+		r, err := f.operand(b.Y, b.Op, true)
+		if err != nil {
+			return "", err
+		}
+		op := "=="
+		if b.Op == token.EQL {
+			op = "!="
+		}
+		return l + " " + op + " " + r, nil
+	}
+	v, err := f.operand(x.X, token.ILLEGAL, true)
 	if err != nil {
 		return "", err
 	}
@@ -407,6 +467,9 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) (string, error) {
 		named, ok := types.Unalias(t).(*types.Named)
 		if !ok {
 			return f.anonStructLit(x)
+		}
+		if GoName(named.Obj()) == "net/http.Client" {
+			return f.httpClientLiteral(x)
 		}
 		fields, err := objectFields(named, f.typeOptions())
 		if err != nil {
@@ -610,7 +673,7 @@ func (f *fn) funcLit(x *ast.FuncLit) (string, error) {
 	if sig.Variadic() {
 		return f.variadicLit(x)
 	}
-	inner := &fn{u: f.u, info: f.info, recv: f.recv, ptrRecv: f.ptrRecv, nonNull: f.nonNull, assigned: f.assigned, fresh: f.fresh, depth: f.depth + 1, tmp: f.tmp}
+	inner := &fn{u: f.u, info: f.info, recv: f.recv, ptrRecv: f.ptrRecv, nonNull: f.nonNull, assigned: f.assigned, fresh: f.fresh, depth: f.depth + 1, taken: f.taken}
 	res, err := lowerResults(sig.Results(), f.typeOptions())
 	if err != nil {
 		return "", err
@@ -638,11 +701,10 @@ func (f *fn) funcLit(x *ast.FuncLit) (string, error) {
 			return f.namedResultsLit(x)
 		}
 	}
-	inner.scan(x.Body)
+	inner.scan(x)
 	if err := inner.stmts(x.Body.List); err != nil {
 		return "", err
 	}
-	f.tmp = inner.tmp
 	return fmt.Sprintf("fun (%s) > %s%s {\n%s%s}", strings.Join(params, ", "), res.Type, res.raises(), inner.b.String(), strings.Repeat("    ", f.depth)), nil
 }
 

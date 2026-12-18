@@ -11,7 +11,7 @@ import (
 	"github.com/egladman/magus/internal/observability"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 // builtinCtxKey marks a resolve running under the embedded built-in loader, so the
@@ -53,7 +53,7 @@ type Resolved struct {
 	TargetDocs map[string]string
 	// SlotPolicy locates the fun mgs_getSlotPolicy returned; nil when the spell exports
 	// no mgs_getSlotPolicy. A fun outlives no session, so Contract.SlotPolicy stays nil.
-	SlotPolicy *spells.SlotPolicySource
+	SlotPolicy *spell.SlotPolicySource
 }
 
 // Resolve calls each mgs_ function src's module exports once and decodes the answer
@@ -151,10 +151,10 @@ func (r Resolved) callHandlers(ctx context.Context, sess *buzz.Session, handlers
 // CheckCommand decodes a Buzz Command value held by a caller that has no session to
 // resolve (the playground's dry run) with the strictness and the checks a spell op
 // gets, so the sandbox and the engine agree on what a command is.
-func CheckCommand(v vm.Value) (spells.Command, error) {
+func CheckCommand(v vm.Value) (spell.Command, error) {
 	c, err := decode.DecodeCommand(v)
 	if err != nil {
-		return spells.Command{}, err
+		return spell.Command{}, err
 	}
 	return c, validateCommand("", "", c)
 }

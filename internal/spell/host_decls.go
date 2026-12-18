@@ -26,7 +26,6 @@ import (
 // only object mirrors, for six of the twenty-three modules) so a new method or a
 // changed signature cannot drift from what the checker enforces.
 
-//go:generate go run ../../cmd/magus-utils moduledecls -outdir gen/decls
 //go:embed gen/decls gen/types
 var hostDeclsFS embed.FS
 

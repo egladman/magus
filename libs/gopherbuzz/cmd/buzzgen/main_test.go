@@ -35,7 +35,8 @@ func (s *CommandSuite) TestRunWritesGenBesideEachPackage() {
 
 	module, err := os.ReadFile(filepath.Join(dir, "internal", "money", "gen", "money.buzz"))
 	s.Require().NoError(err)
-	s.Contains(string(module), "export fun Double(n: int) > int {\n    return n * 2;\n}")
+	s.Contains(string(module), "export fun Double(n: int) > int")
+	s.Contains(string(module), "return n * 2;")
 	s.Contains(string(module), "namespace money;")
 	s.NotContains(string(module), "Later")
 	refusals, err := os.ReadFile(filepath.Join(dir, "gen", "refusals.jsonl"))

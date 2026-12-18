@@ -20,7 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/buildinfo"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/contract"
@@ -883,7 +883,7 @@ func (s *HookCwdSuite) handedBy() {
 // run judges input as the host's pre-tool hook does.
 func (s *HookCwdSuite) run(input string) {
 	fset := flag.NewFlagSet("shell", flag.ContinueOnError)
-	sf := flaggen.BindShell(fset)
+	sf := flags.BindShell(fset)
 	s.Require().NoError(fset.Parse(nil))
 	call := HookCall{Flags: *sf, Argv: []string{"shell"}}
 	var out bytes.Buffer

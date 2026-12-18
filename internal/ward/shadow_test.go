@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func spell(t *testing.T, root, rel string) {
+func writeSpell(t *testing.T, root, rel string) {
 	t.Helper()
 	dir := filepath.Join(root, filepath.FromSlash(rel))
 	require.NoError(t, os.MkdirAll(dir, 0o755))
@@ -20,8 +20,8 @@ func spell(t *testing.T, root, rel string) {
 func TestSpellShadowsWard(t *testing.T) {
 	t.Run("unacknowledged shadow yields a coded MGS1002 diagnostic", func(t *testing.T) {
 		root := t.TempDir()
-		spell(t, root, "spells/hello")
-		spell(t, root, "web/spells/hello")
+		writeSpell(t, root, "spells/hello")
+		writeSpell(t, root, "web/spells/hello")
 		diags, err := SpellShadows(root, nil)
 		require.NoError(t, err)
 		require.Len(t, diags, 1)
@@ -32,8 +32,8 @@ func TestSpellShadowsWard(t *testing.T) {
 
 	t.Run("acknowledged shadow is silent", func(t *testing.T) {
 		root := t.TempDir()
-		spell(t, root, "spells/hello")
-		spell(t, root, "web/spells/hello")
+		writeSpell(t, root, "spells/hello")
+		writeSpell(t, root, "web/spells/hello")
 		diags, err := SpellShadows(root, func(imp string) bool { return imp == "spells/hello" })
 		require.NoError(t, err)
 		assert.Empty(t, diags)
@@ -41,8 +41,8 @@ func TestSpellShadowsWard(t *testing.T) {
 
 	t.Run("no shadow, no diagnostic", func(t *testing.T) {
 		root := t.TempDir()
-		spell(t, root, "spells/hello")
-		spell(t, root, "web/spells/world")
+		writeSpell(t, root, "spells/hello")
+		writeSpell(t, root, "web/spells/world")
 		diags, err := SpellShadows(root, nil)
 		require.NoError(t, err)
 		assert.Empty(t, diags)

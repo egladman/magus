@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/opencontainers/go-digest"
@@ -14,8 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/egladman/magus/internal/spell"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -24,7 +23,7 @@ import (
 func TestListShipped(t *testing.T) {
 	var dirs []string
 	require.NoError(t, fs.WalkDir(spells.Shipped(), ".", func(p string, _ fs.DirEntry, err error) error {
-		if dir, ok := strings.CutSuffix(p, "/spell.buzz"); ok && err == nil {
+		if dir, ok := spells.EntryDir(p); ok && err == nil {
 			dirs = append(dirs, dir)
 		}
 		return err
@@ -48,8 +47,8 @@ func TestListShipped(t *testing.T) {
 	}
 	assert.ElementsMatch(t, dirs, listed, "every shipped spell, once")
 	assert.True(t, slices.IsSorted(names), "sorted by name: %v", names)
-	assert.Subset(t, names, []string{"go", "endoflife-date", "harness/claude-code", "harness/codex", "harness/cursor",
-		"harness/opencode", "aws/s3-cache", "github/actions", "github/review", "gitlab/ci"})
+	assert.Subset(t, names, []string{"go", "endoflife-date", "claude-code/harness", "codex/harness", "cursor/harness",
+		"opencode/harness", "aws/s3/cache", "github/actions", "github/queue", "github/review", "gitlab/ci"})
 	assert.NotContains(t, names, "golang")
 }
 
@@ -90,7 +89,7 @@ func TestEjectShippedMatchesBuildShipped(t *testing.T) {
 func TestABuildOfAShippedCheckoutMatchesBuildShipped(t *testing.T) {
 	r := testkit.NewRepository(t, map[string]string{"magus.yaml": ""})
 	dir := r.Path("spells", "golang")
-	require.NoError(t, os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "..", "spells", "golang"))))
+	require.NoError(t, os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "..", "libs", "spell", "golang"))))
 	r.Git("remote", "add", "origin", "https://github.com/egladman/magus.git")
 	r.Commit("the go spell", nil)
 

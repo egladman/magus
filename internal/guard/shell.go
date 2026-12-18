@@ -15,17 +15,17 @@ import (
 	"strings"
 	"sync"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/config"
-	configgen "github.com/egladman/magus/internal/config/gen"
+	"github.com/egladman/magus/internal/config/gen/env"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/clikit/command"
 	codecjson "github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/spells"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"mvdan.cc/sh/v3/syntax"
 )
@@ -258,10 +258,10 @@ type runStage struct {
 // never reads its value as a project.
 var runStageFlags = sync.OnceValue(func() map[string]*flag.FlagSet {
 	run := flag.NewFlagSet("run", flag.ContinueOnError)
-	flaggen.BindRun(run)
-	run.String(flaggen.FlagRunSkip, "", "")
+	flags.BindRun(run)
+	run.String(flags.FlagRunSkip, "", "")
 	affected := flag.NewFlagSet("affected", flag.ContinueOnError)
-	flaggen.BindAffected(affected)
+	flags.BindAffected(affected)
 	return map[string]*flag.FlagSet{"run": run, "affected": affected}
 })
 
@@ -417,7 +417,7 @@ func (ch *runChain) breakWith(why string) {
 // pipeStdioFlags change what a stage reads from stdin or writes to stdout, or stop it
 // taking the project locks a pipe orders stages by.
 var pipeStdioFlags = []string{
-	flaggen.FlagRunStdin, flaggen.FlagRunStep, flaggen.FlagRunDetach, flaggen.FlagRunGraph,
+	flags.FlagRunStdin, flags.FlagRunStep, flags.FlagRunDetach, flags.FlagRunGraph,
 	"plan", "impact", "explain", "bisect", "dry-run", "h", "help",
 }
 
@@ -685,14 +685,17 @@ func authoringInvocation(call hint.Invocation, dynamic bool) bool {
 		case "job":
 			return len(words) > 1 && (words[1] != "exec" || !slices.Contains(words, "--"))
 		case "session":
-			return len(words) > 1 && words[1] == "checkpoint"
+			return len(words) > 1 && (words[1] == "checkpoint" || words[1] == "dispose")
+		case "graph":
+			// It writes only magus's own index, and a stale-index refusal names it as the fix.
+			return len(words) > 1 && words[1] == "build"
 		}
 	}
 	return false
 }
 
 func namesRename(args []string) bool {
-	return magusFlag(args, flaggen.FlagRefsRename)
+	return magusFlag(args, flags.FlagRefsRename)
 }
 
 // buzzGradedWriterRe finds the fs members std/fs.go asks the edit judge about.
@@ -1379,7 +1382,7 @@ func trimmableMagus(cmds []hint.Invocation) bool {
 		if magusInvokes(one, "query", "output") {
 			continue
 		}
-		if magusInvokes(one, "refs") && magusFlag(c.Args, flaggen.FlagRefsText) {
+		if magusInvokes(one, "refs") && magusFlag(c.Args, flags.FlagRefsText) {
 			continue
 		}
 		if magusHelpRequest(c.Args) {
@@ -1503,10 +1506,15 @@ func rawToolMatch(deps Dependencies, c hint.Invocation) (toolMatch, bool) {
 				continue
 			}
 			for _, charms := range [][]string{nil, {"rw"}} {
-				program, args, ok, err := spell.RenderCommand(operation, charms)
-				if err != nil || !ok || program == "" || filepath.Base(program) != c.Name {
+				cmd, ok := spell.Command(operation)
+				if !ok {
 					continue
 				}
+				args, err := cmd.PreviewArgs(charms)
+				if err != nil || cmd.Bin == "" || filepath.Base(cmd.Bin) != c.Name {
+					continue
+				}
+				program := cmd.Bin
 				prefix := commandPrefix(program, args)
 				if len(prefix) > 0 && (len(have) < len(prefix) || !slices.Equal(have[:len(prefix)], prefix)) {
 					continue
@@ -1799,12 +1807,16 @@ func renderedSubcommands(deps Dependencies, program string) (paths [][]string, r
 	for _, spell := range deps.spells() {
 		for _, operation := range spell.Targets() {
 			for _, charms := range [][]string{nil, {"rw"}} {
-				bin, args, ok, err := spell.RenderCommand(operation, charms)
-				if err != nil || !ok || bin == "" || filepath.Base(bin) != program {
+				cmd, ok := spell.Command(operation)
+				if !ok {
+					continue
+				}
+				args, err := cmd.PreviewArgs(charms)
+				if err != nil || cmd.Bin == "" || filepath.Base(cmd.Bin) != program {
 					continue
 				}
 				rendered = true
-				if p := commandPrefix(bin, args); p != nil {
+				if p := commandPrefix(cmd.Bin, args); p != nil {
 					paths = append(paths, p)
 				}
 			}
@@ -2729,7 +2741,7 @@ func workspaceCacheDir(ctx context.Context, root string) string {
 	}
 	cfg, err := config.LoadWorkspaceOnly(root)
 	cfg, err = skipUnknownKeys(ctx, cfg, err)
-	if err != nil || configgen.ApplyEnv(&cfg, os.Getenv) != nil {
+	if err != nil || env.ApplyEnv(&cfg, os.Getenv) != nil {
 		return ""
 	}
 	return config.CacheDir(root, cfg)
@@ -2872,8 +2884,8 @@ func evaluateLine(ctx context.Context, deps Dependencies, held *heldAdvice, comm
 			return v
 		}
 	}
-	if tool, ok := unfedReader(command, d); ok {
-		if v, ok := held.ends(deps, ShellVerdict{Deny: filterWithoutInputDeny(tool), Rule: denyRule{Name: denyRuleFilterWithoutInput, Arg: tool}}); ok {
+	for _, reader := range readerVerdicts(cmds, parsed, command, d, deps.callDir) {
+		if v, ok := held.ends(deps, reader); ok {
 			return v
 		}
 	}

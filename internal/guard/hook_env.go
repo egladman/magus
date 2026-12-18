@@ -4,7 +4,7 @@ import (
 	"context"
 	"io"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/clikit/output"
@@ -56,7 +56,7 @@ type HookEnv struct {
 
 // HookCall is one invocation of the hook as the command line parsed it.
 type HookCall struct {
-	Flags    flaggen.ShellFlags
+	Flags    flags.ShellFlags
 	Output   output.Options
 	Operands []string
 	// Argv is the command line after the program name, which a checkout's ./magus is

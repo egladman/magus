@@ -30,6 +30,15 @@ func TestEval_capturesPrint(t *testing.T) {
 	assert.Equal(t, "hello\nworld\n", r.Output)
 }
 
+// The playground session and the editor's diagnostics both name Result with no import.
+func TestEval_namesResultWithNoImport(t *testing.T) {
+	const decl = `final r: Result::<int> = result\ok::<int>(2);`
+	r := Eval(context.Background(), decl+" return r.value!;")
+	require.True(t, r.OK, "eval failed: %+v", r.Diag)
+	assert.Equal(t, "2", r.Result)
+	assert.Empty(t, Diagnostics(context.Background(), decl))
+}
+
 func TestEval_errorPosition(t *testing.T) {
 	r := Eval(context.Background(), "return 1 +;")
 	require.False(t, r.OK, "expected a parse error")
@@ -427,7 +436,7 @@ func TestEvalAnnouncesUnrunTestBlocks(t *testing.T) {
 // had to sit in an external test package, since importing this package from `package
 // spells` closes a cycle: dry imports spells.
 func TestSpellExamplesParseAndRecord(t *testing.T) {
-	root := filepath.Join("..", "..", "spells", "examples")
+	root := filepath.Join("..", "..", "libs", "spell", "examples")
 	if _, err := os.Stat(root); os.IsNotExist(err) {
 		t.Skip("no spells/examples/ directory yet")
 	}

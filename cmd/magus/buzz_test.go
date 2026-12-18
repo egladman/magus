@@ -165,7 +165,7 @@ test "schema and tarball GETs retry transient responses and keep validation outs
 		},
 		{
 			name:     "lifecycle",
-			file:     "spells/endoflife-date/spell.buzz",
+			file:     "libs/spell/endoflife-date/spell.buzz",
 			embedded: true,
 			tests: `
 test "lifecycle GET retries transient responses and preserves unknown products" {

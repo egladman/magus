@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/check"
 )
@@ -323,7 +323,7 @@ func (a *assessment) hasTarget(project, target string) bool {
 	if slices.Contains(p.MagusfileTargets, target) {
 		return true
 	}
-	return slices.ContainsFunc(p.ResolvedSpells, func(s *spells.Spell) bool { return slices.Contains(s.Targets(), target) })
+	return slices.ContainsFunc(p.ResolvedSpells, func(s *spell.Spell) bool { return slices.Contains(s.Targets(), target) })
 }
 
 // step is one gate command before it is rendered.

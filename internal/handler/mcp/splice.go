@@ -15,7 +15,7 @@ import (
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	scissors "github.com/egladman/magus/libs/safetyscissors/sandbox"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 )
@@ -33,21 +33,21 @@ type spliceResponse struct {
 
 func (t *spliceTool) Name() string { return hint.ToolSplice.String() }
 
-func (t *spliceTool) Invoke(ctx context.Context, req spells.InvokeRequest) (spells.InvokeResponse, error) {
+func (t *spliceTool) Invoke(ctx context.Context, req spell.InvokeRequest) (spell.InvokeResponse, error) {
 	if t.workspace == nil || t.workspace.Root() == "" {
-		return spells.InvokeResponse{}, fmt.Errorf("splice: workspace is unavailable")
+		return spell.InvokeResponse{}, fmt.Errorf("splice: workspace is unavailable")
 	}
 	document, ok := req.Params["document"].(string)
 	if !ok {
-		return spells.InvokeResponse{}, fmt.Errorf("splice: required parameter \"document\" must be a string")
+		return spell.InvokeResponse{}, fmt.Errorf("splice: required parameter \"document\" must be a string")
 	}
 	apply, ok := req.Params["apply"].(bool)
 	if req.Params["apply"] != nil && !ok {
-		return spells.InvokeResponse{}, fmt.Errorf("splice: apply must be a boolean")
+		return spell.InvokeResponse{}, fmt.Errorf("splice: apply must be a boolean")
 	}
 	ctx, err := t.scopedContext(ctx)
 	if err != nil {
-		return spells.InvokeResponse{}, err
+		return spell.InvokeResponse{}, err
 	}
 	parsed := edit.ParseBlocks("MCP splice", []byte(document))
 	plan := types.Plan{Changes: parsed.Changes, Files: []types.EditedFile{}, Spans: []types.EditSpan{}, Refused: parsed.Refused}
@@ -59,21 +59,21 @@ func (t *spliceTool) Invoke(ctx context.Context, req spells.InvokeRequest) (spel
 	if len(plan.Refused) == 0 {
 		plan, err = std.SplicePlan(ctx, parsed.Changes)
 		if err != nil {
-			return spells.InvokeResponse{}, err
+			return spell.InvokeResponse{}, err
 		}
 	}
 	out := spliceResponse{Plan: plan}
 	if apply {
 		if err := ctx.Err(); err != nil {
-			return spells.InvokeResponse{}, err
+			return spell.InvokeResponse{}, err
 		}
 		applied, err := std.SpliceApply(ctx, plan)
 		if err != nil {
-			return spells.InvokeResponse{}, err
+			return spell.InvokeResponse{}, err
 		}
 		out.Applied = &applied
 	}
-	return spells.InvokeResponse{Data: out}, nil
+	return spell.InvokeResponse{Data: out}, nil
 }
 
 func (t *spliceTool) scopedContext(ctx context.Context) (context.Context, error) {
@@ -200,4 +200,4 @@ func intersectSpliceGrants(left, right []filesystem.Rule) []filesystem.Rule {
 	return out
 }
 
-var _ spells.Driver = (*spliceTool)(nil)
+var _ spell.Driver = (*spliceTool)(nil)

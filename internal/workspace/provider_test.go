@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -53,7 +53,7 @@ func addProvided(ctx context.Context, ws *types.Workspace, spellNames ...string)
 
 func TestAddProvidedProjectsNoProvidersIsNoOp(t *testing.T) {
 	ws := newWorkspace(t, nil)
-	withRunner(t, func(context.Context, string, string) ([]spells.ProvidedProject, error) {
+	withRunner(t, func(context.Context, string, string) ([]spell.ProvidedProject, error) {
 		t.Fatal("runner must not be called when no provider is wired")
 		return nil, nil
 	})
@@ -63,12 +63,12 @@ func TestAddProvidedProjectsNoProvidersIsNoOp(t *testing.T) {
 
 func TestAddProvidedProjectsCarriesProvenance(t *testing.T) {
 	ws := newWorkspace(t, []string{"libs/foo"})
-	withRunner(t, func(_ context.Context, spellName, root string) ([]spells.ProvidedProject, error) {
+	withRunner(t, func(_ context.Context, spellName, root string) ([]spell.ProvidedProject, error) {
 		assert.Equal(t, "nx", spellName)
 		assert.Equal(t, ws.Root, root)
 		// Sources and Outputs are PROJECT-relative, the anchor baseStep joins against
 		// the project path. A workspace-relative glob here would silently match nothing.
-		return []spells.ProvidedProject{{
+		return []spell.ProvidedProject{{
 			Path:      "libs/foo",
 			Name:      "@acme/foo",
 			DependsOn: []string{"libs/shared"},
@@ -98,8 +98,8 @@ func TestAddProvidedProjectsCarriesProvenance(t *testing.T) {
 
 func TestAddProvidedProjectsMagusfileWins(t *testing.T) {
 	ws := newWorkspace(t, []string{"libs/foo"}, "libs/foo")
-	withRunner(t, func(context.Context, string, string) ([]spells.ProvidedProject, error) {
-		return []spells.ProvidedProject{{Path: "libs/foo", Name: "from-provider"}}, nil
+	withRunner(t, func(context.Context, string, string) ([]spell.ProvidedProject, error) {
+		return []spell.ProvidedProject{{Path: "libs/foo", Name: "from-provider"}}, nil
 	})
 
 	require.NoError(t, addProvided(context.Background(), ws, "nx"))
@@ -112,8 +112,8 @@ func TestAddProvidedProjectsMagusfileWins(t *testing.T) {
 
 func TestAddProvidedProjectsFirstProviderOwnsThePath(t *testing.T) {
 	ws := newWorkspace(t, []string{"libs/foo"})
-	withRunner(t, func(_ context.Context, spellName, _ string) ([]spells.ProvidedProject, error) {
-		return []spells.ProvidedProject{{Path: "libs/foo", Name: spellName}}, nil
+	withRunner(t, func(_ context.Context, spellName, _ string) ([]spell.ProvidedProject, error) {
+		return []spell.ProvidedProject{{Path: "libs/foo", Name: spellName}}, nil
 	})
 
 	require.NoError(t, addProvided(context.Background(), ws, "nx", "cargo"))
@@ -130,8 +130,8 @@ func TestAddProvidedProjectsFirstProviderOwnsThePath(t *testing.T) {
 
 func TestAddProvidedProjectsOneProviderRepeatingAPath(t *testing.T) {
 	ws := newWorkspace(t, []string{"libs/foo"})
-	withRunner(t, func(context.Context, string, string) ([]spells.ProvidedProject, error) {
-		return []spells.ProvidedProject{
+	withRunner(t, func(context.Context, string, string) ([]spell.ProvidedProject, error) {
+		return []spell.ProvidedProject{
 			{Path: "libs/foo", Name: "first"},
 			{Path: "libs/foo", Name: "second"},
 		}, nil
@@ -164,8 +164,8 @@ func TestAddProvidedProjectsRejectsBadPaths(t *testing.T) {
 			require.NoError(t, os.WriteFile(filepath.Join(ws.Root, "libs", "foo", "file.txt"), []byte("x"), 0o644))
 			outside := t.TempDir()
 			require.NoError(t, os.Symlink(outside, filepath.Join(ws.Root, "libs", "escape")))
-			withRunner(t, func(context.Context, string, string) ([]spells.ProvidedProject, error) {
-				return []spells.ProvidedProject{{Path: "libs/foo"}, {Path: tc.path}}, nil
+			withRunner(t, func(context.Context, string, string) ([]spell.ProvidedProject, error) {
+				return []spell.ProvidedProject{{Path: "libs/foo"}, {Path: tc.path}}, nil
 			})
 
 			err := addProvided(context.Background(), ws, "nx")
@@ -187,8 +187,8 @@ func TestAddProvidedProjectsRejectsBadPaths(t *testing.T) {
 // a consumer classifying by code must not have to match on the message text.
 func TestAddProvidedProjectsRejectionIsATypedDiagnostic(t *testing.T) {
 	ws := newWorkspace(t, nil)
-	withRunner(t, func(context.Context, string, string) ([]spells.ProvidedProject, error) {
-		return []spells.ProvidedProject{{Path: "../outside"}}, nil
+	withRunner(t, func(context.Context, string, string) ([]spell.ProvidedProject, error) {
+		return []spell.ProvidedProject{{Path: "../outside"}}, nil
 	})
 
 	err := addProvided(context.Background(), ws, "nx")
@@ -201,7 +201,7 @@ func TestAddProvidedProjectsRejectionIsATypedDiagnostic(t *testing.T) {
 
 func TestAddProvidedProjectsPropagatesRunnerError(t *testing.T) {
 	ws := newWorkspace(t, nil)
-	withRunner(t, func(context.Context, string, string) ([]spells.ProvidedProject, error) {
+	withRunner(t, func(context.Context, string, string) ([]spell.ProvidedProject, error) {
 		return nil, assert.AnError
 	})
 
@@ -213,7 +213,7 @@ func TestAddProvidedProjectsPropagatesRunnerError(t *testing.T) {
 
 func TestAddProvidedProjectsEmptyResultIsNotFatal(t *testing.T) {
 	ws := newWorkspace(t, nil)
-	withRunner(t, func(context.Context, string, string) ([]spells.ProvidedProject, error) {
+	withRunner(t, func(context.Context, string, string) ([]spell.ProvidedProject, error) {
 		return nil, nil
 	})
 
@@ -234,11 +234,11 @@ func TestAddProvidedProjectsWithoutRunnerErrors(t *testing.T) {
 
 func TestAddProvidedProjectsOptionErrorNamesTheProvider(t *testing.T) {
 	ws := newWorkspace(t, []string{"libs/foo"})
-	withRunner(t, func(context.Context, string, string) ([]spells.ProvidedProject, error) {
+	withRunner(t, func(context.Context, string, string) ([]spell.ProvidedProject, error) {
 		// An absolute dependency path is rejected by WithDependsOn's own resolver, and
 		// an unregistered spell by WithRegisteredSpell's: the provider's answer walks
 		// the same validation a hand-authored project does.
-		return []spells.ProvidedProject{{Path: "libs/foo", DependsOn: []string{"/absolute"}}}, nil
+		return []spell.ProvidedProject{{Path: "libs/foo", DependsOn: []string{"/absolute"}}}, nil
 	})
 
 	err := addProvided(context.Background(), ws, "nx")

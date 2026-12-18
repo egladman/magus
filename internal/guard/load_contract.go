@@ -199,7 +199,7 @@ func skewRemedy(ctx context.Context, at location, lease, root string) (fix, why 
 	return f.say, f.why
 }
 
-// endsRow reports a lone `magus job exit <lease>` or `magus job wait <lease>`,
+// endsRow reports a lone `magus job exit <lease>` or `magus job reap <lease>`,
 // stdin redirects allowed. Neither reads the tree at the row's authority, so
 // its holder can end a row whose recorded contract the tree has moved past.
 func endsRow(command string, d Dialect, lease string) bool {
@@ -221,7 +221,7 @@ func endsRow(command string, d Dialect, lease string) bool {
 		return false
 	}
 	sub := magusSubcommandWords(words[1:])
-	return (hint.JobExit.MatchedBy(sub) || hint.JobWait.MatchedBy(sub)) && slices.Equal(sub[2:], []string{lease})
+	return (hint.JobExit.MatchedBy(sub) || hint.JobReap.MatchedBy(sub)) && slices.Equal(sub[2:], []string{lease})
 }
 
 // leadPath names the first of paths and how many more there are.

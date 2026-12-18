@@ -8,8 +8,8 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,7 +21,7 @@ func TestToolFloorIsTheReleaseThatAddedTheFlag(t *testing.T) {
 	assert.Equal(t, "4.5", toolFloors["hg"].min)
 	assert.Equal(t, "0.2.20230523", toolFloors["sl"].min)
 	for bin, floor := range toolFloors {
-		assert.True(t, spells.ValidBound(floor.min), bin)
+		assert.True(t, spell.ValidBound(floor.min), bin)
 		assert.NotEmpty(t, floor.flag, bin)
 		assert.NotEmpty(t, floor.probe, bin)
 	}

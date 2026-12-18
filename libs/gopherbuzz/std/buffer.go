@@ -9,33 +9,12 @@ import (
 	"strconv"
 	"strings"
 
-	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 )
 
-// bufferModule builds the "buffer" module matching Buzz's buffer reference:
-// https://buzz-lang.dev/0.5.0/reference/std/buffer.html
-//
-// Buffer is a mutable byte container. Each instance is modelled as a buzz map
-// whose methods close over a shared *bufferState — the same closure pattern used
-// for File in io.go.
-//
-// Two independent APIs share the object, matching upstream Buzz's Buffer:
-//
-//   - The string/byte API (write/read/at/toString/split/…) operates on a Go-heap
-//     growing slice (state.bytes).
-//   - The Zig/pointer API (writeZAt/readZAt/ptr) operates on a pinned FFI block at
-//     a stable machine address, so the address from ptr() can be handed to a C
-//     function declared via zdef that fills it as an out-parameter — the same
-//     pinned-memory provider that backs the ffi std module (vm/ffi_mem.go). The
-//     block is allocated lazily on first Zig/pointer use, sized to the buffer's
-//     capacity, and released by collect().
-//
-// upstream's writeZ/readZ use Zig type-name strings ("f64", "i64", "u32",
-// "u8", "*anyopaque", …); WriteScalar/ReadScalar already understand those
-// spellings, so identical source type-checks and runs on both runtimes.
-//
-// Zig-specific methods (writeNative, readNative, readNativeAll) are stubbed.
+// bufferModule builds the "buffer" module. The string API works on a Go slice,
+// and the Zig/pointer API works on a pinned FFI block whose address ptr() returns.
+// Zig type names such as "i64" and "*anyopaque" match upstream Buzz.
 func bufferModule() vm.Value {
 	m := mod()
 	bufInit := mod()
@@ -92,7 +71,7 @@ func (st *bufferState) ensurePinned() (uintptr, error) {
 	if size <= 0 {
 		return 0, fmt.Errorf("Buffer: the pointer/Zig API needs a capacity or some written bytes; use Buffer.init(capacity)")
 	}
-	addr, err := buzz.AllocFFI(size)
+	addr, err := vm.AllocFFI(size)
 	if err != nil {
 		return 0, err
 	}
@@ -104,7 +83,7 @@ func (st *bufferState) ensurePinned() (uintptr, error) {
 	// Unconditional: gated on `st.cap <= 0` it handed C zeros for a buffer built
 	// with Buffer.init(capacity) and then written.
 	if len(st.bytes) > 0 {
-		if err := buzz.WriteFFIBytes(addr, st.bytes); err != nil {
+		if err := vm.WriteFFIBytes(addr, st.bytes); err != nil {
 			return 0, err
 		}
 	}
@@ -351,12 +330,12 @@ func makeBufferValue(st *bufferState) vm.Value {
 	// double-free guard. It is a no-op for a purely in-memory (string-API) buffer.
 	m.MapSet("collect", function("Buffer.collect", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
 		if st.addr != 0 && !st.freed {
-			if err := buzz.FreeFFI(st.addr); err != nil {
+			if err := vm.FreeFFI(st.addr); err != nil {
 				return vm.Null, err
 			}
 		}
 		for _, a := range st.owned {
-			_ = buzz.FreeFFI(a)
+			_ = vm.FreeFFI(a)
 		}
 		st.owned = nil
 		st.freed = true
@@ -483,7 +462,7 @@ func makeBufferValue(st *bufferState) vm.Value {
 		}
 		at := args[0].AsInt()
 		zigType := args[1].AsString()
-		size, _, ok := buzz.CTypeLayout(zigType)
+		size, _, ok := vm.CTypeLayout(zigType)
 		if !ok {
 			return vm.Null, fmt.Errorf("Buffer.writeZAt: unknown type %q", zigType)
 		}
@@ -513,7 +492,7 @@ func makeBufferValue(st *bufferState) vm.Value {
 			if !fits {
 				return vm.Null, fmt.Errorf("Buffer.writeZAt: offset %d does not fit this build's int", at+int64(idx)*int64(size))
 			}
-			if err := buzz.WriteScalar(addr, off, zigType, i, f, isFloat); err != nil {
+			if err := vm.WriteScalar(addr, off, zigType, i, f, isFloat); err != nil {
 				return vm.Null, err
 			}
 		}
@@ -534,7 +513,7 @@ func makeBufferValue(st *bufferState) vm.Value {
 			return vm.Null, err
 		}
 		zigType := args[1].AsString()
-		size, _, ok := buzz.CTypeLayout(zigType)
+		size, _, ok := vm.CTypeLayout(zigType)
 		if !ok {
 			return vm.Null, fmt.Errorf("Buffer.readZAt: unknown type %q", zigType)
 		}
@@ -542,14 +521,14 @@ func makeBufferValue(st *bufferState) vm.Value {
 		if !fits {
 			return vm.Null, fmt.Errorf("Buffer.readZAt: offset %d does not fit this build's int", args[0].AsInt()*int64(size))
 		}
-		i, f, isFloat, err := buzz.ReadScalar(addr, off, zigType)
+		i, f, isFloat, err := vm.ReadScalar(addr, off, zigType)
 		if err != nil {
 			return vm.Null, err
 		}
 		if isFloat {
 			return vm.FloatValue(f), nil
 		}
-		if buzz.IsPointerCType(zigType) {
+		if vm.IsPointerCType(zigType) {
 			// A foreign pointer (`ud`): box the full 64-bit address losslessly.
 			return vm.UDValue(uintptr(uint64(i))), nil
 		}
@@ -636,11 +615,11 @@ func resolveForeignLayout(v vm.Value) (types []string, offsets []int, size int, 
 	if name == "" {
 		return nil, nil, 0, fmt.Errorf("expected a struct type, got %s", v.Kind())
 	}
-	types, ok := buzz.ForeignStructTypes(name)
+	types, ok := vm.ForeignStructTypes(name)
 	if !ok {
 		return nil, nil, 0, fmt.Errorf("%s is not a foreign struct declared by zdef", name)
 	}
-	size, _, offsets, err = buzz.StructLayout(types)
+	size, _, offsets, err = vm.StructLayout(types)
 	return types, offsets, size, err
 }
 
@@ -653,7 +632,7 @@ func resolveForeignLayout(v vm.Value) (types []string, offsets []int, size int, 
 // from. An image written by one process and read by another would of course hold a
 // dangling pointer; that is inherent to putting a C struct in a byte buffer.
 func encodeField(st *bufferState, dst []byte, ctype string, v vm.Value) {
-	size, _, ok := buzz.CTypeLayout(ctype)
+	size, _, ok := vm.CTypeLayout(ctype)
 	if !ok || size > len(dst) {
 		return
 	}
@@ -662,7 +641,7 @@ func encodeField(st *bufferState, dst []byte, ctype string, v vm.Value) {
 		if !v.IsString() {
 			return
 		}
-		addr, err := buzz.AllocCString(v.AsString())
+		addr, err := vm.AllocCString(v.AsString())
 		if err != nil {
 			return
 		}
@@ -682,13 +661,13 @@ func encodeField(st *bufferState, dst []byte, ctype string, v vm.Value) {
 
 // decodeField reads one field back out of a struct block.
 func decodeField(src []byte, ctype string) vm.Value {
-	size, _, ok := buzz.CTypeLayout(ctype)
+	size, _, ok := vm.CTypeLayout(ctype)
 	if !ok || size > len(src) {
 		return vm.Null
 	}
 	switch {
 	case strings.Contains(ctype, "*"):
-		return vm.StringValue(buzz.ReadCString(uintptr(binary.LittleEndian.Uint64(src[:8]))))
+		return vm.StringValue(vm.ReadCString(uintptr(binary.LittleEndian.Uint64(src[:8]))))
 	case ctype == "f64" || ctype == "double":
 		return vm.FloatValue(math.Float64frombits(binary.LittleEndian.Uint64(src[:8])))
 	case ctype == "f32" || ctype == "float":

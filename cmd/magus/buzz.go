@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/config"
@@ -93,9 +93,9 @@ func buzzCommand(ctx context.Context, root string, args []string) (retErr error)
 	// is ONE switch, which a generated binder can only express because the registry
 	// marks the second AliasOf the first; modeled as two flags they would get two
 	// destinations and the shorthand would parse and then do nothing.
-	var bf *flaggen.BuzzFlags
+	var bf *flags.BuzzFlags
 	rest, err := commandParse("buzz", args, func(fs *flag.FlagSet) {
-		bf = flaggen.BindBuzz(fs)
+		bf = flags.BindBuzz(fs)
 		fs.Usage = func() { commands.WriteBuzzUsage(os.Stderr) }
 	})
 	if err != nil {
@@ -110,17 +110,17 @@ func buzzCommand(ctx context.Context, root string, args []string) (retErr error)
 	isRepl := bf.E == "" && !bf.Test && !bf.Check && len(rest) == 0
 	if !isRepl && !bf.Autoload {
 		return exit.Usagef("magus buzz: --%s applies to the REPL, not to a script, -%s, or -%s",
-			"no-"+flaggen.FlagBuzzAutoload, flaggen.FlagBuzzE, flaggen.FlagBuzzT)
+			"no-"+flags.FlagBuzzAutoload, flags.FlagBuzzE, flags.FlagBuzzT)
 	}
 	if bf.Coverprofile != "" && !bf.Test {
-		return exit.Usagef("magus buzz: --%s requires -%s", flaggen.FlagBuzzCoverprofile, flaggen.FlagBuzzT)
+		return exit.Usagef("magus buzz: --%s requires -%s", flags.FlagBuzzCoverprofile, flags.FlagBuzzT)
 	}
 	// Refused rather than ordered, because either order is a defensible reading and
 	// picking one silently gives back an answer to a question nobody asked: -t runs the
 	// file, --check is the mode that does not.
 	if bf.Check && bf.Test {
 		return exit.Usagef("magus buzz: --%s and -%s are different modes; --%s does not run the file",
-			flaggen.FlagBuzzCheck, flaggen.FlagBuzzT, flaggen.FlagBuzzCheck)
+			flags.FlagBuzzCheck, flags.FlagBuzzT, flags.FlagBuzzCheck)
 	}
 	// A trace (-vvv) already carries a profile and prints it when the process
 	// exits. --profile is the switch for a run that is not otherwise traced, and
@@ -139,7 +139,7 @@ func buzzCommand(ctx context.Context, root string, args []string) (retErr error)
 		// name a source no reader can open at the position reported. `magus buzz -e`
 		// already surfaces a compile error on its own, since it compiles before it runs.
 		if bf.E != "" || len(rest) == 0 || (len(rest) == 1 && rest[0] == "-") {
-			return exit.Usagef("magus buzz: --%s takes one or more file paths", flaggen.FlagBuzzCheck)
+			return exit.Usagef("magus buzz: --%s takes one or more file paths", flags.FlagBuzzCheck)
 		}
 		ctx, cerr := runner.Context(ctx, root)
 		if cerr != nil {
@@ -454,12 +454,12 @@ func cutBuzzWorkDir(args []string) (dir string, rest []string, ok bool) {
 		return "", args, false
 	}
 	switch a := args[0]; {
-	case a == "-"+flaggen.FlagBuzzC || a == "--"+flaggen.FlagBuzzC:
+	case a == "-"+flags.FlagBuzzC || a == "--"+flags.FlagBuzzC:
 		if len(args) < 2 {
 			return "", args, false
 		}
 		return args[1], args[2:], true
-	case strings.HasPrefix(a, "-"+flaggen.FlagBuzzC+"="), strings.HasPrefix(a, "--"+flaggen.FlagBuzzC+"="):
+	case strings.HasPrefix(a, "-"+flags.FlagBuzzC+"="), strings.HasPrefix(a, "--"+flags.FlagBuzzC+"="):
 		_, v, _ := strings.Cut(a, "=")
 		return v, args[1:], true
 	}
@@ -470,7 +470,7 @@ func cutBuzzWorkDir(args []string) (dir string, rest []string, ok bool) {
 // the directory it changes is its own.
 func buzzChdir(dir string) error {
 	if err := os.Chdir(dir); err != nil {
-		return exit.Usagef("magus buzz: -%s %s: %v", flaggen.FlagBuzzC, dir, errors.Unwrap(err))
+		return exit.Usagef("magus buzz: -%s %s: %v", flags.FlagBuzzC, dir, errors.Unwrap(err))
 	}
 	return nil
 }

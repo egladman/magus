@@ -132,8 +132,6 @@ proofread:
     debug.go: {code-comment-budget: 1}
     diagnostics.go: {code-comment-budget: 6, code-comment-sentence: 3, comment-caps: 9}
     diagnostics_test.go: {code-comment-budget: 6, code-comment-sentence: 11, comment-caps: 4, comment-history: 1}
-    ffi.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-history: 1}
-    ffi_test.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-first-person: 1}
     fiber.go: {code-comment-budget: 5, code-comment-sentence: 4, comment-caps: 7}
     fiber_test.go: {code-comment-budget: 5, code-comment-sentence: 6, comment-caps: 2}
     jit_tagged.go: {code-comment-sentence: 1}
@@ -148,7 +146,7 @@ proofread:
     profile.go: {code-comment-sentence: 1}
     session.go: {code-comment-budget: 71, code-comment-sentence: 56, comment-caps: 13, comment-first-person: 1, comment-history: 1, provenance: 1}
     session_test.go: {code-comment-budget: 64, code-comment-sentence: 60, comment-caps: 31, comment-history: 11}
-    std/buffer.go: {code-comment-budget: 14, code-comment-sentence: 15, comment-caps: 11}
+    std/buffer.go: {code-comment-budget: 13, code-comment-sentence: 13, comment-caps: 11}
     std/buffer_test.go: {code-comment-budget: 2, code-comment-sentence: 4}
     std/core.go: {code-comment-budget: 4, code-comment-sentence: 2, comment-caps: 1}
     std/crypto.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 1}

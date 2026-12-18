@@ -1,6 +1,6 @@
 ---
 title: rust spell
-generated_from: spells/rust/spell.buzz
+generated_from: libs/spell/rust/spell.buzz
 description: "Rust toolchain spell: cargo build, test, clippy, fmt, and clean as magus ops."
 tags: [rust, spell, cargo, build, test, tools]
 ---
@@ -9,7 +9,7 @@ tags: [rust, spell, cargo, build, test, tools]
 
 The `rust` spell wires Cargo into a magusfile. Each op forks a `cargo` subcommand directly; `cargo-build` builds in release mode and `cargo-clippy` denies warnings, matching a CI-gating default.
 
-**Runtime name:** `rust` (source `spells/rust/`)
+**Runtime name:** `rust` (source `libs/spell/rust/`)
 
 **Version probe (rustc):** `rustc --version`
 

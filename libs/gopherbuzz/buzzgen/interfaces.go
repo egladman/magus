@@ -356,6 +356,13 @@ func conversionSites(info *types.Info, root ast.Node, sig *types.Signature, yiel
 // callTargets is the type each argument of x is stored as, or the one type
 // a conversion converts to.
 func callTargets(info *types.Info, x *ast.CallExpr) []types.Type {
+	// Buffered HTTP calls lower their readers directly, without a Buzz protocol.
+	if obj := calleeObj(info, x); obj != nil {
+		switch GoName(obj) {
+		case "net/http.NewRequest", "net/http.NewRequestWithContext", "net/http.Post", "net/http.Client.Post", "io.ReadAll":
+			return nil
+		}
+	}
 	if tv := info.Types[x.Fun]; tv.IsType() {
 		return []types.Type{tv.Type}
 	}

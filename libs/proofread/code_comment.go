@@ -143,7 +143,7 @@ func (b CommentBudgets) at(p codePlace) CommentBudget {
 	switch p {
 	case codeTrailing:
 		return b.Trailing
-	case codeInline:
+	case codeInline, codeFloating:
 		return b.Inline
 	case codeDoc:
 		return b.Doc
@@ -330,6 +330,7 @@ func measureProse(prose []proseLine) (words, lines int) {
 var placeNames = map[codePlace]string{
 	codeTrailing:    "after code",
 	codeInline:      "inside a body",
+	codeFloating:    "between declarations",
 	codeDoc:         "on an unexported declaration",
 	codeExportedDoc: "on an exported declaration",
 	codeHeader:      "heading the file",
@@ -346,7 +347,14 @@ func codeCommentBudget(in input) []Finding {
 	return []Finding{{
 		Message: fmt.Sprintf("Comment %s holds %d words on %d lines against a budget of %d words on %d: "+
 			"keep the why the code cannot show, in short sentences.", placeNames[in.code.place], words, lines, b.Words, b.Lines),
+		Size: &Size{Words: words, Lines: lines},
 	}}
+}
+
+// Size is a judged comment's prose as its budget counts it, so a caller can
+// tell whether a refused comment grew.
+type Size struct {
+	Words, Lines int
 }
 
 var token = regexp.MustCompile(`\S+`)

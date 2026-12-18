@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 // Block is a run of lines a report instruments: Units coverable units (Go
@@ -64,19 +64,19 @@ func (b Block) covered() int {
 // module-qualified paths and is unused for LCOV. A format magus does not read
 // is an error: guessing one would read as 0% or 100% covered. So is a report
 // with bytes and no record of its format, which is not a report.
-func Parse(format spells.CoverageFormat, data []byte, modulePath string) ([]File, error) {
+func Parse(format spell.CoverageFormat, data []byte, modulePath string) ([]File, error) {
 	switch format {
-	case spells.CoverageFormatLCOV:
+	case spell.CoverageFormatLCOV:
 		return parseChecked(format, data, parseLCOV(data))
-	case spells.CoverageFormatGoProfile:
+	case spell.CoverageFormatGoProfile:
 		return parseChecked(format, data, ParseGoProfile(data, modulePath))
-	case spells.CoverageFormatNone:
+	case spell.CoverageFormatNone:
 	}
 	return nil, fmt.Errorf("coverage format %q is not one magus reads (%s, %s)",
-		format, spells.CoverageFormatLCOV, spells.CoverageFormatGoProfile)
+		format, spell.CoverageFormatLCOV, spell.CoverageFormatGoProfile)
 }
 
-func parseChecked(format spells.CoverageFormat, data []byte, files []File) ([]File, error) {
+func parseChecked(format spell.CoverageFormat, data []byte, files []File) ([]File, error) {
 	if len(files) == 0 && len(bytes.TrimSpace(data)) > 0 && !hasRecord(format, data) {
 		return nil, fmt.Errorf("the report holds %d bytes and no %s record", len(data), format)
 	}
@@ -85,7 +85,7 @@ func parseChecked(format spells.CoverageFormat, data []byte, files []File) ([]Fi
 
 // hasRecord reports whether any line is one of format's records. A Go
 // profile's mode line counts: a run with nothing to cover writes only it.
-func hasRecord(format spells.CoverageFormat, data []byte) bool {
+func hasRecord(format spell.CoverageFormat, data []byte) bool {
 	for _, raw := range strings.Split(string(data), "\n") {
 		if isRecord(format, strings.TrimSpace(raw)) {
 			return true
@@ -94,8 +94,8 @@ func hasRecord(format spells.CoverageFormat, data []byte) bool {
 	return false
 }
 
-func isRecord(format spells.CoverageFormat, line string) bool {
-	if format == spells.CoverageFormatLCOV {
+func isRecord(format spell.CoverageFormat, line string) bool {
+	if format == spell.CoverageFormatLCOV {
 		return strings.HasPrefix(line, "SF:") || strings.HasPrefix(line, "DA:")
 	}
 	_, _, block := parseGoLine(line)

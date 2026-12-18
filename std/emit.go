@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	emit "github.com/egladman/magus/template"
 	"github.com/egladman/magus/types"
 )
@@ -180,9 +180,9 @@ func errorDiagnostic(err error) types.Diagnostic {
 }
 
 // encodingIndex routes each extension to the first language claiming it, as
-// spells.EncodingIndex does. It is a copy because the run carries languages, not
+// spell.EncodingIndex does. It is a copy because the run carries languages, not
 // the spells EncodingIndex reads, so the spell's name is not known here.
-func encodingIndex(ctx context.Context) (map[string]spells.LanguageEncodings, *types.Diagnostic) {
+func encodingIndex(ctx context.Context) (map[string]spell.LanguageEncodings, *types.Diagnostic) {
 	langs, ok := LanguagesFromContext(ctx)
 	if !ok {
 		return nil, &types.Diagnostic{
@@ -192,15 +192,15 @@ func encodingIndex(ctx context.Context) (map[string]spells.LanguageEncodings, *t
 			Hint:    "run the script with magus buzz, from a target or through the MCP Buzz tool, which carry the workspace's languages",
 		}
 	}
-	out := map[string]spells.LanguageEncodings{}
+	out := map[string]spell.LanguageEncodings{}
 	for _, l := range langs {
-		var encs []spells.Encoding
+		var encs []spell.Encoding
 		if l.Syntax != nil {
 			encs = l.Syntax.Encodings
 		}
 		for _, ext := range l.Extensions {
 			if _, taken := out[ext]; !taken {
-				out[ext] = spells.LanguageEncodings{Language: l.Name, Encodings: encs}
+				out[ext] = spell.LanguageEncodings{Language: l.Name, Encodings: encs}
 			}
 		}
 	}

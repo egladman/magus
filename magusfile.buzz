@@ -13,7 +13,7 @@ import "./magusfiles/release/blockers" as blockers;
 import "./docs/lib/adr" as adr;
 import "./magusfiles/quality/advisories" as advisories;
 import "./hack/ci/modules/deviations" as deviations;
-import "spells/git/hooks" as githooks;
+import "libs/spell/git/hooks" as githooks;
 import "./hack/policy/guard" as agentpolicy;
 import "./hack/policy/builtins" as agentbuiltins;
 import "./hack/policy/proofread" as decisions;
@@ -57,7 +57,7 @@ import "./magusfiles/quality/buzz-coverage" as buzzcov;
 import "./magusfiles/release/releases" as releases;
 import "./libs/proofread/proofread" as proofread;
 import "./hack/dev/modules/mockassert" as mockassert;
-import "spells/golang/gomod";
+import "libs/spell/golang/gomod";
 
 import "project/libs/gopherbuzz";
 import "project/libs/diagnostics";
@@ -76,17 +76,17 @@ import "project/libs/textsearch";
 
 // Declaring trusted keys is what enables the cache; the insecure arm ignores them all.
 // This reads raw env while the engine reads parsed config, so the two can disagree.
-import "spells/github/actions" as github;
-// TODO: import these by registry path (`import "ghcr.io/egladman/magus/spells/harness/cursor";`,
+import "libs/spell/github/actions" as github;
+// TODO: import these by registry path (`import "ghcr.io/egladman/magus/spells/cursor/harness";`,
 // declared in magus.yaml and pinned by spell-lock:update) once a release's spell-publish
 // has published them and the GHCR packages are public (docs/reference/remote-spells.md).
 // Until then a switch would leave magus.lock with nothing to pin and every load of this
 // magusfile failing.
-import "spells/harness/cursor";
-import "spells/harness/codex";
-import "spells/harness/claude-code" as claude;
-import "spells/harness/claude-code-mod" as claudeMod;
-import "spells/harness/opencode";
+import "libs/spell/cursor/harness" as cursor;
+import "libs/spell/codex/harness" as codex;
+import "libs/spell/claude-code/harness" as claude;
+import "libs/spell/claude-code/mod" as claudeMod;
+import "libs/spell/opencode/harness" as opencode;
 final cache_trusted = os\env("MAGUS_CACHE_REMOTE_TRUSTED_KEYS");
 final cache_insecure = os\env("MAGUS_CACHE_REMOTE_INSECURE");
 if ((cache_trusted != null and cache_trusted != "") or cache_insecure == "true" or cache_insecure == "1") {
@@ -95,7 +95,7 @@ if ((cache_trusted != null and cache_trusted != "") or cache_insecure == "true" 
 
 // Opt-in: a keychain answering every reference would break the publishing and
 // release targets until each item was stored.
-import "spells/system-keychain" as system_keychain;
+import "libs/spell/system-keychain" as system_keychain;
 if (os\env("MAGUS_SECRET_PROVIDER") == "system-keychain") {
     magus\secret.provider(system_keychain);
 }
@@ -103,9 +103,9 @@ if (os\env("MAGUS_SECRET_PROVIDER") == "system-keychain") {
 if (os\env("CI_PROVIDER") == "github-actions") {
     magus\ci.provider(github);
 }
-import "spells/endoflife-date" as eol;
+import "libs/spell/endoflife-date" as eol;
 magus\lifecycle.provider(eol);
-import "spells/github/review" as ghReview;
+import "libs/spell/github/review" as ghReview;
 magus\review.provider(ghReview);
 
 import "magus/modeltiers";
@@ -114,7 +114,7 @@ import "./magusfiles/build/slots" as slots;
 
 magus\slotPolicy(slots\policy);
 
-// The return value is the harness id a hosts key has to be. claude-code-mod wires
+// The return value is the harness id a hosts key has to be. The claude-code mod wires
 // settings, not a model, so it stays out of the map.
 final cursorID = magus\harness.provider(cursor);
 final codexID = magus\harness.provider(codex);
@@ -173,7 +173,7 @@ magus\project({
         // The repository's Claude Code plugin marketplace; it lists the mod in
         // docs/guides/integrations/agents/claude-code/mod.
         ".claude-plugin/marketplace.json",
-        "spells/harness/**/*.buzz", "spells/harness/**/*.js", "spells/harness/**/probe.ts",
+        "libs/spell/*/harness/**/*.buzz", "libs/spell/*/harness/**/*.js", "libs/spell/*/harness/**/probe.ts", "libs/spell/claude-code/mod/*.buzz",
         // No spell claims these, so a refresh would not invalidate the tests that read them.
         "internal/render/testdata/hosts/**/*.json",
         // Per directory, not **/testdata/**: some testdata files are generate outputs.
@@ -434,7 +434,7 @@ export fun opencode_runtime_generate(ctx: magus\Context, args: [str]) > void !> 
         "internal/interp/bindings/opencode/plugin.buzz",
         "libs/gopherbuzz/std/*.buzz", "libs/gopherbuzz/std/gen/*.buzz",
         "libs/*/go.mod", "libs/*/go.sum"]);
-    ctx.writesFiles(["spells/harness/opencode/gen/magus-opencode.wasm", "spells/harness/opencode/gen/wasm_exec.js"]);
+    ctx.writesFiles(["libs/spell/opencode/harness/gen/magus-opencode.wasm", "libs/spell/opencode/harness/gen/wasm_exec.js"]);
     _ = proc\exec("go", ["generate", "./internal/interp/bindings/opencode"]);
 }
 
@@ -1190,52 +1190,56 @@ export fun git_hooks_remove(ctx: magus\Context, args: [str]) > void !> any {
 export fun types_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(termkit_bindings_generate);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".buzzgen.yaml"]);
-    ctx.writesFiles(["internal/interp/bindings/gen/boundary_list.go",
-        "internal/interp/bindings/gen/boundary_objects.go",
-        "internal/interp/bindings/gen/boundary_ops.go",
+    ctx.writesFiles(["internal/interp/bindings/gen/bridge/boundary_list.go",
+        "internal/interp/bindings/gen/bridge/boundary_objects.go",
+        "internal/interp/bindings/gen/bridge/boundary_ops.go",
         "internal/interp/bindings/gen/providerops/providerops.go",
         "internal/interp/bindings/gen/decode/decode.go",
-        "internal/interp/bindings/gen/inbound_list_test.go",
         "internal/interp/bindings/gen/decode/contract.go",
         "internal/queue/provider/gen/types/*.buzz"]);
     _ = proc\exec("go", ["generate", "./cmd/magus-utils"]);
     // One process renders every mirror the file's go:generate lines name; a
     // go generate pass ran one process per line, serially.
-    _ = proc\exec("go", ["run", "./cmd/magus-utils", "types", "-from", "internal/queue/provider/host.go"]);
+    _ = proc\exec("go", ["run", "./cmd/magus-utils", "types", "-from", "internal/queue/provider/bindings.go"]);
 }
 
 export fun emit_template_generate(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.readsFiles(["cmd/magus-template/*.go", "template/*.go", "types/**/*.go", "spells/*.go",
+    ctx.needs(spells_generate);
+    ctx.readsFiles(["cmd/magus-template/*.go", "template/*.go", "types/**/*.go",
+        "libs/gopherbuzz/**/*.go", "libs/gopherbuzz/go.mod", "libs/gopherbuzz/go.sum",
+        "libs/spell/*.go", "libs/spell/gen/catalog/*.go", "libs/text/identifier/*.go",
         "libs/clikit/command/*.go", "libs/clikit/exit/*.go", "libs/clikit/go.mod", "libs/clikit/go.sum",
-        "libs/apiversion/*.go", "libs/codec/*.go", "libs/codec/json/*.go", "libs/codec/json/lines/*.go",
+        "libs/reagent/object/*.go", "libs/codec/*.go", "libs/codec/json/*.go", "libs/codec/json/lines/*.go",
         "libs/codec/json/patch/*.go", "libs/diagnostics/*.go", "libs/safetyscissors/**/*.go",
-        "go.mod", "go.sum", "go.work", "go.work.sum", "libs/apiversion/go.mod", "libs/codec/go.mod",
+        "go.mod", "go.sum", "go.work", "go.work.sum", "libs/reagent/go.mod", "libs/codec/go.mod",
         "libs/diagnostics/go.mod", "libs/safetyscissors/go.mod", "internal/emit/template/testdata/example.tmpl"]);
     ctx.writesFiles(["internal/emit/template/testdata/gen/example.go", "internal/emit/template/testdata/gen/example.buzz"]);
     _ = proc\exec("go", ["run", "./cmd/magus-template", "-name", "Example", "-out", "internal/emit/template/testdata/gen", "internal/emit/template/testdata/example.tmpl"]);
 }
 
 export fun termkit_bindings_generate(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.writesFiles(["std/termkit/gen/**/*.go"]);
+    ctx.writesFiles(["std/termkit/gen/*/*.go"]);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum"]);
     _ = proc\exec("go", ["run", "./cmd/magus-libmodules", "-dir", "libs/termkit",
         "-outdir", "std/termkit/gen", "-import", "github.com/egladman/magus/std/termkit/gen"]);
 }
 
 // Regenerates the Go host bindings from std.Module declarations.
-// The exclusions leave tests and types_generate's outputs with their owners.
+// The exclusions leave types_generate's outputs with their owner.
 export fun buzz_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(types_generate, spells_generate, job_generate, langservice_generate);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum",
         "internal/spell/gen/types/*.buzz",
         "internal/spell/gen/decls/**/*.buzz", "internal/jobs/gen/*.json"]);
-    ctx.writesFiles(["internal/interp/bindings/gen/*.go",
-        "!internal/interp/bindings/gen/*_test.go",
-        "!internal/interp/bindings/gen/boundary_*.go"]);
+    ctx.writesFiles(["internal/interp/bindings/gen/bridge/*.go",
+        "!internal/interp/bindings/gen/bridge/boundary_*.go",
+        "internal/queue/provider/gen/requests/requests.go"]);
+    _ = proc\exec("go", ["run", "./cmd/magus-utils", "bindings", "-module", "mergequeue",
+        "-out", "internal/queue/provider/gen/requests/requests.go", "-pkg", "requests"]);
     _ = proc\exec("go", ["run", "./cmd/magus-utils", "bindings", "-all",
-        "-outdir", "internal/interp/bindings/gen", "-pkg", "bindgen"]);
+        "-outdir", "internal/interp/bindings/gen/bridge", "-pkg", "bridge"]);
     _ = proc\exec("go", ["run", "./cmd/magus-utils", "moduleset",
-        "-outdir", "internal/interp/bindings/gen", "-pkg", "bindgen"]);
+        "-outdir", "internal/interp/bindings/gen/bridge", "-pkg", "bridge"]);
 }
 
 // Regenerates the magusfile API lock through TestMagusAPILocked and the std method-name
@@ -1271,16 +1275,20 @@ export fun job_generate(ctx: magus\Context, args: [str]) > void !> any {
     _ = proc\exec("go", ["run", "./cmd/magus-utils", "jobschema", "-out", "internal/jobs/gen"]);
 }
 
-// Regenerates the Buzz value-type mirrors (internal/spell/gen/types) and the
-// per-module host declarations (internal/spell/gen/decls).
+// Regenerates the Buzz value-type mirrors (internal/spell/gen/types), the language
+// spells and spell catalog (libs/spell), and the per-module host declarations
+// (internal/spell/gen/decls).
 export fun spells_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(types_generate);
-    ctx.writesFiles(["internal/spell/gen/types/*.buzz",
+    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", "libs/spell/**/*.buzz"]);
+    ctx.writesFiles(["libs/spell/gen/catalog/catalog.go", "libs/spell/json/gen/json.buzz", "libs/spell/toml/gen/toml.buzz", "libs/spell/yaml/gen/yaml.buzz",
+                     "internal/spell/gen/types/*.buzz",
                      "internal/spell/gen/decls/**/*.buzz"]);
     _ = proc\exec("go", ["run", "./cmd/magus-utils", "types",
         "-from", "internal/spell/builtins.go",
         "-from", "internal/spell/target.go",
         "-from", "internal/spell/host_types.go"]);
+    _ = proc\exec("go", ["run", "./cmd/magus-utils", "spells", "-root", "."]);
     _ = proc\exec("go", ["run", "./cmd/magus-utils", "moduledecls", "-outdir", "internal/spell/gen/decls"]);
 }
 
@@ -1294,8 +1302,9 @@ export fun mocks_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".mockery.yaml",
         "hack/dev/modules/mockassert.buzz", "internal/spell/gen/types/*.buzz",
         "internal/spell/gen/decls/**/*.buzz", "internal/jobs/gen/*.json",
-        "internal/interp/bindings/gen/*.go", "internal/config/gen/*.go"]);
-    ctx.writesFiles(["**/gen/*test/*.go", "**/mocks_test.go"]);
+        "internal/interp/bindings/gen/bridge/*.go", "internal/config/gen/env/*.go"]);
+    ctx.writesFiles(["internal/**/gen/*test/*.go", "libs/spell/gen/spelltest/*.go",
+                     "project/impact/gen/impacttest/*.go", "internal/**/mocks_test.go", "types/mocks_test.go"]);
     _ = proc\exec("go", ["tool", "mockery"]);
     // mockery emits no interface assertions, so a stale mock would still compile.
     final assertions = mockassert\files(fs\readFile(".mockery.yaml"));
@@ -1381,7 +1390,7 @@ export fun config_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum",
         "internal/spell/gen/types/*.buzz",
         "internal/spell/gen/decls/**/*.buzz", "internal/jobs/gen/*.json"]);
-    ctx.writesFiles(["cmd/magus/gen/*.go", "internal/config/gen/settings/*.go", "internal/config/gen/*.go",
+    ctx.writesFiles(["cmd/magus/gen/flags/*.go", "internal/config/gen/settings/*.go", "internal/config/gen/env/*.go",
                 "cmd/magus/completions/*"]);
     _ = proc\exec("go", ["generate", "./cmd/magus/..."]);
 }
@@ -3192,7 +3201,7 @@ export fun buzz_test(ctx: magus\Context, args: [str]) > void !> any {
     // Graph-handle examples must refresh the index before their child processes take it.
     ctx.needs(proofreadlib\proofread_build, proofread_decisions_generate, textsearch\install, symbol_digest_generate);
     ctx.readsFiles(["gen/symbol-index.json"]);
-    ctx.readsFiles(["spells/**/*.buzz", "docs/lib/*.buzz", "std/lib/*.buzz", "hack/dev/*.buzz", "hack/remote/*.buzz", "hack/bench/*.buzz",
+    ctx.readsFiles(["libs/spell/**/*.buzz", "docs/lib/*.buzz", "std/lib/*.buzz", "hack/dev/*.buzz", "hack/remote/*.buzz", "hack/bench/*.buzz",
         "hack/ci/*.buzz", "hack/retro/*.buzz", "hack/retro/testdata/**", "magusfiles/*/*.buzz", "hack/dev/modules/*.buzz", "hack/ci/modules/*.buzz", "hack/policy/*.buzz", "hack/lint/*.buzz", "hack/lint/*.mjs", "hack/testdata/*", "changes/testdata/*", "docs/templates/changelog.mustache",
         "releases/*.yaml", "hack/policy/gen/proofread-decisions.json", ".github/workflows/pr.yaml",
         ".github/workflows/queue-intent.yaml", ".github/workflows/deliberate-break.yaml"]);
@@ -3261,7 +3270,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
     // Reads the host files that harness-install writes.
     ctx.needs(harness_install);
     ctx.readsFiles(["hack/lint/*.buzz", "analyzers.buzz", "libs/analyzer/*.buzz",
-                    "spells/**/*.buzz", "internal/queue/provider/*.buzz", "hack/**/*.buzz",
+                    "libs/spell/**/*.buzz", "hack/**/*.buzz",
                     "hack/README.md",
                     ".github/**/*.buzz",
                     "**/*.lock", "docs/**/*.lock", "proto/buf.lock",
@@ -3270,9 +3279,9 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "**/magusfile.buzz", "console/magusfile.buzz", "docs/magusfile.buzz",
                     "docs/guides/integrations/agents/magusfile.buzz",
                     "libs/conventions/magusfile.buzz", "libs/proofread/magusfile.buzz",
-                    "libs/apiversion/magusfile.buzz",
+                    "libs/reagent/magusfile.buzz",
                     "libs/safetyscissors/magusfile.buzz", "libs/safetyscissors/README.md", "libs/safetyscissors/assets/*.buzz",
-                    "libs/apiversion/**/*.go", "libs/apiversion/**/*.md",
+                    "libs/reagent/**/*.go", "libs/reagent/**/*.md",
                     "libs/result/result.buzz", "libs/result/*.go",
                     "libs/pine/*.go", "libs/pine/*.buzz", "libs/pine/*.md", "libs/pine/demo/*", "libs/pine/testdata/*.buzz",
                    // proofread's staleness check hashes the labeled cases the binary embeds.
@@ -3294,7 +3303,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "console/analyzers.yaml", "libs/diagram/analyzers.yaml", "libs/gopherbuzz/analyzers.yaml",
                     "libs/proofread/analyzers.yaml", "libs/ssg/analyzers.yaml", "libs/train/analyzers.yaml",
                      "docs/analyzers.yaml", "docs/guides/integrations/agents/analyzers.yaml", "proto/analyzers.yaml",
-                     "libs/apiversion/analyzers.yaml", "libs/clikit/analyzers.yaml", "libs/codec/analyzers.yaml",
+                     "libs/reagent/analyzers.yaml", "libs/clikit/analyzers.yaml", "libs/codec/analyzers.yaml",
                      "libs/conventions/analyzers.yaml", "libs/diagnostics/analyzers.yaml", "libs/embed/analyzers.yaml",
                      "libs/kustomize/analyzers.yaml", "libs/proofread/train/analyzers.yaml", "libs/safetyscissors/analyzers.yaml",
                      "libs/scipbuzz/analyzers.yaml", "libs/secrets/analyzers.yaml", "libs/termkit/analyzers.yaml",
@@ -3357,7 +3366,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
 // host config. The reads are what `magus describe harness` plans from.
 export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(harness_install);
-    ctx.readsFiles(["magusfile.buzz", "magusfiles/build/harness.buzz", "spells/harness/**/*.buzz",
+    ctx.readsFiles(["magusfile.buzz", "magusfiles/build/harness.buzz", "libs/spell/*/harness/**/*.buzz", "libs/spell/claude-code/mod/*.buzz",
                     ".claude/settings.json", ".cursor/hooks.json", ".codex/hooks.json",
                     ".codex/rules/*.rules", "opencode.json"]);
     final plans = magus\describe.harness();
@@ -3390,7 +3399,7 @@ export fun harness_install(ctx: magus\Context, args: [str]) > void !> any {
 // stock binary the go spell would run cannot read .golangci.yml.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["libs/testpairing/.custom-gcl.yml", "libs/**/*.go", "libs/**/go.mod", "libs/**/go.sum",
-                    "**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml", "spells/golang/golangci.yml",
+                    "**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml", "libs/spell/golang/golangci.yml",
                     "analyzers.yaml"]);
     final fixed = golangci\run(".", if (ctx.hasCharm("rw")) ["--fix"] else []);
     if (fixed.error != null) { throw fixed.error!.message; }
@@ -3414,7 +3423,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
                         "console/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "docs/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "docs/guides/integrations/agents/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
-                        "libs/apiversion/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/reagent/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/clikit/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/codec/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/conventions/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
@@ -3450,7 +3459,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
                     "libs/**/*.go", "libs/**/go.mod", "libs/**/go.sum"]);
     // Restated because readsFiles replaces the footprint; see `test`.
     ctx.readsFiles(["**/*.go", "**/*.s", "**/*.S", "**/*.c", "**/*.h",
-                    "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml", "spells/golang/golangci.yml",
+                    "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml", "libs/spell/golang/golangci.yml",
                     "**/*.md", ".markdownlintignore",
                     "**/*.sh", "**/*.bash", ".shellcheckrc",
                     ".github/workflows/*.yaml",

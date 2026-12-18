@@ -125,14 +125,18 @@ func (h *FactHandler) stopRecording(ctx context.Context, err error) {
 		attr.Error(err))
 }
 
-// factOutcome maps the execution journal's three statuses onto the session store's
-// pass/fail axis. A cache hit is a PASS that was replayed, not a third outcome: "did
-// this target end up green" and "did work run" are different questions, and
-// [session.TargetResult.Replayed] answers the second. A permitted result is green on
-// the same axis, so a push gate and a job's owed check read it as covered.
+// factOutcome maps the journal's statuses onto the session store's outcome axis. A
+// cache hit passes too; [session.TargetResult.Replayed] says whether work ran. So does
+// a permitted result, which a push gate and an owed check read as covered. A cancelled
+// target is never green.
 func factOutcome(status journal.Status) string {
-	if status == journal.StatusFail {
+	switch status {
+	case journal.StatusPass, journal.StatusCached, journal.StatusPermitted:
+		return session.OutcomePass
+	case journal.StatusFail:
 		return session.OutcomeFail
+	case journal.StatusCancelled:
+		return session.OutcomeCancelled
 	}
-	return session.OutcomePass
+	return session.OutcomeFail
 }

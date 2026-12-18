@@ -26,9 +26,9 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/store/migrate"
-	"github.com/egladman/magus/libs/apiversion"
 	"github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
+	"github.com/egladman/magus/libs/reagent/object"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/types"
@@ -391,8 +391,8 @@ const relink = "GOEXPERIMENT=jsonv2 go build -trimpath -o magus ./cmd/magus"
 
 // refuseRecordVersion refuses a stored line at version got, which this magus does not read:
 // a newer version of its own group waits for an update, and any other is foreign.
-func refuseRecordVersion(err error, path string, line int, want, got apiversion.APIVersion) error {
-	if errors.Is(want.Refuse(got), apiversion.ErrNewer) {
+func refuseRecordVersion(err error, path string, line int, want, got object.APIVersion) error {
+	if errors.Is(want.Refuse(got), object.ErrNewer) {
 		return types.WrapDiagnostic(types.StoreRecordsNewer, err, "%s:%d is %s, newer than this magus reads (%s): update magus",
 			path, line, got, want)
 	}
@@ -547,7 +547,7 @@ func (s *Store) pruneFootprints(rows []job.Job) {
 // enveloped as damaged, and a migration from a binary the base does not contain as off
 // the base; each refusal names the store's last writer. lines are the file's row lines,
 // and the header, which says how far the file has migrated, is read from the file itself.
-func (s *Store) migrate(ctx context.Context, storePath string, _ apiversion.APIVersion, lines []codeclines.Entry) error {
+func (s *Store) migrate(ctx context.Context, storePath string, _ object.APIVersion, lines []codeclines.Entry) error {
 	read, err := codeclines.Read(storePath)
 	if err != nil {
 		return fmt.Errorf("jobs: %w", err)
@@ -758,7 +758,7 @@ func (e *headerlessStoreError) Error() string {
 }
 
 // envelopedAt is the version a store's rows are enveloped from.
-func envelopedAt() apiversion.APIVersion {
+func envelopedAt() object.APIVersion {
 	migrations := jobMigrations()
 	return migrations[slices.IndexFunc(migrations, func(m migrate.Migration) bool { return m.Name == recordsEnveloped })].To
 }
@@ -788,7 +788,7 @@ type offBaseMigrationError struct {
 	// Found is how far the store has migrated, as [storeAt] names it, and Known the
 	// version this build writes.
 	Found string
-	Known apiversion.APIVersion
+	Known object.APIVersion
 	Build types.MagusBuild
 	// Base is the base this build was judged against, "" when none resolved.
 	Base string

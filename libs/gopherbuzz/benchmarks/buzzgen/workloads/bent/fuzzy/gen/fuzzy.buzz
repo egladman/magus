@@ -14,17 +14,13 @@ export object Input {
     patterns: mut [str],
 }
 
-fun isUpper(c: int) > bool {
-    return (c >= 65) and (c <= 90);
-}
+fun isUpper(c: int) > bool { return c >= 65 and c <= 90; }
 
-fun isLower(c: int) > bool {
-    return (c >= 97) and (c <= 122);
-}
+fun isLower(c: int) > bool { return c >= 97 and c <= 122; }
 
 fun lower(c: int) > int {
     if (isUpper(c)) {
-        return (c + 97) - 65;
+        return c + 97 - 65;
     }
     return c;
 }
@@ -33,19 +29,19 @@ export fun Score(pattern: str, candidate: str) > int? {
     if (pattern.len() == 0) {
         return 0;
     }
-    final parallel1 = 0;
+    final parallel = 0;
     final parallel2 = 0;
     final parallel3 = 0;
-    var next: int = parallel1;
+    var next: int = parallel;
     var score: int = parallel2;
     var run: int = parallel3;
     var prev: int = 0;
     for (var i: int = 0; i < candidate.len(); i = i + 1) {
         final c: int = candidate.byte(i);
-        if ((next < pattern.len()) and (lower(c) == lower(pattern.byte(next)))) {
+        if (next < pattern.len() and lower(c) == lower(pattern.byte(next))) {
             run += 1;
-            score += 10 + (run * 5);
-            if (((((i == 0) or (prev == 47)) or (prev == 95)) or (prev == 46)) or (isLower(prev) and isUpper(c))) {
+            score += 10 + run * 5;
+            if (i == 0 or prev == 47 or prev == 95 or prev == 46 or (isLower(prev) and isUpper(c))) {
                 score += 30;
             }
             next += 1;
@@ -64,9 +60,9 @@ export fun Rank(pattern: str, candidates: mut [str], limit: int) > mut [mut Matc
     var matches: mut [mut Match] = mut [<mut Match>];
     foreach (i, c in candidates) {
         {
-            final found1 = Score(pattern, candidate: c);
-            final ok: bool = found1 != null;
-            final score: int = found1 ?? 0;
+            final found = Score(pattern, candidate: c);
+            final ok: bool = found != null;
+            final score: int = found ?? 0;
             if (ok) {
                 matches.append(mut Match{ index = i, score = score });
             }
@@ -92,7 +88,7 @@ export fun Run(@"in": mut Input) > int {
     var sum: int = 0;
     foreach (pattern in @"in".patterns) {
         foreach (m in Rank(pattern, candidates: @"in".candidates, limit: 20)) {
-            sum = fuzzyShim\rem((((sum * 31) + (m.index * 7)) + m.score), y: 1000000007);
+            sum = fuzzyShim\rem((sum * 31 + m.index * 7 + m.score), y: 1000000007);
         }
     }
     return sum;

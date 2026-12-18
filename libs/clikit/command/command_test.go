@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egladman/magus/libs/apiversion"
+	"github.com/egladman/magus/libs/reagent/object"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -212,7 +212,7 @@ func TestCheckRefusesAStringListDefault(t *testing.T) {
 }
 
 func TestACommandRecordNamesTheClikitCommandGroup(t *testing.T) {
-	record := apiversion.New(apiversion.Metadata{Name: "tool"}, CommandSpec{Command: Command{Name: "tool"}})
+	record := object.New(object.Meta{Name: "tool"}, CommandSpec{Command: Command{Name: "tool"}})
 	if got := record.APIVersion; got != "clikit.command/v1alpha1" || !got.Valid() {
 		t.Errorf("apiVersion %q, want a valid clikit.command/v1alpha1", got)
 	}

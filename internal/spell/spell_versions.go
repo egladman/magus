@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -50,7 +50,7 @@ func ProbeSpellVersions(ctx context.Context, name, dir string) []types.SpellVers
 		case v == "":
 			out = append(out, types.SpellVersion{Tool: tool})
 		default:
-			token, _ := spells.VersionToken(v, t.Key)
+			token, _ := spell.VersionToken(v, t.Key)
 			out = append(out, types.SpellVersion{
 				Tool: tool, Version: v,
 				CacheKey: fmt.Sprintf("spell:%s:version=%s", tool, token),

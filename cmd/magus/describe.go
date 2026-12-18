@@ -12,7 +12,7 @@ import (
 	"slices"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	cliflags "github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/describe"
@@ -110,6 +110,36 @@ func describeCommand(ctx context.Context, root string, args []string) error {
 	}
 }
 
+// describeJobRecord is `magus describe job --stdin`. It prints a job record that was never
+// forked as a live job's terms read. The problems a fork would refuse follow, in the fork
+// dry run's wording. It writes no job state.
+func describeJobRecord(pos []string, in io.Reader, out io.Writer) error {
+	if len(pos) > 0 {
+		return exit.Usagef("magus describe job: --stdin reads the job from the record, so %q is one job too many", pos[0])
+	}
+	terms, problems, err := jobs.RecordTerms(in)
+	if err != nil {
+		return exit.Usagef("magus describe job --stdin: %s (`%s` prints the schema it must satisfy)", err, hint.JobFork.With("--schema"))
+	}
+	opts, err := outputOptionsOrDefault()
+	if err != nil {
+		return err
+	}
+	switch opts.Format {
+	case outputName:
+		return emitNames(out, []string{terms.Lease.ID})
+	case outputText:
+		fmt.Fprint(out, terms.String())
+		if len(problems) > 0 {
+			fmt.Fprintln(out)
+			jobs.RenderValidation(out, types.JobValidation{Problems: problems}, false)
+		}
+		return nil
+	case outputJSON, outputJSONL, outputTemplate, outputYAML:
+	}
+	return emitFormatted(opts, jobs.RecordOutput{Terms: terms, Problems: problems})
+}
+
 func describeUnknownNounUsage() {
 	fmt.Fprintln(os.Stderr, "")
 	describeUsage()
@@ -156,9 +186,9 @@ func describeGraphUsage(fs *flag.FlagSet) {
 }
 
 func describeGraph(ctx context.Context, root string, args []string) error {
-	var flags *flaggen.DescribeGraphFlags
+	var flags *cliflags.DescribeGraphFlags
 	pos, err := commandParse("describe graph", args, func(fs *flag.FlagSet) {
-		flags = flaggen.BindDescribeGraph(fs)
+		flags = cliflags.BindDescribeGraph(fs)
 		fs.Usage = func() { describeGraphUsage(fs) }
 	})
 	if err != nil {
@@ -292,9 +322,9 @@ func emitGraphRows[T, R any](opts output.Options, result T, rows []R, name func(
 }
 
 func describeSpells(ctx context.Context, root string, args []string) error {
-	var sf *flaggen.DescribeSpellsFlags
+	var sf *cliflags.DescribeSpellsFlags
 	pos, err := commandParse("describe spells", args, func(fs *flag.FlagSet) {
-		sf = flaggen.BindDescribeSpells(fs)
+		sf = cliflags.BindDescribeSpells(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "Usage: magus describe spell[s] [<name>] [flags]")
 			fmt.Fprintln(os.Stderr, "")
@@ -431,10 +461,10 @@ func describeCharms(ctx context.Context, root string, args []string) error {
 func describeTargetNoun(ctx context.Context, root string, args []string) error {
 	// Single parse for the whole noun: the delegates below take the parsed
 	// positionals and do not re-parse, so flags are handled exactly once.
-	var tf *flaggen.DescribeTargetFlags
+	var tf *cliflags.DescribeTargetFlags
 	args, targetArgs := commands.SplitOnDashDash(args)
 	pos, err := commandParse("describe target", args, func(fs *flag.FlagSet) {
-		tf = flaggen.BindDescribeTarget(fs)
+		tf = cliflags.BindDescribeTarget(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "Usage: magus describe target[s] [<path:target> [project]] [flags] [-- <args>]")
 			fmt.Fprintln(os.Stderr, "")
@@ -691,9 +721,9 @@ func describeProjectsUsage(fs *flag.FlagSet) {
 }
 
 func describeProjects(ctx context.Context, root string, args []string) error {
-	var pf *flaggen.DescribeProjectsFlags
+	var pf *cliflags.DescribeProjectsFlags
 	pos, err := commandParse("describe projects", args, func(fs *flag.FlagSet) {
-		pf = flaggen.BindDescribeProjects(fs)
+		pf = cliflags.BindDescribeProjects(fs)
 		fs.Usage = func() { describeProjectsUsage(fs) }
 	})
 	if err != nil {

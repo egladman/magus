@@ -3534,10 +3534,14 @@ func (v gitVCS) DiffTrees(ctx context.Context, root, a, b string) ([]string, err
 	return gitDiffTree(ctx, root, a, b, nil)
 }
 
+// maxPathspecs bounds the paths one diffTreesAgainst puts on the command line. Git checks
+// every entry against each, so past it the diff lists all and the caller filters.
+const maxPathspecs = 256
+
 // diffTreesAgainst implements manyTreesDiffer: cat-file resolves every
-// revision, then one diff-tree --stdin compares each distinct commit to head.
-// A process per revision spent a push judgment's deadline.
-func (gitVCS) diffTreesAgainst(ctx context.Context, root, head string, revisions []string) (map[string][]string, error) {
+// revision, then one diff-tree --stdin compares each distinct commit to head,
+// over paths when few. A process per revision spent a push judgment's deadline.
+func (gitVCS) diffTreesAgainst(ctx context.Context, root, head string, revisions, paths []string) (map[string][]string, error) {
 	if err := checkRequiredRev(head); err != nil {
 		return nil, err
 	}
@@ -3566,7 +3570,11 @@ func (gitVCS) diffTreesAgainst(ctx context.Context, root, head string, revisions
 	}
 	// --always prints each line's first id even when nothing differs, which
 	// is what tells one answer from the next.
-	out, err := gitExec(ctx, root, gitOpts{Stdin: []byte(in.String())}, "diff-tree", "--stdin", "-r", "--no-renames", "-z", "--always").Output()
+	args := []string{"diff-tree", "--stdin", "-r", "--no-renames", "-z", "--always"}
+	if len(paths) > 0 && len(paths) <= maxPathspecs {
+		args = append(append(args, "--"), paths...)
+	}
+	out, err := gitExec(ctx, root, gitOpts{Stdin: []byte(in.String()), Literal: true}, args...).Output()
 	if err != nil {
 		return nil, fmt.Errorf("git diff-tree --stdin: %w", gitStderr(err))
 	}

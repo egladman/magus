@@ -18,7 +18,7 @@ import (
 	"github.com/egladman/magus/libs/clikit/output"
 	"github.com/egladman/magus/libs/oci"
 	"github.com/egladman/magus/libs/secrets"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -148,7 +148,7 @@ func spellPush(ctx context.Context, root string, args []string) error {
 	}
 	var content oci.Artifact
 	var res remotespell.BuildResult
-	if name, ok := strings.CutPrefix(pos[0], spells.ModulePrefix); ok {
+	if name, ok := strings.CutPrefix(pos[0], spell.ModulePrefix); ok {
 		if source != "" {
 			return exit.Usagef("magus spell push %s: --source does not apply; a spell magus ships records %s", pos[0], remotespell.ShippedProvenance(name).Source)
 		}
@@ -214,7 +214,7 @@ func spellPull(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if name, ok := strings.CutPrefix(pos[0], spells.ModulePrefix); ok {
+	if name, ok := strings.CutPrefix(pos[0], spell.ModulePrefix); ok {
 		if len(pos) != 2 {
 			return exit.Usagef("magus spell pull %s: want the <dir> to write the copy into", pos[0])
 		}

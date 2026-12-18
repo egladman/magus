@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/libs/clikit/command"
@@ -239,10 +239,10 @@ func TestGraphSymbolsHasOnePolarityAcrossCommands(t *testing.T) {
 	parse := func(t *testing.T, args ...string) (build, export bool) {
 		t.Helper()
 		bfs := flag.NewFlagSet("graph build", flag.ContinueOnError)
-		bf := flaggen.BindGraphBuild(bfs)
+		bf := flags.BindGraphBuild(bfs)
 		require.NoError(t, bfs.Parse(args))
 		efs := flag.NewFlagSet("graph export", flag.ContinueOnError)
-		ef := flaggen.BindGraphExport(efs, flaggen.GraphExportDefaults{})
+		ef := flags.BindGraphExport(efs, flags.GraphExportDefaults{})
 		require.NoError(t, efs.Parse(args))
 		return bf.Symbols, ef.Symbols
 	}
@@ -263,7 +263,7 @@ func TestGraphSymbolsHasOnePolarityAcrossCommands(t *testing.T) {
 func TestGraphExportHasNoStaticAlias(t *testing.T) {
 	fs := flag.NewFlagSet("graph export", flag.ContinueOnError)
 	fs.SetOutput(&bytes.Buffer{})
-	flaggen.BindGraphExport(fs, flaggen.GraphExportDefaults{})
+	flags.BindGraphExport(fs, flags.GraphExportDefaults{})
 	assert.Error(t, fs.Parse([]string{"--static"}))
 }
 

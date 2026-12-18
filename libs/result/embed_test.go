@@ -86,3 +86,32 @@ func (s *ModuleSuite) TestCaughtRendersAnyOtherValue() {
 	got := s.answer(`return result\caught::<int>(3).error!.message;`)
 	assert.Equal(s.T(), "3", got)
 }
+
+// preluded is a session built the way every magus session is: the prelude at
+// construction, then the module declared.
+func (s *ModuleSuite) preluded() *buzz.Session {
+	ctx := context.Background()
+	p, err := Prelude()
+	require.NoError(s.T(), err)
+	sess := buzz.NewSession(ctx, buzz.WithPrelude(p))
+	s.T().Cleanup(func() { _ = sess.Close() })
+	require.NoError(s.T(), sess.Provide(buzz.ModuleEnv{Ctx: ctx}, buzzstd.Modules...))
+	sess.SetModuleDecls(ModulePath, Source)
+	return sess
+}
+
+func (s *ModuleSuite) TestPreludeBindsTheTypesBareAndTheFunctionsQualified() {
+	ctx := context.Background()
+	sess := s.preluded()
+	require.NoError(s.T(), sess.Exec(ctx, `final r: Result::<int> = result\ok::<int>(2);
+final v = r.value!;
+`))
+	assert.Equal(s.T(), int64(2), sess.GetGlobal("v").AsInt())
+
+	for _, bare := range []string{`final r = ok::<int>(2);`, `final r = fail::<int>("x");`} {
+		other := s.preluded()
+		err := other.Exec(ctx, bare)
+		require.Error(s.T(), err, bare)
+		assert.Contains(s.T(), err.Error(), "BZZ1001", bare)
+	}
+}

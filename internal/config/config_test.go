@@ -18,7 +18,7 @@ import (
 	"github.com/egladman/magus/internal/config/gen/settings"
 	"github.com/egladman/magus/internal/stamp"
 	"github.com/egladman/magus/libs/clikit/command"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -354,6 +354,24 @@ func TestJobsMaxClaims(t *testing.T) {
 	}
 }
 
+func TestPathKeyedFilesRefusesAnUnknownKeysValue(t *testing.T) {
+	t.Parallel()
+
+	load := func(yaml string) error {
+		root := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(root, Filename), []byte(yaml), 0o644))
+		cfg, err := LoadWorkspaceOnly(root)
+		require.NoError(t, err)
+		return Validate(cfg)
+	}
+
+	assert.NoError(t, load("jobs:\n  path_keyed_files:\n    - {glob: \"**/baseline.yaml\", keys: file}\n    - {glob: baseline.yaml, keys: workspace}\n"))
+	assert.NoError(t, load(""), "an absent list declares no path-keyed file")
+	assert.ErrorContains(t, load("jobs:\n  path_keyed_files:\n    - {glob: \"**/baseline.yaml\", keys: project}\n"), "path_keyed_files[0].keys")
+	assert.ErrorContains(t, load("jobs:\n  path_keyed_files:\n    - {glob: \"**/baseline.yaml\"}\n"), "path_keyed_files[0].keys")
+	assert.ErrorContains(t, load("jobs:\n  path_keyed_files:\n    - {keys: file}\n"), "path_keyed_files[0].glob")
+}
+
 type SymbolIndexersSuite struct {
 	suite.Suite
 }
@@ -363,19 +381,19 @@ func TestSymbolIndexersSuite(t *testing.T) {
 }
 
 func (s *SymbolIndexersSuite) TestExternalIndexerWaitsForTheOptIn() {
-	si := &spells.SymbolIndexer{Format: spells.SymbolFormatSCIP, Command: spells.Command{Bin: "scip-typescript", Args: []string{"index"}}}
+	si := &spell.SymbolIndexer{Format: spell.SymbolFormatSCIP, Command: spell.Command{Bin: "scip-typescript", Args: []string{"index"}}}
 	s.False(SpellsConfig{}.RunsSymbolIndexer("typescript", si))
 	s.False(SpellsConfig{SymbolIndexers: []string{"python"}}.RunsSymbolIndexer("typescript", si))
 	s.True(SpellsConfig{SymbolIndexers: []string{"typescript"}}.RunsSymbolIndexer("typescript", si))
 }
 
 func (s *SymbolIndexersSuite) TestInProcessGoIndexerNeedsNoOptIn() {
-	si := &spells.SymbolIndexer{Format: spells.SymbolFormatGoPackages, Command: spells.Command{Bin: "go", Args: []string{"./..."}}}
+	si := &spell.SymbolIndexer{Format: spell.SymbolFormatGoPackages, Command: spell.Command{Bin: "go", Args: []string{"./..."}}}
 	s.True(SpellsConfig{}.RunsSymbolIndexer("go", si))
 }
 
 func (s *SymbolIndexersSuite) TestInProcessBuzzIndexerNeedsNoOptIn() {
-	si := &spells.SymbolIndexer{Format: spells.SymbolFormatBuzzModule}
+	si := &spell.SymbolIndexer{Format: spell.SymbolFormatBuzzModule}
 	s.True(SpellsConfig{}.RunsSymbolIndexer("buzz", si))
 }
 

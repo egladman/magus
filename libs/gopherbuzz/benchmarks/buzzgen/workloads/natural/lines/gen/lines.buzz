@@ -8,13 +8,11 @@ export object Index {
     text: str = "",
     starts: mut [int],
 
-    mut fun Count() > int {
-        return this.starts.len();
-    }
+    mut fun Count() > int { return this.starts.len(); }
 
     mut fun Line(n: int) > str {
         var end: int = this.text.len();
-        if ((n + 1) < this.starts.len()) {
+        if (n + 1 < this.starts.len()) {
             end = this.starts[n + 1] - 1;
         }
         return this.text.sub(this.starts[n], len: end - this.starts[n]);
@@ -49,7 +47,7 @@ export fun Prepare() > mut Input? {
     final r: mut synth\Rand? = synth\NewRand(13);
     final offsets: mut [int] = linesShim\makeSlice::<int>(0, capacity: 4000, zero: 0);
     for (var i: int = 0; i < 4000; i = i + 1) {
-        offsets.append(linesShim\rem(((r!.Next(65536) * 31) + r!.Next(4096)), y: text.len()));
+        offsets.append(linesShim\rem((r!.Next(65536) * 31 + r!.Next(4096)), y: text.len()));
     }
     return mut Input{ text = text, offsets = offsets };
 }

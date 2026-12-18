@@ -16,9 +16,9 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit/register"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -30,7 +30,11 @@ const scoutDescription = "Answers standalone lookups and proves or refutes claim
 func loadShippedHarness(t *testing.T, id string) agent.HarnessDescriptor {
 	t.Helper()
 	if _, ok := project.DefaultSpellRegistry().Lookup(id); !ok {
-		_, _, err := loadBuzzSpell(context.Background(), filepath.Join("..", "..", "..", "spells", "harness", id, "spell.buzz"))
+		dir := filepath.Join("..", "..", "..", "libs", "spell", id, "harness")
+		if id == "claude-code-mod" {
+			dir = filepath.Join("..", "..", "..", "libs", "spell", "claude-code", "mod")
+		}
+		_, _, err := loadBuzzSpell(context.Background(), filepath.Join(dir, "spell.buzz"))
 		require.NoError(t, err)
 	}
 	d, _, ok, err := loadHarnessFromSpell(context.Background(), id)
@@ -46,7 +50,7 @@ func harnessSource(t *testing.T, name, body string) string {
 	if !strings.Contains(body, "fun mgs_renderPrompts") {
 		body += "\nexport fun mgs_renderPrompts(needsApproval: {str: str}) > [Prompt] { return []; }\n"
 	}
-	return register.Spell(t, name, spells.WithFuncSource(fmt.Sprintf("import \"magus/spell\";\n"+
+	return register.Spell(t, name, spell.WithFuncSource(fmt.Sprintf("import \"magus/spell\";\n"+
 		"export fun mgs_getHarness() > Harness { return Harness{config = HarnessConfig{}, guard = \"\"}; }\n%s", body)))
 }
 
@@ -357,7 +361,7 @@ func TestHarnessSpellWithOnlyItsConfigLacksEveryOtherCapability(t *testing.T) {
 // A harness that omits mgs_renderPrompts is refused. The empty list is a declared answer
 // for a host whose hook prompts; an omission used to decode as that same list.
 func TestAHarnessThatOmitsRenderPromptsIsRefused(t *testing.T) {
-	id := register.Spell(t, "no-prompts-test", spells.WithFuncSource(`import "magus/spell";
+	id := register.Spell(t, "no-prompts-test", spell.WithFuncSource(`import "magus/spell";
 export fun mgs_getHarness() > Harness { return Harness{config = HarnessConfig{}, guard = ""}; }`))
 	_, _, ok, err := loadHarnessFromSpell(context.Background(), id)
 	require.Error(t, err)
@@ -368,7 +372,7 @@ export fun mgs_getHarness() > Harness { return Harness{config = HarnessConfig{},
 // A spell that does not export mgs_getHarness is not a harness, and the loader says
 // so with a miss rather than an error.
 func TestASpellWithoutTheConfigIsNoHarness(t *testing.T) {
-	id := register.Spell(t, "not-a-harness-test", spells.WithFuncSource(`export fun mgs_getName() > str { return "x"; }`))
+	id := register.Spell(t, "not-a-harness-test", spell.WithFuncSource(`export fun mgs_getName() > str { return "x"; }`))
 	_, _, ok, err := loadHarnessFromSpell(context.Background(), id)
 	require.NoError(t, err)
 	assert.False(t, ok)
@@ -376,7 +380,7 @@ func TestASpellWithoutTheConfigIsNoHarness(t *testing.T) {
 
 // An answer of the wrong shape is refused strictly, naming the function.
 func TestHarnessFunctionsDecodeStrictly(t *testing.T) {
-	id := register.Spell(t, "malformed-test", spells.WithFuncSource(`export fun mgs_getHarness() > any { return {"path": 3}; }`))
+	id := register.Spell(t, "malformed-test", spell.WithFuncSource(`export fun mgs_getHarness() > any { return {"path": 3}; }`))
 	_, _, _, err := loadHarnessFromSpell(context.Background(), id)
 	require.ErrorIs(t, err, errMalformedAnswer)
 	assert.Contains(t, err.Error(), "mgs_getHarness")
@@ -581,7 +585,7 @@ func TestCheapestTierModelReadsTheHarnessRows(t *testing.T) {
 }
 
 const (
-	harnessSpellDir = "../../../spells/harness"
+	harnessSpellDir = "../../../libs/spell"
 	glueDir         = "../../../docs/guides/integrations/agents"
 	bindingsGuide   = glueDir + "/README.md"
 )
@@ -596,8 +600,10 @@ func shippedHarnessIDs(t *testing.T) []string {
 	}
 	var ids []string
 	for _, e := range entries {
-		if e.IsDir() {
-			ids = append(ids, e.Name())
+		for _, part := range [][2]string{{"harness", ""}, {"mod", "-mod"}} {
+			if info, err := os.Stat(filepath.Join(harnessSpellDir, e.Name(), part[0])); err == nil && info.IsDir() {
+				ids = append(ids, e.Name()+part[1])
+			}
 		}
 	}
 	if len(ids) == 0 {
@@ -834,7 +840,7 @@ func (s *AdapterConformanceSuite) TestEveryBoundJudgingPointDeclaresItsVerdictTr
 			}
 		}
 	}
-	canonical, err := os.ReadFile(filepath.Join("..", "..", "..", "spells", "harness", "opencode", "spell.buzz"))
+	canonical, err := os.ReadFile(filepath.Join("..", "..", "..", "libs", "spell", "opencode", "harness", "spell.buzz"))
 	s.Require().NoError(err)
 	for _, m := range coverageLine.FindAllStringSubmatch(string(canonical), -1) {
 		declared[fmt.Sprintf("%s/%s", m[1], m[2])] = m[3] != "none"

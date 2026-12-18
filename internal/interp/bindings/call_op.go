@@ -7,12 +7,13 @@ import (
 
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/interp/bindings/ffi"
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/parsecache"
 	"github.com/egladman/magus/libs/diagnostics"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
-	"github.com/egladman/magus/spells"
+	spells "github.com/egladman/magus/libs/spell"
+	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 )
 
@@ -25,7 +26,7 @@ import (
 // An op that can fail returns result\Result::<Resp>. A failed one is the
 // error, worded and coded as its Diagnostic. The answer decodes strictly: an
 // undeclared or wrong-kind field wraps errMalformedAnswer.
-func CallOp[Req, Resp any](ctx context.Context, drv spells.Driver, op bindgen.ProviderOp[Req, Resp], target types.Target, req Req) (resp Resp, exported bool, err error) {
+func CallOp[Req, Resp any](ctx context.Context, drv spells.Driver, op bridge.ProviderOp[Req, Resp], target types.Target, req Req) (resp Resp, exported bool, err error) {
 	fs, ok := drv.(spells.FuncSource)
 	if !ok || fs.FuncSource() == "" {
 		return resp, false, fmt.Errorf("spell %q: %s provider op %s: the spell has no Buzz source to call", drv.Name(), op.Family, op.Name)
@@ -43,7 +44,7 @@ func CallOp[Req, Resp any](ctx context.Context, drv spells.Driver, op bindgen.Pr
 		return resp, true, fmt.Errorf("spell %q: %s is exported but is not a function", drv.Name(), op.Name)
 	}
 	rv, err := interp.TimeCall(ctx, interp.ModeSpell, func() (vm.Value, error) {
-		return sess.CallValue(ctx, fn, []vm.Value{bindgen.ObjectTarget(target, ffi.SessionEnums(ctx, sess, "magus/spell")), op.Encode(req)})
+		return sess.CallValue(ctx, fn, []vm.Value{bridge.ObjectTarget(target, ffi.SessionEnums(ctx, sess, "magus/spell")), op.Encode(req)})
 	})
 	if err != nil {
 		return resp, true, fmt.Errorf("spell %q: %s: %w", drv.Name(), op.Name, err)
@@ -144,7 +145,11 @@ func providerTarget(ctx context.Context, name, dir string) types.Target {
 // script mode resolveWithModules gives a spell's top level, so an op body and that top
 // level see one `magus` namespace. fn names the function the session is for, in errors.
 func execSpellSource(ctx context.Context, src, fn string) (*buzz.Session, error) {
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithParseCache(parsecache.Shared()))
+	prelude, err := std.PreludeOption()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", fn, err)
+	}
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithParseCache(parsecache.Shared()), prelude)
 	interp.AttachSessionObservers(ctx, sess, interp.ModeSpell)
 	RegisterMagusNamespace(ctx, sess)
 	if err := registerMagusModules(ctx, sess); err != nil {

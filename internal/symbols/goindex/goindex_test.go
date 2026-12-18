@@ -330,8 +330,20 @@ func (s *goindexSuite) TestRemovedSymbolReindexesItsUsers() {
 	s.write("a/a.go", strings.Replace(string(content), "func Old() int", "func New() int", 1))
 	res, err := symbols.UpdatePack(s.T().Context(), pack, s.indexer())
 	s.Require().NoError(err)
-	s.Equal(symbols.UpdateResult{Indexed: []string{"example.com/m/a"}, Dependents: []string{"example.com/m/b"}, Kept: 1}, res,
-		"c, which never used Old, is kept rather than re-indexed")
+	s.Equal(symbols.UpdateResult{
+		Indexed: []string{"example.com/m/a"}, Dependents: []string{"example.com/m/b"}, Kept: 1,
+		Gaps:       []string{"b/b.go:9:55: undefined: a.Old"},
+		Incomplete: []symbols.IncompleteUnit{brokenB()},
+	}, res, "c, which never used Old, is kept rather than re-indexed")
+}
+
+// brokenB is b once a.Old is gone: both its files are stored, its call to Old unresolved.
+func brokenB() symbols.IncompleteUnit {
+	return symbols.IncompleteUnit{
+		Unit:  "example.com/m/b",
+		Paths: []string{"b/b.go", "b/b_test.go"},
+		Gaps:  []string{"b/b.go:9:55: undefined: a.Old"},
+	}
 }
 
 func (s *goindexSuite) TestEditToAnExcludedFileMovesItsUnit() {
@@ -408,7 +420,10 @@ func (s *goindexSuite) TestAnotherTreesPackUpdatesToTheColdIndex() {
 	s.Equal(symbols.UpdateResult{
 		Indexed:    []string{"example.com/m/a", "example.com/m/c"},
 		Dependents: []string{"example.com/m/b"},
+		Gaps:       []string{"b/b.go:9:55: undefined: a.Old"},
+		Incomplete: []symbols.IncompleteUnit{brokenB()},
 	}, res)
+
 	s.Equal(s.read(cold), s.read(seeded))
 }
 
@@ -437,12 +452,29 @@ func (s *goindexSuite) TestAMethodAnEmbeddedTypeGainsReachesTheEmbeddersPack() {
 	_, cold := s.update(s.indexer())
 
 	s.Equal(symbols.UpdateResult{
-		Indexed: []string{"example.com/m/a"}, Dependents: []string{"example.com/m/d"}, Kept: 2,
+		Indexed: []string{"example.com/m/a"}, Dependents: []string{"example.com/m/b", "example.com/m/d"}, Kept: 1,
 	}, res)
 	s.Equal(s.read(cold), s.read(pack))
 }
 
+// b is indexed while a fails to type-check, so its call to Old resolves to nothing.
+// Fixing a alone must bring the call back.
+func (s *goindexSuite) TestADependencyThatFailsToLoadLeavesAGapUntilItIsFixed() {
+	s.write("a/broken.go", "package a\n\nvar _ int = \"x\"\n")
+	res, pack := s.update(s.indexer())
+	s.Require().NotEmpty(res.Gaps)
+	s.Contains(res.Gaps[0], "a/broken.go")
+
+	s.write("a/broken.go", "package a\n")
+	res, err := symbols.UpdatePack(s.T().Context(), pack, s.indexer())
+	s.Require().NoError(err)
+	s.Empty(res.Gaps)
+	_, cold := s.update(s.indexer())
+	s.Equal(s.read(cold), s.read(pack))
+}
+
 // Re-indexing d alone loads a from export data, which omits admissionWire.
+
 func (s *goindexSuite) TestAFieldTwoTypesShareNamesOneOwnerUnderEveryLoad() {
 	s.write("a/wire.go", "package a\n\ntype Admission struct{ Project string }\n\ntype admissionWire Admission\n")
 	s.write("d/d.go", "package d\n\nimport \"example.com/m/a\"\n\nfunc P(x a.Admission) string { return x.Project }\n")

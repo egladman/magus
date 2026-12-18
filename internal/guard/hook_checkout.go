@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +20,7 @@ import (
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/buildinfo"
 	"github.com/egladman/magus/internal/contract"
+	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/clikit/exit"
@@ -442,6 +445,24 @@ func (e HookEnv) unloadableCheckout(ctx context.Context, root string) string {
 		return ""
 	}
 	return root
+}
+
+// saidOnce is note the first time this caller is told it, and "" after. A cache that cannot
+// be resolved says it every time, since silence there would hide the judge for good.
+func (e HookEnv) saidOnce(root string, req Request, note string) string {
+	if note == "" {
+		return ""
+	}
+	cache, err := e.CacheDir(root)(root)
+	if err != nil {
+		return note
+	}
+	who := hookAttribution{Host: req.Host, Form: req.Form, Session: req.Session, Window: req.Window}
+	sum := sha256.Sum256([]byte(note))
+	if hint.NewGate(cache, who.callerKey()).MarkFired(hint.MarkerKind("judged-by-" + hex.EncodeToString(sum[:8]))) {
+		return ""
+	}
+	return note
 }
 
 // judgedBy appends note, which says which binary judged, to the verdict's text. A pass

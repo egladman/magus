@@ -5,7 +5,7 @@ import (
 	"github.com/egladman/magus/types/diff"
 	"testing"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	impacttypes "github.com/egladman/magus/types/impact"
 	"github.com/stretchr/testify/require"
@@ -36,8 +36,8 @@ func (f *affectedWorkspace) ListTargets(context.Context) ([]types.TargetEntry, e
 }
 
 func TestCompute(t *testing.T) {
-	goSpell := spells.NewSpell("go", spells.WithTargets("go-build", "go-test", "go-vet"))
-	tsSpell := spells.NewSpell("ts", spells.WithTargets("biome-check"))
+	goSpell := spell.New("go", spell.WithTargets("go-build", "go-test", "go-vet"))
+	tsSpell := spell.New("ts", spell.WithTargets("biome-check"))
 
 	tests := []struct {
 		name     string
@@ -66,8 +66,8 @@ func TestCompute(t *testing.T) {
 				Affected:    []string{"api", "web"},
 			},
 			projects: map[string]*types.Project{
-				"api": {Path: "api", Spells: []string{"go"}, ResolvedSpells: []*spells.Spell{goSpell}},
-				"web": {Path: "web", Spells: []string{"ts"}, ResolvedSpells: []*spells.Spell{tsSpell}},
+				"api": {Path: "api", Spells: []string{"go"}, ResolvedSpells: []*spell.Spell{goSpell}},
+				"web": {Path: "web", Spells: []string{"ts"}, ResolvedSpells: []*spell.Spell{tsSpell}},
 			},
 			targets: []types.TargetEntry{
 				{Name: "ci", Kind: "canonical"},

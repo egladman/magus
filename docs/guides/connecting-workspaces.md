@@ -10,7 +10,7 @@ tags: [workspace, user.knowledge_workspaces, config, lint, golangci, buzz, symli
 stay separate in version control, and on your machine each one reads the other's working
 tree as if it sat beside its own code. A separate repository reuses another workspace's
 plumbing straight from that workspace's live checkout: its `.golangci.yml` and custom
-analyzers, its spells, its Buzz modules, the Go spell's `spells/golang/golangci.buzz`.
+analyzers, its spells, its Buzz modules, the Go spell's `libs/spell/golang/golangci.buzz`.
 A fix made in one tree shows up in the other on the next run. Neither repository moves in
 lockstep with the other, and nobody cuts a release candidate of the magus binary to get a
 fix across.

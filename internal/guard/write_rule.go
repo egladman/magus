@@ -13,6 +13,7 @@ import (
 	remotespell "github.com/egladman/magus/internal/spell/remote"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
@@ -53,6 +54,7 @@ func gradeWorkspaceWrite(ctx context.Context, deps Dependencies, judged verdict.
 	if judged.Decision == verdict.Deny {
 		return judged, workspaceRuleRecord{}
 	}
+	movedFrom, _ := std.MoveSourceFromContext(ctx)
 	facts := hint.NewGate(at.cacheDir, who.factsKey())
 	spawned := spawnedAs(facts, who.Agent)
 	role, row := actingRole(ctx, at, lease, spawned)
@@ -73,6 +75,7 @@ func gradeWorkspaceWrite(ctx context.Context, deps Dependencies, judged verdict.
 		Content:       fields.Content,
 		OldText:       fields.OldText,
 		NewText:       fields.NewText,
+		MovedFrom:     movedFrom,
 	}
 	bind := func(rule workspace.WriteRule) ruleCall {
 		if rule == nil {

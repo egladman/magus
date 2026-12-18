@@ -409,7 +409,7 @@ matches; a workspace that set `advise` gets the same served command as advice.
   field.
 - **Waiting by hand is refused.** Work you start in the background is
   announced when it ends, so the waiter rules point every wait back at that
-  notice, at `magus job wait <job>` for another agent's job, or at
+  notice, at `magus job reap <job>` for another agent's job, or at
   `magus server status --watch=15s` for the project lock. `sleep-poll` matches a
   sleep of ten seconds or more followed on the line by a one-shot status read
   (`kill -0`, the process table, `magus server status` or a job row,
@@ -523,10 +523,10 @@ magus\guard.shell({
 })
 
 import "magus";
-import "ghcr.io/egladman/magus/spells/harness/cursor";
-import "ghcr.io/egladman/magus/spells/harness/codex";
-import "ghcr.io/egladman/magus/spells/harness/claude-code" as claude;
-import "ghcr.io/egladman/magus/spells/harness/opencode";
+import "ghcr.io/egladman/magus/spells/cursor/harness" as cursor;
+import "ghcr.io/egladman/magus/spells/codex/harness" as codex;
+import "ghcr.io/egladman/magus/spells/claude-code/harness" as claude;
+import "ghcr.io/egladman/magus/spells/opencode/harness" as opencode;
 magus\harness.provider(cursor)
 magus\harness.provider(codex)
 magus\harness.provider(claude)
@@ -1120,7 +1120,7 @@ digest in `magus.lock` (see [Remote spells](../../../reference/remote-spells.md)
 moving to a newer harness is a lock change, not an upgrade. To adapt one without
 touching Magus source:
 
-1. Copy `spells/harness/<id>/` from the magus repository into the workspace, e.g.
+1. Copy `spells/<id>/harness/` from the magus repository into the workspace, e.g.
    `harness/<id>/`. Keep the spell's stable host id (`mgs_getName()`).
 2. In `magus.yaml`, replace the registry path with the copy. The import in the root
    magusfile and `magus\harness.provider(...)` stay exactly as they are:

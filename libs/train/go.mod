@@ -20,8 +20,8 @@ require (
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
 	github.com/dlclark/regexp2 v1.12.0 // indirect
 	github.com/ebitengine/purego v0.10.0 // indirect
-	github.com/egladman/magus/libs/apiversion v0.1.0 // indirect
 	github.com/egladman/magus/libs/diagnostics v0.2.0 // indirect
+	github.com/egladman/magus/libs/reagent v0.1.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/kr/pretty v0.3.1 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
@@ -45,4 +45,4 @@ replace github.com/egladman/magus/libs/diagnostics => ../diagnostics
 
 replace github.com/egladman/magus/libs/clikit => ../clikit
 
-replace github.com/egladman/magus/libs/apiversion => ../apiversion
+replace github.com/egladman/magus/libs/reagent => ../reagent

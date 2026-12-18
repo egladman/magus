@@ -2,7 +2,7 @@
 package gen
 
 import (
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/template"
 	"github.com/egladman/magus/types"
 )
@@ -16,7 +16,7 @@ type Example struct {
 func NewExample(valueFirst string, valueSecond string) Example {
 	return Example{valueFirst: valueFirst, valueSecond: valueSecond, initialized: true}
 }
-func (v Example) Render(path string, index map[string]spells.LanguageEncodings) (string, template.Problems) {
+func (v Example) Render(path string, index map[string]spell.LanguageEncodings) (string, template.Problems) {
 	if !v.initialized {
 		return "", template.Problems{{Code: types.EmitBadShape, Message: "construct the template with NewExample"}}
 	}

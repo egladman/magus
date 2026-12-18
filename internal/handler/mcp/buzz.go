@@ -14,7 +14,7 @@ import (
 	"github.com/egladman/magus/internal/interp/transform"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -31,10 +31,10 @@ type buzzTool struct {
 
 func (t *buzzTool) Name() string { return hint.ToolBuzz.String() }
 
-func (t *buzzTool) Invoke(ctx context.Context, call spells.InvokeRequest) (spells.InvokeResponse, error) {
+func (t *buzzTool) Invoke(ctx context.Context, call spell.InvokeRequest) (spell.InvokeResponse, error) {
 	req, err := t.request(call.Params)
 	if err != nil {
-		return spells.InvokeResponse{}, err
+		return spell.InvokeResponse{}, err
 	}
 	result, err := runWorker[transform.Result](ctx, worker{
 		tool:          hint.ToolBuzz,
@@ -47,9 +47,9 @@ func (t *buzzTool) Invoke(ctx context.Context, call spells.InvokeRequest) (spell
 		timeoutRemedy: "simplify it or run it through the Buzz CLI",
 	}, req)
 	if err != nil {
-		return spells.InvokeResponse{}, err
+		return spell.InvokeResponse{}, err
 	}
-	return spells.InvokeResponse{Data: result}, nil
+	return spell.InvokeResponse{Data: result}, nil
 }
 
 func (t *buzzTool) request(params map[string]any) (transform.Request, error) {
@@ -214,4 +214,4 @@ func stringArgs(value any, tool hint.ToolName, code types.DiagnosticCode, maxArg
 	return out, nil
 }
 
-var _ spells.Driver = (*buzzTool)(nil)
+var _ spell.Driver = (*buzzTool)(nil)

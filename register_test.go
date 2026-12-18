@@ -20,10 +20,10 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/step"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/secrets"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -283,7 +283,7 @@ func TestWithSpell(t *testing.T) {
 // provider registers a Buzz spell whose list_projects answers pp, and returns its name to
 // wire. The engine's own runner calls it, so these tests cover the decode a real
 // provider's answer goes through.
-func provider(t *testing.T, pp ...spells.ProvidedProject) string {
+func provider(t *testing.T, pp ...spell.ProvidedProject) string {
 	t.Helper()
 	list := func(ss []string) string {
 		quoted := make([]string, len(ss))
@@ -297,7 +297,7 @@ func provider(t *testing.T, pp ...spells.ProvidedProject) string {
 		fmt.Fprintf(&appends, "    projects.append(Project{ path = %q, name = %q, spells = %s, depends_on = %s, sources = %s, outputs = %s });\n",
 			p.Path, p.Name, list(p.Spells), list(p.DependsOn), list(p.Sources), list(p.Outputs))
 	}
-	return register.Spell(t, "provider", spells.WithFuncSource(fmt.Sprintf(`import "magus/spell";
+	return register.Spell(t, "provider", spell.WithFuncSource(fmt.Sprintf(`import "magus/spell";
 export fun list_projects(target: Target, req: ProjectQuery) > [Project] {
     final projects = mut [<Project>];
 %s    return projects;
@@ -310,10 +310,10 @@ export fun list_projects(target: Target, req: ProjectQuery) > [Project] {
 // the dependency graph) purely because a provider named it.
 func TestProvidedProjectIsAFullProject(t *testing.T) {
 	root := makeWorkspaceRoot(t, "magusfile.buzz", "libs/foo/package.json", "libs/shared/package.json")
-	ts := register.Spell(t, "ts", spells.WithSources("**/*.ts", "package.json"))
+	ts := register.Spell(t, "ts", spell.Options{Sources: []string{"**/*.ts", "package.json"}})
 	nx := provider(t,
-		spells.ProvidedProject{Path: "libs/shared", Spells: []string{ts}},
-		spells.ProvidedProject{
+		spell.ProvidedProject{Path: "libs/shared", Spells: []string{ts}},
+		spell.ProvidedProject{
 			Path:      "libs/foo",
 			Name:      "@acme/foo",
 			Spells:    []string{ts},
@@ -349,7 +349,7 @@ func TestProviderThenCentralFormComposes(t *testing.T) {
 	root := makeWorkspaceRoot(t, "magusfile.buzz", "libs/foo/package.json")
 	// No spell here on purpose: binding one unions its own globs into Sources, which
 	// would obscure the ordering this test exists to pin.
-	nx := provider(t, spells.ProvidedProject{Path: "libs/foo", Sources: []string{"**/*.ts"}})
+	nx := provider(t, spell.ProvidedProject{Path: "libs/foo", Sources: []string{"**/*.ts"}})
 	reg := NewWorkspaceRegistry()
 	reg.AddProvider(nx)
 	reg.RegisterProject("libs/foo", workspace.WithSources("schema/**/*.json"))
@@ -367,7 +367,7 @@ func TestProviderThenCentralFormComposes(t *testing.T) {
 // directory that declares itself keeps its own definition.
 func TestProviderCannotShadowAMagusfile(t *testing.T) {
 	root := makeWorkspaceRoot(t, "magusfile.buzz", "libs/foo/magusfile.buzz")
-	nx := provider(t, spells.ProvidedProject{Path: "libs/foo", Name: "from-provider"})
+	nx := provider(t, spell.ProvidedProject{Path: "libs/foo", Name: "from-provider"})
 	reg := NewWorkspaceRegistry()
 	reg.AddProvider(nx)
 
@@ -384,7 +384,7 @@ func TestProviderCannotShadowAMagusfile(t *testing.T) {
 // every workspace that does not use one.
 func TestNoProviderWiredChangesNothing(t *testing.T) {
 	root := makeWorkspaceRoot(t, "magusfile.buzz", "libs/foo/package.json")
-	provider(t, spells.ProvidedProject{Path: "libs/foo"})
+	provider(t, spell.ProvidedProject{Path: "libs/foo"})
 
 	ws, err := Inspect(context.Background(), root, WithWorkspaceRegistry(NewWorkspaceRegistry()), WithSpawnRule(tier.Ceiling))
 	require.NoError(t, err)
@@ -399,7 +399,7 @@ func TestNoProviderWiredChangesNothing(t *testing.T) {
 func TestProvidedProjectRejectsEscapingPath(t *testing.T) {
 	root := makeWorkspaceRoot(t, "magusfile.buzz")
 	require.NoError(t, os.MkdirAll(filepath.Join(filepath.Dir(root), "outside"), 0o755))
-	nx := provider(t, spells.ProvidedProject{Path: "../outside"})
+	nx := provider(t, spell.ProvidedProject{Path: "../outside"})
 	reg := NewWorkspaceRegistry()
 	reg.AddProvider(nx)
 
@@ -419,8 +419,8 @@ func TestRunCIAnchorAllowsProvidedProjectWithCIOp(t *testing.T) {
 	root := makeWorkspaceRoot(t, "magusfile.buzz", "libs/foo/package.json")
 	// The ci op stands in for a provider-driven toolchain's own composed pipeline (e.g.
 	// `nx run project:ci`): a provided project has no magusfile to declare one in.
-	ci := register.Spell(t, "ci-capable", spells.WithTargets("ci"))
-	nx := provider(t, spells.ProvidedProject{Path: "libs/foo", Spells: []string{ci}})
+	ci := register.Spell(t, "ci-capable", spell.WithTargets("ci"))
+	nx := provider(t, spell.ProvidedProject{Path: "libs/foo", Spells: []string{ci}})
 	reg := NewWorkspaceRegistry()
 	reg.AddProvider(nx)
 
@@ -439,8 +439,8 @@ func TestRunCIAnchorAllowsProvidedProjectWithCIOp(t *testing.T) {
 // counting provided projects at all must not make the anchor unconditionally pass.
 func TestRunCIAnchorRejectsProvidedProjectWithoutCIOp(t *testing.T) {
 	root := makeWorkspaceRoot(t, "magusfile.buzz", "libs/foo/package.json")
-	ts := register.Spell(t, "ts", spells.WithSources("**/*.ts", "package.json"))
-	nx := provider(t, spells.ProvidedProject{Path: "libs/foo", Spells: []string{ts}})
+	ts := register.Spell(t, "ts", spell.Options{Sources: []string{"**/*.ts", "package.json"}})
+	nx := provider(t, spell.ProvidedProject{Path: "libs/foo", Spells: []string{ts}})
 	reg := NewWorkspaceRegistry()
 	reg.AddProvider(nx)
 
@@ -732,7 +732,7 @@ func ExampleWorkspaceRegistry_withSpell() {
 	defer tb.close()
 
 	const name = "example-lint"
-	project.DefaultSpellRegistry().RegisterSpell(spells.NewSpell(name, spells.WithTargets("lint")))
+	project.DefaultSpellRegistry().RegisterSpell(spell.New(name, spell.WithTargets("lint")))
 	defer project.DefaultSpellRegistry().UnregisterSpell(name)
 
 	reg := NewWorkspaceRegistry()

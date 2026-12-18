@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -21,7 +21,7 @@ import (
 // duplicate and every case here needs its own answer.
 func withReviewSpell(t *testing.T, src string) {
 	t.Helper()
-	name := register.Spell(t, "fake-review", spells.WithFuncSource(`import "magus/spell";
+	name := register.Spell(t, "fake-review", spell.WithFuncSource(`import "magus/spell";
 `+src))
 	prev := ReviewProvider()
 	SetReviewProvider(name)
@@ -312,7 +312,7 @@ func TestPublishReviewRefusesAProviderThatCannotPublish(t *testing.T) {
 	_, err := PublishReview(context.Background(), difftypes.ReviewTarget{ID: "482", Repo: "acme/acme"}, "pass",
 		types.VerdictComment, []difftypes.Comment{{Path: "a.go", Line: 4, Body: "why"}})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), spells.PublishReviewContract)
+	assert.Contains(t, err.Error(), spell.PublishReviewContract)
 }
 
 func TestPublishAndReplyRefuseWithNoProviderWired(t *testing.T) {
@@ -341,7 +341,7 @@ export fun reply_review(target: Target, req: ReplyReviewRequest) > Ack {
 	withReviewSpell(t, openReview)
 	err = ReplyReview(context.Background(), difftypes.ReviewTarget{ID: "482"}, "t1", "agreed")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), spells.ReplyReviewContract)
+	assert.Contains(t, err.Error(), spell.ReplyReviewContract)
 }
 
 // The credential owner is asked for ONCE per process and reused after.

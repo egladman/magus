@@ -64,7 +64,7 @@ Buzz spell you copy into your own repo and import from a local magusfile.
 Updating it means copying the files again.
 
 The canonical source is
-[`spells/x/nx/spell.buzz`](https://github.com/egladman/magus/blob/main/spells/x/nx/spell.buzz)
+[`libs/spell/x/nx/spell.buzz`](https://github.com/egladman/magus/blob/main/libs/spell/x/nx/spell.buzz)
 in the magus repository, with its slot policy beside it in `slots.buzz`, which
 the spell imports as `./slots`. Every step below runs at the root of your Nx
 workspace.
@@ -74,7 +74,7 @@ workspace.
 ```sh
 mkdir -p spells
 curl -fsSL -o spells/nx.buzz \
-  https://raw.githubusercontent.com/egladman/magus/main/spells/x/nx/spell.buzz
+  https://raw.githubusercontent.com/egladman/magus/main/libs/spell/x/nx/spell.buzz
 curl -fsSL -o spells/slots.buzz \
   https://raw.githubusercontent.com/egladman/magus/main/spells/x/nx/slots.buzz
 ```
@@ -82,7 +82,7 @@ curl -fsSL -o spells/slots.buzz \
 From a clone of the magus repository instead:
 
 ```sh
-cp <magus-checkout>/spells/x/nx/spell.buzz spells/nx.buzz
+cp <magus-checkout>/libs/spell/x/nx/spell.buzz spells/nx.buzz
 cp <magus-checkout>/spells/x/nx/slots.buzz spells/slots.buzz
 ```
 
@@ -253,7 +253,7 @@ the redaction guarantee covers.
 
 ## See also
 
-- [`spells/x/nx/spell.buzz`](https://github.com/egladman/magus/blob/main/spells/x/nx/spell.buzz):
+- [`libs/spell/x/nx/spell.buzz`](https://github.com/egladman/magus/blob/main/libs/spell/x/nx/spell.buzz):
   the spell this guide copies, and the only source of truth for it
 - [Workspace providers](../../concepts/workspace/providers.md): the mechanism
 - [Secrets](../../concepts/secrets.md): how a provided project reaches a

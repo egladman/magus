@@ -281,7 +281,7 @@ func TestEndCheckoutsRestoresWhatMagusWroteAndKeepsTheRest(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, changed, 1)
 	assert.ElementsMatch(t, []string{"MAGUS.md", "gen.json", "b.txt"}, asked)
-	assert.Equal(t, "1 path(s) in it hold uncommitted work (b.txt): commit them on a branch or hand them back, and `magus job wait w1` removes it", changed[0].Worktree.Kept)
+	assert.Equal(t, "1 path(s) in it hold uncommitted work (b.txt): commit them on a branch or hand them back, and `magus job reap w1` removes it", changed[0].Worktree.Kept)
 	body, err := os.ReadFile(filepath.Join(root, "MAGUS.md"))
 	require.NoError(t, err)
 	assert.Equal(t, "routing\n", string(body), "a tracked file goes back to its committed content")

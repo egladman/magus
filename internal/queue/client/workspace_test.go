@@ -13,8 +13,8 @@ import (
 	"github.com/egladman/magus/internal/queue"
 	"github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/internal/sandbox"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 )
 
 func TestWorkspaceAnswersFromTheProjectGraph(t *testing.T) {
@@ -245,7 +245,7 @@ func TestWorkspaceSandboxesAreTheResolvedSpellsAndTheTargets(t *testing.T) {
 
 	got := w.Sandboxes()
 	assert.Equal(t, []string{"api:go-test", "go"}, slices.Sorted(maps.Keys(got)))
-	assert.Equal(t, spells.Sandbox{Allow: []spells.SandboxAllow{{Path: "/proc", Mode: spells.SandboxAccessRO}}}, got["api:go-test"])
+	assert.Equal(t, spell.Sandbox{Allow: []spell.SandboxAllow{{Path: "/proc", Mode: spell.SandboxAccessRO}}}, got["api:go-test"])
 }
 
 func TestOpenWorkspaceNeedsATarget(t *testing.T) {

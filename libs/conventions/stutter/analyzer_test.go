@@ -14,7 +14,7 @@ func TestAnalyzer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	analysistest.Run(t, analysistest.TestData(), analyzer, "sessions", "db", "config")
+	analysistest.Run(t, analysistest.TestData(), analyzer, "sessions", "db", "config", "spell")
 }
 
 // recorder collects what analysistest would fail on, for runs asserting that

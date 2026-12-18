@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/guard"
@@ -119,7 +119,7 @@ func agentInstallCommand(ctx context.Context, args []string) error {
 	// and with stderr redirected that looked exactly like a successful install: the
 	// skills were never written and nothing said so.
 	bindDisplayFlags(fset)
-	af := flaggen.BindAgent(fset)
+	af := flags.BindAgent(fset)
 	fset.Usage = func() { agentUsage(os.Stderr) }
 	if err := command.Parse(fset, commands.ReorderFlagsFirst(fset, args)); err != nil {
 		return err
@@ -575,7 +575,7 @@ func writeHarnessVerification(w io.Writer, typed agent.HarnessVerification) erro
 func agentAdoptionCommand(args []string) error {
 	fset := flag.NewFlagSet("agent adoption", flag.ContinueOnError)
 	bindDisplayFlags(fset)
-	af := flaggen.BindAgentAdoption(fset)
+	af := flags.BindAgentAdoption(fset)
 	fset.Usage = func() { guard.WriteAdoptionUsage(os.Stderr) }
 	if err := command.Parse(fset, args); err != nil {
 		return err

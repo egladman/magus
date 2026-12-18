@@ -12,9 +12,9 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/apiversion"
 	"github.com/egladman/magus/libs/codec"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
+	"github.com/egladman/magus/libs/reagent/object"
 )
 
 type StoreSuite struct {
@@ -260,15 +260,15 @@ func (s *StoreSuite) TestAFileAtANewerStoreVersionIsRefused() {
 
 	var newer *NewerWriterError
 	s.Require().ErrorAs(err, &newer)
-	s.Equal(apiversion.APIVersion("safetyscissors.job/v1alpha3"), newer.Found)
+	s.Equal(object.APIVersion("safetyscissors.job/v1alpha3"), newer.Found)
 	s.Equal(APIVersion, newer.Known)
 }
 
 func (s *StoreSuite) TestAnOlderFileIsMigratedUnderTheLock() {
 	s.Require().NoError(os.WriteFile(filepath.Join(s.dir, jobsFileName),
 		[]byte(`{"api_version":"safetyscissors.job/v1alpha1","kind":"JobList"}`+"\n"), 0o600))
-	var found []apiversion.APIVersion
-	migrate := func(_ context.Context, path string, from apiversion.APIVersion, _ []codeclines.Entry) error {
+	var found []object.APIVersion
+	migrate := func(_ context.Context, path string, from object.APIVersion, _ []codeclines.Entry) error {
 		found = append(found, from)
 		return os.WriteFile(path, []byte(`{"api_version":"safetyscissors.job/v1alpha2","kind":"JobList"}`+"\n"), 0o600)
 	}
@@ -276,13 +276,13 @@ func (s *StoreSuite) TestAnOlderFileIsMigratedUnderTheLock() {
 	f, err := s.open(WithMigrations("safetyscissors.job/v1alpha2", migrate)).Read(s.T().Context())
 
 	s.Require().NoError(err)
-	s.Equal([]apiversion.APIVersion{"safetyscissors.job/v1alpha1"}, found)
-	s.Equal(apiversion.APIVersion("safetyscissors.job/v1alpha2"), f.APIVersion, "the header's api_version is the store version")
+	s.Equal([]object.APIVersion{"safetyscissors.job/v1alpha1"}, found)
+	s.Equal(object.APIVersion("safetyscissors.job/v1alpha2"), f.APIVersion, "the header's api_version is the store version")
 }
 
 func (s *StoreSuite) TestAStoreVersionThatDoesNotParseIsRefused() {
 	_, err := Open(s.T().Context(), Config{Dir: s.dir},
-		WithMigrations("v2", func(context.Context, string, apiversion.APIVersion, []codeclines.Entry) error { return nil }))
+		WithMigrations("v2", func(context.Context, string, object.APIVersion, []codeclines.Entry) error { return nil }))
 
 	s.Require().ErrorContains(err, `job: option WithMigrations: api version "v2" is not group`)
 }
@@ -293,7 +293,7 @@ func (s *StoreSuite) TestAMigrationReReadsTheFileUnderTheLock() {
 	path := filepath.Join(s.dir, jobsFileName)
 	s.Require().NoError(os.WriteFile(path, []byte(`{"api_version":"safetyscissors.job/v1alpha1","kind":"JobList"}`+"\n"), 0o600))
 	migrated := 0
-	migrate := func(context.Context, string, apiversion.APIVersion, []codeclines.Entry) error {
+	migrate := func(context.Context, string, object.APIVersion, []codeclines.Entry) error {
 		migrated++
 		return nil
 	}

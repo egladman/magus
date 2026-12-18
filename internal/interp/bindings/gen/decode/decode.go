@@ -22,11 +22,11 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/termkit"
 	"github.com/egladman/magus/libs/termkit/pick"
 	"github.com/egladman/magus/libs/termkit/recorder"
 	"github.com/egladman/magus/libs/termkit/screen"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	containertypes "github.com/egladman/magus/types/container"
 	difftypes "github.com/egladman/magus/types/diff"
@@ -2423,6 +2423,12 @@ func decodeSymbolIndexDigest(v vm.Value, path string) (types.SymbolIndexDigest, 
 				return out, err
 			}
 			out.Languages = strsLanguages
+		case "scope":
+			strsScope, err := decodeStringList(item, path+".scope")
+			if err != nil {
+				return out, err
+			}
+			out.Scope = strsScope
 		default:
 			return out, unknownMember(path, "Graph", key)
 		}
@@ -10083,6 +10089,12 @@ func decodeHTTPOptions(v vm.Value, path string) (types.HTTPOptions, error) {
 				return out, err
 			}
 			out.TimeoutSeconds = nTimeoutSeconds
+		case "noTimeout":
+			bNoTimeout, err := decodeBool(item, path+".noTimeout")
+			if err != nil {
+				return out, err
+			}
+			out.NoTimeout = bNoTimeout
 		case "revalidate":
 			bRevalidate, err := decodeBool(item, path+".revalidate")
 			if err != nil {

@@ -31,7 +31,7 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -83,9 +83,9 @@ type handlerFn func(ctx context.Context, req mcplib.CallToolRequest) (*mcplib.Ca
 // adapt converts a SpellDriver into the MCP server's handler signature.
 // Soft errors from Invoke are surfaced as IsError tool results rather than
 // transport errors, so the agent reads the diagnostic.
-func adapt(t spells.Driver) handlerFn {
+func adapt(t spell.Driver) handlerFn {
 	return func(ctx context.Context, req mcplib.CallToolRequest) (*mcplib.CallToolResult, error) {
-		resp, err := t.Invoke(ctx, spells.InvokeRequest{Params: req.GetArguments()})
+		resp, err := t.Invoke(ctx, spell.InvokeRequest{Params: req.GetArguments()})
 		if err != nil {
 			return mcplib.NewToolResultError(err.Error()), nil
 		}
@@ -179,14 +179,14 @@ func buildMCPTool(d ToolDescriptor) mcplib.Tool {
 
 // allToolDrivers constructs every MCP tool the server exposes. Each tool is a
 // SpellDriver; the MCP server dispatches by Name and invokes it.
-func allToolDrivers(opts Options) []spells.Driver {
+func allToolDrivers(opts Options) []spell.Driver {
 	consoleUnavailable := ""
 	if opts.Config.Console.Enabled != nil && !*opts.Config.Console.Enabled {
 		consoleUnavailable = "console.enabled is false"
 	} else if !opts.httpAddr().Addr().IsLoopback() {
 		consoleUnavailable = "mcp.address is not loopback"
 	}
-	return []spells.Driver{
+	return []spell.Driver{
 		&queryTool{workspace: opts.Magus},
 		&clientTool{root: opts.Magus.Root(), timeout: hint.ClientCallBound},
 		&buzzTool{root: opts.Magus.Root(), timeout: cmp.Or(opts.Config.TargetTimeout, buzzDefaultTimeout)},
@@ -224,7 +224,7 @@ func registerTools(srv *server.MCPServer, opts Options, log *slog.Logger, origin
 	if opts.Magus != nil {
 		withSecrets = opts.Magus.ContextWithSecrets
 	}
-	byName := make(map[string]spells.Driver, len(tools))
+	byName := make(map[string]spell.Driver, len(tools))
 	for _, t := range tools {
 		byName[t.Name()] = t
 	}
@@ -246,7 +246,7 @@ func registerTools(srv *server.MCPServer, opts Options, log *slog.Logger, origin
 
 // unregisteredDrivers returns the Name() of every driver in tools absent from reg,
 // in tools' order. Empty (nil) when every driver has a matching Registry entry.
-func unregisteredDrivers(tools []spells.Driver, reg []ToolDescriptor) []string {
+func unregisteredDrivers(tools []spell.Driver, reg []ToolDescriptor) []string {
 	described := make(map[string]bool, len(reg))
 	for _, d := range reg {
 		described[d.Name] = true

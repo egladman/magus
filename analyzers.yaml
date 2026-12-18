@@ -96,7 +96,7 @@ clikitmain:
 
 no-throw:
   exits:
-    - path: spells/harness/opencode/plugins/magus.js
+    - path: libs/spell/opencode/harness/plugins/magus.js
       scope: MagusGuard
       reason: a throw from the plugin entry is OpenCode's only way to refuse to load the guard
   # construct: {file: count}
@@ -114,7 +114,7 @@ no-throw:
       magusfiles/quality/run-golangci.buzz: 1
       hack/policy/guard.buzz: 2
       hack/policy/stale.buzz: 1
-      spells/golang/golangci.buzz: 2
+      libs/spell/golang/golangci.buzz: 2
 
 core-names-nothing-of-this-repository:
   # file: lines naming this repository's paths, targets or flags
@@ -286,7 +286,7 @@ proofread:
     cmd/magus-protodocs/main_test.go: {code-comment-budget: 1, code-comment-sentence: 17, comment-caps: 1, comment-history: 2}
     cmd/magus-skilldocs/main.go: {code-comment-budget: 12, code-comment-sentence: 18, comment-caps: 8, comment-history: 3, doc-path: 1}
     cmd/magus-skilldocs/main_test.go: {code-comment-budget: 2, code-comment-sentence: 7, comment-caps: 2, comment-history: 3, doc-path: 1}
-    cmd/magus-spelldocs/main.go: {code-comment-budget: 14, code-comment-sentence: 15, comment-caps: 1, comment-history: 2, doc-path: 5}
+    cmd/magus-spelldocs/main.go: {code-comment-budget: 12, code-comment-sentence: 13, comment-caps: 1, comment-history: 2, doc-path: 5}
     cmd/magus-spelldocs/main_test.go: {code-comment-budget: 5, code-comment-sentence: 8, comment-caps: 1}
     cmd/magus-termcast/main.go: {code-comment-budget: 7, code-comment-sentence: 11, comment-caps: 4}
     cmd/magus-termcast/main_test.go: {code-comment-budget: 5, code-comment-sentence: 12, comment-caps: 1, comment-history: 1}
@@ -297,7 +297,7 @@ proofread:
     cmd/magus-utils/api.go: {code-comment-budget: 1, code-comment-sentence: 1}
     cmd/magus-utils/bindings.go: {code-comment-budget: 20, code-comment-sentence: 23, comment-caps: 11, comment-history: 3}
     cmd/magus-utils/bindings_test.go: {code-comment-sentence: 1}
-    cmd/magus-utils/boundary_decode.go: {code-comment-budget: 1, code-comment-sentence: 6}
+    cmd/magus-utils/boundary_decode.go: {code-comment-sentence: 2}
     cmd/magus-utils/boundary_decode_test.go: {code-comment-sentence: 1}
     cmd/magus-utils/boundary_list.go: {code-comment-budget: 2, code-comment-sentence: 3}
     cmd/magus-utils/boundary_objects.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
@@ -341,7 +341,7 @@ proofread:
     cmd/magus/config_cache.go: {code-comment-budget: 6, code-comment-sentence: 7, comment-caps: 4, comment-history: 1}
     cmd/magus/config_cache_test.go: {code-comment-sentence: 6, comment-caps: 5, comment-history: 1}
     cmd/magus/config_test.go: {code-comment-sentence: 3, comment-caps: 2, comment-history: 1}
-    cmd/magus/describe.go: {code-comment-budget: 15, code-comment-sentence: 21, comment-caps: 5, comment-history: 1, doc-path: 2}
+    cmd/magus/describe.go: {code-comment-budget: 14, code-comment-sentence: 19, comment-caps: 5, comment-history: 1, doc-path: 1}
     cmd/magus/describe_test.go: {code-comment-sentence: 1, comment-history: 1}
     cmd/magus/detach.go: {code-comment-budget: 1, code-comment-sentence: 2}
     cmd/magus/diff.go: {code-comment-budget: 27, code-comment-sentence: 25, comment-caps: 19, comment-first-person: 2, comment-history: 2}
@@ -368,7 +368,7 @@ proofread:
     cmd/magus/list.go: {code-comment-budget: 5, code-comment-sentence: 6, comment-caps: 2}
     cmd/magus/live.go: {code-comment-budget: 3, code-comment-sentence: 6}
     cmd/magus/lsp.go: {code-comment-budget: 1, code-comment-sentence: 3, doc-path: 1}
-    cmd/magus/main.go: {code-comment-budget: 46, code-comment-sentence: 75, comment-caps: 42, comment-first-person: 4, comment-history: 4}
+    cmd/magus/main.go: {code-comment-budget: 43, code-comment-sentence: 71, comment-caps: 38, comment-first-person: 4, comment-history: 4}
     cmd/magus/main_test.go: {code-comment-budget: 7, code-comment-sentence: 8, comment-caps: 6, comment-history: 1}
     cmd/magus/mcp.go: {code-comment-budget: 2, doc-path: 1}
     cmd/magus/mcp_test.go: {code-comment-sentence: 1}
@@ -401,11 +401,11 @@ proofread:
     cmd/magus/shell_test.go: {code-comment-budget: 9, code-comment-sentence: 20, comment-caps: 2}
     cmd/magus/signals_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-history: 1}
     cmd/magus/spell_test.go: {code-comment-budget: 2, code-comment-sentence: 6}
-    cmd/magus/stale_index.go: {code-comment-budget: 2, code-comment-sentence: 3}
+    cmd/magus/stale_index.go: {code-comment-budget: 1, code-comment-sentence: 2}
     cmd/magus/status.go: {code-comment-budget: 8, code-comment-sentence: 8, comment-caps: 1, comment-history: 1}
     cmd/magus/status_test.go: {comment-history: 1}
     cmd/magus/stream.go: {code-comment-budget: 1, code-comment-sentence: 1}
-    cmd/magus/subcommands_test.go: {code-comment-budget: 11, code-comment-sentence: 31, comment-caps: 7, comment-history: 1}
+    cmd/magus/subcommands_test.go: {code-comment-budget: 10, code-comment-sentence: 30, comment-caps: 6, comment-history: 1}
     cmd/magus/vcs.go: {banner: 5, code-comment-budget: 7, code-comment-sentence: 6, comment-caps: 2, comment-first-person: 1}
     cmd/magus/verbosity.go: {code-comment-budget: 9, code-comment-sentence: 7, comment-caps: 1, comment-history: 3}
     cmd/magus/verbosity_test.go: {code-comment-sentence: 2, comment-history: 1}
@@ -417,8 +417,8 @@ proofread:
     cmd/magus/x.go: {code-comment-budget: 6, code-comment-sentence: 5, comment-caps: 4}
     cmd/magus/x_test.go: {code-comment-sentence: 1, comment-caps: 1}
     conformance_base.go: {code-comment-budget: 3, code-comment-sentence: 3}
-    conventions.go: {code-comment-budget: 7, code-comment-sentence: 11, comment-caps: 11, comment-history: 1}
-    conventions_test.go: {code-comment-budget: 20, code-comment-sentence: 33, comment-caps: 18, comment-first-person: 1, comment-history: 3, doc-path: 3, provenance: 2}
+    conventions.go: {code-comment-budget: 6, code-comment-sentence: 10, comment-caps: 10, comment-history: 1}
+    conventions_test.go: {code-comment-budget: 18, code-comment-sentence: 30, comment-caps: 18, comment-first-person: 1, comment-history: 3, doc-path: 2, provenance: 2}
     describe.go: {code-comment-budget: 44, code-comment-sentence: 72, comment-caps: 36, comment-first-person: 1, comment-history: 1, doc-path: 5}
     describe_test.go: {code-comment-budget: 31, code-comment-sentence: 34, comment-caps: 23, comment-history: 1, doc-path: 1}
     diff.go: {code-comment-budget: 8, code-comment-sentence: 14, comment-history: 2}
@@ -426,14 +426,13 @@ proofread:
     diff_test.go: {code-comment-budget: 2, code-comment-sentence: 4}
     evals/buzz/grade.buzz: {code-comment-sentence: 1, comment-caps: 1}
     example_test.go: {code-comment-budget: 5, code-comment-sentence: 1, doc-path: 1}
-    graph.go: {code-comment-budget: 10, code-comment-sentence: 12, comment-caps: 3, comment-first-person: 4, comment-history: 2}
-    graph_test.go: {code-comment-sentence: 3, comment-caps: 1}
+    graph.go: {code-comment-sentence: 2}
     hack/bench/time-startup.buzz: {code-comment-budget: 2, code-comment-sentence: 3}
-    hack/ci/labels.buzz: {code-comment-budget: 1, code-comment-sentence: 1, provenance: 1}
+    hack/ci/labels.buzz: {provenance: 1}
     hack/ci/merge-queue.buzz: {code-comment-budget: 8, code-comment-sentence: 18, comment-caps: 2}
     hack/ci/modules/deviations.buzz: {code-comment-sentence: 1}
     hack/ci/modules/regressions.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-history: 1}
-    hack/ci/pull-requests.buzz: {code-comment-budget: 9, code-comment-sentence: 34, comment-caps: 11, doc-path: 1, provenance: 2}
+    hack/ci/pull-requests.buzz: {code-comment-budget: 6, code-comment-sentence: 24, comment-caps: 9, provenance: 1}
     hack/ci/show-failures.buzz: {code-comment-sentence: 1}
     hack/dev/bootstrap-checkout.buzz: {code-comment-sentence: 1, doc-path: 1}
     hack/dev/bootstrap-harnesses.buzz: {doc-path: 2}
@@ -450,7 +449,6 @@ proofread:
     hack/dev/issue-release.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 5}
     hack/dev/land-commits.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
     hack/dev/ls-test-failures.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
-    hack/dev/ls-uncommitted.buzz: {code-comment-sentence: 1}
     hack/dev/ls-worktrees.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
     hack/dev/merge-base-into-branches.buzz: {code-comment-sentence: 4}
     hack/dev/merge-job-branches.buzz: {code-comment-budget: 8, code-comment-sentence: 13}
@@ -461,7 +459,7 @@ proofread:
     hack/dev/rebase-branches-onto-base.buzz: {code-comment-sentence: 8}
     hack/dev/reclaim-disk-space.buzz: {code-comment-budget: 2, code-comment-sentence: 3}
     hack/dev/reclaim-lost-work.buzz: {code-comment-sentence: 1}
-    hack/dev/rename-gate-to-verification.buzz: {comment-history: 2, provenance: 1}
+    hack/dev/rename-gate-to-verification.buzz: {comment-history: 2}
     hack/dev/rename-goal-to-postcondition.buzz: {code-comment-budget: 2, code-comment-sentence: 1, provenance: 1}
     hack/dev/rename-symbol.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
     hack/dev/resolve-conflicts.buzz: {code-comment-budget: 1, code-comment-sentence: 5, comment-first-person: 3}
@@ -480,9 +478,9 @@ proofread:
     hack/lint/buzz-sources-pass-the-static-check.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
     hack/lint/cd-runs-agree-across-workflows.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 2}
     hack/lint/cli-help-follows-proofread-rules.buzz: {code-comment-budget: 1, code-comment-sentence: 4}
-    hack/lint/closed-switches-name-every-member.buzz: {code-comment-budget: 1, code-comment-sentence: 4}
+    hack/lint/closed-switches-name-every-member.buzz: {code-comment-budget: 1, code-comment-sentence: 3}
     hack/lint/code-follows-mined-precedents.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-history: 1, provenance: 1}
-    hack/lint/code-stays-within-the-conformance-ceiling.buzz: {code-comment-sentence: 5}
+    hack/lint/code-stays-within-the-conformance-ceiling.buzz: {code-comment-sentence: 4}
     hack/lint/diagnostic-codes-have-docs-pages.buzz: {code-comment-budget: 1, code-comment-sentence: 3}
     hack/lint/diagram-modules-type-check-strictly.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
     hack/lint/file-name-words-tell-siblings-apart.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-history: 1}
@@ -501,19 +499,19 @@ proofread:
     hack/lint/run.buzz: {code-comment-sentence: 1}
     hack/lint/sdk-exports.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-history: 1}
     hack/lint/setup-magus-mints-the-queue-app-token-only-as-an-output.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
-    hack/lint/skill-renders-follow-markdown-and-description-budgets.buzz: {code-comment-budget: 2, code-comment-sentence: 4, doc-path: 1}
-    hack/lint/skills-generate-declares-every-shipped-skill.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1, comment-history: 1}
+    hack/lint/skill-renders-follow-markdown-and-description-budgets.buzz: {code-comment-budget: 2, code-comment-sentence: 3, doc-path: 1}
+    hack/lint/skills-generate-declares-every-shipped-skill.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 1, comment-history: 1}
     hack/lint/symbol-docs-follow-proofread-rules.buzz: {code-comment-sentence: 2, comment-history: 1}
     hack/lint/testpairing-pairing-has-no-exemptions.buzz: {code-comment-budget: 2, code-comment-sentence: 1}
     hack/lint/tool-descriptions-follow-proofread-rules.buzz: {code-comment-budget: 1, code-comment-sentence: 3}
     hack/lint/trusted-jobs-restore-no-actions-cache.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-history: 1, doc-path: 1}
     hack/lint/typescript-never-throws.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
     hack/lint/whole-tree-targets-key-on-the-go-tree.buzz: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 1}
-    hack/policy/binaries.buzz: {code-comment-budget: 5, code-comment-sentence: 7, comment-caps: 1}
+    hack/policy/binaries.buzz: {code-comment-budget: 5, code-comment-sentence: 6, comment-caps: 1}
     hack/policy/branches.buzz: {code-comment-budget: 2, code-comment-sentence: 13, provenance: 5}
     hack/policy/branches_test.buzz: {provenance: 2}
     hack/policy/builds.buzz: {code-comment-budget: 1, code-comment-sentence: 6, comment-caps: 1}
-    hack/policy/builtins.buzz: {code-comment-budget: 5, code-comment-sentence: 7, doc-path: 3, provenance: 5}
+    hack/policy/builtins.buzz: {code-comment-budget: 4, code-comment-sentence: 5, doc-path: 3, provenance: 5}
     hack/policy/cadence.buzz: {code-comment-budget: 4, code-comment-sentence: 5}
     hack/policy/commits.buzz: {code-comment-budget: 4, code-comment-sentence: 9}
     hack/policy/gh.buzz: {code-comment-sentence: 1, comment-caps: 1}
@@ -521,7 +519,6 @@ proofread:
     hack/policy/helpers.buzz: {code-comment-sentence: 2}
     hack/policy/host.buzz: {code-comment-budget: 1, code-comment-sentence: 3}
     hack/policy/mandate.buzz: {code-comment-budget: 2, code-comment-sentence: 9, comment-history: 1, doc-path: 1}
-    hack/policy/pr_workflow.buzz: {code-comment-sentence: 1}
     hack/policy/proofread.buzz: {code-comment-budget: 10, code-comment-sentence: 16, comment-caps: 1, doc-path: 8, provenance: 6}
     hack/policy/pull_requests.buzz: {code-comment-budget: 19, code-comment-sentence: 36, comment-caps: 1, doc-path: 1, provenance: 2}
     hack/policy/push.buzz: {code-comment-sentence: 3}
@@ -529,8 +526,8 @@ proofread:
     hack/policy/sealed.buzz: {code-comment-budget: 1, code-comment-sentence: 3}
     hack/policy/spawn.buzz: {code-comment-sentence: 1}
     hack/policy/stale.buzz: {code-comment-budget: 2, code-comment-sentence: 10}
-    hack/policy/verdict.buzz: {code-comment-sentence: 4}
-    hack/policy/version-bumps.buzz: {code-comment-sentence: 1, comment-history: 1}
+    hack/policy/verdict.buzz: {code-comment-sentence: 3}
+    hack/policy/version-bumps.buzz: {code-comment-sentence: 1}
     hack/remote/on-actions.buzz: {code-comment-budget: 2, code-comment-sentence: 4, doc-path: 1}
     hack/remote/on-linux.buzz: {code-comment-budget: 2, code-comment-sentence: 7, comment-caps: 1, comment-history: 1, doc-path: 2}
     hack/retro/rule-precision.buzz: {comment-history: 1}
@@ -576,12 +573,12 @@ proofread:
     internal/agent/starter.go: {doc-path: 1}
     internal/agent/tools.go: {code-comment-budget: 3, code-comment-sentence: 7}
     internal/agent/tools_test.go: {code-comment-sentence: 3}
-    internal/audit/audit.go: {code-comment-budget: 9, code-comment-sentence: 9, comment-caps: 5}
-    internal/audit/audit_test.go: {code-comment-budget: 1, code-comment-sentence: 6, comment-caps: 2, comment-history: 1, doc-path: 1}
-    internal/audit/lstat_linux.go: {code-comment-sentence: 1}
-    internal/audit/lstat_other.go: {code-comment-budget: 1, code-comment-sentence: 1}
-    internal/audit/walk_linux.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-first-person: 1}
-    internal/audit/walk_other.go: {code-comment-budget: 1, comment-first-person: 1}
+    internal/file/snapshot/snapshot.go: {code-comment-budget: 9, code-comment-sentence: 9, comment-caps: 5}
+    internal/file/snapshot/snapshot_test.go: {code-comment-budget: 1, code-comment-sentence: 6, comment-caps: 2, comment-history: 1, doc-path: 1}
+    internal/file/snapshot/lstat_linux.go: {code-comment-sentence: 1}
+    internal/file/snapshot/lstat_other.go: {code-comment-budget: 1, code-comment-sentence: 1}
+    internal/file/snapshot/walk_linux.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-first-person: 1}
+    internal/file/snapshot/walk_other.go: {code-comment-budget: 1, comment-first-person: 1}
     internal/auth/credential.go: {code-comment-budget: 1, code-comment-sentence: 6}
     internal/auth/credential_test.go: {code-comment-sentence: 3}
     internal/auth/format.go: {code-comment-budget: 2, code-comment-sentence: 3}
@@ -717,7 +714,7 @@ proofread:
     internal/ci/ci_test.go: {code-comment-sentence: 1}
     internal/ci/dedup.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1}
     internal/ci/dedup_test.go: {code-comment-budget: 2, comment-caps: 1}
-    internal/ci/forecast/forecast.go: {code-comment-budget: 3, code-comment-sentence: 2, comment-caps: 1}
+    internal/ci/forecast/forecast.go: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 1}
     internal/ci/forecast/history.go: {code-comment-budget: 24, code-comment-sentence: 43, comment-caps: 12, comment-history: 2}
     internal/ci/forecast/history_test.go: {code-comment-budget: 14, code-comment-sentence: 27, comment-caps: 4, comment-first-person: 1, comment-history: 1}
     internal/ci/gate.go: {code-comment-budget: 12, code-comment-sentence: 24, comment-caps: 10}
@@ -748,7 +745,6 @@ proofread:
     internal/compress/zstd_other.go: {comment-caps: 2}
     internal/config/agents.go: {code-comment-budget: 1, code-comment-sentence: 4}
     internal/config/agents_test.go: {code-comment-sentence: 2}
-    internal/config/cache_dir.go: {code-comment-budget: 1, code-comment-sentence: 2}
     internal/config/config.go: {code-comment-budget: 35, code-comment-sentence: 57, comment-caps: 30, comment-history: 2}
     internal/config/config_test.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 1}
     internal/config/digest.go: {code-comment-sentence: 1}
@@ -847,8 +843,8 @@ proofread:
     internal/dry/host.go: {code-comment-budget: 35, code-comment-sentence: 39, comment-caps: 17, comment-history: 2, doc-path: 1}
     internal/dry/host_test.go: {code-comment-budget: 8, code-comment-sentence: 12, comment-history: 1}
     internal/dry/magus_file.go: {code-comment-budget: 4, code-comment-sentence: 5, comment-caps: 6}
-    internal/dry/spell.go: {code-comment-budget: 7, code-comment-sentence: 10, comment-caps: 4}
-    internal/dry/spell_test.go: {code-comment-budget: 1, code-comment-sentence: 5, comment-caps: 2}
+    internal/dry/spell.go: {code-comment-budget: 6, code-comment-sentence: 7, comment-caps: 3}
+    internal/dry/spell_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 2}
     internal/edit/change.go: {comment-history: 1}
     internal/edit/grade.go: {code-comment-budget: 1, code-comment-sentence: 2}
     internal/edit/grade_test.go: {code-comment-sentence: 1}
@@ -921,7 +917,7 @@ proofread:
     internal/graph/knowledge/duplication_test.go: {code-comment-budget: 1, code-comment-sentence: 3}
     internal/graph/knowledge/fingerprint.go: {code-comment-budget: 5, code-comment-sentence: 7, comment-caps: 5}
     internal/graph/knowledge/fingerprint_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1}
-    internal/graph/knowledge/graph.go: {banner: 1, code-comment-budget: 10, code-comment-sentence: 15, comment-caps: 6}
+    internal/graph/knowledge/graph.go: {banner: 1, code-comment-budget: 9, code-comment-sentence: 14, comment-caps: 6}
     internal/graph/knowledge/graph_test.go: {code-comment-budget: 2, code-comment-sentence: 8, comment-caps: 3, comment-history: 1}
     internal/graph/knowledge/guard.go: {code-comment-budget: 4, code-comment-sentence: 7, comment-caps: 2}
     internal/graph/knowledge/guard_test.go: {code-comment-sentence: 4}
@@ -970,7 +966,7 @@ proofread:
     internal/graph/knowledge/public_api.go: {code-comment-budget: 2, code-comment-sentence: 2}
     internal/graph/knowledge/public_api_test.go: {code-comment-sentence: 1}
     internal/graph/knowledge/publish.go: {code-comment-budget: 7, code-comment-sentence: 18, comment-caps: 8, comment-first-person: 1}
-    internal/graph/knowledge/query.go: {banner: 1, code-comment-budget: 20, code-comment-sentence: 29, comment-caps: 14}
+    internal/graph/knowledge/query.go: {banner: 1, code-comment-budget: 18, code-comment-sentence: 29, comment-caps: 14}
     internal/graph/knowledge/query_test.go: {code-comment-budget: 5, code-comment-sentence: 15, comment-caps: 6, comment-history: 1}
     internal/graph/knowledge/query_text.go: {code-comment-sentence: 2}
     internal/graph/knowledge/rank/bm25f.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
@@ -1081,13 +1077,13 @@ proofread:
     internal/guard/grant.go: {code-comment-sentence: 1}
     internal/guard/grant_test.go: {code-comment-sentence: 1}
     internal/guard/graph.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
-    internal/guard/guard.go: {code-comment-budget: 77, code-comment-sentence: 128, comment-caps: 52, comment-history: 5, doc-path: 3}
+    internal/guard/guard.go: {code-comment-budget: 76, code-comment-sentence: 127, comment-caps: 52, comment-history: 5, doc-path: 3}
     internal/guard/guard_test.go: {code-comment-budget: 23, code-comment-sentence: 38, comment-caps: 1, comment-history: 2, doc-path: 3}
     internal/guard/heartbeat.go: {code-comment-budget: 2, code-comment-sentence: 1}
     internal/guard/heartbeat_test.go: {provenance: 1}
     internal/guard/heredoc.go: {code-comment-budget: 4, code-comment-sentence: 4}
     internal/guard/hook_checkout_test.go: {code-comment-sentence: 1}
-    internal/guard/hook_deps.go: {code-comment-budget: 4, code-comment-sentence: 8}
+    internal/guard/hook_deps.go: {code-comment-budget: 3, code-comment-sentence: 6}
     internal/guard/hook_deps_test.go: {code-comment-sentence: 1}
     internal/guard/hook_env.go: {code-comment-sentence: 1}
     internal/guard/hook_host.go: {code-comment-budget: 2, code-comment-sentence: 3}
@@ -1165,7 +1161,7 @@ proofread:
     internal/guard/spawn.go: {code-comment-budget: 20, code-comment-sentence: 40, comment-caps: 5, comment-history: 1, doc-path: 1}
     internal/guard/spawn_ceiling.go: {code-comment-budget: 1, code-comment-sentence: 4}
     internal/guard/spawn_ceiling_test.go: {code-comment-sentence: 2}
-    internal/guard/spawn_test.go: {code-comment-budget: 8, code-comment-sentence: 36, comment-caps: 3, comment-history: 2, doc-path: 1, provenance: 2}
+    internal/guard/spawn_test.go: {code-comment-budget: 8, code-comment-sentence: 35, comment-caps: 3, comment-history: 2, doc-path: 1, provenance: 2}
     internal/guard/split_run.go: {code-comment-budget: 8, code-comment-sentence: 17, comment-caps: 11}
     internal/guard/split_run_test.go: {code-comment-sentence: 2, comment-caps: 5}
     internal/guard/stale_binary.go: {code-comment-budget: 6, code-comment-sentence: 4, doc-path: 1}
@@ -1188,7 +1184,7 @@ proofread:
     internal/guard/unbound_write.go: {code-comment-budget: 1, code-comment-sentence: 2}
     internal/guard/unfinished.go: {code-comment-budget: 4, code-comment-sentence: 3}
     internal/guard/unfinished_test.go: {code-comment-sentence: 2}
-    internal/guard/unjudged_hook.go: {code-comment-budget: 4, code-comment-sentence: 10}
+    internal/guard/unjudged_hook.go: {code-comment-budget: 3, code-comment-sentence: 9}
     internal/guard/unverified.go: {code-comment-budget: 2, code-comment-sentence: 1}
     internal/guard/vcs.go: {code-comment-budget: 20, code-comment-sentence: 38, comment-caps: 30, comment-history: 4}
     internal/guard/vcs_test.go: {code-comment-sentence: 3}
@@ -1197,7 +1193,7 @@ proofread:
     internal/guard/wiring.go: {code-comment-budget: 4, code-comment-sentence: 7, comment-caps: 5}
     internal/guard/wiring_test.go: {code-comment-sentence: 4}
     internal/guard/worker_vcs.go: {code-comment-budget: 6, code-comment-sentence: 10, comment-caps: 4, comment-first-person: 2}
-    internal/guard/workspace_rule.go: {code-comment-budget: 9, code-comment-sentence: 12}
+    internal/guard/workspace_rule.go: {code-comment-budget: 7, code-comment-sentence: 11}
     internal/guard/workspace_rule_test.go: {code-comment-sentence: 8, comment-history: 1}
     internal/guard/workspace_rules.go: {code-comment-budget: 25, code-comment-sentence: 39, doc-path: 2}
     internal/guard/workspace_rules_test.go: {code-comment-sentence: 2}
@@ -1350,7 +1346,7 @@ proofread:
     internal/interactive/x_pick.go: {code-comment-budget: 3, code-comment-sentence: 7, comment-caps: 4, comment-first-person: 1}
     internal/interactive/x_pick_test.go: {code-comment-sentence: 1}
     internal/interp/bindings/buzz.go: {code-comment-budget: 12, code-comment-sentence: 16, comment-caps: 6, doc-path: 1}
-    internal/interp/bindings/buzz_test.go: {code-comment-budget: 11, code-comment-sentence: 17, comment-caps: 5, comment-history: 1, doc-path: 1}
+    internal/interp/bindings/buzz_test.go: {code-comment-budget: 11, code-comment-sentence: 16, comment-caps: 5, comment-history: 1, doc-path: 1}
     internal/interp/bindings/call_op.go: {code-comment-budget: 2, code-comment-sentence: 3}
     internal/interp/bindings/call_op_test.go: {code-comment-sentence: 1}
     internal/interp/bindings/ci_provider.go: {code-comment-budget: 6, code-comment-sentence: 8}
@@ -1363,10 +1359,6 @@ proofread:
     internal/interp/bindings/ffi/enums.go: {code-comment-budget: 1, code-comment-sentence: 5}
     internal/interp/bindings/ffi/enums_test.go: {code-comment-sentence: 1}
     internal/interp/bindings/ffi/modules.go: {code-comment-budget: 1, code-comment-sentence: 2}
-    internal/interp/bindings/gen/boundary_list_test.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 2}
-    internal/interp/bindings/gen/boundary_objects_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1}
-    internal/interp/bindings/gen/callbacks_test.go: {code-comment-budget: 1}
-    internal/interp/bindings/gen/modules_test.go: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 2}
     internal/interp/bindings/guard.go: {code-comment-budget: 3, code-comment-sentence: 3, comment-caps: 2}
     internal/interp/bindings/guard_rule.go: {code-comment-budget: 3, code-comment-sentence: 4}
     internal/interp/bindings/guard_rule_test.go: {code-comment-budget: 1, code-comment-sentence: 4}
@@ -1386,7 +1378,6 @@ proofread:
     internal/interp/bindings/marshal.go: {code-comment-budget: 2, code-comment-sentence: 3, doc-path: 1}
     internal/interp/bindings/modules.go: {code-comment-budget: 15, code-comment-sentence: 21, comment-caps: 9, comment-history: 2}
     internal/interp/bindings/modules_test.go: {code-comment-budget: 44, code-comment-sentence: 45, comment-caps: 24, comment-history: 8}
-    internal/interp/bindings/opencode/runtime.go: {code-comment-budget: 1, comment-caps: 1}
     internal/interp/bindings/project.go: {code-comment-budget: 20, code-comment-sentence: 25, comment-caps: 9, comment-history: 4, doc-path: 1}
     internal/interp/bindings/project_test.go: {code-comment-budget: 7, code-comment-sentence: 28, comment-caps: 7, comment-history: 3}
     internal/interp/bindings/pry.go: {code-comment-budget: 2, code-comment-sentence: 3}
@@ -1397,7 +1388,7 @@ proofread:
     internal/interp/bindings/review_spell_test.go: {code-comment-budget: 13, code-comment-sentence: 11, comment-caps: 6}
     internal/interp/bindings/secret_provider.go: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 8, doc-path: 1}
     internal/interp/bindings/secret_provider_test.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 1}
-    internal/interp/bindings/spell.go: {code-comment-budget: 25, code-comment-sentence: 33, comment-caps: 10, comment-first-person: 1, comment-history: 2}
+    internal/interp/bindings/spell.go: {code-comment-budget: 21, code-comment-sentence: 28, comment-caps: 10, comment-first-person: 1, comment-history: 2}
     internal/interp/bindings/spell_buzz.go: {code-comment-budget: 7, code-comment-sentence: 5, comment-caps: 1}
     internal/interp/bindings/spell_object.go: {code-comment-budget: 4, code-comment-sentence: 7, comment-caps: 5}
     internal/interp/bindings/spell_object_test.go: {code-comment-budget: 3, code-comment-sentence: 8, comment-caps: 3, comment-history: 1}
@@ -1427,7 +1418,7 @@ proofread:
     internal/interp/repl.go: {code-comment-budget: 15, code-comment-sentence: 23, comment-caps: 6, comment-first-person: 1, comment-history: 2}
     internal/interp/repl_test.go: {code-comment-budget: 2, code-comment-sentence: 12, comment-caps: 3}
     internal/interp/returns.go: {code-comment-budget: 3, code-comment-sentence: 6, comment-caps: 2}
-    internal/interp/runtime.go: {code-comment-budget: 40, code-comment-sentence: 58, comment-caps: 25, comment-history: 6, doc-path: 1}
+    internal/interp/runtime.go: {code-comment-budget: 39, code-comment-sentence: 56, comment-caps: 25, comment-history: 6, doc-path: 1}
     internal/interp/runtime_test.go: {code-comment-budget: 1, code-comment-sentence: 8, comment-history: 1}
     internal/interp/script_check.go: {code-comment-budget: 5, code-comment-sentence: 7, comment-caps: 3}
     internal/interp/script_run.go: {code-comment-budget: 7, code-comment-sentence: 9, comment-caps: 2, provenance: 1}
@@ -1469,7 +1460,7 @@ proofread:
     internal/jobs/declare_test.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 2}
     internal/jobs/decode.go: {code-comment-budget: 7, code-comment-sentence: 13, comment-caps: 3}
     internal/jobs/decode_test.go: {code-comment-budget: 7, code-comment-sentence: 9, comment-caps: 6}
-    internal/jobs/end.go: {code-comment-budget: 4, code-comment-sentence: 11}
+    internal/jobs/end.go: {code-comment-budget: 3, code-comment-sentence: 10}
     internal/jobs/end_test.go: {code-comment-sentence: 2}
     internal/jobs/evidence/boundary.go: {code-comment-budget: 4, code-comment-sentence: 8, comment-caps: 6}
     internal/jobs/evidence/boundary_test.go: {code-comment-sentence: 1, comment-history: 1}
@@ -1507,7 +1498,7 @@ proofread:
     internal/jobs/narrowed_tests_test.go: {code-comment-budget: 2, code-comment-sentence: 3}
     internal/jobs/next.go: {code-comment-budget: 4, code-comment-sentence: 6}
     internal/jobs/next_test.go: {code-comment-sentence: 1}
-    internal/jobs/observe.go: {code-comment-budget: 17, code-comment-sentence: 33, comment-caps: 7, comment-history: 2}
+    internal/jobs/observe.go: {code-comment-budget: 16, code-comment-sentence: 32, comment-caps: 7, comment-history: 2}
     internal/jobs/observe_test.go: {code-comment-budget: 1, code-comment-sentence: 15, comment-caps: 7, comment-history: 3}
     internal/jobs/outcome.go: {code-comment-budget: 5, code-comment-sentence: 9}
     internal/jobs/outcome_test.go: {code-comment-sentence: 2}
@@ -1662,7 +1653,7 @@ proofread:
     internal/proc/spawn/tty_session.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 3}
     internal/proc/stale.go: {code-comment-sentence: 1}
     internal/proc/wire.go: {code-comment-budget: 2, code-comment-sentence: 4, comment-history: 3}
-    internal/queue/apply.go: {code-comment-budget: 24, code-comment-sentence: 49, comment-history: 1}
+    internal/queue/apply.go: {code-comment-budget: 23, code-comment-sentence: 44, comment-history: 1}
     internal/queue/apply_test.go: {code-comment-budget: 12, code-comment-sentence: 41, provenance: 2}
     internal/queue/approval.go: {code-comment-budget: 4, code-comment-sentence: 9, comment-history: 2}
     internal/queue/approval_test.go: {code-comment-budget: 4, code-comment-sentence: 5}
@@ -1682,9 +1673,6 @@ proofread:
     internal/queue/partition_test.go: {code-comment-sentence: 1}
     internal/queue/plan.go: {code-comment-budget: 3, code-comment-sentence: 4}
     internal/queue/plan_test.go: {code-comment-sentence: 5}
-    internal/queue/provider/github.buzz: {code-comment-budget: 23, code-comment-sentence: 51, comment-caps: 8, comment-history: 3}
-    internal/queue/provider/host.go: {code-comment-sentence: 1}
-    internal/queue/provider/host_test.go: {comment-history: 1}
     internal/queue/provider/provider.go: {code-comment-sentence: 5, doc-path: 1}
     internal/queue/provider/provider_test.go: {code-comment-budget: 6, code-comment-sentence: 8, provenance: 3}
     internal/queue/reviews.go: {code-comment-budget: 4, code-comment-sentence: 6}
@@ -1884,8 +1872,6 @@ proofread:
     internal/service/runner_test.go: {code-comment-budget: 1, code-comment-sentence: 1}
     internal/service/session.go: {code-comment-budget: 3, code-comment-sentence: 7}
     internal/service/session_test.go: {code-comment-sentence: 1, comment-history: 1}
-    internal/serviceaudit/audit.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-history: 1}
-    internal/serviceaudit/audit_test.go: {code-comment-budget: 1, code-comment-sentence: 2}
     internal/sessions/activity.go: {code-comment-sentence: 1}
     internal/sessions/activity_test.go: {code-comment-sentence: 1}
     internal/sessions/adapter.go: {code-comment-budget: 11, code-comment-sentence: 18, comment-caps: 4, comment-history: 1}
@@ -1966,8 +1952,6 @@ proofread:
     internal/spell/host_types.go: {code-comment-budget: 1, comment-caps: 1}
     internal/spell/install.go: {code-comment-budget: 6, code-comment-sentence: 7}
     internal/spell/install_test.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 2}
-    internal/spell/patch.go: {code-comment-budget: 5, code-comment-sentence: 6, comment-caps: 1, comment-history: 2}
-    internal/spell/patch_test.go: {code-comment-budget: 5, code-comment-sentence: 13, comment-caps: 1, comment-first-person: 3}
     internal/spell/remote/imports.go: {code-comment-budget: 4, code-comment-sentence: 7, comment-history: 1}
     internal/spell/remote/imports_test.go: {code-comment-sentence: 2}
     internal/spell/remote/lock.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-history: 1}
@@ -1983,7 +1967,7 @@ proofread:
     internal/spell/seed_darwin.go: {comment-caps: 2}
     internal/spell/seed_other.go: {code-comment-budget: 1, code-comment-sentence: 1}
     internal/spell/spell_versions.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 1}
-    internal/spell/target.go: {code-comment-budget: 9, code-comment-sentence: 12, comment-caps: 7, comment-history: 1}
+    internal/spell/target.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 1, comment-history: 1}
     internal/spell/tool_cells.go: {code-comment-sentence: 1}
     internal/stamp/stamp.go: {code-comment-budget: 1, code-comment-sentence: 1}
     internal/stamp/stamp_test.go: {provenance: 2}
@@ -1993,7 +1977,7 @@ proofread:
     internal/symbols/export.go: {code-comment-budget: 1, code-comment-sentence: 1}
     internal/symbols/goindex/goindex.go: {code-comment-budget: 5, code-comment-sentence: 9}
     internal/symbols/goindex/goindex_test.go: {code-comment-budget: 1, code-comment-sentence: 4}
-    internal/symbols/index.go: {code-comment-budget: 3, code-comment-sentence: 9, comment-history: 1}
+    internal/symbols/index.go: {code-comment-budget: 1, code-comment-sentence: 6, comment-history: 1}
     internal/symbols/index_test.go: {code-comment-sentence: 1}
     internal/symbols/indexers.go: {code-comment-budget: 1, code-comment-sentence: 2}
     internal/symbols/indexers_test.go: {code-comment-sentence: 1}
@@ -2081,7 +2065,7 @@ proofread:
     invocation_test.go: {code-comment-budget: 1, code-comment-sentence: 7, comment-caps: 1, comment-history: 1}
     judge.go: {code-comment-budget: 3, code-comment-sentence: 3, doc-path: 1}
     judge_test.go: {code-comment-budget: 2, code-comment-sentence: 1, doc-path: 2}
-    knowledge.go: {code-comment-budget: 68, code-comment-sentence: 100, comment-caps: 11, comment-history: 3}
+    knowledge.go: {code-comment-budget: 63, code-comment-sentence: 92, comment-caps: 10, comment-history: 3}
     knowledge_test.go: {code-comment-budget: 7, code-comment-sentence: 36, comment-caps: 8, comment-history: 5}
     lazy_workspace.go: {code-comment-budget: 4, code-comment-sentence: 8, comment-caps: 2, provenance: 1}
     lazy_workspace_test.go: {code-comment-sentence: 1}
@@ -2118,7 +2102,7 @@ proofread:
     limiter.go: {code-comment-budget: 6, code-comment-sentence: 7}
     limiter_test.go: {code-comment-sentence: 6}
     magus.go: {code-comment-budget: 76, code-comment-sentence: 105, comment-caps: 39, comment-first-person: 1, comment-history: 1}
-    magus_test.go: {code-comment-budget: 21, code-comment-sentence: 25, comment-caps: 17, comment-first-person: 1, comment-history: 1}
+    magus_test.go: {code-comment-budget: 20, code-comment-sentence: 23, comment-caps: 17, comment-first-person: 1, comment-history: 1}
     magusfile.buzz: {code-comment-budget: 24, code-comment-sentence: 24, comment-caps: 14, comment-history: 1, doc-path: 12}
     magusfiles/build/image.buzz: {comment-caps: 3, doc-path: 1}
     magusfiles/build/index.buzz: {doc-path: 1}
@@ -2130,7 +2114,7 @@ proofread:
     magusfiles/quality/drift.buzz: {code-comment-budget: 3, code-comment-sentence: 10, comment-caps: 4, comment-history: 2}
     magusfiles/quality/ruledocs.buzz: {code-comment-budget: 2, code-comment-sentence: 9, doc-path: 2}
     magusfiles/quality/run-golangci.buzz: {comment-first-person: 1}
-    magusfiles/release/changelog.buzz: {code-comment-sentence: 3, comment-caps: 1, doc-path: 1}
+    magusfiles/release/changelog.buzz: {code-comment-sentence: 3, comment-caps: 1}
     magusfiles/release/commits.buzz: {code-comment-budget: 1, code-comment-sentence: 4}
     magusfiles/release/releases.buzz: {code-comment-budget: 18, code-comment-sentence: 32, comment-caps: 20, doc-path: 1}
     magusfiles/release/toolchain-policy.buzz: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 2}
@@ -2176,59 +2160,58 @@ proofread:
     services.go: {code-comment-budget: 5, code-comment-sentence: 4}
     sink.go: {code-comment-budget: 8, code-comment-sentence: 14, comment-caps: 1, comment-history: 2}
     sink_test.go: {code-comment-budget: 2, code-comment-sentence: 6}
-    spells/aws/s3-cache/spell.buzz: {code-comment-budget: 11, code-comment-sentence: 15, comment-caps: 17, comment-history: 1, doc-path: 1}
-    spells/bash/spell.buzz: {code-comment-budget: 2, code-comment-sentence: 4}
-    spells/buf/spell.buzz: {code-comment-budget: 5, code-comment-sentence: 8, comment-caps: 4}
-    spells/buzz/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1, comment-history: 1}
-    spells/code/search/spell.buzz: {code-comment-budget: 2, code-comment-sentence: 8}
-    spells/comments.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 2}
-    spells/cosign/spell.buzz: {code-comment-budget: 2, code-comment-sentence: 2}
-    spells/coverage.go: {code-comment-sentence: 1, comment-caps: 2}
-    spells/descriptor.go: {code-comment-budget: 12, code-comment-sentence: 27, comment-caps: 9, comment-history: 1}
-    spells/discovery.go: {code-comment-sentence: 1}
-    spells/docker/spell.buzz: {code-comment-budget: 5, code-comment-sentence: 14, comment-caps: 9, doc-path: 1, provenance: 3}
-    spells/embed.go: {code-comment-budget: 2}
-    spells/embed_test.go: {code-comment-budget: 1, code-comment-sentence: 1}
-    spells/endoflife-date/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1, doc-path: 2}
-    spells/enums.go: {code-comment-budget: 1}
-    spells/examples/typescript/dev-server.buzz: {code-comment-sentence: 1}
-    spells/x/nx/spell.buzz: {code-comment-budget: 5, code-comment-sentence: 2, comment-caps: 6, doc-path: 2}
-    spells/git/hooks.buzz: {code-comment-budget: 3, code-comment-sentence: 9, comment-history: 4}
-    spells/github/actions/spell.buzz: {banner: 2, code-comment-budget: 20, code-comment-sentence: 39, comment-caps: 29, doc-path: 4}
-    spells/github/review/spell.buzz: {code-comment-budget: 23, code-comment-sentence: 30, comment-caps: 28, comment-history: 1}
-    spells/gitlab/ci/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 4, comment-caps: 1, doc-path: 1}
-    spells/golang/golangci.buzz: {code-comment-sentence: 1}
-    spells/golang/gomod.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
-    spells/golang/spell.buzz: {code-comment-budget: 15, code-comment-sentence: 33, comment-caps: 22, comment-history: 4, provenance: 2}
-    spells/harness/claude-code-mod/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 2, doc-path: 1}
-    spells/harness/claude-code/spell.buzz: {code-comment-budget: 10, code-comment-sentence: 17, provenance: 1}
-    spells/harness/codex/spell.buzz: {code-comment-budget: 9, code-comment-sentence: 10, doc-path: 1}
-    spells/harness/cursor/spell.buzz: {code-comment-budget: 4, code-comment-sentence: 5, doc-path: 1, provenance: 1}
-    spells/harness/opencode/runtime/lib/hook.buzz: {code-comment-budget: 8, code-comment-sentence: 13, comment-caps: 2, comment-history: 1, provenance: 2}
-    spells/harness/opencode/runtime/magus-buzz-check.buzz: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 2}
-    spells/harness/opencode/runtime/magus-observe.buzz: {code-comment-budget: 5, code-comment-sentence: 10, comment-caps: 7}
-    spells/harness/opencode/runtime/magus-reclaim-disk.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 3}
-    spells/harness/opencode/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 3, comment-history: 1}
-    spells/latex/spell.buzz: {code-comment-sentence: 1}
-    spells/lifecycle.go: {code-comment-budget: 2, code-comment-sentence: 1, comment-caps: 5}
-    spells/markdown/spell.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 1}
-    spells/onepassword/spell.buzz: {code-comment-budget: 4, code-comment-sentence: 8, comment-caps: 4}
-    spells/op.go: {code-comment-budget: 21, code-comment-sentence: 41, comment-caps: 19, comment-history: 3, doc-path: 1}
-    spells/op_test.go: {code-comment-budget: 1, code-comment-sentence: 3}
-    spells/podman/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 9, comment-caps: 2}
-    spells/provider.go: {code-comment-budget: 5, code-comment-sentence: 12, comment-caps: 16}
-    spells/python/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 10, comment-caps: 3}
-    spells/render.go: {code-comment-sentence: 1, comment-history: 1}
-    spells/review.go: {code-comment-budget: 2, code-comment-sentence: 8, comment-caps: 3}
-    spells/rust/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 7, comment-caps: 2, provenance: 1}
-    spells/spell.go: {code-comment-budget: 8, code-comment-sentence: 21, comment-caps: 10, comment-history: 2, doc-path: 1}
-    spells/spell_test.go: {code-comment-sentence: 2}
-    spells/stubs.go: {code-comment-budget: 2, code-comment-sentence: 4}
-    spells/symbols.go: {code-comment-budget: 1, code-comment-sentence: 5, comment-caps: 1}
-    spells/system-keychain/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 3}
-    spells/typescript/spell.buzz: {code-comment-budget: 9, code-comment-sentence: 26, comment-caps: 10, comment-history: 1, doc-path: 1}
-    spells/version.go: {code-comment-budget: 14, code-comment-sentence: 26, comment-caps: 17}
-    spells/version_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 5}
+    libs/spell/aws/s3/cache/spell.buzz: {code-comment-budget: 11, code-comment-sentence: 15, comment-caps: 17, comment-history: 1, doc-path: 1}
+    libs/spell/bash/spell.buzz: {code-comment-budget: 2, code-comment-sentence: 4}
+    libs/spell/buf/spell.buzz: {code-comment-budget: 5, code-comment-sentence: 8, comment-caps: 4}
+    libs/spell/buzz/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1, comment-history: 1}
+    libs/spell/code/search/spell.buzz: {code-comment-budget: 2, code-comment-sentence: 8}
+    libs/spell/comments.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 2}
+    libs/spell/cosign/spell.buzz: {code-comment-budget: 2, code-comment-sentence: 2}
+    libs/spell/coverage.go: {code-comment-sentence: 1, comment-caps: 2}
+    libs/spell/descriptor.go: {code-comment-budget: 12, code-comment-sentence: 27, comment-caps: 9, comment-history: 1}
+    libs/spell/discovery.go: {code-comment-sentence: 1}
+    libs/spell/docker/spell.buzz: {code-comment-budget: 5, code-comment-sentence: 14, comment-caps: 9, doc-path: 1, provenance: 3}
+    libs/spell/embed_test.go: {code-comment-sentence: 1}
+    libs/spell/endoflife-date/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1, doc-path: 2}
+    libs/spell/enums.go: {code-comment-budget: 1}
+    libs/spell/examples/typescript/dev-server.buzz: {code-comment-sentence: 1}
+    libs/spell/x/nx/spell.buzz: {code-comment-budget: 5, code-comment-sentence: 2, comment-caps: 6, doc-path: 2}
+    libs/spell/git/hooks.buzz: {code-comment-budget: 3, code-comment-sentence: 9, comment-history: 4}
+    libs/spell/github/actions/spell.buzz: {banner: 2, code-comment-budget: 20, code-comment-sentence: 39, comment-caps: 29, doc-path: 4}
+    libs/spell/github/review/spell.buzz: {code-comment-budget: 23, code-comment-sentence: 30, comment-caps: 28, comment-history: 1}
+    libs/spell/gitlab/ci/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 4, comment-caps: 1, doc-path: 1}
+    libs/spell/golang/golangci.buzz: {code-comment-sentence: 1}
+    libs/spell/golang/gomod.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
+    libs/spell/golang/spell.buzz: {code-comment-budget: 15, code-comment-sentence: 33, comment-caps: 22, comment-history: 4, provenance: 2}
+    libs/spell/claude-code/mod/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 2, doc-path: 1}
+    libs/spell/claude-code/harness/spell.buzz: {code-comment-budget: 10, code-comment-sentence: 17, provenance: 1}
+    libs/spell/codex/harness/spell.buzz: {code-comment-budget: 9, code-comment-sentence: 10, doc-path: 1}
+    libs/spell/cursor/harness/spell.buzz: {code-comment-budget: 4, code-comment-sentence: 5, doc-path: 1, provenance: 1}
+    libs/spell/opencode/harness/runtime/lib/hook.buzz: {code-comment-budget: 8, code-comment-sentence: 13, comment-caps: 2, comment-history: 1, provenance: 2}
+    libs/spell/opencode/harness/runtime/magus-buzz-check.buzz: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 2}
+    libs/spell/opencode/harness/runtime/magus-observe.buzz: {code-comment-budget: 5, code-comment-sentence: 10, comment-caps: 7}
+    libs/spell/opencode/harness/runtime/magus-reclaim-disk.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 3}
+    libs/spell/opencode/harness/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 3, comment-history: 1}
+    libs/spell/latex/spell.buzz: {code-comment-sentence: 1}
+    libs/spell/lifecycle.go: {code-comment-budget: 2, code-comment-sentence: 1, comment-caps: 5}
+    libs/spell/markdown/spell.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 1}
+    libs/spell/onepassword/spell.buzz: {code-comment-budget: 4, code-comment-sentence: 8, comment-caps: 4}
+    libs/spell/op.go: {code-comment-budget: 21, code-comment-sentence: 41, comment-caps: 19, comment-history: 3, doc-path: 1}
+    libs/spell/op_test.go: {code-comment-budget: 1, code-comment-sentence: 3}
+    libs/spell/podman/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 9, comment-caps: 2}
+    libs/spell/provider.go: {code-comment-budget: 5, code-comment-sentence: 12, comment-caps: 16}
+    libs/spell/python/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 10, comment-caps: 3}
+    libs/spell/render.go: {code-comment-sentence: 1, comment-history: 1}
+    libs/spell/review.go: {code-comment-budget: 2, code-comment-sentence: 8, comment-caps: 3}
+    libs/spell/rust/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 7, comment-caps: 2, provenance: 1}
+    libs/spell/spell.go: {code-comment-budget: 6, code-comment-sentence: 16, comment-caps: 10, comment-history: 2, doc-path: 1}
+    libs/spell/spell_test.go: {code-comment-sentence: 2}
+    libs/spell/stubs.go: {code-comment-budget: 2, code-comment-sentence: 4}
+    libs/spell/symbols.go: {code-comment-budget: 1, code-comment-sentence: 5, comment-caps: 1}
+    libs/spell/system-keychain/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 3}
+    libs/spell/typescript/spell.buzz: {code-comment-budget: 9, code-comment-sentence: 26, comment-caps: 10, comment-history: 1, doc-path: 1}
+    libs/spell/version.go: {code-comment-budget: 14, code-comment-sentence: 26, comment-caps: 17}
+    libs/spell/version_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 5}
     std/archive.go: {code-comment-budget: 7, code-comment-sentence: 9, comment-caps: 4, comment-first-person: 1}
     std/archive_test.go: {code-comment-budget: 3, code-comment-sentence: 4}
     std/buzz_stdlib.go: {code-comment-budget: 1, code-comment-sentence: 1}
@@ -2275,10 +2258,10 @@ proofread:
     std/flags_test.go: {code-comment-sentence: 5, comment-caps: 3}
     std/fs.go: {code-comment-budget: 7, code-comment-sentence: 16, comment-caps: 10, doc-path: 1, provenance: 1}
     std/fs_test.go: {code-comment-sentence: 4, comment-history: 1, doc-path: 1, provenance: 1}
-    std/graph.go: {code-comment-budget: 5, code-comment-sentence: 8, comment-history: 1}
+    std/graph.go: {code-comment-budget: 5, code-comment-sentence: 6, comment-history: 1}
     std/graph_test.go: {code-comment-budget: 1, code-comment-sentence: 2}
     std/handle.go: {comment-history: 1}
-    std/http.go: {code-comment-budget: 16, code-comment-sentence: 18, comment-caps: 11, comment-history: 3, provenance: 1}
+    std/http.go: {code-comment-budget: 16, code-comment-sentence: 17, comment-caps: 11, comment-history: 3, provenance: 1}
     std/http_test.go: {code-comment-sentence: 6, comment-caps: 3, comment-history: 1}
     std/image.go: {code-comment-sentence: 1, comment-caps: 1}
     std/index.go: {code-comment-budget: 1, code-comment-sentence: 1}
@@ -2334,7 +2317,7 @@ proofread:
     symbol_stamp.go: {code-comment-budget: 5, code-comment-sentence: 9, comment-caps: 1}
     symbol_stamp_test.go: {code-comment-sentence: 1}
     symbol_test.go: {code-comment-budget: 19, code-comment-sentence: 25, comment-caps: 5, comment-history: 3}
-    tools.go: {code-comment-budget: 2, code-comment-sentence: 4}
+    tools.go: {code-comment-budget: 1, code-comment-sentence: 1}
     types/affected.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
     types/agent.go: {code-comment-sentence: 2}
     types/ancestry.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
@@ -2387,7 +2370,7 @@ proofread:
     types/job_problem.go: {code-comment-sentence: 4, comment-history: 2}
     types/job_view.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 2}
     types/job_view_test.go: {code-comment-sentence: 1}
-    types/knowledge.go: {code-comment-budget: 39, code-comment-sentence: 107, comment-caps: 45, comment-first-person: 2, comment-history: 3, doc-path: 5}
+    types/knowledge.go: {code-comment-budget: 38, code-comment-sentence: 105, comment-caps: 44, comment-first-person: 2, comment-history: 3, doc-path: 5}
     types/knowledge_test.go: {code-comment-budget: 3, code-comment-sentence: 11, comment-caps: 7, comment-history: 1, provenance: 1}
     types/lease.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1}
     types/log.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
@@ -2446,7 +2429,7 @@ proofread:
     vcs/git_test.go: {code-comment-budget: 80, code-comment-sentence: 93, comment-caps: 33, comment-first-person: 1, comment-history: 4, doc-path: 3, provenance: 1}
     vcs/hg.go: {code-comment-budget: 18, code-comment-sentence: 47, comment-caps: 30, comment-first-person: 1}
     vcs/hg_test.go: {code-comment-budget: 3, code-comment-sentence: 10, comment-caps: 5, provenance: 1}
-    vcs/identity.go: {code-comment-budget: 14, code-comment-sentence: 18, comment-caps: 8, comment-history: 4}
+    vcs/identity.go: {code-comment-budget: 12, code-comment-sentence: 16, comment-caps: 8, comment-history: 4}
     vcs/identity_test.go: {code-comment-budget: 6, code-comment-sentence: 7, comment-caps: 5}
     vcs/jj.go: {code-comment-budget: 23, code-comment-sentence: 55, comment-caps: 31, comment-first-person: 1, comment-history: 4, provenance: 1}
     vcs/jj_test.go: {code-comment-budget: 1, code-comment-sentence: 4}

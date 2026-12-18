@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/apiversion"
 	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/reagent/object"
 )
 
 type StoreVersionSuite struct {
@@ -83,7 +83,7 @@ func (s *StoreVersionSuite) TestANewerStoreVersionNamesBoth() {
 }
 
 func (s *StoreVersionSuite) TestARecordOfAnotherVersionNamesBoth() {
-	err := &RecordVersionError{Path: "/s/jobs.jsonl", Line: 2, Want: APIVersion, Got: apiversion.APIVersion("batch.magus/v1alpha1")}
+	err := &RecordVersionError{Path: "/s/jobs.jsonl", Line: 2, Want: APIVersion, Got: object.APIVersion("batch.magus/v1alpha1")}
 
 	s.Equal("job: /s/jobs.jsonl:2 is batch.magus/v1alpha1, and this build reads safetyscissors.job/v1alpha1", err.Error())
 }
@@ -196,7 +196,7 @@ func (s *StoreVersionSuite) TestAMigratedRowKeepsTheOlderLayout() {
 	_, _, err = readRecord(text)
 
 	s.Contains(s.spec(got), `"accept":["Witnessed"]`)
-	refused, ok := errors.AsType[*apiversion.RefusedError](err)
+	refused, ok := errors.AsType[*object.RefusedError](err)
 	s.Require().True(ok, err)
 	s.Empty(refused.Got.APIVersion, "the older layout keyed its version apiVersion")
 }

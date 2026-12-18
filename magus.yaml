@@ -308,6 +308,8 @@ agents:
 jobs:
   # A wide redesign widens one job many times; at 10 the orchestrator re-forks to keep going.
   max_claims: 25
+  # Files whose rows are keyed by file path: a job may re-key or drop the rows of files it moved or deleted.
+  path_keyed_files: [{glob: "**/analyzers.yaml", keys: file}]
 
 # GitHub Actions runs `ci` on every pushed commit of a pull request.
 ci:

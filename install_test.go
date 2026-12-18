@@ -17,8 +17,8 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -49,8 +49,8 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any { typescript["pnp
 	require.NotNil(t, web)
 	// This package links no spell registry, so the resolved typescript spell is stood in
 	// by one carrying just the install op the magusfile calls.
-	web.ResolvedSpells = []*spells.Spell{spells.NewSpell("typescript",
-		spells.WithOps(map[string]spells.Op{"pnpm-install": {Kind: spells.OpKindInstall}}))}
+	web.ResolvedSpells = []*spell.Spell{spell.New("typescript",
+		spell.Options{Operations: map[string]spell.Op{"pnpm-install": {Kind: spell.OpKindInstall}}})}
 
 	assert.Equal(t, []string{"install"}, web.DispatchOnlyTargets)
 	ops := findInstallOps(web, "install")
@@ -78,11 +78,11 @@ func TestInstallStepKeysOnlyWhatDecidesTheInstall(t *testing.T) {
 	root := m.Root()
 	p := m.Get("web")
 	require.NotNil(t, p)
-	choice := spells.InstallChoice{
+	choice := spell.InstallChoice{
 		Manifest: filepath.Join(root, "web", "package.json"),
 		Lock:     filepath.Join(root, "pnpm-lock.yaml"),
-		Install: spells.Install{
-			Command: spells.Command{Bin: "pnpm", Charms: map[string]spells.Charm{types.CharmUpdate: {}}},
+		Install: spell.Install{
+			Command: spell.Command{Bin: "pnpm", Charms: map[string]spell.Charm{types.CharmUpdate: {}}},
 			Stamps:  []string{"node_modules/.pnpm/lock.yaml"},
 			Inputs:  []string{".npmrc"},
 			Tools:   []string{"node", "pnpm"},
@@ -131,7 +131,7 @@ func TestInstallReachedThroughNeedsRunsAtWidthOne(t *testing.T) {
 	require.NotNil(t, web)
 	lim := cache.NewLimiter(1)
 	runner := m.installRunner(installKeying{prober: m.newToolProber(), opts: []cache.RunOption{cache.WithLimiter(lim)}})
-	choice := spells.InstallChoice{
+	choice := spell.InstallChoice{
 		Manifest: filepath.Join(web.Dir, "package.json"),
 		Lock:     filepath.Join(web.Dir, "pnpm-lock.yaml"),
 	}
@@ -167,13 +167,13 @@ func TestAnInstallGapNamesTheCommandUntilItsTreeAndStampsExist(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "pnpm-lock.yaml"), []byte("lockfileVersion: '9.0'\n"), 0o644))
 	p := m.Get("web")
 	require.NotNil(t, p)
-	pnpm := spells.Install{Name: "pnpm-install", Dir: "node_modules", Stamps: []string{"node_modules/.modules.yaml"}}
-	p.ResolvedSpells = []*spells.Spell{spells.NewSpell("typescript", spells.WithTargets("pnpm-install"), spells.WithOps(map[string]spells.Op{"pnpm-install": {
-		Kind: spells.OpKindInstall,
-		Install: &spells.InstallSpec{Spell: "typescript", Manifests: []spells.Manifest{{
-			Value: "package.json", LockCandidates: []string{"pnpm-lock.yaml"}, Installs: map[string]spells.Install{"pnpm-lock.yaml": pnpm},
+	pnpm := spell.Install{Name: "pnpm-install", Dir: "node_modules", Stamps: []string{"node_modules/.modules.yaml"}}
+	p.ResolvedSpells = []*spell.Spell{spell.New("typescript", spell.WithTargets("pnpm-install"), spell.Options{Operations: map[string]spell.Op{"pnpm-install": {
+		Kind: spell.OpKindInstall,
+		Install: &spell.InstallSpec{Spell: "typescript", Manifests: []spell.Manifest{{
+			Value: "package.json", LockCandidates: []string{"pnpm-lock.yaml"}, Installs: map[string]spell.Install{"pnpm-lock.yaml": pnpm},
 		}}},
-	}}))}
+	}}})}
 	installs := m.projectInstalls(p)
 	require.Len(t, installs, 1)
 	assert.Equal(t, "pnpm-install", installTarget(p, installs[0].op), "a project with no install target runs the spell's op")
@@ -184,7 +184,7 @@ func TestAnInstallGapNamesTheCommandUntilItsTreeAndStampsExist(t *testing.T) {
 		m.installGap(dir, "pnpm-install", pnpm))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "node_modules", ".modules.yaml"), nil, 0o644))
 	assert.Empty(t, m.installGap(dir, "pnpm-install", pnpm))
-	assert.Empty(t, m.installGap(dir, "go-mod-download", spells.Install{Name: "go-mod-download"}), "a global-store install leaves nothing in the tree to miss")
+	assert.Empty(t, m.installGap(dir, "go-mod-download", spell.Install{Name: "go-mod-download"}), "a global-store install leaves nothing in the tree to miss")
 }
 
 // installUndeclaredWriteSuite pins MGS4011 on a real install step.
@@ -193,7 +193,7 @@ type installUndeclaredWriteSuite struct {
 	suite.Suite
 	m      *Magus
 	web    *types.Project
-	choice spells.InstallChoice
+	choice spell.InstallChoice
 }
 
 func TestInstallUndeclaredWriteSuite(t *testing.T) {
@@ -219,7 +219,7 @@ export fun link(ctx: magus\Context, args: [str]) > void {}
 	s.m = m
 	s.web = m.Get("web")
 	s.Require().NotNil(s.web)
-	s.choice = spells.InstallChoice{
+	s.choice = spell.InstallChoice{
 		Manifest: filepath.Join(s.web.Dir, "package.json"),
 		Lock:     filepath.Join(s.web.Dir, "pnpm-lock.yaml"),
 	}

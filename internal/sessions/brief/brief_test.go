@@ -547,12 +547,12 @@ func TestSessionBriefListsTheJobTreeForkedFromThisCheckout(t *testing.T) {
 		planLine.String(),
 		"    plan/exited (exited) no checkout yet",
 		"      risk: merge is the root's",
-		"      next: collect it: " + hint.JobWait.With("plan/exited"),
+		"      next: collect it: " + hint.JobReap.With("plan/exited"),
 		"      depends on: plan/exited (exited, unsatisfied)",
 		"      next: read why: " + hint.DescribeJob.With("plan/failed"),
-		fmt.Sprintf(`exited and never collected, so each ends as no_return unless waited on:
+		fmt.Sprintf(`exited and never collected, so each ends as no_return unless reaped:
   %s
-`, hint.JobWait.With("plan/exited")),
+`, hint.JobReap.With("plan/exited")),
 	} {
 		assert.Contains(t, text, want)
 	}
@@ -633,10 +633,10 @@ func TestSessionBriefNamesEveryExitedJobNobodyCollected(t *testing.T) {
 	assert.NotContains(t, tree.Uncollected, "root/rejected")
 
 	text := Payload{Jobs: tree}.Text()
-	assert.Contains(t, text, "exited and never collected, so each ends as no_return unless waited on:\n")
+	assert.Contains(t, text, "exited and never collected, so each ends as no_return unless reaped:\n")
 	assert.Contains(t, text, fmt.Sprintf(`
   %s
-`, hint.JobWait.With("root/13")), "a job past the cap is still named")
+`, hint.JobReap.With("root/13")), "a job past the cap is still named")
 	assertBriefIsContextSafe(t, text)
 }
 

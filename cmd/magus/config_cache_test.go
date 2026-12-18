@@ -122,7 +122,7 @@ func (s *ConfigCacheImportRecordSuite) TestARestoreSaysWhatItRestored() {
 
 func newCacheShard(t *testing.T) *cacheShard {
 	t.Helper()
-	spell, err := os.ReadFile(filepath.Join("..", "..", "spells", "github", "actions", "spell.buzz"))
+	spell, err := os.ReadFile(filepath.Join("..", "..", "libs", "spell", "github", "actions", "spell.buzz"))
 	require.NoError(t, err)
 	root := t.TempDir()
 	files := map[string]string{

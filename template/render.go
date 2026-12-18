@@ -7,15 +7,15 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
 // Render writes a template as the file at path. The path's extension picks the
-// language through index (spells.EncodingIndex). A Problem's Line counts the
+// language through index (spell.EncodingIndex). A Problem's Line counts the
 // template file's header as line 1; its Column counts static text only. The text
 // is returned only when there are no problems.
-func Render(t types.Template, path string, index map[string]spells.LanguageEncodings) (string, Problems) {
+func Render(t types.Template, path string, index map[string]spell.LanguageEncodings) (string, Problems) {
 	r := &renderer{path: path, index: index, enc: newEncoder(), active: map[*types.Interpolation]bool{}}
 	out := r.render(t)
 	if len(r.probs) > 0 {
@@ -27,7 +27,7 @@ func Render(t types.Template, path string, index map[string]spells.LanguageEncod
 type renderer struct {
 	active map[*types.Interpolation]bool
 	path   string
-	index  map[string]spells.LanguageEncodings
+	index  map[string]spell.LanguageEncodings
 	enc    *encoder
 	probs  Problems
 }
@@ -199,12 +199,12 @@ func asTemplate(v any) (types.Template, bool) {
 	return types.Template{}, false
 }
 
-func (r *renderer) lookup(h types.Interpolation, fail refuse) (spells.Encoding, bool) {
+func (r *renderer) lookup(h types.Interpolation, fail refuse) (spell.Encoding, bool) {
 	ext := strings.ToLower(filepath.Ext(r.path))
 	lang, claimed := r.index[ext]
 	if !claimed {
 		fail(types.EmitUnknownEncoding, fmt.Sprintf("no spell declares a language for %q (%s), so :%s has no meaning; block and raw exist. add the extension to a spell's mgs_getLanguage, or encode in Buzz and name raw", ext, r.path, h.Encoding))
-		return spells.Encoding{}, false
+		return spell.Encoding{}, false
 	}
 	names := []string{encodingBlock, encodingRaw}
 	for _, e := range lang.Encodings {
@@ -220,7 +220,7 @@ func (r *renderer) lookup(h types.Interpolation, fail refuse) (spells.Encoding, 
 	}
 	fail(types.EmitUnknownEncoding, fmt.Sprintf("%s declares no %s encoding for %s (%s); %s exist. add it to the spell's mgs_getLanguage, or encode in Buzz and name raw",
 		owner, h.Encoding, ext, r.path, strings.Join(names, ", ")))
-	return spells.Encoding{}, false
+	return spell.Encoding{}, false
 }
 
 // block renders a nested template with this output's encodings and carries the

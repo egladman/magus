@@ -20,7 +20,7 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/result"
-	"github.com/egladman/magus/spells"
+	spells "github.com/egladman/magus/libs/spell"
 )
 
 //go:generate go run ../../cmd/magus-utils types -type Path -out gen/types/path.buzz
@@ -61,7 +61,7 @@ func Builtins() map[string]spells.Descriptor { return shipped().builtins }
 
 // ShippedDir returns the directory of spells.Shipped() that holds the spell name. A
 // built-in is found by its registered name (go is golang); a spell that ships only as
-// source is found by its directory path under spells/ (endoflife-date, harness/cursor).
+// source is found by its directory path under spells/ (endoflife-date, cursor/harness).
 func ShippedDir(name string) (string, bool) {
 	dirs := shipped().dirs
 	if dir, ok := dirs[name]; ok {
@@ -70,7 +70,7 @@ func ShippedDir(name string) (string, bool) {
 	if slices.Contains(slices.Collect(maps.Values(dirs)), name) {
 		return "", false // golang is the go built-in's directory, not a spell named golang
 	}
-	if _, err := fs.Stat(spells.Shipped(), name+"/spell.buzz"); err != nil {
+	if _, ok := spells.EntryPath(name); !ok {
 		return "", false
 	}
 	return name, true
@@ -111,21 +111,9 @@ type shippedSpells struct {
 
 var shipped = sync.OnceValue(loadShipped)
 
-// loadShipped compiles every shipped spell that is a built-in and resolves its mgs_
-// functions into a spells.Descriptor.
-//
-// A built-in is a spell whose source compiles against the spell type modules and
-// builtinParseModules alone. One
-// that imports a host module (endoflife-date imports http) fails in that session with
-// BZZ2001 and ships as source only: `magus spell pull` copies it into a workspace, which
-// loads it with the host modules. sourceOnlySpells lists each with the import that kept it out.
-//
-// Only a top-level directory is a candidate. A top-level directory with no spell.buzz
-// holds nested spells (harness/cursor), which are providers a workspace wires by import
-// path, so they ship as source only even when they would compile here.
-//
-// It panics on any other failure: the sources are compiled into the binary, so a spell
-// that does not load is a broken build, the same severity as a missing embedded asset.
+// loadShipped compiles each built-in shipped spell into a spells.Descriptor. A spell
+// importing a host module (endoflife-date imports http) or nested under a directory
+// (cursor/harness) ships as source only. It panics on failure: a broken build.
 func loadShipped() shippedSpells {
 	entries, err := fs.ReadDir(spells.Shipped(), ".")
 	if err != nil {
@@ -140,10 +128,11 @@ func loadShipped() shippedSpells {
 	out := shippedSpells{builtins: map[string]spells.Descriptor{}, dirs: map[string]string{}, sourceOnly: map[string]string{}}
 	for _, e := range entries {
 		dir := e.Name()
-		src, err := fs.ReadFile(spells.Shipped(), dir+"/spell.buzz")
-		if errors.Is(err, fs.ErrNotExist) {
+		entry, ok := spells.EntryPath(dir)
+		if !ok {
 			continue
 		}
+		src, err := fs.ReadFile(spells.Shipped(), entry)
 		if err != nil {
 			panic(fmt.Sprintf("magus/spell: read shipped spell %s: %s", dir, err.Error()))
 		}
@@ -214,7 +203,11 @@ func declareParseModules(sess *buzz.Session) {
 // builtinParseModules and local, and resolves it. Any other import is a hostImportError.
 // The session reads no file, so local holds each module beside src by import path.
 func compileBuiltin(ctx context.Context, src string, local map[string]string) (spells.Descriptor, error) {
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports(), buzz.WithParseCache(parsecache.Shared()))
+	prelude, err := result.Prelude()
+	if err != nil {
+		return spells.Descriptor{}, err
+	}
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports(), buzz.WithParseCache(parsecache.Shared()), buzz.WithPrelude(prelude))
 	defer func() { _ = sess.Close() }()
 	sess.SetModuleDecls(SpellModulePath, SpellModuleSource)
 	sess.SetModuleDecls(CharmModulePath, CharmModuleSource)
@@ -674,6 +667,10 @@ func sessionRecords(sess *buzz.Session, mod vm.Value, shared []magusRecord) ([]m
 	defer func() { _ = child.Close() }()
 	if err := SetNamespaceDecls(child); err != nil {
 		return nil, err
+	}
+	// A caller may declare result after this runs.
+	if !child.HasModuleDecls(result.ModulePath) {
+		child.SetModuleDecls(result.ModulePath, result.Source)
 	}
 	var body strings.Builder
 	out := slices.Clone(shared)

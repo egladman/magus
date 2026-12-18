@@ -5,14 +5,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 // Member is a named service considered for near-duplicate clustering. Name is a
 // human-facing label, typically the target identity ("web/api-db").
 type Member struct {
 	Name    string
-	Service spells.Service
+	Service spell.Service
 }
 
 // Cluster is a group of two or more near-duplicate services: they share a

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/selfupdate"
 	"github.com/egladman/magus/libs/clikit/command"
 )
@@ -16,7 +16,7 @@ func installShorthandCommand(args []string) error {
 	bindDisplayFlags(fs)
 	fs.SetOutput(os.Stderr)
 	fs.Usage = installShorthandUsage
-	sf := flaggen.BindSelfInstallShorthand(fs)
+	sf := flags.BindSelfInstallShorthand(fs)
 	if err := command.Parse(fs, args); err != nil {
 		return err
 	}

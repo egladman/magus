@@ -13,7 +13,7 @@ import (
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/internal/symbols"
 	"github.com/egladman/magus/internal/ward"
-	"github.com/egladman/magus/spells"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/scip-code/scip/bindings/go/scip"
 )

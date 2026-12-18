@@ -12,7 +12,7 @@ import "./proofread" as proofread;
 import "magus/spell/go";
 // Imported for dprint only. Listing it in spells would claim **/*.md, which the root lints.
 import "magus/spell/markdown";
-import "../../spells/golang/gomod" as gomod;
+import "../spell/golang/gomod" as gomod;
 
 // go.mod requires tagged diagnostics and replaces it with its directory, as every module
 // here does. The release commit drops the replace, so `go install .../cmd/proofread@<tag>`
@@ -129,7 +129,7 @@ export fun proofread_build(ctx: magus\Context, args: [str]) > void !> any {
     // The globs leave out train/, its own module, which the binary does not link.
     ctx.readsFiles(["*.go", "cmd/**/*.go", "internal/**/*.go", "internal/wordclass/gen/model.gz",
                     "internal/calibrate/cases/*.txtar", "go.mod", "go.sum", "proofread.buzz",
-                    "../apiversion/*.go", "../apiversion/go.mod", "../apiversion/go.sum",
+                    "../reagent/object/*.go", "../reagent/go.mod", "../reagent/go.sum",
                     "../clikit/command/*.go", "../clikit/configuration/*.go", "../clikit/exit/*.go",
                     "../clikit/output/*.go", "../clikit/go.mod", "../clikit/go.sum",
                     "../diagnostics/*.go", "../diagnostics/go.mod", "../text/ambiguity/*.go", "../text/go.mod"]);

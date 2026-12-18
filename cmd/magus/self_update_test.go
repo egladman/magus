@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -28,8 +28,8 @@ func TestSelfUpdate_ConfirmNonInteractiveWithoutYes(t *testing.T) {
 	var out bytes.Buffer
 	err := confirmInstall(&out, strings.NewReader(""), false, false, "v0.4.0", "example.com", "/usr/local/bin/magus")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "--"+flaggen.FlagSelfUpdateYes)
-	assert.Contains(t, err.Error(), "-"+flaggen.FlagSelfUpdateY)
+	assert.Contains(t, err.Error(), "--"+flags.FlagSelfUpdateYes)
+	assert.Contains(t, err.Error(), "-"+flags.FlagSelfUpdateY)
 	assert.NotContains(t, err.Error(), "uf.")
 }
 

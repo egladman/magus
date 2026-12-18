@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/workspace"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/check"
 )
@@ -63,13 +63,13 @@ func (r *runner) checkToolchainLifecycle(ctx context.Context, projects []*types.
 // lifecycleFindings lists every installed version and every window floor whose cycle is
 // past its end of life on now, deduplicated and sorted.
 func lifecycleFindings(projects []*types.Project, answer workspace.LifecycleAnswer, now time.Time) []string {
-	eol := func(key, version string) (spells.ReleaseCycle, bool) {
-		i := slices.IndexFunc(answer.Lifecycles, func(l spells.Lifecycle) bool { return l.Key == key })
+	eol := func(key, version string) (spell.ReleaseCycle, bool) {
+		i := slices.IndexFunc(answer.Lifecycles, func(l spell.Lifecycle) bool { return l.Key == key })
 		if i < 0 {
-			return spells.ReleaseCycle{}, false
+			return spell.ReleaseCycle{}, false
 		}
 		c, s := answer.Lifecycles[i].PlaceVersion(version, now)
-		return c, s == spells.SupportEOL
+		return c, s == spell.SupportEOL
 	}
 	var out []string
 	add := func(line string) {

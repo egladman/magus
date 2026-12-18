@@ -27,9 +27,9 @@ import (
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -243,7 +243,7 @@ func reviewIn(t *testing.T, state string, threads ...diff.ReviewComment) string 
 // body, for the answers ReviewSpell cannot give: a malformed row, a throw, a call that waits.
 func mergedReviewAnswering(t *testing.T, body string) string {
 	t.Helper()
-	return register.Spell(t, "fake-job-review", spells.WithFuncSource(fmt.Sprintf(`import "magus/spell";
+	return register.Spell(t, "fake-job-review", spell.WithFuncSource(fmt.Sprintf(`import "magus/spell";
 import "http";
 export fun find_review(target: Target, req: FindReviewRequest) > ReviewTarget {
     return ReviewTarget{ id = "482", repo = "acme/acme", state = "merged" };

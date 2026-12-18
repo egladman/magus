@@ -719,8 +719,14 @@ fun record(report: Report, ran: [str], session: str) > result\Result::<int> {
     }
 }
 
+// declinedLines is one line for each analyzer plan declines, with its reason.
+export fun declinedLines(plan: analyzer\Plan) > [str] {
+    return plan.decline.map(fun (index: int, d: analyzer\Declined) > str => "analyzers: declined {d.name}: {d.reason}");
+}
+
 // lint runs plan as args say and prints what it found. Its value is the exit code: 1
-// when a finding fails, else 0. A passing run prints only its advice.
+// when a finding fails, else 0. A passing run prints only its advice, and the analyzers
+// plan declines, each with its reason, before any finding.
 export fun lint(args: [str], plan: analyzer\Plan) > result\Result::<int> {
     final names = analyzer\listed(plan).map(fun (index: int, a: analyzer\Analyzer) > str => a.name);
     final parsed = parse(args, names: names);
@@ -728,6 +734,9 @@ export fun lint(args: [str], plan: analyzer\Plan) > result\Result::<int> {
         return result\Result::<int>{ error = parsed.error };
     }
     final sel = parsed.value!;
+    foreach (line in declinedLines(plan)) {
+        std\print(line);
+    }
     final checked = check(plan, sel: sel);
     if (checked.error != null) {
         return result\Result::<int>{ error = checked.error };

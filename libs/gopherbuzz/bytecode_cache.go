@@ -173,6 +173,10 @@ func (s *Session) bytecodeKey(code string) string {
 	if name := s.scanner.Name(); name != "" {
 		writeKeyString(h, name)
 	}
+	// A session with no prelude keeps the key it had before preludes existed.
+	if s.appliesPrelude() {
+		writeKeyString(h, s.prelude.src)
+	}
 	h.Write([]byte(code))
 	return hex.EncodeToString(h.Sum(nil))
 }

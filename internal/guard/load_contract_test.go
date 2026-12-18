@@ -201,11 +201,11 @@ func (s *AuthorityContractSuite) TestTheHolderEndsOrAwaitsARowAtAnotherContract(
 		"./magus job exit worker --stdin <<'EOF'\n{}\nEOF",
 		"./magus job exit worker --stdin < result.json",
 		"export BAGGAGE=lease=worker && magus job exit worker",
-		"./magus job wait worker",
+		"./magus job reap worker",
 	} {
 		s.Empty(denyContractSkew(s.T().Context(), s.deps, s.at(moved), line, DialectBash), line)
 	}
-	for _, line := range []string{"./magus job exit worker > out.txt", "./magus job exit worker && touch x", "./magus job wait worker other"} {
+	for _, line := range []string{"./magus job exit worker > out.txt", "./magus job exit worker && touch x", "./magus job reap worker other"} {
 		s.NotEmpty(denyContractSkew(s.T().Context(), s.deps, s.at(moved), line, DialectBash), line)
 	}
 }
@@ -459,7 +459,7 @@ func (s *OwnCheckoutContractSuite) TestAMismatchWithNoScriptSaysItFellBack() {
 func TestLoadContractNamesTheTriggerPaths(t *testing.T) {
 	for _, p := range []string{
 		"internal/spell/gen/decls/magus.buzz",
-		"internal/interp/bindings/gen/boundary_objects.go",
+		"internal/interp/bindings/gen/bridge/boundary_objects.go",
 		"std/gen/std-api.lock",
 		"internal/commands/testdata/api-go.lock",
 		"libs/gopherbuzz/checker_members.go",

@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -21,11 +21,11 @@ func init() {
 	// magusfile.tl and magusfiles/*.tl during project discovery in these tests.
 	// The real "magusfile" spell lives in internal/interp and can't be imported
 	// here (cycle).
-	DefaultSpellRegistry().RegisterSpell(spells.NewSpell(
+	DefaultSpellRegistry().RegisterSpell(spell.New(
 		"magusfile",
-		spells.WithSources("magusfile.tl"),
-		spells.WithDeclarationFiles("magusfile.tl"),
-		spells.WithDeclarationDirGlobs("magusfiles/*.tl"),
+		spell.Options{Sources: []string{"magusfile.tl"}},
+		spell.WithDeclarationFiles("magusfile.tl"),
+		spell.WithDeclarationDirGlobs("magusfiles/*.tl"),
 	))
 }
 

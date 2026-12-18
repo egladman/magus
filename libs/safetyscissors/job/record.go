@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egladman/magus/libs/apiversion"
 	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/libs/safetyscissors/job/internal/gen"
+	"github.com/egladman/magus/libs/reagent/object"
+	"github.com/egladman/magus/libs/safetyscissors/job/internal/gen/schema"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 )
 
@@ -20,8 +20,8 @@ import (
 // [recordJob] and [jobRecord.job] are the one conversion. Unknown, here and on spec and
 // status, is what a newer writer stored, carried back out unchanged.
 type jobRecord struct {
-	apiversion.TypeMeta
-	Metadata apiversion.Metadata        `json:"metadata"`
+	object.Header
+	Metadata object.Meta                `json:"metadata"`
 	Spec     jobSpec                    `json:"spec"`
 	Status   jobStatus                  `json:"status"`
 	Unknown  map[string]json.RawMessage `json:"-" codec:"unknown"`
@@ -56,7 +56,7 @@ type jobSpec struct {
 // jobStatus is what the store computes; its conditions are the row's lifecycle (see
 // [lifecycleConditions]).
 type jobStatus struct {
-	Conditions            []apiversion.Condition       `json:"conditions,omitempty"`
+	Conditions            []object.Condition           `json:"conditions,omitempty"`
 	ModelTier             *modelTierRecord             `json:"model_tier,omitzero"`
 	ReworkRounds          int                          `json:"rework_rounds,omitzero"`
 	Widenings             int                          `json:"widenings,omitzero"`
@@ -105,7 +105,7 @@ func (r jobRecord) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON reads the record, keeping the members it does not declare in Unknown.
 func (r *jobRecord) UnmarshalJSON(data []byte) error {
-	fields, err := jobgen.Job.Inspect(data)
+	fields, err := schema.Job.Inspect(data)
 	if err != nil {
 		return err
 	}
@@ -147,13 +147,13 @@ func recordJob(row Job, stored *jobRecord) jobRecord {
 	if stored != nil {
 		prev = *stored
 	}
-	features := make([]apiversion.Feature, len(row.Requires))
+	features := make([]object.Feature, len(row.Requires))
 	for i, f := range row.Requires {
-		features[i] = apiversion.Feature(f)
+		features[i] = object.Feature(f)
 	}
 	meta := prev.Metadata.WithRequires(recordGroup, features)
 	meta.Name, meta.Generation = row.ID, int64(row.Generation)
-	return jobRecord{TypeMeta: jobType(), Metadata: meta, Spec: recordSpec(row, prev.Spec.Unknown),
+	return jobRecord{Header: jobType(), Metadata: meta, Spec: recordSpec(row, prev.Spec.Unknown),
 		Status: recordStatus(row, prev.Status), Unknown: prev.Unknown}
 }
 
@@ -233,8 +233,8 @@ func recordRuns(st *jobStatus, row Job) {
 // job is r as the domain type, refusing a record of another kind or version. creds is
 // the credential kinds the store's caller admits.
 func (r jobRecord) job(creds wireEnum[CredentialKind]) (Job, error) {
-	if r.TypeMeta != jobType() {
-		return Job{}, &apiversion.RefusedError{Want: jobType(), Got: r.TypeMeta}
+	if r.Header != jobType() {
+		return Job{}, &object.RefusedError{Want: jobType(), Got: r.Header}
 	}
 	if err := refuseRetired(r.Metadata.Name, r.Spec.Unknown, r.Metadata.Requires(recordGroup)); err != nil {
 		return Job{}, err
@@ -360,14 +360,14 @@ func lifecycle() []lifecycleCondition {
 // lifecycleConditions are row's conditions: its state's, then every stored condition no
 // state names. A state's condition keeps its stored transition time; a new one
 // transitioned at Updated.
-func lifecycleConditions(row Job, stored []apiversion.Condition) []apiversion.Condition {
-	var out []apiversion.Condition
+func lifecycleConditions(row Job, stored []object.Condition) []object.Condition {
+	var out []object.Condition
 	for _, l := range lifecycle() {
 		if l.state != row.State {
 			continue
 		}
-		c := apiversion.Condition{
-			Type: l.kind, Status: apiversion.ConditionTrue, ObservedGeneration: int64(row.Generation),
+		c := object.Condition{
+			Type: l.kind, Status: object.ConditionTrue, ObservedGeneration: int64(row.Generation),
 			LastTransitionTime: time.Unix(row.Updated, 0).UTC(), Reason: l.reason,
 		}
 		for _, s := range stored {
@@ -387,10 +387,10 @@ func lifecycleConditions(row Job, stored []apiversion.Condition) []apiversion.Co
 
 // lifecycleState is the state conditions hold True, "" for none. Two is a record no
 // writer stores.
-func lifecycleState(conditions []apiversion.Condition) (State, error) {
+func lifecycleState(conditions []object.Condition) (State, error) {
 	var state State
 	for _, c := range conditions {
-		if c.Status != apiversion.ConditionTrue {
+		if c.Status != object.ConditionTrue {
 			continue
 		}
 		for _, l := range lifecycle() {
@@ -745,23 +745,23 @@ func (r *integrationRecord) integration() *Integration {
 // recordGroup prefixes the annotations a record carries.
 const recordGroup = "safetyscissors.job"
 
-func jobListType() apiversion.TypeMeta {
-	return apiversion.TypeMeta{APIVersion: APIVersion, Kind: "JobList"}
+func jobListType() object.Header {
+	return object.Header{APIVersion: APIVersion, Kind: "JobList"}
 }
 
-func jobType() apiversion.TypeMeta {
-	return apiversion.TypeMeta{APIVersion: APIVersion, Kind: "Job"}
+func jobType() object.Header {
+	return object.Header{APIVersion: APIVersion, Kind: "Job"}
 }
 
-func attemptType() apiversion.TypeMeta {
-	return apiversion.TypeMeta{APIVersion: APIVersion, Kind: "Attempt"}
+func attemptType() object.Header {
+	return object.Header{APIVersion: APIVersion, Kind: "Attempt"}
 }
 
 // attemptRecord is one line of attempts.jsonl, the persistence type of [Attempt] (ADR
 // 0030). The last line per job and number is the attempt; a dropped line ends it with
 // its job's row.
 type attemptRecord struct {
-	apiversion.TypeMeta
+	object.Header
 	Spec   attemptSpec         `json:"spec"`
 	Status attemptStatusRecord `json:"status"`
 }
@@ -867,7 +867,7 @@ func recordAttempt(a Attempt) attemptRecord {
 	for _, c := range s.Rejections {
 		st.Rejections = append(st.Rejections, *recordRejection(&c))
 	}
-	return attemptRecord{TypeMeta: attemptType(), Spec: attemptSpec{Job: a.Job, N: a.N}, Status: st}
+	return attemptRecord{Header: attemptType(), Spec: attemptSpec{Job: a.Job, N: a.N}, Status: st}
 }
 
 // attempt is r as the domain type, refusing a stored spelling no enum lists.
@@ -972,5 +972,5 @@ func unmarshalWithSchema(data []byte, dst any, schema *json.ObjectSchema) error 
 
 func (r *attemptRecord) UnmarshalJSON(data []byte) error {
 	type plain attemptRecord
-	return unmarshalWithSchema(data, (*plain)(r), &jobgen.Attempt)
+	return unmarshalWithSchema(data, (*plain)(r), &schema.Attempt)
 }

@@ -52,10 +52,15 @@ func (m onceGraphs) KnowledgeGraph(ctx context.Context, req types.GraphRequest) 
 		return m.g.KnowledgeGraph(ctx, req)
 	}
 	key := "graph"
-	if req.Symbols.Loaded() {
+	switch {
+	case len(req.Symbols.Projects()) > 0:
+		// A project scope keeps its own merge: widening it would load the shards it exists to skip.
+		key = "graph+symbols:" + strings.Join(req.Symbols.Projects(), ",")
+	case req.Symbols.Loaded():
 		req.Symbols = types.AllSymbols
 		key = "graph+symbols:"
 	}
+
 	return onceGraph(m.once, key, func() (*knowledge.Graph, error) { return m.g.KnowledgeGraph(ctx, req) })
 }
 

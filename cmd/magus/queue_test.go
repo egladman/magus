@@ -616,7 +616,7 @@ func TestQueueCancellationOnlySupersedesValidationOnTheFirstMainPush(t *testing.
 		path   string
 		cancel string
 	}{
-		{queueWorkflow, "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == '1' }}"},
+		{queueWorkflow, "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.actor != 'magus-queue[bot]' }}"},
 		{".github/workflows/queue-apply.yaml", "false"},
 	} {
 		t.Run(tc.path, func(t *testing.T) {

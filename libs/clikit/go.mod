@@ -3,7 +3,7 @@ module github.com/egladman/magus/libs/clikit
 go 1.27
 
 require (
-	github.com/egladman/magus/libs/apiversion v0.1.0
+	github.com/egladman/magus/libs/reagent v0.1.0
 	github.com/stretchr/testify v1.11.1
 	gopkg.in/yaml.v3 v3.0.1
 )
@@ -13,4 +13,4 @@ require (
 	github.com/pmezard/go-difflib v1.0.0 // indirect
 )
 
-replace github.com/egladman/magus/libs/apiversion => ../apiversion
+replace github.com/egladman/magus/libs/reagent => ../reagent

@@ -11,7 +11,7 @@ import (
 
 	"github.com/egladman/magus/internal/spell"
 	"github.com/egladman/magus/internal/ward"
-	"github.com/egladman/magus/spells"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -110,24 +110,13 @@ func decodeSpellOp(name string, mv vm.Value) spellOp {
 	return spellOp{name: name, kind: spells.OpKindCommand, cmd: cmd, decodeErr: err}
 }
 
-// renderCommand renders the op's command line for display: bin plus the argv reshaped
-// by the active charms, via the same spell.ApplyCharms the engine's command binding
-// uses, so the sandbox never drifts from the real reshaping. A charm-patch error (e.g.
-// an out-of-range pointer that decode's structural check cannot catch) is returned, not
-// swallowed, so the dry run refuses the plan exactly as the engine would rather than
-// rendering the un-reshaped command as if the charm applied.
-//
-// A declared Sources is appended as its SourcesPlaceholder token rather than
-// expanded: this preview has no project directory to walk (a SPELL buffer has
-// no Target of its own), so it cannot run the runner's real expansion the way
-// runCommand does at execution time; see spells.Command.Sources.
+// A bad patch must fail the dry run just as it fails execution.
+// Leave globs unexpanded because a spell buffer has no project directory.
 func (o spellOp) renderCommand(activeNames []string) (string, error) {
-	args, err := spell.ApplyCharms(o.cmd.Args, o.cmd.Charms, activeNames)
+	args, err := o.cmd.PreviewArgs(activeNames)
 	if err != nil {
 		return "", err
 	}
-	// The no-args invocation is the one this preview shows.
-	args = append(spell.BareArgs(o.cmd, args), o.cmd.SourcesPlaceholder()...)
 	parts := make([]string, 0, len(args)+1)
 	if o.cmd.Bin != "" {
 		parts = append(parts, o.cmd.Bin)

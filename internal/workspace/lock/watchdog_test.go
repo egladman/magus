@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -131,6 +132,58 @@ func TestStallWatchdogReleasesTheLocksItAborts(t *testing.T) {
 		t.Fatal("the watchdog aborted the run without releasing its project locks")
 	}
 	assert.Error(t, ctx.Err(), "the release happens on the abort path, so the run is already cancelled")
+}
+
+// A run that makes no progress while a step waits on an upstream reports where every
+// goroutine is and which steps wait on which.
+func TestStallDiagnosticNamesWaitingStepsAndStacks(t *testing.T) {
+	cacheDir := filepath.Join(t.TempDir(), ".magus")
+	c, err := cache.Open(t.Context(), cacheDir, cache.WithLocalWrite(true))
+	require.NoError(t, err)
+
+	root := t.TempDir()
+	release := make(chan struct{})
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		_, _ = c.RunAll(context.Background(), []cache.Step{
+			{ProjectPath: "upstream", WorkspaceRoot: root},
+			{ProjectPath: "dependent", WorkspaceRoot: root, DependsOn: []string{"upstream"}},
+		}, func(_ context.Context, s cache.Step) error {
+			if s.ProjectPath == "upstream" {
+				<-release
+			}
+			return nil
+		}, cache.WithLimiter(cache.NewLimiter(4)))
+	}()
+	defer func() {
+		close(release)
+		<-finished
+	}()
+	require.Eventually(t, func() bool { return len(c.WaitingSteps()) > 0 }, 5*time.Second, 5*time.Millisecond,
+		"the dependent never began waiting")
+
+	ctx, stall := WatchForStall(t.Context(), stalledProgress(), 60*time.Millisecond, c, nil)
+	defer stall.Close()
+	select {
+	case <-ctx.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the watchdog never fired")
+	}
+
+	err = stall.Verdict(ctx.Err())
+	require.ErrorIs(t, err, types.InvocationStalled)
+	msg := err.Error()
+	assert.Contains(t, msg, "waiting on an upstream (1):")
+	assert.Contains(t, msg, "dependent is waiting for upstream")
+	assert.Contains(t, msg, "goroutines: ")
+	assert.Contains(t, msg, "goroutine stacks, identical ones grouped:")
+
+	dump := stackFilePath(filepath.Join(cacheDir, "logs"))
+	assert.Contains(t, msg, "every goroutine's stack: "+dump)
+	body, readErr := os.ReadFile(dump)
+	require.NoError(t, readErr, "the full dump is on disk where CI uploads logs from")
+	assert.Contains(t, string(body), "goroutine ")
 }
 
 // A late tick must not cancel a completed run.

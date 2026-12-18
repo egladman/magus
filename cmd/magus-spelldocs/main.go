@@ -22,14 +22,14 @@ import (
 	"github.com/egladman/magus/internal/spell"
 	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/patch"
-	"github.com/egladman/magus/spells"
+	spells "github.com/egladman/magus/libs/spell"
 )
 
 // spellInfo is the authored, editorial metadata for a built-in spell (purpose,
 // intro, tags, source directory) that isn't derivable from the Descriptor. The
 // ops table and per-op detail are generated; this only supplies the prose.
 type spellInfo struct {
-	dir         string   // source directory under spells/ (e.g. "golang" for the "go" spell)
+	dir         string   // source directory under libs/spell/ (e.g. "golang" for the "go" spell)
 	language    string   // human language/toolchain label, or "" for language-agnostic tools
 	description string   // one-sentence frontmatter description
 	intro       string   // one-paragraph page intro
@@ -139,7 +139,7 @@ const spellOptsSource = "internal/interp/bindings/spell_object.go"
 // cwd. It is explicit (the -spells flag) rather than discovered by walking up to a
 // module root: the caller knows where spells live in its own context and says so,
 // which keeps resolution contextual instead of imposing a global root.
-var spellsDir = "spells"
+var spellsDir = "libs/spell"
 
 func main() {
 	var outDir string
@@ -148,7 +148,7 @@ func main() {
 		Short: "Render a page per built-in spell and the spell list on its concept page.",
 		Flags: []command.Flag{
 			{Name: "out", Kind: command.String, Default: "docs/spells", Doc: "output directory for spell docs", Target: &outDir},
-			{Name: "spells", Kind: command.String, Default: "spells", Doc: "path to the repo's spells/ directory, relative to cwd", Target: &spellsDir},
+			{Name: "spells", Kind: command.String, Default: "libs/spell", Doc: "path to the repo's libs/spell/ directory, relative to cwd", Target: &spellsDir},
 		},
 		Run: func(_ context.Context, inv command.Invocation) error {
 			return write(outDir, inv.Stderr)
@@ -176,7 +176,11 @@ func write(outDir string, log io.Writer) error {
 
 	for _, name := range names {
 		d := builtins[name]
-		if err := os.WriteFile(filepath.Join(outDir, name+".md"), []byte(renderSpell(d)), 0o644); err != nil {
+		page, err := renderSpell(d)
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		if err := os.WriteFile(filepath.Join(outDir, name+".md"), []byte(page), 0o644); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 	}
@@ -203,18 +207,12 @@ func write(outDir string, log io.Writer) error {
 	return nil
 }
 
-// resolvedArgv renders the argv a target forks on a no-args invocation, the one this
-// page documents, as a command a reader can paste into a POSIX shell
-// (`uv run pytest -m '(not integration) and (not e2e)'`). spell.BareArgs assembles it
-// as the runner does. A bare $NAME token stays unquoted: the runner substitutes it,
-// and a shell reads it as the same variable. A NeedsArgs op has no runnable bare form,
-// so it ends in the <args> placeholder for the caller's part. Empty for a marker op
-// with no command (an opaque spell's aggregate target).
+// Keep $NAME unquoted so a pasted command expands it as the runner does.
 func resolvedArgv(op spells.Op) string {
 	if op.Bin == "" {
 		return ""
 	}
-	argv := slices.Concat([]string{op.Bin}, spell.BareArgs(op.Command, op.Args))
+	argv := slices.Concat([]string{op.Bin}, op.BareArgs(op.Args))
 	words := make([]string, 0, len(argv)+1)
 	for _, a := range argv {
 		words = append(words, shellWord(a))
@@ -264,24 +262,50 @@ func pruneUnregistered(dir string, keep []string) error {
 	return nil
 }
 
-func renderSpell(d spells.Descriptor) string {
+func spellFrontmatter(d spells.Descriptor) (docs.Frontmatter, error) {
 	meta := spellMeta[d.Name]
-	var b strings.Builder
-
+	entry, ok := spells.EntryPath(meta.dir)
+	if !ok {
+		return docs.Frontmatter{}, fmt.Errorf("spell %s: %q holds no spell", d.Name, meta.dir)
+	}
 	tags := append([]string{d.Name, "spell"}, meta.tags...)
 	tags = append(tags, "tools")
-	docs.WriteFrontmatter(&b, docs.Frontmatter{
+	return docs.Frontmatter{
 		Title:         d.Name + " spell",
 		Description:   meta.description,
-		GeneratedFrom: fmt.Sprintf("spells/%s/spell.buzz", meta.dir),
+		GeneratedFrom: "libs/spell/" + entry,
 		Tags:          dedupe(tags),
-	})
+	}, nil
+}
+
+func sourceOpDocs(d spells.Descriptor) (map[string]string, error) {
+	opDocs, err := parseOpDocs(spellMeta[d.Name].dir)
+	if err != nil {
+		return nil, err
+	}
+	if op := d.SymbolIndexer.OpName(); op != "" && op != spells.DefaultSymbolIndexOp {
+		if doc, ok := opDocs[spells.DefaultSymbolIndexOp]; ok {
+			opDocs[op] = doc
+			delete(opDocs, spells.DefaultSymbolIndexOp)
+		}
+	}
+	return opDocs, nil
+}
+
+func renderSpell(d spells.Descriptor) (string, error) {
+	meta := spellMeta[d.Name]
+	front, err := spellFrontmatter(d)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	docs.WriteFrontmatter(&b, front)
 
 	fmt.Fprintf(&b, "# %s\n\n", d.Name)
 	fmt.Fprintf(&b, "%s\n\n", meta.intro)
 
 	// Facts derivable from the Descriptor, as a short definition list.
-	fmt.Fprintf(&b, "**Runtime name:** `%s` (source `spells/%s/`)\n\n", d.Name, meta.dir)
+	fmt.Fprintf(&b, "**Runtime name:** `%s` (source `libs/spell/%s/`)\n\n", d.Name, meta.dir)
 	// A tool declared only with an observe probe (scip-buzz) keys its own op and has no
 	// version probe, so a spell whose tools are all observed still reads as none.
 	probed := false
@@ -303,12 +327,9 @@ func renderSpell(d spells.Descriptor) string {
 		fmt.Fprintf(&b, "**Opaque:** yes (its outputs are not enumerable, so magus treats the whole workspace as the cache input).\n\n")
 	}
 
-	opDocs := parseOpDocs(meta.dir)
-	if op := d.SymbolIndexer.OpName(); op != "" && op != spells.DefaultSymbolIndexOp {
-		if doc, ok := opDocs[spells.DefaultSymbolIndexOp]; ok {
-			opDocs[op] = doc
-			delete(opDocs, spells.DefaultSymbolIndexOp)
-		}
+	opDocs, err := sourceOpDocs(d)
+	if err != nil {
+		return "", err
 	}
 	ops := d.OpNames()
 
@@ -361,7 +382,7 @@ func renderSpell(d spells.Descriptor) string {
 		}
 	}
 
-	return b.String()
+	return b.String(), nil
 }
 
 // writeArgsSection emits the "Passing arguments to ops" reference: the options
@@ -441,22 +462,21 @@ func injectSpellList(path string, builtins map[string]spells.Descriptor, names [
 	return os.WriteFile(path, []byte(rebuilt), 0o644)
 }
 
-// parseOpDocs reads spells/<dir>/spell.buzz and returns op-name -> doc-comment,
-// recovered from the source AST. Built-in Descriptors carry no per-op Doc (the
-// bytecode strips it), so the source is the only place the handler comments
-// survive. It maps each op key to its handler via the mgs_listTargets and
-// mgs_listServices return maps, then reads that handler's FunDecl.Doc. Any read/parse miss yields an empty map,
-// so a spell with no source-side docs renders no op descriptions. The symbol indexer's
-// doc is keyed under spells.DefaultSymbolIndexOp, since an indexer that declares no op
-// runs under it; the caller moves it to the op the descriptor declares.
-func parseOpDocs(dir string) map[string]string {
-	src, err := os.ReadFile(filepath.Join(spellsDir, dir, "spell.buzz"))
+// parseOpDocs returns op name -> handler doc comment from the spell's source, since
+// built-in Descriptors strip per-op docs. An unknown directory or unreadable source is
+// an error. The symbol indexer's doc is keyed under spells.DefaultSymbolIndexOp.
+func parseOpDocs(dir string) (map[string]string, error) {
+	entry, ok := spells.EntryPath(dir)
+	if !ok {
+		return nil, fmt.Errorf("op docs for %q: the directory holds no spell", dir)
+	}
+	src, err := os.ReadFile(filepath.Join(spellsDir, entry))
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("op docs for %q: %w", dir, err)
 	}
 	prog, err := buzz.ParseEmbedded(string(src))
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("op docs for %q: %w", dir, err)
 	}
 
 	funcDoc := map[string]string{}     // handler function name -> its doc comment
@@ -486,7 +506,7 @@ func parseOpDocs(dir string) map[string]string {
 	if doc := funcDoc["mgs_getSymbolIndexer"]; doc != "" {
 		out[spells.DefaultSymbolIndexOp] = doc
 	}
-	return out
+	return out, nil
 }
 
 // collectOpHandlers walks a list export's body for its `return {"op": handler}`
@@ -610,7 +630,7 @@ func sortedCharmNames(charms map[string]spells.Charm) []string {
 	return names
 }
 
-// readExample reads spells/examples/<name>/<op>.buzz, or "" when absent so a
+// readExample reads libs/spell/examples/<name>/<op>.buzz, or "" when absent so a
 // missing example skips the Example section (same contract as
 // cmd/magus-docs.readExample).
 func readExample(spell, op string) string {

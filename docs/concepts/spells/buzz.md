@@ -1,6 +1,6 @@
 ---
 title: buzz spell
-generated_from: spells/buzz/spell.buzz
+generated_from: libs/spell/buzz/spell.buzz
 description: "Buzz language identity and symbol index: the .buzz extension, the comment and string syntax magus reads source with, and scip-buzz."
 tags: [buzz, spell, language, tools]
 ---
@@ -9,7 +9,7 @@ tags: [buzz, spell, language, tools]
 
 The `buzz` spell declares what a Buzz file IS and how to index it. It is what lets the knowledge graph tell code from a comment or a string in a `.buzz` source, and what binds the extension to its project. Its one op, `scip-buzz`, builds the project's Buzz symbol index beside any other index the project has, so `magus refs` and renames reach Buzz. Running Buzz needs no spell: `magus buzz -t <file>` executes a file's in-file `test` blocks through magus's own embedded engine.
 
-**Runtime name:** `buzz` (source `spells/buzz/`)
+**Runtime name:** `buzz` (source `libs/spell/buzz/`)
 
 **Version probe:** none
 

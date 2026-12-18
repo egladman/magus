@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/libs/codec/json"
@@ -236,6 +237,32 @@ func (s *Store) SymbolShardsForLabel(label string) []string {
 		return nil
 	}
 	return routedShards(routing, routing.Labels[label])
+}
+
+// MergeSymbolShardsOfProjects merges into g, with both overlays, each scope project's own
+// symbol shards. It adds any index's directory shard whose directory owner maps into scope.
+// So a project the root's index covers gets its symbols. The file and directory nodes stay
+// in that index's base shard, unmerged.
+func (s *Store) MergeSymbolShardsOfProjects(ctx context.Context, g *Graph, scope []string, owner func(path string) string) error {
+	man := s.readManifestOrNil()
+	if man == nil {
+		return nil
+	}
+	var names []string
+	for name := range man.Shards {
+		if !isSymbolsShard(name) {
+			continue
+		}
+		if slices.Contains(scope, symbolsShardProject(name)) {
+			names = append(names, name)
+			continue
+		}
+		if _, dir, split := strings.Cut(name, symbolsShardSuffix+":"); split && slices.Contains(scope, owner(dir)) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return s.mergeShardsNamed(ctx, g, man, names)
 }
 
 // MergeSymbolShardsNamed merges the named symbol shards, and both overlays, into g in shard

@@ -72,8 +72,9 @@ type revisionReader interface {
 // fixed number of processes.
 type manyTreesDiffer interface {
 	// diffTreesAgainst is DiffTrees between head and each of revisions the
-	// repository holds. One it lacks has no entry; a head it lacks is an error.
-	diffTreesAgainst(ctx context.Context, root, head string, revisions []string) (map[string][]string, error)
+	// repository holds, listing only paths. One it lacks has no entry; a head
+	// it lacks is an error.
+	diffTreesAgainst(ctx context.Context, root, head string, revisions, paths []string) (map[string][]string, error)
 }
 
 // DifferingPathsByRevision is, for each revision paths names, those of its
@@ -88,7 +89,7 @@ func DifferingPathsByRevision(ctx context.Context, r revisionReader, dir, head s
 	}
 	revisions := slices.Sorted(maps.Keys(paths))
 	if many, ok := r.(manyTreesDiffer); ok {
-		differ, err := many.diffTreesAgainst(ctx, dir, head, revisions)
+		differ, err := many.diffTreesAgainst(ctx, dir, head, revisions, askedPaths(paths))
 		if err != nil {
 			return nil, err
 		}
@@ -114,6 +115,18 @@ func DifferingPathsByRevision(ctx context.Context, r revisionReader, dir, head s
 		out[rev] = differ
 	}
 	return out, nil
+}
+
+// askedPaths is every path byRevision names, cleaned, once and in order. A tree diff
+// against head lists no more than these, however far head is from the revision.
+func askedPaths(byRevision map[string][]string) []string {
+	seen := map[string]bool{}
+	for _, paths := range byRevision {
+		for _, p := range paths {
+			seen[path.Clean(filepath.ToSlash(strings.TrimSpace(p)))] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(seen))
 }
 
 // pathsAmong is those of paths, cleaned and in order, that changed names.

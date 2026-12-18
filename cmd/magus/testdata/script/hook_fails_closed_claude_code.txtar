@@ -14,8 +14,8 @@ env SAVED_PATH=$PATH
 # --- a workspace that installs a release ----------------------------------------
 
 # The workspace imports the shipped spell from its own tree, as a workspace does.
-mkdir $WORK/release/spells/harness/claude-code
-cp $__MAGUS_TEMPLATES/../../../../spells/harness/claude-code/spell.buzz $WORK/release/spells/harness/claude-code/spell.buzz
+mkdir $WORK/release/spells/claude-code/harness
+cp $__MAGUS_TEMPLATES/../../../../libs/spell/claude-code/harness/spell.buzz $WORK/release/spells/claude-code/harness/spell.buzz
 
 cd $WORK/release
 exec magus describe harness claude-code -o 'template={{range .wired}}{{if eq .key "hooks.PreToolUse"}}{{(index (index .entries 0).hooks 0).command}}{{end}}{{end}}'
@@ -107,7 +107,7 @@ env PATH=$SAVED_PATH
 
 -- release/magusfile.buzz --
 import "magus";
-import "spells/harness/claude-code" as claude;
+import "spells/claude-code/harness" as claude;
 magus\harness.provider(claude);
 -- release/magus.yaml --
 {}

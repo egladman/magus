@@ -34,7 +34,7 @@ func (c *Cache) snapshot(ctx context.Context, s Step, hash string, ran time.Dura
 	}
 	// Only a target's OWN declaration makes an empty result an error; see Step.OutputsDeclared.
 	if len(matches) == 0 && len(s.Outputs) > 0 && s.OutputsDeclared {
-		return nil, nil, fmt.Errorf("snapshot: target %q in project %q declared outputs but produced none: %v",
+		return nil, nil, fmt.Errorf("record outputs: target %q in project %q declared outputs but produced none: %v",
 			s.Target, s.ProjectPath, s.Outputs)
 	}
 	// Each required glob is checked on its own, not folded into the all-or-nothing test

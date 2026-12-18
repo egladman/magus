@@ -273,6 +273,7 @@ var defaults = map[string]decision{
 	"filter-without-input":      Deny,
 	"grep-reader":               Deny,
 	"interpreter-rewrite":       Deny,
+	"job-record-read":           Deny,
 	"interpreter-script":        Deny,
 	"magus-timeout":             Deny,
 	"monitor-duplicate":         Deny,

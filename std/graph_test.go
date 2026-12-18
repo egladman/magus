@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/egladman/magus/internal/config"
@@ -311,13 +312,15 @@ func TestRefsResolvesANameWithOneMatch(t *testing.T) {
 // names another, and conformanceErr fails reading it.
 type precedentGraphs struct {
 	*builtGraphWorkspace
-	indexes        []types.SymbolIndexStatus
-	outputs        map[string]bool
-	freshenErr     error
-	freshened      bool
-	readAfter      bool
-	conformance    *types.ConformanceOptions
-	conformanceErr error
+	indexes    []types.SymbolIndexStatus
+	outputs    map[string]bool
+	freshenErr error
+	freshened  bool
+	readAfter  bool
+	// freshenedProjects are the projects the last freshen named.
+	freshenedProjects []string
+	conformance       *types.ConformanceOptions
+	conformanceErr    error
 }
 
 func (p *precedentGraphs) ConformanceOptions() (types.ConformanceOptions, error) {
@@ -351,8 +354,10 @@ func TestPrecedentsAreJudgedByTheWorkspacesConformance(t *testing.T) {
 	assert.ErrorContains(t, err, "schema 2", "a record that cannot be read is an error, never the shipped gates")
 }
 
-func (p *precedentGraphs) FreshenSymbolIndexes(context.Context, []string) error {
+func (p *precedentGraphs) FreshenSymbolIndexes(_ context.Context, projects, _ []string) error {
 	p.freshened = true
+	p.freshenedProjects = projects
+
 	return p.freshenErr
 }
 
@@ -471,7 +476,7 @@ func TestSymbolsBesideIndexFreshness(t *testing.T) {
 		outputs:             map[string]bool{"internal/a/gen.go": true},
 	}
 
-	got, err := MagusSymbols(types.WithWorkspace(t.Context(), ws), nil)
+	got, err := MagusSymbols(types.WithWorkspace(t.Context(), ws), nil, nil)
 	require.NoError(t, err)
 	b, err := json.Marshal(got)
 	require.NoError(t, err)
@@ -485,7 +490,7 @@ func TestSymbolsBesideIndexFreshness(t *testing.T) {
 		Indexes: []types.SymbolIndexStatus{stale},
 	}, report, "a declared output is not listed, and the index verdict rides beside the symbols")
 
-	_, err = MagusSymbols(graphContext(t), nil)
+	_, err = MagusSymbols(graphContext(t), nil, nil)
 	assert.ErrorContains(t, err, "magus\\Graph.symbols: this workspace cannot judge its symbol indexes")
 }
 
@@ -493,9 +498,110 @@ func TestSymbolsReportsNoSymbolsAsAnEmptyList(t *testing.T) {
 	t.Parallel()
 	ws := &precedentGraphs{builtGraphWorkspace: &builtGraphWorkspace{g: knowledge.NewGraph(), cacheDir: t.TempDir()}}
 
-	got, err := MagusSymbols(types.WithWorkspace(t.Context(), ws), nil)
+	got, err := MagusSymbols(types.WithWorkspace(t.Context(), ws), nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []types.SymbolDecl{}, got.Symbols, "an empty workspace reads as an empty list, never null")
+}
+
+// scopedGraphs is a workspace of three projects that records the symbol scope each read asks for.
+type scopedGraphs struct {
+	*precedentGraphs
+	asked []types.SymbolScope
+}
+
+func (s *scopedGraphs) KnowledgeGraph(_ context.Context, req types.GraphRequest) (*knowledge.Graph, error) {
+	s.asked = append(s.asked, req.Symbols)
+	return s.g, nil
+}
+
+type ScopedGraphSuite struct {
+	suite.Suite
+	ws  *scopedGraphs
+	ctx context.Context
+}
+
+func TestScopedGraphSuite(t *testing.T) {
+	t.Parallel()
+	suite.Run(t, new(ScopedGraphSuite))
+}
+
+func (s *ScopedGraphSuite) SetupTest() {
+	g := knowledge.NewGraph()
+	documentedFunc(g, "internal/x/open.go", "Open", "Open reads the file.")
+	documentedFunc(g, "libs/a/alpha.go", "Alpha", "Alpha starts.")
+	documentedFunc(g, "libs/b/beta.go", "Beta", "Beta follows.")
+	index := func(project string) types.SymbolIndexStatus {
+		return types.SymbolIndexStatus{Project: types.ProjectRef{Path: project}, Op: "scip", Language: "go", Freshness: types.SymbolIndexFresh}
+	}
+	s.ws = &scopedGraphs{precedentGraphs: &precedentGraphs{
+		builtGraphWorkspace: &builtGraphWorkspace{g: g, cacheDir: s.T().TempDir(), projects: []*types.Project{{Path: "."}, {Path: "libs/a"}, {Path: "libs/b"}}},
+		indexes:             []types.SymbolIndexStatus{index("."), index("libs/a"), index("libs/b")},
+	}}
+	s.ctx = types.WithWorkspace(s.T().Context(), s.ws)
+}
+
+func (s *ScopedGraphSuite) open(projects ...string) types.SymbolIndexDigest {
+	g, err := MagusGraphOpen(s.ctx, nil, projects)
+	s.Require().NoError(err)
+	return g
+}
+
+func (s *ScopedGraphSuite) TestAScopedGraphReadsOnlyItsProjectsShards() {
+	g := s.open("libs/a")
+	s.Equal([]string{"libs/a"}, g.Scope)
+
+	_, err := MagusGraphSymbols(s.ctx, g)
+	s.Require().NoError(err)
+	s.Equal([]string{"libs/a"}, s.ws.freshenedProjects, "only the scope's indexes are freshened")
+	s.Contains(s.ws.asked, types.SymbolsOfProjects([]string{"libs/a"}))
+	s.NotContains(s.ws.asked, types.AllSymbols, "no read of a scoped Graph loads every shard")
+}
+
+func (s *ScopedGraphSuite) TestAScopedGraphRefusesAWholeGraphQuestion() {
+	g := s.open("libs/a")
+	s.ws.asked = nil
+	_, err := MagusGraphRefs(s.ctx, g, "Alpha", types.KnowledgeRefsOptions{})
+
+	s.ErrorContains(err, "magus\\Graph.refs: this Graph is scoped to projects libs/a")
+	s.ErrorContains(err, "ask magus\\graph() without projects")
+	_, err = MagusGraphPrecedents(s.ctx, g)
+	s.ErrorContains(err, "magus\\Graph.precedents: this Graph is scoped to projects libs/a")
+	s.Empty(s.ws.asked, "a refused member reads nothing")
+}
+
+func (s *ScopedGraphSuite) TestADirOutsideTheScopeRaises() {
+	g := s.open("libs/a")
+	_, err := MagusGraphDir(s.ctx, g, "libs/b/internal")
+	s.ErrorContains(err, `magus\Graph.dir: "libs/b/internal" is in project libs/b, outside this Graph's projects libs/a`)
+	_, err = MagusGraphDirs(s.ctx, g, "libs/b/**", types.DirsOptions{})
+	s.ErrorContains(err, `magus\Graph.dirs: "libs/b" is in project libs/b`)
+}
+
+func (s *ScopedGraphSuite) TestAnUnknownProjectRaisesAtOpen() {
+	_, err := MagusGraphOpen(s.ctx, nil, []string{"libs/zz"})
+	s.ErrorContains(err, `magus\graph: no project is at "libs/zz"; the projects are ., libs/a, libs/b`)
+}
+
+func (s *ScopedGraphSuite) TestNoProjectsIsTheWholeGraph() {
+	s.Nil(s.open().Scope)
+	s.Nil(s.open([]string{}...).Scope)
+}
+
+func (s *ScopedGraphSuite) TestSymbolsOfAScopeEqualTheWholeGraphsFilteredToIt() {
+	whole, err := MagusSymbols(s.ctx, nil, nil)
+	s.Require().NoError(err)
+	scoped, err := MagusSymbols(s.ctx, nil, []string{"libs/a"})
+	s.Require().NoError(err)
+
+	var want []types.SymbolDecl
+	for _, d := range whole.Symbols {
+		if strings.HasPrefix(d.Source, "libs/a/") {
+			want = append(want, d)
+		}
+	}
+	s.Require().Len(want, 1, "the fixture declares one documented function in libs/a")
+	s.Equal(want, scoped.Symbols)
+	s.Equal([]types.SymbolIndexStatus{s.ws.indexes[1]}, scoped.Indexes)
 }
 
 // sizedGoFile declares a Go file of lines lines in g, as the index ingestion sizes one.

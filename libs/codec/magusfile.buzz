@@ -5,7 +5,7 @@ import "../../magusfiles/quality/run-golangci" as golangci;
 import "project/../proofread" as proofreadlib;
 
 import "magus/spell/go";
-import "../../spells/golang/gomod" as gomod;
+import "../spell/golang/gomod" as gomod;
 
 magus\project({
     "spells": [go],

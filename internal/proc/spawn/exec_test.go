@@ -19,8 +19,8 @@ import (
 	"github.com/egladman/magus/internal/sandbox"
 	scissors "github.com/egladman/magus/libs/safetyscissors/sandbox"
 	"github.com/egladman/magus/libs/secrets"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -528,7 +528,7 @@ func (stubConfiner) Confine(*exec.Cmd, sandbox.Rules) (func(), error) { return f
 func (s *WithheldStateSuite) told(confines bool, granted string, overrides ...string) string {
 	cfg := config.SandboxConfig{Mode: types.SandboxModeBestEffort}
 	if granted != "" {
-		cfg.Allow = []spells.SandboxAllow{{Path: granted, Mode: spells.SandboxAccessRW}}
+		cfg.Allow = []spell.SandboxAllow{{Path: granted, Mode: spell.SandboxAccessRW}}
 	}
 	p, err := sandbox.FromConfig(s.T().TempDir(), s.T().TempDir(), "", cfg, nil, nil, sandbox.WithConfiner(stubConfiner{confines}))
 	s.Require().NoError(err)

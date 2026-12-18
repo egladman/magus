@@ -152,7 +152,7 @@ func TestMainThreadPastTheBudgetStillBuilds(t *testing.T) {
 		return Judge(ctx, deps, Request{Input: line, Host: who.Host, Session: who.Session, Transcript: who.Transcript})
 	}
 
-	for _, line := range []string{"./magus run go-build . -s", "git status --short", "./magus job wait a1", "./magus describe job a1 -o name"} {
+	for _, line := range []string{"./magus run go-build . -s", "git status --short", "./magus job reap a1", "./magus describe job a1 -o name"} {
 		assert.False(t, budgetRule(judge(line)), line)
 	}
 	v := judge("git diff")
@@ -559,7 +559,7 @@ func TestRootStartSessionPassesTheSpawnRules(t *testing.T) {
 			judge := func(tool, lease, agent string) verdict.Judgment {
 				return Judge(ctx, deps, Request{Host: tc.host, Lease: lease, ObservesSkillLoads: true, Input: hookJSON(t, map[string]any{
 					"session_id": "s", "agent_id": agent, "hook_event_name": "PreToolUse", "tool_name": tool,
-					"tool_input": map[string]any{"title": "Review", "prompt": "Read internal/job and report."},
+					"tool_input": map[string]any{"title": "Review", "prompt": "Read internal/job and report.", "model": "sonnet"},
 				})})
 			}
 
@@ -679,7 +679,7 @@ func TestSpawnModelTiersReadInstalledClaudeCodeRows(t *testing.T) {
 	require.NoError(t, err)
 	root := t.TempDir()
 	file := filepath.Join(root, "magusfile.buzz")
-	require.NoError(t, os.WriteFile(file, []byte(fmt.Sprintf(`import "%s/spells/harness/claude-code" as claude;`, filepath.ToSlash(repo))), 0o644))
+	require.NoError(t, os.WriteFile(file, []byte(fmt.Sprintf(`import "%s/libs/spell/claude-code/harness" as claude;`, filepath.ToSlash(repo))), 0o644))
 	_, err = interp.Parse(t.Context(), &interp.Source{Dir: root, Files: []string{file}, Engine: "buzz"})
 	require.NoError(t, err)
 	descriptor, _, err := agent.LoadHarness(t.Context(), root, "claude-code")

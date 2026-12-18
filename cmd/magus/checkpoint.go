@@ -9,7 +9,7 @@ import (
 	"io"
 	"os"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/recorder"
@@ -37,7 +37,7 @@ import (
 func checkpointCommand(ctx context.Context, root string, in io.Reader, out io.Writer, args []string) error {
 	fset := flag.NewFlagSet("session checkpoint", flag.ContinueOnError)
 	bindDisplayFlags(fset)
-	cf := flaggen.BindSessionCheckpoint(fset)
+	cf := flags.BindSessionCheckpoint(fset)
 	fset.Usage = func() { checkpointUsage(os.Stderr) }
 	if err := fset.Parse(commands.ReorderFlagsFirst(fset, args)); err != nil {
 		return err

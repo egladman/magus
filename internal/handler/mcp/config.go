@@ -5,7 +5,7 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 type configTool struct {
@@ -14,8 +14,8 @@ type configTool struct {
 
 func (t *configTool) Name() string { return hint.ToolConfig.String() }
 
-func (t *configTool) Invoke(_ context.Context, _ spells.InvokeRequest) (spells.InvokeResponse, error) {
-	return spells.InvokeResponse{Data: t.cfg}, nil
+func (t *configTool) Invoke(_ context.Context, _ spell.InvokeRequest) (spell.InvokeResponse, error) {
+	return spell.InvokeResponse{Data: t.cfg}, nil
 }
 
-var _ spells.Driver = (*configTool)(nil)
+var _ spell.Driver = (*configTool)(nil)

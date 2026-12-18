@@ -63,6 +63,15 @@ func stringLookup(contains bool) stdRule {
 			if err != nil {
 				return callText{}, err
 			}
+			if f.nonEmptyConst(x.Args[1]) {
+				// A non-empty separator never matches at zero on empty input,
+				// so indexOf alone agrees with Go.
+				text := paren(args[0]) + ".indexOf(" + args[1] + ")"
+				if contains {
+					return callText{code: "(" + text + " != null)", rule: resultRule{Type: "bool"}}, nil
+				}
+				return callText{code: "(" + text + " ?? -1)", rule: resultRule{Type: "int"}}, nil
+			}
 			lookup.code = stringIndex(paren(args[0]), args[1])
 		} else {
 			// Evaluate a computed separator exactly once.

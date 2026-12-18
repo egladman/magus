@@ -19,7 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/hint"
@@ -39,6 +39,22 @@ import (
 type reportedExit interface {
 	AlreadyReported() bool
 	ExitCode() int
+}
+
+// A judge note is said the first time a caller sees it, and again for a new binary.
+func TestJudgedByIsSaidOnce(t *testing.T) {
+	cache := t.TempDir()
+	env := testHookEnv()
+	env.CacheDir = func(string) func(string) (string, error) {
+		return func(string) (string, error) { return cache, nil }
+	}
+	req := Request{Host: "claude-code", Session: "s1"}
+
+	assert.Equal(t, "Judged by /c/magus.", env.saidOnce("/w", req, "Judged by /c/magus."))
+	assert.Empty(t, env.saidOnce("/w", req, "Judged by /c/magus."))
+	assert.Equal(t, "Judged by /d/magus.", env.saidOnce("/w", req, "Judged by /d/magus."))
+	assert.Equal(t, "Judged by /c/magus.", env.saidOnce("/w", Request{Host: "claude-code", Session: "s2"}, "Judged by /c/magus."))
+	assert.Equal(t, "Judged by /c/magus.", testHookEnv().saidOnce("/w", req, "Judged by /c/magus."), "no cache says it every time")
 }
 
 // testHookEnv is a HookEnv that opens no workspace: these tests judge by the built-in rules
@@ -91,7 +107,7 @@ func withSecrets(ctx context.Context) context.Context {
 // the shell flags, -o and -q.
 func hookCommand(ctx context.Context, in io.Reader, out, errOut io.Writer, args []string) error {
 	fset := flag.NewFlagSet("shell", flag.ContinueOnError)
-	sf := flaggen.BindShell(fset)
+	sf := flags.BindShell(fset)
 	format := fset.String("o", "", "")
 	quiet := fset.Bool("q", false, "")
 	if err := fset.Parse(reorderFlagsFirst(fset, args)); err != nil {
@@ -1033,7 +1049,7 @@ func TestHookCmdLetsAnUndeclaredLeaseRepairItself(t *testing.T) {
 
 	for _, command := range []string{
 		"magus ls jobs",
-		"magus job wait --schema",
+		"magus job reap --schema",
 		"magus job exec harness/real",
 		"git status --short",
 		"ls internal/job",

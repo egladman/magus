@@ -18,8 +18,8 @@ import (
 	"github.com/egladman/magus/internal/coverage"
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/check"
 )
@@ -27,7 +27,7 @@ import (
 type ChangeRiskSuite struct {
 	suite.Suite
 	files   map[string]string
-	spell   *spells.Spell
+	spell   *spell.Spell
 	report  keptReport
 	reason  string
 	decided map[string]int
@@ -44,23 +44,23 @@ const riskBody = "package a\n\n" +
 	"\treturn 0\n" +
 	"}\n"
 
-func riskSyntax() *spells.Syntax {
-	return &spells.Syntax{
-		Comments:  &spells.CommentSyntax{LineComments: []string{"//"}, Quotes: []spells.Quote{{Open: `"`, Close: `"`}}},
+func riskSyntax() *spell.Syntax {
+	return &spell.Syntax{
+		Comments:  &spell.CommentSyntax{LineComments: []string{"//"}, Quotes: []spell.Quote{{Open: `"`, Close: `"`}}},
 		Operators: []string{"&&", "||"},
-		Decisions: &spells.DecisionSyntax{Keywords: []string{"if", "for", "case"}, Operators: []string{"&&", "||"}},
+		Decisions: &spell.DecisionSyntax{Keywords: []string{"if", "for", "case"}, Operators: []string{"&&", "||"}},
 	}
 }
 
-func riskCoverage() spells.Coverage {
-	return spells.Coverage{Format: spells.CoverageFormatGoProfile, Profile: ".magus/coverage.out"}
+func riskCoverage() spell.Coverage {
+	return spell.Coverage{Format: spell.CoverageFormatGoProfile, Profile: ".magus/coverage.out"}
 }
 
 func (s *ChangeRiskSuite) SetupTest() {
 	s.files = map[string]string{"lib/a.go": riskBody}
 	cov := riskCoverage()
-	s.spell = spells.NewSpell("go", spells.WithLanguageExtensions([]string{".go"}),
-		spells.WithSyntax(riskSyntax()), spells.WithCoverage(&cov))
+	s.spell = spell.New("go", spell.WithLanguageExtensions([]string{".go"}),
+		spell.WithSyntax(riskSyntax()), spell.WithCoverage(&cov))
 	s.report = keptReport{project: "lib", files: []coverage.File{{Path: "lib/a.go", Blocks: []coverage.Block{
 		{StartLine: 3, EndLine: 4, Units: 1, Hits: 1},
 		{StartLine: 5, EndLine: 5, Units: 1},
@@ -76,7 +76,7 @@ func (s *ChangeRiskSuite) scorer() riskScorer {
 			src, ok := s.files[p]
 			return src, ok
 		},
-		claimant: func(p string) *spells.Spell {
+		claimant: func(p string) *spell.Spell {
 			if p == "lib/a.go" {
 				return s.spell
 			}
@@ -87,7 +87,7 @@ func (s *ChangeRiskSuite) scorer() riskScorer {
 			n, ok := s.decided[id]
 			return n, ok
 		},
-		report: func(touchedFunction, spells.Coverage) (keptReport, string) { return s.report, s.reason },
+		report: func(touchedFunction, spell.Coverage) (keptReport, string) { return s.report, s.reason },
 	}
 }
 
@@ -135,7 +135,7 @@ func (s *ChangeRiskSuite) TestAnUnreadableFileIsAGap() {
 func (s *ChangeRiskSuite) TestASyntaxThatCannotCountIsAGap() {
 	syn := riskSyntax()
 	syn.Comments = nil
-	s.spell = spells.NewSpell("go", spells.WithLanguageExtensions([]string{".go"}), spells.WithSyntax(syn))
+	s.spell = spell.New("go", spell.WithLanguageExtensions([]string{".go"}), spell.WithSyntax(syn))
 
 	s.Equal(s.gap(0, "spell go: the syntax declares no comments, so a token in a comment or string would count as code"),
 		s.scorer().scoreAll([]touchedFunction{scoredFunction()}))
@@ -143,7 +143,7 @@ func (s *ChangeRiskSuite) TestASyntaxThatCannotCountIsAGap() {
 
 func (s *ChangeRiskSuite) TestIndexerComplexityStandsInForADeclaredSyntax() {
 	cov := riskCoverage()
-	s.spell = spells.NewSpell("go", spells.WithLanguageExtensions([]string{".go"}), spells.WithCoverage(&cov))
+	s.spell = spell.New("go", spell.WithLanguageExtensions([]string{".go"}), spell.WithCoverage(&cov))
 	s.decided["sym F"] = 5
 
 	got := s.scorer().scoreAll([]touchedFunction{scoredFunction()})
@@ -153,14 +153,14 @@ func (s *ChangeRiskSuite) TestIndexerComplexityStandsInForADeclaredSyntax() {
 }
 
 func (s *ChangeRiskSuite) TestNoDecisionsAnywhereIsAGap() {
-	s.spell = spells.NewSpell("go", spells.WithLanguageExtensions([]string{".go"}))
+	s.spell = spell.New("go", spell.WithLanguageExtensions([]string{".go"}))
 
 	s.Equal(s.gap(0, "spell go declares no decisions and its indexer counted none"),
 		s.scorer().scoreAll([]touchedFunction{scoredFunction()}))
 }
 
 func (s *ChangeRiskSuite) TestASpellWithNoCoverageIsAGapThatKeepsItsComplexity() {
-	s.spell = spells.NewSpell("go", spells.WithLanguageExtensions([]string{".go"}), spells.WithSyntax(riskSyntax()))
+	s.spell = spell.New("go", spell.WithLanguageExtensions([]string{".go"}), spell.WithSyntax(riskSyntax()))
 
 	s.Equal(s.gap(3, "spell go declares no coverage (mgs_getCoverage)"), s.scorer().scoreAll([]touchedFunction{scoredFunction()}))
 }
@@ -325,13 +325,13 @@ func (s *ChangeRiskSuite) TestAFileNoSpellClaimsIsAGapBeforeCoverageReadsTheSpel
 }
 
 func (s *ChangeRiskSuite) TestClaimingSpellMatchesTheExtension() {
-	ts := spells.NewSpell("typescript", spells.WithLanguageExtensions([]string{".ts"}))
+	ts := spell.New("typescript", spell.WithLanguageExtensions([]string{".ts"}))
 
-	s.Same(s.spell, claimingSpell([]*spells.Spell{ts, s.spell}, "lib/A.GO"))
+	s.Same(s.spell, claimingSpell([]*spell.Spell{ts, s.spell}, "lib/A.GO"))
 }
 
 func (s *ChangeRiskSuite) TestClaimingSpellIsNilForAnUnclaimedExtension() {
-	s.Nil(claimingSpell([]*spells.Spell{s.spell}, "lib/a.rs"))
+	s.Nil(claimingSpell([]*spell.Spell{s.spell}, "lib/a.rs"))
 }
 
 func (s *ChangeRiskSuite) TestIndexedComplexityReadsTheAttribute() {
@@ -349,7 +349,7 @@ func (s *ChangeRiskSuite) TestIndexedComplexityWithoutTheAttributeCountedNothing
 
 func (s *ChangeRiskSuite) TestKeepReportsReadsEachReportOnce() {
 	reads := 0
-	read := oncePerProject(func(project string, _ spells.Coverage) (keptReport, string) {
+	read := oncePerProject(func(project string, _ spell.Coverage) (keptReport, string) {
 		reads++
 		return keptReport{project: project}, ""
 	})
@@ -415,7 +415,7 @@ export fun red(ctx: magus\Context, args: [str]) > void !> any {
 
 func outSource() coverageSource {
 	return coverageSource{project: ".", spell: "go", target: "cover",
-		coverage: spells.Coverage{Format: spells.CoverageFormatGoProfile, Profile: "cover.out"}}
+		coverage: spell.Coverage{Format: spell.CoverageFormatGoProfile, Profile: "cover.out"}}
 }
 
 func (s *ChangeRiskWorkspaceSuite) SetupTest() {
@@ -439,8 +439,8 @@ func (s *ChangeRiskWorkspaceSuite) keep(name, report string) {
 	s.Require().NoError(os.WriteFile(file, []byte(report), 0o644))
 }
 
-func goProfile() spells.Coverage {
-	return spells.Coverage{Format: spells.CoverageFormatGoProfile, Profile: ".magus/coverage.out"}
+func goProfile() spell.Coverage {
+	return spell.Coverage{Format: spell.CoverageFormatGoProfile, Profile: ".magus/coverage.out"}
 }
 
 func (s *ChangeRiskWorkspaceSuite) TestReadsTheGoProfileInTheTree() {
@@ -455,7 +455,7 @@ func (s *ChangeRiskWorkspaceSuite) TestReadsTheGoProfileInTheTree() {
 func (s *ChangeRiskWorkspaceSuite) TestReadsAnLCOVTracefileInTheTree() {
 	s.keep("cov/lcov.info", "SF:a.go\nDA:5,0\nend_of_record\n")
 
-	got, reason := s.m.readCoverageReport(".", spells.Coverage{Format: spells.CoverageFormatLCOV, Profile: "cov/lcov.info"})
+	got, reason := s.m.readCoverageReport(".", spell.Coverage{Format: spell.CoverageFormatLCOV, Profile: "cov/lcov.info"})
 
 	s.Empty(reason)
 	s.Equal([]coverage.File{{Path: "a.go", Total: 1, Blocks: []coverage.Block{{StartLine: 5, EndLine: 5, Units: 1}}}}, got.files)
@@ -747,7 +747,7 @@ func (s *ProfileTargetSuite) TestTwoTargetsDeclaringTheProfileIsAReason() {
 func (s *ProfileTargetSuite) TestASourceNamesWhatTheSpellLacks() {
 	m := &Magus{}
 	_, none := m.coverageSource("lib", "lib/a.go", nil)
-	_, noCoverage := m.coverageSource("lib", "lib/a.go", spells.NewSpell("go"))
+	_, noCoverage := m.coverageSource("lib", "lib/a.go", spell.New("go"))
 	s.Equal([2]string{"no spell bound to lib claims .go files", "spell go declares no coverage (mgs_getCoverage)"}, [2]string{none, noCoverage})
 }
 

@@ -7,7 +7,7 @@ package tool
 import (
 	"context"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	mock "github.com/stretchr/testify/mock"
 )
@@ -40,7 +40,7 @@ func (_m *mockLifecycleSource) EXPECT() *mockLifecycleSource_Expecter {
 }
 
 // Lifecycles provides a mock function for the type mockLifecycleSource
-func (_mock *mockLifecycleSource) Lifecycles(ctx context.Context, installed ...types.ToolStatus) (types.LifecycleStatus, []spells.Lifecycle, error) {
+func (_mock *mockLifecycleSource) Lifecycles(ctx context.Context, installed ...types.ToolStatus) (types.LifecycleStatus, []spell.Lifecycle, error) {
 	var tmpRet mock.Arguments
 	if len(installed) > 0 {
 		tmpRet = _mock.Called(ctx, installed)
@@ -54,9 +54,9 @@ func (_mock *mockLifecycleSource) Lifecycles(ctx context.Context, installed ...t
 	}
 
 	var r0 types.LifecycleStatus
-	var r1 []spells.Lifecycle
+	var r1 []spell.Lifecycle
 	var r2 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, ...types.ToolStatus) (types.LifecycleStatus, []spells.Lifecycle, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ...types.ToolStatus) (types.LifecycleStatus, []spell.Lifecycle, error)); ok {
 		return returnFunc(ctx, installed...)
 	}
 	if returnFunc, ok := ret.Get(0).(func(context.Context, ...types.ToolStatus) types.LifecycleStatus); ok {
@@ -64,11 +64,11 @@ func (_mock *mockLifecycleSource) Lifecycles(ctx context.Context, installed ...t
 	} else {
 		r0 = ret.Get(0).(types.LifecycleStatus)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, ...types.ToolStatus) []spells.Lifecycle); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, ...types.ToolStatus) []spell.Lifecycle); ok {
 		r1 = returnFunc(ctx, installed...)
 	} else {
 		if ret.Get(1) != nil {
-			r1 = ret.Get(1).([]spells.Lifecycle)
+			r1 = ret.Get(1).([]spell.Lifecycle)
 		}
 	}
 	if returnFunc, ok := ret.Get(2).(func(context.Context, ...types.ToolStatus) error); ok {
@@ -112,12 +112,12 @@ func (_c *mockLifecycleSource_Lifecycles_Call) Run(run func(ctx context.Context,
 	return _c
 }
 
-func (_c *mockLifecycleSource_Lifecycles_Call) Return(lifecycleStatus types.LifecycleStatus, lifecycles []spells.Lifecycle, err error) *mockLifecycleSource_Lifecycles_Call {
+func (_c *mockLifecycleSource_Lifecycles_Call) Return(lifecycleStatus types.LifecycleStatus, lifecycles []spell.Lifecycle, err error) *mockLifecycleSource_Lifecycles_Call {
 	_c.Call.Return(lifecycleStatus, lifecycles, err)
 	return _c
 }
 
-func (_c *mockLifecycleSource_Lifecycles_Call) RunAndReturn(run func(ctx context.Context, installed ...types.ToolStatus) (types.LifecycleStatus, []spells.Lifecycle, error)) *mockLifecycleSource_Lifecycles_Call {
+func (_c *mockLifecycleSource_Lifecycles_Call) RunAndReturn(run func(ctx context.Context, installed ...types.ToolStatus) (types.LifecycleStatus, []spell.Lifecycle, error)) *mockLifecycleSource_Lifecycles_Call {
 	_c.Call.Return(run)
 	return _c
 }

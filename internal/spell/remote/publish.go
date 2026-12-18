@@ -15,7 +15,7 @@ import (
 	"github.com/egladman/magus/internal/spell"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/oci"
-	"github.com/egladman/magus/spells"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
@@ -255,7 +255,7 @@ func ListShipped() ([]ShippedSpell, error) {
 	}
 	var out []ShippedSpell
 	err := fs.WalkDir(spells.Shipped(), ".", func(p string, d fs.DirEntry, err error) error {
-		dir, ok := strings.CutSuffix(p, "/spell.buzz")
+		dir, ok := spells.EntryDir(p)
 		if err != nil || d.IsDir() || !ok {
 			return err
 		}

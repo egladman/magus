@@ -57,7 +57,7 @@ type Options struct {
 
 	// Dirs are the module-relative directories this rule governs, matched by
 	// prefix at a path segment boundary: "internal/queue" governs
-	// internal/queue/cache.go and internal/queue/provider/host.go alike.
+	// internal/queue/cache.go and internal/queue/transport/http.go alike.
 	Dirs []string `json:"dirs"`
 
 	// Allow exempts individual files inside [Options.Dirs] that reach the world

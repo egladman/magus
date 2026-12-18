@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/egladman/magus/spells"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 

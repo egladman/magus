@@ -1,0 +1,142 @@
+package object
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// Kind names the type of record inside an API version, as `Job`.
+type Kind string
+
+// Header is the pair every record leads with, as metav1.TypeMeta, but keyed
+// `api_version` and `kind` in snake_case.
+// A reader that finds any other pair than its own refuses the record.
+// A record embeds it, so the pair stays top-level.
+type Header struct {
+	APIVersion APIVersion `json:"api_version" yaml:"api_version" buzz:"apiVersion"`
+	Kind       Kind       `json:"kind" yaml:"kind" buzz:"kind"`
+}
+
+// Versioned is a spec type that names its own header. Implement it on the
+// value type: S is never a pointer type, because SpecHeader calls the
+// methods on a zero S.
+type Versioned interface {
+	Kind() Kind
+	APIVersion() APIVersion
+}
+
+// SpecHeader returns the Header S stamps and accepts. S must not be a
+// pointer type.
+func SpecHeader[S Versioned]() Header {
+	var spec S
+	return Header{APIVersion: spec.APIVersion(), Kind: spec.Kind()}
+}
+
+// Feature names a capability a reader must implement to act on a record.
+type Feature string
+
+// Meta holds the ObjectMeta members a server keeps when it prunes a
+// record: anything else would be dropped.
+type Meta struct {
+	Name string `json:"name,omitempty" yaml:"name,omitempty" buzz:"name"`
+	// Generation counts revisions of the spec.
+	Generation  int64             `json:"generation,omitzero" yaml:"generation,omitempty" buzz:"generation"`
+	Annotations map[string]string `json:"annotations,omitempty" yaml:"annotations,omitempty" buzz:"annotations"`
+}
+
+// Requires returns the features the annotation "<group>/requires" lists,
+// in record order, or nil when it is absent or empty. A reader lacking one
+// treats the record as read-only.
+func (m Meta) Requires(group string) []Feature {
+	var out []Feature
+	for _, name := range strings.Split(m.Annotations[group+"/requires"], ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			out = append(out, Feature(name))
+		}
+	}
+	return out
+}
+
+// WithRequires returns m with the annotation "<group>/requires" listing
+// features, or without it when features is empty. m's own map is not
+// changed.
+func (m Meta) WithRequires(group string, features []Feature) Meta {
+	key := group + "/requires"
+	annotations := make(map[string]string, len(m.Annotations)+1)
+	for k, v := range m.Annotations {
+		if k != key {
+			annotations[k] = v
+		}
+	}
+	if len(features) > 0 {
+		names := make([]string, len(features))
+		for i, f := range features {
+			names[i] = string(f)
+		}
+		annotations[key] = strings.Join(names, ",")
+	}
+	m.Annotations = annotations
+	if len(annotations) == 0 {
+		m.Annotations = nil
+	}
+	return m
+}
+
+// Unmet returns the entries of Requires(group) that known does not name,
+// in record order, or nil when the reader can act on the record.
+func (m Meta) Unmet(group string, known []Feature) []Feature {
+	var out []Feature
+	for _, feature := range m.Requires(group) {
+		if !slices.Contains(known, feature) {
+			out = append(out, feature)
+		}
+	}
+	return out
+}
+
+// Document is a record: the Header S names, metadata and the spec. It has no
+// MarshalJSON; New stamps APIVersion and Kind.
+type Document[S Versioned] struct {
+	Header   `yaml:",inline"`
+	Metadata Meta `json:"metadata" yaml:"metadata" buzz:"metadata"`
+	Spec     S    `json:"spec" yaml:"spec" buzz:"spec"`
+}
+
+// New returns spec as a Document with the Header S names.
+func New[S Versioned](metadata Meta, spec S) Document[S] {
+	return Document[S]{Header: SpecHeader[S](), Metadata: metadata, Spec: spec}
+}
+
+// RefusedError is a reader's refusal of a record whose header is not the
+// one it reads. Callers wrap it with what the record was and what to do.
+type RefusedError struct {
+	Want, Got Header
+}
+
+func (e *RefusedError) Error() string {
+	switch {
+	case e.Got.APIVersion == "":
+		return fmt.Sprintf("record carries no api_version, and this reader reads only %s", describe(e.Want))
+	case e.newer():
+		return fmt.Sprintf("record is %s, newer than the %s this reader reads", describe(e.Got), describe(e.Want))
+	default:
+		return fmt.Sprintf("record is %s, and this reader reads only %s", describe(e.Got), describe(e.Want))
+	}
+}
+
+// Is reports ErrNewer for a newer version of the same group.
+func (e *RefusedError) Is(target error) bool {
+	return target == ErrNewer && e.newer()
+}
+
+func (e *RefusedError) newer() bool {
+	return e.Got.APIVersion.Group() == e.Want.APIVersion.Group() && e.Got.APIVersion.Compare(e.Want.APIVersion) > 0
+}
+
+func describe(h Header) string {
+	if h.Kind == "" {
+		return string(h.APIVersion)
+	}
+	return fmt.Sprintf("%s %s", h.APIVersion, h.Kind)
+}

@@ -1,6 +1,6 @@
 ---
 title: buf spell
-generated_from: spells/buf/spell.buzz
+generated_from: libs/spell/buf/spell.buzz
 description: "Buf spell: protobuf build, lint, format, and code generation."
 tags: [buf, spell, protobuf, codegen, lint, tools]
 ---
@@ -9,7 +9,7 @@ tags: [buf, spell, protobuf, codegen, lint, tools]
 
 The `buf` spell forks the `buf` CLI to build, lint, format, and generate from Protobuf sources. It declares no outputs of its own: the target that runs `buf-generate` declares where buf writes.
 
-**Runtime name:** `buf` (source `spells/buf/`)
+**Runtime name:** `buf` (source `libs/spell/buf/`)
 
 **Version probe (buf):** `buf --version`
 

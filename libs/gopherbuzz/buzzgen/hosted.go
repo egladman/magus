@@ -23,19 +23,18 @@ func hostedFamily() family {
 // missingLibrary names the Go packages whose calls need a Buzz library that
 // does not exist yet, and what that library would hold.
 var missingLibrary = map[string]string{
-	"time":          "the clock, sleep and zones are system access, held for the host-modules design: no call into time is lowered yet",
-	"log/slog":      "no structured log",
-	"net/http":      "no HTTP server; magus hosts a client module outside gopherbuzz/std",
-	"database/sql":  "no SQL driver reachable from Buzz",
-	"net":           "no sockets or interface addresses",
-	"net/netip":     "no address type",
-	"encoding/json": "std serialize decodes to Boxed; nothing decodes into a declared object by field tags",
-	"encoding/csv":  "no csv writer in gopherbuzz/std",
-	"image":         "no image decoding or drawing",
-	"image/jpeg":    "no image decoding or drawing",
-	"image/draw":    "no image decoding or drawing",
-	"crypto/rand":   "no cryptographic random source",
-	"regexp":        "no regular expressions in gopherbuzz/std",
+	"time":         "the clock, sleep and zones are system access, held for the host-modules design: no call into time is lowered yet",
+	"log/slog":     "no structured log",
+	"net/http":     "no HTTP server; magus hosts a client module outside gopherbuzz/std",
+	"database/sql": "no SQL driver reachable from Buzz",
+	"net":          "no sockets or interface addresses",
+	"net/netip":    "no address type",
+	"encoding/csv": "no csv writer in gopherbuzz/std",
+	"image":        "no image decoding or drawing",
+	"image/jpeg":   "no image decoding or drawing",
+	"image/draw":   "no image decoding or drawing",
+	"crypto/rand":  "no cryptographic random source",
+	"regexp":       "no regular expressions in gopherbuzz/std",
 }
 
 // missingLanguage names the Go packages whose calls need the Buzz language

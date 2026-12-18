@@ -3,8 +3,8 @@ title: magus-architecture-review
 generated_from: internal/agent/skills/magus-architecture-review/SKILL.md
 description: "Gather architecture evidence from the magus knowledge graph (package imports, layers, symbol callers, churn, ownership) instead of reading files."
 tags: [agents, skills, magus-architecture-review]
-skill_full_bytes: 12576
-skill_short_bytes: 9376
+skill_full_bytes: 13876
+skill_short_bytes: 10215
 ---
 
 # magus-architecture-review
@@ -30,7 +30,7 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `cd2c7610d594` |
+| `skill-content` | `6c5152799dfa` |
 | `skill-variant` | `full` |
 
 The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
@@ -196,6 +196,15 @@ Before proposing new code, package, abstraction: show nothing does job already:
 3. Place new code where `imports` of `magus\graph().dir` already cover its needs -> no new import edge.
 State observed convention in proposal, plus command showing it.
 
+## Placing or renaming a package
+
+1. Say in one sentence what the package does, from its code, not its name. Sentence needs "and" -> may be two packages.
+2. Count users: `magus explain dir:<path>`, `imported by` edges. Never guess.
+3. One consumer: fold into it, then stop. Unless workspace is shrinking that consumer or fold closes a cycle: go to step 4. Per import: `magus buzz cycles.buzz <consumer> <import>`; `true` -> cycle.
+4. Else: home under existing parent that already carries its meaning. Path reads as a phrase.
+5. Name for what it builds or does. Reject: name joining two words; name already meaning something else (check `magus query "kind=dir <word>"`); category (`utils`, `common`, `core`).
+6. Bring candidates, not decision. Each: call site, one line for, one against. Name each option ruled out, and why. Person picks.
+
 ## Audit domain model
 
 Census kinds, then read stats for smells:
@@ -259,6 +268,7 @@ every package.
 - What only looks like an answer
 - Then survey the opposite: what is too thin to justify a boundary
 - Fold before adding
+- Placing or renaming a package
 - Audit the domain model itself
 - Say when not to build it
 - Verify the change
@@ -457,6 +467,15 @@ already does the job:
 A suggestion that follows the workspace's own conventions costs less than
 an imported ideal. State the observed convention in the proposal, with the
 command that shows it.
+
+## Placing or renaming a package
+
+1. Say what the package does in one sentence, from its code, not its name. If the sentence needs "and", it may be two packages. The name can mislead; the code cannot.
+2. Count its users with `magus explain dir:<path>` and read the `imported by` edges. Never guess the count. Every importer must reach across the boundary, so the count prices it.
+3. One consumer: fold the package into that consumer, and stop. Unless the workspace is trying to shrink that consumer, or folding would create an import cycle, go to step 4. Check each import of the package with `magus buzz cycles.buzz <consumer> <import>`; `true` means a cycle.
+4. Otherwise give it a home under a parent that already carries its meaning. Prefer an existing parent, so the path reads as a phrase.
+5. Name it for what it builds or does. Reject a name that joins two words, a name that already means something else in the repository, and a category such as `utils`, `common` or `core`. Check existing names with `magus query "kind=dir <word>"`.
+6. Bring candidates, not a decision. For each, give its call site, one line for it and one line against it. Name each option ruled out and why. The person picks, because placement changes the import graph and the public API.
 
 ## Audit the domain model itself
 

@@ -37,6 +37,10 @@ fun covered(mod: str, embedded: bool) > Run {
 fun globbed(planned: mut [Run], pattern: str, embedded: bool, skip: str = "") > result\Result::<bool> {
     try {
         foreach (mod in fs\glob(pattern)) {
+            // TestGitHubProviderBuzzTests loads these together with the queue's restricted bindings.
+            if (mod.value == "libs/spell/github/queue/spell.buzz" or mod.value == "libs/spell/testdata/github/queue_test.buzz") {
+                continue;
+            }
             if (skip == "" or !mod.value.startsWith(skip)) { planned.append(covered(mod.value, embedded: embedded)); }
         }
         return result\ok::<bool>(true);
@@ -91,9 +95,9 @@ export fun runs() > result\Result::<[Run]> {
         modes.append(true);
         skips.append("");
     }
-    patterns.append("spells/**/*.buzz");
+    patterns.append("libs/spell/**/*.buzz");
     modes.append(true);
-    skips.append("spells/examples/");
+    skips.append("libs/spell/examples/");
     foreach (i, pattern in patterns) {
         final glob = globbed(planned, pattern: pattern, embedded: modes[i], skip: skips[i]);
         if (glob.error -> e) {
@@ -208,7 +212,8 @@ test "every lint rule is its own run and no spell example is" {
         assert\equal(modules.indexOf(mod) != null, want: true, message: mod);
     }
     foreach (mod in modules) {
-        assert\equal(mod.startsWith("spells/examples/"), want: false, message: "{mod} is an example");
+        assert\equal(mod.startsWith("libs/spell/examples/"), want: false, message: "{mod} is an example");
+        assert\equal(mod == "libs/spell/github/queue/spell.buzz" or mod == "libs/spell/testdata/github/queue_test.buzz", want: false, message: "{mod} requires the queue session");
     }
 }
 

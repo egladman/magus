@@ -8,14 +8,14 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/libs/safetyscissors/tool/code"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	emit "github.com/egladman/magus/template"
 	"github.com/egladman/magus/types"
 )
 
 type templateContent struct {
 	template types.Template
-	index    map[string]spells.LanguageEncodings
+	index    map[string]spell.LanguageEncodings
 }
 
 type templateFailure struct{ problems emit.Problems }
@@ -32,7 +32,7 @@ func (t templateContent) Text(_ context.Context, target code.Target) (string, er
 
 // renderedText renders c's template as the text of c.Path, through the
 // code tool that prepares the same creation or patch for any host.
-func renderedText(ctx context.Context, c types.SpliceChange, index map[string]spells.LanguageEncodings) (string, []types.Refusal) {
+func renderedText(ctx context.Context, c types.SpliceChange, index map[string]spell.LanguageEncodings) (string, []types.Refusal) {
 	target := code.Target{Path: c.Path}
 	content := templateContent{c.Template, index}
 	var prepared code.FileChange

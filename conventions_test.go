@@ -170,7 +170,7 @@ type hookEntry struct {
 	} `json:"hooks"`
 }
 
-// checkoutMagusPrefix is how spells/harness/claude-code runs the checkout's own ./magus
+// checkoutMagusPrefix is how libs/spell/claude-code/harness runs the checkout's own ./magus
 // when it is executable and PATH's magus otherwise.
 const checkoutMagusPrefix = `m="$CLAUDE_PROJECT_DIR"/magus; [ -x "$m" ] || m=magus; "$m" `
 
@@ -307,7 +307,7 @@ var environmentDetectionVars = []string{
 // Each entry reads a listed variable as INPUT, after the caller already chose the code that
 // reads it, and switches nothing on it.
 var environmentDetectionAllowed = map[string]string{
-	"spells/github/actions/spell.buzz:GITHUB_WORKFLOW_REF": "input, not detection: the Actions provider, wired only when the workflow asks, reads which workflow's runs last_green_run should search",
+	"libs/spell/github/actions/spell.buzz:GITHUB_WORKFLOW_REF": "input, not detection: the Actions provider, wired only when the workflow asks, reads which workflow's runs last_green_run should search",
 }
 
 // skipDirs is the set of directory names a walk in this file skips: version control, cache
@@ -529,12 +529,9 @@ func TestEveryDiagnosticCodeHasARaiseSite(t *testing.T) {
 			return nil
 		}
 		slash := filepath.ToSlash(path)
-		// The built-in spells are shipped code too, and one of them is the only thing that
-		// raises MGS1016: a spell throws the code as a STRING, so there is no identifier
-		// to find. Only spells/: every other .buzz naming a code is a tour page or a
-		// glossary entry describing one, which is the opposite of raising it.
+		// Shipped spells raise diagnostic codes as strings. Documentation examples only quote them.
 		if strings.HasSuffix(slash, ".buzz") {
-			if strings.HasPrefix(slash, "spells/") {
+			if strings.HasPrefix(slash, "libs/spell/") {
 				body, rerr := os.ReadFile(path)
 				if rerr != nil {
 					return rerr
@@ -600,7 +597,6 @@ var commentSymbolAllowlist = map[string]string{
 	"internal/interp/runtime.go":                     "removedMagusfileAPI tables magus.needs, magus.ledger.clear and eight more calls magus no longer binds; absent on purpose is what the table says",
 	"types/target.go:magus.Context":                  "names the dotted spelling precisely to say it is NOT valid Buzz type syntax",
 	"types/target.go:magus.WithTargetNameNormalizer": "names the injection seam this change removed, which is the paragraph's subject",
-	"spells/doc.go:types.SpellOp":                    "names the pre-split spelling to explain why spells.Op dropped the prefix",
 	"vcs/jj.go:diff.files":                           "diff.files() belongs to jj's template language, which nothing here indexes",
 }
 
@@ -641,12 +637,18 @@ func TestCommentsNameSymbolsThatExist(t *testing.T) {
 		if err != nil {
 			continue // unparseable source is the compiler's finding, not this gate's
 		}
-		external := externalImports(f)
+		external, aliases := commentImports(f)
 		for _, group := range f.Comments {
 			for _, c := range group.List {
 				for _, m := range commentRefRe().FindAllStringSubmatch(c.Text, -1) {
 					pkg, sym := m[1], m[2]
-					if external[pkg] || ix.resolves(pkg, sym) {
+					if external[pkg] {
+						continue
+					}
+					if name, ok := aliases[pkg]; ok {
+						pkg = name
+					}
+					if ix.resolves(pkg, sym) {
 						continue
 					}
 					if _, allowed := commentSymbolAllowlist[fmt.Sprintf("%s:%s.%s", slash, pkg, sym)]; allowed {

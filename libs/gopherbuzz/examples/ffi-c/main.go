@@ -11,6 +11,7 @@ import (
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
+	"github.com/egladman/magus/libs/gopherbuzz/vm"
 )
 
 func main() {
@@ -21,7 +22,7 @@ func main() {
 }
 
 func run() error {
-	if buzz.GetFFIProvider() == nil {
+	if vm.GetFFIProvider() == nil {
 		return fmt.Errorf("FFI is unsupported on %s/%s", runtime.GOOS, runtime.GOARCH)
 	}
 

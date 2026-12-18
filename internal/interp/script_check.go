@@ -10,6 +10,7 @@ import (
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/clikit/exit"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
+	"github.com/egladman/magus/std"
 )
 
 // Check parses and type-checks each named file WITHOUT running it, printing
@@ -67,13 +68,18 @@ func (r *ScriptRunner) CheckFile(ctx context.Context, path string, embedded bool
 	if err != nil {
 		return nil, err
 	}
-	var opts []buzz.Option
+	prelude, err := std.PreludeOption()
+	if err != nil {
+		return nil, err
+	}
+	opts := []buzz.Option{prelude}
 	// A file importing a spell module is only ever loaded by the workspace loader,
 	// which reads it embedded, so --check judges it by those rules and not upstream's.
 	if embedded || ImportsSpell(string(data)) {
 		opts = append(opts, buzz.WithEmbedded())
 	}
 	sess := buzz.NewSession(ctx, opts...)
+	std.DeclareResult(sess)
 	defer func() { _ = sess.Close() }() // the diagnostics are already decided; a close error has no reader
 	if dir := scriptImportDir(resolved); dir != "" {
 		sess.SetIncludeDirs(append(scriptIncludeDirs(dir), sess.IncludeDirs()...))

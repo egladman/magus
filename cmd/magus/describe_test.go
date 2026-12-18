@@ -2,18 +2,22 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/internal/config"
+	"github.com/egladman/magus/libs/codec/json"
+	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 )
 
 // TestDescribeTargets_SpellsSorted pins that the spells a target lists come out in name
@@ -22,8 +26,8 @@ import (
 func TestDescribeTargets_SpellsSorted(t *testing.T) {
 	// No two built-in spells share a target, so the fixture registers two that do, the
 	// later name first.
-	later := register.Spell(t, "zz-shared-target", spells.WithTargets("shared"))
-	earlier := register.Spell(t, "aa-shared-target", spells.WithTargets("shared"))
+	later := register.Spell(t, "zz-shared-target", spell.WithTargets("shared"))
+	earlier := register.Spell(t, "aa-shared-target", spell.WithTargets("shared"))
 	w := testkit.NewWorkspace(t)
 	w.Magusfile("")
 	reg := magus.NewWorkspaceRegistry()
@@ -64,6 +68,50 @@ func TestDescribeWorkspacesOutput_MultiDeclared(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, out, 2)
 	assert.NotEqual(t, out[1].Root, out[0].Root, "expected two distinct workspace roots")
+}
+
+type describeJobRecordSuite struct {
+	suite.Suite
+}
+
+func TestDescribeJobRecord(t *testing.T) { suite.Run(t, new(describeJobRecordSuite)) }
+
+// A record that was never forked prints as a live job reads, its long write list cut. The
+// job store stays as it was.
+func (s *describeJobRecordSuite) TestALongRecordPrintsLikeAJob() {
+	t := s.T()
+	t.Cleanup(snapshotGlobals())
+	w := testkit.NewWorkspace(t)
+	w.Write("magus.yaml", "")
+	paths := make([]string, 480)
+	for i := range paths {
+		paths[i] = fmt.Sprintf("pkg/f%03d.go", i)
+	}
+	instructions := "First paragraph of the brief.\n\nSecond, with \"quotes\", kept whole."
+	record, err := json.Marshal(map[string]any{
+		"api_version": "safetyscissors.job/v1alpha1", "id": "rec/long",
+		"agent": map[string]any{"instructions": instructions},
+		"paths": map[string]any{"write": paths},
+		"check": map[string]any{"target": "test", "project": "."},
+	})
+	s.Require().NoError(err)
+
+	var out string
+	withStdin(t, string(record), func() {
+		out = captureStdout(t, func() { s.Require().NoError(describeJob(t.Context(), w.Root(), []string{"--stdin"})) })
+	})
+	s.Contains(out, "job: rec/long\n")
+	s.Contains(out, fmt.Sprintf("\ninstructions\n%s\n", instructions))
+	s.Contains(out, "\n1 problem:\n  1. [MGS3037] ", "what a fork would refuse prints after the record")
+	s.Contains(out, "  pkg/f004.go\n  475 more not shown\n  next: ")
+	s.NotContains(out, "pkg/f005.go")
+	s.Contains(out, "\npostconditions\n")
+
+	store, err := openJobs(t.Context(), w.Root(), jobOpen{})
+	s.Require().NoError(err)
+	rows, err := store.List(t.Context(), jobtypes.IncludingEnded())
+	s.Require().NoError(err)
+	s.Empty(rows, "describing a record writes no job")
 }
 
 // TestDescribeAlias pins that singular and plural resolve to the same canonical

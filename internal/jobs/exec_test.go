@@ -612,7 +612,7 @@ func TestStoreExecRefusesAnEndedJob(t *testing.T) {
 }
 
 // Untracked files on a clean checkpoint's revision are work the job's diff later counts (the
-// footprint job wait grades lists them), so the tree is not the one handed out: the verdict
+// footprint job reap grades lists them), so the tree is not the one handed out: the verdict
 // is revision-match, and the digest it reports is the untracked files', never the digest of
 // the empty tracked patch.
 func TestStoreExecCountsUntrackedFilesAsThePatch(t *testing.T) {

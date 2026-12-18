@@ -13,7 +13,7 @@ import (
 	"github.com/egladman/magus/internal/config/gen/settings"
 	queuetypes "github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/libs/clikit/configuration"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -367,7 +367,24 @@ type Jobs struct {
 	// a job's own max_claims may name. A claim past the cap, or a fork naming more, is
 	// refused. Default 10; zero or negative is an error. Workspace only, like StaleAfter.
 	MaxClaims int `json:"max_claims" yaml:"max_claims" validate:"gt=0" merge:"written"`
+	// PathKeyedFiles declares the files whose rows are keyed by file path. A job that moves or
+	// deletes a file may re-key or drop that file's rows there, and change nothing else in the
+	// file. Empty means no file is path-keyed. Workspace only, like StaleAfter.
+	PathKeyedFiles []PathKeyedFile `json:"path_keyed_files" yaml:"path_keyed_files" validate:"dive" merge:"written"`
 }
+
+// PathKeyedFile is one kind of path-keyed file: the glob its workspace-relative path matches,
+// and what its row keys are relative to.
+type PathKeyedFile struct {
+	// Glob matches the file's path from the workspace root, such as `**/baseline.yaml`.
+	Glob string `json:"glob" yaml:"glob" validate:"required"`
+	// Keys is `file` when a row key is relative to the file's directory, or `workspace` when
+	// it is relative to the workspace root.
+	Keys string `json:"keys" yaml:"keys" validate:"required,oneof=file workspace"`
+}
+
+// PathKeysWorkspace is the PathKeyedFile.Keys value for keys relative to the workspace root.
+const PathKeysWorkspace = "workspace"
 
 // TuiEnabled reports whether `magus diff` may open the viewer.
 func (d Diff) TuiEnabled() bool { return d.Tui == nil || *d.Tui }
@@ -429,11 +446,11 @@ type SpellRegistry struct {
 // RunsSymbolIndexer reports whether si, the indexer the spell called name declares, runs
 // in this workspace. A nil si never runs and an in-process indexer always does. An
 // external SCIP command runs only when SymbolIndexers lists name.
-func (s SpellsConfig) RunsSymbolIndexer(name string, si *spells.SymbolIndexer) bool {
+func (s SpellsConfig) RunsSymbolIndexer(name string, si *spell.SymbolIndexer) bool {
 	if si == nil {
 		return false
 	}
-	if si.Format != spells.SymbolFormatSCIP {
+	if si.Format != spell.SymbolFormatSCIP {
 		return true
 	}
 	return slices.Contains(s.SymbolIndexers, name)
@@ -467,13 +484,13 @@ type SandboxConfig struct {
 	// Allow and Env are the workspace layer of the sandbox declaration a spell's
 	// mgs_getSandbox and a target's `sandbox` policy also make, in the same shape; the
 	// three merge, and none narrows another.
-	Allow []spells.SandboxAllow `json:"allow" yaml:"allow"` // extra entries extending the filesystem allowlist
-	Env   SandboxEnv            `json:"env" yaml:"env"`     // env-var passthrough rules
+	Allow []spell.SandboxAllow `json:"allow" yaml:"allow"` // extra entries extending the filesystem allowlist
+	Env   SandboxEnv           `json:"env" yaml:"env"`     // env-var passthrough rules
 }
 
 // Declaration is the workspace layer as the declaration shape the other layers use.
-func (c SandboxConfig) Declaration() spells.Sandbox {
-	return spells.Sandbox{Allow: c.Allow, Env: spells.SandboxEnv{Passthrough: c.Env.Passthrough}}
+func (c SandboxConfig) Declaration() spell.Sandbox {
+	return spell.Sandbox{Allow: c.Allow, Env: spell.SandboxEnv{Passthrough: c.Env.Passthrough}}
 }
 
 // SandboxEnv controls per-child env passthrough when the sandbox is active.
@@ -1192,8 +1209,8 @@ var Spec = configuration.ConfigurationSpec{Settings: slices.Concat(settings.Sett
 	{EnvVar: "MAGUS_MCP_CLIENT", Internal: true, Doc: "Set by the client MCP tool for its forked worker"},
 	{EnvVar: "MAGUS_MCP_CLIENT_HOST", Internal: true, Doc: "Set by the client MCP tool: the calling client's name, stamped onto the worker's activity trail"},
 	{EnvVar: "MAGUS_MCP_CLIENT_LEASE", Internal: true, Doc: "Set by the client MCP tool: the calling client's job lease, or empty when the transport stamped none"},
-	{EnvVar: "MAGUS_S3_BUCKET", Doc: "Env-only: the bucket the aws/s3-cache spell stores remote-cache artifacts in"},
-	{EnvVar: "MAGUS_S3_ENDPOINT", Default: "https://s3.<region>.amazonaws.com", Doc: "Env-only: the S3-compatible endpoint the aws/s3-cache spell talks to"},
+	{EnvVar: "MAGUS_S3_BUCKET", Doc: "Env-only: the bucket the aws/s3/cache spell stores remote-cache artifacts in"},
+	{EnvVar: "MAGUS_S3_ENDPOINT", Default: "https://s3.<region>.amazonaws.com", Doc: "Env-only: the S3-compatible endpoint the aws/s3/cache spell talks to"},
 	{EnvVar: "MAGUS_LEVEL", Internal: true, Doc: "The magus recursion depth, like make's MAKELEVEL"},
 	{EnvVar: "MAGUS_INVOCATION_ANCESTORS", Internal: true, Doc: "The comma-separated invocations a nested magus runs underneath"},
 	{EnvVar: StateWithheldEnvVar, Internal: true, Doc: "The magus state directory the sandbox a process runs in withholds, so a nested magus goes without its sealing key instead of reporting a fault; it grants nothing"},

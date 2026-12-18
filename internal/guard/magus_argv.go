@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/config"
 )
 
@@ -23,7 +23,7 @@ import (
 var magusGlobalFlags = sync.OnceValue(func() *flag.FlagSet {
 	fs := flag.NewFlagSet("magus", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	flaggen.BindFlags(fs, &config.Config{})
+	flags.BindFlags(fs, &config.Config{})
 	for _, name := range []string{"root", "C", "config", "c", "output", "o", "tee"} {
 		fs.String(name, "", "")
 	}

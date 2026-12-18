@@ -9,7 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/file/watch"
 	"github.com/egladman/magus/libs/clikit/command"
 	"github.com/egladman/magus/types"
@@ -19,7 +19,7 @@ import (
 func watchCommand(ctx context.Context, root string, rc runConfig, args []string) error {
 	fs := flag.NewFlagSet("watch", flag.ContinueOnError)
 	bindDisplayFlags(fs)
-	wf := flaggen.BindWatch(fs)
+	wf := flags.BindWatch(fs)
 	// --ignore stays hand-bound: it is a repeatable custom flag.Value, a shape the
 	// registry has no kind for, so it is also absent from the man page.
 	var ignores watch.IgnoreFlag

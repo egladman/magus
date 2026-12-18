@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/ci/annotate"
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/interp/bindings/gen/providerops"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -78,7 +78,7 @@ func openSpellAnnotator() *spellAnnotator {
 // what makes crossing into the VM affordable, and why quoting is declared
 // as a prefix list read once rather than a hook called per line.
 type spellAnnotator struct {
-	drv spells.Driver
+	drv spell.Driver
 
 	mu          sync.Mutex
 	activeKnown bool
@@ -207,7 +207,7 @@ func (a *spellAnnotator) quotePrefixes() []string {
 // some providers. Every error is a real failure (a handler that raised, a spell that would
 // not load, an op that timed out) and is reported; swallowing it made a broken provider
 // report success for the life of the build. What the op answers is not read.
-func callCI[Req any](drv spells.Driver, op bindgen.ProviderOp[Req, types.Ack], req Req) error {
+func callCI[Req any](drv spell.Driver, op bridge.ProviderOp[Req, types.Ack], req Req) error {
 	ctx, cancel := spellContext()
 	defer cancel()
 	if _, _, err := CallOp(ctx, drv, op, providerTarget(ctx, op.Name, ""), req); err != nil {

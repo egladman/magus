@@ -7,54 +7,54 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 type discoverySuite struct {
 	suite.Suite
-	golang, typescript, bash spells.Descriptor
+	golang, typescript, bash spell.Descriptor
 }
 
 func TestDiscoverySuite(t *testing.T) { suite.Run(t, new(discoverySuite)) }
 
 func (s *discoverySuite) SetupTest() {
-	s.golang = spells.Descriptor{
+	s.golang = spell.Descriptor{
 		Name:       "go",
 		Needs:      []string{"**/*.go", "go.mod"},
 		IgnoreDirs: []string{"vendor"},
-		Ops:        map[string]spells.Op{"go-build": {}, "go-test": {}, "go-vet": {}},
+		Ops:        map[string]spell.Op{"go-build": {}, "go-test": {}, "go-vet": {}},
 	}
-	s.typescript = spells.Descriptor{
+	s.typescript = spell.Descriptor{
 		Name:       "typescript",
 		Needs:      []string{"**/*.ts", "package.json"},
 		IgnoreDirs: []string{"node_modules"},
-		Ops:        map[string]spells.Op{"tsc-build": {}, "vitest": {}, "eslint": {}},
+		Ops:        map[string]spell.Op{"tsc-build": {}, "vitest": {}, "eslint": {}},
 	}
-	s.bash = spells.Descriptor{
+	s.bash = spell.Descriptor{
 		Name:  "bash",
 		Needs: []string{"**/*.sh"},
-		Ops:   map[string]spells.Op{"shellcheck": {}},
+		Ops:   map[string]spell.Op{"shellcheck": {}},
 	}
 }
 
-func (s *discoverySuite) goRoot() spells.DiscoveredProject {
-	return spells.DiscoveredProject{
+func (s *discoverySuite) goRoot() spell.DiscoveredProject {
+	return spell.DiscoveredProject{
 		Path:    ".",
-		Role:    spells.DiscoveryRoleProject,
+		Role:    spell.DiscoveryRoleProject,
 		Targets: map[string][]string{"build": {"go-build"}, "test": {"go-test"}, "lint": {"go-vet"}},
 	}
 }
 
-func (s *discoverySuite) tsAt(dir string) spells.DiscoveredProject {
-	return spells.DiscoveredProject{
+func (s *discoverySuite) tsAt(dir string) spell.DiscoveredProject {
+	return spell.DiscoveredProject{
 		Path:    dir,
-		Role:    spells.DiscoveryRoleProject,
+		Role:    spell.DiscoveryRoleProject,
 		Targets: map[string][]string{"build": {"tsc-build"}, "test": {"vitest"}, "lint": {"eslint"}},
 	}
 }
 
-func (s *discoverySuite) bashMember(dir string) spells.DiscoveredProject {
-	return spells.DiscoveredProject{Path: dir, Role: spells.DiscoveryRoleMember, Targets: map[string][]string{"lint": {"shellcheck"}}}
+func (s *discoverySuite) bashMember(dir string) spell.DiscoveredProject {
+	return spell.DiscoveredProject{Path: dir, Role: spell.DiscoveryRoleMember, Targets: map[string][]string{"lint": {"shellcheck"}}}
 }
 
 // merge asks every spell in the suite and merges answers, with no magusfile present.
@@ -65,7 +65,7 @@ func (s *discoverySuite) merge(answers ...spellAnswer) discoveryResult {
 }
 
 func (s *discoverySuite) asked() discoveryInput {
-	return discoveryInput{Queries: map[string]spells.DiscoveryQuery{"go": {}, "typescript": {}, "bash": {}}}
+	return discoveryInput{Queries: map[string]spell.DiscoveryQuery{"go": {}, "typescript": {}, "bash": {}}}
 }
 
 func (s *discoverySuite) findings(fs []discoveryFinding) []string {
@@ -78,9 +78,9 @@ func (s *discoverySuite) findings(fs []discoveryFinding) []string {
 
 func (s *discoverySuite) TestMixedRootIsOneProjectWithEverySpellBound() {
 	d := s.merge(
-		spellAnswer{Spell: s.typescript, Claims: []spells.DiscoveredProject{s.tsAt(".")}},
-		spellAnswer{Spell: s.golang, Claims: []spells.DiscoveredProject{s.goRoot()}},
-		spellAnswer{Spell: s.bash, Claims: []spells.DiscoveredProject{s.bashMember("scripts")}},
+		spellAnswer{Spell: s.typescript, Claims: []spell.DiscoveredProject{s.tsAt(".")}},
+		spellAnswer{Spell: s.golang, Claims: []spell.DiscoveredProject{s.goRoot()}},
+		spellAnswer{Spell: s.bash, Claims: []spell.DiscoveredProject{s.bashMember("scripts")}},
 	)
 	s.Require().Len(d.Projects, 1)
 	p := d.Projects[0]
@@ -123,9 +123,9 @@ export fun ci(ctx: magus\Context, args: [str]) > void {
 
 func (s *discoverySuite) TestSameNamedTargetsReportTheirOrderAndTheLineThatChangesIt() {
 	d := s.merge(
-		spellAnswer{Spell: s.typescript, Claims: []spells.DiscoveredProject{s.tsAt(".")}},
-		spellAnswer{Spell: s.golang, Claims: []spells.DiscoveredProject{s.goRoot()}},
-		spellAnswer{Spell: s.bash, Claims: []spells.DiscoveredProject{s.bashMember("scripts")}},
+		spellAnswer{Spell: s.typescript, Claims: []spell.DiscoveredProject{s.tsAt(".")}},
+		spellAnswer{Spell: s.golang, Claims: []spell.DiscoveredProject{s.goRoot()}},
+		spellAnswer{Spell: s.bash, Claims: []spell.DiscoveredProject{s.bashMember("scripts")}},
 	)
 	s.Equal([]string{
 		".: lint runs bash then go then typescript (several spells contribute lint, and they run in spell-name order); settle: reorder the calls at magusfile.buzz:11",
@@ -139,7 +139,7 @@ func (s *discoverySuite) TestDisagreeingNamesFallBackToThePath() {
 	golang.Name = "github.com/x/y"
 	ts := s.tsAt(".")
 	ts.Name = "@x/web"
-	d := s.merge(spellAnswer{Spell: s.golang, Claims: []spells.DiscoveredProject{golang}}, spellAnswer{Spell: s.typescript, Claims: []spells.DiscoveredProject{ts}})
+	d := s.merge(spellAnswer{Spell: s.golang, Claims: []spell.DiscoveredProject{golang}}, spellAnswer{Spell: s.typescript, Claims: []spell.DiscoveredProject{ts}})
 	s.Require().Len(d.Projects, 1)
 	s.Empty(d.Projects[0].Name)
 	s.NotContains(d.Projects[0].Source, `"name"`)
@@ -149,7 +149,7 @@ func (s *discoverySuite) TestDisagreeingNamesFallBackToThePath() {
 func (s *discoverySuite) TestOneNameIsRendered() {
 	golang := s.goRoot()
 	golang.Name = "api"
-	d := s.merge(spellAnswer{Spell: s.golang, Claims: []spells.DiscoveredProject{golang}})
+	d := s.merge(spellAnswer{Spell: s.golang, Claims: []spell.DiscoveredProject{golang}})
 	s.Equal("api", d.Projects[0].Name)
 	s.Contains(d.Projects[0].Source, `    "name": "api",`)
 }
@@ -157,7 +157,7 @@ func (s *discoverySuite) TestOneNameIsRendered() {
 func (s *discoverySuite) TestASpanOverANestedProjectBecomesADependency() {
 	golang := s.goRoot()
 	golang.Spans = []string{"web"}
-	d := s.merge(spellAnswer{Spell: s.golang, Claims: []spells.DiscoveredProject{golang}}, spellAnswer{Spell: s.typescript, Claims: []spells.DiscoveredProject{s.tsAt("web")}})
+	d := s.merge(spellAnswer{Spell: s.golang, Claims: []spell.DiscoveredProject{golang}}, spellAnswer{Spell: s.typescript, Claims: []spell.DiscoveredProject{s.tsAt("web")}})
 	s.Require().Len(d.Projects, 2)
 	s.Equal([]string{"web"}, d.Projects[0].DependsOn)
 	s.Contains(d.Projects[0].Source, `    "depends_on": ["web"],`)
@@ -168,7 +168,7 @@ func (s *discoverySuite) TestASpanOverANestedProjectBecomesADependency() {
 func (s *discoverySuite) TestASpanNobodyClaimsAddsNoEdge() {
 	golang := s.goRoot()
 	golang.Spans = []string{"web"}
-	d := s.merge(spellAnswer{Spell: s.golang, Claims: []spells.DiscoveredProject{golang}})
+	d := s.merge(spellAnswer{Spell: s.golang, Claims: []spell.DiscoveredProject{golang}})
 	s.Empty(d.Projects[0].DependsOn)
 	s.Empty(d.Notes)
 }
@@ -178,7 +178,7 @@ func (s *discoverySuite) TestASpanThatWouldCloseACycleIsDroppedAndReported() {
 	golang.Spans = []string{"web"}
 	web := s.tsAt("web")
 	web.DependsOn = []string{"."}
-	d := s.merge(spellAnswer{Spell: s.golang, Claims: []spells.DiscoveredProject{golang}}, spellAnswer{Spell: s.typescript, Claims: []spells.DiscoveredProject{web}})
+	d := s.merge(spellAnswer{Spell: s.golang, Claims: []spell.DiscoveredProject{golang}}, spellAnswer{Spell: s.typescript, Claims: []spell.DiscoveredProject{web}})
 	s.Empty(d.Projects[0].DependsOn)
 	s.Equal([]string{"."}, d.Projects[1].DependsOn)
 	s.Contains(d.Projects[1].Source, `    "depends_on": [".."],`)
@@ -190,42 +190,42 @@ func (s *discoverySuite) TestASpanThatWouldCloseACycleIsDroppedAndReported() {
 func (s *discoverySuite) TestADependencyOnNoProjectIsReported() {
 	golang := s.goRoot()
 	golang.DependsOn = []string{"libs/proto"}
-	d := s.merge(spellAnswer{Spell: s.golang, Claims: []spells.DiscoveredProject{golang}})
+	d := s.merge(spellAnswer{Spell: s.golang, Claims: []spell.DiscoveredProject{golang}})
 	s.Empty(d.Projects[0].DependsOn)
 	s.Equal([]string{".: no depends_on libs/proto (no project is there); settle: an explicit depends_on in magusfile.buzz"}, s.findings(d.Gaps))
 }
 
 func (s *discoverySuite) TestANestedDependencyIsDotRelative() {
-	d := s.merge(spellAnswer{Spell: s.golang, Claims: []spells.DiscoveredProject{
-		{Path: "libs/a", Role: spells.DiscoveryRoleProject, DependsOn: []string{"libs/b"}, Targets: map[string][]string{"build": {"go-build"}}},
-		{Path: "libs/b", Role: spells.DiscoveryRoleProject, Targets: map[string][]string{"build": {"go-build"}}},
+	d := s.merge(spellAnswer{Spell: s.golang, Claims: []spell.DiscoveredProject{
+		{Path: "libs/a", Role: spell.DiscoveryRoleProject, DependsOn: []string{"libs/b"}, Targets: map[string][]string{"build": {"go-build"}}},
+		{Path: "libs/b", Role: spell.DiscoveryRoleProject, Targets: map[string][]string{"build": {"go-build"}}},
 	}})
 	s.Contains(d.Projects[0].Source, `    "depends_on": ["../../libs/b"],`)
 }
 
 func (s *discoverySuite) TestAProjectWithNoTargetIsAGap() {
-	d := s.merge(spellAnswer{Spell: s.typescript, Claims: []spells.DiscoveredProject{{Path: "web", Role: spells.DiscoveryRoleProject}}})
+	d := s.merge(spellAnswer{Spell: s.typescript, Claims: []spell.DiscoveredProject{{Path: "web", Role: spell.DiscoveryRoleProject}}})
 	s.Require().Len(d.Projects, 1)
 	s.Equal([]string{"web: no lifecycle target (spell typescript formed the project and inferred none); settle: write the targets in web/magusfile.buzz"}, s.findings(d.Gaps))
 }
 
 func (s *discoverySuite) TestAProjectWithNoCITargetIsAGap() {
-	d := s.merge(spellAnswer{Spell: s.bash, Claims: []spells.DiscoveredProject{{Path: ".", Role: spells.DiscoveryRoleProject, Targets: map[string][]string{"format": {"shellcheck"}}}}})
+	d := s.merge(spellAnswer{Spell: s.bash, Claims: []spell.DiscoveredProject{{Path: ".", Role: spell.DiscoveryRoleProject, Targets: map[string][]string{"format": {"shellcheck"}}}}})
 	s.NotContains(d.Projects[0].Source, "export fun ci")
 	s.Equal([]string{".: no ci (none of lint, build, test was inferred); settle: write ci in magusfile.buzz"}, s.findings(d.Gaps))
 }
 
 func (s *discoverySuite) TestNotInferredIsAGapNamingTheFile() {
 	ts := s.tsAt("web")
-	ts.NotInferred = []spells.DiscoveryGap{{File: "web/package.json", Why: "scripts.dev: meaning unknown"}}
-	d := s.merge(spellAnswer{Spell: s.typescript, Claims: []spells.DiscoveredProject{ts}})
+	ts.NotInferred = []spell.DiscoveryGap{{File: "web/package.json", Why: "scripts.dev: meaning unknown"}}
+	d := s.merge(spellAnswer{Spell: s.typescript, Claims: []spell.DiscoveredProject{ts}})
 	s.Equal([]string{"web/package.json: scripts.dev: meaning unknown (spell typescript saw it and could not infer a target); settle: a target in web/magusfile.buzz"}, s.findings(d.Gaps))
 }
 
 func (s *discoverySuite) TestAMagusfileWins() {
 	d, err := mergeDiscovery(s.asked(), []spellAnswer{
-		{Spell: s.golang, Claims: []spells.DiscoveredProject{s.goRoot()}},
-		{Spell: s.bash, Claims: []spells.DiscoveredProject{s.bashMember("scripts")}},
+		{Spell: s.golang, Claims: []spell.DiscoveredProject{s.goRoot()}},
+		{Spell: s.bash, Claims: []spell.DiscoveredProject{s.bashMember("scripts")}},
 	}, []string{"."})
 	s.Require().NoError(err)
 	s.Empty(d.Projects)
@@ -233,7 +233,7 @@ func (s *discoverySuite) TestAMagusfileWins() {
 }
 
 func (s *discoverySuite) TestAMemberWithNoOwnerFormsTheRoot() {
-	d := s.merge(spellAnswer{Spell: s.bash, Claims: []spells.DiscoveredProject{s.bashMember("scripts")}})
+	d := s.merge(spellAnswer{Spell: s.bash, Claims: []spell.DiscoveredProject{s.bashMember("scripts")}})
 	s.Require().Len(d.Projects, 1)
 	s.Equal(".", d.Projects[0].Path)
 	s.Contains(s.findings(d.Notes), ".: root project formed (no project owns the member claims of bash at scripts); settle: a magusfile in the directory that should own them")
@@ -241,18 +241,18 @@ func (s *discoverySuite) TestAMemberWithNoOwnerFormsTheRoot() {
 
 func (s *discoverySuite) TestAMemberAttachesToTheLongestPrefix() {
 	d := s.merge(
-		spellAnswer{Spell: s.golang, Claims: []spells.DiscoveredProject{s.goRoot()}},
-		spellAnswer{Spell: s.typescript, Claims: []spells.DiscoveredProject{s.tsAt("web")}},
-		spellAnswer{Spell: s.bash, Claims: []spells.DiscoveredProject{s.bashMember("web/scripts")}},
+		spellAnswer{Spell: s.golang, Claims: []spell.DiscoveredProject{s.goRoot()}},
+		spellAnswer{Spell: s.typescript, Claims: []spell.DiscoveredProject{s.tsAt("web")}},
+		spellAnswer{Spell: s.bash, Claims: []spell.DiscoveredProject{s.bashMember("web/scripts")}},
 	)
 	s.Equal([]string{"go"}, d.Projects[0].Spells)
 	s.Equal([]string{"bash", "typescript"}, d.Projects[1].Spells)
 }
 
 func (s *discoverySuite) TestAnAliasedSpellHandle() {
-	tool := spells.Descriptor{Name: "my-tool", Ops: map[string]spells.Op{"run": {}}}
-	in := discoveryInput{Queries: map[string]spells.DiscoveryQuery{"my-tool": {}}}
-	d, err := mergeDiscovery(in, []spellAnswer{{Spell: tool, Claims: []spells.DiscoveredProject{{Path: ".", Role: spells.DiscoveryRoleProject, Targets: map[string][]string{"build": {"run"}}}}}}, nil)
+	tool := spell.Descriptor{Name: "my-tool", Ops: map[string]spell.Op{"run": {}}}
+	in := discoveryInput{Queries: map[string]spell.DiscoveryQuery{"my-tool": {}}}
+	d, err := mergeDiscovery(in, []spellAnswer{{Spell: tool, Claims: []spell.DiscoveredProject{{Path: ".", Role: spell.DiscoveryRoleProject, Targets: map[string][]string{"build": {"run"}}}}}}, nil)
 	s.Require().NoError(err)
 	s.Contains(d.Projects[0].Source, `import "magus/spell/my-tool" as my_tool_spell;`)
 	s.Contains(d.Projects[0].Source, `my_tool_spell["run"](ctx);`)
@@ -261,19 +261,19 @@ func (s *discoverySuite) TestAnAliasedSpellHandle() {
 func (s *discoverySuite) TestABadClaimFailsTheMerge() {
 	golang := s.goRoot()
 	golang.Targets = map[string][]string{"build": {"cargo-build"}}
-	_, err := mergeDiscovery(s.asked(), []spellAnswer{{Spell: s.golang, Claims: []spells.DiscoveredProject{golang}}}, nil)
+	_, err := mergeDiscovery(s.asked(), []spellAnswer{{Spell: s.golang, Claims: []spell.DiscoveredProject{golang}}}, nil)
 	s.ErrorContains(err, `spell "go": discover_projects: .: target "build": op "cargo-build" is not one the spell declares`)
 }
 
 func (s *discoverySuite) TestAnAnswerFromASpellNotAskedFailsTheMerge() {
-	_, err := mergeDiscovery(discoveryInput{}, []spellAnswer{{Spell: s.golang, Claims: []spells.DiscoveredProject{s.goRoot()}}}, nil)
+	_, err := mergeDiscovery(discoveryInput{}, []spellAnswer{{Spell: s.golang, Claims: []spell.DiscoveredProject{s.goRoot()}}}, nil)
 	s.ErrorContains(err, `spell "go" answered, but it was not asked`)
 }
 
 func (s *discoverySuite) TestANameABuzzStringCannotHoldFailsTheMerge() {
 	golang := s.goRoot()
 	golang.Name = "{x}"
-	_, err := mergeDiscovery(s.asked(), []spellAnswer{{Spell: s.golang, Claims: []spells.DiscoveredProject{golang}}}, nil)
+	_, err := mergeDiscovery(s.asked(), []spellAnswer{{Spell: s.golang, Claims: []spell.DiscoveredProject{golang}}}, nil)
 	s.ErrorContains(err, `discovery: .: name: "{x}": holds a quote`)
 }
 
@@ -288,7 +288,7 @@ func (s *discoverySuite) write(root string, files map[string]string) {
 func (s *discoverySuite) TestCollectPassesMarkerContentAndSourcePathsOnly() {
 	root := s.T().TempDir()
 	s.write(root, map[string]string{"go.mod": "module x\n", "web/go.mod": "module y\n", "main.go": "package main\n", "README.md": "x"})
-	in, err := collectDiscovery(root, []spells.Descriptor{s.golang})
+	in, err := collectDiscovery(root, []spell.Descriptor{s.golang})
 	s.Require().NoError(err)
 	files := in.Queries["go"].Files
 	s.Require().Len(files, 3)
@@ -307,7 +307,7 @@ func (s *discoverySuite) TestCollectReadsADoubleStarMarkerAtAnyDepth() {
 	s.write(root, map[string]string{"apps/web/package.json": `{"name": "web"}`})
 	ts := s.typescript
 	ts.Needs = []string{"**/package.json"}
-	in, err := collectDiscovery(root, []spells.Descriptor{ts})
+	in, err := collectDiscovery(root, []spell.Descriptor{ts})
 	s.Require().NoError(err)
 	files := in.Queries["typescript"].Files
 	s.Require().Len(files, 1)
@@ -318,7 +318,7 @@ func (s *discoverySuite) TestCollectReadsADoubleStarMarkerAtAnyDepth() {
 func (s *discoverySuite) TestCollectNotesADirectoryOneSpellIgnoresAndAnotherDoesNot() {
 	root := s.T().TempDir()
 	s.write(root, map[string]string{"vendor/x/package.json": "{}", "package.json": "{}"})
-	in, err := collectDiscovery(root, []spells.Descriptor{s.golang, s.typescript})
+	in, err := collectDiscovery(root, []spell.Descriptor{s.golang, s.typescript})
 	s.Require().NoError(err)
 	s.Equal([]string{"package.json"}, []string{in.Queries["typescript"].Files[0].Path})
 	s.Len(in.Queries["typescript"].Files, 1)

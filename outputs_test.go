@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -169,8 +169,8 @@ func TestCleanCacheKeepsTrackedOutputs(t *testing.T) {
 	const trackedBody = "committed\n"
 
 	spellName := register.Spell(t, "zzz-clean-tracked-outputs-test-spell",
-		spells.WithTargets("generate"),
-		spells.WithInvoker(func(_ context.Context, req spells.InvokeRequest) (any, error) {
+		spell.WithTargets("generate"),
+		spell.WithInvoker(func(_ context.Context, req spell.InvokeRequest) (any, error) {
 			gen := filepath.Join(req.Dir, "gen")
 			if err := os.WriteFile(filepath.Join(gen, "tracked.txt"), []byte(trackedBody), 0o644); err != nil {
 				return nil, err

@@ -23,7 +23,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/broker"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/buildinfo"
 	"github.com/egladman/magus/internal/proc/endpoint"
 	"github.com/egladman/magus/internal/server"
@@ -146,7 +146,7 @@ func TestBrokerRefusesANegativeIdleExit(t *testing.T) {
 // in the CLI registry, on the package constant a broker a run starts uses.
 func TestBrokerIdleExitDefaultsToTheBrokers(t *testing.T) {
 	fs := flag.NewFlagSet("broker", flag.ContinueOnError)
-	f := flaggen.BindServerBroker(fs)
+	f := flags.BindServerBroker(fs)
 	assert.Equal(t, broker.DefaultIdleExit, f.IdleExit)
 }
 

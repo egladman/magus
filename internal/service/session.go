@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 // Session is the per-run routing layer over service supervision. It acquires each
@@ -21,7 +21,7 @@ type Session struct {
 	// brokerAcquire/brokerRelease route to the cross-invocation host when non-nil;
 	// nil means no broker is reachable, so services run in-process for this run only.
 	// brokerAcquire reports whether the broker owns the service (see Acquire).
-	brokerAcquire func(ctx context.Context, key string, svc spells.Service) (owned bool, err error)
+	brokerAcquire func(ctx context.Context, key string, svc spell.Service) (owned bool, err error)
 	// brokerRelease takes a ctx for the reason ReleaseAll does: a wedged broker socket
 	// would otherwise hang every run at exit, with no bound anywhere on the path.
 	brokerRelease func(ctx context.Context, key string)
@@ -35,7 +35,7 @@ type Session struct {
 
 // NewSession returns a Session backed by reg. brokerAcquire/brokerRelease may be nil
 // (no cross-invocation host), in which case every service runs in-process.
-func NewSession(reg *Registry, brokerAcquire func(context.Context, string, spells.Service) (bool, error), brokerRelease func(context.Context, string)) *Session {
+func NewSession(reg *Registry, brokerAcquire func(context.Context, string, spell.Service) (bool, error), brokerRelease func(context.Context, string)) *Session {
 	return &Session{
 		reg:           reg,
 		brokerAcquire: brokerAcquire,
@@ -53,7 +53,7 @@ func NewSession(reg *Registry, brokerAcquire func(context.Context, string, spell
 // owned reports whether magus started the service and so stops it once its last
 // reference ends; false means it was [Adopted]. brokered reports whether the broker
 // hosts it, which keeps it warm past this session.
-func (s *Session) Acquire(ctx context.Context, key string, svc spells.Service) (owned, brokered bool, err error) {
+func (s *Session) Acquire(ctx context.Context, key string, svc spell.Service) (owned, brokered bool, err error) {
 	if s.brokerAcquire != nil {
 		owned, err := s.brokerAcquire(ctx, key, svc)
 		if err == nil {

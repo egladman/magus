@@ -11,8 +11,8 @@ import (
 
 	"github.com/egladman/magus/internal/changeset"
 	"github.com/egladman/magus/internal/interp/bindings"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types/diff"
 )
 
@@ -139,7 +139,7 @@ func TestCaptureSaysWhatWasNewToThisReader(t *testing.T) {
 // A malformed remark fails the read loudly: the threads decode strictly, so the caller says
 // what it could not read rather than handing over a conversation with a remark missing.
 func TestALocalReadReportsWhatItCouldNotDecode(t *testing.T) {
-	name := register.Spell(t, "malformed-notes-review", spells.WithFuncSource(`import "magus/spell";
+	name := register.Spell(t, "malformed-notes-review", spell.WithFuncSource(`import "magus/spell";
 export fun find_review(target: Target, req: FindReviewRequest) > ReviewTarget {
     return ReviewTarget{ id = "482", repo = "acme/acme" };
 }

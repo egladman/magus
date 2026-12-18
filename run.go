@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/bmatcuk/doublestar/v4"
-	"github.com/egladman/magus/internal/audit"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/ci/annotate"
 	"github.com/egladman/magus/internal/ci/forecast"
@@ -28,6 +27,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/describe"
 	"github.com/egladman/magus/internal/file/diff"
+	"github.com/egladman/magus/internal/file/snapshot"
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/handler/mcp/origin"
 	"github.com/egladman/magus/internal/hint"
@@ -48,9 +48,9 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/text/plural"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 	"golang.org/x/sync/errgroup"
@@ -1730,7 +1730,7 @@ func (m *Magus) readsCharm(p *types.Project, target, charm string) bool {
 	if slices.Contains(m.charmReads[types.TargetRef{Project: p.Path, Target: target}], charm) {
 		return true
 	}
-	opReads := func(op spells.Op) bool {
+	opReads := func(op spell.Op) bool {
 		if op.Bin == "" {
 			return true
 		}
@@ -1742,7 +1742,7 @@ func (m *Magus) readsCharm(p *types.Project, target, charm string) bool {
 		return false
 	}
 	for _, use := range p.TargetSpellOps[target] {
-		i := slices.IndexFunc(p.ResolvedSpells, func(s *spells.Spell) bool { return s.Name() == use.Spell })
+		i := slices.IndexFunc(p.ResolvedSpells, func(s *spell.Spell) bool { return s.Name() == use.Spell })
 		if i < 0 {
 			return true
 		}
@@ -1866,7 +1866,7 @@ func formatOutputGlobs(sets []diff.OutputGlobs) string {
 
 // servesTarget reports whether target is backed by a service op in any of the
 // project's resolved spells.
-func servesTarget(spells []*spells.Spell, target string) bool {
+func servesTarget(spells []*spell.Spell, target string) bool {
 	for _, s := range spells {
 		if s.IsServiceTarget(target) {
 			return true
@@ -1935,7 +1935,7 @@ func (m *Magus) CurrentRevision(ctx context.Context) (name, revision string, dir
 
 // resolveToolWindow is the version window p holds tool to: its own bound intersected with
 // what spell s requires. Zero means nothing constrains the tool.
-func resolveToolWindow(p *types.Project, s *spells.Spell, tool string) spells.VersionBounds {
+func resolveToolWindow(p *types.Project, s *spell.Spell, tool string) spell.VersionBounds {
 	t, _ := s.Tool(tool)
 	return t.Supported.Intersect(p.ToolBounds[tool])
 }
@@ -1980,15 +1980,15 @@ func checkToolWindows(projects []*types.Project, versions map[string]string) err
 					continue
 				}
 				switch window.Check(version) {
-				case spells.VerdictTooOld:
+				case spell.VerdictTooOld:
 					sawOld = true
 					violations = append(violations, fmt.Sprintf("%s: %s %s is older than the supported range (min %s)",
 						types.ProjectLabel(p.Path, p.Dir), tool, version, window.Min))
-				case spells.VerdictTooNew:
+				case spell.VerdictTooNew:
 					sawNew = true
 					violations = append(violations, fmt.Sprintf("%s: %s %s is newer than the supported range (below %s)",
 						types.ProjectLabel(p.Path, p.Dir), tool, version, window.Below))
-				case spells.VerdictInside, spells.VerdictUnknown:
+				case spell.VerdictInside, spell.VerdictUnknown:
 					// Unknown belongs with Inside: an unparsable bound leaves nothing to
 					// compare, and a comparison magus could not make must not fail a build.
 				}
@@ -2088,7 +2088,7 @@ func (tp *toolProber) probeVersions(ctx context.Context, projects []*types.Proje
 	if tp.mode == "off" {
 		return nil, nil //nolint:nilnil // probing off keys no tool lines; a nil map is that value
 	}
-	wanted := func(s *spells.Spell, tool string) bool {
+	wanted := func(s *spell.Spell, tool string) bool {
 		t, _ := s.Tool(tool)
 		return t.HasProbe() && (only == nil || only(s.Name(), tool))
 	}
@@ -2144,9 +2144,9 @@ type toolReading struct{ narrowed, full string }
 //
 // A key another caller is already probing is awaited rather than probed again. The
 // error joins every MGS3035 among the readings, in key order.
-func (m *Magus) probeReadings(ctx context.Context, tp *toolProber, projects []*types.Project, wanted func(*spells.Spell, string) bool) (map[string]toolReading, error) {
+func (m *Magus) probeReadings(ctx context.Context, tp *toolProber, projects []*types.Project, wanted func(*spell.Spell, string) bool) (map[string]toolReading, error) {
 	type want struct {
-		spell *spells.Spell
+		spell *spell.Spell
 		dir   string
 		tool  string
 		probe *toolProbe
@@ -2231,7 +2231,7 @@ const unprobedToken = "UNPROBED"
 // probe's inputs, since the absence is cached like a version. A tool that is there and
 // still cannot say which build it is fails with MGS3035: its ops can pass, and a constant
 // in their key would replay those passes across an upgrade.
-func (m *Magus) probeOne(ctx context.Context, s *spells.Spell, tool, dir string) (toolReading, error) {
+func (m *Magus) probeOne(ctx context.Context, s *spell.Spell, tool, dir string) (toolReading, error) {
 	t, _ := s.Tool(tool)
 	// A declared constant needs no process. It stays out of `full`: an author typed it,
 	// so there is nothing for the gate to compare.
@@ -2271,7 +2271,7 @@ func (m *Magus) probeOne(ctx context.Context, s *spells.Spell, tool, dir string)
 				WithWhy("No cache key could tell the tool's upgrades apart.")
 		}
 	}
-	narrowed, note := spells.VersionToken(probed, t.Key)
+	narrowed, note := spell.VersionToken(probed, t.Key)
 	if note != "" {
 		slog.With(attr.Component("magus")).WarnContext(ctx, "tool-version key degraded; cache key is coarser than declared",
 			slog.String("spell", s.Name()), slog.String("tool", tool),
@@ -2281,7 +2281,7 @@ func (m *Magus) probeOne(ctx context.Context, s *spells.Spell, tool, dir string)
 		slog.String("spell", s.Name()), slog.String("tool", tool),
 		slog.String("output", probed), slog.String("narrowed", narrowed))
 	r := toolReading{narrowed: narrowed}
-	if full, ok := spells.ExtractVersion(probed); ok {
+	if full, ok := spell.ExtractVersion(probed); ok {
 		r.full = full
 	}
 	return r, nil
@@ -2364,7 +2364,7 @@ func (m *Magus) probeObservations(ctx context.Context, projects []*types.Project
 func targetDrivenBins(p *types.Project, target string) map[string]bool {
 	driven := map[string]bool{}
 	for _, use := range p.TargetSpellOps[target] {
-		i := slices.IndexFunc(p.ResolvedSpells, func(s *spells.Spell) bool { return s.Name() == use.Spell })
+		i := slices.IndexFunc(p.ResolvedSpells, func(s *spell.Spell) bool { return s.Name() == use.Spell })
 		if i < 0 {
 			continue
 		}
@@ -2401,7 +2401,7 @@ func targetDrivenBins(p *types.Project, target string) map[string]bool {
 // before.
 func targetDrivenEnvKeys(p *types.Project, target string) []string {
 	var keys []string
-	add := func(op spells.Op) {
+	add := func(op spell.Op) {
 		for _, k := range op.EnvKeys {
 			if !slices.Contains(keys, k) {
 				keys = append(keys, k)
@@ -2409,7 +2409,7 @@ func targetDrivenEnvKeys(p *types.Project, target string) []string {
 		}
 	}
 	for _, use := range p.TargetSpellOps[target] {
-		i := slices.IndexFunc(p.ResolvedSpells, func(s *spells.Spell) bool { return s.Name() == use.Spell })
+		i := slices.IndexFunc(p.ResolvedSpells, func(s *spell.Spell) bool { return s.Name() == use.Spell })
 		if i < 0 {
 			continue
 		}
@@ -2448,14 +2448,14 @@ func observationsForTarget(p *types.Project, target string, probed map[string]st
 	// A declared tool with no observe probe never counts through an op's binary. probed
 	// can still hold one the indexer uses, read through its version argv when scip runs
 	// beside a build, and that line keys the scip op alone.
-	addBin := func(handle string, s *spells.Spell, bin string) {
+	addBin := func(handle string, s *spell.Spell, bin string) {
 		if t, ok := s.Tool(bin); ok && !t.HasObservationProbe() {
 			return
 		}
 		add(handle, bin)
 	}
 	for _, use := range p.TargetSpellOps[target] {
-		i := slices.IndexFunc(p.ResolvedSpells, func(s *spells.Spell) bool { return s.Name() == use.Spell })
+		i := slices.IndexFunc(p.ResolvedSpells, func(s *spell.Spell) bool { return s.Name() == use.Spell })
 		if i < 0 {
 			continue
 		}
@@ -2966,7 +2966,7 @@ func (m *Magus) executeStages(ctx context.Context, stages []stage, scopeLabel st
 	cacheOpts = append(cacheOpts, diagnosticCaptureOption(ctx))
 	// runTarget opens the descendant audit around a step's body, which a hit never runs.
 	cacheOpts = append(cacheOpts, cache.AuditReplay(func(ctx context.Context, s cache.Step, written []string) error {
-		return audit.Replayed(ctx, m.Get(s.ProjectPath), s.Target, written, types.HasCharm(ctx, types.CharmReadWrite))
+		return snapshot.Replayed(ctx, m.Get(s.ProjectPath), s.Target, written, types.HasCharm(ctx, types.CharmReadWrite))
 	}))
 	if m.cache == nil {
 		return fmt.Errorf("magus: workspace was constructed with Inspect, use Open to enable Run")
@@ -3442,7 +3442,7 @@ func (m *Magus) runTarget(ctx context.Context, p *types.Project, name string) er
 	if err := p.CheckNeedsReady(ctx, name, project.DefaultSpellRegistry().All()); err != nil {
 		return err
 	}
-	a := audit.Begin(ctx, p, types.HasCharm(ctx, types.CharmReadWrite))
+	a := snapshot.Begin(ctx, p, types.HasCharm(ctx, types.CharmReadWrite))
 	// A magusfile target whose body is provably only these calls runs them directly:
 	// evaluating the file and its imports to make them costs more than a warm install
 	// (docs/magusfile.buzz: ~35ms idle, ~230ms beside three installs starting).
@@ -3456,7 +3456,7 @@ func (m *Magus) runTarget(ctx context.Context, p *types.Project, name string) er
 			return a.Finish(ctx, name)
 		}
 	}
-	err := forEachSpell(ctx, p, name, func(ctx context.Context, s *spells.Spell) error {
+	err := forEachSpell(ctx, p, name, func(ctx context.Context, s *spell.Spell) error {
 		// Load already evaluated this magusfile and knows it does not export name.
 		// Invoking it anyway re-evaluates the whole file, and its imports, to learn that.
 		if s.Name() == types.MagusfileSpellName {
@@ -3510,7 +3510,7 @@ func globMatchesAFile(dir string, g types.Glob) bool {
 
 // invokeEvaluation runs one attempt under a fresh evaluation and ends it when the
 // attempt returns.
-func invokeEvaluation(ctx context.Context, s *spells.Spell, req spells.InvokeRequest) (spells.InvokeResponse, error) {
+func invokeEvaluation(ctx context.Context, s *spell.Spell, req spell.InvokeRequest) (spell.InvokeResponse, error) {
 	eval := types.WithEvalOnce(ctx)
 	defer types.EvalOnceFromContext(eval).End()
 	return s.Invoke(eval, req)
@@ -3520,8 +3520,8 @@ func invokeEvaluation(ctx context.Context, s *spells.Spell, req spells.InvokeReq
 // Each attempt is one evaluation with its own types.EvalOnce, so every body it runs reads
 // one knowledge graph snapshot however many graph members it calls. The evaluation ends
 // with the attempt, and a retry builds a new one.
-func invokeSpell(ctx context.Context, p *types.Project, name string, s *spells.Spell) error {
-	req := spells.InvokeRequest{Target: name, Dir: p.Dir}
+func invokeSpell(ctx context.Context, p *types.Project, name string, s *spell.Spell) error {
+	req := spell.InvokeRequest{Target: name, Dir: p.Dir}
 	rt := volatility.RuntimeFromContext(ctx)
 	if rt == nil {
 		resp, err := invokeEvaluation(ctx, s, req)
@@ -3937,7 +3937,7 @@ func (m *Magus) withTargetDeadline(ctx context.Context, pol types.Target) (conte
 // makeSpellFilteredHandler returns a handler that runs name on a single named spell.
 func (*Magus) makeSpellFilteredHandler(name, spellName string) TargetHandler {
 	return func(ctx context.Context, p *types.Project) error {
-		return forSpellNamed(ctx, p, name, spellName, func(ctx context.Context, s *spells.Spell) error {
+		return forSpellNamed(ctx, p, name, spellName, func(ctx context.Context, s *spell.Spell) error {
 			return invokeSpell(ctx, p, name, s)
 		})
 	}

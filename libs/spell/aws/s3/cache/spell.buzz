@@ -1,0 +1,427 @@
+// S3 remote cache provider for magus, written as an ordinary magus spell. Works
+// with Amazon S3 and any S3-compatible store (MinIO, Cloudflare R2, Backblaze
+// B2). Wire it in a magusfile:
+//
+//   import "spells/aws/s3-cache" as s3
+//   magus\cache.remote(s3)
+//
+// magus knows nothing about S3: it speaks only the generic spell contract. It
+// exports the cache contract, provider ops the remote-cache subsystem detects by
+// name and calls with the work-unit Target and a typed request:
+//
+//   enabled(target, Empty) > Ack         active here?
+//   get_artifact(target, ArtifactRequest)  ok=hit, !ok=miss
+//   has_artifact(target, ArtifactRequest)  stored? (HEAD, no download)
+//   put_artifact(target, ArtifactRequest)  upload req.path; ok=stored
+//   prune(target, PruneRequest)            evict by retention policy
+//
+// All but enabled return a Result. A failed one counts as a failure.
+// It is never read as a miss.
+//
+// prune is the maintenance function behind `magus config cache prune --remote`: it walks
+// the bucket through the `listing` fiber — a coroutine that yields one object per
+// resume and transparently fetches the next S3 page when the current one drains,
+// hiding marker pagination behind the generator — then deletes whatever trips the
+// age and/or newest-N bounds (or just reports them on a dry run).
+//
+// Requests are signed with AWS Signature Version 4, composed from primitives that
+// already exist on the bare host modules: crypto.hmacSha256/hmacSha256Hex for the
+// HMAC signing-key chain (its byte-list outputs feed straight back as the next key)
+// and the final hex signature, crypto.hash / crypto.sha256File for the SHA-256
+// hashes, time for the x-amz-date timestamp and parsing object LastModified during
+// prune (Go's time package, so no calendar math here), and http for the byte-level
+// GET/PUT — so everything S3-specific stays out of the Go tree. Path-style
+// addressing is used (https://endpoint/bucket/key), which every S3-compatible
+// store accepts.
+//
+// Configuration comes from the environment (standard AWS variables plus a bucket):
+//   AWS_ACCESS_KEY_ID       — access key (gates the provider)
+//   AWS_SECRET_ACCESS_KEY   — secret key
+//   AWS_SESSION_TOKEN       — optional; for temporary credentials
+//   AWS_REGION              — region (falls back to AWS_DEFAULT_REGION, then us-east-1)
+//   MAGUS_S3_BUCKET         — bucket name (gates the provider)
+//   MAGUS_S3_ENDPOINT       — optional; base URL incl. scheme, no trailing slash
+//                             (default https://s3.<region>.amazonaws.com; set this
+//                             for MinIO/R2/B2)
+
+import "encoding/url" as urlcodec;
+import "http"
+import "time"
+import "magus/spell"
+import "crypto"
+import "std"
+import "os"
+import "result"
+
+// Named for the product (Amazon S3), not the capability it provides here. Its
+// siblings are named the same way - github-actions, gitlab-ci - and "s3-cache"
+// broke that by describing the job instead of identifying the thing, which reads
+// as a different kind of entity in a list of spells. See
+// CONTRIBUTING.md#naming.
+export fun mgs_getName() > str { return "aws-s3"; }
+
+// A cache provider exports the well-known cache-contract functions below (enabled
+// / get_artifact / put_artifact / prune), which the remote-cache subsystem detects
+// by name and invokes via magus\cache.remote(s3). It declares no mgs_listTargets -
+// a cache provider contributes no operations a target could compose.
+
+// SHA-256 of the empty string — the x-amz-content-sha256 for a bodyless GET.
+final EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+// Version salt mixed into every key; bump to invalidate all artifacts at once.
+final CACHE_VERSION = "magus-remote-v1";
+// Go reference layout for an S3 LastModified ("2026-06-07T12:00:00.000Z"). The
+// RFC-3339 form parses the millisecond fraction without an explicit field.
+final S3_TIME_LAYOUT = "2006-01-02T15:04:05Z07:00";
+
+// getenv reads one environment variable, returning "" when unset.
+// NOTE: byte-identical to the getenv in spells/github/actions/spell.buzz. The
+// duplication is intentional/temporary: there is no shared magus/... buzz helper
+// module for it yet (extracting one needs the embed+register plumbing magus/charm
+// uses). Track for follow-up; keep the two copies in sync.
+fun getenv(name: str) > str { return os\env(name) ?? ""; }
+
+// WHY THIS SPELL DOES NOT USE magus\secret.grant, unlike spells/github/actions.
+//
+// A grant attaches a credential to a request as a header VALUE: prefix + value, on one
+// declared host. That fits a bearer token exactly, and the Actions cache spell was
+// converted to it. It does not fit SigV4, for two independent reasons:
+//
+//  1. AWS_SECRET_ACCESS_KEY is never sent. It is an HMAC key input - see the kDate chain
+//     in sign() - so the thing on the wire is a derived signature, not the credential.
+//     There is no header for magus to put it in.
+//  2. AWS_SESSION_TOKEN IS sent, as x-amz-security-token, but it is also inside
+//     canonicalHeaders and named in signedHeaders. It is COVERED BY the signature, so a
+//     header magus attached afterwards would either be unsigned (rejected) or would have
+//     to match a signature this spell computed over a value it was not given.
+//
+// The dividing line is bearer versus signing: a grant covers a credential that travels,
+// not one that is computed with. Reaching for a grant here would break request signing,
+// so this reads its credentials directly and states the limit rather than leaving the
+// next person to discover it.
+//
+// The cost is honest and stands: values read with getenv are NOT known to magus as
+// credentials, so they are absent from the redaction set. Neither is printed by this
+// spell and the secret key never leaves the process, which is why this is documented
+// rather than papered over - switching to magus\secret.read would register them, but
+// would also resolve these AWS-standard variable names through whatever provider the
+// workspace selected, which for a vault-backed workspace is a lookup that does not exist.
+fun access() > str { return getenv("AWS_ACCESS_KEY_ID"); }
+fun secret() > str { return getenv("AWS_SECRET_ACCESS_KEY"); }
+fun token() > str { return getenv("AWS_SESSION_TOKEN"); }
+fun bucket() > str { return getenv("MAGUS_S3_BUCKET"); }
+
+fun region() > str {
+    final r = getenv("AWS_REGION");
+    if (r != "") { return r; }
+    final d = getenv("AWS_DEFAULT_REGION");
+    if (d != "") { return d; }
+    return "us-east-1";
+}
+
+fun endpoint() > str {
+    final e = getenv("MAGUS_S3_ENDPOINT");
+    if (e != "") { return e; }
+    return "https://s3.{region()}.amazonaws.com";
+}
+
+// urlHost extracts the Host header value (authority) from a base URL. SigV4 signs
+// the host header, and the server recomputes the signature against the Host it
+// receives — which Go derives from the URL — so this must equal the URL authority.
+fun urlHost(base: str) > result\Result::<str> {
+    try {
+        final parsed = urlcodec\parse(base);
+        if ((parsed.scheme != "http" and parsed.scheme != "https") or parsed.host == "") {
+            return result\fail::<str>("Expected an HTTP or HTTPS S3 endpoint");
+        }
+        final host = if (parsed.host.indexOf(":") != null) "[{parsed.host}]" else parsed.host;
+        return result\ok::<str>(if (parsed.port == "") host else "{host}:{parsed.port}");
+    } catch (err: any) {
+        return result\caught::<str>(err);
+    }
+}
+
+// cache_key derives the object key from the spec hash (already unique per project;
+// hex, so URL-safe — no extra encoding needed in the canonical URI).
+// NOTE: cache-key format differs from spells/github/actions/spell.buzz on purpose:
+// S3 folds CACHE_VERSION into the key string ("magus-<hash>-<version>"), while GHA
+// keeps the version in a separate `version` request field. Do NOT change the
+// emitted string here — it would invalidate every existing S3 artifact. Track the
+// inconsistency for follow-up only.
+fun cache_key(hash: str) > str { return "magus-{hash}-{CACHE_VERSION}"; }
+
+// amzTimestamp formats the current UTC time as a SigV4 x-amz-date (YYYYMMDDTHHMMSSZ),
+// handing the calendar math to the host time module (Go's time.Format under the
+// hood). os.time() returns epoch millis as a double — exactly what the time
+// module speaks — so it flows straight through with no conversion.
+fun amzTimestamp() > str {
+    return time\format("20060102T150405Z", unixMillis: os\time());
+}
+
+// sign builds the signed request headers for an S3 path-style request. path is
+// the canonical URI ("/bucket/key"); query is the canonical query string (keys
+// sorted, "" for none); payloadHash is the hex SHA-256 of the body (EMPTY_SHA256
+// for a bodyless GET/DELETE). Returns the header map to hand extra/http.
+fun sign(method: str, path: str, query: str, payloadHash: str) > result\Result::<any> {
+    final reg = region();
+    final amzdate = amzTimestamp();
+    final datestamp = amzdate.sub(0, len: 8);
+    final authority = urlHost(endpoint());
+    if (authority.error -> e) { return result\Result::<any>{ error = e }; }
+    final host = authority.value!;
+    final scope = "{datestamp}/{reg}/s3/aws4_request";
+    final tok = token();
+
+    // Canonical + signed headers, sorted by lowercased name. A session token, when
+    // present, sorts after x-amz-date, so it appends cleanly.
+    var signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+    var canonicalHeaders = ["host:{host}", "x-amz-content-sha256:{payloadHash}", "x-amz-date:{amzdate}", ""].join("\n");
+    if (tok != "") {
+        signedHeaders = "{signedHeaders};x-amz-security-token";
+        canonicalHeaders = "{canonicalHeaders}x-amz-security-token:{tok}\n";
+    }
+
+    final canonicalRequest = [method, path, query, canonicalHeaders, signedHeaders, payloadHash].join("\n");
+    final stringToSign = ["AWS4-HMAC-SHA256", amzdate, scope, crypto\sha256Hex(canonicalRequest)].join("\n");
+
+    // Signing-key chain: each HMAC's byte-list output keys the next (crypto.hmacSha256
+    // keeps it as raw bytes, never a string), and the final HMAC is hex-encoded.
+    final kDate = crypto\hmacSha256("AWS4{secret()}", data: datestamp);
+    final kRegion = crypto\hmacSha256(kDate, data: reg);
+    final kService = crypto\hmacSha256(kRegion, data: "s3");
+    final kSigning = crypto\hmacSha256(kService, data: "aws4_request");
+    final signature = crypto\hmacSha256Hex(kSigning, data: stringToSign);
+
+    final authorization = [
+        "AWS4-HMAC-SHA256 Credential={access()}/{scope}",
+        "SignedHeaders={signedHeaders}",
+        "Signature={signature}",
+    ].join(", ");
+
+    var headers = mut {
+        "x-amz-date": amzdate,
+        "x-amz-content-sha256": payloadHash,
+        "Authorization": authorization,
+    };
+    if (tok != "") { headers["x-amz-security-token"] = tok; }
+    return result\ok::<any>(headers);
+}
+
+// enabled gates the provider on having credentials and a bucket. The cache probes
+// this once and skips fetch/push entirely when false — no remote calls.
+export fun enabled(target: Target, req: Empty) > Ack {
+    return Ack{ ok = access() != "" and secret() != "" and bucket() != "" };
+}
+
+// get_artifact downloads the object for req.hash into req.path: ok on a hit (200), not
+// ok on a miss (404) or when not configured. Any other status fails, so a
+// failing store is not read as a cold cache.
+export fun get_artifact(target: Target, req: ArtifactRequest) > result\Result::<Ack> {
+    if (access() == "" or bucket() == "") { return result\ok::<Ack>(Ack{ ok = false }); }
+    final path = "/{bucket()}/{cache_key(req.hash)}";
+    try {
+        final headers = sign("GET", path, query: "", payloadHash: EMPTY_SHA256);
+        if (headers.error -> e) { return result\Result::<Ack>{ error = e }; }
+        final code = http\download("{endpoint()}{path}", dest: req.path, headers: headers.value!);
+        if (code == 404) { return result\ok::<Ack>(Ack{ ok = false }); }
+        if (code != 200) { return result\fail::<Ack>("s3 cache: GET {path}: status {code}"); }
+        return result\ok::<Ack>(Ack{ ok = true });
+    } catch (err: any) {
+        return result\caught::<Ack>(err);
+    }
+}
+
+// has_artifact asks for the object's metadata only (HEAD): ok on 200, not ok on 404,
+// and any other status fails.
+export fun has_artifact(target: Target, req: ArtifactRequest) > result\Result::<Ack> {
+    if (access() == "" or bucket() == "") { return result\ok::<Ack>(Ack{ ok = false }); }
+    final path = "/{bucket()}/{cache_key(req.hash)}";
+    try {
+        final headers = sign("HEAD", path, query: "", payloadHash: EMPTY_SHA256);
+        if (headers.error -> e) { return result\Result::<Ack>{ error = e }; }
+        final res = http\request("HEAD", url: "{endpoint()}{path}", body: "", headers: headers.value!);
+        if (res["status"] == 404) { return result\ok::<Ack>(Ack{ ok = false }); }
+        if (res["status"] != 200) { return result\fail::<Ack>("s3 cache: HEAD {path}: status {res["status"]}"); }
+        return result\ok::<Ack>(Ack{ ok = true });
+    } catch (err: any) {
+        return result\caught::<Ack>(err);
+    }
+}
+
+// put_artifact uploads the file at req.path as the object for req.hash: ok on a 200
+// store; any other status fails. S3 overwrites, so it never answers "already
+// present". The payload hash is the file's SHA-256 (S3 verifies it against
+// x-amz-content-sha256).
+export fun put_artifact(target: Target, req: ArtifactRequest) > result\Result::<Ack> {
+    if (access() == "" or bucket() == "") { return result\fail::<Ack>("s3 cache: put_artifact: no credentials or bucket configured"); }
+    final src = req.path;
+    final path = "/{bucket()}/{cache_key(req.hash)}";
+    try {
+        final headers = sign("PUT", path, query: "", payloadHash: crypto\sha256File(src));
+        if (headers.error -> e) { return result\Result::<Ack>{ error = e }; }
+        final res = http\upload_chunked("PUT", url: "{endpoint()}{path}", src: src, chunkSize: 0, headers: headers.value!);
+        if (res[0] != 200) { return result\fail::<Ack>("s3 cache: PUT {path}: status {res[0]}"); }
+        return result\ok::<Ack>(Ack{ ok = true });
+    } catch (err: any) {
+        return result\caught::<Ack>(err);
+    }
+}
+
+// listPage fetches one page of the bucket listing (S3 ListObjects v1, path-style)
+// for objects under the magus- prefix, starting after marker (""=from the start).
+// Cache keys are hex + literal — all RFC-3986-unreserved — so neither prefix nor
+// marker needs percent-encoding, and the canonical query string (keys sorted:
+// marker before prefix) is byte-identical to the one on the URL.
+//
+// FAILS on a non-200 rather than returning "". It used to return "", which
+// listing() reads as end-of-listing, the same as a genuinely complete one. A
+// transient 500 or throttle on page 3 of 10 therefore truncated the enumeration
+// silently, and prune then applied keep_last to the PARTIAL set: with 1000 objects
+// and keep_last=100, a failure after 200 evicted 100 of the 200 seen, including
+// objects inside the true global newest-100. It printed a plausible count and exited
+// 0. Deleting the wrong artifact is unrecoverable, so a listing that cannot be
+// completed must stop the prune, not shrink it.
+fun listPage(marker: str) > result\Result::<str> {
+    var query = "prefix=magus-";
+    if (marker != "") { query = "marker={marker}&prefix=magus-"; }
+    final path = "/{bucket()}";
+    final headers = sign("GET", path, query: query, payloadHash: EMPTY_SHA256);
+    if (headers.error -> e) { return result\Result::<str>{ error = e }; }
+    try {
+        final res = http\get("{endpoint()}{path}?{query}", headers: headers.value!);
+        if (res["status"] != 200) {
+            return result\fail::<str>("s3 prune: listing page failed with status {res["status"]} "
+                + "(marker \"{marker}\"); refusing to prune from a partial listing");
+        }
+        return result\ok::<str>("{res["body"]}");
+    } catch (err: any) {
+        return result\caught::<str>(err);
+    }
+}
+
+// listing is a fiber generator over every magus- object in the bucket. Each resume
+// yields the next {key, lastModified} object, transparently fetching the next S3
+// page when the current one drains — marker pagination stays hidden behind the
+// coroutine. It returns null when the listing is exhausted; since a real artifact is
+// never null, the consumer drains it with a resume-until-null loop. The bucket's
+// LastModified is the S3-side mtime, so no per-object HEAD is needed.
+// Each row is a Result: a page that fails yields a failed one and ends it.
+fun listing() > any {
+    var marker = "";
+    while (true) {
+        final page = listPage(marker);
+        if (page.error -> err) {
+            yield result\Result::<any>{ error = err };
+            return null;
+        }
+        final body = page.value!;
+        // Each <Contents> block carries one object's <Key> and <LastModified>;
+        // blocks[0] is the preamble before the first object, so skip it.
+        final blocks = body.split("<Contents>");
+        var last = "";
+        for (var i = 1; i < blocks.len(); i = i + 1) {
+            final b = blocks[i];
+            final key = b.split("<Key>")[1].split("</Key>")[0];
+            final lm = b.split("<LastModified>")[1].split("</LastModified>")[0];
+            last = key;
+            yield result\ok::<any>(mut {"key": key, "lastModified": lm});
+        }
+        // Continue only while S3 reports the listing truncated.
+        final trunc = body.split("<IsTruncated>");
+        if (trunc.len() < 2 or trunc[1].split("</IsTruncated>")[0] != "true") { return null; }
+        if (last == "") { return null; } // defensive: truncated but nothing parsed
+        marker = last;
+    }
+    // No trailing return: the loop is `while (true)` with no break, so every exit
+    // is one of the returns above and anything here is unreachable.
+}
+
+// deleteObject removes one object by key (S3 DeleteObject, path-style). DeleteObject
+// is idempotent, returning 204 No Content whether or not the key existed.
+fun deleteObject(key: str) > result\Result::<bool> {
+    final path = "/{bucket()}/{key}";
+    final headers = sign("DELETE", path, query: "", payloadHash: EMPTY_SHA256);
+    if (headers.error -> e) { return result\Result::<bool>{ error = e }; }
+    try {
+        final res = http\request("DELETE", url: "{endpoint()}{path}", body: "", headers: headers.value!);
+        return result\ok::<bool>(res["status"] == 204 or res["status"] == 200);
+    } catch (err: any) {
+        return result\caught::<bool>(err);
+    }
+}
+
+// prune evicts cache objects per a retention policy, enumerating them through the
+// listing fiber. The request carries:
+//   olderThanSecs : int  — evict objects older than this many seconds (0 = off)
+//   keepLast      : int  — keep only the newest N objects (0 = off)
+//   dryRun        : bool — report intended deletions without performing them
+// The two bounds are additive — an object is doomed if it trips either — and the
+// doomed set is keyed by object key so the overlap never double-deletes. Reports done
+// once the sweep completes; counts are reported to stdout (the host bridge only
+// learns completion). A failed listing or delete fails the prune.
+export fun prune(target: Target, req: PruneRequest) > result\Result::<PruneResult> {
+    if (access() == "" or bucket() == "") { return result\ok::<PruneResult>(PruneResult{ done = false }); }
+    final olderSecs = req.olderThanSecs;
+    final keepLast = req.keepLast;
+    final dry = req.dryRun;
+
+    // Drain the pagination fiber, parsing each object's S3 timestamp to epoch
+    // millis once (host time module) so the bounds below are integer comparisons.
+    var artifacts = mut [];
+    final gen = &listing();
+    var next = resume(gen);
+    while (next != null) {
+        final row: result\Result::<any> = next;
+        if (row.error -> err) {
+            return result\Result::<PruneResult>{ error = err };
+        }
+        final e: any = row.value!;
+        try {
+            e["ms"] = time\parse(S3_TIME_LAYOUT, value: "{e["lastModified"]}");
+        } catch (err: any) {
+            return result\caught::<PruneResult>(err);
+        }
+        artifacts.append(e);
+        next = resume(gen);
+    }
+
+    // Select objects to evict, de-duplicated by key across the two bounds.
+    final doomed = mut {};
+    if (olderSecs > 0) {
+        final cutoffMs = os\time() - olderSecs * 1000;
+        foreach (it in artifacts) {
+            if (it["ms"] < cutoffMs) { doomed["{it["key"]}"] = it; }
+        }
+    }
+    if (keepLast > 0 and artifacts.len() > keepLast) {
+        // Newest first, then evict everything past the Nth.
+        final sorted = artifacts.sort(fun (a: any, b: any) > bool {
+            return a["ms"] > b["ms"];
+        });
+        for (var i = keepLast; i < sorted.len(); i = i + 1) {
+            final it = sorted[i];
+            doomed["{it["key"]}"] = it;
+        }
+    }
+
+    // Evict, or just report on a dry run.
+    var removed = 0;
+    foreach (key in doomed.keys()) {
+        final it = doomed[key];
+        if (dry) {
+            std\print("s3 prune: would delete {key} ({it["lastModified"]})");
+            removed = removed + 1;
+        } else {
+            final deleted = deleteObject(key);
+            if (deleted.error -> err) {
+                return result\Result::<PruneResult>{ error = err };
+            }
+            if (deleted.value!) { removed = removed + 1; }
+        }
+    }
+    if (dry) {
+        std\print("s3 prune: {removed} object(s) would be deleted, {artifacts.len()} scanned");
+    } else {
+        std\print("s3 prune: deleted {removed} object(s), {artifacts.len()} scanned");
+    }
+    return result\ok::<PruneResult>(PruneResult{ done = true });
+}

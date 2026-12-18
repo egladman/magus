@@ -2,7 +2,9 @@ package bindings
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -19,6 +21,7 @@ import (
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 const resultFromAHostError = `import "fs";
@@ -646,4 +649,112 @@ func TestModuleNamingTheSpellFuncWithoutExportingItIsRunOnce(t *testing.T) {
 	}
 
 	assert.Equal(t, 1, events.count())
+}
+
+// approvedSpellSuite resolves workspace spells under an approved reader serving a revision
+// held in memory, beside a working tree on disk.
+type approvedSpellSuite struct {
+	suite.Suite
+	w        *testkit.Workspace
+	revision map[string]string
+	readErr  error
+}
+
+func TestApprovedSpellImports(t *testing.T) {
+	suite.Run(t, new(approvedSpellSuite))
+}
+
+func (s *approvedSpellSuite) SetupTest() {
+	s.w = testkit.NewWorkspace(s.T())
+	s.revision = map[string]string{}
+	s.readErr = nil
+}
+
+func (s *approvedSpellSuite) commit(rel, body string) {
+	s.revision[filepath.Join(s.w.Root(), rel)] = body
+}
+
+func (s *approvedSpellSuite) read(path string) ([]byte, error) {
+	if s.readErr != nil {
+		return nil, s.readErr
+	}
+	if body, ok := s.revision[path]; ok {
+		return []byte(body), nil
+	}
+	return nil, fs.ErrNotExist
+}
+
+func (s *approvedSpellSuite) workingTree() context.Context {
+	return declaredContext(s.T(), s.w.Root(), config.SpellsConfig{})
+}
+
+func (s *approvedSpellSuite) approved() context.Context {
+	return interp.WithApprovedSourceReader(s.workingTree(), s.read)
+}
+
+func (s *approvedSpellSuite) resolve(ctx context.Context, imp string) (string, bool) {
+	v, ok := resolveLocalSpellImport(ctx, remotespell.ImportsFromContext(ctx), imp)
+	if !ok || !v.IsMap() {
+		return "", ok
+	}
+	n, _ := v.MapGet("name")
+	return n.AsString(), true
+}
+
+func (s *approvedSpellSuite) TestASpellOnlyTheRevisionHoldsResolves() {
+	s.commit("spells/revonly/spell.buzz", "import \"helper\";\nexport fun mgs_getName() > str { return helper\\label(); }\n")
+	s.commit("spells/revonly/helper.buzz", `export fun label() > str { return "approvedrevonly"; }`)
+
+	name, ok := s.resolve(s.approved(), "spells/revonly")
+
+	s.True(ok)
+	s.Equal("approvedrevonly", name, "the spell and the module beside it come from the revision")
+}
+
+func (s *approvedSpellSuite) TestASpellOnlyOnDiskDoesNotResolve() {
+	s.w.Write("spells/diskonly/spell.buzz", `export fun mgs_getName() > str { return "approveddiskonly"; }`)
+
+	_, ok := s.resolve(s.approved(), "spells/diskonly")
+
+	s.False(ok)
+}
+
+func (s *approvedSpellSuite) TestAnUncommittedEditDoesNotReachTheApprovedLoad() {
+	s.commit("spells/edited/spell.buzz", `export fun mgs_getName() > str { return "approvedcommitted"; }`)
+	s.w.Write("spells/edited/spell.buzz", `export fun mgs_getName() > str { return "approvededited"; }`)
+
+	approved, ok := s.resolve(s.approved(), "spells/edited")
+	s.True(ok)
+	working, ok := s.resolve(s.workingTree(), "spells/edited")
+	s.True(ok)
+
+	s.Equal("approvedcommitted", approved)
+	s.Equal("approvededited", working, "the working-tree load still reads the disk")
+}
+
+// A read that fails for another reason than absence must not fall through to the file
+// search, which would find the copy on disk.
+func (s *approvedSpellSuite) TestAFailedReadFailsTheImport() {
+	s.w.Write("spells/unreadable/spell.buzz", `export fun mgs_getName() > str { return "approvedunreadable"; }`)
+	s.readErr = errors.New("object store unreachable")
+
+	v, ok := resolveLocalSpellImport(s.approved(), remotespell.ImportsFromContext(s.approved()), "spells/unreadable")
+
+	s.True(ok, "the import is claimed")
+	s.True(v.IsNull())
+}
+
+func (s *approvedSpellSuite) TestAWorkingTreeLoadReplacesAnApprovedRegistration() {
+	path := s.w.Write("spells/shared/spell.buzz", `export fun mgs_getName() > str { return "approvedshared"; }`)
+	s.T().Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell("approvedshared") })
+
+	_, first, err := loadBuzzSpell(context.WithValue(s.approved(), spellReaderKey{}, os.ReadFile), path)
+	s.Require().NoError(err)
+	_, second, err := loadBuzzSpell(s.workingTree(), path)
+	s.Require().NoError(err)
+
+	s.NotSame(first, second)
+	got, ok := project.DefaultSpellRegistry().Lookup("approvedshared")
+	s.True(ok)
+	s.Same(second, got)
 }

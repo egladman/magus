@@ -7,6 +7,8 @@
   "diagram": "merge-queue-risk",
   "findings": [],
   "level": "package",
-  "stamp": "sha256:aae59b12e18ef904955bde676b1dc519dbeecc79377572d1bb146b47b1492b7f",
-  "undrilled": []
+  "stamp": "sha256:87d9b41b086f47b7a35065c7368952baff0a41c2caa7f32e8399ca4493409b0d",
+  "undrilled": [
+    "Queue engine"
+  ]
 }

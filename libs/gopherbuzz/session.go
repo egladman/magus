@@ -182,9 +182,13 @@ type Session struct {
 	// The file search still decides WHICH path an import names; this decides only
 	// what bytes that path holds. Set via SetSourceReader.
 	sourceReader func(path string) ([]byte, error)
+	importExists func(string) bool
 	// parseCache is shared with other sessions by the host; nil lexes every source
 	// afresh. Set via WithParseCache.
 	parseCache *ParseCache
+	// prelude is applied while preludeDepth, the prelude imports being resolved, is 0.
+	prelude      Prelude
+	preludeDepth int
 	// scanner lexes every source the session reads; nil scans upstream Buzz.
 	scanner *token.Scanner
 	// importedTypes accumulates the exported object/enum declarations of flat
@@ -873,6 +877,11 @@ func WithImportFile(fn func(importPath string) (path string, ok bool)) Option {
 	return func(s *Session) { s.importFile = fn }
 }
 
+// WithImportExists probes candidate files in the same tree as the source reader.
+func WithImportExists(exists func(path string) bool) Option {
+	return func(s *Session) { s.importExists = exists }
+}
+
 // WithCallInterceptor routes each call Buzz makes into a Go native through
 // obs, in fibers, callbacks and import sessions too. A nil obs runs them directly.
 func WithCallInterceptor(obs vmpackage.CallInterceptor) Option {
@@ -921,11 +930,8 @@ func (s *Session) disableFFI() {
 	}))
 }
 
-// NewChild creates an isolated session that inherits this session's import
-// resolution (search paths, include dirs, native modules, module resolver) and
-// parse cache, but starts with a fresh top-level scope and its own loaded-path set. io.runFile
-// uses it so a run file cannot see or mutate the caller's globals — parity with
-// upstream buzz, whose runFile executes the file in its own scope, not the caller's.
+// NewChild returns a session with a fresh top-level scope. It inherits the parent's
+// import resolution, parse cache and declared modules, so a run file reads what its caller does.
 func (s *Session) NewChild() *Session {
 	c := newSession(s.ctx, withOwner(s.owner))
 	c.embedded = s.embedded // inherit the parent session's parse mode
@@ -939,6 +945,9 @@ func (s *Session) NewChild() *Session {
 	c.sourceReader = s.sourceReader
 	c.importSums = s.importSums
 	c.parseCache = s.parseCache
+	c.prelude = s.prelude
+	// Cloned: SetModuleDecls appends, and a child's declaration must not reach the parent.
+	c.moduleDecls = maps.Clone(s.moduleDecls)
 	c.scanner = s.scanner
 	c.interceptor = s.interceptor
 	c.fileImportsDisabled = s.fileImportsDisabled
@@ -1562,6 +1571,7 @@ func (s *Session) checkShared(ctx context.Context, code string) (prog *ast.Progr
 	if s.entryFilter != nil {
 		s.entryFilter(prog, s.lookupImport)
 	}
+	prog = s.withPrelude(prog)
 	// Resolve file-based imports before type-checking so the globals they
 	// introduce are visible to the checker. Also tells us how each import actually
 	// resolved, which unused-import warnings need (see importUsageIsReliable below).
@@ -2019,6 +2029,12 @@ func importUsageIsReliable(outcome ImportOutcome, alias string) bool {
 // outcome it failed under.
 func (s *Session) resolveImport(ctx context.Context, imp *ast.ImportStmt) (outcome ImportOutcome, err error) {
 	noted := bytecodeImport{path: imp.Path, alias: imp.Alias, only: append([]string(nil), imp.Only...)}
+	// Keyed on the path, not the statement, so a replayed chunk and an explicit
+	// import of a prelude module also read that module without the prelude.
+	if s.preludeImports(imp.Path) {
+		s.preludeDepth++
+		defer func() { s.preludeDepth-- }()
+	}
 	defer func() {
 		// replaying is a cached chunk binding imports it already recorded. Noting
 		// them again would write the imported module's imports onto the importer.
@@ -3316,8 +3332,10 @@ func (s *Session) loadIsolated(ctx context.Context, src, dir string) (*cachedImp
 		sub.disableFFI()
 	}
 	sub.sourceReader = s.sourceReader
+	sub.importExists = s.importExists
 	sub.importSums = s.importSums
 	sub.parseCache = s.parseCache
+	sub.prelude, sub.preludeDepth = s.prelude, s.preludeDepth
 	sub.scanner = s.scanner
 	sub.compileObserver = s.compileObserver
 	sub.interceptor = s.interceptor
@@ -3405,8 +3423,12 @@ func (s *Session) loadIsolated(ctx context.Context, src, dir string) (*cachedImp
 // name), then falls back to the plain includeDirs (-L / BUZZ_INCLUDE_PATH),
 // searching importPath.buzz (flat). This matches upstream resolution exactly.
 func (s *Session) findIncludeFile(importPath string) string {
+	exists := s.importExists
+	if exists == nil {
+		exists = bzzExists
+	}
 	for p := range s.importPlaces(importPath) {
-		if bzzExists(p) {
+		if exists(p) {
 			return p
 		}
 	}

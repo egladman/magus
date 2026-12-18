@@ -13,7 +13,7 @@ import (
 	"os/exec"
 	"runtime"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/sessions"
@@ -39,7 +39,7 @@ import (
 func notifyCommand(ctx context.Context, root string, in io.Reader, out io.Writer, args []string) error {
 	fset := flag.NewFlagSet("session notify", flag.ContinueOnError)
 	bindDisplayFlags(fset)
-	nf := flaggen.BindSessionNotify(fset)
+	nf := flags.BindSessionNotify(fset)
 	fset.Usage = func() { notifyUsage(os.Stderr) }
 	if err := fset.Parse(commands.ReorderFlagsFirst(fset, args)); err != nil {
 		return err

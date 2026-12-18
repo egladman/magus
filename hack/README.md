@@ -19,6 +19,8 @@ magus buzz hack/dev/bootstrap-checkout.buzz -- --help
 | Babysit selected pull requests | `hack/ci/pull-requests.buzz` reads status and handles one authorized action per event. See the [babysitter skill](../.agents/skills/babysit-pull-requests/SKILL.md) for worker checks and handoff. |
 | Compare two directories | `hack/dev/diff-dirs.buzz` |
 | Check a writing rule | `hack/lint/run.buzz` |
+| Look back at a session: what it called, what the guard refused and how often it retried | `hack/dev/summarize-transcript.buzz` for one Claude Code transcript; `hack/dev/show-feedback.buzz` for the guard's own record of any host; `hack/retro/denials.buzz` for the denial texts across sessions |
+| Rebuild the timeline of a job or a commit from the guard trail | `hack/retro/trace.buzz` |
 
 ## dev/
 
@@ -57,10 +59,10 @@ magus buzz hack/dev/bootstrap-checkout.buzz -- --help
 | [`hack/dev/bootstrap-worktree.buzz`](dev/bootstrap-worktree.buzz) | places the orchestrator's ./magus (builds one only under `--build-from`), builds the graph, then takes the job's lease; refuses unless the row names this worktree and its checkpoint. `--from` (default: the main checkout) names the checkout whose ./magus it copies, only when no Go build input differs from the commit that binary was built at; otherwise it refuses and prints the one build to run in the root. `--build-from` runs `<checkout>/magus --root <checkout> run go-build .` first and is refused under a job lease, except to the holder of a live integration row building in that row's own checkout. Gotcha: refusing the integrator's build routes every rebuild through the root's context, so keep that exception. When the job's holder already holds its lease, a run that placed ./magus prints the lease state on stderr and exits 0; any other failure exits non-zero. Gotcha: a success that exits 1 teaches people to ignore the script's exit status. `--into <dir>` runs from the root on the root's binary and never runs `<dir>`'s stale ./magus: a plain `go build` stamps the tree, a stamped relink is placed as `<dir>/magus`, and the row is pinned; for a checkout whose contract moved. `--check` prints that verdict and writes nothing | a graph build; seconds for the copy |
 | [`hack/dev/bootstrap-verification.buzz`](dev/bootstrap-verification.buzz) | readies the checkout to gate and prints what it did: builds ./magus only when its version is not HEAD, runs `./magus server stop --pools`, removes each untracked skill install under `.claude/skills`, `.agents/skills` or `.opencode/skills` that `magus agent install` stamped (never a tracked file), then `./magus graph build` and `./magus run symbol-digest-generate .`; idempotent. rebase-branches-onto-base, merge-base-into-branches and land-commits run it before they gate. | a Go compile of magus when ./magus is stale, a graph build |
 | [`hack/dev/bootstrap-checkout.buzz`](dev/bootstrap-checkout.buzz) | builds ./magus in a job's checkout at the checkout's own revision, for a fork made at a checkpoint no built binary matches: runs `GOEXPERIMENT=jsonv2 go run -trimpath ./cmd/magus run go-build --no-cache .` there and checks that `<dir>/magus version` names its HEAD; refuses a checkout holding uncommitted changes. It builds in the current checkout or `-C <dir>`, and keeps a ./magus already at HEAD unless `--force`. `--restart` stops and starts the daemon with the new binary and checks `version` names HEAD. It runs `mise trust <dir>/mise.toml` first when that file exists and mise is on PATH The guard lets the root and the job holding that checkout run it | two Go compiles of magus |
-| [`hack/dev/bootstrap-harnesses.buzz`](dev/bootstrap-harnesses.buzz) | installs the wired harnesses' skills, then merges each one's host config as `magus describe harness` plans it (content written whole, a fragment deep-merged or written new); prints a line per file changed or `no change`; refuses, naming the files, while `spells/harness/`, `docs/guides/integrations/agents/` or `hack/policy/` differ from HEAD | one skill install and a plan read per harness |
+| [`hack/dev/bootstrap-harnesses.buzz`](dev/bootstrap-harnesses.buzz) | installs the wired harnesses' skills, then merges each one's host config as `magus describe harness` plans it (content written whole, a fragment deep-merged or written new); prints a line per file changed or `no change`; refuses, naming the files, while `libs/spell/harness/`, `docs/guides/integrations/agents/` or `hack/policy/` differ from HEAD | one skill install and a plan read per harness |
 | [`hack/dev/issue-mandate.buzz`](dev/issue-mandate.buzz) | run by the person, never an agent (ADR 0019): `issue` appends a mandate for the named rows until the end time, refusing a tolerance above the policy's ceiling or one already in force; `revoke` ends it; `report` is read-only and lists the rows held for review with their proven tier, integrated and left, the attention entries, and the person-only steps | one job-store read; `report` also assesses each held row's change |
 | [`hack/dev/show-job.buzz`](dev/show-job.buzz) | read-only: a job's spec for its worker, or with `--result` the result its holder filed, rendered as markdown from the typed record, never stored | two job-store reads |
-| [`hack/dev/summarize-transcript.buzz`](dev/summarize-transcript.buzz) | read-only: a session transcript's calls per tool, refusals by rule, retries, followed suggestions and tokens | grows with transcript size |
+| [`hack/dev/summarize-transcript.buzz`](dev/summarize-transcript.buzz) | read-only: a Claude Code transcript's calls per tool and tokens, with the session's refusals by rule, retries and followed suggestions read from the guard's record, not the transcript's text | grows with transcript size, plus one read of the guard trail |
 | [`hack/dev/summarize-root-cost.buzz`](dev/summarize-root-cost.buzz) | read-only: the cost section of `magus session show` rolled up across the sessions this checkout loaded, each total saying how many sessions measured it | none |
 | [`hack/dev/diff-dirs.buzz`](dev/diff-dirs.buzz) | read-only: two trees compared file by file, declared outputs left out | grows with tree size |
 | [`hack/dev/show-review-context.buzz`](dev/show-review-context.buzz) | read-only: a change's per-symbol review context (callers, callees, tests, the path to the API, cited diagnostics) and what it does to projects, dependencies and vocabulary | needs the code index; about six graph reads per carded symbol |
@@ -68,6 +70,19 @@ magus buzz hack/dev/bootstrap-checkout.buzz -- --help
 | [`hack/dev/host-schemas.buzz`](dev/host-schemas.buzz) | named before the verb rule: `verify` reports the vendored agent-host schemas that moved upstream, `fetch` rewrites them | network |
 
 A pull request's patch reads the same way: `gh pr diff <n> | magus buzz hack/dev/show-review-context.buzz -- --patch -`.
+
+## retro/
+
+Scripts for looking back at what the guard and the jobs did. They read the guard
+trail of each `--trail` checkout (default: this one) and write nothing.
+
+| script | effect | cost |
+| --- | --- | --- |
+| [`hack/retro/trace.buzz`](retro/trace.buzz) | a timeline of one job, commit, trail record or path, from the guard trail, the job store and one `git show` | the trail window, the job store |
+| [`hack/retro/denials.buzz`](retro/denials.buzz) | the guard's denial texts by rule and site, with the faults in each (a missing fix, a rationale that tells the reader to act) | `magus describe rules`, the guard and policy sources, the trail |
+| [`hack/retro/rule-precision.buzz`](retro/rule-precision.buzz) | how precisely each guard rule fires, against labelled firings and findings | the firings, labels and findings files, the trail, one `git show` per recorded commit |
+| [`hack/retro/tests.buzz`](retro/tests.buzz) | the tests that reach a symbol, file or package, through the graph and a coverage profile | one graph neighborhood per symbol, one explain per test |
+| [`hack/retro/cursor-audit.buzz`](retro/cursor-audit.buzz) | one-shot: this checkout's guard trail tallied by preview, action and outcome | the trail file |
 
 ## remote/
 

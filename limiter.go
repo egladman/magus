@@ -15,7 +15,7 @@ import (
 	"github.com/egladman/magus/internal/spell"
 	"github.com/egladman/magus/internal/sys/mem"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
-	"github.com/egladman/magus/spells"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 

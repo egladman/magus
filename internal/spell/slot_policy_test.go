@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/suite"
 )
@@ -117,7 +117,7 @@ fun serial(m: SlotMeasures) > SlotClaim { return SlotClaim{ floor = 1, ceiling =
 export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return serial; }`
 	spec, err := resolve(s.T(), src)
 	s.Require().NoError(err)
-	s.Equal(&spells.SlotPolicySource{Func: "serial", Source: src}, spec.SlotPolicy)
+	s.Equal(&spell.SlotPolicySource{Func: "serial", Source: src}, spec.SlotPolicy)
 }
 
 // A built-in's policy is loaded only once a step claims slots. This test loads each the
@@ -135,7 +135,7 @@ func (s *SlotPolicySuite) TestEveryBuiltinPolicyLoads() {
 		if module == "" {
 			dir, ok := ShippedDir(name)
 			s.Require().True(ok, name)
-			data, err := fs.ReadFile(spells.Shipped(), path.Join(dir, strings.TrimPrefix(src.Module, "./")+".buzz"))
+			data, err := fs.ReadFile(spell.Shipped(), path.Join(dir, strings.TrimPrefix(src.Module, "./")+".buzz"))
 			s.Require().NoError(err, name)
 			module = string(data)
 		}
@@ -148,7 +148,7 @@ func (s *SlotPolicySuite) TestEveryBuiltinPolicyLoads() {
 
 // x/nx is not embedded, so Builtins never reaches its policy.
 func (s *SlotPolicySuite) TestNxSlotPolicyLoads() {
-	data, err := os.ReadFile("../../spells/x/nx/slots.buzz")
+	data, err := os.ReadFile("../../libs/spell/x/nx/slots.buzz")
 	s.Require().NoError(err)
 	policy, err := LoadSlotPolicy(s.T().Context(), "spell nx", string(data), "slotPolicy")
 	s.Require().NoError(err)

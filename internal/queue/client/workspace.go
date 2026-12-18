@@ -12,7 +12,7 @@ import (
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/internal/risk"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	magustypes "github.com/egladman/magus/types"
 
 	// Without the engine no magusfile is evaluated, and every path would be attributed
@@ -89,12 +89,12 @@ func OpenWorkspace(ctx context.Context, root, target string, opts ...WorkspaceOp
 // spell a project resolved, keyed by spell name, and no spell it merely has
 // registered; and each target's own, keyed project:target. A target's grant is what
 // that target alone needs, such as the root test target's read of /proc.
-func (w *Workspace) Sandboxes() map[string]spells.Sandbox {
-	var resolved []*spells.Spell
+func (w *Workspace) Sandboxes() map[string]spell.Sandbox {
+	var resolved []*spell.Spell
 	for _, p := range w.m.All() {
 		resolved = append(resolved, p.ResolvedSpells...)
 	}
-	out := spells.Sandboxes(resolved)
+	out := spell.Sandboxes(resolved)
 	maps.Copy(out, w.m.TargetSandboxes())
 	return out
 }

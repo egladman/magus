@@ -30,8 +30,8 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/xdg"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -151,7 +151,7 @@ type Dependencies struct {
 	// a workspace leaves empty: a rule graded against an empty catalog refuses nothing
 	// and says so to nobody. What is injected is the CATALOG, not a list of tools, so a
 	// newly registered spell op still needs no guard edit.
-	Spells func() []*spells.Spell
+	Spells func() []*spell.Spell
 	// SymbolDefined reports whether ident is a symbol the workspace has indexed, and
 	// whether that answer is DEFINITIVE. A stale index answers "unknown, not absent",
 	// which is not proof of anything: the guard may only deny a search when it can
@@ -421,7 +421,7 @@ type checkoutRevisions struct {
 	current map[string]string
 }
 
-func (d Dependencies) spells() []*spells.Spell {
+func (d Dependencies) spells() []*spell.Spell {
 	if d.Spells == nil {
 		return nil
 	}
@@ -2171,6 +2171,7 @@ func decodeHookEnvelope(raw string, tools agent.ToolRows) (hookRequest, bool) {
 			ReasoningEffort: envelopeString(env.ToolInput, "reasoning_effort"),
 			Effort:          envelopeString(env.ToolInput, "effort"),
 			Variant:         envelopeString(env.ToolInput, "variant"),
+			Context:         envelopeString(env.ToolInput, "context"),
 			AgentType:       cmp.Or(envelopeString(env.ToolInput, "subagent_type"), env.SubagentType, envelopeString(env.ToolInput, "agent_type")),
 			Description:     envelopeSpawnDescription(env.ToolName, env.ToolInput),
 			Name:            cmp.Or(envelopeString(env.ToolInput, "name"), envelopeString(env.ToolInput, "task_name")),
@@ -2188,19 +2189,15 @@ func decodeHookEnvelope(raw string, tools agent.ToolRows) (hookRequest, bool) {
 		// Most specific label first. A subagent TYPE names what was delegated to and repeats
 		// across spawns, so it groups a spawn feed; a description is per-spawn prose; the
 		// tool name is the last resort that at least says a spawn happened.
-		for _, label := range []string{
+		req.Child = cmp.Or(
 			envelopeString(env.ToolInput, "subagent_type"),
 			env.SubagentType,
 			envelopeString(env.ToolInput, "agent_type"),
-			cmp.Or(envelopeString(env.ToolInput, "description"), envelopeString(env.ToolInput, "title")),
+			envelopeString(env.ToolInput, "description"),
+			envelopeString(env.ToolInput, "title"),
 			envelopeString(env.ToolInput, "task_name"),
 			env.ToolName,
-		} {
-			if label != "" {
-				req.Child = label
-				break
-			}
-		}
+		)
 	case continuesAgent:
 		// A message addressed to an agent that already exists: the continuation of a
 		// subagent. Read by shape like every arm above, so a host's name for the tool

@@ -838,7 +838,7 @@ fun crosscheckFindings(root: str, docs: str, pages: [str]) > result\Result::<[st
             }
         }
         // OpenCode is installed from its harness assets, not copied from this guide.
-        templates["opencode"] = fs\readFile(root + "/spells/harness/opencode/spell.buzz");
+        templates["opencode"] = fs\readFile(root + "/libs/spell/opencode/harness/spell.buzz");
         final guide = docs + "/guides/integrations/agents.md";
         foreach (f in guardParityFindings(templates, guide: fs\readFile(root + "/" + guide), guideFile: guide)) {
             found.append(f);

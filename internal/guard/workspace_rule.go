@@ -3,6 +3,8 @@ package guard
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -695,7 +697,8 @@ type ruleFailureReport struct {
 	lead string
 }
 
-// ruleFailureNote names the rules that ran, even when the full diagnostic is stored separately.
+// ruleFailureNote names the rules that ran. A failure is told in full once per session for
+// each judging binary and error. A repeat is one line and a ref to the first.
 func ruleFailureNote(ctx context.Context, r ruleFailureReport) string {
 	if len(r.failures) == 0 {
 		return ""
@@ -708,34 +711,74 @@ func ruleFailureNote(ctx context.Context, r ruleFailureReport) string {
 	for _, by := range r.answered {
 		applied = append(applied, "the "+sideName(r.seam, by))
 	}
-	summary := fmt.Sprintf("Only %s applied to this %s.", strings.Join(applied, " and "), string(r.seam))
-	var full strings.Builder
-	full.WriteString(lead)
-	multiline := false
-	for _, f := range r.failures {
-		multiline = multiline || strings.Contains(f.Error, "\n")
-		fmt.Fprintf(&full, "The %s judged nothing: %s\n\n", sideName(r.seam, f.Side), f.Error)
-	}
-	full.WriteString(summary)
+	appliedNames := strings.Join(applied, " and ")
+	body := failureSentences(r.seam, r.failures)
 	if r.judging != nil {
 		if judged := r.judging(); judged != "" {
-			full.WriteString("\n\n" + judged)
+			body += "\n\n" + judged
 		}
 	}
-	if r.host == "codex" && !r.toldInFull && lead == "" && r.gate.CacheDir() != "" && multiline {
-		if ref := storeVerdict(ctx, r.gate.CacheDir(), full.String()); ref != "" {
-			next := hint.NextForDenial(ref)
-			hint.AppendServedNext(r.gate.CacheDir(), []types.NextStep{next})
-			note := fmt.Sprintf(`%s
-details: %s`, summary, next.Run)
-			if !r.gate.MarkFired(hint.MarkerKind("policy-" + ref)) {
-				return fmt.Sprintf(`%s
-%s`, firstLine(full.String()), note)
-			}
-			return note
-		}
+	full := fmt.Sprintf("%s%s\n\nOnly %s applied to this %s.", lead, body, appliedNames, string(r.seam))
+	if lead != "" || r.toldInFull || r.gate.CacheDir() == "" {
+		return full
 	}
-	return full.String()
+	sum := sha256.Sum256([]byte(body))
+	if !r.gate.MarkFired(hint.MarkerKind("load-notice-" + hex.EncodeToString(sum[:8]))) {
+		return full
+	}
+	repeat := fmt.Sprintf("Judged nothing again, for the reason and by the magus the first notice this session gave. Only %s applied to this %s.", appliedNames, string(r.seam))
+	if ref := storeVerdict(ctx, r.gate.CacheDir(), full); ref != "" {
+		next := hint.NextForDenial(ref)
+		hint.AppendServedNext(r.gate.CacheDir(), []types.NextStep{next})
+		repeat += "\ndetails: " + next.Run
+	}
+	return repeat
+}
+
+// failureSentences says what failed. Sides that failed with one error are named together
+// and the error is printed once.
+func failureSentences(seam functionSeam, failures []recorder.RuleFailure) string {
+	shared := sharedErrorTail(failures)
+	if shared == "" {
+		out := make([]string, len(failures))
+		for i, f := range failures {
+			out[i] = fmt.Sprintf("The %s judged nothing: %s", sideName(seam, f.Side), f.Error)
+		}
+		return strings.Join(out, "\n\n")
+	}
+	out := []string{fmt.Sprintf("The %s judged nothing: %s", sideName(seam, failures[0].Side), shared)}
+	for _, f := range failures[1:] {
+		out = append(out, fmt.Sprintf("The %s judged nothing: the same error.", sideName(seam, f.Side)))
+	}
+	return strings.Join(out, "\n\n")
+}
+
+// minSharedError keeps two failures that only end alike from being folded into one.
+const minSharedError = 40
+
+// sharedErrorTail is the error every failure ends with, from a word boundary. It is ""
+// for a single failure or for failures sharing under minSharedError bytes.
+func sharedErrorTail(failures []recorder.RuleFailure) string {
+	if len(failures) < 2 {
+		return ""
+	}
+	tail := strings.TrimSpace(failures[0].Error)
+	for _, f := range failures[1:] {
+		e := strings.TrimSpace(f.Error)
+		n := 0
+		for n < len(tail) && n < len(e) && tail[len(tail)-1-n] == e[len(e)-1-n] {
+			n++
+		}
+		tail = tail[len(tail)-n:]
+	}
+	if i := strings.IndexAny(tail, " \n"); i > 0 {
+		tail = tail[i:]
+	}
+	tail = strings.TrimLeft(tail, ": \n")
+	if len(tail) < minSharedError {
+		return ""
+	}
+	return tail
 }
 
 // judgingBinary is what is known about the magus that judged a call, told by String.
@@ -791,6 +834,8 @@ func (j judgingBinary) String() string {
 		who += ", which is not this checkout's ./magus."
 	}
 	switch {
+	case !j.stale && j.hasBinary && j.same:
+		return who + " It is current: the working tree's magusfile does not load, and the error is the magusfile's own."
 	case !j.stale:
 		return who
 	case j.hasBinary && !j.same:

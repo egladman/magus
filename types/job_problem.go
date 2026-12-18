@@ -32,6 +32,9 @@ type JobProblem struct {
 	// problem, as data, with the same rule as Postcondition. A problem whose fix is one or the other
 	// carries only the one that fix names.
 	Deviation *job.Deviation `json:"deviation,omitempty"`
+	// Owner says who runs the gate this entry names ("github-actions runs it"). A gate with an
+	// owner is no problem: validation lists it in [JobValidation.Owned] instead.
+	Owner string `json:"owner,omitempty"`
 }
 
 // Error renders p as a DiagnosticError, so errors.Is matches its code. The text is the
@@ -185,6 +188,8 @@ type JobValidation struct {
 	Job       job.Job     `json:"job"`
 	Problems  JobProblems `json:"problems"`
 	Permitted JobProblems `json:"permitted,omitempty"`
+	// Owned is each gate someone else runs, computed from the workspace and shown, never a problem.
+	Owned JobProblems `json:"owned,omitempty"`
 	// Unchecked names each check that could not run and why. A missing workspace or graph
 	// is said here, never read as a clean record.
 	Unchecked  []string       `json:"unchecked,omitempty"`

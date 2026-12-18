@@ -226,6 +226,11 @@ type WriteRequest struct {
 	// three empty, which a rule reads as "unknown", never as "empty file".
 	OldText string
 	NewText string
+	// MovedFrom is the absolute path a splice move takes this file's bytes from.
+	// It is set when this write is the destination of a move whose bytes equal the
+	// source's, and empty otherwise. Only magus's own edit grading sets it, never a
+	// host envelope.
+	MovedFrom string
 }
 
 // StopRequest is what a magus\guard.stop rule is handed: an agent ending its turn, as its

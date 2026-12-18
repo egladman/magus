@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 )
 
@@ -65,7 +64,7 @@ func ffiModule() vm.Value {
 		if err != nil {
 			return vm.Null, err
 		}
-		addr, err := buzz.MakeCallback(ctx, args[0], args[1].AsString(), params)
+		addr, err := vm.MakeCallback(ctx, args[0], args[1].AsString(), params)
 		if err != nil {
 			return vm.Null, err
 		}
@@ -95,7 +94,7 @@ func ffiModule() vm.Value {
 		if err != nil {
 			return vm.Null, err
 		}
-		size, align, offsets, err := buzz.StructLayout(fields)
+		size, align, offsets, err := vm.StructLayout(fields)
 		if err != nil {
 			return vm.Null, err
 		}
@@ -118,7 +117,7 @@ func ffiModule() vm.Value {
 		if !ok {
 			return vm.Null, fmt.Errorf("ffi.alloc: size %d does not fit this build's int", args[0].AsInt())
 		}
-		addr, err := buzz.AllocFFI(size)
+		addr, err := vm.AllocFFI(size)
 		if err != nil {
 			return vm.Null, err
 		}
@@ -129,7 +128,7 @@ func ffiModule() vm.Value {
 		if len(args) < 1 || !args[0].IsInt() {
 			return vm.Null, fmt.Errorf("ffi.free: requires an int address argument")
 		}
-		if err := buzz.FreeFFI(uintptr(args[0].AsInt())); err != nil {
+		if err := vm.FreeFFI(uintptr(args[0].AsInt())); err != nil {
 			return vm.Null, err
 		}
 		return vm.Null, nil
@@ -161,7 +160,7 @@ func ffiModule() vm.Value {
 		default:
 			return vm.Null, fmt.Errorf("ffi.write: value for %q must be %s", ctype, numKind(isFloat))
 		}
-		if err := buzz.WriteScalar(addr, offset, ctype, i, f, isFloat); err != nil {
+		if err := vm.WriteScalar(addr, offset, ctype, i, f, isFloat); err != nil {
 			return vm.Null, err
 		}
 		return vm.Null, nil
@@ -187,14 +186,14 @@ func ffiModule() vm.Value {
 		if !ok {
 			return vm.Null, fmt.Errorf("ffi.read: offset %d does not fit this build's int", args[1].AsInt())
 		}
-		i, f, isFloat, err := buzz.ReadScalar(addr, offset, ctype)
+		i, f, isFloat, err := vm.ReadScalar(addr, offset, ctype)
 		if err != nil {
 			return vm.Null, err
 		}
 		if isFloat {
 			return vm.FloatValue(f), nil
 		}
-		if buzz.IsPointerCType(ctype) {
+		if vm.IsPointerCType(ctype) {
 			return vm.UDValue(uintptr(uint64(i))), nil
 		}
 		return vm.IntValue(i), nil
@@ -217,7 +216,7 @@ func typeMetric(name string, pick func(size, align int) int) func(context.Contex
 		if len(args) < 1 || !args[0].IsString() {
 			return vm.Null, fmt.Errorf("%s: requires a C type name str (e.g. \"int\", \"double\", \"char*\"); FFI here is C-ABI, not Zig", name)
 		}
-		size, align, ok := buzz.CTypeLayout(args[0].AsString())
+		size, align, ok := vm.CTypeLayout(args[0].AsString())
 		if !ok {
 			// Typed, not a bare fmt.Errorf: upstream's ffi.buzz catches this as
 			// ffi\FFIZigTypeParseError and asserts the message verbatim.
@@ -236,8 +235,8 @@ func structMetric(name string, pick func(size, align int) int) func(context.Cont
 		// spellings work: the list form is what a script writes for an ad-hoc layout.
 		if len(args) >= 1 {
 			if tn := args[0].ObjectTypeName(); tn != "" {
-				if types, ok := buzz.ForeignStructTypes(tn); ok {
-					size, align, _, err := buzz.StructLayout(types)
+				if types, ok := vm.ForeignStructTypes(tn); ok {
+					size, align, _, err := vm.StructLayout(types)
 					if err != nil {
 						return vm.Null, err
 					}
@@ -249,7 +248,7 @@ func structMetric(name string, pick func(size, align int) int) func(context.Cont
 		if err != nil {
 			return vm.Null, err
 		}
-		size, align, _, err := buzz.StructLayout(fields)
+		size, align, _, err := vm.StructLayout(fields)
 		if err != nil {
 			return vm.Null, err
 		}

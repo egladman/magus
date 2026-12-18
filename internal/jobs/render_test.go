@@ -270,7 +270,7 @@ func inflightFixture() (job.List, InflightInput) {
 			Base:    "main",
 			Changes: []qtypes.Change{c443, c438, c450, c445, c456, c457, c459},
 			Unqueued: []qtypes.UnqueuedChange{
-				{ID: "458", Head: strings.Repeat("8", 40), Branch: "child-job-wait", Base: "main", Title: "child job wait", Author: "egladman", Mark: qtypes.MarkKickedBack},
+				{ID: "458", Head: strings.Repeat("8", 40), Branch: "child-job-wait", Base: "main", Title: "child job reap", Author: "egladman", Mark: qtypes.MarkKickedBack},
 			},
 		},
 		Plan: &qtypes.Plan{
@@ -300,7 +300,7 @@ func TestLsJobsPrintsTheChangesInFlight(t *testing.T) {
 	head := "in flight on main at f223bb100000, as of 2026-09-27 13:00 UTC (github, github.com, 812ms)\n"
 	kicked := "" +
 		"  #459  status wait pipe  KICK_RED: pr hygiene: changelog fragment missing  job status-wait\n" +
-		"  #458  child job wait    kicked back                                       job child-job-wait\n"
+		"  #458  child job reap    kicked back                                       job child-job-wait\n"
 	queued := "" +
 		"  #438  guard reads and searches                            pos 1\n" +
 		"  #443  rebase the fork row onto the job store before a...  pos 2  job fork-row-rebase\n" +
@@ -340,7 +340,7 @@ func TestDescribeJobPrintsItsChange(t *testing.T) {
 	PrintChange(&out, joined.Changes, "child-job-wait")
 	PrintChange(&out, joined.Changes, "inflight-view")
 	assert.Equal(t, "\nchange: #443 rebase the fork row onto the job store before a..., the queue's turn, pos 2\n"+
-		"\nchange: #458 child job wait, its author's turn, kicked back\n", out.String())
+		"\nchange: #458 child job reap, its author's turn, kicked back\n", out.String())
 }
 
 func TestLsJobsClipsATitleAtAWord(t *testing.T) {

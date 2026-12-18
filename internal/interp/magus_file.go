@@ -11,8 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 )
 
 func init() { //nolint:gochecknoinits // eager since the first commit, unlike the spells bindings registers lazily; no record says why
@@ -20,10 +20,10 @@ func init() { //nolint:gochecknoinits // eager since the first commit, unlike th
 	// toolchain adapter, and it is not one of the spells a user binds. See
 	// [spells.WithInternal] for why the distinction is load-bearing rather than
 	// cosmetic.
-	project.DefaultSpellRegistry().RegisterSpell(spells.NewSpell(
+	project.DefaultSpellRegistry().RegisterSpell(spells.New(
 		"magusfile",
 		spells.WithInternal(),
-		spells.WithSources("magusfile.buzz"),
+		spells.Options{Sources: []string{"magusfile.buzz"}},
 		spells.WithInvoker(runTarget),
 		spells.WithDeclarationFiles("magusfile.buzz"),
 		spells.WithDeclarationDirGlobs("magusfiles/*.buzz"),

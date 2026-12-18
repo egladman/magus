@@ -35,11 +35,11 @@ In the docs:
 
 In the code (`magus refs <name>` lists every site):
 
-- `audit.snapshot` (Go)
 - `jobs.Snapshot` (Go)
 - `queue.Snapshot` (Go)
 - `race.snapshot` (Go)
 - `textbuf.snapshot` (Go)
+- `daemon.Snapshot` (Go)
 
 <!-- END GLOSSARY USAGE -->
 

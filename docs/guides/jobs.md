@@ -12,7 +12,7 @@ tags:
     magus job fork,
     magus job exec,
     magus job exit,
-    magus job wait,
+    magus job reap,
     magus job apply,
   ]
 ---
@@ -23,7 +23,7 @@ A job is a written agreement about a piece of work: which files it changes, whic
 revision it starts from, and what has to be true before anyone calls it done. You
 declare one with `magus job fork`, take it in the checkout where you edit with
 `magus job exec`, hand back what happened with `magus job exit`, and have
-`magus job wait` check the result against the agreement. `magus ls jobs` is the
+`magus job reap` check the result against the agreement. `magus ls jobs` is the
 board. Every step is a command you type; magus records and answers, and moves
 nothing on its own. That keeps a
 [human in the loop](../design/principles/human-in-the-loop.md) when the workers are
@@ -46,7 +46,7 @@ upgrade, a translation, a release checklist.
   taken (`registered`) and last moved (`updated`), in Unix seconds, and every file
   a job gave up, with the time and the sha256 the file had at that moment.
 - **What done means.** A job names one check, a target to run, and may declare
-  postconditions. `magus job wait` grades evidence rather than anybody's word: a passing run
+  postconditions. `magus job reap` grades evidence rather than anybody's word: a passing run
   recorded no earlier than the second the job was declared, and the diff since the revision the job
   started from. When it says no, it exits 1 and names every rule that failed.
 
@@ -90,7 +90,7 @@ check. Run the check under the job lease while the prototype exists and save its
 output ref. Restore your experimental files to the checkpoint, then file the
 result with `magus job exit <id> --stdin`. Set `changed_paths` to `[]`, put the
 conclusion in the `findings` array, and include the check command and output ref
-in `validation`. The caller runs `magus job wait <id>` to verify the recorded
+in `validation`. The caller runs `magus job reap <id>` to verify the recorded
 check and the empty checkpoint diff. A passing findings job has no commit to
 merge. Use ordinary code delivery when the report or prototype belongs in Git.
 
@@ -107,7 +107,7 @@ the jobs or branches to land, for example
 The script's `planned` function requires exactly one of `--jobs`, `--branches`
 or `--stack`; selecting every passed job is not a default. Keep an unwanted
 research branch out of that selection and record `left_unmerged` when its
-commits are intentionally retained off the landing branch. `job wait
+commits are intentionally retained off the landing branch. `job reap
 --integration` grades the selected merged work; it does not merge it. ADR 0025's
 proposal to make `pass` queue intent is marked **proposed**, not current policy.
 
@@ -271,7 +271,7 @@ changed and which run proves it:
 
 ```console
 $ magus job exit refactor/pricing --stdin < result.json
-exited refactor/pricing, recorded exited, with its result filed. Whoever forked it verifies with `magus job wait refactor/pricing`
+exited refactor/pricing, recorded exited, with its result filed. Whoever forked it verifies with `magus job reap refactor/pricing`
   check: out<hex> is attempt out<hex>, which passed
 ```
 
@@ -300,7 +300,7 @@ Back in the main checkout, she checks the result against the job:
 <!-- golden: job_people_solo.txtar wait.out -->
 
 ```console
-$ magus job wait refactor/pricing
+$ magus job reap refactor/pricing
 verified refactor/pricing, recorded pass
 its holder reports it ran magus run test .
 postcondition check: verified (out<hex>)
@@ -346,7 +346,7 @@ her checkout runs its own `./magus`, the fork copies that file in; when she runs
 from PATH, it copies nothing and the job uses PATH too. The fork prints the checkout,
 `describe job` shows it, and `job exec` takes the job there and nowhere else.
 
-Once the job ends (pass, fail or no_return), the next `job wait`, `job exit` or
+Once the job ends (pass, fail or no_return), the next `job reap`, `job exit` or
 `job prune` removes the checkout if nothing in it is uncommitted and every commit in
 it is on a branch, a bookmark, a remote or the revision it was made at. Otherwise it
 keeps the checkout and records why, which `describe job` prints. A command run inside
@@ -565,7 +565,7 @@ whole-tree lint still reports it.
 So a lint run counts when it read every file the job changed, whatever the postcondition's list
 says now. Run `magus run lint . --no-default-charms -- <the files you changed>` and cite
 its ref; widening the job afterwards does not cost you the run. `magus job exit` checks the
-run against `changed_paths`, and `magus job wait` checks it against what the branch
+run against `changed_paths`, and `magus job reap` checks it against what the branch
 committed, or the diff when no branch of its own could be read. A generated report and a
 deleted file have nothing to read and are left out. A run that misses a changed file is
 refused and names the file, and a run taken before a later commit changed a file is
@@ -677,11 +677,11 @@ list. `-o json` carries it as `referenced_outside`, and the reason it is unknown
 
 ## Following a rejected result
 
-When `magus job wait <id>` rejects a result, read the reported state and
+When `magus job reap <id>` rejects a result, read the reported state and
 `magus describe job <id>`. A job that reclaimed its paths is running again.
 If another job holds a path it needs, resolve that claim before resuming writes.
 Give the same ID to the worker handling the correction. File the corrected result
-and verify it again with `magus job wait <id>`.
+and verify it again with `magus job reap <id>`.
 
 The brief shows up to three reasons from the live rejection, or the latest
 corrected submission when there is no live rejection. Use
@@ -691,7 +691,7 @@ The job's existing worker choice applies whichever tier handles the correction.
 ## CI checks the merged work
 
 Each job passed in the worktree it was written in. Whether the work still passes
-once the branches are merged is a different question, and `magus job wait
+once the branches are merged is a different question, and `magus job reap
 --integration` answers it in the tree it runs in. A CI runner starts with an empty
 store, so the plan is committed beside the code:
 
@@ -720,7 +720,7 @@ magus job apply -f ci/jobs.jsonl
 ref=$(magus run test . -o jsonl | sed -n 's/.*"ref":"\(out[0-9a-f]*\)".*/\1/p')
 sed "s/out<hex>/$ref/" ci/evidence.tmpl.json > evidence.json
 for job in release/pricing release/tax; do
-  magus job wait "$job" --integration --stdin < evidence.json || exit 1
+  magus job reap "$job" --integration --stdin < evidence.json || exit 1
 done
 ```
 
@@ -737,7 +737,7 @@ model tier: bounded (rank 1), default: "the declared default" at magus/modeltier
 <!-- golden: job_people_ci.txtar pass.out -->
 
 ```console
-$ magus job wait release/pricing --integration --stdin < evidence.json
+$ magus job reap release/pricing --integration --stdin < evidence.json
 integration: release/pricing passes in ~/src/shop; its state is unchanged
 release/pricing: 1 of 1 postcondition(s) met
   [met] check
@@ -762,7 +762,7 @@ When the merge breaks the totals, the same step fails the build:
 <!-- golden: job_people_ci.txtar fail.out -->
 
 ```console
-$ magus job wait release/pricing --integration --stdin < evidence.json
+$ magus job reap release/pricing --integration --stdin < evidence.json
 integration: release/pricing fails in ~/src/shop; its state is unchanged
 release/pricing: 0 of 1 postcondition(s) met
   [unmet] check

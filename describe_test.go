@@ -12,9 +12,9 @@ import (
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -199,7 +199,7 @@ func TestSpellToolchainsDeriveFromResolvedCommands(t *testing.T) {
 func TestListSpells_DescribesTypedSpell(t *testing.T) {
 	// Not parallel: mutates the global spell registry.
 	name := register.Spell(t, "zzz-spell-inventory-test",
-		spells.WithSources("**/*.demo"),
+		spells.Options{Sources: []string{"**/*.demo"}},
 		spells.WithOutputs("out/**"),
 		spells.WithTargets("build", "check", "dynamic"),
 		spells.WithLanguage("demo"),
@@ -207,16 +207,10 @@ func TestListSpells_DescribesTypedSpell(t *testing.T) {
 		spells.WithTools(map[string]spells.Tool{"tool": {Probe: spells.Command{Bin: "tool", Args: []string{"--version"}}}}),
 		spells.WithVersionProber(func(context.Context, spells.Command, string) (string, error) { return "v1", nil }),
 		spells.WithTargetDocs(map[string]string{"build": "Build the demo."}),
-		spells.WithCommandRenderer(func(target string, _ []string) (string, []string, bool, error) {
-			switch target {
-			case "build":
-				return "democ", []string{"build"}, true, nil
-			case "check":
-				return "democ", []string{"check"}, true, nil
-			default:
-				return "", nil, false, nil // function operation: no static argv
-			}
-		}),
+		spells.Options{Operations: map[string]spells.Op{
+			"build": {Command: spells.Command{Bin: "democ", Args: []string{"build"}}},
+			"check": {Command: spells.Command{Bin: "democ", Args: []string{"check"}}},
+		}},
 	)
 
 	inventory, err := ListSpells(context.Background())
@@ -247,6 +241,27 @@ func TestListSpells_DescribesTypedSpell(t *testing.T) {
 		OpCommands:   map[string][]string{"build": {"democ", "build"}, "check": {"democ", "check"}},
 		Toolchains:   []types.SpellToolchain{{Command: "democ", Operations: []string{"build", "check"}}},
 	}, *got)
+}
+
+type OpCommandsSuite struct{ suite.Suite }
+
+func TestOpCommandsSuite(t *testing.T) { suite.Run(t, new(OpCommandsSuite)) }
+
+func (s *OpCommandsSuite) TestAnOpWithNoBinaryContributesNoEntry() {
+	// Not parallel: mutates the global spell registry.
+	name := register.Spell(s.T(), "zzz-describe-nobin-test",
+		spells.WithTargets("build", "blank"),
+		spells.Options{Operations: map[string]spells.Op{
+			"build": {Command: spells.Command{Bin: "democ", Args: []string{"build"}}},
+			"blank": {Command: spells.Command{Args: []string{"build"}}},
+		}},
+	)
+
+	inventory, err := ListSpells(context.Background())
+	s.Require().NoError(err)
+	idx := slices.IndexFunc(inventory, func(sp types.Spell) bool { return sp.Name == name })
+	s.Require().GreaterOrEqual(idx, 0)
+	s.Equal(map[string][]string{"build": {"democ", "build"}}, inventory[idx].OpCommands)
 }
 
 func TestListTargets_CanonicalCIFirst(t *testing.T) {
@@ -584,7 +599,7 @@ func TestEvaluateTarget_WithSpellAndPolicy(t *testing.T) {
 	// Not parallel: mutates global spell registry.
 	spellName := register.Spell(t, "zzz-dt-spell",
 		spells.WithTargets("my-target"),
-		spells.WithSources("**/*.zzz"),
+		spells.Options{Sources: []string{"**/*.zzz"}},
 	)
 
 	reg := NewWorkspaceRegistry()
@@ -635,7 +650,7 @@ func TestEvaluateProjects_Shape(t *testing.T) {
 
 func TestEvaluateProjects_WorkspaceRootedSources(t *testing.T) {
 	// Not parallel: mutates global spell registry.
-	spellName := register.Spell(t, "zzz-ep-spell", spells.WithSources("**/*.ep"))
+	spellName := register.Spell(t, "zzz-ep-spell", spells.Options{Sources: []string{"**/*.ep"}})
 
 	// Build workspace with root + api project.
 	w := testkit.NewWorkspace(t)
@@ -687,8 +702,8 @@ func TestWorkspace_SingleWorkspace(t *testing.T) {
 // them through.
 func TestClassifyFiles_Classification(t *testing.T) {
 	// Not parallel: mutates the global spell registry.
-	rootSpell := register.Spell(t, "zzz-df-root", spells.WithSources("docs/**/*.md"), spells.WithOutputs("GEN.md", "gen/**"))
-	webSpell := register.Spell(t, "zzz-df-web", spells.WithSources("**/*.ts"), spells.WithOutputs("dist/**"))
+	rootSpell := register.Spell(t, "zzz-df-root", spells.Options{Sources: []string{"docs/**/*.md"}}, spells.WithOutputs("GEN.md", "gen/**"))
+	webSpell := register.Spell(t, "zzz-df-web", spells.Options{Sources: []string{"**/*.ts"}}, spells.WithOutputs("dist/**"))
 
 	w := testkit.NewWorkspace(t)
 	root := w.Root()
@@ -754,7 +769,7 @@ func TestClassifyFiles_Classification(t *testing.T) {
 func classifyExistsWorkspace(t *testing.T) (types.WorkspaceRepository, string) { //nolint:ireturn // the workspace backing is chosen at runtime
 	t.Helper()
 	// Not parallel: mutates the global spell registry.
-	spellName := register.Spell(t, "zzz-df-exists", spells.WithSources("**/*.go"))
+	spellName := register.Spell(t, "zzz-df-exists", spells.Options{Sources: []string{"**/*.go"}})
 
 	w := testkit.NewWorkspace(t)
 	w.Magusfile("")
@@ -843,7 +858,7 @@ func TestClassifyFiles_PathShapesAgree(t *testing.T) {
 // that legitimately declares one of these paths would stop being told it is keyed.
 func TestClassifyFiles_DeclaredBeatsMaintained(t *testing.T) {
 	// Not parallel: mutates the global spell registry.
-	spellName := register.Spell(t, "zzz-df-attrs", spells.WithSources(".gitattributes"))
+	spellName := register.Spell(t, "zzz-df-attrs", spells.Options{Sources: []string{".gitattributes"}})
 
 	w := testkit.NewWorkspace(t)
 	w.Magusfile("")
@@ -867,7 +882,7 @@ func TestClassifyFiles_DeclaredBeatsMaintained(t *testing.T) {
 // change confined to the section magus writes is magus's own, so it reads as maintained.
 func TestClassifyFiles_DeclaredGitattributesByChange(t *testing.T) {
 	// Not parallel: mutates the global spell registry.
-	spellName := register.Spell(t, "zzz-df-attrs-change", spells.WithSources(".gitattributes"))
+	spellName := register.Spell(t, "zzz-df-attrs-change", spells.Options{Sources: []string{".gitattributes"}})
 
 	const user = "*.png binary\n"
 	section := func(body string) string {

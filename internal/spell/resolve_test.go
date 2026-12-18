@@ -9,7 +9,7 @@ import (
 
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/libs/gopherbuzz"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,11 +28,11 @@ func resolved(t *testing.T, src string) (Resolved, error) {
 }
 
 // resolve is resolved plus the semantic checks, which is everything a spell load runs.
-func resolve(t *testing.T, src string) (spells.Descriptor, error) {
+func resolve(t *testing.T, src string) (spell.Descriptor, error) {
 	t.Helper()
 	r, err := resolved(t, src)
 	if err != nil {
-		return spells.Descriptor{}, err
+		return spell.Descriptor{}, err
 	}
 	return r.Descriptor()
 }
@@ -188,14 +188,14 @@ export fun mgs_listTargets() > {str: fun(Target) Command} {
 	spec, err := resolve(t, src)
 	require.NoError(t, err)
 	b := spec.Ops["build"]
-	assert.Equal(t, spells.Op{Command: spells.Command{Bin: "go", Args: []string{"build"}}}, b)
+	assert.Equal(t, spell.Op{Command: spell.Command{Bin: "go", Args: []string{"build"}}}, b)
 
 	f := spec.Ops["fmt"]
 	assert.Equal(t, "gofmt", f.Bin)
 	ch, ok := f.Charms["write"]
 	require.Truef(t, ok, "fmt missing charm \"write\": %+v", f)
-	want := spells.PatchOp{Op: "replace", Path: "/0", Value: "-w"}
-	assert.Equal(t, []spells.PatchOp{want}, ch.Ops)
+	want := spell.PatchOp{Op: "replace", Path: "/0", Value: "-w"}
+	assert.Equal(t, []spell.PatchOp{want}, ch.Ops)
 }
 
 func TestResolve_CommandCapture(t *testing.T) {
@@ -229,21 +229,21 @@ export fun mgs_listServices() > {str: fun(Target) Service} { return {"serve": no
 	require.NoError(t, err)
 
 	build := spec.Ops["build"]
-	assert.Equal(t, spells.OpKindCommand, build.OpKind())
-	assert.Equal(t, spells.Op{Command: spells.Command{Bin: "npm", Args: []string{"run", "build"}}}, build)
+	assert.Equal(t, spell.OpKindCommand, build.OpKind())
+	assert.Equal(t, spell.Op{Command: spell.Command{Bin: "npm", Args: []string{"run", "build"}}}, build)
 
 	assert.Equal(t, []string{"serve"}, spec.ServiceOpNames())
 
 	serve := spec.Ops["serve"]
-	assert.Equal(t, spells.OpKindService, serve.OpKind())
+	assert.Equal(t, spell.OpKindService, serve.OpKind())
 	assert.True(t, serve.IsService())
-	cmd := spells.Command{Bin: "npm", Args: []string{"run", "dev"}}
-	assert.Equal(t, spells.Op{
-		Kind:    spells.OpKindService,
+	cmd := spell.Command{Bin: "npm", Args: []string{"run", "dev"}}
+	assert.Equal(t, spell.Op{
+		Kind:    spell.OpKindService,
 		Command: cmd,
-		Service: &spells.Service{
+		Service: &spell.Service{
 			Command:   cmd,
-			Readiness: spells.Command{Bin: "curl", Args: []string{"-sf", "http://localhost:5173"}},
+			Readiness: spell.Command{Bin: "curl", Args: []string{"-sf", "http://localhost:5173"}},
 		},
 	}, serve)
 }
@@ -264,7 +264,7 @@ export fun mgs_listServices() > {str: fun(Target) Service} { return {"dev": serv
 }
 
 // The optional distinct (justified dedup opt-out) and idle (per-service idle timeout)
-// fields reach spells.Service.
+// fields reach spell.Service.
 func TestResolve_ServiceDistinctAndIdle(t *testing.T) {
 	const src = `
 import "magus/spell";
@@ -280,8 +280,8 @@ export fun mgs_listServices() > {str: fun(Target) Service} { return {"pg": pg}; 
 	require.NoError(t, err)
 
 	pg := spec.Ops["pg"]
-	assert.Equal(t, &spells.Service{
-		Command:  spells.Command{Bin: "docker", Args: []string{"run", "postgres:16"}},
+	assert.Equal(t, &spell.Service{
+		Command:  spell.Command{Bin: "docker", Args: []string{"run", "postgres:16"}},
 		Distinct: "pins PG 16 for the 15 to 16 migration test",
 		Idle:     "45m",
 	}, pg.Service)
@@ -395,7 +395,7 @@ export fun mgs_listManifests() > [Manifest] {
 `
 	spec, err := resolve(t, src)
 	require.NoError(t, err)
-	assert.Equal(t, []spells.Manifest{
+	assert.Equal(t, []spell.Manifest{
 		{Value: "package.json", LockCandidates: []string{"pnpm-lock.yaml", "yarn.lock"}},
 		{Value: "setup.py"},
 	}, spec.Manifests)
@@ -431,12 +431,12 @@ export fun mgs_getSandbox() > Sandbox {
 `
 	spec, err := resolve(t, src)
 	require.NoError(t, err)
-	want := &spells.Sandbox{
-		Allow: []spells.SandboxAllow{
-			{Env: "TOOL_CACHE", Base: "userCache", Path: "tool", Mode: spells.SandboxAccessRW},
-			{Base: "binRoot", Bin: "tool", Requires: "lib", Mode: spells.SandboxAccessRX},
+	want := &spell.Sandbox{
+		Allow: []spell.SandboxAllow{
+			{Env: "TOOL_CACHE", Base: "userCache", Path: "tool", Mode: spell.SandboxAccessRW},
+			{Base: "binRoot", Bin: "tool", Requires: "lib", Mode: spell.SandboxAccessRX},
 		},
-		Env: spells.SandboxEnv{Passthrough: []string{"TOOL_CACHE", "TOOL_*"}},
+		Env: spell.SandboxEnv{Passthrough: []string{"TOOL_CACHE", "TOOL_*"}},
 	}
 	assert.Equal(t, want, spec.Sandbox)
 }
@@ -490,7 +490,7 @@ export fun mgs_getSandbox() > Sandbox { return %s; }
 func TestGoSpellDeclaresItsCaches(t *testing.T) {
 	sb := Builtins()["go"].Sandbox
 	require.NotNil(t, sb)
-	assert.Equal(t, []spells.SandboxCache{
+	assert.Equal(t, []spell.SandboxCache{
 		{Env: "GOCACHE", StampsUse: true, Skip: []string{"README", "trim.txt", "fuzz/**"}, TrimMB: 20480},
 		{Env: "GOMODCACHE", Skip: []string{"cache/vcs/**", "cache/download/**/*.zip", "**/*.lock", "**/*.partial", "**/*.tmp"}},
 	}, sb.Caches)
@@ -513,7 +513,7 @@ export fun mgs_getSandbox() > Sandbox { return Sandbox{env = SandboxEnv{passthro
 // A scope without it gets neither.
 func TestGoSpellDeclaresTheToolchainsGrants(t *testing.T) {
 	gocache := filepath.Join(t.TempDir(), "gocache")
-	decls := map[string]spells.Sandbox{}
+	decls := map[string]spell.Sandbox{}
 	for _, name := range []string{"go", "markdown"} {
 		sb := Builtins()[name].Sandbox
 		require.NotNil(t, sb, name)
@@ -554,7 +554,7 @@ func TestGoSpellGrantsTheChecksumDatabaseWhereGoKeepsIt(t *testing.T) {
 		"GOPATH unset":                 {sandbox.PolicyOptions{Home: home}, filepath.Join(home, "go")},
 	} {
 		t.Run(name, func(t *testing.T) {
-			c.opts.GOOS, c.opts.Spells = "linux", map[string]spells.Sandbox{"go": *sb}
+			c.opts.GOOS, c.opts.Spells = "linux", map[string]spell.Sandbox{"go": *sb}
 			p := sandbox.BuildPolicy(c.opts).Scoped([]string{"go"}, nil)
 			require.NoError(t, p.CheckWrite(t.Context(), filepath.Join(c.gopath, "pkg", "sumdb", "sum.golang.org", "latest")))
 		})
@@ -577,7 +577,7 @@ export fun mgs_getLanguage() > Language {
 `
 	spec, err := resolve(t, src)
 	require.NoError(t, err)
-	assert.Equal(t, []spells.Encoding{{
-		Name: "string", Open: `"`, Close: `"`, Escapes: []spells.Escape{{Text: `"`, To: `\"`}}, Control: `\x{hex2}`,
+	assert.Equal(t, []spell.Encoding{{
+		Name: "string", Open: `"`, Close: `"`, Escapes: []spell.Escape{{Text: `"`, To: `\"`}}, Control: `\x{hex2}`,
 	}}, spec.Syntax.Encodings)
 }

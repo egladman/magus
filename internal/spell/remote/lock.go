@@ -14,7 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/egladman/magus/internal/file"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -76,7 +76,7 @@ func parseLock(raw []byte) (Lock, error) {
 		return Lock{}, fmt.Errorf("%s: %w", LockFile, err)
 	}
 	for path, e := range l.Spells {
-		if !spells.IsRemoteImport(path) {
+		if !spell.IsRemoteImport(path) {
 			return Lock{}, fmt.Errorf("%s: %q is not a registry path", LockFile, path)
 		}
 		if err := e.Digest.Validate(); err != nil {

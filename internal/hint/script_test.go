@@ -32,6 +32,11 @@ func (s *hintSuite) TestServesReadsAnEscapedPlaceholder() {
 	s.Equal([]scriptSituation{{Situation: "code:MGS1021", Args: []string{"--checkout", "{checkout}"}}}, d.Serves)
 }
 
+func (s *hintSuite) TestJobReapRendersReap() {
+	s.Equal("magus job reap w1", JobReap.WithAs("magus", "w1"))
+	s.Equal("reap", JobReap.Leaf())
+}
+
 func (s *hintSuite) TestTheMGSFamilyIsGone() {
 	s.ErrorContains(ValidateSituation("mgs:MGS1021"), "names no family")
 }

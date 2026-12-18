@@ -13,7 +13,7 @@ import (
 	"github.com/egladman/magus/internal/ci/forecast"
 	"github.com/egladman/magus/internal/ci/volatility"
 	"github.com/egladman/magus/internal/config"
-	configgen "github.com/egladman/magus/internal/config/gen"
+	"github.com/egladman/magus/internal/config/gen/env"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/types"
@@ -179,7 +179,7 @@ func median(xs []int64) int64 {
 func (s *Store) historyPath() (string, error) {
 	cfg, err := config.LoadWithRoot("", s.root)
 	if err == nil {
-		err = configgen.ApplyEnv(&cfg, os.Getenv)
+		err = env.ApplyEnv(&cfg, os.Getenv)
 	}
 	if err != nil {
 		return "", fmt.Errorf("jobs: read history_path for the recorded job outcomes: %w", err)

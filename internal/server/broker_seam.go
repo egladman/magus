@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/proc"
 )
 
@@ -23,7 +23,7 @@ func SpawnBroker() (pid int, logPath string, err error) {
 	if trap := os.Getenv(BrokerSpawnTrapEnv); trap != "" {
 		return 0, logPath, trapBrokerSpawn(trap)
 	}
-	pid, err = proc.SpawnDetached([]string{"server", "broker", "--" + flaggen.FlagServerBrokerLog, logPath}, logPath)
+	pid, err = proc.SpawnDetached([]string{"server", "broker", "--" + flags.FlagServerBrokerLog, logPath}, logPath)
 	return pid, logPath, err
 }
 

@@ -2,41 +2,31 @@ namespace summarizetranscript;
 
 // Cost: grows with transcript size.
 //
-// Summarizes one Claude Code session transcript (.jsonl): calls per tool, guard refusals by
-// rule, how often a refusal was retried into the same rule, how often the agent then ran
-// the command the refusal suggested, and the tokens the session spent. With --match it
-// counts, per tool, the calls whose input matches a pattern instead.
+// One transcript's calls and tokens, and the guard's record of its refusals.
+// --match counts matching calls instead.
 //
-//	magus buzz hack/dev/summarize-transcript.buzz -- [--match <pattern>] <transcript.jsonl>...
+//	magus buzz hack/dev/summarize-transcript.buzz -- [--since <duration>] [--match <pattern>] <transcript.jsonl>...
 //
-// A retry is a refused call whose next call of the same tool is refused by the same rule.
-// A refusal suggests a command on the first indented line under its `next:`. Tokens count
-// each assistant message once, however many lines the host wrote for it.
 
 import "encoding/json";
 import "flags";
 import "fs";
+import "magus";
+import "magus/feedback";
 import "result";
 import "std";
+import "./show-feedback" as shown;
 
 import "assert";
 
-final USAGE = "usage: magus buzz hack/dev/summarize-transcript.buzz -- [--match <pattern>] <transcript.jsonl>...";
-final HELP = "cost: grows with transcript size\n{USAGE}";
-
-// RULE_URL and DENIED_AGAIN name a refusal's rule: the docs link a full refusal ends
-// with, and the short form a repeat carries.
-final RULE_URL = std\pattern(`/rules/([a-z0-9-]+)/`);
-final DENIED_AGAIN = std\pattern(`denied again \[([a-z0-9-]+)\]`);
+final USAGE = "usage: magus buzz hack/dev/summarize-transcript.buzz -- [--since <duration>] [--match <pattern>] <transcript.jsonl>...";
+final HELP = "cost: grows with transcript size, plus one read of each session's guard trail\n{USAGE}\n"
+    + "--since is how far back the guard trail is read (default 24h); widen it for an older session.";
 
 export object Call {
     tool: str,
     // text is what the call was asked to do: a shell command, else its whole input as JSON.
     text: str,
-    // rule is the guard rule that refused it, "(unnamed)" for a refusal naming none, "" for
-    // a call that ran.
-    rule: str = "",
-    suggestion: str = "",
 }
 
 export object Tokens {
@@ -49,43 +39,8 @@ export object Tokens {
 export object Session {
     calls: [Call],
     tokens: Tokens,
-}
-
-fun blockText(content: any) > str {
-    if (content is str) {
-        return content;
-    }
-    final parts = mut [<str>];
-    foreach (block in content ?? []) {
-        if (block["type"] == "text") {
-            parts.append(block["text"] ?? "");
-        }
-    }
-    return parts.join("\n");
-}
-
-// refusalRule is the rule a hook refusal names, or "" when the text is not a refusal.
-export fun refusalRule(text: str) > str {
-    if (!text.startsWith("PreToolUse:") or text.indexOf("hook error") == null) {
-        return "";
-    }
-    final again = DENIED_AGAIN.match(text);
-    if (again != null) {
-        return again![1];
-    }
-    final url = RULE_URL.match(text);
-    return if (url != null) url![1] else "(unnamed)";
-}
-
-// suggestedCommand is the first indented line under a refusal's `next:`, or "".
-export fun suggestedCommand(text: str) > str {
-    final lines = text.split("\n");
-    foreach (i, line in lines) {
-        if (line.trim() == "next:" and i + 1 < lines.len() and lines[i + 1].startsWith("  ")) {
-            return lines[i + 1].trim();
-        }
-    }
-    return "";
+    // session is the id the host stamped on the transcript, which keys the guard trail.
+    session: str = "",
 }
 
 fun addUsage(tokens: mut Tokens, usage: any) > void {
@@ -104,12 +59,12 @@ fun callText(input: any, file: str) > result\Result::<str> {
     }
 }
 
-// read folds a transcript into its calls, in order, and its tokens.
+// read folds a transcript into its calls, in order, its tokens and its session id.
 export fun read(file: str) > result\Result::<Session> {
-    final calls = mut [<mut Call>];
-    final byId = mut {<str: int>};
+    final calls = mut [<Call>];
     final counted = mut {<str: bool>};
     final tokens = mut Tokens{};
+    var session = "";
     var lines: [str] = [<str>];
     try {
         lines = fs\readLines(file);
@@ -122,6 +77,9 @@ export fun read(file: str) > result\Result::<Session> {
             rec = json\parse(line);
         } catch {
             continue;
+        }
+        if (session == "" and rec["sessionId"] is str) {
+            session = rec["sessionId"];
         }
         final msg = rec["message"];
         if (msg == null or msg["content"] is str) {
@@ -138,19 +96,43 @@ export fun read(file: str) > result\Result::<Session> {
                 if (text.error != null) {
                     return result\fail::<Session>(text.error!.message);
                 }
-                byId[block["id"] ?? ""] = calls.len();
-                calls.append(mut Call{ tool = block["name"] ?? "", text = text.value! });
-            } else if (block["type"] == "tool_result" and block["is_error"] == true) {
-                final at = byId[block["tool_use_id"] ?? ""];
-                final text = blockText(block["content"]);
-                if (at != null and refusalRule(text) != "") {
-                    calls[at!].rule = refusalRule(text);
-                    calls[at!].suggestion = suggestedCommand(text);
-                }
+                calls.append(Call{ tool = block["name"] ?? "", text = text.value! });
             }
         }
     }
-    return result\ok::<Session>(Session{ calls = calls, tokens = tokens });
+    return result\ok::<Session>(Session{ calls = calls, tokens = tokens, session = session });
+}
+
+// trailOf reads the guard's record of one session. A session it recorded nothing for
+// fails: an empty trail would read as a session nothing refused.
+fun trailOf(session: str, since: str) > result\Result::<magus\feedback\Report> {
+    if (session == "") {
+        return result\fail::<magus\feedback\Report>("summarize-transcript: the transcript names no session id, so no guard trail can be found for it");
+    }
+    try {
+        final t = magus\session(magus\feedback\ReadOptions{ session = session, since = since }).trail();
+        if (t.session == "") {
+            return result\fail::<magus\feedback\Report>("summarize-transcript: the guard recorded nothing for session {session}; widen the window with --since");
+        }
+        return result\ok::<magus\feedback\Report>(t);
+    } catch (err: any) {
+        return result\caught::<magus\feedback\Report>(err, doing: "summarize-transcript: read the guard trail of {session}");
+    }
+}
+
+// trailFromRecord reads a guard record kept as JSON Lines, one observation per line.
+export fun trailFromRecord(file: str) > result\Result::<magus\feedback\Report> {
+    try {
+        final lines = mut [<str>];
+        foreach (line in fs\readLines(file)) {
+            if (line.trim() != "") {
+                lines.append(line);
+            }
+        }
+        return shown\trailFromJSON("\{\"observations\":[" + lines.join(",") + "]}");
+    } catch (err: any) {
+        return result\caught::<magus\feedback\Report>(err, doing: "summarize-transcript: read the guard record {file}");
+    }
 }
 
 // countLines renders a count per key, largest first, ties by key.
@@ -167,31 +149,40 @@ fun countLines(counts: {str: int}) > [str] {
     return lines;
 }
 
-export fun summarize(s: Session) > [str] {
+// retried reports whether the agent behind obs[i] was refused by the same rule at its next
+// call of the same tool.
+fun retried(obs: [magus\feedback\Observation], i: int) > bool {
+    for (var j = i + 1; j < obs.len(); j = j + 1) {
+        if (obs[j].agent == obs[i].agent and obs[j].tool == obs[i].tool) {
+            return obs[j].decision == "deny" and obs[j].rule == obs[i].rule;
+        }
+    }
+    return false;
+}
+
+export fun summarize(s: Session, trail: magus\feedback\Report) > [str] {
     final perTool = mut {<str: int>};
     final perRule = mut {<str: int>};
+    foreach (c in s.calls) {
+        perTool[c.tool] = (perTool[c.tool] ?? 0) + 1;
+    }
     var refusals = 0;
     var retries = 0;
     var suggested = 0;
     var followed = 0;
-    foreach (i, c in s.calls) {
-        perTool[c.tool] = (perTool[c.tool] ?? 0) + 1;
-        if (c.rule == "") {
+    foreach (i, o in trail.observations) {
+        if (o.decision != "deny") {
             continue;
         }
         refusals = refusals + 1;
-        perRule[c.rule] = (perRule[c.rule] ?? 0) + 1;
-        for (var j = i + 1; j < s.calls.len(); j = j + 1) {
-            if (s.calls[j].tool == c.tool) {
-                if (s.calls[j].rule == c.rule) {
-                    retries = retries + 1;
-                }
-                break;
-            }
+        final rule = if (o.rule == "") "(unnamed)" else o.rule;
+        perRule[rule] = (perRule[rule] ?? 0) + 1;
+        if (retried(trail.observations, i: i)) {
+            retries = retries + 1;
         }
-        if (c.suggestion != "") {
+        if (o.nexts.len() > 0) {
             suggested = suggested + 1;
-            if (i + 1 < s.calls.len() and s.calls[i + 1].text.startsWith(c.suggestion)) {
+            if (shown\nextRun(trail.observations, i: i)) {
                 followed = followed + 1;
             }
         }
@@ -226,7 +217,7 @@ export fun matches(s: Session, pattern: str) > result\Result::<[str]> {
 }
 
 export fun main(args: [str]) > void !> any {
-    final parsed = flags\parse(args, switches: ["--help"], valued: ["--match"]);
+    final parsed = flags\parse(args, switches: ["--help"], valued: ["--match", "--since"]);
     if (parsed.values["--help"] != null) {
         std\print(HELP);
         return;
@@ -243,13 +234,19 @@ export fun main(args: [str]) > void !> any {
         final s = read.value!;
         std\print("");
         std\print(file);
-        var lines = summarize(s);
+        var lines: [str] = [<str>];
         if (parsed.values["--match"] != null) {
             final found = matches(s, pattern: parsed.values["--match"]!);
             if (found.error != null) {
                 throw found.error!.message;
             }
             lines = found.value!;
+        } else {
+            final trail = trailOf(s.session, since: parsed.values["--since"] ?? "");
+            if (trail.error != null) {
+                throw trail.error!.message;
+            }
+            lines = summarize(s, trail: trail.value!);
         }
         foreach (line in lines) {
             std\print(line);
@@ -257,14 +254,17 @@ export fun main(args: [str]) > void !> any {
     }
 }
 
-test "a transcript folds into calls per tool, refusals by rule, retries, and tokens" {
-    assert\equal(summarize(read("hack/testdata/transcript.jsonl").value!), want: [
+final TRANSCRIPT = "hack/testdata/transcript.jsonl";
+final RECORD = "hack/retro/testdata/summarize-guard-record.jsonl";
+
+test "a transcript folds into calls per tool, the guard's refusals by rule, retries, and tokens" {
+    assert\equal(summarize(read(TRANSCRIPT).value!, trail: trailFromRecord(RECORD).value!), want: [
         "5 tool calls",
         "  4  Bash",
         "  1  Read",
         "3 refused by the guard",
         "  2  output-pipe",
-        "  1  sed-in-place",
+        "  1  edit-tool",
         "1 retried into the same rule",
         "1 of 1 ran the command the refusal suggested next",
         "tokens: 145 input, 117 output, 8000 cache read, 50 cache write",
@@ -272,15 +272,20 @@ test "a transcript folds into calls per tool, refusals by rule, retries, and tok
 }
 
 test "--match counts the matching calls per tool" {
-    assert\equal(matches(read("hack/testdata/transcript.jsonl").value!, pattern: `magus (ls|refs)`).value!, want: [
+    assert\equal(matches(read(TRANSCRIPT).value!, pattern: `magus (ls|refs)`).value!, want: [
         "3 of 5 tool calls match magus (ls|refs)",
         "  3  Bash",
     ], message: "matches");
 }
 
-test "a refusal's rule comes from its docs link or its repeat form" {
-    assert\equal(refusalRule("PreToolUse:Bash hook error: x\nsee: https://h/rules/raw-tool/"), want: "raw-tool", message: "link");
-    assert\equal(refusalRule("PreToolUse:Bash hook error: denied again [busy-wait]: x"), want: "busy-wait", message: "repeat");
-    assert\equal(refusalRule("PreToolUse:Bash hook error: no rule named"), want: "(unnamed)", message: "unnamed");
-    assert\equal(refusalRule("exit status 1"), want: "", message: "an ordinary failure is not a refusal");
+test "a refusal's rule comes from its guard record" {
+    // The transcript's own text names sed-in-place for the refused sed.
+    final lines = summarize(read(TRANSCRIPT).value!, trail: trailFromRecord(RECORD).value!);
+    assert\equal(lines.indexOf("  1  edit-tool") != null, want: true, message: "the record's rule is counted");
+    assert\equal(lines.indexOf("  1  sed-in-place"), want: null, message: "the transcript's wording is not read");
+}
+
+test "the transcript names the session its guard trail is read for" {
+    assert\equal(read(TRANSCRIPT).value!.session, want: "00000000-0000-4000-8000-000000000001", message: "session");
+    assert\equal(trailOf("", since: "").error != null, want: true, message: "no session id fails loudly");
 }

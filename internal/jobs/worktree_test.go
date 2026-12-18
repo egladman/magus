@@ -15,8 +15,8 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -709,7 +709,7 @@ func TestEndWorktreesKeepsTheCheckoutTheCallRunsInAndSaysSo(t *testing.T) {
 	changed, err := inside.EndWorktrees(ctx)
 	require.NoError(t, err)
 	require.Len(t, changed, 1)
-	assert.Contains(t, changed[0].Worktree.Kept, "this call runs in it; `magus job wait w1` from another checkout removes it")
+	assert.Contains(t, changed[0].Worktree.Kept, "this call runs in it; `magus job reap w1` from another checkout removes it")
 	assert.DirExists(t, row.Worktree.Root)
 
 	changed, err = s.EndWorktrees(ctx)
@@ -814,8 +814,8 @@ const libScopes = `printf '%s\n' "$PWD/cmd/magus/*.go" 'lib/*.go' '!lib/*_test.g
 func relinking(scripts ...string) []*types.Project {
 	p := &types.Project{Path: ".", TargetPolicies: map[string]types.Target{"go-build": {Relinks: "./magus"}}}
 	for i, script := range scripts {
-		cmd := &spells.Command{Bin: "sh", Args: []string{"-c", script, "scopes"}}
-		p.ResolvedSpells = append(p.ResolvedSpells, spells.NewSpell(fmt.Sprintf("fake%d", i), spells.WithScopes(cmd)))
+		cmd := &spell.Command{Bin: "sh", Args: []string{"-c", script, "scopes"}}
+		p.ResolvedSpells = append(p.ResolvedSpells, spell.New(fmt.Sprintf("fake%d", i), spell.WithScopes(cmd)))
 	}
 	return []*types.Project{p}
 }
@@ -894,7 +894,7 @@ func (s *BuildInputsSuite) TestNoRelinkingTargetLeavesTheInputsUnknown() {
 
 func (s *BuildInputsSuite) TestNoSpellDeclaringScopesLeavesTheInputsUnknown() {
 	projects := relinking()
-	projects[0].ResolvedSpells = []*spells.Spell{spells.NewSpell("plain")}
+	projects[0].ResolvedSpells = []*spell.Spell{spell.New("plain")}
 	_, err := relinkScopes(s.T().Context(), projects, s.repo.Root())
 	s.ErrorContains(err, "no spell bound to project ., which relinks ./magus, declares mgs_getScopes")
 }

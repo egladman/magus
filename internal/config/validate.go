@@ -18,7 +18,7 @@ import (
 	"github.com/egladman/magus/internal/httpx"
 	"github.com/egladman/magus/internal/proc/endpoint"
 	"github.com/egladman/magus/libs/oci"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/go-playground/validator/v10"
 )
@@ -128,14 +128,14 @@ func spellImportFailures(imports map[string]SpellImport) []FieldFailure {
 		imp := imports[key]
 		field := "spells." + key
 		switch {
-		case spells.IsEmbeddedImport(key):
+		case spell.IsEmbeddedImport(key):
 			if imp.Tag != "" {
 				out = append(out, FieldFailure{Field: field + ".tag", Tag: "spell_embedded_tag", Value: imp.Tag})
 			}
 			if imp.Path == "" {
 				out = append(out, FieldFailure{Field: field + ".path", Tag: "required"})
 			}
-		case spells.IsRemoteImport(key):
+		case spell.IsRemoteImport(key):
 			if _, err := oci.ParseRepository(key); err != nil || key != strings.ToLower(key) {
 				out = append(out, FieldFailure{Field: field, Tag: "spell_import_path", Value: key})
 				continue

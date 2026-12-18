@@ -18,7 +18,7 @@ export fun Rename(text: str, @"from": str, to: str) > str {
 }
 
 export fun Reindent(text: str) > str {
-    final spaced: str = text.trim().replace("\t", with: ("    "));
+    final spaced: str = text.trim().replace("\t", with: "    ");
     return spaced.split("\n").cloneMutable().join("\r\n");
 }
 
@@ -28,11 +28,11 @@ export fun Run(@"in": mut Input) > int {
     foreach (word in @"in".words) {
         final upper: str = word.upper();
         text = Rename(text, @"from": word, to: upper);
-        sum = replaceShim\rem((((sum * 31) + text.len()) + (text.indexOf(upper) ?? (if (upper == "") 0 else -1))), y: 1000000007);
+        sum = replaceShim\rem((sum * 31 + text.len() + (text.indexOf(upper) ?? (if (upper == "") 0 else -1))), y: 1000000007);
         if ((replaceShim\stringIndex(text.lower(), sep: word + "s") >= 0)) {
             sum += 1;
         }
     }
     text = Reindent(text);
-    return replaceShim\rem((((sum * 31) + text.len()) + synth\Checksum(text.sub(0, len: 64))), y: 1000000007);
+    return replaceShim\rem((sum * 31 + text.len() + synth\Checksum(text.sub(0, len: 64))), y: 1000000007);
 }

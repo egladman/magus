@@ -18,9 +18,10 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 
 	"github.com/egladman/magus/internal/interp/bindings/ffi"
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/spell"
 	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/result"
 	"github.com/egladman/magus/std"
 )
 
@@ -54,7 +55,7 @@ var WASMCompatibleMagusModules = wasmCompatibleMagusModules()
 
 func wasmCompatibleMagusModules() map[string]func(context.Context, *buzz.Session) vm.Value {
 	out := make(map[string]func(context.Context, *buzz.Session) vm.Value)
-	for name, reg := range bindgen.Modules {
+	for name, reg := range bridge.Modules {
 		if !reg.Capabilities.Has(ffi.WASM) {
 			continue
 		}
@@ -74,7 +75,7 @@ func wasmCompatibleMagusModules() map[string]func(context.Context, *buzz.Session
 // registerWASMCompatibleMagusModules installs every module in WASMCompatibleMagusModules
 // on sess, so `import "strings"; strings.camelCase("hi")` etc. run in-browser.
 func registerWASMCompatibleMagusModules(ctx context.Context, sess *buzz.Session) {
-	for name, reg := range bindgen.Modules {
+	for name, reg := range bridge.Modules {
 		if reg.Capabilities.Has(ffi.WASM) {
 			installHostModule(sess, name, reg, reg.Register(ctx, sess))
 		}
@@ -254,7 +255,11 @@ func evalPlain(ctx context.Context, src string) EvalResult {
 // plainSession is the language playground's session: Buzz stdlib, the WASM-compatible host
 // modules, the pure magus API and the vetted Buzz-implemented modules. The caller closes it.
 func plainSession(ctx context.Context, out io.Writer) (*buzz.Session, error) {
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded())
+	prelude, err := result.Prelude()
+	if err != nil {
+		return nil, err
+	}
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithPrelude(prelude))
 	buzzstd.RegisterWithOutput(sess, out)
 	registerWASMCompatibleMagusModules(ctx, sess)
 	// The pure-compute half of the magus API, registered as a MODULE so plain
@@ -334,7 +339,11 @@ func DrawDiagram(ctx context.Context, figJSON, anchorHref string) DrawResult {
 // the undefined name.
 func EvalInContext(ctx context.Context, magusfileSrc, expr string) EvalResult {
 	tr := newTracer()
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded())
+	prelude, err := result.Prelude()
+	if err != nil {
+		return EvalResult{Diag: toDiag(err)}
+	}
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithPrelude(prelude))
 	defer sess.Close()
 	if err := installHost(ctx, sess, tr, builtinCatalog{}.BuiltinOps()); err != nil {
 		return EvalResult{Diag: toDiag(err)}

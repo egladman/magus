@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/log/quiet"
@@ -48,7 +48,7 @@ func bindGlobalFlags(fs *flag.FlagSet, root, cfgPath *string) {
 	fs.StringVar(root, "C", "", "Short for --root")
 	fs.StringVar(cfgPath, "config", "", "Config file path (must precede subcommand; default: search magus.yaml in CWD / XDG)")
 	fs.StringVar(cfgPath, "c", "", "Short for --config")
-	flaggen.BindFlags(fs, &globalCfg)
+	flags.BindFlags(fs, &globalCfg)
 }
 
 func bindDisplayFlags(fs *flag.FlagSet) {
@@ -73,7 +73,7 @@ func bindProgressFlags(fs *flag.FlagSet) {
 // commandParse binds config/display flags, runs local registration, parses args, and returns positionals.
 func commandParse(name string, args []string, local func(*flag.FlagSet)) ([]string, error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	flaggen.BindFlags(fs, &globalCfg)
+	flags.BindFlags(fs, &globalCfg)
 	bindDisplayFlags(fs)
 	if local != nil {
 		local(fs)
@@ -241,7 +241,7 @@ func printFlagHelp(w io.Writer, flags []command.Help) {
 // static version of this check unusable.
 func globalFlagNames() map[string]bool {
 	fs := flag.NewFlagSet("globals", flag.ContinueOnError)
-	flaggen.BindFlags(fs, &config.Config{})
+	flags.BindFlags(fs, &config.Config{})
 	bindDisplayFlags(fs)
 	out := map[string]bool{}
 	fs.VisitAll(func(f *flag.Flag) { out[f.Name] = true })
@@ -252,7 +252,7 @@ func globalFlagNames() map[string]bool {
 // this package binds, plus the command's own.
 func splitTargetFromArgs(args []string, bind func(*flag.FlagSet)) (target string, rest []string, ok bool) {
 	return commands.SplitTargetFromArgs(args, func(fs *flag.FlagSet) {
-		flaggen.BindFlags(fs, &globalCfg)
+		flags.BindFlags(fs, &globalCfg)
 		bindDisplayFlags(fs)
 		if bind != nil {
 			bind(fs)

@@ -311,7 +311,7 @@ func TestMutatesTreeJudgesTheCommand(t *testing.T) {
 		{[]string{"magus", "explain", "spell:go"}, false},
 		{[]string{"magus", "query", "kind=target"}, false},
 		{[]string{"magus", "query", "output", "out1a2b3c"}, false},
-		{[]string{"magus", "job", "wait", "harness/worker"}, true},
+		{[]string{"magus", "job", "reap", "harness/worker"}, true},
 		{[]string{"magus", "describe", "job"}, false},
 		{[]string{"magus", "memory", "put", "a", "b"}, true},
 		{[]string{"magus", "notes", "edit", "a"}, true},
@@ -328,12 +328,12 @@ func TestMutatesTreeJudgesTheCommand(t *testing.T) {
 	}
 }
 
-// Every declared command has to be a verb the classifier KNOWS: one that resolves to
-// itself rather than to a prefix of itself or to the deny-by-default fallthrough.
+// Every declared command is a verb the classifier knows. It resolves to itself,
+// not to a prefix of itself or the deny-by-default fallthrough.
 //
-// `ledger accept` (now `job wait`) opening with the readable `ledger` was the original
-// case this catches. A shortest-prefix match graded it a read, which is how a reviewer
-// would have been served a command that accepts its own work.
+// `ledger accept` (now `job reap`) opening with `ledger` was the original
+// case. A shortest-prefix match graded it a read, serving a reviewer a command that
+// accepts its own work.
 func TestEveryDeclaredCommandIsClassified(t *testing.T) {
 	for _, c := range AllCommands {
 		ran, ok := longestCommand(c.Argv()[1:])

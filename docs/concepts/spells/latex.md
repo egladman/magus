@@ -1,6 +1,6 @@
 ---
 title: latex spell
-generated_from: spells/latex/spell.buzz
+generated_from: libs/spell/latex/spell.buzz
 description: "LaTeX spell: tectonic builds the PDF, chktex lints, and latexindent formats."
 tags: [latex, spell, tex, pdf, lint, tools]
 ---
@@ -9,7 +9,7 @@ tags: [latex, spell, tex, pdf, lint, tools]
 
 The `latex` spell builds a LaTeX project to a PDF with `tectonic`, lints it with `chktex`, and formats it with `latexindent`; the `rw` charm turns the format check into an in-place rewrite. The first build on a machine fetches the TeX bundle its `Tectonic.toml` names over the network, and later builds run from tectonic's cache. mise pins tectonic and latexindent; chktex has no mise backend and no Homebrew formula, so install it from a TeX distribution. chktex exits 2 on any warning, so `lint` fails on one.
 
-**Runtime name:** `latex` (source `spells/latex/`)
+**Runtime name:** `latex` (source `libs/spell/latex/`)
 
 **Version probe (chktex):** `chktex --version`
 

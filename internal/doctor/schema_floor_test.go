@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/check"
 	"github.com/stretchr/testify/assert"
@@ -19,7 +19,7 @@ func TestUsedSchemaKeysDetectsFromDecodedState(t *testing.T) {
 	// counts exactly like an inline literal. A source scan would miss it.
 	projects := []*types.Project{
 		{Path: "."},
-		{Path: "console", ToolBounds: map[string]spells.VersionBounds{"node": {Below: "25"}}},
+		{Path: "console", ToolBounds: map[string]spell.VersionBounds{"node": {Below: "25"}}},
 		{Path: "evals", NoLanguage: "polyglot harness"},
 	}
 	assert.Equal(t, []string{"no_language", "tools"}, labels(usedSchemaKeys(projects)))
@@ -78,14 +78,14 @@ func TestEveryGatedKeyIsDetectable(t *testing.T) {
 	all := []*types.Project{{
 		Path:                ".",
 		NoLanguage:          "polyglot harness",
-		ToolBounds:          map[string]spells.VersionBounds{"node": {Below: "25"}},
+		ToolBounds:          map[string]spell.VersionBounds{"node": {Below: "25"}},
 		ReviewRequired:      []string{"internal/secret/**"},
 		GateLowRiskDeclared: true,
 		GateInheritOff:      true,
 		MergeLowRisk:        []string{"testdata/golden/**"},
 		Layers:              map[string]string{"internal/handler": "handler"},
 		SlotPolicy:          func(context.Context, types.SlotMeasures) (types.SlotClaim, error) { return types.SlotClaim{}, nil },
-		TargetPolicies:      map[string]types.Target{"ci": {Timeout: "45m", RetryOnVolatile: true, Advisory: true, Sandbox: &spells.Sandbox{}, NeedsApproval: true, Relinks: "./magus", Product: "bin/magus", Integrates: "links ./magus", NeedsReady: []string{"docker"}}},
+		TargetPolicies:      map[string]types.Target{"ci": {Timeout: "45m", RetryOnVolatile: true, Advisory: true, Sandbox: &spell.Sandbox{}, NeedsApproval: true, Relinks: "./magus", Product: "bin/magus", Integrates: "links ./magus", NeedsReady: []string{"docker"}}},
 	}}
 	detected := labels(usedSchemaKeys(all))
 
@@ -155,7 +155,7 @@ func floorCheck(t *testing.T, requiredVersion string) check.Check {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "magus.yaml"), []byte(yaml), 0o600))
 
 	gated := &types.Project{Path: ".", Dir: dir,
-		ToolBounds: map[string]spells.VersionBounds{"node": {Min: "22"}}}
+		ToolBounds: map[string]spell.VersionBounds{"node": {Min: "22"}}}
 	return (&runner{root: dir}).checkSchemaFloor([]*types.Project{gated})
 }
 

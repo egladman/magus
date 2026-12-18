@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/scaffold"
 	"github.com/egladman/magus/libs/clikit/command"
@@ -55,7 +55,7 @@ func initCommand(ctx context.Context, root string, args []string) error {
 
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	bindDisplayFlags(fs)
-	inf := flaggen.BindInit(fs)
+	inf := flags.BindInit(fs)
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: magus init [flags]")
 		fmt.Fprintln(os.Stderr, "")

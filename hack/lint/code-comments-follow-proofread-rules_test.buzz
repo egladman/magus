@@ -77,6 +77,15 @@ test "a gone row whose counts one rowless file holds is one move" {
     assert\equal(v.falls.len(), want: 0, message: "a person renames a moved row");
 }
 
+test "a moved row is reported in the verdict's moves" {
+    final text = "proofread:\n  baseline:\n    old.go: \{banner: 2}\n";
+    final b = Baseline{ counts = {"old.go": {"banner": 2}}, text = text };
+    final found = [said("new.go", rule: "banner", line: 4), said("new.go", rule: "banner", line: 8)];
+    final v = compare(found, b: b, present: {"new.go": true}, exists: fun (p: str) > bool => p != "old.go");
+    assert\equal(v.moves.len(), want: 1, message: "one move");
+    assert\equal(v.moves["old.go"] ?? "", want: "new.go", message: "old.go moved to new.go");
+}
+
 test "a gone row stays gone when two rowless files hold its counts" {
     final b = Baseline{ counts = {"old.go": {"banner": 1}} };
     final found = [said("a.go", rule: "banner", line: 1), said("b.go", rule: "banner", line: 1)];

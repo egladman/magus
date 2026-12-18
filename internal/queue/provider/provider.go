@@ -2,9 +2,9 @@ package provider
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -15,20 +15,17 @@ import (
 	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/interp/bindings/gen/decode"
 	"github.com/egladman/magus/internal/interp/bindings/gen/providerops"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/libs/result"
+	"github.com/egladman/magus/libs/spell"
 	magustypes "github.com/egladman/magus/types"
 )
 
-//go:embed github.buzz
-var githubSource string
-
-// builtin maps each provider compiled into this package to its source.
-var builtin = map[string]string{"github": githubSource}
+var builtin = map[string]string{"github": "github/queue/spell.buzz"}
 
 // Script is a [types.Provider] backed by a Buzz script, a [types.ArtifactLister] when
 // it exports list_artifacts, and a [types.ReviewDismisser] when it exports reviews and
@@ -57,8 +54,12 @@ func IsBuiltin(spec string) bool {
 // Open opens a built-in provider by name ("github") or a script by path. The caller
 // owns Close.
 func Open(ctx context.Context, spec string) (*Script, error) {
-	if src, ok := builtin[spec]; ok {
-		return newScript(ctx, spec, src)
+	if path, ok := builtin[spec]; ok {
+		src, err := fs.ReadFile(spell.Shipped(), path)
+		if err != nil {
+			return nil, fmt.Errorf("queue spell %q: %w", path, err)
+		}
+		return newScript(ctx, spec, string(src))
 	}
 	src, err := os.ReadFile(spec)
 	if err != nil {
@@ -107,11 +108,15 @@ func (p *Script) ListsArtifacts() bool {
 
 // newSession is a session with the modules a provider script may import.
 func newSession(ctx context.Context) (*buzz.Session, error) {
-	sess := buzz.NewSession(ctx)
+	prelude, err := result.Prelude()
+	if err != nil {
+		return nil, err
+	}
+	sess := buzz.NewSession(ctx, buzz.WithPrelude(prelude))
 	out := printRecords{ctx: ctx}
 	buzzstd.RegisterWithOutput(sess, out)
 	sess.SetModuleDecls(result.ModulePath, result.Source)
-	if err := sess.Provide(buzz.ModuleEnv{Ctx: ctx, Out: out}, hostModule, procModule); err != nil {
+	if err := sess.Provide(buzz.ModuleEnv{Ctx: ctx, Out: out}, queueModule, procModule); err != nil {
 		_ = sess.Close()
 		return nil, err
 	}
@@ -134,7 +139,7 @@ func (p *Script) Close() error { return p.sess.Close() }
 
 // call runs op on p with req and decodes its answer strictly: a member the answer's type
 // does not declare, or one of the wrong kind, is an error naming it.
-func call[Req, Resp any](ctx context.Context, p *Script, op bindgen.ProviderOp[Req, Resp], req Req) (Resp, error) {
+func call[Req, Resp any](ctx context.Context, p *Script, op bridge.ProviderOp[Req, Resp], req Req) (Resp, error) {
 	var zero Resp
 	fn, ok := p.fns[op.Name]
 	if !ok {
@@ -159,7 +164,7 @@ func call[Req, Resp any](ctx context.Context, p *Script, op bindgen.ProviderOp[R
 
 // acknowledged runs op, reading an Ack that is not ok as a refusal: a caller told a
 // status posted when it did not would merge around its own gate.
-func acknowledged[Req any](ctx context.Context, p *Script, op bindgen.ProviderOp[Req, magustypes.Ack], req Req) error {
+func acknowledged[Req any](ctx context.Context, p *Script, op bridge.ProviderOp[Req, magustypes.Ack], req Req) error {
 	ack, err := call(ctx, p, op, req)
 	if err != nil {
 		return err

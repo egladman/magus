@@ -171,7 +171,7 @@ func statusToProto(s journal.Status) viewerv1.Status {
 	switch s {
 	case journal.StatusPass:
 		return viewerv1.Status_STATUS_PASS
-	case journal.StatusFail:
+	case journal.StatusFail, journal.StatusCancelled:
 		return viewerv1.Status_STATUS_FAIL
 	case journal.StatusCached:
 		return viewerv1.Status_STATUS_CACHED

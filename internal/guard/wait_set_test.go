@@ -63,8 +63,8 @@ func (s *WaitSetSuite) TestATimeoutAfterTheSeparatorBelongsToTheRun() {
 	s.False(servesWait([]string{"./magus", "job", "exec", "--", "./magus", "x", "--timeout", "5m"}))
 }
 
-func (s *WaitSetSuite) TestJobWaitIsNotServed() {
-	s.False(servesWait([]string{"./magus", "job", "wait", "my-job"}))
+func (s *WaitSetSuite) TestJobReapIsNotServed() {
+	s.False(servesWait([]string{"./magus", "job", "reap", "my-job"}))
 }
 
 func (s *WaitSetSuite) TestAForgeWatchIsNotServed() {

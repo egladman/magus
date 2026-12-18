@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/libs/safetyscissors/job"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -19,11 +19,11 @@ func goCheckWorkspace(project string) Workspace {
 	if project == "" {
 		project = "."
 	}
-	goSpell := spells.NewSpell("go", spells.WithTargets("go-test", "go-vet", "lint", "format"), spells.WithOps(map[string]spells.Op{
-		"go-test": {Command: spells.Command{TestSelection: "go"}},
+	goSpell := spell.New("go", spell.WithTargets("go-test", "go-vet", "lint", "format"), spell.Options{Operations: map[string]spell.Op{
+		"go-test": {Command: spell.Command{TestSelection: "go"}},
 		"go-vet":  {}, "lint": {}, "format": {},
-	}))
-	return Workspace{Projects: []*types.Project{{Path: project, ResolvedSpells: []*spells.Spell{goSpell},
+	}})
+	return Workspace{Projects: []*types.Project{{Path: project, ResolvedSpells: []*spell.Spell{goSpell},
 		MagusfileTargets: []string{"test"}, DispatchOnlyTargets: []string{"test"},
 		TargetSpellOps: map[string][]types.TargetSpellUse{"test": {{Spell: "go", Ops: []string{"go-test"}}}},
 	}}}
@@ -38,7 +38,7 @@ func TestTestSelection(t *testing.T) { suite.Run(t, new(testSelectionSuite)) }
 
 func (s *testSelectionSuite) TestNonGoTargetNamedTestDoesNotReadGoSelectors() {
 	ws := goCheckWorkspace(".")
-	ws.Projects[0].ResolvedSpells = []*spells.Spell{spells.NewSpell("node", spells.WithOps(map[string]spells.Op{"unit": {}}))}
+	ws.Projects[0].ResolvedSpells = []*spell.Spell{spell.New("node", spell.Options{Operations: map[string]spell.Op{"unit": {}}})}
 	ws.Projects[0].TargetSpellOps["test"] = []types.TargetSpellUse{{Spell: "node", Ops: []string{"unit"}}}
 	dialect, known := resolvedTestSelection(ws, types.LeaseCheck{Target: "test", Project: "."})
 	s.True(known)
@@ -68,7 +68,7 @@ func (s *testSelectionSuite) TestQualifiedOpReadsMetadataDespiteShadowing() {
 }
 func (s *testSelectionSuite) TestRawRenamedOpReadsMetadata() {
 	ws := goCheckWorkspace(".")
-	ws.Projects[0].ResolvedSpells = []*spells.Spell{spells.NewSpell("cases", spells.WithOps(map[string]spells.Op{"exercise": {Command: spells.Command{TestSelection: "go"}}}))}
+	ws.Projects[0].ResolvedSpells = []*spell.Spell{spell.New("cases", spell.Options{Operations: map[string]spell.Op{"exercise": {Command: spell.Command{TestSelection: "go"}}}})}
 	dialect, known := resolvedTestSelection(ws, types.LeaseCheck{Target: "exercise", Project: "."})
 	s.True(known)
 	s.Equal("go", dialect)
@@ -152,14 +152,14 @@ func (s *testSelectionSuite) TestStoreValidationReportsUnavailableSelection() {
 	s.Contains(validation.Unchecked, "the check's project, target and test-selection semantics: this door opened the job store without a workspace")
 }
 
-func scopedSpell(name, ext string, scopes map[string][]string) *spells.Spell {
-	ops := map[string]spells.Op{"vet": {}}
+func scopedSpell(name, ext string, scopes map[string][]string) *spell.Spell {
+	ops := map[string]spell.Op{"vet": {}}
 	targets := []string{"vet"}
 	for op, scope := range scopes {
-		ops[op] = spells.Op{Command: spells.Command{TestScope: scope}}
+		ops[op] = spell.Op{Command: spell.Command{TestScope: scope}}
 		targets = append(targets, op)
 	}
-	return spells.NewSpell(name, spells.WithTargets(targets...), spells.WithOps(ops), spells.WithLanguageExtensions([]string{ext}))
+	return spell.New(name, spell.WithTargets(targets...), spell.Options{Operations: ops}, spell.WithLanguageExtensions([]string{ext}))
 }
 
 type narrowTestScopeSuite struct {
@@ -176,11 +176,11 @@ func (s *narrowTestScopeSuite) SetupTest() {
 	}
 }
 
-func (s *narrowTestScopeSuite) project(path string, bound ...*spells.Spell) *types.Project {
+func (s *narrowTestScopeSuite) project(path string, bound ...*spell.Spell) *types.Project {
 	return &types.Project{Path: path, ResolvedSpells: bound}
 }
 
-func (s *narrowTestScopeSuite) goSpell() *spells.Spell {
+func (s *narrowTestScopeSuite) goSpell() *spell.Spell {
 	return scopedSpell("go", ".go", map[string][]string{"go-test": {"./{dir}"}})
 }
 

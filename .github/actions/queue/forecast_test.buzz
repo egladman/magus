@@ -1,0 +1,73 @@
+import ".github/actions/queue/forecast";
+import "result";
+import "serialize";
+import "std";
+
+final NOW = 1797217323000.0;
+final UPDATED = "2026-12-14T03:02:03Z";
+final STALE = "2026-12-01T00:00:00Z";
+
+fun run(id: int, outcome: str = "success", repo: str = "o/r", updated: str = UPDATED) > {str: any} {
+    return {"id": id, "event": "push", "status": "completed", "conclusion": outcome,
+        "head_branch": "main", "head_repository": {"full_name": repo}, "updated_at": updated};
+}
+
+fun job(end: str = "2026-12-14T00:04:00Z", outcome: str = "success", name: str = "queue validate (42)") > {str: any} {
+    return {"name": name, "status": "completed", "conclusion": outcome, "created_at": STALE,
+        "started_at": "2026-12-14T00:00:00Z", "completed_at": end};
+}
+
+fun page(jobs: [{str: any}]) > str {
+    return serialize\jsonEncode(serialize\Boxed.init({"jobs": jobs, "total_count": jobs.len()}));
+}
+
+fun history(first: str, second: str, limit: int = 5) > result\Result::<int> {
+    final read = fun (path: str) > result\Result::<str> {
+        if (path == "workflows/queue.yaml/runs?branch=main&status=completed&exclude_pull_requests=true&per_page=50") {
+            final runs = [run(10, repo: "fork/r"), run(9, outcome: "cancelled"), run(8, updated: STALE), run(7, outcome: "failure"), run(6)];
+            return result\ok::<str>(serialize\jsonEncode(serialize\Boxed.init({"workflow_runs": runs})));
+        }
+        if (path == "runs/7/jobs?filter=latest&per_page=100") {
+            return result\ok::<str>(first);
+        }
+        if (path == "runs/6/jobs?filter=latest&per_page=100") {
+            return result\ok::<str>(second);
+        }
+        return result\fail::<str>("unexpected request {path}");
+    };
+    return forecast\estimate(limit, repo: "o/r", now: NOW, get: read);
+}
+
+test "only actual validation runner time counts and one outlier cannot set the depth" {
+    final slow = job("2026-12-14T01:00:00Z");
+    final first = page([job(), job(), job(name: "queue plan", outcome: "failure"), job(outcome: "cancelled")]);
+    final second = page([slow, job()]);
+    std\assert(history(first, second: second).value == 5, message: "the p75 is four minutes");
+    std\assert(history(first, second: second, limit: 2).value == 2, message: "configured cap");
+    std\assert(history(first, second: second, limit: 1).value == 1, message: "no speculation");
+    std\assert(history(first, second: page([slow, slow])).value == 4, message: "hour-long validations");
+    final longer = job("2026-12-14T01:37:00Z");
+    std\assert(history(first, second: page([longer, longer])).value == 2, message: "97-minute validations");
+}
+
+test "job failures and timeouts reduce speculation even when they finish quickly" {
+    final mixed = page([job(outcome: "failure"), job(), job()]);
+    std\assert(history(mixed, second: page([job(), job()])).value == 3, message: "one failure in five halves extra work");
+    std\assert(history(mixed, second: page([job()])).value == 1, message: "one failure in four");
+    std\assert(history(mixed, second: page([job(), job(outcome: "timed_out")])).value == 1, message: "timeouts also count");
+}
+
+test "sparse or incomplete history leaves the fallback to the caller" {
+    final enough = page([job(), job(), job(), job()]);
+    std\assert(history(enough, second: page([])).error != null, message: "one run is too little");
+    std\assert(history(page([job(), job()]), second: page([job(), job(STALE)])).error != null, message: "cannot count reversed time");
+    std\assert(history(enough, second: "broken").error != null, message: "invalid JSON");
+    final partial = serialize\jsonEncode(serialize\Boxed.init({"jobs": [job()], "total_count": 2}));
+    std\assert(history(enough, second: partial).error != null, message: "truncated page");
+}
+
+test "a read failure never looks like a healthy queue" {
+    final offline = fun (path: str) > result\Result::<str> => result\fail::<str>("offline {path}");
+    final answer = forecast\estimate(3, repo: "o/r", now: NOW, get: offline);
+    std\assert(answer.error!.message.startsWith("offline"), message: "explain the fallback");
+}

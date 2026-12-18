@@ -137,8 +137,8 @@ your policy, and whether it blocks is your call. What magus adds is a way to kee
 version control, written in the same language as your magusfile, instead of a script in
 `.git/hooks` that nobody reviews and no clone receives.
 
-`spells/git/hooks.buzz` in the magus repository is a workspace-local Buzz module; copy it
-into your workspace's `spells/git/`. It takes a directory of `<hook>.buzz` files, one per
+`libs/spell/git/hooks.buzz` in the magus repository is a workspace-local Buzz module; copy it
+into your workspace's `libs/spell/git/`. It takes a directory of `<hook>.buzz` files, one per
 [git hook](https://git-scm.com/docs/githooks), and installs a short sh shim for each into
 the directory git runs hooks from. That is `core.hooksPath` when it is set, and otherwise
 the common directory's `hooks/`, which linked worktrees share. The shim runs the
@@ -317,7 +317,7 @@ magus vcs resolve
 git commit -m 'regenerate after merging done-a and done-b'
 ```
 
-`magus job wait --integration` refuses to grade a checkout that still owes a
+`magus job reap --integration` refuses to grade a checkout that still owes a
 regeneration, naming each owed target and `magus vcs resolve`, since a check passed in
 that tree passed against output nobody rebuilt.
 

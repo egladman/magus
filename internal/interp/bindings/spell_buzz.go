@@ -15,8 +15,8 @@ import (
 	"github.com/egladman/magus/internal/parsecache"
 	"github.com/egladman/magus/internal/spell"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
-	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
+	spells "github.com/egladman/magus/libs/spell"
+	"github.com/egladman/magus/std"
 )
 
 // CheckSpellFile compiles the Buzz spell at path without registering it and returns
@@ -36,18 +36,25 @@ func compileBuzzSpell(ctx context.Context, path string) (spells.Descriptor, stri
 	// a library imported by ten files would otherwise be read ten times to learn the
 	// same answer. The answers last as long as the load or run that attached the probes.
 	probes := interp.ImportProbesFromContext(ctx)
-	if probes.NotSpell(path) {
+	approved := spellReader(ctx)
+	if approved == nil && probes.NotSpell(path) {
 		return spells.Descriptor{}, "", spell.ErrNotASpell
 	}
-	src, stamp, err := readSpellSource(path)
+	src, stamp, err := readSpellSource(path, approved)
 	if err != nil {
 		return spells.Descriptor{}, "", fmt.Errorf("load spell %q: %w", path, err)
+	}
+	if approved == nil {
+		interp.LogSource(ctx, path, []byte(src))
 	}
 	// A spell exports mgs_getName, and only the file's own source can export a name, so
 	// without the text it is a plain module. Executing one to find that out doubled the
 	// cost of every bare-path library import, since the file search runs it again.
 	if !strings.Contains(src, spell.NameFunc) {
-		probes.MarkNotSpell(path, stamp.Size(), stamp.ModTime())
+		// A mark is checked against a stat of the disk, which an approved read has not taken.
+		if stamp != nil {
+			probes.MarkNotSpell(path, stamp.Size(), stamp.ModTime())
+		}
 		return spells.Descriptor{}, "", spell.ErrNotASpell
 	}
 	// The importing directory is a search root for the spell's own imports.
@@ -80,8 +87,13 @@ func compileBuzzSpell(ctx context.Context, path string) (spells.Descriptor, stri
 }
 
 // readSpellSource reads the spell file and returns the stat taken from the open file
-// before the read, the stamp a not-a-spell mark is checked against.
-func readSpellSource(path string) (string, fs.FileInfo, error) {
+// before the read, the stamp a not-a-spell mark is checked against. Through a non-nil
+// read nothing is statted, and the stamp is nil.
+func readSpellSource(path string, read func(string) ([]byte, error)) (string, fs.FileInfo, error) {
+	if read != nil {
+		data, err := read(path)
+		return string(data), nil, err
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return "", nil, err
@@ -118,7 +130,7 @@ func loadBuzzSpell(ctx context.Context, path string) (spells.Descriptor, *spells
 	// racing here must not both reach RegisterSpell's duplicate panic. First wins;
 	// a re-import gets the existing handle. Op bodies re-read inputs per call, so a
 	// fixed captured source is correct.
-	return spec, project.DefaultSpellRegistry().RegisterIfAbsent(sp), nil
+	return spec, registerSpell(ctx, sp), nil
 }
 
 // newBuzzSpell compiles the Buzz spell at path into a spell that is not yet
@@ -129,7 +141,7 @@ func newBuzzSpell(ctx context.Context, path string) (spells.Descriptor, *spells.
 	if err != nil {
 		return spells.Descriptor{}, nil, err
 	}
-	sp := spells.NewSpell(spec.Name, append(localSpellBaseOptions(spec),
+	sp := spells.New(spec.Name, append(localSpellBaseOptions(spec),
 		spells.WithInvoker(newBuzzSpellInvoker(spec)), spells.WithFuncSource(src), spells.WithAssets(os.DirFS(filepath.Dir(path))))...)
 	return spec, sp, nil
 }
@@ -143,8 +155,28 @@ func resolveWithModules(ctx context.Context, src, dir string) (spell.Resolved, e
 	if source := interp.SourceFromContext(ctx); source != nil && source.Dir != dir {
 		roots = append(roots, source.Dir)
 	}
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithParseCache(parsecache.Shared()), buzz.WithSearchPaths(spellSearchPaths(roots...)...))
+	prelude, err := std.PreludeOption()
+	if err != nil {
+		return spell.Resolved{}, err
+	}
+	opts := []buzz.Option{buzz.WithEmbedded(), buzz.WithParseCache(parsecache.Shared()), buzz.WithSearchPaths(spellSearchPaths(roots...)...), prelude}
+	// The modules beside an approved spell come from its revision too.
+	approved := spellReader(ctx)
+	if approved != nil {
+		opts = append(opts, interp.ImportExists(approved))
+	}
+	sess := buzz.NewSession(ctx, opts...)
 	defer sess.Close()
+	if approved == nil {
+		approved = func(path string) ([]byte, error) {
+			data, err := os.ReadFile(path)
+			if err == nil {
+				interp.LogSource(ctx, path, data)
+			}
+			return data, err
+		}
+	}
+	sess.SetSourceReader(approved)
 	interp.AttachSessionObservers(ctx, sess, interp.ModeSpell)
 	sess.AddCompileObserver(buzz.ProfileFromContext(ctx))
 	// A spell gets SCRIPT mode, the same one `magus buzz` sees: the members that

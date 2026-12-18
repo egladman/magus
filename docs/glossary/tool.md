@@ -50,7 +50,7 @@ In the docs:
 
 In the code (`magus refs <name>` lists every site):
 
-- `spells.Tool` (Go)
+- `spell.Tool` (Go)
 - `mcp.Tool` (Go)
 
 <!-- END GLOSSARY USAGE -->

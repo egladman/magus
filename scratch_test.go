@@ -12,8 +12,8 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/coverage"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -21,7 +21,7 @@ const scratchFile = "calc/calc.toy"
 
 func toySource() coverageSource {
 	return coverageSource{project: ".", spell: "toy", target: "test",
-		coverage: spells.Coverage{Format: spells.CoverageFormatLCOV, Profile: "out/lcov.info"}}
+		coverage: spell.Coverage{Format: spell.CoverageFormatLCOV, Profile: "out/lcov.info"}}
 }
 
 type TreeCopySuite struct{ suite.Suite }

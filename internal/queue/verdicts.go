@@ -215,7 +215,8 @@ func readStream(file string) (stream, error) {
 		return stream{}, err
 	}
 	var s stream
-	sc := bufio.NewScanner(bytes.NewReader(raw[:bytes.LastIndexByte(raw, '\n')+1]))
+	complete := bytes.LastIndexByte(raw, '\n') + 1
+	sc := bufio.NewScanner(bytes.NewReader(raw[:complete]))
 	sc.Buffer(nil, 16<<20)
 	for n := 1; sc.Scan(); n++ {
 		line := sc.Bytes()
@@ -242,7 +243,22 @@ func readStream(file string) (stream, error) {
 		}
 		s.verdicts = append(s.verdicts, v)
 	}
+	if s.end != nil && len(bytes.TrimSpace(raw[complete:])) != 0 {
+		return s, fmt.Errorf("%s: a partial record after the end record", file)
+	}
 	return s, sc.Err()
+}
+
+func (s stream) checkEnd(file, base string) error {
+	switch {
+	case s.end == nil:
+		return fmt.Errorf("%s has no end record: the validation writing it did not finish", file)
+	case s.end.Count != len(s.verdicts):
+		return fmt.Errorf("%s ends saying %d verdicts and holds %d", file, s.end.Count, len(s.verdicts))
+	case base != "" && s.end.BaseCommit != base:
+		return fmt.Errorf("%s was decided against %s, and the plan's base is %s", file, short(s.end.BaseCommit), short(base))
+	}
+	return nil
 }
 
 // faultWaitsFile is the JSON Lines store of [faultWait], beside the stream.
@@ -357,10 +373,8 @@ type VerdictDir struct {
 	// Interval is how long [VerdictDir.Plan] waits between reads while following.
 	Interval time.Duration
 
-	seen   map[string]bool // streams handed out or refused
-	closed bool            // set by an ArtifactFollower once its run is complete
-	run    bool            // an ArtifactFollower's: only closed completes it, as more shards may upload
-	base   string          // the plan's base commit, once Plan read it
+	seen map[string]bool // streams handed out or refused
+	base string          // the plan's base commit, once Plan read it
 }
 
 // Plan returns the plan beside the streams, waiting for it while following. It returns
@@ -422,13 +436,10 @@ func (d *VerdictDir) streams() ([]string, error) {
 }
 
 // complete reports whether no more verdicts will arrive: without Follow at once, else
-// once an ArtifactFollower closed it or every stream in it has ended.
+// once every stream in it has ended.
 func (d *VerdictDir) complete() (bool, error) {
-	if !d.Follow || d.closed {
+	if !d.Follow {
 		return true, nil
-	}
-	if d.run {
-		return false, nil
 	}
 	files, err := d.streams()
 	if err != nil || len(files) == 0 {
@@ -465,23 +476,16 @@ func (d *VerdictDir) Poll(context.Context) (types.VerdictBatch, error) {
 			continue
 		}
 		s, err := readStream(f)
-		var why string
-		switch {
-		case err != nil:
-			why = err.Error()
-		case s.end == nil && !done:
-			continue
-		case s.end == nil:
-			why = fmt.Sprintf("%s has no end record: the validation writing it did not finish", f)
-		case s.end.Count != len(s.verdicts):
-			why = fmt.Sprintf("%s ends saying %d verdicts and holds %d", f, s.end.Count, len(s.verdicts))
-		case d.base != "" && s.end.BaseCommit != d.base:
-			why = fmt.Sprintf("%s was decided against %s, and the plan's base is %s", f, short(s.end.BaseCommit), short(d.base))
+		if err == nil {
+			if s.end == nil && !done {
+				continue
+			}
+			err = s.checkEnd(f, d.base)
 		}
 		d.seen[f] = true
-		if why != "" {
+		if err != nil {
 			for _, v := range s.verdicts {
-				batch.Rejected = append(batch.Rejected, types.RejectedVerdict{Change: v.Change.ID, Reason: why})
+				batch.Rejected = append(batch.Rejected, types.RejectedVerdict{Change: v.Change.ID, Reason: err.Error()})
 			}
 			continue
 		}

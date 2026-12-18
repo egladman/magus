@@ -43,6 +43,11 @@ func (s *WriterSuite) TestFinishedCarriesTheOutcome() {
 	s.Equal(Event{Ts: 200, Workspace: "/repo", Inv: "inv1", Body: Run{Phase: "finished", Status: "fail"}}, got)
 }
 
+func (s *WriterSuite) TestFinishedNamesTheSignalOfACancelledRun() {
+	got := s.mapped(rec(210, journal.Finished{Status: journal.StatusCancelled, Signal: "SIGTERM"}))
+	s.Equal(Event{Ts: 210, Workspace: "/repo", Inv: "inv1", Body: Run{Phase: "finished", Status: "cancelled", Signal: "SIGTERM"}}, got)
+}
+
 func (s *WriterSuite) TestResultCarriesTheFetchableRef() {
 	got := s.mapped(rec(150, journal.Run{
 		Project: "api", Target: "test",

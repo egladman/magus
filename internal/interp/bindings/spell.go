@@ -28,8 +28,8 @@ import (
 	"github.com/egladman/magus/internal/symbols/goindex"
 	"github.com/egladman/magus/internal/symbols/shindex"
 	"github.com/egladman/magus/libs/secrets"
+	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/project"
-	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 )
@@ -44,7 +44,7 @@ func init() { //nolint:gochecknoinits // project cannot link the Buzz VM; the en
 var ensureSpellsRegistered = sync.OnceFunc(func() {
 	for _, spec := range spell.Builtins() {
 		opts := []spells.Option{
-			spells.WithSources(spec.Needs...),
+			spells.Options{Sources: spec.Needs, Operations: spec.Ops},
 			spells.WithIgnoreDirs(spec.IgnoreDirs...),
 			spells.WithManifests(spec.Manifests...),
 			spells.WithScriptRunners(spec.ScriptRunners...),
@@ -52,14 +52,10 @@ var ensureSpellsRegistered = sync.OnceFunc(func() {
 			spells.WithTargets(spec.OpNames()...),
 			spells.WithServiceTargets(spec.ServiceOpNames()...),
 			spells.WithInvoker(newSpellInvoker(spec)),
-			spells.WithOps(spec.Ops),
 			spells.WithTools(spec.Tools),
 			spells.WithVersionProber(versionProber),
 			spells.WithSuppliedEnv(spec.SuppliedEnv),
 			spells.WithReadyChecker(toolReady),
-			spells.WithCommandRenderer(newCommandRenderer(spec.Ops)),
-			spells.WithCommandExplainer(newCommandExplainer(spec.Ops)),
-			spells.WithCommandConflicts(newCommandConflictChecker(spec.Ops)),
 			spells.WithServiceView(newServiceViewer(spec.Ops)),
 			spells.WithTargetSources(spec.TargetNeeds),
 			spells.WithTargetCharms(charmNamesByTarget(spec.Ops)),
@@ -97,7 +93,7 @@ var ensureSpellsRegistered = sync.OnceFunc(func() {
 		if spec.SlotPolicy != nil {
 			opts = append(opts, spells.WithSlotPolicy(spec.SlotPolicy))
 		}
-		project.DefaultSpellRegistry().RegisterSpell(spells.NewSpell(spec.Name, opts...))
+		project.DefaultSpellRegistry().RegisterSpell(spells.New(spec.Name, opts...))
 	}
 })
 
@@ -194,95 +190,6 @@ func causeLine(s string) string {
 		line = strings.ToValidUTF8(line[:maxProbeTail], "")
 	}
 	return line
-}
-
-// newCommandRenderer returns the command preview used by `magus describe`: it
-// reports cmd plus the argv as reshaped by the active charms, executing nothing. A
-// no-op marker op (empty Cmd) returns ok=false, since there is no command to show.
-// A charm whose patch is well-formed but does not apply to this op's argv (an
-// out-of-range index, a failing `test` op) returns the apply error, so `describe`
-// reports it as MGS6001 instead of dropping the command line without a word.
-func newCommandRenderer(targets map[string]spells.Op) func(string, []string) (string, []string, bool, error) {
-	return func(target string, charms []string) (string, []string, bool, error) {
-		op, ok := targets[target]
-		if !ok || op.Bin == "" {
-			return "", nil, false, nil
-		}
-		args, err := resolveCharmArgs(types.WithCharms(context.Background(), charms), op.Args, op.Charms)
-		if err != nil {
-			return "", nil, false, err
-		}
-		// The preview is the no-args invocation.
-		args = spell.BareArgs(op.Command, args)
-		// A declared Sources is appended as its placeholder token: this renderer
-		// takes no project dir (magus describe has none per-target either), so it
-		// cannot run the runner's real per-project expansion; see
-		// spells.Command.Sources and SourcesPlaceholder.
-		args = append(args, op.SourcesPlaceholder()...)
-		return op.Bin, args, true, nil
-	}
-}
-
-// newCommandExplainer returns the charm-trace renderer used by `magus describe
-// target --explain`: step 0 is the base command (no charms) and each later step
-// is the command after one more active charm's patch, in magus's sorted-name
-// application order. It mirrors newCommandRenderer's ok/err contract and executes
-// nothing.
-func newCommandExplainer(targets map[string]spells.Op) func(string, []string) ([]spells.CharmTraceStep, bool, error) {
-	return func(target string, charms []string) ([]spells.CharmTraceStep, bool, error) {
-		op, ok := targets[target]
-		if !ok || op.Bin == "" {
-			return nil, false, nil
-		}
-		var active []string
-		ctx := types.WithCharms(context.Background(), charms)
-		for name := range op.Charms {
-			if types.HasCharm(ctx, name) {
-				active = append(active, name)
-			}
-		}
-		charmSteps, err := spell.ExplainCharms(op.Args, op.Charms, active)
-		if err != nil {
-			return nil, false, err
-		}
-		// Prepend the base step, then prefix every step's argv with the bin so each
-		// line is the full command a reader can compare top to bottom. Each step is
-		// the bare run's real argv: defaults trail the patched base and joins fold.
-		full := func(args []string) []string {
-			return append([]string{op.Bin}, spell.BareArgs(op.Command, args)...)
-		}
-		steps := make([]spells.CharmTraceStep, 0, len(charmSteps)+1)
-		steps = append(steps, spells.CharmTraceStep{Command: full(op.Args)})
-		for _, s := range charmSteps {
-			steps = append(steps, spells.CharmTraceStep{Charm: s.Charm, Command: full(s.Command)})
-		}
-		return steps, true, nil
-	}
-}
-
-// newCommandConflictChecker returns the charm-conflict detector used by `magus
-// describe target`: it reports the active charms whose edit is overridden by another
-// active charm on this op's argv (see spell.Conflicts). It mirrors the renderer's
-// ok/err contract and executes nothing.
-func newCommandConflictChecker(targets map[string]spells.Op) func(string, []string) ([]spells.CharmConflict, bool, error) {
-	return func(target string, charms []string) ([]spells.CharmConflict, bool, error) {
-		op, ok := targets[target]
-		if !ok || op.Bin == "" {
-			return nil, false, nil
-		}
-		var active []string
-		ctx := types.WithCharms(context.Background(), charms)
-		for name := range op.Charms {
-			if types.HasCharm(ctx, name) {
-				active = append(active, name)
-			}
-		}
-		conflicts, err := spell.Conflicts(op.Args, op.Charms, active)
-		if err != nil {
-			return nil, false, err
-		}
-		return conflicts, true, nil
-	}
 }
 
 // newServiceViewer returns the static service-facts accessor used by `magus describe
@@ -838,21 +745,47 @@ func loadLocalBuzzSpell(ctx context.Context, path string) (spells.Descriptor, bo
 	return m, true
 }
 
+// approvedNames are the spells an approved load registered first, guarded by
+// approvedNamesMu. The registry keeps the first entry per name, so a working-tree load
+// replaces one of these.
+var (
+	approvedNamesMu sync.Mutex
+	approvedNames   = map[string]bool{}
+)
+
+// registerSpell registers sp unless a spell holds its name, and returns the entry that
+// does. An approved load needs one only so a project binds by name; its rules run no op.
+func registerSpell(ctx context.Context, sp *spells.Spell) *spells.Spell {
+	approvedNamesMu.Lock()
+	defer approvedNamesMu.Unlock()
+	registry := project.DefaultSpellRegistry()
+	if spellReader(ctx) != nil {
+		got := registry.RegisterIfAbsent(sp)
+		if got == sp {
+			approvedNames[sp.Name()] = true
+		}
+		return got
+	}
+	if approvedNames[sp.Name()] {
+		delete(approvedNames, sp.Name())
+		registry.ReplaceSpell(sp)
+		return sp
+	}
+	return registry.RegisterIfAbsent(sp)
+}
+
 // localSpellBaseOptions builds the SpellOptions common to every workspace-local
 // spell registration (cache metadata, command renderer, charm/doc discovery, language,
 // syntax, symbol indexer, sandbox), minus the invoker, which each registration path supplies itself.
 func localSpellBaseOptions(m spells.Descriptor) []spells.Option {
 	opts := []spells.Option{
-		spells.WithSources(m.Needs...),
+		spells.Options{Sources: m.Needs, Operations: m.Ops},
 		spells.WithIgnoreDirs(m.IgnoreDirs...),
 		spells.WithManifests(m.Manifests...),
 		spells.WithScriptRunners(m.ScriptRunners...),
 		spells.WithOutputs(m.Provides...),
 		spells.WithTargets(m.OpNames()...),
 		spells.WithServiceTargets(m.ServiceOpNames()...),
-		spells.WithCommandRenderer(newCommandRenderer(m.Ops)),
-		spells.WithCommandExplainer(newCommandExplainer(m.Ops)),
-		spells.WithCommandConflicts(newCommandConflictChecker(m.Ops)),
 		spells.WithServiceView(newServiceViewer(m.Ops)),
 		spells.WithTargetCharms(charmNamesByTarget(m.Ops)),
 		spells.WithTargetDocs(docsByTarget(m.Ops)),
@@ -885,7 +818,7 @@ func localSpellBaseOptions(m spells.Descriptor) []spells.Option {
 	if m.SlotPolicy != nil {
 		opts = append(opts, spells.WithSlotPolicy(m.SlotPolicy))
 	}
-	opts = append(opts, spells.WithOps(m.Ops), spells.WithTools(m.Tools), spells.WithVersionProber(versionProber), spells.WithReadyChecker(toolReady),
+	opts = append(opts, spells.WithTools(m.Tools), spells.WithVersionProber(versionProber), spells.WithReadyChecker(toolReady),
 		spells.WithSuppliedEnv(m.SuppliedEnv))
 	return opts
 }

@@ -237,7 +237,7 @@ func TestSpellPullShippedMatchesBuild(t *testing.T) {
 	r := testkit.NewRepository(t, map[string]string{"magus.yaml": ""})
 	repo := r.Root()
 	dir := r.Path("spells", "golang")
-	require.NoError(t, os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "spells", "golang"))))
+	require.NoError(t, os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "libs", "spell", "golang"))))
 	r.Git("remote", "add", "origin", "https://github.com/egladman/magus.git")
 	r.Commit("the go spell", nil)
 
@@ -305,7 +305,7 @@ func TestSpellPullShippedRefuses(t *testing.T) {
 func TestSpellPushShipped(t *testing.T) {
 	reg := newSpellRegistry(t)
 	repo := t.TempDir()
-	for name, dir := range map[string]string{"go": "golang", "harness/cursor": "harness/cursor"} {
+	for name, dir := range map[string]string{"go": "golang", "cursor/harness": "cursor/harness"} {
 		want, content, err := remotespell.Shipped(name, dir)
 		require.NoError(t, err)
 		m, err := content.Manifest()

@@ -32,7 +32,7 @@ export fun sameFile(a: str, b: str) > bool {
 final stampGlobs = [
     "internal/guard/*.go", "internal/interp/bindings/guard_*.go", "cmd/magus/shell*.go",
     "cmd/magus/guard_*.go", "internal/agent/*.go", "internal/agent/skills/*/SKILL.md",
-    "internal/spell/gen/decls/**/*.buzz", "spells/*/*.buzz",
+    "internal/spell/gen/decls/**/*.buzz", "libs/spell/*/*.buzz",
 ];
 
 // stampFiles are the stamped files under root, root-relative, tests left out: a test is
@@ -169,7 +169,7 @@ export fun goInputs(listed: str, root: str) > result\Result::<[str]> {
 // scopesProbe prints the globs the tree's go spell names for ./cmd/magus. It
 // runs as its own script: imported here, under the magusfile, the spell would
 // collide with the embedded one.
-final scopesProbe = `import "std"; import "proc"; import "spells/golang/spell" as go;`
+final scopesProbe = `import "std"; import "proc"; import "libs/spell/golang/spell" as go;`
     + ` fun main(args: [str]) > void !> any { final c = go\mgs_getScopes();`
     + ` std\print(proc\exec(c.bin, args: c.args + ["./cmd/magus"], dir: ".", opts: proc\ExecOptions{ quiet = true }).stdout); }`;
 
@@ -753,7 +753,7 @@ test "an init whose --root names another workspace is not judged by this one's b
 test "a squash-merged build is judged by its stamped sources, not its ancestry" {
     final args = stampedDiff("c1", base: "origin/main");
     std\assert(args.join(" ").startsWith("diff --quiet c1 origin/main -- "), message: args.join(" "));
-    std\assert(args.indexOf("internal/guard/*.go") != null and args.indexOf("spells/*/*.buzz") != null, message: "every stamped glob");
+    std\assert(args.indexOf("internal/guard/*.go") != null and args.indexOf("libs/spell/*/*.buzz") != null, message: "every stamped glob");
 
     final sameSources = fun (commit: str) > BaseCheck { return BaseCheck{ base = "origin/main", known = true, contained = true }; };
     foreach (argv in stateWriters) {

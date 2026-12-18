@@ -104,7 +104,7 @@ message Job {
   int64 created = 20; // unix SECONDS, as the store records them
   int64 updated = 21;
 
-  // Postconditions are the job's declared definition of done, graded by `magus job wait`,
+  // Postconditions are the job's declared definition of done, graded by `magus job reap`,
   // empty on a job that named none beyond its primary check. See Postcondition.
   repeated Postcondition postconditions = 22;
   // Result is what the holder filed on exit, unset until it has.
@@ -137,7 +137,7 @@ message Job {
   string api_version = 45;
   repeated string requires = 37;
   // waiter_evidence is the postconditions whose passing run came from the waiter's checkout
-  // rather than the holder's, unset unless `magus job wait --evidence` took some.
+  // rather than the holder's, unset unless `magus job reap --evidence` took some.
   // postcondition_attempts keep the holder's own attempts untouched; this is the second fact
   // beside them.
   JobIntegration waiter_evidence = 39;
@@ -212,7 +212,7 @@ message JobOrigin {
   magus.activity.v1alpha1.Credential credential = 7;
 }
 
-// JobAttempt is a recorded run of a check, as `magus job wait` found it.
+// JobAttempt is a recorded run of a check, as `magus job reap` found it.
 message JobAttempt {
   bool found = 1;
   string ref = 2;

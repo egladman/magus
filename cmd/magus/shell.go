@@ -8,7 +8,7 @@ import (
 	"os"
 
 	"github.com/egladman/magus"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/hint"
@@ -123,7 +123,7 @@ func shellCommandWithErrorWriter(ctx context.Context, in io.Reader, out, errOut 
 	// release per host. A wrapper that cannot extract a session id must still get a
 	// verdict. The one requirement is that installed glue (--transport) names its
 	// host at all; guard.Judge refuses it otherwise (MGS3024).
-	sf := flaggen.BindShell(fset)
+	sf := flags.BindShell(fset)
 	// --lease has no environment default: the guard reads BAGGAGE itself and ranks it below
 	// the spawn record and the marker, and a default here would pass that claim in as a
 	// flag that outranks both.

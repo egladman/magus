@@ -3,7 +3,7 @@ package image
 import (
 	"fmt"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 )
 
 // The image module's records at the Buzz boundary. The package namespaces
@@ -230,7 +230,7 @@ type Layout struct {
 // provider resolved, never a bare string.
 type RegistryAuth struct {
 	Username string
-	Password spells.Secret
+	Password spell.Secret
 }
 
 // Pushed is what a registry holds after a push.

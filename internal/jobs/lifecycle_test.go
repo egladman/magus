@@ -1125,12 +1125,12 @@ func (g postconditionGraph) SignatureMatches(id, declared string) (string, bool,
 	return "", false, false
 }
 
-// TestWaitGradesEveryPostcondition is the audit of every kind and expectation a postcondition can declare,
-// end to end: a real diff since the checkpoint, a real tree, and a graph that resolves
-// fuzzily. Each pair passes job wait when it holds and fails it when it does not.
+// TestWaitGradesEveryPostcondition audits every postcondition kind and expectation: a real
+// diff since the checkpoint, a real tree, a fuzzy graph. Each pair passes `job reap` when it
+// holds and fails it otherwise.
 //
-// The work sits in the worker's own checkout while wait runs in a clean one, which is
-// how an orchestrator waits; grading the waiter's tree failed every writing job.
+// The work sits in the worker's checkout while reap runs in a clean one: grading the
+// reaper's tree failed every writing job.
 func TestWaitGradesEveryPostcondition(t *testing.T) {
 	t.Parallel()
 
@@ -1295,7 +1295,7 @@ func pruneRows(now int64) []job.Job {
 
 func TestJobPruneEndsOnlyRowsNobodyIsWorking(t *testing.T) {
 	const now = int64(100_000)
-	const exited = "exited 3h0m0s ago and nobody collected its result with `magus job wait`"
+	const exited = "exited 3h0m0s ago and nobody collected its result with `magus job reap`"
 	const overdue = "overdue: its deadline passed 10m0s ago"
 	const taken = "taken, then untouched for 3h0m0s (jobs.stale_after is 2h0m0s)"
 	defaults := []Ending{
@@ -1303,7 +1303,7 @@ func TestJobPruneEndsOnlyRowsNobodyIsWorking(t *testing.T) {
 		{ID: "late", Reason: overdue},
 		{ID: "late-held", Reason: overdue},
 		{ID: "late-idle", Reason: overdue},
-		{ID: "done", Reason: "exited 1m0s ago and nobody collected its result with `magus job wait`"},
+		{ID: "done", Reason: "exited 1m0s ago and nobody collected its result with `magus job reap`"},
 		{ID: "done/c", Reason: "parent done ended as no_return, and its tree ends with it"},
 	}
 	tests := []struct {

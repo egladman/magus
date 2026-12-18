@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/broker"
-	flaggen "github.com/egladman/magus/cmd/magus/gen"
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/buildinfo"
 	"github.com/egladman/magus/internal/commands"
@@ -54,9 +54,9 @@ func brokerCommand(ctx context.Context, args []string) error {
 
 // brokerServe is `magus server broker`.
 func brokerServe(ctx context.Context, args []string) error {
-	var f *flaggen.ServerBrokerFlags
+	var f *flags.ServerBrokerFlags
 	rest, err := commandParse("server broker", args, func(fs *flag.FlagSet) {
-		f = flaggen.BindServerBroker(fs)
+		f = flags.BindServerBroker(fs)
 		fs.Usage = server.BrokerUsage
 	})
 	if err != nil {
@@ -122,9 +122,9 @@ func brokerStatus(ctx context.Context, args []string) error {
 }
 
 func brokerStop(ctx context.Context, args []string) error {
-	var f *flaggen.ServerBrokerStopFlags
+	var f *flags.ServerBrokerStopFlags
 	if _, err := commandParse("server broker stop", args, func(fs *flag.FlagSet) {
-		f = flaggen.BindServerBrokerStop(fs)
+		f = flags.BindServerBrokerStop(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "usage: magus server broker stop [--services]")
 			fmt.Fprintln(os.Stderr, "")
@@ -312,7 +312,7 @@ func gateArgv(args []string) bool {
 	case "run":
 		bind = func(fs *flag.FlagSet) { bindRunFlags(fs, nil) }
 	case "affected":
-		bind = func(fs *flag.FlagSet) { flaggen.BindAffected(fs) }
+		bind = func(fs *flag.FlagSet) { flags.BindAffected(fs) }
 	default:
 		return false
 	}

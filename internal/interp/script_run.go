@@ -241,7 +241,10 @@ func scriptWriters(ctx context.Context) (prose, records io.Writer) {
 }
 
 func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src coverage.BuzzScript, scriptOut io.Writer, cov *buzz.LineCoverage, calls *ReplayLog) error {
-	sess := newScriptSession(ctx, o, src.Name, calls)
+	sess, err := newScriptSession(ctx, o, src.Name, calls)
+	if err != nil {
+		return fmt.Errorf("%s: %w", src.Name, err)
+	}
 	defer func() { _ = sess.Close() }() // the script has run; a close error has no reader
 	if calls != nil && calls.Attach != nil {
 		calls.Attach(sess)
@@ -268,8 +271,12 @@ func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src cove
 
 // newScriptSession opens a strict session, upstream Buzz parity. --embedded
 // opts into the magusfile engine's relaxations, so a magus module can run here.
-func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *ReplayLog) *buzz.Session {
-	var opts []buzz.Option
+func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *ReplayLog) (*buzz.Session, error) {
+	prelude, err := std.PreludeOption()
+	if err != nil {
+		return nil, err
+	}
+	opts := []buzz.Option{prelude}
 	if calls != nil {
 		opts = append(opts, buzz.WithCallInterceptor(calls.Interceptor))
 		if calls.Imports != nil {
@@ -282,6 +289,7 @@ func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *
 		opts = append(opts, buzz.WithEmbedded())
 	}
 	sess := buzz.NewSession(ctx, opts...)
+	std.DeclareResult(sess)
 	// A file script's imports resolve beside the file, not beside the process's
 	// working directory. A hook runs in the host's session directory, which is
 	// not the directory the script lives in, and `import "lib/hook"` has to
@@ -289,7 +297,7 @@ func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *
 	if dir := scriptImportDir(name); dir != "" {
 		sess.SetIncludeDirs(append(scriptIncludeDirs(dir), sess.IncludeDirs()...))
 	}
-	return sess
+	return sess, nil
 }
 
 // scriptIncludeDirs adds the workspace root after the script's directory, for

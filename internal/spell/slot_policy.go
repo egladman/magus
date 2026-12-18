@@ -14,7 +14,7 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/result"
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -81,16 +81,16 @@ func PolicyModule(src, fn string) (module string, own bool, err error) {
 
 // slotPolicySource locates policy, the fun a spell's mgs_getSlotPolicy returned, from the
 // spell's own source.
-func slotPolicySource(src string, policy vm.Value) (*spells.SlotPolicySource, error) {
+func slotPolicySource(src string, policy vm.Value) (*spell.SlotPolicySource, error) {
 	name := policy.FunName()
 	module, own, err := PolicyModule(src, name)
 	if err != nil {
 		return nil, err
 	}
 	if own {
-		return &spells.SlotPolicySource{Func: name, Source: src}, nil
+		return &spell.SlotPolicySource{Func: name, Source: src}, nil
 	}
-	return &spells.SlotPolicySource{Func: name, Module: module}, nil
+	return &spell.SlotPolicySource{Func: name, Module: module}, nil
 }
 
 // importsName reports whether src names fn through imp: as `<bound>\fn`, or by a
@@ -113,7 +113,11 @@ func importsName(src string, imp *ast.ImportStmt, fn string) bool {
 // errors. The returned policy keeps the session, serializes its calls and validates
 // each answer (MGS1081).
 func LoadSlotPolicy(ctx context.Context, label, module, fn string) (types.SlotPolicy, error) {
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports(), buzz.WithParseCache(parsecache.Shared()))
+	prelude, err := result.Prelude()
+	if err != nil {
+		return nil, err
+	}
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports(), buzz.WithParseCache(parsecache.Shared()), buzz.WithPrelude(prelude))
 	sess.SetModuleDecls(SpellModulePath, SpellModuleSource)
 	sess.SetModuleDecls(result.ModulePath, result.Source)
 	sess.SetNativeModule("magus", vm.NewMap())

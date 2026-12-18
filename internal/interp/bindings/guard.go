@@ -11,7 +11,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/interp/bindings/ffi"
-	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
+	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/workspace"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
@@ -292,22 +292,22 @@ func registerEventRules(ctx context.Context, rules *retainedRules, obs buzz.Dire
 	for _, r := range []functionRule{
 		{member: "spawn", signature: "fun(req: SpawnRequest) > GuardVerdict", judges: "every agent spawn",
 			set: func(reg *workspace.WorkspaceRegistry, fn vm.Value) {
-				reg.SetSpawnRule(buzzRule(rules, fn, "spawn", bindgen.ObjectSpawnRequest))
+				reg.SetSpawnRule(buzzRule(rules, fn, "spawn", bridge.ObjectSpawnRequest))
 			},
 			stored: func(reg *workspace.WorkspaceRegistry) bool { return reg.SpawnRule() != nil }},
 		{member: "command", signature: "fun(req: CommandRequest) > GuardVerdict", judges: "every agent shell command",
 			set: func(reg *workspace.WorkspaceRegistry, fn vm.Value) {
-				reg.SetCommandRule(buzzRule(rules, fn, "command", bindgen.ObjectCommandRequest))
+				reg.SetCommandRule(buzzRule(rules, fn, "command", bridge.ObjectCommandRequest))
 			},
 			stored: func(reg *workspace.WorkspaceRegistry) bool { return reg.CommandRule() != nil }},
 		{member: "write", signature: "fun(req: WriteRequest) > GuardVerdict", judges: "every agent file write",
 			set: func(reg *workspace.WorkspaceRegistry, fn vm.Value) {
-				reg.SetWriteRule(buzzRule(rules, fn, "write", bindgen.ObjectWriteRequest))
+				reg.SetWriteRule(buzzRule(rules, fn, "write", bridge.ObjectWriteRequest))
 			},
 			stored: func(reg *workspace.WorkspaceRegistry) bool { return reg.WriteRule() != nil }},
 		{member: "stop", signature: "fun(req: StopRequest) > GuardVerdict", judges: "every agent stop",
 			set: func(reg *workspace.WorkspaceRegistry, fn vm.Value) {
-				reg.SetStopRule(buzzRule(rules, fn, "stop", bindgen.ObjectStopRequest))
+				reg.SetStopRule(buzzRule(rules, fn, "stop", bridge.ObjectStopRequest))
 			},
 			stored: func(reg *workspace.WorkspaceRegistry) bool { return reg.StopRule() != nil }},
 	} {
@@ -352,7 +352,7 @@ func registerStepRule(ctx context.Context, rules *retainedRules, obs buzz.Direct
 		if group != nil && reg != nil && rules.session != nil {
 			rules.keep(reg, args[1])
 			group.Set(kind, steps.Rule(buzzRule(rules, args[1], "step", func(req step.Request, _ ffi.EnumCases) vm.Value {
-				return bindgen.ObjectStepRequest(req)
+				return bridge.ObjectStepRequest(req)
 			})))
 		}
 		return vm.Null, nil

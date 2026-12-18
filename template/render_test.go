@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 )
 
@@ -14,10 +14,10 @@ type RenderSuite struct{ suite.Suite }
 
 func TestRender(t *testing.T) { suite.Run(t, new(RenderSuite)) }
 
-func goIndex() map[string]spells.LanguageEncodings {
-	return map[string]spells.LanguageEncodings{".go": {Spell: "golang", Language: "go", Encodings: []spells.Encoding{
+func goIndex() map[string]spell.LanguageEncodings {
+	return map[string]spell.LanguageEncodings{".go": {Spell: "golang", Language: "go", Encodings: []spell.Encoding{
 		{Name: "ident", Pattern: `[\p{L}_][\p{L}\p{Nd}_]*`, Reserved: []string{"type", "range"}},
-		{Name: "string", Open: `"`, Close: `"`, Control: `\x{hex2}`, Escapes: []spells.Escape{
+		{Name: "string", Open: `"`, Close: `"`, Control: `\x{hex2}`, Escapes: []spell.Escape{
 			{Text: `\`, To: `\\`}, {Text: `"`, To: `\"`}, {Text: "\n", To: `\n`},
 		}},
 	}}}
@@ -228,7 +228,7 @@ func (s *RenderSuite) TestAnInterpolationWithNoExpressionIsStillNamed() {
 }
 
 func (s *RenderSuite) TestAnUnknownEncodingNamesTheLanguageWhenTheSpellIsUnknown() {
-	index := map[string]spells.LanguageEncodings{".go": {Language: "go"}}
+	index := map[string]spell.LanguageEncodings{".go": {Language: "go"}}
 	_, ps := Render(tmpl([]string{"", ""}, interpolation("x", "", "path", "a")), "a.go", index)
 	s.Equal(Problems{{Code: types.EmitUnknownEncoding, Line: 2, Column: 1,
 		Message: "the spell declaring go declares no path encoding for .go (a.go); block, raw exist. add it to the spell's mgs_getLanguage, or encode in Buzz and name raw"}}, ps)

@@ -74,9 +74,8 @@ func enumName(e buzzgen.Enum, rt reflect.Type) string {
 	return e.Name
 }
 
-func (e *decodeEmitter) noteEnum(t reflect.Type, en boundaryEnum) {
+func (e *decodeEmitter) noteEnum(en boundaryEnum) {
 	e.enums[en.Name] = en
-	e.enumTypes[e.qualify(t)] = en
 }
 
 func newBoundaryEnum(e buzzgen.Enum, rt reflect.Type, ref buzzgen.TypeRef) boundaryEnum {
