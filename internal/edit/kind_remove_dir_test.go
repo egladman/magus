@@ -25,14 +25,10 @@ func (s *RemoveDirSuite) plan(root string, changes ...types.SpliceChange) (*Plan
 	return p, append(x.Refused, p.Refused()...)
 }
 
-func move(from, to string) types.SpliceChange {
-	return types.SpliceChange{Kind: types.ChangeMove, Path: from, To: to}
-}
-
 func (s *RemoveDirSuite) TestRemovingADirectoryThePlanEmptiesRemovesIt() {
 	root := writeFiles(s.T(), map[string]string{"dir/a.go": "x\n"})
 
-	p, refused := s.plan(root, move("dir/a.go", "new/a.go"), remove("dir"))
+	p, refused := s.plan(root, types.SpliceChange{Kind: types.ChangeMove, Path: "dir/a.go", To: "new/a.go"}, remove("dir"))
 	s.Require().Empty(refused)
 	s.Equal([]string{"dir"}, p.RemovesDirs())
 	s.Require().NoError(p.Apply())
@@ -59,11 +55,8 @@ func (s *RemoveDirSuite) TestANonEmptyDirectoryIsRefusedWithItsCode() {
 
 	p, refused := s.plan(root, remove("dir/a.go"), remove("dir"))
 
-	s.Require().Len(refused, 1)
-	s.Equal("dir", refused[0].Path)
-	s.Equal(string(types.EditDirNotEmpty), refused[0].Code)
-	s.Contains(refused[0].Reason, "dir/b.go")
-	s.NotContains(refused[0].Reason, "dir/a.go")
+	s.Equal([]types.Refusal{{Path: "dir", Code: string(types.EditDirNotEmpty),
+		Reason: "holds dir/b.go once the plan is applied; " + notEmptyFix}}, refused)
 	s.ErrorIs(p.Apply(), ErrRefused)
 	s.FileExists(filepath.Join(root, "dir", "a.go"))
 }
@@ -117,7 +110,7 @@ func (s *RemoveDirSuite) TestACreationUnderTheDirectoryKeepsItNonEmpty() {
 
 func (s *RemoveDirSuite) TestAnEntryAddedAfterThePlanRefusesApplyAndWritesNothing() {
 	root := writeFiles(s.T(), map[string]string{"dir/a.go": "x\n"})
-	p, refused := s.plan(root, move("dir/a.go", "new/a.go"), remove("dir"))
+	p, refused := s.plan(root, types.SpliceChange{Kind: types.ChangeMove, Path: "dir/a.go", To: "new/a.go"}, remove("dir"))
 	s.Require().Empty(refused)
 
 	s.Require().NoError(os.WriteFile(filepath.Join(root, "dir", "late.go"), []byte("y\n"), 0o644))
@@ -135,10 +128,7 @@ func (s *RemoveDirSuite) TestAnAbsentPathIsRefusedWithItsCode() {
 
 	_, refused := s.plan(root, remove("gone"))
 
-	s.Require().Len(refused, 1)
-	s.Equal("gone", refused[0].Path)
-	s.Equal(string(types.EditPathMissing), refused[0].Code)
-	s.Contains(refused[0].Reason, "allow_missing")
+	s.Equal([]types.Refusal{{Path: "gone", Code: string(types.EditPathMissing), Reason: missingFix}}, refused)
 }
 
 func (s *RemoveDirSuite) TestAllowMissingHoldsAnAbsentDirectoryAsAlready() {

@@ -195,9 +195,12 @@ func (s *SpliceModuleSuite) TestANonEmptyDirectoryIsRefusedWithACatchableCode() 
 	s.Contains(p.Refused[0].Reason, "dir/c.go")
 
 	r := s.apply(s.inRoot(), p)
-	s.Require().False(r.IsOk())
-	s.Equal(string(types.EditDirNotEmpty), r.Error.Code)
-	s.Equal(types.CodeURL(types.EditDirNotEmpty), r.Error.URL)
+	s.Equal(types.Diagnostic{
+		Code:    string(types.EditDirNotEmpty),
+		Message: "dir: holds dir/c.go",
+		URL:     types.CodeURL(types.EditDirNotEmpty),
+		Hint:    "fix each refusal, then plan again: nothing was written",
+	}, s.failure(r, "dir: holds dir/c.go"))
 	s.FileExists(filepath.Join(s.root, "dir", "b.go"))
 }
 
