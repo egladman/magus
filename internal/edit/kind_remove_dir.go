@@ -181,7 +181,7 @@ func (p *Plan) RemovesDirs() []string {
 	if len(p.refused) > 0 {
 		return nil
 	}
-	out := make([]string, 0, len(p.dirs))
+	var out []string
 	for _, d := range p.dirs {
 		out = append(out, d.path)
 	}
