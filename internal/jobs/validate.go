@@ -242,9 +242,91 @@ func derivedCheckPostconditions(ctx context.Context, root string, row job.Job, w
 	written := slices.DeleteFunc(writtenFiles(root, row), func(f string) bool { return slices.Contains(row.Paths.Soft, f) })
 	slices.Sort(written)
 	grade := gradeWith(grader, root, row)
-	lint, notes := lintOverWritten(ctx, root, row, ws, written, grade)
-	tests, testNotes := testPostconditions(root, row, ws, written, lint, grade)
-	return append(lint, tests...), append(notes, testNotes...)
+	absent := declaredAbsent(row)
+	kept := slices.DeleteFunc(slices.Clone(written), func(f string) bool { return absent.id(f) != "" })
+	lint, notes := lintOverWritten(ctx, root, row, ws, kept, grade)
+	// A project whose written files are all declared absent has nothing to lint, and no
+	// args would lint the whole project.
+	lint = slices.DeleteFunc(lint, func(p types.Postcondition) bool {
+		return p.Check.Target == lintTarget && len(p.Check.Args) == 0 && len(filesIn(p.Check.Project, written)) > 0
+	})
+	tested, goneNotes := absent.withoutGonePackages(root, ws, written)
+	tests, testNotes := testPostconditions(root, row, ws, tested, lint, grade)
+	return append(lint, tests...), slices.Concat(notes, goneNotes, testNotes)
+}
+
+// absentDeclarations is the globs of a row's own paths postconditions that expect absent,
+// by postcondition id.
+type absentDeclarations map[string][]string
+
+func declaredAbsent(row job.Job) absentDeclarations {
+	out := absentDeclarations{}
+	for _, g := range row.EffectivePostconditions() {
+		if g.Kind == job.PostconditionKindPaths && g.Expect == job.ExpectAbsent {
+			out[g.ID] = g.Paths
+		}
+	}
+	return out
+}
+
+// id is the postcondition declaring file absent, or "".
+func (a absentDeclarations) id(file string) string {
+	for _, id := range slices.Sorted(maps.Keys(a)) {
+		if slices.ContainsFunc(a[id], func(p string) bool { return job.Covers(p, file) }) {
+			return id
+		}
+	}
+	return ""
+}
+
+// withoutGonePackages drops each written file whose directory holds only files declared
+// absent. No test over a deleted package can pass, so each drop gets a note.
+func (a absentDeclarations) withoutGonePackages(root string, ws Workspace, written []string) ([]string, []string) {
+	gone := map[string]string{}
+	for _, f := range written {
+		dir := path.Dir(f)
+		if _, seen := gone[dir]; seen {
+			continue
+		}
+		gone[dir] = a.goneIn(root, dir)
+	}
+	var dropped []string
+	kept := slices.DeleteFunc(slices.Clone(written), func(f string) bool {
+		if gone[path.Dir(f)] == "" {
+			return false
+		}
+		dropped = append(dropped, f)
+		return true
+	})
+	var notes []string
+	for _, scope := range wholeWins(NarrowTestScope(ws.Projects, dropped, root)) {
+		for _, operand := range scope.Operands {
+			dir := path.Join(scope.Project, operand)
+			notes = append(notes, fmt.Sprintf("no test postcondition for %s %s: postcondition %q declares every file it holds absent", scope.Project, operand, gone[dir]))
+		}
+	}
+	return kept, notes
+}
+
+// goneIn is the id of a postcondition declaring absent every file the checkout holds in
+// dir, or "".
+func (a absentDeclarations) goneIn(root, dir string) string {
+	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(dir)))
+	if err != nil {
+		return ""
+	}
+	first := ""
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		id := a.id(path.Join(dir, e.Name()))
+		if id == "" {
+			return ""
+		}
+		first = cmp.Or(first, id)
+	}
+	return first
 }
 
 // testPostconditions runs each written file's test op, scoped by its testScope
