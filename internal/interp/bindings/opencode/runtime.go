@@ -130,7 +130,7 @@ func module(invoke invoker) buzz.Module {
 
 // newSession is the session plugin.buzz runs in; the caller owns Close.
 func newSession(ctx context.Context, invoke invoker) (*buzz.Session, error) {
-	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithoutFFI())
+	sess := buzz.NewSession(ctx, buzz.WithoutFileImports())
 	if err := sess.Provide(buzz.ModuleEnv{Ctx: ctx}, module(invoke)); err != nil {
 		_ = sess.Close()
 		return nil, err

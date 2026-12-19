@@ -139,8 +139,8 @@ type Session struct {
 	searchPaths []string
 	// fileImportsDisabled prevents unresolved imports from searching the filesystem.
 	fileImportsDisabled bool
-	// ffiDisabled makes zdef unavailable to this session.
-	ffiDisabled bool
+	// ffi makes zdef available to this session; see WithFFI.
+	ffi bool
 	// includeDirs is an additional ordered list of plain directories searched
 	// after searchPaths, for the `-L` CLI flag and BUZZ_INCLUDE_PATH. NewSession
 	// populates it from BUZZ_INCLUDE_PATH; the host may override via SetIncludeDirs.
@@ -845,9 +845,10 @@ func WithoutFileImports() Option {
 	return func(s *Session) { s.fileImportsDisabled = true }
 }
 
-// WithoutFFI disables the zdef native-function loader.
-func WithoutFFI() Option {
-	return func(s *Session) { s.ffiDisabled = true }
+// WithFFI enables zdef, which calls arbitrary C outside every host check.
+// Without it zdef fails with FFIDisabled, in child and import sessions too.
+func WithFFI() Option {
+	return func(s *Session) { s.ffi = true }
 }
 
 // WithREPL marks this session as an interactive REPL, suppressing the BZZ3001
@@ -918,7 +919,7 @@ func NewSession(ctx context.Context, opts ...Option) *Session {
 	for _, opt := range opts {
 		opt(s)
 	}
-	if s.ffiDisabled {
+	if !s.ffi {
 		s.disableFFI()
 	}
 	return s
@@ -926,7 +927,7 @@ func NewSession(ctx context.Context, opts ...Option) *Session {
 
 func (s *Session) disableFFI() {
 	s.SetGlobal("zdef", vmpackage.DirectValue("zdef", func(context.Context, []vmpackage.Value) (vmpackage.Value, error) {
-		return vmpackage.Null, bzz.Errorf(FFIDisabled, "zdef is disabled in this session; remove the zdef call or run the script through the Buzz CLI")
+		return vmpackage.Null, bzz.Errorf(FFIDisabled, "zdef is disabled in this session; in a magus workspace set buzz_ffi: true in magus.yaml, or run the script through the Buzz CLI")
 	}))
 }
 
@@ -951,8 +952,8 @@ func (s *Session) NewChild() *Session {
 	c.scanner = s.scanner
 	c.interceptor = s.interceptor
 	c.fileImportsDisabled = s.fileImportsDisabled
-	c.ffiDisabled = s.ffiDisabled
-	if c.ffiDisabled {
+	c.ffi = s.ffi
+	if !c.ffi {
 		c.disableFFI()
 	}
 	c.precompiling = s.precompiling
@@ -3327,8 +3328,8 @@ func (s *Session) loadIsolated(ctx context.Context, src, dir string) (*cachedImp
 	sub.importFile = s.importFile
 	sub.rejectedImports = s.rejectedImports
 	sub.fileImportsDisabled = s.fileImportsDisabled
-	sub.ffiDisabled = s.ffiDisabled
-	if sub.ffiDisabled {
+	sub.ffi = s.ffi
+	if !sub.ffi {
 		sub.disableFFI()
 	}
 	sub.sourceReader = s.sourceReader

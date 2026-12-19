@@ -873,13 +873,56 @@ func TestWithoutFileImports(t *testing.T) {
 	assert.ErrorContains(t, err, "file imports are unavailable")
 }
 
-func TestWithoutFFI(t *testing.T) {
-	ctx := context.Background()
-	sess := NewSession(ctx, WithEmbedded(), WithoutFFI())
+type sessionFFISuite struct{ suite.Suite }
+
+func TestSessionFFISuite(t *testing.T) { suite.Run(t, new(sessionFFISuite)) }
+
+// sqrtLib is a system library exporting sqrt, as zdef names it on this platform.
+func (s *sessionFFISuite) sqrtLib() string {
+	if vm.GetFFIProvider() == nil {
+		s.T().Skip("FFI unsupported in this build")
+	}
+	switch runtime.GOOS {
+	case "darwin":
+		return "/usr/lib/libSystem.B.dylib"
+	case "linux":
+		return "libm"
+	}
+	s.T().Skipf("no sqrt library known on %s", runtime.GOOS)
+	return ""
+}
+
+func (s *sessionFFISuite) TestDefaultSessionRefusesZdef() {
+	ctx := s.T().Context()
+	sess := NewSession(ctx, WithEmbedded())
 	defer func() { _ = sess.Close() }()
-	_, err := sess.CallValue(ctx, sess.GetGlobal("zdef"), nil)
-	require.ErrorIs(t, err, FFIDisabled)
-	assert.ErrorContains(t, err, "run the script through the Buzz CLI")
+	err := sess.Exec(ctx, `final lib = zdef("libm", "double sqrt(double x);");`)
+	s.Require().ErrorIs(err, FFIDisabled)
+	s.ErrorContains(err, "buzz_ffi")
+	s.ErrorContains(err, "Buzz CLI")
+}
+
+func (s *sessionFFISuite) TestChildOfDefaultSessionRefusesZdef() {
+	ctx := s.T().Context()
+	sess := NewSession(ctx, WithEmbedded())
+	defer func() { _ = sess.Close() }()
+	child := sess.NewChild()
+	defer func() { _ = child.Close() }()
+	_, err := child.CallValue(ctx, child.GetGlobal("zdef"), nil)
+	s.ErrorIs(err, FFIDisabled)
+}
+
+func (s *sessionFFISuite) TestWithFFIResolvesSymbol() {
+	lib := s.sqrtLib()
+	ctx := s.T().Context()
+	sess := NewSession(ctx, WithEmbedded(), WithFFI())
+	defer func() { _ = sess.Close() }()
+	s.Require().NoError(sess.Exec(ctx, fmt.Sprintf(`final lib = zdef(%q, "double sqrt(double x);");
+final root = lib.sqrt(9.0);
+`, lib)))
+	root := sess.GetGlobal("root")
+	s.Require().True(root.IsFloat(), "sqrt returns a double, got %s", root)
+	s.InDelta(3.0, root.AsFloat(), 1e-9)
 }
 
 // The filter sees the entry alone: a module keeps what the entry's kept code

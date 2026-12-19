@@ -77,6 +77,8 @@ type ScriptRunner struct {
 	Adopted func(ctx context.Context) bool
 	// Sandbox is whether the workspace's sandbox policy must be in force before the first line runs.
 	Sandbox bool
+	// FFI is whether the workspace declares buzz_ffi, which enables zdef in the script.
+	FFI bool
 	// Quiet drops the warnings a run would print.
 	Quiet bool
 	Host  ScriptHost
@@ -241,7 +243,7 @@ func scriptWriters(ctx context.Context) (prose, records io.Writer) {
 }
 
 func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src coverage.BuzzScript, scriptOut io.Writer, cov *buzz.LineCoverage, calls *ReplayLog) error {
-	sess, err := newScriptSession(ctx, o, src.Name, calls)
+	sess, err := newScriptSession(ctx, o, src.Name, calls, r.FFI)
 	if err != nil {
 		return fmt.Errorf("%s: %w", src.Name, err)
 	}
@@ -271,12 +273,15 @@ func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src cove
 
 // newScriptSession opens a strict session, upstream Buzz parity. --embedded
 // opts into the magusfile engine's relaxations, so a magus module can run here.
-func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *ReplayLog) (*buzz.Session, error) {
+func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *ReplayLog, ffi bool) (*buzz.Session, error) {
 	prelude, err := std.PreludeOption()
 	if err != nil {
 		return nil, err
 	}
 	opts := []buzz.Option{prelude}
+	if ffi {
+		opts = append(opts, buzz.WithFFI())
+	}
 	if calls != nil {
 		opts = append(opts, buzz.WithCallInterceptor(calls.Interceptor))
 		if calls.Imports != nil {

@@ -196,6 +196,35 @@ func runnerOver(o *opens) *ScriptRunner {
 	return &ScriptRunner{Open: o.open, Adopted: func(context.Context) bool { return false }}
 }
 
+type ScriptFFIDeclaredSuite struct{ suite.Suite }
+
+func TestScriptFFIDeclaredSuite(t *testing.T) { suite.Run(t, new(ScriptFFIDeclaredSuite)) }
+
+func (s *ScriptFFIDeclaredSuite) run(ffi bool) error {
+	r := runnerOver(&opens{})
+	r.FFI = ffi
+	r.Quiet = true
+	r.Host = ScriptHost{
+		RegisterModules:        func(context.Context, *buzz.Session, io.Writer) {},
+		RegisterSpellDecls:     func(*buzz.Session) {},
+		RegisterMagusNamespace: func(context.Context, *buzz.Session) {},
+		DeclareMagusTypes:      func(*buzz.Session) error { return nil },
+		RegisterSpellImports:   func(*buzz.Session) {},
+	}
+	const code = `final lib = zdef("libm", "double sqrt(double x);");`
+	return r.RunSource(s.T().Context(), s.T().TempDir(), ScriptOptions{Inline: true}, "-e", code, nil)
+}
+
+func (s *ScriptFFIDeclaredSuite) TestUndeclaredRefusesZdefNamingTheKey() {
+	err := s.run(false)
+	s.Require().ErrorIs(err, buzz.FFIDisabled)
+	s.ErrorContains(err, "buzz_ffi")
+}
+
+func (s *ScriptFFIDeclaredSuite) TestDeclaredGetsPastTheRefusal() {
+	s.NotErrorIs(s.run(true), buzz.FFIDisabled)
+}
+
 func TestScriptRunner_ContextRefusesAFailedLoadUnderTheSandbox(t *testing.T) {
 	o := &opens{err: errors.New("magusfile.buzz:1: broken on purpose")}
 	r := runnerOver(o)
