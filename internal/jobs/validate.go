@@ -105,6 +105,7 @@ func validateMerge(ctx context.Context, store *Store, rows []job.Job, id string,
 		addedDenies := job.Job{ID: id, Paths: job.Paths{Deny: slices.DeleteFunc(slices.Clone(merged.Paths.Deny), func(p string) bool { return slices.Contains(prev.Paths.Deny, p) })}}
 		ps = append(ps, onRow(ungradableClaimProblems(ctx, store, addedDenies), addedDenies, merged)...)
 		ps = append(ps, onRow(unorderedFileShareProblems(ctx, store, claimingRows(rows), claiming(addedRow)), addedRow, merged)...)
+		ps = append(ps, removeOverlapProblems(rows, merged, prev.Paths.Remove)...)
 		// Judged on what the update changes, so a check the row already held never blocks an
 		// unrelated update: a new check or postcondition is graded against every write path, an old
 		// one only against the paths this update adds.
@@ -136,6 +137,7 @@ func validateMerge(ctx context.Context, store *Store, rows []job.Job, id string,
 		ps = append(ps, wholeFileConfigClaimProblems(ctx, store, merged)...)
 		ps = append(ps, sharedCheckoutProblems(store, rows, merged)...)
 		ps = append(ps, unorderedFileShareProblems(ctx, store, claimingRows(rows), claiming(merged))...)
+		ps = append(ps, removeOverlapProblems(rows, merged, nil)...)
 		ps = append(ps, narrowedTestProblems(store, merged)...)
 		ps = append(ps, deniedCheckProblems(graded, store, merged)...)
 		v.WriteProof = store.WriteProof(rows, merged)
@@ -197,7 +199,7 @@ const cheapRefusalSkip = "the symbol, claim, test, check and workspace checks an
 // only adds hard paths, so a refusal here stands, and a pass is judged again in full.
 func contendedFork(ctx context.Context, store *Store, rows []job.Job, id string, merged job.Job, limits config.Jobs) (types.JobValidation, bool) {
 	contended := slices.Concat(forkLimitProblems(rows, id, merged.Parent, limits), sharedCheckoutProblems(store, rows, merged),
-		unorderedFileShareProblems(ctx, store, claimingRows(rows), claiming(merged)))
+		unorderedFileShareProblems(ctx, store, claimingRows(rows), claiming(merged)), removeOverlapProblems(rows, merged, nil))
 	if kept, _ := permitBut(contended, merged.Deviations); len(kept) == 0 {
 		return types.JobValidation{}, false
 	}
@@ -261,12 +263,74 @@ type absentDeclarations map[string][]string
 
 func declaredAbsent(row job.Job) absentDeclarations {
 	out := absentDeclarations{}
-	for _, g := range row.EffectivePostconditions() {
+	for _, g := range slices.Concat(row.EffectivePostconditions(), removedPostconditions(row)) {
 		if g.Kind == job.PostconditionKindPaths && g.Expect == job.ExpectAbsent {
 			out[g.ID] = g.Paths
 		}
 	}
 	return out
+}
+
+// removedPostconditions is the absent paths postcondition each paths.remove entry of row
+// derives, named for its entry. Reap grades the removal by it.
+func removedPostconditions(row job.Job) []job.Postcondition {
+	out := make([]job.Postcondition, 0, len(row.Paths.Remove))
+	for _, entry := range row.Paths.Remove {
+		out = append(out, job.Postcondition{ID: "removed-" + planSlug(entry), Kind: job.PostconditionKindPaths,
+			Expect: job.ExpectAbsent, Paths: []string{entry}, Derived: true})
+	}
+	return out
+}
+
+// withRemovedPostconditions is merge, then each removed postcondition whose id the row
+// does not already carry.
+func withRemovedPostconditions(merge func(*job.Job)) func(*job.Job) {
+	return func(u *job.Job) {
+		merge(u)
+		for _, g := range removedPostconditions(*u) {
+			if !slices.ContainsFunc(u.Postconditions, func(have job.Postcondition) bool { return have.ID == g.ID }) {
+				u.Postconditions = append(u.Postconditions, g)
+			}
+		}
+	}
+}
+
+// removeOverlapProblems is each paths.remove entry of row not in held that meets a path
+// another live, unordered job holds, as WritePathFileShared. A removal ends every other
+// hold on its path. A holder blocked on depends_on owns nothing yet.
+func removeOverlapProblems(rows []job.Job, row job.Job, held []string) types.JobProblems {
+	if len(row.Paths.Remove) == 0 {
+		return nil
+	}
+	combined := append(slices.DeleteFunc(slices.Clone(rows), func(r job.Job) bool { return r.ID == row.ID }), row)
+	var ps types.JobProblems
+	for i, entry := range row.Paths.Remove {
+		if slices.Contains(held, entry) {
+			continue
+		}
+		for _, holder := range rows {
+			if holder.ID == row.ID || !Editing(holder) {
+				continue
+			}
+			if _, blocked := job.BlockedOn(rows, holder); blocked || orderedPair(combined, row.ID, holder.ID) {
+				continue
+			}
+			hard := holder.HardPaths()
+			k := slices.IndexFunc(hard, func(theirs string) bool { return job.PathsIntersect(entry, theirs) })
+			if k < 0 {
+				continue
+			}
+			ps = append(ps, types.JobProblem{
+				Code: types.WritePathFileShared, Field: fmt.Sprintf("paths.remove[%d]", i),
+				Message: fmt.Sprintf("%s removes %q, and live job %s (%s) holds %q, which meets it: removing a path ends every other writer's hold on it",
+					row.ID, entry, holder.ID, holder.State, hard[k]),
+				Hint: fmt.Sprintf("fork %s with `--depends-on %s` to remove it once the holder lands, or have %s release %q",
+					row.ID, holder.ID, holder.ID, hard[k]),
+			})
+			break
+		}
+	}
+	return ps
 }
 
 // id is the postcondition declaring file absent, or "".
@@ -888,6 +952,7 @@ func validateFork(ctx context.Context, store *Store, rows []job.Job, id string, 
 	} else {
 		merge, notices = resolved, noted
 	}
+	merge = withRemovedPostconditions(merge)
 	v := validateMerge(ctx, store, rows, id, merge, limits, read)
 	v.Problems = append(ps, v.Problems...)
 	return v, merge, notices
@@ -1139,7 +1204,7 @@ func ownedDeviationProblems(owned types.JobProblems, deviations []job.Deviation)
 func rowDeclaration(row job.Job) job.Declaration {
 	rec := job.Declaration{
 		ID: row.ID, Parent: row.Parent, Agent: row.Agent.Clone(), Checkpoint: row.Checkpoint,
-		Paths: job.Paths{Write: row.Paths.Write, Read: row.Paths.Read, Deny: row.Paths.Deny}, DependsOn: row.DependsOn,
+		Paths: job.Paths{Write: row.Paths.Write, Read: row.Paths.Read, Deny: row.Paths.Deny, Remove: row.Paths.Remove}, DependsOn: row.DependsOn,
 		Breaks: row.Breaks, Postconditions: row.Postconditions, State: row.State, ReadOnly: row.ReadOnly,
 		MaxAttempts: row.MaxAttempts, MaxClaims: row.MaxClaims, Deviations: row.Deviations,
 		Delivery: row.Delivery, ParentHead: row.ParentHead,
@@ -1318,7 +1383,7 @@ func ungradedProblems(row job.Job) types.JobProblems {
 // JobUngraded. An empty write set scopes nothing, so its holder could write anywhere,
 // and `job reap` refuses its empty result: it can only end no_return.
 func unscopedProblems(row job.Job) types.JobProblems {
-	if row.ReadOnly || len(row.Paths.Write) > 0 {
+	if row.ReadOnly || len(row.Paths.Write) > 0 || len(row.Paths.Remove) > 0 {
 		return nil
 	}
 	return types.JobProblems{{

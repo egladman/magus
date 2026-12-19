@@ -20,7 +20,8 @@ type Boundary struct {
 	from     job.LeaseSource
 	root     string   // the checkout, resolved
 	writable []string // granted write whatever the row says, resolved
-	granted  []string // the row's write paths, resolved
+	granted  []string // the row's write and remove paths, resolved
+	row      job.Job  // read by HeldForRemoval
 }
 
 // LeaseBoundary derives the write boundary row declares over the checkout at root. It
@@ -31,19 +32,35 @@ func LeaseBoundary(row job.Job, from job.LeaseSource, root string, writable ...s
 	if !narrows(row) {
 		return Boundary{}, false
 	}
-	b := Boundary{id: row.ID, from: from, root: filesystem.ResolveRulePath(root)}
+	b := Boundary{id: row.ID, from: from, root: filesystem.ResolveRulePath(root), row: row}
 	for _, w := range writable {
 		if w != "" {
 			b.writable = append(b.writable, filesystem.ResolveRulePath(w))
 		}
 	}
 	if !row.ReadOnly {
-		b.granted = grantedPaths(root, row.Paths.Write, row.Paths.Deny)
+		// The kernel cannot tell a removal from an edit, so a remove entry is granted
+		// write; HeldForRemoval is how a writer refuses the edit.
+		b.granted = grantedPaths(root, slices.Concat(row.Paths.Write, row.Paths.Remove), row.Paths.Deny)
 	}
 	return b, true
 }
 
 func (b Boundary) Lease() (string, job.LeaseSource) { return b.id, b.from }
+
+// HeldForRemoval is the row's Remove entry covering the absolute path abs, if one does.
+// Its holder may remove what is there or move it out, and edits nothing there.
+func (b Boundary) HeldForRemoval(abs string) (string, bool) {
+	abs = filesystem.ResolveRulePath(abs)
+	if !filesystem.Under(abs, b.root) || abs == b.root {
+		return "", false
+	}
+	rel, err := filepath.Rel(b.root, abs)
+	if err != nil {
+		return "", false
+	}
+	return b.row.HeldForRemoval(filepath.ToSlash(rel))
+}
 
 // Granted reports how many write grants the row's write paths resolved to.
 func (b Boundary) Granted() int { return len(b.granted) }
@@ -86,7 +103,7 @@ func narrows(row job.Job) bool {
 	case row.ReadOnly:
 		return true
 	}
-	return row.Parent != "" && len(row.Paths.Write) > 0
+	return row.Parent != "" && len(row.Paths.Write)+len(row.Paths.Remove) > 0
 }
 
 // grantedPaths resolves write globs against root into paths to grant. A glob that

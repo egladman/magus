@@ -356,6 +356,10 @@ type Paths struct {
 	// Soft are the Write entries that overlap nothing until the diff
 	// touches them. The store then drops them from Soft.
 	Soft []string `json:"soft,omitempty" yaml:"soft,omitempty" schema:"writepath"`
+	// Remove are the files and directories, project roots and magusfiles included, the
+	// job deletes whole. Each is held against every other writer, as a write path is.
+	// Its holder may remove or move out what is under it, never edit it there.
+	Remove []string `json:"remove,omitempty" yaml:"remove,omitempty" schema:"writepath"`
 }
 
 // Job is one lease in an orchestrating agent's ledger: what the agent declared about a
@@ -864,13 +868,24 @@ func validIntegratedBranch(b string) bool {
 		!strings.ContainsFunc(b, func(r rune) bool { return r <= ' ' || r == 0x7f || strings.ContainsRune(`~^:?*[\`, r) })
 }
 
-// HardPaths is WritePaths without the soft entries: the paths the job owns against
-// other jobs.
+// HardPaths is WritePaths without the soft entries, then the Remove entries: the paths
+// the job owns against other jobs.
 func (j Job) HardPaths() []string {
-	if len(j.Paths.Soft) == 0 {
+	if len(j.Paths.Soft) == 0 && len(j.Paths.Remove) == 0 {
 		return j.Paths.Write
 	}
-	return slices.DeleteFunc(slices.Clone(j.Paths.Write), func(p string) bool { return slices.Contains(j.Paths.Soft, p) })
+	hard := slices.DeleteFunc(slices.Clone(j.Paths.Write), func(p string) bool { return slices.Contains(j.Paths.Soft, p) })
+	return append(hard, j.Paths.Remove...)
+}
+
+// HeldForRemoval is the Remove entry covering the workspace-relative path rel, if one
+// does. An edit there is refused: its holder may only remove or move out what it holds.
+func (j Job) HeldForRemoval(rel string) (string, bool) {
+	i := slices.IndexFunc(j.Paths.Remove, func(entry string) bool { return Covers(entry, rel) })
+	if i < 0 {
+		return "", false
+	}
+	return j.Paths.Remove[i], true
 }
 
 // features are the Requires entries this build implements, sorted. A job requiring
@@ -923,6 +938,7 @@ func (j Job) Clone() Job {
 	c.Paths.Deny = slices.Clone(j.Paths.Deny)
 	c.Paths.Soft = slices.Clone(j.Paths.Soft)
 	c.Paths.Read = slices.Clone(j.Paths.Read)
+	c.Paths.Remove = slices.Clone(j.Paths.Remove)
 	c.DependsOn = slices.Clone(j.DependsOn)
 	c.Integrates = slices.Clone(j.Integrates)
 	c.Breaks = slices.Clone(j.Breaks)

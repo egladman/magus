@@ -162,7 +162,7 @@ func TestLeaseCoversWrite(t *testing.T) {
 	row := jobtypes.Job{
 		ID:    "unit-a",
 		State: jobtypes.StateRunning,
-		Paths: jobtypes.Paths{Write: []string{"libs/ui", "app/api"}},
+		Paths: jobtypes.Paths{Write: []string{"libs/ui", "app/api"}, Remove: []string{"libs/old"}},
 	}
 	_, err := store.Update(t.Context(), row.ID, func(cur *jobtypes.Job) { *cur = row })
 	require.NoError(t, err)
@@ -174,6 +174,7 @@ func TestLeaseCoversWrite(t *testing.T) {
 		want  bool
 	}{
 		{name: "inside a declared path", lease: "unit-a", write: filepath.Join(root, "libs/ui/button.ts"), want: true},
+		{name: "inside a path held for removal", lease: "unit-a", write: filepath.Join(root, "libs/old/gone.ts"), want: true},
 		{name: "outside every declared path", lease: "unit-a", write: filepath.Join(root, "libs/core/parse.go")},
 		{name: "no lease acting", write: filepath.Join(root, "libs/ui/button.ts")},
 		{name: "a lease the store does not hold", lease: "unit-b", write: filepath.Join(root, "libs/ui/button.ts")},

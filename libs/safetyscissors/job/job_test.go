@@ -169,6 +169,17 @@ func (s *jobSuite) TestPathsIntersectByPrefixAndClaim() {
 	s.False(PathsIntersect("", "run.go"), "an entry naming nothing claims nothing")
 }
 
+func (s *jobSuite) TestARemoveEntryIsHeldAgainstOtherJobsAndForRemoval() {
+	row := Job{Paths: Paths{Write: []string{"a.go", "b.go"}, Soft: []string{"b.go"}, Remove: []string{"libs/old"}}}
+
+	s.Equal([]string{"a.go", "libs/old"}, row.HardPaths())
+	entry, held := row.HeldForRemoval("libs/old/magusfile.buzz")
+	s.True(held)
+	s.Equal("libs/old", entry)
+	_, held = row.HeldForRemoval("a.go")
+	s.False(held, "a write path is edited, not held for removal")
+}
+
 func (s *jobSuite) TestPathWithinOnlyNarrows() {
 	s.True(PathWithin("internal/job/store.go", "internal/job"))
 	s.True(PathWithin("internal/job/*_test.go", "internal/**/*.go"))
