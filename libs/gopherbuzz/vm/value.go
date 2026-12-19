@@ -208,7 +208,7 @@ func (v Value) sizedString() string {
 // strObj backs Buzz strings. V is the immutable content.
 //
 // heapIdx is used only by the NaN-box build (internedStringValue): it caches this
-// interned string's global-heap index (stored as index+1, 0 = unset) so that
+// interned string's heap ref (stored as ref+1, 0 = unset) so that
 // every Value for the same content shares one heap entry instead of appending a
 // fresh one on each StringValue call. The safe/unsafe builds store the *strObj
 // pointer in the Value directly and never read it.

@@ -117,7 +117,7 @@ func (o *Owner) Claim(vals ...Value) {
 // by this deeper walk, which looks through the owner's own slots; Session.Close
 // passes its globals and native modules. Slots another owner holds still bound
 // it. A second pass would take what a reused slot now holds, so Session releases once. Any Value into a released slot is dangling:
-// the slot reads as nil until an allocation reuses it.
+// reading it panics, even once another object reuses the slot.
 func (o *Owner) Release(roots ...Value) {
 	if o != nil {
 		heapRelease(o, roots)
