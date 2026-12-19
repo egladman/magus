@@ -640,6 +640,12 @@ export fun mergeLayers(dir: str, s: stack\BranchStack, into: str, settle: fun (d
                     reason = conflictReason(l.branch, into: into, found: annotated.value!);
                     stopped = l.branch;
                 } else {
+                    final remaining = rc\unstaged(dir);
+                    if (remaining.error -> err) { return result\Result::<stack\BranchStack>{ error = err }; }
+                    if (remaining.value!.len() > 0) {
+                        final staged = stageDeclared(dir, changed: remaining.value!, doing: "merging");
+                        if (staged.error -> err) { return result\Result::<stack\BranchStack>{ error = err }; }
+                    }
                     final sealed = sealMerge(dir, settled: settled);
                     if (sealed.error -> err) { return result\Result::<stack\BranchStack>{ error = err }; }
                     merged.append(l.branch);
@@ -1345,7 +1351,18 @@ test "a merge orders by ancestry, lets the driver settle generated output, and s
     var outcome = plan;
     final tree = testTree().value!;
     final ran = withTree(root, rev: "main", dir: tree, remove: dropTestTree, body: fun (dir: str) > result\Result::<bool> {
-        final layered = mergeLayers(dir, s: plan, into: "integration", settle: settleWithMagus);
+        final layered = mergeLayers(dir, s: plan, into: "integration", settle: fun (d: str, branch: str) > result\Result::<[str]> {
+            final left = rc\unstaged(d);
+            if (left.error -> err) { return result\Result::<[str]>{ error = err }; }
+            if (left.value!.len() > 0) {
+                return result\fail::<[str]>("previous merge left unstaged files");
+            }
+            final settled = settleWithMagus(d, branch: branch);
+            if (settled.error != null) { return settled; }
+            final generated = fixtureGenerators(d);
+            if (generated.error -> err) { return result\Result::<[str]>{ error = err }; }
+            return settled;
+        });
         if (layered.error -> err) { return result\Result::<bool>{ error = err }; }
         outcome = layered.value!;
         return result\ok::<bool>(true);
