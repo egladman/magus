@@ -57,10 +57,10 @@ Status words in a slot, metadata in a column, rows ending in their last word:
 ```text
 FAIL  3 failed · 0 ok · 6.4s
   FAIL  internal/sandbox
-  ▸ ╰ test                       4.1s
+  ▸ ╰── test                     4.1s
   FAIL  std
-    ├ lint                       2.3s
-    ╰ test                       1.1s
+    ├── lint                     2.3s
+    ╰── test                     1.1s
 ```
 
 ## Bad

@@ -12,6 +12,7 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/termkit"
+	"github.com/egladman/magus/libs/termkit/layout"
 	"github.com/egladman/magus/libs/termkit/pick"
 	"github.com/egladman/magus/libs/termkit/recorder"
 	"github.com/egladman/magus/libs/termkit/screen"
@@ -348,6 +349,44 @@ func ObjectTermkitSpan(v termkit.Span) vm.Value {
 	out.MapSet("text", vm.StringValue(v.Text))
 	out.MapSet("style", vm.StringValue(string(v.Style)))
 	out.MapSet("key", vm.StringValue(v.Key))
+	return out
+}
+
+func ObjectLayoutBranch(v layout.Branch, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("depth", vm.IntValue(int64(v.Depth)))
+	itemsLabel := make([]vm.Value, len(v.Label))
+	for indexLabel := range v.Label {
+		itemsLabel[indexLabel] = ObjectTermkitSpan(v.Label[indexLabel])
+	}
+	out.MapSet("label", vm.ListValue(itemsLabel))
+	out.MapSet("change", enums.Case("magus\\layout\\Change", string(v.Change)))
+	out.MapSet("tag", enums.Case("magus\\layout\\Tag", string(v.Tag)))
+	out.MapSet("note", vm.StringValue(v.Note))
+	return out
+}
+
+func ObjectLayoutSides(v layout.Sides, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	itemsBefore := make([]vm.Value, len(v.Before))
+	for indexBefore := range v.Before {
+		itemsBefore[indexBefore] = ObjectLayoutBranch(v.Before[indexBefore], enums)
+	}
+	out.MapSet("before", vm.ListValue(itemsBefore))
+	itemsAfter := make([]vm.Value, len(v.After))
+	for indexAfter := range v.After {
+		itemsAfter[indexAfter] = ObjectLayoutBranch(v.After[indexAfter], enums)
+	}
+	out.MapSet("after", vm.ListValue(itemsAfter))
+	return out
+}
+
+func ObjectLayoutGuides(v layout.Guides) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("fork", vm.StringValue(v.Fork))
+	out.MapSet("last", vm.StringValue(v.Last))
+	out.MapSet("continue", vm.StringValue(v.Continue))
+	out.MapSet("space", vm.StringValue(v.Space))
 	return out
 }
 
