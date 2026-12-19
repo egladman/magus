@@ -150,9 +150,9 @@ func (s *ReachSuite) TestAModuleSettingKeepsTwoNamesApart() {
 	s.NoError(r.CheckNames(s.claims(r)))
 }
 
-const derivedReach = "module: shop\npackages:\n  github.com/egladman/magus/libs/gopherbuzz: {}\n"
+const derivedReach = "packages:\n  github.com/egladman/magus/libs/gopherbuzz/buzzgen: {config: {module: shop/buzzgen}}\n"
 
-func (s *ReachSuite) TestADerivedNamespaceQualifiesTheKey() {
+func (s *ReachSuite) TestAnExplicitNamespaceQualifiesTheKey() {
 	r := s.reach(derivedReach)
 	r.Walk(reflect.TypeFor[ReachLeaf](), Outbound, "root")
 
@@ -160,6 +160,9 @@ func (s *ReachSuite) TestADerivedNamespaceQualifiesTheKey() {
 	s.Require().True(ok)
 	s.Equal(`shop\buzzgen\ReachLeaf`, leaf.Key())
 	s.NoError(r.CheckNamespaces(func(string) []string { return []string{"other"} }))
+	missing := s.reach("packages:\n  github.com/egladman/magus/libs/gopherbuzz: {}\n")
+	missing.Walk(reflect.TypeFor[ReachLeaf](), Outbound, "root")
+	s.ErrorContains(missing.CheckNamespaces(func(string) []string { return nil }), "set packages.github.com/egladman/magus/libs/gopherbuzz/buzzgen.config.module")
 }
 
 func (s *ReachSuite) TestANamespaceThatIsAlsoAParentMemberIsRefused() {

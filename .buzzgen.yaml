@@ -2,11 +2,13 @@
 # reads it; ADR 0035 records the design. Membership is not listed here: a
 # type crosses when a host signature, a provider op or a declared root
 # reaches it. Settings layer: the top level, then a package's config, then a
-# type's config. A package below a listed one is the namespace
-# magus\<package> unless its config sets module; "" keeps it in magus.
+# type's config. Child packages set module explicitly. An empty module
+# bundles types where they are reached.
 version: v1alpha1
 module: magus
 packages:
+  github.com/egladman/magus/libs/termkit/layout:
+    config: {module: layout}
   github.com/egladman/magus/libs/termkit:
     config: {module: ""}
     types:
