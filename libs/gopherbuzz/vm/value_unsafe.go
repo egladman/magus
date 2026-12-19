@@ -13,8 +13,8 @@ import (
 // selected with -tags buzz_unsafe. The DEFAULT build uses neither this nor
 // value_safe.go: it uses the NaN-boxed uint64 representation in value_nanbox.go.
 // The safe counterpart in value_safe.go (built with -tags buzz_safe) uses a
-// plain interface and is behaviourally identical; CI builds and tests all three
-// representations so this unsafe form is always checked against the safe one.
+// plain interface and is behaviourally identical. CI tests only the default and
+// buzz_safe builds, so nothing checks this form against the safe one.
 //
 // ── Why unsafe.Pointer here ──────────────────────────────────────────────────
 //
