@@ -60,6 +60,8 @@ type parser struct {
 	// is what makes `out` a statement keyword inside one and an ordinary
 	// identifier everywhere else.
 	fromDepth int
+	// interpDepth counts the interpolation holes this parser sits inside.
+	interpDepth int
 	// typeTextSkips are half-open token spans that skipType consumed but that
 	// readType must leave out of the annotation text it reconstructs (a function
 	// type's `!>` error set and `*>` yield type). Append-only for the parse.
@@ -2970,6 +2972,9 @@ func (p *parser) parsePrimary() (ast.Node, error) {
 // Mustache templates and zdef blocks keep their braces. A double-quoted string
 // reports the error, since nothing there has a reason to hold unparsable braces.
 func (p *parser) buildInterp(t token.Token) (ast.Node, error) {
+	if p.interpDepth >= token.MaxInterpDepth {
+		return nil, fmt.Errorf("buzz: line %d:%d: interpolation nested too deeply (limit %d)", t.Line, t.Col, token.MaxInterpDepth)
+	}
 	expr := &ast.InterpExpr{Pos: ast.Pos{Line: t.Line, Col: t.Col}}
 	// Only lexMultilineString sets Val on an interpolated token, so a non-empty Val
 	// identifies a backtick string.
@@ -2989,14 +2994,18 @@ func (p *parser) buildInterp(t token.Token) (ast.Node, error) {
 				literal(part.Text)
 				continue
 			}
-			return nil, fmt.Errorf("buzz: line %d:%d: bad interpolation %q: %w", t.Line, t.Col, part.Text, err)
+			// A hole inside a hole already carries its own line:col.
+			if p.interpDepth > 0 {
+				return nil, err
+			}
+			return nil, fmt.Errorf("buzz: line %d:%d: bad interpolation %q: %w", t.Line, t.Col, clipHole(part.Text), err)
 		}
 		if len(sub.Stmts) != 1 {
 			if multiline {
 				literal(part.Text)
 				continue
 			}
-			return nil, fmt.Errorf("buzz: line %d:%d: interpolation must be a single expression: %q", t.Line, t.Col, part.Text)
+			return nil, fmt.Errorf("buzz: line %d:%d: interpolation must be a single expression: %q", t.Line, t.Col, clipHole(part.Text))
 		}
 		es, ok := sub.Stmts[0].(*ast.ExprStmt)
 		if !ok {
@@ -3004,7 +3013,7 @@ func (p *parser) buildInterp(t token.Token) (ast.Node, error) {
 				literal(part.Text)
 				continue
 			}
-			return nil, fmt.Errorf("buzz: line %d:%d: interpolation must be an expression: %q", t.Line, t.Col, part.Text)
+			return nil, fmt.Errorf("buzz: line %d:%d: interpolation must be an expression: %q", t.Line, t.Col, clipHole(part.Text))
 		}
 		for _, name := range used {
 			p.markImportUsed(name)
@@ -3012,6 +3021,15 @@ func (p *parser) buildInterp(t token.Token) (ast.Node, error) {
 		expr.Parts = append(expr.Parts, ast.InterpPart{Expr: es.Expr})
 	}
 	return expr, nil
+}
+
+// clipHole bounds the hole text an error quotes.
+func clipHole(text string) string {
+	const limit = 60
+	if len(text) <= limit {
+		return text
+	}
+	return text[:limit] + "..."
 }
 
 // parseInterpPart parses one interpolation expression and returns the tracked import
@@ -3026,6 +3044,7 @@ func (p *parser) parseInterpPart(part token.StringPart) (*ast.Program, []string,
 	sub := newParser(p.scanner, toks)
 	sub.strict = p.strict
 	sub.depth = p.depth
+	sub.interpDepth = p.interpDepth + 1
 	if len(p.importUsage) > 0 {
 		sub.importUsage = make(map[string]*importBinding, len(p.importUsage))
 		for name := range p.importUsage {

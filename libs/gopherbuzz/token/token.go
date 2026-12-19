@@ -884,7 +884,7 @@ func (sc *scanner) lexString(line, col int) (Token, error) {
 			sc.pos++
 			sc.col++
 			exprLine, exprCol := sc.line, sc.col-1-hidden
-			expr, err := sc.captureInterpExpr(line, col, true)
+			expr, err := sc.captureInterpExpr(line, col, true, 1)
 			if err != nil {
 				return Token{}, err
 			}
@@ -998,7 +998,7 @@ func (sc *scanner) lexMultilineString(line, col int) (Token, error) {
 			sc.pos++
 			sc.col++
 			exprLine, exprCol := sc.line, sc.col-1-hidden
-			expr, err := sc.captureInterpExpr(line, col, false)
+			expr, err := sc.captureInterpExpr(line, col, false, 1)
 			if err != nil {
 				return Token{}, err
 			}
@@ -1080,11 +1080,19 @@ func (sc *scanner) lexPattern(line, col int) (Token, error) {
 	return Token{}, fmt.Errorf("buzz: unterminated pattern at line %d:%d", line, col)
 }
 
+// MaxInterpDepth caps how deep one string's interpolation holes may nest. The
+// parser lexes each hole's text again, so the work grows with the square of
+// the depth, and the scanner recurses once per level.
+const MaxInterpDepth = 8
+
 // captureInterpExpr returns the source up to the brace matching one already
-// consumed. With nest it captures interpolations inside nested strings too, as
-// upstream's scanInterpolation does. A multiline string passes false, since
-// its braces may hold JSON or a template.
-func (sc *scanner) captureInterpExpr(line, col int, nest bool) (string, error) {
+// consumed. With nest it captures holes in nested strings too; a multiline
+// string passes false, since its braces may hold JSON. level is capped at
+// MaxInterpDepth.
+func (sc *scanner) captureInterpExpr(line, col int, nest bool, level int) (string, error) {
+	if level > MaxInterpDepth {
+		return "", fmt.Errorf("buzz: interpolation nested too deeply (limit %d) at line %d:%d", MaxInterpDepth, line, col)
+	}
 	depth := 1
 	start := sc.pos
 	for sc.pos < len(sc.src) {
@@ -1135,7 +1143,7 @@ func (sc *scanner) captureInterpExpr(line, col int, nest bool) (string, error) {
 					continue
 				}
 				if r2 == '{' && nest {
-					if _, err := sc.captureInterpExpr(line, col, nest); err != nil {
+					if _, err := sc.captureInterpExpr(line, col, nest, level+1); err != nil {
 						return "", err
 					}
 					continue

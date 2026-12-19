@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 func tokenString(t Token) string {
@@ -397,6 +398,33 @@ func TestTokenize_ConcurrentCallersSharePool(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+type interpNestingSuite struct{ suite.Suite }
+
+func TestInterpNestingSuite(t *testing.T) { suite.Run(t, new(interpNestingSuite)) }
+
+// nestedHoles is a double-quoted string whose hole holds a string with a hole,
+// depth holes down.
+func nestedHoles(depth int) string {
+	return strings.Repeat(`"{`, depth) + "1" + strings.Repeat(`}"`, depth)
+}
+
+func (s *interpNestingSuite) TestAtTheCapLexes() {
+	_, err := Tokenize(nestedHoles(MaxInterpDepth))
+	s.Require().NoError(err)
+}
+
+func (s *interpNestingSuite) TestPastTheCapIsRefused() {
+	_, err := Tokenize(nestedHoles(MaxInterpDepth + 1))
+	s.Require().Error(err)
+	s.Contains(err.Error(), fmt.Sprintf("interpolation nested too deeply (limit %d)", MaxInterpDepth))
+}
+
+func (s *interpNestingSuite) TestVeryDeepIsRefusedWithoutRecursing() {
+	_, err := Tokenize(nestedHoles(20_000))
+	s.Require().Error(err)
+	s.Less(len(err.Error()), 200)
 }
 
 // TestValidRunes pins that valid text comes back uncopied and each invalid byte
