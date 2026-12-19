@@ -765,6 +765,36 @@ func (s *parseDepthSuite) refused(src, construct string) {
 	s.Contains(err.Error(), fmt.Sprintf("expression nested too deeply (limit %d): %s", parseDepthCap, construct))
 }
 
+func (s *parseDepthSuite) TestFailingHoleErrorIsBounded() {
+	for _, depth := range []int{token.MaxInterpDepth, 64} {
+		src := declared(strings.Repeat(`"{`, depth) + "1 +" + strings.Repeat(`}"`, depth))
+		_, err := Parse(src)
+		s.Require().Error(err)
+		s.Less(len(err.Error()), 4096, "depth %d", depth)
+	}
+}
+
+func (s *parseDepthSuite) TestFailingHoleWrapsOnce() {
+	depth := token.MaxInterpDepth
+	_, err := Parse(declared(strings.Repeat(`"{`, depth) + "1 +" + strings.Repeat(`}"`, depth)))
+	s.Require().Error(err)
+	s.Equal(1, strings.Count(err.Error(), "bad interpolation"))
+}
+
+func (s *parseDepthSuite) TestBacktickBraceRunStaysLiteral() {
+	prog, err := Parse("final _x = `a {b c} d`;")
+	s.Require().NoError(err)
+	decl, ok := prog.Stmts[0].(*ast.DeclStmt)
+	s.Require().True(ok)
+	interp, ok := decl.Value.(*ast.InterpExpr)
+	s.Require().True(ok, "%T", decl.Value)
+	var text strings.Builder
+	for _, part := range interp.Parts {
+		text.WriteString(part.Lit)
+	}
+	s.Equal("a {b c} d", text.String())
+}
+
 func nested(open, leaf, closing string, depth int) string {
 	return strings.Repeat(open, depth) + leaf + strings.Repeat(closing, depth)
 }
