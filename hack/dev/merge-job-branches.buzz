@@ -442,7 +442,29 @@ fun clip(line: str) > str {
 export fun keptTree(dir: str, target: str, text: str) > str {
     var ref = refIn(text);
     if (ref == "") { ref = "none printed"; }
-    return "{KEPT}{dir}\n  failed target: {target}\n  output ref: {ref} (magus query output {ref})\n  cause: {causeLine(text)}\n  remove it with: git worktree remove --force {dir}";
+    final cause = causeLine(text);
+    var after = "";
+    foreach (l in afterCause(text, cause: cause)) { after = after + "\n    " + l; }
+    return "{KEPT}{dir}\n  failed target: {target}\n  output ref: {ref} (magus query output {ref})\n  cause: {cause}{after}\n  remove it with: git worktree remove --force {dir}";
+}
+
+final AFTER_CAUSE = 20;
+
+// afterCause is up to AFTER_CAUSE lines that follow the cause line, JSON left out. A failed
+// build's cause line only says it failed; the compiler's errors come after it.
+export fun afterCause(text: str, cause: str) > [str] {
+    final acc = mut [<str>];
+    var seen = false;
+    foreach (l in rc\lines(text)) {
+        if (!seen) {
+            seen = clip(l) == cause;
+            continue;
+        }
+        if (l.startsWith("\{") or l.startsWith("[\{") or l.startsWith("}")) { continue; }
+        if (acc.len() == AFTER_CAUSE) { break; }
+        acc.append(clip(l));
+    }
+    return acc;
 }
 
 // readyFailure names the target a readyCheckout error stopped at: its
@@ -457,9 +479,11 @@ export fun readyFailure(text: str) > str {
     return "go-build (the ./magus bootstrap)";
 }
 
-// readyAt builds a ./magus at the tree's own HEAD, plus the graph and symbol digest it
-// needs, with the steps every gate uses.
+// readyAt commits the declared outputs the bootstrap's generators rewrite. It then builds a
+// ./magus at the tree's HEAD, plus the graph and symbol digest it needs, as every gate does.
 fun readyAt(dir: str) > result\Result::<[str]> {
+    final recorded = recordBootstrapOutputs(dir, generate: fun (d: str) > result\Result::<str> => bootstrap\generate(bootstrap\liveHost(), dir: d));
+    if (recorded.error -> err) { return result\Result::<[str]>{ error = err }; }
     try {
         return result\ok::<[str]>(bootstrap\readyCheckout(bootstrap\liveHost(), dir: dir));
     } catch (err: any) {
@@ -485,22 +509,52 @@ fun regenerateWithMagus(base: str, ready: fun (dir: str) > result\Result::<[str]
             if (left.error -> err) { return result\Result::<bool>{ error = err }; }
             final changed = left.value!;
             if (changed.len() == 0) { return result\ok::<bool>(true); }
-            final undeclared = mut [<str>];
-            foreach (f in magus\describe.file(changed, opts: magus\CommandOptions{ dir = dir, root = dir }).files) {
-                if (f.role != "output" and f.role != "maintained") { undeclared.append(f.path); }
-            }
-            if (undeclared.len() > 0) {
-                return result\fail::<bool>("merge-job-branches: regenerating changed {undeclared.join(", ")}, which no target declares as its output");
-            }
-            final add = mut ["add", "--"];
-            foreach (p in changed) { add.append(p); }
-            final staged = rc\git(dir, args: add);
-            if (staged.error -> err) { return result\Result::<bool>{ error = err }; }
-            return result\ok::<bool>(true);
+            return stageDeclared(dir, changed: changed, doing: "regenerating");
         } catch (err: any) {
             return result\caught::<bool>(err, doing: "merge-job-branches: regenerate in {dir}");
         }
     };
+}
+
+// recordBootstrapOutputs runs generate in the merged tree at dir and commits what it rewrote,
+// returning the commit, or "" when nothing changed. The bootstrap's own record step refuses
+// this detached tree, as it must a detached job checkout. This commit reaches only --into,
+// where recompose folds each output beside its source. An undeclared path fails it.
+export fun recordBootstrapOutputs(dir: str, generate: fun (dir: str) > result\Result::<str>) > result\Result::<str> {
+    final head = rc\git(dir, args: ["rev-parse", "HEAD"]);
+    if (head.error -> err) { return result\Result::<str>{ error = err }; }
+    final generated = generate(dir);
+    if (generated.error -> err) { return result\Result::<str>{ error = err }; }
+    final left = rc\unstaged(dir);
+    if (left.error -> err) { return result\Result::<str>{ error = err }; }
+    final changed = left.value!;
+    if (changed.len() == 0) { return result\ok::<str>(""); }
+    final staged = stageDeclared(dir, changed: changed, doing: "the bootstrap generators");
+    if (staged.error -> err) { return result\Result::<str>{ error = err }; }
+    final committed = rc\git(dir, args: ["commit", "-q", "--no-verify", "-m", bootstrap\recordSubject(changed, head: head.value!)]);
+    if (committed.error -> err) { return result\Result::<str>{ error = err }; }
+    return rc\git(dir, args: ["rev-parse", "HEAD"]);
+}
+
+// stageDeclared stages changed, which doing rewrote in dir, when a target declares each path
+// its output. Otherwise it stages nothing and names the paths no target declares.
+fun stageDeclared(dir: str, changed: [str], doing: str) > result\Result::<bool> {
+    try {
+        final undeclared = mut [<str>];
+        foreach (f in magus\describe.file(changed, opts: magus\CommandOptions{ dir = dir, root = dir }).files) {
+            if (f.role != "output" and f.role != "maintained") { undeclared.append(f.path); }
+        }
+        if (undeclared.len() > 0) {
+            return result\fail::<bool>("merge-job-branches: {doing} changed {undeclared.join(", ")}, which no target declares as its output");
+        }
+        final add = mut ["add", "--"];
+        foreach (p in changed) { add.append(p); }
+        final staged = rc\git(dir, args: add);
+        if (staged.error -> err) { return result\Result::<bool>{ error = err }; }
+        return result\ok::<bool>(true);
+    } catch (err: any) {
+        return result\caught::<bool>(err, doing: "merge-job-branches: stage what {doing} rewrote in {dir}");
+    }
 }
 
 // requirePolicyLoads asks the ./magus built at dir to judge a write there and fails, keeping
@@ -1229,16 +1283,24 @@ fun fixtureRepo() > result\Result::<str> {
 // the outer run's lock on its own project ".", so the tests drive the regeneration commit
 // with this and leave regenerateWithMagus to a standalone `magus buzz -t` run.
 fun fixtureRegenerate(dir: str) > result\Result::<bool> {
+    final wrote = fixtureGenerators(dir);
+    if (wrote.error -> err) { return result\Result::<bool>{ error = err }; }
+    final staged = rc\git(dir, args: ["add", "gen/list.txt"]);
+    if (staged.error -> err) { return result\Result::<bool>{ error = err }; }
+    return result\ok::<bool>(true);
+}
+
+// fixtureGenerators rewrites the fixture's list and leaves it unstaged, as the bootstrap's
+// generators leave what they rewrite.
+fun fixtureGenerators(dir: str) > result\Result::<str> {
     try {
         final names = fs\listDir("{dir}/src").cloneMutable();
         _ = names.sort(fun (a: str, b: str) > bool => a < b);
         final wrote = put(dir, path: "gen/list.txt", content: names.join("\n") + "\n");
-        if (wrote.error -> err) { return result\Result::<bool>{ error = err }; }
-        final staged = rc\git(dir, args: ["add", "gen/list.txt"]);
-        if (staged.error -> err) { return result\Result::<bool>{ error = err }; }
-        return result\ok::<bool>(true);
+        if (wrote.error -> err) { return result\Result::<str>{ error = err }; }
+        return result\ok::<str>("");
     } catch (err: any) {
-        return result\caught::<bool>(err, doing: "regenerate the fixture list");
+        return result\caught::<str>(err, doing: "rewrite the fixture list");
     }
 }
 
@@ -1492,6 +1554,54 @@ test "recomposing keeps every commit a remote ref of the branch already holds" {
     assert\equal(rc\recompose(dir, base: "main", into: "integration", branches: FOUR_JOBS, describe: rc\describeAt).value!, want: [<str>], message: "all pushed: nothing to do");
     assert\equal(sh(dir, args: ["rev-parse", "HEAD"]), want: tip, message: "the pushed tip is untouched");
     fs\removeAll(root);
+}
+
+test "outputs a merge stales are committed on the detached tree before the build and land beside their source on --into" {
+    final root = fixtureRepo().value!;
+    final jobs = ["gen-b", "dep"];
+    final plan = planStack(root, names: jobs).value!;
+    final base = sh(root, args: ["rev-parse", "main"]);
+    _ = sh(root, args: ["checkout", "-q", "--detach", "main"]);
+    final merged = mergeLayers(root, s: plan, into: "integration", settle: settleWithMagus).value!;
+    assert\equal(allMerged(merged), want: true, message: "both merge: {render(merged)}");
+    final head = sh(root, args: ["rev-parse", "HEAD"]);
+    final recorded = recordBootstrapOutputs(root, generate: fixtureGenerators);
+    assert\isTrue(recorded.error == null, message: "a detached merged tree records: {recorded.error?.message ?? ""}");
+    assert\equal(recorded.value!, want: sh(root, args: ["rev-parse", "HEAD"]), message: "it returns its commit");
+    assert\equal(sh(root, args: ["log", "-1", "--format=%s"]), want: bootstrap\recordSubject(["gen/list.txt"], head: head), message: "the commit holds only the stale output");
+    assert\equal(sh(root, args: ["status", "--porcelain"]), want: "", message: "the build after it starts clean, so its binary is clean");
+    assert\equal(recordBootstrapOutputs(root, generate: fixtureGenerators).value!, want: "", message: "a second run finds nothing stale");
+    assert\equal(commitRegenerated(root, s: merged, regenerate: fixtureRegenerate).value!, want: "", message: "nothing is left for the regeneration commit");
+    final made = rc\recompose(root, base: "main", into: "integration", branches: jobs, describe: rc\describeAt);
+    assert\isTrue(made.error == null, message: "it recomposes: {made.error?.message ?? ""}");
+    _ = sh(root, args: ["branch", "integration", "HEAD"]);
+    assert\equal(sh(root, args: ["log", "--reverse", "--format=%s", "main..integration"]).split("\n"),
+        want: ["add b", "add d on b"], message: "the record commit folds into the jobs' commits");
+    assert\equal(sh(root, args: ["show", "integration:gen/list.txt"]), want: "a.txt\nb.txt\nd.txt", message: "--into holds the fresh output");
+    assert\equal(sh(root, args: ["rev-parse", "main"]), want: base, message: "main is untouched");
+    fs\removeAll(root);
+}
+
+test "a path the bootstrap generators rewrite that no target declares fails, committing nothing" {
+    final root = fixtureRepo().value!;
+    _ = sh(root, args: ["checkout", "-q", "--detach", "main"]);
+    final head = sh(root, args: ["rev-parse", "HEAD"]);
+    final refused = recordBootstrapOutputs(root, generate: fun (d: str) > result\Result::<str> {
+        _ = put(d, path: "src/a.txt", content: "rewritten\n");
+        return result\ok::<str>("");
+    });
+    assert\equal(refused.error?.message ?? "", want: "merge-job-branches: the bootstrap generators changed src/a.txt, which no target declares as its output", message: "refused");
+    assert\equal(sh(root, args: ["rev-parse", "HEAD"]), want: head, message: "no commit");
+    assert\equal(sh(root, args: ["diff", "--cached", "--name-only"]), want: "", message: "nothing staged");
+    fs\removeAll(root);
+}
+
+test "a kept tree shows the lines after its cause, so a failed build names the compiler's errors" {
+    final text = "merge-job-branches: ready /t: bootstrap-checkout: the bootstrap generators rewrote gen/a.go, and the build failed: exit 1:\n# magus/internal/a\ninternal/a/a.go:3:2: undefined: B\n" + `{"x": 1}` + "\n";
+    final cause = causeLine(text);
+    assert\equal(afterCause(text, cause: cause), want: ["# magus/internal/a", "internal/a/a.go:3:2: undefined: B"], message: "the compiler's lines");
+    final said = keptTree("/t", target: readyFailure(text), text: text);
+    assert\equal(said.indexOf("\n    internal/a/a.go:3:2: undefined: B\n  remove it with") != null, want: true, message: said);
 }
 
 test "the cause line skips JSON and takes the first error line, else the first plain line" {
