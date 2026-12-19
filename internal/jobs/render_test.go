@@ -504,3 +504,16 @@ func TestWithoutEndedDropsEveryRowThatEndedAndItsReadOnlyShadows(t *testing.T) {
 	require.Len(t, live.ReadOnly, 1)
 	assert.Equal(t, "fleet", live.ReadOnly[0].Job)
 }
+
+func TestPruneReportListsTheJobsKeptForTheirReap(t *testing.T) {
+	t.Parallel()
+
+	kept := Ending{ID: "done", Reason: "exited 1m0s ago"}
+	raw, err := json.Marshal(NewPruneReport(Pruned{Kept: []Ending{kept}}, false))
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"ended":[],"kept":[{"id":"done","reason":"exited 1m0s ago"}],"dry_run":false}`, string(raw))
+
+	var out bytes.Buffer
+	PrintPruned(&out, Pruned{Kept: []Ending{kept}}, false)
+	assert.Equal(t, "kept done: exited 1m0s ago\nended 0 job(s)\n", out.String())
+}

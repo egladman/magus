@@ -144,13 +144,12 @@ func (v jjVCS) RemoveCheckout(ctx context.Context, root, dir string) error {
 	case !ok:
 		return fmt.Errorf("vcs: %s is not a checkout CreateCheckout made", dir)
 	}
-	if err := runVCS(ctx, "jj", root, []string{"workspace", "forget", "--", rec.Name}); err != nil {
-		return err
-	}
-	if err := os.RemoveAll(rec.Dir); err != nil {
-		return err
-	}
-	return forgetMadeCheckout(ctx, meta, rec)
+	return removeAside(rec.Dir, func() error {
+		if err := runVCS(ctx, "jj", root, []string{"workspace", "forget", "--", rec.Name}); err != nil {
+			return err
+		}
+		return forgetMadeCheckout(ctx, meta, rec)
+	})
 }
 
 // Checkouts implements types.CheckoutProvisioner from the source's record.

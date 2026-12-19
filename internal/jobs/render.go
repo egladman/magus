@@ -580,23 +580,42 @@ func PrintApply(out io.Writer, applied []Applied, claims map[string][]string, dr
 
 // PruneReport is `job prune`'s structured output.
 type PruneReport struct {
-	Ended  []Ending `json:"ended"   yaml:"ended"`
+	Ended []Ending `json:"ended"   yaml:"ended"`
+	// Kept is each exited job prune left for its reap, and why.
+	Kept   []Ending `json:"kept"    yaml:"kept"`
 	DryRun bool     `json:"dry_run" yaml:"dry_run"`
 }
 
-func PrintPruned(out io.Writer, ended []Ending, dryRun bool) {
+// NewPruneReport is pruned as `job prune` reports it, each list empty rather than null.
+func NewPruneReport(pruned Pruned, dryRun bool) PruneReport {
+	report := PruneReport{Ended: pruned.Ended, Kept: pruned.Kept, DryRun: dryRun}
+	if report.Ended == nil {
+		report.Ended = []Ending{}
+	}
+	if report.Kept == nil {
+		report.Kept = []Ending{}
+	}
+	return report
+}
+
+// PrintPruned writes each ended job and its reason, then each job kept for its reap, then
+// the count ended. With nothing ended or kept it writes the count alone.
+func PrintPruned(out io.Writer, pruned Pruned, dryRun bool) {
 	verb := "ended"
 	if dryRun {
 		verb = "would end"
 	}
-	for _, e := range ended {
+	for _, e := range pruned.Ended {
 		fmt.Fprintf(out, "%s %s: %s\n", verb, e.ID, e.Reason)
 	}
+	for _, e := range pruned.Kept {
+		fmt.Fprintf(out, "kept %s: %s\n", e.ID, e.Reason)
+	}
 	if dryRun {
-		fmt.Fprintf(out, "would end %d job(s); --dry-run ended nothing\n", len(ended))
+		fmt.Fprintf(out, "would end %d job(s); --dry-run ended nothing\n", len(pruned.Ended))
 		return
 	}
-	fmt.Fprintf(out, "ended %d job(s)\n", len(ended))
+	fmt.Fprintf(out, "ended %d job(s)\n", len(pruned.Ended))
 }
 
 func inflightJobs(ids []string) string {

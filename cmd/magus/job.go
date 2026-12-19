@@ -320,10 +320,7 @@ func pruneBeforeFork(ctx context.Context, store *jobs.Store, written jobs.Writte
 		return
 	}
 	var printed strings.Builder
-	printKept(&printed, pruned.Kept)
-	if len(pruned.Ended) > 0 {
-		jobs.PrintPruned(&printed, pruned.Ended, globalCfg.DryRun)
-	}
+	jobs.PrintPruned(&printed, pruned, globalCfg.DryRun)
 	ids := make([]string, len(pruned.Ended))
 	for i, e := range pruned.Ended {
 		ids[i] = e.ID
@@ -2245,22 +2242,11 @@ func jobPrune(ctx context.Context, root string, args []string) error {
 	case outputName:
 		return emitNames(os.Stdout, endedIDs)
 	case outputText:
-		printKept(os.Stdout, pruned.Kept)
-		jobs.PrintPruned(os.Stdout, pruned.Ended, globalCfg.DryRun)
+		jobs.PrintPruned(os.Stdout, pruned, globalCfg.DryRun)
 		return endWorktrees(ctx, os.Stdout, store, writtenInCheckout)
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
 	}
-	if pruned.Ended == nil {
-		pruned.Ended = []jobs.Ending{}
-	}
-	return emitFormatted(opts, jobs.PruneReport{Ended: pruned.Ended, DryRun: globalCfg.DryRun})
-}
-
-// printKept says why prune left each exited job in kept live.
-func printKept(out io.Writer, kept []jobs.Ending) {
-	for _, e := range kept {
-		fmt.Fprintf(out, "kept %s: %s\n", e.ID, e.Reason)
-	}
+	return emitFormatted(opts, jobs.NewPruneReport(pruned, globalCfg.DryRun))
 }
 
 // outputsIn resolves a ref against the output store of the checkout at root. That

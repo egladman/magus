@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -25,6 +26,33 @@ func checkNewCheckout(root, dir string) error {
 	}
 	if pathUnder(realPath(root), realPath(dir)) {
 		return fmt.Errorf("vcs: checkout %s lies inside %s, where discovery would index it as a copy of the workspace", dir, root)
+	}
+	return nil
+}
+
+// removeAside deletes the checkout at dir, then its registration through unregister. A
+// file written into dir mid-delete stops a delete partway. Moving dir aside first means
+// a failure leaves the checkout whole and registered, or gone from both.
+func removeAside(dir string, unregister func() error) error {
+	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+		return unregister()
+	}
+	aside, err := os.MkdirTemp(filepath.Dir(dir), fmt.Sprintf(".%s.removing-", filepath.Base(dir)))
+	if err != nil {
+		return fmt.Errorf("vcs: move checkout %s aside to remove it: %w", dir, err)
+	}
+	tree := filepath.Join(aside, filepath.Base(dir))
+	if err := os.Rename(dir, tree); err != nil {
+		return errors.Join(fmt.Errorf("vcs: move checkout %s aside to remove it: %w", dir, err), os.Remove(aside))
+	}
+	if err := unregister(); err != nil {
+		if back := os.Rename(tree, dir); back != nil {
+			return errors.Join(err, fmt.Errorf("vcs: checkout %s is still registered, and moving it back from %s failed: %w", dir, tree, back))
+		}
+		return errors.Join(err, os.Remove(aside))
+	}
+	if err := os.RemoveAll(aside); err != nil {
+		return fmt.Errorf("vcs: checkout %s is removed, but deleting its files from %s failed: %w", dir, aside, err)
 	}
 	return nil
 }
