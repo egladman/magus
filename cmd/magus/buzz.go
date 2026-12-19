@@ -167,12 +167,13 @@ func buzzCommand(ctx context.Context, root string, args []string) (retErr error)
 }
 
 // newBuzzRunner wires the script runner to this process: the workspace opener, the
-// config's sandbox switch, the quiet flags, the startup trace and the recorder.
+// config's sandbox and FFI switches, the quiet flags, the startup trace and the recorder.
 func newBuzzRunner(ctx context.Context) *interp.ScriptRunner {
 	return &interp.ScriptRunner{
 		Open:    openScriptWorkspace,
 		Adopted: func(ctx context.Context) bool { _, ok := magusFromContext(ctx); return ok },
 		Sandbox: globalCfg.Sandbox.Mode.Enabled(),
+		FFI:     globalCfg.BuzzFFI,
 		Quiet:   global.quiet || global.silent,
 		Host: interp.ScriptHost{
 			RegisterModules: func(ctx context.Context, sess *buzz.Session, out io.Writer) {
