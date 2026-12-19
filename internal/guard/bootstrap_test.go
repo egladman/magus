@@ -459,6 +459,16 @@ func (s *CheckoutHookSuite) TestTheDeclaredHookMatchesItsBootstrapLine() {
 	s.Equal(s.root, dir)
 }
 
+func (s *CheckoutHookSuite) TestATestOrCheckRunMatchesNoBootstrapLine() {
+	declareCheckoutHook(s.T(), s.root)
+	for _, mode := range []string{"-t", "-test", "--check"} {
+		cmds, ok := ParseCommandsDialect(fmt.Sprintf("./magus buzz %s %s", mode, testCheckoutHook), effectiveDialect(""))
+		s.Require().True(ok)
+		_, matched := checkoutBootstrapDir(cmds, s.root, checkoutHook(s.root))
+		s.False(matched, mode)
+	}
+}
+
 // CheckoutBootstrapSuite pins who runs the checkout bootstrap: the root and
 // the integrator. Any other lease is refused, the checkout's holder included,
 // since a ./magus it built there is pinned by no row.
@@ -509,6 +519,20 @@ func (s *CheckoutBootstrapSuite) TestTheHolderOfTheCheckoutIsRefused() {
 
 func (s *CheckoutBootstrapSuite) TestTheHolderIsRefusedHere() {
 	s.refused(s.verdict(s.holder.ID, s.checkout, "./magus buzz hack/dev/bootstrap-checkout.buzz"), s.holder.ID)
+}
+
+func (s *CheckoutBootstrapSuite) TestATestOrCheckRunOfTheScriptIsNoBuild() {
+	for _, command := range []string{
+		"./magus buzz -t hack/dev/bootstrap-checkout.buzz",
+		"./magus buzz -test hack/dev/bootstrap-checkout.buzz",
+		"./magus buzz --check hack/dev/bootstrap-checkout.buzz",
+	} {
+		s.Empty(s.verdict(s.holder.ID, s.checkout, command).Deny, command)
+	}
+}
+
+func (s *CheckoutBootstrapSuite) TestAnUnparsedFlagSetStaysABuild() {
+	s.refused(s.verdict(s.holder.ID, s.checkout, "./magus buzz -t=maybe hack/dev/bootstrap-checkout.buzz"), s.holder.ID)
 }
 
 func (s *CheckoutBootstrapSuite) TestAnotherLeaseIsRefused() {
