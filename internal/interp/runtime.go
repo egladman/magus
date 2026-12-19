@@ -1496,6 +1496,13 @@ func bindHost(ctx context.Context, sess *buzz.Session, targets map[string]vm.Cal
 	return nil
 }
 
+// ffiDeclared reports whether the workspace on ctx declares buzz_ffi. A workspace
+// that cannot say, or none, leaves zdef off.
+func ffiDeclared(ctx context.Context) bool {
+	ws, ok := types.WorkspaceFromContext(ctx).(interface{ BuzzFFI() bool })
+	return ok && ws.BuzzFFI()
+}
+
 func newWorkspaceSession(ctx context.Context, dir string, read func(string) ([]byte, error), opts ...buzz.Option) (*buzz.Session, error) {
 	prelude, err := std.PreludeOption()
 	if err != nil {
@@ -1511,6 +1518,9 @@ func newWorkspaceSession(ctx context.Context, dir string, read func(string) ([]b
 	)
 	if approvedSources(ctx) && read != nil {
 		base = append(base, ImportExists(confineImportReads(ctx, dir, read)))
+	}
+	if ffiDeclared(ctx) {
+		base = append(base, buzz.WithFFI())
 	}
 	sess := buzz.NewSession(ctx, append(base, opts...)...)
 	std.DeclareResult(sess)

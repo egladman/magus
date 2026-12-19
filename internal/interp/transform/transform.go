@@ -116,7 +116,7 @@ func Run(ctx context.Context, req Request) (Result, error) {
 	}
 
 	printed := &limitedBuffer{limit: MaxOutputBytes}
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports(), buzz.WithoutFFI())
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports())
 	defer func() { _ = sess.Close() }()
 	sess.RejectImport("magus", types.DiagnosticErrorf(types.MCPBuzzFailed,
 		"%s: transforms supplied data; use the %s tool for workspace queries and actions", tool, hint.ToolClient))

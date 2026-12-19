@@ -61,7 +61,7 @@ func TestBytecodeRoundTrip(t *testing.T) {
 			ctx := context.Background()
 			// Strict, like the other fixture runners: the statements live in main,
 			// which the driver line calls once the declarations have loaded.
-			sess := NewSession(ctx)
+			sess := NewSession(ctx, WithFFI())
 			provideInts(sess)
 			chunk, err := sess.Compile(string(src))
 			require.NoError(t, err, "compile")
