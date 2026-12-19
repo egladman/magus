@@ -99,7 +99,7 @@ func validate[T any, S interface {
 	}
 }
 
-func check(t *testing.T, b *Buffer, m *model) {
+func check(t *testing.T, b *Text, m *model) {
 	t.Helper()
 	validate(t, &b.t)
 	validate(t, &b.anchors[Before].t)
@@ -120,7 +120,7 @@ func check(t *testing.T, b *Buffer, m *model) {
 	}
 }
 
-func checkPoints(t *testing.T, r *rand.Rand, b *Buffer, m *model) {
+func checkPoints(t *testing.T, r *rand.Rand, b *Text, m *model) {
 	t.Helper()
 	for range 8 {
 		off := r.IntN(len(m.text) + 1)
@@ -219,7 +219,7 @@ func TestBufferMatchesModel(t *testing.T) {
 }
 
 // applyRandom applies one to four disjoint edits, each relative to a random anchor.
-func applyRandom(t *testing.T, r *rand.Rand, b *Buffer, m *model) {
+func applyRandom(t *testing.T, r *rand.Rand, b *Text, m *model) {
 	t.Helper()
 	n := 1 + r.IntN(4)
 	cuts := make([]int, 2*n)
@@ -227,9 +227,9 @@ func applyRandom(t *testing.T, r *rand.Rand, b *Buffer, m *model) {
 		cuts[i] = r.IntN(len(m.text) + 1)
 	}
 	slices.Sort(cuts)
-	handles := []anchor{startAnchor}
+	handles := []Anchor{{}}
 	for a := range m.anchors {
-		handles = append(handles, a.a)
+		handles = append(handles, a)
 	}
 	var edits []edit
 	type ranged struct {
@@ -241,10 +241,7 @@ func applyRandom(t *testing.T, r *rand.Rand, b *Buffer, m *model) {
 		s, e := cuts[2*i], cuts[2*i+1]
 		text := randText(r, randLen(r))
 		a := handles[r.IntN(len(handles))]
-		base := 0
-		if a != startAnchor {
-			base = m.anchors[Anchor{a}]
-		}
+		base := m.anchors[a]
 		edits = append(edits, edit{Anchor: a, Offset: s - base, Delete: e - s, Text: text})
 		want = append(want, ranged{s, e, text})
 	}
@@ -338,7 +335,7 @@ func goSource(size int) []byte {
 	return b.Bytes()
 }
 
-func benchBuffer(b *testing.B, size, anchors int) (*Buffer, *rand.Rand) {
+func benchBuffer(b *testing.B, size, anchors int) (*Text, *rand.Rand) {
 	b.Helper()
 	buf := New(goSource(size))
 	r := rand.New(rand.NewPCG(1, 2))

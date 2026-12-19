@@ -71,7 +71,7 @@ type point struct {
 }
 
 // rope is the text, a sum tree of chunks after Zed's crates/rope (GPL-3.0-or-later, see
-// NOTICE). Its exported methods read; Buffer and snapshot promote them.
+// NOTICE). Its exported methods read; Text and snapshot promote them.
 type rope struct {
 	t tree[chunk, textSum]
 }

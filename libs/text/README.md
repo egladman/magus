@@ -42,7 +42,7 @@ exercises the Go binding with the built binary.
 ## buf
 
 [buf](buf/buffer.go) is a text buffer for an editor: a rope of bytes with
-anchors, positions that move with edits. A `Buffer` has one writer and is not
+anchors, positions that move with edits. A `Text` has one writer and is not
 safe for concurrent use.
 
 ```go
@@ -55,7 +55,8 @@ off, err := b.Resolve(mark)
 The bias decides which side of text inserted at an anchor's exact position the
 anchor keeps to: `Before` stays before it, `After` moves past it. Text deleted
 around an anchor collapses it to the deletion's edge. Release an anchor once it
-is unused.
+is unused. A copy of a released anchor stays released, even after a new anchor
+reuses its slot.
 
 Errors are values, and nothing panics. A position outside the text wraps
 `ErrRange`, and a released or zero `Anchor` returns `ErrReleased`. A `Replace`

@@ -16,7 +16,7 @@ const maxDiffEdits = 4096
 // that differ, so anchors outside the changed bytes keep their places. It is how
 // formatter output and file reloads come in. An error means the diff itself is wrong,
 // and nothing changes.
-func (b *Buffer) ApplyDiff(text []byte) error {
+func (b *Text) ApplyDiff(text []byte) error {
 	old := b.Bytes()
 	hunks := LineDiff(old, text)
 	edits := make([]edit, 0, len(hunks))
@@ -25,7 +25,7 @@ func (b *Buffer) ApplyDiff(text []byte) error {
 		edits = append(edits, edit{Offset: h.A0, Delete: h.A1 - h.A0, Text: string(text[h.B0:h.B1])})
 	}
 	if err := b.apply(edits...); err != nil {
-		return fmt.Errorf("buf: diff produced invalid edits: %w", err)
+		return fmt.Errorf("diff produced invalid edits: %w", err)
 	}
 	return nil
 }

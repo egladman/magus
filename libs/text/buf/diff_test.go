@@ -72,7 +72,7 @@ func TestApplyDiffMatchesModel(t *testing.T) {
 	}
 }
 
-func resolve(t *testing.T, b *Buffer, a Anchor) int {
+func resolve(t *testing.T, b *Text, a Anchor) int {
 	t.Helper()
 	off, err := b.Resolve(a)
 	if err != nil {

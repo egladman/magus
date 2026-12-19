@@ -8,12 +8,12 @@ import (
 )
 
 // ErrReleased reports an anchor that was released or never created, which includes
-// the zero Anchor.
+// the zero Anchor and a copy of an anchor released earlier.
 var ErrReleased = errors.New("buf: anchor released or never created")
 
-// Buffer is a text with anchors. It has one writer: a Buffer is not safe for
-// concurrent use.
-type Buffer struct {
+// Text is a text with anchors. It has one writer: a Text is not safe for concurrent
+// use.
+type Text struct {
 	rope
 	anchors [2]anchorTree // by bias
 	version uint64        // counts applied changes that held at least one edit
@@ -26,68 +26,69 @@ type snapshot struct {
 	version uint64
 }
 
-// New returns a Buffer holding a copy of text.
-func New(text []byte) *Buffer {
-	return &Buffer{
-		rope:    rope{newTree[chunk, textSum](chunkify(nil, text))},
+// New returns a Text holding a copy of src.
+func New(src []byte) *Text {
+	return &Text{
+		rope:    rope{newTree[chunk, textSum](chunkify(nil, src))},
 		anchors: [2]anchorTree{anchorTree{t: newTree[anchorEntry, anchorSum](nil)}, anchorTree{t: newTree[anchorEntry, anchorSum](nil)}},
 	}
 }
 
-func (b *Buffer) snapshot() snapshot {
+func (b *Text) snapshot() snapshot {
 	return snapshot{rope{b.t.freeze()}, b.version}
 }
 
 // NewAnchor creates an anchor at byte offset off, which must lie in [0, Len]. bias
 // decides which side of text later inserted at exactly off the anchor keeps to.
 // Release the anchor once unused.
-func (b *Buffer) NewAnchor(off int, bias Bias) (Anchor, error) {
+func (b *Text) NewAnchor(off int, bias Bias) (Anchor, error) {
 	if off < 0 || off > b.Len() {
 		return Anchor{}, fmt.Errorf("%w: offset %d in [0, %d]", ErrRange, off, b.Len())
 	}
 	if bias != Before && bias != After {
 		return Anchor{}, fmt.Errorf("buf: invalid bias %d", bias)
 	}
-	a := anchor(b.anchors[bias].add(off) + 1)
+	slot, gen := b.anchors[bias].add(off)
+	a := anchor(slot + 1)
 	if bias == After {
 		a |= afterBit
 	}
-	return Anchor{a}, nil
+	return Anchor{a, gen}, nil
 }
 
 // Resolve returns the anchor's current byte offset in O(log n). It returns ErrReleased
 // for a released or zero Anchor.
-func (b *Buffer) Resolve(a Anchor) (int, error) {
+func (b *Text) Resolve(a Anchor) (int, error) {
 	if a.a == startAnchor {
 		return 0, ErrReleased
 	}
-	return b.resolve(a.a)
+	return b.resolve(a)
 }
 
-func (b *Buffer) resolve(a anchor) (int, error) {
-	if a == startAnchor {
+// resolve reads the zero Anchor as the start of the text, which edits rely on.
+func (b *Text) resolve(a Anchor) (int, error) {
+	if a.a == startAnchor {
 		return 0, nil
 	}
-	return b.anchors[a.bias()].resolve(a.slot())
+	return b.anchors[a.a.bias()].resolve(a.a.slot(), a.gen)
 }
 
-// Release frees the anchor; a later NewAnchor may reuse its handle, so drop every copy.
-// It returns ErrReleased for a released or zero Anchor.
-func (b *Buffer) Release(a Anchor) error {
+// Release frees the anchor. It returns ErrReleased for a released or zero Anchor.
+func (b *Text) Release(a Anchor) error {
 	if a.a == startAnchor {
 		return ErrReleased
 	}
-	return b.anchors[a.a.bias()].remove(a.a.slot())
+	return b.anchors[a.a.bias()].remove(a.a.slot(), a.gen)
 }
 
 // Replace replaces bytes [start, end) with text. On error nothing changes.
-func (b *Buffer) Replace(start, end int, text string) error {
+func (b *Text) Replace(start, end int, text string) error {
 	return b.apply(edit{Offset: start, Delete: end - start, Text: text})
 }
 
 // edit replaces Delete bytes at Offset bytes past Anchor's position with Text.
 type edit struct {
-	Anchor anchor
+	Anchor Anchor
 	Offset int
 	Delete int
 	Text   string
@@ -101,7 +102,7 @@ type span struct {
 // apply resolves every edit against the current text, then applies them as one change.
 // Ranges must not overlap; inserts at one position land in argument order. On error
 // nothing is applied.
-func (b *Buffer) apply(edits ...edit) error {
+func (b *Text) apply(edits ...edit) error {
 	var small [4]span
 	spans := small[:0]
 	for i, e := range edits {
@@ -131,7 +132,7 @@ func (b *Buffer) apply(edits ...edit) error {
 	return nil
 }
 
-func (b *Buffer) replace(s, e int, text string) {
+func (b *Text) replace(s, e int, text string) {
 	if s == e && text == "" {
 		return
 	}
