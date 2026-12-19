@@ -247,6 +247,26 @@ func (s *jobSuite) TestAStrictDecodeRefusesAnAuthoredDeclarationsUnknownMember()
 	s.Nil(d.Unknown())
 }
 
+// fork --stdin decodes a declaration strictly, then applies it.
+func (s *jobSuite) TestADecodedRemoveListReachesTheRow() {
+	var d Declaration
+	s.Require().NoError(codecjson.UnmarshalStrict([]byte(`{"api_version":"safetyscissors.job/v1alpha1","id":"a","paths":{"remove":[" libs/old ",""]}}`), &d))
+	var row Job
+	d.Apply(&row)
+
+	s.Equal([]string{"libs/old"}, row.Paths.Remove)
+}
+
+func (s *jobSuite) TestARemoveEntryOutsideTheWorkspaceIsAFault() {
+	faults := Declaration{ID: "a", Paths: Paths{Remove: []string{"../elsewhere"}}}.Faults()
+
+	fields := make([]string, len(faults))
+	for i, f := range faults {
+		fields[i] = f.Field
+	}
+	s.Contains(fields, "paths.remove[0]")
+}
+
 func (s *jobSuite) TestAResultKeepsUnknownMembersToo() {
 	var r Result
 	s.Require().NoError(json.Unmarshal([]byte(`{"api_version":"v","job":"a","changed_paths":[],"unresolved_risks":[],"confidence":"high"}`), &r))

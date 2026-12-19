@@ -107,10 +107,11 @@ func (t *spliceTool) scopedContext(ctx context.Context) (context.Context, error)
 		ctx = std.WithEditJudge(ctx, spliceEditJudge(callerJudge, workspaceJudge))
 	}
 	rules := []filesystem.Rule{{Path: root, Read: true, Write: !actor.Unstamped}}
-	policy := sandbox.Policy{Workspace: root}
+	policy := &sandbox.Policy{Workspace: root}
 	base := sandbox.PolicyFromContext(ctx)
 	if base != nil {
-		policy = *base
+		copied := *base
+		policy = &copied
 	}
 	if lease != "" {
 		ctx, err = jobtypes.WithLease(ctx, lease)
@@ -124,6 +125,8 @@ func (t *spliceTool) scopedContext(ctx context.Context) (context.Context, error)
 		boundary, narrowed := scissors.LeaseBoundary(row, jobtypes.LeaseSourceEnv, root)
 		if narrowed {
 			rules = boundary.Narrow(rules)
+			// The boundary also answers which paths the lease holds only to remove.
+			policy = policy.Narrowed(boundary)
 		}
 		policy.Lease, policy.LeaseFrom = lease, jobtypes.LeaseSourceEnv
 	}
@@ -141,7 +144,7 @@ func (t *spliceTool) scopedContext(ctx context.Context) (context.Context, error)
 	}
 	policy.Workspace = root
 	policy.FS.Rules = rules
-	return sandbox.WithPolicy(ctx, &policy), nil
+	return sandbox.WithPolicy(ctx, policy), nil
 }
 
 func (t *spliceTool) liveLease(ctx context.Context, lease string) (jobtypes.Job, error) {

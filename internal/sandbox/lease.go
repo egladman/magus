@@ -77,6 +77,9 @@ func NarrowToLease(ctx context.Context, policy *Policy, loc jobs.Location, lease
 	return narrow(policy, b), nil
 }
 
+// Narrowed is a copy of p narrowed to b, as NarrowToLease narrows to the row it reads.
+func (p *Policy) Narrowed(b scissors.Boundary) *Policy { return narrow(p, b) }
+
 // HeldForRemoval is the paths.remove entry of p's lease covering path, if one does. A
 // writer refuses an edit there: the lease grants write on it only to remove it. A policy
 // no lease narrowed holds nothing for removal.

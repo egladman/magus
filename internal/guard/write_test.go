@@ -442,6 +442,22 @@ func TestGradeLeasedEditWholeFileDeny(t *testing.T) {
 	}
 }
 
+// A path the lease deletes is never edited, and never claimed under write on the way;
+// the job holds it only to remove it.
+func TestGradeLeasedEditUnderARemoveEntry(t *testing.T) {
+	remover := claimLease("remover", "keep.go")
+	remover.Paths.Remove = []string{"gone"}
+	ctx, root := claimFixture(t, remover)
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "gone"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "gone", "a.go"), []byte("package gone\n"), 0o644))
+
+	got := gradeLeasedEdit(ctx, Dependencies{}, "remover", filepath.Join(root, "gone", "a.go"), writeFields{OldText: "gone", NewText: "kept"})
+
+	require.Equal(t, verdict.Deny, got.Decision)
+	assert.Contains(t, got.Reason, "gone/a.go is held for removal: move it out or remove it, or claim it under write")
+	assert.NotContains(t, got.Reason, "claimed")
+}
+
 // A declaration claim is graded per declaration only for a writer whose own write paths
 // claim declarations of the same file. A writer holding the file whole may edit the claimed
 // declaration: fork reports that pair as an overlap, and sequencing it is the plan's. A
