@@ -24,7 +24,7 @@ const (
 	// shownEntries caps the remaining entries a refusal names.
 	shownEntries = 5
 	notEmptyFix  = "remove or move each entry in the same plan, then remove the directory; recursive removal is not built"
-	missingFix   = "no such file or directory; pass allow_missing: true if an absent path is the goal"
+	missingFix   = "no such file or directory; pass allow_missing: true (allowMissing in Buzz) if an absent path is the goal"
 )
 
 // removedDir is a directory the plan removes, with the entries it held

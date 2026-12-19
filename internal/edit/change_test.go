@@ -67,7 +67,7 @@ func (s *ExpandSuite) TestRemovalOfAFileIsOneRemove() {
 
 func (s *ExpandSuite) TestRemovalOfAnAbsentFileIsRefusedWithItsCode() {
 	s.Equal(Expansion{Refused: []types.Refusal{{Path: "gone.go", Code: string(types.EditPathMissing),
-		Reason: "no such file or directory; pass allow_missing: true if an absent path is the goal"}}},
+		Reason: "no such file or directory; pass allow_missing: true (allowMissing in Buzz) if an absent path is the goal"}}},
 		s.expand(nil, remove("gone.go")))
 }
 
