@@ -297,18 +297,20 @@ func (r *Reach) CheckNames(claims []Claim) error {
 	return errors.Join(errs...)
 }
 
-// CheckNamespaces refuses two packages that derive one module, and a nested
+// CheckNamespaces refuses missing child modules and a nested
 // module whose last segment members says its parent module already declares.
 // members lists a module's functions and member groups by import path.
 func (r *Reach) CheckNamespaces(members func(module string) []string) error {
 	modules := map[string]reflect.Type{}
+	missing := map[string]bool{}
 	var errs []error
 	for _, t := range sortedTypes(r.from) {
 		pkg := t.PkgPath()
 		module := r.cfg.Ref(pkg, goName(t)).Settings.Module
 		if module == nil {
 			parent, _, child := cutLast(pkg, "/")
-			if _, listed := r.cfg.Packages[parent]; child && listed {
+			if _, listed := r.cfg.Packages[parent]; child && listed && !missing[pkg] {
+				missing[pkg] = true
 				errs = append(errs, fmt.Errorf("package %s reached from %s has no module: set packages.%s.config.module (use an empty string to bundle)", pkg, r.from[t], pkg))
 			}
 			continue

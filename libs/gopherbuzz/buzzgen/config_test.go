@@ -103,7 +103,7 @@ func (s *ConfigSuite) TestTheTopLevelModuleIsNoDefault() {
 	s.Empty(cfg.Ref("example.org/other", "T").Namespace(), "an unlisted package has no namespace")
 }
 
-func (s *ConfigSuite) TestAPackageModuleWinsOverTheDerivedOne() {
+func (s *ConfigSuite) TestAPackageAndTypeModulesAreExplicit() {
 	cfg, err := s.parse(namespacedConfig)
 	s.Require().NoError(err)
 	s.Equal("image", cfg.Ref("example.com/types/image", "Platform").Namespace())

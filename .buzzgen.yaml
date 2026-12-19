@@ -5,8 +5,17 @@
 # type's config. Child packages set module explicitly. An empty module
 # bundles types where they are reached.
 version: v1alpha1
-module: magus
 packages:
+  github.com/egladman/magus/types/check:
+    config: {module: magus/check}
+  github.com/egladman/magus/types/feedback:
+    config: {module: magus/feedback}
+  github.com/egladman/magus/types/impact:
+    config: {module: magus/impact}
+  github.com/egladman/magus/types/release:
+    config: {module: magus/release}
+  github.com/egladman/magus/types/vcs:
+    config: {module: magus/vcs}
   github.com/egladman/magus/libs/termkit/layout:
     config: {module: layout}
   github.com/egladman/magus/libs/termkit:
