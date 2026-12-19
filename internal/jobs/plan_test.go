@@ -25,23 +25,82 @@ type appliedChangeLinesSuite struct {
 
 func TestAppliedChangeLines(t *testing.T) { suite.Run(t, new(appliedChangeLinesSuite)) }
 
-// An apply that moves a held row's spec past its filed runs says so, so its
-// holder learns it before the wait.
-func (s *appliedChangeLinesSuite) TestASpecChangeNamesTheRunsItSetsAside() {
-	prev := job.Job{ID: "w", State: job.StateRunning, Generation: 3,
-		Attempt:               &job.CapturedRun{Ref: "out1", ObservedGeneration: 3},
-		PostconditionAttempts: []job.PostconditionAttempt{{PostconditionID: "lint", Attempt: job.CapturedRun{Ref: "out2", ObservedGeneration: 3}}}}
-	next := prev.Clone()
-	next.Generation = 4
-	next.Paths.Write = []string{"a.go"}
-	a := Applied{Prev: prev, Next: next, Changed: []string{"paths.write"}}
+// filedRow is a held row at generation 3 with a filed run of each check. Each run is
+// stamped with the check it ran and the row's checkpoint.
+func filedRow() job.Job {
+	test := fixtureCheck(types.LeaseCheck{Target: "test", Project: "."})
+	lint := fixtureCheck(types.LeaseCheck{Target: "lint", Project: ".", Args: []string{"a.go"}})
+	unit := fixtureCheck(types.LeaseCheck{Target: "go::go-test", Project: "."})
+	stamped := func(ref string, check job.Check) job.CapturedRun {
+		return job.CapturedRun{Ref: ref, Check: check, Checkpoint: "abc123", ObservedGeneration: 3}
+	}
+	attempt := stamped("out1", test)
+	return job.Job{ID: "w", State: job.StateRunning, Generation: 3, Checkpoint: "abc123",
+		Paths: job.Paths{Write: []string{"a.go"}}, Check: test,
+		Postconditions: []job.Postcondition{
+			{ID: "lint", Kind: job.PostconditionKindCheck, Check: lint},
+			{ID: "unit", Kind: job.PostconditionKindCheck, Check: unit},
+		},
+		Attempt: &attempt,
+		PostconditionAttempts: []job.PostconditionAttempt{
+			{PostconditionID: "lint", Attempt: stamped("out2", lint)},
+			{PostconditionID: "unit", Attempt: stamped("out3", unit)},
+		},
+	}
+}
+
+// respecced is row at the next generation, declaring postconditions.
+func respecced(row job.Job, postconditions ...job.Postcondition) job.Job {
+	next := row.Clone()
+	next.Generation++
+	next.Postconditions = postconditions
+	return next
+}
+
+// grownLint is filedRow's lint with one more file, as a widening derives it.
+func grownLint() job.Postcondition {
+	grown := fixtureCheck(types.LeaseCheck{Target: "lint", Project: ".", Args: []string{"a.go", "b.go"}})
+	return job.Postcondition{ID: "lint", Kind: job.PostconditionKindCheck, Check: grown}
+}
+
+func (s *appliedChangeLinesSuite) TestAWideningThatKeepsEveryCheckSetsNothingAside() {
+	prev := filedRow()
+	next := respecced(prev, prev.Postconditions...)
+	next.Paths.Write = []string{"a.go", "b.go"}
+
+	s.Empty(Applied{Prev: prev, Next: next, Changed: []string{"paths.write"}}.SetAside())
+}
+
+// A derived lint whose file list grew asks another question, so its run alone is set aside.
+func (s *appliedChangeLinesSuite) TestAChangedCheckNamesItsRunAlone() {
+	prev := filedRow()
+	a := Applied{Prev: prev, Next: respecced(prev, grownLint(), prev.Postconditions[1]), Changed: []string{"postconditions"}}
 
 	var out strings.Builder
 	PrintApply(&out, []Applied{a}, nil, false)
 
-	s.Contains(out.String(), "the runs w's holder filed for check, lint were taken against an earlier spec than generation 4, so wait sets them aside")
-	same := Applied{Prev: prev, Next: prev.Clone(), Changed: []string{"timeout"}}
-	s.Empty(same.SetAside(), "a write that keeps the generation sets nothing aside")
+	s.Contains(out.String(), "the runs w's holder filed for lint (its check changed) answer an earlier spec than generation 4, so wait sets them aside")
+	s.Equal(1, strings.Count(a.SetAside(), "("), "the runs whose checks held stay")
+}
+
+func (s *appliedChangeLinesSuite) TestARemovedPostconditionAndAMovedCheckpointSetRunsAside() {
+	prev := filedRow()
+	dropped := respecced(prev, prev.Postconditions[0])
+	s.Contains(Applied{Prev: prev, Next: dropped}.SetAside(), "for unit (its postcondition was removed) answer")
+
+	moved := respecced(prev, prev.Postconditions...)
+	moved.Checkpoint = "def456"
+	s.Contains(Applied{Prev: prev, Next: moved}.SetAside(),
+		"for check (the checkpoint moved), lint (the checkpoint moved), unit (the checkpoint moved) answer")
+}
+
+func (s *appliedChangeLinesSuite) TestARunWithNoCheckStampIsSetAsideByAnySpecChange() {
+	prev := filedRow()
+	prev.PostconditionAttempts[0].Attempt.Check = job.Check{}
+	a := Applied{Prev: prev, Next: respecced(prev, prev.Postconditions...)}
+
+	s.Contains(a.SetAside(), "for lint (it records no check to compare) answer")
+	s.Empty(Applied{Prev: prev, Next: prev.Clone(), Changed: []string{"timeout"}}.SetAside(), "a write that keeps the generation sets nothing aside")
 }
 
 func (s *appliedChangeLinesSuite) TestAListNamesWhatItGainedAndLost() {

@@ -702,6 +702,8 @@ type runAttemptRecord struct {
 	Dirty              bool     `json:"dirty,omitzero"`
 	Lease              string   `json:"lease,omitempty"`
 	ExtraArgs          []string `json:"extra_args,omitempty"`
+	Check              Check    `json:"check,omitzero"`
+	Checkpoint         string   `json:"checkpoint,omitempty"`
 	ObservedGeneration int      `json:"observed_generation,omitzero"`
 }
 

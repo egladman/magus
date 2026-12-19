@@ -369,10 +369,14 @@ object's `metadata.generation` does: it is `1` when the job is forked and one
 more each time a `fork` or `apply` changes a declared field. A move of `state`,
 a registration, a deadline and anything else the store writes leave it alone.
 Every result, run and grade records the generation it was taken at as
-`observed_generation`, so evidence filed before the spec changed reads as
-prior, never as current. `magus job reap` never passes on it: it says which
-generation the evidence came from and names the check to run again, and
-`magus describe job` labels it `prior evidence`.
+`observed_generation`. A run also records the check it was filed for and the
+job's checkpoint, so a spec change sets aside only the runs it invalidates:
+a run whose postcondition was removed, whose check changed, or whose
+checkpoint moved. `magus job apply` names each one and why. A run still
+answering its postcondition keeps grading, and so does a result, its
+changed paths checked against the diff. `magus job reap` never passes on a
+set-aside run: it says which generation the run came from and names the check
+to run again, and `magus describe job` labels it `prior evidence`.
 
 `magus job fork <id>` on a job that ended starts its next attempt, and that is
 the only retry there is: keep the id, since a new one loses the history. The

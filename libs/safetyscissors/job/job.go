@@ -334,6 +334,11 @@ type CapturedRun struct {
 	// ExtraArgs are the args the run forwarded after `--`. Nil when it forwarded none or the
 	// record predates the field, so only a non-nil value is compared with a check's args.
 	ExtraArgs []string `json:"extra_args,omitempty" yaml:"extra_args,omitempty"`
+	// Check is the check of the postcondition the run was filed for, and Checkpoint the
+	// row's checkpoint then. A later spec change keeps the run while both still hold. The
+	// zero Check is a record filed before the field, which any spec change sets aside.
+	Check      Check  `json:"check,omitzero" yaml:"check,omitempty"`
+	Checkpoint string `json:"checkpoint,omitempty" yaml:"checkpoint,omitempty"`
 	// ObservedGeneration is the job's Generation when the store recorded the run against it.
 	ObservedGeneration int `json:"observed_generation,omitzero" yaml:"observed_generation,omitempty"`
 }
