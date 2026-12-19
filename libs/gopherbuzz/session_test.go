@@ -3746,25 +3746,18 @@ func (s *SessionReleaseSuite) TestSecondReleaseLeavesAReusedSlotAlone() {
 			}
 		}
 	}
-	sess, release := s.keptSession(`var xs = [1, 2, 3];`)
-	old := sess.GetGlobal("xs")
+	_, release := s.keptSession(`var xs = [1, 2, 3];`)
 	release()
-	// A host-built value takes the freed slot and is not adopted by any owner yet,
-	// which is the state a rule call's request is in.
-	var reused vm.Value
-	var held []vm.Value
+	// Host-built values take the freed slots, unadopted: a rule call's request
+	// is in that state. Their generations differ from xs's, so test them all.
+	held := make([]vm.Value, 0, 256)
 	for range 256 {
-		v := vm.ListValue([]vm.Value{vm.IntValue(7)})
-		if v == old {
-			reused = v
-			break
-		}
-		held = append(held, v)
+		held = append(held, vm.ListValue([]vm.Value{vm.IntValue(7)}))
 	}
-	require.NotZero(s.T(), reused, "no allocation reused the freed slot")
 	release()
-	s.Equal([]vm.Value{vm.IntValue(7)}, reused.ListItems(), "the second release freed a slot another value holds")
-	_ = held
+	for _, v := range held {
+		s.Equal([]vm.Value{vm.IntValue(7)}, v.ListItems(), "the second release freed a slot another value holds")
+	}
 }
 
 func TestCachedImportKeepsItsOwnExports(t *testing.T) {

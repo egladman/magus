@@ -375,9 +375,11 @@ without the switch. The pool worker's session opts in: `NewBuzzWorkerFunc` passe
 - [Built for the largest monorepos](../design/principles/built-for-the-largest-monorepos.md):
   the instruction loop is the hot path. A short session pays one compare at a tick
   that already exists, and the floor keeps a magusfile evaluation from collecting.
-- [No silent defaults](../design/judgment/no-silent-defaults.md): outside the race
-  build a dangling value reads as nil or as whatever reused its slot. The stress legs
-  exist because that failure is silent, and a deferred collection is counted.
+- [No silent defaults](../design/judgment/no-silent-defaults.md): a heap value
+  carries its slot's generation, so reading a dangling one panics in every build.
+  Only a read after an exact multiple of 65,536 reuses of its slot goes unseen. The
+  stress legs exist to find a missed root before a user does, and a deferred
+  collection is counted.
 - [A deliberate break never merges red](../design/principles/a-deliberate-break-never-merges-red.md):
   "a value stays valid until `Close`" becomes "until the session's next call, unless
   pinned". Every host that keeps a value in a Go field changes in the step that turns
