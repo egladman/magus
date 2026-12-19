@@ -145,16 +145,14 @@ type Guides struct {
 	Fork, Last, Continue, Space string
 }
 
-// GuidesFor returns the glyphs [Tree] draws. With ascii set they are the
-// fallback for a terminal that is not UTF-8; callers ask
-// [termkit.WantsUnicode]. A caller that lays out its own rows takes its prefix
-// from here, so every tree a tool draws looks alike.
-func GuidesFor(ascii bool) Guides {
-	if ascii {
-		return Guides{Fork: "|-- ", Last: "`-- ", Continue: "|   ", Space: "    "}
-	}
-	return Guides{Fork: "├── ", Last: "╰── ", Continue: "│   ", Space: "    "}
-}
+// ASCIIGuides is the fallback glyph set for a terminal that is not UTF-8.
+// Callers ask [termkit.WantsUnicode] and pick between it and [UnicodeGuides]. A
+// caller that lays out its own rows takes its prefix from one of the two, so
+// every tree a tool draws looks alike.
+var ASCIIGuides = Guides{Fork: "|-- ", Last: "`-- ", Continue: "|   ", Space: "    "}
+
+// UnicodeGuides is the glyph set [Tree] draws on a UTF-8 terminal.
+var UnicodeGuides = Guides{Fork: "├── ", Last: "╰── ", Continue: "│   ", Space: "    "}
 
 // Tree draws branches, one line each, in the order given. The guides take the
 // guide style; label spans keep their own. When any branch carries a Change,
@@ -162,7 +160,10 @@ func GuidesFor(ascii bool) Guides {
 // there is no gutter. Note and Tag follow the label in the guide style. No row
 // ends in a space.
 func Tree(branches []Branch, ascii bool, guide termkit.SGR) []termkit.Line {
-	g := GuidesFor(ascii)
+	g := UnicodeGuides
+	if ascii {
+		g = ASCIIGuides
+	}
 	gutter := slices.ContainsFunc(branches, func(b Branch) bool { return b.Change != ChangeNone })
 	prefixes := make([]string, len(branches))
 	// more[d] is true while a later row sits at depth d with nothing shallower

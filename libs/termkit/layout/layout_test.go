@@ -68,10 +68,9 @@ func (s *TreeSuite) TestTreeDrawsTheASCIISetAtTheSameWidth() {
 }
 
 func (s *TreeSuite) TestGuidesHaveOneWidthInBothModes() {
-	for _, ascii := range []bool{false, true} {
-		g := GuidesFor(ascii)
+	for _, g := range []Guides{UnicodeGuides, ASCIIGuides} {
 		for _, glyph := range []string{g.Fork, g.Last, g.Continue, g.Space} {
-			s.Equal(4, Cols(glyph), "ascii=%v glyph %q", ascii, glyph)
+			s.Equal(4, Cols(glyph), "glyph %q", glyph)
 		}
 	}
 }

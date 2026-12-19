@@ -6,7 +6,7 @@
   `(moved)`.
 - **`layout.PathNodes` and `layout.Diff`.** `PathNodes` builds branches from slash
   paths under their common directory. `Diff(before, after)` marks what changed between
-  two path trees and returns `layout.Sides{Before, After}`, which are printed one above
+  two path trees and returns `layout.TreeDiff{Before, After}`, which are printed one above
   the other. Moves are matched by base name and a content key the caller passes.
 
 ### Changed
@@ -14,7 +14,7 @@
 - **Breaking: `layout.Tree` draws a whole tree.** `Tree(branches, ascii, guide)` takes a
   pre-ordered list of `layout.Branch` values and returns one `termkit.Line` per branch.
   The one-glyph `Tree(i, n, ascii)` is removed, with no replacement: a caller that lays
-  out its own rows takes its prefix from `layout.GuidesFor(ascii)`. In Buzz,
+  out its own rows takes its prefix from `layout.UnicodeGuides` or `layout.ASCIIGuides`, picked by locale. In Buzz,
   `layout\tree(i, n: 3, ascii: true)` becomes
   `layout\tree(layout\pathNodes(paths), ascii: true, guide: termkit\sgr_dim())`.
 - **Every tree magus draws uses one 4-column glyph set.** It is `├── ` `╰── ` `│   ` in

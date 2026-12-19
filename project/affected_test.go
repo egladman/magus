@@ -422,17 +422,17 @@ func TestRenderLinearChain(t *testing.T) {
 		{"internal/util", "go"},
 	})
 	g := mustGraph(t, ws)
-	assert.Equal(t, "api\n└── internal/db\n    └── internal/util\n", renderGraph(t, g))
+	assert.Equal(t, "api\n╰── internal/db\n    ╰── internal/util\n", renderGraph(t, g))
 }
 
 // TestRenderDiamondVisited verifies that a shared dep is not re-expanded.
 // Children are sorted: "left" is visited before "shared", so "shared" is
-// first encountered under "left" and shown as "(visited)" under "root".
+// first encountered under "left" and shown as "(repeat)" under "root".
 //
 //	root
 //	├── left
-//	│   └── shared
-//	└── shared (visited)
+//	│   ╰── shared
+//	╰── shared (repeat)
 func TestRenderDiamondVisited(t *testing.T) {
 	t.Parallel()
 	ws := buildWorkspace(t, [][]string{
@@ -444,8 +444,8 @@ func TestRenderDiamondVisited(t *testing.T) {
 	// Only "root" has no predecessors (nothing depends on it).
 	// Children are sorted alphabetically: left, shared.
 	// "shared" is first visited under "left"; on the second encounter
-	// under "root" it shows as "(visited)".
-	assert.Equal(t, "root\n├── left\n│   └── shared\n└── shared (visited)\n", renderGraph(t, g))
+	// under "root" it shows as "(repeat)".
+	assert.Equal(t, "root\n├── left\n│   ╰── shared\n╰── shared (repeat)\n", renderGraph(t, g))
 }
 
 // TestRenderMultipleRoots verifies that multiple top-level roots are
@@ -458,7 +458,7 @@ func TestRenderMultipleRoots(t *testing.T) {
 		{"shared", "go"},
 	})
 	g := mustGraph(t, ws)
-	assert.Equal(t, "app-a\n└── shared\napp-b\n└── shared\n", renderGraph(t, g))
+	assert.Equal(t, "app-a\n╰── shared\napp-b\n╰── shared\n", renderGraph(t, g))
 }
 
 // TestRenderWithRoots verifies that WithRoots restricts output to
@@ -471,7 +471,7 @@ func TestRenderWithRoots(t *testing.T) {
 		{"shared", "go"},
 	})
 	g := mustGraph(t, ws)
-	assert.Equal(t, "app-a\n└── shared\n", renderGraph(t, g, render.WithRoots("app-a")))
+	assert.Equal(t, "app-a\n╰── shared\n", renderGraph(t, g, render.WithRoots("app-a")))
 }
 
 // TestRenderMaxDepth verifies that WithMaxDepth(1) shows only immediate
@@ -484,7 +484,7 @@ func TestRenderMaxDepth(t *testing.T) {
 		{"internal/util", "go"},
 	})
 	g := mustGraph(t, ws)
-	assert.Equal(t, "api\n└── internal/db\n", renderGraph(t, g, render.WithMaxDepth(1)))
+	assert.Equal(t, "api\n╰── internal/db\n", renderGraph(t, g, render.WithMaxDepth(1)))
 }
 
 // TestRenderUpstream verifies that WithDirection(Upstream) shows
@@ -501,7 +501,7 @@ func TestRenderUpstream(t *testing.T) {
 	})
 	g := mustGraph(t, ws)
 	got := renderGraph(t, g, render.WithDirection(types.Upstream), render.WithRoots("internal/util"))
-	assert.Equal(t, "internal/util\n└── internal/db\n    └── api\n", got)
+	assert.Equal(t, "internal/util\n╰── internal/db\n    ╰── api\n", got)
 }
 
 // TestRenderLangFilter verifies that WithSpell skips projects of other
@@ -518,7 +518,7 @@ func TestRenderLangFilter(t *testing.T) {
 	// from display. "api" and "internal/db" have no lang-filtered roots
 	// (api's only predecessor is "app" which is TS, so api has no go
 	// predecessors → it is a go root).
-	assert.Equal(t, "api\n└── internal/db\n", renderGraph(t, g, render.WithSpell("go")))
+	assert.Equal(t, "api\n╰── internal/db\n", renderGraph(t, g, render.WithSpell("go")))
 }
 
 // TestRenderEmpty verifies that an empty workspace produces no output.

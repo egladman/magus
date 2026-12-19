@@ -25,7 +25,7 @@ var Module = std.Module{
 			Name:    "diff",
 			Doc:     "Diff builds both trees with [PathNodes] and marks what changed.",
 			Args:    []std.Arg{{Name: "before"}, {Name: "after"}},
-			Returns: []std.Ret{{Object: "Sides"}},
+			Returns: []std.Ret{{Object: "TreeDiff"}},
 			Raises:  true,
 			Impl:    ImplDiff,
 		},
@@ -64,13 +64,6 @@ var Module = std.Module{
 			Returns: []std.Ret{{}},
 			Raises:  true,
 			Impl:    ImplColumns,
-		},
-		{
-			Name:    "guides_for",
-			Doc:     "GuidesFor returns the glyphs [Tree] draws.",
-			Args:    []std.Arg{{Name: "ascii"}},
-			Returns: []std.Ret{{Object: "Guides"}},
-			Impl:    ImplGuidesFor,
 		},
 		{
 			Name:    "tree",
@@ -148,6 +141,18 @@ var Module = std.Module{
 			Doc:     "The value of TagRepeat.",
 			Returns: []std.Ret{{}},
 			Impl:    ImplTagRepeat,
+		},
+		{
+			Name:    "ascii_guides",
+			Doc:     "ASCIIGuides is the fallback glyph set for a terminal that is not UTF-8.",
+			Returns: []std.Ret{{Object: "Guides"}},
+			Impl:    ImplASCIIGuides,
+		},
+		{
+			Name:    "unicode_guides",
+			Doc:     "UnicodeGuides is the glyph set [Tree] draws on a UTF-8 terminal.",
+			Returns: []std.Ret{{Object: "Guides"}},
+			Impl:    ImplUnicodeGuides,
 		},
 	},
 }
@@ -351,18 +356,18 @@ func DecodeRow(v any) (lib.Row, error) {
 	return out, nil
 }
 
-// EncodeSides is a Sides as a Buzz map.
-func EncodeSides(v lib.Sides) map[string]any {
+// EncodeTreeDiff is a TreeDiff as a Buzz map.
+func EncodeTreeDiff(v lib.TreeDiff) map[string]any {
 	return map[string]any{
 		"before": convert.EncodeList(v.Before, func(x lib.Branch) any { return EncodeBranch(x) }),
 		"after":  convert.EncodeList(v.After, func(x lib.Branch) any { return EncodeBranch(x) }),
 	}
 }
 
-// DecodeSides reads a Sides from a Buzz map. Unknown keys are refused.
+// DecodeTreeDiff reads a TreeDiff from a Buzz map. Unknown keys are refused.
 // A missing key reads as the zero value.
-func DecodeSides(v any) (lib.Sides, error) {
-	var out lib.Sides
+func DecodeTreeDiff(v any) (lib.TreeDiff, error) {
+	var out lib.TreeDiff
 	m, err := convert.Map(v)
 	if err != nil {
 		return out, err
@@ -387,14 +392,14 @@ func DecodeSides(v any) (lib.Sides, error) {
 }
 
 // ImplDiff binds github.com/egladman/magus/libs/termkit/layout.Diff.
-func ImplDiff(ctx context.Context, aBefore any, aAfter any) (lib.Sides, error) {
+func ImplDiff(ctx context.Context, aBefore any, aAfter any) (lib.TreeDiff, error) {
 	vBefore, err := convert.DecodeSlice(aBefore, func(x any) (lib.Entry, error) { return DecodeEntry(x) })
 	if err != nil {
-		return lib.Sides{}, fmt.Errorf("before: %w", err)
+		return lib.TreeDiff{}, fmt.Errorf("before: %w", err)
 	}
 	vAfter, err := convert.DecodeSlice(aAfter, func(x any) (lib.Entry, error) { return DecodeEntry(x) })
 	if err != nil {
-		return lib.Sides{}, fmt.Errorf("after: %w", err)
+		return lib.TreeDiff{}, fmt.Errorf("after: %w", err)
 	}
 	r0 := lib.Diff(vBefore, vAfter)
 	return r0, nil
@@ -432,12 +437,6 @@ func ImplColumns(ctx context.Context, aRows any, aWidth int, aMeta libtermkit.SG
 	}
 	r0 := lib.Columns(vRows, aWidth, aMeta, aSelected)
 	return convert.EncodeList(r0, func(x libtermkit.Line) any { return gentermkit.EncodeLine(x) }), nil
-}
-
-// ImplGuidesFor binds github.com/egladman/magus/libs/termkit/layout.GuidesFor.
-func ImplGuidesFor(ctx context.Context, aAscii bool) (lib.Guides, error) {
-	r0 := lib.GuidesFor(aAscii)
-	return r0, nil
 }
 
 // ImplTree binds github.com/egladman/magus/libs/termkit/layout.Tree.
@@ -492,3 +491,9 @@ func ImplTagCycle(ctx context.Context) (string, error) { return string(lib.TagCy
 
 // ImplTagRepeat reads github.com/egladman/magus/libs/termkit/layout.TagRepeat.
 func ImplTagRepeat(ctx context.Context) (string, error) { return string(lib.TagRepeat), nil }
+
+// ImplASCIIGuides reads github.com/egladman/magus/libs/termkit/layout.ASCIIGuides.
+func ImplASCIIGuides(ctx context.Context) (lib.Guides, error) { return lib.ASCIIGuides, nil }
+
+// ImplUnicodeGuides reads github.com/egladman/magus/libs/termkit/layout.UnicodeGuides.
+func ImplUnicodeGuides(ctx context.Context) (lib.Guides, error) { return lib.UnicodeGuides, nil }

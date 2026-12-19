@@ -12,6 +12,7 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/termkit"
+	"github.com/egladman/magus/libs/termkit/layout"
 	"github.com/egladman/magus/libs/termkit/screen"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/check"
@@ -43,6 +44,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "AttentionRequest", Zero: types.AttentionRequest{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
 		return ObjectAttentionRequest(v.(types.AttentionRequest), enums)
 	}},
+	{Name: "Branch", Zero: layout.Branch{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectLayoutBranch(v.(layout.Branch), enums) }},
 	{Name: "BuzzFile", Zero: types.BuzzFile{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectBuzzFile(v.(types.BuzzFile)) }},
 	{Name: "BuzzFunction", Zero: types.BuzzFunction{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectBuzzFunction(v.(types.BuzzFunction)) }},
 	{Name: "BuzzStatement", Zero: types.BuzzStatement{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectBuzzStatement(v.(types.BuzzStatement)) }},
@@ -199,6 +201,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	}},
 	{Name: "GuardBinary", Zero: types.GuardBinary{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectGuardBinary(v.(types.GuardBinary)) }},
 	{Name: "GuardVerdict", Zero: verdict.Verdict{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectGuardVerdict(v.(verdict.Verdict), enums) }},
+	{Name: "Guides", Zero: layout.Guides{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectLayoutGuides(v.(layout.Guides)) }},
 	{Name: "HarnessChange", Zero: types.HarnessChange{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectHarnessChange(v.(types.HarnessChange), enums) }},
 	{Name: "HarnessFile", Zero: types.HarnessFile{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectHarnessFile(v.(types.HarnessFile), enums) }},
 	{Name: "HarnessInstallation", Zero: types.HarnessInstallation{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
@@ -429,6 +432,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "ShellBlock", Zero: types.ShellBlock{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectShellBlock(v.(types.ShellBlock), enums) }},
 	{Name: "ShellCommand", Zero: types.ShellCommand{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectShellCommand(v.(types.ShellCommand)) }},
 	{Name: "ShippedAgent", Zero: types.ShippedAgent{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectShippedAgent(v.(types.ShippedAgent)) }},
+	{Name: "Sides", Zero: layout.Sides{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectLayoutSides(v.(layout.Sides), enums) }},
 	{Name: "Skill", Zero: types.Skill{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectSkill(v.(types.Skill)) }},
 	{Name: "SlotHistory", Zero: types.SlotHistory{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectSlotHistory(v.(types.SlotHistory)) }},
 	{Name: "SlotMeasures", Zero: types.SlotMeasures{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectSlotMeasures(v.(types.SlotMeasures)) }},

@@ -12,10 +12,10 @@ type Entry struct {
 	Key  string
 }
 
-// Sides is the result of [Diff]: the tree before the change and the tree after
+// TreeDiff is the result of [Diff]: the tree before the change and the tree after
 // it, each ready for [Tree]. Print Before, then After under it, never side by
 // side, so the output stays copyable.
-type Sides struct {
+type TreeDiff struct {
 	Before []Branch
 	After  []Branch
 }
@@ -25,7 +25,7 @@ type Sides struct {
 // added path with one base name and one non-empty Key are a ChangeMoved pair.
 // Each Note names the other side. When the pairing is not unique, Diff guesses
 // no move.
-func Diff(before, after []Entry) Sides {
+func Diff(before, after []Entry) TreeDiff {
 	was, now := keysByPath(before), keysByPath(after)
 	gone := identities(was, now)
 	came := identities(now, was)
@@ -39,7 +39,7 @@ func Diff(before, after []Entry) Sides {
 	for from, to := range movedTo {
 		movedFrom[to] = from
 	}
-	return Sides{
+	return TreeDiff{
 		Before: marked(was, now, movedTo, ChangeRemoved, "moves to "),
 		After:  marked(now, was, movedFrom, ChangeAdded, "was "),
 	}

@@ -220,7 +220,10 @@ func (h *PrettyHandler) ascii() bool { return !termkit.WantsUnicode(h.probe) }
 
 // branch is the tree glyph before a failure row.
 func (h *PrettyHandler) branch(last bool) string {
-	g := layout.GuidesFor(h.ascii())
+	g := layout.UnicodeGuides
+	if h.ascii() {
+		g = layout.ASCIIGuides
+	}
 	if last {
 		return g.Last
 	}
