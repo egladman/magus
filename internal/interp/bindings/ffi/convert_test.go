@@ -168,10 +168,17 @@ func TestAnyMapReadsAnObjectInstance(t *testing.T) {
 		final built = Retry{ attempts = 3 };
 		final literal = {"attempts": 2};
 	`))
-	assert.Equal(t, map[string]any{"attempts": int64(3), "note": ""}, AnyMap([]vm.Value{sess.GetGlobal("built")}, 0))
-	assert.Equal(t, map[string]any{"attempts": int64(2)}, AnyMap([]vm.Value{sess.GetGlobal("literal")}, 0))
-	assert.Nil(t, AnyMap([]vm.Value{vm.StringValue("x")}, 0))
-	assert.Nil(t, AnyMap(nil, 0))
+	assert.Equal(t, map[string]any{"attempts": int64(3), "note": ""}, mustAnyMap(t, []vm.Value{sess.GetGlobal("built")}))
+	assert.Equal(t, map[string]any{"attempts": int64(2)}, mustAnyMap(t, []vm.Value{sess.GetGlobal("literal")}))
+	assert.Nil(t, mustAnyMap(t, []vm.Value{vm.StringValue("x")}))
+	assert.Nil(t, mustAnyMap(t, nil))
+}
+
+func mustAnyMap(t *testing.T, args []vm.Value) map[string]any {
+	t.Helper()
+	m, err := AnyMap(args, 0)
+	require.NoError(t, err)
+	return m
 }
 
 func TestAnyMapKeepsEntriesUnderNonStrKeys(t *testing.T) {
@@ -183,8 +190,8 @@ func TestAnyMapKeepsEntriesUnderNonStrKeys(t *testing.T) {
 		final ints = {1: "a", 2: "b"};
 		final nested = {"k": {2: "z"}};
 	`))
-	assert.Equal(t, map[string]any{"1": "a", "2": "b"}, AnyMap([]vm.Value{sess.GetGlobal("ints")}, 0))
-	assert.Equal(t, map[string]any{"k": map[string]any{"2": "z"}}, AnyMap([]vm.Value{sess.GetGlobal("nested")}, 0))
+	assert.Equal(t, map[string]any{"1": "a", "2": "b"}, mustAnyMap(t, []vm.Value{sess.GetGlobal("ints")}))
+	assert.Equal(t, map[string]any{"k": map[string]any{"2": "z"}}, mustAnyMap(t, []vm.Value{sess.GetGlobal("nested")}))
 }
 
 // TestStrUnwrapsAnEnumCase covers the second of two breaks that made an inferred
