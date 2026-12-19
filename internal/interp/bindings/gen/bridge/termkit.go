@@ -333,7 +333,10 @@ func RegisterTermkit(ctx context.Context, sess *buzz.Session) vm.Value {
 	}))
 	m.MapSet("leaseSet", vm.DirectValue("termkit.leaseSet", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		lease := ffi.Int(bzArgs, 0, 0)
-		rows := ffi.Any(bzArgs, 1)
+		rows, err := ffi.Any(bzArgs, 1)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ret0, err := termkit.ImplLeaseSet(ctx, lease, rows)
 		if err != nil {
 			return vm.Null, ffi.Error(err)

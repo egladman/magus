@@ -23,7 +23,7 @@ func callbackReturnsAny(sess *buzz.Session, args []vm.Value, n int) func(ctx con
 			var zero any
 			return zero, err
 		}
-		return ffi.ResultAny(res), nil
+		return ffi.ResultAny(res)
 	}
 }
 
@@ -56,7 +56,7 @@ func callbackStringReturnsAny(sess *buzz.Session, args []vm.Value, n int) func(c
 			var zero any
 			return zero, err
 		}
-		return ffi.ResultAny(res), nil
+		return ffi.ResultAny(res)
 	}
 }
 

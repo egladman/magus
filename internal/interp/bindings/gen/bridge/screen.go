@@ -30,8 +30,14 @@ func RegisterScreen(ctx context.Context, sess *buzz.Session) vm.Value {
 		return ffi.StringVal(ret0), nil
 	}))
 	m.MapSet("animate", vm.DirectValue("screen.animate", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		frames := ffi.Any(bzArgs, 0)
-		holds := ffi.Any(bzArgs, 1)
+		frames, err := ffi.Any(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		holds, err := ffi.Any(bzArgs, 1)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		opts, err := ffi.Object("screen\\animate", "opts", bzArgs, 2, decode.DecodeScreenSVGOptions)
 		if err != nil {
 			return vm.Null, ffi.Error(err)

@@ -26,7 +26,10 @@ func RegisterJson(ctx context.Context, sess *buzz.Session) vm.Value {
 		return ffi.AnyVal(ret0), nil
 	}))
 	m.MapSet("stringify", vm.DirectValue("json.stringify", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		value := ffi.Any(bzArgs, 0)
+		value, err := ffi.Any(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		indent := ffi.String(bzArgs, 1)
 		ret0, err := json.JSONStringify(ctx, value, indent)
 		if err != nil {

@@ -34,7 +34,10 @@ func RegisterYaml(ctx context.Context, sess *buzz.Session) vm.Value {
 		return ObjectYAMLPositions(ret0), nil
 	}))
 	m.MapSet("stringify", vm.DirectValue("yaml.stringify", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		value := ffi.Any(bzArgs, 0)
+		value, err := ffi.Any(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ret0, err := yaml.YAMLStringify(ctx, value)
 		if err != nil {
 			return vm.Null, ffi.Error(err)

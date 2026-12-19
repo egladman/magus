@@ -57,7 +57,10 @@ func RegisterLayout(ctx context.Context, sess *buzz.Session) vm.Value {
 		return ffi.StringVal(ret0), nil
 	}))
 	m.MapSet("columns", vm.DirectValue("layout.columns", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		rows := ffi.Any(bzArgs, 0)
+		rows, err := ffi.Any(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		width := ffi.Int(bzArgs, 1, 0)
 		meta := termkit.SGR(ffi.String(bzArgs, 2))
 		selected := termkit.SGR(ffi.String(bzArgs, 3))
@@ -78,7 +81,10 @@ func RegisterLayout(ctx context.Context, sess *buzz.Session) vm.Value {
 		return ffi.StringVal(ret0), nil
 	}))
 	m.MapSet("hints", vm.DirectValue("layout.hints", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		hints := ffi.Any(bzArgs, 0)
+		hints, err := ffi.Any(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		width := ffi.Int(bzArgs, 1, 0)
 		style := termkit.SGR(ffi.String(bzArgs, 2))
 		ret0, err := layout.ImplHints(ctx, hints, width, style)
