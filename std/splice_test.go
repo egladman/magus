@@ -541,7 +541,7 @@ func (s *SpliceModuleSuite) TestADeletionTheCommittedRevisionLacksIsRefused() {
 	p := s.plan(ctx, types.SpliceChange{Path: "a.go", Old: "// gone\n", New: "", Count: types.ReplaceOnce, Syntax: types.MatchLiteral, Kind: types.ChangeReplace})
 
 	s.Equal([]types.Refusal{{Path: "a.go", Reason: "old is absent here and in the committed revision, " +
-		"so whether this deletion was applied cannot be told: name a line that stays, in old and in new"}}, p.Refused)
+		"so whether this deletion was applied cannot be told: name a line that stays, in old and in new, such as old \"<line that stays>\\n\" + \"// gone\\n\" and new \"<line that stays>\\n\""}}, p.Refused)
 }
 
 func (s *SpliceModuleSuite) TestApplyRefusesAPlanWithRefusals() {
