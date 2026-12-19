@@ -381,7 +381,7 @@ func readCallLine(br *bufio.Reader) ([]byte, bool, error) {
 // ValidPayloadRef reports whether ref names a payload: a prefix [RefPrefix.Valid]
 // accepts, then 16 hex characters. The hash is a fixed-length suffix, so the split is
 // len-refHexLen, since a greedy letter scan would misfire on hex digits a-f. It rejects
-// any separator or dot. It checks the shape only: [RefKindOf] says whether the prefix
+// any separator or dot. It checks the shape only: [ClassifyRef] says whether the prefix
 // is registered.
 func ValidPayloadRef(ref string) bool {
 	if len(ref) < 2+refHexLen || len(ref) > 8+refHexLen {
