@@ -6,6 +6,7 @@ import (
 	"math"
 	"runtime"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -742,4 +743,57 @@ func BenchmarkMapInt64Key(b *testing.B) {
 	}
 	b.Run("inline", func(b *testing.B) { run(b, 0) })
 	b.Run("boxed", func(b *testing.B) { run(b, 1<<50) })
+}
+
+// deepRenderSuite pins what String does with a nest too deep to render whole
+// and with a cycle.
+type deepRenderSuite struct {
+	suite.Suite
+	vm *VM
+}
+
+func TestDeepRenderSuite(t *testing.T) { suite.Run(t, new(deepRenderSuite)) }
+
+func (s *deepRenderSuite) SetupTest() { s.vm = NewVM(context.Background()) }
+
+func (s *deepRenderSuite) nest(depth int) Value {
+	l := s.vm.listValue(nil, true)
+	for range depth {
+		l = s.vm.listValue([]Value{l}, true)
+	}
+	return l
+}
+
+func (s *deepRenderSuite) TestAHundredThousandLevelsRenderQuickly() {
+	nest := s.nest(100_000)
+	start := time.Now()
+	out := nest.String()
+	s.Less(time.Since(start), time.Second)
+	s.Contains(out, renderDepthMarker)
+}
+
+func (s *deepRenderSuite) TestANestAtTheBoundRendersWhole() {
+	s.NotContains(s.nest(maxRenderDepth-1).String(), renderDepthMarker)
+}
+
+func (s *deepRenderSuite) TestANestPastTheBoundRendersTheDepthMarker() {
+	out := s.nest(maxRenderDepth + 1).String()
+	s.Contains(out, renderDepthMarker)
+	s.NotContains(out, "[...]")
+}
+
+func (s *deepRenderSuite) TestTheDepthMarkerNamesTheLimit() {
+	s.Contains(renderDepthMarker, strconv.Itoa(maxRenderDepth))
+}
+
+func (s *deepRenderSuite) TestASelfCycleStillRendersTheCycleMarker() {
+	l := s.vm.listValue([]Value{IntValue(1)}, true)
+	lo := l.asList()
+	lo.Items = append(lo.Items, l)
+	s.Equal("[1, [...]]", l.String())
+}
+
+func (s *deepRenderSuite) TestASharedChildRendersInFullEachTime() {
+	child := s.vm.listValue([]Value{IntValue(7)}, true)
+	s.Equal("[[7], [7]]", s.vm.listValue([]Value{child, child}, true).String())
 }
