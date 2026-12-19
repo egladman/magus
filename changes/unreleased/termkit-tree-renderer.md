@@ -1,3 +1,14 @@
+### Added
+
+- **`layout.Branch` carries a `Change` and a `Tag`.** A change (added, removed or moved)
+  is drawn as `+`, `-` or `~` in a one-column gutter. A tag (cycle or repeat) is a word
+  after the label. A moved branch names the other side in its `Note` or prints
+  `(moved)`.
+- **`layout.PathNodes` and `layout.Diff`.** `PathNodes` builds branches from slash
+  paths under their common directory. `Diff(before, after)` marks what changed between
+  two path trees and returns `layout.Sides{Before, After}`, which are printed one above
+  the other. Moves are matched by base name and a content key the caller passes.
+
 ### Changed
 
 - **Breaking: `layout.Tree` draws a whole tree.** `Tree(branches, ascii, guide)` takes a
@@ -14,14 +25,3 @@
   spinner.
 - **`magus graph --tree` names why it stops.** A project reached again ends in `(cycle)`
   when it is its own ancestor and `(repeat)` otherwise, in place of `(visited)`.
-
-### Added
-
-- **`layout.Branch` carries a `Change` and a `Tag`.** A change (added, removed or moved)
-  is drawn as `+`, `-` or `~` in a one-column gutter. A tag (cycle or repeat) is a word
-  after the label. A moved branch names the other side in its `Note` or prints
-  `(moved)`.
-- **`layout.PathNodes` and `layout.Diff`.** `PathNodes` builds branches from slash
-  paths under their common directory. `Diff(before, after)` marks what changed between
-  two path trees and returns `layout.Sides{Before, After}`, which are printed one above
-  the other. Moves are matched by base name and a content key the caller passes.
