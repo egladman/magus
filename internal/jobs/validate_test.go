@@ -384,6 +384,65 @@ func (s *forkPlanSuite) TestForkRefusesWhenAnUnrelatedRowBreachesMaxLive() {
 	s.ErrorIs(err, types.JobForkLimitExceeded, "the limit is read again over the rows the fork writes beside")
 }
 
+// removeClaimSuite pins paths.remove, the whole-path hold a job takes on what it deletes.
+type removeClaimSuite struct {
+	suite.Suite
+	store *Store
+}
+
+func TestRemoveClaim(t *testing.T) { suite.Run(t, new(removeClaimSuite)) }
+
+func (s *removeClaimSuite) SetupTest() { s.store, _ = validateWorkspace(s.T()) }
+
+// plan forks w removing each of remove beside the one file it writes.
+func (s *removeClaimSuite) plan(remove ...string) ForkPlan {
+	plan, err := PlanFork(s.T().Context(), s.store, "w", func(u *job.Job) {
+		permitted(u)
+		u.Paths.Remove = remove
+	}, config.Jobs{}, nil, true)
+	s.Require().NoError(err)
+	return plan
+}
+
+func (s *removeClaimSuite) TestARemoveClaimOnAProjectRootIsAccepted() {
+	plan := s.plan("docs")
+
+	s.Empty(plan.Validation.Problems)
+	s.Equal([]string{"docs"}, plan.Validation.Job.Paths.Remove)
+}
+
+func (s *removeClaimSuite) TestARemoveClaimDerivesAnAbsentPostcondition() {
+	plan := s.plan("docs", "cmd/main.go")
+
+	var absent []job.Postcondition
+	for _, g := range plan.Validation.Job.Postconditions {
+		if g.Kind == job.PostconditionKindPaths {
+			absent = append(absent, g)
+		}
+	}
+	s.Equal([]job.Postcondition{
+		{ID: "removed-docs", Kind: job.PostconditionKindPaths, Expect: job.ExpectAbsent, Paths: []string{"docs"}, Derived: true},
+		{ID: "removed-cmd-main-go", Kind: job.PostconditionKindPaths, Expect: job.ExpectAbsent, Paths: []string{"cmd/main.go"}, Derived: true},
+	}, absent)
+}
+
+func (s *removeClaimSuite) TestARemoveClaimOverlapsALiveLeaseUnderIt() {
+	seed(s.T(), s.store, job.Job{ID: "other", State: job.StateRunning, CheckoutRoot: s.T().TempDir(), Paths: job.Paths{Write: []string{"docs/rules/guard.md"}}, Check: forkCheck()})
+
+	plan := s.plan("docs")
+
+	p := problemAt(s.T(), plan.Validation.Problems, types.WritePathFileShared)
+	s.Equal("paths.remove[0]", p.Field)
+	s.Contains(p.Message, `"docs/rules/guard.md"`)
+	s.Contains(p.Message, "other")
+}
+
+func (s *removeClaimSuite) TestARemoveClaimBesideALiveLeaseElsewhereIsAccepted() {
+	seed(s.T(), s.store, job.Job{ID: "other", State: job.StateRunning, CheckoutRoot: s.T().TempDir(), Paths: job.Paths{Write: []string{"cmd/gen/flags.go"}}, Check: forkCheck()})
+
+	s.Empty(s.plan("docs").Validation.Problems)
+}
+
 func TestValidateMergeJudgesAnUpdateByWhatItAdds(t *testing.T) {
 	t.Parallel()
 

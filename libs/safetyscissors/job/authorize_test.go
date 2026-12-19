@@ -199,6 +199,16 @@ func (s *AuthorizeSuite) TestChangedFieldsNamesTheDeclaredFieldsInWireSpelling()
 	s.Equal([]string{"paths.read", "max_attempts"}, changed)
 }
 
+func (s *AuthorizeSuite) TestChangedFieldsNamesARemoveList() {
+	prev := s.worker()
+	next := prev
+	next.Paths.Remove = []string{"libs/old"}
+
+	changed, err := ChangedFields(prev, next, specChecks{})
+	s.Require().NoError(err)
+	s.Equal([]string{"paths.remove"}, changed)
+}
+
 // A worker that could rewrite its own postcondition's check could grade itself done, so a change
 // the caller's CheckSpec sees is a change to the postconditions.
 func (s *AuthorizeSuite) TestAWorkerMayNotRewriteItsOwnPostconditionsCheck() {

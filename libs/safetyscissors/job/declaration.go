@@ -285,7 +285,7 @@ func (d Declaration) Faults(permissible ...Code) []Fault {
 	for _, field := range []struct {
 		name  string
 		paths []string
-	}{{"paths.write", d.Paths.Write}, {"paths.deny", d.Paths.Deny}, {"paths.read", d.Paths.Read}} {
+	}{{"paths.write", d.Paths.Write}, {"paths.deny", d.Paths.Deny}, {"paths.read", d.Paths.Read}, {"paths.remove", d.Paths.Remove}} {
 		for i, p := range field.paths {
 			if why := pathOutsideWorkspace(p); why != "" {
 				at := fmt.Sprintf("%s[%d]", field.name, i)
@@ -452,6 +452,7 @@ func (d Declaration) Apply(j *Job) {
 	j.Paths.Deny = trimmedNonEmpty(d.Paths.Deny)
 	j.Paths.Soft = trimmedNonEmpty(d.Paths.Soft)
 	j.Paths.Read = trimmedNonEmpty(d.Paths.Read)
+	j.Paths.Remove = trimmedNonEmpty(d.Paths.Remove)
 	j.DependsOn = trimmedNonEmpty(d.DependsOn)
 	j.Integrates = trimmedNonEmpty(d.Integrates)
 	j.Breaks = trimmedNonEmpty(d.Breaks)

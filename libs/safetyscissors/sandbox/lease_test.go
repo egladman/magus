@@ -65,6 +65,21 @@ func (s *LeaseBoundarySuite) TestOnlyTheWritePathsAreWritable() {
 	s.NoError(s.writes(s.base, "pkg/b/x.txt"), "the policy narrowed is left as it was")
 }
 
+func (s *LeaseBoundarySuite) TestARemoveEntryIsGrantedAndHeldForRemoval() {
+	row := job.Job{ID: "fleet/w1", Parent: "fleet/root", State: job.StateRunning, Paths: job.Paths{Remove: []string{"pkg/b"}}}
+	b, ok := LeaseBoundary(row, job.LeaseSourceMarker, s.root, s.cache)
+	s.Require().True(ok, "a row that only removes still narrows")
+	p := b.Apply(s.base)
+
+	s.Require().NoError(s.writes(p, "pkg/b/x.txt"), "the kernel cannot tell a removal from an edit")
+	s.Error(s.writes(p, "pkg/a/x.txt"))
+	entry, held := b.HeldForRemoval(filepath.Join(s.root, "pkg", "b", "x.txt"))
+	s.True(held)
+	s.Equal("pkg/b", entry)
+	_, held = b.HeldForRemoval(filepath.Join(s.root, "pkg", "a", "x.txt"))
+	s.False(held)
+}
+
 func (s *LeaseBoundarySuite) TestADeniedPathInsideAWritePathCostsItsDirectory() {
 	p := s.narrowed(s.worker([]string{"pkg/**"}, []string{"pkg/a/gen"}))
 

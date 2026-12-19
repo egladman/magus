@@ -14,9 +14,12 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/sandbox"
+	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 	"github.com/egladman/magus/libs/testkit"
+	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/types"
 )
 
@@ -410,6 +413,64 @@ func (s *SpliceModuleSuite) TestPlanUnderALeaseAllowsTheGrantedPath() {
 
 	s.Require().True(r.IsOk(), "%+v", r.Error)
 	s.Equal("package fine\n", s.read("allowed/ok.go"))
+}
+
+// removing is ctx under a live lease that writes kept/ and holds gone/ for removal,
+// narrowed from the job store as a script's policy is.
+func (s *SpliceModuleSuite) removing() context.Context {
+	testkit.Isolate(s.T())
+	// A write glob grants only what it matches.
+	s.write("kept/.keep", "")
+	stateBase, err := xdg.StateDir()
+	s.Require().NoError(err)
+	loc := jobs.Location{StateBase: stateBase, CacheDir: s.T().TempDir(), Root: s.root}
+	row := jobtypes.Job{ID: "fleet/w1", Parent: "fleet/root", State: jobtypes.StateRunning,
+		Paths: jobtypes.Paths{Write: []string{"kept/**"}, Remove: []string{"gone"}}}
+	_, err = jobs.NewStore(loc).Update(s.T().Context(), row.ID, func(cur *jobtypes.Job) { *cur = row })
+	s.Require().NoError(err)
+	base := &sandbox.Policy{FS: filesystem.Ruleset{Rules: []filesystem.Rule{{Path: s.root, Read: true, Write: true}}}}
+	p, err := sandbox.NarrowToLease(s.T().Context(), base, loc, row.ID, jobtypes.LeaseSourceMarker)
+	s.Require().NoError(err)
+	ctx := WithEditJudge(sandbox.WithPolicy(context.Background(), p), EditJudge{
+		Covers: func(_ context.Context, path string) bool { return strings.HasPrefix(path, s.root) },
+		Grade:  func(context.Context, string, []byte, []byte) error { return nil },
+	})
+	return WithCurrentWorkingDirectory(ctx, s.root)
+}
+
+func (s *SpliceModuleSuite) TestAnEditUnderARemoveClaimIsRefused() {
+	s.write("gone/a.go", "package gone\n")
+	s.write("gone/b.go", "package gone\n")
+
+	p := s.plan(s.removing(),
+		types.SpliceChange{Kind: types.ChangeReplace, Path: "gone/a.go", Old: "gone", New: "kept", Count: types.ReplaceOnce, Syntax: types.MatchLiteral},
+		types.SpliceChange{Kind: types.ChangeRemove, Path: "gone/b.go"},
+	)
+
+	s.Require().Len(p.Refused, 1)
+	s.Equal("gone/a.go", p.Refused[0].Path)
+	s.Contains(p.Refused[0].Reason, "held for removal: move it out or remove it, or claim it under write")
+}
+
+func (s *SpliceModuleSuite) TestAMoveOutOfARemoveClaimIsApplied() {
+	s.write("gone/a.go", "package gone\n")
+	ctx := s.removing()
+
+	r := s.apply(ctx, s.plan(ctx, types.SpliceChange{Kind: types.ChangeMove, Path: "gone/a.go", To: "kept/a.go"}))
+
+	s.Require().True(r.IsOk(), "%+v", r.Error)
+	s.Equal("package gone\n", s.read("kept/a.go"))
+	s.NoFileExists(filepath.Join(s.root, "gone/a.go"))
+}
+
+func (s *SpliceModuleSuite) TestAMoveIntoARemoveClaimIsRefused() {
+	s.write("kept/a.go", "package kept\n")
+	s.write("gone/b.go", "package gone\n")
+
+	p := s.plan(s.removing(), types.SpliceChange{Kind: types.ChangeMove, Path: "kept/a.go", To: "gone/a.go"})
+
+	s.Require().Len(p.Refused, 1)
+	s.Contains(p.Refused[0].Reason, "held for removal")
 }
 
 func (s *SpliceModuleSuite) TestPlanMeetsTheEditJudge() {

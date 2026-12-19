@@ -323,6 +323,42 @@ func testSpliceCallerPolicy(t *testing.T, mode string) {
 	}
 }
 
+// The caller's lease holds gone/ only to remove it, so the tool refuses an edit there.
+func TestSpliceToolRefusesAnEditUnderTheLeasesRemoveEntry(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "magusfile.buzz"), nil, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "magus.yaml"), []byte("sandbox:\n  mode: off\n"), 0o644))
+	m, err := magus.Open(t.Context(), root, magus.WithSpawnRule(tier.Ceiling))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = m.Close() })
+	path := filepath.Join(m.Root(), "gone", "file.txt")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte("before\n"), 0o644))
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: m.CacheDir(), Root: m.Root()})
+	const lease = "fleet/client"
+	_, err = store.Update(t.Context(), lease, func(row *jobtypes.Job) {
+		*row = jobtypes.Job{ID: lease, Parent: "fleet/root", State: jobtypes.StateRunning, Paths: jobtypes.Paths{Remove: []string{"gone"}}}
+	})
+	require.NoError(t, err)
+	tool := &spliceTool{workspace: m, jobs: store}
+	handler := authorize(declaredParams(descriptor(t, hint.ToolSplice), adapt(tool)))
+	policy := &sandbox.Policy{Workspace: m.Root(), FS: filesystem.Ruleset{Rules: []filesystem.Rule{{Path: m.Root(), Read: true, Write: true}}}}
+	ctx := withCallerLease(sandbox.WithPolicy(recorder.ContextWithCredential(t.Context(), auth.CredentialSocketPeer()), policy), lease)
+
+	reply, err := handler(ctx, callRequest(tool.Name(), map[string]any{"document": "## gone/file.txt\n```old\nbefore\n```\n```new\nafter\n```\n", "apply": true}))
+
+	require.NoError(t, err)
+	require.False(t, reply.IsError, reply.Content)
+	data, err := json.Marshal(reply.StructuredContent)
+	require.NoError(t, err)
+	var response spliceReply
+	require.NoError(t, json.Unmarshal(data, &response))
+	require.NotEmpty(t, response.Plan.Refused)
+	assert.Contains(t, response.Plan.Refused[0].Reason, "held for removal: move it out or remove it, or claim it under write")
+	assert.Equal(t, "before\n", readSpliceFile(t, path))
+}
+
 func TestSpliceToolHonorsCanceledContext(t *testing.T) {
 	m := fixtureMagus(t)
 	tool := &spliceTool{workspace: m}

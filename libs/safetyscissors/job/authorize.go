@@ -208,6 +208,8 @@ func authorizeChild(actor Actor, id string, next Job, exists bool, rows []Job) e
 	switch {
 	case !Subset(next.Paths.Write, parent.Paths.Write):
 		return refuse(actor, id, "a child may only be handed paths its parent owns, and this one claims more")
+	case !Subset(next.Paths.Remove, parent.HardPaths()):
+		return refuse(actor, id, "a child may only remove paths its parent owns, and this one removes more")
 	case !Subset(ReadBoundary(next), ReadBoundary(parent)):
 		return refuse(actor, id, "a child may only read what its parent reads, and this one's read paths reach further")
 	case !listedIn(next.Breaks, parent.Breaks):
@@ -221,12 +223,12 @@ func authorizeChild(actor Actor, id string, next Job, exists bool, rows []Job) e
 	return nil
 }
 
-// ReadBoundary is the declarations a row may read: its write paths plus its read paths.
+// ReadBoundary is the declarations a row may read: its write, read and remove paths.
 func ReadBoundary(row Job) []string {
-	if len(row.Paths.Read) == 0 {
+	if len(row.Paths.Read) == 0 && len(row.Paths.Remove) == 0 {
 		return row.Paths.Write
 	}
-	return append(slices.Clone(row.Paths.Read), row.Paths.Write...)
+	return slices.Concat(row.Paths.Read, row.Paths.Write, row.Paths.Remove)
 }
 
 // authorizeClear grades wiping the book. A worker never does: clear drops rows it did
@@ -260,6 +262,7 @@ func ChangedFields(prev, next Job, spec CheckSpec) ([]string, error) {
 	add("paths.write", !slices.Equal(prev.Paths.Write, next.Paths.Write))
 	add("paths.deny", !slices.Equal(prev.Paths.Deny, next.Paths.Deny))
 	add("paths.read", !slices.Equal(prev.Paths.Read, next.Paths.Read))
+	add("paths.remove", !slices.Equal(prev.Paths.Remove, next.Paths.Remove))
 	add("depends_on", !slices.Equal(prev.DependsOn, next.DependsOn))
 	add("integrates", !slices.Equal(prev.Integrates, next.Integrates))
 	add("paths.soft", !slices.Equal(prev.Paths.Soft, next.Paths.Soft))
