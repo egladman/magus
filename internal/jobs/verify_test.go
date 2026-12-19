@@ -1367,6 +1367,51 @@ func (s *narrowedRunSuite) grade(row job.Job, seen Observed, args ...string) Sta
 	return VerifyGates(row, rep, check, []job.PostconditionAttempt{{PostconditionID: "lint", Attempt: lint}}, nil, seen)
 }
 
+// gradeDerivedLint grades a derived lint forked over a.go, in a checkout that also holds
+// the created b.go. No test selection loaded, as at a wait. The lint run read args.
+func (s *narrowedRunSuite) gradeDerivedLint(args ...string) Status {
+	tree := s.T().TempDir()
+	for _, f := range []string{"a.go", "b.go"} {
+		s.Require().NoError(os.WriteFile(filepath.Join(tree, f), []byte("x\n"), 0o644))
+	}
+	row := acceptRow()
+	row.Paths.Write = []string{"a.go", "b.go"}
+	row.Postconditions = []job.Postcondition{job.Postcondition{ID: "lint", Derived: true, Check: fixtureCheck(types.LeaseCheck{Target: "lint", Project: ".", NoDefaultCharms: true, Args: []string{"a.go"}})}.Resolve()}
+	seen := Observed{Changed: []string{"a.go", "b.go"}, ChangedKnown: true, changedFiles: []string{"a.go", "b.go"}, tree: tree}
+	check := job.CapturedRun{Found: true, Target: "go-test", Project: ".", ExtraArgs: []string{"-run", "Ledger"}}
+	lint := job.CapturedRun{Found: true, Target: "lint", Project: ".", Ref: "out2", ExtraArgs: args}
+	rep := passingResult()
+	rep.ChangedPaths = []string{"a.go", "b.go"}
+	rep.VerificationEvidence = []job.VerificationEvidence{{GateID: "lint", OutputRef: "out2"}}
+	return VerifyGates(row, rep, check, []job.PostconditionAttempt{{PostconditionID: "lint", Attempt: lint}}, nil, seen)
+}
+
+func (s *narrowedRunSuite) TestARunOverTheCreatedFileTooIsTheGradedLint() {
+	v := s.gradeDerivedLint("a.go", "b.go")
+
+	s.NotContains(strings.Join(v.Violations, "\n"), "different run")
+}
+
+func (s *narrowedRunSuite) TestARunLeavingOutTheCreatedFileIsADifferentRun() {
+	v := s.gradeDerivedLint("a.go")
+
+	s.Contains(strings.Join(v.Violations, "\n"), "different run")
+}
+
+func (s *narrowedRunSuite) TestTheDifferentRunMessageRendersBothSidesTheSameWay() {
+	v := s.gradeDerivedLint("a.go")
+
+	msg := strings.Join(v.Violations, "\n")
+	s.Contains(msg, "records `"+hint.BinaryName()+" run lint . -- a.go` and this postcondition's check runs `"+hint.BinaryName()+" run lint . -- a.go b.go`")
+	s.NotContains(msg, "--no-default-charms")
+}
+
+func (s *narrowedRunSuite) TestARunReadingMoreThanTheCheckNamesTheExtraFiles() {
+	v := s.gradeDerivedLint("a.go", "b.go", "c.go")
+
+	s.Contains(strings.Join(v.Violations, "\n"), "reads c.go beyond the check's list")
+}
+
 func (s *narrowedRunSuite) seen(changed ...string) Observed {
 	return Observed{Changed: changed, ChangedKnown: true, changedFiles: changed}
 }
