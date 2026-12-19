@@ -18,8 +18,14 @@ func RegisterMerge(ctx context.Context, sess *buzz.Session) vm.Value {
 	_ = sess
 	m := vm.NewMap()
 	m.MapSet("shallow", vm.DirectValue("merge.shallow", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		base := ffi.Any(bzArgs, 0)
-		overlay := ffi.Any(bzArgs, 1)
+		base, err := ffi.Any(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		overlay, err := ffi.Any(bzArgs, 1)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ret0, err := std.MergeShallow(ctx, base, overlay)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
@@ -27,8 +33,14 @@ func RegisterMerge(ctx context.Context, sess *buzz.Session) vm.Value {
 		return ffi.AnyVal(ret0), nil
 	}))
 	m.MapSet("deep", vm.DirectValue("merge.deep", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		base := ffi.Any(bzArgs, 0)
-		overlay := ffi.Any(bzArgs, 1)
+		base, err := ffi.Any(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		overlay, err := ffi.Any(bzArgs, 1)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ret0, err := std.MergeDeep(ctx, base, overlay)
 		if err != nil {
 			return vm.Null, ffi.Error(err)

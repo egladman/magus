@@ -242,7 +242,10 @@ func RegisterMagus(ctx context.Context, sess *buzz.Session) vm.Value {
 			return vm.Null, ffi.Error(err)
 		}
 		id := ffi.String(bzArgs, 1)
-		opts := ffi.AnyMap(bzArgs, 2)
+		opts, err := ffi.AnyMap(bzArgs, 2)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ret0, err := std.MagusWorkspacePutJob(ctx, recv, id, opts)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
@@ -861,7 +864,10 @@ func RegisterMagus(ctx context.Context, sess *buzz.Session) vm.Value {
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		result := ffi.AnyMap(bzArgs, 1)
+		result, err := ffi.AnyMap(bzArgs, 1)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ret0, err := std.MagusJobExit(ctx, recv, result)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
@@ -873,7 +879,10 @@ func RegisterMagus(ctx context.Context, sess *buzz.Session) vm.Value {
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		result := ffi.AnyMap(bzArgs, 1)
+		result, err := ffi.AnyMap(bzArgs, 1)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ret0, err := std.MagusJobWait(ctx, recv, result)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
@@ -918,7 +927,10 @@ func RegisterMagus(ctx context.Context, sess *buzz.Session) vm.Value {
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		mark := ffi.AnyMap(bzArgs, 1)
+		mark, err := ffi.AnyMap(bzArgs, 1)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ret0, err := std.MagusSessionMark(ctx, recv, mark)
 		if err != nil {
 			return vm.Null, ffi.Error(err)

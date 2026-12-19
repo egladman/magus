@@ -42,7 +42,10 @@ func RegisterUrl(ctx context.Context, sess *buzz.Session) vm.Value {
 		return ObjectURL(ret0), nil
 	}))
 	m.MapSet("build", vm.DirectValue("url.build", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		parts := ffi.AnyMap(bzArgs, 0)
+		parts, err := ffi.AnyMap(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ret0, err := url.URLBuild(ctx, parts)
 		if err != nil {
 			return vm.Null, ffi.Error(err)

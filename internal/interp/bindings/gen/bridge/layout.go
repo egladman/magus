@@ -22,8 +22,14 @@ func RegisterLayout(ctx context.Context, sess *buzz.Session) vm.Value {
 	m := vm.NewMap()
 	enums := ffi.SessionEnums(ctx, sess, "termkit/layout")
 	m.MapSet("diff", vm.DirectValue("layout.diff", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		before := ffi.Any(bzArgs, 0)
-		after := ffi.Any(bzArgs, 1)
+		before, err := ffi.Any(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		after, err := ffi.Any(bzArgs, 1)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ret0, err := layout.ImplDiff(ctx, before, after)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
@@ -66,7 +72,10 @@ func RegisterLayout(ctx context.Context, sess *buzz.Session) vm.Value {
 		return ffi.StringVal(ret0), nil
 	}))
 	m.MapSet("columns", vm.DirectValue("layout.columns", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		rows := ffi.Any(bzArgs, 0)
+		rows, err := ffi.Any(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		width := ffi.Int(bzArgs, 1, 0)
 		meta := termkit.SGR(ffi.String(bzArgs, 2))
 		selected := termkit.SGR(ffi.String(bzArgs, 3))
@@ -77,7 +86,10 @@ func RegisterLayout(ctx context.Context, sess *buzz.Session) vm.Value {
 		return ffi.AnyVal(ret0), nil
 	}))
 	m.MapSet("tree", vm.DirectValue("layout.tree", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		branches := ffi.Any(bzArgs, 0)
+		branches, err := ffi.Any(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ascii := ffi.Bool(bzArgs, 1, false)
 		guide := termkit.SGR(ffi.String(bzArgs, 2))
 		ret0, err := layout.ImplTree(ctx, branches, ascii, guide)
@@ -95,7 +107,10 @@ func RegisterLayout(ctx context.Context, sess *buzz.Session) vm.Value {
 		return ffi.AnyVal(ret0), nil
 	}))
 	m.MapSet("hints", vm.DirectValue("layout.hints", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		hints := ffi.Any(bzArgs, 0)
+		hints, err := ffi.Any(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		width := ffi.Int(bzArgs, 1, 0)
 		style := termkit.SGR(ffi.String(bzArgs, 2))
 		ret0, err := layout.ImplHints(ctx, hints, width, style)

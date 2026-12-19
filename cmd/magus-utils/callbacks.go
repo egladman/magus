@@ -178,7 +178,7 @@ func emitCallbackResult(w *bytes.Buffer, pkgs *argPackages, rt reflect.Type) err
 	case tag == std.TypeBool && rt.PkgPath() == "":
 		fmt.Fprintln(w, "\t\treturn ffi.ResultBool(res)")
 	case tag == std.TypeAny && rt.NumMethod() == 0:
-		fmt.Fprintln(w, "\t\treturn ffi.ResultAny(res), nil")
+		fmt.Fprintln(w, "\t\treturn ffi.ResultAny(res)")
 	default:
 		return fmt.Errorf("no adapter decodes a %s", rt)
 	}

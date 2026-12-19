@@ -112,6 +112,9 @@ type VM struct {
 	collect     *collectState
 	stack       []Value
 	frames      []frame // value slice: no pointer per frame
+	// depth is the call depth the VM starts at: a callback VM inherits its
+	// caller's, so recursion through a builtin's callback counts against maxFrames.
+	depth       int
 	catchStack  []catchEntry
 	cancelN     int            // per-VM back-edge counter; avoids false sharing of a global
 	ncache      []envNameEntry // inline name cache; indexed by chunk const-pool index
@@ -1081,7 +1084,7 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 				if fn.Chunk == nil {
 					return Null, errorNoChunk()
 				}
-				if len(vm.frames) >= maxFrames {
+				if vm.depth+len(vm.frames) >= maxFrames {
 					return Null, errorStackOverflow()
 				}
 				if err := vm.checkCancel(); err != nil {
@@ -2341,7 +2344,7 @@ func (vm *VM) enterFun(fn *funObj, base, retSP int, this Value) error {
 	if fn.Chunk == nil {
 		return fmt.Errorf("buzz: function has no compiled chunk")
 	}
-	if len(vm.frames) >= maxFrames {
+	if vm.depth+len(vm.frames) >= maxFrames {
 		return fmt.Errorf("buzz: call stack overflow (limit %d)", maxFrames)
 	}
 	if err := vm.checkCancel(); err != nil {
@@ -2412,7 +2415,7 @@ func (vm *VM) pushFrame(fn *funObj, args []Value) error {
 	if fn.Chunk == nil {
 		return fmt.Errorf("buzz: function has no compiled chunk")
 	}
-	if len(vm.frames) >= maxFrames {
+	if vm.depth+len(vm.frames) >= maxFrames {
 		return fmt.Errorf("buzz: call stack overflow (limit %d)", maxFrames)
 	}
 	base := len(vm.stack)

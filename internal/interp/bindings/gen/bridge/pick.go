@@ -40,7 +40,10 @@ func RegisterPick(ctx context.Context, sess *buzz.Session) vm.Value {
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		marked := ffi.Any(bzArgs, 3)
+		marked, err := ffi.Any(bzArgs, 3)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ret0, err := pick.ImplMany(ctx, p, items, opts, marked)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
@@ -69,7 +72,10 @@ func RegisterPick(ctx context.Context, sess *buzz.Session) vm.Value {
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		marked := ffi.Any(bzArgs, 3)
+		marked, err := ffi.Any(bzArgs, 3)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		filter := ffi.String(bzArgs, 4)
 		cursor := ffi.Int(bzArgs, 5, 0)
 		ret0, err := pick.ImplRenderMany(ctx, p, items, opts, marked, filter, cursor)
