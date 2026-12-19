@@ -22,6 +22,8 @@ type lineWrites struct {
 	unplaced     []string
 	unreadPatch  bool
 	unclassified bool
+	// parseErr is why the line does not parse, nil when it does.
+	parseErr error
 	// unexpanded is the magus argument a shell variable supplies, when that alone
 	// leaves the line unclassified.
 	unexpanded unexpandedArg
@@ -51,6 +53,7 @@ func measureLineWrites(command string, d Dialect, at location, dir string) lineW
 	classified := func(call hint.Invocation, dynamic bool) bool {
 		return authoringInvocation(call, dynamic) || !dynamic && measuredWriter(call)
 	}
+	_, m.parseErr = parseFile(command, d)
 	m.unclassified = !lineWithinInvocations(command, d, classified) && !writesOnlyOutside(command, d, start, at.workspace, home)
 	if m.unclassified {
 		m.unexpanded = unexpandedMagusArg(command, d, classified)
@@ -97,6 +100,8 @@ func directAuthoringCommand(command string, d Dialect, at location, dir string) 
 		return unplacedDenial(what, m.unplaced[0])
 	case m.unexpanded.word != "":
 		return unexpandedDenial(m.unexpanded)
+	case m.unclassified && m.parseErr != nil:
+		return authoringDenial(types.AuthoringSpawnUnclassified, fmt.Sprintf("%s does not parse as bash (%s), so the guard cannot read what it runs: fix the quoting", what, m.parseErr), remedySplice, remedyTarget, remedyTemp)
 	case m.unclassified && runsGit(command, d):
 		return authoringDenial(types.AuthoringSpawnUnclassified, what+" runs a program whose workspace writes the guard cannot classify", remedyPublish, remedySplice, remedyTarget)
 	case m.unclassified:

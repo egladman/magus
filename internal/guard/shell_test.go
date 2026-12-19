@@ -2351,6 +2351,9 @@ func TestGuardDeniesBacktickSubstitution(t *testing.T) {
 		`git commit -m "fix the ` + "`--root`" + ` flag"`,
 		"grep -n \"``\" README.md",
 		"cat <<EOF\n`whoami`\nEOF",
+		// A stray backtick leaves the line unparseable, and the backtick is the cause.
+		"echo \"follow `magus describe job then stop\"",
+		"echo \"`\"",
 	} {
 		v := Evaluate(t.Context(), strict(testDependencies()), cmd)
 		assert.Equal(t, denyRule{Name: denyRuleBacktickSubstitution}, v.Rule, cmd)
@@ -2367,9 +2370,7 @@ func TestGuardAllowsBackticksAsText(t *testing.T) {
 		"echo $(date)",
 		"echo \"$(date)\"",
 		"cat <<'EOF'\n`date`\nEOF",
-		// An odd backtick inside double quotes does not parse, so the shell would not run it
-		// either, and the guard fails open.
-		"echo \"`\"",
+		"echo 'follow `magus describe job then stop'",
 	} {
 		assert.NotEqual(t, denyRuleBacktickSubstitution, Evaluate(t.Context(), strict(testDependencies()), cmd).Rule.Name, "should not fire: %s", cmd)
 	}
