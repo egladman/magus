@@ -81,6 +81,7 @@ export object Change {
     ops: [ValueOp] = [],
     mode: FileMode = FileMode.none,
     recursive: bool = false,
+    allowMissing: bool = false,
 }
 
 export object EditedFile {
@@ -111,6 +112,7 @@ export object Refusal {
     line: int = 0,
     column: int = 0,
     rule: str = "",
+    code: str = "",
     reason: str = "",
 }
 
@@ -122,7 +124,7 @@ export object Plan {
     makesDirs: [str] = [],
     moves: [Move] = [],
     removes: [str] = [],
-    pruned: [str] = [],
+    removesDirs: [str] = [],
     kept: [Refusal] = [],
     already: [Change] = [],
     refused: [Refusal] = [],
@@ -146,6 +148,7 @@ export object DiffOptions {
 
 export object RemoveOptions {
     recursive: bool = false,
+    allowMissing: bool = false,
 }
 
 export object ReplaceOptions {
@@ -169,7 +172,7 @@ export extern fun move(path: str, to: str) > Change;
 export extern fun patch(diff: str) > Change;
 /// Render every template, resolve the changes against the tree and grade every file under the lease, writing nothing. Paths resolve against the working directory as fs paths do. Refusals, and changes the tree already holds, are fields of the plan.
 export extern fun plan(changes: [Change]) > Plan;
-/// A change removing the file at path. A path already absent is a change the tree holds. opts is a RemoveOptions: recursive takes a directory, which plan refuses without it.
+/// A change removing the file or directory at path. A directory goes only when the same plan removes or moves away every entry under it and removes each nested directory by name; otherwise plan refuses it with EditDirNotEmpty. An absent path is refused with EditPathMissing. opts is a RemoveOptions: allow_missing accepts an absent path as a change the tree holds; recursive is not built and plan refuses it.
 export extern fun remove(path: str, opts: RemoveOptions? = null) > Change;
 /// The text template becomes as the file at path. path's extension picks the encodings through the workspace's spell languages; no file is read or written.
 export extern fun render(template: Template, path: str) > result\Result::<str>;

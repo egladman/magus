@@ -22,7 +22,7 @@ func (s *RemoveRecursiveSuite) TestIsNotBuiltYet() {
 	x := Expand(s.T().Context(), writeFiles(s.T(), map[string]string{"dir/a.go": "x\n"}), []types.SpliceChange{recursive}, Tree{})
 
 	s.Equal(Expansion{Refused: []types.Refusal{
-		{Path: "dir", Reason: `recursive remove is not built yet; plan one splice\remove per file`},
+		{Path: "dir", Reason: `recursive removal is not built; plan one splice\remove per entry, then one for the directory`},
 	}}, x)
 }
 

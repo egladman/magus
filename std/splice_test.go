@@ -159,6 +159,79 @@ func (s *SpliceModuleSuite) TestRemoveOfOneFileIsApplied() {
 	s.NoFileExists(filepath.Join(s.root, "a.go"))
 }
 
+func (s *SpliceModuleSuite) TestRemovingADirectoryAMoveEmptiesIsApplied() {
+	s.write("dir/b.go", "package b\n")
+	move, _ := SpliceMove(s.inRoot(), "dir/b.go", "kept/b.go")
+	dir, _ := SpliceRemove(s.inRoot(), "dir", types.RemoveOptions{})
+
+	p := s.plan(s.inRoot(), move, dir)
+	s.Require().Empty(p.Refused)
+	s.Equal([]string{"dir"}, p.RemovesDirs)
+	s.False(p.NothingToDo)
+
+	s.Require().True(s.apply(s.inRoot(), p).IsOk())
+	s.NoDirExists(filepath.Join(s.root, "dir"))
+	s.Equal("package b\n", s.read("kept/b.go"))
+}
+
+func (s *SpliceModuleSuite) TestRemovingOnlyAnEmptyDirectoryIsApplied() {
+	s.Require().NoError(os.Mkdir(filepath.Join(s.root, "empty"), 0o755))
+	dir, _ := SpliceRemove(s.inRoot(), "empty", types.RemoveOptions{})
+
+	p := s.plan(s.inRoot(), dir)
+	s.Require().Empty(p.Refused)
+	s.False(p.NothingToDo)
+
+	s.Require().True(s.apply(s.inRoot(), p).IsOk())
+	s.NoDirExists(filepath.Join(s.root, "empty"))
+}
+
+func (s *SpliceModuleSuite) TestANonEmptyDirectoryIsRefusedWithACatchableCode() {
+	s.write("dir/b.go", "package b\n")
+	s.write("dir/c.go", "package b\n")
+	file, _ := SpliceRemove(s.inRoot(), "dir/b.go", types.RemoveOptions{})
+	dir, _ := SpliceRemove(s.inRoot(), "dir", types.RemoveOptions{})
+
+	p := s.plan(s.inRoot(), file, dir)
+	s.Require().Len(p.Refused, 1)
+	s.Equal(string(types.EditDirNotEmpty), p.Refused[0].Code)
+	s.Contains(p.Refused[0].Reason, "dir/c.go")
+
+	r := s.apply(s.inRoot(), p)
+	s.Equal(types.Diagnostic{
+		Code:    string(types.EditDirNotEmpty),
+		Message: "dir: holds dir/c.go",
+		URL:     types.CodeURL(types.EditDirNotEmpty),
+		Hint:    "fix each refusal, then plan again: nothing was written",
+	}, s.failure(r, "dir: holds dir/c.go"))
+	s.FileExists(filepath.Join(s.root, "dir", "b.go"))
+}
+
+func (s *SpliceModuleSuite) TestRemovingAnAbsentPathIsRefusedUnlessAllowedMissing() {
+	strict, _ := SpliceRemove(s.inRoot(), "gone.go", types.RemoveOptions{})
+	p := s.plan(s.inRoot(), strict)
+	s.Require().Len(p.Refused, 1)
+	s.Equal(string(types.EditPathMissing), p.Refused[0].Code)
+
+	allowed, err := SpliceRemove(s.inRoot(), "gone.go", types.RemoveOptions{AllowMissing: true})
+	s.Require().NoError(err)
+	s.Equal(types.SpliceChange{Kind: types.ChangeRemove, Path: "gone.go", AllowMissing: true}, allowed)
+	p = s.plan(s.inRoot(), allowed)
+	s.Empty(p.Refused)
+	s.Equal([]types.SpliceChange{allowed}, p.Already)
+	s.True(p.NothingToDo)
+}
+
+func (s *SpliceModuleSuite) TestARefusalOfMixedCodesKeepsTheAggregateCode() {
+	gone, _ := SpliceRemove(s.inRoot(), "gone.go", types.RemoveOptions{})
+	bad := types.SpliceChange{Path: "a.go", Old: "x", New: "y"}
+
+	r := s.apply(s.inRoot(), s.plan(s.inRoot(), gone, bad))
+
+	s.Require().False(r.IsOk())
+	s.Equal(string(types.EditPlanRefused), r.Error.Code)
+}
+
 func (s *SpliceModuleSuite) TestTheDescribingConstructorsCarryTheirArguments() {
 	across, _ := SpliceReplaceAcross(s.inRoot(), []string{"a.go", "b.go"}, "x", "y", types.ReplaceOptions{Count: types.ReplaceEvery})
 	recursive, _ := SpliceRemove(s.inRoot(), "old", types.RemoveOptions{Recursive: true})

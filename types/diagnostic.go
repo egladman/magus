@@ -504,6 +504,16 @@ const CrossNeedsUndeclared DiagnosticCode = "MGS1062"
 // EditPlanRefused reports a refused plan or stale digest from splice\apply.
 const EditPlanRefused DiagnosticCode = "MGS1063"
 
+// EditDirNotEmpty is a splice\remove of a directory that would still hold an entry
+// once the plan is applied. The same plan must remove or move away every entry
+// under it, and remove each nested directory by name.
+const EditDirNotEmpty DiagnosticCode = "MGS1083"
+
+// EditPathMissing is a splice\remove of a path that does not exist. A caller for
+// whom absence is the goal passes allow_missing, and the plan reports the removal
+// as already held.
+const EditPathMissing DiagnosticCode = "MGS1084"
+
 // SlotClaimInvalid is a slot policy's claim with a floor or ceiling of zero or less, or
 // a floor above its ceiling. No clamp to the budget can make it mean one thing.
 const SlotClaimInvalid DiagnosticCode = "MGS1081"
@@ -1260,6 +1270,8 @@ var allDiagnosticCodes = []DiagnosticCode{
 	EmitNoFinalNewline,
 	SlotClaimInvalid,
 	SlotPolicyImportsHostModule,
+	EditDirNotEmpty,
+	EditPathMissing,
 	PathReadDenied,
 	PathWriteDenied,
 	EnvStripped,
