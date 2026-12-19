@@ -3,6 +3,8 @@ package main
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -201,6 +203,56 @@ func probeConsoleServer() (serving bool, serverVersion string) {
 // consoleProbeTimeout bounds that probe. A server on the same machine answers in
 // milliseconds; anything slower is one that cannot serve a console page either.
 const consoleProbeTimeout = 2 * time.Second
+
+// keepForkEvidence keeps a failed checkout's outputs in the store at forker.
+// A ref the failure named then resolves after the checkout is gone.
+func keepForkEvidence(forker string) jobs.KeepEvidence {
+	return func(ctx context.Context, root string, log []byte) (string, error) {
+		opts := workspace.WithLoadedConfig(globalCfg)
+		to, err := magus.ResolveCacheDir(forker, opts)
+		if err != nil {
+			return "", err
+		}
+		from, err := magus.ResolveCacheDir(root, opts)
+		if err != nil {
+			return "", err
+		}
+		return keepOutputs(ctx, from, to, root, log)
+	}
+}
+
+// keepOutputs copies every output in from into to, oldest first so the newest stays
+// newest. It stores log there as root's failed bootstrap. Equal dirs need no copy.
+func keepOutputs(ctx context.Context, from, to, root string, log []byte) (string, error) {
+	dst := cache.NewOutputStore(to)
+	if filepath.Clean(from) != filepath.Clean(to) {
+		src := cache.NewOutputStore(from)
+		stored, err := src.ListDescriptors()
+		if err != nil {
+			return "", fmt.Errorf("reading the outputs %s stored: %w", root, err)
+		}
+		for _, d := range slices.Backward(stored) {
+			data, _, err := src.ByRef(d.Attempt)
+			if err != nil {
+				return "", fmt.Errorf("reading output %s of %s: %w", d.Attempt, root, err)
+			}
+			if _, err := dst.Persist(ctx, d.Key, data, d); err != nil {
+				return "", fmt.Errorf("keeping output %s of %s: %w", d.Attempt, root, err)
+			}
+		}
+	}
+	if len(log) == 0 {
+		return "", nil
+	}
+	sum := sha256.Sum256(append([]byte(root+"\x00"), log...))
+	d, err := dst.Persist(ctx, hex.EncodeToString(sum[:]), log, cache.OutputDescriptor{
+		Project: ".", Target: "bootstrap", Failed: true, ErrMsg: "checkout bootstrap failed", TimestampMs: time.Now().UnixMilli(),
+	})
+	if err != nil {
+		return "", fmt.Errorf("keeping the bootstrap log of %s: %w", root, err)
+	}
+	return d.Ref, nil
+}
 
 // jobOpen is how a command opens the job store.
 type jobOpen struct {
@@ -896,7 +948,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 			return err
 		}
 		if err := checkoutReadsRow(worktree.Root); err != nil {
-			return jobs.FailedProvision(ctx, store, worktree, made, err)
+			return jobs.FailedProvision(ctx, store, worktree, made, keepForkEvidence(root), err)
 		}
 		followed := !made && priorHead != "" && priorHead != worktree.Base
 		stale := !made && !readsTree(ctx, worktree.Binary, worktree.Root)
@@ -906,7 +958,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 		if mirrored != "" && (followed || stale || made && worktree.Binary == "") && jobs.BuildsItsOwnMagus(worktree.Root) {
 			reused, err := jobs.ProvisionCheckout(ctx, store, jobWS, diskProbe, mirrored, root, declaredJob(row), worktree)
 			if err != nil {
-				return jobs.FailedProvision(ctx, store, worktree, made, err)
+				return jobs.FailedProvision(ctx, store, worktree, made, keepForkEvidence(root), err)
 			}
 			worktree.Binary, built, placed = filepath.Join(worktree.Root, "magus"), !reused, true
 		}
@@ -916,7 +968,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 		}
 		if placed {
 			if worktree.BinaryDigest, err = jobs.BinaryDigest(worktree.Binary); err != nil {
-				return jobs.FailedProvision(ctx, store, worktree, made, fmt.Errorf("pinning %s: %w", worktree.Binary, err))
+				return jobs.FailedProvision(ctx, store, worktree, made, keepForkEvidence(root), fmt.Errorf("pinning %s: %w", worktree.Binary, err))
 			}
 		}
 		// The job starts from what its checkout holds, not from the forker's tree.

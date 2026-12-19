@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -122,6 +123,46 @@ func (s *ForkGraderSuite) TestEveryVerdictMatchesTheUnsharedGrader() {
 
 // ForkSeatSuite pins that a fork's validation waits for a seat as a graph build does, and
 // is refused at budget_wait with the budget's exit status.
+// KeepForkEvidenceSuite pins that the outputs a failed checkout stored, and its bootstrap
+// log, read back from the forker's store.
+type KeepForkEvidenceSuite struct {
+	suite.Suite
+	from, to string
+}
+
+func TestKeepForkEvidenceSuite(t *testing.T) {
+	suite.Run(t, new(KeepForkEvidenceSuite))
+}
+
+func (s *KeepForkEvidenceSuite) SetupTest() {
+	s.from, s.to = s.T().TempDir(), s.T().TempDir()
+}
+
+func (s *KeepForkEvidenceSuite) TestAStoredOutputAndTheBootstrapLogReadBackFromTheForker() {
+	key := strings.Repeat("ab", 32)
+	stored, err := cache.NewOutputStore(s.from).Persist(s.T().Context(), key, []byte("lint log\n"), cache.OutputDescriptor{Project: ".", Target: "lint", Failed: true})
+	s.Require().NoError(err)
+
+	ref, err := keepOutputs(s.T().Context(), s.from, s.to, "/made", []byte("boom\n"))
+
+	s.Require().NoError(err)
+	got, _, err := cache.NewOutputStore(s.to).ByRef(stored.Ref)
+	s.Require().NoError(err)
+	s.Equal("lint log\n", string(got))
+	logged, _, err := cache.NewOutputStore(s.to).ByRef(ref)
+	s.Require().NoError(err)
+	s.Equal("boom\n", string(logged))
+}
+
+func (s *KeepForkEvidenceSuite) TestOneStoreForBothNeedsNoCopyAndKeepsTheLog() {
+	ref, err := keepOutputs(s.T().Context(), s.to, s.to, "/made", []byte("boom\n"))
+
+	s.Require().NoError(err)
+	logged, _, err := cache.NewOutputStore(s.to).ByRef(ref)
+	s.Require().NoError(err)
+	s.Equal("boom\n", string(logged))
+}
+
 type ForkSeatSuite struct {
 	suite.Suite
 }
