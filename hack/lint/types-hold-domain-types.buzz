@@ -1,0 +1,362 @@
+namespace typesholddomaintypes;
+
+// Cost: needs the code index.
+//
+// Lists the types in types/ that fail its keep rule. Run with -- --report to exit 0.
+
+import "encoding/yaml";
+import "flags";
+import "fs";
+import "magus";
+import "os";
+import "result";
+import "std";
+
+final USAGE = "usage: magus buzz hack/lint/types-hold-domain-types.buzz [-- --report]";
+final KEY = "types-hold-domain-types";
+final POLICY = "analyzers.yaml";
+final TYPES_DIR = "types";
+final TYPES_NODE = "`github.com/egladman/magus/types`/";
+
+// The files listing the Go declarations the Buzz mirror is generated from.
+final MIRRORS = ["internal/interp/bindings/gen/bridge/boundary_list.go"];
+
+export object Decl {
+    name: str,
+    node: str,
+    file: str,
+}
+
+export object Exception {
+    name: str,
+    reason: str,
+}
+
+export object Failure {
+    file: str,
+    name: str,
+    why: str,
+    owner: str,
+}
+
+export object Verdict {
+    failing: [Failure],
+    stale: [str],
+    total: int,
+}
+
+export object Holder {
+    exported: bool,
+    name: str,
+}
+
+fun isUpper(s: str) > bool {
+    if (s.len() == 0) {
+        return false;
+    }
+    final c = s.sub(0, len: 1);
+    return c == c.upper() and c != c.lower();
+}
+
+export fun dirOf(file: str) > str {
+    final parts = file.split("/");
+    if (parts.len() < 2) {
+        return ".";
+    }
+    return parts.sub(0, len: parts.len() - 1).join("/");
+}
+
+fun untilAny(s: str, stops: str) > str {
+    var end = 0;
+    while (end < s.len() and stops.indexOf(s.sub(end, len: 1)) == null) {
+        end += 1;
+    }
+    return s.sub(0, len: end);
+}
+
+fun atMargin(s: str) > bool {
+    return s.len() > 0 and !s.startsWith(" ") and !s.startsWith("\t") and !s.startsWith("//");
+}
+
+fun bareType(recv: str) > str {
+    final words = recv.trim().split(" ");
+    final last = words[words.len() - 1];
+    return untilAny(last.replace("*", with: ""), stops: "[");
+}
+
+fun funcHolder(lines: [str], head: int, at: int) > Holder {
+    var end = head;
+    var found = false;
+    var i = head;
+    while (i < lines.len() and i < head + 60 and !found) {
+        final t = lines[i].trim();
+        if (t.endsWith("\{") or t.endsWith("}")) {
+            found = true;
+            end = i;
+        }
+        i += 1;
+    }
+    if (at > end) {
+        return Holder{ exported = false, name = "" };
+    }
+    final rest = lines[head].sub(5);
+    if (rest.startsWith("(")) {
+        final close = rest.indexOf(")") ?? 0;
+        final recv = bareType(rest.sub(1, len: close - 1));
+        final name = untilAny(rest.sub(close + 1).trim(), stops: "([");
+        return Holder{ exported = isUpper(name) and isUpper(recv), name = recv };
+    }
+    final name = untilAny(rest, stops: "([");
+    return Holder{ exported = isUpper(name), name = name };
+}
+
+fun typeHolder(lines: [str], head: int, at: int) > Holder {
+    final rest = lines[head].sub(5).trim();
+    if (rest.startsWith("(")) {
+        return Holder{ exported = false, name = "" };
+    }
+    final name = untilAny(rest, stops: " [");
+    if (at == head) {
+        return Holder{ exported = isUpper(name), name = name };
+    }
+    if (!lines[head].trim().endsWith("\{")) {
+        return Holder{ exported = false, name = "" };
+    }
+    final tokens = lines[at].trim().split(" ");
+    final method = tokens[0].indexOf("(") != null;
+    final field = untilAny(tokens[0], stops: "(,");
+    var embedded = false;
+    if (!method) {
+        embedded = tokens.len() == 1 or tokens[1].startsWith("`") or tokens[1].startsWith("//");
+    }
+    return Holder{ exported = isUpper(name) and (embedded or isUpper(field)), name = name };
+}
+
+// classify names the declaration holding the 1-based line `at`. It is exported when
+// the line is a parameter, result, field, embedded type or interface method of it.
+// A body, var or const is not.
+export fun classify(lines: [str], at: int) > Holder {
+    final none = Holder{ exported = false, name = "" };
+    final line = at - 1;
+    if (line < 0 or line >= lines.len()) {
+        return none;
+    }
+    var head = line;
+    while (head >= 0 and (!atMargin(lines[head]) or (head == line and lines[head].startsWith(")")))) {
+        head -= 1;
+    }
+    if (head < 0) {
+        return none;
+    }
+    if (lines[head].startsWith("func ")) {
+        return funcHolder(lines, head: head, at: line);
+    }
+    if (lines[head].startsWith("type ")) {
+        return typeHolder(lines, head: head, at: line);
+    }
+    return none;
+}
+
+fun sameTree(a: str, b: str) > bool {
+    return a == b or a.startsWith(b + "/") or b.startsWith(a + "/");
+}
+
+// apart reports whether two of dirs are in no one tree.
+export fun apart(dirs: [str]) > bool {
+    foreach (i, a in dirs) {
+        foreach (j, b in dirs) {
+            if (j > i and !sameTree(a, b: b)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+fun ownerOf(counts: {str: int}) > str {
+    var best = "none";
+    var most = 0;
+    foreach (dir, n in counts) {
+        if (n > most or (n == most and best != "none" and dir < best)) {
+            best = dir;
+            most = n;
+        }
+    }
+    return best;
+}
+
+// judge applies the rule. refs holds each declaration's sites by node, and sources the
+// lines of every file a site names.
+export fun judge(decls: [Decl], refs: {str: [magus\RefSite]}, sources: {str: [str]}, exceptions: [Exception]) > Verdict {
+    final byName = mut {<str: Decl>};
+    foreach (d in decls) {
+        byName[d.name] = d;
+    }
+    final excepted = mut {<str: bool>};
+    final stale = mut [<str>];
+    foreach (e in exceptions) {
+        excepted[e.name] = true;
+        if (byName[e.name] == null) {
+            stale.append(e.name);
+        }
+    }
+    final stays = mut {<str: str>};
+    final counts = mut {<str: {str: int}>};
+    final exportedIn = mut {<str: [str]>};
+    final reaches = mut {<str: mut [str]>};
+    foreach (d in decls) {
+        final owners = mut {<str: int>};
+        final trees = mut [<str>];
+        var mirrored = false;
+        foreach (s in refs[d.node] ?? [<magus\RefSite>]) {
+            if (s.file.endsWith("_test.go")) {
+                continue;
+            }
+            if (MIRRORS.indexOf(s.file) != null) {
+                mirrored = true;
+            }
+            final dir = dirOf(s.file);
+            final lines = sources[s.file] ?? [<str>];
+            var inSignature = false;
+            foreach (n in s.lines) {
+                final holder = classify(lines, at: n);
+                if (!holder.exported or holder.name == d.name) {
+                    continue;
+                }
+                inSignature = true;
+                if (dir == TYPES_DIR) {
+                    if (reaches[holder.name] == null) {
+                        reaches[holder.name] = mut [<str>];
+                    }
+                    reaches[holder.name]!.append(d.name);
+                }
+            }
+            if (dir != TYPES_DIR) {
+                owners[dir] = (owners[dir] ?? 0) + s.lines.len();
+                if (inSignature and trees.indexOf(dir) == null) {
+                    trees.append(dir);
+                }
+            }
+        }
+        counts[d.name] = owners;
+        exportedIn[d.name] = trees;
+        if (excepted[d.name] ?? false) {
+            stays[d.name] = "excepted";
+        } else if (mirrored) {
+            stays[d.name] = "mirrored";
+        } else if (apart(trees)) {
+            stays[d.name] = "shared";
+        }
+    }
+    final queue = mut [<str>];
+    foreach (name, why in stays) {
+        queue.append(name);
+    }
+    while (queue.len() > 0) {
+        final held = queue.pop();
+        foreach (to in reaches[held] ?? mut [<str>]) {
+            if (stays[to] == null and byName[to] != null) {
+                stays[to] = "reached";
+                queue.append(to);
+            }
+        }
+    }
+    final failing = mut [<Failure>];
+    foreach (d in decls) {
+        if (stays[d.name] != null) {
+            continue;
+        }
+        final trees = exportedIn[d.name] ?? [<str>];
+        var why = "no Buzz mirror; exported in no signature outside types/; no staying type reaches it";
+        if (trees.len() > 0) {
+            why = "no Buzz mirror; exported signatures in one tree only ({trees.join(", ")}); no staying type reaches it";
+        }
+        failing.append(Failure{ file = d.file, name = d.name, why = why, owner = ownerOf(counts[d.name] ?? {<str: int>}) });
+    }
+    _ = failing.sort(fun (left: Failure, right: Failure) > bool => left.file + " " + left.name < right.file + " " + right.name);
+    return Verdict{ failing = failing, stale = stale, total = decls.len() };
+}
+
+// render is one line per failing type, one per stale exception, then the count.
+export fun render(v: Verdict) > [str] {
+    final lines = mut [<str>];
+    foreach (f in v.failing) {
+        lines.append("{f.file} {f.name}: {f.why}; owner {f.owner}");
+    }
+    foreach (name in v.stale) {
+        lines.append("{POLICY} {name}: no such type in types/; remove the exception");
+    }
+    lines.append("{v.failing.len()} of {v.total} types in types/ fail");
+    return lines;
+}
+
+// exceptions reads the list a person keeps under KEY of an analyzers.yaml.
+export fun exceptions(text: str) > result\Result::<[Exception]> {
+    try {
+        final doc: {str: any} = yaml\parse(text) ?? {<str: any>};
+        final rows: [any] = doc[KEY] ?? [<any>];
+        final acc = mut [<Exception>];
+        foreach (r in rows) {
+            acc.append(Exception{ name = r["type"] ?? "", reason = r["reason"] ?? "" });
+        }
+        return result\ok::<[Exception]>(acc);
+    } catch (err: any) {
+        return result\caught::<[Exception]>(err);
+    }
+}
+
+// declared is every exported type declared in a file directly under types/.
+export fun declared(symbols: [magus\SymbolDecl]) > [Decl] {
+    final seen = mut {<str: bool>};
+    final acc = mut [<Decl>];
+    foreach (s in symbols) {
+        final at = s.source.indexOf(":");
+        final file = if (at == null) s.source else s.source.sub(0, len: at!);
+        if (dirOf(file) != TYPES_DIR or file.endsWith("_test.go") or !isUpper(s.name)) {
+            continue;
+        }
+        final mark = s.node.indexOf(TYPES_NODE);
+        if (mark == null or s.node.sub(mark! + TYPES_NODE.len()) != s.name + "#" or (seen[s.node] ?? false)) {
+            continue;
+        }
+        seen[s.node] = true;
+        acc.append(Decl{ name = s.name, node = s.node, file = file });
+    }
+    return acc;
+}
+
+export fun main(args: [str]) > void !> any {
+    final parsed = flags\parse(args, switches: ["--report", "--help"], valued: [<str>]);
+    if (parsed.values["--help"] != null) {
+        std\print("cost: needs the code index\n{USAGE}");
+        return;
+    }
+    if (parsed.unknown.len() > 0 or parsed.positionals.len() > 0) {
+        throw "types-hold-domain-types: unknown {parsed.unknown.join(" ")}{parsed.positionals.join(" ")}\n{USAGE}";
+    }
+    final g = magus\graph();
+    final decls = declared(g.symbols().symbols);
+    final refs = mut {<str: [magus\RefSite]>};
+    final sources = mut {<str: [str]>};
+    foreach (d in decls) {
+        final r = g.refs(d.node, opts: magus\RefsOptions{ limit = 0 });
+        refs[d.node] = r.refs;
+        foreach (s in r.refs) {
+            if (sources[s.file] == null and !s.file.endsWith("_test.go")) {
+                sources[s.file] = fs\readFile(s.file).split("\n");
+            }
+        }
+    }
+    final policy = if (fs\exists(POLICY)) fs\readFile(POLICY) else "";
+    final policyRows = exceptions(policy);
+    if (policyRows.error -> err) {
+        throw "types-hold-domain-types: {POLICY}: {err.message}";
+    }
+    final verdict = judge(decls, refs: refs, sources: sources, exceptions: policyRows.value!);
+    foreach (line in render(verdict)) {
+        std\print(line);
+    }
+    if (parsed.values["--report"] == null and (verdict.failing.len() > 0 or verdict.stale.len() > 0)) {
+        os\exit(1);
+    }
+}

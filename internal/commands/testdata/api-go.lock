@@ -443,6 +443,7 @@ github.com/egladman/magus/std.CheckWrite func(ctx context.Context, path string) 
 github.com/egladman/magus/std.Container var Module
 github.com/egladman/magus/std.ContainerLayer func(ctx context.Context, from string, to string, process github.com/egladman/magus/types/container.Process, network string, mounts []github.com/egladman/magus/types/container.Mount, persistentDirs []github.com/egladman/magus/types/container.PersistentDir) (github.com/egladman/magus/types/image.Layout, error)
 github.com/egladman/magus/std.ContainerWrap func(_ context.Context, line string, shell github.com/egladman/magus/types/container.Shell) ([]string, error)
+github.com/egladman/magus/std.ContextRuntime func(ctx context.Context) (Runtime, error)
 github.com/egladman/magus/std.Crypto var Module
 github.com/egladman/magus/std.CryptoBase64DecodeBytes func(_ context.Context, s string) ([]byte, error)
 github.com/egladman/magus/std.CryptoBase64EncodeBytes func(_ context.Context, data []byte) (string, error)
@@ -466,6 +467,7 @@ github.com/egladman/magus/std.Diff var Module
 github.com/egladman/magus/std.DiffEqual func(_ context.Context, a string, b string) (bool, error)
 github.com/egladman/magus/std.DiffStat func(_ context.Context, a string, b string) (string, error)
 github.com/egladman/magus/std.DiffUnified func(_ context.Context, a string, b string, fromLabel string, toLabel string, contextLines int) (string, error)
+github.com/egladman/magus/std.Direct func() Runtime
 github.com/egladman/magus/std.EditJudge type struct
 github.com/egladman/magus/std.EditJudge.Covers field func(ctx context.Context, path string) bool
 github.com/egladman/magus/std.EditJudge.Grade field func(ctx context.Context, path string, before []byte, after []byte) error
@@ -484,6 +486,20 @@ github.com/egladman/magus/std.EnvReadDotenv func(ctx context.Context, path strin
 github.com/egladman/magus/std.EnvRequire func(ctx context.Context, name string) (string, error)
 github.com/egladman/magus/std.EnvSet func(ctx context.Context, name string, value string) error
 github.com/egladman/magus/std.EnvUnset func(ctx context.Context, name string) error
+github.com/egladman/magus/std.ErrNoRuntime var error
+github.com/egladman/magus/std.ExecReply type struct
+github.com/egladman/magus/std.ExecReply.Duration field time.Duration
+github.com/egladman/magus/std.ExecReply.ExitCode field int
+github.com/egladman/magus/std.ExecRequest type struct
+github.com/egladman/magus/std.ExecRequest.Argv field []string
+github.com/egladman/magus/std.ExecRequest.Dir field string
+github.com/egladman/magus/std.ExecRequest.Env field []string
+github.com/egladman/magus/std.ExecRequest.Forward field []string
+github.com/egladman/magus/std.ExecRequest.Label field string
+github.com/egladman/magus/std.ExecRequest.Seat field bool
+github.com/egladman/magus/std.ExecRequest.Stderr field io.Writer
+github.com/egladman/magus/std.ExecRequest.Stdin field io.Reader
+github.com/egladman/magus/std.ExecRequest.Stdout field io.Writer
 github.com/egladman/magus/std.Field type struct
 github.com/egladman/magus/std.Field.Doc field string
 github.com/egladman/magus/std.Field.Name field string
@@ -561,6 +577,8 @@ github.com/egladman/magus/std.ImageWriteProvenance func(ctx context.Context, lay
 github.com/egladman/magus/std.ImageWriteSBOM func(ctx context.Context, layout string, path string) (github.com/egladman/magus/types/image.Document, error)
 github.com/egladman/magus/std.IsEditPreview func(ctx context.Context) bool
 github.com/egladman/magus/std.LanguagesFromContext func(ctx context.Context) ([]github.com/egladman/magus/libs/spell.Language, bool)
+github.com/egladman/magus/std.Limiter type interface
+github.com/egladman/magus/std.Limiter.Acquire imethod func(ctx context.Context, weight int) (release func(), err error)
 github.com/egladman/magus/std.Log var Module
 github.com/egladman/magus/std.LogAt func(ctx context.Context, level string, message string, attrs map[string]any) error
 github.com/egladman/magus/std.LogDebug func(ctx context.Context, message string, attrs map[string]any) error
@@ -765,6 +783,9 @@ github.com/egladman/magus/std.Net var Module
 github.com/egladman/magus/std.NetFreePort func(ctx context.Context) (int, error)
 github.com/egladman/magus/std.NetIsPortOpen func(ctx context.Context, host string, port int) (bool, error)
 github.com/egladman/magus/std.NetWaitForPort func(ctx context.Context, host string, port int, timeoutMs int) (bool, error)
+github.com/egladman/magus/std.Network type interface
+github.com/egladman/magus/std.Network.Client imethod func(base *net/http.Client) (*net/http.Client, error)
+github.com/egladman/magus/std.Network.Offline imethod func() bool
 github.com/egladman/magus/std.Object type struct
 github.com/egladman/magus/std.Object.Doc field string
 github.com/egladman/magus/std.Object.MethodName method func(meth Method) string
@@ -780,6 +801,8 @@ github.com/egladman/magus/std.OsPlatform func(_ context.Context) (string, string
 github.com/egladman/magus/std.OsRetry func(ctx context.Context, max int, fn func(ctx context.Context) (any, error), opts github.com/egladman/magus/types.RetryOptions) (any, error)
 github.com/egladman/magus/std.OsSleep func(ctx context.Context, ms float64) error
 github.com/egladman/magus/std.OsWithEnv func(ctx context.Context, env map[string]string, cb func(ctx context.Context) error) error
+github.com/egladman/magus/std.Overwrite type interface
+github.com/egladman/magus/std.Overwrite.Check imethod func(ctx context.Context, path string) error
 github.com/egladman/magus/std.Path var Module
 github.com/egladman/magus/std.PathAbs func(ctx context.Context, path string) (string, error)
 github.com/egladman/magus/std.PathBase func(_ context.Context, path string) (string, error)
@@ -807,6 +830,13 @@ github.com/egladman/magus/std.PlatformArch func(_ context.Context, name string, 
 github.com/egladman/magus/std.PlatformCPUs func(_ context.Context) (int, error)
 github.com/egladman/magus/std.PlatformMemoryBytes func(ctx context.Context) (int, error)
 github.com/egladman/magus/std.PlatformOS func(_ context.Context, name string, style string) (string, error)
+github.com/egladman/magus/std.Policy type interface
+github.com/egladman/magus/std.Policy.AllowsEnv imethod func(name string) bool
+github.com/egladman/magus/std.Policy.CheckRead imethod func(path string) error
+github.com/egladman/magus/std.Policy.CheckWrite imethod func(path string) error
+github.com/egladman/magus/std.Policy.Denied imethod func(ctx context.Context, op string, path string)
+github.com/egladman/magus/std.Policy.EnvWithheld imethod func(ctx context.Context, name string)
+github.com/egladman/magus/std.Policy.TempBase imethod func() string
 github.com/egladman/magus/std.PreludeOption func() (github.com/egladman/magus/libs/gopherbuzz.Option, error)
 github.com/egladman/magus/std.Proc var Module
 github.com/egladman/magus/std.ProcExec func(ctx context.Context, cmd string, args []string, dir string, opts github.com/egladman/magus/types.ExecOptions) (github.com/egladman/magus/types.ExecResult, error)
@@ -814,6 +844,8 @@ github.com/egladman/magus/std.ProcShell func(_ context.Context, line string, she
 github.com/egladman/magus/std.ProcStdinIsTerminal func(_ context.Context) (bool, error)
 github.com/egladman/magus/std.ProcWhich func(ctx context.Context, cmd string) (string, error)
 github.com/egladman/magus/std.ProcWithSlots func(ctx context.Context, n int, cb func(ctx context.Context) error) error
+github.com/egladman/magus/std.Progress type interface
+github.com/egladman/magus/std.Progress.Report imethod func(ctx context.Context, done int64, total int64)
 github.com/egladman/magus/std.Protocol type struct
 github.com/egladman/magus/std.Protocol.Doc field string
 github.com/egladman/magus/std.Protocol.Methods field []Method
@@ -827,6 +859,31 @@ github.com/egladman/magus/std.Ret.Name field string
 github.com/egladman/magus/std.Ret.Nullable field bool
 github.com/egladman/magus/std.Ret.Object field string
 github.com/egladman/magus/std.Ret.Type field TypeTag
+github.com/egladman/magus/std.Runner type interface
+github.com/egladman/magus/std.Runner.Exec imethod func(ctx context.Context, req ExecRequest) (ExecReply, error)
+github.com/egladman/magus/std.Runner.LookPath imethod func(ctx context.Context, name string) (string, error)
+github.com/egladman/magus/std.Runtime type struct
+github.com/egladman/magus/std.Runtime.Acquire method func(ctx context.Context, weight int) (func(), error)
+github.com/egladman/magus/std.Runtime.AllowsEnv method func(name string) (bool, error)
+github.com/egladman/magus/std.Runtime.CheckOverwrite method func(ctx context.Context, path string) error
+github.com/egladman/magus/std.Runtime.CheckRead method func(path string) error
+github.com/egladman/magus/std.Runtime.CheckWrite method func(path string) error
+github.com/egladman/magus/std.Runtime.Client method func(base *net/http.Client) (*net/http.Client, error)
+github.com/egladman/magus/std.Runtime.Denied method func(ctx context.Context, op string, path string) error
+github.com/egladman/magus/std.Runtime.EnvWithheld method func(ctx context.Context, name string) error
+github.com/egladman/magus/std.Runtime.Exec method func(ctx context.Context, req ExecRequest) (ExecReply, error)
+github.com/egladman/magus/std.Runtime.Interactive method func(ctx context.Context) (bool, error)
+github.com/egladman/magus/std.Runtime.Limiter field Limiter
+github.com/egladman/magus/std.Runtime.LookPath method func(ctx context.Context, name string) (string, error)
+github.com/egladman/magus/std.Runtime.Network field Network
+github.com/egladman/magus/std.Runtime.Offline method func() (bool, error)
+github.com/egladman/magus/std.Runtime.Overwrite field Overwrite
+github.com/egladman/magus/std.Runtime.Policy field Policy
+github.com/egladman/magus/std.Runtime.Progress field Progress
+github.com/egladman/magus/std.Runtime.Report method func(ctx context.Context, done int64, total int64) error
+github.com/egladman/magus/std.Runtime.Runner field Runner
+github.com/egladman/magus/std.Runtime.TempBase method func() (string, error)
+github.com/egladman/magus/std.Runtime.Terminal field Terminal
 github.com/egladman/magus/std.Semver var Module
 github.com/egladman/magus/std.SemverCanonical func(_ context.Context, v string) (string, error)
 github.com/egladman/magus/std.SemverCompare func(_ context.Context, a string, b string) (int, error)
@@ -910,6 +967,8 @@ github.com/egladman/magus/std.TermPickMany func(ctx context.Context, items []str
 github.com/egladman/magus/std.TermSize func(_ context.Context) (github.com/egladman/magus/types.TermSize, error)
 github.com/egladman/magus/std.TermSpin func(ctx context.Context, label string, run func(ctx context.Context) (any, error)) (any, error)
 github.com/egladman/magus/std.TermWantsColor func(_ context.Context) (bool, error)
+github.com/egladman/magus/std.Terminal type interface
+github.com/egladman/magus/std.Terminal.Interactive imethod func(ctx context.Context) bool
 github.com/egladman/magus/std.Time var Module
 github.com/egladman/magus/std.TimeAdd func(_ context.Context, unixMillis float64, duration string) (float64, error)
 github.com/egladman/magus/std.TimeDiff func(_ context.Context, a float64, b float64) (float64, error)
@@ -965,6 +1024,7 @@ github.com/egladman/magus/std.WithCurrentWorkingDirectory func(ctx context.Conte
 github.com/egladman/magus/std.WithEditJudge func(ctx context.Context, j EditJudge) context.Context
 github.com/egladman/magus/std.WithLanguages func(ctx context.Context, resolved []*github.com/egladman/magus/libs/spell.Spell) context.Context
 github.com/egladman/magus/std.WithMoveSource func(ctx context.Context, source string) context.Context
+github.com/egladman/magus/std.WithRuntime func(ctx context.Context, rt Runtime) context.Context
 github.com/egladman/magus/types.APIVersion type string
 github.com/egladman/magus/types.APIVersion.Compare method func(w APIVersion) int
 github.com/egladman/magus/types.APIVersion.Group method func() string
