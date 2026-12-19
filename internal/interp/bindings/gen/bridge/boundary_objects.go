@@ -360,13 +360,13 @@ func ObjectLayoutBranch(v layout.Branch, enums ffi.EnumCases) vm.Value {
 		itemsLabel[indexLabel] = ObjectTermkitSpan(v.Label[indexLabel])
 	}
 	out.MapSet("label", vm.ListValue(itemsLabel))
-	out.MapSet("change", enums.Case("magus\\layout\\Change", string(v.Change)))
-	out.MapSet("tag", enums.Case("magus\\layout\\Tag", string(v.Tag)))
+	out.MapSet("change", enums.Case("Change", string(v.Change)))
+	out.MapSet("tag", enums.Case("Tag", string(v.Tag)))
 	out.MapSet("note", vm.StringValue(v.Note))
 	return out
 }
 
-func ObjectLayoutSides(v layout.Sides, enums ffi.EnumCases) vm.Value {
+func ObjectLayoutTreeDiff(v layout.TreeDiff, enums ffi.EnumCases) vm.Value {
 	out := vm.NewMap()
 	itemsBefore := make([]vm.Value, len(v.Before))
 	for indexBefore := range v.Before {
@@ -381,6 +381,14 @@ func ObjectLayoutSides(v layout.Sides, enums ffi.EnumCases) vm.Value {
 	return out
 }
 
+func ObjectTermkitLine(v termkit.Line, enums ffi.EnumCases) vm.Value {
+	itemsSpans := make([]vm.Value, len(v.Spans))
+	for indexSpans := range v.Spans {
+		itemsSpans[indexSpans] = ObjectTermkitSpan(v.Spans[indexSpans])
+	}
+	return enums.Instance("Line", []string{"text", "style", "spans"}, []vm.Value{vm.StringValue(v.Text), vm.StringValue(string(v.Style)), vm.ListValue(itemsSpans)})
+}
+
 func ObjectLayoutGuides(v layout.Guides) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("fork", vm.StringValue(v.Fork))
@@ -388,14 +396,6 @@ func ObjectLayoutGuides(v layout.Guides) vm.Value {
 	out.MapSet("continue", vm.StringValue(v.Continue))
 	out.MapSet("space", vm.StringValue(v.Space))
 	return out
-}
-
-func ObjectTermkitLine(v termkit.Line, enums ffi.EnumCases) vm.Value {
-	itemsSpans := make([]vm.Value, len(v.Spans))
-	for indexSpans := range v.Spans {
-		itemsSpans[indexSpans] = ObjectTermkitSpan(v.Spans[indexSpans])
-	}
-	return enums.Instance("Line", []string{"text", "style", "spans"}, []vm.Value{vm.StringValue(v.Text), vm.StringValue(string(v.Style)), vm.ListValue(itemsSpans)})
 }
 
 func ObjectExecResult(v types.ExecResult) vm.Value {
