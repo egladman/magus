@@ -9,6 +9,7 @@ import "flags";
 import "fs";
 import "magus";
 import "os";
+import "result";
 import "std";
 
 final USAGE = "usage: magus buzz hack/lint/types-hold-domain-types.buzz [-- --report]";
@@ -290,14 +291,18 @@ export fun render(v: Verdict) > [str] {
 }
 
 // exceptions reads the list a person keeps under KEY of an analyzers.yaml.
-export fun exceptions(text: str) > [Exception] !> any {
-    final doc: {str: any} = yaml\parse(text) ?? {<str: any>};
-    final rows: [any] = doc[KEY] ?? [<any>];
-    final acc = mut [<Exception>];
-    foreach (r in rows) {
-        acc.append(Exception{ name = r["type"] ?? "", reason = r["reason"] ?? "" });
+export fun exceptions(text: str) > result\Result::<[Exception]> {
+    try {
+        final doc: {str: any} = yaml\parse(text) ?? {<str: any>};
+        final rows: [any] = doc[KEY] ?? [<any>];
+        final acc = mut [<Exception>];
+        foreach (r in rows) {
+            acc.append(Exception{ name = r["type"] ?? "", reason = r["reason"] ?? "" });
+        }
+        return result\ok::<[Exception]>(acc);
+    } catch (err: any) {
+        return result\caught::<[Exception]>(err);
     }
-    return acc;
 }
 
 // declared is every exported type declared in a file directly under types/.
@@ -343,7 +348,11 @@ export fun main(args: [str]) > void !> any {
         }
     }
     final policy = if (fs\exists(POLICY)) fs\readFile(POLICY) else "";
-    final verdict = judge(decls, refs: refs, sources: sources, exceptions: exceptions(policy));
+    final policyRows = exceptions(policy);
+    if (policyRows.error -> err) {
+        throw "types-hold-domain-types: {POLICY}: {err.message}";
+    }
+    final verdict = judge(decls, refs: refs, sources: sources, exceptions: policyRows.value!);
     foreach (line in render(verdict)) {
         std\print(line);
     }

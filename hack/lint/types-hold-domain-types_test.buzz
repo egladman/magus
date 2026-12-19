@@ -72,10 +72,10 @@ test "an exception passes, and one whose type is gone is stale" {
 
 test "no exception is strict, and the exception list reads from yaml" {
     assert\equal(failed(run([<Exception>])).indexOf("Excused") != null, want: true, message: "strict");
-    final got = exceptions("types-hold-domain-types:\n  - type: A\n    reason: why\n");
+    final got = exceptions("types-hold-domain-types:\n  - type: A\n    reason: why\n").value!;
     assert\equal(got[0].name, want: "A", message: "type");
     assert\equal(got[0].reason, want: "why", message: "reason");
-    assert\equal(exceptions("other: 1\n").len(), want: 0, message: "no key");
+    assert\equal(exceptions("other: 1\n").value!.len(), want: 0, message: "no key");
 }
 
 test "trees are path prefixes" {
