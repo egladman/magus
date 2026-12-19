@@ -6,7 +6,7 @@ import "result";
 // dataTypes is the types packages a diagram of the project model leaves out:
 // closed string sets and data the diagrams do not trace.
 export fun dataTypes() > result\Result::<[magus\Dir]> {
-    final names = ["enum", "daemon", "diff", "feedback", "image",
+    final names = ["daemon", "diff", "feedback", "image",
                    "check", "impact", "release", "vcs"];
     final dirs: mut [magus\Dir] = mut [<magus\Dir>];
     foreach (name in names) {
