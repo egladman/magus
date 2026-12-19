@@ -113,8 +113,8 @@ func TestExitFilesEvidenceForAWaitInAnotherCheckout(t *testing.T) {
 	filed := liveTry(t, NewStore(loc), result.Job).Status.Result
 	require.NotNil(t, filed)
 	require.NotNil(t, exited.Attempt)
-	attempt.ObservedGeneration = 1
-	assert.Equal(t, attempt, *exited.Attempt, "the run is stamped with the generation it was filed at")
+	attempt.ObservedGeneration, attempt.Check, attempt.Checkpoint = 1, exited.Check, exited.Checkpoint
+	assert.Equal(t, attempt, *exited.Attempt, "the run is stamped with the generation, check and checkpoint it was filed at")
 	assert.Equal(t, 1, filed.ObservedGeneration)
 
 	status, err := Wait(t.Context(), NewStore(loc), result.Job, nil, nil, observeClaim(result), nil)
@@ -600,10 +600,9 @@ func TestWaitRecordsARejectionAndAPassClearsIt(t *testing.T) {
 	assert.Nil(t, rows[0].Rejection)
 }
 
-// Evidence filed before the spec changed never passes a wait: the wait says which generation
-// it came from and what to run again, and describe labels it prior. The run behind the check
-// belongs to the spec that asked for it, so it no longer grades.
-func TestWaitNeverPassesOnEvidenceOfAnEarlierSpec(t *testing.T) {
+// A spec change that leaves the check alone keeps the run filed for it, so the wait passes
+// on it with no prior evidence.
+func TestWaitKeepsTheRunOfACheckTheSpecChangeLeftAlone(t *testing.T) {
 	t.Parallel()
 
 	loc := declared(t, coveredRow())
@@ -614,6 +613,31 @@ func TestWaitNeverPassesOnEvidenceOfAnEarlierSpec(t *testing.T) {
 	_, err := Exit(t.Context(), boundStore(loc, result.Job), result.Job, &result, resolver)
 	require.NoError(t, err)
 	respecced, err := NewStore(loc).Update(t.Context(), result.Job, func(u *job.Job) { u.Agent = job.Instructed("also cover the console") })
+	require.NoError(t, err)
+	require.Equal(t, 2, respecced.Generation)
+
+	status, err := Wait(t.Context(), NewStore(loc), result.Job, nil, nil, observeClaim(result), nil)
+	require.NoError(t, err)
+	assert.True(t, status.Verified, status.Violations)
+	assert.Zero(t, status.PriorGeneration)
+}
+
+// A run of a check the spec changed never passes a wait: the wait says which generation it
+// came from and what to run again, and describe labels it prior.
+func TestWaitNeverPassesOnEvidenceOfAnEarlierSpec(t *testing.T) {
+	t.Parallel()
+
+	loc := declared(t, coveredRow())
+	result := passingResult()
+	attempt := passingRun
+	attempt.Ref, attempt.TimestampMs = result.Validation.OutputRef, 9_999_999_999_999
+	resolver := func(context.Context, string) (job.CapturedRun, error) { return attempt, nil }
+	_, err := Exit(t.Context(), boundStore(loc, result.Job), result.Job, &result, resolver)
+	require.NoError(t, err)
+	respecced, err := NewStore(loc).Update(t.Context(), result.Job, func(u *job.Job) {
+		check := types.LeaseCheck{Target: "go::go-test", Project: ".", Args: []string{"-run", "Ledger|Console"}}
+		u.Check, u.Validation = fixtureCheck(check), CheckCommand(check)
+	})
 	require.NoError(t, err)
 	require.Equal(t, 2, respecced.Generation)
 

@@ -154,21 +154,34 @@ func (s *AttemptsSuite) TestFoldAttemptKeepsAnObservedEnd() {
 	s.Equal(foldedStatus(30, 35, job.AttemptEndHandback), got.Status)
 }
 
-func (s *AttemptsSuite) TestEvidenceAtSetsAsideRunsOfAnEarlierSpec() {
-	row := job.Job{ID: "a", Generation: 3}
-	result := &job.Result{ChangedPaths: []string{"a.go"}, ObservedGeneration: 2}
-	row.Attempt = &job.CapturedRun{Ref: "out1", ObservedGeneration: 2}
+func (s *AttemptsSuite) TestEvidenceAtKeepsTheRunsASpecChangeLeftAlone() {
+	row := filedRow()
+	row = respecced(row, grownLint(), row.Postconditions[1])
+	result := &job.Result{ChangedPaths: []string{"a.go"}, ObservedGeneration: 3}
+
+	ev, prior := evidenceAt(row, result)
+
+	s.Equal(3, prior, "the lint run is set aside")
+	s.Equal([]string{"a.go"}, ev.result.ChangedPaths, "a result of an earlier spec still grades")
+	s.Equal("out1", ev.attempt.Ref, "the check did not change")
+	s.Require().Len(ev.postconditionAttempts, 1)
+	s.Equal("unit", ev.postconditionAttempts[0].PostconditionID)
+}
+
+func (s *AttemptsSuite) TestEvidenceAtSetsAsideRunsWithNoCheckStamp() {
+	row := job.Job{ID: "a", Generation: 3, Postconditions: []job.Postcondition{
+		{ID: "lint", Kind: job.PostconditionKindCheck}, {ID: "unit", Kind: job.PostconditionKindCheck}, {ID: "vet", Kind: job.PostconditionKindCheck},
+	}}
 	row.PostconditionAttempts = []job.PostconditionAttempt{
 		{PostconditionID: "lint", Attempt: job.CapturedRun{Ref: "out2", ObservedGeneration: 3}},
 		{PostconditionID: "unit", Attempt: job.CapturedRun{Ref: "out3", ObservedGeneration: 1}},
 		{PostconditionID: "vet", Attempt: job.CapturedRun{Ref: "out4"}},
+		{PostconditionID: "gone", Attempt: job.CapturedRun{Ref: "out5", ObservedGeneration: 2}},
 	}
 
-	ev, prior := evidenceAt(row, result)
+	ev, prior := evidenceAt(row, &job.Result{ObservedGeneration: 2})
 
-	s.Equal(1, prior, "the oldest generation set aside")
-	s.Equal([]string{"a.go"}, ev.result.ChangedPaths, "a result of an earlier spec still grades")
-	s.Equal(job.CapturedRun{}, ev.attempt, "a run of an earlier spec does not")
+	s.Equal(1, prior, "the oldest generation set aside that the row still asks for")
 	s.Require().Len(ev.postconditionAttempts, 2)
 	s.Equal("lint", ev.postconditionAttempts[0].PostconditionID)
 	s.Equal("vet", ev.postconditionAttempts[1].PostconditionID, "an unstamped run is unknown, never prior")

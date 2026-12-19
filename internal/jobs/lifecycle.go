@@ -191,12 +191,9 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 		stamped := *result
 		stamped.ObservedGeneration = generation
 		filed = &stamped
+		stampRuns(*row, &attempt, postconditionAttempts)
 		row.PostconditionAttempts = postconditionAttempts
-		for i := range row.PostconditionAttempts {
-			row.PostconditionAttempts[i].Attempt.ObservedGeneration = generation
-		}
 		if attempt.Found {
-			attempt.ObservedGeneration = generation
 			row.Attempt = &attempt
 		} else {
 			row.Attempt = nil
