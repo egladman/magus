@@ -2,6 +2,8 @@ package jobs
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -97,7 +99,70 @@ func (s *FailedProvisionSuite) SetupTest() {
 
 // failed bootstraps wt, which fails: the forker declares no hook.
 func (s *FailedProvisionSuite) failed(wt job.Worktree, made bool) error {
-	return FailedProvision(s.T().Context(), s.store, wt, made, bootstrapCheckout(s.T().Context(), lowDisk, "false", s.repo.Root(), wt.Root))
+	return FailedProvision(s.T().Context(), s.store, wt, made, nil, bootstrapCheckout(s.T().Context(), lowDisk, "false", s.repo.Root(), wt.Root))
+}
+
+// keptCall is what a fork handed its keep function.
+type keptCall struct {
+	root       string
+	log        []byte
+	rootExists bool
+}
+
+// failingBootstrap makes a checkout whose bootstrap prints a ref to stderr and exits 1.
+// It returns the bootstrap's error.
+func (s *FailedProvisionSuite) failingBootstrap() (job.Worktree, bool, error) {
+	repo := testkit.NewRepository(s.T(), map[string]string{"magus.yaml": "checkout:\n  bootstrap: boot.buzz\n", "boot.buzz": ""})
+	store := NewStore(Location{StateBase: s.T().TempDir(), CacheDir: s.T().TempDir(), Root: repo.Root()})
+	s.store = store
+	wt, made, err := store.ForkWorktree(s.T().Context(), "w", filepath.Join(s.T().TempDir(), "w"), "", "")
+	s.Require().NoError(err)
+	exe := filepath.Join(s.T().TempDir(), "magus")
+	s.Require().NoError(os.WriteFile(exe, []byte("#!/bin/sh\necho 'lint failed, see out1a2b3c' >&2\nexit 1\n"), 0o755))
+	disk := Disk{FullCause: func(string, string) string { return "" }}
+	return wt, made, bootstrapCheckout(s.T().Context(), disk, exe, repo.Root(), wt.Root)
+}
+
+func (s *FailedProvisionSuite) TestAFailedBootstrapKeepsItsLogBeforeTheCheckoutIsRemovedAndNamesTheRef() {
+	wt, made, berr := s.failingBootstrap()
+	s.Require().Error(berr)
+	var got keptCall
+	keep := func(_ context.Context, root string, log []byte) (string, error) {
+		_, statErr := os.Stat(root)
+		got = keptCall{root: root, log: log, rootExists: statErr == nil}
+		return "outkept1", nil
+	}
+
+	err := FailedProvision(s.T().Context(), s.store, wt, made, keep, berr)
+
+	s.Equal(keptCall{root: wt.Root, log: got.log, rootExists: true}, got)
+	s.Contains(string(got.log), "lint failed, see out1a2b3c")
+	s.ErrorContains(err, fmt.Sprintf("this fork made %s, so it removed it", wt.Root))
+	s.ErrorContains(err, "its log is kept as outkept1: `magus query output outkept1`")
+	s.NoDirExists(wt.Root)
+}
+
+func (s *FailedProvisionSuite) TestACheckoutWhoseEvidenceCannotBeKeptStaysAndTheErrorSaysWhy() {
+	wt, made, berr := s.failingBootstrap()
+	keep := func(context.Context, string, []byte) (string, error) { return "", errors.New("store is read-only") }
+
+	err := FailedProvision(s.T().Context(), s.store, wt, made, keep, berr)
+
+	s.ErrorContains(err, "store is read-only")
+	s.ErrorContains(err, fmt.Sprintf("%s stays, since its logs could not be kept", wt.Root))
+	s.DirExists(wt.Root)
+}
+
+func (s *FailedProvisionSuite) TestAnAdoptedCheckoutKeepsNothing() {
+	wt, _, berr := s.failingBootstrap()
+	called := false
+	keep := func(context.Context, string, []byte) (string, error) { called = true; return "", nil }
+
+	err := FailedProvision(s.T().Context(), s.store, wt, false, keep, berr)
+
+	s.False(called)
+	s.ErrorContains(err, "stays as it was")
+	s.DirExists(wt.Root)
 }
 
 func (s *FailedProvisionSuite) TestAnAdoptedCheckoutStaysAndTheErrorSaysSo() {
