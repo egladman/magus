@@ -133,22 +133,22 @@ func StringMap(args []vm.Value, n int) map[string]string {
 // AnyMap reads arg n as map[string]any, nil if absent or neither a map nor an object
 // instance. An object a script builds for an Object argument (PipeRecord{...}) arrives
 // as its {field: value} map, as a map literal does. A cyclic or too deep value is an error.
-func AnyMap(args []vm.Value, n int) (map[string]any, error) {
+func AnyMap(args []vm.Value, n int) (m map[string]any, err error) {
 	if n >= len(args) {
-		return nil, nil
+		return m, err
 	}
 	v, err := valToAny(args[n])
 	if err != nil {
-		return nil, err
+		return m, err
 	}
-	m, _ := v.(map[string]any)
-	return m, nil
+	m, _ = v.(map[string]any)
+	return m, err
 }
 
 // Any reads arg n as a plain Go value, nil if absent. A cyclic or too deep value is an error.
-func Any(args []vm.Value, n int) (any, error) {
+func Any(args []vm.Value, n int) (v any, err error) {
 	if n >= len(args) {
-		return nil, nil
+		return v, err
 	}
 	return valToAny(args[n])
 }
@@ -504,7 +504,7 @@ func valToAny(v vm.Value) (any, error) {
 }
 
 // convertAny is valToAny under path, the ancestors of v, each named by the address of its first element.
-func convertAny(v vm.Value, path []*vm.Value) (any, error) {
+func convertAny(v vm.Value, path []*vm.Value) (converted any, convErr error) {
 	// An enum case converts to its backing value, so a host sees "add".
 	// This runs before the switch: no scalar predicate matches an enum case.
 	if ev, ok := v.EnumValue(); ok {
@@ -521,7 +521,7 @@ func convertAny(v vm.Value, path []*vm.Value) (any, error) {
 		return v.AsString(), nil
 	case v.IsList():
 		items := v.ListItems()
-		path, err := descend(path, firstOf(items))
+		path, err := descend(path, firstElement(items))
 		if err != nil {
 			return nil, err
 		}
@@ -534,7 +534,7 @@ func convertAny(v vm.Value, path []*vm.Value) (any, error) {
 		return out, nil
 	case v.IsMap():
 		keys, vals := v.MapKeys(), v.MapValues()
-		path, err := descend(path, firstOf(vals))
+		path, err := descend(path, firstElement(vals))
 		if err != nil {
 			return nil, err
 		}
@@ -550,9 +550,9 @@ func convertAny(v vm.Value, path []*vm.Value) (any, error) {
 		// marshals to its {field: value} map via MapView.
 		mv, ok := v.MapView()
 		if !ok {
-			return nil, nil
+			return converted, convErr
 		}
-		path, err := descend(path, firstOf(mv.MapValues()))
+		path, err := descend(path, firstElement(mv.MapValues()))
 		if err != nil {
 			return nil, err
 		}
@@ -566,11 +566,11 @@ func convertAny(v vm.Value, path []*vm.Value) (any, error) {
 		}
 		return out, nil
 	}
-	return nil, nil
+	return converted, convErr
 }
 
-// firstOf is the address of items[0], nil when items is empty.
-func firstOf(items []vm.Value) *vm.Value {
+// firstElement is the address of items[0], nil when items is empty.
+func firstElement(items []vm.Value) *vm.Value {
 	if len(items) == 0 {
 		return nil
 	}
