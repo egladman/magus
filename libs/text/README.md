@@ -39,6 +39,28 @@ Both interfaces use `@magus/textsearch` to decode the ranked results and
 render query previews. The [console integration test](../../console/src/apps/graph/diagrams/wasm-real.test.ts)
 exercises the Go binding with the built binary.
 
+## buf
+
+[buf](buf/buffer.go) is a text buffer for an editor: a rope of bytes with
+anchors, positions that move with edits. A `Buffer` has one writer and is not
+safe for concurrent use.
+
+```go
+b := buf.New(src)
+mark, err := b.NewAnchor(10, buf.After)
+err = b.Replace(0, 4, "func")
+off, err := b.Resolve(mark)
+```
+
+The bias decides which side of text inserted at an anchor's exact position the
+anchor keeps to: `Before` stays before it, `After` moves past it. Text deleted
+around an anchor collapses it to the deletion's edge. Release an anchor once it
+is unused.
+
+Errors are values, and nothing panics. A position outside the text wraps
+`ErrRange`, and a released or zero `Anchor` returns `ErrReleased`. A `Replace`
+or `ApplyDiff` that fails changes nothing.
+
 ## plural
 
 Use [plural](plural/plural.go) when a count changes the wording of a message.

@@ -1,23 +1,23 @@
-package textbuf
+package buf
 
 import "testing"
 
 func TestAnchorKeysRelabel(t *testing.T) {
-	b := newBuffer([]byte("x"))
-	var as []anchor
+	b := New([]byte("x"))
+	var as []Anchor
 	for range 200 {
-		a, err := b.Anchor(0, left)
+		a, err := b.NewAnchor(0, Before)
 		if err != nil {
 			t.Fatal(err)
 		}
 		as = append(as, a)
 	}
-	if err := b.Apply(edit{Text: "abc"}); err != nil {
+	if err := b.apply(edit{Text: "abc"}); err != nil {
 		t.Fatal(err)
 	}
 	for _, a := range as {
-		if got := b.Resolve(a); got != 0 {
-			t.Fatalf("anchor at %d, want 0", got)
+		if got, err := b.Resolve(a); err != nil || got != 0 {
+			t.Fatalf("anchor at %d, %v; want 0", got, err)
 		}
 	}
 }

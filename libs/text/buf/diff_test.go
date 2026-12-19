@@ -1,4 +1,4 @@
-package textbuf
+package buf
 
 import (
 	"bytes"
@@ -26,7 +26,7 @@ func TestApplyDiffMatchesModel(t *testing.T) {
 			}
 		}
 		next := strings.Join(lines, "")
-		b := newBuffer([]byte(old))
+		b := New([]byte(old))
 		// Lines wholly before the first differing byte, or wholly after the last,
 		// lie outside every hunk.
 		pre := commonPrefix([]byte(old), []byte(next))
@@ -36,11 +36,10 @@ func TestApplyDiffMatchesModel(t *testing.T) {
 		if i := strings.IndexByte(old[len(old)-suf:], '\n'); i >= 0 {
 			lastLine = len(old) - suf + i + 1
 		}
-		var before, after []anchor
+		var before, after []Anchor
 		for range 20 {
 			off := r.IntN(len(old) + 1)
-			bias := bias(r.IntN(2))
-			a, _ := b.Anchor(off, bias)
+			a, _ := b.NewAnchor(off, Bias(r.IntN(2)))
 			switch {
 			case off < firstLine:
 				before = append(before, a)
@@ -48,15 +47,17 @@ func TestApplyDiffMatchesModel(t *testing.T) {
 				after = append(after, a)
 			}
 		}
-		snap := b.Snapshot()
-		want := make(map[anchor]int)
+		snap := b.snapshot()
+		want := make(map[Anchor]int)
 		for _, a := range before {
-			want[a] = b.Resolve(a)
+			want[a] = resolve(t, b, a)
 		}
 		for _, a := range after {
-			want[a] = b.Resolve(a) + len(next) - len(old)
+			want[a] = resolve(t, b, a) + len(next) - len(old)
 		}
-		b.ApplyDiff([]byte(next))
+		if err := b.ApplyDiff([]byte(next)); err != nil {
+			t.Fatalf("seed %d: %v", seed, err)
+		}
 		if b.String() != next {
 			t.Fatalf("seed %d: ApplyDiff text\n got %q\nwant %q", seed, b.String(), next)
 		}
@@ -64,26 +65,44 @@ func TestApplyDiffMatchesModel(t *testing.T) {
 			t.Fatalf("seed %d: snapshot changed", seed)
 		}
 		for a, p := range want {
-			if got := b.Resolve(a); got != p {
+			if got := resolve(t, b, a); got != p {
 				t.Fatalf("seed %d: anchor outside the change moved: %d, want %d", seed, got, p)
 			}
 		}
 	}
 }
 
+func resolve(t *testing.T, b *Buffer, a Anchor) int {
+	t.Helper()
+	off, err := b.Resolve(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return off
+}
+
 func TestApplyDiffKeepsAnchorsBetweenHunks(t *testing.T) {
 	old := "func a() {\nreturn 1\n}\n\nfunc keep() {}\n\nfunc b() {\nreturn 2\n}\n"
 	next := "func a() {\n\treturn 1\n}\n\nfunc keep() {}\n\nfunc b() {\n\treturn 2\n}\n"
-	b := newBuffer([]byte(old))
+	b := New([]byte(old))
 	at := strings.Index(old, "keep")
-	a, _ := b.Anchor(at, left)
-	inner, _ := b.Anchor(strings.Index(old, "1\n"), right)
-	b.ApplyDiff([]byte(next))
-	if got, want := b.Resolve(a), strings.Index(next, "keep"); got != want {
+	a, _ := b.NewAnchor(at, Before)
+	inner, _ := b.NewAnchor(strings.Index(old, "1\n"), After)
+	if err := b.ApplyDiff([]byte(next)); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := resolve(t, b, a), strings.Index(next, "keep"); got != want {
 		t.Fatalf("anchor between hunks at %d, want %d", got, want)
 	}
-	if got, want := b.Resolve(inner), strings.Index(next, "1\n"); got != want {
+	if got, want := resolve(t, b, inner), strings.Index(next, "1\n"); got != want {
 		t.Fatalf("anchor inside a trimmed hunk at %d, want %d", got, want)
+	}
+}
+
+func TestApplyDiffReloadReturnsNil(t *testing.T) {
+	b := New([]byte("package main\n\nfunc main() {}\n"))
+	if err := b.ApplyDiff([]byte("package main\n\nfunc main() {\n\tprintln()\n}\n")); err != nil {
+		t.Fatalf("ApplyDiff on a reload: %v", err)
 	}
 }
 
@@ -107,8 +126,12 @@ func BenchmarkFormatterDiff(b *testing.B) {
 			formatted := reformat(src)
 			b.ReportAllocs()
 			for b.Loop() {
-				buf.ApplyDiff(formatted)
-				buf.ApplyDiff(src)
+				if err := buf.ApplyDiff(formatted); err != nil {
+					b.Fatal(err)
+				}
+				if err := buf.ApplyDiff(src); err != nil {
+					b.Fatal(err)
+				}
 			}
 		})
 	}

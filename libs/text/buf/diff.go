@@ -1,7 +1,8 @@
-package textbuf
+package buf
 
 import (
 	"bytes"
+	"fmt"
 	"hash/maphash"
 	"slices"
 	"unicode/utf8"
@@ -13,21 +14,31 @@ const maxDiffEdits = 4096
 
 // ApplyDiff replaces the text with text as a line diff, each hunk trimmed to the bytes
 // that differ, so anchors outside the changed bytes keep their places. It is how
-// formatter output and file reloads come in.
-func (b *buffer) ApplyDiff(text []byte) {
+// formatter output and file reloads come in. An error means the diff itself is wrong,
+// and nothing changes.
+func (b *Buffer) ApplyDiff(text []byte) error {
 	old := b.Bytes()
-	hunks := lineDiff(old, text)
+	hunks := LineDiff(old, text)
 	edits := make([]edit, 0, len(hunks))
 	for _, h := range hunks {
-		a, n := trim(old[h.a0:h.a1], text[h.b0:h.b1])
-		edits = append(edits, edit{Offset: h.a0 + a.start, Delete: a.end - a.start, Text: string(n)})
+		h = h.Narrow(old, text)
+		edits = append(edits, edit{Offset: h.A0, Delete: h.A1 - h.A0, Text: string(text[h.B0:h.B1])})
 	}
-	if err := b.Apply(edits...); err != nil {
-		panic("textbuf: diff produced invalid edits: " + err.Error())
+	if err := b.apply(edits...); err != nil {
+		return fmt.Errorf("buf: diff produced invalid edits: %w", err)
 	}
+	return nil
 }
 
-type hunk struct{ a0, a1, b0, b1 int }
+// Hunk is one changed run of bytes: a[A0:A1] became b[B0:B1].
+type Hunk struct{ A0, A1, B0, B1 int }
+
+// Narrow returns h without the bytes its two sides share at either end. It keeps whole
+// UTF-8 sequences. a and b are the texts LineDiff compared.
+func (h Hunk) Narrow(a, b []byte) Hunk {
+	s, n := trim(a[h.A0:h.A1], b[h.B0:h.B1])
+	return Hunk{h.A0 + s.start, h.A0 + s.end, h.B0 + s.start, h.B0 + s.start + len(n)}
+}
 
 // trim drops the bytes a hunk's two sides share at either end, keeping whole UTF-8
 // sequences, and returns the old range left and the new bytes for it.
@@ -49,8 +60,9 @@ func trim(a, b []byte) (span, []byte) {
 	return span{start: p, end: len(a) - s}, b[p : len(b)-s]
 }
 
-// lineDiff returns the byte ranges of a and b that differ, as hunks of whole lines.
-func lineDiff(a, b []byte) []hunk {
+// LineDiff returns the byte ranges of a and b that differ, as hunks of whole lines in
+// order. It is nil when a and b are equal.
+func LineDiff(a, b []byte) []Hunk {
 	pre := commonPrefix(a, b)
 	pre = bytes.LastIndexByte(a[:pre], '\n') + 1
 	suf := commonSuffix(a[pre:], b[pre:])
@@ -66,11 +78,11 @@ func lineDiff(a, b []byte) []hunk {
 	al, bl := splitLines(am), splitLines(bm)
 	ai, bi, n := intern(al, bl)
 	aoff, boff := lineOffsets(pre, al), lineOffsets(pre, bl)
-	var hunks []hunk
+	var hunks []Hunk
 	x, y := 0, 0
 	for _, m := range append(matchLines(ai, bi, n), [2]int{len(al), len(bl)}) {
 		if m[0] > x || m[1] > y {
-			hunks = append(hunks, hunk{aoff[x], aoff[m[0]], boff[y], boff[m[1]]})
+			hunks = append(hunks, Hunk{aoff[x], aoff[m[0]], boff[y], boff[m[1]]})
 		}
 		x, y = m[0]+1, m[1]+1
 	}
