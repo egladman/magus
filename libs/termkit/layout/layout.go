@@ -227,9 +227,8 @@ func changeGlyph(c Change) string {
 		return "-"
 	case ChangeMoved:
 		return "~"
-	default:
-		return "?"
 	}
+	return "?"
 }
 
 // trimTrailing drops the spaces a blank gutter or guide leaves at the end of a
