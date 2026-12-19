@@ -95,10 +95,7 @@ clikitmain:
   exits: []
 
 no-throw:
-  exits:
-    - path: libs/spell/opencode/harness/plugins/magus.js
-      scope: MagusGuard
-      reason: a throw from the plugin entry is OpenCode's only way to refuse to load the guard
+  exits: []
   # construct: {file: count}
   baseline:
     throw: {}
@@ -114,7 +111,6 @@ no-throw:
       magusfiles/quality/run-golangci.buzz: 1
       hack/policy/guard.buzz: 2
       hack/policy/stale.buzz: 1
-      libs/spell/golang/golangci.buzz: 2
 
 core-names-nothing-of-this-repository:
   # file: lines naming this repository's paths, targets or flags
@@ -2160,58 +2156,6 @@ proofread:
     services.go: {code-comment-budget: 5, code-comment-sentence: 4}
     sink.go: {code-comment-budget: 8, code-comment-sentence: 14, comment-caps: 1, comment-history: 2}
     sink_test.go: {code-comment-budget: 2, code-comment-sentence: 6}
-    libs/spell/aws/s3/cache/spell.buzz: {code-comment-budget: 11, code-comment-sentence: 15, comment-caps: 17, comment-history: 1, doc-path: 1}
-    libs/spell/bash/spell.buzz: {code-comment-budget: 2, code-comment-sentence: 4}
-    libs/spell/buf/spell.buzz: {code-comment-budget: 5, code-comment-sentence: 8, comment-caps: 4}
-    libs/spell/buzz/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1, comment-history: 1}
-    libs/spell/code/search/spell.buzz: {code-comment-budget: 2, code-comment-sentence: 8}
-    libs/spell/comments.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 2}
-    libs/spell/cosign/spell.buzz: {code-comment-budget: 2, code-comment-sentence: 2}
-    libs/spell/coverage.go: {code-comment-sentence: 1, comment-caps: 2}
-    libs/spell/descriptor.go: {code-comment-budget: 12, code-comment-sentence: 27, comment-caps: 9, comment-history: 1}
-    libs/spell/discovery.go: {code-comment-sentence: 1}
-    libs/spell/docker/spell.buzz: {code-comment-budget: 5, code-comment-sentence: 14, comment-caps: 9, doc-path: 1, provenance: 3}
-    libs/spell/embed_test.go: {code-comment-sentence: 1}
-    libs/spell/endoflife-date/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1, doc-path: 2}
-    libs/spell/enums.go: {code-comment-budget: 1}
-    libs/spell/examples/typescript/dev-server.buzz: {code-comment-sentence: 1}
-    libs/spell/x/nx/spell.buzz: {code-comment-budget: 5, code-comment-sentence: 2, comment-caps: 6, doc-path: 2}
-    libs/spell/git/hooks.buzz: {code-comment-budget: 3, code-comment-sentence: 9, comment-history: 4}
-    libs/spell/github/actions/spell.buzz: {banner: 2, code-comment-budget: 20, code-comment-sentence: 39, comment-caps: 29, doc-path: 4}
-    libs/spell/github/review/spell.buzz: {code-comment-budget: 23, code-comment-sentence: 30, comment-caps: 28, comment-history: 1}
-    libs/spell/gitlab/ci/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 4, comment-caps: 1, doc-path: 1}
-    libs/spell/golang/golangci.buzz: {code-comment-sentence: 1}
-    libs/spell/golang/gomod.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
-    libs/spell/golang/spell.buzz: {code-comment-budget: 15, code-comment-sentence: 33, comment-caps: 22, comment-history: 4, provenance: 2}
-    libs/spell/claude-code/mod/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 2, doc-path: 1}
-    libs/spell/claude-code/harness/spell.buzz: {code-comment-budget: 10, code-comment-sentence: 17, provenance: 1}
-    libs/spell/codex/harness/spell.buzz: {code-comment-budget: 9, code-comment-sentence: 10, doc-path: 1}
-    libs/spell/cursor/harness/spell.buzz: {code-comment-budget: 4, code-comment-sentence: 5, doc-path: 1, provenance: 1}
-    libs/spell/opencode/harness/runtime/lib/hook.buzz: {code-comment-budget: 8, code-comment-sentence: 13, comment-caps: 2, comment-history: 1, provenance: 2}
-    libs/spell/opencode/harness/runtime/magus-buzz-check.buzz: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 2}
-    libs/spell/opencode/harness/runtime/magus-observe.buzz: {code-comment-budget: 5, code-comment-sentence: 10, comment-caps: 7}
-    libs/spell/opencode/harness/runtime/magus-reclaim-disk.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 3}
-    libs/spell/opencode/harness/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 3, comment-history: 1}
-    libs/spell/latex/spell.buzz: {code-comment-sentence: 1}
-    libs/spell/lifecycle.go: {code-comment-budget: 2, code-comment-sentence: 1, comment-caps: 5}
-    libs/spell/markdown/spell.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 1}
-    libs/spell/onepassword/spell.buzz: {code-comment-budget: 4, code-comment-sentence: 8, comment-caps: 4}
-    libs/spell/op.go: {code-comment-budget: 21, code-comment-sentence: 41, comment-caps: 19, comment-history: 3, doc-path: 1}
-    libs/spell/op_test.go: {code-comment-budget: 1, code-comment-sentence: 3}
-    libs/spell/podman/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 9, comment-caps: 2}
-    libs/spell/provider.go: {code-comment-budget: 5, code-comment-sentence: 12, comment-caps: 16}
-    libs/spell/python/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 10, comment-caps: 3}
-    libs/spell/render.go: {code-comment-sentence: 1, comment-history: 1}
-    libs/spell/review.go: {code-comment-budget: 2, code-comment-sentence: 8, comment-caps: 3}
-    libs/spell/rust/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 7, comment-caps: 2, provenance: 1}
-    libs/spell/spell.go: {code-comment-budget: 6, code-comment-sentence: 16, comment-caps: 10, comment-history: 2, doc-path: 1}
-    libs/spell/spell_test.go: {code-comment-sentence: 2}
-    libs/spell/stubs.go: {code-comment-budget: 2, code-comment-sentence: 4}
-    libs/spell/symbols.go: {code-comment-budget: 1, code-comment-sentence: 5, comment-caps: 1}
-    libs/spell/system-keychain/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 3}
-    libs/spell/typescript/spell.buzz: {code-comment-budget: 9, code-comment-sentence: 26, comment-caps: 10, comment-history: 1, doc-path: 1}
-    libs/spell/version.go: {code-comment-budget: 14, code-comment-sentence: 26, comment-caps: 17}
-    libs/spell/version_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 5}
     std/archive.go: {code-comment-budget: 7, code-comment-sentence: 9, comment-caps: 4, comment-first-person: 1}
     std/archive_test.go: {code-comment-budget: 3, code-comment-sentence: 4}
     std/buzz_stdlib.go: {code-comment-budget: 1, code-comment-sentence: 1}

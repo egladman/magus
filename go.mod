@@ -19,10 +19,10 @@ require (
 	github.com/egladman/magus/libs/safetyscissors v0.1.0
 	github.com/egladman/magus/libs/scipbuzz v0.1.0
 	github.com/egladman/magus/libs/secrets v0.1.0
+	github.com/egladman/magus/libs/spell v0.1.0
 	github.com/egladman/magus/libs/termkit v0.1.0
 	github.com/egladman/magus/libs/text v0.1.0
 	github.com/egladman/magus/libs/xdg v0.1.0
-	github.com/evanphx/json-patch/v5 v5.9.0
 	github.com/fatih/color v1.19.0
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/go-playground/validator/v10 v10.30.3
@@ -96,7 +96,6 @@ require (
 	github.com/mattn/go-runewidth v0.0.16 // indirect
 	github.com/mitchellh/copystructure v1.2.0 // indirect
 	github.com/mitchellh/reflectwalk v1.0.2 // indirect
-	github.com/pkg/errors v0.9.1 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/rs/zerolog v1.33.0 // indirect
 	github.com/shopspring/decimal v1.4.0 // indirect
@@ -155,6 +154,8 @@ replace github.com/egladman/magus/libs/safetyscissors => ./libs/safetyscissors
 replace github.com/egladman/magus/libs/scipbuzz => ./libs/scipbuzz
 
 replace github.com/egladman/magus/libs/secrets => ./libs/secrets
+
+replace github.com/egladman/magus/libs/spell => ./libs/spell
 
 replace github.com/egladman/magus/libs/termkit => ./libs/termkit
 
