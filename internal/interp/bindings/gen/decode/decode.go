@@ -5451,12 +5451,12 @@ func decodePlan(v vm.Value, path string) (types.Plan, error) {
 				return out, err
 			}
 			out.Removes = strsRemoves
-		case "pruned":
-			strsPruned, err := decodeStringList(item, path+".pruned")
+		case "removesDirs":
+			strsRemovesDirs, err := decodeStringList(item, path+".removesDirs")
 			if err != nil {
 				return out, err
 			}
-			out.Pruned = strsPruned
+			out.RemovesDirs = strsRemovesDirs
 		case "kept":
 			listKept, err := decodeList(item, path+".kept", "[Refusal]")
 			if err != nil {
@@ -7919,6 +7919,12 @@ func decodeRefusal(v vm.Value, path string) (types.Refusal, error) {
 				return out, err
 			}
 			out.Rule = sRule
+		case "code":
+			sCode, err := decodeString(item, path+".code")
+			if err != nil {
+				return out, err
+			}
+			out.Code = sCode
 		case "reason":
 			sReason, err := decodeString(item, path+".reason")
 			if err != nil {
@@ -8063,6 +8069,12 @@ func decodeRemoveOptions(v vm.Value, path string) (types.RemoveOptions, error) {
 				return out, err
 			}
 			out.Recursive = bRecursive
+		case "allowMissing":
+			bAllowMissing, err := decodeBool(item, path+".allowMissing")
+			if err != nil {
+				return out, err
+			}
+			out.AllowMissing = bAllowMissing
 		default:
 			return out, unknownMember(path, "RemoveOptions", key)
 		}
@@ -10845,6 +10857,12 @@ func decodeSpliceChange(v vm.Value, path string) (types.SpliceChange, error) {
 				return out, err
 			}
 			out.Recursive = bRecursive
+		case "allowMissing":
+			bAllowMissing, err := decodeBool(item, path+".allowMissing")
+			if err != nil {
+				return out, err
+			}
+			out.AllowMissing = bAllowMissing
 		default:
 			return out, unknownMember(path, "Change", key)
 		}

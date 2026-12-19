@@ -3563,6 +3563,7 @@ func ObjectSpliceChange(v types.SpliceChange, enums ffi.EnumCases) vm.Value {
 	out.MapSet("ops", vm.ListValue(itemsOps))
 	out.MapSet("mode", enums.Case("FileMode", string(v.Mode)))
 	out.MapSet("recursive", vm.BoolValue(v.Recursive))
+	out.MapSet("allowMissing", vm.BoolValue(v.AllowMissing))
 	return out
 }
 
@@ -3619,6 +3620,7 @@ func ObjectRefusal(v types.Refusal) vm.Value {
 	out.MapSet("line", vm.IntValue(int64(v.Line)))
 	out.MapSet("column", vm.IntValue(int64(v.Column)))
 	out.MapSet("rule", vm.StringValue(v.Rule))
+	out.MapSet("code", vm.StringValue(v.Code))
 	out.MapSet("reason", vm.StringValue(v.Reason))
 	return out
 }
@@ -3656,11 +3658,11 @@ func ObjectPlan(v types.Plan, enums ffi.EnumCases) vm.Value {
 		itemsRemoves[indexRemoves] = vm.StringValue(v.Removes[indexRemoves])
 	}
 	out.MapSet("removes", vm.ListValue(itemsRemoves))
-	itemsPruned := make([]vm.Value, len(v.Pruned))
-	for indexPruned := range v.Pruned {
-		itemsPruned[indexPruned] = vm.StringValue(v.Pruned[indexPruned])
+	itemsRemovesDirs := make([]vm.Value, len(v.RemovesDirs))
+	for indexRemovesDirs := range v.RemovesDirs {
+		itemsRemovesDirs[indexRemovesDirs] = vm.StringValue(v.RemovesDirs[indexRemovesDirs])
 	}
-	out.MapSet("pruned", vm.ListValue(itemsPruned))
+	out.MapSet("removesDirs", vm.ListValue(itemsRemovesDirs))
 	itemsKept := make([]vm.Value, len(v.Kept))
 	for indexKept := range v.Kept {
 		itemsKept[indexKept] = ObjectRefusal(v.Kept[indexKept])
@@ -7086,6 +7088,7 @@ func ObjectKnowledgeRelatedOptions(v types.KnowledgeRelatedOptions) vm.Value {
 func ObjectRemoveOptions(v types.RemoveOptions) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("recursive", vm.BoolValue(v.Recursive))
+	out.MapSet("allowMissing", vm.BoolValue(v.AllowMissing))
 	return out
 }
 

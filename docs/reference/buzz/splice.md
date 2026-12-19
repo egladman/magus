@@ -121,7 +121,7 @@ A change replacing old with new in every file of paths that holds it. A file wit
 
 ### remove
 
-A change removing the file at path. A path already absent is a change the tree holds. opts is a RemoveOptions: recursive takes a directory, which plan refuses without it.
+A change removing the file or directory at path. A directory goes only when the same plan removes or moves away every entry under it and removes each nested directory by name; otherwise plan refuses it with EditDirNotEmpty. An absent path is refused with EditPathMissing. opts is a RemoveOptions: allow_missing accepts an absent path as a change the tree holds; recursive is not built and plan refuses it.
 
 **Signature:** `splice\remove(path, [opts]) -> Change` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
 
@@ -139,7 +139,8 @@ import "splice";
 import "std";
 
 fun main(args: [str]) > void !> any {
-    final change = splice\remove("std/examples/splice/testdata/retired/legacy/handler.go");
+    // The file is already gone, so the removal is refused unless absence is allowed.
+    final change = splice\remove("std/examples/splice/testdata/retired/legacy/handler.go", opts: splice\RemoveOptions{ allowMissing = true });
     final preview = splice\diff(splice\plan([change]));
     if (preview.error -> err) { throw err.message; }
     std\print(preview.value!);
