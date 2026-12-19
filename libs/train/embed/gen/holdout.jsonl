@@ -182,6 +182,7 @@
 {"group":"file:changes/unreleased/guard-holds-back-load-contract-changes.md","path":"changes/unreleased/guard-holds-back-load-contract-changes.md"}
 {"group":"file:changes/unreleased/guard-hook-asks-only-policy-paths.md","path":"changes/unreleased/guard-hook-asks-only-policy-paths.md"}
 {"group":"file:changes/unreleased/guard-hook-budget-lapse.md","path":"changes/unreleased/guard-hook-budget-lapse.md"}
+{"group":"file:changes/unreleased/guard-ignores-legacy-policy-file.md","path":"changes/unreleased/guard-ignores-legacy-policy-file.md"}
 {"group":"file:changes/unreleased/guard-judges-buzz-script-writes.md","path":"changes/unreleased/guard-judges-buzz-script-writes.md"}
 {"group":"file:changes/unreleased/guard-judges-script-content.md","path":"changes/unreleased/guard-judges-script-content.md"}
 {"group":"file:changes/unreleased/guard-judges-worktree-removal.md","path":"changes/unreleased/guard-judges-worktree-removal.md"}
@@ -1100,6 +1101,8 @@
 {"group":"dir:hack/lint","path":"hack/lint/tool-descriptions-follow-proofread-rules.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/touched-functions-keep-change-risk-under-10.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/trusted-jobs-restore-no-actions-cache.buzz"}
+{"group":"dir:hack/lint","path":"hack/lint/types-hold-domain-types.buzz"}
+{"group":"dir:hack/lint","path":"hack/lint/types-hold-domain-types_test.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/typescript-never-throws.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/whole-tree-targets-key-on-the-go-tree.buzz"}
 {"group":"dir:hack/remote","path":"hack/remote/on-actions.buzz"}

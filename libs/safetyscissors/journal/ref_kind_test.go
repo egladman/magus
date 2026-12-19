@@ -39,30 +39,30 @@ func (s *RefKindSuite) TestEveryRowNamesItsStoreRetentionAndReader() {
 	}
 }
 
-func (s *RefKindSuite) TestRefKindOfReadsEveryPayloadKind() {
+func (s *RefKindSuite) TestClassifyRefReadsEveryPayloadKind() {
 	for _, k := range RefKinds() {
 		if !k.Payload {
 			continue
 		}
-		got, ok := RefKindOf(string(k.Prefix) + strings.Repeat("a", refHexLen))
+		got, ok := ClassifyRef(string(k.Prefix) + strings.Repeat("a", refHexLen))
 		s.True(ok, "prefix %q", k.Prefix)
 		s.Equal(k.Prefix, got.Prefix)
 	}
 }
 
-func (s *RefKindSuite) TestRefKindOfReadsARunAndAnInvocation() {
-	run, ok := RefKindOf("out1a2b3c")
+func (s *RefKindSuite) TestClassifyRefReadsARunAndAnInvocation() {
+	run, ok := ClassifyRef("out1a2b3c")
 	s.True(ok)
 	s.Equal(RefRun, run.Prefix)
-	inv, ok := RefKindOf("invmsm3vcou1")
+	inv, ok := ClassifyRef("invmsm3vcou1")
 	s.True(ok)
 	s.Equal(RefInvocation, inv.Prefix)
 }
 
-func (s *RefKindSuite) TestRefKindOfRefusesAnUnregisteredPrefix() {
+func (s *RefKindSuite) TestClassifyRefRefusesAnUnregisteredPrefix() {
 	for _, ref := range []string{"zzz", "zzz" + strings.Repeat("0", refHexLen), "output", "out", "outXYZ", "inv"} {
-		_, ok := RefKindOf(ref)
-		s.False(ok, "RefKindOf(%q)", ref)
+		_, ok := ClassifyRef(ref)
+		s.False(ok, "ClassifyRef(%q)", ref)
 	}
 }
 

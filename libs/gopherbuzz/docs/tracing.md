@@ -101,7 +101,7 @@ listing is byte for byte the code that ran.
 | layer        | where it works                                        | what it leaves out                                                 |
 | ------------ | ----------------------------------------------------- | ------------------------------------------------------------------ |
 | opcodes      | every platform gopherbuzz builds on                   | code that ran as machine code dispatches no opcode                 |
-| JIT code     | amd64 and arm64, without `buzz_safe` or `buzz_unsafe` | functions: the JIT compiles call-free top-level chunks only        |
+| JIT code     | amd64 and arm64, without `buzz_safe` | functions: the JIT compiles call-free top-level chunks only        |
 | natives      | every platform                                        | natives the VM calls directly, which no interceptor sees           |
 | system calls | every platform with Go's execution tracer             | calls the Go runtime is not told of, and calls on other goroutines |
 | counters     | Linux and macOS, behind a build tag                   | see below                                                          |

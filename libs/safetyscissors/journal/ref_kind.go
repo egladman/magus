@@ -88,11 +88,11 @@ func LookupRefKind(p RefPrefix) (RefKind, bool) {
 	return refKinds[i], true
 }
 
-// RefKindOf returns the kind of ref by its prefix and the shape of what follows it. A
+// ClassifyRef returns the kind of ref by its prefix and the shape of what follows it. A
 // payload takes 16 hex characters, a run one or more, and an invocation lowercase
 // letters and digits. It reads the shape only; whether the store still holds the ref
 // is the reader's question.
-func RefKindOf(ref string) (RefKind, bool) {
+func ClassifyRef(ref string) (RefKind, bool) {
 	if ValidPayloadRef(ref) {
 		if k, ok := LookupRefKind(RefPrefix(ref[:len(ref)-refHexLen])); ok && k.Payload {
 			return k, true

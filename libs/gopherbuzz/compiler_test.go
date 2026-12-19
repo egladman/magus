@@ -1490,7 +1490,7 @@ final __r = kept.len();`, decl, size.lines, step, tail))
 }
 
 // retained reports the live heap slots and Go heap bytes a forced GC leaves.
-// Under buzz_safe or buzz_unsafe the slot count reads 0.
+// Under buzz_safe the slot count reads 0.
 func retained() (slots int, inuse uint64) {
 	runtime.GC()
 	var ms runtime.MemStats

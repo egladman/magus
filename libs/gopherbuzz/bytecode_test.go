@@ -1358,9 +1358,9 @@ func wantBool(t *testing.T, v vmpackage.Value, want bool) {
 // TestListIndexOfConformance pins list.indexOf to the upstream buzz semantics
 // (validated against the 0.6.0-dev binary): strings match by content, lists and
 // maps match by reference identity only, a missing element returns null. This
-// source runs under every value representation (nanbox, buzz_safe, buzz_unsafe)
-// and must agree in all three: the pre-fix RawEqual path made any same-tag heap
-// needle match the first element under buzz_safe/buzz_unsafe.
+// source runs under every value representation (nanbox, buzz_safe)
+// and must agree in both: the pre-fix RawEqual path made any same-tag heap
+// needle match the first element under buzz_safe.
 func TestListIndexOfConformance(t *testing.T) {
 	wantNull := func(v vmpackage.Value, msg string) {
 		t.Helper()
@@ -1718,7 +1718,7 @@ func TestPromoteEquivalence(t *testing.T) {
 		promote := runProg(t, src, promoteOpts)
 		shared := runProg(t, src, sharedOpts)
 		// RawEqual is raw tag+num bits: heap reference identity holds only in
-		// the nanbox build; under buzz_safe/buzz_unsafe any two same-tag heap
+		// the nanbox build; under buzz_safe any two same-tag heap
 		// values compare equal, so compare by kind + rendered content instead.
 		assert.Equalf(t, shared.String(), promote.String(), "promote vs shared mismatch for %q", src)
 		assert.Equalf(t, shared.IsString(), promote.IsString(), "promote vs shared kind mismatch for %q", src)
@@ -2064,7 +2064,7 @@ func TestJITBackendPresence(t *testing.T) {
 	backends := map[string]bool{"amd64": true, "arm64": true}
 	want := backends[runtime.GOARCH] && !jitTagged
 	require.Equalf(t, want, vmpackage.JITAvailable(),
-		"GOOS=%s GOARCH=%s buzz_safe/buzz_unsafe=%v: JITAvailable()=%v but a backend is %spresent for this configuration",
+		"GOOS=%s GOARCH=%s buzz_safe=%v: JITAvailable()=%v but a backend is %spresent for this configuration",
 		runtime.GOOS, runtime.GOARCH, jitTagged, vmpackage.JITAvailable(),
 		map[bool]string{true: "", false: "not "}[want])
 }

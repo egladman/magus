@@ -853,7 +853,9 @@ fun fastForward(h: Host, dir: str, onto: str, ontoSha: str, headSha: str) > resu
     return result\ok::<str>("fast-forwarded {dir} from {headSha.sub(0, len: 12)} to {onto} ({ontoSha.sub(0, len: 12)})");
 }
 
-export fun liveHost() > Host {
+// liveHost runs each call for real. record lets a build commit the declared outputs it
+// regenerated; --onto passes false.
+export fun liveHost(record: bool = true) > Host {
     return Host{
         git = fun (dir: str, args: [str]) > Ran !> any {
             final rResult = vcs\cmd(args, opts: vcs\CommandOptions{dir = dir, quiet = true, allowFailure = true});
@@ -870,7 +872,7 @@ export fun liveHost() > Host {
             return Ran{ stdout = r.stdout, stderr = r.stderr, code = r.code };
         },
         build = fun (dir: str) > str !> any {
-            final built = build(dir);
+            final built = build(dir, record: record);
             if (built.error -> err) {
                 throw err.message;
             }
@@ -997,7 +999,9 @@ fun hasMise() > bool {
     }
 }
 
-fun build(dir: str, recovery: bool = false) > result\Result::<str> {
+// build places ./magus in dir, built from its HEAD; recovery builds the working tree as it
+// stands. record is buildIn's.
+fun build(dir: str, recovery: bool = false, record: bool = false) > result\Result::<str> {
     try {
         if (!fs\isDir(dir)) {
             return result\fail::<str>("bootstrap-checkout: {dir} is not a directory\n{USAGE}");
@@ -1005,47 +1009,177 @@ fun build(dir: str, recovery: bool = false) > result\Result::<str> {
         if (vcs\name() != "git") {
             return result\fail::<str>("bootstrap-checkout: builds in git checkouts, and this one is {vcs\name()}");
         }
-        final cmdResult = vcs\cmd(["status", "--porcelain"], opts: vcs\CommandOptions{dir = dir, quiet = true});
-        if (cmdResult.error -> failed) { throw failed.message; }
-        final refused = dirtyRefusal(dir, porcelain: cmdResult.value!.stdout, recovery: recovery);
-        if (refused != "") {
-            return result\fail::<str>(refused);
-        }
-        final headResult = vcs\cmd(["rev-parse", "HEAD"], opts: vcs\CommandOptions{dir = dir, quiet = true});
-        if (headResult.error -> failed) { throw failed.message; }
-        final head = headResult.value!.stdout.trim();
         final trust = miseTrustArgv(dir, hasMise: hasMise(), hasConfig: fs\isFile(fs\join(dir, name: "mise.toml")));
         if (trust.len() > 0) {
             _ = proc\exec("mise", args: trust, dir: dir);
         }
-        final rewrote = compile(liveHost(), dir: dir);
-        if (rewrote.error -> err) {
-            return result\Result::<str>{ error = err };
-        }
-        final bin = fs\join(dir, name: "magus");
-        final checked = versionMismatch(proc\exec(bin, args: ["version", "-o", "json"], dir: dir, opts: proc\ExecOptions{quiet = true}).stdout, head: head, recovery: recovery);
-        if (checked.error -> err) {
-            return result\Result::<str>{ error = err };
-        }
-        final mismatch = checked.value!;
-        if (mismatch != "") {
-            final statusResult = vcs\cmd(["status", "--porcelain"], opts: vcs\CommandOptions{dir = dir, quiet = true});
-            if (statusResult.error -> failed) { throw failed.message; }
-            final regenerated = regeneratedRefusal(dir, porcelain: statusResult.value!.stdout);
-            if (regenerated != "" and mismatch.endsWith("uncommitted changes")) {
-                if (rewrote.value! != "") {
-                    return result\ok::<str>("placed {bin} after its build failed and the bootstrap generators ran\n{regenerated}");
-                }
-                return result\fail::<str>(regenerated);
-            }
-            return result\fail::<str>(mismatch);
-        }
+        return buildIn(liveHost(), dir: dir, recovery: recovery, record: record);
+    } catch (err: any) {
+        return result\caught::<str>(err, doing: "bootstrap-checkout: build {dir}");
+    }
+}
+
+// buildIn refuses a dirty tree, compiles, and refuses a binary that is not a clean build of
+// HEAD. With record, a -dirty build that changed only declared outputs commits them on dir's
+// branch and compiles once more. Any other path, the default branch or a second -dirty build
+// keeps the refusal.
+export fun buildIn(h: Host, dir: str, recovery: bool = false, record: bool = false) > result\Result::<str> {
+    final before = must(gitRan(h, dir: dir, args: ["status", "--porcelain"]), what: "git status --porcelain");
+    if (before.error -> err) {
+        return result\Result::<str>{ error = err };
+    }
+    final refused = dirtyRefusal(dir, porcelain: before.value!, recovery: recovery);
+    if (refused != "") {
+        return result\fail::<str>(refused);
+    }
+    final headRead = must(gitRan(h, dir: dir, args: ["rev-parse", "HEAD"]), what: "git rev-parse HEAD");
+    if (headRead.error -> err) {
+        return result\Result::<str>{ error = err };
+    }
+    final head = headRead.value!.trim();
+    final rewrote = compile(h, dir: dir);
+    if (rewrote.error -> err) {
+        return result\Result::<str>{ error = err };
+    }
+    final bin = fs\join(dir, name: "magus");
+    final checked = builtMismatch(h, dir: dir, head: head, recovery: recovery);
+    if (checked.error -> err) {
+        return result\Result::<str>{ error = err };
+    }
+    final mismatch = checked.value!;
+    if (mismatch == "") {
         if (recovery) {
             return result\ok::<str>("placed {bin} for recovery from the working tree at {head}; commit and validate before using it as a clean build");
         }
         return result\ok::<str>("placed {bin}, built at {head}");
+    }
+    final after = must(gitRan(h, dir: dir, args: ["status", "--porcelain"]), what: "git status --porcelain");
+    if (after.error -> err) {
+        return result\Result::<str>{ error = err };
+    }
+    final regenerated = regeneratedRefusal(dir, porcelain: after.value!);
+    if (regenerated == "" or !mismatch.endsWith("uncommitted changes")) {
+        return result\fail::<str>(mismatch);
+    }
+    if (record and !recovery) {
+        final recorded = recordRegenerated(h, dir: dir, head: head, porcelain: after.value!);
+        if (recorded.error -> err) {
+            return result\fail::<str>("{regenerated}\nnot recorded: {err.message}");
+        }
+        if (recorded.value! != "") {
+            return rebuildRecorded(h, dir: dir, recorded: recorded.value!);
+        }
+    }
+    if (rewrote.value! != "") {
+        return result\ok::<str>("placed {bin} after its build failed and the bootstrap generators ran\n{regenerated}");
+    }
+    return result\fail::<str>(regenerated);
+}
+
+// rebuildRecorded compiles once more after recordRegenerated committed. It refuses unless the
+// binary is a clean build of the new HEAD, so a build that keeps regenerating commits once.
+fun rebuildRecorded(h: Host, dir: str, recorded: str) > result\Result::<str> {
+    final again = compile(h, dir: dir);
+    if (again.error -> err) {
+        return result\fail::<str>("{recorded}\n{err.message}");
+    }
+    final headRead = must(gitRan(h, dir: dir, args: ["rev-parse", "HEAD"]), what: "git rev-parse HEAD");
+    if (headRead.error -> err) {
+        return result\Result::<str>{ error = err };
+    }
+    final head = headRead.value!.trim();
+    final checked = builtMismatch(h, dir: dir, head: head);
+    if (checked.error -> err) {
+        return result\Result::<str>{ error = err };
+    }
+    if (checked.value! != "") {
+        final left = must(gitRan(h, dir: dir, args: ["status", "--porcelain"]), what: "git status --porcelain");
+        if (left.error -> err) {
+            return result\Result::<str>{ error = err };
+        }
+        final regenerated = regeneratedRefusal(dir, porcelain: left.value!);
+        final why = if (regenerated != "") regenerated else checked.value!;
+        return result\fail::<str>("{recorded}\nthe build after that commit came out -dirty too, so nothing more is committed:\n{why}");
+    }
+    return result\ok::<str>("{recorded}\nplaced {fs\join(dir, name: "magus")}, built at {head}");
+}
+
+// builtMismatch is versionMismatch for dir's ./magus.
+fun builtMismatch(h: Host, dir: str, head: str, recovery: bool = false) > result\Result::<str> {
+    final version = must(magusRan(h, dir: dir, args: ["version", "-o", "json"]), what: "{dir}/magus version -o json");
+    if (version.error -> err) {
+        return result\Result::<str>{ error = err };
+    }
+    return versionMismatch(version.value!, head: head, recovery: recovery);
+}
+
+// recordRegenerated commits the paths porcelain lists when dir's ./magus declares each an
+// output, and says what it committed. It answers "" when any path is not one. A detached HEAD
+// or the default branch fails it, since the commit belongs to the checkout's own branch.
+export fun recordRegenerated(h: Host, dir: str, head: str, porcelain: str) > result\Result::<str> {
+    final paths = regeneratedPaths(porcelain);
+    final described = must(magusRan(h, dir: dir, args: ["describe", "file", "-o", "json"] + paths), what: "{dir}/magus describe file -o json");
+    if (described.error -> err) {
+        return result\Result::<str>{ error = err };
+    }
+    final outputs = declaredOutputs(described.value!);
+    if (outputs.error -> err) {
+        return result\Result::<str>{ error = err };
+    }
+    foreach (path in paths) {
+        if (outputs.value!.indexOf(path) == null) {
+            return result\ok::<str>("");
+        }
+    }
+    final branch = gitRan(h, dir: dir, args: ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    if (branch.error -> err) {
+        return result\Result::<str>{ error = err };
+    }
+    final on = branch.value!.stdout.trim();
+    if (branch.value!.code != 0 or on == "") {
+        return result\fail::<str>("bootstrap-checkout: {dir} has a detached HEAD, so no branch of its own records them");
+    }
+    final remoteHead = must(gitRan(h, dir: dir, args: ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]), what: "git symbolic-ref refs/remotes/origin/HEAD, which names the default branch the bootstrap never commits to");
+    if (remoteHead.error -> err) {
+        return result\Result::<str>{ error = err };
+    }
+    final main = remoteHead.value!.trim().replace("origin/", with: "");
+    if (on == main) {
+        return result\fail::<str>("bootstrap-checkout: {dir} is on {main}, the default branch, which the bootstrap never commits to");
+    }
+    final added = must(gitRan(h, dir: dir, args: ["add", "--"] + paths), what: "git add");
+    if (added.error -> err) {
+        return result\Result::<str>{ error = err };
+    }
+    final subject = recordSubject(paths, head: head);
+    final committed = must(gitRan(h, dir: dir, args: ["commit", "-m", subject, "--"] + paths), what: "git commit");
+    if (committed.error -> err) {
+        return result\Result::<str>{ error = err };
+    }
+    return result\ok::<str>("committed {paths.len()} declared output(s) the build regenerated to {on}: {subject}");
+}
+
+// recordSubject is the subject of the commit recordRegenerated makes.
+export fun recordSubject(paths: [str], head: str) > str {
+    final short = if (head.len() > 12) head.sub(0, len: 12) else head;
+    return "regenerate {paths.join(", ")}, stale at {short}";
+}
+
+// declaredOutputs are the paths `magus describe file -o json` gives the role output.
+export fun declaredOutputs(describeJSON: str) > result\Result::<[str]> {
+    try {
+        final files: [any] = json\parse(describeJSON)["files"] ?? [];
+        final found = mut [<str>];
+        foreach (file in files) {
+            final role: str = file["role"] ?? "";
+            final path: str = file["path"] ?? "";
+            if (role == "output" and path != "") {
+                found.append(path);
+            }
+        }
+        return result\ok::<[str]>(found);
     } catch (err: any) {
-        return result\caught::<str>(err, doing: "bootstrap-checkout: build {dir}");
+        return result\caught::<[str]>(err, doing: "bootstrap-checkout: read `magus describe file -o json`");
     }
 }
 
@@ -1064,8 +1198,8 @@ export fun main(args: [str]) > void !> any {
     final dir = rooted.value!;
     final restart = parsed.values["--restart"] != null;
     final force = parsed.values["--force"] != null;
-    final h = liveHost();
     final onto = parsed.values["--onto"] ?? "";
+    final h = liveHost(record: onto == "");
     if (onto != "") {
         if (parsed.values["--recover"] != null or force) {
             throw "bootstrap-checkout: --onto cannot combine with --recover or --force";
@@ -1589,6 +1723,124 @@ test "a regenerated output is named with the commit that records it" {
     final why = regeneratedRefusal("/w/c", porcelain: " M internal/a.go\n?? gen/b.go\n");
     assert\equal(why.indexOf("regenerated 2 output(s)") != null, want: true, message: why);
     assert\equal(why.indexOf("git -C /w/c add internal/a.go gen/b.go && git -C /w/c commit -m") != null, want: true, message: why);
+}
+
+// treeHost is checkout /c on branch. Its build regenerates each of regenerates until a commit
+// moves HEAD to def456, and its ./magus declares outputs as outputs.
+fun treeHost(regenerates: [str], outputs: [str], calls: mut [str], dirtyBefore: str = "", branch: str = "job/x") > Host {
+    final state = mut {"head": "abc123", "porcelain": dirtyBefore, "built": "", "recorded": ""};
+    final base = stubHost({}, stamps: {"/c/cmd/magus-utils/boundary_types.go": DIRECTIVES}, calls: calls);
+    return Host{
+        build = base.build,
+        seed = base.seed,
+        stampOf = base.stampOf,
+        freshSkills = base.freshSkills,
+        removeDir = base.removeDir,
+        readFile = base.readFile,
+        say = base.say,
+        clock = base.clock,
+        git = fun (dir: str, args: [str]) > Ran !> any {
+            final line = args.join(" ");
+            calls.append("git {line}");
+            if (line == "status --porcelain") {
+                return Ran{ stdout = state["porcelain"] ?? "" };
+            }
+            if (line == "rev-parse HEAD") {
+                return Ran{ stdout = "{state["head"] ?? ""}\n" };
+            }
+            if (line == "symbolic-ref --quiet --short HEAD") {
+                return Ran{ stdout = "{branch}\n" };
+            }
+            if (line == "symbolic-ref --quiet --short refs/remotes/origin/HEAD") {
+                return Ran{ stdout = "origin/main\n" };
+            }
+            if (args[0] == "commit") {
+                state["head"] = "def456";
+                state["porcelain"] = "";
+                state["recorded"] = "yes";
+            }
+            return Ran{};
+        },
+        magus = fun (dir: str, args: [str]) > Ran !> any {
+            calls.append("magus {args.join(" ")}");
+            if (args[0] == "version") {
+                return Ran{ stdout = json\stringify({"commit": state["head"] ?? "", "version": "v0.5.0{state["built"] ?? ""}"}) };
+            }
+            final files = mut [<any>];
+            foreach (path in args) {
+                if (["describe", "file", "-o", "json"].indexOf(path) != null) {
+                    continue;
+                }
+                files.append({"path": path, "role": if (outputs.indexOf(path) != null) "output" else "source"});
+            }
+            return Ran{ stdout = json\stringify({"files": files}) };
+        },
+        exec = fun (dir: str, argv: [str]) > Ran !> any {
+            calls.append("exec {dir}: {argv.join(" ")}");
+            if (argv.join(" ") != bootstrapArgv().join(" ")) {
+                return Ran{};
+            }
+            if ((state["recorded"] ?? "") == "") {
+                final changed = mut [<str>];
+                foreach (path in regenerates) {
+                    changed.append(" M {path}");
+                }
+                state["porcelain"] = changed.join("\n");
+            }
+            state["built"] = if ((state["porcelain"] ?? "") == "") "" else "-dirty";
+            return Ran{};
+        },
+    };
+}
+
+fun called(calls: [str], prefix: str) > [str] {
+    return calls.filter(fun (index: int, c: str) > bool => c.startsWith(prefix));
+}
+
+test "a clean checkout whose build regenerates one declared output commits only that file and places a clean binary" {
+    final calls = mut [<str>];
+    final h = treeHost(["gen/x.go"], outputs: ["gen/x.go"], calls: calls);
+    final built = buildIn(h, dir: "/c", record: true);
+    assert\equal(built.error == null, want: true, message: built.error?.message ?? "");
+    assert\equal(called(calls, prefix: "git add"), want: ["git add -- gen/x.go"], message: "staged");
+    assert\equal(called(calls, prefix: "git commit"), want: ["git commit -m regenerate gen/x.go, stale at abc123 -- gen/x.go"], message: "one commit holding only the output");
+    assert\equal(called(calls, prefix: "exec /c: {bootstrapArgv().join(" ")}").len(), want: 2, message: "rebuilt once");
+    final said = built.value!;
+    assert\equal(said.indexOf("committed 1 declared output(s) the build regenerated to job/x: regenerate gen/x.go, stale at abc123") != null, want: true, message: said);
+    assert\equal(said.endsWith("placed /c/magus, built at def456"), want: true, message: said);
+}
+
+test "a regenerated path that is not a declared output still refuses, committing nothing" {
+    final calls = mut [<str>];
+    final h = treeHost(["gen/x.go", "internal/a.go"], outputs: ["gen/x.go"], calls: calls);
+    final built = buildIn(h, dir: "/c", record: true);
+    assert\equal(built.error?.message ?? "", want: regeneratedRefusal("/c", porcelain: " M gen/x.go\n M internal/a.go"), message: "refused");
+    assert\equal(called(calls, prefix: "git commit"), want: [<str>], message: "no commit");
+}
+
+test "a dirty tree before the build still refuses, building nothing" {
+    final calls = mut [<str>];
+    final h = treeHost(["gen/x.go"], outputs: ["gen/x.go"], calls: calls, dirtyBefore: " M a.go\n");
+    final built = buildIn(h, dir: "/c", record: true);
+    assert\equal(built.error?.message ?? "", want: dirtyRefusal("/c", porcelain: " M a.go\n"), message: "refused");
+    assert\equal(called(calls, prefix: "exec "), want: [<str>], message: "no build");
+}
+
+test "regenerated outputs stay refused without record, and on the default branch" {
+    final kept = treeHost(["gen/x.go"], outputs: ["gen/x.go"], calls: mut [<str>]);
+    assert\equal(buildIn(kept, dir: "/c").error?.message ?? "", want: regeneratedRefusal("/c", porcelain: " M gen/x.go"), message: "without record");
+    final calls = mut [<str>];
+    final onMain = treeHost(["gen/x.go"], outputs: ["gen/x.go"], calls: calls, branch: "main");
+    final why = buildIn(onMain, dir: "/c", record: true).error?.message ?? "";
+    assert\equal(why.startsWith(regeneratedRefusal("/c", porcelain: " M gen/x.go")), want: true, message: why);
+    assert\equal(why.endsWith("not recorded: bootstrap-checkout: /c is on main, the default branch, which the bootstrap never commits to"), want: true, message: why);
+    assert\equal(called(calls, prefix: "git commit"), want: [<str>], message: "no commit on main");
+}
+
+test "the declared outputs are the paths describe gives the role output" {
+    final read = declaredOutputs(`{"files": [{"path": "gen/a.go", "role": "output"}, {"path": "a.go", "role": "source"}]}`);
+    assert\equal(read.value!, want: ["gen/a.go"], message: "outputs");
+    assert\equal(declaredOutputs("not json").error != null, want: true, message: "unreadable");
 }
 
 test "a porcelain path keeps its first character whatever the status column holds" {

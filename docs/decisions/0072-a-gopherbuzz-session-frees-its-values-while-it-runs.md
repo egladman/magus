@@ -226,8 +226,7 @@ exceptions keep interning:
 A str built past 1,024 bytes was never interned and had no owner, so not even
 `Close` freed it. It now takes a slot its session owns, on every session.
 `BufferedStrings` and `BufferedBytes` were counts of every such str ever built.
-They are now what is live: freeing a slot uncounts its str, and on `buzz_safe` and
-`buzz_unsafe` a cleanup uncounts it when Go's collector frees it. `BufferedBytes`
+They are now what is live: freeing a slot uncounts its str, and on `buzz_safe` a cleanup uncounts it when Go's collector frees it. `BufferedBytes`
 falls when the last str over a buffer goes, so it can run high while one survives.
 
 Run on 2026-12-05, 5,000 calls after a 200-call warm-up, with `go-test:e2e`:
@@ -551,3 +550,5 @@ a cost in a long session would reopen it.
   in steps 5 and 6 removes the case.
 - Whether the option that turns collection on survives step 8 or is deleted with it.
 - The number. 0072 is the next free one on this branch; it is taken again at merge.
+
+Amended 2026-12-19: the `buzz_unsafe` build tag was removed. It was an opt-in mode with unchecked instruction fetch and value access, no target built it, and nothing checked it.
