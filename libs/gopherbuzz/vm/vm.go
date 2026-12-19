@@ -1019,8 +1019,8 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 						// top-level frame has f.fun == nil, and the top-level compiler never records
 						// an upvalue (resolveUpvalue bails when parent == nil), so this is
 						// unreachable. Leaving the slot as the zero Value would put a NON-CELL in
-						// Upvals, which OpGetUpvalue derefs unconditionally: a wild read under
-						// buzz_unsafe. Fail loudly instead of corrupting.
+						// Upvals, which OpGetUpvalue derefs unconditionally: a wild read.
+						// Fail loudly instead of corrupting.
 						return Null, fmt.Errorf("buzz: internal error: transitive upvalue %d captured from a frame with no closure", i)
 					} else {
 						upvals[i] = f.fun.Upvals[info.Index]

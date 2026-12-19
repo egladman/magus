@@ -1486,7 +1486,7 @@ func valuesEqual(a, b Value) bool {
 // Equal implements Buzz `==` semantics: int/float numeric coercion, string
 // content equality, and reference identity for lists, maps, objects, and
 // functions. It is identical across all value representations (nanbox,
-// buzz_safe, buzz_unsafe), so host code and language-level equality agree
+// buzz_safe), so host code and language-level equality agree
 // regardless of build tag. Prefer this over RawEqual for anything that must
 // match `==`.
 func (v Value) Equal(other Value) bool {
@@ -1495,7 +1495,7 @@ func (v Value) Equal(other Value) bool {
 
 // RawEqual reports whether two values have identical raw tag and num bits.
 // Heap reference identity holds only in the nanbox build, which packs a heap
-// index into num; under buzz_safe and buzz_unsafe num is 0 for every heap
+// index into num; under buzz_safe num is 0 for every heap
 // value (str, list, map, fun, object, fib), so any two same-tag heap values
 // compare equal here. It is therefore only meaningful for scalar values
 // (null, bool, int, float); use Equal for language-level equality.
