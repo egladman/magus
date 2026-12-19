@@ -1,11 +1,31 @@
 package types
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func nestedAnnot(open, leaf, closing string, depth int) string {
+	return strings.Repeat(open, depth) + leaf + strings.Repeat(closing, depth)
+}
+
+func TestParseAnnot_NestedToMaxDepth(t *testing.T) {
+	list := ParseAnnot(nestedAnnot("[", "int", "]", MaxDepth))
+	assert.Equal(t, nestedAnnot("[", "int", "]", MaxDepth), list.TypeName())
+	assert.IsType(t, &FuncType{}, ParseAnnot(strings.Repeat("fun()>", MaxDepth)+"int"))
+	assert.IsType(t, &NamedType{}, ParseAnnot(nestedAnnot("Box<", "int", ">", MaxDepth)))
+}
+
+func TestParseAnnot_PastMaxDepthIsUnknown(t *testing.T) {
+	assert.Equal(t, Unknown, ParseAnnot(nestedAnnot("[", "int", "]", MaxDepth+1)))
+	assert.Equal(t, Unknown, ParseAnnot(nestedAnnot("{str:", "int", "}", MaxDepth+1)))
+	assert.Equal(t, Unknown, ParseAnnot("fun("+strings.Repeat("fun(", MaxDepth)+"int)"))
+	assert.Equal(t, Unknown, ParseAnnot(nestedAnnot("Box<", "int", ">", MaxDepth+1)))
+	assert.Equal(t, Unknown, ParseAnnot(nestedAnnot("fib<", "int", ",int>", MaxDepth+1)))
+}
 
 func TestParseAnnot_Primitives(t *testing.T) {
 	for _, name := range []string{"int", "double", "str", "bool", "null", "void", "any"} {
