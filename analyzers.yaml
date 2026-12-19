@@ -2020,11 +2020,6 @@ proofread:
     internal/sys/pipepeer/pipe_darwin.go: {code-comment-sentence: 1, comment-caps: 2}
     internal/sys/pipepeer/pipe_linux.go: {comment-caps: 1}
     internal/sys/pipepeer/pipe_test.go: {code-comment-sentence: 1, comment-history: 1}
-    internal/textbuf/anchor.go: {code-comment-budget: 2, code-comment-sentence: 1, comment-history: 1}
-    internal/textbuf/buffer_test.go: {code-comment-sentence: 1}
-    internal/textbuf/diff.go: {code-comment-budget: 3, code-comment-sentence: 4, comment-history: 1}
-    internal/textbuf/rope.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
-    internal/textbuf/sumtree.go: {code-comment-sentence: 1, comment-caps: 1}
     internal/textindex/index.go: {code-comment-sentence: 2, comment-caps: 1}
     internal/textindex/index_test.go: {code-comment-sentence: 1, comment-caps: 1}
     internal/textindex/presence.go: {code-comment-budget: 8, code-comment-sentence: 17, comment-caps: 5, comment-history: 2}

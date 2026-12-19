@@ -1,4 +1,4 @@
-package textbuf
+package buf
 
 import (
 	"slices"

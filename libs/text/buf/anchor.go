@@ -1,33 +1,42 @@
-package textbuf
+package buf
 
-import "math"
-
-// bias says which side of an insertion at an anchor's exact position the anchor keeps
-// to, as in Zed: left stays before the inserted text, right moves past it.
-type bias uint8
-
-const (
-	left bias = iota
-	right
+import (
+	"fmt"
+	"math"
 )
 
-// anchor is a stable handle to a position that moves with edits. Text deleted around an
-// anchor collapses it to the deletion's edge. The zero anchor is startAnchor, the
-// beginning of the text, which needs no Release.
+// Bias says which side of text inserted at an anchor's exact position the anchor keeps
+// to, as in Zed: Before stays before the inserted text, After moves past it.
+type Bias uint8
+
+const (
+	Before Bias = iota
+	After
+)
+
+// Anchor is a position that moves with edits. Text deleted around an anchor collapses
+// it to the deletion's edge. An Anchor is opaque, and the zero Anchor is never valid.
+type Anchor struct {
+	a   anchor
+	gen uint32 // the slot's generation, so a copy outliving Release cannot match its reuse
+}
+
+// anchor is the handle behind an Anchor. Its zero is startAnchor, the beginning of the
+// text, which edits use internally and no caller can hold.
 type anchor uint32
 
 const startAnchor anchor = 0
 
-const rightBit anchor = 1 << 31
+const afterBit anchor = 1 << 31
 
-func (a anchor) side() bias {
-	if a&rightBit != 0 {
-		return right
+func (a anchor) bias() Bias {
+	if a&afterBit != 0 {
+		return After
 	}
-	return left
+	return Before
 }
 
-func (a anchor) slot() uint32 { return uint32(a&^rightBit) - 1 }
+func (a anchor) slot() uint32 { return uint32(a&^afterBit) - 1 }
 
 // anchorEntry is one anchor in text order. gap is the distance from the previous
 // anchor, so an edit shifts every later anchor by changing one gap. key is dense and
@@ -56,6 +65,7 @@ const keyStep = 1 << 32
 type anchorTree struct {
 	t    tree[anchorEntry, anchorSum]
 	keys []uint64 // by slot; 0 marks a free slot
+	gens []uint32 // by slot; each release bumps it
 	free []uint32
 }
 
@@ -94,8 +104,9 @@ func (a *anchorTree) seek(at int, inclusive bool) (idx, prevPos int, prevKey uin
 	return idx, prev.pos, prev.maxKey, false
 }
 
-// find returns the index and position of the entry with key.
-func (a *anchorTree) find(key uint64) (idx, pos int) {
+// find returns the index and position of the entry with key. A key missing from the
+// tree breaks the slot table's invariant, so the error names the key.
+func (a *anchorTree) find(key uint64) (idx, pos int, err error) {
 	n := a.t.root
 	for n.height > 0 {
 		for k := range n.kids {
@@ -112,13 +123,14 @@ func (a *anchorTree) find(key uint64) (idx, pos int) {
 		e := &n.items[k]
 		pos += e.gap
 		if e.key == key {
-			return idx + k, pos
+			return idx + k, pos, nil
 		}
 	}
-	panic("textbuf: anchor key missing from its tree")
+	return 0, 0, fmt.Errorf("buf: anchor key %d missing from its tree", key)
 }
 
-func (a *anchorTree) add(pos int) uint32 {
+// add places an anchor at pos and returns its slot and the slot's generation.
+func (a *anchorTree) add(pos int) (slot, gen uint32) {
 	idx, prevPos, prevKey, found := a.seek(pos, false)
 	next := uint64(math.MaxUint64)
 	if found {
@@ -129,7 +141,6 @@ func (a *anchorTree) add(pos int) uint32 {
 		a.relabel()
 		return a.add(pos)
 	}
-	var slot uint32
 	if n := len(a.free); n > 0 {
 		slot = a.free[n-1]
 		a.free = a.free[:n-1]
@@ -137,16 +148,17 @@ func (a *anchorTree) add(pos int) uint32 {
 	} else {
 		slot = uint32(len(a.keys))
 		a.keys = append(a.keys, key)
+		a.gens = append(a.gens, 0)
 	}
 	e := anchorEntry{key: key, gap: pos - prevPos, slot: slot}
 	if !found {
 		a.t.splice(idx, idx, []anchorEntry{e})
-		return slot
+		return slot, a.gens[slot]
 	}
 	succ := *a.t.at(idx)
 	succ.gap -= e.gap
 	a.t.splice(idx, idx+1, []anchorEntry{e, succ})
-	return slot
+	return slot, a.gens[slot]
 }
 
 // between returns a key strictly between lo and hi.
@@ -167,30 +179,43 @@ func (a *anchorTree) relabel() {
 	a.t = newTree[anchorEntry, anchorSum](entries)
 }
 
-func (a *anchorTree) key(slot uint32) uint64 {
-	if int(slot) >= len(a.keys) || a.keys[slot] == 0 {
-		panic("textbuf: anchor was released or never created")
+func (a *anchorTree) key(slot, gen uint32) (uint64, error) {
+	if int(slot) >= len(a.keys) || a.keys[slot] == 0 || a.gens[slot] != gen {
+		return 0, ErrReleased
 	}
-	return a.keys[slot]
+	return a.keys[slot], nil
 }
 
-func (a *anchorTree) resolve(slot uint32) int {
-	_, pos := a.find(a.key(slot))
-	return pos
+func (a *anchorTree) resolve(slot, gen uint32) (int, error) {
+	key, err := a.key(slot, gen)
+	if err != nil {
+		return 0, err
+	}
+	_, pos, err := a.find(key)
+	return pos, err
 }
 
-func (a *anchorTree) remove(slot uint32) {
-	idx, _ := a.find(a.key(slot))
+func (a *anchorTree) remove(slot, gen uint32) error {
+	key, err := a.key(slot, gen)
+	if err != nil {
+		return err
+	}
+	idx, _, err := a.find(key)
+	if err != nil {
+		return err
+	}
 	a.keys[slot] = 0
+	a.gens[slot]++
 	a.free = append(a.free, slot)
 	e := *a.t.at(idx)
 	if idx+1 == a.t.count {
 		a.t.splice(idx, idx+1, nil)
-		return
+		return nil
 	}
 	succ := *a.t.at(idx + 1)
 	succ.gap += e.gap
 	a.t.splice(idx, idx+2, []anchorEntry{succ})
+	return nil
 }
 
 // shift adds delta to the gap of the first entry past at, which moves it and every

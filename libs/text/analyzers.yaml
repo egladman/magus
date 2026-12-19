@@ -8,3 +8,8 @@ proofread:
   # count may only fall.
   baseline:
     magusfile.buzz: {doc-path: 3}
+    buf/anchor.go: {code-comment-budget: 2, code-comment-sentence: 1, comment-history: 1}
+    buf/buffer_test.go: {code-comment-sentence: 1}
+    buf/diff.go: {code-comment-budget: 3, code-comment-sentence: 4, comment-history: 1}
+    buf/rope.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
+    buf/sumtree.go: {code-comment-sentence: 1, comment-caps: 1}
