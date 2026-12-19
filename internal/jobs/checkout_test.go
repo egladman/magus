@@ -247,6 +247,30 @@ func TestForkProvesAgainstDeclaredJobsNoOneHasExecuted(t *testing.T) {
 		"unbound rows count, and a file the glob does not match is disjoint from it")
 }
 
+// A declared output glob names what a target writes, so claiming it passes whatever the
+// directory holds now, empty included. An integration row claims every output glob, and
+// none of them is a tree the job edits by hand.
+func TestForkAcceptsADeclaredOutputGlob(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "console", "gen", "assets"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "docs", "src"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "docs", "src", "page.buzz"), []byte("page"), 0o644))
+	projects := []*types.Project{
+		{Path: "console", TargetOutputs: map[string][]types.OutputRef{"assets-generate": {{Glob: "gen/assets/*"}}}},
+		{Path: "docs", TargetOutputs: map[string][]types.OutputRef{"site-generate": {{Glob: "gen/**"}}}},
+	}
+	store := NewStore(tempLocation(t, root)).InWorkspace(Workspace{Projects: projects})
+	problems := func(paths ...string) types.JobProblems {
+		return directoryWritePathProblems(store, job.Job{Paths: job.Paths{Write: paths}})
+	}
+
+	assert.Empty(t, problems("console/gen/assets/*"), "a declared output glob over an empty directory is its claim")
+	assert.Len(t, problems("console/gen/assets"), 1, "the directory named bare is still refused")
+	assert.Len(t, problems("docs/**"), 1, "a wildcard subtree of a non-output tree is still refused")
+}
+
 // TestForkRefusesADirectoryWritePath pins MGS3018 on both doors that fork by merge: a
 // directory claims every file under it, so no existing one is declarable, project roots
 // included. Only a directory the job creates passes.

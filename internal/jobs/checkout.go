@@ -548,9 +548,13 @@ func directoryWritePathProblems(store *Store, row job.Job) types.JobProblems {
 	defer store.phase("fork write-path read", forkTreeBound, func() string {
 		return fmt.Sprintf("listing the directories %d write paths claim in the shared checkout", len(row.Paths.Write))
 	})()
+	outputs := declaredOutputs(store.workspace)
 	for i, decl := range row.Paths.Write {
+		if isDeclaredOutput(outputs, decl) {
+			continue
+		}
 		for _, dir := range claimedDirs(store.root, decl) {
-			stray, generated := nonOutputFile(store, dir)
+			stray, generated := nonOutputFile(store, outputs, dir)
 			if generated {
 				continue
 			}
@@ -581,18 +585,35 @@ func directoryWritePathProblems(store *Store, row job.Job) types.JobProblems {
 	return ps
 }
 
-// nonOutputFile reports whether every file under dir is a declared output. When it is not,
-// stray is the first file that is not, empty for a directory with no file at all, which
-// shows nothing generated. The workspace root is never generated.
-func nonOutputFile(store *Store, dir string) (stray string, generated bool) {
-	if dir == "." || store.workspace == nil {
-		return "", false
+// declaredOutputs is every output glob of every project in ws, rooted at the workspace. It is
+// nil for no workspace.
+func declaredOutputs(ws *Workspace) []types.Glob {
+	if ws == nil {
+		return nil
 	}
 	var outputs []types.Glob
-	for _, p := range store.workspace.Projects {
+	for _, p := range ws.Projects {
 		for _, g := range p.AllOutputs() {
 			outputs = append(outputs, g.Root(p.Path))
 		}
+	}
+	return outputs
+}
+
+// isDeclaredOutput reports whether decl is exactly one of outputs. Such a claim names what a
+// target writes, so it is not judged as the directory it spells.
+func isDeclaredOutput(outputs []types.Glob, decl string) bool {
+	pattern, _ := job.SplitClaim(decl)
+	pattern = path.Clean(strings.TrimSpace(pattern))
+	return slices.ContainsFunc(outputs, func(g types.Glob) bool { return g.Pattern == pattern })
+}
+
+// nonOutputFile reports whether every file under dir is one of outputs. When it is not,
+// stray is the first file that is not, empty for a directory with no file at all, which
+// shows nothing generated. The workspace root is never generated.
+func nonOutputFile(store *Store, outputs []types.Glob, dir string) (stray string, generated bool) {
+	if dir == "." || store.workspace == nil {
+		return "", false
 	}
 	var (
 		found bool
