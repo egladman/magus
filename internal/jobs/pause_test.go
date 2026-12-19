@@ -80,6 +80,6 @@ func TestPausedJobOutlivesTheSweepAndPruneUntilItsPauseLapses(t *testing.T) {
 
 	got, err := s.Prune(t.Context(), PruneOptions{All: true})
 	require.NoError(t, err)
-	assert.Equal(t, []Ending{{ID: "taken-lapsed", Reason: "taken, then untouched for 3h0m0s (jobs.stale_after is 2h0m0s)"}}, got,
+	assert.Equal(t, []Ending{{ID: "taken-lapsed", Reason: "taken, then untouched for 3h0m0s (jobs.stale_after is 2h0m0s)"}}, got.Ended,
 		"--all skips a paused row until its pause lapses")
 }

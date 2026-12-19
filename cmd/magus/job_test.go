@@ -1361,14 +1361,24 @@ func (s *forkObservationsReportSuite) TestATopLevelForkEndsTheRowsNobodyIsWorkin
 	s.Require().NoError(err)
 	loc.Clock = func() time.Time { return time.Now().Add(3 * time.Hour) }
 	later := jobs.NewStore(loc)
+	_, err = later.Update(s.T().Context(), "finished", func(j *jobtypes.Job) {
+		j.State, j.Registered, j.Updated = jobtypes.StateExited, 1, loc.Clock().Add(-time.Minute).Unix()
+	})
+	s.Require().NoError(err)
 
 	pruneBeforeFork(s.T().Context(), later, nil)
 
 	rows, err := later.List(s.T().Context(), jobtypes.IncludingEnded())
 	s.Require().NoError(err)
-	s.Require().Len(rows, 1)
-	s.Equal(jobtypes.StateNoReturn, rows[0].State, "a row declared and never taken past jobs.stale_after ends")
-	s.Contains(rows[0].EndReason, "never taken")
+	states := map[string]jobtypes.Job{}
+	for _, row := range rows {
+		states[row.ID] = row
+	}
+	s.Require().Len(states, 2)
+	s.Equal(jobtypes.StateNoReturn, states["abandoned"].State, "a row declared and never taken past jobs.stale_after ends")
+	s.Contains(states["abandoned"].EndReason, "never taken")
+	s.Equal(jobtypes.StateExited, states["finished"].State, "a row its worker just exited waits for its reap")
+	s.Contains(s.logged.String(), "kept finished: exited")
 }
 
 func (s *forkObservationsReportSuite) TestAPruneThatRefusesSaysWhyAndLeavesTheForkToRun() {
@@ -1444,11 +1454,26 @@ func (s *endNamedCheckoutsSuite) TestReapEndsOnlyTheReapedJobsCheckout() {
 func (s *endNamedCheckoutsSuite) TestForkEndsOnlyTheRowsItsPruneEnded() {
 	s.checkout("old", jobtypes.StatePass)
 	s.checkout("stale", jobtypes.StateDeclared)
+	finished := s.checkout("finished", jobtypes.StateExited)
 	s.skew = 3 * time.Hour
+	_, err := s.store.Update(s.T().Context(), "finished", func(j *jobtypes.Job) {
+		j.Updated = time.Now().Add(s.skew - time.Minute).Unix()
+	})
+	s.Require().NoError(err)
 
 	pruneBeforeFork(s.T().Context(), s.store, s.written)
 
 	s.Equal([]string{"stale"}, s.asked)
+	s.DirExists(finished, "a job nobody has reaped keeps its checkout")
+	rows, err := s.store.List(s.T().Context(), jobtypes.IncludingEnded())
+	s.Require().NoError(err)
+	for _, row := range rows {
+		if row.ID == "finished" {
+			s.Equal(jobtypes.StateExited, row.State)
+			s.Require().NotNil(row.Worktree)
+			s.Zero(row.Worktree.Removed)
+		}
+	}
 }
 
 func (s *endNamedCheckoutsSuite) TestPruneStillSweepsEveryEndedCheckout() {

@@ -1589,7 +1589,7 @@ func (s *unheldSuite) TestPruneEndsTheUnheldRowAndKeepsTheHeldOne() {
 	got, err := s.store.Prune(s.T().Context(), PruneOptions{})
 	s.Require().NoError(err)
 
-	s.Equal([]Ending{{ID: "dropped", Reason: unheldReason}}, got)
+	s.Equal([]Ending{{ID: "dropped", Reason: unheldReason}}, got.Ended)
 	states := map[string]job.State{}
 	for _, row := range s.rows() {
 		states[row.ID] = row.State

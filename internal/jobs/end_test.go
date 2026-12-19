@@ -485,7 +485,7 @@ func TestJobPruneWaitsOnAPersonForARestatedDescendantHoldingWork(t *testing.T) {
 	dispose(t, repo.Root(), requests[0].ID)
 	got, err := s.Prune(t.Context(), PruneOptions{}, "done", "done/w")
 	require.NoError(t, err)
-	assert.Len(t, got, 2)
+	assert.Len(t, got.Ended, 2)
 }
 
 func TestExitWithoutAResultRecordsNoReturn(t *testing.T) {
