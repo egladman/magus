@@ -16,9 +16,9 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// ErrDirNotEmpty marks a [Plan.Apply] error for a directory the plan
+// errDirNotEmpty marks a [Plan.Apply] error for a directory the plan
 // removes that holds an entry the plan does not account for.
-var ErrDirNotEmpty = errors.New("edit: directory not empty")
+var errDirNotEmpty = errors.New("edit: directory not empty")
 
 const (
 	// shownEntries caps the remaining entries a refusal names.
@@ -201,7 +201,7 @@ func (p *Plan) checkDirsUnchanged(root *os.Root) error {
 		if !slices.Equal(now, d.entries) {
 			p.refuse(types.Refusal{Path: d.path, Code: string(types.EditDirNotEmpty),
 				Reason: fmt.Sprintf("its entries changed since the plan was made; %s", notEmptyFix)})
-			return fmt.Errorf("%w: %s", ErrDirNotEmpty, d.path)
+			return fmt.Errorf("%w: %s", errDirNotEmpty, d.path)
 		}
 	}
 	return nil
@@ -213,7 +213,7 @@ func (p *Plan) removeDirsPlanned(root *os.Root) error {
 	for _, d := range p.dirs {
 		err := root.Remove(filepath.FromSlash(d.path))
 		if errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, syscall.EEXIST) {
-			err = fmt.Errorf("%w: %w", ErrDirNotEmpty, err)
+			err = fmt.Errorf("%w: %w", errDirNotEmpty, err)
 		}
 		if err != nil {
 			return fmt.Errorf("edit: every file written, remove directory %s: %w", d.path, err)

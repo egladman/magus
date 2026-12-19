@@ -124,7 +124,7 @@ func (s *RemoveDirSuite) TestAnEntryAddedAfterThePlanRefusesApplyAndWritesNothin
 	err := p.Apply()
 
 	s.ErrorIs(err, ErrRefused)
-	s.ErrorIs(err, ErrDirNotEmpty)
+	s.ErrorIs(err, errDirNotEmpty)
 	s.Equal("x\n", readFile(s.T(), root, "dir/a.go"))
 	s.NoFileExists(filepath.Join(root, "new", "a.go"))
 	s.FileExists(filepath.Join(root, "dir", "late.go"))
