@@ -1399,9 +1399,9 @@ func TestClickCoordinatesMatchWhereTheBandActuallyDrew(t *testing.T) {
 		// project header rather than on a row naming both.
 		// Matched on the branch too: the transcript above the band also mentions
 		// these targets, and FindRow returns the FIRST match.
-		drawn := s.FindRow(branch(true) + target)
+		drawn := s.FindRow(h.branch(true) + target)
 		if drawn == 0 {
-			drawn = s.FindRow(branch(false) + target)
+			drawn = s.FindRow(h.branch(false) + target)
 		}
 		require.NotZero(t, drawn, "the failure for %q must be visible somewhere", target)
 

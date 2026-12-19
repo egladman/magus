@@ -71,9 +71,15 @@ func TestDrawRunningTreeGrouping(t *testing.T) {
 	for _, want := range []string{"foo", "bar", "api", "pkg/x", "web", "build", "test", "lint"} {
 		assert.Contains(t, out, want)
 	}
-	// Tree characters present.
-	assert.Contains(t, out, "├")
-	assert.Contains(t, out, "└")
+	assert.Equal(t, "  ├── bar\n"+
+		"  │   ╰── web\n"+
+		"  │       ╰── lint\n"+
+		"  ╰── foo\n"+
+		"      ├── api\n"+
+		"      │   ├── build\n"+
+		"      │   ╰── test\n"+
+		"      ╰── pkg/x\n"+
+		"          ╰── test\n", out)
 }
 
 func TestDrawRunningTreeDuration(t *testing.T) {

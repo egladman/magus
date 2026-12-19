@@ -290,32 +290,37 @@ func (h *PrettyHandler) boardShowsWait(ctx context.Context) bool {
 
 // waitLines draws the board's tree in at most budget rows. Past it the last
 // row counts the waiters left out.
-func waitLines(roots []*waitNode, budget int, spin string, width int, color bool, dim termkit.SGR) []termkit.Line {
+func waitLines(roots []*waitNode, budget int, spin string, width int, color, ascii bool, dim termkit.SGR) []termkit.Line {
 	if len(roots) == 0 || budget <= 0 {
 		return nil
 	}
 	var all []bandRow
+	var branches []layout.Branch
 	// seen[i] is the waiters drawn through row i.
 	var seen []int
 	waiters := 0
-	var walk func(n *waitNode, indent string, last, root bool)
-	walk = func(n *waitNode, indent string, last, root bool) {
-		all = append(all, waitRow(n, indent, last, root, root && n == roots[0], spin, color))
-		next := indent + "  "
-		if !root {
+	var walk func(n *waitNode, depth int)
+	walk = func(n *waitNode, depth int) {
+		row := waitRow(n, depth == 0, n == roots[0], spin, color)
+		all = append(all, row)
+		branches = append(branches, layout.Branch{Depth: depth, Label: row.label})
+		if depth > 0 {
 			waiters++
-			next = indent + "│ "
-			if last {
-				next = indent + "  "
-			}
 		}
 		seen = append(seen, waiters)
-		for i, c := range n.children {
-			walk(c, next, i == len(n.children)-1, false)
+		for _, c := range n.children {
+			walk(c, depth+1)
 		}
 	}
 	for _, r := range roots {
-		walk(r, "  ", false, true)
+		walk(r, 0)
+	}
+	// A root's label carries its spinner and indent; a waiter's is the tree row,
+	// indented to start under the root's label.
+	for i, line := range layout.Tree(branches, ascii, "") {
+		if branches[i].Depth > 0 {
+			all[i].label = append([]termkit.Span{{Text: waiterIndent}}, line.SpansCopy()...)
+		}
 	}
 	more := 0
 	if len(all) > budget {
@@ -333,9 +338,17 @@ func waitLines(roots []*waitNode, budget int, spin string, width int, color bool
 	return lines
 }
 
+// rootIndent leads a holder's row; waiterIndent puts a waiter's guide under the
+// holder's label, past the one-column spinner and its space.
+const (
+	rootIndent   = "  "
+	waiterIndent = "    "
+)
+
 // waitRow is one row of the board: a holder with how many it holds, or a
-// waiter with how long it has waited.
-func waitRow(n *waitNode, indent string, last, root, top bool, spin string, color bool) bandRow {
+// waiter with how long it has waited. A waiter's label is the node alone;
+// [waitLines] draws its tree guide.
+func waitRow(n *waitNode, root, top bool, spin string, color bool) bandRow {
 	var label, mark termkit.SGR
 	if color {
 		mark = colYellow
@@ -358,14 +371,13 @@ func waitRow(n *waitNode, indent string, last, root, top bool, spin string, colo
 			}
 		}
 		meta = append(meta, fmt.Sprintf("holds %d", n.holds))
-		row.label = []termkit.Span{{Text: indent}, {Text: lead, Style: mark}, {Text: " "}}
+		row.label = []termkit.Span{{Text: rootIndent}, {Text: lead, Style: mark}, {Text: " "}}
 		row.meta = strings.Join(meta, metaSep)
 	} else {
 		meta := []string{fmt.Sprintf("%s %s", n.state, age)}
 		if n.others > 0 {
 			meta = append(meta, fmt.Sprintf("+%d more", n.others))
 		}
-		row.label = []termkit.Span{{Text: indent + branch(last)}}
 		row.meta = strings.Join(meta, metaSep)
 	}
 	row.label = append(row.label, termkit.Span{Text: displayNodeLabel(n.ref), Style: label})

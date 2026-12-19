@@ -1,6 +1,8 @@
 package layout
 
 import (
+	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -100,21 +102,219 @@ func clipSpans(spans []termkit.Span, w int) []termkit.Span {
 	return out
 }
 
-// Tree returns the branch drawn before item i of n siblings: a tee for every
-// item but the last, which closes the branch. With ascii set it draws the
-// fallback for a terminal that is not UTF-8.
-func Tree(i, n int, ascii bool) string {
-	last := i >= n-1
-	switch {
-	case ascii && last:
-		return `\- `
-	case ascii:
-		return "|- "
-	case last:
-		return "╰ "
-	default:
-		return "├ "
+// Change is how a [Branch] differs between two trees. [Tree] draws it as one
+// ASCII glyph in a gutter before the row, so it copies and reads without color.
+type Change string
+
+const (
+	ChangeNone    Change = ""
+	ChangeAdded   Change = "added"   // drawn +
+	ChangeRemoved Change = "removed" // drawn -
+	ChangeMoved   Change = "moved"   // drawn ~
+)
+
+// Tag marks a [Branch] a walk reached again. [Tree] writes it as a word after
+// the label, "(cycle)" or "(repeat)". A branch can carry a Change and a Tag at
+// once.
+type Tag string
+
+const (
+	TagNone   Tag = ""
+	TagCycle  Tag = "cycle"
+	TagRepeat Tag = "repeat"
+)
+
+// Branch is one row of a [Tree], in pre-order. Depth 0 is a root and draws no
+// guide; a child sits one deeper than its parent.
+//
+// Note follows the label in parentheses. A ChangeMoved branch names the other
+// side there ("was internal/foo"); with no Note it prints "(moved)".
+type Branch struct {
+	Depth  int
+	Label  []termkit.Span
+	Change Change
+	Tag    Tag
+	Note   string
+}
+
+// Guides is the glyph set a tree is drawn with. Fork goes before a node with a
+// later sibling, Last before the final one. Each column above takes Continue
+// while that ancestor has a later sibling, and Space after. Every glyph is four
+// columns wide in both sets.
+type Guides struct {
+	Fork, Last, Continue, Space string
+}
+
+// GuidesFor returns the glyphs [Tree] draws. With ascii set they are the
+// fallback for a terminal that is not UTF-8; callers ask
+// [termkit.WantsUnicode]. A caller that lays out its own rows takes its prefix
+// from here, so every tree a tool draws looks alike.
+func GuidesFor(ascii bool) Guides {
+	if ascii {
+		return Guides{Fork: "|-- ", Last: "`-- ", Continue: "|   ", Space: "    "}
 	}
+	return Guides{Fork: "├── ", Last: "╰── ", Continue: "│   ", Space: "    "}
+}
+
+// Tree draws branches, one line each, in the order given. The guides take the
+// guide style; label spans keep their own. When any branch carries a Change,
+// every row gets a one-column gutter, blank where nothing changed. Otherwise
+// there is no gutter. Note and Tag follow the label in the guide style. No row
+// ends in a space.
+func Tree(branches []Branch, ascii bool, guide termkit.SGR) []termkit.Line {
+	g := GuidesFor(ascii)
+	gutter := slices.ContainsFunc(branches, func(b Branch) bool { return b.Change != ChangeNone })
+	prefixes := make([]string, len(branches))
+	// more[d] is true while a later row sits at depth d with nothing shallower
+	// in between, so that column still has a sibling to reach.
+	var more []bool
+	for i := len(branches) - 1; i >= 0; i-- {
+		d := max(branches[i].Depth, 0)
+		for len(more) <= d {
+			more = append(more, false)
+		}
+		var b strings.Builder
+		for col := 1; col < d; col++ {
+			b.WriteString(pick(more[col], g.Continue, g.Space))
+		}
+		if d > 0 {
+			b.WriteString(pick(more[d], g.Fork, g.Last))
+		}
+		prefixes[i] = b.String()
+		more = more[:d+1]
+		more[d] = true
+	}
+	lines := make([]termkit.Line, 0, len(branches))
+	for i, br := range branches {
+		var spans []termkit.Span
+		if gutter {
+			spans = append(spans, termkit.Span{Text: changeGlyph(br.Change)})
+		}
+		if prefixes[i] != "" {
+			spans = append(spans, termkit.Span{Text: prefixes[i], Style: guide})
+		}
+		spans = append(spans, br.Label...)
+		note := br.Note
+		if note == "" && br.Change == ChangeMoved {
+			note = string(ChangeMoved)
+		}
+		if note != "" {
+			spans = append(spans, termkit.Span{Text: " (" + note + ")", Style: guide})
+		}
+		if br.Tag != TagNone {
+			spans = append(spans, termkit.Span{Text: " (" + string(br.Tag) + ")", Style: guide})
+		}
+		lines = append(lines, termkit.Line{Spans: trimTrailing(spans)})
+	}
+	return lines
+}
+
+func pick(cond bool, yes, no string) string {
+	if cond {
+		return yes
+	}
+	return no
+}
+
+// changeGlyph draws an unknown Change as "?", never as unchanged.
+func changeGlyph(c Change) string {
+	switch c {
+	case ChangeNone:
+		return " "
+	case ChangeAdded:
+		return "+"
+	case ChangeRemoved:
+		return "-"
+	case ChangeMoved:
+		return "~"
+	}
+	return "?"
+}
+
+// trimTrailing drops the spaces a blank gutter or guide leaves at the end of a
+// row with no label.
+func trimTrailing(spans []termkit.Span) []termkit.Span {
+	for len(spans) > 0 {
+		last := &spans[len(spans)-1]
+		last.Text = strings.TrimRight(last.Text, " ")
+		if last.Text != "" {
+			break
+		}
+		spans = spans[:len(spans)-1]
+	}
+	return spans
+}
+
+// PathNodes builds the branches of a tree of slash-separated paths, children
+// sorted by name. The directory every path shares is the one root, written
+// whole. With none shared, each top component is a root. A directory that is
+// not itself one of paths ends in "/". A single path is one branch.
+func PathNodes(paths []string) []Branch {
+	branches, _ := pathBranches(paths)
+	return branches
+}
+
+type pathNode struct {
+	name   string
+	full   string
+	listed bool
+	kids   map[string]*pathNode
+}
+
+// pathBranches is [PathNodes] plus the cleaned path each branch stands for,
+// or "" for a directory that is not one of paths.
+func pathBranches(paths []string) ([]Branch, []string) {
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	split := make([][]string, len(paths))
+	for i, p := range paths {
+		split[i] = strings.Split(path.Clean(p), "/")
+	}
+	common := split[0]
+	for _, s := range split[1:] {
+		n := 0
+		for n < len(common) && n < len(s) && common[n] == s[n] {
+			n++
+		}
+		common = common[:n]
+	}
+	joined := strings.Join(common, "/")
+	root := &pathNode{name: joined, full: joined, kids: map[string]*pathNode{}}
+	for _, s := range split {
+		n := root
+		for i := len(common); i < len(s); i++ {
+			kid := n.kids[s[i]]
+			if kid == nil {
+				kid = &pathNode{name: s[i], full: strings.Join(s[:i+1], "/"), kids: map[string]*pathNode{}}
+				n.kids[s[i]] = kid
+			}
+			n = kid
+		}
+		n.listed = true
+	}
+	var branches []Branch
+	var fulls []string
+	var walk func(n *pathNode, depth int)
+	walk = func(n *pathNode, depth int) {
+		label, full := n.name, n.full
+		if !n.listed {
+			label, full = label+"/", ""
+		}
+		branches = append(branches, Branch{Depth: depth, Label: []termkit.Span{{Text: label}}})
+		fulls = append(fulls, full)
+		for _, k := range slices.Sorted(maps.Keys(n.kids)) {
+			walk(n.kids[k], depth+1)
+		}
+	}
+	if len(common) > 0 {
+		walk(root, 0)
+		return branches, fulls
+	}
+	for _, k := range slices.Sorted(maps.Keys(root.kids)) {
+		walk(root.kids[k], 0)
+	}
+	return branches, fulls
 }
 
 // Hint is one instruction in a hint row. A non-empty Key makes the span a

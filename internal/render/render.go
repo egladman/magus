@@ -1,10 +1,12 @@
 package render
 
 import (
-	"fmt"
 	"io"
 	"slices"
+	"strings"
 
+	"github.com/egladman/magus/libs/termkit"
+	"github.com/egladman/magus/libs/termkit/layout"
 	"github.com/egladman/magus/types"
 )
 
@@ -40,8 +42,10 @@ func WithSpell(name string) RenderOption {
 	return func(c *renderConfig) { c.spell = name }
 }
 
-// WriteTree writes a deterministic ASCII dependency tree to w. Writer-first, like
-// its WriteGraph*/WriteTargetGraph* siblings.
+// WriteTree writes a deterministic dependency tree to w, drawn by
+// [layout.Tree]. A project reached again under one root is not expanded: it
+// ends in "(cycle)" or "(repeat)". Writer-first, like its
+// WriteGraph*/WriteTargetGraph* siblings.
 func WriteTree(w io.Writer, g *types.Graph, opts ...RenderOption) error {
 	cfg := &renderConfig{}
 	for _, o := range opts {
@@ -69,8 +73,9 @@ func WriteTree(w io.Writer, g *types.Graph, opts ...RenderOption) error {
 		if cfg.spell != "" && !hasSpellName(p, cfg.spell) {
 			continue
 		}
-		visited := map[string]bool{}
-		if err := renderStringNode(w, root, adjFn, g, cfg, visited, "", 0); err != nil {
+		walk := &treeWalk{adjFn: adjFn, g: g, cfg: cfg, visited: map[string]bool{}, onPath: map[string]bool{}}
+		walk.visit(root, 0)
+		if err := writeLines(w, layout.Tree(walk.branches, false, "")); err != nil {
 			return err
 		}
 	}
@@ -131,43 +136,63 @@ func hasSpellName(p *types.Project, name string) bool {
 	return p.Spell == name || slices.Contains(p.Spells, name)
 }
 
-func renderStringNode(w io.Writer, path string, adjFn func(string) []string,
-	g *types.Graph, cfg *renderConfig, visited map[string]bool, prefix string, depth int,
-) error {
-	if visited[path] {
-		_, err := fmt.Fprintf(w, "%s (visited)\n", path)
-		return err
-	}
-	visited[path] = true
-	if _, err := fmt.Fprintln(w, path); err != nil {
-		return err
-	}
+// treeWalk collects one root's branches. A project reached again is tagged
+// and not expanded: a cycle when it is still on the path from the root, a
+// repeat otherwise.
+type treeWalk struct {
+	adjFn    func(string) []string
+	g        *types.Graph
+	cfg      *renderConfig
+	visited  map[string]bool
+	onPath   map[string]bool
+	branches []layout.Branch
+}
 
-	if cfg.maxDepth > 0 && depth >= cfg.maxDepth {
-		return nil
+func (t *treeWalk) visit(path string, depth int) {
+	b := layout.Branch{Depth: depth, Label: []termkit.Span{{Text: path}}}
+	switch {
+	case t.onPath[path]:
+		b.Tag = layout.TagCycle
+	case t.visited[path]:
+		b.Tag = layout.TagRepeat
 	}
-
-	children := adjFn(path)
-	if cfg.spell != "" {
-		var filtered []string
-		for _, c := range children {
-			if cp := g.Project(c); cp != nil && hasSpellName(cp, cfg.spell) {
-				filtered = append(filtered, c)
-			}
-		}
-		children = filtered
+	t.branches = append(t.branches, b)
+	if b.Tag != layout.TagNone {
+		return
 	}
+	t.visited[path] = true
+	if t.cfg.maxDepth > 0 && depth >= t.cfg.maxDepth {
+		return
+	}
+	t.onPath[path] = true
+	defer delete(t.onPath, path)
+	for _, child := range t.children(path) {
+		t.visit(child, depth+1)
+	}
+}
 
-	for i, child := range children {
-		isLast := i == len(children)-1
-		connector, extension := "├── ", "│   "
-		if isLast {
-			connector, extension = "└── ", "    "
+func (t *treeWalk) children(path string) []string {
+	children := t.adjFn(path)
+	if t.cfg.spell == "" {
+		return children
+	}
+	var filtered []string
+	for _, c := range children {
+		if cp := t.g.Project(c); cp != nil && hasSpellName(cp, t.cfg.spell) {
+			filtered = append(filtered, c)
 		}
-		if _, err := fmt.Fprintf(w, "%s%s", prefix, connector); err != nil {
-			return err
+	}
+	return filtered
+}
+
+func writeLines(w io.Writer, lines []termkit.Line) error {
+	for _, l := range lines {
+		var b strings.Builder
+		for _, sp := range l.SpansCopy() {
+			b.WriteString(sp.Text)
 		}
-		if err := renderStringNode(w, child, adjFn, g, cfg, visited, prefix+extension, depth+1); err != nil {
+		b.WriteByte('\n')
+		if _, err := io.WriteString(w, b.String()); err != nil {
 			return err
 		}
 	}
