@@ -39,7 +39,7 @@ func MagusSymbolIndexDigest(ctx context.Context, languages, projects []string) (
 	if once == nil {
 		return symbolIndexDigest(ctx, languages, projects)
 	}
-	v, err := once.Do("symbol-index-digest:"+strings.Join(languages, ",")+":"+strings.Join(projects, ","), func() (any, error) {
+	v, err := once.Do(fmt.Sprintf("symbol-index-digest:%s:%s", strings.Join(languages, ","), strings.Join(projects, ",")), func() (any, error) {
 		return symbolIndexDigest(ctx, languages, projects)
 	})
 	if err != nil {

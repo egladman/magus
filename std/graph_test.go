@@ -516,8 +516,7 @@ func (s *scopedGraphs) KnowledgeGraph(_ context.Context, req types.GraphRequest)
 
 type ScopedGraphSuite struct {
 	suite.Suite
-	ws  *scopedGraphs
-	ctx context.Context
+	ws *scopedGraphs
 }
 
 func TestScopedGraphSuite(t *testing.T) {
@@ -537,11 +536,14 @@ func (s *ScopedGraphSuite) SetupTest() {
 		builtGraphWorkspace: &builtGraphWorkspace{g: g, cacheDir: s.T().TempDir(), projects: []*types.Project{{Path: "."}, {Path: "libs/a"}, {Path: "libs/b"}}},
 		indexes:             []types.SymbolIndexStatus{index("."), index("libs/a"), index("libs/b")},
 	}}
-	s.ctx = types.WithWorkspace(s.T().Context(), s.ws)
+}
+
+func (s *ScopedGraphSuite) ctx() context.Context {
+	return types.WithWorkspace(s.T().Context(), s.ws)
 }
 
 func (s *ScopedGraphSuite) open(projects ...string) types.SymbolIndexDigest {
-	g, err := MagusGraphOpen(s.ctx, nil, projects)
+	g, err := MagusGraphOpen(s.ctx(), nil, projects)
 	s.Require().NoError(err)
 	return g
 }
@@ -550,7 +552,7 @@ func (s *ScopedGraphSuite) TestAScopedGraphReadsOnlyItsProjectsShards() {
 	g := s.open("libs/a")
 	s.Equal([]string{"libs/a"}, g.Scope)
 
-	_, err := MagusGraphSymbols(s.ctx, g)
+	_, err := MagusGraphSymbols(s.ctx(), g)
 	s.Require().NoError(err)
 	s.Equal([]string{"libs/a"}, s.ws.freshenedProjects, "only the scope's indexes are freshened")
 	s.Contains(s.ws.asked, types.SymbolsOfProjects([]string{"libs/a"}))
@@ -560,26 +562,26 @@ func (s *ScopedGraphSuite) TestAScopedGraphReadsOnlyItsProjectsShards() {
 func (s *ScopedGraphSuite) TestAScopedGraphRefusesAWholeGraphQuestion() {
 	g := s.open("libs/a")
 	s.ws.asked = nil
-	_, err := MagusGraphRefs(s.ctx, g, "Alpha", types.KnowledgeRefsOptions{})
+	_, err := MagusGraphRefs(s.ctx(), g, "Alpha", types.KnowledgeRefsOptions{})
 
 	s.ErrorContains(err, "magus\\Graph.refs: this Graph is scoped to projects libs/a")
 	s.ErrorContains(err, "ask magus\\graph() without projects")
-	_, err = MagusGraphPrecedents(s.ctx, g)
+	_, err = MagusGraphPrecedents(s.ctx(), g)
 	s.ErrorContains(err, "magus\\Graph.precedents: this Graph is scoped to projects libs/a")
 	s.Empty(s.ws.asked, "a refused member reads nothing")
 }
 
 func (s *ScopedGraphSuite) TestADirOutsideTheScopeRaises() {
 	g := s.open("libs/a")
-	_, err := MagusGraphDir(s.ctx, g, "libs/b/internal")
+	_, err := MagusGraphDir(s.ctx(), g, "libs/b/internal")
 	s.ErrorContains(err, `magus\Graph.dir: "libs/b/internal" is in project libs/b, outside this Graph's projects libs/a`)
-	_, err = MagusGraphDirs(s.ctx, g, "libs/b/**", types.DirsOptions{})
+	_, err = MagusGraphDirs(s.ctx(), g, "libs/b/**", types.DirsOptions{})
 	s.ErrorContains(err, `magus\Graph.dirs: "libs/b" is in project libs/b`)
 }
 
 func (s *ScopedGraphSuite) TestAnUnknownProjectRaisesAtOpen() {
-	_, err := MagusGraphOpen(s.ctx, nil, []string{"libs/zz"})
-	s.ErrorContains(err, `magus\graph: no project is at "libs/zz"; the projects are ., libs/a, libs/b`)
+	_, err := MagusGraphOpen(s.ctx(), nil, []string{"libs/zz"})
+	s.ErrorContains(err, `magus\graph: no project is at "libs/zz", the projects are ., libs/a, libs/b`)
 }
 
 func (s *ScopedGraphSuite) TestNoProjectsIsTheWholeGraph() {
@@ -588,9 +590,9 @@ func (s *ScopedGraphSuite) TestNoProjectsIsTheWholeGraph() {
 }
 
 func (s *ScopedGraphSuite) TestSymbolsOfAScopeEqualTheWholeGraphsFilteredToIt() {
-	whole, err := MagusSymbols(s.ctx, nil, nil)
+	whole, err := MagusSymbols(s.ctx(), nil, nil)
 	s.Require().NoError(err)
-	scoped, err := MagusSymbols(s.ctx, nil, []string{"libs/a"})
+	scoped, err := MagusSymbols(s.ctx(), nil, []string{"libs/a"})
 	s.Require().NoError(err)
 
 	var want []types.SymbolDecl
@@ -600,8 +602,7 @@ func (s *ScopedGraphSuite) TestSymbolsOfAScopeEqualTheWholeGraphsFilteredToIt() 
 		}
 	}
 	s.Require().Len(want, 1, "the fixture declares one documented function in libs/a")
-	s.Equal(want, scoped.Symbols)
-	s.Equal([]types.SymbolIndexStatus{s.ws.indexes[1]}, scoped.Indexes)
+	s.Equal(types.Symbols{Symbols: want, Indexes: []types.SymbolIndexStatus{s.ws.indexes[1]}}, scoped)
 }
 
 // sizedGoFile declares a Go file of lines lines in g, as the index ingestion sizes one.

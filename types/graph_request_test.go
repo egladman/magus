@@ -33,7 +33,6 @@ func (s *SymbolScopeSuite) TestOwningProjectIsTheDeepestHolder() {
 }
 
 func (s *SymbolScopeSuite) TestNoProjectsLoadsNothing() {
-
 	s.Equal(NoSymbols, SymbolsOfProjects(nil))
 	s.Nil(AllSymbols.Projects())
 	s.Nil(SymbolsMentioning("Foo").Projects())
