@@ -1856,7 +1856,14 @@ func splitBuzzPos(s string) (line, col int, msg string) {
 	if !ok {
 		return 0, 0, s
 	}
-	return l, c, strings.TrimSpace(strings.TrimPrefix(rest, ":"))
+	msg = strings.TrimSpace(strings.TrimPrefix(rest, ":"))
+	if msg == "" {
+		// The scanner words an unterminated interpolation "buzz: <what> at line L:C",
+		// with the position last.
+		before := strings.TrimSpace(strings.TrimPrefix(s[:strings.Index(s, "line ")], "buzz:"))
+		msg = strings.TrimSpace(strings.TrimSuffix(before, " at"))
+	}
+	return l, c, msg
 }
 
 // scanUint reads a leading run of ASCII digits, returning the value and the
@@ -3527,6 +3534,13 @@ func (s *Session) GetGlobal(name string) vmpackage.Value {
 	// for `main` means the script's.
 	if s.entryQualified[name] {
 		if v, ok := s.env.Get(entryKeyPrefix + name); ok {
+			return v
+		}
+	}
+	// A namespaced entry keys its unexported top-level names under its namespace;
+	// upstream's entry-point search matches the script's own namespace the same way.
+	if len(s.ownNamespace) > 0 {
+		if v, ok := s.env.Get("\x00" + strings.Join(s.ownNamespace, "\\") + "\x00" + name); ok {
 			return v
 		}
 	}

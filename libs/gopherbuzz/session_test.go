@@ -145,6 +145,19 @@ final spell = cursor\id();
 	}
 }
 
+func TestSession_GetGlobalFindsANamespacedEntrysUnexportedMain(t *testing.T) {
+	s := NewSession(context.Background())
+	require.NoError(t, s.Exec(context.Background(), "namespace x;\nfun main(args: [str]) > int { return 3; }\n"))
+	assert.True(t, s.GetGlobal("main").IsFun(), "a main the namespace hides is still the script's entry")
+}
+
+func TestSession_DiagnosticsKeepTheReasonOfAnUnterminatedInterpolation(t *testing.T) {
+	s := NewSession(context.Background())
+	diags := s.Diagnostics("var s = \"a { b\";\n")
+	require.Len(t, diags, 1)
+	assert.Contains(t, diags[0].Msg, "unterminated interpolation")
+}
+
 func TestNewSession(t *testing.T) {
 	s := NewSession(context.Background(), WithEmbedded())
 	require.NotNil(t, s, "NewSession returned nil")

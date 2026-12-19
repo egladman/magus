@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/egladman/magus/libs/clikit/exit"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/types"
@@ -231,6 +232,15 @@ func TestScriptRunner_RunContextCarriesOneEvaluation(t *testing.T) {
 		require.NoError(t, err)
 	}
 	assert.Equal(t, 1, builds)
+}
+
+// Upstream's entry search matches the script's own namespace. So the main runs.
+func TestScriptRunner_CallMainRunsANamespacedUnexportedMain(t *testing.T) {
+	sess := buzz.NewSession(t.Context())
+	require.NoError(t, sess.Exec(t.Context(), "namespace x;\nfun main(args: [str]) > int { return 3; }\n"))
+	err := (&ScriptRunner{}).callMain(t.Context(), sess, "x.buzz", nil)
+	require.Error(t, err, "main returned 3, so a run that called it exits 3")
+	assert.Equal(t, 3, exit.Code(err))
 }
 
 func TestScriptRunner_ContextCarriesTheScriptsOwnInvocationAncestor(t *testing.T) {
