@@ -216,7 +216,7 @@ func TestMixedIntegrationTagConstraints(t *testing.T) {
 		constraint string
 		want       bool
 	}{
-		{"(amd64 || arm64) && !buzz_safe && !buzz_unsafe", false},
+		{"(amd64 || arm64) && !buzz_safe", false},
 		{"integration && (amd64 || arm64) && !buzz_safe", true},
 		{"integration || (amd64 && !buzz_safe)", false},
 		{"(integration || debug) && !debug", true},

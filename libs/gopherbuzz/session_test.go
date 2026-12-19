@@ -1255,7 +1255,7 @@ func sampleChurn() churnSample {
 }
 
 // reportChurn reports what n runs left behind, per run, and logs the kept slots
-// by kind. Under buzz_safe or buzz_unsafe the slot metrics read 0.
+// by kind. Under buzz_safe the slot metrics read 0.
 func reportChurn(b *testing.B, before, after churnSample, n int) {
 	b.Helper()
 	per := func(d int) float64 { return float64(d) / float64(n) }
@@ -1315,7 +1315,7 @@ func benchSessionChurn(b *testing.B, distinct bool) {
 }
 
 // skipWithoutHeapAttribution skips a test that reads vm's heap attribution, which only
-// the nanbox representation records: under buzz_safe or buzz_unsafe the readers are
+// the nanbox representation records: under buzz_safe the readers are
 // stubs that report nothing.
 func skipWithoutHeapAttribution(t *testing.T) {
 	t.Helper()
