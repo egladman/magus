@@ -1250,6 +1250,11 @@ func stringMethod(vm *VM, s Value, name string) *directObj {
 			if str == "" {
 				count = 0
 			}
+			// Dividing the ceiling by the receiver length refuses an overflowing
+			// product without computing it. count > 0 means str is not empty.
+			if count > 0 && count > maxNativeBytes/int64(len(str)) {
+				return Null, fmt.Errorf("str.repeat: %d copies of a %d-byte string would exceed the %d-byte limit on what one native builds", count, len(str), maxNativeBytes)
+			}
 			n, ok := GoInt(count)
 			if !ok {
 				return Null, fmt.Errorf("str.repeat: count %d does not fit this build's int", args[0].AsInt())
@@ -1332,6 +1337,10 @@ func rngMethod(vm *VM, r Value, name string) *directObj {
 		})
 	case "toList":
 		return newDirect("rng.toList", func(context.Context, []Value) (Value, error) {
+			// A negative length is rngLen overflowing on the widest ranges.
+			if n := rngLen(ro); n < 0 || n > maxNativeItems {
+				return Null, fmt.Errorf("rng.toList: a range of %d items would exceed the %d-item limit on what one native builds", n, int64(maxNativeItems))
+			}
 			items := make([]Value, 0, rngLen(ro))
 			step := int64(1)
 			if ro.Hi < ro.Lo {
@@ -1359,6 +1368,14 @@ func rngMethod(vm *VM, r Value, name string) *directObj {
 	}
 	return nil
 }
+
+// maxNativeBytes and maxNativeItems cap what one native builds from an int.
+// A native cannot be cancelled mid-allocation. The ceilings are fixed: a
+// per-session or magus.yaml setting is out of scope.
+const (
+	maxNativeBytes = 1 << 28
+	maxNativeItems = 1 << 23
+)
 
 // rngLen is the number of values a range yields: the distance between its
 // operands, in either direction.
