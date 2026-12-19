@@ -89,6 +89,15 @@ func TestCollectUnreachableDeclinesWhileSweeping(t *testing.T) {
 	assert.Len(t, vm.sweepState().collectables, 4, "the enclosing sweep still owns these")
 }
 
+// A collector runs on the sweeping VM's Go stack, so it counts against its depth.
+func TestACollectorPastTheCapFailsWithTheSentinel(t *testing.T) {
+	vm := NewVM(context.Background())
+	vm.depth = maxFrames
+	collect := &funObj{Chunk: &Chunk{}}
+	inst := &objectInst{Def: &objectDefObj{Methods: []methodEntry{{Name: "collect", Fn: collect}}}}
+	require.ErrorIs(t, vm.callCollector(inst), ErrStackOverflow)
+}
+
 // TestAFiberTreeSharesOneRegistry covers the registry a fiber tree shares.
 func TestAFiberTreeSharesOneRegistry(t *testing.T) {
 	root := NewVM(context.Background())

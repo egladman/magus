@@ -47,6 +47,60 @@ func TestNewVMCallDepthZero(t *testing.T) {
 	assert.Equal(t, 0, v.CallDepth(), "CallDepth() for a fresh VM")
 }
 
+func TestAVMOnACallersContextStartsAtItsDepth(t *testing.T) {
+	caller := NewVM(context.Background())
+	caller.depth = 5
+	caller.frames = make([]frame, 10)
+	assert.Equal(t, 15, NewVM(caller.ctx).depth, "a nested VM runs on the caller's Go stack")
+}
+
+// A fiber runs on whichever Go stack resumes it, so its depth follows the
+// resumer, not the VM that made it.
+func TestSetContextRebasesDepthOnTheResumer(t *testing.T) {
+	maker := NewVM(context.Background())
+	maker.frames = make([]frame, 3)
+	fiber := newFiberVM(maker)
+	assert.Equal(t, 3, fiber.depth)
+
+	resumer := NewVM(context.Background())
+	resumer.frames = make([]frame, 40)
+	fiber.SetContext(resumer.ctx)
+	assert.Equal(t, 40, fiber.depth)
+
+	fiber.SetContext(context.Background())
+	assert.Zero(t, fiber.depth, "a host resume carries no VM")
+
+	fiber.SetContext(fiber.ctx)
+	assert.Zero(t, fiber.depth, "a VM is never its own caller")
+}
+
+func TestPushFramePastTheCapIsTheSentinel(t *testing.T) {
+	v := NewVM(context.Background())
+	v.depth = maxFrames
+	err := v.pushFrame(&funObj{Chunk: &Chunk{}}, nil)
+	assert.ErrorIs(t, err, ErrStackOverflow)
+}
+
+// A host callable that wraps the overflow still hands the catch the same str.
+func TestRaiseHostErrorCatchesAWrappedOverflowAsItsMessage(t *testing.T) {
+	v := NewVM(context.Background())
+	v.frames = []frame{{chunk: &Chunk{}}}
+	v.catchStack = []catchEntry{{frameIdx: 0, catchIP: 7}}
+	faults := 0
+	v.SetFaultHook(func(FaultKind) { faults++ })
+
+	require.True(t, v.raiseHostError(fmt.Errorf("list.map: %w", ErrStackOverflow)))
+	require.Len(t, v.stack, 1)
+	assert.Equal(t, ErrStackOverflow.Error(), v.stack[0].AsString())
+	assert.Equal(t, 7, v.frames[0].ip)
+	assert.Zero(t, faults, "an overflow is a throw, not a host fault")
+}
+
+func TestRaiseHostErrorLeavesAnUncaughtOverflowToTheCaller(t *testing.T) {
+	v := NewVM(context.Background())
+	assert.False(t, v.raiseHostError(ErrStackOverflow))
+}
+
 // structured is a host error that opts into the map form.
 type structured struct{ code, msg, url string }
 
