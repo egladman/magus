@@ -143,6 +143,8 @@
 {"group":"file:changes/unreleased/every-door-judges-a-step.md","path":"changes/unreleased/every-door-judges-a-step.md"}
 {"group":"file:changes/unreleased/every-tool-reaches-the-guard.md","path":"changes/unreleased/every-tool-reaches-the-guard.md"}
 {"group":"file:changes/unreleased/exec-kills-orphaned-processes.md","path":"changes/unreleased/exec-kills-orphaned-processes.md"}
+{"group":"file:changes/unreleased/exit-and-reap-grade-one-lint.md","path":"changes/unreleased/exit-and-reap-grade-one-lint.md"}
+{"group":"file:changes/unreleased/exited-rows-wait-for-reap.md","path":"changes/unreleased/exited-rows-wait-for-reap.md"}
 {"group":"file:changes/unreleased/extended-charm.md","path":"changes/unreleased/extended-charm.md"}
 {"group":"file:changes/unreleased/failed-policy-load-denies-state-changes.md","path":"changes/unreleased/failed-policy-load-denies-state-changes.md"}
 {"group":"file:changes/unreleased/fence-consumer-workspace.md","path":"changes/unreleased/fence-consumer-workspace.md"}
@@ -266,6 +268,7 @@
 {"group":"file:changes/unreleased/measured-claims-go-width.md","path":"changes/unreleased/measured-claims-go-width.md"}
 {"group":"file:changes/unreleased/measured-claims.md","path":"changes/unreleased/measured-claims.md"}
 {"group":"file:changes/unreleased/memory-claims-pool-runs-by-charms-read.md","path":"changes/unreleased/memory-claims-pool-runs-by-charms-read.md"}
+{"group":"file:changes/unreleased/merge-into-checked-out-branch.md","path":"changes/unreleased/merge-into-checked-out-branch.md"}
 {"group":"file:changes/unreleased/merge-of-build-finish-bare-binary.md","path":"changes/unreleased/merge-of-build-finish-bare-binary.md"}
 {"group":"file:changes/unreleased/merge-queue-dashboard.md","path":"changes/unreleased/merge-queue-dashboard.md"}
 {"group":"file:changes/unreleased/metrics-histogram-counters-removed.md","path":"changes/unreleased/metrics-histogram-counters-removed.md"}
@@ -402,6 +405,7 @@
 {"group":"file:changes/unreleased/target-run-state-permitted-case.md","path":"changes/unreleased/target-run-state-permitted-case.md"}
 {"group":"file:changes/unreleased/termkit-recorder.md","path":"changes/unreleased/termkit-recorder.md"}
 {"group":"file:changes/unreleased/termkit-replaces-interactive-tty.md","path":"changes/unreleased/termkit-replaces-interactive-tty.md"}
+{"group":"file:changes/unreleased/termkit-tree-renderer.md","path":"changes/unreleased/termkit-tree-renderer.md"}
 {"group":"file:changes/unreleased/the-digest-compares-the-authority.md","path":"changes/unreleased/the-digest-compares-the-authority.md"}
 {"group":"file:changes/unreleased/the-judge-takes-any-agent-step.md","path":"changes/unreleased/the-judge-takes-any-agent-step.md"}
 {"group":"file:changes/unreleased/timed-phases.md","path":"changes/unreleased/timed-phases.md"}
@@ -420,6 +424,7 @@
 {"group":"file:changes/unreleased/vcs-capabilities-that-combine-revisions-without.md","path":"changes/unreleased/vcs-capabilities-that-combine-revisions-without.md"}
 {"group":"file:changes/unreleased/vcsdriver-preserve-required.md","path":"changes/unreleased/vcsdriver-preserve-required.md"}
 {"group":"file:changes/unreleased/verdicts-are-typed-enums.md","path":"changes/unreleased/verdicts-are-typed-enums.md"}
+{"group":"file:changes/unreleased/widening-keeps-matching-runs.md","path":"changes/unreleased/widening-keeps-matching-runs.md"}
 {"group":"file:changes/unreleased/worker-merges-a-dependency-branch.md","path":"changes/unreleased/worker-merges-a-dependency-branch.md"}
 {"group":"file:changes/unreleased/workspace-diagnostic-codes-prefix-clash.md","path":"changes/unreleased/workspace-diagnostic-codes-prefix-clash.md"}
 {"group":"file:changes/unreleased/write-path-config-key-claims.md","path":"changes/unreleased/write-path-config-key-claims.md"}
@@ -914,6 +919,8 @@
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1079.md"}
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1081.md"}
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1082.md"}
+{"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1083.md"}
+{"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1084.md"}
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/README.md"}
 {"group":"file:docs/reference/rules/busy-wait.md","path":"docs/reference/rules/busy-wait.md"}
 {"group":"file:docs/reference/rules/buzz-before-skill.md","path":"docs/reference/rules/buzz-before-skill.md"}
@@ -1132,12 +1139,12 @@
 {"group":"dir:internal/edit","path":"internal/edit/kind_move_test.go"}
 {"group":"dir:internal/edit","path":"internal/edit/kind_patch.go"}
 {"group":"dir:internal/edit","path":"internal/edit/kind_patch_test.go"}
+{"group":"dir:internal/edit","path":"internal/edit/kind_remove_dir.go"}
+{"group":"dir:internal/edit","path":"internal/edit/kind_remove_dir_test.go"}
 {"group":"dir:internal/edit","path":"internal/edit/kind_remove_recursive.go"}
 {"group":"dir:internal/edit","path":"internal/edit/kind_remove_recursive_test.go"}
 {"group":"dir:internal/edit","path":"internal/edit/kind_replace_across.go"}
 {"group":"dir:internal/edit","path":"internal/edit/kind_replace_across_test.go"}
-{"group":"dir:internal/edit","path":"internal/edit/prune.go"}
-{"group":"dir:internal/edit","path":"internal/edit/prune_test.go"}
 {"group":"dir:internal/edit","path":"internal/edit/rename.go"}
 {"group":"dir:internal/edit","path":"internal/edit/rename_test.go"}
 {"group":"dir:internal/edit","path":"internal/edit/workspace_load.go"}

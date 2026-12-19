@@ -611,6 +611,7 @@ export object JobPaths {
     read: [str] = [],
     deny: [str] = [],
     soft: [str] = [],
+    remove: [str] = [],
 }
 
 export object ClaimEvidence {
@@ -729,6 +730,9 @@ export object JobWorktree {
     made: bool = false,
 }
 
+export object Check {
+}
+
 export object JobAttempt {
     found: bool = false,
     ref: str = "",
@@ -743,6 +747,8 @@ export object JobAttempt {
     dirty: bool = false,
     lease: str = "",
     extraArgs: [str] = [],
+    check: Check = Check{},
+    checkpoint: str = "",
     observedGeneration: int = 0,
 }
 

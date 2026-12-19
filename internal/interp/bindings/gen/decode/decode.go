@@ -17,6 +17,7 @@ import (
 	"fmt"
 
 	queuetypes "github.com/egladman/magus/internal/queue/types"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/patch"
 	vm "github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/safetyscissors/job"
@@ -531,6 +532,27 @@ func decodeCharm(v vm.Value, path string) (spells.Charm, error) {
 		default:
 			return out, unknownMember(path, "Charm", key)
 		}
+	}
+	return out, nil
+}
+
+// DecodeJobCheck decodes a Buzz Check, an object instance or a map, into a job.Check.
+func DecodeJobCheck(v vm.Value) (job.Check, error) {
+	return decodeJobCheck(v, "check")
+}
+
+func decodeJobCheck(v vm.Value, path string) (job.Check, error) {
+	var out job.Check
+	data, err := decodeAny(v, path)
+	if err != nil {
+		return out, err
+	}
+	raw, err := codecjson.Marshal(data)
+	if err != nil {
+		return out, fmt.Errorf("%s: %w", path, err)
+	}
+	if err := out.UnmarshalJSON(raw); err != nil {
+		return out, fmt.Errorf("%s: %w", path, err)
 	}
 	return out, nil
 }
@@ -3770,6 +3792,18 @@ func decodeJobCapturedRun(v vm.Value, path string) (job.CapturedRun, error) {
 				return out, err
 			}
 			out.ExtraArgs = strsExtraArgs
+		case "check":
+			xCheck, err := decodeJobCheck(item, path+".check")
+			if err != nil {
+				return out, err
+			}
+			out.Check = xCheck
+		case "checkpoint":
+			sCheckpoint, err := decodeString(item, path+".checkpoint")
+			if err != nil {
+				return out, err
+			}
+			out.Checkpoint = sCheckpoint
 		case "observedGeneration":
 			nObservedGeneration, err := decodeInt(item, path+".observedGeneration")
 			if err != nil {
@@ -4017,6 +4051,12 @@ func decodeJobPaths(v vm.Value, path string) (job.Paths, error) {
 				return out, err
 			}
 			out.Soft = strsSoft
+		case "remove":
+			strsRemove, err := decodeStringList(item, path+".remove")
+			if err != nil {
+				return out, err
+			}
+			out.Remove = strsRemove
 		default:
 			return out, unknownMember(path, "JobPaths", key)
 		}

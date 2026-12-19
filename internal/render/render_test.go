@@ -182,8 +182,8 @@ func TestWriteTree_Linear(t *testing.T) {
 	// Downstream from the sole root (api) with no predecessors: whole chain, with
 	// the box-drawing connectors deepening for each level.
 	want := "api\n" +
-		"└── db\n" +
-		"    └── util\n"
+		"╰── db\n" +
+		"    ╰── util\n"
 	require.Equal(t, want, b.String())
 }
 
@@ -200,9 +200,9 @@ func TestWriteTree_SortsRootsAndBranches(t *testing.T) {
 	require.NoError(t, WriteTree(&b, g))
 	want := "api\n" +
 		"├── core\n" +
-		"└── util\n" +
+		"╰── util\n" +
 		"cli\n" +
-		"└── core\n"
+		"╰── core\n"
 	require.Equal(t, want, b.String())
 }
 
@@ -212,7 +212,7 @@ func TestWriteTree_WithRootsOverridesResolution(t *testing.T) {
 	var b strings.Builder
 	require.NoError(t, WriteTree(&b, linearGraph(), WithRoots("db")))
 	want := "db\n" +
-		"└── util\n"
+		"╰── util\n"
 	require.Equal(t, want, b.String())
 }
 
@@ -222,7 +222,7 @@ func TestWriteTree_WithMaxDepth(t *testing.T) {
 	var b strings.Builder
 	require.NoError(t, WriteTree(&b, linearGraph(), WithMaxDepth(1)))
 	want := "api\n" +
-		"└── db\n"
+		"╰── db\n"
 	require.Equal(t, want, b.String())
 }
 
@@ -233,16 +233,16 @@ func TestWriteTree_UpstreamDirection(t *testing.T) {
 	var b strings.Builder
 	require.NoError(t, WriteTree(&b, linearGraph(), WithDirection(types.Upstream)))
 	want := "util\n" +
-		"└── db\n" +
-		"    └── api\n"
+		"╰── db\n" +
+		"    ╰── api\n"
 	require.Equal(t, want, b.String())
 }
 
 func TestWriteTree_VisitedGuard(t *testing.T) {
 	t.Parallel()
 	// Diamond: api depends on both auth and http, both depend on crypto. The
-	// second time crypto is reached it is marked "(visited)" rather than expanded,
-	// so a shared dependency is not re-rendered (and any cycle would terminate).
+	// second time crypto is reached it is tagged "(repeat)" rather than expanded,
+	// so a shared dependency is not re-rendered.
 	g := buildGraph(
 		[]string{"api", "auth", "http", "crypto"},
 		map[string][]string{
@@ -255,13 +255,13 @@ func TestWriteTree_VisitedGuard(t *testing.T) {
 	var b strings.Builder
 	require.NoError(t, WriteTree(&b, g))
 	// Whole-output match (not substring Contains): the diamond renders deterministically,
-	// so pin the exact tree: crypto expands under auth (first visit) and is marked
-	// "(visited)" under http (second visit) rather than re-expanded.
+	// so pin the exact tree: crypto expands under auth (first visit) and is tagged
+	// "(repeat)" under http (second visit) rather than re-expanded.
 	want := "api\n" +
 		"├── auth\n" +
-		"│   └── crypto\n" +
-		"└── http\n" +
-		"    └── crypto (visited)\n"
+		"│   ╰── crypto\n" +
+		"╰── http\n" +
+		"    ╰── crypto (repeat)\n"
 	require.Equal(t, want, b.String())
 }
 
@@ -296,7 +296,7 @@ func TestWriteTree_WithSpellResolvesSpellRoots(t *testing.T) {
 	var b strings.Builder
 	require.NoError(t, WriteTree(&b, g, WithSpell("go")))
 	want := "lib\n" +
-		"└── leaf\n"
+		"╰── leaf\n"
 	require.Equal(t, want, b.String())
 }
 
@@ -312,8 +312,8 @@ func TestWriteTree_WithSpellSingleForest(t *testing.T) {
 	var b strings.Builder
 	require.NoError(t, WriteTree(&b, g, WithSpell("go")))
 	want := "top\n" +
-		"└── mid\n" +
-		"    └── bot\n"
+		"╰── mid\n" +
+		"    ╰── bot\n"
 	require.Equal(t, want, b.String())
 }
 
@@ -333,10 +333,14 @@ func TestWriteTree_WithSpellFallsBackToAllWhenNoRoot(t *testing.T) {
 	require.NoError(t, WriteTree(&b, g, WithSpell("go")))
 	got := b.String()
 	// Both a and b are emitted as roots (sorted), each expanding once before the
-	// visited guard trims the cycle.
-	assert.Contains(t, got, "a\n", "expected node a")
-	assert.Contains(t, got, "b\n", "expected node b")
-	assert.Contains(t, got, "(visited)", "cycle should terminate via visited marker")
+	// walk meets its root again and tags it "(cycle)".
+	want := "a\n" +
+		"╰── b\n" +
+		"    ╰── a (cycle)\n" +
+		"b\n" +
+		"╰── a\n" +
+		"    ╰── b (cycle)\n"
+	assert.Equal(t, want, got)
 }
 
 func TestWriteTree_SkipsMissingProjectRoots(t *testing.T) {
