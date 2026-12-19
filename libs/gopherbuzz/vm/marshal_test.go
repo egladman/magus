@@ -2,7 +2,10 @@ package vm_test //nolint:testpairing // in-package would close a cycle: gopherbu
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
@@ -289,4 +292,74 @@ func FuzzUnmarshalChunk(f *testing.F) {
 		require.NoError(t, merr2, "second Marshal failed")
 		assert.Equal(t, out, out2, "Marshal(Unmarshal(Marshal(x))) is not byte-stable")
 	})
+}
+
+// FuzzUnmarshalThenRun runs each decoded chunk interpreted, then jitted. depths()
+// alone validates a chunk for the JIT. The env holds no stdlib, so no host effect.
+func FuzzUnmarshalThenRun(f *testing.F) {
+	valid := validChunkBytes(&testing.T{})
+	f.Add(valid)
+	for n := range len(valid) {
+		f.Add(valid[:n])
+	}
+	for _, c := range marshalFixtures {
+		prog, err := buzz.ParseEmbedded(c.src)
+		if err != nil {
+			f.Fatalf("%s: parse: %v", c.name, err)
+		}
+		chunk, err := buzz.CompileWith(prog, buzz.CompileOptions{})
+		if err != nil {
+			f.Fatalf("%s: compile: %v", c.name, err)
+		}
+		data, err := chunk.Marshal()
+		if err != nil {
+			f.Fatalf("%s: marshal: %v", c.name, err)
+		}
+		f.Add(data)
+	}
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		chunk, err := vm.UnmarshalChunk(data)
+		if err != nil {
+			t.Skip()
+		}
+		// A mutated chunk readily loops forever; both engines poll ctx on a back edge.
+		run := func(jit bool) (string, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			vm.SetJIT(jit)
+			defer vm.SetJIT(false)
+			v, err := vm.NewVM(ctx).Run(chunk, vm.NewEnv())
+			if err != nil {
+				return "", err
+			}
+			return v.String(), nil
+		}
+		want, wantErr := run(false)
+		vm.ResetJITStats()
+		got, gotErr := run(true)
+		if errors.Is(wantErr, context.DeadlineExceeded) || errors.Is(gotErr, context.DeadlineExceeded) {
+			t.Skip()
+		}
+		// Both engines recover a codegen panic or a bad exit silently, so only these
+		// counters see one.
+		require.Zero(t, vm.JITCompileFailCount(), "JIT codegen panicked")
+		require.Zero(t, vm.JITBadExitCount(), "JIT produced an unresumable exit")
+		if wantErr != nil {
+			require.Errorf(t, gotErr, "interpreted run failed with %v; the JIT run returned %s", wantErr, got)
+			require.Equalf(t, runErrorKind(wantErr), runErrorKind(gotErr), "interpreted %v; JIT %v", wantErr, gotErr)
+			return
+		}
+		require.NoError(t, gotErr, "the interpreted run returned %s", want)
+		require.Equal(t, want, got)
+	})
+}
+
+// runErrorKind sorts a run's error into a recovered panic or a Buzz error. The
+// engines may word an error differently; a run whose kind differs is a finding.
+func runErrorKind(err error) string {
+	if strings.HasPrefix(err.Error(), "buzz: internal error") {
+		return "internal"
+	}
+	return "buzz"
 }

@@ -370,18 +370,24 @@ export fun buzzgen_bench_generate(ctx: magus\Context, args: [str]) > void !> any
     fs\writeFile(refusals, content: lines.join("\n"));
 }
 
-// Fuzzes the lexer for 30s; `magus run fuzz libs/gopherbuzz -- --fuzztime 2m` overrides it.
+// Runs one fuzzer for 30s: `--fuzzer` names FuzzTokenize (the default), FuzzUnmarshalChunk
+// or FuzzUnmarshalThenRun, and `magus run fuzz libs/gopherbuzz -- --fuzztime 2m` overrides the time.
 // go refuses -fuzz across packages, so go-test's ./... cannot run this.
 export fun fuzz(ctx: magus\Context, args: [str]) > void !> any {
-    final parsed = flags\parse(args, switches: [<str>], valued: ["--fuzztime"]);
+    final parsed = flags\parse(args, switches: [<str>], valued: ["--fuzzer", "--fuzztime"]);
     if (parsed.unknown.len() > 0 or parsed.positionals.len() > 0) {
-        throw "fuzz: unexpected arguments {args.join(" ")}; the only flag is --fuzztime <duration>";
+        throw "fuzz: unexpected arguments {args.join(" ")}; the flags are --fuzzer <name> and --fuzztime <duration>";
     }
-    // A crasher lands as a new file here.
-    ctx.writesFiles(["token/testdata/fuzz/**"]);
-    go["go-fuzz"](ctx, {"args": ["-fuzz", "FuzzTokenize", "-fuzztime", parsed.values["--fuzztime"] ?? "30s", "./token"]});
+    final fuzzer = parsed.values["--fuzzer"] ?? "FuzzTokenize";
+    final packages = {"FuzzTokenize": "token", "FuzzUnmarshalChunk": "vm", "FuzzUnmarshalThenRun": "vm"};
+    final dir = packages[fuzzer];
+    if (dir == null) {
+        throw "fuzz: unknown --fuzzer {fuzzer}; the fuzzers are FuzzTokenize, FuzzUnmarshalChunk and FuzzUnmarshalThenRun";
+    }
+    // A crasher lands as a new file in its package's testdata/fuzz.
+    ctx.writesFiles(["token/testdata/fuzz/**", "vm/testdata/fuzz/**"]);
+    go["go-fuzz"](ctx, {"args": ["-run", "^{fuzzer}$", "-fuzz", "^{fuzzer}$", "-fuzztime", parsed.values["--fuzztime"] ?? "30s", "./{dir!}"]});
 }
-
 // Before the first libs/gopherbuzz/v* tag this is "dev", never the root magus tag.
 fun module_version() > str !> any {
     final prefix = "libs/gopherbuzz/";
