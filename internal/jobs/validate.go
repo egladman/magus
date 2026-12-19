@@ -242,7 +242,7 @@ func derivedCheckPostconditions(ctx context.Context, root string, row job.Job, w
 	written := slices.DeleteFunc(writtenFiles(root, row), func(f string) bool { return slices.Contains(row.Paths.Soft, f) })
 	slices.Sort(written)
 	grade := gradeWith(grader, root, row)
-	absent := absentOf(row)
+	absent := declaredAbsent(row)
 	kept := slices.DeleteFunc(slices.Clone(written), func(f string) bool { return absent.id(f) != "" })
 	lint, notes := lintOverWritten(ctx, root, row, ws, kept, grade)
 	// A project whose written files are all declared absent has nothing to lint, and no
@@ -259,7 +259,7 @@ func derivedCheckPostconditions(ctx context.Context, root string, row job.Job, w
 // by postcondition id.
 type absentDeclarations map[string][]string
 
-func absentOf(row job.Job) absentDeclarations {
+func declaredAbsent(row job.Job) absentDeclarations {
 	out := absentDeclarations{}
 	for _, g := range row.EffectivePostconditions() {
 		if g.Kind == job.PostconditionKindPaths && g.Expect == job.ExpectAbsent {
