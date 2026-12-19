@@ -462,7 +462,7 @@ func (s *CheckoutHookSuite) TestTheDeclaredHookMatchesItsBootstrapLine() {
 func (s *CheckoutHookSuite) TestATestOrCheckRunMatchesNoBootstrapLine() {
 	declareCheckoutHook(s.T(), s.root)
 	for _, mode := range []string{"-t", "-test", "--check"} {
-		cmds, ok := ParseCommandsDialect("./magus buzz "+mode+" "+testCheckoutHook, effectiveDialect(""))
+		cmds, ok := ParseCommandsDialect(fmt.Sprintf("./magus buzz %s %s", mode, testCheckoutHook), effectiveDialect(""))
 		s.Require().True(ok)
 		_, matched := checkoutBootstrapDir(cmds, s.root, checkoutHook(s.root))
 		s.False(matched, mode)
