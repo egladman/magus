@@ -859,7 +859,7 @@ func queryOutputCommand(ctx context.Context, root string, qf *cliflags.QueryFlag
 	ref := pos[1]
 	if !cache.LooksLikeRef(ref) {
 		msg := notARef(ref)
-		if kind, ok := journal.RefKindOf(ref); ok {
+		if kind, ok := journal.ClassifyRef(ref); ok {
 			msg = fmt.Sprintf("%s is %s, not a run; %s reads out refs only. Read it with: %s", ref, kind.Kind, hint.QueryOutput, refReader(kind).With(ref))
 		}
 		slog.ErrorContext(ctx, "", attr.Notice("magus query output"), attr.Error(types.DiagnosticErrorf(types.OutputRefMalformed, "%s", msg)))
@@ -918,7 +918,7 @@ func queryRefCommand(ctx context.Context, root string, qf *cliflags.QueryFlags, 
 		return exit.Usagef("%s: --limit takes a line count, or 0 for all", hint.QueryRef)
 	}
 	ref := pos[1]
-	kind, ok := journal.RefKindOf(ref)
+	kind, ok := journal.ClassifyRef(ref)
 	if !ok {
 		slog.ErrorContext(ctx, "", attr.Notice(hint.QueryRef.String()), attr.Error(types.DiagnosticErrorf(types.OutputRefMalformed, "%s", notARef(ref))))
 		return exit.Reported(exit.Usage)
@@ -1226,7 +1226,7 @@ type trailPayloadRecord struct {
 // kind, at most limit lines of it in text. The ref names its own store, so a miss here is
 // final and the run-output store is not consulted.
 func queryTrailPayload(ctx context.Context, root, ref string, out output.Options, limit int) error {
-	kind, ok := journal.RefKindOf(ref)
+	kind, ok := journal.ClassifyRef(ref)
 	if !ok || !kind.Payload {
 		return exit.Usagef("%s", notARef(ref))
 	}
