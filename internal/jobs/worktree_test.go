@@ -1303,6 +1303,49 @@ func (s *ForkAgainSuite) TestDiscardKeepsABranchThatMovedPastTheBase() {
 	s.NotEmpty(s.branches())
 }
 
+// GoneCheckoutSuite pins a fork of a row whose made checkout was deleted outside magus.
+type GoneCheckoutSuite struct {
+	suite.Suite
+	store *Store
+	repo  *testkit.Repo
+	row   job.Job
+	mine  string
+}
+
+func TestGoneCheckoutSuite(t *testing.T) {
+	t.Parallel()
+	suite.Run(t, new(GoneCheckoutSuite))
+}
+
+func (s *GoneCheckoutSuite) SetupTest() {
+	s.store, _, s.repo = worktreeStore(s.T())
+	s.row = forkInto(s.T(), s.store, "w1", "")
+	s.repo.Git("-C", s.row.Worktree.Root, "commit", "-q", "--allow-empty", "-m", "the job's own work")
+	s.mine = s.repo.Git("rev-parse", "w1")
+	s.Require().NoError(os.RemoveAll(s.row.Worktree.Root))
+}
+
+func (s *GoneCheckoutSuite) refork(dir string) job.Worktree {
+	wt, made, err := s.store.ForkWorktree(s.T().Context(), "w1", dir, "", "")
+	s.Require().NoError(err)
+	s.True(made)
+	s.Equal(dir, wt.Root)
+	s.Equal(s.mine, s.repo.Git("-C", dir, "rev-parse", "HEAD"), "the branch keeps the commit the removed checkout made")
+	s.Equal("w1", s.repo.Git("-C", dir, "symbolic-ref", "--short", "HEAD"))
+	s.Equal(s.mine, s.repo.Git("rev-parse", "w1"))
+	return wt
+}
+
+func (s *GoneCheckoutSuite) TestTheOldPathForksAgainOnItsBranch() {
+	s.refork(s.row.Worktree.Root)
+	s.NotContains(s.repo.Git("worktree", "list", "--porcelain"), "prunable")
+}
+
+func (s *GoneCheckoutSuite) TestANewPathForksAgainAndTheOldOneIsNoLongerRegistered() {
+	s.refork(filepath.Join(s.T().TempDir(), "w1"))
+	s.NotContains(s.repo.Git("worktree", "list"), s.row.Worktree.Root)
+}
+
 // BinaryPinSuite pins what PinBinary records and what PinRefusal accepts.
 type BinaryPinSuite struct {
 	suite.Suite
