@@ -65,8 +65,17 @@ func (s *ExpandSuite) TestRemovalOfAFileIsOneRemove() {
 	s.Equal(Expansion{Removes: []string{"a.go"}}, s.expand(map[string]string{"a.go": "x"}, remove("./a.go")))
 }
 
-func (s *ExpandSuite) TestRemovalOfAnAbsentFileIsAlreadyHeld() {
-	s.Equal(Expansion{Already: []types.SpliceChange{remove("gone.go")}}, s.expand(nil, remove("gone.go")))
+func (s *ExpandSuite) TestRemovalOfAnAbsentFileIsRefusedWithItsCode() {
+	s.Equal(Expansion{Refused: []types.Refusal{{Path: "gone.go", Code: string(types.EditPathMissing),
+		Reason: "no such file or directory; pass allow_missing: true if an absent path is the goal"}}},
+		s.expand(nil, remove("gone.go")))
+}
+
+func (s *ExpandSuite) TestRemovalOfAnAbsentFileAllowedMissingIsAlreadyHeld() {
+	gone := remove("gone.go")
+	gone.AllowMissing = true
+
+	s.Equal(Expansion{Already: []types.SpliceChange{gone}}, s.expand(nil, gone))
 }
 
 func (s *ExpandSuite) TestRemovalCarryingMoreThanItsPathIsRefused() {

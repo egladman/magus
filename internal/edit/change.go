@@ -23,13 +23,14 @@ type Creation struct {
 // the changes it refused. Kept are the files a recursive removal
 // leaves in place, each with why.
 type Expansion struct {
-	Sites   []Site
-	Creates []Creation
-	Removes []string
-	Moves   []types.Move
-	Kept    []types.Refusal
-	Already []types.SpliceChange
-	Refused []types.Refusal
+	Sites       []Site
+	Creates     []Creation
+	Removes     []string
+	RemovesDirs []string
+	Moves       []types.Move
+	Kept        []types.Refusal
+	Already     []types.SpliceChange
+	Refused     []types.Refusal
 }
 
 // CommittedFile reads a workspace-relative path as the committed
@@ -268,11 +269,11 @@ func (x *expander) create(c types.SpliceChange) {
 func (x *expander) remove(c types.SpliceChange) {
 	switch r := x.read(c.Path); r.reason {
 	case noSuchFile:
-		x.already(c)
+		x.removeAbsent(c)
 	case "":
 		x.out.Removes = append(x.out.Removes, c.Path)
 	default:
-		x.refuse(c, r.reason)
+		x.removeOther(c, r.reason)
 	}
 }
 
