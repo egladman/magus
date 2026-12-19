@@ -88,8 +88,93 @@ func (s *callbackDepthSuite) run(src string) (string, error) {
 
 func (s *callbackDepthSuite) TestMapCallbackRecursionOverflowsAsAnError() {
 	_, err := s.run(`fun f(n: int) > int { final r = [1].map(fun (i: int, x: int) > int => f(n + 1)); return r[0]; }`)
-	s.Require().Error(err)
-	s.Contains(err.Error(), "call stack overflow")
+	s.Require().ErrorIs(err, vm.ErrStackOverflow)
+}
+
+// caught runs src, which declares f, in a session whose host\call calls its
+// argument through CallValue, and returns what a catch around f(0) bound.
+func (s *callbackDepthSuite) caught(src string) string {
+	ctx := context.Background()
+	sess := buzz.NewSession(ctx)
+	defer sess.Close()
+	host := vm.NewMap()
+	host.MapSet("call", vm.DirectValue("host.call", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
+		return sess.CallValue(ctx, args[0], nil)
+	}))
+	sess.SetNativeModule("host", host)
+	s.Require().NoError(sess.Exec(ctx, `import "host";
+`+src+`
+fun probe() > str {
+    try {
+        _ = f(0);
+    } catch (e: any) {
+        return "{e}";
+    }
+    return "not caught";
+}
+final got = probe();`))
+	return sess.GetGlobal("got").String()
+}
+
+func (s *callbackDepthSuite) TestDirectRecursionIsCaught() {
+	got := s.caught(`fun f(n: int) > int { return f(n + 1); }`)
+	s.Equal(vm.ErrStackOverflow.Error(), got)
+}
+
+func (s *callbackDepthSuite) TestUncaughtDirectRecursionReturnsTheSentinel() {
+	_, err := s.run(`fun f(n: int) > int { return f(n + 1); }`)
+	s.Require().ErrorIs(err, vm.ErrStackOverflow)
+}
+
+func (s *callbackDepthSuite) TestMapCallbackRecursionIsCaughtWithTheSameError() {
+	got := s.caught(`fun f(n: int) > int { final r = [1].map(fun (i: int, x: int) > int => f(n + 1)); return r[0]; }`)
+	s.Equal(vm.ErrStackOverflow.Error(), got)
+}
+
+func (s *callbackDepthSuite) TestCallValueRecursionIsCaught() {
+	got := s.caught(`fun f(n: int) > any { return host\call(fun () > any => f(n + 1)); }`)
+	s.Equal(vm.ErrStackOverflow.Error(), got)
+}
+
+func (s *callbackDepthSuite) TestResolvedFiberRecursionIsCaught() {
+	got := s.caught(`fun g(n: int) > int *> int { return resolve &g(n + 1); }
+fun f(n: int) > int { return resolve &g(n); }`)
+	s.Equal(vm.ErrStackOverflow.Error(), got)
+}
+
+func (s *callbackDepthSuite) TestIteratedFiberRecursionIsCaught() {
+	got := s.caught(`fun g(n: int) > void *> int { foreach (x in &g(n + 1)) { _ = yield x; } }
+fun f(n: int) > int {
+    foreach (x in &g(n)) { return x; }
+    return 0;
+}`)
+	s.Equal(vm.ErrStackOverflow.Error(), got)
+}
+
+// Each catch recurses again from where it unwound to, so the run ends at the
+// cap whichever path the recursion takes.
+func (s *callbackDepthSuite) TestACatchThatRecursesAgainStaysBounded() {
+	got := s.caught(`fun down(n: int) > int { return down(n + 1); }
+fun f(n: int) > int {
+    try {
+        return down(n);
+    } catch (e: any) {
+        return f(n + 1);
+    }
+}`)
+	s.Equal(vm.ErrStackOverflow.Error(), got)
+}
+
+func (s *callbackDepthSuite) TestACatchThatRecursesAgainThroughCallValueStaysBounded() {
+	got := s.caught(`fun down(n: int) > any { return host\call(fun () > any => down(n + 1)); }
+fun f(n: int) > any {
+    try {
+        return host\call(fun () > any => down(n));
+    } catch (e: any) {
+        return host\call(fun () > any => f(n + 1));
+    }
+}`)
+	s.Equal(vm.ErrStackOverflow.Error(), got)
 }
 
 func (s *callbackDepthSuite) TestModerateCallbackRecursionStillSucceeds() {
