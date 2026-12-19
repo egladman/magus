@@ -1463,6 +1463,7 @@ func (c *callback) call(args ...Value) (Value, error) {
 	case tagFun:
 		if c.vm == nil {
 			c.vm = NewVM(c.ctx)
+			c.vm.depth = c.caller.depth + len(c.caller.frames)
 		}
 		if err := c.vm.pushFrame(c.caller.asFun(c.callee), args); err != nil {
 			return Null, err

@@ -8,6 +8,7 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 func TestMarshalRoundTrip(t *testing.T) {
@@ -63,6 +64,39 @@ var marshalFixtures = []struct {
 }
 
 // compileChunk compiles src to a chunk, failing the test on any error.
+type callbackDepthSuite struct {
+	suite.Suite
+}
+
+func TestCallbackDepthSuite(t *testing.T) {
+	suite.Run(t, new(callbackDepthSuite))
+}
+
+// run executes src and returns its rendering and error, with the stdlib registered.
+func (s *callbackDepthSuite) run(src string) (string, error) {
+	env := vm.NewEnv()
+	vm.RegisterStdlib(env)
+	v, err := vm.NewVM(context.Background()).Run(compileChunk(s.T(), src), env)
+	if err != nil {
+		return "", err
+	}
+	return v.String(), nil
+}
+
+func (s *callbackDepthSuite) TestMapCallbackRecursionOverflowsAsAnError() {
+	_, err := s.run(`fun f(n: int) > int { final r = [1].map(fun (i: int, x: int) > int => f(n + 1)); return r[0]; }
+		return f(0);`)
+	s.Require().Error(err)
+	s.Contains(err.Error(), "call stack overflow")
+}
+
+func (s *callbackDepthSuite) TestModerateCallbackRecursionStillSucceeds() {
+	got, err := s.run(`fun f(n: int) > int { if (n >= 400) { return n; } final r = [1].map(fun (i: int, x: int) > int => f(n + 1)); return r[0]; }
+		return f(0);`)
+	s.Require().NoError(err)
+	s.Equal("400", got)
+}
+
 func compileChunk(t *testing.T, src string) *vm.Chunk {
 	t.Helper()
 	prog, err := buzz.ParseEmbedded(src)

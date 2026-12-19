@@ -14,7 +14,57 @@ import (
 	"github.com/egladman/magus/types/check"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
+
+type hostConversionBoundsSuite struct {
+	suite.Suite
+}
+
+func TestHostConversionBoundsSuite(t *testing.T) {
+	suite.Run(t, new(hostConversionBoundsSuite))
+}
+
+func (s *hostConversionBoundsSuite) TestSelfContainingListIsRefused() {
+	list := vm.ListValue(make([]vm.Value, 1))
+	list.ListItems()[0] = list
+	_, err := ValueToAny(list)
+	s.Require().Error(err)
+	s.Contains(err.Error(), "cycle")
+}
+
+func (s *hostConversionBoundsSuite) TestSelfContainingMapIsRefused() {
+	m := vm.NewMap()
+	m.MapSet("self", m)
+	_, err := ValueToAny(m)
+	s.Require().Error(err)
+	s.Contains(err.Error(), "cycle")
+}
+
+func (s *hostConversionBoundsSuite) TestDeepNestIsRefused() {
+	v := vm.ListValue([]vm.Value{vm.IntValue(1)})
+	for i := 0; i < 100000; i++ {
+		v = vm.ListValue([]vm.Value{v})
+	}
+	_, err := ValueToAny(v)
+	s.Require().Error(err)
+	s.Contains(err.Error(), "deep")
+}
+
+func (s *hostConversionBoundsSuite) TestSharedChildIsNotACycle() {
+	child := vm.ListValue([]vm.Value{vm.IntValue(1)})
+	got, err := ValueToAny(vm.ListValue([]vm.Value{child, child}))
+	s.Require().NoError(err)
+	s.Equal([]any{[]any{int64(1)}, []any{int64(1)}}, got)
+}
+
+func (s *hostConversionBoundsSuite) TestOrdinaryNestedValueConverts() {
+	m := vm.NewMap()
+	m.MapSet("xs", vm.ListValue([]vm.Value{vm.IntValue(1), vm.StringValue("a")}))
+	got, err := ValueToAny(m)
+	s.Require().NoError(err)
+	s.Equal(map[string]any{"xs": []any{int64(1), "a"}}, got)
+}
 
 func TestOptStrValCrossesNilAsNull(t *testing.T) {
 	assert.True(t, OptStringVal(nil).IsNull())
@@ -25,12 +75,14 @@ func TestOptStrValCrossesNilAsNull(t *testing.T) {
 }
 
 func TestResultValueHoldsTheValueAndNoError(t *testing.T) {
-	got := ValueToAny(ResultValue(vm.StringValue("abc")))
+	got, err := ValueToAny(ResultValue(vm.StringValue("abc")))
+	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"value": "abc", "error": nil}, got)
 }
 
 func TestResultErrorCarriesABareErrorsMessage(t *testing.T) {
-	got := ValueToAny(ResultError(errors.New("no such ref")))
+	got, err := ValueToAny(ResultError(errors.New("no such ref")))
+	require.NoError(t, err)
 	assert.Equal(t, map[string]any{
 		"value": nil,
 		"error": map[string]any{"code": "", "message": "no such ref", "url": "", "hint": ""},
@@ -46,7 +98,8 @@ func (codedError) BuzzError() map[string]string {
 }
 
 func TestResultErrorKeepsAStructuredErrorsFields(t *testing.T) {
-	got := ValueToAny(ResultError(fmt.Errorf("fetching: %w", codedError{})))
+	got, err := ValueToAny(ResultError(fmt.Errorf("fetching: %w", codedError{})))
+	require.NoError(t, err)
 	assert.Equal(t, map[string]any{
 		"value": nil,
 		"error": map[string]any{"code": "MGS0001", "message": "fetching: refused", "url": "", "hint": "try again"},
