@@ -22,6 +22,14 @@ var Module = std.Module{
 	Doc:  "Bindings for the Go package github.com/egladman/magus/libs/termkit/layout, generated from its exported API. A value with state is an int handle. Record methods belong to typed objects. Writers are standard error and readers standard input.",
 	Methods: []std.Method{
 		{
+			Name:    "diff",
+			Doc:     "Diff builds both trees with [PathNodes] and marks what changed.",
+			Args:    []std.Arg{{Name: "before"}, {Name: "after"}},
+			Returns: []std.Ret{{Object: "Sides"}},
+			Raises:  true,
+			Impl:    ImplDiff,
+		},
+		{
 			Name:    "cols",
 			Doc:     "Cols is the display width of s in terminal columns.",
 			Args:    []std.Arg{{Name: "s"}},
@@ -58,11 +66,26 @@ var Module = std.Module{
 			Impl:    ImplColumns,
 		},
 		{
+			Name:    "guides_for",
+			Doc:     "GuidesFor returns the glyphs [Tree] draws.",
+			Args:    []std.Arg{{Name: "ascii"}},
+			Returns: []std.Ret{{Object: "Guides"}},
+			Impl:    ImplGuidesFor,
+		},
+		{
 			Name:    "tree",
-			Doc:     "Tree returns the branch drawn before item i of n siblings: a tee for every item but the last, which closes the branch.",
-			Args:    []std.Arg{{Name: "i"}, {Name: "n"}, {Name: "ascii"}},
+			Doc:     "Tree draws branches, one line each, in the order given.",
+			Args:    []std.Arg{{Name: "branches"}, {Name: "ascii"}, {Name: "guide"}},
 			Returns: []std.Ret{{}},
+			Raises:  true,
 			Impl:    ImplTree,
+		},
+		{
+			Name:    "path_nodes",
+			Doc:     "PathNodes builds the branches of a tree of slash-separated paths, children sorted by name.",
+			Args:    []std.Arg{{Name: "paths"}},
+			Returns: []std.Ret{{}},
+			Impl:    ImplPathNodes,
 		},
 		{
 			Name:    "hints",
@@ -84,7 +107,174 @@ var Module = std.Module{
 			Returns: []std.Ret{{}},
 			Impl:    ImplSeparator,
 		},
+		{
+			Name:    "change_none",
+			Doc:     "The value of ChangeNone.",
+			Returns: []std.Ret{{}},
+			Impl:    ImplChangeNone,
+		},
+		{
+			Name:    "change_added",
+			Doc:     "The value of ChangeAdded.",
+			Returns: []std.Ret{{}},
+			Impl:    ImplChangeAdded,
+		},
+		{
+			Name:    "change_removed",
+			Doc:     "The value of ChangeRemoved.",
+			Returns: []std.Ret{{}},
+			Impl:    ImplChangeRemoved,
+		},
+		{
+			Name:    "change_moved",
+			Doc:     "The value of ChangeMoved.",
+			Returns: []std.Ret{{}},
+			Impl:    ImplChangeMoved,
+		},
+		{
+			Name:    "tag_none",
+			Doc:     "The value of TagNone.",
+			Returns: []std.Ret{{}},
+			Impl:    ImplTagNone,
+		},
+		{
+			Name:    "tag_cycle",
+			Doc:     "The value of TagCycle.",
+			Returns: []std.Ret{{}},
+			Impl:    ImplTagCycle,
+		},
+		{
+			Name:    "tag_repeat",
+			Doc:     "The value of TagRepeat.",
+			Returns: []std.Ret{{}},
+			Impl:    ImplTagRepeat,
+		},
 	},
+}
+
+// EncodeBranch is a Branch as a Buzz map.
+func EncodeBranch(v lib.Branch) map[string]any {
+	return map[string]any{
+		"depth":  v.Depth,
+		"label":  convert.EncodeList(v.Label, func(x libtermkit.Span) any { return gentermkit.EncodeSpan(x) }),
+		"change": string(v.Change),
+		"tag":    string(v.Tag),
+		"note":   v.Note,
+	}
+}
+
+// DecodeBranch reads a Branch from a Buzz map. Unknown keys are refused.
+// A missing key reads as the zero value.
+func DecodeBranch(v any) (lib.Branch, error) {
+	var out lib.Branch
+	m, err := convert.Map(v)
+	if err != nil {
+		return out, err
+	}
+	var unknown []string
+	for key := range m {
+		if !slices.Contains([]string{"depth", "label", "change", "tag", "note"}, key) {
+			unknown = append(unknown, key)
+		}
+	}
+	if len(unknown) > 0 {
+		slices.Sort(unknown)
+		return out, fmt.Errorf("unknown field %q", unknown[0])
+	}
+	if out.Depth, err = convert.Int(m["depth"]); err != nil {
+		return out, fmt.Errorf("depth: %w", err)
+	}
+	if out.Label, err = convert.DecodeSlice(m["label"], func(x any) (libtermkit.Span, error) { return gentermkit.DecodeSpan(x) }); err != nil {
+		return out, fmt.Errorf("label: %w", err)
+	}
+	if out.Change, err = convert.StringAs[lib.Change](m["change"]); err != nil {
+		return out, fmt.Errorf("change: %w", err)
+	}
+	if out.Tag, err = convert.StringAs[lib.Tag](m["tag"]); err != nil {
+		return out, fmt.Errorf("tag: %w", err)
+	}
+	if out.Note, err = convert.String(m["note"]); err != nil {
+		return out, fmt.Errorf("note: %w", err)
+	}
+	return out, nil
+}
+
+// EncodeEntry is a Entry as a Buzz map.
+func EncodeEntry(v lib.Entry) map[string]any {
+	return map[string]any{
+		"path": v.Path,
+		"key":  v.Key,
+	}
+}
+
+// DecodeEntry reads a Entry from a Buzz map. Unknown keys are refused.
+// A missing key reads as the zero value.
+func DecodeEntry(v any) (lib.Entry, error) {
+	var out lib.Entry
+	m, err := convert.Map(v)
+	if err != nil {
+		return out, err
+	}
+	var unknown []string
+	for key := range m {
+		if !slices.Contains([]string{"path", "key"}, key) {
+			unknown = append(unknown, key)
+		}
+	}
+	if len(unknown) > 0 {
+		slices.Sort(unknown)
+		return out, fmt.Errorf("unknown field %q", unknown[0])
+	}
+	if out.Path, err = convert.String(m["path"]); err != nil {
+		return out, fmt.Errorf("path: %w", err)
+	}
+	if out.Key, err = convert.String(m["key"]); err != nil {
+		return out, fmt.Errorf("key: %w", err)
+	}
+	return out, nil
+}
+
+// EncodeGuides is a Guides as a Buzz map.
+func EncodeGuides(v lib.Guides) map[string]any {
+	return map[string]any{
+		"fork":     v.Fork,
+		"last":     v.Last,
+		"continue": v.Continue,
+		"space":    v.Space,
+	}
+}
+
+// DecodeGuides reads a Guides from a Buzz map. Unknown keys are refused.
+// A missing key reads as the zero value.
+func DecodeGuides(v any) (lib.Guides, error) {
+	var out lib.Guides
+	m, err := convert.Map(v)
+	if err != nil {
+		return out, err
+	}
+	var unknown []string
+	for key := range m {
+		if !slices.Contains([]string{"fork", "last", "continue", "space"}, key) {
+			unknown = append(unknown, key)
+		}
+	}
+	if len(unknown) > 0 {
+		slices.Sort(unknown)
+		return out, fmt.Errorf("unknown field %q", unknown[0])
+	}
+	if out.Fork, err = convert.String(m["fork"]); err != nil {
+		return out, fmt.Errorf("fork: %w", err)
+	}
+	if out.Last, err = convert.String(m["last"]); err != nil {
+		return out, fmt.Errorf("last: %w", err)
+	}
+	if out.Continue, err = convert.String(m["continue"]); err != nil {
+		return out, fmt.Errorf("continue: %w", err)
+	}
+	if out.Space, err = convert.String(m["space"]); err != nil {
+		return out, fmt.Errorf("space: %w", err)
+	}
+	return out, nil
 }
 
 // EncodeHint is a Hint as a Buzz map.
@@ -161,6 +351,55 @@ func DecodeRow(v any) (lib.Row, error) {
 	return out, nil
 }
 
+// EncodeSides is a Sides as a Buzz map.
+func EncodeSides(v lib.Sides) map[string]any {
+	return map[string]any{
+		"before": convert.EncodeList(v.Before, func(x lib.Branch) any { return EncodeBranch(x) }),
+		"after":  convert.EncodeList(v.After, func(x lib.Branch) any { return EncodeBranch(x) }),
+	}
+}
+
+// DecodeSides reads a Sides from a Buzz map. Unknown keys are refused.
+// A missing key reads as the zero value.
+func DecodeSides(v any) (lib.Sides, error) {
+	var out lib.Sides
+	m, err := convert.Map(v)
+	if err != nil {
+		return out, err
+	}
+	var unknown []string
+	for key := range m {
+		if !slices.Contains([]string{"before", "after"}, key) {
+			unknown = append(unknown, key)
+		}
+	}
+	if len(unknown) > 0 {
+		slices.Sort(unknown)
+		return out, fmt.Errorf("unknown field %q", unknown[0])
+	}
+	if out.Before, err = convert.DecodeSlice(m["before"], func(x any) (lib.Branch, error) { return DecodeBranch(x) }); err != nil {
+		return out, fmt.Errorf("before: %w", err)
+	}
+	if out.After, err = convert.DecodeSlice(m["after"], func(x any) (lib.Branch, error) { return DecodeBranch(x) }); err != nil {
+		return out, fmt.Errorf("after: %w", err)
+	}
+	return out, nil
+}
+
+// ImplDiff binds github.com/egladman/magus/libs/termkit/layout.Diff.
+func ImplDiff(ctx context.Context, aBefore any, aAfter any) (lib.Sides, error) {
+	vBefore, err := convert.DecodeSlice(aBefore, func(x any) (lib.Entry, error) { return DecodeEntry(x) })
+	if err != nil {
+		return lib.Sides{}, fmt.Errorf("before: %w", err)
+	}
+	vAfter, err := convert.DecodeSlice(aAfter, func(x any) (lib.Entry, error) { return DecodeEntry(x) })
+	if err != nil {
+		return lib.Sides{}, fmt.Errorf("after: %w", err)
+	}
+	r0 := lib.Diff(vBefore, vAfter)
+	return r0, nil
+}
+
 // ImplCols binds github.com/egladman/magus/libs/termkit/layout.Cols.
 func ImplCols(ctx context.Context, aS string) (int, error) {
 	r0 := lib.Cols(aS)
@@ -195,10 +434,26 @@ func ImplColumns(ctx context.Context, aRows any, aWidth int, aMeta libtermkit.SG
 	return convert.EncodeList(r0, func(x libtermkit.Line) any { return gentermkit.EncodeLine(x) }), nil
 }
 
-// ImplTree binds github.com/egladman/magus/libs/termkit/layout.Tree.
-func ImplTree(ctx context.Context, aI int, aN int, aAscii bool) (string, error) {
-	r0 := lib.Tree(aI, aN, aAscii)
+// ImplGuidesFor binds github.com/egladman/magus/libs/termkit/layout.GuidesFor.
+func ImplGuidesFor(ctx context.Context, aAscii bool) (lib.Guides, error) {
+	r0 := lib.GuidesFor(aAscii)
 	return r0, nil
+}
+
+// ImplTree binds github.com/egladman/magus/libs/termkit/layout.Tree.
+func ImplTree(ctx context.Context, aBranches any, aAscii bool, aGuide libtermkit.SGR) (any, error) {
+	vBranches, err := convert.DecodeSlice(aBranches, func(x any) (lib.Branch, error) { return DecodeBranch(x) })
+	if err != nil {
+		return nil, fmt.Errorf("branches: %w", err)
+	}
+	r0 := lib.Tree(vBranches, aAscii, aGuide)
+	return convert.EncodeList(r0, func(x libtermkit.Line) any { return gentermkit.EncodeLine(x) }), nil
+}
+
+// ImplPathNodes binds github.com/egladman/magus/libs/termkit/layout.PathNodes.
+func ImplPathNodes(ctx context.Context, aPaths []string) (any, error) {
+	r0 := lib.PathNodes(aPaths)
+	return convert.EncodeList(r0, func(x lib.Branch) any { return EncodeBranch(x) }), nil
 }
 
 // ImplHints binds github.com/egladman/magus/libs/termkit/layout.Hints.
@@ -216,3 +471,24 @@ func ImplMaxLabel(ctx context.Context) (int, error) { return lib.MaxLabel, nil }
 
 // ImplSeparator reads github.com/egladman/magus/libs/termkit/layout.Separator.
 func ImplSeparator(ctx context.Context) (string, error) { return lib.Separator, nil }
+
+// ImplChangeNone reads github.com/egladman/magus/libs/termkit/layout.ChangeNone.
+func ImplChangeNone(ctx context.Context) (string, error) { return string(lib.ChangeNone), nil }
+
+// ImplChangeAdded reads github.com/egladman/magus/libs/termkit/layout.ChangeAdded.
+func ImplChangeAdded(ctx context.Context) (string, error) { return string(lib.ChangeAdded), nil }
+
+// ImplChangeRemoved reads github.com/egladman/magus/libs/termkit/layout.ChangeRemoved.
+func ImplChangeRemoved(ctx context.Context) (string, error) { return string(lib.ChangeRemoved), nil }
+
+// ImplChangeMoved reads github.com/egladman/magus/libs/termkit/layout.ChangeMoved.
+func ImplChangeMoved(ctx context.Context) (string, error) { return string(lib.ChangeMoved), nil }
+
+// ImplTagNone reads github.com/egladman/magus/libs/termkit/layout.TagNone.
+func ImplTagNone(ctx context.Context) (string, error) { return string(lib.TagNone), nil }
+
+// ImplTagCycle reads github.com/egladman/magus/libs/termkit/layout.TagCycle.
+func ImplTagCycle(ctx context.Context) (string, error) { return string(lib.TagCycle), nil }
+
+// ImplTagRepeat reads github.com/egladman/magus/libs/termkit/layout.TagRepeat.
+func ImplTagRepeat(ctx context.Context) (string, error) { return string(lib.TagRepeat), nil }
