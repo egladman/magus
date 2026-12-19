@@ -6,6 +6,22 @@
 # bundles types where they are reached.
 version: v1alpha1
 packages:
+  github.com/egladman/magus/libs/termkit:
+    config: {module: ""}
+    types:
+      SGR:
+        config:
+          open: terminal control sequences can be composed at run time
+  github.com/egladman/magus/libs/termkit/layout:
+    config: {module: layout}
+  github.com/egladman/magus/libs/termkit/pick:
+    config: {module: pick}
+  github.com/egladman/magus/libs/termkit/progress:
+    config: {module: progress, zeroCase: ""}
+  github.com/egladman/magus/libs/termkit/recorder:
+    config: {module: ""}
+  github.com/egladman/magus/libs/termkit/screen:
+    config: {module: ""}
   github.com/egladman/magus/types/check:
     config: {module: magus/check}
   github.com/egladman/magus/types/feedback:
@@ -16,22 +32,6 @@ packages:
     config: {module: magus/release}
   github.com/egladman/magus/types/vcs:
     config: {module: magus/vcs}
-  github.com/egladman/magus/libs/termkit/layout:
-    config: {module: layout}
-  github.com/egladman/magus/libs/termkit:
-    config: {module: ""}
-    types:
-      SGR:
-        config:
-          open: terminal control sequences can be composed at run time
-  github.com/egladman/magus/libs/termkit/pick:
-    config: {module: pick}
-  github.com/egladman/magus/libs/termkit/progress:
-    config: {module: progress, zeroCase: ""}
-  github.com/egladman/magus/libs/termkit/recorder:
-    config: {module: ""}
-  github.com/egladman/magus/libs/termkit/screen:
-    config: {module: ""}
   github.com/egladman/magus/types/daemon:
     config: {module: ""}
   github.com/egladman/magus/types/diff:
