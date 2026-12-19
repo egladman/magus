@@ -74,8 +74,8 @@ and the instruction loop gains no barrier.
 
 | behavior                                                                                                                                                                                          | enforcement                                                                                        | State       |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------- |
-| A stress switch collects at every tick. It runs over the whole suite under `-race`, where a freed slot is never reused and a read of one panics.                                                  | a third leg of the gopherbuzz `test` target                                                        | proposed    |
-| The same switch runs without `-race`, where a freed slot is reused at once, and the conformance suite's output is compared with `buzz_safe`.                                                      | a fourth leg of the gopherbuzz `test` target                                                       | proposed    |
+| A stress switch collects at every tick. It runs over the whole suite under `-race`, where a freed slot is never reused and a read of one panics.                                                  | a third leg of the gopherbuzz `test` target                                                        | done        |
+| The same switch runs without `-race`, where a freed slot is reused at once, and the conformance suite's output is compared with `buzz_safe`.                                                      | a fourth leg of the gopherbuzz `test` target                                                       | done        |
 | `ReadCollectStats` counts collections, slots swept, collections deferred and time spent marking.                                                                                                  | `libs/gopherbuzz/vm/collector.go`                                                                  | in progress |
 | The `Owner` holds the list of its executing interpreters and the collectables registry.                                                                                                           | `libs/gopherbuzz/vm/owner.go`                                                                      | in progress |
 | One marker covers every root. `Release` uses it first, so `Close` and the collector cannot disagree about what is reachable.                                                                      | `vm`                                                                                               | in progress |
@@ -200,8 +200,8 @@ segment the way it pairs `_integration`, and no longer reads a test's name. Run 
 | `go-test:e2e`, default build, before step 5          | passes except the two long-session string cases       |
 | small objects, 5,000 calls                           | under the floor plus 500; it was 260,000 live objects |
 | stress switch under `-race`, the tests it had failed | pass, after each test host pinned what it keeps       |
-| stress switch under `-race`, whole root package      | not finished: over 16 minutes with no output          |
-| stress switch without `-race`                        | not run                                               |
+| stress switch under `-race`, whole root package      | passes in 557 s, under the 10-minute test timeout     |
+| stress switch without `-race`                        | passes; conformance verdicts match `buzz_safe`        |
 
 The switch is the `buzz_collect_eager` build tag; `libs/gopherbuzz/vm/collector_eager.go` and `collector_other.go` hold its constant. It collects at every instruction
 and every return to the host, for every session whether or not it opted in. Its
@@ -535,9 +535,8 @@ a cost in a long session would reopen it.
 - A function's compiled constants are not in the edge list. A session roots every
   chunk's constants for its whole life, so a session that compiles distinct source
   without end keeps them all. Step 5 decides who owns them.
-- The stress leg under `-race` runs the root package for longer than the 10-minute
-  test timeout. Whether it joins the `test` target, runs on a schedule, or covers a
-  subset is not decided, and neither leg is in the target yet.
+- The stress leg under `-race` runs the root package in about 9 minutes, close to the
+  10-minute test timeout. A package that grows past it fails the `test` target.
 - The two long-session string cases fail behind `e2e` until step 5. Nothing runs `e2e` in
   CI, so they do not merge red, and nothing in CI runs the cases that pass either.
 - The counters are their own `CollectStats` record, not fields of `HeapStats`. Whether
