@@ -336,7 +336,7 @@ var ruleDocGrepReader = types.RuleDoc{
 
 var ruleDocJobRecordRead = types.RuleDoc{
 	Name:    string(denyRuleJobRecordRead),
-	Catches: "a text tool or the host's read tool over a job record that was never forked",
+	Catches: "a text tool or the host's read tool over a job record",
 	Why: "cat, jq, head, tail, grep, sed, awk, less and the like print a record as escaped JSON, the instructions on one line and every write path in full. " +
 		"The refusal names `magus describe job --stdin < <path>`, which prints the record the way a live job reads and lists what a fork would refuse it for, without forking it. " +
 		"A record is known by its content: a .json or .jsonl file whose first value carries an id and an api_version in the safetyscissors.job group. Only the first 64 KiB are read. " +

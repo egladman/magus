@@ -2104,6 +2104,9 @@ func leaseRebind(c hint.Invocation, stdin string, h holder) rebind {
 	// contract and touch no row, and the schema is the same for every row, so refusing them
 	// protects nothing and guarantees results written from memory of another vocabulary by
 	// the people most expected to file good ones.
+	if words := magusSubcommandWords(c.Args); len(words) >= 2 && words[0] == "job" && (words[1] == "fork" || words[1] == "apply") && magusFlag(c.Args, "dry-run") {
+		return rebind{}
+	}
 	if hasFlag(c.Args, 0, "schema") || hasFlag(c.Args, 0, "help") {
 		return rebind{}
 	}
