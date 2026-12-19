@@ -377,7 +377,7 @@ func wholeWins(scopes []TestScope) []TestScope {
 
 // lintOverWritten lints each unlinted project over the written files present at fork: a
 // path never created would fail the tool. Exit adds those created since
-// ([lintOverCreated]). A project with none present keeps all.
+// ([gradedRow]). A project with none present keeps all.
 func lintOverWritten(ctx context.Context, root string, row job.Job, ws Workspace, written []string, grade gradeFunc) (postconditions []types.Postcondition, notes []string) {
 	gates, _ := unrunGates(root, row, ws.Projects, RegeneratedOutside(root, row, ws.Projects, ws.Ignored), grade)
 	var lint []UnrunGate
@@ -418,10 +418,10 @@ func lintOverWritten(ctx context.Context, root string, row job.Job, ws Workspace
 	return postconditions, notes
 }
 
-// lintOverCreated is row with each derived lint postcondition also naming the changed
-// written files under its project that tree now holds. Exit grades against it. The stored
-// args stay, since a changed spec starts a generation.
-func lintOverCreated(tree string, row job.Job, changed []string) job.Job {
+// gradedRow is row with each derived lint also naming the changed written files its
+// project holds. Exit, the wait and the status grade it. The stored args stay: a changed spec
+// starts a generation.
+func gradedRow(tree string, row job.Job, changed []string) job.Job {
 	out := row.Clone()
 	var written []string
 	for i, g := range out.Postconditions {
