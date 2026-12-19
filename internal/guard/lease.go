@@ -736,7 +736,7 @@ func (j rowJudge) heldBy(own []jobs.RegeneratedOutput, projects []*types.Project
 		for _, o := range shared {
 			pattern := strings.Fields(o.Output)[0]
 			// own is read from projects, so a non-empty own means the check ran.
-			if apart, _ := jobs.HeldApart(j.root, other, func() ([]*types.Project, string) { return projects, "" }, pattern); apart {
+			if apart, _ := jobs.HeldApart(j.root, other, func() ([]*types.Project, string) { return projects, "" }, o.Output); apart {
 				continue
 			}
 			if writePathsTouch(other.Paths.Write, pattern) || slices.Contains(theirs, o) {

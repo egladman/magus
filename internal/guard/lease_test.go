@@ -4005,6 +4005,37 @@ const heldByFirst = "magus workspace: `api-generate:rw` regenerates `testdata/ap
 // regenerateBeside runs z/flag's generator while a/first, declared before it, regenerates
 // the same output in the checkout checkout picks, in a repository ignoring ignore.
 func (s *guardSuite) regenerateBeside(checkout func(root string) string, ignore string) string {
+	return s.regenerateBesideIn(regeneratingWorkspace(s.T()), checkout, ignore)
+}
+
+// carvedWorkspace is a root whose api-generate writes gen/*.go from every Go file and
+// leaves the hand-written gen/boundary_*.go alone.
+func carvedWorkspace(t *testing.T) Dependencies {
+	t.Helper()
+	ws := typestest.NewMockWorkspaceRepository(t)
+	ws.EXPECT().TargetGraph(mock.Anything).Return(types.TargetGraphOutput{}, nil).Maybe()
+	ws.EXPECT().ClassifyFiles(mock.Anything, mock.Anything).Return(nil, nil).Maybe()
+	carved := &types.Project{
+		Path: ".", Sources: types.MustParseGlobs("**/*.go"),
+		MagusfileTargets: []string{"test", "api-generate"},
+		TargetOutputs:    map[string][]types.OutputRef{"api-generate": {{Glob: "gen/*.go", Except: []string{"gen/boundary_*.go"}}}},
+	}
+	ws.EXPECT().All().Return([]*types.Project{carved}).Maybe()
+	ws.EXPECT().Get(".").Return(carved).Maybe()
+	ws.EXPECT().Get(mock.Anything).Return(nil).Maybe()
+	return Dependencies{Inspect: func(context.Context, string) (types.WorkspaceRepository, error) { return ws, nil }}
+}
+
+func (s *guardSuite) TestACarvedOutputInAnotherCheckoutIsNotHeld() {
+	elsewhere := s.T().TempDir()
+	s.Empty(s.regenerateBesideIn(carvedWorkspace(s.T()), func(string) string { return elsewhere }, ""),
+		"each branch regenerates its own copy, carve-outs or not")
+	s.Contains(s.regenerateBesideIn(carvedWorkspace(s.T()), func(root string) string { return root }, ""), "held by live lease a/first",
+		"the same checkout stays held")
+}
+
+// regenerateBesideIn is regenerateBeside over the projects deps loads.
+func (s *guardSuite) regenerateBesideIn(deps Dependencies, checkout func(root string) string, ignore string) string {
 	t := s.T()
 	first, row := regeneratingLease("a/first"), regeneratingLease("z/flag")
 	ctx, root := fleetFixture(t)
@@ -4017,7 +4048,7 @@ func (s *guardSuite) regenerateBeside(checkout func(root string) string, ignore 
 	s.Require().NoError(os.WriteFile(filepath.Join(root, ".gitignore"), []byte(ignore), 0o644))
 	out, err := exec.Command("git", "-C", root, "init", "-q").CombinedOutput()
 	s.Require().NoError(err, "%s", out)
-	return denyWorkerCheckOnly(ctx, regeneratingWorkspace(t), row.ID, "./magus run api-generate:rw .").Say
+	return denyWorkerCheckOnly(ctx, deps, row.ID, "./magus run api-generate:rw .").Say
 }
 
 func (s *guardSuite) TestAnIgnoredOutputRegeneratedInAnotherCheckoutRuns() {
