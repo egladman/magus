@@ -859,21 +859,21 @@ export fun renderText(all: [Proposal], scope: str) > [str] {
     return lines;
 }
 
-fun readImports() > {str: [str]} !> any {
+fun readImports() > result\Result::<{str: [str]}> {
     var graph: magus\ImportGraph? = null;
     try {
         graph = magus\graph().imports();
     } catch (err) {
         final text = "{err}";
         if (text.indexOf("MGS7003") != null) {
-            throw "show-restructure-options: the import graph refused to answer (MGS7003): a folder with a broken or untracked symbol index blocks the whole read, and this script never answers from a partial graph. Fix or remove the folder the error names, or read the same edges with the CLI: `magus explain dir:<scope>` lists a directory's importers and `magus graph stats --symbols --kind dir` counts them. Cause: {text}";
+            return result\fail::<{str: [str]}>("show-restructure-options: the import graph refused to answer (MGS7003): a folder with a broken or untracked symbol index blocks the whole read, and this script never answers from a partial graph. Fix or remove the folder the error names, or read the same edges with the CLI: `magus explain dir:<scope>` lists a directory's importers and `magus graph stats --symbols --kind dir` counts them. Cause: {text}");
         }
-        throw "show-restructure-options: reading the import graph failed: {text}";
+        return result\fail::<{str: [str]}>("show-restructure-options: reading the import graph failed: {text}");
     }
     if (!graph!.indexed) {
-        throw "show-restructure-options: no symbol index was ingested; build one with `magus graph build`";
+        return result\fail::<{str: [str]}>("show-restructure-options: no symbol index was ingested; build one with `magus graph build`");
     }
-    return graph!.packages;
+    return result\ok::<{str: [str]}>(graph!.packages);
 }
 
 export fun main(args: [str]) > void !> any {
@@ -889,7 +889,11 @@ export fun main(args: [str]) > void !> any {
     if (FORMATS.indexOf(format) == null) {
         throw "show-restructure-options: -o takes {FORMATS.join(" or ")}\n{USAGE}";
     }
-    final pkgs = readImports();
+    final read = readImports();
+    if (read.error -> readErr) {
+        throw readErr.message;
+    }
+    final pkgs = read.value!;
     final asked = prompt\choose(parsed.values["--scope"], flag: "--scope", items: scopes(pkgs), question: "Directory to show restructure options for");
     if (asked.error -> err) {
         throw "show-restructure-options: {err.message}\n{USAGE}";
