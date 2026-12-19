@@ -64,6 +64,9 @@ func CheckpointObserver(root string, symbols SymbolReader) Observer {
 		if seen.ChangedFrom != "" {
 			seen.ChangedFrom = base.named
 		}
+		if row.Integrating() {
+			seen.Integrated, seen.IntegratedKnown, seen.IntegratedReason = integratedBranches(ctx, driver, tree, row.Integrates)
+		}
 		if seen.ChangedKnown {
 			seen.ChangedRevision, seen.baseGuessed = checkpointRevision(base.revision), base.guessed
 			if !row.Integrating() {
@@ -85,6 +88,25 @@ func CheckpointObserver(root string, symbols SymbolReader) Observer {
 		}
 		return seen, nil
 	}
+}
+
+// integratedBranches checks each declared branch against the checkout's HEAD.
+func integratedBranches(ctx context.Context, driver types.VCSDriver, tree string, branches []string) ([]string, bool, string) {
+	ancestry, ok := driver.(types.AncestryReporter)
+	if !ok {
+		return nil, false, "version control does not report ancestry"
+	}
+	var reached []string
+	for _, branch := range branches {
+		yes, err := ancestry.IsAncestor(ctx, tree, branch, "HEAD")
+		if err != nil {
+			return reached, false, fmt.Sprintf("cannot resolve branch %s: %v", branch, err)
+		}
+		if yes {
+			reached = append(reached, branch)
+		}
+	}
+	return reached, true, ""
 }
 
 // WorkTree is the checkout a job's work lives in: the one that took it, while it still

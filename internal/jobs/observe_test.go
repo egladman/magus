@@ -294,6 +294,25 @@ func TestChangedSinceDoesNotAskForRegionsWhenNothingChanged(t *testing.T) {
 // A holder whose branch never had its checkpoint is diffed from where the two meet, so the
 // checkpoint's own commits are not read as the holder deleting them, and the result names
 // the base it used beside the checkpoint. A holder on its checkpoint is diffed from it.
+func TestIntegratedBranchesReadAncestry(t *testing.T) {
+	t.Parallel()
+	repo := testkit.NewRepository(t, map[string]string{"a.txt": "a\n"})
+	root := repo.Root()
+	repo.Git("checkout", "-q", "-b", "landed")
+	repo.Commit("b", map[string]string{"b.txt": "b\n"})
+	repo.Git("checkout", "-q", "-b", "later")
+	repo.Commit("c", map[string]string{"c.txt": "c\n"})
+	repo.Git("checkout", "-q", "landed")
+	driver, reason := resolveDriver(t.Context(), root)
+	require.NotNil(t, driver, reason)
+	reached, known, reason := integratedBranches(t.Context(), driver, root, []string{"landed", "later"})
+	require.True(t, known, reason)
+	assert.Equal(t, []string{"landed"}, reached)
+	_, known, reason = integratedBranches(t.Context(), driver, root, []string{"missing"})
+	assert.False(t, known)
+	assert.Contains(t, reason, "missing")
+}
+
 func TestCheckpointObserverDiffsFromTheHoldersBase(t *testing.T) {
 	repo := testkit.NewRepository(t, map[string]string{"a.txt": "a\n"})
 	root := repo.Root()

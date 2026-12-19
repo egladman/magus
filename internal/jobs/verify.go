@@ -56,6 +56,10 @@ type Observed struct {
 	// changed nothing" rather than "nobody looked". Without it the two are one value
 	// and a gate would be satisfied by a failed observation.
 	ChangedKnown bool
+	// Integrated records branches reachable from checkout HEAD.
+	Integrated []string
+	IntegratedKnown bool
+	IntegratedReason string
 	// ChangedFrom is the checkpoint the diff was taken against, named in violations so
 	// a reader can re-run the comparison.
 	ChangedFrom string
@@ -806,6 +810,24 @@ func checkDelivery(v *Status, row job.Job, rep job.Result, seen Observed) {
 		v.Violations = append(v.Violations, findingsViolations(rep, seen)...)
 	case row.ReadOnly && len(rep.ChangedPaths) > 0:
 		v.Violations = append(v.Violations, fmt.Sprintf("job %s is read-only and the result claims %d changed path(s)", row.ID, len(rep.ChangedPaths)))
+	case row.Integrating() && len(rep.ChangedPaths) == 0:
+		switch {
+		case !seen.ChangedKnown || len(seen.Changed) != 0:
+			v.Violations = append(v.Violations, "integration row claims no changed paths without an observed empty diff")
+		case !seen.IntegratedKnown:
+			v.Violations = append(v.Violations, "integration reachability unknown: "+seen.IntegratedReason)
+		default:
+			reached := true
+			for _, branch := range row.Integrates {
+				if !slices.Contains(seen.Integrated, branch) {
+					reached = false
+					v.Violations = append(v.Violations, "integration branch not reached: "+branch)
+				}
+			}
+			if reached {
+				v.Notes = append(v.Notes, fmt.Sprintf("integration row changed nothing: %s were already in %s; its checks are the proof", strings.Join(row.Integrates, ", "), seen.ChangedFrom))
+			}
+		}
 	case !row.ReadOnly && len(rep.ChangedPaths) == 0:
 		// A holder that wrote nothing has not done the work or has not reported it, and
 		// the two are the same thing to whoever is deciding whether to integrate. A job
