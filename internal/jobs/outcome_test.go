@@ -392,12 +392,12 @@ func TestStoreRecordsAnOutcomeWhenPruneEndsARow(t *testing.T) {
 
 	got, err := s.Prune(t.Context(), PruneOptions{DryRun: true})
 	require.NoError(t, err)
-	require.Len(t, got, 1)
+	require.Len(t, got.Ended, 1)
 	assert.NoFileExists(t, history, "a dry prune ends nothing, so it records nothing")
 
 	got, err = s.Prune(t.Context(), PruneOptions{})
 	require.NoError(t, err)
-	require.Len(t, got, 1)
+	require.Len(t, got.Ended, 1)
 	jobs := recordedJobs(t, history)
 	require.Len(t, jobs, 1)
 	assert.Equal(t, job.StateNoReturn, jobs[0].State)

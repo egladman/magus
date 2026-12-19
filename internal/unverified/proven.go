@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"slices"
@@ -44,7 +45,7 @@ type verdict struct {
 	TimestampMs int64  `json:"timestamp_ms"`
 }
 
-func (p verdict) storeKey() string { return p.Workspace + "\x01" + p.Revision }
+func (p verdict) storeKey() string { return fmt.Sprintf("%s\x01%s", p.Workspace, p.Revision) }
 
 // claimsDigest names the declarations that decide which targets claim a file. A proof
 // holds only while the same digest holds.
@@ -106,7 +107,7 @@ type answer struct {
 	TimestampMs int64    `json:"timestamp_ms"`
 }
 
-func (a answer) storeKey() string { return a.Head + "\x01" + a.Revision + "\x01" + a.Asked }
+func (a answer) storeKey() string { return fmt.Sprintf("%s\x01%s\x01%s", a.Head, a.Revision, a.Asked) }
 
 func answerStore(storeDir string) (lines.Store[answer], error) {
 	return cache.AgedStore(storeDir, answerFile, answer.storeKey, func(a answer) time.Time { return time.UnixMilli(a.TimestampMs) }, answerAge)

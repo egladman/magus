@@ -306,8 +306,8 @@ func (s *HolderStoppedSuite) TestPruneAllEndsAStampedRowPastStaleAfter() {
 
 	got, err := stale.Prune(s.T().Context(), PruneOptions{All: true})
 	s.Require().NoError(err)
-	s.Require().Len(got, 1)
-	s.Contains(got[0].Reason, "taken, then untouched", "a stop moved no clock")
+	s.Require().Len(got.Ended, 1)
+	s.Contains(got.Ended[0].Reason, "taken, then untouched", "a stop moved no clock")
 }
 
 // #587 ended a row at a stop so a dead worker's paths would not strand.

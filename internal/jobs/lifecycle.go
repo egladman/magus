@@ -1193,17 +1193,24 @@ type PruneOptions struct {
 	DryRun bool
 }
 
-// Prune ends, as no_return, every live row nobody is working ([sweeper.prunable]), in
-// the order they ended. Named rows and their descendants scope it; a name no row
-// holds, or a named row it would not end, refuses it. A row ending only with its
-// ancestor must be named too ([Store.refuseTreeEndings]). A bound actor is refused.
-func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) ([]Ending, error) {
+// Pruned is what [Store.Prune] ended, in the order they ended, and the exited rows it
+// kept because the root may still reap them.
+type Pruned struct {
+	Ended []Ending `json:"ended"          yaml:"ended"`
+	Kept  []Ending `json:"kept,omitempty" yaml:"kept,omitempty"`
+}
+
+// Prune ends, as no_return, every live row nobody is working ([sweeper.prunable]). Named
+// rows and their descendants scope it; a name no row holds, or a named row it would not
+// end, refuses it. A row ending only with its ancestor must be named too
+// ([Store.refuseTreeEndings]). A bound actor is refused.
+func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (Pruned, error) {
 	if actor := s.Actor(); actor.Bound() {
-		return nil, refuse(actor, actor.Lease, "pruning ends other leases' rows, so it belongs to whoever declared the plan")
+		return Pruned{}, refuse(actor, actor.Lease, "pruning ends other leases' rows, so it belongs to whoever declared the plan")
 	}
 	window, err := s.resolveStaleAfter()
 	if err != nil {
-		return nil, err
+		return Pruned{}, err
 	}
 	clock := s.clock
 	if clock == nil {
@@ -1213,11 +1220,11 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 
 	f, err := s.Read(ctx)
 	if err != nil {
-		return nil, err
+		return Pruned{}, err
 	}
 	for _, id := range named {
 		if !slices.ContainsFunc(f.Jobs, func(r job.Job) bool { return r.ID == id }) {
-			return nil, fmt.Errorf("jobs: there is no job %q to prune: `%s` lists them", id, hint.LsJobs)
+			return Pruned{}, fmt.Errorf("jobs: there is no job %q to prune: `%s` lists them", id, hint.LsJobs)
 		}
 	}
 	// Probed outside the file lock, as the sweep does: the probe runs the VCS.
@@ -1230,17 +1237,17 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 		w.unheld = s.unheldSet(f.Jobs)
 		preview, err := w.prunable(f.Jobs, window, opts.All, named)
 		if err != nil {
-			return nil, err
+			return Pruned{}, err
 		}
 		if taken, err = w.treeEndings(f.Jobs, preview, window); err != nil {
-			return nil, err
+			return Pruned{}, err
 		}
 		if err := s.refuseTreeEndings(ctx, f.Jobs, preview, taken, named); err != nil {
-			return nil, err
+			return Pruned{}, err
 		}
 	}
 
-	var out []Ending
+	var out, kept []Ending
 	var ended endings
 	err = s.Rewrite(ctx, func(cur *job.Rows) error {
 		ended = endings{}
@@ -1252,6 +1259,7 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 		if err := endsEachNamed(out, named); err != nil {
 			return err
 		}
+		kept = w.awaitingReap(cur.Jobs, out, window, named)
 		if opts.DryRun || len(out) == 0 {
 			return job.ErrSkipWrite
 		}
@@ -1277,12 +1285,13 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return Pruned{}, err
 	}
+	pruned := Pruned{Ended: out, Kept: kept}
 	if err := ended.record(ctx, w.now*1000); err != nil {
-		return out, err
+		return pruned, err
 	}
-	return out, nil
+	return pruned, nil
 }
 
 // prunable is what [Store.Prune] ends, repeated to a fixed point like [sweeper.dead]
@@ -1292,7 +1301,7 @@ func (w *sweeper) prunable(rows []job.Job, window time.Duration, all bool, scope
 	var out []Ending
 	for {
 		flagged := job.List{Jobs: rows}.Flag(w.now, window)
-		kept := w.worked(rows, window, all)
+		kept := w.worked(rows, window, all, scope)
 		x := indexRows(rows)
 		var round []Ending
 		for _, row := range rows {
@@ -1345,11 +1354,18 @@ func endsEachNamed(out []Ending, named []string) error {
 		strings.Join(left, ", "))
 }
 
-// worked is the ids Prune keeps: every row a holder took and may still be working, every
-// row a person paused until its pause lapses, and every ancestor of one.
-func (w *sweeper) worked(rows []job.Job, window time.Duration, all bool) map[string]bool {
+// worked is the ids Prune keeps: a row a holder may still be working, a paused row
+// until its pause lapses, a row [sweeper.awaitsReap] holds, and each one's ancestors.
+func (w *sweeper) worked(rows []job.Job, window time.Duration, all bool, named []string) map[string]bool {
 	kept := map[string]bool{}
 	for _, row := range rows {
+		if w.awaitsReap(row, window, named) {
+			kept[row.ID] = true
+			for _, a := range job.Ancestors(rows, row.ID) {
+				kept[a.ID] = true
+			}
+			continue
+		}
 		paused := row.State.Live() && row.PausedAt(w.now)
 		if !paused && (!Editing(row) || row.Registered == 0 || w.unheld[row.ID]) {
 			continue
@@ -1363,6 +1379,35 @@ func (w *sweeper) worked(rows []job.Job, window time.Duration, all bool) map[str
 		}
 	}
 	return kept
+}
+
+// awaitsReap reports an exited row idle under jobs.stale_after, or any exited row while
+// it is 0. Its root reaps it soon after it exits; a fork in between must not end it.
+func (w *sweeper) awaitsReap(row job.Job, window time.Duration, named []string) bool {
+	if row.State != job.StateExited || row.ServerRun() || slices.Contains(named, row.ID) {
+		return false
+	}
+	return window <= 0 || w.now-row.Updated < int64(window/time.Second)
+}
+
+// awaitingReap is each row in scope that [sweeper.awaitsReap] kept, and why, for prune
+// to say. A row in ended is left out.
+func (w *sweeper) awaitingReap(rows []job.Job, ended []Ending, window time.Duration, scope []string) []Ending {
+	var out []Ending
+	for _, row := range rows {
+		if !w.awaitsReap(row, window, scope) || !inScope(rows, row, scope) ||
+			slices.ContainsFunc(ended, func(e Ending) bool { return e.ID == row.ID }) {
+			continue
+		}
+		idle := time.Duration(w.now-row.Updated) * time.Second
+		until := fmt.Sprintf("until it is idle for jobs.stale_after (%s)", window)
+		if window <= 0 {
+			until = "while jobs.stale_after is 0"
+		}
+		out = append(out, Ending{ID: row.ID, Reason: fmt.Sprintf("exited %s ago, so it waits for `%s` %s; naming it ends it now",
+			idle, hint.JobReap.With(row.ID), until)})
+	}
+	return out
 }
 
 // pruneReason is why Prune ends a row the sweep would keep, or "" when it keeps it too.

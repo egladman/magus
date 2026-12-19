@@ -4184,7 +4184,7 @@ func (v gitVCS) RemoveCheckout(ctx context.Context, root, dir string) error {
 			}
 		}
 		gitCheckoutsMade.Unlock()
-		return errors.Join(os.RemoveAll(co.dir), os.RemoveAll(co.gitDir))
+		return removeAside(co.dir, func() error { return os.RemoveAll(co.gitDir) })
 	}
 	owned, err := gitCheckouts(ctx, root)
 	if err != nil {
@@ -4196,10 +4196,12 @@ func (v gitVCS) RemoveCheckout(ctx context.Context, root, dir string) error {
 			return err
 		}
 	}
-	if _, err := gitOutput(ctx, root, gitOpts{Isolated: true}, "worktree", "remove", "--force", "--force", "--", registered); err != nil {
-		return fmt.Errorf("git worktree remove %s: %w", dir, err)
-	}
-	return nil
+	return removeAside(dir, func() error {
+		if _, err := gitOutput(ctx, root, gitOpts{Isolated: true}, "worktree", "remove", "--force", "--force", "--", registered); err != nil {
+			return fmt.Errorf("git worktree remove %s: %w", dir, err)
+		}
+		return nil
+	})
 }
 
 // foreignCheckout returns the path git registered dir under when dir is a linked worktree

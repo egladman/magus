@@ -1185,10 +1185,23 @@ func removeWorktree(ctx context.Context, id string, wt job.Worktree, written Wri
 		return "whether it holds work cannot be read: " + why
 	}
 	if _, err := os.Stat(wt.Root); errors.Is(err, fs.ErrNotExist) {
+		// An earlier removal that unregistered it and then failed to delete files already
+		// recorded why; a retry finds nothing to remove.
+		listed, err := drv.Checkouts(ctx, wt.Source)
+		if err == nil && !slices.ContainsFunc(listed, func(c string) bool { return sameGonePath(c, wt.Root) }) {
+			return ""
+		}
 		if err := drv.RemoveCheckout(ctx, wt.Source, wt.Root); err != nil {
 			return "its directory is gone, and its registration cannot be removed: " + err.Error()
 		}
 		return ""
+	}
+	holder, err := runLockHolder(ctx, wt.Root)
+	if err != nil {
+		return "whether a magus run holds a lock in it cannot be read: " + err.Error()
+	}
+	if holder != "" {
+		return fmt.Sprintf("a magus run, %s, holds a lock in it, and removing it would pull the tree from under that run; it is removed once the run ends", holder)
 	}
 	dirty, err := drv.DirtyFiles(ctx, wt.Root, nil)
 	if err != nil {
@@ -1223,6 +1236,60 @@ func removeWorktree(ctx context.Context, id string, wt job.Worktree, written Wri
 	return ""
 }
 
+// runLockHolder names the magus run holding a project lock in the checkout at root, or ""
+// when none does. It repeats lock.Held's probe of the file locks, since that package
+// imports report, which imports this one.
+func runLockHolder(ctx context.Context, root string) (string, error) {
+	cfg, err := config.LoadWorkspaceOnly(root)
+	if err != nil {
+		return "", err
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(filepath.Clean(abs)))
+	dir := filepath.Join(config.CacheDir(root, cfg), "locks", hex.EncodeToString(sum[:8]))
+	var holder string
+	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return nil
+		case err != nil:
+			return err
+		case d.IsDir() || d.Name() != "lock":
+			return nil
+		}
+		free := false
+		err = file.WithLock(ctx, path, 0, func() error {
+			free = true
+			return nil
+		})
+		if free {
+			return err
+		}
+		holder = lockOwner(path + ".owner")
+		return fs.SkipAll
+	})
+	return holder, err
+}
+
+// lockOwner renders the pid and command a run lock's owner record names, tab-separated
+// lines as lock.Held reads them.
+func lockOwner(path string) string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "whose owner record cannot be read"
+	}
+	fields := map[string]string{}
+	for line := range strings.SplitSeq(string(data), "\n") {
+		if k, v, ok := strings.Cut(line, "\t"); ok {
+			fields[k] = v
+		}
+	}
+	return fmt.Sprintf("pid %s (%s)", fields["pid"], fields["command"])
+}
+
 // samePath compares two absolute paths by where they land, symlinks resolved.
 func samePath(a, b string) bool {
 	return a != "" && b != "" && resolved(a) == resolved(b)
@@ -1232,6 +1299,12 @@ func samePath(a, b string) bool {
 func within(p, root string) bool {
 	rel, err := filepath.Rel(resolved(root), resolved(p))
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// sameGonePath is [samePath] for paths that may not exist: each resolves through its parent.
+func sameGonePath(a, b string) bool {
+	return a != "" && b != "" &&
+		filepath.Join(resolved(filepath.Dir(a)), filepath.Base(a)) == filepath.Join(resolved(filepath.Dir(b)), filepath.Base(b))
 }
 
 func resolved(p string) string {

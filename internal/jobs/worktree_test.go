@@ -2,6 +2,8 @@ package jobs
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/internal/config"
+	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
@@ -750,6 +753,37 @@ func TestEndWorktreesKeepsACheckoutHoldingWorkAndSaysWhy(t *testing.T) {
 	changed, err = s.EndWorktrees(ctx)
 	require.NoError(t, err)
 	assert.Empty(t, changed, "a reason that has not changed is not recorded again")
+}
+
+func TestEndWorktreesKeepsACheckoutAMagusRunHoldsAndNamesTheHolder(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, _, _ := worktreeStore(t)
+	row := forkInto(t, s, "w1", "")
+	_, err := Exit(ctx, s, "w1", nil, nil)
+	require.NoError(t, err)
+	abs, err := filepath.Abs(row.Worktree.Root)
+	require.NoError(t, err)
+	sum := sha256.Sum256([]byte(filepath.Clean(abs)))
+	locks := filepath.Join(row.Worktree.Root, ".magus", "locks", hex.EncodeToString(sum[:8]))
+	require.NoError(t, os.MkdirAll(locks, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(locks, "lock.owner"), []byte("pid\t4242\ncommand\tmagus run test .\n"), 0o644))
+	var changed []job.Job
+	require.NoError(t, file.WithLock(ctx, filepath.Join(locks, "lock"), 0, func() error {
+		changed, err = s.EndWorktrees(ctx)
+		return err
+	}))
+	require.Len(t, changed, 1)
+	assert.Contains(t, changed[0].Worktree.Kept, "a magus run, pid 4242 (magus run test .), holds a lock in it")
+	assert.Zero(t, changed[0].Worktree.Removed)
+	assert.DirExists(t, row.Worktree.Root)
+
+	require.NoError(t, os.RemoveAll(filepath.Join(row.Worktree.Root, ".magus")))
+	changed, err = s.EndWorktrees(ctx)
+	require.NoError(t, err)
+	require.Len(t, changed, 1)
+	assert.NotZero(t, changed[0].Worktree.Removed, "it goes once the run ends")
+	assert.NoDirExists(t, row.Worktree.Root)
 }
 
 func TestDeleteEndsTheCheckoutTheRowOwns(t *testing.T) {

@@ -98,7 +98,7 @@ func (ev stallEvidence) render() string {
 		cut := ""
 		if len(grouped) > maxInlineStacks {
 			grouped = grouped[:maxInlineStacks]
-			cut = "\n    ... cut at " + fmt.Sprint(maxInlineStacks) + " bytes"
+			cut = fmt.Sprintf("\n    ... cut at %d bytes", maxInlineStacks)
 			if ev.file != "" {
 				cut += "; the file above has the rest"
 			}

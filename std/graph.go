@@ -226,7 +226,6 @@ func judgedGraph(ctx context.Context, member string, languages, scope []string) 
 	indexes := pw.SymbolIndexStatusByStamp(ctx)
 	if len(scope) > 0 {
 		indexes = slices.DeleteFunc(slices.Clone(indexes), func(idx types.SymbolIndexStatus) bool { return !slices.Contains(scope, idx.Project.Path) })
-
 	}
 	if freshErr != nil {
 		for i := range indexes {

@@ -310,19 +310,19 @@ func pruneBeforeFork(ctx context.Context, store *jobs.Store, written jobs.Writte
 	if store.Actor().Bound() {
 		return
 	}
-	ended, err := store.Prune(ctx, jobs.PruneOptions{DryRun: globalCfg.DryRun})
+	pruned, err := store.Prune(ctx, jobs.PruneOptions{DryRun: globalCfg.DryRun})
 	if err != nil {
 		slog.InfoContext(ctx, fmt.Sprintf("the jobs nobody is working were not ended before this fork; `%s` names each",
 			hint.JobPrune.With("--dry-run")), attr.Error(err), attr.Notice("note"))
 		return
 	}
-	if len(ended) == 0 {
+	if len(pruned.Ended) == 0 && len(pruned.Kept) == 0 {
 		return
 	}
 	var printed strings.Builder
-	jobs.PrintPruned(&printed, ended, globalCfg.DryRun)
-	ids := make([]string, len(ended))
-	for i, e := range ended {
+	jobs.PrintPruned(&printed, pruned, globalCfg.DryRun)
+	ids := make([]string, len(pruned.Ended))
+	for i, e := range pruned.Ended {
 		ids[i] = e.ID
 	}
 	err = endNamedWorktrees(ctx, &printed, store, written, ids...)
@@ -2202,6 +2202,8 @@ func jobPrune(ctx context.Context, root string, args []string) error {
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "A job a holder took and touched within jobs.stale_after is never ended, nor is")
 			fmt.Fprintln(os.Stderr, "its parent. --all also ends a taken job nobody touched within jobs.stale_after.")
+			fmt.Fprintln(os.Stderr, "An exited job waits jobs.stale_after for its reap, and is listed as kept,")
+			fmt.Fprintln(os.Stderr, "unless it is named.")
 			fmt.Fprintln(os.Stderr, "Each <job> named scopes the prune to it and its descendants, and a named job")
 			fmt.Fprintln(os.Stderr, "it would not end refuses it. A job that would end only because an ancestor")
 			fmt.Fprintln(os.Stderr, "this prune ends does is named and the prune refused, until each such <job> is")
@@ -2223,12 +2225,12 @@ func jobPrune(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	ended, err := store.Prune(ctx, jobs.PruneOptions{All: all, DryRun: globalCfg.DryRun}, pos...)
+	pruned, err := store.Prune(ctx, jobs.PruneOptions{All: all, DryRun: globalCfg.DryRun}, pos...)
 	if err != nil {
 		return fmt.Errorf("magus job prune: %w", err)
 	}
-	endedIDs := make([]string, len(ended))
-	for i, e := range ended {
+	endedIDs := make([]string, len(pruned.Ended))
+	for i, e := range pruned.Ended {
 		endedIDs[i] = e.ID
 	}
 
@@ -2240,14 +2242,11 @@ func jobPrune(ctx context.Context, root string, args []string) error {
 	case outputName:
 		return emitNames(os.Stdout, endedIDs)
 	case outputText:
-		jobs.PrintPruned(os.Stdout, ended, globalCfg.DryRun)
+		jobs.PrintPruned(os.Stdout, pruned, globalCfg.DryRun)
 		return endWorktrees(ctx, os.Stdout, store, writtenInCheckout)
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
 	}
-	if ended == nil {
-		ended = []jobs.Ending{}
-	}
-	return emitFormatted(opts, jobs.PruneReport{Ended: ended, DryRun: globalCfg.DryRun})
+	return emitFormatted(opts, jobs.NewPruneReport(pruned, globalCfg.DryRun))
 }
 
 // outputsIn resolves a ref against the output store of the checkout at root. That

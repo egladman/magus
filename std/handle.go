@@ -70,7 +70,7 @@ func graphScope(ctx context.Context, projects []string) ([]string, error) {
 	known := workspaceProjectPaths(ctx)
 	for _, p := range projects {
 		if !slices.Contains(known, p) {
-			return nil, fmt.Errorf("magus\\graph: no project is at %q; the projects are %s", p, strings.Join(known, ", "))
+			return nil, fmt.Errorf("magus\\graph: no project is at %q, the projects are %s", p, strings.Join(known, ", "))
 		}
 	}
 	return slices.Compact(slices.Sorted(slices.Values(projects))), nil
@@ -509,7 +509,6 @@ func MagusGraphUnreferenced(ctx context.Context, g types.SymbolIndexDigest) (typ
 // It raises once the index g holds moved.
 func MagusGraphDuplication(ctx context.Context, g types.SymbolIndexDigest) (types.Duplication, error) {
 	return wholeGraphMethod(ctx, g, "duplication", func() (types.Duplication, error) { return MagusDuplication(ctx) })
-
 }
 
 // MagusHistoryHotspots answers History.hotspots.

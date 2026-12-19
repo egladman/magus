@@ -1306,16 +1306,19 @@ func TestJobPruneEndsOnlyRowsNobodyIsWorking(t *testing.T) {
 		{ID: "done", Reason: "exited 1m0s ago and nobody collected its result with `magus job reap`"},
 		{ID: "done/c", Reason: "parent done ended as no_return, and its tree ends with it"},
 	}
+	awaiting := Ending{ID: "done", Reason: "exited 1m0s ago, so it waits for `magus job reap done` until it is idle for jobs.stale_after (2h0m0s); naming it ends it now"}
 	tests := []struct {
 		name     string
 		all      bool
 		restated []string
 		refused  string
 		want     []Ending
+		kept     []Ending
 	}{
 		{
-			name:    "the default names a job that would end only with its ancestor, and ends nothing",
-			refused: "prune would end 1 live job(s) only because an ancestor it ends does: done/c (declared, session holder, never taken): name each to end it too: `magus job prune done done/c`",
+			name: "the default keeps a job that exited within jobs.stale_after, and its tree, for its reap",
+			want: defaults[:4],
+			kept: []Ending{awaiting},
 		},
 		{name: "naming that job and its ancestor ends that tree alone", restated: []string{"done", "done/c"}, want: defaults[4:]},
 		{name: "a named job scopes the prune to it", restated: []string{"exited"}, want: defaults[:1]},
@@ -1354,7 +1357,7 @@ func TestJobPruneEndsOnlyRowsNobodyIsWorking(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
-			assert.Equal(t, tt.want, got)
+			assert.Equal(t, Pruned{Ended: tt.want, Kept: tt.kept}, got)
 			assert.Empty(t, notices.String(), "prune reports its endings to its caller, not as sweep notices")
 
 			f, err := s.Read(t.Context())
@@ -1387,7 +1390,26 @@ func TestJobPruneKeepsAJobQueuedOnALiveDependency(t *testing.T) {
 
 	got, err := s.Prune(t.Context(), PruneOptions{All: true})
 	require.NoError(t, err)
-	assert.Empty(t, got)
+	assert.Empty(t, got.Ended)
+}
+
+func TestJobPruneKeepsAnExitedJobForeverWhileStaleAfterIsZero(t *testing.T) {
+	const now = int64(100_000)
+	s, _ := sweepStore(t, now, 0)
+	s.landed = func(context.Context, job.Job) string { return "" }
+	plant(t, s, job.Job{ID: "done", State: job.StateExited, Registered: 1, Updated: 1})
+
+	got, err := s.Prune(t.Context(), PruneOptions{})
+	require.NoError(t, err)
+	assert.Empty(t, got.Ended)
+	require.Len(t, got.Kept, 1)
+	assert.Contains(t, got.Kept[0].Reason, "while jobs.stale_after is 0")
+
+	got, err = s.Prune(t.Context(), PruneOptions{}, "done")
+	require.NoError(t, err)
+	require.Len(t, got.Ended, 1, "naming it ends it")
+	assert.Equal(t, "done", got.Ended[0].ID)
+	assert.Empty(t, got.Kept)
 }
 
 func TestJobPruneDryRunEndsNothing(t *testing.T) {
@@ -1402,7 +1424,8 @@ func TestJobPruneDryRunEndsNothing(t *testing.T) {
 
 	got, err := s.Prune(t.Context(), PruneOptions{DryRun: true})
 	require.NoError(t, err)
-	assert.Len(t, got, 6, "a dry run lists what a prune would end")
+	assert.Len(t, got.Ended, 4, "a dry run lists what a prune would end")
+	assert.Len(t, got.Kept, 1, "and what it keeps for a reap")
 	after, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.Equal(t, string(before), string(after))

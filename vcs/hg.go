@@ -1399,10 +1399,7 @@ func (v hgVCS) RemoveCheckout(ctx context.Context, root, dir string) error {
 	case !ok:
 		return fmt.Errorf("vcs: %s is not a checkout CreateCheckout made", dir)
 	}
-	if err := os.RemoveAll(rec.Dir); err != nil {
-		return err
-	}
-	return forgetMadeCheckout(ctx, hgMetaDir(root), rec)
+	return removeAside(rec.Dir, func() error { return forgetMadeCheckout(ctx, hgMetaDir(root), rec) })
 }
 
 // Checkouts implements types.CheckoutProvisioner from the source's record.

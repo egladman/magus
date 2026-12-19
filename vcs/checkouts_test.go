@@ -177,3 +177,39 @@ func TestSaplingCreateCheckoutSaysWhyItDeclines(t *testing.T) {
 	assert.Equal(t, &types.VCSUnsupportedError{VCS: "sl", Capability: types.CapCheckoutProvisioner}, declined)
 	assert.Contains(t, err.Error(), "sl has no command that makes a second working copy")
 }
+
+// A file a run writes during removal can stop the delete partway. On every backend the
+// checkout still leaves its path and its registration together.
+func TestRemoveCheckoutLeavesNoHalfDeletedRegistrationOnEveryBackend(t *testing.T) {
+	eachBackend(t, func(t *testing.T, b parityBackend) {
+		if b.name == "sl" {
+			t.Skip("Sapling has no secondary checkout")
+		}
+		ctx := t.Context()
+		root := t.TempDir()
+		b.init(t, root, map[string]string{"a.txt": "one\n"})
+		base, err := b.drv.FindCommit(ctx, root, headRev[b.name])
+		require.NoError(t, err)
+		dir := filepath.Join(t.TempDir(), "job")
+		require.NoError(t, b.drv.CreateCheckout(ctx, root, dir, base.ID, ""))
+		stuck := filepath.Join(dir, "stuck")
+		writeRepositoryFile(t, stuck, "out.log", "written mid-removal\n")
+		require.NoError(t, os.Chmod(stuck, 0o555))
+		parent := filepath.Dir(dir)
+		t.Cleanup(func() {
+			_ = filepath.Walk(parent, func(path string, info os.FileInfo, err error) error {
+				if err == nil && info.IsDir() {
+					_ = os.Chmod(path, 0o755)
+				}
+				return nil
+			})
+		})
+
+		err = b.drv.RemoveCheckout(ctx, root, dir)
+		require.ErrorContains(t, err, "is removed, but deleting its files from")
+		assert.NoDirExists(t, dir)
+		listed, err := b.drv.Checkouts(ctx, root)
+		require.NoError(t, err)
+		assert.Empty(t, listed)
+	})
+}

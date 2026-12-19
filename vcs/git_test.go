@@ -3264,6 +3264,50 @@ func TestRemoveCheckoutRefusesWhatIsNotALinkedWorktree(t *testing.T) {
 	assert.DirExists(t, stray)
 }
 
+// A file a run writes during removal can stop the delete partway. The checkout still
+// leaves its path and its registration together.
+func TestRemoveCheckoutMadeHereLeavesNoHalfDeletedRegistration(t *testing.T) {
+	root := testkit.NewRepository(t, map[string]string{"a.txt": "a\n"}).Root()
+	co := filepath.Join(t.TempDir(), "co")
+	require.NoError(t, gitVCS{}.CreateCheckout(t.Context(), root, co, "HEAD", ""))
+	assertRemovedDespiteAStuckFile(t, root, co)
+}
+
+func TestRemoveCheckoutOfAWorktreeItDidNotCreateLeavesNoHalfDeletedRegistration(t *testing.T) {
+	root := testkit.NewRepository(t, map[string]string{"a.txt": "a\n", ".gitignore": ".magus/\n"}).Root()
+	co := filepath.Join(t.TempDir(), "co")
+	gitRun(t, root, "worktree", "add", "-q", "--detach", co, "HEAD")
+	assertRemovedDespiteAStuckFile(t, root, co)
+}
+
+// assertRemovedDespiteAStuckFile puts a file nothing can delete in co, as a run writing
+// mid-removal would. RemoveCheckout must leave co neither on disk nor registered.
+func assertRemovedDespiteAStuckFile(t *testing.T, root, co string) {
+	t.Helper()
+	stuck := filepath.Join(co, ".magus", "run")
+	writeRepositoryFile(t, stuck, "out.log", "written mid-removal\n")
+	require.NoError(t, os.Chmod(stuck, 0o555))
+	parent := filepath.Dir(co)
+	t.Cleanup(func() {
+		_ = filepath.Walk(parent, func(path string, info os.FileInfo, err error) error {
+			if err == nil && info.IsDir() {
+				_ = os.Chmod(path, 0o755)
+			}
+			return nil
+		})
+	})
+
+	err := gitVCS{}.RemoveCheckout(t.Context(), root, co)
+	require.ErrorContains(t, err, "is removed, but deleting its files from")
+	assert.NoDirExists(t, co)
+	listed, err := gitVCS{}.Checkouts(t.Context(), root)
+	require.NoError(t, err)
+	assert.Empty(t, listed)
+	registered, err := gitVCS{}.RegisteredCheckouts(t.Context(), root)
+	require.NoError(t, err)
+	assert.Len(t, registered, 1, "only the main checkout stays registered")
+}
+
 // RegisteredCheckouts lists every worktree git registers, the main one first, with its
 // revision and lock, including one whose directory is gone.
 func TestGitRegisteredCheckouts(t *testing.T) {
