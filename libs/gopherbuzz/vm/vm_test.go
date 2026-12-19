@@ -81,6 +81,15 @@ func TestPushFramePastTheCapIsTheSentinel(t *testing.T) {
 	assert.ErrorIs(t, err, ErrStackOverflow)
 }
 
+// A collector runs on the sweeping VM's Go stack, so it counts against its depth.
+func TestACollectorPastTheCapFailsWithTheSentinel(t *testing.T) {
+	v := NewVM(context.Background())
+	v.depth = maxFrames
+	collect := &funObj{Chunk: &Chunk{}}
+	inst := &objectInst{Def: &objectDefObj{Methods: []methodEntry{{Name: "collect", Fn: collect}}}}
+	require.ErrorIs(t, v.callCollector(inst), ErrStackOverflow)
+}
+
 // A host callable that wraps the overflow still hands the catch the same str.
 func TestRaiseHostErrorCatchesAWrappedOverflowAsItsMessage(t *testing.T) {
 	v := NewVM(context.Background())
