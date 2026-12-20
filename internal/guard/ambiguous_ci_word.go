@@ -83,10 +83,8 @@ func assumesCIWord(line string) bool {
 func invocationAssumesCIWord(c hint.Invocation) bool {
 	name := path.Base(c.Name)
 	if isMagusInvocation(c) {
-		if _, target, _, ok := splitRunInvocation(magusSubcommandWords(c.Args)); ok && target == "ci" {
-			return true
-		}
-		return false
+		stage, ok := readRunStage(c)
+		return ok && stage.target == "ci"
 	}
 	switch name {
 	case "gh":
