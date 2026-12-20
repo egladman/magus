@@ -320,7 +320,7 @@ func placementNotes(ctx context.Context, store *jobs.Store, graph *Graph, root s
 	}
 	// One pure session per proposal. Only embedded code runs, and every
 	// graph value crosses the boundary as data, including untrusted paths.
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports(), buzz.WithoutFFI())
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports())
 	defer sess.Close()
 	decide, err := bindings.PlacementDecision(ctx, sess)
 	if err != nil {
