@@ -24,7 +24,8 @@ func (s *EffectSuite) TestEveryReadLeafReads() {
 
 func (s *EffectSuite) TestTheVerbsTheGuardAdvisesRead() {
 	for _, line := range []string{
-		"version", "ls", "describe file x.go", "query kind=spell", "explain x", "refs x",
+		"version", "ls", "describe file x.go", "describe module splice", "describe spell go",
+		"describe tool x", "describe workspace", "describe mcp-tool x", "query kind=spell", "explain x", "refs x",
 		"doctor", "where", "server status", "vcs ls-files", "vcs checkpoint -o name",
 		"affected --explain .", "self update --check",
 	} {
