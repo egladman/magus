@@ -1,6 +1,6 @@
 ---
 title: Skills
-description: Installing the magus agent skills (where each host reads them, the short primary and its always-full twin, the AGENTS.md block magus prints but never writes, and the drift check that grades what is installed).
+description: Installing the magus agent skills (where each host reads them, linked reference sections, the AGENTS.md block magus prints but never writes, and the drift check that grades what is installed).
 tags: [agents, skills, agent install, AGENTS.md, drift, doctor]
 ---
 
@@ -68,67 +68,26 @@ magus agent install --tar | tar -xf - -C ~/.config/opencode/skills
 Check the host's skill list after installation. Restart the session if it
 has not picked up the changes. For tool discovery, see [MCP](../mcp.md).
 
-## Choose a skill form deliberately
+## Read a skill in stages
 
-Each shipped skill has a short and a full rendering. Workspace skills can have
-one body. `--skill-form` picks
-which an install writes: `both` (the default), `short`, or `full`.
-
-|               | what it carries                                                                              | who it is for                       |
-| ------------- | -------------------------------------------------------------------------------------------- | ----------------------------------- |
-| `<name>`      | the enumeration dropped, the judgment kept                                                   | the usual entry point               |
-| `<name>-full` | every mechanical step spelled out, plus the rationale for each and what goes wrong otherwise | a reader who needs the worked steps |
+Each shipped skill has one name and one description in the host's list.
+For example, the version control skill installs two files together.
 
 ```text
-.claude/skills/magus-vcs-hygiene/SKILL.md        # the primary, short form
-.claude/skills/magus-vcs-hygiene-full/SKILL.md   # its always-full twin
+.claude/skills/magus-vcs-hygiene/SKILL.md
+.claude/skills/magus-vcs-hygiene/reference.md
 ```
 
-The short form is not the beginner form, and reading it that way gets the trade
-backwards. A capable model can work the mechanical steps out from `-h` and
-`magus describe`; what it cannot work out is which failures are silent, what is
-load-bearing, and where a judgment call is being asked of it. So the primary
-sheds ENUMERATION and keeps JUDGMENT.
+Start with `SKILL.md`. It gives the decisions and warnings you need for the
+task. Follow its links to named sections of `reference.md` for detailed
+steps and examples. Magus builds those links from the reference headings.
+You can point a teammate or worker directly to a section.
 
-The twin exists because a session that loads the short form can still delegate
-work to a reader that never made that bet. Point a subagent at the `-full` name
-and it gets the long form. The twin announces itself in the host's own skill
-listing, so a subagent browsing for a skill finds it without being told, and
-the primary spends no context pointing at it. Both names and descriptions can occupy the host's skill list. The host
-decides when to read the bodies. Installed bytes do not measure prompt use.
-
-magus does not infer a model's ability, and it does not maintain a provider or
-model routing table. Where a host can choose which skills an agent receives,
-the person configuring that host chooses the form explicitly: `short` for an
-environment that has demonstrated it needs less procedural context, `full` where
-more explicit guidance is wanted. Record that choice in the host configuration
-and review it as part of that configuration; it is not a property magus can
-truthfully infer from a model name.
-
-`both` is the default because it is the only form that leaves a delegated reader
-something to ask for. It is not an enforcement mechanism. Hosts that can restrict
-skill discovery may expose only the selected form; hosts that cannot should treat
-the choice as guidance rather than claim deterministic selection.
-[Cursor](cursor.md) and Codex share the `.agents/skills` destination here.
-
-**Both forms are curated.** One template supplies each shipped skill.
-Review both renderings when a branch changes. Sharing a source does not
-guarantee that both readers see the same instructions.
-
-They also version together. The installed file's stamp names which form you
-have:
-
-```yaml
-metadata:
-  skill-stamp-format: magus.skill-stamp/v1alpha1
-  knowledge-api-version: magus.knowledge/v1alpha1
-  skill-content: 45653b90928c
-  skill-variant: short
-```
-
-`skill-content` is the digest of the source body, so it is identical for both
-forms. That is deliberate: a per-form digest would let one look current against
-a source its sibling had already outgrown.
+The [model tier](../../jobs/model-tiers.md) can express a preference for
+`short` or `full` guidance. Both use the same installation. A worker can
+start with the skill and consult sections as needed, or read the reference
+up front. The host decides which bytes enter the prompt. The size of the
+installed directory cannot tell you what the worker read.
 
 ## AGENTS.md is yours
 

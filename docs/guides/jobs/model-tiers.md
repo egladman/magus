@@ -38,9 +38,10 @@ tiers are named for the work each takes:
 | `design`   | architecture, public APIs, migrations and integration | Opus            |
 | `frontier` | work moved up after it failed at `design`             | Fable           |
 
-Routine workers are
-capped at 100000 tokens of context and load the `full` skill bodies, since a smaller model is the reader least able to
-re-derive the steps the `short` form leaves out. No tier caps how many of its jobs
+Routine workers have a context limit of 100000 tokens. Their `full` preference
+asks for the reference up front so they can follow the detailed steps.
+Other tiers prefer `short` and consult linked sections as needed.
+No tier caps how many of its jobs
 are live at once; a cap applies only where a magusfile declares one. The module
 names no model, and
 the default maps no harness to one: until a magusfile maps a harness with
@@ -147,8 +148,8 @@ magus\modelTiers(ModelTier, default: ModelTier.bounded,
 - **`bounds` caps a tier.** `maxLive` is how many jobs at the tier may be live at
   once and `maxContext` the tokens a worker at the tier may reach. A field left
   out is no cap.
-- **`skills` picks the skill variant** the tier's workers load: `short` or
-  `full`.
+- **`skills` sets a delivery preference** for the tier. Both `short` and
+  `full` use the same [installed skill](../integrations/agents/skills.md).
 
 magus calls each function once per tier while the magusfile loads, and keeps
 none of them. A declaration it cannot use stops the load with

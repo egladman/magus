@@ -41,7 +41,7 @@ magus agent install .claude/skills
 Commit what it writes so every teammate's agent gets the same instructions.
 Claude Code discovers skills when a session starts, so restart the session
 before it can invoke anything new. [Skills](skills.md) covers the install,
-the two forms, and the drift check.
+the linked reference sections, and the drift check.
 
 ## MCP
 

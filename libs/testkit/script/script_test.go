@@ -173,9 +173,13 @@ func TestRecorderRecordsAFailingScript(t *testing.T) {
 func TestSkillsCopiesADirectory(t *testing.T) {
 	skills := testkit.NewWorkspace(t)
 	skills.Write("magus-run/SKILL.md", "name: magus-run\n")
+	skills.Write("magus-run/reference.md", "# Examples\n")
 	Run(t, scripts(t, map[string]string{"copied": `
 cmp .claude/skills/magus-run/SKILL.md want.md
+cmp .claude/skills/magus-run/reference.md examples.md
 
+-- examples.md --
+# Examples
 -- want.md --
 name: magus-run
 `}), WithSetup(Skills(skills.Root())))
@@ -189,10 +193,8 @@ cmp magus.args want.args
 -- want.args --
 agent
 install
---skill-form
-short
 .claude/skills
-`}), WithSetup(Skills("short")))
+`}), WithSetup(Skills("installed")))
 }
 
 func TestSkillsCopiesAnExplicitlyRelativeDirectory(t *testing.T) {
@@ -207,17 +209,9 @@ name: magus-run
 `}), WithSetup(Skills("./skills")))
 }
 
-// TestSkillsTreatsABareWordAsASkillForm keeps a directory beside the test, named like
-// a skill form, from being copied in its place.
-func TestSkillsTreatsABareWordAsASkillForm(t *testing.T) {
-	cwd := testkit.NewWorkspace(t)
-	cwd.Write("short/magus-run/SKILL.md", "name: magus-run\n")
-	t.Chdir(cwd.Root())
-	onPath(t, map[string]string{"magus": "#!/bin/sh\nprintf '%s\\n' \"$@\" > magus.args\n"})
-	Run(t, scripts(t, map[string]string{"installed": `
-exists magus.args
-! exists .claude/skills/magus-run
-`}), WithSetup(Skills("short")))
+func TestSkillsRejectsUnknownVariant(t *testing.T) {
+	err := Skills("short")(&Env{})
+	require.ErrorContains(t, err, "expected installed or an explicit directory")
 }
 
 func TestRecorderRunsCLAUDE_CODE_EXECPATH(t *testing.T) {

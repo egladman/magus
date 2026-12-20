@@ -137,32 +137,15 @@ you install outside the working tree:
 magus agent install --tar | tar -xf - -C ~/.config/opencode/skills
 ```
 
-### Two forms, both installed
+### Start with the skill
 
-Every skill ships in two hand-authored forms from one source body, and install
-writes both by default. `--skill-form=short` or `--skill-form=full` writes one
-body per skill instead.
+Each skill has one entry in the host's list. Open its `SKILL.md` for the
+steps and warnings. For a worked example or more detail, follow a link to
+the named section of `reference.md` in the same directory.
 
-The primary entry is the SHORT form: the enumeration dropped, the judgment kept,
-for the most capable readers, the ones that can re-derive the steps from the
-magus tools but not which failures are silent. It is the one always loaded, so
-it is the one whose size every session pays for.
-
-Beside it goes an always-full `<skill>-full` twin, loaded only when asked for by
-name. Reach for that name when you hand work to a smaller model, or when you
-want the rationale behind a step yourself. The short form bets its reader can
-re-derive what it drops; the twin is there for every reader who did not make
-that bet.
-
-Both forms share ONE content digest, so they version together: a magus
-upgrade makes both stale at once, never one silently. Check with:
-
-```sh
-magus doctor
-```
-
-Deeper: [Agent skills](../reference/skills/index.md) shows every skill in both
-forms with its size, and [Agents](integrations/agents.md) covers host wiring.
+Run `magus doctor` to check your installation. See the
+[skills catalog](../reference/skills/index.md) for the available skills and
+[Agents](integrations/agents.md) for host wiring.
 
 ### The guard hook
 
