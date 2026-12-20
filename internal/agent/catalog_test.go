@@ -16,6 +16,7 @@ import (
 	"text/template/parse"
 
 	"github.com/egladman/magus/internal/hint"
+	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
@@ -378,8 +379,47 @@ func TestTestDesignFullVariantAddsDelegatedWorkflow(t *testing.T) {
 	assert.Greater(t, len(full), len(short))
 	decision, err := PlacementDecision()
 	require.NoError(t, err)
-	assert.Contains(t, string(short), decision)
-	assert.Contains(t, string(full), decision)
+	assert.NotContains(t, decision, "trend(")
+	var program string
+	for _, variant := range [][]byte{short, full} {
+		assert.Contains(t, string(variant), decision)
+		_, script, ok := strings.Cut(string(variant), "```buzz\n")
+		require.True(t, ok)
+		script, _, ok = strings.Cut(script, "\n```")
+		require.True(t, ok)
+		if program != "" {
+			assert.Equal(t, program, script)
+		}
+		program = script
+	}
+
+	// The comparison consumes the same graph inventory in both forms.
+	_, code, ok := strings.Cut(program, "// begin trend\n")
+	require.True(t, ok)
+	code, _, ok = strings.Cut(code, "// end trend")
+	require.True(t, ok)
+	ctx := t.Context()
+	session := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports(), buzz.WithoutFFI())
+	defer session.Close()
+	require.NoError(t, session.Exec(ctx, code))
+	const before = `[{"revision":"r1","source":"unit","project":"p","parser":"v","build":"b"},
+		{"old":"declared","suite":"unknown"}]`
+	const after = `[{"revision":"r2","source":"unit","project":"p","parser":"v","build":"b"},
+		{"new":"both","suite":"static"}]`
+	for _, tc := range []struct{ sample, want string }{
+		{after, "r1 declared 1/2, static 0/2, unknown 1/2 -> r2 declared 1/2, static 2/2, unknown 0/2, renames 1"},
+		{before, "comparison unavailable, same revision"},
+		{strings.Replace(after, "r2", "", 1), "comparison unavailable, missing revision"},
+		{strings.Replace(after, "new", "other", 1), "comparison unavailable, suite identity mismatch"},
+		{strings.Replace(after, `"p"`, `"q"`, 1), "comparison unavailable, different project"},
+		{strings.Replace(after, `"v"`, `"w"`, 1), "comparison unavailable, different parser"},
+		{strings.Replace(after, `"b"`, `"c"`, 1), "comparison unavailable, different build"},
+	} {
+		call := fmt.Sprintf(`return trend(%s, after: %s, renames: {"old":"new"});`, before, tc.sample)
+		value, err := session.Eval(ctx, call)
+		require.NoError(t, err)
+		assert.True(t, strings.HasPrefix(value.AsString(), tc.want), "%s, got %s", tc.want, value.AsString())
+	}
 	assert.NotContains(t, string(short), "recommendation is **provisional**")
 	assert.Contains(t, string(full), "recommendation is **provisional**")
 }
