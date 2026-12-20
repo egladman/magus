@@ -120,7 +120,7 @@ func TestListActivityEvents_MapsAndOrdersNewestFirst(t *testing.T) {
 	assert.NotEmpty(t, events[0].GetResponseRef())
 
 	assert.Equal(t, "graph build", events[1].GetAction())
-	assert.Equal(t, activityv1.Kind_KIND_JOB, events[1].GetKind())
+	assert.Equal(t, activityv1.Kind_KIND_SERVER_ACTIVITY, events[1].GetKind())
 	assert.Equal(t, "/ws/a", events[1].GetWorkspace())
 	assert.Equal(t, activityv1.Outcome_OUTCOME_ERROR, events[1].GetOutcome())
 	assert.Equal(t, "boom", events[1].GetError())
@@ -417,10 +417,23 @@ func TestGetPayload_FindsTheHoldingWorkspace(t *testing.T) {
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 }
 
+func TestMutationKeepsTheActingLeaseSeparateFromTheTarget(t *testing.T) {
+	event := wireEvent(journal.Call{
+		Kind: journal.CallKindJobMutation, Name: "delete", Lease: "parent", Job: "child",
+		Actor: "bound", Committed: true, Outcome: journal.OutcomeError,
+	})
+	assert.Equal(t, activityv1.Kind_KIND_JOB_MUTATION, event.GetKind())
+	assert.Equal(t, "parent", event.GetUnit())
+	assert.Equal(t, "child", event.GetJob())
+	assert.Equal(t, "bound", event.GetJobActor())
+	assert.True(t, event.GetCommitted())
+	assert.Equal(t, activityv1.Outcome_OUTCOME_ERROR, event.GetOutcome())
+}
+
 func TestEncodeKindAndOutcome_Defaults(t *testing.T) {
 	// Every known Kind maps to its wire value; an unknown string is UNSPECIFIED, not a panic.
 	assert.Equal(t, activityv1.Kind_KIND_MCP_TOOL_CALL, encodeKind(journal.CallKindMCPTool))
-	assert.Equal(t, activityv1.Kind_KIND_JOB, encodeKind(journal.CallKindJob))
+	assert.Equal(t, activityv1.Kind_KIND_SERVER_ACTIVITY, encodeKind(journal.CallKindJob))
 	assert.Equal(t, activityv1.Kind_KIND_CONFIG_CHANGE, encodeKind(journal.CallKindConfigChange))
 	assert.Equal(t, activityv1.Kind_KIND_TOKEN_LIFECYCLE, encodeKind(journal.CallKindTokenLifecycle))
 	assert.Equal(t, activityv1.Kind_KIND_SANDBOX_DENIAL, encodeKind(journal.CallKindSandboxDenial))
@@ -443,6 +456,7 @@ func TestEncodeKindCoversEveryTrailKind(t *testing.T) {
 	for _, k := range []journal.CallKind{
 		journal.CallKindMCPTool,
 		journal.CallKindJob,
+		journal.CallKindJobMutation,
 		journal.CallKindConfigChange,
 		journal.CallKindTokenLifecycle,
 		journal.CallKindSandboxDenial,

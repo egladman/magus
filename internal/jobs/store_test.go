@@ -29,6 +29,7 @@ import (
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/reagent/object"
 	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 )
@@ -74,6 +75,73 @@ func seed(t *testing.T, s *Store, row job.Job) job.Job {
 	stored, err := s.Update(t.Context(), row.ID, func(cur *job.Job) { *cur = row })
 	require.NoError(t, err)
 	return stored
+}
+
+func TestJobMutationAudit(t *testing.T) {
+	loc := tempLocation(t, t.TempDir())
+	s := NewStore(loc)
+	ctx := t.Context() // An embedded caller may have no secrets resolver.
+	cli := recorder.ContextWithEntryPoint(ctx, job.EntryPointCLI)
+	mcp := recorder.ContextWithEntryPoint(ctx, job.EntryPointMCP)
+	_, err := s.Update(cli, "target", func(row *job.Job) {
+		*row = lease("target")
+		row.Agent.Instructions = "private instructions"
+	})
+	require.NoError(t, err)
+	_, err = s.As(job.Actor{Lease: "other"}).Delete(mcp, "target", false)
+	require.Error(t, err)
+	_, err = s.As(job.Actor{Unstamped: true}).Clear(mcp)
+	require.Error(t, err)
+	private := errors.New("private details")
+	_, err = s.Mutate(ctx, "invalid id", job.AsClaim, func(*job.Job, bool, int64) error { return private })
+	require.ErrorIs(t, err, private)
+	require.NoError(t, s.Rewrite(ctx, func(*job.Rows) error { return job.ErrSkipWrite }))
+
+	calls, err := recorder.RecentCalls(ctx, loc.CacheDir, 10)
+	require.NoError(t, err)
+	require.Len(t, calls, 4)
+	slices.Reverse(calls)
+	for _, call := range calls {
+		assert.Equal(t, journal.CallKindJobMutation, call.Kind)
+		assert.Equal(t, loc.Root, call.Workspace)
+		assert.Empty(t, call.Request)
+		assert.Empty(t, call.Response)
+		line, err := call.MarshalJSON()
+		require.NoError(t, err)
+		assert.NotContains(t, string(line), "private")
+	}
+	assert.Equal(t, recorder.LocalOrigin(cli), calls[0].Origin)
+	assert.Equal(t, "unbound", calls[0].Actor)
+	assert.Equal(t, "declare", calls[0].Name)
+	assert.True(t, calls[0].Committed)
+	assert.Equal(t, journal.OutcomeOK, calls[0].Outcome)
+	assert.Equal(t, recorder.LocalOrigin(mcp), calls[1].Origin)
+	assert.Equal(t, "bound", calls[1].Actor)
+	assert.Equal(t, "other", calls[1].Lease)
+	assert.Equal(t, "target", calls[1].Job)
+	assert.Equal(t, "delete", calls[1].Name)
+	assert.False(t, calls[1].Committed)
+	assert.Equal(t, journal.OutcomeError, calls[1].Outcome)
+	assert.Equal(t, "authorization refused", calls[1].Error)
+	assert.Equal(t, "unstamped", calls[2].Actor)
+	assert.Equal(t, "clear", calls[2].Name)
+	assert.Empty(t, calls[3].Job)
+	assert.Equal(t, "claim", calls[3].Name)
+	assert.Equal(t, "ledger write failed", calls[3].Error)
+}
+
+func TestJobMutationAuditFailureLeavesWriteIntact(t *testing.T) {
+	s := tempStore(t, t.TempDir())
+	var notices bytes.Buffer
+	s.notices = &notices
+	s.cacheDir = ""
+	ctx := testkit.WithEnvResolver(t.Context())
+	_, err := s.Update(ctx, "target", func(row *job.Job) { *row = lease("target") })
+	require.NoError(t, err)
+	assert.Contains(t, notices.String(), "could not record mutation")
+	rows, err := s.Read(ctx)
+	require.NoError(t, err)
+	require.Len(t, rows.Jobs, 1)
 }
 
 type BuildRemedySuite struct {

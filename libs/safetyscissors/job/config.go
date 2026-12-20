@@ -35,6 +35,7 @@ type storeConfig struct {
 	origin   func(context.Context) Origin
 	denials  Denials
 	hook     WriteHook
+	observe  func(context.Context, WriteResult)
 	retain   func(context.Context, *Rows, time.Time) error
 	sweep    func(context.Context, Rows) (Rows, error)
 	notices  func(Notice)
@@ -126,6 +127,13 @@ func WithDenials(d Denials) Option {
 // under the store's locks: it must not touch the store.
 func WithWriteHook(hook WriteHook) Option {
 	return func(c *Config) { set(c, "WithWriteHook", hook, hook == nil, &c.hook) }
+}
+
+// WithWriteObserver reports each committed ledger write and each failed attempt
+// once, after the locks and any post-write work. A skipped or unchanged write
+// reports nothing. The observer cannot veto a write.
+func WithWriteObserver(observe func(context.Context, WriteResult)) Option {
+	return func(c *Config) { set(c, "WithWriteObserver", observe, observe == nil, &c.observe) }
 }
 
 // WithAuthorizer decides the acts the store leaves to its caller, [ActAdvance] among
