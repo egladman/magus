@@ -11,9 +11,7 @@ import "fs";
 import "result";
 import "std";
 
-final SUMMARY = "prove a quadratic formula for the sum of the first n odd numbers";
-final SERVES = [<str>];
-final EFFECT = "read";
+// This example takes a caller's claim file and has no guard repair to suggest.
 final USAGE = "usage: magus buzz --record hack/dev/example-odd-sum.buzz -- claim.yaml";
 final FORMAT = "expected [a, b, c] for a*n^2 + b*n + c with decimal integers from -9999 to 9999";
 final MAX_BYTES = 24;

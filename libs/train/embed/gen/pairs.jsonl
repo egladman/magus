@@ -972,7 +972,7 @@
 {"doc_ref":"hack/dev/diff-dirs.buzz:40-47","query_ref":"hack/dev/diff-dirs.buzz:39-39","source":"buzz-doc-decl","split":"holdout"}
 {"doc_ref":"hack/dev/diff-dirs.buzz:70-91","query_ref":"hack/dev/diff-dirs.buzz:69-69","source":"buzz-doc-decl","split":"holdout"}
 {"doc_ref":"hack/dev/diff-dirs.buzz:94-104","query_ref":"hack/dev/diff-dirs.buzz:93-93","source":"buzz-doc-decl","split":"holdout"}
-{"doc_ref":"hack/dev/example-odd-sum.buzz:23-57","query_ref":"hack/dev/example-odd-sum.buzz:21-22","source":"buzz-doc-decl","split":"holdout"}
+{"doc_ref":"hack/dev/example-odd-sum.buzz:21-55","query_ref":"hack/dev/example-odd-sum.buzz:19-20","source":"buzz-doc-decl","split":"holdout"}
 {"doc_ref":"hack/dev/example-typed-results.buzz:29-40","query_ref":"hack/dev/example-typed-results.buzz:28-28","source":"buzz-doc-decl","split":"holdout"}
 {"doc_ref":"hack/dev/example-typed-results.buzz:44-55","query_ref":"hack/dev/example-typed-results.buzz:42-43","source":"buzz-doc-decl","split":"holdout"}
 {"doc_ref":"hack/dev/example-typed-results.buzz:58-69","query_ref":"hack/dev/example-typed-results.buzz:57-57","source":"buzz-doc-decl","split":"holdout"}
@@ -5686,10 +5686,10 @@
 {"doc_ref":"hack/dev/diff-dirs.buzz:32-37","query_ref":"hack/dev/diff-dirs.buzz:67-73","source":"buzz-scip-ref","split":"holdout"}
 {"doc_ref":"hack/dev/diff-dirs.buzz:32-37","query_ref":"hack/dev/diff-dirs.buzz:68-74","source":"buzz-scip-ref","split":"holdout"}
 {"doc_ref":"hack/dev/diff-dirs.buzz:32-37","query_ref":"hack/dev/diff-dirs.buzz:74-80","source":"buzz-scip-ref","split":"holdout"}
-{"doc_ref":"hack/dev/example-odd-sum.buzz:23-57","query_ref":"hack/dev/example-odd-sum.buzz:62-68","source":"buzz-scip-ref","split":"holdout"}
-{"doc_ref":"hack/dev/example-odd-sum.buzz:59-69","query_ref":"hack/dev/example-odd-sum.buzz:77-83","source":"buzz-scip-ref","split":"holdout"}
-{"doc_ref":"hack/dev/example-odd-sum.buzz:23-57","query_ref":"hack/dev/example-odd-sum.buzz:85-91","source":"buzz-scip-ref","split":"holdout"}
-{"doc_ref":"hack/dev/example-odd-sum.buzz:23-57","query_ref":"hack/dev/example-odd-sum.buzz:86-92","source":"buzz-scip-ref","split":"holdout"}
+{"doc_ref":"hack/dev/example-odd-sum.buzz:21-55","query_ref":"hack/dev/example-odd-sum.buzz:60-66","source":"buzz-scip-ref","split":"holdout"}
+{"doc_ref":"hack/dev/example-odd-sum.buzz:57-67","query_ref":"hack/dev/example-odd-sum.buzz:75-81","source":"buzz-scip-ref","split":"holdout"}
+{"doc_ref":"hack/dev/example-odd-sum.buzz:21-55","query_ref":"hack/dev/example-odd-sum.buzz:83-89","source":"buzz-scip-ref","split":"holdout"}
+{"doc_ref":"hack/dev/example-odd-sum.buzz:21-55","query_ref":"hack/dev/example-odd-sum.buzz:84-90","source":"buzz-scip-ref","split":"holdout"}
 {"doc_ref":"hack/dev/example-typed-results.buzz:29-40","query_ref":"hack/dev/example-typed-results.buzz:104-110","source":"buzz-scip-ref","split":"holdout"}
 {"doc_ref":"hack/dev/example-typed-results.buzz:44-55","query_ref":"hack/dev/example-typed-results.buzz:105-111","source":"buzz-scip-ref","split":"holdout"}
 {"doc_ref":"hack/dev/example-typed-results.buzz:58-69","query_ref":"hack/dev/example-typed-results.buzz:108-114","source":"buzz-scip-ref","split":"holdout"}
