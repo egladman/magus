@@ -87,7 +87,6 @@
 {"group":"file:changes/unreleased/buzz-fiber-errors-keep-their-value.md","path":"changes/unreleased/buzz-fiber-errors-keep-their-value.md"}
 {"group":"file:changes/unreleased/buzz-module-layers.md","path":"changes/unreleased/buzz-module-layers.md"}
 {"group":"file:changes/unreleased/buzz-parse.md","path":"changes/unreleased/buzz-parse.md"}
-{"group":"file:changes/unreleased/buzz-stack-overflow-catchable.md","path":"changes/unreleased/buzz-stack-overflow-catchable.md"}
 {"group":"file:changes/unreleased/buzz-term-prompts.md","path":"changes/unreleased/buzz-term-prompts.md"}
 {"group":"file:changes/unreleased/buzz-test-runs-are-recorded.md","path":"changes/unreleased/buzz-test-runs-are-recorded.md"}
 {"group":"file:changes/unreleased/buzz-untyped-member-call-position.md","path":"changes/unreleased/buzz-untyped-member-call-position.md"}
@@ -132,7 +131,6 @@
 {"group":"file:changes/unreleased/delete-run-gate.md","path":"changes/unreleased/delete-run-gate.md"}
 {"group":"file:changes/unreleased/descendant-write-race.md","path":"changes/unreleased/descendant-write-race.md"}
 {"group":"file:changes/unreleased/describe-job-cross-checkout.md","path":"changes/unreleased/describe-job-cross-checkout.md"}
-{"group":"file:changes/unreleased/describe-nouns-are-reads.md","path":"changes/unreleased/describe-nouns-are-reads.md"}
 {"group":"file:changes/unreleased/diff-judges-conformance-thresholds.md","path":"changes/unreleased/diff-judges-conformance-thresholds.md"}
 {"group":"file:changes/unreleased/diff-reading-order.md","path":"changes/unreleased/diff-reading-order.md"}
 {"group":"file:changes/unreleased/doctor-advises-memory-mb-for-unstable-targets.md","path":"changes/unreleased/doctor-advises-memory-mb-for-unstable-targets.md"}
@@ -145,7 +143,6 @@
 {"group":"file:changes/unreleased/every-door-judges-a-step.md","path":"changes/unreleased/every-door-judges-a-step.md"}
 {"group":"file:changes/unreleased/every-tool-reaches-the-guard.md","path":"changes/unreleased/every-tool-reaches-the-guard.md"}
 {"group":"file:changes/unreleased/exec-kills-orphaned-processes.md","path":"changes/unreleased/exec-kills-orphaned-processes.md"}
-{"group":"file:changes/unreleased/exit-and-reap-grade-one-lint.md","path":"changes/unreleased/exit-and-reap-grade-one-lint.md"}
 {"group":"file:changes/unreleased/exited-rows-wait-for-reap.md","path":"changes/unreleased/exited-rows-wait-for-reap.md"}
 {"group":"file:changes/unreleased/extended-charm.md","path":"changes/unreleased/extended-charm.md"}
 {"group":"file:changes/unreleased/failed-policy-load-denies-state-changes.md","path":"changes/unreleased/failed-policy-load-denies-state-changes.md"}
@@ -222,7 +219,6 @@
 {"group":"file:changes/unreleased/install-step-claims-outputs.md","path":"changes/unreleased/install-step-claims-outputs.md"}
 {"group":"file:changes/unreleased/integration-defers-the-settle.md","path":"changes/unreleased/integration-defers-the-settle.md"}
 {"group":"file:changes/unreleased/job-apply-add-write-path.md","path":"changes/unreleased/job-apply-add-write-path.md"}
-{"group":"file:changes/unreleased/job-audit.md","path":"changes/unreleased/job-audit.md"}
 {"group":"file:changes/unreleased/job-authority-unpins.md","path":"changes/unreleased/job-authority-unpins.md"}
 {"group":"file:changes/unreleased/job-carries-an-agent-section.md","path":"changes/unreleased/job-carries-an-agent-section.md"}
 {"group":"file:changes/unreleased/job-edit.md","path":"changes/unreleased/job-edit.md"}
@@ -271,7 +267,6 @@
 {"group":"file:changes/unreleased/measured-claims-go-width.md","path":"changes/unreleased/measured-claims-go-width.md"}
 {"group":"file:changes/unreleased/measured-claims.md","path":"changes/unreleased/measured-claims.md"}
 {"group":"file:changes/unreleased/memory-claims-pool-runs-by-charms-read.md","path":"changes/unreleased/memory-claims-pool-runs-by-charms-read.md"}
-{"group":"file:changes/unreleased/merge-into-checked-out-branch.md","path":"changes/unreleased/merge-into-checked-out-branch.md"}
 {"group":"file:changes/unreleased/merge-of-build-finish-bare-binary.md","path":"changes/unreleased/merge-of-build-finish-bare-binary.md"}
 {"group":"file:changes/unreleased/merge-queue-dashboard.md","path":"changes/unreleased/merge-queue-dashboard.md"}
 {"group":"file:changes/unreleased/metrics-histogram-counters-removed.md","path":"changes/unreleased/metrics-histogram-counters-removed.md"}
@@ -377,7 +372,6 @@
 {"group":"file:changes/unreleased/served-next-through-judge.md","path":"changes/unreleased/served-next-through-judge.md"}
 {"group":"file:changes/unreleased/session-brief-attention.md","path":"changes/unreleased/session-brief-attention.md"}
 {"group":"file:changes/unreleased/shell-duration-not-tool-ms.md","path":"changes/unreleased/shell-duration-not-tool-ms.md"}
-{"group":"file:changes/unreleased/show-restructure-options.md","path":"changes/unreleased/show-restructure-options.md"}
 {"group":"file:changes/unreleased/silent-skips-hooks-magus-buzz-check-buzz.md","path":"changes/unreleased/silent-skips-hooks-magus-buzz-check-buzz.md"}
 {"group":"file:changes/unreleased/silent-skips-hooks-proofread-reply-buzz-says.md","path":"changes/unreleased/silent-skips-hooks-proofread-reply-buzz-says.md"}
 {"group":"file:changes/unreleased/silent-skips-hooks-recorder-hooks-say-when.md","path":"changes/unreleased/silent-skips-hooks-recorder-hooks-say-when.md"}
@@ -398,7 +392,6 @@
 {"group":"file:changes/unreleased/stale-remedy-runs-checkout-bootstrap.md","path":"changes/unreleased/stale-remedy-runs-checkout-bootstrap.md"}
 {"group":"file:changes/unreleased/status-drops-waiter-kind.md","path":"changes/unreleased/status-drops-waiter-kind.md"}
 {"group":"file:changes/unreleased/std-api-lock.md","path":"changes/unreleased/std-api-lock.md"}
-{"group":"file:changes/unreleased/stdio-jobs.md","path":"changes/unreleased/stdio-jobs.md"}
 {"group":"file:changes/unreleased/stop-advice-said-once.md","path":"changes/unreleased/stop-advice-said-once.md"}
 {"group":"file:changes/unreleased/stop-hook-attempt-age.md","path":"changes/unreleased/stop-hook-attempt-age.md"}
 {"group":"file:changes/unreleased/stop-hook-background.md","path":"changes/unreleased/stop-hook-background.md"}
@@ -410,7 +403,6 @@
 {"group":"file:changes/unreleased/target-run-state-permitted-case.md","path":"changes/unreleased/target-run-state-permitted-case.md"}
 {"group":"file:changes/unreleased/termkit-recorder.md","path":"changes/unreleased/termkit-recorder.md"}
 {"group":"file:changes/unreleased/termkit-replaces-interactive-tty.md","path":"changes/unreleased/termkit-replaces-interactive-tty.md"}
-{"group":"file:changes/unreleased/termkit-tree-renderer.md","path":"changes/unreleased/termkit-tree-renderer.md"}
 {"group":"file:changes/unreleased/the-digest-compares-the-authority.md","path":"changes/unreleased/the-digest-compares-the-authority.md"}
 {"group":"file:changes/unreleased/the-judge-takes-any-agent-step.md","path":"changes/unreleased/the-judge-takes-any-agent-step.md"}
 {"group":"file:changes/unreleased/timed-phases.md","path":"changes/unreleased/timed-phases.md"}
@@ -429,8 +421,8 @@
 {"group":"file:changes/unreleased/vcs-capabilities-that-combine-revisions-without.md","path":"changes/unreleased/vcs-capabilities-that-combine-revisions-without.md"}
 {"group":"file:changes/unreleased/vcsdriver-preserve-required.md","path":"changes/unreleased/vcsdriver-preserve-required.md"}
 {"group":"file:changes/unreleased/verdicts-are-typed-enums.md","path":"changes/unreleased/verdicts-are-typed-enums.md"}
-{"group":"file:changes/unreleased/widening-keeps-matching-runs.md","path":"changes/unreleased/widening-keeps-matching-runs.md"}
 {"group":"file:changes/unreleased/worker-merges-a-dependency-branch.md","path":"changes/unreleased/worker-merges-a-dependency-branch.md"}
+{"group":"file:changes/unreleased/workspace-and-runtime-changed.md","path":"changes/unreleased/workspace-and-runtime-changed.md"}
 {"group":"file:changes/unreleased/workspace-diagnostic-codes-prefix-clash.md","path":"changes/unreleased/workspace-diagnostic-codes-prefix-clash.md"}
 {"group":"file:changes/unreleased/write-path-config-key-claims.md","path":"changes/unreleased/write-path-config-key-claims.md"}
 {"group":"file:changes/unreleased/write-that-opens-unrelated-unit-work.md","path":"changes/unreleased/write-that-opens-unrelated-unit-work.md"}
