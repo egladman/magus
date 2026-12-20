@@ -723,6 +723,29 @@ func wordByte(b byte) bool {
 	return b == '_' || b == '$' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= 0x80
 }
 
+// Git can shorten a declaration in its diff heading. Suggest a name the
+// driver recognizes without widening the claim to a prefix match.
+func unmatchedClaim(entry, file, decl string, all []string) string {
+	var match string
+	for _, heading := range all {
+		if !strings.ContainsAny(heading, " \t") || !strings.HasPrefix(decl, heading) {
+			continue
+		}
+		if match != "" {
+			match = ""
+			break
+		}
+		match = heading
+	}
+	if match != "" {
+		word := claimWord(match, all)
+		if len(job.NamedDeclarations(word, all)) == 1 {
+			return fmt.Sprintf("%q extends the diff heading. To claim that declaration use %q", entry, fmt.Sprintf("%s#%s", file, word))
+		}
+	}
+	return fmt.Sprintf("%q names no declaration of %s yet; it holds one once written, so check the spelling", entry, file)
+}
+
 // ForkNotes are what a fork that passed owes its reader, one line each. A write-path claim
 // that names no declaration of its file yet is allowed, since the declaration may not be
 // written, and is echoed so a typo shows. A row claiming declarations of a project's
@@ -763,7 +786,7 @@ func ForkNotes(ctx context.Context, store *Store, rows []job.Job, row job.Job) [
 		case !readable:
 			notes = append(notes, fmt.Sprintf("%s does not exist yet in this checkout, so %q names a declaration once it is written", file, entry))
 		case len(job.NamedDeclarations(decl, all)) == 0:
-			notes = append(notes, fmt.Sprintf("%q names no declaration of %s yet; it holds one once written, so check the spelling", entry, file))
+			notes = append(notes, unmatchedClaim(entry, file, decl, all))
 		}
 	}
 	for _, file := range configs {
