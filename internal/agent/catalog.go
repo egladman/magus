@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/docs"
-	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/hostmodules"
 	"github.com/egladman/magus/internal/render/md"
@@ -500,9 +499,14 @@ type skillSection struct {
 	end   int
 }
 
-func skillSections(lines []string) []skillSection {
+func skillSections(source string) ([]skillSection, error) {
+	headings, err := std.MarkdownSections(context.Background(), source)
+	if err != nil {
+		return nil, err
+	}
+	lines := strings.Split(source, "\n")
 	var sections []skillSection
-	for _, h := range knowledge.DocSections(strings.Join(lines, "\n")) {
+	for _, h := range headings {
 		if h.Level > 2 {
 			continue
 		}
@@ -516,7 +520,7 @@ func skillSections(lines []string) []skillSection {
 			end:   end,
 		})
 	}
-	return sections
+	return sections, nil
 }
 
 // A title can itself have two wordings. Pair those through their shared
@@ -544,7 +548,11 @@ func linkSkillSections(t *template.Template, short, full, authored string) (stri
 	}
 	lines := strings.Split(short, "\n")
 	compact := map[string]skillSection{}
-	for _, s := range skillSections(lines) {
+	summary, err := skillSections(short)
+	if err != nil {
+		return "", "", err
+	}
+	for _, s := range summary {
 		if _, ok := compact[s.title]; ok {
 			return "", "", fmt.Errorf("ambiguous short heading %q", s.title)
 		}
@@ -554,11 +562,19 @@ func linkSkillSections(t *template.Template, short, full, authored string) (stri
 	var detail strings.Builder
 	detail.WriteString(authored)
 	used := map[string]bool{"## Contents": true}
-	for _, s := range skillSections(strings.Split(authored, "\n")) {
+	original, err := skillSections(authored)
+	if err != nil {
+		return "", "", err
+	}
+	for _, s := range original {
 		used[s.title] = true
 	}
 	var links []skillSection
-	for _, section := range skillSections(strings.Split(full, "\n")) {
+	expanded, err := skillSections(full)
+	if err != nil {
+		return "", "", err
+	}
+	for _, section := range expanded {
 		title := section.title
 		if paired, ok := pairs[title]; ok {
 			title = paired
@@ -587,7 +603,11 @@ func linkSkillSections(t *template.Template, short, full, authored string) (stri
 	ref := md.WithContents(strings.TrimSpace(detail.String()))
 	refLines := strings.Split(ref, "\n")
 	anchors := map[string]string{}
-	for _, h := range knowledge.DocSections(ref) {
+	headings, err := std.MarkdownSections(context.Background(), ref)
+	if err != nil {
+		return "", "", err
+	}
+	for _, h := range headings {
 		anchors[refLines[h.StartLine-1]] = h.Anchor
 	}
 	var extra []string

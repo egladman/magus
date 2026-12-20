@@ -15,11 +15,11 @@ import (
 	"text/template"
 	"text/template/parse"
 
-	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/hint"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/testkit"
+	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -359,7 +359,9 @@ func TestBundledSkillSections(t *testing.T) {
 				assert.Contains(t, string(file.body), "skill-content: "+catalog.SkillDigest(def.Name))
 			}
 			anchors := map[string]bool{}
-			for _, h := range knowledge.DocSections(skill.Reference) {
+			headings, err := std.MarkdownSections(t.Context(), skill.Reference)
+			require.NoError(t, err)
+			for _, h := range headings {
 				anchors[h.Anchor] = true
 			}
 			links := regexp.MustCompile(`\]\(reference\.md#([^)]+)\)`).FindAllStringSubmatch(skill.Body, -1)
@@ -369,7 +371,9 @@ func TestBundledSkillSections(t *testing.T) {
 			}
 			full, err := applyVariant(def.Name, def.Body, tier.SkillVariantFull)
 			require.NoError(t, err)
-			for _, s := range skillSections(strings.Split(full, "\n")) {
+			sections, err := skillSections(full)
+			require.NoError(t, err)
+			for _, s := range sections {
 				assert.True(t, strings.Contains(skill.Body, s.body) || strings.Contains(skill.Reference, s.body), "lost %s", s.title)
 			}
 		})
