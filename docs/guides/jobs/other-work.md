@@ -190,7 +190,7 @@ way out instead of pretending:
 
 ```console
 $ magus job exit release-1.3/notes --stdin <<'EOF'
-{"api_version": "safetyscissors.job-result/v1alpha1", "changed_paths": [], "unresolved_risks": ["the notes need the final benchmark numbers"]}
+{"api_version": "safetyscissors.job-result/v1alpha2", "changed_paths": [], "unresolved": {"risks": ["the notes need the final benchmark numbers"]}}
 EOF
 exited release-1.3/notes, recorded exited, with its result filed. Whoever forked it verifies with `magus job reap release-1.3/notes`
 ```

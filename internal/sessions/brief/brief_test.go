@@ -518,7 +518,7 @@ func TestSessionBriefListsTheJobTreeForkedFromThisCheckout(t *testing.T) {
 			require.NoError(t, err)
 		}
 	}
-	seedFiled(t, store, "plan/exited", &jobtypes.Result{UnresolvedRisks: []string{"merge is the root's", "second"}})
+	seedFiled(t, store, "plan/exited", &jobtypes.Result{Unresolved: jobtypes.Unresolved{Risks: []string{"merge is the root's", "second"}}})
 
 	brief := Gather(ctx, root, nil, testReaders(t, root))
 	require.NotNil(t, brief.Jobs)

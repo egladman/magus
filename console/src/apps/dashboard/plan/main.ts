@@ -993,7 +993,7 @@ export function activate(host: HTMLElement): JobsInstance {
           g.dependsOn,
         ]),
         n.job.result
-          ? [n.job.result.changedPaths, n.job.result.unresolvedRisks, n.job.result.descendants]
+          ? [n.job.result.changedPaths, n.job.result.unresolved?.risks ?? [], n.job.result.descendants]
           : null,
         runs,
         feedsUnread,
@@ -1331,7 +1331,7 @@ export function activate(host: HTMLElement): JobsInstance {
     gateField(dl, n.job.postconditions);
     if (n.job.result) {
       pathField(dl, "Changed paths", n.job.result.changedPaths);
-      riskField(dl, "Unresolved risks", n.job.result.unresolvedRisks);
+      riskField(dl, "Unresolved risks", n.job.result.unresolved?.risks ?? []);
       pathField(dl, "Descendants", n.job.result.descendants);
     }
 

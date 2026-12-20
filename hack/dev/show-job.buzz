@@ -23,7 +23,7 @@ final HELP = "cost: two job-store reads\n{USAGE}\n\n"
 
 // RESULT_SCHEMA is the job result schema the spec's skeleton is written to.
 // `./magus job exit --schema` prints the shape a binary accepts.
-final RESULT_SCHEMA = "safetyscissors.job-result/v1alpha1";
+final RESULT_SCHEMA = "safetyscissors.job-result/v1alpha2";
 final WORD = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/:=,+@%-";
 
 // The templates switch Mustache's delimiters to <% %>, so a Buzz string
@@ -124,7 +124,7 @@ final SPEC = [
     "    \{\"gate_id\": \"<%& id %>\", \"output_ref\": \"<the ref its passing run printed>\"\}<%& sep %>",
     "<%/evidence%>",
     "  ],",
-    "  \"unresolved_risks\": [\"<what you could not settle, or nothing>\"]",
+    "  \"unresolved\": \{\"risks\": [\"<what you could not settle, or nothing>\"]\}",
     "\}",
     "```",
     "",
@@ -310,7 +310,7 @@ fun overlapLines(row: magus\Job, list: magus\JobList) > [str] {
             }
         }
         found.append([other, "- overlaps live job `{other}`: your `{mine.join("`, `")}` against its `{theirs.join("`, `")}`; {now}. "
-            + "Write only your own paths there; if the criteria need one of its, stop and name the conflict in unresolved_risks rather than work around it"]);
+            + "Write only your own paths there; if the criteria need one of its, stop and name the conflict in unresolved.risks rather than work around it"]);
     }
     final ordered = found.sort(fun (a: [str], b: [str]) > bool => a[0] < b[0]);
     final lines = mut [<str>];
@@ -419,7 +419,7 @@ export fun resultView(row: magus\Job, filed: magus\JobResult?) > result\Result::
         "validation": validation,
         "hasEvidence": evidence.len() > 0,
         "evidence": evidence,
-        "risks": r.unresolvedRisks,
+        "risks": r.unresolved.risks,
         "hasFollowUps": r.followUps.len() > 0,
         "followUps": r.followUps,
     };
@@ -544,7 +544,7 @@ test "a filed result renders its refs and what is owed" {
         changedPaths = ["internal/guard/quote.go"],
         validation = magus\JobResultValidation{ command = "magus run go::go-test .", outputRef = "out1a2b3c" },
         verificationEvidence = [magus\VerificationEvidence{ gateID = "lint", owed = "no seat" }],
-        unresolvedRisks = [<str>],
+        unresolved = magus\JobUnresolved{ risks = [<str>] },
         observedGeneration = 2,
     };
     final list = magus\JobList{ attempts = [

@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `143cf73ba982` |
+| `skill-content` | `0125d43435cf` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -43,6 +43,7 @@ magus agent install --tar | tar -xO -f - magus-upstream-source/SKILL.md
 Last resort; assume workspace wrong before magus.
 
 Read magus source only when both hold:
+
 - magus crashed (Go panic, trace), or magus-upstream-docs could not reconcile docs with binary.
 - Reproduction: one command, output showing problem.
 
@@ -81,6 +82,7 @@ Reuse directory when it exists.
 ## Read, never change
 
 Every command: `--root "$dir"` before verb.
+
 - `magus --root "$dir" query "<terms>"`: doc sections, spells, targets, Buzz functions; no build step.
 - `magus --root "$dir" refs --text "<pattern>"`: searches files.
 - `magus --root "$dir" refs <symbol>`: needs symbol index -> run `magus graph build` with same `--root` once.
@@ -95,6 +97,7 @@ Never run targets in clone, build, test or edit it; reading suffices.
 
 Cite each claim: `<repository>/blob/<commit>/<path>#L<line>`.
 Conclude one:
+
 - Workspace does X, code requires Y -> fix workspace; usual.
 - magus defect -> give reproduction, code path.
 

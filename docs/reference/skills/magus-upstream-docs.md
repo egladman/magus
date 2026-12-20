@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `15bfde926cf3` |
+| `skill-content` | `8d26b5e2d62d` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -45,6 +45,7 @@ Use for magus-domain fact workspace graph cannot give: docs are source of truth 
 Docs lookup whose answer is all you need -> `magus-scout` agent, where harness installed one; otherwise worker on host's cheapest model.
 
 Two places serve same pages:
+
 - magus repo (`magusfile.buzz` at root, `docs/` tree): query section (next), or read `docs/<name>.md` when you know page.
 - Published: `https://eli.gladman.cc/magus/`; every page also raw Markdown at `<page-url>index.md`.
 
@@ -66,6 +67,7 @@ Index route below: PUBLISHED site only, which has no graph.
 ## Fast path: index, do not guess URLs
 
 Two files at docs root:
+
 - `llms.txt`: one titled link per page to raw Markdown (`<url>index.md`), one-line description. Read FIRST, then fetch page's `index.md`.
 - `search-index.json`: array of `{url, title, text, tags, description}`, one record per page. Search when you do not know page name.
 
@@ -74,6 +76,7 @@ Two files at docs root:
 ## URL scheme
 
 Extensionless directory URLs; append `index.md` for raw source.
+
 - `go` spell: `/spells/go/` -> `/spells/go/index.md`
 - `magus run` command: `/manpage/magus-run/` -> `/manpage/magus-run/index.md`
 - diagnostic MGS2001: `/codes/sandbox/MGS2001/` -> `.../MGS2001/index.md`
@@ -83,6 +86,7 @@ Extensionless directory URLs; append `index.md` for raw source.
 ## Where things live
 
 Each stable ID maps to fixed section:
+
 - CLI command / flag: `/manpage/magus-<cmd>/`
 - spell and ops: `/spells/<name>/`
 - diagnostic `MGSxxxx`: `/codes/` (grouped by family)
@@ -96,6 +100,7 @@ Each stable ID maps to fixed section:
 ## Traversing
 
 Every page, three axes:
+
 - Breadcrumb (up): trail back to `/documentation/`.
 - "In this section" (siblings, children): other pages under section landing.
 - Prev / next (pager): adjacent pages in section.

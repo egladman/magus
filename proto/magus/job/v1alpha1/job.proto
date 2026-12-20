@@ -317,11 +317,18 @@ message Postcondition {
   string signature = 9;
 }
 
+// JobUnresolved contains caveats about the filed work.
+message JobUnresolved {
+  repeated string risks = 1;
+}
+
 // JobResult is what a holder filed when it exited: the paths it changed, the risks it left
 // unresolved, the jobs it spawned, and the runs it offered as evidence.
 message JobResult {
   repeated string changed_paths = 1;
-  repeated string unresolved_risks = 2;
+  reserved 2;
+  reserved "unresolved_risks";
+  JobUnresolved unresolved = 7;
   repeated string descendants = 3;
   string validation_command = 4; // the command the holder ran as its check
   string validation_output_ref = 5; // that run's output ref

@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `e93d4c63a347` |
+| `skill-content` | `be5219aa840a` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -43,6 +43,7 @@ magus agent install --tar | tar -xO -f - magus-test-design/SKILL.md
 Choose test boundary from behavior that must be proved, not package, directory, or test target name.
 Use when tier, real/fake/stub choice, what test must assert, or coverage placement is undecided or under review.
 Do not use:
+
 - routine writing of already-scoped test;
 - to run or diagnose tests (`magus-run` owns that);
 - to choose package boundary (`magus-architecture-review` owns that). Pair with architecture review only when refactor deliberately makes code easier to test.
@@ -83,6 +84,7 @@ behavior the case actually exercises.
 ## Closest falsifying boundary
 
 Tier: contract about; keep real
+
 - Unit: one owned, deterministic decision; values and local state establishing its invariant; no live external service, credentials, or ambient environment
 - Integration: real component/service boundary, binding, or durable effect that must participate to prove contract; named collaborators, services, what each needs to start and sign in
 - End-to-end: user-visible workflow depending on real dispatch, runtime or process behavior, scheduler, durable state, or other boundary lower tiers cannot establish; in-scope workflow and observable output
@@ -96,6 +98,7 @@ State what test does not prove, and where that coverage belongs.
 ## Execution conditions
 
 Every recommended test: report evidence; do not decide policy:
+
 - real external services, credentials, login, fixtures, environment;
 - whether developer can run it locally from normal checkout; setup needed when not;
 - expected cost: time, compute, network, money, shared-state risk;
@@ -148,6 +151,7 @@ suggest where to look.
 ## Deliver
 
 Each behavior, report:
+
 1. Observable contract, crossed system boundary.
 2. Evidence used, including index or runtime gaps.
 3. Recommended tier, why it can falsify contract.

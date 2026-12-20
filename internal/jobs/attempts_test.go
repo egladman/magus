@@ -102,7 +102,7 @@ func foldedRow() job.Job {
 }
 
 func (s *AttemptsSuite) TestFoldAttemptKeepsWhatTheNextHolderNeeds() {
-	result := &job.Result{UnresolvedRisks: []string{"one", "two"}}
+	result := &job.Result{Unresolved: job.Unresolved{Risks: []string{"one", "two"}}}
 	live := tried(1, job.AttemptStatus{Started: 30, Result: result})
 	denials := make([]job.Denial, 10)
 	for i := range denials {

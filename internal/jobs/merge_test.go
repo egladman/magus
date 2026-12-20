@@ -824,7 +824,7 @@ func (s *unmergedSuite) TestAFollowUpStandsUntilAnswered() {
 
 func (s *unmergedSuite) TestARowWithOnlyUnresolvedRisksHasNothingUnmerged() {
 	row := job.Job{ID: "r", State: job.StatePass, ReadOnly: true}
-	s.filed("r", &job.Result{UnresolvedRisks: []string{"a risk"}})
+	s.filed("r", &job.Result{Unresolved: job.Unresolved{Risks: []string{"a risk"}}})
 
 	got := s.unmerged(row)
 
@@ -846,7 +846,7 @@ func (s *unmergedSuite) TestAFollowUpDismissedWithAReasonIsListedWithIt() {
 func (s *unmergedSuite) TestAnAnsweredRiskLeavesTheList() {
 	row := job.Job{ID: "r", State: job.StatePass, ReadOnly: true,
 		Deferred: []job.Deferred{{Item: "a risk", Reason: "accepted"}}}
-	s.filed("r", &job.Result{UnresolvedRisks: []string{"a risk"}})
+	s.filed("r", &job.Result{Unresolved: job.Unresolved{Risks: []string{"a risk"}}})
 
 	s.Empty(s.unmerged(row).Risks)
 }
@@ -854,7 +854,7 @@ func (s *unmergedSuite) TestAnAnsweredRiskLeavesTheList() {
 func (s *unmergedSuite) TestAReasonOrADeclaredRowAnswersAnItem() {
 	row := job.Job{ID: "r", State: job.StatePass, ReadOnly: true,
 		Deferred: []job.Deferred{{Item: "a risk", Reason: "accepted"}, {Item: "a follow-up", Job: "next"}}}
-	s.filed("r", &job.Result{UnresolvedRisks: []string{"a risk"}, FollowUps: []string{"a follow-up"}})
+	s.filed("r", &job.Result{Unresolved: job.Unresolved{Risks: []string{"a risk"}}, FollowUps: []string{"a follow-up"}})
 
 	got := s.unmerged(row, job.Job{ID: "next", State: job.StateDeclared})
 

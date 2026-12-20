@@ -130,7 +130,7 @@ export function demoJobs(nowMs: number): Job[] {
       ],
       result: {
         changedPaths: ["libs/authkit/claims.go", "libs/authkit/audience.go"],
-        unresolvedRisks: ["callers outside libs/ that still read Claims.Scope were not searched"],
+        unresolved: { risks: ["callers outside libs/ that still read Claims.Scope were not searched"] },
         descendants: ["identity-verify", "verify-tests", "dashboard-client"],
       },
       releases: [

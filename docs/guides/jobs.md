@@ -227,7 +227,7 @@ postcondition commands
   check: magus run test .
 the result `magus job exit refactor/pricing --stdin` reads
 {
-  "api_version": "safetyscissors.job-result/v1alpha1",
+  "api_version": "safetyscissors.job-result/v1alpha2",
   "job": "refactor/pricing",
   "changed_paths": [
     "<each file you changed>"
@@ -236,7 +236,7 @@ the result `magus job exit refactor/pricing --stdin` reads
     "command": "magus run test .",
     "output_ref": "<ref its run printed>"
   },
-  "unresolved_risks": [],
+  "unresolved": {"risks": []},
   "follow_ups": []
 }
 A check the machine would not seat has no ref: set "output_ref": "" and "owed": "no seat" on its validation or verification_evidence entry.
@@ -261,10 +261,10 @@ changed and which run proves it:
 <!-- golden: job_people_solo.txtar result.in.json -->
 
 ```json
-{"api_version": "safetyscissors.job-result/v1alpha1",
+{"api_version": "safetyscissors.job-result/v1alpha2",
  "changed_paths": ["pricing/total.sh"],
  "validation": {"command": "magus run test .", "output_ref": "out<hex>"},
- "unresolved_risks": []}
+ "unresolved": {"risks": []}}
 ```
 
 <!-- golden: job_people_solo.txtar exit.out -->
@@ -494,7 +494,7 @@ postcondition commands
   check: magus run test .
 the result `magus job exit currency --stdin` reads
 {
-  "api_version": "safetyscissors.job-result/v1alpha1",
+  "api_version": "safetyscissors.job-result/v1alpha2",
   "job": "currency",
   "changed_paths": [
     "<each file you changed>"
@@ -503,7 +503,7 @@ the result `magus job exit currency --stdin` reads
     "command": "magus run test .",
     "output_ref": "<ref its run printed>"
   },
-  "unresolved_risks": [],
+  "unresolved": {"risks": []},
   "follow_ups": []
 }
 A check the machine would not seat has no ref: set "output_ref": "" and "owed": "no seat" on its validation or verification_evidence entry.
@@ -707,10 +707,10 @@ with the evidence the CI step fills in once it knows the run's ref:
 <!-- golden: job_people_ci.txtar shop/ci/evidence.tmpl.json -->
 
 ```json
-{"api_version": "safetyscissors.job-result/v1alpha1",
+{"api_version": "safetyscissors.job-result/v1alpha2",
  "changed_paths": [],
  "validation": {"command": "magus run test .", "output_ref": "out<hex>"},
- "unresolved_risks": []}
+ "unresolved": {"risks": []}}
 ```
 
 The step, on the merge commit:

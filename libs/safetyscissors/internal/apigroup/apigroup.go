@@ -4,7 +4,7 @@ package apigroup
 const Job = "safetyscissors.job/v1alpha1"
 
 // JobResult is the version of the result a holder files.
-const JobResult = "safetyscissors.job-result/v1alpha1"
+const JobResult = "safetyscissors.job-result/v1alpha2"
 
 // Step is the version of a step record.
 const Step = "safetyscissors.step/v1alpha1"

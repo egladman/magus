@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `ccd7cf6782b0` |
+| `skill-content` | `33b497969a39` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -98,18 +98,21 @@ magus refs <symbol> --occurrences -o json
 magus reports sites; YOU apply edits. It never rewrites tree.
 
 Never drive rewrite from pattern: not `sed -i`, not scripted substitute-and-write.
+
 - Regex cannot tell YOUR symbol from dependency's same-named symbol, and writes before anyone reads diff.
 - Index knows which is which. Apply reported sites, then let compiler enumerate what still moved. Widening pattern until errors stop: same mistake.
 
 A fresh worktree starts unindexed, so `magus refs` often answers `unknown, not absent` first; `magus graph build` and ask again.
 
 Three things decide whether result usable; skipping any corrupts file in bulk rewrite:
+
 - Edit only `verified` sites. Each occurrence carries `status`. `verified`: magus read that exact range, found symbol. `mismatch`, `unreadable`: index predates edit; `text` and `names` let you check.
 - Check exit status when scripting `-o name`: emits `file:line:col` for verified sites ONLY. Wholly stale index prints nothing, which alone looks like unused symbol. Exit 1: sites found and withheld, count on stderr.
 - Apply back-to-front within each file: different-length replacement shifts every later column on that line. Walk each file's occurrences in reverse; files independent.
 - `stale` file is stop, not filter. File stale when any of its ranges failed to verify; index may then also be MISSING occurrences added since, which no per-site check can see. Re-run project's `scip` target, ask again.
 
 Completeness rests on current index even when everything verifies: newly appended use verifies nothing, never seen.
+
 - `magus server status` reports which indexes fresh. Re-index first when tree moved since last index.
 - Check verdict for projects declaring no index at all; those not searched.
 
@@ -118,6 +121,7 @@ Completeness rests on current index even when everything verifies: newly appende
 ## Query grammar
 
 Free-text terms plus field matchers. Matchers filter; free text RANKS. Matcher: `field<op>value`; operators `=` (match), `!=` (exclude), `=~` (regex):
+
 - `build`: free text ranked by BM25F over names, signatures, paths, docs; any one word matches; fewer words than the query = PARTIAL match
 - `internal/trail`: term holding `/` must appear whole
 - `kind=spell`: only that node kind
@@ -139,6 +143,7 @@ Over MCP: page with `{limit, offset}` in `magus\graph().query` options; `matchCo
 
 Every Markdown heading in workspace is `docsection` node -> docs QUERYABLE, not read whole.
 WHERE something is explained: query section; do not cat or grep file.
+
 - `magus query "kind=docsection <terms>"`: heading whose section covers terms. Each result's id and Source: `<path>#<anchor>`, citable pointer to exact passage. Read that one section, not whole page.
 - Scope with `project=<p>`; combine free-text terms.
 - Prose only: code files not indexed this way. `magus refs` and entity kinds above cover code and domain model.
@@ -171,6 +176,7 @@ Ownership declared only, never blame-inferred.
 ## Other sessions' work here
 
 Agents before you left record, where workspace declares session adapter:
+
 - `magus explain <node>` ends with `agent sessions:` line when any loaded session touched that file. Silence: nothing touched it.
 - `magus session` lists sessions; `magus session show <id>` opens one, joined against this checkout's guard trail.
 

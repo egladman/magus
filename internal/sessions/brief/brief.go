@@ -550,8 +550,8 @@ func briefTreeJob(ctx context.Context, rows []jobtypes.Job, result *jobtypes.Res
 		}
 		job.DependsOn = append(job.DependsOn, d)
 	}
-	if result != nil && len(result.UnresolvedRisks) > 0 {
-		job.Risk = result.UnresolvedRisks[0]
+	if result != nil && len(result.Unresolved.Risks) > 0 {
+		job.Risk = result.Unresolved.Risks[0]
 	}
 	if job.Checkout != "" {
 		if _, err := os.Stat(job.Checkout); err != nil {

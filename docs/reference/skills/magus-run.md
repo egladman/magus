@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `ccdc47298eab` |
+| `skill-content` | `1d180503cb8a` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -49,6 +49,7 @@ Raw language tool bypasses all that: cache goes stale, `magus affected` cannot v
 ## Project scope
 
 magus is CWD-relative -> never assume root. Scope explicitly:
+
 - Name project: `magus run test web`.
 - Or `magus affected` computes set from diff.
 
@@ -153,6 +154,7 @@ Re-run top-level target before calling work done.
 ## When target fails
 
 Each target's result line mints output reference id (`out1a2b3c`).
+
 1. Fetch exact captured output: `client` (`magus\output`) over MCP, or `magus query output out1a2b3c` on CLI. Never re-run to see error again.
 2. No ref -> find it in minting run: every `magus run` prints one per target; `magus session` lists recent invocations with targets they ran.
 3. `magus doctor` validates workspace itself (config, cache, tool availability, cycles).
@@ -177,6 +179,7 @@ Run generators before the full test run, so a drift test does not fail for nothi
 ## When another magus process holds project
 
 Run whose project lock or machine budget another magus invocation holds: exits 75 at once, naming holder.
+
 - `magus server status`: reads lock state once: holder PID, command, directory, age. To wait: background run as `magus job exec --timeout <d> -- <command>`, wait for its completion notice.
 - Long-running holder alone: not evidence of hang.
 

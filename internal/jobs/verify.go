@@ -514,7 +514,7 @@ func observedStatus(row job.Job, rep job.Result, seen Observed) Status {
 	added, deleted := netLines(seen.Regions)
 	return Status{
 		LinesAdded: added, LinesDeleted: deleted,
-		Job: row.ID, UnresolvedRisks: rep.UnresolvedRisks, Command: rep.Validation.Command,
+		Job: row.ID, Unresolved: rep.Unresolved, Command: rep.Validation.Command,
 		Footprint: seen.Regions, FootprintKnown: seen.RegionsKnown, FootprintReason: seen.RegionsReason,
 		FootprintUnclaimed: unclaimedFootprint(row, seen.Regions),
 		SymbolDeltaKnown:   seen.SymbolDeltaKnown,

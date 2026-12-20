@@ -331,11 +331,13 @@ Source: [job.proto](https://github.com/egladman/magus/blob/main/proto/magus/job/
 | Field                   | Type                                                         | # | Description                             |
 | ----------------------- | ------------------------------------------------------------ | - | --------------------------------------- |
 | `changed_paths`         | repeated string                                              | 1 |                                         |
-| `unresolved_risks`      | repeated string                                              | 2 |                                         |
+| `unresolved`            | [JobUnresolved](#jobunresolved)                              | 7 |                                         |
 | `descendants`           | repeated string                                              | 3 |                                         |
 | `validation_command`    | string                                                       | 4 | the command the holder ran as its check |
 | `validation_output_ref` | string                                                       | 5 | that run's output ref                   |
 | `verification_evidence` | [repeated JobVerificationEvidence](#jobverificationevidence) | 6 |                                         |
+
+_Reserved: 2; `unresolved_risks`._
 
 Used by: [ListJobs (response)](job.md#listjobs), [RunJob (response)](job.md#runjob).
 
@@ -368,6 +370,18 @@ Source: [job.proto](https://github.com/egladman/magus/blob/main/proto/magus/job/
 | `path`   | string | 1 |              |
 | `digest` | string | 2 |              |
 | `at`     | int64  | 3 | unix seconds |
+
+Used by: [ListJobs (response)](job.md#listjobs), [RunJob (response)](job.md#runjob).
+
+### JobUnresolved
+
+JobUnresolved contains caveats about the filed work.
+
+Source: [job.proto](https://github.com/egladman/magus/blob/main/proto/magus/job/v1alpha1/job.proto).
+
+| Field   | Type            | # | Description |
+| ------- | --------------- | - | ----------- |
+| `risks` | repeated string | 1 |             |
 
 Used by: [ListJobs (response)](job.md#listjobs), [RunJob (response)](job.md#runjob).
 

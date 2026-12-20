@@ -955,6 +955,10 @@ export object VerificationEvidence {
     unrun: str = "",
 }
 
+export object JobUnresolved {
+    risks: [str] = [],
+}
+
 export object JobResult {
     apiVersion: str = "",
     requires: [str] = [],
@@ -964,7 +968,7 @@ export object JobResult {
     validation: JobResultValidation = JobResultValidation{},
     verificationEvidence: [VerificationEvidence] = [],
     descendants: [str] = [],
-    unresolvedRisks: [str] = [],
+    unresolved: JobUnresolved = JobUnresolved{},
     followUps: [str] = [],
     observedGeneration: int = 0,
 }
@@ -2175,7 +2179,7 @@ export object JobStatus {
     job: str = "",
     verified: bool = false,
     violations: [str] = [],
-    unresolvedRisks: [str] = [],
+    unresolved: JobUnresolved = JobUnresolved{},
     command: str = "",
     gates: [VerificationStatus] = [],
     notes: [str] = [],

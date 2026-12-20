@@ -108,7 +108,7 @@ repository's ceiling as a constant (`mechanical` here), and `issue` refuses a to
 above it.
 
 A job is settled when `magus job wait` recorded it `pass` and its exit record lists no
-`unresolved_risks`. Anything else is unsettled. A worker's own report can only make a job
+`unresolved.risks`. Anything else is unsettled. A worker's own report can only make a job
 unsettled, never settled, so a worker that says nothing gains nothing.
 
 The tier is what `magus\change().tier` proves for the job's change from its checkpoint:
@@ -258,7 +258,7 @@ runs `magus-command.buzz` on no Stop event.
 ### A worker-declared list of calls in the exit record
 
 Rejected as the settled test. A worker that omits a call would have it integrated unread.
-The `unresolved_risks` field stays, read only to tighten.
+The `unresolved.risks` field stays, read only to tighten.
 
 ### A scheduler or watcher that wakes the root
 

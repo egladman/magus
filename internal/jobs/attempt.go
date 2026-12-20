@@ -188,7 +188,7 @@ func (t storedTries) attempts() []job.Attempt {
 			a.Status.End = job.AttemptEndJob
 		}
 		if len(p.UnresolvedRisks) > 0 {
-			a.Status.Result = &job.Result{Job: t.ID, UnresolvedRisks: p.UnresolvedRisks}
+			a.Status.Result = &job.Result{Job: t.ID, Unresolved: job.Unresolved{Risks: p.UnresolvedRisks}}
 		}
 		out = append(out, a)
 	}

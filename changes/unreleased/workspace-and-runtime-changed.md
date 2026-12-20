@@ -1,5 +1,7 @@
 ### Changed
 
+- **Breaking: job results use `unresolved.risks`.** File `safetyscissors.job-result/v1alpha2` with `{"unresolved":{"risks":[]}}`. Go callers use `Unresolved.Risks` on results and verification status. Follow-ups stay separate. The console API reserves the former field number.
+
 - **Breaking: gopherbuzz caps all nesting at 1024 levels, not parentheses at 200.**
   Lists, maps, objects, prefix operators, `if`, `match`, functions, blocks, types and
   operator chains share one counter, which interpolation holes continue. A deeper source

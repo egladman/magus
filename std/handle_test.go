@@ -24,7 +24,7 @@ func (s *magusHandleSuite) TestJobResultDecodesThroughTheVersionedDecoder() {
 			"command":    "magus run test .",
 			"output_ref": "out123",
 		},
-		"unresolved_risks": []any{},
+		"unresolved": map[string]any{"risks": []any{}},
 	})
 	s.Require().NoError(err)
 	s.Equal(object.Version(job.ResultAPIVersion), result.Version)
@@ -36,7 +36,7 @@ func (s *magusHandleSuite) TestJobResultRefusesAFieldTheVerifierIgnores() {
 		"api_version":      job.ResultAPIVersion,
 		"changed_paths":    []any{},
 		"validation":       map[string]any{},
-		"unresolved_risks": []any{},
+		"unresolved": map[string]any{"risks": []any{}},
 		"claimed_pass":     true,
 	})
 	s.Require().ErrorContains(err, "claimed_pass")

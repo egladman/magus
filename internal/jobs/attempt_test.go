@@ -257,7 +257,7 @@ func (s *attemptStoreSuite) TestMigrationThreeMovesARowsTriesToAttempts() {
 		{Job: "a", N: 1, Status: job.AttemptStatus{State: job.StateNoReturn, Ended: 5, End: job.AttemptEndJob,
 			Retry: job.RetryVerdict{Retryable: true}}},
 		{Job: "a", N: 2, Status: job.AttemptStatus{State: job.StateFail, Ended: 7, End: job.AttemptEndJob,
-			Result: &job.Result{Job: "a", UnresolvedRisks: []string{"not tried"}}, Retry: job.RetryVerdict{Retryable: true}}},
+			Result: &job.Result{Job: "a", Unresolved: job.Unresolved{Risks: []string{"not tried"}}}, Retry: job.RetryVerdict{Retryable: true}}},
 		{Job: "a", N: 3, Status: job.AttemptStatus{Result: &job.Result{Job: "a", ChangedPaths: []string{"a.go"}}}},
 	}, tries["a"])
 	s.Equal(3, tries.LiveN("a"))

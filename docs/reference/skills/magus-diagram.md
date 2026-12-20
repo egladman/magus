@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `63a3f3cd994f` |
+| `skill-content` | `d0875d9eae81` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -51,6 +51,7 @@ Module places diagram, or refuses with finding naming call to change.
 ## When
 
 One claim per diagram: subsystem, process, or package scope, stated in title; boxes and connectors are evidence.
+
 - Use when prose keeps restating how parts connect, or doc page describes request path or pipeline.
 - Use when reviewer needs packages change crosses.
 - Never draw everything: whole-workspace diagram blows every budget, proves nothing.
@@ -100,6 +101,7 @@ export fun serverHttpDiagram() > diagram\Diagram !> any {
 - `diagram\external(name, sub:, tag:, link:, look:)`: actor: person, vendor, step, Buzz file, decision
 
 Directories as records, never path strings:
+
 - `magus\graph().layer("handler").dirs`: every directory declared layer covers.
 - `magus\graph().dirs("internal/queue/*")`: every directory glob matches.
 - `+` joins two lists.
@@ -122,6 +124,7 @@ Every look used gets `.legend(diagram\Look.x, label:)` line.
 Arrows: importer -> imported.
 Edge inside one group: not drawn.
 Every drawn directory needs symbol index; unindexed one is finding, never empty edge list -> run `magus graph build` first.
+
 - `.hideEdges(src, dst:, why:)`: drops graph edges from one dir list to another; reason required. Hide matching nothing is finding: code changed, look again.
 - `.markEdge(src, dst:, label:, stroke:)`: labels or strokes one graph edge.
 - `.flowIn(actor, dst: dir)`, `.flowOut(dir, dst: actor)`, `.flowAcross(actor, dst: actor)`: only hand edges. Each has actor at one end, claims flow nothing checks. Hand edge where graph already draws one: finding.
@@ -147,6 +150,7 @@ Finding ending `layout bug, report it`: not yours to fix -> reorder declarations
 ## Register, embed
 
 Unregistered diagram: checked by nothing.
+
 - Find registry: `magus query diagrams`. magus's own tree: `docs/site/diagrams/all.buzz`: one import, one entry.
 - `magus run diagrams-generate docs`: lays out every diagram from symbol index -> light, dark, page SVGs, each with JSON receipt.
 - Docs page embeds diagram by id: `<!--diagram:<id>-->`.
@@ -160,6 +164,7 @@ Marker whose diagram is gone: finding.
 
 Console Diagrams page draws workspace itself, no diagram file: project graph, one project's targets, package import graph.
 Each view through declared lens of scope, focus, depth.
+
 - Needs running server (`magus server start`); import view needs symbol index.
 - Server renders with same module -> lens over budget refused with own finding. Narrow lens; do not ask for bigger picture.
 

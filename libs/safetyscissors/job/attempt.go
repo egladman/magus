@@ -124,7 +124,7 @@ func cloneResult(r Result) Result {
 	r.Schema = r.Schema.clone()
 	r.ChangedPaths = slices.Clone(r.ChangedPaths)
 	r.Descendants = slices.Clone(r.Descendants)
-	r.UnresolvedRisks = slices.Clone(r.UnresolvedRisks)
+	r.Unresolved.Risks = slices.Clone(r.Unresolved.Risks)
 	r.FollowUps = slices.Clone(r.FollowUps)
 	r.VerificationEvidence = slices.Clone(r.VerificationEvidence)
 	return r

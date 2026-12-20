@@ -254,6 +254,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	}},
 	{Name: "JobUnmerged", Zero: job.Unmerged{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobUnmerged(v.(job.Unmerged)) }},
 	{Name: "JobUnmergedReport", Zero: job.UnmergedReport{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobUnmergedReport(v.(job.UnmergedReport)) }},
+	{Name: "JobUnresolved", Zero: job.Unresolved{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobUnresolved(v.(job.Unresolved)) }},
 	{Name: "JobWorktree", Zero: job.Worktree{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobWorktree(v.(job.Worktree)) }},
 	{Name: "KnowledgeAnswer", Zero: types.KnowledgeAnswer{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
 		return ObjectKnowledgeAnswer(v.(types.KnowledgeAnswer), enums)

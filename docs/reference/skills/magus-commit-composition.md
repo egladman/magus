@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `bf2e77ea25ea` |
+| `skill-content` | `aff4e5c3b72a` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -73,6 +73,7 @@ magus refs <symbol> --occurrences    # every site of a rename, uncapped
 ```
 
 Three signals, strongest first:
+
 - Project ownership: projects with no dependency edge between them -> separate commits; edges from `magus describe project`.
 - Blast radius: groups reaching disjoint project sets -> separable; same set -> usually one commit.
 - Symbol coupling: rename's sites together, however many directories.
@@ -85,6 +86,7 @@ Two changes inside one file cannot be separated by path.
 File with rename and behavior fix -> hunk-level work, or ship together; recognize while planning.
 
 Prefer cheapest operation making branch reviewable. Rising risk:
+
 1. Reword message.
 2. Fold regeneration into neighbor.
 3. Drop commit whose content final tree does not keep.

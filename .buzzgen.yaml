@@ -94,6 +94,7 @@ packages:
       Rejection: {config: {name: JobRejection}}
       Release: {config: {name: JobRelease}}
       Result: {config: {name: JobResult}}
+      Unresolved: {config: {name: JobUnresolved}}
       ResultValidation: {config: {name: JobResultValidation}}
       Run: {config: {name: JobRun}}
       State: {config: {name: JobState}}

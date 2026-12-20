@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `52476fa5f4a4` |
+| `skill-content` | `3d238ee0b00b` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -55,6 +55,7 @@ magus describe file $(git diff --name-only) <other paths...>
 
 MCP: `client` -> `magus\describe.file([paths])`.
 Each path -> owning project, role:
+
 - `output` (matches declared outputs glob): GENERATED.
 - `source` (matches declared sources glob): feeds cache keys, affected set; diff worth reading.
 - `maintained` (no project declares it, magus wrote it): commit, never ignore. Derived from declared output globs -> no project can claim it.
@@ -94,6 +95,7 @@ stderr names each group left out and the `--include-*` flag that adds it.
 Add a flag only for a group you decided belongs in the commit.
 Hand-staging specific paths fine.
 Steps below: what it automates, fallback:
+
 1. List dirty tree with VCS (`git status --porcelain`).
 2. Classify every path with `magus describe file`. Untracked files neither ignored nor declared outputs risk silent loss -> stage or ask; never leave dangling.
 3. If any source of generate target changed -> regenerate; refreshed outputs in same commit.
@@ -132,6 +134,7 @@ Rare VCS fact needing portable VCS module, not porcelain -> one inline Buzz eval
 ```sh
 magus buzz -e 'import "std"; import "vcs"; fun main(args: [str]) > void !> any { std\print((vcs\ref().value ?? "(no ref)") + " " + vcs\commit().value!.short); }'
 ```
+
 `vcs\ref()`: git branch, Mercurial named branch, or Jujutsu bookmark.
 `null` on detached HEAD or anonymous jj change: ordinary answer, not failure.
 Run `magus describe module vcs` for current method list before using anything not named here.
@@ -149,6 +152,7 @@ Ask magus for commands; do not compose them.
 `magus session` names revision, prints inspect command for THIS workspace's backend, already substituted.
 magus drives git, Mercurial, Sapling, Jujutsu -> remembered command guesses which of four.
 Then, any backend:
+
 1. Inspect out of place, never restore in place. Scratch checkout of recorded revision answers "what changed" without touching live tree (may hold concurrent agent's untracked work).
 2. Restore PER FILE, never whole-tree.
 

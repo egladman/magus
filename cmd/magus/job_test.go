@@ -1601,7 +1601,7 @@ func (s *jobApplyContractSuite) TestAnInvalidFiledResultExitsUsageAndKeepsTheJob
 	root, store, _ := s.integration()
 	before, err := store.List(s.T().Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	s.Require().NoError(err)
-	writeStdin(s.T(), `{"api_version":"safetyscissors.job-result/v1alpha1","unexpected":"field"}`)
+	writeStdin(s.T(), `{"api_version":"safetyscissors.job-result/v1alpha2","unexpected":"field"}`)
 	err = jobExit(s.T().Context(), root, []string{"integration", "--stdin"})
 	s.Require().ErrorContains(err, "File this shape:")
 	s.Equal(exit.Usage, exit.Code(err))

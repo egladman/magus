@@ -203,6 +203,11 @@ const (
 	LeaseSourceEnv LeaseSource = "env"
 )
 
+// Unresolved records caveats about the work. FollowUps names work still to do.
+type Unresolved struct {
+	Risks []string `json:"risks" yaml:"risks"`
+}
+
 // Result is the result a holder files for a job.
 type Result struct {
 	Schema               `yaml:",inline"`
@@ -212,9 +217,7 @@ type Result struct {
 	Validation           ResultValidation       `json:"validation,omitzero" yaml:"validation,omitempty"`
 	VerificationEvidence []VerificationEvidence `json:"verification_evidence,omitempty" yaml:"verification_evidence,omitempty"`
 	Descendants          []string               `json:"descendants,omitempty" yaml:"descendants,omitempty"`
-	// UnresolvedRisks are caveats on the work this result files: what the holder could not
-	// verify or knows may be wrong. They ask nobody to do anything.
-	UnresolvedRisks []string `json:"unresolved_risks" yaml:"unresolved_risks"`
+	Unresolved           Unresolved             `json:"unresolved" yaml:"unresolved"`
 	// FollowUps is work someone must still do: what a failed run left unfixed, or what the
 	// holder deliberately leaves. Each item stands until the job's Deferred answers it.
 	FollowUps []string `json:"follow_ups,omitempty" yaml:"follow_ups,omitempty"`
@@ -248,12 +251,12 @@ type ResultValidation struct {
 
 // Status reports the result of verifying a job.
 type Status struct {
-	Job             string               `json:"job" yaml:"job"`
-	Verified        bool                 `json:"verified" yaml:"verified"`
-	Violations      []string             `json:"violations,omitempty" yaml:"violations,omitempty"`
-	UnresolvedRisks []string             `json:"unresolved_risks,omitempty" yaml:"unresolved_risks,omitempty"`
-	Command         string               `json:"command,omitempty" yaml:"command,omitempty"`
-	Gates           []VerificationStatus `json:"gates,omitempty" yaml:"gates,omitempty"`
+	Job        string               `json:"job" yaml:"job"`
+	Verified   bool                 `json:"verified" yaml:"verified"`
+	Violations []string             `json:"violations,omitempty" yaml:"violations,omitempty"`
+	Unresolved Unresolved           `json:"unresolved,omitzero" yaml:"unresolved,omitempty"`
+	Command    string               `json:"command,omitempty" yaml:"command,omitempty"`
+	Gates      []VerificationStatus `json:"gates,omitempty" yaml:"gates,omitempty"`
 	// Notes are what the grade passed over, such as a changed path the caller maintains
 	// itself outside the write paths. They never decide Verified.
 	Notes []string `json:"notes,omitempty" yaml:"notes,omitempty"`
@@ -293,7 +296,7 @@ type Status struct {
 }
 
 // Clean reports whether the holder's result left no risk unresolved.
-func (s Status) Clean() bool { return len(s.UnresolvedRisks) == 0 }
+func (s Status) Clean() bool { return len(s.Unresolved.Risks) == 0 }
 
 // VerificationStatus reports verification of one postcondition.
 type VerificationStatus struct {

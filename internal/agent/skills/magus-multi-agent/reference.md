@@ -81,12 +81,12 @@ A worker files its result as its last act:
 
 ```sh
 magus job exit <job> --stdin <<'EOF'
-{"api_version": "safetyscissors.job-result/v1alpha1", "job": "<job>",
+{"api_version": "safetyscissors.job-result/v1alpha2", "job": "<job>",
  "changed_paths": ["api/store.go", "api/store_test.go"],
  "validation": {"command": "magus run go-test api -- -run TestStore", "output_ref": "<ref>"},
  "verification_evidence": [{"gate_id": "go-test", "output_ref": "<ref>"}, {"gate_id": "lint", "output_ref": "<ref>"}],
  "descendants": [],
- "unresolved_risks": ["what is left, or what the worker could not verify"]}
+ "unresolved": {"risks": ["what is left, or what the worker could not verify"]}}
 EOF
 ```
 

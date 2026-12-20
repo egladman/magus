@@ -199,7 +199,7 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 			row.Attempt = nil
 		}
 		row.State = job.StateExited
-		if gradedByHolder(prev) && len(result.UnresolvedRisks) == 0 {
+		if gradedByHolder(prev) && len(result.Unresolved.Risks) == 0 {
 			row.State = job.StatePass
 		}
 	})

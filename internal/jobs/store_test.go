@@ -1315,7 +1315,7 @@ func endAttempt(t *testing.T, s *Store) {
 		u.Attempt = &job.CapturedRun{Ref: "out1", Failed: true}
 	})
 	require.NoError(t, err)
-	fileTry(t, s, "a", &job.Result{UnresolvedRisks: []string{"the second worktree was not tried"}})
+	fileTry(t, s, "a", &job.Result{Unresolved: job.Unresolved{Risks: []string{"the second worktree was not tried"}}})
 }
 
 // A fork of an ended row is the job's next attempt, and the one that
@@ -1338,7 +1338,7 @@ func TestStoreForkOfAnEndedRowFoldsTheAttempt(t *testing.T) {
 	// The trail of this checkout is empty, so the fold read no denial.
 	want := job.Attempt{Job: "a", N: 1, Status: job.AttemptStatus{
 		Ended: got.Status.Ended, End: job.AttemptEndExit,
-		Result: &job.Result{UnresolvedRisks: []string{"the second worktree was not tried"}},
+		Result: &job.Result{Unresolved: job.Unresolved{Risks: []string{"the second worktree was not tried"}}},
 		State:  job.StateFail, ObservedGeneration: 1, Checkpoint: first.Checkpoint, ReworkRounds: 1,
 		FailingRefs: []string{"out1"}, DenialsKnown: true, Retry: job.RetryVerdict{Retryable: true},
 	}}

@@ -109,7 +109,7 @@ func passingResult() job.Result {
 			Command:   "magus run go::go-test . -- -run Ledger",
 			OutputRef: "a1b2c3d4",
 		},
-		UnresolvedRisks: []string{},
+		Unresolved: job.Unresolved{Risks: []string{}},
 	}
 }
 
@@ -172,7 +172,7 @@ func postconditionResult() job.Result {
 			{GateID: "unit", OutputRef: "unit-ref"},
 			{GateID: "docs", OutputRef: "docs-ref"},
 		},
-		UnresolvedRisks: []string{},
+		Unresolved: job.Unresolved{Risks: []string{}},
 	}
 }
 
@@ -188,7 +188,7 @@ func TestVerifyTakesAResultInsideTheBoundary(t *testing.T) {
 
 	got := verifyClaim(acceptRow(), passingResult(), passingRun, nil)
 	assert.True(t, got.Clean(), "a verified job carries no risk")
-	got.UnresolvedRisks = nil
+	got.Unresolved.Risks = nil
 	assert.Equal(t, Status{
 		Job:      "harness/ledger-accept",
 		Verified: true,
@@ -399,9 +399,9 @@ func TestVerifyNotesAMagusMaintainedPathOutsideTheWritePaths(t *testing.T) {
 func TestVerifyRefusesTheFabricatedResult(t *testing.T) {
 	t.Parallel()
 
-	raw := `{"api_version":"safetyscissors.job-result/v1alpha1","job":"harness/ledger-accept","changed_paths":[],` +
+	raw := `{"api_version":"safetyscissors.job-result/v1alpha2","job":"harness/ledger-accept","changed_paths":[],` +
 		`"validation":{"command":"magus run go::go-test .","output_ref":"deadbeef","passed":true},` +
-		`"unresolved_risks":[],"confidence":"high"}`
+		`"unresolved":{"risks":[]},"confidence":"high"}`
 
 	_, err := DecodeResult(strings.NewReader(raw))
 	require.Error(t, err, "the unknown members alone stop it at the door")
@@ -581,12 +581,12 @@ func TestVerifyPassesAReadOnlyRowItsHolderGraded(t *testing.T) {
 	t.Parallel()
 
 	row := job.Job{ID: "survey", ReadOnly: true, State: job.StateExited}
-	rep := job.Result{Job: "survey", UnresolvedRisks: []string{"the cache layer was not read"}}
+	rep := job.Result{Job: "survey", Unresolved: job.Unresolved{Risks: []string{"the cache layer was not read"}}}
 
 	v := VerifyGates(row, rep, job.CapturedRun{}, nil, nil, Observed{})
 
 	assert.True(t, v.Verified, "%v", v.Violations)
-	assert.Equal(t, rep.UnresolvedRisks, v.UnresolvedRisks)
+	assert.Equal(t, rep.Unresolved.Risks, v.Unresolved.Risks)
 }
 
 // The binary's spelling is a way of running one target, so it may not decide whether the
@@ -1299,7 +1299,7 @@ func TestVerifyPassesAWorkerWhoseCheckIsOwed(t *testing.T) {
 		return rep
 	}
 	v := verifyClaim(acceptRow(), owed(OwedNoSeat), job.CapturedRun{}, nil)
-	assert.Equal(t, Status{Job: acceptRow().ID, Verified: true, UnresolvedRisks: []string{}, Command: acceptRow().Validation, Gates: []job.VerificationStatus{{ID: "check", Owed: OwedNoSeat}},
+	assert.Equal(t, Status{Job: acceptRow().ID, Verified: true, Unresolved: job.Unresolved{Risks: []string{}}, Command: acceptRow().Validation, Gates: []job.VerificationStatus{{ID: "check", Owed: OwedNoSeat}},
 		Notes: []string{"postcondition \"check\" is owed (no seat): the integration that merges harness/ledger-accept runs it"}}, v)
 	var out strings.Builder
 	RenderGates(&out, v)

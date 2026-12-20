@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `b38b1f731596` |
+| `skill-content` | `2f5cc3a2c297` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -396,7 +396,7 @@ one, and a prompt that leaves it out gets a prose report and a row that never
 moves. The step: `magus job exit <job> --stdin`, filing the shape `magus job exec <row>` printed.
 Never inline the result fields in a prompt; the row prints them filled in.
 Keep unresolved risks mandatory.
-`unresolved_risks` are caveats on the work; `follow_ups` are work someone must still do.
+`unresolved.risks` are caveats on the work; `follow_ups` are work someone must still do.
 
 A worker writes only its own row and the children it forks. Every other store write
 is the orchestrator's; a refused worker reports it as an unresolved risk and stops.
@@ -562,12 +562,12 @@ A worker files its result as its last act:
 
 ```sh
 magus job exit <job> --stdin <<'EOF'
-{"api_version": "safetyscissors.job-result/v1alpha1", "job": "<job>",
+{"api_version": "safetyscissors.job-result/v1alpha2", "job": "<job>",
  "changed_paths": ["api/store.go", "api/store_test.go"],
  "validation": {"command": "magus run go-test api -- -run TestStore", "output_ref": "<ref>"},
  "verification_evidence": [{"gate_id": "go-test", "output_ref": "<ref>"}, {"gate_id": "lint", "output_ref": "<ref>"}],
  "descendants": [],
- "unresolved_risks": ["what is left, or what the worker could not verify"]}
+ "unresolved": {"risks": ["what is left, or what the worker could not verify"]}}
 EOF
 ```
 
@@ -1300,7 +1300,7 @@ Never inline the result fields in a prompt; the row prints them filled in, and
 [reference.md](reference.md) shows a record.
 Keep unresolved risks mandatory, so a
 mis-scoped worker can say so instead of widening silently.
-`unresolved_risks` are caveats on the work; `follow_ups` are work someone must still do.
+`unresolved.risks` are caveats on the work; `follow_ups` are work someone must still do.
 
 A worker writes only its own row and the children it forks. Every other store write
 is the orchestrator's; a refused worker reports it as an unresolved risk and stops.

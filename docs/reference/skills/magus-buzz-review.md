@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `662fe16be2e2` |
+| `skill-content` | `6ee55885f88a` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -49,6 +49,7 @@ Magusfile/target/spell CONTRACTS (caching, `ctx.needs`, wards, op kinds, charms,
 ## Authority labels
 
 Every finding in every lens carries one of three labels; "wrong" means different things depending on authority.
+
 - `UPSTREAM`: true of Buzz itself, wherever it runs.
 - `GOPHERBUZZ`: true only of gopherbuzz, implementation magus embeds; upstream Buzz may lack construct or resolve it differently.
 - `PORTABILITY`: runs fine here under gopherbuzz, but does not parse or behave same against upstream Buzz.
@@ -62,6 +63,7 @@ Never invent fourth category; never leave one unlabeled because answer felt obvi
 
 Wrong mode -> confident false positives.
 Buzz parses in one of two modes; most correctness and conformance checks apply to only one:
+
 - Strict (upstream parity), `magus buzz <file>`'s default:
   - rejects top-level control flow outside function (`if`/`while`/`for`/`foreach`/`do-until`/`try`/`throw`/`return`/`break`/`continue`/ bare block);
   - requires every call argument after first labeled (`name: value`) unless bare identifier.
@@ -71,6 +73,7 @@ Buzz parses in one of two modes; most correctness and conformance checks apply t
 Strict mode applied to magusfile: not strict reading; wrong one.
 
 Standalone script: judge by invocation:
+
 - Bare `magus buzz <file>` (no `--embedded`): strict applies; top-level `if` is genuine defect.
 - Strict does not apply when run by `magus buzz --embedded <file>`, from inside another Buzz program (`magus\cmd("buzz", ...)`), or header comment names mode.
 - Unclear: check host workflow or wrapper calling it before flagging strict-mode violation; contents alone never prove mode.

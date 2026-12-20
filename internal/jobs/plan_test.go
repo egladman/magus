@@ -215,7 +215,7 @@ func (s *resultShapeSuite) TestTheShapeDecodesAsAResult() {
 }
 
 func (s *resultShapeSuite) TestTheShapePrintsAnEmptyFollowUpsBesideTheRisks() {
-	s.Contains(resultShape(s.row()), "\"unresolved_risks\": [],\n  \"follow_ups\": []\n}")
+	s.Contains(resultShape(s.row()), "\"unresolved\": {\n    \"risks\": []\n  },\n  \"follow_ups\": []\n}")
 }
 
 func (s *resultShapeSuite) TestTheShapeNamesTheOwedForm() {

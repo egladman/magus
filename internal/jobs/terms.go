@@ -434,7 +434,7 @@ func priorDetail(a job.Attempt) []string {
 	p := a.Status
 	var risks []string
 	if p.Result != nil {
-		risks = p.Result.UnresolvedRisks[:min(len(p.Result.UnresolvedRisks), maxFolded)]
+		risks = p.Result.Unresolved.Risks[:min(len(p.Result.Unresolved.Risks), maxFolded)]
 	}
 	var lines []string
 	if len(p.Unmet) > 0 {

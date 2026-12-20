@@ -949,7 +949,7 @@ func (s *RootCitedReadSuite) SetupTest() {
 	s.deps = levelDeps(s.T(), types.GuardProfileLight)
 	storeTries(s.T(), hookLocation(s.testContext(), s.deps), filedResult("research", &jobtypes.Result{
 		ChangedPaths:    []string{},
-		UnresolvedRisks: []string{"`docs/guide/page.md:12` contradicts internal/guard/root.go"},
+		Unresolved: jobtypes.Unresolved{Risks: []string{"`docs/guide/page.md:12` contradicts internal/guard/root.go"}},
 	}))
 	reportedMainTranscript(s.T(), "s")
 	s.Require().NotEqual(verdict.Deny, judgeSpawn(s.testContext(), s.T(), s.deps, "haiku").Decision)

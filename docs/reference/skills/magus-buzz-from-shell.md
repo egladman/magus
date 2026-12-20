@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `791dcee5cc17` |
+| `skill-content` | `92004e97f39f` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -62,6 +62,7 @@ Syntax: magus-buzz-lang; load it first.
 ## Target, script, or still shell
 
 Two questions: same inputs twice -> same files written? Other work reads what it writes? Both yes -> target (cached, sandboxed, affected-tracked, ordered by `ctx.needs`).
+
 - generates files build/test/doc reads: target, declare with `ctx.writesFiles`
 - verifies or gates (`--check`, lint, drift): target `ci` needs
 - runs one project's toolchain: target, or spell op when every project of that type needs it
@@ -89,6 +90,7 @@ export fun generate(ctx: magus\Context, args: [str]) > void !> any {
 Signatures: `magus describe module <name>`. Check before assuming arguments.
 
 shell: Buzz
+
 - `set -euo pipefail`, `|| exit 1`: nothing; host call raises; declare `!> any`
 - `echo "msg" >&2; exit 1`: `throw "msg";`
 - `trap 'rm -rf "$TMP"' EXIT`: usually nothing; keep data in memory
@@ -425,6 +427,7 @@ fun dirty() > result\Result::<bool> {
 ```
 
 Porting scaffolding: delete, never translate:
+
 - `die` helper: `throw`
 - existence check before read: read raises
 - temp file passing data tool -> tool, and trap cleaning it

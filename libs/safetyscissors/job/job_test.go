@@ -269,7 +269,7 @@ func (s *jobSuite) TestARemoveEntryOutsideTheWorkspaceIsAFault() {
 
 func (s *jobSuite) TestAResultKeepsUnknownMembersToo() {
 	var r Result
-	s.Require().NoError(json.Unmarshal([]byte(`{"api_version":"v","job":"a","changed_paths":[],"unresolved_risks":[],"confidence":"high"}`), &r))
+	s.Require().NoError(json.Unmarshal([]byte(`{"api_version":"v","job":"a","changed_paths":[],"unresolved":{"risks":[]},"confidence":"high"}`), &r))
 	s.Equal([]string{"confidence"}, r.Unknown())
 	out, err := codecjson.Marshal(r)
 	s.Require().NoError(err)

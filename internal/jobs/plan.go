@@ -714,7 +714,7 @@ func keepFrozenSignatures(row *job.Job, prev job.Job) {
 // emptyResult reports a result with no changed path, evidence or risk.
 func emptyResult(r job.Result) bool {
 	return len(r.ChangedPaths) == 0 && r.Validation == (job.ResultValidation{}) &&
-		len(r.VerificationEvidence) == 0 && len(r.UnresolvedRisks) == 0
+		len(r.VerificationEvidence) == 0 && len(r.Unresolved.Risks) == 0
 }
 
 // resultShape is the result row's holder files, as JSON naming the row's
@@ -724,7 +724,7 @@ func resultShape(row job.Job) string {
 		Schema:          job.Schema{Version: job.ResultAPIVersion},
 		Job:             row.ID,
 		ChangedPaths:    []string{},
-		UnresolvedRisks: []string{},
+		Unresolved: job.Unresolved{Risks: []string{}},
 	}
 	if row.Delivery == job.DeliveryFindings {
 		shape.Findings = []string{"<conclusion supported by the check output>"}
@@ -740,12 +740,15 @@ func resultShape(row job.Job) string {
 			shape.VerificationEvidence = append(shape.VerificationEvidence, job.VerificationEvidence{GateID: postcondition.ID, OutputRef: "<ref its run printed>"})
 		}
 	}
-	encoded, err := json.MarshalIndent(shape, "", "  ")
+	// Include follow_ups in the example even when the list is empty.
+	type example job.Result
+	encoded, err := json.MarshalIndent(struct {
+		example
+		FollowUps []string `json:"follow_ups"`
+	}{example(shape), []string{}}, "", "  ")
 	if err != nil {
 		return fmt.Sprintf("the shape did not encode: %v", err)
 	}
-	// Result drops an empty follow_ups, so the shape spells it out beside unresolved_risks.
-	encoded = []byte(strings.Replace(string(encoded), "\"unresolved_risks\": []", "\"unresolved_risks\": [],\n  \"follow_ups\": []", 1))
 	if row.Delivery == job.DeliveryFindings {
 		return string(encoded) + "\nDiscard scratch edits and cite the completed check."
 	}

@@ -318,7 +318,7 @@ func UnmergedAgainst(ctx context.Context, root string, rows []job.Job, tries job
 		result := tries.Result(row.ID)
 		if result != nil {
 			report.Jobs = append(report.Jobs, unanswered(rows, row, result.FollowUps, "its result defers this and no row carries it")...)
-			report.Risks = append(report.Risks, unanswered(rows, row, result.UnresolvedRisks, "its result names this risk and no row carries it")...)
+			report.Risks = append(report.Risks, unanswered(rows, row, result.Unresolved.Risks, "its result names this risk and no row carries it")...)
 		}
 		if !row.ReadOnly && row.Delivery != job.DeliveryFindings && !row.State.Editing() && (result != nil || row.State.Terminal()) && !row.Landed {
 			work = append(work, row)
@@ -932,7 +932,7 @@ func settleErrors(rows []job.Job, result *job.Result, rec job.Declaration) []err
 	var errs []error
 	var items []string
 	if result != nil {
-		items = slices.Concat(result.UnresolvedRisks, result.FollowUps)
+		items = slices.Concat(result.Unresolved.Risks, result.FollowUps)
 	}
 	for _, d := range rec.Deferred {
 		if !slices.Contains(items, d.Item) {

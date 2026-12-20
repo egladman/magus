@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `c10dcbccdfa2` |
+| `skill-content` | `12684396b889` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -47,6 +47,7 @@ Gather architecture evidence from magus: holds package imports, directory tree, 
 ## Fast path
 
 Question: run; read
+
 - what X imports; what imports X: `magus explain dir:<path>`; `imports` and `imported by` edges
 - what transitively depends on X: `magus\graph().neighborhood` with `direction = magus\EdgeDirection.inward` (below); `nodes`; `outward` walks what X needs
 - import cycle; would A importing B make one: `magus\graph().imports` script below; `cycle edge` lines, or `B already reaches A: true`
@@ -117,6 +118,7 @@ Right: "pkg/store has 31 importers (`magus explain dir:pkg/store`, 31 `imported 
 Read source only to confirm line graph pointed at; never to discover structure.
 
 Empty or thin answer: evidence only once verdict says so:
+
 - `importsIndexed: false` on Dir: no symbol index read that directory -> run `magus graph build`, then ask again.
 - verdict `unknown`: some project had no symbol index; CLI names which. Build it, or cite answer partial, naming gap.
 - `stale index` note: tree moved since last index; answer may miss new sites -> rebuild before citing.
@@ -181,6 +183,7 @@ No layers declared -> say so; do not invent from directory names.
 ## False answers
 
 Each: correct command in fast path.
+
 - `magus graph stats` without `--symbols` counts no package imports -> god nodes not packages; orphans: unused spells, isolated nodes, not unimported packages.
 - `--kind dir` degree counts contained files too -> many-file directory ranks high on `OUT` alone. Read `IN` for fan-in.
 - `magus explain <a> --to <b>` walks edges both directions: found chain means connected, not dependent. Use `magus\graph().neighborhood` with `direction`.
@@ -198,11 +201,13 @@ Ask explicitly; nothing prompts it.
 Boundary not free: in Go, splitting package forces exports, widening public API you meant to shrink; no churn/coupling metric records cost.
 
 Suspect shapes, clearest first (shape: why; shown by):
+
 - imported only from inside own subtree: parent's implementation, not boundary; every `importedBy` entry of `magus\graph().dir("<path>")` under its parent
 - exactly one importer, no encapsulation behind it: file in wrong place; one `importedBy` entry; `magus explain <file>` shows definitions
 - single file, single exported symbol: package name just renames one function; `files` is 1 on Dir; `magus explain <file>`
 
 Size NOT a criterion: small is not needless. Check what package hides before proposing merge:
+
 - One exported function over four unexported helpers: real encapsulation at any line count.
 - Two importers in different trees: merge makes one depend on other.
 Merge only when importers all live inside own parent and nothing exported needs exporting after merge; never because package under N lines.
@@ -212,6 +217,7 @@ Merge only when importers all live inside own parent and nothing exported needs 
 ## Fold before adding
 
 Before proposing new code, package, abstraction: show nothing does job already:
+
 1. `magus query "kind=symbol <name>"` for each name new code would need. Try synonyms: duplicates under other names common.
 2. Read `magus\graph().duplication()`: functions calling same symbols, same proportions: copied logic.
 3. Place new code where `imports` of `magus\graph().dir` already cover its needs -> no new import edge.
@@ -242,6 +248,7 @@ magus explain "<node>"             # compare a kind's edges against a neighbor's
 ```
 
 Then ask of each finding:
+
 - Singleton kind (one member): often over-modeled. Distinct kind earned, or fold into attr on existing one?
 - Two kinds with near-identical population AND edge shape: maybe one concept, two names. Keep distinct only if PROVENANCE differs.
 - ORPHAN (nothing links to it): dead weight or missing edge; decide which.

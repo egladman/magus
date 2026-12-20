@@ -100,10 +100,10 @@ tax() { echo $(( $1 / 10 )); }
 # total adds two prices given in cents.
 total() { echo $(( $1 + $2 )); }
 -- result.in.json --
-{"api_version": "safetyscissors.job-result/v1alpha1",
+{"api_version": "safetyscissors.job-result/v1alpha2",
  "changed_paths": ["pricing/total.sh"],
  "validation": {"command": "magus run test .", "output_ref": "out<hex>"},
- "unresolved_risks": []}
+ "unresolved": {"risks": []}}
 -- fork.out --
 forked refactor/pricing, declared, with 1 write path(s). Its holder reads the terms with `magus describe job refactor/pricing` and takes it with `magus job exec refactor/pricing`
 model tier: bounded (rank 1), default: "the declared default" at magus/modeltiers
@@ -159,7 +159,7 @@ postcondition commands
   check: magus run test .
 the result `magus job exit refactor/pricing --stdin` reads
 {
-  "api_version": "safetyscissors.job-result/v1alpha1",
+  "api_version": "safetyscissors.job-result/v1alpha2",
   "job": "refactor/pricing",
   "changed_paths": [
     "<each file you changed>"
@@ -168,7 +168,7 @@ the result `magus job exit refactor/pricing --stdin` reads
     "command": "magus run test .",
     "output_ref": "<ref its run printed>"
   },
-  "unresolved_risks": [],
+  "unresolved": {"risks": []},
   "follow_ups": []
 }
 A check the machine would not seat has no ref: set "output_ref": "" and "owed": "no seat" on its validation or verification_evidence entry.

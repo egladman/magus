@@ -301,7 +301,7 @@ func retriedTries() []job.Attempt {
 	second := job.AttemptStatus{State: job.StateFail, ModelTier: "bounded", ReworkRounds: 2, Widenings: 1, DenialsKnown: true}
 	second.Unmet = []job.VerificationStatus{{ID: "check"}, {ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}, {ID: "e"}}
 	second.Violations = []string{`changed path "docs/x.md" is outside the job's write paths (internal/ledger)`}
-	second.Result = &job.Result{UnresolvedRisks: []string{"the second worktree was not tried"}}
+	second.Result = &job.Result{Unresolved: job.Unresolved{Risks: []string{"the second worktree was not tried"}}}
 	second.Denials = []job.Denial{{Rule: "lease-write", Reason: "docs/x.md belongs to no lease you hold\nask the orchestrator"}}
 	second.FailingRefs = []string{"out0123456789ab"}
 	second.Retry = job.RetryVerdict{Change: job.RetryAfterWidening,

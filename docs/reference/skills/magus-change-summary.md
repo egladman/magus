@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `57196bb35292` |
+| `skill-content` | `fa30e6cddc2f` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -82,6 +82,7 @@ Output: short, evidence-backed brief.
 
 Three to seven grouped changes, not every commit.
 Each item:
+
 - What landed: plain-language feature or behavior change.
 - Affected projects, graph entities.
 - Evidence: merge commits, source files, graph relation.
@@ -98,6 +99,7 @@ Never label refactor, generated-output refresh, dependency bump, failed experime
 "add this to the changelog" -> match file shape (Keep a Changelog 1.1.0, SemVer); append under `## [Unreleased]`.
 Open: what user can now do, then why shape right.
 Each entry:
+
 - Name everything added: config key with env var, CLI flag, diagnostic code, target.
 - Only Keep a Changelog headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`; never invent one.
 - Behavior, not implementation.
@@ -109,6 +111,7 @@ Each entry:
 ## Granular diff
 
 "what exactly changed in X": only magus commands.
+
 - domain shape change: `magus graph diff --rev <base> -o markdown`
 - file source or generated: `magus describe file <paths...>`
 - projects reached: `magus affected --impact`
@@ -125,6 +128,7 @@ Raw VCS: who, when; above: what change did.
 ## Resume review
 
 "what changed since last review, what needs look now", three pieces:
+
 1. At review time: `magus vcs checkpoint -o name` prints revision, or `<revision>+<digest>` when tree dirty.
 2. Later: `magus diff --rev <revision>...HEAD` -> annotated delta: each changed file's reach, public API exposure, referents. Uncommitted edits too: `git diff <revision> | magus diff --patch -`. Positional git ref refused by design.
 3. Diff session: per-hunk viewed marks keyed by content digest, not position; unchanged stays marked, changed resurfaces.

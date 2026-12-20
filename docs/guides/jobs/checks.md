@@ -87,14 +87,14 @@ If you edit the claim again, rerun the checker before filing.
 ```sh
 magus job exit odd-sum --stdin <<'EOF'
 {
-  "api_version": "safetyscissors.job-result/v1alpha1",
+  "api_version": "safetyscissors.job-result/v1alpha2",
   "job": "odd-sum",
   "changed_paths": ["claim.yaml"],
   "validation": {
     "command": "magus buzz --record hack/dev/example-odd-sum.buzz -- claim.yaml",
     "output_ref": "<ref>"
   },
-  "unresolved_risks": [],
+  "unresolved": {"risks": []},
   "follow_ups": []
 }
 EOF
@@ -110,7 +110,7 @@ trusting the result.
 ### If you have to hand back a failed check
 
 Commit the claim you tested before filing. Use the failed run's ref in
-`validation.output_ref`, describe the wrong step in `unresolved_risks`, and put
+`validation.output_ref`, describe the wrong step in `unresolved.risks`, and put
 a concrete action with that same ref in `follow_ups`. For example,
 `"For <ref>, change b to 0 in claim.yaml and rerun the induction check."`
 

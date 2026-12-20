@@ -259,7 +259,7 @@ func TestListJobs_ServesTheStoredRowVerbatim(t *testing.T) {
 	require.NoError(t, err)
 	seedFiled(t, store, "job-a", &job.Result{
 		ChangedPaths:    []string{"internal/job/store.go"},
-		UnresolvedRisks: []string{"schema churn"},
+		Unresolved: job.Unresolved{Risks: []string{"schema churn"}},
 		Descendants:     []string{"job-b"},
 	})
 	// The store derives a release from a claim that shrinks, so giving up types/job.go is
@@ -310,7 +310,7 @@ func TestListJobs_ServesTheStoredRowVerbatim(t *testing.T) {
 
 	require.NotNil(t, got.Result)
 	require.Equal(t, []string{"internal/job/store.go"}, got.Result.ChangedPaths)
-	require.Equal(t, []string{"schema churn"}, got.Result.UnresolvedRisks)
+	require.Equal(t, []string{"schema churn"}, got.Result.Unresolved.Risks)
 	require.Equal(t, []string{"job-b"}, got.Result.Descendants)
 
 	scout := byID["scout"]

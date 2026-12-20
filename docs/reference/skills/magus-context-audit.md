@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `695d48a094e8` |
+| `skill-content` | `0b5411024fc8` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -51,6 +51,7 @@ When two lines disagree -> agent picks one arbitrarily or stalls.
 ## Enumerate before reading
 
 Cannot audit what you cannot list; riskiest source: one nobody remembers loading.
+
 - repo agent file (`CLAUDE.md`, `AGENTS.md`, ...): always loaded, whole file, never scoped
 - installed skills: whole directory; stale one looks identical to current
 - local workspace-owned skill (`magus-local-development`): loads beside shipped set; nothing generates or verifies it
@@ -85,6 +86,7 @@ grep -rn "<the command or rule>" <every source you enumerated>
 
 Every finding carries command that reproduces it; finding nobody can re-run is opinion.
 Order:
+
 1. Dead end: A forbids X, B requires X, no third path. Agent must break one or stall.
 2. Stale claim: names command that no longer exists, no longer works, or now denied.
 3. Split verdict: two sources describe one decision differently (one "advised", other "denied"); agent cannot tell which current. Local statement contradicting shipped skill: always this. Check each local statement's `retire-when` while here; retire-when may already be true.

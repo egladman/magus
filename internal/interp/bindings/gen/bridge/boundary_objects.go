@@ -964,6 +964,16 @@ func ObjectJobVerificationEvidence(v job.VerificationEvidence) vm.Value {
 	return out
 }
 
+func ObjectJobUnresolved(v job.Unresolved) vm.Value {
+	out := vm.NewMap()
+	itemsRisks := make([]vm.Value, len(v.Risks))
+	for indexRisks := range v.Risks {
+		itemsRisks[indexRisks] = vm.StringValue(v.Risks[indexRisks])
+	}
+	out.MapSet("risks", vm.ListValue(itemsRisks))
+	return out
+}
+
 func ObjectJobResult(v job.Result) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("apiVersion", vm.StringValue(string(v.Schema.Version)))
@@ -994,11 +1004,7 @@ func ObjectJobResult(v job.Result) vm.Value {
 		itemsDescendants[indexDescendants] = vm.StringValue(v.Descendants[indexDescendants])
 	}
 	out.MapSet("descendants", vm.ListValue(itemsDescendants))
-	itemsUnresolvedRisks := make([]vm.Value, len(v.UnresolvedRisks))
-	for indexUnresolvedRisks := range v.UnresolvedRisks {
-		itemsUnresolvedRisks[indexUnresolvedRisks] = vm.StringValue(v.UnresolvedRisks[indexUnresolvedRisks])
-	}
-	out.MapSet("unresolvedRisks", vm.ListValue(itemsUnresolvedRisks))
+	out.MapSet("unresolved", ObjectJobUnresolved(v.Unresolved))
 	itemsFollowUps := make([]vm.Value, len(v.FollowUps))
 	for indexFollowUps := range v.FollowUps {
 		itemsFollowUps[indexFollowUps] = vm.StringValue(v.FollowUps[indexFollowUps])
@@ -3222,11 +3228,7 @@ func ObjectJobStatus(v job.Status, enums ffi.EnumCases) vm.Value {
 		itemsViolations[indexViolations] = vm.StringValue(v.Violations[indexViolations])
 	}
 	out.MapSet("violations", vm.ListValue(itemsViolations))
-	itemsUnresolvedRisks := make([]vm.Value, len(v.UnresolvedRisks))
-	for indexUnresolvedRisks := range v.UnresolvedRisks {
-		itemsUnresolvedRisks[indexUnresolvedRisks] = vm.StringValue(v.UnresolvedRisks[indexUnresolvedRisks])
-	}
-	out.MapSet("unresolvedRisks", vm.ListValue(itemsUnresolvedRisks))
+	out.MapSet("unresolved", ObjectJobUnresolved(v.Unresolved))
 	out.MapSet("command", vm.StringValue(v.Command))
 	itemsGates := make([]vm.Value, len(v.Gates))
 	for indexGates := range v.Gates {

@@ -20,7 +20,7 @@ func (s *JobRecordReadSuite) SetupTest() {
 	s.dir = s.T().TempDir()
 	s.write("rec.json", "{\n  \"api_version\": \"safetyscissors.job/v1alpha1\",\n  \"id\": \"a/b\",\n  \"instructions\": \"x\"\n}\n")
 	s.write("plain.json", `{"name": "x", "id": "y"}`)
-	s.write("result.json", `{"api_version": "safetyscissors.job-result/v1alpha1", "id": "a/b"}`)
+	s.write("result.json", `{"api_version": "safetyscissors.job-result/v1alpha2", "id": "a/b"}`)
 	s.write("store.jsonl", `{"api_version":"safetyscissors.job/v1alpha1","kind":"JobList"}`+"\n"+`{"id":"a/b","state":"running"}`+"\n")
 }
 

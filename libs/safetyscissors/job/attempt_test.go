@@ -26,7 +26,7 @@ func (s *AttemptSuite) TestAStartedTryWithNoEndIsRunning() {
 
 func (s *RecordAttemptSuite) TestCorrectedSubmissionsStayWithTheirAttemptInOrder() {
 	a := ended(1)
-	a.FileResult(Result{UnresolvedRisks: []string{"missing title"}}, nil, 10)
+	a.FileResult(Result{Unresolved: Unresolved{Risks: []string{"missing title"}}}, nil, 10)
 	first := Rejection{Submission: 1, At: 12, Violations: []string{"body missing"}}
 	title := Result{ChangedPaths: []string{"title.md"}}
 	a.FileResult(title, &first, 15)
@@ -74,14 +74,14 @@ func (s *AttemptSuite) TestAForkedTryIsSuperseded() {
 func (s *AttemptSuite) TestCloneSharesNoSliceOrResult() {
 	refs := func() []string { return append(make([]string, 0, 4), "out1") }
 	orig := Attempt{Job: "a", N: 1, Status: AttemptStatus{
-		Result:      &Result{Job: "a", ChangedPaths: refs(), UnresolvedRisks: refs()},
+		Result:      &Result{Job: "a", ChangedPaths: refs(), Unresolved: Unresolved{Risks: refs()}},
 		Unmet:       []VerificationStatus{{ID: "unit", Violations: refs()}},
 		Violations:  refs(),
 		FailingRefs: refs(),
 		Denials:     append(make([]Denial, 0, 4), Denial{Rule: "lease-write"}),
 	}}
 	want := Attempt{Job: "a", N: 1, Status: AttemptStatus{
-		Result:      &Result{Job: "a", ChangedPaths: refs(), UnresolvedRisks: refs()},
+		Result:      &Result{Job: "a", ChangedPaths: refs(), Unresolved: Unresolved{Risks: refs()}},
 		Unmet:       []VerificationStatus{{ID: "unit", Violations: refs()}},
 		Violations:  refs(),
 		FailingRefs: refs(),
@@ -90,7 +90,7 @@ func (s *AttemptSuite) TestCloneSharesNoSliceOrResult() {
 
 	c := orig.Clone()
 	c.Status.Result.ChangedPaths[0] = "changed"
-	c.Status.Result.UnresolvedRisks = append(c.Status.Result.UnresolvedRisks, "x")
+	c.Status.Result.Unresolved.Risks = append(c.Status.Result.Unresolved.Risks, "x")
 	c.Status.Result.Job = "b"
 	c.Status.Unmet[0].Violations[0] = "changed"
 	c.Status.Violations = append(c.Status.Violations, "x")
