@@ -16,6 +16,7 @@ import (
 	"text/template/parse"
 
 	"github.com/egladman/magus/internal/hint"
+	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
@@ -376,6 +377,84 @@ func TestTestDesignFullVariantAddsDelegatedWorkflow(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Greater(t, len(full), len(short))
+	decision, err := PlacementDecision()
+	require.NoError(t, err)
+	assert.NotContains(t, decision, "trend(")
+	var program string
+	variants, err := catalog.RenderedSkills(types.SkillFormBoth)
+	require.NoError(t, err)
+	for _, variant := range variants {
+		if baseSkillName(variant.Name) != "magus-test-design" {
+			continue
+		}
+		files := catalog.installFiles(variant)
+		require.Len(t, files, 2)
+		assert.Contains(t, string(files[0].body), "(reference.md)")
+		assert.NotContains(t, string(files[0].body), decision)
+		assert.Equal(t, referenceFile, files[1].name)
+		ref := string(files[1].body)
+		assert.Contains(t, ref, "skill-content: "+catalog.SkillDigest(variant.Name))
+		assert.Contains(t, ref, decision)
+		_, script, ok := strings.Cut(ref, "```buzz\n")
+		require.True(t, ok)
+		script, _, ok = strings.Cut(script, "\n```")
+		require.True(t, ok)
+		if program != "" {
+			assert.Equal(t, program, script)
+		}
+		program = script
+	}
+
+	// The comparison consumes the same graph inventory in both forms.
+	_, code, ok := strings.Cut(program, "// begin trend\n")
+	require.True(t, ok)
+	code, _, ok = strings.Cut(code, "// end trend")
+	require.True(t, ok)
+	ctx := t.Context()
+	session := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports(), buzz.WithoutFFI())
+	defer session.Close()
+	require.NoError(t, session.Exec(ctx, code))
+	require.NoError(t, session.Exec(ctx, decision))
+	_, audit, ok := strings.Cut(program, "// begin audit\n")
+	require.True(t, ok)
+	audit, _, ok = strings.Cut(audit, "// end audit")
+	require.True(t, ok)
+	report, err := session.Eval(ctx, audit+`return audit("dir:p", files: {
+		"file:p/core.x":"p", "file:p/check.x":"p", "file:p/view.x":"p"
+	}, edges: [
+		Link{source="owner:team", target="dir:p", relation="owns"},
+		Link{source="file:p/check.x", target="file:p/core.x", relation="splits", role="test"},
+		Link{source="file:p/view.x", target="file:p/core.x", relation="splits", role="concept"},
+		Link{source="file:p/core.x", target="symbol:A", relation="defines"},
+		Link{source="file:p/view.x", target="symbol:B", relation="defines"},
+		Link{source="file:p/check.x", target="symbol:A", relation="references"},
+		Link{source="file:p/core.x", target="symbol:B", relation="references"},
+		Link{source="file:outside", target="symbol:B", relation="references"}
+	], names: {"symbol:A":"Start", "symbol:B":"Render"});`)
+	require.NoError(t, err)
+	assert.Contains(t, report.AsString(), "test splits 1, referenced by test splits 1/2, unknown pairs 1/2")
+	assert.Contains(t, report.AsString(), "file:p/core.x project p owner:team, test candidate p/check.x (splits, references Start)")
+	assert.Contains(t, report.AsString(), "compare concept split with file:p/core.x, paired test unknown, other references (role unknown) 1, e.g. p/core.x uses Render")
+	assert.NotContains(t, report.AsString(), "outside")
+
+	const before = `[{"revision":"r1","source":"unit","project":"p","parser":"v","build":"b"},
+		{"old":"declared","suite":"unknown"}]`
+	const after = `[{"revision":"r2","source":"unit","project":"p","parser":"v","build":"b"},
+		{"new":"both","suite":"static"}]`
+	for _, tc := range []struct{ sample, want string }{
+		{after, "r1 declared 1/2, static 0/2, unknown 1/2 -> r2 declared 1/2, static 2/2, unknown 0/2, renames 1"},
+		{before, "comparison unavailable, same revision"},
+		{strings.Replace(after, "r2", "", 1), "comparison unavailable, missing revision"},
+		{strings.Replace(after, "new", "other", 1), "comparison unavailable, suite identity mismatch"},
+		{strings.Replace(after, `"p"`, `"q"`, 1), "comparison unavailable, different project"},
+		{strings.Replace(after, `"v"`, `"w"`, 1), "comparison unavailable, different parser"},
+		{strings.Replace(after, `"b"`, `"c"`, 1), "comparison unavailable, different build"},
+	} {
+		call := fmt.Sprintf(`return trend(%s, after: %s, renames: {"old":"new"});`, before, tc.sample)
+		value, err := session.Eval(ctx, call)
+		require.NoError(t, err)
+		assert.True(t, strings.HasPrefix(value.AsString(), tc.want), "%s, got %s", tc.want, value.AsString())
+	}
 	assert.NotContains(t, string(short), "recommendation is **provisional**")
 	assert.Contains(t, string(full), "recommendation is **provisional**")
 }
