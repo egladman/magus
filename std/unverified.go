@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/egladman/magus/internal/unverified"
+	"github.com/egladman/magus/internal/jobs/evidence/coverage"
 	"github.com/egladman/magus/types"
 )
 
@@ -22,7 +22,7 @@ func MagusWorkspaceUnverified(ctx context.Context, w types.MagusWorkspace, revis
 	if revision == "" {
 		return types.UnverifiedReport{}, fmt.Errorf("magus\\workspace(`%s`).unverified: revision is empty, pass the commit to read, such as req.push.revision", w.Dir)
 	}
-	if read, pinned := unverified.PinnedReader(ctx); pinned {
+	if read, pinned := coverage.PinnedReader(ctx); pinned {
 		return read(ctx, w.Dir, revision)
 	}
 	ws := types.WorkspaceFromContext(ctx)
@@ -46,7 +46,7 @@ func MagusWorkspaceUnverified(ctx context.Context, w types.MagusWorkspace, revis
 	if !within(root, dir) {
 		return types.UnverifiedReport{}, fmt.Errorf("magus\\workspace(`%s`).unverified: `%s` is outside this workspace (`%s`), whose runs are the only ones it reads", dir, dir, root)
 	}
-	return unverified.Open(ctx, unverified.Checkout{
+	return coverage.Open(ctx, coverage.Checkout{
 		Dir: dir, Workspace: root, StoreDir: storeDir, VCS: ws.VCSOptions(),
 		Declared: func(context.Context) (types.TargetPolicyIndex, error) { return types.IndexTargetPolicies(ws), nil },
 	}, revision), nil

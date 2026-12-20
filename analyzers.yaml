@@ -2024,7 +2024,7 @@ proofread:
     internal/textindex/presence.go: {code-comment-budget: 8, code-comment-sentence: 17, comment-caps: 5, comment-history: 2}
     internal/textindex/presence_test.go: {code-comment-sentence: 7, comment-caps: 2}
     internal/textindex/reader.go: {code-comment-budget: 2, code-comment-sentence: 4}
-    internal/unverified/unverified.go: {code-comment-budget: 6, code-comment-sentence: 7}
+    internal/jobs/evidence/coverage/unverified.go: {code-comment-budget: 6, code-comment-sentence: 7}
     internal/ward/gorun.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
     internal/ward/reason.go: {code-comment-budget: 1, code-comment-sentence: 1}
     internal/ward/reason_test.go: {code-comment-sentence: 1}

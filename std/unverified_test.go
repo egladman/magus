@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/egladman/magus/internal/unverified"
+	"github.com/egladman/magus/internal/jobs/evidence/coverage"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/suite"
@@ -45,7 +45,7 @@ func (s *unverifiedMemberSuite) TestThePinnedReaderAnswers() {
 		asked = [2]string{dir, revision}
 		return types.UnverifiedReport{Revision: revision, Changed: []string{"a.go"}}, nil
 	}
-	ctx := unverified.WithReader(s.T().Context(), read)
+	ctx := coverage.WithReader(s.T().Context(), read)
 
 	got, err := MagusWorkspaceUnverified(ctx, types.MagusWorkspace{Dir: "/other"}, "abc")
 	s.Require().NoError(err)

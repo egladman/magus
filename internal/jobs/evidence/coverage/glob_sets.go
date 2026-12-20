@@ -1,4 +1,4 @@
-package unverified
+package coverage
 
 import (
 	"path/filepath"

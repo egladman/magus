@@ -13,8 +13,8 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/jobs"
+	"github.com/egladman/magus/internal/jobs/evidence/coverage"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/internal/unverified"
 	"github.com/egladman/magus/internal/workspace"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
@@ -28,7 +28,7 @@ const phaseUnverified = "unverified"
 // tree's rule are asked apart, and both would otherwise read. It locates the checkout
 // holding dir, so `git -C other push` reads the store of other. A checkout no magus
 // workspace holds is read as one that declares no target, and the report says so.
-func guardUnverified(deps Dependencies) unverified.Reader {
+func guardUnverified(deps Dependencies) coverage.Reader {
 	var mu sync.Mutex
 	answered := map[[2]string]types.UnverifiedReport{}
 	return func(ctx context.Context, dir, revision string) (types.UnverifiedReport, error) {
@@ -69,30 +69,30 @@ func jobRowRuns(ctx context.Context) []cache.Coverage {
 			captured = append(captured, g.Attempt)
 		}
 	}
-	return unverified.RecordedRuns(captured)
+	return coverage.RecordedRuns(captured)
 }
 
 // unverifiedCheckout is the checkout a read of dir weighs: the workspace holding it and its
 // store, or, when no magus workspace holds dir, dir with no projects and no store, which
 // noWorkspace reports. False when a workspace holds dir but its store cannot be located.
-func unverifiedCheckout(deps Dependencies, dir string) (checkout unverified.Checkout, noWorkspace, ok bool) {
+func unverifiedCheckout(deps Dependencies, dir string) (checkout coverage.Checkout, noWorkspace, ok bool) {
 	// FindRoot falls back to the version-control checkout when nothing declares a
 	// workspace, which an open would read as one with projects of its own.
 	if root, err := workspace.FindRoot(dir); err != nil || !declaresWorkspace(root) {
-		return unverified.Checkout{
+		return coverage.Checkout{
 			Dir: dir, Workspace: dir, VCS: deps.VCS,
 			Declared: func(context.Context) (types.TargetPolicyIndex, error) { return types.TargetPolicyIndex{}, nil },
 		}, true, true
 	}
 	root, err := workspace.FindRoot(dir)
 	if err != nil || deps.StoreDir == nil {
-		return unverified.Checkout{}, false, false
+		return coverage.Checkout{}, false, false
 	}
 	storeDir, err := deps.StoreDir(root)
 	if err != nil || storeDir == "" {
-		return unverified.Checkout{}, false, false
+		return coverage.Checkout{}, false, false
 	}
-	return unverified.Checkout{
+	return coverage.Checkout{
 		Dir: dir, Workspace: root, StoreDir: storeDir, VCS: deps.VCS,
 		Declared: func(c context.Context) (types.TargetPolicyIndex, error) { return declaredTargets(c, deps, root) },
 	}, false, true
@@ -123,7 +123,7 @@ func declaresWorkspace(root string) bool {
 // readWithin reads revision in checkout within phaseBudget, as the unverified phase. A
 // workspace open that cut it short is named. It is an earlier rule's when that open had
 // already run out, since one judgment opens the workspace once.
-func readWithin(ctx context.Context, checkout unverified.Checkout, revision string) types.UnverifiedReport {
+func readWithin(ctx context.Context, checkout coverage.Checkout, revision string) types.UnverifiedReport {
 	log := judgmentPhases(ctx)
 	earlier, lapsedBefore := log.lapsedPhase(phaseInspect)
 	budget := phaseBudget(ctx)
@@ -131,7 +131,7 @@ func readWithin(ctx context.Context, checkout unverified.Checkout, revision stri
 	defer cancel()
 	log.begin(phaseUnverified)
 	start := time.Now()
-	report := unverified.Open(wait, checkout, revision)
+	report := coverage.Open(wait, checkout, revision)
 	own := false
 	if report.Unknown != "" {
 		opened, lapsedOpen := log.lapsedPhase(phaseInspect)
