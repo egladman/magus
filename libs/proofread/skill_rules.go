@@ -32,14 +32,14 @@ var skillTexts = map[Rule]ruleText{
 		code:      "PRF7020",
 		dimension: DimensionEconomy,
 		catches:   fmt.Sprintf("a skill description over %d words", maxDescriptionWords),
-		why:       "The host lists each skill by its description. Those words load even in sessions that never " +
+		why: "The host lists each skill by its description. Those words load even in sessions that never " +
 			"use the skill. The budget is the 75th percentile of the original shipped descriptions.",
 	},
 	RuleSkillSetDescriptionBudget: {
 		code:      "PRF7022",
 		dimension: DimensionEconomy,
 		catches:   fmt.Sprintf("an installed set of skills whose descriptions sum past %d words", maxSetDescriptionWords),
-		why:       "A set can grow one skill at a time even if every description fits its own budget. The host " +
+		why: "A set can grow one skill at a time even if every description fits its own budget. The host " +
 			"loads one description per installed skill. The linked reference adds no listing. The budget " +
 			"keeps the original ceiling on words loaded at discovery.",
 	},

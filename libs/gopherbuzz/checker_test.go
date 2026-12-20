@@ -1454,7 +1454,8 @@ func (s *checkerLinearSuite) TestAnyOperandChainInfersEachNodeOnce() {
 }
 
 func (s *checkerLinearSuite) TestIntLiteralChainInfersEachNodeOnce() {
-	const n = 20000
+	// The function block takes one level and n operands take n-1 more.
+	const n = parseDepthCap
 	errs, calls := s.checkCounted("fun main() > void { final _x = " + chain("1", "+", "1", n) + "; }")
 	s.Empty(errs)
 	s.LessOrEqual(calls, 4*(2*n+8))

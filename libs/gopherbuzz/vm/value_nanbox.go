@@ -617,6 +617,7 @@ func (vm *VM) allocFib(ptr *fibObj) Value             { return alloc(vm, tagFib,
 func (vm *VM) allocObject(ptr *objectInst) Value      { return alloc(vm, tagObject, ptr) }
 func (vm *VM) allocObjectDef(ptr *objectDefObj) Value { return alloc(vm, tagObjectDef, ptr) }
 func (vm *VM) allocIterState(ptr *iterStateObj) Value { return alloc(vm, tagIterState, ptr) }
+
 // allocEnumVal interns one case of def under def's owner, falling back to vm's while
 // def has none: the case lives in def's table, so it must last as long as def does.
 // A nil vm leaves a case of an unowned def unowned, as def is.

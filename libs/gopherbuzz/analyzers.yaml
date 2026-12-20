@@ -181,7 +181,6 @@ proofread:
     vm/fault.go: {code-comment-budget: 3, code-comment-sentence: 7, comment-caps: 3}
     vm/fetch_nanbox.go: {code-comment-budget: 1, code-comment-sentence: 1}
     vm/fetch_safe.go: {code-comment-budget: 1, code-comment-sentence: 1}
-    vm/fetch_unsafe.go: {code-comment-budget: 2, code-comment-sentence: 10, comment-caps: 1, comment-first-person: 1}
     vm/ffi.go: {banner: 1, code-comment-budget: 14, code-comment-sentence: 16, comment-caps: 3, comment-first-person: 2}
     vm/ffi_log.go: {code-comment-budget: 6, code-comment-sentence: 11, comment-caps: 6}
     vm/ffi_log_test.go: {code-comment-sentence: 2, comment-caps: 3, comment-history: 1}
@@ -220,7 +219,6 @@ proofread:
     vm/value_nanbox.go: {code-comment-budget: 6, code-comment-sentence: 7, comment-first-person: 1}
     vm/value_safe.go: {code-comment-budget: 2, code-comment-sentence: 4}
     vm/value_test.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
-    vm/value_unsafe.go: {code-comment-budget: 4, code-comment-sentence: 13, comment-caps: 1, comment-first-person: 3}
     vm/vm.go: {banner: 2, code-comment-budget: 55, code-comment-sentence: 58, comment-caps: 19, comment-first-person: 3, comment-history: 5}
     vm/vm_test.go: {code-comment-sentence: 1, comment-caps: 2}
     zdef_decl.go: {code-comment-budget: 4, code-comment-sentence: 5, comment-caps: 1, comment-history: 1}

@@ -115,9 +115,9 @@ type VM struct {
 	tracer Tracer
 	// collect tracks instances whose type declares a `collect()` method, and the
 	// roots a sweep marks from. VMs under one owner share it.
-	collect     *collectState
-	stack       []Value
-	frames      []frame // value slice: no pointer per frame
+	collect *collectState
+	stack   []Value
+	frames  []frame // value slice: no pointer per frame
 	// depth is the call depth the VM starts at. SetContext takes it from the VM
 	// on the context, so recursion through any nested VM counts against maxFrames.
 	depth       int
