@@ -1,4 +1,4 @@
-package httpx
+package secrets
 
 import (
 	"net/http"
