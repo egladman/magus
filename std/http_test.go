@@ -337,7 +337,10 @@ func TestHTTPRefusesUnderMagusOffline(t *testing.T) {
 	}))
 	defer srv.Close()
 
+	registry := imageClient(nil)
 	t.Setenv("MAGUS_OFFLINE", "1")
+	require.NotNil(t, registry.CheckRequest)
+	require.ErrorContains(t, registry.CheckRequest(), "MAGUS_OFFLINE")
 	_, err := HTTPGet(context.Background(), srv.URL, nil, types.HTTPOptions{}, types.HTTPRetry{})
 	require.ErrorContains(t, err, "MAGUS_OFFLINE")
 	_, err = HTTPDownload(context.Background(), srv.URL, filepath.Join(t.TempDir(), "out"), nil, types.HTTPOptions{}, types.HTTPRetry{})
@@ -346,6 +349,7 @@ func TestHTTPRefusesUnderMagusOffline(t *testing.T) {
 
 	for _, off := range []string{"0", "false"} {
 		t.Setenv("MAGUS_OFFLINE", off)
+		require.NoError(t, registry.CheckRequest())
 		res, err := HTTPGet(context.Background(), srv.URL, nil, types.HTTPOptions{}, types.HTTPRetry{})
 		require.NoError(t, err, off)
 		assert.Equal(t, "online", res.Body, off)

@@ -358,8 +358,9 @@ func TestImageErrorsAreBranchable(t *testing.T) {
 	err = reg.client().PushBlob(t.Context(), reg.repository(), desc, bytes.NewReader(payload))
 	require.ErrorIs(t, err, ErrUnauthorized)
 
-	t.Setenv("MAGUS_OFFLINE", "1")
-	require.ErrorIs(t, reg.client().GetBlob(t.Context(), reg.repository(), desc, new(bytes.Buffer)), ErrOffline)
+	client := reg.client()
+	client.CheckRequest = func() error { return ErrOffline }
+	require.ErrorIs(t, client.GetBlob(t.Context(), reg.repository(), desc, new(bytes.Buffer)), ErrOffline)
 }
 
 func TestImageResolveReadsATagAndReturnsItsDigest(t *testing.T) {
@@ -448,10 +449,10 @@ func TestImagePushManifestRefusesBadInputBeforeAnyRequest(t *testing.T) {
 
 func TestImageRequestsRefuseWhenOffline(t *testing.T) {
 	reg := newInMemoryRegistry(t)
-	t.Setenv("MAGUS_OFFLINE", "1")
 	payload := []byte("offline")
 	desc := blobDescriptor(payload)
 	c := reg.client()
+	c.CheckRequest = func() error { return ErrOffline }
 
 	_, manifestErr := c.GetManifest(t.Context(), reg.pinned(desc.Digest))
 	fetchErr := c.GetBlob(t.Context(), reg.repository(), desc, new(bytes.Buffer))
@@ -465,7 +466,7 @@ func TestImageRequestsRefuseWhenOffline(t *testing.T) {
 		"GetManifest": manifestErr, "GetBlob": fetchErr, "PushBlob": pushErr,
 		"PushManifest": putErr, "GetArtifact": artifactErr, "Tags": tagsErr, "PushArtifact": artifactPushErr,
 	} {
-		require.ErrorContains(t, err, "MAGUS_OFFLINE is set, so no request is sent", name)
+		require.ErrorIs(t, err, ErrOffline, name)
 	}
 	assert.Zero(t, reg.requestCount(), "nothing reached the registry")
 }

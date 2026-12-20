@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/libs/oci"
 	"github.com/egladman/magus/types"
 )
 
@@ -18,6 +19,14 @@ const envPrefix = "MAGUS_"
 func Offline() bool {
 	v := os.Getenv("MAGUS_OFFLINE")
 	return v != "" && v != "0" && v != "false"
+}
+
+// CheckRegistryRequest checks MAGUS_OFFLINE at send time, including on token requests.
+func CheckRegistryRequest() error {
+	if Offline() {
+		return fmt.Errorf("MAGUS_OFFLINE is set, so no request is sent: %w", oci.ErrOffline)
+	}
+	return nil
 }
 
 // inheritedEnv holds variables an older magus exports to the processes it spawns and this

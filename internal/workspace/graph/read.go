@@ -189,6 +189,6 @@ func seedFromPublishedGraph(ctx context.Context, cfg config.Config, ws types.Ins
 	slog.InfoContext(ctx, fmt.Sprintf("fetching the published knowledge graph from %s (knowledge.published_ref; unset it to build locally)", src.Registry),
 		attr.Notice(""), attr.Component("magus"))
 	// Each deferred request needs its own timeout. A build deadline could expire before the first read.
-	client := &oci.Client{HTTP: &http.Client{Timeout: knowledge.RegistryTimeout}}
+	client := &oci.Client{CheckRequest: config.CheckRegistryRequest, HTTP: &http.Client{Timeout: knowledge.RegistryTimeout}}
 	UsePublishedShards(ws, PublishedShards(client, src, knowledge.GraphArtifactType, slog.Default()))
 }

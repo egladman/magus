@@ -15,6 +15,7 @@ import (
 	"github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/image"
@@ -470,10 +471,11 @@ func imageReads(s image.Spec) []string {
 
 // imageClient is the single place a Buzz credential becomes a registry login.
 func imageClient(auth *imagetypes.RegistryAuth) *oci.Client {
-	if auth == nil {
-		return &oci.Client{}
+	c := &oci.Client{CheckRequest: config.CheckRegistryRequest}
+	if auth != nil {
+		c.Credentials = oci.Credentials{Username: auth.Username, Password: secrets.New(auth.Password.Value)}
 	}
-	return &oci.Client{Credentials: oci.Credentials{Username: auth.Username, Password: secrets.New(auth.Password.Value)}}
+	return c
 }
 
 func imageSpec(ctx context.Context, in imagetypes.Spec) (image.Spec, error) {

@@ -538,7 +538,7 @@ func refuseNeedsApprovalInGate(projects []*types.Project, lookup func(path strin
 // any magusfile could select a secret provider, so the reference resolves through the
 // built-in environment provider.
 func (m *Magus) spellRegistryClient(ctx context.Context, host string) (*oci.Client, error) {
-	c := &oci.Client{HTTP: &http.Client{Timeout: spellPullTimeout}}
+	c := &oci.Client{CheckRequest: config.CheckRegistryRequest, HTTP: &http.Client{Timeout: spellPullTimeout}}
 	entry, ok := m.cfg.Spells.Registry(host)
 	if !ok {
 		return c, nil

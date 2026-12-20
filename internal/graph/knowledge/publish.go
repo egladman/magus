@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/embedtable"
 	"github.com/egladman/magus/internal/log/attr"
 	codecjson "github.com/egladman/magus/libs/codec/json"
@@ -134,8 +135,9 @@ func PushGraph(ctx context.Context, ref, user string, layers func() ([]oci.Blob,
 		return none, fmt.Errorf("graph push: %w", err)
 	}
 	client := &oci.Client{
-		HTTP:        &http.Client{Timeout: RegistryTimeout},
-		Credentials: oci.Credentials{Username: user, Password: pass},
+		CheckRequest: config.CheckRegistryRequest,
+		HTTP:         &http.Client{Timeout: RegistryTimeout},
+		Credentials:  oci.Credentials{Username: user, Password: pass},
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, RegistryTimeout)
@@ -200,7 +202,7 @@ func TablePush(ctx context.Context, repo, user string, registry *http.Client) (R
 	if err != nil {
 		return none, fmt.Errorf("graph push -table: %w", err)
 	}
-	client := &oci.Client{HTTP: registry, Credentials: oci.Credentials{Username: user, Password: pass}}
+	client := &oci.Client{CheckRequest: config.CheckRegistryRequest, HTTP: registry, Credentials: oci.Credentials{Username: user, Password: pass}}
 	ctx, cancel := context.WithTimeout(ctx, RegistryTimeout)
 	defer cancel()
 	pushed, err := embedtable.Publish(ctx, client, dest, path)
@@ -229,7 +231,7 @@ func TablePull(ctx context.Context, repo string, registry *http.Client) (Registr
 	if err != nil {
 		return none, fmt.Errorf("graph pull -table: %w", err)
 	}
-	client := &oci.Client{HTTP: registry}
+	client := &oci.Client{CheckRequest: config.CheckRegistryRequest, HTTP: registry}
 	ctx, cancel := context.WithTimeout(ctx, RegistryTimeout)
 	defer cancel()
 	if err := embedtable.Pull(ctx, client, src, opts); err != nil {
