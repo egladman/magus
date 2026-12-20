@@ -8,12 +8,12 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"runtime"
 	"runtime/debug"
 	"strings"
 
 	"github.com/egladman/magus/types"
-	minioselfupdate "github.com/minio/selfupdate"
 )
 
 // Overridable for tests (unexported; test files set them directly).
@@ -246,15 +246,20 @@ func Update(ctx context.Context, req Request) (Result, error) {
 		return Result{Current: current, Latest: manifest.Version, Path: targetPath, Outcome: OutcomeDryRun}, nil
 	}
 
-	if err := req.Confirm(manifest.Version, discoveryHost(opts), targetPath); err != nil {
-		return Result{}, err
-	}
-
-	if err := CheckWritable(targetPath); err != nil {
-		return Result{}, err
-	}
-
-	if err := minioselfupdate.Apply(binary, minioselfupdate.Options{TargetPath: targetPath}); err != nil {
+	err = placeInto(ctx, binary, targetPath, func(candidate string) error {
+		if err := req.Confirm(manifest.Version, discoveryHost(opts), targetPath); err != nil {
+			return err
+		}
+		version, err := exec.CommandContext(ctx, candidate, "version", "-o", "name").Output()
+		if err != nil {
+			return fmt.Errorf("probe signed release %s: %w", manifest.Version, err)
+		}
+		if got := strings.TrimSpace(string(version)); got != manifest.Version {
+			return fmt.Errorf("signed release %s reports version %q", manifest.Version, got)
+		}
+		return nil
+	})
+	if err != nil {
 		return Result{}, fmt.Errorf("apply update: %w", err)
 	}
 	return Result{Current: current, Latest: manifest.Version, Path: targetPath, Outcome: outcomeInstalled}, nil

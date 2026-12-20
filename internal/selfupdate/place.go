@@ -3,7 +3,9 @@ package selfupdate
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,18 +32,25 @@ type Placed struct {
 // stamp newer than the running build. The target gets a new inode: on macOS an
 // in-place rewrite leaves a stale code signature and the next exec is killed.
 func Place(ctx context.Context, source string) (Placed, error) {
-	repl, err := readPlaceStamp(ctx, source)
-	if err != nil {
-		return Placed{}, err
-	}
-	if err := types.MagusBuildFromContext(ctx).AcceptsReplacement(repl); err != nil {
-		return Placed{}, fmt.Errorf("magus self place: %w", err)
-	}
 	target, err := RunningBinary()
 	if err != nil {
 		return Placed{}, err
 	}
-	if err := placeInto(source, target); err != nil {
+	src, err := os.Open(source)
+	if err != nil {
+		return Placed{}, err
+	}
+	defer src.Close()
+	var repl types.BuildStamp
+	err = placeInto(ctx, src, target, func(candidate string) error {
+		stamp, err := readPlaceStamp(ctx, candidate)
+		if err != nil {
+			return err
+		}
+		repl = stamp
+		return types.MagusBuildFromContext(ctx).AcceptsReplacement(stamp)
+	})
+	if err != nil {
 		return Placed{}, fmt.Errorf("magus self place: %w", err)
 	}
 	return Placed{Commit: repl.Commit, BuildDate: repl.BuildDate, Path: target}, nil
@@ -62,13 +71,65 @@ func readPlaceStamp(ctx context.Context, source string) (types.BuildStamp, error
 	return stamp, nil
 }
 
-// placeInto writes source's bytes over target as a new file.
-func placeInto(source, target string) error {
-	body, err := os.ReadFile(source)
+// placeInto probes the exact inode that will become active. A running process
+// keeps its original executable, and a hard link remains available
+// for explicit recovery. A failed probe never changes either path.
+func placeInto(ctx context.Context, source io.Reader, target string, probe func(string) error) error {
+	before, err := os.Lstat(target)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if before != nil && !before.Mode().IsRegular() {
+		return fmt.Errorf("refusing to replace non-regular file %s", target)
+	}
+	dir, base := filepath.Dir(target), filepath.Base(target)
+	stage, err := os.MkdirTemp(dir, fmt.Sprintf(".%s-stage-*", base))
 	if err != nil {
 		return err
 	}
-	return file.WriteFileAtomic(target, body, 0o755)
+	defer os.RemoveAll(stage)
+	candidate := filepath.Join(stage, base)
+	if err := stageBinary(candidate, source); err != nil {
+		return err
+	}
+	if err := probe(candidate); err != nil {
+		return err
+	}
+	state := filepath.Join(dir, fmt.Sprintf(".%s-upgrade", base))
+	return file.WithLock(ctx, filepath.Join(state, "lock"), file.LockWait, func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		current, err := os.Lstat(target)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if (before == nil) != (current == nil) || before != nil && !os.SameFile(before, current) {
+			return fmt.Errorf("%s changed during verification, check the installed version before retrying", target)
+		}
+		if current != nil {
+			old := filepath.Join(stage, "previous")
+			if err := os.Link(target, old); err != nil {
+				return fmt.Errorf("retain %s for recovery: %w", target, err)
+			}
+			if err := os.Rename(old, filepath.Join(state, base)); err != nil {
+				return err
+			}
+		}
+		return os.Rename(candidate, target)
+	})
+}
+
+func stageBinary(path string, source io.Reader) error {
+	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o755)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, source)
+	if err == nil {
+		err = out.Sync()
+	}
+	return errors.Join(err, out.Close())
 }
 
 // RunningBinary returns the real path of the running binary. os.Executable
