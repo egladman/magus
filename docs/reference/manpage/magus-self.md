@@ -7,7 +7,7 @@ tags: [cli, magus self, self update, self install-shorthand, self completion, se
 
 # magus-self
 
-Manage the magus binary (update, install-shorthand, place, completion, man)
+Manage the magus binary (update, install-shorthand, completion, man)
 
 ## Synopsis
 
@@ -32,10 +32,13 @@ To bootstrap a workspace, use: magus init
 : Print whether an update is available and exit without installing
 
 **--[no-]dry-run** (default: off)
-: Verify everything but do not replace the running binary
+: Verify a release or preview local paths without running the file or installing
 
 **--[no-]force** (default: off)
-: Allow downgrades and re-installs of the current version
+: Allow release downgrades and reinstalls
+
+**--sha256** *string*
+: Require this SHA-256 digest (64 hex digits) for a local file
 
 **--version** *string*
 : Install a specific release tag (e.g. v0.4.2)
@@ -44,7 +47,7 @@ To bootstrap a workspace, use: magus init
 : Short for --yes
 
 **--[no-]yes** (default: off)
-: Skip interactive confirmation
+: Skip interactive confirmation (requires --sha256 for local files)
 
 ### self install-shorthand options
 
@@ -65,13 +68,10 @@ To bootstrap a workspace, use: magus init
 ## Subcommands
 
 **update**
-: Update magus to the latest release
+: update magus to the latest release, a specific version or a local build
 
 **install-shorthand**
 : Symlink mgs, the magus shorthand, to the running binary
-
-**place**
-: Replace the running binary with a newer stamped build
 
 **completion**
 : Print a shell completion script

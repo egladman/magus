@@ -69,7 +69,7 @@ _magus() {
                 'init:Bootstrap a workspace (magus.yaml + magusfile.buzz + merge driver)'
                 'doctor:Validate the workspace'
                 'config:View or update magus configuration'
-                'self:Manage the magus binary (update, install-shorthand, place, completion, man)'
+                'self:Manage the magus binary (update, install-shorthand, completion, man)'
                 'version:Print the client and server versions'
                 'help:Show this message'
             )

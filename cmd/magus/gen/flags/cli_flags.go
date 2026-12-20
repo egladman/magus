@@ -624,6 +624,8 @@ const (
 	FlagSelfUpdateDryRun = "dry-run"
 	// self update: --force
 	FlagSelfUpdateForce = "force"
+	// self update: --sha256
+	FlagSelfUpdateSha256 = "sha256"
 	// self update: --version
 	FlagSelfUpdateVersion = "version"
 	// self update: --y
@@ -2623,6 +2625,7 @@ type SelfUpdateFlags struct {
 	BinDir  string // --bin-dir
 	Force   bool   // --[no-]force
 	DryRun  bool   // --[no-]dry-run
+	Sha256  string // --sha256
 	Yes     bool   // --[no-]yes, -y
 }
 
@@ -2633,11 +2636,12 @@ func BindSelfUpdate(fs *flag.FlagSet) *SelfUpdateFlags {
 	command.NegatedBoolVar(fs, &f.Check, FlagSelfUpdateCheck)
 	fs.StringVar(&f.Version, FlagSelfUpdateVersion, "", "Install a specific release tag (e.g. v0.4.2)")
 	fs.StringVar(&f.BinDir, FlagSelfUpdateBinDir, "", "Install into this directory instead of replacing in place")
-	fs.BoolVar(&f.Force, FlagSelfUpdateForce, false, "Allow downgrades and re-installs of the current version")
+	fs.BoolVar(&f.Force, FlagSelfUpdateForce, false, "Allow release downgrades and reinstalls")
 	command.NegatedBoolVar(fs, &f.Force, FlagSelfUpdateForce)
-	fs.BoolVar(&f.DryRun, FlagSelfUpdateDryRun, false, "Verify everything but do not replace the running binary")
+	fs.BoolVar(&f.DryRun, FlagSelfUpdateDryRun, false, "Verify a release or preview local paths without running the file or installing")
 	command.NegatedBoolVar(fs, &f.DryRun, FlagSelfUpdateDryRun)
-	fs.BoolVar(&f.Yes, FlagSelfUpdateYes, false, "Skip interactive confirmation")
+	fs.StringVar(&f.Sha256, FlagSelfUpdateSha256, "", "Require this SHA-256 digest (64 hex digits) for a local file")
+	fs.BoolVar(&f.Yes, FlagSelfUpdateYes, false, "Skip interactive confirmation (requires --sha256 for local files)")
 	fs.BoolVar(&f.Yes, FlagSelfUpdateY, false, "Short for --yes")
 	command.NegatedBoolVar(fs, &f.Yes, FlagSelfUpdateYes)
 	return &f

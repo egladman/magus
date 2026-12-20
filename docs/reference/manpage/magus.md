@@ -134,7 +134,7 @@ after the subcommand word. Last-write-wins, matching kubectl conventions.
 : View or update magus configuration. See [**magus-config**(1)](magus-config.md).
 
 **self**
-: Manage the magus binary (update, install-shorthand, place, completion, man). See [**magus-self**(1)](magus-self.md).
+: Manage the magus binary (update, install-shorthand, completion, man). See [**magus-self**(1)](magus-self.md).
 
 **version**
 : Print the client and server versions. See [**magus-version**(1)](magus-version.md).
