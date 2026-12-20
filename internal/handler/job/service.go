@@ -502,7 +502,7 @@ func wireJobResult(r *job.Result) *jobv1.JobResult {
 	}
 	w := &jobv1.JobResult{
 		ChangedPaths:        r.ChangedPaths,
-		Unresolved: &jobv1.JobUnresolved{Risks: r.Unresolved.Risks},
+		Unresolved:          &jobv1.JobUnresolved{Risks: r.Unresolved.Risks},
 		Descendants:         r.Descendants,
 		ValidationCommand:   r.Validation.Command,
 		ValidationOutputRef: r.Validation.OutputRef,

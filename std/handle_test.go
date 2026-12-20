@@ -33,11 +33,11 @@ func (s *magusHandleSuite) TestJobResultDecodesThroughTheVersionedDecoder() {
 
 func (s *magusHandleSuite) TestJobResultRefusesAFieldTheVerifierIgnores() {
 	_, err := decodeJobResult(map[string]any{
-		"api_version":      job.ResultAPIVersion,
-		"changed_paths":    []any{},
-		"validation":       map[string]any{},
-		"unresolved": map[string]any{"risks": []any{}},
-		"claimed_pass":     true,
+		"api_version":   job.ResultAPIVersion,
+		"changed_paths": []any{},
+		"validation":    map[string]any{},
+		"unresolved":    map[string]any{"risks": []any{}},
+		"claimed_pass":  true,
 	})
 	s.Require().ErrorContains(err, "claimed_pass")
 }

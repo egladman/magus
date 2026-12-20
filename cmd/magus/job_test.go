@@ -154,16 +154,9 @@ func seedFiled(t *testing.T, store *jobs.Store, id string, result *jobtypes.Resu
 	t.Helper()
 	path, err := store.Path()
 	require.NoError(t, err)
-	raw, err := codecjson.Marshal(result)
-	require.NoError(t, err)
-	var filed map[string]any
-	require.NoError(t, codecjson.Unmarshal(raw, &filed))
-	// An attempt stores its result without the result's own api_version, as the store writes it.
-	delete(filed, "api_version")
-	line, err := codecjson.Marshal(map[string]any{
-		"api_version": "safetyscissors.job/v1alpha1", "kind": "Attempt",
-		"spec": map[string]any{"job": id, "n": 1}, "status": map[string]any{"result": filed},
-	})
+	line, err := jobtypes.MarshalAttempt(jobtypes.Attempt{
+		Job: id, N: 1, Status: jobtypes.AttemptStatus{Result: result},
+	}, false)
 	require.NoError(t, err)
 	require.NoError(t, codeclines.Append(filepath.Join(filepath.Dir(path), "attempts.jsonl"), [][]byte{line}, 0o600))
 }

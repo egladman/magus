@@ -29,12 +29,15 @@ func (s *Store) envelopeAttempts(ctx context.Context) error {
 		lines := make([][]byte, 0, len(read.Lines))
 		for _, line := range read.Lines {
 			var old struct {
-				APIVersion types.APIVersion  `json:"api_version"`
-				Spec       json.RawMessage   `json:"spec"`
-				Job        string            `json:"job"`
-				N          int               `json:"n"`
-				Status     job.AttemptStatus `json:"status"`
-				Dropped    bool              `json:"dropped"`
+				APIVersion types.APIVersion `json:"api_version"`
+				Spec       json.RawMessage  `json:"spec"`
+				Job        string           `json:"job"`
+				N          int              `json:"n"`
+				Status     struct {
+					job.AttemptStatus
+					Result *storedResult `json:"result"`
+				} `json:"status"`
+				Dropped bool `json:"dropped"`
 			}
 			if err := json.Unmarshal(line.Text, &old); err != nil {
 				return types.WrapDiagnostic(types.StoreLineUndecodable, err, "%s:%d: %v", path, line.N, err)
@@ -44,7 +47,9 @@ func (s *Store) envelopeAttempts(ctx context.Context) error {
 				lines = append(lines, line.Text)
 				continue
 			}
-			text, err := job.MarshalAttempt(job.Attempt{Job: old.Job, N: old.N, Status: old.Status}, old.Dropped)
+			status := old.Status.AttemptStatus
+			status.Result = old.Status.Result.result()
+			text, err := job.MarshalAttempt(job.Attempt{Job: old.Job, N: old.N, Status: status}, old.Dropped)
 			if err != nil {
 				return err
 			}
@@ -165,12 +170,29 @@ func (s *Store) fileResult(ctx context.Context, id string, result *job.Result, r
 	return err
 }
 
+// The two pre-envelope formats both stored risks directly on the result.
+type resultFields job.Result
+
+type storedResult struct {
+	resultFields
+	Risks []string `json:"unresolved_risks"`
+}
+
+func (r *storedResult) result() *job.Result {
+	if r == nil {
+		return nil
+	}
+	out := job.Result(r.resultFields)
+	out.Unresolved.Risks = r.Risks
+	return &out
+}
+
 // storedTries is what an older jobs.jsonl row kept of its tries before
 // attempts.jsonl held them.
 type storedTries struct {
-	ID       string      `json:"id"`
-	Attempts int         `json:"attempts"`
-	Result   *job.Result `json:"result"`
+	ID       string        `json:"id"`
+	Attempts int           `json:"attempts"`
+	Result   *storedResult `json:"result"`
 	Prior    []struct {
 		job.AttemptStatus
 		N               int      `json:"n"`
@@ -193,7 +215,7 @@ func (t storedTries) attempts() []job.Attempt {
 		out = append(out, a)
 	}
 	if t.Result != nil {
-		out = append(out, job.Attempt{Job: t.ID, N: max(t.Attempts, 1), Status: job.AttemptStatus{Result: t.Result}})
+		out = append(out, job.Attempt{Job: t.ID, N: max(t.Attempts, 1), Status: job.AttemptStatus{Result: t.Result.result()}})
 	}
 	return out
 }

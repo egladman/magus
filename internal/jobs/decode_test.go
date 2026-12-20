@@ -78,7 +78,7 @@ func TestDecodeNamesTheVersionsItAccepts(t *testing.T) {
 	t.Parallel()
 
 	cases := map[string]string{
-		"flat risks from v1alpha1": `{"api_version":"safetyscissors.job-result/v1alpha1","unresolved_risks":["not checked"]}`,
+		"flat risks from v1alpha1":  `{"api_version":"safetyscissors.job-result/v1alpha1","unresolved_risks":["not checked"]}`,
 		"a version from the future": `{"api_version":"safetyscissors.job-result/v1alpha3","changed_paths":[],"validation":{"command":"c","output_ref":"r"},"unresolved":{"risks":[]},"next_field":1}`,
 		"no version at all":         `{"changed_paths":[],"validation":{"command":"c","output_ref":"r"},"unresolved":{"risks":[]}}`,
 	}

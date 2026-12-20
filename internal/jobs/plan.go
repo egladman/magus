@@ -721,10 +721,10 @@ func emptyResult(r job.Result) bool {
 // postconditions, then how a check the machine would not seat is filed.
 func resultShape(row job.Job) string {
 	shape := job.Result{
-		Schema:          job.Schema{Version: job.ResultAPIVersion},
-		Job:             row.ID,
-		ChangedPaths:    []string{},
-		Unresolved: job.Unresolved{Risks: []string{}},
+		Schema:       job.Schema{Version: job.ResultAPIVersion},
+		Job:          row.ID,
+		ChangedPaths: []string{},
+		Unresolved:   job.Unresolved{Risks: []string{}},
 	}
 	if row.Delivery == job.DeliveryFindings {
 		shape.Findings = []string{"<conclusion supported by the check output>"}

@@ -236,7 +236,9 @@ the result `magus job exit refactor/pricing --stdin` reads
     "command": "magus run test .",
     "output_ref": "<ref its run printed>"
   },
-  "unresolved": {"risks": []},
+  "unresolved": {
+    "risks": []
+  },
   "follow_ups": []
 }
 A check the machine would not seat has no ref: set "output_ref": "" and "owed": "no seat" on its validation or verification_evidence entry.
@@ -503,7 +505,9 @@ the result `magus job exit currency --stdin` reads
     "command": "magus run test .",
     "output_ref": "<ref its run printed>"
   },
-  "unresolved": {"risks": []},
+  "unresolved": {
+    "risks": []
+  },
   "follow_ups": []
 }
 A check the machine would not seat has no ref: set "output_ref": "" and "owed": "no seat" on its validation or verification_evidence entry.

@@ -18,7 +18,6 @@ import (
 	jobstore "github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/proc"
 	"github.com/egladman/magus/internal/recorder"
-	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
@@ -38,16 +37,9 @@ func seedFiled(t *testing.T, store *jobstore.Store, id string, result *job.Resul
 	t.Helper()
 	path, err := store.Path()
 	require.NoError(t, err)
-	raw, err := json.Marshal(result)
-	require.NoError(t, err)
-	var filed map[string]any
-	require.NoError(t, json.Unmarshal(raw, &filed))
-	// An attempt stores its result without the result's own api_version, as the store writes it.
-	delete(filed, "api_version")
-	line, err := json.Marshal(map[string]any{
-		"api_version": job.APIVersion, "kind": "Attempt",
-		"spec": map[string]any{"job": id, "n": 1}, "status": map[string]any{"result": filed},
-	})
+	line, err := job.MarshalAttempt(job.Attempt{
+		Job: id, N: 1, Status: job.AttemptStatus{Result: result},
+	}, false)
 	require.NoError(t, err)
 	require.NoError(t, lines.Append(filepath.Join(filepath.Dir(path), "attempts.jsonl"), [][]byte{line}, 0o600))
 }
@@ -258,9 +250,9 @@ func TestListJobs_ServesTheStoredRowVerbatim(t *testing.T) {
 	})
 	require.NoError(t, err)
 	seedFiled(t, store, "job-a", &job.Result{
-		ChangedPaths:    []string{"internal/job/store.go"},
-		Unresolved: job.Unresolved{Risks: []string{"schema churn"}},
-		Descendants:     []string{"job-b"},
+		ChangedPaths: []string{"internal/job/store.go"},
+		Unresolved:   job.Unresolved{Risks: []string{"schema churn"}},
+		Descendants:  []string{"job-b"},
 	})
 	// The store derives a release from a claim that shrinks, so giving up types/job.go is
 	// the only way to get one onto the wire.
