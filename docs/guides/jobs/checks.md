@@ -27,8 +27,8 @@ magus job fork --stdin <<'EOF'
   "api_version": "safetyscissors.job/v1alpha1",
   "id": "odd-sum",
   "agent": {
-    "instructions": "Give a quadratic formula for the sum of the first n odd numbers.",
-    "worker": {"type": "resumed"}
+    "instructions": "Find a quadratic for the sum of the first n odd numbers. Write [a, b, c] for a*n^2 + b*n + c in claim.yaml. Separate decimal integers with a comma and a space. Each must be between -9999 and 9999. Use at most 24 bytes.",
+    "worker": {"type": "new", "reason": "Solve independently without seeing the worked answer."}
   },
   "paths": {
     "write": ["claim.yaml"],
