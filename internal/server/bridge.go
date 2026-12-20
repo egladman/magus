@@ -41,6 +41,26 @@ func buildInfo(b types.MagusBuild) daemon.BuildInfo {
 	return daemon.BuildInfo{Version: b.Version, Commit: b.Commit, Date: b.Date}
 }
 
+// openJobStore opens the repository ledger and returns the checkout's activity base.
+// Both MCP transports check leases against this ledger.
+func (deps HostDeps) openJobStore(root string) (*jobs.Store, string, error) {
+	if deps.Place == nil {
+		return nil, "", fmt.Errorf("locate job store for %q: missing HostDeps.Place", root)
+	}
+	loc, err := deps.Place(root)
+	if err != nil {
+		return nil, "", fmt.Errorf("locate job store for %q: %w", root, err)
+	}
+	if loc.Root != root || loc.CacheDir == "" || loc.Skew == nil {
+		return nil, "", fmt.Errorf("invalid job placement for %q: expected matching checkout root, cache directory and skew check", root)
+	}
+	store := jobs.NewStore(loc)
+	if _, err := store.Path(); err != nil {
+		return nil, "", fmt.Errorf("open job store for %q: %w", root, err)
+	}
+	return store, loc.CacheDir, nil
+}
+
 // publishActivityBase publishes the server-wide activity log's base. It reads
 // config without a workspace load, so it runs ahead of the MCP gate. A root
 // that will not resolve leaves the base empty, and every writer drops its
@@ -51,13 +71,13 @@ func (h *Host) publishActivityBase(ctx context.Context) {
 		slog.WarnContext(ctx, "no workspace root; background jobs and scheduled maintenance will not be recorded", attr.Error(err))
 		return
 	}
-	loc, err := h.Place(root)
+	store, base, err := h.openJobStore(root)
 	if err != nil {
 		slog.WarnContext(ctx, "cache or state dir unresolvable; background jobs and scheduled maintenance will not be recorded", attr.Error(err))
 		return
 	}
-	h.activityBase = loc.CacheDir
-	h.jobStore = jobs.NewStore(loc)
+	h.activityBase = base
+	h.jobStore = store
 }
 
 // StartBridge opens the server's own workspace, keeps its graph and symbol indexes
@@ -675,28 +695,25 @@ func WriteMCPUsage(w io.Writer, cfg config.MCP) {
 	fmt.Fprintln(w, "Per-client configuration: docs/guides/integrations/mcp.md")
 }
 
-// StdioIdentity is what ServeMCPStdio reports about the process serving: its configuration
-// and the build it answers for.
-type StdioIdentity struct {
-	Config  config.Config
-	Version string
-	Build   func() types.MagusBuild
-}
-
 // ServeMCPStdio serves MCP for m with wire as the protocol's output. For as long as it
 // serves, os.Stdout points at os.Stderr, so a stray print or a child process handed
 // os.Stdout lands on stderr rather than between two frames a host is parsing.
 //
 // It keeps m's graph and symbol indexes current while it serves, as the server does for
 // its own workspace: a session lives as long as the agent's, so graph reads answer warm.
-func ServeMCPStdio(ctx context.Context, m *magus.Magus, in io.Reader, wire io.Writer, id StdioIdentity) error {
-	addr, err := netip.ParseAddrPort(MCPAddress(id.Config.MCP))
+func ServeMCPStdio(ctx context.Context, m *magus.Magus, in io.Reader, wire io.Writer, deps HostDeps) error {
+	addr, err := netip.ParseAddrPort(MCPAddress(deps.Config.MCP))
 	if err != nil {
 		return fmt.Errorf("invalid mcp.address: %w", err)
 	}
 	stdout := os.Stdout
 	os.Stdout = os.Stderr
 	defer func() { os.Stdout = stdout }()
+
+	store, _, err := deps.openJobStore(m.Root())
+	if err != nil {
+		return fmt.Errorf("serve MCP over stdio: %w", err)
+	}
 
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -707,9 +724,10 @@ func ServeMCPStdio(ctx context.Context, m *magus.Magus, in io.Reader, wire io.Wr
 	return internalmcp.ServeStdio(ctx, internalmcp.Options{
 		Magus:    m,
 		Logger:   slog.Default(),
-		Version:  id.Version,
-		Build:    buildInfo(id.Build()),
-		Config:   id.Config,
+		Version:  deps.Version,
+		Build:    buildInfo(deps.Build()),
+		Config:   deps.Config,
+		Jobs:     store,
 		HTTPAddr: addr,
 		// The store the server and `magus diff` use, so an agent joins the session a person
 		// already has open.
