@@ -408,8 +408,7 @@ type Job struct {
 	// ModelTier is the tier the store assigned for the requested model, and why. Nil means
 	// the workspace declared no model tiers.
 	ModelTier *tier.Assignment `json:"model_tier,omitzero" yaml:"model_tier,omitempty"`
-	// BriefFormat is the format a brief to this job's worker takes, ahead of
-	// the workspace's own default. Empty defers to it.
+	// BriefFormat records the caller's choice of brief format, if supplied.
 	BriefFormat BriefFormat `json:"brief_format,omitempty" yaml:"brief_format,omitempty"`
 	// Delivery is how the person chose to deliver this job's work, one of
 	// Deliveries; empty means nobody chose. Workspace policy judges it.

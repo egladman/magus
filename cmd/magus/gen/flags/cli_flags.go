@@ -1708,7 +1708,7 @@ func BindJobFork(fs *flag.FlagSet) *JobForkFlags {
 	command.StringListVar(fs, &f.DependsOn, FlagJobForkDependsOn, "A job this one waits on; repeatable or comma-separated")
 	fs.StringVar(&f.Check, FlagJobForkCheck, "", "The one check this job runs, as `<target> <project> [-- args]` (the `magus run` is implied)")
 	fs.StringVar(&f.Model, FlagJobForkModel, "", "The model tier, or the model, the work was matched to; unset, the workspace's matrix or default chooses the tier")
-	fs.StringVar(&f.BriefFormat, FlagJobForkBriefFormat, "", "The format a brief to this job's worker takes, markdown or buzz; unset, magus.yaml's agents.brief_format decides")
+	fs.StringVar(&f.BriefFormat, FlagJobForkBriefFormat, "", "Record the worker brief format (markdown or buzz) on the job. This does not change how magus renders the task")
 	fs.StringVar(&f.Delivery, FlagJobForkDelivery, "", "Deliver findings with recorded evidence, fold changes into the parent's pull request, or open a separate or stacked pull request")
 	fs.BoolVar(&f.ReadOnly, FlagJobForkReadOnly, false, "A job that gathers evidence and writes nothing")
 	command.NegatedBoolVar(fs, &f.ReadOnly, FlagJobForkReadOnly)

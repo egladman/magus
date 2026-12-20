@@ -89,7 +89,7 @@ them and magus describe job prints one job's terms.
 ### job fork options
 
 **--brief-format** *string*
-: The format a brief to this job's worker takes, markdown or buzz; unset, magus.yaml's agents.brief_format decides
+: Record the worker brief format (markdown or buzz) on the job. This does not change how magus renders the task
 
 **--check** *\<target\> \<project\> [-- args]*
 : The one check this job runs, as \<target\> \<project\> [-- args] (the \`magus run\` is implied)

@@ -154,7 +154,7 @@
     "brief_format": {
       "type": "string",
       "enum": ["", "markdown", "buzz"],
-      "description": "BriefFormat is the format a brief to this job's worker takes; empty defers to the workspace's own default. See [Job.BriefFormat]."
+      "description": "BriefFormat records the caller's choice. See [Job.BriefFormat]."
     },
     "delivery": {
       "type": "string",
