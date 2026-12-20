@@ -29,6 +29,8 @@ Run with `{{tool "client"}}` or pass the quoted script to `{{cmd "buzz"}} -e`.
 ```buzz
 import "std";
 import "magus";
+import "vcs";
+import "encoding/json";
 
 // begin placement
 fun placement(splits: [str], refs: {str: str}, addingTest: bool) > str {
@@ -55,31 +57,130 @@ fun placement(splits: [str], refs: {str: str}, addingTest: bool) > str {
 }
 // end placement
 
+// begin trend
+fun totals(roles: {str:str}) > str {
+    var declared = 0;
+    var staticRefs = 0;
+    var unknown = 0;
+    foreach (role in roles.values()) {
+        if (role == "declared" or role == "both") { declared += 1; }
+        if (role == "static" or role == "both") { staticRefs += 1; }
+        if (role == "unknown") { unknown += 1; }
+    }
+    final n = roles.len();
+    return "declared {declared}/{n}, static {staticRefs}/{n}, unknown {unknown}/{n}";
+}
+
+fun trend(before: [{str:str}], after: [{str:str}], renames: {str:str}) > str {
+    final gap = "comparison unavailable";
+    foreach (sample in [before, after]) {
+        if (sample.len() != 2 or sample[1].len() == 0) { return "{gap}, missing inventory"; }
+        foreach (role in sample[1].values()) {
+            if (["declared", "static", "both", "unknown"].indexOf(role) == null) {
+                return "{gap}, invalid relationship";
+            }
+        }
+    }
+    final a = before[0];
+    final b = after[0];
+    foreach (key in ["revision", "source", "project", "parser", "build"]) {
+        if ((a[key] ?? "").trim() == "" or (b[key] ?? "").trim() == "") {
+            return "{gap}, missing {key}";
+        }
+        if (key != "revision" and key != "source" and a[key] != b[key]) {
+            return "{gap}, different {key}";
+        }
+    }
+    final base = a["revision"]!;
+    final head = b["revision"]!;
+    if (base == head) { return "{gap}, same revision"; }
+    final source = a["source"]!;
+    if ((renames[source] ?? source) != b["source"]) { return "{gap}, different source"; }
+    final seen: mut {str:bool} = mut {};
+    final moved: mut {str:str} = mut {};
+    if (source != b["source"]) { moved[source] = b["source"]!; }
+    foreach (path in before[1].keys()) {
+        final current = renames[path] ?? path;
+        if (seen.hasKey(current) or !after[1].hasKey(current)) {
+            return "{gap}, suite identity mismatch at {path}";
+        }
+        seen[current] = true;
+        if (path != current) { moved[path] = current; }
+    }
+    if (seen.len() != after[1].len()) { return "{gap}, different suite scope"; }
+    return "{base} {totals(before[1])} -> {head} {totals(after[1])}, renames {moved.len()} {moved}";
+}
+// end trend
+
 fun main(args: [str]) > void !> any {
     final source = "<existing source>";
     final suites = ["<candidate suite>"];
+    final renames: {str:str} = {};
     final addingTest = true;
     final g = magus\graph();
     final card = g.explain("file:{source}");
     final splits: mut [str] = mut [];
+    final declared: mut [str] = mut [];
     final refs: mut {str: str} = mut {};
+    var partial = false;
     foreach (edge in card.@"in") {
-        if (edge.relation.value != "splits") { continue; }
+        if (edge.relation.value != "splits" or !edge.other.startsWith("file:")) { continue; }
         final suite = edge.other.sub(5);
         final role = edge.attrs["class"] ?? "";
+        if (role == "test") { declared.append(suite); }
         if (role == "test" or (role == "" and suites.indexOf(suite) != null)) {
             splits.append(suite);
         }
     }
     foreach (edge in card.@"out") {
         if (edge.relation.value != "defines") { continue; }
-        foreach (site in g.refs(edge.other).refs) {
+        final sites = g.refs(edge.other);
+        if (sites.answer.staleIndexes.len() > 0 or sites.fileCount > sites.refs.len()) { partial = true; }
+        foreach (site in sites.refs) {
             if (suites.indexOf(site.file) != null or splits.indexOf(site.file) != null) {
                 refs[site.file] = edge.otherLabel;
             }
         }
     }
-    std\print(placement(splits, refs: refs, addingTest: addingTest));
+    if (args.len() == 0) {
+        std\print(placement(splits, refs: refs, addingTest: addingTest));
+        return;
+    }
+    final gap = "comparison unavailable";
+    if (args.len() < 2 or args.len() > 3 or args[0].trim() == "" or args[1].trim() == "") {
+        throw "{gap}, supply parser and build identifiers and optional prior inventory";
+    }
+    final revision = vcs\commit().value;
+    if (revision == null or (vcs\isDirty().value ?? true)) { throw "{gap}, need clean pinned revision"; }
+    if (!g.indexed or partial) { throw "{gap}, missing, partial or stale index"; }
+    final files = magus\describe.file([source] + suites).files;
+    if (files.len() != suites.len() + 1 or suites.len() == 0) { throw "{gap}, missing files"; }
+    final project = files[0].project;
+    foreach (gapInfo in g.gaps) {
+        if (gapInfo.project.path == project and gapInfo.language == card.node.attrs["language"]) {
+            throw "{gap}, {gapInfo.language} index {gapInfo.detail}";
+        }
+    }
+    final roles: mut {str:str} = mut {};
+    foreach (file in files) {
+        final path = file.path;
+        if (file.project != project or !file.exists or file.role != "source") {
+            throw "{gap}, {path} must be an existing source in {project}";
+        }
+        if (path == source) { continue; }
+        final paired = declared.indexOf(path) != null;
+        roles[path] = if (refs.hasKey(path)) (if (paired) "both" else "static") else (if (paired) "declared" else "unknown");
+    }
+    if (roles.len() != suites.len()) { throw "{gap}, duplicate or missing suite"; }
+    final meta = {"revision": revision!.id, "project": project, "source": source, "parser": args[0], "build": args[1]};
+    final sample = [meta, roles];
+    if (args.len() == 2) { std\print(json\stringify(sample)); return; }
+    final prior: [{str:str}] = json\parse(args[2]) catch [];
+    if (prior.len() != 2) { throw "{gap}, missing prior inventory"; }
+    final pin = prior[0]["revision"] ?? "";
+    final base = vcs\commit(pin).value;
+    if (base == null or base!.id != pin) { throw "{gap}, missing pinned history"; }
+    std\print(trend(prior, after: sample, renames: renames));
 }
 ```
 
@@ -170,11 +271,18 @@ Internal setup fits only narrow owned unit invariant.{{end}}
 
 ## Comparing placement over time
 
-Project churn and co-changes suggest where to look. To measure placement,
-compare pinned revisions with the same scope, parser and build settings.
-Follow renames and exclude generated files. Report the denominator, extensions
-to existing cases, new tests, verified boundaries, collaborator changes and
-unknowns. Missing history leaves the trend unknown.
+For a matched group of known suites, run the same script in each clean,
+indexed checkout. Pass two arguments after `--`, the exact parser version
+and build configuration. Keep the first JSON inventory. On the second run,
+pass it as the third argument. Supply verified old-to-new paths in
+`renames` for moved sources and suites. Leave unknown identities unmapped.
+
+Count each supplied suite once. Declared test splits and static references
+can overlap. Unknown means neither was observed. Report graph or history
+errors as unavailable. Never infer language, correctness or assertion
+coverage from a name or relationship. Check case additions, extensions,
+boundaries and collaborator changes separately. Churn and co-changes only
+suggest where to look.
 
 {{if .Full}}## Deliver the recommendation{{else}}## Deliver{{end}}
 
