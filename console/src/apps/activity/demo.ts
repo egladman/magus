@@ -23,7 +23,7 @@ import { scenarioActivity, type ActKind } from "../../desktop/demo-scenario";
 // two vocabularies aligned in one place.
 const KIND: Record<ActKind, Kind> = {
   mcp: Kind.MCP_TOOL_CALL,
-  job: Kind.JOB,
+  job: Kind.SERVER_ACTIVITY,
   config: Kind.CONFIG_CHANGE,
   token: Kind.TOKEN_LIFECYCLE,
   sandbox: Kind.SANDBOX_DENIAL,

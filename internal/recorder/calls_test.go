@@ -144,6 +144,14 @@ func (s *CallsSuite) TestAppend_EmptyBaseIsNoop() {
 	AppendCall(testContext(t), "", journal.Call{Name: "x"}) // must not panic or create anything
 }
 
+func (s *CallsSuite) TestJobMutationReportsMissingDestinationAndWriteFailures() {
+	t := s.T()
+	base := t.TempDir()
+	s.Error(AppendJobMutation(t.Context(), "", "/repo", time.Now(), job.WriteResult{}))
+	s.Require().NoError(os.WriteFile(filepath.Join(base, dir), nil, 0o600))
+	s.Error(AppendJobMutation(t.Context(), base, "/repo", time.Now(), job.WriteResult{}))
+}
+
 func (s *CallsSuite) TestAppendAgentCommand_NormalizesHookObservation() {
 	t := s.T()
 	dir := t.TempDir()

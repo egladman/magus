@@ -53,11 +53,12 @@ func (s *CallsSuite) read(limit int) ([]Call, []error) {
 	return calls, errs
 }
 
-// writtenCalls are lines the magus writer produced before the activity log
-// moved into this module: a job, and a judged agent command.
+// writtenCalls includes the two formats written before the activity log
+// moved into this module, and a ledger write.
 var writtenCalls = []string{
 	`{"ts":1794086077260,"kind":"job","user":"eli","workspace":"/repo","action":"graph build","outcome":"ok","duration_ms":1200,"guard_ms":0,"request_bytes":0,"response_bytes":0}`,
 	`{"ts":1794086077261,"kind":"agent_command","host":"claude","session":"s1","workspace":"/repo","action":"Bash","lease":"fold","lease_from":"env","outcome":"ok","duration_ms":0,"guard_ms":12,"request_ref":"agent0123456789abcdef","response_ref":"agentfedcba9876543210","preview":"guard: deny","request_bytes":40,"response_bytes":60,"verdict_ref":"grd0123456789abcdef","policy_digest":"sha256:1","decided_by":"builtin","binary":"/bin/magus","binary_version":"v1","cwd":"/repo","phases":[{"name":"load","elapsed_ms":3,"budget_ms":0,"lapsed":false}]}`,
+	`{"ts":1794086077262,"kind":"job_mutation","workspace":"/repo","action":"exec","lease":"parent","job":"worker","actor":"bound","committed":true,"outcome":"ok","duration_ms":0,"guard_ms":0,"request_bytes":0,"response_bytes":0}`,
 }
 
 func (s *CallsSuite) TestEveryWrittenCallRoundTripsByteForByte() {

@@ -232,6 +232,7 @@ func (s *Store) open() *Store {
 		job.WithOrigin(func(ctx context.Context) job.Origin { return recorder.StampOrigin(ctx, job.Origin{}) }),
 		job.WithDenials(s.holderDenials),
 		job.WithWriteHook(s.writeHook),
+		job.WithWriteObserver(s.recordMutation),
 		job.WithRetention(s.beforeWrite),
 		job.WithSweep(s.sweep),
 		job.WithNotices(func(n job.Notice) { fmt.Fprintf(s.noticeWriter(), "job: %s\n", n) }),
@@ -258,6 +259,14 @@ func (s *Store) open() *Store {
 	}
 	s.Store = opened
 	return s
+}
+
+// recordMutation uses the actor that was graded. A post-write hook can have
+// changed the checkout's binding by the time the observer runs.
+func (s *Store) recordMutation(ctx context.Context, result job.WriteResult) {
+	if err := recorder.AppendJobMutation(ctx, s.cacheDir, s.root, s.now(), result); err != nil {
+		fmt.Fprintf(s.noticeWriter(), "job: could not record mutation in activity log: %v\n", err)
+	}
 }
 
 // view is a Store over s's file with every seam s has and a mutex of its own; the file

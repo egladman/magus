@@ -40,7 +40,8 @@ function ev(partial: Partial<ActivityEvent>): ActivityEvent {
 
 test("kindLabel maps every kind to its terse tag", () => {
   assert.equal(kindLabel(Kind.MCP_TOOL_CALL), "mcp");
-  assert.equal(kindLabel(Kind.JOB), "job");
+  assert.equal(kindLabel(Kind.SERVER_ACTIVITY), "server");
+  assert.equal(kindLabel(Kind.JOB_MUTATION), "job");
   assert.equal(kindLabel(Kind.CONFIG_CHANGE), "config");
   assert.equal(kindLabel(Kind.TOKEN_LIFECYCLE), "token");
   assert.equal(kindLabel(Kind.SANDBOX_DENIAL), "sandbox");
@@ -143,10 +144,31 @@ test("payload sizes, refs, preview lines, and workspace populate the body", () =
   assert.ok(body.includes("workspace: /repo/magus"));
 });
 
-test("a job event with no payload is just its head", () => {
-  const sec = eventSection(ev({ kind: Kind.JOB, action: "scip-reindex", actor: "server" }));
-  assert.equal(sec.meta?.label, "job");
+test("a server event with no payload is just its head", () => {
+  const sec = eventSection(
+    ev({ kind: Kind.SERVER_ACTIVITY, action: "scip-reindex", actor: "server" }),
+  );
+  assert.equal(sec.meta?.label, "server");
   assert.deepEqual(sec.lines, [sec.title]);
+});
+
+test("a job change distinguishes the acting lease, target and persisted outcome", () => {
+  const sec = eventSection(
+    ev({
+      kind: Kind.JOB_MUTATION,
+      action: "delete",
+      job: "child",
+      unit: "parent",
+      committed: true,
+      outcome: Outcome.ERROR,
+    }),
+  );
+  assert.equal(sec.meta?.status, "fail");
+  assert.deepEqual(sec.lines.slice(1), [
+    "Target job: child",
+    "Acting lease: parent",
+    "Write committed",
+  ]);
 });
 
 // The expand control is built from these refs: an event that names a body must offer one, and an
@@ -195,21 +217,29 @@ test("payloadLines clips a body past the bound and says so", () => {
 
 test("groupEventsByKind buckets in fixed order, drops empty kinds, keeps original indices", () => {
   const events = [
-    ev({ kind: Kind.JOB, action: "j0" }),
+    ev({ kind: Kind.SERVER_ACTIVITY, action: "j0" }),
     ev({ kind: Kind.MCP_TOOL_CALL, action: "m1" }),
-    ev({ kind: Kind.JOB, action: "j2" }),
+    ev({ kind: Kind.SERVER_ACTIVITY, action: "j2" }),
     ev({ kind: Kind.SANDBOX_DENIAL, action: "s3", outcome: Outcome.ERROR }),
     ev({ kind: Kind.AGENT_COMMAND, action: "Bash" }),
+    ev({ kind: Kind.JOB_MUTATION, action: "delete" }),
+    ev({ kind: Kind.RUN, action: "test" }),
   ];
   const groups = groupEventsByKind(events);
-  // MCP leads the fixed order even though a Job appeared first in the page; Config/Token have no
-  // events and are absent.
+  // Server activity appears first on the page. The index still leads with MCP.
   assert.deepEqual(
     groups.map((g) => g.label),
-    ["MCP tool calls", "Jobs", "Sandbox denials", "Agent commands"],
+    [
+      "MCP tool calls",
+      "Server activity",
+      "Job changes",
+      "Sandbox denials",
+      "Agent commands",
+      "Runs",
+    ],
   );
-  // Jobs bucket keeps page order and original indices (0 then 2).
-  const jobs = groups.find((g) => g.label === "Jobs");
+  // Server activity keeps page order and original indices (0 then 2).
+  const jobs = groups.find((g) => g.label === "Server activity");
   assert.deepEqual(
     jobs?.events.map((e) => e.index),
     [0, 2],

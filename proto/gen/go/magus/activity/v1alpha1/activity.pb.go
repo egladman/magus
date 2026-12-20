@@ -47,7 +47,7 @@ const (
 	// The remaining sources share this envelope; each is emitted once its producer records into
 	// the trail, with no schema change. A reader/dashboard selects the kinds it wants (see
 	// ActivityQuery.kinds), so one stream serves the agent view, a jobs view, and a full log.
-	Kind_KIND_JOB             Kind = 2 // a server background job: SCIP reindex, graph build, VCS refresh (emitted)
+	Kind_KIND_SERVER_ACTIVITY Kind = 2 // background command completions and review notifications
 	Kind_KIND_CONFIG_CHANGE   Kind = 3 // reserved: magus.yaml changed on reload, or a `magus config set` mutation
 	Kind_KIND_TOKEN_LIFECYCLE Kind = 4 // reserved: a connector token was minted or revoked
 	Kind_KIND_SANDBOX_DENIAL  Kind = 5 // magus's own read/write/exec check refused an access; not a kernel-landlock denial, which reports nothing back (emitted)
@@ -89,6 +89,8 @@ const (
 	// approved content ids, never its body. Written only on a change, so these rows read as the
 	// lineage of the workspace's policy, and a verdict event's policy digest points at one.
 	Kind_KIND_GUARD_POLICY Kind = 13
+	// A job ledger write or a failed attempt. The action names the store operation.
+	Kind_KIND_JOB_MUTATION Kind = 14
 )
 
 // Enum value maps for Kind.
@@ -96,7 +98,7 @@ var (
 	Kind_name = map[int32]string{
 		0:  "KIND_UNSPECIFIED",
 		1:  "KIND_MCP_TOOL_CALL",
-		2:  "KIND_JOB",
+		2:  "KIND_SERVER_ACTIVITY",
 		3:  "KIND_CONFIG_CHANGE",
 		4:  "KIND_TOKEN_LIFECYCLE",
 		5:  "KIND_SANDBOX_DENIAL",
@@ -107,11 +109,12 @@ var (
 		11: "KIND_FILE_CHANGE",
 		12: "KIND_RUN",
 		13: "KIND_GUARD_POLICY",
+		14: "KIND_JOB_MUTATION",
 	}
 	Kind_value = map[string]int32{
 		"KIND_UNSPECIFIED":      0,
 		"KIND_MCP_TOOL_CALL":    1,
-		"KIND_JOB":              2,
+		"KIND_SERVER_ACTIVITY":  2,
 		"KIND_CONFIG_CHANGE":    3,
 		"KIND_TOKEN_LIFECYCLE":  4,
 		"KIND_SANDBOX_DENIAL":   5,
@@ -122,6 +125,7 @@ var (
 		"KIND_FILE_CHANGE":      11,
 		"KIND_RUN":              12,
 		"KIND_GUARD_POLICY":     13,
+		"KIND_JOB_MUTATION":     14,
 	}
 )
 
@@ -274,7 +278,12 @@ type ActivityEvent struct {
 	// binding), contested (the marker, over a BAGGAGE claim naming another lease), or env (the
 	// BAGGAGE claim alone). Empty on events whose unit is a prompt's lease line. A new field, so
 	// it takes magus's word for the concept rather than unit's.
-	LeaseFrom     string `protobuf:"bytes,22,opt,name=lease_from,json=leaseFrom,proto3" json:"lease_from,omitempty"`
+	LeaseFrom string `protobuf:"bytes,22,opt,name=lease_from,json=leaseFrom,proto3" json:"lease_from,omitempty"`
+	// For KIND_JOB_MUTATION, unit is the acting lease. job is the target, empty
+	// for a ledger-wide operation. A later failure can leave a committed write.
+	Job           string `protobuf:"bytes,23,opt,name=job,proto3" json:"job,omitempty"`
+	JobActor      string `protobuf:"bytes,24,opt,name=job_actor,json=jobActor,proto3" json:"job_actor,omitempty"` // bound, unbound or unstamped
+	Committed     bool   `protobuf:"varint,25,opt,name=committed,proto3" json:"committed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -461,6 +470,27 @@ func (x *ActivityEvent) GetLeaseFrom() string {
 		return x.LeaseFrom
 	}
 	return ""
+}
+
+func (x *ActivityEvent) GetJob() string {
+	if x != nil {
+		return x.Job
+	}
+	return ""
+}
+
+func (x *ActivityEvent) GetJobActor() string {
+	if x != nil {
+		return x.JobActor
+	}
+	return ""
+}
+
+func (x *ActivityEvent) GetCommitted() bool {
+	if x != nil {
+		return x.Committed
+	}
+	return false
 }
 
 // Credential is a verified bearer, never its secret: which class it is, its stable id, the name
@@ -906,7 +936,7 @@ var File_magus_activity_v1alpha1_activity_proto protoreflect.FileDescriptor
 
 const file_magus_activity_v1alpha1_activity_proto_rawDesc = "" +
 	"\n" +
-	"&magus/activity/v1alpha1/activity.proto\x12\x17magus.activity.v1alpha1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a magus/query/v1alpha1/query.proto\"\x80\x06\n" +
+	"&magus/activity/v1alpha1/activity.proto\x12\x17magus.activity.v1alpha1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a magus/query/v1alpha1/query.proto\"\xcd\x06\n" +
 	"\rActivityEvent\x12.\n" +
 	"\x04time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x121\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1d.magus.activity.v1alpha1.KindR\x04kind\x12\x14\n" +
@@ -935,7 +965,10 @@ const file_magus_activity_v1alpha1_activity_proto_rawDesc = "" +
 	"credential\x12\x14\n" +
 	"\x05agent\x18\x15 \x01(\tR\x05agent\x12\x1d\n" +
 	"\n" +
-	"lease_from\x18\x16 \x01(\tR\tleaseFrom\"\\\n" +
+	"lease_from\x18\x16 \x01(\tR\tleaseFrom\x12\x10\n" +
+	"\x03job\x18\x17 \x01(\tR\x03job\x12\x1b\n" +
+	"\tjob_actor\x18\x18 \x01(\tR\bjobActor\x12\x1c\n" +
+	"\tcommitted\x18\x19 \x01(\bR\tcommitted\"\\\n" +
 	"\n" +
 	"Credential\x12\x14\n" +
 	"\x05class\x18\x01 \x01(\tR\x05class\x12\x0e\n" +
@@ -968,11 +1001,11 @@ const file_magus_activity_v1alpha1_activity_proto_rawDesc = "" +
 	"\aPayload\x12\x12\n" +
 	"\x04body\x18\x01 \x01(\fR\x04body\x12\x1d\n" +
 	"\n" +
-	"size_bytes\x18\x02 \x01(\x03R\tsizeBytes*\xa7\x02\n" +
+	"size_bytes\x18\x02 \x01(\x03R\tsizeBytes*\xca\x02\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x16\n" +
-	"\x12KIND_MCP_TOOL_CALL\x10\x01\x12\f\n" +
-	"\bKIND_JOB\x10\x02\x12\x16\n" +
+	"\x12KIND_MCP_TOOL_CALL\x10\x01\x12\x18\n" +
+	"\x14KIND_SERVER_ACTIVITY\x10\x02\x12\x16\n" +
 	"\x12KIND_CONFIG_CHANGE\x10\x03\x12\x18\n" +
 	"\x14KIND_TOKEN_LIFECYCLE\x10\x04\x12\x17\n" +
 	"\x13KIND_SANDBOX_DENIAL\x10\x05\x12\x16\n" +
@@ -984,7 +1017,8 @@ const file_magus_activity_v1alpha1_activity_proto_rawDesc = "" +
 	"\x12\x14\n" +
 	"\x10KIND_FILE_CHANGE\x10\v\x12\f\n" +
 	"\bKIND_RUN\x10\f\x12\x15\n" +
-	"\x11KIND_GUARD_POLICY\x10\r\"\x04\b\x06\x10\x06*E\n" +
+	"\x11KIND_GUARD_POLICY\x10\r\x12\x15\n" +
+	"\x11KIND_JOB_MUTATION\x10\x0e\"\x04\b\x06\x10\x06*E\n" +
 	"\aOutcome\x12\x17\n" +
 	"\x13OUTCOME_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
