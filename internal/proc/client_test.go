@@ -283,7 +283,9 @@ func TestRunRequestArgsCapEnforced(t *testing.T) {
 	_, err = Forward(t.Context(), args, "", "")
 	require.NoError(t, err)
 
-	over := append(args, "extra")
+	over := make([]string, maxArgs+1)
+	copy(over, args)
+	over[maxArgs] = "extra"
 	_, err = Forward(t.Context(), over, "", "")
 	require.ErrorIs(t, err, ErrNotAdoptable)
 	_, err = roundTrip[runReply](t.Context(), srv.Addr(), runExchange, runRequest{Args: over})

@@ -18,7 +18,6 @@ import (
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/libs/codec/json"
-	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 )
 
 // PlanFile is the plan a verdict stream was decided against, written beside the stream
@@ -45,11 +44,23 @@ type VerdictStream struct {
 	written  []byte // exact prefix this writer has committed to the file
 }
 
+// The artifact contains only publishable files. Keep the lock beside its directory.
+func lockVerdicts(path string, write func() error) error {
+	dir, err := filepath.Abs(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	return file.WithLock(context.Background(), dir+".lock", file.LockWait, write)
+}
+
 // CreateVerdictStream starts a stream, replacing only a complete stream in the
 // current format. An unfinished stream may still have a writer. The caller owns Close.
 func CreateVerdictStream(path string) (*VerdictStream, error) {
 	var f *os.File
-	err := codeclines.Locked(context.Background(), path, func() error {
+	err := lockVerdicts(path, func() error {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
 		previous, err := readStream(path)
 		switch {
 		case err == nil:
@@ -64,7 +75,7 @@ func CreateVerdictStream(path string) (*VerdictStream, error) {
 	})
 	if err != nil {
 		if f != nil {
-			_ = f.Close()
+			err = errors.Join(err, f.Close())
 		}
 		return nil, err
 	}
@@ -94,7 +105,7 @@ func (s *VerdictStream) WritePlan(p types.Plan) error {
 		return err
 	}
 	path := filepath.Join(s.dir, PlanFile)
-	return codeclines.Locked(context.Background(), path, func() error {
+	return lockVerdicts(path, func() error {
 		switch got, err := os.ReadFile(path); {
 		case err == nil && bytes.Equal(got, want.Bytes()):
 			return nil
@@ -175,7 +186,7 @@ func (s *VerdictStream) commit(line []byte, bundle, id string) error {
 		return s.append(line)
 	}
 	path := s.f.Name()
-	return codeclines.Locked(context.Background(), path, func() error {
+	return lockVerdicts(path, func() error {
 		open, err := s.f.Stat()
 		if err != nil {
 			return err
@@ -389,10 +400,10 @@ func (s *VerdictStream) FaultWaits(c types.Change) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return waitsFor(all, c), nil
+	return consecutiveWaits(all, c), nil
 }
 
-func waitsFor(all []faultWait, c types.Change) int {
+func consecutiveWaits(all []faultWait, c types.Change) int {
 	for _, w := range slices.Backward(all) {
 		if w.Change == c.ID {
 			if w.Head != c.Head {
@@ -411,33 +422,13 @@ func (s *VerdictStream) NoteFaultWait(ctx context.Context, c types.Change, waite
 		return nil
 	}
 	log := s.faultWaits()
-	err := codeclines.Locked(ctx, log.Path, func() error {
-		raw, err := codeclines.Read(log.Path)
-		if err != nil {
-			return err
-		}
-		if raw.Partial {
-			return &codeclines.UnfinishedError{Path: log.Path, Line: raw.PartialLine}
-		}
-		all := make([]faultWait, len(raw.Lines))
-		for i, line := range raw.Lines {
-			if err := json.Unmarshal(line.Text, &all[i]); err != nil {
-				return file.StoreDiagnostic(&codeclines.EntryError{Path: log.Path, Line: line.N, Err: err})
-			}
-		}
-		prior := waitsFor(all, c)
-		if !waited && prior == 0 {
-			return nil
-		}
+	err := log.AppendFrom(ctx, func(all []faultWait) (faultWait, bool) {
+		prior := consecutiveWaits(all, c)
 		next := faultWait{Change: c.ID, Head: c.Head}
 		if waited {
 			next.Count = prior + 1
 		}
-		line, err := json.Marshal(next)
-		if err != nil {
-			return err
-		}
-		return codeclines.Append(log.Path, [][]byte{line}, log.Perm)
+		return next, waited || prior != 0
 	})
 	if err != nil {
 		return err

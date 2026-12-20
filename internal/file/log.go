@@ -67,6 +67,25 @@ func (l Log[T]) Append(ctx context.Context, entries ...T) error {
 	})
 }
 
+// AppendFrom derives an entry from the complete log under the append lock.
+// Returning false leaves the file unchanged.
+func (l Log[T]) AppendFrom(ctx context.Context, next func([]T) (T, bool)) error {
+	return WithLock(ctx, l.Path+".lock", LockWait, func() error {
+		all, partial, err := readEntries[T](l.Path)
+		if err != nil {
+			return err
+		}
+		if partial {
+			return &codeclines.UnfinishedError{Path: l.Path, Line: len(all) + 1}
+		}
+		entry, ok := next(all)
+		if !ok {
+			return nil
+		}
+		return writeEntries(l.appendLines, l.Path, l.Perm, []T{entry})
+	})
+}
+
 // Compact rewrites the log to the entries Select keeps once it holds more than Keep plus
 // [codeclines.CompactSlack] of them, or ends in a line no writer finished, and returns the entries
 // the file holds afterwards. A log within its bound is read and left as it is, so a caller
