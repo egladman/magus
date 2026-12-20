@@ -1,5 +1,5 @@
-# A read-only job declaring no check or postcondition passes on the result its holder files, unless
-# that result names an unresolved risk: then the row stays exited for the root to read.
+# A leased worker files its result for the root to verify. Only a clean,
+# unchecked result from an unbound caller passes as soon as it is filed.
 env HOME=$WORK/home
 env XDG_STATE_HOME=$WORK/home/state
 env GIT_AUTHOR_NAME=Ana
@@ -28,6 +28,19 @@ stdin $WORK/clean.json
 exec magus job exit scout/clean --stdin
 stdout '^exited scout/clean, recorded pass: returned: its holder filed a result'
 
+exec magus job fork scout/bound --read-only --instructions 'inspect pricing'
+exec magus job exec scout/bound
+env BAGGAGE=magus.lease=scout/bound
+stdin $WORK/bound.json
+exec magus job exit scout/bound --stdin
+stdout '^exited scout/bound, recorded exited'
+env BAGGAGE=
+exec magus job reap scout/bound
+stdout 'verified scout/bound, recorded pass'
+
+-- bound.json --
+{"api_version": "safetyscissors.job-result/v1alpha2", "job": "scout/bound",
+ "changed_paths": [], "unresolved": {"risks": []}}
 -- risky.in.json --
 {"api_version": "safetyscissors.job-result/v1alpha2", "job": "scout/risky",
  "changed_paths": [],

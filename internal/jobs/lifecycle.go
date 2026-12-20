@@ -28,8 +28,7 @@ import (
 type AttemptResolver func(context.Context, string) (job.CapturedRun, error)
 
 // gradedByHolder reports whether row is read-only and declares no check or postcondition: magus has
-// nothing to grade it by, so the result its holder files is the grade, and [Exit] records
-// pass on it unless the result names an unresolved risk.
+// nothing to grade beyond the filed result. A leased worker still needs a separate verifier.
 func gradedByHolder(row job.Job) bool {
 	return row.ReadOnly && row.Check.IsZero() && len(row.Postconditions) == 0
 }
@@ -81,8 +80,8 @@ func endedReason(prev job.Job, filed, byHolder bool) string {
 // the output attempt resolved in the worker's checkout, so a verifier in another
 // worktree does not need that checkout's cache to reopen the evidence.
 // Either way the row keeps every write path: its holder may be sent back.
-// A result on a row [gradedByHolder] records pass when it names no unresolved risk,
-// since no wait could grade it; one that names a risk leaves the row exited for the root to read.
+// Only an unbound caller can finish a [gradedByHolder] row without a separate verdict.
+// A result with unresolved risks always waits for review.
 //
 // An abandonment is refused while any live job is below id, since ending id ends them;
 // [Abandon] ends a tree whose every member is named. A result is refused while a job
@@ -199,7 +198,7 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 			row.Attempt = nil
 		}
 		row.State = job.StateExited
-		if gradedByHolder(prev) && len(result.Unresolved.Risks) == 0 {
+		if gradedByHolder(prev) && len(result.Unresolved.Risks) == 0 && !store.Actor().Bound() {
 			row.State = job.StatePass
 		}
 	})

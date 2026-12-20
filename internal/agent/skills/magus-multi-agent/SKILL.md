@@ -462,9 +462,9 @@ After the spawn, the row carries the job:
 {{end}}- A denied worker coordinates and never works around.
 - Every row ends in pass, fail, or NO-RETURN, and the root writes which: silence is
   not a pass.
-- Only a row with a check or postcondition can pass. Fork a scout `--read-only`; it passes only
-  through a script check (reference.md) or by filing a result: a read-only row whose holder files a result is
-  recorded pass, and only a row with nothing filed ends no_return.
+- Fork a scout `--read-only`. A leased scout files its result with `{{cmd "job exit"}}`.
+  The orchestrator verifies it with `{{cmd "job reap"}}`, even when the scout has no check.
+  A row ended without a result is recorded no_return.
 
 [reference.md](reference.md) covers bases, read paths, releasing a path, moving a live
 job's boundary, how magus ends abandoned jobs, and what `{{cmd "job reap"}}` checks.

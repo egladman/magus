@@ -270,7 +270,7 @@ A read-only job carries an abbreviated row: no write paths, no deny paths. Fork 
 `--read-only`: `{{cmd "job fork"}}` refuses a row naming no write paths otherwise.{{if .Full}} An
 empty write set bounds nothing, and a writing row that changed nothing never passes.{{end}}
 
-A read-only scout passes `{{cmd "job reap"}}` only through a script check. Fork it with
+To verify a read-only scout with a script, fork it with
 `--stdin`, run the probe with `{{cmd "buzz"}} --record` after the fork, and cite its
 printed ref as the result's `output_ref`:
 
@@ -282,10 +282,11 @@ magus job fork --stdin <<'EOF'
 EOF
 ```
 
-A scout whose output is prose has no check. When it files a result with
-`{{cmd "job exit"}} <job> --stdin`, the job is recorded pass with the end reason
-"returned". One ended with no result is recorded no_return, "ended ungraded", never
-"abandoned"; that is not a failure.
+A scout returning findings can file them without a check. A leased scout uses
+`{{cmd "job exit"}} <job> --stdin` to submit the result. Its orchestrator reads it
+with `{{cmd "job reap"}} <job>` and judges the findings. An unbound caller can
+finish a read-only job on submission when it has no check, postcondition or
+unresolved risk. Ending it without a result records no_return.
 
 Every row ends in pass, fail, or NO-RETURN, and the root writes which{{if .Full}}: silence
 is not a pass, and a worker that dies, stalls, or is killed is a different state

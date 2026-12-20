@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `2f5cc3a2c297` |
+| `skill-content` | `e089d69db616` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -406,9 +406,9 @@ After the spawn, the row carries the job:
 - A denied worker coordinates and never works around.
 - Every row ends in pass, fail, or NO-RETURN, and the root writes which: silence is
   not a pass.
-- Only a row with a check or postcondition can pass. Fork a scout `--read-only`; it passes only
-  through a script check (reference.md) or by filing a result: a read-only row whose holder files a result is
-  recorded pass, and only a row with nothing filed ends no_return.
+- Fork a scout `--read-only`. A leased scout files its result with `magus job exit`.
+  The orchestrator verifies it with `magus job reap`, even when the scout has no check.
+  A row ended without a result is recorded no_return.
 
 [reference.md](reference.md) covers bases, read paths, releasing a path, moving a live
 job's boundary, how magus ends abandoned jobs, and what `magus job reap` checks.
@@ -750,7 +750,7 @@ A read-only job carries an abbreviated row: no write paths, no deny paths. Fork 
 `--read-only`: `magus job fork` refuses a row naming no write paths otherwise. An
 empty write set bounds nothing, and a writing row that changed nothing never passes.
 
-A read-only scout passes `magus job reap` only through a script check. Fork it with
+To verify a read-only scout with a script, fork it with
 `--stdin`, run the probe with `magus buzz --record` after the fork, and cite its
 printed ref as the result's `output_ref`:
 
@@ -762,10 +762,11 @@ magus job fork --stdin <<'EOF'
 EOF
 ```
 
-A scout whose output is prose has no check. When it files a result with
-`magus job exit <job> --stdin`, the job is recorded pass with the end reason
-"returned". One ended with no result is recorded no_return, "ended ungraded", never
-"abandoned"; that is not a failure.
+A scout returning findings can file them without a check. A leased scout uses
+`magus job exit <job> --stdin` to submit the result. Its orchestrator reads it
+with `magus job reap <job>` and judges the findings. An unbound caller can
+finish a read-only job on submission when it has no check, postcondition or
+unresolved risk. Ending it without a result records no_return.
 
 Every row ends in pass, fail, or NO-RETURN, and the root writes which: silence
 is not a pass, and a worker that dies, stalls, or is killed is a different state
@@ -1312,9 +1313,9 @@ After the spawn, the row carries the job:
 - A denied worker coordinates and never works around.
 - Every row ends in pass, fail, or NO-RETURN, and the root writes which: silence is
   not a pass.
-- Only a row with a check or postcondition can pass. Fork a scout `--read-only`; it passes only
-  through a script check (reference.md) or by filing a result: a read-only row whose holder files a result is
-  recorded pass, and only a row with nothing filed ends no_return.
+- Fork a scout `--read-only`. A leased scout files its result with `magus job exit`.
+  The orchestrator verifies it with `magus job reap`, even when the scout has no check.
+  A row ended without a result is recorded no_return.
 
 [reference.md](reference.md) covers bases, read paths, releasing a path, moving a live
 job's boundary, how magus ends abandoned jobs, and what `magus job reap` checks.
