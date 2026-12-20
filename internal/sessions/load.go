@@ -44,7 +44,8 @@ type wireEvent struct {
 	// Agent is the adapter-supplied model/host-version pair, absent (or null,
 	// which decodes the same as absent) when an adapter's host does not carry
 	// either; see Agent.
-	Agent   session.Agent `json:"agent,omitzero"`
+	Agent   session.Agent  `json:"agent,omitzero"`
+	Usage   *session.Usage `json:"usage,omitempty"`
 	Outcome struct {
 		Exit        int  `json:"exit"`
 		Denied      bool `json:"denied"`
@@ -175,6 +176,23 @@ func validateLoadEvent(ev wireEvent) string {
 	case !session.ValidEventKind(ev.Kind):
 		return fmt.Sprintf("kind %q is not one of %s", ev.Kind, strings.Join(session.EventKinds(), ", "))
 	}
+	if (ev.Kind == session.EventUsage) != (ev.Usage != nil) {
+		return "model.usage requires a usage object exclusive to that event"
+	}
+	if u := ev.Usage; u != nil {
+		switch {
+		case u.Input < 0 || u.CacheRead < 0 || u.CacheWrite5m < 0 || u.CacheWrite1h < 0 || u.Output < 0:
+			return "negative usage"
+		case u.Attempt < 0 || u.Submission < 0 || u.Submission > 0 && u.Attempt == 0 || u.Attempt > 0 && u.Job == "":
+			return "invalid usage attempt or submission"
+		case u.Parent != "" && (!session.ValidFileID(u.Parent) || u.Parent == ev.Session):
+			return "invalid parent session"
+		case !u.Gap && u.Input == 0 && u.Output == 0 && u.CacheRead == 0 && u.CacheWrite5m == 0 && u.CacheWrite1h == 0:
+			return "usage without counts must declare a gap"
+		case ev.Text != "":
+			return "usage events cannot carry text"
+		}
+	}
 	if !session.ValidFileID(ev.Session) {
 		return fmt.Sprintf("session id %q must be alphanumeric with - and _ (it names the session file)", ev.Session)
 	}
@@ -188,6 +206,7 @@ func storedEvent(ev wireEvent, rejudge RejudgeFunc) session.AgentEvent {
 	out := session.AgentEvent{
 		Host:        ev.Host,
 		Agent:       ev.Agent,
+		Usage:       ev.Usage,
 		Kind:        ev.Kind,
 		Ref:         ev.Ref,
 		AtMs:        ev.Ts,

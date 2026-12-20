@@ -13,6 +13,10 @@ import "assert";
 
 export fun mgs_getName() > str { return "codex"; }
 
+export fun mgs_listModels() > [HarnessModel] {
+    return [HarnessModel{id = "gpt-5.6-luna", tier = "routine"}];
+}
+
 // Codex documents no project-directory variable for a hook. -C . names the hook's working
 // directory explicitly so PATH's magus can hand off to that workspace's own build.
 final HOOK_DIR = ".";

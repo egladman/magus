@@ -749,13 +749,14 @@ const (
 	EventHookOutput   = "hook.output"
 	EventSpawn        = "spawn"
 	EventMagusCall    = "magus.call"
+	EventUsage        = "model.usage"
 )
 
 // EventKinds is the accepted set, in the order a diagnostic lists it, as a fresh slice.
 func EventKinds() []string {
 	return []string{
 		EventShellCommand, EventFileRead, EventFileWrite,
-		EventSkillLoad, EventHookOutput, EventSpawn, EventMagusCall,
+		EventSkillLoad, EventHookOutput, EventSpawn, EventMagusCall, EventUsage,
 	}
 }
 
@@ -773,6 +774,30 @@ type Agent struct {
 	HostVersion string `json:"host_version,omitempty"`
 }
 
+// SpawnAssignment is the local guard's observation, separate from an
+// imported usage event's job claim. It grants no lease.
+type SpawnAssignment struct {
+	Job        string `json:"job"`
+	Attempt    int    `json:"attempt,omitempty"`
+	Generation int    `json:"generation,omitempty"`
+}
+
+// Usage is one response with disjoint token counts. Adapters leave unobserved
+// attribution empty and mark discontinuities rather than inventing a response.
+type Usage struct {
+	Input        int64  `json:"input"`
+	CacheRead    int64  `json:"cache_read"`
+	CacheWrite5m int64  `json:"cache_write_5m,omitempty"`
+	CacheWrite1h int64  `json:"cache_write_1h,omitempty"`
+	Output       int64  `json:"output"`
+	Parent       string `json:"parent,omitempty"`
+	Job          string `json:"job,omitempty"`
+	Attempt      int    `json:"attempt,omitempty"`
+	Submission   int    `json:"submission,omitempty"`
+	Phase        string `json:"phase,omitempty"`
+	Gap          bool   `json:"gap,omitempty"`
+}
+
 // AgentEvent is the payload of a [KindAgentEvent] record: one thing a host observed its
 // session do.
 //
@@ -783,7 +808,9 @@ type Agent struct {
 type AgentEvent struct {
 	Host string `json:"host"`
 	// Agent is the model and host-version pair, zero when the host carries neither.
-	Agent Agent `json:"agent,omitzero"`
+	Agent      Agent            `json:"agent,omitzero"`
+	Usage      *Usage           `json:"usage,omitempty"`
+	Assignment *SpawnAssignment `json:"assignment,omitempty"`
 	// Kind is one of [EventKinds]. The wire name stays "event" so stored payloads keep
 	// decoding.
 	Kind string `json:"event"`

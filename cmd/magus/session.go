@@ -217,6 +217,7 @@ func sessionLoad(ctx context.Context, root string, args []string) error {
 	}
 	cacheDir, _ := magus.ResolveCacheDir(root, workspace.WithLoadedConfig(globalCfg))
 	guard.JoinServedNext(summary.Events, summary.Commands, hint.ReadServedNext(cacheDir))
+	guard.JoinSpawnUsage(summary.Events, cacheDir)
 	result, err := session.LoadEvents(ctx, sessions.StoreConfig(dir, "", session.InvocationStart{
 		Origin:    localOrigin(ctx, jobtypes.EntryPointCLI),
 		Workspace: root,
@@ -295,7 +296,9 @@ func sessionShow(ctx context.Context, root string, args []string) error {
 	if ok {
 		out.Trail = &tr
 	}
-	out.Cost = sessions.SummarizeCost(out.Trail, sessionModelTable(root))
+	table := sessionModelTable(root)
+	out.Cost = sessions.SummarizeCost(out.Trail, table)
+	out.Cost.Usage = sessions.SummarizeUsage(fold, rest[0], table)
 	opts, err := outputOptionsOrDefault()
 	if err != nil {
 		return err

@@ -107,6 +107,51 @@ func (s *LoadSuite) TestLoadIsIdempotent() {
 	fold, err := session.ReadAll(t.Context(), dir)
 	require.NoError(t, err)
 	assert.Len(t, session.AgentEvents(fold, "s1"), 3, "a second load must not double the history")
+
+	usage := []string{
+		`{"host":"h1","session":"s1","kind":"model.usage","ref":"r1","agent":{"model":"claude-haiku-5-5"},"usage":{"input":1,"cache_read":100000,"output":2}}`,
+		`{"host":"h1","session":"child","kind":"model.usage","ref":"r1","agent":{"model":"claude-haiku-5-5"},"usage":{"parent":"s1","input":1,"cache_read":100000,"output":2,"job":"build","attempt":2,"submission":1,"phase":"rework"}}`,
+		`{"host":"h1","session":"child","kind":"model.usage","ref":"r2","usage":{"parent":"s1","input":3,"gap":true}}`,
+	}
+	_, err = loadStream(t, root, usage...)
+	require.NoError(t, err)
+	replay, err := loadStream(t, root, usage...)
+	require.NoError(t, err)
+	assert.Equal(t, len(usage), replay.Deduped)
+	fold, err = session.ReadAll(t.Context(), dir)
+	require.NoError(t, err)
+	report := SummarizeUsage(fold, "s1", fixtureModels())
+	require.NotNil(t, report)
+	assert.Equal(t, 3, report.Observations)
+	assert.Equal(t, int64(5), report.Input)
+	assert.Equal(t, 1, report.Unpriced)
+	assert.Equal(t, 1, report.Gaps)
+	assert.InDelta(t, 0.010011, report.EstimatedUSD, 1e-12)
+	child := SummarizeUsage(fold, "child", fixtureModels())
+	require.NotNil(t, child)
+	assert.Equal(t, 2, child.Observations)
+	job := report.Children["host h1"].Children["reported job build"]
+	assert.Equal(t, child.EstimatedUSD, job.EstimatedUSD)
+	rework := job.Children["attempt 2"].Children["submission 1"].Children["session child"].Children["phase rework"]
+	assert.InDelta(t, report.EstimatedUSD/2, rework.EstimatedUSD, 1e-12)
+
+	claimed := session.AgentEvent{
+		Host: "h1", Kind: session.EventUsage, Ref: "r3",
+		Usage:      &session.Usage{Parent: "s1", Input: 9, Job: "build", Attempt: 2},
+		Assignment: &session.SpawnAssignment{Job: "review", Attempt: 1, Generation: 3},
+	}
+	matched := claimed
+	matched.Ref = "r4"
+	matched.Usage = &session.Usage{Parent: "s1", Input: 7}
+	_, err = session.LoadEvents(t.Context(), StoreConfig(dir, "", session.InvocationStart{Workspace: root, Command: "session load"}),
+		[]session.LoadEvent{{Session: "child", Event: claimed}, {Session: "child", Event: matched}})
+	require.NoError(t, err)
+	fold, err = session.ReadAll(t.Context(), dir)
+	require.NoError(t, err)
+	host := SummarizeUsage(fold, "s1", fixtureModels()).Children["host h1"]
+	assert.Equal(t, int64(9), host.Children["assignment conflict"].Input)
+	assert.Equal(t, int64(7), host.Children["spawn job review"].Children["generation 3"].Children["attempt 1"].Input)
+	assert.Equal(t, int64(1), host.Children["reported job build"].Input)
 }
 
 func (s *LoadSuite) TestLoadDropsAnotherRepositorysEvents() {
@@ -189,6 +234,7 @@ func (s *LoadSuite) TestReadLoadStreamSkipsAnOverlongLineInBoundedMemory() {
 // transcript carries a person's own commands, paths and prompts, and a fixture is
 // committed forever.
 var adapterCases = map[string]string{
+	session.EventUsage:        `{"host":"codex","session":"s1","ts":1788955209000,"kind":"model.usage","ref":"line-8","agent":{"model":"m"},"usage":{"input":20,"cache_read":40,"output":5}}`,
 	session.EventSkillLoad:    `{"host":"claude-code","session":"s1","ts":1788955200100,"kind":"skill.load","ref":"t1","text":"magus-run","outcome":{"exit":null,"denied":false,"interrupted":false}}`,
 	session.EventShellCommand: `{"host":"claude-code","session":"s1","ts":1788955202000,"kind":"shell.command","ref":"t2","text":"blocked-command","outcome":{"exit":null,"denied":true,"interrupted":false}}`,
 	session.EventHookOutput:   `{"host":"claude-code","session":"s1","ts":1788955202500,"kind":"hook.output","ref":"t2","text":"the guard said so"}`,

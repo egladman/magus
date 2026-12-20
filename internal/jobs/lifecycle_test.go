@@ -37,11 +37,17 @@ func TestEndedReasonSaysWhichEnd(t *testing.T) {
 	}{
 		{"a read-only scout that filed nothing", job.Job{ID: "s", ReadOnly: true, Registered: 1}, false, true, "ended ungraded"},
 		{"a result nobody verified", job.Job{ID: "w", Check: fixtureCheck(*check), Registered: 1}, true, false, "ended unverified"},
+		{"a verified rejection", job.Job{ID: "w", Registered: 1, Rejection: &job.Rejection{Submission: 1}}, true, false, "ended after rejection"},
+		{"an older rejection", job.Job{ID: "w", Registered: 1, Rejection: &job.Rejection{Submission: 2}}, true, false, "ended unverified"},
 		{"a row nobody took", job.Job{ID: "w", Check: fixtureCheck(*check)}, false, false, "before any holder ran"},
 		{"its holder giving it up", job.Job{ID: "w", Check: fixtureCheck(*check), Registered: 1}, false, true, "abandoned by its holder"},
 		{"the root ending an isolated worker's row", job.Job{ID: "w", Check: fixtureCheck(*check), Registered: 1}, false, false, "ended by someone other than its holder"},
 	} {
-		assert.Contains(t, endedReason(tt.row, tt.filed, tt.byHolder), tt.want, tt.name)
+		var attempt job.Attempt
+		if tt.filed {
+			attempt.Status.Result = &job.Result{}
+		}
+		assert.Contains(t, endedReason(tt.row, attempt, tt.byHolder), tt.want, tt.name)
 	}
 }
 

@@ -26,6 +26,7 @@ import (
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
+	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/testkit"
@@ -1921,6 +1922,18 @@ func TestASpawnAttributesOnlyAJobItsSpawnerCanHandOut(t *testing.T) {
 
 	spawn("worker/integrator grandchild-job", "helper")
 	assert.Equal(t, "grandchild-job", graded("helper").Lease, "a job forked beneath the spawner's lease is its to hand out")
+
+	trusted, forged := &session.Usage{Parent: "worker-session"}, &session.Usage{Parent: "worker-session"}
+	trusted.Job = "victim-job"
+	events := []session.LoadEvent{
+		{Session: "helper", Event: session.AgentEvent{Host: "claude-code", Kind: session.EventUsage, Usage: trusted}},
+		{Session: "forged", Event: session.AgentEvent{Host: "claude-code", Kind: session.EventUsage, Usage: forged}},
+	}
+	JoinSpawnUsage(events, cacheDir)
+	require.NotNil(t, events[0].Event.Assignment)
+	assert.Equal(t, "grandchild-job", events[0].Event.Assignment.Job)
+	assert.Equal(t, "victim-job", trusted.Job)
+	assert.Nil(t, events[1].Event.Assignment)
 
 	spawn("worker/integrator worker-job", "twin")
 	assert.Equal(t, "worker-job", graded("twin").Lease, "its own lease is its to hand out")

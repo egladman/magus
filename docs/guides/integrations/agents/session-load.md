@@ -115,8 +115,37 @@ An adapter emits one JSON object per line on stdout and pipes it into
 ```
 
 `kind` is one of `shell.command`, `file.read`, `file.write`, `skill.load`,
-`hook.output`, `spawn`, `magus.call`. `magus.call` is a direct tool call to
+`hook.output`, `spawn`, `model.usage`, `magus.call`. `magus.call` is a direct tool call to
 magus, which never appears as a shell command and would otherwise be invisible.
+
+### Measuring usage
+
+A `model.usage` event describes one response. Give it a stable `ref` within
+the host session and put the exact model ID in `agent.model`. Send disjoint
+counts in `usage`. For example, a prompt of 100 tokens with 80 cache hits
+and a 12-token reply gives `{"input":20,"cache_read":80,"output":12}`.
+Count reasoning tokens once within output. Report cache writes separately
+as `cache_write_5m` or `cache_write_1h` when the tariff is known.
+
+Use `usage.parent` for the parent session ID. Supply `job`, `attempt`,
+`submission` and `phase` within `usage` only when observed. Send each
+worker's own counts. Including them in its parent's input would charge
+twice. Mark a discontinuity with `gap: true` and leave missing counts out.
+
+In `magus session show <id> -o json`, expand `cost.usage.children` to see
+which responses contribute to the total. Each parent already includes
+its children. The estimate uses current model rates. Check `unpriced`
+and `gaps` before comparing sessions. The separate context floor overlaps
+these observations and should never be added to them.
+
+A worker thread ID identifies a host conversation. A job ID names work
+within a plan. One job can span several workers and attempts. The report
+labels a job supplied by an adapter as `reported job`. A `spawn job` has a
+local spawn record matching the host, parent session and worker ID. A
+disagreement goes under `assignment conflict` and contributes to neither
+job. A match helps correlate records. Anyone able to import events can
+copy an ID, so these estimates cannot establish who incurred a charge
+or authorize access.
 
 Four things are worth knowing before writing your own:
 
@@ -148,7 +177,7 @@ records, and a host that supplies less declares less.
 | host        | commands | exit | skills | hook output | spawn | session id | model | host version |
 | ----------- | -------- | ---- | ------ | ----------- | ----- | ---------- | ----- | ------------ |
 | Claude Code | yes      | none | yes    | yes         | yes   | yes        | yes   | yes          |
-| Codex       | yes      | none | none   | none        | yes   | yes        | none  | none         |
+| Codex       | yes      | none | none   | none        | yes   | yes        | yes   | none         |
 | Cursor      | yes      | none | yes    | none        | yes   | yes        | none  | none         |
 | OpenCode    | yes      | yes  | yes    | none        | none  | yes        | none  | none         |
 
@@ -548,19 +577,15 @@ exit-like signal describes a patch rather than a command.
 //
 // Codex records no skill loads and no hook output, and its only exit-like signal
 // is patch_apply_end's success flag, which describes a patch rather than a
-// command. Neither session_meta nor a turn record carries a model name or a CLI
-// version this adapter can point at with confidence, so both are declared none
-// rather than guessed. The coverage line says so, and a report reading it says
-// unobservable for those dimensions rather than zero. Declaring commands=yes on
-// the strength of what the other hosts supply is the failure this line exists
-// to prevent.
+// command. Usage events carry the exact model when turn_context names it.
 // magus-guard-template: magus.guard-template/v1alpha1
-// magus-session-coverage: api_version=magus.session-coverage/v1alpha1 host=codex commands=yes exit=none skills=none hook-output=none spawn=yes session-id=yes model=none host-version=none
+// magus-session-coverage: api_version=magus.session-coverage/v1alpha1 host=codex commands=yes exit=none skills=none hook-output=none spawn=yes session-id=yes model=yes host-version=none
 
 // EVERY call that can fail is caught: a rollout this run cannot read is not a
 // reason to abandon the rest.
 
 import "io";
+import "std";
 import "env";
 import "flags";
 import "fs";
@@ -581,6 +606,18 @@ fun render(session: str, ts: int, cwd: str, kind: str, ref: str, text: str, tran
         + "\"outcome\":\{\"exit\":null,\"denied\":false,\"interrupted\":false}}";
 }
 
+fun count(info: any, path: str) > int {
+    final value = hook\dig(info, dotPath: path);
+    if (value is int) { return value as int; }
+    if (value is double) {
+        final n = value as double;
+        if (n >= 0 and n < 9007199254740992.0 and std\toDouble(std\toInt(n)) == n) { return std\toInt(n); }
+    }
+    return -1;
+}
+
+fun quote(value: str) > str { return json\stringify(value) catch "null"; }
+
 // extract reads one rollout and returns contract lines.
 //
 // Codex nests rollouts by date and names none of them after the repository, so
@@ -591,18 +628,61 @@ fun extract(lines: [str], transcript: str, root: str) > [str] {
     final emitted = mut [<str>];
     var session = "";
     var cwd = "";
+    var model = "";
+    var parent = "";
+    var previous = 0;
+    var position = 0;
+    var answered = false;
+    var closeout = false;
     foreach (line in lines) {
+        position = position + 1;
         if (line == "") { continue; }
         final r = json\parse(line) catch null;
         if (r == null) { continue; }
         final kind = hook\field(r, dotPath: "type");
         if (kind == "session_meta") {
-            session = hook\field(r, dotPath: "payload.session_id");
+            session = hook\field(r, dotPath: "payload.id");
+            parent = hook\field(r, dotPath: "payload.parent_thread_id");
+            if (parent == "") { parent = hook\field(r, dotPath: "payload.source.subagent.thread_spawn.parent_thread_id"); }
+            if (session == "" and parent == "") { session = hook\field(r, dotPath: "payload.session_id"); }
             cwd = hook\field(r, dotPath: "payload.cwd");
             continue;
         }
         if (!shared\inScope(cwd, root: root)) { continue; }
         final ts = shared\ms(hook\field(r, dotPath: "timestamp"));
+        if (kind == "turn_context") {
+            model = hook\field(r, dotPath: "payload.model");
+            closeout = false;
+            answered = false;
+            continue;
+        }
+        final event = hook\field(r, dotPath: "payload.type");
+        if (kind == "response_item" and event == "message" and hook\field(r, dotPath: "payload.phase") == "final_answer") {
+            answered = true;
+        }
+        if (kind == "event_msg" and event == "token_count") {
+            final info = hook\dig(r, dotPath: "payload.info");
+            if (info == null) { continue; }
+            final total = count(info, path: "total_token_usage.total_tokens");
+            if (total >= 0 and total == previous) { continue; }
+            final input = count(info, path: "last_token_usage.input_tokens");
+            final cached = count(info, path: "last_token_usage.cached_input_tokens");
+            final output = count(info, path: "last_token_usage.output_tokens");
+            final writes = count(info, path: "last_token_usage.cache_write_input_tokens");
+            final valid = input >= 0 and cached >= 0 and cached <= input and output >= 0 and writes <= 0;
+            final gap = !valid or total < 0 or total - previous != input + output;
+            previous = total;
+            var phase = "";
+            if (closeout) { phase = "after-answer"; }
+            if (answered) { closeout = true; }
+            var usage = "\{\"gap\":{gap},\"parent\":{quote(parent)},\"phase\":{quote(phase)}";
+            if (valid) {
+                usage = usage + ",\"input\":{input - cached},\"cache_read\":{cached},\"output\":{output}";
+            }
+            emitted.append("\{\"host\":\"codex\",\"session\":{quote(session)},\"cwd\":{quote(cwd)},\"ts\":{ts},"
+                + "\"kind\":\"model.usage\",\"ref\":\"line-{position}\",\"agent\":\{\"model\":{quote(model)}},\"usage\":{usage}}}");
+            continue;
+        }
         if (kind == "custom_tool_call" and hook\field(r, dotPath: "payload.name") == "exec") {
             final input = hook\dig(r, dotPath: "payload.input");
             var text = hook\field(r, dotPath: "payload.input");

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/agent/model"
+	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
 )
@@ -69,6 +70,7 @@ type costSpawn struct {
 // slice that is absent when it could not be measured, and NotMeasured says why, so an
 // unmeasured section never reads as a measured zero.
 type Cost struct {
+	Usage       *UsageReport           `json:"usage,omitempty"`
 	RootContext *rootContext           `json:"root_context,omitempty"`
 	Delegable   *delegableShare        `json:"delegable,omitempty"`
 	Spawns      *spawnTally            `json:"spawns,omitempty"`
@@ -77,6 +79,142 @@ type Cost struct {
 	Dollars     *dollarEstimate        `json:"dollars,omitempty"`
 	Repeats     []RepeatRun            `json:"repeats,omitempty"`
 	NotMeasured map[costSection]string `json:"not_measured,omitempty"`
+}
+
+// UsageReport sums disjoint responses. Children partition the same observations
+// as their parent. Estimates use the current model table, independent of billing.
+type UsageReport struct {
+	Observations int                     `json:"observations"`
+	Input        int64                   `json:"input"`
+	CacheRead    int64                   `json:"cache_read"`
+	CacheWrite5m int64                   `json:"cache_write_5m"`
+	CacheWrite1h int64                   `json:"cache_write_1h"`
+	Output       int64                   `json:"output"`
+	EstimatedUSD float64                 `json:"estimated_usd"`
+	Unpriced     int                     `json:"unpriced"`
+	Gaps         int                     `json:"gaps"`
+	Children     map[string]*UsageReport `json:"children,omitempty"`
+}
+
+func (r *UsageReport) add(u session.Usage, usd float64, priced bool) {
+	r.Observations++
+	r.Input += u.Input
+	r.CacheRead += u.CacheRead
+	r.CacheWrite5m += u.CacheWrite5m
+	r.CacheWrite1h += u.CacheWrite1h
+	r.Output += u.Output
+	r.EstimatedUSD += usd
+	if !priced {
+		r.Unpriced++
+	}
+	if u.Gap {
+		r.Gaps++
+	}
+}
+
+func priceUsage(t model.Table, id string, u session.Usage) (float64, bool) {
+	p, ok := t.Price(id)
+	if !ok || id == "" || u.Input+u.Output+u.CacheRead+u.CacheWrite5m+u.CacheWrite1h == 0 ||
+		u.Input > 0 && p.Input <= 0 || u.CacheRead > 0 && p.CacheRead <= 0 ||
+		u.CacheWrite5m > 0 && p.CacheWrite5m <= 0 || u.CacheWrite1h > 0 && p.CacheWrite1h <= 0 ||
+		u.Output > 0 && p.Output <= 0 {
+		return 0, false
+	}
+	total := float64(u.Input)*float64(p.Input) + float64(u.CacheRead)*float64(p.CacheRead) +
+		float64(u.CacheWrite5m)*float64(p.CacheWrite5m) + float64(u.CacheWrite1h)*float64(p.CacheWrite1h) +
+		float64(u.Output)*float64(p.Output)
+	return total * p.Multiplier(u.Input+u.CacheRead+u.CacheWrite5m+u.CacheWrite1h) / 1e6, true
+}
+
+// SummarizeUsage joins loaded child sessions by explicit parent IDs. Only
+// exclusive response counts belong here, never inclusive parent counters.
+func SummarizeUsage(fold session.Fold, id string, table model.Table) *UsageReport {
+	type stream struct{ host, id string }
+	children := map[stream][]stream{}
+	events := map[stream][]session.AgentEvent{}
+	parents := map[stream]stream{}
+	var queue []stream
+	for sid, ev := range session.EachAgentEvent(fold) {
+		if ev.Kind != session.EventUsage || ev.Usage == nil {
+			continue
+		}
+		k := stream{ev.Host, sid}
+		if sid == id && events[k] == nil {
+			queue = append(queue, k)
+		}
+		if parent := ev.Usage.Parent; parent != "" {
+			p := stream{ev.Host, parent}
+			if prior, ok := parents[k]; ok && prior != p {
+				parents[k] = stream{} // conflicting parents cannot own this stream
+			} else {
+				parents[k] = p
+			}
+		}
+		events[k] = append(events[k], ev)
+	}
+	for child, parent := range parents {
+		if parent.id == "" {
+			continue
+		}
+		children[parent] = append(children[parent], child)
+		if parent.id == id && events[parent] == nil {
+			queue = append(queue, parent)
+		}
+	}
+	var root UsageReport
+	seen := map[stream]bool{}
+	for len(queue) > 0 {
+		k := queue[0]
+		queue = queue[1:]
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		queue = append(queue, children[k]...)
+		for _, ev := range events[k] {
+			u := *ev.Usage
+			usd, priced := priceUsage(table, ev.Agent.Model, u)
+			path := []string{"host " + k.host}
+			switch match := ev.Assignment; {
+			case match == nil && u.Job != "":
+				path = append(path, "reported job "+u.Job)
+			case match == nil:
+				path = append(path, "unattributed")
+			case u.Job != "" && u.Job != match.Job || u.Attempt > 0 && match.Attempt != u.Attempt:
+				path = append(path, "assignment conflict")
+				u.Attempt, u.Submission = 0, 0
+			default:
+				path = append(path, "spawn job "+match.Job)
+				if match.Generation > 0 {
+					path = append(path, fmt.Sprintf("generation %d", match.Generation))
+				}
+				u.Attempt = match.Attempt
+			}
+			if u.Attempt > 0 {
+				path = append(path, fmt.Sprintf("attempt %d", u.Attempt))
+			}
+			if u.Submission > 0 {
+				path = append(path, fmt.Sprintf("submission %d", u.Submission))
+			}
+			path = append(path, "session "+k.id, "phase "+cmp.Or(u.Phase, "unknown"), "model "+cmp.Or(ev.Agent.Model, "unknown"), "response "+ev.Ref)
+			r := &root
+			r.add(u, usd, priced)
+			for _, key := range path {
+				if r.Children == nil {
+					r.Children = map[string]*UsageReport{}
+				}
+				if r.Children[key] == nil {
+					r.Children[key] = &UsageReport{}
+				}
+				r = r.Children[key]
+				r.add(u, usd, priced)
+			}
+		}
+	}
+	if root.Observations == 0 {
+		return nil
+	}
+	return &root
 }
 
 // rootContext is the prompt size the main thread sent across its calls.
@@ -355,6 +493,10 @@ func estimateDollars(main []activityCall, table model.Table) (*dollarEstimate, s
 
 func RenderCost(w io.Writer, c *Cost) {
 	fmt.Fprintln(w, "\nCost, with the root as the main thread:")
+	if u := c.Usage; u != nil {
+		fmt.Fprintf(w, "  Loaded usage: %d observations, %d input, %d cache reads, %d cache writes, %d output, $%.8f estimated at current rates (%d unpriced, %d gaps)\n",
+			u.Observations, u.Input, u.CacheRead, u.CacheWrite5m+u.CacheWrite1h, u.Output, u.EstimatedUSD, u.Unpriced, u.Gaps)
+	}
 	line := func(s costSection, text string) {
 		if why, no := c.NotMeasured[s]; no {
 			fmt.Fprintf(w, "  %-16s not measured: %s\n", s.label(), why)

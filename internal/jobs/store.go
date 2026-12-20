@@ -482,7 +482,7 @@ func (s *Store) writeHook(ctx context.Context, e *job.WriteEvent) error {
 	case job.StageEnd:
 		switch {
 		case e.Row.State == job.StateNoReturn:
-			e.Row.EndReason = endedReason(e.Prev, e.Attempts.Result(e.ID) != nil, s.endsOwnRow(e.Prev))
+			e.Row.EndReason = endedReason(e.Prev, e.Attempts.Live(e.ID), s.endsOwnRow(e.Prev))
 		case e.Row.State == job.StatePass && gradedByHolder(e.Prev):
 			e.Row.EndReason = returnedReason
 		}

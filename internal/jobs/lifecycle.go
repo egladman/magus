@@ -60,9 +60,11 @@ const returnedReason = "returned: its holder filed a result, and a read-only row
 // row its holder returned with nothing to grade never reads as one nobody returned. byHolder
 // is a write under the row's lease or from the checkout its holder took it in.
 // filed says prev's live attempt filed a result.
-func endedReason(prev job.Job, filed, byHolder bool) string {
+func endedReason(prev job.Job, attempt job.Attempt, byHolder bool) string {
 	switch {
-	case filed:
+	case attempt.Status.Result != nil && prev.Rejection != nil && prev.Rejection.Submission == attempt.Submission():
+		return "ended after rejection: verification rejected the filed result and no correction was submitted"
+	case attempt.Status.Result != nil:
 		return fmt.Sprintf("ended unverified: its holder filed a result and nobody ran `%s` on it", hint.JobReap.With(prev.ID))
 	case prev.Registered == 0:
 		return fmt.Sprintf("ended with no result filed, before any holder ran `%s` on it", hint.JobExec.With(prev.ID))
@@ -128,7 +130,7 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 			row := rows[i].Clone()
 			apply(&row)
 			if row.State == job.StateNoReturn {
-				row.EndReason = endedReason(rows[i], job.NewAttempts(tries).Result(id) != nil, store.endsOwnRow(rows[i]))
+				row.EndReason = endedReason(rows[i], job.NewAttempts(tries).Live(id), store.endsOwnRow(rows[i]))
 			}
 			store.EndDry(row)
 			return row, nil

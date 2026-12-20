@@ -2,8 +2,10 @@ package bench
 
 import (
 	"bytes"
+	"compress/gzip"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"maps"
 	"math"
 	"os"
@@ -213,7 +215,16 @@ func LoadRecords(file string) ([]RunRecord, error) {
 	defer fh.Close()
 	var records []RunRecord
 	number := 0
-	err = jsonlLines(fh, func(line []byte) error {
+	var input io.Reader = fh
+	if strings.HasSuffix(file, ".gz") {
+		reader, err := gzip.NewReader(fh)
+		if err != nil {
+			return nil, fmt.Errorf("open %s: %w", file, err)
+		}
+		defer reader.Close()
+		input = reader
+	}
+	err = jsonlLines(input, func(line []byte) error {
 		number++
 		if len(bytes.TrimSpace(line)) == 0 {
 			return nil
@@ -232,6 +243,21 @@ func LoadRecords(file string) ([]RunRecord, error) {
 		return nil, fmt.Errorf("%s is empty", file)
 	}
 	return records, nil
+}
+
+func writeMetrics(file string, data []byte) error {
+	if strings.HasSuffix(file, ".gz") {
+		var compressed bytes.Buffer
+		writer := gzip.NewWriter(&compressed)
+		if _, err := writer.Write(data); err != nil {
+			return err
+		}
+		if err := writer.Close(); err != nil {
+			return err
+		}
+		data = compressed.Bytes()
+	}
+	return os.WriteFile(file, data, 0o644)
 }
 
 // RecordsJSONL is metrics.jsonl for records, one record per line, the inverse

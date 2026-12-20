@@ -27,6 +27,7 @@ import (
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
 )
@@ -963,6 +964,30 @@ func resolveAgentID(facts hint.Gate, addressed string) string {
 	return string(id)
 }
 
+// JoinSpawnUsage attaches the assignment observed at spawn, never a later
+// binding that might name a different job by the time a transcript is loaded.
+func JoinSpawnUsage(events []session.LoadEvent, cacheDir string) {
+	type key struct{ host, parent, child string }
+	records := map[key]spawnedAgent{}
+	for i := range events {
+		line := &events[i]
+		u := line.Event.Usage
+		if u == nil || u.Parent == "" {
+			continue
+		}
+		k := key{line.Event.Host, u.Parent, line.Session}
+		rec, found := records[k]
+		if !found {
+			who := hookAttribution{Host: k.host, Session: k.parent}
+			rec, _ = readSpawnedAgent(hint.NewGate(cacheDir, who.factsKey()), k.child)
+			records[k] = rec
+		}
+		if rec.ID == k.child && rec.UntrustedJob == "" && jobtypes.ValidID(rec.Job) {
+			line.Event.Assignment = &session.SpawnAssignment{Job: rec.Job, Attempt: rec.Attempt, Generation: rec.Generation}
+		}
+	}
+}
+
 // spawnedAgent is what one subagent was spawned as, recorded under the id its host gave it.
 type spawnedAgent struct {
 	// ID is the id the host gave the agent; the marker's kind is a hash of it.
@@ -975,6 +1000,9 @@ type spawnedAgent struct {
 	// spawner acted under a lease, and the job is neither that lease nor forked beneath
 	// it. Kept so a reader can see the claim; it attributes nothing.
 	UntrustedJob string `json:"untrusted_job,omitempty"`
+	Job          string `json:"job,omitempty"`
+	Attempt      int    `json:"attempt,omitempty"`
+	Generation   int    `json:"generation,omitempty"`
 	// ContextTokens is the agent's last observed context size, nil until its host
 	// reports usage for it.
 	ContextTokens *int64 `json:"context_tokens,omitempty"`
@@ -1021,6 +1049,12 @@ func recordSpawnedAgent(ctx context.Context, at location, facts hint.Gate, who h
 			rec.UntrustedJob = row.ID
 			writeSpawnedAgent(facts, env.SpawnedAgent, rec)
 			return
+		}
+		rec.Job, rec.Generation = row.ID, row.Generation
+		if tries, err := leaseAttempts(ctx, at); err == nil {
+			if live := tries.Live(row.ID); live.Status.Started != 0 {
+				rec.Attempt = live.N
+			}
 		}
 		child := jobs.Caller{Host: who.Host, Session: who.Session, Agent: env.SpawnedAgent}
 		_ = jobs.NewStore(at.jobs()).Bind(child, row.ID) // without a binding the child still resolves by its spawn record
