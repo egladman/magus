@@ -8,6 +8,7 @@ import (
 
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/internal/edit"
+	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
@@ -27,8 +28,9 @@ type spliceTool struct {
 }
 
 type spliceResponse struct {
-	Plan    types.Plan                   `json:"plan"`
-	Applied *types.Result[types.Applied] `json:"applied,omitempty"`
+	Plan      types.Plan                   `json:"plan"`
+	Applied   *types.Result[types.Applied] `json:"applied,omitempty"`
+	Placement []string                     `json:"placement,omitempty"`
 }
 
 func (t *spliceTool) Name() string { return hint.ToolSplice.String() }
@@ -56,13 +58,18 @@ func (t *spliceTool) Invoke(ctx context.Context, req spell.InvokeRequest) (spell
 			plan.Refused = append(plan.Refused, types.Refusal{Path: change.Path, Reason: "path must stay inside the workspace"})
 		}
 	}
+	var out spliceResponse
 	if len(plan.Refused) == 0 {
-		plan, err = std.SplicePlan(ctx, parsed.Changes)
+		preview, placement := guard.CapturePlacement(ctx, t.workspace.Root(), t.workspace.CacheDir())
+		plan, err = std.SplicePlan(preview, parsed.Changes)
 		if err != nil {
 			return spell.InvokeResponse{}, err
 		}
+		if len(plan.Refused) == 0 {
+			out.Placement = placement()
+		}
 	}
-	out := spliceResponse{Plan: plan}
+	out.Plan = plan
 	if apply {
 		if err := ctx.Err(); err != nil {
 			return spell.InvokeResponse{}, err
