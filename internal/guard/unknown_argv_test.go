@@ -173,6 +173,8 @@ func (s *UnknownMagusArgvSuite) TestTeeAndJSONLinesOutputPass() {
 
 func (s *UnknownMagusArgvSuite) TestNameOutputOnAListPasses() {
 	s.passes("magus ls jobs -o name")
+	s.passes("magus ls jobs --all -o name")
+	s.passes("magus ls job --all -o name")
 }
 
 func (s *UnknownMagusArgvSuite) TestJSONOutputOnAQueryPasses() {

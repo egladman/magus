@@ -376,6 +376,10 @@ const (
 	FlagJobReapStdin = "stdin"
 	// job rm: --force
 	FlagJobRmForce = "force"
+	// ls job: --all
+	FlagLsJobAll = "all"
+	// ls jobs: --all
+	FlagLsJobsAll = "all"
 	// notes capture: --anchor
 	FlagNotesCaptureAnchor = "anchor"
 	// notes capture: --gap
@@ -791,6 +795,32 @@ const (
 	// where: --regex
 	FlagWhereRegex = "regex"
 )
+
+// LsJobsFlags are the flags declared for `magus ls jobs`.
+type LsJobsFlags struct {
+	All bool // --[no-]all
+}
+
+// BindLsJobs registers `magus ls jobs`'s flags on fs and returns the destination.
+func BindLsJobs(fs *flag.FlagSet) *LsJobsFlags {
+	var f LsJobsFlags
+	fs.BoolVar(&f.All, FlagLsJobsAll, false, "Include ended jobs, their unmerged work and every in-flight change")
+	command.NegatedBoolVar(fs, &f.All, FlagLsJobsAll)
+	return &f
+}
+
+// LsJobFlags are the flags declared for `magus ls job`.
+type LsJobFlags struct {
+	All bool // --[no-]all
+}
+
+// BindLsJob registers `magus ls job`'s flags on fs and returns the destination.
+func BindLsJob(fs *flag.FlagSet) *LsJobFlags {
+	var f LsJobFlags
+	fs.BoolVar(&f.All, FlagLsJobAll, false, "Include ended jobs, their unmerged work and every in-flight change")
+	command.NegatedBoolVar(fs, &f.All, FlagLsJobAll)
+	return &f
+}
 
 // DescribeJobFlags are the flags declared for `magus describe job`.
 type DescribeJobFlags struct {

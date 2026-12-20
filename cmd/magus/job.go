@@ -412,33 +412,10 @@ func reportForkObservations(ctx context.Context, store *jobs.Store, root string)
 
 // lsJobs is `magus ls jobs`: every live job this repository carries, whoever holds it.
 func lsJobs(root string, args []string) error {
-	var all bool
+	var spec *cliflags.LsJobsFlags
 	rest, err := commandParse("ls jobs", args, func(fs *flag.FlagSet) {
-		fs.BoolVar(&all, "all", false, "List the jobs that ended and every in-flight change, not only the live jobs and yours")
-		fs.Usage = func() {
-			fmt.Fprintln(os.Stderr, "Usage: magus ls jobs [--all] [flags]")
-			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "Print every live job as a tree, each with its state, model, write-path count, what")
-			fmt.Fprintln(os.Stderr, "its fork could prove about its write paths (PROOF) and its check, followed by every")
-			fmt.Fprintln(os.Stderr, "pair that claims the same path.")
-			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "A job that ended (pass, fail or no_return) is not read, and a notice says so;")
-			fmt.Fprintln(os.Stderr, "--all reads the ended jobs and the work they left unmerged too.")
-			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "PROOF is what the checkout looked like when the job was forked: alone (nothing")
-			fmt.Fprintln(os.Stderr, "else live was bound there), disjoint, or overlapping.")
-			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "Then the open changes in flight against the queue's base, as the last")
-			fmt.Fprintln(os.Stderr, "`magus queue ls --provider <provider> --base <branch>` read them; this never")
-			fmt.Fprintln(os.Stderr, "fetches. A change is yours when a job of your job tree works on its branch or")
-			fmt.Fprintln(os.Stderr, "your forge login opened it; the others print as one count line unless --all.")
-			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "Example:")
-			fmt.Fprintln(os.Stderr, `  magus ls jobs -o template='{{range .jobs}}{{.id}}  {{.checkout_root}}{{"\n"}}{{end}}'`)
-			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "Flags (global flags also accepted, see `magus -h`):")
-			printOwnDefaults(fs)
-		}
+		spec = cliflags.BindLsJobs(fs)
+		fs.Usage = func() { printRegisteredHelp(fs) }
 	})
 	if err != nil {
 		return err
@@ -453,6 +430,7 @@ func lsJobs(root string, args []string) error {
 	}
 	// The store's report: magus\workspace().jobs() and ListJobs build the same.
 	// Its overlaps load the workspace only for a pair across checkouts.
+	all := spec.All
 	list, err := store.Report(ctx, time.Now().Unix(), globalCfg.Jobs.StaleAfter, endedRows(all)...)
 	if err != nil {
 		return err

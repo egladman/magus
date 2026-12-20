@@ -19,6 +19,10 @@ var commonTargets = []command.Operand{
 	{Name: "ci", Short: "Run the magusfile's ci target read-only (affected-set anchor)"},
 }
 
+var listJobFlags = []command.Flag{
+	{Name: "all", Kind: command.Bool, Default: false, Doc: "Include ended jobs, their unmerged work and every in-flight change"},
+}
+
 var listCommand = command.Command{
 	Name:        "ls",
 	Effect:      command.EffectRead,
@@ -43,8 +47,24 @@ against the value -o json emits, so its field names are the json keys.`,
 	Children: []command.Command{
 		{Name: "targets", Effect: command.EffectRead, Short: "List what the selected projects can run, with the doc or spell ops behind each"},
 		{Name: "target", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling"},
-		{Name: "jobs", Effect: command.EffectRead, Short: "List every job this repository carries, whoever holds it, with the pairs that claim the same path"},
-		{Name: "job", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling"},
+		{
+			Name:   "jobs",
+			Effect: command.EffectRead,
+			Short:  "List live jobs and the pairs that claim the same path",
+			Usage:  "magus ls jobs [--all] [flags]",
+			Long: `Print live jobs as a tree with their states, models, write paths and checks.
+PROOF shows whether the checkout was used alone, shared with disjoint
+claims or shared with overlapping claims when the job was forked.
+
+The listing uses the last queue snapshot without fetching. It shows changes
+your job tree works on or your forge login opened and counts the rest.
+Use --all to include ended jobs, their unmerged work and every change.`,
+			Flags: listJobFlags,
+			Examples: []command.Example{
+				{Comment: "List job checkouts", Command: `magus ls jobs -o template='{{range .jobs}}{{.id}}  {{.checkout_root}}{{"\n"}}{{end}}'`},
+			},
+		},
+		{Name: "job", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling", Flags: listJobFlags},
 	},
 	Examples: []command.Example{
 		{Comment: "List all projects", Command: "magus ls"},
