@@ -4,7 +4,7 @@
 
 | Component      | rampant (ARM-0)                                     | full (ARM-1)                                                                                                                               |
 | -------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Skills         | none installed; no `.claude/skills` at all          | `magus agent install .claude/skills --force` with the given binary (one entry and its linked reference per skill)                         |
+| Skills         | none installed; no `.claude/skills` at all          | `magus agent install .claude/skills --force` with the given binary (one entry and its linked reference per skill)                          |
 | Guard hooks    | 3 PreToolUse entries kept, each `"command": "true"` | the shipped `magus-{command,path,observe}.buzz` copied to `.claude/hooks/`, wired by matcher, pinned to the given binary via `__MAGUS_BIN` |
 | MAGUS.md       | absent                                              | `magus describe graph -o markdown`, rendered with the given binary                                                                         |
 | CLAUDE.md      | `repo-description.md` verbatim                      | the same file plus the marker-bounded block `magus agent starter` prints                                                                   |
@@ -27,10 +27,10 @@ the repo prose, is what the arms differ by.
 Three arms reuse the full setup. The wrappers set `BENCH_SKILL_FORM` for
 the benchmark or point to a custom directory.
 
-| Arm            | Skills                                                                    |
-| -------------- | ------------------------------------------------------------------------- |
-| `skills-short` | Same as the default. The agent can follow links to reference sections.    |
-| `skills-full`  | Simulate reading the reference up front by appending it to each entry.    |
+| Arm            | Skills                                                                     |
+| -------------- | -------------------------------------------------------------------------- |
+| `skills-short` | Same as the default. The agent can follow links to reference sections.     |
+| `skills-full`  | Simulate reading the reference up front by appending it to each entry.     |
 | `skills-c1`    | The directory `BENCH_C1_DIR` names, copied verbatim into `.claude/skills`. |
 
 Only the fixture changes. The installer always writes the same files.
