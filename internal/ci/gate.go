@@ -503,6 +503,21 @@ func (g *GateRedundancy) heldRepairs(ctx context.Context) (sessions.GateRecord, 
 	return rec, held, err
 }
 
+// LatestGateIfPassed returns the latest gate for the branch only if it passed
+// at a known commit. A newer failure rules out every earlier pass.
+func LatestGateIfPassed(ctx context.Context, root, ref, target string) (sessions.GateRecord, bool) {
+	dir, err := sessions.Dir(root)
+	if err != nil {
+		return sessions.GateRecord{}, false
+	}
+	fold, err := sessions.ReadGateResults(ctx, dir)
+	if err != nil {
+		return sessions.GateRecord{}, false
+	}
+	rec, ok := sessions.LatestGate(fold, ref, target)
+	return rec, ok && rec.Outcome == session.OutcomePass && rec.Commit != ""
+}
+
 // finding looks up the newest gate verdict for this branch and reports whether
 // this run would re-verify it: an identical input fingerprint, or a delta that
 // tiers trivial.
@@ -510,16 +525,8 @@ func (g *GateRedundancy) finding(ctx context.Context, disabled bool) (gateFindin
 	if disabled {
 		return gateFinding{}, false
 	}
-	dir, err := sessions.Dir(g.root)
-	if err != nil {
-		return gateFinding{}, false
-	}
-	fold, err := session.ReadAll(ctx, dir)
-	if err != nil {
-		return gateFinding{}, false
-	}
-	rec, ok := sessions.LatestGate(fold, g.ref, g.target)
-	if !ok || rec.Outcome != session.OutcomePass || rec.Commit == "" {
+	rec, ok := LatestGateIfPassed(ctx, g.root, g.ref, g.target)
+	if !ok {
 		return gateFinding{}, false
 	}
 	if rec.Fingerprint != "" && rec.Fingerprint == g.fp {
