@@ -155,6 +155,21 @@ func TestReceiptsCompactPastTheirBound(t *testing.T) {
 	assert.True(t, s.Covers("a.go", "99"))
 }
 
+func TestRecordRefusesToCompactAnUnknownReceipt(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, filepath.FromSlash(receiptFile))
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	line := []byte(`{"path":"a.go","digest":"d","source":{"revision":"r","future":true}}` + "\n")
+	before := bytes.Repeat(line, codeclines.CompactSlack+3)
+	require.NoError(t, os.WriteFile(path, before, 0o600))
+
+	err := Record(dir, []Receipt{{Path: "b.go", Digest: "new"}})
+	require.ErrorContains(t, err, "future")
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
+}
+
 // The JSON document an older magus kept is named, not read and not skipped: skipping it
 // would report every file it covered as unread.
 func TestOldReceiptsJSONIsNamedNotRead(t *testing.T) {

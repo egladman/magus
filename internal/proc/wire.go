@@ -14,10 +14,11 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// maxBodyBytes caps a proc request body. Requests from child processes are untrusted in
-// principle; this stops an oversized body exhausting server memory before the args-count
-// check fires.
-const maxBodyBytes = 4 << 20 // 4 MiB
+const (
+	maxArgs         = 4096
+	maxRequestBytes = 5 << 20
+	maxReplyBytes   = 4 << 20
+)
 
 // socketClient is an HTTP client whose every connection dials ep, whatever host a request
 // names. Keep-alives are off: each call is one exchange, and an idle connection held open
@@ -99,17 +100,23 @@ func refuse(w http.ResponseWriter, status int, err error) {
 	writeJSON(w, status, errorReply{Message: err.Error()})
 }
 
-// decodeBody reads r's JSON body into v, capped at maxBodyBytes.
+// decodeBody bounds both the wire bytes and the slices a short JSON value can expand into.
 func decodeBody(w http.ResponseWriter, r *http.Request, v any) error {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBytes))
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			return fmt.Errorf("proc: request body exceeds %d bytes", maxBodyBytes)
+			return fmt.Errorf("proc: request body exceeds %d bytes", maxRequestBytes)
 		}
 		return fmt.Errorf("proc: read request: %w", err)
 	}
-	if err := codecjson.Unmarshal(body, v); err != nil {
+	switch v.(type) {
+	case *runRequest, *jobRequest:
+		err = codecjson.UnmarshalWithArrayLimit(body, v, maxArgs)
+	default:
+		err = codecjson.Unmarshal(body, v)
+	}
+	if err != nil {
 		return fmt.Errorf("proc: decode request: %w", err)
 	}
 	return nil

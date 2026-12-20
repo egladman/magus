@@ -97,8 +97,8 @@ a binary the hook does not run.
 A checkout no live row works in is the root's, so no worker chose its `./magus`. The hook
 hands a call there to that binary when the checkout is a root of the session's repository
 and the binary reports, through `magus version -o json`, a clean stamp the session would
-take as its replacement (`MagusBuild.AcceptsReplacement`, the test `magus self place`
-uses). An older build, a build of a modified tree, an unstamped session or an unreadable
+take as its replacement (`MagusBuild.AcceptsReplacement`, the same check used by
+`magus self update` for a local executable). An older build, a build of a modified tree, an unstamped session or an unreadable
 answer is refused, and the session judges as before. The bootstrap exec reads the same
 rule (`HookEnv.UnpinnedBinary`).
 

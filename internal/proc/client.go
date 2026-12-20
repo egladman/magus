@@ -22,6 +22,9 @@ const statusQueryTimeout = 5 * time.Second
 // An adopted run continues when its client disconnects.
 // Pass "" for root when unknown; the server resolves it from Cwd.
 func Forward(ctx context.Context, args []string, version, root string) (int, error) {
+	if len(args) > maxArgs {
+		return 0, fmt.Errorf("%w: %d arguments exceed the forwarding limit of %d", ErrNotAdoptable, len(args), maxArgs)
+	}
 	addr := os.Getenv(SocketEnv)
 	if addr == "" {
 		return 0, fmt.Errorf("proc: forward: %s not set", SocketEnv)
