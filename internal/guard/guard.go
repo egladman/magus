@@ -3009,6 +3009,9 @@ func LineWorkspace(command, cwd string) string {
 		dir, placed := c.at.dir, !c.unfollowed && c.at.known && filepath.IsAbs(c.at.dir)
 		if isMagusInvocation(c.inv) {
 			dir, placed = magusCallDir(c)
+		} else if placed && c.inv.Name == "git" {
+			dir = gitWorkDir(dir, parseGit(c.inv.Args))
+			placed = dir != ""
 		}
 		if !placed {
 			return ""
