@@ -29,7 +29,7 @@ export fun mgs_getHarness() > Harness {
 }
 
 export fun mgs_getSkills() > HarnessSkills {
-    return HarnessSkills{form = SkillForm.short};
+    return HarnessSkills{};
 }
 
 export fun mgs_renderPrompts(needsApproval: {str: str}) > [Prompt] { return []; }
@@ -41,7 +41,6 @@ func TestModelRowsLetAJobPutResolveAnAliasThroughARealMagus(t *testing.T) {
 		APIVersion: agent.HarnessAPIVersion,
 		ID:         "opus-host",
 		Display:    agent.HarnessDisplay{Name: "Opus host"},
-		Skills:     types.HarnessSkills{Form: types.SkillFormShort},
 		Config:     types.HarnessConfig{Path: "hooks.json"},
 		Models:     []model.Row{{ID: "claude-opus-test", Alias: "opus", Tier: "design"}},
 	})

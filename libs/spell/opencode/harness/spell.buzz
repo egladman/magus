@@ -27,7 +27,7 @@ export fun mgs_getHarness() > Harness {
 }
 
 export fun mgs_getSkills() > HarnessSkills {
-    return HarnessSkills{paths = [".opencode/skills"], form = SkillForm.both};
+    return HarnessSkills{paths = [".opencode/skills"]};
 }
 
 // The hooks the guard plugin would run were they wired through a config. With no config
@@ -220,7 +220,6 @@ test "the harness installs its plugin and runtime beside .opencode/skills" {
     assert\equal(mgs_getHarness().guard, want: "plugin", message: "no config path is not skills-only");
     assert\equal(mgs_getHarness().assets.len(), want: 4, message: "plugin and activation runtime; the binary owns its managed glue");
     assert\equal(mgs_getSkills().paths.join(","), want: ".opencode/skills", message: "OpenCode reads .opencode/skills");
-    assert\equal(mgs_getSkills().form.value, want: "both", message: "the short skills and their full twins");
 }
 
 test "mgs_getMcp points OpenCode at a stdio server it configures itself" {

@@ -491,7 +491,7 @@ export fun mgs_getHarness() > Harness {
 }
 
 export fun mgs_getSkills() > HarnessSkills {
-    return HarnessSkills{form = SkillForm.short};
+    return HarnessSkills{};
 }
 
 export fun mgs_getLimits() > Limits {
@@ -514,7 +514,6 @@ func TestJobForkNotesACheckTooLongForTheForeground(t *testing.T) {
 		APIVersion: agent.HarnessAPIVersion,
 		ID:         "limit-host",
 		Display:    agent.HarnessDisplay{Name: "Limit host"},
-		Skills:     types.HarnessSkills{Form: types.SkillFormShort},
 		Config:     types.HarnessConfig{Path: "hooks.json"},
 		Limits:     types.Limits{ForegroundDefaultMs: 120000, ForegroundMaxMs: 600000},
 	})
@@ -558,7 +557,6 @@ func TestJobForkTakesTheTierOfAWiredHarnessModelRow(t *testing.T) {
 		APIVersion: agent.HarnessAPIVersion,
 		ID:         "limit-host",
 		Display:    agent.HarnessDisplay{Name: "Limit host"},
-		Skills:     types.HarnessSkills{Form: types.SkillFormShort},
 		Config:     types.HarnessConfig{Path: "hooks.json"},
 		Models:     []model.Row{{ID: "claude-opus-test", Alias: "opus", Tier: "routine"}},
 	})
@@ -584,7 +582,6 @@ func TestEndWorktreesRestoresAWiredHarnessToolRows(t *testing.T) {
 		APIVersion: agent.HarnessAPIVersion,
 		ID:         "limit-host",
 		Display:    agent.HarnessDisplay{Name: "Limit host"},
-		Skills:     types.HarnessSkills{Form: types.SkillFormShort},
 		Config:     types.HarnessConfig{Path: "hooks.json"},
 	}
 	for _, tt := range []struct {

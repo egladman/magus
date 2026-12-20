@@ -240,16 +240,13 @@ type FlagParse struct {
 
 // Skill mirrors one element of magus\workspace().skills(), as agents load it.
 // Source is "shipped" (magus's own catalog) or "local" (hand-authored in an installed
-// skills directory). Form is "short" or "full"; a local skill has one body and reports
-// "full", since nothing was withheld from it. Body is the SKILL.md text after its
-// frontmatter. Current reports whether every installed copy of this form is byte-equal
-// to what this binary would write, and is false when no install carries it; a local
-// skill is always current, since nothing ships a newer copy.
+// skills directory). Body is the SKILL.md text after its frontmatter. Current
+// requires the installed skill and its reference to match in every location.
+// A missing installation is never current. Local skills are always current.
 type Skill struct {
 	Name        string
 	Description string
 	Source      string
-	Form        string
 	Body        string
 	Current     bool
 }

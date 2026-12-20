@@ -90,8 +90,6 @@ type RaiseOptions struct {
 type SkillsOptions struct {
 	// Name selects one skill; empty lists every one.
 	Name string
-	// Form narrows the shipped entries; none is both.
-	Form SkillForm
 }
 
 // HTTPOptions are the curl-style options of http\get, post, request and download.

@@ -2753,12 +2753,6 @@ func decodeHarnessSkills(v vm.Value, path string) (types.HarnessSkills, error) {
 				return out, err
 			}
 			out.Paths = strsPaths
-		case "form":
-			sForm, err := decodeEnum(item, path+".form", "SkillForm", enumSkillFormValues)
-			if err != nil {
-				return out, err
-			}
-			out.Form = types.SkillForm(sForm)
 		default:
 			return out, unknownMember(path, "HarnessSkills", key)
 		}
@@ -8779,12 +8773,6 @@ func decodeSkillsOptions(v vm.Value, path string) (types.SkillsOptions, error) {
 				return out, err
 			}
 			out.Name = sName
-		case "form":
-			sForm, err := decodeEnum(item, path+".form", "SkillForm", enumSkillFormValues)
-			if err != nil {
-				return out, err
-			}
-			out.Form = types.SkillForm(sForm)
 		default:
 			return out, unknownMember(path, "SkillsOptions", key)
 		}
@@ -11432,7 +11420,6 @@ var enumPostconditionKindValues = []string{"", "check", "paths", "symbol"}
 var enumRelationIDValues = []string{"", "depends_on", "contains", "uses", "references", "documents", "calls", "implements", "imports", "rationale_for", "emits", "owns", "defines", "produces", "consumes", "authored", "annotates", "depicts", "co_changes", "splits"}
 var enumReplaceCountValues = []string{"", "once", "every"}
 var enumSandboxAccessValues = []string{"", "ro", "rx", "rw", "rwx"}
-var enumSkillFormValues = []string{"", "both", "short", "full"}
 var enumSkillVariantValues = []string{"short", "full"}
 var enumSymbolFormatValues = []string{"", "scip", "go-packages", "buzz-module", "shell-script"}
 var enumSymbolIndexFreshnessValues = []string{"", "up-to-date", "out-of-date", "not-indexed", "unvouched"}

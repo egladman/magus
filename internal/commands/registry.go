@@ -3082,7 +3082,6 @@ a pattern no graph verb fits.`,
 		{Name: "dry-run", Kind: command.Bool, Effect: command.EffectRead, Default: false, Doc: "Print what would be written and removed without touching the filesystem (agent install)"},
 		{Name: "tar", Kind: command.Bool, Effect: command.EffectRead, Default: false, Doc: "Stream a tar archive to stdout instead of writing files (agent install)"},
 		{Name: "global", Kind: command.Bool, Default: false, Doc: "Allow absolute destination paths in write mode (agent install)"},
-		{Name: "skill-form", Kind: command.String, Default: "both", Doc: "Skill form to install: both (default), short, or full (agent install)"},
 	},
 	Examples: []command.Example{
 		{Comment: "Install into a repository's agent skills directory", Command: "magus agent install .agents/skills"},

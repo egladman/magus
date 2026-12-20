@@ -102,5 +102,5 @@ export fun mgs_getHarness() > Harness {
 }
 
 export fun mgs_getSkills() > HarnessSkills {
-    return HarnessSkills{paths = [".claude/skills"], form = SkillForm.both};
+    return HarnessSkills{paths = [".claude/skills"]};
 }

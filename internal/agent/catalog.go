@@ -96,17 +96,6 @@ const fullTwinSuffix = "-full"
 // FullTwinName returns the always-full twin's name for a base skill name.
 func FullTwinName(base string) string { return base + fullTwinSuffix }
 
-// ParseForm validates the spelling accepted by `magus agent install`. Every enumerator
-// here takes a [types.SkillForm], since a form may name two bodies, and [Catalog.Render]
-// a SkillVariant because one file holds one body.
-func ParseForm(s string) (types.SkillForm, error) {
-	form := types.SkillForm(s)
-	if form == "" || !form.Valid() {
-		return "", fmt.Errorf("unknown skill form %q (want %s)", s, strings.Join(form.Values(), ", "))
-	}
-	return form, nil
-}
-
 // skillFuncs is the template vocabulary a skill body may call.
 //
 // `cmd` renders a CLI path from the canonical registry rather than from the
@@ -625,10 +614,7 @@ func linkSkillSections(t *template.Template, short, full, authored string) (stri
 
 // RenderedSkills supplies the same canonical entries to installation, planning,
 // tar archives and discovery.
-func (c *Catalog) RenderedSkills(form types.SkillForm) ([]AgentSkill, error) {
-	if _, err := ParseForm(string(form)); err != nil {
-		return nil, err
-	}
+func (c *Catalog) RenderedSkills() ([]AgentSkill, error) {
 	skills, err := c.EmbeddedSkills()
 	if err != nil {
 		return nil, err
@@ -667,29 +653,6 @@ func (c *Catalog) installFiles(skill AgentSkill) []installedFile {
 	return files
 }
 
-// SkillBytes returns the rendered+stamped bytes for one named skill.
-// Pure rendering: callers decide what to do with the bytes (write to a
-// file, embed in a tar, hash, log).
-func (c *Catalog) SkillBytes(name string, form types.SkillForm) ([]byte, error) {
-	if _, err := ParseForm(string(form)); err != nil {
-		return nil, err
-	}
-	defs, err := c.EmbeddedSkills()
-	if err != nil {
-		return nil, err
-	}
-	for _, def := range defs {
-		if def.Name == name {
-			skill, err := c.Render(def, form.Variant())
-			if err != nil {
-				return nil, err
-			}
-			return c.installBytes(skill), nil
-		}
-	}
-	return nil, fmt.Errorf("unknown skill %q", name)
-}
-
 // SkillTar returns a tar archive of every embedded skill at the path
 // `<dest>/<skill-name>/SKILL.md`. The archive is reproducible: tar headers
 // carry a fixed mtime and deterministic mode bits so byte-equal output is
@@ -697,8 +660,8 @@ func (c *Catalog) SkillBytes(name string, form types.SkillForm) ([]byte, error) 
 // result to `tar -xf - -C <dir>` is the supported way to install skills
 // outside the workspace root: the shell sees the command, the sandbox sees
 // it, and the user gets to choose the destination.
-func (c *Catalog) SkillTar(dest string, form types.SkillForm) ([]byte, error) {
-	skills, err := c.RenderedSkills(form)
+func (c *Catalog) SkillTar(dest string) ([]byte, error) {
+	skills, err := c.RenderedSkills()
 	if err != nil {
 		return nil, err
 	}
@@ -737,11 +700,11 @@ func (c *Catalog) SkillTar(dest string, form types.SkillForm) ([]byte, error) {
 // Shares checkDestination with the writer, so a plan cannot name paths the run
 // would not. The --force conflict check is not repeated: a plan reports what a
 // successful run produces.
-func (c *Catalog) PlanSkillTree(dir, dest string, form types.SkillForm) ([]string, error) {
+func (c *Catalog) PlanSkillTree(dir, dest string) ([]string, error) {
 	if err := checkDestination(dir, dest); err != nil {
 		return nil, err
 	}
-	skills, err := c.RenderedSkills(form)
+	skills, err := c.RenderedSkills()
 	if err != nil {
 		return nil, err
 	}
@@ -787,11 +750,11 @@ func checkDestination(dir, dest string) error {
 // every reinstall reads identically whether it replaced the whole set or confirmed a
 // set that was already current, and a line that says the same thing every time is one
 // nobody reads on the run where it finally differs.
-func (c *Catalog) WriteSkillTree(dir, dest string, force bool, form types.SkillForm) (written, changed []string, err error) {
+func (c *Catalog) WriteSkillTree(dir, dest string, force bool) (written, changed []string, err error) {
 	if err := checkDestination(dir, dest); err != nil {
 		return nil, nil, err
 	}
-	skills, err := c.RenderedSkills(form)
+	skills, err := c.RenderedSkills()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -874,15 +837,10 @@ func (c *Catalog) checkInstalledNotNewer(path string) error {
 // hand-authored skill sitting in the same folder (magus-skill-authoring and a
 // workspace's own magus-local-development both live there) and is never a candidate
 // even though the catalog does not name it.
-func (c *Catalog) StaleSkillDirs(dir, dest string, form types.SkillForm) ([]string, error) {
+func (c *Catalog) StaleSkillDirs(dir, dest string) ([]string, error) {
 	if err := checkDestination(dir, dest); err != nil {
 		return nil, err
 	}
-	shipped, err := c.shipped(form)
-	if err != nil {
-		return nil, err
-	}
-
 	root := filepath.Join(dir, dest)
 	entries, err := os.ReadDir(root)
 	if err != nil {
@@ -893,7 +851,7 @@ func (c *Catalog) StaleSkillDirs(dir, dest string, form types.SkillForm) ([]stri
 	}
 	var stale []string
 	for _, e := range entries {
-		if !e.IsDir() || shipped[e.Name()] {
+		if _, shipped := c.skillDigests[e.Name()]; !e.IsDir() || shipped {
 			continue
 		}
 		body, err := os.ReadFile(filepath.Join(root, e.Name(), "SKILL.md"))
@@ -959,8 +917,8 @@ func (c *Catalog) checkRetiredSkill(dir, base string, body []byte) error {
 // Install runs it after writing, and reports every directory it returns: the deletion
 // is chosen by a rule inside a binary the caller may have just upgraded, so the
 // report is what keeps it from being silent. The stamp makes the deletion safe.
-func (c *Catalog) PruneSkillTree(dir, dest string, form types.SkillForm) ([]string, error) {
-	stale, err := c.StaleSkillDirs(dir, dest, form)
+func (c *Catalog) PruneSkillTree(dir, dest string) ([]string, error) {
+	stale, err := c.StaleSkillDirs(dir, dest)
 	if err != nil {
 		return nil, err
 	}
@@ -1178,9 +1136,8 @@ func (c *Catalog) CheckStatuses(ctx context.Context, dir string, wired ...string
 // magus-* skills beside an ignored generated destination; those are not an
 // installed Magus skill tree, so a missing anchor is not stale by itself.
 func (c *Catalog) hasMagusOwnedSkill(dir, dest string) bool {
-	shipped, shippedErr := c.shipped(types.SkillFormBoth)
 	for _, name := range c.installedSkillNames(filepath.Join(dir, dest)) {
-		if shippedErr != nil || shipped[name] {
+		if _, shipped := c.skillDigests[name]; shipped {
 			return true
 		}
 		body, err := os.ReadFile(filepath.Join(dir, dest, name, "SKILL.md"))
@@ -1191,12 +1148,10 @@ func (c *Catalog) hasMagusOwnedSkill(dir, dest string) bool {
 	return false
 }
 
-// HarnessSkillLocation is one descriptor-declared skill tree and the one form
-// it is allowed to contain.
+// HarnessSkillLocation is one descriptor-declared skill tree.
 type HarnessSkillLocation struct {
 	ID   string
 	Path string
-	Form types.SkillForm
 }
 
 // HarnessSkillLocations discovers skill locations from wired harness spells. There is no
@@ -1219,19 +1174,10 @@ func HarnessSkillLocations(ctx context.Context, root string, wired ...string) ([
 			continue
 		}
 		for _, path := range d.Skills.Paths {
-			location := HarnessSkillLocation{ID: d.ID, Path: path, Form: d.Skills.Form}
-			if prior, exists := seen[path]; exists {
-				if prior.Form != location.Form {
-					return nil, fmt.Errorf("harnesses %q and %q declare different skill forms for %q", prior.ID, location.ID, path)
-				}
-				// Shared path: keep the lexicographically smaller harness ID so
-				// doctor Fix strings stay deterministic across runs.
-				if location.ID < prior.ID {
-					seen[path] = location
-				}
-				continue
+			// Use a stable harness ID in doctor's fix when hosts share a path.
+			if prior, exists := seen[path]; !exists || d.ID < prior.ID {
+				seen[path] = HarnessSkillLocation{ID: d.ID, Path: path}
 			}
-			seen[path] = location
 		}
 	}
 	locations := make([]HarnessSkillLocation, 0, len(seen))
@@ -1269,7 +1215,7 @@ func HarnessSkillDirs(ctx context.Context, root string, wired ...string) ([]stri
 func (c *Catalog) gradeDest(dir string, location HarnessSkillLocation) Status {
 	reinstall := ReinstallHint(location.ID)
 	dest := location.Path
-	skills, err := c.RenderedSkills(location.Form)
+	skills, err := c.RenderedSkills()
 	if err != nil {
 		return Status{Location: dest, Installed: true, Stale: true, Detail: err.Error()}
 	}
@@ -1380,18 +1326,6 @@ func (c *Catalog) installedSkillNames(path string) []string {
 	return names
 }
 
-// shipped is independent of the detail level a reader requests.
-func (c *Catalog) shipped(form types.SkillForm) (map[string]bool, error) {
-	if _, err := ParseForm(string(form)); err != nil {
-		return nil, err
-	}
-	out := make(map[string]bool, len(skillSources))
-	for _, s := range skillSources {
-		out[s.name] = true
-	}
-	return out, nil
-}
-
 // gradeStamp judges one copy by its own stamp. The format and schema decide
 // whether the line can be read. The skill-content digest decides currency.
 func (c *Catalog) gradeStamp(location, reinstall, body, wantDigest string) Status {
@@ -1471,24 +1405,16 @@ const (
 // SkillQuery narrows the catalog by canonical name.
 type SkillQuery struct {
 	Name string
-	Form types.SkillForm
 }
 
 // Offered lists each shipped and workspace-authored skill once, sorted by name.
 // Current requires both files to match in every installed location.
 func (c *Catalog) Offered(ctx context.Context, root string, wired []string, q SkillQuery) ([]types.Skill, error) {
-	form := q.Form
-	if form == "" {
-		form = types.SkillFormBoth
-	}
-	if _, err := ParseForm(string(form)); err != nil {
-		return nil, err
-	}
 	locations, err := HarnessSkillLocations(ctx, root, wired...)
 	if err != nil {
 		return nil, err
 	}
-	shipped, err := c.offeredShipped(root, locations, form)
+	shipped, err := c.offeredShipped(root, locations)
 	if err != nil {
 		return nil, err
 	}
@@ -1515,8 +1441,8 @@ func (c *Catalog) Offered(ctx context.Context, root string, wired []string, q Sk
 	return picked, nil
 }
 
-func (c *Catalog) offeredShipped(root string, locations []HarnessSkillLocation, form types.SkillForm) ([]types.Skill, error) {
-	skills, err := c.RenderedSkills(form)
+func (c *Catalog) offeredShipped(root string, locations []HarnessSkillLocation) ([]types.Skill, error) {
+	skills, err := c.RenderedSkills()
 	if err != nil {
 		return nil, err
 	}
@@ -1539,7 +1465,6 @@ func (c *Catalog) offeredShipped(root string, locations []HarnessSkillLocation, 
 			Name:        skill.Name,
 			Description: skill.Description,
 			Source:      skillSourceShipped,
-			Form:        skill.Variant.String(),
 			Body:        strings.TrimLeft(docs.StripFrontmatter(string(c.installBytes(skill))), "\n"),
 			Current:     current,
 		})
@@ -1558,10 +1483,6 @@ func (c *Catalog) driftedFile(dir string, skill AgentSkill) string {
 }
 
 func (c *Catalog) offeredLocal(root string, locations []HarnessSkillLocation) ([]types.Skill, error) {
-	shipped, err := c.shipped(types.SkillFormBoth)
-	if err != nil {
-		return nil, err
-	}
 	seen := map[string]bool{}
 	var out []types.Skill
 	// locations is sorted by path, so the copy a name resolves to is stable when two
@@ -1576,7 +1497,7 @@ func (c *Catalog) offeredLocal(root string, locations []HarnessSkillLocation) ([
 		}
 		for _, e := range entries {
 			name := e.Name()
-			if !e.IsDir() || shipped[name] || seen[name] {
+			if _, shipped := c.skillDigests[name]; !e.IsDir() || shipped || seen[name] {
 				continue
 			}
 			rel := filepath.Join(loc.Path, name, "SKILL.md")
@@ -1599,7 +1520,6 @@ func (c *Catalog) offeredLocal(root string, locations []HarnessSkillLocation) ([
 				Name:        name,
 				Description: fm.Description,
 				Source:      skillSourceLocal,
-				Form:        tier.SkillVariantFull.String(),
 				Body:        strings.TrimLeft(docs.StripFrontmatter(string(raw)), "\n"),
 				Current:     true,
 			})
