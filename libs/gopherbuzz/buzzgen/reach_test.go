@@ -159,7 +159,7 @@ func (s *ReachSuite) TestAnExplicitNamespaceQualifiesTheKey() {
 	leaf, ok := s.member(r, reflect.TypeFor[ReachLeaf]())
 	s.Require().True(ok)
 	s.Equal(`shop\buzzgen\ReachLeaf`, leaf.Key())
-	s.NoError(r.CheckNamespaces(func(string) []string { return []string{"other"} }))
+	s.Require().NoError(r.CheckNamespaces(func(string) []string { return []string{"other"} }))
 	missing := s.reach("packages:\n  github.com/egladman/magus/libs/gopherbuzz: {}\n")
 	missing.Walk(reflect.TypeFor[ReachLeaf](), Outbound, "root")
 	s.ErrorContains(missing.CheckNamespaces(func(string) []string { return nil }), "set packages.github.com/egladman/magus/libs/gopherbuzz/buzzgen.config.module")
