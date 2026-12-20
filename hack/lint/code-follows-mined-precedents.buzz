@@ -42,7 +42,7 @@ final THIS = "hack/lint/code-follows-mined-precedents.buzz";
 export fun reads() > [str] {
     return ["**/*.go", "libs/conventions/**/*.go", "libs/diagnostics/**/*.go",
         "libs/diagram/**/*.go","libs/gopherbuzz/**/*.go", "libs/proofread/**/*.go", "libs/scipbuzz/**/*.go", "libs/testpairing/**/*.go",
-        "libs/text/**/*.go", "libs/xdg/**/*.go", "libs/clikit/**/*.go", "libs/safetyscissors/**/*.go", "libs/secrets/**/*.go",
+        "libs/text/**/*.go", "libs/xdg/**/*.go", "libs/clikit/**/*.go", "libs/safetyscissors/**/*.go", "libs/oci/**/*.go", "libs/secrets/**/*.go",
         "libs/codec/**/*.go", "**/magusfile.buzz"];
 }
 

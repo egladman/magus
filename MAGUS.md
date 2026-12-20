@@ -100,8 +100,9 @@ The workspace root is `.`. Follow a project link for its target list or find its
 | libs/embed                                                                  |       8 | `magus query project=libs/embed`                      | `lint`, `golangci-lint`, `build`                     |
 | [libs/gopherbuzz](libs/gopherbuzz/MAGUS.md)                                 |      18 | `magus query project=libs/gopherbuzz`                 | `lint`, `golangci-lint`, `format`                    |
 | [libs/kustomize](libs/kustomize/MAGUS.md)                                   |       5 | `magus query project=libs/kustomize`                  | `lint`, `ci`, `test`                                 |
+| [libs/oci](libs/oci/MAGUS.md)                                               |       8 | `magus query project=libs/oci`                        | `lint`, `golangci-lint`, `format`                    |
 | libs/pine                                                                   |       4 | `magus query project=libs/pine`                       | `lint`, `build`, `ci`                                |
-| [libs/proofread](libs/proofread/MAGUS.md)                                   |      14 | `magus query project=libs/proofread`                  | `proofread-build`, `lint`, `custom-gcl`              |
+| [libs/proofread](libs/proofread/MAGUS.md)                                   |      14 | `magus query project=libs/proofread`                  | `proofread-build`, `custom-gcl`, `lint`              |
 | libs/proofread/train                                                        |       8 | `magus query project=libs/proofread/train`            | `lint`, `golangci-lint`, `test`                      |
 | [libs/reagent](libs/reagent/MAGUS.md)                                       |       8 | `magus query project=libs/reagent`                    | `lint`, `golangci-lint`, `format`                    |
 | [libs/safetyscissors](libs/safetyscissors/MAGUS.md)                         |      15 | `magus query project=libs/safetyscissors`             | `lint`, `golangci-lint`, `ci`                        |

@@ -69,6 +69,7 @@ import "project/libs/xdg";
 import "project/libs/spell" as spelllib;
 import "project/libs/codec";
 import "project/libs/safetyscissors";
+import "project/libs/oci";
 import "project/libs/secrets";
 import "project/libs/text" as textlib;
 import "project/libs/termkit";
@@ -145,7 +146,7 @@ magus\project({
     // The rest are the libs whose targets these targets ctx.needs (MGS1062).
     "depends_on": ["proto", "libs/diagram", "libs/embed", "libs/clikit", "libs/conventions",
                    "libs/codec", "libs/diagnostics", "libs/gopherbuzz", "libs/proofread", "libs/scipbuzz",
-                   "libs/safetyscissors", "libs/secrets", "libs/termkit", "libs/testpairing", "libs/textsearch", "libs/xdg", "libs/spell",
+                   "libs/safetyscissors", "libs/oci", "libs/secrets", "libs/termkit", "libs/testpairing", "libs/textsearch", "libs/xdg", "libs/spell",
                    "libs/text"],
     "layers": {
         "internal/httpx": "transport",
@@ -3130,7 +3131,7 @@ export fun coverage_render(ctx: magus\Context, args: [str]) > void !> any {
     final go_profiles = [COVERAGE_PROFILE, "libs/gopherbuzz/coverage.out", "libs/diagnostics/coverage.out",
         "libs/conventions/coverage.out", "libs/testpairing/coverage.out",
         "libs/scipbuzz/coverage.out", "libs/xdg/coverage.out", "libs/text/coverage.out", "libs/clikit/coverage.out", "libs/termkit/coverage.out",
-        "libs/safetyscissors/coverage.out", "libs/secrets/coverage.out", "libs/codec/coverage.out", "libs/spell/coverage.out"];
+        "libs/safetyscissors/coverage.out", "libs/oci/coverage.out", "libs/secrets/coverage.out", "libs/codec/coverage.out", "libs/spell/coverage.out"];
     final buzz = "coverage/buzz/coverage.txt";
     final typescript = "console/coverage.txt";
     final missing = mut [<str>];
@@ -3187,7 +3188,7 @@ export fun coverage_render(ctx: magus\Context, args: [str]) > void !> any {
 export fun coverage_measure(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(generate, test, gopherbuzz\test, diagnostics\test,
         conventionslib\test, testpairing\test, scipbuzz\test, xdg\test, textlib\test, clikit\test, termkit\test,
-        safetyscissors\test, secrets\test, codec\test, spelllib\test, buzz_test);
+        safetyscissors\test, oci\test, secrets\test, codec\test, spelllib\test, buzz_test);
 }
 
 // Runs the in-file `test "..." {}` blocks in this repo's Buzz modules through magus's
@@ -3265,7 +3266,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
     // the scheduler can order those writes before its reads (MGS4008).
     ctx.needs(format, gopherbuzz\format, diagnostics\format, conventionslib\format,
         testpairing\format, scipbuzz\format, xdg\format, textlib\format, clikit\format, termkit\format,
-        safetyscissors\format, secrets\format, codec\format, spelllib\format, proofreadlib\proofread_build, conformance_base, textsearch\install);
+        safetyscissors\format, oci\format, secrets\format, codec\format, spelllib\format, proofreadlib\proofread_build, conformance_base, textsearch\install);
     // Reads the host files that harness-install writes.
     ctx.needs(harness_install);
     ctx.readsFiles(["hack/lint/*.buzz", "analyzers.buzz", "libs/analyzer/*.buzz",
@@ -3292,7 +3293,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "libs/testpairing/magusfile.buzz", "libs/textsearch/magusfile.buzz",
                     "libs/scipbuzz/magusfile.buzz", "libs/ssg/magusfile.buzz", "libs/ssg/*.buzz", "libs/xdg/magusfile.buzz", "libs/spell/magusfile.buzz", "libs/text/magusfile.buzz", "libs/termkit/magusfile.buzz",
                     "testdata/latex/onepage/magusfile.buzz",
-                    "libs/clikit/magusfile.buzz", "libs/kustomize/*.buzz", "libs/safetyscissors/magusfile.buzz", "libs/secrets/magusfile.buzz", "libs/codec/magusfile.buzz",
+                    "libs/clikit/magusfile.buzz", "libs/kustomize/*.buzz", "libs/safetyscissors/magusfile.buzz", "libs/oci/magusfile.buzz", "libs/secrets/magusfile.buzz", "libs/codec/magusfile.buzz",
                     "libs/kustomize/testdata/*.yaml", "libs/safetyscissors/.mockery.yaml",
                     "proto/magusfile.buzz", "docs/tour/*.buzz",
                     ".golangci.yml", ".mockery.yaml", ".markdownlintignore", ".markdownlint.json",
@@ -3305,7 +3306,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                      "libs/reagent/analyzers.yaml", "libs/clikit/analyzers.yaml", "libs/codec/analyzers.yaml",
                      "libs/conventions/analyzers.yaml", "libs/diagnostics/analyzers.yaml", "libs/embed/analyzers.yaml",
                      "libs/kustomize/analyzers.yaml", "libs/proofread/train/analyzers.yaml", "libs/safetyscissors/analyzers.yaml",
-                     "libs/scipbuzz/analyzers.yaml", "libs/secrets/analyzers.yaml", "libs/termkit/analyzers.yaml",
+                     "libs/scipbuzz/analyzers.yaml", "libs/oci/analyzers.yaml", "libs/secrets/analyzers.yaml", "libs/termkit/analyzers.yaml",
                      "libs/testpairing/analyzers.yaml", "libs/text/analyzers.yaml", "libs/textsearch/analyzers.yaml",
                      "libs/xdg/analyzers.yaml", "libs/spell/analyzers.yaml",
                     "internal/agent/catalog.go", "internal/agent/skills/*/SKILL.md",
@@ -3321,19 +3322,19 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "libs/diagnostics/**/*.md", "libs/diagram/**/*.md",
                     "libs/gopherbuzz/**/*.md", "libs/testpairing/**/*.md",
                     "libs/textsearch/**/*.md", "libs/scipbuzz/**/*.md", "libs/xdg/**/*.md", "libs/spell/**/*.md", "libs/text/**/*.md", "libs/termkit/**/*.md",
-                    "libs/clikit/**/*.md", "libs/kustomize/**/*.md", "libs/safetyscissors/**/*.md", "libs/secrets/**/*.md", "libs/codec/**/*.md",
+                    "libs/clikit/**/*.md", "libs/kustomize/**/*.md", "libs/safetyscissors/**/*.md", "libs/oci/**/*.md", "libs/secrets/**/*.md", "libs/codec/**/*.md",
                     "proto/**/*.md",
                     "**/*_test.go", "libs/conventions/**/*_test.go", "libs/proofread/**/*_test.go",
                     "libs/diagnostics/**/*_test.go", "libs/diagram/**/*_test.go",
                     "libs/gopherbuzz/**/*_test.go", "libs/testpairing/**/*_test.go",
                     "libs/scipbuzz/**/*_test.go", "libs/xdg/**/*_test.go", "libs/spell/**/*_test.go", "libs/text/**/*_test.go", "libs/termkit/**/*_test.go",
-                    "libs/clikit/**/*_test.go", "libs/safetyscissors/**/*_test.go", "libs/secrets/**/*_test.go", "libs/codec/**/*_test.go",
+                    "libs/clikit/**/*_test.go", "libs/safetyscissors/**/*_test.go", "libs/oci/**/*_test.go", "libs/secrets/**/*_test.go", "libs/codec/**/*_test.go",
                     "**/*.go",
                     "libs/conventions/**/*.go", "libs/proofread/go.mod", "libs/proofread/go.sum",
                     "libs/proofread/**/*.go", "libs/proofread/train/**/*.go",
                     "libs/diagnostics/**/*.go", "libs/diagram/**/*.go", "libs/gopherbuzz/**/*.go",
                     "libs/scipbuzz/**/*.go", "libs/testpairing/**/*.go", "libs/xdg/**/*.go", "libs/spell/**/*.go", "libs/text/**/*.go", "libs/termkit/**/*.go",
-                    "libs/clikit/**/*.go", "libs/embed/**/*.go", "libs/train/**/*.go", "libs/safetyscissors/**/*.go", "libs/secrets/**/*.go", "libs/codec/**/*.go",
+                    "libs/clikit/**/*.go", "libs/embed/**/*.go", "libs/train/**/*.go", "libs/safetyscissors/**/*.go", "libs/oci/**/*.go", "libs/secrets/**/*.go", "libs/codec/**/*.go",
                     "libs/spell/**/*.ts", "console/**/*.ts", "docs/**/*.ts",
                     "docs/guides/integrations/agents/**/*.ts", "libs/textsearch/**/*.ts",
                     "docs/guides/integrations/agents/**/*.tsx",
@@ -3343,7 +3344,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "libs/diagnostics/**/*.buzz", "libs/diagram/**/*.buzz", "libs/gopherbuzz/**/*.buzz",
                     "libs/scipbuzz/**/*.buzz", "libs/testpairing/**/*.buzz", "libs/textsearch/**/*.buzz",
                     "libs/xdg/**/*.buzz", "libs/text/**/*.buzz", "libs/clikit/**/*.buzz", "libs/termkit/**/*.buzz", "libs/embed/**/*.buzz",
-                    "libs/train/**/*.buzz", "libs/proofread/train/**/*.buzz", "libs/safetyscissors/**/*.buzz", "libs/secrets/**/*.buzz", "libs/codec/**/*.buzz",
+                    "libs/train/**/*.buzz", "libs/proofread/train/**/*.buzz", "libs/safetyscissors/**/*.buzz", "libs/oci/**/*.buzz", "libs/secrets/**/*.buzz", "libs/codec/**/*.buzz",
                     "proto/**/*.buzz",
                     "**/*.css", "console/**/*.css", "docs/**/*.css",
                     "**/*.html", "console/**/*.html", "docs/**/*.html",
@@ -3435,6 +3436,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
                         "libs/proofread/train/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/safetyscissors/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/scipbuzz/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/oci/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/secrets/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/ssg/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/termkit/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
@@ -3630,7 +3632,7 @@ export fun ci(ctx: magus\Context, args: [str]) > void !> any {
     // format rewrites (MGS4008).
     ctx.needs(format, gopherbuzz\format, diagnostics\format, conventionslib\format,
         testpairing\format, scipbuzz\format, xdg\format, textlib\format, clikit\format, termkit\format,
-        safetyscissors\format, secrets\format, codec\format, spelllib\format);
+        safetyscissors\format, oci\format, secrets\format, codec\format, spelllib\format);
     // go-build's harness install writes the hook files harness-drift reads (MGS4008). The
     // order lives here, not in harness-drift, so a worker's bare lint never builds.
     ctx.needs(build);

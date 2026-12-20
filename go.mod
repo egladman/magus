@@ -15,6 +15,7 @@ require (
 	github.com/egladman/magus/libs/diagnostics v0.2.0
 	github.com/egladman/magus/libs/embed v0.1.0
 	github.com/egladman/magus/libs/gopherbuzz v0.2.0
+	github.com/egladman/magus/libs/oci v0.1.0
 	github.com/egladman/magus/libs/reagent v0.1.0
 	github.com/egladman/magus/libs/safetyscissors v0.1.0
 	github.com/egladman/magus/libs/scipbuzz v0.1.0
@@ -152,6 +153,8 @@ replace github.com/egladman/magus/libs/gopherbuzz => ./libs/gopherbuzz
 replace github.com/egladman/magus/libs/safetyscissors => ./libs/safetyscissors
 
 replace github.com/egladman/magus/libs/scipbuzz => ./libs/scipbuzz
+
+replace github.com/egladman/magus/libs/oci => ./libs/oci
 
 replace github.com/egladman/magus/libs/secrets => ./libs/secrets
 
