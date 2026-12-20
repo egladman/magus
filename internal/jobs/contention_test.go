@@ -21,15 +21,15 @@ func TestNarrowAdviceParsesBackToItsPaths(t *testing.T) {
 	unused := []string{"run.go#Run,Stop", "a.md", "b.md"}
 	advice := narrowAdvice("A", unused)
 
-	assert.Contains(t, advice, "`magus job apply A --release-write-path run.go#Run,Stop --release-write-path a.md --release-write-path b.md`")
+	assert.Contains(t, advice, "`magus job write-paths A --remove run.go#Run,Stop --remove a.md --remove b.md`")
 	var values []string
 	fields := strings.Fields(advice)
 	for i, f := range fields {
-		if f == "--release-write-path" && i+1 < len(fields) {
+		if f == "--remove" && i+1 < len(fields) {
 			values = append(values, strings.Trim(fields[i+1], "`,"))
 		}
 	}
-	got, err := ClaimPaths("release-write-path", values)
+	got, err := ClaimPaths("remove", values)
 	require.NoError(t, err)
 	assert.Equal(t, unused, got)
 }

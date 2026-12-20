@@ -948,7 +948,7 @@ func TestRepoScopedRulesHandleTheAbsolutePathTheHostSends(t *testing.T) {
 // refusal served to the worker it refused is a command that worker runs, so one naming a
 // widening hands the worker the escalation the boundary exists to withhold. An entry
 // (`enter`) admits one write into another job's paths and widens nothing, so it may stay.
-var wideningForms = []string{"--add-write-path", "job apply", `"paths": {"write"`, "paths.write="}
+var wideningForms = []string{"job write-paths", "job apply", `"paths": {"write"`, "paths.write="}
 
 // A write outside the lease names the read-only view of what the job holds and who to
 // ask, and no command that would widen it.
@@ -986,7 +986,7 @@ func TestNoRefusalNamesAWideningCommand(t *testing.T) {
 		}
 		raw, err := os.ReadFile(f)
 		require.NoError(t, err)
-		assert.NotRegexp(t, `add-write-path|hint\.JobEdit|clientJobPut\([^)]*(paths\.write|writePathsParam)`, string(raw),
+		assert.NotRegexp(t, `JobWritePaths|job write-paths|hint\.JobEdit|clientJobPut\([^)]*(paths\.write|writePathsParam)`, string(raw),
 			"%s spells a widening command", f)
 	}
 }

@@ -122,7 +122,7 @@ func (s *describeJobRecordSuite) TestALongRecordPrintsLikeAJob() {
 		out = captureStdout(t, func() { s.Require().NoError(describeJob(t.Context(), w.Root(), []string{"--stdin"})) })
 	})
 	s.Contains(out, "job: rec/long\n")
-	s.Contains(out, fmt.Sprintf("\ninstructions\n%s\n", instructions))
+	s.Contains(out, fmt.Sprintf("\ntask\n%s\n", instructions))
 	s.Contains(out, "\n1 problem:\n  1. [MGS3037] ", "what a fork would refuse prints after the record")
 	s.Contains(out, "  pkg/f004.go\n  475 more not shown\n  next: ")
 	s.NotContains(out, "pkg/f005.go")

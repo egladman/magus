@@ -144,8 +144,8 @@ func narrowAdvice(holder string, unused []string) string {
 	args := []string{holder}
 	for _, p := range unused {
 		// One flag per path: a claim's value runs to its end, commas included.
-		args = append(args, "--release-write-path", p)
+		args = append(args, "--remove", p)
 	}
 	return fmt.Sprintf("; or the root narrows %s to what it has changed with `%s`, which keeps its postconditions",
-		holder, hint.JobApply.With(args...))
+		holder, hint.JobWritePaths.With(args...))
 }

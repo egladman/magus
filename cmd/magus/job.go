@@ -94,6 +94,8 @@ func jobCommand(ctx context.Context, root string, args []string) error {
 		return jobDelete(ctx, root, args[1:])
 	case hint.JobStop.Leaf():
 		return jobStop(ctx, args[1:])
+	case hint.JobWritePaths.Leaf():
+		return jobWritePaths(ctx, root, args[1:])
 	case "apply":
 		return jobApply(ctx, root, args[1:])
 	case "prune":
@@ -2024,68 +2026,79 @@ func jobApply(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	addPaths, err := jobs.ClaimPaths(cliflags.FlagJobApplyAddWritePath, flags.AddWritePath)
-	if err != nil {
-		return err
-	}
-	releasePaths, err := jobs.ClaimPaths(cliflags.FlagJobApplyReleaseWritePath, flags.ReleaseWritePath)
-	if err != nil {
-		return err
-	}
-	editing := len(addPaths) > 0 || len(releasePaths) > 0
-	var (
-		records []jobtypes.Declaration
-		store   *jobs.Store
-	)
 	root = resolveRootOrEmpty(root)
 	switch {
-	case editing && (flags.F != "" || flags.Stdin):
-		return exit.Usagef("magus job apply: --add-write-path and --release-write-path edit the job they name, and -f or --stdin applies whole records: name one or the other")
 	case flags.F != "" && flags.Stdin:
 		return exit.Usagef("magus job apply: -f reads a file and --stdin reads stdin: name one")
 	case flags.F == "-":
 		return exit.Usagef("magus job apply: stdin is --stdin, as on job fork, not -f -")
-	case editing && len(pos) != 1:
-		return exit.Usagef("magus job apply: --add-write-path and --release-write-path edit one job: name its id as the one argument")
-	case !editing && len(pos) > 0:
+	case len(pos) > 0:
 		return exit.Usagef("magus job apply: the records name their jobs, so %q is one argument too many", pos[0])
-	case !editing:
-		var in io.Reader
-		switch {
-		case flags.Stdin:
-			in = os.Stdin
-		case flags.F == "":
-			return exit.Usagef("magus job apply: name the records with -f <file>, or --stdin")
-		default:
-			f, err := os.Open(flags.F)
-			if err != nil {
-				return fmt.Errorf("magus job apply: %w", err)
-			}
-			defer f.Close()
-			in = f
-		}
-		var defaulted []jobs.DefaultedAccept
-		if records, defaulted, err = jobs.DecodeDeclarations(in); err != nil {
-			return exit.Usagef("magus job apply: %s (`%s` prints the schema each record must satisfy)", err, hint.JobFork.With("--schema"))
-		}
-		noteDefaultedAccepts(ctx, defaulted)
-		if slices.ContainsFunc(records, func(r jobtypes.Declaration) bool { return len(r.Claim) > 0 }) {
-			return applyClaim(ctx, root, records)
-		}
 	}
-	// A dry run assigns no tier, so it runs no matrix.
-	store, err = openJobs(ctx, root, jobOpen{DryRun: globalCfg.DryRun, ModelTiers: !globalCfg.DryRun})
-	if err != nil {
-		return err
-	}
-	if editing {
-		edited, err := jobs.WidenedDeclaration(ctx, store, pos[0], addPaths)
-		if err == nil {
-			edited, err = jobs.NarrowedDeclaration(edited, pos[0], releasePaths)
-		}
+	var in io.Reader
+	switch {
+	case flags.Stdin:
+		in = os.Stdin
+	case flags.F == "":
+		return exit.Usagef("magus job apply: name the records with -f <file>, or --stdin")
+	default:
+		f, err := os.Open(flags.F)
 		if err != nil {
 			return fmt.Errorf("magus job apply: %w", err)
 		}
+		defer f.Close()
+		in = f
+	}
+	records, defaulted, err := jobs.DecodeDeclarations(in)
+	if err != nil {
+		return exit.Usagef("magus job apply: %s (`%s` prints the schema each record must satisfy)", err, hint.JobFork.With("--schema"))
+	}
+	noteDefaultedAccepts(ctx, defaulted)
+	if slices.ContainsFunc(records, func(r jobtypes.Declaration) bool { return len(r.Claim) > 0 }) {
+		return applyClaim(ctx, root, records)
+	}
+	return applyJobs(ctx, root, records, "", nil, nil)
+}
+
+func jobWritePaths(ctx context.Context, root string, args []string) error {
+	var flags *cliflags.JobWritePathsFlags
+	pos, err := commandParse("job write-paths", args, func(fs *flag.FlagSet) {
+		flags = cliflags.BindJobWritePaths(fs)
+		fs.Usage = func() { printRegisteredHelp(fs) }
+	})
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 || strings.TrimSpace(pos[0]) == "" {
+		return exit.Usagef("magus job write-paths: name one job")
+	}
+	add, err := jobs.ClaimPaths(cliflags.FlagJobWritePathsAdd, flags.Add)
+	if err != nil {
+		return err
+	}
+	remove, err := jobs.ClaimPaths(cliflags.FlagJobWritePathsRemove, flags.Remove)
+	if err != nil {
+		return err
+	}
+	if len(add)+len(remove) == 0 {
+		return exit.Usagef("magus job write-paths: specify --add or --remove")
+	}
+	return applyJobs(ctx, resolveRootOrEmpty(root), nil, pos[0], add, remove)
+}
+
+func applyJobs(ctx context.Context, root string, records []jobtypes.Declaration, id string, add, remove []string) error {
+	// A dry run assigns no tier, so it runs no matrix.
+	store, err := openJobs(ctx, root, jobOpen{DryRun: globalCfg.DryRun, ModelTiers: !globalCfg.DryRun})
+	if err != nil {
+		return err
+	}
+	var base *jobtypes.Declaration
+	if id != "" {
+		before, edited, err := jobs.EditWritePaths(ctx, store, id, add, remove)
+		if err != nil {
+			return fmt.Errorf("magus job write-paths: %w", err)
+		}
+		base = &before
 		records = []jobtypes.Declaration{edited}
 	}
 	jobWS := jobWorkspace(ctx, root)
@@ -2126,7 +2139,13 @@ func jobApply(ctx context.Context, root string, args []string) error {
 			slog.InfoContext(ctx, fmt.Sprintf("%s: %s", records[i].ID, n), attr.Notice("note"))
 		}
 	}
-	applied, err := jobs.Apply(ctx, store, records, globalCfg.Jobs, evidence.GraphSymbolReader(graph.Load), checkpoint, globalCfg.DryRun)
+	read := evidence.GraphSymbolReader(graph.Load)
+	var applied []jobs.Applied
+	if base == nil {
+		applied, err = jobs.Apply(ctx, store, records, globalCfg.Jobs, read, checkpoint, globalCfg.DryRun)
+	} else {
+		applied, err = jobs.ApplyIfUnchanged(ctx, store, records, base, globalCfg.Jobs, read, checkpoint, globalCfg.DryRun)
+	}
 	if err != nil {
 		ids := make([]string, len(records))
 		for i, rec := range records {
@@ -2152,6 +2171,9 @@ func jobApply(ctx context.Context, root string, args []string) error {
 	claims := applyClaimNotes(ctx, store, applied)
 	if opts.Format == outputText {
 		jobs.PrintApply(os.Stdout, applied, claims, globalCfg.DryRun)
+		if base != nil && globalCfg.DryRun && len(applied) == 1 {
+			fmt.Printf("resulting write paths: %q\n", applied[0].Next.Paths.Write)
+		}
 		for _, a := range applied {
 			noteForkNotices(ctx, opts, a.Notices)
 		}

@@ -235,7 +235,7 @@ func TestUnorderedFileShareNamesTheHoldersUnusedPaths(t *testing.T) {
 	assert.Contains(t, ps[0].Message, "A (running, updated")
 	assert.Contains(t, ps[0].Message, "A has changed nothing under notes.md")
 	assert.Contains(t, ps[0].Hint, "--depends-on A")
-	assert.Contains(t, ps[0].Hint, "the root narrows A to what it has changed with `magus job apply A --release-write-path notes.md`, which keeps its postconditions")
+	assert.Contains(t, ps[0].Hint, "the root narrows A to what it has changed with `magus job write-paths A --remove notes.md`, which keeps its postconditions")
 
 	requests := releaseRequests(t, bRoot)
 	require.Len(t, requests, 1, "a shared file that is not a project's configuration asks too")

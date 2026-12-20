@@ -199,7 +199,7 @@ func TestTermsRendersTheInterfaceFirstThenWhatMayBreak(t *testing.T) {
 		"  Open (signature): func Open(root string) error\n" +
 		"    opens the ledger at root\n" +
 		"  OpenLegacy (absent)\n" +
-		"\ninstructions\n"
+		"\ntask\n"
 	assert.True(t, strings.HasPrefix(got, want), "got:\n%s", got)
 	for _, section := range []string{
 		"\nmay break\n  --old-flag\n  ledger.Open\n",

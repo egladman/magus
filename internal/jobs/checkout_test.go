@@ -393,7 +393,7 @@ func TestSharedCheckoutRefusalNamesTheHoldersUnusedPaths(t *testing.T) {
 	assert.Contains(t, ps[0].Message, "; running, updated")
 	assert.Contains(t, ps[0].Message, "wave/worker-one has changed nothing under internal/job/store.go")
 	assert.Contains(t, ps[0].Hint, "--depends-on wave/worker-one")
-	assert.Contains(t, ps[0].Hint, "the root narrows wave/worker-one to what it has changed with `magus job apply wave/worker-one --release-write-path internal/job/store.go`, which keeps its postconditions")
+	assert.Contains(t, ps[0].Hint, "the root narrows wave/worker-one to what it has changed with `magus job write-paths wave/worker-one --remove internal/job/store.go`, which keeps its postconditions")
 
 	requests := releaseRequests(t, root)
 	require.Len(t, requests, 1)

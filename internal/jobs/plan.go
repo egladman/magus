@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"io"
 	"path"
 	"slices"
@@ -63,12 +64,15 @@ func ForkMerge(ctx context.Context, store *Store, id string, merge func(*job.Job
 	if err := v.Error(); err != nil {
 		return job.Job{}, err
 	}
-	return writeMerge(ctx, store, id, merge, limits, v.WriteProof)
+	return writeMerge(ctx, store, id, merge, limits, v.WriteProof, nil)
 }
 
 // writeMerge stores a merge that validated, stamping when it did.
-func writeMerge(ctx context.Context, store *Store, id string, merge func(*job.Job), limits config.Jobs, proof job.WriteProof) (job.Job, error) {
-	stored, err := store.Update(ctx, id, func(u *job.Job) {
+func writeMerge(ctx context.Context, store *Store, id string, merge func(*job.Job), limits config.Jobs, proof job.WriteProof, base *job.Declaration) (job.Job, error) {
+	stored, err := store.Mutate(ctx, id, job.AsDeclaration, func(u *job.Job, exists bool, _ int64) error {
+		if base != nil && (!exists || !reflect.DeepEqual(RetryDeclaration(*u), *base)) {
+			return fmt.Errorf("job %s changed while editing write paths, review its current spec and retry", id)
+		}
 		created := u.Created == 0
 		merge(u)
 		if created && u.Deadline == 0 && limits.DefaultTimeout > 0 {
@@ -78,6 +82,7 @@ func writeMerge(ctx context.Context, store *Store, id string, merge func(*job.Jo
 			u.WriteProof = proof
 		}
 		u.Validated = time.Now().Unix()
+		return nil
 	})
 	if err == nil {
 		store.noteNoAuthority(stored)
@@ -226,6 +231,14 @@ func postconditionIDs(postconditions []job.Postcondition) []string {
 // dryRun returns what would be written and writes nothing, a refusal's release request
 // included.
 func Apply(ctx context.Context, store *Store, records []job.Declaration, limits config.Jobs, read SymbolReader, checkpoint func() string, dryRun bool) ([]Applied, error) {
+	return ApplyIfUnchanged(ctx, store, records, nil, limits, read, checkpoint, dryRun)
+}
+
+// ApplyIfUnchanged checks a path edit's original spec again under the write lock.
+func ApplyIfUnchanged(ctx context.Context, store *Store, records []job.Declaration, base *job.Declaration, limits config.Jobs, read SymbolReader, checkpoint func() string, dryRun bool) ([]Applied, error) {
+	if base != nil && (len(records) != 1 || records[0].ID != base.ID) {
+		return nil, fmt.Errorf("a path edit must name only job %s", base.ID)
+	}
 	rows, err := store.List(ctx, job.Swept(), job.IncludingEnded())
 	if err != nil {
 		return nil, err
@@ -332,7 +345,7 @@ func Apply(ctx context.Context, store *Store, records []job.Declaration, limits 
 		return plan, nil
 	}
 	for k := range plan {
-		stored, err := writeMerge(ctx, store, plan[k].Next.ID, merges[k], limits, proofs[k])
+		stored, err := writeMerge(ctx, store, plan[k].Next.ID, merges[k], limits, proofs[k], base)
 		if err != nil {
 			return plan[:k], fmt.Errorf("wrote %d of %d record(s), then %s: %w", k, len(plan), plan[k].Next.ID, err)
 		}
@@ -362,7 +375,7 @@ func droppedPostconditionProblems(prev, next job.Job) types.JobProblems {
 		ps = append(ps, types.JobProblem{
 			Code: types.JobRecordInvalid, Field: "postconditions", Subject: g.ID,
 			Message: fmt.Sprintf("the record releases a write path of %s and drops its postcondition %q", prev.ID, g.ID),
-			Hint:    fmt.Sprintf("keep the postcondition %q, or release the path alone with `%s`", g.ID, hint.JobApply.With(prev.ID, "--release-write-path", "<path>")),
+			Hint:    fmt.Sprintf("keep the postcondition %q, or release the path alone with `%s`", g.ID, hint.JobWritePaths.With(prev.ID, "--remove", "<path>")),
 		})
 	}
 	return ps

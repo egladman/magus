@@ -862,7 +862,7 @@ func WriteFork(ctx context.Context, store *Store, plan ForkPlan, amend func(*job
 			amend(u)
 		}
 	}
-	return writeMerge(ctx, store, plan.id, merge, limits, proof)
+	return writeMerge(ctx, store, plan.id, merge, limits, proof, nil)
 }
 
 // lineageIDs is the id of planned's parent, each of its ancestors in

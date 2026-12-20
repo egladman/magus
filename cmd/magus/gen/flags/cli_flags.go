@@ -300,12 +300,8 @@ const (
 	FlagInitLocal = "local"
 	// init: --vcs
 	FlagInitVCS = "vcs"
-	// job apply: --add-write-path
-	FlagJobApplyAddWritePath = "add-write-path"
 	// job apply: --f
 	FlagJobApplyF = "f"
-	// job apply: --release-write-path
-	FlagJobApplyReleaseWritePath = "release-write-path"
 	// job apply: --stdin
 	FlagJobApplyStdin = "stdin"
 	// job exec: --slots
@@ -376,6 +372,10 @@ const (
 	FlagJobReapStdin = "stdin"
 	// job rm: --force
 	FlagJobRmForce = "force"
+	// job write-paths: --add
+	FlagJobWritePathsAdd = "add"
+	// job write-paths: --remove
+	FlagJobWritePathsRemove = "remove"
 	// ls job: --all
 	FlagLsJobAll = "all"
 	// ls jobs: --all
@@ -1718,10 +1718,8 @@ func BindJobFork(fs *flag.FlagSet) *JobForkFlags {
 
 // JobApplyFlags are the flags declared for `magus job apply`.
 type JobApplyFlags struct {
-	F                string   // -f
-	Stdin            bool     // --[no-]stdin
-	AddWritePath     []string // --add-write-path
-	ReleaseWritePath []string // --release-write-path
+	F     string // -f
+	Stdin bool   // --[no-]stdin
 }
 
 // BindJobApply registers `magus job apply`'s flags on fs and returns the destination.
@@ -1730,8 +1728,20 @@ func BindJobApply(fs *flag.FlagSet) *JobApplyFlags {
 	fs.StringVar(&f.F, FlagJobApplyF, "", "The records to apply from a `file`: one JSON job, a JSON array, or one job per line")
 	fs.BoolVar(&f.Stdin, FlagJobApplyStdin, false, "Read the records from stdin instead of a file, as job fork --stdin does")
 	command.NegatedBoolVar(fs, &f.Stdin, FlagJobApplyStdin)
-	command.StringListVar(fs, &f.AddWritePath, FlagJobApplyAddWritePath, "A path to add to the job's write paths, or `<file>#<declaration>` to claim one declaration of a file; repeatable or comma-separated")
-	command.StringListVar(fs, &f.ReleaseWritePath, FlagJobApplyReleaseWritePath, "A write path to drop from the job, keeping its postconditions and check; repeatable or comma-separated, and a `<file>#<declaration>` claim is one path")
+	return &f
+}
+
+// JobWritePathsFlags are the flags declared for `magus job write-paths`.
+type JobWritePathsFlags struct {
+	Add    []string // --add
+	Remove []string // --remove
+}
+
+// BindJobWritePaths registers `magus job write-paths`'s flags on fs and returns the destination.
+func BindJobWritePaths(fs *flag.FlagSet) *JobWritePathsFlags {
+	var f JobWritePathsFlags
+	command.StringListVar(fs, &f.Add, FlagJobWritePathsAdd, "A path to add to the job's write paths, or `<file>#<declaration>` to claim one declaration of a file; repeatable or comma-separated")
+	command.StringListVar(fs, &f.Remove, FlagJobWritePathsRemove, "A write path to drop from the job, keeping its postconditions and check; repeatable or comma-separated, and a `<file>#<declaration>` claim is one path")
 	return &f
 }
 

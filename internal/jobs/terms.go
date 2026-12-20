@@ -190,7 +190,7 @@ func (b Terms) String() string {
 	}
 
 	writeList(&s, "interface", interfaceLines(b.Lease.Postconditions))
-	writeBlock(&s, "instructions", b.Lease.Instructions())
+	writeBlock(&s, "task", b.Lease.Instructions())
 	writeAttempts(&s, b.Lease, job.NewAttempts(b.Attempts))
 	writeList(&s, "may break", b.Lease.Breaks)
 	if b.Stage.Known() {

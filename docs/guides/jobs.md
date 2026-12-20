@@ -192,7 +192,7 @@ job: refactor/pricing
 model tier: bounded (rank 1), default: "the declared default" at magus/modeltiers
 skills: short
 
-instructions
+task
 totals are computed in cents
 
 write paths
@@ -461,7 +461,7 @@ job: currency
 model tier: bounded (rank 1), default: "the declared default" at magus/modeltiers
 skills: short
 
-instructions
+task
 prices carry a currency code
 
 write paths

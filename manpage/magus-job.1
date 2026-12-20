@@ -132,17 +132,20 @@ A path this job may write, or <file>#<declaration> to claim one declaration of a
 .SS job apply options
 .RS
 .TP
-\fB\-\-add\-write\-path\fR \fI<file>#<declaration>\fR
-A path to add to the job's write paths, or <file>#<declaration> to claim one declaration of a file; repeatable or comma\-separated
-.TP
 \fB\-f\fR \fIfile\fR
 The records to apply from a file: one JSON job, a JSON array, or one job per line
 .TP
-\fB\-\-release\-write\-path\fR \fI<file>#<declaration>\fR
-A write path to drop from the job, keeping its postconditions and check; repeatable or comma\-separated, and a <file>#<declaration> claim is one path
-.TP
 \fB\-\-[no\-]stdin\fR (default: off)
 Read the records from stdin instead of a file, as job fork \-\-stdin does
+.RE
+.SS job write\-paths options
+.RS
+.TP
+\fB\-\-add\fR \fI<file>#<declaration>\fR
+A path to add to the job's write paths, or <file>#<declaration> to claim one declaration of a file; repeatable or comma\-separated
+.TP
+\fB\-\-remove\fR \fI<file>#<declaration>\fR
+A write path to drop from the job, keeping its postconditions and check; repeatable or comma\-separated, and a <file>#<declaration> claim is one path
 .RE
 .SS job exec options
 .RS
@@ -227,6 +230,9 @@ Declare one job, from flags or a JSON record on stdin
 .TP
 \fBapply\fR
 Upsert jobs' specs from a file or stdin, keeping each job's state
+.TP
+\fBwrite\-paths\fR
+Add or remove write permissions on one job
 .TP
 \fBexec\fR
 Take the lease on a job here, and record the base this checkout landed on

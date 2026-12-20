@@ -81,7 +81,13 @@ func ClaimPaths(name string, values []string) ([]string, error) {
 	var paths claimListFlag
 	for _, v := range values {
 		if err := paths.Set(v); err != nil {
-			return nil, exit.Usagef("magus job apply: --%s %q: %s", name, v, err)
+			return nil, exit.Usagef("magus job write-paths: --%s %q: %s", name, v, err)
+		}
+	}
+	for _, p := range paths {
+		file, decl := job.SplitClaim(p)
+		if file == "" || (job.HasClaim(p) && decl == "") {
+			return nil, exit.Usagef("magus job write-paths: --%s %q needs a path and a nonempty declaration after #", name, p)
 		}
 	}
 	return paths, nil
@@ -238,39 +244,44 @@ func RetriedDeclaration(ctx context.Context, store *Store, row job.Declaration) 
 	return retried, nil
 }
 
-// WidenedDeclaration is the job's own spec plus the paths it lacks, so a
-// widening is validated as a whole record is.
-func WidenedDeclaration(ctx context.Context, store *Store, id string, add []string) (job.Declaration, error) {
+func claimIndex(paths []string, value string) int {
+	file, decl := job.SplitClaim(value)
+	file = job.CleanPath(file)
+	return slices.IndexFunc(paths, func(p string) bool {
+		f, d := job.SplitClaim(p)
+		return d == decl && job.CleanPath(f) == file
+	})
+}
+
+// EditWritePaths returns the original spec and the proposed replacement.
+func EditWritePaths(ctx context.Context, store *Store, id string, add, remove []string) (job.Declaration, job.Declaration, error) {
 	rows, err := store.List(ctx, job.IncludingEnded())
 	if err != nil {
-		return job.Declaration{}, err
+		return job.Declaration{}, job.Declaration{}, err
 	}
 	i := slices.IndexFunc(rows, func(r job.Job) bool { return r.ID == id })
 	if i < 0 {
-		return job.Declaration{}, exit.Usagef("no job %s to widen; `%s` lists them", id, hint.LsJobs)
+		return job.Declaration{}, job.Declaration{}, exit.Usagef("no job %s to edit; `%s` lists them", id, hint.LsJobs)
 	}
-	rec := RetryDeclaration(rows[i])
-	rec.Paths.Write = slices.Clone(rec.Paths.Write)
+	before := RetryDeclaration(rows[i])
+	rec := before
+	rec.Paths.Write = slices.Clone(before.Paths.Write)
 	for _, p := range add {
-		if !slices.Contains(rec.Paths.Write, p) {
+		if claimIndex(remove, p) >= 0 {
+			return job.Declaration{}, job.Declaration{}, exit.Usagef("cannot add and remove the same write path %q", p)
+		}
+		if claimIndex(rec.Paths.Write, p) < 0 {
 			rec.Paths.Write = append(rec.Paths.Write, p)
 		}
 	}
-	return rec, nil
-}
-
-// NarrowedDeclaration is rec without the paths in release; postconditions stay.
-// A path the job does not hold is refused, so a typo is never a no-op.
-func NarrowedDeclaration(rec job.Declaration, id string, release []string) (job.Declaration, error) {
-	rec.Paths.Write = slices.Clone(rec.Paths.Write)
-	for _, p := range release {
-		i := slices.Index(rec.Paths.Write, p)
+	for _, p := range remove {
+		i := claimIndex(rec.Paths.Write, p)
 		if i < 0 {
-			return job.Declaration{}, exit.Usagef("%s holds no write path %q to release", id, p)
+			return job.Declaration{}, job.Declaration{}, exit.Usagef("%s holds no write path %q to release", id, p)
 		}
 		rec.Paths.Write = slices.Delete(rec.Paths.Write, i, i+1)
 	}
-	return rec, nil
+	return before, rec, nil
 }
 
 // ParsePauseUntil reads a pause's --until as the unix second it lapses: a duration from now

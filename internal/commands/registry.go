@@ -2558,13 +2558,7 @@ Widening is the orchestrator's: a session holding a lease may apply only a spec
 that removes some of its own write paths, which releases them. Ending a job is
 ` + "`magus job exit`" + `.
 
---add-write-path <path> <id> widens one job without a record: it applies the
-job's own spec plus the paths, so every refusal of a whole record holds. It
-cannot be combined with -f.
-
---release-write-path <path> <id> drops the named write paths and keeps the rest
-of the job's spec, postconditions and check included. A path may be a ` + "`<file>#<declaration>`" + `
-claim, which runs to the end of its value.
+Use ` + "`magus job write-paths`" + ` to change only the write paths of one job.
 
 A record that removes a write path and drops postconditions the job carries is refused;
 each problem names the postcondition to keep.
@@ -2577,14 +2571,32 @@ record when it refuses a write it can prove. It applies alone.`,
 			Flags: []command.Flag{
 				{Name: "f", Kind: command.String, Doc: "The records to apply from a `file`: one JSON job, a JSON array, or one job per line"},
 				{Name: "stdin", Kind: command.Bool, Default: false, Doc: "Read the records from stdin instead of a file, as job fork --stdin does"},
-				{Name: "add-write-path", Kind: command.StringList, Doc: "A path to add to the job's write paths, or `<file>#<declaration>` to claim one declaration of a file; repeatable or comma-separated"},
-				{Name: "release-write-path", Kind: command.StringList, Doc: "A write path to drop from the job, keeping its postconditions and check; repeatable or comma-separated, and a `<file>#<declaration>` claim is one path"},
 			},
-			Usage: "magus job apply <-f <file>|--stdin|--add-write-path <path> <id>|--release-write-path <path> <id>>",
+			Usage: "magus job apply <-f <file>|--stdin>",
 			Examples: []command.Example{
 				{Comment: "Print what the records would change, writing nothing", Command: "magus job apply -f jobs.jsonl --dry-run"},
-				{Comment: "Widen one job by a path, without writing a record", Command: "magus job apply my-job --add-write-path internal/job/plan.go"},
-				{Comment: "Release a path and keep the job's postconditions", Command: "magus job apply my-job --release-write-path internal/job/list.go"},
+			},
+		},
+		{
+			Name:        "write-paths",
+			Effect:      command.EffectLocalWrite,
+			Short:       "Add or remove write permissions on one job",
+			Description: "Change one job's write paths in a single update, keeping its check and postconditions. Removing a path releases permission without deleting the file.",
+			Long: `Add or remove write paths on one job. Combine both flags to exchange paths
+in one update. Only the orchestrator may widen a job. A holder may release
+its own paths. Removing a path leaves the file intact.
+
+Repeat either flag for multiple paths. A value containing # names a single
+declaration claim, including any commas. Use --dry-run to preview the change.`,
+			Flags: []command.Flag{
+				{Name: "add", Kind: command.StringList, Doc: "A path to add to the job's write paths, or `<file>#<declaration>` to claim one declaration of a file; repeatable or comma-separated"},
+				{Name: "remove", Kind: command.StringList, Doc: "A write path to drop from the job, keeping its postconditions and check; repeatable or comma-separated, and a `<file>#<declaration>` claim is one path"},
+			},
+			Usage: "magus job write-paths <id> [--add <path>] [--remove <path>]",
+			Examples: []command.Example{
+				{Comment: "Widen one job by a path, without writing a record", Command: "magus job write-paths my-job --add internal/job/plan.go"},
+				{Comment: "Release a path and keep the job's postconditions", Command: "magus job write-paths my-job --remove internal/job/list.go"},
+				{Comment: "Preview a path exchange", Command: "magus job write-paths my-job --add new.go --remove old.go --dry-run"},
 			},
 		},
 		{
