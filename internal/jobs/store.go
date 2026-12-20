@@ -276,7 +276,7 @@ func (s *Store) view() *Store {
 }
 
 // withMigrations is s reading and writing through migrations instead of [jobMigrations],
-// for a test that plants a store at another migration.
+// including a reader pinned to the version still on disk.
 func (s *Store) withMigrations(migrations []migrate.Migration) *Store {
 	v := &Store{storeConfig: s.storeConfig}
 	v.migrations = migrations
@@ -595,6 +595,16 @@ func (s *Store) migrate(ctx context.Context, storePath string, _ object.Version,
 	if err := s.refuseOffBase(ctx, storePath, storeAt(st, header, found), due, last); err != nil {
 		return err
 	}
+	// Version 11 is the first layout with a supported live upgrade. Earlier
+	// layouts need the offline conversions below before their rows can be read.
+	if found >= 11 && found < len(s.migrations) {
+		if st.Numbered(header) {
+			return fmt.Errorf("upgrade the numbered job store with its original magus before migration")
+		}
+		if err := s.requireDrained(ctx, found); err != nil {
+			return err
+		}
+	}
 	if i := slices.IndexFunc(s.migrations, func(m migrate.Migration) bool { return m.Name == triesMoved }); i >= found {
 		if err := s.moveTries(ctx); err != nil {
 			return fmt.Errorf("moving tries to %s: %w", attemptsFileName, err)
@@ -621,6 +631,28 @@ func (s *Store) migrate(ctx context.Context, storePath string, _ object.Version,
 	}
 	if res.Migrated() {
 		fmt.Fprintf(s.noticeWriter(), "job: %s\n", res)
+	}
+	return nil
+}
+
+// requireDrained runs under the migration lock, before even the attempt log
+// changes. Only the latest row for each job owns a lease.
+func (s *Store) requireDrained(ctx context.Context, found int) error {
+	current := s.withMigrations(s.migrations[:found])
+	rows, err := current.Read(ctx)
+	if err != nil {
+		return fmt.Errorf("checking live jobs before migration: %w", err)
+	}
+	for _, row := range rows.Jobs {
+		if err := job.Unwritable(row); err != nil {
+			return err
+		}
+		if !job.ValidState(row.State) {
+			return fmt.Errorf("cannot migrate job %s with unknown state %q", row.ID, row.State)
+		}
+		if row.State.Live() {
+			return fmt.Errorf("job %s is %s: finish it with the original magus before upgrading the job store from %s", row.ID, row.State, rows.Version)
+		}
 	}
 	return nil
 }
