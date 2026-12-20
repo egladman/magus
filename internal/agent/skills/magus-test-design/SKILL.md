@@ -19,39 +19,56 @@ Do not use:
 test policy, enable a service, create credentials, or decide what runs locally, on a
 commit, or in host CI.{{else}}Observes evidence, recommends; does not choose test policy, enable service, create credentials, or decide what runs locally, on commit, in host CI.{{end}}
 
-{{if .Full}}## Gather only the evidence the decision needs{{else}}## Only needed evidence{{end}}
+## Find the closest existing case
 
-{{if .Full}}1. State the behavior as an observable contract: triggering input or event,
-   expected result or state, and visible side effects.{{else}}1. State behavior as observable contract: triggering input or event, expected result or state, visible side effects.{{end}}
-{{if .Full}}2. Discover the workspace's tests before naming a target:{{else}}2. Discover workspace tests before naming target:{{end}}
+State the trigger, expected result and visible side effects. Reuse current job
+evidence for the same proposal. For missing evidence, substitute workspace paths
+and a symbol or case name fragment below. Omit any unknown paths. Run with
+`{{tool "client"}}` or pass the quoted script to `{{cmd "buzz"}} -e`.
 
-   ```sh
-   magus describe targets -o name
-   magus describe target <selected-test-target> <project>
-   magus explain <node>
-   ```
+```buzz
+import "std";
+import "magus";
 
-{{if .Full}}3. Locate real collaborators and seams when that matters:{{else}}3. Real collaborators, seams, when that matters:{{end}}
+fun main(args: [str]) > void !> any {
+    final paths = ["<proposal>", "<existing source>", "<candidate suite>"];
+    final term = "<name>".lower();
+    final g = magus\graph();
+    foreach (f in magus\describe.file(paths).files) {
+        std\print("{f.path} {f.project} {f.role} exists={f.exists}");
+        if (!f.exists) { continue; }
+        final card = g.explain(f.path);
+        foreach (edges in [card.@"in", card.@"out"]) {
+            foreach (e in edges) {
+                final rel = e.relation.value;
+                if (rel == "splits" or ((rel == "defines" or rel == "references")
+                    and e.otherLabel.lower().indexOf(term) != null)) {
+                    std\print("{e.direction} {rel} {e.other}");
+                }
+            }
+        }
+    }
+}
+```
 
-   ```sh
-   magus refs <symbol>
-   magus explain <a> --to <b>
-   ```
+Follow `splits` both ways. Repeat with a paired path or another suite from
+`{{cmd "refs"}} '<exact symbol id>'`, including external suites and build variants.
+Inspect the fixture and assertions. A reference or pair suggests a candidate,
+and runtime discovery can find cases with no static callers. Report stale,
+partial or unknown results. If the graph lacks the file, check the nearest
+indexed parent with `{{skill "architecture-review"}}` and name the gap.
 
-{{if .Full}}4. Read the scoped code and existing tests. Identify the effects that change what a
-   lower boundary can prove. Those include a live process or runtime, the filesystem,
-   network, time, a scheduler, durable storage, or a language boundary.{{else}}4. Read scoped code, existing tests; find effects changing what lower boundary can prove: live process or runtime, filesystem, network, time, scheduler, durable storage, language boundary.{{end}}
+- Same setup and contract already covered? Stop.
+- Same trigger with a missing effect? Extend the assertion. For another input
+  with the same setup, prefer a row in the existing case.
+- Add a separate test only for an independent failure or setup that the existing
+  case cannot express clearly. Name the difference.
 
-{{if .Full}}Prefer `{{tool "client"}}` (`{{buzz "describe.evaluatedTarget"}}`, `{{buzz "graph.explain"}}`, `{{buzz "graph.refs"}}`,
-`{{buzz "graph.path"}}`); fall back to the CLI commands above. Do not start a server only to
-review test design.
-
-An `unknown` from `{{cmd "refs"}}` is missing evidence, not proof of no callers: record
-it. Never infer the tier from a filename, an existing mock, or a target called
-`test`.{{else}}Prefer `{{tool "client"}}` (`{{buzz "describe.evaluatedTarget"}}`, `{{buzz "graph.explain"}}`, `{{buzz "graph.refs"}}`, `{{buzz "graph.path"}}`); else CLI above.
-Do not start server only to review test design.
-`unknown` from `{{cmd "refs"}}`: missing evidence, not proof of no callers; record it.
-Never infer tier from filename, existing mock, or target called `test`.{{end}}
+Find the target with `{{cmd "describe targets"}} -o name`. Check enabled options
+with `{{cmd "describe target"}} <target> <project>`. Give a runnable selector and
+verify the execution log names the expected case. Zero selected proves nothing.
+A tag, filename or target controls selection. Classify the boundary by the
+behavior the case actually exercises.
 
 {{if .Full}}## Select the closest boundary that can falsify the contract{{else}}## Closest falsifying boundary{{end}}
 
@@ -90,14 +107,11 @@ Recommend run scope from observed cost and prerequisites; user chooses policy.{{
 
 {{if .Full}}## Decide which collaborators are real{{else}}## Which collaborators are real{{end}}
 
-{{if .Full}}Use a real collaborator by default. A fake implements the real behavior; a stub
-supplies only the response the subject needs. For every substitute, state:
-{{else}}Real collaborator by default. Fake implements real behavior; stub supplies only response subject needs.
-Every substitute, state:{{end}}
-{{if .Full}}- why the real dependency is unsuitable at this boundary;{{else}}- why real dependency unsuitable at this boundary;{{end}}
-{{if .Full}}- the contract the substitute preserves;{{else}}- contract substitute preserves;{{end}}
-{{if .Full}}- the real-boundary test that checks that contract;{{else}}- real-boundary test checking that contract;{{end}}
-{{if .Full}}- the failure mode the substitute cannot reveal.{{else}}- failure mode substitute cannot reveal.{{end}}
+Keep a collaborator real when its behavior is the claim. To check a retry
+decision, supply a timeout through a stub or controlled fake. To prove the
+client actually retries, observe requests through the real client. A mock
+expectation alone cannot establish delivery. Name what each substitute
+preserves and what it could hide.
 
 {{if .Full}}Never add an interface only to mock something. It earns its place only when the
 shipped boundary is meaningful on its own.
@@ -122,20 +136,13 @@ Normalize values varying between runs at boundary (temporary paths, timestamps, 
 Never normalize ordering, errors, or state changes contract includes.
 Internal setup fits only narrow owned unit invariant.{{end}}
 
-{{if .Full}}## Name and record the proposed case{{else}}## Case name{{end}}
+## Comparing placement over time
 
-{{if .Full}}Propose a case name in the repository's existing idiom; never impose a universal
-pattern or borrow one from another language. Record the case as:{{else}}Case name in repository's existing idiom; never impose universal pattern or borrow from another language. Record case as:{{end}}
-
-```text
-<proposed repository-idiomatic case name>
-  trigger/precondition -> complete observable result/state -> visible side effects
-  volatile invariants asserted separately
-```
-
-{{if .Full}}Hand language- or framework-specific mechanics to the applicable language guidance
-(syntax, helpers, fixture setup, naming). This skill keeps the boundary,
-collaborator, and observable-contract advice language agnostic.{{else}}Language- or framework-specific mechanics -> applicable language guidance.{{end}}
+Project churn and co-changes suggest where to look. To measure placement,
+compare pinned revisions with the same scope, parser and build settings.
+Follow renames and exclude generated files. Report the denominator, extensions
+to existing cases, new tests, verified boundaries, collaborator changes and
+unknowns. Missing history leaves the trend unknown.
 
 {{if .Full}}## Deliver the recommendation{{else}}## Deliver{{end}}
 
@@ -147,7 +154,7 @@ collaborator, and observable-contract advice language agnostic.{{else}}Language-
 {{if .Full}}3. Recommended tier and why it can falsify the contract.{{else}}3. Recommended tier, why it can falsify contract.{{end}}
 4. Collaborator matrix: `collaborator -> real/fake/stub -> reason -> contract check`.
 {{if .Full}}5. What the test asserts in full, after normalizing, and the volatile invariants separately.{{else}}5. What test asserts in full after normalizing; volatile invariants separately.{{end}}
-{{if .Full}}6. Proposed repository-idiomatic case name and its explicit case record.{{else}}6. Proposed repository-idiomatic case name, explicit case record.{{end}}
+6. Existing case path and name, smallest missing assertion or reason for a separate case in local style.
 {{if .Full}}7. Whether an existing boundary suffices, or the independent reason the shipped code
    needs a new or wider one.{{else}}7. Whether existing boundary suffices, or independent reason shipped code needs new or wider one.{{end}}
 {{if .Full}}8. How it runs: prerequisites, whether a developer reproduces it locally, cost, and
@@ -165,9 +172,8 @@ runtime fact is unavailable, the recommendation is **provisional**. Name the
 missing evidence and one concrete next action; do not fill the gap with a
 guess.{{end}}{{if .Full}}
 
-Do not claim a fake is protected by real-boundary coverage unless you name that
-test and its owning Magus target. If no such test exists, the plan
-must include it as complementary coverage.{{end}}{{if .Full}}
+Cite a real-boundary test and target before claiming it protects a fake.
+Recommend added coverage only for a named failure the existing tests miss.{{end}}{{if .Full}}
 
 ### Preservation gate
 
@@ -228,7 +234,7 @@ Boundary:
   reason this boundary can falsify the contract:
 
 Case:
-  proposed repository-idiomatic name:
+  existing case path and name, missing assertion or reason for a new case:
   trigger/precondition -> complete observable result/state -> visible side effects:
   volatile invariants asserted separately:
 

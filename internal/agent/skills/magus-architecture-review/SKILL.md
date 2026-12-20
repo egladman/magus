@@ -61,6 +61,32 @@ magus\DirsOptions{ layer = "<name>" })` filters directories by layer, `language`
 `depth`.{{else}}`{{buzz "graph.dir"}}("<path>")`: same card as record: `imports`, `importedBy`, `files`, `layer`, `importsIndexed`.
 `{{buzz "graph.dirs"}}("<glob>", opts: magus\DirsOptions{ layer = "<name>" })`: filters directories by layer, `language` or `depth`.{{end}}
 
+## Check the owner before adding a file or directory
+
+Classify the proposed path with `{{cmd "describe file"}} <path>`. For a missing path,
+start at the nearest existing parent. Compare the strongest existing owner from
+`{{cmd "query"}} "kind=symbol <concept>"` with that parent. Substitute both paths
+and run the body with `{{tool "client"}}` or `{{cmd "buzz"}} -e`.
+
+```buzz
+import "std";
+import "magus";
+
+fun main(args: [str]) > void !> any {
+    final g = magus\graph();
+    foreach (path in ["<existing parent>", "<candidate owner>"]) {
+        final d = g.dir(path);
+        std\print("{path} indexed={d.importsIndexed} layer={d.layer}");
+        std\print("imports={d.imports} importedBy={d.importedBy}");
+    }
+}
+```
+
+Check the candidate's responsibility, callers, required imports and allowed
+layers. An unindexed directory leaves dependencies unknown. Cite the best
+existing file and why it fits or which dependency rules it out. For tests,
+use `{{skill "test-design"}}` to check the paired suite and its assertions.
+
 {{if .Full}}## Every structural claim carries its evidence{{else}}## Every claim carries evidence{{end}}
 
 {{if .Full}}A proposal states facts about structure: what imports what, what is central, what is
