@@ -2112,6 +2112,7 @@
 {"group":"dir:libs/gopherbuzz/x/langservice","path":"libs/gopherbuzz/x/langservice/service_test.go"}
 {"group":"dir:libs/gopherbuzz/x/langservice","path":"libs/gopherbuzz/x/langservice/symbols.go"}
 {"group":"dir:libs/gopherbuzz/x/langservice","path":"libs/gopherbuzz/x/langservice/symbols_test.go"}
+{"group":"file:libs/oci/MAGUS.md","path":"libs/oci/MAGUS.md"}
 {"group":"dir:libs/proofread/testdata","path":"libs/proofread/testdata/guideline.md"}
 {"group":"dir:libs/proofread/train/wordclass","path":"libs/proofread/train/wordclass/fetch.go"}
 {"group":"dir:libs/proofread/train/wordclass","path":"libs/proofread/train/wordclass/perceptron.go"}
