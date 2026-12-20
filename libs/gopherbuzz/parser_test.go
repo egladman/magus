@@ -897,7 +897,9 @@ func (s *parseDepthSuite) TestMapType() {
 	s.pin(deepMapType, "map type")
 }
 
-func deepFunctionType(d int) string { return "fun f(_x: " + strings.Repeat("fun () > ", d) + "int) > void {}" }
+func deepFunctionType(d int) string {
+	return "fun f(_x: " + strings.Repeat("fun () > ", d) + "int) > void {}"
+}
 
 func (s *parseDepthSuite) TestFunctionType() {
 	s.pin(deepFunctionType, "function type")

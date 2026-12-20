@@ -57,11 +57,11 @@ func writeRun(t *testing.T, dir, id string, started time.Time, dur time.Duration
 }
 
 func TestADryRunForkIsNoLedgerWrite(t *testing.T) {
- for _, verb := range []string{"fork", "apply"} {
-  args := []string{"job", verb, "--dry-run", "--stdin"}
-  require.Equal(t, rebind{}, leaseRebind(hint.Invocation{Name: "magus", Args: args}, "", holder{}))
-  require.False(t, magusFlag([]string{"job", verb, "--dry-run=false", "--stdin"}, "dry-run"))
- }
+	for _, verb := range []string{"fork", "apply"} {
+		args := []string{"job", verb, "--dry-run", "--stdin"}
+		require.Equal(t, rebind{}, leaseRebind(hint.Invocation{Name: "magus", Args: args}, "", holder{}))
+		require.False(t, magusFlag([]string{"job", verb, "--dry-run=false", "--stdin"}, "dry-run"))
+	}
 }
 
 func TestIsGateCommand(t *testing.T) {

@@ -74,7 +74,7 @@ type AgentSkill struct {
 	Body        string
 	// Variant selects the level of detail delivered to a reader. Installation
 	// always writes the short body and its linked reference.
-	Variant tier.SkillVariant
+	Variant   tier.SkillVariant
 	Reference string
 }
 

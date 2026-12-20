@@ -60,7 +60,9 @@ const jobRecordReadWhy = "A text tool prints the record as escaped JSON: the ins
 // jobRecordReadFires is the first job record a reader on the line names. A file operand
 // or a `<` redirect counts, resolved against dir; "" when none does.
 func jobRecordReadFires(cmds []hint.Invocation, command string, d Dialect, dir string) string {
-	if jobReadersTransformOnly(command, d) { return "" }
+	if jobReadersTransformOnly(command, d) {
+		return ""
+	}
 	var operands []string
 	for _, c := range cmds {
 		if jobRecordReaders[filepath.Base(c.Name)] {
@@ -86,43 +88,67 @@ func jobRecordReadFires(cmds []hint.Invocation, command string, d Dialect, dir s
 // jobReadersTransformOnly checks the parsed statements before exempting readers.
 // A redirect is still subject to the write rules.
 func jobReadersTransformOnly(command string, d Dialect) bool {
- f, err := parseFile(command, d)
- if err != nil { return false }
- transformed := map[*syntax.Stmt]bool{}
- syntax.Walk(f, func(n syntax.Node) bool {
-  b, ok := n.(*syntax.BinaryCmd)
-  if !ok || b.Op != syntax.Pipe { return true }
-  call, ok := b.Y.Cmd.(*syntax.CallExpr)
-  if !ok { return true }
-  var args []string
-  for _, a := range call.Args { args = append(args, a.Lit()) }
-  if len(args) >= 4 && filepath.Base(args[0]) == "magus" {
-   rest := strings.Join(args[1:], " ")
-   if rest == "job fork --stdin" || rest == "job apply --stdin" || rest == "describe job --stdin" || rest == "job fork --stdin --dry-run" || rest == "job fork --dry-run --stdin" || rest == "job apply --stdin --dry-run" || rest == "describe job --stdin --dry-run" {
-    transformed[b.X] = true
-   }
-  }
-  return true
- })
- count, valid := 0, true
- syntax.Walk(f, func(n syntax.Node) bool {
-  st, ok := n.(*syntax.Stmt)
-  if !ok { return true }
-  call, ok := st.Cmd.(*syntax.CallExpr)
-  if !ok || len(call.Args) == 0 { return true }
-  name := filepath.Base(call.Args[0].Lit())
-  if !jobRecordReaders[name] { return true }
-  count++
-  eligible := name == "jq" || name == "yq" || name == "sed" || name == "awk"
-  if name == "sed" {
-   for _, a := range call.Args[1:] { if strings.HasPrefix(a.Lit(), "-i") { eligible = false } }
-  }
-  redirected := false
-  for _, r := range st.Redirs { if r.Op == syntax.RdrOut && r.Word != nil { redirected = true } }
-  if !eligible || (!redirected && !transformed[st]) { valid = false }
-  return true
- })
- return count > 0 && valid
+	f, err := parseFile(command, d)
+	if err != nil {
+		return false
+	}
+	transformed := map[*syntax.Stmt]bool{}
+	syntax.Walk(f, func(n syntax.Node) bool {
+		b, ok := n.(*syntax.BinaryCmd)
+		if !ok || b.Op != syntax.Pipe {
+			return true
+		}
+		call, ok := b.Y.Cmd.(*syntax.CallExpr)
+		if !ok {
+			return true
+		}
+		var args []string
+		for _, a := range call.Args {
+			args = append(args, a.Lit())
+		}
+		if len(args) >= 4 && filepath.Base(args[0]) == "magus" {
+			rest := strings.Join(args[1:], " ")
+			if rest == "job fork --stdin" || rest == "job apply --stdin" || rest == "describe job --stdin" || rest == "job fork --stdin --dry-run" || rest == "job fork --dry-run --stdin" || rest == "job apply --stdin --dry-run" || rest == "describe job --stdin --dry-run" {
+				transformed[b.X] = true
+			}
+		}
+		return true
+	})
+	count, valid := 0, true
+	syntax.Walk(f, func(n syntax.Node) bool {
+		st, ok := n.(*syntax.Stmt)
+		if !ok {
+			return true
+		}
+		call, ok := st.Cmd.(*syntax.CallExpr)
+		if !ok || len(call.Args) == 0 {
+			return true
+		}
+		name := filepath.Base(call.Args[0].Lit())
+		if !jobRecordReaders[name] {
+			return true
+		}
+		count++
+		eligible := name == "jq" || name == "yq" || name == "sed" || name == "awk"
+		if name == "sed" {
+			for _, a := range call.Args[1:] {
+				if strings.HasPrefix(a.Lit(), "-i") {
+					eligible = false
+				}
+			}
+		}
+		redirected := false
+		for _, r := range st.Redirs {
+			if r.Op == syntax.RdrOut && r.Word != nil {
+				redirected = true
+			}
+		}
+		if !eligible || (!redirected && !transformed[st]) {
+			valid = false
+		}
+		return true
+	})
+	return count > 0 && valid
 }
 
 // readerRedirects are the literal `<` sources of the line's reader commands.

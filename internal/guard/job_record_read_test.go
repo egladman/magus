@@ -45,14 +45,14 @@ func (s *JobRecordReadSuite) TestAReaderOverARecordIsRefusedWithTheRoute() {
 }
 
 func (s *JobRecordReadSuite) TestATransformDoesNotPrintTheRecord() {
- for _, line := range []string{"jq . rec.json > out.json", "jq . rec.json | magus job fork --stdin --dry-run"} {
-  s.NotEqual(denyRuleJobRecordRead, s.judge(line).Rule.Name, line)
- }
- for _, line := range []string{"jq . rec.json", "jq . rec.json | less"} {
-  v := s.judge(line)
-  s.Equal(denyRuleJobRecordRead, v.Rule.Name, line)
-  s.Contains(v.Deny, "is a job record;", line)
- }
+	for _, line := range []string{"jq . rec.json > out.json", "jq . rec.json | magus job fork --stdin --dry-run"} {
+		s.NotEqual(denyRuleJobRecordRead, s.judge(line).Rule.Name, line)
+	}
+	for _, line := range []string{"jq . rec.json", "jq . rec.json | less"} {
+		v := s.judge(line)
+		s.Equal(denyRuleJobRecordRead, v.Rule.Name, line)
+		s.Contains(v.Deny, "is a job record;", line)
+	}
 }
 
 func (s *JobRecordReadSuite) TestAnotherJSONFileOrAStorePasses() {

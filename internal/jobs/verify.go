@@ -57,8 +57,8 @@ type Observed struct {
 	// and a gate would be satisfied by a failed observation.
 	ChangedKnown bool
 	// Integrated records branches reachable from checkout HEAD.
-	Integrated []string
-	IntegratedKnown bool
+	Integrated       []string
+	IntegratedKnown  bool
 	IntegratedReason string
 	// ChangedFrom is the checkpoint the diff was taken against, named in violations so
 	// a reader can re-run the comparison.

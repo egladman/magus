@@ -382,7 +382,7 @@ func (s *BandSuite) TestOutputFocusCollapsesTheTreeToTheSelectedFailure() {
 	s.preview(h, 6)
 	h.setFocus(focusPreview)
 
-	s.Zero(sc.FindRow("╰── lint"),"the rest of the tree is gone")
+	s.Zero(sc.FindRow("╰── lint"), "the rest of the tree is gone")
 	collapsed := sc.Row(sc.FindRow("api build"))
 	s.Contains(collapsed, "▸ api build")
 	s.Contains(collapsed, "(1 of 3)")
