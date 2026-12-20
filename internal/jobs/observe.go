@@ -54,6 +54,9 @@ func CheckpointObserver(root string, symbols SymbolReader) Observer {
 	return func(ctx context.Context, row job.Job) (Observed, error) {
 		ctx = withFootprintCache(ctx, footprintCacheIn(ctx).forRow(row))
 		tree := WorkTree(root, row)
+		if missingCheckout(row, tree) {
+			return Observed{RegionsReason: "the job's checkout is unavailable"}, nil
+		}
 		var driver types.VCSDriver
 		unresolved := ""
 		if checkpointRevision(row.Checkpoint) != "" {
@@ -109,15 +112,21 @@ func integratedBranches(ctx context.Context, driver types.VCSDriver, tree string
 	return reached, true, ""
 }
 
-// WorkTree is the checkout a job's work lives in: the one that took it, while it still
-// exists, else root. The waiter usually sits in another checkout, and grading that one's
-// diff held the job to work it never did.
+func missingCheckout(row job.Job, tree string) bool {
+	return tree == "" && (row.CheckoutRoot != "" || row.Worktree != nil)
+}
+
+// WorkTree returns the holder's checkout. Only a job with no checkout uses the caller's tree.
+// An empty result means tree observations are unavailable.
 func WorkTree(root string, row job.Job) string {
-	if row.CheckoutRoot == "" || root == "" {
+	if row.Worktree != nil && !row.Worktree.Standing() {
+		return ""
+	}
+	if row.CheckoutRoot == "" {
 		return root
 	}
-	if info, err := os.Stat(row.CheckoutRoot); err != nil || !info.IsDir() {
-		return root
+	if info, err := os.Stat(row.CheckoutRoot); err != nil || !info.IsDir() || root == "" {
+		return ""
 	}
 	return row.CheckoutRoot
 }

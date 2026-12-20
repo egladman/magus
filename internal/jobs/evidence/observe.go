@@ -55,6 +55,9 @@ func runsAtCurrentKey(graphIn func(tree string) *Graph, env Env) jobs.CurrentRun
 func Observer(root string, graphIn func(tree string) *Graph, env Env) jobs.Observer {
 	return func(ctx context.Context, row jobtypes.Job) (jobs.Observed, error) {
 		tree := jobs.WorkTree(root, row)
+		if tree == "" {
+			return jobs.CheckpointObserver(root, nil)(ctx, row)
+		}
 		graph := graphIn(tree)
 		seen, err := jobs.CheckpointObserver(root, GraphSymbolReader(graph.LoadScoped(row.Paths.Write)))(ctx, row)
 		if err != nil {

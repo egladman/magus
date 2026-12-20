@@ -358,6 +358,11 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 		}
 	}
 
+	tree := WorkTree(store.root, jobs[i])
+	if jobs[i].State.Terminal() && missingCheckout(jobs[i], tree) {
+		return closedStatus(jobs[i], ev.result), nil
+	}
+
 	// Observed BEFORE the update, like the attempts above and for the same reason: reading
 	// a VCS under the store lock would hold every other agent's writes behind a subprocess.
 	// A resolver that fails leaves the observation UNKNOWN rather than empty, and a gate
@@ -370,11 +375,11 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 	}
 	seen.TestSelection = store.testSelection()
 	seen.tries = attempts
-	seen.Stale = staleRuns(ctx, WorkTree(store.root, jobs[i]), seen, ev.result, store.generated, ev.runs()...)
-	seen.tree = WorkTree(store.root, jobs[i])
-	seen.changedFiles = rowFiles(WorkTree(store.root, jobs[i]), seen, ev.result, store.generated)
-	seen.sources, seen.sourcesKnown = changedSources(WorkTree(store.root, jobs[i]), jobs[i], seen, ev.result, store.generated)
-	seen.namedFiles = namedFiles(WorkTree(store.root, jobs[i]), inheritPostconditions(jobs[i], jobs).EffectivePostconditions(), slices.Concat(seen.Changed, ev.result.ChangedPaths))
+	seen.Stale = staleRuns(ctx, tree, seen, ev.result, store.generated, ev.runs()...)
+	seen.tree = tree
+	seen.changedFiles = rowFiles(tree, seen, ev.result, store.generated)
+	seen.sources, seen.sourcesKnown = changedSources(tree, jobs[i], seen, ev.result, store.generated)
+	seen.namedFiles = namedFiles(tree, inheritPostconditions(jobs[i], jobs).EffectivePostconditions(), slices.Concat(seen.Changed, ev.result.ChangedPaths))
 
 	var taken *job.Integration
 	if len(evidence) > 0 {
@@ -877,6 +882,14 @@ func (s *Store) acrossCheckouts(rows []job.Job, id string, resolve AttemptResolv
 	}, fmt.Sprintf("%s or %s", here, strings.Join(roots, ", "))
 }
 
+func closedStatus(row job.Job, result job.Result) Status {
+	return recordedVerdict(row, Status{
+		Job: row.ID, ObservedGeneration: max(row.Generation, 1),
+		Command: result.Validation.Command, UnresolvedRisks: result.UnresolvedRisks,
+		FootprintReason: "the job's checkout is unavailable",
+	})
+}
+
 // GradeGates grades a job against its gates WITHOUT recording anything, so an orchestrator
 // or a person can ask where the work stands while the holder is still working.
 //
@@ -909,6 +922,10 @@ func GradeGates(ctx context.Context, store *Store, id string, observe Observer) 
 		return job.Status{}, err
 	}
 	ev, prior := evidenceAt(jobs[i], job.NewAttempts(tries).Result(id))
+	tree := WorkTree(store.root, row)
+	if row.State.Terminal() && missingCheckout(row, tree) {
+		return closedStatus(row, ev.result), nil
+	}
 	var seen Observed
 	if observe != nil {
 		if seen, err = observe(ctx, row); err != nil {
@@ -917,11 +934,11 @@ func GradeGates(ctx context.Context, store *Store, id string, observe Observer) 
 	}
 	seen.TestSelection = store.testSelection()
 	seen.tries = job.NewAttempts(tries)
-	seen.Stale = staleRuns(ctx, WorkTree(store.root, row), seen, ev.result, store.generated, ev.runs()...)
-	seen.tree = WorkTree(store.root, row)
-	seen.changedFiles = rowFiles(WorkTree(store.root, row), seen, ev.result, store.generated)
-	seen.sources, seen.sourcesKnown = changedSources(WorkTree(store.root, row), row, seen, ev.result, store.generated)
-	seen.namedFiles = namedFiles(WorkTree(store.root, row), row.EffectivePostconditions(), slices.Concat(seen.Changed, ev.result.ChangedPaths))
+	seen.Stale = staleRuns(ctx, tree, seen, ev.result, store.generated, ev.runs()...)
+	seen.tree = tree
+	seen.changedFiles = rowFiles(tree, seen, ev.result, store.generated)
+	seen.sources, seen.sourcesKnown = changedSources(tree, row, seen, ev.result, store.generated)
+	seen.namedFiles = namedFiles(tree, row.EffectivePostconditions(), slices.Concat(seen.Changed, ev.result.ChangedPaths))
 	// Graded against a row whose state is cleared, so the "already verified" rule does not
 	// fire on a job that legitimately passed: this asks where the gates stand, and a job
 	// that finished stands with all of them met.

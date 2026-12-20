@@ -131,7 +131,11 @@ type declSite struct {
 // proofs unproved too.
 func ObserveClaim(ctx context.Context, root string, row job.Job, asked []string, projects []*types.Project) claimFacts {
 	seen, _ := CheckpointObserver(root, nil)(ctx, row)
-	return readClaimFacts(WorkTree(root, row), row, seen, asked, projects)
+	tree := WorkTree(root, row)
+	if tree == "" {
+		return claimFacts{seen: seen}
+	}
+	return readClaimFacts(tree, row, seen, asked, projects)
 }
 
 func readClaimFacts(tree string, row job.Job, seen Observed, asked []string, projects []*types.Project) claimFacts {

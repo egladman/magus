@@ -852,6 +852,11 @@ func (s *baseMergeSuite) TestAResultClaimingNothingIsOwed() {
 func (s *baseMergeSuite) TestAnotherCheckoutsDiffIsOwed() {
 	seen := s.observe()
 	s.row.CheckoutRoot = s.T().TempDir() + "/gone"
+	s.repo.Write("unrelated.go", "package unrelated\n")
+	missing := s.observe()
+	s.False(missing.ChangedKnown)
+	s.False(missing.PresentKnown)
+	s.Contains(missing.RegionsReason, "checkout")
 
 	s.False(s.verified(s.grade(seen, s.result("MAGUS.md")), "derived"))
 }

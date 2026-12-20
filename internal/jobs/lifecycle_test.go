@@ -1293,6 +1293,12 @@ func TestWaitOnAJobWhoseCheckoutIsGoneAnswersItsEnd(t *testing.T) {
 	assert.Empty(t, status.Gates, "nothing is graded again")
 	require.Len(t, status.Violations, 1)
 	assert.Contains(t, status.Violations[0], "that recorded verdict stands")
+
+	described, err := GradeGates(t.Context(), NewStore(loc), row.ID, observeClaim(result))
+	require.NoError(t, err)
+	assert.Equal(t, status.Violations, described.Violations)
+	assert.False(t, described.FootprintKnown)
+	assert.Empty(t, described.Gates)
 }
 
 // pruneRows is a plan with one row for each reason prune ends a job and each it keeps one.
