@@ -90,7 +90,12 @@ the git that read it.
 
 ## Update
 
-`magus self update` fetches the latest release, verifies the signature against the key baked into your binary, and swaps in place. Full flag reference: [`magus self`](../../reference/manpage/magus-self/).
+Run `magus self update` for the latest stable release or `magus self update v0.5.0`
+for a specific release. Magus verifies the signed manifest and the download before
+installing it. A failed verification stops the update. A file named `v0.5.0` in
+the current directory cannot shadow a release.
+
+### Signed releases
 
 | Flag               | Effect                                 |
 | ------------------ | -------------------------------------- |
@@ -101,6 +106,43 @@ the git that read it.
 | `--bin-dir <path>` | Install elsewhere instead of in place  |
 | `-y` / `--yes`     | Skip the confirmation prompt           |
 
-Package-maintainer builds compiled with `-tags noselfupdate` disable this subcommand; fall back to a manual install.
+If a package manager installed Magus, use that manager to update it.
+Builds compiled with `-tags noselfupdate` disable self updates.
+
+### Local builds
+
+Use an explicit path such as `magus self update ./magus-new`. Only do this
+for an executable you trust. **Checking its version runs it with your
+permissions**, even if the build stamp later disqualifies it. Magus cannot
+authenticate a local build with a release signature.
+
+Preview the source and destination with `magus self update --dry-run ./magus-new`.
+The preview never executes the file. For an interactive install, inspect the
+path and SHA-256 before agreeing to run the staged copy.
+
+For unattended installation, supply the digest from an independently trusted
+build record. Calculating it from the unverified file would approve whatever
+bytes were there. Keep that record outside the control of the job or agent
+requesting the install.
+
+```sh
+magus self update --yes --sha256 "$APPROVED_SHA256" ./magus-new
+```
+
+### Work already in progress
+
+A running process keeps its original executable. Use `magus server status`
+to inspect active work. A server that supports draining stops accepting work
+on `magus server stop` and finishes accepted calls. For an older server, pause
+submissions and stop it with its own build after the work completes.
+
+Before an incompatible store migration, finish live jobs with their original
+build. Writers predating the version checks must stop before migration.
+If a connection drops after dispatch, inspect the job before retrying.
+
+On Unix an update to an existing `magus` keeps its last executable at
+`.magus-upgrade/magus` beside the installation. Use that executable directly
+to inspect compatible state. It cannot reverse a store migration.
+See the [command reference](../../reference/manpage/magus-self/) for options.
 
 Release notes are in the [changelog](../../changelog/).
