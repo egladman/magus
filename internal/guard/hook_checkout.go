@@ -343,10 +343,10 @@ func existingRoot(dir string) string {
 	return root
 }
 
-// ownCallCheckout is the checkout a call lands in when its own ./magus is running and the
-// session's cwd is another workspace, "" otherwise. The hook starts in the session's cwd,
-// which says nothing about where a cd moved the line.
-func ownCallCheckout(input, running string) string {
+// ownCallCheckout verifies that the call lands in a checkout running its own ./magus.
+// A delegate must pin even a call already there. Its process can still be in the
+// parent's workspace, and the delegation marker alone proves no destination.
+func ownCallCheckout(input, running string, delegated bool) string {
 	root := existingRoot(hookCallDir(input))
 	if root == "" {
 		return ""
@@ -355,8 +355,10 @@ func ownCallCheckout(input, running string) string {
 	if json.Unmarshal([]byte(input), &ev) != nil || !filepath.IsAbs(ev.Cwd) {
 		return ""
 	}
-	if session := existingRoot(ev.Cwd); session != "" && samePath(session, root) {
-		return ""
+	if !delegated {
+		if session := existingRoot(ev.Cwd); session != "" && samePath(session, root) {
+			return ""
+		}
 	}
 	own, errOwn := os.Stat(filepath.Join(root, "magus"))
 	mine, errMine := os.Stat(running)

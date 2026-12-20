@@ -862,6 +862,10 @@ func (s *HookCwdSuite) SetupTest() {
 	}
 	s.roots = nil
 	s.env = testHookEnv()
+	cache := s.T().TempDir()
+	s.env.CacheDir = func(string) func(string) (string, error) {
+		return func(string) (string, error) { return cache, nil }
+	}
 	s.env.FindRoot = func(dir string) (string, error) {
 		s.roots = append(s.roots, dir)
 		return "", errors.New("no workspace rules in this test")
@@ -881,13 +885,14 @@ func (s *HookCwdSuite) handedBy() {
 }
 
 // run judges input as the host's pre-tool hook does.
-func (s *HookCwdSuite) run(input string) {
+func (s *HookCwdSuite) run(input string) string {
 	fset := flag.NewFlagSet("shell", flag.ContinueOnError)
 	sf := flags.BindShell(fset)
 	s.Require().NoError(fset.Parse(nil))
-	call := HookCall{Flags: *sf, Argv: []string{"shell"}}
+	call := HookCall{Flags: *sf, Argv: []string{"shell"}, Output: output.Options{Format: output.Text}}
 	var out bytes.Buffer
 	_ = s.env.RunHook(withSecrets(context.Background()), call, strings.NewReader(input), &out, &bytes.Buffer{})
+	return out.String()
 }
 
 func (s *HookCwdSuite) line(command string) string {
@@ -908,6 +913,55 @@ func (s *HookCwdSuite) TestAHandedSpliceRunInTheCheckoutIsJudgedByIt() {
 	s.run(s.line(fmt.Sprintf("export BAGGAGE=magus.lease=j && cd %s && ./magus buzz /tmp/edit.buzz", s.job)))
 	s.Contains(s.roots, s.job)
 	s.NotContains(s.roots, "")
+}
+
+func (s *HookCwdSuite) TestAHandedGitCommandUsesTheAddressedCheckout() {
+	s.runAs(filepath.Join(s.job, "magus"))
+	s.handedBy()
+	rel, err := filepath.Rel(s.session, s.job)
+	s.Require().NoError(err)
+	s.run(s.line(fmt.Sprintf("git -C %q status", rel)))
+	s.Contains(s.roots, s.job)
+	s.NotContains(s.roots, "")
+}
+
+func (s *HookCwdSuite) TestAHandedCallAlreadyInTheCheckoutUsesItsRules() {
+	s.runAs(filepath.Join(s.job, "magus"))
+	s.handedBy()
+	s.run(fmt.Sprintf(`{"cwd":%q,"tool_name":"Bash","tool_input":{"command":"git status"}}`, s.job))
+	s.Contains(s.roots, s.job)
+	s.NotContains(s.roots, "")
+}
+
+func (s *HookCwdSuite) TestADelegationMarkerAloneCannotPickTheJudge() {
+	s.runAs(filepath.Join(s.job, "magus"))
+	s.handedBy()
+	out := s.run(s.line("git status"))
+	s.Contains(out, "deny")
+	s.Contains(out, s.job)
+	s.Contains(out, s.session)
+	s.Contains(out, "workdir")
+	s.Empty(s.roots)
+}
+
+func (s *HookCwdSuite) TestAHandedGitCommandWithAnUnknownDestinationIsBlocked() {
+	s.runAs(filepath.Join(s.job, "magus"))
+	s.handedBy()
+	out := s.run(s.line(`git -C "$checkout" status`))
+	s.Contains(out, "deny")
+	s.Contains(out, "workdir")
+	s.Empty(s.roots)
+}
+
+func (s *HookCwdSuite) TestAHandedCallWithoutACacheNeverUsesTheSession() {
+	s.runAs(filepath.Join(s.job, "magus"))
+	s.handedBy()
+	s.env.CacheDir = testHookEnv().CacheDir
+	out := s.run(s.line(fmt.Sprintf("git -C %q status", s.job)))
+	s.Contains(out, "deny")
+	s.Contains(out, "no cache dir")
+	s.Contains(out, s.job)
+	s.Empty(s.roots)
 }
 
 func (s *HookCwdSuite) TestAHandedWriteIntoTheCheckoutIsJudgedByIt() {
