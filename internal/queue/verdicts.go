@@ -18,6 +18,7 @@ import (
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 )
 
 // PlanFile is the plan a verdict stream was decided against, written beside the stream
@@ -41,19 +42,33 @@ type VerdictStream struct {
 	mu       sync.Mutex
 	verdicts []types.Verdict
 	ended    bool
+	written  []byte // exact prefix this writer has committed to the file
 }
 
-// CreateVerdictStream creates file, and its directory, for a new stream; a file already
-// there is truncated. The caller owns Close.
-func CreateVerdictStream(file string) (*VerdictStream, error) {
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return nil, err
-	}
-	f, err := os.Create(file)
+// CreateVerdictStream starts a stream, replacing only a complete stream in the
+// current format. An unfinished stream may still have a writer. The caller owns Close.
+func CreateVerdictStream(path string) (*VerdictStream, error) {
+	var f *os.File
+	err := codeclines.Locked(context.Background(), path, func() error {
+		previous, err := readStream(path)
+		switch {
+		case err == nil:
+			if err := previous.checkEnd(path, ""); err != nil {
+				return err
+			}
+		case !errors.Is(err, fs.ErrNotExist):
+			return err
+		}
+		f, err = os.Create(path)
+		return err
+	})
 	if err != nil {
+		if f != nil {
+			_ = f.Close()
+		}
 		return nil, err
 	}
-	return &VerdictStream{dir: filepath.Dir(file), w: f, f: f}, nil
+	return &VerdictStream{dir: filepath.Dir(path), w: f, f: f}, nil
 }
 
 // NewVerdictStream writes a stream to w, keeping no plan, bundle or fault wait.
@@ -78,16 +93,18 @@ func (s *VerdictStream) WritePlan(p types.Plan) error {
 	if err := WritePlan(&want, p); err != nil {
 		return err
 	}
-	file := filepath.Join(s.dir, PlanFile)
-	switch got, err := os.ReadFile(file); {
-	case err == nil && bytes.Equal(got, want.Bytes()):
-		return nil
-	case err == nil:
-		return fmt.Errorf("%s holds a different plan", file)
-	case !errors.Is(err, fs.ErrNotExist):
-		return err
-	}
-	return publish(s.dir, PlanFile, want.Bytes())
+	path := filepath.Join(s.dir, PlanFile)
+	return codeclines.Locked(context.Background(), path, func() error {
+		switch got, err := os.ReadFile(path); {
+		case err == nil && bytes.Equal(got, want.Bytes()):
+			return nil
+		case err == nil:
+			return fmt.Errorf("%s holds a different plan", path)
+		case !errors.Is(err, fs.ErrNotExist):
+			return err
+		}
+		return publish(s.dir, PlanFile, want.Bytes())
+	})
 }
 
 // publish writes content to dir/name by rename, so a reader never sees it partial.
@@ -99,6 +116,9 @@ func publish(dir, name string, content []byte) error {
 // first as <change>.bundle; "" publishes none. A stream on a plain writer refuses a
 // bundle, which it has nowhere to keep.
 func (s *VerdictStream) Record(v types.Verdict, bundle string) error {
+	if v.Schema != "" && v.Schema != types.SchemaVerdict {
+		return fmt.Errorf("verdict is %q, want %q", v.Schema, types.SchemaVerdict)
+	}
 	if err := v.Check(); err != nil {
 		return fmt.Errorf("%s: %w", types.SchemaVerdict, err)
 	}
@@ -112,20 +132,10 @@ func (s *VerdictStream) Record(v types.Verdict, bundle string) error {
 	if s.ended {
 		return fmt.Errorf("the verdict on %s came after the verdict stream has ended", v.Change.Label())
 	}
-	if bundle != "" {
-		if s.dir == "" {
-			return fmt.Errorf("the verdict on %s carries a regenerated candidate, and a stream with no --verdicts file has nowhere to keep it", v.Change.Label())
-		}
-		// Copied, not renamed: the bundle may be on another filesystem.
-		content, err := os.ReadFile(bundle)
-		if err != nil {
-			return err
-		}
-		if err := publish(s.dir, v.Change.ID+bundleSuffix, content); err != nil {
-			return err
-		}
+	if bundle != "" && s.dir == "" {
+		return fmt.Errorf("the verdict on %s carries a regenerated candidate, and a stream with no --verdicts file has nowhere to keep it", v.Change.Label())
 	}
-	if err := s.append(line); err != nil {
+	if err := s.commit(line, bundle, v.Change.ID); err != nil {
 		return err
 	}
 	s.verdicts = append(s.verdicts, v)
@@ -143,15 +153,55 @@ type streamEnd struct {
 func (s *VerdictStream) End(base string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.ended {
+		return errors.New("the verdict stream has ended")
+	}
 	line, err := json.Marshal(streamEnd{Schema: types.SchemaVerdict, End: &types.VerdictEnd{BaseCommit: base, Count: len(s.verdicts)}})
 	if err != nil {
 		return err
 	}
-	if err := s.append(line); err != nil {
+	if err := s.commit(line, "", ""); err != nil {
 		return err
 	}
 	s.ended = true
 	return nil
+}
+
+// commit checks the open file and its contents under the same lock that
+// protects creation. A replacement or an in-place edit invalidates the writer
+// before it can publish either half of a verdict.
+func (s *VerdictStream) commit(line []byte, bundle, id string) error {
+	if s.f == nil {
+		return s.append(line)
+	}
+	path := s.f.Name()
+	return codeclines.Locked(context.Background(), path, func() error {
+		open, err := s.f.Stat()
+		if err != nil {
+			return err
+		}
+		current, err := os.Stat(path)
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if !os.SameFile(open, current) || !bytes.Equal(data, s.written) {
+			return fmt.Errorf("%s changed while writing verdicts", path)
+		}
+		if bundle != "" {
+			content, err := os.ReadFile(bundle)
+			if err != nil {
+				return err
+			}
+			if err := publish(s.dir, id+bundleSuffix, content); err != nil {
+				return err
+			}
+		}
+		return s.append(line)
+	})
 }
 
 // append writes one whole line in one write, synced when the stream is a file, so a
@@ -161,6 +211,8 @@ func (s *VerdictStream) append(line []byte) error {
 		return err
 	}
 	if s.f != nil {
+		s.written = append(s.written, line...)
+		s.written = append(s.written, '\n')
 		return s.f.Sync()
 	}
 	return nil
@@ -231,6 +283,9 @@ func readStream(file string) (stream, error) {
 			return s, fmt.Errorf("%s:%d: %w", file, n, err)
 		}
 		if end.End != nil {
+			if err := json.UnmarshalStrict(line, &end); err != nil {
+				return s, fmt.Errorf("%s:%d: %w", file, n, err)
+			}
 			if end.Schema != types.SchemaVerdict {
 				return s, fmt.Errorf("%s:%d: end record is %q, want %q", file, n, end.Schema, types.SchemaVerdict)
 			}
@@ -239,6 +294,9 @@ func readStream(file string) (stream, error) {
 		}
 		v, err := readVerdict(bytes.NewReader(line))
 		if err != nil {
+			return s, fmt.Errorf("%s:%d: %w", file, n, err)
+		}
+		if err := json.UnmarshalStrict(line, &v); err != nil {
 			return s, fmt.Errorf("%s:%d: %w", file, n, err)
 		}
 		s.verdicts = append(s.verdicts, v)
@@ -288,7 +346,7 @@ func (w faultWait) MarshalJSON() ([]byte, error) { return json.Marshal(faultWait
 
 func (w *faultWait) UnmarshalJSON(b []byte) error {
 	var l faultWaitLine
-	if err := json.Unmarshal(b, &l); err != nil {
+	if err := json.UnmarshalStrict(b, &l); err != nil {
 		return err
 	}
 	*w = faultWait(l)
@@ -331,32 +389,60 @@ func (s *VerdictStream) FaultWaits(c types.Change) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	return waitsFor(all, c), nil
+}
+
+func waitsFor(all []faultWait, c types.Change) int {
 	for _, w := range slices.Backward(all) {
 		if w.Change == c.ID {
 			if w.Head != c.Head {
-				return 0, nil
+				return 0
 			}
-			return w.Count, nil
+			return w.Count
 		}
 	}
-	return 0, nil
+	return 0
 }
 
 // NoteFaultWait counts one more consecutive wait on a machine fault for c, or
 // with waited false ends the streak.
 func (s *VerdictStream) NoteFaultWait(ctx context.Context, c types.Change, waited bool) error {
-	prior, err := s.FaultWaits(c)
-	if err != nil || s.dir == "" || (!waited && prior == 0) {
-		return err
-	}
-	next := 0
-	if waited {
-		next = prior + 1
+	if s.dir == "" {
+		return nil
 	}
 	log := s.faultWaits()
-	if err := log.Append(ctx, faultWait{Change: c.ID, Head: c.Head, Count: next}); err != nil {
+	err := codeclines.Locked(ctx, log.Path, func() error {
+		raw, err := codeclines.Read(log.Path)
+		if err != nil {
+			return err
+		}
+		if raw.Partial {
+			return &codeclines.UnfinishedError{Path: log.Path, Line: raw.PartialLine}
+		}
+		all := make([]faultWait, len(raw.Lines))
+		for i, line := range raw.Lines {
+			if err := json.Unmarshal(line.Text, &all[i]); err != nil {
+				return file.StoreDiagnostic(&codeclines.EntryError{Path: log.Path, Line: line.N, Err: err})
+			}
+		}
+		prior := waitsFor(all, c)
+		if !waited && prior == 0 {
+			return nil
+		}
+		next := faultWait{Change: c.ID, Head: c.Head}
+		if waited {
+			next.Count = prior + 1
+		}
+		line, err := json.Marshal(next)
+		if err != nil {
+			return err
+		}
+		return codeclines.Append(log.Path, [][]byte{line}, log.Perm)
+	})
+	if err != nil {
 		return err
 	}
+	// Compact reads and checks the log again under the same lock.
 	_, err = log.Compact(ctx)
 	return err
 }

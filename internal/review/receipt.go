@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"github.com/egladman/magus/types/diff"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -12,7 +11,9 @@ import (
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/log/attr"
+	"github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
+	"github.com/egladman/magus/types/diff"
 	"github.com/egladman/magus/types/vcs"
 )
 
@@ -32,12 +33,20 @@ const receiptFile = "review/receipts.jsonl"
 // neither read nor skipped: a skipped one would report every file it covered as unread.
 const oldReceiptFile = "review/receipts.json"
 
-func receiptLog(cacheDir string) (file.JSONL[Receipt], error) {
-	return file.NewJSONL(codeclines.Config[Receipt]{
+// Update reads every line under the store lock before appending or compacting.
+// An unrecognized field would be lost on the next rewrite.
+type receiptLine Receipt
+
+func (r *receiptLine) UnmarshalJSON(b []byte) error {
+	return json.UnmarshalStrict(b, (*Receipt)(r))
+}
+
+func receiptLog(cacheDir string) (file.JSONL[receiptLine], error) {
+	return file.NewJSONL(codeclines.Config[receiptLine]{
 		Log:  slog.With(attr.Component("magus")),
 		Path: filepath.Join(cacheDir, filepath.FromSlash(receiptFile)),
 		Perm: 0o600,
-		Key:  func(r Receipt) string { return r.Path },
+		Key:  func(r receiptLine) string { return r.Path },
 		Old:  filepath.Join(cacheDir, filepath.FromSlash(oldReceiptFile)),
 	})
 }
@@ -92,7 +101,7 @@ func Load(cacheDir string) (Store, error) {
 	}
 	out := make(Store, len(list))
 	for _, r := range list {
-		out[r.Path] = r
+		out[r.Path] = Receipt(r)
 	}
 	return out, nil
 }
@@ -122,12 +131,12 @@ func Record(cacheDir string, add []Receipt) error {
 	if err != nil {
 		return err
 	}
-	return rl.Update(context.Background(), func(stored []Receipt) []Receipt {
+	return rl.Update(context.Background(), func(stored []receiptLine) []receiptLine {
 		cur := make(Store, len(stored))
 		for _, r := range stored {
-			cur[r.Path] = r
+			cur[r.Path] = Receipt(r)
 		}
-		lines := make([]Receipt, 0, len(add))
+		lines := make([]receiptLine, 0, len(add))
 		for _, r := range add {
 			// A re-ack with no reason keeps the one already on the record. Overwriting it
 			// would let the note explaining why forty files were covered in one keystroke
@@ -137,7 +146,7 @@ func Record(cacheDir string, add []Receipt) error {
 				r.Reason = cur[r.Path].Reason
 			}
 			cur[r.Path] = r
-			lines = append(lines, r)
+			lines = append(lines, receiptLine(r))
 		}
 		return lines
 	})
