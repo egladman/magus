@@ -1631,6 +1631,30 @@ func (s *jobSuite) TestTheJobStoreMigratesOneVersionOnce() {
 }
 
 func (s *jobSuite) TestTheJobStoreMigratesSeveralVersionsFromWhereItStands() {
+	s.Run("a live writer finishes before cutover", func() {
+		ctx := s.T().Context()
+		chain := jobMigrations()[:11]
+		ledger := fmt.Sprintf("%s\n%s\n", headerAt(storeVersion(11)), recordLine("build", "Running", "Running", "", ""))
+		old, path, _ := s.migratingStore(ledger, chain...)
+		before, err := os.ReadFile(path)
+		s.Require().NoError(err)
+		next := old.withMigrations(append(slices.Clone(chain), renamed(12, "aim", "parent")))
+		_, err = next.Read(ctx)
+		s.Require().ErrorContains(err, "job build is running")
+		got, err := os.ReadFile(path)
+		s.Require().NoError(err)
+		s.Equal(before, got)
+		_, err = old.Update(ctx, "build", func(row *job.Job) { row.State = job.StatePass })
+		s.Require().NoError(err)
+		rows, err := next.Read(ctx)
+		s.Require().NoError(err)
+		s.Require().Len(rows.Jobs, 1)
+		s.Equal(job.StatePass, rows.Jobs[0].State)
+		s.Equal(storeVersion(12), rows.Version)
+		_, err = old.Update(ctx, "build", func(row *job.Job) { row.State = job.StateRunning })
+		s.Require().Error(err)
+	})
+
 	body := strings.Replace(unmigrated("aim"), `{"kind":"JobList"}`, headerAt(storeVersion(1)), 1)
 	st, path, _ := s.migratingStore(body, renamed(1, "postcondition", "aim"), renamed(2, "aim", "intent"), renamed(3, "intent", "parent"))
 
