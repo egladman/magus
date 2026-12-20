@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
@@ -102,6 +103,18 @@ func TestTermsRendersTheGolden(t *testing.T) {
 	want, err := os.ReadFile(filepath.Join("testdata", "brief.golden"))
 	require.NoError(t, err)
 	assert.Equal(t, string(want), b.String())
+
+	row := b.Lease
+	row.Agent.Model.ID = "reader"
+	assert.Empty(t, Guidance(row, nil))
+	models := map[string]config.AgentModel{"reader-large": {Guided: new(true)}}
+	assert.Empty(t, Guidance(row, models))
+	models["reader"] = config.AgentModel{Guided: new(true)}
+	assert.Contains(t, Guidance(row, models), row.Validation)
+	row.ReadOnly = true
+	guide := Guidance(row, models)
+	assert.Contains(t, guide, "Leave files unchanged")
+	assert.NotContains(t, guide, row.Validation)
 }
 
 // A cold graph says so once. Silence would read as "nothing depends on any of this",

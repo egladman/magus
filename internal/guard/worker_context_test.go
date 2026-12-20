@@ -122,8 +122,8 @@ func TestModelTierContextCapAdvisesPastTheTiersCap(t *testing.T) {
 
 	got := advise("lease-a")
 
-	assert.Equal(t, "magus workspace: lease lease-a runs at model tier economy, which caps a worker's context at 100k tokens, and yours has reached 120k: report what you have and stop.", got.Say)
-	assert.Contains(t, got.Why, "model tier economy (rank 0)")
+	assert.Equal(t, "magus workspace: lease-a uses 120k tokens of context, above the economy limit of 100k. Report progress and stop.", got.Say)
+	assert.Contains(t, got.Why, "split the remaining work")
 	assert.Equal(t, 1, asked, "the cap is kept for the session")
 	assert.Equal(t, advice{}, advise(""), "no lease, no row")
 	assert.Equal(t, advice{}, adviseModelTierContext(ctx, withSetting(string(advisoryModelTierContextCap), builtin.Off), at, who, facts, "lease-a"))
@@ -196,5 +196,5 @@ func TestContextCapFollowsTheCallerAcrossLeaseChanges(t *testing.T) {
 	assert.Equal(t, advice{}, adviseModelTierContext(ctx, deps, at, worker, workerFacts, "lease-a"))
 	tokens++
 	writeSpawnedAgent(workerFacts, worker.Agent, spawnedAgent{ContextTokens: &tokens})
-	assert.Contains(t, adviseModelTierContext(ctx, deps, at, worker, workerFacts, "lease-a").Say, "caps a worker's context")
+	assert.Contains(t, adviseModelTierContext(ctx, deps, at, worker, workerFacts, "lease-a").Say, "above the economy limit")
 }

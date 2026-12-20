@@ -152,6 +152,23 @@ A path that itself contains `#` is spelled so the `#` cannot start a claim:
 refuses an unescaped entry that names an existing path, and names both
 spellings.
 
+For extra steps on specific models, add their exact IDs to your personal
+`$XDG_CONFIG_HOME/magus/magus.yaml` (usually `~/.config/magus/magus.yaml`).
+
+```yaml
+agents:
+  models:
+    gpt-6-luna:
+      guided: true
+```
+
+Guidance is off by default. Set `guided` on an existing model or specify it
+alone to keep the model's prices and context window. An explicit workspace
+setting takes precedence. A tier alone selects no model for guidance.
+The text from `magus job exec` and `magus describe job` shows steps based on
+the job's permissions, check and latest rejection. The stored instructions,
+permissions, grading and structured output stay the same.
+
 A row carries `id` and optionally `parent` (the job this one was forked from),
 `agent` (the model requested as `{id, tier}`, the `instructions` that are the
 prose half, the machine-checkable half being `postconditions`, and the `worker`, whose

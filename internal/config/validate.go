@@ -91,6 +91,11 @@ func Validate(cfg Config) error {
 		}
 		failures = fieldFailures(fe)
 	}
+	for id, row := range cfg.Agents.Models {
+		if row.Window == 0 && !row.guidanceOnly() {
+			failures = append(failures, FieldFailure{Field: "agents.models[" + id + "].window", Tag: "gte", Param: "1", Value: "0"})
+		}
+	}
 	failures = append(failures, spellImportFailures(cfg.Spells.Imports)...)
 	failures = append(failures, cacheWriteFailures(cfg.Cache)...)
 	failures = append(failures, mcpHTTPFailures(cfg.MCP)...)

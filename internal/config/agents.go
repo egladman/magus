@@ -37,8 +37,10 @@ type Agents struct {
 
 // AgentModel is one agents.models entry. Prices are USD per million tokens.
 type AgentModel struct {
+	// Guided adds job-specific steps to text briefs for this model.
+	Guided *bool `json:"guided,omitempty" yaml:"guided,omitempty"`
 	// Window is the model's context window in tokens.
-	Window int64 `json:"window" yaml:"window" validate:"gte=1"`
+	Window int64 `json:"window" yaml:"window" validate:"omitempty,gte=1"`
 	// Input and Output are the prices of an input and an output token.
 	Input  float64 `json:"input" yaml:"input" validate:"gte=0"`
 	Output float64 `json:"output" yaml:"output" validate:"gte=0"`
@@ -55,11 +57,37 @@ type AgentModel struct {
 	StepFactor float64 `json:"step_factor" yaml:"step_factor" validate:"required_with=PriceStep,omitempty,gte=1"`
 }
 
+func (m AgentModel) guidanceOnly() bool {
+	return m.Guided != nil && m == (AgentModel{Guided: m.Guided})
+}
+
+// Price rows replace all rates together. Guidance is independent.
+func (a Agents) overlayModels(next map[string]AgentModel) map[string]AgentModel {
+	if len(a.Models) == 0 || next == nil {
+		return next
+	}
+	merged := maps.Clone(a.Models)
+	for id, row := range next {
+		prev := merged[id]
+		if row.guidanceOnly() {
+			prev.Guided = row.Guided
+			row = prev
+		} else if row.Guided == nil {
+			row.Guided = prev.Guided
+		}
+		merged[id] = row
+	}
+	return merged
+}
+
 // ModelOverrides returns Models as the overrides model.InEffect applies, sorted by id.
 func (a Agents) ModelOverrides() []model.Row {
 	out := make([]model.Row, 0, len(a.Models))
 	for _, id := range slices.Sorted(maps.Keys(a.Models)) {
 		m := a.Models[id]
+		if m.guidanceOnly() {
+			continue
+		}
 		row := model.Row{
 			ID: id, Window: m.Window, Price: budget.Price{Input: budget.USDPerMTok(m.Input), Output: budget.USDPerMTok(m.Output), CacheWrite5m: budget.USDPerMTok(m.CacheWrite5m), CacheWrite1h: budget.USDPerMTok(m.CacheWrite1h), CacheRead: budget.USDPerMTok(m.CacheRead)},
 		}

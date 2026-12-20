@@ -568,7 +568,7 @@ func describeJob(ctx context.Context, root string, args []string) error {
 	case outputName:
 		return emitNames(os.Stdout, []string{row.ID})
 	case outputText:
-		fmt.Print(brief.String())
+		fmt.Print(brief.String(), jobs.Guidance(graded, globalCfg.Agents.Models))
 		jobs.PrintWorktree(os.Stdout, row, false)
 		jobs.RenderGates(os.Stdout, status)
 		jobs.RenderPostconditionCommands(os.Stdout, graded)
@@ -1223,6 +1223,7 @@ func jobExec(ctx context.Context, root string, args []string) error {
 		return emitNames(os.Stdout, []string{stored.ID})
 	case outputText:
 		fmt.Println(jobs.TakeAdvice(ctx, stored, configuredVCS()))
+		fmt.Print(jobs.Guidance(stored, globalCfg.Agents.Models))
 		fmt.Printf("took %s in %s; read the spec with `%s`\n", stored.ID, root, hint.DescribeJob.With(stored.ID))
 		return nil
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:

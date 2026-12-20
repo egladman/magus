@@ -29,6 +29,7 @@ func TestAgentsDecodesAndValidates(t *testing.T) {
   models:
     claude-next-1: {window: 2000000, input: 3, output: 15, cache_write_5m: 3.75, cache_write_1h: 6, cache_read: 0.3, price_step: 200000, step_factor: 2}
     claude-flat-1: {window: 1000000, input: 1}
+    reader: {guided: true}
 `)
 	cfg, err := LoadFile(path, true)
 	require.NoError(t, err)
@@ -102,12 +103,13 @@ func TestResolveBilling(t *testing.T) {
 func TestLoadAgentsLayersTiers(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", home)
-	writeYAML(t, filepath.Join(home, "magus"), "agents:\n  billing: quota\n  profile: strict\n")
+	writeYAML(t, filepath.Join(home, "magus"), "agents:\n  billing: quota\n  profile: strict\n  models:\n    reader: {guided: true}\n")
 	root := t.TempDir()
-	writeYAML(t, root, "agents:\n  billing: metered\n  profile: off\n")
+	writeYAML(t, root, "agents:\n  billing: metered\n  profile: off\n  models:\n    reader: {window: 1000, input: 2}\n")
 
 	got, err := LoadAgents(root)
 	require.NoError(t, err)
+	assert.Equal(t, AgentModel{Window: 1000, Input: 2, Guided: new(true)}, got.Models["reader"])
 	got.Models = nil
 	assert.Equal(t, Agents{Billing: types.AgentBillingMetered, Profile: types.GuardProfileStrict}, got)
 

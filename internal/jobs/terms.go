@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
@@ -168,6 +169,35 @@ func NewTerms(row job.Job, facts TermsFacts) Terms {
 		TestScope:            facts.TestScope,
 		Attempts:             facts.Attempts,
 	}
+}
+
+// Guidance renders optional steps for the selected model without changing the job.
+func Guidance(row job.Job, models map[string]config.AgentModel) string {
+	id := row.Agent.RequestedModel().ID
+	if row.ModelTier != nil {
+		id = cmp.Or(row.ModelTier.Model, id)
+	}
+	if enabled := models[id].Guided; id == "" || enabled == nil || !*enabled {
+		return ""
+	}
+	var steps []string
+	if row.Rejection != nil {
+		steps = append(steps, "Start with the latest rejection. Check each reported violation before resubmitting.")
+	}
+	if row.ReadOnly {
+		steps = append(steps, "Leave files unchanged. Cite the evidence for each finding and name any missing input.")
+	} else {
+		steps = append(steps, "Match each proposed edit to a write path. Stop and report any required path outside the lease.")
+		if row.Validation != "" {
+			steps = append(steps, "Verify the final edit with "+row.Validation)
+		}
+	}
+	if len(row.Postconditions) > 0 {
+		steps = append(steps, "Compare the result with each postcondition. Report any condition you could not verify.")
+	}
+	var s strings.Builder
+	writeList(&s, "guided steps", steps)
+	return s.String()
 }
 
 // String renders the terms. The order is fixed and nothing outside it is printed: a

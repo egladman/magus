@@ -1106,7 +1106,6 @@ proofread:
     internal/guard/magus_timeout_test.go: {code-comment-sentence: 1}
     internal/guard/mcp.go: {code-comment-budget: 8, code-comment-sentence: 7}
     internal/guard/mcp_test.go: {code-comment-budget: 1, code-comment-sentence: 3}
-    internal/guard/model_tier_context.go: {code-comment-budget: 1, code-comment-sentence: 2}
     internal/guard/monitor.go: {code-comment-budget: 4, code-comment-sentence: 5}
     internal/guard/monitor_test.go: {code-comment-sentence: 1}
     internal/guard/native.go: {code-comment-budget: 1, code-comment-sentence: 3}

@@ -14,13 +14,8 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// advisoryModelTierContextCap advises a leased worker whose context passed the cap of the
-// model tier its row was forked at. Raised to deny, it refuses the worker's writes.
 const advisoryModelTierContextCap hint.MarkerKind = "model-tier-context-cap"
 
-// adviseModelTierContext is model-tier-context-cap's advice for a write under lease, empty
-// when the rule is off, the lease names no live row with a tier, the tier has no cap, or
-// the host has not reported the worker's context past it.
 func adviseModelTierContext(ctx context.Context, deps Dependencies, at location, who hookAttribution, facts hint.Gate, lease string) advice {
 	if lease == "" || at.cacheDir == "" {
 		return advice{}
@@ -30,12 +25,12 @@ func adviseModelTierContext(ctx context.Context, deps Dependencies, at location,
 	}
 	// Taking a job changes the main thread's write scope. Its context still
 	// belongs to the integrating session, even while the worker row is live.
-	thread, _ := callerThread(who, lease)
+	thread, _, usage := callerCost(at, who, lease, facts)
 	if thread == types.AgentThreadMain {
 		return advice{}
 	}
 	tokens := int64(0)
-	if usage := callerContext(at, who, thread, facts); usage != nil {
+	if usage != nil {
 		tokens = usage.Tokens
 	} else if thread == types.AgentThreadUnknown {
 		tokens = readCostState(facts).Tokens
@@ -58,18 +53,14 @@ func adviseModelTierContext(ctx context.Context, deps Dependencies, at location,
 		}
 	}
 	return advice{
-		Say: fmt.Sprintf("magus workspace: lease %s runs at model tier %s, which caps a worker's context at %s tokens, and yours has reached %s: report what you have and stop.",
-			me.ID, me.ModelTier.Name, kTokens(limit), kTokens(tokens)),
-		Why: fmt.Sprintf("The bounds of model tier %s (rank %d) in the workspace's model-tier declaration cap its workers' context, since a smaller model past a large context works worse and resends all of it every turn. "+
-			"Whether the rest of the job is re-forked at a higher tier or split smaller is the root's call, and it needs your report to make it.",
-			me.ModelTier.Name, me.ModelTier.Rank),
+		Say: fmt.Sprintf("magus workspace: %s uses %s tokens of context, above the %s limit of %s. Report progress and stop.",
+			me.ID, kTokens(tokens), me.ModelTier.Name, kTokens(limit)),
+		Why: "The coordinator can split the remaining work or assign it to a tier with a larger context window.",
 	}
 }
 
-// tierContextCap is the context cap of the tier row was forked at, 0 for none. The answer
-// is kept in the session's facts by row and tier: the declaration is read by opening the
-// workspace, which a worker's every write must not pay for. A declaration that could not be
-// read is not kept, so the next write asks again.
+// Cache the limit per job and tier to avoid loading the workspace on every write.
+// Retry a failed lookup on the next write.
 func tierContextCap(deps Dependencies, facts hint.Gate, row job.Job) int64 {
 	kind := agentMarkerKind("model-tier-cap-", fmt.Sprintf("%s\x00%s\x00%s", row.ID, row.ModelTier.Name, strconv.Itoa(row.ModelTier.Rank)))
 	path := ""
