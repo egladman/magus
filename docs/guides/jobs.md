@@ -45,8 +45,8 @@ upgrade, a translation, a release checklist.
 - **Since when.** The same record carries when the job was declared (`created`),
   taken (`registered`) and last moved (`updated`), in Unix seconds, and every file
   a job gave up, with the time and the sha256 the file had at that moment.
-- **What done means.** A job names one check, a target to run, and may declare
-  postconditions. `magus job reap` grades evidence rather than anybody's word: a passing run
+- **What done means.** A job can name a target or Buzz script as its check
+  and may declare postconditions. `magus job reap` grades evidence from a passing run
   recorded no earlier than the second the job was declared, and the diff since the revision the job
   started from. When it says no, it exits 1 and names every rule that failed.
 
@@ -798,6 +798,8 @@ directory. Without `-o`, the command prints each diagram's boxes and edges as te
 
 - [Splitting other work](jobs/other-work.md): a dependency upgrade, a translation
   and a release checklist, each split into jobs.
+- [Job checks](jobs/checks.md) shows how to prove a formula with a Buzz
+  script and how targets select tests.
 - [Model tiers](jobs/model-tiers.md): declare the tiers your jobs run at, map each
   to a harness's model, and optionally pick one with a function at fork.
 - `magus job <verb> -h` ends with an example for that verb, and
