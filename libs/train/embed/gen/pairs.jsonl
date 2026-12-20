@@ -24459,8 +24459,6 @@
 {"doc_ref":"internal/selfupdate/selfupdate.go:561-564","query_ref":"internal/selfupdate/selfupdate.go:560-560","source":"go-doc-decl","split":"train"}
 {"doc_ref":"internal/selfupdate/selfupdate.go:567-581","query_ref":"internal/selfupdate/selfupdate.go:566-566","source":"go-doc-decl","split":"train"}
 {"doc_ref":"internal/selfupdate/selfupdate.go:584-608","query_ref":"internal/selfupdate/selfupdate.go:583-583","source":"go-doc-decl","split":"train"}
-{"doc_ref":"internal/selfupdate/selfupdate.go:611-625","query_ref":"internal/selfupdate/selfupdate.go:610-610","source":"go-doc-decl","split":"train"}
-{"doc_ref":"internal/selfupdate/selfupdate.go:628-644","query_ref":"internal/selfupdate/selfupdate.go:627-627","source":"go-doc-decl","split":"train"}
 {"doc_ref":"internal/selfupdate/selfupdate.go:67-77","query_ref":"internal/selfupdate/selfupdate.go:64-66","source":"go-doc-decl","split":"train"}
 {"doc_ref":"internal/selfupdate/selfupdate.go:84-106","query_ref":"internal/selfupdate/selfupdate.go:79-83","source":"go-doc-decl","split":"train"}
 {"doc_ref":"internal/selfupdate/selfupdate_darwin.go:11-16","query_ref":"internal/selfupdate/selfupdate_darwin.go:7-10","source":"go-doc-decl","split":"train"}
@@ -24471,8 +24469,6 @@
 {"doc_ref":"internal/selfupdate/update.go:42-54","query_ref":"internal/selfupdate/update.go:38-41","source":"go-doc-decl","split":"train"}
 {"doc_ref":"internal/selfupdate/update.go:61-72","query_ref":"internal/selfupdate/update.go:56-60","source":"go-doc-decl","split":"train"}
 {"doc_ref":"internal/selfupdate/update.go:77-91","query_ref":"internal/selfupdate/update.go:74-76","source":"go-doc-decl","split":"train"}
-{"doc_ref":"internal/selfupdate/writable_other.go:8-8","query_ref":"internal/selfupdate/writable_other.go:5-7","source":"go-doc-decl","split":"train"}
-{"doc_ref":"internal/selfupdate/writable_windows.go:8-8","query_ref":"internal/selfupdate/writable_windows.go:5-7","source":"go-doc-decl","split":"train"}
 {"doc_ref":"internal/server/bridge.go:152-156","query_ref":"internal/server/bridge.go:150-151","source":"go-doc-decl","split":"train"}
 {"doc_ref":"internal/server/bridge.go:161-199","query_ref":"internal/server/bridge.go:158-160","source":"go-doc-decl","split":"train"}
 {"doc_ref":"internal/server/bridge.go:204-209","query_ref":"internal/server/bridge.go:201-203","source":"go-doc-decl","split":"train"}
