@@ -234,7 +234,7 @@ func TestWritePlanIsIdempotentAndRefusesADifferentPlan(t *testing.T) {
 	for _, entry := range entries {
 		names = append(names, entry.Name())
 	}
-	assert.ElementsMatch(t, []string{"verdicts.jsonl", "verdicts.jsonl.lock", PlanFile, PlanFile + ".lock"}, names)
+	assert.ElementsMatch(t, []string{"verdicts.jsonl", PlanFile}, names)
 }
 
 func TestPlanWithoutFollowReadsOnce(t *testing.T) {
