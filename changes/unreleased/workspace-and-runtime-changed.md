@@ -1,5 +1,15 @@
 ### Changed
 
+- **Server stop drains accepted work.** The process API replaces
+  `/proc/v1/shutdown` with `/proc/v1/drain`. For an older server, pause
+  submissions, inspect `magus server status`, and use its original build to
+  stop it after work finishes. If a forwarded command loses its reply after
+  dispatch, check the job before retrying. Magus no longer runs it again locally.
+- **Job store upgrades wait for active jobs.** Starting with store version 11,
+  finish live jobs with the original build before migrating the store.
+  Drain older writers before upgrading. A compatible update keeps the same
+  ledger format.
+
 - **Breaking: job results use `unresolved.risks`.** File `safetyscissors.job-result/v1alpha2` with `{"unresolved":{"risks":[]}}`. Go callers use `Unresolved.Risks` on results and verification status. Follow-ups stay separate. The console API reserves the former field number.
 
 - **Breaking: gopherbuzz caps all nesting at 1024 levels, not parentheses at 200.**

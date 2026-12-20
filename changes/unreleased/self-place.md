@@ -1,6 +1,6 @@
-### Added
+### Changed
 
-- **`magus self place <binary>` replaces the running binary.** It renames a copy into
-  place so the target gets a new inode; overwriting a binary in place gets every later
-  exec killed on macOS. The replacement must report a clean commit stamp newer than the
-  running build, or the verb refuses.
+- **`magus self update [VERSION|PATH]` replaces `magus self place`.** A version
+  selects a signed release. An explicit path such as `./magus-new` runs local
+  code after confirmation. A build stamp checks freshness only. On Unix,
+  recovery uses the prior executable at `.magus-upgrade/magus`.
