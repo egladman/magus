@@ -119,7 +119,7 @@ func selfUpdateCommand(ctx context.Context, args []string) error {
 	structured := format.Format != outputText
 
 	prompt := io.Writer(os.Stdout)
-	if structured {
+	if structured || local != "" {
 		prompt = os.Stderr
 	}
 	res, err := selfupdate.Update(ctx, selfupdate.Request{
@@ -135,7 +135,7 @@ func selfUpdateCommand(ctx context.Context, args []string) error {
 			return confirmInstall(prompt, os.Stdin, termkit.StdinIsTerminal(), uf.Yes, release, host, target)
 		},
 		ConfirmLocal: func(build selfupdate.Result) error {
-			return confirmLocal(os.Stderr, os.Stdin, termkit.StdinIsTerminal(), uf.Yes, uf.Sha256 != "", build)
+			return confirmLocal(prompt, os.Stdin, termkit.StdinIsTerminal(), uf.Yes, uf.Sha256 != "", build)
 		},
 	})
 	if err != nil {
