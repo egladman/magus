@@ -34,9 +34,6 @@ import (
 	"github.com/egladman/magus/types/daemon"
 )
 
-// maxArgs caps runRequest.Args to prevent OOM from untrusted callers.
-const maxArgs = 256
-
 // handshakeTimeout bounds how long an accepted connection may take to deliver its request
 // headers. Without it a client that connects and never writes holds a connection open
 // forever, blocking Server.Close, and letting any local caller DoS the socket.

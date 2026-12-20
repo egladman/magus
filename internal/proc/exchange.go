@@ -101,6 +101,9 @@ func roundTrip[Reply any](ctx context.Context, addr string, x exchange, req any)
 		if err != nil {
 			return reply, fmt.Errorf("proc: %s: encode: %w", x.op, err)
 		}
+		if len(raw) > maxRequestBytes {
+			return reply, fmt.Errorf("%w: %s request exceeds %d bytes", ErrNotAdoptable, x.op, maxRequestBytes)
+		}
 		body = bytes.NewReader(raw)
 	}
 	hreq, err := http.NewRequestWithContext(ctx, x.method, socketURL(x.path), body)
@@ -118,7 +121,7 @@ func roundTrip[Reply any](ctx context.Context, addr string, x exchange, req any)
 		return reply, fmt.Errorf("proc: %s: %s: %w", x.op, ep, contextCause(ctx, outdated(ep.String(), err)))
 	}
 	defer func() { _ = resp.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxReplyBytes))
 	if err != nil {
 		return reply, fmt.Errorf("proc: %s: read: %w", x.op, contextCause(ctx, err))
 	}
