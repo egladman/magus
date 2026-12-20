@@ -3623,6 +3623,11 @@ func (c *checker) inferListExpr(v *ast.ListExpr) types.Type {
 		return &types.ListType{Elem: types.Any, Mut: v.Mut}
 	}
 	elemTyp := c.infer(v.Items[0])
+	if list, ok := c.wantType().(*types.ListType); ok && c.expectedNode[len(c.expectedNode)-1] == v {
+		if protocol, ok := list.Elem.(*types.ObjectType); ok && protocol.IsProtocol && c.compat(elemTyp, protocol) {
+			elemTyp = protocol
+		}
+	}
 	for _, item := range v.Items[1:] {
 		got := c.infer(item)
 		first, firstOK := elemTyp.(*types.ObjectType)

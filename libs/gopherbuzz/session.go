@@ -3268,6 +3268,9 @@ func (s *Session) bindNamespacePath(segments []string, exports vmpackage.Value, 
 	for _, n := range exports.MapKeys() {
 		if v, ok := exports.MapGet(n); ok {
 			leaf.MapSet(n, v)
+			if s.isObjectDef(v) {
+				s.env.Define(QualifiedTypeKey(full, n), v)
+			}
 		}
 	}
 

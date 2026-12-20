@@ -135,6 +135,9 @@ export fun test(ctx: magus\Context, args: [str]) > void !> any {
             }
         }
         lines.sort(fun (left: str, right: str) > bool => left < right);
+        if (lines.indexOf("--- PASS: TestUpstreamConformance") == null) {
+            magus\log.info("no upstream comparison for {tags} in this selection; run magus run conformance libs/gopherbuzz for the pinned suite");
+        }
         verdicts[tags] = lines.join("\n");
     }
     if (verdicts["buzz_collect_eager"] != verdicts["buzz_safe"]) {
@@ -406,23 +409,24 @@ export fun buzzgen_bench_generate(ctx: magus\Context, args: [str]) > void !> any
     fs\writeFile(refusals, content: lines.join("\n"));
 }
 
-// Runs one fuzzer for 30s: `--fuzzer` names FuzzTokenize (the default), FuzzUnmarshalChunk
-// or FuzzUnmarshalThenRun, and `magus run fuzz libs/gopherbuzz -- --fuzztime 2m` overrides the time.
+// Runs each fuzzer for 30s. Use `--fuzzer` to select one and `--fuzztime` to set the time per fuzzer.
 // go refuses -fuzz across packages, so go-test's ./... cannot run this.
 export fun fuzz(ctx: magus\Context, args: [str]) > void !> any {
     final parsed = flags\parse(args, switches: [<str>], valued: ["--fuzzer", "--fuzztime"]);
     if (parsed.unknown.len() > 0 or parsed.positionals.len() > 0) {
         throw "fuzz: unexpected arguments {args.join(" ")}; the flags are --fuzzer <name> and --fuzztime <duration>";
     }
-    final fuzzer = parsed.values["--fuzzer"] ?? "FuzzTokenize";
     final packages = {"FuzzTokenize": "token", "FuzzUnmarshalChunk": "vm", "FuzzUnmarshalThenRun": "vm"};
-    final dir = packages[fuzzer];
-    if (dir == null) {
-        throw "fuzz: unknown --fuzzer {fuzzer}; the fuzzers are FuzzTokenize, FuzzUnmarshalChunk and FuzzUnmarshalThenRun";
+    final selected = parsed.values["--fuzzer"];
+    if (selected != null and packages[selected!] == null) {
+        throw "fuzz: unknown --fuzzer {selected!}; the fuzzers are FuzzTokenize, FuzzUnmarshalChunk and FuzzUnmarshalThenRun";
     }
-    // A crasher lands as a new file in its package's testdata/fuzz.
     ctx.writesFiles(["token/testdata/fuzz/**", "vm/testdata/fuzz/**"]);
-    go["go-fuzz"](ctx, {"args": ["-run", "^{fuzzer}$", "-fuzz", "^{fuzzer}$", "-fuzztime", parsed.values["--fuzztime"] ?? "30s", "./{dir!}"]});
+    foreach (fuzzer, dir in packages) {
+        if (selected != null and selected! != fuzzer) { continue; }
+        magus\log.info("fuzzing {fuzzer}");
+        go["go-fuzz"](ctx, {"args": ["-run", "^{fuzzer}$", "-fuzz", "^{fuzzer}$", "-fuzztime", parsed.values["--fuzztime"] ?? "30s", "./{dir}"]});
+    }
 }
 // Before the first libs/gopherbuzz/v* tag this is "dev", never the root magus tag.
 fun module_version() > str !> any {
@@ -489,6 +493,12 @@ export fun conformance(ctx: magus\Context, args: [str]) > void !> any {
 
     magus\log.info("running upstream conformance against {cache_dir} @ {pinned}");
     os\withEnv({"GOPHERBUZZ_UPSTREAM_DIR": cache_dir}, fun() > void !> any {
-        _ = proc\exec("go", ["test", "-run", "TestUpstreamConformance", "-v", "."], ".");
+        // Each build must match the same allowlist in both directions.
+        foreach (tag in ["", "buzz_safe", "buzz_collect_eager"]) {
+            final run = proc\exec("go", ["test", "-count=1", "-tags", tag, "-run", "^TestUpstreamConformance$", "-v", "."], ".");
+            if (run.stdout.indexOf("--- PASS: TestUpstreamConformance (") == null) {
+                throw "conformance: no passing upstream suite at {pinned} with -tags '{tag}'";
+            }
+        }
     });
 }
