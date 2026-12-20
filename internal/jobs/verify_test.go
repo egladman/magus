@@ -771,7 +771,7 @@ func TestCheckGateRefusesARunTheJobWroteAfter(t *testing.T) {
 	status = verifyGate(row, gate, run.Ref, run, Observed{Stale: map[string]string{"att1": "a.go changed after it started"}})
 	assert.False(t, status.Verified)
 	require.Len(t, status.Violations, 1)
-	assert.Contains(t, status.Violations[0], "predates the job's last write")
+	assert.Contains(t, status.Violations[0], "cannot verify the current tree")
 	assert.Contains(t, status.Violations[0], "a.go changed after it started")
 }
 
@@ -1514,7 +1514,7 @@ func (s *narrowedRunSuite) TestStaleRunIsStillRefused() {
 	v := s.grade(s.row(), seen, "cmd/magus/ledger.go", "internal/ledger/report.go")
 
 	s.False(v.Verified)
-	s.Contains(strings.Join(v.Violations, "\n"), "predates the job's last write")
+	s.Contains(strings.Join(v.Violations, "\n"), "cannot verify the current tree")
 }
 
 func (s *narrowedRunSuite) TestNestedProjectReadsItsOwnFiles() {

@@ -581,8 +581,8 @@ func unreadSince(ctx context.Context, here string, paths []string, run job.Captu
 				// A dirty run may have read this path edited, so only its file time can date it.
 			}
 		}
-		if modifiedSince(here, filepath.FromSlash(p), started) {
-			later = append(later, p)
+		if reason := stalePath(here, filepath.FromSlash(p), started); reason != "" {
+			later = append(later, fmt.Sprintf("%s (%s)", p, reason))
 		}
 	}
 	switch {
@@ -590,8 +590,8 @@ func unreadSince(ctx context.Context, here string, paths []string, run job.Captu
 		return fmt.Sprintf("the changed paths read now as the run read them,"+
 			" and %d in %s differ from %s, the clean revision run %s read: %s", len(moved), here, run.Revision, name, listPaths(moved))
 	case len(later) > 0:
-		return fmt.Sprintf("the changed paths did not change after it started,"+
-			" and %d changed in %s after %s, when run %s started: %s", len(later), here, started.UTC().Format(time.RFC3339), name, listPaths(later))
+		return fmt.Sprintf("the paths in %s did not change after it started at %s. Run %s cannot establish that for %s",
+			here, started.UTC().Format(time.RFC3339), name, listPaths(later))
 	}
 	return ""
 }
@@ -649,16 +649,17 @@ func listPaths(paths []string) string {
 	return strings.Join(shown, ", ")
 }
 
-// modifiedSince reports whether rel, a local path under root, anything beneath it, or any
-// directory above it up to and including root was modified after t. The directories count
-// because removing or renaming an entry stamps its directory alone: a deletion leaves no
-// file to date, and a file renamed into place keeps its old time. A read failure other
-// than absence reports true: an unread file proves nothing unchanged.
-func modifiedSince(root, rel string, t time.Time) bool {
+// stalePath names the evidence that prevents dating rel to the run, or returns
+// an empty string. Deletion leaves only a directory timestamp and a rename
+// preserves the file's old time. A sibling edit can stamp the same directory.
+func stalePath(root, rel string, t time.Time) string {
 	for dir := filepath.Dir(rel); ; dir = filepath.Dir(dir) {
 		info, err := os.Lstat(filepath.Join(root, dir))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) || err == nil && info.ModTime().After(t) {
-			return true
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err.Error()
+		}
+		if err == nil && info.ModTime().After(t) {
+			return fmt.Sprintf("directory %s modified", filepath.ToSlash(dir))
 		}
 		if dir == "." {
 			break
@@ -666,10 +667,10 @@ func modifiedSince(root, rel string, t time.Time) bool {
 	}
 	full := filepath.Join(root, rel)
 	if _, err := os.Lstat(full); errors.Is(err, fs.ErrNotExist) {
-		return false
+		return ""
 	}
-	later := false
-	err := filepath.WalkDir(full, func(_ string, d fs.DirEntry, err error) error {
+	var reason string
+	err := filepath.WalkDir(full, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -678,12 +679,15 @@ func modifiedSince(root, rel string, t time.Time) bool {
 			return err
 		}
 		if info.ModTime().After(t) {
-			later = true
+			reason = "modified " + strings.TrimPrefix(path, root+string(filepath.Separator))
 			return filepath.SkipAll
 		}
 		return nil
 	})
-	return later || err != nil
+	if err != nil {
+		return err.Error()
+	}
+	return reason
 }
 
 // sameContent reports whether left and right hold the same thing: the same bytes for a

@@ -1836,7 +1836,7 @@ func TestWaitRefusesAHolderRunTheJobWroteAfter(t *testing.T) {
 	assert.False(t, status.Verified)
 	require.Len(t, status.Gates, 1)
 	require.Len(t, status.Gates[0].Violations, 1, status.Gates[0].Violations)
-	assert.Contains(t, status.Gates[0].Violations[0], "predates the job's last write")
+	assert.Contains(t, status.Gates[0].Violations[0], "cannot verify the current tree")
 	assert.Contains(t, status.Gates[0].Violations[0], changed)
 	j.requireReworked(t)
 }
@@ -1948,14 +1948,14 @@ func TestWaitEvidenceDatesARunByItsStart(t *testing.T) {
 			alter: func(t *testing.T, j waiterEvidenceJob) {
 				require.NoError(t, os.Remove(filepath.Join(j.waiter, "tools.go")))
 			},
-			want: "tools.go",
+			want: "tools.go (directory . modified)",
 		},
 		"a top-level directory deleted after it started": {
 			extra: "legacy/old.go",
 			alter: func(t *testing.T, j waiterEvidenceJob) {
 				require.NoError(t, os.RemoveAll(filepath.Join(j.waiter, "legacy")))
 			},
-			want: "legacy/old.go",
+			want: "legacy/old.go (directory . modified)",
 		},
 		"a file renamed into place with its old time": {
 			alter: func(t *testing.T, j waiterEvidenceJob) {
@@ -1968,7 +1968,7 @@ func TestWaitEvidenceDatesARunByItsStart(t *testing.T) {
 				require.NoError(t, os.Rename(staged, filepath.Join(j.waiter, "cmd", "magus", "ledger.go")))
 				require.NoError(t, os.Chtimes(j.waiter, old, old))
 			},
-			want: "cmd/magus/ledger.go",
+			want: "cmd/magus/ledger.go (directory cmd/magus modified)",
 		},
 	}
 	for name, tc := range tests {

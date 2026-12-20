@@ -981,7 +981,7 @@ func verifyCheckedGate(row job.Job, gate job.Postcondition, check types.LeaseChe
 		}
 	}
 	if why, ok := seen.Stale[attemptKey(attempt)]; ok {
-		status.Violations = append(status.Violations, fmt.Sprintf("the run behind output ref %q predates the job's last write: it proves the work only if %s", status.OutputRef, why))
+		status.Violations = append(status.Violations, fmt.Sprintf("the run behind output ref %q cannot verify the current tree. It proves the work only if %s", status.OutputRef, why))
 	}
 	if check.Script != "" && !seen.anyLease && attempt.Lease == "" {
 		status.Violations = append(status.Violations, fmt.Sprintf("the run behind output ref %q acted under no lease, so it is not this job's evidence: record the script under lease %q",
