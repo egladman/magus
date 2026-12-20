@@ -276,15 +276,35 @@ func TestRunRequestArgsCapEnforced(t *testing.T) {
 
 	t.Setenv("MAGUS_PROC_SOCKET", srv.Addr())
 
-	// Build a slice with 257 elements — one over the limit of 256.
-	oversized := make([]string, 257)
-	for i := range oversized {
-		oversized[i] = fmt.Sprintf("arg%d", i)
+	args := make([]string, maxArgs)
+	for i := range args {
+		args[i] = fmt.Sprintf("arg%d", i)
 	}
+	_, err = Forward(t.Context(), args, "", "")
+	require.NoError(t, err)
 
-	// Forward should surface the server-side rejection as a transport error.
-	_, err = Forward(context.Background(), oversized, "", "")
-	assert.Error(t, err, "expected an error for oversized Args")
+	over := append(args, "extra")
+	_, err = Forward(t.Context(), over, "", "")
+	require.ErrorIs(t, err, ErrNotAdoptable)
+	_, err = roundTrip[runReply](t.Context(), srv.Addr(), runExchange, runRequest{Args: over})
+	require.ErrorContains(t, err, "limit of 4096")
+	_, err = SubmitJob(t.Context(), srv.Addr(), over, "")
+	require.ErrorContains(t, err, "limit of 4096")
+
+	const empty = `{"args":[""]}`
+	body := fmt.Sprintf(`{"args":["%s"]}`, strings.Repeat("a", maxRequestBytes-len(empty)))
+	for _, extra := range []string{"", " "} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, socketURL(pathRun), strings.NewReader(body+extra))
+		require.NoError(t, err)
+		var run runRequest
+		err = decodeBody(nil, req, &run)
+		if extra == "" {
+			require.NoError(t, err)
+		} else {
+			require.ErrorContains(t, err, "request body exceeds")
+			require.Nil(t, run.Args)
+		}
+	}
 }
 
 // TestDialRespectsContextCancellation verifies that Dial returns promptly when
@@ -723,6 +743,10 @@ func TestForwardArgsWithNewline(t *testing.T) {
 	require.NoError(t, srv.Start(t.Context()))
 
 	t.Setenv("MAGUS_PROC_SOCKET", srv.Addr())
+
+	_, err = Forward(t.Context(), make([]string, maxArgs+1), "", "")
+	require.ErrorIs(t, err, ErrNotAdoptable)
+	require.Nil(t, gotArgs.Load())
 
 	code, err := Forward(context.Background(), []string{"run", "build", "x\ny"}, "", "")
 	require.NoError(t, err)

@@ -272,8 +272,7 @@ func (b reportedBuild) stamp() types.BuildStamp {
 }
 
 // reportedStamp asks bin for its build stamp. The sentinel keeps bin from re-execing
-// into another ./magus to answer. It copies selfupdate's readPlaceStamp, whose errors
-// speak for `magus self place`.
+// into another ./magus to answer.
 func reportedStamp(ctx context.Context, bin string) (reportedBuild, error) {
 	ctx, cancel := context.WithTimeout(ctx, stampTimeout)
 	defer cancel()

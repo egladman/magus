@@ -392,6 +392,12 @@ func (s *ConformanceSuite) TestAValueOfTheWrongTypeIsATypeError() {
 // An array of another length than its Go array's is refused in both builds, as v2 refuses
 // it, and reads the same in each.
 func (s *ConformanceSuite) TestAnArrayOfTheWrongLengthIsATypeError() {
+	var words [][]string
+	s.Require().ErrorContains(UnmarshalWithArrayLimit([]byte(`[["a","b","c"]]`), &words, 2), "limit of 2")
+	s.Nil(words)
+	s.Require().NoError(UnmarshalWithArrayLimit([]byte(`[["a,b","c"],[]]`), &words, 2))
+	s.Equal([]string{"a,b", "c"}, words[0])
+
 	var got struct {
 		P [2]int `json:"p"`
 	}
