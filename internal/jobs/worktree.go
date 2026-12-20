@@ -176,7 +176,7 @@ func (s *Store) dropGoneCheckout(ctx context.Context, id string, held job.Worktr
 	}
 	head, err := drv.FindCommit(ctx, held.Source, "refs/heads/"+id)
 	if err != nil {
-		slog.InfoContext(ctx, fmt.Sprintf("the checkout %s of %s is gone and its branch cannot be read (%v), so this fork makes a new one at its checkpoint", held.Root, id, err), attr.Notice("note"))
+		slog.InfoContext(ctx, fmt.Sprintf("the checkout %s of %s is gone and its branch cannot be read, so this fork makes a new one at its checkpoint", held.Root, id), attr.Error(err), attr.Notice("note"))
 		return "", nil
 	}
 	slog.InfoContext(ctx, fmt.Sprintf("the checkout %s of %s is gone, so this fork makes a new one on its branch at %.12s", held.Root, id, head.ID), attr.Notice("note"))
