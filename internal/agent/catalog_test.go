@@ -15,6 +15,7 @@ import (
 	"text/template"
 	"text/template/parse"
 
+	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/hint"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
@@ -43,29 +44,6 @@ func TestLocalSkillNameIsReserved(t *testing.T) {
 	}
 }
 
-// TestFullTwinNamesAreReserved keeps the twin namespace collision-free.
-//
-// FormBoth writes <name>-full beside every skill, so a shipped skill
-// whose own name ends in -full would either collide with another skill's twin
-// or be shadowed by its own. The collision is silent: WriteSkillTree writes
-// whichever entry comes last, so one of the two skills simply vanishes from
-// the installed tree with nothing reporting it. Same hazard as
-// LocalSkillName, same fix: assert it rather than remember it.
-func TestFullTwinNamesAreReserved(t *testing.T) {
-	shipped := make(map[string]bool, len(skillSources))
-	for _, source := range skillSources {
-		shipped[source.name] = true
-	}
-	for _, source := range skillSources {
-		assert.Falsef(t, IsFullTwinName(source.name),
-			"%q ends in %q, which is the reserved suffix for FormBoth's always-full twin; rename the skill",
-			source.name, fullTwinSuffix)
-		assert.Falsef(t, shipped[FullTwinName(source.name)],
-			"%q collides with the twin FormBoth writes for %q; one of the two would silently overwrite the other",
-			FullTwinName(source.name), source.name)
-	}
-}
-
 func testCatalog(t *testing.T) *Catalog {
 	t.Helper()
 	files := make(fstest.MapFS, len(skillSources))
@@ -81,7 +59,7 @@ func TestCatalogInstallsAndVerifiesSkillTree(t *testing.T) {
 	writeTestHarness(t, dir)
 	written, _, err := catalog.WriteSkillTree(dir, ".agents/skills", false, types.SkillFormFull)
 	require.NoError(t, err)
-	require.Len(t, written, len(skillSources), "a full install writes one file per skill and no twins")
+	require.Len(t, written, len(skillSources), "these fixtures have no expanded guidance")
 
 	body, err := os.ReadFile(filepath.Join(dir, ".agents/skills", anchorSkillRel))
 	require.NoError(t, err)
@@ -196,18 +174,6 @@ func TestStaleSkillDirsReportsAndPruneRemovesOnlyWhatMagusWrote(t *testing.T) {
 	assert.DirExists(t, notASkill, "a directory with no SKILL.md is not a skill")
 	assert.FileExists(t, filepath.Join(dir, dest, anchorSkillRel), "a shipped skill survives its own prune")
 
-	// FormBoth writes both names, so pruning one does not eat the twins it just wrote.
-	twin := filepath.Join(dir, dest, FullTwinName(skillSources[0].name))
-	assert.DirExists(t, twin)
-
-	// ... and a form that writes NO twin reports them, which is the whole point of the
-	// form reaching this far. Left as a report: pruning them is the caller's ask.
-	stale, err = catalog.StaleSkillDirs(dir, dest, types.SkillFormShort)
-	require.NoError(t, err)
-	assert.Contains(t, stale, filepath.Join(dest, FullTwinName(skillSources[0].name)),
-		"a twin no longer written by the selected form is an orphan")
-	assert.DirExists(t, twin, "reporting still does not delete")
-
 	// Nothing installed at all is not an error: install prunes unconditionally, and
 	// a first install has nothing to prune.
 	removed, err = catalog.PruneSkillTree(dir, "never/installed", types.SkillFormBoth)
@@ -319,29 +285,110 @@ func TestAgentsBlockRoutingIndexLineIsConditional(t *testing.T) {
 	}
 }
 
-// TestFormBothWritesTwinsStampedFull pins the mixed-batch property: one FormBoth
-// install produces entries of BOTH variants, so the stamp has to follow each
-// entry's own Variant rather than the form that was requested. Keying off the
-// request instead would stamp every twin "short", mislabelling the copy a
-// delegated model was handed precisely because it needed full.
-func TestFormBothWritesTwinsStampedFull(t *testing.T) {
+func TestUpgradeRetiresOnlyVerifiedCopies(t *testing.T) {
 	catalog := testCatalog(t)
-	dir := t.TempDir()
-	written, _, err := catalog.WriteSkillTree(dir, ".claude/skills", false, types.SkillFormBoth)
+	root := t.TempDir()
+	const dest = ".agents/skills"
+	const base = "magus-query"
+	dir := filepath.Join(root, dest, base+"-full")
+	body := catalog.StampSkill(base, []byte("---\nname: magus-query-full\ndescription: \"Full copy of magus-query with worked examples. Load it when magus names it or when magus-query left a step underspecified.\"\n---\n\n# magus-query\n"), tier.SkillVariantFull)
+	writeLocalSkill(t, root, base+"-full", string(body))
+	writeLocalSkill(t, root, "local-full", "handwritten")
+	note := filepath.Join(dir, "notes")
+	require.NoError(t, os.WriteFile(note, []byte("my notes"), 0o644))
+	_, err := catalog.PruneSkillTree(root, dest, types.SkillFormBoth)
+	require.ErrorContains(t, err, dir)
+	assert.FileExists(t, note)
+	require.NoError(t, os.Remove(note))
+	writeLocalSkill(t, root, base+"-full", strings.Replace(string(body), "# magus-query", "# Edited", 1))
+	_, err = catalog.PruneSkillTree(root, dest, types.SkillFormBoth)
+	require.ErrorContains(t, err, dir)
+	assert.DirExists(t, dir)
+	writeLocalSkill(t, root, base+"-full", string(body))
+	_, _, planned, err := catalog.InstallSkillTree(root, dest, true, true, types.SkillFormBoth)
 	require.NoError(t, err)
-	require.Len(t, written, 2*len(skillSources), "FormBoth writes one primary plus one twin per skill")
+	assert.DirExists(t, dir)
+	_, _, removed, err := catalog.InstallSkillTree(root, dest, true, false, types.SkillFormBoth)
+	require.NoError(t, err)
+	assert.Equal(t, []string{filepath.Join(dest, base+"-full")}, removed)
+	assert.Equal(t, planned, removed)
+	assert.NoDirExists(t, dir)
+	assert.DirExists(t, filepath.Join(root, dest, "local-full"))
+}
 
-	primary, err := os.ReadFile(filepath.Join(dir, ".claude/skills", anchorSkillRel))
+func TestReferenceDrift(t *testing.T) {
+	catalog := shippedCatalog()
+	root := t.TempDir()
+	writeTestHarness(t, root)
+	const dest = ".agents/skills"
+	_, _, err := catalog.WriteSkillTree(root, dest, false, types.SkillFormShort)
 	require.NoError(t, err)
-	assert.Contains(t, string(primary), "skill-variant: short")
+	ref := filepath.Join(root, dest, "magus-query", referenceFile)
+	body, err := os.ReadFile(ref)
+	require.NoError(t, err)
+	for _, data := range [][]byte{nil, append(body, "edited"...), body} {
+		if data == nil {
+			require.NoError(t, os.Remove(ref))
+		} else {
+			require.NoError(t, os.WriteFile(ref, data, 0o644))
+		}
+		current := len(data) == len(body)
+		status := catalog.CheckStatuses(context.Background(), root, "test-host")
+		require.Len(t, status, 1)
+		assert.Equal(t, !current, status[0].Stale, status[0].Detail)
+		got, err := catalog.Offered(context.Background(), root, []string{"test-host"}, SkillQuery{Name: "magus-query"})
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		assert.Equal(t, current, got[0].Current)
+	}
+}
 
-	base := strings.TrimSuffix(anchorSkillRel, "/SKILL.md")
-	twin, err := os.ReadFile(filepath.Join(dir, ".claude/skills", FullTwinName(base), "SKILL.md"))
+func TestBundledSkillSections(t *testing.T) {
+	catalog := shippedCatalog()
+	defs, err := catalog.EmbeddedSkills()
 	require.NoError(t, err)
-	assert.Contains(t, string(twin), "skill-variant: full",
-		"a twin inside a FormBoth install must stamp itself full")
-	// One source body, so both still report the same digest and go stale together.
-	assert.Contains(t, string(twin), "skill-content: "+catalog.SkillDigest("magus-query"))
+	for _, def := range defs {
+		t.Run(def.Name, func(t *testing.T) {
+			skill, err := catalog.Render(def, tier.SkillVariantShort)
+			require.NoError(t, err)
+			files := catalog.installFiles(skill)
+			require.Len(t, files, 2)
+			assert.Equal(t, "SKILL.md", files[0].name)
+			assert.Equal(t, referenceFile, files[1].name)
+			for _, file := range files {
+				assert.Contains(t, string(file.body), "skill-content: "+catalog.SkillDigest(def.Name))
+			}
+			anchors := map[string]bool{}
+			for _, h := range knowledge.DocSections(skill.Reference) {
+				anchors[h.Anchor] = true
+			}
+			links := regexp.MustCompile(`\]\(reference\.md#([^)]+)\)`).FindAllStringSubmatch(skill.Body, -1)
+			require.NotEmpty(t, links)
+			for _, link := range links {
+				assert.True(t, anchors[link[1]], "missing %s", link[1])
+			}
+			full, err := applyVariant(def.Name, def.Body, tier.SkillVariantFull)
+			require.NoError(t, err)
+			for _, s := range skillSections(strings.Split(full, "\n")) {
+				assert.True(t, strings.Contains(skill.Body, s.body) || strings.Contains(skill.Reference, s.body), "lost %s", s.title)
+			}
+		})
+	}
+}
+
+func TestSectionLinksRespectTemplateBranchesAndFences(t *testing.T) {
+	def := AgentSkill{
+		Name:      "example",
+		Body:      "# Skill\n\n{{if .Full}}## Only in full\n\nFirst.\n\n{{end}}{{if .Full}}## Long title{{else}}## Brief{{end}}\n\nStep{{if .Full}} and context{{end}}.\n\n~~~\n## Example\n~~~",
+		Reference: "# Examples\n\n## Long title\n\nOriginal.",
+	}
+	got, err := shippedCatalog().Render(def, tier.SkillVariantShort)
+	require.NoError(t, err)
+	assert.Contains(t, got.Body, "## Brief\n\nStep.\n\n~~~\n## Example\n~~~\n\n[Details](reference.md#details-on-long-title)")
+	assert.Contains(t, got.Body, "[Only in full](reference.md#only-in-full)")
+	assert.NotContains(t, got.Body, "#example)")
+	assert.Contains(t, got.Reference, "## Long title\n\nOriginal.")
+	assert.Contains(t, got.Reference, "## Details on Long title\n\nStep and context.")
 }
 
 func TestCatalogSkillTarIsByteStable(t *testing.T) {
@@ -384,7 +431,7 @@ func TestTestDesignFullVariantAddsDelegatedWorkflow(t *testing.T) {
 	variants, err := catalog.RenderedSkills(types.SkillFormBoth)
 	require.NoError(t, err)
 	for _, variant := range variants {
-		if baseSkillName(variant.Name) != "magus-test-design" {
+		if variant.Name != "magus-test-design" {
 			continue
 		}
 		files := catalog.installFiles(variant)
@@ -588,11 +635,6 @@ func TestInstalledSkillNamesListsOnlyMagusDirs(t *testing.T) {
 	assert.Nil(t, catalog.installedSkillNames(filepath.Join(dir, "does-not-exist")))
 }
 
-func TestBaseSkillNameResolvesTwins(t *testing.T) {
-	assert.Equal(t, "magus-run", baseSkillName("magus-run"))
-	assert.Equal(t, "magus-run", baseSkillName(FullTwinName("magus-run")))
-}
-
 func TestSkillDigestIsPerSkill(t *testing.T) {
 	catalog := testCatalog(t)
 
@@ -600,10 +642,6 @@ func TestSkillDigestIsPerSkill(t *testing.T) {
 	second := catalog.SkillDigest("magus-run")
 	assert.NotEmpty(t, first)
 	assert.NotEqual(t, first, second, "two skills must not share a digest, or one edit restamps both")
-
-	// A twin is rendered from its primary's body, so the two report the same
-	// value and go stale together: the invariant StampSkill's comment names.
-	assert.Equal(t, first, catalog.SkillDigest(FullTwinName("magus-query")))
 
 	assert.Equal(t, "unreadable", catalog.SkillDigest("magus-not-a-skill"))
 }
@@ -985,7 +1023,7 @@ func TestGradeStampNeverMatchesTwoUnreadableDigests(t *testing.T) {
 	assert.Contains(t, got.Detail, "unreadable")
 }
 
-// offeredWorkspace installs the full form into the test harness's skill path and adds
+// offeredWorkspace installs the catalog into the test harness path and adds
 // one hand-authored skill beside it.
 func offeredWorkspace(t *testing.T) (*Catalog, string) {
 	t.Helper()
@@ -1005,12 +1043,12 @@ func writeLocalSkill(t *testing.T, dir, name, body string) {
 	require.NoError(t, os.WriteFile(path, []byte(body), 0o644))
 }
 
-func TestOfferedListsBothShippedFormsAndLocalSkills(t *testing.T) {
+func TestOfferedListsShippedAndLocalSkillsOnce(t *testing.T) {
 	catalog, dir := offeredWorkspace(t)
 
 	got, err := catalog.Offered(context.Background(), dir, []string{"test-host"}, SkillQuery{})
 	require.NoError(t, err)
-	require.Len(t, got, 2*len(skillSources)+1)
+	require.Len(t, got, len(skillSources)+1)
 
 	var names []string
 	for _, s := range got {
@@ -1018,7 +1056,7 @@ func TestOfferedListsBothShippedFormsAndLocalSkills(t *testing.T) {
 	}
 	for i := 1; i < len(got); i++ {
 		prev, cur := got[i-1], got[i]
-		assert.True(t, prev.Name < cur.Name || (prev.Name == cur.Name && prev.Form == "short" && cur.Form == "full"),
+		assert.True(t, prev.Name < cur.Name,
 			"out of order at %d: %v", i, names)
 	}
 
@@ -1036,11 +1074,10 @@ func TestOfferedListsBothShippedFormsAndLocalSkills(t *testing.T) {
 	idx = slices.IndexFunc(got, func(s types.Skill) bool { return s.Name == "magus-query" })
 	require.GreaterOrEqual(t, idx, 0)
 	description := skillSources[slices.IndexFunc(skillSources, func(s skillSource) bool { return s.name == "magus-query" })].description
-	assert.Equal(t, []types.Skill{
-		// The install carries only the full form, so no copy of the short one exists to be current.
-		{Name: "magus-query", Description: description, Source: "shipped", Form: "short", Body: "# magus-query\n" + catalog.footer("magus-query", tier.SkillVariantShort)},
-		{Name: "magus-query", Description: description, Source: "shipped", Form: "full", Body: "# magus-query\n" + catalog.footer("magus-query", tier.SkillVariantFull), Current: true},
-	}, got[idx:idx+2])
+	assert.Equal(t, types.Skill{
+		Name: "magus-query", Description: description, Source: "shipped", Form: "short",
+		Body: "# magus-query\n" + catalog.footer("magus-query", tier.SkillVariantShort), Current: true,
+	}, got[idx])
 }
 
 func TestOfferedBodyIsTheInstalledFileWithoutFrontmatter(t *testing.T) {
