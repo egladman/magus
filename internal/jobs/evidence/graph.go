@@ -15,12 +15,15 @@ import (
 	"time"
 
 	"github.com/egladman/magus"
+	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/workspace"
+	buzz "github.com/egladman/magus/libs/gopherbuzz"
+	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
@@ -316,11 +319,34 @@ func placementNotes(ctx context.Context, store *jobs.Store, graph *Graph, root s
 	if g == nil {
 		return []string{fmt.Sprintf("placement unknown for %s, graph unavailable (try %s)", proposed[0], hint.GraphBuild)}
 	}
+	// One pure session per proposal. Only embedded code runs, and every
+	// graph value crosses the boundary as data, including untrusted paths.
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports(), buzz.WithoutFFI())
+	defer sess.Close()
+	code, err := agent.PlacementDecision()
+	if err == nil {
+		err = sess.Exec(ctx, code)
+	}
+	if err != nil {
+		return []string{fmt.Sprintf("placement unknown, embedded test design failed: %v", err)}
+	}
 	const limit = 3
 	var notes []string
 	seen := map[string]bool{}
+	type subject struct {
+		source string
+		test   bool
+	}
+	decisions := map[subject]string{}
 	for _, file := range proposed {
-		facts := placementNote(g, file, outputs)
+		facts, source := placementNote(g, file, outputs, ws.Projects)
+		if source != "" {
+			s := subject{source, types.IsTestPath(file)}
+			if _, ok := decisions[s]; !ok {
+				decisions[s] = placementTest(ctx, sess, g, source, s.test)
+			}
+			facts += ", " + decisions[s]
+		}
 		key := fmt.Sprintf("%s:%s", path.Dir(file), facts)
 		if !seen[key] && len(notes) < limit {
 			notes = append(notes, fmt.Sprintf("placement for %s: %s", file, facts))
@@ -343,24 +369,35 @@ func skipPlacement(file string) bool {
 	return false
 }
 
-// A project contains its top-level files directly. Ask for both kinds of
-// parent by exact ID, so a missing directory never resolves to a fuzzy match.
-func placementNote(g *knowledge.Graph, file string, outputs []types.Glob) string {
+// A project contains its top-level files directly. Walk only one hop from
+// each exact parent, so a large directory cannot hide a later sibling.
+func placementNote(g *knowledge.Graph, file string, outputs []types.Glob, projects []*types.Project) (string, string) {
+	opts := types.KnowledgeNeighborhoodOptions{Depth: 1, Relations: []types.RelationID{types.RelationContains, types.RelationOwns}}
 	for dir := path.Dir(file); ; dir = path.Dir(dir) {
-		ids := []string{fmt.Sprintf("%s:%s", types.KindDir, dir), fmt.Sprintf("%s:%s", types.KindProject, dir)}
-		near := g.Neighborhood(ids, 128, []string{string(types.RelationContains), string(types.RelationOwns)})
-		if len(near.Nodes()) != 0 {
-			return placementNeighbors(g, file, dir, ids, near.Edges(), outputs)
+		ids := []string{types.KindDir + ":" + dir}
+		if slices.ContainsFunc(projects, func(p *types.Project) bool { return p.Path == dir }) {
+			ids = append(ids, types.KindProject+":"+dir)
+		}
+		var links []types.KnowledgeEdge
+		found := false
+		for _, id := range ids {
+			if near, ok := g.FocusNeighborhood(id, opts); ok && near.Focus == id {
+				found = true
+				links = append(links, near.Links...)
+			}
+		}
+		if found {
+			return placementNeighbors(file, dir, ids, links, outputs)
 		}
 		if dir == "." {
-			return "no indexed parent, source and paired test unknown"
+			return "no indexed parent, source and paired test unknown", ""
 		}
 	}
 }
 
 // Only direct neighbors describe this parent. A containment walk can also
 // reach its siblings or grandchildren.
-func placementNeighbors(g *knowledge.Graph, file, dir string, ids []string, edges []types.KnowledgeEdge, outputs []types.Glob) string {
+func placementNeighbors(file, dir string, ids []string, edges []types.KnowledgeEdge, outputs []types.Glob) (string, string) {
 	var source, child, owner string
 	for _, edge := range edges {
 		if edge.Relation == types.RelationOwns && slices.Contains(ids, edge.Target) && owner == "" {
@@ -381,12 +418,12 @@ func placementNeighbors(g *knowledge.Graph, file, dir string, ids []string, edge
 		owner = dir + " (owner unknown)"
 	}
 	if source != "" {
-		return fmt.Sprintf("%s, nearby %s, %s", owner, source, placementTest(g, source))
+		return fmt.Sprintf("%s, nearby %s", owner, source), source
 	}
 	if child != "" {
 		owner += ", child " + child
 	}
-	return owner + ", nearby source and paired test unknown"
+	return owner + ", nearby source and paired test unknown", ""
 }
 
 // Only suggest a test for a source whose stem the proposal extends.
@@ -406,39 +443,51 @@ func nearerSource(file, current, other string) string {
 
 // A split is a filename relationship. A reference is a use of a definition.
 // Neither shows which behavior a test asserts.
-func placementTest(g *knowledge.Graph, source string) string {
+func placementTest(ctx context.Context, sess *buzz.Session, g *knowledge.Graph, source string, addingTest bool) string {
 	card, _ := g.Explain(fmt.Sprintf("%s:%s", types.KindFile, source))
+	var splits []vm.Value
+	paired := map[string]bool{}
 	for _, edge := range card.In {
-		if edge.Relation != types.RelationSplits {
+		other, ok := strings.CutPrefix(edge.Other, types.KindFile+":")
+		if !ok || edge.Relation != types.RelationSplits {
 			continue
 		}
-		other := strings.TrimPrefix(edge.Other, types.KindFile+":")
 		class := edge.Attrs["class"]
-		if class == "test" || class == "" && types.IsTestPath(other) {
-			return fmt.Sprintf("test candidate %s (splits)", other)
+		paired[other] = class == "test" || class == "" && types.IsTestPath(other)
+		if paired[other] {
+			splits = append(splits, vm.StringValue(other))
 		}
 	}
+	uses := vm.NewMap()
 	for _, edge := range card.Out {
-		if root, ok := strings.CutPrefix(edge.Other, types.KindFile+":"); ok && edge.Relation == types.RelationSplits {
-			return fmt.Sprintf("split from %s, %s", root, placementReferences(g, source))
+		if edge.Relation != types.RelationDefines {
+			continue
 		}
-	}
-	return placementReferences(g, source)
-}
-
-func placementReferences(g *knowledge.Graph, source string) string {
-	for _, sym := range g.FileFacts(source).Symbols {
-		refs, ok := g.Refs(sym.ID)
+		refs, ok := g.Refs(edge.Other)
 		if !ok {
 			continue
 		}
 		for _, ref := range refs.Refs {
-			if types.IsTestPath(ref.File) {
-				return fmt.Sprintf("test candidate %s (references %s)", ref.File, sym.Label)
+			if test, known := paired[ref.File]; test || !known && types.IsTestPath(ref.File) {
+				uses.MapSet(ref.File, vm.StringValue(refs.Label))
 			}
 		}
 	}
-	return "paired test unknown"
+	answer, err := sess.CallValue(ctx, sess.GetGlobal("placement"), []vm.Value{
+		vm.ListValue(splits), uses, vm.BoolValue(addingTest),
+	})
+	if err != nil {
+		return fmt.Sprintf("paired test unknown, embedded test design failed: %v", err)
+	}
+	if !answer.IsString() || answer.AsString() == "" {
+		return "paired test unknown, embedded test design returned no decision"
+	}
+	for _, edge := range card.Out {
+		if root, ok := strings.CutPrefix(edge.Other, types.KindFile+":"); ok && edge.Relation == types.RelationSplits {
+			return fmt.Sprintf("split from %s, %s", root, answer.AsString())
+		}
+	}
+	return answer.AsString()
 }
 
 // ByTree answers a graph per checkout, root's being rootGraph and any other built on

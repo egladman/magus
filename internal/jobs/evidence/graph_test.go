@@ -143,7 +143,7 @@ func TestExtendedFootprintRecordsSiblingTestsAsSoftPaths(t *testing.T) {
 	proposal.Paths.Write = []string{"cli/registry_extra_test.go"}
 	got, notes = ExtendedFootprint(t.Context(), store, graph, root, proposal, ws)
 	assert.Equal(t, proposal, got)
-	assert.Equal(t, []string{"placement for cli/registry_extra_test.go: dir:cli owned by @team, nearby cli/registry.go, test candidate cli/registry_test.go (splits)"}, notes)
+	assert.Equal(t, []string{"placement for cli/registry_extra_test.go: dir:cli owned by @team, nearby cli/registry.go, test candidate cli/registry_test.go (splits, references Registry). Compare the trigger and effects. Extend only for a gap. Separate distinct setups or failures."}, notes)
 
 	cold := &Graph{rebuild: true, build: func(context.Context) (*knowledge.Graph, error) {
 		return nil, errors.New("no index")
@@ -166,6 +166,12 @@ func TestExtendedFootprintRecordsSiblingTestsAsSoftPaths(t *testing.T) {
 	g.AddNode(types.KnowledgeNode{ID: "file:cli/menu.spec.ts", Kind: types.KindFile, Label: "cli/menu.spec.ts"})
 	g.AddEdge(types.KnowledgeEdge{Source: "dir:cli", Target: "file:cli/menu.ts", Relation: types.RelationContains})
 	g.AddEdge(types.KnowledgeEdge{Source: "file:cli/menu.spec.ts", Target: "file:cli/menu.ts", Relation: types.RelationSplits})
+	// The display limit must not truncate the sibling search.
+	for i := range 130 {
+		id := fmt.Sprintf("file:cli/other%03d.widget", i)
+		g.AddNode(types.KnowledgeNode{ID: id, Kind: types.KindFile})
+		g.AddEdge(types.KnowledgeEdge{Source: "dir:cli", Target: id, Relation: types.RelationContains})
+	}
 	g.AddNode(types.KnowledgeNode{ID: "file:cli/panel.widget", Kind: types.KindFile})
 	g.AddNode(types.KnowledgeNode{ID: "file:cli/panel_checks.widget", Kind: types.KindFile})
 	g.AddEdge(types.KnowledgeEdge{Source: "dir:cli", Target: "file:cli/panel.widget", Relation: types.RelationContains})
@@ -173,6 +179,14 @@ func TestExtendedFootprintRecordsSiblingTestsAsSoftPaths(t *testing.T) {
 		Source: "file:cli/panel_checks.widget", Target: "file:cli/panel.widget",
 		Relation: types.RelationSplits, Attrs: map[string]string{"class": "test"},
 	})
+	g.AddNode(types.KnowledgeNode{ID: "file:cli/alternate.widget", Kind: types.KindFile})
+	g.AddEdge(types.KnowledgeEdge{
+		Source: "file:cli/alternate.widget", Target: "file:cli/panel.widget",
+		Relation: types.RelationSplits, Attrs: map[string]string{"class": "test"},
+	})
+	g.AddNode(types.KnowledgeNode{ID: "symbol:Panel", Kind: types.KindSymbol, Label: "Panel", Source: "cli/panel.widget:2"})
+	g.AddEdge(types.KnowledgeEdge{Source: "file:cli/panel.widget", Target: "symbol:Panel", Relation: types.RelationDefines})
+	g.AddEdge(types.KnowledgeEdge{Source: "file:cli/panel_checks.widget", Target: "symbol:Panel", Relation: types.RelationReferences, Provenance: "scip count=1"})
 	proposal.Paths.Write = []string{
 		"cli/menu_icons.ts", "cli/menu_entries.ts", "cli/menu_items.ts", "cli/panel_main.widget", "unknown/deep/panel.widget",
 	}
@@ -180,7 +194,7 @@ func TestExtendedFootprintRecordsSiblingTestsAsSoftPaths(t *testing.T) {
 	assert.Equal(t, proposal, got)
 	assert.Equal(t, []string{
 		"placement for cli/menu_icons.ts: dir:cli owned by @team, nearby cli/menu.ts, test candidate cli/menu.spec.ts (splits)",
-		"placement for cli/panel_main.widget: dir:cli owned by @team, nearby cli/panel.widget, test candidate cli/panel_checks.widget (splits)",
+		"placement for cli/panel_main.widget: dir:cli owned by @team, nearby cli/panel.widget, test candidate cli/panel_checks.widget (splits, references Panel)",
 		"placement for unknown/deep/panel.widget: no indexed parent, source and paired test unknown",
 	}, notes)
 }

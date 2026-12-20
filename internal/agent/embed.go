@@ -2,6 +2,8 @@ package agent
 
 import (
 	"embed"
+	"errors"
+	"strings"
 
 	"github.com/egladman/magus/types"
 )
@@ -17,6 +19,21 @@ import (
 //
 //go:embed skills
 var skillFS embed.FS
+
+// PlacementDecision reads only the pure function in the shipped skill. The
+// surrounding research script needs workspace access that a planner never gets.
+func PlacementDecision() (string, error) {
+	body, err := skillFS.ReadFile("skills/magus-test-design/SKILL.md")
+	if err != nil {
+		return "", err
+	}
+	_, rest, start := strings.Cut(string(body), "// begin placement\n")
+	code, _, end := strings.Cut(rest, "// end placement\n")
+	if !start || !end {
+		return "", errors.New("missing embedded placement decision")
+	}
+	return code, nil
+}
 
 // agentsSectionMD is the distilled always-on block installed into AGENTS.md for hosts that read
 // that contract instead of skill directories. Same rules as the skills, compressed.

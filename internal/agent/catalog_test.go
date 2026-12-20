@@ -376,6 +376,10 @@ func TestTestDesignFullVariantAddsDelegatedWorkflow(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Greater(t, len(full), len(short))
+	decision, err := PlacementDecision()
+	require.NoError(t, err)
+	assert.Contains(t, string(short), decision)
+	assert.Contains(t, string(full), decision)
 	assert.NotContains(t, string(short), "recommendation is **provisional**")
 	assert.Contains(t, string(full), "recommendation is **provisional**")
 }

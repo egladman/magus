@@ -21,33 +21,65 @@ commit, or in host CI.{{else}}Observes evidence, recommends; does not choose tes
 
 ## Find the closest existing case
 
-State the trigger, expected result and visible side effects. Reuse current job
-evidence for the same proposal. For missing evidence, substitute workspace paths
-and a symbol or case name fragment below. Omit any unknown paths. Run with
-`{{tool "client"}}` or pass the quoted script to `{{cmd "buzz"}} -e`.
+State the trigger, expected result and visible side effects. Planning runs
+the embedded decision for new paths. Reuse that evidence. For research,
+supply an indexed source, any known suites and the proposed role below.
+Run with `{{tool "client"}}` or pass the quoted script to `{{cmd "buzz"}} -e`.
 
 ```buzz
 import "std";
 import "magus";
 
+// begin placement
+fun placement(splits: [str], refs: {str: str}, addingTest: bool) > str {
+    var candidate = "";
+    var reason = "";
+    foreach (suite in splits) {
+        if (refs[suite] -> symbol) {
+            candidate = suite;
+            reason = "splits, references {symbol}";
+            break;
+        }
+    }
+    if (candidate == "" and splits.len() > 0) {
+        candidate = splits[0];
+        reason = "splits";
+    }
+    if (candidate == "" and refs.len() > 0) {
+        candidate = refs.keys()[0];
+        reason = "references {refs[candidate]!}";
+    }
+    if (candidate == "") { return "paired test unknown"; }
+    final next = if (addingTest) ". Compare the trigger and effects. Extend only for a gap. Separate distinct setups or failures." else "";
+    return "test candidate {candidate} ({reason}){next}";
+}
+// end placement
+
 fun main(args: [str]) > void !> any {
-    final paths = ["<proposal>", "<existing source>", "<candidate suite>"];
-    final term = "<name>".lower();
+    final source = "<existing source>";
+    final suites = ["<candidate suite>"];
+    final addingTest = true;
     final g = magus\graph();
-    foreach (f in magus\describe.file(paths).files) {
-        std\print("{f.path} {f.project} {f.role} exists={f.exists}");
-        if (!f.exists) { continue; }
-        final card = g.explain(f.path);
-        foreach (edges in [card.@"in", card.@"out"]) {
-            foreach (e in edges) {
-                final rel = e.relation.value;
-                if (rel == "splits" or ((rel == "defines" or rel == "references")
-                    and e.otherLabel.lower().indexOf(term) != null)) {
-                    std\print("{e.direction} {rel} {e.other}");
-                }
+    final card = g.explain("file:{source}");
+    final splits: mut [str] = mut [];
+    final refs: mut {str: str} = mut {};
+    foreach (edge in card.@"in") {
+        if (edge.relation.value != "splits") { continue; }
+        final suite = edge.other.sub(5);
+        final role = edge.attrs["class"] ?? "";
+        if (role == "test" or (role == "" and suites.indexOf(suite) != null)) {
+            splits.append(suite);
+        }
+    }
+    foreach (edge in card.@"out") {
+        if (edge.relation.value != "defines") { continue; }
+        foreach (site in g.refs(edge.other).refs) {
+            if (suites.indexOf(site.file) != null or splits.indexOf(site.file) != null) {
+                refs[site.file] = edge.otherLabel;
             }
         }
     }
+    std\print(placement(splits, refs: refs, addingTest: addingTest));
 }
 ```
 
