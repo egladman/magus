@@ -38,9 +38,9 @@ import "magus";
 
 export fun summary() > str !> any {
     var picked = "";
-    foreach (s in magus\workspace().skills(magus\SkillsOptions{form = .full})) {
+    foreach (s in magus\workspace().skills()) {
         if (s.source == "local" or s.name == "magus-query") {
-            picked = picked + "{s.name} {s.source} {s.form} {s.current}\n";
+            picked = picked + "{s.name} {s.source} {s.current}\n";
         }
     }
     return picked;
@@ -50,8 +50,8 @@ export fun unknown() > void !> any {
     magus\workspace().skills(magus\SkillsOptions{name = "acme-rule"});
 }
 
-export fun misspelledOption() > void !> any {
-    final opts: any = {"nmae": "acme-rules"};
+export fun removedOption() > void !> any {
+    final opts: any = {"form": "full"};
     magus\workspace().skills(opts);
 }
 `
@@ -91,10 +91,10 @@ func TestSkillsThroughBuzzScript(t *testing.T) {
 		APIVersion: agent.HarnessAPIVersion,
 		ID:         "skills-test",
 		Display:    agent.HarnessDisplay{Name: "Skills test"},
-		Skills:     types.HarnessSkills{Paths: []string{".agents/skills"}, Form: types.SkillFormFull},
+		Skills:     types.HarnessSkills{Paths: []string{".agents/skills"}},
 	})
 
-	_, _, err := skillCatalog().WriteSkillTree(root, ".agents/skills", false, types.SkillFormFull)
+	_, _, err := skillCatalog().WriteSkillTree(root, ".agents/skills", false)
 	require.NoError(t, err)
 	local := filepath.Join(root, ".agents/skills", "acme-rules", "SKILL.md")
 	require.NoError(t, os.MkdirAll(filepath.Dir(local), 0o755))
@@ -105,13 +105,13 @@ func TestSkillsThroughBuzzScript(t *testing.T) {
 
 	got, err := callSkills(t, ctx, sess, "summary")
 	require.NoError(t, err)
-	assert.Equal(t, "acme-rules local full true\nmagus-query shipped full true\n", got)
+	assert.Equal(t, "acme-rules local true\nmagus-query shipped true\n", got)
 
 	_, err = callSkills(t, ctx, sess, "unknown")
 	assert.ErrorContains(t, err, `no skill named "acme-rule", near matches: acme-rules`)
 
-	_, err = callSkills(t, ctx, sess, "misspelledOption")
-	assert.ErrorContains(t, err, `skillsOptions: SkillsOptions has no member "nmae"`)
+	_, err = callSkills(t, ctx, sess, "removedOption")
+	assert.ErrorContains(t, err, `skillsOptions: SkillsOptions has no member "form"`)
 }
 
 func TestSkillsNeedsAWorkspace(t *testing.T) {

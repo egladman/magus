@@ -51,26 +51,26 @@ func ReportRemovedSkills(w io.Writer, removed []string, dryRun bool) {
 // binary no longer ships. Only directories carrying magus's stamp are candidates
 // (see Catalog.StaleSkillDirs), so a hand-authored skill beside them survives.
 // Under dryRun it touches nothing and returns what a run would write and remove.
-func (c *Catalog) InstallSkillTree(base, leaf string, force, dryRun bool, form types.SkillForm) (written, changed, removed []string, err error) {
+func (c *Catalog) InstallSkillTree(base, leaf string, force, dryRun bool) (written, changed, removed []string, err error) {
 	if dryRun {
-		if written, err = c.PlanSkillTree(base, leaf, form); err != nil {
+		if written, err = c.PlanSkillTree(base, leaf); err != nil {
 			return nil, nil, nil, err
 		}
-		removed, err = c.StaleSkillDirs(base, leaf, form)
+		removed, err = c.StaleSkillDirs(base, leaf)
 		return written, nil, removed, err
 	}
-	if written, changed, err = c.WriteSkillTree(base, leaf, force, form); err != nil {
+	if written, changed, err = c.WriteSkillTree(base, leaf, force); err != nil {
 		return nil, nil, nil, err
 	}
 	// After writing, never before: a prune that ran first would delete a skill
 	// this install then failed to replace.
-	removed, err = c.PruneSkillTree(base, leaf, form)
+	removed, err = c.PruneSkillTree(base, leaf)
 	return written, changed, removed, err
 }
 
 // InstallHints is what an install tells the reader to do next, one line per hint, in the
 // order they print. Empty when nothing was written.
-func (c *Catalog) InstallHints(dir string, written, changed []string, _ types.SkillForm, dryRun bool) []string {
+func (c *Catalog) InstallHints(dir string, written, changed []string, dryRun bool) []string {
 	if len(written) == 0 {
 		return nil
 	}

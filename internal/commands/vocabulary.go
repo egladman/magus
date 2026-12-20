@@ -194,7 +194,6 @@ var vocabulary = []concept{
 	{Flag: "shard"},
 	{Flag: "shared"},
 	{Flag: "since"},
-	{Flag: "skill-form"},
 	{Flag: "skip"},
 	{Flag: "skip-lines"},
 	{Flag: "slots"},

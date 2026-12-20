@@ -22,7 +22,7 @@ const doctorHarnessDescriptorJSON = `{
   "id": "test-host",
   "display": {"name": "Test Host"},
   "config": {"path": "host/hooks.json"},
-  "skills": {"paths": [".agents/skills"], "form": "both"},
+  "skills": {"paths": [".agents/skills"]},
   "managed_entries": [{
     "path": ["hooks", "before"],
     "entries": [{"match":"run", "commands":[{"type":"command","command":"sh magus-command-stand-in.sh"}]}]

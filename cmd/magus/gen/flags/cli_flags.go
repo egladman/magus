@@ -78,8 +78,6 @@ const (
 	FlagAgentForce = "force"
 	// agent: --global
 	FlagAgentGlobal = "global"
-	// agent: --skill-form
-	FlagAgentSkillForm = "skill-form"
 	// agent: --tar
 	FlagAgentTar = "tar"
 	// buzz: --C
@@ -2324,12 +2322,11 @@ func BindSpellLock(fs *flag.FlagSet) *SpellLockFlags {
 
 // AgentFlags are the flags declared for `magus agent`.
 type AgentFlags struct {
-	Dir       string // --dir
-	Force     bool   // --[no-]force
-	DryRun    bool   // --[no-]dry-run
-	Tar       bool   // --[no-]tar
-	Global    bool   // --[no-]global
-	SkillForm string // --skill-form
+	Dir    string // --dir
+	Force  bool   // --[no-]force
+	DryRun bool   // --[no-]dry-run
+	Tar    bool   // --[no-]tar
+	Global bool   // --[no-]global
 }
 
 // BindAgent registers `magus agent`'s flags on fs and returns the destination.
@@ -2344,7 +2341,6 @@ func BindAgent(fs *flag.FlagSet) *AgentFlags {
 	command.NegatedBoolVar(fs, &f.Tar, FlagAgentTar)
 	fs.BoolVar(&f.Global, FlagAgentGlobal, false, "Allow absolute destination paths in write mode (agent install)")
 	command.NegatedBoolVar(fs, &f.Global, FlagAgentGlobal)
-	fs.StringVar(&f.SkillForm, FlagAgentSkillForm, "both", "Skill form to install: both (default), short, or full (agent install)")
 	return &f
 }
 

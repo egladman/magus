@@ -180,7 +180,6 @@ flag agent/no-dry-run
 flag agent/no-force
 flag agent/no-global
 flag agent/no-tar
-flag agent/skill-form
 flag agent/tar
 flag buzz/C
 flag buzz/autoload

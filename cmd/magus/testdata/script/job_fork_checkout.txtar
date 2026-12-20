@@ -91,7 +91,7 @@ export fun mgs_getHarness() > Harness {
 }
 
 export fun mgs_getSkills() > HarnessSkills {
-    return HarnessSkills{paths = [".agents/skills"], form = SkillForm.both};
+    return HarnessSkills{paths = [".agents/skills"]};
 }
 
 export fun mgs_listTools() > HarnessTools {

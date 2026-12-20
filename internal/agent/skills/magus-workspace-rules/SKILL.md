@@ -193,7 +193,7 @@ import "ghcr.io/egladman/magus/spells/opencode/harness" as opencode;
 {{if .Full}}   The import and `{{buzz "harness.provider"}}(cursor)` stay as they are. A copy at a
    path without this entry is never read.{{else}}   Import and `{{buzz "harness.provider"}}(cursor)` unchanged. Copy at path without this entry: never read.{{end}}
 {{if .Full}}3. Edit the workspace spell for whatever the host needs: matchers, managed host-config fragments, the guard
-   command string, skills form, `mgs_getMcp` (MCP setup hint, docs pointer, host
+   command string, skill paths, `mgs_getMcp` (MCP setup hint, docs pointer, host
    CLI sketch). The quoting and glue command builders come from `magus/harness`.
    - Every entry's command either runs a template magus ships or ends with the
      shell comment `# magus:harness`, after a space. describe refuses any other: a

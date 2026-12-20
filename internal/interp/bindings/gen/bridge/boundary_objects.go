@@ -1446,7 +1446,6 @@ func ObjectSkill(v types.Skill) vm.Value {
 	out.MapSet("name", vm.StringValue(v.Name))
 	out.MapSet("description", vm.StringValue(v.Description))
 	out.MapSet("source", vm.StringValue(v.Source))
-	out.MapSet("form", vm.StringValue(v.Form))
 	out.MapSet("body", vm.StringValue(v.Body))
 	out.MapSet("current", vm.BoolValue(v.Current))
 	return out
@@ -6390,14 +6389,13 @@ func ObjectHarnessModel(v types.HarnessModel) vm.Value {
 	return out
 }
 
-func ObjectHarnessSkills(v types.HarnessSkills, enums ffi.EnumCases) vm.Value {
+func ObjectHarnessSkills(v types.HarnessSkills) vm.Value {
 	out := vm.NewMap()
 	itemsPaths := make([]vm.Value, len(v.Paths))
 	for indexPaths := range v.Paths {
 		itemsPaths[indexPaths] = vm.StringValue(v.Paths[indexPaths])
 	}
 	out.MapSet("paths", vm.ListValue(itemsPaths))
-	out.MapSet("form", enums.Case("SkillForm", string(v.Form)))
 	return out
 }
 
@@ -7173,10 +7171,9 @@ func ObjectSetting(v types.Setting) vm.Value {
 	return out
 }
 
-func ObjectSkillsOptions(v types.SkillsOptions, enums ffi.EnumCases) vm.Value {
+func ObjectSkillsOptions(v types.SkillsOptions) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("name", vm.StringValue(v.Name))
-	out.MapSet("form", enums.Case("SkillForm", string(v.Form)))
 	return out
 }
 

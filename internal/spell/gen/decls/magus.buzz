@@ -143,13 +143,6 @@ export enum<str> GroupingVerdict {
     unknown = "unknown",
 }
 
-export enum<str> SkillForm {
-    none = "",
-    both = "both",
-    short = "short",
-    full = "full",
-}
-
 export enum<str> LeaseSource {
     none = "",
     flag = "flag",
@@ -1243,14 +1236,12 @@ export object ChangeRisk {
 
 export object SkillsOptions {
     name: str = "",
-    form: SkillForm = SkillForm.none,
 }
 
 export object Skill {
     name: str = "",
     description: str = "",
     source: str = "",
-    form: str = "",
     body: str = "",
     current: bool = false,
 }

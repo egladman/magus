@@ -17,6 +17,7 @@ import (
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/interp/engine"
 	_ "github.com/egladman/magus/internal/interp/engine/buzz"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/parsecache"
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/internal/spell"
@@ -828,6 +829,10 @@ type jobNamespaceWorkspace struct {
 
 func (w *jobNamespaceWorkspace) CacheDir() string { return w.cacheDir }
 func (w *jobNamespaceWorkspace) Root() string     { return w.root }
+
+func (w *jobNamespaceWorkspace) JobPlace() jobs.Location {
+	return jobs.Location{CacheDir: w.cacheDir, Root: w.root, StateBase: w.cacheDir, Skew: func(string) error { return nil }}
+}
 
 // TestJobExitWithoutResultThroughBuzzScript exercises the actual parser -> VM ->
 // direct-binding path. Buzz materializes an omitted optional map as {}, so testing the

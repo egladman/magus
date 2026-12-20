@@ -396,7 +396,7 @@ export fun mgs_getHarness() > Harness {
 }
 
 export fun mgs_getSkills() > HarnessSkills {
-    return HarnessSkills{paths = [".claude/skills"], form = SkillForm.both};
+    return HarnessSkills{paths = [".claude/skills"]};
 }
 
 // User owns Claude Code MCP registration. Magus prints the host CLI sketch. Project scope
@@ -572,9 +572,8 @@ test "mgs_getHarness copies every script a hook runs, and the module they import
     assert\isTrue(paths.indexOf("{GLUE_DIR}/lib/hook.buzz") != null, message: "the module every script imports");
 }
 
-test "mgs_getSkills installs both forms under .claude/skills" {
+test "mgs_getSkills names .claude/skills" {
     final skills = mgs_getSkills();
-    assert\equal(skills.form.value, want: "both", message: "the short skills and their full twins");
     assert\equal(skills.paths.join(","), want: ".claude/skills", message: "Claude Code reads .claude/skills");
 }
 

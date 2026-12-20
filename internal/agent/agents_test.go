@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/libs/safetyscissors/tier"
 )
 
 func TestHarnessShippedAgentsAreCompleteAndHostNeutral(t *testing.T) {
@@ -56,10 +56,8 @@ func (s *scoutSuite) SetupTest() {
 	s.scout = agents[0]
 }
 
-func (s *scoutSuite) skill(form types.SkillForm) string {
-	body, err := Default("magus.knowledge/v1alpha6").SkillBytes("magus-multi-agent", form)
-	s.Require().NoError(err)
-	return string(body)
+func (s *scoutSuite) skill(v tier.SkillVariant) string {
+	return renderTestSkill(s.T(), Default("magus.knowledge/v1alpha6"), "magus-multi-agent", v).Body
 }
 
 func scoutCommandNames() []string {
@@ -109,19 +107,19 @@ func (s *scoutSuite) TestGuardAdviceIsNotAPreconditionOrPermission() {
 }
 
 func (s *scoutSuite) TestSkillNeverSaysAProseScoutEndsNoReturnByDesign() {
-	for _, form := range []types.SkillForm{types.SkillFormFull, types.SkillFormShort} {
-		s.NotContains(s.skill(form), "no_return by design")
+	for _, v := range []tier.SkillVariant{tier.SkillVariantFull, tier.SkillVariantShort} {
+		s.NotContains(s.skill(v), "no_return by design")
 	}
-	s.Contains(s.skill(types.SkillFormFull), "files a result")
+	s.Contains(s.skill(tier.SkillVariantFull), "files a result")
 }
 
 func (s *scoutSuite) TestEconomyIsForLookupsTheGraphAnswers() {
-	full := s.skill(types.SkillFormFull)
+	full := s.skill(tier.SkillVariantFull)
 	s.Contains(full, "lookups the graph answers")
 	s.NotContains(full, "and read-only evidence gathering")
 	s.Contains(full, "tracing behavior through code")
 }
 
 func (s *scoutSuite) TestBriefsFileTheShapeJobExecPrinted() {
-	s.Contains(s.skill(types.SkillFormFull), "the shape `magus job exec <row>` printed")
+	s.Contains(s.skill(tier.SkillVariantFull), "the shape `magus job exec <row>` printed")
 }

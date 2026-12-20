@@ -118,7 +118,7 @@ func (c *Catalog) installHarnessSkills(ctx context.Context, root string, result 
 		return fmt.Errorf("magus agent harness install: %w", err)
 	}
 	for _, path := range skills.Paths {
-		written, removed, err := c.installHarnessSkillPath(ctx, root, path, skills.Form, opts)
+		written, removed, err := c.installHarnessSkillPath(ctx, root, path, opts)
 		if err != nil {
 			return err
 		}
@@ -133,13 +133,13 @@ func (c *Catalog) installHarnessSkills(ctx context.Context, root string, result 
 // asking, so what it writes and what it deletes is the only thing standing
 // between a person and a skill that left without being named. Same wording as
 // `magus agent install`, which reports the same two lists.
-func (c *Catalog) installHarnessSkillPath(ctx context.Context, root, path string, form types.SkillForm, opts HarnessInstallOptions) (written, removed []string, err error) {
+func (c *Catalog) installHarnessSkillPath(ctx context.Context, root, path string, opts HarnessInstallOptions) (written, removed []string, err error) {
 	if opts.DryRun {
-		planned, err := c.PlanSkillTree(root, path, form)
+		planned, err := c.PlanSkillTree(root, path)
 		if err != nil {
 			return nil, nil, err
 		}
-		stale, err := c.StaleSkillDirs(root, path, form)
+		stale, err := c.StaleSkillDirs(root, path)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -151,7 +151,7 @@ func (c *Catalog) installHarnessSkillPath(ctx context.Context, root, path string
 		}
 		return planned, stale, nil
 	}
-	written, changed, err := c.WriteSkillTree(root, path, true, form)
+	written, changed, err := c.WriteSkillTree(root, path, true)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -169,7 +169,7 @@ func (c *Catalog) installHarnessSkillPath(ctx context.Context, root, path string
 		}
 		slog.With(attr.Component("agent harness install")).InfoContext(ctx, "wrote", slog.String("path", file))
 	}
-	removed, err = c.PruneSkillTree(root, path, form)
+	removed, err = c.PruneSkillTree(root, path)
 	if err != nil {
 		return nil, nil, err
 	}
