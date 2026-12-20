@@ -37,6 +37,8 @@ fun covered(mod: str, embedded: bool) > Run {
 fun globbed(planned: mut [Run], pattern: str, embedded: bool, skip: str = "") > result\Result::<bool> {
     try {
         foreach (mod in fs\glob(pattern)) {
+            // The project definition imports sibling projects and needs the workspace loader.
+            if (mod.value == "libs/spell/magusfile.buzz") { continue; }
             // TestGitHubProviderBuzzTests loads these together with the queue's restricted bindings.
             if (mod.value == "libs/spell/github/queue/spell.buzz" or mod.value == "libs/spell/testdata/github/queue_test.buzz") {
                 continue;
@@ -211,6 +213,8 @@ test "every lint rule is its own run and no spell example is" {
                     "hack/dev/modules/branch-stack.buzz", "magusfiles/release/commits.buzz"]) {
         assert\equal(modules.indexOf(mod) != null, want: true, message: mod);
     }
+    assert\equal(modules.indexOf("libs/spell/magusfile.buzz") == null, want: true, message: "project definition");
+    assert\equal(modules.indexOf("libs/spell/golang/spell.buzz") != null, want: true, message: "built-in spell");
     foreach (mod in modules) {
         assert\equal(mod.startsWith("libs/spell/examples/"), want: false, message: "{mod} is an example");
         assert\equal(mod == "libs/spell/github/queue/spell.buzz" or mod == "libs/spell/testdata/github/queue_test.buzz", want: false, message: "{mod} requires the queue session");

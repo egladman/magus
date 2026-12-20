@@ -417,10 +417,12 @@ fun label(path: str, present: [str], notes: {str: str}) > str {
 
 fun renderKids(kids: {str: [str]}, notes: {str: str}, present: [str], node: str, indent: str, lines: mut [str]) > void {
     final names = sorted(kids[node] ?? [<str>]);
+    final guides = layout\asciiGuides();
     foreach (i, child in names) {
-        final glyph = layout\tree(i, n: names.len(), ascii: true);
+        final last = i == names.len() - 1;
+        final glyph = if (last) guides.last else guides.fork;
         lines.append("{indent}{glyph}{label(child, present: present, notes: notes)}");
-        final more = if (i == names.len() - 1) "   " else "|  ";
+        final more = if (last) guides.space else guides.@"continue";
         renderKids(kids, notes: notes, present: present, node: child, indent: "{indent}{more}", lines: lines);
     }
 }

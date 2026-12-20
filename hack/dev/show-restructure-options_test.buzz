@@ -108,9 +108,9 @@ test "the tree draws shared parents once and marks a directory that is no packag
     final lines = opts\drawTree(["internal/a/x", "internal/b"], notes: {"internal/b": "kept"});
     std\assert(lines.len() == 4, message: lines.join("|"));
     std\assert(lines[0] == "internal", message: lines[0]);
-    std\assert(lines[1].endsWith("a/"), message: lines[1]);
-    std\assert(lines[2].endsWith("x"), message: lines[2]);
-    std\assert(lines[3].endsWith("b  (kept)"), message: lines[3]);
+    std\assert(lines[1] == "|-- a/", message: lines[1]);
+    std\assert(lines[2] == "|   `-- x", message: lines[2]);
+    std\assert(lines[3] == "`-- b  (kept)", message: lines[3]);
 }
 
 test "moveLabel renames a package and what sits under it" {
