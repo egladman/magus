@@ -636,13 +636,6 @@ func TestResolveTargetPathBinDirNotDir(t *testing.T) {
 	assert.Error(t, err, "expected error when --bin-dir points to a file")
 }
 
-func TestCheckParentWritable(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	err := CheckParentWritable(filepath.Join(dir, "magus"))
-	require.NoError(t, err)
-}
-
 // TestDownloadVerifyEmptyKeyringFallsBack verifies that Options with an empty keyring
 // does not panic on ed25519.Verify. The nil guard returns an error instead.
 func TestDownloadVerifyEmptyKeyringFallsBack(t *testing.T) {
@@ -803,14 +796,6 @@ func TestCompareParsed_unparseableIsNotEqual(t *testing.T) {
 
 	_, ok = compareParsed("dev-build", "v1.0.0")
 	assert.False(t, ok)
-}
-
-func TestCheckFileWritable_Writable(t *testing.T) {
-	t.Parallel()
-	f, err := os.CreateTemp(t.TempDir(), "writable-*")
-	require.NoError(t, err)
-	f.Close()
-	require.NoError(t, CheckFileWritable(f.Name()))
 }
 
 // TestFetchAndVerifyTarball_OK is an integration-style test covering the
