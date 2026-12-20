@@ -77,7 +77,7 @@ func seedTrail(t *testing.T) (dir, respRef string) {
 		Name:   "connector.create", Outcome: journal.OutcomeOK,
 	})
 	recorder.AppendCall(withSecrets(t.Context()), dir, journal.Call{
-		Time: time.UnixMilli(3), Kind: journal.CallKindJob, Workspace: "/ws/a",
+		Time: time.UnixMilli(3), Kind: journal.CallKindServerActivity, Workspace: "/ws/a",
 		Origin: jobtypes.Origin{EntryPoint: jobtypes.EntryPointServer},
 		Name:   "graph build", Outcome: journal.OutcomeError, Error: "boom", Duration: 40 * time.Millisecond,
 	})
@@ -147,7 +147,7 @@ func TestEncodeHost_RecordedHostWinsAndMCPFallsBackToUserAgent(t *testing.T) {
 	// A recorded host is what its producer observed, so it wins over the header reading.
 	assert.Equal(t, "codex", encodeHost(journal.Call{Kind: journal.CallKindMCPTool, Origin: jobtypes.Origin{Host: "codex"}, UserAgent: "curl/8"}))
 	// Only an MCP call's User-Agent stands in for a host; no other kind borrows one.
-	assert.Empty(t, encodeHost(journal.Call{Kind: journal.CallKindJob, UserAgent: "curl/8"}))
+	assert.Empty(t, encodeHost(journal.Call{Kind: journal.CallKindServerActivity, UserAgent: "curl/8"}))
 	assert.Empty(t, encodeHost(journal.Call{Kind: journal.CallKindAgentCommand}))
 }
 
@@ -308,7 +308,7 @@ func seedAt(t *testing.T, ts ...int64) string {
 	dir := t.TempDir()
 	for _, at := range ts {
 		recorder.AppendCall(withSecrets(t.Context()), dir, journal.Call{
-			Time: time.UnixMilli(at), Kind: journal.CallKindJob, Workspace: "/ws" + dir,
+			Time: time.UnixMilli(at), Kind: journal.CallKindServerActivity, Workspace: "/ws" + dir,
 			Name: fmt.Sprintf("job-%d", at), Outcome: journal.OutcomeOK,
 		})
 	}
@@ -433,7 +433,7 @@ func TestMutationKeepsTheActingLeaseSeparateFromTheTarget(t *testing.T) {
 func TestEncodeKindAndOutcome_Defaults(t *testing.T) {
 	// Every known Kind maps to its wire value; an unknown string is UNSPECIFIED, not a panic.
 	assert.Equal(t, activityv1.Kind_KIND_MCP_TOOL_CALL, encodeKind(journal.CallKindMCPTool))
-	assert.Equal(t, activityv1.Kind_KIND_SERVER_ACTIVITY, encodeKind(journal.CallKindJob))
+	assert.Equal(t, activityv1.Kind_KIND_SERVER_ACTIVITY, encodeKind(journal.CallKindServerActivity))
 	assert.Equal(t, activityv1.Kind_KIND_CONFIG_CHANGE, encodeKind(journal.CallKindConfigChange))
 	assert.Equal(t, activityv1.Kind_KIND_TOKEN_LIFECYCLE, encodeKind(journal.CallKindTokenLifecycle))
 	assert.Equal(t, activityv1.Kind_KIND_SANDBOX_DENIAL, encodeKind(journal.CallKindSandboxDenial))
@@ -455,7 +455,7 @@ func TestEncodeKindAndOutcome_Defaults(t *testing.T) {
 func TestEncodeKindCoversEveryTrailKind(t *testing.T) {
 	for _, k := range []journal.CallKind{
 		journal.CallKindMCPTool,
-		journal.CallKindJob,
+		journal.CallKindServerActivity,
 		journal.CallKindJobMutation,
 		journal.CallKindConfigChange,
 		journal.CallKindTokenLifecycle,
@@ -483,7 +483,7 @@ func TestListActivityEvents_FiltersBeforeTruncating(t *testing.T) {
 	})
 	for i := range 50 {
 		recorder.AppendCall(withSecrets(t.Context()), dir, journal.Call{
-			Time: time.UnixMilli(int64(i + 2)), Kind: journal.CallKindJob, Name: "noise", Outcome: journal.OutcomeOK,
+			Time: time.UnixMilli(int64(i + 2)), Kind: journal.CallKindServerActivity, Name: "noise", Outcome: journal.OutcomeOK,
 		})
 	}
 
@@ -530,7 +530,7 @@ func TestListActivityEvents_PageTokenWalksTheTrail(t *testing.T) {
 func TestListActivityEvents_PageTokenOffsetsMatchesNotRows(t *testing.T) {
 	dir := t.TempDir()
 	for i := range 6 {
-		kind, action := journal.CallKindJob, fmt.Sprintf("noise-%d", i)
+		kind, action := journal.CallKindServerActivity, fmt.Sprintf("noise-%d", i)
 		if i%2 == 0 {
 			kind, action = journal.CallKindSandboxDenial, fmt.Sprintf("denial-%d", i)
 		}

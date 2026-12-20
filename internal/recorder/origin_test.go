@@ -28,8 +28,8 @@ func (s *OriginSuite) TestAppendStampsTheOSAccountAndTheEntryPoint() {
 	dir := t.TempDir()
 	ctx := ContextWithEntryPoint(testContext(t), job.EntryPointCLI)
 
-	AppendCall(ctx, dir, journal.Call{Kind: journal.CallKindJob, Name: "a", Origin: job.Origin{User: "forged", UID: "4242"}})
-	AppendCall(ctx, dir, journal.Call{Kind: journal.CallKindJob, Name: "b", Origin: job.Origin{EntryPoint: job.EntryPointServer}})
+	AppendCall(ctx, dir, journal.Call{Kind: journal.CallKindServerActivity, Name: "a", Origin: job.Origin{User: "forged", UID: "4242"}})
+	AppendCall(ctx, dir, journal.Call{Kind: journal.CallKindServerActivity, Name: "b", Origin: job.Origin{EntryPoint: job.EntryPointServer}})
 
 	events, err := RecentCalls(testContext(t), dir, 2)
 	require.NoError(t, err)

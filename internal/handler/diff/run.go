@@ -40,6 +40,7 @@ type runSource interface {
 type RunHandler struct {
 	handler.Base
 	workspace runSource
+	root      string
 	// cacheDir is where the activity trail lives: the durable record of what a finished run
 	// decided, read back after the live registry has pruned it.
 	cacheDir string
@@ -54,9 +55,10 @@ type RunHandler struct {
 
 // NewRunHandler returns the inline-run handler. A nil workspace declares no targets, so every
 // request is refused as undeclared, which is what a server with no workspace can honestly say.
-func NewRunHandler(workspace runSource, cacheDir, version string, log *slog.Logger) *RunHandler {
+func NewRunHandler(workspace runSource, root, cacheDir, version string, log *slog.Logger) *RunHandler {
 	h := &RunHandler{
 		workspace: workspace,
+		root:      root,
 		cacheDir:  cacheDir,
 		version:   version,
 		socket:    func() string { return os.Getenv("MAGUS_PROC_SOCKET") },
@@ -83,7 +85,7 @@ type diffRunResponse struct {
 	Target  string `json:"target"`
 	Project string `json:"project"`
 	// State is one of: running, passed, failed, unknown. "unknown" means no run of this target
-	// has finished on this machine yet, distinct from a run that finished and failed.
+	// is retained for this workspace, distinct from a run that finished and failed.
 	State string `json:"state"`
 	// Started reports that THIS request started the run, as opposed to finding one already in
 	// flight. The client says "already running" rather than appearing to start a second one.
@@ -168,7 +170,7 @@ func (h *RunHandler) answer(w http.ResponseWriter, r *http.Request, req diffRunR
 	// deliberately does not guess. A replay is not a stale answer: the cache key covers the
 	// target's sources, so a hit means THIS tree state passed. What can go stale is the reader's
 	// view moving on after the verdict, which as_of covers.
-	ev, ok, err := recorder.LastJob(ctx, h.cacheDir, jobs.ActionString(argv))
+	ev, ok, err := recorder.LastServerCompletion(ctx, h.cacheDir, h.root, jobs.ActionString(argv))
 	if err != nil {
 		h.Fail(w, r, "read the activity log for the last run", err)
 		return

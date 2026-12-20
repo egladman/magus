@@ -110,7 +110,7 @@ type Options struct {
 	WorkspaceLister func() []Workspace                             // optional; used by the server's Status RPC
 	// OnJobDone, if set, is called after every BACKGROUND job (submitJob) completes, never for
 	// an adopted foreground run, with the job's args, wall-clock duration, and outcome. The
-	// ctx still carries Root/Cwd. The server uses it to record a KIND_JOB activity event; proc
+	// ctx still carries Root/Cwd. The server uses it to record a server completion; proc
 	// stays decoupled from the trail and cache layout.
 	OnJobDone func(ctx context.Context, args []string, dur time.Duration, err error)
 	// ConfigReloader, if set, drops the workspaces the server is holding open so the next

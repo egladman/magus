@@ -297,7 +297,7 @@ func (s *Service) job(ctx context.Context, j jobstore.CatalogEntry, running map[
 	// for a job that ran before anything wrote rows, where a run with no id still beats none.
 	if row.LastRun != nil {
 		info.LastRun = storedRun(row.LastRun)
-	} else if ev, ok, err := recorder.LastJob(ctx, s.ws.CacheDir(), jobstore.ActionString(j.Argv)); err != nil {
+	} else if ev, ok, err := recorder.LastServerCompletion(ctx, s.ws.CacheDir(), s.ws.Root(), jobstore.ActionString(j.Argv)); err != nil {
 		slog.With(attr.Component("job")).WarnContext(ctx, "the activity log did not read, so the job shows no last run",
 			slog.String("job", j.Name), attr.Error(err))
 	} else if ok {

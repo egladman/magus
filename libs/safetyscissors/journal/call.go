@@ -34,7 +34,7 @@ type CallKind string
 
 const (
 	CallKindMCPTool        CallKind = "mcp_tool_call"
-	CallKindJob            CallKind = "job"             // a server background job
+	CallKindServerActivity CallKind = "job"             // server completions and review notifications
 	CallKindConfigChange   CallKind = "config_change"   // magus.yaml changed, or a config set
 	CallKindTokenLifecycle CallKind = "token_lifecycle" // a connector token minted or revoked
 	CallKindSandboxDenial  CallKind = "sandbox_denial"  // the policy check refused an access

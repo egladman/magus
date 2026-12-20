@@ -877,17 +877,20 @@ func WritePayload(ctx context.Context, base string, prefix journal.RefPrefix, da
 	return kept
 }
 
-// LastJob returns the newest job call whose Name is name, the space-joined
-// argv of a background job such as "graph build", and whether there is one.
-// A job that has not run within the retained log is (zero, false, nil); a
-// log that cannot be read is the error.
-func LastJob(ctx context.Context, base, name string) (journal.Call, bool, error) {
+// LastServerCompletion returns the newest retained completion for root and
+// action (the space-joined argv). A server can write several workspaces to
+// one trail. Calls without a workspace belong to none of them.
+func LastServerCompletion(ctx context.Context, base, root, action string) (journal.Call, bool, error) {
+	if !filepath.IsAbs(root) || action == "" {
+		return journal.Call{}, false, errors.New("server completion requires an absolute workspace root and an action")
+	}
+	root = filepath.Clean(root)
 	calls, err := RecentCalls(ctx, base, maxEvents)
 	if err != nil {
 		return journal.Call{}, false, err
 	}
 	for _, c := range calls { // newest-first
-		if c.Kind == journal.CallKindJob && c.Name == name {
+		if c.Kind == journal.CallKindServerActivity && c.Name == action && filepath.Clean(c.Workspace) == root {
 			return c, true, nil
 		}
 	}

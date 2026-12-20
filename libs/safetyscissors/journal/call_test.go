@@ -82,14 +82,15 @@ func (s *CallsSuite) TestAGuardedCallReadsItsGuard() {
 	var plain Call
 	s.Require().NoError(codecjson.Unmarshal([]byte(writtenCalls[0]), &plain))
 	s.Nil(plain.Guard, "a call no guard judged has no Guard")
+	s.Equal(CallKindServerActivity, plain.Kind)
 	s.Equal("graph build", plain.Name)
 }
 
 func (s *CallsSuite) TestCallsIsNewestFirst() {
 	s.writeLines(
-		s.line(Call{Time: time.UnixMilli(1), Kind: CallKindJob, Name: "one", Outcome: OutcomeOK}),
-		s.line(Call{Time: time.UnixMilli(2), Kind: CallKindJob, Name: "two", Outcome: OutcomeOK}),
-		s.line(Call{Time: time.UnixMilli(3), Kind: CallKindJob, Name: "three", Outcome: OutcomeOK}),
+		s.line(Call{Time: time.UnixMilli(1), Kind: CallKindServerActivity, Name: "one", Outcome: OutcomeOK}),
+		s.line(Call{Time: time.UnixMilli(2), Kind: CallKindServerActivity, Name: "two", Outcome: OutcomeOK}),
+		s.line(Call{Time: time.UnixMilli(3), Kind: CallKindServerActivity, Name: "three", Outcome: OutcomeOK}),
 	)
 	got, errs := s.read(10)
 	s.Empty(errs)
@@ -100,7 +101,7 @@ func (s *CallsSuite) TestCallsIsNewestFirst() {
 func (s *CallsSuite) TestALimitKeepsTheTail() {
 	lines := make([]string, 0, 10)
 	for i := 1; i <= 10; i++ {
-		lines = append(lines, s.line(Call{Time: time.UnixMilli(int64(i)), Kind: CallKindJob, Name: fmt.Sprint(i)}))
+		lines = append(lines, s.line(Call{Time: time.UnixMilli(int64(i)), Kind: CallKindServerActivity, Name: fmt.Sprint(i)}))
 	}
 	s.writeLines(lines...)
 	got, _ := s.read(3)
@@ -142,9 +143,9 @@ func (s *CallsSuite) TestNoLimitIsRefused() {
 // goes on.
 func (s *CallsSuite) TestABadLineIsALineError() {
 	s.writeLines(
-		s.line(Call{Time: time.UnixMilli(1), Kind: CallKindJob, Name: "good-one"}),
+		s.line(Call{Time: time.UnixMilli(1), Kind: CallKindServerActivity, Name: "good-one"}),
 		"this is not json",
-		s.line(Call{Time: time.UnixMilli(2), Kind: CallKindJob, Name: "good-two"}),
+		s.line(Call{Time: time.UnixMilli(2), Kind: CallKindServerActivity, Name: "good-two"}),
 	)
 	got, errs := s.read(10)
 	s.Require().Len(got, 2)
@@ -159,9 +160,9 @@ func (s *CallsSuite) TestABadLineIsALineError() {
 // One line past the cap costs that line, not every call around it.
 func (s *CallsSuite) TestALongLineIsALineErrorAndTheRestRead() {
 	s.writeLines(
-		s.line(Call{Time: time.UnixMilli(1), Kind: CallKindJob, Name: "before"}),
+		s.line(Call{Time: time.UnixMilli(1), Kind: CallKindServerActivity, Name: "before"}),
 		strings.Repeat("x", maxCallLineBytes+1),
-		s.line(Call{Time: time.UnixMilli(2), Kind: CallKindJob, Name: "after"}),
+		s.line(Call{Time: time.UnixMilli(2), Kind: CallKindServerActivity, Name: "after"}),
 	)
 	got, errs := s.read(10)
 	s.Require().Len(got, 2)

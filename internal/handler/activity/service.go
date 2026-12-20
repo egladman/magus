@@ -343,7 +343,7 @@ func encodeKind(k journal.CallKind) activityv1.Kind {
 	switch k {
 	case journal.CallKindMCPTool:
 		return activityv1.Kind_KIND_MCP_TOOL_CALL
-	case journal.CallKindJob:
+	case journal.CallKindServerActivity:
 		return activityv1.Kind_KIND_SERVER_ACTIVITY
 	case journal.CallKindJobMutation:
 		return activityv1.Kind_KIND_JOB_MUTATION

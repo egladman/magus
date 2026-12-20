@@ -101,7 +101,7 @@ func (s *CallsSuite) TestRecentCallsIsNewestFirst() {
 	dir := t.TempDir()
 	AppendCall(testContext(t), dir, journal.Call{Time: atMs(1), Kind: journal.CallKindMCPTool, Name: "query", Outcome: journal.OutcomeOK})
 	AppendCall(testContext(t), dir, journal.Call{Time: atMs(2), Kind: journal.CallKindTokenLifecycle, Name: "connector.create", Outcome: journal.OutcomeOK})
-	AppendCall(testContext(t), dir, journal.Call{Time: atMs(3), Kind: journal.CallKindJob, Workspace: "/ws", Name: "graph build", Outcome: journal.OutcomeError, Error: "boom"})
+	AppendCall(testContext(t), dir, journal.Call{Time: atMs(3), Kind: journal.CallKindServerActivity, Workspace: "/ws", Name: "graph build", Outcome: journal.OutcomeError, Error: "boom"})
 
 	events, err := RecentCalls(testContext(t), dir, 10)
 	if err != nil {
@@ -113,7 +113,7 @@ func (s *CallsSuite) TestRecentCallsIsNewestFirst() {
 	if events[0].Name != "graph build" || events[2].Name != "query" { // newest first
 		t.Errorf("order = %q..%q, want graph build..query", events[0].Name, events[2].Name)
 	}
-	want := stamped(t, events[0], journal.Call{Time: atMs(3), Kind: journal.CallKindJob, Workspace: "/ws", Name: "graph build", Outcome: journal.OutcomeError, Error: "boom"})
+	want := stamped(t, events[0], journal.Call{Time: atMs(3), Kind: journal.CallKindServerActivity, Workspace: "/ws", Name: "graph build", Outcome: journal.OutcomeError, Error: "boom"})
 	assert.Equal(t, want, events[0], "event not round-tripped")
 }
 
@@ -782,7 +782,7 @@ func (s *CallsSuite) TestRotateCalls_UnderCapKeepsAll() {
 	t := s.T()
 	dir := t.TempDir()
 	for i := 1; i <= 3; i++ {
-		AppendCall(testContext(t), dir, journal.Call{Time: atMs(int64(i)), Kind: journal.CallKindJob, Name: "x"})
+		AppendCall(testContext(t), dir, journal.Call{Time: atMs(int64(i)), Kind: journal.CallKindServerActivity, Name: "x"})
 	}
 	require.NoError(t, RotateCalls(testContext(t), dir)) // maxEvents is 10000, so this is a no-op that must not lose events
 	if evs, _ := RecentCalls(testContext(t), dir, 10); len(evs) != 3 {
@@ -1047,14 +1047,32 @@ func (s *CallsSuite) TestCommandProgramOfNothingParseableIsEmpty() {
 	s.Empty(CommandProgram("ONLY=assignments HERE=too"))
 }
 
-// A log that does not read is not a job that never ran.
-func (s *CallsSuite) TestLastJobReturnsALogThatDoesNotRead() {
+func (s *CallsSuite) TestLastServerCompletion() {
 	t := s.T()
-	base := t.TempDir()
-	require.NoError(t, os.MkdirAll(eventsPath(base), 0o700))
-	_, _, err := LastJob(testContext(t), base, "graph build")
+	ctx := testContext(t)
+	base, first, second := t.TempDir(), t.TempDir(), t.TempDir()
+	const action = "graph build"
+	AppendCall(ctx, base, journal.Call{Time: atMs(1), Kind: journal.CallKindServerActivity, Workspace: first + string(filepath.Separator), Name: action, Outcome: journal.OutcomeOK})
+	AppendCall(ctx, base, journal.Call{Time: atMs(2), Kind: journal.CallKindServerActivity, Workspace: second, Name: action, Outcome: journal.OutcomeError})
+	AppendCall(ctx, base, journal.Call{Time: atMs(3), Kind: journal.CallKindJobMutation, Workspace: first, Name: action, Outcome: journal.OutcomeError})
+
+	got, ok, err := LastServerCompletion(ctx, base, first, action)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, journal.OutcomeOK, got.Outcome)
+	got, ok, err = LastServerCompletion(ctx, base, second, action)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, journal.OutcomeError, got.Outcome)
+
+	_, _, err = LastServerCompletion(ctx, base, "", action)
 	require.Error(t, err)
-	_, _, err = StatCalls(testContext(t), base)
+	// A log that does not read is distinct from a command that never ran.
+	base = t.TempDir()
+	require.NoError(t, os.MkdirAll(eventsPath(base), 0o700))
+	_, _, err = LastServerCompletion(ctx, base, first, action)
+	require.Error(t, err)
+	_, _, err = StatCalls(ctx, base)
 	require.Error(t, err)
 }
 
@@ -1091,7 +1109,7 @@ func (s *CallsSuite) TestLastAgentActivityIsNotBoundedByAWindow() {
 	base := t.TempDir()
 	AppendAgentCommand(testContext(t), base, AgentCommand{Session: "s1", Host: "opencode", Tool: ToolShellCommand, Command: "ls"})
 	for range 200 {
-		AppendCall(testContext(t), base, journal.Call{Kind: journal.CallKindJob, Time: time.Now()})
+		AppendCall(testContext(t), base, journal.Call{Kind: journal.CallKindServerActivity, Time: time.Now()})
 	}
 
 	got, ok := LastAgentActivity(testContext(t), base)

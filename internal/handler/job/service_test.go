@@ -146,7 +146,7 @@ func TestJobInfo_LastRunFromTrailAndTargetSize(t *testing.T) {
 	dir := t.TempDir()
 	// A completed rotate-activities job in the trail, plus two more events so Stat has a count of 3.
 	start := time.UnixMilli(1_000_000).UnixMilli()
-	recorder.AppendCall(withSecrets(t.Context()), dir, journal.Call{Time: time.UnixMilli(start), Kind: journal.CallKindJob, Name: "server rotate-activities", Outcome: journal.OutcomeOK, Duration: 250 * time.Millisecond})
+	recorder.AppendCall(withSecrets(t.Context()), dir, journal.Call{Time: time.UnixMilli(start), Kind: journal.CallKindServerActivity, Workspace: dir, Name: "server rotate-activities", Outcome: journal.OutcomeOK, Duration: 250 * time.Millisecond})
 	recorder.AppendCall(withSecrets(t.Context()), dir, journal.Call{Time: time.UnixMilli(start + 1), Kind: journal.CallKindMCPTool, Name: "query", Outcome: journal.OutcomeOK})
 	recorder.AppendCall(withSecrets(t.Context()), dir, journal.Call{Time: time.UnixMilli(start + 2), Kind: journal.CallKindMCPTool, Name: "explain", Outcome: journal.OutcomeOK})
 

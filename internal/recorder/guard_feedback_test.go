@@ -147,7 +147,7 @@ func (s *GuardFeedbackSuite) TestLeaseDenialsSaysUnknownOnceTheTrailRotatedPastS
 	t := s.T()
 	base := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(base, dir), 0o755))
-	line, err := journal.Call{Time: atMs(5_000_000), Kind: journal.CallKindJob, Name: "graph build", Outcome: journal.OutcomeOK}.MarshalJSON()
+	line, err := journal.Call{Time: atMs(5_000_000), Kind: journal.CallKindServerActivity, Name: "graph build", Outcome: journal.OutcomeOK}.MarshalJSON()
 	require.NoError(t, err)
 	body := strings.Repeat(string(line)+"\n", maxEvents)
 	require.NoError(t, os.WriteFile(eventsPath(base), []byte(body), 0o644))
