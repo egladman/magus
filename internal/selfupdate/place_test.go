@@ -1,11 +1,14 @@
 package selfupdate
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -16,14 +19,49 @@ import (
 
 func TestPlaceIntoGivesTheTargetANewInode(t *testing.T) {
 	dir := t.TempDir()
-	source := filepath.Join(dir, "new")
 	target := filepath.Join(dir, "magus")
-	require.NoError(t, os.WriteFile(source, []byte("new body"), 0o755))
-	require.NoError(t, os.WriteFile(target, []byte("old body"), 0o755))
+	const running = "#!/bin/sh\necho ready\nread line\necho finished\n"
+	require.NoError(t, os.WriteFile(target, []byte(running), 0o755))
+	cmd := exec.CommandContext(t.Context(), target)
+	in, err := cmd.StdinPipe()
+	require.NoError(t, err)
+	out, err := cmd.StdoutPipe()
+	require.NoError(t, err)
+	require.NoError(t, cmd.Start())
+	scanner := bufio.NewScanner(out)
+	require.True(t, scanner.Scan())
+	require.Equal(t, "ready", scanner.Text())
 	before, err := os.Stat(target)
 	require.NoError(t, err)
 
-	require.NoError(t, placeInto(source, target))
+	ctx := t.Context()
+	install := func(body string, probe func(string) error) error {
+		return placeInto(ctx, strings.NewReader(body), target, probe)
+	}
+	err = install("bad", func(string) error { return os.ErrInvalid })
+	require.ErrorIs(t, err, os.ErrInvalid)
+	unchanged, err := os.Stat(target)
+	require.NoError(t, err)
+	require.True(t, os.SameFile(before, unchanged))
+
+	err = install("stale", func(string) error {
+		return install("new body", func(path string) error {
+			got, err := os.ReadFile(path)
+			require.NoError(t, err)
+			require.Equal(t, "new body", string(got))
+			return nil
+		})
+	})
+	require.ErrorContains(t, err, "changed during verification")
+	retained, err := os.Stat(filepath.Join(dir, ".magus-upgrade", "magus"))
+	require.NoError(t, err)
+	require.True(t, os.SameFile(before, retained))
+	require.NoError(t, in.Close())
+	require.True(t, scanner.Scan())
+	require.Equal(t, "finished", scanner.Text())
+	require.False(t, scanner.Scan())
+	require.NoError(t, scanner.Err())
+	require.NoError(t, cmd.Wait())
 
 	body, err := os.ReadFile(target)
 	require.NoError(t, err)

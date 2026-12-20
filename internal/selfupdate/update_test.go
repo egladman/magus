@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"runtime"
 	"testing"
 
@@ -210,7 +211,7 @@ func makeStandInTarball(t *testing.T) []byte {
 	if runtime.GOOS == "windows" {
 		binaryName = "magus.exe"
 	}
-	content := []byte("#!/bin/sh\necho stand-in magus\n")
+	content := []byte("#!/bin/sh\necho v0.4.0\n")
 
 	var buf bytes.Buffer
 	gw := gzip.NewWriter(&buf)
@@ -451,6 +452,10 @@ func TestSelfUpdate_BinDir(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, runUpdate(t, Request{DryRun: true, BinDir: dir}),
 		"expected success with --bin-dir")
+	if runtime.GOOS != "windows" {
+		require.NoError(t, runUpdate(t, Request{BinDir: dir}))
+		require.FileExists(t, filepath.Join(dir, "magus"))
+	}
 }
 
 func TestSelfUpdate_BinDirNotExist(t *testing.T) {
