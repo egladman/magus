@@ -1255,23 +1255,14 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 			said, adviceKind, spoken = drift.advice.Say, advisoryScopeDrift, true
 			whys[drift.advice.Say] = drift.advice.Why
 		}
-		// Mutually exclusive with the rung below: that one answers an empty directory,
-		// this one a populated one. Held to one firing per session, where the new-directory
-		// rule is not, because creating a file is ordinary work and creating a boundary
-		// is not (internal/guard/file.go).
+		// Naming advice in a populated directory fires once per session.
 		if judgment.Decision == verdict.Defer && !spoken {
 			if a := adviseNewFileName(location.workspace, input); a.Say != "" {
 				said, adviceKind, spoken = deps.heldBy(markers, string(advisoryNewFile)).Once(advisoryNewFile, a.Say), advisoryNewFile, true
 				whys[a.Say] = a.Why
 			}
 		}
-		// Last rung, so it sets no flag: there is nothing below it to hold back.
-		//
-		// Not held, unlike its siblings: creating a boundary is not ordinary work, and the
-		// rung above (new-file) is the one held for exactly that contrast. It carries a
-		// kind anyway, because the kind is also the NAME a verdict reports.
-		//
-		// Quiet for an agent whose host reported it loaded the skill this text sends it to.
+		// Each new directory deserves its own reminder until the skill loads.
 		if judgment.Decision == verdict.Defer && !spoken && (!req.ObservesSkillLoads || !skillLoaded(skills, architectureSkill)) {
 			if a := adviseNewSourceDir(location.workspace, input); a.Say != "" {
 				said, adviceKind = a.Say, advisoryNewSourceDir
@@ -1291,6 +1282,11 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 			refuse(denyRuleAgentAuthoring, "Use the Magus splice tool to create or replace workspace content. For a template, pass emit's rendered text to splice.")
 		}
 		gradeRemainingPatchFiles(ctx, deps, req, who, callDir, actingLease, env.Patch, &judgment)
+		// Placement is per creation, even after the naming advice fired.
+		// Adding it after grading cannot introduce a refusal.
+		if briefable && !removesOnly(write) && (!spoken || adviceKind == advisoryNewFile) {
+			advisePlacement(ctx, deps, location, standing.row, input, who.Host != "", &judgment)
+		}
 		// A denied write never happens, so it never touched anything.
 		if judgment.Decision != verdict.Deny {
 			drift.record()
