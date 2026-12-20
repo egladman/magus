@@ -87,6 +87,7 @@
 {"group":"file:changes/unreleased/buzz-fiber-errors-keep-their-value.md","path":"changes/unreleased/buzz-fiber-errors-keep-their-value.md"}
 {"group":"file:changes/unreleased/buzz-module-layers.md","path":"changes/unreleased/buzz-module-layers.md"}
 {"group":"file:changes/unreleased/buzz-parse.md","path":"changes/unreleased/buzz-parse.md"}
+{"group":"file:changes/unreleased/buzz-stack-overflow-catchable.md","path":"changes/unreleased/buzz-stack-overflow-catchable.md"}
 {"group":"file:changes/unreleased/buzz-term-prompts.md","path":"changes/unreleased/buzz-term-prompts.md"}
 {"group":"file:changes/unreleased/buzz-test-runs-are-recorded.md","path":"changes/unreleased/buzz-test-runs-are-recorded.md"}
 {"group":"file:changes/unreleased/buzz-untyped-member-call-position.md","path":"changes/unreleased/buzz-untyped-member-call-position.md"}
@@ -374,6 +375,7 @@
 {"group":"file:changes/unreleased/served-next-through-judge.md","path":"changes/unreleased/served-next-through-judge.md"}
 {"group":"file:changes/unreleased/session-brief-attention.md","path":"changes/unreleased/session-brief-attention.md"}
 {"group":"file:changes/unreleased/shell-duration-not-tool-ms.md","path":"changes/unreleased/shell-duration-not-tool-ms.md"}
+{"group":"file:changes/unreleased/show-restructure-options.md","path":"changes/unreleased/show-restructure-options.md"}
 {"group":"file:changes/unreleased/silent-skips-hooks-magus-buzz-check-buzz.md","path":"changes/unreleased/silent-skips-hooks-magus-buzz-check-buzz.md"}
 {"group":"file:changes/unreleased/silent-skips-hooks-proofread-reply-buzz-says.md","path":"changes/unreleased/silent-skips-hooks-proofread-reply-buzz-says.md"}
 {"group":"file:changes/unreleased/silent-skips-hooks-recorder-hooks-say-when.md","path":"changes/unreleased/silent-skips-hooks-recorder-hooks-say-when.md"}
@@ -1052,6 +1054,8 @@
 {"group":"dir:hack/dev","path":"hack/dev/show-interrupted-session.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/show-job.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/show-memory-kills.buzz"}
+{"group":"dir:hack/dev","path":"hack/dev/show-restructure-options.buzz"}
+{"group":"dir:hack/dev","path":"hack/dev/show-restructure-options_test.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/show-review-context.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/show-session-diagram.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/split-into-branches.buzz"}
@@ -2034,7 +2038,6 @@
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/fault.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/fetch_nanbox.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/fetch_safe.go"}
-{"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/fetch_unsafe.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/ffi.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/ffi_layout_386.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/ffi_layout_386_test.go"}
@@ -2093,7 +2096,6 @@
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/value_nanbox.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/value_safe.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/value_test.go"}
-{"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/value_unsafe.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/vm.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/vm_test.go"}
 {"group":"dir:libs/gopherbuzz/x/langservice","path":"libs/gopherbuzz/x/langservice/complete.go"}

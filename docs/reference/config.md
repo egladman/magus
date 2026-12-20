@@ -90,6 +90,7 @@ magus resolves configuration from these layers, highest precedence first: a CLI 
 | --------------------- | --------------------------- | ----------------------- | ---------------------------------- |
 | `broker`              | `MAGUS_BROKER`              | `--broker`              | string                             |
 | `budget_wait`         | `MAGUS_BUDGET_WAIT`         | `--budget-wait`         | duration                           |
+| `buzz_ffi`            | _(file only)_               | _(file only)_           | bool                               |
 | `concurrency`         | `MAGUS_CONCURRENCY`         | `-j`, `--concurrency`   | int                                |
 | `concurrency_profile` | `MAGUS_CONCURRENCY_PROFILE` | `--concurrency-profile` | string                             |
 | `default_charms`      | `MAGUS_DEFAULT_CHARMS`      | _(env only)_            | list _(comma-separated, env only)_ |

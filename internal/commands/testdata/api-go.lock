@@ -2042,9 +2042,11 @@ github.com/egladman/magus/types.DutyNotesVerify const Duty = "notes-verify"
 github.com/egladman/magus/types.EdgeDirection type string
 github.com/egladman/magus/types.EdgeIn const EdgeDirection = "in"
 github.com/egladman/magus/types.EdgeOut const EdgeDirection = "out"
+github.com/egladman/magus/types.EditDirNotEmpty const DiagnosticCode = "MGS1083"
 github.com/egladman/magus/types.EditDocument type struct
 github.com/egladman/magus/types.EditDocument.Changes field []SpliceChange "json:\"changes\"           yaml:\"changes\""
 github.com/egladman/magus/types.EditDocument.Refused field []Refusal "json:\"refused,omitempty\" yaml:\"refused,omitempty\""
+github.com/egladman/magus/types.EditPathMissing const DiagnosticCode = "MGS1084"
 github.com/egladman/magus/types.EditPlanRefused const DiagnosticCode = "MGS1063"
 github.com/egladman/magus/types.EditPosition type struct
 github.com/egladman/magus/types.EditPosition.Column field int "json:\"column\" yaml:\"column\""
@@ -2670,6 +2672,7 @@ github.com/egladman/magus/types.Job.EffectivePostconditions method func() []gith
 github.com/egladman/magus/types.Job.EndedWithSession method func() bool
 github.com/egladman/magus/types.Job.HandedOutAfresh method func() github.com/egladman/magus/libs/safetyscissors/job.Job
 github.com/egladman/magus/types.Job.HardPaths method func() []string
+github.com/egladman/magus/types.Job.HeldForRemoval method func(rel string) (string, bool)
 github.com/egladman/magus/types.Job.HoldsNoBuildSeat method func() bool
 github.com/egladman/magus/types.Job.Instructions method func() string
 github.com/egladman/magus/types.Job.Integrating method func() bool
@@ -3726,9 +3729,9 @@ github.com/egladman/magus/types.Plan.Kept field []Refusal "json:\"kept,omitempty
 github.com/egladman/magus/types.Plan.MakesDirs field []string "json:\"makes_dirs,omitempty\" yaml:\"makes_dirs,omitempty\""
 github.com/egladman/magus/types.Plan.Moves field []Move "json:\"moves,omitempty\"      yaml:\"moves,omitempty\""
 github.com/egladman/magus/types.Plan.NothingToDo field bool "json:\"nothing_to_do\"        yaml:\"nothing_to_do\""
-github.com/egladman/magus/types.Plan.Pruned field []string "json:\"pruned,omitempty\" yaml:\"pruned,omitempty\""
 github.com/egladman/magus/types.Plan.Refused field []Refusal "json:\"refused,omitempty\"    yaml:\"refused,omitempty\""
 github.com/egladman/magus/types.Plan.Removes field []string "json:\"removes,omitempty\"    yaml:\"removes,omitempty\""
+github.com/egladman/magus/types.Plan.RemovesDirs field []string "json:\"removes_dirs,omitempty\" yaml:\"removes_dirs,omitempty\""
 github.com/egladman/magus/types.Plan.Spans field []EditSpan "json:\"spans\"                yaml:\"spans\""
 github.com/egladman/magus/types.PlatformStyle type string
 github.com/egladman/magus/types.PlatformStyle.String method func() string
@@ -3960,6 +3963,7 @@ github.com/egladman/magus/types.RefMatch.Target field string
 github.com/egladman/magus/types.RefreshHookInstaller type interface
 github.com/egladman/magus/types.RefreshHookInstaller.InstallRefreshHook imethod func(ctx context.Context, root string, command string) ([]string, error)
 github.com/egladman/magus/types.Refusal type struct
+github.com/egladman/magus/types.Refusal.Code field string "json:\"code,omitempty\"   yaml:\"code,omitempty\""
 github.com/egladman/magus/types.Refusal.Column field int "json:\"column,omitempty\" yaml:\"column,omitempty\""
 github.com/egladman/magus/types.Refusal.Line field int "json:\"line,omitempty\"   yaml:\"line,omitempty\""
 github.com/egladman/magus/types.Refusal.Path field string "json:\"path,omitempty\"   yaml:\"path,omitempty\""
@@ -4018,6 +4022,7 @@ github.com/egladman/magus/types.RemoteSyncer.embeds RemoteConfigReporter
 github.com/egladman/magus/types.RemoteSyncer.embeds RemoteReporter
 github.com/egladman/magus/types.RemoteSyncer.embeds RevisionFetcher
 github.com/egladman/magus/types.RemoveOptions type struct
+github.com/egladman/magus/types.RemoveOptions.AllowMissing field bool "json:\"allow_missing,omitempty\" yaml:\"allow_missing,omitempty\""
 github.com/egladman/magus/types.RemoveOptions.Recursive field bool "json:\"recursive,omitempty\" yaml:\"recursive,omitempty\""
 github.com/egladman/magus/types.RemovedOption const DiagnosticCode = "MGS1038"
 github.com/egladman/magus/types.RemovedOptions var map[string]string
@@ -4357,6 +4362,7 @@ github.com/egladman/magus/types.SpellVersion.Error field string "json:\"error,om
 github.com/egladman/magus/types.SpellVersion.Tool field string "json:\"tool\" yaml:\"tool\""
 github.com/egladman/magus/types.SpellVersion.Version field string "json:\"version,omitempty\" yaml:\"version,omitempty\""
 github.com/egladman/magus/types.SpliceChange type struct
+github.com/egladman/magus/types.SpliceChange.AllowMissing field bool "json:\"allow_missing,omitempty\" yaml:\"allow_missing,omitempty\""
 github.com/egladman/magus/types.SpliceChange.Count field ReplaceCount "json:\"count,omitempty\"  yaml:\"count,omitempty\""
 github.com/egladman/magus/types.SpliceChange.Diff field string "json:\"diff,omitempty\" yaml:\"diff,omitempty\""
 github.com/egladman/magus/types.SpliceChange.Kind field ChangeKind "json:\"kind\"            yaml:\"kind\""
