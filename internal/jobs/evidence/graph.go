@@ -15,15 +15,14 @@ import (
 	"time"
 
 	"github.com/egladman/magus"
-	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/interp/bindings"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/workspace"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
-	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
@@ -323,10 +322,7 @@ func placementNotes(ctx context.Context, store *jobs.Store, graph *Graph, root s
 	// graph value crosses the boundary as data, including untrusted paths.
 	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports(), buzz.WithoutFFI())
 	defer sess.Close()
-	code, err := agent.PlacementDecision()
-	if err == nil {
-		err = sess.Exec(ctx, code)
-	}
+	decide, err := bindings.PlacementDecision(ctx, sess)
 	if err != nil {
 		return []string{fmt.Sprintf("placement unknown, embedded test design failed: %v", err)}
 	}
@@ -343,7 +339,7 @@ func placementNotes(ctx context.Context, store *jobs.Store, graph *Graph, root s
 		if source != "" {
 			s := subject{source, types.IsTestPath(file)}
 			if _, ok := decisions[s]; !ok {
-				decisions[s] = placementTest(ctx, sess, g, source, s.test)
+				decisions[s] = placementTest(decide, g, source, s.test)
 			}
 			facts += ", " + decisions[s]
 		}
@@ -374,9 +370,9 @@ func skipPlacement(file string) bool {
 func placementNote(g *knowledge.Graph, file string, outputs []types.Glob, projects []*types.Project) (string, string) {
 	opts := types.KnowledgeNeighborhoodOptions{Depth: 1, Relations: []types.RelationID{types.RelationContains, types.RelationOwns}}
 	for dir := path.Dir(file); ; dir = path.Dir(dir) {
-		ids := []string{types.KindDir + ":" + dir}
+		ids := []string{fmt.Sprintf("%s:%s", types.KindDir, dir)}
 		if slices.ContainsFunc(projects, func(p *types.Project) bool { return p.Path == dir }) {
-			ids = append(ids, types.KindProject+":"+dir)
+			ids = append(ids, fmt.Sprintf("%s:%s", types.KindProject, dir))
 		}
 		var links []types.KnowledgeEdge
 		found := false
@@ -443,9 +439,9 @@ func nearerSource(file, current, other string) string {
 
 // A split is a filename relationship. A reference is a use of a definition.
 // Neither shows which behavior a test asserts.
-func placementTest(ctx context.Context, sess *buzz.Session, g *knowledge.Graph, source string, addingTest bool) string {
+func placementTest(decide func([]string, map[string]string, bool) (string, error), g *knowledge.Graph, source string, addingTest bool) string {
 	card, _ := g.Explain(fmt.Sprintf("%s:%s", types.KindFile, source))
-	var splits []vm.Value
+	var splits []string
 	paired := map[string]bool{}
 	for _, edge := range card.In {
 		other, ok := strings.CutPrefix(edge.Other, types.KindFile+":")
@@ -455,10 +451,10 @@ func placementTest(ctx context.Context, sess *buzz.Session, g *knowledge.Graph, 
 		class := edge.Attrs["class"]
 		paired[other] = class == "test" || class == "" && types.IsTestPath(other)
 		if paired[other] {
-			splits = append(splits, vm.StringValue(other))
+			splits = append(splits, other)
 		}
 	}
-	uses := vm.NewMap()
+	uses := map[string]string{}
 	for _, edge := range card.Out {
 		if edge.Relation != types.RelationDefines {
 			continue
@@ -469,25 +465,20 @@ func placementTest(ctx context.Context, sess *buzz.Session, g *knowledge.Graph, 
 		}
 		for _, ref := range refs.Refs {
 			if test, known := paired[ref.File]; test || !known && types.IsTestPath(ref.File) {
-				uses.MapSet(ref.File, vm.StringValue(refs.Label))
+				uses[ref.File] = refs.Label
 			}
 		}
 	}
-	answer, err := sess.CallValue(ctx, sess.GetGlobal("placement"), []vm.Value{
-		vm.ListValue(splits), uses, vm.BoolValue(addingTest),
-	})
+	answer, err := decide(splits, uses, addingTest)
 	if err != nil {
 		return fmt.Sprintf("paired test unknown, embedded test design failed: %v", err)
 	}
-	if !answer.IsString() || answer.AsString() == "" {
-		return "paired test unknown, embedded test design returned no decision"
-	}
 	for _, edge := range card.Out {
 		if root, ok := strings.CutPrefix(edge.Other, types.KindFile+":"); ok && edge.Relation == types.RelationSplits {
-			return fmt.Sprintf("split from %s, %s", root, answer.AsString())
+			return fmt.Sprintf("split from %s, %s", root, answer)
 		}
 	}
-	return answer.AsString()
+	return answer
 }
 
 // ByTree answers a graph per checkout, root's being rootGraph and any other built on

@@ -84,7 +84,7 @@ fun main(args: [str]) > void !> any {
 
 Check the candidate's responsibility, callers, required imports and allowed
 layers. An unindexed directory leaves dependencies unknown. Cite the best
-existing file and why it fits or which dependency rules it out. For tests,
+existing file and why it fits or which dependency prevents reuse. For tests,
 use `{{skill "test-design"}}` to check the paired suite and its assertions. Its
 `dir:<path>` lookup audits existing files and callers on request.
 
