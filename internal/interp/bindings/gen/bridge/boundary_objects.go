@@ -793,11 +793,6 @@ func ObjectJobWorktree(v job.Worktree) vm.Value {
 	return out
 }
 
-func ObjectJobCheck(v job.Check) vm.Value {
-	out := vm.NewMap()
-	return out
-}
-
 func ObjectJobCapturedRun(v job.CapturedRun) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("found", vm.BoolValue(v.Found))
@@ -817,7 +812,6 @@ func ObjectJobCapturedRun(v job.CapturedRun) vm.Value {
 		itemsExtraArgs[indexExtraArgs] = vm.StringValue(v.ExtraArgs[indexExtraArgs])
 	}
 	out.MapSet("extraArgs", vm.ListValue(itemsExtraArgs))
-	out.MapSet("check", ObjectJobCheck(v.Check))
 	out.MapSet("checkpoint", vm.StringValue(v.Checkpoint))
 	out.MapSet("observedGeneration", vm.IntValue(int64(v.ObservedGeneration)))
 	return out

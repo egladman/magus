@@ -337,7 +337,8 @@ type CapturedRun struct {
 	// Check is the check of the postcondition the run was filed for, and Checkpoint the
 	// row's checkpoint then. A later spec change keeps the run while both still hold. The
 	// zero Check is a record filed before the field, which any spec change sets aside.
-	Check      Check  `json:"check,omitzero" yaml:"check,omitempty"`
+	// Buzz reads the declared check. This comparison key is opaque.
+	Check      Check  `json:"check,omitzero" yaml:"check,omitempty" buzz:"-"`
 	Checkpoint string `json:"checkpoint,omitempty" yaml:"checkpoint,omitempty"`
 	// ObservedGeneration is the job's Generation when the store recorded the run against it.
 	ObservedGeneration int `json:"observed_generation,omitzero" yaml:"observed_generation,omitempty"`

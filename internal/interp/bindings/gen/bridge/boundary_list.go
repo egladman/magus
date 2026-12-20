@@ -67,7 +67,6 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "CharmEntry", Zero: types.CharmEntry{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCharmEntry(v.(types.CharmEntry)) }},
 	{Name: "CharmTraceStep", Zero: spells.CharmTraceStep{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCharmTraceStep(v.(spells.CharmTraceStep)) }},
 	{Name: "Check", Zero: check.Check{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCheck(v.(check.Check), enums) }},
-	{Name: "Check", Zero: job.Check{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobCheck(v.(job.Check)) }},
 	{Name: "CheckoutState", Zero: types.CheckoutState{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCheckoutState(v.(types.CheckoutState)) }},
 	{Name: "Checkpoint", Zero: vcstypes.Checkpoint{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectVCSCheckpoint(v.(vcstypes.Checkpoint)) }},
 	{Name: "ClaimEvidence", Zero: job.ClaimEvidence{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobClaimEvidence(v.(job.ClaimEvidence), enums) }},

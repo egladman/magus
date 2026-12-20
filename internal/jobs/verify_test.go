@@ -1424,7 +1424,7 @@ func (s *narrowedRunSuite) TestTheDifferentRunMessageRendersBothSidesTheSameWay(
 	v := s.gradeDerivedLint("a.go")
 
 	msg := strings.Join(v.Violations, "\n")
-	s.Contains(msg, "records `"+hint.BinaryName()+" run lint . -- a.go` and this postcondition's check runs `"+hint.BinaryName()+" run lint . -- a.go b.go`")
+	s.Contains(msg, fmt.Sprintf("records `%[1]s run lint . -- a.go` and this postcondition's check runs `%[1]s run lint . -- a.go b.go`", hint.BinaryName()))
 	s.NotContains(msg, "--no-default-charms")
 }
 
