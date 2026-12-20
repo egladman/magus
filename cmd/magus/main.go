@@ -11,6 +11,7 @@ import (
 	"io"
 	"log"
 	"log/slog"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -731,8 +732,8 @@ func startup(rootCtx context.Context, args []string) (context.Context, startupRe
 			// without it executes in whatever workspace the receiver resolves from the cwd.
 			code, fwdErr := proc.Forward(fwdCtx, args, version, earlyRoot)
 			stopFwd()
-			if fwdErr == nil {
-				return rootCtx, startupResult{cleanup: cleanup}, code
+			if status, done := forwardExit(rootCtx, code, fwdErr); done {
+				return rootCtx, startupResult{cleanup: cleanup}, status
 			}
 			logForwardFallback(rootCtx, slog.Default(), fwdErr)
 			// Keep MAGUS_PROC_SOCKET on the parent only while it can serve.
@@ -929,6 +930,20 @@ func startup(rootCtx context.Context, args []string) (context.Context, startupRe
 		trace:   trace,
 		cleanup: finalCleanup,
 	}, -1
+}
+
+// A lost reply can follow a completed effect. Only a failed dial or an
+// explicit refusal proves that this client can still run the command once.
+func forwardExit(ctx context.Context, code int, err error) (int, bool) {
+	if err == nil {
+		return code, true
+	}
+	op, ok := errors.AsType[*net.OpError](err)
+	if proc.NotAdopted(err) || (ok && op.Op == "dial") {
+		return 0, false
+	}
+	slog.ErrorContext(ctx, "could not confirm the forwarded command's outcome. Check magus server status before retrying", attr.Error(err))
+	return exit.Failure, true
 }
 
 // logForwardFallback says why a forwarded call runs locally instead.

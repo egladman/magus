@@ -29,9 +29,9 @@ func TestGateIdentitySuite(t *testing.T) {
 	suite.Run(t, new(gateIdentitySuite))
 }
 
-func (s *gateIdentitySuite) TestTheEmptyVersionDisablesTheGateForAnyBuild() {
-	s.Empty(gateIdentity("", types.StampedBuild("v0.4.2-dirty", "6bfd32710", "")))
-	s.Empty(gateIdentity("", types.MagusBuild{}))
+func (s *gateIdentitySuite) TestAnEmptyVersionIsPrivateToThisProcess() {
+	s.Equal(buildinfo.Unverifiable(), gateIdentity("", types.StampedBuild("v0.4.2-dirty", "6bfd32710", "")))
+	s.Equal(buildinfo.Unverifiable(), gateIdentity("", types.MagusBuild{}))
 }
 
 func (s *gateIdentitySuite) TestAStampedCleanVersionPassesThrough() {
@@ -79,18 +79,15 @@ func (s *gateIdentitySuite) TestThisBinaryIsNeverIdentifiedByThePlaceholder() {
 	s.NotEmpty(got)
 }
 
-// versionAdmits is the shared gate. It admits when either side is empty (check disabled) or
-// the two identities match exactly, and refuses otherwise. Asserting it directly documents
-// the full truth table independent of the wire round-trip.
 func TestVersionAdmits(t *testing.T) {
 	cases := []struct {
 		name       string
 		gate, req  string
 		wantAdmits bool
 	}{
-		{"both empty passes (test escape)", "", "", true},
-		{"empty gate disables the check", "", "dev-abc", true},
-		{"empty request passes (pre-versioning client)", "dev-abc", "", true},
+		{"both empty refuse", "", "", false},
+		{"empty gate refuses", "", "dev-abc", false},
+		{"pre-versioning client refuses", "dev-abc", "", false},
 		{"same identity adopts", "dev-abc", "dev-abc", true},
 		{"different dev revisions refuse", "dev-abc", "dev-def", false},
 		{"release vs different release refuses", "v0.4.2", "v0.4.1", false},

@@ -38,8 +38,7 @@ func adoptionIdentity(displayVersion string) string {
 // so two builds adopt each other only when their identities are equal. It is total and
 // deterministic per process:
 //
-//   - "" passes through unchanged. An empty identity on either side disables the gate; it
-//     is the test-injection / pre-versioning escape hatch (see service.versionAdmits).
+//   - "" maps to a per-process identity. Older servers skip the gate for "".
 //   - A MODIFIED-tree build maps to [buildinfo.File] whatever its display version says. A
 //     stamped `git describe --dirty` string is shared by every dirty build of one commit,
 //     so trusting it let a stale server adopt a since-rebuilt client and execute the run
@@ -60,7 +59,7 @@ func adoptionIdentity(displayVersion string) string {
 func gateIdentity(displayVersion string, b types.MagusBuild) string {
 	switch {
 	case displayVersion == "":
-		return ""
+		return buildinfo.Unverifiable()
 	case b.Dirty:
 		return buildinfo.File()
 	case displayVersion != devVersionSentinel:
