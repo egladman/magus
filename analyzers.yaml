@@ -75,7 +75,7 @@ clikitmain:
     cmd/magus/globals.go: 12
     cmd/magus/helpers.go: 1
     cmd/magus/init.go: 2
-    cmd/magus/job.go: 13
+    cmd/magus/job.go: 12
     cmd/magus/job_grant.go: 4
     cmd/magus/main.go: 20
     cmd/magus/notes.go: 11
