@@ -18,13 +18,13 @@ func TestShardSkillsDeriveFromWhatTheShardDoes(t *testing.T) {
 	t.Parallel()
 
 	skills, why := shardSkills(ShardDetail{})
-	assert.Equal(t, []string{"magus-run-full"}, skills, "every shard is a target invocation, named as the twin a delegate can rely on")
-	assert.Len(t, why, 2, "the verdict plus the variant note")
+	assert.Equal(t, []string{"magus-run"}, skills, "every shard is a target invocation")
+	assert.Len(t, why, 1)
 
 	skills, why = shardSkills(ShardDetail{Writes: []string{"gen/*.json"}})
-	assert.Equal(t, []string{"magus-run-full", "magus-vcs-hygiene-full"}, skills,
+	assert.Equal(t, []string{"magus-run", "magus-vcs-hygiene"}, skills,
 		"a shard that writes declared outputs leaves generated files behind, which is magus-vcs-hygiene's whole subject")
-	assert.Len(t, why, 3)
+	assert.Len(t, why, 2)
 }
 
 func TestAppendUniquePreservesOrderAndDropsBlanks(t *testing.T) {

@@ -854,10 +854,11 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 			return verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Defer}
 		}
 		if env.LoadedSkill != "" && !req.DryRun {
-			// Recorded here, ahead of the arm below that returns. The gate is built here
-			// rather than reusing the one further down for that reason: same cacheDir,
-			// same session.
-			recordSkillLoad(hint.NewGate(hookLocation(ctx, deps).cacheDir, who.skillsKey()), env.LoadedSkill)
+			at := hookLocation(ctx, deps)
+			recordSkillLoad(hint.NewGate(at.cacheDir, who.skillsKey()), env.LoadedSkill)
+			if req.ObservesSkillLoads && !req.Observe && (env.Read != "" || env.skillEvent) {
+				defer func() { offerSkillContext(ctx, at, who, env, &judged) }()
+			}
 		}
 		if env.Tool == handbackTool && !req.DryRun && !req.Observe {
 			endHandedBack(ctx, hookLocation(ctx, deps), who, time.Now())
@@ -2150,7 +2151,7 @@ func decodeHookEnvelope(raw string, tools agent.ToolRows) (hookRequest, bool) {
 		// host config, the way `command` and `file_path` are; the host's tool name stays
 		// in its own matcher.
 		req.LoadedSkill = envelopeString(env.ToolInput, "skill")
-		req.NothingToJudge = true
+		req.NothingToJudge, req.skillEvent = true, capability == types.ToolInert
 	case envelopeSchedules(env.ToolInput):
 		// A prompt queued for a later turn of this session, not a brief for a new agent.
 		req.NothingToJudge, req.Schedules = true, true
@@ -2368,6 +2369,8 @@ type hookRequest struct {
 	// none. Recorded rather than judged: it is what lets a later spawn ask whether the
 	// session read its brief. See denySpawnWithoutBrief.
 	LoadedSkill string
+	// A named load reported by a tool the host declares inert.
+	skillEvent bool
 	// CallBackground and CallTimeout are what a shell command's tool_input asked of the
 	// host: to run it in the background, and how long to wait on it in the foreground (zero
 	// when it named none).
