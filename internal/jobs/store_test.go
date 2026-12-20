@@ -101,33 +101,21 @@ func TestJobMutationAudit(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, calls, 4)
 	slices.Reverse(calls)
-	for _, call := range calls {
-		assert.Equal(t, journal.CallKindJobMutation, call.Kind)
-		assert.Equal(t, loc.Root, call.Workspace)
-		assert.Empty(t, call.Request)
-		assert.Empty(t, call.Response)
+	want := []journal.Call{
+		{Origin: recorder.LocalOrigin(cli), Actor: "unbound", Name: "declare", Job: "target", Committed: true, Outcome: journal.OutcomeOK},
+		{Origin: recorder.LocalOrigin(mcp), Actor: "bound", Lease: "other", Job: "target", Name: "delete", Outcome: journal.OutcomeError, Error: "authorization refused"},
+		{Origin: recorder.LocalOrigin(mcp), Actor: "unstamped", Name: "clear", Outcome: journal.OutcomeError, Error: "authorization refused"},
+		{Origin: recorder.LocalOrigin(ctx), Actor: "unbound", Name: "claim", Outcome: journal.OutcomeError, Error: "ledger write failed"},
+	}
+	for i, call := range calls {
 		line, err := call.MarshalJSON()
 		require.NoError(t, err)
 		assert.NotContains(t, string(line), "private")
+		want[i].Time = call.Time
+		want[i].Kind = journal.CallKindJobMutation
+		want[i].Workspace = loc.Root
 	}
-	assert.Equal(t, recorder.LocalOrigin(cli), calls[0].Origin)
-	assert.Equal(t, "unbound", calls[0].Actor)
-	assert.Equal(t, "declare", calls[0].Name)
-	assert.True(t, calls[0].Committed)
-	assert.Equal(t, journal.OutcomeOK, calls[0].Outcome)
-	assert.Equal(t, recorder.LocalOrigin(mcp), calls[1].Origin)
-	assert.Equal(t, "bound", calls[1].Actor)
-	assert.Equal(t, "other", calls[1].Lease)
-	assert.Equal(t, "target", calls[1].Job)
-	assert.Equal(t, "delete", calls[1].Name)
-	assert.False(t, calls[1].Committed)
-	assert.Equal(t, journal.OutcomeError, calls[1].Outcome)
-	assert.Equal(t, "authorization refused", calls[1].Error)
-	assert.Equal(t, "unstamped", calls[2].Actor)
-	assert.Equal(t, "clear", calls[2].Name)
-	assert.Empty(t, calls[3].Job)
-	assert.Equal(t, "claim", calls[3].Name)
-	assert.Equal(t, "ledger write failed", calls[3].Error)
+	assert.Equal(t, want, calls)
 }
 
 func TestJobMutationAuditFailureLeavesWriteIntact(t *testing.T) {
@@ -988,6 +976,8 @@ func TestStoreHandlesALineNoWriterFinished(t *testing.T) {
 	require.NoError(t, f.Close())
 
 	_, err = s.List(t.Context(), job.IncludingEnded(), job.Swept())
+	require.ErrorContains(t, err, "ends in a line no writer finished")
+	_, err = s.PinRefusal(t.Context(), "magus")
 	require.ErrorContains(t, err, "ends in a line no writer finished")
 
 	seed(t, s, lease("c"))

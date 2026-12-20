@@ -296,7 +296,11 @@ func (s *StoreSuite) TestAnOlderFileIsMigratedUnderTheLock() {
 		return os.WriteFile(path, []byte(`{"api_version":"safetyscissors.job/v1alpha2","kind":"JobList"}`+"\n"), 0o600)
 	}
 
-	f, err := s.open(WithMigrations("safetyscissors.job/v1alpha2", migrate)).Read(s.T().Context())
+	st := s.open(WithMigrations("safetyscissors.job/v1alpha2", migrate))
+	_, err := st.PinAuthorities(s.T().Context())
+	s.Require().Error(err)
+	s.Empty(found, "a pin lookup must not migrate the ledger")
+	f, err := st.Read(s.T().Context())
 
 	s.Require().NoError(err)
 	s.Equal([]object.Version{"safetyscissors.job/v1alpha1"}, found)
@@ -369,6 +373,8 @@ func (s *StoreSuite) TestARowRequiringAnUnknownFeatureIsReadButNotWritten() {
 	rows, err := st.List(s.T().Context(), IncludingEnded(), Swept())
 	s.Require().NoError(err)
 	s.Require().Len(rows, 1)
+	_, err = st.PinAuthorities(s.T().Context())
+	s.Require().ErrorAs(err, new(*NewerRecordsError))
 	_, err = st.Update(s.T().Context(), "a", func(r *Job) { r.Parent = "p" })
 
 	var newer *NewerRecordsError
