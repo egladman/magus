@@ -258,7 +258,7 @@ func TestHTTPStampsTheCallersLeaseFromTheBaggageHeader(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	useClientStandIn(t)
 	m := fixtureMagus(t)
-	jobs := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: m.CacheDir(), Root: m.Root()})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: m.CacheDir(), Root: m.Root()})
 	check, err := types.EncodeLeaseCheck(types.LeaseCheck{Target: "test", Project: "."})
 	require.NoError(t, err)
 	for _, row := range []jobtypes.Job{
@@ -268,7 +268,7 @@ func TestHTTPStampsTheCallersLeaseFromTheBaggageHeader(t *testing.T) {
 		{ID: "root/other", Paths: jobtypes.Paths{Write: []string{"internal/guard", "internal/hint"}}, State: jobtypes.StateRunning,
 			Check: check},
 	} {
-		_, err := jobs.Update(t.Context(), row.ID, func(cur *jobtypes.Job) { *cur = row })
+		_, err := store.Update(t.Context(), row.ID, func(cur *jobtypes.Job) { *cur = row })
 		require.NoError(t, err)
 	}
 	h, err := HTTPHandler(Options{Magus: m, Logger: quietLogger()})
@@ -318,9 +318,15 @@ func TestHTTPStampsTheCallersLeaseFromTheBaggageHeader(t *testing.T) {
 		require.True(t, result.IsError, name)
 		assert.Contains(t, result.Content[0].Text, tc.want, name)
 	}
+	// The checkout binding cannot lend its authority to a different HTTP caller.
+	require.NoError(t, store.Bind(jobs.Caller{}, "root/other"))
+	_, conflict := post("magus.lease=root/worker", session, shrink)
+	require.True(t, conflict.IsError)
+	assert.Contains(t, conflict.Content[0].Text, "no lease stamped on it")
+
 	_, result := post("magus.lease=root/other", session, shrink)
 	require.False(t, result.IsError, result.Content)
-	rows, err := jobs.List(t.Context(), jobtypes.IncludingEnded())
+	rows, err := store.List(t.Context(), jobtypes.IncludingEnded())
 	require.NoError(t, err)
 	var paths []string
 	for _, row := range rows {
