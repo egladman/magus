@@ -286,7 +286,7 @@ func (m *Magus) internals() internals { return internals{m} }
 
 // BuzzFFI reports whether magus.yaml declares buzz_ffi; the interpreter asks it
 // before a magusfile session gets zdef.
-func (i internals) BuzzFFI() bool { return i.cfg.BuzzFFI }
+func (w internals) BuzzFFI() bool { return w.cfg.BuzzFFI }
 
 // Context returns a copy of parent carrying m as the workspace the std doors read
 // (std.MagusQuery, std.MagusRefs, std.MagusExplain and the rest), the same view Run hands

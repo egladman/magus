@@ -5,7 +5,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"go/format"
 	"os"
@@ -97,7 +96,7 @@ func (e *decodeEmitter) qualify(t reflect.Type) string {
 func (e *decodeEmitter) emitStruct(entry boundaryType) error {
 	t := entry.Type
 	opaque := len(emit.ObjectFields(t)) == 0
-	if opaque && !reflect.PointerTo(t).Implements(reflect.TypeFor[json.Unmarshaler]()) {
+	if opaque && !reflect.PointerTo(t).Implements(reflect.TypeFor[interface{ UnmarshalJSON([]byte) error }]()) {
 		return fmt.Errorf("%s has no exported fields and no UnmarshalJSON: it has no decoder", entry.Name)
 	}
 	goType := e.qualify(t)
