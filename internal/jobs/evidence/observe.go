@@ -55,7 +55,7 @@ func runsAtCurrentKey(graphIn func(tree string) *Graph, env Env) jobs.CurrentRun
 func Observer(root string, graphIn func(tree string) *Graph, env Env) jobs.Observer {
 	return func(ctx context.Context, row jobtypes.Job) (jobs.Observed, error) {
 		tree := jobs.WorkTree(root, row)
-		if tree == "" {
+		if tree == "" && root != "" {
 			return jobs.CheckpointObserver(root, nil)(ctx, row)
 		}
 		graph := graphIn(tree)

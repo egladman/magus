@@ -512,6 +512,19 @@ func (o Observed) covering(declared string, paths []string) bool {
 	return slices.ContainsFunc(paths, func(p string) bool { return job.Covers(declared, p) })
 }
 
+func observedStatus(row job.Job, rep job.Result, seen Observed) Status {
+	added, deleted := netLines(seen.Regions)
+	return Status{
+		LinesAdded: added, LinesDeleted: deleted,
+		Job: row.ID, UnresolvedRisks: rep.UnresolvedRisks, Command: rep.Validation.Command,
+		Footprint: seen.Regions, FootprintKnown: seen.RegionsKnown, FootprintReason: seen.RegionsReason,
+		FootprintUnclaimed: unclaimedFootprint(row, seen.Regions),
+		SymbolDeltaKnown:   seen.SymbolDeltaKnown,
+		LeftUnreferenced:   sortedCopy(seen.LeftUnreferenced),
+		UndeclaredExports:  undeclaredExports(row, seen.AddedExports),
+	}
+}
+
 // recordedVerdict answers a wait on an ended row with the verdict it ended under. A job is
 // verified once. Its checkout may be gone, and the diff rules would then read another tree.
 func recordedVerdict(row job.Job, v Status) Status {
@@ -541,15 +554,7 @@ func recordedVerdict(row job.Job, v Status) Status {
 // att and postconditionAttempts are what an output store recorded, and seen is what the caller
 // observed of the tree; nothing here resolves either, so no IO runs under the store's lock.
 func VerifyGates(row job.Job, rep job.Result, att job.CapturedRun, postconditionAttempts []job.PostconditionAttempt, declared []job.Job, seen Observed) Status {
-	v := Status{
-		Job: row.ID, UnresolvedRisks: rep.UnresolvedRisks, Command: rep.Validation.Command,
-		Footprint: seen.Regions, FootprintKnown: seen.RegionsKnown, FootprintReason: seen.RegionsReason,
-		FootprintUnclaimed: unclaimedFootprint(row, seen.Regions),
-		SymbolDeltaKnown:   seen.SymbolDeltaKnown,
-		LeftUnreferenced:   sortedCopy(seen.LeftUnreferenced),
-		UndeclaredExports:  undeclaredExports(row, seen.AddedExports),
-	}
-	v.LinesAdded, v.LinesDeleted = netLines(seen.Regions)
+	v := observedStatus(row, rep, seen)
 
 	if rep.Job != "" && rep.Job != row.ID {
 		v.Violations = append(v.Violations, fmt.Sprintf("the result is filed under job %q and this one is %q", rep.Job, row.ID))

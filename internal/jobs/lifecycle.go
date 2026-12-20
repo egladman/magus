@@ -883,11 +883,9 @@ func (s *Store) acrossCheckouts(rows []job.Job, id string, resolve AttemptResolv
 }
 
 func closedStatus(row job.Job, result job.Result) Status {
-	return recordedVerdict(row, Status{
-		Job: row.ID, ObservedGeneration: max(row.Generation, 1),
-		Command: result.Validation.Command, UnresolvedRisks: result.UnresolvedRisks,
-		FootprintReason: "the job's checkout is unavailable",
-	})
+	v := observedStatus(row, result, Observed{RegionsReason: "the job's checkout is unavailable"})
+	v.ObservedGeneration = max(row.Generation, 1)
+	return recordedVerdict(row, v)
 }
 
 // GradeGates grades a job against its gates WITHOUT recording anything, so an orchestrator
