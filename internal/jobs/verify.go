@@ -84,8 +84,6 @@ type Observed struct {
 	sourcesKnown bool
 	// changedFiles are what a file-scoped postcondition's run must have read: rowFiles.
 	changedFiles []string
-	// tree is the checkout the changed files are read in. Empty grades the stored row.
-	tree string
 	// namedFiles says which postcondition arguments name a file: see [namedFiles].
 	namedFiles map[string]bool
 	// Regenerated are the declared outputs of the row's write paths that the diff may
@@ -603,9 +601,6 @@ func VerifyGates(row job.Job, rep job.Result, att job.CapturedRun, postcondition
 	// which is how `describe job` came to show an empty postcondition list on a job with a check.
 	// The check is a postcondition here too, so verification_evidence may name it by its
 	// id.
-	if seen.tree != "" {
-		row = gradedRow(seen.tree, row, seen.changedFiles)
-	}
 	integrated, err := integratorPostconditions(row)
 	if err != nil {
 		v.Violations = append(v.Violations, err.Error())

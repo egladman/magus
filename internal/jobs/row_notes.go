@@ -55,7 +55,7 @@ func UnfinishedIntegration(ctx context.Context, store *Store, row job.Declaratio
 	if i < 0 || len(rows[i].Integrates) == 0 || len(rows[i].Paths.Write) == 0 {
 		return nil, nil
 	}
-	status, err := GradeGates(ctx, store, row.ID, observe)
+	status, _, err := GradeGates(ctx, store, row.ID, observe)
 	if err != nil {
 		return nil, exit.Usagef("magus job fork: %s's postconditions cannot be graded, so whether it is finished is unknown: %s", row.ID, err)
 	}

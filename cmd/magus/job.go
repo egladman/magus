@@ -549,12 +549,11 @@ func describeJob(ctx context.Context, root string, args []string) error {
 		return err
 	}
 	observations.Attempts = jobtypes.NewAttempts(tries)[row.ID]
-	brief := jobs.NewTerms(row, observations)
-
-	status, err := jobs.GradeGates(ctx, store, row.ID, jobObserver(root, graphsByTree(root, graph, false)))
+	status, graded, err := jobs.GradeGates(ctx, store, row.ID, jobObserver(root, graphsByTree(root, graph, false)))
 	if err != nil {
 		return exit.Usagef("magus describe job: %s", err)
 	}
+	brief := jobs.NewTerms(graded, observations)
 	if evidence.GradesSymbols(leases, row.ID) {
 		status.StaleIndexes = types.StaleIndexProjects(graph.StaleIndexes(ctx))
 	}
@@ -570,7 +569,7 @@ func describeJob(ctx context.Context, root string, args []string) error {
 		fmt.Print(brief.String())
 		jobs.PrintWorktree(os.Stdout, row, false)
 		jobs.RenderGates(os.Stdout, status)
-		jobs.RenderPostconditionCommands(os.Stdout, row)
+		jobs.RenderPostconditionCommands(os.Stdout, graded)
 		if running := guard.JobBackgroundCommands(root, row, time.Now()); running != "" {
 			fmt.Printf("background commands its session still runs\n%s\n", running)
 		}

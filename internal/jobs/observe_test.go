@@ -1358,7 +1358,7 @@ func TestGradeGatesOfADryRunStoreCachesNothing(t *testing.T) {
 		plant(t, s, rows...)
 		s.dryRun, s.build = dryRun, testBuild
 
-		status, err := GradeGates(t.Context(), s, "a", CheckpointObserver(a.Root(), nil))
+		status, _, err := GradeGates(t.Context(), s, "a", CheckpointObserver(a.Root(), nil))
 		require.NoError(t, err)
 		assert.True(t, status.FootprintKnown, status.FootprintReason)
 		_, err = os.Stat(footprintsDir(s.path))

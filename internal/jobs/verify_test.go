@@ -1399,11 +1399,13 @@ func (s *narrowedRunSuite) gradeDerivedLint(args ...string) Status {
 	row := acceptRow()
 	row.Paths.Write = []string{"a.go", "b.go"}
 	row.Postconditions = []job.Postcondition{job.Postcondition{ID: "lint", Derived: true, Check: fixtureCheck(types.LeaseCheck{Target: "lint", Project: ".", NoDefaultCharms: true, Args: []string{"a.go"}})}.Resolve()}
-	seen := Observed{Changed: []string{"a.go", "b.go"}, ChangedKnown: true, changedFiles: []string{"a.go", "b.go"}, tree: tree}
+	seen := Observed{Changed: []string{"a.go", "b.go"}, ChangedKnown: true, changedFiles: []string{"a.go"}}
 	check := job.CapturedRun{Found: true, Target: "go-test", Project: ".", ExtraArgs: []string{"-run", "Ledger"}}
 	lint := job.CapturedRun{Found: true, Target: "lint", Project: ".", Ref: "out2", ExtraArgs: args}
 	rep := passingResult()
-	rep.ChangedPaths = []string{"a.go", "b.go"}
+	rep.ChangedPaths = []string{"b.go", "a.go"}
+	// Only the holder's graph calls b.go generated. Both checkouts must agree on the lint.
+	row = gradedRow(tree, row, seen, rep)
 	rep.VerificationEvidence = []job.VerificationEvidence{{GateID: "lint", OutputRef: "out2"}}
 	return VerifyGates(row, rep, check, []job.PostconditionAttempt{{PostconditionID: "lint", Attempt: lint}}, nil, seen)
 }

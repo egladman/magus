@@ -177,8 +177,7 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 	changed := func() ([]string, map[string]bool) {
 		return rowFiles(tree, Observed{}, *result, store.generated), namedFiles(tree, postconditions, result.ChangedPaths)
 	}
-	gradedFiles, _ := changed()
-	graded := gradedRow(tree, rows[i], gradedFiles)
+	graded := gradedRow(tree, rows[i], Observed{}, *result)
 	if err := refuseWrongRun(graded, attempt, postconditionAttempts, workspaceDefaultCharms(tree), changed, store.testSelection()); err != nil {
 		return job.Job{}, err
 	}
@@ -376,7 +375,6 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 	seen.TestSelection = store.testSelection()
 	seen.tries = attempts
 	seen.Stale = staleRuns(ctx, tree, seen, ev.result, store.generated, ev.runs()...)
-	seen.tree = tree
 	seen.changedFiles = rowFiles(tree, seen, ev.result, store.generated)
 	seen.sources, seen.sourcesKnown = changedSources(tree, jobs[i], seen, ev.result, store.generated)
 	seen.namedFiles = namedFiles(tree, inheritPostconditions(jobs[i], jobs).EffectivePostconditions(), slices.Concat(seen.Changed, ev.result.ChangedPaths))
@@ -393,7 +391,7 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 		if !exists {
 			return fmt.Errorf("jobs: there is no job %q", id)
 		}
-		held := inheritPostconditions(*row, jobs)
+		held := gradedRow(tree, inheritPostconditions(*row, jobs), seen, ev.result)
 		status = VerifyGates(held, ev.result, ev.attempt, ev.postconditionAttempts, jobs, seen)
 		// A verdict declares nothing, so the row keeps this generation through the write.
 		generation := max(row.Generation, 1)
@@ -888,8 +886,8 @@ func closedStatus(row job.Job, result job.Result) Status {
 	return recordedVerdict(row, v)
 }
 
-// GradeGates grades a job against its gates WITHOUT recording anything, so an orchestrator
-// or a person can ask where the work stands while the holder is still working.
+// GradeGates returns the current verdict and the job with the checks it graded.
+// It records neither, so the holder can inspect the commands before filing.
 //
 // The same VerifyGates every verdict comes from, so the answer cannot drift from the one
 // `Wait` will reach: a probe with its own rules is a second contract, and the two disagree
@@ -903,43 +901,44 @@ func closedStatus(row job.Job, result job.Result) Status {
 // filed no result at all.
 //
 // observe reads store's footprint cache and fills it, unless store is a dry run's.
-func GradeGates(ctx context.Context, store *Store, id string, observe Observer) (job.Status, error) {
+func GradeGates(ctx context.Context, store *Store, id string, observe Observer) (job.Status, job.Job, error) {
 	ctx = withFootprintCache(ctx, store.footprintCache())
 	jobs, err := store.List(ctx, job.IncludingEnded())
 	if err != nil {
-		return job.Status{}, err
+		return job.Status{}, job.Job{}, err
 	}
 	i := slices.IndexFunc(jobs, func(row job.Job) bool { return row.ID == id })
 	if i < 0 {
-		return job.Status{}, fmt.Errorf("jobs: there is no job %q", id)
+		return job.Status{}, job.Job{}, fmt.Errorf("jobs: there is no job %q", id)
 	}
 	row := inheritPostconditions(jobs[i], jobs)
 
 	tries, err := store.Attempts(ctx)
 	if err != nil {
-		return job.Status{}, err
+		return job.Status{}, job.Job{}, err
 	}
 	ev, prior := evidenceAt(jobs[i], job.NewAttempts(tries).Result(id))
 	tree := WorkTree(store.root, row)
 	if row.State.Terminal() && missingCheckout(row, tree) {
-		return closedStatus(row, ev.result), nil
+		return closedStatus(row, ev.result), row, nil
 	}
 	var seen Observed
 	if observe != nil {
 		if seen, err = observe(ctx, row); err != nil {
-			return job.Status{}, err
+			return job.Status{}, job.Job{}, err
 		}
 	}
 	seen.TestSelection = store.testSelection()
 	seen.tries = job.NewAttempts(tries)
 	seen.Stale = staleRuns(ctx, tree, seen, ev.result, store.generated, ev.runs()...)
-	seen.tree = tree
 	seen.changedFiles = rowFiles(tree, seen, ev.result, store.generated)
 	seen.sources, seen.sourcesKnown = changedSources(tree, row, seen, ev.result, store.generated)
 	seen.namedFiles = namedFiles(tree, row.EffectivePostconditions(), slices.Concat(seen.Changed, ev.result.ChangedPaths))
 	// Graded against a row whose state is cleared, so the "already verified" rule does not
 	// fire on a job that legitimately passed: this asks where the gates stand, and a job
 	// that finished stands with all of them met.
+	graded := gradedRow(tree, row, seen, ev.result)
+	row = graded
 	row.State = ""
 	status := VerifyGates(row, ev.result, ev.attempt, ev.postconditionAttempts, jobs, seen)
 	status.ObservedGeneration, status.PriorGeneration = max(row.Generation, 1), prior
@@ -951,7 +950,7 @@ func GradeGates(ctx context.Context, store *Store, id string, observe Observer) 
 	// that have nothing to do with what was asked. The violations stay in the status, so a
 	// reader still sees them; only the verdict is narrowed to the question.
 	status.Verified = !slices.ContainsFunc(status.Gates, func(g job.VerificationStatus) bool { return !g.Verified })
-	return status, nil
+	return status, graded, nil
 }
 
 // ending is one live row the sweep ends, and the reason it records.

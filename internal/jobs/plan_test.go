@@ -804,7 +804,7 @@ func TestGradeGatesInheritsAncestorSymbolGates(t *testing.T) {
 		return SymbolFact{}, true
 	}
 
-	status, err := GradeGates(t.Context(), NewStore(loc), child.ID, CheckpointObserver("", read))
+	status, _, err := GradeGates(t.Context(), NewStore(loc), child.ID, CheckpointObserver("", read))
 	require.NoError(t, err)
 	ids := make([]string, 0, len(status.Gates))
 	for _, g := range status.Gates {

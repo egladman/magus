@@ -567,9 +567,9 @@ func lintOverWritten(ctx context.Context, root string, row job.Job, ws Workspace
 // gradedRow is row with each derived lint also naming the changed written files its
 // project holds. Exit, the wait and the status grade it. The stored args stay: a changed spec
 // starts a generation.
-func gradedRow(tree string, row job.Job, changed []string) job.Job {
+func gradedRow(tree string, row job.Job, seen Observed, result job.Result) job.Job {
 	out := row.Clone()
-	var written []string
+	var written, changed []string
 	for i, g := range out.Postconditions {
 		if !g.Derived || g.Kind != job.PostconditionKindCheck {
 			continue
@@ -579,7 +579,11 @@ func gradedRow(tree string, row job.Job, changed []string) job.Job {
 			continue
 		}
 		if written == nil {
+			// A declared write belongs to the lint even if only one checkout's graph
+			// calls it an output. Unclaimed generated files stay outside the lease.
 			written = writtenFiles(tree, row)
+			changed = rowFiles(tree, seen, result, types.IsMagusMaintained)
+			slices.Sort(changed)
 		}
 		grown := false
 		for _, f := range filesIn(path.Clean(c.Project), changed) {

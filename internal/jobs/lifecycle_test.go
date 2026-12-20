@@ -641,7 +641,7 @@ func TestWaitNeverPassesOnEvidenceOfAnEarlierSpec(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, respecced.Generation)
 
-	described, err := GradeGates(t.Context(), NewStore(loc), result.Job, observeClaim(result))
+	described, _, err := GradeGates(t.Context(), NewStore(loc), result.Job, observeClaim(result))
 	require.NoError(t, err)
 	wantDescribed := described
 	wantDescribed.PriorGeneration, wantDescribed.ObservedGeneration = 1, 2
@@ -1294,7 +1294,7 @@ func TestWaitOnAJobWhoseCheckoutIsGoneAnswersItsEnd(t *testing.T) {
 	require.Len(t, status.Violations, 1)
 	assert.Contains(t, status.Violations[0], "that recorded verdict stands")
 
-	described, err := GradeGates(t.Context(), NewStore(loc), row.ID, observeClaim(result))
+	described, _, err := GradeGates(t.Context(), NewStore(loc), row.ID, observeClaim(result))
 	require.NoError(t, err)
 	assert.Equal(t, status.Violations, described.Violations)
 	assert.False(t, described.FootprintKnown)
@@ -1823,7 +1823,7 @@ func TestWaitRefusesAHolderRunTheJobWroteAfter(t *testing.T) {
 	run := passedHere
 	run.TimestampMs = time.Now().Add(time.Minute).UnixMilli()
 	j := exitedWithRuns(t, acceptRow(), passingResult(), map[string]job.CapturedRun{"a1b2c3d4": run})
-	graded, err := GradeGates(t.Context(), NewStore(j.loc), j.row.ID, observeClaim(j.result))
+	graded, _, err := GradeGates(t.Context(), NewStore(j.loc), j.row.ID, observeClaim(j.result))
 	require.NoError(t, err)
 	require.True(t, graded.Verified, "the control: a run after every write passes")
 
