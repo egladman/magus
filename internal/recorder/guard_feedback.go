@@ -16,9 +16,9 @@ import (
 )
 
 // GuardFeedback is a deduplicated pattern in pre-tool observations. It is not
-// a claim that the host executed a replacement command: pre-tool hooks cannot
-// observe that outcome. Followed counts only later requests for `magus run` in
-// the same host session.
+// a claim that the host executed a replacement command. For raw-tool alone,
+// FollowedSessions counts sessions with a later non-denied request for
+// `magus run`. The request may concern unrelated work.
 type GuardFeedback struct {
 	Rule             string    `json:"rule"`
 	Tool             string    `json:"tool"`
