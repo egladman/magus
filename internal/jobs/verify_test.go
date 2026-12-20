@@ -1404,8 +1404,13 @@ func (s *narrowedRunSuite) gradeDerivedLint(args ...string) Status {
 	lint := job.CapturedRun{Found: true, Target: "lint", Project: ".", Ref: "out2", ExtraArgs: args}
 	rep := passingResult()
 	rep.ChangedPaths = []string{"b.go", "a.go"}
+	// Before the commit the branch has landed nothing, but both files are on disk.
+	seen.LandedKnown = true
+	row.State = job.StateRunning
+	preview := gradedRow(tree, row, seen, job.Result{Job: row.ID})
 	// Only the holder's graph calls b.go generated. Both checkouts must agree on the lint.
 	row = gradedRow(tree, row, seen, rep)
+	s.Equal(row.Postconditions, preview.Postconditions)
 	rep.VerificationEvidence = []job.VerificationEvidence{{GateID: "lint", OutputRef: "out2"}}
 	return VerifyGates(row, rep, check, []job.PostconditionAttempt{{PostconditionID: "lint", Attempt: lint}}, nil, seen)
 }

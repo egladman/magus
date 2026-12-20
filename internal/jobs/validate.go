@@ -582,6 +582,11 @@ func gradedRow(tree string, row job.Job, seen Observed, result job.Result) job.J
 			// A declared write belongs to the lint even if only one checkout's graph
 			// calls it an output. Unclaimed generated files stay outside the lease.
 			written = writtenFiles(tree, row)
+			// Before filing, preview the working changes even when the branch
+			// has a known but empty set of commits.
+			if row.State == job.StateRunning && len(result.ChangedPaths) == 0 {
+				result.ChangedPaths = seen.Changed
+			}
 			changed = rowFiles(tree, seen, result, types.IsMagusMaintained)
 			slices.Sort(changed)
 		}
