@@ -33,6 +33,7 @@ func TestForwardRoundTrip(t *testing.T) {
 	var gotArgs atomic.Value // stores []string
 
 	srv, err := New(t.Context(), Options{
+		Version: "test",
 		Limiter: budget.NewLimiter(4),
 		Handler: func(_ context.Context, args []string) error {
 			gotArgs.Store(args)
@@ -62,6 +63,7 @@ func TestForwardRoundTrip(t *testing.T) {
 func TestForwardCarriesTheLease(t *testing.T) {
 	got := make(chan string, 1)
 	srv, err := New(t.Context(), Options{
+		Version: "test",
 		Limiter: budget.NewLimiter(4),
 		Handler: func(ctx context.Context, _ []string) error {
 			got <- job.LeaseFromContext(ctx)
@@ -469,6 +471,22 @@ func TestStartCloseGoroutineLeak(t *testing.T) {
 // TestShutdownRPC verifies that Shutdown dials the server, triggers a graceful
 // close, and that the server's socket file is removed afterward.
 func TestShutdownRPC(t *testing.T) {
+	t.Run("a peer without drain support", func(t *testing.T) {
+		addr := rawServer(t, func(conn net.Conn) {
+			request, err := http.ReadRequest(bufio.NewReader(conn))
+			if err != nil {
+				t.Errorf("read drain request: %v", err)
+				return
+			}
+			_ = request.Body.Close()
+			assert.Equal(t, "/proc/v1/drain", request.URL.Path)
+			_, _ = io.WriteString(conn, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
+		})
+		err := Shutdown(t.Context(), addr)
+		require.ErrorContains(t, err, "cannot drain")
+		assert.ErrorContains(t, err, "magus server status")
+	})
+
 	srv, err := New(t.Context(), Options{
 		Limiter: budget.NewLimiter(4),
 		Handler: func(_ context.Context, args []string) error { return nil },
@@ -544,6 +562,7 @@ func TestReloadConfigRoundTrip(t *testing.T) {
 func TestProcRoutesRequireTheToken(t *testing.T) {
 	var called atomic.Bool
 	srv, err := New(t.Context(), Options{
+		Version: "test",
 		Limiter: budget.NewLimiter(4),
 		Handler: func(context.Context, []string) error { called.Store(true); return nil },
 	})
@@ -628,6 +647,11 @@ func TestTokenFileIsPrivateAndGoesWithTheServer(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 	}
+	candidate, err := New(t.Context(), Options{Address: srv.Addr(), Limiter: budget.NewLimiter(4)})
+	require.NoError(t, err)
+	require.Error(t, candidate.Start(t.Context()))
+	candidate.Close()
+	assert.Equal(t, srv.Token(), ReadToken(srv.Addr()), "a failed replacement owns neither path")
 	_, err = QueryStatus(t.Context(), srv.Addr())
 	require.NoError(t, err, "a discovering client presents the file's token")
 
@@ -663,6 +687,8 @@ func TestSocketRoutes(t *testing.T) {
 	assert.Equal(t, http.StatusOK, do(http.MethodPost, pathReload))
 	assert.Equal(t, http.StatusNotFound, do(http.MethodGet, pathRun), "a run is a POST")
 	assert.Equal(t, http.StatusNotFound, do(http.MethodPost, "/proc/v0/run"))
+	assert.Equal(t, http.StatusNotFound, do(http.MethodPost, "/proc/v1/shutdown"))
+	assert.Equal(t, http.StatusOK, do(http.MethodGet, pathStatus), "a legacy stop cannot cancel work")
 	assert.False(t, called.Load(), "no refused request reached the handler")
 	assert.Equal(t, http.StatusNotFound, do(http.MethodPost, "/mcp"), "nothing is mounted yet")
 

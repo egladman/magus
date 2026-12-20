@@ -23,8 +23,9 @@ import (
 
 func newJobService(handler func(ctx context.Context, args []string) error) *service {
 	return &service{
-		handler: handler,
-		lim:     budget.NewLimiter(4),
+		handler:     handler,
+		lim:         budget.NewLimiter(4),
+		gateVersion: "test",
 	}
 }
 
@@ -36,7 +37,7 @@ func TestSubmitJobRunsAsync(t *testing.T) {
 	})
 
 	var reply jobReply
-	require.NoError(t, s.submitJob(t.Context(), jobRequest{Args: []string{"graph", "build"}}, &reply))
+	require.NoError(t, s.submitJob(t.Context(), jobRequest{Version: "test", Args: []string{"graph", "build"}}, &reply))
 	assert.NotEmpty(t, reply.Inv, "an accepted job returns an invocation id")
 
 	select {
@@ -60,7 +61,7 @@ func TestSubmitJobInvokesOnJobDone(t *testing.T) {
 	}
 
 	var reply jobReply
-	require.NoError(t, s.submitJob(t.Context(), jobRequest{Args: []string{"reindex"}}, &reply))
+	require.NoError(t, s.submitJob(t.Context(), jobRequest{Version: "test", Args: []string{"reindex"}}, &reply))
 
 	select {
 	case got := <-done:
@@ -83,7 +84,7 @@ func TestSubmitJobCoalescesDuplicates(t *testing.T) {
 		return nil
 	})
 
-	req := jobRequest{Args: []string{"graph", "build"}}
+	req := jobRequest{Version: "test", Args: []string{"graph", "build"}}
 	var r1, r2 jobReply
 	require.NoError(t, s.submitJob(t.Context(), req, &r1))
 	// Give the first job's goroutine a moment to register as in-flight.
@@ -114,7 +115,7 @@ func TestRunAdoptsClientAncestry(t *testing.T) {
 
 	var reply runReply
 	want := []string{"inv-outer", "inv-nested"}
-	require.NoError(t, s.run(t.Context(), runRequest{Args: []string{"run", "build"}, Ancestors: want}, &reply))
+	require.NoError(t, s.run(t.Context(), runRequest{Version: "test", Args: []string{"run", "build"}, Ancestors: want}, &reply))
 	assert.Equal(t, 0, reply.ExitCode)
 	assert.Equal(t, want, <-got, "the handler must see the ancestry the client sent")
 }
@@ -130,7 +131,7 @@ func TestRunAdoptsClientLease(t *testing.T) {
 	})
 
 	var reply runReply
-	require.NoError(t, s.run(t.Context(), runRequest{Args: []string{"run", "build"}, Lease: "fleet/f3"}, &reply))
+	require.NoError(t, s.run(t.Context(), runRequest{Version: "test", Args: []string{"run", "build"}, Lease: "fleet/f3"}, &reply))
 	assert.Equal(t, 0, reply.ExitCode)
 	assert.Equal(t, "fleet/f3", <-got)
 }
@@ -148,7 +149,7 @@ func TestRunRefusesAnInvalidClientLease(t *testing.T) {
 		})
 
 		var reply runReply
-		err := s.run(t.Context(), runRequest{Args: []string{"run", "build"}, Lease: id}, &reply)
+		err := s.run(t.Context(), runRequest{Version: "test", Args: []string{"run", "build"}, Lease: id}, &reply)
 
 		var invalid *job.InvalidLeaseError
 		require.ErrorAs(t, err, &invalid, "%q", id)
@@ -208,7 +209,7 @@ func TestSandboxFloorCrossesTheWire(t *testing.T) {
 func TestRunWithholdsReportedError(t *testing.T) {
 	var reply runReply
 	s := newJobService(func(context.Context, []string) error { return reportedErr{} })
-	require.NoError(t, s.run(t.Context(), runRequest{Args: []string{"run", "build"}}, &reply))
+	require.NoError(t, s.run(t.Context(), runRequest{Version: "test", Args: []string{"run", "build"}}, &reply))
 	assert.Equal(t, 1, reply.ExitCode, "the run still failed")
 	assert.Empty(t, reply.Err, "an already-reported failure must not ship its placeholder text")
 
@@ -216,7 +217,7 @@ func TestRunWithholdsReportedError(t *testing.T) {
 	// an adopted client gets, so it must cross.
 	reply = runReply{}
 	s = newJobService(func(context.Context, []string) error { return errors.New("no such target") })
-	require.NoError(t, s.run(t.Context(), runRequest{Args: []string{"run", "nope"}}, &reply))
+	require.NoError(t, s.run(t.Context(), runRequest{Version: "test", Args: []string{"run", "nope"}}, &reply))
 	assert.Equal(t, runReply{ExitCode: 1, Err: "no such target"}, reply)
 }
 
@@ -238,9 +239,109 @@ func (misuseErr) ExitCode() int { return 2 }
 func TestRunHonorsTheErrorsOwnExitCode(t *testing.T) {
 	var reply runReply
 	s := newJobService(func(context.Context, []string) error { return misuseErr{} })
-	require.NoError(t, s.run(t.Context(), runRequest{Args: []string{"run", "bogus-target"}}, &reply))
+	require.NoError(t, s.run(t.Context(), runRequest{Version: "test", Args: []string{"run", "bogus-target"}}, &reply))
 	assert.Equal(t, runReply{ExitCode: 2, Err: "no such target"}, reply,
 		"a misuse stays a misuse when the server adopts it, and it still says why")
+}
+
+// A graceful stop keeps status available through the last completion callback.
+func TestUpgradeDrainsAdoptedWork(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	work, release := context.WithCancel(ctx)
+	record, finish := context.WithCancel(ctx)
+	started := make(chan struct{}, 2)
+	result := make(chan error, 1)
+	var calls atomic.Int32
+	srv, err := New(ctx, Options{
+		Limiter: budget.NewLimiter(4),
+		Version: "v1.0.0",
+		Handler: func(ctx context.Context, _ []string) error {
+			if calls.Add(1) > 2 {
+				return errors.New("unexpected dispatch")
+			}
+			started <- struct{}{}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-work.Done():
+				return nil
+			}
+		},
+		OnJobDone: func(_ context.Context, _ []string, _ time.Duration, err error) {
+			result <- err
+			<-record.Done()
+		},
+	})
+	defer release()
+	defer finish()
+	require.NoError(t, err)
+	defer srv.Close()
+	require.NoError(t, srv.Start(ctx))
+	t.Setenv(SocketEnv, srv.Addr())
+	args := []string{"run", "build"}
+	inv, err := SubmitJob(ctx, srv.Addr(), args, "v1.0.0")
+	require.NoError(t, err)
+	require.NotEmpty(t, inv)
+	forwarded := make(chan error, 1)
+	go func() {
+		code, err := Forward(ctx, args, "v1.0.0", "")
+		if err == nil && code != 0 {
+			err = fmt.Errorf("exit code %d", code)
+		}
+		forwarded <- err
+	}()
+	for range 2 {
+		select {
+		case <-started:
+		case <-ctx.Done():
+			t.Fatal("expected both handlers to start")
+		}
+	}
+
+	_, err = Forward(ctx, args, "v2.0.0", "")
+	require.ErrorIs(t, err, ErrVersionMismatch)
+	_, err = SubmitJob(ctx, srv.Addr(), args, "v2.0.0")
+	require.ErrorIs(t, err, ErrVersionMismatch, "refuse before coalescing across builds")
+	_, err = roundTrip[jobReply](ctx, srv.Addr(), jobExchange, jobRequest{Args: args})
+	require.ErrorIs(t, err, ErrVersionMismatch, "a missing identity cannot bypass admission")
+	duplicate, err := SubmitJob(ctx, srv.Addr(), args, "v1.0.0")
+	require.NoError(t, err)
+	require.Empty(t, duplicate)
+
+	require.NoError(t, Shutdown(ctx, srv.Addr()))
+	_, err = Forward(ctx, args, "v1.0.0", "")
+	require.ErrorIs(t, err, ErrNotAdoptable)
+	_, err = SubmitJob(ctx, srv.Addr(), args, "v1.0.0")
+	require.ErrorIs(t, err, ErrNotAdoptable)
+	status, err := QueryStatus(ctx, srv.Addr())
+	require.NoError(t, err)
+	require.Len(t, status.Calls, 2)
+
+	release()
+	select {
+	case err := <-forwarded:
+		require.NoError(t, err)
+	case <-ctx.Done():
+		t.Fatal("lost the forwarded result")
+	}
+	select {
+	case err := <-result:
+		require.NoError(t, err)
+	case <-ctx.Done():
+		t.Fatal("lost the background result")
+	}
+	status, err = QueryStatus(ctx, srv.Addr())
+	require.NoError(t, err)
+	require.Len(t, status.Calls, 1)
+	assert.Equal(t, inv, status.Calls[0].Inv)
+	finish()
+	select {
+	case <-srv.Done():
+	case <-ctx.Done():
+		t.Fatal("server never retired")
+	}
+	assert.Equal(t, int32(2), calls.Load())
 }
 
 // TestShutdownClosesServer pins the fix for the silent `server stop` no-op: a shutdown RPC
@@ -304,7 +405,8 @@ func TestForwardVersionGate(t *testing.T) {
 		{"same release adopts", "v1.0.0", "v1.0.0", true},
 		{"different release refuses", "v1.0.0", "v2.0.0", false},
 		{"release server refuses dev client", "v1.0.0", devVersionSentinel, false},
-		{"empty server version disables the gate", "", devVersionSentinel, true},
+		{"unversioned server refuses another build", "", "v1.0.0", false},
+		{"unversioned client cannot skip the gate", "v1.0.0", "", false},
 		{"same dev build adopts (identical fingerprint)", devVersionSentinel, devVersionSentinel, true},
 	}
 	for _, tc := range cases {
@@ -329,7 +431,7 @@ func TestForwardVersionGate(t *testing.T) {
 			}
 			require.Error(t, err, "a version mismatch surfaces as an error")
 			assert.True(t, errors.Is(err, ErrVersionMismatch), "got %v", err)
-			assert.True(t, NotAdopted(err), "a version mismatch is classified not-adopted so the client falls back silently")
+			assert.True(t, NotAdopted(err), "the server explicitly declined the call")
 			assert.False(t, called.Load(), "a refused call must not run the handler")
 		})
 	}
@@ -370,9 +472,7 @@ func TestForwardDevDifferentFingerprintRefused(t *testing.T) {
 }
 
 // TestSubmitJobVersionGate confirms the job gate uses the same identity as run: a background
-// job carrying a mismatched version is refused, while a matching (or empty) one is accepted.
-// The client SubmitJob sends adoptionIdentity(version), so an empty version disables the gate
-// and a differing release version trips it.
+// job carrying a mismatched version is refused before the handler runs.
 func TestSubmitJobVersionGate(t *testing.T) {
 	t.Run("mismatched version refused", func(t *testing.T) {
 		var reply jobReply

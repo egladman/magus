@@ -25,12 +25,12 @@ const tokenHeader = "Magus-Proc-Token" //nolint:gosec // G101: a header NAME, no
 // The paths the proc server answers on its socket, one per operation. The version is in the
 // path: a client and a server that disagree on it meet a 404, never a misread body.
 const (
-	pathRun      = "/proc/v1/run"
-	pathJobs     = "/proc/v1/jobs"
-	pathStatus   = "/proc/v1/status"
-	pathShutdown = "/proc/v1/shutdown"
-	pathReload   = "/proc/v1/reload"
-	pathRead     = "/proc/v1/read"
+	pathRun    = "/proc/v1/run"
+	pathJobs   = "/proc/v1/jobs"
+	pathStatus = "/proc/v1/status"
+	pathDrain  = "/proc/v1/drain"
+	pathReload = "/proc/v1/reload"
+	pathRead   = "/proc/v1/read"
 )
 
 var (
@@ -42,12 +42,12 @@ var (
 // that runs magus, drops workspaces or stops the process is a console write, the level the
 // console's own JobService RunJob takes.
 var routeNeeds = map[string]auth.Need{
-	pathRun:      needConsoleWrite,
-	pathJobs:     needConsoleWrite,
-	pathStatus:   needConsoleRead,
-	pathShutdown: needConsoleWrite,
-	pathReload:   needConsoleWrite,
-	pathRead:     needConsoleRead,
+	pathRun:    needConsoleWrite,
+	pathJobs:   needConsoleWrite,
+	pathStatus: needConsoleRead,
+	pathDrain:  needConsoleWrite,
+	pathReload: needConsoleWrite,
+	pathRead:   needConsoleRead,
 }
 
 // readRequest asks the server to answer one read-only question about the workspace at
