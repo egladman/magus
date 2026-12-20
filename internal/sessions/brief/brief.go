@@ -800,11 +800,11 @@ func (b Payload) writeFeedback(s *strings.Builder) {
 		return
 	}
 	item := b.Feedback[0]
-	followed := "no later replacement request observed"
+	var later string
 	if item.FollowedSessions > 0 {
-		followed = fmt.Sprintf("replacement requested in %d session(s); execution outcome is unobservable", item.FollowedSessions)
+		later = fmt.Sprintf(", later magus run request observed in %d session(s)", item.FollowedSessions)
 	}
-	briefLine(s, "improvement review: %s denied %d times across %d session(s); %s", item.Rule, item.Denied, item.Sessions, followed)
+	briefLine(s, "improvement review: %s denied %d times across %d session(s)%s", item.Rule, item.Denied, item.Sessions, later)
 	briefLine(s, "  inspect evidence and choose a human-reviewed action: %s (recurring-guard-denials)", hint.Doctor.String())
 }
 
