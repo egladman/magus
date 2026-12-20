@@ -974,5 +974,15 @@ func unmarshalWithSchema(data []byte, dst any, schema *json.ObjectSchema) error 
 
 func (r *attemptRecord) UnmarshalJSON(data []byte) error {
 	type plain attemptRecord
-	return unmarshalWithSchema(data, (*plain)(r), &schema.Attempt)
+	if err := unmarshalWithSchema(data, (*plain)(r), &schema.Attempt); err != nil {
+		return err
+	}
+	// A write for another job can compact this line too.
+	if r.Header != attemptType() {
+		return &NewerRecordsError{
+			Record: fmt.Sprintf("attempt %d of %s", r.Spec.N, r.Spec.Job), Path: attemptsFileName,
+			Want: attemptType(), Got: r.Header,
+		}
+	}
+	return nil
 }

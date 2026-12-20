@@ -683,6 +683,30 @@ func (s *Store) replaceRows(ctx context.Context, result *WriteResult, fn func(*R
 	return s.rewrite(ctx, result, fn, nil)
 }
 
+// withLedger checks the on-disk version under the same lock that protects migration
+// and holds it through the last write, including compaction. The caller holds s.mu.
+func (s *Store) withLedger(ctx context.Context, write func(jobLedger) error) error {
+	// Create the directory before the lock helper can make it world-readable.
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
+		return fmt.Errorf("job: create store %s: %w", filepath.Dir(s.path), err)
+	}
+	return s.locked(ctx, func() error {
+		ledger, err := s.readFile(ctx, false)
+		if err != nil {
+			return err
+		}
+		return write(ledger)
+	})
+}
+
+// writeLog takes the ledger lock before an attempt, grant or grade log's own lock,
+// in the same order as a row rewrite that updates attempts.
+func (s *Store) writeLog(ctx context.Context, write func(Rows) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.withLedger(ctx, func(ledger jobLedger) error { return write(ledger.rows) })
+}
+
 // rewrite is Rewrite for a caller holding s.mu. then, when not nil, runs after the rows
 // are written, still under both locks.
 func (s *Store) rewrite(ctx context.Context, result *WriteResult, fn func(*Rows) error, then func() error) error {
@@ -692,16 +716,7 @@ func (s *Store) rewrite(ctx context.Context, result *WriteResult, fn func(*Rows)
 	if s.checks == nil {
 		return s.wrap(&UnconfiguredError{Op: "Rewrite", Option: "WithCheckSpec"})
 	}
-	// Made here, before the lock and file helpers create it world-readable: rows carry a
-	// repository's plan and checkout paths.
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
-		return fmt.Errorf("job: create store %s: %w", filepath.Dir(s.path), err)
-	}
-	return s.locked(ctx, func() error {
-		ledger, err := s.readFile(ctx, false)
-		if err != nil {
-			return err
-		}
+	return s.withLedger(ctx, func(ledger jobLedger) error {
 		f, log := ledger.rows, ledger.log
 		gone := make(map[string]bool, len(f.Jobs))
 		ended := make(map[string]bool, len(f.Jobs))
@@ -731,6 +746,7 @@ func (s *Store) rewrite(ctx context.Context, result *WriteResult, fn func(*Rows)
 		if err := s.dropAttempts(ctx, gone); err != nil {
 			return err
 		}
+		var err error
 		result.Committed, err = s.write(f, log)
 		if err != nil {
 			return err
@@ -764,7 +780,7 @@ func (s *Store) closeAttempts(ctx context.Context, ids []string, now int64) erro
 	var failed error
 	err = log.Update(ctx, func(recs []attemptRecord) []attemptRecord {
 		var all []Attempt
-		if all, failed = s.decodeAttempts(recs); failed != nil {
+		if all, failed = decodeAttempts(recs); failed != nil {
 			return nil
 		}
 		tries := NewAttempts(all)
@@ -923,7 +939,11 @@ func (s *Store) readFile(ctx context.Context, wait bool) (jobLedger, error) {
 	if err != nil {
 		return jobLedger{}, err
 	}
-	return s.parse(ctx, wait)
+	ledger, err = s.parse(ctx, wait)
+	if err == nil && ledger.log.lines != 0 && !s.current(ledger) {
+		return jobLedger{}, s.refuseVersion(ledger.rows)
+	}
+	return ledger, err
 }
 
 // parse reads the file as it stands; see [Store.readFile]. A file at another store
@@ -1279,17 +1299,6 @@ func (s *Store) attemptsLog() (codeclines.Store[attemptRecord], error) {
 	})
 }
 
-// refuseAttemptVersion refuses a line another writer's version stored.
-func (s *Store) refuseAttemptVersion(r attemptRecord) error {
-	if r.Header == attemptType() {
-		return nil
-	}
-	return s.wrap(&NewerRecordsError{
-		Record: fmt.Sprintf("attempt %d of %s", r.Spec.N, r.Spec.Job), Path: attemptsFileName,
-		Want: attemptType(), Got: r.Header,
-	})
-}
-
 // Attempts is every try the store holds, in the order their last lines were written. An
 // absent file holds none.
 func (s *Store) Attempts(ctx context.Context) ([]Attempt, error) {
@@ -1301,18 +1310,11 @@ func (s *Store) Attempts(ctx context.Context) ([]Attempt, error) {
 	if err != nil {
 		return nil, s.wrap(err)
 	}
-	out := make([]Attempt, 0, len(recs))
-	for _, r := range recs {
-		if err := s.refuseAttemptVersion(r); err != nil {
-			return nil, err
-		}
-		a, err := r.attempt()
-		if err != nil {
-			return nil, fmt.Errorf("reading %s: %w", attemptsFileName, err)
-		}
-		out = append(out, a)
+	all, err := decodeAttempts(recs)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", attemptsFileName, err)
 	}
-	return out, nil
+	return all, nil
 }
 
 // ChangeLiveAttempt shows job id's try in progress under the attempts lock and appends
@@ -1324,40 +1326,41 @@ func (s *Store) ChangeLiveAttempt(ctx context.Context, id string, change func(*A
 		return Attempt{}, err
 	}
 	var live Attempt
-	var failed error
-	err = log.Update(ctx, func(recs []attemptRecord) []attemptRecord {
-		var all []Attempt
-		if all, failed = s.decodeAttempts(recs); failed != nil {
-			return nil
+	err = s.writeLog(ctx, func(Rows) error {
+		var failed error
+		err := log.Update(ctx, func(recs []attemptRecord) []attemptRecord {
+			var all []Attempt
+			if all, failed = decodeAttempts(recs); failed != nil {
+				return nil
+			}
+			live = NewAttempts(all).Live(id)
+			closed := live
+			if live.Status.End == AttemptEndJob && !live.Superseded() {
+				live.Status.Ended, live.Status.End = 0, ""
+			}
+			if !change(&live) {
+				live = closed
+				return nil
+			}
+			return []attemptRecord{recordAttempt(live)}
+		})
+		if err == nil {
+			err = failed
 		}
-		live = NewAttempts(all).Live(id)
-		closed := live
-		if live.Status.End == AttemptEndJob && !live.Superseded() {
-			live.Status.Ended, live.Status.End = 0, ""
+		if err != nil {
+			return fmt.Errorf("job: %s: %w", attemptsFileName, s.wrap(err))
 		}
-		if !change(&live) {
-			live = closed
-			return nil
-		}
-		return []attemptRecord{recordAttempt(live)}
+		return nil
 	})
-	if err == nil {
-		err = failed
-	}
 	if err != nil {
-		return Attempt{}, fmt.Errorf("job: %s: %w", attemptsFileName, s.wrap(err))
+		return Attempt{}, err
 	}
 	return live, nil
 }
 
-// decodeAttempts reads recs as tries, refusing a record of a version this store cannot
-// read.
-func (s *Store) decodeAttempts(recs []attemptRecord) ([]Attempt, error) {
+func decodeAttempts(recs []attemptRecord) ([]Attempt, error) {
 	all := make([]Attempt, 0, len(recs))
 	for _, r := range recs {
-		if err := s.refuseAttemptVersion(r); err != nil {
-			return nil, err
-		}
 		a, err := r.attempt()
 		if err != nil {
 			return nil, err
@@ -1536,23 +1539,30 @@ func (s *Store) appendGrant(ctx context.Context, id, rule string, fill func(Job,
 	if actor := s.Actor(); actor.Bound() {
 		return Grant{}, s.wrap(&GrantRefusedError{Lease: actor.Lease})
 	}
-	rows, err := s.List(ctx, IncludingEnded())
-	if err != nil {
-		return Grant{}, err
-	}
-	i := slices.IndexFunc(rows, func(r Job) bool { return r.ID == id })
-	if i < 0 {
-		return Grant{}, s.wrap(fmt.Errorf("%w: %q", ErrUnknownJob, id))
-	}
-	g := Grant{Job: id, Rule: rule, By: s.callerOrigin(ctx), At: s.Now().Unix()}
-	if err := fill(rows[i], &g); err != nil {
-		return Grant{}, err
-	}
 	log, err := s.grantsLog()
 	if err != nil {
 		return Grant{}, err
 	}
-	return g, s.wrap(log.Update(ctx, func([]grantRecord) []grantRecord { return []grantRecord{recordGrant(g)} }))
+	var g Grant
+	err = s.writeLog(ctx, func(rows Rows) error {
+		i := slices.IndexFunc(rows.Jobs, func(r Job) bool { return r.ID == id })
+		if i < 0 {
+			return s.wrap(fmt.Errorf("%w: %q", ErrUnknownJob, id))
+		}
+		row := rows.Jobs[i]
+		if ended, ok := s.dryEnded[id]; ok {
+			row = ended
+		}
+		g = Grant{Job: id, Rule: rule, By: s.callerOrigin(ctx), At: s.Now().Unix()}
+		if err := fill(row, &g); err != nil {
+			return err
+		}
+		return s.wrap(log.Update(ctx, func([]grantRecord) []grantRecord { return []grantRecord{recordGrant(g)} }))
+	})
+	if err != nil {
+		return Grant{}, err
+	}
+	return g, nil
 }
 
 // Grants is every job and rule's last line, revocations included, in the order they were
