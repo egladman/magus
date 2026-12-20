@@ -43,6 +43,9 @@ func (m *Magus) jobPlace() jobs.Location {
 	return jobs.Location{CacheDir: m.CacheDir(), StateBase: stateBase, Root: m.ws.Root, Skew: contract.RefuseSkew}
 }
 
+// JobPlace gives std the same checkout record and write fence as the sandbox.
+func (w internals) JobPlace() jobs.Location { return w.jobPlace() }
+
 // SandboxMode is the sandbox mode this workspace's runs are confined under.
 func (m *Magus) SandboxMode() types.SandboxMode { return m.cfg.Sandbox.Mode.Resolved() }
 
