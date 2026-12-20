@@ -399,7 +399,7 @@ func (s *FFIDeclaredSuite) SetupTest() {
 	w := testkit.NewWorkspace(s.T())
 	s.root = w.Root()
 	w.Magusfile("import \"magus\";\nexport fun probe(ctx: magus\\Context, args: [str]) > void {\n" +
-		"    final lib = zdef(\"libm\", \"double sqrt(double x);\");\n}\n")
+		"    final _lib = zdef(\"libm\", \"double sqrt(double x);\");\n}\n")
 }
 
 // runProbe loads the magusfile in a workspace that declares buzz_ffi as ffi says,

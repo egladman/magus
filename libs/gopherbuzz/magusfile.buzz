@@ -134,7 +134,7 @@ export fun test(ctx: magus\Context, args: [str]) > void !> any {
                 lines.append(verdict);
             }
         }
-        lines.sort(fun (left: str, right: str) > bool => left < right);
+        _ = lines.sort(fun (left: str, right: str) > bool => left < right);
         if (lines.indexOf("--- PASS: TestUpstreamConformance") == null) {
             magus\log.info("no upstream comparison for {tags} in this selection; run magus run conformance libs/gopherbuzz for the pinned suite");
         }
@@ -249,7 +249,7 @@ fun test_on_linux(ctx: magus\Context, goarch: str, goarm: str, qemu: str, cpu: s
     final binaries = compiled.value!;
     final failed = mut [<str>];
     final names = binaries.keys().cloneMutable();
-    names.sort(fun (left: str, right: str) > bool => left < right);
+    _ = names.sort(fun (left: str, right: str) > bool => left < right);
     foreach (name in names) {
         final ran = run_under_qemu(ctx, bindir: bindir, name: name, pkgdir: binaries[name]!, qemu: qemu, cpu: cpu, testArgs: ["-test.timeout", "60m"]);
         if (ran.error -> e) { return result\fail::<bool>(e.message); }
@@ -355,7 +355,7 @@ export fun bench_baseline(ctx: magus\Context, args: [str]) > void !> any {
             if (compiled.error -> e) { throw e.message; }
             final binaries = compiled.value!;
             final names = binaries.keys().cloneMutable();
-            names.sort(fun (left: str, right: str) > bool => left < right);
+            _ = names.sort(fun (left: str, right: str) > bool => left < right);
             foreach (name in names) {
                 final ran = run_under_qemu(ctx, bindir: bindir, name: name, pkgdir: binaries[name]!, qemu: "qemu-i386", cpu: "", testArgs: benchArgs);
                 if (ran.error -> e) { throw e.message; }
