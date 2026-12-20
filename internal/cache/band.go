@@ -63,7 +63,7 @@ func (h *PrettyHandler) inFlightLocked() bool {
 // activeLoader is the configured loader, or the ASCII one where the terminal
 // cannot draw Unicode.
 func (h *PrettyHandler) activeLoader() progress.Loader {
-	if !termkit.WantsUnicode(h.probe) {
+	if h.ascii() {
 		return mustLoader(progress.NewGlyph(progress.GlyphLine))
 	}
 	if h.loader.Name == "" {
@@ -215,12 +215,19 @@ func alignBlock(rows []bandRow, width int, selStyle, dim termkit.SGR) []termkit.
 	return layout.Columns(block, width, dim, selStyle)
 }
 
-// branch is the tree glyph before a child row.
-func branch(last bool) string {
-	if last {
-		return layout.Tree(1, 2, false)
+// ascii reports whether the band must draw without glyphs beyond ASCII.
+func (h *PrettyHandler) ascii() bool { return !termkit.WantsUnicode(h.probe) }
+
+// branch is the tree glyph before a failure row.
+func (h *PrettyHandler) branch(last bool) string {
+	g := layout.UnicodeGuides
+	if h.ascii() {
+		g = layout.ASCIIGuides
 	}
-	return layout.Tree(0, 2, false)
+	if last {
+		return g.Last
+	}
+	return g.Fork
 }
 
 // band composes this handler's rows: the status row, the wait board, then the
@@ -254,7 +261,7 @@ func (h *PrettyHandler) bandWithin(limit int) []termkit.Line {
 	}
 	failLines, failIdx := h.failureBlock(h.failureRows(drawn, color, dim), hidden, width, dim, selStyle)
 	room := min(limit-len(rows)-len(failLines), waitBandRows)
-	waits := waitLines(h.board.tree(h.now()), room, h.spinnerText(), width, color, dim)
+	waits := waitLines(h.board.tree(h.now()), room, h.spinnerText(), width, color, h.ascii(), dim)
 	for range waits {
 		h.rowFailure = append(h.rowFailure, -1)
 	}
@@ -287,7 +294,7 @@ func (h *PrettyHandler) failureRows(drawn []Failure, color bool, dim termkit.SGR
 			marker = termkit.SelectMark
 		}
 		row := bandRow{failure: i, selected: selected, label: []termkit.Span{
-			{Text: fmt.Sprintf("  %s %s", marker, branch(last)), Style: dim},
+			{Text: fmt.Sprintf("  %s %s", marker, h.branch(last)), Style: dim},
 			{Text: f.Target, Style: weight},
 		}}
 		if f.Dur > 0 {

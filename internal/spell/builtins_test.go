@@ -401,7 +401,9 @@ func TestCharmBuzzParityWithHost(t *testing.T) {
 		s.SetModuleDecls(SpellModulePath, SpellModuleSource)
 		require.NoError(t, s.Exec(ctx, CharmModuleSource), "load charm.buzz")
 		require.NoError(t, s.Exec(ctx, fmt.Sprintf("final __r = %s;", expr)), "eval %s", expr)
-		return ffi.ValueToAny(s.GetGlobal("__r"))
+		got, err := ffi.ValueToAny(s.GetGlobal("__r"))
+		require.NoError(t, err)
+		return got
 	}
 	// spells.Charm now, not map[string]any: the host constructors return the typed value
 	// the Buzz side already mirrored. norm marshals both sides through spells.Charm

@@ -184,9 +184,9 @@ func touchedProjects(g hint.Gate) []string {
 	return out
 }
 
-// leaseCoversWrite reports whether the acting lease's declared write paths cover this
-// write. A lease that declares none covers nothing: an orchestrator that named no write
-// path drew no boundary this rule could defer to.
+// leaseCoversWrite reports whether the acting lease's declared write or remove paths
+// cover this write. A lease that declares none covers nothing: an orchestrator that named
+// no path drew no boundary this rule could defer to.
 func leaseCoversWrite(ctx context.Context, actingLease string, location location, writePath string) bool {
 	if actingLease == "" || !job.ValidID(actingLease) || location.cacheDir == "" {
 		return false
@@ -199,6 +199,6 @@ func leaseCoversWrite(ctx context.Context, actingLease string, location location
 	if !enrolled || !me.State.Live() {
 		return false
 	}
-	_, mine, err := declarationCovering(me.Paths.Write, rel)
+	_, mine, err := declarationCovering(slices.Concat(me.Paths.Write, me.Paths.Remove), rel)
 	return err == nil && mine
 }

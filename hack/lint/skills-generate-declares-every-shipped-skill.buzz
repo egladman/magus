@@ -5,15 +5,11 @@ namespace skills;
 import "assert";
 import "path";
 import "result";
-import "std";
 import "magus/lint";
 import "libs/analyzer/support" as support;
 
 // SHIPPED is the shipped set: one directory per skill magus installs.
 export final SHIPPED = "internal/agent/skills";
-
-// CATALOG declares the suffix an install gives each skill's always-full twin.
-export final CATALOG = "internal/agent/catalog.go";
 
 // HAND_AUTHORED live beside the installed skills and are NOT written by `magus agent
 // install`. Each is tracked through an explicit .gitignore negation, and
@@ -26,12 +22,9 @@ export final HAND_AUTHORED = ["magus-skill-authoring", "magus-local-development"
 // DESTINATIONS are the directories an install writes skills into.
 export final DESTINATIONS = [".claude/skills", ".agents/skills", ".opencode/skills"];
 
-final suffixDecl = std\pattern(`const fullTwinSuffix = "([^"]+)"`);
-
 export fun reads() > [str] {
     final globs = mut [<str>];
     globs.append("magusfile.buzz");
-    globs.append(CATALOG);
     globs.append(SHIPPED + "/*/SKILL.md");
     foreach (name in HAND_AUTHORED) {
         globs.append(".agents/skills/" + name + "/SKILL.md");
@@ -41,21 +34,8 @@ export fun reads() > [str] {
 
 export fun check(files: [Path]) > [Finding] !> any {
     final magusfile = support\named(files, p: "magusfile.buzz");
-    final catalog = support\named(files, p: CATALOG);
     if (magusfile == null) {
         return [support\missing("magusfile.buzz")];
-    }
-    if (catalog == null) {
-        return [support\missing(CATALOG)];
-    }
-    final readResult = support\read(catalog!);
-    if (readResult.error != null) {
-        throw readResult.error!.message;
-    }
-    final suffix = suffixDecl.match(readResult.value!);
-    if (suffix == null) {
-        return [Finding{ path = CATALOG, message = "declares no fullTwinSuffix",
-            hint = "Update this rule's pattern to where the full twin's suffix is declared now." }];
     }
     final shipped = mut [<str>];
     foreach (f in files) {
@@ -80,11 +60,11 @@ export fun check(files: [Path]) > [Finding] !> any {
             }
         }
     }
-    final readResult2 = support\read(magusfile!);
-    if (readResult2.error != null) {
-        throw readResult2.error!.message;
+    final readResult = support\read(magusfile!);
+    if (readResult.error != null) {
+        throw readResult.error!.message;
     }
-    final found = findings(outputs, shipped: shipped, twinSuffix: suffix![1], magusfile: readResult2.value!);
+    final found = findings(outputs, shipped: shipped, magusfile: readResult.value!);
     if (found.error != null) {
         throw found.error!.message;
     }
@@ -92,19 +72,19 @@ export fun check(files: [Path]) > [Finding] !> any {
 }
 
 // findings grades skills_generate's declared output globs against the shipped skill
-// names, each installed with its twin, and against HAND_AUTHORED.
-export fun findings(outputs: [str], shipped: [str], twinSuffix: str, magusfile: str) > result\Result::<[Finding]> {
+// names, each installed with its reference, and against HAND_AUTHORED.
+export fun findings(outputs: [str], shipped: [str], magusfile: str) > result\Result::<[Finding]> {
     try {
         if (outputs.len() == 0) {
             return result\ok::<[Finding]>([Finding{ path = "magusfile.buzz", message = "declares no installed-skill outputs",
-                hint = "Declare each installed SKILL.md path in skills_generate's writesFiles." }]);
+                hint = "Declare each SKILL.md and reference.md path in skills_generate's writesFiles." }]);
         }
         final line = support\findLine(magusfile, needle: "export fun skills_generate(");
         final found = mut [<Finding>];
         foreach (name in support\sorted(shipped)) {
             foreach (dest in DESTINATIONS) {
-                foreach (installed in [name, name + twinSuffix]) {
-                    final p = dest + "/" + installed + "/SKILL.md";
+                foreach (file in ["SKILL.md", "reference.md"]) {
+                    final p = dest + "/" + name + "/" + file;
                     if (path\matchesAny(outputs, path: p)) {
                         continue;
                     }
@@ -137,27 +117,28 @@ fun skillOutputGlobs(names: [str]) > [str] {
     final globs = mut [<str>];
     foreach (dest in DESTINATIONS) {
         foreach (name in names) {
-            globs.append(dest + "/" + name + "*/**");
+            globs.append(dest + "/" + name + "/**");
         }
     }
     return globs;
 }
 
-test "every shipped skill and its twin declared, no hand-authored one, passes" {
-    assert\equal(findings(skillOutputGlobs(["magus-run", "magus-query"]), shipped: ["magus-run", "magus-query"], twinSuffix: "-full", magusfile: "").value!.len(),
+test "every shipped skill and its reference declared, no hand-authored one, passes" {
+    assert\equal(findings(skillOutputGlobs(["magus-run", "magus-query"]), shipped: ["magus-run", "magus-query"], magusfile: "").value!.len(),
         want: 0, message: "clean");
 }
 
 test "a shipped skill with no output is reported at skills_generate" {
-    final got = findings(skillOutputGlobs(["magus-run"]), shipped: ["magus-run", "magus-new"], twinSuffix: "-full",
+    final got = findings(skillOutputGlobs(["magus-run"]), shipped: ["magus-run", "magus-new"],
         magusfile: "x\nexport fun skills_generate(ctx: magus\\Context) > void \{}\n").value!;
-    assert\equal(got.len(), want: 6, message: "three destinations, each with its twin");
+    assert\equal(got.len(), want: 6, message: "three destinations, each with its reference");
     assert\equal(got[0].message, want: "internal/agent/skills ships magus-new, but no declared output covers .claude/skills/magus-new/SKILL.md", message: "message");
+    assert\equal(got[1].message, want: "internal/agent/skills ships magus-new, but no declared output covers .claude/skills/magus-new/reference.md", message: "reference");
     assert\equal(got[0].line, want: 2, message: "line");
 }
 
 test "an output claiming a hand-authored skill is reported" {
-    final got = findings([".claude/skills/**"], shipped: [<str>], twinSuffix: "-full", magusfile: "").value!;
+    final got = findings([".claude/skills/**"], shipped: [<str>], magusfile: "").value!;
     assert\equal(support\messages(got), want: [
         "declares .claude/skills/magus-skill-authoring/SKILL.md as a generated output, but magus never writes it",
         "declares .claude/skills/magus-local-development/SKILL.md as a generated output, but magus never writes it",

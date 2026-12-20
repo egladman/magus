@@ -2,12 +2,16 @@ package vm_test //nolint:testpairing // in-package would close a cycle: gopherbu
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 func TestMarshalRoundTrip(t *testing.T) {
@@ -63,6 +67,122 @@ var marshalFixtures = []struct {
 }
 
 // compileChunk compiles src to a chunk, failing the test on any error.
+type callbackDepthSuite struct {
+	suite.Suite
+}
+
+func TestCallbackDepthSuite(t *testing.T) {
+	suite.Run(t, new(callbackDepthSuite))
+}
+
+// run executes src in a session, where a function sees itself by name, and renders f(0).
+func (s *callbackDepthSuite) run(src string) (string, error) {
+	ctx := context.Background()
+	sess := buzz.NewSession(ctx)
+	defer sess.Close()
+	if err := sess.Exec(ctx, src+"\nfinal __r = f(0);"); err != nil {
+		return "", err
+	}
+	return sess.GetGlobal("__r").String(), nil
+}
+
+func (s *callbackDepthSuite) TestMapCallbackRecursionOverflowsAsAnError() {
+	_, err := s.run(`fun f(n: int) > int { final r = [1].map(fun (i: int, x: int) > int => f(n + 1)); return r[0]; }`)
+	s.Require().ErrorIs(err, vm.ErrStackOverflow)
+}
+
+// caught runs src, which declares f, in a session whose host\call calls its
+// argument through CallValue, and returns what a catch around f(0) bound.
+func (s *callbackDepthSuite) caught(src string) string {
+	ctx := context.Background()
+	sess := buzz.NewSession(ctx)
+	defer sess.Close()
+	host := vm.NewMap()
+	host.MapSet("call", vm.DirectValue("host.call", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
+		return sess.CallValue(ctx, args[0], nil)
+	}))
+	sess.SetNativeModule("host", host)
+	s.Require().NoError(sess.Exec(ctx, `import "host";
+`+src+`
+fun probe() > str {
+    try {
+        _ = f(0);
+    } catch (e: any) {
+        return "{e}";
+    }
+    return "not caught";
+}
+final got = probe();`))
+	return sess.GetGlobal("got").String()
+}
+
+func (s *callbackDepthSuite) TestDirectRecursionIsCaught() {
+	got := s.caught(`fun f(n: int) > int { return f(n + 1); }`)
+	s.Equal(vm.ErrStackOverflow.Error(), got)
+}
+
+func (s *callbackDepthSuite) TestUncaughtDirectRecursionReturnsTheSentinel() {
+	_, err := s.run(`fun f(n: int) > int { return f(n + 1); }`)
+	s.Require().ErrorIs(err, vm.ErrStackOverflow)
+}
+
+func (s *callbackDepthSuite) TestMapCallbackRecursionIsCaughtWithTheSameError() {
+	got := s.caught(`fun f(n: int) > int { final r = [1].map(fun (i: int, x: int) > int => f(n + 1)); return r[0]; }`)
+	s.Equal(vm.ErrStackOverflow.Error(), got)
+}
+
+func (s *callbackDepthSuite) TestCallValueRecursionIsCaught() {
+	got := s.caught(`fun f(n: int) > any { return host\call(fun () > any => f(n + 1)); }`)
+	s.Equal(vm.ErrStackOverflow.Error(), got)
+}
+
+func (s *callbackDepthSuite) TestResolvedFiberRecursionIsCaught() {
+	got := s.caught(`fun g(n: int) > int *> int { return resolve &g(n + 1); }
+fun f(n: int) > int { return resolve &g(n); }`)
+	s.Equal(vm.ErrStackOverflow.Error(), got)
+}
+
+func (s *callbackDepthSuite) TestIteratedFiberRecursionIsCaught() {
+	got := s.caught(`fun g(n: int) > void *> int { foreach (x in &g(n + 1)) { _ = yield x; } }
+fun f(n: int) > int {
+    foreach (x in &g(n)) { return x; }
+    return 0;
+}`)
+	s.Equal(vm.ErrStackOverflow.Error(), got)
+}
+
+// Each catch recurses again from where it unwound to, so the run ends at the
+// cap whichever path the recursion takes.
+func (s *callbackDepthSuite) TestACatchThatRecursesAgainStaysBounded() {
+	got := s.caught(`fun down(n: int) > int { return down(n + 1); }
+fun f(n: int) > int {
+    try {
+        return down(n);
+    } catch (e: any) {
+        return f(n + 1);
+    }
+}`)
+	s.Equal(vm.ErrStackOverflow.Error(), got)
+}
+
+func (s *callbackDepthSuite) TestACatchThatRecursesAgainThroughCallValueStaysBounded() {
+	got := s.caught(`fun down(n: int) > any { return host\call(fun () > any => down(n + 1)); }
+fun f(n: int) > any {
+    try {
+        return host\call(fun () > any => down(n));
+    } catch (e: any) {
+        return host\call(fun () > any => f(n + 1));
+    }
+}`)
+	s.Equal(vm.ErrStackOverflow.Error(), got)
+}
+
+func (s *callbackDepthSuite) TestModerateCallbackRecursionStillSucceeds() {
+	got, err := s.run(`fun f(n: int) > int { if (n >= 400) { return n; } final r = [1].map(fun (i: int, x: int) > int => f(n + 1)); return r[0]; }`)
+	s.Require().NoError(err)
+	s.Equal("400", got)
+}
+
 func compileChunk(t *testing.T, src string) *vm.Chunk {
 	t.Helper()
 	prog, err := buzz.ParseEmbedded(src)
@@ -257,4 +377,74 @@ func FuzzUnmarshalChunk(f *testing.F) {
 		require.NoError(t, merr2, "second Marshal failed")
 		assert.Equal(t, out, out2, "Marshal(Unmarshal(Marshal(x))) is not byte-stable")
 	})
+}
+
+// FuzzUnmarshalThenRun runs each decoded chunk interpreted, then jitted. depths()
+// alone validates a chunk for the JIT. The env holds no stdlib, so no host effect.
+func FuzzUnmarshalThenRun(f *testing.F) {
+	valid := validChunkBytes(&testing.T{})
+	f.Add(valid)
+	for n := range len(valid) {
+		f.Add(valid[:n])
+	}
+	for _, c := range marshalFixtures {
+		prog, err := buzz.ParseEmbedded(c.src)
+		if err != nil {
+			f.Fatalf("%s: parse: %v", c.name, err)
+		}
+		chunk, err := buzz.CompileWith(prog, buzz.CompileOptions{})
+		if err != nil {
+			f.Fatalf("%s: compile: %v", c.name, err)
+		}
+		data, err := chunk.Marshal()
+		if err != nil {
+			f.Fatalf("%s: marshal: %v", c.name, err)
+		}
+		f.Add(data)
+	}
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		chunk, err := vm.UnmarshalChunk(data)
+		if err != nil {
+			t.Skip()
+		}
+		// A mutated chunk readily loops forever; both engines poll ctx on a back edge.
+		run := func(jit bool) (string, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			vm.SetJIT(jit)
+			defer vm.SetJIT(false)
+			v, err := vm.NewVM(ctx).Run(chunk, vm.NewEnv())
+			if err != nil {
+				return "", err
+			}
+			return v.String(), nil
+		}
+		want, wantErr := run(false)
+		vm.ResetJITStats()
+		got, gotErr := run(true)
+		if errors.Is(wantErr, context.DeadlineExceeded) || errors.Is(gotErr, context.DeadlineExceeded) {
+			t.Skip()
+		}
+		// Both engines recover a codegen panic or a bad exit silently, so only these
+		// counters see one.
+		require.Zero(t, vm.JITCompileFailCount(), "JIT codegen panicked")
+		require.Zero(t, vm.JITBadExitCount(), "JIT produced an unresumable exit")
+		if wantErr != nil {
+			require.Errorf(t, gotErr, "interpreted run failed with %v; the JIT run returned %s", wantErr, got)
+			require.Equalf(t, runErrorKind(wantErr), runErrorKind(gotErr), "interpreted %v; JIT %v", wantErr, gotErr)
+			return
+		}
+		require.NoError(t, gotErr, "the interpreted run returned %s", want)
+		require.Equal(t, want, got)
+	})
+}
+
+// runErrorKind sorts a run's error into a recovered panic or a Buzz error. The
+// engines may word an error differently; a run whose kind differs is a finding.
+func runErrorKind(err error) string {
+	if strings.HasPrefix(err.Error(), "buzz: internal error") {
+		return "internal"
+	}
+	return "buzz"
 }

@@ -871,3 +871,55 @@ func (s *sizedSuite) TestBoxedLoopFreesItsBoxes() {
 		s.Less(heapOwned(owner), n, "the owner kept every box")
 	}
 }
+
+// runawayNativesSuite pins the ceiling on natives that allocate in proportion
+// to an int argument.
+type runawayNativesSuite struct {
+	suite.Suite
+	vm *VM
+}
+
+func TestRunawayNativesSuite(t *testing.T) { suite.Run(t, new(runawayNativesSuite)) }
+
+func (s *runawayNativesSuite) SetupTest() { s.vm = NewVM(context.Background()) }
+
+func (s *runawayNativesSuite) repeat(str string, n int64) (Value, error) {
+	return stringMethod(s.vm, StringValue(str), "repeat").Fn(context.Background(), []Value{IntValue(n)})
+}
+
+func (s *runawayNativesSuite) TestRepeatOverTheCeilingNamesTheLimitAndTheRequest() {
+	_, err := s.repeat("a", maxNativeBytes+1)
+	s.ErrorContains(err, "str.repeat")
+	s.ErrorContains(err, strconv.FormatInt(maxNativeBytes+1, 10))
+	s.ErrorContains(err, strconv.FormatInt(maxNativeBytes, 10))
+}
+
+func (s *runawayNativesSuite) TestRepeatCountsTheReceiverLengthTowardTheCeiling() {
+	long := strings.Repeat("ab", 8)
+	_, err := s.repeat(long, maxNativeBytes/int64(len(long))+1)
+	s.ErrorContains(err, "str.repeat")
+}
+
+func (s *runawayNativesSuite) TestRepeatOfTheLargestIntOnALongReceiverIsRefused() {
+	_, err := s.repeat(strings.Repeat("ab", 8), 1<<46)
+	s.ErrorContains(err, "str.repeat")
+}
+
+func (s *runawayNativesSuite) TestRepeatUnderTheCeilingBuilds() {
+	v, err := s.repeat("ab", 3)
+	s.Require().NoError(err)
+	s.Equal("ababab", v.AsString())
+}
+
+func (s *runawayNativesSuite) TestRepeatOfEmptyIgnoresAHugeCount() {
+	v, err := s.repeat("", math.MaxInt64)
+	s.Require().NoError(err)
+	s.Equal("", v.AsString())
+}
+
+func (s *runawayNativesSuite) TestRangeToListOverTheCeilingNamesTheLimit() {
+	r := alloc(s.vm, tagRange, &rangeObj{Lo: 0, Hi: math.MaxInt64})
+	_, err := rngMethod(s.vm, r, "toList").Fn(context.Background(), nil)
+	s.ErrorContains(err, "rng.toList")
+	s.ErrorContains(err, strconv.FormatInt(maxNativeItems, 10))
+}

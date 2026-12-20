@@ -3,8 +3,8 @@ title: magus-architecture-review
 generated_from: internal/agent/skills/magus-architecture-review/SKILL.md
 description: "Gather architecture evidence from the magus knowledge graph (package imports, layers, symbol callers, churn, ownership) instead of reading files."
 tags: [agents, skills, magus-architecture-review]
-skill_full_bytes: 13876
-skill_short_bytes: 10215
+skill_full_bytes: 14657
+skill_short_bytes: 10710
 ---
 
 # magus-architecture-review
@@ -30,7 +30,7 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `6c5152799dfa` |
+| `skill-content` | `68a709d09b2f` |
 | `skill-variant` | `full` |
 
 The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
@@ -198,12 +198,13 @@ State observed convention in proposal, plus command showing it.
 
 ## Placing or renaming a package
 
-1. Say in one sentence what the package does, from its code, not its name. Sentence needs "and" -> may be two packages.
+1. Say in one sentence what package does, from its code, not its name. Sentence needs "and" -> more than one concept: list each, with files carrying it.
 2. Count users: `magus explain dir:<path>`, `imported by` edges. Never guess.
 3. One consumer: fold into it, then stop. Unless workspace is shrinking that consumer or fold closes a cycle: go to step 4. Per import: `magus buzz cycles.buzz <consumer> <import>`; `true` -> cycle.
-4. Else: home under existing parent that already carries its meaning. Path reads as a phrase.
-5. Name for what it builds or does. Reject: name joining two words; name already meaning something else (check `magus query "kind=dir <word>"`); category (`utils`, `common`, `core`).
-6. Bring candidates, not decision. Each: call site, one line for, one against. Name each option ruled out, and why. Person picks.
+4. Place each concept, not whole package. Only part fits destination -> split or regroup so each part lands where its concept lives. Check every proposed split for cycles, once per new edge.
+5. Question parent too, not only where new piece goes. Home: parent already carrying its meaning; path reads as phrase. Parent mixing concepts: same problem, one level up. Nest more than one level where concepts nest.
+6. Name from workspace's own words: glossary (`magus query "kind=docsection id=~glossary <word>"`), existing names. Name for what it builds or does. Before using word, check it does not already mean something else: `magus query "kind=dir <word>"`, glossary. Reject: name joining two words; category (`utils`, `common`, `core`).
+7. Bring picks, never single answer. Each: call site, one line for, one against. Name each option ruled out, and why. Person picks.
 
 ## Audit domain model
 
@@ -470,12 +471,13 @@ command that shows it.
 
 ## Placing or renaming a package
 
-1. Say what the package does in one sentence, from its code, not its name. If the sentence needs "and", it may be two packages. The name can mislead; the code cannot.
+1. Say what the package does in one sentence, from its code, not its name. If the sentence needs "and", the package holds more than one concept: list each concept and the files that carry it. The name can mislead; the code cannot.
 2. Count its users with `magus explain dir:<path>` and read the `imported by` edges. Never guess the count. Every importer must reach across the boundary, so the count prices it.
 3. One consumer: fold the package into that consumer, and stop. Unless the workspace is trying to shrink that consumer, or folding would create an import cycle, go to step 4. Check each import of the package with `magus buzz cycles.buzz <consumer> <import>`; `true` means a cycle.
-4. Otherwise give it a home under a parent that already carries its meaning. Prefer an existing parent, so the path reads as a phrase.
-5. Name it for what it builds or does. Reject a name that joins two words, a name that already means something else in the repository, and a category such as `utils`, `common` or `core`. Check existing names with `magus query "kind=dir <word>"`.
-6. Bring candidates, not a decision. For each, give its call site, one line for it and one line against it. Name each option ruled out and why. The person picks, because placement changes the import graph and the public API.
+4. Place each concept, not the package. When only part of a package belongs where it is going, split or regroup it so each part lands where its concept lives. A package holding a run-outcome store, a shard planner and change tags only partly belongs with change history: the tags go there, and the store and the planner go where their own concepts live. Check every proposed split for cycles, once per new edge.
+5. Question the parent too, not only where the new piece goes. Give each part a home under a parent that already carries its meaning, so the path reads as a phrase. A parent that mixes concepts is the same problem one level up. Nest more than one level where the concepts nest.
+6. Take the name from the workspace's own words: its glossary (`magus query "kind=docsection id=~glossary <word>"`) and the names it already uses. Name it for what it builds or does. Before using a word, check that it does not already mean something else, with `magus query "kind=dir <word>"` and the glossary. Reject a name that joins two words, and a category such as `utils`, `common` or `core`.
+7. Bring picks, never a single answer. For each option, give its call site, one line for it and one line against it. Name each option ruled out and why. The person picks, because placement changes the import graph and the public API.
 
 ## Audit the domain model itself
 

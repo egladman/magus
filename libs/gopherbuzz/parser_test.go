@@ -740,3 +740,157 @@ func (s *parserScannerSuite) TestParseCacheKeepsAnEntryPerScanner() {
 
 	s.ElementsMatch([]parseKey{{src: src}, {scanner: s.quote, src: src}}, slices.Collect(maps.Keys(c.tokens)))
 }
+
+// parseDepthCap is the ruled nesting cap. A construct built to it must parse,
+// check and compile; one level more, Parse must refuse.
+const parseDepthCap = 1024
+
+type parseDepthSuite struct{ suite.Suite }
+
+func TestParseDepthSuite(t *testing.T) { suite.Run(t, new(parseDepthSuite)) }
+
+func (s *parseDepthSuite) pin(build func(depth int) string, construct string) {
+	src := build(parseDepthCap)
+	_, err := Parse(src)
+	s.Require().NoError(err, "at the cap")
+	_, err = NewSession(context.Background()).Compile(src)
+	s.Require().NoError(err, "at the cap")
+
+	s.refused(build(parseDepthCap+1), construct)
+}
+
+func (s *parseDepthSuite) refused(src, construct string) {
+	_, err := Parse(src)
+	s.Require().Error(err)
+	s.Contains(err.Error(), fmt.Sprintf("expression nested too deeply (limit %d): %s", parseDepthCap, construct))
+}
+
+func (s *parseDepthSuite) TestFailingHoleErrorIsBounded() {
+	for _, depth := range []int{token.MaxInterpDepth, 64} {
+		src := declared(strings.Repeat(`"{`, depth) + "1 +" + strings.Repeat(`}"`, depth))
+		_, err := Parse(src)
+		s.Require().Error(err)
+		s.Less(len(err.Error()), 4096, "depth %d", depth)
+	}
+}
+
+func (s *parseDepthSuite) TestFailingHoleWrapsOnce() {
+	depth := token.MaxInterpDepth
+	_, err := Parse(declared(strings.Repeat(`"{`, depth) + "1 +" + strings.Repeat(`}"`, depth)))
+	s.Require().Error(err)
+	s.Equal(1, strings.Count(err.Error(), "bad interpolation"))
+}
+
+func (s *parseDepthSuite) TestBacktickBraceRunStaysLiteral() {
+	prog, err := Parse("final _x = `a {b c} d`;")
+	s.Require().NoError(err)
+	decl, ok := prog.Stmts[0].(*ast.DeclStmt)
+	s.Require().True(ok)
+	interp, ok := decl.Value.(*ast.InterpExpr)
+	s.Require().True(ok, "%T", decl.Value)
+	var text strings.Builder
+	for _, part := range interp.Parts {
+		text.WriteString(part.Lit)
+	}
+	s.Equal("a {b c} d", text.String())
+}
+
+func nested(open, leaf, closing string, depth int) string {
+	return strings.Repeat(open, depth) + leaf + strings.Repeat(closing, depth)
+}
+
+func declared(expr string) string { return "final _x = " + expr + ";" }
+
+// inMain puts body in a function, whose own block is depth 1.
+func inMain(body string) string { return "fun main() > void {" + body + "}" }
+
+func (s *parseDepthSuite) TestParens() {
+	s.pin(func(d int) string { return declared(nested("(", "1", ")", d)) }, "parenthesized expression")
+}
+
+func (s *parseDepthSuite) TestList() {
+	s.pin(func(d int) string { return declared(nested("[", "1", "]", d)) }, "list literal")
+}
+
+func (s *parseDepthSuite) TestMap() {
+	s.pin(func(d int) string { return declared(nested("{1: ", "1", "}", d)) }, "map literal")
+}
+
+func (s *parseDepthSuite) TestAnonymousObject() {
+	s.pin(func(d int) string { return declared(nested(".{a = ", "1", "}", d)) }, "anonymous object")
+}
+
+func (s *parseDepthSuite) TestObjectLiteral() {
+	s.pin(func(d int) string {
+		return "object Box { v: Box? }\n" + declared(nested("Box{v = ", "null", "}", d))
+	}, "object literal")
+}
+
+func (s *parseDepthSuite) TestUnaryMinus() {
+	s.pin(func(d int) string { return declared(strings.Repeat("- ", d) + "1") }, "unary operator")
+}
+
+func (s *parseDepthSuite) TestUnaryNot() {
+	s.pin(func(d int) string { return declared(strings.Repeat("! ", d) + "true") }, "unary operator")
+}
+
+func (s *parseDepthSuite) TestIfExpression() {
+	s.pin(func(d int) string { return declared(strings.Repeat("if (true) 1 else ", d) + "1") }, "if expression")
+}
+
+func (s *parseDepthSuite) TestMatch() {
+	s.pin(func(d int) string { return declared(nested("match (1) { else -> ", "1", " }", d)) }, "match")
+}
+
+func (s *parseDepthSuite) TestFunctionExpression() {
+	s.pin(func(d int) string { return declared(strings.Repeat("fun () => ", d) + "1") }, "function")
+}
+
+func (s *parseDepthSuite) TestBlock() {
+	s.pin(func(d int) string { return inMain(nested("{", "", "}", d-1)) }, "block")
+}
+
+// An if statement and its block are two levels, so an odd remainder is padded
+// with one bare block.
+func (s *parseDepthSuite) TestIfStatement() {
+	s.pin(func(d int) string {
+		ifs, pad := (d-1)/2, (d-1)%2
+		return inMain(nested("if (true) {", nested("{", "", "}", pad), "}", ifs))
+	}, "block")
+}
+
+func (s *parseDepthSuite) TestListType() {
+	s.pin(func(d int) string { return "fun f(_x: " + nested("[", "int", "]", d) + ") > void {}" }, "list type")
+}
+
+func (s *parseDepthSuite) TestMapType() {
+	s.pin(func(d int) string { return "fun f(_x: " + nested("{str: ", "int", "}", d) + ") > void {}" }, "map type")
+}
+
+func (s *parseDepthSuite) TestFunctionType() {
+	s.pin(func(d int) string { return "fun f(_x: " + strings.Repeat("fun () > ", d) + "int) > void {}" }, "function type")
+}
+
+// A generic argument list is consumed token by token, not through skipType.
+func (s *parseDepthSuite) TestTypeArgumentList() {
+	s.refused(declared("f::<"+nested("[", "int", "]", parseDepthCap)+">()"), "type argument")
+}
+
+func (s *parseDepthSuite) TestOperatorChain() {
+	s.pin(func(d int) string { return declared("1" + strings.Repeat(" + 1", d)) }, "operator chain")
+}
+
+// The interpolation hole is parsed by its own parser, which starts at the depth
+// of the string around it.
+func (s *parseDepthSuite) TestInterpolationHoldingParens() {
+	s.pin(func(d int) string {
+		outer := d / 2
+		return declared(nested("(", `"{`+nested("(", "1", ")", d-outer)+`}"`, ")", outer))
+	}, "parenthesized expression")
+}
+
+// No hole reaches the cap alone; their parens together pass it.
+func (s *parseDepthSuite) TestNestedInterpolationCountsAcrossHoles() {
+	hole := func(inner string) string { return `"{` + nested("(", inner, ")", 342) + `}"` }
+	s.refused(declared(hole(hole(hole("1")))), "parenthesized expression")
+}

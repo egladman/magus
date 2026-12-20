@@ -71,14 +71,9 @@ type Options struct {
 	// Nil disables the diff tool, which is the honest state for a server with no workspace.
 	DiffSessions *changeset.Store
 
-	// Jobs is the server's shared job store, the SAME one JobService reads.
-	// Sharing it is what makes the Store's mutex mean
-	// anything: two Stores over one file each hold their own lock, so the in-process
-	// serialization the store documents would hold only while nothing wrote concurrently.
-	//
-	// The MCP tools do not read it. magus\job runs in the client worker, which opens
-	// the store from the workspace cache. Nil is correct for stdio; the server sets
-	// it before the job routes mount.
+	// Jobs is the repository ledger splice checks for a live caller lease on
+	// both transports. On the daemon it is the same instance JobService uses
+	// so both share the store's in-process lock.
 	Jobs *jobs.Store
 
 	// Unavailable, with a nil Magus, is why the workspace is not loaded. Every tool stays

@@ -45,14 +45,16 @@ type Site struct {
 
 // Request is every write one plan makes: sites in files that
 // exist, files that do not exist yet, files to remove and files to
-// move. Kept are the files a recursive removal leaves, which the
-// plan reports and never writes.
+// move. RemovesDirs are directories to remove, each of which the
+// same request must empty. Kept are the files a recursive removal
+// leaves, which the plan reports and never writes.
 type Request struct {
-	Sites   []Site
-	Creates []Creation
-	Removes []string
-	Moves   []types.Move
-	Kept    []types.Refusal
+	Sites       []Site
+	Creates     []Creation
+	Removes     []string
+	RemovesDirs []string
+	Moves       []types.Move
+	Kept        []types.Refusal
 }
 
 // Option configures [Resolve].
@@ -88,6 +90,7 @@ type Plan struct {
 	root    string
 	files   []*fileEdit
 	moves   []types.Move
+	dirs    []removedDir
 	kept    []types.Refusal
 	refused []types.Refusal
 }
@@ -191,6 +194,7 @@ func Resolve(root string, req Request, opts ...Option) *Plan {
 			p.refuse(types.Refusal{Path: f.path, Reason: "created as a file and as the parent of another creation"})
 		}
 	}
+	p.resolveDirs(req.RemovesDirs)
 	return p
 }
 
@@ -471,8 +475,9 @@ func (p *Plan) Spans() []types.EditSpan {
 }
 
 // Digest is `sha256:` over each file's path, digest before and
-// digest after, sorted by path. Two plans with one digest write
-// the same bytes over the same bytes. Empty for a refused plan.
+// digest after, sorted by path, and each removed directory's
+// entries. Two plans with one digest write the same bytes over the
+// same bytes. Empty for a refused plan.
 func (p *Plan) Digest() string {
 	if len(p.refused) > 0 {
 		return ""
@@ -484,6 +489,9 @@ func (p *Plan) Digest() string {
 	}
 	for _, m := range p.moves {
 		fmt.Fprintf(h, "move\x00%s\x00%s\n", m.From, m.To)
+	}
+	for _, d := range p.dirs {
+		fmt.Fprintf(h, "rmdir\x00%s\x00%s\n", d.path, strings.Join(d.entries, "\x00"))
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 }
@@ -512,16 +520,6 @@ func (p *Plan) Kept() []types.Refusal {
 	return slices.Clone(p.kept)
 }
 
-// Pruned are the workspace-relative directories the plan empties,
-// innermost first, which [Plan.Apply] removes. Empty for a refused
-// plan.
-func (p *Plan) Pruned() []string {
-	if len(p.refused) > 0 {
-		return nil
-	}
-	return p.prunes()
-}
-
 // Apply stages every file before publishing them individually. On failure
 // it attempts to restore preceding writes. Readers may see intermediate states.
 func (p *Plan) Apply() error {
@@ -529,7 +527,7 @@ func (p *Plan) Apply() error {
 		return ErrRefused
 	}
 	var made []string
-	if len(p.files) == 0 {
+	if len(p.files) == 0 && len(p.dirs) == 0 {
 		return nil
 	}
 	root, err := os.OpenRoot(p.root)
@@ -578,6 +576,9 @@ func (p *Plan) Apply() error {
 			}
 		}
 	}
+	if err := p.checkDirsUnchanged(root); err != nil {
+		return errors.Join(ErrRefused, err, discard())
+	}
 	for i, f := range p.files {
 		err := checkUnchanged(root, f)
 		if err == nil {
@@ -603,10 +604,8 @@ func (p *Plan) Apply() error {
 		}
 	}
 	made = nil
-	for _, dir := range p.prunes() {
-		if err := root.Remove(dir); err != nil {
-			return errors.Join(fmt.Errorf("edit: every file written, prune %s: %w", dir, err), discard())
-		}
+	if err := p.removeDirsPlanned(root); err != nil {
+		return errors.Join(err, discard())
 	}
 	return discard()
 }

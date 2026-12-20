@@ -253,7 +253,8 @@ var ruleDocBacktickSubstitution = types.RuleDoc{
 	Why: "Inside double quotes a backtick starts a command substitution, so a pattern or a message carrying a literal backtick runs code: the backtick pairs with the next one anywhere on the line, and everything between them becomes one command. " +
 		"A `grep` whose pattern and a later stage's pattern each hold a triple backtick pair them into ONE substitution that swallows the file operand and the rest of the pipeline. What is left is a `grep` with no file, reading a stdin that never closes. " +
 		"A literal backtick belongs in single quotes, where it is text. A substitution is written `$(...)`, which nests and cannot pair with a stray backtick. " +
-		"Backticks inside single quotes and inside a quoted heredoc (`<<'EOF'`) are text and never fire; neither does a line that does not parse.",
+		"A line that does not parse fires too when it parses once its backticks are removed, because the backtick is the cause. " +
+		"Backticks inside single quotes and inside a quoted heredoc (`<<'EOF'`) are text and never fire.",
 }
 
 var ruleDocBusyWait = types.RuleDoc{
@@ -336,7 +337,7 @@ var ruleDocGrepReader = types.RuleDoc{
 
 var ruleDocJobRecordRead = types.RuleDoc{
 	Name:    string(denyRuleJobRecordRead),
-	Catches: "a text tool or the host's read tool over a job record that was never forked",
+	Catches: "a text tool or the host's read tool over a job record",
 	Why: "cat, jq, head, tail, grep, sed, awk, less and the like print a record as escaped JSON, the instructions on one line and every write path in full. " +
 		"The refusal names `magus describe job --stdin < <path>`, which prints the record the way a live job reads and lists what a fork would refuse it for, without forking it. " +
 		"A record is known by its content: a .json or .jsonl file whose first value carries an id and an api_version in the safetyscissors.job group. Only the first 64 KiB are read. " +
@@ -405,7 +406,7 @@ var ruleDocArchitectureBeforeSkill = types.RuleDoc{
 	Why: "A structure question is answered from the workspace's own edges: what imports what, where a cycle closes, which layer a package sits in, how far a change reaches. An agent reading files one at a time answers it from the files it happened to open, and proposes a boundary nobody needed. The magus-architecture-review skill is how the graph gets asked. " +
 		"Two acts arm it. A message the person submits with structure vocabulary (architecture, boundaries, layering, coupling, imports, a new package, where something belongs, blast radius) marks the session, and the agent's next write waits on the load. A write that creates a new directory waits on it too, since that write draws a boundary whatever was asked. " +
 		"A shell line that searches, reads or lists the workspace's source is advised once and never refused: reading a design page or a plan is how the answer gets learned. " +
-		"A load counts for the agent that made it: a subagent in that session loads the skill itself, and a parent's load does not brief its child. Load Skill(magus-architecture-review), or its -full twin, once and the agent's later calls pass. " +
+		"A load counts for the agent that made it: a subagent in that session loads the skill itself, and a parent's load does not brief its child. Load Skill(magus-architecture-review) once and the agent's later calls pass. " +
 		"It stands down on a host whose wiring does not report skill loads, where nothing could ever clear it; the new-directory advisory still speaks there. " +
 		"Every agent is asked alike, a shipped read-only type included: its render denies the host's write tools and keeps the Skill tool.",
 }

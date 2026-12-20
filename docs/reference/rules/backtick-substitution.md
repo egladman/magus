@@ -14,7 +14,7 @@ A backtick command substitution, which inside double quotes runs a command.
 
 ## Why
 
-Inside double quotes a backtick starts a command substitution, so a pattern or a message carrying a literal backtick runs code: the backtick pairs with the next one anywhere on the line, and everything between them becomes one command. A `grep` whose pattern and a later stage's pattern each hold a triple backtick pair them into ONE substitution that swallows the file operand and the rest of the pipeline. What is left is a `grep` with no file, reading a stdin that never closes. A literal backtick belongs in single quotes, where it is text. A substitution is written `$(...)`, which nests and cannot pair with a stray backtick. Backticks inside single quotes and inside a quoted heredoc (`<<'EOF'`) are text and never fire; neither does a line that does not parse.
+Inside double quotes a backtick starts a command substitution, so a pattern or a message carrying a literal backtick runs code: the backtick pairs with the next one anywhere on the line, and everything between them becomes one command. A `grep` whose pattern and a later stage's pattern each hold a triple backtick pair them into ONE substitution that swallows the file operand and the rest of the pipeline. What is left is a `grep` with no file, reading a stdin that never closes. A literal backtick belongs in single quotes, where it is text. A substitution is written `$(...)`, which nests and cannot pair with a stray backtick. A line that does not parse fires too when it parses once its backticks are removed, because the backtick is the cause. Backticks inside single quotes and inside a quoted heredoc (`<<'EOF'`) are text and never fire.
 
 ## Default and override
 

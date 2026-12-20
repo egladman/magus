@@ -62,7 +62,7 @@ var Splice = Module{
 		},
 		{
 			Name:    "remove",
-			Doc:     "A change removing the file at path. A path already absent is a change the tree holds. opts is a RemoveOptions: recursive takes a directory, which plan refuses without it.",
+			Doc:     "A change removing the file or directory at path. A directory goes only when the same plan removes or moves away every entry under it and removes each nested directory by name; otherwise plan refuses it with EditDirNotEmpty. An absent path is refused with EditPathMissing. opts is a RemoveOptions: allow_missing accepts an absent path as a change the tree holds; recursive is not built and plan refuses it.",
 			Args:    []Arg{{Name: "path"}, {Name: "opts", Optional: true, Object: "RemoveOptions"}},
 			Returns: []Ret{{Object: "Change"}},
 			Impl:    SpliceRemove,
@@ -193,7 +193,7 @@ func replacement(old, repl string, opts types.ReplaceOptions) types.SpliceChange
 
 // SpliceRemove is splice\remove.
 func SpliceRemove(_ context.Context, path string, opts types.RemoveOptions) (types.SpliceChange, error) {
-	return types.SpliceChange{Kind: types.ChangeRemove, Path: path, Recursive: opts.Recursive}, nil
+	return types.SpliceChange{Kind: types.ChangeRemove, Path: path, Recursive: opts.Recursive, AllowMissing: opts.AllowMissing}, nil
 }
 
 // SpliceMove is splice\move.
@@ -249,7 +249,7 @@ func planEdits(ctx context.Context, changes []types.SpliceChange, opts func(stri
 	if len(changes) > 0 && len(readable) == 0 {
 		x.Refused = nil
 	}
-	req := edit.Request{Sites: x.Sites, Creates: x.Creates, Removes: x.Removes, Moves: x.Moves, Kept: x.Kept}
+	req := edit.Request{Sites: x.Sites, Creates: x.Creates, Removes: x.Removes, RemovesDirs: x.RemovesDirs, Moves: x.Moves, Kept: x.Kept}
 	p := edit.Resolve(root, req, opts(root, x.Moves)...)
 	return editRun{root: root, expansion: x, plan: p, refused: slices.Concat(denied, x.Refused, p.Refused())}
 }
@@ -398,9 +398,9 @@ func resolveFileChanges(ctx context.Context, changes []types.SpliceChange) types
 			out.Removes = append(out.Removes, f.Path)
 		}
 	}
-	out.Pruned = run.plan.Pruned()
+	out.RemovesDirs = run.plan.RemovesDirs()
 	out.Kept = run.plan.Kept()
-	out.NothingToDo = len(out.Files) == 0
+	out.NothingToDo = len(out.Files) == 0 && len(out.RemovesDirs) == 0
 	return out
 }
 
@@ -423,7 +423,7 @@ func applyPlan(ctx context.Context, plan types.Plan) types.Result[types.Applied]
 		return types.Fail[types.Applied](editRefused(run.refused))
 	}
 	applied := types.Applied{Written: []types.EditedFile{}, Already: len(run.expansion.Already)}
-	if files := run.plan.Files(); len(files) == 0 {
+	if len(run.plan.Files()) == 0 && len(run.plan.RemovesDirs()) == 0 {
 		// The tree holds every change, so a plan made before it did
 		// is done rather than stale.
 		applied.NothingToDo = true
@@ -456,15 +456,29 @@ func brokenLoads(run editRun, written map[string][]byte) []types.Refusal {
 	return edit.LoadRefusals(run.root, run.plan.Moves(), removes, written)
 }
 
+// editRefused joins refused into one diagnostic. Its code is the code
+// every refusal shares, so a caller catches it by name, and
+// EditPlanRefused when they share none.
 func editRefused(refused []types.Refusal) types.Diagnostic {
 	lines := make([]string, len(refused))
+	shared := ""
 	for i, r := range refused {
 		lines[i] = edit.FormatRefusal(r)
+		switch {
+		case i == 0:
+			shared = r.Code
+		case r.Code != shared:
+			shared = ""
+		}
+	}
+	code := types.EditPlanRefused
+	if shared != "" {
+		code = types.DiagnosticCode(shared)
 	}
 	return types.Diagnostic{
-		Code:    string(types.EditPlanRefused),
+		Code:    string(code),
 		Message: strings.Join(lines, "\n"),
-		URL:     types.CodeURL(types.EditPlanRefused),
+		URL:     types.CodeURL(code),
 		Hint:    "fix each refusal, then plan again: nothing was written",
 	}
 }

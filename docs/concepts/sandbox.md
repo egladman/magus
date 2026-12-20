@@ -325,8 +325,10 @@ Being explicit about the boundary is part of the threat model:
   this is the ordinary case on Windows, not an edge one.
 - **magus's own process is never kernel-confined.** In-process Buzz is held by the
   binding checks alone, and a Buzz path to the filesystem, a socket or native code
-  that no binding checks is outside the sandbox: an FFI `zdef` declaration calls
-  native code directly, and `os.Socket` opens a connection no check sees.
+  that no binding checks is outside the sandbox: `os.Socket` opens a connection no
+  check sees. FFI `zdef` calls native code directly, so it is off unless magus.yaml
+  declares `buzz_ffi: true`. Declared, it reaches magusfiles and `magus buzz` scripts,
+  never spells.
 - **A child writing a control file is not stopped.** The kernel layer cannot deny a
   path inside a grant; only the binding checks refuse [control files](#control-files).
 - **Pathname unix sockets are reachable.** Connecting to a socket file is not a

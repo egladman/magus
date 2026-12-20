@@ -370,6 +370,61 @@ func TestComposedTargetRunsUnderItsOwnDeclaration(t *testing.T) {
 	assert.Error(t, sandbox.PolicyFromContext(parent).CheckRead(t.Context(), probe), "the child's step leaked into its caller's ctx")
 }
 
+type ffiWorkspace struct {
+	types.WorkspaceRepository
+	root string
+	ffi  bool
+}
+
+func (w ffiWorkspace) Root() string { return w.root }
+
+func (w ffiWorkspace) All() []*types.Project { return []*types.Project{{Dir: w.root}} }
+
+func (w ffiWorkspace) BuzzFFI() bool { return w.ffi }
+
+type FFIDeclaredSuite struct {
+	suite.Suite
+	root string
+}
+
+func TestFFIDeclaredSuite(t *testing.T) { suite.Run(t, new(FFIDeclaredSuite)) }
+
+func (s *FFIDeclaredSuite) SetupTest() {
+	prev := buzzHostBindingsFn
+	buzzHostBindingsFn = func(_ context.Context, sess *buzz.Session, _ map[string]vm.Callable, _ map[string]vm.Value, _ bool) error {
+		sess.SetNativeModule("magus", vm.NewMap())
+		return spell.DeclareMagusTypes(sess, func(string) bool { return false })
+	}
+	s.T().Cleanup(func() { buzzHostBindingsFn = prev })
+	w := testkit.NewWorkspace(s.T())
+	s.root = w.Root()
+	w.Magusfile("import \"magus\";\nexport fun probe(ctx: magus\\Context, args: [str]) > void {\n" +
+		"    final lib = zdef(\"libm\", \"double sqrt(double x);\");\n}\n")
+}
+
+// runProbe loads the magusfile in a workspace that declares buzz_ffi as ffi says,
+// then runs its zdef-calling target.
+func (s *FFIDeclaredSuite) runProbe(ffi bool) error {
+	ctx := types.WithWorkspace(s.T().Context(), ffiWorkspace{root: s.root, ffi: ffi})
+	src, err := Find(s.root)
+	s.Require().NoError(err)
+	load, err := execBuzzSource(ctx, src, false)
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = load.Session.Close() })
+	_, err = load.Targets["probe"](ctx, nil)
+	return err
+}
+
+func (s *FFIDeclaredSuite) TestUndeclaredRefusesZdefNamingTheKey() {
+	err := s.runProbe(false)
+	s.Require().ErrorIs(err, buzz.FFIDisabled)
+	s.ErrorContains(err, "buzz_ffi")
+}
+
+func (s *FFIDeclaredSuite) TestDeclaredGetsPastTheRefusal() {
+	s.NotErrorIs(s.runProbe(true), buzz.FFIDisabled)
+}
+
 // storedChunks lists every file under dir, which holds nothing but the stores, less
 // the magusfile facts kept beside the chunks.
 // A store's own dot files are not chunks.

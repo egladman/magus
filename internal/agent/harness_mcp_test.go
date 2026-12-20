@@ -54,7 +54,7 @@ func TestHarnessMCPPlanRendersTheStdioCommandTheSpellNames(t *testing.T) {
   "api_version": "magus.harness/v1alpha1",
   "id": "stdio-host",
   "display": {"name": "Stdio Host"},
-  "skills": {"paths": [".agents/skills"], "form": "short"},
+  "skills": {"paths": [".agents/skills"]},
   "mcp": {
     "transport": "stdio",
     "command": ["./magus", "mcp"],

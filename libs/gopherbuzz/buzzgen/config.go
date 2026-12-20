@@ -283,33 +283,11 @@ func (c Config) Ref(pkg, name string) TypeRef {
 	return TypeRef{Package: pkg, Name: name, Settings: c.packageSettings(pkg).over(c.Packages[pkg].Types[name].Config)}
 }
 
-// packageSettings layers the top level under the package's config. The top
-// level's module is the root a package's namespace derives from, never a
-// default, so it is dropped.
+// packageSettings layers the top level under the package's config.
 func (c Config) packageSettings(path string) Settings {
 	top := c.Settings
 	top.Module = nil
-	out := top.over(c.Packages[path].Config)
-	if out.Module == nil {
-		if derived, ok := c.DerivedModule(path); ok {
-			out.Module = &derived
-		}
-	}
-	return out
-}
-
-// DerivedModule is the module of a package whose config sets none: the
-// top-level module, a slash and the package's last path element. Only a
-// package whose parent package the config lists derives one.
-func (c Config) DerivedModule(path string) (string, bool) {
-	if c.Settings.Module == nil || *c.Settings.Module == "" {
-		return "", false
-	}
-	parent, name, ok := cutLast(path, "/")
-	if _, listed := c.Packages[parent]; !ok || !listed {
-		return "", false
-	}
-	return *c.Settings.Module + "/" + name, true
+	return top.over(c.Packages[path].Config)
 }
 
 func cutLast(s, sep string) (before, after string, found bool) {

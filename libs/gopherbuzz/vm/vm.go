@@ -16,6 +16,12 @@ import (
 // exhausting host memory. 1000 frames is generous for any real Buzz program.
 const maxFrames = 1000
 
+// ErrStackOverflow is the error a call raises past maxFrames frames. Frames
+// count across every VM nested on one Go stack. A script catch binds its
+// message as a str, whether the recursion was direct or ran through a host
+// callable. Uncaught, it reaches the host, which tests it with errors.Is.
+var ErrStackOverflow = fmt.Errorf("buzz: call stack overflow (limit %d)", maxFrames)
+
 // yieldSignal is returned by OpYield to suspend the fiber's exec() call.
 // resume() in stdlib.go catches this and saves the fiber's VM state implicitly
 // (the VM IS the state — its frames+stack are left intact).
@@ -112,6 +118,9 @@ type VM struct {
 	collect     *collectState
 	stack       []Value
 	frames      []frame // value slice: no pointer per frame
+	// depth is the call depth the VM starts at. SetContext takes it from the VM
+	// on the context, so recursion through any nested VM counts against maxFrames.
+	depth       int
 	catchStack  []catchEntry
 	cancelN     int            // per-VM back-edge counter; avoids false sharing of a global
 	ncache      []envNameEntry // inline name cache; indexed by chunk const-pool index
@@ -1019,8 +1028,8 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 						// top-level frame has f.fun == nil, and the top-level compiler never records
 						// an upvalue (resolveUpvalue bails when parent == nil), so this is
 						// unreachable. Leaving the slot as the zero Value would put a NON-CELL in
-						// Upvals, which OpGetUpvalue derefs unconditionally: a wild read under
-						// buzz_unsafe. Fail loudly instead of corrupting.
+						// Upvals, which OpGetUpvalue derefs unconditionally: a wild read.
+						// Fail loudly instead of corrupting.
 						return Null, fmt.Errorf("buzz: internal error: transitive upvalue %d captured from a frame with no closure", i)
 					} else {
 						upvals[i] = f.fun.Upvals[info.Index]
@@ -1081,8 +1090,13 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 				if fn.Chunk == nil {
 					return Null, errorNoChunk()
 				}
-				if len(vm.frames) >= maxFrames {
-					return Null, errorStackOverflow()
+				if vm.depth+len(vm.frames) >= maxFrames {
+					if vm.raiseStackOverflow(ErrStackOverflow) {
+						f = &vm.frames[len(vm.frames)-1] // refresh f/code: frames unwound
+						code = f.chunk.Code
+						continue
+					}
+					return Null, ErrStackOverflow
 				}
 				if err := vm.checkCancel(); err != nil {
 					return Null, err
@@ -1155,6 +1169,11 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 						// at recvIdx+1…stackLen. The receiver slot (recvIdx) becomes the
 						// return slot, exactly like OpCall's callee slot.
 						if err := vm.enterFun(m, recvIdx+1, recvIdx, receiver); err != nil {
+							if vm.raiseStackOverflow(err) {
+								f = &vm.frames[len(vm.frames)-1] // refresh f/code: frames unwound
+								code = f.chunk.Code
+								continue
+							}
 							return Null, err
 						}
 						f = &vm.frames[len(vm.frames)-1] // refresh f/code: frame pushed
@@ -1176,6 +1195,11 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 			if receiver.tag() == tagObjectDef {
 				if s, ok := vm.asObjectDef(receiver).staticMethod(name); ok {
 					if err := vm.enterFun(s, recvIdx+1, recvIdx, Null); err != nil {
+						if vm.raiseStackOverflow(err) {
+							f = &vm.frames[len(vm.frames)-1] // refresh f/code: frames unwound
+							code = f.chunk.Code
+							continue
+						}
 						return Null, err
 					}
 					f = &vm.frames[len(vm.frames)-1]
@@ -1287,6 +1311,11 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 			case callee.tag() == tagFun:
 				fn := vm.asFun(callee)
 				if err := vm.enterFun(fn, recvIdx+1, recvIdx, fn.This); err != nil {
+					if vm.raiseStackOverflow(err) {
+						f = &vm.frames[len(vm.frames)-1] // refresh f/code: frames unwound
+						code = f.chunk.Code
+						continue
+					}
 					return Null, err
 				}
 				f = &vm.frames[len(vm.frames)-1] // refresh f/code: frame pushed
@@ -2071,9 +2100,6 @@ func errorCannotBitwise(op OpCode, v Value) error {
 func errorNoChunk() error { return fmt.Errorf("buzz: function has no compiled chunk") }
 
 //go:noinline
-func errorStackOverflow() error { return fmt.Errorf("buzz: call stack overflow (limit %d)", maxFrames) }
-
-//go:noinline
 func errorNotCallable(v Value) error { return fmt.Errorf("buzz: %s is not callable", v.buzzKind()) }
 
 // errorUnknownMethod reports a call to a member the receiver does not have, at the
@@ -2341,8 +2367,8 @@ func (vm *VM) enterFun(fn *funObj, base, retSP int, this Value) error {
 	if fn.Chunk == nil {
 		return fmt.Errorf("buzz: function has no compiled chunk")
 	}
-	if len(vm.frames) >= maxFrames {
-		return fmt.Errorf("buzz: call stack overflow (limit %d)", maxFrames)
+	if vm.depth+len(vm.frames) >= maxFrames {
+		return ErrStackOverflow
 	}
 	if err := vm.checkCancel(); err != nil {
 		return err
@@ -2412,8 +2438,8 @@ func (vm *VM) pushFrame(fn *funObj, args []Value) error {
 	if fn.Chunk == nil {
 		return fmt.Errorf("buzz: function has no compiled chunk")
 	}
-	if len(vm.frames) >= maxFrames {
-		return fmt.Errorf("buzz: call stack overflow (limit %d)", maxFrames)
+	if vm.depth+len(vm.frames) >= maxFrames {
+		return ErrStackOverflow
 	}
 	base := len(vm.stack)
 	// Push args into slot positions 0..argCount-1
@@ -2594,6 +2620,10 @@ func (vm *VM) raiseHostError(err error) bool {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}
+	// An overflow in a nested VM raises as the direct path raises it.
+	if errors.Is(err, ErrStackOverflow) {
+		return vm.raiseStackOverflow(err)
+	}
 	// A genuine host error, whether or not a handler catches it below.
 	if vm.faultHook != nil {
 		vm.faultHook(FaultHostError)
@@ -2604,6 +2634,21 @@ func (vm *VM) raiseHostError(err error) bool {
 	caught := vm.caughtValue(vm.unwindToCatch().env, err)
 	vm.adopt(caught)
 	vm.push(caught)
+	return true
+}
+
+// raiseStackOverflow throws ErrStackOverflow into Buzz with its own message,
+// however a nested VM or host callable wrapped err. It reports false, touching
+// nothing, for any other error or with no handler. Callers must refresh their
+// cached frame/code pointers on true.
+//
+//go:noinline
+func (vm *VM) raiseStackOverflow(err error) bool {
+	if !errors.Is(err, ErrStackOverflow) || len(vm.catchStack) == 0 {
+		return false
+	}
+	vm.unwindToCatch()
+	vm.push(StringValue(ErrStackOverflow.Error()))
 	return true
 }
 
@@ -2868,8 +2913,14 @@ func (vm *VM) buzzCast(v Value, typeName string) (Value, error) {
 // --- Exported debug and control methods ---
 
 // SetContext replaces the VM's context, as a fiber resume does. FromContext
-// keeps finding the VM on the new one.
+// keeps finding the VM on the new one. The call depth starts where the VM on
+// ctx stands, or at zero when ctx carries none. A VM run from a host callable,
+// and a resumed fiber, run on that VM's Go stack and share its maxFrames.
 func (vm *VM) SetContext(ctx context.Context) {
+	vm.depth = 0
+	if parent := FromContext(ctx); parent != nil && parent != vm {
+		vm.depth = parent.depth + len(parent.frames)
+	}
 	vm.ctx = context.WithValue(ctx, vmCtxKey{}, vm)
 }
 

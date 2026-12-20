@@ -44,6 +44,15 @@ func writeProjectFixture(t *testing.T) string {
 	return root
 }
 
+func TestCheckFileNamesTheReasonOfAnUnterminatedInterpolation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "brace.buzz")
+	require.NoError(t, os.WriteFile(path, []byte("import \"std\";\nfun main(args: [str]) > void !> any {\n    std\\print(\"a { b\");\n}\n"), 0o600))
+	diags, err := checkRunner().CheckFile(t.Context(), path, false)
+	require.NoError(t, err)
+	require.Len(t, diags, 1)
+	assert.Contains(t, diags[0].Msg, "unterminated interpolation")
+}
+
 func TestCheckFileResolvesProjectRelativeImportFromRoot(t *testing.T) {
 	root := writeProjectFixture(t)
 	t.Chdir(root)

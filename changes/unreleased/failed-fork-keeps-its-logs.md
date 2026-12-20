@@ -1,0 +1,1 @@
+**A failed fork keeps its logs.** When a fork's bootstrap fails and magus removes the checkout it made, the run outputs that checkout stored are first copied into the forker's store, and the bootstrap's stderr is stored as one more output. The error names that ref, so `magus query output <ref>` still answers.

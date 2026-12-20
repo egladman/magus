@@ -52,12 +52,15 @@ type EditPosition struct {
 }
 
 // Refusal is one reason a change was not applied. Line is 0 for a reason that belongs
-// to the whole file; Rule names the guard rule behind a lease refusal.
+// to the whole file; Rule names the guard rule behind a lease refusal. Code is the
+// diagnostic code a caller catches the refusal by, such as EditDirNotEmpty, and
+// empty for a refusal with no code of its own.
 type Refusal struct {
 	Path   string `json:"path,omitempty"   yaml:"path,omitempty"`
 	Line   int    `json:"line,omitempty"   yaml:"line,omitempty"`
 	Column int    `json:"column,omitempty" yaml:"column,omitempty"`
 	Rule   string `json:"rule,omitempty"   yaml:"rule,omitempty"`
+	Code   string `json:"code,omitempty"   yaml:"code,omitempty"`
 	Reason string `json:"reason"           yaml:"reason"`
 }
 
@@ -160,8 +163,10 @@ type SpliceChange struct {
 	// Ops are a JSON patch's operations, applied in order.
 	Ops  []ValueOp `json:"ops,omitempty"  yaml:"ops,omitempty"`
 	Mode FileMode  `json:"mode,omitempty" yaml:"mode,omitempty"`
-	// Recursive lets a removal take a directory.
+	// Recursive asks a removal to take a directory and everything under it.
 	Recursive bool `json:"recursive,omitempty" yaml:"recursive,omitempty"`
+	// AllowMissing lets the removal of an absent path stand as already held.
+	AllowMissing bool `json:"allow_missing,omitempty" yaml:"allow_missing,omitempty"`
 }
 
 // CreateOptions are the options of splice\create and splice\createFrom.
@@ -171,8 +176,13 @@ type CreateOptions struct {
 
 // RemoveOptions are the options of splice\remove.
 type RemoveOptions struct {
-	// Recursive removes a directory's files; without it a directory is refused.
+	// Recursive removes a directory and everything under it. It is not
+	// built, so a plan refuses it. Without it a directory goes only when
+	// the same plan removes or moves away every entry under it.
 	Recursive bool `json:"recursive,omitempty" yaml:"recursive,omitempty"`
+	// AllowMissing accepts a path already absent, which the plan reports
+	// in already. Without it an absent path is refused with EditPathMissing.
+	AllowMissing bool `json:"allow_missing,omitempty" yaml:"allow_missing,omitempty"`
 }
 
 // ReplaceOptions are the options of splice\replace and splice\replaceAcross.
@@ -214,8 +224,9 @@ type Plan struct {
 	MakesDirs []string       `json:"makes_dirs,omitempty" yaml:"makes_dirs,omitempty"`
 	Moves     []Move         `json:"moves,omitempty"      yaml:"moves,omitempty"`
 	Removes   []string       `json:"removes,omitempty"    yaml:"removes,omitempty"`
-	// Pruned are the directories the plan empties; apply removes them.
-	Pruned []string `json:"pruned,omitempty" yaml:"pruned,omitempty"`
+	// RemovesDirs are the directories the plan removes, deepest first.
+	// The same plan empties each one.
+	RemovesDirs []string `json:"removes_dirs,omitempty" yaml:"removes_dirs,omitempty"`
 	// Kept are the files a recursive removal leaves, each with why.
 	Kept        []Refusal      `json:"kept,omitempty"       yaml:"kept,omitempty"`
 	Already     []SpliceChange `json:"already,omitempty"    yaml:"already,omitempty"`

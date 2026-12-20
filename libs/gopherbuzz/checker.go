@@ -66,17 +66,38 @@ func sizedName(k ast.SizedKind) string { return types.SizedByKind(uint8(k)).Type
 func dynamicType(t types.Type) bool { return t == types.Any || t == types.Unknown }
 
 // untypedIntConst reports whether n is built from integer literals alone, the
-// only expression a sized operand on the other side retypes.
-func untypedIntConst(n ast.Node) bool {
+// only expression a sized operand on the other side retypes. Each node is
+// answered once; ancestors read the memo.
+func (c *checker) untypedIntConst(n ast.Node) bool {
 	switch v := n.(type) {
 	case *ast.IntLit:
 		return true
 	case *ast.UnaryExpr:
-		return (v.Op == "-" || v.Op == "~") && untypedIntConst(v.Operand)
+		if v.Op != "-" && v.Op != "~" {
+			return false
+		}
 	case *ast.BinaryExpr:
-		return sizedOperators[v.Op] && untypedIntConst(v.Left) && untypedIntConst(v.Right)
+		if !sizedOperators[v.Op] {
+			return false
+		}
+	default:
+		return false
 	}
-	return false
+	if got, ok := c.intConsts[n]; ok {
+		return got
+	}
+	var got bool
+	switch v := n.(type) {
+	case *ast.UnaryExpr:
+		got = c.untypedIntConst(v.Operand)
+	case *ast.BinaryExpr:
+		got = c.untypedIntConst(v.Left) && c.untypedIntConst(v.Right)
+	}
+	if c.intConsts == nil {
+		c.intConsts = map[ast.Node]bool{}
+	}
+	c.intConsts[n] = got
+	return got
 }
 
 // convertHint is the fix line for assigning got where want is wanted when one
@@ -369,7 +390,7 @@ func (c *checker) inferConversion(v *ast.CallExpr, target types.Type) types.Type
 	// Only a constant takes T, so it must fit T. Any other argument is typed on
 	// its own: T is what the conversion yields, not what it reads.
 	var src types.Type
-	if untypedIntConst(v.Args[0]) {
+	if c.untypedIntConst(v.Args[0]) {
 		src = c.inferExpected(v.Args[0], target)
 	} else {
 		src = c.infer(v.Args[0])
@@ -519,6 +540,11 @@ type checker struct {
 	// sizedConsts holds each sized constant expression's value, or nil once one
 	// has overflowed and been reported.
 	sizedConsts map[ast.Node]*big.Int
+	// intConsts memoizes untypedIntConst per node, so a left-deep chain answers
+	// each level from its left child's entry instead of walking the spine.
+	intConsts map[ast.Node]bool
+	// inferCalls counts infer entries; the linearity tests bound it by node count.
+	inferCalls int
 	// moduleFuncs maps each imported module's bound name to its exported function
 	// declarations. collectTopLevel uses this to build a typed namespace ObjectType
 	// for the import so qualified access (e.g. state\wm()) resolves precisely.
@@ -739,6 +765,11 @@ func checkWithPrelude(prog *ast.Program, extraGlobals []string, prelude *checkPr
 		valueImports:     valueImports,
 		base:             prelude,
 	}
+	return c.checkProgram(prog, extraGlobals, typeExports)
+}
+
+// checkProgram runs the checks over prog on a checker built by checkWithPrelude.
+func (c *checker) checkProgram(prog *ast.Program, extraGlobals []string, typeExports []map[string]types.Type) (errs []typeError, warnings []typeError) {
 	// Sized for the globals and top-level declarations defined here up front.
 	c.scopes = append(c.scopes, make(map[string]scopeEntry, len(extraGlobals)+len(prog.Stmts)))
 	for _, exports := range typeExports {
@@ -2233,6 +2264,7 @@ func anonFieldCompat(got, want types.Type) bool {
 }
 
 func (c *checker) infer(n ast.Node) types.Type {
+	c.inferCalls++
 	if n == nil {
 		return types.Any
 	}
@@ -2542,7 +2574,7 @@ func (c *checker) inferBinary(v *ast.BinaryExpr) types.Type {
 		// is what made the reversed comparison `.fr == Locale.fr` fail.
 		right = c.infer(v.Right)
 		left = c.inferExpected(v.Left, right)
-	} else if untypedIntConst(v.Left) && !untypedIntConst(v.Right) && v.Op != "<<" && v.Op != ">>" {
+	} else if c.untypedIntConst(v.Left) && !c.untypedIntConst(v.Right) && v.Op != "<<" && v.Op != ">>" {
 		// A literal on the left takes a sized right operand's type. Inferring it
 		// first would report a literal of 2^47 or more as an int overflow.
 		right = c.infer(v.Right)
@@ -2554,11 +2586,6 @@ func (c *checker) inferBinary(v *ast.BinaryExpr) types.Type {
 	} else {
 		left = c.infer(v.Left)
 		right = c.inferExpected(v.Right, left)
-		if left == types.Unknown {
-			// The left side may itself have been the shorthand, with the right naming the
-			// enum; re-infer it now that there is something to resolve against.
-			left = c.inferExpected(v.Left, right)
-		}
 	}
 	if t, done := c.sizedBinary(v, left, right); done {
 		return t

@@ -1,4 +1,4 @@
-//go:build !buzz_safe && !buzz_unsafe
+//go:build !buzz_safe
 
 package vm
 
@@ -17,11 +17,12 @@ func HeapProfile() map[string]int {
 		return nil
 	}
 	out := make(map[string]int, 8)
-	for _, o := range *s {
-		if o == nil {
+	for i := range *s {
+		slot := (*s)[i].Load()
+		if slot == nil {
 			continue
 		}
-		out[kindName(o.heapKind())]++
+		out[kindName(slot.obj.heapKind())]++
 	}
 	return out
 }

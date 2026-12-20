@@ -64,7 +64,7 @@ int *firstcell = storage;
 `)
 
 	ctx := context.Background()
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded())
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithFFI())
 	defer sess.Close()
 	Register(sess)
 
@@ -115,7 +115,7 @@ pt locate(double x, double y) { pt p = { x * 2.0, y + 1.0 }; return p; }
 `)
 
 	ctx := context.Background()
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded())
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithFFI())
 	defer sess.Close()
 	Register(sess)
 
@@ -151,7 +151,7 @@ rect bounds(double offset) { rect r = { offset, offset + 1.0, 1920.0, 1080.0 }; 
 `)
 
 	ctx := context.Background()
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded())
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithFFI())
 	defer sess.Close()
 	Register(sess)
 
@@ -181,7 +181,7 @@ const char *greet(void) { return "hey"; }
 `)
 
 	ctx := context.Background()
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded())
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithFFI())
 	defer sess.Close()
 	Register(sess)
 
@@ -236,7 +236,7 @@ pt rec_at(double x) { pt p = { x, x * 2.0 }; return p; }
 `)
 
 	ctx := context.Background()
-	sess := buzz.NewSession(ctx, buzz.WithEmbedded())
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithFFI())
 	defer sess.Close()
 	Register(sess)
 
@@ -309,7 +309,7 @@ func buildCLib(t *testing.T) string {
 // runBuzz executes src in a fresh std-enabled session and returns __r as a string.
 func runBuzz(t *testing.T, src string) string {
 	t.Helper()
-	sess := buzz.NewSession(context.Background(), buzz.WithEmbedded())
+	sess := buzz.NewSession(context.Background(), buzz.WithEmbedded(), buzz.WithFFI())
 	defer func() { _ = sess.Close() }()
 	Register(sess)
 	require.NoErrorf(t, sess.Exec(context.Background(), src), "Exec\nsrc:\n%s", src)

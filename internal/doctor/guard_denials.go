@@ -44,8 +44,11 @@ func (r *runner) checkRecurringGuardDenials(ctx context.Context) check.Check {
 	}
 	details := make([]string, 0, len(recurring))
 	for _, c := range recurring {
-		details = append(details, fmt.Sprintf("%s on %s: %d denial(s) across %d session(s), followed %d/%d",
-			c.Rule, c.Tool, c.Denied, c.Sessions, c.FollowedSessions, c.Sessions))
+		detail := fmt.Sprintf("%s on %s: %d denial(s) across %d session(s)", c.Rule, c.Tool, c.Denied, c.Sessions)
+		if c.Rule == "raw-tool" {
+			detail += fmt.Sprintf(", later magus run request observed in %d/%d sessions", c.FollowedSessions, c.Sessions)
+		}
+		details = append(details, detail)
 	}
 	slices.Sort(details)
 	return check.Check{

@@ -3,6 +3,7 @@ config agents.profile
 config agents.prompt_cache_ttl
 config broker
 config budget_wait
+config buzz_ffi
 config cache.dir
 config cache.include.arch.enabled
 config cache.include.os.enabled
@@ -180,7 +181,6 @@ flag agent/no-dry-run
 flag agent/no-force
 flag agent/no-global
 flag agent/no-tar
-flag agent/skill-form
 flag agent/tar
 flag buzz/C
 flag buzz/autoload

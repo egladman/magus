@@ -1,4 +1,4 @@
-package textbuf
+package buf
 
 import (
 	"bytes"
@@ -8,8 +8,9 @@ import (
 	"strings"
 )
 
-// errRange reports an offset or point outside the text.
-var errRange = errors.New("position out of range")
+// ErrRange reports an offset, range or line position outside the text. Errors wrap it
+// with the position and the text's bounds.
+var ErrRange = errors.New("buf: position out of range")
 
 const (
 	chunkCap = 128
@@ -70,7 +71,7 @@ type point struct {
 }
 
 // rope is the text, a sum tree of chunks after Zed's crates/rope (GPL-3.0-or-later, see
-// NOTICE). Its exported methods read; buffer and snapshot promote them.
+// NOTICE). Its exported methods read; Text and snapshot promote them.
 type rope struct {
 	t tree[chunk, textSum]
 }
@@ -118,7 +119,7 @@ func (r *rope) String() string {
 // Slice returns a copy of bytes [start, end).
 func (r *rope) Slice(start, end int) ([]byte, error) {
 	if start < 0 || start > end || end > r.Len() {
-		return nil, fmt.Errorf("%w: [%d, %d) in [0, %d]", errRange, start, end, r.Len())
+		return nil, fmt.Errorf("%w: [%d, %d) in [0, %d]", ErrRange, start, end, r.Len())
 	}
 	return r.appendRange(make([]byte, 0, end-start), start, end), nil
 }
@@ -146,10 +147,36 @@ func (r *rope) locate(off int) (idx, start int) {
 	return p.index, p.start
 }
 
-// Point returns the line and column of byte offset off.
-func (r *rope) Point(off int) (point, error) {
+// LineCol returns the zero-based line and byte column of byte offset off, which must
+// lie in [0, Len].
+func (r *rope) LineCol(off int) (line, col int, err error) {
+	p, err := r.point(off)
+	return p.Line, p.Column, err
+}
+
+// LineStart returns the offset of the first byte of line, or Len past the last line.
+func (r *rope) LineStart(line int) int {
+	if line >= r.Lines() {
+		return r.Len()
+	}
+	off, err := r.offset(point{Line: line})
+	if err != nil {
+		return r.Len()
+	}
+	return off
+}
+
+// LineEnd returns the offset of line's newline, or Len on and past the last line.
+func (r *rope) LineEnd(line int) int {
+	if line+1 >= r.Lines() {
+		return r.Len()
+	}
+	return r.LineStart(line+1) - 1
+}
+
+func (r *rope) point(off int) (point, error) {
 	if off < 0 || off > r.Len() {
-		return point{}, fmt.Errorf("%w: offset %d in [0, %d]", errRange, off, r.Len())
+		return point{}, fmt.Errorf("%w: offset %d in [0, %d]", ErrRange, off, r.Len())
 	}
 	if r.t.root == nil {
 		return point{}, nil
@@ -182,14 +209,14 @@ func (r *rope) Point(off int) (point, error) {
 	return point{}, nil
 }
 
-// Offset returns the byte offset of p. The column may equal the line's length but not
+// offset returns the byte offset of p. The column may equal the line's length but not
 // pass it.
-func (r *rope) Offset(p point) (int, error) {
+func (r *rope) offset(p point) (int, error) {
 	reaches := func(end textSum) bool {
 		return end.rows > p.Line || end.rows == p.Line && end.col >= p.Column
 	}
 	if p.Line < 0 || p.Column < 0 || !reaches(r.t.sum) {
-		return 0, fmt.Errorf("%w: point %d:%d", errRange, p.Line, p.Column)
+		return 0, fmt.Errorf("%w: point %d:%d", ErrRange, p.Line, p.Column)
 	}
 	if r.t.root == nil {
 		return 0, nil
@@ -218,7 +245,7 @@ func (r *rope) Offset(p point) (int, error) {
 		}
 		acc = end
 	}
-	return 0, fmt.Errorf("%w: point %d:%d", errRange, p.Line, p.Column)
+	return 0, fmt.Errorf("%w: point %d:%d", ErrRange, p.Line, p.Column)
 }
 
 // offset returns the offset of p within the chunk, which starts at point acc, and false

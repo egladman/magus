@@ -7,10 +7,43 @@
 // runtime keeps the host binding - an extern emits no code, so it cannot shadow
 // one. Edit the std.Module declaration and rerun `go generate`, never this file.
 
+export enum<str> Change {
+    none = "",
+    added = "added",
+    removed = "removed",
+    moved = "moved",
+}
+
+export enum<str> Tag {
+    none = "",
+    cycle = "cycle",
+    repeat = "repeat",
+}
+
+export object Guides {
+    fork: str = "",
+    last: str = "",
+    @"continue": str = "",
+    space: str = "",
+}
+
 export object Span {
     text: str = "",
     style: str = "",
     key: str = "",
+}
+
+export object Branch {
+    depth: int = 0,
+    label: [Span] = [],
+    change: Change = Change.none,
+    tag: Tag = Tag.none,
+    note: str = "",
+}
+
+export object TreeDiff {
+    before: [Branch] = [],
+    after: [Branch] = [],
 }
 
 export object Line {
@@ -19,6 +52,16 @@ export object Line {
     spans: [Span] = [],
 }
 
+/// ASCIIGuides is the fallback glyph set for a terminal that is not UTF-8.
+export extern fun asciiGuides() > Guides;
+/// The value of ChangeAdded.
+export extern fun changeAdded() > str;
+/// The value of ChangeMoved.
+export extern fun changeMoved() > str;
+/// The value of ChangeNone.
+export extern fun changeNone() > str;
+/// The value of ChangeRemoved.
+export extern fun changeRemoved() > str;
 /// Clip shortens s to cols columns without an ellipsis, never cutting inside an escape sequence and closing any style the cut left open.
 export extern fun clip(s: str, cols: int) > str;
 /// ClipBytes shortens plain text to nBytes bytes, ellipsis included, never splitting a rune.
@@ -27,13 +70,25 @@ export extern fun clipBytes(s: str, nBytes: int) > str;
 export extern fun cols(s: str) > int;
 /// Columns starts the metadata of every row one column after the longest label, capped at [MaxLabel].
 export extern fun columns(rows: any, width: int, meta: str, selected: str) > any !> any;
+/// Diff builds both trees with [PathNodes] and marks what changed.
+export extern fun diff(before: any, after: any) > TreeDiff !> any;
 /// Fit shortens text to width columns, ending in "..." when it cut.
 export extern fun fit(text: str, width: int) > str;
 /// Hints joins hints into one row no wider than width columns.
 export extern fun hints(hints: any, width: int, style: str) > Line !> any;
 /// MaxLabel caps the column [Columns] aligns metadata to.
 export extern fun maxLabel() > int;
+/// PathNodes builds the branches of a tree of slash-separated paths, children sorted by name.
+export extern fun pathNodes(paths: [str]) > any;
 /// Separator joins metadata items and hints.
 export extern fun separator() > str;
-/// Tree returns the branch drawn before item i of n siblings: a tee for every item but the last, which closes the branch.
-export extern fun tree(i: int, n: int, ascii: bool) > str;
+/// The value of TagCycle.
+export extern fun tagCycle() > str;
+/// The value of TagNone.
+export extern fun tagNone() > str;
+/// The value of TagRepeat.
+export extern fun tagRepeat() > str;
+/// Tree draws branches, one line each, in the order given.
+export extern fun tree(branches: any, ascii: bool, guide: str) > any !> any;
+/// UnicodeGuides is the glyph set [Tree] draws on a UTF-8 terminal.
+export extern fun unicodeGuides() > Guides;

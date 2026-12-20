@@ -165,36 +165,41 @@ func drawRunningTree(w io.Writer, running []daemon.RunningTarget, now time.Time)
 	}
 	slices.Sort(wsKeys)
 
-	showWorkspace := len(wsKeys) > 1
-
-	if !showWorkspace {
-		drawProjectTree(w, indent, wsGroups[wsKeys[0]])
-		return
+	var branches []layout.Branch
+	if len(wsKeys) == 1 {
+		branches = projectBranches(wsGroups[wsKeys[0]], 1)
+	} else {
+		for _, ws := range wsKeys {
+			branches = append(branches, layout.Branch{Depth: 1, Label: []termkit.Span{{Text: ws}}})
+			branches = append(branches, projectBranches(wsGroups[ws], 2)...)
+		}
 	}
-
-	for i, ws := range wsKeys {
-		wsLast := i == len(wsKeys)-1
-		wsPrefix, childPrefix := branchPrefix(indent, wsLast)
-		fmt.Fprintf(w, "%s%s\n", wsPrefix, ws)
-		drawProjectTree(w, childPrefix, wsGroups[ws])
+	for _, line := range layout.Tree(branches, false, "") {
+		var b strings.Builder
+		b.WriteString(indent)
+		for _, sp := range line.SpansCopy() {
+			b.WriteString(termkit.Colorize(sp.Text, sp.Style))
+		}
+		fmt.Fprintln(w, b.String())
 	}
 }
 
-func drawProjectTree(w io.Writer, indent string, projects map[string][]leafEntry) {
+// projectBranches is one workspace's projects at depth, each with its running
+// targets and their current steps below.
+func projectBranches(projects map[string][]leafEntry, depth int) []layout.Branch {
 	projKeys := make([]string, 0, len(projects))
 	for k := range projects {
 		projKeys = append(projKeys, k)
 	}
 	slices.Sort(projKeys)
 
-	for i, p := range projKeys {
-		pLast := i == len(projKeys)-1
-		pPrefix, vIndent := branchPrefix(indent, pLast)
+	var branches []layout.Branch
+	for _, p := range projKeys {
 		label := p
 		if label == "" {
 			label = "(all)"
 		}
-		fmt.Fprintf(w, "%s%s\n", pPrefix, label)
+		branches = append(branches, layout.Branch{Depth: depth, Label: []termkit.Span{{Text: label}}})
 
 		leaves := projects[p]
 		// Stable order: oldest first, then target name.
@@ -204,27 +209,20 @@ func drawProjectTree(w io.Writer, indent string, projects map[string][]leafEntry
 			}
 			return cmp.Compare(a.target, b.target)
 		})
-		for j, lf := range leaves {
-			vLast := j == len(leaves)-1
-			vPrefix, actIndent := branchPrefix(vIndent, vLast)
-			line := truncate(lf.target, runningLineWidth)
+		for _, lf := range leaves {
+			label := []termkit.Span{{Text: truncate(lf.target, runningLineWidth)}}
 			if d := sessions.FormatDur(lf.duration); d != "" {
-				line += " " + termkit.Colorize(fmt.Sprintf("(%s)", d), sgrPoolIdle)
+				label = append(label, termkit.Span{Text: " "}, termkit.Span{Text: fmt.Sprintf("(%s)", d), Style: sgrPoolIdle})
 			}
-			fmt.Fprintf(w, "%s%s\n", vPrefix, line)
+			branches = append(branches, layout.Branch{Depth: depth + 1, Label: label})
 			if lf.step != "" {
-				actPrefix, _ := branchPrefix(actIndent, true)
-				fmt.Fprintf(w, "%s%s\n", actPrefix, termkit.Colorize(truncate(lf.step, runningLineWidth), sgrPoolIdle))
+				branches = append(branches, layout.Branch{Depth: depth + 2, Label: []termkit.Span{
+					{Text: truncate(lf.step, runningLineWidth), Style: sgrPoolIdle},
+				}})
 			}
 		}
 	}
-}
-
-func branchPrefix(indent string, last bool) (string, string) {
-	if last {
-		return indent + "└── ", indent + "    "
-	}
-	return indent + "├── ", indent + "│   "
+	return branches
 }
 
 func workspaceLabel(root string) string {

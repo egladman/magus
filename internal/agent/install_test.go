@@ -41,7 +41,7 @@ func TestInstallSkillTreePrunesOnlyWhatMagusStamped(t *testing.T) {
 	const dest = ".claude/skills"
 	retired, handAuthored, empty := plantSkillDirs(t, dir, dest)
 
-	written, changed, removed, err := catalog.InstallSkillTree(dir, dest, true, false, types.SkillFormFull)
+	written, changed, removed, err := catalog.InstallSkillTree(dir, dest, true, false)
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{filepath.Join(dest, "magus-retired")}, removed)
@@ -59,7 +59,7 @@ func TestInstallSkillTreeDryRunRemovesNothing(t *testing.T) {
 	const dest = ".claude/skills"
 	retired, _, _ := plantSkillDirs(t, dir, dest)
 
-	written, changed, removed, err := catalog.InstallSkillTree(dir, dest, true, true, types.SkillFormFull)
+	written, changed, removed, err := catalog.InstallSkillTree(dir, dest, true, true)
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{filepath.Join(dest, "magus-retired")}, removed)

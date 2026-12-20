@@ -9,6 +9,7 @@ import (
 	"weak"
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
+	"github.com/egladman/magus/libs/gopherbuzz/token"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 )
 
@@ -101,6 +102,10 @@ func (s *sessionEnums) Instance(object string, names []string, fields []vm.Value
 		inits := make([]string, len(names))
 		for i, name := range names {
 			params[i] = fmt.Sprintf("f%d: any", i)
+			// Match buzzgen.FieldName when a member like Session.until needs a free identifier.
+			if buzz.IsReservedIdent(name) || token.IsKeyword(name) {
+				name = fmt.Sprintf("@%q", name)
+			}
 			inits[i] = fmt.Sprintf("%s = f%d", name, i)
 		}
 		fn := "__object_" + strings.ReplaceAll(object, `\`, "_")

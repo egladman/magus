@@ -126,6 +126,14 @@ type Config struct {
 	// See SandboxConfig for the mode, allowlist and env knobs.
 	Sandbox SandboxConfig `json:"sandbox" yaml:"sandbox"`
 
+	// BuzzFFI enables zdef in magusfiles and `magus buzz` scripts. zdef calls arbitrary
+	// C outside the bindings, the guard and the sandbox, so it is off unless declared.
+	// Spells and every other Buzz session keep it off.
+	//
+	// cli:"-": magus.yaml only. One exported env var would open every workspace a
+	// shell touches to native code, with no trace in any file.
+	BuzzFFI bool `json:"buzz_ffi" yaml:"buzz_ffi" cli:"-"`
+
 	// Spells configures workspace spell resolution (the import walk and its wards).
 	Spells SpellsConfig `json:"spells" yaml:"spells"`
 

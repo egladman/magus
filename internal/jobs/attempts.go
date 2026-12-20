@@ -110,39 +110,77 @@ func classifyAttempt(p job.Attempt, earlier []job.Attempt) job.RetryVerdict {
 	return job.RetryVerdict{Retryable: true}
 }
 
-// evidenceAt is the evidence row holds for a grade at its own generation: its result and the
-// runs behind its check and postconditions, with prior the oldest generation among the records taken
-// against an earlier spec, zero when none was.
-//
-// A run taken at an earlier generation is set aside, since it ran for a spec that asked for
-// something else. A result filed then still grades, its changed paths checked against the
-// diff either way, and only marks prior. A record with no stamp is unknown and grades as
-// current.
-// result is what row's live attempt filed.
+// evidenceAt is row's result and the runs [setAsideBy] keeps. prior is the oldest
+// generation of a dropped run whose postcondition row still declares. A result of an
+// earlier generation still grades against the diff.
 func evidenceAt(row job.Job, result *job.Result) (ev graded, prior int) {
-	older := func(observed int) bool {
-		if !row.SpecChangedSince(observed) {
-			return false
+	kept := func(id string, run job.CapturedRun) bool {
+		why := setAsideBy(row, id, run)
+		if why == "" {
+			return true
 		}
-		if prior == 0 || observed < prior {
-			prior = observed
+		if why != postconditionRemoved && (prior == 0 || run.ObservedGeneration < prior) {
+			prior = run.ObservedGeneration
 		}
-		return true
+		return false
 	}
 	ev.result = job.Result{Job: row.ID}
 	if result != nil {
 		ev.result = *result
-		older(result.ObservedGeneration)
 	}
-	if row.Attempt != nil && !older(row.Attempt.ObservedGeneration) {
+	if row.Attempt != nil && kept(job.PrimaryPostconditionID, *row.Attempt) {
 		ev.attempt = *row.Attempt
 	}
 	for _, g := range row.PostconditionAttempts {
-		if !older(g.Attempt.ObservedGeneration) {
+		if kept(g.PostconditionID, g.Attempt) {
 			ev.postconditionAttempts = append(ev.postconditionAttempts, g)
 		}
 	}
 	return ev, prior
+}
+
+// postconditionRemoved is why [setAsideBy] drops a run of a postcondition the spec
+// dropped. Nothing owes that run again.
+const postconditionRemoved = "its postcondition was removed"
+
+// setAsideBy says why row sets aside run, filed for postcondition id, or "" to keep
+// it. An earlier generation's run stays while it names the same check and checkpoint.
+// A run with no generation stamp is unknown and stays.
+func setAsideBy(row job.Job, id string, run job.CapturedRun) string {
+	if !row.SpecChangedSince(run.ObservedGeneration) {
+		return ""
+	}
+	postconditions := row.EffectivePostconditions()
+	i := slices.IndexFunc(postconditions, func(g job.Postcondition) bool { return g.ID == id })
+	switch {
+	case i < 0:
+		return postconditionRemoved
+	case run.Check.IsZero():
+		return "it records no check to compare"
+	case run.Checkpoint != row.Checkpoint:
+		return "the checkpoint moved"
+	}
+	if same, err := (leaseChecks{}).Equal(postconditions[i].Check, run.Check); err != nil || !same {
+		return "its check changed"
+	}
+	return ""
+}
+
+// stampRuns stamps each run with its generation, its postcondition's check and the
+// checkpoint, which [setAsideBy] compares after a later spec change.
+func stampRuns(row job.Job, attempt *job.CapturedRun, postconditionAttempts []job.PostconditionAttempt) {
+	postconditions := row.EffectivePostconditions()
+	stamp := func(id string, run *job.CapturedRun) {
+		run.ObservedGeneration = max(row.Generation, 1)
+		run.Checkpoint = row.Checkpoint
+		if i := slices.IndexFunc(postconditions, func(g job.Postcondition) bool { return g.ID == id }); i >= 0 {
+			run.Check = postconditions[i].Check
+		}
+	}
+	stamp(job.PrimaryPostconditionID, attempt)
+	for i := range postconditionAttempts {
+		stamp(postconditionAttempts[i].PostconditionID, &postconditionAttempts[i].Attempt)
+	}
 }
 
 // unmetGates are the postconditions among gates that did not verify, at most maxFolded, copied.

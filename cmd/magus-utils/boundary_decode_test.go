@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/generate/emit"
+	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
@@ -77,6 +78,28 @@ func TestDecodeEmitterGeneratesTheContractTypes(t *testing.T) {
 		require.NoError(t, err, "%s", root)
 		assert.Contains(t, string(src), fmt.Sprintf("func Decode%s(", root.Name()))
 	}
+}
+
+type opaqueWithoutJSON struct{ _ int }
+
+func TestDecodeEmitterReadsAZeroFieldStructThroughItsJSON(t *testing.T) {
+	entry := boundaryType{Name: "Check", Type: reflect.TypeFor[job.Check]()}
+	e := newDecodeEmitter([]boundaryType{entry})
+	require.NoError(t, e.emitStruct(entry))
+	src, err := e.file()
+	require.NoError(t, err)
+	dec := string(src)
+	assert.Contains(t, dec, "func DecodeJobCheck(v vm.Value) (job.Check, error)")
+	assert.Contains(t, dec, "out.UnmarshalJSON(raw)")
+	assert.Contains(t, dec, `codecjson "github.com/egladman/magus/libs/codec/json"`)
+	assert.NotContains(t, dec, "func decodeJobCheck(v vm.Value, path string) (job.Check, error) {\n\tvar out job.Check\n\tfields")
+}
+
+func TestDecodeEmitterRefusesAZeroFieldStructWithoutJSON(t *testing.T) {
+	entry := boundaryType{Name: "Opaque", Type: reflect.TypeFor[opaqueWithoutJSON]()}
+	err := newDecodeEmitter(nil).emitStruct(entry)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no exported fields and no UnmarshalJSON")
 }
 
 // boundaryClosure lists the registry entries reachable from root's fields, root last.

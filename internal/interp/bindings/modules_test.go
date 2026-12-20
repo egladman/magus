@@ -319,7 +319,9 @@ func TestMagusModulesSharesDescribeCore(t *testing.T) {
 	require.NotEmpty(t, core)
 
 	// What a magusfile sees from magus.modules(): the same core, marshalled.
-	got, ok := ffi.ValueToAny(ffi.ObjectSlice(core, bridge.ObjectModuleEntry)).([]any)
+	converted, err := ffi.ValueToAny(ffi.ObjectSlice(core, bridge.ObjectModuleEntry))
+	require.NoError(t, err)
+	got, ok := converted.([]any)
 	require.True(t, ok)
 	require.Len(t, got, len(core))
 	for i, m := range core {
@@ -1618,7 +1620,9 @@ func TestMirrorFieldsMatchEncoder(t *testing.T) {
 	} {
 		t.Run(tc.object, func(t *testing.T) {
 			t.Parallel()
-			encoded, ok := ffi.ValueToAny(tc.encoded).(map[string]any)
+			converted, err := ffi.ValueToAny(tc.encoded)
+			require.NoError(t, err)
+			encoded, ok := converted.(map[string]any)
 			require.True(t, ok, "%s encoded as something other than a map", tc.object)
 			for key := range encoded {
 				assertMirrorReadsField(t, tc.object, key)

@@ -93,7 +93,7 @@ func parseMeta(src string) conformanceMeta {
 func runCase(t *testing.T, src string, meta conformanceMeta) {
 	t.Helper()
 	ctx := context.Background()
-	sess := buzz.NewSession(ctx)
+	sess := buzz.NewSession(ctx, buzz.WithFFI())
 	defer func() { _ = sess.Close() }()
 	Register(sess)
 

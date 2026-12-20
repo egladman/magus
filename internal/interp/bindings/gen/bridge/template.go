@@ -19,7 +19,10 @@ func RegisterTemplate(ctx context.Context, sess *buzz.Session) vm.Value {
 	m := vm.NewMap()
 	m.MapSet("render", vm.DirectValue("template.render", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		template := ffi.String(bzArgs, 0)
-		data := ffi.Any(bzArgs, 1)
+		data, err := ffi.Any(bzArgs, 1)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ret0, err := std.TemplateRender(ctx, template, data)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
@@ -28,7 +31,10 @@ func RegisterTemplate(ctx context.Context, sess *buzz.Session) vm.Value {
 	}))
 	m.MapSet("renderPartials", vm.DirectValue("template.renderPartials", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		template := ffi.String(bzArgs, 0)
-		data := ffi.Any(bzArgs, 1)
+		data, err := ffi.Any(bzArgs, 1)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		partials := ffi.StringMap(bzArgs, 2)
 		ret0, err := std.TemplateRenderPartials(ctx, template, data, partials)
 		if err != nil {

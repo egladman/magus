@@ -11,11 +11,34 @@ import (
 
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 	"github.com/egladman/magus/libs/gopherbuzz/token"
+	"github.com/egladman/magus/libs/gopherbuzz/types"
 )
 
-// maxParseDepth limits expression nesting to prevent stack overflow on
-// adversarial input like `(((((...))))`.
-const maxParseDepth = 200
+// maxParseDepth caps p.depth and so the height of every tree the parser returns.
+// Every later walker recurses on that height, and a Go stack overflow is fatal.
+// The annotation parser shares the cap, so it parses whole what this accepts.
+const maxParseDepth = types.MaxDepth
+
+// enter opens one level of nesting for construct, or refuses it past
+// maxParseDepth. Defer leave only once enter succeeds.
+func (p *parser) enter(construct string) error {
+	if p.depth >= maxParseDepth {
+		return p.tooDeep(construct)
+	}
+	p.depth++
+	return nil
+}
+
+func (p *parser) leave() { p.depth-- }
+
+// unwind closes the levels a chain loop opened, one per operator. A left-deep
+// chain is then as tall on the counter as in the tree it builds.
+func (p *parser) unwind(depth int) { p.depth = depth }
+
+func (p *parser) tooDeep(construct string) error {
+	t := p.peek()
+	return fmt.Errorf("buzz: line %d:%d: expression nested too deeply (limit %d): %s", t.Line, t.Col, maxParseDepth, construct)
+}
 
 // parser produces a Program AST from a token stream.
 type parser struct {
@@ -37,6 +60,8 @@ type parser struct {
 	// is what makes `out` a statement keyword inside one and an ordinary
 	// identifier everywhere else.
 	fromDepth int
+	// interpDepth counts the interpolation holes this parser sits inside.
+	interpDepth int
 	// typeTextSkips are half-open token spans that skipType consumed but that
 	// readType must leave out of the annotation text it reconstructs (a function
 	// type's `!>` error set and `*>` yield type). Append-only for the parse.
@@ -583,6 +608,10 @@ func (p *parser) parseStmt() (ast.Node, error) {
 		// A doc comment above `export fun f()` lands on the `export` token; carry it
 		// onto the declaration so an exported handler is documented like a bare one.
 		exportDoc := t.Doc
+		if err := p.enter("export"); err != nil {
+			return nil, err
+		}
+		defer p.leave()
 		p.advance()
 		node, err := p.parseStmt()
 		if err != nil {
@@ -848,6 +877,10 @@ func (p *parser) skipType() error {
 			p.advance()
 		}
 	case token.LBracket:
+		if err := p.enter("list type"); err != nil {
+			return err
+		}
+		defer p.leave()
 		p.advance()
 		if err := p.skipType(); err != nil {
 			return err
@@ -859,6 +892,10 @@ func (p *parser) skipType() error {
 			p.advance()
 		}
 	case token.LBrace:
+		if err := p.enter("map type"); err != nil {
+			return err
+		}
+		defer p.leave()
 		p.advance()
 		if err := p.skipType(); err != nil {
 			return err
@@ -876,6 +913,10 @@ func (p *parser) skipType() error {
 			p.advance()
 		}
 	case token.Fun:
+		if err := p.enter("function type"); err != nil {
+			return err
+		}
+		defer p.leave()
 		p.advance()
 		// A function TYPE may itself be generic: `fun::<C, D>() > int`. Erased like
 		// every other type parameter, so it only has to parse.
@@ -1112,8 +1153,11 @@ func (p *parser) skipGenericArgs() error {
 		return err
 	}
 	defer p.markQualifiers(p.pos)
-	depth := 1
+	depth, open := 1, 1
 	for depth > 0 {
+		if err := p.nestTypeArgs(&open); err != nil {
+			return err
+		}
 		switch p.peek().Kind {
 		case token.Lt:
 			depth++
@@ -1131,6 +1175,22 @@ func (p *parser) skipGenericArgs() error {
 	return nil
 }
 
+// nestTypeArgs counts in open the brackets of every kind open in a generic
+// argument list, which is consumed token by token rather than by skipType. The
+// annotation parser recurses once per bracket, so the count shares the cap.
+func (p *parser) nestTypeArgs(open *int) error {
+	switch k := p.peek().Kind; {
+	case k == token.Lt, k == token.LBracket, k == token.LBrace, k == token.LParen:
+		*open++
+		if p.depth+*open > maxParseDepth {
+			return p.tooDeep("type argument")
+		}
+	case k == token.Gt, k == token.RBracket, k == token.RBrace, k == token.RParen:
+		*open--
+	}
+	return nil
+}
+
 // readGenericArg consumes a balanced <...> generic argument list and returns
 // the inner type text (e.g. "str" from "<str>"). Mirrors skipGenericArgs but
 // preserves the source so the checker can resolve the element type.
@@ -1140,8 +1200,11 @@ func (p *parser) readGenericArg() (string, error) {
 	}
 	before := p.pos
 	defer p.markQualifiers(before)
-	depth := 1
+	depth, open := 1, 1
 	for depth > 0 {
+		if err := p.nestTypeArgs(&open); err != nil {
+			return "", err
+		}
 		switch p.peek().Kind {
 		case token.Lt:
 			depth++
@@ -1191,6 +1254,10 @@ func (p *parser) parseReturn() (*ast.ReturnStmt, error) {
 }
 
 func (p *parser) parseIf() (*ast.IfStmt, error) {
+	if err := p.enter("if statement"); err != nil {
+		return nil, err
+	}
+	defer p.leave()
 	t, _ := p.eat(token.If)
 	// Parse `( cond )`, allowing the optional-call narrowing form
 	// `( opt -> name )` where name binds the non-null value inside the block.
@@ -1615,6 +1682,10 @@ func (p *parser) parseForeach() (*ast.ForEachStmt, error) {
 // form the else branch is mandatory: an expression has to produce a value on
 // every path. `else if` chains by recursing into the same production.
 func (p *parser) parseIfExpr() (*ast.IfExpr, error) {
+	if err := p.enter("if expression"); err != nil {
+		return nil, err
+	}
+	defer p.leave()
 	t, _ := p.eat(token.If)
 	cond, err := p.parseParenCond()
 	if err != nil {
@@ -1754,6 +1825,10 @@ func (p *parser) parseTestDecl() (*ast.TestDecl, error) {
 // makes `-> { ... }` always a block, never a map literal -- the same ambiguity
 // upstream resolves the same way.
 func (p *parser) parseMatch() (*ast.MatchExpr, error) {
+	if err := p.enter("match"); err != nil {
+		return nil, err
+	}
+	defer p.leave()
 	t := p.advance() // `match`
 	if _, err := p.eat(token.LParen); err != nil {
 		return nil, err
@@ -2070,6 +2145,10 @@ func (p *parser) parseExprOrAssign() (ast.Node, error) {
 }
 
 func (p *parser) parseBlock() (*ast.BlockStmt, error) {
+	if err := p.enter("block"); err != nil {
+		return nil, err
+	}
+	defer p.leave()
 	t, err := p.eat(token.LBrace)
 	if err != nil {
 		return nil, err
@@ -2123,11 +2202,15 @@ func (p *parser) parseRange() (ast.Node, error) {
 // (tests/behavior/generics.buzz, "Generic with fibers"). `typeof` shares this
 // level upstream and belongs here too when it lands.
 func (p *parser) parseCoalesce() (ast.Node, error) {
+	defer p.unwind(p.depth)
 	left, err := p.parseBitwise()
 	if err != nil {
 		return nil, err
 	}
 	for p.check(token.Coalesce) {
+		if err := p.enter("operator chain"); err != nil {
+			return nil, err
+		}
 		t := p.advance()
 		right, err := p.parseBitwise()
 		if err != nil {
@@ -2139,11 +2222,15 @@ func (p *parser) parseCoalesce() (ast.Node, error) {
 }
 
 func (p *parser) parseOr() (ast.Node, error) {
+	defer p.unwind(p.depth)
 	left, err := p.parseAnd()
 	if err != nil {
 		return nil, err
 	}
 	for p.check(token.Or) {
+		if err := p.enter("operator chain"); err != nil {
+			return nil, err
+		}
 		t := p.advance()
 		right, err := p.parseAnd()
 		if err != nil {
@@ -2155,11 +2242,15 @@ func (p *parser) parseOr() (ast.Node, error) {
 }
 
 func (p *parser) parseAnd() (ast.Node, error) {
+	defer p.unwind(p.depth)
 	left, err := p.parseEquality()
 	if err != nil {
 		return nil, err
 	}
 	for p.check(token.And) {
+		if err := p.enter("operator chain"); err != nil {
+			return nil, err
+		}
 		t := p.advance()
 		right, err := p.parseEquality()
 		if err != nil {
@@ -2171,11 +2262,15 @@ func (p *parser) parseAnd() (ast.Node, error) {
 }
 
 func (p *parser) parseEquality() (ast.Node, error) {
+	defer p.unwind(p.depth)
 	left, err := p.parseComparison()
 	if err != nil {
 		return nil, err
 	}
 	for p.check(token.Eq) || p.check(token.Neq) {
+		if err := p.enter("operator chain"); err != nil {
+			return nil, err
+		}
 		t := p.advance()
 		op := "=="
 		if t.Kind == token.Neq {
@@ -2191,11 +2286,18 @@ func (p *parser) parseEquality() (ast.Node, error) {
 }
 
 func (p *parser) parseComparison() (ast.Node, error) {
+	defer p.unwind(p.depth)
 	left, err := p.parseRange()
 	if err != nil {
 		return nil, err
 	}
 	for {
+		switch k := p.peek().Kind; {
+		case k == token.Lt, k == token.Gt, k == token.Le, k == token.Ge, k == token.Is, k == token.As:
+			if err := p.enter("operator chain"); err != nil {
+				return nil, err
+			}
+		}
 		switch p.peek().Kind {
 		case token.Lt, token.Gt, token.Le, token.Ge:
 			var op string
@@ -2251,11 +2353,15 @@ func (p *parser) parseComparison() (ast.Node, error) {
 }
 
 func (p *parser) parseAdditive() (ast.Node, error) {
+	defer p.unwind(p.depth)
 	left, err := p.parseCoalesce()
 	if err != nil {
 		return nil, err
 	}
 	for p.check(token.Plus) || p.check(token.Minus) {
+		if err := p.enter("operator chain"); err != nil {
+			return nil, err
+		}
 		t := p.advance()
 		op := "+"
 		if t.Kind == token.Minus {
@@ -2275,6 +2381,7 @@ func (p *parser) parseAdditive() (ast.Node, error) {
 // `&` only reaches here in infix position; the prefix `&call()` fiber form is
 // parsed by parseUnary, so the two uses never compete.
 func (p *parser) parseBitwise() (ast.Node, error) {
+	defer p.unwind(p.depth)
 	left, err := p.parseShift()
 	if err != nil {
 		return nil, err
@@ -2291,6 +2398,9 @@ func (p *parser) parseBitwise() (ast.Node, error) {
 		default:
 			return left, nil
 		}
+		if err := p.enter("operator chain"); err != nil {
+			return nil, err
+		}
 		t := p.advance()
 		right, err := p.parseShift()
 		if err != nil {
@@ -2301,6 +2411,7 @@ func (p *parser) parseBitwise() (ast.Node, error) {
 }
 
 func (p *parser) parseShift() (ast.Node, error) {
+	defer p.unwind(p.depth)
 	left, err := p.parseMultiplicative()
 	if err != nil {
 		return nil, err
@@ -2315,6 +2426,9 @@ func (p *parser) parseShift() (ast.Node, error) {
 		default:
 			return left, nil
 		}
+		if err := p.enter("operator chain"); err != nil {
+			return nil, err
+		}
 		t := p.advance()
 		right, err := p.parseMultiplicative()
 		if err != nil {
@@ -2325,6 +2439,7 @@ func (p *parser) parseShift() (ast.Node, error) {
 }
 
 func (p *parser) parseMultiplicative() (ast.Node, error) {
+	defer p.unwind(p.depth)
 	left, err := p.parseUnary()
 	if err != nil {
 		return nil, err
@@ -2341,6 +2456,9 @@ func (p *parser) parseMultiplicative() (ast.Node, error) {
 		default:
 			return left, nil
 		}
+		if err := p.enter("operator chain"); err != nil {
+			return nil, err
+		}
 		t := p.advance()
 		right, err := p.parseUnary()
 		if err != nil {
@@ -2351,6 +2469,15 @@ func (p *parser) parseMultiplicative() (ast.Node, error) {
 }
 
 func (p *parser) parseUnary() (ast.Node, error) {
+	switch t := p.peek(); {
+	case t.Kind == token.Bang, t.Kind == token.Minus, t.Kind == token.Tilde,
+		t.Kind == token.Resume, t.Kind == token.Resolve, t.Kind == token.Yield,
+		t.Kind == token.Ident && t.Val == "typeof" && !t.At:
+		if err := p.enter("unary operator"); err != nil {
+			return nil, err
+		}
+		defer p.leave()
+	}
 	// `<T>` in PREFIX position is a type used as a value. Upstream gives Less both
 	// a prefix handler (typeExpression) and an infix one (comparison); reaching
 	// this function at all means nothing preceded the `<`, so it cannot be the
@@ -2481,7 +2608,15 @@ func (p *parser) parsePostfix() (ast.Node, error) {
 	// and consumed by that hop, which then yields null instead of erroring when
 	// its receiver is null.
 	optionalRecv := false
+	defer p.unwind(p.depth)
 	for {
+		switch k := p.peek().Kind; {
+		case k == token.Dot, k == token.Backslash, k == token.Bang, k == token.LParen, k == token.LBracket,
+			k == token.Colon && p.peekAt(1).Kind == token.Colon && p.peekAt(2).Kind == token.Lt:
+			if err := p.enter("postfix chain"); err != nil {
+				return nil, err
+			}
+		}
 		switch p.peek().Kind {
 		case token.Question:
 			// Only `?.` and `?[` are postfix optional-chaining markers; a bare `?`
@@ -2814,13 +2949,12 @@ func (p *parser) parsePrimary() (ast.Node, error) {
 		p.markImportUsed(t.Val)
 		return &ast.IdentExpr{Pos: ast.Pos{Line: t.Line, Col: t.Col}, Name: t.Val}, nil
 	case token.LParen:
-		p.depth++
-		if p.depth > maxParseDepth {
-			return nil, fmt.Errorf("buzz: line %d:%d: expression nested too deeply (limit %d)", t.Line, t.Col, maxParseDepth)
+		if err := p.enter("parenthesized expression"); err != nil {
+			return nil, err
 		}
 		p.advance()
 		expr, err := p.parseExpr()
-		p.depth--
+		p.leave()
 		if err != nil {
 			return nil, err
 		}
@@ -2838,6 +2972,9 @@ func (p *parser) parsePrimary() (ast.Node, error) {
 // Mustache templates and zdef blocks keep their braces. A double-quoted string
 // reports the error, since nothing there has a reason to hold unparsable braces.
 func (p *parser) buildInterp(t token.Token) (ast.Node, error) {
+	if p.interpDepth >= token.MaxInterpDepth {
+		return nil, fmt.Errorf("buzz: line %d:%d: interpolation nested too deeply (limit %d)", t.Line, t.Col, token.MaxInterpDepth)
+	}
 	expr := &ast.InterpExpr{Pos: ast.Pos{Line: t.Line, Col: t.Col}}
 	// Only lexMultilineString sets Val on an interpolated token, so a non-empty Val
 	// identifies a backtick string.
@@ -2857,14 +2994,18 @@ func (p *parser) buildInterp(t token.Token) (ast.Node, error) {
 				literal(part.Text)
 				continue
 			}
-			return nil, fmt.Errorf("buzz: line %d:%d: bad interpolation %q: %w", t.Line, t.Col, part.Text, err)
+			// A hole inside a hole already carries its own line:col.
+			if p.interpDepth > 0 {
+				return nil, err
+			}
+			return nil, fmt.Errorf("buzz: line %d:%d: bad interpolation %q: %w", t.Line, t.Col, clipHole(part.Text), err)
 		}
 		if len(sub.Stmts) != 1 {
 			if multiline {
 				literal(part.Text)
 				continue
 			}
-			return nil, fmt.Errorf("buzz: line %d:%d: interpolation must be a single expression: %q", t.Line, t.Col, part.Text)
+			return nil, fmt.Errorf("buzz: line %d:%d: interpolation must be a single expression: %q", t.Line, t.Col, clipHole(part.Text))
 		}
 		es, ok := sub.Stmts[0].(*ast.ExprStmt)
 		if !ok {
@@ -2872,7 +3013,7 @@ func (p *parser) buildInterp(t token.Token) (ast.Node, error) {
 				literal(part.Text)
 				continue
 			}
-			return nil, fmt.Errorf("buzz: line %d:%d: interpolation must be an expression: %q", t.Line, t.Col, part.Text)
+			return nil, fmt.Errorf("buzz: line %d:%d: interpolation must be an expression: %q", t.Line, t.Col, clipHole(part.Text))
 		}
 		for _, name := range used {
 			p.markImportUsed(name)
@@ -2880,6 +3021,15 @@ func (p *parser) buildInterp(t token.Token) (ast.Node, error) {
 		expr.Parts = append(expr.Parts, ast.InterpPart{Expr: es.Expr})
 	}
 	return expr, nil
+}
+
+// clipHole bounds the hole text an error quotes.
+func clipHole(text string) string {
+	const limit = 60
+	if len(text) <= limit {
+		return text
+	}
+	return text[:limit] + "..."
 }
 
 // parseInterpPart parses one interpolation expression and returns the tracked import
@@ -2893,6 +3043,8 @@ func (p *parser) parseInterpPart(part token.StringPart) (*ast.Program, []string,
 	shiftTokens(toks, part.Line, part.Col)
 	sub := newParser(p.scanner, toks)
 	sub.strict = p.strict
+	sub.depth = p.depth
+	sub.interpDepth = p.interpDepth + 1
 	if len(p.importUsage) > 0 {
 		sub.importUsage = make(map[string]*importBinding, len(p.importUsage))
 		for name := range p.importUsage {
@@ -2937,6 +3089,10 @@ func shiftTokens(toks []token.Token, line, col int) {
 
 // parseFunExpr parses `fun(params) rettype { body }` as an expression.
 func (p *parser) parseFunExpr() (*ast.FunExpr, error) {
+	if err := p.enter("function"); err != nil {
+		return nil, err
+	}
+	defer p.leave()
 	t, _ := p.eat(token.Fun)
 	// A lambda can declare type parameters too: `fun::<E, F>() > int => 12`.
 	tps, err := p.typeParamList()
@@ -3159,6 +3315,10 @@ func validTupleIndex(raw string) bool {
 // are named by their decimal index, which is the same thing upstream's `t.0` and
 // `t.@"0"` accessors read. So both spellings land on the same map.
 func (p *parser) parseAnonObjectLit() (*ast.MapExpr, error) {
+	if err := p.enter("anonymous object"); err != nil {
+		return nil, err
+	}
+	defer p.leave()
 	t, err := p.eat(token.LBrace)
 	if err != nil {
 		return nil, err
@@ -3220,6 +3380,10 @@ func (p *parser) parseAnonObjectLit() (*ast.MapExpr, error) {
 }
 
 func (p *parser) parseMapLit() (*ast.MapExpr, error) {
+	if err := p.enter("map literal"); err != nil {
+		return nil, err
+	}
+	defer p.leave()
 	t, err := p.eat(token.LBrace)
 	if err != nil {
 		return nil, err
@@ -3301,6 +3465,10 @@ func (p *parser) parseMapKey() (ast.Node, error) {
 }
 
 func (p *parser) parseListLit() (*ast.ListExpr, error) {
+	if err := p.enter("list literal"); err != nil {
+		return nil, err
+	}
+	defer p.leave()
 	t, err := p.eat(token.LBracket)
 	if err != nil {
 		return nil, err
@@ -3382,6 +3550,10 @@ func (p *parser) parseFieldValue(nameTok token.Token) (ast.Node, error) {
 // name is already known (a bare `Name` or the last segment of a qualified
 // `ns\Name`).
 func (p *parser) parseObjectLitNamed(typeName string) (*ast.ObjectLit, error) {
+	if err := p.enter("object literal"); err != nil {
+		return nil, err
+	}
+	defer p.leave()
 	t, err := p.eat(token.LBrace)
 	if err != nil {
 		return nil, err

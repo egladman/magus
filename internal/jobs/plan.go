@@ -155,26 +155,29 @@ func (a Applied) ChangeLines() []string {
 	return lines
 }
 
-// SetAside says which runs the row's holder filed that this apply's spec
-// change leaves ungraded, "" for none. Wait sets aside a run filed against an
-// earlier generation, so the holder learns it here rather than at the wait.
+// SetAside names each run the row's holder filed that this apply's spec change
+// leaves ungraded, and why, "" for none. It reads [setAsideBy] as the wait does,
+// so the holder learns it here rather than at the wait.
 func (a Applied) SetAside() string {
 	if a.Created {
 		return ""
 	}
 	var runs []string
-	if a.Prev.Attempt != nil && a.Next.SpecChangedSince(a.Prev.Attempt.ObservedGeneration) {
-		runs = append(runs, job.PrimaryPostconditionID)
+	setAside := func(id string, run job.CapturedRun) {
+		if why := setAsideBy(a.Next, id, run); why != "" {
+			runs = append(runs, fmt.Sprintf("%s (%s)", id, why))
+		}
+	}
+	if a.Prev.Attempt != nil {
+		setAside(job.PrimaryPostconditionID, *a.Prev.Attempt)
 	}
 	for _, g := range a.Prev.PostconditionAttempts {
-		if a.Next.SpecChangedSince(g.Attempt.ObservedGeneration) {
-			runs = append(runs, g.PostconditionID)
-		}
+		setAside(g.PostconditionID, g.Attempt)
 	}
 	if len(runs) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("the runs %s's holder filed for %s were taken against an earlier spec than generation %d, so wait sets them aside: its holder runs them again and files them with `%s`",
+	return fmt.Sprintf("the runs %s's holder filed for %s answer an earlier spec than generation %d, so wait sets them aside: its holder runs again those the row still declares and files them with `%s`",
 		a.Next.ID, strings.Join(runs, ", "), a.Next.Generation, hint.JobExit.With(a.Next.ID, "--stdin"))
 }
 

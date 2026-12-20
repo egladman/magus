@@ -297,31 +297,30 @@ func (r *Reach) CheckNames(claims []Claim) error {
 	return errors.Join(errs...)
 }
 
-// CheckNamespaces refuses two packages that derive one module, and a nested
+// CheckNamespaces refuses missing child modules and a nested
 // module whose last segment members says its parent module already declares.
 // members lists a module's functions and member groups by import path.
 func (r *Reach) CheckNamespaces(members func(module string) []string) error {
-	derivedBy := map[string]string{}
 	modules := map[string]reflect.Type{}
+	missing := map[string]bool{}
 	var errs []error
 	for _, t := range sortedTypes(r.from) {
 		pkg := t.PkgPath()
 		module := r.cfg.Ref(pkg, goName(t)).Settings.Module
-		if module == nil || *module == "" {
+		if module == nil {
+			parent, _, child := cutLast(pkg, "/")
+			if _, listed := r.cfg.Packages[parent]; child && listed && !missing[pkg] {
+				missing[pkg] = true
+				errs = append(errs, fmt.Errorf("package %s reached from %s has no module: set packages.%s.config.module (use an empty string to bundle)", pkg, r.from[t], pkg))
+			}
+			continue
+		}
+		if *module == "" {
 			continue
 		}
 		if _, seen := modules[*module]; !seen {
 			modules[*module] = t
 		}
-		derived, ok := r.cfg.DerivedModule(pkg)
-		if !ok || r.cfg.Packages[pkg].Config.Module != nil {
-			continue
-		}
-		if prev, taken := derivedBy[derived]; taken && prev != pkg {
-			errs = append(errs, fmt.Errorf("packages %s and %s both derive module %s: set packages.%s.config.module", prev, pkg, derived, pkg))
-			continue
-		}
-		derivedBy[derived] = pkg
 	}
 	for _, module := range sortedKeys(modules) {
 		parent, last, nested := cutLast(module, "/")

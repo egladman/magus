@@ -36,11 +36,11 @@ func TestBuildSchedule_AllDisabledIsEmpty(t *testing.T) {
 }
 
 func TestIsDue(t *testing.T) {
-	dir := t.TempDir()
+	dir, root := t.TempDir(), t.TempDir()
 	j := scheduledJob{argv: []string{"server", "rotate-activities"}, interval: 24 * time.Hour, action: "server rotate-activities"}
 	now := time.UnixMilli(1_000_000_000)
 	due := func(j scheduledJob) bool {
-		ok, err := isDue(t.Context(), dir, j, now)
+		ok, err := isDue(t.Context(), dir, root, j, now)
 		require.NoError(t, err)
 		return ok
 	}
@@ -51,12 +51,15 @@ func TestIsDue(t *testing.T) {
 	// Ran 25h ago (start + duration = finish): interval elapsed, due.
 	old := now.Add(-25 * time.Hour)
 	ctx := testkit.WithEnvResolver(t.Context())
-	recorder.AppendCall(ctx, dir, journal.Call{Time: old.Add(-time.Second), Duration: time.Second, Kind: journal.CallKindJob, Name: "server rotate-activities", Outcome: journal.OutcomeOK})
+	recorder.AppendCall(ctx, dir, journal.Call{Time: old.Add(-time.Second), Duration: time.Second, Kind: journal.CallKindServerActivity, Workspace: root, Name: j.action, Outcome: journal.OutcomeOK})
 	require.True(t, due(j))
 
-	// A more recent run (1h ago) is newest, so LastRun returns it: not due.
+	// Only this workspace's run resets its deadline.
 	recent := now.Add(-time.Hour)
-	recorder.AppendCall(ctx, dir, journal.Call{Time: recent.Add(-time.Second), Duration: time.Second, Kind: journal.CallKindJob, Name: "server rotate-activities", Outcome: journal.OutcomeOK})
+	recorder.AppendCall(ctx, dir, journal.Call{Time: recent, Kind: journal.CallKindServerActivity, Workspace: t.TempDir(), Name: j.action, Outcome: journal.OutcomeError})
+	require.True(t, due(j))
+
+	recorder.AppendCall(ctx, dir, journal.Call{Time: recent.Add(-time.Second), Duration: time.Second, Kind: journal.CallKindServerActivity, Workspace: root, Name: j.action, Outcome: journal.OutcomeOK})
 	require.False(t, due(j))
 
 	// A run of a DIFFERENT job does not satisfy this one.
@@ -68,6 +71,6 @@ func TestIsDue(t *testing.T) {
 func TestIsDueReturnsALogThatDoesNotRead(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "activity", "events.jsonl"), 0o700))
-	_, err := isDue(t.Context(), dir, scheduledJob{action: "graph build", interval: time.Hour}, time.Now())
+	_, err := isDue(t.Context(), dir, t.TempDir(), scheduledJob{action: "graph build", interval: time.Hour}, time.Now())
 	require.Error(t, err)
 }

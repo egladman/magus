@@ -155,7 +155,10 @@ func RegisterSplice(ctx context.Context, sess *buzz.Session) vm.Value {
 	}))
 	m.MapSet("template", vm.DirectValue("splice.template", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		path := ffi.String(bzArgs, 0)
-		values := ffi.AnyMap(bzArgs, 1)
+		values, err := ffi.AnyMap(bzArgs, 1)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ret0, err := std.SpliceTemplate(ctx, path, values)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
@@ -171,7 +174,10 @@ func RegisterSplice(ctx context.Context, sess *buzz.Session) vm.Value {
 		return ObjectTemplate(ret0), nil
 	}))
 	m.MapSet("templateValue", vm.DirectValue("splice.templateValue", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		value := ffi.Any(bzArgs, 0)
+		value, err := ffi.Any(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		encoding := ffi.String(bzArgs, 1)
 		expression := ffi.String(bzArgs, 2)
 		ret0, err := std.SpliceTemplateValue(ctx, value, encoding, expression)

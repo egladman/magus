@@ -177,7 +177,8 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 	changed := func() ([]string, map[string]bool) {
 		return rowFiles(tree, Observed{}, *result, store.generated), namedFiles(tree, postconditions, result.ChangedPaths)
 	}
-	graded := lintOverCreated(tree, rows[i], result.ChangedPaths)
+	gradedFiles, _ := changed()
+	graded := gradedRow(tree, rows[i], gradedFiles)
 	if err := refuseWrongRun(graded, attempt, postconditionAttempts, workspaceDefaultCharms(tree), changed, store.testSelection()); err != nil {
 		return job.Job{}, err
 	}
@@ -191,12 +192,9 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 		stamped := *result
 		stamped.ObservedGeneration = generation
 		filed = &stamped
+		stampRuns(*row, &attempt, postconditionAttempts)
 		row.PostconditionAttempts = postconditionAttempts
-		for i := range row.PostconditionAttempts {
-			row.PostconditionAttempts[i].Attempt.ObservedGeneration = generation
-		}
 		if attempt.Found {
-			attempt.ObservedGeneration = generation
 			row.Attempt = &attempt
 		} else {
 			row.Attempt = nil
@@ -275,7 +273,7 @@ func refuseWrongRun(row job.Job, primary job.CapturedRun, gates []job.Postcondit
 			return nil
 		}
 		return fmt.Errorf("jobs: postcondition %q cites output ref %q, which records `%s`, and its check runs `%s`%s: cite a run of that check, or file it as owed with no output_ref",
-			id, attempt.Ref, recordedCommand(attempt), CheckCommand(resolveCheck(postconditions[i].Check, defaults)), leftOut(postconditions[i].Check, attempt, files, named, selection))
+			id, attempt.Ref, recordedCommand(attempt), expectedCommand(postconditions[i].Check, defaults), runGap(postconditions[i].Check, attempt, files, named, selection))
 	}
 	if primary.Found {
 		if err := check(job.PrimaryPostconditionID, primary); err != nil {
@@ -373,6 +371,7 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 	seen.TestSelection = store.testSelection()
 	seen.tries = attempts
 	seen.Stale = staleRuns(ctx, WorkTree(store.root, jobs[i]), seen, ev.result, store.generated, ev.runs()...)
+	seen.tree = WorkTree(store.root, jobs[i])
 	seen.changedFiles = rowFiles(WorkTree(store.root, jobs[i]), seen, ev.result, store.generated)
 	seen.sources, seen.sourcesKnown = changedSources(WorkTree(store.root, jobs[i]), jobs[i], seen, ev.result, store.generated)
 	seen.namedFiles = namedFiles(WorkTree(store.root, jobs[i]), inheritPostconditions(jobs[i], jobs).EffectivePostconditions(), slices.Concat(seen.Changed, ev.result.ChangedPaths))
@@ -919,6 +918,7 @@ func GradeGates(ctx context.Context, store *Store, id string, observe Observer) 
 	seen.TestSelection = store.testSelection()
 	seen.tries = job.NewAttempts(tries)
 	seen.Stale = staleRuns(ctx, WorkTree(store.root, row), seen, ev.result, store.generated, ev.runs()...)
+	seen.tree = WorkTree(store.root, row)
 	seen.changedFiles = rowFiles(WorkTree(store.root, row), seen, ev.result, store.generated)
 	seen.sources, seen.sourcesKnown = changedSources(WorkTree(store.root, row), row, seen, ev.result, store.generated)
 	seen.namedFiles = namedFiles(WorkTree(store.root, row), row.EffectivePostconditions(), slices.Concat(seen.Changed, ev.result.ChangedPaths))

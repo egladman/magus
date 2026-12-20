@@ -61,13 +61,24 @@ func MirroredBinary(exe, root string) string {
 // discards it with [Store.DiscardWorktree] when the fork is refused.
 func (s *Store) ForkWorktree(ctx context.Context, id, dir, checkpoint, binary string) (wt job.Worktree, made bool, err error) {
 	dir = filepath.Clean(dir)
+	// tip and resumed come from a gone checkout: its branch head and recorded base.
+	var tip, resumed string
 	rows, err := s.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return job.Worktree{}, false, err
 	}
 	if i := slices.IndexFunc(rows, func(r job.Job) bool { return r.ID == id }); i >= 0 && rows[i].Worktree.Standing() {
 		held := *rows[i].Worktree
+		gone, err := checkoutGone(held)
+		if err != nil {
+			return job.Worktree{}, false, err
+		}
 		switch {
+		case gone:
+			if tip, err = s.dropGoneCheckout(ctx, id, held); err != nil {
+				return job.Worktree{}, false, err
+			}
+			resumed = held.Base
 		case samePath(held.Root, dir):
 			held.Kept = ""
 			followed, err := s.followCheckpoint(ctx, id, held, checkpoint, false)
@@ -84,6 +95,9 @@ func (s *Store) ForkWorktree(ctx context.Context, id, dir, checkpoint, binary st
 		}
 		followed, err := s.followCheckpoint(ctx, id, wt, checkpoint, true)
 		return followed, false, err
+	}
+	if tip != "" {
+		checkpoint = tip
 	}
 	revision, digest := types.ParseCheckpointToken(checkpoint)
 	if digest != "" {
@@ -115,6 +129,9 @@ func (s *Store) ForkWorktree(ctx context.Context, id, dir, checkpoint, binary st
 		return job.Worktree{}, false, fmt.Errorf("jobs: %s's checkout at %s: %w", id, dir, err)
 	}
 	wt = job.Worktree{Root: dir, Source: source, Base: base.ID, Created: time.Now().Unix(), Made: true}
+	if resumed != "" {
+		wt.Base = resumed
+	}
 	if binary != "" && !BuildsItsOwnMagus(dir) && !builtAt(ctx, binary, base.ID) {
 		slog.InfoContext(ctx, fmt.Sprintf("not placing %s in %s: it is not a clean build at %.12s", binary, dir, base.ID), attr.Notice("note"))
 	} else if binary != "" && !BuildsItsOwnMagus(dir) {
@@ -125,6 +142,45 @@ func (s *Store) ForkWorktree(ctx context.Context, id, dir, checkpoint, binary st
 		wt.Binary = placed
 	}
 	return wt, true, nil
+}
+
+// checkoutGone reports whether a checkout a fork made has lost its root.
+// A root that cannot be read for another reason is an error, not gone.
+func checkoutGone(held job.Worktree) (bool, error) {
+	if !held.Made {
+		return false, nil
+	}
+	switch _, err := os.Stat(held.Root); {
+	case err == nil:
+		return false, nil
+	case errors.Is(err, fs.ErrNotExist):
+		return true, nil
+	default:
+		return false, fmt.Errorf("jobs: the checkout %s cannot be read: %w", held.Root, err)
+	}
+}
+
+// dropGoneCheckout drops the registration of id's gone checkout and says the fork falls back.
+// It returns the head of the job's branch, which the new checkout resumes, or "" without one.
+func (s *Store) dropGoneCheckout(ctx context.Context, id string, held job.Worktree) (string, error) {
+	drv, why := resolveDriver(ctx, held.Source)
+	if drv == nil {
+		return "", fmt.Errorf("jobs: the checkout %s of %s is gone, and %s", held.Root, id, why)
+	}
+	if err := drv.RemoveCheckout(ctx, held.Source, held.Root); err != nil {
+		return "", fmt.Errorf("jobs: the checkout %s of %s is gone, and dropping its registration failed: %w", held.Root, id, err)
+	}
+	if drv.Name() != "git" {
+		slog.InfoContext(ctx, fmt.Sprintf("the checkout %s of %s is gone, so this fork makes a new one at its checkpoint", held.Root, id), attr.Notice("note"))
+		return "", nil
+	}
+	head, err := drv.FindCommit(ctx, held.Source, "refs/heads/"+id)
+	if err != nil {
+		slog.InfoContext(ctx, fmt.Sprintf("the checkout %s of %s is gone and its branch cannot be read (%v), so this fork makes a new one at its checkpoint", held.Root, id, err), attr.Notice("note"))
+		return "", nil
+	}
+	slog.InfoContext(ctx, fmt.Sprintf("the checkout %s of %s is gone, so this fork makes a new one on its branch at %.12s", held.Root, id, head.ID), attr.Notice("note"))
+	return head.ID, nil
 }
 
 // CheckpointAtHead reports whether checkpoint's revision is dir's head

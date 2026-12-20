@@ -288,7 +288,7 @@ func wireBriefHost(t *testing.T, w *testkit.Workspace) {
 		ID:         "brief-host",
 		Display:    agent.HarnessDisplay{Name: "Brief Host"},
 		Config:     types.HarnessConfig{Path: "host/hooks.json"},
-		Skills:     types.HarnessSkills{Paths: []string{".agents/skills"}, Form: types.SkillFormBoth},
+		Skills:     types.HarnessSkills{Paths: []string{".agents/skills"}},
 		ManagedEntries: []types.ManagedEntries{{
 			Path: []string{"hooks", "before"},
 			Entries: []map[string]any{{

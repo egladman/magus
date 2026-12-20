@@ -17,6 +17,7 @@ import (
 	"fmt"
 
 	queuetypes "github.com/egladman/magus/internal/queue/types"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/patch"
 	vm "github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/safetyscissors/job"
@@ -531,6 +532,27 @@ func decodeCharm(v vm.Value, path string) (spells.Charm, error) {
 		default:
 			return out, unknownMember(path, "Charm", key)
 		}
+	}
+	return out, nil
+}
+
+// DecodeJobCheck decodes a Buzz Check, an object instance or a map, into a job.Check.
+func DecodeJobCheck(v vm.Value) (job.Check, error) {
+	return decodeJobCheck(v, "check")
+}
+
+func decodeJobCheck(v vm.Value, path string) (job.Check, error) {
+	var out job.Check
+	data, err := decodeAny(v, path)
+	if err != nil {
+		return out, err
+	}
+	raw, err := codecjson.Marshal(data)
+	if err != nil {
+		return out, fmt.Errorf("%s: %w", path, err)
+	}
+	if err := out.UnmarshalJSON(raw); err != nil {
+		return out, fmt.Errorf("%s: %w", path, err)
 	}
 	return out, nil
 }
@@ -2731,12 +2753,6 @@ func decodeHarnessSkills(v vm.Value, path string) (types.HarnessSkills, error) {
 				return out, err
 			}
 			out.Paths = strsPaths
-		case "form":
-			sForm, err := decodeEnum(item, path+".form", "SkillForm", enumSkillFormValues)
-			if err != nil {
-				return out, err
-			}
-			out.Form = types.SkillForm(sForm)
 		default:
 			return out, unknownMember(path, "HarnessSkills", key)
 		}
@@ -3770,6 +3786,18 @@ func decodeJobCapturedRun(v vm.Value, path string) (job.CapturedRun, error) {
 				return out, err
 			}
 			out.ExtraArgs = strsExtraArgs
+		case "check":
+			xCheck, err := decodeJobCheck(item, path+".check")
+			if err != nil {
+				return out, err
+			}
+			out.Check = xCheck
+		case "checkpoint":
+			sCheckpoint, err := decodeString(item, path+".checkpoint")
+			if err != nil {
+				return out, err
+			}
+			out.Checkpoint = sCheckpoint
 		case "observedGeneration":
 			nObservedGeneration, err := decodeInt(item, path+".observedGeneration")
 			if err != nil {
@@ -4017,6 +4045,12 @@ func decodeJobPaths(v vm.Value, path string) (job.Paths, error) {
 				return out, err
 			}
 			out.Soft = strsSoft
+		case "remove":
+			strsRemove, err := decodeStringList(item, path+".remove")
+			if err != nil {
+				return out, err
+			}
+			out.Remove = strsRemove
 		default:
 			return out, unknownMember(path, "JobPaths", key)
 		}
@@ -5451,12 +5485,12 @@ func decodePlan(v vm.Value, path string) (types.Plan, error) {
 				return out, err
 			}
 			out.Removes = strsRemoves
-		case "pruned":
-			strsPruned, err := decodeStringList(item, path+".pruned")
+		case "removesDirs":
+			strsRemovesDirs, err := decodeStringList(item, path+".removesDirs")
 			if err != nil {
 				return out, err
 			}
-			out.Pruned = strsPruned
+			out.RemovesDirs = strsRemovesDirs
 		case "kept":
 			listKept, err := decodeList(item, path+".kept", "[Refusal]")
 			if err != nil {
@@ -7919,6 +7953,12 @@ func decodeRefusal(v vm.Value, path string) (types.Refusal, error) {
 				return out, err
 			}
 			out.Rule = sRule
+		case "code":
+			sCode, err := decodeString(item, path+".code")
+			if err != nil {
+				return out, err
+			}
+			out.Code = sCode
 		case "reason":
 			sReason, err := decodeString(item, path+".reason")
 			if err != nil {
@@ -8063,6 +8103,12 @@ func decodeRemoveOptions(v vm.Value, path string) (types.RemoveOptions, error) {
 				return out, err
 			}
 			out.Recursive = bRecursive
+		case "allowMissing":
+			bAllowMissing, err := decodeBool(item, path+".allowMissing")
+			if err != nil {
+				return out, err
+			}
+			out.AllowMissing = bAllowMissing
 		default:
 			return out, unknownMember(path, "RemoveOptions", key)
 		}
@@ -8727,12 +8773,6 @@ func decodeSkillsOptions(v vm.Value, path string) (types.SkillsOptions, error) {
 				return out, err
 			}
 			out.Name = sName
-		case "form":
-			sForm, err := decodeEnum(item, path+".form", "SkillForm", enumSkillFormValues)
-			if err != nil {
-				return out, err
-			}
-			out.Form = types.SkillForm(sForm)
 		default:
 			return out, unknownMember(path, "SkillsOptions", key)
 		}
@@ -10845,6 +10885,12 @@ func decodeSpliceChange(v vm.Value, path string) (types.SpliceChange, error) {
 				return out, err
 			}
 			out.Recursive = bRecursive
+		case "allowMissing":
+			bAllowMissing, err := decodeBool(item, path+".allowMissing")
+			if err != nil {
+				return out, err
+			}
+			out.AllowMissing = bAllowMissing
 		default:
 			return out, unknownMember(path, "Change", key)
 		}
@@ -11374,7 +11420,6 @@ var enumPostconditionKindValues = []string{"", "check", "paths", "symbol"}
 var enumRelationIDValues = []string{"", "depends_on", "contains", "uses", "references", "documents", "calls", "implements", "imports", "rationale_for", "emits", "owns", "defines", "produces", "consumes", "authored", "annotates", "depicts", "co_changes", "splits"}
 var enumReplaceCountValues = []string{"", "once", "every"}
 var enumSandboxAccessValues = []string{"", "ro", "rx", "rw", "rwx"}
-var enumSkillFormValues = []string{"", "both", "short", "full"}
 var enumSkillVariantValues = []string{"short", "full"}
 var enumSymbolFormatValues = []string{"", "scip", "go-packages", "buzz-module", "shell-script"}
 var enumSymbolIndexFreshnessValues = []string{"", "up-to-date", "out-of-date", "not-indexed", "unvouched"}

@@ -38,7 +38,7 @@ source=$(cat "$WT/.benchmark/skills.source" 2>/dev/null) || arm_die "provisionin
 if [ -n "${BENCH_SKILLS_DIR:-}" ]; then
     want="dir $(cd "$BENCH_SKILLS_DIR" && pwd)"
 else
-    want="form ${BENCH_SKILL_FORM:-both}"
+    want="disclosure ${BENCH_SKILL_FORM:-short}"
 fi
 [ "$source" = "$want" ] || arm_die "skills came from '$source', but this arm wants '$want'"
 
@@ -52,13 +52,24 @@ case $source in
 dir\ *)
     diff -r "${source#dir }" "$WT/.claude/skills" >/dev/null || arm_die ".claude/skills differs from ${source#dir }"
     ;;
-*)
+disclosure\ short|disclosure\ full)
     ref=$(mktemp -d "${TMPDIR:-/tmp}/arm-skills.XXXXXX")
-    MAGUS_HINTS_ENABLED=false "$BENCH_MAGUS_BIN" agent install --dir "$ref" skills --force --skill-form "${source#form }" -q
+    trap 'rm -rf "$ref"' EXIT
+    MAGUS_HINTS_ENABLED=false "$BENCH_MAGUS_BIN" agent install --dir "$ref" skills --force -q
+    for entry in "$ref"/skills/*/SKILL.md; do
+        detail=${entry%/*}/reference.md
+        [ -s "$detail" ] || arm_die "missing or empty reference $detail"
+        grep -q '](reference.md#' "$entry" || arm_die "$entry lacks a reference link"
+        if [ "$source" = "disclosure full" ]; then
+            cat "$detail" >> "$entry"
+        fi
+    done
     current=0
     diff -r "$ref/skills" "$WT/.claude/skills" >/dev/null || current=$?
-    rm -rf "$ref"
-    [ "$current" = 0 ] || arm_die ".claude/skills is not what $BENCH_MAGUS_BIN renders for ${source#form } form"
+    [ "$current" = 0 ] || arm_die ".claude/skills differs from $BENCH_MAGUS_BIN with $source"
+    ;;
+*)
+    arm_die "unknown benchmark source: $source"
     ;;
 esac
 

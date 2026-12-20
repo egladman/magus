@@ -16,7 +16,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/egladman/magus/internal/httpx"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/secrets"
 	"github.com/opencontainers/go-digest"
@@ -193,7 +192,7 @@ func (r Reference) manifestRef() string {
 // safe for concurrent use, and must not be copied after first use.
 type Client struct {
 	// HTTP is the transport; nil means a default client. Either way redirects follow
-	// httpx.GuardRedirect unless HTTP sets its own CheckRedirect.
+	// secrets.GuardRedirect unless HTTP sets its own CheckRedirect.
 	HTTP *http.Client
 	// Credentials authenticate every request, pull included, so a private repository
 	// reads the same way it is written. The zero value is the anonymous path, which is
@@ -218,7 +217,7 @@ type Credentials struct {
 
 func (c Credentials) isZero() bool { return c.Username == "" && c.Password.IsZero() }
 
-var defaultHTTP = &http.Client{CheckRedirect: httpx.GuardRedirect}
+var defaultHTTP = &http.Client{CheckRedirect: secrets.GuardRedirect}
 
 func (c *Client) http() *http.Client {
 	if c.HTTP == nil {
@@ -228,7 +227,7 @@ func (c *Client) http() *http.Client {
 		return c.HTTP
 	}
 	guarded := *c.HTTP
-	guarded.CheckRedirect = httpx.GuardRedirect
+	guarded.CheckRedirect = secrets.GuardRedirect
 	return &guarded
 }
 

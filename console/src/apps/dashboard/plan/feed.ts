@@ -45,7 +45,8 @@ export interface FeedRow {
 const ROW_KINDS: Record<Kind, FeedRow["kind"]> = {
   [Kind.UNSPECIFIED]: "other",
   [Kind.MCP_TOOL_CALL]: "other",
-  [Kind.JOB]: "other",
+  [Kind.SERVER_ACTIVITY]: "other",
+  [Kind.JOB_MUTATION]: "other",
   [Kind.CONFIG_CHANGE]: "other",
   [Kind.TOKEN_LIFECYCLE]: "other",
   [Kind.SANDBOX_DENIAL]: "tool",

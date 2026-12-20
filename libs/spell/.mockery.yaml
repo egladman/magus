@@ -1,0 +1,10 @@
+# The spell driver mock, which a consumer imports to fake a driver. libs/spell is its
+# own project, so its mocks_generate runs this config rather than the root's.
+template: testify
+dir: "{{.InterfaceDir}}/gen/{{.SrcPackageName}}test"
+pkgname: "{{.SrcPackageName}}test"
+filename: "{{.InterfaceName | snakecase}}.go"
+packages:
+  github.com/egladman/magus/libs/spell:
+    interfaces:
+      Driver:

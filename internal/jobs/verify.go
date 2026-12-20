@@ -56,6 +56,10 @@ type Observed struct {
 	// changed nothing" rather than "nobody looked". Without it the two are one value
 	// and a gate would be satisfied by a failed observation.
 	ChangedKnown bool
+	// Integrated records branches reachable from checkout HEAD.
+	Integrated []string
+	IntegratedKnown bool
+	IntegratedReason string
 	// ChangedFrom is the checkpoint the diff was taken against, named in violations so
 	// a reader can re-run the comparison.
 	ChangedFrom string
@@ -80,6 +84,8 @@ type Observed struct {
 	sourcesKnown bool
 	// changedFiles are what a file-scoped postcondition's run must have read: rowFiles.
 	changedFiles []string
+	// tree is the checkout the changed files are read in. Empty grades the stored row.
+	tree string
 	// namedFiles says which postcondition arguments name a file: see [namedFiles].
 	namedFiles map[string]bool
 	// Regenerated are the declared outputs of the row's write paths that the diff may
@@ -592,6 +598,9 @@ func VerifyGates(row job.Job, rep job.Result, att job.CapturedRun, postcondition
 	// which is how `describe job` came to show an empty postcondition list on a job with a check.
 	// The check is a postcondition here too, so verification_evidence may name it by its
 	// id.
+	if seen.tree != "" {
+		row = gradedRow(seen.tree, row, seen.changedFiles)
+	}
 	integrated, err := integratorPostconditions(row)
 	if err != nil {
 		v.Violations = append(v.Violations, err.Error())
@@ -806,6 +815,24 @@ func checkDelivery(v *Status, row job.Job, rep job.Result, seen Observed) {
 		v.Violations = append(v.Violations, findingsViolations(rep, seen)...)
 	case row.ReadOnly && len(rep.ChangedPaths) > 0:
 		v.Violations = append(v.Violations, fmt.Sprintf("job %s is read-only and the result claims %d changed path(s)", row.ID, len(rep.ChangedPaths)))
+	case row.Integrating() && len(rep.ChangedPaths) == 0:
+		switch {
+		case !seen.ChangedKnown || len(seen.Changed) != 0:
+			v.Violations = append(v.Violations, "integration row claims no changed paths without an observed empty diff")
+		case !seen.IntegratedKnown:
+			v.Violations = append(v.Violations, "integration reachability unknown: "+seen.IntegratedReason)
+		default:
+			reached := true
+			for _, branch := range row.Integrates {
+				if !slices.Contains(seen.Integrated, branch) {
+					reached = false
+					v.Violations = append(v.Violations, "integration branch not reached: "+branch)
+				}
+			}
+			if reached {
+				v.Notes = append(v.Notes, fmt.Sprintf("integration row changed nothing: %s were already in %s; its checks are the proof", strings.Join(row.Integrates, ", "), seen.ChangedFrom))
+			}
+		}
 	case !row.ReadOnly && len(rep.ChangedPaths) == 0:
 		// A holder that wrote nothing has not done the work or has not reported it, and
 		// the two are the same thing to whoever is deciding whether to integrate. A job
@@ -967,7 +994,7 @@ func verifyCheckedGate(row job.Job, gate job.Postcondition, check types.LeaseChe
 	}
 	if !ranOver(check, attempt, seen.DefaultCharms, seen.changedFiles, seen.namedFiles, seen.TestSelection) {
 		status.Violations = append(status.Violations, fmt.Sprintf("output ref %q records `%s` and this postcondition's check runs `%s`, so the evidence is from a different run%s",
-			status.OutputRef, recordedCommand(attempt), CheckCommand(resolveCheck(check, seen.DefaultCharms)), leftOut(check, attempt, seen.changedFiles, seen.namedFiles, seen.TestSelection)))
+			status.OutputRef, recordedCommand(attempt), expectedCommand(check, seen.DefaultCharms), runGap(check, attempt, seen.changedFiles, seen.namedFiles, seen.TestSelection)))
 	}
 	if attempt.Failed {
 		status.Violations = append(status.Violations, runFailed(status.OutputRef, check, seen.namedFiles, seen.TestSelection))
@@ -1113,6 +1140,33 @@ func leftOut(c types.LeaseCheck, a job.CapturedRun, changed []string, named map[
 		return ""
 	}
 	return fmt.Sprintf(": it leaves out what this job changed: %s", strings.Join(unread, ", "))
+}
+
+// expectedCommand renders c as the run that satisfies it, charms resolved. The flag that
+// drops default charms is left out: a recorded run shows none.
+func expectedCommand(c types.LeaseCheck, defaults []string) string {
+	resolved := resolveCheck(c, defaults)
+	resolved.NoDefaultCharms = false
+	return CheckCommand(resolved)
+}
+
+// runGap says how a's file list differs from c's: the changed files it leaves out, and
+// the files it reads beyond the check's list.
+func runGap(c types.LeaseCheck, a job.CapturedRun, changed []string, named map[string]bool, selection testSelection) string {
+	gap := leftOut(c, a, changed, named, selection)
+	if !onlyFiles(a.ExtraArgs) || !onlyFiles(c.Args) {
+		return gap
+	}
+	extra := slices.DeleteFunc(slices.Clone(a.ExtraArgs), func(arg string) bool { return slices.Contains(c.Args, arg) })
+	if len(extra) == 0 {
+		return gap
+	}
+	if gap == "" {
+		gap = ":"
+	} else {
+		gap += ";"
+	}
+	return fmt.Sprintf("%s the run reads %s beyond the check's list", gap, strings.Join(extra, ", "))
 }
 
 // ungradable is the violation of a row declaring nothing magus can grade. A

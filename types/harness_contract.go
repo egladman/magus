@@ -3,40 +3,11 @@ package types
 import (
 	"path"
 	"slices"
-
-	"github.com/egladman/magus/libs/safetyscissors/tier"
 )
 
 // The harness contract's records: what a harness spell's mgs_ functions return
 // (internal/spell/contract.go) and what magus hands them. Each crosses under its Go name, and
 // the JSON tags keep a harness descriptor's wire shape.
-
-// SkillForm says which entries a skill installation writes. It is a user-owned
-// installation choice, not a claim about a host or model: magus cannot reliably observe
-// either one.
-//
-// It is a superset of [tier.SkillVariant] rather than the same type, because a form may name
-// two bodies: SkillFormBoth writes each skill short and its twin full.
-type SkillForm string
-
-const (
-	// SkillFormBoth writes each skill's short body under its own name plus a full twin.
-	// The default, and the only form that leaves a delegated reader something to ask for.
-	SkillFormBoth SkillForm = "both"
-	// SkillFormShort writes one short body per skill and no twins.
-	SkillFormShort SkillForm = "short"
-	// SkillFormFull writes one full body per skill and no twins.
-	SkillFormFull SkillForm = "full"
-)
-
-// Variant returns the body this form's primary entries carry. SkillFormBoth's twins are
-// full regardless.
-func (f SkillForm) Variant() tier.SkillVariant {
-	if f == SkillFormFull {
-		return tier.SkillVariantFull
-	}
-	return tier.SkillVariantShort
-}
 
 // ToolCapability is what a host tool can do to a workspace, in magus's own words. The shape
 // of a call's input decides how the guard judges it (a command field is a command line, a
@@ -82,10 +53,9 @@ type HarnessConfig struct {
 }
 
 // HarnessSkills lists the workspace-relative directories a host reads installed magus
-// skills from, and the form to install.
+// skills from.
 type HarnessSkills struct {
-	Paths []string  `json:"paths"`
-	Form  SkillForm `json:"form"`
+	Paths []string `json:"paths"`
 }
 
 // HookCommand is one hook a harness wires: the host event and matcher it rides, the glue

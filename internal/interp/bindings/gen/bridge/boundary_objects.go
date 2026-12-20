@@ -12,6 +12,7 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/termkit"
+	"github.com/egladman/magus/libs/termkit/layout"
 	"github.com/egladman/magus/libs/termkit/pick"
 	"github.com/egladman/magus/libs/termkit/recorder"
 	"github.com/egladman/magus/libs/termkit/screen"
@@ -351,12 +352,50 @@ func ObjectTermkitSpan(v termkit.Span) vm.Value {
 	return out
 }
 
+func ObjectLayoutBranch(v layout.Branch, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("depth", vm.IntValue(int64(v.Depth)))
+	itemsLabel := make([]vm.Value, len(v.Label))
+	for indexLabel := range v.Label {
+		itemsLabel[indexLabel] = ObjectTermkitSpan(v.Label[indexLabel])
+	}
+	out.MapSet("label", vm.ListValue(itemsLabel))
+	out.MapSet("change", enums.Case("Change", string(v.Change)))
+	out.MapSet("tag", enums.Case("Tag", string(v.Tag)))
+	out.MapSet("note", vm.StringValue(v.Note))
+	return out
+}
+
+func ObjectLayoutTreeDiff(v layout.TreeDiff, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	itemsBefore := make([]vm.Value, len(v.Before))
+	for indexBefore := range v.Before {
+		itemsBefore[indexBefore] = ObjectLayoutBranch(v.Before[indexBefore], enums)
+	}
+	out.MapSet("before", vm.ListValue(itemsBefore))
+	itemsAfter := make([]vm.Value, len(v.After))
+	for indexAfter := range v.After {
+		itemsAfter[indexAfter] = ObjectLayoutBranch(v.After[indexAfter], enums)
+	}
+	out.MapSet("after", vm.ListValue(itemsAfter))
+	return out
+}
+
 func ObjectTermkitLine(v termkit.Line, enums ffi.EnumCases) vm.Value {
 	itemsSpans := make([]vm.Value, len(v.Spans))
 	for indexSpans := range v.Spans {
 		itemsSpans[indexSpans] = ObjectTermkitSpan(v.Spans[indexSpans])
 	}
 	return enums.Instance("Line", []string{"text", "style", "spans"}, []vm.Value{vm.StringValue(v.Text), vm.StringValue(string(v.Style)), vm.ListValue(itemsSpans)})
+}
+
+func ObjectLayoutGuides(v layout.Guides) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("fork", vm.StringValue(v.Fork))
+	out.MapSet("last", vm.StringValue(v.Last))
+	out.MapSet("continue", vm.StringValue(v.Continue))
+	out.MapSet("space", vm.StringValue(v.Space))
+	return out
 }
 
 func ObjectExecResult(v types.ExecResult) vm.Value {
@@ -553,6 +592,11 @@ func ObjectJobPaths(v job.Paths) vm.Value {
 		itemsSoft[indexSoft] = vm.StringValue(v.Soft[indexSoft])
 	}
 	out.MapSet("soft", vm.ListValue(itemsSoft))
+	itemsRemove := make([]vm.Value, len(v.Remove))
+	for indexRemove := range v.Remove {
+		itemsRemove[indexRemove] = vm.StringValue(v.Remove[indexRemove])
+	}
+	out.MapSet("remove", vm.ListValue(itemsRemove))
 	return out
 }
 
@@ -749,6 +793,11 @@ func ObjectJobWorktree(v job.Worktree) vm.Value {
 	return out
 }
 
+func ObjectJobCheck(v job.Check) vm.Value {
+	out := vm.NewMap()
+	return out
+}
+
 func ObjectJobCapturedRun(v job.CapturedRun) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("found", vm.BoolValue(v.Found))
@@ -768,6 +817,8 @@ func ObjectJobCapturedRun(v job.CapturedRun) vm.Value {
 		itemsExtraArgs[indexExtraArgs] = vm.StringValue(v.ExtraArgs[indexExtraArgs])
 	}
 	out.MapSet("extraArgs", vm.ListValue(itemsExtraArgs))
+	out.MapSet("check", ObjectJobCheck(v.Check))
+	out.MapSet("checkpoint", vm.StringValue(v.Checkpoint))
 	out.MapSet("observedGeneration", vm.IntValue(int64(v.ObservedGeneration)))
 	return out
 }
@@ -1446,7 +1497,6 @@ func ObjectSkill(v types.Skill) vm.Value {
 	out.MapSet("name", vm.StringValue(v.Name))
 	out.MapSet("description", vm.StringValue(v.Description))
 	out.MapSet("source", vm.StringValue(v.Source))
-	out.MapSet("form", vm.StringValue(v.Form))
 	out.MapSet("body", vm.StringValue(v.Body))
 	out.MapSet("current", vm.BoolValue(v.Current))
 	return out
@@ -3563,6 +3613,7 @@ func ObjectSpliceChange(v types.SpliceChange, enums ffi.EnumCases) vm.Value {
 	out.MapSet("ops", vm.ListValue(itemsOps))
 	out.MapSet("mode", enums.Case("FileMode", string(v.Mode)))
 	out.MapSet("recursive", vm.BoolValue(v.Recursive))
+	out.MapSet("allowMissing", vm.BoolValue(v.AllowMissing))
 	return out
 }
 
@@ -3619,6 +3670,7 @@ func ObjectRefusal(v types.Refusal) vm.Value {
 	out.MapSet("line", vm.IntValue(int64(v.Line)))
 	out.MapSet("column", vm.IntValue(int64(v.Column)))
 	out.MapSet("rule", vm.StringValue(v.Rule))
+	out.MapSet("code", vm.StringValue(v.Code))
 	out.MapSet("reason", vm.StringValue(v.Reason))
 	return out
 }
@@ -3656,11 +3708,11 @@ func ObjectPlan(v types.Plan, enums ffi.EnumCases) vm.Value {
 		itemsRemoves[indexRemoves] = vm.StringValue(v.Removes[indexRemoves])
 	}
 	out.MapSet("removes", vm.ListValue(itemsRemoves))
-	itemsPruned := make([]vm.Value, len(v.Pruned))
-	for indexPruned := range v.Pruned {
-		itemsPruned[indexPruned] = vm.StringValue(v.Pruned[indexPruned])
+	itemsRemovesDirs := make([]vm.Value, len(v.RemovesDirs))
+	for indexRemovesDirs := range v.RemovesDirs {
+		itemsRemovesDirs[indexRemovesDirs] = vm.StringValue(v.RemovesDirs[indexRemovesDirs])
 	}
-	out.MapSet("pruned", vm.ListValue(itemsPruned))
+	out.MapSet("removesDirs", vm.ListValue(itemsRemovesDirs))
 	itemsKept := make([]vm.Value, len(v.Kept))
 	for indexKept := range v.Kept {
 		itemsKept[indexKept] = ObjectRefusal(v.Kept[indexKept])
@@ -6390,14 +6442,13 @@ func ObjectHarnessModel(v types.HarnessModel) vm.Value {
 	return out
 }
 
-func ObjectHarnessSkills(v types.HarnessSkills, enums ffi.EnumCases) vm.Value {
+func ObjectHarnessSkills(v types.HarnessSkills) vm.Value {
 	out := vm.NewMap()
 	itemsPaths := make([]vm.Value, len(v.Paths))
 	for indexPaths := range v.Paths {
 		itemsPaths[indexPaths] = vm.StringValue(v.Paths[indexPaths])
 	}
 	out.MapSet("paths", vm.ListValue(itemsPaths))
-	out.MapSet("form", enums.Case("SkillForm", string(v.Form)))
 	return out
 }
 
@@ -7086,6 +7137,7 @@ func ObjectKnowledgeRelatedOptions(v types.KnowledgeRelatedOptions) vm.Value {
 func ObjectRemoveOptions(v types.RemoveOptions) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("recursive", vm.BoolValue(v.Recursive))
+	out.MapSet("allowMissing", vm.BoolValue(v.AllowMissing))
 	return out
 }
 
@@ -7173,10 +7225,9 @@ func ObjectSetting(v types.Setting) vm.Value {
 	return out
 }
 
-func ObjectSkillsOptions(v types.SkillsOptions, enums ffi.EnumCases) vm.Value {
+func ObjectSkillsOptions(v types.SkillsOptions) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("name", vm.StringValue(v.Name))
-	out.MapSet("form", enums.Case("SkillForm", string(v.Form)))
 	return out
 }
 

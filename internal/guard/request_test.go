@@ -189,6 +189,14 @@ func (s *BuzzMeasureSuite) TestAPullRequestReadOrEditWritesNoWorkspaceFile() {
 	s.Contains(directAuthoringCommand("gh pr checkout 1104", DialectBash, s.at, s.root), fmt.Sprintf("[%s]", types.AuthoringSpawnUnclassified))
 }
 
+func (s *BuzzMeasureSuite) TestALineThatDoesNotParseNamesTheParseError() {
+	reason := directAuthoringCommand("echo \"unterminated", DialectBash, s.at, s.root)
+	s.Contains(reason, fmt.Sprintf("[%s]", types.AuthoringSpawnUnclassified))
+	s.Contains(reason, "does not parse as bash (1:6:")
+	s.Contains(reason, "fix the quoting")
+	s.NotContains(reason, "cannot classify")
+}
+
 func (s *BuzzMeasureSuite) TestASwitchKeepingUncommittedWorkPasses() {
 	s.Empty(directAuthoringCommand("git switch -c rebase-base origin/main", DialectBash, s.at, s.root))
 	s.Empty(directAuthoringCommand("git switch main", DialectBash, s.at, s.root))

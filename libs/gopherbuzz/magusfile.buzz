@@ -98,12 +98,48 @@ export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
     golangci\lintLib("libs/gopherbuzz", ctx.hasCharm("rw"));
 }
 export fun build(ctx: magus\Context, args: [str]) > void { go["go-build"](ctx); }
-// Runs the suite with -race under the default tags, then again under buzz_safe.
+// Runs the suite with -race under the default tags, buzz_safe and buzz_collect_eager,
+// which collects at every tick. Then the conformance suite runs eagerly without -race,
+// where a freed slot is reused at once, and its verdicts must match buzz_safe's.
+// Args after `--` replace ./... and . in every leg.
 export fun test(ctx: magus\Context, args: [str]) > void !> any {
     // Declared so a cache hit leaves the profile the root's coverage badge merges.
     ctx.writesFiles(["coverage.out"]);
-    go["go-test"](ctx, {"args": ["-race", "-covermode=atomic", "-coverprofile=coverage.out", "./..."]});
-    _ = proc\exec("go", ["test", "-race", "-tags", "buzz_safe", "./..."]);
+    final scope = if (args.len() > 0) args else ["./..."];
+    final covered = mut ["-race", "-covermode=atomic", "-coverprofile=coverage.out"];
+    final safe = mut ["test", "-race", "-tags", "buzz_safe"];
+    final eager = mut ["test", "-race", "-tags", "buzz_collect_eager"];
+    foreach (arg in scope) {
+        covered.append(arg);
+        safe.append(arg);
+        eager.append(arg);
+    }
+    go["go-test"](ctx, {"args": covered});
+    _ = proc\exec("go", args: safe);
+    _ = proc\exec("go", args: eager);
+
+    final verdicts = mut {"buzz_collect_eager": "", "buzz_safe": ""};
+    foreach (tags in ["buzz_collect_eager", "buzz_safe"]) {
+        final run = mut ["test", "-count=1", "-v", "-tags", tags, "-run", "^TestUpstreamConformance$"];
+        foreach (arg in (if (args.len() > 0) args else ["."])) { run.append(arg); }
+        final lines = mut [<str>];
+        foreach (line in proc\exec("go", args: run, opts: proc\ExecOptions{quiet = true}).stdout.split("\n")) {
+            final verdict = line.trim();
+            if (!verdict.startsWith("--- ")) { continue; }
+            // A verdict ends in its timing, which differs between any two runs.
+            final timing = verdict.indexOf(" (");
+            if (timing -> at) {
+                lines.append(verdict.sub(0, len: at));
+            } else {
+                lines.append(verdict);
+            }
+        }
+        lines.sort(fun (left: str, right: str) > bool => left < right);
+        verdicts[tags] = lines.join("\n");
+    }
+    if (verdicts["buzz_collect_eager"] != verdicts["buzz_safe"]) {
+        throw "test: the conformance verdicts under buzz_collect_eager differ from buzz_safe's:\n--- buzz_collect_eager\n{verdicts["buzz_collect_eager"]}\n--- buzz_safe\n{verdicts["buzz_safe"]}";
+    }
 }
 
 // Runs the benchmarks/comparison module's tests, which test's ./... skips because that
@@ -370,18 +406,24 @@ export fun buzzgen_bench_generate(ctx: magus\Context, args: [str]) > void !> any
     fs\writeFile(refusals, content: lines.join("\n"));
 }
 
-// Fuzzes the lexer for 30s; `magus run fuzz libs/gopherbuzz -- --fuzztime 2m` overrides it.
+// Runs one fuzzer for 30s: `--fuzzer` names FuzzTokenize (the default), FuzzUnmarshalChunk
+// or FuzzUnmarshalThenRun, and `magus run fuzz libs/gopherbuzz -- --fuzztime 2m` overrides the time.
 // go refuses -fuzz across packages, so go-test's ./... cannot run this.
 export fun fuzz(ctx: magus\Context, args: [str]) > void !> any {
-    final parsed = flags\parse(args, switches: [<str>], valued: ["--fuzztime"]);
+    final parsed = flags\parse(args, switches: [<str>], valued: ["--fuzzer", "--fuzztime"]);
     if (parsed.unknown.len() > 0 or parsed.positionals.len() > 0) {
-        throw "fuzz: unexpected arguments {args.join(" ")}; the only flag is --fuzztime <duration>";
+        throw "fuzz: unexpected arguments {args.join(" ")}; the flags are --fuzzer <name> and --fuzztime <duration>";
     }
-    // A crasher lands as a new file here.
-    ctx.writesFiles(["token/testdata/fuzz/**"]);
-    go["go-fuzz"](ctx, {"args": ["-fuzz", "FuzzTokenize", "-fuzztime", parsed.values["--fuzztime"] ?? "30s", "./token"]});
+    final fuzzer = parsed.values["--fuzzer"] ?? "FuzzTokenize";
+    final packages = {"FuzzTokenize": "token", "FuzzUnmarshalChunk": "vm", "FuzzUnmarshalThenRun": "vm"};
+    final dir = packages[fuzzer];
+    if (dir == null) {
+        throw "fuzz: unknown --fuzzer {fuzzer}; the fuzzers are FuzzTokenize, FuzzUnmarshalChunk and FuzzUnmarshalThenRun";
+    }
+    // A crasher lands as a new file in its package's testdata/fuzz.
+    ctx.writesFiles(["token/testdata/fuzz/**", "vm/testdata/fuzz/**"]);
+    go["go-fuzz"](ctx, {"args": ["-run", "^{fuzzer}$", "-fuzz", "^{fuzzer}$", "-fuzztime", parsed.values["--fuzztime"] ?? "30s", "./{dir!}"]});
 }
-
 // Before the first libs/gopherbuzz/v* tag this is "dev", never the root magus tag.
 fun module_version() > str !> any {
     final prefix = "libs/gopherbuzz/";

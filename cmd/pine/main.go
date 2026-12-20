@@ -38,7 +38,7 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithoutFFI(), buzz.WithCollection(), buzz.WithPrelude(prelude))
+	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithCollection(), buzz.WithPrelude(prelude))
 	var mods []buzz.Module
 	for _, m := range std.Modules {
 		if slices.Contains(offered, m.Name) {

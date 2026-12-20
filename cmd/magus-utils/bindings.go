@@ -581,12 +581,20 @@ func emitBuzzArgDecode(w *bytes.Buffer, a std.Arg, idx int) {
 	case std.TypeStringMap:
 		fmt.Fprintf(w, "\t\t%s := ffi.StringMap(bzArgs, %d)\n", a.Name, idx)
 	case std.TypeAnyMap:
-		fmt.Fprintf(w, "\t\t%s := ffi.AnyMap(bzArgs, %d)\n", a.Name, idx)
+		emitAnyArgDecode(w, "AnyMap", a.Name, idx, "")
 	case std.TypeAny:
-		fmt.Fprintf(w, "\t\t%s := ffi.Any(bzArgs, %d)\n", a.Name, idx)
+		emitAnyArgDecode(w, "Any", a.Name, idx, "")
 	case std.TypeInvalid:
-		fmt.Fprintf(w, "\t\t%s := ffi.Any(bzArgs, %d) // unsupported type %s\n", a.Name, idx, a.Type.GoType())
+		emitAnyArgDecode(w, "Any", a.Name, idx, " // unsupported type "+a.Type.GoType())
 	}
+}
+
+// emitAnyArgDecode emits a decode that can fail, so a cyclic or too deep value reaches the script as an error.
+func emitAnyArgDecode(w *bytes.Buffer, fn, name string, idx int, trailer string) {
+	fmt.Fprintf(w, "\t\t%s, err := ffi.%s(bzArgs, %d)%s\n", name, fn, idx, trailer)
+	fmt.Fprintln(w, "\t\tif err != nil {")
+	fmt.Fprintln(w, "\t\t\treturn vm.Null, ffi.Error(err)")
+	fmt.Fprintln(w, "\t\t}")
 }
 
 // argPackages collects the packages a module's trampolines spell a type from, an

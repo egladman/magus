@@ -1089,6 +1089,13 @@ var Settings = []configuration.Setting{
 		Doc:      "Adds exact names and prefix patterns such as MISE_* to the built-in env allowlist. A prefix must be at least three characters and end in \"_\"",
 	},
 	{
+		GoPath:   "BuzzFFI",
+		YamlPath: "buzz_ffi",
+		Kind:     command.Bool,
+		Usage:    "BuzzFFI enables zdef in magusfiles and 'magus buzz' scripts.",
+		Doc:      "Enables zdef in magusfiles and `magus buzz` scripts. zdef calls arbitrary C outside the bindings, the guard and the sandbox, so it is off unless declared. Spells and every other Buzz session keep it off",
+	},
+	{
 		GoPath:   "Spells.AllowShadow.[].Name",
 		YamlPath: "spells.allow_shadow.<name>.name",
 		Kind:     command.String,

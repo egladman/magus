@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/egladman/magus/libs/clikit/exit"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/types"
@@ -196,6 +197,35 @@ func runnerOver(o *opens) *ScriptRunner {
 	return &ScriptRunner{Open: o.open, Adopted: func(context.Context) bool { return false }}
 }
 
+type ScriptFFIDeclaredSuite struct{ suite.Suite }
+
+func TestScriptFFIDeclaredSuite(t *testing.T) { suite.Run(t, new(ScriptFFIDeclaredSuite)) }
+
+func (s *ScriptFFIDeclaredSuite) run(ffi bool) error {
+	r := runnerOver(&opens{})
+	r.FFI = ffi
+	r.Quiet = true
+	r.Host = ScriptHost{
+		RegisterModules:        func(context.Context, *buzz.Session, io.Writer) {},
+		RegisterSpellDecls:     func(*buzz.Session) {},
+		RegisterMagusNamespace: func(context.Context, *buzz.Session) {},
+		DeclareMagusTypes:      func(*buzz.Session) error { return nil },
+		RegisterSpellImports:   func(*buzz.Session) {},
+	}
+	const code = `final lib = zdef("libm", "double sqrt(double x);");`
+	return r.RunSource(s.T().Context(), s.T().TempDir(), ScriptOptions{Inline: true}, "-e", code, nil)
+}
+
+func (s *ScriptFFIDeclaredSuite) TestUndeclaredRefusesZdefNamingTheKey() {
+	err := s.run(false)
+	s.Require().ErrorIs(err, buzz.FFIDisabled)
+	s.ErrorContains(err, "buzz_ffi")
+}
+
+func (s *ScriptFFIDeclaredSuite) TestDeclaredGetsPastTheRefusal() {
+	s.NotErrorIs(s.run(true), buzz.FFIDisabled)
+}
+
 func TestScriptRunner_ContextRefusesAFailedLoadUnderTheSandbox(t *testing.T) {
 	o := &opens{err: errors.New("magusfile.buzz:1: broken on purpose")}
 	r := runnerOver(o)
@@ -231,6 +261,15 @@ func TestScriptRunner_RunContextCarriesOneEvaluation(t *testing.T) {
 		require.NoError(t, err)
 	}
 	assert.Equal(t, 1, builds)
+}
+
+// Upstream's entry search matches the script's own namespace. So the main runs.
+func TestScriptRunner_CallMainRunsANamespacedUnexportedMain(t *testing.T) {
+	sess := buzz.NewSession(t.Context())
+	require.NoError(t, sess.Exec(t.Context(), "namespace x;\nfun main(args: [str]) > int { return 3; }\n"))
+	err := (&ScriptRunner{}).callMain(t.Context(), sess, "x.buzz", nil)
+	require.Error(t, err, "main returned 3, so a run that called it exits 3")
+	assert.Equal(t, 3, exit.Code(err))
 }
 
 func TestScriptRunner_ContextCarriesTheScriptsOwnInvocationAncestor(t *testing.T) {

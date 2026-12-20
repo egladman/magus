@@ -1214,13 +1214,13 @@ func fileOperands(c hint.Invocation) []string {
 	return out
 }
 
-// backtickSubstFires reports a backtick command substitution anywhere on the line. Only the
-// parse can tell: a backtick inside single quotes or a quoted heredoc is text, and one
-// inside double quotes is a command.
+// backtickSubstFires reports a backtick command substitution anywhere on the line, or a
+// stray backtick that alone keeps it from parsing. Only the parse tells text from a command.
 func backtickSubstFires(command string, d Dialect) bool {
 	f, err := parseFile(command, d)
 	if err != nil {
-		return false
+		_, withoutBackticks := parseFile(strings.ReplaceAll(command, "`", ""), d)
+		return strings.Contains(command, "`") && withoutBackticks == nil
 	}
 	found := false
 	syntax.Walk(f, func(n syntax.Node) bool {

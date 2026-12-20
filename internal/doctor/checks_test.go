@@ -354,7 +354,7 @@ func writeModHarness(t *testing.T, w *testkit.Workspace, enable bool, installed 
   "api_version": "magus.harness/v1alpha1",
   "id": "mod-host",
   "display": {"name": "Mod Host"},
-  "skills": {"paths": [], "form": "both"},
+  "skills": {"paths": []},
   "settings": [
     {"path": ".claude/settings.json", "key": ["extraKnownMarketplaces", "magus"], "value": {"source": {"source": "github", "repo": "egladman/magus"}}},
     {"path": ".claude/settings.json", "key": ["enabledPlugins", "magus@magus"], "value": true}
@@ -764,7 +764,7 @@ func TestCheckAgentSkills(t *testing.T) {
 		w := testkit.NewWorkspace(t)
 		writeDoctorHarness(t, w)
 		catalog := agent.Default(types.KnowledgeAPIVersion)
-		_, _, err := catalog.WriteSkillTree(w.Root(), ".agents/skills", false, types.SkillFormBoth)
+		_, _, err := catalog.WriteSkillTree(w.Root(), ".agents/skills", false)
 		require.NoError(t, err)
 		w.Write(".agents/skills/magus-retired/SKILL.md",
 			string(catalog.StampSkill("magus-retired", []byte("---\nname: magus-retired\n---\n\n# gone\n"), tier.SkillVariantShort)))
@@ -788,7 +788,7 @@ func TestCheckAgentSkills(t *testing.T) {
 		w := testkit.NewWorkspace(t)
 		writeDoctorHarness(t, w)
 		catalog := agent.Default(types.KnowledgeAPIVersion)
-		_, _, err := catalog.WriteSkillTree(w.Root(), ".agents/skills", false, types.SkillFormBoth)
+		_, _, err := catalog.WriteSkillTree(w.Root(), ".agents/skills", false)
 		require.NoError(t, err)
 		require.NoError(t, os.MkdirAll(w.Path(".agents/skills/magus-retired"), 0o755))
 		r := &runner{ws: boundWorkspace(t, w.Root(), "test-host")}

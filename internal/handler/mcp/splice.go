@@ -8,6 +8,7 @@ import (
 
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/internal/edit"
+	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
@@ -27,8 +28,9 @@ type spliceTool struct {
 }
 
 type spliceResponse struct {
-	Plan    types.Plan                   `json:"plan"`
-	Applied *types.Result[types.Applied] `json:"applied,omitempty"`
+	Plan      types.Plan                   `json:"plan"`
+	Applied   *types.Result[types.Applied] `json:"applied,omitempty"`
+	Placement []string                     `json:"placement,omitempty"`
 }
 
 func (t *spliceTool) Name() string { return hint.ToolSplice.String() }
@@ -56,13 +58,18 @@ func (t *spliceTool) Invoke(ctx context.Context, req spell.InvokeRequest) (spell
 			plan.Refused = append(plan.Refused, types.Refusal{Path: change.Path, Reason: "path must stay inside the workspace"})
 		}
 	}
+	var out spliceResponse
 	if len(plan.Refused) == 0 {
-		plan, err = std.SplicePlan(ctx, parsed.Changes)
+		preview, placement := guard.CapturePlacement(ctx, t.workspace.Root(), t.workspace.CacheDir())
+		plan, err = std.SplicePlan(preview, parsed.Changes)
 		if err != nil {
 			return spell.InvokeResponse{}, err
 		}
+		if len(plan.Refused) == 0 {
+			out.Placement = placement()
+		}
 	}
-	out := spliceResponse{Plan: plan}
+	out.Plan = plan
 	if apply {
 		if err := ctx.Err(); err != nil {
 			return spell.InvokeResponse{}, err
@@ -107,10 +114,11 @@ func (t *spliceTool) scopedContext(ctx context.Context) (context.Context, error)
 		ctx = std.WithEditJudge(ctx, spliceEditJudge(callerJudge, workspaceJudge))
 	}
 	rules := []filesystem.Rule{{Path: root, Read: true, Write: !actor.Unstamped}}
-	policy := sandbox.Policy{Workspace: root}
+	policy := &sandbox.Policy{Workspace: root}
 	base := sandbox.PolicyFromContext(ctx)
 	if base != nil {
-		policy = *base
+		copied := *base
+		policy = &copied
 	}
 	if lease != "" {
 		ctx, err = jobtypes.WithLease(ctx, lease)
@@ -124,6 +132,8 @@ func (t *spliceTool) scopedContext(ctx context.Context) (context.Context, error)
 		boundary, narrowed := scissors.LeaseBoundary(row, jobtypes.LeaseSourceEnv, root)
 		if narrowed {
 			rules = boundary.Narrow(rules)
+			// The boundary also answers which paths the lease holds only to remove.
+			policy = policy.Narrowed(boundary)
 		}
 		policy.Lease, policy.LeaseFrom = lease, jobtypes.LeaseSourceEnv
 	}
@@ -141,7 +151,7 @@ func (t *spliceTool) scopedContext(ctx context.Context) (context.Context, error)
 	}
 	policy.Workspace = root
 	policy.FS.Rules = rules
-	return sandbox.WithPolicy(ctx, &policy), nil
+	return sandbox.WithPolicy(ctx, policy), nil
 }
 
 func (t *spliceTool) liveLease(ctx context.Context, lease string) (jobtypes.Job, error) {

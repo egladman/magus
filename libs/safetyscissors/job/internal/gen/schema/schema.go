@@ -153,6 +153,8 @@ var runAttemptRecord = json.ObjectSchema{Name: "runAttemptRecord", Closed: true,
 	"dirty":               nil,
 	"lease":               nil,
 	"extra_args":          nil,
+	"check":               nil,
+	"checkpoint":          nil,
 	"observed_generation": nil,
 }}
 

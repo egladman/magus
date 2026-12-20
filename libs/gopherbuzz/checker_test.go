@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egladman/magus/libs/diagnostics"
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
@@ -1397,6 +1398,76 @@ func typeWarnings(t *testing.T, src string) []typeError {
 	errs, warnings := checkWithGlobals(prog, nil, nil, nil, nil, nil, nil, true)
 	require.Empty(t, errs, "the fixture must type-check cleanly, or the warning is not what failed it")
 	return warnings
+}
+
+// checkerLinearSuite pins the checker's cost to the size of the tree.
+type checkerLinearSuite struct{ suite.Suite }
+
+func TestCheckerLinearSuite(t *testing.T) { suite.Run(t, new(checkerLinearSuite)) }
+
+func chain(first, op, term string, n int) string {
+	var sb strings.Builder
+	sb.WriteString(first)
+	for i := 1; i < n; i++ {
+		sb.WriteString(" " + op + " " + term)
+	}
+	return sb.String()
+}
+
+// checkCounted checks src and counts infer calls. The deadline fails an
+// exponential check instead of hanging the suite.
+func (s *checkerLinearSuite) checkCounted(src string) ([]typeError, int) {
+	type result struct {
+		errs  []typeError
+		calls int
+	}
+	done := make(chan result, 1)
+	go func() {
+		prog, err := ParseEmbedded(src)
+		if err != nil {
+			done <- result{errs: []typeError{{Msg: err.Error()}}}
+			return
+		}
+		c := &checker{
+			types:    map[string]types.Type{},
+			required: map[*types.ObjectType][]string{},
+			embedded: true,
+			base:     (*checkPrelude)(nil).sync(nil),
+		}
+		errs, _ := c.checkProgram(prog, nil, nil)
+		done <- result{errs, c.inferCalls}
+	}()
+	select {
+	case r := <-done:
+		return r.errs, r.calls
+	case <-time.After(2 * time.Second):
+		s.FailNow("check did not finish in 2s: it is not linear in the tree")
+		return nil, 0
+	}
+}
+
+func (s *checkerLinearSuite) TestAnyOperandChainInfersEachNodeOnce() {
+	const n = 64
+	errs, calls := s.checkCounted("fun main() > void { final a: any = 1; final _x = " + chain("a", "-", "a", n) + "; }")
+	s.Empty(errs)
+	s.LessOrEqual(calls, 4*(2*n+8))
+}
+
+func (s *checkerLinearSuite) TestIntLiteralChainInfersEachNodeOnce() {
+	const n = 20000
+	errs, calls := s.checkCounted("fun main() > void { final _x = " + chain("1", "+", "1", n) + "; }")
+	s.Empty(errs)
+	s.LessOrEqual(calls, 4*(2*n+8))
+}
+
+func (s *checkerLinearSuite) TestUndefinedOperandIsReportedOncePerOccurrence() {
+	const n = 64
+	errs, _ := s.checkCounted("fun main() > void { final _x = " + chain("zz", "/", "zz", n) + "; }")
+	var got int
+	for _, e := range errs {
+		got += strings.Count(e.Msg, "undefined: zz")
+	}
+	s.Equal(n, got)
 }
 
 // accumulationSuite pins BZZ3002: what rebuilds an accumulator from itself

@@ -32,5 +32,5 @@ func magusSkills(ctx context.Context, opts types.SkillsOptions) ([]types.Skill, 
 		return nil, fmt.Errorf("magus\\Workspace.skills: %w", err)
 	}
 	ctx = agent.ContextWithWiredHarnesses(ctx, wired)
-	return skillCatalog().Offered(ctx, ws.Root(), wired, agent.SkillQuery{Name: opts.Name, Form: opts.Form})
+	return skillCatalog().Offered(ctx, ws.Root(), wired, agent.SkillQuery{Name: opts.Name})
 }

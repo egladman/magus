@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus"
+	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -19,6 +20,25 @@ import (
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
 )
+
+func TestDescribeNounsMatchCommandTree(t *testing.T) {
+	for _, root := range commands.Root.Spec.Children {
+		if root.Name != "describe" {
+			continue
+		}
+		seen := make(map[string]bool)
+		for _, child := range root.Children {
+			seen[child.Name] = true
+			_, ok := describeAlias[child.Name]
+			assert.True(t, ok, "command noun %q has no alias", child.Name)
+		}
+		for noun := range describeAlias {
+			assert.True(t, seen[noun], "alias %q has no command", noun)
+		}
+		return
+	}
+	t.Fatal("describe command missing")
+}
 
 // TestDescribeTargets_SpellsSorted pins that the spells a target lists come out in name
 // order however the registry was filled: they used to follow the built-ins' map order, so

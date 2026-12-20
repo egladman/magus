@@ -1,4 +1,4 @@
-package httpx
+package secrets
 
 import (
 	"fmt"
@@ -10,7 +10,7 @@ import (
 const maxRedirects = 10
 
 // GuardRedirect is an http.Client CheckRedirect. It refuses a redirect from https to any
-// other scheme, stops after maxRedirects, and strips credential headers when the target
+// other scheme and stops after maxRedirects. It strips credential headers when the target
 // host differs from the first request's.
 //
 // Go itself strips only Authorization and Cookie across hosts, and a caller may carry its

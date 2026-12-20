@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"html"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,7 +12,6 @@ import (
 	"github.com/egladman/magus/internal/generate/emit"
 	"github.com/egladman/magus/libs/clikit/command"
 	"github.com/egladman/magus/libs/clikit/exit"
-	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/types"
 )
 
@@ -44,7 +44,7 @@ func main() {
 // `knowledge-api-version` no install ever writes would be worse than no page.
 func run(outDir string) error {
 	cat := agent.Default(types.KnowledgeAPIVersion)
-	defs, err := cat.EmbeddedSkills()
+	skills, err := cat.RenderedSkills()
 	if err != nil {
 		return err
 	}
@@ -52,28 +52,16 @@ func run(outDir string) error {
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return err
 	}
-	full := make([]agent.AgentSkill, 0, len(defs))
-	short := make([]agent.AgentSkill, 0, len(defs))
-	for _, def := range defs {
-		f, err := cat.Render(def, tier.SkillVariantFull)
-		if err != nil {
-			return err
-		}
-		s, err := cat.Render(def, tier.SkillVariantShort)
-		if err != nil {
-			return err
-		}
-		full = append(full, f)
-		short = append(short, s)
-		page := renderSkill(cat, f, s)
-		if err := emit.File(filepath.Join(outDir, f.Name+".md"), []byte(page)); err != nil {
+	for _, skill := range skills {
+		page := renderSkill(cat, skill)
+		if err := emit.File(filepath.Join(outDir, skill.Name+".md"), []byte(page)); err != nil {
 			return err
 		}
 	}
-	if err := emit.File(filepath.Join(outDir, "index.md"), []byte(renderIndex(full, short))); err != nil {
+	if err := emit.File(filepath.Join(outDir, "index.md"), []byte(renderIndex(skills))); err != nil {
 		return err
 	}
-	return prune(outDir, full)
+	return prune(outDir, skills)
 }
 
 // prune deletes pages for skills this binary no longer ships.
@@ -111,88 +99,26 @@ func prune(outDir string, shipped []agent.AgentSkill) error {
 	return nil
 }
 
-// renderSkill writes one skill's page: what it is for, then both forms
-// fenced verbatim.
-//
-// The two bodies share one position on the page, behind a tab strip, so the reader
-// flips between them rather than scrolling from one to the other; see writeVariants.
-func renderSkill(cat *agent.Catalog, full, short agent.AgentSkill) string {
-	// The reference uses the same embedded text as installation. The installer
-	// supplies the provenance stamp that magus doctor needs to check drift.
+// renderSkill shows the files under the skill's one installed name.
+func renderSkill(cat *agent.Catalog, skill agent.AgentSkill) string {
 	var b strings.Builder
-	// The two byte counts are stated as FACTS; the SSG turns them into a percentage
-	// and a <progress> bar (engine/meta.buzz:insertSizeRatio). Presentation is the
-	// renderer's job, and a generated page hands it data rather than markup.
-	fmt.Fprintf(&b, "---\ntitle: %s\ngenerated_from: internal/agent/skills/%s/SKILL.md\ndescription: %q\ntags: [agents, skills, %s]\n"+
-		"skill_full_bytes: %d\nskill_short_bytes: %d\n---\n\n",
-		full.Name, full.Name, firstSentence(full.Description), full.Name, len(full.Body), len(short.Body))
-	fmt.Fprintf(&b, "# %s\n\n", full.Name)
-	fmt.Fprintf(&b, "%s\n\n", full.Description)
-	fmt.Fprintf(&b, "Install it, rather than copying from this page:\n\n")
-	fmt.Fprintf(&b, "```sh\nmagus agent install .claude/skills   # writes both forms below\n```\n\n")
-	fmt.Fprintf(&b, "An installed copy carries a provenance stamp, so `magus doctor` can tell "+
-		"you when a magus upgrade has made it stale. Text copied from this page carries none.\n\n")
-
-	writeStampTable(&b, cat, full)
-
-	writeVariants(&b, full, short)
+	fmt.Fprintf(&b, "---\ntitle: %s\ngenerated_from: internal/agent/skills/%s/SKILL.md\ndescription: %q\ntags: [agents, skills, %s]\n---\n\n",
+		skill.Name, skill.Name, firstSentence(skill.Description), skill.Name)
+	fmt.Fprintf(&b, "# %s\n\n%s\n\n", skill.Name, skill.Description)
+	b.WriteString("Install the catalog with its provenance stamps so `magus doctor` can check for changes.\n\n")
+	b.WriteString("```sh\nmagus agent install .claude/skills\n```\n\n")
+	writeStampTable(&b, cat, skill)
+	writeSkillFile(&b, skill.Name, "SKILL.md", skill.Body)
+	if skill.Reference != "" {
+		writeSkillFile(&b, skill.Name, "reference.md", skill.Reference)
+	}
 	return b.String()
 }
 
-// writeVariants writes both forms into one tab strip, so the reader flips
-// between them in place rather than scrolling from one to the other.
-//
-// The comparison a reader wants is "what did the short one drop". Two walls of
-// near-identical text answer that badly however they are stacked, because the bodies
-// are never in the same position on screen. Swapping one for the other at a fixed
-// position makes the difference a flicker.
-//
-// No script. The strip is the site's existing radio-and-label pattern: the input is
-// visually hidden, its label is the tab, and the stylesheet shows the panel whose
-// input is checked. Every tab set on the site shares those rules, so a page adds
-// markup and no CSS.
-//
-// The ids are per skill because a radio GROUP is per name and an id is per document:
-// two strips sharing either would fight, and every skill page is its own document
-// only until someone assembles them onto one.
-func writeVariants(b *strings.Builder, full, short agent.AgentSkill) {
-	b.WriteString("## The two forms\n\nBoth are hand-authored from one source body. The short form " +
-		"is the always-loaded primary - the enumeration dropped, the judgment kept, for the most " +
-		"capable readers rather than the least. The full form is its `<name>-full` twin, loaded by " +
-		"name when a reader wants the rationale. The bar above shows how much shorter the primary " +
-		"is; switch between them here to see exactly what it gave up. See " +
-		"[Skills](../../guides/integrations/agents/skills.md) for how to choose.\n\n")
-
-	shortTab, fullTab := full.Name+"-tab-short", full.Name+"-tab-full"
-	fmt.Fprintf(b, "<article class=\"landing-tabs\">\n<header>\n"+
-		"<input type=\"radio\" name=%q id=%q checked>\n<label for=%q>Short form</label>\n"+
-		"<input type=\"radio\" name=%q id=%q>\n<label for=%q>Full form</label>\n</header>\n\n",
-		full.Name+"-variant", shortTab, shortTab, full.Name+"-variant", fullTab, fullTab)
-
-	// A blank line after the opening tag hands the block back to the Markdown parser,
-	// which is what lets a fence render inside it; the same trick the <details> blocks
-	// in the prose pages use.
-	writeVariantPanel(b, full.Name, short.Body)
-	writeVariantPanel(b, full.Name+"-full", full.Body)
-	b.WriteString("</article>\n")
-}
-
-// writeVariantPanel writes one tab panel: how to read that exact variant from the
-// binary, then its body.
-//
-// The command is per PANEL, not per page, because the two variants are two entries in
-// the archive and the reader wants the one they are looking at. `-O` writes to stdout:
-// this reads a skill, it does not install one, so it puts nothing in the reader's
-// working tree and needs no destination to be chosen first.
-//
-// It is also the honest form of "do not copy from this page". Text copied out of a
-// browser carries no provenance stamp; these bytes come out of the binary with theirs,
-// which is what `magus doctor` grades later.
-func writeVariantPanel(b *strings.Builder, dir, body string) {
-	b.WriteString("<section class=\"landing-tabpanel\">\n\n")
-	fmt.Fprintf(b, "```sh\nmagus agent install --tar | tar -xO -f - %s/SKILL.md\n```\n\n", dir)
+func writeSkillFile(b *strings.Builder, dir, name, body string) {
+	fmt.Fprintf(b, "## %s\n\n", name)
+	fmt.Fprintf(b, "```sh\nmagus agent install --tar | tar -xO -f - %s/%s\n```\n\n", dir, name)
 	writeFenced(b, body)
-	b.WriteString("\n</section>\n\n")
 }
 
 // writeFenced wraps body in a code fence LONGER than any backtick run inside it.
@@ -226,57 +152,24 @@ func writeFenced(w *strings.Builder, body string) {
 `, fence, body, fence)
 }
 
-// renderIndex is the section landing: a table of every skill with what each
-// form costs, so the choice can be made on numbers rather than vibes.
-func renderIndex(full, short []agent.AgentSkill) string {
+func renderIndex(skills []agent.AgentSkill) string {
 	var b strings.Builder
 	b.WriteString("---\ntitle: Agent skills\n")
-	b.WriteString("description: \"Every skill magus installs, in both curated forms, generated from the embedded bodies.\"\n")
+	b.WriteString("description: \"Every skill magus installs, generated from the embedded catalog.\"\n")
 	b.WriteString("tags: [agents, skills, reference]\npage_type: overview\n---\n\n")
 	b.WriteString("# Agent skills\n\n")
-	b.WriteString("These are the skills `magus agent install` writes, reproduced verbatim from the\n")
-	b.WriteString("bodies embedded in the binary. Each ships in two hand-authored forms, and\n")
-	b.WriteString("install writes both: the short form is the always-loaded primary, and the full form\n")
-	b.WriteString("is its `<name>-full` twin, loaded by name when a reader needs the rationale.\n")
-	b.WriteString("See [Skills](../../guides/integrations/agents/skills.md) for the difference.\n\n")
+	b.WriteString("Each skill has one directory. Start with `SKILL.md` and follow its links to\n")
+	b.WriteString("`reference.md` for examples and details. See [Skills](../../guides/integrations/agents/skills.md) for installation instructions.\n\n")
 
-	// Cards rather than a table. The row a reader wants is one skill, and a table made
-	// them read across five columns to reach the sentence that says whether it is the
-	// one; the card leads with the name and the sentence, and carries the sizes as a
-	// footnote. It is the site's existing card grid, so this adds markup and no CSS.
-	var tf, ts int
 	b.WriteString("<div class=\"grid landing-cards\">\n")
-	for i, f := range full {
-		s := short[i]
-		tf += len(f.Body)
-		ts += len(s.Body)
+	for _, skill := range skills {
 		fmt.Fprintf(&b, "  <a class=\"landing-card\" href=\"%s/\">"+
 			"<span class=\"landing-card-title\">%s</span>"+
-			"<span class=\"landing-card-body\">%s</span>"+
-			"<span class=\"landing-card-body\"><small>%s short, %s full - %d%% shorter</small></span></a>\n",
-			f.Name, f.Name, strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;").Replace(firstSentence(f.Description)),
-			kb(len(s.Body)), kb(len(f.Body)), percentSaved(len(f.Body), len(s.Body)))
+			"<span class=\"landing-card-body\">%s</span></a>\n",
+			skill.Name, skill.Name, html.EscapeString(firstSentence(skill.Description)))
 	}
-	b.WriteString("</div>\n\n")
-	fmt.Fprintf(&b, "All %d together are %s installed as the short form, against %s for the full "+
-		"twins: %d%% less always-loaded text.\n", len(full), kb(ts), kb(tf), percentSaved(tf, ts))
+	b.WriteString("</div>\n")
 	return b.String()
-}
-
-// percentSaved is how much shorter the short form is, as a whole percent. Zero when
-// there is no full body to measure against, which is a skill that ships one form.
-func percentSaved(full, short int) int {
-	if full <= 0 {
-		return 0
-	}
-	return (full - short) * 100 / full
-}
-
-// kb renders a byte count the way a reader compares two of them. The exact figures stay
-// in each page's frontmatter for the size bar; a listing of fourteen skills wants the
-// magnitude.
-func kb(n int) string {
-	return fmt.Sprintf("%.1f KB", float64(n)/1024)
 }
 
 // firstSentence trims a skill's description to its opening claim, for a table cell
@@ -297,11 +190,9 @@ func firstSentence(s string) string {
 // reads to decide "up to date" or "STALE".
 //
 // The values come from the catalog rather than a literal, so the table cannot
-// drift from what install actually writes. skill-content fingerprints THIS skill
-// alone; both of its forms report the same one, which is why they go
-// stale together and why an edit to a different skill leaves this page alone.
+// drift from what install actually writes.
 func writeStampTable(b *strings.Builder, cat *agent.Catalog, skill agent.AgentSkill) {
-	body := string(cat.StampSkill(skill.Name, cat.RenderSkill(skill), tier.SkillVariantFull))
+	body := string(cat.StampSkill(skill.Name, cat.RenderSkill(skill), skill.Variant))
 
 	b.WriteString("## What an installed copy carries\n\n")
 	b.WriteString("`magus agent install` writes this frontmatter above the body. " +
@@ -327,6 +218,5 @@ func writeStampTable(b *strings.Builder, cat *agent.Catalog, skill agent.AgentSk
 			break
 		}
 	}
-	b.WriteString("\nThe `skill-content` digest covers this skill alone, and both forms below " +
-		"report it: they go stale together, never one silently, and a change to another skill does not move it.\n\n")
+	b.WriteString("\nThe `skill-content` digest covers the source of this skill and its reference.\n\n")
 }

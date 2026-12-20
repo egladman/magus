@@ -31,7 +31,7 @@ func TestHarnessInstallReportsWhatItWroteAndPruned(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
-	_, _, err := catalog.installHarnessSkillPath(context.Background(), root, dest, types.SkillFormFull, HarnessInstallOptions{Text: true})
+	_, _, err := catalog.installHarnessSkillPath(context.Background(), root, dest, HarnessInstallOptions{Text: true})
 	require.NoError(t, err)
 	assert.Contains(t, log.String(), `msg=wrote component="agent harness install"`)
 
@@ -43,7 +43,7 @@ func TestHarnessInstallReportsWhatItWroteAndPruned(t *testing.T) {
 
 	log.Reset()
 	out := testkit.CaptureStdout(t, func() {
-		_, _, err := catalog.installHarnessSkillPath(context.Background(), root, dest, types.SkillFormFull, HarnessInstallOptions{Text: true})
+		_, _, err := catalog.installHarnessSkillPath(context.Background(), root, dest, HarnessInstallOptions{Text: true})
 		require.NoError(t, err)
 	})
 	assert.NoDirExists(t, orphan)
@@ -54,7 +54,7 @@ func TestHarnessInstallReportsWhatItWroteAndPruned(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(orphan, "SKILL.md"),
 		catalog.StampSkill("magus-retired", []byte("---\nname: magus-retired\n---\n\n# gone\n"), tier.SkillVariantShort), 0o644))
 	out = testkit.CaptureStdout(t, func() {
-		_, _, err := catalog.installHarnessSkillPath(context.Background(), root, dest, types.SkillFormFull, HarnessInstallOptions{DryRun: true, Text: true})
+		_, _, err := catalog.installHarnessSkillPath(context.Background(), root, dest, HarnessInstallOptions{DryRun: true, Text: true})
 		require.NoError(t, err)
 	})
 	assert.DirExists(t, orphan)

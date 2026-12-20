@@ -34,7 +34,7 @@ type CallKind string
 
 const (
 	CallKindMCPTool        CallKind = "mcp_tool_call"
-	CallKindJob            CallKind = "job"             // a server background job
+	CallKindServerActivity CallKind = "job"             // server completions and review notifications
 	CallKindConfigChange   CallKind = "config_change"   // magus.yaml changed, or a config set
 	CallKindTokenLifecycle CallKind = "token_lifecycle" // a connector token minted or revoked
 	CallKindSandboxDenial  CallKind = "sandbox_denial"  // the policy check refused an access
@@ -51,6 +51,8 @@ const (
 	// CallKindGuardPolicy is a change to the effective workspace guard rules,
 	// written only on a change.
 	CallKindGuardPolicy CallKind = "guard_policy"
+	// CallKindJobMutation records a ledger write or a failed attempt.
+	CallKindJobMutation CallKind = "job_mutation"
 )
 
 // Outcome is whether a call succeeded.
@@ -72,12 +74,16 @@ type Call struct {
 	Name       string // the specific call: a tool name, a job command; "action" on disk
 	Lease      string // the lease the call belongs to; empty when uncorrelated
 	LeaseFrom  job.LeaseSource
-	Outcome    Outcome
-	Error      string
-	Duration   time.Duration // "duration_ms"
-	Request    Payload       // "request_ref", "request_bytes"
-	Response   Payload       // "response_ref", "response_bytes"
-	Preview    string        // the response's opening characters
+	// A job mutation targets Job. Lease names the acting lease, when bound.
+	Job       string
+	Actor     string // bound, unbound or unstamped
+	Committed bool   // the row persisted, even if subsequent work failed
+	Outcome   Outcome
+	Error     string
+	Duration  time.Duration // "duration_ms"
+	Request   Payload       // "request_ref", "request_bytes"
+	Response  Payload       // "response_ref", "response_bytes"
+	Preview   string        // the response's opening characters
 	// Guard is how the call was judged, nil when no guard judged it.
 	Guard *Guard
 }
@@ -121,6 +127,9 @@ type callLine struct {
 	Action        string          `json:"action"`
 	Lease         string          `json:"lease,omitempty"`
 	LeaseFrom     job.LeaseSource `json:"lease_from,omitempty"`
+	Job           string          `json:"job,omitempty"`
+	Actor         string          `json:"actor,omitempty"`
+	Committed     bool            `json:"committed,omitzero"`
 	Outcome       Outcome         `json:"outcome"`
 	Error         string          `json:"error,omitempty"`
 	DurationMs    int64           `json:"duration_ms"`
@@ -149,6 +158,9 @@ func (c Call) line() callLine {
 		Action:        c.Name,
 		Lease:         c.Lease,
 		LeaseFrom:     c.LeaseFrom,
+		Job:           c.Job,
+		Actor:         c.Actor,
+		Committed:     c.Committed,
 		Outcome:       c.Outcome,
 		Error:         c.Error,
 		DurationMs:    c.Duration.Milliseconds(),
@@ -181,6 +193,9 @@ func (l callLine) call() Call {
 		Name:      l.Action,
 		Lease:     l.Lease,
 		LeaseFrom: l.LeaseFrom,
+		Job:       l.Job,
+		Actor:     l.Actor,
+		Committed: l.Committed,
 		Outcome:   l.Outcome,
 		Error:     l.Error,
 		Duration:  millis(l.DurationMs),
@@ -227,6 +242,11 @@ func (c Call) LogValue() slog.Value {
 	attrs = append(attrs, slog.String("action", l.Action))
 	attrs = appendString(attrs, "lease", l.Lease)
 	attrs = appendString(attrs, "lease_from", string(l.LeaseFrom))
+	attrs = appendString(attrs, "job", l.Job)
+	attrs = appendString(attrs, "actor", l.Actor)
+	if l.Kind == CallKindJobMutation {
+		attrs = append(attrs, slog.Bool("committed", l.Committed))
+	}
 	attrs = append(attrs, slog.String("outcome", string(l.Outcome)))
 	attrs = appendString(attrs, "error", l.Error)
 	attrs = appendInt(attrs, "duration_ms", l.DurationMs)

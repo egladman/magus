@@ -113,9 +113,9 @@ func run(ctx context.Context, o opts) (err error) {
 		return nil
 	}
 
-	// Strict by default, matching upstream Buzz (which has no embedded mode); the
-	// embedding hosts opt into leniency, and so can this CLI via --embedded.
-	var sessOpts []buzz.Option
+	// Strict, with zdef on, as upstream Buzz has it; --embedded opts into the
+	// embedding hosts' leniency.
+	sessOpts := []buzz.Option{buzz.WithFFI()}
 	if o.embedded {
 		sessOpts = append(sessOpts, buzz.WithEmbedded())
 	}
