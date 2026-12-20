@@ -24,6 +24,7 @@ import (
 	"github.com/egladman/magus/internal/httpx"
 	"github.com/egladman/magus/internal/retry"
 	"github.com/egladman/magus/internal/rpcerr"
+	"github.com/egladman/magus/libs/secrets"
 	"github.com/egladman/magus/types"
 )
 
@@ -692,7 +693,7 @@ func (o httpOpts) client(r httpRetry) *http.Client {
 	return retry.NewHTTPClient(redirectGuardClient, ropts...)
 }
 
-var redirectGuardClient = &http.Client{CheckRedirect: httpx.GuardRedirect}
+var redirectGuardClient = &http.Client{CheckRedirect: secrets.GuardRedirect}
 
 // shouldRetry is the retry policy derived from the curl-style options. Exactly
 // one of resp/err is non-nil. Transport errors retry on timeouts (and, when
