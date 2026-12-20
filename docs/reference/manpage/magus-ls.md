@@ -28,6 +28,16 @@ json or yaml for structured output suitable for scripting. -o name prints one
 project path per line. -o template accepts a Go text/template evaluated
 against the value -o json emits, so its field names are the json keys.
 
+### ls jobs options
+
+**--[no-]all** (default: off)
+: Include ended jobs, their unmerged work and every in-flight change
+
+### ls job options
+
+**--[no-]all** (default: off)
+: Include ended jobs, their unmerged work and every in-flight change
+
 ## Subcommands
 
 **targets**
@@ -37,7 +47,7 @@ against the value -o json emits, so its field names are the json keys.
 : The same listing; the noun takes either spelling
 
 **jobs**
-: List every job this repository carries, whoever holds it, with the pairs that claim the same path
+: List live jobs and the pairs that claim the same path
 
 **job**
 : The same listing; the noun takes either spelling

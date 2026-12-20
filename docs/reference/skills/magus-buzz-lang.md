@@ -3,21 +3,17 @@ title: magus-buzz-lang
 generated_from: internal/agent/skills/magus-buzz-lang/SKILL.md
 description: "Write, fix and debug Buzz, the statically typed language of magusfile.buzz, spells and `magus buzz` scripts."
 tags: [agents, skills, magus-buzz-lang]
-skill_full_bytes: 13788
-skill_short_bytes: 9990
 ---
 
 # magus-buzz-lang
 
 Write, fix and debug Buzz, the statically typed language of magusfile.buzz, spells and `magus buzz` scripts. Use BEFORE writing or editing any .buzz file or a `magus buzz -e` snippet; when a Buzz check or run fails (a BZZ code, `expected '=', got ':'`, `argument 2 must be labeled`, `not allowed at the top level`, `null is not callable`); and for any one-off script in a magus workspace, since Buzz is already installed with the host modules (fs, json, yaml, http, template, vcs). Carries the syntax that differs from TypeScript, Go and Python, every built-in method, a reference script, and the check-fix-run loop. Do NOT use to review existing Buzz (magus-buzz-review).
 
-Install it, rather than copying from this page:
+Install the catalog with its provenance stamps so `magus doctor` can check for changes.
 
 ```sh
-magus agent install .claude/skills   # writes both forms below
+magus agent install .claude/skills
 ```
-
-An installed copy carries a provenance stamp, so `magus doctor` can tell you when a magus upgrade has made it stale. Text copied from this page carries none.
 
 ## What an installed copy carries
 
@@ -31,23 +27,11 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
 | `skill-content` | `48ae51a9a37a` |
-| `skill-variant` | `full` |
+| `skill-variant` | `short` |
 
-The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
+The `skill-content` digest covers the source of this skill and its reference.
 
-## The two forms
-
-Both are hand-authored from one source body. The short form is the always-loaded primary - the enumeration dropped, the judgment kept, for the most capable readers rather than the least. The full form is its `<name>-full` twin, loaded by name when a reader wants the rationale. The bar above shows how much shorter the primary is; switch between them here to see exactly what it gave up. See [Skills](../../guides/integrations/agents/skills.md) for how to choose.
-
-<article class="landing-tabs">
-<header>
-<input type="radio" name="magus-buzz-lang-variant" id="magus-buzz-lang-tab-short" checked>
-<label for="magus-buzz-lang-tab-short">Short form</label>
-<input type="radio" name="magus-buzz-lang-variant" id="magus-buzz-lang-tab-full">
-<label for="magus-buzz-lang-tab-full">Full form</label>
-</header>
-
-<section class="landing-tabpanel">
+## SKILL.md
 
 ```sh
 magus agent install --tar | tar -xO -f - magus-buzz-lang/SKILL.md
@@ -60,6 +44,8 @@ Buzz small, statically typed scripting language. It looks like TypeScript or
 Swift and in no model's training data, so code written from habit parses often
 enough to mislead. Work in this order: copy shapes on this page,
 check, fix first error, run.
+
+[Details](reference.md#writing-buzz)
 
 ## loop
 
@@ -77,6 +63,8 @@ magus buzz -e 'import "std"; std\print(1);'    # inline: needs no main; files an
    script, or its tests, before calling it done.
 3. `null is not callable` at run time means you called method or function that
    does not exist. Look it up in Built-in methods table below.
+
+[Details](reference.md#the-loop)
 
 ## One script with every common shape
 
@@ -164,6 +152,8 @@ fun main(args: [str]) > void !> any {
 Do not add `main();` line: magus already calls `main`, so script would run
 twice.
 
+[Details](reference.md#one-script-with-every-common-shape)
+
 ## Coming from TypeScript, Go, Python or Swift
 
 Each row observed mistake, what Buzz wants, and what you see. "nothing" means
@@ -202,6 +192,8 @@ call to `fs\...`, `json\parse`, ... in plain function: declare function `!> any`
 `p.endsWith(".txt")` on `fs\glob` result: `p.value.endsWith(".txt")`: glob yields `Path`, not `str`; `object Path has no field or method`
 name like `out`, `type`, `from`, `match`, `obj`, `str`: another name; `is a reserved word and cannot be used as a name`
 
+[Details](reference.md#coming-from-typescript-go-python-or-swift)
+
 ## Built-in methods
 
 Values have these methods; anything else `null is not callable` at run time.
@@ -215,6 +207,8 @@ map: `len`, `size`, `keys`, `values`, `hasKey`, `remove`, `forEach`, `map`, `fil
 List callbacks take index first: `map` and `filter` get `(index, element)`,
 `reduce` gets `(index, element, accumulator)`. `sort` gets `(a, b)` and returns
 `a < b`. `keys()` returns immutable list; `.cloneMutable()` it before sorting.
+
+[Details](reference.md#built-in-methods)
 
 ## Host modules: ask, never guess
 
@@ -256,6 +250,8 @@ fun main(args: [str]) > void !> any {
 loaded workspace (`magus\project`, provider selections) exist only in magusfile;
 anywhere else they raise [MGS1022](https://eli.gladman.cc/magus/reference/codes/magusfile/MGS1022/).
 
+[Details](reference.md#host-modules-ask-never-guess)
+
 ## Test what you write
 
 ```buzz
@@ -278,6 +274,8 @@ test "slugify hyphenates" {
   `magus buzz -t --embedded render.buzz`, since magusfile's imports parse
   embedded, not strict.
 
+[Details](reference.md#test-what-you-write)
+
 ## Where Buzz code belongs
 
 - one-off standalone `.buzz` file run with `magus buzz`.
@@ -286,19 +284,31 @@ test "slugify hyphenates" {
 - tool adapter spell, so every project of that type gets its ops.
 
 Reviewing Buzz rather than writing it: magus-buzz-review.
+
+[Details](reference.md#where-buzz-code-belongs)
 ````
 
-
-</section>
-
-<section class="landing-tabpanel">
+## reference.md
 
 ```sh
-magus agent install --tar | tar -xO -f - magus-buzz-lang-full/SKILL.md
+magus agent install --tar | tar -xO -f - magus-buzz-lang/reference.md
 ```
 
 ````markdown
-# Writing Buzz
+# magus-buzz-lang reference
+
+## Contents
+
+- Writing Buzz
+- The loop
+- One script with every common shape
+- Coming from TypeScript, Go, Python or Swift
+- Built-in methods
+- Host modules: ask, never guess
+- Test what you write
+- Where Buzz code belongs
+
+## Writing Buzz
 
 Buzz is a small, statically typed scripting language. It looks like TypeScript or
 Swift and is in no model's training data, so code written from habit parses often
@@ -307,16 +317,6 @@ way a TypeScript, Go or Python author would: the checker rejected 22, and of the
 it accepted, 6 failed or printed the wrong thing when run, and every one that called
 its own `main()` ran twice. Work in this order: copy the shapes on this page,
 check, fix the first error, run.
-
-## Contents
-
-- The loop
-- One script with every common shape
-- Coming from TypeScript, Go, Python or Swift
-- Built-in methods
-- Host modules: ask, never guess
-- Test what you write
-- Where Buzz code belongs
 
 ## The loop
 
@@ -596,7 +596,3 @@ test "slugify hyphenates" {
 Reviewing Buzz rather than writing it: magus-buzz-review.
 ````
 
-
-</section>
-
-</article>

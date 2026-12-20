@@ -3,21 +3,17 @@ title: magus-vcs-hygiene
 generated_from: internal/agent/skills/magus-vcs-hygiene/SKILL.md
 description: "Safe version-control operations in a magus workspace (any repo with magusfile.buzz at the root)."
 tags: [agents, skills, magus-vcs-hygiene]
-skill_full_bytes: 10859
-skill_short_bytes: 6137
 ---
 
 # magus-vcs-hygiene
 
 Safe version-control operations in a magus workspace (any repo with magusfile.buzz at the root). magus drives git, Mercurial, Sapling and Jujutsu. Use IMMEDIATELY before git commit, git add, git stash, git reset, git checkout, git clean, or the hg/sl/jj equivalents (shelve, revert --all, update --clean, goto --clean, purge), and when reading status or a diff - especially one touching MAGUS.md, gen/ trees, lockfiles, or other generated files. Classifies every changed path as generated output vs source (magus describe file), gives the commit checklist, and settles merge conflicts in generated files by regenerating. Do NOT stash or reset the whole tree to verify a build; load this skill first.
 
-Install it, rather than copying from this page:
+Install the catalog with its provenance stamps so `magus doctor` can check for changes.
 
 ```sh
-magus agent install .claude/skills   # writes both forms below
+magus agent install .claude/skills
 ```
-
-An installed copy carries a provenance stamp, so `magus doctor` can tell you when a magus upgrade has made it stale. Text copied from this page carries none.
 
 ## What an installed copy carries
 
@@ -31,23 +27,11 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
 | `skill-content` | `52476fa5f4a4` |
-| `skill-variant` | `full` |
+| `skill-variant` | `short` |
 
-The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
+The `skill-content` digest covers the source of this skill and its reference.
 
-## The two forms
-
-Both are hand-authored from one source body. The short form is the always-loaded primary - the enumeration dropped, the judgment kept, for the most capable readers rather than the least. The full form is its `<name>-full` twin, loaded by name when a reader wants the rationale. The bar above shows how much shorter the primary is; switch between them here to see exactly what it gave up. See [Skills](../../guides/integrations/agents/skills.md) for how to choose.
-
-<article class="landing-tabs">
-<header>
-<input type="radio" name="magus-vcs-hygiene-variant" id="magus-vcs-hygiene-tab-short" checked>
-<label for="magus-vcs-hygiene-tab-short">Short form</label>
-<input type="radio" name="magus-vcs-hygiene-variant" id="magus-vcs-hygiene-tab-full">
-<label for="magus-vcs-hygiene-tab-full">Full form</label>
-</header>
-
-<section class="landing-tabpanel">
+## SKILL.md
 
 ```sh
 magus agent install --tar | tar -xO -f - magus-vcs-hygiene/SKILL.md
@@ -58,6 +42,8 @@ magus agent install --tar | tar -xO -f - magus-vcs-hygiene/SKILL.md
 
 Declared outputs: globs target regenerates every run (`MAGUS.md`, `gen/` trees, lockfile-adjacent artifacts).
 Same declarations decide which changed files matter.
+
+[Details](reference.md#vcs-hygiene-in-a-magus-workspace)
 
 ## Classify before reading
 
@@ -77,6 +63,8 @@ Each path -> owning project, role:
   - Declaring it in owning project's `sources` fixes both halves.
   - Check VCS ignore patterns (`git check-ignore -v <path>`); unclaimed un-ignored file risks loss.
 
+[Details](reference.md#classify-before-you-read)
+
 ## Generated files
 
 - Never hand-edit. Change source of truth, then run producing target (usually `magus run generate`).
@@ -88,6 +76,8 @@ Each path -> owning project, role:
 - Never merge generated hunks by hand.
 - Merge driver alone cannot finish: VCS never invokes one for file one side deleted.
 - `magus clean` removes declared outputs for provably fresh regeneration.
+
+[Details](reference.md#handling-generated-files)
 
 ## Preparing commit
 
@@ -133,6 +123,8 @@ Read change before staging.
 Context, never verdict.
 Empty section: nobody could measure, not nothing found.
 
+[Details](reference.md#preparing-a-commit)
+
 ## Buzz VCS facts
 
 Rare VCS fact needing portable VCS module, not porcelain -> one inline Buzz evaluation.
@@ -143,6 +135,8 @@ magus buzz -e 'import "std"; import "vcs"; fun main(args: [str]) > void !> any {
 `vcs\ref()`: git branch, Mercurial named branch, or Jujutsu bookmark.
 `null` on detached HEAD or anonymous jj change: ordinary answer, not failure.
 Run `magus describe module vcs` for current method list before using anything not named here.
+
+[Details](reference.md#vcs-facts-from-buzz)
 
 ## Recorded state
 
@@ -160,32 +154,34 @@ Then, any backend:
 
 `magus affected --explain <project>`: chain putting project in affected set.
 `client` (`magus\change().impact`): changed files per seed project.
+
+[Details](reference.md#getting-back-to-a-recorded-state)
 ````
 
-
-</section>
-
-<section class="landing-tabpanel">
+## reference.md
 
 ```sh
-magus agent install --tar | tar -xO -f - magus-vcs-hygiene-full/SKILL.md
+magus agent install --tar | tar -xO -f - magus-vcs-hygiene/reference.md
 ```
 
 ````markdown
-# VCS hygiene in a magus workspace
-
-Targets declare their outputs: the file globs a target regenerates on every run
-(`MAGUS.md`, `gen/` trees, lockfile-adjacent artifacts). magus uses those
-declarations for caching, `magus clean`, and its VCS merge driver. Use the same
-declarations to decide which changed files deserve your attention.
+# magus-vcs-hygiene reference
 
 ## Contents
 
+- VCS hygiene in a magus workspace
 - Classify before you read
 - Handling generated files
 - Preparing a commit
 - VCS facts from Buzz
 - Getting back to a recorded state
+
+## VCS hygiene in a magus workspace
+
+Targets declare their outputs: the file globs a target regenerates on every run
+(`MAGUS.md`, `gen/` trees, lockfile-adjacent artifacts). magus uses those
+declarations for caching, `magus clean`, and its VCS merge driver. Use the same
+declarations to decide which changed files deserve your attention.
 
 ## Classify before you read
 
@@ -376,7 +372,3 @@ affected set, when the result surprises you. `client`
 (`magus\change().impact`) lists the changed files per seed project.
 ````
 
-
-</section>
-
-</article>

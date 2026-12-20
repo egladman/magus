@@ -3,21 +3,17 @@ title: magus-change-summary
 generated_from: internal/agent/skills/magus-change-summary/SKILL.md
 description: "Summarize what changed in a magus workspace, write it up, or answer a granular diff question."
 tags: [agents, skills, magus-change-summary]
-skill_full_bytes: 6611
-skill_short_bytes: 3632
 ---
 
 # magus-change-summary
 
 Summarize what changed in a magus workspace, write it up, or answer a granular diff question. Use for "what's been merged lately?", "catch me up since last week", "add this to the CHANGELOG", and "what exactly did this branch change?" Covers three outputs: a short evidence-backed brief, a Keep a Changelog entry in the repo's existing shape, and per-question diff commands. Always answer through magus commands (graph diff, describe file, affected --impact/--explain) rather than reading a raw diff; do not infer features from commit subjects alone.
 
-Install it, rather than copying from this page:
+Install the catalog with its provenance stamps so `magus doctor` can check for changes.
 
 ```sh
-magus agent install .claude/skills   # writes both forms below
+magus agent install .claude/skills
 ```
-
-An installed copy carries a provenance stamp, so `magus doctor` can tell you when a magus upgrade has made it stale. Text copied from this page carries none.
 
 ## What an installed copy carries
 
@@ -31,23 +27,11 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
 | `skill-content` | `57196bb35292` |
-| `skill-variant` | `full` |
+| `skill-variant` | `short` |
 
-The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
+The `skill-content` digest covers the source of this skill and its reference.
 
-## The two forms
-
-Both are hand-authored from one source body. The short form is the always-loaded primary - the enumeration dropped, the judgment kept, for the most capable readers rather than the least. The full form is its `<name>-full` twin, loaded by name when a reader wants the rationale. The bar above shows how much shorter the primary is; switch between them here to see exactly what it gave up. See [Skills](../../guides/integrations/agents/skills.md) for how to choose.
-
-<article class="landing-tabs">
-<header>
-<input type="radio" name="magus-change-summary-variant" id="magus-change-summary-tab-short" checked>
-<label for="magus-change-summary-tab-short">Short form</label>
-<input type="radio" name="magus-change-summary-variant" id="magus-change-summary-tab-full">
-<label for="magus-change-summary-tab-full">Full form</label>
-</header>
-
-<section class="landing-tabpanel">
+## SKILL.md
 
 ```sh
 magus agent install --tar | tar -xO -f - magus-change-summary/SKILL.md
@@ -57,6 +41,8 @@ magus agent install --tar | tar -xO -f - magus-change-summary/SKILL.md
 # Recent changes
 
 Output: short, evidence-backed brief.
+
+[Details](reference.md#recent-changes-in-a-magus-workspace)
 
 ## Evidence
 
@@ -90,6 +76,8 @@ Output: short, evidence-backed brief.
    magus buzz -e 'import "std"; import "encoding/json"; import "magus"; fun main(args: [str]) > void !> str { std\print(json\stringify(magus\history().trend())); }'
    ```
 
+[Details](reference.md#gather-evidence)
+
 ## Brief
 
 Three to seven grouped changes, not every commit.
@@ -103,6 +91,8 @@ Each item:
 End: `Watch items`: hidden affinity, ownership, trend signals, or "None found."
 Never label refactor, generated-output refresh, dependency bump, failed experiment as landed feature unless source, graph evidence support it.
 
+[Details](reference.md#write-the-brief)
+
 ## Changelog
 
 "add this to the changelog" -> match file shape (Keep a Changelog 1.1.0, SemVer); append under `## [Unreleased]`.
@@ -113,6 +103,8 @@ Each entry:
 - Behavior, not implementation.
 - One entry per user-visible change, not per commit.
 - `CHANGELOG.md`: source file, not generated.
+
+[Details](reference.md#write-a-changelog-entry)
 
 ## Granular diff
 
@@ -128,6 +120,8 @@ Each entry:
 Branch review: `magus graph diff` first, with `magus describe file` -> 300 paths collapse to few declared sources.
 Raw VCS: who, when; above: what change did.
 
+[Details](reference.md#answer-a-granular-diff-question)
+
 ## Resume review
 
 "what changed since last review, what needs look now", three pieces:
@@ -137,30 +131,32 @@ Raw VCS: who, when; above: what change did.
 
 Wrong: re-review whole branch; nobody recorded where last review stopped.
 Right: checkpoint at review time, pipe delta later.
+
+[Details](reference.md#resume-a-review-from-a-checkpoint)
 ````
 
-
-</section>
-
-<section class="landing-tabpanel">
+## reference.md
 
 ```sh
-magus agent install --tar | tar -xO -f - magus-change-summary-full/SKILL.md
+magus agent install --tar | tar -xO -f - magus-change-summary/reference.md
 ```
 
 ````markdown
-# Recent changes in a magus workspace
-
-Turn a large workspace's recent change history into a short, evidence-backed
-brief. The output is a decision aid, not a chronological commit dump.
+# magus-change-summary reference
 
 ## Contents
 
+- Recent changes in a magus workspace
 - Gather evidence
 - Write the brief
 - Write a changelog entry
 - Answer a granular diff question
 - Resume a review from a checkpoint
+
+## Recent changes in a magus workspace
+
+Turn a large workspace's recent change history into a short, evidence-backed
+brief. The output is a decision aid, not a chronological commit dump.
 
 ## Gather evidence
 
@@ -310,7 +306,3 @@ stopped.
 CORRECT: checkpoint at review time, pipe the delta later.
 ````
 
-
-</section>
-
-</article>

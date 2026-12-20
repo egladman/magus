@@ -61,7 +61,7 @@ Rules for written text, such as pull request descriptions and docs, are the
 | [installed-skill](installed-skill.md)                     | a write to an installed skill copy, which re-installing discards                                     |
 | [interpreter-rewrite](interpreter-rewrite.md)             | an inline interpreter rewriting a file this tree already carries                                     |
 | [interpreter-script](interpreter-script.md)               | an ad-hoc script in python, node, perl or ruby, where Buzz is the workspace's scripting language     |
-| [job-record-read](job-record-read.md)                     | a text tool or the host's read tool over a job record that was never forked                          |
+| [job-record-read](job-record-read.md)                     | a text tool or the host's read tool over a job record                                                |
 | [lease-authority](lease-authority.md)                     | a state-changing call under a live lease whose row records no authority                              |
 | [lease-checkout](lease-checkout.md)                       | a worker holding a checkout running magus outside it                                                 |
 | [lease-claim](lease-claim.md)                             | a leased write outside its write paths that magus proves belongs to the job                          |

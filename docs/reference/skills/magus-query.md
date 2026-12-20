@@ -3,21 +3,17 @@ title: magus-query
 generated_from: internal/agent/skills/magus-query/SKILL.md
 description: "Query the magus knowledge graph to find and relate entities (projects, targets, spells, ops, charms, modules, diagnostics, docs)."
 tags: [agents, skills, magus-query]
-skill_full_bytes: 15552
-skill_short_bytes: 9238
 ---
 
 # magus-query
 
 Query the magus knowledge graph to find and relate entities (projects, targets, spells, ops, charms, modules, diagnostics, docs). Use INSTEAD of Grep or Glob in a repo with magusfile.buzz whenever the question is what exists, what depends on what, where something is used, or how two entities relate - a graph answer is verified against declared sources, a grep hit is a guess.
 
-Install it, rather than copying from this page:
+Install the catalog with its provenance stamps so `magus doctor` can check for changes.
 
 ```sh
-magus agent install .claude/skills   # writes both forms below
+magus agent install .claude/skills
 ```
-
-An installed copy carries a provenance stamp, so `magus doctor` can tell you when a magus upgrade has made it stale. Text copied from this page carries none.
 
 ## What an installed copy carries
 
@@ -31,23 +27,11 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
 | `skill-content` | `ccd7cf6782b0` |
-| `skill-variant` | `full` |
+| `skill-variant` | `short` |
 
-The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
+The `skill-content` digest covers the source of this skill and its reference.
 
-## The two forms
-
-Both are hand-authored from one source body. The short form is the always-loaded primary - the enumeration dropped, the judgment kept, for the most capable readers rather than the least. The full form is its `<name>-full` twin, loaded by name when a reader wants the rationale. The bar above shows how much shorter the primary is; switch between them here to see exactly what it gave up. See [Skills](../../guides/integrations/agents/skills.md) for how to choose.
-
-<article class="landing-tabs">
-<header>
-<input type="radio" name="magus-query-variant" id="magus-query-tab-short" checked>
-<label for="magus-query-tab-short">Short form</label>
-<input type="radio" name="magus-query-variant" id="magus-query-tab-full">
-<label for="magus-query-tab-full">Full form</label>
-</header>
-
-<section class="landing-tabpanel">
+## SKILL.md
 
 ```sh
 magus agent install --tar | tar -xO -f - magus-query/SKILL.md
@@ -65,6 +49,8 @@ Lookup whose answer is all you need -> `magus-scout` agent, where harness instal
 
 `MAGUS.md` is NOT your source: generated index for humans, true only as of last regeneration.
 Read it only as last resort: no server AND no CLI, or human asking what committed index says.
+
+[Details](reference.md#magus-knowledge-graph)
 
 ## Order
 
@@ -98,6 +84,8 @@ Read it only as last resort: no server AND no CLI, or human asking what committe
 
    `magus describe target <name>`: per project, resolved source globs, output globs (generated files), spells, policy for that target.
 
+[Details](reference.md#act-in-this-order)
+
 ## Rewriting symbol everywhere
 
 `magus refs <symbol>`: "where is this used" at file granularity. Line list CAPPED -> rewrite driven off it silently skips sites.
@@ -125,6 +113,8 @@ Completeness rests on current index even when everything verifies: newly appende
 - `magus server status` reports which indexes fresh. Re-index first when tree moved since last index.
 - Check verdict for projects declaring no index at all; those not searched.
 
+[Details](reference.md#rewriting-a-symbol-everywhere-it-appears)
+
 ## Query grammar
 
 Free-text terms plus field matchers. Matchers filter; free text RANKS. Matcher: `field<op>value`; operators `=` (match), `!=` (exclude), `=~` (regex):
@@ -143,6 +133,8 @@ Free-text terms plus field matchers. Matchers filter; free text RANKS. Matcher: 
 Query returns ranked matches plus neighborhood, bounded by `--budget` (default 50).
 Over MCP: page with `{limit, offset}` in `magus\graph().query` options; `matchCount` stays total.
 
+[Details](reference.md#query-grammar)
+
 ## Prose from docs
 
 Every Markdown heading in workspace is `docsection` node -> docs QUERYABLE, not read whole.
@@ -152,6 +144,8 @@ WHERE something is explained: query section; do not cat or grep file.
 - Prose only: code files not indexed this way. `magus refs` and entity kinds above cover code and domain model.
 
 Reading one file whose path you know: fine. This replaces SCAN, not targeted read.
+
+[Details](reference.md#retrieving-prose-from-the-docs)
 
 ## Reading results
 
@@ -164,11 +158,15 @@ Reading one file whose path you know: fine. This replaces SCAN, not targeted rea
   - `magus query output <ref>` on target's `last_output_ref` fetches latest captured run.
 - Every output carries `api_version`; bump means node/edge shape changed.
 
+[Details](reference.md#reading-results)
+
 ## Ownership, blast radius
 
 If repo commits `CODEOWNERS` file -> graph has `owner` nodes with `owns` edges to projects and files they cover.
 `magus explain <node>`: owners plus dependents; `magus query kind=owner` lists them.
 Ownership declared only, never blame-inferred.
+
+[Details](reference.md#ownership-and-blast-radius)
 
 ## Other sessions' work here
 
@@ -179,33 +177,54 @@ Agents before you left record, where workspace declares session adapter:
 Read it before non-trivial edit: file last committed weeks ago may have been rewritten yesterday by session whose work is not committed. Refused write there: guard rule you are about to hit too.
 Never infer from empty result that nobody worked on file: equally means workspace declares no adapter, common case.
 
+[Details](reference.md#what-other-sessions-already-did-here)
+
 ## Across workspaces, neighbors
 
 - `--global` unions every workspace registered in config (`user.knowledge_workspaces`); IDs namespaced per workspace (`web//spell:go`).
 - `magus affected`, `client` (`magus\history().affinity`), `magus describe` sit beside graph. `magus graph export -o json` dumps whole graph for bulk analysis.
 - PR domain impact: `magus graph diff --rev main -o markdown` for PR comment.
 
+[Details](reference.md#across-workspaces-and-neighbors)
+
 ## Do not render graph yourself
 
 magus emits; does not render. To LOOK at graph, do not draw it: OFFER human export.
 `magus graph export -o json` (or `-o graphml`) opens in Gephi, yEd, or browser graph tool.
 
+[Details](reference.md#do-not-render-the-graph-yourself)
+
 ## Current behavior
 
 Flags and behavior this skill does not cover: run any verb with `-h`, read magus documentation site.
+
+[Details](reference.md#fetching-current-behavior)
 ````
 
-
-</section>
-
-<section class="landing-tabpanel">
+## reference.md
 
 ```sh
-magus agent install --tar | tar -xO -f - magus-query-full/SKILL.md
+magus agent install --tar | tar -xO -f - magus-query/reference.md
 ```
 
 ````markdown
-# magus knowledge graph
+# magus-query reference
+
+## Contents
+
+- magus knowledge graph
+- Act in this order
+- Rewriting a symbol everywhere it appears
+- Query grammar
+- Retrieving prose from the docs
+- Reading results
+- Ownership and blast radius
+- What other sessions already did here
+- Across workspaces and neighbors
+- Do not render the graph yourself
+- Fetching current behavior
+
+## magus knowledge graph
 
 magus keeps a deterministic, cache-backed graph of its own domain. Query it to find
 and relate entities instead of grepping source. This skill teaches HOW to use
@@ -233,19 +252,6 @@ tree that no longer exists. Every fact in it has a live command that cannot be
 stale, and those commands scope to a project where the file covers the whole
 workspace. Read it as a LAST RESORT: when no server is reachable and the CLI is
 unavailable too, or when a human explicitly asks what the committed index says.
-
-## Contents
-
-- Act in this order
-- Rewriting a symbol everywhere it appears
-- Query grammar
-- Retrieving prose from the docs
-- Reading results
-- Ownership and blast radius
-- What other sessions already did here
-- Across workspaces and neighbors
-- Do not render the graph yourself
-- Fetching current behavior
 
 ## Act in this order
 
@@ -484,7 +490,3 @@ For flags and behavior this skill does not cover, run any verb with `-h` and rea
 magus documentation site. Prefer the tools' own output over assumptions.
 ````
 
-
-</section>
-
-</article>

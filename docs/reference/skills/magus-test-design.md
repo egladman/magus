@@ -3,21 +3,17 @@ title: magus-test-design
 generated_from: internal/agent/skills/magus-test-design/SKILL.md
 description: "Choose unit, integration, or end-to-end test boundaries from the magus graph and runtime behavior."
 tags: [agents, skills, magus-test-design]
-skill_full_bytes: 10528
-skill_short_bytes: 5427
 ---
 
 # magus-test-design
 
 Choose unit, integration, or end-to-end test boundaries from the magus graph and runtime behavior. Use when designing, writing, or reviewing tests that require a real/fake/stub decision, complete observable assertions, or a coverage-gap assessment. Do not use merely to execute or diagnose tests (magus-run), or to choose package seams (magus-architecture-review).
 
-Install it, rather than copying from this page:
+Install the catalog with its provenance stamps so `magus doctor` can check for changes.
 
 ```sh
-magus agent install .claude/skills   # writes both forms below
+magus agent install .claude/skills
 ```
-
-An installed copy carries a provenance stamp, so `magus doctor` can tell you when a magus upgrade has made it stale. Text copied from this page carries none.
 
 ## What an installed copy carries
 
@@ -30,30 +26,18 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `1e46c527e93d` |
-| `skill-variant` | `full` |
+| `skill-content` | `e93d4c63a347` |
+| `skill-variant` | `short` |
 
-The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
+The `skill-content` digest covers the source of this skill and its reference.
 
-## The two forms
-
-Both are hand-authored from one source body. The short form is the always-loaded primary - the enumeration dropped, the judgment kept, for the most capable readers rather than the least. The full form is its `<name>-full` twin, loaded by name when a reader wants the rationale. The bar above shows how much shorter the primary is; switch between them here to see exactly what it gave up. See [Skills](../../guides/integrations/agents/skills.md) for how to choose.
-
-<article class="landing-tabs">
-<header>
-<input type="radio" name="magus-test-design-variant" id="magus-test-design-tab-short" checked>
-<label for="magus-test-design-tab-short">Short form</label>
-<input type="radio" name="magus-test-design-variant" id="magus-test-design-tab-full">
-<label for="magus-test-design-tab-full">Full form</label>
-</header>
-
-<section class="landing-tabpanel">
+## SKILL.md
 
 ```sh
 magus agent install --tar | tar -xO -f - magus-test-design/SKILL.md
 ```
 
-````markdown
+```markdown
 # Test design
 
 Choose test boundary from behavior that must be proved, not package, directory, or test target name.
@@ -65,30 +49,36 @@ Do not use:
 
 Observes evidence, recommends; does not choose test policy, enable service, create credentials, or decide what runs locally, on commit, in host CI.
 
-## Only needed evidence
+[Details](reference.md#designing-tests-from-observable-boundaries)
 
-1. State behavior as observable contract: triggering input or event, expected result or state, visible side effects.
-2. Discover workspace tests before naming target:
+## Find the closest existing case
 
-   ```sh
-   magus describe targets -o name
-   magus describe target <selected-test-target> <project>
-   magus explain <node>
-   ```
+State the trigger, expected result and visible side effects. Planning runs
+the embedded decision for new paths. Reuse that evidence.
 
-3. Real collaborators, seams, when that matters:
+For a requested audit, run the [placement lookup](reference.md) with
+`-- dir:<path>`. It finds direct indexed files, owners, code splits and
+test candidates. Review other references separately. For a proposed
+change, use the same lookup with the source, known suites and test role.
 
-   ```sh
-   magus refs <symbol>
-   magus explain <a> --to <b>
-   ```
+Follow `splits` both ways. Repeat with a paired path or another suite from
+`magus refs '<exact symbol id>'`, including external suites and build variants.
+Inspect the fixture and assertions. A reference or pair suggests a candidate,
+and runtime discovery can find cases with no static callers. Report stale,
+partial or unknown results. If the graph lacks the file, check the nearest
+indexed parent with `magus-architecture-review` and name the gap.
 
-4. Read scoped code, existing tests; find effects changing what lower boundary can prove: live process or runtime, filesystem, network, time, scheduler, durable storage, language boundary.
+- Same setup and contract already covered? Stop.
+- Same trigger with a missing effect? Extend the assertion. For another input
+  with the same setup, prefer a row in the existing case.
+- Add a separate test only for an independent failure or setup that the existing
+  case cannot express clearly. Name the difference.
 
-Prefer `client` (`magus\describe.evaluatedTarget`, `magus\graph().explain`, `magus\graph().refs`, `magus\graph().path`); else CLI above.
-Do not start server only to review test design.
-`unknown` from `magus refs`: missing evidence, not proof of no callers; record it.
-Never infer tier from filename, existing mock, or target called `test`.
+Find the target with `magus describe targets -o name`. Check enabled options
+with `magus describe target <target> <project>`. Give a runnable selector and
+verify the execution log names the expected case. Zero selected proves nothing.
+A tag, filename or target controls selection. Classify the boundary by the
+behavior the case actually exercises.
 
 ## Closest falsifying boundary
 
@@ -100,6 +90,8 @@ Tier: contract about; keep real
 Unit test reimplementing collaborator: false reassurance.
 End-to-end test only checking local branch: slow, repeats lower tier's check.
 State what test does not prove, and where that coverage belongs.
+
+[Details](reference.md#select-the-closest-boundary-that-can-falsify-the-contract)
 
 ## Execution conditions
 
@@ -113,17 +105,20 @@ Test needing real service, secret, or externally prepared environment is not uni
 Never assume integration or end-to-end tests opt-in, scheduled, or excluded from commits or pull requests.
 Recommend run scope from observed cost and prerequisites; user chooses policy.
 
+[Details](reference.md#make-execution-conditions-visible)
+
 ## Which collaborators are real
 
-Real collaborator by default. Fake implements real behavior; stub supplies only response subject needs.
-Every substitute, state:
-- why real dependency unsuitable at this boundary;
-- contract substitute preserves;
-- real-boundary test checking that contract;
-- failure mode substitute cannot reveal.
+Keep a collaborator real when its behavior is the claim. To check a retry
+decision, supply a timeout through a stub or controlled fake. To prove the
+client actually retries, observe requests through the real client. A mock
+expectation alone cannot establish delivery. Name what each substitute
+preserves and what it could hide.
 
 Never add interface only to mock something; earns place only when shipped boundary meaningful alone.
 Existing concrete collaborator or test setup may falsify contract at selected tier -> say so: do not add or widen `<seam/interface>`; test through `<existing boundary>`.
+
+[Details](reference.md#decide-which-collaborators-are-real)
 
 ## Assert what caller can observe
 
@@ -133,17 +128,22 @@ Normalize values varying between runs at boundary (temporary paths, timestamps, 
 Never normalize ordering, errors, or state changes contract includes.
 Internal setup fits only narrow owned unit invariant.
 
-## Case name
+[Details](reference.md#assert-what-the-caller-can-observe)
 
-Case name in repository's existing idiom; never impose universal pattern or borrow from another language. Record case as:
+## Comparing placement over time
 
-```text
-<proposed repository-idiomatic case name>
-  trigger/precondition -> complete observable result/state -> visible side effects
-  volatile invariants asserted separately
-```
+For a matched group of known suites, run the same script in each clean,
+indexed checkout. Pass two arguments after `--`, the exact parser version
+and build configuration. Keep the first JSON inventory. On the second run,
+pass it as the third argument. Supply verified old-to-new paths in
+`renames` for moved sources and suites. Leave unknown identities unmapped.
 
-Language- or framework-specific mechanics -> applicable language guidance.
+Count each supplied suite once. Declared test splits and static references
+can overlap. Unknown means neither was observed. Report graph or history
+errors as unavailable. Never infer language, correctness or assertion
+coverage from a name or relationship. Check case additions, extensions,
+boundaries and collaborator changes separately. Churn and co-changes only
+suggest where to look.
 
 ## Deliver
 
@@ -153,25 +153,347 @@ Each behavior, report:
 3. Recommended tier, why it can falsify contract.
 4. Collaborator matrix: `collaborator -> real/fake/stub -> reason -> contract check`.
 5. What test asserts in full after normalizing; volatile invariants separately.
-6. Proposed repository-idiomatic case name, explicit case record.
+6. Existing case path and name, smallest missing assertion or reason for a separate case in local style.
 7. Whether existing boundary suffices, or independent reason shipped code needs new or wider one.
 8. How it runs: prerequisites, whether developer reproduces it locally, cost, observed target or invocation.
 9. Owning Magus test target, final affected-CI route, complementary coverage.
 
 Run -> `magus-run`. Skill chooses proof; never bypasses Magus with raw language test commands.
-````
 
+[Details](reference.md#deliver-the-recommendation)
 
-</section>
+## Further reading
 
-<section class="landing-tabpanel">
+- [Evidence gate for delegated work](reference.md#evidence-gate-for-delegated-work)
+```
+
+## reference.md
 
 ```sh
-magus agent install --tar | tar -xO -f - magus-test-design-full/SKILL.md
+magus agent install --tar | tar -xO -f - magus-test-design/reference.md
 ```
 
 ````markdown
-# Designing tests from observable boundaries
+# Placement lookup
+
+Use the [test design skill](SKILL.md) to decide what to check. For a
+requested lookup, review the Buzz below and pass the quoted program
+to `magus buzz -e '<program>' -- dir:<path>` from the workspace root.
+
+- Audit one directory with `-- dir:src`. No edits to the script are needed.
+  The graph may refresh its symbol index. The lookup reads direct indexed
+  source files and skips missing files and declared outputs. It shows 20
+  rows at a time. Use the next offset it prints, such as `-- dir:src 20`.
+- For a proposal, replace `source` and `suites`, set `addingTest` to the
+  proposed role and omit the arguments. Leave `suites` empty when unknown.
+- For a trend, supply the same inventory and pass the parser, build and
+  optional prior inventory as described in [the comparison](SKILL.md#comparing-placement-over-time).
+
+Only graph splits classified as tests identify suites in an audit.
+Other files can still be tests. The report counts distinct files with
+a static link from a suite, including those with a split. It shows one
+candidate and one example of other references per row. Inspect the
+rest with `magus explain file:<path>` and `magus refs '<symbol id>'`.
+Check ownership and compare assertions before recommending a move.
+Unknown pairs and incomplete indexes leave coverage open.
+
+```buzz
+import "std";
+import "magus";
+import "vcs";
+import "encoding/json";
+
+// begin placement
+fun placement(splits: [str], refs: {str: str}, addingTest: bool) > str {
+    var candidate = "";
+    var reason = "";
+    foreach (suite in splits) {
+        if (refs[suite] -> symbol) {
+            candidate = suite;
+            reason = "splits, references {symbol}";
+            break;
+        }
+    }
+    if (candidate == "" and splits.len() > 0) {
+        candidate = splits[0];
+        reason = "splits";
+    }
+    if (candidate == "" and refs.len() > 0) {
+        candidate = refs.keys().cloneMutable().sort(fun (a: str, b: str) > bool => a < b)[0];
+        reason = "references {refs[candidate]!}";
+    }
+    if (candidate == "") { return "paired test unknown"; }
+    final next = if (addingTest) ". Compare the trigger and effects. Extend only for a gap. Separate distinct setups or failures." else "";
+    return "test candidate {candidate} ({reason}){next}";
+}
+// end placement
+
+// begin trend
+fun totals(roles: {str:str}) > str {
+    var declared = 0;
+    var staticRefs = 0;
+    var unknown = 0;
+    foreach (role in roles.values()) {
+        if (role == "declared" or role == "both") { declared += 1; }
+        if (role == "static" or role == "both") { staticRefs += 1; }
+        if (role == "unknown") { unknown += 1; }
+    }
+    final n = roles.len();
+    return "declared {declared}/{n}, static {staticRefs}/{n}, unknown {unknown}/{n}";
+}
+
+fun trend(before: [{str:str}], after: [{str:str}], renames: {str:str}) > str {
+    final gap = "comparison unavailable";
+    foreach (sample in [before, after]) {
+        if (sample.len() != 2 or sample[1].len() == 0) { return "{gap}, missing inventory"; }
+        foreach (role in sample[1].values()) {
+            if (["declared", "static", "both", "unknown"].indexOf(role) == null) {
+                return "{gap}, invalid relationship";
+            }
+        }
+    }
+    final a = before[0];
+    final b = after[0];
+    foreach (key in ["revision", "source", "project", "parser", "build"]) {
+        if ((a[key] ?? "").trim() == "" or (b[key] ?? "").trim() == "") {
+            return "{gap}, missing {key}";
+        }
+        if (key != "revision" and key != "source" and a[key] != b[key]) {
+            return "{gap}, different {key}";
+        }
+    }
+    final base = a["revision"]!;
+    final head = b["revision"]!;
+    if (base == head) { return "{gap}, same revision"; }
+    final source = a["source"]!;
+    if ((renames[source] ?? source) != b["source"]) { return "{gap}, different source"; }
+    final seen: mut {str:bool} = mut {};
+    final moved: mut {str:str} = mut {};
+    if (source != b["source"]) { moved[source] = b["source"]!; }
+    foreach (path in before[1].keys()) {
+        final current = renames[path] ?? path;
+        if (seen.hasKey(current) or !after[1].hasKey(current)) {
+            return "{gap}, suite identity mismatch at {path}";
+        }
+        seen[current] = true;
+        if (path != current) { moved[path] = current; }
+    }
+    if (seen.len() != after[1].len()) { return "{gap}, different suite scope"; }
+    return "{base} {totals(before[1])} -> {head} {totals(after[1])}, renames {moved.len()} {moved}";
+}
+// end trend
+
+// begin audit
+object Link {
+    source: str,
+    target: str,
+    relation: str,
+    role: str = "",
+}
+
+fun audit(scope: str, files: {str:str}, edges: [Link], names: {str:str}, offset: int = 0) > str {
+    final tests: mut {str:bool} = mut {};
+    final pairs: mut {str:mut [str]} = mut {};
+    final owners: mut {str:str} = mut {};
+    final roots: mut {str:str} = mut {};
+    final defs: mut {str:mut [str]} = mut {};
+    final uses: mut {str:mut [str]} = mut {};
+    foreach (edge in edges) {
+        final id = edge.source;
+        final to = edge.target;
+        if (edge.relation == "owns") {
+            owners[to] = (owners[to] ?? "") + " {id}";
+        }
+        if (!files.hasKey(id)) { continue; }
+        if (edge.relation == "splits") {
+            if (edge.role == "test") {
+                tests[id] = true;
+                if (!pairs.hasKey(to)) { pairs[to] = mut []; }
+                pairs[to]!.append(id.sub(5));
+            }
+            if (edge.role == "concept" and files.hasKey(to)) { roots[id] = to; }
+        }
+        if (edge.relation == "defines") {
+            if (!defs.hasKey(id)) { defs[id] = mut []; }
+            defs[id]!.append(to);
+        }
+        if (edge.relation == "references") {
+            if (!uses.hasKey(to)) { uses[to] = mut []; }
+            uses[to]!.append(id);
+        }
+    }
+    final lines: mut [str] = mut [];
+    var unknown = 0;
+    var referenced = 0;
+    foreach (id, project in files) {
+        if (tests.hasKey(id)) { continue; }
+        final splits = pairs[id] ?? [];
+        final refs: mut {str:str} = mut {};
+        final callers: mut {str:str} = mut {};
+        if (defs[id] -> symbols) {
+            foreach (symbol in symbols) {
+                if (uses[symbol] -> sites) {
+                    foreach (site in sites) {
+                        if (site == id) { continue; }
+                        final name = names[symbol] ?? symbol;
+                        if (tests.hasKey(site)) { refs[site.sub(5)] = name; }
+                        else { callers[site.sub(5)] = name; }
+                    }
+                }
+            }
+        }
+        if (refs.len() > 0) { referenced += 1; }
+        if (splits.len() == 0 and refs.len() == 0) { unknown += 1; }
+        final owner = owners[id] ?? owners[scope] ?? " owner unknown";
+        var line = "{id} project {project}{owner}";
+        if (roots[id] -> root) { line += ", compare concept split with {root}"; }
+        line += ", " + placement(splits, refs: refs, addingTest: false);
+        if (splits.len() + refs.len() > 1) { line += " [{splits.len()} splits, {refs.len()} referencing suites]"; }
+        if (callers.len() > 0) {
+            final example = callers.keys().cloneMutable().sort(fun (a: str, b: str) > bool => a < b)[0];
+            line += ", other references (role unknown) {callers.len()}, e.g. {example} uses {callers[example]!}";
+        }
+        lines.append(line);
+    }
+    final ordered = lines.sort(fun (a: str, b: str) > bool => a < b);
+    if (offset > 0 and offset >= ordered.len()) { return "audit offset {offset} outside {ordered.len()} rows"; }
+    final page = ordered.sub(offset, len: if (ordered.len() - offset > 20) 20 else ordered.len() - offset);
+    final next = offset + page.len();
+    final more = if (next < ordered.len()) "\n{ordered.len() - next} more, rerun with -- {scope} {next}" else "";
+    return "{scope} indexed sources {files.len()}, test splits {tests.len()}, referenced by test splits {referenced}/{lines.len()}, unknown pairs {unknown}/{lines.len()}\n" +
+        page.join("\n") + more + "\nCheck the source boundary, test setup and assertions before extending a case. Unknown pairs need a runtime or wider lookup.";
+}
+// end audit
+
+fun main(args: [str]) > void !> any {
+    final source = "<existing source>";
+    final suites = ["<candidate suite>"];
+    final renames: {str:str} = {};
+    final addingTest = true;
+    if (args.len() > 0 and args[0].startsWith("dir:")) {
+        final scope = args[0];
+        final offset = if (args.len() == 2) (std\parseInt(args[1]) ?? -1) else 0;
+        if (args.len() > 2 or scope.sub(4).trim() == "" or offset < 0) {
+            throw "audit needs dir:<path> and an optional nonnegative offset";
+        }
+        final g = magus\graph();
+        if (!g.indexed) { throw "audit unavailable, missing index for {scope}"; }
+        final view = g.neighborhood(scope, opts: magus\NeighborhoodOptions{ depth = 2, relations = [
+            magus\RelationID.contains, magus\RelationID.owns, magus\RelationID.splits,
+            magus\RelationID.defines, magus\RelationID.references
+        ] });
+        if (view.focus != scope) { throw "audit unavailable, no exact match for {scope}"; }
+        final paths: mut [str] = mut [];
+        final names: mut {str:str} = mut {};
+        final files: mut {str:str} = mut {};
+        foreach (node in view.nodes) { names[node.id] = node.label; }
+        foreach (edge in view.links) {
+            if (edge.source == scope and edge.relation.value == "contains" and edge.target.startsWith("file:")) {
+                paths.append(edge.target.sub(5));
+            }
+        }
+        if (paths.len() == 0) { throw "audit unavailable, no indexed files in {scope}"; }
+        foreach (file in magus\describe.file(paths).files) {
+            if (file.exists and file.role == "source") { files["file:{file.path}"] = file.project; }
+        }
+        if (files.len() == 0) { throw "audit unavailable, no existing source in {scope}"; }
+        if (view.answer.verdict.value == "unknown") { std\print("partial graph {view.answer.reason.value}"); }
+        var gaps = 0;
+        foreach (gap in g.gaps) {
+            if (files.values().indexOf(gap.project.path) != null) {
+                gaps += 1;
+                if (gaps <= 3) { std\print("partial index {gap.language} {gap.detail}"); }
+            }
+        }
+        if (gaps > 3) { std\print("{gaps - 3} more index gaps, inspect graph gaps"); }
+        if (view.answer.staleIndexes.len() > 0) { std\print("stale indexes {view.answer.staleIndexes.len()}"); }
+        final links: mut [Link] = mut [];
+        foreach (edge in view.links) {
+            if (files.hasKey(edge.source) or edge.relation.value == "owns") {
+                links.append(Link{ source = edge.source, target = edge.target, relation = edge.relation.value, role = edge.attrs["class"] ?? "" });
+            }
+        }
+        std\print(audit(scope, files: files, edges: links, names: names, offset: offset));
+        return;
+    }
+    final g = magus\graph();
+    final card = g.explain("file:{source}");
+    final splits: mut [str] = mut [];
+    final declared: mut [str] = mut [];
+    final refs: mut {str: str} = mut {};
+    var partial = false;
+    foreach (edge in card.@"in") {
+        if (edge.relation.value != "splits" or !edge.other.startsWith("file:")) { continue; }
+        final suite = edge.other.sub(5);
+        final role = edge.attrs["class"] ?? "";
+        if (role == "test") { declared.append(suite); }
+        if (role == "test" or (role == "" and suites.indexOf(suite) != null)) {
+            splits.append(suite);
+        }
+    }
+    foreach (edge in card.@"out") {
+        if (edge.relation.value != "defines") { continue; }
+        final sites = g.refs(edge.other);
+        if (sites.answer.staleIndexes.len() > 0 or sites.fileCount > sites.refs.len()) { partial = true; }
+        foreach (site in sites.refs) {
+            if (suites.indexOf(site.file) != null or splits.indexOf(site.file) != null) {
+                refs[site.file] = edge.otherLabel;
+            }
+        }
+    }
+    if (args.len() == 0) {
+        std\print(placement(splits, refs: refs, addingTest: addingTest));
+        return;
+    }
+    final gap = "comparison unavailable";
+    if (args.len() < 2 or args.len() > 3 or args[0].trim() == "" or args[1].trim() == "") {
+        throw "{gap}, supply parser and build identifiers and optional prior inventory";
+    }
+    final revision = vcs\commit().value;
+    if (revision == null or (vcs\isDirty().value ?? true)) { throw "{gap}, need clean pinned revision"; }
+    if (!g.indexed or partial) { throw "{gap}, missing, partial or stale index"; }
+    final files = magus\describe.file([source] + suites).files;
+    if (files.len() != suites.len() + 1 or suites.len() == 0) { throw "{gap}, missing files"; }
+    final project = files[0].project;
+    foreach (gapInfo in g.gaps) {
+        if (gapInfo.project.path == project and gapInfo.language == card.node.attrs["language"]) {
+            throw "{gap}, {gapInfo.language} index {gapInfo.detail}";
+        }
+    }
+    final roles: mut {str:str} = mut {};
+    foreach (file in files) {
+        final path = file.path;
+        if (file.project != project or !file.exists or file.role != "source") {
+            throw "{gap}, {path} must be an existing source in {project}";
+        }
+        if (path == source) { continue; }
+        final paired = declared.indexOf(path) != null;
+        roles[path] = if (refs.hasKey(path)) (if (paired) "both" else "static") else (if (paired) "declared" else "unknown");
+    }
+    if (roles.len() != suites.len()) { throw "{gap}, duplicate or missing suite"; }
+    final meta = {"revision": revision!.id, "project": project, "source": source, "parser": args[0], "build": args[1]};
+    final sample = [meta, roles];
+    if (args.len() == 2) { std\print(json\stringify(sample)); return; }
+    final prior: [{str:str}] = json\parse(args[2]) catch [];
+    if (prior.len() != 2) { throw "{gap}, missing prior inventory"; }
+    final pin = prior[0]["revision"] ?? "";
+    final base = vcs\commit(pin).value;
+    if (base == null or base!.id != pin) { throw "{gap}, missing pinned history"; }
+    std\print(trend(prior, after: sample, renames: renames));
+}
+```
+
+## Contents
+
+- Designing tests from observable boundaries
+- Select the closest boundary that can falsify the contract
+- Make execution conditions visible
+- Decide which collaborators are real
+- Assert what the caller can observe
+- Deliver the recommendation
+- Evidence gate for delegated work
+
+## Designing tests from observable boundaries
 
 Choose a test boundary from the behavior that must be proved, not from the package,
 directory, or test target name. Use this skill when the tier, the real/fake/stub
@@ -188,48 +510,6 @@ Do not use it:
 This skill observes evidence and recommends. It does not choose the repository's
 test policy, enable a service, create credentials, or decide what runs locally, on a
 commit, or in host CI.
-
-## Contents
-
-- Gather only the evidence the decision needs
-- Select the closest boundary that can falsify the contract
-- Make execution conditions visible
-- Decide which collaborators are real
-- Assert what the caller can observe
-- Name and record the proposed case
-- Deliver the recommendation
-- Evidence gate for delegated work
-
-## Gather only the evidence the decision needs
-
-1. State the behavior as an observable contract: triggering input or event,
-   expected result or state, and visible side effects.
-2. Discover the workspace's tests before naming a target:
-
-   ```sh
-   magus describe targets -o name
-   magus describe target <selected-test-target> <project>
-   magus explain <node>
-   ```
-
-3. Locate real collaborators and seams when that matters:
-
-   ```sh
-   magus refs <symbol>
-   magus explain <a> --to <b>
-   ```
-
-4. Read the scoped code and existing tests. Identify the effects that change what a
-   lower boundary can prove. Those include a live process or runtime, the filesystem,
-   network, time, a scheduler, durable storage, or a language boundary.
-
-Prefer `client` (`magus\describe.evaluatedTarget`, `magus\graph().explain`, `magus\graph().refs`,
-`magus\graph().path`); fall back to the CLI commands above. Do not start a server only to
-review test design.
-
-An `unknown` from `magus refs` is missing evidence, not proof of no callers: record
-it. Never infer the tier from a filename, an existing mock, or a target called
-`test`.
 
 ## Select the closest boundary that can falsify the contract
 
@@ -261,13 +541,11 @@ user makes the policy choice.
 
 ## Decide which collaborators are real
 
-Use a real collaborator by default. A fake implements the real behavior; a stub
-supplies only the response the subject needs. For every substitute, state:
-
-- why the real dependency is unsuitable at this boundary;
-- the contract the substitute preserves;
-- the real-boundary test that checks that contract;
-- the failure mode the substitute cannot reveal.
+Keep a collaborator real when its behavior is the claim. To check a retry
+decision, supply a timeout through a stub or controlled fake. To prove the
+client actually retries, observe requests through the real client. A mock
+expectation alone cannot establish delivery. Name what each substitute
+preserves and what it could hide.
 
 Never add an interface only to mock something. It earns its place only when the
 shipped boundary is meaningful on its own.
@@ -287,21 +565,6 @@ unordered traversal, generated IDs), and assert volatile invariants separately.
 Never normalize ordering, errors, or state changes the contract includes. Internal
 setup fits only a narrow owned unit invariant.
 
-## Name and record the proposed case
-
-Propose a case name in the repository's existing idiom; never impose a universal
-pattern or borrow one from another language. Record the case as:
-
-```text
-<proposed repository-idiomatic case name>
-  trigger/precondition -> complete observable result/state -> visible side effects
-  volatile invariants asserted separately
-```
-
-Hand language- or framework-specific mechanics to the applicable language guidance
-(syntax, helpers, fixture setup, naming). This skill keeps the boundary,
-collaborator, and observable-contract advice language agnostic.
-
 ## Deliver the recommendation
 
 Report, for each behavior:
@@ -311,7 +574,7 @@ Report, for each behavior:
 3. Recommended tier and why it can falsify the contract.
 4. Collaborator matrix: `collaborator -> real/fake/stub -> reason -> contract check`.
 5. What the test asserts in full, after normalizing, and the volatile invariants separately.
-6. Proposed repository-idiomatic case name and its explicit case record.
+6. Existing case path and name, smallest missing assertion or reason for a separate case in local style.
 7. Whether an existing boundary suffices, or the independent reason the shipped code
    needs a new or wider one.
 8. How it runs: prerequisites, whether a developer reproduces it locally, cost, and
@@ -329,9 +592,8 @@ runtime fact is unavailable, the recommendation is **provisional**. Name the
 missing evidence and one concrete next action; do not fill the gap with a
 guess.
 
-Do not claim a fake is protected by real-boundary coverage unless you name that
-test and its owning Magus target. If no such test exists, the plan
-must include it as complementary coverage.
+Cite a real-boundary test and target before claiming it protects a fake.
+Recommend added coverage only for a named failure the existing tests miss.
 
 ### Preservation gate
 
@@ -392,7 +654,7 @@ Boundary:
   reason this boundary can falsify the contract:
 
 Case:
-  proposed repository-idiomatic name:
+  existing case path and name, missing assertion or reason for a new case:
   trigger/precondition -> complete observable result/state -> visible side effects:
   volatile invariants asserted separately:
 
@@ -416,7 +678,3 @@ Execution and gaps:
 ```
 ````
 
-
-</section>
-
-</article>

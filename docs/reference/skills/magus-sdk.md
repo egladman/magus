@@ -3,21 +3,17 @@ title: magus-sdk
 generated_from: internal/agent/skills/magus-sdk/SKILL.md
 description: "Help a Go developer consume magus as a library (import \"github.com/egladman/magus\") instead of shelling out to the CLI, and audit whether the SDK actually serves them."
 tags: [agents, skills, magus-sdk]
-skill_full_bytes: 14059
-skill_short_bytes: 10154
 ---
 
 # magus-sdk
 
 Help a Go developer consume magus as a library (import "github.com/egladman/magus") instead of shelling out to the CLI, and audit whether the SDK actually serves them. Use when someone wants to call Open/Inspect/Run from their own Go program, embed magus's workspace model in another tool, or asks "can I use magus without the binary". Also use to audit the SDK's exported API itself - whether a type is exported, a concept is reachable without the CLI, and whether a package boundary is deliberate or accidental. Do NOT use for CLI usage (magus-run, magus-query) or for editing magus's own source (magus-architecture-review).
 
-Install it, rather than copying from this page:
+Install the catalog with its provenance stamps so `magus doctor` can check for changes.
 
 ```sh
-magus agent install .claude/skills   # writes both forms below
+magus agent install .claude/skills
 ```
-
-An installed copy carries a provenance stamp, so `magus doctor` can tell you when a magus upgrade has made it stale. Text copied from this page carries none.
 
 ## What an installed copy carries
 
@@ -31,23 +27,11 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
 | `skill-content` | `69abb196fad3` |
-| `skill-variant` | `full` |
+| `skill-variant` | `short` |
 
-The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
+The `skill-content` digest covers the source of this skill and its reference.
 
-## The two forms
-
-Both are hand-authored from one source body. The short form is the always-loaded primary - the enumeration dropped, the judgment kept, for the most capable readers rather than the least. The full form is its `<name>-full` twin, loaded by name when a reader wants the rationale. The bar above shows how much shorter the primary is; switch between them here to see exactly what it gave up. See [Skills](../../guides/integrations/agents/skills.md) for how to choose.
-
-<article class="landing-tabs">
-<header>
-<input type="radio" name="magus-sdk-variant" id="magus-sdk-tab-short" checked>
-<label for="magus-sdk-tab-short">Short form</label>
-<input type="radio" name="magus-sdk-variant" id="magus-sdk-tab-full">
-<label for="magus-sdk-tab-full">Full form</label>
-</header>
-
-<section class="landing-tabpanel">
+## SKILL.md
 
 ```sh
 magus agent install --tar | tar -xO -f - magus-sdk/SKILL.md
@@ -64,6 +48,8 @@ never the CLI:
 - `types/repository.go`, `types/describe.go`
 - `project/impact/impact.go`
 
+[Details](reference.md#consuming-magus-as-a-go-library)
+
 ## Before anything else: can they `go get` it?
 
 State what is verified, and claim no more. The root `go.mod` requires the nested
@@ -73,6 +59,8 @@ the origin (`git ls-remote --tags origin` lists `libs/gopherbuzz/v0.2.0` and
 
 Say `go get` succeeds only for a version you ran it against, and say how: a scratch
 module, `go get github.com/egladman/magus@<version>`, then `go build ./...`.
+
+[Details](reference.md#before-anything-else-can-they-go-get-it)
 
 ## Entry points
 
@@ -100,6 +88,8 @@ does; an empty `dir` is an error, not the working directory.
 The lease a call acts under rides `ctx` (`job.WithLease`). The SDK never retries,
 re-grades or routes around a refusal.
 
+[Details](reference.md#entry-points)
+
 ## The interface hierarchy: depend on the narrowest role
 
 `types.WorkspaceRepository` embeds `WorkspaceReader + TargetExpander +
@@ -115,6 +105,8 @@ both satisfy all of it. Take the narrowest role a function uses
 
 A function that prints project names needs only `WorkspaceReader`. Widening it to
 `WorkspaceRepository` makes every caller construct or stub the whole repository.
+
+[Details](reference.md#the-interface-hierarchy-depend-on-the-narrowest-role)
 
 ## The `List` / `Evaluate` / `Classify` axis
 
@@ -147,6 +139,8 @@ The
 field comment on `ProjectEntry.Sources` in `types/describe.go` is the one place this
 is documented. Read it before writing code that consumes both.
 
+[Details](reference.md#the-list--evaluate--classify-axis)
+
 ## ctx and cancellation
 
 Every `Inspector` method takes `ctx` first and returns `error` last, the read-only
@@ -159,6 +153,8 @@ Never treat an empty or short `List*`/`Evaluate*` result as "the workspace has
 nothing" without checking the error first. A partial inventory is
 indistinguishable from a small one: a wrong answer wearing a right answer's shape.
 
+[Details](reference.md#ctx-and-cancellation)
+
 ## Two different graphs, easy to conflate
 
 - `WorkspaceReader.Graph()` returns `*types.Graph`: the PROJECT dependency graph
@@ -168,6 +164,8 @@ indistinguishable from a small one: a wrong answer wearing a right answer's shap
   statically, sees both arms of a branch, and reports cycles.
 
 Match the graph to the question's granularity.
+
+[Details](reference.md#two-different-graphs-easy-to-conflate)
 
 ## Sharp edges (verified, not folklore)
 
@@ -203,6 +201,8 @@ The other path builds the workspace in Go: the exported `Option`/`ProjectOption`
 ...). A target named with `WithTarget` counts as declared, as an `export fun` does.
 Built-in spells (`go`, `ts`, `rust`, ...) are reachable this way.
 
+[Details](reference.md#sharp-edges-verified-not-folklore)
+
 ## Testing code that uses the SDK
 
 Test at the narrowest seam the code allows. Move to a real workspace only for what a
@@ -222,6 +222,8 @@ fake cannot tell you.
   `Run` proves nothing. Register a spell from Go with `WithSpell` instead.
 - Register a programmatic spell with `register.Spell(tb, name, opts ...spells.Option)`
   (`libs/testkit/register`), passing `spells.WithTargets` and the like.
+
+[Details](reference.md#testing-code-that-uses-the-sdk)
 
 ## Audit mode
 
@@ -244,31 +246,22 @@ Asked "does the SDK actually give me X", verify; never infer from naming:
 Do not paper over a genuine gap with a workaround the reader did not ask for. If a
 capability is not reachable, say so plainly and name the exact package boundary
 that stops it.
+
+[Details](reference.md#audit-mode)
 ```
 
-
-</section>
-
-<section class="landing-tabpanel">
+## reference.md
 
 ```sh
-magus agent install --tar | tar -xO -f - magus-sdk-full/SKILL.md
+magus agent install --tar | tar -xO -f - magus-sdk/reference.md
 ```
 
 ```markdown
-# Consuming magus as a Go library
-
-This skill's reader has never run `magus` and does not know its subcommands. They
-found `github.com/egladman/magus` on pkg.go.dev or in an import line. They want to
-call it from their own Go program. Ground every answer in the actual exported API,
-never in what the CLI does, which this reader cannot see:
-
-- `magus.go`, `register.go`, `run.go`, `judge.go`, `knowledge.go`, `describe.go`
-- `types/repository.go`, `types/describe.go`
-- `project/impact/impact.go`
+# magus-sdk reference
 
 ## Contents
 
+- Consuming magus as a Go library
 - Before anything else: can they `go get` it?
 - Entry points
 - The interface hierarchy: depend on the narrowest role
@@ -278,6 +271,17 @@ never in what the CLI does, which this reader cannot see:
 - Sharp edges (verified, not folklore)
 - Testing code that uses the SDK
 - Audit mode
+
+## Consuming magus as a Go library
+
+This skill's reader has never run `magus` and does not know its subcommands. They
+found `github.com/egladman/magus` on pkg.go.dev or in an import line. They want to
+call it from their own Go program. Ground every answer in the actual exported API,
+never in what the CLI does, which this reader cannot see:
+
+- `magus.go`, `register.go`, `run.go`, `judge.go`, `knowledge.go`, `describe.go`
+- `types/repository.go`, `types/describe.go`
+- `project/impact/impact.go`
 
 ## Before anything else: can they `go get` it?
 
@@ -502,7 +506,3 @@ capability is not reachable, say so plainly and name the exact package boundary
 that stops it, as specific as the MGS1104 refusal above.
 ```
 
-
-</section>
-
-</article>

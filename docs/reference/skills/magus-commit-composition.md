@@ -3,21 +3,17 @@ title: magus-commit-composition
 generated_from: internal/agent/skills/magus-commit-composition/SKILL.md
 description: "Restructure an UNPUSHED branch so each commit is one reviewable idea, using the workspace's own boundaries (project ownership, declared outputs, blast radius) rather than guessing from paths."
 tags: [agents, skills, magus-commit-composition]
-skill_full_bytes: 4453
-skill_short_bytes: 2885
 ---
 
 # magus-commit-composition
 
 Restructure an UNPUSHED branch so each commit is one reviewable idea, using the workspace's own boundaries (project ownership, declared outputs, blast radius) rather than guessing from paths. Use when a branch has accumulated commits in the order the work occurred, before opening a PR, when asked to reconsolidate/squash/reword/clean up commits, or when a reviewer would meet a rename split across commits and a fix buried in a regeneration. Do NOT use on pushed commits, and do NOT use it to write a single message: this decides what goes IN each commit.
 
-Install it, rather than copying from this page:
+Install the catalog with its provenance stamps so `magus doctor` can check for changes.
 
 ```sh
-magus agent install .claude/skills   # writes both forms below
+magus agent install .claude/skills
 ```
-
-An installed copy carries a provenance stamp, so `magus doctor` can tell you when a magus upgrade has made it stale. Text copied from this page carries none.
 
 ## What an installed copy carries
 
@@ -31,23 +27,11 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
 | `skill-content` | `bf2e77ea25ea` |
-| `skill-variant` | `full` |
+| `skill-variant` | `short` |
 
-The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
+The `skill-content` digest covers the source of this skill and its reference.
 
-## The two forms
-
-Both are hand-authored from one source body. The short form is the always-loaded primary - the enumeration dropped, the judgment kept, for the most capable readers rather than the least. The full form is its `<name>-full` twin, loaded by name when a reader wants the rationale. The bar above shows how much shorter the primary is; switch between them here to see exactly what it gave up. See [Skills](../../guides/integrations/agents/skills.md) for how to choose.
-
-<article class="landing-tabs">
-<header>
-<input type="radio" name="magus-commit-composition-variant" id="magus-commit-composition-tab-short" checked>
-<label for="magus-commit-composition-tab-short">Short form</label>
-<input type="radio" name="magus-commit-composition-variant" id="magus-commit-composition-tab-full">
-<label for="magus-commit-composition-tab-full">Full form</label>
-</header>
-
-<section class="landing-tabpanel">
+## SKILL.md
 
 ```sh
 magus agent install --tar | tar -xO -f - magus-commit-composition/SKILL.md
@@ -60,6 +44,8 @@ Reviewer reads commits, not diffs.
 Decide what belongs in each commit: every commit one idea, accepted or rejected alone.
 Use workspace's own boundaries, not directory names.
 magus does not rewrite history: shows seams, proves afterwards nothing lost; your VCS edits.
+
+[Details](reference.md#composing-unpushed-commits-into-reviewable-chunks)
 
 ## Two constraints
 
@@ -75,6 +61,8 @@ magus describe file <changed-path>...
 Every `output` path joins `source` change that invalidated it.
 Commit of all regeneration missed pairing -> fold into causing change.
 
+[Details](reference.md#two-constraints-that-decide-most-groupings)
+
 ## Ask workspace for seams
 
 ```sh
@@ -89,6 +77,8 @@ Three signals, strongest first:
 - Blast radius: groups reaching disjoint project sets -> separable; same set -> usually one commit.
 - Symbol coupling: rename's sites together, however many directories.
 
+[Details](reference.md#ask-the-workspace-where-the-seams-are)
+
 ## Limits
 
 Two changes inside one file cannot be separated by path.
@@ -100,6 +90,8 @@ Prefer cheapest operation making branch reviewable. Rising risk:
 3. Drop commit whose content final tree does not keep.
 4. Reorder independent commits.
 5. Split one commit into several.
+
+[Details](reference.md#where-this-stops)
 
 ## Before start, after finish
 
@@ -132,27 +124,42 @@ magus vcs ls-files -o name | git add --pathspec-from-file=-
 magus affected ci
 ```
 
+[Details](reference.md#before-you-start-and-after-you-finish)
+
 ## Not commit content at all
 
 Session notes, scratch plans: not repository content unless repository already tracks them.
 Untracked session state: harness memory, not branch.
 
+[Details](reference.md#what-does-not-belong-in-a-commit-at-all)
+
 ## See also
 
 - magus-vcs-hygiene: classifying paths, staging one commit safely.
+
+[Details](reference.md#see-also)
 ````
 
-
-</section>
-
-<section class="landing-tabpanel">
+## reference.md
 
 ```sh
-magus agent install --tar | tar -xO -f - magus-commit-composition-full/SKILL.md
+magus agent install --tar | tar -xO -f - magus-commit-composition/reference.md
 ```
 
 ````markdown
-# Composing unpushed commits into reviewable chunks
+# magus-commit-composition reference
+
+## Contents
+
+- Composing unpushed commits into reviewable chunks
+- Two constraints that decide most groupings
+- Ask the workspace where the seams are
+- Where this stops
+- Before you start, and after you finish
+- What does not belong in a commit at all
+- See also
+
+## Composing unpushed commits into reviewable chunks
 
 A reviewer reads commits, not diffs. Work committed in the order it occurred to
 you arrives as a log nobody can review: a rename spread over four commits, a fix
@@ -164,15 +171,6 @@ names.
 magus does not rewrite history for you, the same way it reports what a
 change affects without editing it. It shows the seams and proves afterwards that
 nothing was lost; your VCS performs the edit.
-
-## Contents
-
-- Two constraints that decide most groupings
-- Ask the workspace where the seams are
-- Where this stops
-- Before you start, and after you finish
-- What does not belong in a commit at all
-- See also
 
 ## Two constraints that decide most groupings
 
@@ -275,7 +273,3 @@ often the single largest reduction available.
 - magus-vcs-hygiene covers classifying paths and staging one commit safely.
 ````
 
-
-</section>
-
-</article>

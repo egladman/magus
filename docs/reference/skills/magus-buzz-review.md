@@ -3,21 +3,17 @@ title: magus-buzz-review
 generated_from: internal/agent/skills/magus-buzz-review/SKILL.md
 description: "Review Buzz code - a magusfile, a spell, or a standalone .buzz script - across three lenses run in parallel: idiom/style, skeptic/correctness, and upstream-Buzz conformance."
 tags: [agents, skills, magus-buzz-review]
-skill_full_bytes: 19185
-skill_short_bytes: 11534
 ---
 
 # magus-buzz-review
 
 Review Buzz code - a magusfile, a spell, or a standalone .buzz script - across three lenses run in parallel: idiom/style, skeptic/correctness, and upstream-Buzz conformance. Use when asked to review, audit, or critique a .buzz file or change, or when a finding needs to say whether it holds anywhere Buzz runs (UPSTREAM), only under gopherbuzz (GOPHERBUZZ), or runs here but not upstream (PORTABILITY). Fans out the three lenses via the Agent tool and merges the results, the same shape go-review-ultra uses for Go. Does NOT cover magusfile/target/spell contracts - caching, ctx.needs, wards, charms; use magus-buzz-lang for those.
 
-Install it, rather than copying from this page:
+Install the catalog with its provenance stamps so `magus doctor` can check for changes.
 
 ```sh
-magus agent install .claude/skills   # writes both forms below
+magus agent install .claude/skills
 ```
-
-An installed copy carries a provenance stamp, so `magus doctor` can tell you when a magus upgrade has made it stale. Text copied from this page carries none.
 
 ## What an installed copy carries
 
@@ -31,23 +27,11 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
 | `skill-content` | `662fe16be2e2` |
-| `skill-variant` | `full` |
+| `skill-variant` | `short` |
 
-The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
+The `skill-content` digest covers the source of this skill and its reference.
 
-## The two forms
-
-Both are hand-authored from one source body. The short form is the always-loaded primary - the enumeration dropped, the judgment kept, for the most capable readers rather than the least. The full form is its `<name>-full` twin, loaded by name when a reader wants the rationale. The bar above shows how much shorter the primary is; switch between them here to see exactly what it gave up. See [Skills](../../guides/integrations/agents/skills.md) for how to choose.
-
-<article class="landing-tabs">
-<header>
-<input type="radio" name="magus-buzz-review-variant" id="magus-buzz-review-tab-short" checked>
-<label for="magus-buzz-review-tab-short">Short form</label>
-<input type="radio" name="magus-buzz-review-variant" id="magus-buzz-review-tab-full">
-<label for="magus-buzz-review-tab-full">Full form</label>
-</header>
-
-<section class="landing-tabpanel">
+## SKILL.md
 
 ```sh
 magus agent install --tar | tar -xO -f - magus-buzz-review/SKILL.md
@@ -60,6 +44,8 @@ magus-buzz-lang teaches WRITING Buzz. This skill REVIEWS it (magusfile, spell, o
 Covers LANGUAGE: idiomatic? correct? runs where author thinks?
 Magusfile/target/spell CONTRACTS (caching, `ctx.needs`, wards, op kinds, charms, command vs service): magus-buzz-lang.
 
+[Details](reference.md#reviewing-buzz-code)
+
 ## Authority labels
 
 Every finding in every lens carries one of three labels; "wrong" means different things depending on authority.
@@ -69,6 +55,8 @@ Every finding in every lens carries one of three labels; "wrong" means different
 
 Label every finding from correctness and conformance lenses.
 Never invent fourth category; never leave one unlabeled because answer felt obvious.
+
+[Details](reference.md#authority-labels)
 
 ## Establish mode before applying anything
 
@@ -92,6 +80,8 @@ Once mode known, PROVE file parses under it; do not read for it.
 
 Conformance-suite fixture exists to exercise one upstream-vs-gopherbuzz difference (generics, `match`, bare `as` cast, `::<T>`, ...); using that construct is fixture doing its job, not defect.
 
+[Details](reference.md#establish-the-mode-before-applying-anything)
+
 ## Lens: idiom and style
 
 - Namespace access on imported module: backslash, not dot. `fs\readFile(...)`, not `fs.readFile(...)`. Authority: PORTABILITY (conformance lens has parse-level reason), plus readability: stray dot reads as method call on value. Flag only when receiver is imported module itself, not local sharing its name (`path`, `env`, `os`).
@@ -106,6 +96,8 @@ Conformance-suite fixture exists to exercise one upstream-vs-gopherbuzz differen
 - Object literal vs map literal: common slip from JSON-familiar authors. `Point{ x = 1 }` (object literal, `=`) and `{"key": value}` (map literal, `:`) look alike, not interchangeable. Flag literal mixing two forms, or `:` where object literal clearly meant. Authority: UPSTREAM.
 - Magusfile carrying logic that wants test: finding. Fix: move logic into spell or sibling module; see magus-buzz-lang "Test what you write".
 
+[Details](reference.md#lens-idiom-and-style)
+
 ## Lens: skeptic and correctness
 
 - `magus\Context.needs`-adjacent branch on diagnostic code naming no real code. Idiom for handling magus failure in Buzz: catch, then branch on `e["code"]`, not `e["message"]`.
@@ -117,6 +109,8 @@ Conformance-suite fixture exists to exercise one upstream-vs-gopherbuzz differen
 - Compound assignment (`x op= v`) whose target has side effect, like `f().count += 1`. Authority: GOPHERBUZZ. Upstream evaluates target ONCE; gopherbuzz TWICE -> any side effect in `f()` happens twice. Real bug under gopherbuzz, not only portability note. Flag whenever target is not bare variable.
 - `match` treated as exhaustive, or `obj{...}`/protocol annotation treated as enforced. Authority: GOPHERBUZZ. gopherbuzz checker enforces neither match exhaustiveness, protocol conformance, nor `obj{...}` shape annotations. Check by hand that `match` covers every case its type admits; clean compile proves nothing here.
 - "It compiled" as proof code is valid upstream Buzz, or "it failed" as proof it is not. Authority: GOPHERBUZZ. gopherbuzz implements SUBSET of upstream -> passing today does not mean upstream accepts. Clean compile: evidence, not verification, either direction.
+
+[Details](reference.md#lens-skeptic-and-correctness)
 
 ## Lens: upstream conformance
 
@@ -136,6 +130,8 @@ Conformance-suite fixture exists to exercise one upstream-vs-gopherbuzz differen
 - `test "..." {}` is genuine upstream syntax, in upstream's own test suite. Authority: UPSTREAM. Contrast `test` staying bindable as name (idiom lens): gopherbuzz-only.
 - `assert`, `suite`, `testing`, `assertcore`: no upstream counterpart. Authority: PORTABILITY. gopherbuzz's own test modules, not reimplementation of upstream module.
 
+[Details](reference.md#lens-upstream-conformance)
+
 ## Running three lenses
 
 Spawn three `Agent` tool calls in single message (parallel), `subagent_type: general-purpose`.
@@ -154,6 +150,8 @@ No code. Do not re-explore beyond <target>.
 
 Whole workspace: name entry points to walk (`magusfile.buzz`, `spells/**/spell.buzz`); never leave scope open-ended.
 
+[Details](reference.md#running-the-three-lenses)
+
 ## Merging findings
 
 - Group by lens: three sections separate; collapsing loses which authority backed which finding.
@@ -161,24 +159,39 @@ Whole workspace: name entry points to walk (`magusfile.buzz`, `spells/**/spell.b
 - Combined severity table at end, from all three sections. Correctness finding with real side effect (compound-assignment double-evaluation, swallowed error that matters) outranks idiom note.
 - Top 1-3 to action first, opinionated, across all three lenses.
 
+[Details](reference.md#merging-the-findings)
+
 ## Not this skill
 
 - Magusfile/target/spell contracts (caching, `ctx.needs`, wards, charms, what makes op service): magus-buzz-lang.
 - Writing code or applying fixes; output is merged findings report.
 - Teaching Buzz syntax from scratch. Point reader to magus-buzz-lang when finding needs "how do I write it correctly", not "here is what's wrong".
+
+[Details](reference.md#what-this-skill-does-not-do)
 ````
 
-
-</section>
-
-<section class="landing-tabpanel">
+## reference.md
 
 ```sh
-magus agent install --tar | tar -xO -f - magus-buzz-review-full/SKILL.md
+magus agent install --tar | tar -xO -f - magus-buzz-review/reference.md
 ```
 
 ````markdown
-# Reviewing Buzz code
+# magus-buzz-review reference
+
+## Contents
+
+- Reviewing Buzz code
+- Authority labels
+- Establish the mode before applying anything
+- Lens: idiom and style
+- Lens: skeptic and correctness
+- Lens: upstream conformance
+- Running the three lenses
+- Merging the findings
+- What this skill does not do
+
+## Reviewing Buzz code
 
 magus-buzz-lang teaches how to WRITE Buzz. This skill REVIEWS it (a magusfile, a spell,
 or a standalone `.buzz` script) through three lenses run in parallel,
@@ -188,17 +201,6 @@ It covers the LANGUAGE: is the code idiomatic, is it correct, does it run where 
 author thinks it runs. Magusfile/target/spell CONTRACTS (caching, `ctx.needs`, wards,
 op kinds, charms, command vs service) belong to magus-buzz-lang and it already covers them; restating them here would only
 drift out of sync with it.
-
-## Contents
-
-- Authority labels
-- Establish the mode before applying anything
-- Lens: idiom and style
-- Lens: skeptic and correctness
-- Lens: upstream conformance
-- Running the three lenses
-- Merging the findings
-- What this skill does not do
 
 ## Authority labels
 
@@ -497,7 +499,3 @@ times instead of once.
   needs "how do I write it correctly", not "here is what's wrong".
 ````
 
-
-</section>
-
-</article>

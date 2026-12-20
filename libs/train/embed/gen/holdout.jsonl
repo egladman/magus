@@ -132,6 +132,7 @@
 {"group":"file:changes/unreleased/delete-run-gate.md","path":"changes/unreleased/delete-run-gate.md"}
 {"group":"file:changes/unreleased/descendant-write-race.md","path":"changes/unreleased/descendant-write-race.md"}
 {"group":"file:changes/unreleased/describe-job-cross-checkout.md","path":"changes/unreleased/describe-job-cross-checkout.md"}
+{"group":"file:changes/unreleased/describe-nouns-are-reads.md","path":"changes/unreleased/describe-nouns-are-reads.md"}
 {"group":"file:changes/unreleased/diff-judges-conformance-thresholds.md","path":"changes/unreleased/diff-judges-conformance-thresholds.md"}
 {"group":"file:changes/unreleased/diff-reading-order.md","path":"changes/unreleased/diff-reading-order.md"}
 {"group":"file:changes/unreleased/doctor-advises-memory-mb-for-unstable-targets.md","path":"changes/unreleased/doctor-advises-memory-mb-for-unstable-targets.md"}
@@ -221,6 +222,7 @@
 {"group":"file:changes/unreleased/install-step-claims-outputs.md","path":"changes/unreleased/install-step-claims-outputs.md"}
 {"group":"file:changes/unreleased/integration-defers-the-settle.md","path":"changes/unreleased/integration-defers-the-settle.md"}
 {"group":"file:changes/unreleased/job-apply-add-write-path.md","path":"changes/unreleased/job-apply-add-write-path.md"}
+{"group":"file:changes/unreleased/job-audit.md","path":"changes/unreleased/job-audit.md"}
 {"group":"file:changes/unreleased/job-authority-unpins.md","path":"changes/unreleased/job-authority-unpins.md"}
 {"group":"file:changes/unreleased/job-carries-an-agent-section.md","path":"changes/unreleased/job-carries-an-agent-section.md"}
 {"group":"file:changes/unreleased/job-edit.md","path":"changes/unreleased/job-edit.md"}
@@ -396,6 +398,7 @@
 {"group":"file:changes/unreleased/stale-remedy-runs-checkout-bootstrap.md","path":"changes/unreleased/stale-remedy-runs-checkout-bootstrap.md"}
 {"group":"file:changes/unreleased/status-drops-waiter-kind.md","path":"changes/unreleased/status-drops-waiter-kind.md"}
 {"group":"file:changes/unreleased/std-api-lock.md","path":"changes/unreleased/std-api-lock.md"}
+{"group":"file:changes/unreleased/stdio-jobs.md","path":"changes/unreleased/stdio-jobs.md"}
 {"group":"file:changes/unreleased/stop-advice-said-once.md","path":"changes/unreleased/stop-advice-said-once.md"}
 {"group":"file:changes/unreleased/stop-hook-attempt-age.md","path":"changes/unreleased/stop-hook-attempt-age.md"}
 {"group":"file:changes/unreleased/stop-hook-background.md","path":"changes/unreleased/stop-hook-background.md"}
@@ -1027,6 +1030,7 @@
 {"group":"dir:hack/dev","path":"hack/dev/count-refusals.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/count-symbols.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/diff-dirs.buzz"}
+{"group":"dir:hack/dev","path":"hack/dev/example-odd-sum.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/example-typed-results.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/host-schemas.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/issue-mandate.buzz"}

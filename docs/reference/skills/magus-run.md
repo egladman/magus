@@ -3,21 +3,17 @@ title: magus-run
 generated_from: internal/agent/skills/magus-run/SKILL.md
 description: "Run builds, tests, lints, and codegen through magus targets."
 tags: [agents, skills, magus-run]
-skill_full_bytes: 13055
-skill_short_bytes: 8019
 ---
 
 # magus-run
 
 Run builds, tests, lints, and codegen through magus targets. Use BEFORE typing go test, go build, npm test, npx, eslint, prettier, pytest, tsc, cargo, or any other raw language tool in a repo with magusfile.buzz at the root - a target covers the work, and the raw tool bypasses the cache, the sandbox, and affected tracking. Also use when a magus target fails and you need its captured output, and for the final pre-commit gate (magus affected ci). Do NOT use to query the graph (magus-query) or to write Buzz (magus-buzz-lang).
 
-Install it, rather than copying from this page:
+Install the catalog with its provenance stamps so `magus doctor` can check for changes.
 
 ```sh
-magus agent install .claude/skills   # writes both forms below
+magus agent install .claude/skills
 ```
-
-An installed copy carries a provenance stamp, so `magus doctor` can tell you when a magus upgrade has made it stale. Text copied from this page carries none.
 
 ## What an installed copy carries
 
@@ -31,23 +27,11 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
 | `skill-content` | `ccdc47298eab` |
-| `skill-variant` | `full` |
+| `skill-variant` | `short` |
 
-The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
+The `skill-content` digest covers the source of this skill and its reference.
 
-## The two forms
-
-Both are hand-authored from one source body. The short form is the always-loaded primary - the enumeration dropped, the judgment kept, for the most capable readers rather than the least. The full form is its `<name>-full` twin, loaded by name when a reader wants the rationale. The bar above shows how much shorter the primary is; switch between them here to see exactly what it gave up. See [Skills](../../guides/integrations/agents/skills.md) for how to choose.
-
-<article class="landing-tabs">
-<header>
-<input type="radio" name="magus-run-variant" id="magus-run-tab-short" checked>
-<label for="magus-run-tab-short">Short form</label>
-<input type="radio" name="magus-run-variant" id="magus-run-tab-full">
-<label for="magus-run-tab-full">Full form</label>
-</header>
-
-<section class="landing-tabpanel">
+## SKILL.md
 
 ```sh
 magus agent install --tar | tar -xO -f - magus-run/SKILL.md
@@ -60,6 +44,8 @@ magus: task orchestrator; unit of work: target.
 Targets declare inputs, outputs, sandbox; magus caches results, computes what change affects.
 Raw language tool bypasses all that: cache goes stale, `magus affected` cannot vouch for change.
 
+[Details](reference.md#running-work-through-magus)
+
 ## Project scope
 
 magus is CWD-relative -> never assume root. Scope explicitly:
@@ -70,6 +56,8 @@ magus is CWD-relative -> never assume root. Scope explicitly:
 `--root <path>` (or `-C`): where walk STARTS: any directory, not workspace or checkout.
 Where it lands is separate: nearest `magus.yaml` wins, else outermost contiguous run of `magusfiles/`, `magusfile.buzz` or `go.mod`.
 Binary run by absolute path does NOT set working directory: walks up from cwd -> pass `--root` when you mean elsewhere.
+
+[Details](reference.md#which-project-a-command-hits)
 
 ## How to run work
 
@@ -99,6 +87,8 @@ Binary run by absolute path does NOT set working directory: walks up from cwd ->
    - `update` reserved, not part of `rw`. `rw`: output reproducible from clean checkout; `update`: what registry serves today.
    - Applying lockfile (`npm ci`, `pnpm install --frozen-lockfile`) re-resolves nothing, needs no charm.
 
+[Details](reference.md#how-to-run-work)
+
 ## Command patterns
 
 ```sh
@@ -107,6 +97,8 @@ magus run test web                # iterate on one target
 magus run test web -- -k 'name'   # rerun only the failing tests (pytest filter shown)
 magus affected test               # only projects affected by the VCS diff
 ```
+
+[Details](reference.md#command-patterns)
 
 ## Output control
 
@@ -142,6 +134,8 @@ magus affected ci --plan | magus run --stdin      # plan -> run its shards
 
 Save a background run with `-o jsonl --tee <file>`. Read the failure's output ref for the full log.
 
+[Details](reference.md#output-control-silence-runs-read-structure)
+
 ## When you need finer granularity
 
 Every top-level target composes spell ops (tool-native operations); address one op with spell-qualified form:
@@ -153,6 +147,8 @@ magus run buf::buf-lint
 
 Ops behind target: `magus describe target <name>`.
 Re-run top-level target before calling work done.
+
+[Details](reference.md#when-you-need-finer-granularity)
 
 ## When target fails
 
@@ -176,6 +172,8 @@ Fix a failed full run by narrowing, not by repeating it:
 A test known to fail for an outside reason is named once and left out of every rerun.
 Run generators before the full test run, so a drift test does not fail for nothing.
 
+[Details](reference.md#when-a-target-fails)
+
 ## When another magus process holds project
 
 Run whose project lock or machine budget another magus invocation holds: exits 75 at once, naming holder.
@@ -189,30 +187,27 @@ magus server status
 If lock crossed stale warning threshold -> report exact holder, inspect its captured target output.
 Never signal guessed PID or act on fixed elapsed delay; process termination needs explicit, verified owner policy.
 
+[Details](reference.md#when-another-magus-process-holds-the-project)
+
 ## Current behavior
 
 Trust `magus describe targets`, `magus describe target <name>`, `magus <verb> -h` over memory and `MAGUS.md`.
+
+[Details](reference.md#fetching-current-behavior)
 ````
 
-
-</section>
-
-<section class="landing-tabpanel">
+## reference.md
 
 ```sh
-magus agent install --tar | tar -xO -f - magus-run-full/SKILL.md
+magus agent install --tar | tar -xO -f - magus-run/reference.md
 ```
 
 ````markdown
-# Running work through magus
-
-magus is the task orchestrator, and its unit of work is the target. Targets declare
-their inputs, outputs and sandbox. magus caches results and computes what a change
-affects. A raw language tool bypasses all of that, so the cache goes stale, declared
-outputs drift, and `magus affected` can no longer vouch for your change.
+# magus-run reference
 
 ## Contents
 
+- Running work through magus
 - Which project a command hits
 - How to run work
 - Command patterns
@@ -221,6 +216,13 @@ outputs drift, and `magus affected` can no longer vouch for your change.
 - When a target fails
 - When another magus process holds the project
 - Fetching current behavior
+
+## Running work through magus
+
+magus is the task orchestrator, and its unit of work is the target. Targets declare
+their inputs, outputs and sandbox. magus caches results and computes what a change
+affects. A raw language tool bypasses all of that, so the cache goes stale, declared
+outputs drift, and `magus affected` can no longer vouch for your change.
 
 ## Which project a command hits
 
@@ -456,7 +458,3 @@ over anything remembered, and over `MAGUS.md`, which is generated output that
 lags the tree between regenerations.
 ````
 
-
-</section>
-
-</article>

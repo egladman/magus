@@ -2496,7 +2496,6 @@ github.com/egladman/magus/types.HarnessReplace const HarnessChangeOp = "replace"
 github.com/egladman/magus/types.HarnessRetire const HarnessChangeOp = "retire"
 github.com/egladman/magus/types.HarnessSet const HarnessChangeOp = "set"
 github.com/egladman/magus/types.HarnessSkills type struct
-github.com/egladman/magus/types.HarnessSkills.Form field SkillForm "json:\"form\""
 github.com/egladman/magus/types.HarnessSkills.Paths field []string "json:\"paths\""
 github.com/egladman/magus/types.HarnessTool type struct
 github.com/egladman/magus/types.HarnessTool.Capability field ToolCapability "json:\"capability\""
@@ -4230,19 +4229,9 @@ github.com/egladman/magus/types.Skill type struct
 github.com/egladman/magus/types.Skill.Body field string
 github.com/egladman/magus/types.Skill.Current field bool
 github.com/egladman/magus/types.Skill.Description field string
-github.com/egladman/magus/types.Skill.Form field string
 github.com/egladman/magus/types.Skill.Name field string
 github.com/egladman/magus/types.Skill.Source field string
-github.com/egladman/magus/types.SkillForm type string
-github.com/egladman/magus/types.SkillForm.String method func() string
-github.com/egladman/magus/types.SkillForm.Valid method func() bool
-github.com/egladman/magus/types.SkillForm.Values method func() []string
-github.com/egladman/magus/types.SkillForm.Variant method func() github.com/egladman/magus/libs/safetyscissors/tier.SkillVariant
-github.com/egladman/magus/types.SkillFormBoth const SkillForm = "both"
-github.com/egladman/magus/types.SkillFormFull const SkillForm = "full"
-github.com/egladman/magus/types.SkillFormShort const SkillForm = "short"
 github.com/egladman/magus/types.SkillsOptions type struct
-github.com/egladman/magus/types.SkillsOptions.Form field SkillForm
 github.com/egladman/magus/types.SkillsOptions.Name field string
 github.com/egladman/magus/types.SlotClaim type struct
 github.com/egladman/magus/types.SlotClaim.Ceiling field int "json:\"ceiling\""

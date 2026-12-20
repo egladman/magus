@@ -3,21 +3,17 @@ title: magus-buzz-from-shell
 generated_from: internal/agent/skills/magus-buzz-from-shell/SKILL.md
 description: "Rewrite a shell script as idiomatic Buzz."
 tags: [agents, skills, magus-buzz-from-shell]
-skill_full_bytes: 15572
-skill_short_bytes: 13251
 ---
 
 # magus-buzz-from-shell
 
 Rewrite a shell script as idiomatic Buzz. Use before porting a .sh file or replacing external processes with Buzz host modules. For syntax, use magus-buzz-lang.
 
-Install it, rather than copying from this page:
+Install the catalog with its provenance stamps so `magus doctor` can check for changes.
 
 ```sh
-magus agent install .claude/skills   # writes both forms below
+magus agent install .claude/skills
 ```
-
-An installed copy carries a provenance stamp, so `magus doctor` can tell you when a magus upgrade has made it stale. Text copied from this page carries none.
 
 ## What an installed copy carries
 
@@ -31,23 +27,11 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
 | `skill-content` | `791dcee5cc17` |
-| `skill-variant` | `full` |
+| `skill-variant` | `short` |
 
-The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
+The `skill-content` digest covers the source of this skill and its reference.
 
-## The two forms
-
-Both are hand-authored from one source body. The short form is the always-loaded primary - the enumeration dropped, the judgment kept, for the most capable readers rather than the least. The full form is its `<name>-full` twin, loaded by name when a reader wants the rationale. The bar above shows how much shorter the primary is; switch between them here to see exactly what it gave up. See [Skills](../../guides/integrations/agents/skills.md) for how to choose.
-
-<article class="landing-tabs">
-<header>
-<input type="radio" name="magus-buzz-from-shell-variant" id="magus-buzz-from-shell-tab-short" checked>
-<label for="magus-buzz-from-shell-tab-short">Short form</label>
-<input type="radio" name="magus-buzz-from-shell-variant" id="magus-buzz-from-shell-tab-full">
-<label for="magus-buzz-from-shell-tab-full">Full form</label>
-</header>
-
-<section class="landing-tabpanel">
+## SKILL.md
 
 ```sh
 magus agent install --tar | tar -xO -f - magus-buzz-from-shell/SKILL.md
@@ -61,6 +45,8 @@ Use the host modules for HTTP and structured data.
 `proc\exec` only for real external program script exists to run.
 Syntax: magus-buzz-lang; load it first.
 
+[Details](reference.md#rewriting-shell-as-buzz)
+
 ## The rewrite, in order
 
 1. List what script reads, writes, prints. Ignore how.
@@ -70,6 +56,8 @@ Syntax: magus-buzz-lang; load it first.
 5. `flags\parse` for arguments; each step named function.
 6. `test` block per pure function -> `magus buzz --check` -> `magus buzz -t` -> real run.
 7. Prove port: run old and new on same input, diff what each wrote. Done when outputs match, not when it checks.
+
+[Details](reference.md#the-rewrite-in-order)
 
 ## Target, script, or still shell
 
@@ -93,6 +81,8 @@ export fun generate(ctx: magus\Context, args: [str]) > void !> any {
 ```
 
 `proc\exec` right here: generator IS external program. Everything around it: module calls.
+
+[Details](reference.md#target-script-or-still-shell)
 
 ## Idiom table
 
@@ -127,6 +117,8 @@ shell: Buzz
 - `a | b` across two real tools: `proc\exec("b", opts: proc\ExecOptions{ stdin = first.stdout })`
 - Magus queries: `magus\describe.<noun>`, `magus\graph().query`, `magus\graph().refs`: typed records
 - `magus run t p`: `ctx.needs(t)` inside target; `magus\run([...])` in script
+
+[Details](reference.md#idiom-table)
 
 ## Pairs
 
@@ -347,6 +339,8 @@ fun main(args: [str]) > void !> any {
 
 Real tool, pipes between tools, asking magus, whole rewrite: [reference.md](reference.md).
 
+[Details](reference.md#pairs)
+
 ## Anti-patterns
 
 Each WRONG block checks and runs; only review catches it.
@@ -440,6 +434,8 @@ Porting scaffolding: delete, never translate:
 
 Generator kept as script: writes files other work reads -> target. Otherwise never cached, never drift-checked, never rerun on input change.
 
+[Details](reference.md#anti-patterns)
+
 ## Verify the port
 
 ```sh
@@ -449,19 +445,165 @@ magus buzz new.buzz -- <args>
 ```
 
 Then run old and new on same input, diff what each wrote. Target: `magus run <target> <project>`, then again to show cache hit. Delete `.sh` in same commit adding replacement; no caller keeps running old one.
+
+[Details](reference.md#verify-the-port)
 ````
 
-
-</section>
-
-<section class="landing-tabpanel">
+## reference.md
 
 ```sh
-magus agent install --tar | tar -xO -f - magus-buzz-from-shell-full/SKILL.md
+magus agent install --tar | tar -xO -f - magus-buzz-from-shell/reference.md
 ```
 
 ````markdown
-# Rewriting shell as Buzz
+# magus-buzz-from-shell reference
+
+The longer examples behind the magus-buzz-from-shell skill. Every Buzz block checks as written.
+
+## Contents
+
+- A temp directory that must exist
+- Running a real tool, and pipes between tools
+- Asking magus
+- A whole rewrite
+- Rewriting shell as Buzz
+- The rewrite, in order
+- Target, script, or still shell
+- Idiom table
+- Pairs
+- Anti-patterns
+- Verify the port
+
+## A temp directory that must exist
+
+Most temp files in a shell script exist only to pass data between tools, and go once the
+data stays in memory. When a tool really needs a directory, remove it on both paths:
+
+```buzz
+import "fs";
+import "archive";
+
+fun unpackInto(tarball: str, dest: str) > void !> any {
+    final work = fs\tempDir("unpack-");
+    try {
+        archive\uncompress(tarball, dest: work, opts: archive\Options{ strip = 1 });
+        fs\copyDir(fs\join(work, name: "bin"), dst: dest);
+    } catch (err: any) {
+        fs\removeAll(work);
+        throw err;
+    }
+    fs\removeAll(work);
+}
+```
+
+## Running a real tool, and pipes between tools
+
+```sh
+( cd "$wt/packages/http" && node --test )
+node gen.mjs | prettier --stdin-filepath out.md > out.md
+```
+
+```buzz
+import "fs";
+import "proc";
+
+fun main(args: [str]) > void !> any {
+    proc\exec("node", args: ["--test"], dir: "packages/http");
+    final generated = proc\exec("node", args: ["gen.mjs"], opts: proc\ExecOptions{ quiet = true });
+    final pretty = proc\exec("prettier", args: ["--stdin-filepath", "out.md"],
+        opts: proc\ExecOptions{ stdin = generated.stdout, quiet = true });
+    fs\writeFile("out.md", content: pretty.stdout);
+}
+```
+
+This is where `proc\exec` belongs: `node` and `prettier` are the programs the script
+exists to run. It takes an argument list, never a command line, so nothing needs quoting.
+It raises on a non-zero exit.
+
+## Asking magus
+
+```sh
+./magus describe file go.mod -o 'template={{(index .files 0).role}}'
+./magus run generate docs
+```
+
+```buzz
+import "std";
+import "magus";
+
+fun main(args: [str]) > void !> any {
+    final report: magus\FileReport = magus\describe.file(["go.mod"]);
+    std\print(report.files[0].role);
+    magus\run(["generate", "docs"]);
+}
+```
+
+The Buzz checker catches a misspelled record field.
+
+## A whole rewrite
+
+A dataset fetch script, 50 lines of bash: `mktemp` and a trap, five `curl` calls into
+page files, a length check per page, a merge, sort and field selection,
+`wc -l` to count rows, a `sha256sum`-or-`shasum` fallback, and `cut` to compare against a
+pinned digest. It reads one URL and writes one JSONL file, so it stays a script: it runs on
+demand and nothing builds from its output.
+
+```buzz
+import "std";
+import "fs";
+import "http";
+import "crypto";
+import "encoding/json";
+
+final API = "https://datasets-server.huggingface.co/rows?dataset=SWE-bench%2FSWE-bench_Verified&config=default&split=test";
+
+fun fetchPage(offset: int) > [any] !> any {
+    final res = http\get("{API}&offset={offset}&length=100",
+        opts: http\Options{ fail = true },
+        retry: http\Retry{ attempts = 5, delayMs = 2000.0, allErrors = true });
+    final rows: [any] = json\parse(res.body)["rows"];
+    if (rows.len() != 100) {
+        throw "page at offset {offset} returned {rows.len()} rows, not 100";
+    }
+    return rows;
+}
+
+fun main(args: [str]) > void !> any {
+    final table = "verified.jsonl";
+    final pin = "verified.sha256";
+    final byId = mut {<str: str>};
+    foreach (offset in [0, 100, 200, 300, 400]) {
+        foreach (row in fetchPage(offset)) {
+            final record: {str: any} = row["row"];
+            final kept = record.cloneMutable();
+            kept.remove("hints_text");
+            byId["{record["instance_id"]}"] = json\stringify(kept);
+        }
+    }
+    if (byId.len() != 500) {
+        throw "expected 500 rows, got {byId.len()}";
+    }
+    final ids = byId.keys().cloneMutable();
+    ids.sort(fun (a: str, b: str) > bool => a < b);
+    fs\writeLines(table, lines: ids.map(fun (i: int, id: str) > str => byId[id]!));
+
+    final sum = crypto\sha256File(table);
+    std\print("{sum}  {table}");
+    if (fs\isFile(pin)) {
+        final pinned = fs\readFile(pin).split(" ")[0];
+        if (pinned != sum) {
+            throw "{table} digest {sum} differs from the pinned {pinned}; the upstream table changed";
+        }
+    }
+}
+```
+
+What went: the temp directory, the trap, the row-count pipeline, and the
+digest tool fallback. What stayed: the five pages, the two counts, the pinned-digest
+comparison. Those are what the script does. Before replacing the shell, run both and
+compare the JSONL files byte for byte. Check object key order when the digest covers serialized bytes.
+
+## Rewriting shell as Buzz
 
 A shell script ported line by line into Buzz is worse than the shell it replaced.
 Every `curl` and `sed` becomes a `proc\exec` call with a hand-built argument list.
@@ -473,15 +615,6 @@ should be a script at all. Then write each step with the host module that alread
 
 This skill teaches the rewrite. magus-buzz-lang teaches the syntax; load it first
 if you have not written Buzz in this session.
-
-## Contents
-
-- The rewrite, in order
-- Target, script, or still shell
-- Idiom table
-- Pairs
-- Anti-patterns
-- Verify the port
 
 ## The rewrite, in order
 
@@ -916,7 +1049,3 @@ hit. Delete the `.sh` in the same commit that adds its replacement, so no caller
 running the old one.
 ````
 
-
-</section>
-
-</article>

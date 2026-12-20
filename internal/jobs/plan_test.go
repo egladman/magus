@@ -591,6 +591,11 @@ func TestRenderGatesReportsTheDelta(t *testing.T) {
 		"left defined with no use: none\n", render(measured))
 	assert.Equal(t, render(measured), render(measured), "two renders of one status are one text")
 
+	closed := render(closedStatus(job.Job{ID: "unit", State: job.StatePass}, job.Result{}))
+	assert.Contains(t, closed, "ended pass; that recorded verdict stands")
+	assert.Contains(t, closed, "net lines: not measured, the job's checkout is unavailable")
+	assert.NotContains(t, closed, "declares no check")
+
 	unread := job.Status{Job: "unit", Gates: gates, FootprintReason: "the job was declared without a checkpoint"}
 	assert.Equal(t, "unit: 1 of 1 postcondition(s) met\n  [met] check\n"+
 		"net lines: not measured, the job was declared without a checkpoint\n"+

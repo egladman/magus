@@ -851,6 +851,13 @@ func LeaseRewrites(ctx context.Context, loc Location, target string, projects []
 // symbol index left the symbol postconditions ungraded.
 func RenderGates(out io.Writer, status job.Status) {
 	if len(status.Gates) == 0 {
+		if len(status.Notes)+len(status.Violations) > 0 {
+			for _, reason := range slices.Concat(status.Violations, status.Notes) {
+				fmt.Fprintln(out, reason)
+			}
+			renderDelta(out, status)
+			return
+		}
 		fmt.Fprintf(out, "%s declares no check and no postcondition, so there is nothing here to grade.\n", status.Job)
 		fmt.Fprintf(out, "Declare one in the record's postconditions: `%s` prints the shape.\n", hint.JobFork.With("--schema"))
 		return
