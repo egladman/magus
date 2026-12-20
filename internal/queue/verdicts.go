@@ -64,7 +64,7 @@ func CreateVerdictStream(path string) (*VerdictStream, error) {
 	})
 	if err != nil {
 		if f != nil {
-			_ = f.Close()
+			err = errors.Join(err, f.Close())
 		}
 		return nil, err
 	}
@@ -389,10 +389,10 @@ func (s *VerdictStream) FaultWaits(c types.Change) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return waitsFor(all, c), nil
+	return consecutiveWaits(all, c), nil
 }
 
-func waitsFor(all []faultWait, c types.Change) int {
+func consecutiveWaits(all []faultWait, c types.Change) int {
 	for _, w := range slices.Backward(all) {
 		if w.Change == c.ID {
 			if w.Head != c.Head {
@@ -421,11 +421,11 @@ func (s *VerdictStream) NoteFaultWait(ctx context.Context, c types.Change, waite
 		}
 		all := make([]faultWait, len(raw.Lines))
 		for i, line := range raw.Lines {
-			if err := json.Unmarshal(line.Text, &all[i]); err != nil {
+			if err := all[i].UnmarshalJSON(line.Text); err != nil {
 				return file.StoreDiagnostic(&codeclines.EntryError{Path: log.Path, Line: line.N, Err: err})
 			}
 		}
-		prior := waitsFor(all, c)
+		prior := consecutiveWaits(all, c)
 		if !waited && prior == 0 {
 			return nil
 		}
@@ -433,7 +433,7 @@ func (s *VerdictStream) NoteFaultWait(ctx context.Context, c types.Change, waite
 		if waited {
 			next.Count = prior + 1
 		}
-		line, err := json.Marshal(next)
+		line, err := next.MarshalJSON()
 		if err != nil {
 			return err
 		}
