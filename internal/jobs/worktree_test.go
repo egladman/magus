@@ -1499,9 +1499,37 @@ func (s *BinaryPinSuite) TestABinaryRecordedWithNoHashIsRefused() {
 func (s *BinaryPinSuite) TestABinaryRewrittenAfterItsPinIsRefused() {
 	_, err := s.store.PinBinary(s.T().Context(), "w1")
 	s.Require().NoError(err)
+	path, err := s.store.Path()
+	s.Require().NoError(err)
+	row := storedRow(s.T(), path, "w1")
+	status := row["status"].(map[string]any)
+	run := map[string]any{"found": true, "future": true}
+	status["attempt"] = run
+	status["postcondition_attempts"] = []any{map[string]any{"attempt": run}}
+	line, err := json.Marshal(row)
+	s.Require().NoError(err)
+	plantRaw(s.T(), s.store, fmt.Sprintf("%s\n%s", headerLine(""), line))
+
 	s.Empty(s.refusal(s.bin))
 	s.write("two, longer")
 	s.Contains(s.refusal(s.bin), "its bytes do not hash to what job w1 pins")
+	_, err = s.store.List(s.T().Context())
+	s.Require().ErrorContains(err, "status.attempt.future")
+	s.ErrorContains(err, "status.postcondition_attempts[0].attempt.future")
+}
+
+func (s *BinaryPinSuite) TestUnreadableOwnershipNeverReportsAnUnheldCheckout() {
+	for _, row := range []string{
+		recordLine("w1", "Running", "Running", "", `,"authority":123`),
+		recordLine("w1", "Running", "Running", "", `,"worktree":{"future":true}`),
+		recordLine("w1", "Running", "Future", "", ""),
+		recordLine("", "Running", "Running", "", ""),
+	} {
+		plantRaw(s.T(), s.store, fmt.Sprintf("%s\n%s", headerLine(""), row))
+		u, err := s.store.PinRefusal(s.T().Context(), s.bin)
+		s.Error(err, row)
+		s.False(u.Unheld)
+	}
 }
 
 func (s *BinaryPinSuite) TestABinaryNoRowRecordsIsRefused() {

@@ -989,6 +989,8 @@ func TestStoreHandlesALineNoWriterFinished(t *testing.T) {
 
 	_, err = s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.ErrorContains(t, err, "ends in a line no writer finished")
+	_, err = s.PinRefusal(t.Context(), "magus")
+	require.ErrorContains(t, err, "ends in a line no writer finished")
 
 	seed(t, s, lease("c"))
 	assert.Contains(t, notices.String(), "ended in a line no writer finished; the rewrite dropped it")

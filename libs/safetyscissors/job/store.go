@@ -851,6 +851,41 @@ func (s *Store) Read(ctx context.Context) (Rows, error) {
 	return ledger.rows, err
 }
 
+// PinAuthorities reads the current ledger for checkout binary authorization only.
+// It never migrates a store or returns evidence for grading. A row whose ownership
+// this reader cannot establish must not turn a held checkout into an unheld one.
+func (s *Store) PinAuthorities(ctx context.Context) ([]Job, error) {
+	// Keep the generated schema closed everywhere it normally is, except for
+	// captured runs. The open status envelope sets these aside as extensions.
+	record := schema.Job
+	record.Fields = maps.Clone(record.Fields)
+	status := *record.Fields["status"]
+	status.Fields = maps.Clone(status.Fields)
+	delete(status.Fields, "attempt")
+	delete(status.Fields, "postcondition_attempts")
+	record.Fields["status"] = &status
+
+	ledger, err := s.parseWithSchema(ctx, true, &record)
+	if err != nil {
+		return nil, err
+	}
+	if ledger.log.lines > 0 && !s.current(ledger) {
+		return nil, s.refuseVersion(ledger.rows)
+	}
+	for _, row := range ledger.rows.Jobs {
+		if err := validateID(row.ID); err != nil {
+			return nil, s.wrap(err)
+		}
+		if !ValidState(row.State) {
+			return nil, fmt.Errorf("job %s: no recognized lifecycle state", row.ID)
+		}
+		if err := Unwritable(row); err != nil {
+			return nil, s.wrap(err)
+		}
+	}
+	return ledger.rows.Jobs, nil
+}
+
 // readFile parses the ledger and the log a write compares against.
 //
 // A reader holding no lock may catch an append mid-write, so with wait it re-reads for
@@ -894,6 +929,10 @@ func (s *Store) readFile(ctx context.Context, wait bool) (jobLedger, error) {
 // parse reads the file as it stands; see [Store.readFile]. A file at another store
 // version has its rows returned as lines, undecoded.
 func (s *Store) parse(ctx context.Context, wait bool) (jobLedger, error) {
+	return s.parseWithSchema(ctx, wait, &schema.Job)
+}
+
+func (s *Store) parseWithSchema(ctx context.Context, wait bool, record *json.ObjectSchema) (jobLedger, error) {
 	if s.err != nil {
 		return jobLedger{}, s.err
 	}
@@ -908,7 +947,7 @@ func (s *Store) parse(ctx context.Context, wait bool) (jobLedger, error) {
 		rows: Rows{stored: map[string]jobRecord{}},
 		log:  jobsLog{rows: make(map[string][]byte, len(read.Lines)), lines: len(read.Lines), partial: read.Partial},
 	}
-	texts, err := s.takeHeader(read.Lines, &ledger.rows, &ledger.log)
+	texts, err := s.takeHeader(read.Lines, &ledger.rows, &ledger.log, record)
 	if err != nil {
 		return jobLedger{}, err
 	}
@@ -960,10 +999,10 @@ type inspectedRow struct {
 }
 
 // takeHeader retains each row's field inspection until the header admits its version.
-func (s *Store) takeHeader(lines []codeclines.Entry, f *Rows, log *jobsLog) ([]inspectedRow, error) {
+func (s *Store) takeHeader(lines []codeclines.Entry, f *Rows, log *jobsLog, record *json.ObjectSchema) ([]inspectedRow, error) {
 	var texts []inspectedRow
 	for _, line := range lines {
-		fields, err := schema.Job.Inspect(line.Text)
+		fields, err := record.Inspect(line.Text)
 		if err != nil {
 			return nil, s.wrap(&codeclines.EntryError{Path: s.path, Line: line.N, Err: err})
 		}

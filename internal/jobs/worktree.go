@@ -1087,7 +1087,7 @@ type Unpinned struct {
 // hashes to that row's BinaryDigest. A recorded binary whose bytes moved
 // names no holders: its pin is the stronger record, so it stays refused.
 func (s *Store) PinRefusal(ctx context.Context, bin string) (Unpinned, error) {
-	rows, err := s.List(ctx, job.IncludingEnded())
+	rows, err := s.PinAuthorities(ctx)
 	if err != nil {
 		return Unpinned{}, err
 	}
