@@ -11,7 +11,7 @@ every package.{{else}}Gather architecture evidence from magus: holds package imp
 {{if .Full}}| question | run | read |
 | --- | --- | --- |
 | what does X import; what imports X | `{{cmd "explain"}} dir:<path>` | the `imports` and `imported by` edges |
-| what transitively depends on X | `{{buzz "graph.neighborhood"}}` with `direction = "in"` (below) | `nodes`; `"out"` walks what X needs |
+| what transitively depends on X | `{{buzz "graph.neighborhood"}}` with `direction = magus\EdgeDirection.inward` (below) | `nodes`; `outward` walks what X needs |
 | is there an import cycle; would A importing B make one | the `{{buzz "graph.imports"}}` script below | `cycle edge` lines, or `B already reaches A: true` |
 | is this layer clean | `{{buzz "graph.layer"}}("<name>")` | each covered Dir's `imports` against the layers it may use |
 | what already does this; where does new code belong | `{{cmd "query"}} "kind=symbol <name>"` | existing implementations and their files |
@@ -22,7 +22,7 @@ every package.{{else}}Gather architecture evidence from magus: holds package imp
 | what breaks if I change a symbol | `{{cmd "refs"}} <symbol> --occurrences` | `N occurrence(s) in M file(s)` |
 | what a changeset reaches | `{{cmd "affected"}} --impact` | the seed and affected projects |{{else}}Question: run; read
 - what X imports; what imports X: `{{cmd "explain"}} dir:<path>`; `imports` and `imported by` edges
-- what transitively depends on X: `{{buzz "graph.neighborhood"}}` with `direction = "in"` (below); `nodes`; `"out"` walks what X needs
+- what transitively depends on X: `{{buzz "graph.neighborhood"}}` with `direction = magus\EdgeDirection.inward` (below); `nodes`; `outward` walks what X needs
 - import cycle; would A importing B make one: `{{buzz "graph.imports"}}` script below; `cycle edge` lines, or `B already reaches A: true`
 - layer clean: `{{buzz "graph.layer"}}("<name>")`; each covered Dir's `imports` against layers it may use
 - what already does this; where new code belongs: `{{cmd "query"}} "kind=symbol <name>"`; existing implementations, files
@@ -47,7 +47,7 @@ import "std";
 import "magus";
 
 fun main(args: [str]) > void !> any {
-    final nb = magus\graph().neighborhood(args[0], opts: magus\NeighborhoodOptions{ depth = 3, relations = ["imports"], direction = "in" });
+    final nb = magus\graph().neighborhood(args[0], opts: magus\NeighborhoodOptions{ depth = 3, relations = [magus\RelationID.imports], direction = magus\EdgeDirection.inward });
     std\print("verdict {nb.answer.verdict}");
     foreach (n in nb.nodes) {
         std\print(n.id);
@@ -85,7 +85,8 @@ fun main(args: [str]) > void !> any {
 Check the candidate's responsibility, callers, required imports and allowed
 layers. An unindexed directory leaves dependencies unknown. Cite the best
 existing file and why it fits or which dependency rules it out. For tests,
-use `{{skill "test-design"}}` to check the paired suite and its assertions.
+use `{{skill "test-design"}}` to check the paired suite and its assertions. Its
+`dir:<path>` lookup audits existing files and callers on request.
 
 {{if .Full}}## Every structural claim carries its evidence{{else}}## Every claim carries evidence{{end}}
 

@@ -23,7 +23,7 @@ var skillFS embed.FS
 // PlacementDecision reads only the pure function in the shipped skill. The
 // surrounding research script needs workspace access that a planner never gets.
 func PlacementDecision() (string, error) {
-	body, err := skillFS.ReadFile("skills/magus-test-design/SKILL.md")
+	body, err := skillFS.ReadFile("skills/magus-test-design/reference.md")
 	if err != nil {
 		return "", err
 	}

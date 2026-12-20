@@ -381,9 +381,21 @@ func TestTestDesignFullVariantAddsDelegatedWorkflow(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, decision, "trend(")
 	var program string
-	for _, variant := range [][]byte{short, full} {
-		assert.Contains(t, string(variant), decision)
-		_, script, ok := strings.Cut(string(variant), "```buzz\n")
+	variants, err := catalog.RenderedSkills(types.SkillFormBoth)
+	require.NoError(t, err)
+	for _, variant := range variants {
+		if baseSkillName(variant.Name) != "magus-test-design" {
+			continue
+		}
+		files := catalog.installFiles(variant)
+		require.Len(t, files, 2)
+		assert.Contains(t, string(files[0].body), "(reference.md)")
+		assert.NotContains(t, string(files[0].body), decision)
+		assert.Equal(t, referenceFile, files[1].name)
+		ref := string(files[1].body)
+		assert.Contains(t, ref, "skill-content: "+catalog.SkillDigest(variant.Name))
+		assert.Contains(t, ref, decision)
+		_, script, ok := strings.Cut(ref, "```buzz\n")
 		require.True(t, ok)
 		script, _, ok = strings.Cut(script, "\n```")
 		require.True(t, ok)
@@ -402,6 +414,29 @@ func TestTestDesignFullVariantAddsDelegatedWorkflow(t *testing.T) {
 	session := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports(), buzz.WithoutFFI())
 	defer session.Close()
 	require.NoError(t, session.Exec(ctx, code))
+	require.NoError(t, session.Exec(ctx, decision))
+	_, audit, ok := strings.Cut(program, "// begin audit\n")
+	require.True(t, ok)
+	audit, _, ok = strings.Cut(audit, "// end audit")
+	require.True(t, ok)
+	report, err := session.Eval(ctx, audit+`return audit("dir:p", files: {
+		"file:p/core.x":"p", "file:p/check.x":"p", "file:p/view.x":"p"
+	}, edges: [
+		Link{source="owner:team", target="dir:p", relation="owns"},
+		Link{source="file:p/check.x", target="file:p/core.x", relation="splits", role="test"},
+		Link{source="file:p/view.x", target="file:p/core.x", relation="splits", role="concept"},
+		Link{source="file:p/core.x", target="symbol:A", relation="defines"},
+		Link{source="file:p/view.x", target="symbol:B", relation="defines"},
+		Link{source="file:p/check.x", target="symbol:A", relation="references"},
+		Link{source="file:p/core.x", target="symbol:B", relation="references"},
+		Link{source="file:outside", target="symbol:B", relation="references"}
+	], names: {"symbol:A":"Start", "symbol:B":"Render"});`)
+	require.NoError(t, err)
+	assert.Contains(t, report.AsString(), "test splits 1, referenced by test splits 1/2, unknown pairs 1/2")
+	assert.Contains(t, report.AsString(), "file:p/core.x project p owner:team, test candidate p/check.x (splits, references Start)")
+	assert.Contains(t, report.AsString(), "compare concept split with file:p/core.x, paired test unknown, other references (role unknown) 1, e.g. p/core.x uses Render")
+	assert.NotContains(t, report.AsString(), "outside")
+
 	const before = `[{"revision":"r1","source":"unit","project":"p","parser":"v","build":"b"},
 		{"old":"declared","suite":"unknown"}]`
 	const after = `[{"revision":"r2","source":"unit","project":"p","parser":"v","build":"b"},
