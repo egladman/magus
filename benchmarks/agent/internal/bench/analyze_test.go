@@ -557,8 +557,8 @@ func assertSameBytes(t *testing.T, name string, got []byte) {
 // skips unless MAGUS_AGENT_EVAL=1. The scripts run the magus on PATH, so a build of the
 // tree under test comes first on PATH; it fails when none is there.
 //
-// MAGUS_AGENT_EVAL_VARIANTS is a comma-separated list of skill forms or absolute skills
-// directories (default full,short); MAGUS_AGENT_EVAL_REPS is the runs per variant
+// MAGUS_AGENT_EVAL_VARIANTS is a comma-separated list of "installed" (the default)
+// or absolute skills directories; MAGUS_AGENT_EVAL_REPS is the runs per variant
 // (default 1). The test runs in this package's directory, so it refuses a relative path
 // rather than resolve it there.
 func (s *benchSuite) TestAgentEval() {
@@ -569,13 +569,13 @@ func (s *benchSuite) TestAgentEval() {
 	_, err := exec.LookPath("magus")
 	s.Require().NoError(err, "the eval scripts run the magus on PATH")
 	var variants []string
-	for _, v := range strings.Split(cmp.Or(os.Getenv("MAGUS_AGENT_EVAL_VARIANTS"), "full,short"), ",") {
+	for _, v := range strings.Split(cmp.Or(os.Getenv("MAGUS_AGENT_EVAL_VARIANTS"), "installed"), ",") {
 		v = strings.TrimSpace(v)
 		if v == "" {
 			continue
 		}
-		if strings.ContainsRune(v, filepath.Separator) && !filepath.IsAbs(v) {
-			t.Fatalf("MAGUS_AGENT_EVAL_VARIANTS: %q: a skills directory must be an absolute path", v)
+		if v != "installed" && !filepath.IsAbs(v) {
+			t.Fatalf("MAGUS_AGENT_EVAL_VARIANTS: %q: expected installed or an absolute skills directory", v)
 		}
 		variants = append(variants, v)
 	}
