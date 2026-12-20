@@ -2,8 +2,6 @@ package selfupdate
 
 import (
 	"bufio"
-	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,7 +34,7 @@ func TestPlaceIntoGivesTheTargetANewInode(t *testing.T) {
 
 	ctx := t.Context()
 	install := func(body string, probe func(string) error) error {
-		return placeInto(ctx, strings.NewReader(body), target, probe)
+		return placeInto(ctx, strings.NewReader(body), target, nil, probe)
 	}
 	err = install("bad", func(string) error { return os.ErrInvalid })
 	require.ErrorIs(t, err, os.ErrInvalid)
@@ -74,33 +72,6 @@ func TestPlaceIntoGivesTheTargetANewInode(t *testing.T) {
 
 func inode(fi os.FileInfo) uint64 {
 	return fi.Sys().(*syscall.Stat_t).Ino
-}
-
-// stampScript writes an executable that prints stamp as `version -o json` would.
-func stampScript(t *testing.T, stamp string) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "candidate.sh")
-	require.NoError(t, os.WriteFile(path, []byte(fmt.Sprintf("#!/bin/sh\necho '%s'\n", stamp)), 0o755))
-	return path
-}
-
-func TestPlaceRefusesAReplacementWithoutACleanStamp(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the candidates are POSIX shell scripts")
-	}
-	dirty := stampScript(t, `{"commit":"abc","dirty":true,"build_date":"2099-01-01T00:00:00Z"}`)
-	unstamped := stampScript(t, `{"commit":"","dirty":false,"build_date":""}`)
-
-	_, err := Place(context.Background(), dirty)
-	assert.ErrorContains(t, err, "built from a modified tree")
-
-	_, err = Place(context.Background(), unstamped)
-	assert.ErrorContains(t, err, "reports no commit or build date")
-}
-
-func TestReadPlaceStampNamesTheSourceWhenItCannotReportAVersion(t *testing.T) {
-	_, err := readPlaceStamp(context.Background(), filepath.Join(t.TempDir(), "absent"))
-	assert.ErrorContains(t, err, "did not report its version")
 }
 
 // shorthandFileName is what InstallShorthand writes on this platform.

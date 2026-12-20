@@ -2,12 +2,10 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
+	"strings"
 
-	"github.com/egladman/magus/internal/selfupdate"
-	"github.com/egladman/magus/libs/clikit/command"
 	"github.com/egladman/magus/libs/clikit/exit"
 )
 
@@ -34,8 +32,6 @@ func selfCommand(ctx context.Context, _ string, args []string) error {
 		return selfUpdateCommand(ctx, rest)
 	case "install-shorthand":
 		return installShorthandCommand(rest)
-	case "place":
-		return selfPlaceCommand(ctx, rest)
 	case "completion":
 		return completion(rest)
 	case "man":
@@ -49,70 +45,19 @@ func selfCommand(ctx context.Context, _ string, args []string) error {
 // selfSubcommands names what this build actually offers, so the error a
 // noselfupdate binary prints does not advertise a subcommand it will refuse.
 func selfSubcommands() string {
-	if selfUpdateCompiled {
-		return "update, install-shorthand, place, completion, man"
+	spec, _ := commandAt("self")
+	names := make([]string, 0, len(spec.Children))
+	for _, c := range spec.Children {
+		names = append(names, c.Name)
 	}
-	return "install-shorthand, place, completion, man"
+	return strings.Join(names, ", ")
 }
 
 func selfCommandUsage() {
-	update := "update magus to the latest release (replaces running binary)"
-	if !selfUpdateCompiled {
-		update = "not available (built with -tags noselfupdate)"
+	spec, _ := commandAt("self")
+	fmt.Fprintf(os.Stderr, "Usage: %s\n\n%s\n\nSubcommands:\n", spec.Usage, spec.Long)
+	for _, c := range spec.Children {
+		fmt.Fprintf(os.Stderr, "  %-20s %s\n", c.Name, c.Short)
 	}
-	fmt.Fprintf(os.Stderr, `Usage: magus self <subcommand> [flags]
-
-Subcommands:
-  update               %s
-  install-shorthand    symlink mgs to the running binary
-  place                replace the running binary with a newer stamped build
-  completion           print a bash, zsh, fish or powershell completion script
-  man                  install the man pages embedded in this binary
-
-To bootstrap a workspace, use: magus init
-Run 'magus self <subcommand> --help' for subcommand flags.
-`, update)
-}
-
-// selfPlaceCommand implements `magus self place <binary>`. The target gets a new inode:
-// on macOS an in-place rewrite leaves a stale code signature and the next exec is killed.
-func selfPlaceCommand(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("self place", flag.ContinueOnError)
-	bindDisplayFlags(fs)
-	fs.SetOutput(os.Stderr)
-	fs.Usage = selfPlaceUsage
-	if err := command.Parse(fs, args); err != nil {
-		return err
-	}
-	if fs.NArg() != 1 {
-		return fmt.Errorf("magus self place: want one binary to place, got %d arguments", fs.NArg())
-	}
-	opts, err := outputOptionsOrDefault()
-	if err != nil {
-		return err
-	}
-	placed, err := selfupdate.Place(ctx, fs.Arg(0))
-	if err != nil {
-		return err
-	}
-	if opts.Format != outputText {
-		return emitRecord(opts, selfPlaceOutput{Commit: placed.Commit, BuildDate: placed.BuildDate, Path: placed.Path}, []string{placed.Path})
-	}
-	fmt.Printf("Placed %s (built %s) at %s\n", placed.Commit, placed.BuildDate, placed.Path)
-	return nil
-}
-
-type selfPlaceOutput struct {
-	Commit    string `json:"commit"`
-	BuildDate string `json:"build_date"`
-	Path      string `json:"path"`
-}
-
-func selfPlaceUsage() {
-	fmt.Fprint(os.Stderr, `Usage: magus self place <binary>
-
-Replace the running magus binary with <binary>, which must report a clean
-commit stamp newer than the running build. The file is renamed into place,
-never overwritten, so macOS does not kill the next exec.
-`)
+	fmt.Fprintln(os.Stderr, "\nRun 'magus self <subcommand> --help' for subcommand flags.")
 }

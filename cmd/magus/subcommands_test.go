@@ -354,7 +354,11 @@ func TestDispatcherChildrenAreDeclared(t *testing.T) {
 func TestSelfManagesOnlyTheBinary(t *testing.T) {
 	got := registryChildren(t, "self")
 	slices.Sort(got)
-	if want := []string{"completion", "install-shorthand", "man", "place", "update"}; !slices.Equal(got, want) {
+	want := []string{"completion", "install-shorthand", "man"}
+	if selfUpdateCompiled {
+		want = append(want, "update")
+	}
+	if !slices.Equal(got, want) {
 		t.Errorf("self Children = %v, want %v", got, want)
 	}
 }
