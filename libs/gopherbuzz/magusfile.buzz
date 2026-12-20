@@ -416,12 +416,12 @@ export fun fuzz(ctx: magus\Context, args: [str]) > void !> any {
     if (parsed.unknown.len() > 0 or parsed.positionals.len() > 0) {
         throw "fuzz: unexpected arguments {args.join(" ")}; the flags are --fuzzer <name> and --fuzztime <duration>";
     }
-    final packages = {"FuzzTokenize": "token", "FuzzUnmarshalChunk": "vm", "FuzzUnmarshalThenRun": "vm"};
+    final packages = {"FuzzTokenize": "token", "FuzzFrontEnd": ".", "FuzzUnmarshalChunk": "vm", "FuzzUnmarshalThenRun": "vm"};
     final selected = parsed.values["--fuzzer"];
     if (selected != null and packages[selected!] == null) {
-        throw "fuzz: unknown --fuzzer {selected!}; the fuzzers are FuzzTokenize, FuzzUnmarshalChunk and FuzzUnmarshalThenRun";
+        throw "fuzz: unknown --fuzzer {selected!}; the fuzzers are FuzzTokenize, FuzzFrontEnd, FuzzUnmarshalChunk and FuzzUnmarshalThenRun";
     }
-    ctx.writesFiles(["token/testdata/fuzz/**", "vm/testdata/fuzz/**"]);
+    ctx.writesFiles(["token/testdata/fuzz/**", "testdata/fuzz/FuzzFrontEnd/**", "vm/testdata/fuzz/**"]);
     foreach (fuzzer, dir in packages) {
         if (selected != null and selected! != fuzzer) { continue; }
         magus\log.info("fuzzing {fuzzer}");

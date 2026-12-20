@@ -10,9 +10,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 	"github.com/egladman/magus/libs/gopherbuzz/token"
+	"github.com/egladman/magus/libs/gopherbuzz/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -804,71 +806,101 @@ func declared(expr string) string { return "final _x = " + expr + ";" }
 // inMain puts body in a function, whose own block is depth 1.
 func inMain(body string) string { return "fun main() > void {" + body + "}" }
 
+func deepParens(d int) string { return declared(nested("(", "1", ")", d)) }
+
 func (s *parseDepthSuite) TestParens() {
-	s.pin(func(d int) string { return declared(nested("(", "1", ")", d)) }, "parenthesized expression")
+	s.pin(deepParens, "parenthesized expression")
 }
+
+func deepList(d int) string { return declared(nested("[", "1", "]", d)) }
 
 func (s *parseDepthSuite) TestList() {
-	s.pin(func(d int) string { return declared(nested("[", "1", "]", d)) }, "list literal")
+	s.pin(deepList, "list literal")
 }
+
+func deepMap(d int) string { return declared(nested("{1: ", "1", "}", d)) }
 
 func (s *parseDepthSuite) TestMap() {
-	s.pin(func(d int) string { return declared(nested("{1: ", "1", "}", d)) }, "map literal")
+	s.pin(deepMap, "map literal")
 }
 
+func deepAnonymousObject(d int) string { return declared(nested(".{a = ", "1", "}", d)) }
+
 func (s *parseDepthSuite) TestAnonymousObject() {
-	s.pin(func(d int) string { return declared(nested(".{a = ", "1", "}", d)) }, "anonymous object")
+	s.pin(deepAnonymousObject, "anonymous object")
+}
+
+func deepObjectLiteral(d int) string {
+	return "object Box { v: Box? }\n" + declared(nested("Box{v = ", "null", "}", d))
 }
 
 func (s *parseDepthSuite) TestObjectLiteral() {
-	s.pin(func(d int) string {
-		return "object Box { v: Box? }\n" + declared(nested("Box{v = ", "null", "}", d))
-	}, "object literal")
+	s.pin(deepObjectLiteral, "object literal")
 }
+
+func deepUnaryMinus(d int) string { return declared(strings.Repeat("- ", d) + "1") }
 
 func (s *parseDepthSuite) TestUnaryMinus() {
-	s.pin(func(d int) string { return declared(strings.Repeat("- ", d) + "1") }, "unary operator")
+	s.pin(deepUnaryMinus, "unary operator")
 }
+
+func deepUnaryNot(d int) string { return declared(strings.Repeat("! ", d) + "true") }
 
 func (s *parseDepthSuite) TestUnaryNot() {
-	s.pin(func(d int) string { return declared(strings.Repeat("! ", d) + "true") }, "unary operator")
+	s.pin(deepUnaryNot, "unary operator")
 }
+
+func deepIfExpression(d int) string { return declared(strings.Repeat("if (true) 1 else ", d) + "1") }
 
 func (s *parseDepthSuite) TestIfExpression() {
-	s.pin(func(d int) string { return declared(strings.Repeat("if (true) 1 else ", d) + "1") }, "if expression")
+	s.pin(deepIfExpression, "if expression")
 }
+
+func deepMatch(d int) string { return declared(nested("match (1) { else -> ", "1", " }", d)) }
 
 func (s *parseDepthSuite) TestMatch() {
-	s.pin(func(d int) string { return declared(nested("match (1) { else -> ", "1", " }", d)) }, "match")
+	s.pin(deepMatch, "match")
 }
+
+func deepFunctionExpression(d int) string { return declared(strings.Repeat("fun () => ", d) + "1") }
 
 func (s *parseDepthSuite) TestFunctionExpression() {
-	s.pin(func(d int) string { return declared(strings.Repeat("fun () => ", d) + "1") }, "function")
+	s.pin(deepFunctionExpression, "function")
 }
 
+func deepBlock(d int) string { return inMain(nested("{", "", "}", d-1)) }
+
 func (s *parseDepthSuite) TestBlock() {
-	s.pin(func(d int) string { return inMain(nested("{", "", "}", d-1)) }, "block")
+	s.pin(deepBlock, "block")
 }
 
 // An if statement and its block are two levels, so an odd remainder is padded
 // with one bare block.
-func (s *parseDepthSuite) TestIfStatement() {
-	s.pin(func(d int) string {
-		ifs, pad := (d-1)/2, (d-1)%2
-		return inMain(nested("if (true) {", nested("{", "", "}", pad), "}", ifs))
-	}, "block")
+func deepIfStatement(d int) string {
+	ifs, pad := (d-1)/2, (d-1)%2
+	return inMain(nested("if (true) {", nested("{", "", "}", pad), "}", ifs))
 }
+
+func (s *parseDepthSuite) TestIfStatement() {
+	s.pin(deepIfStatement, "block")
+}
+
+func deepListType(d int) string { return "fun f(_x: " + nested("[", "int", "]", d) + ") > void {}" }
 
 func (s *parseDepthSuite) TestListType() {
-	s.pin(func(d int) string { return "fun f(_x: " + nested("[", "int", "]", d) + ") > void {}" }, "list type")
+	s.pin(deepListType, "list type")
 }
+
+func deepMapType(d int) string { return "fun f(_x: " + nested("{str: ", "int", "}", d) + ") > void {}" }
 
 func (s *parseDepthSuite) TestMapType() {
-	s.pin(func(d int) string { return "fun f(_x: " + nested("{str: ", "int", "}", d) + ") > void {}" }, "map type")
+	s.pin(deepMapType, "map type")
 }
 
+func deepFunctionType(d int) string { return "fun f(_x: " + strings.Repeat("fun () > ", d) + "int) > void {}" }
+
 func (s *parseDepthSuite) TestFunctionType() {
-	s.pin(func(d int) string { return "fun f(_x: " + strings.Repeat("fun () > ", d) + "int) > void {}" }, "function type")
+	s.pin(deepFunctionType, "function type")
 }
 
 // A generic argument list is consumed token by token, not through skipType.
@@ -876,8 +908,74 @@ func (s *parseDepthSuite) TestTypeArgumentList() {
 	s.refused(declared("f::<"+nested("[", "int", "]", parseDepthCap)+">()"), "type argument")
 }
 
+func deepOperatorChain(d int) string { return declared("1" + strings.Repeat(" + 1", d)) }
+
 func (s *parseDepthSuite) TestOperatorChain() {
-	s.pin(func(d int) string { return declared("1" + strings.Repeat(" + 1", d)) }, "operator chain")
+	s.pin(deepOperatorChain, "operator chain")
+}
+
+// Kind zero mutates the source itself. Other kinds mutate depth without
+// having to preserve thousands of matching delimiters.
+func FuzzFrontEnd(f *testing.F) {
+	builders := []func(int) string{
+		deepParens, deepList, deepMap, deepAnonymousObject, deepObjectLiteral,
+		deepUnaryMinus, deepUnaryNot, deepIfExpression, deepMatch, deepFunctionExpression,
+		deepBlock, deepIfStatement, deepListType, deepMapType, deepFunctionType, deepOperatorChain,
+		func(d int) string { return inMain("final a: any = 1; " + declared(chain("a", "-", "a", d))) },
+	}
+	interp := func(leaf string) func(int) string {
+		return func(d int) string { return declared(nested(`"{`, leaf, `}"`, d)) }
+	}
+	firstHole := len(builders)
+	builders = append(builders, interp("1"), interp("1 +"))
+	for i, build := range builders {
+		limit := parseDepthCap
+		if i >= firstHole {
+			limit = token.MaxInterpDepth
+		}
+		for _, d := range []int{limit, limit + 1} {
+			f.Add(uint8(0), uint16(0), build(d))
+			f.Add(uint8(i+1), uint16(d), "")
+		}
+	}
+	f.Fuzz(func(t *testing.T, kind uint8, depth uint16, src string) {
+		if k := int(kind) % (len(builders) + 1); k != 0 {
+			src = builders[k-1](max(1, int(depth)))
+		}
+		done := make(chan struct{})
+		var calls, nodes int
+		go func() {
+			defer close(done)
+			prog, err := Parse(src)
+			if err != nil {
+				return
+			}
+			for _, stmt := range prog.Stmts {
+				ast.Inspect(stmt, func(ast.Node) bool {
+					nodes++
+					return true
+				})
+			}
+			c := &checker{
+				types:    map[string]types.Type{},
+				required: map[*types.ObjectType][]string{},
+				base:     (*checkPrelude)(nil).sync(nil),
+			}
+			errs, _ := c.checkProgram(prog, nil, nil)
+			calls = c.inferCalls
+			if len(errs) == 0 {
+				_, _ = CompileWith(prog, CompileOptions{})
+			}
+		}()
+		select {
+		case <-done:
+			if calls > 4*nodes {
+				t.Fatalf("%d infer calls for %d nodes", calls, nodes)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("front end took longer than two seconds")
+		}
+	})
 }
 
 // The interpolation hole is parsed by its own parser, which starts at the depth
