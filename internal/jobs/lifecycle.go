@@ -1359,7 +1359,7 @@ func endsEachNamed(out []Ending, named []string) error {
 func (w *sweeper) worked(rows []job.Job, window time.Duration, all bool, named []string) map[string]bool {
 	kept := map[string]bool{}
 	for _, row := range rows {
-		if w.awaitsReap(row, window, named) {
+		if w.awaitsReap(row, window, named) || w.awaitsRetake(row, window, named) {
 			kept[row.ID] = true
 			for _, a := range job.Ancestors(rows, row.ID) {
 				kept[a.ID] = true
@@ -1379,6 +1379,16 @@ func (w *sweeper) worked(rows []job.Job, window time.Duration, all bool, named [
 		}
 	}
 	return kept
+}
+
+// Exit releases the root's binding before the grader can reject a submission.
+// Give the holder the idle window to retake the checkout after rejection.
+func (w *sweeper) awaitsRetake(row job.Job, window time.Duration, named []string) bool {
+	if row.State != job.StateRunning || row.Rejection == nil || !w.unheld[row.ID] ||
+		row.Overdue(w.now) || slices.Contains(named, row.ID) {
+		return false
+	}
+	return window <= 0 || w.now-max(row.Updated, row.Rejection.At) < int64(window/time.Second)
 }
 
 // awaitsReap reports an exited row idle under jobs.stale_after, or any exited row while

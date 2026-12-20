@@ -1610,6 +1610,12 @@ func (s *unheldSuite) TestItsRunningTryReadsAsEndedWithNoEnd() {
 }
 
 func (s *unheldSuite) TestPruneEndsTheUnheldRowAndKeepsTheHeldOne() {
+	window := time.Hour
+	s.store.staleAfter = &window
+	plant(s.T(), s.store, append(s.rows(), job.Job{
+		ID: "rework", State: job.StateRunning, Registered: s.now - 600, Updated: s.now - 69,
+		Rejection: &job.Rejection{At: s.now - 69, Submission: 1},
+	})...)
 	got, err := s.store.Prune(s.T().Context(), PruneOptions{})
 	s.Require().NoError(err)
 
@@ -1618,7 +1624,15 @@ func (s *unheldSuite) TestPruneEndsTheUnheldRowAndKeepsTheHeldOne() {
 	for _, row := range s.rows() {
 		states[row.ID] = row.State
 	}
-	s.Equal(map[string]job.State{"held": job.StateRunning, "dropped": job.StateNoReturn, "untaken": job.StateDeclared}, states)
+	s.Equal(map[string]job.State{
+		"held": job.StateRunning, "dropped": job.StateNoReturn,
+		"untaken": job.StateDeclared, "rework": job.StateRunning,
+	}, states)
+
+	s.store.clock = func() time.Time { return time.Unix(s.now+3600, 0) }
+	got, err = s.store.Prune(s.T().Context(), PruneOptions{})
+	s.Require().NoError(err)
+	s.Contains(got.Ended, Ending{ID: "rework", Reason: unheldReason})
 }
 
 func (s *unheldSuite) TestTheSweepNeverEndsAnUnheldRow() {
