@@ -67,9 +67,9 @@ func (l Log[T]) Append(ctx context.Context, entries ...T) error {
 	})
 }
 
-// AppendFrom derives an entry from the complete log under the append lock.
+// AppendNext derives an entry from the complete log under the append lock.
 // Returning false leaves the file unchanged.
-func (l Log[T]) AppendFrom(ctx context.Context, next func([]T) (T, bool)) error {
+func (l Log[T]) AppendNext(ctx context.Context, next func([]T) (T, bool)) error {
 	return WithLock(ctx, l.Path+".lock", LockWait, func() error {
 		all, partial, err := readEntries[T](l.Path)
 		if err != nil {

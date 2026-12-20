@@ -422,7 +422,7 @@ func (s *VerdictStream) NoteFaultWait(ctx context.Context, c types.Change, waite
 		return nil
 	}
 	log := s.faultWaits()
-	err := log.AppendFrom(ctx, func(all []faultWait) (faultWait, bool) {
+	err := log.AppendNext(ctx, func(all []faultWait) (faultWait, bool) {
 		prior := consecutiveWaits(all, c)
 		next := faultWait{Change: c.ID, Head: c.Head}
 		if waited {
