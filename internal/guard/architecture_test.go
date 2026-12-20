@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/testkit"
@@ -165,13 +164,6 @@ func TestArchitectureUnbriefedStandsDownWhereLoadsAreNotObserved(t *testing.T) {
 	s.message("why do we need a new package called audit package?")
 	assert.NotEqual(t, verdict.Deny, s.bash("", "ls").Decision,
 		"a wiring that reports no loads could never clear it")
-}
-
-func TestArchitectureUnbriefedClearsOnTheFullTwin(t *testing.T) {
-	s := newArchSession(t, strict(testDependencies()), true)
-	s.message("check the blast radius of this")
-	s.load("", agent.FullTwinName(architectureSkill.String()))
-	assert.NotEqual(t, verdict.Deny, s.bash("", "ls").Decision)
 }
 
 // A load counts for the context it was read into. A parent's load leaves its subagent

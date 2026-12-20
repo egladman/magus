@@ -156,17 +156,12 @@ func PlanDetail(ctx context.Context, m ShardSource, target string, shards []type
 // time a project changed spells. Each reason is returned alongside, because a routing
 // decision an agent cannot audit is one it should not act on.
 func shardSkills(b ShardDetail) (skills, why []string) {
-	// The always-full twin, not the primary. The primary entry is the curated shorter
-	// form, a bet that the reader who INSTALLED it can re-derive the steps it drops.
-	// A record like this is read by someone who did not make that bet and would inherit it
-	// with no say, so the twin is the name that survives being passed along.
-	skills = append(skills, agent.FullTwinName("magus-run"))
+	skills = append(skills, agent.MustSkill("magus-run").String())
 	why = append(why, "magus-run: the shard is a target invocation, and the raw language tool would bypass the cache and the affected set")
 	if len(b.Writes) > 0 {
-		skills = append(skills, agent.FullTwinName("magus-vcs-hygiene"))
+		skills = append(skills, agent.MustSkill("magus-vcs-hygiene").String())
 		why = append(why, "magus-vcs-hygiene: this shard declares outputs, so its run leaves generated files that must be classified before they are committed or reverted")
 	}
-	why = append(why, "variant: each skill is named as its always-full twin, because the reader of this record is not the session that chose the install")
 	return skills, why
 }
 

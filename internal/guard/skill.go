@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,9 @@ import (
 
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	"github.com/egladman/magus/types"
 )
 
 // Rules that require a skill to have been READ before an act magus cannot correct
@@ -110,16 +114,71 @@ func recordSkillLoad(markers hint.Gate, name string) bool {
 	return markers.AlreadyFired(skillMarker(name))
 }
 
-// skillLoaded reports whether the agent markers is keyed on has read the named skill, under
-// either the primary name or its full twin.
-//
-// Either copy counts as evidence. The twins carry the same rules and differ only in how
-// much of the worked example they keep, so a session that loaded the fuller one has read
-// the brief; holding out for the exact name would deny a reader who did more work, not
-// less.
+// Offer context after grading. A skill load and an offer of more context
+// are separate events, and the offer cannot authorize a read.
+func offerSkillContext(ctx context.Context, at location, who hookAttribution, env hookRequest, v *verdict.Judgment) {
+	if v.Decision != verdict.Defer && v.Decision != verdict.Advise {
+		return
+	}
+	name := skillNameFromHost(env.LoadedSkill)
+	if name == "" || who.Agent == "" || who.Session == "" || who.conflictingCaller {
+		return
+	}
+	markers := hint.NewGate(at.cacheDir, who.skillsKey())
+	key := agentMarkerKind("expanded-skill-", name)
+	if markers.AlreadyFired(key) {
+		return
+	}
+	binding := boundJob(who, at)
+	if binding.Job == "" || binding.Gone {
+		return
+	}
+	row, ok := leaseRow(ctx, at, binding.Job)
+	if !ok || !row.State.Editing() || row.ModelTier == nil || row.ModelTier.Skills != tier.SkillVariantFull {
+		return
+	}
+	// An installed path may identify the skill. Only the embedded
+	// catalog can supply the text.
+	if env.Read != "" {
+		skills, err := agent.LoadHarnessSkills(ctx, at.workspace, who.Host)
+		if err != nil || !slices.ContainsFunc(skills.Paths, func(dir string) bool {
+			return env.Value == filepath.Join(at.workspace, dir, name, "SKILL.md")
+		}) {
+			return
+		}
+	}
+	body, err := expandedSkill(name)
+	if err != nil {
+		body = fmt.Sprintf("magus could not render the expanded guidance for %s: %s", name, err)
+	}
+	if body == "" || markers.MarkFired(key) || !markers.AlreadyFired(key) {
+		return
+	}
+	v.Decision = verdict.Advise
+	if v.Context != "" {
+		v.Context += "\n\n"
+	}
+	v.Context += body
+}
+
+func expandedSkill(name string) (string, error) {
+	catalog := agent.Default(types.KnowledgeAPIVersion)
+	defs, err := catalog.EmbeddedSkills()
+	if err != nil {
+		return "", err
+	}
+	for _, def := range defs {
+		if def.Name == name {
+			skill, err := catalog.Render(def, tier.SkillVariantFull)
+			return skill.Body, err
+		}
+	}
+	return "", nil
+}
+
+// skillLoaded reports whether the host reported this agent loading the named skill.
 func skillLoaded(markers hint.Gate, skill agent.SkillRef) bool {
-	return markers.AlreadyFired(skillMarker(skill.String())) ||
-		markers.AlreadyFired(skillMarker(agent.FullTwinName(skill.String())))
+	return markers.AlreadyFired(skillMarker(skill.String()))
 }
 
 // denyUntilSkillLoaded is the shared verdict body: act is what the caller was about to do,
@@ -127,10 +186,7 @@ func skillLoaded(markers hint.Gate, skill agent.SkillRef) bool {
 //
 // observesSkillLoads is the difference between a rule and a trap, and it is the caller's to
 // pass rather than something this can detect. Only a host whose wiring reports skill loads
-// can ever satisfy one of these rules, and the four harnesses magus ships do not agree: one
-// matches a skill tool, one wires four other matchers, one uses its own event names, and
-// one wires no hook config at all. On the three that report nothing, a rule that denied
-// anyway would deny for the life of the session with no action the reader could take.
+// can ever satisfy one of these rules.
 //
 // Three lines, like every other deny here: what happened, why it matters, what to do.
 func denyUntilSkillLoaded(markers hint.Gate, observesSkillLoads bool, workspace string, skill agent.SkillRef, act, carries string) string {
@@ -165,9 +221,6 @@ func denyUntilSkillLoaded(markers hint.Gate, observesSkillLoads bool, workspace 
 		return fmt.Sprintf("%s before the %s skill loaded, and it is not installed in %s; run `%s %s --force`.\n%s\nThen load Skill(%s) and retry.",
 			act, skill.String(), dest, hint.AgentInstall.String(), dest, carries, skill.String())
 	}
-	// The SHORT name, always. The full twin is not installed everywhere (one shipped harness
-	// asks for the short form alone), and naming a skill the reader cannot load is the
-	// failure agent.MustSkill exists to prevent.
 	load := fmt.Sprintf("load Skill(%s)", skill.String())
 	if file := installedSkillFile(workspace, skill); file != "" {
 		load += " or read " + file

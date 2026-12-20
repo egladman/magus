@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,9 +19,7 @@ func TestBuzzWriteRequiresTheBuzzSkill(t *testing.T) {
 		g := hint.NewGate(t.TempDir(), "buzz-a")
 		reason := denyBuzzWriteWithoutSkill(g, true, "", "spells/typescript/spell.buzz")
 		require.NotEmpty(t, reason)
-		assert.Contains(t, reason, buzzWriteSkill.String())
-		assert.NotContains(t, reason, agent.FullTwinName(buzzWriteSkill.String()),
-			"one shipped harness installs the short form alone")
+		assert.Contains(t, reason, "load Skill(magus-buzz-lang)")
 	})
 
 	t.Run("loading the skill clears it for the rest of the session", func(t *testing.T) {
@@ -66,10 +63,9 @@ func TestSkillMarkerRefusesANameThatIsNotOne(t *testing.T) {
 		assert.Empty(t, skillMarker(name), "%q must not become a marker", name)
 	}
 
-	// The shipped shapes still record, twin included: a filter that rejected those would
+	// The shipped shapes still record: a filter that rejected those would
 	// deny the gate forever with no load able to clear it.
 	assert.NotEmpty(t, skillMarker(multiAgentSkill.String()))
-	assert.NotEmpty(t, skillMarker(agent.FullTwinName(multiAgentSkill.String())))
 	assert.NotEmpty(t, skillMarker(buzzWriteSkill.String()))
 
 	// And the refusal reaches the recorder, so a traversing name marks nothing at all.

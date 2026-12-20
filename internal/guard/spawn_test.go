@@ -45,7 +45,7 @@ func TestSpawnRequiresTheMultiAgentBrief(t *testing.T) {
 		g := hint.NewGate(t.TempDir(), "session-a")
 		reason := denySpawnWithoutBrief(g, true, "")
 		require.NotEmpty(t, reason)
-		assert.Contains(t, reason, multiAgentSkill.String())
+		assert.Contains(t, reason, "load Skill(magus-multi-agent)")
 	})
 
 	t.Run("loading the skill clears it for the rest of the session", func(t *testing.T) {
@@ -95,27 +95,6 @@ func TestSpawnRuleStandsDownWhereLoadsGoUnobserved(t *testing.T) {
 		"a host that cannot report a skill load must not be held to having reported one")
 	assert.NotEmpty(t, denySpawnWithoutBrief(g, true, ""),
 		"the same session denies once the wiring declares it reports skills")
-}
-
-// TestEitherCopyClearsTheBrief pins that the twins are interchangeable as EVIDENCE: they
-// carry the same rules, so a session that loaded the full one has read the brief.
-func TestEitherCopyClearsTheBrief(t *testing.T) {
-	t.Parallel()
-
-	g := hint.NewGate(t.TempDir(), "session-full")
-	require.True(t, recordSkillLoad(g, agent.FullTwinName(multiAgentSkill.String())))
-	assert.Empty(t, denySpawnWithoutBrief(g, true, ""))
-}
-
-// TestDenyNamesOnlyTheAlwaysInstalledCopy pins that the reason never points at the full
-// twin. One shipped harness installs the short form alone, so naming the twin there would
-// send the reader after a skill that is not on disk.
-func TestDenyNamesOnlyTheAlwaysInstalledCopy(t *testing.T) {
-	t.Parallel()
-
-	reason := denySpawnWithoutBrief(hint.NewGate(t.TempDir(), "session-g"), true, "")
-	require.NotEmpty(t, reason)
-	assert.NotContains(t, reason, agent.FullTwinName(multiAgentSkill.String()))
 }
 
 // TestDenyNamesTheInstallWhenTheSkillIsMissing pins the stale-install trap: a workspace whose
