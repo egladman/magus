@@ -205,10 +205,11 @@ func TestAgentInstallNeverWritesAgentsMD(t *testing.T) {
 
 	before := dirSnapshot(t, dir)
 	out := notices(t, func() {
-		written := []string{".claude/skills/magus-query/SKILL.md"}
+		written := []string{".claude/skills/magus-multi-agent/SKILL.md"}
 		printAgentInstallNextSteps(t.Context(), dir, written, written, false)
 	})
 
+	assert.Contains(t, out, "Use subagents for independent work")
 	assert.Contains(t, out, "magus does not write AGENTS.md")
 	assert.Contains(t, out, "<!-- magus:skills:begin")
 	assert.Contains(t, out, "<!-- magus:skills:end -->")

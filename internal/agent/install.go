@@ -93,6 +93,12 @@ func (c *Catalog) InstallHints(dir string, written, changed []string, dryRun boo
 		hints = append(hints, fmt.Sprintf("updated %d of %d skill file(s), the rest already current; commit them so your team and agents share them: %s",
 			len(changed), len(written), strings.Join(skillNames(changed), ", ")))
 	}
+	for _, path := range changed {
+		if filepath.Base(path) == "SKILL.md" && filepath.Base(filepath.Dir(path)) == "magus-multi-agent" {
+			hints = append(hints, `Optional prompt for this task: "Use subagents for independent work within my budget. Load magus-multi-agent before delegating."`)
+			break
+		}
+	}
 	if cost := c.ContextCost(dir, written); cost != "" {
 		hints = append(hints, cost)
 	}

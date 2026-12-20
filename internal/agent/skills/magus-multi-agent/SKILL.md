@@ -20,9 +20,9 @@ magus explain <node>                        # one node's edges and blast radius
 magus affected ci --plan --stdin            # plan PROPOSED paths, before editing
 ```
 
-You do not need to be asked to split work{{if .Full}}. "Split this across agents" is one way in;
-several disjoint write sets you can name is another{{else}}: several disjoint write sets
-you can name are reason enough{{end}}.
+Respect the host's delegation permissions and the person's instructions and budget.
+If the host requires an explicit request, check for one before spawning.
+Keep the work local when permission is missing or the person asks you to work alone.
 
 {{if .Full}}What costs is unbounded fan-out, not fan-out: a hand-on without a shrinking scope,
 a job with no criteria, a design model on mechanical edits. {{end}}Say what a round
@@ -210,6 +210,7 @@ Assign the check from the pipeline the workspace composed, not from convention.
 - Serialize validations sharing a worktree, even with disjoint write sets.
 
 Assign check from composed pipeline, never convention: `{{cmd "describe target"}} ci <project>` names what `ci` chains, in order.
+
 - Job: narrowest target covering its edits, scoped with runner filter after `--` (`go::go-test . -- ./pkg/... -run 'Store'`). Never full suite.
 - Integration job: full `go-test`, `lint`, every check a merged worker filed owed; re-runs described order; `{{cmd "affected"}} ci` re-proves composition.{{end}}
 

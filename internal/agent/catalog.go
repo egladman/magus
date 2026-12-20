@@ -93,9 +93,6 @@ type installedFile struct {
 // fullTwinSuffix identifies obsolete side-by-side installs for safe removal.
 const fullTwinSuffix = "-full"
 
-// FullTwinName returns the always-full twin's name for a base skill name.
-func FullTwinName(base string) string { return base + fullTwinSuffix }
-
 // skillFuncs is the template vocabulary a skill body may call.
 //
 // `cmd` renders a CLI path from the canonical registry rather than from the
@@ -474,7 +471,7 @@ func (c *Catalog) Render(def AgentSkill, v tier.SkillVariant) (AgentSkill, error
 	}
 	def.Variant = v
 	if def.Reference != "" {
-		def.Reference, err = applyVariant(def.Name+"/"+referenceFile, def.Reference, tier.SkillVariantFull)
+		def.Reference, err = applyVariant(path.Join(def.Name, referenceFile), def.Reference, tier.SkillVariantFull)
 		if err != nil {
 			return AgentSkill{}, err
 		}
@@ -603,7 +600,7 @@ func linkSkillSections(t *template.Template, short, full, authored string) (stri
 			extra = append(extra, fmt.Sprintf("- [%s](reference.md#%s)", strings.TrimPrefix(link.title, "## "), id))
 			continue
 		}
-		lines[link.end-1] += "\n\n[Details](reference.md#" + id + ")"
+		lines[link.end-1] += fmt.Sprintf("\n\n[Details](reference.md#%s)", id)
 	}
 	if len(extra) > 0 {
 		lines = append(lines, "", "## Further reading", "")
@@ -872,7 +869,7 @@ func (c *Catalog) StaleSkillDirs(dir, dest string) ([]string, error) {
 // byte, including authored references, before retiring a second directory.
 // A change confined to the short branch may have moved the source digest.
 func (c *Catalog) checkRetiredSkill(dir, base string, body []byte) error {
-	conflict := fmt.Errorf("agent install: cannot verify %s is unchanged; review it and move it outside the skill directory before reinstalling", dir)
+	conflict := fmt.Errorf("agent install: cannot verify %s is unchanged, review it and move it outside the skill directory before reinstalling", dir)
 	digest := footerDigestRe.FindSubmatch(body)
 	if len(digest) != 2 || len(digest[1]) != 12 || c.SkillDigest(base) == unreadableDigest {
 		return conflict
@@ -899,7 +896,7 @@ func (c *Catalog) checkRetiredSkill(dir, base string, body []byte) error {
 			if entries[i].Name() != f.name || !entries[i].Type().IsRegular() {
 				return conflict
 			}
-			expected := bytes.Replace(f.body, []byte("name: "+base+"\n"), []byte("name: "+filepath.Base(dir)+"\n"), 1)
+			expected := bytes.Replace(f.body, fmt.Appendf(nil, "name: %s\n", base), fmt.Appendf(nil, "name: %s\n", filepath.Base(dir)), 1)
 			expected = bytes.ReplaceAll(expected, []byte("skill-content: "+c.SkillDigest(base)), digest[0])
 			got, err := os.ReadFile(filepath.Join(dir, f.name))
 			if err != nil || !bytes.Equal(got, expected) {

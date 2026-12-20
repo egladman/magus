@@ -25,56 +25,17 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// wantServerInstructions is the exact block every MCP client reads at session
-// start, pinned verbatim. serverInstructions composes it from the hint.Tool*
-// constants; this golden copy is what makes that composition safe to change:
-// a constant that renders differently from the prose it replaced fails here
-// rather than reaching a client.
-const wantServerInstructions = `Use query to find workspace entities. For Buzz signatures call magus\describe.module("magus") through client.
-  query                   - search the workspace graph
-  client                  - run Buzz against the magus client and return its value
-  buzz                    - transform JSON with Buzz; no workspace access
-  status                  - inspect the live concurrency pool
-  config                  - view the resolved workspace config (read-only)
-  diff                    - join the review session a person has open: state, comment, suggest, resolve
-  console                 - return a local console link when a person asks to see it
-  splice                  - plan or apply workspace edits from a splice block document`
-
-func TestServerInstructionsRenderUnchanged(t *testing.T) {
-	t.Parallel()
-
-	assert.Equal(t, wantServerInstructions, serverInstructions)
-}
-
-// TestServerInstructionsToolNamesResolve is the drift half: the golden above
-// only pins what is there today, so a tool renamed on both sides would sail
-// through it. Every declared tool name in the rendered block must be bound to a
-// real Registry entry, and every Registry entry must appear.
 func TestServerInstructionsToolNamesResolve(t *testing.T) {
 	t.Parallel()
 
-	declared := map[string]bool{}
-	for _, tn := range hint.AllToolNames {
-		declared[tn.String()] = true
-	}
 	registered := map[string]bool{}
 	for _, d := range Registry {
 		registered[d.Name] = true
 	}
-
-	tokens := toolTokenRe.FindAllString(serverInstructions, -1)
-	assert.NotEmpty(t, tokens, "the instructions name no tools at all, so this test proves nothing")
-	named := map[string]bool{}
-	for _, tok := range tokens {
-		named[tok] = true
-		assert.Truef(t, declared[tok], "instructions name %q, which is not a declared hint.ToolName", tok)
-		assert.Truef(t, registered[tok], "instructions name %q, which is not a Registry[].Name", tok)
-	}
-	// The other direction: a tool the catalog mounts but the instructions never mention
-	// is one an agent learns about only by listing, which is the drift the hand-written
-	// prose invites.
-	for name := range registered {
-		assert.Truef(t, named[name], "Registry mounts %q, which the instructions never name", name)
+	names := toolTokenRe.FindAllString(serverInstructions, -1)
+	assert.Equal(t, []string{hint.ToolQuery.String(), hint.ToolClient.String()}, names)
+	for _, name := range names {
+		assert.Truef(t, registered[name], "unregistered discovery tool %q", name)
 	}
 }
 

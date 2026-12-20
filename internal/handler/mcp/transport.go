@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -83,33 +82,10 @@ const DefaultAddress = "127.0.0.1:7391"
 // defaultAddrPort is the parsed form of DefaultAddress, used by httpAddr().
 var defaultAddrPort = netip.MustParseAddrPort(DefaultAddress)
 
-// toolColumn is the width the tool-name column occupies in the instruction
-// listing, so every "- description" starts at the same offset whatever the name.
-const toolColumn = 24
-
-// toolLine renders one listing row: two spaces, the tool name padded to
-// toolColumn, then the dash and its description.
-func toolLine(t hint.ToolName, desc string) string {
-	return fmt.Sprintf("  %-*s- %s", toolColumn, t, desc)
-}
-
 const clientDiscovery = `magus\describe.module("magus")`
 
-// serverInstructions is the system-level hint sent to the client during
-// the initialize handshake. Every tool name is rendered from a hint.ToolName
-// constant rather than spelled out, so a rename is a compile error here instead
-// of a block of prose that quietly names tools the server no longer registers.
-var serverInstructions = strings.Join([]string{
-	fmt.Sprintf(`Use %s to find workspace entities. For Buzz signatures call %s through %s.`, hint.ToolQuery, clientDiscovery, hint.ToolClient),
-	toolLine(hint.ToolQuery, "search the workspace graph"),
-	toolLine(hint.ToolClient, "run Buzz against the magus client and return its value"),
-	toolLine(hint.ToolBuzz, "transform JSON with Buzz; no workspace access"),
-	toolLine(hint.ToolStatus, "inspect the live concurrency pool"),
-	toolLine(hint.ToolConfig, "view the resolved workspace config (read-only)"),
-	toolLine(hint.ToolDiff, "join the review session a person has open: state, comment, suggest, resolve"),
-	toolLine(hint.ToolConsole, "return a local console link when a person asks to see it"),
-	toolLine(hint.ToolSplice, "plan or apply workspace edits from a splice block document"),
-}, "\n")
+// tools/list carries descriptions and schemas for the registered tools.
+var serverInstructions = fmt.Sprintf("Use %s to find workspace entities. For Buzz signatures call %s through %s.", hint.ToolQuery, clientDiscovery, hint.ToolClient)
 
 // agentFromRequest extracts the client name/version from an initialize request.
 func agentFromRequest(req *mcp.InitializeRequest) string {

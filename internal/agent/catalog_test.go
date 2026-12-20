@@ -436,7 +436,7 @@ func TestTestDesignReferenceIncludesDelegatedWorkflow(t *testing.T) {
 	code, _, ok = strings.Cut(code, "// end trend")
 	require.True(t, ok)
 	ctx := t.Context()
-	session := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports(), buzz.WithoutFFI())
+	session := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports())
 	defer session.Close()
 	require.NoError(t, session.Exec(ctx, code))
 	require.NoError(t, session.Exec(ctx, decision))

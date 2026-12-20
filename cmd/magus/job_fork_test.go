@@ -179,10 +179,10 @@ func (s *KeepForkEvidenceSuite) SetupTest() {
 
 func (s *KeepForkEvidenceSuite) TestAStoredOutputAndTheBootstrapLogReadBackFromTheForker() {
 	key := strings.Repeat("ab", 32)
-	stored, err := cache.NewOutputStore(s.from).Persist(s.T().Context(), key, []byte("lint log\n"), cache.OutputDescriptor{Project: ".", Target: "lint", Failed: true})
+	stored, err := cache.NewOutputStore(s.from).Persist(testkit.WithEnvResolver(s.T().Context()), key, []byte("lint log\n"), cache.OutputDescriptor{Project: ".", Target: "lint", Failed: true})
 	s.Require().NoError(err)
 
-	ref, err := keepOutputs(s.T().Context(), s.from, s.to, "/made", []byte("boom\n"))
+	ref, err := keepOutputs(testkit.WithEnvResolver(s.T().Context()), s.from, s.to, "/made", []byte("boom\n"))
 
 	s.Require().NoError(err)
 	got, _, err := cache.NewOutputStore(s.to).ByRef(stored.Ref)
@@ -194,7 +194,7 @@ func (s *KeepForkEvidenceSuite) TestAStoredOutputAndTheBootstrapLogReadBackFromT
 }
 
 func (s *KeepForkEvidenceSuite) TestOneStoreForBothNeedsNoCopyAndKeepsTheLog() {
-	ref, err := keepOutputs(s.T().Context(), s.to, s.to, "/made", []byte("boom\n"))
+	ref, err := keepOutputs(testkit.WithEnvResolver(s.T().Context()), s.to, s.to, "/made", []byte("boom\n"))
 
 	s.Require().NoError(err)
 	logged, _, err := cache.NewOutputStore(s.to).ByRef(ref)
