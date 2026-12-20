@@ -19,6 +19,7 @@ magus describe file $(git diff --name-only) <other paths...>
 with its owning project and a role:
 {{else}}MCP: `{{tool "client"}}` -> `{{buzz "describe.file"}}([paths])`.
 Each path -> owning project, role:{{end}}
+
 {{if .Full}}- `output` (matches a declared outputs glob): the file is GENERATED.{{else}}- `output` (matches declared outputs glob): GENERATED.{{end}}
 {{if .Full}}- `source` (matches a declared sources glob): it feeds cache keys and the affected
   set. This is the diff worth reading.{{else}}- `source` (matches declared sources glob): feeds cache keys, affected set; diff worth reading.{{end}}
@@ -94,6 +95,7 @@ stderr names each group left out and the `--include-*` flag that adds it.
 Add a flag only for a group you decided belongs in the commit.
 Hand-staging specific paths fine.
 Steps below: what it automates, fallback:{{end}}
+
 {{if .Full}}1. List the dirty tree with your VCS (`git status --porcelain`).{{else}}1. List dirty tree with VCS (`git status --porcelain`).{{end}}
 {{if .Full}}2. Classify every path with `{{cmd "describe file"}}` as above. Untracked files that are
    neither ignored nor declared outputs risk being silently lost. Stage them or ask
@@ -190,6 +192,7 @@ Run `{{cmd "describe"}} module vcs` for the current method list before reaching 
 anything not named here.{{else}}```sh
 magus buzz -e 'import "std"; import "vcs"; fun main(args: [str]) > void !> any { std\print((vcs\ref().value ?? "(no ref)") + " " + vcs\commit().value!.short); }'
 ```
+
 `vcs\ref()`: git branch, Mercurial named branch, or Jujutsu bookmark.
 `null` on detached HEAD or anonymous jj change: ordinary answer, not failure.
 Run `{{cmd "describe"}} module vcs` for current method list before using anything not named here.{{end}}
@@ -223,6 +226,7 @@ Then, whatever the backend:
 `{{cmd "session"}}` names revision, prints inspect command for THIS workspace's backend, already substituted.
 magus drives git, Mercurial, Sapling, Jujutsu -> remembered command guesses which of four.
 Then, any backend:{{end}}
+
 {{if .Full}}1. INSPECT out of place, never restore in place. A scratch checkout of the recorded
    revision answers "what changed" without touching a tree that may hold a
    concurrent agent's untracked work.{{else}}1. Inspect out of place, never restore in place. Scratch checkout of recorded revision answers "what changed" without touching live tree (may hold concurrent agent's untracked work).{{end}}

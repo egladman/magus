@@ -231,8 +231,7 @@ func openUnloadedWorkspace(root string, log *interp.SourceLog, loadErr error) (*
 	}}, nil
 }
 
-// recordBuzzRun keeps what a recorded run printed in the output store and prints its ref
-// on stderr, so a plan, a review or a job's notes can cite the run instead of describing it.
+// recordBuzzRun saves the output and prints its ref on stderr so a job can cite it.
 // A test run is stored as `buzz -t <script>`, apart from the script's main.
 // The record holds the args and the lease, so a check binds to both.
 // A failure to record is returned. The ref skips slog, which silent mode drops.

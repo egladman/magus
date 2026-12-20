@@ -10,6 +10,7 @@ Do not use it:
 - for routine writing of an already-scoped test;{{else}}Choose test boundary from behavior that must be proved, not package, directory, or test target name.
 Use when tier, real/fake/stub choice, what test must assert, or coverage placement is undecided or under review.
 Do not use:
+
 - routine writing of already-scoped test;{{end}}
 - to run or diagnose tests (`{{skill "run"}}` owns that);
 {{if .Full}}- to choose a package boundary (`{{skill "architecture-review"}}` owns that). Pair it
@@ -55,6 +56,7 @@ behavior the case actually exercises.
 | Unit | one owned, deterministic decision | values and local state that establish its invariant; it should not require a live external service, credentials, or ambient environment |
 | Integration | a real component/service boundary, binding, or durable effect that must participate to prove the contract | the named collaborators and services, and what each needs to start and sign in |
 | End-to-end | a user-visible workflow that depends on real dispatch, runtime or process behavior, a scheduler, durable state, or another boundary lower tiers cannot establish | the in-scope workflow and observable output |{{else}}Tier: contract about; keep real
+
 - Unit: one owned, deterministic decision; values and local state establishing its invariant; no live external service, credentials, or ambient environment
 - Integration: real component/service boundary, binding, or durable effect that must participate to prove contract; named collaborators, services, what each needs to start and sign in
 - End-to-end: user-visible workflow depending on real dispatch, runtime or process behavior, scheduler, durable state, or other boundary lower tiers cannot establish; in-scope workflow and observable output{{end}}
@@ -69,6 +71,7 @@ State what test does not prove, and where that coverage belongs.{{end}}
 
 {{if .Full}}For every recommended test, report the evidence; do not decide policy:
 {{else}}Every recommended test: report evidence; do not decide policy:{{end}}
+
 {{if .Full}}- real external services, credentials, login, fixtures, or environment;{{else}}- real external services, credentials, login, fixtures, environment;{{end}}
 {{if .Full}}- whether a developer can run it locally from a normal checkout, and the setup it
   needs when they cannot;{{else}}- whether developer can run it locally from normal checkout; setup needed when not;{{end}}
@@ -134,6 +137,7 @@ suggest where to look.
 {{if .Full}}Report, for each behavior:
 
 1. Observable contract and crossed system boundary.{{else}}Each behavior, report:
+
 1. Observable contract, crossed system boundary.{{end}}
 2. Evidence used, including index or runtime gaps.
 {{if .Full}}3. Recommended tier and why it can falsify the contract.{{else}}3. Recommended tier, why it can falsify contract.{{end}}

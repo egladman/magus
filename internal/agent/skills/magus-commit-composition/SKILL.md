@@ -42,6 +42,7 @@ magus refs <symbol> --occurrences    # every site of a rename, uncapped
 ```
 
 Three signals, strongest first:
+
 {{if .Full}}
 - **Project ownership.** Changes in projects with no dependency edge between them
   are separate commits. Read the edges from `{{cmd "describe project"}}`,
@@ -63,6 +64,7 @@ File with rename and behavior fix -> hunk-level work, or ship together; recogniz
 {{if .Full}}Prefer the cheapest operation that makes the branch reviewable. In rising order of
 risk:
 {{else}}Prefer cheapest operation making branch reviewable. Rising risk:{{end}}
+
 {{if .Full}}1. Reword a message.{{else}}1. Reword message.{{end}}
 {{if .Full}}2. Fold a regeneration into its neighbor.{{else}}2. Fold regeneration into neighbor.{{end}}
 {{if .Full}}3. Drop a commit whose content the final tree does not keep.{{else}}3. Drop commit whose content final tree does not keep.{{end}}

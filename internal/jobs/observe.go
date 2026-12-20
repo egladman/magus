@@ -54,7 +54,7 @@ func CheckpointObserver(root string, symbols SymbolReader) Observer {
 	return func(ctx context.Context, row job.Job) (Observed, error) {
 		ctx = withFootprintCache(ctx, footprintCacheIn(ctx).forRow(row))
 		tree := WorkTree(root, row)
-		if missingCheckout(row, tree) {
+		if missingCheckout(tree, row) {
 			return Observed{RegionsReason: "the job's checkout is unavailable"}, nil
 		}
 		var driver types.VCSDriver
@@ -112,7 +112,7 @@ func integratedBranches(ctx context.Context, driver types.VCSDriver, tree string
 	return reached, true, ""
 }
 
-func missingCheckout(row job.Job, tree string) bool {
+func missingCheckout(tree string, row job.Job) bool {
 	return tree == "" && (row.CheckoutRoot != "" || row.Worktree != nil)
 }
 

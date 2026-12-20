@@ -21,6 +21,7 @@ every package.{{else}}Gather architecture evidence from magus: holds package imp
 | how churned, owned or duplicated | `{{buzz "history.hotspots"}}()` / `{{buzz "history.ownership"}}()` / `{{buzz "graph.duplication"}}()` | each metric |
 | what breaks if I change a symbol | `{{cmd "refs"}} <symbol> --occurrences` | `N occurrence(s) in M file(s)` |
 | what a changeset reaches | `{{cmd "affected"}} --impact` | the seed and affected projects |{{else}}Question: run; read
+
 - what X imports; what imports X: `{{cmd "explain"}} dir:<path>`; `imports` and `imported by` edges
 - what transitively depends on X: `{{buzz "graph.neighborhood"}}` with `direction = magus\EdgeDirection.inward` (below); `nodes`; `outward` walks what X needs
 - import cycle; would A importing B make one: `{{buzz "graph.imports"}}` script below; `cycle edge` lines, or `B already reaches A: true`
@@ -108,6 +109,7 @@ or opening each package in turn finds what you opened and misses the rest.{{end}
 
 {{if .Full}}An empty or thin answer is evidence only once its verdict says so:
 {{else}}Empty or thin answer: evidence only once verdict says so:{{end}}
+
 {{if .Full}}- `importsIndexed: false` on a Dir means no symbol index read that directory. Run
   `{{cmd "graph build"}}`, then ask again.{{else}}- `importsIndexed: false` on Dir: no symbol index read that directory -> run `{{cmd "graph build"}}`, then ask again.{{end}}
 {{if .Full}}- A verdict of `unknown` means some project had no symbol index; the CLI names
@@ -185,6 +187,7 @@ No layers declared -> say so; do not invent from directory names.{{end}}{{if .Fu
 {{if .Full}}- `{{cmd "graph stats"}}` without `--symbols` counts no package imports, so its god
   nodes are not packages. Its orphans are unused spells and isolated nodes, not
   unimported packages.{{else}}Each: correct command in fast path.
+
 - `{{cmd "graph stats"}}` without `--symbols` counts no package imports -> god nodes not packages; orphans: unused spells, isolated nodes, not unimported packages.{{end}}
 {{if .Full}}- `--kind dir` degree counts contained files too, so a directory of many files
   ranks high on `OUT` alone. Read `IN` for fan-in.{{else}}- `--kind dir` degree counts contained files too -> many-file directory ranks high on `OUT` alone. Read `IN` for fan-in.{{end}}
@@ -226,6 +229,7 @@ The shapes worth flagging, most clearly wrong first:{{end}}
 | imported only from inside its own subtree | it is a parent's implementation, not a boundary | every `importedBy` entry of `{{buzz "graph.dir"}}("<path>")` sits under its parent |
 | exactly one importer, and no encapsulation behind it | a file in the wrong place | one `importedBy` entry; `{{cmd "explain"}} <file>` shows what it defines |
 | single file, single exported symbol | the package name is a second name for one function | `files` is 1 on the Dir; `{{cmd "explain"}} <file>` |{{else}}Suspect shapes, clearest first (shape: why; shown by):
+
 - imported only from inside own subtree: parent's implementation, not boundary; every `importedBy` entry of `{{buzz "graph.dir"}}("<path>")` under its parent
 - exactly one importer, no encapsulation behind it: file in wrong place; one `importedBy` entry; `{{cmd "explain"}} <file>` shows definitions
 - single file, single exported symbol: package name just renames one function; `files` is 1 on Dir; `{{cmd "explain"}} <file>`{{end}}
@@ -233,6 +237,7 @@ The shapes worth flagging, most clearly wrong first:{{end}}
 {{if .Full}}Size is NOT a column: small is not needless. Check what a package HIDES before
 proposing a merge:
 {{else}}Size NOT a criterion: small is not needless. Check what package hides before proposing merge:{{end}}
+
 {{if .Full}}- One exported function over four unexported helpers is real encapsulation at any
   line count.{{else}}- One exported function over four unexported helpers: real encapsulation at any line count.{{end}}
 {{if .Full}}- Two importers in different trees means a merge makes one depend on the other.
@@ -247,6 +252,7 @@ Merge only when importers all live inside own parent and nothing exported needs 
 {{if .Full}}Before proposing new code, a new package, or a new abstraction, show that nothing
 already does the job:
 {{else}}Before proposing new code, package, abstraction: show nothing does job already:{{end}}
+
 {{if .Full}}1. `{{cmd "query"}} "kind=symbol <name>"` for each name the new code would need. Try
    synonyms; a second implementation under another name is the common case.{{else}}1. `{{cmd "query"}} "kind=symbol <name>"` for each name new code would need. Try synonyms: duplicates under other names common.{{end}}
 {{if .Full}}2. Read `{{buzz "graph.duplication"}}()`: functions that call the same
@@ -282,6 +288,7 @@ magus explain "<node>"             # compare a kind's edges against a neighbor's
 ```
 
 Then ask of each finding:
+
 {{if .Full}}
 - A SINGLETON kind (one member) is often over-modeled. Does it earn a distinct
   kind, or fold into an attr on an existing one?{{else}}- Singleton kind (one member): often over-modeled. Distinct kind earned, or fold into attr on existing one?{{end}}

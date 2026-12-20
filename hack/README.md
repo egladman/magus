@@ -48,6 +48,7 @@ magus buzz hack/dev/bootstrap-checkout.buzz -- --help
 | [`hack/dev/ls-test-failures.buzz`](dev/ls-test-failures.buzz) | read-only: a failed Go test run as `file:line: message` lines | none |
 | [`hack/dev/show-import-meet.buzz`](dev/show-import-meet.buzz) | Show which Go packages import both named packages and whether either depends on the other. | Reads the import graph. |
 | [`hack/dev/show-interrupted-session.buzz`](dev/show-interrupted-session.buzz) | read-only: a session that hit a usage limit or crashed, its checkout's state, and the commands that carry its work here | none |
+| [`hack/dev/show-restructure-options.buzz`](dev/show-restructure-options.buzz) | Compare package moves using the import graph. | Reads the symbol index. |
 | [`hack/dev/show-memory-kills.buzz`](dev/show-memory-kills.buzz) | read-only: the processes the OS killed or suspended under memory pressure in a window, and the swap state around them | none; reads the OS log |
 | [`hack/dev/count-symbols.buzz`](dev/count-symbols.buzz) | read-only: a project's code symbols by kind and by the first word of their names | needs the code index |
 | [`hack/dev/count-refusals.buzz`](dev/count-refusals.buzz) | read-only: this checkout's recurring guard refusals by rule | none |

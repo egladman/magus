@@ -358,7 +358,7 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 	}
 
 	tree := WorkTree(store.root, jobs[i])
-	if jobs[i].State.Terminal() && missingCheckout(jobs[i], tree) {
+	if jobs[i].State.Terminal() && missingCheckout(tree, jobs[i]) {
 		return closedStatus(jobs[i], ev.result), nil
 	}
 
@@ -923,7 +923,7 @@ func GradeGates(ctx context.Context, store *Store, id string, observe Observer) 
 	}
 	ev, prior := evidenceAt(jobs[i], job.NewAttempts(tries).Result(id))
 	tree := WorkTree(store.root, row)
-	if row.State.Terminal() && missingCheckout(row, tree) {
+	if row.State.Terminal() && missingCheckout(tree, row) {
 		return closedStatus(row, ev.result), row, nil
 	}
 	var seen Observed

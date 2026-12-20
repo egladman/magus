@@ -13,6 +13,7 @@ Docs lookup whose answer is all you need -> `magus-scout` agent, where harness i
 
 {{if .Full}}Two places serve the same pages:
 {{else}}Two places serve same pages:{{end}}
+
 {{if .Full}}- In the magus repo (a `magusfile.buzz` at the root, a `docs/` tree): query the section
   (next), or read `docs/<name>.md` when you know the page. This is where
   the skill is dogfooded, so prefer it here.{{else}}- magus repo (`magusfile.buzz` at root, `docs/` tree): query section (next), or read `docs/<name>.md` when you know page.{{end}}
@@ -38,6 +39,7 @@ Index route below: PUBLISHED site only, which has no graph.{{end}}
 
 {{if .Full}}Two files at the docs root turn "find the page" into a lookup:
 {{else}}Two files at docs root:{{end}}
+
 {{if .Full}}- `llms.txt`: one titled link per page to its raw Markdown (`<url>index.md`), with a
   one-line description. Read it FIRST, then fetch the page's `index.md`.{{else}}- `llms.txt`: one titled link per page to raw Markdown (`<url>index.md`), one-line description. Read FIRST, then fetch page's `index.md`.{{end}}
 {{if .Full}}- `search-index.json`: an array of `{url, title, text, tags, description}`, one
@@ -55,6 +57,7 @@ CORRECT: read `llms.txt` (or `docs/` locally), find the entry, fetch its Markdow
 | the `go` spell               | `/spells/go/`        | `/spells/go/index.md`       |
 | the `{{cmd "run"}}` command      | `/manpage/{{skill "run"}}/`| `/manpage/{{skill "run"}}/index.md`|
 | diagnostic {{mgs "MGS2001"}}           | `/codes/sandbox/{{mgs "MGS2001"}}/` | `.../{{mgs "MGS2001"}}/index.md` |{{else}}Extensionless directory URLs; append `index.md` for raw source.
+
 - `go` spell: `/spells/go/` -> `/spells/go/index.md`
 - `{{cmd "run"}}` command: `/manpage/magus-run/` -> `/manpage/magus-run/index.md`
 - diagnostic {{mgs "MGS2001"}}: `/codes/sandbox/MGS2001/` -> `.../MGS2001/index.md`{{end}}
@@ -72,6 +75,7 @@ CORRECT: read `llms.txt` (or `docs/` locally), find the entry, fetch its Markdow
 | a core concept (targets, cache, charms, sandbox, affected, ...) | `/<concept>/` |
 | install / download                 | `/download/` and its children|
 | the whole map                      | `/documentation/`            |{{else}}Each stable ID maps to fixed section:
+
 - CLI command / flag: `/manpage/magus-<cmd>/`
 - spell and ops: `/spells/<name>/`
 - diagnostic `MGSxxxx`: `/codes/` (grouped by family)
@@ -85,6 +89,7 @@ CORRECT: read `llms.txt` (or `docs/` locally), find the entry, fetch its Markdow
 Every page has three axes, so from one page you can reach its whole area:
 {{end}}
 {{if .Full}}- Breadcrumb (up): the trail back to `/documentation/`.{{else}}Every page, three axes:
+
 - Breadcrumb (up): trail back to `/documentation/`.{{end}}
 {{if .Full}}- "In this section" (siblings + children): the other pages under this section's
   landing. A `page_type: overview` page IS a section landing.{{else}}- "In this section" (siblings, children): other pages under section landing.{{end}}
