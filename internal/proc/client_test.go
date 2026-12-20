@@ -724,6 +724,10 @@ func TestForwardArgsWithNewline(t *testing.T) {
 
 	t.Setenv("MAGUS_PROC_SOCKET", srv.Addr())
 
+	_, err = Forward(t.Context(), make([]string, maxArgs+1), "", "")
+	require.ErrorIs(t, err, ErrNotAdoptable)
+	require.Nil(t, gotArgs.Load())
+
 	code, err := Forward(context.Background(), []string{"run", "build", "x\ny"}, "", "")
 	require.NoError(t, err)
 	assert.Equal(t, 0, code)
