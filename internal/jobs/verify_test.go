@@ -1229,6 +1229,27 @@ func TestVerifyGradesAnIntegrationRowOnTheIntegratorsRuns(t *testing.T) {
 	status = VerifyGates(row, rep, job.CapturedRun{}, attempts[:1], nil, Observed{})
 	assert.False(t, status.Verified, "the integrator's lint run is required, not optional")
 	assert.Contains(t, strings.Join(status.Violations, "\n"), `postcondition "lint"`)
+	{
+		row := job.Job{ID: "integration", Integrates: []string{"a", "b"}}
+		seen := Observed{ChangedKnown: true, ChangedFrom: "base", IntegratedKnown: true, Integrated: []string{"a", "b"}}
+		var status Status
+		checkDelivery(&status, row, job.Result{}, seen)
+		assert.Empty(t, status.Violations)
+		assert.Contains(t, status.Notes, "integration row changed nothing: a, b were already in base; its checks are the proof")
+		status = Status{}
+		seen.Integrated = []string{"a"}
+		checkDelivery(&status, row, job.Result{}, seen)
+		assert.Contains(t, strings.Join(status.Violations, " "), "b")
+		status = Status{}
+		seen.IntegratedKnown = false
+		seen.IntegratedReason = "missing branch b"
+		checkDelivery(&status, row, job.Result{}, seen)
+		assert.Contains(t, strings.Join(status.Violations, " "), "missing branch b")
+		status = Status{}
+		row.Integrates = nil
+		checkDelivery(&status, row, job.Result{}, seen)
+		assert.Contains(t, strings.Join(status.Violations, " "), "no changed paths")
+	}
 }
 
 func TestIntegratorPostconditionsLeaveADeclaredPostconditionOnTheTarget(t *testing.T) {
