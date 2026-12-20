@@ -1230,7 +1230,7 @@ func TestVerifyGradesAnIntegrationRowOnTheIntegratorsRuns(t *testing.T) {
 	assert.False(t, status.Verified, "the integrator's lint run is required, not optional")
 	assert.Contains(t, strings.Join(status.Violations, "\n"), `postcondition "lint"`)
 	{
-			row := job.Job{ID: "integration", Integrates: []string{"a", "b"}}
+		row := job.Job{ID: "integration", Integrates: []string{"a", "b"}}
 		seen := Observed{ChangedKnown: true, ChangedFrom: "base", IntegratedKnown: true, Integrated: []string{"a", "b"}}
 		var status Status
 		checkDelivery(&status, row, job.Result{}, seen)
@@ -1249,7 +1249,6 @@ func TestVerifyGradesAnIntegrationRowOnTheIntegratorsRuns(t *testing.T) {
 		row.Integrates = nil
 		checkDelivery(&status, row, job.Result{}, seen)
 		assert.Contains(t, strings.Join(status.Violations, " "), "no changed paths")
-
 	}
 }
 
