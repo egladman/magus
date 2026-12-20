@@ -73,7 +73,10 @@ func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, 
 		}
 		judge, judgeRoot = declined.note, e.unloadableCheckout(ctx, declined.root)
 	}
-	judge, judgeRoot = e.judgeAt(ctx, input, judge, judgeRoot)
+	judge, judgeRoot, placementErr := e.judgeAt(ctx, input, judge, judgeRoot)
+	if placementErr != nil {
+		return e.unplacedHook(ctx, call, placementErr, out, errOut)
+	}
 	// An environment or magus.yaml this magus cannot read loads no policy, so nothing
 	// judges the call: only the workspace's repair passes, as the glue's startup answers.
 	envRefusal, _ := ctx.Value(envRefusalKey{}).(error)
@@ -143,6 +146,10 @@ func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, 
 		slog.WarnContext(ctx, "the hook entry names the wrong harness",
 			attr.Error(refusal.err), attr.Notice(""), attr.Component("magus shell"))
 	}
+	ctx, placementErr = e.withJudgeLocation(ctx, judgeRoot)
+	if placementErr != nil {
+		return e.unplacedHook(ctx, call, placementErr, out, errOut)
+	}
 	// Marked before the rules load, so a hook its host kills while loading them is still
 	// reported to the session's next judgment.
 	ctx = BeginJudgment(ctx, e.CacheDir(""), req)
@@ -155,14 +162,6 @@ func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, 
 	// The rules load inside the bound too: a magusfile's imports parse to the end however
 	// long they take.
 	verdict := JudgeWithin(ctx, base, req, func(ctx context.Context) verdict.Judgment {
-		// The hook ignores --root and loads no workspace up front: the one it judges in is
-		// wherever the host runs it, or a checkout whose own ./magus was passed over and whose
-		// tree this binary cannot load, so its stale-binary rule refuses what changes state.
-		if judgeRoot != "" {
-			if cache, err := e.CacheDir(judgeRoot)(judgeRoot); err == nil {
-				ctx = WithLocation(ctx, cache, judgeRoot, judgeRoot)
-			}
-		}
 		// A leased call is judged by its row's checkout and authority, so
 		// the lease resolves before the policy loads.
 		deps, _ := e.loadDependenciesAt(ctx, judgeRoot, ResolveAuthority(ctx, base, req))
@@ -192,20 +191,56 @@ func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, 
 	return exitErr
 }
 
+// unplacedHook blocks a call whose checkout could not be verified.
+func (e HookEnv) unplacedHook(ctx context.Context, call HookCall, cause error, out, errOut io.Writer) error {
+	if call.Flags.Observe || call.Flags.Message || call.Flags.Duration != 0 {
+		slog.WarnContext(ctx, "the hook could not place the call", attr.Error(cause), attr.Component("magus shell"))
+		return nil
+	}
+	denied := verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Deny, Reason: cause.Error()}
+	if err := e.writeVerdict(out, call.Output, denied); err != nil {
+		return err
+	}
+	return verdictExit(errOut, call.Output, denied)
+}
+
+// withJudgeLocation pins the lease lookup to the policy's checkout.
+// Judge resolves relative operands from the envelope's cwd or workdir.
+func (e HookEnv) withJudgeLocation(ctx context.Context, root string) (context.Context, error) {
+	if root == "" {
+		return ctx, nil
+	}
+	cache, err := e.CacheDir(root)(root)
+	if err != nil {
+		return ctx, fmt.Errorf("cannot resolve the guard cache for %s: %w", root, err)
+	}
+	if cache == "" {
+		return ctx, fmt.Errorf("the guard cache path for %s is empty", root)
+	}
+	return WithLocation(ctx, cache, root, root), nil
+}
+
 // judgeAt is the note naming the binary that judges, and the checkout it judges in, from
 // the note and root a declined hand-off left.
-func (e HookEnv) judgeAt(ctx context.Context, input, note, root string) (string, string) {
-	if by := delegatedBy(ctx); by != "" {
-		self, _ := e.BinaryPath()
+func (e HookEnv) judgeAt(ctx context.Context, input, note, root string) (string, string, error) {
+	if root != "" {
+		return note, root, nil
+	}
+	by := delegatedBy(ctx)
+	self, err := e.HookBinaryPath()
+	if err == nil {
+		root = ownCallCheckout(input, self, by != "")
+	}
+	if by != "" {
+		if err != nil {
+			return "", "", fmt.Errorf("cannot verify the binary that %s handed this call to: %w", by, err)
+		}
+		if root == "" {
+			return "", "", fmt.Errorf("%s handed this call to %s, which cannot verify the destination: set the tool's workdir to the intended checkout or use matching magus builds", by, self)
+		}
 		note = fmt.Sprintf("Judged by %s, this checkout's own ./magus, which %s handed the call to.", self, by)
 	}
-	if root != "" {
-		return note, root
-	}
-	if self, err := e.HookBinaryPath(); err == nil {
-		root = ownCallCheckout(input, self)
-	}
-	return note, root
+	return note, root, nil
 }
 
 // snapshotBudget is what a hook may spend on a snapshot write its judgment
