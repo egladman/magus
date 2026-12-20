@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/cmd/magus/gen/flags"
+	"github.com/egladman/magus/internal/selfupdate"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -115,5 +116,32 @@ func TestSelfUpdateSource(t *testing.T) {
 	for _, arg := range []string{"v0.5.0", "./magus"} {
 		_, _, err := updateSource([]string{arg}, "v0.4.2")
 		require.Error(t, err)
+	}
+}
+
+func TestSelfUpdateLocalConsent(t *testing.T) {
+	build := selfupdate.Result{Local: "/tmp/new", Path: "/bin/magus", SHA256: strings.Repeat("a", 64)}
+	for _, tt := range []struct {
+		terminal, yes, pinned bool
+		answer                string
+		approved              bool
+	}{
+		{answer: "y\n"},
+		{terminal: true, answer: "\n"},
+		{terminal: true, answer: "n\n"},
+		{terminal: true, answer: "y\n", approved: true},
+		{yes: true},
+		{pinned: true},
+		{yes: true, pinned: true, approved: true},
+	} {
+		var out bytes.Buffer
+		err := confirmLocal(&out, strings.NewReader(tt.answer), tt.terminal, tt.yes, tt.pinned, build)
+		assert.Equal(t, tt.approved, err == nil)
+		for _, text := range []string{build.Local, build.Path, build.SHA256, "as the current user", "without verifying a release signature"} {
+			assert.Contains(t, out.String(), text)
+		}
+		if tt.terminal {
+			assert.Contains(t, out.String(), "[y/N]")
+		}
 	}
 }

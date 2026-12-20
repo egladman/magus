@@ -34,7 +34,7 @@ func TestPlaceIntoGivesTheTargetANewInode(t *testing.T) {
 
 	ctx := t.Context()
 	install := func(body string, probe func(string) error) error {
-		return placeInto(ctx, strings.NewReader(body), target, probe)
+		return placeInto(ctx, strings.NewReader(body), target, nil, probe)
 	}
 	err = install("bad", func(string) error { return os.ErrInvalid })
 	require.ErrorIs(t, err, os.ErrInvalid)

@@ -111,13 +111,15 @@ type Request struct {
 	Version string
 	// Local selects a trusted file instead of a release.
 	Local  string
+	SHA256 string
 	BinDir string
 	// Check selects a release. DryRun verifies a release or resolves local paths.
 	Check, DryRun bool
 	// Force allows a downgrade, a reinstall and an unversioned build's auto-select.
 	Force bool
-	// Confirm approves a staged release or local build before its first execution.
-	Confirm func(version, source, target string) error
+	// Confirm approves a signed release. ConfirmLocal approves the staged bytes.
+	Confirm      func(version, source, target string) error
+	ConfirmLocal func(result Result) error
 }
 
 // Result is what an Update did and to which release.
@@ -125,6 +127,7 @@ type Result struct {
 	Current string
 	Latest  string
 	Local   string
+	SHA256  string
 	Path    string
 	Outcome string
 }
@@ -158,10 +161,24 @@ func updateLocal(ctx context.Context, req Request) (Result, error) {
 	}
 	target = filepath.Join(dir, filepath.Base(target))
 	result := Result{Current: req.Current, Local: source, Path: target, Outcome: OutcomeDryRun}
+	checkDigest := func(digest string) error {
+		if req.SHA256 != "" && !strings.EqualFold(req.SHA256, digest) {
+			return fmt.Errorf("SHA-256 mismatch for %q: got %s, expected %q", source, digest, req.SHA256)
+		}
+		result.SHA256 = digest
+		return nil
+	}
 	if req.DryRun {
+		digest, err := fileDigest(source)
+		if err != nil {
+			return Result{}, err
+		}
+		if err := checkDigest(digest); err != nil {
+			return Result{}, err
+		}
 		return result, nil
 	}
-	if req.Confirm == nil {
+	if req.ConfirmLocal == nil {
 		return Result{}, fmt.Errorf("installing a local build requires confirmation")
 	}
 	src, err := os.Open(source)
@@ -169,10 +186,13 @@ func updateLocal(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 	defer src.Close()
-	err = placeInto(ctx, src, target, func(candidate string) error {
-		if err := req.Confirm("local build", source, target); err != nil {
+	approve := func(digest string) error {
+		if err := checkDigest(digest); err != nil {
 			return err
 		}
+		return req.ConfirmLocal(result)
+	}
+	err = placeInto(ctx, src, target, approve, func(candidate string) error {
 		data, err := exec.CommandContext(ctx, candidate, "version", "-o", "json").Output()
 		if err != nil {
 			return fmt.Errorf("%s did not report its version: %w", source, err)
@@ -197,6 +217,9 @@ func updateLocal(ctx context.Context, req Request) (Result, error) {
 func Update(ctx context.Context, req Request) (Result, error) {
 	if req.Local != "" {
 		return updateLocal(ctx, req)
+	}
+	if req.SHA256 != "" {
+		return Result{}, fmt.Errorf("--sha256 requires a local file path")
 	}
 	current := req.Current
 	if req.Version != "" && !strings.HasPrefix(req.Version, "v") {
@@ -304,7 +327,7 @@ func Update(ctx context.Context, req Request) (Result, error) {
 		return Result{Current: current, Latest: manifest.Version, Path: targetPath, Outcome: OutcomeDryRun}, nil
 	}
 
-	err = placeInto(ctx, binary, targetPath, func(candidate string) error {
+	err = placeInto(ctx, binary, targetPath, nil, func(candidate string) error {
 		if err := req.Confirm(manifest.Version, discoveryHost(opts), targetPath); err != nil {
 			return err
 		}

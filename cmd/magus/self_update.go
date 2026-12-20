@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"flag"
 	"fmt"
 	"io"
@@ -38,6 +39,24 @@ func confirmInstall(out io.Writer, in io.Reader, isTerminal, yes bool, version, 
 	_, scanErr := fmt.Fscanln(in, &answer)
 	if scanErr != nil || strings.ToLower(strings.TrimSpace(answer)) != "y" {
 		return fmt.Errorf("declined: magus %s was not installed", version)
+	}
+	return nil
+}
+
+func confirmLocal(out io.Writer, in io.Reader, terminal, yes, pinned bool, build selfupdate.Result) error {
+	if _, err := fmt.Fprintf(out, "WARNING: magus will run %q as the current user without verifying a release signature, even if installation fails.\nTarget: %q\nSHA-256: %s\n", build.Local, build.Path, build.SHA256); err != nil {
+		return err
+	}
+	if yes && pinned {
+		return nil
+	}
+	if yes || !terminal {
+		return fmt.Errorf("non-interactive local updates require --yes and --sha256 with a digest from a trusted source")
+	}
+	fmt.Fprint(out, "Run and install this local build? [y/N] ")
+	var answer string
+	if _, err := fmt.Fscanln(in, &answer); err != nil || !strings.EqualFold(answer, "y") {
+		return fmt.Errorf("declined: local build was not run or installed")
 	}
 	return nil
 }
@@ -83,6 +102,16 @@ func selfUpdateCommand(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == flags.FlagSelfUpdateSha256 {
+			if digest, decodeErr := hex.DecodeString(uf.Sha256); decodeErr != nil || len(digest) != 32 {
+				err = exit.Usagef("magus self update: --sha256 requires exactly 64 hex digits")
+			}
+		}
+	})
+	if err != nil {
+		return err
+	}
 	format, err := outputOptionsOrDefault()
 	if err != nil {
 		return err
@@ -97,33 +126,37 @@ func selfUpdateCommand(ctx context.Context, args []string) error {
 		Current: version,
 		Version: release,
 		Local:   local,
+		SHA256:  uf.Sha256,
 		BinDir:  uf.BinDir,
 		Check:   uf.Check,
 		DryRun:  uf.DryRun,
 		Force:   uf.Force,
 		Confirm: func(release, host, target string) error {
-			if local != "" {
-				slog.WarnContext(ctx, fmt.Sprintf("WARNING: magus will run local code from %q without verifying a release signature and install it at %q. Proceed only if you trust this file.", host, target), attr.Notice(""))
-			}
 			return confirmInstall(prompt, os.Stdin, termkit.StdinIsTerminal(), uf.Yes, release, host, target)
+		},
+		ConfirmLocal: func(build selfupdate.Result) error {
+			return confirmLocal(os.Stderr, os.Stdin, termkit.StdinIsTerminal(), uf.Yes, uf.Sha256 != "", build)
 		},
 	})
 	if err != nil {
 		return err
+	}
+	if res.Local != "" && res.Outcome == selfupdate.OutcomeDryRun {
+		slog.WarnContext(ctx, "Local file has no release signature verification. Dry run did not execute it or check its build stamp.", attr.Notice(""))
 	}
 	if structured {
 		name := res.Latest
 		if res.Local != "" {
 			name = res.Path
 		}
-		return emitRecord(format, selfUpdateOutput{Current: res.Current, Latest: res.Latest, Path: res.Path, Outcome: res.Outcome, Local: res.Local}, []string{name})
+		return emitRecord(format, selfUpdateOutput{Current: res.Current, Latest: res.Latest, Path: res.Path, Outcome: res.Outcome, Local: res.Local, SHA256: res.SHA256}, []string{name})
 	}
 	switch res.Outcome {
 	case selfupdate.OutcomeChecked:
 		selfupdate.PrintUpdateStatus(res.Latest, res.Current)
 	case selfupdate.OutcomeDryRun:
 		if res.Local != "" {
-			fmt.Printf("dry-run: would run and install %q -> %q (no release signature verification)\n", res.Local, res.Path)
+			fmt.Printf("dry-run: would run and install %q -> %q (SHA-256: %s)\n", res.Local, res.Path, res.SHA256)
 			return nil
 		}
 		fmt.Printf("dry-run: would install magus %s -> %s\n", res.Latest, res.Path)
@@ -138,5 +171,6 @@ type selfUpdateOutput struct {
 	Latest  string `json:"latest"`
 	Path    string `json:"path,omitempty"`
 	Local   string `json:"local,omitempty"`
+	SHA256  string `json:"sha256,omitempty"`
 	Outcome string `json:"outcome"`
 }

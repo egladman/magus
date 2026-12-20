@@ -32,9 +32,11 @@ release index, Ed25519 signature and SHA-256 hash.
 Set MAGUS_UPDATE_URL to use a private update channel.
 
 For a local build, use an absolute path or start the path with ./ or ../.
-Only use a file you trust. After confirmation, magus runs a staged copy
-to check for a clean, newer commit stamp. Local builds have no release
-signature verification. --check and --force apply only to releases.
+Magus runs the staged file as your user to check for a clean, newer
+commit stamp. It cannot verify a release signature for local builds.
+Approve the SHA-256 digest at the prompt, or use --yes and --sha256
+with a digest from a trusted build. A dry run hashes the file without
+executing it. --check and --force apply only to releases.
 
 Without --bin-dir, magus atomically replaces the running binary. With
 --bin-dir, it installs into <dir>/magus (magus.exe on Windows).`,
@@ -44,7 +46,8 @@ Without --bin-dir, magus atomically replaces the running binary. With
 				{Name: "bin-dir", Kind: command.String, Doc: "Install into this directory instead of replacing in place"},
 				{Name: "force", Kind: command.Bool, Default: false, Doc: "Allow release downgrades and reinstalls"},
 				{Name: "dry-run", Kind: command.Bool, Effect: command.EffectRead, Default: false, Doc: "Verify a release or preview local paths without running the file or installing"},
-				{Name: "yes", Kind: command.Bool, Default: false, Doc: "Skip interactive confirmation"},
+				{Name: "sha256", Kind: command.String, Doc: "Require this SHA-256 digest (64 hex digits) for a local file"},
+				{Name: "yes", Kind: command.Bool, Default: false, Doc: "Skip interactive confirmation (requires --sha256 for local files)"},
 				{Name: "y", Kind: command.Bool, Default: false, AliasOf: "yes", Doc: "Short for --yes"},
 			},
 			Examples: []command.Example{
@@ -52,6 +55,7 @@ Without --bin-dir, magus atomically replaces the running binary. With
 				{Comment: "Check for an update without installing", Command: "magus self update --check"},
 				{Comment: "Install a specific version", Command: "magus self update v0.4.2"},
 				{Comment: "Install a trusted local build", Command: "magus self update ./magus-new"},
+				{Comment: "Install a local build with a trusted digest", Command: "magus self update --yes --sha256 $APPROVED_SHA256 ./magus-new"},
 				{Comment: "Non-interactive update (CI)", Command: "magus self update --yes"},
 				{Comment: "Install into ~/bin instead of replacing in place", Command: "magus self update --bin-dir ~/bin"},
 			},

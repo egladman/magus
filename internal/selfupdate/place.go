@@ -2,6 +2,7 @@ package selfupdate
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -17,10 +18,23 @@ import (
 // of the shorthand a user still has to set up by hand.
 const ShorthandName = "mgs"
 
+func fileDigest(path string) (string, error) {
+	in, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer in.Close()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, in); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%x", hash.Sum(nil)), nil
+}
+
 // placeInto probes the exact inode that will become active. A running process
 // keeps its original executable, and a hard link remains available
 // for explicit recovery. A failed probe never changes either path.
-func placeInto(ctx context.Context, source io.Reader, target string, probe func(string) error) error {
+func placeInto(ctx context.Context, source io.Reader, target string, approve, probe func(string) error) error {
 	before, err := os.Lstat(target)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -38,6 +52,42 @@ func placeInto(ctx context.Context, source io.Reader, target string, probe func(
 	if err := stageBinary(candidate, source); err != nil {
 		return err
 	}
+	// Approval can take arbitrarily long. Check the staged file again before
+	// execution and under the install lock after the probe.
+	var verify func() error
+	if approve != nil {
+		staged, err := os.Lstat(candidate)
+		if err != nil {
+			return err
+		}
+		digest, err := fileDigest(candidate)
+		if err != nil {
+			return err
+		}
+		if err := approve(digest); err != nil {
+			return err
+		}
+		verify = func() error {
+			current, err := os.Lstat(candidate)
+			if err != nil {
+				return err
+			}
+			if !current.Mode().IsRegular() || !os.SameFile(staged, current) {
+				return fmt.Errorf("staged file was replaced after approval")
+			}
+			got, err := fileDigest(candidate)
+			if err != nil {
+				return err
+			}
+			if got != digest {
+				return fmt.Errorf("staged file changed after approval")
+			}
+			return nil
+		}
+		if err := verify(); err != nil {
+			return err
+		}
+	}
 	if err := probe(candidate); err != nil {
 		return err
 	}
@@ -52,6 +102,11 @@ func placeInto(ctx context.Context, source io.Reader, target string, probe func(
 		}
 		if (before == nil) != (current == nil) || before != nil && !os.SameFile(before, current) {
 			return fmt.Errorf("%s changed during verification, check the installed version before retrying", target)
+		}
+		if verify != nil {
+			if err := verify(); err != nil {
+				return err
+			}
 		}
 		if current != nil {
 			old := filepath.Join(stage, "previous")

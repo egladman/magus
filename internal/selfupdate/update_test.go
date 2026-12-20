@@ -41,35 +41,60 @@ echo "$0" > "$MARKER"
 echo '{"commit":"abc","build_date":"2099-01-01T00:00:00Z"}'
 `
 	require.NoError(t, os.WriteFile(source, []byte(body), 0o755))
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(body)))
 	req := Request{Local: source, BinDir: dir, DryRun: true}
 	res, err := Update(t.Context(), req)
 	require.NoError(t, err)
-	assert.Equal(t, Result{Outcome: OutcomeDryRun, Local: source, Path: target}, res)
+	assert.Equal(t, Result{Outcome: OutcomeDryRun, Local: source, Path: target, SHA256: digest}, res)
 	require.NoFileExists(t, marker)
 	require.NoFileExists(t, target)
 
-	req.DryRun = false
-	req.Confirm = func(string, string, string) error { return os.ErrPermission }
+	req.SHA256 = fmt.Sprintf("%x", sha256.Sum256(nil))
+	req.ConfirmLocal = func(Result) error { return os.ErrPermission }
+	for _, dry := range []bool{true, false} {
+		req.DryRun = dry
+		_, err = Update(t.Context(), req)
+		require.ErrorContains(t, err, "SHA-256 mismatch")
+		require.NoFileExists(t, marker)
+	}
+	req.SHA256 = digest
 	_, err = Update(t.Context(), req)
 	require.ErrorIs(t, err, os.ErrPermission)
 	require.NoFileExists(t, marker)
 	require.NoFileExists(t, target)
 
-	req.Confirm = func(_, from, to string) error {
+	req.ConfirmLocal = func(build Result) error {
 		require.NoFileExists(t, marker)
-		require.Equal(t, source, from)
-		require.Equal(t, target, to)
+		require.Equal(t, res, build)
 		return os.WriteFile(source, []byte("changed"), 0o755)
 	}
 	res, err = Update(t.Context(), req)
 	require.NoError(t, err)
-	assert.Equal(t, Result{Outcome: outcomeInstalled, Latest: "abc", Local: source, Path: target}, res)
+	assert.Equal(t, Result{Outcome: outcomeInstalled, Latest: "abc", Local: source, Path: target, SHA256: digest}, res)
 	probed, err := os.ReadFile(marker)
 	require.NoError(t, err)
 	assert.Contains(t, string(probed), ".magus-stage-")
 	got, err := os.ReadFile(target)
 	require.NoError(t, err)
 	assert.Equal(t, body, string(got))
+}
+
+func TestSelfUpdateLocalProbeCannotReplaceTheCandidate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the candidate is a POSIX shell script")
+	}
+	const body = `#!/bin/sh
+mv "$0" "$0.old"
+echo changed > "$0"
+echo '{"commit":"abc","build_date":"2099-01-01T00:00:00Z"}'
+`
+	dir := t.TempDir()
+	source := filepath.Join(dir, "next")
+	require.NoError(t, os.WriteFile(source, []byte(body), 0o755))
+	req := Request{Local: source, BinDir: dir, ConfirmLocal: func(Result) error { return nil }}
+	_, err := Update(t.Context(), req)
+	require.ErrorContains(t, err, "staged file was replaced")
+	require.NoFileExists(t, filepath.Join(dir, "magus"))
 }
 
 func TestSelfUpdateLocalRejectsReleaseFlags(t *testing.T) {

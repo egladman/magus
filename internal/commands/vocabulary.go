@@ -191,6 +191,7 @@ var vocabulary = []concept{
 	{Flag: "serve"},
 	{Flag: "services"},
 	{Flag: "session"},
+	{Flag: "sha256"},
 	{Flag: "shard"},
 	{Flag: "shared"},
 	{Flag: "since"},
