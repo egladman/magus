@@ -4,7 +4,7 @@
 
 | Component      | rampant (ARM-0)                                     | full (ARM-1)                                                                                                                               |
 | -------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Skills         | none installed; no `.claude/skills` at all          | `magus agent install .claude/skills --force --skill-form both` with the given binary (a short body per skill plus its `-full` twin)        |
+| Skills         | none installed; no `.claude/skills` at all          | `magus agent install .claude/skills --force` with the given binary (one entry and its linked reference per skill)                         |
 | Guard hooks    | 3 PreToolUse entries kept, each `"command": "true"` | the shipped `magus-{command,path,observe}.buzz` copied to `.claude/hooks/`, wired by matcher, pinned to the given binary via `__MAGUS_BIN` |
 | MAGUS.md       | absent                                              | `magus describe graph -o markdown`, rendered with the given binary                                                                         |
 | CLAUDE.md      | `repo-description.md` verbatim                      | the same file plus the marker-bounded block `magus agent starter` prints                                                                   |
@@ -22,21 +22,24 @@ silent and exits 0.
 `repo-description.md` is shared by both arms so that the routing block, and not
 the repo prose, is what the arms differ by.
 
-## Skill-form arms
+## Skill disclosure arms
 
-Three arms reuse the full setup and differ from it, and from each other, only
-in the skill bodies. Each is a pair of few-line wrappers over `full/`:
+Three arms reuse the full setup. The wrappers set `BENCH_SKILL_FORM` for
+the benchmark or point to a custom directory.
 
 | Arm            | Skills                                                                    |
 | -------------- | ------------------------------------------------------------------------- |
-| `skills-full`  | `--skill-form full`: one full body per skill                              |
-| `skills-short` | `--skill-form short`: one short body per skill                            |
-| `skills-c1`    | the directory `BENCH_C1_DIR` names, copied verbatim into `.claude/skills` |
+| `skills-short` | Same as the default. The agent can follow links to reference sections.    |
+| `skills-full`  | Simulate reading the reference up front by appending it to each entry.    |
+| `skills-c1`    | The directory `BENCH_C1_DIR` names, copied verbatim into `.claude/skills`. |
 
-`full/provision.sh` reads the choice from `BENCH_SKILL_FORM` (default `both`)
-and `BENCH_SKILLS_DIR`, which wins when set, and records it in
-`.benchmark/skills.source`. `skills-c1` fails to provision when `BENCH_C1_DIR`
-is unset. `compress.manifest` runs the three over the eight fixture tasks.
+Only the fixture changes. The installer always writes the same files.
+`full/provision.sh` records the choice in `.benchmark/skills.source`.
+`BENCH_SKILLS_DIR` takes precedence when set. `skills-c1` requires
+`BENCH_C1_DIR`. `compress.manifest` runs all three over the eight tasks.
+
+Compare token usage and tool result bytes from the runs. A file on disk
+does not establish that its contents entered a prompt.
 
 ## What is not switched: MCP
 
@@ -89,7 +92,7 @@ wired in a root magusfile, and the fixture carries none, so the full probe
 proves currency itself:
 
 - The skills must be byte-identical to what the given binary renders for the
-  recorded form (rendered again into a temporary directory and compared), or to
+  recorded disclosure (recreated in a temporary directory), or to
   the custom directory for `skills-c1`.
 - The command wired for `Bash` in `settings.json` must answer a synthetic
   `PreToolUse` event, run with `HOME` pointed at `<worktree>/.benchmark/home` so

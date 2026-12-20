@@ -334,6 +334,11 @@ func TestStampedLeaseOnlyDowngrades(t *testing.T) {
 			t.Setenv(recorder.EnvBaggage, fmt.Sprintf("%s=%s", recorder.BaggageLease, tc.claim))
 			t.Setenv(EnvStampedLease, tc.stamped)
 			assert.Equal(t, tc.want, ActingActor(loc))
+
+			ctx, err := job.WithLease(t.Context(), tc.claim)
+			require.NoError(t, err)
+			t.Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=adj/daemon")
+			assert.Equal(t, &tc.want, ActingActorFromContext(ctx, loc))
 		})
 	}
 }

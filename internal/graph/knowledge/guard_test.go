@@ -53,6 +53,10 @@ func guardGraph() *Graph {
 // the write.
 func TestGuardIndexRoundTrip(t *testing.T) {
 	root, cacheDir, g := guardFixture(t)
+	g.AddNode(types.KnowledgeNode{ID: "file:pkg/contract.unfamiliar", Kind: types.KindFile})
+	g.AddNode(types.KnowledgeNode{ID: "owner:@team", Kind: types.KindOwner})
+	g.AddEdge(types.KnowledgeEdge{Source: "owner:@team", Target: "file:pkg/b_test.go", Relation: types.RelationOwns})
+	g.AddEdge(types.KnowledgeEdge{Source: "file:pkg/contract.unfamiliar", Target: "file:pkg/b_test.go", Relation: types.RelationSplits, Attrs: map[string]string{attrSplitClass: splitTest}})
 	require.NoError(t, WriteGuardIndex(cacheDir, root, g, true, GuardCheckout{}))
 
 	x, err := ReadGuardIndex(cacheDir, root)
@@ -64,7 +68,13 @@ func TestGuardIndexRoundTrip(t *testing.T) {
 	assert.Equal(t, []string{"docsection:docs/x.md#title"}, x.IDs(types.KindDocSection))
 	assert.Equal(t, []string{"target:.:lint"}, x.IDs(types.KindTarget))
 	assert.Equal(t, []string{"diagnostic:MGS1001"}, x.IDs(types.KindDiagnostic))
-	assert.Equal(t, []string{"file:pkg/a.go", "file:pkg/b_test.go"}, x.IDs(types.KindFile))
+	assert.Equal(t, []string{"file:pkg/a.go", "file:pkg/b_test.go", "file:pkg/contract.unfamiliar"}, x.IDs(types.KindFile))
+	file, owner, test := x.Nearby("pkg/new/nested")
+	assert.Equal(t, "pkg/b_test.go", file)
+	assert.Equal(t, "@team", owner)
+	assert.Equal(t, "pkg/contract.unfamiliar", test)
+	file, _, _ = x.Nearby("other")
+	assert.Empty(t, file)
 	assert.Empty(t, x.IDs(types.KindSpell))
 	for _, kind := range []string{GuardSymbol, types.KindDocSection, types.KindTarget, types.KindDiagnostic, types.KindFile} {
 		assert.True(t, x.Fresh(kind), kind)

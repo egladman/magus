@@ -22,6 +22,7 @@ import (
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/proc"
 	"github.com/egladman/magus/internal/proc/spawn"
+	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/diagnostics"
@@ -453,9 +454,7 @@ func TestAffinityMapsTheOptionsItTakes(t *testing.T) {
 	require.ErrorContains(t, err, "commits must not be negative")
 }
 
-// ledgerWorkspace is a workspace that can back a job Store: it
-// carries the cache directory jobStoreFromContext needs beyond
-// types.WorkspaceRepository's own Root.
+// ledgerWorkspace models a checkout whose contract agrees with this binary.
 type ledgerWorkspace struct {
 	types.WorkspaceRepository
 	cacheDir string
@@ -464,6 +463,11 @@ type ledgerWorkspace struct {
 
 func (f *ledgerWorkspace) CacheDir() string { return f.cacheDir }
 func (f *ledgerWorkspace) Root() string     { return f.root }
+
+func (f *ledgerWorkspace) JobPlace() jobs.Location {
+	base, _ := xdg.StateDir()
+	return jobs.Location{CacheDir: f.cacheDir, Root: f.root, StateBase: base, Skew: func(string) error { return nil }}
+}
 
 // CheckGrader lets every check run, as a workspace whose guard denies nothing would.
 func (f *ledgerWorkspace) CheckGrader() jobs.CheckGrader {
@@ -617,15 +621,12 @@ func TestJobUnmergedRaisesAPinnedReadError(t *testing.T) {
 	require.ErrorContains(t, err, "unreadable")
 }
 
-// TestLedgerNeedsACacheDir covers the workspace that answers the reading verbs
-// (ls, affected, ...) but was never given a cache directory: a test double, not the
-// real *magus.Magus.
-func TestLedgerNeedsACacheDir(t *testing.T) {
+func TestLedgerNeedsAJobStoreLocation(t *testing.T) {
 	t.Parallel()
 
 	ctx := types.WithWorkspace(t.Context(), &recordingAnalyzer{})
 	_, err := MagusListJob(ctx)
-	assert.ErrorContains(t, err, "cache directory")
+	assert.ErrorContains(t, err, "job store location")
 }
 
 // decodedPut decodes a magus\workspace().putJob opts map as the binding does.
@@ -693,9 +694,19 @@ func TestJobStoreRetainsTheLeaseCapturedOnTheBuzzContext(t *testing.T) {
 	workspace := &ledgerWorkspace{cacheDir: t.TempDir(), root: t.TempDir()}
 	ctx := leased(t, types.WithWorkspace(t.Context(), workspace), "fleet/captured")
 
+	t.Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=fleet/daemon")
 	store, err := jobStoreFromContext(ctx, "job.put")
 	require.NoError(t, err)
-	assert.Equal(t, "fleet/captured", store.Actor().Lease)
+	assert.Equal(t, jobtypes.Actor{Lease: "fleet/captured"}, store.Actor())
+
+	store, err = jobStoreFromContext(jobtypes.WithoutLease(ctx), "job.put")
+	require.NoError(t, err)
+	assert.Equal(t, jobtypes.Actor{}, store.Actor(), "a captured absence overrides the daemon's lease")
+
+	store, err = jobStoreFromContext(types.WithWorkspace(t.Context(), workspace), "job.put")
+	require.NoError(t, err)
+	t.Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=fleet/later")
+	assert.Equal(t, jobtypes.Actor{Lease: "fleet/later"}, store.Actor(), "without a stamp the store resolves each write")
 }
 
 // The captured lease is the process's claim, so a checkout's binding outranks it here

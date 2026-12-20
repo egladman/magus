@@ -3,9 +3,8 @@
 # the MAGUS.md routing index, the CLAUDE.md magus block, and hints. MCP is NOT
 # switched on; see ../README.md for that decision and the switch table.
 #
-# BENCH_SKILL_FORM picks the installed skill form (both, short or full; default
-# both). BENCH_SKILLS_DIR, when set, is a skills directory copied in verbatim
-# instead of installing; the skills-* arms set these and reuse this setup.
+# BENCH_SKILL_FORM controls simulated disclosure in benchmark fixtures only.
+# BENCH_SKILLS_DIR supplies a custom directory verbatim and takes precedence.
 set -eu
 
 # shellcheck disable=SC2034  # read by lib.sh, which shellcheck does not follow without -x
@@ -36,9 +35,19 @@ if [ -n "${BENCH_SKILLS_DIR:-}" ]; then
 else
     # Hints are part of the arm, not of provisioning it: install's own hint block is
     # a page of advice about installing, addressed to nobody here.
-    form=${BENCH_SKILL_FORM:-both}
-    MAGUS_HINTS_ENABLED=false "$BIN" agent install --dir "$WT" .claude/skills --force --skill-form "$form" -q
-    printf 'form %s\n' "$form" > "$WT/.benchmark/skills.source"
+    form=${BENCH_SKILL_FORM:-short}
+    case "$form" in
+    short|full) ;;
+    *) arm_die "unknown benchmark disclosure: $form" ;;
+    esac
+    MAGUS_HINTS_ENABLED=false "$BIN" agent install --dir "$WT" .claude/skills --force -q
+    if [ "$form" = full ]; then
+        # Simulate loading the reference with each skill in this fixture.
+        for entry in "$WT"/.claude/skills/*/SKILL.md; do
+            cat "${entry%/*}/reference.md" >> "$entry"
+        done
+    fi
+    printf 'disclosure %s\n' "$form" > "$WT/.benchmark/skills.source"
 fi
 
 # The Buzz templates import lib/hook.buzz relative to themselves, so it travels with them.

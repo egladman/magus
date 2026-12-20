@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/interp/bindings/ffi"
 	"github.com/egladman/magus/internal/interp/bindings/gen/bridge"
 	"github.com/egladman/magus/internal/interp/bindings/gen/decode"
@@ -14,6 +15,31 @@ import (
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 )
+
+// PlacementDecision binds the embedded test design lookup once per proposal.
+// File names and symbol labels cross the boundary only as values.
+func PlacementDecision(ctx context.Context, sess *buzz.Session) (func([]string, map[string]string, bool) (string, error), error) {
+	code, err := agent.PlacementDecision()
+	if err != nil {
+		return nil, err
+	}
+	if err := sess.Exec(ctx, code); err != nil {
+		return nil, err
+	}
+	placement := sess.GetGlobal("placement")
+	return func(splits []string, refs map[string]string, addingTest bool) (string, error) {
+		answer, err := sess.CallValue(ctx, placement, []vm.Value{
+			ffi.StringSliceVal(splits), ffi.StringMapVal(refs), vm.BoolValue(addingTest),
+		})
+		if err != nil {
+			return "", err
+		}
+		if !answer.IsString() || answer.AsString() == "" {
+			return "", fmt.Errorf("embedded test design returned no decision")
+		}
+		return answer.AsString(), nil
+	}, nil
+}
 
 // buildHarness assembles magus\harness. provider() wires an imported spell as an
 // agent-host harness:

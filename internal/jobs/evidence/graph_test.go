@@ -125,6 +125,78 @@ func TestExtendedFootprintRecordsSiblingTestsAsSoftPaths(t *testing.T) {
 		},
 	}, rec)
 	assert.Len(t, notes, 1)
+
+	g.AddNode(types.KnowledgeNode{ID: "dir:cli", Kind: types.KindDir, Label: "cli"})
+	g.AddNode(types.KnowledgeNode{ID: "owner:@team", Kind: types.KindOwner, Label: "@team"})
+	g.AddNode(types.KnowledgeNode{ID: "file:cli/registry_test.go", Kind: types.KindFile, Label: "cli/registry_test.go"})
+	g.AddEdge(types.KnowledgeEdge{Source: "owner:@team", Target: "dir:cli", Relation: types.RelationOwns})
+	g.AddEdge(types.KnowledgeEdge{Source: "dir:cli", Target: "file:cli/registry.go", Relation: types.RelationContains})
+	ws.Projects[0].Outputs = types.MustParseGlobs("cli/gen/**")
+	proposal := jobtypes.Declaration{ID: "w", Paths: jobtypes.Paths{Write: []string{
+		"cli/new/registry_extra.go", "cli/gen/out.go", "cli/testdata/case.go", "cli/*.go",
+	}}}
+	got, notes := ExtendedFootprint(t.Context(), store, graph, root, proposal, ws)
+	assert.Equal(t, proposal, got)
+	assert.Equal(t, []string{"placement for cli/new/registry_extra.go: dir:cli owned by @team, nearby cli/registry.go, test candidate cli/registry_test.go (references Registry)"}, notes)
+
+	g.AddEdge(types.KnowledgeEdge{Source: "file:cli/registry_test.go", Target: "file:cli/registry.go", Relation: types.RelationSplits})
+	proposal.Paths.Write = []string{"cli/registry_extra_test.go"}
+	got, notes = ExtendedFootprint(t.Context(), store, graph, root, proposal, ws)
+	assert.Equal(t, proposal, got)
+	assert.Equal(t, []string{"placement for cli/registry_extra_test.go: dir:cli owned by @team, nearby cli/registry.go, test candidate cli/registry_test.go (splits, references Registry). Compare the trigger and effects. Extend only for a gap. Separate distinct setups or failures."}, notes)
+
+	cold := &Graph{rebuild: true, build: func(context.Context) (*knowledge.Graph, error) {
+		return nil, errors.New("no index")
+	}}
+	got, notes = ExtendedFootprint(t.Context(), store, cold, root, proposal, ws)
+	assert.Equal(t, proposal, got)
+	require.Len(t, notes, 1)
+	assert.Contains(t, notes[0], "graph unavailable")
+
+	_, err := store.Update(t.Context(), proposal.ID, proposal.Apply)
+	require.NoError(t, err)
+	proposal.Paths.Write = append(proposal.Paths.Write, "cli/new_test.go")
+	got, notes = ExtendedFootprint(t.Context(), store, graph, root, proposal, ws)
+	assert.Equal(t, proposal, got)
+	require.Len(t, notes, 1)
+	assert.Equal(t, "placement for cli/new_test.go: dir:cli owned by @team, nearby source and paired test unknown", notes[0])
+
+	ws.Projects[0].Sources = types.MustParseGlobs("**/*.ts", "**/*.widget")
+	g.AddNode(types.KnowledgeNode{ID: "file:cli/menu.ts", Kind: types.KindFile, Label: "cli/menu.ts"})
+	g.AddNode(types.KnowledgeNode{ID: "file:cli/menu.spec.ts", Kind: types.KindFile, Label: "cli/menu.spec.ts"})
+	g.AddEdge(types.KnowledgeEdge{Source: "dir:cli", Target: "file:cli/menu.ts", Relation: types.RelationContains})
+	g.AddEdge(types.KnowledgeEdge{Source: "file:cli/menu.spec.ts", Target: "file:cli/menu.ts", Relation: types.RelationSplits})
+	// The display limit must not truncate the sibling search.
+	for i := range 130 {
+		id := fmt.Sprintf("file:cli/other%03d.widget", i)
+		g.AddNode(types.KnowledgeNode{ID: id, Kind: types.KindFile})
+		g.AddEdge(types.KnowledgeEdge{Source: "dir:cli", Target: id, Relation: types.RelationContains})
+	}
+	g.AddNode(types.KnowledgeNode{ID: "file:cli/panel.widget", Kind: types.KindFile})
+	g.AddNode(types.KnowledgeNode{ID: "file:cli/panel_checks.widget", Kind: types.KindFile})
+	g.AddEdge(types.KnowledgeEdge{Source: "dir:cli", Target: "file:cli/panel.widget", Relation: types.RelationContains})
+	g.AddEdge(types.KnowledgeEdge{
+		Source: "file:cli/panel_checks.widget", Target: "file:cli/panel.widget",
+		Relation: types.RelationSplits, Attrs: map[string]string{"class": "test"},
+	})
+	g.AddNode(types.KnowledgeNode{ID: "file:cli/alternate.widget", Kind: types.KindFile})
+	g.AddEdge(types.KnowledgeEdge{
+		Source: "file:cli/alternate.widget", Target: "file:cli/panel.widget",
+		Relation: types.RelationSplits, Attrs: map[string]string{"class": "test"},
+	})
+	g.AddNode(types.KnowledgeNode{ID: "symbol:Panel", Kind: types.KindSymbol, Label: "Panel", Source: "cli/panel.widget:2"})
+	g.AddEdge(types.KnowledgeEdge{Source: "file:cli/panel.widget", Target: "symbol:Panel", Relation: types.RelationDefines})
+	g.AddEdge(types.KnowledgeEdge{Source: "file:cli/panel_checks.widget", Target: "symbol:Panel", Relation: types.RelationReferences, Provenance: "scip count=1"})
+	proposal.Paths.Write = []string{
+		"cli/menu_icons.ts", "cli/menu_entries.ts", "cli/menu_items.ts", "cli/panel_main.widget", "unknown/deep/panel.widget",
+	}
+	got, notes = ExtendedFootprint(t.Context(), store, graph, root, proposal, ws)
+	assert.Equal(t, proposal, got)
+	assert.Equal(t, []string{
+		"placement for cli/menu_icons.ts: dir:cli owned by @team, nearby cli/menu.ts, test candidate cli/menu.spec.ts (splits)",
+		"placement for cli/panel_main.widget: dir:cli owned by @team, nearby cli/panel.widget, test candidate cli/panel_checks.widget (splits, references Panel)",
+		"placement for unknown/deep/panel.widget: no indexed parent, source and paired test unknown",
+	}, notes)
 }
 
 // A lazy graph builds at most once per command: a load, a failed one and a skipped one

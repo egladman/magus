@@ -4,10 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
-
-	"github.com/egladman/magus/project"
 )
 
 // fixtureDirs are directories whose contents are DATA for a test, not a unit
@@ -48,14 +45,8 @@ func newSourceDir(root, path string) string {
 	if !ok {
 		return ""
 	}
-	for _, seg := range strings.Split(dir, "/") {
-		if seg == "" || seg == "." {
-			continue
-		}
-		// Pruned, hidden, and fixture trees: nobody is choosing a boundary there.
-		if project.IsIgnoreDir(seg) || slices.Contains(fixtureDirs, seg) {
-			return ""
-		}
+	if !sourceDirectory(dir) {
+		return ""
 	}
 	// Anything already here means the directory is not new: a sibling file, or a
 	// subdirectory, which is what a tree of packages like internal/ looks like.

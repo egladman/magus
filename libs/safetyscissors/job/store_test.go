@@ -38,6 +38,29 @@ func writable(opts ...Option) []Option {
 	return append([]Option{WithActor(func() Actor { return Actor{} }), WithNotices(func(Notice) {}), testCheckSpec()}, opts...)
 }
 
+func (s *StoreSuite) TestObserverReportsOneResultPerLedgerWrite() {
+	ctx := s.T().Context()
+	var results []WriteResult
+	st := s.open(WithWriteObserver(func(_ context.Context, result WriteResult) {
+		results = append(results, result)
+	}))
+	s.Require().NoError(st.Rewrite(ctx, func(f *Rows) error {
+		f.Jobs = []Job{{ID: "a", State: StateDeclared}, {ID: "b", State: StateDeclared}}
+		return nil
+	}))
+	s.Require().NoError(st.Rewrite(ctx, func(*Rows) error { return nil }))
+	s.Require().NoError(st.Rewrite(ctx, func(*Rows) error { return ErrSkipWrite }))
+	_, err := st.Delete(ctx, "a", false)
+	s.Require().NoError(err)
+	_, err = st.Clear(ctx)
+	s.Require().NoError(err)
+	s.Equal([]WriteResult{
+		{action: "rewrite", Committed: true},
+		{action: "delete", ID: "a", Committed: true},
+		{action: "clear", Committed: true},
+	}, results)
+}
+
 func (s *StoreSuite) TestAStoreWithNoActorRefusesAWrite() {
 	st, err := Open(s.T().Context(), Config{Dir: s.dir}, WithNotices(func(Notice) {}))
 	s.Require().NoError(err)

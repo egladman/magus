@@ -18,9 +18,11 @@ import (
 	"strconv"
 	"strings"
 	"text/template"
+	"text/template/parse"
 	"time"
 
 	"github.com/egladman/magus/internal/docs"
+	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/hostmodules"
 	"github.com/egladman/magus/internal/render/md"
@@ -71,15 +73,9 @@ type AgentSkill struct {
 	Name        string
 	Description string
 	Body        string
-	// Variant is what THIS entry was actually rendered as, independent of the
-	// Form requested from RenderedSkills. types.SkillFormBoth also returns each skill's
-	// always-full twin (see fullTwinSuffix), and the twin's own stamp must say
-	// "full", never "short": StampSkill and friends key off this field, not
-	// the request. Meaningless on an unrendered definition from EmbeddedSkills.
+	// Variant selects the level of detail delivered to a reader. Installation
+	// always writes the short body and its linked reference.
 	Variant tier.SkillVariant
-	// Reference is the skill's reference file: the detail SKILL.md links one level deep, so
-	// SKILL.md stays under the host's line budget. Empty when the skill has none. Always
-	// rendered full, with a contents list, in both forms: a reader opens it for the detail.
 	Reference string
 }
 
@@ -94,23 +90,11 @@ type installedFile struct {
 	body []byte
 }
 
-// fullTwinSuffix names the always-full twin [types.SkillFormBoth] writes alongside each
-// skill's primary entry: <name>-full. The short form is a bet that the
-// INSTALLING reader can re-derive what it drops, but a session that installs
-// short can still delegate to a smaller or less-briefed reader who cannot, and
-// that reader inherits whatever the top-level install picked with no say in it.
-// The twin gives it a stable name to ask for instead, independent of what the
-// primary install happened to choose.
+// fullTwinSuffix identifies obsolete side-by-side installs for safe removal.
 const fullTwinSuffix = "-full"
 
 // FullTwinName returns the always-full twin's name for a base skill name.
 func FullTwinName(base string) string { return base + fullTwinSuffix }
-
-// IsFullTwinName reports whether name is a full twin rather than a primary
-// skill entry. Callers that enumerate an INSTALLED tree need this: [types.SkillFormBoth]
-// writes both, so a name-by-name comparison against the canonical skill list
-// sees twins it would otherwise call unrecognized.
-func IsFullTwinName(name string) bool { return strings.HasSuffix(name, fullTwinSuffix) }
 
 // ParseForm validates the spelling accepted by `magus agent install`. Every enumerator
 // here takes a [types.SkillForm], since a form may name two bodies, and [Catalog.Render]
@@ -288,9 +272,13 @@ func applyVariant(name, body string, v tier.SkillVariant) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("skill %q: %w", name, err)
 	}
+	return executeSkill(t, v)
+}
+
+func executeSkill(t *template.Template, v tier.SkillVariant) (string, error) {
 	var b strings.Builder
 	if err := t.Execute(&b, v); err != nil {
-		return "", fmt.Errorf("skill %q: %w", name, err)
+		return "", fmt.Errorf("skill %q: %w", t.Name(), err)
 	}
 	return tidyBlankLines(b.String()), nil
 }
@@ -419,10 +407,7 @@ func NewCatalog(sourceFS fs.FS, agentsSection string, schemaVersion types.APIVer
 // catalog-wide contentDigest survives for the AGENTS.md block, which routes to
 // every skill by name and so does depend on the whole set.
 func (c *Catalog) SkillDigest(name string) string {
-	// A twin is rendered from its primary's body, so it resolves to the primary's
-	// entry rather than one of its own: that is what makes the two report the
-	// same digest and go stale together.
-	if d, ok := c.skillDigests[baseSkillName(name)]; ok {
+	if d, ok := c.skillDigests[name]; ok {
 		return d
 	}
 	return unreadableDigest
@@ -466,8 +451,7 @@ func (c *Catalog) computeSkillDigests() map[string]string {
 // EmbeddedSkills returns every embedded skill's canonical, unrendered
 // definition, in name order: Body carries the raw template source, exactly as
 // checked in. Variant is meaningless on these entries; render one for a
-// specific variant with Render, or get the install-ready list for a form
-// (twins included) with RenderedSkills.
+// specific variant with Render, or get the install-ready list with RenderedSkills.
 func (c *Catalog) EmbeddedSkills() ([]AgentSkill, error) {
 	sources := append([]skillSource(nil), skillSources...)
 	sort.Slice(sources, func(i, j int) bool { return sources[i].name < sources[j].name })
@@ -488,74 +472,172 @@ func (c *Catalog) EmbeddedSkills() ([]AgentSkill, error) {
 
 func (s skillSource) referencePath() string { return path.Join(path.Dir(s.bodyPath), referenceFile) }
 
-// Render renders def's raw template Body for v, returning a new AgentSkill
-// whose Body is the final Markdown and whose Variant records which variant
-// produced it: RenderSkill and StampSkill key off that field on the RESULT,
-// never off an ambient caller-supplied variant, so a mixed batch (see
-// RenderedSkills) stamps every entry correctly regardless of what was
-// requested. def is not mutated.
+// Render expands one source at the level of detail requested by the reader.
+// The installable body links to the longer sections of the same template.
 func (c *Catalog) Render(def AgentSkill, v tier.SkillVariant) (AgentSkill, error) {
-	rendered, err := applyVariant(def.Name, def.Body, v)
+	t, err := template.New(def.Name).Funcs(skillFuncs).Parse(def.Body)
+	if err != nil {
+		return AgentSkill{}, fmt.Errorf("skill %q: %w", def.Name, err)
+	}
+	full, err := executeSkill(t, tier.SkillVariantFull)
 	if err != nil {
 		return AgentSkill{}, err
 	}
-	// The full form is the reference copy a reader opens partway through a task; the short
-	// form is read whole.
-	if v == tier.SkillVariantFull {
-		rendered = md.WithContents(rendered)
-	}
-	var ref string
+	def.Variant = v
 	if def.Reference != "" {
-		if ref, err = applyVariant(fmt.Sprintf("%s/%s", def.Name, referenceFile), def.Reference, tier.SkillVariantFull); err != nil {
+		def.Reference, err = applyVariant(def.Name+"/"+referenceFile, def.Reference, tier.SkillVariantFull)
+		if err != nil {
 			return AgentSkill{}, err
 		}
-		ref = md.WithContents(ref)
 	}
-	return AgentSkill{Name: def.Name, Description: def.Description, Body: rendered, Variant: v, Reference: ref}, nil
+	if v == tier.SkillVariantFull {
+		def.Body = md.WithContents(full)
+		def.Reference = md.WithContents(def.Reference)
+		return def, nil
+	}
+	short, err := executeSkill(t, v)
+	if err != nil {
+		return AgentSkill{}, err
+	}
+	def.Body, def.Reference, err = linkSkillSections(t, short, full, def.Reference)
+	if err != nil {
+		return AgentSkill{}, fmt.Errorf("skill %q: %w", def.Name, err)
+	}
+	return def, nil
 }
 
-// RenderedSkills returns exactly the entries form installs, in name order: the
-// install-ready list SkillBytes, SkillTar, PlanSkillTree, and WriteSkillTree all
-// draw from, so none of them can disagree about which names exist. Under
-// [types.SkillFormBoth] each skill is followed immediately by its always-full <name>-full
-// twin (see fullTwinSuffix); the single-body forms add no twins.
+// Each section includes its nested examples. The Markdown parser distinguishes
+// headings from example text and assigns the same anchors as the graph.
+type skillSection struct {
+	title string
+	body  string
+	end   int
+}
+
+func skillSections(lines []string) []skillSection {
+	var sections []skillSection
+	for _, h := range knowledge.DocSections(strings.Join(lines, "\n")) {
+		if h.Level > 2 {
+			continue
+		}
+		end := h.EndLine
+		if h.Level == 1 {
+			end = h.BodyEndLine
+		}
+		sections = append(sections, skillSection{
+			title: lines[h.StartLine-1],
+			body:  strings.TrimSpace(strings.Join(lines[h.StartLine:end], "\n")),
+			end:   end,
+		})
+	}
+	return sections
+}
+
+// A title can itself have two wordings. Pair those through their shared
+// conditional, so a full-only heading cannot shift any later link.
+func pairedTitles(t *template.Template) map[string]string {
+	pairs := map[string]string{}
+	for _, node := range t.Root.Nodes {
+		branch, ok := node.(*parse.IfNode)
+		if !ok || branch.ElseList == nil || branch.Pipe.String() != ".Full" {
+			continue
+		}
+		full, short := branch.List.String(), branch.ElseList.String()
+		if strings.HasPrefix(full, "#") && strings.HasPrefix(short, "#") {
+			pairs[full] = short
+		}
+	}
+	return pairs
+}
+
+// Keep authored material first so that existing fragment links keep their
+// targets. Resolve each added heading against the finished reference.
+func linkSkillSections(t *template.Template, short, full, authored string) (string, string, error) {
+	if short == full {
+		return short, md.WithContents(authored), nil
+	}
+	lines := strings.Split(short, "\n")
+	compact := map[string]skillSection{}
+	for _, s := range skillSections(lines) {
+		if _, ok := compact[s.title]; ok {
+			return "", "", fmt.Errorf("ambiguous short heading %q", s.title)
+		}
+		compact[s.title] = s
+	}
+	pairs := pairedTitles(t)
+	var detail strings.Builder
+	detail.WriteString(authored)
+	used := map[string]bool{"## Contents": true}
+	for _, s := range skillSections(strings.Split(authored, "\n")) {
+		used[s.title] = true
+	}
+	var links []skillSection
+	for _, section := range skillSections(strings.Split(full, "\n")) {
+		title := section.title
+		if paired, ok := pairs[title]; ok {
+			title = paired
+		}
+		match, found := compact[title]
+		if found && match.body == section.body {
+			continue
+		}
+		heading := "## " + strings.TrimLeft(section.title, "# ")
+		if used[heading] {
+			heading = "## Details on " + strings.TrimPrefix(heading, "## ")
+		}
+		if used[heading] {
+			return "", "", fmt.Errorf("ambiguous reference heading %q", heading)
+		}
+		used[heading] = true
+		if detail.Len() == 0 {
+			fmt.Fprintf(&detail, "# %s reference", t.Name())
+		}
+		fmt.Fprintf(&detail, "\n\n%s\n\n%s", heading, section.body)
+		links = append(links, skillSection{title: heading, end: match.end})
+	}
+	if len(links) == 0 {
+		return "", "", errors.New("expanded guidance needs a named heading")
+	}
+	ref := md.WithContents(strings.TrimSpace(detail.String()))
+	refLines := strings.Split(ref, "\n")
+	anchors := map[string]string{}
+	for _, h := range knowledge.DocSections(ref) {
+		anchors[refLines[h.StartLine-1]] = h.Anchor
+	}
+	var extra []string
+	for _, link := range links {
+		id := anchors[link.title]
+		if id == "" {
+			return "", "", fmt.Errorf("no reference anchor for %q", link.title)
+		}
+		if link.end == 0 {
+			extra = append(extra, fmt.Sprintf("- [%s](reference.md#%s)", strings.TrimPrefix(link.title, "## "), id))
+			continue
+		}
+		lines[link.end-1] += "\n\n[Details](reference.md#" + id + ")"
+	}
+	if len(extra) > 0 {
+		lines = append(lines, "", "## Further reading", "")
+		lines = append(lines, extra...)
+	}
+	return strings.Join(lines, "\n"), ref, nil
+}
+
+// RenderedSkills supplies the same canonical entries to installation, planning,
+// tar archives and discovery.
 func (c *Catalog) RenderedSkills(form types.SkillForm) ([]AgentSkill, error) {
 	if _, err := ParseForm(string(form)); err != nil {
 		return nil, err
 	}
-	defs, err := c.EmbeddedSkills()
+	skills, err := c.EmbeddedSkills()
 	if err != nil {
 		return nil, err
 	}
-	skills := make([]AgentSkill, 0, len(defs))
-	for _, def := range defs {
-		primary, err := c.Render(def, form.Variant())
+	for i, def := range skills {
+		skills[i], err = c.Render(def, tier.SkillVariantShort)
 		if err != nil {
 			return nil, err
 		}
-		skills = append(skills, primary)
-
-		if form != types.SkillFormBoth {
-			continue
-		}
-		full, err := c.Render(def, tier.SkillVariantFull)
-		if err != nil {
-			return nil, err
-		}
-		full.Name = FullTwinName(def.Name)
-		// STANDALONE, not the twin's description plus a sentence. Restating it cost 10,105
-		// of the 19,113 description bytes a host loads into every session's prompt, and
-		// bought nothing: measured across 2,147 transcripts, 12 of the 15 full twins were
-		// never loaded once, because the sentence it appended asked the model to decide
-		// whether it is "smaller", which is not a fact a model has. The trigger conditions
-		// live on the twin, which is always installed beside this one.
-		//
-		// Discovery moves to something that can actually act on it: the guard names the
-		// full twin when the acting lease says a delegated worker is running, and the
-		// session brief names it for the same reason. A description cannot route; a
-		// verdict that has read the lease can.
-		full.Description = fmt.Sprintf("Full copy of %s with worked examples. Load it when magus names it or when %s left a step underspecified.", def.Name, def.Name)
-		skills = append(skills, full)
 	}
 	return skills, nil
 }
@@ -589,12 +671,19 @@ func (c *Catalog) installFiles(skill AgentSkill) []installedFile {
 // Pure rendering: callers decide what to do with the bytes (write to a
 // file, embed in a tar, hash, log).
 func (c *Catalog) SkillBytes(name string, form types.SkillForm) ([]byte, error) {
-	skills, err := c.RenderedSkills(form)
+	if _, err := ParseForm(string(form)); err != nil {
+		return nil, err
+	}
+	defs, err := c.EmbeddedSkills()
 	if err != nil {
 		return nil, err
 	}
-	for _, skill := range skills {
-		if skill.Name == name {
+	for _, def := range defs {
+		if def.Name == name {
+			skill, err := c.Render(def, form.Variant())
+			if err != nil {
+				return nil, err
+			}
 			return c.installBytes(skill), nil
 		}
 	}
@@ -707,8 +796,14 @@ func (c *Catalog) WriteSkillTree(dir, dest string, force bool, form types.SkillF
 		return nil, nil, err
 	}
 	for _, skill := range skills {
-		if err := c.checkInstalledNotNewer(filepath.Join(dir, dest, skill.Name, "SKILL.md")); err != nil {
-			return nil, nil, err
+		for _, file := range c.installFiles(skill) {
+			rel := filepath.Join(dest, skill.Name, file.name)
+			if err := checkDestination(dir, rel); err != nil {
+				return nil, nil, err
+			}
+			if err := c.checkInstalledNotNewer(filepath.Join(dir, rel)); err != nil {
+				return nil, nil, err
+			}
 		}
 	}
 	for _, skill := range skills {
@@ -780,6 +875,9 @@ func (c *Catalog) checkInstalledNotNewer(path string) error {
 // workspace's own magus-local-development both live there) and is never a candidate
 // even though the catalog does not name it.
 func (c *Catalog) StaleSkillDirs(dir, dest string, form types.SkillForm) ([]string, error) {
+	if err := checkDestination(dir, dest); err != nil {
+		return nil, err
+	}
 	shipped, err := c.shipped(form)
 	if err != nil {
 		return nil, err
@@ -802,9 +900,57 @@ func (c *Catalog) StaleSkillDirs(dir, dest string, form types.SkillForm) ([]stri
 		if err != nil || !bytes.Contains(body, []byte(generatedSkillMarker)) {
 			continue // not ours to delete
 		}
+		if base, ok := strings.CutSuffix(e.Name(), fullTwinSuffix); ok {
+			if err := c.checkRetiredSkill(filepath.Join(root, e.Name()), base, body); err != nil {
+				return nil, err
+			}
+		}
 		stale = append(stale, filepath.Join(dest, e.Name()))
 	}
 	return stale, nil
+}
+
+// A source stamp cannot prove the installed text is unchanged. Verify every
+// byte, including authored references, before retiring a second directory.
+// A change confined to the short branch may have moved the source digest.
+func (c *Catalog) checkRetiredSkill(dir, base string, body []byte) error {
+	conflict := fmt.Errorf("agent install: cannot verify %s is unchanged; review it and move it outside the skill directory before reinstalling", dir)
+	digest := footerDigestRe.FindSubmatch(body)
+	if len(digest) != 2 || len(digest[1]) != 12 || c.SkillDigest(base) == unreadableDigest {
+		return conflict
+	}
+	defs, err := c.EmbeddedSkills()
+	if err != nil {
+		return err
+	}
+	for _, def := range defs {
+		if def.Name != base {
+			continue
+		}
+		full, err := c.Render(def, tier.SkillVariantFull)
+		if err != nil {
+			return err
+		}
+		full.Description = fmt.Sprintf("Full copy of %s with worked examples. Load it when magus names it or when %s left a step underspecified.", base, base)
+		want := c.installFiles(full)
+		entries, err := os.ReadDir(dir)
+		if err != nil || len(entries) != len(want) {
+			return conflict
+		}
+		for i, f := range want {
+			if entries[i].Name() != f.name || !entries[i].Type().IsRegular() {
+				return conflict
+			}
+			expected := bytes.Replace(f.body, []byte("name: "+base+"\n"), []byte("name: "+filepath.Base(dir)+"\n"), 1)
+			expected = bytes.ReplaceAll(expected, []byte("skill-content: "+c.SkillDigest(base)), digest[0])
+			got, err := os.ReadFile(filepath.Join(dir, f.name))
+			if err != nil || !bytes.Equal(got, expected) {
+				return conflict
+			}
+		}
+		return nil
+	}
+	return conflict
 }
 
 // PruneSkillTree removes the stale skill directories under <dir>/<dest> and returns
@@ -1123,22 +1269,20 @@ func HarnessSkillDirs(ctx context.Context, root string, wired ...string) ([]stri
 func (c *Catalog) gradeDest(dir string, location HarnessSkillLocation) Status {
 	reinstall := ReinstallHint(location.ID)
 	dest := location.Path
-	// An unusable shipped set grades EVERYTHING rather than skipping: the skip below
-	// reads an unknown name as "not magus's", which would silently drop a
-	// pre-versioning install of a shipped skill, the one case that must still report.
-	// types.SkillFormBoth, the permissive superset: grading asks whether a name is one magus ever
-	// writes, and a twin beside its primary is a correct install rather than litter.
-	// Pruning is the question that needs the form the caller chose.
-	shipped, shippedErr := c.shipped(types.SkillFormBoth)
-	expected, expectedErr := c.shipped(location.Form)
-	if expectedErr != nil {
-		return Status{Location: dest, Installed: true, Stale: true, Detail: expectedErr.Error()}
+	skills, err := c.RenderedSkills(location.Form)
+	if err != nil {
+		return Status{Location: dest, Installed: true, Stale: true, Detail: err.Error()}
+	}
+	expected := make(map[string]AgentSkill, len(skills))
+	for _, skill := range skills {
+		expected[skill.Name] = skill
 	}
 	var reasons, leftovers []string
 	seen := make(map[string]bool, len(expected))
 	for _, name := range c.installedSkillNames(filepath.Join(dir, dest)) {
 		body, err := os.ReadFile(filepath.Join(dir, dest, name, "SKILL.md"))
-		if err != nil && shippedErr == nil && !shipped[name] {
+		skill, shipped := expected[name]
+		if err != nil && !shipped {
 			// Install prunes what it can prove it wrote, and no stamp can be read here, so
 			// the reinstall the other reasons name would leave this directory as it is.
 			leftover := filepath.Join(dest, name)
@@ -1161,16 +1305,18 @@ func (c *Catalog) gradeDest(dir string, location HarnessSkillLocation) Status {
 		// BOTH conditions, and neither alone is the test. A missing marker also
 		// describes an install PREDATING versioning, which must still read as stale; an
 		// unshipped name also describes a skill a rename orphaned, which magus wrote.
-		if shippedErr == nil && !shipped[name] && !bytes.Contains(body, []byte(generatedSkillMarker)) {
+		if !shipped && !bytes.Contains(body, []byte(generatedSkillMarker)) {
 			continue
 		}
-		if !expected[name] {
-			reasons = append(reasons, fmt.Sprintf("%s is not part of the descriptor's %s form; re-run: %s", name, location.Form, reinstall))
+		if !shipped {
+			reasons = append(reasons, fmt.Sprintf("%s is no longer shipped; re-run: %s", name, reinstall))
 			continue
 		}
 		seen[name] = true
-		if st := c.gradeStamp(dest, reinstall, string(body), c.SkillDigest(baseSkillName(name))); st.Stale {
+		if st := c.gradeStamp(dest, reinstall, string(body), c.SkillDigest(name)); st.Stale {
 			reasons = append(reasons, fmt.Sprintf("%s: %s", name, st.Detail))
+		} else if file := c.driftedFile(filepath.Join(dir, dest, name), skill); file != "" {
+			reasons = append(reasons, fmt.Sprintf("%s/%s is missing or differs; re-run: %s", name, file, reinstall))
 		}
 	}
 	var missing []string
@@ -1234,38 +1380,16 @@ func (c *Catalog) installedSkillNames(path string) []string {
 	return names
 }
 
-// shipped is the set of directory names an install of form writes.
-//
-// The error is propagated rather than absorbed into an empty set: callers read this
-// as "magus did not write that", and an empty set says it of every skill magus owns,
-// which would make StaleSkillDirs offer the whole installed tree for deletion.
-//
-// Derived from what the form actually renders rather than asserted here: the set used
-// to be every primary PLUS every twin unconditionally, which is right only for
-// types.SkillFormBoth. The single-body forms write no twin, so the twins a previous types.SkillFormBoth
-// install left behind graded as shipped: never reported stale, never pruned, and
-// still loaded by the host. That is the orphaned directory the form choice exists to
-// prevent.
-//
-// Pass types.SkillFormBoth to ask the permissive question ("is this a name magus ever writes"),
-// which is what grading an existing tree wants: a twin beside a primary is a correct
-// install, not litter.
+// shipped is independent of the detail level a reader requests.
 func (c *Catalog) shipped(form types.SkillForm) (map[string]bool, error) {
-	skills, err := c.RenderedSkills(form)
-	if err != nil {
+	if _, err := ParseForm(string(form)); err != nil {
 		return nil, err
 	}
-	out := make(map[string]bool, len(skills))
-	for _, s := range skills {
-		out[s.Name] = true
+	out := make(map[string]bool, len(skillSources))
+	for _, s := range skillSources {
+		out[s.name] = true
 	}
 	return out, nil
-}
-
-// baseSkillName maps an installed directory to the skill it was rendered from,
-// so a `-full` twin grades against its primary's digest rather than missing.
-func baseSkillName(dir string) string {
-	return strings.TrimSuffix(dir, fullTwinSuffix)
 }
 
 // gradeStamp judges one copy by its own stamp. The format and schema decide
@@ -1321,12 +1445,7 @@ func (c *Catalog) Section() string { return c.agentsSection }
 
 // VariantSize returns the total rendered size of every skill's PRIMARY entry
 // in v, stamp included, so a caller can state the context cost of an install
-// without performing one. Deliberately excludes RenderedSkills' full twins:
-// reportContextCost uses this to compare "what you have" against "what the other
-// variant would be", and a twin-inclusive total would make VariantSize(tier.SkillVariantShort)
-// larger than VariantSize(tier.SkillVariantFull) precisely because types.SkillFormBoth installs more
-// files, silently inverting the comparison it exists to answer ("what does the
-// short form buy").
+// without performing one. Reference files are opened separately.
 func (c *Catalog) VariantSize(v tier.SkillVariant) (int64, error) {
 	defs, err := c.EmbeddedSkills()
 	if err != nil {
@@ -1349,28 +1468,14 @@ const (
 	skillSourceLocal   = "local"
 )
 
-// SkillQuery narrows [Catalog.Offered]. The zero value asks for every skill in both forms.
+// SkillQuery narrows the catalog by canonical name.
 type SkillQuery struct {
-	// Name selects one skill by its canonical name; "" selects all.
 	Name string
-	// Form narrows the shipped entries; "" means [types.SkillFormBoth]. Local skills have one body
-	// and are never narrowed by it.
 	Form types.SkillForm
 }
 
-// Offered lists the skills the workspace at root offers an agent: both forms of every
-// skill magus ships, then each hand-authored skill found in a skill directory a wired
-// harness declares, sorted by name and then form ("full" after "short").
-//
-// A shipped entry's Body is its installed SKILL.md minus the frontmatter, and Current
-// compares every install location that carries that form byte for byte with what
-// install would write now; a location holding no magus-written skill does not count.
-// A directory under a skill path whose SKILL.md carries the install stamp but names a
-// skill magus no longer ships is neither: it is stale litter, which StaleSkillDirs
-// reports. A local skill without a frontmatter description is an error, since no host
-// can list it.
-//
-// An unknown q.Name errors, naming the nearest offered names.
+// Offered lists each shipped and workspace-authored skill once, sorted by name.
+// Current requires both files to match in every installed location.
 func (c *Catalog) Offered(ctx context.Context, root string, wired []string, q SkillQuery) ([]types.Skill, error) {
 	form := q.Form
 	if form == "" {
@@ -1393,10 +1498,7 @@ func (c *Catalog) Offered(ctx context.Context, root string, wired []string, q Sk
 	}
 	all := slices.Concat(shipped, local)
 	slices.SortStableFunc(all, func(a, b types.Skill) int {
-		if n := strings.Compare(a.Name, b.Name); n != 0 {
-			return n
-		}
-		return strings.Compare(b.Form, a.Form) // "short" before "full"
+		return strings.Compare(a.Name, b.Name)
 	})
 	if q.Name == "" {
 		return all, nil
@@ -1414,65 +1516,45 @@ func (c *Catalog) Offered(ctx context.Context, root string, wired []string, q Sk
 }
 
 func (c *Catalog) offeredShipped(root string, locations []HarnessSkillLocation, form types.SkillForm) ([]types.Skill, error) {
-	defs, err := c.EmbeddedSkills()
+	skills, err := c.RenderedSkills(form)
 	if err != nil {
 		return nil, err
 	}
-	// Only locations magus has installed into grade an entry; an untouched harness
-	// directory would otherwise make every skill read as not current.
-	installs := map[HarnessSkillLocation][]AgentSkill{}
+	var installed []string
 	for _, loc := range locations {
-		if !c.hasMagusOwnedSkill(root, loc.Path) {
-			continue
+		if c.hasMagusOwnedSkill(root, loc.Path) {
+			installed = append(installed, filepath.Join(root, loc.Path))
 		}
-		rendered, err := c.RenderedSkills(loc.Form)
-		if err != nil {
-			return nil, err
-		}
-		installs[loc] = rendered
 	}
-	var out []types.Skill
-	for _, def := range defs {
-		for _, v := range []tier.SkillVariant{tier.SkillVariantShort, tier.SkillVariantFull} {
-			if form != types.SkillFormBoth && form.Variant() != v {
-				continue
+	out := make([]types.Skill, 0, len(skills))
+	for _, skill := range skills {
+		current := len(installed) > 0
+		for _, dir := range installed {
+			if c.driftedFile(filepath.Join(dir, skill.Name), skill) != "" {
+				current = false
+				break
 			}
-			rendered, err := c.Render(def, v)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, types.Skill{
-				Name:        def.Name,
-				Description: def.Description,
-				Source:      skillSourceShipped,
-				Form:        v.String(),
-				Body:        strings.TrimLeft(docs.StripFrontmatter(string(c.installBytes(rendered))), "\n"),
-				Current:     c.installedCurrent(root, installs, def.Name, v),
-			})
 		}
+		out = append(out, types.Skill{
+			Name:        skill.Name,
+			Description: skill.Description,
+			Source:      skillSourceShipped,
+			Form:        skill.Variant.String(),
+			Body:        strings.TrimLeft(docs.StripFrontmatter(string(c.installBytes(skill))), "\n"),
+			Current:     current,
+		})
 	}
 	return out, nil
 }
 
-// installedCurrent reports whether at least one install carries name in variant v and
-// every one that does holds exactly what install would write.
-func (c *Catalog) installedCurrent(root string, installs map[HarnessSkillLocation][]AgentSkill, name string, v tier.SkillVariant) bool {
-	carried := false
-	for loc, rendered := range installs {
-		for _, entry := range rendered {
-			if baseSkillName(entry.Name) != name || entry.Variant != v {
-				continue
-			}
-			carried = true
-			for _, f := range c.installFiles(entry) {
-				got, err := os.ReadFile(filepath.Join(root, loc.Path, entry.Name, f.name))
-				if err != nil || !bytes.Equal(got, f.body) {
-					return false
-				}
-			}
+func (c *Catalog) driftedFile(dir string, skill AgentSkill) string {
+	for _, f := range c.installFiles(skill) {
+		got, err := os.ReadFile(filepath.Join(dir, f.name))
+		if err != nil || !bytes.Equal(got, f.body) {
+			return f.name
 		}
 	}
-	return carried
+	return ""
 }
 
 func (c *Catalog) offeredLocal(root string, locations []HarnessSkillLocation) ([]types.Skill, error) {

@@ -251,7 +251,7 @@ func decodeKind(k activityv1.Kind) journal.CallKind {
 		return journal.CallKind(kindFileChange)
 	case activityv1.Kind_KIND_RUN:
 		return journal.CallKind(kindRun)
-	case activityv1.Kind_KIND_AGENT_COMMAND, activityv1.Kind_KIND_AGENT_SPAWN, activityv1.Kind_KIND_CONFIG_CHANGE, activityv1.Kind_KIND_CREDENTIAL_GRANT, activityv1.Kind_KIND_GUARD_POLICY, activityv1.Kind_KIND_JOB, activityv1.Kind_KIND_MCP_TOOL_CALL, activityv1.Kind_KIND_NOTES, activityv1.Kind_KIND_SANDBOX_DENIAL, activityv1.Kind_KIND_TOKEN_LIFECYCLE, activityv1.Kind_KIND_UNSPECIFIED:
+	case activityv1.Kind_KIND_AGENT_COMMAND, activityv1.Kind_KIND_AGENT_SPAWN, activityv1.Kind_KIND_CONFIG_CHANGE, activityv1.Kind_KIND_CREDENTIAL_GRANT, activityv1.Kind_KIND_GUARD_POLICY, activityv1.Kind_KIND_JOB_MUTATION, activityv1.Kind_KIND_MCP_TOOL_CALL, activityv1.Kind_KIND_NOTES, activityv1.Kind_KIND_SANDBOX_DENIAL, activityv1.Kind_KIND_SERVER_ACTIVITY, activityv1.Kind_KIND_TOKEN_LIFECYCLE, activityv1.Kind_KIND_UNSPECIFIED:
 	}
 	return ""
 }

@@ -113,12 +113,11 @@ Acceptance evidence is an output ref the root reopens (`{{cmd "query output"}} <
 never a worker's prose: a worker that ran a filtered subset, or restated its criteria
 into ones it passed, reports success either way. No job is complete until its criteria
 and assigned check pass, and the root, not a worker, decides whether the top-level goal
-is complete.{{else}}The loop: define, partition, hand out, observe, evaluate, course-correct, integrate.
+is complete.{{else}}Define, partition, delegate, observe, evaluate, correct, integrate.
 
-- Acceptance evidence is an output ref the root reopens (`{{cmd "query output"}} <ref>`),
-  never a worker's prose.
-- A worker is not complete until its criteria and assigned check pass.
-- The root agent decides whether the top-level goal is complete.{{end}}
+- Root reopens evidence (`{{cmd "query output"}} <ref>`), never trusts worker prose alone.
+- Completion requires criteria and assigned check to pass.
+- Root decides whether goal is complete.{{end}}
 
 ## Keep worker records out of the user update
 
@@ -207,7 +206,7 @@ Assign the check from the pipeline the workspace composed, not from convention.
   (`go::go-test . -- ./pkg/... -run 'Store'`) may filter their tests too. Never the full suite.
 - The integration job owns the full `go-test` and `lint`, and runs every check a merged
   worker filed as owed. The integrator re-runs the described order, and `{{cmd "affected"}} ci` re-proves the whole composition.{{else}}- No cap on fan-out or depth unless magus.yaml `jobs` sets one (`{{cmd "config view"}}`, `{{tool "config"}}`): `max_depth`, `max_live` refuse past them; `default_timeout` bounds a fork with no `--timeout`. User-stated cap: same.
-- Editing costs nothing; VALIDATION contends for machine build budget. A run kept out waits in its own call up to `budget_wait` (default 30m; a worker's check passes `--budget-wait 0`, so it is refused at once); spawn or `{{cmd "job fork"}}` into full budget says how full.
+- Only validation uses build budget. Wait up to `budget_wait` (default 30m). Worker checks use `--budget-wait 0` for immediate refusal. Spawn or `{{cmd "job fork"}}` reports full budget.
 - Serialize validations sharing a worktree, even with disjoint write sets.
 
 Assign check from composed pipeline, never convention: `{{cmd "describe target"}} ci <project>` names what `ci` chains, in order.
@@ -501,9 +500,10 @@ the correction. Verify the corrected result on that job. Reopen evidence with
 `{{cmd "query output"}} <ref>`; resolve shared seams once; regenerate declared outputs
 once; re-plan with `{{cmd "affected"}} <target> --plan` if the partition broke; read
 `{{cmd "diff"}} --impact` for context only; validate once per wave; finish with
-`{{cmd "affected"}} ci`.{{else}}As jobs finish: compare the store to the ACTUAL diff since each checkpoint and run
-`{{cmd "job reap"}} <job>` before reading a result. On rejection, give the same job and its
-`{{cmd "describe job"}} <job>` feedback to the worker handling the correction. Resolve shared
-seams and regenerate declared outputs once; re-plan with `{{cmd "affected"}} <target> --plan` if the
-partition broke; validate once per wave; finish with `{{cmd "affected"}} ci`.{{end}}
+`{{cmd "affected"}} ci`.{{else}}Compare store with diff since each checkpoint.
+Run `{{cmd "job reap"}} <job>` before reading result.
+On rejection, return same job and `{{cmd "describe job"}} <job>` feedback to worker.
+Resolve shared seams and regenerate declared outputs once.
+If partition broke, re-plan with `{{cmd "affected"}} <target> --plan`.
+Validate once per wave. Finish with `{{cmd "affected"}} ci`.{{end}}
 [reference.md](reference.md#integrate-and-verify) has the mechanical wait checks and the wave loop.

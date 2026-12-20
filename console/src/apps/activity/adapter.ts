@@ -13,7 +13,8 @@ import type { RenderModel, Section } from "../../render/model";
 const KIND_LABELS: Record<Kind, string> = {
   [Kind.UNSPECIFIED]: "event",
   [Kind.MCP_TOOL_CALL]: "mcp",
-  [Kind.JOB]: "job",
+  [Kind.SERVER_ACTIVITY]: "server",
+  [Kind.JOB_MUTATION]: "job",
   [Kind.CONFIG_CHANGE]: "config",
   [Kind.TOKEN_LIFECYCLE]: "token",
   [Kind.SANDBOX_DENIAL]: "sandbox",
@@ -80,6 +81,11 @@ export function eventSection(ev: ActivityEvent): Section {
 
   const body: string[] = [];
   if (ev.error) body.push(ev.error);
+  if (ev.kind === Kind.JOB_MUTATION) {
+    if (ev.job) body.push("Target job: " + ev.job);
+    body.push("Acting lease: " + (ev.unit || ev.jobActor));
+    body.push(ev.committed ? "Write committed" : "No write committed");
+  }
   const sizes: string[] = [];
   if (ev.requestBytes > 0n)
     sizes.push(
@@ -166,7 +172,8 @@ export interface KindGroup {
 // same order regardless of what a given page happens to contain.
 const KIND_GROUP_ORDER: ReadonlyArray<{ kind: Kind; label: string }> = [
   { kind: Kind.MCP_TOOL_CALL, label: "MCP tool calls" },
-  { kind: Kind.JOB, label: "Jobs" },
+  { kind: Kind.SERVER_ACTIVITY, label: "Server activity" },
+  { kind: Kind.JOB_MUTATION, label: "Job changes" },
   { kind: Kind.CONFIG_CHANGE, label: "Config changes" },
   { kind: Kind.TOKEN_LIFECYCLE, label: "Token lifecycle" },
   { kind: Kind.SANDBOX_DENIAL, label: "Sandbox denials" },

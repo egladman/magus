@@ -602,12 +602,14 @@ func cloneRows(rows []Job) []Job {
 // (jobs-<UTC time>.jsonl), and returns how many it dropped. Clearing an empty or absent
 // ledger archives nothing. The count comes from inside the lock, so a concurrent
 // registrant is not undercounted. A bound worker is refused.
-func (s *Store) Clear(ctx context.Context) (int, error) {
-	if err := authorizeClear(s.Actor()); err != nil {
+func (s *Store) Clear(ctx context.Context) (count int, err error) {
+	result := WriteResult{action: "clear", Actor: s.Actor()}
+	defer s.reportWrite(ctx, &result, &err)
+	if err := authorizeClear(result.Actor); err != nil {
 		return 0, err
 	}
 	var dropped int
-	err := s.Rewrite(ctx, func(f *Rows) error {
+	err = s.replaceRows(ctx, &result, func(f *Rows) error {
 		if len(f.Jobs) > 0 {
 			if err := s.archive(ctx, *f); err != nil {
 				return err
@@ -669,15 +671,21 @@ func reserveArchive(dir, stamp string) (string, error) {
 // fn must not touch the store and must leave each id once: a second row under an id is
 // a [*DuplicateRowError]. The lock wait is bounded, since a ledger write is a small
 // append and a longer wait means a stuck holder.
-func (s *Store) Rewrite(ctx context.Context, fn func(*Rows) error) error {
+func (s *Store) Rewrite(ctx context.Context, fn func(*Rows) error) (err error) {
+	result := WriteResult{action: "rewrite", Actor: s.Actor()}
+	defer s.reportWrite(ctx, &result, &err)
+	return s.replaceRows(ctx, &result, fn)
+}
+
+func (s *Store) replaceRows(ctx context.Context, result *WriteResult, fn func(*Rows) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.rewrite(ctx, fn, nil)
+	return s.rewrite(ctx, result, fn, nil)
 }
 
 // rewrite is Rewrite for a caller holding s.mu. then, when not nil, runs after the rows
 // are written, still under both locks.
-func (s *Store) rewrite(ctx context.Context, fn func(*Rows) error, then func() error) error {
+func (s *Store) rewrite(ctx context.Context, result *WriteResult, fn func(*Rows) error, then func() error) error {
 	if err := s.needWriter("Rewrite"); err != nil {
 		return err
 	}
@@ -723,7 +731,8 @@ func (s *Store) rewrite(ctx context.Context, fn func(*Rows) error, then func() e
 		if err := s.dropAttempts(ctx, gone); err != nil {
 			return err
 		}
-		if err := s.write(f, log); err != nil {
+		result.Committed, err = s.write(f, log)
+		if err != nil {
 			return err
 		}
 		var ending []string
@@ -780,13 +789,13 @@ func (s *Store) closeAttempts(ctx context.Context, ids []string, now int64) erro
 // write records f against log, the file it was read from. Changed rows are appended;
 // the file is rewritten to one line per row when a row was dropped, the header changed,
 // the file ended in an unfinished line, or the append would make it [codeclines.CompactDue].
-func (s *Store) write(f Rows, log jobsLog) error {
+func (s *Store) write(f Rows, log jobsLog) (bool, error) {
 	if err := refuseDuplicateRows(f.Jobs); err != nil {
-		return s.wrap(err)
+		return false, s.wrap(err)
 	}
 	lines, err := s.encodeJobs(f)
 	if err != nil {
-		return err
+		return false, err
 	}
 	header, rows := lines[0], lines[1:]
 	var changed [][]byte
@@ -802,16 +811,18 @@ func (s *Store) write(f Rows, log jobsLog) error {
 	}
 	dropped := kept < len(log.rows)
 	if len(changed) == 0 && !dropped && bytes.Equal(header, log.header) && !log.partial {
-		return nil
+		return false, nil
 	}
 	sameHeader := bytes.Equal(header, log.header)
 	if !dropped && sameHeader && !log.partial && !codeclines.CompactDue(log.lines+len(changed), len(f.Jobs)) {
-		return codeclines.Append(s.path, changed, 0o600)
+		err = codeclines.Append(s.path, changed, 0o600)
+		return err == nil, err
 	}
 	if log.partial {
 		s.notice(Notice{Path: s.path, Text: "ended in a line no writer finished; the rewrite dropped it"})
 	}
-	return codeclines.Rewrite(s.path, lines, 0o600)
+	err = codeclines.Rewrite(s.path, lines, 0o600)
+	return err == nil, err
 }
 
 // DuplicateRowError is a rewrite leaving two rows under one id; the file would read
@@ -1065,13 +1076,15 @@ func MarshalHeader(features []object.Feature) ([]byte, error) {
 // It refuses a terminal row unless force, since deleting a job that ran destroys the
 // only account of it. A row owning a checkout is put to the [StageDelete] hook first,
 // which may keep the row by refusing. The dropped row is archived first, as Clear does.
-func (s *Store) Delete(ctx context.Context, id string, force bool) (Job, error) {
+func (s *Store) Delete(ctx context.Context, id string, force bool) (deleted Job, err error) {
 	id = strings.TrimSpace(id)
-	if err := authorizeDelete(s.Actor(), id); err != nil {
+	result := WriteResult{ID: id, action: "delete", Actor: s.Actor()}
+	defer s.reportWrite(ctx, &result, &err)
+	if err := authorizeDelete(result.Actor, id); err != nil {
 		return Job{}, err
 	}
 	var dropped Job
-	err := s.Rewrite(ctx, func(f *Rows) error {
+	err = s.replaceRows(ctx, &result, func(f *Rows) error {
 		i := slices.IndexFunc(f.Jobs, func(row Job) bool { return row.ID == id })
 		if i < 0 {
 			return fmt.Errorf("job: there is no job %q", id)
@@ -1087,7 +1100,7 @@ func (s *Store) Delete(ctx context.Context, id string, force bool) (Job, error) 
 		}
 		if s.hook != nil {
 			others := slices.DeleteFunc(slices.Clone(f.Jobs), func(row Job) bool { return row.ID == id })
-			e := WriteEvent{Stage: StageDelete, ID: id, Actor: s.Actor(), Prev: dropped, Row: &dropped, Exists: true, Rows: others, Now: s.Now().Unix()}
+			e := WriteEvent{Stage: StageDelete, ID: id, Actor: result.Actor, Prev: dropped, Row: &dropped, Exists: true, Rows: others, Now: s.Now().Unix()}
 			if err := s.hook(ctx, &e); err != nil {
 				return err
 			}

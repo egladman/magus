@@ -34,7 +34,7 @@ func newTestRunHandler(t *testing.T, cacheDir string, submitted *[][]string) *Ru
 	t.Helper()
 	h := NewRunHandler(declaredTargets{targets: map[string][]string{
 		"libs/authkit": {"test", "lint"},
-	}}, cacheDir, "v0-test", nil)
+	}}, t.TempDir(), cacheDir, "v0-test", nil)
 	h.socket = func() string { return "test-socket" }
 	h.statusFn = func(context.Context, string) (*proc.StatusReply, error) {
 		return &proc.StatusReply{}, nil
@@ -126,12 +126,13 @@ func TestDiffRunReadsTheLastVerdictFromTheTrail(t *testing.T) {
 	var submitted [][]string
 	h := newTestRunHandler(t, dir, &submitted)
 	recorder.AppendCall(testkit.WithEnvResolver(context.Background()), dir, journal.Call{
-		Time:     time.UnixMilli(1000),
-		Kind:     journal.CallKindJob,
-		Name:     "run test libs/authkit",
-		Outcome:  journal.OutcomeError,
-		Error:    "2 tests failed",
-		Duration: 4200 * time.Millisecond,
+		Time:      time.UnixMilli(1000),
+		Kind:      journal.CallKindServerActivity,
+		Workspace: h.root,
+		Name:      "run test libs/authkit",
+		Outcome:   journal.OutcomeError,
+		Error:     "2 tests failed",
+		Duration:  4200 * time.Millisecond,
 	})
 
 	rec := httptest.NewRecorder()

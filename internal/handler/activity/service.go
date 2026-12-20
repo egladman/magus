@@ -146,6 +146,9 @@ func wireEvent(e journal.Call) *activityv1.ActivityEvent {
 		Action:        e.Name,
 		Unit:          e.Lease, // magus calls this a lease; the proto keeps the "unit" spelling, which is the console's wire
 		LeaseFrom:     string(e.LeaseFrom),
+		Job:           e.Job,
+		JobActor:      e.Actor,
+		Committed:     e.Committed,
 		Outcome:       encodeOutcome(e.Outcome),
 		Error:         e.Error,
 		RequestRef:    e.Request.Ref,
@@ -340,8 +343,10 @@ func encodeKind(k journal.CallKind) activityv1.Kind {
 	switch k {
 	case journal.CallKindMCPTool:
 		return activityv1.Kind_KIND_MCP_TOOL_CALL
-	case journal.CallKindJob:
-		return activityv1.Kind_KIND_JOB
+	case journal.CallKindServerActivity:
+		return activityv1.Kind_KIND_SERVER_ACTIVITY
+	case journal.CallKindJobMutation:
+		return activityv1.Kind_KIND_JOB_MUTATION
 	case journal.CallKindConfigChange:
 		return activityv1.Kind_KIND_CONFIG_CHANGE
 	case journal.CallKindTokenLifecycle:
