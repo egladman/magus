@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -23,6 +24,61 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestSelfUpdateLocal(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the candidate is a POSIX shell script")
+	}
+	t.Setenv("MAGUS_UPDATE_URL", "invalid://no-discovery")
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	source := filepath.Join(dir, "next")
+	target := filepath.Join(dir, "magus")
+	marker := filepath.Join(dir, "ran")
+	t.Setenv("MARKER", marker)
+	const body = `#!/bin/sh
+echo "$0" > "$MARKER"
+echo '{"commit":"abc","build_date":"2099-01-01T00:00:00Z"}'
+`
+	require.NoError(t, os.WriteFile(source, []byte(body), 0o755))
+	req := Request{Local: source, BinDir: dir, DryRun: true}
+	res, err := Update(t.Context(), req)
+	require.NoError(t, err)
+	assert.Equal(t, Result{Outcome: OutcomeDryRun, Local: source, Path: target}, res)
+	require.NoFileExists(t, marker)
+	require.NoFileExists(t, target)
+
+	req.DryRun = false
+	req.Confirm = func(string, string, string) error { return os.ErrPermission }
+	_, err = Update(t.Context(), req)
+	require.ErrorIs(t, err, os.ErrPermission)
+	require.NoFileExists(t, marker)
+	require.NoFileExists(t, target)
+
+	req.Confirm = func(_, from, to string) error {
+		require.NoFileExists(t, marker)
+		require.Equal(t, source, from)
+		require.Equal(t, target, to)
+		return os.WriteFile(source, []byte("changed"), 0o755)
+	}
+	res, err = Update(t.Context(), req)
+	require.NoError(t, err)
+	assert.Equal(t, Result{Outcome: outcomeInstalled, Latest: "abc", Local: source, Path: target}, res)
+	probed, err := os.ReadFile(marker)
+	require.NoError(t, err)
+	assert.Contains(t, string(probed), ".magus-stage-")
+	got, err := os.ReadFile(target)
+	require.NoError(t, err)
+	assert.Equal(t, body, string(got))
+}
+
+func TestSelfUpdateLocalRejectsReleaseFlags(t *testing.T) {
+	for _, req := range []Request{{Check: true}, {Force: true}, {Version: "v1.0.0"}} {
+		req.Local = "./candidate"
+		_, err := Update(t.Context(), req)
+		require.ErrorContains(t, err, "apply only to releases")
+	}
+}
 
 // testIndexExpiry is far enough out that no fixture index expires while a test runs.
 const testIndexExpiry = "2999-01-01T00:00:00Z"

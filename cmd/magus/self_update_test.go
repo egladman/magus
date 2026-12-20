@@ -88,3 +88,32 @@ func TestSelfNounSurvivesNoSelfUpdate(t *testing.T) {
 		t.Errorf("selfSubcommands() = %q, but selfUpdateCompiled = %v", got, selfUpdateCompiled)
 	}
 }
+
+func TestSelfUpdateSource(t *testing.T) {
+	for _, tt := range []struct {
+		args    []string
+		pinned  string
+		release string
+		local   string
+	}{
+		{},
+		{pinned: "v0.5.0", release: "v0.5.0"},
+		{args: []string{"0.5.0"}, release: "0.5.0"},
+		{args: []string{"v0.5.0-rc.1"}, release: "v0.5.0-rc.1"},
+		{args: []string{"./v0.5.0"}, local: "./v0.5.0"},
+		{args: []string{"../magus"}, local: "../magus"},
+	} {
+		release, local, err := updateSource(tt.args, tt.pinned)
+		require.NoError(t, err)
+		assert.Equal(t, tt.release, release)
+		assert.Equal(t, tt.local, local)
+	}
+	for _, args := range [][]string{{""}, {"magus-new"}, {"v0.5.0", "./magus"}} {
+		_, _, err := updateSource(args, "")
+		require.Error(t, err)
+	}
+	for _, arg := range []string{"v0.5.0", "./magus"} {
+		_, _, err := updateSource([]string{arg}, "v0.4.2")
+		require.Error(t, err)
+	}
+}

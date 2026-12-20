@@ -9,10 +9,12 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"strings"
 
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types"
 )
 
@@ -107,39 +109,95 @@ type Request struct {
 	Current string
 	// Version names the release to install; empty selects the newest stable one.
 	Version string
-	BinDir  string
-	// Check stops after choosing a release; DryRun stops after verifying it.
+	// Local selects a trusted file instead of a release.
+	Local  string
+	BinDir string
+	// Check selects a release. DryRun verifies a release or resolves local paths.
 	Check, DryRun bool
 	// Force allows a downgrade, a reinstall and an unversioned build's auto-select.
 	Force bool
-	// Confirm is asked to approve installing version from host over target, once
-	// everything is verified and before the binary is touched.
-	Confirm func(version, host, target string) error
+	// Confirm approves a staged release or local build before its first execution.
+	Confirm func(version, source, target string) error
 }
 
 // Result is what an Update did and to which release.
 type Result struct {
 	Current string
 	Latest  string
+	Local   string
 	Path    string
 	Outcome string
 }
 
-// Update implements `magus self update`: atomically replaces the running
-// binary with the latest (or a specified) release.
-//
-// Discovery reads ONLY the site's index.json. The GitHub API is not used.
-// MAGUS_UPDATE_URL overrides the discovery URL (e.g. for organizations that
-// self-host the site as a private update channel). If the index is unreachable,
-// the command fails with a clear error; there is no silent fallback.
-//
-// Downgrade/freeze protection: moving to a lower semver than the running binary
-// is refused unless a version is named explicitly (explicit opt-in) or Force
-// is set. When no version is named, the newest non-yanked stable release from
-// the index is used; a prerelease installs only when Version names it. A dev build (version == "unknown") has no baseline to compare
-// against, so it also requires Version or Force before auto-selecting a
-// release.
+func updateLocal(ctx context.Context, req Request) (Result, error) {
+	if req.Version != "" || req.Force || req.Check {
+		return Result{}, fmt.Errorf("magus self update: --version, --force and --check apply only to releases")
+	}
+	source, err := filepath.Abs(req.Local)
+	if err != nil {
+		return Result{}, err
+	}
+	source, err = filepath.EvalSymlinks(source)
+	if err != nil {
+		return Result{}, err
+	}
+	info, err := os.Stat(source)
+	if err != nil {
+		return Result{}, err
+	}
+	if !info.Mode().IsRegular() {
+		return Result{}, fmt.Errorf("expected a regular file at %q", source)
+	}
+	target, err := ResolveTargetPath(req.BinDir)
+	if err != nil {
+		return Result{}, err
+	}
+	dir, err := filepath.EvalSymlinks(filepath.Dir(target))
+	if err != nil {
+		return Result{}, err
+	}
+	target = filepath.Join(dir, filepath.Base(target))
+	result := Result{Current: req.Current, Local: source, Path: target, Outcome: OutcomeDryRun}
+	if req.DryRun {
+		return result, nil
+	}
+	if req.Confirm == nil {
+		return Result{}, fmt.Errorf("installing a local build requires confirmation")
+	}
+	src, err := os.Open(source)
+	if err != nil {
+		return Result{}, err
+	}
+	defer src.Close()
+	err = placeInto(ctx, src, target, func(candidate string) error {
+		if err := req.Confirm("local build", source, target); err != nil {
+			return err
+		}
+		data, err := exec.CommandContext(ctx, candidate, "version", "-o", "json").Output()
+		if err != nil {
+			return fmt.Errorf("%s did not report its version: %w", source, err)
+		}
+		var stamp types.BuildStamp
+		if err := json.Unmarshal(data, &stamp); err != nil {
+			return fmt.Errorf("%s reported an unreadable version: %w", source, err)
+		}
+		result.Latest = stamp.Commit
+		return types.MagusBuildFromContext(ctx).AcceptsReplacement(stamp)
+	})
+	if err != nil {
+		return Result{}, fmt.Errorf("apply local update: %w", err)
+	}
+	result.Outcome = outcomeInstalled
+	return result, nil
+}
+
+// Update installs a signed release or a trusted local build. The signed index
+// selects stable releases by default. Naming a prerelease opts into it.
+// A local build bypasses discovery and needs confirmation before its probe.
 func Update(ctx context.Context, req Request) (Result, error) {
+	if req.Local != "" {
+		return updateLocal(ctx, req)
+	}
 	current := req.Current
 	if req.Version != "" && !strings.HasPrefix(req.Version, "v") {
 		req.Version = "v" + req.Version

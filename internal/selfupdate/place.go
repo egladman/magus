@@ -1,75 +1,21 @@
 package selfupdate
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 
 	"github.com/egladman/magus/internal/file"
-	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/types"
 )
 
 // ShorthandName is the de facto short name for magus. Every shipped completion
 // script already registers it alongside magus, so the symlink is the only part
 // of the shorthand a user still has to set up by hand.
 const ShorthandName = "mgs"
-
-// Placed is what Place put where.
-type Placed struct {
-	Commit    string
-	BuildDate string
-	Path      string
-}
-
-// Place replaces the running binary with source, which must report a clean commit
-// stamp newer than the running build. The target gets a new inode: on macOS an
-// in-place rewrite leaves a stale code signature and the next exec is killed.
-func Place(ctx context.Context, source string) (Placed, error) {
-	target, err := RunningBinary()
-	if err != nil {
-		return Placed{}, err
-	}
-	src, err := os.Open(source)
-	if err != nil {
-		return Placed{}, err
-	}
-	defer src.Close()
-	var repl types.BuildStamp
-	err = placeInto(ctx, src, target, func(candidate string) error {
-		stamp, err := readPlaceStamp(ctx, candidate)
-		if err != nil {
-			return err
-		}
-		repl = stamp
-		return types.MagusBuildFromContext(ctx).AcceptsReplacement(stamp)
-	})
-	if err != nil {
-		return Placed{}, fmt.Errorf("magus self place: %w", err)
-	}
-	return Placed{Commit: repl.Commit, BuildDate: repl.BuildDate, Path: target}, nil
-}
-
-// readPlaceStamp asks source for its build stamp.
-func readPlaceStamp(ctx context.Context, source string) (types.BuildStamp, error) {
-	var stamp types.BuildStamp
-	var out bytes.Buffer
-	cmd := exec.CommandContext(ctx, source, "version", "-o", "json")
-	cmd.Stdout = &out
-	if err := cmd.Run(); err != nil {
-		return stamp, fmt.Errorf("magus self place: %s did not report its version: %w", source, err)
-	}
-	if err := json.Unmarshal(out.Bytes(), &stamp); err != nil {
-		return stamp, fmt.Errorf("magus self place: %s reported a version this magus cannot read: %w", source, err)
-	}
-	return stamp, nil
-}
 
 // placeInto probes the exact inode that will become active. A running process
 // keeps its original executable, and a hard link remains available

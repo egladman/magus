@@ -1,19 +1,31 @@
-# `magus self place` refuses a replacement that carries no clean commit stamp, before
-# it touches anything.
+# A local build needs approval before its version probe.
 chmod 755 dirty.sh
 chmod 755 unstamped.sh
+mkdir bin
+! exec magus self update --bin-dir bin ./dirty.sh
+stderr 'WARNING: .*dirty.sh.*without verifying a release signature.*bin/magus'
+stderr 'non-interactive terminal'
+! exists ran
 
-! exec magus self place $WORK/dirty.sh
+exec magus self update --bin-dir bin --dry-run ./dirty.sh
+stdout 'dry-run: .*dirty.sh'
+! exists ran
+
+! exec magus self update --bin-dir bin --yes $WORK/dirty.sh
+stderr 'WARNING: .*dirty.sh.*without verifying a release signature'
 stderr 'built from a modified tree'
+exists ran
+! exists bin/magus
 
-! exec magus self place $WORK/unstamped.sh
+! exec magus self update --bin-dir bin --yes $WORK/unstamped.sh
 stderr 'reports no commit or build date'
 
 ! exec magus self place
-stderr 'want one binary to place'
+stderr 'unknown subcommand "place"'
 
 -- dirty.sh --
 #!/bin/sh
+echo "ran" > ran
 echo '{"commit":"abc","dirty":true,"build_date":"2099-01-01T00:00:00Z"}'
 -- unstamped.sh --
 #!/bin/sh
