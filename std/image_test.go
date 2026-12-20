@@ -226,6 +226,8 @@ func (s *stdSuite) TestReferrersReadsTheAttachedDocumentWithoutARegistry() {
 
 	want, err := os.ReadFile(sbom.Path)
 	s.Require().NoError(err)
+	s.Contains(string(want), "https://github.com/egladman/magus/spdx/")
+	s.Contains(string(want), "Tool: magus-image")
 	got, err := os.ReadFile(docs[0].Path)
 	s.Require().NoError(err)
 	s.Equal(want, got)

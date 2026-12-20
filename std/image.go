@@ -288,7 +288,10 @@ func ImageWriteSBOM(ctx context.Context, layout, path string) (imagetypes.Docume
 	if err := imageCheck(ctx, []string{layout}, []string{path}); err != nil {
 		return imagetypes.Document{}, fmt.Errorf("image.sbom: %w", err)
 	}
-	doc, err := image.WriteSBOM(ctx, layout, path)
+	doc, err := image.WriteSBOM(ctx, layout, image.SBOM{
+		NamespacePrefix: "https://github.com/egladman/magus/spdx/",
+		Tool:            "magus-image",
+	}, path)
 	if err != nil {
 		return imagetypes.Document{}, err
 	}
@@ -300,7 +303,11 @@ func ImageWriteProvenance(ctx context.Context, layout string, p imagetypes.Prove
 	if types.Stubbed(ctx, "image.writeProvenance") {
 		return imagetypes.Document{}, nil
 	}
-	prov := image.Provenance{BuilderID: p.BuilderID, SourceRevision: p.SourceRevision}
+	prov := image.Provenance{
+		BuildType:      "https://github.com/egladman/magus/image/assemble@v1",
+		BuilderID:      p.BuilderID,
+		SourceRevision: p.SourceRevision,
+	}
 	for i, m := range p.Dependencies {
 		d, err := digestFromTypes(m.Digest)
 		if err != nil {

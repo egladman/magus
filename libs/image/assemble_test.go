@@ -234,15 +234,17 @@ func TestConfigEmptyClearsAndExposedPortsLand(t *testing.T) {
 
 func pointer[T any](v T) *T { return &v }
 
+var testSBOM = SBOM{NamespacePrefix: "https://example.org/spdx/", Tool: "example-image"}
+
 func TestAttachReferrersWritesANewLayoutAndKeepsEveryBlob(t *testing.T) {
 	root := t.TempDir()
 	idx := assembleIndex(t, root)
 	before, err := os.ReadFile(filepath.Join(idx, "index.json"))
 	require.NoError(t, err)
 
-	sbom, err := WriteSBOM(t.Context(), idx, filepath.Join(root, "sbom.spdx.json"))
+	sbom, err := WriteSBOM(t.Context(), idx, testSBOM, filepath.Join(root, "sbom.spdx.json"))
 	require.NoError(t, err)
-	prov, err := WriteProvenance(t.Context(), idx, Provenance{BuilderID: "https://ci.example/build", SourceRevision: "abc"}, filepath.Join(root, "prov.json"))
+	prov, err := WriteProvenance(t.Context(), idx, Provenance{BuildType: "https://example.org/build", BuilderID: "https://ci.example/build", SourceRevision: "abc"}, filepath.Join(root, "prov.json"))
 	require.NoError(t, err)
 	out, err := AttachReferrers(t.Context(), idx, []Document{sbom, prov}, filepath.Join(root, "attached"))
 	require.NoError(t, err)
@@ -275,7 +277,7 @@ func TestAttachReferrersWritesANewLayoutAndKeepsEveryBlob(t *testing.T) {
 func TestAttachReferrersRefusesADocumentChangedSinceWritten(t *testing.T) {
 	root := t.TempDir()
 	l := assembleOne(t, root, amd64)
-	sbom, err := WriteSBOM(t.Context(), l, filepath.Join(root, "sbom.json"))
+	sbom, err := WriteSBOM(t.Context(), l, testSBOM, filepath.Join(root, "sbom.json"))
 	require.NoError(t, err)
 	write(t, sbom.Path, "tampered", 0o644)
 	_, err = AttachReferrers(t.Context(), l, []Document{sbom}, filepath.Join(root, "out"))
@@ -286,15 +288,19 @@ func TestDocumentDigestCoversTheBytesOnDisk(t *testing.T) {
 	root := t.TempDir()
 	l := assembleOne(t, root, amd64)
 	for _, doc := range []func() (Document, error){
-		func() (Document, error) { return WriteSBOM(t.Context(), l, filepath.Join(root, "sbom.json")) },
+		func() (Document, error) { return WriteSBOM(t.Context(), l, testSBOM, filepath.Join(root, "sbom.json")) },
 		func() (Document, error) {
-			return WriteProvenance(t.Context(), l, Provenance{BuilderID: "b", SourceRevision: "r"}, filepath.Join(root, "prov.json"))
+			return WriteProvenance(t.Context(), l, Provenance{BuildType: "https://example.org/build", BuilderID: "b", SourceRevision: "r"}, filepath.Join(root, "prov.json"))
 		},
 	} {
 		d, err := doc()
 		require.NoError(t, err)
 		data, err := os.ReadFile(d.Path)
 		require.NoError(t, err)
+		if d.Descriptor.MediaType == MediaTypeSPDX {
+			assert.Contains(t, string(data), "https://example.org/spdx/")
+			assert.Contains(t, string(data), "Tool: example-image")
+		}
 		sum := sha256.Sum256(data)
 		assert.Equal(t, "sha256:"+hex.EncodeToString(sum[:]), d.Descriptor.Digest.String())
 		assert.Equal(t, int64(len(data)), d.Descriptor.Size)
@@ -306,7 +312,7 @@ func TestProvenanceNamesTheDigestAndAddsTheBase(t *testing.T) {
 	base := assembleOne(t, root, amd64)
 	over, err := Assemble(t.Context(), Spec{Base: base, Platform: amd64}, filepath.Join(root, "over"))
 	require.NoError(t, err)
-	doc, err := WriteProvenance(t.Context(), over.Path, Provenance{BuilderID: "b", SourceRevision: "r"}, filepath.Join(root, "prov.json"))
+	doc, err := WriteProvenance(t.Context(), over.Path, Provenance{BuildType: "https://example.org/build", BuilderID: "b", SourceRevision: "r"}, filepath.Join(root, "prov.json"))
 	require.NoError(t, err)
 	data, err := os.ReadFile(doc.Path)
 	require.NoError(t, err)
@@ -317,6 +323,7 @@ func TestProvenanceNamesTheDigestAndAddsTheBase(t *testing.T) {
 		} `json:"subject"`
 		Predicate struct {
 			BuildDefinition struct {
+				BuildType            string `json:"buildType"`
 				ResolvedDependencies []struct {
 					Digest map[string]string `json:"digest"`
 				} `json:"resolvedDependencies"`
@@ -325,6 +332,7 @@ func TestProvenanceNamesTheDigestAndAddsTheBase(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(data, &st))
 	assert.Equal(t, "https://in-toto.io/Statement/v1", st.Type)
+	assert.Equal(t, "https://example.org/build", st.Predicate.BuildDefinition.BuildType)
 	assert.Equal(t, over.Descriptor.Digest.String(), st.Subject[0].Name, "a digest, never a host path")
 	baseLayout, err := OpenLayout(t.Context(), base, "")
 	require.NoError(t, err)

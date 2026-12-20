@@ -49,18 +49,22 @@ both. The order below follows the imports and the callers of each target.
 ### 1. Extract OCI before image
 
 [ADR 0076](0076-a-library-under-libs-is-a-nested-module-that-imports-nothing-of-magus-outside-libs.md)
-puts `libs/oci` and `libs/image` first. Image staging imports OCI, so extract
-OCI first. The credential redirect rule moves into `libs/secrets`, which OCI
-already imports. This removes OCI's dependency on `internal/httpx`. OCI still
-reads `MAGUS_OFFLINE`. Move that read to the caller and pass the offline
-policy into OCI.
+puts `libs/oci` and `libs/image` first. Image staging imports OCI, so OCI
+moved first. It has its own manifest, project and test target. The credential
+redirect rule lives in `libs/secrets`. Magus checks `MAGUS_OFFLINE` before
+each registry or token request through `Client.CheckRequest`. The library no
+longer imports `internal/httpx` or reads application settings.
 
-Give OCI its own manifest, project, tests and release check. Then remove
+Magus supplies the tool and namespace for SPDX documents and the build type
+for provenance. Image history still names the commands that created each
+layer. Move those names to the caller too. Preserve the layout and document
+bytes when moving the module.
+
+Before moving image, check the OCI release from an outside module and remove
 image's dependencies on `internal/file` and `internal/cache/reflink`. Delete
 unneeded behavior first. Keep a helper private when only image needs it.
 Where callers share the same guarantees, move that behavior to a library both
-can import. Pass product identity into image where it writes provenance.
-Check the layout and SBOM against the old output before moving the module.
+can import.
 
 ### 2. Prove each library stands alone
 

@@ -415,7 +415,7 @@ func TestPushThenPullRoundTripsAnAttachedIndex(t *testing.T) {
 	reg := newRegistry(t)
 	root := t.TempDir()
 	idx := assembleIndex(t, root)
-	sbom, err := WriteSBOM(t.Context(), idx, filepath.Join(root, "sbom.spdx.json"))
+	sbom, err := WriteSBOM(t.Context(), idx, testSBOM, filepath.Join(root, "sbom.spdx.json"))
 	require.NoError(t, err)
 	attached, err := AttachReferrers(t.Context(), idx, []Document{sbom}, filepath.Join(root, "attached"))
 	require.NoError(t, err)
@@ -487,7 +487,7 @@ func (s *RegistrySuite) SetupTest() {
 func (s *RegistrySuite) TestAssembleIndexKeepsAPlatformsReferrersAndPushSendsThem() {
 	t := s.T()
 	amd := assembleOne(t, s.root, amd64)
-	sbom, err := WriteSBOM(t.Context(), amd, filepath.Join(s.root, "sbom.spdx.json"))
+	sbom, err := WriteSBOM(t.Context(), amd, testSBOM, filepath.Join(s.root, "sbom.spdx.json"))
 	s.Require().NoError(err)
 	attested, err := AttachReferrers(t.Context(), amd, []Document{sbom}, filepath.Join(s.root, "attested"))
 	s.Require().NoError(err)
@@ -510,7 +510,7 @@ func (s *RegistrySuite) TestAssembleIndexKeepsAPlatformsReferrersAndPushSendsThe
 func (s *RegistrySuite) TestOpenLayoutListsAnIndexsPlatformReferrers() {
 	t := s.T()
 	amd := assembleOne(t, s.root, amd64)
-	sbom, err := WriteSBOM(t.Context(), amd, filepath.Join(s.root, "sbom.spdx.json"))
+	sbom, err := WriteSBOM(t.Context(), amd, testSBOM, filepath.Join(s.root, "sbom.spdx.json"))
 	s.Require().NoError(err)
 	attested, err := AttachReferrers(t.Context(), amd, []Document{sbom}, filepath.Join(s.root, "attested"))
 	s.Require().NoError(err)
