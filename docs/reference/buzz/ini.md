@@ -10,7 +10,7 @@ tags: [ini, module, stdlib, magusfile]
 
 INI/properties config parsing and rendering (.npmrc, .gitconfig, .editorconfig).
 
-> **Naming convention:** import the module under its bare name (`import "ini"`), reach members with a backslash, and call methods in `camelCase`: `ini\someMethod`.
+> **Naming convention:** import the module under its full path (`import "encoding/ini"`), reach members with a backslash, and call methods in `camelCase`: `ini\someMethod`.
 
 ## Methods
 

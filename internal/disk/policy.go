@@ -37,7 +37,7 @@ type Item struct {
 }
 
 type observed struct {
-	Worktree
+	worktree
 	dirty, unique int
 	locked        *string
 	touched       time.Time
@@ -91,7 +91,7 @@ func liveLeases(list types.JobList) map[string][]string {
 
 // Assign each process to its deepest worktree, including worktrees nested
 // inside the main one. A sibling with the same prefix never counts.
-func processesByTree(lsof string, trees []Worktree) (map[string][]string, error) {
+func processesByTree(lsof string, trees []worktree) (map[string][]string, error) {
 	pids := make(map[string][]string)
 	var pid string
 	seen := false
@@ -123,7 +123,7 @@ func processesByTree(lsof string, trees []Worktree) (map[string][]string, error)
 
 func (p policy) classify(o observed) Item {
 	item := Item{
-		Kind: "worktree", Class: "removable", Name: DisplayPath(o.Path, p.main),
+		Kind: "worktree", Class: "removable", Name: displayPath(o.Path, p.main),
 		Path: o.Path, Branch: o.Branch, Tip: o.Tip, Identity: o.identity,
 		KiB: -1, Caches: []Cache{}, Keys: []string{},
 	}
@@ -141,8 +141,11 @@ func (p policy) classify(o observed) Item {
 	if !owns(o.Path, p.roots) {
 		keep("foreign", "outside the managed worktree directories; --include <root> names another")
 	}
+	if o.unborn() {
+		keep("unborn", "the checkout has no HEAD commit")
+	}
 	if o.dirty < 0 {
-		keep("gone", "its directory is gone, so nothing to reclaim; `git worktree prune` clears the record")
+		keep("gone", "checkout or Git metadata missing")
 	}
 	if o.locked != nil {
 		reason := "locked"
@@ -164,7 +167,7 @@ func (p policy) classify(o observed) Item {
 		keep("process", "working directory of pid "+strings.Join(pids, ", "))
 	}
 	idle := p.now.Sub(o.touched)
-	if o.dirty >= 0 {
+	if o.dirty >= 0 && !o.unborn() {
 		item.Touched = float64(o.touched.UnixMilli())
 		if idle < p.keepRecent {
 			keep("recent", fmt.Sprintf("touched %s ago, within --keep-recent", age(idle)))

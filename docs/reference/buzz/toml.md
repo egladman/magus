@@ -10,7 +10,7 @@ tags: [toml, module, stdlib, magusfile]
 
 TOML parse and stringify (TOML 1.0 via pelletier/go-toml/v2).
 
-> **Naming convention:** import the module under its bare name (`import "toml"`), reach members with a backslash, and call methods in `camelCase`: `toml\someMethod`.
+> **Naming convention:** import the module under its full path (`import "encoding/toml"`), reach members with a backslash, and call methods in `camelCase`: `toml\someMethod`.
 
 ## Methods
 

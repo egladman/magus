@@ -3110,7 +3110,7 @@ harness spells declare it through `magus/harness.reclaimDiskHook`.
 It catches a disk filling up before it wedges the machine, and needs no daemon. On most
 turns it costs one stat: the free-space store at `$XDG_STATE_HOME/magus/disk/space.jsonl`
 was written less than a minute ago. Past that it says what the store holds that nobody was
-told, and starts one `reclaimdisk\tick` detached. `magus job fork` and `magus run` start
+told, and starts one `disk\tick` detached. `magus job fork` and `magus run` start
 the same tick.
 
 The tick decides. Below `disk.min_free_mb` it trims each cache a spell gives a budget,
@@ -3129,13 +3129,8 @@ exits 0, and declares no `magus-guard-coverage` line: it judges no call.
 // chunks, without the daemon.
 //
 // Run it as `magus buzz -s magus-reclaim-disk.buzz`; see magus-command.buzz for why `-s`
-// is load-bearing. It imports diskwatch, which imports no magus module, and no spell, so
-// the workspace stays CLOSED: wire it to an event that fires every turn and a turn pays
-// one stat for it.
-//
-// A thin caller. A store written within the last minute ends the hook at that
-// stat. Past it, the hook says what the store holds that nobody was told, and
-// starts magus/reclaimdisk's tick detached. The tick decides and acts.
+// is load-bearing. The hook consumes a pending notice and starts a detached disk tick
+// only when due. The tick opens the workspace and decides what to reclaim.
 //
 // Contract: prints the lines the store holds, written from what a tick really
 // did; otherwise nothing. It always exits 0. `--say stderr` sends them to
@@ -3153,13 +3148,10 @@ exits 0, and declares no `magus-guard-coverage` line: it judges no call.
 
 import "io";
 import "std";
-import "os";
-import "fs";
 import "flags";
 import "proc";
-import "result";
 import "encoding/json";
-import "magus/diskwatch";
+import "magus/io" as disk;
 import "lib/hook" as hook;
 
 final AGENT_NAME_FLAG = "--agent-name";
@@ -3189,32 +3181,8 @@ fun readArgs(args: [str]) > Args {
     return Args{ agentName = parsed!.values[AGENT_NAME_FLAG] ?? "", say = say };
 }
 
-fun lastWrite(store: str) > double? {
-    final info = fs\stat(store) catch null;
-    if (info == null) { return null; }
-    return info!.mtime;
-}
-
-// tickSnippet is the detached child's program. The cwd goes by flag, so nothing
-// an event carries reaches the source.
 fun tickSnippet() > str {
-    return "import \"os\"; import \"magus/reclaimdisk\" as reclaim; _ = reclaim\\tick(\".\", deadline: os\\time() + reclaim\\CHUNK_MS);";
-}
-
-// pending says what the store holds that nobody was told, and marks it told.
-fun pending(store: str, now: double) > result\Result::<str?> {
-    final samples = diskwatch\read(store);
-    if (samples.error -> err) {
-        return result\Result::<str?>{ error = err };
-    }
-    final said = diskwatch\pendingLine(samples.value!, now: now);
-    if (said != null) {
-        final wrote = diskwatch\append(store, s: diskwatch\DiskSample{ at = now, path = "", action = "said" });
-        if (wrote.error -> err) {
-            return result\Result::<str?>{ error = err };
-        }
-    }
-    return result\ok::<str?>(said);
+    return "import \"magus/io\" as disk; fun main() > void !> any \{ final tick = disk\\tick(); if (tick.error -> e) \{ throw e.message; } }";
 }
 
 fun main(args: [str]) > void {
@@ -3229,12 +3197,6 @@ fun main(args: [str]) > void {
     var cwd = hook\field(json\parse(event) catch null, dotPath: "cwd");
     if (cwd == "") { cwd = "."; }
 
-    final store = diskwatch\storePath().value ?? "";
-    if (store == "") { return; }
-    final now = os\time();
-    // The cheap path every turn takes: one stat, and nothing else, inside the floor.
-    if (!diskwatch\due(lastWrite(store), now: now, everyMs: diskwatch\FLOOR_MS)) { return; }
-
     // An absent magus samples nothing: guessed thresholds are numbers
     // nobody set.
     final bin = hook\resolveBin(cwd: cwd);
@@ -3246,25 +3208,25 @@ fun main(args: [str]) > void {
         return;
     }
 
-    var said: str? = null;
-    final marked = pending(store, now: now);
+    final marked = disk\pending();
     if (marked.error -> failed) {
         warn("disk sample failed: {failed.message}");
         return;
     }
-    said = marked.value ?? null;
-    try {
-        _ = proc\exec(bin, args: ["buzz", "-C", cwd, "-e", tickSnippet()], opts: proc\ExecOptions{ detach = true });
-    } catch (e) {
-        warn("disk sample failed: {e}");
-        return;
-    }
-    if (said -> text) {
+    if (!marked.value!.due) { return; }
+    final text = marked.value!.line;
+    if (text != "") {
         if (a.say == "stderr") {
             io\stderr.write(text + "\n") catch void;
         } else {
             std\print(text);
         }
+    }
+    try {
+        _ = proc\exec(bin, args: ["buzz", "-C", cwd, "-e", tickSnippet()], opts: proc\ExecOptions{ detach = true });
+    } catch (e) {
+        warn("disk sample failed: {e}");
+        return;
     }
 }
 ```

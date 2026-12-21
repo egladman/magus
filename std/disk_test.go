@@ -20,7 +20,7 @@ import (
 func TestDiskRegisteredAtMagusPath(t *testing.T) {
 	m, ok := Get("disk")
 	require.True(t, ok)
-	assert.Equal(t, "magus/disk", m.ImportPath())
+	assert.Equal(t, "magus/io", m.ImportPath())
 }
 
 func TestDiskHistoryAndPending(t *testing.T) {

@@ -27,7 +27,7 @@ import (
 // Disk exposes the workspace's inventory and per-user sampling store.
 var Disk = Module{
 	Name: "disk",
-	Path: "magus/disk",
+	Path: "magus/io",
 	Doc:  "Observe free space and reclaim declared caches and finished worktrees.",
 	Methods: []Method{
 		{
@@ -227,11 +227,10 @@ func DiskStatus(ctx context.Context) (types.DiskUsage, error) {
 }
 
 func diskStore(ctx context.Context, write bool) (string, error) {
-	base, err := xdg.StateDir()
+	path, err := disk.StorePath()
 	if err != nil {
 		return "", err
 	}
-	path := filepath.Join(base, "magus", "disk", "space.jsonl")
 	if err := checkRead(ctx, path); err != nil {
 		return "", err
 	}
@@ -393,7 +392,7 @@ func newDiskReclaimer(ctx context.Context, base string) (*disk.Reclaimer, error)
 		return nil, err
 	}
 	if root != types.WorkspaceFromContext(ctx).Root() {
-		return nil, errors.New("Git checkout differs from the active workspace")
+		return nil, errors.New("the Git checkout differs from the active workspace")
 	}
 	cache, err := xdg.CacheDir()
 	if err != nil {

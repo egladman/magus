@@ -468,6 +468,14 @@ github.com/egladman/magus/std.DiffEqual func(_ context.Context, a string, b stri
 github.com/egladman/magus/std.DiffStat func(_ context.Context, a string, b string) (string, error)
 github.com/egladman/magus/std.DiffUnified func(_ context.Context, a string, b string, fromLabel string, toLabel string, contextLines int) (string, error)
 github.com/egladman/magus/std.Direct func() Runtime
+github.com/egladman/magus/std.Disk var Module
+github.com/egladman/magus/std.DiskApply func(ctx context.Context, plan github.com/egladman/magus/types.DiskPlan) (github.com/egladman/magus/types.DiskPlan, error)
+github.com/egladman/magus/std.DiskHistory func(ctx context.Context, limit int) ([]github.com/egladman/magus/types.DiskSample, error)
+github.com/egladman/magus/std.DiskPending func(ctx context.Context) (github.com/egladman/magus/types.DiskPending, error)
+github.com/egladman/magus/std.DiskPlan func(ctx context.Context, opts github.com/egladman/magus/types.DiskPlanOptions) (github.com/egladman/magus/types.DiskPlan, error)
+github.com/egladman/magus/std.DiskRender func(_ context.Context, plan github.com/egladman/magus/types.DiskPlan) ([]string, error)
+github.com/egladman/magus/std.DiskStatus func(ctx context.Context) (github.com/egladman/magus/types.DiskUsage, error)
+github.com/egladman/magus/std.DiskTick func(ctx context.Context, opts github.com/egladman/magus/types.DiskTickOptions) (github.com/egladman/magus/types.DiskTickReport, error)
 github.com/egladman/magus/std.EditJudge type struct
 github.com/egladman/magus/std.EditJudge.Covers field func(ctx context.Context, path string) bool
 github.com/egladman/magus/std.EditJudge.Grade field func(ctx context.Context, path string, before []byte, after []byte) error
@@ -1951,7 +1959,39 @@ github.com/egladman/magus/types.DirsOptions type struct
 github.com/egladman/magus/types.DirsOptions.Depth field int "json:\"depth,omitempty\" yaml:\"depth,omitempty\""
 github.com/egladman/magus/types.DirsOptions.Language field string "json:\"language,omitempty\" yaml:\"language,omitempty\""
 github.com/egladman/magus/types.DirsOptions.Layer field string "json:\"layer,omitempty\" yaml:\"layer,omitempty\""
+github.com/egladman/magus/types.DiskBranch type struct
+github.com/egladman/magus/types.DiskBranch.Class field string "json:\"class\""
+github.com/egladman/magus/types.DiskBranch.Identity field string "json:\"identity\""
+github.com/egladman/magus/types.DiskBranch.Name field string "json:\"name\""
+github.com/egladman/magus/types.DiskBranch.Path field string "json:\"path\""
+github.com/egladman/magus/types.DiskBranch.Reasons field []string "json:\"reasons,omitempty\""
+github.com/egladman/magus/types.DiskBranch.Result field string "json:\"result\""
+github.com/egladman/magus/types.DiskBranch.Tip field string "json:\"tip\""
+github.com/egladman/magus/types.DiskCache type struct
+github.com/egladman/magus/types.DiskCache.KiB field int64 "json:\"kib\" buzz:\"kib\""
+github.com/egladman/magus/types.DiskCache.Kind field string "json:\"kind\""
+github.com/egladman/magus/types.DiskCache.Path field string "json:\"path\""
 github.com/egladman/magus/types.DiskFull const DiagnosticCode = "MGS3052"
+github.com/egladman/magus/types.DiskPending type struct
+github.com/egladman/magus/types.DiskPending.Due field bool
+github.com/egladman/magus/types.DiskPending.Line field string
+github.com/egladman/magus/types.DiskPlan type struct
+github.com/egladman/magus/types.DiskPlan.Applied field bool "json:\"applied\""
+github.com/egladman/magus/types.DiskPlan.Base field string "json:\"base\""
+github.com/egladman/magus/types.DiskPlan.Branches field []DiskBranch "json:\"branches,omitempty\""
+github.com/egladman/magus/types.DiskPlan.Options field DiskPlanOptions "json:\"options\""
+github.com/egladman/magus/types.DiskPlan.Root field string "json:\"root\""
+github.com/egladman/magus/types.DiskPlan.Seal field string "json:\"seal\""
+github.com/egladman/magus/types.DiskPlan.Totals field DiskTotals "json:\"totals\""
+github.com/egladman/magus/types.DiskPlan.Trimmed field string "json:\"trimmed\""
+github.com/egladman/magus/types.DiskPlan.Worktrees field []DiskWorktree "json:\"worktrees,omitempty\""
+github.com/egladman/magus/types.DiskPlanOptions type struct
+github.com/egladman/magus/types.DiskPlanOptions.Base field string "json:\"base\""
+github.com/egladman/magus/types.DiskPlanOptions.Caches field bool "json:\"caches\""
+github.com/egladman/magus/types.DiskPlanOptions.Include field []string "json:\"include,omitempty\""
+github.com/egladman/magus/types.DiskPlanOptions.KeepRecentMs field float64 "json:\"keep_recent_ms\""
+github.com/egladman/magus/types.DiskPlanOptions.KeepWithinMs field float64 "json:\"keep_within_ms\""
+github.com/egladman/magus/types.DiskPlanOptions.Measure field bool "json:\"measure\""
 github.com/egladman/magus/types.DiskReclaim type struct
 github.com/egladman/magus/types.DiskReclaim.Caches field []SpellCache "json:\"caches\""
 github.com/egladman/magus/types.DiskReclaim.ListCommand field string "json:\"list_command\" buzz:\"listCommand\""
@@ -1962,10 +2002,34 @@ github.com/egladman/magus/types.DiskSample.Detail field string "json:\"detail\""
 github.com/egladman/magus/types.DiskSample.FreeBytes field int64 "json:\"free_bytes\""
 github.com/egladman/magus/types.DiskSample.Path field string "json:\"path\""
 github.com/egladman/magus/types.DiskSample.TotalBytes field int64 "json:\"total_bytes\""
+github.com/egladman/magus/types.DiskTickOptions type struct
+github.com/egladman/magus/types.DiskTickOptions.Force field bool
+github.com/egladman/magus/types.DiskTickReport type struct
+github.com/egladman/magus/types.DiskTickReport.Line field string
+github.com/egladman/magus/types.DiskTickReport.Ran field bool
+github.com/egladman/magus/types.DiskTotals type struct
+github.com/egladman/magus/types.DiskTotals.Branches field int "json:\"branches\""
+github.com/egladman/magus/types.DiskTotals.Kept field int "json:\"kept\""
+github.com/egladman/magus/types.DiskTotals.KeptBy field map[string]int "json:\"kept_by,omitempty\""
+github.com/egladman/magus/types.DiskTotals.RemovableKiB field int64 "json:\"removable_kib\" buzz:\"removableKib\""
+github.com/egladman/magus/types.DiskTotals.RemovableWorktrees field int "json:\"removable_worktrees\""
+github.com/egladman/magus/types.DiskTotals.Worktrees field int "json:\"worktrees\""
 github.com/egladman/magus/types.DiskUsage type struct
 github.com/egladman/magus/types.DiskUsage.FreeBytes field int64
 github.com/egladman/magus/types.DiskUsage.Path field string
 github.com/egladman/magus/types.DiskUsage.TotalBytes field int64
+github.com/egladman/magus/types.DiskWorktree type struct
+github.com/egladman/magus/types.DiskWorktree.Branch field string "json:\"branch\""
+github.com/egladman/magus/types.DiskWorktree.Caches field []DiskCache "json:\"caches,omitempty\""
+github.com/egladman/magus/types.DiskWorktree.Class field string "json:\"class\""
+github.com/egladman/magus/types.DiskWorktree.Identity field string "json:\"identity\""
+github.com/egladman/magus/types.DiskWorktree.Keys field []string "json:\"keys,omitempty\""
+github.com/egladman/magus/types.DiskWorktree.KiB field int64 "json:\"kib\" buzz:\"kib\""
+github.com/egladman/magus/types.DiskWorktree.Name field string "json:\"name\""
+github.com/egladman/magus/types.DiskWorktree.Path field string "json:\"path\""
+github.com/egladman/magus/types.DiskWorktree.Reasons field []string "json:\"reasons,omitempty\""
+github.com/egladman/magus/types.DiskWorktree.Result field string "json:\"result\""
+github.com/egladman/magus/types.DiskWorktree.Tip field string "json:\"tip\""
 github.com/egladman/magus/types.DoctorReport type struct
 github.com/egladman/magus/types.DoctorReport.Checks field []github.com/egladman/magus/types/check.Check "json:\"checks\" yaml:\"checks\""
 github.com/egladman/magus/types.DoctorReport.Summary field DoctorSummary "json:\"summary\" yaml:\"summary\""
@@ -3947,7 +4011,8 @@ github.com/egladman/magus/types.ReasonCoverageUnknown const KnowledgeUnknownReas
 github.com/egladman/magus/types.ReasonIndexStale const KnowledgeUnknownReason = "index-stale"
 github.com/egladman/magus/types.ReasonSymbolIndexMissing const KnowledgeUnknownReason = "symbol-index-missing"
 github.com/egladman/magus/types.ReasonSymbolsNotLoaded const KnowledgeUnknownReason = "symbols-not-loaded"
-github.com/egladman/magus/types.ReclaimDiskCommand const untyped string = "magus buzz -e 'import \"magus/reclaimdisk\" as r; r\\reclaimNow();'"
+github.com/egladman/magus/types.ReclaimDiskCommand const untyped string = "magus buzz -e 'import \"std\"; import \"magus/io\" as disk; fun main() > void !> any { final tick = disk\\tick(disk\\DiskTickOptions{ force = true }); if (tick.error -> e) { throw e.message; } std\\print(if (tick.value!.line == \"\") \"magus: disk reclaim had nothing to do.\" else tick.value!.line); }'"
+github.com/egladman/magus/types.ReclaimDiskSnippet const untyped string = "import \"std\"; import \"magus/io\" as disk; fun main() > void !> any { final tick = disk\\tick(disk\\DiskTickOptions{ force = true }); if (tick.error -> e) { throw e.message; } std\\print(if (tick.value!.line == \"\") \"magus: disk reclaim had nothing to do.\" else tick.value!.line); }"
 github.com/egladman/magus/types.RecordCPUMs func(ctx context.Context, ms int64)
 github.com/egladman/magus/types.RecordCurve func(ctx context.Context, start time.Time) (record func(MemorySample), end func())
 github.com/egladman/magus/types.RecordPeakRSS func(ctx context.Context, bytes int64)

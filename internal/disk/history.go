@@ -29,13 +29,13 @@ func StorePath() (string, error) {
 func Read(path string) ([]types.DiskSample, error) {
 	store, err := lines.Read(path)
 	if err != nil {
-		return nil, fmt.Errorf("diskwatch: read the store %s: %w", path, err)
+		return nil, fmt.Errorf("read the store %s: %w", path, err)
 	}
 	samples := make([]types.DiskSample, 0, len(store.Lines))
 	for _, row := range store.Lines {
 		s, err := decode(row.Text)
 		if err != nil {
-			return nil, fmt.Errorf("diskwatch: %s line %d: %w", path, row.N, err)
+			return nil, fmt.Errorf("%s line %d: %w", path, row.N, err)
 		}
 		samples = append(samples, s)
 	}
@@ -77,7 +77,7 @@ func appendSamples(path string, samples ...types.DiskSample) error {
 	for i, s := range samples {
 		encoded[i], err = json.Marshal(s)
 		if err != nil {
-			return fmt.Errorf("diskwatch: encode a sample: %w", err)
+			return fmt.Errorf("encode a sample: %w", err)
 		}
 	}
 	if len(store.Lines)+len(encoded) <= 2*keepLines {

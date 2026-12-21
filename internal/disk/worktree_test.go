@@ -1,6 +1,7 @@
 package disk
 
 import (
+	"context"
 	"os"
 	"strings"
 	"testing"
@@ -19,11 +20,20 @@ func TestWorktree(t *testing.T) { suite.Run(t, new(WorktreeSuite)) }
 
 func (s *WorktreeSuite) TestPorcelain() {
 	text := "worktree /repo\nHEAD 1\nbranch refs/heads/main\n\nworktree /repo/topic\nHEAD 2\ndetached"
-	want := []Worktree{{Path: "/repo", Branch: "main", Tip: "1"}, {Path: "/repo/topic", Branch: "(detached)", Tip: "2"}}
-	s.Equal(want, ParseWorktrees(text))
-	s.Equal(want, ParseWorktrees(strings.ReplaceAll(text, "\n", "\x00")+"\x00\x00"))
-	s.Equal("topic", DisplayPath("/repo/topic", "/repo"))
-	s.Equal("/repository", DisplayPath("/repository", "/repo"))
+	want := []worktree{{Path: "/repo", Branch: "main", Tip: "1"}, {Path: "/repo/topic", Branch: "(detached)", Tip: "2"}}
+	s.Equal(want, parseWorktrees(text))
+	s.Equal(want, parseWorktrees(strings.ReplaceAll(text, "\n", "\x00")+"\x00\x00"))
+	s.Equal("topic", displayPath("/repo/topic", "/repo"))
+	s.Equal("/repository", displayPath("/repository", "/repo"))
+
+	root := s.T().TempDir()
+	r := Reclaimer{Stat: func(_ context.Context, path string) (os.FileInfo, error) { return os.Lstat(path) }}
+	o, err := r.observe(s.T().Context(), worktree{Path: root}, "main")
+	s.Require().NoError(err)
+	s.Contains((policy{}).classify(o).Keys, "gone")
+	o, err = r.observe(s.T().Context(), worktree{Path: root, Tip: strings.Repeat("0", 40)}, "main")
+	s.Require().NoError(err)
+	s.Contains((policy{}).classify(o).Keys, "unborn")
 }
 
 func (s *WorktreeSuite) TestOwnership() {
@@ -71,9 +81,9 @@ func (s *WorktreeSuite) TestFixture() {
 	for _, j := range f.Jobs {
 		list.Jobs = append(list.Jobs, types.Job{Job: job.Job{ID: j.ID, State: j.State, CheckoutRoot: j.CheckoutRoot}})
 	}
-	var trees []Worktree
+	var trees []worktree
 	for _, w := range f.Worktrees {
-		trees = append(trees, Worktree{Path: w.Path, Branch: w.Branch})
+		trees = append(trees, worktree{Path: w.Path, Branch: w.Branch})
 	}
 	pids, err := processesByTree(strings.Join(f.Lsof, "\n"), trees)
 	s.Require().NoError(err)
@@ -82,7 +92,7 @@ func (s *WorktreeSuite) TestFixture() {
 	got := make(map[string]Item)
 	var items []Item
 	for i, w := range f.Worktrees {
-		o := observed{Worktree: trees[i], dirty: w.Dirty, unique: w.Unique, touched: p.now.Add(-time.Duration(w.IdleMinutes) * time.Minute)}
+		o := observed{worktree: trees[i], dirty: w.Dirty, unique: w.Unique, touched: p.now.Add(-time.Duration(w.IdleMinutes) * time.Minute)}
 		if w.Locked != "" || w.LockedWithoutReason {
 			o.locked = &w.Locked
 		}

@@ -268,10 +268,17 @@ func renderModule(m std.Module) string {
 	// wrong otherwise: methods are camelCase even though they are declared
 	// snake_case on the Go side, and namespace access is a backslash, the
 	// form upstream Buzz specifies.
-	fmt.Fprintf(&b, "> **Naming convention:** import the module under its bare name "+
-		"(`import \"%s\"`), reach members with a backslash, and call methods in "+
+	name, alias := "its bare name", ""
+	if m.ImportPath() != m.Name {
+		name = "its full path"
+		if !strings.HasSuffix(m.ImportPath(), "/"+m.Name) {
+			alias = " as " + m.Name
+		}
+	}
+	fmt.Fprintf(&b, "> **Naming convention:** import the module under %s "+
+		"(`import \"%s\"%s`), reach members with a backslash, and call methods in "+
 		"`camelCase`: `%s\\someMethod`.\n\n",
-		m.Name, m.Name)
+		name, m.ImportPath(), alias, m.Name)
 
 	// Runnability note. WASM-compatible modules (dry.WASMCompatibleMagusModules) get
 	// Run-clickable examples; the IO leaves cannot, so where such a module carries

@@ -10,7 +10,7 @@ tags: [recorder, module, stdlib, magusfile]
 
 Bindings for the Go package github.com/egladman/magus/libs/termkit/recorder, generated from its exported API. A value with state is an int handle. Record methods belong to typed objects. Writers are standard error and readers standard input.
 
-> **Naming convention:** import the module under its bare name (`import "recorder"`), reach members with a backslash, and call methods in `camelCase`: `recorder\someMethod`.
+> **Naming convention:** import the module under its full path (`import "termkit/recorder"`), reach members with a backslash, and call methods in `camelCase`: `recorder\someMethod`.
 
 ## Methods
 

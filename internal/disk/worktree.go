@@ -14,21 +14,25 @@ import (
 	"github.com/egladman/magus/internal/file"
 )
 
-// Worktree is one stanza of git worktree list.
-type Worktree struct {
+// worktree is one stanza of git worktree list.
+type worktree struct {
 	Path   string
 	Branch string
 	Tip    string
 }
 
-// ParseWorktrees reads ordinary porcelain or its unquoted -z form.
-func ParseWorktrees(porcelain string) []Worktree {
+func (tree worktree) unborn() bool {
+	return tree.Tip != "" && strings.Trim(tree.Tip, "0") == ""
+}
+
+// parseWorktrees reads ordinary porcelain or its unquoted -z form.
+func parseWorktrees(porcelain string) []worktree {
 	separator := "\n"
 	if strings.ContainsRune(porcelain, 0) {
 		separator = "\x00"
 	}
-	var trees []Worktree
-	var tree Worktree
+	var trees []worktree
+	var tree worktree
 	for line := range strings.SplitSeq(porcelain+separator, separator) {
 		switch {
 		case strings.HasPrefix(line, "worktree "):
@@ -41,7 +45,7 @@ func ParseWorktrees(porcelain string) []Worktree {
 			tree.Branch = "(detached)"
 		case line == "" && tree.Path != "":
 			trees = append(trees, tree)
-			tree = Worktree{}
+			tree = worktree{}
 		}
 	}
 	if tree.Path != "" {
@@ -50,42 +54,27 @@ func ParseWorktrees(porcelain string) []Worktree {
 	return trees
 }
 
-// DisplayPath shortens paths inside the main checkout.
-func DisplayPath(path, main string) string {
+// displayPath shortens paths inside the main checkout.
+func displayPath(path, main string) string {
 	if path == main {
 		return "."
 	}
 	return strings.TrimPrefix(path, strings.TrimSuffix(main, "/")+"/")
 }
 
-// Status counts changed files and commits absent from all remotes.
+// checkoutStatus counts changed files and commits absent from all remotes.
 // Dirty is -1 for a missing checkout.
-type Status struct {
+type checkoutStatus struct {
 	Dirty    int
 	Unpushed int
 }
 
-// Status reads a checkout without refreshing its index.
-func (r *Reclaimer) Status(ctx context.Context, path string) (Status, error) {
-	info, err := r.Stat(ctx, path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return Status{Dirty: -1}, nil
-	}
-	if err != nil {
-		return Status{}, err
-	}
-	if !info.IsDir() {
-		return Status{}, fmt.Errorf("%q is not a worktree directory", path)
-	}
-	return r.status(ctx, path, "")
-}
-
-func (r *Reclaimer) status(ctx context.Context, path, base string) (Status, error) {
+func (r *Reclaimer) status(ctx context.Context, path, base string) (checkoutStatus, error) {
 	text, err := r.git(ctx, path, "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal")
 	if err != nil {
-		return Status{}, err
+		return checkoutStatus{}, err
 	}
-	var st Status
+	var st checkoutStatus
 	for line := range strings.SplitSeq(text, "\n") {
 		if strings.TrimSpace(line) != "" {
 			st.Dirty++
@@ -97,11 +86,11 @@ func (r *Reclaimer) status(ctx context.Context, path, base string) (Status, erro
 	}
 	count, err := r.git(ctx, path, args...)
 	if err != nil {
-		return Status{}, err
+		return checkoutStatus{}, err
 	}
 	st.Unpushed, err = strconv.Atoi(strings.TrimSpace(count))
 	if err != nil || st.Unpushed < 0 {
-		return Status{}, fmt.Errorf("invalid git rev-list count %q for %q", count, path)
+		return checkoutStatus{}, fmt.Errorf("invalid git rev-list count %q for %q", count, path)
 	}
 	return st, nil
 }
@@ -129,8 +118,11 @@ func (r *Reclaimer) gitDir(ctx context.Context, path string) (string, error) {
 	return dir, nil
 }
 
-func (r *Reclaimer) observe(ctx context.Context, tree Worktree, base string) (observed, error) {
-	o := observed{Worktree: tree}
+func (r *Reclaimer) observe(ctx context.Context, tree worktree, base string) (observed, error) {
+	o := observed{worktree: tree}
+	if tree.unborn() {
+		return o, nil
+	}
 	info, err := r.Stat(ctx, tree.Path)
 	if errors.Is(err, fs.ErrNotExist) {
 		o.dirty = -1
@@ -143,6 +135,10 @@ func (r *Reclaimer) observe(ctx context.Context, tree Worktree, base string) (ob
 		return o, fmt.Errorf("%q is not a worktree directory", tree.Path)
 	}
 	dir, err := r.gitDir(ctx, tree.Path)
+	if errors.Is(err, fs.ErrNotExist) {
+		o.dirty = -1
+		return o, nil
+	}
 	if err != nil {
 		return o, err
 	}

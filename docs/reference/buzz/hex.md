@@ -10,7 +10,7 @@ tags: [hex, module, stdlib, magusfile]
 
 Hex text codec.
 
-> **Naming convention:** import the module under its bare name (`import "hex"`), reach members with a backslash, and call methods in `camelCase`: `hex\someMethod`.
+> **Naming convention:** import the module under its full path (`import "encoding/hex"`), reach members with a backslash, and call methods in `camelCase`: `hex\someMethod`.
 
 ## Methods
 

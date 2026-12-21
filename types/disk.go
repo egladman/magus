@@ -1,8 +1,10 @@
 package types
 
-// ReclaimDiskCommand is the shipped command a person or an agent runs to trim
-// declared caches and remove finished worktrees, printing what really happened.
-const ReclaimDiskCommand = `magus buzz -e 'import "std"; import "magus/disk"; final tick = disk\tick(disk\DiskTickOptions{ force = true }); if (tick.error -> e) { std\print("magus: the reclaim stopped: {e.message}"); } else { std\print(if (tick.value!.line == "") "magus: disk reclaim had nothing to do." else tick.value!.line); }'`
+// ReclaimDiskSnippet runs one foreground reclaim and reports its outcome.
+const ReclaimDiskSnippet = `import "std"; import "magus/io" as disk; fun main() > void !> any { final tick = disk\tick(disk\DiskTickOptions{ force = true }); if (tick.error -> e) { throw e.message; } std\print(if (tick.value!.line == "") "magus: disk reclaim had nothing to do." else tick.value!.line); }`
+
+// ReclaimDiskCommand is the command printed in disk pressure diagnostics.
+const ReclaimDiskCommand = "magus buzz -e '" + ReclaimDiskSnippet + "'"
 
 // DiskUsage mirrors fs\diskUsage's record: the filesystem holding Path. FreeBytes is
 // what an unprivileged process may still write, which on most filesystems is less than

@@ -5,73 +5,29 @@ namespace reclaimdiskspace;
 //
 // Plans what this repository's worktrees, agent branches and spell caches can
 // give back, largest first, and takes it only with --apply. The rules are
-// magus/reclaimdisk's. USAGE names the flags.
+// magus/io's. USAGE names the flags.
 //
 // --caches trims each cache to the budget its spell declares. --keep-within is
 // the fence, a duration of whole hours, 24h by default; when it alone holds a cache
 // past its budget, the trim tightens it to 1h and says so.
 
+import "assert";
+import "encoding/json";
 import "flags";
-import "fs";
-import "os";
+import "hack/lib/prompt";
+import "magus/io" as disk;
 import "result";
 import "std";
 import "strings";
 import "term";
 import "time";
 import "vcs";
-import "serialize";
-import "magus/reclaimdisk" as reclaim;
-import "hack/lib/prompt";
-import "hack/lib/prompt";
-
-import "assert";
-
-fun trimCaches(fence: double) > result\Result::<str> {
-    final said = mut [<str>];
-    final trims = reclaim\trimDeclared(fence, deadline: 0.0);
-    if (trims.error -> err) {
-        return result\Result::<str>{ error = err };
-    }
-    foreach (t in trims.value!) {
-        said.append(reclaim\trimLine(t, fence: fence) ?? "{t.name} holds {reclaim\size(std\toInt(t.afterBytes / 1024))}, within its {t.trimMb} MiB budget");
-    }
-    return result\ok::<str>(said.join("; "));
-}
 
 final SUMMARY = "free disk by removing finished worktrees and trimming spell caches to their budgets";
 final SERVES = ["rule:worktree-remove -- --caches", "rule:cache-clear -- --caches --apply", "event:disk-low"];
 
 final USAGE = "usage: magus buzz hack/dev/reclaim-disk-space.buzz -- [--keep-recent <duration>] [--base <rev>] [--include <root>[,<root>]] [--caches] [--keep-within <duration>] [-o json] [--apply]";
 final HELP = "the prompt hook, `magus job fork` and `magus run` start one bounded reclaim on their own; run this to see what it left for you\ncost: a git status and rev-list per worktree, one lsof and a du per removable worktree; --apply removes worktrees and merged agent branches, --caches also trims each cache to the budget its spell declares\n{USAGE}";
-
-fun encode(s: reclaim\Survey, items: [reclaim\Item], applied: bool, keepRecent: str, trimmed: str) > result\Result::<str> {
-    final rows = items.map(fun (i: int, it: reclaim\Item) > {str: any} => {
-        "kind": it.kind, "name": it.name, "class": it.class, "reasons": it.reasons, "keys": it.keys, "kib": it.kib,
-        "caches": it.caches.map(fun (j: int, c: reclaim\Cache) > {str: any} => {"path": c.path, "kind": c.kind, "kib": c.kib}),
-        "path": it.path, "branch": it.branch, "tip": it.tip, "result": it.result,
-    });
-    final t = reclaim\totals(items);
-    final by = mut {<str: any>};
-    foreach (k, v in t.keptBy) { by[k] = v; }
-    try {
-        return result\ok::<str>(serialize\jsonEncode(serialize\Boxed.init({"root": s.root, "base": s.base, "keep_recent": keepRecent, "applied": applied, "caches": trimmed,
-            "items": rows, "totals": {"worktrees": t.worktrees, "removable_worktrees": t.removableWorktrees, "removable_kib": t.removableKiB,
-                "branches": t.branches, "kept": t.kept, "kept_by": by}})));
-    } catch (err: any) {
-        return result\caught::<str>(err, doing: "reclaim-disk-space: encode the plan");
-    }
-}
-
-fun cachesNote(caches: bool, applied: bool, fence: double, keepWithin: str) > result\Result::<str> {
-    if (caches and applied) {
-        return trimCaches(fence);
-    }
-    if (caches) {
-        return result\ok::<str>("--apply trims each cache to the budget its spell declares, keeping files inside {keepWithin}, or inside 1h when {keepWithin} alone passes the budget");
-    }
-    return result\ok::<str>("");
-}
 
 // asks reports whether the plan ends in a question: only a person at a terminal, reading
 // the text plan, with something to remove and --apply left off. -o json is a machine's.
@@ -105,168 +61,43 @@ export fun main(args: [str]) > void !> any {
     final caches = parsed.values["--caches"] != null;
     final keepWithin = parsed.values["--keep-within"] ?? "24h";
     final fence = time\parseDuration(keepWithin) catch -1.0;
-    if (fence < reclaim\MIN_FENCE_MS or std\toInt(fence) % std\toInt(reclaim\MIN_FENCE_MS) != 0) {
+    if (fence < 3600000.0 or std\toInt(fence) % 3600000 != 0) {
         throw "reclaim-disk-space: --keep-within takes a duration of whole hours such as 24h, at least 1h\n{USAGE}";
     }
 
     final givenBase = parsed.values["--base"];
     final based = if (givenBase == null) vcs\base() else result\ok::<str>(givenBase!);
     if (based.error -> failed) { throw failed.message; }
-    final surveyed = reclaim\survey(based.value!, now: os\time(), keepRecent: keepMs, measure: true, include: include, deadline: 0.0);
-    if (surveyed.error != null) {
-        throw surveyed.error!.message;
-    }
-    final s = surveyed.value!;
-    final planned = reclaim\rank(s.items);
-    final t = reclaim\totals(planned);
+    final preview = disk\plan(disk\DiskPlanOptions{
+        base = based.value!, keepRecentMs = keepMs, include = include,
+        measure = true, caches = caches, keepWithinMs = fence,
+    });
+    if (preview.error -> failed) { throw failed.message; }
+    var plan = preview.value!;
+    final t = plan.totals;
     var go = applied;
-    // A person at a terminal who left --apply off sees the plan, then is asked once; a run
-    // with no terminal, or -o json, stays the dry run the missing flag means.
-    var shown = false;
     if (asks(format, applied: applied, removable: t.removableWorktrees + t.branches, interactive: term\isInteractive())) {
-        final dry = cachesNote(caches, applied: false, fence: fence, keepWithin: keepWithin);
-        if (dry.error != null) {
-            throw dry.error!.message;
-        }
-        std\print(reclaim\headline(planned, applied: false, trimmed: dry.value!));
-        foreach (line in reclaim\render(planned)) { std\print(line); }
-        shown = true;
+        foreach (line in disk\render(plan)) { std\print(line); }
+        final action = if (caches) " and trim the declared caches" else "";
         final asked = prompt\confirmed(false, flag: "--apply",
-            question: "remove {strings\pluralCount(t.removableWorktrees, one: "worktree", many: "worktrees")} ({reclaim\size(t.removableKiB)}) and {strings\pluralCount(t.branches, one: "agent branch", many: "agent branches")}?");
-        if (asked.error != null) {
-            throw "reclaim-disk-space: {asked.error!.message}";
+            question: "remove {strings\pluralCount(t.removableWorktrees, one: "worktree", many: "worktrees")} and {strings\pluralCount(t.branches, one: "agent branch", many: "agent branches")}{action}?");
+        if (asked.error -> failed) { throw failed.message; }
+        if (!asked.value!) {
+            std\print("declined: nothing removed");
+            return;
         }
-        go = asked.value!;
+        go = true;
     }
-    if (shown and !go) {
-        std\print("declined: nothing removed");
-        return;
+    if (go) {
+        final taken = disk\apply(plan);
+        if (taken.error -> failed) { throw failed.message; }
+        plan = taken.value!;
     }
-    final items = if (go) reclaim\apply(planned, root: s.root, deadline: 0.0) else planned;
-    final cached = cachesNote(caches, applied: go, fence: fence, keepWithin: keepWithin);
-    if (cached.error != null) {
-        throw cached.error!.message;
-    }
-    final trimmed = cached.value!;
-    // -o json prints the plan document alone, so a reader can parse the whole of stdout.
     if (format == "json") {
-        final encoded = encode(s, items: items, applied: go, keepRecent: keepRecent, trimmed: trimmed);
-        if (encoded.error != null) {
-            throw encoded.error!.message;
-        }
-        std\print(encoded.value!);
+        std\print(json\stringify(plan));
         return;
     }
-    std\print(reclaim\headline(items, applied: go, trimmed: trimmed));
-    foreach (line in reclaim\render(items)) { std\print(line); }
-}
-
-export object Fixture {
-    main: str,
-    own: str,
-    now: double,
-    keepRecent: double,
-    observed: [reclaim\Observed],
-    want: {str: str},
-    leases: [reclaim\Lease],
-    cwds: [reclaim\Cwd],
-}
-
-fun fixture() > result\Result::<Fixture> {
-    try {
-        final doc = serialize\jsonDecode(fs\readFile("hack/testdata/reclaim-disk-space.json"));
-        final observed = mut [<reclaim\Observed>];
-        final want = mut {<str: str>};
-        foreach (w in doc.q("worktrees").listValue()) {
-            var locked: str? = null;
-            if (w.q("locked").stringValue() != "" or w.q("locked_without_reason").booleanValue()) { locked = w.q("locked").stringValue(); }
-            final path = w.q("path").stringValue();
-            observed.append(reclaim\Observed{ path = path, branch = w.q("branch").stringValue(), dirty = w.q("dirty").integerValue(),
-                unique = w.q("unique").integerValue(), locked = locked,
-                touched = std\toDouble(doc.q("now").integerValue() - w.q("idle_minutes").integerValue() * 60000) });
-            want[path] = w.q("want").stringValue();
-        }
-        final leases = mut [<reclaim\Lease>];
-        foreach (j in doc.q("jobs").listValue()) {
-            leases.append(reclaim\Lease{ id = j.q("id").stringValue(), state = j.q("state").stringValue(), checkoutRoot = j.q("checkout_root").stringValue() });
-        }
-        final lsof = mut [<str>];
-        foreach (l in doc.q("lsof").listValue()) { lsof.append(l.stringValue()); }
-        return result\ok::<Fixture>(Fixture{ main = doc.q("main").stringValue(), own = doc.q("own").stringValue(), now = std\toDouble(doc.q("now").integerValue()),
-            keepRecent = time\parseDuration(doc.q("keep_recent").stringValue()), observed = observed, want = want, leases = leases,
-            cwds = reclaim\parseCwds(lsof.join("\n")) });
-    } catch (err: any) {
-        return result\caught::<Fixture>(err, doing: "reclaim-disk-space: read the fixture");
-    }
-}
-
-fun classified() > result\Result::<{str: reclaim\Item}> {
-    final read = fixture();
-    if (read.error != null) {
-        return result\Result::<{str: reclaim\Item}>{ error = read.error };
-    }
-    final f = read.value!;
-    final byPath = mut {<str: reclaim\Item>};
-    try {
-        final leases = reclaim\liveLeases(f.leases);
-        final pids = reclaim\pidsByWorktree(f.cwds, paths: f.observed.map(fun (i: int, o: reclaim\Observed) > str => o.path));
-        foreach (o in f.observed) {
-            byPath[o.path] = reclaim\classify(o, main: f.main, own: f.own, owned: true, leases: leases, pids: pids, now: f.now, keepRecent: f.keepRecent, shown: o.path);
-        }
-    } catch (err: any) {
-        return result\caught::<{str: reclaim\Item}>(err, doing: "reclaim-disk-space: classify the fixture");
-    }
-    return result\ok::<{str: reclaim\Item}>(byPath);
-}
-
-test "each fixture worktree gets the class its row expects" {
-    final f = fixture().value!;
-    final got = classified().value!;
-    foreach (path, want in f.want) {
-        assert\equal(got[path]!.class, want: want, message: "{path}: {got[path]!.reasons.join("; ")}");
-    }
-}
-
-test "a kept worktree names every reason that holds, not just the first" {
-    final got = classified().value!;
-    assert\equal(got["/work/repo/.claude/worktrees/dirty"]!.reasons, want: ["3 uncommitted files"], message: "dirty");
-    assert\equal(got["/work/repo/.claude/worktrees/unique"]!.reasons, want: ["2 commits on no remote and not in the base"], message: "unique");
-    assert\equal(got["/work/repo/.claude/worktrees/leased"]!.reasons, want: ["live job reclaim-disk-space (running)"], message: "lease");
-    assert\equal(got["/work/repo/.claude/worktrees/own"]!.reasons, want: ["the caller's own checkout", "touched 5m ago, within --keep-recent"], message: "own");
-    assert\equal(got["/work/repo/.claude/worktrees/busy"]!.reasons, want: ["working directory of pid 4242"], message: "a process below the root");
-    assert\equal(got["/work/repo/.claude/worktrees/many"]!.keys, want: ["locked", "dirty", "unique", "lease", "recent"], message: "several");
-    assert\equal(got["/work/repo/.claude/worktrees/gone"]!.keys, want: ["gone"], message: "gone is not also recent");
-    assert\equal(got["/work/repo"]!.keys, want: ["main"], message: "main");
-}
-
-test "a finished job does not hold its checkout, and a path that merely shares a prefix is not inside" {
-    final got = classified().value!;
-    assert\equal(got["/work/repo/.claude/worktrees/merged"]!.class, want: "removable", message: "merged");
-    assert\equal(got["/work/repo/.claude/worktrees/finished-job"]!.class, want: "removable", message: "a pass job releases its checkout");
-    assert\equal(got["/work/repo/.claude/worktrees/bus"]!.class, want: "removable", message: "pid 4242 works in busy, not bus");
-}
-
-test "a chunk of the fixture never takes a dirty, unpushed, leased or busy worktree" {
-    final items = classified().value!.values();
-    final picked = reclaim\pickChunk(items, n: items.len()).map(fun (i: int, it: reclaim\Item) > str => it.path);
-    foreach (kept in ["/work/repo/.claude/worktrees/dirty", "/work/repo/.claude/worktrees/unique", "/work/repo/.claude/worktrees/many",
-                      "/work/repo/.claude/worktrees/leased", "/work/repo/.claude/worktrees/busy"]) {
-        assert\equal(picked.indexOf(kept), want: null, message: kept);
-    }
-    assert\equal(picked.len(), want: 3, message: "bus, merged and finished-job");
-}
-
-test "the plan ranks the largest reclaim first, unmeasured rows last, removable before kept" {
-    final ranked = reclaim\rank([
-        reclaim\Item{ kind = "worktree", name = "small", class = "removable", reasons = [<str>], kib = 10 },
-        reclaim\Item{ kind = "worktree", name = "kept", class = "keep", reasons = [<str>] },
-        reclaim\Item{ kind = "branch", name = "b", class = "removable", reasons = [<str>], kib = 0 },
-        reclaim\Item{ kind = "worktree", name = "big", class = "removable", reasons = [<str>], kib = 900000 },
-    ]);
-    assert\equal(ranked.map(fun (i: int, it: reclaim\Item) > str => it.name), want: ["big", "small", "b", "kept"], message: "order");
-    assert\equal(reclaim\size(900000), want: "878 MiB", message: "MiB");
-    assert\equal(reclaim\size(5452596), want: "5.2 GiB", message: "GiB");
-    assert\equal(reclaim\age(3.0 * 86400000.0), want: "3d", message: "days");
+    foreach (line in disk\render(plan)) { std\print(line); }
 }
 
 test "only a terminal reading a text plan with something removable and no --apply is asked" {

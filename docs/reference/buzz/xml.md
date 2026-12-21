@@ -10,7 +10,7 @@ tags: [xml, module, stdlib, magusfile]
 
 Build, serialize, and parse XML/SVG.
 
-> **Naming convention:** import the module under its bare name (`import "xml"`), reach members with a backslash, and call methods in `camelCase`: `xml\someMethod`.
+> **Naming convention:** import the module under its full path (`import "encoding/xml"`), reach members with a backslash, and call methods in `camelCase`: `xml\someMethod`.
 
 ## Methods
 

@@ -15,7 +15,7 @@ import (
 
 // diskTickSnippet is the tick every Go trigger starts. The rate limit is the
 // store's, so a kick that loses a race does nothing.
-const diskTickSnippet = `import "magus/disk"; fun main() > void !> any { final tick = disk\tick(); if (tick.error -> e) { throw e.message; } }`
+const diskTickSnippet = `import "magus/io" as disk; fun main() > void !> any { final tick = disk\tick(); if (tick.error -> e) { throw e.message; } }`
 
 // ReclaimNowSnippet runs a tick in the foreground and prints its result.
 const ReclaimNowSnippet = types.ReclaimDiskSnippet

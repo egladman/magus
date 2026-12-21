@@ -245,6 +245,143 @@ func ObjectImageLayout(v imagetypes.Layout, enums ffi.EnumCases) vm.Value {
 	return out
 }
 
+func ObjectDiskUsage(v types.DiskUsage) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("totalBytes", vm.IntValue(int64(v.TotalBytes)))
+	out.MapSet("freeBytes", vm.IntValue(int64(v.FreeBytes)))
+	return out
+}
+
+func ObjectDiskSample(v types.DiskSample) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("at", vm.FloatValue(float64(v.At)))
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("totalBytes", vm.IntValue(int64(v.TotalBytes)))
+	out.MapSet("freeBytes", vm.IntValue(int64(v.FreeBytes)))
+	out.MapSet("action", vm.StringValue(v.Action))
+	out.MapSet("detail", vm.StringValue(v.Detail))
+	return out
+}
+
+func ObjectDiskPlanOptions(v types.DiskPlanOptions) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("base", vm.StringValue(v.Base))
+	out.MapSet("keepRecentMs", vm.FloatValue(float64(v.KeepRecentMs)))
+	itemsInclude := make([]vm.Value, len(v.Include))
+	for indexInclude := range v.Include {
+		itemsInclude[indexInclude] = vm.StringValue(v.Include[indexInclude])
+	}
+	out.MapSet("include", vm.ListValue(itemsInclude))
+	out.MapSet("measure", vm.BoolValue(v.Measure))
+	out.MapSet("caches", vm.BoolValue(v.Caches))
+	out.MapSet("keepWithinMs", vm.FloatValue(float64(v.KeepWithinMs)))
+	return out
+}
+
+func ObjectDiskCache(v types.DiskCache) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("kind", vm.StringValue(v.Kind))
+	out.MapSet("kib", vm.IntValue(int64(v.KiB)))
+	return out
+}
+
+func ObjectDiskWorktree(v types.DiskWorktree) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("name", vm.StringValue(v.Name))
+	out.MapSet("branch", vm.StringValue(v.Branch))
+	out.MapSet("tip", vm.StringValue(v.Tip))
+	out.MapSet("identity", vm.StringValue(v.Identity))
+	out.MapSet("class", vm.StringValue(v.Class))
+	itemsReasons := make([]vm.Value, len(v.Reasons))
+	for indexReasons := range v.Reasons {
+		itemsReasons[indexReasons] = vm.StringValue(v.Reasons[indexReasons])
+	}
+	out.MapSet("reasons", vm.ListValue(itemsReasons))
+	itemsKeys := make([]vm.Value, len(v.Keys))
+	for indexKeys := range v.Keys {
+		itemsKeys[indexKeys] = vm.StringValue(v.Keys[indexKeys])
+	}
+	out.MapSet("keys", vm.ListValue(itemsKeys))
+	out.MapSet("kib", vm.IntValue(int64(v.KiB)))
+	itemsCaches := make([]vm.Value, len(v.Caches))
+	for indexCaches := range v.Caches {
+		itemsCaches[indexCaches] = ObjectDiskCache(v.Caches[indexCaches])
+	}
+	out.MapSet("caches", vm.ListValue(itemsCaches))
+	out.MapSet("result", vm.StringValue(v.Result))
+	return out
+}
+
+func ObjectDiskBranch(v types.DiskBranch) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("name", vm.StringValue(v.Name))
+	out.MapSet("tip", vm.StringValue(v.Tip))
+	out.MapSet("identity", vm.StringValue(v.Identity))
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("class", vm.StringValue(v.Class))
+	itemsReasons := make([]vm.Value, len(v.Reasons))
+	for indexReasons := range v.Reasons {
+		itemsReasons[indexReasons] = vm.StringValue(v.Reasons[indexReasons])
+	}
+	out.MapSet("reasons", vm.ListValue(itemsReasons))
+	out.MapSet("result", vm.StringValue(v.Result))
+	return out
+}
+
+func ObjectDiskTotals(v types.DiskTotals) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("worktrees", vm.IntValue(int64(v.Worktrees)))
+	out.MapSet("removableWorktrees", vm.IntValue(int64(v.RemovableWorktrees)))
+	out.MapSet("removableKib", vm.IntValue(int64(v.RemovableKiB)))
+	out.MapSet("branches", vm.IntValue(int64(v.Branches)))
+	out.MapSet("kept", vm.IntValue(int64(v.Kept)))
+	mappedKeptBy := vm.NewMap()
+	for keyKeptBy, itemKeptBy := range v.KeptBy {
+		mappedKeptBy.MapSet(keyKeptBy, vm.IntValue(int64(itemKeptBy)))
+	}
+	out.MapSet("keptBy", mappedKeptBy)
+	return out
+}
+
+func ObjectDiskPlan(v types.DiskPlan) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("root", vm.StringValue(v.Root))
+	out.MapSet("base", vm.StringValue(v.Base))
+	out.MapSet("options", ObjectDiskPlanOptions(v.Options))
+	itemsWorktrees := make([]vm.Value, len(v.Worktrees))
+	for indexWorktrees := range v.Worktrees {
+		itemsWorktrees[indexWorktrees] = ObjectDiskWorktree(v.Worktrees[indexWorktrees])
+	}
+	out.MapSet("worktrees", vm.ListValue(itemsWorktrees))
+	itemsBranches := make([]vm.Value, len(v.Branches))
+	for indexBranches := range v.Branches {
+		itemsBranches[indexBranches] = ObjectDiskBranch(v.Branches[indexBranches])
+	}
+	out.MapSet("branches", vm.ListValue(itemsBranches))
+	out.MapSet("totals", ObjectDiskTotals(v.Totals))
+	out.MapSet("applied", vm.BoolValue(v.Applied))
+	out.MapSet("trimmed", vm.StringValue(v.Trimmed))
+	out.MapSet("seal", vm.StringValue(v.Seal))
+	return out
+}
+
+func ObjectDiskTickReport(v types.DiskTickReport) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("ran", vm.BoolValue(v.Ran))
+	out.MapSet("line", vm.StringValue(v.Line))
+	return out
+}
+
+func ObjectDiskPending(v types.DiskPending) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("due", vm.BoolValue(v.Due))
+	out.MapSet("line", vm.StringValue(v.Line))
+	return out
+}
+
 func ObjectFlagParse(v types.FlagParse) vm.Value {
 	out := vm.NewMap()
 	mappedValues := vm.NewMap()
@@ -280,14 +417,6 @@ func ObjectFileInfo(v types.FileInfo) vm.Value {
 	out.MapSet("mtime", vm.FloatValue(float64(v.Mtime)))
 	out.MapSet("mode", vm.IntValue(int64(v.Mode)))
 	out.MapSet("is_dir", vm.BoolValue(v.IsDir))
-	return out
-}
-
-func ObjectDiskUsage(v types.DiskUsage) vm.Value {
-	out := vm.NewMap()
-	out.MapSet("path", vm.StringValue(v.Path))
-	out.MapSet("totalBytes", vm.IntValue(int64(v.TotalBytes)))
-	out.MapSet("freeBytes", vm.IntValue(int64(v.FreeBytes)))
 	return out
 }
 
@@ -6309,6 +6438,12 @@ func ObjectDiscoveredProject(v spells.DiscoveredProject, enums ffi.EnumCases) vm
 		itemsNotInferred[indexNotInferred] = ObjectDiscoveryGap(v.NotInferred[indexNotInferred])
 	}
 	out.MapSet("notInferred", vm.ListValue(itemsNotInferred))
+	return out
+}
+
+func ObjectDiskTickOptions(v types.DiskTickOptions) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("force", vm.BoolValue(v.Force))
 	return out
 }
 

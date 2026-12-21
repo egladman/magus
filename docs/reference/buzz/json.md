@@ -10,7 +10,7 @@ tags: [json, module, stdlib, magusfile]
 
 JSON encode/decode.
 
-> **Naming convention:** import the module under its bare name (`import "json"`), reach members with a backslash, and call methods in `camelCase`: `json\someMethod`.
+> **Naming convention:** import the module under its full path (`import "encoding/json"`), reach members with a backslash, and call methods in `camelCase`: `json\someMethod`.
 
 <!-- -->
 

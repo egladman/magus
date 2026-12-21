@@ -86,38 +86,38 @@ magus graph export -o json  # the whole graph
 
 The workspace root is `.`. Follow a project link for its target list or find its table below.
 
-| Project                                                                     | Targets | Scope a query                                         | Key targets                                          |
-| --------------------------------------------------------------------------- | ------: | ----------------------------------------------------- | ---------------------------------------------------- |
-| .                                                                           |      78 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`                   |
-| [console](console/MAGUS.md)                                                 |      11 | `magus query project=console`                         | `lint`, `build`, `install`                           |
-| [docs](docs/MAGUS.md)                                                       |      28 | `magus query project=docs`                            | `catalog-docs-generate`, `site-generate`, `lint`     |
-| [docs/guides/integrations/agents](docs/guides/integrations/agents/MAGUS.md) |      10 | `magus query project=docs/guides/integrations/agents` | `lint`, `generate`, `format`                         |
-| [libs/clikit](libs/clikit/MAGUS.md)                                         |       8 | `magus query project=libs/clikit`                     | `lint`, `golangci-lint`, `format`                    |
-| [libs/codec](libs/codec/MAGUS.md)                                           |       9 | `magus query project=libs/codec`                      | `lint`, `golangci-lint`, `format`                    |
-| [libs/conventions](libs/conventions/MAGUS.md)                               |       8 | `magus query project=libs/conventions`                | `lint`, `golangci-lint`, `format`                    |
-| [libs/diagnostics](libs/diagnostics/MAGUS.md)                               |       8 | `magus query project=libs/diagnostics`                | `lint`, `golangci-lint`, `format`                    |
-| libs/diagram                                                                |       3 | `magus query project=libs/diagram`                    | `lint`, `ci`, `test`                                 |
-| libs/embed                                                                  |       8 | `magus query project=libs/embed`                      | `lint`, `golangci-lint`, `build`                     |
-| [libs/gopherbuzz](libs/gopherbuzz/MAGUS.md)                                 |      18 | `magus query project=libs/gopherbuzz`                 | `lint`, `golangci-lint`, `format`                    |
-| [libs/kustomize](libs/kustomize/MAGUS.md)                                   |       5 | `magus query project=libs/kustomize`                  | `lint`, `ci`, `test`                                 |
-| [libs/oci](libs/oci/MAGUS.md)                                               |       8 | `magus query project=libs/oci`                        | `lint`, `golangci-lint`, `format`                    |
-| libs/pine                                                                   |       4 | `magus query project=libs/pine`                       | `lint`, `build`, `ci`                                |
-| [libs/proofread](libs/proofread/MAGUS.md)                                   |      14 | `magus query project=libs/proofread`                  | `proofread-build`, `custom-gcl`, `lint`              |
-| libs/proofread/train                                                        |       8 | `magus query project=libs/proofread/train`            | `lint`, `golangci-lint`, `test`                      |
-| [libs/reagent](libs/reagent/MAGUS.md)                                       |       8 | `magus query project=libs/reagent`                    | `lint`, `golangci-lint`, `format`                    |
-| [libs/safetyscissors](libs/safetyscissors/MAGUS.md)                         |      15 | `magus query project=libs/safetyscissors`             | `lint`, `golangci-lint`, `ci`                        |
-| [libs/scipbuzz](libs/scipbuzz/MAGUS.md)                                     |       9 | `magus query project=libs/scipbuzz`                   | `lint`, `golangci-lint`, `format`                    |
-| [libs/secrets](libs/secrets/MAGUS.md)                                       |       8 | `magus query project=libs/secrets`                    | `lint`, `golangci-lint`, `format`                    |
-| [libs/spell](libs/spell/MAGUS.md)                                           |      11 | `magus query project=libs/spell`                      | `lint`, `opencode-runtime-generate`, `golangci-lint` |
-| libs/ssg                                                                    |       3 | `magus query project=libs/ssg`                        | `lint`, `test`, `ci`                                 |
-| [libs/termkit](libs/termkit/MAGUS.md)                                       |       8 | `magus query project=libs/termkit`                    | `lint`, `golangci-lint`, `format`                    |
-| [libs/testpairing](libs/testpairing/MAGUS.md)                               |       8 | `magus query project=libs/testpairing`                | `lint`, `golangci-lint`, `format`                    |
-| [libs/text](libs/text/MAGUS.md)                                             |       9 | `magus query project=libs/text`                       | `lint`, `golangci-lint`, `format`                    |
-| [libs/textsearch](libs/textsearch/MAGUS.md)                                 |       6 | `magus query project=libs/textsearch`                 | `lint`, `install`, `test`                            |
-| libs/train                                                                  |      30 | `magus query project=libs/train`                      | `lint`, `golangci-lint`, `format`                    |
-| [libs/xdg](libs/xdg/MAGUS.md)                                               |       8 | `magus query project=libs/xdg`                        | `lint`, `golangci-lint`, `format`                    |
-| [proto](proto/MAGUS.md)                                                     |       6 | `magus query project=proto`                           | `lint`, `generate`, `format`                         |
-| testdata/latex/onepage                                                      |       4 | `magus query project=testdata/latex/onepage`          | `lint`, `build`, `format`                            |
+| Project                                                                     | Targets | Scope a query                                         | Key targets                                             |
+| --------------------------------------------------------------------------- | ------: | ----------------------------------------------------- | ------------------------------------------------------- |
+| .                                                                           |      78 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`                      |
+| [console](console/MAGUS.md)                                                 |      11 | `magus query project=console`                         | `lint`, `build`, `install`                              |
+| [docs](docs/MAGUS.md)                                                       |      28 | `magus query project=docs`                            | `catalog-docs-generate`, `site-generate`, `lint`        |
+| [docs/guides/integrations/agents](docs/guides/integrations/agents/MAGUS.md) |      10 | `magus query project=docs/guides/integrations/agents` | `lint`, `generate`, `format`                            |
+| [libs/clikit](libs/clikit/MAGUS.md)                                         |       8 | `magus query project=libs/clikit`                     | `lint`, `golangci-lint`, `format`                       |
+| [libs/codec](libs/codec/MAGUS.md)                                           |       9 | `magus query project=libs/codec`                      | `lint`, `golangci-lint`, `format`                       |
+| [libs/conventions](libs/conventions/MAGUS.md)                               |       8 | `magus query project=libs/conventions`                | `lint`, `golangci-lint`, `format`                       |
+| [libs/diagnostics](libs/diagnostics/MAGUS.md)                               |       8 | `magus query project=libs/diagnostics`                | `lint`, `golangci-lint`, `format`                       |
+| libs/diagram                                                                |       3 | `magus query project=libs/diagram`                    | `lint`, `ci`, `test`                                    |
+| libs/embed                                                                  |       8 | `magus query project=libs/embed`                      | `lint`, `golangci-lint`, `build`                        |
+| [libs/gopherbuzz](libs/gopherbuzz/MAGUS.md)                                 |      18 | `magus query project=libs/gopherbuzz`                 | `lint`, `golangci-lint`, `format`                       |
+| [libs/kustomize](libs/kustomize/MAGUS.md)                                   |       5 | `magus query project=libs/kustomize`                  | `lint`, `ci`, `test`                                    |
+| [libs/oci](libs/oci/MAGUS.md)                                               |       8 | `magus query project=libs/oci`                        | `lint`, `golangci-lint`, `format`                       |
+| libs/pine                                                                   |       4 | `magus query project=libs/pine`                       | `lint`, `build`, `ci`                                   |
+| [libs/proofread](libs/proofread/MAGUS.md)                                   |      14 | `magus query project=libs/proofread`                  | `proofread-build`, `custom-gcl`, `lint`                 |
+| libs/proofread/train                                                        |       8 | `magus query project=libs/proofread/train`            | `lint`, `golangci-lint`, `test`                         |
+| [libs/reagent](libs/reagent/MAGUS.md)                                       |       8 | `magus query project=libs/reagent`                    | `lint`, `golangci-lint`, `format`                       |
+| [libs/safetyscissors](libs/safetyscissors/MAGUS.md)                         |      15 | `magus query project=libs/safetyscissors`             | `lint`, `golangci-lint`, `ci`                           |
+| [libs/scipbuzz](libs/scipbuzz/MAGUS.md)                                     |       9 | `magus query project=libs/scipbuzz`                   | `lint`, `golangci-lint`, `format`                       |
+| [libs/secrets](libs/secrets/MAGUS.md)                                       |       8 | `magus query project=libs/secrets`                    | `lint`, `golangci-lint`, `format`                       |
+| [libs/spell](libs/spell/MAGUS.md)                                           |      11 | `magus query project=libs/spell`                      | `lint`, `opencode-wasm-generate`, `spell-golangci-lint` |
+| libs/ssg                                                                    |       3 | `magus query project=libs/ssg`                        | `lint`, `test`, `ci`                                    |
+| [libs/termkit](libs/termkit/MAGUS.md)                                       |       8 | `magus query project=libs/termkit`                    | `lint`, `golangci-lint`, `format`                       |
+| [libs/testpairing](libs/testpairing/MAGUS.md)                               |       8 | `magus query project=libs/testpairing`                | `lint`, `golangci-lint`, `format`                       |
+| [libs/text](libs/text/MAGUS.md)                                             |       9 | `magus query project=libs/text`                       | `lint`, `golangci-lint`, `format`                       |
+| [libs/textsearch](libs/textsearch/MAGUS.md)                                 |       6 | `magus query project=libs/textsearch`                 | `lint`, `install`, `test`                               |
+| libs/train                                                                  |      30 | `magus query project=libs/train`                      | `lint`, `golangci-lint`, `format`                       |
+| [libs/xdg](libs/xdg/MAGUS.md)                                               |       8 | `magus query project=libs/xdg`                        | `lint`, `golangci-lint`, `format`                       |
+| [proto](proto/MAGUS.md)                                                     |       6 | `magus query project=proto`                           | `lint`, `generate`, `format`                            |
+| testdata/latex/onepage                                                      |       4 | `magus query project=testdata/latex/onepage`          | `lint`, `build`, `format`                               |
 
 ## Project: magus
 

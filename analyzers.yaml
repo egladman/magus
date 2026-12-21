@@ -775,8 +775,6 @@ proofread:
     internal/describe/render.go: {code-comment-budget: 6, code-comment-sentence: 6, comment-caps: 3, comment-history: 1, doc-path: 1}
     internal/describe/workspace_load.go: {code-comment-budget: 6, code-comment-sentence: 12, comment-caps: 7}
     internal/describe/workspace_load_test.go: {code-comment-sentence: 1, comment-caps: 1}
-    internal/disk/diskwatch.buzz: {code-comment-budget: 1, code-comment-sentence: 7}
-    internal/disk/reclaimdisk.buzz: {code-comment-budget: 1, code-comment-sentence: 8}
     internal/docs/frontmatter.go: {code-comment-budget: 5, code-comment-sentence: 8}
     internal/docs/frontmatter_test.go: {code-comment-sentence: 1}
     internal/docs/source.go: {code-comment-sentence: 1}

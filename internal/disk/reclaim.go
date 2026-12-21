@@ -152,7 +152,7 @@ func (r *Reclaimer) recheck(ctx context.Context, opts Options, it Item) error {
 	if err != nil {
 		return err
 	}
-	i := slices.IndexFunc(trees, func(t Worktree) bool { return t.Path == it.Path })
+	i := slices.IndexFunc(trees, func(t worktree) bool { return t.Path == it.Path })
 	if i < 0 || trees[i].Branch != it.Branch || trees[i].Tip != it.Tip {
 		return errors.New("worktree identity changed")
 	}

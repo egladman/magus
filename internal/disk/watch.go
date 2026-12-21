@@ -37,23 +37,23 @@ func parseThresholds(config string) (thresholds, error) {
 		} `json:"disk"`
 	}
 	if err := json.Unmarshal([]byte(config), &view); err != nil {
-		return thresholds{}, fmt.Errorf("diskwatch: read the disk thresholds: %w", err)
+		return thresholds{}, fmt.Errorf("read the disk thresholds: %w", err)
 	}
 	d := view.Disk
 	if d == nil {
-		return thresholds{}, fmt.Errorf("diskwatch: the config has no disk section, the magus that printed it predates disk.*")
+		return thresholds{}, fmt.Errorf("the config has no disk section, the magus that printed it predates disk.*")
 	}
 	every, err := time.ParseDuration(d.SampleEvery)
 	if err != nil || every < 0 {
-		return thresholds{}, fmt.Errorf("diskwatch: disk.sample_every is not a duration: %s", d.SampleEvery)
+		return thresholds{}, fmt.Errorf("disk.sample_every is not a duration: %s", d.SampleEvery)
 	}
 	switch {
 	case d.MinFreeMB == nil:
-		return thresholds{}, fmt.Errorf("diskwatch: missing disk.min_free_mb")
+		return thresholds{}, fmt.Errorf("missing disk.min_free_mb")
 	case d.CriticalFreeMB == nil:
-		return thresholds{}, fmt.Errorf("diskwatch: missing disk.critical_free_mb")
+		return thresholds{}, fmt.Errorf("missing disk.critical_free_mb")
 	case d.GrowthMBPerHour == nil:
-		return thresholds{}, fmt.Errorf("diskwatch: missing disk.growth_mb_per_hour")
+		return thresholds{}, fmt.Errorf("missing disk.growth_mb_per_hour")
 	}
 	return thresholds{
 		MinFreeBytes:       *d.MinFreeMB << 20,

@@ -63,12 +63,12 @@ func (r *Reclaimer) base(ctx context.Context) (string, error) {
 	return strings.TrimSpace(text), nil
 }
 
-func (r *Reclaimer) worktrees(ctx context.Context) ([]Worktree, error) {
+func (r *Reclaimer) worktrees(ctx context.Context) ([]worktree, error) {
 	text, err := r.git(ctx, r.Root, "worktree", "list", "--porcelain", "-z")
 	if err != nil {
 		return nil, err
 	}
-	trees := ParseWorktrees(text)
+	trees := parseWorktrees(text)
 	own := false
 	for _, t := range trees {
 		if !filepath.IsAbs(t.Path) || t.Tip == "" || t.Branch == "" {
@@ -84,7 +84,7 @@ func (r *Reclaimer) worktrees(ctx context.Context) ([]Worktree, error) {
 	return trees, nil
 }
 
-func (r *Reclaimer) protections(ctx context.Context, opts Options, trees []Worktree) (policy, error) {
+func (r *Reclaimer) protections(ctx context.Context, opts Options, trees []worktree) (policy, error) {
 	if err := ctx.Err(); err != nil {
 		return policy{}, err
 	}
@@ -155,7 +155,7 @@ func (r *Reclaimer) Plan(ctx context.Context, opts Options) ([]Item, error) {
 
 // Compare object IDs directly. A decorated log can quote, shorten or omit
 // names and cannot distinguish a comma in a branch name from a separator.
-func (r *Reclaimer) branches(ctx context.Context, base string, trees []Worktree, removable map[string]bool) ([]Item, error) {
+func (r *Reclaimer) branches(ctx context.Context, base string, trees []worktree, removable map[string]bool) ([]Item, error) {
 	refs, err := r.git(ctx, r.Root, "for-each-ref", "--format=%(refname) %(objectname) %(symref)", "refs/heads/worktree-agent-*", "refs/heads/agent-*")
 	if err != nil || refs == "" {
 		return nil, err
