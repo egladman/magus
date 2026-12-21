@@ -203,8 +203,12 @@ segment the way it pairs `_integration`, and no longer reads a test's name. Run 
 | stress switch under `-race`, whole root package      | passes in 557 s, under the 10-minute test timeout     |
 | stress switch without `-race`                        | passes; conformance verdicts match `buzz_safe`        |
 
-The switch is the `buzz_collect_eager` build tag; `libs/gopherbuzz/vm/collector_eager.go` and `collector_other.go` hold its constant. It collects at every instruction
-and every return to the host, for every session whether or not it opted in. Its
+The switch is the `buzz_collect_eager` build tag; `libs/gopherbuzz/vm/collector_eager.go` and `collector_other.go` hold its constant. It collects at every VM tick (4,096 instructions)
+and every return to the host or a native, for every session whether or not it opted in.
+Collecting at every instruction repeatedly scanned growing stacks and lists and
+timed out five packages under the race detector. Using the regular tick keeps
+the stress run independent of the allocation threshold. A short callback still
+collects on return. The original stress run's
 failures were all test hosts keeping a value across calls with no pin, and one
 collector defect: an object declaration's constant was marked by its payload, not
 by what its slot holds. The mark now keys on the slot's own object.

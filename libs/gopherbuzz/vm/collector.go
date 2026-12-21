@@ -46,7 +46,7 @@ func ReadCollectStats() CollectStats {
 	}
 }
 
-// CollectsEagerly reports the test build that collects at every instruction.
+// CollectsEagerly reports the test build that collects at every VM tick and call return.
 const CollectsEagerly = collectEager
 
 // frees reports whether o frees slots while its interpreters run.

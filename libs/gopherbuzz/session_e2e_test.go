@@ -503,7 +503,7 @@ func (s *collectingSuite) TestACallbackBuiltinKeepsItsValuesWhileItsCallbacksCol
 	_, call := s.nested(WithCollection())
 	rows := vm.IntValue(300)
 	if vm.CollectsEagerly {
-		rows = vm.IntValue(12) // a collection per instruction needs no garbage to be due
+		rows = vm.IntValue(12) // eager collection also runs when each callback returns
 	}
 
 	for _, name := range nestedBuiltins {
@@ -515,9 +515,6 @@ func (s *collectingSuite) TestACallbackBuiltinKeepsItsValuesWhileItsCallbacksCol
 func (s *collectingSuite) TestACallCollectsWhileItsCallbacksRun() {
 	if vm.ReadHeapStats().Objects == 0 {
 		s.T().Skip("this build has no value table: Go's collector frees its values")
-	}
-	if vm.CollectsEagerly {
-		s.T().Skip("collecting at every instruction collects whoever runs")
 	}
 	_, call := s.nested(WithCollection())
 	before := vm.ReadCollectStats()

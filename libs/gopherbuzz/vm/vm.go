@@ -470,7 +470,7 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 		// of 4096; see heapattr.go for why the sampling lives here rather than in
 		// the allocator.
 		vm.heapTick++
-		if vm.heapTick&heapSampleMask == 0 || collectEager {
+		if vm.heapTick&heapSampleMask == 0 {
 			sampleHeapGrowth(f, &vm.heapLastLen)
 			vm.freeAtTick()
 		}
