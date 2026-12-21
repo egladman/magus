@@ -20,7 +20,7 @@ import (
 // touches the network, and dest is left as it was when it fails. Every path is used as
 // given; a caller that confines reads and writes checks them first. A Docker base is
 // written back as OCI; a base with a non-distributable or unknown layer is refused.
-func Assemble(ctx context.Context, spec Spec, dest string) (Manifest, error) {
+func Assemble(ctx context.Context, spec Spec, dest string, opts ...LayoutOption) (Manifest, error) {
 	if err := spec.Validate(); err != nil {
 		return Manifest{}, err
 	}
@@ -46,7 +46,7 @@ func Assemble(ctx context.Context, spec Spec, dest string) (Manifest, error) {
 		return Manifest{}, err
 	}
 
-	st, err := newStaging(dest)
+	st, err := newStaging(dest, opts...)
 	if err != nil {
 		return Manifest{}, fmt.Errorf("image.assemble: %w", err)
 	}

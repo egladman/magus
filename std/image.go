@@ -15,6 +15,7 @@ import (
 	"github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
+	"github.com/egladman/magus/internal/cache/reflink"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/libs/codec/json"
@@ -175,7 +176,7 @@ func ImageAssemble(ctx context.Context, spec imagetypes.Spec, dest string) (imag
 	if err := imageCheck(ctx, imageReads(s), []string{dest}); err != nil {
 		return imagetypes.Layout{}, fmt.Errorf("image.assemble: %w", err)
 	}
-	l, err := image.Assemble(ctx, s, dest)
+	l, err := image.Assemble(ctx, s, dest, image.WithClone(reflink.Clone))
 	if err != nil {
 		return imagetypes.Layout{}, err
 	}
@@ -214,7 +215,7 @@ func ImageAssembleIndex(ctx context.Context, layouts []string, dest string) (ima
 	if err := imageCheck(ctx, resolved, []string{dest}); err != nil {
 		return imagetypes.Layout{}, fmt.Errorf("image.assembleIndex: %w", err)
 	}
-	l, err := image.AssembleIndex(ctx, resolved, dest)
+	l, err := image.AssembleIndex(ctx, resolved, dest, image.WithClone(reflink.Clone))
 	if err != nil {
 		return imagetypes.Layout{}, err
 	}
@@ -345,7 +346,7 @@ func ImageAttachReferrers(ctx context.Context, subject string, documents []image
 	if err := imageCheck(ctx, reads, []string{dest}); err != nil {
 		return imagetypes.Layout{}, fmt.Errorf("image.attachReferrers: %w", err)
 	}
-	l, err := image.AttachReferrers(ctx, subject, docs, dest)
+	l, err := image.AttachReferrers(ctx, subject, docs, dest, image.WithClone(reflink.Clone))
 	if err != nil {
 		return imagetypes.Layout{}, err
 	}

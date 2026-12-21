@@ -8,7 +8,6 @@ import (
 	"github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"github.com/egladman/magus/internal/file"
 	codecjson "github.com/egladman/magus/libs/codec/json"
 )
 
@@ -70,7 +69,7 @@ func writeDocument(path, mediaType string, v any) (Document, error) {
 		return Document{}, err
 	}
 	data = append(data, '\n')
-	if err := file.WriteFileAtomic(path, data, 0o644); err != nil {
+	if err := writeFile(path, data); err != nil {
 		return Document{}, err
 	}
 	return Document{Path: path, Descriptor: ocispec.Descriptor{MediaType: mediaType, Digest: digest.FromBytes(data), Size: int64(len(data))}}, nil

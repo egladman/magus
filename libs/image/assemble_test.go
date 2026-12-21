@@ -3,8 +3,10 @@ package image
 import (
 	"archive/tar"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -186,11 +188,47 @@ func TestAssembleNeverChangesALinkedBaseBlob(t *testing.T) {
 	layer := blobPath(base, m.Layers[0].Digest)
 	require.NoError(t, os.Chmod(layer, 0o600))
 
-	_, err = Assemble(t.Context(), Spec{Base: base, Platform: amd64}, filepath.Join(root, "over"))
+	original, err := os.ReadFile(layer)
 	require.NoError(t, err)
-	info, err := os.Stat(layer)
+	for _, clone := range []bool{false, true} {
+		called := false
+		option := WithClone(func(src, dst string) error {
+			called = true
+			assert.Equal(t, layer, src)
+			if !clone {
+				return errors.ErrUnsupported
+			}
+			return os.WriteFile(dst, original, 0o600)
+		})
+		over, err := Assemble(t.Context(), Spec{Base: base, Platform: amd64}, filepath.Join(root, "over"), option)
+		require.NoError(t, err)
+		assert.True(t, called)
+		path := blobPath(over.Path, m.Layers[0].Digest)
+		got, err := os.ReadFile(path)
+		require.NoError(t, err)
+		assert.Equal(t, original, got)
+		info, err := os.Stat(path)
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o644), info.Mode().Perm())
+		info, err = os.Stat(layer)
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "the base layout's blob keeps its mode")
+	}
+}
+
+func TestCanceledCopyLeavesTheOldBlobInPlace(t *testing.T) {
+	root := t.TempDir()
+	src := write(t, filepath.Join(root, "src"), "new", 0o600)
+	dst := write(t, filepath.Join(root, "dst"), "old", 0o600)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	require.ErrorIs(t, copyFile(ctx, src, dst), context.Canceled)
+	data, err := os.ReadFile(dst)
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "the base layout's blob keeps its mode")
+	assert.Equal(t, "old", string(data))
+	entries, err := os.ReadDir(root)
+	require.NoError(t, err)
+	assert.Len(t, entries, 2)
 }
 
 func TestAssembleRefusesModeZero(t *testing.T) {
@@ -295,8 +333,12 @@ func TestDocumentDigestCoversTheBytesOnDisk(t *testing.T) {
 	} {
 		d, err := doc()
 		require.NoError(t, err)
+		info, err := os.Stat(d.Path)
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o644), info.Mode().Perm())
 		data, err := os.ReadFile(d.Path)
 		require.NoError(t, err)
+		assert.True(t, len(data) > 0 && data[len(data)-1] == '\n')
 		if d.Descriptor.MediaType == MediaTypeSPDX {
 			assert.Contains(t, string(data), "https://example.org/spdx/")
 			assert.Contains(t, string(data), "Tool: example-image")

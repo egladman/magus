@@ -2,6 +2,7 @@ package image
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -14,8 +15,6 @@ import (
 	specs "github.com/opencontainers/image-spec/specs-go"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"github.com/egladman/magus/internal/cache/reflink"
-	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/oci"
 )
@@ -28,18 +27,28 @@ const (
 	transferConcurrency = 8
 )
 
+// LayoutOption configures how Assemble, AssembleIndex and AttachReferrers write a layout.
+type LayoutOption func(*staging)
+
+// WithClone tries clone when a hard link is unavailable. On success dst must
+// hold an independent copy of src. On error the writer streams the bytes instead.
+func WithClone(clone func(src, dst string) error) LayoutOption {
+	return func(s *staging) { s.clone = clone }
+}
+
 // staging is a layout being written beside its destination. Nothing is visible at dest
 // until commit, and discard removes every trace, so a failed write leaves dest as it was.
 // Blobs land in their final place under blobs/sha256 as they are written or fetched,
 // each hashed once on the way in.
 type staging struct {
 	dest, dir, blobs string
+	clone            func(src, dst string) error
 
 	mu   sync.Mutex
 	have map[digest.Digest]bool
 }
 
-func newStaging(dest string) (*staging, error) {
+func newStaging(dest string, opts ...LayoutOption) (*staging, error) {
 	dest = filepath.Clean(dest)
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return nil, err
@@ -49,6 +58,9 @@ func newStaging(dest string) (*staging, error) {
 		return nil, fmt.Errorf("staging directory: %w", err)
 	}
 	s := &staging{dest: dest, dir: dir, blobs: filepath.Join(dir, "blobs", "sha256"), have: map[digest.Digest]bool{}}
+	for _, opt := range opts {
+		opt(s)
+	}
 	// MkdirTemp makes 0700 and MkdirAll honors the umask, so chmod spells the mode.
 	for _, d := range []string{dir, filepath.Join(dir, "blobs"), s.blobs} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
@@ -84,7 +96,7 @@ func (s *staging) put(mediaType string, data []byte) (ocispec.Descriptor, error)
 	if !s.claim(desc.Digest) {
 		return desc, nil
 	}
-	if err := file.WriteFileAtomic(s.path(desc.Digest), data, 0o644); err != nil {
+	if err := writeFile(s.path(desc.Digest), data); err != nil {
 		return ocispec.Descriptor{}, err
 	}
 	return desc, nil
@@ -152,12 +164,13 @@ func (s *staging) link(ctx context.Context, layout string, desc ocispec.Descript
 	if info.Mode().Perm() == 0o644 && os.Link(src, dst) == nil {
 		return nil
 	}
-	if reflink.Clone(src, dst) != nil {
-		if err := copyFile(ctx, src, dst); err != nil {
-			return fmt.Errorf("blob %s: %w", desc.Digest, err)
-		}
+	if s.clone != nil && s.clone(src, dst) == nil {
+		return os.Chmod(dst, 0o644)
 	}
-	return os.Chmod(dst, 0o644)
+	if err := copyFile(ctx, src, dst); err != nil {
+		return fmt.Errorf("blob %s: %w", desc.Digest, err)
+	}
+	return nil
 }
 
 func copyFile(ctx context.Context, src, dst string) error {
@@ -166,7 +179,39 @@ func copyFile(ctx context.Context, src, dst string) error {
 		return err
 	}
 	defer in.Close()
-	return file.WriteReader(dst, &ctxReader{ctx: ctx, r: in}, 0o644)
+	return writeAtomic(dst, &ctxReader{ctx: ctx, r: in})
+}
+
+func writeFile(path string, data []byte) error {
+	return writeAtomic(path, bytes.NewReader(data))
+}
+
+// writeAtomic publishes a complete 0644 blob or document. A failed copy, sync
+// or rename leaves the destination in place, even outside the staging directory.
+func writeAtomic(path string, r io.Reader) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".image-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	defer os.Remove(tmp)
+	if _, err = io.Copy(f, r); err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 // fetch downloads desc from repo straight into its blob path, verified while it streams.
@@ -212,10 +257,10 @@ func (s *staging) commit(manifests ...ocispec.Descriptor) error {
 	if err != nil {
 		return err
 	}
-	if err := file.WriteFileAtomic(filepath.Join(s.dir, "oci-layout"), []byte(layoutMarker), 0o644); err != nil {
+	if err := writeFile(filepath.Join(s.dir, "oci-layout"), []byte(layoutMarker)); err != nil {
 		return err
 	}
-	if err := file.WriteFileAtomic(filepath.Join(s.dir, "index.json"), index, 0o644); err != nil {
+	if err := writeFile(filepath.Join(s.dir, "index.json"), index); err != nil {
 		return err
 	}
 	if err := syncDir(s.blobs); err != nil {
