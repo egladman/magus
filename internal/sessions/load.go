@@ -183,8 +183,9 @@ func validateLoadEvent(ev wireEvent) string {
 		switch {
 		case u.Input < 0 || u.CacheRead < 0 || u.CacheWrite5m < 0 || u.CacheWrite1h < 0 || u.Output < 0:
 			return "negative usage"
-		case u.Attempt < 0 || u.Submission < 0 || u.Submission > 0 && u.Attempt == 0 || u.Attempt > 0 && u.Job == "":
-			return "invalid usage attempt or submission"
+		case u.Generation < 0 || u.Attempt < 0 || u.Submission < 0 || u.Submission > 0 && u.Attempt == 0 ||
+			(u.Generation > 0 || u.Attempt > 0) && u.Job == "":
+			return "invalid usage generation, attempt or submission"
 		case u.Parent != "" && (!session.ValidFileID(u.Parent) || u.Parent == ev.Session):
 			return "invalid parent session"
 		case !u.Gap && u.Input == 0 && u.Output == 0 && u.CacheRead == 0 && u.CacheWrite5m == 0 && u.CacheWrite1h == 0:

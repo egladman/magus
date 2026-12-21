@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -666,6 +667,13 @@ func startNamedAttempt(ctx context.Context, at location, facts hint.Gate, env ho
 	if err != nil {
 		return fmt.Sprintf("magus workspace: this worker's try of job %s was not recorded, so the stop rule cannot count it: %s", row.ID, err)
 	}
+	if env.IsContinue {
+		id := resolveAgentID(facts, env.Target)
+		if rec, found := readSpawnedAgent(facts, id); found && rec.ID == id && len(rec.Executions) > 0 {
+			rec.observeExecution(row, try, now.UnixMilli())
+			writeSpawnedAgent(facts, id, rec)
+		}
+	}
 	if env.IsSpawn && env.Spawn.Background {
 		recordBackgroundSpawn(facts, backgroundSpawn{Job: try.Job, N: try.N, Spawner: spawner})
 	}
@@ -972,7 +980,7 @@ func JoinSpawnUsage(events []session.LoadEvent, cacheDir string) {
 	for i := range events {
 		line := &events[i]
 		u := line.Event.Usage
-		if u == nil || u.Parent == "" {
+		if line.Event.Kind != session.EventUsage || u == nil || u.Parent == "" || line.Event.Assignment != nil {
 			continue
 		}
 		k := key{line.Event.Host, u.Parent, line.Session}
@@ -982,10 +990,48 @@ func JoinSpawnUsage(events []session.LoadEvent, cacheDir string) {
 			rec, _ = readSpawnedAgent(hint.NewGate(cacheDir, who.factsKey()), k.child)
 			records[k] = rec
 		}
-		if rec.ID == k.child && rec.UntrustedJob == "" && jobtypes.ValidID(rec.Job) {
-			line.Event.Assignment = &session.SpawnAssignment{Job: rec.Job, Attempt: rec.Attempt, Generation: rec.Generation}
+		if rec.ID == k.child {
+			line.Event.Assignment = rec.assignmentAt(line.Event.AtMs)
 		}
 	}
+}
+
+// A retry can reuse the thread. A late import needs each interval.
+type spawnExecution struct {
+	Since      int64                   `json:"since_ms"`
+	Assignment session.SpawnAssignment `json:"assignment"`
+}
+
+func (rec *spawnedAgent) observeExecution(row jobtypes.Job, try jobtypes.Attempt, since int64) {
+	if row.Generation <= 0 || try.N <= 0 || try.Status.Started == 0 ||
+		rec.UntrustedJob != "" || row.ID != rec.Job || try.Job != rec.Job {
+		return
+	}
+	a := session.SpawnAssignment{Job: rec.Job, Attempt: try.N, Generation: row.Generation, Submission: try.Submission()}
+	if n := len(rec.Executions); n > 0 {
+		last := rec.Executions[n-1].Assignment
+		a.ExecutionID = last.ExecutionID
+		if a == last {
+			return
+		}
+	}
+	a.ExecutionID = rand.Text()
+	rec.Executions = append(rec.Executions, spawnExecution{Since: since, Assignment: a})
+}
+
+func (rec spawnedAgent) assignmentAt(ms int64) *session.SpawnAssignment {
+	if rec.UntrustedJob != "" || !jobtypes.ValidID(rec.Job) || ms == 0 && len(rec.Executions) != 1 {
+		return nil
+	}
+	for _, e := range slices.Backward(rec.Executions) {
+		if ms == 0 || ms >= e.Since {
+			if e.Assignment.Job != rec.Job {
+				return nil
+			}
+			return &e.Assignment
+		}
+	}
+	return nil
 }
 
 // spawnedAgent is what one subagent was spawned as, recorded under the id its host gave it.
@@ -1001,8 +1047,8 @@ type spawnedAgent struct {
 	// it. Kept so a reader can see the claim; it attributes nothing.
 	UntrustedJob string `json:"untrusted_job,omitempty"`
 	Job          string `json:"job,omitempty"`
-	Attempt      int    `json:"attempt,omitempty"`
-	Generation   int    `json:"generation,omitempty"`
+	// Executions contains only attempts observed for this child.
+	Executions []spawnExecution `json:"executions,omitempty"`
 	// ContextTokens is the agent's last observed context size, nil until its host
 	// reports usage for it.
 	ContextTokens *int64 `json:"context_tokens,omitempty"`
@@ -1035,6 +1081,11 @@ func recordSpawnedAgent(ctx context.Context, at location, facts hint.Gate, who h
 	// Usage is kept rather than replaced: a spawn that runs in the foreground returns after
 	// its child stopped, so the child's usage can already be on file.
 	prev, _ := readSpawnedAgent(facts, env.SpawnedAgent)
+	// The child's first call may already have recorded this spawn. A late
+	// completion must not rebind it to a newer attempt of the same job.
+	if prev.ID == env.SpawnedAgent && (prev.Job != "" || prev.UntrustedJob != "") {
+		return
+	}
 	rec := spawnedAgent{
 		ID:            env.SpawnedAgent,
 		Description:   env.Spawn.Description,
@@ -1050,11 +1101,10 @@ func recordSpawnedAgent(ctx context.Context, at location, facts hint.Gate, who h
 			writeSpawnedAgent(facts, env.SpawnedAgent, rec)
 			return
 		}
-		rec.Job, rec.Generation = row.ID, row.Generation
+		rec.Job = row.ID
 		if tries, err := leaseAttempts(ctx, at); err == nil {
-			if live := tries.Live(row.ID); live.Status.Started != 0 {
-				rec.Attempt = live.N
-			}
+			live := tries.Live(row.ID)
+			rec.observeExecution(row, live, live.Status.Started*1000)
 		}
 		child := jobs.Caller{Host: who.Host, Session: who.Session, Agent: env.SpawnedAgent}
 		_ = jobs.NewStore(at.jobs()).Bind(child, row.ID) // without a binding the child still resolves by its spawn record
@@ -1245,10 +1295,11 @@ func continuedRow(ctx context.Context, at location, facts hint.Gate, env hookReq
 		return jobtypes.Job{}, false
 	}
 	rec, ok := readSpawnedAgent(facts, resolveAgentID(facts, env.Target))
-	if !ok {
+	if !ok || rec.UntrustedJob != "" || rec.Job == "" {
 		return jobtypes.Job{}, false
 	}
-	return spawnTitleJob(ctx, at, rec.Description)
+	row, live := spawnTitleJob(ctx, at, rec.Description)
+	return row, live && row.ID == rec.Job
 }
 
 // continueTarget is what magus recorded about the agent a continue addresses, by its id

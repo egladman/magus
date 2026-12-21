@@ -84,6 +84,7 @@ type Cost struct {
 // UsageReport sums disjoint responses. Children partition the same observations
 // as their parent. Estimates use the current model table, independent of billing.
 type UsageReport struct {
+	PriceSource  string                  `json:"price_source,omitempty"`
 	Observations int                     `json:"observations"`
 	Input        int64                   `json:"input"`
 	CacheRead    int64                   `json:"cache_read"`
@@ -126,6 +127,28 @@ func priceUsage(t model.Table, id string, u session.Usage) (float64, bool) {
 	return total * p.Multiplier(u.Input+u.CacheRead+u.CacheWrite5m+u.CacheWrite1h) / 1e6, true
 }
 
+// usagePath keeps a transcript's claim out of the observed job totals. A
+// missing field in an old marker cannot be filled in from a transcript.
+func usagePath(ev session.AgentEvent) []string {
+	u, a := ev.Usage, ev.Assignment
+	if a != nil && (u.Job != "" && u.Job != a.Job ||
+		u.Generation > 0 && u.Generation != a.Generation ||
+		u.Attempt > 0 && u.Attempt != a.Attempt ||
+		u.Submission > 0 && u.Submission != a.Submission) {
+		return []string{"assignment conflict"}
+	}
+	if a == nil || a.Job == "" || a.ExecutionID == "" || a.Generation <= 0 || a.Attempt <= 0 || a.Submission <= 0 {
+		return []string{"unattributed"}
+	}
+	return []string{
+		"spawn job " + a.Job,
+		fmt.Sprintf("generation %d", a.Generation),
+		fmt.Sprintf("attempt %d", a.Attempt),
+		fmt.Sprintf("submission %d", a.Submission),
+		"execution " + a.ExecutionID,
+	}
+}
+
 // SummarizeUsage joins loaded child sessions by explicit parent IDs. Only
 // exclusive response counts belong here, never inclusive parent counters.
 func SummarizeUsage(fold session.Fold, id string, table model.Table) *UsageReport {
@@ -161,7 +184,7 @@ func SummarizeUsage(fold session.Fold, id string, table model.Table) *UsageRepor
 			queue = append(queue, parent)
 		}
 	}
-	var root UsageReport
+	root := UsageReport{PriceSource: "current model table"}
 	seen := map[stream]bool{}
 	for len(queue) > 0 {
 		k := queue[0]
@@ -174,28 +197,9 @@ func SummarizeUsage(fold session.Fold, id string, table model.Table) *UsageRepor
 		for _, ev := range events[k] {
 			u := *ev.Usage
 			usd, priced := priceUsage(table, ev.Agent.Model, u)
-			path := []string{"host " + k.host}
-			switch match := ev.Assignment; {
-			case match == nil && u.Job != "":
-				path = append(path, "reported job "+u.Job)
-			case match == nil:
-				path = append(path, "unattributed")
-			case u.Job != "" && u.Job != match.Job || u.Attempt > 0 && match.Attempt != u.Attempt:
-				path = append(path, "assignment conflict")
-				u.Attempt, u.Submission = 0, 0
-			default:
-				path = append(path, "spawn job "+match.Job)
-				if match.Generation > 0 {
-					path = append(path, fmt.Sprintf("generation %d", match.Generation))
-				}
-				u.Attempt = match.Attempt
-			}
-			if u.Attempt > 0 {
-				path = append(path, fmt.Sprintf("attempt %d", u.Attempt))
-			}
-			if u.Submission > 0 {
-				path = append(path, fmt.Sprintf("submission %d", u.Submission))
-			}
+			path := make([]string, 0, 10)
+			path = append(path, "host "+k.host)
+			path = append(path, usagePath(ev)...)
 			path = append(path, "session "+k.id, "phase "+cmp.Or(u.Phase, "unknown"), "model "+cmp.Or(ev.Agent.Model, "unknown"), "response "+ev.Ref)
 			r := &root
 			r.add(u, usd, priced)
@@ -494,8 +498,12 @@ func estimateDollars(main []activityCall, table model.Table) (*dollarEstimate, s
 func RenderCost(w io.Writer, c *Cost) {
 	fmt.Fprintln(w, "\nCost, with the root as the main thread:")
 	if u := c.Usage; u != nil {
-		fmt.Fprintf(w, "  Loaded usage: %d observations, %d input, %d cache reads, %d cache writes, %d output, $%.8f estimated at current rates (%d unpriced, %d gaps)\n",
-			u.Observations, u.Input, u.CacheRead, u.CacheWrite5m+u.CacheWrite1h, u.Output, u.EstimatedUSD, u.Unpriced, u.Gaps)
+		estimate := "cost unknown"
+		if u.Unpriced < u.Observations {
+			estimate = fmt.Sprintf("$%.8f for priced responses", u.EstimatedUSD)
+		}
+		fmt.Fprintf(w, "  Loaded usage: %d observations, %d input, %d cache reads, %d 5m cache writes, %d 1h cache writes, %d output, %s (%s, %d unpriced, %d gaps)\n",
+			u.Observations, u.Input, u.CacheRead, u.CacheWrite5m, u.CacheWrite1h, u.Output, estimate, u.PriceSource, u.Unpriced, u.Gaps)
 	}
 	line := func(s costSection, text string) {
 		if why, no := c.NotMeasured[s]; no {

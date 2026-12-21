@@ -777,9 +777,13 @@ type Agent struct {
 // SpawnAssignment is the local guard's observation, separate from an
 // imported usage event's job claim. It grants no lease.
 type SpawnAssignment struct {
-	Job        string `json:"job"`
-	Attempt    int    `json:"attempt,omitempty"`
-	Generation int    `json:"generation,omitempty"`
+	// ExecutionID identifies one observed worker execution across transcript
+	// imports. Older records without a key cannot identify an execution.
+	ExecutionID string `json:"execution_id,omitempty"`
+	Submission  int    `json:"submission,omitempty"`
+	Job         string `json:"job"`
+	Attempt     int    `json:"attempt,omitempty"`
+	Generation  int    `json:"generation,omitempty"`
 }
 
 // Usage is one response with disjoint token counts. Adapters leave unobserved
@@ -791,11 +795,13 @@ type Usage struct {
 	CacheWrite1h int64  `json:"cache_write_1h,omitempty"`
 	Output       int64  `json:"output"`
 	Parent       string `json:"parent,omitempty"`
-	Job          string `json:"job,omitempty"`
-	Attempt      int    `json:"attempt,omitempty"`
-	Submission   int    `json:"submission,omitempty"`
-	Phase        string `json:"phase,omitempty"`
-	Gap          bool   `json:"gap,omitempty"`
+	// These are adapter claims only. The guard supplies AgentEvent.Assignment.
+	Job        string `json:"job,omitempty"`
+	Generation int    `json:"generation,omitempty"`
+	Attempt    int    `json:"attempt,omitempty"`
+	Submission int    `json:"submission,omitempty"`
+	Phase      string `json:"phase,omitempty"`
+	Gap        bool   `json:"gap,omitempty"`
 }
 
 // AgentEvent is the payload of a [KindAgentEvent] record: one thing a host observed its
