@@ -8,6 +8,10 @@
 env XDG_STATE_HOME=$WORK/state
 env ACMECACHE=$WORK/acmecache
 
+# Supply a deterministic process snapshot without inspecting the host's processes.
+chmod 0755 bin/lsof
+env PATH=$WORK/bin:$PATH
+
 exec git init -q -b main .
 exec git add magusfile.buzz magus.yaml spells/acme/spell.buzz
 exec git -c user.email=a@b -c user.name=a commit -q -m init
@@ -47,6 +51,9 @@ stdin event.json
 exec magus buzz -s $__MAGUS_TEMPLATES/magus-reclaim-disk.buzz -- --agent-name claude-code
 ! stdout .
 
+-- bin/lsof --
+#!/bin/sh
+printf 'p%s\nn%s\n' "$$" "$PWD"
 -- stand-in --
 #!/bin/sh
 exit 0

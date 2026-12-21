@@ -110,9 +110,12 @@ exec magus session load --file $WORK/metrics.jsonl
 exec magus session load --file $WORK/metrics.jsonl
 exec magus session show parent -o json
 stdout '"observations": *3'
-stdout '"reported job example"'
-stdout '"attempt 1"'
-stdout '"attempt 2"'
+# Transcript claims alone cannot assign spend to a job or its attempts.
+stdout '"unattributed"'
+stdout '"session child"'
+stdout '"session retry"'
+stdout '"phase rework"'
+! stdout '"(reported job|spawn job|attempt) '
 stdout '"unpriced": *3'
 
 -- metrics.jsonl --
