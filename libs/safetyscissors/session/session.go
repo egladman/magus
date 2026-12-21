@@ -780,10 +780,10 @@ type SpawnAssignment struct {
 	// ExecutionID identifies one observed worker execution across transcript
 	// imports. Older records without a key cannot identify an execution.
 	ExecutionID string `json:"execution_id,omitempty"`
-	Submission  int    `json:"submission,omitempty"`
+	Submission  int    `json:"submission,omitzero"`
 	Job         string `json:"job"`
-	Attempt     int    `json:"attempt,omitempty"`
-	Generation  int    `json:"generation,omitempty"`
+	Attempt     int    `json:"attempt,omitzero"`
+	Generation  int    `json:"generation,omitzero"`
 }
 
 // Usage is one response with disjoint token counts. Adapters leave unobserved
@@ -791,17 +791,17 @@ type SpawnAssignment struct {
 type Usage struct {
 	Input        int64  `json:"input"`
 	CacheRead    int64  `json:"cache_read"`
-	CacheWrite5m int64  `json:"cache_write_5m,omitempty"`
-	CacheWrite1h int64  `json:"cache_write_1h,omitempty"`
+	CacheWrite5m int64  `json:"cache_write_5m,omitzero"`
+	CacheWrite1h int64  `json:"cache_write_1h,omitzero"`
 	Output       int64  `json:"output"`
 	Parent       string `json:"parent,omitempty"`
 	// These are adapter claims only. The guard supplies AgentEvent.Assignment.
 	Job        string `json:"job,omitempty"`
-	Generation int    `json:"generation,omitempty"`
-	Attempt    int    `json:"attempt,omitempty"`
-	Submission int    `json:"submission,omitempty"`
+	Generation int    `json:"generation,omitzero"`
+	Attempt    int    `json:"attempt,omitzero"`
+	Submission int    `json:"submission,omitzero"`
 	Phase      string `json:"phase,omitempty"`
-	Gap        bool   `json:"gap,omitempty"`
+	Gap        bool   `json:"gap,omitzero"`
 }
 
 // AgentEvent is the payload of a [KindAgentEvent] record: one thing a host observed its
@@ -815,8 +815,8 @@ type AgentEvent struct {
 	Host string `json:"host"`
 	// Agent is the model and host-version pair, zero when the host carries neither.
 	Agent      Agent            `json:"agent,omitzero"`
-	Usage      *Usage           `json:"usage,omitempty"`
-	Assignment *SpawnAssignment `json:"assignment,omitempty"`
+	Usage      *Usage           `json:"usage,omitzero"`
+	Assignment *SpawnAssignment `json:"assignment,omitzero"`
 	// Kind is one of [EventKinds]. The wire name stays "event" so stored payloads keep
 	// decoding.
 	Kind string `json:"event"`
