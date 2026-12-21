@@ -26,7 +26,7 @@
   the row's own `paths` postconditions that expect absent. It derives no lint over a file
   they cover and no test over a package whose every file they cover, and notes the
   postcondition that said so.
-- **Jobs can claim a declared output glob before the directory exists.** A write path such as `console/gen/assets/*` must match the target’s output declaration exactly. The guard still refuses a wider glob or a bare directory.
+- **Jobs can claim a declared output glob before the directory exists.** A write path such as `console/gen/assets/*` must match the target's output declaration exactly. The guard still refuses a wider glob or a bare directory.
 - **MCP splice checks live leases over stdio.** Agents launched with
   `magus mcp` can edit files their job owns. The server checks the shared
   job ledger on each request and refuses edits after the job ends.
