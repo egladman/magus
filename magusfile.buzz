@@ -75,7 +75,6 @@ import "project/libs/text" as textlib;
 import "project/libs/termkit";
 import "project/libs/clikit";
 import "project/libs/textsearch";
-import "project/docs/guides/integrations/agents" as agentdocs;
 
 // Declaring trusted keys is what enables the cache; the insecure arm ignores them all.
 // This reads raw env while the engine reads parsed config, so the two can disagree.
@@ -145,7 +144,7 @@ magus\project({
     // libs/embed: go.mod replaces it with the local module, so its Go builds into magus.
     // libs/result is not a project: result.buzz lives under this tree (go-build embeds it).
     // The rest are the libs whose targets these targets ctx.needs (MGS1062).
-    "depends_on": ["docs/guides/integrations/agents", "proto", "libs/diagram", "libs/embed", "libs/clikit", "libs/conventions",
+    "depends_on": ["proto", "libs/diagram", "libs/embed", "libs/clikit", "libs/conventions",
                    "libs/codec", "libs/diagnostics", "libs/gopherbuzz", "libs/proofread", "libs/scipbuzz",
                    "libs/safetyscissors", "libs/oci", "libs/secrets", "libs/termkit", "libs/testpairing", "libs/textsearch", "libs/xdg", "libs/spell",
                    "libs/text"],
@@ -426,6 +425,24 @@ fun ld_flags() > str {
         + " -X main.builtBy=" + built_by();
 }
 
+// Every script a shipped harness spell's hooks run, and the module they import. A hook
+// naming one missing here fails that harness's load.
+final GLUE = ["cursor-hook.buzz", "magus-buzz-check.buzz", "magus-checkpoint.buzz", "magus-command.buzz",
+              "magus-duration.buzz", "magus-observe.buzz", "magus-reclaim-disk.buzz", "magus-rehydrate.buzz",
+              "magus-session.buzz", "lib/hook.buzz"];
+
+export fun glue_generate(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.readsFiles(["docs/guides/integrations/agents/*.buzz", "docs/guides/integrations/agents/lib/*.buzz"]);
+    ctx.writesFiles([
+        "internal/agent/gen/glue/cursor-hook.buzz", "internal/agent/gen/glue/magus-buzz-check.buzz",
+        "internal/agent/gen/glue/magus-checkpoint.buzz", "internal/agent/gen/glue/magus-command.buzz",
+        "internal/agent/gen/glue/magus-duration.buzz", "internal/agent/gen/glue/magus-observe.buzz",
+        "internal/agent/gen/glue/magus-reclaim-disk.buzz", "internal/agent/gen/glue/magus-rehydrate.buzz",
+        "internal/agent/gen/glue/magus-session.buzz", "internal/agent/gen/glue/lib/hook.buzz"]);
+    final copied = hostconfig\copyGlue(GLUE, source: "docs/guides/integrations/agents", dest: "internal/agent/gen/glue", write: ctx.hasCharm("rw"));
+    if (copied.error -> e) { throw e.message; }
+}
+
 // Orders libs/spell's build of the OpenCode wasm runtime after the generators whose
 // output the wasm compiles; libs/spell owns the files it writes.
 export fun opencode_runtime_generate(ctx: magus\Context, args: [str]) > void !> any {
@@ -467,7 +484,7 @@ export fun go_build_product(ctx: magus\Context, args: [str]) > void !> any {
 
 fun link_magus(ctx: magus\Context, binary: str) > result\Result::<bool> {
     try {
-        ctx.needs(agentdocs\glue_generate, gopherbuzz\build, opencode_runtime_generate);
+        ctx.needs(glue_generate, gopherbuzz\build, opencode_runtime_generate);
         // The embedded spell type mirrors are an output, so the link must follow their
         // regeneration; ctx.readsFiles would replace the **/*.go footprint, not add to it.
         ctx.needs(spells_generate);

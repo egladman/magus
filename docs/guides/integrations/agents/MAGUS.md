@@ -19,5 +19,4 @@ Query: `magus query project=docs/guides/integrations/agents`
 | `ci`                      | The anchor `magus affected ci` keys off.                                                                                        |
 | `format`                  | format owns this directory's Markdown; the docs project formatting it would be MGS3001.                                         |
 | `install`                 | install installs node_modules through the typescript spell's pnpm-install op.                                                   |
-| `glue-generate`           |                                                                                                                                 |
 | `index-generate`          | Renders MAGUS.md, this project's target catalog.                                                                                |
