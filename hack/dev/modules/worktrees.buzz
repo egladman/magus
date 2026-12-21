@@ -1,0 +1,39 @@
+namespace worktrees;
+
+import "result";
+import "std";
+import "vcs";
+
+export object Worktree {
+    path: str,
+    branch: str?,
+}
+
+// Git lists the main worktree first. With -z even a newline belongs to the
+// path, and a detached HEAD has no branch field.
+export fun parse(porcelain: str) > [Worktree] {
+    final nul = std\char(0);
+    final found = mut [<Worktree>];
+    foreach (record in porcelain.split(nul + nul)) {
+        if (record == "") { continue; }
+        final fields = record.split(nul);
+        var branch: str? = null;
+        foreach (field in fields) {
+            if (field.startsWith("branch refs/heads/")) {
+                branch = field.sub(18);
+            }
+        }
+        found.append(Worktree{ path = fields[0].sub(9), branch = branch });
+    }
+    return found;
+}
+
+export fun list(root: str) > result\Result::<[Worktree]> {
+    final listed = vcs\cmd(["worktree", "list", "--porcelain", "-z"], opts: vcs\CommandOptions{ dir = root, quiet = true });
+    if (listed.error -> failed) { return result\Result::<[Worktree]>{ error = failed }; }
+    final trees = parse(listed.value!.stdout);
+    if (trees.len() == 0) {
+        return result\fail::<[Worktree]>("git worktree list returned no main worktree for {root}");
+    }
+    return result\ok::<[Worktree]>(trees);
+}

@@ -20,7 +20,7 @@ import "result";
 import "std";
 import "vcs";
 import "encoding/json";
-import "magus/reclaimdisk" as reclaim;
+import "hack/dev/modules/worktrees" as checkouts;
 
 import "assert";
 
@@ -76,6 +76,38 @@ fun jobsByCheckout() > result\Result::<{str: str}> {
     return result\ok::<{str: str}>(label);
 }
 
+fun displayPath(path: str, main: str) > str {
+    if (path == main) { return "."; }
+    if (path.startsWith(main + "/")) { return path.sub(main.len() + 1); }
+    return path;
+}
+
+fun parseRow(path: str, job: str, porcelain: str, ahead: str) > result\Result::<Row> {
+    final unpushed = std\parseInt(ahead.trim());
+    if (unpushed == null) {
+        return result\fail::<Row>("ls-worktrees: invalid git rev-list count for {path}: {ahead}");
+    }
+    final dirty = porcelain.split("\n").filter(fun (i: int, line: str) > bool => line.trim() != "").len();
+    return result\ok::<Row>(Row{ path = path, job = job, dirty = dirty, unpushed = unpushed! });
+}
+
+fun readRow(path: str, main: str, job: str) > result\Result::<Row> {
+    final shown = displayPath(path, main: main);
+    try {
+        if (!fs\isDir(path)) {
+            return result\ok::<Row>(Row{ path = shown, job = job, dirty = -1, unpushed = 0 });
+        }
+    } catch (err: any) {
+        return result\caught::<Row>(err, doing: "ls-worktrees: inspect {path}");
+    }
+    final opts = vcs\CommandOptions{ dir = path, quiet = true };
+    final status = vcs\cmd(["--no-optional-locks", "status", "--porcelain"], opts: opts);
+    if (status.error -> failed) { return result\Result::<Row>{ error = failed }; }
+    final ahead = vcs\cmd(["rev-list", "--count", "HEAD", "--not", "--remotes"], opts: opts);
+    if (ahead.error -> failed) { return result\Result::<Row>{ error = failed }; }
+    return parseRow(shown, job: job, porcelain: status.value!.stdout, ahead: ahead.value!.stdout);
+}
+
 // worktrees is a row per worktree of this repository, main first; with dirtyOnly, only
 // those holding uncommitted files or gone from disk.
 export fun worktrees(dirtyOnly: bool) > result\Result::<[Row]> {
@@ -84,26 +116,17 @@ export fun worktrees(dirtyOnly: bool) > result\Result::<[Row]> {
     if (jobs.error != null) {
         return result\Result::<[Row]>{ error = jobs.error };
     }
-    try {
-        final rootResult = vcs\root();
-        if (rootResult.error -> failed) { throw failed.message; }
-        final root = rootResult.value!;
-        final cmdResult = vcs\cmd(["worktree", "list", "--porcelain"], opts: vcs\CommandOptions{ dir = root, quiet = true });
-        if (cmdResult.error -> failed) { throw failed.message; }
-        final trees = reclaim\parseWorktrees(cmdResult.value!.stdout);
-        final main = if (trees.len() > 0) trees[0].path else "";
-        foreach (t in trees) {
-            final read = reclaim\status(t.path, deadline: 0.0);
-            if (read.error != null) {
-                throw read.error!.message;
-            }
-            final st = read.value!;
-            if (!dirtyOnly or st.dirty != 0) {
-                found.append(Row{ path = reclaim\displayPath(t.path, main: main), dirty = st.dirty, unpushed = st.unpushed, job = jobs.value![t.path] ?? "" });
-            }
+    final root = vcs\root();
+    if (root.error -> failed) { return result\Result::<[Row]>{ error = failed }; }
+    final listed = checkouts\list(root.value!);
+    if (listed.error -> failed) { return result\Result::<[Row]>{ error = failed }; }
+    final trees = listed.value!;
+    foreach (t in trees) {
+        final read = readRow(t.path, main: trees[0].path, job: jobs.value![t.path] ?? "");
+        if (read.error -> failed) { return result\Result::<[Row]>{ error = failed }; }
+        if (!dirtyOnly or read.value!.dirty != 0) {
+            found.append(read.value!);
         }
-    } catch (err: any) {
-        return result\caught::<[Row]>(err, doing: "ls-worktrees: list the worktrees");
     }
     return result\ok::<[Row]>(found);
 }
@@ -175,12 +198,10 @@ fun ledgerLines(repo: str) > result\Result::<[str]> {
 fun printUnaccounted() > result\Result::<bool> {
     try {
         final rootResult = vcs\root();
-        if (rootResult.error -> failed) { throw failed.message; }
-        final root = rootResult.value!;
-        final cmdResult = vcs\cmd(["worktree", "list", "--porcelain"], opts: vcs\CommandOptions{ dir = root, quiet = true });
-        if (cmdResult.error -> failed) { throw failed.message; }
-        final trees = reclaim\parseWorktrees(cmdResult.value!.stdout);
-        final repo = if (trees.len() > 0) trees[0].path else root;
+        if (rootResult.error -> failed) { return result\Result::<bool>{ error = failed }; }
+        final listed = checkouts\list(rootResult.value!);
+        if (listed.error -> failed) { return result\Result::<bool>{ error = failed }; }
+        final repo = listed.value![0].path;
         final lines = ledgerLines(repo);
         if (lines.error != null) {
             return result\Result::<bool>{ error = lines.error };
@@ -243,6 +264,27 @@ export fun main(args: [str]) > void !> any {
     foreach (line in render(rows.value!)) {
         std\print(line);
     }
+}
+
+test "linked checkouts preserve path bytes, main first, with no branch for a detached HEAD" {
+    final trees = checkouts\parse([
+        "worktree /work/repo", "HEAD 1", "branch refs/heads/main", "",
+        "worktree /work/repo/a b\nc", "HEAD 2", "detached", "",
+        "worktree /work/repo-copy", "HEAD 3", "branch refs/heads/fix/topic", "prunable missing", "", "",
+    ].join(std\char(0)));
+    assert\equal(trees.len(), want: 3, message: "one per worktree");
+    assert\equal(trees[0].branch, want: "main", message: "main first");
+    assert\isTrue(trees[1].branch == null, message: "no stale branch");
+    assert\equal(trees[2].branch, want: "fix/topic", message: "gone branch");
+    assert\equal(trees.map(fun (i: int, t: checkouts\Worktree) > str => displayPath(t.path, main: trees[0].path)),
+        want: [".", "a b\nc", "/work/repo-copy"], message: "relative only beneath main");
+}
+
+test "each porcelain row counts once and an unreadable unpushed count is an error" {
+    final row = parseRow(".", job: "topic", porcelain: "R  old -> new\n?? some file\n", ahead: "12\n");
+    assert\equal(row.value!.dirty, want: 2, message: "dirty");
+    assert\equal(row.value!.unpushed, want: 12, message: "unpushed");
+    assert\isTrue(parseRow(".", job: "", porcelain: "", ahead: "").error != null, message: "unknown is not zero");
 }
 
 test "rows render as aligned columns, a missing directory as gone" {

@@ -9,7 +9,7 @@ import "result";
 import "std";
 import "term";
 import "vcs";
-import "magus/reclaimdisk" as reclaim;
+import "hack/dev/modules/worktrees";
 import "hack/lib/prompt";
 
 final USAGE = "usage: magus buzz hack/dev/reclaim-lost-work.buzz -- [<item>]";
@@ -112,19 +112,18 @@ fun gather(root: str) > result\Result::<[AtRisk]> {
             found.append(AtRisk{ id = "preserved:{tail}", kind = "preserved", commit = line.sub(0, len: cut), target = "{KEPT_PREFIX}{tail}", note = refname, state = "" });
         }
 
-        final cmdResult = vcs\cmd(["worktree", "list", "--porcelain"], opts: vcs\CommandOptions{ dir = root, quiet = true });
-        if (cmdResult.error -> failed) { throw failed.message; }
-        final trees = reclaim\parseWorktrees(cmdResult.value!.stdout);
-        final main = if (trees.len() > 0) trees[0].path else "";
+        final listed = worktrees\list(root);
+        if (listed.error -> failed) { return result\Result::<[AtRisk]>{ error = failed }; }
+        final trees = listed.value!;
         foreach (t in trees) {
-            if (t.path == main or fs\isDir(t.path)) {
+            if (t.path == trees[0].path or fs\isDir(t.path)) {
                 continue;
             }
-            if (t.branch == "(detached)") {
+            if (t.branch -> branch) {
+                found.append(AtRisk{ id = "gone:{t.path}", kind = "gone", commit = branch, target = "{KEPT_PREFIX}{branch}", note = "{t.path}: gone, branch {branch}", state = "" });
+            } else {
                 found.append(AtRisk{ id = "gone:{t.path}", kind = "gone", commit = "", target = "", note = "{t.path}: gone, detached", state = "" });
-                continue;
             }
-            found.append(AtRisk{ id = "gone:{t.path}", kind = "gone", commit = t.branch, target = "{KEPT_PREFIX}{t.branch}", note = "{t.path}: gone, branch {t.branch}", state = "" });
         }
     } catch (err: any) {
         return result\caught::<[AtRisk]>(err, doing: "recover-work: list the at-risk work");
