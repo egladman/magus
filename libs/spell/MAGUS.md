@@ -8,16 +8,16 @@ Depends on: [libs/proofread](../proofread/MAGUS.md)
 
 Query: `magus query project=libs/spell`
 
-| Target                      | What it does                                                                                                              |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `generate`                  | Regenerates the catalog.                                                                                                  |
-| `mocks-generate`            | Generates the driver mock a consumer imports, and the assertion that it still satisfies Driver.                           |
-| `format`                    |                                                                                                                           |
-| `golangci-lint`             | The tree-wide conventions over this module, through the custom golangci-lint.                                             |
-| `ci`                        | The anchor `magus affected ci` keys off.                                                                                  |
-| `spells-generate`           | Writes the language spells and the catalog.                                                                               |
-| `opencode-runtime-generate` | Builds the OpenCode wasm runtime and its wasm_exec.js with go generate in the root module, where the wasm's source lives. |
-| `index-generate`            | Renders this project's target catalog.                                                                                    |
-| `lint`                      |                                                                                                                           |
-| `build`                     |                                                                                                                           |
-| `test`                      | Runs the suite; the root merges coverage.out into its coverage badge.                                                     |
+| Target                   | What it does                                                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `generate`               | Regenerates the catalog.                                                                                                  |
+| `driver-mocks-generate`  | Generates the driver mock a consumer imports, and the assertion that it still satisfies Driver.                           |
+| `format`                 |                                                                                                                           |
+| `spell-golangci-lint`    | The tree-wide conventions over this module, through the custom golangci-lint.                                             |
+| `ci`                     | The anchor `magus affected ci` keys off.                                                                                  |
+| `spell-catalog-generate` | Writes the language spells and the catalog.                                                                               |
+| `opencode-wasm-generate` | Builds the OpenCode wasm runtime and its wasm_exec.js with go generate in the root module, where the wasm's source lives. |
+| `index-generate`         | Renders this project's target catalog.                                                                                    |
+| `lint`                   |                                                                                                                           |
+| `build`                  |                                                                                                                           |
+| `test`                   | Runs the suite; the root merges coverage.out into its coverage badge.                                                     |
