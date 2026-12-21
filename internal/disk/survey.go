@@ -203,7 +203,7 @@ func (r *Reclaimer) branches(ctx context.Context, base string, trees []worktree,
 		items = append(items, Item{
 			Kind: "branch", Class: "removable", Name: name, Branch: name, Tip: parts[1], Path: holder,
 			Identity: fmt.Sprintf("%q:%q:%s", r.Root, r.Base, parts[1]),
-			Keys: []string{}, Caches: []Cache{}, Reasons: []string{why + "; every commit is on a remote or the base"},
+			Keys:     []string{}, Caches: []Cache{}, Reasons: []string{why + "; every commit is on a remote or the base"},
 		})
 	}
 	return items, nil
