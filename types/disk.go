@@ -2,7 +2,7 @@ package types
 
 // ReclaimDiskCommand is the shipped command a person or an agent runs to trim
 // declared caches and remove finished worktrees, printing what really happened.
-const ReclaimDiskCommand = `magus buzz -e 'import "magus/reclaimdisk" as r; r\reclaimNow();'`
+const ReclaimDiskCommand = `magus buzz -e 'import "std"; import "magus/disk"; final tick = disk\tick(disk\DiskTickOptions{ force = true }); if (tick.error -> e) { std\print("magus: the reclaim stopped: {e.message}"); } else { std\print(if (tick.value!.line == "") "magus: disk reclaim had nothing to do." else tick.value!.line); }'`
 
 // DiskUsage mirrors fs\diskUsage's record: the filesystem holding Path. FreeBytes is
 // what an unprivileged process may still write, which on most filesystems is less than
@@ -49,8 +49,8 @@ type DiskReclaim struct {
 }
 
 // DiskSample is one line of the disk store the reclaim hook appends to: the free space it
-// saw, and what it started or finished. At is Unix milliseconds. The diskwatch module
-// writes the line from Buzz with these JSON keys, and doctor reads it here.
+// saw, and what it started or finished. At is Unix milliseconds. The disk module
+// and doctor use these JSON keys for the shared history.
 type DiskSample struct {
 	At         float64 `json:"at"`
 	Path       string  `json:"path"`
@@ -60,4 +60,90 @@ type DiskSample struct {
 	// chunk, and "reclaimed" when a chunk finished; Detail says what that chunk did.
 	Action string `json:"action"`
 	Detail string `json:"detail"`
+}
+
+// DiskPlanOptions selects the base revision and additional worktree roots.
+// Caches requests a trim of workspace-declared caches on apply.
+type DiskPlanOptions struct {
+	Base         string
+	KeepRecentMs float64
+	Include      []string `json:",omitempty"`
+	Measure      bool
+	Caches       bool
+	KeepWithinMs float64
+}
+
+// DiskPlan is the inventory shown for confirmation or returned after apply.
+type DiskPlan struct {
+	Root      string
+	Base      string
+	Options   DiskPlanOptions
+	Worktrees []DiskWorktree `json:",omitempty"`
+	Branches  []DiskBranch   `json:",omitempty"`
+	Totals    DiskTotals
+	Applied   bool
+	Trimmed   string
+	Seal      string
+}
+
+// DiskWorktree retains the checkout's identity, protections and outcome.
+// KiB is -1 if not measured. Caches are included in that measurement.
+type DiskWorktree struct {
+	Path     string
+	Name     string
+	Branch   string
+	Tip      string
+	Identity string
+	Class    string
+	Reasons  []string    `json:",omitempty"`
+	Keys     []string    `json:",omitempty"`
+	KiB      int64       `buzz:"kib"`
+	Caches   []DiskCache `json:",omitempty"`
+	Result   string
+}
+
+// DiskBranch is an agent branch and its expected tip. Path identifies
+// the checkout to remove first, or is empty for a branch with no holder.
+type DiskBranch struct {
+	Name     string
+	Tip      string
+	Identity string
+	Path     string
+	Class    string
+	Reasons  []string `json:",omitempty"`
+	Result   string
+}
+
+// DiskCache is ignored build state measured inside a worktree.
+type DiskCache struct {
+	Path string
+	Kind string
+	KiB  int64 `buzz:"kib"`
+}
+
+// DiskTotals summarizes eligibility before removal.
+type DiskTotals struct {
+	Worktrees          int
+	RemovableWorktrees int
+	RemovableKiB       int64 `buzz:"removableKib"`
+	Branches           int
+	Kept               int
+	KeptBy             map[string]int `json:",omitempty"`
+}
+
+// DiskTickOptions allows a direct request to bypass the pressure triggers.
+type DiskTickOptions struct {
+	Force bool
+}
+
+// DiskTickReport describes a bounded maintenance run.
+type DiskTickReport struct {
+	Ran  bool
+	Line string
+}
+
+// DiskPending reports whether to schedule a tick and what to tell the user.
+type DiskPending struct {
+	Due  bool
+	Line string
 }
