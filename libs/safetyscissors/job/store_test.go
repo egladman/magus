@@ -38,6 +38,29 @@ func writable(opts ...Option) []Option {
 	return append([]Option{WithActor(func() Actor { return Actor{} }), WithNotices(func(Notice) {}), testCheckSpec()}, opts...)
 }
 
+func (s *StoreSuite) TestObserverReportsOneResultPerLedgerWrite() {
+	ctx := s.T().Context()
+	var results []WriteResult
+	st := s.open(WithWriteObserver(func(_ context.Context, result WriteResult) {
+		results = append(results, result)
+	}))
+	s.Require().NoError(st.Rewrite(ctx, func(f *Rows) error {
+		f.Jobs = []Job{{ID: "a", State: StateDeclared}, {ID: "b", State: StateDeclared}}
+		return nil
+	}))
+	s.Require().NoError(st.Rewrite(ctx, func(*Rows) error { return nil }))
+	s.Require().NoError(st.Rewrite(ctx, func(*Rows) error { return ErrSkipWrite }))
+	_, err := st.Delete(ctx, "a", false)
+	s.Require().NoError(err)
+	_, err = st.Clear(ctx)
+	s.Require().NoError(err)
+	s.Equal([]WriteResult{
+		{action: "rewrite", Committed: true},
+		{action: "delete", ID: "a", Committed: true},
+		{action: "clear", Committed: true},
+	}, results)
+}
+
 func (s *StoreSuite) TestAStoreWithNoActorRefusesAWrite() {
 	st, err := Open(s.T().Context(), Config{Dir: s.dir}, WithNotices(func(Notice) {}))
 	s.Require().NoError(err)
@@ -253,15 +276,69 @@ func (s *StoreSuite) TestAnOlderBuildsCamelCaseFileIsRefused() {
 }
 
 func (s *StoreSuite) TestAFileAtANewerStoreVersionIsRefused() {
-	s.Require().NoError(os.WriteFile(filepath.Join(s.dir, jobsFileName),
-		[]byte(`{"api_version":"safetyscissors.job/v1alpha3","kind":"JobList"}`+"\n"), 0o600))
+	ctx := s.T().Context()
+	const next = "safetyscissors.job/v1alpha3"
+	current := s.open(WithMigrations(next, func(_ context.Context, path string, from object.Version, _ []codeclines.Entry) error {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(path, []byte(strings.Replace(string(data), string(from), next, 1)), 0o600)
+	}))
+	snapshot := func() map[string]string {
+		files := map[string]string{}
+		for _, name := range []string{jobsFileName, attemptsFileName, grantsFileName, gradesFileName} {
+			data, err := os.ReadFile(filepath.Join(s.dir, name))
+			s.Require().NoError(err)
+			files[name] = string(data)
+		}
+		return files
+	}
+	var before map[string]string
+	old := s.open(WithTree(func(context.Context) (string, error) {
+		// Upgrade between Grade reading the job and committing its verdict.
+		_, err := current.Read(ctx)
+		s.Require().NoError(err)
+		before = snapshot()
+		return "tree", nil
+	}))
+	row, err := old.Update(ctx, "a", func(row *Job) { row.State = StateRunning })
+	s.Require().NoError(err)
+	ended := Attempt{Job: "a", N: 1, Status: AttemptStatus{Started: 1, Ended: 2, End: AttemptEndExit}}
+	s.Require().NoError(old.RecordAttempt(ctx, ended))
+	_, err = old.Grant(ctx, row.ID, "once", 0)
+	s.Require().NoError(err)
+	_, err = old.record(ctx, run{job: row.ID})
+	s.Require().NoError(err)
 
-	_, err := s.open().List(s.T().Context(), IncludingEnded(), Swept())
-
+	_, err = old.Grade(ctx, row.ID, nil)
 	var newer *NewerWriterError
 	s.Require().ErrorAs(err, &newer)
-	s.Equal(object.Version("safetyscissors.job/v1alpha3"), newer.Found)
+	s.Equal(object.Version(next), newer.Found)
 	s.Equal(APIVersion, newer.Known)
+	_, err = old.List(ctx, IncludingEnded(), Swept())
+	s.Require().ErrorAs(err, &newer)
+	s.Require().ErrorAs(old.Rewrite(ctx, func(*Rows) error {
+		s.FailNow("an older writer entered the rewrite")
+		return nil
+	}), &newer)
+	ended.N++
+	s.Require().ErrorAs(old.RecordAttempt(ctx, ended), &newer)
+	_, err = old.ChangeLiveAttempt(ctx, row.ID, func(*Attempt) bool {
+		s.FailNow("an older writer began changing the attempt")
+		return true
+	})
+	s.Require().ErrorAs(err, &newer)
+	_, err = old.Revoke(ctx, row.ID, "once")
+	s.Require().ErrorAs(err, &newer)
+	spent, err := old.ConsumeGrant(ctx, row, "once")
+	s.Require().ErrorAs(err, &newer)
+	s.False(spent)
+	s.Equal(before, snapshot())
+
+	spent, err = current.ConsumeGrant(ctx, row, "once")
+	s.Require().NoError(err)
+	s.True(spent)
 }
 
 func (s *StoreSuite) TestAnOlderFileIsMigratedUnderTheLock() {
@@ -273,11 +350,21 @@ func (s *StoreSuite) TestAnOlderFileIsMigratedUnderTheLock() {
 		return os.WriteFile(path, []byte(`{"api_version":"safetyscissors.job/v1alpha2","kind":"JobList"}`+"\n"), 0o600)
 	}
 
-	f, err := s.open(WithMigrations("safetyscissors.job/v1alpha2", migrate)).Read(s.T().Context())
+	st := s.open(WithMigrations("safetyscissors.job/v1alpha2", migrate))
+	_, err := st.PinAuthorities(s.T().Context())
+	s.Require().Error(err)
+	s.Empty(found, "a pin lookup must not migrate the ledger")
+	f, err := st.Read(s.T().Context())
 
 	s.Require().NoError(err)
 	s.Equal([]object.Version{"safetyscissors.job/v1alpha1"}, found)
 	s.Equal(object.Version("safetyscissors.job/v1alpha2"), f.Version, "the header's api_version is the store version")
+
+	stale := s.open(WithMigrations(APIVersion, func(context.Context, string, object.Version, []codeclines.Entry) error {
+		return nil // A successful callback alone does not prove that the header matches.
+	}))
+	_, err = stale.Update(s.T().Context(), "a", func(*Job) { s.FailNow("incompatible header after migration") })
+	s.Require().ErrorAs(err, new(*NewerWriterError))
 }
 
 func (s *StoreSuite) TestAStoreVersionThatDoesNotParseIsRefused() {
@@ -346,6 +433,8 @@ func (s *StoreSuite) TestARowRequiringAnUnknownFeatureIsReadButNotWritten() {
 	rows, err := st.List(s.T().Context(), IncludingEnded(), Swept())
 	s.Require().NoError(err)
 	s.Require().Len(rows, 1)
+	_, err = st.PinAuthorities(s.T().Context())
+	s.Require().ErrorAs(err, new(*NewerRecordsError))
 	_, err = st.Update(s.T().Context(), "a", func(r *Job) { r.Parent = "p" })
 
 	var newer *NewerRecordsError
@@ -569,6 +658,13 @@ func (s *StoreSuite) TestAnAttemptOfAnotherVersionIsRefused() {
 	var newer *NewerRecordsError
 	s.Require().ErrorAs(err, &newer)
 	s.Equal("attempt 1 of a", newer.Record)
+
+	st := s.open()
+	ctx := s.T().Context()
+	_, err = st.Update(ctx, "b", func(*Job) {})
+	s.Require().NoError(err)
+	err = st.RecordAttempt(ctx, Attempt{Job: "b", N: 1, Status: AttemptStatus{Started: 1, Ended: 2, End: AttemptEndExit}})
+	s.Require().ErrorAs(err, &newer, "a write for another job can compact the unknown attempt")
 }
 
 func (s *StoreSuite) TestARowThatEndsClosesItsRunningTry() {

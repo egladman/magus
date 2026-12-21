@@ -13,6 +13,10 @@ import "assert";
 
 export fun mgs_getName() > str { return "codex"; }
 
+export fun mgs_listModels() > [HarnessModel] {
+    return [HarnessModel{id = "gpt-5.6-luna", tier = "routine"}];
+}
+
 // Codex documents no project-directory variable for a hook. -C . names the hook's working
 // directory explicitly so PATH's magus can hand off to that workspace's own build.
 final HOOK_DIR = ".";
@@ -232,7 +236,7 @@ export fun mgs_getHarness() > Harness {
 }
 
 export fun mgs_getSkills() > HarnessSkills {
-    return HarnessSkills{paths = [".agents/skills"], form = SkillForm.both};
+    return HarnessSkills{paths = [".agents/skills"]};
 }
 
 // No official page names a Codex discovery tool, so no render may restrict one.
@@ -425,7 +429,6 @@ test "mgs_getName is the harness id describe and verify look up" {
 
 test "mgs_getHarness names the Codex hooks file and mgs_getSkills .agents/skills" {
     assert\equal(mgs_getHarness().config.path, want: ".codex/hooks.json", message: "workspace-relative host config path");
-    assert\equal(mgs_getSkills().form.value, want: "both", message: "the short skills and their full twins");
     assert\equal(mgs_getSkills().paths.join(","), want: ".agents/skills", message: "Codex reads .agents/skills");
 }
 

@@ -18,7 +18,10 @@ func RegisterXml(ctx context.Context, sess *buzz.Session) vm.Value {
 	_ = sess
 	m := vm.NewMap()
 	m.MapSet("render", vm.DirectValue("xml.render", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		node := ffi.Any(bzArgs, 0)
+		node, err := ffi.Any(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ret0, err := xml.XMLRender(ctx, node)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
@@ -28,7 +31,10 @@ func RegisterXml(ctx context.Context, sess *buzz.Session) vm.Value {
 	m.MapSet("element", vm.DirectValue("xml.element", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		tag := ffi.String(bzArgs, 0)
 		attrs := ffi.StringSlice(bzArgs, 1)
-		children := ffi.Any(bzArgs, 2)
+		children, err := ffi.Any(bzArgs, 2)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ret0, err := xml.XMLElement(ctx, tag, attrs, children)
 		if err != nil {
 			return vm.Null, ffi.Error(err)

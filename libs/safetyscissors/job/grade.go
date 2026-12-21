@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"time"
@@ -300,19 +299,15 @@ func (s *Store) gradesLog() (lines.Store[gradesEntry], error) {
 	})
 }
 
-// appendGrades appends entries holding the store's mutex and grades.jsonl's lock.
+// appendGrades rechecks the ledger after the run or grading work has finished.
 func (s *Store) appendGrades(ctx context.Context, entries ...gradesEntry) error {
 	log, err := s.gradesLog()
 	if err != nil {
 		return err
 	}
-	// Made here, before the lock creates it world-readable, as a row write makes it.
-	if err := os.MkdirAll(filepath.Dir(log.Path()), 0o700); err != nil {
-		return fmt.Errorf("job: create store %s: %w", filepath.Dir(log.Path()), err)
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.wrap(log.Update(ctx, func([]gradesEntry) []gradesEntry { return entries }))
+	return s.writeLog(ctx, func(Rows) error {
+		return s.wrap(log.Update(ctx, func([]gradesEntry) []gradesEntry { return entries }))
+	})
 }
 
 func runType() object.Header {

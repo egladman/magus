@@ -1,0 +1,7 @@
+proofread:
+  baseline:
+    auth.go: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 1}
+    image.go: {code-comment-budget: 5, code-comment-sentence: 9, comment-caps: 1}
+    oci.go: {code-comment-budget: 7, code-comment-sentence: 15, comment-caps: 7}
+    oci_test.go: {code-comment-budget: 4, code-comment-sentence: 12, comment-caps: 4}
+    referrers_test.go: {code-comment-sentence: 1, comment-caps: 2}

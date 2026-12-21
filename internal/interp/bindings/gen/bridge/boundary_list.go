@@ -12,6 +12,7 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/termkit"
+	"github.com/egladman/magus/libs/termkit/layout"
 	"github.com/egladman/magus/libs/termkit/screen"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/check"
@@ -43,6 +44,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "AttentionRequest", Zero: types.AttentionRequest{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
 		return ObjectAttentionRequest(v.(types.AttentionRequest), enums)
 	}},
+	{Name: "Branch", Zero: layout.Branch{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectLayoutBranch(v.(layout.Branch), enums) }},
 	{Name: "BuzzFile", Zero: types.BuzzFile{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectBuzzFile(v.(types.BuzzFile)) }},
 	{Name: "BuzzFunction", Zero: types.BuzzFunction{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectBuzzFunction(v.(types.BuzzFunction)) }},
 	{Name: "BuzzStatement", Zero: types.BuzzStatement{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectBuzzStatement(v.(types.BuzzStatement)) }},
@@ -141,8 +143,17 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "DirCall", Zero: types.DirCall{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDirCall(v.(types.DirCall)) }},
 	{Name: "DiscoveryFile", Zero: spells.DiscoveryFile{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDiscoveryFile(v.(spells.DiscoveryFile)) }},
 	{Name: "DiscoveryQuery", Zero: spells.DiscoveryQuery{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDiscoveryQuery(v.(spells.DiscoveryQuery)) }},
+	{Name: "DiskBranch", Zero: types.DiskBranch{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDiskBranch(v.(types.DiskBranch)) }},
+	{Name: "DiskCache", Zero: types.DiskCache{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDiskCache(v.(types.DiskCache)) }},
+	{Name: "DiskPending", Zero: types.DiskPending{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDiskPending(v.(types.DiskPending)) }},
+	{Name: "DiskPlan", Zero: types.DiskPlan{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDiskPlan(v.(types.DiskPlan)) }},
+	{Name: "DiskPlanOptions", Zero: types.DiskPlanOptions{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDiskPlanOptions(v.(types.DiskPlanOptions)) }},
 	{Name: "DiskReclaim", Zero: types.DiskReclaim{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDiskReclaim(v.(types.DiskReclaim)) }},
+	{Name: "DiskSample", Zero: types.DiskSample{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDiskSample(v.(types.DiskSample)) }},
+	{Name: "DiskTickReport", Zero: types.DiskTickReport{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDiskTickReport(v.(types.DiskTickReport)) }},
+	{Name: "DiskTotals", Zero: types.DiskTotals{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDiskTotals(v.(types.DiskTotals)) }},
 	{Name: "DiskUsage", Zero: types.DiskUsage{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDiskUsage(v.(types.DiskUsage)) }},
+	{Name: "DiskWorktree", Zero: types.DiskWorktree{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDiskWorktree(v.(types.DiskWorktree)) }},
 	{Name: "DoctorReport", Zero: types.DoctorReport{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDoctorReport(v.(types.DoctorReport), enums) }},
 	{Name: "DoctorSummary", Zero: types.DoctorSummary{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDoctorSummary(v.(types.DoctorSummary)) }},
 	{Name: "Document", Zero: imagetypes.Document{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectImageDocument(v.(imagetypes.Document), enums) }},
@@ -199,6 +210,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	}},
 	{Name: "GuardBinary", Zero: types.GuardBinary{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectGuardBinary(v.(types.GuardBinary)) }},
 	{Name: "GuardVerdict", Zero: verdict.Verdict{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectGuardVerdict(v.(verdict.Verdict), enums) }},
+	{Name: "Guides", Zero: layout.Guides{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectLayoutGuides(v.(layout.Guides)) }},
 	{Name: "HarnessChange", Zero: types.HarnessChange{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectHarnessChange(v.(types.HarnessChange), enums) }},
 	{Name: "HarnessFile", Zero: types.HarnessFile{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectHarnessFile(v.(types.HarnessFile), enums) }},
 	{Name: "HarnessInstallation", Zero: types.HarnessInstallation{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
@@ -251,6 +263,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	}},
 	{Name: "JobUnmerged", Zero: job.Unmerged{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobUnmerged(v.(job.Unmerged)) }},
 	{Name: "JobUnmergedReport", Zero: job.UnmergedReport{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobUnmergedReport(v.(job.UnmergedReport)) }},
+	{Name: "JobUnresolved", Zero: job.Unresolved{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobUnresolved(v.(job.Unresolved)) }},
 	{Name: "JobWorktree", Zero: job.Worktree{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobWorktree(v.(job.Worktree)) }},
 	{Name: "KnowledgeAnswer", Zero: types.KnowledgeAnswer{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
 		return ObjectKnowledgeAnswer(v.(types.KnowledgeAnswer), enums)
@@ -475,6 +488,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "TierReport", Zero: types.TierReport{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectTierReport(v.(types.TierReport), enums) }},
 	{Name: "ToolReport", Zero: types.ToolReport{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectToolReport(v.(types.ToolReport)) }},
 	{Name: "ToolStatus", Zero: types.ToolStatus{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectToolStatus(v.(types.ToolStatus)) }},
+	{Name: "TreeDiff", Zero: layout.TreeDiff{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectLayoutTreeDiff(v.(layout.TreeDiff), enums) }},
 	{Name: "Trend", Zero: types.Trend{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectTrend(v.(types.Trend)) }},
 	{Name: "TrendEntry", Zero: types.TrendEntry{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectTrendEntry(v.(types.TrendEntry)) }},
 	{Name: "TrimReport", Zero: types.TrimReport{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectTrimReport(v.(types.TrimReport)) }},

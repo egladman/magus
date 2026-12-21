@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/types"
 )
 
@@ -52,26 +51,26 @@ func ReportRemovedSkills(w io.Writer, removed []string, dryRun bool) {
 // binary no longer ships. Only directories carrying magus's stamp are candidates
 // (see Catalog.StaleSkillDirs), so a hand-authored skill beside them survives.
 // Under dryRun it touches nothing and returns what a run would write and remove.
-func (c *Catalog) InstallSkillTree(base, leaf string, force, dryRun bool, form types.SkillForm) (written, changed, removed []string, err error) {
+func (c *Catalog) InstallSkillTree(base, leaf string, force, dryRun bool) (written, changed, removed []string, err error) {
 	if dryRun {
-		if written, err = c.PlanSkillTree(base, leaf, form); err != nil {
+		if written, err = c.PlanSkillTree(base, leaf); err != nil {
 			return nil, nil, nil, err
 		}
-		removed, err = c.StaleSkillDirs(base, leaf, form)
+		removed, err = c.StaleSkillDirs(base, leaf)
 		return written, nil, removed, err
 	}
-	if written, changed, err = c.WriteSkillTree(base, leaf, force, form); err != nil {
+	if written, changed, err = c.WriteSkillTree(base, leaf, force); err != nil {
 		return nil, nil, nil, err
 	}
 	// After writing, never before: a prune that ran first would delete a skill
 	// this install then failed to replace.
-	removed, err = c.PruneSkillTree(base, leaf, form)
+	removed, err = c.PruneSkillTree(base, leaf)
 	return written, changed, removed, err
 }
 
 // InstallHints is what an install tells the reader to do next, one line per hint, in the
 // order they print. Empty when nothing was written.
-func (c *Catalog) InstallHints(dir string, written, changed []string, form types.SkillForm, dryRun bool) []string {
+func (c *Catalog) InstallHints(dir string, written, changed []string, dryRun bool) []string {
 	if len(written) == 0 {
 		return nil
 	}
@@ -94,11 +93,14 @@ func (c *Catalog) InstallHints(dir string, written, changed []string, form types
 		hints = append(hints, fmt.Sprintf("updated %d of %d skill file(s), the rest already current; commit them so your team and agents share them: %s",
 			len(changed), len(written), strings.Join(skillNames(changed), ", ")))
 	}
+	for _, path := range changed {
+		if filepath.Base(path) == "SKILL.md" && filepath.Base(filepath.Dir(path)) == "magus-multi-agent" {
+			hints = append(hints, `Optional prompt for this task: "Use subagents for independent work within my budget. Load magus-multi-agent before delegating."`)
+			break
+		}
+	}
 	if cost := c.ContextCost(dir, written); cost != "" {
 		hints = append(hints, cost)
-	}
-	if form == types.SkillFormBoth {
-		hints = append(hints, "both installs the short body under each skill's own name plus an always-full <name>-full reference; pass --skill-form=short or --skill-form=full when one body per skill is required")
 	}
 	// MAGUS.md is regenerated for HUMAN readers; the skills send agents to the live
 	// verbs instead, because a generated index is only true as of its last run.
@@ -117,7 +119,7 @@ func skillNames(paths []string) []string {
 		out = append(out, filepath.Base(filepath.Dir(p)))
 	}
 	slices.Sort(out)
-	return out
+	return slices.Compact(out)
 }
 
 // PasteOffer is the managed AGENTS.md block offered for the developer to paste, with the
@@ -163,28 +165,21 @@ func DeclaresRoutingIndex(ctx context.Context, dir string, findRoot func(string)
 	return slices.ContainsFunc(outputs, func(g types.Glob) bool { return g.Pattern == "MAGUS.md" })
 }
 
-// ContextCost tells the caller how many bytes of instruction the install
-// just added, and what the other form would have cost. Empty when nothing always-loaded
-// was written.
+// ContextCost separates skill instructions from references opened on demand.
 //
 // BYTES, not tokens: a token count is only true for one tokenizer, and these
 // files are installed for whatever host the reader uses. Printed at all for
 // accountability: an install that never states its own cost has no pressure on
 // it to shrink.
 func (c *Catalog) ContextCost(dir string, written []string) string {
-	// Twins are counted separately, not folded in: only the primary is
-	// always-loaded, and a twin is a reference copy fetched by name when a reader
-	// needs the long form. Summing them would report the always-loaded cost as
-	// roughly double what a session actually carries.
-	var installed int64
-	var twins int64
+	var installed, references int64
 	for _, rel := range written {
 		info, err := os.Stat(filepath.Join(dir, rel))
 		if err != nil {
 			continue
 		}
-		if IsFullTwinName(filepath.Base(filepath.Dir(rel))) {
-			twins += info.Size()
+		if filepath.Base(rel) == referenceFile {
+			references += info.Size()
 			continue
 		}
 		installed += info.Size()
@@ -192,15 +187,9 @@ func (c *Catalog) ContextCost(dir string, written []string) string {
 	if installed == 0 {
 		return ""
 	}
-	msg := fmt.Sprintf("context cost: %s of always-loaded instructions", byteSize(installed))
-	// What the always-loaded set would cost if the long form were the one carried. Kept
-	// even though it is no longer a flag to choose between, because it is the number that
-	// justifies the split: without it the reader cannot see what the shorter form buys.
-	if alt, err := c.VariantSize(tier.SkillVariantFull); err == nil && alt > installed {
-		msg += fmt.Sprintf("; the full form would be %s", byteSize(alt))
-	}
-	if twins > 0 {
-		msg += fmt.Sprintf("; plus %s of full twins, loaded only when asked for by name", byteSize(twins))
+	msg := fmt.Sprintf("context cost: %s of skill instructions", byteSize(installed))
+	if references > 0 {
+		msg += fmt.Sprintf("; plus %s of references opened on demand", byteSize(references))
 	}
 	return msg
 }

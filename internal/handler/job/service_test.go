@@ -18,7 +18,6 @@ import (
 	jobstore "github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/proc"
 	"github.com/egladman/magus/internal/recorder"
-	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
@@ -38,16 +37,9 @@ func seedFiled(t *testing.T, store *jobstore.Store, id string, result *job.Resul
 	t.Helper()
 	path, err := store.Path()
 	require.NoError(t, err)
-	raw, err := json.Marshal(result)
-	require.NoError(t, err)
-	var filed map[string]any
-	require.NoError(t, json.Unmarshal(raw, &filed))
-	// An attempt stores its result without the result's own api_version, as the store writes it.
-	delete(filed, "api_version")
-	line, err := json.Marshal(map[string]any{
-		"api_version": job.APIVersion, "kind": "Attempt",
-		"spec": map[string]any{"job": id, "n": 1}, "status": map[string]any{"result": filed},
-	})
+	line, err := job.MarshalAttempt(job.Attempt{
+		Job: id, N: 1, Status: job.AttemptStatus{Result: result},
+	}, false)
 	require.NoError(t, err)
 	require.NoError(t, lines.Append(filepath.Join(filepath.Dir(path), "attempts.jsonl"), [][]byte{line}, 0o600))
 }
@@ -99,12 +91,16 @@ func TestSubmit_CoalescedReportsRunningInvocation(t *testing.T) {
 		return &proc.StatusReply{Calls: []proc.Call{{Args: []string{"server", "rotate-activities"}, Inv: "inv-running"}}}, nil
 	}
 	s := newTestService(ws, submit, status)
+	s.store = jobstore.NewStore(jobstore.Location{StateBase: t.TempDir(), CacheDir: ws.dir, Root: ws.dir})
 
 	resp, err := s.RunJob(context.Background(), connect.NewRequest(&jobv1.RunJobRequest{Name: "jobs/rotate-activities"}))
 	require.NoError(t, err)
 	require.Equal(t, jobv1.SubmitState_SUBMIT_STATE_ALREADY_RUNNING, resp.Msg.State)
 	require.Equal(t, "inv-running", resp.Msg.InvocationId)
 	require.True(t, resp.Msg.Job.Running)
+	rows, err := s.store.List(t.Context(), job.IncludingEnded())
+	require.NoError(t, err)
+	require.Empty(t, rows, "a coalesced reply must not write a running row")
 }
 
 func TestSubmit_ProcErrorIsInternal(t *testing.T) {
@@ -146,7 +142,7 @@ func TestJobInfo_LastRunFromTrailAndTargetSize(t *testing.T) {
 	dir := t.TempDir()
 	// A completed rotate-activities job in the trail, plus two more events so Stat has a count of 3.
 	start := time.UnixMilli(1_000_000).UnixMilli()
-	recorder.AppendCall(withSecrets(t.Context()), dir, journal.Call{Time: time.UnixMilli(start), Kind: journal.CallKindJob, Name: "server rotate-activities", Outcome: journal.OutcomeOK, Duration: 250 * time.Millisecond})
+	recorder.AppendCall(withSecrets(t.Context()), dir, journal.Call{Time: time.UnixMilli(start), Kind: journal.CallKindServerActivity, Workspace: dir, Name: "server rotate-activities", Outcome: journal.OutcomeOK, Duration: 250 * time.Millisecond})
 	recorder.AppendCall(withSecrets(t.Context()), dir, journal.Call{Time: time.UnixMilli(start + 1), Kind: journal.CallKindMCPTool, Name: "query", Outcome: journal.OutcomeOK})
 	recorder.AppendCall(withSecrets(t.Context()), dir, journal.Call{Time: time.UnixMilli(start + 2), Kind: journal.CallKindMCPTool, Name: "explain", Outcome: journal.OutcomeOK})
 
@@ -258,9 +254,9 @@ func TestListJobs_ServesTheStoredRowVerbatim(t *testing.T) {
 	})
 	require.NoError(t, err)
 	seedFiled(t, store, "job-a", &job.Result{
-		ChangedPaths:    []string{"internal/job/store.go"},
-		UnresolvedRisks: []string{"schema churn"},
-		Descendants:     []string{"job-b"},
+		ChangedPaths: []string{"internal/job/store.go"},
+		Unresolved:   job.Unresolved{Risks: []string{"schema churn"}},
+		Descendants:  []string{"job-b"},
 	})
 	// The store derives a release from a claim that shrinks, so giving up types/job.go is
 	// the only way to get one onto the wire.
@@ -310,7 +306,7 @@ func TestListJobs_ServesTheStoredRowVerbatim(t *testing.T) {
 
 	require.NotNil(t, got.Result)
 	require.Equal(t, []string{"internal/job/store.go"}, got.Result.ChangedPaths)
-	require.Equal(t, []string{"schema churn"}, got.Result.UnresolvedRisks)
+	require.Equal(t, []string{"schema churn"}, got.Result.Unresolved.Risks)
 	require.Equal(t, []string{"job-b"}, got.Result.Descendants)
 
 	scout := byID["scout"]

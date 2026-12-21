@@ -335,7 +335,7 @@ func (s *Server) Serve(ctx context.Context) error {
 				Workspace: svc,
 				Anchors:   opts.ReviewAnchors(),
 			}, log)
-			diffRunH := diffhandler.NewRunHandler(svc, opts.Magus.CacheDir(), opts.Version, log)
+			diffRunH := diffhandler.NewRunHandler(svc, diffRoot, opts.Magus.CacheDir(), opts.Version, log)
 			// The DERIVED plan: the target DAG the engine computes for plain work. It reads
 			// the same two sources the console already trusts (the service for structure and
 			// live pool state, the output store for each node's last outcome and its ref), so

@@ -16,10 +16,9 @@ layers, and the layer decides where its source lives and what it may import.
 
 - **std** holds generic libraries: fs, json, lcov, result. They import no
   `magus` module and name no magus concept. Their sources live in `std/lib/`.
-- **magus/\*** holds product mechanisms: `magus/diagram`, `magus/reclaimdisk`,
-  `magus/diskwatch`, `magus/modeltiers`. Each is embedded from the package that
-  owns it, the way `libs/diagram` ships `magus/diagram`, and never from
-  `std/lib/`.
+- **magus/\*** holds product mechanisms. Go implementations expose generated
+  Buzz declarations, as in `magus/io`. A module written in Buzz lives with
+  its owner, as `magus/diagram` does in `libs/diagram`.
 - **spells** hold toolchain knowledge: how a go, node or buf project is built.
 - **library** holds importable policy: `libs/analyzer` and `libs/guardrule`. Each is
   a nested Go module that also holds its Buzz sources. Both import std and `magus`
@@ -58,7 +57,7 @@ The disk sampler is a product mechanism, owned by the disk package and
 registered at its magus path. The hook imports it by that path:
 
 ```buzz
-import "magus/diskwatch";
+import "magus/io" as disk;
 ```
 
 ## Bad

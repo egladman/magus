@@ -14,34 +14,41 @@ func (s *Store) ConsumeGrant(ctx context.Context, row Job, rule string) (bool, e
 	if s.Actor().Bound() {
 		return false, s.wrap(&GrantRefusedError{Lease: s.Actor().Lease})
 	}
-	tries, err := s.Attempts(ctx)
-	if err != nil {
-		return false, err
-	}
 	log, err := s.grantsLog()
 	if err != nil {
 		return false, err
 	}
 	var spent bool
-	var decodeErr error
-	err = log.Update(ctx, func(records []grantRecord) []grantRecord {
-		for _, r := range slices.Backward(records) {
-			if r.Job != row.ID || r.Rule != rule {
-				continue
-			}
-			g, err := r.grant(s.creds)
-			decodeErr = err
-			if err != nil || !g.Lowers(row, NewAttempts(tries).LiveN(row.ID), s.Now().Unix()) {
-				return nil
-			}
-			g.Revoked = true
-			spent = true
-			return []grantRecord{recordGrant(g)}
+	err = s.writeLog(ctx, func(rows Rows) error {
+		i := slices.IndexFunc(rows.Jobs, func(r Job) bool { return r.ID == row.ID })
+		if i < 0 || !rows.Jobs[i].State.Live() {
+			return nil
 		}
-		return nil
+		tries, err := s.Attempts(ctx)
+		if err != nil {
+			return err
+		}
+		var decodeErr error
+		err = log.Update(ctx, func(records []grantRecord) []grantRecord {
+			for _, r := range slices.Backward(records) {
+				if r.Job != row.ID || r.Rule != rule {
+					continue
+				}
+				g, err := r.grant(s.creds)
+				decodeErr = err
+				if err != nil || !g.Lowers(row, NewAttempts(tries).LiveN(row.ID), s.Now().Unix()) {
+					return nil
+				}
+				g.Revoked = true
+				spent = true
+				return []grantRecord{recordGrant(g)}
+			}
+			return nil
+		})
+		return s.wrap(errors.Join(err, decodeErr))
 	})
-	if err != nil || decodeErr != nil {
-		return false, s.wrap(errors.Join(err, decodeErr))
+	if err != nil {
+		return false, err
 	}
 	return spent, nil
 }

@@ -602,12 +602,14 @@ func cloneRows(rows []Job) []Job {
 // (jobs-<UTC time>.jsonl), and returns how many it dropped. Clearing an empty or absent
 // ledger archives nothing. The count comes from inside the lock, so a concurrent
 // registrant is not undercounted. A bound worker is refused.
-func (s *Store) Clear(ctx context.Context) (int, error) {
-	if err := authorizeClear(s.Actor()); err != nil {
+func (s *Store) Clear(ctx context.Context) (count int, err error) {
+	result := WriteResult{action: "clear", Actor: s.Actor()}
+	defer s.reportWrite(ctx, &result, &err)
+	if err := authorizeClear(result.Actor); err != nil {
 		return 0, err
 	}
 	var dropped int
-	err := s.Rewrite(ctx, func(f *Rows) error {
+	err = s.replaceRows(ctx, &result, func(f *Rows) error {
 		if len(f.Jobs) > 0 {
 			if err := s.archive(ctx, *f); err != nil {
 				return err
@@ -669,23 +671,22 @@ func reserveArchive(dir, stamp string) (string, error) {
 // fn must not touch the store and must leave each id once: a second row under an id is
 // a [*DuplicateRowError]. The lock wait is bounded, since a ledger write is a small
 // append and a longer wait means a stuck holder.
-func (s *Store) Rewrite(ctx context.Context, fn func(*Rows) error) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.rewrite(ctx, fn, nil)
+func (s *Store) Rewrite(ctx context.Context, fn func(*Rows) error) (err error) {
+	result := WriteResult{action: "rewrite", Actor: s.Actor()}
+	defer s.reportWrite(ctx, &result, &err)
+	return s.replaceRows(ctx, &result, fn)
 }
 
-// rewrite is Rewrite for a caller holding s.mu. then, when not nil, runs after the rows
-// are written, still under both locks.
-func (s *Store) rewrite(ctx context.Context, fn func(*Rows) error, then func() error) error {
-	if err := s.needWriter("Rewrite"); err != nil {
-		return err
-	}
-	if s.checks == nil {
-		return s.wrap(&UnconfiguredError{Op: "Rewrite", Option: "WithCheckSpec"})
-	}
-	// Made here, before the lock and file helpers create it world-readable: rows carry a
-	// repository's plan and checkout paths.
+func (s *Store) replaceRows(ctx context.Context, result *WriteResult, fn func(*Rows) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.rewrite(ctx, result, fn, nil)
+}
+
+// withLedger checks the on-disk version under the same lock that protects migration
+// and holds it through the last write, including compaction. The caller holds s.mu.
+func (s *Store) withLedger(ctx context.Context, write func(jobLedger) error) error {
+	// Create the directory before the lock helper can make it world-readable.
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return fmt.Errorf("job: create store %s: %w", filepath.Dir(s.path), err)
 	}
@@ -694,6 +695,28 @@ func (s *Store) rewrite(ctx context.Context, fn func(*Rows) error, then func() e
 		if err != nil {
 			return err
 		}
+		return write(ledger)
+	})
+}
+
+// writeLog takes the ledger lock before an attempt, grant or grade log's own lock,
+// in the same order as a row rewrite that updates attempts.
+func (s *Store) writeLog(ctx context.Context, write func(Rows) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.withLedger(ctx, func(ledger jobLedger) error { return write(ledger.rows) })
+}
+
+// rewrite is Rewrite for a caller holding s.mu. then, when not nil, runs after the rows
+// are written, still under both locks.
+func (s *Store) rewrite(ctx context.Context, result *WriteResult, fn func(*Rows) error, then func() error) error {
+	if err := s.needWriter("Rewrite"); err != nil {
+		return err
+	}
+	if s.checks == nil {
+		return s.wrap(&UnconfiguredError{Op: "Rewrite", Option: "WithCheckSpec"})
+	}
+	return s.withLedger(ctx, func(ledger jobLedger) error {
 		f, log := ledger.rows, ledger.log
 		gone := make(map[string]bool, len(f.Jobs))
 		ended := make(map[string]bool, len(f.Jobs))
@@ -723,7 +746,9 @@ func (s *Store) rewrite(ctx context.Context, fn func(*Rows) error, then func() e
 		if err := s.dropAttempts(ctx, gone); err != nil {
 			return err
 		}
-		if err := s.write(f, log); err != nil {
+		var err error
+		result.Committed, err = s.write(f, log)
+		if err != nil {
 			return err
 		}
 		var ending []string
@@ -755,7 +780,7 @@ func (s *Store) closeAttempts(ctx context.Context, ids []string, now int64) erro
 	var failed error
 	err = log.Update(ctx, func(recs []attemptRecord) []attemptRecord {
 		var all []Attempt
-		if all, failed = s.decodeAttempts(recs); failed != nil {
+		if all, failed = decodeAttempts(recs); failed != nil {
 			return nil
 		}
 		tries := NewAttempts(all)
@@ -780,13 +805,13 @@ func (s *Store) closeAttempts(ctx context.Context, ids []string, now int64) erro
 // write records f against log, the file it was read from. Changed rows are appended;
 // the file is rewritten to one line per row when a row was dropped, the header changed,
 // the file ended in an unfinished line, or the append would make it [codeclines.CompactDue].
-func (s *Store) write(f Rows, log jobsLog) error {
+func (s *Store) write(f Rows, log jobsLog) (bool, error) {
 	if err := refuseDuplicateRows(f.Jobs); err != nil {
-		return s.wrap(err)
+		return false, s.wrap(err)
 	}
 	lines, err := s.encodeJobs(f)
 	if err != nil {
-		return err
+		return false, err
 	}
 	header, rows := lines[0], lines[1:]
 	var changed [][]byte
@@ -802,16 +827,18 @@ func (s *Store) write(f Rows, log jobsLog) error {
 	}
 	dropped := kept < len(log.rows)
 	if len(changed) == 0 && !dropped && bytes.Equal(header, log.header) && !log.partial {
-		return nil
+		return false, nil
 	}
 	sameHeader := bytes.Equal(header, log.header)
 	if !dropped && sameHeader && !log.partial && !codeclines.CompactDue(log.lines+len(changed), len(f.Jobs)) {
-		return codeclines.Append(s.path, changed, 0o600)
+		err = codeclines.Append(s.path, changed, 0o600)
+		return err == nil, err
 	}
 	if log.partial {
 		s.notice(Notice{Path: s.path, Text: "ended in a line no writer finished; the rewrite dropped it"})
 	}
-	return codeclines.Rewrite(s.path, lines, 0o600)
+	err = codeclines.Rewrite(s.path, lines, 0o600)
+	return err == nil, err
 }
 
 // DuplicateRowError is a rewrite leaving two rows under one id; the file would read
@@ -838,6 +865,41 @@ func refuseDuplicateRows(rows []Job) error {
 func (s *Store) Read(ctx context.Context) (Rows, error) {
 	ledger, err := s.readFile(ctx, true)
 	return ledger.rows, err
+}
+
+// PinAuthorities reads the current ledger for checkout binary authorization only.
+// It never migrates a store or returns evidence for grading. A row whose ownership
+// this reader cannot establish must not turn a held checkout into an unheld one.
+func (s *Store) PinAuthorities(ctx context.Context) ([]Job, error) {
+	// Keep the generated schema closed everywhere it normally is, except for
+	// captured runs. The open status envelope sets these aside as extensions.
+	record := schema.Job
+	record.Fields = maps.Clone(record.Fields)
+	status := *record.Fields["status"]
+	status.Fields = maps.Clone(status.Fields)
+	delete(status.Fields, "attempt")
+	delete(status.Fields, "postcondition_attempts")
+	record.Fields["status"] = &status
+
+	ledger, err := s.parseWithSchema(ctx, true, &record)
+	if err != nil {
+		return nil, err
+	}
+	if ledger.log.lines > 0 && !s.current(ledger) {
+		return nil, s.refuseVersion(ledger.rows)
+	}
+	for _, row := range ledger.rows.Jobs {
+		if err := validateID(row.ID); err != nil {
+			return nil, s.wrap(err)
+		}
+		if !ValidState(row.State) {
+			return nil, fmt.Errorf("job %s: no recognized lifecycle state", row.ID)
+		}
+		if err := Unwritable(row); err != nil {
+			return nil, s.wrap(err)
+		}
+	}
+	return ledger.rows.Jobs, nil
 }
 
 // readFile parses the ledger and the log a write compares against.
@@ -877,12 +939,20 @@ func (s *Store) readFile(ctx context.Context, wait bool) (jobLedger, error) {
 	if err != nil {
 		return jobLedger{}, err
 	}
-	return s.parse(ctx, wait)
+	ledger, err = s.parse(ctx, wait)
+	if err == nil && ledger.log.lines != 0 && !s.current(ledger) {
+		return jobLedger{}, s.refuseVersion(ledger.rows)
+	}
+	return ledger, err
 }
 
 // parse reads the file as it stands; see [Store.readFile]. A file at another store
 // version has its rows returned as lines, undecoded.
 func (s *Store) parse(ctx context.Context, wait bool) (jobLedger, error) {
+	return s.parseWithSchema(ctx, wait, &schema.Job)
+}
+
+func (s *Store) parseWithSchema(ctx context.Context, wait bool, record *json.ObjectSchema) (jobLedger, error) {
 	if s.err != nil {
 		return jobLedger{}, s.err
 	}
@@ -897,7 +967,7 @@ func (s *Store) parse(ctx context.Context, wait bool) (jobLedger, error) {
 		rows: Rows{stored: map[string]jobRecord{}},
 		log:  jobsLog{rows: make(map[string][]byte, len(read.Lines)), lines: len(read.Lines), partial: read.Partial},
 	}
-	texts, err := s.takeHeader(read.Lines, &ledger.rows, &ledger.log)
+	texts, err := s.takeHeader(read.Lines, &ledger.rows, &ledger.log, record)
 	if err != nil {
 		return jobLedger{}, err
 	}
@@ -949,10 +1019,10 @@ type inspectedRow struct {
 }
 
 // takeHeader retains each row's field inspection until the header admits its version.
-func (s *Store) takeHeader(lines []codeclines.Entry, f *Rows, log *jobsLog) ([]inspectedRow, error) {
+func (s *Store) takeHeader(lines []codeclines.Entry, f *Rows, log *jobsLog, record *json.ObjectSchema) ([]inspectedRow, error) {
 	var texts []inspectedRow
 	for _, line := range lines {
-		fields, err := schema.Job.Inspect(line.Text)
+		fields, err := record.Inspect(line.Text)
 		if err != nil {
 			return nil, s.wrap(&codeclines.EntryError{Path: s.path, Line: line.N, Err: err})
 		}
@@ -1065,13 +1135,15 @@ func MarshalHeader(features []object.Feature) ([]byte, error) {
 // It refuses a terminal row unless force, since deleting a job that ran destroys the
 // only account of it. A row owning a checkout is put to the [StageDelete] hook first,
 // which may keep the row by refusing. The dropped row is archived first, as Clear does.
-func (s *Store) Delete(ctx context.Context, id string, force bool) (Job, error) {
+func (s *Store) Delete(ctx context.Context, id string, force bool) (deleted Job, err error) {
 	id = strings.TrimSpace(id)
-	if err := authorizeDelete(s.Actor(), id); err != nil {
+	result := WriteResult{ID: id, action: "delete", Actor: s.Actor()}
+	defer s.reportWrite(ctx, &result, &err)
+	if err := authorizeDelete(result.Actor, id); err != nil {
 		return Job{}, err
 	}
 	var dropped Job
-	err := s.Rewrite(ctx, func(f *Rows) error {
+	err = s.replaceRows(ctx, &result, func(f *Rows) error {
 		i := slices.IndexFunc(f.Jobs, func(row Job) bool { return row.ID == id })
 		if i < 0 {
 			return fmt.Errorf("job: there is no job %q", id)
@@ -1087,7 +1159,7 @@ func (s *Store) Delete(ctx context.Context, id string, force bool) (Job, error) 
 		}
 		if s.hook != nil {
 			others := slices.DeleteFunc(slices.Clone(f.Jobs), func(row Job) bool { return row.ID == id })
-			e := WriteEvent{Stage: StageDelete, ID: id, Actor: s.Actor(), Prev: dropped, Row: &dropped, Exists: true, Rows: others, Now: s.Now().Unix()}
+			e := WriteEvent{Stage: StageDelete, ID: id, Actor: result.Actor, Prev: dropped, Row: &dropped, Exists: true, Rows: others, Now: s.Now().Unix()}
 			if err := s.hook(ctx, &e); err != nil {
 				return err
 			}
@@ -1227,17 +1299,6 @@ func (s *Store) attemptsLog() (codeclines.Store[attemptRecord], error) {
 	})
 }
 
-// refuseAttemptVersion refuses a line another writer's version stored.
-func (s *Store) refuseAttemptVersion(r attemptRecord) error {
-	if r.Header == attemptType() {
-		return nil
-	}
-	return s.wrap(&NewerRecordsError{
-		Record: fmt.Sprintf("attempt %d of %s", r.Spec.N, r.Spec.Job), Path: attemptsFileName,
-		Want: attemptType(), Got: r.Header,
-	})
-}
-
 // Attempts is every try the store holds, in the order their last lines were written. An
 // absent file holds none.
 func (s *Store) Attempts(ctx context.Context) ([]Attempt, error) {
@@ -1249,18 +1310,11 @@ func (s *Store) Attempts(ctx context.Context) ([]Attempt, error) {
 	if err != nil {
 		return nil, s.wrap(err)
 	}
-	out := make([]Attempt, 0, len(recs))
-	for _, r := range recs {
-		if err := s.refuseAttemptVersion(r); err != nil {
-			return nil, err
-		}
-		a, err := r.attempt()
-		if err != nil {
-			return nil, fmt.Errorf("reading %s: %w", attemptsFileName, err)
-		}
-		out = append(out, a)
+	all, err := decodeAttempts(recs)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", attemptsFileName, err)
 	}
-	return out, nil
+	return all, nil
 }
 
 // ChangeLiveAttempt shows job id's try in progress under the attempts lock and appends
@@ -1272,40 +1326,41 @@ func (s *Store) ChangeLiveAttempt(ctx context.Context, id string, change func(*A
 		return Attempt{}, err
 	}
 	var live Attempt
-	var failed error
-	err = log.Update(ctx, func(recs []attemptRecord) []attemptRecord {
-		var all []Attempt
-		if all, failed = s.decodeAttempts(recs); failed != nil {
-			return nil
+	err = s.writeLog(ctx, func(Rows) error {
+		var failed error
+		err := log.Update(ctx, func(recs []attemptRecord) []attemptRecord {
+			var all []Attempt
+			if all, failed = decodeAttempts(recs); failed != nil {
+				return nil
+			}
+			live = NewAttempts(all).Live(id)
+			closed := live
+			if live.Status.End == AttemptEndJob && !live.Superseded() {
+				live.Status.Ended, live.Status.End = 0, ""
+			}
+			if !change(&live) {
+				live = closed
+				return nil
+			}
+			return []attemptRecord{recordAttempt(live)}
+		})
+		if err == nil {
+			err = failed
 		}
-		live = NewAttempts(all).Live(id)
-		closed := live
-		if live.Status.End == AttemptEndJob && !live.Superseded() {
-			live.Status.Ended, live.Status.End = 0, ""
+		if err != nil {
+			return fmt.Errorf("job: %s: %w", attemptsFileName, s.wrap(err))
 		}
-		if !change(&live) {
-			live = closed
-			return nil
-		}
-		return []attemptRecord{recordAttempt(live)}
+		return nil
 	})
-	if err == nil {
-		err = failed
-	}
 	if err != nil {
-		return Attempt{}, fmt.Errorf("job: %s: %w", attemptsFileName, s.wrap(err))
+		return Attempt{}, err
 	}
 	return live, nil
 }
 
-// decodeAttempts reads recs as tries, refusing a record of a version this store cannot
-// read.
-func (s *Store) decodeAttempts(recs []attemptRecord) ([]Attempt, error) {
+func decodeAttempts(recs []attemptRecord) ([]Attempt, error) {
 	all := make([]Attempt, 0, len(recs))
 	for _, r := range recs {
-		if err := s.refuseAttemptVersion(r); err != nil {
-			return nil, err
-		}
 		a, err := r.attempt()
 		if err != nil {
 			return nil, err
@@ -1484,23 +1539,30 @@ func (s *Store) appendGrant(ctx context.Context, id, rule string, fill func(Job,
 	if actor := s.Actor(); actor.Bound() {
 		return Grant{}, s.wrap(&GrantRefusedError{Lease: actor.Lease})
 	}
-	rows, err := s.List(ctx, IncludingEnded())
-	if err != nil {
-		return Grant{}, err
-	}
-	i := slices.IndexFunc(rows, func(r Job) bool { return r.ID == id })
-	if i < 0 {
-		return Grant{}, s.wrap(fmt.Errorf("%w: %q", ErrUnknownJob, id))
-	}
-	g := Grant{Job: id, Rule: rule, By: s.callerOrigin(ctx), At: s.Now().Unix()}
-	if err := fill(rows[i], &g); err != nil {
-		return Grant{}, err
-	}
 	log, err := s.grantsLog()
 	if err != nil {
 		return Grant{}, err
 	}
-	return g, s.wrap(log.Update(ctx, func([]grantRecord) []grantRecord { return []grantRecord{recordGrant(g)} }))
+	var g Grant
+	err = s.writeLog(ctx, func(rows Rows) error {
+		i := slices.IndexFunc(rows.Jobs, func(r Job) bool { return r.ID == id })
+		if i < 0 {
+			return s.wrap(fmt.Errorf("%w: %q", ErrUnknownJob, id))
+		}
+		row := rows.Jobs[i]
+		if ended, ok := s.dryEnded[id]; ok {
+			row = ended
+		}
+		g = Grant{Job: id, Rule: rule, By: s.callerOrigin(ctx), At: s.Now().Unix()}
+		if err := fill(row, &g); err != nil {
+			return err
+		}
+		return s.wrap(log.Update(ctx, func([]grantRecord) []grantRecord { return []grantRecord{recordGrant(g)} }))
+	})
+	if err != nil {
+		return Grant{}, err
+	}
+	return g, nil
 }
 
 // Grants is every job and rule's last line, revocations included, in the order they were

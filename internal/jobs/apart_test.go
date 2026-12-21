@@ -70,6 +70,13 @@ func (s *jobSuite) TestHeldApartKeepsAGlobOverAnOutputThatCarvesOutAFile() {
 	s.False(s.apart("/repos/mandate", "carved/hand.go"))
 }
 
+func (s *jobSuite) TestHeldApartFreesACarvedOutputNamedWhole() {
+	s.True(s.apart("/repos/mandate", "carved/** !carved/hand.go"))
+	s.False(s.apart("/repos/mandate", "carved/**"), "a bare glob still covers the carve-out")
+	s.False(s.apart("/repos/mandate", "carved/hand.go"))
+	s.False(s.apart("/repos/mandate", "carved/** !carved/other.go"), "a different carve-out is not the declared output")
+}
+
 func (s *jobSuite) TestHeldApartSaysTheCheckDidNotRunWhenNoWorkspaceLoaded() {
 	apart, unchecked := HeldApart("/repos/mandate", apartHolder("/repos/landing"),
 		func() ([]*types.Project, string) { return nil, "the workspace did not load: boom" }, "gen/decode.go")

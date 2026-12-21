@@ -1,18 +1,14 @@
 package doctor
 
 import (
-	"bufio"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"time"
 
+	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/config"
-	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/check"
 )
@@ -86,37 +82,6 @@ func checkStaleWorktrees(root string) check.Check {
 	}
 }
 
-// diskSamplesPath is the store the reclaim hook appends a types.DiskSample to, one JSON
-// object a line: $XDG_STATE_HOME/magus/disk/space.jsonl, the path the diskwatch module
-// builds with fs\stateDir("disk").
-func diskSamplesPath() (string, error) {
-	base, err := xdg.StateDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(base, "magus", "disk", "space.jsonl"), nil
-}
-
-// readDiskSamples reads every line of the store; a line that does not decode is an error
-// naming its number rather than a gap in the trend.
-func readDiskSamples(path string) ([]types.DiskSample, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	var samples []types.DiskSample
-	scan := bufio.NewScanner(f)
-	for n := 1; scan.Scan(); n++ {
-		var s types.DiskSample
-		if err := json.UnmarshalStrict(scan.Bytes(), &s); err != nil {
-			return nil, fmt.Errorf("%s line %d: %w", path, n, err)
-		}
-		samples = append(samples, s)
-	}
-	return samples, scan.Err()
-}
-
 // diskTrend grades the store's samples against the disk thresholds: the newest free space,
 // how fast it fell over the last day, and the last reclaim chunk. Below disk.min_free_mb or
 // falling faster than disk.growth_mb_per_hour is advice, never a failure.
@@ -172,24 +137,13 @@ func defaulted(value, def int) string {
 // checkDiskTrend reads the reclaim hook's samples and grades them; a store that is not
 // there yet is a fact, and one that cannot be read is advice naming why.
 func (r *runner) checkDiskTrend() check.Check {
-	path, err := diskSamplesPath()
+	samples, retired, err := cache.DiskHistory()
 	if err != nil {
-		return check.Check{Name: "disk-trend", Status: check.Advice, Message: fmt.Sprintf("no state directory to read disk samples from: %v", err)}
-	}
-	samples, err := readDiskSamples(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return check.Check{Name: "disk-trend", Status: check.Advice, Message: fmt.Sprintf("cannot read the disk samples: %v", err)}
 	}
 	trend := diskTrend(samples, r.opts.cfg.Disk)
-	if retired := filepath.Join(filepath.Dir(path), "samples.jsonl"); exists(retired) {
+	if retired != "" {
 		trend.Details = append(trend.Details, fmt.Sprintf("%s is the disk samples store from before its keys went snake_case; nothing reads it, so it can be deleted", retired))
 	}
 	return trend
-}
-
-// exists reports whether path names anything; a stat that fails for another reason is
-// reported as absent, since the note it guards is advice.
-func exists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
 }

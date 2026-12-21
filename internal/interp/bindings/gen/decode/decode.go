@@ -1613,6 +1613,454 @@ func decodeDiscoveryGap(v vm.Value, path string) (spells.DiscoveryGap, error) {
 	return out, nil
 }
 
+// DecodeDiskBranch decodes a Buzz DiskBranch, an object instance or a map, into a types.DiskBranch.
+func DecodeDiskBranch(v vm.Value) (types.DiskBranch, error) {
+	return decodeDiskBranch(v, "diskBranch")
+}
+
+func decodeDiskBranch(v vm.Value, path string) (types.DiskBranch, error) {
+	var out types.DiskBranch
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "DiskBranch", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "name":
+			sName, err := decodeString(item, path+".name")
+			if err != nil {
+				return out, err
+			}
+			out.Name = sName
+		case "tip":
+			sTip, err := decodeString(item, path+".tip")
+			if err != nil {
+				return out, err
+			}
+			out.Tip = sTip
+		case "identity":
+			sIdentity, err := decodeString(item, path+".identity")
+			if err != nil {
+				return out, err
+			}
+			out.Identity = sIdentity
+		case "path":
+			sPath, err := decodeString(item, path+".path")
+			if err != nil {
+				return out, err
+			}
+			out.Path = sPath
+		case "class":
+			sClass, err := decodeString(item, path+".class")
+			if err != nil {
+				return out, err
+			}
+			out.Class = sClass
+		case "reasons":
+			strsReasons, err := decodeStringList(item, path+".reasons")
+			if err != nil {
+				return out, err
+			}
+			out.Reasons = strsReasons
+		case "result":
+			sResult, err := decodeString(item, path+".result")
+			if err != nil {
+				return out, err
+			}
+			out.Result = sResult
+		default:
+			return out, unknownMember(path, "DiskBranch", key)
+		}
+	}
+	return out, nil
+}
+
+// DecodeDiskCache decodes a Buzz DiskCache, an object instance or a map, into a types.DiskCache.
+func DecodeDiskCache(v vm.Value) (types.DiskCache, error) {
+	return decodeDiskCache(v, "diskCache")
+}
+
+func decodeDiskCache(v vm.Value, path string) (types.DiskCache, error) {
+	var out types.DiskCache
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "DiskCache", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "path":
+			sPath, err := decodeString(item, path+".path")
+			if err != nil {
+				return out, err
+			}
+			out.Path = sPath
+		case "kind":
+			sKind, err := decodeString(item, path+".kind")
+			if err != nil {
+				return out, err
+			}
+			out.Kind = sKind
+		case "kib":
+			nKiB, err := decodeInt(item, path+".kib")
+			if err != nil {
+				return out, err
+			}
+			out.KiB = nKiB
+		default:
+			return out, unknownMember(path, "DiskCache", key)
+		}
+	}
+	return out, nil
+}
+
+// DecodeDiskPlan decodes a Buzz DiskPlan, an object instance or a map, into a types.DiskPlan.
+func DecodeDiskPlan(v vm.Value) (types.DiskPlan, error) {
+	return decodeDiskPlan(v, "diskPlan")
+}
+
+func decodeDiskPlan(v vm.Value, path string) (types.DiskPlan, error) {
+	var out types.DiskPlan
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "DiskPlan", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "root":
+			sRoot, err := decodeString(item, path+".root")
+			if err != nil {
+				return out, err
+			}
+			out.Root = sRoot
+		case "base":
+			sBase, err := decodeString(item, path+".base")
+			if err != nil {
+				return out, err
+			}
+			out.Base = sBase
+		case "options":
+			xOptions, err := decodeDiskPlanOptions(item, path+".options")
+			if err != nil {
+				return out, err
+			}
+			out.Options = xOptions
+		case "worktrees":
+			listWorktrees, err := decodeList(item, path+".worktrees", "[DiskWorktree]")
+			if err != nil {
+				return out, err
+			}
+			if len(listWorktrees) > 0 {
+				itemsWorktrees := make([]types.DiskWorktree, len(listWorktrees))
+				for indexWorktrees, itemWorktrees := range listWorktrees {
+					xWorktreesItem, err := decodeDiskWorktree(itemWorktrees, fmt.Sprintf("%s[%d]", path+".worktrees", indexWorktrees))
+					if err != nil {
+						return out, err
+					}
+					itemsWorktrees[indexWorktrees] = xWorktreesItem
+				}
+				out.Worktrees = itemsWorktrees
+			}
+		case "branches":
+			listBranches, err := decodeList(item, path+".branches", "[DiskBranch]")
+			if err != nil {
+				return out, err
+			}
+			if len(listBranches) > 0 {
+				itemsBranches := make([]types.DiskBranch, len(listBranches))
+				for indexBranches, itemBranches := range listBranches {
+					xBranchesItem, err := decodeDiskBranch(itemBranches, fmt.Sprintf("%s[%d]", path+".branches", indexBranches))
+					if err != nil {
+						return out, err
+					}
+					itemsBranches[indexBranches] = xBranchesItem
+				}
+				out.Branches = itemsBranches
+			}
+		case "totals":
+			xTotals, err := decodeDiskTotals(item, path+".totals")
+			if err != nil {
+				return out, err
+			}
+			out.Totals = xTotals
+		case "applied":
+			bApplied, err := decodeBool(item, path+".applied")
+			if err != nil {
+				return out, err
+			}
+			out.Applied = bApplied
+		case "trimmed":
+			sTrimmed, err := decodeString(item, path+".trimmed")
+			if err != nil {
+				return out, err
+			}
+			out.Trimmed = sTrimmed
+		case "seal":
+			sSeal, err := decodeString(item, path+".seal")
+			if err != nil {
+				return out, err
+			}
+			out.Seal = sSeal
+		default:
+			return out, unknownMember(path, "DiskPlan", key)
+		}
+	}
+	return out, nil
+}
+
+// DecodeDiskPlanOptions decodes a Buzz DiskPlanOptions, an object instance or a map, into a types.DiskPlanOptions.
+func DecodeDiskPlanOptions(v vm.Value) (types.DiskPlanOptions, error) {
+	return decodeDiskPlanOptions(v, "diskPlanOptions")
+}
+
+func decodeDiskPlanOptions(v vm.Value, path string) (types.DiskPlanOptions, error) {
+	var out types.DiskPlanOptions
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "DiskPlanOptions", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "base":
+			sBase, err := decodeString(item, path+".base")
+			if err != nil {
+				return out, err
+			}
+			out.Base = sBase
+		case "keepRecentMs":
+			nKeepRecentMs, err := decodeFloat(item, path+".keepRecentMs")
+			if err != nil {
+				return out, err
+			}
+			out.KeepRecentMs = nKeepRecentMs
+		case "include":
+			strsInclude, err := decodeStringList(item, path+".include")
+			if err != nil {
+				return out, err
+			}
+			out.Include = strsInclude
+		case "measure":
+			bMeasure, err := decodeBool(item, path+".measure")
+			if err != nil {
+				return out, err
+			}
+			out.Measure = bMeasure
+		case "caches":
+			bCaches, err := decodeBool(item, path+".caches")
+			if err != nil {
+				return out, err
+			}
+			out.Caches = bCaches
+		case "keepWithinMs":
+			nKeepWithinMs, err := decodeFloat(item, path+".keepWithinMs")
+			if err != nil {
+				return out, err
+			}
+			out.KeepWithinMs = nKeepWithinMs
+		default:
+			return out, unknownMember(path, "DiskPlanOptions", key)
+		}
+	}
+	return out, nil
+}
+
+// DecodeDiskTickOptions decodes a Buzz DiskTickOptions, an object instance or a map, into a types.DiskTickOptions.
+func DecodeDiskTickOptions(v vm.Value) (types.DiskTickOptions, error) {
+	return decodeDiskTickOptions(v, "diskTickOptions")
+}
+
+func decodeDiskTickOptions(v vm.Value, path string) (types.DiskTickOptions, error) {
+	var out types.DiskTickOptions
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "DiskTickOptions", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "force":
+			bForce, err := decodeBool(item, path+".force")
+			if err != nil {
+				return out, err
+			}
+			out.Force = bForce
+		default:
+			return out, unknownMember(path, "DiskTickOptions", key)
+		}
+	}
+	return out, nil
+}
+
+// DecodeDiskTotals decodes a Buzz DiskTotals, an object instance or a map, into a types.DiskTotals.
+func DecodeDiskTotals(v vm.Value) (types.DiskTotals, error) {
+	return decodeDiskTotals(v, "diskTotals")
+}
+
+func decodeDiskTotals(v vm.Value, path string) (types.DiskTotals, error) {
+	var out types.DiskTotals
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "DiskTotals", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "worktrees":
+			nWorktrees, err := decodeInt(item, path+".worktrees")
+			if err != nil {
+				return out, err
+			}
+			out.Worktrees = int(nWorktrees)
+		case "removableWorktrees":
+			nRemovableWorktrees, err := decodeInt(item, path+".removableWorktrees")
+			if err != nil {
+				return out, err
+			}
+			out.RemovableWorktrees = int(nRemovableWorktrees)
+		case "removableKib":
+			nRemovableKiB, err := decodeInt(item, path+".removableKib")
+			if err != nil {
+				return out, err
+			}
+			out.RemovableKiB = nRemovableKiB
+		case "branches":
+			nBranches, err := decodeInt(item, path+".branches")
+			if err != nil {
+				return out, err
+			}
+			out.Branches = int(nBranches)
+		case "kept":
+			nKept, err := decodeInt(item, path+".kept")
+			if err != nil {
+				return out, err
+			}
+			out.Kept = int(nKept)
+		case "keptBy":
+			entriesKeptBy, err := decodeMap(item, path+".keptBy", "{str: int}")
+			if err != nil {
+				return out, err
+			}
+			if keys := entriesKeptBy.MapKeys(); len(keys) > 0 {
+				mappedKeptBy := make(map[string]int, len(keys))
+				for _, keyKeptBy := range keys {
+					elemKeptBy, _ := entriesKeptBy.MapGet(keyKeptBy)
+					var valueKeptBy int
+					nKeptByValue, err := decodeInt(elemKeptBy, fmt.Sprintf("%s[%q]", path+".keptBy", keyKeptBy))
+					if err != nil {
+						return out, err
+					}
+					valueKeptBy = int(nKeptByValue)
+					mappedKeptBy[keyKeptBy] = valueKeptBy
+				}
+				out.KeptBy = mappedKeptBy
+			}
+		default:
+			return out, unknownMember(path, "DiskTotals", key)
+		}
+	}
+	return out, nil
+}
+
+// DecodeDiskWorktree decodes a Buzz DiskWorktree, an object instance or a map, into a types.DiskWorktree.
+func DecodeDiskWorktree(v vm.Value) (types.DiskWorktree, error) {
+	return decodeDiskWorktree(v, "diskWorktree")
+}
+
+func decodeDiskWorktree(v vm.Value, path string) (types.DiskWorktree, error) {
+	var out types.DiskWorktree
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "DiskWorktree", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "path":
+			sPath, err := decodeString(item, path+".path")
+			if err != nil {
+				return out, err
+			}
+			out.Path = sPath
+		case "name":
+			sName, err := decodeString(item, path+".name")
+			if err != nil {
+				return out, err
+			}
+			out.Name = sName
+		case "branch":
+			sBranch, err := decodeString(item, path+".branch")
+			if err != nil {
+				return out, err
+			}
+			out.Branch = sBranch
+		case "tip":
+			sTip, err := decodeString(item, path+".tip")
+			if err != nil {
+				return out, err
+			}
+			out.Tip = sTip
+		case "identity":
+			sIdentity, err := decodeString(item, path+".identity")
+			if err != nil {
+				return out, err
+			}
+			out.Identity = sIdentity
+		case "class":
+			sClass, err := decodeString(item, path+".class")
+			if err != nil {
+				return out, err
+			}
+			out.Class = sClass
+		case "reasons":
+			strsReasons, err := decodeStringList(item, path+".reasons")
+			if err != nil {
+				return out, err
+			}
+			out.Reasons = strsReasons
+		case "keys":
+			strsKeys, err := decodeStringList(item, path+".keys")
+			if err != nil {
+				return out, err
+			}
+			out.Keys = strsKeys
+		case "kib":
+			nKiB, err := decodeInt(item, path+".kib")
+			if err != nil {
+				return out, err
+			}
+			out.KiB = nKiB
+		case "caches":
+			listCaches, err := decodeList(item, path+".caches", "[DiskCache]")
+			if err != nil {
+				return out, err
+			}
+			if len(listCaches) > 0 {
+				itemsCaches := make([]types.DiskCache, len(listCaches))
+				for indexCaches, itemCaches := range listCaches {
+					xCachesItem, err := decodeDiskCache(itemCaches, fmt.Sprintf("%s[%d]", path+".caches", indexCaches))
+					if err != nil {
+						return out, err
+					}
+					itemsCaches[indexCaches] = xCachesItem
+				}
+				out.Caches = itemsCaches
+			}
+		case "result":
+			sResult, err := decodeString(item, path+".result")
+			if err != nil {
+				return out, err
+			}
+			out.Result = sResult
+		default:
+			return out, unknownMember(path, "DiskWorktree", key)
+		}
+	}
+	return out, nil
+}
+
 // DecodeImageDocument decodes a Buzz Document, an object instance or a map, into a imagetypes.Document.
 func DecodeImageDocument(v vm.Value) (imagetypes.Document, error) {
 	return decodeImageDocument(v, "document")
@@ -2731,12 +3179,6 @@ func decodeHarnessSkills(v vm.Value, path string) (types.HarnessSkills, error) {
 				return out, err
 			}
 			out.Paths = strsPaths
-		case "form":
-			sForm, err := decodeEnum(item, path+".form", "SkillForm", enumSkillFormValues)
-			if err != nil {
-				return out, err
-			}
-			out.Form = types.SkillForm(sForm)
 		default:
 			return out, unknownMember(path, "HarnessSkills", key)
 		}
@@ -3770,6 +4212,12 @@ func decodeJobCapturedRun(v vm.Value, path string) (job.CapturedRun, error) {
 				return out, err
 			}
 			out.ExtraArgs = strsExtraArgs
+		case "checkpoint":
+			sCheckpoint, err := decodeString(item, path+".checkpoint")
+			if err != nil {
+				return out, err
+			}
+			out.Checkpoint = sCheckpoint
 		case "observedGeneration":
 			nObservedGeneration, err := decodeInt(item, path+".observedGeneration")
 			if err != nil {
@@ -4017,6 +4465,12 @@ func decodeJobPaths(v vm.Value, path string) (job.Paths, error) {
 				return out, err
 			}
 			out.Soft = strsSoft
+		case "remove":
+			strsRemove, err := decodeStringList(item, path+".remove")
+			if err != nil {
+				return out, err
+			}
+			out.Remove = strsRemove
 		default:
 			return out, unknownMember(path, "JobPaths", key)
 		}
@@ -5451,12 +5905,12 @@ func decodePlan(v vm.Value, path string) (types.Plan, error) {
 				return out, err
 			}
 			out.Removes = strsRemoves
-		case "pruned":
-			strsPruned, err := decodeStringList(item, path+".pruned")
+		case "removesDirs":
+			strsRemovesDirs, err := decodeStringList(item, path+".removesDirs")
 			if err != nil {
 				return out, err
 			}
-			out.Pruned = strsPruned
+			out.RemovesDirs = strsRemovesDirs
 		case "kept":
 			listKept, err := decodeList(item, path+".kept", "[Refusal]")
 			if err != nil {
@@ -7919,6 +8373,12 @@ func decodeRefusal(v vm.Value, path string) (types.Refusal, error) {
 				return out, err
 			}
 			out.Rule = sRule
+		case "code":
+			sCode, err := decodeString(item, path+".code")
+			if err != nil {
+				return out, err
+			}
+			out.Code = sCode
 		case "reason":
 			sReason, err := decodeString(item, path+".reason")
 			if err != nil {
@@ -8063,6 +8523,12 @@ func decodeRemoveOptions(v vm.Value, path string) (types.RemoveOptions, error) {
 				return out, err
 			}
 			out.Recursive = bRecursive
+		case "allowMissing":
+			bAllowMissing, err := decodeBool(item, path+".allowMissing")
+			if err != nil {
+				return out, err
+			}
+			out.AllowMissing = bAllowMissing
 		default:
 			return out, unknownMember(path, "RemoveOptions", key)
 		}
@@ -8727,12 +9193,6 @@ func decodeSkillsOptions(v vm.Value, path string) (types.SkillsOptions, error) {
 				return out, err
 			}
 			out.Name = sName
-		case "form":
-			sForm, err := decodeEnum(item, path+".form", "SkillForm", enumSkillFormValues)
-			if err != nil {
-				return out, err
-			}
-			out.Form = types.SkillForm(sForm)
 		default:
 			return out, unknownMember(path, "SkillsOptions", key)
 		}
@@ -10845,6 +11305,12 @@ func decodeSpliceChange(v vm.Value, path string) (types.SpliceChange, error) {
 				return out, err
 			}
 			out.Recursive = bRecursive
+		case "allowMissing":
+			bAllowMissing, err := decodeBool(item, path+".allowMissing")
+			if err != nil {
+				return out, err
+			}
+			out.AllowMissing = bAllowMissing
 		default:
 			return out, unknownMember(path, "Change", key)
 		}
@@ -11374,7 +11840,6 @@ var enumPostconditionKindValues = []string{"", "check", "paths", "symbol"}
 var enumRelationIDValues = []string{"", "depends_on", "contains", "uses", "references", "documents", "calls", "implements", "imports", "rationale_for", "emits", "owns", "defines", "produces", "consumes", "authored", "annotates", "depicts", "co_changes", "splits"}
 var enumReplaceCountValues = []string{"", "once", "every"}
 var enumSandboxAccessValues = []string{"", "ro", "rx", "rw", "rwx"}
-var enumSkillFormValues = []string{"", "both", "short", "full"}
 var enumSkillVariantValues = []string{"short", "full"}
 var enumSymbolFormatValues = []string{"", "scip", "go-packages", "buzz-module", "shell-script"}
 var enumSymbolIndexFreshnessValues = []string{"", "up-to-date", "out-of-date", "not-indexed", "unvouched"}

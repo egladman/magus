@@ -9,16 +9,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egladman/magus/libs/xdg"
+	"github.com/egladman/magus/internal/disk"
 	"github.com/egladman/magus/types"
 )
 
 // diskTickSnippet is the tick every Go trigger starts. The rate limit is the
 // store's, so a kick that loses a race does nothing.
-const diskTickSnippet = `import "os"; import "magus/reclaimdisk" as r; _ = r\tick(".", deadline: os\time() + r\CHUNK_MS);`
+const diskTickSnippet = `import "magus/io" as disk; fun main() > void !> any { final tick = disk\tick(); if (tick.error -> e) { throw e.message; } }`
 
 // ReclaimNowSnippet runs a tick in the foreground and prints its result.
-const ReclaimNowSnippet = `import "magus/reclaimdisk" as r; r\reclaimNow();`
+const ReclaimNowSnippet = types.ReclaimDiskSnippet
 
 // DiskFullFloorBytes is disk.critical_free_mb's default. config imports this
 // package, so the print seat cannot read it; doctor's test holds them equal.
@@ -27,7 +27,7 @@ const DiskFullFloorBytes int64 = 10240 << 20
 // diskFullFloor is a var so a test can stand in for a really low disk.
 var diskFullFloor = DiskFullFloorBytes
 
-// diskTickFloor is diskwatch's FLOOR_MS.
+// diskTickFloor is the minimum sampling interval.
 const diskTickFloor = time.Minute
 
 // failureLogTail is how much of a failed run's log the ENOSPC check reads.
@@ -35,17 +35,37 @@ const failureLogTail = 64 << 10
 
 const noSpaceText = "no space left on device"
 
+// DiskHistory reads the tick's samples and names any retired store beside
+// them. Only the current store contributes to the trend.
+func DiskHistory() ([]types.DiskSample, string, error) {
+	path, err := disk.StorePath()
+	if err != nil {
+		return nil, "", fmt.Errorf("no state directory to read disk samples from: %w", err)
+	}
+	samples, err := disk.Read(path)
+	if err != nil {
+		return nil, "", err
+	}
+
+	// An inaccessible retired store has no bearing on the trend.
+	retired := filepath.Join(filepath.Dir(path), "samples.jsonl")
+	if _, err := os.Stat(retired); err == nil {
+		return samples, retired, nil
+	}
+	return samples, "", nil
+}
+
 // KickDiskTick starts the disk tick detached when the store is stale, at the
 // cost of one stat. A binary not named magus is a test's, and starts nothing.
 func KickDiskTick(exe, dir string, every time.Duration) {
 	if every <= 0 || filepath.Base(exe) != "magus" {
 		return
 	}
-	base, err := xdg.StateDir()
+	path, err := disk.StorePath()
 	if err != nil {
 		return
 	}
-	info, err := os.Stat(filepath.Join(base, "magus", "disk", "space.jsonl"))
+	info, err := os.Stat(path)
 	if err == nil && time.Since(info.ModTime()) < max(every, diskTickFloor) {
 		return
 	}

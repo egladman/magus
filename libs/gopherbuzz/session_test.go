@@ -145,6 +145,19 @@ final spell = cursor\id();
 	}
 }
 
+func TestSession_GetGlobalFindsANamespacedEntrysUnexportedMain(t *testing.T) {
+	s := NewSession(context.Background())
+	require.NoError(t, s.Exec(context.Background(), "namespace x;\nfun main(args: [str]) > int { return 3; }\n"))
+	assert.True(t, s.GetGlobal("main").IsFun(), "a main the namespace hides is still the script's entry")
+}
+
+func TestSession_DiagnosticsKeepTheReasonOfAnUnterminatedInterpolation(t *testing.T) {
+	s := NewSession(context.Background())
+	diags := s.Diagnostics("var s = \"a { b\";\n")
+	require.Len(t, diags, 1)
+	assert.Contains(t, diags[0].Msg, "unterminated interpolation")
+}
+
 func TestNewSession(t *testing.T) {
 	s := NewSession(context.Background(), WithEmbedded())
 	require.NotNil(t, s, "NewSession returned nil")
@@ -873,13 +886,56 @@ func TestWithoutFileImports(t *testing.T) {
 	assert.ErrorContains(t, err, "file imports are unavailable")
 }
 
-func TestWithoutFFI(t *testing.T) {
-	ctx := context.Background()
-	sess := NewSession(ctx, WithEmbedded(), WithoutFFI())
+type sessionFFISuite struct{ suite.Suite }
+
+func TestSessionFFISuite(t *testing.T) { suite.Run(t, new(sessionFFISuite)) }
+
+// sqrtLib is a system library exporting sqrt, as zdef names it on this platform.
+func (s *sessionFFISuite) sqrtLib() string {
+	if vm.GetFFIProvider() == nil {
+		s.T().Skip("FFI unsupported in this build")
+	}
+	switch runtime.GOOS {
+	case "darwin":
+		return "/usr/lib/libSystem.B.dylib"
+	case "linux":
+		return "libm"
+	}
+	s.T().Skipf("no sqrt library known on %s", runtime.GOOS)
+	return ""
+}
+
+func (s *sessionFFISuite) TestDefaultSessionRefusesZdef() {
+	ctx := s.T().Context()
+	sess := NewSession(ctx, WithEmbedded())
 	defer func() { _ = sess.Close() }()
-	_, err := sess.CallValue(ctx, sess.GetGlobal("zdef"), nil)
-	require.ErrorIs(t, err, FFIDisabled)
-	assert.ErrorContains(t, err, "run the script through the Buzz CLI")
+	err := sess.Exec(ctx, `final lib = zdef("libm", "double sqrt(double x);");`)
+	s.Require().ErrorIs(err, FFIDisabled)
+	s.ErrorContains(err, "buzz_ffi")
+	s.ErrorContains(err, "Buzz CLI")
+}
+
+func (s *sessionFFISuite) TestChildOfDefaultSessionRefusesZdef() {
+	ctx := s.T().Context()
+	sess := NewSession(ctx, WithEmbedded())
+	defer func() { _ = sess.Close() }()
+	child := sess.NewChild()
+	defer func() { _ = child.Close() }()
+	_, err := child.CallValue(ctx, child.GetGlobal("zdef"), nil)
+	s.ErrorIs(err, FFIDisabled)
+}
+
+func (s *sessionFFISuite) TestWithFFIResolvesSymbol() {
+	lib := s.sqrtLib()
+	ctx := s.T().Context()
+	sess := NewSession(ctx, WithEmbedded(), WithFFI())
+	defer func() { _ = sess.Close() }()
+	s.Require().NoError(sess.Exec(ctx, fmt.Sprintf(`final lib = zdef(%q, "double sqrt(double x);");
+final root = lib.sqrt(9.0);
+`, lib)))
+	root := sess.GetGlobal("root")
+	s.Require().True(root.IsFloat(), "sqrt returns a double, got %s", root)
+	s.InDelta(3.0, root.AsFloat(), 1e-9)
 }
 
 // The filter sees the entry alone: a module keeps what the entry's kept code
@@ -1199,7 +1255,7 @@ func sampleChurn() churnSample {
 }
 
 // reportChurn reports what n runs left behind, per run, and logs the kept slots
-// by kind. Under buzz_safe or buzz_unsafe the slot metrics read 0.
+// by kind. Under buzz_safe the slot metrics read 0.
 func reportChurn(b *testing.B, before, after churnSample, n int) {
 	b.Helper()
 	per := func(d int) float64 { return float64(d) / float64(n) }
@@ -1259,7 +1315,7 @@ func benchSessionChurn(b *testing.B, distinct bool) {
 }
 
 // skipWithoutHeapAttribution skips a test that reads vm's heap attribution, which only
-// the nanbox representation records: under buzz_safe or buzz_unsafe the readers are
+// the nanbox representation records: under buzz_safe the readers are
 // stubs that report nothing.
 func skipWithoutHeapAttribution(t *testing.T) {
 	t.Helper()
@@ -3746,25 +3802,18 @@ func (s *SessionReleaseSuite) TestSecondReleaseLeavesAReusedSlotAlone() {
 			}
 		}
 	}
-	sess, release := s.keptSession(`var xs = [1, 2, 3];`)
-	old := sess.GetGlobal("xs")
+	_, release := s.keptSession(`var xs = [1, 2, 3];`)
 	release()
-	// A host-built value takes the freed slot and is not adopted by any owner yet,
-	// which is the state a rule call's request is in.
-	var reused vm.Value
-	var held []vm.Value
+	// Host-built values take the freed slots, unadopted: a rule call's request
+	// is in that state. Their generations differ from xs's, so test them all.
+	held := make([]vm.Value, 0, 256)
 	for range 256 {
-		v := vm.ListValue([]vm.Value{vm.IntValue(7)})
-		if v == old {
-			reused = v
-			break
-		}
-		held = append(held, v)
+		held = append(held, vm.ListValue([]vm.Value{vm.IntValue(7)}))
 	}
-	require.NotZero(s.T(), reused, "no allocation reused the freed slot")
 	release()
-	s.Equal([]vm.Value{vm.IntValue(7)}, reused.ListItems(), "the second release freed a slot another value holds")
-	_ = held
+	for _, v := range held {
+		s.Equal([]vm.Value{vm.IntValue(7)}, v.ListItems(), "the second release freed a slot another value holds")
+	}
 }
 
 func TestCachedImportKeepsItsOwnExports(t *testing.T) {

@@ -64,7 +64,7 @@ automates a decision and when it hands the decision to you.
 - [A copy can be the right answer](design/principles/a-copy-can-be-the-right-answer.md): Merge duplicates only when they share semantics, knobs and bugs; otherwise keep the copy, with one line saying why.
 - [Friction that carries meaning](design/principles/friction-that-carries-meaning.md): Keep resistance where the resistance is the information; friction that tells every caller the same sentence is a toll, and a toll is removed.
 - [Worth cloning](design/principles/worth-cloning.md): Assume magus can be reproduced; build what is better when copied, and publish the judgment a clone cannot recover.
-- [Clear is better than clever](design/principles/clear-is-better-than-clever.md): Write to the need in front of you, one way, the obvious way; clever earns its place only where a measurement says it must, and then it says why.
+- [Clear is better than clever](design/principles/clear-is-better-than-clever.md): Keep code simple, measure optimizations and write comments for human maintainers.
 - [Built for the largest monorepos](design/principles/built-for-the-largest-monorepos.md): magus is aimed at large monorepos; at that scale performance is a feature, and a hot path gets a benchmark.
 - [The Go proverbs, beyond Go](design/principles/the-go-proverbs.md): Rob Pike's Go proverbs hold in every language here; where one has an enforcement point the page names it, and where it has none that is a debt.
 - [Delete before you add](design/principles/delete-before-you-add.md): The best code is still no code; before adding code to keep something working, check whether removing the old path reaches the goal.

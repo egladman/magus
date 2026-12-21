@@ -1,17 +1,17 @@
 ---
 title: "skill-set-description-budget"
-description: "A rule that is off by default: it reports an installed set of skills whose descriptions sum past 2100 words, each skill's short and full form counted once a decisions table turns it on."
+description: "A rule that is off by default: it reports an installed set of skills whose descriptions sum past 2100 words once a decisions table turns it on."
 tags: [proofread, rules, skill-set-description-budget, off]
 aliases: [reference/prose/skill-set-description-budget]
 ---
 
 # skill-set-description-budget
 
-A rule that is off by default: it reports an installed set of skills whose descriptions sum past 2100 words, each skill's short and full form counted once a decisions table turns it on.
+A rule that is off by default: it reports an installed set of skills whose descriptions sum past 2100 words once a decisions table turns it on.
 
 ## What it catches
 
-An installed set of skills whose descriptions sum past 2100 words, each skill's short and full form counted.
+An installed set of skills whose descriptions sum past 2100 words.
 
 ## Dimension
 
@@ -20,7 +20,7 @@ the dimension of its rule, the cost it names to the reader.
 
 ## Why
 
-A per-skill budget passes a set that grows one skill at a time, yet the host loads every description of the set into every session. The budget is the words of every short and full description of the skills magus ships, back-references included, counted when the rule landed. It only tightens: a skill added or a description grown advises until another description is cut to make room.
+A set can grow one skill at a time even if every description fits its own budget. The host loads one description per installed skill. The linked reference adds no listing. The budget keeps the original ceiling on words loaded at discovery.
 
 ## Default decision
 

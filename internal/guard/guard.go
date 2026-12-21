@@ -854,10 +854,11 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 			return verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Defer}
 		}
 		if env.LoadedSkill != "" && !req.DryRun {
-			// Recorded here, ahead of the arm below that returns. The gate is built here
-			// rather than reusing the one further down for that reason: same cacheDir,
-			// same session.
-			recordSkillLoad(hint.NewGate(hookLocation(ctx, deps).cacheDir, who.skillsKey()), env.LoadedSkill)
+			at := hookLocation(ctx, deps)
+			recordSkillLoad(hint.NewGate(at.cacheDir, who.skillsKey()), env.LoadedSkill)
+			if req.ObservesSkillLoads && !req.Observe && (env.Read != "" || env.skillEvent) {
+				defer func() { offerSkillContext(ctx, at, env, who, &judged) }()
+			}
 		}
 		if env.Tool == handbackTool && !req.DryRun && !req.Observe {
 			endHandedBack(ctx, hookLocation(ctx, deps), who, time.Now())
@@ -1255,23 +1256,14 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 			said, adviceKind, spoken = drift.advice.Say, advisoryScopeDrift, true
 			whys[drift.advice.Say] = drift.advice.Why
 		}
-		// Mutually exclusive with the rung below: that one answers an empty directory,
-		// this one a populated one. Held to one firing per session, where the new-directory
-		// rule is not, because creating a file is ordinary work and creating a boundary
-		// is not (internal/guard/file.go).
+		// Naming advice in a populated directory fires once per session.
 		if judgment.Decision == verdict.Defer && !spoken {
 			if a := adviseNewFileName(location.workspace, input); a.Say != "" {
 				said, adviceKind, spoken = deps.heldBy(markers, string(advisoryNewFile)).Once(advisoryNewFile, a.Say), advisoryNewFile, true
 				whys[a.Say] = a.Why
 			}
 		}
-		// Last rung, so it sets no flag: there is nothing below it to hold back.
-		//
-		// Not held, unlike its siblings: creating a boundary is not ordinary work, and the
-		// rung above (new-file) is the one held for exactly that contrast. It carries a
-		// kind anyway, because the kind is also the NAME a verdict reports.
-		//
-		// Quiet for an agent whose host reported it loaded the skill this text sends it to.
+		// Each new directory deserves its own reminder until the skill loads.
 		if judgment.Decision == verdict.Defer && !spoken && (!req.ObservesSkillLoads || !skillLoaded(skills, architectureSkill)) {
 			if a := adviseNewSourceDir(location.workspace, input); a.Say != "" {
 				said, adviceKind = a.Say, advisoryNewSourceDir
@@ -1291,6 +1283,11 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 			refuse(denyRuleAgentAuthoring, "Use the Magus splice tool to create or replace workspace content. For a template, pass emit's rendered text to splice.")
 		}
 		gradeRemainingPatchFiles(ctx, deps, req, who, callDir, actingLease, env.Patch, &judgment)
+		// Placement is per creation, even after the naming advice fired.
+		// Adding it after grading cannot introduce a refusal.
+		if briefable && !removesOnly(write) && (!spoken || adviceKind == advisoryNewFile) {
+			advisePlacement(ctx, deps, location, standing.row, input, who.Host != "", &judgment)
+		}
 		// A denied write never happens, so it never touched anything.
 		if judgment.Decision != verdict.Deny {
 			drift.record()
@@ -2154,7 +2151,7 @@ func decodeHookEnvelope(raw string, tools agent.ToolRows) (hookRequest, bool) {
 		// host config, the way `command` and `file_path` are; the host's tool name stays
 		// in its own matcher.
 		req.LoadedSkill = envelopeString(env.ToolInput, "skill")
-		req.NothingToJudge = true
+		req.NothingToJudge, req.skillEvent = true, capability == types.ToolInert
 	case envelopeSchedules(env.ToolInput):
 		// A prompt queued for a later turn of this session, not a brief for a new agent.
 		req.NothingToJudge, req.Schedules = true, true
@@ -2372,6 +2369,8 @@ type hookRequest struct {
 	// none. Recorded rather than judged: it is what lets a later spawn ask whether the
 	// session read its brief. See denySpawnWithoutBrief.
 	LoadedSkill string
+	// A named load reported by a tool the host declares inert.
+	skillEvent bool
 	// CallBackground and CallTimeout are what a shell command's tool_input asked of the
 	// host: to run it in the background, and how long to wait on it in the foreground (zero
 	// when it named none).
@@ -3010,6 +3009,9 @@ func LineWorkspace(command, cwd string) string {
 		dir, placed := c.at.dir, !c.unfollowed && c.at.known && filepath.IsAbs(c.at.dir)
 		if isMagusInvocation(c.inv) {
 			dir, placed = magusCallDir(c)
+		} else if placed && c.inv.Name == "git" {
+			dir = gitWorkDir(dir, parseGit(c.inv.Args))
+			placed = dir != ""
 		}
 		if !placed {
 			return ""

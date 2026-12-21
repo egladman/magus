@@ -14,9 +14,7 @@ import (
 
 // The SPLIT-RUN advisory: `magus run` (and `magus affected`) takes one target and many
 // projects, so the same target run twice on two different project sets is usually the one
-// call typed as two. On ONE line that is chained-run's shape, which refuses it and names
-// the combined call (combinedStage); splitRunLineAdvice words the combined form for a
-// chain it only advises on.
+// call typed as two. On one line, chained-run combines compatible stages.
 //
 // ACROSS TWO CALLS, Evaluate sees one line at a time and remembers nothing between them,
 // so this rung reads and writes a per-session fact instead: the target and project set of
@@ -60,7 +58,7 @@ type lastRunFact struct {
 // documents for touched-projects.
 //
 // Silent on every uncertainty: no cache dir, a line that is not a single magus
-// run/affected call (a chain is splitRunLineAdvice's shape, in Evaluate), or a target
+// run/affected call, or a target
 // string the target grammar rejects.
 func gradeSplitRun(facts hint.Gate, command string) (advice, bool) {
 	if facts.CacheDir() == "" {
@@ -94,64 +92,21 @@ func gradeSplitRun(facts hint.Gate, command string) (advice, bool) {
 	return splitRunAdvice(cmdA, cmdB, combined), true
 }
 
-// singleMagusRunInvocation reports the one magus run/affected invocation on this line,
-// and false when the line carries none or more than one: a line chaining two is
-// splitRunLineAdvice's shape, not this rung's, and conflating them would record a fact
-// from the losing half of a chain the pure rule already answered.
+// The session fact stores only a verb, target and projects. Skip calls whose
+// flags or forwarded arguments would disappear from the combined command.
 func singleMagusRunInvocation(cmds []hint.Invocation) (verb, raw string, projects []string, ok bool) {
-	count := 0
 	for _, c := range cmds {
-		if c.Name != "magus" {
-			continue
-		}
-		if v, t, p, found := splitRunInvocation(c.Args); found {
-			verb, raw, projects = v, t, p
-			count++
-		}
-	}
-	return verb, raw, projects, count == 1
-}
-
-// splitRunLineAdvice narrows a ONE-LINE chain chained-run advises on to the
-// combined-run text when every magus run/affected invocation on the line names the same
-// target: charms included, since `lint` and `lint:rw` are different targets and combining
-// them would silently drop the charm. False falls back to the general chained-run text,
-// which stays correct for a chain of genuinely different targets.
-func splitRunLineAdvice(cmds []hint.Invocation) (advice, bool) {
-	type call struct {
-		verb, id, raw string
-		projects      []string
-	}
-	var calls []call
-	for _, c := range cmds {
-		if c.Name != "magus" {
-			continue
-		}
-		v, raw, p, found := splitRunInvocation(c.Args)
+		stage, found := readRunStage(c)
 		if !found {
 			continue
 		}
-		id, idOK := targetIdentity(raw)
-		if !idOK {
-			continue
+		local := len(stage.flags) == 0 || len(stage.flags) == 1 && stage.root == "."
+		if ok || !local || slices.Contains(c.Args, "--") || c.Name != "magus" {
+			return "", "", nil, false
 		}
-		calls = append(calls, call{v, id, raw, p})
+		verb, raw, projects, ok = stage.verb, stage.target, stage.projects, true
 	}
-	if len(calls) < 2 {
-		return advice{}, false
-	}
-	first := calls[0]
-	merged := slices.Clone(first.projects)
-	for _, c := range calls[1:] {
-		if c.verb != first.verb || c.id != first.id {
-			return advice{}, false
-		}
-		merged = mergeProjects(merged, c.projects)
-	}
-	cmdA := renderMagusCommand(first.verb, first.raw, first.projects)
-	cmdB := renderMagusCommand(calls[1].verb, calls[1].raw, calls[1].projects)
-	combined := renderMagusCommand(first.verb, first.raw, merged)
-	return splitRunAdvice(cmdA, cmdB, combined), true
+	return verb, raw, projects, ok
 }
 
 // splitRunAdvice names both original commands and the one call that already covers them.
@@ -191,64 +146,6 @@ func sortedCopy(s []string) []string {
 	out := slices.Clone(s)
 	slices.Sort(out)
 	return out
-}
-
-// magusRunValueFlags are magus's own global flags that consume a separate operand,
-// mirrored from cmd/magus's peekSub (which this package cannot import: main is a command,
-// not a library). Missing an entry here costs a missed advisory, not a wrong one: the next
-// bare word is misread as the verb and parsing stops rather than misfiring.
-var magusRunValueFlags = map[string]bool{
-	"-root": true, "--root": true, "-C": true, "--C": true,
-	"-config": true, "--config": true, "-c": true, "--c": true,
-}
-
-// splitRunInvocation reads the verb, target token and projects off one magus
-// invocation's own arguments (the words after "magus"), the same shape peekSub resolves
-// in cmd/magus: a global flag may precede the verb as `--flag=value` (one token) or
-// `--flag value` (two), and a bare boolean flag is one token. False for anything that is
-// not a `run` or `affected` call, or whose target position is itself a flag.
-func splitRunInvocation(args []string) (verb, target string, projects []string, ok bool) {
-	i := skipMagusFlags(args, 0)
-	if i >= len(args) || (args[i] != "run" && args[i] != "affected") {
-		return "", "", nil, false
-	}
-	verb = args[i]
-	i = skipMagusFlags(args, i+1)
-	if i >= len(args) || args[i] == "" || args[i][0] == '-' {
-		return "", "", nil, false
-	}
-	target = args[i]
-	i++
-	for i < len(args) {
-		a := args[i]
-		if a == "" || a == "--" || a[0] == '-' {
-			break
-		}
-		projects = append(projects, a)
-		i++
-	}
-	return verb, target, projects, true
-}
-
-// skipMagusFlags advances past magus's own global flags starting at i, stopping at the
-// first bare word.
-func skipMagusFlags(args []string, i int) int {
-	for i < len(args) {
-		a := args[i]
-		if a == "" || a[0] != '-' {
-			return i
-		}
-		if strings.ContainsRune(a, '=') {
-			i++
-			continue
-		}
-		if magusRunValueFlags[a] && i+1 < len(args) {
-			i += 2
-			continue
-		}
-		i++
-	}
-	return i
 }
 
 // targetIdentity canonicalizes a target token (name plus charms) the way isGateCommand's

@@ -430,8 +430,8 @@ Three more hooks complete the picture of a subagent:
 - `SubagentStart` hands the child its brief. The command is
   [`magus-rehydrate.buzz`](guard-templates.md#magus-rehydratebuzz) with
   `--format json`, answering as `SubagentStart`, so the checkout's state and live leases
-  arrive as the child's `hookSpecificOutput.additionalContext`. This is the only channel
-  that reaches a v2 child, and a live probe showed the child obeying it. The payload
+  arrive as the child's `hookSpecificOutput.additionalContext`. Magus can supply this
+  context even when the host hides the parent's message from the hook. The payload
   names the child (`agent_id`, `agent_type`) and nothing about the spawn that made it,
   so a second entry hands the same event to the command glue, which judges nothing and
   joins the child's id to the spawn just before it.

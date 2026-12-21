@@ -15,6 +15,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
+	"github.com/egladman/magus/internal/ward"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 )
 
@@ -78,6 +79,9 @@ func UnjudgedHook(root string, r io.Reader, cause error) (answer Unjudged, reaso
 	return UnjudgedEvent(root, readHookEvent(r, hookEventWait), cause)
 }
 
+// ErrEmbeddedHookImport identifies a failed import in the hook shipped inside the executable.
+var ErrEmbeddedHookImport = errors.New("the embedded hook could not load an import")
+
 // FailedGlue answers a hook glue that stopped before writing its verdict, because cause
 // stopped it: a script that is missing, does not compile, or failed while it ran. The
 // event on r is answered as [UnjudgedEvent] answers it, and reason names cause, the
@@ -90,7 +94,7 @@ func FailedGlue(root string, r io.Reader, named bool, cause error) (answer Unjud
 		return unjudgedRefused, "", false
 	}
 	answer, reason = UnjudgedEvent(root, event, fmt.Errorf("its hook glue stopped before it answered: %w", cause))
-	if reason != "" {
+	if reason != "" && !errors.Is(cause, ErrEmbeddedHookImport) {
 		reason += fmt.Sprintf("\nRebuild magus, or reinstall the hooks with `%s` from your own terminal.", hint.AgentHarnessInstall)
 	}
 	return answer, reason, true
@@ -172,10 +176,22 @@ func UnjudgedEvent(root, event string, cause error) (answer Unjudged, reason str
 	}
 	repair := fmt.Sprintf("Until a magus loads this workspace only its repair runs, alone on its line: %s",
 		strings.Join(quoted, " or "))
+	if errors.Is(cause, ErrEmbeddedHookImport) {
+		repair = embeddedHookRepair(root)
+	}
 	if _, stops := decodeStop(event); stops {
 		return unjudgedStop, fmt.Sprintf("magus guard could not judge this stop, so it ends unjudged: %v\n%s", cause, repair)
 	}
 	return unjudgedRefused, fmt.Sprintf("magus guard could not judge this call, so it is refused: %v\n%s", cause, repair)
+}
+
+func embeddedHookRepair(root string) string {
+	const why = "Reinstalling hook files cannot change the hook inside the binary. "
+	if root != "" && ownSourceRoot(root) {
+		return why + fmt.Sprintf("If you trust this checkout, rebuild without Buzz from your own terminal using `%s`. "+
+			"If the import still fails, fix the hook source and regenerate the embedded files before rebuilding.", ward.RelinkAt(root))
+	}
+	return why + "From your own terminal, replace the magus executable used by the hook with a known-good build compatible with this workspace."
 }
 
 // repairLinesEnv carries root's repair lines, one per line, to the Buzz hook glue a started

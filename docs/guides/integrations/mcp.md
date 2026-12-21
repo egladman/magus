@@ -197,7 +197,8 @@ task without that bound. Filter a large result in the script before returning
 it.
 
 `buzz` is deliberately not a back door to the Magus API. It receives
-JSON, runs a small set of Buzz standard modules, and returns JSON. Query or
+JSON and runs a transform supplied inline or read from a workspace-relative
+`.buzz` path. The transform can import only the listed standard modules. Query or
 change the workspace through `client`, then pass that result as `input`.
 `import "magus"` explains this boundary with
 [MGS3033](../../reference/codes/sandbox/MGS3033.md). The CLI's full

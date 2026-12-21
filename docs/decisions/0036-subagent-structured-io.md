@@ -64,7 +64,7 @@ At return time:
   ([spawn-unvalidated](../reference/rules/spawn-unvalidated.md)).
 - `magus job exit --stdin` files a `JobResult` against the schema `magus job exit
   --schema` prints (generated from `types.JobResult` by `magus-utils jobschema`):
-  `changed_paths`, `validation`, `verification_evidence`, `unresolved_risks`,
+  `changed_paths`, `validation`, `verification_evidence`, `unresolved.risks`,
   `follow_ups`. The record is mirrored into Buzz as `JobResult`, and `Job.result` carries
   it (`internal/spell/gen/decls/magus.buzz:821`, `:935`), so a rule reading `req.lease`
   can see whether one was filed.

@@ -1,10 +1,13 @@
-//go:build !buzz_safe && !buzz_unsafe
+//go:build !buzz_safe
 
 package vm
 
 import (
 	"context"
 	"testing"
+	"time"
+
+	"github.com/stretchr/testify/suite"
 )
 
 // Live and peak agree until an owner release lowers the live count, and the peak
@@ -87,17 +90,18 @@ func TestOwnerReleaseFreesAndReusesSlots(t *testing.T) {
 	if got := ReadHeapStats().Objects; got != before {
 		t.Fatalf("live count after release: %d, want %d", got, before)
 	}
+	slot := idx & idxMaskHeap
 	if poisonReleased {
-		if again := gHeapAlloc(&listObj{}, nil); again == idx {
-			t.Fatalf("the race build recycled released slot %d; it must stay poisoned", idx)
+		if again := gHeapAlloc(&listObj{}, nil); again&idxMaskHeap == slot {
+			t.Fatalf("the race build recycled released slot %d; it must stay poisoned", slot)
 		}
 		return
 	}
-	if gHeapGet(idx) != nil {
-		t.Fatalf("slot %d still holds its object after release", idx)
+	if !freed(encodeHeap(tagList, idx)) {
+		t.Fatalf("slot %d still holds its object after release", slot)
 	}
-	if again := gHeapAlloc(&listObj{}, nil); again != idx {
-		t.Fatalf("next allocation took slot %d; want the released slot %d", again, idx)
+	if again := gHeapAlloc(&listObj{}, nil); again&idxMaskHeap != slot {
+		t.Fatalf("next allocation took slot %d; want the released slot %d", again&idxMaskHeap, slot)
 	}
 }
 
@@ -193,15 +197,8 @@ func TestOwnerTakesMembersAttachedAfterTheClaim(t *testing.T) {
 	}
 }
 
-// freed reports whether v's slot was released: emptied, or poisoned under -race.
-// It reads the table directly, since gHeapGet panics on a poisoned slot.
-func freed(v Value) bool {
-	switch (*gHeapPtr.Load())[uint64(v)&idxMaskHeap].(type) {
-	case nil, released:
-		return true
-	}
-	return false
-}
+// freed reports whether v's slot was released, since gHeapGet panics on a freed slot.
+func freed(v Value) bool { return liveSlot(v) == nil }
 
 // Under the race detector a released slot is never recycled, and reading a
 // Value into one panics by name instead of quietly reading a later object.
@@ -213,7 +210,7 @@ func TestReleasedSlotReadPanicsUnderRace(t *testing.T) {
 	v := encodeHeap(tagList, gHeapAlloc(&listObj{}, &a))
 	a.Release()
 	defer func() {
-		if got := recover(); got != "buzz: value used after its session closed or collected it" {
+		if got := recover(); got != errStaleValue {
 			t.Fatalf("read of a released slot: got %v, want the use-after-close panic", got)
 		}
 	}()
@@ -284,5 +281,48 @@ func BenchmarkClaimIntList(b *testing.B) {
 		o := &Owner{}
 		o.Claim(ListValue(items))
 		o.Release()
+	}
+}
+
+// heapHardeningSuite pins the table's defenses against a stale Value and against
+// a panic while gHeapMu is held. It lives here, not in value_test.go, because
+// both cases need the table, and value_test.go also builds under buzz_safe and
+// buzz_unsafe.
+type heapHardeningSuite struct{ suite.Suite }
+
+func TestHeapHardeningSuite(t *testing.T) { suite.Run(t, new(heapHardeningSuite)) }
+
+// kindPanics is a heap object whose kind cannot be read.
+type kindPanics struct{}
+
+func (kindPanics) heapKind() valueTag { panic("kindPanics has no kind") }
+
+func (s *heapHardeningSuite) TestAStaleValueOfAReusedSlotFailsInsteadOfReadingTheNewObject() {
+	if poisonReleased {
+		s.T().Skip("the race build poisons a released slot instead of reusing it")
+	}
+	o := new(Owner)
+	stale := encodeHeap(tagList, gHeapAlloc(&listObj{}, o))
+	o.Release()
+	fresh := encodeHeap(tagList, gHeapAlloc(&listObj{Items: []Value{IntValue(7)}}, nil))
+	s.Require().Equal(uint64(stale)&idxMaskHeap, uint64(fresh)&idxMaskHeap, "the allocation did not reuse the released slot")
+
+	s.False(sameObj(stale, fresh), "a stale Value is identical to the slot's new object")
+	s.False(intact(stale), "a stale Value reads as intact")
+	s.PanicsWithError("buzz: value used after its session closed or collected it", func() { stale.asList() })
+	s.Equal(int64(7), fresh.asList().Items[0].AsInt())
+}
+
+func (s *heapHardeningSuite) TestAPanicDuringAllocationLeavesTheTableUnlocked() {
+	s.Panics(func() { gHeapAlloc(kindPanics{}, nil) })
+	done := make(chan struct{})
+	go func() {
+		gHeapAlloc(&strObj{}, nil)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		s.Fail("a second allocation still waits for gHeapMu")
 	}
 }

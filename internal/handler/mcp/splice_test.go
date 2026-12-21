@@ -11,6 +11,7 @@ import (
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/internal/auth"
 	"github.com/egladman/magus/internal/fixture"
+	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
@@ -35,7 +36,8 @@ type spliceReply struct {
 		Files   []types.EditedFile `json:"files"`
 		Refused []types.Refusal    `json:"refused"`
 	} `json:"plan"`
-	Applied *types.Result[types.Applied] `json:"applied"`
+	Applied   *types.Result[types.Applied] `json:"applied"`
+	Placement []string                     `json:"placement"`
 }
 
 func TestSpliceToolAppliesExistingBlockDocument(t *testing.T) {
@@ -49,6 +51,7 @@ func TestSpliceToolAppliesExistingBlockDocument(t *testing.T) {
 	preview, err := tool.Invoke(context.Background(), spell.InvokeRequest{Params: map[string]any{"document": doc}})
 	require.NoError(t, err)
 	assert.Equal(t, "before\n", readSpliceFile(t, path), "a plan does not write")
+	assert.Empty(t, preview.Data.(spliceResponse).Placement)
 	files := preview.Data.(spliceResponse).Plan.Files
 	require.Len(t, files, 1)
 	assert.Equal(t, "file.txt", files[0].Path)
@@ -75,6 +78,13 @@ export fun generate(ctx: magus\Context, args: [str]) > void {
 	tool := &spliceTool{workspace: m}
 	handler := authorize(declaredParams(descriptor(t, hint.ToolSplice), adapt(tool)))
 	ctx := recorder.ContextWithCredential(bgCtx(), auth.CredentialStdio())
+	graph := knowledge.NewGraph()
+	for _, name := range []string{"example.other", "contract.arbitrary"} {
+		require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte("example\n"), 0o644))
+		graph.AddNode(types.KnowledgeNode{ID: "file:" + name, Kind: types.KindFile})
+	}
+	graph.AddEdge(types.KnowledgeEdge{Source: "file:contract.arbitrary", Target: "file:example.other", Relation: types.RelationSplits, Attrs: map[string]string{"class": "test"}})
+	require.NoError(t, knowledge.WriteGuardIndex(m.CacheDir(), root, graph, false, knowledge.GuardCheckout{}))
 	path := filepath.Join(m.Root(), "new.txt")
 	doc := "## new.txt\n```create\nhello\n```\n"
 	for _, protected := range []struct{ path, reason string }{{"GEN.md", "declared output"}, {".envrc", "fs write denied"}} {
@@ -88,6 +98,7 @@ export fun generate(ctx: magus\Context, args: [str]) > void {
 			require.NoError(t, json.Unmarshal(data, &response))
 			require.Len(t, response.Plan.Refused, 1)
 			require.Contains(t, response.Plan.Refused[0].Reason, protected.reason)
+			assert.Empty(t, response.Placement)
 			require.NoFileExists(t, filepath.Join(root, protected.path))
 		}
 	}
@@ -114,6 +125,13 @@ export fun generate(ctx: magus\Context, args: [str]) > void {
 		reply, err := handler(ctx, callRequest(tool.Name(), map[string]any{"document": doc, "apply": apply}))
 		require.NoError(t, err)
 		require.False(t, reply.IsError, reply.Content)
+		data, err := json.Marshal(reply.StructuredContent)
+		require.NoError(t, err)
+		var response spliceReply
+		require.NoError(t, json.Unmarshal(data, &response))
+		require.Len(t, response.Placement, 1)
+		assert.Contains(t, response.Placement[0], "example.other")
+		assert.Contains(t, response.Placement[0], "contract.arbitrary")
 		if apply {
 			require.Equal(t, "hello\n", readSpliceFile(t, path))
 		} else {
@@ -279,10 +297,12 @@ func TestSplicePublicProtocolPreservesCallerPolicy(t *testing.T) {
 func testSpliceCallerPolicy(t *testing.T, mode string) {
 	t.Helper()
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	root := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(root, "magusfile.buzz"), nil, 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(root, "magus.yaml"), fmt.Appendf(nil, "sandbox:\n  mode: %s\n", mode), 0o644))
-	m, err := magus.Open(t.Context(), root, magus.WithSpawnRule(tier.Ceiling))
+	repo := testkit.NewRepository(t, map[string]string{
+		"magusfile.buzz": "",
+		"magus.yaml":     fmt.Sprintf("sandbox:\n  mode: %s\n", mode),
+		"pkg/file.other": "existing\n",
+	})
+	m, err := magus.Open(testkit.WithEnvResolver(t.Context()), repo.Root(), magus.WithSpawnRule(tier.Ceiling))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = m.Close() })
 	path := filepath.Join(m.Root(), "file.txt")
@@ -290,10 +310,20 @@ func testSpliceCallerPolicy(t *testing.T, mode string) {
 	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: m.CacheDir(), Root: m.Root()})
 	const lease = "fleet/client"
 	_, err = store.Update(t.Context(), lease, func(row *jobtypes.Job) {
-		*row = jobtypes.Job{ID: lease, Parent: "fleet/root", State: jobtypes.StateRunning, Paths: jobtypes.Paths{Write: []string{"file.txt"}}}
+		*row = jobtypes.Job{
+			ID: lease, Parent: "fleet/root", State: jobtypes.StateRunning,
+			Checkpoint: repo.Head(), ReportedBase: repo.Head(), BaseVerdict: jobtypes.BaseMatch, Registered: 1,
+			Paths: jobtypes.Paths{Write: []string{"file.txt", "pkg/assigned.other"}},
+		}
 	})
 	require.NoError(t, err)
 	tool := &spliceTool{workspace: m, jobs: store}
+	worker := withCallerLease(recorder.ContextWithCredential(t.Context(), auth.CredentialSocketPeer()), lease)
+	preview, err := tool.Invoke(worker, spell.InvokeRequest{Params: map[string]any{"document": "## pkg/assigned.other\n```create\nhello\n```\n"}})
+	require.NoError(t, err)
+	require.Empty(t, preview.Data.(spliceResponse).Plan.Refused)
+	require.Len(t, preview.Data.(spliceResponse).Plan.Files, 1)
+	assert.Empty(t, preview.Data.(spliceResponse).Placement, "the assignment already covered this creation")
 	handler := authorize(declaredParams(descriptor(t, hint.ToolSplice), adapt(tool)))
 	doc := "## file.txt\n```old\nbefore\n```\n```new\nafter\n```\n"
 	for _, read := range []bool{false, true} {
@@ -321,6 +351,42 @@ func testSpliceCallerPolicy(t *testing.T, mode string) {
 			assert.Equal(t, "before\n", readSpliceFile(t, path))
 		}
 	}
+}
+
+// The caller's lease holds gone/ only to remove it, so the tool refuses an edit there.
+func TestSpliceToolRefusesAnEditUnderTheLeasesRemoveEntry(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "magusfile.buzz"), nil, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "magus.yaml"), []byte("sandbox:\n  mode: off\n"), 0o644))
+	m, err := magus.Open(t.Context(), root, magus.WithSpawnRule(tier.Ceiling))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = m.Close() })
+	path := filepath.Join(m.Root(), "gone", "file.txt")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte("before\n"), 0o644))
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: m.CacheDir(), Root: m.Root()})
+	const lease = "fleet/client"
+	_, err = store.Update(t.Context(), lease, func(row *jobtypes.Job) {
+		*row = jobtypes.Job{ID: lease, Parent: "fleet/root", State: jobtypes.StateRunning, Paths: jobtypes.Paths{Remove: []string{"gone"}}}
+	})
+	require.NoError(t, err)
+	tool := &spliceTool{workspace: m, jobs: store}
+	handler := authorize(declaredParams(descriptor(t, hint.ToolSplice), adapt(tool)))
+	policy := &sandbox.Policy{Workspace: m.Root(), FS: filesystem.Ruleset{Rules: []filesystem.Rule{{Path: m.Root(), Read: true, Write: true}}}}
+	ctx := withCallerLease(sandbox.WithPolicy(recorder.ContextWithCredential(t.Context(), auth.CredentialSocketPeer()), policy), lease)
+
+	reply, err := handler(ctx, callRequest(tool.Name(), map[string]any{"document": "## gone/file.txt\n```old\nbefore\n```\n```new\nafter\n```\n", "apply": true}))
+
+	require.NoError(t, err)
+	require.False(t, reply.IsError, reply.Content)
+	data, err := json.Marshal(reply.StructuredContent)
+	require.NoError(t, err)
+	var response spliceReply
+	require.NoError(t, json.Unmarshal(data, &response))
+	require.NotEmpty(t, response.Plan.Refused)
+	assert.Contains(t, response.Plan.Refused[0].Reason, "held for removal: move it out or remove it, or claim it under write")
+	assert.Equal(t, "before\n", readSpliceFile(t, path))
 }
 
 func TestSpliceToolHonorsCanceledContext(t *testing.T) {

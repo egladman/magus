@@ -2,10 +2,9 @@
 # reads it; ADR 0035 records the design. Membership is not listed here: a
 # type crosses when a host signature, a provider op or a declared root
 # reaches it. Settings layer: the top level, then a package's config, then a
-# type's config. A package below a listed one is the namespace
-# magus\<package> unless its config sets module; "" keeps it in magus.
+# type's config. Child packages set module explicitly. An empty module
+# bundles types where they are reached.
 version: v1alpha1
-module: magus
 packages:
   github.com/egladman/magus/libs/termkit:
     config: {module: ""}
@@ -13,6 +12,8 @@ packages:
       SGR:
         config:
           open: terminal control sequences can be composed at run time
+  github.com/egladman/magus/libs/termkit/layout:
+    config: {module: layout}
   github.com/egladman/magus/libs/termkit/pick:
     config: {module: pick}
   github.com/egladman/magus/libs/termkit/progress:
@@ -21,6 +22,16 @@ packages:
     config: {module: ""}
   github.com/egladman/magus/libs/termkit/screen:
     config: {module: ""}
+  github.com/egladman/magus/types/check:
+    config: {module: magus/check}
+  github.com/egladman/magus/types/feedback:
+    config: {module: magus/feedback}
+  github.com/egladman/magus/types/impact:
+    config: {module: magus/impact}
+  github.com/egladman/magus/types/release:
+    config: {module: magus/release}
+  github.com/egladman/magus/types/vcs:
+    config: {module: magus/vcs}
   github.com/egladman/magus/types/daemon:
     config: {module: ""}
   github.com/egladman/magus/types/diff:
@@ -83,6 +94,7 @@ packages:
       Rejection: {config: {name: JobRejection}}
       Release: {config: {name: JobRelease}}
       Result: {config: {name: JobResult}}
+      Unresolved: {config: {name: JobUnresolved}}
       ResultValidation: {config: {name: JobResultValidation}}
       Run: {config: {name: JobRun}}
       State: {config: {name: JobState}}

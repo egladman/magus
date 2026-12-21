@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -17,6 +19,7 @@ import (
 	"golang.org/x/mod/modfile"
 	"mvdan.cc/sh/v3/syntax"
 
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
@@ -534,7 +537,7 @@ func rankOwnBuild(ctx context.Context, v ShellVerdict, oc *ownBuildOutcome) Shel
 func checkoutBootstrapDir(cmds []hint.Invocation, cwd, hook string) (string, bool) {
 	for _, c := range cmds {
 		words := magusSubcommandWords(c.Args)
-		if c.Name != "magus" || len(words) < 2 || words[0] != "buzz" || !jobs.RunsCheckoutHook(words[1], hook) {
+		if c.Name != "magus" || len(words) < 2 || words[0] != "buzz" || !jobs.RunsCheckoutHook(words[1], hook) || buzzRunsNoMain(c.Args) {
 			continue
 		}
 		var rest []string
@@ -557,6 +560,26 @@ func checkoutBootstrapDir(cmds []hint.Invocation, cwd, hook string) (string, boo
 		return filepath.Clean(cwd), true
 	}
 	return "", false
+}
+
+// buzzRunsNoMain reports whether a `magus buzz` argv sets -t or --check.
+// A flag set that does not parse is no test run, so the guard fails closed.
+func buzzRunsNoMain(args []string) bool {
+	i := slices.Index(args, "buzz")
+	if i < 0 {
+		return false
+	}
+	rest := args[i+1:]
+	if dash := slices.Index(rest, "--"); dash >= 0 {
+		rest = rest[:dash]
+	}
+	fs := flag.NewFlagSet("buzz", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	buzz := flags.BindBuzz(fs)
+	if fs.Parse(rest) != nil {
+		return false
+	}
+	return buzz.Test || buzz.Check
 }
 
 // checkoutHook is the checkout.bootstrap the workspace at root declares. A

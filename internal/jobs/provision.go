@@ -132,13 +132,22 @@ func bootstrapCheckout(ctx context.Context, disk Disk, exe, forker, dir string, 
 	cmd.Dir, cmd.Stdout, cmd.Stderr = forker, progressWriter(ctx), io.MultiWriter(os.Stderr, &output)
 	if err := cmd.Run(); err != nil {
 		if full := disk.FullCause(output.String(), forker); full != "" {
-			return fmt.Errorf("magus job fork: building ./magus in %s failed: %s: %w", dir, full, err)
+			return &bootstrapError{log: output.Bytes(), err: fmt.Errorf("magus job fork: building ./magus in %s failed: %s: %w", dir, full, err)}
 		}
-		return fmt.Errorf("magus job fork: building ./magus in %s from its own sources failed: `%s` from %s says why: %w",
-			dir, CheckoutBootstrap(hook, dir), forker, err)
+		return &bootstrapError{log: output.Bytes(), err: fmt.Errorf("magus job fork: building ./magus in %s from its own sources failed: `%s` from %s says why: %w",
+			dir, CheckoutBootstrap(hook, dir), forker, err)}
 	}
 	return nil
 }
+
+// bootstrapError is a failed bootstrap with the stderr it printed.
+type bootstrapError struct {
+	err error
+	log []byte
+}
+
+func (e *bootstrapError) Error() string { return e.err.Error() }
+func (e *bootstrapError) Unwrap() error { return e.err }
 
 // progressWriter takes a script's progress lines. -q raises the log level
 // past info, so it gets none.

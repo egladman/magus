@@ -606,39 +606,3 @@ func ResolveTargetPath(binDir string) (string, error) {
 	}
 	return resolveExePath(exePath), nil
 }
-
-// CheckFileWritable probes a path with O_WRONLY.
-func CheckFileWritable(path string) error {
-	f, err := os.OpenFile(path, os.O_WRONLY, 0)
-	if err != nil {
-		if os.IsPermission(err) {
-			return fmt.Errorf(
-				"binary at %s is not writable by the current user, "+
-					"re-run with elevated privileges, or reinstall via your package manager",
-				path,
-			)
-		}
-		return fmt.Errorf("check writability of %s: %w", path, err)
-	}
-	_ = f.Close()
-	return nil
-}
-
-// CheckParentWritable probes the parent directory of path by creating a temp file.
-func CheckParentWritable(path string) error {
-	dir := filepath.Dir(path)
-	f, err := os.CreateTemp(dir, ".magus-writable-*")
-	if err != nil {
-		if os.IsPermission(err) {
-			return fmt.Errorf(
-				"directory %s is not writable by the current user, "+
-					"re-run from an elevated prompt, or pass --bin-dir to a writable location",
-				dir,
-			)
-		}
-		return fmt.Errorf("check writability of %s: %w", dir, err)
-	}
-	_ = f.Close()
-	_ = os.Remove(f.Name())
-	return nil
-}

@@ -753,6 +753,7 @@ func mergeOverlay(dst, src Config, data []byte) Config {
 	if err := yaml.Unmarshal(data, &written); err != nil {
 		written = nil
 	}
+	src.Agents.Models = dst.Agents.overlayModels(src.Agents.Models)
 	mergeStruct(reflect.ValueOf(&dst).Elem(), reflect.ValueOf(src), written)
 	return dst
 }

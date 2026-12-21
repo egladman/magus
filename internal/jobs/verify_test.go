@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
@@ -108,7 +109,7 @@ func passingResult() job.Result {
 			Command:   "magus run go::go-test . -- -run Ledger",
 			OutputRef: "a1b2c3d4",
 		},
-		UnresolvedRisks: []string{},
+		Unresolved: job.Unresolved{Risks: []string{}},
 	}
 }
 
@@ -171,7 +172,7 @@ func postconditionResult() job.Result {
 			{GateID: "unit", OutputRef: "unit-ref"},
 			{GateID: "docs", OutputRef: "docs-ref"},
 		},
-		UnresolvedRisks: []string{},
+		Unresolved: job.Unresolved{Risks: []string{}},
 	}
 }
 
@@ -187,7 +188,7 @@ func TestVerifyTakesAResultInsideTheBoundary(t *testing.T) {
 
 	got := verifyClaim(acceptRow(), passingResult(), passingRun, nil)
 	assert.True(t, got.Clean(), "a verified job carries no risk")
-	got.UnresolvedRisks = nil
+	got.Unresolved.Risks = nil
 	assert.Equal(t, Status{
 		Job:      "harness/ledger-accept",
 		Verified: true,
@@ -398,9 +399,9 @@ func TestVerifyNotesAMagusMaintainedPathOutsideTheWritePaths(t *testing.T) {
 func TestVerifyRefusesTheFabricatedResult(t *testing.T) {
 	t.Parallel()
 
-	raw := `{"api_version":"safetyscissors.job-result/v1alpha1","job":"harness/ledger-accept","changed_paths":[],` +
+	raw := `{"api_version":"safetyscissors.job-result/v1alpha2","job":"harness/ledger-accept","changed_paths":[],` +
 		`"validation":{"command":"magus run go::go-test .","output_ref":"deadbeef","passed":true},` +
-		`"unresolved_risks":[],"confidence":"high"}`
+		`"unresolved":{"risks":[]},"confidence":"high"}`
 
 	_, err := DecodeResult(strings.NewReader(raw))
 	require.Error(t, err, "the unknown members alone stop it at the door")
@@ -580,12 +581,12 @@ func TestVerifyPassesAReadOnlyRowItsHolderGraded(t *testing.T) {
 	t.Parallel()
 
 	row := job.Job{ID: "survey", ReadOnly: true, State: job.StateExited}
-	rep := job.Result{Job: "survey", UnresolvedRisks: []string{"the cache layer was not read"}}
+	rep := job.Result{Job: "survey", Unresolved: job.Unresolved{Risks: []string{"the cache layer was not read"}}}
 
 	v := VerifyGates(row, rep, job.CapturedRun{}, nil, nil, Observed{})
 
 	assert.True(t, v.Verified, "%v", v.Violations)
-	assert.Equal(t, rep.UnresolvedRisks, v.UnresolvedRisks)
+	assert.Equal(t, rep.Unresolved.Risks, v.Unresolved.Risks)
 }
 
 // The binary's spelling is a way of running one target, so it may not decide whether the
@@ -770,7 +771,7 @@ func TestCheckGateRefusesARunTheJobWroteAfter(t *testing.T) {
 	status = verifyGate(row, gate, run.Ref, run, Observed{Stale: map[string]string{"att1": "a.go changed after it started"}})
 	assert.False(t, status.Verified)
 	require.Len(t, status.Violations, 1)
-	assert.Contains(t, status.Violations[0], "predates the job's last write")
+	assert.Contains(t, status.Violations[0], "cannot verify the current tree")
 	assert.Contains(t, status.Violations[0], "a.go changed after it started")
 }
 
@@ -1229,6 +1230,27 @@ func TestVerifyGradesAnIntegrationRowOnTheIntegratorsRuns(t *testing.T) {
 	status = VerifyGates(row, rep, job.CapturedRun{}, attempts[:1], nil, Observed{})
 	assert.False(t, status.Verified, "the integrator's lint run is required, not optional")
 	assert.Contains(t, strings.Join(status.Violations, "\n"), `postcondition "lint"`)
+	{
+		row := job.Job{ID: "integration", Integrates: []string{"a", "b"}}
+		seen := Observed{ChangedKnown: true, ChangedFrom: "base", IntegratedKnown: true, Integrated: []string{"a", "b"}}
+		var status Status
+		checkDelivery(&status, row, job.Result{}, seen)
+		assert.Empty(t, status.Violations)
+		assert.Contains(t, status.Notes, "integration row changed nothing: a, b were already in base; its checks are the proof")
+		status = Status{}
+		seen.Integrated = []string{"a"}
+		checkDelivery(&status, row, job.Result{}, seen)
+		assert.Contains(t, strings.Join(status.Violations, " "), "b")
+		status = Status{}
+		seen.IntegratedKnown = false
+		seen.IntegratedReason = "missing branch b"
+		checkDelivery(&status, row, job.Result{}, seen)
+		assert.Contains(t, strings.Join(status.Violations, " "), "missing branch b")
+		status = Status{}
+		row.Integrates = nil
+		checkDelivery(&status, row, job.Result{}, seen)
+		assert.Contains(t, strings.Join(status.Violations, " "), "no changed paths")
+	}
 }
 
 func TestIntegratorPostconditionsLeaveADeclaredPostconditionOnTheTarget(t *testing.T) {
@@ -1277,7 +1299,7 @@ func TestVerifyPassesAWorkerWhoseCheckIsOwed(t *testing.T) {
 		return rep
 	}
 	v := verifyClaim(acceptRow(), owed(OwedNoSeat), job.CapturedRun{}, nil)
-	assert.Equal(t, Status{Job: acceptRow().ID, Verified: true, UnresolvedRisks: []string{}, Command: acceptRow().Validation, Gates: []job.VerificationStatus{{ID: "check", Owed: OwedNoSeat}},
+	assert.Equal(t, Status{Job: acceptRow().ID, Verified: true, Unresolved: job.Unresolved{Risks: []string{}}, Command: acceptRow().Validation, Gates: []job.VerificationStatus{{ID: "check", Owed: OwedNoSeat}},
 		Notes: []string{"postcondition \"check\" is owed (no seat): the integration that merges harness/ledger-accept runs it"}}, v)
 	var out strings.Builder
 	RenderGates(&out, v)
@@ -1367,6 +1389,58 @@ func (s *narrowedRunSuite) grade(row job.Job, seen Observed, args ...string) Sta
 	return VerifyGates(row, rep, check, []job.PostconditionAttempt{{PostconditionID: "lint", Attempt: lint}}, nil, seen)
 }
 
+// gradeDerivedLint grades a derived lint forked over a.go, in a checkout that also holds
+// the created b.go. No test selection loaded, as at a wait. The lint run read args.
+func (s *narrowedRunSuite) gradeDerivedLint(args ...string) Status {
+	tree := s.T().TempDir()
+	for _, f := range []string{"a.go", "b.go"} {
+		s.Require().NoError(os.WriteFile(filepath.Join(tree, f), []byte("x\n"), 0o644))
+	}
+	row := acceptRow()
+	row.Paths.Write = []string{"a.go", "b.go"}
+	row.Postconditions = []job.Postcondition{job.Postcondition{ID: "lint", Derived: true, Check: fixtureCheck(types.LeaseCheck{Target: "lint", Project: ".", NoDefaultCharms: true, Args: []string{"a.go"}})}.Resolve()}
+	seen := Observed{Changed: []string{"a.go", "b.go"}, ChangedKnown: true, changedFiles: []string{"a.go"}}
+	check := job.CapturedRun{Found: true, Target: "go-test", Project: ".", ExtraArgs: []string{"-run", "Ledger"}}
+	lint := job.CapturedRun{Found: true, Target: "lint", Project: ".", Ref: "out2", ExtraArgs: args}
+	rep := passingResult()
+	rep.ChangedPaths = []string{"b.go", "a.go"}
+	// Before the commit the branch has landed nothing, but both files are on disk.
+	seen.LandedKnown = true
+	row.State = job.StateRunning
+	preview := gradedRow(tree, row, seen, job.Result{Job: row.ID})
+	// Only the holder's graph calls b.go generated. Both checkouts must agree on the lint.
+	row = gradedRow(tree, row, seen, rep)
+	s.Equal(row.Postconditions, preview.Postconditions)
+	rep.VerificationEvidence = []job.VerificationEvidence{{GateID: "lint", OutputRef: "out2"}}
+	return VerifyGates(row, rep, check, []job.PostconditionAttempt{{PostconditionID: "lint", Attempt: lint}}, nil, seen)
+}
+
+func (s *narrowedRunSuite) TestARunOverTheCreatedFileTooIsTheGradedLint() {
+	v := s.gradeDerivedLint("a.go", "b.go")
+
+	s.NotContains(strings.Join(v.Violations, "\n"), "different run")
+}
+
+func (s *narrowedRunSuite) TestARunLeavingOutTheCreatedFileIsADifferentRun() {
+	v := s.gradeDerivedLint("a.go")
+
+	s.Contains(strings.Join(v.Violations, "\n"), "different run")
+}
+
+func (s *narrowedRunSuite) TestTheDifferentRunMessageRendersBothSidesTheSameWay() {
+	v := s.gradeDerivedLint("a.go")
+
+	msg := strings.Join(v.Violations, "\n")
+	s.Contains(msg, fmt.Sprintf("records `%[1]s run lint . -- a.go` and this postcondition's check runs `%[1]s run lint . -- a.go b.go`", hint.BinaryName()))
+	s.NotContains(msg, "--no-default-charms")
+}
+
+func (s *narrowedRunSuite) TestARunReadingMoreThanTheCheckNamesTheExtraFiles() {
+	v := s.gradeDerivedLint("a.go", "b.go", "c.go")
+
+	s.Contains(strings.Join(v.Violations, "\n"), "reads c.go beyond the check's list")
+}
+
 func (s *narrowedRunSuite) seen(changed ...string) Observed {
 	return Observed{Changed: changed, ChangedKnown: true, changedFiles: changed}
 }
@@ -1445,7 +1519,7 @@ func (s *narrowedRunSuite) TestStaleRunIsStillRefused() {
 	v := s.grade(s.row(), seen, "cmd/magus/ledger.go", "internal/ledger/report.go")
 
 	s.False(v.Verified)
-	s.Contains(strings.Join(v.Violations, "\n"), "predates the job's last write")
+	s.Contains(strings.Join(v.Violations, "\n"), "cannot verify the current tree")
 }
 
 func (s *narrowedRunSuite) TestNestedProjectReadsItsOwnFiles() {

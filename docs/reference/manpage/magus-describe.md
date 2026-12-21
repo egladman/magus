@@ -128,6 +128,36 @@ step at a time.
 **graph**
 : Emit the target catalog and dependency graph
 
+**spell**
+: The same listing; the noun takes either spelling
+
+**charm**
+: The same listing; the noun takes either spelling
+
+**workspace**
+: The same listing; the noun takes either spelling
+
+**module**
+: The same listing; the noun takes either spelling
+
+**mcp-tool**
+: The same listing; the noun takes either spelling
+
+**tool**
+: The same listing; the noun takes either spelling
+
+**files**
+: The same listing; the noun takes either spelling
+
+**graphs**
+: The same listing; the noun takes either spelling
+
+**jobs**
+: The same listing; the noun takes either spelling
+
+**harnesses**
+: The same listing; the noun takes either spelling
+
 **rules**
 : List the guard rules this workspace enforces, and what each one catches
 

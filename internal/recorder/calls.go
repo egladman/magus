@@ -767,17 +767,75 @@ func AppendCall(ctx context.Context, base string, c journal.Call) {
 	if err != nil {
 		return
 	}
+	_ = appendCall(ctx, base, c)
+}
+
+// AppendJobMutation records only store-defined actions, fixed failure classes
+// and validated ids. No free text needs a secrets resolver, so an embedded
+// caller without one still leaves an audit record.
+func AppendJobMutation(ctx context.Context, base, root string, at time.Time, result job.WriteResult) error {
+	call := journal.Call{
+		Time: at, Kind: journal.CallKindJobMutation, Workspace: root,
+		Name: result.Action(), Actor: "unbound", Committed: result.Committed, Outcome: journal.OutcomeOK,
+	}
+	if job.ValidID(result.ID) {
+		call.Job = result.ID
+	}
+	switch {
+	case result.Actor.Unstamped:
+		call.Actor = "unstamped"
+	case result.Actor.Bound():
+		call.Actor = "bound"
+		if job.ValidID(result.Actor.Lease) {
+			call.Lease = result.Actor.Lease
+		}
+	}
+	if result.Err != nil {
+		call.Outcome = journal.OutcomeError
+		call.Error = mutationFailure(result)
+	}
+	return appendCall(ctx, base, call)
+}
+
+// Arbitrary apply and hook errors can contain the entire submitted record.
+// Only a bounded classification reaches the recorder, never the error text.
+func mutationFailure(result job.WriteResult) string {
+	_, refused := errors.AsType[*job.RefusedError](result.Err)
+	switch {
+	case result.Committed:
+		return "post-write work failed"
+	case refused:
+		return "authorization refused"
+	case errors.Is(result.Err, job.ErrNoID):
+		return "missing job id"
+	case errors.Is(result.Err, job.ErrUnknownJob):
+		return "unknown job"
+	case errors.Is(result.Err, job.ErrMaxAttempts):
+		return "attempt limit reached"
+	case errors.Is(result.Err, context.Canceled):
+		return "cancelled"
+	case errors.Is(result.Err, context.DeadlineExceeded):
+		return "deadline exceeded"
+	default:
+		return "ledger write failed"
+	}
+}
+
+func appendCall(ctx context.Context, base string, c journal.Call) error {
+	if base == "" {
+		return errors.New("recorder: no activity directory")
+	}
 	c.Origin = StampOrigin(ctx, c.Origin)
 	line, err := c.MarshalJSON()
 	if err != nil {
-		return
+		return err
 	}
 	path := eventsPath(base)
 	// Made first: the file helpers create a missing dir world-readable.
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return
+		return err
 	}
-	_ = codeclines.Append(path, [][]byte{line}, 0o600, codeclines.WithoutSync())
+	return codeclines.Append(path, [][]byte{line}, 0o600, codeclines.WithoutSync())
 }
 
 // WritePayload stores data under a registered prefix such as [journal.RefMCP] and
@@ -819,17 +877,20 @@ func WritePayload(ctx context.Context, base string, prefix journal.RefPrefix, da
 	return kept
 }
 
-// LastJob returns the newest job call whose Name is name, the space-joined
-// argv of a background job such as "graph build", and whether there is one.
-// A job that has not run within the retained log is (zero, false, nil); a
-// log that cannot be read is the error.
-func LastJob(ctx context.Context, base, name string) (journal.Call, bool, error) {
+// LastServerCompletion returns the newest retained completion for root and
+// action (the space-joined argv). A server can write several workspaces to
+// one trail. Calls without a workspace belong to none of them.
+func LastServerCompletion(ctx context.Context, base, root, action string) (journal.Call, bool, error) {
+	if !filepath.IsAbs(root) || action == "" {
+		return journal.Call{}, false, errors.New("server completion requires an absolute workspace root and an action")
+	}
+	root = filepath.Clean(root)
 	calls, err := RecentCalls(ctx, base, maxEvents)
 	if err != nil {
 		return journal.Call{}, false, err
 	}
 	for _, c := range calls { // newest-first
-		if c.Kind == journal.CallKindJob && c.Name == name {
+		if c.Kind == journal.CallKindServerActivity && c.Name == action && filepath.Clean(c.Workspace) == root {
 			return c, true, nil
 		}
 	}

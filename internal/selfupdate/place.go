@@ -1,17 +1,16 @@
 package selfupdate
 
 import (
-	"bytes"
 	"context"
+	"crypto/sha256"
+	"errors"
 	"fmt"
+	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 
 	"github.com/egladman/magus/internal/file"
-	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/types"
 )
 
 // ShorthandName is the de facto short name for magus. Every shipped completion
@@ -19,56 +18,119 @@ import (
 // of the shorthand a user still has to set up by hand.
 const ShorthandName = "mgs"
 
-// Placed is what Place put where.
-type Placed struct {
-	Commit    string
-	BuildDate string
-	Path      string
-}
-
-// Place replaces the running binary with source, which must report a clean commit
-// stamp newer than the running build. The target gets a new inode: on macOS an
-// in-place rewrite leaves a stale code signature and the next exec is killed.
-func Place(ctx context.Context, source string) (Placed, error) {
-	repl, err := readPlaceStamp(ctx, source)
+func fileDigest(path string) (string, error) {
+	in, err := os.Open(path)
 	if err != nil {
-		return Placed{}, err
+		return "", err
 	}
-	if err := types.MagusBuildFromContext(ctx).AcceptsReplacement(repl); err != nil {
-		return Placed{}, fmt.Errorf("magus self place: %w", err)
+	defer in.Close()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, in); err != nil {
+		return "", err
 	}
-	target, err := RunningBinary()
-	if err != nil {
-		return Placed{}, err
-	}
-	if err := placeInto(source, target); err != nil {
-		return Placed{}, fmt.Errorf("magus self place: %w", err)
-	}
-	return Placed{Commit: repl.Commit, BuildDate: repl.BuildDate, Path: target}, nil
+	return fmt.Sprintf("%x", hash.Sum(nil)), nil
 }
 
-// readPlaceStamp asks source for its build stamp.
-func readPlaceStamp(ctx context.Context, source string) (types.BuildStamp, error) {
-	var stamp types.BuildStamp
-	var out bytes.Buffer
-	cmd := exec.CommandContext(ctx, source, "version", "-o", "json")
-	cmd.Stdout = &out
-	if err := cmd.Run(); err != nil {
-		return stamp, fmt.Errorf("magus self place: %s did not report its version: %w", source, err)
+// placeInto probes the exact inode that will become active. A running process
+// keeps its original executable, and a hard link remains available
+// for explicit recovery. A failed probe never changes either path.
+func placeInto(ctx context.Context, source io.Reader, target string, approve, probe func(string) error) error {
+	before, err := os.Lstat(target)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
-	if err := json.Unmarshal(out.Bytes(), &stamp); err != nil {
-		return stamp, fmt.Errorf("magus self place: %s reported a version this magus cannot read: %w", source, err)
+	if before != nil && !before.Mode().IsRegular() {
+		return fmt.Errorf("refusing to replace non-regular file %s", target)
 	}
-	return stamp, nil
-}
-
-// placeInto writes source's bytes over target as a new file.
-func placeInto(source, target string) error {
-	body, err := os.ReadFile(source)
+	dir, base := filepath.Dir(target), filepath.Base(target)
+	stage, err := os.MkdirTemp(dir, fmt.Sprintf(".%s-stage-*", base))
 	if err != nil {
 		return err
 	}
-	return file.WriteFileAtomic(target, body, 0o755)
+	defer os.RemoveAll(stage)
+	candidate := filepath.Join(stage, base)
+	if err := stageBinary(candidate, source); err != nil {
+		return err
+	}
+	// Approval can take arbitrarily long. Check the staged file again before
+	// execution and under the install lock after the probe.
+	var verify func() error
+	if approve != nil {
+		staged, err := os.Lstat(candidate)
+		if err != nil {
+			return err
+		}
+		digest, err := fileDigest(candidate)
+		if err != nil {
+			return err
+		}
+		if err := approve(digest); err != nil {
+			return err
+		}
+		verify = func() error {
+			current, err := os.Lstat(candidate)
+			if err != nil {
+				return err
+			}
+			if !current.Mode().IsRegular() || !os.SameFile(staged, current) {
+				return fmt.Errorf("staged file was replaced after approval")
+			}
+			got, err := fileDigest(candidate)
+			if err != nil {
+				return err
+			}
+			if got != digest {
+				return fmt.Errorf("staged file changed after approval")
+			}
+			return nil
+		}
+		if err := verify(); err != nil {
+			return err
+		}
+	}
+	if err := probe(candidate); err != nil {
+		return err
+	}
+	state := filepath.Join(dir, fmt.Sprintf(".%s-upgrade", base))
+	return file.WithLock(ctx, filepath.Join(state, "lock"), file.LockWait, func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		current, err := os.Lstat(target)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if (before == nil) != (current == nil) || before != nil && !os.SameFile(before, current) {
+			return fmt.Errorf("%s changed during verification, check the installed version before retrying", target)
+		}
+		if verify != nil {
+			if err := verify(); err != nil {
+				return err
+			}
+		}
+		if current != nil {
+			old := filepath.Join(stage, "previous")
+			if err := os.Link(target, old); err != nil {
+				return fmt.Errorf("retain %s for recovery: %w", target, err)
+			}
+			if err := os.Rename(old, filepath.Join(state, base)); err != nil {
+				return err
+			}
+		}
+		return os.Rename(candidate, target)
+	})
+}
+
+func stageBinary(path string, source io.Reader) error {
+	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o755)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, source)
+	if err == nil {
+		err = out.Sync()
+	}
+	return errors.Join(err, out.Close())
 }
 
 // RunningBinary returns the real path of the running binary. os.Executable

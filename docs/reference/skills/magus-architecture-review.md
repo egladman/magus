@@ -3,21 +3,17 @@ title: magus-architecture-review
 generated_from: internal/agent/skills/magus-architecture-review/SKILL.md
 description: "Gather architecture evidence from the magus knowledge graph (package imports, layers, symbol callers, churn, ownership) instead of reading files."
 tags: [agents, skills, magus-architecture-review]
-skill_full_bytes: 13876
-skill_short_bytes: 10215
 ---
 
 # magus-architecture-review
 
 Gather architecture evidence from the magus knowledge graph (package imports, layers, symbol callers, churn, ownership) instead of reading files. Use when discussing architecture, seams, boundaries, layering, coupling and cohesion, or domains; when checking imports or import cycles (circular dependencies); when proposing a package or directory layout or a new package; when deciding where code belongs, or whether to fold, extract or move code; when sizing the blast radius of a change or reviewing sprawl; and when judging whether a change fits or respects the existing architecture or patterns. Do NOT use to choose test boundaries (magus-test-design) or to consume magus as a Go library (magus-sdk).
 
-Install it, rather than copying from this page:
+Install the catalog with its provenance stamps so `magus doctor` can check for changes.
 
 ```sh
-magus agent install .claude/skills   # writes both forms below
+magus agent install .claude/skills
 ```
-
-An installed copy carries a provenance stamp, so `magus doctor` can tell you when a magus upgrade has made it stale. Text copied from this page carries none.
 
 ## What an installed copy carries
 
@@ -30,24 +26,12 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `6c5152799dfa` |
-| `skill-variant` | `full` |
+| `skill-content` | `12684396b889` |
+| `skill-variant` | `short` |
 
-The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
+The `skill-content` digest covers the source of this skill and its reference.
 
-## The two forms
-
-Both are hand-authored from one source body. The short form is the always-loaded primary - the enumeration dropped, the judgment kept, for the most capable readers rather than the least. The full form is its `<name>-full` twin, loaded by name when a reader wants the rationale. The bar above shows how much shorter the primary is; switch between them here to see exactly what it gave up. See [Skills](../../guides/integrations/agents/skills.md) for how to choose.
-
-<article class="landing-tabs">
-<header>
-<input type="radio" name="magus-architecture-review-variant" id="magus-architecture-review-tab-short" checked>
-<label for="magus-architecture-review-tab-short">Short form</label>
-<input type="radio" name="magus-architecture-review-variant" id="magus-architecture-review-tab-full">
-<label for="magus-architecture-review-tab-full">Full form</label>
-</header>
-
-<section class="landing-tabpanel">
+## SKILL.md
 
 ```sh
 magus agent install --tar | tar -xO -f - magus-architecture-review/SKILL.md
@@ -58,11 +42,14 @@ magus agent install --tar | tar -xO -f - magus-architecture-review/SKILL.md
 
 Gather architecture evidence from magus: holds package imports, directory tree, declared layers, each symbol's callers, churn, ownership.
 
+[Details](reference.md#architecture-decisions-from-the-graph)
+
 ## Fast path
 
 Question: run; read
+
 - what X imports; what imports X: `magus explain dir:<path>`; `imports` and `imported by` edges
-- what transitively depends on X: `magus\graph().neighborhood` with `direction = "in"` (below); `nodes`; `"out"` walks what X needs
+- what transitively depends on X: `magus\graph().neighborhood` with `direction = magus\EdgeDirection.inward` (below); `nodes`; `outward` walks what X needs
 - import cycle; would A importing B make one: `magus\graph().imports` script below; `cycle edge` lines, or `B already reaches A: true`
 - layer clean: `magus\graph().layer("<name>")`; each covered Dir's `imports` against layers it may use
 - what already does this; where new code belongs: `magus query "kind=symbol <name>"`; existing implementations, files
@@ -82,7 +69,7 @@ import "std";
 import "magus";
 
 fun main(args: [str]) > void !> any {
-    final nb = magus\graph().neighborhood(args[0], opts: magus\NeighborhoodOptions{ depth = 3, relations = ["imports"], direction = "in" });
+    final nb = magus\graph().neighborhood(args[0], opts: magus\NeighborhoodOptions{ depth = 3, relations = [magus\RelationID.imports], direction = magus\EdgeDirection.inward });
     std\print("verdict {nb.answer.verdict}");
     foreach (n in nb.nodes) {
         std\print(n.id);
@@ -93,6 +80,35 @@ fun main(args: [str]) > void !> any {
 `magus\graph().dir("<path>")`: same card as record: `imports`, `importedBy`, `files`, `layer`, `importsIndexed`.
 `magus\graph().dirs("<glob>", opts: magus\DirsOptions{ layer = "<name>" })`: filters directories by layer, `language` or `depth`.
 
+[Details](reference.md#fast-path-one-command-per-question)
+
+## Check the owner before adding a file or directory
+
+Classify the proposed path with `magus describe file <path>`. For a missing path,
+start at the nearest existing parent. Compare the strongest existing owner from
+`magus query "kind=symbol <concept>"` with that parent. Substitute both paths
+and run the body with `client` or `magus buzz -e`.
+
+```buzz
+import "std";
+import "magus";
+
+fun main(args: [str]) > void !> any {
+    final g = magus\graph();
+    foreach (path in ["<existing parent>", "<candidate owner>"]) {
+        final d = g.dir(path);
+        std\print("{path} indexed={d.importsIndexed} layer={d.layer}");
+        std\print("imports={d.imports} importedBy={d.importedBy}");
+    }
+}
+```
+
+Check the candidate's responsibility, callers, required imports and allowed
+layers. An unindexed directory leaves dependencies unknown. Cite the best
+existing file and why it fits or which dependency prevents reuse. For tests,
+use `magus-test-design` to check the paired suite and its assertions. Its
+`dir:<path>` lookup audits existing files and callers on request.
+
 ## Every claim carries evidence
 
 Structure facts: imports, centrality, duplication, what move breaks.
@@ -102,10 +118,13 @@ Right: "pkg/store has 31 importers (`magus explain dir:pkg/store`, 31 `imported 
 Read source only to confirm line graph pointed at; never to discover structure.
 
 Empty or thin answer: evidence only once verdict says so:
+
 - `importsIndexed: false` on Dir: no symbol index read that directory -> run `magus graph build`, then ask again.
 - verdict `unknown`: some project had no symbol index; CLI names which. Build it, or cite answer partial, naming gap.
 - `stale index` note: tree moved since last index; answer may miss new sites -> rebuild before citing.
 - `absent`: verified; magus searched every index workspace declares.
+
+[Details](reference.md#every-structural-claim-carries-its-evidence)
 
 ## Cycles, layering
 
@@ -159,9 +178,12 @@ Ask two-argument form once per new edge.
 Layering declared, never inferred. `magus\graph().layer("<name>")` returns Dirs declared layer covers; raises naming declared layers when name is not one.
 No layers declared -> say so; do not invent from directory names.
 
+[Details](reference.md#cycles-and-layering)
+
 ## False answers
 
 Each: correct command in fast path.
+
 - `magus graph stats` without `--symbols` counts no package imports -> god nodes not packages; orphans: unused spells, isolated nodes, not unimported packages.
 - `--kind dir` degree counts contained files too -> many-file directory ranks high on `OUT` alone. Read `IN` for fan-in.
 - `magus explain <a> --to <b>` walks edges both directions: found chain means connected, not dependent. Use `magus\graph().neighborhood` with `direction`.
@@ -179,31 +201,41 @@ Ask explicitly; nothing prompts it.
 Boundary not free: in Go, splitting package forces exports, widening public API you meant to shrink; no churn/coupling metric records cost.
 
 Suspect shapes, clearest first (shape: why; shown by):
+
 - imported only from inside own subtree: parent's implementation, not boundary; every `importedBy` entry of `magus\graph().dir("<path>")` under its parent
 - exactly one importer, no encapsulation behind it: file in wrong place; one `importedBy` entry; `magus explain <file>` shows definitions
 - single file, single exported symbol: package name just renames one function; `files` is 1 on Dir; `magus explain <file>`
 
 Size NOT a criterion: small is not needless. Check what package hides before proposing merge:
+
 - One exported function over four unexported helpers: real encapsulation at any line count.
 - Two importers in different trees: merge makes one depend on other.
 Merge only when importers all live inside own parent and nothing exported needs exporting after merge; never because package under N lines.
 
+[Details](reference.md#then-survey-the-opposite-what-is-too-thin-to-justify-a-boundary)
+
 ## Fold before adding
 
 Before proposing new code, package, abstraction: show nothing does job already:
+
 1. `magus query "kind=symbol <name>"` for each name new code would need. Try synonyms: duplicates under other names common.
 2. Read `magus\graph().duplication()`: functions calling same symbols, same proportions: copied logic.
 3. Place new code where `imports` of `magus\graph().dir` already cover its needs -> no new import edge.
 State observed convention in proposal, plus command showing it.
 
+[Details](reference.md#fold-before-adding)
+
 ## Placing or renaming a package
 
-1. Say in one sentence what the package does, from its code, not its name. Sentence needs "and" -> may be two packages.
+1. Say in one sentence what package does, from its code, not its name. Sentence needs "and" -> more than one concept: list each, with files carrying it.
 2. Count users: `magus explain dir:<path>`, `imported by` edges. Never guess.
 3. One consumer: fold into it, then stop. Unless workspace is shrinking that consumer or fold closes a cycle: go to step 4. Per import: `magus buzz cycles.buzz <consumer> <import>`; `true` -> cycle.
-4. Else: home under existing parent that already carries its meaning. Path reads as a phrase.
-5. Name for what it builds or does. Reject: name joining two words; name already meaning something else (check `magus query "kind=dir <word>"`); category (`utils`, `common`, `core`).
-6. Bring candidates, not decision. Each: call site, one line for, one against. Name each option ruled out, and why. Person picks.
+4. Place each concept, not whole package. Only part fits destination -> split or regroup so each part lands where its concept lives. Check every proposed split for cycles, once per new edge.
+5. Question parent too, not only where new piece goes. Home: parent already carrying its meaning; path reads as phrase. Parent mixing concepts: same problem, one level up. Nest more than one level where concepts nest.
+6. Name from workspace's own words: glossary (`magus query "kind=docsection id=~glossary <word>"`), existing names. Name for what it builds or does. Before using word, check it does not already mean something else: `magus query "kind=dir <word>"`, glossary. Reject: name joining two words; category (`utils`, `common`, `core`).
+7. Bring picks, never single answer. Each: call site, one line for, one against. Name each option ruled out, and why. Person picks.
+
+[Details](reference.md#placing-or-renaming-a-package)
 
 ## Audit domain model
 
@@ -216,12 +248,15 @@ magus explain "<node>"             # compare a kind's edges against a neighbor's
 ```
 
 Then ask of each finding:
+
 - Singleton kind (one member): often over-modeled. Distinct kind earned, or fold into attr on existing one?
 - Two kinds with near-identical population AND edge shape: maybe one concept, two names. Keep distinct only if PROVENANCE differs.
 - ORPHAN (nothing links to it): dead weight or missing edge; decide which.
 - NODE LABEL varying by checkout (worktree name where stable module name belongs): identity smell.
 Kind or edge earns place only by answering question others cannot.
 Prefer folding into existing mechanism over adding one.
+
+[Details](reference.md#audit-the-domain-model-itself)
 
 ## When not to build
 
@@ -230,38 +265,40 @@ Name two cases its predicate cannot separate, and cost of guessing each wrong.
 When it cannot separate them -> do not build it.
 Wrong firings cost more: gaps get noticed; crying-wolf check teaches routing around it.
 
+[Details](reference.md#say-when-not-to-build-it)
+
 ## Verify change
 
 After restructuring: `magus graph diff --rev <base> -o markdown` lists domain nodes, edges added, removed, altered.
 Base built without symbols -> rerun cycle script for import edges.
 Then `magus affected ci` proves affected projects still pass.
 
+[Details](reference.md#verify-the-change)
+
 ## Never render graph
 
 magus emits, never renders; offer export: `magus graph export --symbols -o json` (or `-o graphml`) for Gephi, yEd, or browser graph tool.
 Without `--symbols`, export has no package imports.
+
+[Details](reference.md#do-not-render-the-graph-yourself)
+
+## Further reading
+
+- [What only looks like an answer](reference.md#what-only-looks-like-an-answer)
 ````
 
-
-</section>
-
-<section class="landing-tabpanel">
+## reference.md
 
 ```sh
-magus agent install --tar | tar -xO -f - magus-architecture-review-full/SKILL.md
+magus agent install --tar | tar -xO -f - magus-architecture-review/reference.md
 ```
 
 ````markdown
-# Architecture decisions from the graph
-
-magus already holds the workspace's structure: which package imports which, the
-directory tree, declared layers, each symbol's callers, churn, and ownership. Gather
-architecture evidence from it, not by reading files. A structure claim
-built from Read and Grep is a sample of what you happened to open; the graph holds
-every package.
+# magus-architecture-review reference
 
 ## Contents
 
+- Architecture decisions from the graph
 - Fast path: one command per question
 - Every structural claim carries its evidence
 - Cycles and layering
@@ -274,12 +311,20 @@ every package.
 - Verify the change
 - Do not render the graph yourself
 
+## Architecture decisions from the graph
+
+magus already holds the workspace's structure: which package imports which, the
+directory tree, declared layers, each symbol's callers, churn, and ownership. Gather
+architecture evidence from it, not by reading files. A structure claim
+built from Read and Grep is a sample of what you happened to open; the graph holds
+every package.
+
 ## Fast path: one command per question
 
 | question | run | read |
 | --- | --- | --- |
 | what does X import; what imports X | `magus explain dir:<path>` | the `imports` and `imported by` edges |
-| what transitively depends on X | `magus\graph().neighborhood` with `direction = "in"` (below) | `nodes`; `"out"` walks what X needs |
+| what transitively depends on X | `magus\graph().neighborhood` with `direction = magus\EdgeDirection.inward` (below) | `nodes`; `outward` walks what X needs |
 | is there an import cycle; would A importing B make one | the `magus\graph().imports` script below | `cycle edge` lines, or `B already reaches A: true` |
 | is this layer clean | `magus\graph().layer("<name>")` | each covered Dir's `imports` against the layers it may use |
 | what already does this; where does new code belong | `magus query "kind=symbol <name>"` | existing implementations and their files |
@@ -302,7 +347,7 @@ import "std";
 import "magus";
 
 fun main(args: [str]) > void !> any {
-    final nb = magus\graph().neighborhood(args[0], opts: magus\NeighborhoodOptions{ depth = 3, relations = ["imports"], direction = "in" });
+    final nb = magus\graph().neighborhood(args[0], opts: magus\NeighborhoodOptions{ depth = 3, relations = [magus\RelationID.imports], direction = magus\EdgeDirection.inward });
     std\print("verdict {nb.answer.verdict}");
     foreach (n in nb.nodes) {
         std\print(n.id);
@@ -470,12 +515,13 @@ command that shows it.
 
 ## Placing or renaming a package
 
-1. Say what the package does in one sentence, from its code, not its name. If the sentence needs "and", it may be two packages. The name can mislead; the code cannot.
+1. Say what the package does in one sentence, from its code, not its name. If the sentence needs "and", the package holds more than one concept: list each concept and the files that carry it. The name can mislead; the code cannot.
 2. Count its users with `magus explain dir:<path>` and read the `imported by` edges. Never guess the count. Every importer must reach across the boundary, so the count prices it.
 3. One consumer: fold the package into that consumer, and stop. Unless the workspace is trying to shrink that consumer, or folding would create an import cycle, go to step 4. Check each import of the package with `magus buzz cycles.buzz <consumer> <import>`; `true` means a cycle.
-4. Otherwise give it a home under a parent that already carries its meaning. Prefer an existing parent, so the path reads as a phrase.
-5. Name it for what it builds or does. Reject a name that joins two words, a name that already means something else in the repository, and a category such as `utils`, `common` or `core`. Check existing names with `magus query "kind=dir <word>"`.
-6. Bring candidates, not a decision. For each, give its call site, one line for it and one line against it. Name each option ruled out and why. The person picks, because placement changes the import graph and the public API.
+4. Place each concept, not the package. When only part of a package belongs where it is going, split or regroup it so each part lands where its concept lives. A package holding a run-outcome store, a shard planner and change tags only partly belongs with change history: the tags go there, and the store and the planner go where their own concepts live. Check every proposed split for cycles, once per new edge.
+5. Question the parent too, not only where the new piece goes. Give each part a home under a parent that already carries its meaning, so the path reads as a phrase. A parent that mixes concepts is the same problem one level up. Nest more than one level where the concepts nest.
+6. Take the name from the workspace's own words: its glossary (`magus query "kind=docsection id=~glossary <word>"`) and the names it already uses. Name it for what it builds or does. Before using a word, check that it does not already mean something else, with `magus query "kind=dir <word>"` and the glossary. Reject a name that joins two words, and a category such as `utils`, `common` or `core`.
+7. Bring picks, never a single answer. For each option, give its call site, one line for it and one line against it. Name each option ruled out and why. The person picks, because placement changes the import graph and the public API.
 
 ## Audit the domain model itself
 
@@ -532,7 +578,3 @@ browser graph tool. Without `--symbols` the export has no package imports;
 do not hand-draw diagrams of what the graph already knows.
 ````
 
-
-</section>
-
-</article>

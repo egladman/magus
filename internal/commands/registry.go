@@ -19,6 +19,10 @@ var commonTargets = []command.Operand{
 	{Name: "ci", Short: "Run the magusfile's ci target read-only (affected-set anchor)"},
 }
 
+var listJobFlags = []command.Flag{
+	{Name: "all", Kind: command.Bool, Default: false, Doc: "Include ended jobs, their unmerged work and every in-flight change"},
+}
+
 var listCommand = command.Command{
 	Name:        "ls",
 	Effect:      command.EffectRead,
@@ -43,8 +47,24 @@ against the value -o json emits, so its field names are the json keys.`,
 	Children: []command.Command{
 		{Name: "targets", Effect: command.EffectRead, Short: "List what the selected projects can run, with the doc or spell ops behind each"},
 		{Name: "target", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling"},
-		{Name: "jobs", Effect: command.EffectRead, Short: "List every job this repository carries, whoever holds it, with the pairs that claim the same path"},
-		{Name: "job", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling"},
+		{
+			Name:   "jobs",
+			Effect: command.EffectRead,
+			Short:  "List live jobs and the pairs that claim the same path",
+			Usage:  "magus ls jobs [--all] [flags]",
+			Long: `Print live jobs as a tree with their states, models, write paths and checks.
+PROOF shows whether the checkout was used alone, shared with disjoint
+claims or shared with overlapping claims when the job was forked.
+
+The listing uses the last queue snapshot without fetching. It shows changes
+your job tree works on or your forge login opened and counts the rest.
+Use --all to include ended jobs, their unmerged work and every change.`,
+			Flags: listJobFlags,
+			Examples: []command.Example{
+				{Comment: "List job checkouts", Command: `magus ls jobs -o template='{{range .jobs}}{{.id}}  {{.checkout_root}}{{"\n"}}{{end}}'`},
+			},
+		},
+		{Name: "job", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling", Flags: listJobFlags},
 	},
 	Examples: []command.Example{
 		{Comment: "List all projects", Command: "magus ls"},
@@ -175,6 +195,16 @@ for. It writes no job state.`,
 				{Name: "routing", Kind: command.Bool, Default: false, Doc: "Show the workspace-wide kinds, anchors, projects and key targets behind MAGUS.md"},
 			},
 		},
+		{Name: "spell", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling"},
+		{Name: "charm", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling"},
+		{Name: "workspace", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling"},
+		{Name: "module", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling"},
+		{Name: "mcp-tool", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling"},
+		{Name: "tool", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling"},
+		{Name: "files", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling"},
+		{Name: "graphs", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling"},
+		{Name: "jobs", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling"},
+		{Name: "harnesses", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling"},
 		{Name: "rules", Effect: command.EffectRead, Short: "List the guard rules this workspace enforces, and what each one catches"},
 		{Name: "rule", Effect: command.EffectRead, Short: "Detail one guard rule, by the name a verdict reported"},
 		{
@@ -2492,7 +2522,7 @@ them and magus describe job prints one job's terms.`,
 				{Name: "depends-on", Kind: command.StringList, Doc: "A job this one waits on; repeatable or comma-separated"},
 				{Name: "check", Kind: command.String, Doc: "The one check this job runs, as `<target> <project> [-- args]` (the `magus run` is implied)"},
 				{Name: "model", Kind: command.String, Doc: "The model tier, or the model, the work was matched to; unset, the workspace's matrix or default chooses the tier"},
-				{Name: "brief-format", Kind: command.String, Doc: "The format a brief to this job's worker takes, markdown or buzz; unset, magus.yaml's agents.brief_format decides"},
+				{Name: "brief-format", Kind: command.String, Doc: "Record the worker brief format (markdown or buzz) on the job. This does not change how magus renders the task"},
 				{Name: "delivery", Kind: command.String, Doc: "Deliver findings with recorded evidence, fold changes into the parent's pull request, or open a separate or stacked pull request"},
 				{Name: "read-only", Kind: command.Bool, Default: false, Doc: "A job that gathers evidence and writes nothing"},
 				{Name: "checkout", Kind: command.String, Doc: "Make a new checkout of this repository for the job at this directory, outside the workspace; the job owns it, and magus removes it once no live job uses it unless it holds work"},
@@ -2528,13 +2558,7 @@ Widening is the orchestrator's: a session holding a lease may apply only a spec
 that removes some of its own write paths, which releases them. Ending a job is
 ` + "`magus job exit`" + `.
 
---add-write-path <path> <id> widens one job without a record: it applies the
-job's own spec plus the paths, so every refusal of a whole record holds. It
-cannot be combined with -f.
-
---release-write-path <path> <id> drops the named write paths and keeps the rest
-of the job's spec, postconditions and check included. A path may be a ` + "`<file>#<declaration>`" + `
-claim, which runs to the end of its value.
+Use ` + "`magus job write-paths`" + ` to change only the write paths of one job.
 
 A record that removes a write path and drops postconditions the job carries is refused;
 each problem names the postcondition to keep.
@@ -2547,14 +2571,32 @@ record when it refuses a write it can prove. It applies alone.`,
 			Flags: []command.Flag{
 				{Name: "f", Kind: command.String, Doc: "The records to apply from a `file`: one JSON job, a JSON array, or one job per line"},
 				{Name: "stdin", Kind: command.Bool, Default: false, Doc: "Read the records from stdin instead of a file, as job fork --stdin does"},
-				{Name: "add-write-path", Kind: command.StringList, Doc: "A path to add to the job's write paths, or `<file>#<declaration>` to claim one declaration of a file; repeatable or comma-separated"},
-				{Name: "release-write-path", Kind: command.StringList, Doc: "A write path to drop from the job, keeping its postconditions and check; repeatable or comma-separated, and a `<file>#<declaration>` claim is one path"},
 			},
-			Usage: "magus job apply <-f <file>|--stdin|--add-write-path <path> <id>|--release-write-path <path> <id>>",
+			Usage: "magus job apply <-f <file>|--stdin>",
 			Examples: []command.Example{
 				{Comment: "Print what the records would change, writing nothing", Command: "magus job apply -f jobs.jsonl --dry-run"},
-				{Comment: "Widen one job by a path, without writing a record", Command: "magus job apply my-job --add-write-path internal/job/plan.go"},
-				{Comment: "Release a path and keep the job's postconditions", Command: "magus job apply my-job --release-write-path internal/job/list.go"},
+			},
+		},
+		{
+			Name:        "write-paths",
+			Effect:      command.EffectLocalWrite,
+			Short:       "Add or remove write permissions on one job",
+			Description: "Change one job's write paths in a single update, keeping its check and postconditions. Removing a path releases permission without deleting the file.",
+			Long: `Add or remove write paths on one job. Combine both flags to exchange paths
+in one update. Only the orchestrator may widen a job. A holder may release
+its own paths. Removing a path leaves the file intact.
+
+Repeat either flag for multiple paths. A value containing # names a single
+declaration claim, including any commas. Use --dry-run to preview the change.`,
+			Flags: []command.Flag{
+				{Name: "add", Kind: command.StringList, Doc: "A path to add to the job's write paths, or `<file>#<declaration>` to claim one declaration of a file; repeatable or comma-separated"},
+				{Name: "remove", Kind: command.StringList, Doc: "A write path to drop from the job, keeping its postconditions and check; repeatable or comma-separated, and a `<file>#<declaration>` claim is one path"},
+			},
+			Usage: "magus job write-paths <id> [--add <path>] [--remove <path>]",
+			Examples: []command.Example{
+				{Comment: "Widen one job by a path, without writing a record", Command: "magus job write-paths my-job --add internal/job/plan.go"},
+				{Comment: "Release a path and keep the job's postconditions", Command: "magus job write-paths my-job --remove internal/job/list.go"},
+				{Comment: "Preview a path exchange", Command: "magus job write-paths my-job --add new.go --remove old.go --dry-run"},
 			},
 		},
 		{
@@ -3072,7 +3114,6 @@ a pattern no graph verb fits.`,
 		{Name: "dry-run", Kind: command.Bool, Effect: command.EffectRead, Default: false, Doc: "Print what would be written and removed without touching the filesystem (agent install)"},
 		{Name: "tar", Kind: command.Bool, Effect: command.EffectRead, Default: false, Doc: "Stream a tar archive to stdout instead of writing files (agent install)"},
 		{Name: "global", Kind: command.Bool, Default: false, Doc: "Allow absolute destination paths in write mode (agent install)"},
-		{Name: "skill-form", Kind: command.String, Default: "both", Doc: "Skill form to install: both (default), short, or full (agent install)"},
 	},
 	Examples: []command.Example{
 		{Comment: "Install into a repository's agent skills directory", Command: "magus agent install .agents/skills"},

@@ -260,7 +260,7 @@ func (s *forkDeliverySuite) TestAnUnstackedForkReadsNoBranch() {
 	s.Empty(row.ParentHead)
 }
 
-// widenSuite pins the record `job apply --add-write-path` builds from a stored row.
+// widenSuite pins the record `job write-paths --add` builds from a stored row.
 type widenSuite struct {
 	suite.Suite
 	store *Store
@@ -284,9 +284,9 @@ func (s *widenSuite) SetupTest() {
 }
 
 func (s *widenSuite) apply(add ...string) []Applied {
-	rec, err := WidenedDeclaration(s.T().Context(), s.store, "w", add)
+	base, rec, err := EditWritePaths(s.T().Context(), s.store, "w", add, nil)
 	s.Require().NoError(err)
-	applied, err := Apply(s.T().Context(), s.store, []job.Declaration{rec}, config.Jobs{}, nil, func() string { return "" }, false)
+	applied, err := ApplyIfUnchanged(s.T().Context(), s.store, []job.Declaration{rec}, &base, config.Jobs{}, nil, func() string { return "" }, false)
 	s.Require().NoError(err)
 	return applied
 }
@@ -298,7 +298,12 @@ func (s *widenSuite) TestARunningRowWidenedStaysRunningWithTheNewPath() {
 	want.Paths.Write, want.Widenings = []string{"a.go", "b.go", "c.go"}, 1
 	want.Updated = s.clock.Add(1)
 
+	ctx := s.T().Context()
+	base, stale, err := EditWritePaths(ctx, s.store, "w", []string{"d.go"}, []string{"a.go"})
+	s.Require().NoError(err)
 	applied := s.apply("b.go", "c.go")
+	_, err = ApplyIfUnchanged(ctx, s.store, []job.Declaration{stale}, &base, config.Jobs{}, nil, nil, false)
+	s.Require().ErrorContains(err, "changed while editing write paths")
 
 	s.Require().Len(applied, 1)
 	want.Validated, want.WriteProof = applied[0].Next.Validated, applied[0].Next.WriteProof
@@ -316,13 +321,13 @@ func (s *widenSuite) TestAPathTheRowHoldsChangesNothing() {
 }
 
 func (s *widenSuite) TestAnUnknownJobIsAUsageError() {
-	_, err := WidenedDeclaration(s.T().Context(), s.store, "nope", []string{"b.go"})
+	_, _, err := EditWritePaths(s.T().Context(), s.store, "nope", []string{"b.go"}, nil)
 
 	s.Require().Error(err)
 	s.Equal(exit.Usage, exit.Code(err))
 }
 
-// narrowSuite pins the record `job apply --release-write-path` builds from a stored row.
+// narrowSuite pins the record `job write-paths --remove` builds from a stored row.
 type narrowSuite struct {
 	suite.Suite
 	store *Store
@@ -341,9 +346,7 @@ func (s *narrowSuite) SetupTest() {
 }
 
 func (s *narrowSuite) release(paths ...string) job.Declaration {
-	held, err := WidenedDeclaration(s.T().Context(), s.store, "w", nil)
-	s.Require().NoError(err)
-	rec, err := NarrowedDeclaration(held, "w", paths)
+	_, rec, err := EditWritePaths(s.T().Context(), s.store, "w", nil, paths)
 	s.Require().NoError(err)
 	return rec
 }
@@ -361,10 +364,7 @@ func (s *narrowSuite) TestADeclarationClaimIsReleasedByItsWholeValue() {
 }
 
 func (s *narrowSuite) TestAPathTheJobLacksIsAUsageError() {
-	held, err := WidenedDeclaration(s.T().Context(), s.store, "w", nil)
-	s.Require().NoError(err)
-
-	_, err = NarrowedDeclaration(held, "w", []string{"nope.go"})
+	_, _, err := EditWritePaths(s.T().Context(), s.store, "w", nil, []string{"nope.go"})
 
 	s.Require().Error(err)
 	s.Equal(exit.Usage, exit.Code(err))

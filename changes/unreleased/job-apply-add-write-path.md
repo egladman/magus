@@ -1,5 +1,9 @@
-### Added
+### Changed
 
-- **`magus job apply <id> --add-write-path <path>` widens one job without a record.** It
-  applies the job's own spec plus the paths, so every refusal of a whole record holds. The
-  flag repeats or takes a comma list, and cannot be combined with `-f`.
+- **Breaking: edit write permissions with `magus job write-paths <id>`.**
+  Replace `job apply <id> --add-write-path` with `job write-paths <id> --add`
+  and `job apply <id> --release-write-path` with `job write-paths <id> --remove`.
+  Combine both flags to exchange paths in one update. Removing a path
+  releases permission and leaves the file intact.
+- **Worker briefs label the requested work as task.** Job records still use
+  `agent.instructions`.

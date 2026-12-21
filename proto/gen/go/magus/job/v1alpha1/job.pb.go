@@ -1803,12 +1803,57 @@ func (x *Postcondition) GetSignature() string {
 	return ""
 }
 
+// JobUnresolved contains caveats about the filed work.
+type JobUnresolved struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Risks         []string               `protobuf:"bytes,1,rep,name=risks,proto3" json:"risks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *JobUnresolved) Reset() {
+	*x = JobUnresolved{}
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *JobUnresolved) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*JobUnresolved) ProtoMessage() {}
+
+func (x *JobUnresolved) ProtoReflect() protoreflect.Message {
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use JobUnresolved.ProtoReflect.Descriptor instead.
+func (*JobUnresolved) Descriptor() ([]byte, []int) {
+	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *JobUnresolved) GetRisks() []string {
+	if x != nil {
+		return x.Risks
+	}
+	return nil
+}
+
 // JobResult is what a holder filed when it exited: the paths it changed, the risks it left
 // unresolved, the jobs it spawned, and the runs it offered as evidence.
 type JobResult struct {
 	state                protoimpl.MessageState     `protogen:"open.v1"`
 	ChangedPaths         []string                   `protobuf:"bytes,1,rep,name=changed_paths,json=changedPaths,proto3" json:"changed_paths,omitempty"`
-	UnresolvedRisks      []string                   `protobuf:"bytes,2,rep,name=unresolved_risks,json=unresolvedRisks,proto3" json:"unresolved_risks,omitempty"`
+	Unresolved           *JobUnresolved             `protobuf:"bytes,7,opt,name=unresolved,proto3" json:"unresolved,omitempty"`
 	Descendants          []string                   `protobuf:"bytes,3,rep,name=descendants,proto3" json:"descendants,omitempty"`
 	ValidationCommand    string                     `protobuf:"bytes,4,opt,name=validation_command,json=validationCommand,proto3" json:"validation_command,omitempty"`         // the command the holder ran as its check
 	ValidationOutputRef  string                     `protobuf:"bytes,5,opt,name=validation_output_ref,json=validationOutputRef,proto3" json:"validation_output_ref,omitempty"` // that run's output ref
@@ -1819,7 +1864,7 @@ type JobResult struct {
 
 func (x *JobResult) Reset() {
 	*x = JobResult{}
-	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[18]
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1831,7 +1876,7 @@ func (x *JobResult) String() string {
 func (*JobResult) ProtoMessage() {}
 
 func (x *JobResult) ProtoReflect() protoreflect.Message {
-	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[18]
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1844,7 +1889,7 @@ func (x *JobResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobResult.ProtoReflect.Descriptor instead.
 func (*JobResult) Descriptor() ([]byte, []int) {
-	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{18}
+	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *JobResult) GetChangedPaths() []string {
@@ -1854,9 +1899,9 @@ func (x *JobResult) GetChangedPaths() []string {
 	return nil
 }
 
-func (x *JobResult) GetUnresolvedRisks() []string {
+func (x *JobResult) GetUnresolved() *JobUnresolved {
 	if x != nil {
-		return x.UnresolvedRisks
+		return x.Unresolved
 	}
 	return nil
 }
@@ -1900,7 +1945,7 @@ type JobVerificationEvidence struct {
 
 func (x *JobVerificationEvidence) Reset() {
 	*x = JobVerificationEvidence{}
-	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[19]
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1912,7 +1957,7 @@ func (x *JobVerificationEvidence) String() string {
 func (*JobVerificationEvidence) ProtoMessage() {}
 
 func (x *JobVerificationEvidence) ProtoReflect() protoreflect.Message {
-	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[19]
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1925,7 +1970,7 @@ func (x *JobVerificationEvidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobVerificationEvidence.ProtoReflect.Descriptor instead.
 func (*JobVerificationEvidence) Descriptor() ([]byte, []int) {
-	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{19}
+	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *JobVerificationEvidence) GetGateId() string {
@@ -1959,7 +2004,7 @@ type JobRelease struct {
 
 func (x *JobRelease) Reset() {
 	*x = JobRelease{}
-	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[20]
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1971,7 +2016,7 @@ func (x *JobRelease) String() string {
 func (*JobRelease) ProtoMessage() {}
 
 func (x *JobRelease) ProtoReflect() protoreflect.Message {
-	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[20]
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1984,7 +2029,7 @@ func (x *JobRelease) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobRelease.ProtoReflect.Descriptor instead.
 func (*JobRelease) Descriptor() ([]byte, []int) {
-	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{20}
+	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *JobRelease) GetPath() string {
@@ -2040,7 +2085,7 @@ type JobOverlap struct {
 
 func (x *JobOverlap) Reset() {
 	*x = JobOverlap{}
-	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[21]
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2052,7 +2097,7 @@ func (x *JobOverlap) String() string {
 func (*JobOverlap) ProtoMessage() {}
 
 func (x *JobOverlap) ProtoReflect() protoreflect.Message {
-	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[21]
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2065,7 +2110,7 @@ func (x *JobOverlap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobOverlap.ProtoReflect.Descriptor instead.
 func (*JobOverlap) Descriptor() ([]byte, []int) {
-	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{21}
+	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *JobOverlap) GetJobA() string {
@@ -2129,7 +2174,7 @@ type JobRun struct {
 
 func (x *JobRun) Reset() {
 	*x = JobRun{}
-	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[22]
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2141,7 +2186,7 @@ func (x *JobRun) String() string {
 func (*JobRun) ProtoMessage() {}
 
 func (x *JobRun) ProtoReflect() protoreflect.Message {
-	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[22]
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2154,7 +2199,7 @@ func (x *JobRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobRun.ProtoReflect.Descriptor instead.
 func (*JobRun) Descriptor() ([]byte, []int) {
-	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{22}
+	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *JobRun) GetInvocationId() string {
@@ -2218,7 +2263,7 @@ type ResourceSize struct {
 
 func (x *ResourceSize) Reset() {
 	*x = ResourceSize{}
-	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[23]
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2230,7 +2275,7 @@ func (x *ResourceSize) String() string {
 func (*ResourceSize) ProtoMessage() {}
 
 func (x *ResourceSize) ProtoReflect() protoreflect.Message {
-	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[23]
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2243,7 +2288,7 @@ func (x *ResourceSize) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceSize.ProtoReflect.Descriptor instead.
 func (*ResourceSize) Descriptor() ([]byte, []int) {
-	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{23}
+	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ResourceSize) GetSizeBytes() int64 {
@@ -2272,7 +2317,7 @@ type RunJobRequest struct {
 
 func (x *RunJobRequest) Reset() {
 	*x = RunJobRequest{}
-	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[24]
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2284,7 +2329,7 @@ func (x *RunJobRequest) String() string {
 func (*RunJobRequest) ProtoMessage() {}
 
 func (x *RunJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[24]
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2297,7 +2342,7 @@ func (x *RunJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunJobRequest.ProtoReflect.Descriptor instead.
 func (*RunJobRequest) Descriptor() ([]byte, []int) {
-	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{24}
+	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *RunJobRequest) GetName() string {
@@ -2319,7 +2364,7 @@ type ListJobsRequest struct {
 
 func (x *ListJobsRequest) Reset() {
 	*x = ListJobsRequest{}
-	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[25]
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2331,7 +2376,7 @@ func (x *ListJobsRequest) String() string {
 func (*ListJobsRequest) ProtoMessage() {}
 
 func (x *ListJobsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[25]
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2344,7 +2389,7 @@ func (x *ListJobsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJobsRequest.ProtoReflect.Descriptor instead.
 func (*ListJobsRequest) Descriptor() ([]byte, []int) {
-	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{25}
+	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ListJobsRequest) GetPageSize() int32 {
@@ -2380,7 +2425,7 @@ type ListJobsResponse struct {
 
 func (x *ListJobsResponse) Reset() {
 	*x = ListJobsResponse{}
-	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[26]
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2392,7 +2437,7 @@ func (x *ListJobsResponse) String() string {
 func (*ListJobsResponse) ProtoMessage() {}
 
 func (x *ListJobsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[26]
+	mi := &file_magus_job_v1alpha1_job_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2405,7 +2450,7 @@ func (x *ListJobsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJobsResponse.ProtoReflect.Descriptor instead.
 func (*ListJobsResponse) Descriptor() ([]byte, []int) {
-	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{26}
+	return file_magus_job_v1alpha1_job_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ListJobsResponse) GetJobs() []*Job {
@@ -2629,14 +2674,18 @@ const file_magus_job_v1alpha1_job_proto_rawDesc = "" +
 	"\asymbols\x18\a \x03(\tR\asymbols\x12\x1d\n" +
 	"\n" +
 	"depends_on\x18\b \x03(\tR\tdependsOn\x12\x1c\n" +
-	"\tsignature\x18\t \x01(\tR\tsignature\"\xc2\x02\n" +
+	"\tsignature\x18\t \x01(\tR\tsignature\"%\n" +
+	"\rJobUnresolved\x12\x14\n" +
+	"\x05risks\x18\x01 \x03(\tR\x05risks\"\xf2\x02\n" +
 	"\tJobResult\x12#\n" +
-	"\rchanged_paths\x18\x01 \x03(\tR\fchangedPaths\x12)\n" +
-	"\x10unresolved_risks\x18\x02 \x03(\tR\x0funresolvedRisks\x12 \n" +
+	"\rchanged_paths\x18\x01 \x03(\tR\fchangedPaths\x12A\n" +
+	"\n" +
+	"unresolved\x18\a \x01(\v2!.magus.job.v1alpha1.JobUnresolvedR\n" +
+	"unresolved\x12 \n" +
 	"\vdescendants\x18\x03 \x03(\tR\vdescendants\x12-\n" +
 	"\x12validation_command\x18\x04 \x01(\tR\x11validationCommand\x122\n" +
 	"\x15validation_output_ref\x18\x05 \x01(\tR\x13validationOutputRef\x12`\n" +
-	"\x15verification_evidence\x18\x06 \x03(\v2+.magus.job.v1alpha1.JobVerificationEvidenceR\x14verificationEvidence\"Q\n" +
+	"\x15verification_evidence\x18\x06 \x03(\v2+.magus.job.v1alpha1.JobVerificationEvidenceR\x14verificationEvidenceJ\x04\b\x02\x10\x03R\x10unresolved_risks\"Q\n" +
 	"\x17JobVerificationEvidence\x12\x17\n" +
 	"\agate_id\x18\x01 \x01(\tR\x06gateId\x12\x1d\n" +
 	"\n" +
@@ -2712,7 +2761,7 @@ func file_magus_job_v1alpha1_job_proto_rawDescGZIP() []byte {
 }
 
 var file_magus_job_v1alpha1_job_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_magus_job_v1alpha1_job_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_magus_job_v1alpha1_job_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_magus_job_v1alpha1_job_proto_goTypes = []any{
 	(SubmitState)(0),                // 0: magus.job.v1alpha1.SubmitState
 	(JobHolder)(0),                  // 1: magus.job.v1alpha1.JobHolder
@@ -2734,29 +2783,30 @@ var file_magus_job_v1alpha1_job_proto_goTypes = []any{
 	(*JobReadOnly)(nil),             // 17: magus.job.v1alpha1.JobReadOnly
 	(*JobOverlapFootprint)(nil),     // 18: magus.job.v1alpha1.JobOverlapFootprint
 	(*Postcondition)(nil),           // 19: magus.job.v1alpha1.Postcondition
-	(*JobResult)(nil),               // 20: magus.job.v1alpha1.JobResult
-	(*JobVerificationEvidence)(nil), // 21: magus.job.v1alpha1.JobVerificationEvidence
-	(*JobRelease)(nil),              // 22: magus.job.v1alpha1.JobRelease
-	(*JobOverlap)(nil),              // 23: magus.job.v1alpha1.JobOverlap
-	(*JobRun)(nil),                  // 24: magus.job.v1alpha1.JobRun
-	(*ResourceSize)(nil),            // 25: magus.job.v1alpha1.ResourceSize
-	(*RunJobRequest)(nil),           // 26: magus.job.v1alpha1.RunJobRequest
-	(*ListJobsRequest)(nil),         // 27: magus.job.v1alpha1.ListJobsRequest
-	(*ListJobsResponse)(nil),        // 28: magus.job.v1alpha1.ListJobsResponse
-	(*v1alpha1.Credential)(nil),     // 29: magus.activity.v1alpha1.Credential
-	(*timestamppb.Timestamp)(nil),   // 30: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),     // 31: google.protobuf.Duration
+	(*JobUnresolved)(nil),           // 20: magus.job.v1alpha1.JobUnresolved
+	(*JobResult)(nil),               // 21: magus.job.v1alpha1.JobResult
+	(*JobVerificationEvidence)(nil), // 22: magus.job.v1alpha1.JobVerificationEvidence
+	(*JobRelease)(nil),              // 23: magus.job.v1alpha1.JobRelease
+	(*JobOverlap)(nil),              // 24: magus.job.v1alpha1.JobOverlap
+	(*JobRun)(nil),                  // 25: magus.job.v1alpha1.JobRun
+	(*ResourceSize)(nil),            // 26: magus.job.v1alpha1.ResourceSize
+	(*RunJobRequest)(nil),           // 27: magus.job.v1alpha1.RunJobRequest
+	(*ListJobsRequest)(nil),         // 28: magus.job.v1alpha1.ListJobsRequest
+	(*ListJobsResponse)(nil),        // 29: magus.job.v1alpha1.ListJobsResponse
+	(*v1alpha1.Credential)(nil),     // 30: magus.activity.v1alpha1.Credential
+	(*timestamppb.Timestamp)(nil),   // 31: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),     // 32: google.protobuf.Duration
 }
 var file_magus_job_v1alpha1_job_proto_depIdxs = []int32{
 	0,  // 0: magus.job.v1alpha1.RunJobResponse.state:type_name -> magus.job.v1alpha1.SubmitState
 	3,  // 1: magus.job.v1alpha1.RunJobResponse.job:type_name -> magus.job.v1alpha1.Job
-	24, // 2: magus.job.v1alpha1.Job.last_run:type_name -> magus.job.v1alpha1.JobRun
-	25, // 3: magus.job.v1alpha1.Job.target:type_name -> magus.job.v1alpha1.ResourceSize
+	25, // 2: magus.job.v1alpha1.Job.last_run:type_name -> magus.job.v1alpha1.JobRun
+	26, // 3: magus.job.v1alpha1.Job.target:type_name -> magus.job.v1alpha1.ResourceSize
 	1,  // 4: magus.job.v1alpha1.Job.holder:type_name -> magus.job.v1alpha1.JobHolder
 	4,  // 5: magus.job.v1alpha1.Job.paths:type_name -> magus.job.v1alpha1.JobPaths
-	22, // 6: magus.job.v1alpha1.Job.releases:type_name -> magus.job.v1alpha1.JobRelease
+	23, // 6: magus.job.v1alpha1.Job.releases:type_name -> magus.job.v1alpha1.JobRelease
 	19, // 7: magus.job.v1alpha1.Job.postconditions:type_name -> magus.job.v1alpha1.Postcondition
-	20, // 8: magus.job.v1alpha1.Job.result:type_name -> magus.job.v1alpha1.JobResult
+	21, // 8: magus.job.v1alpha1.Job.result:type_name -> magus.job.v1alpha1.JobResult
 	9,  // 9: magus.job.v1alpha1.Job.registered_by:type_name -> magus.job.v1alpha1.JobOrigin
 	10, // 10: magus.job.v1alpha1.Job.attempt:type_name -> magus.job.v1alpha1.JobAttempt
 	11, // 11: magus.job.v1alpha1.Job.postcondition_attempts:type_name -> magus.job.v1alpha1.JobPostconditionAttempt
@@ -2768,27 +2818,28 @@ var file_magus_job_v1alpha1_job_proto_depIdxs = []int32{
 	5,  // 17: magus.job.v1alpha1.Job.agent:type_name -> magus.job.v1alpha1.JobAgent
 	6,  // 18: magus.job.v1alpha1.JobAgent.model:type_name -> magus.job.v1alpha1.JobAgentModel
 	7,  // 19: magus.job.v1alpha1.JobAgent.worker:type_name -> magus.job.v1alpha1.JobAgentWorker
-	29, // 20: magus.job.v1alpha1.JobOrigin.credential:type_name -> magus.activity.v1alpha1.Credential
+	30, // 20: magus.job.v1alpha1.JobOrigin.credential:type_name -> magus.activity.v1alpha1.Credential
 	10, // 21: magus.job.v1alpha1.JobPostconditionAttempt.attempt:type_name -> magus.job.v1alpha1.JobAttempt
 	9,  // 22: magus.job.v1alpha1.JobEntry.by:type_name -> magus.job.v1alpha1.JobOrigin
 	15, // 23: magus.job.v1alpha1.JobIntegration.gates:type_name -> magus.job.v1alpha1.JobVerificationStatus
-	21, // 24: magus.job.v1alpha1.JobResult.verification_evidence:type_name -> magus.job.v1alpha1.JobVerificationEvidence
-	18, // 25: magus.job.v1alpha1.JobOverlap.footprint:type_name -> magus.job.v1alpha1.JobOverlapFootprint
-	30, // 26: magus.job.v1alpha1.JobRun.end_time:type_name -> google.protobuf.Timestamp
-	31, // 27: magus.job.v1alpha1.JobRun.duration:type_name -> google.protobuf.Duration
-	3,  // 28: magus.job.v1alpha1.ListJobsResponse.jobs:type_name -> magus.job.v1alpha1.Job
-	23, // 29: magus.job.v1alpha1.ListJobsResponse.overlaps:type_name -> magus.job.v1alpha1.JobOverlap
-	16, // 30: magus.job.v1alpha1.ListJobsResponse.blocked:type_name -> magus.job.v1alpha1.JobBlock
-	17, // 31: magus.job.v1alpha1.ListJobsResponse.read_only:type_name -> magus.job.v1alpha1.JobReadOnly
-	27, // 32: magus.job.v1alpha1.JobService.ListJobs:input_type -> magus.job.v1alpha1.ListJobsRequest
-	26, // 33: magus.job.v1alpha1.JobService.RunJob:input_type -> magus.job.v1alpha1.RunJobRequest
-	28, // 34: magus.job.v1alpha1.JobService.ListJobs:output_type -> magus.job.v1alpha1.ListJobsResponse
-	2,  // 35: magus.job.v1alpha1.JobService.RunJob:output_type -> magus.job.v1alpha1.RunJobResponse
-	34, // [34:36] is the sub-list for method output_type
-	32, // [32:34] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	20, // 24: magus.job.v1alpha1.JobResult.unresolved:type_name -> magus.job.v1alpha1.JobUnresolved
+	22, // 25: magus.job.v1alpha1.JobResult.verification_evidence:type_name -> magus.job.v1alpha1.JobVerificationEvidence
+	18, // 26: magus.job.v1alpha1.JobOverlap.footprint:type_name -> magus.job.v1alpha1.JobOverlapFootprint
+	31, // 27: magus.job.v1alpha1.JobRun.end_time:type_name -> google.protobuf.Timestamp
+	32, // 28: magus.job.v1alpha1.JobRun.duration:type_name -> google.protobuf.Duration
+	3,  // 29: magus.job.v1alpha1.ListJobsResponse.jobs:type_name -> magus.job.v1alpha1.Job
+	24, // 30: magus.job.v1alpha1.ListJobsResponse.overlaps:type_name -> magus.job.v1alpha1.JobOverlap
+	16, // 31: magus.job.v1alpha1.ListJobsResponse.blocked:type_name -> magus.job.v1alpha1.JobBlock
+	17, // 32: magus.job.v1alpha1.ListJobsResponse.read_only:type_name -> magus.job.v1alpha1.JobReadOnly
+	28, // 33: magus.job.v1alpha1.JobService.ListJobs:input_type -> magus.job.v1alpha1.ListJobsRequest
+	27, // 34: magus.job.v1alpha1.JobService.RunJob:input_type -> magus.job.v1alpha1.RunJobRequest
+	29, // 35: magus.job.v1alpha1.JobService.ListJobs:output_type -> magus.job.v1alpha1.ListJobsResponse
+	2,  // 36: magus.job.v1alpha1.JobService.RunJob:output_type -> magus.job.v1alpha1.RunJobResponse
+	35, // [35:37] is the sub-list for method output_type
+	33, // [33:35] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_magus_job_v1alpha1_job_proto_init() }
@@ -2802,7 +2853,7 @@ func file_magus_job_v1alpha1_job_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magus_job_v1alpha1_job_proto_rawDesc), len(file_magus_job_v1alpha1_job_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   27,
+			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -168,6 +168,21 @@ func MarshalIndent(v any, prefix, indent string) ([]byte, error) {
 // method retain the decoder's wording.
 func Unmarshal(data []byte, v any) error { return unmarshal(data, v) }
 
+// UnmarshalWithArrayLimit checks each array before allocating destination slices.
+func UnmarshalWithArrayLimit(data []byte, v any, limit int) error {
+	if limit < 1 {
+		return fmt.Errorf("array limit must be positive, got %d", limit)
+	}
+	// An array over the limit needs at least limit separators.
+	if bytes.Count(data, []byte(",")) >= limit {
+		s := scanner{data: data, arrayLimit: limit}
+		if err := s.document(nil, reflect.Value{}); err != nil {
+			return err
+		}
+	}
+	return Unmarshal(data, v)
+}
+
 // UnmarshalStrict is Unmarshal for a TYPED INPUT: a member the target does not declare,
 // or a name repeated within an object, is a [*StrictError] rather than something quietly
 // dropped or overwritten. An empty document matches io.ErrUnexpectedEOF.
@@ -664,8 +679,9 @@ const maxDepth = 10000
 // sawReplacement records a \ufffd escape, which encoding/json also writes in place of an
 // invalid byte.
 type scanner struct {
-	data []byte
-	pos  int
+	data       []byte
+	pos        int
+	arrayLimit int
 
 	strict    bool
 	schema    *ObjectSchema
@@ -958,6 +974,9 @@ func (s *scanner) array(depth int, t reflect.Type, v reflect.Value) error {
 		return length(0)
 	}
 	for i := 0; ; i++ {
+		if s.arrayLimit > 0 && i >= s.arrayLimit {
+			return s.errorAt(s.pos, fmt.Errorf("array exceeds limit of %d elements", s.arrayLimit))
+		}
 		var ev reflect.Value
 		if fixed && v.IsValid() && i < v.Len() {
 			ev = v.Index(i)

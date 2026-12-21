@@ -62,7 +62,7 @@ func TestAgentsSectionIsPlainASCII(t *testing.T) {
 
 func TestInstallSkillTreeWritesStampedFiles(t *testing.T) {
 	dir := t.TempDir()
-	written, _, err := agentSkills.WriteSkillTree(dir, ".claude/skills", false, types.SkillFormFull)
+	written, _, err := agentSkills.WriteSkillTree(dir, ".claude/skills", false)
 	require.NoError(t, err)
 	require.NotEmpty(t, written)
 
@@ -72,7 +72,7 @@ func TestInstallSkillTreeWritesStampedFiles(t *testing.T) {
 
 	body, err := os.ReadFile(skillPath)
 	require.NoError(t, err)
-	skills, err := agentSkills.RenderedSkills(types.SkillFormFull)
+	skills, err := agentSkills.RenderedSkills()
 	require.NoError(t, err)
 	var query agent.AgentSkill
 	for _, skill := range skills {
@@ -82,7 +82,7 @@ func TestInstallSkillTreeWritesStampedFiles(t *testing.T) {
 		}
 	}
 	require.NotEmpty(t, query.Name)
-	assert.Equal(t, string(agentSkills.StampSkill(query.Name, agentSkills.RenderSkill(query), tier.SkillVariantFull)), string(body))
+	assert.Equal(t, string(agentSkills.StampSkill(query.Name, agentSkills.RenderSkill(query), query.Variant)), string(body))
 }
 
 // TestInstallSkillTreeDestinationsShareBytes proves the host-agnostic promise:
@@ -91,7 +91,7 @@ func TestInstallSkillTreeDestinationsShareBytes(t *testing.T) {
 	dir := t.TempDir()
 	dests := []string{"first-harness/skills", "second-harness/skills"}
 	for _, dest := range dests {
-		_, _, err := agentSkills.WriteSkillTree(dir, dest, false, types.SkillFormFull)
+		_, _, err := agentSkills.WriteSkillTree(dir, dest, false)
 		require.NoError(t, err)
 	}
 	first, err := os.ReadFile(filepath.Join(dir, dests[0], "magus-query/SKILL.md"))
@@ -105,24 +105,24 @@ func TestInstallSkillTreeDestinationsShareBytes(t *testing.T) {
 
 func TestInstallSkillTreeRefusesThenForces(t *testing.T) {
 	dir := t.TempDir()
-	_, _, err := agentSkills.WriteSkillTree(dir, ".claude/skills", false, types.SkillFormFull)
+	_, _, err := agentSkills.WriteSkillTree(dir, ".claude/skills", false)
 	require.NoError(t, err)
 
-	_, _, err = agentSkills.WriteSkillTree(dir, ".claude/skills", false, types.SkillFormFull)
+	_, _, err = agentSkills.WriteSkillTree(dir, ".claude/skills", false)
 	require.Error(t, err, "a second install without --force must refuse")
 	assert.Contains(t, err.Error(), "already exists")
 
-	_, _, err = agentSkills.WriteSkillTree(dir, ".claude/skills", true, types.SkillFormFull)
+	_, _, err = agentSkills.WriteSkillTree(dir, ".claude/skills", true)
 	require.NoError(t, err, "--force overwrites")
 }
 
 func TestInstallSkillTreeRefusesAbsoluteDestination(t *testing.T) {
 	dir := t.TempDir()
-	_, _, err := agentSkills.WriteSkillTree(dir, "/tmp/abs/skills", false, types.SkillFormFull)
+	_, _, err := agentSkills.WriteSkillTree(dir, "/tmp/abs/skills", false)
 	require.Error(t, err, "an absolute destination must be refused")
 	assert.Contains(t, err.Error(), "outside the working tree")
 
-	_, _, err = agentSkills.WriteSkillTree(dir, "~/.config/skills", false, types.SkillFormFull)
+	_, _, err = agentSkills.WriteSkillTree(dir, "~/.config/skills", false)
 	require.Error(t, err, "a tilde-prefixed destination must be refused")
 	assert.Contains(t, err.Error(), "outside the working tree")
 }
@@ -157,7 +157,7 @@ func TestAgentInstallReportsEachRemovalOnStdout(t *testing.T) {
 	retired, handAuthored, _ := plantSkillDirs(t, dir, dest)
 
 	out := captureStdout(t, func() {
-		require.NoError(t, agentInstallCommand(context.Background(), []string{dest, "--dir", dir, "--skill-form", "full", "--force"}))
+		require.NoError(t, agentInstallCommand(context.Background(), []string{dest, "--dir", dir, "--force"}))
 	})
 
 	assert.Equal(t, fmt.Sprintf("removed skill this binary no longer ships: %s\n", filepath.Join(dest, "magus-retired")), out)
@@ -167,7 +167,7 @@ func TestAgentInstallReportsEachRemovalOnStdout(t *testing.T) {
 
 func TestSkillTarIsReproducibleAndExtracts(t *testing.T) {
 	dir := t.TempDir()
-	body, err := agentSkills.SkillTar(".claude/skills", types.SkillFormFull)
+	body, err := agentSkills.SkillTar(".claude/skills")
 	require.NoError(t, err)
 	require.NotEmpty(t, body)
 
@@ -182,9 +182,11 @@ func TestSkillTarIsReproducibleAndExtracts(t *testing.T) {
 	first, err := os.ReadFile(filepath.Join(out, ".claude/skills", "magus-query", "SKILL.md"))
 	require.NoError(t, err)
 	assert.Contains(t, string(first), "name: magus-query")
+	assert.FileExists(t, filepath.Join(out, ".claude/skills", "magus-query", "reference.md"))
+	assert.NoDirExists(t, filepath.Join(out, ".claude/skills", "magus-query-full"))
 
 	// Reproducibility: identical bytes on a second call (no timestamps in body).
-	body2, err := agentSkills.SkillTar(".claude/skills", types.SkillFormFull)
+	body2, err := agentSkills.SkillTar(".claude/skills")
 	require.NoError(t, err)
 	assert.Equal(t, body, body2, "SkillTar must be byte-stable across calls")
 }
@@ -198,15 +200,16 @@ func TestAgentInstallNeverWritesAgentsMD(t *testing.T) {
 	path := filepath.Join(dir, "AGENTS.md")
 	const theirs = "# My agents notes\n\nkeep me\n"
 	require.NoError(t, os.WriteFile(path, []byte(theirs), 0o644))
-	_, _, err := agentSkills.WriteSkillTree(dir, ".claude/skills", false, types.SkillFormFull)
+	_, _, err := agentSkills.WriteSkillTree(dir, ".claude/skills", false)
 	require.NoError(t, err)
 
 	before := dirSnapshot(t, dir)
 	out := notices(t, func() {
-		written := []string{".claude/skills/magus-query/SKILL.md"}
-		printAgentInstallNextSteps(t.Context(), dir, written, written, types.SkillFormFull, false)
+		written := []string{".claude/skills/magus-multi-agent/SKILL.md"}
+		printAgentInstallNextSteps(t.Context(), dir, written, written, false)
 	})
 
+	assert.Contains(t, out, "Use subagents for independent work")
 	assert.Contains(t, out, "magus does not write AGENTS.md")
 	assert.Contains(t, out, "<!-- magus:skills:begin")
 	assert.Contains(t, out, "<!-- magus:skills:end -->")
@@ -334,7 +337,7 @@ func TestCheckSkillStatusesCurrent(t *testing.T) {
 	dir := t.TempDir()
 	const skillsDir = "harness-skills"
 	writeStatusHarness(t, skillsDir)
-	_, _, err := agentSkills.WriteSkillTree(dir, skillsDir, false, types.SkillFormFull)
+	_, _, err := agentSkills.WriteSkillTree(dir, skillsDir, false)
 	require.NoError(t, err)
 	// Pasted the way a developer would, since magus no longer writes this file.
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("# Their notes\n\n"+agentSkills.AgentsBlock(false)), 0o644))
@@ -384,7 +387,7 @@ func writeStatusHarness(t *testing.T, skillsDir string) {
 		APIVersion: agent.HarnessAPIVersion,
 		ID:         "status-test",
 		Display:    agent.HarnessDisplay{Name: "Status test"},
-		Skills:     types.HarnessSkills{Paths: []string{skillsDir}, Form: types.SkillFormFull},
+		Skills:     types.HarnessSkills{Paths: []string{skillsDir}},
 		Config:     types.HarnessConfig{Path: ".status-test/config.json"},
 	})
 }
@@ -397,13 +400,7 @@ func TestCheckSkillStatusesIgnoresForeignAgentsMD(t *testing.T) {
 	assert.Empty(t, agentSkills.CheckStatuses(context.Background(), dir))
 }
 
-// TestEvaluateBashGuard pins the guard's decision table: destructive whole-tree
-// git operations deny, staging and raw language tools get a context reminder,
-// and everything else passes silently.
-// TestEveryEmbeddedSkillHasBothForms is the completeness gate: the short form is
-// advertised for the whole installable set, so a skill with no marked rationale
-// would quietly install identical bytes and the flag would be a lie for that one.
-func TestEveryEmbeddedSkillHasBothForms(t *testing.T) {
+func TestEverySkillExpandsOnRequest(t *testing.T) {
 	defs, err := agentSkills.EmbeddedSkills()
 	require.NoError(t, err)
 
@@ -418,27 +415,22 @@ func TestEveryEmbeddedSkillHasBothForms(t *testing.T) {
 	}
 }
 
-// Anthropic's skill guidance caps a SKILL.md body at 500 lines, and gives a reference file
-// over 100 lines a contents list. The full form is that reference copy, so it carries one;
-// the short form is read whole and carries none.
+// SKILL.md is read whole. Long references need a contents list so the reader
+// can navigate straight to the section named by a link.
 func TestEverySkillFitsTheSkillGuidance(t *testing.T) {
-	defs, err := agentSkills.EmbeddedSkills()
+	skills, err := agentSkills.RenderedSkills()
 	require.NoError(t, err)
 
-	for _, def := range defs {
-		for _, v := range []tier.SkillVariant{tier.SkillVariantShort, tier.SkillVariantFull} {
-			r, err := agentSkills.Render(def, v)
-			require.NoError(t, err)
-			lines := strings.Count(r.Body, "\n") + 1
-			assert.LessOrEqual(t, lines, 500, "%s (%s) is %d lines; move enumeration and examples into its full-only arms, or split it", def.Name, v, lines)
-			assert.Equal(t, v == tier.SkillVariantFull, strings.Contains(r.Body, "\n## Contents\n"), "%s (%s): only the full form carries a contents list", def.Name, v)
-			if r.Reference == "" {
-				continue
-			}
-			refLines := strings.Count(r.Reference, "\n") + 1
-			assert.LessOrEqual(t, refLines, 500, "%s reference.md is %d lines", def.Name, refLines)
-			assert.Contains(t, r.Reference, "\n## Contents\n", "%s: a reference file is read in part, so it carries a contents list", def.Name)
-			assert.Contains(t, r.Body, "](reference.md)", "%s: SKILL.md links its reference file, or nothing points a reader at it", def.Name)
+	for _, skill := range skills {
+		lines := strings.Count(skill.Body, "\n") + 1
+		assert.LessOrEqual(t, lines, 500, "%s/SKILL.md is %d lines", skill.Name, lines)
+		assert.NotContains(t, skill.Body, "\n## Contents\n", skill.Name)
+		if skill.Reference == "" {
+			continue
+		}
+		assert.Regexp(t, `\]\(reference\.md(#[^)]+)?\)`, skill.Body, skill.Name)
+		if strings.Count(skill.Reference, "\n")+1 > 100 {
+			assert.Contains(t, skill.Reference, "\n## Contents\n", skill.Name)
 		}
 	}
 }
@@ -466,58 +458,19 @@ func TestSkillSourcesNameCommandsThroughTheTemplate(t *testing.T) {
 	}
 }
 
-// TestShortInstallShipsAFullTwinForEverySkill pins FormBoth: the short body is a
-// bet the INSTALLING reader can re-derive what it drops, and a
-// delegated or smaller model that inherits it never made that bet. Every skill
-// therefore ships a <name>-full twin whose body is byte-identical to what a
-// plain full install writes under the base name, so pointing a sub-agent at the
-// twin is exactly as good as having installed full.
-func TestShortInstallShipsAFullTwinForEverySkill(t *testing.T) {
+func TestInstallShipsOneDirectoryPerSkill(t *testing.T) {
 	defs, err := agentSkills.EmbeddedSkills()
 	require.NoError(t, err)
-	installed, err := agentSkills.RenderedSkills(types.SkillFormBoth)
+	root := t.TempDir()
+	_, _, err = agentSkills.WriteSkillTree(root, "skills", false)
 	require.NoError(t, err)
-
-	byName := make(map[string]agent.AgentSkill, len(installed))
-	for _, s := range installed {
-		byName[s.Name] = s
-	}
-	require.Len(t, installed, 2*len(defs), "FormBoth writes one primary plus one twin per skill")
-
+	entries, err := os.ReadDir(filepath.Join(root, "skills"))
+	require.NoError(t, err)
+	require.Len(t, entries, len(defs))
 	for _, def := range defs {
-		twin, ok := byName[agent.FullTwinName(def.Name)]
-		require.Truef(t, ok, "FormBoth ships no %s twin", agent.FullTwinName(def.Name))
-
-		wantFull, err := agentSkills.Render(def, tier.SkillVariantFull)
-		require.NoError(t, err)
-		assert.Equal(t, wantFull.Body, twin.Body,
-			"%s must carry the same body a full install writes for %s", twin.Name, def.Name)
-		// The stamp is keyed off the entry's own Variant, so a twin inside a
-		// FormBoth install must still stamp itself full: otherwise a reader
-		// grading provenance sees "short" on the copy it was handed BECAUSE
-		// it needed full.
-		assert.Contains(t, string(agentSkills.StampSkill(twin.Name, agentSkills.RenderSkill(twin), twin.Variant)),
-			"skill-variant: full", "%s must stamp itself full", twin.Name)
-
-		// The twins point AT EACH OTHER, and neither restates the other.
-		//
-		// This reverses what the pair used to assert, and the measurement is why. The twin's
-		// description was this one's verbatim plus a sentence asking the model to decide
-		// whether it is "smaller" (not a fact a model has), and the primary named no twin at
-		// all. So nothing routed: 12 of 15 twins were never loaded once across 2,147 sessions,
-		// while the restatement spent 10,105 of the 19,113 description bytes a host loads into
-		// every prompt.
-		//
-		// Now the twin is standalone and names its primary. The primary carries no pointer
-		// to the twin: a description cannot route, so the sentence it used to carry was dropped.
-		assert.NotContains(t, twin.Description, def.Description,
-			"%s must stand alone, not restate %s: the restatement was half of every session's skill-description budget", twin.Name, def.Name)
-		assert.Contains(t, twin.Description, def.Name,
-			"%s must name the skill it is a fuller copy of", twin.Name)
-		primary, ok := byName[def.Name]
-		require.True(t, ok)
-		assert.NotContains(t, primary.Description, agent.FullTwinName(def.Name),
-			"%s must not carry the twin pointer sentence any more", def.Name)
+		dir := filepath.Join(root, "skills", def.Name)
+		require.FileExists(t, filepath.Join(dir, "SKILL.md"))
+		require.FileExists(t, filepath.Join(dir, "reference.md"))
 	}
 }
 
@@ -684,7 +637,7 @@ export fun mgs_getHarness() > Harness {
 }
 
 export fun mgs_getSkills() > HarnessSkills {
-    return HarnessSkills{form = SkillForm.short};
+    return HarnessSkills{};
 }
 
 export fun mgs_listEntries() > [ManagedEntries] {

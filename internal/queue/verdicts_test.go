@@ -96,6 +96,55 @@ func TestAnEndedStreamTakesNoMoreRecords(t *testing.T) {
 	require.ErrorContains(t, s.Record(waiting("1"), ""), "has ended")
 }
 
+func TestCreateVerdictStreamPreservesAnActiveOrIncompatibleStream(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "verdicts.jsonl")
+	s := newStream(t, dir, "verdicts.jsonl")
+	require.NoError(t, s.Record(waiting("1"), ""))
+	_, err := CreateVerdictStream(path)
+	require.ErrorContains(t, err, "no end record")
+	require.NoError(t, s.End(base))
+	require.NoError(t, s.Close())
+
+	complete, err := os.ReadFile(path)
+	require.NoError(t, err)
+	for _, future := range [][]byte{
+		bytes.Replace(complete, []byte(types.SchemaVerdict), []byte("mergequeue.verdict/v2"), 1),
+		bytes.Replace(complete, []byte(`"end":{`), []byte(`"end":{"future":true,`), 1),
+	} {
+		require.NoError(t, os.WriteFile(path, future, 0o600))
+		_, err := CreateVerdictStream(path)
+		require.Error(t, err)
+		got, err := os.ReadFile(path)
+		require.NoError(t, err)
+		assert.Equal(t, future, got)
+	}
+
+	require.NoError(t, os.WriteFile(path, complete, 0o600))
+	next := newStream(t, dir, "verdicts.jsonl")
+	require.NoError(t, next.End(base))
+}
+
+func TestChangedStreamRefusesVerdictBundleAndEnd(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "verdicts.jsonl")
+	s := newStream(t, dir, "verdicts.jsonl")
+	require.NoError(t, s.Record(waiting("1"), ""))
+	before, err := os.ReadFile(path)
+	require.NoError(t, err)
+	future := bytes.Replace(before, []byte("v1alpha1"), []byte("v2alpha1"), 1)
+	require.NotEqual(t, before, future)
+	require.NoError(t, os.WriteFile(path, future, 0o600))
+	bundle := filepath.Join(dir, "candidate")
+	require.NoError(t, os.WriteFile(bundle, []byte("candidate"), 0o600))
+	require.Error(t, s.Record(waiting("2"), bundle))
+	require.Error(t, s.End(base))
+	assert.NoFileExists(t, filepath.Join(dir, "2.bundle"))
+	got, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, future, got)
+}
+
 func TestAStreamOnAPlainWriterRefusesABundle(t *testing.T) {
 	s := NewVerdictStream(&bytes.Buffer{})
 	require.ErrorContains(t, s.Record(waiting("1"), "x.bundle"), "nowhere to keep it")
@@ -181,7 +230,11 @@ func TestWritePlanIsIdempotentAndRefusesADifferentPlan(t *testing.T) {
 	assert.Equal(t, planWith(t, "1", "2"), got)
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
-	assert.Len(t, entries, 2, "the stream and the plan, no temporary file left behind")
+	var names []string
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	assert.ElementsMatch(t, []string{"verdicts.jsonl", PlanFile}, names)
 }
 
 func TestPlanWithoutFollowReadsOnce(t *testing.T) {
@@ -235,6 +288,32 @@ func (s *faultWaitsSuite) TestEachWaitAddsOne() {
 	n, err := d.FaultWaits(c)
 	s.Require().NoError(err)
 	s.Equal(3, n)
+}
+
+func (s *faultWaitsSuite) TestConcurrentWaitsKeepEveryIncrement() {
+	d, c := s.stream(), types.Change{ID: "1", Head: "h"}
+	other := newStream(s.T(), d.dir, "other.jsonl")
+	done := make(chan error, 2)
+	ctx := s.T().Context()
+	for _, writer := range []*VerdictStream{d, other} {
+		go func() { done <- writer.NoteFaultWait(ctx, c, true) }()
+	}
+	s.Require().NoError(<-done)
+	s.Require().NoError(<-done)
+	n, err := d.FaultWaits(c)
+	s.Require().NoError(err)
+	s.Equal(2, n)
+}
+
+func (s *faultWaitsSuite) TestAnUnknownWaitPreventsAnAppend() {
+	d, c := s.stream(), types.Change{ID: "1", Head: "h"}
+	path := filepath.Join(d.dir, faultWaitsFile)
+	future := []byte(`{"change":"1","head":"h","count":3,"future":true}` + "\n")
+	s.Require().NoError(os.WriteFile(path, future, 0o600))
+	s.Require().ErrorContains(d.NoteFaultWait(s.T().Context(), c, true), "future")
+	got, err := os.ReadFile(path)
+	s.Require().NoError(err)
+	s.Equal(future, got)
 }
 
 func (s *faultWaitsSuite) TestAnEndedStreakStartsAgain() {

@@ -15,6 +15,8 @@ import (
 	"github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
+	"github.com/egladman/magus/internal/cache/reflink"
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/image"
@@ -174,7 +176,7 @@ func ImageAssemble(ctx context.Context, spec imagetypes.Spec, dest string) (imag
 	if err := imageCheck(ctx, imageReads(s), []string{dest}); err != nil {
 		return imagetypes.Layout{}, fmt.Errorf("image.assemble: %w", err)
 	}
-	l, err := image.Assemble(ctx, s, dest)
+	l, err := image.Assemble(ctx, s, dest, image.WithClone(reflink.Clone))
 	if err != nil {
 		return imagetypes.Layout{}, err
 	}
@@ -213,7 +215,7 @@ func ImageAssembleIndex(ctx context.Context, layouts []string, dest string) (ima
 	if err := imageCheck(ctx, resolved, []string{dest}); err != nil {
 		return imagetypes.Layout{}, fmt.Errorf("image.assembleIndex: %w", err)
 	}
-	l, err := image.AssembleIndex(ctx, resolved, dest)
+	l, err := image.AssembleIndex(ctx, resolved, dest, image.WithClone(reflink.Clone))
 	if err != nil {
 		return imagetypes.Layout{}, err
 	}
@@ -287,7 +289,10 @@ func ImageWriteSBOM(ctx context.Context, layout, path string) (imagetypes.Docume
 	if err := imageCheck(ctx, []string{layout}, []string{path}); err != nil {
 		return imagetypes.Document{}, fmt.Errorf("image.sbom: %w", err)
 	}
-	doc, err := image.WriteSBOM(ctx, layout, path)
+	doc, err := image.WriteSBOM(ctx, layout, image.SBOM{
+		NamespacePrefix: "https://github.com/egladman/magus/spdx/",
+		Tool:            "magus-image",
+	}, path)
 	if err != nil {
 		return imagetypes.Document{}, err
 	}
@@ -299,7 +304,11 @@ func ImageWriteProvenance(ctx context.Context, layout string, p imagetypes.Prove
 	if types.Stubbed(ctx, "image.writeProvenance") {
 		return imagetypes.Document{}, nil
 	}
-	prov := image.Provenance{BuilderID: p.BuilderID, SourceRevision: p.SourceRevision}
+	prov := image.Provenance{
+		BuildType:      "https://github.com/egladman/magus/image/assemble@v1",
+		BuilderID:      p.BuilderID,
+		SourceRevision: p.SourceRevision,
+	}
 	for i, m := range p.Dependencies {
 		d, err := digestFromTypes(m.Digest)
 		if err != nil {
@@ -337,7 +346,7 @@ func ImageAttachReferrers(ctx context.Context, subject string, documents []image
 	if err := imageCheck(ctx, reads, []string{dest}); err != nil {
 		return imagetypes.Layout{}, fmt.Errorf("image.attachReferrers: %w", err)
 	}
-	l, err := image.AttachReferrers(ctx, subject, docs, dest)
+	l, err := image.AttachReferrers(ctx, subject, docs, dest, image.WithClone(reflink.Clone))
 	if err != nil {
 		return imagetypes.Layout{}, err
 	}
@@ -470,10 +479,11 @@ func imageReads(s image.Spec) []string {
 
 // imageClient is the single place a Buzz credential becomes a registry login.
 func imageClient(auth *imagetypes.RegistryAuth) *oci.Client {
-	if auth == nil {
-		return &oci.Client{}
+	c := &oci.Client{CheckRequest: config.CheckRegistryRequest}
+	if auth != nil {
+		c.Credentials = oci.Credentials{Username: auth.Username, Password: secrets.New(auth.Password.Value)}
 	}
-	return &oci.Client{Credentials: oci.Credentials{Username: auth.Username, Password: secrets.New(auth.Password.Value)}}
+	return c
 }
 
 func imageSpec(ctx context.Context, in imagetypes.Spec) (image.Spec, error) {

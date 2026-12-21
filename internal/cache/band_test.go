@@ -287,9 +287,23 @@ func (s *BandSuite) TestMetadataAlignsToTheLongestLabel() {
 	sc, h := s.handler(120)
 	s.fail(h, "api", "build", time.Second)
 	s.fail(h, "api", "integration-tests", 2500*time.Millisecond)
-	build, tests := sc.Row(sc.FindRow("├ build")), sc.Row(sc.FindRow("╰ integration-tests"))
+	build, tests := sc.Row(sc.FindRow("├── build")), sc.Row(sc.FindRow("╰── integration-tests"))
 	s.Equal(metaColumn(build, "1.0s"), metaColumn(tests, "2.5s"))
-	s.Equal(len("  ▸ ╰ integration-tests")-4+2, metaColumn(tests, "2.5s"))
+	s.Equal(utf8.RuneCountInString("  ▸ ╰── integration-tests")+2, metaColumn(tests, "2.5s"))
+}
+
+func (s *BandSuite) TestTreeDrawsASCIIOutsideAUTF8Locale() {
+	s.T().Setenv("LC_ALL", "C")
+	sc, h := s.handler(120)
+	s.waiting(h)
+	s.fail(h, "api", "build", time.Second)
+	s.fail(h, "api", "test", time.Second)
+	s.Contains(sc.Row(sc.FindRow("w0 lint")), "    |-- w0 lint")
+	s.Contains(sc.Row(sc.FindRow("w1 lint")), "    `-- w1 lint")
+	s.NotZero(sc.FindRow("|-- build"))
+	s.NotZero(sc.FindRow("`-- test"))
+	s.Zero(sc.FindRow("╰"), "no Unicode guide outside a UTF-8 locale")
+	s.Empty(s.bandTrailing(sc, h))
 }
 
 func (s *BandSuite) TestMetadataColumnIsCappedAtSixtyColumns() {
@@ -325,8 +339,8 @@ func (s *BandSuite) TestWaitBoardCarriesTheSpinnerInPlaceOfTheStateTag() {
 	s.NotContains(root, "[run]")
 	waiter := sc.Row(sc.FindRow("w0 lint"))
 	s.NotContains(waiter, "[wait]")
-	s.Contains(waiter, "├ w0 lint")
-	s.Contains(sc.Row(sc.FindRow("w1 lint")), "╰ w1 lint")
+	s.Contains(waiter, "    ├── w0 lint")
+	s.Contains(sc.Row(sc.FindRow("w1 lint")), "    ╰── w1 lint")
 }
 
 func (s *BandSuite) TestWaitBoardAlignsItsMetadata() {
@@ -342,7 +356,7 @@ func (s *BandSuite) TestPreviewStacksUnderTheTree() {
 	s.failed(h)
 	s.preview(h, 6)
 
-	lastBranch := sc.FindRow("╰ lint")
+	lastBranch := sc.FindRow("╰── lint")
 	heading := sc.FindRow("output of api build, last ")
 	output := sc.FindRow("line 05")
 	s.NotZero(lastBranch)
@@ -368,7 +382,7 @@ func (s *BandSuite) TestOutputFocusCollapsesTheTreeToTheSelectedFailure() {
 	s.preview(h, 6)
 	h.setFocus(focusPreview)
 
-	s.Zero(sc.FindRow("╰ lint"), "the rest of the tree is gone")
+	s.Zero(sc.FindRow("╰── lint"), "the rest of the tree is gone")
 	collapsed := sc.Row(sc.FindRow("api build"))
 	s.Contains(collapsed, "▸ api build")
 	s.Contains(collapsed, "(1 of 3)")
@@ -390,7 +404,7 @@ func (s *BandSuite) TestClickingTheTreeUnderAPreviewStillResolves() {
 	s.failed(h)
 	s.preview(h, 6)
 
-	got, ok := h.HitFailure(sc.FindRow("╰ test"))
+	got, ok := h.HitFailure(sc.FindRow("╰── test"))
 	s.Require().True(ok)
 	s.Equal("test", got.Target)
 	_, ok = h.HitFailure(sc.FindRow("output of api build"))

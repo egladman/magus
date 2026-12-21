@@ -615,7 +615,7 @@ func readsCitedResult(tries jobtypes.Attempts, line string, at location) bool {
 			continue
 		}
 		cited = append(cited, result.ChangedPaths...)
-		cited = append(cited, result.UnresolvedRisks...)
+		cited = append(cited, result.Unresolved.Risks...)
 		cited = append(cited, result.FollowUps...)
 	}
 	return len(cited) > 0 && !slices.ContainsFunc(paths, func(p string) bool { return !citesPath(cited, p) })

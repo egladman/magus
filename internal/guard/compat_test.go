@@ -82,7 +82,7 @@ func TestCompatMarkerAdvisesAWorkerAndFilesOneRow(t *testing.T) {
 	wantGrade.Decision, wantGrade.Kind = verdict.Advise, hint.MarkerKind(denyRuleCompatMarker)
 	require.Equal(t, wantGrade, got)
 	assert.Contains(t, got.Context, "adds `compat(until:` to cmd/magus/old.go")
-	assert.Contains(t, got.Context, "unresolved_risks")
+	assert.Contains(t, got.Context, "unresolved.risks")
 	assert.Contains(t, got.Why, "never refused")
 
 	again := gradeLeasedEdit(ctx, Dependencies{}, "lease-b", file, writeFields{Content: "package magus\n\n// Deprecated: use New.\n// Deprecated: twice.\nfunc Old() {}\n"})

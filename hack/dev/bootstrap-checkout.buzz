@@ -28,8 +28,9 @@ final GENERATE_SOURCES = ["cmd/magus-utils/boundary_types.go", "cmd/magus-utils/
 
 // bootstrapArgv is ward.BootstrapCommand as argv for env, which sets the experiment
 // magus builds libs/codec with, without a shell.
-export fun bootstrapArgv() > [str] {
-    return ["GOEXPERIMENT=jsonv2", "go", "run", "-trimpath", "./cmd/magus", "run", "go-build", "--no-cache", "."];
+export fun bootstrapArgv(recovery: bool = false) > [str] {
+    final target = if (recovery) "go-relink" else "go-build";
+    return ["GOEXPERIMENT=jsonv2", "go", "run", "-trimpath", "./cmd/magus", "run", target, "--no-cache", "."];
 }
 
 // generateArgv is each //go:generate line of a Go source as argv for env, with the experiment
@@ -968,14 +969,14 @@ export fun unprobedLines(output: str) > [str] {
 
 // compile generates, then builds in dir, and returns the porcelain the generators left.
 // It never commits what they rewrote.
-export fun compile(h: Host, dir: str) > result\Result::<str> {
+export fun compile(h: Host, dir: str, recovery: bool = false) > result\Result::<str> {
     try {
         final generated = generate(h, dir: dir);
         if (generated.error -> err) {
             return result\Result::<str>{ error = err };
         }
         final porcelain = generated.value!;
-        final built = h.exec(dir, argv: bootstrapArgv());
+        final built = h.exec(dir, argv: bootstrapArgv(recovery: recovery));
         if (built.code != 0) {
             final paths = regeneratedPaths(porcelain);
             final rewrote = if (paths.len() > 0) paths.join(", ") else "nothing";
@@ -1037,7 +1038,7 @@ export fun buildIn(h: Host, dir: str, recovery: bool = false, record: bool = fal
         return result\Result::<str>{ error = err };
     }
     final head = headRead.value!.trim();
-    final rewrote = compile(h, dir: dir);
+    final rewrote = compile(h, dir: dir, recovery: recovery);
     if (rewrote.error -> err) {
         return result\Result::<str>{ error = err };
     }
@@ -1049,7 +1050,7 @@ export fun buildIn(h: Host, dir: str, recovery: bool = false, record: bool = fal
     final mismatch = checked.value!;
     if (mismatch == "") {
         if (recovery) {
-            return result\ok::<str>("placed {bin} for recovery from the working tree at {head}; commit and validate before using it as a clean build");
+            return result\ok::<str>("placed {bin} for recovery from the working tree at {head}. Harnesses were left untouched. Run ./magus run go-build . to install and verify them before using this as a clean build");
         }
         return result\ok::<str>("placed {bin}, built at {head}");
     }
@@ -1777,7 +1778,7 @@ fun treeHost(regenerates: [str], outputs: [str], calls: mut [str], dirtyBefore: 
         },
         exec = fun (dir: str, argv: [str]) > Ran !> any {
             calls.append("exec {dir}: {argv.join(" ")}");
-            if (argv.join(" ") != bootstrapArgv().join(" ")) {
+            if (argv.join(" ") != bootstrapArgv().join(" ") and argv.join(" ") != bootstrapArgv(recovery: true).join(" ")) {
                 return Ran{};
             }
             if ((state["recorded"] ?? "") == "") {
@@ -1865,7 +1866,12 @@ test "mise trust names the checkout's mise.toml, and only when mise and the file
 }
 
 test "explicit recovery permits a dirty tree without accepting another revision" {
-    assert\equal(dirtyRefusal("/c", porcelain: " M a.go", recovery: true), want: "", message: "recovery builds the working tree");
+    final calls = mut [<str>];
+    final h = treeHost([<str>], outputs: [<str>], calls: calls, dirtyBefore: " M a.go");
+    final built = buildIn(h, dir: "/c", recovery: true);
+    assert\equal(built.error == null, want: true, message: built.error?.message ?? "");
+    final prefix = "exec /c: GOEXPERIMENT=jsonv2 go run -trimpath ./cmd/magus run ";
+    assert\equal(called(calls, prefix: prefix), want: ["{prefix}go-relink --no-cache ."], message: "recovery must work even when harness installation is blocked");
     assert\equal(versionMismatch(`{"commit":"abc123","version":"v0.5.0-dirty"}`, head: "abc123", recovery: true).value, want: "", message: "dirty recovery is explicit");
     final why = versionMismatch(`{"commit":"other","version":"v0.5.0-dirty"}`, head: "abc123", recovery: true).value!;
     assert\equal(why.indexOf("not the checkout") != null, want: true, message: why);

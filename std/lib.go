@@ -5,7 +5,6 @@ import (
 	_ "embed"
 	"log/slog"
 
-	diskmod "github.com/egladman/magus/internal/disk"
 	jobsrc "github.com/egladman/magus/internal/jobs"
 	analyzersrc "github.com/egladman/magus/libs/analyzer"
 	diagramsrc "github.com/egladman/magus/libs/diagram"
@@ -37,18 +36,6 @@ var sourceBuiltin = append([]SourceModule{
 		Path:   "magus/modeltiers",
 		Doc:    "The default model-tier declaration: the ModelTier enum, cheapest first, its default, and the bounds and skill variant of each tier.",
 		Source: jobsrc.ModelTiersSource,
-	},
-	{
-		Name:   "diskwatch",
-		Path:   "magus/diskwatch",
-		Doc:    "The cheap half of disk reclaiming: the per-user store of free-space samples, what a sample asks for, the fence a cache trim keeps, and the lines a person reads.",
-		Source: diskmod.WatchSource,
-	},
-	{
-		Name:   "reclaimdisk",
-		Path:   "magus/reclaimdisk",
-		Doc:    "Plan and take back the disk a repository's git worktrees and merged agent branches hold, never a dirty, unpushed, leased, busy or locked worktree; tick is the one decider every disk trigger calls, and trims only what a spell gives a budget.",
-		Source: diskmod.ReclaimSource,
 	},
 	{
 		Name:   resultsrc.ModulePath,

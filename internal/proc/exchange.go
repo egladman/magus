@@ -34,7 +34,7 @@ var (
 	runExchange          = exchange{op: "forward", method: http.MethodPost, path: pathRun}
 	statusExchange       = exchange{op: "query", method: http.MethodGet, path: pathStatus, timeout: statusQueryTimeout}
 	jobExchange          = exchange{op: "job", method: http.MethodPost, path: pathJobs, timeout: statusQueryTimeout}
-	shutdownExchange     = exchange{op: "shutdown", method: http.MethodPost, path: pathShutdown}
+	shutdownExchange     = exchange{op: "shutdown", method: http.MethodPost, path: pathDrain, timeout: statusQueryTimeout}
 	configReloadExchange = exchange{op: "config.reload", method: http.MethodPost, path: pathReload}
 )
 
@@ -101,6 +101,9 @@ func roundTrip[Reply any](ctx context.Context, addr string, x exchange, req any)
 		if err != nil {
 			return reply, fmt.Errorf("proc: %s: encode: %w", x.op, err)
 		}
+		if len(raw) > maxRequestBytes {
+			return reply, fmt.Errorf("%w: %s request exceeds %d bytes", ErrNotAdoptable, x.op, maxRequestBytes)
+		}
 		body = bytes.NewReader(raw)
 	}
 	hreq, err := http.NewRequestWithContext(ctx, x.method, socketURL(x.path), body)
@@ -118,9 +121,13 @@ func roundTrip[Reply any](ctx context.Context, addr string, x exchange, req any)
 		return reply, fmt.Errorf("proc: %s: %s: %w", x.op, ep, contextCause(ctx, outdated(ep.String(), err)))
 	}
 	defer func() { _ = resp.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxReplyBytes))
 	if err != nil {
 		return reply, fmt.Errorf("proc: %s: read: %w", x.op, contextCause(ctx, err))
+	}
+	// Falling back to /shutdown would cancel the work the caller wants to drain.
+	if x.path == pathDrain && resp.StatusCode == http.StatusNotFound {
+		return reply, fmt.Errorf("proc: %s cannot drain: pause new submissions, check magus server status, then use the running build's server stop once work finishes", ep)
 	}
 	if resp.StatusCode/100 != 2 {
 		return reply, fmt.Errorf("proc: %s: %w", x.op, decodeWireError(refusalMessage(raw)))

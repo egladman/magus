@@ -10,7 +10,7 @@ tags: [modeltiers, module, stdlib, magusfile]
 
 The default model-tier declaration: the ModelTier enum, cheapest first, its default, and the bounds and skill variant of each tier.
 
-> **Naming convention:** import the module under its bare name (`import "modeltiers"`), reach members with a backslash, and call methods in `camelCase`: `modeltiers\someMethod`.
+> **Naming convention:** import the module under its full path (`import "magus/modeltiers"`), reach members with a backslash, and call methods in `camelCase`: `modeltiers\someMethod`.
 
 ## Methods
 

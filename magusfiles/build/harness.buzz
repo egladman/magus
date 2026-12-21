@@ -1,9 +1,27 @@
 namespace harness;
 
 import "magus";
+import "fs";
 import "strings";
 import "assert";
 import "result";
+
+export fun copyGlue(files: [str], source: str, dest: str, write: bool) > result\Result::<bool> {
+    try {
+        foreach (name in files) {
+            final path = "{dest}/{name}";
+            final content = fs\readFile("{source}/{name}");
+            if (write) {
+                fs\writeFileAtomic(path, content: content);
+            } else if ((fs\readFile(path) catch "") != content) {
+                return result\fail::<bool>("[MGS4006] stale hook {path}. Run magus run generate:rw docs/guides/integrations/agents");
+            }
+        }
+        return result\ok::<bool>(true);
+    } catch (err: any) {
+        return result\caught::<bool>(err, doing: "copy hooks to {dest}");
+    }
+}
 
 // installAndVerifyHooks leaves optional plugins to explicit verification.
 export fun installAndVerifyHooks(opts: magus\CommandOptions) > result\Result::<bool> {

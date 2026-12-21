@@ -346,9 +346,6 @@ func validateHarnessDescriptor(d HarnessDescriptor) error {
 	} else if len(d.ManagedEntries) > 0 {
 		return fmt.Errorf("config.path is required when managed_entries is set")
 	}
-	if _, err := ParseForm(string(d.Skills.Form)); err != nil {
-		return fmt.Errorf("skills.form: %w", err)
-	}
 	// Empty skills.paths is allowed when the collaborator reads only AGENTS.md.
 	for _, path := range d.Skills.Paths {
 		if path == "" || filepath.IsAbs(path) || !isSafeRelativePath(path) {

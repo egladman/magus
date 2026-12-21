@@ -10,7 +10,7 @@ tags: [yaml, module, stdlib, magusfile]
 
 YAML parse and stringify (YAML 1.2 via gopkg.in/yaml.v3).
 
-> **Naming convention:** import the module under its bare name (`import "yaml"`), reach members with a backslash, and call methods in `camelCase`: `yaml\someMethod`.
+> **Naming convention:** import the module under its full path (`import "encoding/yaml"`), reach members with a backslash, and call methods in `camelCase`: `yaml\someMethod`.
 
 ## Methods
 

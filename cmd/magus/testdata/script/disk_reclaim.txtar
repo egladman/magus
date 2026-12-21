@@ -8,9 +8,16 @@
 env XDG_STATE_HOME=$WORK/state
 env ACMECACHE=$WORK/acmecache
 
+# Supply a deterministic process snapshot without inspecting the host's processes.
+chmod 0755 bin/lsof
+env PATH=$WORK/bin:$PATH
+
 exec git init -q -b main .
 exec git add magusfile.buzz magus.yaml spells/acme/spell.buzz
 exec git -c user.email=a@b -c user.name=a commit -q -m init
+
+# Round-trip the checkout identity and protections through Buzz before applying.
+exec magus buzz -e 'import "magus/io" as disk; fun main() > void !> any { final p = disk\plan(disk\DiskPlanOptions{ base = "main" }); if (p.error -> e) { throw e.message; } if (p.value!.worktrees.len() != 1 or p.value!.worktrees[0].class != "keep") { throw "main must be protected"; } final r = disk\apply(p.value!); if (r.error -> e) { throw e.message; } if (!r.value!.applied or r.value!.worktrees[0].class != "keep") { throw "main lost its protection"; } }'
 
 # 30 GiB untouched for years and 25 GiB just used, against a 20 GiB budget.
 # The 6h fence holds the young file, and so does 1h, the fence the trim tightens to.
@@ -19,7 +26,7 @@ exec truncate -s 30G acmecache/ab/old
 exec touch -t 202001010000 acmecache/ab/old
 exec truncate -s 25G acmecache/ab/young
 
-exec magus buzz -e 'import "magus/reclaimdisk" as r; r\reclaimNow();'
+exec magus buzz -e 'import "std"; import "magus/io" as disk; fun main() > void !> any { final tick = disk\tick(disk\DiskTickOptions{ force = true }); if (tick.error -> e) { throw e.message; } std\print(if (tick.value!.line == "") "magus: disk reclaim had nothing to do." else tick.value!.line); }'
 stdout '^magus: disk '
 stdout '^Did: trimmed 30\.0 GiB of the acme spell''s ACMECACHE; 25\.0 GiB left, past its 20480 MiB budget and all newer than the 1h fence, tightened from 6h\.$'
 ! exists acmecache/ab/old
@@ -44,6 +51,9 @@ stdin event.json
 exec magus buzz -s $__MAGUS_TEMPLATES/magus-reclaim-disk.buzz -- --agent-name claude-code
 ! stdout .
 
+-- bin/lsof --
+#!/bin/sh
+printf 'p%s\nn%s\n' "$$" "$PWD"
 -- stand-in --
 #!/bin/sh
 exit 0

@@ -54,6 +54,9 @@ func CheckpointObserver(root string, symbols SymbolReader) Observer {
 	return func(ctx context.Context, row job.Job) (Observed, error) {
 		ctx = withFootprintCache(ctx, footprintCacheIn(ctx).forRow(row))
 		tree := WorkTree(root, row)
+		if missingCheckout(tree, row) {
+			return Observed{RegionsReason: "the job's checkout is unavailable"}, nil
+		}
 		var driver types.VCSDriver
 		unresolved := ""
 		if checkpointRevision(row.Checkpoint) != "" {
@@ -63,6 +66,9 @@ func CheckpointObserver(root string, symbols SymbolReader) Observer {
 		seen := changedSince(ctx, driver, unresolved, tree, base.revision)
 		if seen.ChangedFrom != "" {
 			seen.ChangedFrom = base.named
+		}
+		if row.Integrating() {
+			seen.Integrated, seen.IntegratedKnown, seen.IntegratedReason = integratedBranches(ctx, driver, tree, row.Integrates)
 		}
 		if seen.ChangedKnown {
 			seen.ChangedRevision, seen.baseGuessed = checkpointRevision(base.revision), base.guessed
@@ -87,15 +93,40 @@ func CheckpointObserver(root string, symbols SymbolReader) Observer {
 	}
 }
 
-// WorkTree is the checkout a job's work lives in: the one that took it, while it still
-// exists, else root. The waiter usually sits in another checkout, and grading that one's
-// diff held the job to work it never did.
+// integratedBranches checks each declared branch against the checkout's HEAD.
+func integratedBranches(ctx context.Context, driver types.VCSDriver, tree string, branches []string) ([]string, bool, string) {
+	ancestry, ok := driver.(types.AncestryReporter)
+	if !ok {
+		return nil, false, "version control does not report ancestry"
+	}
+	var reached []string
+	for _, branch := range branches {
+		yes, err := ancestry.IsAncestor(ctx, tree, branch, "HEAD")
+		if err != nil {
+			return reached, false, fmt.Sprintf("cannot resolve branch %s: %v", branch, err)
+		}
+		if yes {
+			reached = append(reached, branch)
+		}
+	}
+	return reached, true, ""
+}
+
+func missingCheckout(tree string, row job.Job) bool {
+	return tree == "" && (row.CheckoutRoot != "" || row.Worktree != nil)
+}
+
+// WorkTree returns the holder's checkout. Only a job with no checkout uses the caller's tree.
+// An empty result means tree observations are unavailable.
 func WorkTree(root string, row job.Job) string {
-	if row.CheckoutRoot == "" || root == "" {
+	if row.Worktree != nil && !row.Worktree.Standing() {
+		return ""
+	}
+	if row.CheckoutRoot == "" {
 		return root
 	}
-	if info, err := os.Stat(row.CheckoutRoot); err != nil || !info.IsDir() {
-		return root
+	if info, err := os.Stat(row.CheckoutRoot); err != nil || !info.IsDir() || root == "" {
+		return ""
 	}
 	return row.CheckoutRoot
 }

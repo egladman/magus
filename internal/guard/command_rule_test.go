@@ -15,9 +15,9 @@ import (
 	"github.com/egladman/magus/internal/gen/typestest"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
+	"github.com/egladman/magus/internal/jobs/evidence/coverage"
 	"github.com/egladman/magus/internal/observability"
 	"github.com/egladman/magus/internal/recorder"
-	"github.com/egladman/magus/internal/unverified"
 	"github.com/egladman/magus/internal/workspace"
 	codecjson "github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -812,7 +812,7 @@ func TestCommandRuleCanCallTheUnverifiedReader(t *testing.T) {
 	repo := testkit.NewRepository(t, map[string]string{"a.txt": "a\n"})
 	pinned := false
 	deps := Dependencies{CommandRule: func(ctx context.Context, _ types.CommandRequest, _ hint.Gate) (verdict.Verdict, error) {
-		_, pinned = unverified.PinnedReader(ctx)
+		_, pinned = coverage.PinnedReader(ctx)
 		return verdict.Verdict{}, nil
 	}}
 	at := location{dir: repo.Root(), workspace: repo.Root()}

@@ -6,6 +6,7 @@ import (
 	"math"
 	"runtime"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -91,7 +92,7 @@ func TestValueAsIntNegative(t *testing.T) {
 }
 
 // TestIntValueWrapsAtFortyEightBits holds every Value representation to
-// upstream's i48. Only a buzz_safe or buzz_unsafe run can fail it on the
+// upstream's i48. Only a buzz_safe run can fail it on the
 // representations those tags select.
 func TestIntValueWrapsAtFortyEightBits(t *testing.T) {
 	assert.Equal(t, int64(1<<47-1), IntValue(1<<47-1).AsInt())
@@ -165,8 +166,8 @@ func TestValueStringCircular(t *testing.T) {
 
 func TestValueRawEqual(t *testing.T) {
 	// This is a scalar-only spec: RawEqual compares raw tag+num bits, so heap
-	// values (str, list, map, ...) are not covered here: under buzz_safe and
-	// buzz_unsafe their num is 0 and any two same-tag heap values compare equal.
+	// values (str, list, map, ...) are not covered here: under buzz_safe
+	// their num is 0 and any two same-tag heap values compare equal.
 	// Use Equal (see TestValueEqual) for heap and language-level equality.
 	// Scalars with same tag and payload must be equal.
 	assert.True(t, IntValue(5).RawEqual(IntValue(5)))
@@ -179,8 +180,8 @@ func TestValueRawEqual(t *testing.T) {
 }
 
 // TestValueEqual pins down Buzz `==` semantics as exposed by Value.Equal. This
-// source runs under every value representation (nanbox, buzz_safe, buzz_unsafe)
-// and must agree in all three: RawEqual would diverge here for the heap cases.
+// source runs under every value representation (nanbox, buzz_safe)
+// and must agree in both: RawEqual would diverge here for the heap cases.
 func TestValueEqual(t *testing.T) {
 	// String content equality, including a string built at runtime (not a
 	// compile-time literal) versus a literal of the same content.
@@ -742,4 +743,57 @@ func BenchmarkMapInt64Key(b *testing.B) {
 	}
 	b.Run("inline", func(b *testing.B) { run(b, 0) })
 	b.Run("boxed", func(b *testing.B) { run(b, 1<<50) })
+}
+
+// deepRenderSuite pins what String does with a nest too deep to render whole
+// and with a cycle.
+type deepRenderSuite struct {
+	suite.Suite
+	vm *VM
+}
+
+func TestDeepRenderSuite(t *testing.T) { suite.Run(t, new(deepRenderSuite)) }
+
+func (s *deepRenderSuite) SetupTest() { s.vm = NewVM(context.Background()) }
+
+func (s *deepRenderSuite) nest(depth int) Value {
+	l := s.vm.listValue(nil, true)
+	for range depth {
+		l = s.vm.listValue([]Value{l}, true)
+	}
+	return l
+}
+
+func (s *deepRenderSuite) TestAHundredThousandLevelsRenderQuickly() {
+	nest := s.nest(100_000)
+	start := time.Now()
+	out := nest.String()
+	s.Less(time.Since(start), time.Second)
+	s.Contains(out, renderDepthMarker)
+}
+
+func (s *deepRenderSuite) TestANestAtTheBoundRendersWhole() {
+	s.NotContains(s.nest(maxRenderDepth-1).String(), renderDepthMarker)
+}
+
+func (s *deepRenderSuite) TestANestPastTheBoundRendersTheDepthMarker() {
+	out := s.nest(maxRenderDepth + 1).String()
+	s.Contains(out, renderDepthMarker)
+	s.NotContains(out, "[...]")
+}
+
+func (s *deepRenderSuite) TestTheDepthMarkerNamesTheLimit() {
+	s.Contains(renderDepthMarker, strconv.Itoa(maxRenderDepth))
+}
+
+func (s *deepRenderSuite) TestASelfCycleStillRendersTheCycleMarker() {
+	l := s.vm.listValue([]Value{IntValue(1)}, true)
+	lo := l.asList()
+	lo.Items = append(lo.Items, l)
+	s.Equal("[1, [...]]", l.String())
+}
+
+func (s *deepRenderSuite) TestASharedChildRendersInFullEachTime() {
+	child := s.vm.listValue([]Value{IntValue(7)}, true)
+	s.Equal("[[7], [7]]", s.vm.listValue([]Value{child, child}, true).String())
 }

@@ -9,14 +9,12 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/egladman/magus/internal/httpx"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/secrets"
 	"github.com/opencontainers/go-digest"
@@ -192,8 +190,11 @@ func (r Reference) manifestRef() string {
 // Client talks to registries. The zero value is usable and pulls anonymously. It is
 // safe for concurrent use, and must not be copied after first use.
 type Client struct {
+	// CheckRequest can refuse each request before it reaches the transport.
+	// A nil check permits network access.
+	CheckRequest func() error
 	// HTTP is the transport; nil means a default client. Either way redirects follow
-	// httpx.GuardRedirect unless HTTP sets its own CheckRedirect.
+	// secrets.GuardRedirect unless HTTP sets its own CheckRedirect.
 	HTTP *http.Client
 	// Credentials authenticate every request, pull included, so a private repository
 	// reads the same way it is written. The zero value is the anonymous path, which is
@@ -218,7 +219,7 @@ type Credentials struct {
 
 func (c Credentials) isZero() bool { return c.Username == "" && c.Password.IsZero() }
 
-var defaultHTTP = &http.Client{CheckRedirect: httpx.GuardRedirect}
+var defaultHTTP = &http.Client{CheckRedirect: secrets.GuardRedirect}
 
 func (c *Client) http() *http.Client {
 	if c.HTTP == nil {
@@ -228,22 +229,16 @@ func (c *Client) http() *http.Client {
 		return c.HTTP
 	}
 	guarded := *c.HTTP
-	guarded.CheckRedirect = httpx.GuardRedirect
+	guarded.CheckRedirect = secrets.GuardRedirect
 	return &guarded
 }
 
-// offline repeats config.Offline: internal/config imports this package, so this one
-// cannot import it back. Keep the two in step.
-func offline() bool {
-	v := os.Getenv("MAGUS_OFFLINE")
-	return v != "" && v != "0" && v != "false"
-}
-
-// do sends req through the client. Every request this package makes goes through here,
-// so the offline check precedes all of them.
+// do checks the caller's policy for registry and token requests alike.
 func (c *Client) do(req *http.Request) (*http.Response, error) {
-	if offline() {
-		return nil, fmt.Errorf("oci %s %s: MAGUS_OFFLINE is set, so no request is sent: %w", req.Method, req.URL.Redacted(), ErrOffline)
+	if c.CheckRequest != nil {
+		if err := c.CheckRequest(); err != nil {
+			return nil, fmt.Errorf("oci %s %s: %w", req.Method, req.URL.Redacted(), err)
+		}
 	}
 	return c.http().Do(req)
 }
@@ -778,7 +773,7 @@ var ErrDenied = errors.New("oci: denied")
 // allowed: a rate limit, such as Docker Hub's anonymous pull limit.
 var ErrTooManyRequests = errors.New("oci: too many requests")
 
-// ErrOffline reports a request refused before it was sent because MAGUS_OFFLINE is set.
+// ErrOffline reports a request refused by an offline policy.
 var ErrOffline = errors.New("oci: offline")
 
 // StatusError is a registry's non-success answer. Errors holds the distribution spec's

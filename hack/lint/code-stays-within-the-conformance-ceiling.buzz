@@ -16,7 +16,7 @@ import "magusfiles/quality/conformance-ceiling" as ceiling;
 export fun reads() > [str] {
     return ["**/*.go", "libs/conventions/**/*.go", "libs/diagnostics/**/*.go",
         "libs/diagram/**/*.go", "libs/scipbuzz/**/*.go", "libs/testpairing/**/*.go", "libs/text/**/*.go", "libs/xdg/**/*.go",
-        "libs/clikit/**/*.go", "libs/safetyscissors/**/*.go", "libs/secrets/**/*.go", "libs/codec/**/*.go", "magusfiles/quality/conformance-ceiling.buzz", "magus.yaml"];
+        "libs/clikit/**/*.go", "libs/safetyscissors/**/*.go", "libs/oci/**/*.go", "libs/secrets/**/*.go", "libs/codec/**/*.go", "magusfiles/quality/conformance-ceiling.buzz", "magus.yaml"];
 }
 
 // check fails each conformance ceiling the change crossed, each item past its anchor that

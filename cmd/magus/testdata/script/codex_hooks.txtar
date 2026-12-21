@@ -1,9 +1,8 @@
 # The Codex hooks that carry a subagent, run against the payloads codex 0.155.1 sends.
 #
-# A v2 model names the spawn tool collaborationspawn_agent and encrypts the spawn's
-# message, so nothing the parent wrote can carry a brief to the child: SubagentStart's
-# additionalContext is the only channel. The spawn answers with a task_name path, not an
-# agent id, and the child's own tool calls carry agent_id.
+# In this Codex v2 payload the hook sees an opaque spawn message. Magus supplies
+# its workspace brief through SubagentStart.additionalContext. The spawn returns
+# a task_name path and the child's own tool calls carry agent_id.
 #
 # The templates run from their real files (__MAGUS_TEMPLATES), as a host wires them: a plain
 # `magus buzz -s <file> -- --agent-name codex`.
@@ -93,6 +92,43 @@ stdout '"hookEventName":"PreToolUse"'
 stdout '"permissionDecision":"deny"'
 env __MAGUS_BIN=
 
+env HOST_REPO_ROOT=/repo
+env HOST_SESSION_STORE=$WORK/usage
+env SESSION_STATE_DIR=$WORK/offsets
+exec magus buzz -s $__MAGUS_TEMPLATES/magus-session-load-codex.buzz -- --stdout
+stdout -count=3 '"kind":"model.usage"'
+stdout -count=1 '"gap":true'
+stdout -count=3 '"input":6,"cache_read":4,"output":3'
+stdout '"model":"m"'
+stdout '"parent":"root"'
+stdout -count=3 '"session":"test"'
+
+cd $WORK/brief-ws
+env HOME=$WORK/brief-home
+env XDG_STATE_HOME=$WORK/brief-home/state
+exec magus session load --file $WORK/metrics.jsonl
+exec magus session load --file $WORK/metrics.jsonl
+exec magus session show parent -o json
+stdout '"observations": *3'
+# Transcript claims alone cannot assign spend to a job or its attempts.
+stdout '"unattributed"'
+stdout '"session child"'
+stdout '"session retry"'
+stdout '"phase rework"'
+! stdout '"(reported job|spawn job|attempt) '
+stdout '"unpriced": *3'
+
+-- metrics.jsonl --
+{"host":"example","session":"parent","ref":"r1","kind":"model.usage","agent":{"model":"gpt-5.6-luna"},"usage":{"input":100,"cache_read":200,"output":20}}
+{"host":"example","session":"child","ref":"r1","kind":"model.usage","agent":{"model":"gpt-5.6-luna"},"usage":{"input":100,"cache_read":200,"output":20,"parent":"parent","job":"example","attempt":1,"phase":"work"}}
+{"host":"example","session":"retry","ref":"r1","kind":"model.usage","agent":{"model":"gpt-5.6-luna"},"usage":{"input":100,"cache_read":200,"output":20,"parent":"parent","job":"example","attempt":2,"phase":"rework"}}
+-- usage/rollout-test.jsonl --
+{"type":"session_meta","payload":{"session_id":"root","id":"test","cwd":"/repo","parent_thread_id":"root"}}
+{"type":"turn_context","payload":{"model":"m"}}
+{"type":"event_msg","timestamp":"2026-12-20T21:05:49.873Z","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":13},"last_token_usage":{"input_tokens":10,"cached_input_tokens":4,"output_tokens":3}}}}
+{"type":"event_msg","timestamp":"2026-12-20T21:05:49.873Z","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":13},"last_token_usage":{"input_tokens":10,"cached_input_tokens":4,"output_tokens":3}}}}
+{"type":"event_msg","timestamp":"2026-12-20T21:05:49.873Z","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":26},"last_token_usage":{"input_tokens":10,"cached_input_tokens":4,"output_tokens":3}}}}
+{"type":"event_msg","timestamp":"2026-12-20T21:05:49.873Z","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":13},"last_token_usage":{"input_tokens":10,"cached_input_tokens":4,"output_tokens":3}}}}
 -- brief-ws/magusfile.buzz --
 import "magus";
 

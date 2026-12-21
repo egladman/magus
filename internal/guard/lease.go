@@ -736,7 +736,7 @@ func (j rowJudge) heldBy(own []jobs.RegeneratedOutput, projects []*types.Project
 		for _, o := range shared {
 			pattern := strings.Fields(o.Output)[0]
 			// own is read from projects, so a non-empty own means the check ran.
-			if apart, _ := jobs.HeldApart(j.root, other, func() ([]*types.Project, string) { return projects, "" }, pattern); apart {
+			if apart, _ := jobs.HeldApart(j.root, other, func() ([]*types.Project, string) { return projects, "" }, o.Output); apart {
 				continue
 			}
 			if writePathsTouch(other.Paths.Write, pattern) || slices.Contains(theirs, o) {
@@ -2104,6 +2104,9 @@ func leaseRebind(c hint.Invocation, stdin string, h holder) rebind {
 	// contract and touch no row, and the schema is the same for every row, so refusing them
 	// protects nothing and guarantees results written from memory of another vocabulary by
 	// the people most expected to file good ones.
+	if words := magusSubcommandWords(c.Args); len(words) >= 2 && words[0] == "job" && (words[1] == "fork" || words[1] == "apply") && magusFlag(c.Args, "dry-run") {
+		return rebind{}
+	}
 	if hasFlag(c.Args, 0, "schema") || hasFlag(c.Args, 0, "help") {
 		return rebind{}
 	}

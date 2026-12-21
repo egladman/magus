@@ -32,7 +32,7 @@ type Login struct {
 // password read from stdin; otherwise the spells.registries entry for host supplies a
 // username and a secret reference; with neither the client is anonymous.
 func NewClient(ctx context.Context, httpClient *http.Client, spells config.SpellsConfig, host, username string, login Login) (*oci.Client, error) {
-	c := &oci.Client{HTTP: httpClient}
+	c := &oci.Client{CheckRequest: config.CheckRegistryRequest, HTTP: httpClient}
 	if username != "" {
 		pass, err := login.ReadToken(ctx)
 		if err != nil {
@@ -81,7 +81,7 @@ func LockClient(httpClient func() *http.Client, spells config.SpellsConfig) (fun
 		return nil, err
 	}
 	return func(ctx context.Context, host string) (*oci.Client, error) {
-		c := &oci.Client{HTTP: httpClient()}
+		c := &oci.Client{CheckRequest: config.CheckRegistryRequest, HTTP: httpClient()}
 		if _, ok := spells.Registry(host); !ok {
 			return c, nil
 		}

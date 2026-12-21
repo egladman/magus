@@ -133,7 +133,7 @@ func runUpstreamBehaviorFile(t *testing.T, path string) (pass bool, detail strin
 	ctx := context.Background()
 	// No WithEmbedded: upstream behavior tests are real Buzz programs and must
 	// parse under gopherbuzz's default strict (upstream-parity) mode.
-	sess := buzz.NewSession(ctx)
+	sess := buzz.NewSession(ctx, buzz.WithFFI())
 	defer func() { _ = sess.Close() }()
 	// Upstream files use relative imports (e.g. "../utils/hello"); resolving them
 	// requires the file's own directory as an include dir, matching how upstream's

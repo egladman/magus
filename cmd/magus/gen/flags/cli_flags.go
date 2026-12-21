@@ -78,8 +78,6 @@ const (
 	FlagAgentForce = "force"
 	// agent: --global
 	FlagAgentGlobal = "global"
-	// agent: --skill-form
-	FlagAgentSkillForm = "skill-form"
 	// agent: --tar
 	FlagAgentTar = "tar"
 	// buzz: --C
@@ -302,12 +300,8 @@ const (
 	FlagInitLocal = "local"
 	// init: --vcs
 	FlagInitVCS = "vcs"
-	// job apply: --add-write-path
-	FlagJobApplyAddWritePath = "add-write-path"
 	// job apply: --f
 	FlagJobApplyF = "f"
-	// job apply: --release-write-path
-	FlagJobApplyReleaseWritePath = "release-write-path"
 	// job apply: --stdin
 	FlagJobApplyStdin = "stdin"
 	// job exec: --slots
@@ -378,6 +372,14 @@ const (
 	FlagJobReapStdin = "stdin"
 	// job rm: --force
 	FlagJobRmForce = "force"
+	// job write-paths: --add
+	FlagJobWritePathsAdd = "add"
+	// job write-paths: --remove
+	FlagJobWritePathsRemove = "remove"
+	// ls job: --all
+	FlagLsJobAll = "all"
+	// ls jobs: --all
+	FlagLsJobsAll = "all"
 	// notes capture: --anchor
 	FlagNotesCaptureAnchor = "anchor"
 	// notes capture: --gap
@@ -622,6 +624,8 @@ const (
 	FlagSelfUpdateDryRun = "dry-run"
 	// self update: --force
 	FlagSelfUpdateForce = "force"
+	// self update: --sha256
+	FlagSelfUpdateSha256 = "sha256"
 	// self update: --version
 	FlagSelfUpdateVersion = "version"
 	// self update: --y
@@ -793,6 +797,32 @@ const (
 	// where: --regex
 	FlagWhereRegex = "regex"
 )
+
+// LsJobsFlags are the flags declared for `magus ls jobs`.
+type LsJobsFlags struct {
+	All bool // --[no-]all
+}
+
+// BindLsJobs registers `magus ls jobs`'s flags on fs and returns the destination.
+func BindLsJobs(fs *flag.FlagSet) *LsJobsFlags {
+	var f LsJobsFlags
+	fs.BoolVar(&f.All, FlagLsJobsAll, false, "Include ended jobs, their unmerged work and every in-flight change")
+	command.NegatedBoolVar(fs, &f.All, FlagLsJobsAll)
+	return &f
+}
+
+// LsJobFlags are the flags declared for `magus ls job`.
+type LsJobFlags struct {
+	All bool // --[no-]all
+}
+
+// BindLsJob registers `magus ls job`'s flags on fs and returns the destination.
+func BindLsJob(fs *flag.FlagSet) *LsJobFlags {
+	var f LsJobFlags
+	fs.BoolVar(&f.All, FlagLsJobAll, false, "Include ended jobs, their unmerged work and every in-flight change")
+	command.NegatedBoolVar(fs, &f.All, FlagLsJobAll)
+	return &f
+}
 
 // DescribeJobFlags are the flags declared for `magus describe job`.
 type DescribeJobFlags struct {
@@ -1678,7 +1708,7 @@ func BindJobFork(fs *flag.FlagSet) *JobForkFlags {
 	command.StringListVar(fs, &f.DependsOn, FlagJobForkDependsOn, "A job this one waits on; repeatable or comma-separated")
 	fs.StringVar(&f.Check, FlagJobForkCheck, "", "The one check this job runs, as `<target> <project> [-- args]` (the `magus run` is implied)")
 	fs.StringVar(&f.Model, FlagJobForkModel, "", "The model tier, or the model, the work was matched to; unset, the workspace's matrix or default chooses the tier")
-	fs.StringVar(&f.BriefFormat, FlagJobForkBriefFormat, "", "The format a brief to this job's worker takes, markdown or buzz; unset, magus.yaml's agents.brief_format decides")
+	fs.StringVar(&f.BriefFormat, FlagJobForkBriefFormat, "", "Record the worker brief format (markdown or buzz) on the job. This does not change how magus renders the task")
 	fs.StringVar(&f.Delivery, FlagJobForkDelivery, "", "Deliver findings with recorded evidence, fold changes into the parent's pull request, or open a separate or stacked pull request")
 	fs.BoolVar(&f.ReadOnly, FlagJobForkReadOnly, false, "A job that gathers evidence and writes nothing")
 	command.NegatedBoolVar(fs, &f.ReadOnly, FlagJobForkReadOnly)
@@ -1688,10 +1718,8 @@ func BindJobFork(fs *flag.FlagSet) *JobForkFlags {
 
 // JobApplyFlags are the flags declared for `magus job apply`.
 type JobApplyFlags struct {
-	F                string   // -f
-	Stdin            bool     // --[no-]stdin
-	AddWritePath     []string // --add-write-path
-	ReleaseWritePath []string // --release-write-path
+	F     string // -f
+	Stdin bool   // --[no-]stdin
 }
 
 // BindJobApply registers `magus job apply`'s flags on fs and returns the destination.
@@ -1700,8 +1728,20 @@ func BindJobApply(fs *flag.FlagSet) *JobApplyFlags {
 	fs.StringVar(&f.F, FlagJobApplyF, "", "The records to apply from a `file`: one JSON job, a JSON array, or one job per line")
 	fs.BoolVar(&f.Stdin, FlagJobApplyStdin, false, "Read the records from stdin instead of a file, as job fork --stdin does")
 	command.NegatedBoolVar(fs, &f.Stdin, FlagJobApplyStdin)
-	command.StringListVar(fs, &f.AddWritePath, FlagJobApplyAddWritePath, "A path to add to the job's write paths, or `<file>#<declaration>` to claim one declaration of a file; repeatable or comma-separated")
-	command.StringListVar(fs, &f.ReleaseWritePath, FlagJobApplyReleaseWritePath, "A write path to drop from the job, keeping its postconditions and check; repeatable or comma-separated, and a `<file>#<declaration>` claim is one path")
+	return &f
+}
+
+// JobWritePathsFlags are the flags declared for `magus job write-paths`.
+type JobWritePathsFlags struct {
+	Add    []string // --add
+	Remove []string // --remove
+}
+
+// BindJobWritePaths registers `magus job write-paths`'s flags on fs and returns the destination.
+func BindJobWritePaths(fs *flag.FlagSet) *JobWritePathsFlags {
+	var f JobWritePathsFlags
+	command.StringListVar(fs, &f.Add, FlagJobWritePathsAdd, "A path to add to the job's write paths, or `<file>#<declaration>` to claim one declaration of a file; repeatable or comma-separated")
+	command.StringListVar(fs, &f.Remove, FlagJobWritePathsRemove, "A write path to drop from the job, keeping its postconditions and check; repeatable or comma-separated, and a `<file>#<declaration>` claim is one path")
 	return &f
 }
 
@@ -2324,12 +2364,11 @@ func BindSpellLock(fs *flag.FlagSet) *SpellLockFlags {
 
 // AgentFlags are the flags declared for `magus agent`.
 type AgentFlags struct {
-	Dir       string // --dir
-	Force     bool   // --[no-]force
-	DryRun    bool   // --[no-]dry-run
-	Tar       bool   // --[no-]tar
-	Global    bool   // --[no-]global
-	SkillForm string // --skill-form
+	Dir    string // --dir
+	Force  bool   // --[no-]force
+	DryRun bool   // --[no-]dry-run
+	Tar    bool   // --[no-]tar
+	Global bool   // --[no-]global
 }
 
 // BindAgent registers `magus agent`'s flags on fs and returns the destination.
@@ -2344,7 +2383,6 @@ func BindAgent(fs *flag.FlagSet) *AgentFlags {
 	command.NegatedBoolVar(fs, &f.Tar, FlagAgentTar)
 	fs.BoolVar(&f.Global, FlagAgentGlobal, false, "Allow absolute destination paths in write mode (agent install)")
 	command.NegatedBoolVar(fs, &f.Global, FlagAgentGlobal)
-	fs.StringVar(&f.SkillForm, FlagAgentSkillForm, "both", "Skill form to install: both (default), short, or full (agent install)")
 	return &f
 }
 
@@ -2597,6 +2635,7 @@ type SelfUpdateFlags struct {
 	BinDir  string // --bin-dir
 	Force   bool   // --[no-]force
 	DryRun  bool   // --[no-]dry-run
+	Sha256  string // --sha256
 	Yes     bool   // --[no-]yes, -y
 }
 
@@ -2607,11 +2646,12 @@ func BindSelfUpdate(fs *flag.FlagSet) *SelfUpdateFlags {
 	command.NegatedBoolVar(fs, &f.Check, FlagSelfUpdateCheck)
 	fs.StringVar(&f.Version, FlagSelfUpdateVersion, "", "Install a specific release tag (e.g. v0.4.2)")
 	fs.StringVar(&f.BinDir, FlagSelfUpdateBinDir, "", "Install into this directory instead of replacing in place")
-	fs.BoolVar(&f.Force, FlagSelfUpdateForce, false, "Allow downgrades and re-installs of the current version")
+	fs.BoolVar(&f.Force, FlagSelfUpdateForce, false, "Allow release downgrades and reinstalls")
 	command.NegatedBoolVar(fs, &f.Force, FlagSelfUpdateForce)
-	fs.BoolVar(&f.DryRun, FlagSelfUpdateDryRun, false, "Verify everything but do not replace the running binary")
+	fs.BoolVar(&f.DryRun, FlagSelfUpdateDryRun, false, "Verify a release or preview local paths without running the file or installing")
 	command.NegatedBoolVar(fs, &f.DryRun, FlagSelfUpdateDryRun)
-	fs.BoolVar(&f.Yes, FlagSelfUpdateYes, false, "Skip interactive confirmation")
+	fs.StringVar(&f.Sha256, FlagSelfUpdateSha256, "", "Require this SHA-256 digest (64 hex digits) for a local file")
+	fs.BoolVar(&f.Yes, FlagSelfUpdateYes, false, "Skip interactive confirmation (requires --sha256 for local files)")
 	fs.BoolVar(&f.Yes, FlagSelfUpdateY, false, "Short for --yes")
 	command.NegatedBoolVar(fs, &f.Yes, FlagSelfUpdateYes)
 	return &f

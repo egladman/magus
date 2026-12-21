@@ -74,6 +74,7 @@ packages:
     types:
       Job: {}
   example.com/types/order:
+    config: {module: shop/order}
     types:
       Step: {}
   example.com/types/cart:
@@ -81,11 +82,12 @@ packages:
   example.com/types/image:
     config: {module: image}
   example.com/types/till:
+    config: {module: shop/till}
     types:
       Line: {config: {module: http}}
 `
 
-func (s *ConfigSuite) TestAChildPackageDerivesItsNamespace() {
+func (s *ConfigSuite) TestAChildPackageUsesItsExplicitNamespace() {
 	cfg, err := s.parse(namespacedConfig)
 	s.Require().NoError(err)
 	step := cfg.Ref("example.com/types/order", "Step")
@@ -98,10 +100,10 @@ func (s *ConfigSuite) TestTheTopLevelModuleIsNoDefault() {
 	cfg, err := s.parse(namespacedConfig)
 	s.Require().NoError(err)
 	s.Empty(cfg.Ref("example.com/types", "Job").Namespace())
-	s.Empty(cfg.Ref("example.org/other", "T").Namespace(), "a package whose parent is unlisted derives nothing")
+	s.Empty(cfg.Ref("example.org/other", "T").Namespace(), "an unlisted package has no namespace")
 }
 
-func (s *ConfigSuite) TestAPackageModuleWinsOverTheDerivedOne() {
+func (s *ConfigSuite) TestAPackageAndTypeModulesAreExplicit() {
 	cfg, err := s.parse(namespacedConfig)
 	s.Require().NoError(err)
 	s.Equal("image", cfg.Ref("example.com/types/image", "Platform").Namespace())

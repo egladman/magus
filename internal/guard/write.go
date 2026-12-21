@@ -637,6 +637,16 @@ func gradeAgainstOwnLease(me jobtypes.Job, owners []jobtypes.Job, rel string, en
 		}
 		return writeGrade{}
 	}
+	// Ahead of the claim below: a path the job deletes is never claimed under write for it.
+	if entry, held := me.HeldForRemoval(rel); held {
+		return writeGrade{Decision: verdict.Deny, Reason: denial{
+			Say: fmt.Sprintf("magus workspace: %s is held for removal: move it out or remove it, or claim it under write; lease %s names %q under paths.remove.",
+				rel, me.ID, entry),
+			Why: fmt.Sprintf("Lease %s (%s) deletes %q whole, so it may remove what is there or move it out with splice, and edits nothing there. "+
+				"To edit the file instead, %s.\n"+leaseActorWhy,
+				me.ID, criteriaLine(me), entry, leaseActorClause(fmt.Sprintf("add %s to the paths.write of lease %s", rel, me.ID))),
+		}.full()}
+	}
 	owner, owned, err := findOwner(owners, rel, me.ID)
 	if err != nil {
 		return adviseMalformedDeclaration(err)

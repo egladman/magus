@@ -68,6 +68,48 @@ type WriteEvent struct {
 	After []func(context.Context) error
 }
 
+// WriteResult describes one attempt to change the job ledger. ID is empty for
+// ledger-wide operations. Committed records successful persistence even when
+// finishing an attempt or running a hook subsequently failed.
+type WriteResult struct {
+	ID        string
+	action    string
+	Actor     Actor
+	Committed bool
+	Err       error
+}
+
+// Action is the store's name for the operation, never caller-supplied text.
+func (r WriteResult) Action() string { return r.action }
+
+// reportWrite runs once on return from the outer operation, outside both locks.
+func (s *Store) reportWrite(ctx context.Context, result *WriteResult, err *error) {
+	if s.observe != nil && (result.Committed || *err != nil) {
+		result.Err = *err
+		s.observe(ctx, *result)
+	}
+}
+
+func (g WriteKind) action() string {
+	switch g {
+	case AsDeclaration:
+		return "declare"
+	case AsExec:
+		return "exec"
+	case AsVerdict:
+		return "verdict"
+	case AsObservation:
+		return "observe"
+	case AsNarrowing:
+		return "narrow"
+	case AsClaim:
+		return "claim"
+	case AsAdvance:
+		return "advance"
+	}
+	return fmt.Sprintf("write(%d)", g)
+}
+
 // Mutate is the locked read-modify-write every row write shares, and the only place a
 // row is written row-wise. kind says what the write is; see [WriteKind]. When apply
 // fails nothing is written.
@@ -79,8 +121,11 @@ func (s *Store) Mutate(ctx context.Context, id string, kind WriteKind, apply fun
 
 // MutateSeeing is Mutate whose apply also sees every stored row, read under the same
 // lock; apply must not change them.
-func (s *Store) MutateSeeing(ctx context.Context, id string, kind WriteKind, apply func(cur *Job, exists bool, now int64, rows []Job) error) (Job, error) {
+func (s *Store) MutateSeeing(ctx context.Context, id string, kind WriteKind, apply func(cur *Job, exists bool, now int64, rows []Job) error) (stored Job, err error) {
+	result := WriteResult{ID: id, action: kind.action()}
+	defer s.reportWrite(ctx, &result, &err)
 	if strings.TrimSpace(id) == "" {
+		result.Actor = s.Actor()
 		return Job{}, ErrNoID
 	}
 	w := &rowWrite{s: s, id: id, kind: kind}
@@ -91,6 +136,7 @@ func (s *Store) MutateSeeing(ctx context.Context, id string, kind WriteKind, app
 	}
 	s.mu.Lock()
 	w.actor = s.Actor()
+	result.Actor = w.actor
 	w.head = sync.OnceValue(func() string {
 		if s.head == nil {
 			return ""
@@ -98,7 +144,7 @@ func (s *Store) MutateSeeing(ctx context.Context, id string, kind WriteKind, app
 		return s.head(ctx)
 	})
 	var foldErr error
-	err := s.rewrite(ctx, func(f *Rows) error {
+	err = s.rewrite(ctx, &result, func(f *Rows) error {
 		w.f = f
 		return w.run(ctx, apply)
 	}, func() error {

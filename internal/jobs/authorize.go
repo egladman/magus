@@ -25,7 +25,22 @@ const EnvStampedLease = "MAGUS_STAMPED_LEASE"
 // process with no lease is the unbound actor, unless [EnvStampedLease] says a transport
 // stamped that absence.
 func ActingActor(loc Location) job.Actor {
-	claim := recorder.LeaseFromEnv()
+	return actingActor(loc, recorder.LeaseFromEnv())
+}
+
+// ActingActorFromContext pins the caller captured by the entry point, including
+// an explicit absence. With no stamp, a nil [Location.Actor] leaves the store
+// to resolve the process's actor at each write.
+func ActingActorFromContext(ctx context.Context, loc Location) *job.Actor {
+	claim, ok := job.LookupLease(ctx)
+	if !ok {
+		return nil
+	}
+	actor := actingActor(loc, claim)
+	return &actor
+}
+
+func actingActor(loc Location, claim string) job.Actor {
 	lease, _ := ActingLease(loc, claim)
 	if os.Getenv(EnvStampedLease) == "" {
 		return job.Actor{Lease: lease}

@@ -28,8 +28,7 @@ import (
 type AttemptResolver func(context.Context, string) (job.CapturedRun, error)
 
 // gradedByHolder reports whether row is read-only and declares no check or postcondition: magus has
-// nothing to grade it by, so the result its holder files is the grade, and [Exit] records
-// pass on it unless the result names an unresolved risk.
+// nothing to grade beyond the filed result. A leased worker still needs a separate verifier.
 func gradedByHolder(row job.Job) bool {
 	return row.ReadOnly && row.Check.IsZero() && len(row.Postconditions) == 0
 }
@@ -61,9 +60,11 @@ const returnedReason = "returned: its holder filed a result, and a read-only row
 // row its holder returned with nothing to grade never reads as one nobody returned. byHolder
 // is a write under the row's lease or from the checkout its holder took it in.
 // filed says prev's live attempt filed a result.
-func endedReason(prev job.Job, filed, byHolder bool) string {
+func endedReason(prev job.Job, attempt job.Attempt, byHolder bool) string {
 	switch {
-	case filed:
+	case attempt.Status.Result != nil && prev.Rejection != nil && prev.Rejection.Submission == attempt.Submission():
+		return "ended after rejection: verification rejected the filed result and no correction was submitted"
+	case attempt.Status.Result != nil:
 		return fmt.Sprintf("ended unverified: its holder filed a result and nobody ran `%s` on it", hint.JobReap.With(prev.ID))
 	case prev.Registered == 0:
 		return fmt.Sprintf("ended with no result filed, before any holder ran `%s` on it", hint.JobExec.With(prev.ID))
@@ -81,8 +82,8 @@ func endedReason(prev job.Job, filed, byHolder bool) string {
 // the output attempt resolved in the worker's checkout, so a verifier in another
 // worktree does not need that checkout's cache to reopen the evidence.
 // Either way the row keeps every write path: its holder may be sent back.
-// A result on a row [gradedByHolder] records pass when it names no unresolved risk,
-// since no wait could grade it; one that names a risk leaves the row exited for the root to read.
+// Only an unbound caller can finish a [gradedByHolder] row without a separate verdict.
+// A result with unresolved risks always waits for review.
 //
 // An abandonment is refused while any live job is below id, since ending id ends them;
 // [Abandon] ends a tree whose every member is named. A result is refused while a job
@@ -129,7 +130,7 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 			row := rows[i].Clone()
 			apply(&row)
 			if row.State == job.StateNoReturn {
-				row.EndReason = endedReason(rows[i], job.NewAttempts(tries).Result(id) != nil, store.endsOwnRow(rows[i]))
+				row.EndReason = endedReason(rows[i], job.NewAttempts(tries).Live(id), store.endsOwnRow(rows[i]))
 			}
 			store.EndDry(row)
 			return row, nil
@@ -177,7 +178,7 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 	changed := func() ([]string, map[string]bool) {
 		return rowFiles(tree, Observed{}, *result, store.generated), namedFiles(tree, postconditions, result.ChangedPaths)
 	}
-	graded := lintOverCreated(tree, rows[i], result.ChangedPaths)
+	graded := gradedRow(tree, rows[i], Observed{}, *result)
 	if err := refuseWrongRun(graded, attempt, postconditionAttempts, workspaceDefaultCharms(tree), changed, store.testSelection()); err != nil {
 		return job.Job{}, err
 	}
@@ -191,18 +192,15 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 		stamped := *result
 		stamped.ObservedGeneration = generation
 		filed = &stamped
+		stampRuns(*row, &attempt, postconditionAttempts)
 		row.PostconditionAttempts = postconditionAttempts
-		for i := range row.PostconditionAttempts {
-			row.PostconditionAttempts[i].Attempt.ObservedGeneration = generation
-		}
 		if attempt.Found {
-			attempt.ObservedGeneration = generation
 			row.Attempt = &attempt
 		} else {
 			row.Attempt = nil
 		}
 		row.State = job.StateExited
-		if gradedByHolder(prev) && len(result.UnresolvedRisks) == 0 {
+		if gradedByHolder(prev) && len(result.Unresolved.Risks) == 0 && !store.Actor().Bound() {
 			row.State = job.StatePass
 		}
 	})
@@ -275,7 +273,7 @@ func refuseWrongRun(row job.Job, primary job.CapturedRun, gates []job.Postcondit
 			return nil
 		}
 		return fmt.Errorf("jobs: postcondition %q cites output ref %q, which records `%s`, and its check runs `%s`%s: cite a run of that check, or file it as owed with no output_ref",
-			id, attempt.Ref, recordedCommand(attempt), CheckCommand(resolveCheck(postconditions[i].Check, defaults)), leftOut(postconditions[i].Check, attempt, files, named, selection))
+			id, attempt.Ref, recordedCommand(attempt), expectedCommand(postconditions[i].Check, defaults), runGap(postconditions[i].Check, attempt, files, named, selection))
 	}
 	if primary.Found {
 		if err := check(job.PrimaryPostconditionID, primary); err != nil {
@@ -360,6 +358,11 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 		}
 	}
 
+	tree := WorkTree(store.root, jobs[i])
+	if jobs[i].State.Terminal() && missingCheckout(tree, jobs[i]) {
+		return closedStatus(jobs[i], ev.result), nil
+	}
+
 	// Observed BEFORE the update, like the attempts above and for the same reason: reading
 	// a VCS under the store lock would hold every other agent's writes behind a subprocess.
 	// A resolver that fails leaves the observation UNKNOWN rather than empty, and a gate
@@ -372,10 +375,10 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 	}
 	seen.TestSelection = store.testSelection()
 	seen.tries = attempts
-	seen.Stale = staleRuns(ctx, WorkTree(store.root, jobs[i]), seen, ev.result, store.generated, ev.runs()...)
-	seen.changedFiles = rowFiles(WorkTree(store.root, jobs[i]), seen, ev.result, store.generated)
-	seen.sources, seen.sourcesKnown = changedSources(WorkTree(store.root, jobs[i]), jobs[i], seen, ev.result, store.generated)
-	seen.namedFiles = namedFiles(WorkTree(store.root, jobs[i]), inheritPostconditions(jobs[i], jobs).EffectivePostconditions(), slices.Concat(seen.Changed, ev.result.ChangedPaths))
+	seen.Stale = staleRuns(ctx, tree, seen, ev.result, store.generated, ev.runs()...)
+	seen.changedFiles = rowFiles(tree, seen, ev.result, store.generated)
+	seen.sources, seen.sourcesKnown = changedSources(tree, jobs[i], seen, ev.result, store.generated)
+	seen.namedFiles = namedFiles(tree, inheritPostconditions(jobs[i], jobs).EffectivePostconditions(), slices.Concat(seen.Changed, ev.result.ChangedPaths))
 
 	var taken *job.Integration
 	if len(evidence) > 0 {
@@ -389,7 +392,7 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 		if !exists {
 			return fmt.Errorf("jobs: there is no job %q", id)
 		}
-		held := inheritPostconditions(*row, jobs)
+		held := gradedRow(tree, inheritPostconditions(*row, jobs), seen, ev.result)
 		status = VerifyGates(held, ev.result, ev.attempt, ev.postconditionAttempts, jobs, seen)
 		// A verdict declares nothing, so the row keeps this generation through the write.
 		generation := max(row.Generation, 1)
@@ -579,8 +582,8 @@ func unreadSince(ctx context.Context, here string, paths []string, run job.Captu
 				// A dirty run may have read this path edited, so only its file time can date it.
 			}
 		}
-		if modifiedSince(here, filepath.FromSlash(p), started) {
-			later = append(later, p)
+		if reason := stalePath(here, filepath.FromSlash(p), started); reason != "" {
+			later = append(later, fmt.Sprintf("%s (%s)", p, reason))
 		}
 	}
 	switch {
@@ -588,8 +591,8 @@ func unreadSince(ctx context.Context, here string, paths []string, run job.Captu
 		return fmt.Sprintf("the changed paths read now as the run read them,"+
 			" and %d in %s differ from %s, the clean revision run %s read: %s", len(moved), here, run.Revision, name, listPaths(moved))
 	case len(later) > 0:
-		return fmt.Sprintf("the changed paths did not change after it started,"+
-			" and %d changed in %s after %s, when run %s started: %s", len(later), here, started.UTC().Format(time.RFC3339), name, listPaths(later))
+		return fmt.Sprintf("the paths in %s did not change after it started at %s. Run %s cannot establish that for %s",
+			here, started.UTC().Format(time.RFC3339), name, listPaths(later))
 	}
 	return ""
 }
@@ -647,16 +650,17 @@ func listPaths(paths []string) string {
 	return strings.Join(shown, ", ")
 }
 
-// modifiedSince reports whether rel, a local path under root, anything beneath it, or any
-// directory above it up to and including root was modified after t. The directories count
-// because removing or renaming an entry stamps its directory alone: a deletion leaves no
-// file to date, and a file renamed into place keeps its old time. A read failure other
-// than absence reports true: an unread file proves nothing unchanged.
-func modifiedSince(root, rel string, t time.Time) bool {
+// stalePath names the evidence that prevents dating rel to the run, or returns
+// an empty string. Deletion leaves only a directory timestamp and a rename
+// preserves the file's old time. A sibling edit can stamp the same directory.
+func stalePath(root, rel string, t time.Time) string {
 	for dir := filepath.Dir(rel); ; dir = filepath.Dir(dir) {
 		info, err := os.Lstat(filepath.Join(root, dir))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) || err == nil && info.ModTime().After(t) {
-			return true
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err.Error()
+		}
+		if err == nil && info.ModTime().After(t) {
+			return fmt.Sprintf("directory %s modified", filepath.ToSlash(dir))
 		}
 		if dir == "." {
 			break
@@ -664,10 +668,10 @@ func modifiedSince(root, rel string, t time.Time) bool {
 	}
 	full := filepath.Join(root, rel)
 	if _, err := os.Lstat(full); errors.Is(err, fs.ErrNotExist) {
-		return false
+		return ""
 	}
-	later := false
-	err := filepath.WalkDir(full, func(_ string, d fs.DirEntry, err error) error {
+	var reason string
+	err := filepath.WalkDir(full, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -676,12 +680,15 @@ func modifiedSince(root, rel string, t time.Time) bool {
 			return err
 		}
 		if info.ModTime().After(t) {
-			later = true
+			reason = "modified " + strings.TrimPrefix(path, root+string(filepath.Separator))
 			return filepath.SkipAll
 		}
 		return nil
 	})
-	return later || err != nil
+	if err != nil {
+		return err.Error()
+	}
+	return reason
 }
 
 // sameContent reports whether left and right hold the same thing: the same bytes for a
@@ -878,8 +885,14 @@ func (s *Store) acrossCheckouts(rows []job.Job, id string, resolve AttemptResolv
 	}, fmt.Sprintf("%s or %s", here, strings.Join(roots, ", "))
 }
 
-// GradeGates grades a job against its gates WITHOUT recording anything, so an orchestrator
-// or a person can ask where the work stands while the holder is still working.
+func closedStatus(row job.Job, result job.Result) Status {
+	v := observedStatus(row, result, Observed{RegionsReason: "the job's checkout is unavailable"})
+	v.ObservedGeneration = max(row.Generation, 1)
+	return recordedVerdict(row, v)
+}
+
+// GradeGates returns the current verdict and the job with the checks it graded.
+// It records neither, so the holder can inspect the commands before filing.
 //
 // The same VerifyGates every verdict comes from, so the answer cannot drift from the one
 // `Wait` will reach: a probe with its own rules is a second contract, and the two disagree
@@ -893,38 +906,44 @@ func (s *Store) acrossCheckouts(rows []job.Job, id string, resolve AttemptResolv
 // filed no result at all.
 //
 // observe reads store's footprint cache and fills it, unless store is a dry run's.
-func GradeGates(ctx context.Context, store *Store, id string, observe Observer) (job.Status, error) {
+func GradeGates(ctx context.Context, store *Store, id string, observe Observer) (job.Status, job.Job, error) {
 	ctx = withFootprintCache(ctx, store.footprintCache())
 	jobs, err := store.List(ctx, job.IncludingEnded())
 	if err != nil {
-		return job.Status{}, err
+		return job.Status{}, job.Job{}, err
 	}
 	i := slices.IndexFunc(jobs, func(row job.Job) bool { return row.ID == id })
 	if i < 0 {
-		return job.Status{}, fmt.Errorf("jobs: there is no job %q", id)
+		return job.Status{}, job.Job{}, fmt.Errorf("jobs: there is no job %q", id)
 	}
 	row := inheritPostconditions(jobs[i], jobs)
 
 	tries, err := store.Attempts(ctx)
 	if err != nil {
-		return job.Status{}, err
+		return job.Status{}, job.Job{}, err
 	}
 	ev, prior := evidenceAt(jobs[i], job.NewAttempts(tries).Result(id))
+	tree := WorkTree(store.root, row)
+	if row.State.Terminal() && missingCheckout(tree, row) {
+		return closedStatus(row, ev.result), row, nil
+	}
 	var seen Observed
 	if observe != nil {
 		if seen, err = observe(ctx, row); err != nil {
-			return job.Status{}, err
+			return job.Status{}, job.Job{}, err
 		}
 	}
 	seen.TestSelection = store.testSelection()
 	seen.tries = job.NewAttempts(tries)
-	seen.Stale = staleRuns(ctx, WorkTree(store.root, row), seen, ev.result, store.generated, ev.runs()...)
-	seen.changedFiles = rowFiles(WorkTree(store.root, row), seen, ev.result, store.generated)
-	seen.sources, seen.sourcesKnown = changedSources(WorkTree(store.root, row), row, seen, ev.result, store.generated)
-	seen.namedFiles = namedFiles(WorkTree(store.root, row), row.EffectivePostconditions(), slices.Concat(seen.Changed, ev.result.ChangedPaths))
+	seen.Stale = staleRuns(ctx, tree, seen, ev.result, store.generated, ev.runs()...)
+	seen.changedFiles = rowFiles(tree, seen, ev.result, store.generated)
+	seen.sources, seen.sourcesKnown = changedSources(tree, row, seen, ev.result, store.generated)
+	seen.namedFiles = namedFiles(tree, row.EffectivePostconditions(), slices.Concat(seen.Changed, ev.result.ChangedPaths))
 	// Graded against a row whose state is cleared, so the "already verified" rule does not
 	// fire on a job that legitimately passed: this asks where the gates stand, and a job
 	// that finished stands with all of them met.
+	graded := gradedRow(tree, row, seen, ev.result)
+	row = graded
 	row.State = ""
 	status := VerifyGates(row, ev.result, ev.attempt, ev.postconditionAttempts, jobs, seen)
 	status.ObservedGeneration, status.PriorGeneration = max(row.Generation, 1), prior
@@ -936,7 +955,7 @@ func GradeGates(ctx context.Context, store *Store, id string, observe Observer) 
 	// that have nothing to do with what was asked. The violations stay in the status, so a
 	// reader still sees them; only the verdict is narrowed to the question.
 	status.Verified = !slices.ContainsFunc(status.Gates, func(g job.VerificationStatus) bool { return !g.Verified })
-	return status, nil
+	return status, graded, nil
 }
 
 // ending is one live row the sweep ends, and the reason it records.
@@ -1359,7 +1378,7 @@ func endsEachNamed(out []Ending, named []string) error {
 func (w *sweeper) worked(rows []job.Job, window time.Duration, all bool, named []string) map[string]bool {
 	kept := map[string]bool{}
 	for _, row := range rows {
-		if w.awaitsReap(row, window, named) {
+		if w.awaitsReap(row, window, named) || w.awaitsRetake(row, window, named) {
 			kept[row.ID] = true
 			for _, a := range job.Ancestors(rows, row.ID) {
 				kept[a.ID] = true
@@ -1379,6 +1398,16 @@ func (w *sweeper) worked(rows []job.Job, window time.Duration, all bool, named [
 		}
 	}
 	return kept
+}
+
+// Exit releases the root's binding before the grader can reject a submission.
+// Give the holder the idle window to retake the checkout after rejection.
+func (w *sweeper) awaitsRetake(row job.Job, window time.Duration, named []string) bool {
+	if row.State != job.StateRunning || row.Rejection == nil || !w.unheld[row.ID] ||
+		row.Overdue(w.now) || slices.Contains(named, row.ID) {
+		return false
+	}
+	return window <= 0 || w.now-max(row.Updated, row.Rejection.At) < int64(window/time.Second)
 }
 
 // awaitsReap reports an exited row idle under jobs.stale_after, or any exited row while

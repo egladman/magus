@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"log/slog"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -431,6 +432,30 @@ func BenchmarkStartupCompletionBash(b *testing.B) {
 // subcommand that actually needs the workspace open.
 func BenchmarkStartupLs(b *testing.B) {
 	benchStartup(b, []string{"ls"})
+}
+
+func TestForwardFallbackRequiresProofTheCommandDidNotRun(t *testing.T) {
+	t.Parallel()
+	for _, err := range []error{
+		fmt.Errorf("forward: %w", proc.ErrVersionMismatch),
+		fmt.Errorf("%w: server is draining", proc.ErrNotAdoptable),
+		fmt.Errorf("forward: %w", &net.OpError{Op: "dial", Err: os.ErrNotExist}),
+	} {
+		_, done := forwardExit(t.Context(), 0, err)
+		assert.False(t, done, "%v", err)
+	}
+	for _, err := range []error{
+		&net.OpError{Op: "read", Err: io.EOF},
+		fmt.Errorf("decode reply: %w", io.ErrUnexpectedEOF),
+		context.DeadlineExceeded,
+	} {
+		status, done := forwardExit(t.Context(), 0, err)
+		assert.True(t, done, "%v", err)
+		assert.Equal(t, exit.Failure, status)
+	}
+	status, done := forwardExit(t.Context(), exit.Usage, nil)
+	assert.True(t, done)
+	assert.Equal(t, exit.Usage, status)
 }
 
 // TestMachineBusyRidesTheExitCodeSeam pins that a machine-budget refusal needs no

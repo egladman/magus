@@ -42,6 +42,13 @@ crypto.verify
 diff.equal
 diff.stat
 diff.unified
+disk.apply
+disk.history
+disk.pending
+disk.plan
+disk.render
+disk.status
+disk.tick
 env.expand
 env.get
 env.getOr

@@ -1681,7 +1681,7 @@ magus\project({
 	assert.NotContains(t, err.Error(), "per-target policy")
 }
 
-// revealCeiling is how many Reveal calls the root module's production code makes. Each is
+// revealCeiling counts production Reveal calls outside libs/secrets. Each is
 // a place a credential stops protecting itself. Lower it when a call goes away; raising it
 // is a review question: could the Secret travel further before it is revealed?
 //
@@ -1689,7 +1689,7 @@ magus\project({
 // its key only as bytes. Calls inside libs/secrets are its own module's and not counted.
 const revealCeiling = 28
 
-// TestRevealCallsStayCapped counts Reveal calls in the root module's non-test files.
+// TestRevealCallsStayCapped follows callers across module boundaries.
 func (s *magusSuite) TestRevealCallsStayCapped() {
 	var sites []string
 	fset := token.NewFileSet()
@@ -1699,7 +1699,7 @@ func (s *magusSuite) TestRevealCallsStayCapped() {
 		}
 		if d.IsDir() {
 			name := d.Name()
-			if path != "." && (strings.HasPrefix(name, ".") || name == "testdata" || name == "node_modules" || isModule(path)) {
+			if path != "." && (strings.HasPrefix(name, ".") || name == "testdata" || name == "node_modules" || filepath.ToSlash(path) == "libs/secrets") {
 				return filepath.SkipDir
 			}
 			return nil
@@ -1727,12 +1727,6 @@ func (s *magusSuite) TestRevealCallsStayCapped() {
 	s.Require().LessOrEqual(len(sites), revealCeiling,
 		"production Reveal calls are over the ceiling; keep the Secret until the line that hands it out:\n%s", strings.Join(sites, "\n"))
 	s.Require().Equal(revealCeiling, len(sites), "production Reveal calls are under the ceiling: lower revealCeiling")
-}
-
-// isModule reports whether dir holds its own go.mod, which makes it another module.
-func isModule(dir string) bool {
-	_, err := os.Stat(filepath.Join(dir, "go.mod"))
-	return err == nil
 }
 
 // EvalChoicesSuite opens workspaces whose magusfiles choose a secret provider and a

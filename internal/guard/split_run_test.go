@@ -12,8 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The pure parser: verb, target and projects off a magus invocation's own args, global
-// flags before the verb skipped the way cmd/magus's peekSub does.
+// A session fact must describe the whole command it can suggest later.
 func TestSplitRunInvocationParses(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
@@ -26,13 +25,14 @@ func TestSplitRunInvocationParses(t *testing.T) {
 		{name: "affected with no projects", args: []string{"affected", "ci"}, verb: "affected", target: "ci", ok: true},
 		{name: "a global value flag before the verb", args: []string{"--root", ".", "run", "lint", ".", "docs"}, verb: "run", target: "lint", projects: []string{".", "docs"}, ok: true},
 		{name: "a global flag=value before the verb", args: []string{"--root=.", "affected", "ci"}, verb: "affected", target: "ci", ok: true},
-		{name: "a bare boolean flag before the verb", args: []string{"-v", "run", "build", "api"}, verb: "run", target: "build", projects: []string{"api"}, ok: true},
+		{name: "a flag the fact cannot preserve", args: []string{"-v", "run", "build", "api"}},
+		{name: "another checkout", args: []string{"--root", "../other", "run", "lint", "."}},
 		{name: "not run or affected", args: []string{"doctor"}},
 		{name: "the target position is itself a flag", args: []string{"run", "--dry-run"}},
-		{name: "projects stop at a following flag", args: []string{"run", "lint", ".", "--silent", "docs"}, verb: "run", target: "lint", projects: []string{"."}, ok: true},
+		{name: "forwarded arguments", args: []string{"run", "lint", ".", "--", "docs"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			verb, target, projects, ok := splitRunInvocation(tc.args)
+			verb, target, projects, ok := singleMagusRunInvocation([]hint.Invocation{{Name: "magus", Args: tc.args}})
 			require.Equal(t, tc.ok, ok)
 			if !ok {
 				return
@@ -70,6 +70,12 @@ func TestSplitRunLineGivesCombinedForm(t *testing.T) {
 	assert.Empty(t, v.Deny)
 	assert.Contains(t, v.Context, "magus run lint . docs", "the combined form the reader can run instead")
 	assert.Contains(t, v.Context, "runs both in one invocation")
+
+	budget := Evaluate(t.Context(), testDependencies(), "magus run --budget-wait 0 lint . || magus run --budget-wait 0 lint docs")
+	assert.Contains(t, budget.Context, "run --budget-wait 0 lint . docs")
+
+	scoped := Evaluate(t.Context(), testDependencies(), "magus run test . -- -run A || magus run test docs -- -run B")
+	assert.NotContains(t, scoped.Context, "runs both in one invocation")
 
 	different := Evaluate(t.Context(), testDependencies(), "magus run generate . || magus run lint .")
 	assert.Contains(t, different.Context, "compose through ctx.needs")

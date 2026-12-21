@@ -10,7 +10,7 @@ tags: [diagram, module, stdlib, magusfile]
 
 Architecture diagrams drawn from graph records: boxes and groups over Dir records, coverage by scope, edges derived from imports and declared calls.
 
-> **Naming convention:** import the module under its bare name (`import "diagram"`), reach members with a backslash, and call methods in `camelCase`: `diagram\someMethod`.
+> **Naming convention:** import the module under its full path (`import "magus/diagram"`), reach members with a backslash, and call methods in `camelCase`: `diagram\someMethod`.
 
 ## Methods
 

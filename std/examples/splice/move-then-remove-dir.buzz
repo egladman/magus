@@ -1,0 +1,22 @@
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final dir = "std/examples/splice/testdata/greeting";
+    final move = splice\move("{dir}/greeting.go", to: "std/examples/splice/testdata/hello/greeting.go");
+
+    // Alone, the directory still holds the file, so the plan refuses it by code.
+    final early = splice\plan([splice\remove(dir)]);
+    foreach (r in early.refused) {
+        if (r.code == "MGS1083") {
+            std\print("refused: {r.reason}");
+        }
+    }
+
+    // With the move in the same plan, the directory is empty once applied.
+    final plan = splice\plan([move, splice\remove(dir)]);
+    final preview = splice\diff(plan);
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+    std\print("removes directories: {plan.removesDirs.join(", ")}");
+}

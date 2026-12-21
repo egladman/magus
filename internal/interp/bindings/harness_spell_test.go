@@ -481,7 +481,7 @@ func TestAHarnessWithAnUnknownChannelIsRefused(t *testing.T) {
 	assert.Contains(t, err.Error(), `unknown channel "pager"`)
 }
 
-func TestHarnessSpellsShipModelRowsOnlyForClaudeCode(t *testing.T) {
+func TestHarnessSpellsShipModelRowsOnlyForClaudeCodeAndCodex(t *testing.T) {
 	rows := loadShippedHarness(t, "claude-code").Models
 	assert.Equal(t, []model.Row{
 		{ID: "claude-fable-5-1", Window: 1_000_000, Price: budget.Price{Input: 10, CacheWrite5m: 12.5, CacheWrite1h: 20, CacheRead: 0.25, Output: 50}},
@@ -491,7 +491,10 @@ func TestHarnessSpellsShipModelRowsOnlyForClaudeCode(t *testing.T) {
 		{ID: "claude-haiku-5-5", Tier: "routine", Alias: "haiku", Window: 1_000_000, Price: budget.Price{Input: 0.1, CacheWrite5m: 0.125, CacheWrite1h: 0.2, CacheRead: 0.01, Output: 0.5, LongContext: &budget.PriceStep{Above: 100_000, Multiplier: 5}}},
 		{ID: "claude-haiku-4-5", Window: 200_000, Price: budget.Price{Input: 1, CacheWrite5m: 1.25, CacheWrite1h: 2, CacheRead: 0.1, Output: 5}},
 	}, rows)
-	for _, id := range []string{"codex", "cursor", "opencode"} {
+	assert.Equal(t, []model.Row{
+		{ID: "gpt-5.6-luna", Tier: "routine"},
+	}, loadShippedHarness(t, "codex").Models)
+	for _, id := range []string{"cursor", "opencode"} {
 		assert.Empty(t, loadShippedHarness(t, id).Models, id)
 	}
 }

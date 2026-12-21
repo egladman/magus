@@ -306,8 +306,13 @@ type NamedType struct {
 
 func (n *NamedType) TypeName() string { return n.Name + argsSpelling(n.Args) }
 
+// MaxDepth is the deepest nesting of composite types ParseAnnot descends into,
+// and the Buzz parser's nesting cap.
+const MaxDepth = 1024
+
 // ParseAnnot parses a compact type annotation string like "int", "[str]", "fun(int)bool".
-// Returns Any when the string is empty or cannot be parsed.
+// Returns Any when the string is empty or cannot be parsed. An annotation nested
+// past MaxDepth is Unknown; the Buzz parser refuses any source that writes one.
 func ParseAnnot(s string) Type {
 	if s == "" {
 		return Any
@@ -322,6 +327,9 @@ func ParseAnnot(s string) Type {
 	}
 	ap := &annotParser{s: s}
 	t := ap.parse()
+	if ap.tooDeep {
+		return Unknown
+	}
 	if t == nil {
 		return Any
 	}
@@ -450,9 +458,27 @@ func argsCompat(got, want []Type) bool {
 }
 
 type annotParser struct {
-	s   string
-	pos int
+	s     string
+	pos   int
+	depth int
+	// tooDeep is set once nesting passes MaxDepth. The rest of s is abandoned, so
+	// every loop sees the end and the whole annotation reads as Unknown.
+	tooDeep bool
 }
+
+// enter opens one level of a composite type, or abandons the parse past MaxDepth.
+// Defer leave only once enter succeeds.
+func (p *annotParser) enter() bool {
+	if p.depth >= MaxDepth {
+		p.tooDeep = true
+		p.pos = len(p.s)
+		return false
+	}
+	p.depth++
+	return true
+}
+
+func (p *annotParser) leave() { p.depth-- }
 
 func (p *annotParser) peek() byte {
 	if p.pos >= len(p.s) {
@@ -545,6 +571,12 @@ func (p *annotParser) skipSpace() {
 }
 
 func (p *annotParser) parseUnmodified() Type {
+	if c := p.peek(); c == '[' || c == '{' || strings.HasPrefix(p.s[p.pos:], "fun") {
+		if !p.enter() {
+			return Unknown
+		}
+		defer p.leave()
+	}
 	switch p.peek() {
 	case '[':
 		p.advance()
@@ -681,6 +713,10 @@ func (p *annotParser) parseUnmodified() Type {
 			return Pat
 		case "fib":
 			if p.peek() == '<' {
+				if !p.enter() {
+					return Unknown
+				}
+				defer p.leave()
 				p.advance() // consume '<'
 				yld := p.parse()
 				if p.peek() == ',' {
@@ -717,6 +753,10 @@ func (p *annotParser) parseTypeArgs() []Type {
 	if p.peek() != '<' {
 		return nil
 	}
+	if !p.enter() {
+		return nil
+	}
+	defer p.leave()
 	p.advance()
 	var args []Type
 	for p.peek() != '>' && p.peek() != 0 {

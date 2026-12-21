@@ -115,6 +115,7 @@ magus refs <symbol> --occurrences -o json
 {{if .Full}}**Never drive the rewrite from a pattern**: not `sed -i`, not a scripted
 substitute-and-write.
 {{else}}Never drive rewrite from pattern: not `sed -i`, not scripted substitute-and-write.{{end}}
+
 {{if .Full}}- A regex cannot tell YOUR symbol from a dependency's symbol of the same name, and
   it writes before anyone reads a diff. A `\.Sum\b` rewrite aimed at one proto
   field also hits the OTel SDK's `metricdata.Sum` and a histogram's `dp.Sum`.{{else}}- Regex cannot tell YOUR symbol from dependency's same-named symbol, and writes before anyone reads diff.{{end}}
@@ -127,6 +128,7 @@ A fresh worktree starts unindexed, so `{{cmd "refs"}}` often answers `unknown, n
 {{if .Full}}Three things decide whether the result is usable. Skipping any of them is how a bulk
 rewrite corrupts a file:
 {{else}}Three things decide whether result usable; skipping any corrupts file in bulk rewrite:{{end}}
+
 {{if .Full}}- **Edit only `verified` sites.** Each occurrence carries a `status`. `verified`
   means magus read that exact range and found the symbol there. `mismatch` means it
   found something else (the index predates an edit); `unreadable` means the range
@@ -148,6 +150,7 @@ rewrite corrupts a file:
 appended a new use without disturbing existing ranges leaves every site verifying
 while adding one magus never saw.
 {{else}}Completeness rests on current index even when everything verifies: newly appended use verifies nothing, never seen.{{end}}
+
 {{if .Full}}- `{{cmd "server status"}}` reports which indexes are fresh. Re-index first when the tree has
   moved since you last did.{{else}}- `{{cmd "server status"}}` reports which indexes fresh. Re-index first when tree moved since last index.{{end}}
 {{if .Full}}- Check the verdict for projects that declare no index at all; those are not
@@ -161,6 +164,7 @@ while adding one magus never saw.
 - `build`: free text, ranked by BM25F over names, signatures, paths and docs. A match
   needs any one word; one holding fewer words than the query is a PARTIAL match
 - `internal/trail`: a term holding `/` must appear whole{{else}}Free-text terms plus field matchers. Matchers filter; free text RANKS. Matcher: `field<op>value`; operators `=` (match), `!=` (exclude), `=~` (regex):
+
 - `build`: free text ranked by BM25F over names, signatures, paths, docs; any one word matches; fewer words than the query = PARTIAL match
 - `internal/trail`: term holding `/` must appear whole{{end}}
 - `kind=spell`: only that node kind
@@ -192,6 +196,7 @@ QUERYABLE, not something to read whole. To find WHERE something is explained, qu
 the section; do not cat or grep the file:
 {{else}}Every Markdown heading in workspace is `docsection` node -> docs QUERYABLE, not read whole.
 WHERE something is explained: query section; do not cat or grep file.{{end}}
+
 {{if .Full}}- `{{cmd "query"}} "kind=docsection <terms>"` returns the heading whose section covers
   your terms. Each result's id and Source are `<path>#<anchor>`, a citable pointer
   to the exact passage. Read that one section, not the whole page.{{else}}- `{{cmd "query"}} "kind=docsection <terms>"`: heading whose section covers terms. Each result's id and Source: `<path>#<anchor>`, citable pointer to exact passage. Read that one section, not whole page.{{end}}
@@ -254,6 +259,7 @@ Ownership declared only, never blame-inferred.{{end}}
 `{{cmd "graph build"}}` folds each host's transcripts into a local store, and
 `{{cmd "explain"}}` and `{{cmd "session"}}` read it back:
 {{else}}Agents before you left record, where workspace declares session adapter:{{end}}
+
 {{if .Full}}- `{{cmd "explain"}} <node>` ends with an `agent sessions:` line when any loaded session
   touched that file: reads, writes, distinct sessions, how long ago, and any write
   the host refused. Silence means nothing touched it.{{else}}- `{{cmd "explain"}} <node>` ends with `agent sessions:` line when any loaded session touched that file. Silence: nothing touched it.{{end}}

@@ -8,7 +8,6 @@ import (
 	"github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"github.com/egladman/magus/internal/file"
 	codecjson "github.com/egladman/magus/libs/codec/json"
 )
 
@@ -19,10 +18,20 @@ const (
 	MediaTypeInToto = "application/vnd.in-toto+json"
 )
 
+// SBOM names the tool that issues the document. The image digest completes
+// the namespace after NamespacePrefix.
+type SBOM struct {
+	NamespacePrefix string
+	Tool            string
+}
+
 // WriteSBOM writes a deterministic SPDX 2.3 JSON document for the image at layout to
 // path. It names the image by its root digest, so two checkouts write the same bytes;
 // a file inventory is left to a scanner that reads the image itself.
-func WriteSBOM(ctx context.Context, layout, path string) (Document, error) {
+func WriteSBOM(ctx context.Context, layout string, sbom SBOM, path string) (Document, error) {
+	if sbom.NamespacePrefix == "" || sbom.Tool == "" {
+		return Document{}, fmt.Errorf("image.sbom: namespace prefix and tool are required")
+	}
 	l, err := OpenLayout(ctx, layout, "")
 	if err != nil {
 		return Document{}, fmt.Errorf("image.sbom: %w", err)
@@ -33,10 +42,10 @@ func WriteSBOM(ctx context.Context, layout, path string) (Document, error) {
 		"dataLicense":       "CC0-1.0",
 		"SPDXID":            "SPDXRef-DOCUMENT",
 		"name":              d.String(),
-		"documentNamespace": "https://github.com/egladman/magus/spdx/" + d.Encoded(),
+		"documentNamespace": sbom.NamespacePrefix + d.Encoded(),
 		"creationInfo": map[string]any{
 			"created":  time.Unix(0, 0).UTC().Format(time.RFC3339),
-			"creators": []string{"Tool: magus-image"},
+			"creators": []string{"Tool: " + sbom.Tool},
 		},
 		"packages": []map[string]any{{
 			"SPDXID":           "SPDXRef-Package",
@@ -60,7 +69,7 @@ func writeDocument(path, mediaType string, v any) (Document, error) {
 		return Document{}, err
 	}
 	data = append(data, '\n')
-	if err := file.WriteFileAtomic(path, data, 0o644); err != nil {
+	if err := writeFile(path, data); err != nil {
 		return Document{}, err
 	}
 	return Document{Path: path, Descriptor: ocispec.Descriptor{MediaType: mediaType, Digest: digest.FromBytes(data), Size: int64(len(data))}}, nil

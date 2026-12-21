@@ -73,7 +73,7 @@ func TestApplySandboxNarrowsToTheLeaseOnTheContext(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv(recorder.EnvBaggage, "")
 	m := openSandboxed(t, types.SandboxModeBestEffort)
-	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: m.CacheDir(), Root: m.ws.Root})
+	store := jobs.NewStore(m.jobPlace())
 	for _, id := range []string{"fleet/client", "fleet/daemon"} {
 		_, err := store.Update(t.Context(), id, func(cur *jobtypes.Job) {
 			*cur = jobtypes.Job{ID: id, Parent: "fleet/root", State: jobtypes.StateRunning, Paths: jobtypes.Paths{Write: []string{"pkg/**"}}}
@@ -92,6 +92,16 @@ func TestApplySandboxNarrowsToTheLeaseOnTheContext(t *testing.T) {
 
 	assert.Equal(t, "fleet/client", leaseOf(leased(t, t.Context(), "fleet/client")))
 	assert.Equal(t, "fleet/daemon", leaseOf(t.Context()), "with no lease on ctx the environment's claim stands")
+
+	// A stale checkout cannot clear the same rows through the SDK's workspace.
+	lock := filepath.Join(m.Root(), "internal/commands/testdata/api.lock")
+	require.NoError(t, os.MkdirAll(filepath.Dir(lock), 0o755))
+	require.NoError(t, os.WriteFile(lock, []byte("stale"), 0o600))
+	_, err := std.MagusClearJob(m.Context(jobtypes.WithoutLease(t.Context())))
+	require.ErrorIs(t, err, types.WorkspaceNeedsNewerMagus)
+	rows, err := store.List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
+	require.NoError(t, err)
+	assert.Len(t, rows, 2)
 }
 
 // Required is refused where the kernel cannot confine the children, before any run

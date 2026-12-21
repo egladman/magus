@@ -50,14 +50,12 @@ type PathsPut struct {
 	Deny  *[]string `json:"deny,omitzero"`
 }
 
-// BriefFormat is the shape a spawn or continuation brief takes. markdown is prose and
-// runs only the brief rules the guard always runs; buzz is one Brief literal the guard
-// type-checks first.
+// BriefFormat records how the caller describes a worker brief.
 type BriefFormat string
 
 const (
-	// BriefFormatMarkdown is a prose brief, the default.
+	// BriefFormatMarkdown marks a Markdown brief.
 	BriefFormatMarkdown BriefFormat = "markdown"
-	// BriefFormatBuzz is a brief written as one Brief literal.
+	// BriefFormatBuzz marks a Buzz brief.
 	BriefFormatBuzz BriefFormat = "buzz"
 )

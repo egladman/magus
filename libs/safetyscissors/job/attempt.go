@@ -124,7 +124,7 @@ func cloneResult(r Result) Result {
 	r.Schema = r.Schema.clone()
 	r.ChangedPaths = slices.Clone(r.ChangedPaths)
 	r.Descendants = slices.Clone(r.Descendants)
-	r.UnresolvedRisks = slices.Clone(r.UnresolvedRisks)
+	r.Unresolved.Risks = slices.Clone(r.Unresolved.Risks)
 	r.FollowUps = slices.Clone(r.FollowUps)
 	r.VerificationEvidence = slices.Clone(r.VerificationEvidence)
 	return r
@@ -258,25 +258,16 @@ func (s *Store) RecordAttempt(ctx context.Context, a Attempt) error {
 	if err != nil {
 		return err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.locked(ctx, func() error {
-		ledger, err := s.readFile(ctx, false)
-		if err != nil {
-			return err
-		}
-		if !slices.ContainsFunc(ledger.rows.Jobs, func(row Job) bool { return row.ID == a.Job }) {
+	return s.writeLog(ctx, func(rows Rows) error {
+		if !slices.ContainsFunc(rows.Jobs, func(row Job) bool { return row.ID == a.Job }) {
 			return s.wrap(fmt.Errorf("%w: %q", ErrUnknownJob, a.Job))
 		}
 		var refused error
-		err = log.Update(ctx, func(recs []attemptRecord) []attemptRecord {
+		err := log.Update(ctx, func(recs []attemptRecord) []attemptRecord {
 			next := 1
 			for _, r := range recs {
 				if r.Spec.Job != a.Job {
 					continue
-				}
-				if refused = s.refuseAttemptVersion(r); refused != nil {
-					return nil
 				}
 				next = max(next, r.Spec.N+1)
 			}

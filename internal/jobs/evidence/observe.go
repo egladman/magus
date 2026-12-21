@@ -2,13 +2,13 @@ package evidence
 
 import (
 	"context"
-	"strings"
 
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/workspace"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/project"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
@@ -37,12 +37,12 @@ func runsAtCurrentKey(graphIn func(tree string) *Graph, env Env) jobs.CurrentRun
 		if err != nil {
 			return false
 		}
-		target, charms, _ := strings.Cut(desc.Target, ":")
-		var names []string
-		if charms != "" {
-			names = strings.Split(charms, ",")
+		target, err := types.ParseTarget(desc.Target)
+		if err != nil {
+			return false
 		}
-		key, _, err := m.ComputeTargetKey(ctx, desc.Project, target, names)
+		ctx = project.WithExtraArgs(ctx, desc.ExtraArgs)
+		key, _, err := m.ComputeTargetKey(ctx, desc.Project, target.Name, target.Charms)
 		return err == nil && (key == desc.Key || (desc.SettledKey != "" && key == desc.SettledKey))
 	}
 }
@@ -55,6 +55,9 @@ func runsAtCurrentKey(graphIn func(tree string) *Graph, env Env) jobs.CurrentRun
 func Observer(root string, graphIn func(tree string) *Graph, env Env) jobs.Observer {
 	return func(ctx context.Context, row jobtypes.Job) (jobs.Observed, error) {
 		tree := jobs.WorkTree(root, row)
+		if tree == "" && root != "" {
+			return jobs.CheckpointObserver(root, nil)(ctx, row)
+		}
 		graph := graphIn(tree)
 		seen, err := jobs.CheckpointObserver(root, GraphSymbolReader(graph.LoadScoped(row.Paths.Write)))(ctx, row)
 		if err != nil {

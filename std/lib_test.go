@@ -26,15 +26,6 @@ func TestDiagramRegistersAtItsImportPath(t *testing.T) {
 		"only the authoring API, draw, drawLayout and the stamp's node line, drillLinks, claims and atlas are exported: Diagram.layout() hands a caller the exported Layout, and drawLayout paints it in each theme without a second layout; the layout functions and the renderer stay private")
 }
 
-func TestDiskModulesRegisterAtTheirMagusPaths(t *testing.T) {
-	watch, ok := GetSource("diskwatch")
-	require.True(t, ok, "diskwatch is in std/lib.go's sourceBuiltin")
-	assert.Equal(t, "magus/diskwatch", watch.ImportPath())
-	reclaim, ok := GetSource("reclaimdisk")
-	require.True(t, ok, "reclaimdisk is in std/lib.go's sourceBuiltin")
-	assert.Equal(t, "magus/reclaimdisk", reclaim.ImportPath())
-}
-
 // TestStdLibRefusesMagus holds the std layer. No std/lib source imports a
 // magus module or is registered at a magus/ path. The principles page
 // buzz-modules-live-in-their-layer.md names this test.

@@ -415,14 +415,13 @@ func TestPushThenPullRoundTripsAnAttachedIndex(t *testing.T) {
 	reg := newRegistry(t)
 	root := t.TempDir()
 	idx := assembleIndex(t, root)
-	sbom, err := WriteSBOM(t.Context(), idx, filepath.Join(root, "sbom.spdx.json"))
+	sbom, err := WriteSBOM(t.Context(), idx, testSBOM, filepath.Join(root, "sbom.spdx.json"))
 	require.NoError(t, err)
 	attached, err := AttachReferrers(t.Context(), idx, []Document{sbom}, filepath.Join(root, "attached"))
 	require.NoError(t, err)
 
-	t.Setenv("MAGUS_OFFLINE", "0")
 	pushed, err := Push(t.Context(), reg.client(), attached.Path, reg.repository(), "v1")
-	require.NoError(t, err, "MAGUS_OFFLINE=0 means online, as libs/oci reads it")
+	require.NoError(t, err)
 	assert.Equal(t, pinned(reg.repository(), attached.Descriptor.Digest), pushed)
 
 	for _, p := range []Platform{amd64, linuxARM64} {
@@ -462,8 +461,9 @@ func TestPushSkipsBlobsTheRegistryHolds(t *testing.T) {
 func TestPushRefusesAnOfflineClient(t *testing.T) {
 	reg := newRegistry(t)
 	l := assembleOne(t, t.TempDir(), amd64)
-	t.Setenv("MAGUS_OFFLINE", "1")
-	_, err := Push(context.Background(), reg.client(), l, reg.repository())
+	client := reg.client()
+	client.CheckRequest = func() error { return oci.ErrOffline }
+	_, err := Push(context.Background(), client, l, reg.repository())
 	require.True(t, errors.Is(err, oci.ErrOffline), "%v", err)
 }
 
@@ -487,7 +487,7 @@ func (s *RegistrySuite) SetupTest() {
 func (s *RegistrySuite) TestAssembleIndexKeepsAPlatformsReferrersAndPushSendsThem() {
 	t := s.T()
 	amd := assembleOne(t, s.root, amd64)
-	sbom, err := WriteSBOM(t.Context(), amd, filepath.Join(s.root, "sbom.spdx.json"))
+	sbom, err := WriteSBOM(t.Context(), amd, testSBOM, filepath.Join(s.root, "sbom.spdx.json"))
 	s.Require().NoError(err)
 	attested, err := AttachReferrers(t.Context(), amd, []Document{sbom}, filepath.Join(s.root, "attested"))
 	s.Require().NoError(err)
@@ -510,7 +510,7 @@ func (s *RegistrySuite) TestAssembleIndexKeepsAPlatformsReferrersAndPushSendsThe
 func (s *RegistrySuite) TestOpenLayoutListsAnIndexsPlatformReferrers() {
 	t := s.T()
 	amd := assembleOne(t, s.root, amd64)
-	sbom, err := WriteSBOM(t.Context(), amd, filepath.Join(s.root, "sbom.spdx.json"))
+	sbom, err := WriteSBOM(t.Context(), amd, testSBOM, filepath.Join(s.root, "sbom.spdx.json"))
 	s.Require().NoError(err)
 	attested, err := AttachReferrers(t.Context(), amd, []Document{sbom}, filepath.Join(s.root, "attested"))
 	s.Require().NoError(err)

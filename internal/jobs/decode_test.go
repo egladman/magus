@@ -66,8 +66,8 @@ func TestDecodeRejectsFieldsNobodyAskedFor(t *testing.T) {
 	t.Parallel()
 
 	_, err := DecodeResult(strings.NewReader(
-		`{"api_version":"safetyscissors.job-result/v1alpha1","changed_paths":["a.go"],"validation":{"command":"c","output_ref":"r"},` +
-			`"unresolved_risks":[],"confidence":"high"}`))
+		`{"api_version":"safetyscissors.job-result/v1alpha2","changed_paths":["a.go"],"validation":{"command":"c","output_ref":"r"},` +
+			`"unresolved":{"risks":[]},"confidence":"high"}`))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "confidence")
 }
@@ -78,8 +78,9 @@ func TestDecodeNamesTheVersionsItAccepts(t *testing.T) {
 	t.Parallel()
 
 	cases := map[string]string{
-		"a version from the future": `{"api_version":"safetyscissors.job-result/v1alpha3","changed_paths":[],"validation":{"command":"c","output_ref":"r"},"unresolved_risks":[],"next_field":1}`,
-		"no version at all":         `{"changed_paths":[],"validation":{"command":"c","output_ref":"r"},"unresolved_risks":[]}`,
+		"flat risks from v1alpha1":  `{"api_version":"safetyscissors.job-result/v1alpha1","unresolved_risks":["not checked"]}`,
+		"a version from the future": `{"api_version":"safetyscissors.job-result/v1alpha3","changed_paths":[],"validation":{"command":"c","output_ref":"r"},"unresolved":{"risks":[]},"next_field":1}`,
+		"no version at all":         `{"changed_paths":[],"validation":{"command":"c","output_ref":"r"},"unresolved":{"risks":[]}}`,
 	}
 	for name, raw := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -87,7 +88,7 @@ func TestDecodeNamesTheVersionsItAccepts(t *testing.T) {
 
 			_, err := DecodeResult(strings.NewReader(raw))
 			require.Error(t, err)
-			assert.Contains(t, err.Error(), "safetyscissors.job-result/v1alpha1")
+			assert.Contains(t, err.Error(), "safetyscissors.job-result/v1alpha2")
 			assert.NotContains(t, err.Error(), "next_field", "the version is the reason, not the field")
 		})
 	}
@@ -98,7 +99,7 @@ func TestDecodeReadsItsOwnVersion(t *testing.T) {
 	t.Parallel()
 
 	rep, err := DecodeResult(strings.NewReader(
-		`{"api_version":"safetyscissors.job-result/v1alpha1","changed_paths":[],"validation":{"command":"c","output_ref":"r"},"unresolved_risks":[]}`))
+		`{"api_version":"safetyscissors.job-result/v1alpha2","changed_paths":[],"validation":{"command":"c","output_ref":"r"},"unresolved":{"risks":[]}}`))
 	require.NoError(t, err)
 	assert.Equal(t, object.Version(job.ResultAPIVersion), rep.Version)
 
@@ -125,13 +126,13 @@ func TestDecodeReportReadsAWellFormedOne(t *testing.T) {
 	t.Parallel()
 
 	rep, err := DecodeResult(strings.NewReader(
-		`{"api_version":"safetyscissors.job-result/v1alpha1","job":"adj/store","changed_paths":["internal/ledger/store.go"],` +
+		`{"api_version":"safetyscissors.job-result/v1alpha2","job":"adj/store","changed_paths":["internal/ledger/store.go"],` +
 			`"validation":{"command":"magus run test internal/ledger","output_ref":"out1a2b"},` +
-			`"unresolved_risks":["the archive is never read back"]}`))
+			`"unresolved":{"risks":["the archive is never read back"]}}`))
 	require.NoError(t, err)
 	assert.Equal(t, "adj/store", rep.Job)
 	assert.Equal(t, "out1a2b", rep.Validation.OutputRef)
-	assert.Len(t, rep.UnresolvedRisks, 1)
+	assert.Equal(t, []string{"the archive is never read back"}, rep.Unresolved.Risks)
 }
 
 // A row a client sends carries what it DECLARES. The store's own fields are not on the

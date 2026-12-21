@@ -203,6 +203,11 @@ const (
 	LeaseSourceEnv LeaseSource = "env"
 )
 
+// Unresolved records caveats about the work. FollowUps names work still to do.
+type Unresolved struct {
+	Risks []string `json:"risks" yaml:"risks"`
+}
+
 // Result is the result a holder files for a job.
 type Result struct {
 	Schema               `yaml:",inline"`
@@ -212,9 +217,7 @@ type Result struct {
 	Validation           ResultValidation       `json:"validation,omitzero" yaml:"validation,omitempty"`
 	VerificationEvidence []VerificationEvidence `json:"verification_evidence,omitempty" yaml:"verification_evidence,omitempty"`
 	Descendants          []string               `json:"descendants,omitempty" yaml:"descendants,omitempty"`
-	// UnresolvedRisks are caveats on the work this result files: what the holder could not
-	// verify or knows may be wrong. They ask nobody to do anything.
-	UnresolvedRisks []string `json:"unresolved_risks" yaml:"unresolved_risks"`
+	Unresolved           Unresolved             `json:"unresolved" yaml:"unresolved"`
 	// FollowUps is work someone must still do: what a failed run left unfixed, or what the
 	// holder deliberately leaves. Each item stands until the job's Deferred answers it.
 	FollowUps []string `json:"follow_ups,omitempty" yaml:"follow_ups,omitempty"`
@@ -248,12 +251,12 @@ type ResultValidation struct {
 
 // Status reports the result of verifying a job.
 type Status struct {
-	Job             string               `json:"job" yaml:"job"`
-	Verified        bool                 `json:"verified" yaml:"verified"`
-	Violations      []string             `json:"violations,omitempty" yaml:"violations,omitempty"`
-	UnresolvedRisks []string             `json:"unresolved_risks,omitempty" yaml:"unresolved_risks,omitempty"`
-	Command         string               `json:"command,omitempty" yaml:"command,omitempty"`
-	Gates           []VerificationStatus `json:"gates,omitempty" yaml:"gates,omitempty"`
+	Job        string               `json:"job" yaml:"job"`
+	Verified   bool                 `json:"verified" yaml:"verified"`
+	Violations []string             `json:"violations,omitempty" yaml:"violations,omitempty"`
+	Unresolved Unresolved           `json:"unresolved,omitzero" yaml:"unresolved,omitempty"`
+	Command    string               `json:"command,omitempty" yaml:"command,omitempty"`
+	Gates      []VerificationStatus `json:"gates,omitempty" yaml:"gates,omitempty"`
 	// Notes are what the grade passed over, such as a changed path the caller maintains
 	// itself outside the write paths. They never decide Verified.
 	Notes []string `json:"notes,omitempty" yaml:"notes,omitempty"`
@@ -293,7 +296,7 @@ type Status struct {
 }
 
 // Clean reports whether the holder's result left no risk unresolved.
-func (s Status) Clean() bool { return len(s.UnresolvedRisks) == 0 }
+func (s Status) Clean() bool { return len(s.Unresolved.Risks) == 0 }
 
 // VerificationStatus reports verification of one postcondition.
 type VerificationStatus struct {
@@ -334,6 +337,12 @@ type CapturedRun struct {
 	// ExtraArgs are the args the run forwarded after `--`. Nil when it forwarded none or the
 	// record predates the field, so only a non-nil value is compared with a check's args.
 	ExtraArgs []string `json:"extra_args,omitempty" yaml:"extra_args,omitempty"`
+	// Check is the check of the postcondition the run was filed for, and Checkpoint the
+	// row's checkpoint then. A later spec change keeps the run while both still hold. The
+	// zero Check is a record filed before the field, which any spec change sets aside.
+	// Buzz reads the declared check. This comparison key is opaque.
+	Check      Check  `json:"check,omitzero" yaml:"check,omitempty" buzz:"-"`
+	Checkpoint string `json:"checkpoint,omitempty" yaml:"checkpoint,omitempty"`
 	// ObservedGeneration is the job's Generation when the store recorded the run against it.
 	ObservedGeneration int `json:"observed_generation,omitzero" yaml:"observed_generation,omitempty"`
 }
@@ -356,6 +365,10 @@ type Paths struct {
 	// Soft are the Write entries that overlap nothing until the diff
 	// touches them. The store then drops them from Soft.
 	Soft []string `json:"soft,omitempty" yaml:"soft,omitempty" schema:"writepath"`
+	// Remove are the files and directories, project roots and magusfiles included, the
+	// job deletes whole. Each is held against every other writer, as a write path is.
+	// Its holder may remove or move out what is under it, never edit it there.
+	Remove []string `json:"remove,omitempty" yaml:"remove,omitempty" schema:"writepath"`
 }
 
 // Job is one lease in an orchestrating agent's ledger: what the agent declared about a
@@ -395,8 +408,7 @@ type Job struct {
 	// ModelTier is the tier the store assigned for the requested model, and why. Nil means
 	// the workspace declared no model tiers.
 	ModelTier *tier.Assignment `json:"model_tier,omitzero" yaml:"model_tier,omitempty"`
-	// BriefFormat is the format a brief to this job's worker takes, ahead of
-	// the workspace's own default. Empty defers to it.
+	// BriefFormat records the caller's choice of brief format, if supplied.
 	BriefFormat BriefFormat `json:"brief_format,omitempty" yaml:"brief_format,omitempty"`
 	// Delivery is how the person chose to deliver this job's work, one of
 	// Deliveries; empty means nobody chose. Workspace policy judges it.
@@ -754,11 +766,9 @@ func quoteJoin[T ~string](items []T, sep string) string {
 	return strings.Join(out, sep)
 }
 
-// Run is one completed run of a job: what it cost, whether it worked, and what it
-// reclaimed.
+// Run identifies a server job execution. Its outcome and cost are known once Ended is set.
 type Run struct {
-	// Invocation is the run's invocation id. It is recorded at submit because the
-	// completion callback carries no invocation.
+	// Invocation identifies the execution that owns this result.
 	Invocation string `json:"invocation,omitempty" yaml:"invocation,omitempty"`
 	// Ended is unix milliseconds and DurationMs the measured duration.
 	Ended      int64 `json:"ended"       yaml:"ended,omitempty"`
@@ -864,13 +874,24 @@ func validIntegratedBranch(b string) bool {
 		!strings.ContainsFunc(b, func(r rune) bool { return r <= ' ' || r == 0x7f || strings.ContainsRune(`~^:?*[\`, r) })
 }
 
-// HardPaths is WritePaths without the soft entries: the paths the job owns against
-// other jobs.
+// HardPaths is WritePaths without the soft entries, then the Remove entries: the paths
+// the job owns against other jobs.
 func (j Job) HardPaths() []string {
-	if len(j.Paths.Soft) == 0 {
+	if len(j.Paths.Soft) == 0 && len(j.Paths.Remove) == 0 {
 		return j.Paths.Write
 	}
-	return slices.DeleteFunc(slices.Clone(j.Paths.Write), func(p string) bool { return slices.Contains(j.Paths.Soft, p) })
+	hard := slices.DeleteFunc(slices.Clone(j.Paths.Write), func(p string) bool { return slices.Contains(j.Paths.Soft, p) })
+	return append(hard, j.Paths.Remove...)
+}
+
+// HeldForRemoval is the Remove entry covering the workspace-relative path rel, if one
+// does. An edit there is refused: its holder may only remove or move out what it holds.
+func (j Job) HeldForRemoval(rel string) (string, bool) {
+	i := slices.IndexFunc(j.Paths.Remove, func(entry string) bool { return Covers(entry, rel) })
+	if i < 0 {
+		return "", false
+	}
+	return j.Paths.Remove[i], true
 }
 
 // features are the Requires entries this build implements, sorted. A job requiring
@@ -923,6 +944,7 @@ func (j Job) Clone() Job {
 	c.Paths.Deny = slices.Clone(j.Paths.Deny)
 	c.Paths.Soft = slices.Clone(j.Paths.Soft)
 	c.Paths.Read = slices.Clone(j.Paths.Read)
+	c.Paths.Remove = slices.Clone(j.Paths.Remove)
 	c.DependsOn = slices.Clone(j.DependsOn)
 	c.Integrates = slices.Clone(j.Integrates)
 	c.Breaks = slices.Clone(j.Breaks)

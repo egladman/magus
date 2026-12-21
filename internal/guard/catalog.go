@@ -253,7 +253,8 @@ var ruleDocBacktickSubstitution = types.RuleDoc{
 	Why: "Inside double quotes a backtick starts a command substitution, so a pattern or a message carrying a literal backtick runs code: the backtick pairs with the next one anywhere on the line, and everything between them becomes one command. " +
 		"A `grep` whose pattern and a later stage's pattern each hold a triple backtick pair them into ONE substitution that swallows the file operand and the rest of the pipeline. What is left is a `grep` with no file, reading a stdin that never closes. " +
 		"A literal backtick belongs in single quotes, where it is text. A substitution is written `$(...)`, which nests and cannot pair with a stray backtick. " +
-		"Backticks inside single quotes and inside a quoted heredoc (`<<'EOF'`) are text and never fire; neither does a line that does not parse.",
+		"A line that does not parse fires too when it parses once its backticks are removed, because the backtick is the cause. " +
+		"Backticks inside single quotes and inside a quoted heredoc (`<<'EOF'`) are text and never fire.",
 }
 
 var ruleDocBusyWait = types.RuleDoc{
@@ -336,7 +337,7 @@ var ruleDocGrepReader = types.RuleDoc{
 
 var ruleDocJobRecordRead = types.RuleDoc{
 	Name:    string(denyRuleJobRecordRead),
-	Catches: "a text tool or the host's read tool over a job record that was never forked",
+	Catches: "a text tool or the host's read tool over a job record",
 	Why: "cat, jq, head, tail, grep, sed, awk, less and the like print a record as escaped JSON, the instructions on one line and every write path in full. " +
 		"The refusal names `magus describe job --stdin < <path>`, which prints the record the way a live job reads and lists what a fork would refuse it for, without forking it. " +
 		"A record is known by its content: a .json or .jsonl file whose first value carries an id and an api_version in the safetyscissors.job group. Only the first 64 KiB are read. " +
@@ -405,7 +406,7 @@ var ruleDocArchitectureBeforeSkill = types.RuleDoc{
 	Why: "A structure question is answered from the workspace's own edges: what imports what, where a cycle closes, which layer a package sits in, how far a change reaches. An agent reading files one at a time answers it from the files it happened to open, and proposes a boundary nobody needed. The magus-architecture-review skill is how the graph gets asked. " +
 		"Two acts arm it. A message the person submits with structure vocabulary (architecture, boundaries, layering, coupling, imports, a new package, where something belongs, blast radius) marks the session, and the agent's next write waits on the load. A write that creates a new directory waits on it too, since that write draws a boundary whatever was asked. " +
 		"A shell line that searches, reads or lists the workspace's source is advised once and never refused: reading a design page or a plan is how the answer gets learned. " +
-		"A load counts for the agent that made it: a subagent in that session loads the skill itself, and a parent's load does not brief its child. Load Skill(magus-architecture-review), or its -full twin, once and the agent's later calls pass. " +
+		"A load counts for the agent that made it: a subagent in that session loads the skill itself, and a parent's load does not brief its child. Load Skill(magus-architecture-review) once and the agent's later calls pass. " +
 		"It stands down on a host whose wiring does not report skill loads, where nothing could ever clear it; the new-directory advisory still speaks there. " +
 		"Every agent is asked alike, a shipped read-only type included: its render denies the host's write tools and keeps the Skill tool.",
 }
@@ -1375,7 +1376,7 @@ var ruleDocOrchestratorGroundwork = types.RuleDoc{
 		"magus judges the role from the live lease, never from the session's history, the context's size or the guard level. A session orchestrates while a row it handed out is declared, running or exited: a row a spawn's title bound, or one `magus job fork` (or magus\\workspace().putJob) wrote and the job store then showed live. A row the session takes itself with `magus job exec` is no longer handed out, so its `magus job exit` returns the session to orchestrating only what others hold, and once every row has passed or failed the session is judged as any other. That is proven on a main thread its host reported, and inferred on one it did not. " +
 		"Proven, its groundwork is refused; inferred, it is advised once per kind of work. A session with no live row, a leased worker, a subagent and a person are never judged, and the off level leaves the rule on. When no spawn could pass (spawn-names-model at deny, and a harness the model-tier declaration maps no model for), the refusal names `magus job exec <row>` instead of a spawn. " +
 		"Groundwork is a recursive search, a read of a file or of `magus vcs ls-files` inside a checkout of the repository (Markdown included, except AGENTS.md, MAGUS.md, SKILL.md and a host's own instruction file such as ./CLAUDE.md), a full diff, a target run with or without `-s`, a `magus buzz` script that reaches beyond the job store (magus\\job(id) and the job methods of magus\\workspace()), a fetch, a write inside a checkout, and integration, one class: merge, rebase, pull, am, reset, stash, restore, checkout, `switch -c`, cherry-pick, `git add`, a commit, the build of ./magus and the generate targets. Integration belongs to the checkout's integrator, the subagent spawned `<parent>/integrate <job>` for a row taken in that checkout; the one exception is `./magus run go-build .` or the bootstrap alone on its line while ./magus is older than its sources or absent, which the root runs itself. " +
-		"Orchestration work passes: the job verbs, graph reads (`magus query`, `explain`, `refs`, `path`, `describe`, `affected --plan`), branch work (a plain `git switch`, `branch` and `worktree`), the final gate, the check of a live row the session forked, `git push`, `gh pr`, `magus query output <ref>` alone on its line, with only --identity, --problems or a global flag other than --tee, since checking a worker's acceptance evidence by its ref is the orchestrator's own job, and refusing it leaves the root relaying refs to workers instead of reading the evidence it must check, short status, a read of files a filed job result names in its changed_paths, unresolved_risks or follow_ups, which is the evidence the result cites, and reads, searches and writes of paths outside every checkout, such as a plan or a memory, with a `~/` path placed under the home directory. " +
+		"Orchestration work passes: the job verbs, graph reads (`magus query`, `explain`, `refs`, `path`, `describe`, `affected --plan`), branch work (a plain `git switch`, `branch` and `worktree`), the final gate, the check of a live row the session forked, `git push`, `gh pr`, `magus query output <ref>` alone on its line, with only --identity, --problems or a global flag other than --tee, since checking a worker's acceptance evidence by its ref is the orchestrator's own job, and refusing it leaves the root relaying refs to workers instead of reading the evidence it must check, short status, a read of files a filed job result names in its changed_paths, unresolved.risks or follow_ups, which is the evidence the result cites, and reads, searches and writes of paths outside every checkout, such as a plan or a memory, with a `~/` path placed under the home directory. " +
 		"A write while its checkout is midway through a merge, a cherry-pick or a rebase is advised and never refused, since resolving a conflict is integration. Set to advise, proof is advised too.",
 }
 
@@ -1451,7 +1452,7 @@ var ruleDocCompatMarker = types.RuleDoc{
 	Name:    string(denyRuleCompatMarker),
 	Catches: "a leased worker adding a marker that keeps code for older data or callers",
 	Why: "Whether code stays for an old caller is a judgment about who still consumes the old behavior, which a worker cannot see from its write paths and the root can. " +
-		"When a write a worker's lease allowed leaves more of a marker than it found (`compat(until:` and `Deprecated:` unless a markers parameter names others), the worker is told the root decides and to name it in unresolved_risks, and one attention row per lease states the job, the file, the marker and the model it ran on. " +
+		"When a write a worker's lease allowed leaves more of a marker than it found (`compat(until:` and `Deprecated:` unless a markers parameter names others), the worker is told the root decides and to name it in unresolved.risks, and one attention row per lease states the job, the file, the marker and the model it ran on. " +
 		"It never refuses and never asks the host: the write is not wrong, the decision is not the worker's. A session acting under no lease, a person or the root, is never told.",
 }
 

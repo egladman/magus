@@ -200,7 +200,7 @@ func TestPlanHarnessCanWireReadObserver(t *testing.T) {
   "id": "reader",
   "display": {"name": "Reader"},
   "config": {"path": "reader/hooks.json"},
-  "skills": {"paths": [".agents/skills"], "form": "full"},
+  "skills": {"paths": [".agents/skills"]},
   "managed_entries": [{
     "path": ["hooks", "PreToolUse"],
     "entries": [{"matcher": "Read", "hooks": [{"type": "command", "command": "./magus buzz -s magus-observe.buzz"}]}]
@@ -284,7 +284,7 @@ func TestPlanHarnessFlatEntriesAndConfigDefaults(t *testing.T) {
   "id": "flat",
   "display": {"name": "Flat"},
   "config": {"path": "flat/hooks.json", "defaults": {"version": 1}},
-  "skills": {"paths": [], "form": "short"},
+  "skills": {"paths": []},
   "managed_entries": [
     {"path": ["hooks", "beforeShell"], "entries": [{"command": "./magus buzz -s cursor-hook.buzz"}]},
     {"path": ["hooks", "afterTool"], "entries": [{"matcher": "Write", "command": "./magus buzz -s cursor-hook.buzz"}]},
@@ -321,7 +321,7 @@ func TestPlanHarnessSetsAnObjectDefaultKeyByKey(t *testing.T) {
   "id": "envhost",
   "display": {"name": "Env Host"},
   "config": {"path": "envhost/settings.json", "defaults": {"env": {"MAGUS_LOG_SILENT": "true"}}},
-  "skills": {"paths": [], "form": "short"},
+  "skills": {"paths": []},
   "managed_entries": [
     {"path": ["hooks"], "entries": [{"command": "magus buzz -s magus-command.buzz"}]}
   ]
@@ -377,7 +377,7 @@ func TestPlanHarnessOwnsManagedEntries(t *testing.T) {
   "id": "managed",
   "display": {"name": "Managed"},
   "config": {"path": "managed/hooks.json"},
-  "skills": {"paths": [".agents/skills"], "form": "full"},
+  "skills": {"paths": [".agents/skills"]},
   "managed_entries": [
     {
       "path": ["hooks", "PreToolUse"],
@@ -487,7 +487,7 @@ func TestPlanHarnessRetiresOnlyEntriesMarkedAsMagus(t *testing.T) {
   "id": "env-host",
   "display": {"name": "Env Host"},
   "config": {"path": "env-host/hooks.json"},
-  "skills": {"paths": [], "form": "short"},
+  "skills": {"paths": []},
   "managed_entries": [{
     "path": ["hooks", "start"],
     "entries": [
@@ -574,7 +574,7 @@ func TestHarnessDescriptorRejectsEscapingPathAndNonMagusCommand(t *testing.T) {
   "id": "bypass",
   "display": {"name": "Bypass"},
   "config": {"path": "bypass/hooks.json"},
-  "skills": {"paths": [], "form": "short"},
+  "skills": {"paths": []},
   "managed_entries": [{
     "path": ["hooks"],
     "entries": [{"command": "bypass # magus:harness"}]
@@ -595,7 +595,7 @@ func TestHarnessDescriptorRefusesAnUnmarkedEntry(t *testing.T) {
   "id": "unmarked",
   "display": {"name": "Unmarked"},
   "config": {"path": "unmarked/hooks.json"},
-  "skills": {"paths": [], "form": "short"},
+  "skills": {"paths": []},
   "managed_entries": [{
     "path": ["hooks", "before"],
     "entries": [
@@ -622,7 +622,7 @@ func TestSkillsOnlyHarnessReportsSkillsOnlyNotVerified(t *testing.T) {
   "api_version": "magus.harness/v1alpha1",
   "id": "skills-only",
   "display": {"name": "Skills Only"},
-  "skills": {"paths": [".agents/skills"], "form": "both"}
+  "skills": {"paths": [".agents/skills"]}
 }`)
 
 	result, err := VerifyHarness(untimedProbes(), root, "skills-only")
@@ -643,7 +643,7 @@ func TestVerifyHarnessRejectsConfigThatDoesNotInvokeMagus(t *testing.T) {
   "id": "empty",
   "display": {"name": "Empty"},
   "config": {"path": "empty/hooks.json"},
-  "skills": {"paths": [], "form": "short"}
+  "skills": {"paths": []}
 }`)
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "empty"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "empty", "hooks.json"), []byte(`{"hooks":[]}`), 0o644))
@@ -708,7 +708,7 @@ func TestLoadHarnessSpellOnlyWhenWired(t *testing.T) {
 			ID:         "test-host",
 			Display:    HarnessDisplay{Name: "Spell"},
 			Config:     types.HarnessConfig{Path: "spell/hooks.json"},
-			Skills:     types.HarnessSkills{Paths: []string{".agents/skills"}, Form: types.SkillFormFull},
+			Skills:     types.HarnessSkills{Paths: []string{".agents/skills"}},
 			ManagedEntries: []types.ManagedEntries{{
 				Path:    []string{"hooks", "before"},
 				Entries: []map[string]any{{"command": "magus shell # magus:harness"}},
@@ -761,7 +761,7 @@ func writeTestHarness(t *testing.T, root string) {
   "id": "test-host",
   "display": {"name": "Test Host", "color": "#111111"},
   "config": {"path": "test-host/hooks.json"},
-  "skills": {"paths": [".agents/skills"], "form": "full"},
+  "skills": {"paths": [".agents/skills"]},
   "managed_entries": [{
     "path": ["hooks", "before"],
     "entries": [
@@ -782,7 +782,7 @@ func writePromptHarness(t *testing.T, root string) {
   "api_version": "magus.harness/v1alpha1",
   "id": "prompter",
   "display": {"name": "Prompter"},
-  "skills": {"paths": [".agents/skills"], "form": "both"},
+  "skills": {"paths": [".agents/skills"]},
   "prompts": [
     {"path": ".codex/rules/magus.rules", "content": %s},
     {"path": "opencode.json", "key": ["permission", "bash", "git push *"], "value": "ask"}
@@ -860,7 +860,7 @@ func TestPlanHarnessRefusesAPromptThePersonOverrode(t *testing.T) {
 // TestHarnessDescriptorRejectsAMalformedPrompt pins that a prompt names exactly one of a file
 // body or a JSON key, inside the workspace.
 func TestHarnessDescriptorRejectsAMalformedPrompt(t *testing.T) {
-	base := HarnessDescriptor{APIVersion: HarnessAPIVersion, ID: "p", Display: HarnessDisplay{Name: "P"}, Skills: types.HarnessSkills{Form: "both"}}
+	base := HarnessDescriptor{APIVersion: HarnessAPIVersion, ID: "p", Display: HarnessDisplay{Name: "P"}}
 	for name, prompt := range map[string]types.Prompt{
 		"no path":      {Content: "x"},
 		"escapes":      {Path: "../x", Content: "x"},
@@ -882,7 +882,7 @@ func writeSettingsHarness(t *testing.T) {
   "api_version": "magus.harness/v1alpha1",
   "id": "moder",
   "display": {"name": "Moder"},
-  "skills": {"paths": [], "form": "both"},
+  "skills": {"paths": []},
   "settings": [
     {"path": ".claude/settings.json", "key": ["extraKnownMarketplaces", "magus"], "value": {"source": {"source": "github", "repo": "egladman/magus"}}},
     {"path": ".claude/settings.json", "key": ["enabledPlugins", "magus@magus"], "value": true}
@@ -1198,7 +1198,7 @@ func (s *harnessPluginSuite) TestInstallLineFollowsTheDescriptor() {
   "api_version": "magus.harness/v1alpha1",
   "id": "other-mod",
   "display": {"name": "Other"},
-  "skills": {"paths": [], "form": "both"},
+  "skills": {"paths": []},
   "settings": [
     {"path": ".claude/settings.json", "key": ["extraKnownMarketplaces", "tools"], "value": {"source": {"source": "github", "repo": "acme/tools"}}},
     {"path": ".claude/settings.json", "key": ["enabledPlugins", "lint@tools"], "value": true}
@@ -1218,7 +1218,7 @@ func (s *harnessPluginSuite) TestInstallLineFollowsTheDescriptor() {
 // TestHarnessDescriptorRejectsAMalformedSetting pins that a setting names a key and a value
 // inside a workspace file.
 func TestHarnessDescriptorRejectsAMalformedSetting(t *testing.T) {
-	base := HarnessDescriptor{APIVersion: HarnessAPIVersion, ID: "s", Display: HarnessDisplay{Name: "S"}, Skills: types.HarnessSkills{Form: "both"}}
+	base := HarnessDescriptor{APIVersion: HarnessAPIVersion, ID: "s", Display: HarnessDisplay{Name: "S"}}
 	for name, setting := range map[string]types.Setting{
 		"no path":   {Key: []string{"k"}, Value: true},
 		"escapes":   {Path: "../x", Key: []string{"k"}, Value: true},
@@ -1547,7 +1547,7 @@ func writeAgentHarness(t *testing.T) {
   "api_version": "magus.harness/v1alpha1",
   "id": "scribe",
   "display": {"name": "Scribe"},
-  "skills": {"paths": [".agents/skills"], "form": "both"},
+  "skills": {"paths": [".agents/skills"]},
   "agents": [
     {"path": ".scribe/agents/magus-scout.md", "content": %s}
   ]
@@ -1589,7 +1589,7 @@ func TestPlanHarnessCarriesEachAgentHintOnce(t *testing.T) {
   "api_version": "magus.harness/v1alpha1",
   "id": "scribe",
   "display": {"name": "Scribe"},
-  "skills": {"paths": [".agents/skills"], "form": "both"},
+  "skills": {"paths": [".agents/skills"]},
   "agents": [
     {"path": ".scribe/agents/a.md", "content": "a\n", "hint": "set scribe.default_model"},
     {"path": ".scribe/agents/b.md", "content": "b\n", "hint": "set scribe.default_model"},
@@ -1623,7 +1623,7 @@ func TestHarnessDescriptorWithoutAgentsPlansAndVerifiesNone(t *testing.T) {
   "api_version": "magus.harness/v1alpha1",
   "id": "plain",
   "display": {"name": "Plain"},
-  "skills": {"paths": [".agents/skills"], "form": "both"}
+  "skills": {"paths": [".agents/skills"]}
 }`)
 	requireCurrent(t, root, "plain")
 	result, err := VerifyHarness(untimedProbes(), root, "plain")
@@ -1632,7 +1632,7 @@ func TestHarnessDescriptorWithoutAgentsPlansAndVerifiesNone(t *testing.T) {
 }
 
 func TestHarnessDescriptorRejectsAMalformedAgentFile(t *testing.T) {
-	base := HarnessDescriptor{APIVersion: HarnessAPIVersion, ID: "p", Display: HarnessDisplay{Name: "P"}, Skills: types.HarnessSkills{Form: "both"}}
+	base := HarnessDescriptor{APIVersion: HarnessAPIVersion, ID: "p", Display: HarnessDisplay{Name: "P"}}
 	for name, file := range map[string]types.AgentFile{
 		"no path":      {Content: "x"},
 		"absolute":     {Path: "/etc/agents/a.md", Content: "x"},
@@ -1673,7 +1673,7 @@ func TestHarnessRefusesAnUnmarkedReplyCheck(t *testing.T) {
   "id": "replycheck",
   "display": {"name": "Reply check"},
   "config": {"path": "replycheck/hooks.json"},
-  "skills": {"paths": [], "form": "short"},
+  "skills": {"paths": []},
   "managed_entries": [{
     "path": ["hooks", "stop"],
     "entries": [{"command": "magus buzz -s docs/guides/integrations/agents/proofread-reply.buzz -- --agent-name replycheck"}]

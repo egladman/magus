@@ -70,6 +70,23 @@ it can prove, a planted token file that cannot grant more than a mint, a token
 that never mints a wider one, rather than claiming a sandbox it does not have
 ([Tokens and grants](../../concepts/tokens.md#trust-model)).
 
+## Consent belongs to one action
+
+When a command discovers executable code or gives it lasting authority, tell
+the person what will run, under whose permissions, and what will change.
+Ask before the first execution. A preview must leave that code inert.
+
+Choosing a path identifies a file. It says nothing about who produced the
+bytes. For a [local update](../../guides/setup.md#local-builds), even asking
+for the version runs the candidate. An unattended installer therefore needs
+an approved digest as well as consent to replace the executable. Never let
+a workspace grant itself that approval through its own configuration.
+
+Apply the same question when installing a hook or loading a plugin. Which
+decision gives this code permission to run again? Put the check there.
+A prompt on every invocation of an already approved tool teaches people
+to dismiss the prompt.
+
 ## Enforced by
 
 - The `hostagnostic` linter fails the build when a host's NAME appears in code

@@ -3,21 +3,17 @@ title: magus-upstream-source
 generated_from: internal/agent/skills/magus-upstream-source/SKILL.md
 description: "Last resort: read magus's OWN source code at the exact commit of the magus binary in use, to trace behavior its docs cannot explain."
 tags: [agents, skills, magus-upstream-source]
-skill_full_bytes: 3184
-skill_short_bytes: 1822
 ---
 
 # magus-upstream-source
 
 Last resort: read magus's OWN source code at the exact commit of the magus binary in use, to trace behavior its docs cannot explain. Use only with a reproduction in hand, after magus crashed with a Go panic or after magus-upstream-docs could not reconcile the docs with what the binary does. Do NOT use to read THIS workspace's code (magus-query), to learn how to use magus (magus-upstream-docs), or before ruling out the workspace as the cause.
 
-Install it, rather than copying from this page:
+Install the catalog with its provenance stamps so `magus doctor` can check for changes.
 
 ```sh
-magus agent install .claude/skills   # writes both forms below
+magus agent install .claude/skills
 ```
-
-An installed copy carries a provenance stamp, so `magus doctor` can tell you when a magus upgrade has made it stale. Text copied from this page carries none.
 
 ## What an installed copy carries
 
@@ -30,24 +26,12 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `143cf73ba982` |
-| `skill-variant` | `full` |
+| `skill-content` | `0125d43435cf` |
+| `skill-variant` | `short` |
 
-The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
+The `skill-content` digest covers the source of this skill and its reference.
 
-## The two forms
-
-Both are hand-authored from one source body. The short form is the always-loaded primary - the enumeration dropped, the judgment kept, for the most capable readers rather than the least. The full form is its `<name>-full` twin, loaded by name when a reader wants the rationale. The bar above shows how much shorter the primary is; switch between them here to see exactly what it gave up. See [Skills](../../guides/integrations/agents/skills.md) for how to choose.
-
-<article class="landing-tabs">
-<header>
-<input type="radio" name="magus-upstream-source-variant" id="magus-upstream-source-tab-short" checked>
-<label for="magus-upstream-source-tab-short">Short form</label>
-<input type="radio" name="magus-upstream-source-variant" id="magus-upstream-source-tab-full">
-<label for="magus-upstream-source-tab-full">Full form</label>
-</header>
-
-<section class="landing-tabpanel">
+## SKILL.md
 
 ```sh
 magus agent install --tar | tar -xO -f - magus-upstream-source/SKILL.md
@@ -59,8 +43,11 @@ magus agent install --tar | tar -xO -f - magus-upstream-source/SKILL.md
 Last resort; assume workspace wrong before magus.
 
 Read magus source only when both hold:
+
 - magus crashed (Go panic, trace), or magus-upstream-docs could not reconcile docs with binary.
 - Reproduction: one command, output showing problem.
+
+[Details](reference.md#reading-maguss-own-source-at-your-build)
 
 ## Pin source to binary
 
@@ -71,6 +58,8 @@ magus version -o json
 Read `commit`, `dirty`, `repository`; use full `commit`.
 Stop when `dirty` true or `commit` is `unknown`: source unfetchable; say so, use reproduction alone.
 Never read main or latest release: other version explains behavior binary lacks.
+
+[Details](reference.md#pin-the-source-to-the-binary)
 
 ## Fetch outside workspace
 
@@ -88,9 +77,12 @@ git -C "$dir" checkout -q FETCH_HEAD
 Reuse directory when it exists.
 `couldn't find remote ref` -> commit never pushed -> stop, as dirty.
 
+[Details](reference.md#fetch-it-outside-the-workspace)
+
 ## Read, never change
 
 Every command: `--root "$dir"` before verb.
+
 - `magus --root "$dir" query "<terms>"`: doc sections, spells, targets, Buzz functions; no build step.
 - `magus --root "$dir" refs --text "<pattern>"`: searches files.
 - `magus --root "$dir" refs <symbol>`: needs symbol index -> run `magus graph build` with same `--root` once.
@@ -99,29 +91,41 @@ Every command: `--root "$dir"` before verb.
 
 Never run targets in clone, build, test or edit it; reading suffices.
 
+[Details](reference.md#read-it-without-changing-it)
+
 ## Report
 
 Cite each claim: `<repository>/blob/<commit>/<path>#L<line>`.
 Conclude one:
+
 - Workspace does X, code requires Y -> fix workspace; usual.
 - magus defect -> give reproduction, code path.
 
 Never patch clone around defect.
 Never file issue or post anything.
 Hand finding to person.
+
+[Details](reference.md#report-what-the-code-says)
 ````
 
-
-</section>
-
-<section class="landing-tabpanel">
+## reference.md
 
 ```sh
-magus agent install --tar | tar -xO -f - magus-upstream-source-full/SKILL.md
+magus agent install --tar | tar -xO -f - magus-upstream-source/reference.md
 ```
 
 ````markdown
-# Reading magus's own source at your build
+# magus-upstream-source reference
+
+## Contents
+
+- Reading magus's own source at your build
+- Pin the source to the binary
+- Fetch it outside the workspace
+- Read it without changing it
+- Report what the code says
+
+## Reading magus's own source at your build
 
 This is a last resort. Assume the workspace is wrong before you assume magus is:
 most behavior that looks like a magus bug is a magusfile, a config key or an
@@ -133,13 +137,6 @@ Read magus's source only when both hold:
 - magus crashed (a Go panic and trace), or the magus-upstream-docs skill could
   not reconcile the docs with what the binary does.
 - You have a reproduction: one command and the output that shows the problem.
-
-## Contents
-
-- Pin the source to the binary
-- Fetch it outside the workspace
-- Read it without changing it
-- Report what the code says
 
 ## Pin the source to the binary
 
@@ -206,7 +203,3 @@ it is their decision, and the reproduction and citations are what they need to
 make it.
 ````
 
-
-</section>
-
-</article>

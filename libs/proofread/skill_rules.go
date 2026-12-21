@@ -9,19 +9,17 @@ import (
 
 const (
 	// RuleSkillDescriptionBudget reports a skill's frontmatter description over
-	// a word budget, and a full form's description that mostly repeats the
-	// short form's.
+	// a word budget.
 	RuleSkillDescriptionBudget Rule = "skill-description-budget"
 	// RuleSkillSetDescriptionBudget reports an installed set of skills whose
-	// descriptions, both forms of each counted, sum past a word budget.
+	// descriptions sum past a word budget.
 	RuleSkillSetDescriptionBudget Rule = "skill-set-description-budget"
 	// RuleInstructionPosition reports a long full form of a skill whose first
 	// "must" or "never" sits past the middle of its body.
 	RuleInstructionPosition Rule = "instruction-position"
 )
 
-// No check here has a judge: each reads both renders of a skill body, which
-// only [judgeSkillSource] holds.
+// These checks need the rendered skill text and its source line map.
 var (
 	descriptionCheck    = check{rule: RuleSkillDescriptionBudget, reads: []Format{FormatTemplate}}
 	setDescriptionCheck = check{rule: RuleSkillSetDescriptionBudget, reads: []Format{FormatTemplate}}
@@ -33,26 +31,17 @@ var skillTexts = map[Rule]ruleText{
 	RuleSkillDescriptionBudget: {
 		code:      "PRF7020",
 		dimension: DimensionEconomy,
-		catches: fmt.Sprintf("a skill description over %d words, or a full form's description sharing %d%% or "+
-			"more of its content words with the short form's", maxDescriptionWords, int(maxTwinRepeat*100)),
-		why: "A host lists every installed skill by its description, so each one loads into every session " +
-			"whether or not the skill is used, and a full twin's loads beside its short sibling's. The word " +
-			"budget is the 75th percentile of the authored descriptions of the skills magus ships, counted in " +
-			"words, so the longest quarter advises. A twin that restates its sibling's description loads the " +
-			"same words twice. The repeat line was set by comparing, over the same skills, the content words " +
-			"a twin's own line shares with its short form's against those a restated description plus a " +
-			"sentence shares; it sits between the two, so the first passes and the second advises.",
+		catches:   fmt.Sprintf("a skill description over %d words", maxDescriptionWords),
+		why: "The host lists each skill by its description. Those words load even in sessions that never " +
+			"use the skill. The budget is the 75th percentile of the original shipped descriptions.",
 	},
 	RuleSkillSetDescriptionBudget: {
 		code:      "PRF7022",
 		dimension: DimensionEconomy,
-		catches: fmt.Sprintf("an installed set of skills whose descriptions sum past %d words, each skill's short "+
-			"and full form counted", maxSetDescriptionWords),
-		why: "A per-skill budget passes a set that grows one skill at a time, yet the host loads every " +
-			"description of the set into every session. The budget is the words of every short and full " +
-			"description of the skills magus ships, back-references included, counted when the rule landed. " +
-			"It only tightens: a skill added or a description grown advises until another description is cut " +
-			"to make room.",
+		catches:   fmt.Sprintf("an installed set of skills whose descriptions sum past %d words", maxSetDescriptionWords),
+		why: "A set can grow one skill at a time even if every description fits its own budget. The host " +
+			"loads one description per installed skill. The linked reference adds no listing. The budget " +
+			"keeps the original ceiling on words loaded at discovery.",
 	},
 	RuleInstructionPosition: {
 		code:      "PRF7021",
@@ -68,11 +57,8 @@ var skillTexts = map[Rule]ruleText{
 	},
 }
 
-// maxDescriptionWords and maxTwinRepeat are the budgets RuleSkillDescriptionBudget's
-// why measures, and maxSetDescriptionWords RuleSkillSetDescriptionBudget's.
 const (
 	maxDescriptionWords    = 100
-	maxTwinRepeat          = 0.75
 	maxSetDescriptionWords = 2100
 )
 
@@ -121,96 +107,30 @@ func (f skillForm) sourceLine(line int) int {
 	return line
 }
 
-// judgeDescriptions judges each skill's descriptions in forms, and then the
-// set they make together.
+// judgeDescriptions counts the entry the host lists. The full render supplies
+// reference material and has no separate listing.
 func judgeDescriptions(forms [2]skillForm, s *KindSpec, o options) []Finding {
+	listing := forms[0]
+	entries := listing.entries()
+
 	var out []Finding
 
 	if d := o.decide(descriptionCheck, s); d != DecisionOff {
-		for _, pair := range pairEntries(forms[0].entries(), forms[1].entries()) {
-			out = append(out, judgeDescription(forms, pair, s, d, o)...)
+		for _, e := range entries {
+			if n := len(strings.Fields(e.description)); n > maxDescriptionWords {
+				out = append(out, o.settle(s, descriptionCheck, Finding{
+					Message: fmt.Sprintf("Cut the description to %d words (it has %d): it loads into every session "+
+						"whether or not the skill is used.", maxDescriptionWords, n),
+					Line: listing.sourceLine(e.line),
+				}, d))
+			}
 		}
 	}
 
-	return append(out, judgeSetDescriptions(forms, s, o)...)
+	return append(out, judgeSetDescriptions(entries, s, o)...)
 }
 
-// pairEntries pairs each short entry with the full entry of the same skill
-// name, in the order the short form lists them, then each full entry left
-// over alone. A form that drops or reorders a skill still pairs the rest.
-// Entries of one name pair in the order each form lists them.
-func pairEntries(shorts, fulls []skillEntry) [][2]skillEntry {
-	byName := map[string][]int{}
-	for i, e := range fulls {
-		byName[e.name] = append(byName[e.name], i)
-	}
-
-	paired := make([]bool, len(fulls))
-
-	var out [][2]skillEntry
-
-	for _, e := range shorts {
-		pair := [2]skillEntry{e}
-
-		if at := byName[e.name]; len(at) > 0 {
-			pair[1], paired[at[0]] = fulls[at[0]], true
-			byName[e.name] = at[1:]
-		}
-
-		out = append(out, pair)
-	}
-
-	for i, e := range fulls {
-		if !paired[i] {
-			out = append(out, [2]skillEntry{{}, e})
-		}
-	}
-
-	return out
-}
-
-// judgeDescription judges one skill's short and full descriptions, pair[0]
-// read from forms[0] and pair[1] from forms[1].
-func judgeDescription(forms [2]skillForm, pair [2]skillEntry, s *KindSpec, d Decision, o options) []Finding {
-	var out []Finding
-
-	short, full := pair[0].description, pair[1].description
-
-	for i, e := range pair {
-		if n := len(strings.Fields(e.description)); n > maxDescriptionWords && (i == 0 || e.description != short) {
-			out = append(out, o.settle(s, descriptionCheck, Finding{
-				Message: fmt.Sprintf("Cut the description to %d words (it has %d): it loads into every session "+
-					"whether or not the skill is used.", maxDescriptionWords, n),
-				Line: forms[i].sourceLine(e.line),
-			}, d))
-		}
-	}
-
-	if short == "" || full == "" {
-		return out
-	}
-
-	fullWords := descriptionWords(full)
-	if len(fullWords) == 0 {
-		return out
-	}
-
-	repeat := float64(shared(fullWords, descriptionWords(short))) / float64(len(fullWords))
-	if repeat >= maxTwinRepeat {
-		out = append(out, o.settle(s, descriptionCheck, Finding{
-			Message: fmt.Sprintf("Give the full form a description of its own: %d%% of its words repeat the short "+
-				"form's, and both load into every session.", int(repeat*100)),
-			Line: forms[1].sourceLine(pair[1].line),
-		}, d))
-	}
-
-	return out
-}
-
-// judgeSetDescriptions sums the description words of every skill in forms,
-// the short form's and the full form's both, since an install of both forms
-// lists each skill twice.
-func judgeSetDescriptions(forms [2]skillForm, s *KindSpec, o options) []Finding {
+func judgeSetDescriptions(entries []skillEntry, s *KindSpec, o options) []Finding {
 	d := o.decide(setDescriptionCheck, s)
 	if d == DecisionOff {
 		return nil
@@ -220,23 +140,17 @@ func judgeSetDescriptions(forms [2]skillForm, s *KindSpec, o options) []Finding 
 
 	var names []string
 
-	total, twins := 0, 0
+	total := 0
 
-	for i, form := range forms {
-		for _, e := range form.entries() {
-			n := len(strings.Fields(e.description))
-			total += n
+	for _, e := range entries {
+		n := len(strings.Fields(e.description))
+		total += n
 
-			if i == 1 {
-				twins += n
-			}
-
-			if _, ok := words[e.name]; !ok {
-				names = append(names, e.name)
-			}
-
-			words[e.name] += n
+		if _, ok := words[e.name]; !ok {
+			names = append(names, e.name)
 		}
+
+		words[e.name] += n
 	}
 
 	if total <= maxSetDescriptionWords {
@@ -257,15 +171,9 @@ func judgeSetDescriptions(forms [2]skillForm, s *KindSpec, o options) []Finding 
 
 	return []Finding{o.settle(s, setDescriptionCheck, Finding{
 		Message: fmt.Sprintf("Cut the set's descriptions to %d words (they have %d): every one loads into every "+
-			"session. The largest are %s; the full twins carry %d (%d%%).",
-			maxSetDescriptionWords, total, strings.Join(largest, ", "), twins, 100*twins/total),
+			"session. The largest are %s.",
+			maxSetDescriptionWords, total, strings.Join(largest, ", ")),
 	}, d)}
-}
-
-// descriptionWords are the content words of a description, as
-// RuleCompactDuplicate reads a line's.
-func descriptionWords(desc string) map[string]bool {
-	return readLineWords(proseLine{text: desc}).content
 }
 
 // minPositionWords is a full form long enough to lose its middle: about

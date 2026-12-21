@@ -10,7 +10,7 @@ tags: [base64, module, stdlib, magusfile]
 
 Base64 text codec (standard and URL-safe, both padded).
 
-> **Naming convention:** import the module under its bare name (`import "base64"`), reach members with a backslash, and call methods in `camelCase`: `base64\someMethod`.
+> **Naming convention:** import the module under its full path (`import "encoding/base64"`), reach members with a backslash, and call methods in `camelCase`: `base64\someMethod`.
 
 ## Methods
 

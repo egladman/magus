@@ -1,0 +1,19 @@
+{
+  "fields": {
+    "api_version": "object.Version",
+    "changed_paths": "[]string",
+    "descendants": "[]string",
+    "follow_ups": "[]string",
+    "job": "string",
+    "observed_generation": "int",
+    "requires": "[]string",
+    "unresolved": "job.Unresolved",
+    "validation": "job.ResultValidation",
+    "verification_evidence": "[]job.VerificationEvidence"
+  },
+  "reserved": [
+    "gate_evidence",
+    "schema_version",
+    "unresolved_risks"
+  ]
+}

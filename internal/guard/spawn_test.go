@@ -26,6 +26,7 @@ import (
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
+	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/testkit"
@@ -45,7 +46,7 @@ func TestSpawnRequiresTheMultiAgentBrief(t *testing.T) {
 		g := hint.NewGate(t.TempDir(), "session-a")
 		reason := denySpawnWithoutBrief(g, true, "")
 		require.NotEmpty(t, reason)
-		assert.Contains(t, reason, multiAgentSkill.String())
+		assert.Contains(t, reason, "load Skill(magus-multi-agent)")
 	})
 
 	t.Run("loading the skill clears it for the rest of the session", func(t *testing.T) {
@@ -95,27 +96,6 @@ func TestSpawnRuleStandsDownWhereLoadsGoUnobserved(t *testing.T) {
 		"a host that cannot report a skill load must not be held to having reported one")
 	assert.NotEmpty(t, denySpawnWithoutBrief(g, true, ""),
 		"the same session denies once the wiring declares it reports skills")
-}
-
-// TestEitherCopyClearsTheBrief pins that the twins are interchangeable as EVIDENCE: they
-// carry the same rules, so a session that loaded the full one has read the brief.
-func TestEitherCopyClearsTheBrief(t *testing.T) {
-	t.Parallel()
-
-	g := hint.NewGate(t.TempDir(), "session-full")
-	require.True(t, recordSkillLoad(g, agent.FullTwinName(multiAgentSkill.String())))
-	assert.Empty(t, denySpawnWithoutBrief(g, true, ""))
-}
-
-// TestDenyNamesOnlyTheAlwaysInstalledCopy pins that the reason never points at the full
-// twin. One shipped harness installs the short form alone, so naming the twin there would
-// send the reader after a skill that is not on disk.
-func TestDenyNamesOnlyTheAlwaysInstalledCopy(t *testing.T) {
-	t.Parallel()
-
-	reason := denySpawnWithoutBrief(hint.NewGate(t.TempDir(), "session-g"), true, "")
-	require.NotEmpty(t, reason)
-	assert.NotContains(t, reason, agent.FullTwinName(multiAgentSkill.String()))
 }
 
 // TestDenyNamesTheInstallWhenTheSkillIsMissing pins the stale-install trap: a workspace whose
@@ -1916,7 +1896,7 @@ func TestAgentFlagAttributesAnExtractedCommandToTheSubagentsJob(t *testing.T) {
 // it. An unleased spawner, the orchestrator or a person, may name any live job.
 func TestASpawnAttributesOnlyAJobItsSpawnerCanHandOut(t *testing.T) {
 	running := func(id, parent string) jobtypes.Job {
-		return jobtypes.Job{ID: id, Parent: parent, State: jobtypes.StateRunning, Paths: jobtypes.Paths{Write: []string{fmt.Sprintf("internal/%s/**", id)}}, Registered: 1, ReportedBase: "77aa01c"}
+		return jobtypes.Job{ID: id, Parent: parent, State: jobtypes.StateRunning, Paths: jobtypes.Paths{Write: []string{fmt.Sprintf("internal/%s/**", id)}}, Registered: 1, Generation: 1, ReportedBase: "77aa01c"}
 	}
 	ctx, root := fleetFixture(t, running("worker-job", ""), running("victim-job", ""), running("sub-job", "worker-job"), running("grandchild-job", "sub-job"))
 	cacheDir := hookLocation(ctx, Dependencies{}).cacheDir
@@ -1940,8 +1920,52 @@ func TestASpawnAttributesOnlyAJobItsSpawnerCanHandOut(t *testing.T) {
 	assert.Equal(t, "victim-job", rec.UntrustedJob, "the claim is kept for a reader")
 	assert.Empty(t, graded("forged").Lease, "no record answers for the forged child, and it never reads its spawner's")
 
+	store := jobs.NewStore(hookLocation(ctx, Dependencies{}).jobs())
+	start := time.Now().Add(-time.Minute)
+	attempt, err := store.StartAttempt(ctx, "grandchild-job", start)
+	require.NoError(t, err)
 	spawn("worker/integrator grandchild-job", "helper")
 	assert.Equal(t, "grandchild-job", graded("helper").Lease, "a job forked beneath the spawner's lease is its to hand out")
+
+	trusted, forged := &session.Usage{Parent: "worker-session"}, &session.Usage{Parent: "worker-session"}
+	trusted.Job = "victim-job"
+	events := []session.LoadEvent{
+		{Session: "helper", Event: session.AgentEvent{Host: "claude-code", Kind: session.EventUsage, Usage: trusted}},
+		{Session: "forged", Event: session.AgentEvent{Host: "claude-code", Kind: session.EventUsage, Usage: forged}},
+	}
+	JoinSpawnUsage(events, cacheDir)
+	require.NotNil(t, events[0].Event.Assignment)
+	first := *events[0].Event.Assignment
+	require.NotEmpty(t, first.ExecutionID)
+	assert.Equal(t, session.SpawnAssignment{
+		ExecutionID: first.ExecutionID, Job: "grandchild-job", Attempt: attempt.N, Generation: 1, Submission: 1,
+	}, first)
+	assert.Equal(t, "victim-job", trusted.Job)
+	assert.Nil(t, events[1].Event.Assignment)
+
+	spawn("worker/replay grandchild-job", "helper")
+	events[0].Event.Assignment = nil
+	JoinSpawnUsage(events, cacheDir)
+	require.Equal(t, &first, events[0].Event.Assignment)
+
+	// Reusing the thread must leave its earlier responses with their own attempt.
+	rec, ok = readSpawnedAgent(facts, "helper")
+	require.True(t, ok)
+	next := attempt
+	next.N++
+	rec.observeExecution(running("grandchild-job", "sub-job"), next, start.UnixMilli()+10000)
+	writeSpawnedAgent(facts, "helper", rec)
+	replay := []session.LoadEvent{events[0], events[0], events[0]}
+	for i, ms := range []int64{start.UnixMilli(), start.UnixMilli() + 11000, 0} {
+		replay[i].Event.Assignment = nil
+		replay[i].Event.AtMs = ms
+	}
+	JoinSpawnUsage(replay, cacheDir)
+	assert.Equal(t, &first, replay[0].Event.Assignment)
+	require.NotNil(t, replay[1].Event.Assignment)
+	assert.NotEqual(t, first.ExecutionID, replay[1].Event.Assignment.ExecutionID)
+	assert.Equal(t, next.N, replay[1].Event.Assignment.Attempt)
+	assert.Nil(t, replay[2].Event.Assignment)
 
 	spawn("worker/integrator worker-job", "twin")
 	assert.Equal(t, "worker-job", graded("twin").Lease, "its own lease is its to hand out")

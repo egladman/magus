@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -11,6 +14,7 @@ import (
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/jobs"
+	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/testkit"
@@ -120,8 +124,88 @@ func (s *ForkGraderSuite) TestEveryVerdictMatchesTheUnsharedGrader() {
 	s.True(denied["go-build"], "the rule denies go-build, so a deny is compared too")
 }
 
+func (s *ForkGraderSuite) TestABoundDryRunForkWritesNothing() {
+	ctx := s.T().Context()
+	s.Require().NoError(jobFork(ctx, s.root, []string{"--read-only", "parent"}))
+	store, err := openJobs(ctx, s.root, jobOpen{})
+	s.Require().NoError(err)
+	state := os.Getenv("XDG_STATE_HOME")
+	s.Require().NotEmpty(state)
+	attention := func() map[string]string {
+		found := map[string]string{}
+		s.Require().NoError(filepath.WalkDir(state, func(path string, entry os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !entry.IsDir() && strings.Contains(strings.ToLower(entry.Name()), "attention") {
+				data, err := os.ReadFile(path)
+				if err != nil {
+					return err
+				}
+				found[path] = string(data)
+			}
+			return nil
+		}))
+		return found
+	}
+	beforeAttention := attention()
+	before, err := store.List(ctx, jobtypes.IncludingEnded())
+	s.Require().NoError(err)
+	s.T().Setenv(recorder.EnvBaggage, "magus.lease=parent")
+	s.True(store.Actor().Bound())
+	globalCfg.DryRun = true
+	checkout := filepath.Join(s.T().TempDir(), "child")
+	s.Require().NoError(jobFork(ctx, s.root, []string{"--read-only", "--parent", "parent", "--checkout", checkout, "child"}))
+	after, err := store.List(ctx, jobtypes.IncludingEnded())
+	s.Require().NoError(err)
+	s.Equal(before, after)
+	s.Equal(beforeAttention, attention())
+	_, err = os.Stat(checkout)
+	s.True(os.IsNotExist(err))
+}
+
 // ForkSeatSuite pins that a fork's validation waits for a seat as a graph build does, and
 // is refused at budget_wait with the budget's exit status.
+// KeepForkEvidenceSuite pins that the outputs a failed checkout stored, and its bootstrap
+// log, read back from the forker's store.
+type KeepForkEvidenceSuite struct {
+	suite.Suite
+	from, to string
+}
+
+func TestKeepForkEvidenceSuite(t *testing.T) {
+	suite.Run(t, new(KeepForkEvidenceSuite))
+}
+
+func (s *KeepForkEvidenceSuite) SetupTest() {
+	s.from, s.to = s.T().TempDir(), s.T().TempDir()
+}
+
+func (s *KeepForkEvidenceSuite) TestAStoredOutputAndTheBootstrapLogReadBackFromTheForker() {
+	key := strings.Repeat("ab", 32)
+	stored, err := cache.NewOutputStore(s.from).Persist(testkit.WithEnvResolver(s.T().Context()), key, []byte("lint log\n"), cache.OutputDescriptor{Project: ".", Target: "lint", Failed: true})
+	s.Require().NoError(err)
+
+	ref, err := keepOutputs(testkit.WithEnvResolver(s.T().Context()), s.from, s.to, "/made", []byte("boom\n"))
+
+	s.Require().NoError(err)
+	got, _, err := cache.NewOutputStore(s.to).ByRef(stored.Ref)
+	s.Require().NoError(err)
+	s.Equal("lint log\n", string(got))
+	logged, _, err := cache.NewOutputStore(s.to).ByRef(ref)
+	s.Require().NoError(err)
+	s.Equal("boom\n", string(logged))
+}
+
+func (s *KeepForkEvidenceSuite) TestOneStoreForBothNeedsNoCopyAndKeepsTheLog() {
+	ref, err := keepOutputs(testkit.WithEnvResolver(s.T().Context()), s.to, s.to, "/made", []byte("boom\n"))
+
+	s.Require().NoError(err)
+	logged, _, err := cache.NewOutputStore(s.to).ByRef(ref)
+	s.Require().NoError(err)
+	s.Equal("boom\n", string(logged))
+}
+
 type ForkSeatSuite struct {
 	suite.Suite
 }

@@ -550,8 +550,8 @@ func briefTreeJob(ctx context.Context, rows []jobtypes.Job, result *jobtypes.Res
 		}
 		job.DependsOn = append(job.DependsOn, d)
 	}
-	if result != nil && len(result.UnresolvedRisks) > 0 {
-		job.Risk = result.UnresolvedRisks[0]
+	if result != nil && len(result.Unresolved.Risks) > 0 {
+		job.Risk = result.Unresolved.Risks[0]
 	}
 	if job.Checkout != "" {
 		if _, err := os.Stat(job.Checkout); err != nil {
@@ -800,11 +800,11 @@ func (b Payload) writeFeedback(s *strings.Builder) {
 		return
 	}
 	item := b.Feedback[0]
-	followed := "no later replacement request observed"
+	var later string
 	if item.FollowedSessions > 0 {
-		followed = fmt.Sprintf("replacement requested in %d session(s); execution outcome is unobservable", item.FollowedSessions)
+		later = fmt.Sprintf(", later magus run request observed in %d session(s)", item.FollowedSessions)
 	}
-	briefLine(s, "improvement review: %s denied %d times across %d session(s); %s", item.Rule, item.Denied, item.Sessions, followed)
+	briefLine(s, "improvement review: %s denied %d times across %d session(s)%s", item.Rule, item.Denied, item.Sessions, later)
 	briefLine(s, "  inspect evidence and choose a human-reviewed action: %s (recurring-guard-denials)", hint.Doctor.String())
 }
 

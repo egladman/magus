@@ -143,13 +143,6 @@ export enum<str> GroupingVerdict {
     unknown = "unknown",
 }
 
-export enum<str> SkillForm {
-    none = "",
-    both = "both",
-    short = "short",
-    full = "full",
-}
-
 export enum<str> LeaseSource {
     none = "",
     flag = "flag",
@@ -611,6 +604,7 @@ export object JobPaths {
     read: [str] = [],
     deny: [str] = [],
     soft: [str] = [],
+    remove: [str] = [],
 }
 
 export object ClaimEvidence {
@@ -743,6 +737,7 @@ export object JobAttempt {
     dirty: bool = false,
     lease: str = "",
     extraArgs: [str] = [],
+    checkpoint: str = "",
     observedGeneration: int = 0,
 }
 
@@ -960,6 +955,10 @@ export object VerificationEvidence {
     unrun: str = "",
 }
 
+export object JobUnresolved {
+    risks: [str] = [],
+}
+
 export object JobResult {
     apiVersion: str = "",
     requires: [str] = [],
@@ -969,7 +968,7 @@ export object JobResult {
     validation: JobResultValidation = JobResultValidation{},
     verificationEvidence: [VerificationEvidence] = [],
     descendants: [str] = [],
-    unresolvedRisks: [str] = [],
+    unresolved: JobUnresolved = JobUnresolved{},
     followUps: [str] = [],
     observedGeneration: int = 0,
 }
@@ -1243,14 +1242,12 @@ export object ChangeRisk {
 
 export object SkillsOptions {
     name: str = "",
-    form: SkillForm = SkillForm.none,
 }
 
 export object Skill {
     name: str = "",
     description: str = "",
     source: str = "",
-    form: str = "",
     body: str = "",
     current: bool = false,
 }
@@ -2182,7 +2179,7 @@ export object JobStatus {
     job: str = "",
     verified: bool = false,
     violations: [str] = [],
-    unresolvedRisks: [str] = [],
+    unresolved: JobUnresolved = JobUnresolved{},
     command: str = "",
     gates: [VerificationStatus] = [],
     notes: [str] = [],

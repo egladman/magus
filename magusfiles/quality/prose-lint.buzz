@@ -34,8 +34,12 @@ export fun check(project: str, root: str, args: [str]) > result\Result::<[Findin
         var full = args.len() == 0;
         foreach (arg in args) {
             final clean = path\clean(arg);
-            final rel = if (project == "." or clean == project or clean.startsWith(project + "/")
-                or comments\owner(clean, projects: projects) != ".") clean else path\clean("{project}/{clean}");
+            final local = path\clean("{project}/{clean}");
+            // A project can have its own docs/ beside a workspace project named docs.
+            final rooted = project == "." or clean == project or clean.startsWith(project + "/") or clean.startsWith("/");
+            final other = !rooted and comments\owner(clean, projects: projects) != "."
+                and !fs\isFile("{base}/{local}") and !fs\isDir("{base}/{local}");
+            final rel = if (rooted or other) clean else local;
             if (rel == project) { full = true; continue; }
             if (rel.startsWith("/") or rel.startsWith("../") or comments\owner(rel, projects: projects) != project) {
                 return result\fail::<[Finding]>("{arg} is outside lint project {project}");

@@ -12,6 +12,7 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	spells "github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/termkit"
+	"github.com/egladman/magus/libs/termkit/layout"
 	"github.com/egladman/magus/libs/termkit/pick"
 	"github.com/egladman/magus/libs/termkit/recorder"
 	"github.com/egladman/magus/libs/termkit/screen"
@@ -244,6 +245,143 @@ func ObjectImageLayout(v imagetypes.Layout, enums ffi.EnumCases) vm.Value {
 	return out
 }
 
+func ObjectDiskUsage(v types.DiskUsage) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("totalBytes", vm.IntValue(int64(v.TotalBytes)))
+	out.MapSet("freeBytes", vm.IntValue(int64(v.FreeBytes)))
+	return out
+}
+
+func ObjectDiskSample(v types.DiskSample) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("at", vm.FloatValue(float64(v.At)))
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("totalBytes", vm.IntValue(int64(v.TotalBytes)))
+	out.MapSet("freeBytes", vm.IntValue(int64(v.FreeBytes)))
+	out.MapSet("action", vm.StringValue(v.Action))
+	out.MapSet("detail", vm.StringValue(v.Detail))
+	return out
+}
+
+func ObjectDiskPlanOptions(v types.DiskPlanOptions) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("base", vm.StringValue(v.Base))
+	out.MapSet("keepRecentMs", vm.FloatValue(float64(v.KeepRecentMs)))
+	itemsInclude := make([]vm.Value, len(v.Include))
+	for indexInclude := range v.Include {
+		itemsInclude[indexInclude] = vm.StringValue(v.Include[indexInclude])
+	}
+	out.MapSet("include", vm.ListValue(itemsInclude))
+	out.MapSet("measure", vm.BoolValue(v.Measure))
+	out.MapSet("caches", vm.BoolValue(v.Caches))
+	out.MapSet("keepWithinMs", vm.FloatValue(float64(v.KeepWithinMs)))
+	return out
+}
+
+func ObjectDiskCache(v types.DiskCache) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("kind", vm.StringValue(v.Kind))
+	out.MapSet("kib", vm.IntValue(int64(v.KiB)))
+	return out
+}
+
+func ObjectDiskWorktree(v types.DiskWorktree) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("name", vm.StringValue(v.Name))
+	out.MapSet("branch", vm.StringValue(v.Branch))
+	out.MapSet("tip", vm.StringValue(v.Tip))
+	out.MapSet("identity", vm.StringValue(v.Identity))
+	out.MapSet("class", vm.StringValue(v.Class))
+	itemsReasons := make([]vm.Value, len(v.Reasons))
+	for indexReasons := range v.Reasons {
+		itemsReasons[indexReasons] = vm.StringValue(v.Reasons[indexReasons])
+	}
+	out.MapSet("reasons", vm.ListValue(itemsReasons))
+	itemsKeys := make([]vm.Value, len(v.Keys))
+	for indexKeys := range v.Keys {
+		itemsKeys[indexKeys] = vm.StringValue(v.Keys[indexKeys])
+	}
+	out.MapSet("keys", vm.ListValue(itemsKeys))
+	out.MapSet("kib", vm.IntValue(int64(v.KiB)))
+	itemsCaches := make([]vm.Value, len(v.Caches))
+	for indexCaches := range v.Caches {
+		itemsCaches[indexCaches] = ObjectDiskCache(v.Caches[indexCaches])
+	}
+	out.MapSet("caches", vm.ListValue(itemsCaches))
+	out.MapSet("result", vm.StringValue(v.Result))
+	return out
+}
+
+func ObjectDiskBranch(v types.DiskBranch) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("name", vm.StringValue(v.Name))
+	out.MapSet("tip", vm.StringValue(v.Tip))
+	out.MapSet("identity", vm.StringValue(v.Identity))
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("class", vm.StringValue(v.Class))
+	itemsReasons := make([]vm.Value, len(v.Reasons))
+	for indexReasons := range v.Reasons {
+		itemsReasons[indexReasons] = vm.StringValue(v.Reasons[indexReasons])
+	}
+	out.MapSet("reasons", vm.ListValue(itemsReasons))
+	out.MapSet("result", vm.StringValue(v.Result))
+	return out
+}
+
+func ObjectDiskTotals(v types.DiskTotals) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("worktrees", vm.IntValue(int64(v.Worktrees)))
+	out.MapSet("removableWorktrees", vm.IntValue(int64(v.RemovableWorktrees)))
+	out.MapSet("removableKib", vm.IntValue(int64(v.RemovableKiB)))
+	out.MapSet("branches", vm.IntValue(int64(v.Branches)))
+	out.MapSet("kept", vm.IntValue(int64(v.Kept)))
+	mappedKeptBy := vm.NewMap()
+	for keyKeptBy, itemKeptBy := range v.KeptBy {
+		mappedKeptBy.MapSet(keyKeptBy, vm.IntValue(int64(itemKeptBy)))
+	}
+	out.MapSet("keptBy", mappedKeptBy)
+	return out
+}
+
+func ObjectDiskPlan(v types.DiskPlan) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("root", vm.StringValue(v.Root))
+	out.MapSet("base", vm.StringValue(v.Base))
+	out.MapSet("options", ObjectDiskPlanOptions(v.Options))
+	itemsWorktrees := make([]vm.Value, len(v.Worktrees))
+	for indexWorktrees := range v.Worktrees {
+		itemsWorktrees[indexWorktrees] = ObjectDiskWorktree(v.Worktrees[indexWorktrees])
+	}
+	out.MapSet("worktrees", vm.ListValue(itemsWorktrees))
+	itemsBranches := make([]vm.Value, len(v.Branches))
+	for indexBranches := range v.Branches {
+		itemsBranches[indexBranches] = ObjectDiskBranch(v.Branches[indexBranches])
+	}
+	out.MapSet("branches", vm.ListValue(itemsBranches))
+	out.MapSet("totals", ObjectDiskTotals(v.Totals))
+	out.MapSet("applied", vm.BoolValue(v.Applied))
+	out.MapSet("trimmed", vm.StringValue(v.Trimmed))
+	out.MapSet("seal", vm.StringValue(v.Seal))
+	return out
+}
+
+func ObjectDiskTickReport(v types.DiskTickReport) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("ran", vm.BoolValue(v.Ran))
+	out.MapSet("line", vm.StringValue(v.Line))
+	return out
+}
+
+func ObjectDiskPending(v types.DiskPending) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("due", vm.BoolValue(v.Due))
+	out.MapSet("line", vm.StringValue(v.Line))
+	return out
+}
+
 func ObjectFlagParse(v types.FlagParse) vm.Value {
 	out := vm.NewMap()
 	mappedValues := vm.NewMap()
@@ -279,14 +417,6 @@ func ObjectFileInfo(v types.FileInfo) vm.Value {
 	out.MapSet("mtime", vm.FloatValue(float64(v.Mtime)))
 	out.MapSet("mode", vm.IntValue(int64(v.Mode)))
 	out.MapSet("is_dir", vm.BoolValue(v.IsDir))
-	return out
-}
-
-func ObjectDiskUsage(v types.DiskUsage) vm.Value {
-	out := vm.NewMap()
-	out.MapSet("path", vm.StringValue(v.Path))
-	out.MapSet("totalBytes", vm.IntValue(int64(v.TotalBytes)))
-	out.MapSet("freeBytes", vm.IntValue(int64(v.FreeBytes)))
 	return out
 }
 
@@ -351,12 +481,50 @@ func ObjectTermkitSpan(v termkit.Span) vm.Value {
 	return out
 }
 
+func ObjectLayoutBranch(v layout.Branch, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("depth", vm.IntValue(int64(v.Depth)))
+	itemsLabel := make([]vm.Value, len(v.Label))
+	for indexLabel := range v.Label {
+		itemsLabel[indexLabel] = ObjectTermkitSpan(v.Label[indexLabel])
+	}
+	out.MapSet("label", vm.ListValue(itemsLabel))
+	out.MapSet("change", enums.Case("Change", string(v.Change)))
+	out.MapSet("tag", enums.Case("Tag", string(v.Tag)))
+	out.MapSet("note", vm.StringValue(v.Note))
+	return out
+}
+
+func ObjectLayoutTreeDiff(v layout.TreeDiff, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	itemsBefore := make([]vm.Value, len(v.Before))
+	for indexBefore := range v.Before {
+		itemsBefore[indexBefore] = ObjectLayoutBranch(v.Before[indexBefore], enums)
+	}
+	out.MapSet("before", vm.ListValue(itemsBefore))
+	itemsAfter := make([]vm.Value, len(v.After))
+	for indexAfter := range v.After {
+		itemsAfter[indexAfter] = ObjectLayoutBranch(v.After[indexAfter], enums)
+	}
+	out.MapSet("after", vm.ListValue(itemsAfter))
+	return out
+}
+
 func ObjectTermkitLine(v termkit.Line, enums ffi.EnumCases) vm.Value {
 	itemsSpans := make([]vm.Value, len(v.Spans))
 	for indexSpans := range v.Spans {
 		itemsSpans[indexSpans] = ObjectTermkitSpan(v.Spans[indexSpans])
 	}
 	return enums.Instance("Line", []string{"text", "style", "spans"}, []vm.Value{vm.StringValue(v.Text), vm.StringValue(string(v.Style)), vm.ListValue(itemsSpans)})
+}
+
+func ObjectLayoutGuides(v layout.Guides) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("fork", vm.StringValue(v.Fork))
+	out.MapSet("last", vm.StringValue(v.Last))
+	out.MapSet("continue", vm.StringValue(v.Continue))
+	out.MapSet("space", vm.StringValue(v.Space))
+	return out
 }
 
 func ObjectExecResult(v types.ExecResult) vm.Value {
@@ -553,6 +721,11 @@ func ObjectJobPaths(v job.Paths) vm.Value {
 		itemsSoft[indexSoft] = vm.StringValue(v.Soft[indexSoft])
 	}
 	out.MapSet("soft", vm.ListValue(itemsSoft))
+	itemsRemove := make([]vm.Value, len(v.Remove))
+	for indexRemove := range v.Remove {
+		itemsRemove[indexRemove] = vm.StringValue(v.Remove[indexRemove])
+	}
+	out.MapSet("remove", vm.ListValue(itemsRemove))
 	return out
 }
 
@@ -768,6 +941,7 @@ func ObjectJobCapturedRun(v job.CapturedRun) vm.Value {
 		itemsExtraArgs[indexExtraArgs] = vm.StringValue(v.ExtraArgs[indexExtraArgs])
 	}
 	out.MapSet("extraArgs", vm.ListValue(itemsExtraArgs))
+	out.MapSet("checkpoint", vm.StringValue(v.Checkpoint))
 	out.MapSet("observedGeneration", vm.IntValue(int64(v.ObservedGeneration)))
 	return out
 }
@@ -919,6 +1093,16 @@ func ObjectJobVerificationEvidence(v job.VerificationEvidence) vm.Value {
 	return out
 }
 
+func ObjectJobUnresolved(v job.Unresolved) vm.Value {
+	out := vm.NewMap()
+	itemsRisks := make([]vm.Value, len(v.Risks))
+	for indexRisks := range v.Risks {
+		itemsRisks[indexRisks] = vm.StringValue(v.Risks[indexRisks])
+	}
+	out.MapSet("risks", vm.ListValue(itemsRisks))
+	return out
+}
+
 func ObjectJobResult(v job.Result) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("apiVersion", vm.StringValue(string(v.Schema.Version)))
@@ -949,11 +1133,7 @@ func ObjectJobResult(v job.Result) vm.Value {
 		itemsDescendants[indexDescendants] = vm.StringValue(v.Descendants[indexDescendants])
 	}
 	out.MapSet("descendants", vm.ListValue(itemsDescendants))
-	itemsUnresolvedRisks := make([]vm.Value, len(v.UnresolvedRisks))
-	for indexUnresolvedRisks := range v.UnresolvedRisks {
-		itemsUnresolvedRisks[indexUnresolvedRisks] = vm.StringValue(v.UnresolvedRisks[indexUnresolvedRisks])
-	}
-	out.MapSet("unresolvedRisks", vm.ListValue(itemsUnresolvedRisks))
+	out.MapSet("unresolved", ObjectJobUnresolved(v.Unresolved))
 	itemsFollowUps := make([]vm.Value, len(v.FollowUps))
 	for indexFollowUps := range v.FollowUps {
 		itemsFollowUps[indexFollowUps] = vm.StringValue(v.FollowUps[indexFollowUps])
@@ -1446,7 +1626,6 @@ func ObjectSkill(v types.Skill) vm.Value {
 	out.MapSet("name", vm.StringValue(v.Name))
 	out.MapSet("description", vm.StringValue(v.Description))
 	out.MapSet("source", vm.StringValue(v.Source))
-	out.MapSet("form", vm.StringValue(v.Form))
 	out.MapSet("body", vm.StringValue(v.Body))
 	out.MapSet("current", vm.BoolValue(v.Current))
 	return out
@@ -3178,11 +3357,7 @@ func ObjectJobStatus(v job.Status, enums ffi.EnumCases) vm.Value {
 		itemsViolations[indexViolations] = vm.StringValue(v.Violations[indexViolations])
 	}
 	out.MapSet("violations", vm.ListValue(itemsViolations))
-	itemsUnresolvedRisks := make([]vm.Value, len(v.UnresolvedRisks))
-	for indexUnresolvedRisks := range v.UnresolvedRisks {
-		itemsUnresolvedRisks[indexUnresolvedRisks] = vm.StringValue(v.UnresolvedRisks[indexUnresolvedRisks])
-	}
-	out.MapSet("unresolvedRisks", vm.ListValue(itemsUnresolvedRisks))
+	out.MapSet("unresolved", ObjectJobUnresolved(v.Unresolved))
 	out.MapSet("command", vm.StringValue(v.Command))
 	itemsGates := make([]vm.Value, len(v.Gates))
 	for indexGates := range v.Gates {
@@ -3563,6 +3738,7 @@ func ObjectSpliceChange(v types.SpliceChange, enums ffi.EnumCases) vm.Value {
 	out.MapSet("ops", vm.ListValue(itemsOps))
 	out.MapSet("mode", enums.Case("FileMode", string(v.Mode)))
 	out.MapSet("recursive", vm.BoolValue(v.Recursive))
+	out.MapSet("allowMissing", vm.BoolValue(v.AllowMissing))
 	return out
 }
 
@@ -3619,6 +3795,7 @@ func ObjectRefusal(v types.Refusal) vm.Value {
 	out.MapSet("line", vm.IntValue(int64(v.Line)))
 	out.MapSet("column", vm.IntValue(int64(v.Column)))
 	out.MapSet("rule", vm.StringValue(v.Rule))
+	out.MapSet("code", vm.StringValue(v.Code))
 	out.MapSet("reason", vm.StringValue(v.Reason))
 	return out
 }
@@ -3656,11 +3833,11 @@ func ObjectPlan(v types.Plan, enums ffi.EnumCases) vm.Value {
 		itemsRemoves[indexRemoves] = vm.StringValue(v.Removes[indexRemoves])
 	}
 	out.MapSet("removes", vm.ListValue(itemsRemoves))
-	itemsPruned := make([]vm.Value, len(v.Pruned))
-	for indexPruned := range v.Pruned {
-		itemsPruned[indexPruned] = vm.StringValue(v.Pruned[indexPruned])
+	itemsRemovesDirs := make([]vm.Value, len(v.RemovesDirs))
+	for indexRemovesDirs := range v.RemovesDirs {
+		itemsRemovesDirs[indexRemovesDirs] = vm.StringValue(v.RemovesDirs[indexRemovesDirs])
 	}
-	out.MapSet("pruned", vm.ListValue(itemsPruned))
+	out.MapSet("removesDirs", vm.ListValue(itemsRemovesDirs))
 	itemsKept := make([]vm.Value, len(v.Kept))
 	for indexKept := range v.Kept {
 		itemsKept[indexKept] = ObjectRefusal(v.Kept[indexKept])
@@ -6264,6 +6441,12 @@ func ObjectDiscoveredProject(v spells.DiscoveredProject, enums ffi.EnumCases) vm
 	return out
 }
 
+func ObjectDiskTickOptions(v types.DiskTickOptions) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("force", vm.BoolValue(v.Force))
+	return out
+}
+
 func ObjectExecOptions(v types.ExecOptions) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("stdin", vm.StringValue(v.Stdin))
@@ -6390,14 +6573,13 @@ func ObjectHarnessModel(v types.HarnessModel) vm.Value {
 	return out
 }
 
-func ObjectHarnessSkills(v types.HarnessSkills, enums ffi.EnumCases) vm.Value {
+func ObjectHarnessSkills(v types.HarnessSkills) vm.Value {
 	out := vm.NewMap()
 	itemsPaths := make([]vm.Value, len(v.Paths))
 	for indexPaths := range v.Paths {
 		itemsPaths[indexPaths] = vm.StringValue(v.Paths[indexPaths])
 	}
 	out.MapSet("paths", vm.ListValue(itemsPaths))
-	out.MapSet("form", enums.Case("SkillForm", string(v.Form)))
 	return out
 }
 
@@ -7086,6 +7268,7 @@ func ObjectKnowledgeRelatedOptions(v types.KnowledgeRelatedOptions) vm.Value {
 func ObjectRemoveOptions(v types.RemoveOptions) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("recursive", vm.BoolValue(v.Recursive))
+	out.MapSet("allowMissing", vm.BoolValue(v.AllowMissing))
 	return out
 }
 
@@ -7173,10 +7356,9 @@ func ObjectSetting(v types.Setting) vm.Value {
 	return out
 }
 
-func ObjectSkillsOptions(v types.SkillsOptions, enums ffi.EnumCases) vm.Value {
+func ObjectSkillsOptions(v types.SkillsOptions) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("name", vm.StringValue(v.Name))
-	out.MapSet("form", enums.Case("SkillForm", string(v.Form)))
 	return out
 }
 

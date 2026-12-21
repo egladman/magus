@@ -153,7 +153,7 @@ func Run(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("%s: %w", tool, err)
 	}
-	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithoutFFI(), buzz.WithPrelude(prelude))
+	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithPrelude(prelude))
 	defer func() { _ = sess.Close() }()
 	stdlib, _ := bindings.PureStdlib()
 	names := make([]string, len(stdlib))

@@ -15,14 +15,15 @@ require (
 	github.com/egladman/magus/libs/diagnostics v0.2.0
 	github.com/egladman/magus/libs/embed v0.1.0
 	github.com/egladman/magus/libs/gopherbuzz v0.2.0
+	github.com/egladman/magus/libs/oci v0.1.0
 	github.com/egladman/magus/libs/reagent v0.1.0
 	github.com/egladman/magus/libs/safetyscissors v0.1.0
 	github.com/egladman/magus/libs/scipbuzz v0.1.0
 	github.com/egladman/magus/libs/secrets v0.1.0
+	github.com/egladman/magus/libs/spell v0.1.0
 	github.com/egladman/magus/libs/termkit v0.1.0
 	github.com/egladman/magus/libs/text v0.1.0
 	github.com/egladman/magus/libs/xdg v0.1.0
-	github.com/evanphx/json-patch/v5 v5.9.0
 	github.com/fatih/color v1.19.0
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/go-playground/validator/v10 v10.30.3
@@ -32,7 +33,6 @@ require (
 	github.com/klauspost/compress v1.20.2
 	github.com/klauspost/pgzip v1.2.6
 	github.com/mark3labs/mcp-go v0.48.0
-	github.com/minio/selfupdate v0.6.0
 	github.com/opencontainers/go-digest v1.0.0
 	github.com/opencontainers/image-spec v1.1.1
 	github.com/pelletier/go-toml/v2 v2.4.3
@@ -65,7 +65,6 @@ require (
 )
 
 require (
-	aead.dev/minisign v0.2.0 // indirect
 	dario.cat/mergo v1.0.2 // indirect
 	github.com/Masterminds/goutils v1.1.1 // indirect
 	github.com/brunoga/deep v1.2.4 // indirect
@@ -96,7 +95,6 @@ require (
 	github.com/mattn/go-runewidth v0.0.16 // indirect
 	github.com/mitchellh/copystructure v1.2.0 // indirect
 	github.com/mitchellh/reflectwalk v1.0.2 // indirect
-	github.com/pkg/errors v0.9.1 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/rs/zerolog v1.33.0 // indirect
 	github.com/shopspring/decimal v1.4.0 // indirect
@@ -154,7 +152,11 @@ replace github.com/egladman/magus/libs/safetyscissors => ./libs/safetyscissors
 
 replace github.com/egladman/magus/libs/scipbuzz => ./libs/scipbuzz
 
+replace github.com/egladman/magus/libs/oci => ./libs/oci
+
 replace github.com/egladman/magus/libs/secrets => ./libs/secrets
+
+replace github.com/egladman/magus/libs/spell => ./libs/spell
 
 replace github.com/egladman/magus/libs/termkit => ./libs/termkit
 

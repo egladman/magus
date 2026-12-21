@@ -41,14 +41,20 @@ func RegisterPipe(ctx context.Context, sess *buzz.Session) vm.Value {
 		return ffi.ObjectSlice(ret0, ObjectPipeRecord), nil
 	}))
 	m.MapSet("emit", vm.DirectValue("pipe.emit", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		record := ffi.AnyMap(bzArgs, 0)
+		record, err := ffi.AnyMap(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		if err := std.PipeEmit(ctx, record); err != nil {
 			return vm.Null, ffi.Error(err)
 		}
 		return vm.Null, nil
 	}))
 	m.MapSet("outputs", vm.DirectValue("pipe.outputs", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		record := ffi.AnyMap(bzArgs, 0)
+		record, err := ffi.AnyMap(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ret0, err := std.PipeOutputs(ctx, record)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
@@ -56,7 +62,10 @@ func RegisterPipe(ctx context.Context, sess *buzz.Session) vm.Value {
 		return ffi.ObjectSlice(ret0, ObjectTargetArtifact), nil
 	}))
 	m.MapSet("exportTo", vm.DirectValue("pipe.exportTo", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		artifact := ffi.AnyMap(bzArgs, 0)
+		artifact, err := ffi.AnyMap(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		dest := ffi.String(bzArgs, 1)
 		ret0, err := std.PipeExport(ctx, artifact, dest)
 		if err != nil {
@@ -65,7 +74,10 @@ func RegisterPipe(ctx context.Context, sess *buzz.Session) vm.Value {
 		return ffi.StringVal(ret0), nil
 	}))
 	m.MapSet("history", vm.DirectValue("pipe.history", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		artifact := ffi.AnyMap(bzArgs, 0)
+		artifact, err := ffi.AnyMap(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ret0, err := std.PipeHistory(ctx, artifact)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
@@ -73,14 +85,20 @@ func RegisterPipe(ctx context.Context, sess *buzz.Session) vm.Value {
 		return ffi.ObjectSlice(ret0, ObjectArtifactVersion), nil
 	}))
 	m.MapSet("diff", vm.DirectValue("pipe.diff", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		artifact := ffi.AnyMap(bzArgs, 0)
+		artifact, err := ffi.AnyMap(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		if err := std.PipeDiff(ctx, artifact); err != nil {
 			return vm.Null, ffi.Error(err)
 		}
 		return vm.Null, nil
 	}))
 	m.MapSet("value", vm.DirectValue("pipe.value", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		record := ffi.AnyMap(bzArgs, 0)
+		record, err := ffi.AnyMap(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		ret0, err := std.PipeValue(ctx, record)
 		if err != nil {
 			return vm.Null, ffi.Error(err)

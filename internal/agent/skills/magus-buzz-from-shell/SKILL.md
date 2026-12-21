@@ -53,6 +53,7 @@ sandboxes it, reruns it only when an input changed, and orders it with `ctx.need
 
 A script that writes a generated file is the most common miss. As a script it reruns from
 scratch, and nothing notices when the file goes stale.{{else}}Two questions: same inputs twice -> same files written? Other work reads what it writes? Both yes -> target (cached, sandboxed, affected-tracked, ordered by `ctx.needs`).
+
 - generates files build/test/doc reads: target, declare with `ctx.writesFiles`
 - verifies or gates (`--check`, lint, drift): target `ci` needs
 - runs one project's toolchain: target, or spell op when every project of that type needs it
@@ -111,6 +112,7 @@ assuming a row's call takes the arguments you expect.
 | `{{cmd "run"}} t p` | `ctx.needs(t)` inside a target; `magus\run([...])` in a script |{{else}}Signatures: `{{cmd "describe"}} module <name>`. Check before assuming arguments.
 
 shell: Buzz
+
 - `set -euo pipefail`, `|| exit 1`: nothing; host call raises; declare `!> any`
 - `echo "msg" >&2; exit 1`: `throw "msg";`
 - `trap 'rm -rf "$TMP"' EXIT`: usually nothing; keep data in memory
@@ -471,6 +473,7 @@ translate them:
 - a retry loop with `sleep`: use `http\Retry` or `os\retry`;
 - `command -v` choosing between two tools that do the same thing;
 - globals assigned in one function and read in another: return a value.{{else}}Porting scaffolding: delete, never translate:
+
 - `die` helper: `throw`
 - existence check before read: read raises
 - temp file passing data tool -> tool, and trap cleaning it

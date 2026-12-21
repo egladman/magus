@@ -34,9 +34,6 @@ import (
 	"github.com/egladman/magus/types/daemon"
 )
 
-// maxArgs caps runRequest.Args to prevent OOM from untrusted callers.
-const maxArgs = 256
-
 // handshakeTimeout bounds how long an accepted connection may take to deliver its request
 // headers. Without it a client that connects and never writes holds a connection open
 // forever, blocking Server.Close, and letting any local caller DoS the socket.
@@ -105,12 +102,12 @@ func IsJob(ctx context.Context) bool {
 type Options struct {
 	Handler         func(ctx context.Context, args []string) error // required; ctx carries Root/Cwd
 	Limiter         *budget.Limiter                                // required; the slots every run and job here draws from
-	Version         string                                         // "" disables version-mismatch check
+	Version         string                                         // "" restricts adoption to this process
 	Address         string                                         // "" → auto-generate in SockDir()
 	WorkspaceLister func() []Workspace                             // optional; used by the server's Status RPC
 	// OnJobDone, if set, is called after every BACKGROUND job (submitJob) completes, never for
 	// an adopted foreground run, with the job's args, wall-clock duration, and outcome. The
-	// ctx still carries Root/Cwd. The server uses it to record a KIND_JOB activity event; proc
+	// ctx still carries Root/Cwd. The server uses it to record a server completion; proc
 	// stays decoupled from the trail and cache layout.
 	OnJobDone func(ctx context.Context, args []string, dur time.Duration, err error)
 	// ConfigReloader, if set, drops the workspaces the server is holding open so the next
@@ -199,6 +196,7 @@ func (s *Server) Mount(h http.Handler) (unmount func(), err error) {
 // returns once the drain is done.
 func (s *Server) Close() {
 	s.once.Do(func() {
+		s.svc.retire()
 		close(s.done) // unblocks watchSignals before we cancel/close
 		s.cancel()
 		s.mu.Lock()
@@ -206,12 +204,13 @@ func (s *Server) Close() {
 		s.listener = nil
 		s.mu.Unlock()
 		if ln != nil {
+			// The listener unlinks the socket on close. After that a replacement
+			// can own both paths, even while HTTP handlers here are unwinding.
+			_ = os.Remove(sockdir.TokenPath(s.ep.Addr))
 			_ = ln.Close()
 		}
 		// Shutdown waits for handlers, and each one runs on the context cancelled above.
 		_ = s.http.Shutdown(context.Background())
-		_ = os.Remove(s.ep.Addr)
-		_ = os.Remove(sockdir.TokenPath(s.ep.Addr))
 		close(s.closed)
 	})
 	<-s.closed
@@ -310,7 +309,7 @@ func (s *Server) routes() (http.Handler, error) {
 	proc.HandleFunc("POST "+pathRun, s.svc.handleRun)
 	proc.HandleFunc("POST "+pathJobs, s.svc.handleJob)
 	proc.HandleFunc("GET "+pathStatus, s.svc.handleStatus)
-	proc.HandleFunc("POST "+pathShutdown, s.svc.handleShutdown)
+	proc.HandleFunc("POST "+pathDrain, s.svc.handleShutdown)
 	proc.HandleFunc("POST "+pathReload, s.svc.handleReload)
 	proc.HandleFunc("POST "+pathRead, s.svc.handleRead)
 	proc.HandleFunc("/proc/", func(w http.ResponseWriter, r *http.Request) {
@@ -446,10 +445,14 @@ func (s *service) handleStatus(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *service) handleShutdown(w http.ResponseWriter, _ *http.Request) {
+	first := s.retire()
 	writeJSON(w, http.StatusAccepted, struct{}{})
-	if s.shutdownFn != nil {
-		// Close drains in-flight requests, this one included, so it cannot run inline.
-		go s.shutdownFn()
+	if first && s.shutdownFn != nil {
+		// Keep status and the original runtime alive through the last completion.
+		go func() {
+			s.work.Wait()
+			s.shutdownFn()
+		}()
 	}
 }
 
@@ -497,7 +500,7 @@ type service struct {
 	stopped         <-chan struct{}
 	lim             *budget.Limiter
 	version         string // human-facing display version; surfaced as StatusReply.Version
-	gateVersion     string // adoption identity for the version gate (see adoptionIdentity); "" disables the gate
+	gateVersion     string // adoption identity for the version gate
 	workspaceLister func() []Workspace
 	serverInfo      func() *daemon.Server
 	configReloader  func() (dropped, busy int)
@@ -506,19 +509,26 @@ type service struct {
 	calls           sync.Map // uint64 id → *activeCall, for Status reporting
 	nextID          atomic.Uint64
 	shutdownFn      func() // called by the shutdown route; set by New to srv.Close
+
+	admission sync.Mutex // orders the last work.Add before retirement calls work.Wait
+	retiring  bool
+	work      sync.WaitGroup
 }
 
-// versionAdmits reports whether a request carrying reqVersion may be adopted by this
-// server. It is the single gate shared by run and submitJob: both the client's reqVersion
-// and the server's gateVersion are adoption identities (see adoptionIdentity), so a match
-// means the two builds are provably the same code. An empty identity on EITHER side
-// disables the check: the "" escape hatch for test injection and pre-versioning clients.
 func (s *service) versionAdmits(reqVersion string) bool {
-	return s.gateVersion == "" || reqVersion == "" || reqVersion == s.gateVersion
+	return reqVersion != "" && reqVersion == s.gateVersion
 }
 
-// admitWork refuses a request to run magus that this server must not execute: one over the
-// argument limit, or one from a different build.
+// retire closes admission before the shutdown acknowledgement can reach a client.
+func (s *service) retire() bool {
+	s.admission.Lock()
+	defer s.admission.Unlock()
+	first := !s.retiring
+	s.retiring = true
+	return first
+}
+
+// Each admission owes one work.Done, including a coalesced job.
 func (s *service) admitWork(request string, args []string, version string) error {
 	if len(args) > maxArgs {
 		return fmt.Errorf("proc: %s.Args exceeds limit (%d > %d)", request, len(args), maxArgs)
@@ -526,6 +536,12 @@ func (s *service) admitWork(request string, args []string, version string) error
 	if !s.versionAdmits(version) {
 		return ErrVersionMismatch
 	}
+	s.admission.Lock()
+	defer s.admission.Unlock()
+	if s.retiring {
+		return fmt.Errorf("%w: server is draining", ErrNotAdoptable)
+	}
+	s.work.Add(1)
 	return nil
 }
 
@@ -545,6 +561,7 @@ func (s *service) run(reqCtx context.Context, req runRequest, reply *runReply) e
 	if err := s.admitWork("runRequest", req.Args, req.Version); err != nil {
 		return err
 	}
+	defer s.work.Done()
 
 	// The server's context, not the request's: a client that disconnects mid-run does not
 	// cancel the work it started.
@@ -645,6 +662,7 @@ func (s *service) submitJob(reqCtx context.Context, req jobRequest, reply *jobRe
 	// separate from cycle detection.
 	key := "job\x00" + cycleKey(req.Root, req.Cwd, req.Args)
 	if _, loaded := s.inflight.LoadOrStore(key, struct{}{}); loaded {
+		s.work.Done()
 		return nil // an identical job is already running; coalesce
 	}
 
@@ -661,6 +679,7 @@ func (s *service) submitJob(reqCtx context.Context, req jobRequest, reply *jobRe
 	// Run on the server's context, not the request's: the job must outlive the round-trip
 	// that submitted it.
 	go func() {
+		defer s.work.Done()
 		defer s.inflight.Delete(key)
 		defer untrack()
 

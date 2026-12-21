@@ -69,7 +69,7 @@ func TestOpenLayoutSelectsAnImageByRefNameAndPassesOverUnknownEntries(t *testing
 func TestOpenLayoutFindsReferrersBySubject(t *testing.T) {
 	root := t.TempDir()
 	l := assembleOne(t, root, amd64)
-	sbom, err := WriteSBOM(t.Context(), l, filepath.Join(root, "sbom.json"))
+	sbom, err := WriteSBOM(t.Context(), l, testSBOM, filepath.Join(root, "sbom.json"))
 	require.NoError(t, err)
 	attached, err := AttachReferrers(t.Context(), l, []Document{sbom}, filepath.Join(root, "attached"))
 	require.NoError(t, err)

@@ -52,9 +52,17 @@ func TestSessionEnumsReadsFromAStrictSession(t *testing.T) {
 	sess := buzz.NewSession(ctx)
 	t.Cleanup(func() { _ = sess.Close() })
 	sess.SetNativeModule("paint/shades", vm.NewMap())
-	sess.SetModuleDecls("paint/shades", `export enum<str> Shade { none = "", light = "light", dark = "dark-ish" }`)
+	sess.SetModuleDecls("paint/shades", `
+export enum<str> Shade { none = "", light = "light", dark = "dark-ish" }
+export object Session { @"until": str, }`)
 
-	got := SessionEnums(ctx, sess, "paint/shades").Case("Shade", "dark-ish")
+	enums := SessionEnums(ctx, sess, "paint/shades")
+	window := enums.Instance("Session", []string{"until"}, []vm.Value{vm.StringValue("today")})
+	until, ok := window.ObjectFieldAt(0)
+	require.True(t, ok)
+	assert.Equal(t, "today", until.AsString())
+
+	got := enums.Case("Shade", "dark-ish")
 
 	_, name, ok := got.EnumCase()
 	require.True(t, ok, "got %s, not an enum case", got.Kind())

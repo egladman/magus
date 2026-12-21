@@ -291,9 +291,7 @@ func TestChangedSinceDoesNotAskForRegionsWhenNothingChanged(t *testing.T) {
 	assert.Equal(t, Observed{ChangedKnown: true, ChangedFrom: "abc1234", RegionsKnown: true}, seen)
 }
 
-// A holder whose branch never had its checkpoint is diffed from where the two meet, so the
-// checkpoint's own commits are not read as the holder deleting them, and the result names
-// the base it used beside the checkpoint. A holder on its checkpoint is diffed from it.
+// A holder is diffed from its merge base when it lacks the checkpoint.
 func TestCheckpointObserverDiffsFromTheHoldersBase(t *testing.T) {
 	repo := testkit.NewRepository(t, map[string]string{"a.txt": "a\n"})
 	root := repo.Root()
@@ -320,6 +318,14 @@ func TestCheckpointObserverDiffsFromTheHoldersBase(t *testing.T) {
 	commit("on-plan.txt")
 	seen = observe()
 	assert.Equal(t, []any{[]string{"on-plan.txt"}, checkpoint}, []any{seen.Changed, seen.ChangedFrom}, "a holder on its checkpoint is diffed from it")
+	driver, reason := resolveDriver(t.Context(), root)
+	require.NotNil(t, driver, reason)
+	reached, known, reason := integratedBranches(t.Context(), driver, root, []string{"plan", "worker"})
+	require.True(t, known, reason)
+	assert.Equal(t, []string{"plan"}, reached)
+	_, known, reason = integratedBranches(t.Context(), driver, root, []string{"missing"})
+	assert.False(t, known)
+	assert.Contains(t, reason, "missing")
 }
 
 func TestCheckpointObserverGradesARekeyedRowForAMovedFile(t *testing.T) {
@@ -846,6 +852,11 @@ func (s *baseMergeSuite) TestAResultClaimingNothingIsOwed() {
 func (s *baseMergeSuite) TestAnotherCheckoutsDiffIsOwed() {
 	seen := s.observe()
 	s.row.CheckoutRoot = s.T().TempDir() + "/gone"
+	s.repo.Write("unrelated.go", "package unrelated\n")
+	missing := s.observe()
+	s.False(missing.ChangedKnown)
+	s.False(missing.PresentKnown)
+	s.Contains(missing.RegionsReason, "checkout")
 
 	s.False(s.verified(s.grade(seen, s.result("MAGUS.md")), "derived"))
 }
@@ -1347,7 +1358,7 @@ func TestGradeGatesOfADryRunStoreCachesNothing(t *testing.T) {
 		plant(t, s, rows...)
 		s.dryRun, s.build = dryRun, testBuild
 
-		status, err := GradeGates(t.Context(), s, "a", CheckpointObserver(a.Root(), nil))
+		status, _, err := GradeGates(t.Context(), s, "a", CheckpointObserver(a.Root(), nil))
 		require.NoError(t, err)
 		assert.True(t, status.FootprintKnown, status.FootprintReason)
 		_, err = os.Stat(footprintsDir(s.path))

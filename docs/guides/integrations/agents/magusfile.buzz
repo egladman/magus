@@ -2,6 +2,7 @@
 // loads the plugin from source. cmd/magus/testdata/script/guard_templates.txtar runs the templates.
 
 import "magus";
+import "../../../../magusfiles/build/harness" as hostconfig;
 import "../../../../magusfiles/quality/prose-lint" as prose;
 import "project/../../../../libs/textsearch" as textsearchmod;
 import "project/../../../../libs/proofread" as proofreadlib;
@@ -51,12 +52,6 @@ final OPENCODE_GLUE = ["magus-observe.buzz", "magus-buzz-check.buzz", "magus-rec
 // The copy of the glue the binary embeds (internal/agent) and installs into a workspace.
 final GLUE_COPY = "../../../../internal/agent/gen/glue";
 
-// Every script a shipped harness spell's hooks run, and the module they import. A hook
-// naming one missing here fails that harness's load.
-final GLUE = ["cursor-hook.buzz", "magus-buzz-check.buzz", "magus-checkpoint.buzz", "magus-command.buzz",
-              "magus-duration.buzz", "magus-observe.buzz", "magus-reclaim-disk.buzz", "magus-rehydrate.buzz",
-              "magus-session.buzz", "lib/hook.buzz"];
-
 // Renders guard-templates.md: the prose in guard-templates.md.tmpl, with each marker
 // replaced by the file it names.
 export fun generate(ctx: magus\Context, args: [str]) > void !> any {
@@ -68,29 +63,14 @@ export fun generate(ctx: magus\Context, args: [str]) > void !> any {
     }
     final before = hashed.value!;
 
-    ctx.needs(cursor_schemas_generate, index_generate);
+    ctx.needs(workspace\glue_generate, cursor_schemas_generate, index_generate);
     ctx.readsFiles(["guard-templates.md.tmpl", "*.buzz", "lib/*.buzz",
                     "../../../../libs/spell/*/harness/spell.buzz", "../../../../libs/spell/claude-code/mod/spell.buzz", "../../../../internal/spell/harness.buzz"]);
-    final copies = mut {<str: str>};
-    foreach (name in GLUE) { copies["{GLUE_COPY}/{name}"] = name; }
-    foreach (name in OPENCODE_GLUE) { copies["{OPENCODE_COPY}/{name}"] = name; }
-    // Literal, as the static read requires: one path per GLUE and OPENCODE_GLUE entry.
     ctx.writesFiles(["guard-templates.md", "README.md",
         "../../../../libs/spell/opencode/harness/runtime/magus-observe.buzz", "../../../../libs/spell/opencode/harness/runtime/magus-buzz-check.buzz",
-        "../../../../libs/spell/opencode/harness/runtime/magus-reclaim-disk.buzz", "../../../../libs/spell/opencode/harness/runtime/lib/hook.buzz",
-        "../../../../internal/agent/gen/glue/cursor-hook.buzz", "../../../../internal/agent/gen/glue/magus-buzz-check.buzz",
-        "../../../../internal/agent/gen/glue/magus-checkpoint.buzz", "../../../../internal/agent/gen/glue/magus-command.buzz",
-        "../../../../internal/agent/gen/glue/magus-duration.buzz", "../../../../internal/agent/gen/glue/magus-observe.buzz",
-        "../../../../internal/agent/gen/glue/magus-reclaim-disk.buzz", "../../../../internal/agent/gen/glue/magus-rehydrate.buzz",
-        "../../../../internal/agent/gen/glue/magus-session.buzz", "../../../../internal/agent/gen/glue/lib/hook.buzz"]);
-    foreach (dest, name in copies) {
-        final content = fs\readFile(name);
-        if (ctx.hasCharm("rw")) {
-            fs\writeFileAtomic(dest, content: content);
-        } else if ((fs\readFile(dest) catch "") != content) {
-            throw "[MGS4006] generate: the embedded glue " + dest + " is stale; run magus run generate:rw docs/guides/integrations/agents";
-        }
-    }
+        "../../../../libs/spell/opencode/harness/runtime/magus-reclaim-disk.buzz", "../../../../libs/spell/opencode/harness/runtime/lib/hook.buzz"]);
+    final copied = hostconfig\copyGlue(OPENCODE_GLUE, source: ".", dest: OPENCODE_COPY, write: ctx.hasCharm("rw"));
+    if (copied.error -> e) { throw e.message; }
     final tmpl = fs\readFile("guard-templates.md.tmpl");
     final files = mut {<str: str>};
     foreach (name in embed\embedNames(tmpl)) {

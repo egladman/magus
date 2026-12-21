@@ -45,8 +45,8 @@ upgrade, a translation, a release checklist.
 - **Since when.** The same record carries when the job was declared (`created`),
   taken (`registered`) and last moved (`updated`), in Unix seconds, and every file
   a job gave up, with the time and the sha256 the file had at that moment.
-- **What done means.** A job names one check, a target to run, and may declare
-  postconditions. `magus job reap` grades evidence rather than anybody's word: a passing run
+- **What done means.** A job can name a target or Buzz script as its check
+  and may declare postconditions. `magus job reap` grades evidence from a passing run
   recorded no earlier than the second the job was declared, and the diff since the revision the job
   started from. When it says no, it exits 1 and names every rule that failed.
 
@@ -192,7 +192,7 @@ job: refactor/pricing
 model tier: bounded (rank 1), default: "the declared default" at magus/modeltiers
 skills: short
 
-instructions
+task
 totals are computed in cents
 
 write paths
@@ -227,7 +227,7 @@ postcondition commands
   check: magus run test .
 the result `magus job exit refactor/pricing --stdin` reads
 {
-  "api_version": "safetyscissors.job-result/v1alpha1",
+  "api_version": "safetyscissors.job-result/v1alpha2",
   "job": "refactor/pricing",
   "changed_paths": [
     "<each file you changed>"
@@ -236,7 +236,9 @@ the result `magus job exit refactor/pricing --stdin` reads
     "command": "magus run test .",
     "output_ref": "<ref its run printed>"
   },
-  "unresolved_risks": [],
+  "unresolved": {
+    "risks": []
+  },
   "follow_ups": []
 }
 A check the machine would not seat has no ref: set "output_ref": "" and "owed": "no seat" on its validation or verification_evidence entry.
@@ -261,10 +263,10 @@ changed and which run proves it:
 <!-- golden: job_people_solo.txtar result.in.json -->
 
 ```json
-{"api_version": "safetyscissors.job-result/v1alpha1",
+{"api_version": "safetyscissors.job-result/v1alpha2",
  "changed_paths": ["pricing/total.sh"],
  "validation": {"command": "magus run test .", "output_ref": "out<hex>"},
- "unresolved_risks": []}
+ "unresolved": {"risks": []}}
 ```
 
 <!-- golden: job_people_solo.txtar exit.out -->
@@ -459,7 +461,7 @@ job: currency
 model tier: bounded (rank 1), default: "the declared default" at magus/modeltiers
 skills: short
 
-instructions
+task
 prices carry a currency code
 
 write paths
@@ -494,7 +496,7 @@ postcondition commands
   check: magus run test .
 the result `magus job exit currency --stdin` reads
 {
-  "api_version": "safetyscissors.job-result/v1alpha1",
+  "api_version": "safetyscissors.job-result/v1alpha2",
   "job": "currency",
   "changed_paths": [
     "<each file you changed>"
@@ -503,7 +505,9 @@ the result `magus job exit currency --stdin` reads
     "command": "magus run test .",
     "output_ref": "<ref its run printed>"
   },
-  "unresolved_risks": [],
+  "unresolved": {
+    "risks": []
+  },
   "follow_ups": []
 }
 A check the machine would not seat has no ref: set "output_ref": "" and "owed": "no seat" on its validation or verification_evidence entry.
@@ -707,10 +711,10 @@ with the evidence the CI step fills in once it knows the run's ref:
 <!-- golden: job_people_ci.txtar shop/ci/evidence.tmpl.json -->
 
 ```json
-{"api_version": "safetyscissors.job-result/v1alpha1",
+{"api_version": "safetyscissors.job-result/v1alpha2",
  "changed_paths": [],
  "validation": {"command": "magus run test .", "output_ref": "out<hex>"},
- "unresolved_risks": []}
+ "unresolved": {"risks": []}}
 ```
 
 The step, on the merge commit:
@@ -798,6 +802,8 @@ directory. Without `-o`, the command prints each diagram's boxes and edges as te
 
 - [Splitting other work](jobs/other-work.md): a dependency upgrade, a translation
   and a release checklist, each split into jobs.
+- [Job checks](jobs/checks.md) shows how to prove a formula with a Buzz
+  script and how targets select tests.
 - [Model tiers](jobs/model-tiers.md): declare the tiers your jobs run at, map each
   to a harness's model, and optionally pick one with a function at fork.
 - `magus job <verb> -h` ends with an example for that verb, and

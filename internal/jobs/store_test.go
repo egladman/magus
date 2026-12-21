@@ -29,6 +29,7 @@ import (
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/reagent/object"
 	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 )
@@ -74,6 +75,61 @@ func seed(t *testing.T, s *Store, row job.Job) job.Job {
 	stored, err := s.Update(t.Context(), row.ID, func(cur *job.Job) { *cur = row })
 	require.NoError(t, err)
 	return stored
+}
+
+func TestJobMutationAudit(t *testing.T) {
+	loc := tempLocation(t, t.TempDir())
+	s := NewStore(loc)
+	ctx := t.Context() // An embedded caller may have no secrets resolver.
+	cli := recorder.ContextWithEntryPoint(ctx, job.EntryPointCLI)
+	mcp := recorder.ContextWithEntryPoint(ctx, job.EntryPointMCP)
+	_, err := s.Update(cli, "target", func(row *job.Job) {
+		*row = lease("target")
+		row.Agent.Instructions = "private instructions"
+	})
+	require.NoError(t, err)
+	_, err = s.As(job.Actor{Lease: "other"}).Delete(mcp, "target", false)
+	require.Error(t, err)
+	_, err = s.As(job.Actor{Unstamped: true}).Clear(mcp)
+	require.Error(t, err)
+	private := errors.New("private details")
+	_, err = s.Mutate(ctx, "invalid id", job.AsClaim, func(*job.Job, bool, int64) error { return private })
+	require.ErrorIs(t, err, private)
+	require.NoError(t, s.Rewrite(ctx, func(*job.Rows) error { return job.ErrSkipWrite }))
+
+	calls, err := recorder.RecentCalls(ctx, loc.CacheDir, 10)
+	require.NoError(t, err)
+	require.Len(t, calls, 4)
+	slices.Reverse(calls)
+	want := []journal.Call{
+		{Origin: recorder.LocalOrigin(cli), Actor: "unbound", Name: "declare", Job: "target", Committed: true, Outcome: journal.OutcomeOK},
+		{Origin: recorder.LocalOrigin(mcp), Actor: "bound", Lease: "other", Job: "target", Name: "delete", Outcome: journal.OutcomeError, Error: "authorization refused"},
+		{Origin: recorder.LocalOrigin(mcp), Actor: "unstamped", Name: "clear", Outcome: journal.OutcomeError, Error: "authorization refused"},
+		{Origin: recorder.LocalOrigin(ctx), Actor: "unbound", Name: "claim", Outcome: journal.OutcomeError, Error: "ledger write failed"},
+	}
+	for i, call := range calls {
+		line, err := call.MarshalJSON()
+		require.NoError(t, err)
+		assert.NotContains(t, string(line), "private")
+		want[i].Time = call.Time
+		want[i].Kind = journal.CallKindJobMutation
+		want[i].Workspace = loc.Root
+	}
+	assert.Equal(t, want, calls)
+}
+
+func TestJobMutationAuditFailureLeavesWriteIntact(t *testing.T) {
+	s := tempStore(t, t.TempDir())
+	var notices bytes.Buffer
+	s.notices = &notices
+	s.cacheDir = ""
+	ctx := testkit.WithEnvResolver(t.Context())
+	_, err := s.Update(ctx, "target", func(row *job.Job) { *row = lease("target") })
+	require.NoError(t, err)
+	assert.Contains(t, notices.String(), "could not record mutation")
+	rows, err := s.Read(ctx)
+	require.NoError(t, err)
+	require.Len(t, rows.Jobs, 1)
 }
 
 type BuildRemedySuite struct {
@@ -921,6 +977,8 @@ func TestStoreHandlesALineNoWriterFinished(t *testing.T) {
 
 	_, err = s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.ErrorContains(t, err, "ends in a line no writer finished")
+	_, err = s.PinRefusal(t.Context(), "magus")
+	require.ErrorContains(t, err, "ends in a line no writer finished")
 
 	seed(t, s, lease("c"))
 	assert.Contains(t, notices.String(), "ended in a line no writer finished; the rewrite dropped it")
@@ -1247,7 +1305,7 @@ func endAttempt(t *testing.T, s *Store) {
 		u.Attempt = &job.CapturedRun{Ref: "out1", Failed: true}
 	})
 	require.NoError(t, err)
-	fileTry(t, s, "a", &job.Result{UnresolvedRisks: []string{"the second worktree was not tried"}})
+	fileTry(t, s, "a", &job.Result{Unresolved: job.Unresolved{Risks: []string{"the second worktree was not tried"}}})
 }
 
 // A fork of an ended row is the job's next attempt, and the one that
@@ -1270,7 +1328,7 @@ func TestStoreForkOfAnEndedRowFoldsTheAttempt(t *testing.T) {
 	// The trail of this checkout is empty, so the fold read no denial.
 	want := job.Attempt{Job: "a", N: 1, Status: job.AttemptStatus{
 		Ended: got.Status.Ended, End: job.AttemptEndExit,
-		Result: &job.Result{UnresolvedRisks: []string{"the second worktree was not tried"}},
+		Result: &job.Result{Unresolved: job.Unresolved{Risks: []string{"the second worktree was not tried"}}},
 		State:  job.StateFail, ObservedGeneration: 1, Checkpoint: first.Checkpoint, ReworkRounds: 1,
 		FailingRefs: []string{"out1"}, DenialsKnown: true, Retry: job.RetryVerdict{Retryable: true},
 	}}
@@ -1573,6 +1631,30 @@ func (s *jobSuite) TestTheJobStoreMigratesOneVersionOnce() {
 }
 
 func (s *jobSuite) TestTheJobStoreMigratesSeveralVersionsFromWhereItStands() {
+	s.Run("a live writer finishes before cutover", func() {
+		ctx := s.T().Context()
+		chain := jobMigrations()[:11]
+		ledger := fmt.Sprintf("%s\n%s\n", headerAt(storeVersion(11)), recordLine("build", "Running", "Running", "", ""))
+		old, path, _ := s.migratingStore(ledger, chain...)
+		before, err := os.ReadFile(path)
+		s.Require().NoError(err)
+		next := old.withMigrations(append(slices.Clone(chain), renamed(12, "aim", "parent")))
+		_, err = next.Read(ctx)
+		s.Require().ErrorContains(err, "job build is running")
+		got, err := os.ReadFile(path)
+		s.Require().NoError(err)
+		s.Equal(before, got)
+		_, err = old.Update(ctx, "build", func(row *job.Job) { row.State = job.StatePass })
+		s.Require().NoError(err)
+		rows, err := next.Read(ctx)
+		s.Require().NoError(err)
+		s.Require().Len(rows.Jobs, 1)
+		s.Equal(job.StatePass, rows.Jobs[0].State)
+		s.Equal(storeVersion(12), rows.Version)
+		_, err = old.Update(ctx, "build", func(row *job.Job) { row.State = job.StateRunning })
+		s.Require().Error(err)
+	})
+
 	body := strings.Replace(unmigrated("aim"), `{"kind":"JobList"}`, headerAt(storeVersion(1)), 1)
 	st, path, _ := s.migratingStore(body, renamed(1, "postcondition", "aim"), renamed(2, "aim", "intent"), renamed(3, "intent", "parent"))
 

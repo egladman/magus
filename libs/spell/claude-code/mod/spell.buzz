@@ -20,7 +20,7 @@ export fun mgs_getHarness() > Harness {
 }
 
 export fun mgs_getSkills() > HarnessSkills {
-    return HarnessSkills{paths = [<str>], form = SkillForm.both};
+    return HarnessSkills{paths = [<str>]};
 }
 
 // This spell wires no guard, so it writes no approval file. The function is the same

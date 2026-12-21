@@ -75,10 +75,6 @@ packages:
       AffectedComputer:
       Inspector:
       WorkspaceRepository:
-  # Public: the spell driver extension point.
-  github.com/egladman/magus/libs/spell:
-    interfaces:
-      Driver:
   # Public: the symbol index a consumer swaps out.
   github.com/egladman/magus/project/impact:
     interfaces:

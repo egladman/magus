@@ -827,7 +827,7 @@ func BenchmarkNamespaces(b *testing.B) {
 		}
 		start := func(b *testing.B) *buzz.Session {
 			ctx := b.Context()
-			s := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithoutFFI())
+			s := buzz.NewSession(ctx, buzz.WithoutFileImports())
 			if err := s.Provide(buzz.ModuleEnv{Ctx: ctx}, buzzstd.Modules...); err != nil {
 				b.Fatal(err)
 			}

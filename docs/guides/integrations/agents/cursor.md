@@ -16,7 +16,7 @@ hook config.
 | what            | where                                                                          |
 | --------------- | ------------------------------------------------------------------------------ |
 | always-on rules | `AGENTS.md` (you paste the block; magus never writes it)                       |
-| skills          | `.agents/skills`, short and full forms                                         |
+| skills          | `.agents/skills`, with linked sections                                         |
 | guard wiring    | `.cursor/hooks.json`                                                           |
 | quiet output    | not set: Cursor has no env setting; export `MAGUS_LOG_SILENT=true` yourself    |
 | shell commands  | `preToolUse`: deny and advise reach the model; the command runs as sent        |
@@ -36,8 +36,8 @@ hook config.
 
 ## Skills
 
-`magus agent install` writes the skills to `.agents/skills` in both forms, the
-short skill and its full twin, as for Codex. cursor-agent 2026.10.01 read a
+`magus agent install` writes each skill and its linked reference to
+`.agents/skills`, as for Codex. cursor-agent 2026.10.01 read a
 `SKILL.md` from each of `.agents/skills`, `.cursor/skills` and `.claude/skills`
 in a probe, so the one install serves Cursor and Codex. It also prints the managed
 magus block when your `AGENTS.md` is missing it or carrying a stale one, and you

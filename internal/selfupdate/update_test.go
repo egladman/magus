@@ -15,6 +15,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 
@@ -22,6 +24,88 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestSelfUpdateLocal(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the candidate is a POSIX shell script")
+	}
+	t.Setenv("MAGUS_UPDATE_URL", "invalid://no-discovery")
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	source := filepath.Join(dir, "next")
+	target := filepath.Join(dir, "magus")
+	marker := filepath.Join(dir, "ran")
+	t.Setenv("MARKER", marker)
+	t.Setenv("MAGUS_NO_BOOTSTRAP_EXEC", "0")
+	const body = `#!/bin/sh
+[ "$MAGUS_NO_BOOTSTRAP_EXEC" = 1 ] && [ "$*" = "version --client -o json" ] || exit 1
+echo "$0" > "$MARKER"
+echo '{"commit":"abc","build_date":"2099-01-01T00:00:00Z"}'
+`
+	require.NoError(t, os.WriteFile(source, []byte(body), 0o755))
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(body)))
+	req := Request{Local: source, BinDir: dir, DryRun: true}
+	res, err := Update(t.Context(), req)
+	require.NoError(t, err)
+	assert.Equal(t, Result{Outcome: OutcomeDryRun, Local: source, Path: target, SHA256: digest}, res)
+	require.NoFileExists(t, marker)
+	require.NoFileExists(t, target)
+
+	req.SHA256 = fmt.Sprintf("%x", sha256.Sum256(nil))
+	req.ConfirmLocal = func(Result) error { return os.ErrPermission }
+	for _, dry := range []bool{true, false} {
+		req.DryRun = dry
+		_, err = Update(t.Context(), req)
+		require.ErrorContains(t, err, "SHA-256 mismatch")
+		require.NoFileExists(t, marker)
+	}
+	req.SHA256 = digest
+	_, err = Update(t.Context(), req)
+	require.ErrorIs(t, err, os.ErrPermission)
+	require.NoFileExists(t, marker)
+	require.NoFileExists(t, target)
+
+	req.ConfirmLocal = func(build Result) error {
+		require.NoFileExists(t, marker)
+		require.Equal(t, res, build)
+		return os.WriteFile(source, []byte("changed"), 0o755)
+	}
+	res, err = Update(t.Context(), req)
+	require.NoError(t, err)
+	assert.Equal(t, Result{Outcome: outcomeInstalled, Latest: "abc", Local: source, Path: target, SHA256: digest}, res)
+	probed, err := os.ReadFile(marker)
+	require.NoError(t, err)
+	assert.Contains(t, string(probed), ".magus-stage-")
+	got, err := os.ReadFile(target)
+	require.NoError(t, err)
+	assert.Equal(t, body, string(got))
+}
+
+func TestSelfUpdateLocalProbeCannotReplaceTheCandidate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the candidate is a POSIX shell script")
+	}
+	const body = `#!/bin/sh
+mv "$0" "$0.old"
+echo changed > "$0"
+echo '{"commit":"abc","build_date":"2099-01-01T00:00:00Z"}'
+`
+	dir := t.TempDir()
+	source := filepath.Join(dir, "next")
+	require.NoError(t, os.WriteFile(source, []byte(body), 0o755))
+	req := Request{Local: source, BinDir: dir, ConfirmLocal: func(Result) error { return nil }}
+	_, err := Update(t.Context(), req)
+	require.ErrorContains(t, err, "staged file was replaced")
+	require.NoFileExists(t, filepath.Join(dir, "magus"))
+}
+
+func TestSelfUpdateLocalRejectsReleaseFlags(t *testing.T) {
+	for _, req := range []Request{{Check: true}, {Force: true}, {Version: "v1.0.0"}} {
+		req.Local = "./candidate"
+		_, err := Update(t.Context(), req)
+		require.ErrorContains(t, err, "apply only to releases")
+	}
+}
 
 // testIndexExpiry is far enough out that no fixture index expires while a test runs.
 const testIndexExpiry = "2999-01-01T00:00:00Z"
@@ -210,7 +294,7 @@ func makeStandInTarball(t *testing.T) []byte {
 	if runtime.GOOS == "windows" {
 		binaryName = "magus.exe"
 	}
-	content := []byte("#!/bin/sh\necho stand-in magus\n")
+	content := []byte("#!/bin/sh\necho v0.4.0\n")
 
 	var buf bytes.Buffer
 	gw := gzip.NewWriter(&buf)
@@ -451,6 +535,10 @@ func TestSelfUpdate_BinDir(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, runUpdate(t, Request{DryRun: true, BinDir: dir}),
 		"expected success with --bin-dir")
+	if runtime.GOOS != "windows" {
+		require.NoError(t, runUpdate(t, Request{BinDir: dir}))
+		require.FileExists(t, filepath.Join(dir, "magus"))
+	}
 }
 
 func TestSelfUpdate_BinDirNotExist(t *testing.T) {

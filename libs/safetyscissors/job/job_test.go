@@ -169,6 +169,17 @@ func (s *jobSuite) TestPathsIntersectByPrefixAndClaim() {
 	s.False(PathsIntersect("", "run.go"), "an entry naming nothing claims nothing")
 }
 
+func (s *jobSuite) TestARemoveEntryIsHeldAgainstOtherJobsAndForRemoval() {
+	row := Job{Paths: Paths{Write: []string{"a.go", "b.go"}, Soft: []string{"b.go"}, Remove: []string{"libs/old"}}}
+
+	s.Equal([]string{"a.go", "libs/old"}, row.HardPaths())
+	entry, held := row.HeldForRemoval("libs/old/magusfile.buzz")
+	s.True(held)
+	s.Equal("libs/old", entry)
+	_, held = row.HeldForRemoval("a.go")
+	s.False(held, "a write path is edited, not held for removal")
+}
+
 func (s *jobSuite) TestPathWithinOnlyNarrows() {
 	s.True(PathWithin("internal/job/store.go", "internal/job"))
 	s.True(PathWithin("internal/job/*_test.go", "internal/**/*.go"))
@@ -236,9 +247,29 @@ func (s *jobSuite) TestAStrictDecodeRefusesAnAuthoredDeclarationsUnknownMember()
 	s.Nil(d.Unknown())
 }
 
+// fork --stdin decodes a declaration strictly, then applies it.
+func (s *jobSuite) TestADecodedRemoveListReachesTheRow() {
+	var d Declaration
+	s.Require().NoError(codecjson.UnmarshalStrict([]byte(`{"api_version":"safetyscissors.job/v1alpha1","id":"a","paths":{"remove":[" libs/old ",""]}}`), &d))
+	var row Job
+	d.Apply(&row)
+
+	s.Equal([]string{"libs/old"}, row.Paths.Remove)
+}
+
+func (s *jobSuite) TestARemoveEntryOutsideTheWorkspaceIsAFault() {
+	faults := Declaration{ID: "a", Paths: Paths{Remove: []string{"../elsewhere"}}}.Faults()
+
+	fields := make([]string, len(faults))
+	for i, f := range faults {
+		fields[i] = f.Field
+	}
+	s.Contains(fields, "paths.remove[0]")
+}
+
 func (s *jobSuite) TestAResultKeepsUnknownMembersToo() {
 	var r Result
-	s.Require().NoError(json.Unmarshal([]byte(`{"api_version":"v","job":"a","changed_paths":[],"unresolved_risks":[],"confidence":"high"}`), &r))
+	s.Require().NoError(json.Unmarshal([]byte(`{"api_version":"v","job":"a","changed_paths":[],"unresolved":{"risks":[]},"confidence":"high"}`), &r))
 	s.Equal([]string{"confidence"}, r.Unknown())
 	out, err := codecjson.Marshal(r)
 	s.Require().NoError(err)

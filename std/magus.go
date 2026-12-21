@@ -27,7 +27,6 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/step"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
-	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/types"
 	difftypes "github.com/egladman/magus/types/diff"
 )
@@ -1523,11 +1522,7 @@ func historyMetricsRequest(ctx context.Context, member string, opts types.Histor
 	return a, opts, nil
 }
 
-// workspaceCacheDir is the structural seam for the one capability
-// types.WorkspaceRepository does not carry that opening a job Store needs: the
-// workspace's cache directory, which the store adopts its pre-move rows from. Satisfied
-// by the real *magus.Magus the same way std.Analyzer is, recovered by assertion so std
-// and root magus name neither each other.
+// workspaceCacheDir locates the workspace's cached outputs.
 type workspaceCacheDir interface {
 	CacheDir() string
 }
@@ -1556,15 +1551,14 @@ func jobStoreFromContext(ctx context.Context, member string) (*jobs.Store, error
 			"magus\\%s: no workspace on the context: the job store is read from the workspace magus already has open, so this is callable from a magusfile target or a `magus buzz` script run INSIDE a workspace, not from a spell or a script outside one. Run from inside the workspace instead",
 			member)
 	}
-	cd, ok := ws.(workspaceCacheDir)
+	placed, ok := ws.(interface{ JobPlace() jobs.Location })
 	if !ok {
-		return nil, fmt.Errorf("%s: this workspace has no cache directory", member)
+		return nil, fmt.Errorf("%s: this workspace has no job store location", member)
 	}
-	stateBase, err := xdg.StateDir()
-	if err != nil {
-		return nil, fmt.Errorf("%s: resolve the user state dir that holds the job store: %w", member, err)
+	loc := placed.JobPlace()
+	if loc.Skew == nil {
+		return nil, fmt.Errorf("%s: this workspace has no job store contract check", member)
 	}
-	loc := jobs.Location{CacheDir: cd.CacheDir(), StateBase: stateBase, Root: ws.Root()}
 	// Recovered by assertion like workspaceCacheDir; declared here, inside the one
 	// declaration this door owns.
 	type modelTiered interface {
@@ -1600,13 +1594,7 @@ func jobStoreFromContext(ctx context.Context, member string) (*jobs.Store, error
 			return res.Seed, nil
 		}
 	}
-	// Ctx-only, not jobs.RunLease: the daemon's environment names nobody's lease, and a script
-	// that unset BAGGAGE mid-run must not become an orchestrator. The checkout's record still
-	// outranks this claim.
-	if claim := jobtypes.LeaseFromContext(ctx); claim != "" {
-		lease, _ := jobs.ActingLease(loc, claim)
-		loc.Actor = &jobtypes.Actor{Lease: lease}
-	}
+	loc.Actor = jobs.ActingActorFromContext(ctx, loc)
 	return jobs.NewStore(loc), nil
 }
 

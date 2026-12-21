@@ -118,7 +118,7 @@ note: judging fr/upgrading's postconditions; a postcondition naming a symbol loa
 note: judged fr/upgrading's postconditions in 0ms
 [error] 1 problem:
   1. [MGS3032] paths.write[0]: fr/upgrading declares "docs/fr/install.md", and fr/install (running, updated 0s ago) already holds "docs/fr/install.md". Both are live and neither is the other's parent, child, or depends_on partner, so docs/fr/install.md has one owner unless the rows say otherwise. fr/install has touched none yet in it so far. fr/install has changed nothing under docs/fr/install.md
-     hint: Claim `docs/fr/install.md#<declaration>` on both rows, add `--depends-on fr/install` to fr/upgrading, or fold fr/upgrading into fr/install; or the root narrows fr/install to what it has changed with `magus job apply fr/install --release-write-path docs/fr/install.md`, which keeps its postconditions. Not granted: fr/upgrading wants docs/fr/install.md whole; a fork claiming only declarations fr/install has not touched is granted them
+     hint: Claim `docs/fr/install.md#<declaration>` on both rows, add `--depends-on fr/install` to fr/upgrading, or fold fr/upgrading into fr/install; or the root narrows fr/install to what it has changed with `magus job write-paths fr/install --remove docs/fr/install.md`, which keeps its postconditions. Not granted: fr/upgrading wants docs/fr/install.md whole; a fork claiming only declarations fr/install has not touched is granted them
 not checked:
   the symbol, claim, test, check and workspace checks and the write proof: not run, since this fork already contends with a live job; fork again once it does not
 ```
@@ -190,7 +190,7 @@ way out instead of pretending:
 
 ```console
 $ magus job exit release-1.3/notes --stdin <<'EOF'
-{"api_version": "safetyscissors.job-result/v1alpha1", "changed_paths": [], "unresolved_risks": ["the notes need the final benchmark numbers"]}
+{"api_version": "safetyscissors.job-result/v1alpha2", "changed_paths": [], "unresolved": {"risks": ["the notes need the final benchmark numbers"]}}
 EOF
 exited release-1.3/notes, recorded exited, with its result filed. Whoever forked it verifies with `magus job reap release-1.3/notes`
 ```

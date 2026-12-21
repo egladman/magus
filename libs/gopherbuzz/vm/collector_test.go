@@ -1,4 +1,4 @@
-//go:build !buzz_safe && !buzz_unsafe
+//go:build !buzz_safe
 
 package vm
 
@@ -123,7 +123,7 @@ func TestFreeKeepsAnInstanceUntilItsCollectorRuns(t *testing.T) {
 
 func TestFreeAtTickWaitsForItsFloorAndForCollectors(t *testing.T) {
 	if collectEager {
-		t.Skip("collecting at every instruction collects before the floor")
+		t.Skip("collecting at every tick collects before the floor")
 	}
 	owner := NewCollectingOwner()
 	vm := NewVM(context.Background())
@@ -278,7 +278,7 @@ func TestHoldResultOnAContextWithNoVMIsKeptByEveryRunningVM(t *testing.T) {
 // A call returns to a native of a running interpreter as often as to the host.
 func TestFreeIfDueFreesAsACallReturnsToANative(t *testing.T) {
 	if collectEager {
-		t.Skip("collecting at every instruction collects before the floor")
+		t.Skip("collecting at every tick collects before the floor")
 	}
 	owner := NewCollectingOwner()
 	vm := NewVM(context.Background())
@@ -299,7 +299,7 @@ func TestFreeIfDueFreesAsACallReturnsToANative(t *testing.T) {
 // An owner that did not ask to collect frees nothing before its release.
 func TestAnOwnerFreesNothingUnlessItCollects(t *testing.T) {
 	if collectEager {
-		t.Skip("collecting at every instruction makes every owner collect")
+		t.Skip("collecting at every tick makes every owner collect")
 	}
 	owner := new(Owner)
 	dropped := ownedList(owner)

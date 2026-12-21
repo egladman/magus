@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 
 	"github.com/egladman/magus/internal/file"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
@@ -45,7 +46,7 @@ const GuardSymbol = "symbol"
 // guardIndexKinds are the node kinds the index lists by id.
 var guardIndexKinds = []string{types.KindDiagnostic, types.KindDocSection, types.KindTarget, types.KindFile}
 
-const guardIndexHeader = "magus.guard-index/v1alpha1"
+const guardIndexHeader = "magus.guard-index/v1alpha2"
 
 // GuardIndexPath is the index file under a workspace cache dir.
 func GuardIndexPath(cacheDir string) string { return filepath.Join(StoreDir(cacheDir), "guard.idx") }
@@ -117,6 +118,7 @@ type GuardIndex struct {
 	built        GuardCheckout
 	ids          map[string][]string // sorted
 	symbolIDs    map[string][]string // symbol name to the ids that carry it
+	examples     map[string]guardExample
 	files        []guardFileStamp
 	dirs         []guardDirStamp
 
@@ -218,6 +220,7 @@ func WriteGuardIndex(cacheDir, root string, g *Graph, symbolsFresh bool, at Guar
 			ids[n.Kind] = append(ids[n.Kind], n.ID)
 		}
 	}
+	examples := guardExamples(g, ids[types.KindFile])
 	files, err := guardSourceFiles(absRoot)
 	if err != nil {
 		return err
@@ -251,6 +254,13 @@ func WriteGuardIndex(cacheDir, root string, g *Graph, symbolsFresh bool, at Guar
 		}
 		fmt.Fprintf(&b, "d %x %s\n", digest, d)
 	}
+	for _, dir := range slices.Sorted(maps.Keys(examples)) {
+		row, err := json.Marshal(examples[dir])
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(&b, "p %s\n", row)
+	}
 	for _, kind := range slices.Sorted(maps.Keys(ids)) {
 		list := slices.Compact(slices.Sorted(slices.Values(ids[kind])))
 		for _, id := range list {
@@ -263,6 +273,74 @@ func WriteGuardIndex(cacheDir, root string, g *Graph, symbolsFresh bool, at Guar
 		}
 	}
 	return file.ReplaceFile(GuardIndexPath(cacheDir), []byte(b.String()), 0o600)
+}
+
+// guardExample describes an existing file, never a claim on a proposed one.
+type guardExample struct {
+	File  string `json:"file"`
+	Owner string `json:"owner,omitempty"`
+	Test  string `json:"test,omitempty"`
+}
+
+// Select at build time so a write checks only its ancestors. Prefer an
+// explicit test relationship, then a declared owner, then file ID order.
+func guardExamples(g *Graph, files []string) map[string]guardExample {
+	owners, tests := map[string]string{}, map[string]string{}
+	for _, e := range g.edges {
+		if e.Relation == types.RelationOwns && strings.HasPrefix(e.Source, types.KindOwner+":") {
+			if prev := owners[e.Target]; prev == "" || e.Source < prev {
+				owners[e.Target] = e.Source
+			}
+		}
+		if e.Relation == types.RelationSplits && e.Attrs[attrSplitClass] == splitTest {
+			if n, ok := g.node(e.Source); ok && n.Kind == types.KindFile && n.Attrs[attrGenerated] != "true" {
+				if prev := tests[e.Target]; prev == "" || e.Source < prev {
+					tests[e.Target] = e.Source
+				}
+			}
+		}
+	}
+	examples := map[string]guardExample{}
+	for _, id := range files {
+		n, _ := g.node(id)
+		if n.Attrs[attrGenerated] == "true" {
+			continue
+		}
+		file := strings.TrimPrefix(id, types.KindFile+":")
+		dir := path.Dir(file)
+		candidate := guardExample{
+			File:  file,
+			Owner: strings.TrimPrefix(owners[id], types.KindOwner+":"),
+			Test:  strings.TrimPrefix(tests[id], types.KindFile+":"),
+		}
+		if prev, ok := examples[dir]; !ok || candidate.strongerThan(prev) {
+			examples[dir] = candidate
+		}
+	}
+	return examples
+}
+
+func (e guardExample) strongerThan(prev guardExample) bool {
+	if (e.Test == "") != (prev.Test == "") {
+		return e.Test != ""
+	}
+	return e.Owner != "" && prev.Owner == ""
+}
+
+// Nearby returns one example under the closest indexed ancestor, with
+// its declared owner and test split if present. A snapshot cannot prove
+// that a test exercises the proposed behavior.
+func (x *GuardIndex) Nearby(dir string) (file, owner, test string) {
+	for {
+		if e, ok := x.examples[dir]; ok {
+			return e.File, e.Owner, e.Test
+		}
+		parent := path.Dir(dir)
+		if parent == dir {
+			return "", "", ""
+		}
+		dir = parent
+	}
 }
 
 // writeGuardRefs writes every file that defines or references a symbol, keyed by the
@@ -409,7 +487,7 @@ func readGuardIndex(cacheDir, root string, headerOnly bool) (*GuardIndex, error)
 		return nil, err
 	}
 	defer f.Close()
-	x := &GuardIndex{refsPath: guardRefsPath(cacheDir), ids: map[string][]string{}, symbolIDs: map[string][]string{}, fresh: map[string]bool{}}
+	x := &GuardIndex{refsPath: guardRefsPath(cacheDir), ids: map[string][]string{}, symbolIDs: map[string][]string{}, fresh: map[string]bool{}, examples: map[string]guardExample{}}
 	s := bufio.NewScanner(f)
 	s.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	if !s.Scan() || s.Text() != guardIndexHeader {
@@ -450,6 +528,12 @@ func readGuardIndex(cacheDir, root string, headerOnly bool) (*GuardIndex, error)
 				continue
 			}
 			x.dirs = append(x.dirs, guardDirStamp{rel: rel, digest: v})
+		case "p":
+			var e guardExample
+			if err := json.Unmarshal([]byte(rest), &e); err != nil {
+				return nil, err
+			}
+			x.examples[path.Dir(e.File)] = e
 		case "y":
 			name, id, ok := strings.Cut(rest, " ")
 			if ok {

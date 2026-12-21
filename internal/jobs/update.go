@@ -182,7 +182,7 @@ func PutMerge(p job.Put) (func(*job.Job), error) {
 	}
 	if p.BriefFormat != nil {
 		if f := *p.BriefFormat; f != "" && !f.Valid() {
-			err = errors.Join(err, fmt.Errorf("jobs: brief_format %q is not one of %s, or empty for magus.yaml's agents.brief_format",
+			err = errors.Join(err, fmt.Errorf("jobs: brief_format %q is not one of %s, or empty to clear the recorded format",
 				f, strings.Join(f.Values(), ", ")))
 		} else {
 			set = append(set, func(u *job.Job) { u.BriefFormat = f })

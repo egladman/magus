@@ -702,6 +702,8 @@ type runAttemptRecord struct {
 	Dirty              bool     `json:"dirty,omitzero"`
 	Lease              string   `json:"lease,omitempty"`
 	ExtraArgs          []string `json:"extra_args,omitempty"`
+	Check              Check    `json:"check,omitzero"`
+	Checkpoint         string   `json:"checkpoint,omitempty"`
 	ObservedGeneration int      `json:"observed_generation,omitzero"`
 }
 
@@ -901,7 +903,7 @@ func recordResult(r *Result) *resultRecord {
 	out := &resultRecord{
 		Job: r.Job, ChangedPaths: slices.Clone(r.ChangedPaths), Validation: resultValidationRecord(r.Validation),
 		Findings:    slices.Clone(r.Findings),
-		Descendants: slices.Clone(r.Descendants), UnresolvedRisks: slices.Clone(r.UnresolvedRisks),
+		Descendants: slices.Clone(r.Descendants), UnresolvedRisks: slices.Clone(r.Unresolved.Risks),
 		FollowUps: slices.Clone(r.FollowUps), ObservedGeneration: r.ObservedGeneration,
 	}
 	for _, e := range r.VerificationEvidence {
@@ -918,7 +920,7 @@ func (r *resultRecord) result() *Result {
 	out := &Result{
 		Job: r.Job, ChangedPaths: r.ChangedPaths, Validation: ResultValidation(r.Validation),
 		Findings:    slices.Clone(r.Findings),
-		Descendants: r.Descendants, UnresolvedRisks: r.UnresolvedRisks, FollowUps: r.FollowUps,
+		Descendants: r.Descendants, Unresolved: Unresolved{Risks: r.UnresolvedRisks}, FollowUps: r.FollowUps,
 		ObservedGeneration: r.ObservedGeneration,
 	}
 	for _, e := range r.VerificationEvidence {
@@ -972,5 +974,15 @@ func unmarshalWithSchema(data []byte, dst any, schema *json.ObjectSchema) error 
 
 func (r *attemptRecord) UnmarshalJSON(data []byte) error {
 	type plain attemptRecord
-	return unmarshalWithSchema(data, (*plain)(r), &schema.Attempt)
+	if err := unmarshalWithSchema(data, (*plain)(r), &schema.Attempt); err != nil {
+		return err
+	}
+	// A write for another job can compact this line too.
+	if r.Header != attemptType() {
+		return &NewerRecordsError{
+			Record: fmt.Sprintf("attempt %d of %s", r.Spec.N, r.Spec.Job), Path: attemptsFileName,
+			Want: attemptType(), Got: r.Header,
+		}
+	}
+	return nil
 }

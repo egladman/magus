@@ -27,15 +27,15 @@ var unusable sync.Once
 // wiring. Socket and Activity are funcs: server startup sets both, maybe
 // after Start, so the scheduler reads them at each tick.
 type Options struct {
-	Schedule config.Maintenance // per-job intervals; the only config the scheduler reads
-	Socket   func() string      // server proc socket address to submit to and query
-	Activity func() string      // activity log base, where KIND_JOB runs are recorded
-	Version  string             // adoption identity for submitted jobs
+	Schedule config.Maintenance         // per-job intervals; the only config the scheduler reads
+	Socket   func() string              // server proc socket address to submit to and query
+	Activity func() (base, root string) // server trail and the workspace being maintained
+	Version  string                     // adoption identity for submitted jobs
 }
 
 // scheduledJob is one job the server runs on its own: the worker argv to submit, the minimum
 // interval since its last run, and the trail action string that identifies its runs (the
-// space-joined argv, matching how the server records a KIND_JOB event).
+// space-joined argv, matching how the server records a completion).
 type scheduledJob struct {
 	argv     []string
 	interval time.Duration
@@ -92,16 +92,17 @@ func buildSchedule(m config.Maintenance) []scheduledJob {
 // tick. Submits are best-effort (a job's own success is observed via the trail / Dashboard);
 // coalescing means a job already running or freshly submitted is never duplicated.
 func runDue(ctx context.Context, opts Options, schedule []scheduledJob) {
-	base, addr := opts.Activity(), opts.Socket()
-	if base == "" || addr == "" {
-		// Not "not up yet". Both are published during startup, so a tick that still finds
+	base, root := opts.Activity()
+	addr := opts.Socket()
+	if base == "" || root == "" || addr == "" {
+		// Not "not up yet". All are published during startup, so a tick that still finds
 		// one empty is a scheduler that will never run a job for the server's whole life,
 		// and it used to reach that state in silence, which is how mcp.enabled: false came
 		// to disable every scheduled job with nothing said. Once, because the condition
 		// does not change and a line every quarter hour is a line people filter.
 		unusable.Do(func() {
 			slog.With(attr.Component("maintenance")).WarnContext(ctx, "scheduler idle for the life of this server; no job will run",
-				slog.String("trail_base", base), slog.String("socket", addr))
+				slog.String("trail_base", base), slog.String("root", root), slog.String("socket", addr))
 		})
 		return
 	}
@@ -111,7 +112,7 @@ func runDue(ctx context.Context, opts Options, schedule []scheduledJob) {
 	}
 	now := time.Now()
 	for _, j := range schedule {
-		due, err := isDue(ctx, base, j, now)
+		due, err := isDue(ctx, base, root, j, now)
 		if err != nil {
 			slog.With(attr.Component("maintenance")).WarnContext(ctx, "the activity log did not read, so the job waits for the next tick",
 				slog.String("job", j.action), attr.Error(err))
@@ -125,9 +126,9 @@ func runDue(ctx context.Context, opts Options, schedule []scheduledJob) {
 
 // isDue reports whether j should run now: true if it has never run within the retained trail, or
 // if at least its interval has elapsed since its last run (finish time = recorded start plus
-// duration). Pure over (base, now) so the schedule decision is testable without a live server.
-func isDue(ctx context.Context, base string, j scheduledJob, now time.Time) (bool, error) {
-	ev, ok, err := recorder.LastJob(ctx, base, j.action)
+// duration). A command run for another workspace cannot reset this schedule.
+func isDue(ctx context.Context, base, root string, j scheduledJob, now time.Time) (bool, error) {
+	ev, ok, err := recorder.LastServerCompletion(ctx, base, root, j.action)
 	if err != nil {
 		return false, err
 	}

@@ -3,21 +3,17 @@ title: magus-context-audit
 generated_from: internal/agent/skills/magus-context-audit/SKILL.md
 description: "Audit the instructions an agent was given for statements that contradict each other or no longer match the tools."
 tags: [agents, skills, magus-context-audit]
-skill_full_bytes: 5899
-skill_short_bytes: 3474
 ---
 
 # magus-context-audit
 
 Audit the instructions an agent was given for statements that contradict each other or no longer match the tools. Covers the repo instruction file, installed skills, memory, the routing index, hook text and user-level files. Use after changing a guard rule, a denied command, or a documented workflow; before shipping a change to the agent integration; and when an agent has been behaving inconsistently or ignoring a rule. This is a lens over INSTRUCTIONS, not over code: it reports ranked findings for a human to act on and never edits anything itself.
 
-Install it, rather than copying from this page:
+Install the catalog with its provenance stamps so `magus doctor` can check for changes.
 
 ```sh
-magus agent install .claude/skills   # writes both forms below
+magus agent install .claude/skills
 ```
-
-An installed copy carries a provenance stamp, so `magus doctor` can tell you when a magus upgrade has made it stale. Text copied from this page carries none.
 
 ## What an installed copy carries
 
@@ -30,24 +26,12 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `695d48a094e8` |
-| `skill-variant` | `full` |
+| `skill-content` | `0b5411024fc8` |
+| `skill-variant` | `short` |
 
-The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
+The `skill-content` digest covers the source of this skill and its reference.
 
-## The two forms
-
-Both are hand-authored from one source body. The short form is the always-loaded primary - the enumeration dropped, the judgment kept, for the most capable readers rather than the least. The full form is its `<name>-full` twin, loaded by name when a reader wants the rationale. The bar above shows how much shorter the primary is; switch between them here to see exactly what it gave up. See [Skills](../../guides/integrations/agents/skills.md) for how to choose.
-
-<article class="landing-tabs">
-<header>
-<input type="radio" name="magus-context-audit-variant" id="magus-context-audit-tab-short" checked>
-<label for="magus-context-audit-tab-short">Short form</label>
-<input type="radio" name="magus-context-audit-variant" id="magus-context-audit-tab-full">
-<label for="magus-context-audit-tab-full">Full form</label>
-</header>
-
-<section class="landing-tabpanel">
+## SKILL.md
 
 ```sh
 magus agent install --tar | tar -xO -f - magus-context-audit/SKILL.md
@@ -62,9 +46,12 @@ Looks at text, not code: everything agent loads as authoritative, from sources m
 Agent reads all of it in one window; cannot tell which line newer or which file wins.
 When two lines disagree -> agent picks one arbitrarily or stalls.
 
+[Details](reference.md#auditing-the-instructions-an-agent-was-given)
+
 ## Enumerate before reading
 
 Cannot audit what you cannot list; riskiest source: one nobody remembers loading.
+
 - repo agent file (`CLAUDE.md`, `AGENTS.md`, ...): always loaded, whole file, never scoped
 - installed skills: whole directory; stale one looks identical to current
 - local workspace-owned skill (`magus-local-development`): loads beside shipped set; nothing generates or verifies it
@@ -73,6 +60,8 @@ Cannot audit what you cannot list; riskiest source: one nobody remembers loading
 - hook-injected text: fires on every matching tool call; nothing displays it in one place
 - user-level or global instruction file: invisible from inside repo; outranks nothing
 - tool output agent trusts: deny reasons, usage text, doctor hints
+
+[Details](reference.md#enumerate-before-reading)
 
 ## Check claims against tools, not documents
 
@@ -91,15 +80,20 @@ Work outward from what changed (diff, changelog, recent decision), not reading e
 grep -rn "<the command or rule>" <every source you enumerated>
 ```
 
+[Details](reference.md#check-claims-against-the-tool-not-against-the-other-documents)
+
 ## Rank
 
 Every finding carries command that reproduces it; finding nobody can re-run is opinion.
 Order:
+
 1. Dead end: A forbids X, B requires X, no third path. Agent must break one or stall.
 2. Stale claim: names command that no longer exists, no longer works, or now denied.
 3. Split verdict: two sources describe one decision differently (one "advised", other "denied"); agent cannot tell which current. Local statement contradicting shipped skill: always this. Check each local statement's `retire-when` while here; retire-when may already be true.
 4. Orphaned successor: denial or deprecated command names tool no statement documents.
 5. Silent copies: one statement restated in several places.
+
+[Details](reference.md#rank-what-you-find)
 
 ## Do not report
 
@@ -107,6 +101,8 @@ Order:
 - Record of history: "Verified on <date> by doing X" describes what happened, not what to do now; journal entries point-in-time by nature.
 - Stated exception: "Never pipe output, EXCEPT <case>" looks like conflict to grep; one statement with carve-out.
 - Labeled note describing old behavior on purpose.
+
+[Details](reference.md#do-not-report-these)
 
 ## Recommend, then verify fix landed
 
@@ -121,19 +117,29 @@ magus doctor    # the agent skills check must report a CHANGED digest, or the in
 Stale binary re-installs old body, reports success.
 Prefer deleting conflicting line over reconciling.
 When statement must appear twice -> one is source, other names it, not restates it.
+
+[Details](reference.md#recommend-then-verify-the-fix-landed)
 ````
 
-
-</section>
-
-<section class="landing-tabpanel">
+## reference.md
 
 ```sh
-magus agent install --tar | tar -xO -f - magus-context-audit-full/SKILL.md
+magus agent install --tar | tar -xO -f - magus-context-audit/reference.md
 ```
 
 ````markdown
-# Auditing the instructions an agent was given
+# magus-context-audit reference
+
+## Contents
+
+- Auditing the instructions an agent was given
+- Enumerate before reading
+- Check claims against the tool, not against the other documents
+- Rank what you find
+- Do not report these
+- Recommend, then verify the fix landed
+
+## Auditing the instructions an agent was given
 
 This is a LENS, like `magus\history().hotspots`: it observes and ranks; it does not gate.
 The output is a findings list a human decides on, never an automatic edit.
@@ -146,14 +152,6 @@ which file outranks which, or which was written for a version of the tools that
 no longer exists. When two lines disagree, that is not a documentation nit: the
 model cannot resolve it from inside, so it picks one arbitrarily, alternates
 across turns, or spends reasoning budget arbitrating instead of working.
-
-## Contents
-
-- Enumerate before reading
-- Check claims against the tool, not against the other documents
-- Rank what you find
-- Do not report these
-- Recommend, then verify the fix landed
 
 ## Enumerate before reading
 
@@ -258,7 +256,3 @@ contradict itself. When a statement must appear twice, make one the source and h
 the other name it, not restate it.
 ````
 
-
-</section>
-
-</article>

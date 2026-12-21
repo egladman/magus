@@ -13,9 +13,9 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/jobs/evidence/coverage"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/recorder"
-	"github.com/egladman/magus/internal/unverified"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -95,7 +95,7 @@ func gradeWorkspaceCommand(ctx context.Context, deps Dependencies, judged verdic
 			return bind(rule), err
 		}
 	}
-	ctx = unverified.WithReader(ctx, guardUnverified(deps))
+	ctx = coverage.WithReader(ctx, guardUnverified(deps))
 	asked := askWorkspaceRules(ctx, seamCommand, deps, resolve, bind(deps.CommandRule))
 	denied := asked.denyShort(ctx, func() judgedCall { return commandCall(ctx, in, at) }, at)
 	if in.preauth != "" && asked.answer.Decision != verdict.Deny {

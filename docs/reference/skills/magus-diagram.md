@@ -3,21 +3,17 @@ title: magus-diagram
 generated_from: internal/agent/skills/magus-diagram/SKILL.md
 description: "Write, check and view an architecture diagram with magus/diagram, the embedded Buzz module."
 tags: [agents, skills, magus-diagram]
-skill_full_bytes: 8302
-skill_short_bytes: 5885
 ---
 
 # magus-diagram
 
 Write, check and view an architecture diagram with magus/diagram, the embedded Buzz module. Boxes come from the knowledge graph's own Dir records, groups from a declared layer or a dirs set, edges from imports and declared calls, and nobody places boxes by hand. Use when a doc or review needs a picture of one subsystem, process or package scope, when a diagram refuses to draw and names the call to change, and when reading the console's Diagrams page. Do NOT use to draw the whole workspace or to place boxes by coordinate; for Buzz syntax itself use magus-buzz-lang.
 
-Install it, rather than copying from this page:
+Install the catalog with its provenance stamps so `magus doctor` can check for changes.
 
 ```sh
-magus agent install .claude/skills   # writes both forms below
+magus agent install .claude/skills
 ```
-
-An installed copy carries a provenance stamp, so `magus doctor` can tell you when a magus upgrade has made it stale. Text copied from this page carries none.
 
 ## What an installed copy carries
 
@@ -30,24 +26,12 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `63a3f3cd994f` |
-| `skill-variant` | `full` |
+| `skill-content` | `d0875d9eae81` |
+| `skill-variant` | `short` |
 
-The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
+The `skill-content` digest covers the source of this skill and its reference.
 
-## The two forms
-
-Both are hand-authored from one source body. The short form is the always-loaded primary - the enumeration dropped, the judgment kept, for the most capable readers rather than the least. The full form is its `<name>-full` twin, loaded by name when a reader wants the rationale. The bar above shows how much shorter the primary is; switch between them here to see exactly what it gave up. See [Skills](../../guides/integrations/agents/skills.md) for how to choose.
-
-<article class="landing-tabs">
-<header>
-<input type="radio" name="magus-diagram-variant" id="magus-diagram-tab-short" checked>
-<label for="magus-diagram-tab-short">Short form</label>
-<input type="radio" name="magus-diagram-variant" id="magus-diagram-tab-full">
-<label for="magus-diagram-tab-full">Full form</label>
-</header>
-
-<section class="landing-tabpanel">
+## SKILL.md
 
 ```sh
 magus agent install --tar | tar -xO -f - magus-diagram/SKILL.md
@@ -62,15 +46,20 @@ Edges between code boxes: imports and declared calls those records carry.
 Never place anything or type edge between two packages.
 Module places diagram, or refuses with finding naming call to change.
 
+[Details](reference.md#drawing-architecture-diagrams-with-magusdiagram)
+
 ## When
 
 One claim per diagram: subsystem, process, or package scope, stated in title; boxes and connectors are evidence.
+
 - Use when prose keeps restating how parts connect, or doc page describes request path or pipeline.
 - Use when reviewer needs packages change crosses.
 - Never draw everything: whole-workspace diagram blows every budget, proves nothing.
 - Before writing: find same-scope diagram via `magus query diagrams`.
 
 Max: 9 boxes, 12 connectors, 3 zones, 2 accented elements, 14 characters per connector label.
+
+[Details](reference.md#when-to-reach-for-it)
 
 ## First diagram
 
@@ -103,6 +92,8 @@ export fun serverHttpDiagram() > diagram\Diagram !> any {
 - `diagram\draw(f, theme: diagram\Theme.light)`: same, and paints.
 - Prove diagram draws before registering: call from scratch `main()` inside `try`/`catch`, run `magus buzz <file>`.
 
+[Details](reference.md#the-first-diagram)
+
 ## Boxes, groups, actors
 
 - `.box(dir, label:, sub:, tag:, focal:, look:, symbol:)`: one directory; `symbol:` anchors it at `magus\graph().refs` result
@@ -110,6 +101,7 @@ export fun serverHttpDiagram() > diagram\Diagram !> any {
 - `diagram\external(name, sub:, tag:, link:, look:)`: actor: person, vendor, step, Buzz file, decision
 
 Directories as records, never path strings:
+
 - `magus\graph().layer("handler").dirs`: every directory declared layer covers.
 - `magus\graph().dirs("internal/queue/*")`: every directory glob matches.
 - `+` joins two lists.
@@ -124,15 +116,20 @@ Files of one package: one box, or actors when they are steps.
 Spend two accents on one point title makes.
 Every look used gets `.legend(diagram\Look.x, label:)` line.
 
+[Details](reference.md#boxes-groups-and-actors)
+
 ## Edges
 
 `.edgesFromGraph()`: draws every import and every declared `magus:calls` marker between two drawn boxes; required with two or more code boxes.
 Arrows: importer -> imported.
 Edge inside one group: not drawn.
 Every drawn directory needs symbol index; unindexed one is finding, never empty edge list -> run `magus graph build` first.
+
 - `.hideEdges(src, dst:, why:)`: drops graph edges from one dir list to another; reason required. Hide matching nothing is finding: code changed, look again.
 - `.markEdge(src, dst:, label:, stroke:)`: labels or strokes one graph edge.
 - `.flowIn(actor, dst: dir)`, `.flowOut(dir, dst: actor)`, `.flowAcross(actor, dst: actor)`: only hand edges. Each has actor at one end, claims flow nothing checks. Hand edge where graph already draws one: finding.
+
+[Details](reference.md#edges-come-from-the-graph)
 
 ## Scope
 
@@ -140,15 +137,20 @@ Every drawn directory needs symbol index; unindexed one is finding, never empty 
 `.except`: true exclusion only, not packages picture did not fit -> narrow scope instead.
 Diagram with no code behind it (decision process, hosted pipeline): `.unscoped(why:)`.
 
+[Details](reference.md#scope)
+
 ## Findings
 
 Nothing drawn until diagram clean.
 Do what finding says, at call it names.
 Finding ending `layout bug, report it`: not yours to fix -> reorder declarations or split diagram, and report it.
 
+[Details](reference.md#findings-name-the-call-to-change)
+
 ## Register, embed
 
 Unregistered diagram: checked by nothing.
+
 - Find registry: `magus query diagrams`. magus's own tree: `docs/site/diagrams/all.buzz`: one import, one entry.
 - `magus run diagrams-generate docs`: lays out every diagram from symbol index -> light, dark, page SVGs, each with JSON receipt.
 - Docs page embeds diagram by id: `<!--diagram:<id>-->`.
@@ -156,12 +158,17 @@ Unregistered diagram: checked by nothing.
 Source can point back at diagram: `magus:diagram <id>` comment beside code box depicts.
 Marker whose diagram is gone: finding.
 
+[Details](reference.md#register-and-embed)
+
 ## Console
 
 Console Diagrams page draws workspace itself, no diagram file: project graph, one project's targets, package import graph.
 Each view through declared lens of scope, focus, depth.
+
 - Needs running server (`magus server start`); import view needs symbol index.
 - Server renders with same module -> lens over budget refused with own finding. Narrow lens; do not ask for bigger picture.
+
+[Details](reference.md#the-console)
 
 ## Refused
 
@@ -169,30 +176,22 @@ Each view through declared lens of scope, focus, depth.
 - Hand-drawn code edges, path strings: edge no code holds asserts what nobody checked; path string goes stale day package moves.
 
 Buzz itself, syntax, strict mode: magus-buzz-lang.
+
+[Details](reference.md#what-this-skill-refuses)
 ````
 
-
-</section>
-
-<section class="landing-tabpanel">
+## reference.md
 
 ```sh
-magus agent install --tar | tar -xO -f - magus-diagram-full/SKILL.md
+magus agent install --tar | tar -xO -f - magus-diagram/reference.md
 ```
 
 ````markdown
-# Drawing architecture diagrams with magus/diagram
-
-`magus/diagram`, a Buzz module embedded in the binary, lays out an architecture diagram
-from the knowledge graph's records. A box is a directory the graph holds; a group is
-a set of them. Edges between code boxes are the imports and declared calls those
-records carry.
-
-You never place anything or type an edge between two packages. The
-module places the diagram, or refuses with a finding naming the call to change.
+# magus-diagram reference
 
 ## Contents
 
+- Drawing architecture diagrams with magus/diagram
 - When to reach for it
 - The first diagram
 - Boxes, groups and actors
@@ -202,6 +201,16 @@ module places the diagram, or refuses with a finding naming the call to change.
 - Register and embed
 - The console
 - What this skill refuses
+
+## Drawing architecture diagrams with magus/diagram
+
+`magus/diagram`, a Buzz module embedded in the binary, lays out an architecture diagram
+from the knowledge graph's records. A box is a directory the graph holds; a group is
+a set of them. Edges between code boxes are the imports and declared calls those
+records carry.
+
+You never place anything or type an edge between two packages. The
+module places the diagram, or refuses with a finding naming the call to change.
 
 ## When to reach for it
 
@@ -361,7 +370,3 @@ goes through a declared lens of scope, focus and depth.
 Writing the Buzz itself, the syntax and strict mode: magus-buzz-lang.
 ````
 
-
-</section>
-
-</article>

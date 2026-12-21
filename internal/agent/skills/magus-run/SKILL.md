@@ -14,6 +14,7 @@ your current directory, or the whole workspace from the root. Do not assume the 
 Scope explicitly so a command means the same anywhere: name the project (`{{cmd "run"}}
 test web`), or let `{{cmd "affected"}}` compute the set from the diff. `{{cmd "where"}} <name>`
 resolves a name to its path; over MCP, `{{tool "client"}}` (`{{buzz "where"}}`, the project that contains a directory) ignores the CWD.{{else}}magus is CWD-relative -> never assume root. Scope explicitly:
+
 - Name project: `{{cmd "run"}} test web`.
 - Or `{{cmd "affected"}}` computes set from diff.{{end}}{{if .Full}}
 
@@ -208,6 +209,7 @@ Re-run top-level target before calling work done.{{end}}
 
 {{if .Full}}Each target's result line mints an output reference id (`out1a2b3c`).
 {{else}}Each target's result line mints output reference id (`out1a2b3c`).{{end}}
+
 {{if .Full}}1. Fetch the exact captured output: `{{tool "client"}}` (`{{buzz "output"}}`) over MCP, or
    `{{cmd "query output"}} out1a2b3c` on the CLI. Do this instead of re-running the
    target to see the error again.{{else}}1. Fetch exact captured output: `{{tool "client"}}` (`{{buzz "output"}}`) over MCP, or `{{cmd "query output"}} out1a2b3c` on CLI. Never re-run to see error again.{{end}}
@@ -240,6 +242,7 @@ Run generators before the full test run, so a drift test does not fail for nothi
 {{if .Full}}A run whose project lock or machine budget another magus invocation holds exits 75
 at once, naming the holder.
 {{else}}Run whose project lock or machine budget another magus invocation holds: exits 75 at once, naming holder.{{end}}
+
 {{if .Full}}- `{{cmd "server status"}}` reads that lock state once: holder PID, command, directory,
   and age. To wait, background your run as `{{cmd "job exec"}} --timeout <d> -- <command>`
   and wait for its completion notice.{{else}}- `{{cmd "server status"}}`: reads lock state once: holder PID, command, directory, age. To wait: background run as `{{cmd "job exec"}} --timeout <d> -- <command>`, wait for its completion notice.{{end}}

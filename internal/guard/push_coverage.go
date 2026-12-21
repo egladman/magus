@@ -15,7 +15,7 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/unverified"
+	"github.com/egladman/magus/internal/jobs/evidence/coverage"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
@@ -85,7 +85,7 @@ type runEvidence struct {
 	// magusfile target's. Both name glob sets by index in sets.
 	footprints []runFootprint
 	declared   []declaredTarget
-	sets       unverified.GlobSets
+	sets       coverage.GlobSets
 }
 
 // newRunEvidence weighs runs, recorded in the checkout at root, against what
@@ -130,7 +130,7 @@ func (ev *runEvidence) index() {
 		if !ok {
 			t, _ := p.Target(target)
 			// A target that names no input reads its project's sources, which its cache
-			// key holds; internal/unverified counts only the target's own inputs.
+			// key holds; the coverage package counts only the target's own inputs.
 			inputs := t.Inputs
 			if len(inputs) == 0 {
 				inputs = p.Sources
@@ -178,7 +178,7 @@ type fileAt struct {
 // whose target outputs hold file and wrote it so covers it too. file is
 // repository-relative.
 func (ev *runEvidence) covered(ctx context.Context, file string) bool {
-	rel, inside := unverified.WorkspacePath(ev.root, ev.workspace, file)
+	rel, inside := coverage.WorkspacePath(ev.root, ev.workspace, file)
 	if !inside {
 		return false
 	}
@@ -197,7 +197,7 @@ func (ev *runEvidence) covered(ctx context.Context, file string) bool {
 // wouldCover names at most three runs that would cover file: targets this
 // store ran over it, else magusfile targets whose inputs hold it.
 func (ev *runEvidence) wouldCover(file string) []string {
-	rel, inside := unverified.WorkspacePath(ev.root, ev.workspace, file)
+	rel, inside := coverage.WorkspacePath(ev.root, ev.workspace, file)
 	if !inside {
 		return nil
 	}
@@ -346,7 +346,7 @@ func (ev *runEvidence) readRevisions(ctx context.Context, files []string) error 
 	compared := map[string][]string{}
 	asked := map[revisionFile]bool{}
 	for _, file := range files {
-		rel, inside := unverified.WorkspacePath(ev.root, ev.workspace, file)
+		rel, inside := coverage.WorkspacePath(ev.root, ev.workspace, file)
 		if !inside {
 			continue
 		}

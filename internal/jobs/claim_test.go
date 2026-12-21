@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -234,7 +235,7 @@ func TestUnorderedFileShareNamesTheHoldersUnusedPaths(t *testing.T) {
 	assert.Contains(t, ps[0].Message, "A (running, updated")
 	assert.Contains(t, ps[0].Message, "A has changed nothing under notes.md")
 	assert.Contains(t, ps[0].Hint, "--depends-on A")
-	assert.Contains(t, ps[0].Hint, "the root narrows A to what it has changed with `magus job apply A --release-write-path notes.md`, which keeps its postconditions")
+	assert.Contains(t, ps[0].Hint, "the root narrows A to what it has changed with `magus job write-paths A --remove notes.md`, which keeps its postconditions")
 
 	requests := releaseRequests(t, bRoot)
 	require.Len(t, requests, 1, "a shared file that is not a project's configuration asks too")
@@ -540,7 +541,11 @@ func TestRefuseUnorderedFileSharePrintsTheClaimPair(t *testing.T) {
 func TestForkNotes(t *testing.T) {
 	t.Parallel()
 
-	root := testkit.NewRepository(t, claimFiles).Root()
+	const signature = "func Render(workspace string, input string, options map[string]string, destination string) {"
+	root := testkit.NewRepository(t, map[string]string{
+		".gitattributes": claimFiles[".gitattributes"],
+		"run.go":         claimGo + "\n" + signature + "\n}\n",
+	}).Root()
 	s := NewStore(tempLocation(t, root))
 	ctx := context.Background()
 
@@ -552,6 +557,9 @@ func TestForkNotes(t *testing.T) {
 		{"a claim that names a declaration", []string{"run.go#A"}, nil},
 		{"the preamble", []string{"run.go#(preamble)"}, nil},
 		{"a whole file", []string{"run.go"}, nil},
+		{"a signature longer than the diff heading", []string{"run.go#" + signature}, []string{
+			fmt.Sprintf("%q extends the diff heading. To claim that declaration use %q", "run.go#"+signature, "run.go#Render"),
+		}},
 		{"a claim that names none", []string{"run.go#helper"}, []string{`"run.go#helper" names no declaration of run.go yet; it holds one once written, so check the spelling`}},
 		{"a claim in a file not written yet", []string{"new.go#helper"}, []string{`new.go does not exist yet in this checkout, so "new.go#helper" names a declaration once it is written`}},
 	} {

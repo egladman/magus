@@ -20,6 +20,7 @@ import (
 	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
+	"github.com/egladman/magus/project"
 	"github.com/egladman/magus/types"
 )
 
@@ -122,7 +123,8 @@ func TestARunThatEditsInPlaceIsCurrentAtTheKeyItLeft(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = m.Close() })
 
-	require.NoError(t, m.Run(t.Context(), []types.Target{{Path: ".", Name: "fmt"}}, magus.WithWrite()))
+	args := []string{"a.txt"}
+	require.NoError(t, m.Run(t.Context(), []types.Target{{Path: ".", Name: "fmt"}}, magus.WithWrite(), magus.WithExtraArgs(args)))
 	dir, err := magus.ResolveCacheDir(repo.Root())
 	require.NoError(t, err)
 	runs, err := cache.NewOutputStore(dir).ListDescriptors()
@@ -131,12 +133,13 @@ func TestARunThatEditsInPlaceIsCurrentAtTheKeyItLeft(t *testing.T) {
 	desc := runs[0]
 	require.NotEmpty(t, desc.SettledKey, "the run rewrote a.txt, its declared edit")
 	run := desc.JobAttempt(desc.Attempt)
+	require.Equal(t, args, run.ExtraArgs)
 
 	repo.Commit("fmt", nil)
 	current := runsAtCurrentKey(func(string) *Graph {
 		return &Graph{workspace: func(context.Context) (*magus.Magus, error) { return m, nil }}
 	}, Env{})
-	key, _, err := m.ComputeTargetKey(t.Context(), ".", "fmt", []string{types.CharmReadWrite})
+	key, _, err := m.ComputeTargetKey(project.WithExtraArgs(t.Context(), args), ".", "fmt", []string{types.CharmReadWrite})
 	require.NoError(t, err)
 	assert.NotEqual(t, desc.Key, key, "the run's own key names the tree before its rewrite")
 	assert.Equal(t, desc.SettledKey, key, "the cache's post-run hash and ComputeTargetKey agree on one tree")

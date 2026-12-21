@@ -20,7 +20,7 @@ func (s *JobRecordReadSuite) SetupTest() {
 	s.dir = s.T().TempDir()
 	s.write("rec.json", "{\n  \"api_version\": \"safetyscissors.job/v1alpha1\",\n  \"id\": \"a/b\",\n  \"instructions\": \"x\"\n}\n")
 	s.write("plain.json", `{"name": "x", "id": "y"}`)
-	s.write("result.json", `{"api_version": "safetyscissors.job-result/v1alpha1", "id": "a/b"}`)
+	s.write("result.json", `{"api_version": "safetyscissors.job-result/v1alpha2", "id": "a/b"}`)
 	s.write("store.jsonl", `{"api_version":"safetyscissors.job/v1alpha1","kind":"JobList"}`+"\n"+`{"id":"a/b","state":"running"}`+"\n")
 }
 
@@ -41,6 +41,17 @@ func (s *JobRecordReadSuite) TestAReaderOverARecordIsRefusedWithTheRoute() {
 		s.Equal(denyRuleJobRecordRead, v.Rule.Name, line)
 		s.Contains(v.Deny, "describe job --stdin < ", line)
 		s.Contains(v.Deny, "rec.json`", line)
+	}
+}
+
+func (s *JobRecordReadSuite) TestATransformDoesNotPrintTheRecord() {
+	for _, line := range []string{"jq . rec.json > out.json", "jq . rec.json | magus job fork --stdin --dry-run"} {
+		s.NotEqual(denyRuleJobRecordRead, s.judge(line).Rule.Name, line)
+	}
+	for _, line := range []string{"jq . rec.json", "jq . rec.json | less"} {
+		v := s.judge(line)
+		s.Equal(denyRuleJobRecordRead, v.Rule.Name, line)
+		s.Contains(v.Deny, "is a job record;", line)
 	}
 }
 

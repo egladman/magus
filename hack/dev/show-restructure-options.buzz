@@ -1,0 +1,925 @@
+namespace showrestructureoptions;
+
+// Cost: one graph read from the ingested symbol indexes.
+//
+// Prints fold, move and break-cycles proposals for one directory.
+// Writes nothing.
+//
+//	magus buzz hack/dev/show-restructure-options.buzz --
+//	    [--scope <dir>] [-o text|json]
+
+import "encoding/json";
+import "flags";
+import "hack/lib/prompt";
+import "termkit/layout";
+import "magus";
+import "result";
+import "std";
+
+final USAGE = "usage: magus buzz hack/dev/show-restructure-options.buzz -- [--scope <dir>] [-o text|json]";
+final HELP = "cost: one graph read from the ingested symbol indexes\nscope is a directory such as internal/workspace; the proposals are fold, move and break-cycles\n{USAGE}";
+final FORMATS = ["text", "json"];
+final EXACT_EDGE_LIMIT = 30;
+final DRAWN_IMPORTERS = 8;
+
+export object Alternative {
+    id: str,
+    title: str,
+    pro: str,
+    con: str,
+    added: int,
+    removed: int,
+    createsCycle: bool,
+}
+
+export object Proposal {
+    id: str,
+    level: str,
+    ambition: int,
+    title: str,
+    before: [str],
+    after: [str],
+    rewrites: int,
+    added: int,
+    removed: int,
+    widening: str,
+    createsCycle: bool,
+    cycleNote: str,
+    alternatives: [Alternative],
+}
+
+export object Cut {
+    edges: [[str]],
+    exact: bool,
+}
+
+fun byName(left: str, right: str) > bool => left < right;
+
+export fun sorted(items: [str]) > [str] {
+    return items.cloneMutable().sort(byName);
+}
+
+export fun parentOf(path: str) > str {
+    final parts = path.split("/");
+    if (parts.len() <= 1) {
+        return "";
+    }
+    return parts.sub(0, len: parts.len() - 1).join("/");
+}
+
+export fun baseOf(path: str) > str {
+    final parts = path.split("/");
+    return parts[parts.len() - 1];
+}
+
+export fun inScope(path: str, scope: str) > bool {
+    if (scope == ".") {
+        return true;
+    }
+    return path == scope or path.startsWith("{scope}/");
+}
+
+// nodesOf lists every package the graph names, sorted. The graph keys only
+// importers, so a leaf is known by appearing in a list.
+export fun nodesOf(pkgs: {str: [str]}) > [str] {
+    final seen: mut {str: bool} = mut {};
+    foreach (pkg, deps in pkgs) {
+        seen[pkg] = true;
+        foreach (dep in deps) {
+            seen[dep] = true;
+        }
+    }
+    return sorted(seen.keys());
+}
+
+// reverse maps each package to the packages that import it.
+export fun reverse(pkgs: {str: [str]}) > {str: [str]} {
+    final rev: mut {str: [str]} = mut {};
+    foreach (pkg, deps in pkgs) {
+        foreach (dep in deps) {
+            final importers = (rev[dep] ?? [<str>]).cloneMutable();
+            importers.append(pkg);
+            rev[dep] = importers;
+        }
+    }
+    return rev;
+}
+
+export fun importersOf(rev: {str: [str]}, pkg: str) > [str] {
+    return sorted(rev[pkg] ?? [<str>]);
+}
+
+// reachSet is every package start reaches. It holds start itself only when
+// start sits on a cycle.
+export fun reachSet(pkgs: {str: [str]}, start: str) > {str: bool} {
+    final seen: mut {str: bool} = mut {};
+    final todo = mut [start];
+    while (todo.len() > 0) {
+        foreach (dep in pkgs[todo.pop()!] ?? [<str>]) {
+            if (!(seen[dep] ?? false)) {
+                seen[dep] = true;
+                todo.append(dep);
+            }
+        }
+    }
+    return seen;
+}
+
+export fun reachesSelf(pkgs: {str: [str]}, start: str) > bool {
+    return reachSet(pkgs, start: start)[start] ?? false;
+}
+
+// cycleGroups lists each import cycle with a member in scope, as the sorted
+// members of its strongly connected component.
+export fun cycleGroups(pkgs: {str: [str]}, scope: str) > [[str]] {
+    final rev = reverse(pkgs);
+    final assigned: mut {str: bool} = mut {};
+    final groups = mut [<[str]>];
+    foreach (node in nodesOf(pkgs)) {
+        if (!inScope(node, scope) or (assigned[node] ?? false)) {
+            continue;
+        }
+        final forward = reachSet(pkgs, start: node);
+        if (!(forward[node] ?? false)) {
+            continue;
+        }
+        final backward = reachSet(rev, start: node);
+        final members = mut [<str>];
+        foreach (name, reached in forward) {
+            if (backward[name] ?? false) {
+                members.append(name);
+                assigned[name] = true;
+            }
+        }
+        groups.append(sorted(members));
+    }
+    return groups;
+}
+
+export fun edgesWithin(pkgs: {str: [str]}, members: [str]) > [[str]] {
+    final edges = mut [<[str]>];
+    foreach (u in members) {
+        foreach (v in sorted(pkgs[u] ?? [<str>])) {
+            if (members.indexOf(v) != null) {
+                edges.append([u, v]);
+            }
+        }
+    }
+    return edges;
+}
+
+// core is what is left once every package with no live incoming or outgoing
+// edge is peeled away. Empty means acyclic.
+export fun core(nodes: [str], edges: [[str]], skip: [int]) > [str] {
+    final alive: mut {str: bool} = mut {};
+    foreach (n in nodes) {
+        alive[n] = true;
+    }
+    var changed = true;
+    while (changed) {
+        changed = false;
+        final hasIn: mut {str: bool} = mut {};
+        final hasOut: mut {str: bool} = mut {};
+        foreach (i, e in edges) {
+            if (skip.indexOf(i) != null or !(alive[e[0]] ?? false) or !(alive[e[1]] ?? false)) {
+                continue;
+            }
+            hasOut[e[0]] = true;
+            hasIn[e[1]] = true;
+        }
+        foreach (n in nodes) {
+            if ((alive[n] ?? false) and (!(hasIn[n] ?? false) or !(hasOut[n] ?? false))) {
+                alive[n] = false;
+                changed = true;
+            }
+        }
+    }
+    final left = mut [<str>];
+    foreach (n in nodes) {
+        if (alive[n] ?? false) {
+            left.append(n);
+        }
+    }
+    return left;
+}
+
+export fun acyclic(nodes: [str], edges: [[str]], skip: [int]) > bool {
+    return core(nodes, edges: edges, skip: skip).len() == 0;
+}
+
+fun pickEdges(edges: [[str]], chosen: [int], exact: bool) > Cut {
+    final picked = mut [<[str]>];
+    foreach (i in chosen) {
+        picked.append(edges[i]);
+    }
+    return Cut{ edges = picked, exact = exact };
+}
+
+// greedyCut removes the edge joining the busiest pair on a cycle until none
+// is left, then drops removals the others make redundant. The cut is valid
+// but not proven minimal.
+fun greedyCut(nodes: [str], edges: [[str]]) > Cut {
+    final chosen = mut [<int>];
+    while (!acyclic(nodes, edges: edges, skip: chosen)) {
+        final live = core(nodes, edges: edges, skip: chosen);
+        final outgoing: mut {str: int} = mut {};
+        final incoming: mut {str: int} = mut {};
+        foreach (i, e in edges) {
+            if (chosen.indexOf(i) != null or live.indexOf(e[0]) == null or live.indexOf(e[1]) == null) {
+                continue;
+            }
+            outgoing[e[0]] = (outgoing[e[0]] ?? 0) + 1;
+            incoming[e[1]] = (incoming[e[1]] ?? 0) + 1;
+        }
+        var best = -1;
+        var bestScore = -1;
+        foreach (i, e in edges) {
+            if (chosen.indexOf(i) != null or live.indexOf(e[0]) == null or live.indexOf(e[1]) == null) {
+                continue;
+            }
+            final a = outgoing[e[0]] ?? 0;
+            final b = incoming[e[1]] ?? 0;
+            final score = if (a < b) a else b;
+            if (score > bestScore) {
+                best = i;
+                bestScore = score;
+            }
+        }
+        if (best < 0) {
+            break;
+        }
+        chosen.append(best);
+    }
+    var kept: [int] = chosen.clone();
+    foreach (i in chosen.clone()) {
+        final rest = kept.filter(fun (index: int, value: int) > bool => value != i);
+        if (acyclic(nodes, edges: edges, skip: rest)) {
+            kept = rest;
+        }
+    }
+    return pickEdges(edges, chosen: kept, exact: false);
+}
+
+// minimumCut finds the fewest edges whose removal leaves nodes acyclic. It is
+// exact up to EXACT_EDGE_LIMIT edges when three removals suffice; past that
+// it returns a greedy cut marked inexact.
+export fun minimumCut(nodes: [str], edges: [[str]]) > Cut {
+    if (edges.len() <= EXACT_EDGE_LIMIT) {
+        final n = edges.len();
+        for (var i = 0; i < n; i = i + 1) {
+            if (acyclic(nodes, edges: edges, skip: [i])) {
+                return pickEdges(edges, chosen: [i], exact: true);
+            }
+        }
+        for (var i = 0; i < n; i = i + 1) {
+            for (var j = i + 1; j < n; j = j + 1) {
+                if (acyclic(nodes, edges: edges, skip: [i, j])) {
+                    return pickEdges(edges, chosen: [i, j], exact: true);
+                }
+            }
+        }
+        for (var i = 0; i < n; i = i + 1) {
+            for (var j = i + 1; j < n; j = j + 1) {
+                for (var k = j + 1; k < n; k = k + 1) {
+                    if (acyclic(nodes, edges: edges, skip: [i, j, k])) {
+                        return pickEdges(edges, chosen: [i, j, k], exact: true);
+                    }
+                }
+            }
+        }
+    }
+    return greedyCut(nodes, edges: edges);
+}
+
+// mapGraph relabels every package. Packages sharing a label merge their
+// lists, and the self edges the merge leaves are dropped.
+export fun mapGraph(pkgs: {str: [str]}, relabel: fun (name: str) > str) > {str: [str]} {
+    final graph: mut {str: [str]} = mut {};
+    foreach (pkg, deps in pkgs) {
+        final key = relabel(pkg);
+        final merged = (graph[key] ?? [<str>]).cloneMutable();
+        foreach (dep in deps) {
+            final target = relabel(dep);
+            if (target != key and merged.indexOf(target) == null) {
+                merged.append(target);
+            }
+        }
+        graph[key] = merged;
+    }
+    return graph;
+}
+
+// moveLabel renames src and every package under it to dst.
+export fun moveLabel(name: str, src: str, dst: str) > str {
+    if (name == src) {
+        return dst;
+    }
+    if (name.startsWith("{src}/")) {
+        return "{dst}{name.sub(src.len(), len: name.len() - src.len())}";
+    }
+    return name;
+}
+
+export fun removeEdges(pkgs: {str: [str]}, cut: [[str]]) > {str: [str]} {
+    final graph: mut {str: [str]} = mut {};
+    foreach (pkg, deps in pkgs) {
+        final kept = mut [<str>];
+        foreach (dep in deps) {
+            var dropped = false;
+            foreach (e in cut) {
+                if (e[0] == pkg and e[1] == dep) {
+                    dropped = true;
+                }
+            }
+            if (!dropped) {
+                kept.append(dep);
+            }
+        }
+        graph[pkg] = kept;
+    }
+    return graph;
+}
+
+fun edgeKeys(pkgs: {str: [str]}) > {str: bool} {
+    final keys: mut {str: bool} = mut {};
+    foreach (pkg, deps in pkgs) {
+        foreach (dep in deps) {
+            keys["{pkg} -> {dep}"] = true;
+        }
+    }
+    return keys;
+}
+
+// edgeDelta counts the edges after has that before lacks, then the reverse,
+// as [added, removed].
+export fun edgeDelta(before: {str: [str]}, after: {str: [str]}) > [int] {
+    final was = edgeKeys(before);
+    final now = edgeKeys(after);
+    var added = 0;
+    var removed = 0;
+    foreach (key, present in now) {
+        if (!(was[key] ?? false)) {
+            added = added + 1;
+        }
+    }
+    foreach (key, present in was) {
+        if (!(now[key] ?? false)) {
+            removed = removed + 1;
+        }
+    }
+    return [added, removed];
+}
+
+// opensCycle is true when a cycle runs through merged after the change and
+// no package in parts sat on one before it. A new cycle must pass through
+// the one package the change touched, so one search is the whole check.
+export fun opensCycle(before: {str: [str]}, after: {str: [str]}, merged: str, parts: [str]) > bool {
+    if (!reachesSelf(after, start: merged)) {
+        return false;
+    }
+    foreach (part in parts) {
+        if (reachesSelf(before, start: part)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+fun segments(path: str) > [str] {
+    return path.split("/");
+}
+
+// commonDir is the longest directory every path sits under, or "" for none.
+export fun commonDir(paths: [str]) > str {
+    if (paths.len() == 0) {
+        return "";
+    }
+    var prefix: [str] = segments(paths[0]);
+    foreach (path in paths) {
+        final parts = segments(path);
+        var shared = 0;
+        while (shared < prefix.len() and shared < parts.len() and prefix[shared] == parts[shared]) {
+            shared = shared + 1;
+        }
+        prefix = prefix.sub(0, len: shared);
+    }
+    return prefix.join("/");
+}
+
+fun label(path: str, present: [str], notes: {str: str}) > str {
+    final suffix = if (present.indexOf(path) == null) "/" else "";
+    final note = notes[path];
+    if (note -> text) {
+        return "{baseOf(path)}{suffix}  ({text})";
+    }
+    return "{baseOf(path)}{suffix}";
+}
+
+fun renderKids(kids: {str: [str]}, notes: {str: str}, present: [str], node: str, indent: str, lines: mut [str]) > void {
+    final names = sorted(kids[node] ?? [<str>]);
+    final guides = layout\asciiGuides();
+    foreach (i, child in names) {
+        final last = i == names.len() - 1;
+        final glyph = if (last) guides.last else guides.fork;
+        lines.append("{indent}{glyph}{label(child, present: present, notes: notes)}");
+        final more = if (last) guides.space else guides.@"continue";
+        renderKids(kids, notes: notes, present: present, node: child, indent: "{indent}{more}", lines: lines);
+    }
+}
+
+// drawTree draws paths as an ASCII tree under their common directory. A
+// directory that is not itself in paths ends in a slash; a note follows its
+// path in parentheses.
+export fun drawTree(paths: [str], notes: {str: str}) > [str] {
+    final present = sorted(paths);
+    final lines = mut [<str>];
+    if (present.len() == 0) {
+        return lines;
+    }
+    final root = commonDir(present);
+    final depth = if (root == "") 0 else segments(root).len();
+    final kids: mut {str: [str]} = mut {};
+    foreach (path in present) {
+        var parent: str = root;
+        final parts = segments(path);
+        for (var i = depth; i < parts.len(); i = i + 1) {
+            final here = if (parent == "") parts[i] else "{parent}/{parts[i]}";
+            final siblings = (kids[parent] ?? [<str>]).cloneMutable();
+            if (siblings.indexOf(here) == null) {
+                siblings.append(here);
+                kids[parent] = siblings;
+            }
+            parent = here;
+        }
+    }
+    if (root != "") {
+        final note = notes[root];
+        if (note -> text) {
+            lines.append("{root}  ({text})");
+        } else {
+            lines.append(root);
+        }
+    }
+    renderKids(kids, notes: notes, present: present, node: root, indent: "", lines: lines);
+    return lines;
+}
+
+fun plural(count: int, noun: str) > str {
+    return if (count == 1) "{count} {noun}" else "{count} {noun}s";
+}
+
+// foldProposal folds p into q, its only importer.
+export fun foldProposal(pkgs: {str: [str]}, p: str, q: str) > Proposal {
+    final folded = mapGraph(pkgs, relabel: fun (name: str) > str => if (name == p) q else name);
+    final delta = edgeDelta(pkgs, folded);
+    final opens = opensCycle(pkgs, folded, merged: q, parts: [p, q]);
+    final nested = "{q}/internal/{baseOf(p)}";
+    final nestedGraph = mapGraph(pkgs, relabel: fun (name: str) > str => moveLabel(name, src: p, dst: nested));
+    final nestedOpens = opensCycle(pkgs, nestedGraph, merged: nested, parts: [p]);
+    return Proposal{
+        id = "fold:{p}",
+        level = "fold",
+        ambition = 1,
+        title = "fold {p} into {q}",
+        before = drawTree([p, q], notes: {p: "imported only by {q}", q: "imports {p}"}),
+        after = drawTree([q], notes: {q: "holds the code of {p}"}),
+        rewrites = 1,
+        added = delta[0],
+        removed = delta[1],
+        widening = "none: no symbol is renamed or re-exported",
+        createsCycle = opens,
+        cycleNote = if (opens) "the merged package sits on a new cycle" else "no cycle runs through {q} after the fold",
+        alternatives = [
+            Alternative{
+                id = "fold:{p}#fold",
+                title = "fold {p} into {q}",
+                pro = "one package fewer, and nothing but {q} can reach the code",
+                con = "{q} grows by the files of {p}, and their names and tests must not collide",
+                added = delta[0],
+                removed = delta[1],
+                createsCycle = opens,
+            },
+            Alternative{
+                id = "fold:{p}#nest",
+                title = "nest it as {nested}",
+                pro = "keeps the package boundary and its tests, and Go refuses any importer outside {q}",
+                con = "still a one-importer package, one path level deeper",
+                added = 0,
+                removed = 0,
+                createsCycle = nestedOpens,
+            },
+            Alternative{
+                id = "fold:{p}#leave",
+                title = "leave {p} where it is",
+                pro = "no import path changes, no review churn",
+                con = "the package keeps one importer and the directory keeps costing a path",
+                added = 0,
+                removed = 0,
+                createsCycle = false,
+            },
+        ],
+    };
+}
+
+// moveProposal moves p and the packages under it beneath parent. importers
+// are the packages outside p's subtree that import it.
+export fun moveProposal(pkgs: {str: [str]}, p: str, parent: str, importers: [str]) > Proposal {
+    final target = "{parent}/{baseOf(p)}";
+    final nested = "{parent}/internal/{baseOf(p)}";
+    final moved = mapGraph(pkgs, relabel: fun (name: str) > str => moveLabel(name, src: p, dst: target));
+    final opens = opensCycle(pkgs, moved, merged: target, parts: [p]);
+    final nestedGraph = mapGraph(pkgs, relabel: fun (name: str) > str => moveLabel(name, src: p, dst: nested));
+    final nestedOpens = opensCycle(pkgs, nestedGraph, merged: nested, parts: [p]);
+    final listed = sorted(importers);
+    final drawn = listed.sub(0, len: if (listed.len() < DRAWN_IMPORTERS) listed.len() else DRAWN_IMPORTERS);
+    final hidden = listed.len() - drawn.len();
+    final before = drawTree(drawn + [p], notes: {p: "imported by {plural(importers.len(), noun: "package")}"}).cloneMutable();
+    final after = drawTree(drawn + [target], notes: {target: "was {p}"}).cloneMutable();
+    if (hidden > 0) {
+        before.append("({hidden} more importers not drawn)");
+        after.append("({hidden} more importers not drawn)");
+    }
+    return Proposal{
+        id = "move:{p}",
+        level = "move",
+        ambition = 2,
+        title = "move {p} to {target}",
+        before = before,
+        after = after,
+        rewrites = importers.len(),
+        added = 0,
+        removed = 0,
+        widening = "none: only import paths change",
+        createsCycle = opens,
+        cycleNote = if (opens) "the moved package sits on a new cycle" else "a move only renames a node, so no cycle opens",
+        alternatives = [
+            Alternative{
+                id = "move:{p}#move",
+                title = "move it to {target}",
+                pro = "the code sits beside every package that imports it",
+                con = "{plural(importers.len(), noun: "importer")} rewrite the path, and a plain blame loses the file history",
+                added = 0,
+                removed = 0,
+                createsCycle = opens,
+            },
+            Alternative{
+                id = "move:{p}#nest",
+                title = "move it to {nested}",
+                pro = "Go refuses any importer outside {parent}, so the package cannot spread",
+                con = "one more path level, and a later outside importer needs it moved again",
+                added = 0,
+                removed = 0,
+                createsCycle = nestedOpens,
+            },
+            Alternative{
+                id = "move:{p}#leave",
+                title = "leave {p} where it is",
+                pro = "no import path changes",
+                con = "the code stays away from all {importers.len()} importers",
+                added = 0,
+                removed = 0,
+                createsCycle = false,
+            },
+        ],
+    };
+}
+
+fun cutNote(cut: Cut) > str {
+    return if (cut.exact) "proven fewest" else "greedy cut, not proven fewest";
+}
+
+// cycleProposal offers three ways to break the cycle among members.
+export fun cycleProposal(pkgs: {str: [str]}, members: [str]) > Proposal {
+    final edges = edgesWithin(pkgs, members);
+    final cut = minimumCut(members, edges: edges);
+    final cutGraph = removeEdges(pkgs, cut: cut.edges);
+    var remains = false;
+    foreach (m in members) {
+        if (reachesSelf(cutGraph, start: m)) {
+            remains = true;
+        }
+    }
+    final sources = mut [<str>];
+    final beforeNotes: mut {str: str} = mut {};
+    final afterNotes: mut {str: str} = mut {};
+    foreach (e in cut.edges) {
+        if (sources.indexOf(e[0]) == null) {
+            sources.append(e[0]);
+        }
+        beforeNotes[e[0]] = "{beforeNotes[e[0]] ?? "imports"} {e[1]}";
+        afterNotes[e[0]] = "no longer imports {e[1]}";
+    }
+    final first = members[0];
+    final joined = mapGraph(pkgs, relabel: fun (name: str) > str => if (members.indexOf(name) != null) first else name);
+    final joinedDelta = edgeDelta(pkgs, joined);
+    final joinedOpens = opensCycle(pkgs, joined, merged: first, parts: [<str>]);
+    final leaf = "(new leaf package)";
+    final extracted = mut [<str>];
+    foreach (e in cut.edges) {
+        foreach (end in [e[0], e[1]]) {
+            if (extracted.indexOf(end) == null) {
+                extracted.append(end);
+            }
+        }
+    }
+    final sharedWithLeaf: mut {str: [str]} = mut {};
+    foreach (pkg, deps in cutGraph) {
+        final more = deps.cloneMutable();
+        if (extracted.indexOf(pkg) != null) {
+            more.append(leaf);
+        }
+        sharedWithLeaf[pkg] = more;
+    }
+    final leafOpens = opensCycle(pkgs, sharedWithLeaf, merged: leaf, parts: [<str>]);
+    return Proposal{
+        id = "break-cycles:{first}~{members.len()}",
+        level = "break-cycles",
+        ambition = 3,
+        title = "break the cycle among {plural(members.len(), noun: "package")} by cutting {plural(cut.edges.len(), noun: "edge")}",
+        before = drawTree(members, notes: beforeNotes),
+        after = drawTree(members, notes: afterNotes),
+        rewrites = sources.len(),
+        added = 0,
+        removed = cut.edges.len(),
+        widening = "unknown: symbols behind a cut edge may need moving or exporting; magus refs lists them",
+        createsCycle = false,
+        cycleNote = if (remains) "a cycle remains after the cut" else "no member reaches itself after the cut ({cutNote(cut)})",
+        alternatives = [
+            Alternative{
+                id = "break-cycles:{first}~{members.len()}#cut",
+                title = "cut {plural(cut.edges.len(), noun: "edge")}",
+                pro = "{cutNote(cut)}: {cut.edges.len()} to remove, nothing added",
+                con = "each cut edge's symbols must move or be inverted, and this stage cannot count them",
+                added = 0,
+                removed = cut.edges.len(),
+                createsCycle = false,
+            },
+            Alternative{
+                id = "break-cycles:{first}~{members.len()}#join",
+                title = "fold the {members.len()} packages into one",
+                pro = "no edge is left between them, so the cycle cannot come back",
+                con = "one larger package, and every outside importer of any of them rewrites its imports",
+                added = joinedDelta[0],
+                removed = joinedDelta[1],
+                createsCycle = joinedOpens,
+            },
+            Alternative{
+                id = "break-cycles:{first}~{members.len()}#extract",
+                title = "move what the cut edges import into a new leaf package",
+                pro = "keeps the packages apart; the leaf imports nothing, so it opens no cycle",
+                con = "needs a package name and the shared symbols moved; {extracted.len()} packages gain an edge",
+                added = extracted.len(),
+                removed = cut.edges.len(),
+                createsCycle = leafOpens,
+            },
+        ],
+    };
+}
+
+// folds proposes folding each in-scope package that has one importer and no
+// sub-packages into that importer. The root package is never the importer.
+export fun folds(pkgs: {str: [str]}, scope: str) > [Proposal] {
+    final rev = reverse(pkgs);
+    final nodes = nodesOf(pkgs);
+    final found = mut [<Proposal>];
+    foreach (p in nodes) {
+        if (p == "." or !inScope(p, scope)) {
+            continue;
+        }
+        var hasChildren = false;
+        foreach (other in nodes) {
+            if (other.startsWith("{p}/")) {
+                hasChildren = true;
+            }
+        }
+        final importers = importersOf(rev, p);
+        if (hasChildren or importers.len() != 1 or importers[0] == ".") {
+            continue;
+        }
+        found.append(foldProposal(pkgs, p: p, q: importers[0]));
+    }
+    return found;
+}
+
+// outsideImporters lists the packages outside p's subtree that import p or
+// anything under it.
+export fun outsideImporters(rev: {str: [str]}, nodes: [str], p: str) > [str] {
+    final found = mut [<str>];
+    foreach (node in nodes) {
+        if (node != p and !node.startsWith("{p}/")) {
+            continue;
+        }
+        foreach (importer in rev[node] ?? [<str>]) {
+            if (importer != p and !importer.startsWith("{p}/") and found.indexOf(importer) == null) {
+                found.append(importer);
+            }
+        }
+    }
+    return sorted(found);
+}
+
+// moves proposes moving an in-scope package with two or more importers
+// under the directory they all share. The parent must be new and the target
+// name free.
+export fun moves(pkgs: {str: [str]}, scope: str) > [Proposal] {
+    final rev = reverse(pkgs);
+    final nodes = nodesOf(pkgs);
+    final found = mut [<Proposal>];
+    foreach (p in nodes) {
+        if (p == "." or !inScope(p, scope)) {
+            continue;
+        }
+        final importers = outsideImporters(rev, nodes: nodes, p: p);
+        if (importers.len() < 2) {
+            continue;
+        }
+        final parent = commonDir(importers);
+        if (parent == "" or parent == p or parent == parentOf(p)) {
+            continue;
+        }
+        final target = "{parent}/{baseOf(p)}";
+        var taken = false;
+        foreach (node in nodes) {
+            if (node == target or node.startsWith("{target}/")) {
+                taken = true;
+            }
+        }
+        if (taken) {
+            continue;
+        }
+        found.append(moveProposal(pkgs, p: p, parent: parent, importers: importers));
+    }
+    return found;
+}
+
+export fun breakCycles(pkgs: {str: [str]}, scope: str) > [Proposal] {
+    final found = mut [<Proposal>];
+    foreach (members in cycleGroups(pkgs, scope: scope)) {
+        found.append(cycleProposal(pkgs, members: members));
+    }
+    return found;
+}
+
+// proposals lists fold, then move, then break-cycles, each sorted by package.
+export fun proposals(pkgs: {str: [str]}, scope: str) > [Proposal] {
+    final all = mut [<Proposal>];
+    foreach (p in folds(pkgs, scope: scope)) {
+        all.append(p);
+    }
+    foreach (p in moves(pkgs, scope: scope)) {
+        all.append(p);
+    }
+    foreach (p in breakCycles(pkgs, scope: scope)) {
+        all.append(p);
+    }
+    return all;
+}
+
+// scopes lists the directories one and two levels deep that hold packages.
+export fun scopes(pkgs: {str: [str]}) > [str] {
+    final seen: mut {str: bool} = mut {};
+    foreach (node in nodesOf(pkgs)) {
+        final parts = segments(node);
+        if (parts.len() >= 1 and node != ".") {
+            seen[parts[0]] = true;
+        }
+        if (parts.len() >= 2) {
+            seen["{parts[0]}/{parts[1]}"] = true;
+        }
+    }
+    return sorted(seen.keys());
+}
+
+export fun normalizeScope(text: str) > str {
+    var scope = text;
+    while (scope.startsWith("./")) {
+        scope = scope.sub(2, len: scope.len() - 2);
+    }
+    while (scope.len() > 1 and scope.endsWith("/")) {
+        scope = scope.sub(0, len: scope.len() - 1);
+    }
+    return scope;
+}
+
+fun yesNo(flag: bool) > str {
+    return if (flag) "yes" else "no";
+}
+
+export fun record(p: Proposal) > {str: any} {
+    final alternatives = mut [<{str: any}>];
+    foreach (a in p.alternatives) {
+        alternatives.append({
+            "id": a.id,
+            "title": a.title,
+            "pro": a.pro,
+            "con": a.con,
+            "edges_added": a.added,
+            "edges_removed": a.removed,
+            "creates_cycle": a.createsCycle,
+        });
+    }
+    return {
+        "id": p.id,
+        "level": p.level,
+        "ambition": p.ambition,
+        "title": p.title,
+        "before": p.before,
+        "after": p.after,
+        "importers_rewritten": p.rewrites,
+        "edges_added": p.added,
+        "edges_removed": p.removed,
+        "api_widening": p.widening,
+        "creates_cycle": p.createsCycle,
+        "cycle_check": p.cycleNote,
+        "alternatives": alternatives,
+    };
+}
+
+export fun renderText(all: [Proposal], scope: str) > [str] {
+    final lines = mut ["scope {scope}: {plural(all.len(), noun: "proposal")}"];
+    foreach (p in all) {
+        lines.append("");
+        lines.append("[{p.id}] {p.level} (ambition {p.ambition}): {p.title}");
+        lines.append("  importers rewritten: {p.rewrites}; edges added {p.added}, removed {p.removed}; api widening: {p.widening}");
+        lines.append("  creates a cycle: {yesNo(p.createsCycle)} ({p.cycleNote})");
+        lines.append("  before:");
+        foreach (line in p.before) {
+            lines.append("    {line}");
+        }
+        lines.append("  after:");
+        foreach (line in p.after) {
+            lines.append("    {line}");
+        }
+        lines.append("  alternatives:");
+        foreach (a in p.alternatives) {
+            lines.append("    {a.id}  {a.title}");
+            lines.append("      for: {a.pro}");
+            lines.append("      against: {a.con}");
+            lines.append("      edges added {a.added}, removed {a.removed}; creates a cycle: {yesNo(a.createsCycle)}");
+        }
+    }
+    return lines;
+}
+
+fun readImports() > result\Result::<{str: [str]}> {
+    var graph: magus\ImportGraph? = null;
+    try {
+        graph = magus\graph().imports();
+    } catch (err) {
+        final text = "{err}";
+        if (text.indexOf("MGS7003") != null) {
+            return result\fail::<{str: [str]}>("show-restructure-options: the import graph refused to answer (MGS7003): a folder with a broken or untracked symbol index blocks the whole read, and this script never answers from a partial graph. Fix or remove the folder the error names, or read the same edges with the CLI: `magus explain dir:<scope>` lists a directory's importers and `magus graph stats --symbols --kind dir` counts them. Cause: {text}");
+        }
+        return result\fail::<{str: [str]}>("show-restructure-options: reading the import graph failed: {text}");
+    }
+    if (!graph!.indexed) {
+        return result\fail::<{str: [str]}>("show-restructure-options: no symbol index was ingested; build one with `magus graph build`");
+    }
+    return result\ok::<{str: [str]}>(graph!.packages);
+}
+
+export fun main(args: [str]) > void !> any {
+    final parsed = flags\parse(args, switches: ["--help"], valued: ["--scope", "-o"]);
+    if (parsed.values["--help"] != null) {
+        std\print(HELP);
+        return;
+    }
+    if (parsed.unknown.len() > 0 or parsed.positionals.len() > 0) {
+        throw "show-restructure-options: unexpected {(parsed.unknown + parsed.positionals).join(" ")}\n{USAGE}";
+    }
+    final format = parsed.values["-o"] ?? "text";
+    if (FORMATS.indexOf(format) == null) {
+        throw "show-restructure-options: -o takes {FORMATS.join(" or ")}\n{USAGE}";
+    }
+    final read = readImports();
+    if (read.error -> readErr) {
+        throw readErr.message;
+    }
+    final pkgs = read.value!;
+    final asked = prompt\choose(parsed.values["--scope"], flag: "--scope", items: scopes(pkgs), question: "Directory to show restructure options for");
+    if (asked.error -> err) {
+        throw "show-restructure-options: {err.message}\n{USAGE}";
+    }
+    final scope = normalizeScope(asked.value!);
+    var inside = 0;
+    foreach (node in nodesOf(pkgs)) {
+        if (inScope(node, scope)) {
+            inside = inside + 1;
+        }
+    }
+    if (inside == 0) {
+        throw "show-restructure-options: no package sits under {scope}; `magus query \"kind=dir\"` lists the directories\n{USAGE}";
+    }
+    final all = proposals(pkgs, scope: scope);
+    if (format == "json") {
+        final rows = mut [<{str: any}>];
+        foreach (p in all) {
+            rows.append(record(p));
+        }
+        std\print(json\stringify(rows, indent: "  "));
+        return;
+    }
+    foreach (line in renderText(all, scope: scope)) {
+        std\print(line);
+    }
+}

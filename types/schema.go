@@ -101,7 +101,7 @@ var JobResultSchema = FormatLedger{
 	Type:     reflect.TypeFor[job.Result](),
 	Version:  job.ResultAPIVersion,
 	Added:    map[string]APIVersion{"findings": job.ResultAPIVersion},
-	Reserved: []string{"gate_evidence", "schema_version"},
+	Reserved: []string{"gate_evidence", "schema_version", "unresolved_risks"},
 }
 
 // StoredOutputSchema is the ledger of the record `magus query output <ref> -o jsonl`

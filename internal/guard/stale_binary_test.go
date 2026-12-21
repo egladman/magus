@@ -1213,6 +1213,7 @@ func (s *LineWorkspaceSuite) SetupTest() {
 }
 
 func (s *LineWorkspaceSuite) TestACdMovesTheLineIntoTheJobCheckout() {
+	s.Equal(s.job, LineWorkspace(fmt.Sprintf("git -C %q -C . push origin topic", s.job), s.session))
 	s.Equal(s.job, LineWorkspace(fmt.Sprintf("cd %s && ./magus run lint . && git status", s.job), s.session))
 }
 
@@ -1225,6 +1226,8 @@ func (s *LineWorkspaceSuite) TestALineThatStaysIsTheSessionCheckout() {
 }
 
 func (s *LineWorkspaceSuite) TestCallsInTwoCheckoutsPlaceNone() {
+	s.Empty(LineWorkspace(fmt.Sprintf("git status && git -C %q status", s.job), s.session))
+	s.Empty(LineWorkspace("git --work-tree=other status", s.session))
 	s.Empty(LineWorkspace(fmt.Sprintf("git status && cd %s && ./magus run lint .", s.job), s.session))
 }
 

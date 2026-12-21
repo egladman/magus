@@ -89,7 +89,7 @@ them and magus describe job prints one job's terms.
 ### job fork options
 
 **--brief-format** *string*
-: The format a brief to this job's worker takes, markdown or buzz; unset, magus.yaml's agents.brief_format decides
+: Record the worker brief format (markdown or buzz) on the job. This does not change how magus renders the task
 
 **--check** *\<target\> \<project\> [-- args]*
 : The one check this job runs, as \<target\> \<project\> [-- args] (the \`magus run\` is implied)
@@ -141,17 +141,19 @@ them and magus describe job prints one job's terms.
 
 ### job apply options
 
-**--add-write-path** *\<file\>#\<declaration\>*
-: A path to add to the job's write paths, or \<file\>#\<declaration\> to claim one declaration of a file; repeatable or comma-separated
-
 **-f** *file*
 : The records to apply from a file: one JSON job, a JSON array, or one job per line
 
-**--release-write-path** *\<file\>#\<declaration\>*
-: A write path to drop from the job, keeping its postconditions and check; repeatable or comma-separated, and a \<file\>#\<declaration\> claim is one path
-
 **--[no-]stdin** (default: off)
 : Read the records from stdin instead of a file, as job fork --stdin does
+
+### job write-paths options
+
+**--add** *\<file\>#\<declaration\>*
+: A path to add to the job's write paths, or \<file\>#\<declaration\> to claim one declaration of a file; repeatable or comma-separated
+
+**--remove** *\<file\>#\<declaration\>*
+: A write path to drop from the job, keeping its postconditions and check; repeatable or comma-separated, and a \<file\>#\<declaration\> claim is one path
 
 ### job exec options
 
@@ -227,6 +229,9 @@ them and magus describe job prints one job's terms.
 
 **apply**
 : Upsert jobs' specs from a file or stdin, keeping each job's state
+
+**write-paths**
+: Add or remove write permissions on one job
 
 **exec**
 : Take the lease on a job here, and record the base this checkout landed on

@@ -45,8 +45,7 @@ type Declaration struct {
 	// Weight is the job's lean on the machine budget, in (0,1]: omitted means 0.5, and an
 	// explicit 0 is out of range. See [Job.Weight].
 	Weight *float64 `json:"weight,omitzero"`
-	// BriefFormat is the format a brief to this job's worker takes; empty defers to
-	// the workspace's own default. See [Job.BriefFormat].
+	// BriefFormat records the caller's choice. See [Job.BriefFormat].
 	BriefFormat BriefFormat `json:"brief_format,omitempty"`
 	// Delivery and ParentHead: see [Job.Delivery].
 	Delivery   string `json:"delivery,omitempty"`
@@ -252,7 +251,7 @@ func (d Declaration) Faults(permissible ...Code) []Fault {
 	}
 	if d.BriefFormat != "" && !d.BriefFormat.Valid() {
 		invalid("brief_format", fmt.Sprintf("brief_format %q is not a brief format", d.BriefFormat),
-			fmt.Sprintf("use one of %s, or leave it out for the workspace's default", strings.Join(d.BriefFormat.Values(), ", ")))
+			fmt.Sprintf("use one of %s, or omit the format", strings.Join(d.BriefFormat.Values(), ", ")))
 	}
 	if d.Delivery != "" && !slices.Contains(Deliveries(), d.Delivery) {
 		invalid("delivery", fmt.Sprintf("delivery %q is not a delivery", d.Delivery),
@@ -285,7 +284,7 @@ func (d Declaration) Faults(permissible ...Code) []Fault {
 	for _, field := range []struct {
 		name  string
 		paths []string
-	}{{"paths.write", d.Paths.Write}, {"paths.deny", d.Paths.Deny}, {"paths.read", d.Paths.Read}} {
+	}{{"paths.write", d.Paths.Write}, {"paths.deny", d.Paths.Deny}, {"paths.read", d.Paths.Read}, {"paths.remove", d.Paths.Remove}} {
 		for i, p := range field.paths {
 			if why := pathOutsideWorkspace(p); why != "" {
 				at := fmt.Sprintf("%s[%d]", field.name, i)
@@ -452,6 +451,7 @@ func (d Declaration) Apply(j *Job) {
 	j.Paths.Deny = trimmedNonEmpty(d.Paths.Deny)
 	j.Paths.Soft = trimmedNonEmpty(d.Paths.Soft)
 	j.Paths.Read = trimmedNonEmpty(d.Paths.Read)
+	j.Paths.Remove = trimmedNonEmpty(d.Paths.Remove)
 	j.DependsOn = trimmedNonEmpty(d.DependsOn)
 	j.Integrates = trimmedNonEmpty(d.Integrates)
 	j.Breaks = trimmedNonEmpty(d.Breaks)

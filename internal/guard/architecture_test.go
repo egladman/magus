@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/testkit"
@@ -167,13 +166,6 @@ func TestArchitectureUnbriefedStandsDownWhereLoadsAreNotObserved(t *testing.T) {
 		"a wiring that reports no loads could never clear it")
 }
 
-func TestArchitectureUnbriefedClearsOnTheFullTwin(t *testing.T) {
-	s := newArchSession(t, strict(testDependencies()), true)
-	s.message("check the blast radius of this")
-	s.load("", agent.FullTwinName(architectureSkill.String()))
-	assert.NotEqual(t, verdict.Deny, s.bash("", "ls").Decision)
-}
-
 // A load counts for the context it was read into. A parent's load leaves its subagent
 // unbriefed, and a subagent's load leaves its parent unbriefed.
 func TestArchitectureUnbriefedCountsLoadsPerAgent(t *testing.T) {
@@ -207,13 +199,23 @@ func TestArchitectureUnbriefedGatesANewDirectory(t *testing.T) {
 
 	s.load("", architectureSkill.String())
 	v = s.write("", filepath.Join("kvdir", "kvdir.go"))
-	assert.Equal(t, verdict.Defer, v.Decision, "loaded, and the advisory that sends the reader to the skill has nothing left to say")
+	assert.Equal(t, verdict.Advise, v.Decision)
+	assert.NotContains(t, v.Context, "load the magus-architecture-review")
+	assert.Contains(t, v.Context, "guard index is unavailable", "loading the skill cannot answer a placement question")
 }
 
 func TestANewDirectoryStillAdvisesWhereLoadsAreNotObserved(t *testing.T) {
 	s := newArchSession(t, strict(testDependencies()), false)
 	v := s.write("", filepath.Join("kvdir", "kvdir.go"))
 	assert.Equal(t, []string{string(verdict.Advise), string(advisoryNewSourceDir)}, []string{string(v.Decision), v.Rule})
+	assert.Contains(t, v.Context, "guard index is unavailable")
+
+	populate(t, s.at.workspace, "kvdir", "reader.other")
+	v = s.write("", "kvdir/reader_test.other")
+	assert.Contains(t, v.Context, "reader_test.other")
+	assert.NotContains(t, v.Context, "Name it against")
+	assert.NotContains(t, s.write("", "kvdir/reader.other").Context, "Placement")
+	assert.NotContains(t, s.write("", "kvdir/fixtures/input.other").Context, "Placement")
 }
 
 // Shipped default: a workspace that sets nothing is told once, and never refused.

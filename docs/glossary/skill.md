@@ -10,7 +10,8 @@ tags: [glossary, agents]
 A packaged set of instructions an agent host loads when a task matches its
 description: a directory holding a `SKILL.md` whose front matter carries a
 `name` and a `description`. magus ships its `magus-*` skills in the binary and
-writes them with `magus agent install`. Each is stamped with its version, so
+writes them with `magus agent install`. Each `SKILL.md` links to named sections
+of `reference.md` in the same directory. Each skill carries a stamp, so
 `magus doctor` reports a hand edit as drift; instructions that belong to one
 workspace go in a local skill beside them.
 
@@ -24,7 +25,7 @@ of the binary, not a file a person edits, and the next install replaces it.
 ## Example
 
 ```sh
-magus agent install --force
+magus agent install .agents/skills --force
 ```
 
 ## Used in
@@ -33,7 +34,8 @@ magus agent install --force
 
 In the docs:
 
-- [Choose a skill form deliberately](../guides/integrations/agents/skills.md#choose-a-skill-form-deliberately)
+- [Read a skill in stages](../guides/integrations/agents/skills.md#read-a-skill-in-stages)
+- [Start with the skill](../guides/quickstart.md#start-with-the-skill)
 - [skill-description-budget](../reference/proofread/skill-description-budget.md#skill-description-budget)
 - [skill-set-description-budget](../reference/proofread/skill-set-description-budget.md#skill-set-description-budget)
 - [architecture-before-skill](../reference/rules/architecture-before-skill.md#architecture-before-skill)

@@ -10,7 +10,7 @@ tags: [screen, module, stdlib, magusfile]
 
 Bindings for the Go package github.com/egladman/magus/libs/termkit/screen, generated from its exported API. A value with state is an int handle. Record methods belong to typed objects. Writers are standard error and readers standard input.
 
-> **Naming convention:** import the module under its bare name (`import "screen"`), reach members with a backslash, and call methods in `camelCase`: `screen\someMethod`.
+> **Naming convention:** import the module under its full path (`import "termkit/screen"`), reach members with a backslash, and call methods in `camelCase`: `screen\someMethod`.
 
 ## Methods
 

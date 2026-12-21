@@ -49,6 +49,7 @@ brief. The output is a decision aid, not a chronological commit dump.{{else}}Out
 {{if .Full}}Lead with three to seven grouped changes, not every commit. For each item:
 {{else}}Three to seven grouped changes, not every commit.
 Each item:{{end}}
+
 {{if .Full}}- What landed, as a plain-language feature or behavior change.{{else}}- What landed: plain-language feature or behavior change.{{end}}
 {{if .Full}}- The projects and graph entities affected.{{else}}- Affected projects, graph entities.{{end}}
 {{if .Full}}- The evidence: merge commit(s), source files, the relevant graph relation.{{else}}- Evidence: merge commits, source files, graph relation.{{end}}
@@ -108,6 +109,7 @@ Write each entry to this checkable list:
   `{{cmd "describe file"}} CHANGELOG.md` if unsure, and edit it directly.{{else}}"add this to the changelog" -> match file shape (Keep a Changelog 1.1.0, SemVer); append under `## [Unreleased]`.
 Open: what user can now do, then why shape right.
 Each entry:
+
 - Name everything added: config key with env var, CLI flag, diagnostic code, target.
 - Only Keep a Changelog headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`; never invent one.
 - Behavior, not implementation.
@@ -128,6 +130,7 @@ classify and relate, where a raw diff only shows text.
 | what does one node's neighborhood look like now | `{{cmd "explain"}} <node>` |
 | where is this symbol defined and used | `{{cmd "refs"}} <symbol>` |
 | what did a target actually output | `{{cmd "query output"}} <ref>` |{{else}}"what exactly changed in X": only magus commands.
+
 - domain shape change: `{{cmd "graph diff"}} --rev <base> -o markdown`
 - file source or generated: `{{cmd "describe file"}} <paths...>`
 - projects reached: `{{cmd "affected"}} --impact`
@@ -151,6 +154,7 @@ Raw VCS: who, when; above: what change did.{{end}}
 {{if .Full}}Answer "what changed since my last review, and what needs a look now" from three
 pieces:
 {{else}}"what changed since last review, what needs look now", three pieces:{{end}}
+
 {{if .Full}}1. At review time: `{{cmd "vcs checkpoint"}} -o name` prints the revision, or
    `<revision>+<digest>` when the tree was dirty (the digest says
    which dirty tree was reviewed, since the revision alone reads the same

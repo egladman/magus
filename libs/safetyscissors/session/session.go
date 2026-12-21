@@ -749,13 +749,14 @@ const (
 	EventHookOutput   = "hook.output"
 	EventSpawn        = "spawn"
 	EventMagusCall    = "magus.call"
+	EventUsage        = "model.usage"
 )
 
 // EventKinds is the accepted set, in the order a diagnostic lists it, as a fresh slice.
 func EventKinds() []string {
 	return []string{
 		EventShellCommand, EventFileRead, EventFileWrite,
-		EventSkillLoad, EventHookOutput, EventSpawn, EventMagusCall,
+		EventSkillLoad, EventHookOutput, EventSpawn, EventMagusCall, EventUsage,
 	}
 }
 
@@ -773,6 +774,36 @@ type Agent struct {
 	HostVersion string `json:"host_version,omitempty"`
 }
 
+// SpawnAssignment is the local guard's observation, separate from an
+// imported usage event's job claim. It grants no lease.
+type SpawnAssignment struct {
+	// ExecutionID identifies one observed worker execution across transcript
+	// imports. Older records without a key cannot identify an execution.
+	ExecutionID string `json:"execution_id,omitempty"`
+	Submission  int    `json:"submission,omitzero"`
+	Job         string `json:"job"`
+	Attempt     int    `json:"attempt,omitzero"`
+	Generation  int    `json:"generation,omitzero"`
+}
+
+// Usage is one response with disjoint token counts. Adapters leave unobserved
+// attribution empty and mark discontinuities rather than inventing a response.
+type Usage struct {
+	Input        int64  `json:"input"`
+	CacheRead    int64  `json:"cache_read"`
+	CacheWrite5m int64  `json:"cache_write_5m,omitzero"`
+	CacheWrite1h int64  `json:"cache_write_1h,omitzero"`
+	Output       int64  `json:"output"`
+	Parent       string `json:"parent,omitempty"`
+	// These are adapter claims only. The guard supplies AgentEvent.Assignment.
+	Job        string `json:"job,omitempty"`
+	Generation int    `json:"generation,omitzero"`
+	Attempt    int    `json:"attempt,omitzero"`
+	Submission int    `json:"submission,omitzero"`
+	Phase      string `json:"phase,omitempty"`
+	Gap        bool   `json:"gap,omitzero"`
+}
+
 // AgentEvent is the payload of a [KindAgentEvent] record: one thing a host observed its
 // session do.
 //
@@ -783,7 +814,9 @@ type Agent struct {
 type AgentEvent struct {
 	Host string `json:"host"`
 	// Agent is the model and host-version pair, zero when the host carries neither.
-	Agent Agent `json:"agent,omitzero"`
+	Agent      Agent            `json:"agent,omitzero"`
+	Usage      *Usage           `json:"usage,omitzero"`
+	Assignment *SpawnAssignment `json:"assignment,omitzero"`
 	// Kind is one of [EventKinds]. The wire name stays "event" so stored payloads keep
 	// decoding.
 	Kind string `json:"event"`

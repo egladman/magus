@@ -1,19 +1,46 @@
-# `magus self place` refuses a replacement that carries no clean commit stamp, before
-# it touches anything.
+# A local build needs approval before its version probe.
 chmod 755 dirty.sh
 chmod 755 unstamped.sh
+mkdir bin
+env DIRTY=1350826a25065bae7d1c21f2b45914ac3ec7a0654291dfc5f72c5064b8f8336e
+env UNSTAMPED=ce1ea7b21784f8602253aeb8e601a7769638b110c946fd9fd0df9ba408aa17da
+! exec magus self update --bin-dir bin ./dirty.sh
+stderr 'WARNING: .*dirty.sh.*without verifying a release signature'
+stderr 'Target: .*bin/magus'
+stderr 'non-interactive local updates'
+! exists ran
 
-! exec magus self place $WORK/dirty.sh
+exec magus self update --bin-dir bin --dry-run ./dirty.sh
+stdout 'dry-run: .*dirty.sh.*SHA-256: 1350826a25065bae'
+! exists ran
+
+! exec magus self update --bin-dir bin --yes ./dirty.sh
+stderr 'require --yes and --sha256'
+! exists ran
+
+! exec magus self update --bin-dir bin --yes --sha256 $UNSTAMPED ./dirty.sh
+stderr 'SHA-256 mismatch'
+! exists ran
+
+! exec magus self update --sha256 $DIRTY v1.2.3
+stderr 'requires a local file path'
+! exists ran
+
+! exec magus self update --bin-dir bin --yes --sha256 $DIRTY $WORK/dirty.sh
+stderr 'WARNING: .*dirty.sh.*without verifying a release signature'
 stderr 'built from a modified tree'
+exists ran
+! exists bin/magus
 
-! exec magus self place $WORK/unstamped.sh
+! exec magus self update --bin-dir bin --yes --sha256 $UNSTAMPED $WORK/unstamped.sh
 stderr 'reports no commit or build date'
 
 ! exec magus self place
-stderr 'want one binary to place'
+stderr 'unknown subcommand "place"'
 
 -- dirty.sh --
 #!/bin/sh
+echo "ran" > ran
 echo '{"commit":"abc","dirty":true,"build_date":"2099-01-01T00:00:00Z"}'
 -- unstamped.sh --
 #!/bin/sh

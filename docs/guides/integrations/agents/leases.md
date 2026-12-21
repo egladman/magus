@@ -152,6 +152,23 @@ A path that itself contains `#` is spelled so the `#` cannot start a claim:
 refuses an unescaped entry that names an existing path, and names both
 spellings.
 
+For extra steps on specific models, add their exact IDs to your personal
+`$XDG_CONFIG_HOME/magus/magus.yaml` (usually `~/.config/magus/magus.yaml`).
+
+```yaml
+agents:
+  models:
+    gpt-6-luna:
+      guided: true
+```
+
+Guidance is off by default. Set `guided` on an existing model or specify it
+alone to keep the model's prices and context window. An explicit workspace
+setting takes precedence. A tier alone selects no model for guidance.
+The text from `magus job exec` and `magus describe job` shows steps based on
+the job's permissions, check and latest rejection. The stored instructions,
+permissions, grading and structured output stay the same.
+
 A row carries `id` and optionally `parent` (the job this one was forked from),
 `agent` (the model requested as `{id, tier}`, the `instructions` that are the
 prose half, the machine-checkable half being `postconditions`, and the `worker`, whose
@@ -369,10 +386,14 @@ object's `metadata.generation` does: it is `1` when the job is forked and one
 more each time a `fork` or `apply` changes a declared field. A move of `state`,
 a registration, a deadline and anything else the store writes leave it alone.
 Every result, run and grade records the generation it was taken at as
-`observed_generation`, so evidence filed before the spec changed reads as
-prior, never as current. `magus job reap` never passes on it: it says which
-generation the evidence came from and names the check to run again, and
-`magus describe job` labels it `prior evidence`.
+`observed_generation`. A run also records the check it was filed for and the
+job's checkpoint, so a spec change sets aside only the runs it invalidates:
+a run whose postcondition was removed, whose check changed, or whose
+checkpoint moved. `magus job apply` names each one and why. A run still
+answering its postcondition keeps grading, and so does a result, its
+changed paths checked against the diff. `magus job reap` never passes on a
+set-aside run: it says which generation the run came from and names the check
+to run again, and `magus describe job` labels it `prior evidence`.
 
 `magus job fork <id>` on a job that ended starts its next attempt, and that is
 the only retry there is: keep the id, since a new one loses the history. The
@@ -649,7 +670,7 @@ magus job exit --schema                      # what that result must satisfy
 ```
 
 The result carries `changed_paths`, the `validation` the holder ran as
-`{command, output_ref}`, the `descendants` it forked, its `unresolved_risks`, which are
+`{command, output_ref}`, the `descendants` it forked, its `unresolved.risks`, which are
 caveats on the work, and its `follow_ups`, which are work someone must still do, under
 a required `api_version`. The run behind the output
 ref is resolved in the holder's OWN checkout and its record is filed alongside,

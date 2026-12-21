@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -79,11 +78,7 @@ func TestRunWritesOnePagePerShippedSkill(t *testing.T) {
 	assert.Equal(t, want, got)
 }
 
-// TestSkillPageShowsTheStampAndBothForms is the page's whole argument: it tells
-// the reader to install rather than copy, so it has to SHOW what an installed
-// copy carries and what was dropped from the short form. An assertion the page
-// makes without evidence is the thing this test refuses.
-func TestSkillPageShowsTheStampAndBothForms(t *testing.T) {
+func TestSkillPageShowsInstalledFilesAndStamp(t *testing.T) {
 	body := page(t, generate(t), "magus-query.md")
 
 	fm, ok := docs.ParseFrontmatter(body)
@@ -100,27 +95,15 @@ func TestSkillPageShowsTheStampAndBothForms(t *testing.T) {
 	for _, want := range []string{
 		"## What an installed copy carries",
 		"| `skill-content` | `",
-		"| `skill-variant` | `full` |",
-		"## The two forms",
-		// One tab strip, two panels, and no script: the reader flips between the
-		// forms in place rather than scrolling from one to the other.
-		`<article class="landing-tabs">`,
-		`<input type="radio" name="magus-query-variant" id="magus-query-tab-short" checked>`,
-		`<label for="magus-query-tab-short">Short form</label>`,
-		`<input type="radio" name="magus-query-variant" id="magus-query-tab-full">`,
-		`<label for="magus-query-tab-full">Full form</label>`,
+		"| `skill-variant` | `short` |",
+		"## SKILL.md",
+		"tar -xO -f - magus-query/SKILL.md",
+		"## reference.md",
+		"tar -xO -f - magus-query/reference.md",
 	} {
 		assert.Contains(t, body, want)
 	}
-	assert.Equal(t, 2, strings.Count(body, `<section class="landing-tabpanel">`), "one panel per form")
-	assert.NotContains(t, body, "<script", "the toggle is CSS on a checked radio; the site ships no page script")
-	// The radio group is named per skill. Two strips sharing a group name would fight
-	// the moment anything assembles these pages into one document.
-	assert.NotContains(t, body, `name="variant"`)
-	// The two byte counts are stated as facts; the SSG turns them into the ratio
-	// the page's prose points at.
-	assert.Regexp(t, `(?m)^skill_full_bytes: \d+$`, body)
-	assert.Regexp(t, `(?m)^skill_short_bytes: \d+$`, body)
+	assert.NotContains(t, body, "magus-query-full")
 }
 
 // TestStampTableStopsAtTheBody guards writeStampTable's scan, which walks the
@@ -130,7 +113,7 @@ func TestSkillPageShowsTheStampAndBothForms(t *testing.T) {
 func TestStampTableStopsAtTheBody(t *testing.T) {
 	body := page(t, generate(t), "magus-query.md")
 	table := body[strings.Index(body, "## What an installed copy carries"):]
-	table = table[:strings.Index(table, "## The two forms")]
+	table = table[:strings.Index(table, "## SKILL.md")]
 
 	assert.NotContains(t, table, "| `name` |")
 	assert.NotContains(t, table, "| `description` |")
@@ -146,10 +129,6 @@ func TestARenamedSkillPageCarriesNoRedirect(t *testing.T) {
 	assert.NotContains(t, page(t, out, "magus-query.md"), "aliases:")
 }
 
-// TestIndexCardsEverySkill checks what the index exists for: one card per skill,
-// each reaching its page, and a total that covers all of them; the choice between
-// the two forms is meant to be made on measured bytes, so a total that misses
-// a skill misprices it.
 func TestIndexCardsEverySkill(t *testing.T) {
 	out := generate(t)
 	index := page(t, out, "index.md")
@@ -160,7 +139,6 @@ func TestIndexCardsEverySkill(t *testing.T) {
 		assert.Contains(t, index, fmt.Sprintf("<a class=\"landing-card\" href=\"%s/\">", d.Name), "no index card for %s", d.Name)
 	}
 	assert.Equal(t, len(defs), strings.Count(index, `class="landing-card"`), "one card per skill, no more")
-	assert.Contains(t, index, fmt.Sprintf("All %s together are ", strconv.Itoa(len(defs))))
 
 	fm, ok := docs.ParseFrontmatter(index)
 	require.True(t, ok)

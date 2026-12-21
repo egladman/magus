@@ -64,9 +64,6 @@ a pattern no graph verb fits.
 **--[no-]global** (default: off)
 : Allow absolute destination paths in write mode (agent install)
 
-**--skill-form** *string* (default: both)
-: Skill form to install: both (default), short, or full (agent install)
-
 **--[no-]tar** (default: off)
 : Stream a tar archive to stdout instead of writing files (agent install)
 

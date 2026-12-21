@@ -55,7 +55,7 @@ func UnfinishedIntegration(ctx context.Context, store *Store, row job.Declaratio
 	if i < 0 || len(rows[i].Integrates) == 0 || len(rows[i].Paths.Write) == 0 {
 		return nil, nil
 	}
-	status, err := GradeGates(ctx, store, row.ID, observe)
+	status, _, err := GradeGates(ctx, store, row.ID, observe)
 	if err != nil {
 		return nil, exit.Usagef("magus job fork: %s's postconditions cannot be graded, so whether it is finished is unknown: %s", row.ID, err)
 	}
@@ -107,15 +107,35 @@ func NoteForkRowEnded(ctx context.Context, store *Store, id string, wasLive bool
 // FailedProvision is err, from readying wt, with what became of wt.
 // Only a checkout this fork made is removed. An adopted one stays,
 // and so does one an earlier fork of the job made.
-func FailedProvision(ctx context.Context, store *Store, wt job.Worktree, made bool, err error) error {
+func FailedProvision(ctx context.Context, store *Store, wt job.Worktree, made bool, keep KeepEvidence, err error) error {
 	if !made {
 		return fmt.Errorf("%w: %s stays as it was, since this fork did not make it", err, wt.Root)
+	}
+	kept := " (its logs were not kept: no store was given to keep them in)"
+	if keep != nil {
+		var boot *bootstrapError
+		var log []byte
+		if errors.As(err, &boot) {
+			log = boot.log
+		}
+		ref, kerr := keep(ctx, wt.Root, log)
+		if kerr != nil {
+			return errors.Join(err, fmt.Errorf("%s stays, since its logs could not be kept: %w", wt.Root, kerr))
+		}
+		kept = ""
+		if ref != "" {
+			kept = fmt.Sprintf("; its log is kept as %s: `magus query output %s`", ref, ref)
+		}
 	}
 	if derr := store.DiscardWorktree(ctx, wt); derr != nil {
 		return errors.Join(err, fmt.Errorf("removing %s, which this fork made: %w", wt.Root, derr))
 	}
-	return fmt.Errorf("%w: this fork made %s, so it removed it", err, wt.Root)
+	return fmt.Errorf("%w: this fork made %s, so it removed it%s", err, wt.Root, kept)
 }
+
+// KeepEvidence copies the run outputs the checkout at root stored into the forker's
+// store, and stores log beside them. It returns log's ref, or "" when log is empty.
+type KeepEvidence func(ctx context.Context, root string, log []byte) (logRef string, err error)
 
 // RowNotes is what the workspace says about a job's write paths that the row cannot: the
 // outputs regenerated outside them, the ci targets over them that nothing the job is

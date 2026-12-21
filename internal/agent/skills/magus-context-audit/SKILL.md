@@ -31,6 +31,7 @@ nobody remembers is loaded.
 | hook-injected text | fires on every matching tool call, and nothing displays it in one place |
 | a user-level or global instruction file | invisible from inside the repo, and outranks nothing |
 | tool output the agent is told to trust | deny reasons, usage text, doctor hints |{{else}}Cannot audit what you cannot list; riskiest source: one nobody remembers loading.
+
 - repo agent file (`CLAUDE.md`, `AGENTS.md`, ...): always loaded, whole file, never scoped
 - installed skills: whole directory; stale one looks identical to current
 - local workspace-owned skill (`magus-local-development`): loads beside shipped set; nothing generates or verifies it
@@ -82,6 +83,7 @@ session", not "how wrong is the sentence".
    break one of the two or stall. Nothing else on this list is worth
    reporting before one of these.{{else}}Every finding carries command that reproduces it; finding nobody can re-run is opinion.
 Order:
+
 1. Dead end: A forbids X, B requires X, no third path. Agent must break one or stall.{{end}}
 {{if .Full}}2. Stale claim: it names a command that no longer exists, no longer works,
    or is now denied. It is indistinguishable from a dead end until the agent tries it.{{else}}2. Stale claim: names command that no longer exists, no longer works, or now denied.{{end}}

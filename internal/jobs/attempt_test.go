@@ -241,7 +241,7 @@ func (s *attemptStoreSuite) storePath() string {
 // wrote it, with its tries on the row.
 const triesMovedFrom = `{"api_version":"safetyscissors.job/v1alpha2"}
 {"id":"a","state":"running","created":1,"updated":1,"attempts":3,` +
-	`"result":{"job":"a","changed_paths":["a.go"]},` +
+	`"result":{"job":"a","changed_paths":["a.go"],"unresolved_risks":["still open"]},` +
 	`"prior":[{"n":1,"state":"no_return","ended":5,"retry":{"retryable":true}},` +
 	`{"n":2,"state":"fail","ended":7,"unresolved_risks":["not tried"],"retry":{"retryable":true}}]}`
 
@@ -257,8 +257,8 @@ func (s *attemptStoreSuite) TestMigrationThreeMovesARowsTriesToAttempts() {
 		{Job: "a", N: 1, Status: job.AttemptStatus{State: job.StateNoReturn, Ended: 5, End: job.AttemptEndJob,
 			Retry: job.RetryVerdict{Retryable: true}}},
 		{Job: "a", N: 2, Status: job.AttemptStatus{State: job.StateFail, Ended: 7, End: job.AttemptEndJob,
-			Result: &job.Result{Job: "a", UnresolvedRisks: []string{"not tried"}}, Retry: job.RetryVerdict{Retryable: true}}},
-		{Job: "a", N: 3, Status: job.AttemptStatus{Result: &job.Result{Job: "a", ChangedPaths: []string{"a.go"}}}},
+			Result: &job.Result{Job: "a", Unresolved: job.Unresolved{Risks: []string{"not tried"}}}, Retry: job.RetryVerdict{Retryable: true}}},
+		{Job: "a", N: 3, Status: job.AttemptStatus{Result: &job.Result{Job: "a", ChangedPaths: []string{"a.go"}, Unresolved: job.Unresolved{Risks: []string{"still open"}}}}},
 	}, tries["a"])
 	s.Equal(3, tries.LiveN("a"))
 

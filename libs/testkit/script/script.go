@@ -124,12 +124,9 @@ func isolate(e *Env) error {
 	return nil
 }
 
-// Skills returns a setup hook that installs one variant's skills into the script's
-// .claude/skills. A variant that is an absolute path or starts with ./ or ../ names a
-// skills directory, copied there; a relative one resolves against the test's working
-// directory. Any other variant is a skill form (full, short, both) for `magus agent
-// install --skill-form`, run with the magus on the script's PATH and stopped when the
-// script's test ends.
+// Skills sets up .claude/skills in the script's workspace. "installed" runs
+// magus agent install. An absolute path or one starting with ./ or ../ copies
+// a skills directory, resolved against the test's working directory.
 func Skills(variant string) func(*Env) error {
 	return func(e *Env) error {
 		dest := filepath.Join(".claude", "skills")
@@ -139,7 +136,10 @@ func Skills(variant string) func(*Env) error {
 			}
 			return nil
 		}
-		cmd := exec.CommandContext(scriptContext(e), "magus", "agent", "install", "--skill-form", variant, dest)
+		if variant != "installed" {
+			return fmt.Errorf("script: skills: expected installed or an explicit directory, got %q", variant)
+		}
+		cmd := exec.CommandContext(scriptContext(e), "magus", "agent", "install", dest)
 		cmd.Dir = e.WorkDir
 		cmd.Env = e.Vars
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -172,7 +172,7 @@ func scriptContext(e *Env) context.Context {
 
 // Recorder turns on the agent commands; see WithAgent.
 type Recorder struct {
-	Variant    string // recorded on every row: the skill form or skills directory under test
+	Variant    string // recorded on every row: "installed" or the skills directory under test
 	Repetition int    // recorded on every row
 	File       string // the JSONL file every script appends its row to
 }
@@ -292,10 +292,12 @@ func runAgent(s *State, neg bool, args []string) {
 		s.Fatalf("usage: agent <prompt-file> [arg...]")
 	}
 	rec := scriptRecord(s)
+	prompt := s.ReadFile(args[0])
+	s.Logf("agent task prompt: %d bytes", len(prompt))
 	agentArgs := append([]string{
 		// The prompt directly after -p: a variadic flag such as --allowedTools would
 		// swallow a positional that followed it.
-		"-p", s.ReadFile(args[0]),
+		"-p", prompt,
 		"--output-format", "json",
 		"--strict-mcp-config",
 		"--setting-sources", "project",

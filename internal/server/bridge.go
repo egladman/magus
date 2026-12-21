@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -41,6 +42,26 @@ func buildInfo(b types.MagusBuild) daemon.BuildInfo {
 	return daemon.BuildInfo{Version: b.Version, Commit: b.Commit, Date: b.Date}
 }
 
+// openJobStore opens the repository ledger and returns the checkout's activity base.
+// Both MCP transports check leases against this ledger.
+func (deps HostDeps) openJobStore(root string) (*jobs.Store, string, error) {
+	if deps.Place == nil {
+		return nil, "", fmt.Errorf("locate job store for %q: missing HostDeps.Place", root)
+	}
+	loc, err := deps.Place(root)
+	if err != nil {
+		return nil, "", fmt.Errorf("locate job store for %q: %w", root, err)
+	}
+	if loc.Root != root || loc.CacheDir == "" || loc.Skew == nil {
+		return nil, "", fmt.Errorf("invalid job placement for %q: expected matching checkout root, cache directory and skew check", root)
+	}
+	store := jobs.NewStore(loc)
+	if _, err := store.Path(); err != nil {
+		return nil, "", fmt.Errorf("open job store for %q: %w", root, err)
+	}
+	return store, loc.CacheDir, nil
+}
+
 // publishActivityBase publishes the server-wide activity log's base. It reads
 // config without a workspace load, so it runs ahead of the MCP gate. A root
 // that will not resolve leaves the base empty, and every writer drops its
@@ -51,13 +72,13 @@ func (h *Host) publishActivityBase(ctx context.Context) {
 		slog.WarnContext(ctx, "no workspace root; background jobs and scheduled maintenance will not be recorded", attr.Error(err))
 		return
 	}
-	loc, err := h.Place(root)
+	store, base, err := h.openJobStore(root)
 	if err != nil {
 		slog.WarnContext(ctx, "cache or state dir unresolvable; background jobs and scheduled maintenance will not be recorded", attr.Error(err))
 		return
 	}
-	h.activityBase = loc.CacheDir
-	h.jobStore = jobs.NewStore(loc)
+	h.activityBase, h.activityRoot = base, root
+	h.jobStore = store
 }
 
 // StartBridge opens the server's own workspace, keeps its graph and symbol indexes
@@ -327,6 +348,7 @@ type Host struct {
 	// publishActivityBase sets it; until then it is empty and a finished
 	// job goes unrecorded.
 	activityBase string
+	activityRoot string // the server's own workspace, one of several that can share the trail
 	// jobStore is the server's ONE job store, published with activityBase.
 	// OnJobDone needs it. A second Store over one file would hold its own
 	// mutex and serialize against nothing.
@@ -343,9 +365,9 @@ type Host struct {
 // NewHost is a Host that has not started.
 func NewHost(deps HostDeps) *Host { return &Host{HostDeps: deps, stop: func() {}} }
 
-// ActivityBase is the server-wide activity log base, "" until the
-// bridge publishes it.
-func (h *Host) ActivityBase() string { return h.activityBase }
+// ActivityLocation returns the shared trail base and the server's own
+// workspace root. Both are empty until the bridge publishes them.
+func (h *Host) ActivityLocation() (base, root string) { return h.activityBase, h.activityRoot }
 
 // Done is closed when the proc listener is gone, nil before Start has one. An RPC-driven
 // `server stop` closes it, and a command that waited only on its signals would keep running
@@ -467,20 +489,18 @@ func (h *Host) Start(ctx context.Context) {
 	var addr string
 	srv, err := proc.New(ctx, proc.Options{
 		Handler: func(hctx context.Context, args []string) error {
-			root := proc.RootFromContext(hctx)
-			if root == "" {
-				cwd := proc.CurrentWorkingDirectoryFromContext(hctx)
-				r, rerr := workspace.FindRoot(cwd)
-				if rerr != nil {
-					return fmt.Errorf("locate workspace root from %s: %w", cwd, rerr)
-				}
-				root = r
+			root, err := requestRoot(hctx)
+			if err != nil {
+				return err
 			}
 			// Fold this adopted run's journal into the live-run registry so the dashboard
 			// sees its per-target execution state. BeginInvocation (in run/affected) reads
 			// the sink off the context and attaches it as an extra sink.
 			if h.runs != nil {
 				hctx = console.WithRunSink(hctx, h.runs.Handle)
+			}
+			if proc.IsJob(hctx) {
+				h.recordCatalogRun(hctx, root, args, jobtypes.Run{})
 			}
 			return reg.dispatch(hctx, root, args)
 		},
@@ -555,28 +575,41 @@ func graphReads(reg *wsRegistry, serve func(ctx context.Context, m *magus.Magus,
 	}
 }
 
-// recordJobActivity appends a KIND_JOB event to the server-wide activity trail after a background
-// job (reindex, graph build, VCS refresh) completes. It is the proc OnJobDone callback. The event
-// carries the job's workspace root (resolved from the context the same way the run handler does,
-// since the context holds the caller's cwd, not necessarily the root) so the single trail stays
-// disambiguated. Best-effort: an unresolvable root or an unset trail base (bridge not up) drops
-// the record. Ts is the job's start, completion minus its measured duration.
+// requestRoot keeps dispatch and the completion record scoped to the caller.
+// FindRoot would interpret an empty or relative directory against the server's cwd.
+func requestRoot(ctx context.Context) (string, error) {
+	if root := proc.RootFromContext(ctx); root != "" {
+		if !filepath.IsAbs(root) {
+			return "", fmt.Errorf("expected an absolute workspace root, got %q", root)
+		}
+		return filepath.Clean(root), nil
+	}
+	cwd := proc.CurrentWorkingDirectoryFromContext(ctx)
+	if !filepath.IsAbs(cwd) {
+		return "", fmt.Errorf("expected an absolute caller directory, got %q", cwd)
+	}
+	root, err := workspace.FindRoot(cwd)
+	if err != nil {
+		return "", fmt.Errorf("locate workspace root from %s: %w", cwd, err)
+	}
+	return root, nil
+}
+
+// recordJobActivity is the proc OnJobDone callback. A completion belongs to
+// the caller's workspace even when the server writes it to its own trail.
 func (h *Host) recordJobActivity(ctx context.Context, args []string, dur time.Duration, err error) {
 	base := h.activityBase
 	if base == "" {
 		return
 	}
-	root := proc.RootFromContext(ctx)
-	if root == "" {
-		resolved, ferr := workspace.FindRoot(proc.CurrentWorkingDirectoryFromContext(ctx))
-		if ferr != nil {
-			return
-		}
-		root = resolved
+	root, rootErr := requestRoot(ctx)
+	if rootErr != nil {
+		slog.WarnContext(ctx, "cannot record server completion without a workspace", attr.Error(rootErr))
+		return
 	}
 	ev := journal.Call{
 		Time:      time.Now().Add(-dur),
-		Kind:      journal.CallKindJob,
+		Kind:      journal.CallKindServerActivity,
 		Origin:    jobtypes.Origin{EntryPoint: jobtypes.EntryPointServer},
 		Workspace: root,
 		Name:      jobs.ActionString(args),
@@ -588,43 +621,52 @@ func (h *Host) recordJobActivity(ctx context.Context, args []string, dur time.Du
 		ev.Error = err.Error()
 	}
 	recorder.AppendCall(ctx, base, ev)
-	completeJobRow(ctx, h.jobStore, args, dur, err)
+	h.recordCatalogRun(ctx, root, args, jobtypes.Run{
+		Ended: time.Now().UnixMilli(), DurationMs: dur.Milliseconds(), OK: err == nil, Error: ev.Error,
+	})
 }
 
-// completeJobRow finishes a catalog job's row: where it now stands, what the run cost, and
-// whether it worked. The invocation id is not here to record (this callback is handed argv,
-// duration and error only), so it merges into the row the submit left.
-//
-// Best-effort, like the trail append above it. The store refuses a write from a checkout
-// bound to a lease, and background maintenance must not fail because a worker holds this one.
-func completeJobRow(ctx context.Context, store *jobs.Store, args []string, dur time.Duration, jobErr error) {
+// The accepting server owns both writes. A submit reply can arrive after completion.
+func (h *Host) recordCatalogRun(ctx context.Context, root string, args []string, run jobtypes.Run) {
+	entries := jobs.All()
+	i := slices.IndexFunc(entries, func(entry jobs.CatalogEntry) bool { return slices.Equal(entry.Argv, args) })
+	if i < 0 {
+		return
+	}
+	name := entries[i].Name
+	store := h.jobStore
+	if root != h.activityRoot {
+		var err error
+		store, _, err = h.openJobStore(root)
+		if err != nil {
+			slog.WarnContext(ctx, "cannot open caller's job store", attr.Error(err))
+			return
+		}
+	}
 	if store == nil {
 		return
 	}
-	i := slices.IndexFunc(jobs.All(), func(j jobs.CatalogEntry) bool { return slices.Equal(j.Argv, args) })
-	if i < 0 {
-		return // an adopted run rather than one of the server's own, so there is no row
-	}
-	catalog := jobs.All()[i]
 	ctx = recorder.ContextWithEntryPoint(ctx, jobtypes.EntryPointServer)
-	if _, err := store.Update(ctx, catalog.Name, func(row *jobtypes.Job) {
-		row.State = jobtypes.StatePass
-		if jobErr != nil {
+	run.Invocation = recorder.InvocationIDFromContext(ctx)
+	_, err := store.Mutate(ctx, name, jobtypes.AsDeclaration, func(row *jobtypes.Job, exists bool, _ int64) error {
+		if exists && !row.ServerRun() {
+			return fmt.Errorf("job %q belongs to a session", name)
+		}
+		switch {
+		case run.Ended == 0:
+			row.State = jobtypes.StateRunning
+		case row.State != jobtypes.StateRunning || row.LastRun == nil || row.LastRun.Invocation != run.Invocation:
+			return fmt.Errorf("job %q no longer holds invocation %q", name, run.Invocation)
+		case run.OK:
+			row.State = jobtypes.StatePass
+		default:
 			row.State = jobtypes.StateFail
 		}
-		if row.LastRun == nil {
-			row.LastRun = &jobtypes.Run{}
-		}
-		row.LastRun.Ended = time.Now().UnixMilli()
-		row.LastRun.DurationMs = dur.Milliseconds()
-		row.LastRun.OK = jobErr == nil
-		row.LastRun.Error = ""
-		if jobErr != nil {
-			row.LastRun.Error = jobErr.Error()
-		}
-	}); err != nil {
-		slog.DebugContext(ctx, "completing the job's row failed",
-			slog.String("job", catalog.Name), attr.Error(err))
+		row.LastRun = &run
+		return nil
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "recording catalog job failed", slog.String("job", name), attr.Error(err))
 	}
 }
 
@@ -675,28 +717,25 @@ func WriteMCPUsage(w io.Writer, cfg config.MCP) {
 	fmt.Fprintln(w, "Per-client configuration: docs/guides/integrations/mcp.md")
 }
 
-// StdioIdentity is what ServeMCPStdio reports about the process serving: its configuration
-// and the build it answers for.
-type StdioIdentity struct {
-	Config  config.Config
-	Version string
-	Build   func() types.MagusBuild
-}
-
 // ServeMCPStdio serves MCP for m with wire as the protocol's output. For as long as it
 // serves, os.Stdout points at os.Stderr, so a stray print or a child process handed
 // os.Stdout lands on stderr rather than between two frames a host is parsing.
 //
 // It keeps m's graph and symbol indexes current while it serves, as the server does for
 // its own workspace: a session lives as long as the agent's, so graph reads answer warm.
-func ServeMCPStdio(ctx context.Context, m *magus.Magus, in io.Reader, wire io.Writer, id StdioIdentity) error {
-	addr, err := netip.ParseAddrPort(MCPAddress(id.Config.MCP))
+func ServeMCPStdio(ctx context.Context, m *magus.Magus, in io.Reader, wire io.Writer, deps HostDeps) error {
+	addr, err := netip.ParseAddrPort(MCPAddress(deps.Config.MCP))
 	if err != nil {
 		return fmt.Errorf("invalid mcp.address: %w", err)
 	}
 	stdout := os.Stdout
 	os.Stdout = os.Stderr
 	defer func() { os.Stdout = stdout }()
+
+	store, _, err := deps.openJobStore(m.Root())
+	if err != nil {
+		return fmt.Errorf("serve MCP over stdio: %w", err)
+	}
 
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -707,9 +746,10 @@ func ServeMCPStdio(ctx context.Context, m *magus.Magus, in io.Reader, wire io.Wr
 	return internalmcp.ServeStdio(ctx, internalmcp.Options{
 		Magus:    m,
 		Logger:   slog.Default(),
-		Version:  id.Version,
-		Build:    buildInfo(id.Build()),
-		Config:   id.Config,
+		Version:  deps.Version,
+		Build:    buildInfo(deps.Build()),
+		Config:   deps.Config,
+		Jobs:     store,
 		HTTPAddr: addr,
 		// The store the server and `magus diff` use, so an agent joins the session a person
 		// already has open.

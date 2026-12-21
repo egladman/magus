@@ -28,6 +28,7 @@ reads the picture.
   through a lens, so a hand-written copy of it is a second answer.
 - Before writing one, look for a diagram of the same scope with
   `{{cmd "query"}} diagrams`; two diagrams of one subsystem drift apart.{{else}}One claim per diagram: subsystem, process, or package scope, stated in title; boxes and connectors are evidence.
+
 - Use when prose keeps restating how parts connect, or doc page describes request path or pipeline.
 - Use when reviewer needs packages change crosses.
 - Never draw everything: whole-workspace diagram blows every budget, proves nothing.
@@ -94,6 +95,7 @@ bottom instead of left to right.{{end}}
 - `magus\graph().dirs("internal/queue/*")` is every directory a glob matches.
 - `+` joins two lists. `diagram\without(dirs, drop: [...])` leaves some out, and
   raises when one it drops is not there.{{else}}Directories as records, never path strings:
+
 - `magus\graph().layer("handler").dirs`: every directory declared layer covers.
 - `magus\graph().dirs("internal/queue/*")`: every directory glob matches.
 - `+` joins two lists.
@@ -126,6 +128,7 @@ symbol index. An unindexed one is a finding, never an empty edge list, so run
 Arrows: importer -> imported.
 Edge inside one group: not drawn.
 Every drawn directory needs symbol index; unindexed one is finding, never empty edge list -> run `{{cmd "graph build"}}` first.{{end}}
+
 {{if .Full}}- `.hideEdges(src, dst:, why:)` drops graph edges from one list of dirs to another,
   reason required. A hide that matches nothing is a finding: the code changed, so
   look again.{{else}}- `.hideEdges(src, dst:, why:)`: drops graph edges from one dir list to another; reason required. Hide matching nothing is finding: code changed, look again.{{end}}
@@ -169,6 +172,7 @@ A diagram nobody registers is checked by nothing.
 {{end}}
 {{if .Full}}- Find the workspace's registry with `{{cmd "query"}} diagrams`. In magus's own tree
   it is `docs/site/diagrams/all.buzz`: one import plus one entry.{{else}}Unregistered diagram: checked by nothing.
+
 - Find registry: `{{cmd "query"}} diagrams`. magus's own tree: `docs/site/diagrams/all.buzz`: one import, one entry.{{end}}
 {{if .Full}}- `{{cmd "run"}} diagrams-generate docs` lays every diagram out from the symbol index.
   It writes the light, dark and page SVGs, each with a JSON receipt: the
@@ -186,6 +190,7 @@ the project graph, one project's targets, and the package import graph. Each vie
 goes through a declared lens of scope, focus and depth.
 {{else}}Console Diagrams page draws workspace itself, no diagram file: project graph, one project's targets, package import graph.
 Each view through declared lens of scope, focus, depth.{{end}}
+
 {{if .Full}}- It needs a running server (`{{cmd "server start"}}`); the import view needs the
   symbol index.{{else}}- Needs running server (`{{cmd "server start"}}`); import view needs symbol index.{{end}}
 {{if .Full}}- The server renders with the same module, so a lens over the budget is refused

@@ -16,6 +16,7 @@ Magusfile/target/spell CONTRACTS (caching, `ctx.needs`, wards, op kinds, charms,
 {{if .Full}}Every finding in every lens carries one of three labels. "This is wrong" means a
 different thing in Buzz depending on the authority behind it, and a reader cannot act on an unlabeled finding, only argue about it.
 {{else}}Every finding in every lens carries one of three labels; "wrong" means different things depending on authority.{{end}}
+
 - `UPSTREAM`: true of Buzz itself, wherever it runs.
 {{if .Full}}- `GOPHERBUZZ`: true only of gopherbuzz, the implementation magus embeds; upstream
   Buzz may lack the construct or resolve it differently.{{else}}- `GOPHERBUZZ`: true only of gopherbuzz, implementation magus embeds; upstream Buzz may lack construct or resolve it differently.{{end}}
@@ -40,6 +41,7 @@ conformance lenses check applies to only one:
   - requires every call argument after the first to be labeled (`name: value`)
     unless it is a bare identifier.{{else}}Wrong mode -> confident false positives.
 Buzz parses in one of two modes; most correctness and conformance checks apply to only one:
+
 - Strict (upstream parity), `{{cmd "buzz"}} <file>`'s default:
   - rejects top-level control flow outside function (`if`/`while`/`for`/`foreach`/`do-until`/`try`/`throw`/`return`/`break`/`continue`/ bare block);
   - requires every call argument after first labeled (`name: value`) unless bare identifier.{{end}}
@@ -58,6 +60,7 @@ guessing from its shape:{{end}}
 
 {{if .Full}}- Run by a bare `{{cmd "buzz"}} <file>` (no `--embedded`): strict mode applies, and a
   top-level `if` is a genuine defect.{{else}}Standalone script: judge by invocation:
+
 - Bare `{{cmd "buzz"}} <file>` (no `--embedded`): strict applies; top-level `if` is genuine defect.{{end}}
 {{if .Full}}- Strict mode does not apply when it runs by `{{cmd "buzz"}} --embedded <file>`, from
   inside another Buzz program (`magus\cmd("buzz", ...)`), or its header comment names

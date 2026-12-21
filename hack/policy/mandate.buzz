@@ -64,7 +64,7 @@ export object JobFacts {
     created: int = 0,
     checkpoint: str = "",
     checkoutRoot: str = "",
-    unresolvedRisks: [str] = [],
+    risks: [str] = [],
     // holderStopped is when the holder ended its turn, 0 when it did not.
     holderStopped: int = 0,
     // unheld says the store read the live try as ended with no End: no binding names
@@ -176,12 +176,12 @@ export fun jobFacts(list: JobList) > [JobFacts] {
                 unheld = a.status.ended != 0 and a.status.end == magus\AttemptEnd.none;
                 risks = [<str>];
                 if (a.status.result != null) {
-                    risks = a.status.result!.unresolvedRisks;
+                    risks = a.status.result!.unresolved.risks;
                 }
             }
         }
         found.append(JobFacts{ id = j.id, state = j.state, parent = j.parent, paused = j.paused != 0, dependsOn = j.dependsOn,
-            created = j.created, checkpoint = j.checkpoint, checkoutRoot = j.checkoutRoot, unresolvedRisks = risks, holderStopped = j.holderStopped,
+            created = j.created, checkpoint = j.checkpoint, checkoutRoot = j.checkoutRoot, risks = risks, holderStopped = j.holderStopped,
             unheld = unheld });
     }
     return found;
@@ -328,7 +328,7 @@ fun decideBudget(id: str, m: Mandate, row: JobFacts, got: Assessed) > GuardVerdi
 // `job reap` recorded it pass and its exit record names no unresolved risk. A worker's own report can
 // only unsettle a job.
 export fun settled(row: JobFacts) > bool {
-    return row.state == magus\JobState.pass and row.unresolvedRisks.len() == 0;
+    return row.state == magus\JobState.pass and row.risks.len() == 0;
 }
 
 fun byId(jobs: [JobFacts], id: str) > JobFacts? {
@@ -1036,7 +1036,7 @@ final store = [
     JobFacts{ id = "go-indexer", state = magus\JobState.pass, created = 500 },
     JobFacts{ id = "naming-lint/docs", state = magus\JobState.declared, parent = "naming-lint", created = 1500 },
     JobFacts{ id = "landing", state = magus\JobState.declared, created = 500 },
-    JobFacts{ id = "late", state = magus\JobState.pass, created = 2000, unresolvedRisks = ["picked a name"] },
+    JobFacts{ id = "late", state = magus\JobState.pass, created = 2000, risks = ["picked a name"] },
 ];
 final fullTier = fun (id: str) > Assessed => Assessed{ tier = "full", evidence = ["x.go: full (unproven)"], lines = 120 };
 final mechanicalTier = fun (id: str) > Assessed => Assessed{ tier = "mechanical", lines = 0 };

@@ -66,7 +66,7 @@ var magusObjects = []Object{
 				Name: "unmerged",
 				Doc: "What the branch checked out at this Workspace's dir does not hold, for the job trees forked " +
 					"from it: filed or ended work off the branch, uncommitted paths in a filed row's checkout, and " +
-					"follow_ups no row carries and no reason dismisses. risks lists unanswered unresolved_risks " +
+					"follow_ups no row carries and no reason dismisses. risks lists unanswered unresolved.risks " +
 					"apart. Facts only: repo policy decides what they stop. An unknown branch fills unknown and an " +
 					"unreadable head is a row, so neither reads as merged. It reads the version control per row, " +
 					"so call it from a stop rule, not on every tool call.",
@@ -124,7 +124,7 @@ var magusObjects = []Object{
 			},
 			{
 				Name:    "skills",
-				Doc:     "Every skill this workspace offers an agent, sorted by name then form: each {name, description, source, form, body, current}. source is `shipped` for magus's own catalog, which yields a `short` and a `full` entry per skill, or `local` for a hand-authored skill found in an installed skills directory (a wired harness's skill paths, where `magus agent install` writes), which yields one entry with form `full`. body is exactly what an agent loads: the SKILL.md text with its frontmatter excluded, the generated footer kept. current is true when every installed copy of that entry is byte-equal to what this magus would install, false when one differs or none is installed, and always true for a local skill. opts.name selects one skill and raises on a name nothing offers, naming the near matches; opts.form (`short`, `full`, or `both`, the default) narrows the shipped entries and leaves local ones alone. An unknown option raises. Pair it with magus\\workspace().putJob and magus\\cmd(\"describe\", [\"job\", id]) to hand a worker its brief and its skills from magus itself rather than from pasted files. Read from the workspace on the context; raises MGS1022 in a script run outside one.",
+				Doc:     "Every skill this workspace offers an agent, sorted by name. Each entry has {name, description, source, body, current}. source is `shipped` for the catalog or `local` for a skill authored in a wired harness directory. body is the SKILL.md text without frontmatter, including the generated footer. A shipped skill is current if installed and every copy of its SKILL.md and any reference.md matches what magus would install. Local skills are always current. opts.name selects one skill and raises with near matches for an unknown name. An unknown option raises. Pair it with magus\\workspace().putJob and magus\\cmd(\"describe\", [\"job\", id]) to hand a worker its brief and its skills from magus itself rather than from pasted files. Read from the workspace on the context; raises MGS1022 in a script run outside one.",
 				Args:    []Arg{{Name: "opts", Optional: true, Object: "SkillsOptions"}},
 				Returns: []Ret{{Object: "[Skill]"}},
 				Raises:  true,

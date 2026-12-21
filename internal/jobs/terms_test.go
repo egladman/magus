@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
@@ -102,6 +103,18 @@ func TestTermsRendersTheGolden(t *testing.T) {
 	want, err := os.ReadFile(filepath.Join("testdata", "brief.golden"))
 	require.NoError(t, err)
 	assert.Equal(t, string(want), b.String())
+
+	row := b.Lease
+	row.Agent.Model.ID = "reader"
+	assert.Empty(t, Guidance(row, nil))
+	models := map[string]config.AgentModel{"reader-large": {Guided: new(true)}}
+	assert.Empty(t, Guidance(row, models))
+	models["reader"] = config.AgentModel{Guided: new(true)}
+	assert.Contains(t, Guidance(row, models), row.Validation)
+	row.ReadOnly = true
+	guide := Guidance(row, models)
+	assert.Contains(t, guide, "Leave files unchanged")
+	assert.NotContains(t, guide, row.Validation)
 }
 
 // A cold graph says so once. Silence would read as "nothing depends on any of this",
@@ -199,7 +212,7 @@ func TestTermsRendersTheInterfaceFirstThenWhatMayBreak(t *testing.T) {
 		"  Open (signature): func Open(root string) error\n" +
 		"    opens the ledger at root\n" +
 		"  OpenLegacy (absent)\n" +
-		"\ninstructions\n"
+		"\ntask\n"
 	assert.True(t, strings.HasPrefix(got, want), "got:\n%s", got)
 	for _, section := range []string{
 		"\nmay break\n  --old-flag\n  ledger.Open\n",
@@ -301,7 +314,7 @@ func retriedTries() []job.Attempt {
 	second := job.AttemptStatus{State: job.StateFail, ModelTier: "bounded", ReworkRounds: 2, Widenings: 1, DenialsKnown: true}
 	second.Unmet = []job.VerificationStatus{{ID: "check"}, {ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}, {ID: "e"}}
 	second.Violations = []string{`changed path "docs/x.md" is outside the job's write paths (internal/ledger)`}
-	second.Result = &job.Result{UnresolvedRisks: []string{"the second worktree was not tried"}}
+	second.Result = &job.Result{Unresolved: job.Unresolved{Risks: []string{"the second worktree was not tried"}}}
 	second.Denials = []job.Denial{{Rule: "lease-write", Reason: "docs/x.md belongs to no lease you hold\nask the orchestrator"}}
 	second.FailingRefs = []string{"out0123456789ab"}
 	second.Retry = job.RetryVerdict{Change: job.RetryAfterWidening,

@@ -7,6 +7,7 @@ the line that rejects it, not a hunt for upstream defects.{{else}}Last resort; a
 
 {{if .Full}}Read magus's source only when both hold:
 {{else}}Read magus source only when both hold:{{end}}
+
 {{if .Full}}- magus crashed (a Go panic and trace), or the {{skill "upstream-docs"}} skill could
   not reconcile the docs with what the binary does.{{else}}- magus crashed (Go panic, trace), or {{skill "upstream-docs"}} could not reconcile docs with binary.{{end}}
 {{if .Full}}- You have a reproduction: one command and the output that shows the problem.{{else}}- Reproduction: one command, output showing problem.{{end}}
@@ -60,6 +61,7 @@ source lives only on the machine that built it. Stop, as for a dirty build.{{els
   language's indexer, so it needs that language's toolchain. When refs
   still answers "unknown, not absent", use `refs --text`.
 - Read files with your ordinary file tools.{{else}}Every command: `--root "$dir"` before verb.
+
 - `magus --root "$dir" query "<terms>"`: doc sections, spells, targets, Buzz functions; no build step.
 - `magus --root "$dir" refs --text "<pattern>"`: searches files.
 - `magus --root "$dir" refs <symbol>`: needs symbol index -> run `{{cmd "graph build"}}` with same `--root` once.
@@ -77,6 +79,7 @@ what the code says, and reading answers it.{{else}}Never run targets in clone, b
 Conclude one of two things:
 {{else}}Cite each claim: `<repository>/blob/<commit>/<path>#L<line>`.
 Conclude one:{{end}}
+
 {{if .Full}}- The workspace does X and the code requires Y. Fix the workspace. This is the usual result.{{else}}- Workspace does X, code requires Y -> fix workspace; usual.{{end}}
 {{if .Full}}- magus has a defect. Give the reproduction and the code path that produces it.{{else}}- magus defect -> give reproduction, code path.{{end}}
 

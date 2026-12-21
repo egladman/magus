@@ -118,12 +118,6 @@ var sandboxModes = enum.Set[SandboxMode]{SandboxModeOff, SandboxModeBestEffort, 
 func (v SandboxMode) Values() []string { return sandboxModes.Strings() }
 func (v SandboxMode) Valid() bool      { return sandboxModes.Valid(v) }
 
-var skillForms = enum.Set[SkillForm]{SkillFormBoth, SkillFormShort, SkillFormFull}
-
-func (v SkillForm) Values() []string { return skillForms.Strings() }
-func (v SkillForm) Valid() bool      { return skillForms.Valid(v) }
-func (v SkillForm) String() string   { return enum.String(v) }
-
 // toolCapabilities orders the files of a tool rows directory, one per capability.
 var toolCapabilities = enum.Set[ToolCapability]{ToolRuns, ToolReads, ToolWrites, ToolSpawns, ToolContinues, ToolNetwork, ToolInert}
 

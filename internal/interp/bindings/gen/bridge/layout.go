@@ -21,6 +21,21 @@ func RegisterLayout(ctx context.Context, sess *buzz.Session) vm.Value {
 	_ = sess
 	m := vm.NewMap()
 	enums := ffi.SessionEnums(ctx, sess, "termkit/layout")
+	m.MapSet("diff", vm.DirectValue("layout.diff", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		before, err := ffi.Any(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		after, err := ffi.Any(bzArgs, 1)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		ret0, err := layout.ImplDiff(ctx, before, after)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectLayoutTreeDiff(ret0, enums), nil
+	}))
 	m.MapSet("cols", vm.DirectValue("layout.cols", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		s := ffi.String(bzArgs, 0)
 		ret0, err := layout.ImplCols(ctx, s)
@@ -57,7 +72,10 @@ func RegisterLayout(ctx context.Context, sess *buzz.Session) vm.Value {
 		return ffi.StringVal(ret0), nil
 	}))
 	m.MapSet("columns", vm.DirectValue("layout.columns", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		rows := ffi.Any(bzArgs, 0)
+		rows, err := ffi.Any(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		width := ffi.Int(bzArgs, 1, 0)
 		meta := termkit.SGR(ffi.String(bzArgs, 2))
 		selected := termkit.SGR(ffi.String(bzArgs, 3))
@@ -68,17 +86,31 @@ func RegisterLayout(ctx context.Context, sess *buzz.Session) vm.Value {
 		return ffi.AnyVal(ret0), nil
 	}))
 	m.MapSet("tree", vm.DirectValue("layout.tree", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		i := ffi.Int(bzArgs, 0, 0)
-		n := ffi.Int(bzArgs, 1, 0)
-		ascii := ffi.Bool(bzArgs, 2, false)
-		ret0, err := layout.ImplTree(ctx, i, n, ascii)
+		branches, err := ffi.Any(bzArgs, 0)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		return ffi.StringVal(ret0), nil
+		ascii := ffi.Bool(bzArgs, 1, false)
+		guide := termkit.SGR(ffi.String(bzArgs, 2))
+		ret0, err := layout.ImplTree(ctx, branches, ascii, guide)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ffi.AnyVal(ret0), nil
+	}))
+	m.MapSet("pathNodes", vm.DirectValue("layout.pathNodes", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		paths := ffi.StringSlice(bzArgs, 0)
+		ret0, err := layout.ImplPathNodes(ctx, paths)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ffi.AnyVal(ret0), nil
 	}))
 	m.MapSet("hints", vm.DirectValue("layout.hints", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		hints := ffi.Any(bzArgs, 0)
+		hints, err := ffi.Any(bzArgs, 0)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		width := ffi.Int(bzArgs, 1, 0)
 		style := termkit.SGR(ffi.String(bzArgs, 2))
 		ret0, err := layout.ImplHints(ctx, hints, width, style)
@@ -100,6 +132,69 @@ func RegisterLayout(ctx context.Context, sess *buzz.Session) vm.Value {
 			return vm.Null, ffi.Error(err)
 		}
 		return ffi.StringVal(ret0), nil
+	}))
+	m.MapSet("changeNone", vm.DirectValue("layout.changeNone", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		ret0, err := layout.ImplChangeNone(ctx)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ffi.StringVal(ret0), nil
+	}))
+	m.MapSet("changeAdded", vm.DirectValue("layout.changeAdded", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		ret0, err := layout.ImplChangeAdded(ctx)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ffi.StringVal(ret0), nil
+	}))
+	m.MapSet("changeRemoved", vm.DirectValue("layout.changeRemoved", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		ret0, err := layout.ImplChangeRemoved(ctx)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ffi.StringVal(ret0), nil
+	}))
+	m.MapSet("changeMoved", vm.DirectValue("layout.changeMoved", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		ret0, err := layout.ImplChangeMoved(ctx)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ffi.StringVal(ret0), nil
+	}))
+	m.MapSet("tagNone", vm.DirectValue("layout.tagNone", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		ret0, err := layout.ImplTagNone(ctx)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ffi.StringVal(ret0), nil
+	}))
+	m.MapSet("tagCycle", vm.DirectValue("layout.tagCycle", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		ret0, err := layout.ImplTagCycle(ctx)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ffi.StringVal(ret0), nil
+	}))
+	m.MapSet("tagRepeat", vm.DirectValue("layout.tagRepeat", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		ret0, err := layout.ImplTagRepeat(ctx)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ffi.StringVal(ret0), nil
+	}))
+	m.MapSet("asciiGuides", vm.DirectValue("layout.asciiGuides", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		ret0, err := layout.ImplASCIIGuides(ctx)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectLayoutGuides(ret0), nil
+	}))
+	m.MapSet("unicodeGuides", vm.DirectValue("layout.unicodeGuides", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		ret0, err := layout.ImplUnicodeGuides(ctx)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectLayoutGuides(ret0), nil
 	}))
 	return m
 }

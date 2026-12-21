@@ -208,7 +208,7 @@ func (v Value) sizedString() string {
 // strObj backs Buzz strings. V is the immutable content.
 //
 // heapIdx is used only by the NaN-box build (internedStringValue): it caches this
-// interned string's global-heap index (stored as index+1, 0 = unset) so that
+// interned string's heap ref (stored as ref+1, 0 = unset) so that
 // every Value for the same content shares one heap entry instead of appending a
 // fresh one on each StringValue call. The safe/unsafe builds store the *strObj
 // pointer in the Value directly and never read it.
@@ -1086,8 +1086,16 @@ func (v Value) buzzKind() string {
 
 // String returns the Buzz string representation of v.
 func (v Value) String() string {
-	return v.stringPath(nil)
+	return v.stringPath(newRenderPath())
 }
+
+// maxRenderDepth caps String's recursion at ten times maxFrames. A Go stack
+// overflow is fatal and cannot be recovered.
+const maxRenderDepth = 10 * maxFrames
+
+// renderDepthMarker differs from the cycle markers, so the output says that
+// depth cut it short.
+var renderDepthMarker = "<nesting deeper than " + strconv.Itoa(maxRenderDepth) + " levels>"
 
 // stringPath is String's recursive workhorse. path is every list/map/object
 // currently being rendered on this call stack, tracked by heap identity
@@ -1098,7 +1106,7 @@ func (v Value) String() string {
 // backs str(), print, and string interpolation — upstream-visible behavior — so
 // unlike an internal safety check, this must render something rather than
 // error: a revisited collection prints a placeholder and recursion stops there.
-func (v Value) stringPath(path []Value) string {
+func (v Value) stringPath(path *renderPath) string {
 	switch v.tag() {
 	case tagNull:
 		return "null"
@@ -1116,11 +1124,14 @@ func (v Value) stringPath(path []Value) string {
 	case tagStr:
 		return v.asString().V
 	case tagList:
-		if pathHasIdentity(path, v) {
+		l := v.asList()
+		if path.has(l) {
 			return "[...]"
 		}
-		path = append(path, v)
-		l := v.asList()
+		if path.full() {
+			return renderDepthMarker
+		}
+		defer path.leave(path.enter(l))
 		var sb strings.Builder
 		sb.WriteByte('[')
 		for i, item := range l.Items {
@@ -1132,11 +1143,14 @@ func (v Value) stringPath(path []Value) string {
 		sb.WriteByte(']')
 		return sb.String()
 	case tagMap:
-		if pathHasIdentity(path, v) {
+		m := v.asMap()
+		if path.has(m) {
 			return "{...}"
 		}
-		path = append(path, v)
-		m := v.asMap()
+		if path.full() {
+			return renderDepthMarker
+		}
+		defer path.leave(path.enter(m))
 		var sb strings.Builder
 		sb.WriteByte('{')
 		for i, k := range m.Keys {
@@ -1161,10 +1175,13 @@ func (v Value) stringPath(path []Value) string {
 		return fmt.Sprintf("<direct:%s>", v.asDirect().Name)
 	case tagObject:
 		inst := v.asObject()
-		if pathHasIdentity(path, v) {
+		if path.has(inst) {
 			return inst.Def.Name + "{...}"
 		}
-		path = append(path, v)
+		if path.full() {
+			return renderDepthMarker
+		}
+		defer path.leave(path.enter(inst))
 		var sb strings.Builder
 		sb.WriteString(inst.Def.Name)
 		sb.WriteByte('{')
@@ -1213,18 +1230,29 @@ func (v Value) stringPath(path []Value) string {
 	return "<unknown>"
 }
 
-// pathHasIdentity reports whether v (a list, map, or object) is already on
-// path, by heap identity rather than content — used to break a reference
-// cycle while rendering. The tag check is defensive: sameObj's contract
-// (see its doc comment) assumes the caller already matched tags.
-func pathHasIdentity(path []Value, v Value) bool {
-	for _, p := range path {
-		if p.tag() == v.tag() && sameObj(p, v) {
-			return true
-		}
-	}
-	return false
+// renderPath is the lists, maps and objects String is inside right now, keyed by
+// heap identity rather than content, so a cycle is found in constant time and a
+// shared child still renders in full each time it appears.
+type renderPath struct{ on map[any]struct{} }
+
+func newRenderPath() *renderPath { return &renderPath{on: map[any]struct{}{}} }
+
+// has, enter and leave take the object pointer asList, asMap or asObject
+// returns, the one identity every value representation shares.
+func (p *renderPath) has(key any) bool {
+	_, ok := p.on[key]
+	return ok
 }
+
+// full reports whether entering one more container would pass maxRenderDepth.
+func (p *renderPath) full() bool { return len(p.on) >= maxRenderDepth }
+
+func (p *renderPath) enter(key any) any {
+	p.on[key] = struct{}{}
+	return key
+}
+
+func (p *renderPath) leave(key any) { delete(p.on, key) }
 
 // Bool returns the truthiness of v. Only null and false are falsy.
 func (v Value) Bool() bool {
@@ -1486,7 +1514,7 @@ func valuesEqual(a, b Value) bool {
 // Equal implements Buzz `==` semantics: int/float numeric coercion, string
 // content equality, and reference identity for lists, maps, objects, and
 // functions. It is identical across all value representations (nanbox,
-// buzz_safe, buzz_unsafe), so host code and language-level equality agree
+// buzz_safe), so host code and language-level equality agree
 // regardless of build tag. Prefer this over RawEqual for anything that must
 // match `==`.
 func (v Value) Equal(other Value) bool {
@@ -1495,7 +1523,7 @@ func (v Value) Equal(other Value) bool {
 
 // RawEqual reports whether two values have identical raw tag and num bits.
 // Heap reference identity holds only in the nanbox build, which packs a heap
-// index into num; under buzz_safe and buzz_unsafe num is 0 for every heap
+// index into num; under buzz_safe num is 0 for every heap
 // value (str, list, map, fun, object, fib), so any two same-tag heap values
 // compare equal here. It is therefore only meaningful for scalar values
 // (null, bool, int, float); use Equal for language-level equality.

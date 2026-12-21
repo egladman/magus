@@ -10,7 +10,7 @@ tags: [csv, module, stdlib, magusfile]
 
 Delimiter-separated tabular text (CSV, TSV) parsing and rendering.
 
-> **Naming convention:** import the module under its bare name (`import "csv"`), reach members with a backslash, and call methods in `camelCase`: `csv\someMethod`.
+> **Naming convention:** import the module under its full path (`import "encoding/csv"`), reach members with a backslash, and call methods in `camelCase`: `csv\someMethod`.
 
 ## Methods
 

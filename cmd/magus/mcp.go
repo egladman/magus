@@ -33,7 +33,9 @@ func mcpCommand(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	return server.ServeMCPStdio(ctx, m, os.Stdin, os.Stdout, server.StdioIdentity{Config: globalCfg, Version: version, Build: selfBuild})
+	return server.ServeMCPStdio(ctx, m, os.Stdin, os.Stdout, server.HostDeps{
+		Config: globalCfg, Version: version, Build: selfBuild, Place: jobPlace,
+	})
 }
 
 // mcpUsage is `magus mcp --help`: the stdio registration a host needs, then the server's

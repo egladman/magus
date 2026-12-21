@@ -46,9 +46,7 @@ type workspace interface {
 type Service struct {
 	ws      workspace
 	version string
-	// store is where a catalog job's row lives, beside the delegated jobstore. Nil leaves the
-	// rows unwritten, which is what a server with no store does rather than failing a
-	// submit: the job still runs, and only its row is missing.
+	// store supplies the catalog and delegated rows for this workspace.
 	store *jobstore.Store
 	// socket returns the server's proc socket address to submit to. The server sets
 	// MAGUS_PROC_SOCKET on itself before serving, so the default reads that.
@@ -60,7 +58,7 @@ type Service struct {
 }
 
 // NewService builds a JobService handler over the workspace ws, submitting jobs as version
-// and recording each submitted job's row in store. store may be nil; see [Service.store].
+// and reading job history from store when available.
 func NewService(ws workspace, version string, store *jobstore.Store) *Service {
 	return &Service{
 		ws:       ws,
@@ -240,39 +238,12 @@ func (s *Service) submit(ctx context.Context, name string) (*connect.Response[jo
 		state = jobv1.SubmitState_SUBMIT_STATE_ALREADY_RUNNING
 		inv = running[argvKey(j.Argv)] // report the already-running invocation
 	}
-	s.recordSubmit(ctx, j, inv)
 	return connect.NewResponse(&jobv1.RunJobResponse{
 		State:        state,
 		InvocationId: inv,
 		ConsoleUrl:   consoleURL(inv),
 		Job:          info,
 	}), nil
-}
-
-// recordSubmit upserts the catalog job's row as running and records the invocation id.
-// This is the only place that CAN record it: the completion callback is handed argv,
-// duration and error and no invocation, so a run first written when it ends could never
-// name the log it produced.
-//
-// Best-effort, like the trail the server writes beside it. The store refuses a write from
-// a checkout bound to a lease, so a server serving a worker's worktree leaves the row
-// alone rather than failing a submit that otherwise succeeded.
-func (s *Service) recordSubmit(ctx context.Context, j jobstore.CatalogEntry, inv string) {
-	if s.store == nil {
-		return
-	}
-	// The server holds its catalog's rows whoever asked for the run.
-	ctx = recorder.ContextWithEntryPoint(ctx, job.EntryPointServer)
-	if _, err := s.store.Update(ctx, j.Name, func(row *job.Job) {
-		row.State = job.StateRunning
-		if row.LastRun == nil {
-			row.LastRun = &job.Run{}
-		}
-		row.LastRun.Invocation = inv
-	}); err != nil {
-		slog.With(attr.Component("job")).DebugContext(ctx, "recording the submitted job's row failed",
-			slog.String("job", j.Name), attr.Error(err))
-	}
 }
 
 // job assembles a job's descriptor plus its running state, last completed run (from the
@@ -297,7 +268,7 @@ func (s *Service) job(ctx context.Context, j jobstore.CatalogEntry, running map[
 	// for a job that ran before anything wrote rows, where a run with no id still beats none.
 	if row.LastRun != nil {
 		info.LastRun = storedRun(row.LastRun)
-	} else if ev, ok, err := recorder.LastJob(ctx, s.ws.CacheDir(), jobstore.ActionString(j.Argv)); err != nil {
+	} else if ev, ok, err := recorder.LastServerCompletion(ctx, s.ws.CacheDir(), s.ws.Root(), jobstore.ActionString(j.Argv)); err != nil {
 		slog.With(attr.Component("job")).WarnContext(ctx, "the activity log did not read, so the job shows no last run",
 			slog.String("job", j.Name), attr.Error(err))
 	} else if ok {
@@ -502,7 +473,7 @@ func wireJobResult(r *job.Result) *jobv1.JobResult {
 	}
 	w := &jobv1.JobResult{
 		ChangedPaths:        r.ChangedPaths,
-		UnresolvedRisks:     r.UnresolvedRisks,
+		Unresolved:          &jobv1.JobUnresolved{Risks: r.Unresolved.Risks},
 		Descendants:         r.Descendants,
 		ValidationCommand:   r.Validation.Command,
 		ValidationOutputRef: r.Validation.OutputRef,

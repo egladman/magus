@@ -154,16 +154,9 @@ func seedFiled(t *testing.T, store *jobs.Store, id string, result *jobtypes.Resu
 	t.Helper()
 	path, err := store.Path()
 	require.NoError(t, err)
-	raw, err := codecjson.Marshal(result)
-	require.NoError(t, err)
-	var filed map[string]any
-	require.NoError(t, codecjson.Unmarshal(raw, &filed))
-	// An attempt stores its result without the result's own api_version, as the store writes it.
-	delete(filed, "api_version")
-	line, err := codecjson.Marshal(map[string]any{
-		"api_version": "safetyscissors.job/v1alpha1", "kind": "Attempt",
-		"spec": map[string]any{"job": id, "n": 1}, "status": map[string]any{"result": filed},
-	})
+	line, err := jobtypes.MarshalAttempt(jobtypes.Attempt{
+		Job: id, N: 1, Status: jobtypes.AttemptStatus{Result: result},
+	}, false)
 	require.NoError(t, err)
 	require.NoError(t, codeclines.Append(filepath.Join(filepath.Dir(path), "attempts.jsonl"), [][]byte{line}, 0o600))
 }
@@ -491,7 +484,7 @@ export fun mgs_getHarness() > Harness {
 }
 
 export fun mgs_getSkills() > HarnessSkills {
-    return HarnessSkills{form = SkillForm.short};
+    return HarnessSkills{};
 }
 
 export fun mgs_getLimits() > Limits {
@@ -514,7 +507,6 @@ func TestJobForkNotesACheckTooLongForTheForeground(t *testing.T) {
 		APIVersion: agent.HarnessAPIVersion,
 		ID:         "limit-host",
 		Display:    agent.HarnessDisplay{Name: "Limit host"},
-		Skills:     types.HarnessSkills{Form: types.SkillFormShort},
 		Config:     types.HarnessConfig{Path: "hooks.json"},
 		Limits:     types.Limits{ForegroundDefaultMs: 120000, ForegroundMaxMs: 600000},
 	})
@@ -558,7 +550,6 @@ func TestJobForkTakesTheTierOfAWiredHarnessModelRow(t *testing.T) {
 		APIVersion: agent.HarnessAPIVersion,
 		ID:         "limit-host",
 		Display:    agent.HarnessDisplay{Name: "Limit host"},
-		Skills:     types.HarnessSkills{Form: types.SkillFormShort},
 		Config:     types.HarnessConfig{Path: "hooks.json"},
 		Models:     []model.Row{{ID: "claude-opus-test", Alias: "opus", Tier: "routine"}},
 	})
@@ -584,7 +575,6 @@ func TestEndWorktreesRestoresAWiredHarnessToolRows(t *testing.T) {
 		APIVersion: agent.HarnessAPIVersion,
 		ID:         "limit-host",
 		Display:    agent.HarnessDisplay{Name: "Limit host"},
-		Skills:     types.HarnessSkills{Form: types.SkillFormShort},
 		Config:     types.HarnessConfig{Path: "hooks.json"},
 	}
 	for _, tt := range []struct {
@@ -1291,30 +1281,70 @@ func (s *GradeCheckLapseSuite) TestALapseDefersTheGrade() {
 	s.Contains(verdict.Deferred, "the guard ran out of time grading it")
 }
 
-type jobApplyAddWritePathSuite struct {
+type jobWritePathsSuite struct {
 	suite.Suite
 	root  string
 	store *jobs.Store
 }
 
-func TestJobApplyAddWritePath(t *testing.T) { suite.Run(t, new(jobApplyAddWritePathSuite)) }
+func TestJobWritePaths(t *testing.T) { suite.Run(t, new(jobWritePathsSuite)) }
 
-func (s *jobApplyAddWritePathSuite) SetupTest() {
+func (s *jobWritePathsSuite) SetupTest() {
+	resetOpenedWorkspaces(s.T())
 	row := leaseRow("w", "")
-	row.State, row.Paths.Write = jobtypes.StateRunning, []string{"a.go"}
+	row.State, row.Paths.Write = jobtypes.StateRunning, []string{"a.go", "b.go", "c.go#Run"}
 	row.Check = storedCheck(s.T(), types.LeaseCheck{Target: "test", Project: "."})
 	row.Validation = jobs.CheckCommand(types.LeaseCheck{Target: "test", Project: "."})
+	row.Postconditions = []jobtypes.Postcondition{{ID: "g", Kind: jobtypes.PostconditionKindPaths, Paths: []string{"a.go"}}}
 	root, cacheDir := execFixture(s.T(), row)
 	s.root = root
 	s.store = jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: cacheDir, Root: root})
 }
 
-func (s *jobApplyAddWritePathSuite) TestNamingRecordsAsWellIsAUsageError() {
-	s.Require().Error(jobApply(s.T().Context(), s.root, []string{"w", "--add-write-path", "b.go", "-f", "-"}))
+func (s *jobWritePathsSuite) TestInvalidEditsLeaveTheJobIntact() {
+	ctx := s.T().Context()
+	before, err := s.store.List(ctx)
+	s.Require().NoError(err)
+	for _, args := range [][]string{
+		{"w"}, {"--add", "b.go"}, {"--remove", "b.go"},
+		{"w", "--add", "d.go", "-f", "-"}, {"w", "--remove", "b.go", "--stdin"},
+		{"w", "--add", "d.go", "--remove", "missing.go"},
+		{"w", "--add", "./b.go", "--remove", "b.go"},
+		{"w", "--remove", "b.go#"},
+	} {
+		s.Require().Error(jobWritePaths(ctx, s.root, args), args)
+	}
+	after, err := s.store.List(ctx)
+	s.Require().NoError(err)
+	s.Equal(before, after)
 }
 
-func (s *jobApplyAddWritePathSuite) TestWithoutAnIdIsAUsageError() {
-	s.Require().Error(jobApply(s.T().Context(), s.root, []string{"--add-write-path", "b.go"}))
+func (s *jobWritePathsSuite) TestExchangeKeepsTheCheckAndPostconditions() {
+	t := s.T()
+	ctx := t.Context()
+	before, err := s.store.List(ctx)
+	s.Require().NoError(err)
+	s.Require().Len(before, 1)
+	args := []string{"w", "--add", "d.go", "--remove", "b.go"}
+	original := globalCfg.DryRun
+	t.Cleanup(func() { globalCfg.DryRun = original })
+	globalCfg.DryRun = true
+	out := captureStdout(t, func() { s.Require().NoError(jobWritePaths(ctx, s.root, args)) })
+	s.Contains(out, "+d.go")
+	s.Contains(out, "-b.go")
+	s.Contains(out, `resulting write paths: ["a.go" "c.go#Run" "d.go"]`)
+	rows, err := s.store.List(ctx)
+	s.Require().NoError(err)
+	s.Equal(before, rows)
+
+	globalCfg.DryRun = false
+	s.Require().NoError(jobWritePaths(ctx, s.root, args))
+	rows, err = s.store.List(ctx)
+	s.Require().NoError(err)
+	s.Require().Len(rows, 1)
+	s.Equal([]string{"a.go", "c.go#Run", "d.go"}, rows[0].Paths.Write)
+	s.Equal(before[0].Check, rows[0].Check)
+	s.Equal(before[0].Postconditions, rows[0].Postconditions)
 }
 
 type jobApplyFailureSuite struct {
@@ -1604,7 +1634,7 @@ func (s *jobApplyContractSuite) TestAnInvalidFiledResultExitsUsageAndKeepsTheJob
 	root, store, _ := s.integration()
 	before, err := store.List(s.T().Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	s.Require().NoError(err)
-	writeStdin(s.T(), `{"api_version":"safetyscissors.job-result/v1alpha1","unexpected":"field"}`)
+	writeStdin(s.T(), `{"api_version":"safetyscissors.job-result/v1alpha2","unexpected":"field"}`)
 	err = jobExit(s.T().Context(), root, []string{"integration", "--stdin"})
 	s.Require().ErrorContains(err, "File this shape:")
 	s.Equal(exit.Usage, exit.Code(err))
@@ -1757,33 +1787,6 @@ func (s *jobExecEndSuite) TestExecNotesTheEndWhenTheCommandIsStoppedBySignal() {
 	s.Require().Len(queue, 1)
 	s.Equal("fleet/env", queue[0].Lease)
 	s.Contains(queue[0].Message, "was stopped by SIGTERM")
-}
-
-type jobApplyReleaseWritePathSuite struct {
-	suite.Suite
-	root  string
-	store *jobs.Store
-}
-
-func TestJobApplyReleaseWritePath(t *testing.T) { suite.Run(t, new(jobApplyReleaseWritePathSuite)) }
-
-func (s *jobApplyReleaseWritePathSuite) SetupTest() {
-	row := leaseRow("w", "")
-	row.State, row.Paths.Write = jobtypes.StateRunning, []string{"a.go", "b.go", "c.go#Run"}
-	row.Check = storedCheck(s.T(), types.LeaseCheck{Target: "test", Project: "."})
-	row.Validation = jobs.CheckCommand(types.LeaseCheck{Target: "test", Project: "."})
-	row.Postconditions = []jobtypes.Postcondition{{ID: "g", Kind: jobtypes.PostconditionKindPaths, Paths: []string{"a.go"}}}
-	root, cacheDir := execFixture(s.T(), row)
-	s.root = root
-	s.store = jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: cacheDir, Root: root})
-}
-
-func (s *jobApplyReleaseWritePathSuite) TestNamingRecordsAsWellIsAUsageError() {
-	s.Require().Error(jobApply(s.T().Context(), s.root, []string{"w", "--release-write-path", "b.go", "--stdin"}))
-}
-
-func (s *jobApplyReleaseWritePathSuite) TestWithoutAnIdIsAUsageError() {
-	s.Require().Error(jobApply(s.T().Context(), s.root, []string{"--release-write-path", "b.go"}))
 }
 
 // ForkProvisionContractSuite pins how a fork judges an adopted checkout of

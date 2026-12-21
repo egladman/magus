@@ -60,7 +60,7 @@ func gradeStall(deps Dependencies, judged verdict.Judgment, lease string, at loc
 		return judged
 	}
 	line, rest, more := strings.Cut(judged.Reason, "\n")
-	judged.Reason = fmt.Sprintf("%s Only the root can clear this: exit with `%s`, naming it in unresolved_risks.", line, hint.JobExit.With(lease, "--stdin"))
+	judged.Reason = fmt.Sprintf("%s Only the root can clear this: exit with `%s`, naming it in unresolved.risks.", line, hint.JobExit.With(lease, "--stdin"))
 	if more {
 		judged.Reason += "\n" + rest
 	}

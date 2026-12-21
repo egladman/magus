@@ -480,7 +480,7 @@ func PrintStatus(out io.Writer, s Status) {
 	PrintEntries(out, s.Entries)
 	if !s.Clean() {
 		fmt.Fprintln(out, "unresolved risks its holder reported")
-		for _, risk := range s.UnresolvedRisks {
+		for _, risk := range s.Unresolved.Risks {
 			fmt.Fprintf(out, "  %s\n", risk)
 		}
 	}

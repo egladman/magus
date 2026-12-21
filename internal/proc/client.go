@@ -18,9 +18,13 @@ import (
 const statusQueryTimeout = 5 * time.Second
 
 // Forward delegates args to the server [SocketEnv] names and returns the exit code.
-// On any transport error callers should fall back to running locally.
+// After a connection is made, only an explicit refusal permits local execution.
+// An adopted run continues when its client disconnects.
 // Pass "" for root when unknown; the server resolves it from Cwd.
 func Forward(ctx context.Context, args []string, version, root string) (int, error) {
+	if len(args) > maxArgs {
+		return 0, fmt.Errorf("%w: %d arguments exceed the forwarding limit of %d", ErrNotAdoptable, len(args), maxArgs)
+	}
 	addr := os.Getenv(SocketEnv)
 	if addr == "" {
 		return 0, fmt.Errorf("proc: forward: %s not set", SocketEnv)
@@ -119,8 +123,8 @@ func SubmitJob(ctx context.Context, addr string, args []string, version string) 
 	return reply.Inv, nil
 }
 
-// Shutdown asks the proc server at addr to shut down gracefully. It returns once the server
-// has accepted the request, not once it has exited.
+// Shutdown stops admission of runs and jobs at addr. The server still answers
+// status requests until accepted work finishes, including job completion callbacks.
 // addr accepts a unix:// URL or a bare path.
 func Shutdown(ctx context.Context, addr string) error {
 	_, err := roundTrip[struct{}](ctx, addr, shutdownExchange, nil)

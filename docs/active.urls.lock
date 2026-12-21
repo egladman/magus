@@ -232,6 +232,9 @@ decisions/0075-a-process-run-in-a-container-writes-one-image-layer/
 decisions/0076-a-library-under-libs-is-a-nested-module-that-imports-nothing-of-magus-outside-libs/
 decisions/0077-hack-is-emptied-before-it-is-judged/
 decisions/0080-sized-integers-in-buzz/
+decisions/0081-a-job-checkout-stands-until-the-last-job-using-it-ends/
+decisions/0082-the-workspace-root-is-not-the-application/
+decisions/0083-test-the-behavior-at-its-own-boundary/
 dependencies/
 design/
 design/judgment/
@@ -256,6 +259,7 @@ design/principles/a-file-a-person-edits-is-yaml/
 design/principles/a-harness-is-not-an-agent-thing/
 design/principles/a-measure-is-not-the-goal/
 design/principles/a-selector-does-one-thing/
+design/principles/a-session-belongs-to-no-agent/
 design/principles/abstract-at-the-right-layer/
 design/principles/behavior-is-code-facts-are-data/
 design/principles/break-now-hold-still-later/
@@ -325,14 +329,17 @@ development/libs-figure/
 development/libs-gopherbuzz/
 development/libs-kustomize/
 development/libs-mergequeue/
+development/libs-oci/
 development/libs-orphanator/
 development/libs-pine/
 development/libs-pricing/
 development/libs-proofread-train/
 development/libs-proofread/
+development/libs-reagent/
 development/libs-safetyscissors/
 development/libs-scipbuzz/
 development/libs-secrets/
+development/libs-spell/
 development/libs-ssg/
 development/libs-termkit/
 development/libs-testpairing/
@@ -636,6 +643,7 @@ reference/buzz/crypto/
 reference/buzz/csv/
 reference/buzz/diagram/
 reference/buzz/diff/
+reference/buzz/disk/
 reference/buzz/diskwatch/
 reference/buzz/emit/
 reference/buzz/encoding/
@@ -832,6 +840,8 @@ reference/codes/magusfile/MGS1078/
 reference/codes/magusfile/MGS1079/
 reference/codes/magusfile/MGS1081/
 reference/codes/magusfile/MGS1082/
+reference/codes/magusfile/MGS1083/
+reference/codes/magusfile/MGS1084/
 reference/codes/outputref/
 reference/codes/outputref/MGS8001/
 reference/codes/outputref/MGS8002/
@@ -998,6 +1008,7 @@ reference/proofread/
 reference/proofread/absolute/
 reference/proofread/agreement-opener/
 reference/proofread/all-caps/
+reference/proofread/ambiguous-ci-word/
 reference/proofread/approve-blocker/
 reference/proofread/ascii/
 reference/proofread/aside/
@@ -1181,6 +1192,7 @@ reference/rules/installed-skill/
 reference/rules/instruction-write/
 reference/rules/interpreter-rewrite/
 reference/rules/interpreter-script/
+reference/rules/job-record-read/
 reference/rules/lease-authority/
 reference/rules/lease-checkout/
 reference/rules/lease-claim/
@@ -1361,6 +1373,7 @@ tags/agent/
 tags/agents-md/
 tags/agents/
 tags/allowlist/
+tags/ambiguous-ci-word/
 tags/analysis/
 tags/analyzers/
 tags/annotations/
@@ -1706,12 +1719,15 @@ tags/records/
 tags/recursion/
 tags/redaction/
 tags/redundancy/
+tags/ref/
 tags/reference/
 tags/refs/
+tags/refusal/
 tags/registry/
 tags/release/
 tags/remote-cache/
 tags/remote/
+tags/remove/
 tags/repl/
 tags/replace/
 tags/replay/

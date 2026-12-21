@@ -14,7 +14,57 @@ import (
 	"github.com/egladman/magus/types/check"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
+
+type hostConversionBoundsSuite struct {
+	suite.Suite
+}
+
+func TestHostConversionBoundsSuite(t *testing.T) {
+	suite.Run(t, new(hostConversionBoundsSuite))
+}
+
+func (s *hostConversionBoundsSuite) TestSelfContainingListIsRefused() {
+	list := vm.ListValue(make([]vm.Value, 1))
+	list.ListItems()[0] = list
+	_, err := ValueToAny(list)
+	s.Require().Error(err)
+	s.Contains(err.Error(), "cycle")
+}
+
+func (s *hostConversionBoundsSuite) TestSelfContainingMapIsRefused() {
+	m := vm.NewMap()
+	m.MapSet("self", m)
+	_, err := ValueToAny(m)
+	s.Require().Error(err)
+	s.Contains(err.Error(), "cycle")
+}
+
+func (s *hostConversionBoundsSuite) TestDeepNestIsRefused() {
+	v := vm.ListValue([]vm.Value{vm.IntValue(1)})
+	for i := 0; i < 100000; i++ {
+		v = vm.ListValue([]vm.Value{v})
+	}
+	_, err := ValueToAny(v)
+	s.Require().Error(err)
+	s.Contains(err.Error(), "deep")
+}
+
+func (s *hostConversionBoundsSuite) TestSharedChildIsNotACycle() {
+	child := vm.ListValue([]vm.Value{vm.IntValue(1)})
+	got, err := ValueToAny(vm.ListValue([]vm.Value{child, child}))
+	s.Require().NoError(err)
+	s.Equal([]any{[]any{int64(1)}, []any{int64(1)}}, got)
+}
+
+func (s *hostConversionBoundsSuite) TestOrdinaryNestedValueConverts() {
+	m := vm.NewMap()
+	m.MapSet("xs", vm.ListValue([]vm.Value{vm.IntValue(1), vm.StringValue("a")}))
+	got, err := ValueToAny(m)
+	s.Require().NoError(err)
+	s.Equal(map[string]any{"xs": []any{int64(1), "a"}}, got)
+}
 
 func TestOptStrValCrossesNilAsNull(t *testing.T) {
 	assert.True(t, OptStringVal(nil).IsNull())
@@ -25,12 +75,14 @@ func TestOptStrValCrossesNilAsNull(t *testing.T) {
 }
 
 func TestResultValueHoldsTheValueAndNoError(t *testing.T) {
-	got := ValueToAny(ResultValue(vm.StringValue("abc")))
+	got, err := ValueToAny(ResultValue(vm.StringValue("abc")))
+	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"value": "abc", "error": nil}, got)
 }
 
 func TestResultErrorCarriesABareErrorsMessage(t *testing.T) {
-	got := ValueToAny(ResultError(errors.New("no such ref")))
+	got, err := ValueToAny(ResultError(errors.New("no such ref")))
+	require.NoError(t, err)
 	assert.Equal(t, map[string]any{
 		"value": nil,
 		"error": map[string]any{"code": "", "message": "no such ref", "url": "", "hint": ""},
@@ -46,7 +98,8 @@ func (codedError) BuzzError() map[string]string {
 }
 
 func TestResultErrorKeepsAStructuredErrorsFields(t *testing.T) {
-	got := ValueToAny(ResultError(fmt.Errorf("fetching: %w", codedError{})))
+	got, err := ValueToAny(ResultError(fmt.Errorf("fetching: %w", codedError{})))
+	require.NoError(t, err)
 	assert.Equal(t, map[string]any{
 		"value": nil,
 		"error": map[string]any{"code": "MGS0001", "message": "fetching: refused", "url": "", "hint": "try again"},
@@ -115,10 +168,17 @@ func TestAnyMapReadsAnObjectInstance(t *testing.T) {
 		final built = Retry{ attempts = 3 };
 		final literal = {"attempts": 2};
 	`))
-	assert.Equal(t, map[string]any{"attempts": int64(3), "note": ""}, AnyMap([]vm.Value{sess.GetGlobal("built")}, 0))
-	assert.Equal(t, map[string]any{"attempts": int64(2)}, AnyMap([]vm.Value{sess.GetGlobal("literal")}, 0))
-	assert.Nil(t, AnyMap([]vm.Value{vm.StringValue("x")}, 0))
-	assert.Nil(t, AnyMap(nil, 0))
+	assert.Equal(t, map[string]any{"attempts": int64(3), "note": ""}, mustAnyMap(t, []vm.Value{sess.GetGlobal("built")}))
+	assert.Equal(t, map[string]any{"attempts": int64(2)}, mustAnyMap(t, []vm.Value{sess.GetGlobal("literal")}))
+	assert.Nil(t, mustAnyMap(t, []vm.Value{vm.StringValue("x")}))
+	assert.Nil(t, mustAnyMap(t, nil))
+}
+
+func mustAnyMap(t *testing.T, args []vm.Value) map[string]any {
+	t.Helper()
+	m, err := AnyMap(args, 0)
+	require.NoError(t, err)
+	return m
 }
 
 func TestAnyMapKeepsEntriesUnderNonStrKeys(t *testing.T) {
@@ -130,8 +190,8 @@ func TestAnyMapKeepsEntriesUnderNonStrKeys(t *testing.T) {
 		final ints = {1: "a", 2: "b"};
 		final nested = {"k": {2: "z"}};
 	`))
-	assert.Equal(t, map[string]any{"1": "a", "2": "b"}, AnyMap([]vm.Value{sess.GetGlobal("ints")}, 0))
-	assert.Equal(t, map[string]any{"k": map[string]any{"2": "z"}}, AnyMap([]vm.Value{sess.GetGlobal("nested")}, 0))
+	assert.Equal(t, map[string]any{"1": "a", "2": "b"}, mustAnyMap(t, []vm.Value{sess.GetGlobal("ints")}))
+	assert.Equal(t, map[string]any{"k": map[string]any{"2": "z"}}, mustAnyMap(t, []vm.Value{sess.GetGlobal("nested")}))
 }
 
 // TestStrUnwrapsAnEnumCase covers the second of two breaks that made an inferred

@@ -1337,6 +1337,49 @@ func (s *ForkAgainSuite) TestDiscardKeepsABranchThatMovedPastTheBase() {
 	s.NotEmpty(s.branches())
 }
 
+// GoneCheckoutSuite pins a fork of a row whose made checkout was deleted outside magus.
+type GoneCheckoutSuite struct {
+	suite.Suite
+	store *Store
+	repo  *testkit.Repo
+	row   job.Job
+	mine  string
+}
+
+func TestGoneCheckoutSuite(t *testing.T) {
+	t.Parallel()
+	suite.Run(t, new(GoneCheckoutSuite))
+}
+
+func (s *GoneCheckoutSuite) SetupTest() {
+	s.store, _, s.repo = worktreeStore(s.T())
+	s.row = forkInto(s.T(), s.store, "w1", "")
+	s.repo.Git("-C", s.row.Worktree.Root, "commit", "-q", "--allow-empty", "-m", "the job's own work")
+	s.mine = s.repo.Git("rev-parse", "w1")
+	s.Require().NoError(os.RemoveAll(s.row.Worktree.Root))
+}
+
+func (s *GoneCheckoutSuite) refork(dir string) job.Worktree {
+	wt, made, err := s.store.ForkWorktree(s.T().Context(), "w1", dir, "", "")
+	s.Require().NoError(err)
+	s.True(made)
+	s.Equal(dir, wt.Root)
+	s.Equal(s.mine, s.repo.Git("-C", dir, "rev-parse", "HEAD"), "the branch keeps the commit the removed checkout made")
+	s.Equal("w1", s.repo.Git("-C", dir, "symbolic-ref", "--short", "HEAD"))
+	s.Equal(s.mine, s.repo.Git("rev-parse", "w1"))
+	return wt
+}
+
+func (s *GoneCheckoutSuite) TestTheOldPathForksAgainOnItsBranch() {
+	s.refork(s.row.Worktree.Root)
+	s.NotContains(s.repo.Git("worktree", "list", "--porcelain"), "prunable")
+}
+
+func (s *GoneCheckoutSuite) TestANewPathForksAgainAndTheOldOneIsNoLongerRegistered() {
+	s.refork(filepath.Join(s.T().TempDir(), "w1"))
+	s.NotContains(s.repo.Git("worktree", "list"), s.row.Worktree.Root)
+}
+
 // BinaryPinSuite pins what PinBinary records and what PinRefusal accepts.
 type BinaryPinSuite struct {
 	suite.Suite
@@ -1456,9 +1499,37 @@ func (s *BinaryPinSuite) TestABinaryRecordedWithNoHashIsRefused() {
 func (s *BinaryPinSuite) TestABinaryRewrittenAfterItsPinIsRefused() {
 	_, err := s.store.PinBinary(s.T().Context(), "w1")
 	s.Require().NoError(err)
+	path, err := s.store.Path()
+	s.Require().NoError(err)
+	row := storedRow(s.T(), path, "w1")
+	status := row["status"].(map[string]any)
+	run := map[string]any{"found": true, "future": true}
+	status["attempt"] = run
+	status["postcondition_attempts"] = []any{map[string]any{"attempt": run}}
+	line, err := json.Marshal(row)
+	s.Require().NoError(err)
+	plantRaw(s.T(), s.store, fmt.Sprintf("%s\n%s", headerLine(""), line))
+
 	s.Empty(s.refusal(s.bin))
 	s.write("two, longer")
 	s.Contains(s.refusal(s.bin), "its bytes do not hash to what job w1 pins")
+	_, err = s.store.List(s.T().Context())
+	s.Require().ErrorContains(err, "status.attempt.future")
+	s.ErrorContains(err, "status.postcondition_attempts[0].attempt.future")
+}
+
+func (s *BinaryPinSuite) TestUnreadableOwnershipNeverReportsAnUnheldCheckout() {
+	for _, row := range []string{
+		recordLine("w1", "Running", "Running", "", `,"authority":123`),
+		recordLine("w1", "Running", "Running", "", `,"worktree":{"future":true}`),
+		recordLine("w1", "Running", "Future", "", ""),
+		recordLine("", "Running", "Running", "", ""),
+	} {
+		plantRaw(s.T(), s.store, fmt.Sprintf("%s\n%s", headerLine(""), row))
+		u, err := s.store.PinRefusal(s.T().Context(), s.bin)
+		s.Error(err, row)
+		s.False(u.Unheld)
+	}
 }
 
 func (s *BinaryPinSuite) TestABinaryNoRowRecordsIsRefused() {

@@ -10,7 +10,7 @@ tags: [url, module, stdlib, magusfile]
 
 URL percent-encoding, parsing, and building.
 
-> **Naming convention:** import the module under its bare name (`import "url"`), reach members with a backslash, and call methods in `camelCase`: `url\someMethod`.
+> **Naming convention:** import the module under its full path (`import "encoding/url"`), reach members with a backslash, and call methods in `camelCase`: `url\someMethod`.
 
 ## Methods
 

@@ -788,5 +788,5 @@ func (o Options) client(ctx context.Context) (*oci.Client, error) {
 	if o.Connect != nil {
 		return o.Connect(ctx)
 	}
-	return &oci.Client{HTTP: o.Client, Credentials: o.Credentials}, nil
+	return &oci.Client{CheckRequest: config.CheckRegistryRequest, HTTP: o.Client, Credentials: o.Credentials}, nil
 }

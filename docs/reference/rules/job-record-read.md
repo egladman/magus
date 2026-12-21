@@ -1,16 +1,16 @@
 ---
-title: "job-record-read: a text tool or the host's read tool over a job record that was never forked"
-description: "A deny rule by default: it refuses a text tool or the host's read tool over a job record that was never forked, and names what to run instead."
+title: "job-record-read: a text tool or the host's read tool over a job record"
+description: "A deny rule by default: it refuses a text tool or the host's read tool over a job record, and names what to run instead."
 tags: [guard, rules, job-record-read, deny]
 ---
 
 # job-record-read
 
-A deny rule by default: it refuses a text tool or the host's read tool over a job record that was never forked, and names what to run instead.
+A deny rule by default: it refuses a text tool or the host's read tool over a job record, and names what to run instead.
 
 ## What it catches
 
-A text tool or the host's read tool over a job record that was never forked.
+A text tool or the host's read tool over a job record.
 
 ## Why
 

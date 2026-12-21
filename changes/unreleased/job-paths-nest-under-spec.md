@@ -7,9 +7,8 @@
   member.
 - **Breaking: job JSON prints `paths.write`, `paths.read`, `paths.deny` and
   `paths.soft`.** So do `magus ls jobs -o json` and `magus describe job -o json`, and a
-  problem names its field the same way (`paths.write[2]`). The flags keep their names:
-  `--write-paths`, `--read-paths`, `--deny-paths`, `--add-write-path` and
-  `--release-write-path`.
+  problem names its field the same way (`paths.write[2]`). The fork flags remain
+  `--write-paths`, `--read-paths` and `--deny-paths`.
 - **Breaking: the stored `batch.magus/v1alpha1` row nests them as `spec.paths`.** Store
   migration 7 moves `spec.writePaths`, `spec.readPaths`, `spec.denyPaths` and
   `spec.softPaths` under `spec.paths`. An older magus cannot read a store this one

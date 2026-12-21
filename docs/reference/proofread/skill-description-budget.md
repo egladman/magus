@@ -1,17 +1,17 @@
 ---
 title: "skill-description-budget"
-description: "A rule that is off by default: it reports a skill description over 100 words, or a full form's description sharing 75% or more of its content words with the short form's once a decisions table turns it on."
+description: "A rule that is off by default: it reports a skill description over 100 words once a decisions table turns it on."
 tags: [proofread, rules, skill-description-budget, off]
 aliases: [reference/prose/skill-description-budget]
 ---
 
 # skill-description-budget
 
-A rule that is off by default: it reports a skill description over 100 words, or a full form's description sharing 75% or more of its content words with the short form's once a decisions table turns it on.
+A rule that is off by default: it reports a skill description over 100 words once a decisions table turns it on.
 
 ## What it catches
 
-A skill description over 100 words, or a full form's description sharing 75% or more of its content words with the short form's.
+A skill description over 100 words.
 
 ## Dimension
 
@@ -20,7 +20,7 @@ the dimension of its rule, the cost it names to the reader.
 
 ## Why
 
-A host lists every installed skill by its description, so each one loads into every session whether or not the skill is used, and a full twin's loads beside its short sibling's. The word budget is the 75th percentile of the authored descriptions of the skills magus ships, counted in words, so the longest quarter advises. A twin that restates its sibling's description loads the same words twice. The repeat line was set by comparing, over the same skills, the content words a twin's own line shares with its short form's against those a restated description plus a sentence shares; it sits between the two, so the first passes and the second advises.
+The host lists each skill by its description. Those words load even in sessions that never use the skill. The budget is the 75th percentile of the original shipped descriptions.
 
 ## Default decision
 

@@ -97,7 +97,6 @@ func agentUsage(w io.Writer) {
 	termkit.ProseItem(w, termkit.SystemProbe, "  --force        ", "overwrite existing installed skill files")
 	termkit.ProseItem(w, termkit.SystemProbe, "  --tar          ", "stream a tar archive to stdout instead of writing files")
 	termkit.ProseItem(w, termkit.SystemProbe, "  --global       ", "allow absolute destination paths in write mode")
-	termkit.ProseItem(w, termkit.SystemProbe, "  --skill-form   ", "skill form: both (default), short, or full; choose explicitly when one body per skill is wanted")
 }
 
 func agentUsageError() error {
@@ -124,10 +123,6 @@ func agentInstallCommand(ctx context.Context, args []string) error {
 	if err := command.Parse(fset, commands.ReorderFlagsFirst(fset, args)); err != nil {
 		return err
 	}
-	form, err := agent.ParseForm(af.SkillForm)
-	if err != nil {
-		return fmt.Errorf("agent install --skill-form: %w", err)
-	}
 	dests := fset.Args()
 	opts, err := outputOptionsOrDefault()
 	if err != nil {
@@ -135,7 +130,7 @@ func agentInstallCommand(ctx context.Context, args []string) error {
 	}
 
 	if af.Tar {
-		return writeSkillTar(opts, dests, form)
+		return writeSkillTar(opts, dests)
 	}
 
 	if len(dests) == 0 {
@@ -153,7 +148,7 @@ func agentInstallCommand(ctx context.Context, args []string) error {
 	var written, changed, removed []string
 	for _, dest := range dests {
 		base, leaf := agent.SkillTarget(af.Dir, dest, af.Global)
-		w, ch, r, err := agentSkills.InstallSkillTree(base, leaf, af.Force, af.DryRun, form)
+		w, ch, r, err := agentSkills.InstallSkillTree(base, leaf, af.Force, af.DryRun)
 		if err != nil {
 			return err
 		}
@@ -172,11 +167,11 @@ func agentInstallCommand(ctx context.Context, args []string) error {
 		slog.With(attr.Component("agent install")).InfoContext(ctx, "wrote", slog.String("path", p))
 	}
 	agent.ReportRemovedSkills(os.Stdout, removed, af.DryRun)
-	printAgentInstallNextSteps(ctx, af.Dir, written, changed, form, af.DryRun)
+	printAgentInstallNextSteps(ctx, af.Dir, written, changed, af.DryRun)
 	return nil
 }
 
-func writeSkillTar(opts output.Options, dests []string, form types.SkillForm) error {
+func writeSkillTar(opts output.Options, dests []string) error {
 	if opts.Format != outputText {
 		return exit.Usagef("magus agent install --tar: -o is not supported, stdout is the archive")
 	}
@@ -187,7 +182,7 @@ func writeSkillTar(opts output.Options, dests []string, form types.SkillForm) er
 	if len(dests) == 1 {
 		prefix = dests[0]
 	}
-	body, err := agentSkills.SkillTar(prefix, form)
+	body, err := agentSkills.SkillTar(prefix)
 	if err != nil {
 		return err
 	}
@@ -199,11 +194,11 @@ func writeSkillTar(opts output.Options, dests []string, form types.SkillForm) er
 
 // printAgentInstallNextSteps prints an actionable hint after install, gated on
 // the user-controlled hints preference so MAGUS_HINTS_ENABLED=false silences it.
-func printAgentInstallNextSteps(ctx context.Context, dir string, written, changed []string, form types.SkillForm, dryRun bool) {
+func printAgentInstallNextSteps(ctx context.Context, dir string, written, changed []string, dryRun bool) {
 	if !interactive.HintsEnabled() {
 		return
 	}
-	hints := agentSkills.InstallHints(dir, written, changed, form, dryRun)
+	hints := agentSkills.InstallHints(dir, written, changed, dryRun)
 	for _, h := range hints {
 		interactive.Hint(ctx, h)
 	}

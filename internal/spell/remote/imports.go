@@ -59,7 +59,7 @@ type LoadOptions struct {
 
 func (o LoadOptions) client(ctx context.Context, host string) (*oci.Client, error) {
 	if o.Client == nil {
-		return &oci.Client{}, nil
+		return &oci.Client{CheckRequest: config.CheckRegistryRequest}, nil
 	}
 	return o.Client(ctx, host)
 }

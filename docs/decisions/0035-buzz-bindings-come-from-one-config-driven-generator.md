@@ -613,11 +613,10 @@ builds that, with invented names first. A config sets `module: shop` at the top 
 
 - `module` is an import path. `http` is a host module, and `shop/order` is the nested
   namespace `shop\order`.
-- A package whose parent package the config lists, and whose own config sets no
-  `module`, derives one: the top-level `module`, a slash and the package's last path
-  element. `shop/types/order` becomes `shop/order`. The top-level `module` is the root
-  of that derivation and never a default, so the root package's types keep the
-  placement they have.
+- A child package sets its module explicitly in its package config or on each
+  type. A missing child module is refused with the key to set. The top-level
+  module does not supply a namespace. Explicit paths keep package moves from
+  silently changing the Buzz API.
 - A package config may set `module: ""` to keep its types bundled where they are
   reached, as they were before. A type's own `module` still wins.
 - A nested module is one declaration file, `<decls>/shop/order.buzz`. It opens with
@@ -626,8 +625,7 @@ builds that, with invented names first. A config sets `module: shop` at the top 
   qualified. `shop.buzz` declares no namespace, so it writes `import "shop/order";` and
   `shop\order\Step`.
 - A nested module whose last segment is a function or member group of its parent is
-  refused, naming both. Two packages deriving one module are refused, naming the
-  `module` line to add.
+  refused, naming both.
 - An encoder names a nested enum by its qualified name, `shop\order\Size`, and the
   session reads its cases through `import "shop/order"`.
 

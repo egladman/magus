@@ -1,4 +1,4 @@
-//go:build buzz_safe || buzz_unsafe
+//go:build buzz_safe
 
 package vm
 

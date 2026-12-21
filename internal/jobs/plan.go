@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -63,12 +64,15 @@ func ForkMerge(ctx context.Context, store *Store, id string, merge func(*job.Job
 	if err := v.Error(); err != nil {
 		return job.Job{}, err
 	}
-	return writeMerge(ctx, store, id, merge, limits, v.WriteProof)
+	return writeMerge(ctx, store, id, merge, limits, v.WriteProof, nil)
 }
 
 // writeMerge stores a merge that validated, stamping when it did.
-func writeMerge(ctx context.Context, store *Store, id string, merge func(*job.Job), limits config.Jobs, proof job.WriteProof) (job.Job, error) {
-	stored, err := store.Update(ctx, id, func(u *job.Job) {
+func writeMerge(ctx context.Context, store *Store, id string, merge func(*job.Job), limits config.Jobs, proof job.WriteProof, base *job.Declaration) (job.Job, error) {
+	stored, err := store.Mutate(ctx, id, job.AsDeclaration, func(u *job.Job, exists bool, _ int64) error {
+		if base != nil && (!exists || !reflect.DeepEqual(RetryDeclaration(*u), *base)) {
+			return fmt.Errorf("job %s changed while editing write paths, review its current spec and retry", id)
+		}
 		created := u.Created == 0
 		merge(u)
 		if created && u.Deadline == 0 && limits.DefaultTimeout > 0 {
@@ -78,6 +82,7 @@ func writeMerge(ctx context.Context, store *Store, id string, merge func(*job.Jo
 			u.WriteProof = proof
 		}
 		u.Validated = time.Now().Unix()
+		return nil
 	})
 	if err == nil {
 		store.noteNoAuthority(stored)
@@ -155,26 +160,29 @@ func (a Applied) ChangeLines() []string {
 	return lines
 }
 
-// SetAside says which runs the row's holder filed that this apply's spec
-// change leaves ungraded, "" for none. Wait sets aside a run filed against an
-// earlier generation, so the holder learns it here rather than at the wait.
+// SetAside names each run the row's holder filed that this apply's spec change
+// leaves ungraded, and why, "" for none. It reads [setAsideBy] as the wait does,
+// so the holder learns it here rather than at the wait.
 func (a Applied) SetAside() string {
 	if a.Created {
 		return ""
 	}
 	var runs []string
-	if a.Prev.Attempt != nil && a.Next.SpecChangedSince(a.Prev.Attempt.ObservedGeneration) {
-		runs = append(runs, job.PrimaryPostconditionID)
+	setAside := func(id string, run job.CapturedRun) {
+		if why := setAsideBy(a.Next, id, run); why != "" {
+			runs = append(runs, fmt.Sprintf("%s (%s)", id, why))
+		}
+	}
+	if a.Prev.Attempt != nil {
+		setAside(job.PrimaryPostconditionID, *a.Prev.Attempt)
 	}
 	for _, g := range a.Prev.PostconditionAttempts {
-		if a.Next.SpecChangedSince(g.Attempt.ObservedGeneration) {
-			runs = append(runs, g.PostconditionID)
-		}
+		setAside(g.PostconditionID, g.Attempt)
 	}
 	if len(runs) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("the runs %s's holder filed for %s were taken against an earlier spec than generation %d, so wait sets them aside: its holder runs them again and files them with `%s`",
+	return fmt.Sprintf("the runs %s's holder filed for %s answer an earlier spec than generation %d, so wait sets them aside: its holder runs again those the row still declares and files them with `%s`",
 		a.Next.ID, strings.Join(runs, ", "), a.Next.Generation, hint.JobExit.With(a.Next.ID, "--stdin"))
 }
 
@@ -223,6 +231,14 @@ func postconditionIDs(postconditions []job.Postcondition) []string {
 // dryRun returns what would be written and writes nothing, a refusal's release request
 // included.
 func Apply(ctx context.Context, store *Store, records []job.Declaration, limits config.Jobs, read SymbolReader, checkpoint func() string, dryRun bool) ([]Applied, error) {
+	return ApplyIfUnchanged(ctx, store, records, nil, limits, read, checkpoint, dryRun)
+}
+
+// ApplyIfUnchanged checks a path edit's original spec again under the write lock.
+func ApplyIfUnchanged(ctx context.Context, store *Store, records []job.Declaration, base *job.Declaration, limits config.Jobs, read SymbolReader, checkpoint func() string, dryRun bool) ([]Applied, error) {
+	if base != nil && (len(records) != 1 || records[0].ID != base.ID) {
+		return nil, fmt.Errorf("a path edit must name only job %s", base.ID)
+	}
 	rows, err := store.List(ctx, job.Swept(), job.IncludingEnded())
 	if err != nil {
 		return nil, err
@@ -329,7 +345,7 @@ func Apply(ctx context.Context, store *Store, records []job.Declaration, limits 
 		return plan, nil
 	}
 	for k := range plan {
-		stored, err := writeMerge(ctx, store, plan[k].Next.ID, merges[k], limits, proofs[k])
+		stored, err := writeMerge(ctx, store, plan[k].Next.ID, merges[k], limits, proofs[k], base)
 		if err != nil {
 			return plan[:k], fmt.Errorf("wrote %d of %d record(s), then %s: %w", k, len(plan), plan[k].Next.ID, err)
 		}
@@ -359,7 +375,7 @@ func droppedPostconditionProblems(prev, next job.Job) types.JobProblems {
 		ps = append(ps, types.JobProblem{
 			Code: types.JobRecordInvalid, Field: "postconditions", Subject: g.ID,
 			Message: fmt.Sprintf("the record releases a write path of %s and drops its postcondition %q", prev.ID, g.ID),
-			Hint:    fmt.Sprintf("keep the postcondition %q, or release the path alone with `%s`", g.ID, hint.JobApply.With(prev.ID, "--release-write-path", "<path>")),
+			Hint:    fmt.Sprintf("keep the postcondition %q, or release the path alone with `%s`", g.ID, hint.JobWritePaths.With(prev.ID, "--remove", "<path>")),
 		})
 	}
 	return ps
@@ -711,17 +727,17 @@ func keepFrozenSignatures(row *job.Job, prev job.Job) {
 // emptyResult reports a result with no changed path, evidence or risk.
 func emptyResult(r job.Result) bool {
 	return len(r.ChangedPaths) == 0 && r.Validation == (job.ResultValidation{}) &&
-		len(r.VerificationEvidence) == 0 && len(r.UnresolvedRisks) == 0
+		len(r.VerificationEvidence) == 0 && len(r.Unresolved.Risks) == 0
 }
 
 // resultShape is the result row's holder files, as JSON naming the row's
 // postconditions, then how a check the machine would not seat is filed.
 func resultShape(row job.Job) string {
 	shape := job.Result{
-		Schema:          job.Schema{Version: job.ResultAPIVersion},
-		Job:             row.ID,
-		ChangedPaths:    []string{},
-		UnresolvedRisks: []string{},
+		Schema:       job.Schema{Version: job.ResultAPIVersion},
+		Job:          row.ID,
+		ChangedPaths: []string{},
+		Unresolved:   job.Unresolved{Risks: []string{}},
 	}
 	if row.Delivery == job.DeliveryFindings {
 		shape.Findings = []string{"<conclusion supported by the check output>"}
@@ -737,12 +753,15 @@ func resultShape(row job.Job) string {
 			shape.VerificationEvidence = append(shape.VerificationEvidence, job.VerificationEvidence{GateID: postcondition.ID, OutputRef: "<ref its run printed>"})
 		}
 	}
-	encoded, err := json.MarshalIndent(shape, "", "  ")
+	// Include follow_ups in the example even when the list is empty.
+	type example job.Result
+	encoded, err := json.MarshalIndent(struct {
+		example
+		FollowUps []string `json:"follow_ups"`
+	}{example(shape), []string{}}, "", "  ")
 	if err != nil {
 		return fmt.Sprintf("the shape did not encode: %v", err)
 	}
-	// Result drops an empty follow_ups, so the shape spells it out beside unresolved_risks.
-	encoded = []byte(strings.Replace(string(encoded), "\"unresolved_risks\": []", "\"unresolved_risks\": [],\n  \"follow_ups\": []", 1))
 	if row.Delivery == job.DeliveryFindings {
 		return string(encoded) + "\nDiscard scratch edits and cite the completed check."
 	}
@@ -848,6 +867,13 @@ func LeaseRewrites(ctx context.Context, loc Location, target string, projects []
 // symbol index left the symbol postconditions ungraded.
 func RenderGates(out io.Writer, status job.Status) {
 	if len(status.Gates) == 0 {
+		if len(status.Notes)+len(status.Violations) > 0 {
+			for _, reason := range slices.Concat(status.Violations, status.Notes) {
+				fmt.Fprintln(out, reason)
+			}
+			renderDelta(out, status)
+			return
+		}
 		fmt.Fprintf(out, "%s declares no check and no postcondition, so there is nothing here to grade.\n", status.Job)
 		fmt.Fprintf(out, "Declare one in the record's postconditions: `%s` prints the shape.\n", hint.JobFork.With("--schema"))
 		return

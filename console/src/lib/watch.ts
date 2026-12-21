@@ -158,7 +158,11 @@ async function pollReviewMerged(host: string, store: NotificationStore): Promise
     // stay unread, so a handful of ticks would push the rarer review.merged off a newest-first
     // page and the offer to keep the thread would never be surfaced at all.
     pageSize: 40,
-    filter: { kinds: [Kind.JOB], actions: ["review.merged", "review.said"], actors: [] },
+    filter: {
+      kinds: [Kind.SERVER_ACTIVITY],
+      actions: ["review.merged", "review.said"],
+      actors: [],
+    },
   });
   for (const ev of resp.events) {
     if (ev.action === "review.said") {

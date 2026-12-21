@@ -38,8 +38,8 @@ In the code (`magus refs <name>` lists every site):
 - `jobs.Snapshot` (Go)
 - `queue.Snapshot` (Go)
 - `race.snapshot` (Go)
-- `textbuf.snapshot` (Go)
 - `daemon.Snapshot` (Go)
+- `budget.Snapshot` (Go)
 
 <!-- END GLOSSARY USAGE -->
 

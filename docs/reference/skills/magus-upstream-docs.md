@@ -3,21 +3,17 @@ title: magus-upstream-docs
 generated_from: internal/agent/skills/magus-upstream-docs/SKILL.md
 description: "Traverse magus's own documentation to answer a \"how does magus do X / what does Y mean / where is Z documented\" question, instead of guessing an answer or a URL."
 tags: [agents, skills, magus-upstream-docs]
-skill_full_bytes: 5144
-skill_short_bytes: 2923
 ---
 
 # magus-upstream-docs
 
 Traverse magus's own documentation to answer a "how does magus do X / what does Y mean / where is Z documented" question, instead of guessing an answer or a URL. Use when you need authoritative magus behavior (a CLI flag, a spell op, a diagnostic code, a config key, a stdlib module) and the workspace graph cannot give it, or when the docs and your magus binary disagree. Do NOT use for facts about THIS workspace (use magus-query) or to run work (use magus-run).
 
-Install it, rather than copying from this page:
+Install the catalog with its provenance stamps so `magus doctor` can check for changes.
 
 ```sh
-magus agent install .claude/skills   # writes both forms below
+magus agent install .claude/skills
 ```
-
-An installed copy carries a provenance stamp, so `magus doctor` can tell you when a magus upgrade has made it stale. Text copied from this page carries none.
 
 ## What an installed copy carries
 
@@ -30,24 +26,12 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `15bfde926cf3` |
-| `skill-variant` | `full` |
+| `skill-content` | `8d26b5e2d62d` |
+| `skill-variant` | `short` |
 
-The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
+The `skill-content` digest covers the source of this skill and its reference.
 
-## The two forms
-
-Both are hand-authored from one source body. The short form is the always-loaded primary - the enumeration dropped, the judgment kept, for the most capable readers rather than the least. The full form is its `<name>-full` twin, loaded by name when a reader wants the rationale. The bar above shows how much shorter the primary is; switch between them here to see exactly what it gave up. See [Skills](../../guides/integrations/agents/skills.md) for how to choose.
-
-<article class="landing-tabs">
-<header>
-<input type="radio" name="magus-upstream-docs-variant" id="magus-upstream-docs-tab-short" checked>
-<label for="magus-upstream-docs-tab-short">Short form</label>
-<input type="radio" name="magus-upstream-docs-variant" id="magus-upstream-docs-tab-full">
-<label for="magus-upstream-docs-tab-full">Full form</label>
-</header>
-
-<section class="landing-tabpanel">
+## SKILL.md
 
 ```sh
 magus agent install --tar | tar -xO -f - magus-upstream-docs/SKILL.md
@@ -61,8 +45,11 @@ Use for magus-domain fact workspace graph cannot give: docs are source of truth 
 Docs lookup whose answer is all you need -> `magus-scout` agent, where harness installed one; otherwise worker on host's cheapest model.
 
 Two places serve same pages:
+
 - magus repo (`magusfile.buzz` at root, `docs/` tree): query section (next), or read `docs/<name>.md` when you know page.
 - Published: `https://eli.gladman.cc/magus/`; every page also raw Markdown at `<page-url>index.md`.
+
+[Details](reference.md#navigating-the-magus-docs)
 
 ## In workspace: ask graph for passage
 
@@ -75,22 +62,31 @@ magus query kind=docsection "cache key"
 Result id: `<path>#<anchor>`. Each result: read that section, not whole file.
 Index route below: PUBLISHED site only, which has no graph.
 
+[Details](reference.md#in-a-magus-workspace-ask-the-graph-for-the-passage)
+
 ## Fast path: index, do not guess URLs
 
 Two files at docs root:
+
 - `llms.txt`: one titled link per page to raw Markdown (`<url>index.md`), one-line description. Read FIRST, then fetch page's `index.md`.
 - `search-index.json`: array of `{url, title, text, tags, description}`, one record per page. Search when you do not know page name.
+
+[Details](reference.md#fast-path-start-from-the-index-do-not-guess-urls)
 
 ## URL scheme
 
 Extensionless directory URLs; append `index.md` for raw source.
+
 - `go` spell: `/spells/go/` -> `/spells/go/index.md`
 - `magus run` command: `/manpage/magus-run/` -> `/manpage/magus-run/index.md`
 - diagnostic MGS2001: `/codes/sandbox/MGS2001/` -> `.../MGS2001/index.md`
 
+[Details](reference.md#url-scheme)
+
 ## Where things live
 
 Each stable ID maps to fixed section:
+
 - CLI command / flag: `/manpage/magus-<cmd>/`
 - spell and ops: `/spells/<name>/`
 - diagnostic `MGSxxxx`: `/codes/` (grouped by family)
@@ -99,14 +95,19 @@ Each stable ID maps to fixed section:
 - install / download: `/download/` and children
 - whole map: `/documentation/`
 
+[Details](reference.md#where-things-live-stable-ids-route-straight-to-a-page)
+
 ## Traversing
 
 Every page, three axes:
+
 - Breadcrumb (up): trail back to `/documentation/`.
 - "In this section" (siblings, children): other pages under section landing.
 - Prev / next (pager): adjacent pages in section.
 
 Land via `llms.txt`, then sweep siblings via "In this section".
+
+[Details](reference.md#traversing-within-the-docs)
 
 ## Published site follows main, not your build
 
@@ -116,25 +117,39 @@ Linked file as your build has it: replace `blob/main` with `blob/<commit>`; comm
 Find symbol by name; line numbers move.
 If docs and behavior still disagree after that, and you have reproduction -> magus-upstream-source skill traces code at your build.
 
+[Details](reference.md#the-published-site-follows-main-not-your-build)
+
 ## In magus repo
 
 `docs/` Markdown: source of truth.
 `docs/gen/`: generated; never edit; change source, regenerate.
 MAGUS.md: routing index for HUMAN readers; do not answer from it: true only as of last regeneration.
 `magus query "kind=doc"` lists every page from graph.
+
+[Details](reference.md#in-the-magus-repo)
 ````
 
-
-</section>
-
-<section class="landing-tabpanel">
+## reference.md
 
 ```sh
-magus agent install --tar | tar -xO -f - magus-upstream-docs-full/SKILL.md
+magus agent install --tar | tar -xO -f - magus-upstream-docs/reference.md
 ```
 
 ````markdown
-# Navigating the magus docs
+# magus-upstream-docs reference
+
+## Contents
+
+- Navigating the magus docs
+- In a magus workspace, ask the graph for the passage
+- Fast path: start from the index, do not guess URLs
+- URL scheme
+- Where things live (stable IDs route straight to a page)
+- Traversing within the docs
+- The published site follows main, not your build
+- In the magus repo
+
+## Navigating the magus docs
 
 magus ships one official documentation site. It is a static site, so its
 structure is fixed and machine-readable: this skill teaches HOW to move through
@@ -152,16 +167,6 @@ Two places serve the same pages:
   the skill is dogfooded, so prefer it here.
 - Published: `https://eli.gladman.cc/magus/`. Every page is also raw Markdown at
   `<page-url>index.md`.
-
-## Contents
-
-- In a magus workspace, ask the graph for the passage
-- Fast path: start from the index, do not guess URLs
-- URL scheme
-- Where things live (stable IDs route straight to a page)
-- Traversing within the docs
-- The published site follows main, not your build
-- In the magus repo
 
 ## In a magus workspace, ask the graph for the passage
 
@@ -249,7 +254,3 @@ carries every page as a `doc` node, so `magus query "kind=doc"` (see the
 magus-query skill) lists them from the graph.
 ````
 
-
-</section>
-
-</article>

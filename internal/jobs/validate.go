@@ -105,6 +105,7 @@ func validateMerge(ctx context.Context, store *Store, rows []job.Job, id string,
 		addedDenies := job.Job{ID: id, Paths: job.Paths{Deny: slices.DeleteFunc(slices.Clone(merged.Paths.Deny), func(p string) bool { return slices.Contains(prev.Paths.Deny, p) })}}
 		ps = append(ps, onRow(ungradableClaimProblems(ctx, store, addedDenies), addedDenies, merged)...)
 		ps = append(ps, onRow(unorderedFileShareProblems(ctx, store, claimingRows(rows), claiming(addedRow)), addedRow, merged)...)
+		ps = append(ps, removeOverlapProblems(rows, merged, prev.Paths.Remove)...)
 		// Judged on what the update changes, so a check the row already held never blocks an
 		// unrelated update: a new check or postcondition is graded against every write path, an old
 		// one only against the paths this update adds.
@@ -136,6 +137,7 @@ func validateMerge(ctx context.Context, store *Store, rows []job.Job, id string,
 		ps = append(ps, wholeFileConfigClaimProblems(ctx, store, merged)...)
 		ps = append(ps, sharedCheckoutProblems(store, rows, merged)...)
 		ps = append(ps, unorderedFileShareProblems(ctx, store, claimingRows(rows), claiming(merged))...)
+		ps = append(ps, removeOverlapProblems(rows, merged, nil)...)
 		ps = append(ps, narrowedTestProblems(store, merged)...)
 		ps = append(ps, deniedCheckProblems(graded, store, merged)...)
 		v.WriteProof = store.WriteProof(rows, merged)
@@ -197,7 +199,7 @@ const cheapRefusalSkip = "the symbol, claim, test, check and workspace checks an
 // only adds hard paths, so a refusal here stands, and a pass is judged again in full.
 func contendedFork(ctx context.Context, store *Store, rows []job.Job, id string, merged job.Job, limits config.Jobs) (types.JobValidation, bool) {
 	contended := slices.Concat(forkLimitProblems(rows, id, merged.Parent, limits), sharedCheckoutProblems(store, rows, merged),
-		unorderedFileShareProblems(ctx, store, claimingRows(rows), claiming(merged)))
+		unorderedFileShareProblems(ctx, store, claimingRows(rows), claiming(merged)), removeOverlapProblems(rows, merged, nil))
 	if kept, _ := permitBut(contended, merged.Deviations); len(kept) == 0 {
 		return types.JobValidation{}, false
 	}
@@ -242,9 +244,153 @@ func derivedCheckPostconditions(ctx context.Context, root string, row job.Job, w
 	written := slices.DeleteFunc(writtenFiles(root, row), func(f string) bool { return slices.Contains(row.Paths.Soft, f) })
 	slices.Sort(written)
 	grade := gradeWith(grader, root, row)
-	lint, notes := lintOverWritten(ctx, root, row, ws, written, grade)
-	tests, testNotes := testPostconditions(root, row, ws, written, lint, grade)
-	return append(lint, tests...), append(notes, testNotes...)
+	absent := declaredAbsent(row)
+	kept := slices.DeleteFunc(slices.Clone(written), func(f string) bool { return absent.id(f) != "" })
+	lint, notes := lintOverWritten(ctx, root, row, ws, kept, grade)
+	// A project whose written files are all declared absent has nothing to lint, and no
+	// args would lint the whole project.
+	lint = slices.DeleteFunc(lint, func(p types.Postcondition) bool {
+		return p.Check.Target == lintTarget && len(p.Check.Args) == 0 && len(filesIn(p.Check.Project, written)) > 0
+	})
+	tested, goneNotes := absent.withoutGonePackages(root, ws, written)
+	tests, testNotes := testPostconditions(root, row, ws, tested, lint, grade)
+	return append(lint, tests...), slices.Concat(notes, goneNotes, testNotes)
+}
+
+// absentDeclarations is the globs of a row's own paths postconditions that expect absent,
+// by postcondition id.
+type absentDeclarations map[string][]string
+
+func declaredAbsent(row job.Job) absentDeclarations {
+	out := absentDeclarations{}
+	for _, g := range slices.Concat(row.EffectivePostconditions(), removedPostconditions(row)) {
+		if g.Kind == job.PostconditionKindPaths && g.Expect == job.ExpectAbsent {
+			out[g.ID] = g.Paths
+		}
+	}
+	return out
+}
+
+// removedPostconditions is the absent paths postcondition each paths.remove entry of row
+// derives, named for its entry. Reap grades the removal by it.
+func removedPostconditions(row job.Job) []job.Postcondition {
+	out := make([]job.Postcondition, 0, len(row.Paths.Remove))
+	for _, entry := range row.Paths.Remove {
+		out = append(out, job.Postcondition{ID: "removed-" + planSlug(entry), Kind: job.PostconditionKindPaths,
+			Expect: job.ExpectAbsent, Paths: []string{entry}, Derived: true})
+	}
+	return out
+}
+
+// withRemovedPostconditions is merge, then each removed postcondition whose id the row
+// does not already carry.
+func withRemovedPostconditions(merge func(*job.Job)) func(*job.Job) {
+	return func(u *job.Job) {
+		merge(u)
+		for _, g := range removedPostconditions(*u) {
+			if !slices.ContainsFunc(u.Postconditions, func(have job.Postcondition) bool { return have.ID == g.ID }) {
+				u.Postconditions = append(u.Postconditions, g)
+			}
+		}
+	}
+}
+
+// removeOverlapProblems is each paths.remove entry of row not in held that meets a path
+// another live, unordered job holds, as WritePathFileShared. A removal ends every other
+// hold on its path. A holder blocked on depends_on owns nothing yet.
+func removeOverlapProblems(rows []job.Job, row job.Job, held []string) types.JobProblems {
+	if len(row.Paths.Remove) == 0 {
+		return nil
+	}
+	combined := append(slices.DeleteFunc(slices.Clone(rows), func(r job.Job) bool { return r.ID == row.ID }), row)
+	var ps types.JobProblems
+	for i, entry := range row.Paths.Remove {
+		if slices.Contains(held, entry) {
+			continue
+		}
+		for _, holder := range rows {
+			if holder.ID == row.ID || !Editing(holder) {
+				continue
+			}
+			if _, blocked := job.BlockedOn(rows, holder); blocked || orderedPair(combined, row.ID, holder.ID) {
+				continue
+			}
+			hard := holder.HardPaths()
+			k := slices.IndexFunc(hard, func(theirs string) bool { return job.PathsIntersect(entry, theirs) })
+			if k < 0 {
+				continue
+			}
+			ps = append(ps, types.JobProblem{
+				Code: types.WritePathFileShared, Field: fmt.Sprintf("paths.remove[%d]", i),
+				Message: fmt.Sprintf("%s removes %q, and live job %s (%s) holds %q, which meets it: removing a path ends every other writer's hold on it",
+					row.ID, entry, holder.ID, holder.State, hard[k]),
+				Hint: fmt.Sprintf("fork %s with `--depends-on %s` to remove it once the holder lands, or have %s release %q",
+					row.ID, holder.ID, holder.ID, hard[k]),
+			})
+			break
+		}
+	}
+	return ps
+}
+
+// id is the postcondition declaring file absent, or "".
+func (a absentDeclarations) id(file string) string {
+	for _, id := range slices.Sorted(maps.Keys(a)) {
+		if slices.ContainsFunc(a[id], func(p string) bool { return job.Covers(p, file) }) {
+			return id
+		}
+	}
+	return ""
+}
+
+// withoutGonePackages drops each written file whose directory holds only files declared
+// absent. No test over a deleted package can pass, so each drop gets a note.
+func (a absentDeclarations) withoutGonePackages(root string, ws Workspace, written []string) ([]string, []string) {
+	gone := map[string]string{}
+	for _, f := range written {
+		dir := path.Dir(f)
+		if _, seen := gone[dir]; seen {
+			continue
+		}
+		gone[dir] = a.goneIn(root, dir)
+	}
+	var dropped []string
+	kept := slices.DeleteFunc(slices.Clone(written), func(f string) bool {
+		if gone[path.Dir(f)] == "" {
+			return false
+		}
+		dropped = append(dropped, f)
+		return true
+	})
+	var notes []string
+	for _, scope := range wholeWins(NarrowTestScope(ws.Projects, dropped, root)) {
+		for _, operand := range scope.Operands {
+			dir := path.Join(scope.Project, operand)
+			notes = append(notes, fmt.Sprintf("no test postcondition for %s %s: postcondition %q declares every file it holds absent", scope.Project, operand, gone[dir]))
+		}
+	}
+	return kept, notes
+}
+
+// goneIn is the id of a postcondition declaring absent every file the checkout holds in
+// dir, or "".
+func (a absentDeclarations) goneIn(root, dir string) string {
+	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(dir)))
+	if err != nil {
+		return ""
+	}
+	first := ""
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		id := a.id(path.Join(dir, e.Name()))
+		if id == "" {
+			return ""
+		}
+		first = cmp.Or(first, id)
+	}
+	return first
 }
 
 // testPostconditions runs each written file's test op, scoped by its testScope
@@ -377,7 +523,7 @@ func wholeWins(scopes []TestScope) []TestScope {
 
 // lintOverWritten lints each unlinted project over the written files present at fork: a
 // path never created would fail the tool. Exit adds those created since
-// ([lintOverCreated]). A project with none present keeps all.
+// ([gradedRow]). A project with none present keeps all.
 func lintOverWritten(ctx context.Context, root string, row job.Job, ws Workspace, written []string, grade gradeFunc) (postconditions []types.Postcondition, notes []string) {
 	gates, _ := unrunGates(root, row, ws.Projects, RegeneratedOutside(root, row, ws.Projects, ws.Ignored), grade)
 	var lint []UnrunGate
@@ -418,12 +564,12 @@ func lintOverWritten(ctx context.Context, root string, row job.Job, ws Workspace
 	return postconditions, notes
 }
 
-// lintOverCreated is row with each derived lint postcondition also naming the changed
-// written files under its project that tree now holds. Exit grades against it. The stored
-// args stay, since a changed spec starts a generation.
-func lintOverCreated(tree string, row job.Job, changed []string) job.Job {
+// gradedRow is row with each derived lint also naming the changed written files its
+// project holds. Exit, the wait and the status grade it. The stored args stay: a changed spec
+// starts a generation.
+func gradedRow(tree string, row job.Job, seen Observed, result job.Result) job.Job {
 	out := row.Clone()
-	var written []string
+	var written, changed []string
 	for i, g := range out.Postconditions {
 		if !g.Derived || g.Kind != job.PostconditionKindCheck {
 			continue
@@ -433,7 +579,16 @@ func lintOverCreated(tree string, row job.Job, changed []string) job.Job {
 			continue
 		}
 		if written == nil {
+			// A declared write belongs to the lint even if only one checkout's graph
+			// calls it an output. Unclaimed generated files stay outside the lease.
 			written = writtenFiles(tree, row)
+			// Before filing, preview the working changes even when the branch
+			// has a known but empty set of commits.
+			if row.State == job.StateRunning && len(result.ChangedPaths) == 0 {
+				result.ChangedPaths = seen.Changed
+			}
+			changed = rowFiles(tree, seen, result, types.IsMagusMaintained)
+			slices.Sort(changed)
 		}
 		grown := false
 		for _, f := range filesIn(path.Clean(c.Project), changed) {
@@ -707,7 +862,7 @@ func WriteFork(ctx context.Context, store *Store, plan ForkPlan, amend func(*job
 			amend(u)
 		}
 	}
-	return writeMerge(ctx, store, plan.id, merge, limits, proof)
+	return writeMerge(ctx, store, plan.id, merge, limits, proof, nil)
 }
 
 // lineageIDs is the id of planned's parent, each of its ancestors in
@@ -806,6 +961,7 @@ func validateFork(ctx context.Context, store *Store, rows []job.Job, id string, 
 	} else {
 		merge, notices = resolved, noted
 	}
+	merge = withRemovedPostconditions(merge)
 	v := validateMerge(ctx, store, rows, id, merge, limits, read)
 	v.Problems = append(ps, v.Problems...)
 	return v, merge, notices
@@ -1057,7 +1213,7 @@ func ownedDeviationProblems(owned types.JobProblems, deviations []job.Deviation)
 func rowDeclaration(row job.Job) job.Declaration {
 	rec := job.Declaration{
 		ID: row.ID, Parent: row.Parent, Agent: row.Agent.Clone(), Checkpoint: row.Checkpoint,
-		Paths: job.Paths{Write: row.Paths.Write, Read: row.Paths.Read, Deny: row.Paths.Deny}, DependsOn: row.DependsOn,
+		Paths: job.Paths{Write: row.Paths.Write, Read: row.Paths.Read, Deny: row.Paths.Deny, Remove: row.Paths.Remove}, DependsOn: row.DependsOn,
 		Breaks: row.Breaks, Postconditions: row.Postconditions, State: row.State, ReadOnly: row.ReadOnly,
 		MaxAttempts: row.MaxAttempts, MaxClaims: row.MaxClaims, Deviations: row.Deviations,
 		Delivery: row.Delivery, ParentHead: row.ParentHead,
@@ -1236,7 +1392,7 @@ func ungradedProblems(row job.Job) types.JobProblems {
 // JobUngraded. An empty write set scopes nothing, so its holder could write anywhere,
 // and `job reap` refuses its empty result: it can only end no_return.
 func unscopedProblems(row job.Job) types.JobProblems {
-	if row.ReadOnly || len(row.Paths.Write) > 0 {
+	if row.ReadOnly || len(row.Paths.Write) > 0 || len(row.Paths.Remove) > 0 {
 		return nil
 	}
 	return types.JobProblems{{

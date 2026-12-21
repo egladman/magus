@@ -247,6 +247,30 @@ func TestForkProvesAgainstDeclaredJobsNoOneHasExecuted(t *testing.T) {
 		"unbound rows count, and a file the glob does not match is disjoint from it")
 }
 
+// A declared output glob names what a target writes, so claiming it passes whatever the
+// directory holds now, empty included. An integration row claims every output glob, and
+// none of them is a tree the job edits by hand.
+func TestForkAcceptsADeclaredOutputGlob(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "console", "gen", "assets"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "docs", "src"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "docs", "src", "page.buzz"), []byte("page"), 0o644))
+	projects := []*types.Project{
+		{Path: "console", TargetOutputs: map[string][]types.OutputRef{"assets-generate": {{Glob: "gen/assets/*"}}}},
+		{Path: "docs", TargetOutputs: map[string][]types.OutputRef{"site-generate": {{Glob: "gen/**"}}}},
+	}
+	store := NewStore(tempLocation(t, root)).InWorkspace(Workspace{Projects: projects})
+	problems := func(paths ...string) types.JobProblems {
+		return directoryWritePathProblems(store, job.Job{Paths: job.Paths{Write: paths}})
+	}
+
+	assert.Empty(t, problems("console/gen/assets/*"), "a declared output glob over an empty directory is its claim")
+	assert.Len(t, problems("console/gen/assets"), 1, "the directory named bare is still refused")
+	assert.Len(t, problems("docs/**"), 1, "a wildcard subtree of a non-output tree is still refused")
+}
+
 // TestForkRefusesADirectoryWritePath pins MGS3018 on both doors that fork by merge: a
 // directory claims every file under it, so no existing one is declarable, project roots
 // included. Only a directory the job creates passes.
@@ -369,7 +393,7 @@ func TestSharedCheckoutRefusalNamesTheHoldersUnusedPaths(t *testing.T) {
 	assert.Contains(t, ps[0].Message, "; running, updated")
 	assert.Contains(t, ps[0].Message, "wave/worker-one has changed nothing under internal/job/store.go")
 	assert.Contains(t, ps[0].Hint, "--depends-on wave/worker-one")
-	assert.Contains(t, ps[0].Hint, "the root narrows wave/worker-one to what it has changed with `magus job apply wave/worker-one --release-write-path internal/job/store.go`, which keeps its postconditions")
+	assert.Contains(t, ps[0].Hint, "the root narrows wave/worker-one to what it has changed with `magus job write-paths wave/worker-one --remove internal/job/store.go`, which keeps its postconditions")
 
 	requests := releaseRequests(t, root)
 	require.Len(t, requests, 1)
@@ -1586,6 +1610,12 @@ func (s *unheldSuite) TestItsRunningTryReadsAsEndedWithNoEnd() {
 }
 
 func (s *unheldSuite) TestPruneEndsTheUnheldRowAndKeepsTheHeldOne() {
+	window := time.Hour
+	s.store.staleAfter = &window
+	plant(s.T(), s.store, append(s.rows(), job.Job{
+		ID: "rework", State: job.StateRunning, Registered: s.now - 600, Updated: s.now - 69,
+		Rejection: &job.Rejection{At: s.now - 69, Submission: 1},
+	})...)
 	got, err := s.store.Prune(s.T().Context(), PruneOptions{})
 	s.Require().NoError(err)
 
@@ -1594,7 +1624,15 @@ func (s *unheldSuite) TestPruneEndsTheUnheldRowAndKeepsTheHeldOne() {
 	for _, row := range s.rows() {
 		states[row.ID] = row.State
 	}
-	s.Equal(map[string]job.State{"held": job.StateRunning, "dropped": job.StateNoReturn, "untaken": job.StateDeclared}, states)
+	s.Equal(map[string]job.State{
+		"held": job.StateRunning, "dropped": job.StateNoReturn,
+		"untaken": job.StateDeclared, "rework": job.StateRunning,
+	}, states)
+
+	s.store.clock = func() time.Time { return time.Unix(s.now+3600, 0) }
+	got, err = s.store.Prune(s.T().Context(), PruneOptions{})
+	s.Require().NoError(err)
+	s.Contains(got.Ended, Ending{ID: "rework", Reason: unheldReason})
 }
 
 func (s *unheldSuite) TestTheSweepNeverEndsAnUnheldRow() {

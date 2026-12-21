@@ -501,10 +501,11 @@ func chainedRunVerdict(deps Dependencies, command string, d Dialect) (ShellVerdi
 	}
 	if why != "" {
 		said := advice{Say: adviseChainedRun, Why: adviseChainedRunWhy}
-		if cmds, ok := ParseCommandsDialect(command, d); ok {
-			if a, same := splitRunLineAdvice(cmds); same {
-				said = a
+		if argv, ok := combinedStage(ch.stages); ok {
+			render := func(args []string) string {
+				return hint.NextForDenyRemedy(string(denyRuleChainedRun), args, "").Run
 			}
+			said = splitRunAdvice(render(ch.stages[0].argv), render(ch.stages[1].argv), render(argv))
 		}
 		return ShellVerdict{Context: said.Say, Why: fmt.Sprintf("Not refused, because %s.\n%s", why, said.Why), Rule: denyRule{Name: denyRuleChainedRun}}, true
 	}
@@ -530,6 +531,9 @@ func chainedRunVerdict(deps Dependencies, command string, d Dialect) (ShellVerdi
 // project sets: every stage alike but for its projects, each naming some. Its argv is the
 // first stage's with every stage's projects where its own were.
 func combinedStage(stages []runStage) ([]string, bool) {
+	if len(stages) < 2 {
+		return nil, false
+	}
 	first := stages[0]
 	shape := func(s runStage) []string {
 		out := slices.Clone(s.argv)
@@ -1214,13 +1218,13 @@ func fileOperands(c hint.Invocation) []string {
 	return out
 }
 
-// backtickSubstFires reports a backtick command substitution anywhere on the line. Only the
-// parse can tell: a backtick inside single quotes or a quoted heredoc is text, and one
-// inside double quotes is a command.
+// backtickSubstFires reports a backtick command substitution anywhere on the line, or a
+// stray backtick that alone keeps it from parsing. Only the parse tells text from a command.
 func backtickSubstFires(command string, d Dialect) bool {
 	f, err := parseFile(command, d)
 	if err != nil {
-		return false
+		_, withoutBackticks := parseFile(strings.ReplaceAll(command, "`", ""), d)
+		return strings.Contains(command, "`") && withoutBackticks == nil
 	}
 	found := false
 	syntax.Walk(f, func(n syntax.Node) bool {

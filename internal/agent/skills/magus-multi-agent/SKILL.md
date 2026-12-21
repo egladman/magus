@@ -20,9 +20,9 @@ magus explain <node>                        # one node's edges and blast radius
 magus affected ci --plan --stdin            # plan PROPOSED paths, before editing
 ```
 
-You do not need to be asked to split work{{if .Full}}. "Split this across agents" is one way in;
-several disjoint write sets you can name is another{{else}}: several disjoint write sets
-you can name are reason enough{{end}}.
+Respect the host's delegation permissions and the person's instructions and budget.
+If the host requires an explicit request, check for one before spawning.
+Keep the work local when permission is missing or the person asks you to work alone.
 
 {{if .Full}}What costs is unbounded fan-out, not fan-out: a hand-on without a shrinking scope,
 a job with no criteria, a design model on mechanical edits. {{end}}Say what a round
@@ -113,12 +113,11 @@ Acceptance evidence is an output ref the root reopens (`{{cmd "query output"}} <
 never a worker's prose: a worker that ran a filtered subset, or restated its criteria
 into ones it passed, reports success either way. No job is complete until its criteria
 and assigned check pass, and the root, not a worker, decides whether the top-level goal
-is complete.{{else}}The loop: define, partition, hand out, observe, evaluate, course-correct, integrate.
+is complete.{{else}}Define, partition, delegate, observe, evaluate, correct, integrate.
 
-- Acceptance evidence is an output ref the root reopens (`{{cmd "query output"}} <ref>`),
-  never a worker's prose.
-- A worker is not complete until its criteria and assigned check pass.
-- The root agent decides whether the top-level goal is complete.{{end}}
+- Root reopens evidence (`{{cmd "query output"}} <ref>`), never trusts worker prose alone.
+- Completion requires criteria and assigned check to pass.
+- Root decides whether goal is complete.{{end}}
 
 ## Keep worker records out of the user update
 
@@ -207,10 +206,11 @@ Assign the check from the pipeline the workspace composed, not from convention.
   (`go::go-test . -- ./pkg/... -run 'Store'`) may filter their tests too. Never the full suite.
 - The integration job owns the full `go-test` and `lint`, and runs every check a merged
   worker filed as owed. The integrator re-runs the described order, and `{{cmd "affected"}} ci` re-proves the whole composition.{{else}}- No cap on fan-out or depth unless magus.yaml `jobs` sets one (`{{cmd "config view"}}`, `{{tool "config"}}`): `max_depth`, `max_live` refuse past them; `default_timeout` bounds a fork with no `--timeout`. User-stated cap: same.
-- Editing costs nothing; VALIDATION contends for machine build budget. A run kept out waits in its own call up to `budget_wait` (default 30m; a worker's check passes `--budget-wait 0`, so it is refused at once); spawn or `{{cmd "job fork"}}` into full budget says how full.
+- Only validation uses build budget. Wait up to `budget_wait` (default 30m). Worker checks use `--budget-wait 0` for immediate refusal. Spawn or `{{cmd "job fork"}}` reports full budget.
 - Serialize validations sharing a worktree, even with disjoint write sets.
 
 Assign check from composed pipeline, never convention: `{{cmd "describe target"}} ci <project>` names what `ci` chains, in order.
+
 - Job: narrowest target covering its edits, scoped with runner filter after `--` (`go::go-test . -- ./pkg/... -run 'Store'`). Never full suite.
 - Integration job: full `go-test`, `lint`, every check a merged worker filed owed; re-runs described order; `{{cmd "affected"}} ci` re-proves composition.{{end}}
 
@@ -450,7 +450,7 @@ Never inline the result fields in a prompt; the row prints them filled in{{if .F
 [reference.md](reference.md) shows a record{{end}}.
 Keep unresolved risks mandatory{{if .Full}}, so a
 mis-scoped worker can say so instead of widening silently{{end}}.
-`unresolved_risks` are caveats on the work; `follow_ups` are work someone must still do.
+`unresolved.risks` are caveats on the work; `follow_ups` are work someone must still do.
 
 A worker writes only its own row and the children it forks. Every other store write
 is the orchestrator's; a refused worker reports it as an unresolved risk and stops.
@@ -462,9 +462,9 @@ After the spawn, the row carries the job:
 {{end}}- A denied worker coordinates and never works around.
 - Every row ends in pass, fail, or NO-RETURN, and the root writes which: silence is
   not a pass.
-- Only a row with a check or postcondition can pass. Fork a scout `--read-only`; it passes only
-  through a script check (reference.md) or by filing a result: a read-only row whose holder files a result is
-  recorded pass, and only a row with nothing filed ends no_return.
+- Fork a scout `--read-only`. A leased scout files its result with `{{cmd "job exit"}}`.
+  The orchestrator verifies it with `{{cmd "job reap"}}`, even when the scout has no check.
+  A row ended without a result is recorded no_return.
 
 [reference.md](reference.md) covers bases, read paths, releasing a path, moving a live
 job's boundary, how magus ends abandoned jobs, and what `{{cmd "job reap"}}` checks.
@@ -501,9 +501,10 @@ the correction. Verify the corrected result on that job. Reopen evidence with
 `{{cmd "query output"}} <ref>`; resolve shared seams once; regenerate declared outputs
 once; re-plan with `{{cmd "affected"}} <target> --plan` if the partition broke; read
 `{{cmd "diff"}} --impact` for context only; validate once per wave; finish with
-`{{cmd "affected"}} ci`.{{else}}As jobs finish: compare the store to the ACTUAL diff since each checkpoint and run
-`{{cmd "job reap"}} <job>` before reading a result. On rejection, give the same job and its
-`{{cmd "describe job"}} <job>` feedback to the worker handling the correction. Resolve shared
-seams and regenerate declared outputs once; re-plan with `{{cmd "affected"}} <target> --plan` if the
-partition broke; validate once per wave; finish with `{{cmd "affected"}} ci`.{{end}}
+`{{cmd "affected"}} ci`.{{else}}Compare store with diff since each checkpoint.
+Run `{{cmd "job reap"}} <job>` before reading result.
+On rejection, return same job and `{{cmd "describe job"}} <job>` feedback to worker.
+Resolve shared seams and regenerate declared outputs once.
+If partition broke, re-plan with `{{cmd "affected"}} <target> --plan`.
+Validate once per wave. Finish with `{{cmd "affected"}} ci`.{{end}}
 [reference.md](reference.md#integrate-and-verify) has the mechanical wait checks and the wave loop.

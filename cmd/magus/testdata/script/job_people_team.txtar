@@ -116,7 +116,7 @@ job: currency
 model tier: bounded (rank 1), default: "the declared default" at magus/modeltiers
 skills: short
 
-instructions
+task
 prices carry a currency code
 
 write paths
@@ -151,7 +151,7 @@ postcondition commands
   check: magus run test .
 the result `magus job exit currency --stdin` reads
 {
-  "api_version": "safetyscissors.job-result/v1alpha1",
+  "api_version": "safetyscissors.job-result/v1alpha2",
   "job": "currency",
   "changed_paths": [
     "<each file you changed>"
@@ -160,7 +160,9 @@ the result `magus job exit currency --stdin` reads
     "command": "magus run test .",
     "output_ref": "<ref its run printed>"
   },
-  "unresolved_risks": [],
+  "unresolved": {
+    "risks": []
+  },
   "follow_ups": []
 }
 A check the machine would not seat has no ref: set "output_ref": "" and "owed": "no seat" on its validation or verification_evidence entry.

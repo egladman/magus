@@ -637,11 +637,6 @@ export fun renderFile(rel: str, site: Site) > result\Result::<bool> {
         // An ADR's status, date and supersedes, from the frontmatter keys the ADR template sets.
         html = insertAdrMeta(html, status: fm.q("status").stringValue(), date: fm.q("date").stringValue(),
             supersedes: fm.q("supersedes").stringValue());
-        // Optional size comparison for an agent-skill page, from the byte counts the
-        // skill generator states in frontmatter.
-        html = insertSizeRatio(html, fullOpt: fm.q("skill_full_bytes").integer(),
-            shortOpt: fm.q("skill_short_bytes").integer());
-
         // Description: frontmatter, else first paragraph, else site default - always non-empty
         // so the meta tag fires.
         var desc = fm.q("description").stringValue();

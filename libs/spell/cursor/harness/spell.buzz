@@ -187,7 +187,7 @@ export fun mgs_getHarness() > Harness {
 // cursor-agent 2026.10.01). .agents/skills is the one Codex reads too, so one install
 // serves both.
 export fun mgs_getSkills() > HarnessSkills {
-    return HarnessSkills{paths = [".agents/skills"], form = SkillForm.both};
+    return HarnessSkills{paths = [".agents/skills"]};
 }
 
 // Cursor loads a skill by reading its SKILL.md, and the preToolUse matcher covers Read, so
@@ -301,8 +301,7 @@ test "mgs_getHarness names the Cursor hooks file and seeds version 1, and no env
     assert\isTrue(cfg.defaults["env"] == null, message: "hooks.json gains no env key");
 }
 
-test "mgs_getSkills installs both forms into .agents/skills" {
-    assert\equal(mgs_getSkills().form.value, want: "both", message: "the short skills and their full twins, as for the other hosts");
+test "mgs_getSkills names .agents/skills" {
     assert\equal(mgs_getSkills().paths.join(","), want: ".agents/skills", message: "a directory cursor-agent reads skills from");
 }
 

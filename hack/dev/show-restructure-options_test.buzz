@@ -1,0 +1,149 @@
+import "std";
+import "./hack/dev/show-restructure-options" as opts;
+
+fun fixture() > {str: [str]} {
+    return {
+        "app/main": ["app/store", "app/web", "app/util"],
+        "app/store": ["app/util", "app/solo", "x/helper"],
+        "app/web": ["app/util", "app/session", "x/helper"],
+        "app/session": ["app/web"],
+        "app/solo": [<str>],
+        "app/util": [<str>],
+        "x/helper": [<str>],
+        "lib/a": ["app/util"],
+    };
+}
+
+fun ids(found: [opts\Proposal]) > str {
+    final names = mut [<str>];
+    foreach (p in found) {
+        names.append(p.id);
+    }
+    return names.join(" ");
+}
+
+test "a package with one importer folds into it" {
+    final found = opts\folds(fixture(), scope: "app");
+    std\assert(ids(found) == "fold:app/session fold:app/solo fold:app/store", message: ids(found));
+}
+
+test "a package imported only by the root package is not folded" {
+    final graph = {".": ["app/one"], "app/one": [<str>]};
+    std\assert(opts\folds(graph, scope: "app").len() == 0, message: "root is not a fold target");
+}
+
+test "a fold counts the edges it removes and adds" {
+    final p = opts\foldProposal(fixture(), p: "app/solo", q: "app/store");
+    std\assert(p.added == 0 and p.removed == 1, message: "{p.added} added, {p.removed} removed");
+    std\assert(p.rewrites == 1, message: "one importer rewrites");
+    std\assert(!p.createsCycle, message: p.cycleNote);
+    std\assert(p.alternatives.len() == 3, message: "three alternatives");
+}
+
+test "a fold that merges a cycle's two halves opens no new cycle" {
+    final p = opts\foldProposal(fixture(), p: "app/session", q: "app/web");
+    std\assert(!p.createsCycle, message: "session and web already formed the cycle");
+}
+
+test "merging two packages joined through a third opens a cycle" {
+    final before = {"a": ["c"], "c": ["b"], "b": [<str>]};
+    final after = opts\mapGraph(before, relabel: fun (name: str) > str => if (name == "b") "a" else name);
+    std\assert(opts\opensCycle(before, after, merged: "a", parts: ["a", "b"]), message: "a to c to a");
+    std\assert(!opts\opensCycle(before, before, merged: "a", parts: ["a"]), message: "unchanged graph");
+}
+
+test "a package whose importers share another parent moves there" {
+    final found = opts\moves(fixture(), scope: "x");
+    std\assert(ids(found) == "move:x/helper", message: ids(found));
+    std\assert(found[0].title == "move x/helper to app/helper", message: found[0].title);
+    std\assert(found[0].rewrites == 2, message: "two importers rewrite");
+    std\assert(!found[0].createsCycle, message: found[0].cycleNote);
+}
+
+test "no move is offered when the importers already share its parent or nothing" {
+    std\assert(opts\moves(fixture(), scope: "app").len() == 0, message: "web and util stay");
+}
+
+test "a cycle in scope gets the fewest edges to cut" {
+    final found = opts\breakCycles(fixture(), scope: "app");
+    std\assert(ids(found) == "break-cycles:app/session~2", message: ids(found));
+    std\assert(found[0].removed == 1, message: "one edge");
+    std\assert(found[0].cycleNote.indexOf("proven fewest") != null, message: found[0].cycleNote);
+    std\assert(found[0].alternatives.len() == 3, message: "three alternatives");
+}
+
+test "a cycle through the scope is found from a scoped member" {
+    std\assert(opts\breakCycles(fixture(), scope: "app/session").len() == 1, message: "session sits on it");
+    std\assert(opts\breakCycles(fixture(), scope: "lib").len() == 0, message: "lib sits on none");
+}
+
+test "a larger cycle needs two cuts" {
+    final graph = {"a": ["b", "c"], "b": ["a"], "c": ["a"]};
+    final cut = opts\minimumCut(["a", "b", "c"], edges: opts\edgesWithin(graph, members: ["a", "b", "c"]));
+    std\assert(cut.exact and cut.edges.len() == 2, message: "{cut.edges.len()} edges");
+}
+
+test "a cut longer than the exact search is marked inexact" {
+    final nodes = mut [<str>];
+    final graph: mut {str: [str]} = mut {};
+    for (var i = 0; i < 12; i = i + 1) {
+        nodes.append("n{i}");
+    }
+    foreach (i, name in nodes) {
+        final deps = mut [<str>];
+        foreach (j, other in nodes) {
+            if (i != j) {
+                deps.append(other);
+            }
+        }
+        graph[name] = deps;
+    }
+    final cut = opts\minimumCut(nodes, edges: opts\edgesWithin(graph, members: nodes));
+    std\assert(!cut.exact, message: "132 edges are past the limit");
+    final edges = opts\edgesWithin(graph, members: nodes);
+    std\assert(cut.edges.len() > 0 and cut.edges.len() < edges.len(), message: "{cut.edges.len()}");
+}
+
+test "the tree draws shared parents once and marks a directory that is no package" {
+    final lines = opts\drawTree(["internal/a/x", "internal/b"], notes: {"internal/b": "kept"});
+    std\assert(lines.len() == 4, message: lines.join("|"));
+    std\assert(lines[0] == "internal", message: lines[0]);
+    std\assert(lines[1] == "|-- a/", message: lines[1]);
+    std\assert(lines[2] == "|   `-- x", message: lines[2]);
+    std\assert(lines[3] == "`-- b  (kept)", message: lines[3]);
+}
+
+test "moveLabel renames a package and what sits under it" {
+    std\assert(opts\moveLabel("a/b/c", src: "a/b", dst: "z/b") == "z/b/c", message: "child");
+    std\assert(opts\moveLabel("a/b", src: "a/b", dst: "z/b") == "z/b", message: "itself");
+    std\assert(opts\moveLabel("a/bc", src: "a/b", dst: "z/b") == "a/bc", message: "sibling prefix");
+}
+
+test "commonDir is the shared directory by whole segments" {
+    std\assert(opts\commonDir(["app/a", "app/b/c"]) == "app", message: "app");
+    std\assert(opts\commonDir(["app", "app/x"]) == "app", message: "ancestor");
+    std\assert(opts\commonDir(["app/ab", "app/a"]) == "app", message: "no partial segment");
+    std\assert(opts\commonDir(["a", "b"]) == "", message: "none");
+}
+
+test "a scope is normalized and matched by whole directories" {
+    std\assert(opts\normalizeScope("./internal/workspace/") == "internal/workspace", message: "trimmed");
+    std\assert(opts\inScope("internal/workspace/x", scope: "internal/workspace"), message: "child");
+    std\assert(!opts\inScope("internal/workspaceish", scope: "internal/workspace"), message: "sibling prefix");
+}
+
+test "ids stay the same across runs and the record carries them" {
+    final first = opts\proposals(fixture(), scope: "app");
+    final second = opts\proposals(fixture(), scope: "app");
+    std\assert(ids(first) == ids(second), message: "stable");
+    final record = opts\record(first[0]);
+    std\assert("{record["id"]}" == first[0].id, message: "record id");
+    std\assert("{record["level"]}" == "fold", message: "record level");
+}
+
+test "the text report names each proposal and its alternatives" {
+    final text = opts\renderText(opts\proposals(fixture(), scope: "app"), scope: "app").join("\n");
+    std\assert(text.indexOf("[fold:app/solo]") != null, message: "fold");
+    std\assert(text.indexOf("for: ") != null and text.indexOf("against: ") != null, message: "for and against");
+    std\assert(text.indexOf("creates a cycle: no") != null, message: "cycle line");
+}

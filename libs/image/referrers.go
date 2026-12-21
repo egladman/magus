@@ -27,7 +27,7 @@ type Document struct {
 // layer is the document. subject is never edited. index.json lists the image first and
 // its referrers after it, the ones subject already had included. Each document is
 // checked against its descriptor, so a file changed since it was written is refused.
-func AttachReferrers(ctx context.Context, subject string, docs []Document, dest string) (Layout, error) {
+func AttachReferrers(ctx context.Context, subject string, docs []Document, dest string, opts ...LayoutOption) (Layout, error) {
 	if len(docs) == 0 {
 		return Layout{}, fmt.Errorf("image.attachReferrers: no documents")
 	}
@@ -38,7 +38,7 @@ func AttachReferrers(ctx context.Context, subject string, docs []Document, dest 
 	if filepath.Clean(subject) == filepath.Clean(dest) {
 		return Layout{}, fmt.Errorf("image.attachReferrers: dest %s is the subject: write the referrers to a new layout", dest)
 	}
-	st, err := newStaging(dest)
+	st, err := newStaging(dest, opts...)
 	if err != nil {
 		return Layout{}, fmt.Errorf("image.attachReferrers: %w", err)
 	}

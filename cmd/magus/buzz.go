@@ -145,7 +145,7 @@ func buzzCommand(ctx context.Context, root string, args []string) (retErr error)
 		if cerr != nil {
 			return cerr
 		}
-		return runner.Check(ctx, rest, bf.Embedded)
+		return interp.CheckScripts(ctx, rest, bf.Embedded, checkBuzzFile)
 	}
 
 	// No code, no file/stdin argument, and an interactive terminal: open the REPL,
@@ -167,12 +167,13 @@ func buzzCommand(ctx context.Context, root string, args []string) (retErr error)
 }
 
 // newBuzzRunner wires the script runner to this process: the workspace opener, the
-// config's sandbox switch, the quiet flags, the startup trace and the recorder.
+// config's sandbox and FFI switches, the quiet flags, the startup trace and the recorder.
 func newBuzzRunner(ctx context.Context) *interp.ScriptRunner {
 	return &interp.ScriptRunner{
 		Open:    openScriptWorkspace,
 		Adopted: func(ctx context.Context) bool { _, ok := magusFromContext(ctx); return ok },
 		Sandbox: globalCfg.Sandbox.Mode.Enabled(),
+		FFI:     globalCfg.BuzzFFI,
 		Quiet:   global.quiet || global.silent,
 		Host: interp.ScriptHost{
 			RegisterModules: func(ctx context.Context, sess *buzz.Session, out io.Writer) {
@@ -230,8 +231,7 @@ func openUnloadedWorkspace(root string, log *interp.SourceLog, loadErr error) (*
 	}}, nil
 }
 
-// recordBuzzRun keeps what a recorded run printed in the output store and prints its ref
-// on stderr, so a plan, a review or a job's notes can cite the run instead of describing it.
+// recordBuzzRun saves the output and prints its ref on stderr so a job can cite it.
 // A test run is stored as `buzz -t <script>`, apart from the script's main.
 // The record holds the args and the lease, so a check binds to both.
 // A failure to record is returned. The ref skips slog, which silent mode drops.

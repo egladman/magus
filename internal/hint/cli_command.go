@@ -141,6 +141,7 @@ var (
 	JobExec             = command("job", "exec")
 	JobExit             = command("job", "exit")
 	JobApply            = command("job", "apply")
+	JobWritePaths       = command("job", "write-paths")
 	JobReap             = command("job", "reap")
 	JobPrune            = command("job", "prune")
 	JobWatch            = command("job", "watch")
@@ -214,7 +215,7 @@ var AllCommands = []Command{
 	GraphDiff, ServerStart, ServerStop, ServerStatus, ServerReload, ServerBroker, BrokerStatus, BrokerStop, BrokerUnits, Watch, Affected,
 	Describe, DescribeTargets, DescribeTarget, DescribeProject, DescribeFile, DescribeGraph,
 	DescribeMCPTools, DescribeJob, DescribeRule, DescribeRules, DescribeHarness, Explain, Diff, Init, Clean, Doctor, Where, Buzz, X, Ls, LsTargets, LsJobs, Refs, Shell,
-	JobFork, JobApply, JobExec, JobExit, JobReap, JobPrune, JobWatch, JobRun, JobRm, JobStop, NotesLs, NotesGet, NotesEdit,
+	JobFork, JobApply, JobWritePaths, JobExec, JobExit, JobReap, JobPrune, JobWatch, JobRun, JobRm, JobStop, NotesLs, NotesGet, NotesEdit,
 	Session, SessionLoad, SessionShow, SessionAttention, SessionCheckpoint, SessionDispose, SessionNotify,
 	VCSLsFiles, VCSResolve, VCSCheckpoint, AgentInstall, AgentStarter,
 	AgentHarnessInstall, AgentHarnessVerify,

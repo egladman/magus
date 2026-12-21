@@ -1,6 +1,6 @@
 .TH MAGUS-SELF 1 "" "magus" "magus Manual"
 .SH NAME
-magus\-self \- Manage the magus binary (update, install\-shorthand, place, completion, man)
+magus\-self \- Manage the magus binary (update, install\-shorthand, completion, man)
 .SH SYNOPSIS
 .B magus
 .RI "self <subcommand> [flags]"
@@ -22,10 +22,13 @@ Install into this directory instead of replacing in place
 Print whether an update is available and exit without installing
 .TP
 \fB\-\-[no\-]dry\-run\fR (default: off)
-Verify everything but do not replace the running binary
+Verify a release or preview local paths without running the file or installing
 .TP
 \fB\-\-[no\-]force\fR (default: off)
-Allow downgrades and re\-installs of the current version
+Allow release downgrades and reinstalls
+.TP
+\fB\-\-sha256\fR \fIstring\fR
+Require this SHA\-256 digest (64 hex digits) for a local file
 .TP
 \fB\-\-version\fR \fIstring\fR
 Install a specific release tag (e.g. v0.4.2)
@@ -34,7 +37,7 @@ Install a specific release tag (e.g. v0.4.2)
 Short for \-\-yes
 .TP
 \fB\-\-[no\-]yes\fR (default: off)
-Skip interactive confirmation
+Skip interactive confirmation (requires \-\-sha256 for local files)
 .RE
 .SS self install\-shorthand options
 .RS
@@ -58,13 +61,10 @@ Print what would be written without touching the filesystem
 .RS
 .TP
 \fBupdate\fR
-Update magus to the latest release
+update magus to the latest release, a specific version or a local build
 .TP
 \fBinstall\-shorthand\fR
 Symlink mgs, the magus shorthand, to the running binary
-.TP
-\fBplace\fR
-Replace the running binary with a newer stamped build
 .TP
 \fBcompletion\fR
 Print a shell completion script

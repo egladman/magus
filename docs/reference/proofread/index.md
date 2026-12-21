@@ -147,9 +147,9 @@ Each rule also has a dimension, the cost its findings name to the reader:
 | [compact-symbol-negation](compact-symbol-negation.md)           | PRF7013 | evidence    | off         | "!" or a Unicode symbol standing in for "not" or a logic operator                                                                           |
 | [compact-line](compact-line.md)                                 | PRF7014 | structure   | off         | a compact line over 21 words that joins clauses with a semicolon or a comma and a conjunction                                               |
 | [compact-duplicate](compact-duplicate.md)                       | PRF7015 | economy     | off         | a compact line that restates an earlier one: half or more of its content words and every negation, condition, scope and order word the same |
-| [skill-description-budget](skill-description-budget.md)         | PRF7020 | economy     | off         | a skill description over 100 words, or a full form's description sharing 75% or more of its content words with the short form's             |
+| [skill-description-budget](skill-description-budget.md)         | PRF7020 | economy     | off         | a skill description over 100 words                                                                                                          |
 | [instruction-position](instruction-position.md)                 | PRF7021 | structure   | off         | a full skill form of 1500 words or more whose first "must" or "never" sits past the middle of its body                                      |
-| [skill-set-description-budget](skill-set-description-budget.md) | PRF7022 | economy     | off         | an installed set of skills whose descriptions sum past 2100 words, each skill's short and full form counted                                 |
+| [skill-set-description-budget](skill-set-description-budget.md) | PRF7022 | economy     | off         | an installed set of skills whose descriptions sum past 2100 words                                                                           |
 
 ## Review replies
 

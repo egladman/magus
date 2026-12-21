@@ -2,19 +2,27 @@ package evidence
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
+	"os"
+	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/graph/knowledge"
+	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/interp/bindings"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/workspace"
+	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
@@ -226,10 +234,9 @@ func ExtendedFootprint(ctx context.Context, store *jobs.Store, graph *Graph, roo
 	if store.Actor().Bound() || ws.Unavailable != "" {
 		return rec, nil
 	}
-	var declared jobtypes.Job
+	declared := jobtypes.Job{ID: rec.ID}
 	rec.Apply(&declared)
-	// Merging every symbol shard costs a GB of heap, so it waits for a row whose
-	// footprint referrers could extend.
+	// Placement and footprint extension share one lazy load of the symbol shards.
 	var referrers func(file, declaration string) map[string]int
 	if jobs.FootprintMayExtend(root, declared) {
 		if g := graph.LoadScoped(declared.Paths.Write)(ctx); g != nil && g.HasSymbols() {
@@ -242,7 +249,7 @@ func ExtendedFootprint(ctx context.Context, store *jobs.Store, graph *Graph, roo
 	declared.Paths.Write = append(declared.Paths.Write, paths...)
 	deviations := jobs.IntegratorDeviations(root, declared, ws.Projects, ws.Ignored)
 	rec.Deviations = append(rec.Deviations, deviations...)
-	var notes []string
+	notes := placementNotes(ctx, store, graph, root, declared, ws)
 	if len(paths) > 0 {
 		notes = append(notes, fmt.Sprintf("%d test file(s) beside the write paths were added to them: -o json lists each", len(paths)))
 	}
@@ -250,6 +257,228 @@ func ExtendedFootprint(ctx context.Context, store *jobs.Store, graph *Graph, roo
 		notes = append(notes, fmt.Sprintf("%d regenerated output(s) outside the write paths are permitted as deviations: wait notes one in the diff instead of refusing it, and the integrator regenerates it again", len(deviations)))
 	}
 	return rec, notes
+}
+
+// placementNotes runs at fork and apply, outside the repeated merge grader. It
+// reports indexed neighbors, never a reason to change or refuse a write path.
+func placementNotes(ctx context.Context, store *jobs.Store, graph *Graph, root string, row jobtypes.Job, ws jobs.Workspace) []string {
+	if row.ReadOnly || row.Integrating() {
+		return nil
+	}
+	var proposed []string
+	for _, entry := range row.Paths.Write {
+		file, _ := jobtypes.SplitClaim(entry)
+		file = path.Clean(file)
+		if !fs.ValidPath(file) || types.IsGlobMeta(file) || skipPlacement(file) || slices.Contains(proposed, file) {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(file))); errors.Is(err, fs.ErrNotExist) {
+			proposed = append(proposed, file)
+		}
+	}
+	if len(proposed) == 0 {
+		return nil
+	}
+	rows, err := store.List(ctx)
+	if err != nil {
+		return []string{fmt.Sprintf("placement unknown, could not read existing assignments: %v", err)}
+	}
+	for _, live := range rows {
+		if live.ID == row.ID {
+			proposed = slices.DeleteFunc(proposed, func(file string) bool {
+				return slices.ContainsFunc(live.Paths.Write, func(held string) bool { return jobtypes.PathWithin(file, held) })
+			})
+			break
+		}
+	}
+	if len(proposed) > 0 && ws.Ignored != nil {
+		ignored, err := ws.Ignored(proposed)
+		if err != nil {
+			return []string{fmt.Sprintf("placement unknown, could not check ignored paths: %v", err)}
+		}
+		proposed = slices.DeleteFunc(proposed, func(file string) bool { return slices.Contains(ignored, file) })
+	}
+	if len(proposed) == 0 {
+		return nil
+	}
+	var inputs, outputs []types.Glob
+	for _, p := range ws.Projects {
+		inputs = append(inputs, p.DeclaredGlobs()...)
+		for _, output := range p.AllOutputs() {
+			outputs = append(outputs, output.Root(p.Path))
+		}
+	}
+	proposed = slices.DeleteFunc(proposed, func(file string) bool {
+		return types.MatchGlobs(outputs, file) || !types.MatchGlobs(inputs, file)
+	})
+	if len(proposed) == 0 {
+		return nil
+	}
+	g := graph.LoadScoped(row.Paths.Write)(ctx)
+	if g == nil {
+		return []string{fmt.Sprintf("placement unknown for %s, graph unavailable (try %s)", proposed[0], hint.GraphBuild)}
+	}
+	// One pure session per proposal. Only embedded code runs, and every
+	// graph value crosses the boundary as data, including untrusted paths.
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports())
+	defer sess.Close()
+	decide, err := bindings.PlacementDecision(ctx, sess)
+	if err != nil {
+		return []string{fmt.Sprintf("placement unknown, embedded test design failed: %v", err)}
+	}
+	const limit = 3
+	var notes []string
+	seen := map[string]bool{}
+	type subject struct {
+		source string
+		test   bool
+	}
+	decisions := map[subject]string{}
+	for _, file := range proposed {
+		facts, source := placementNote(g, file, outputs, ws.Projects)
+		if source != "" {
+			s := subject{source, types.IsTestPath(file)}
+			if _, ok := decisions[s]; !ok {
+				decisions[s] = placementTest(decide, g, source, s.test)
+			}
+			facts += ", " + decisions[s]
+		}
+		key := fmt.Sprintf("%s:%s", path.Dir(file), facts)
+		if !seen[key] && len(notes) < limit {
+			notes = append(notes, fmt.Sprintf("placement for %s: %s", file, facts))
+		}
+		seen[key] = true
+	}
+	if len(seen) > limit {
+		notes = append(notes, fmt.Sprintf("%d more distinct placement results", len(seen)-limit))
+	}
+	return notes
+}
+
+// Keep the fixture exclusions in step with the direct creation advice in internal/guard/dir.go.
+func skipPlacement(file string) bool {
+	for part := range strings.SplitSeq(file, "/") {
+		if strings.HasPrefix(part, ".") || part == "testdata" || part == "fixtures" || part == "__snapshots__" {
+			return true
+		}
+	}
+	return false
+}
+
+// A project contains its top-level files directly. Walk only one hop from
+// each exact parent, so a large directory cannot hide a later sibling.
+func placementNote(g *knowledge.Graph, file string, outputs []types.Glob, projects []*types.Project) (string, string) {
+	opts := types.KnowledgeNeighborhoodOptions{Depth: 1, Relations: []types.RelationID{types.RelationContains, types.RelationOwns}}
+	for dir := path.Dir(file); ; dir = path.Dir(dir) {
+		ids := []string{fmt.Sprintf("%s:%s", types.KindDir, dir)}
+		if slices.ContainsFunc(projects, func(p *types.Project) bool { return p.Path == dir }) {
+			ids = append(ids, fmt.Sprintf("%s:%s", types.KindProject, dir))
+		}
+		var links []types.KnowledgeEdge
+		found := false
+		for _, id := range ids {
+			if near, ok := g.FocusNeighborhood(id, opts); ok && near.Focus == id {
+				found = true
+				links = append(links, near.Links...)
+			}
+		}
+		if found {
+			return placementNeighbors(file, dir, ids, links, outputs)
+		}
+		if dir == "." {
+			return "no indexed parent, source and paired test unknown", ""
+		}
+	}
+}
+
+// Only direct neighbors describe this parent. A containment walk can also
+// reach its siblings or grandchildren.
+func placementNeighbors(file, dir string, ids []string, edges []types.KnowledgeEdge, outputs []types.Glob) (string, string) {
+	var source, child, owner string
+	for _, edge := range edges {
+		if edge.Relation == types.RelationOwns && slices.Contains(ids, edge.Target) && owner == "" {
+			owner = fmt.Sprintf("%s owned by %s", edge.Target, strings.TrimPrefix(edge.Source, types.KindOwner+":"))
+		}
+		if edge.Relation != types.RelationContains || !slices.Contains(ids, edge.Source) {
+			continue
+		}
+		if strings.HasPrefix(edge.Target, types.KindDir+":") && child == "" && !slices.Contains(ids, edge.Target) {
+			child = edge.Target
+		}
+		other, ok := strings.CutPrefix(edge.Target, types.KindFile+":")
+		if ok && path.Ext(other) == path.Ext(file) && !types.IsTestPath(other) && !types.MatchGlobs(outputs, other) && !skipPlacement(other) {
+			source = nearerSource(file, source, other)
+		}
+	}
+	if owner == "" {
+		owner = dir + " (owner unknown)"
+	}
+	if source != "" {
+		return fmt.Sprintf("%s, nearby %s", owner, source), source
+	}
+	if child != "" {
+		owner += ", child " + child
+	}
+	return owner + ", nearby source and paired test unknown", ""
+}
+
+// Only suggest a test for a source whose stem the proposal extends.
+func nearerSource(file, current, other string) string {
+	score := func(candidate string) int {
+		stem := strings.TrimSuffix(path.Base(candidate), path.Ext(candidate))
+		if rest, ok := strings.CutPrefix(path.Base(file), stem); ok && len(rest) > 0 && strings.ContainsAny(rest[:1], "._-") {
+			return len(stem)
+		}
+		return 0
+	}
+	if score(other) > score(current) {
+		return other
+	}
+	return current
+}
+
+// A split is a filename relationship. A reference is a use of a definition.
+// Neither shows which behavior a test asserts.
+func placementTest(decide func([]string, map[string]string, bool) (string, error), g *knowledge.Graph, source string, addingTest bool) string {
+	card, _ := g.Explain(fmt.Sprintf("%s:%s", types.KindFile, source))
+	var splits []string
+	paired := map[string]bool{}
+	for _, edge := range card.In {
+		other, ok := strings.CutPrefix(edge.Other, types.KindFile+":")
+		if !ok || edge.Relation != types.RelationSplits {
+			continue
+		}
+		class := edge.Attrs["class"]
+		paired[other] = class == "test" || class == "" && types.IsTestPath(other)
+		if paired[other] {
+			splits = append(splits, other)
+		}
+	}
+	uses := map[string]string{}
+	for _, edge := range card.Out {
+		if edge.Relation != types.RelationDefines {
+			continue
+		}
+		refs, ok := g.Refs(edge.Other)
+		if !ok {
+			continue
+		}
+		for _, ref := range refs.Refs {
+			if test, known := paired[ref.File]; test || !known && types.IsTestPath(ref.File) {
+				uses[ref.File] = refs.Label
+			}
+		}
+	}
+	answer, err := decide(splits, uses, addingTest)
+	if err != nil {
+		return fmt.Sprintf("paired test unknown, embedded test design failed: %v", err)
+	}
+	for _, edge := range card.Out {
+		if root, ok := strings.CutPrefix(edge.Other, types.KindFile+":"); ok && edge.Relation == types.RelationSplits {
+			return fmt.Sprintf("split from %s, %s", root, answer)
+		}
+	}
+	return answer
 }
 
 // ByTree answers a graph per checkout, root's being rootGraph and any other built on

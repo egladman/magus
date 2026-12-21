@@ -26,13 +26,18 @@ import (
 // It takes several paths because the question is almost always asked about a set:
 // the files just edited, or every glue script at once.
 func (r *ScriptRunner) Check(ctx context.Context, files []string, embedded bool) error {
+	return CheckScripts(ctx, files, embedded, r.CheckFile)
+}
+
+// CheckScripts reports diagnostics for every input resolved by check.
+func CheckScripts(ctx context.Context, files []string, embedded bool, check func(context.Context, string, bool) ([]buzz.Diagnostic, error)) error {
 	// Sessions are NOT shared across files. Session.Diagnostics mutates session state
 	// (loadedPaths, env, importedTypes) and is documented as needing a fresh one, so a
 	// reused session would report the second file against the first file's scope and
 	// skip its imports as already-loaded.
 	failed := 0
 	for _, path := range files {
-		diags, err := r.CheckFile(ctx, path, embedded)
+		diags, err := check(ctx, path, embedded)
 		if err != nil {
 			return err
 		}
@@ -68,6 +73,11 @@ func (r *ScriptRunner) CheckFile(ctx context.Context, path string, embedded bool
 	if err != nil {
 		return nil, err
 	}
+	return r.CheckSource(ctx, resolved, data, embedded)
+}
+
+// CheckSource checks host-owned code with the same diagnostics as a file.
+func (r *ScriptRunner) CheckSource(ctx context.Context, resolved string, data []byte, embedded bool) ([]buzz.Diagnostic, error) {
 	prelude, err := std.PreludeOption()
 	if err != nil {
 		return nil, err

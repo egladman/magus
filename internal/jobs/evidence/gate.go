@@ -11,9 +11,7 @@ import (
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
-	"github.com/egladman/magus/internal/sessions"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
-	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
@@ -144,16 +142,8 @@ func latestGreenGate(ctx context.Context, root string, env Env) jobs.GreenGate {
 	if err != nil || meta.Ref == "" {
 		return jobs.GreenGate{}
 	}
-	dir, err := sessions.Dir(m.Root())
-	if err != nil {
-		return jobs.GreenGate{}
-	}
-	fold, err := session.ReadAll(ctx, dir)
-	if err != nil {
-		return jobs.GreenGate{}
-	}
-	rec, ok := sessions.LatestGate(fold, meta.Ref, types.TargetCI)
-	if !ok || rec.Outcome != session.OutcomePass || rec.Commit == "" {
+	rec, ok := internalci.LatestGateIfPassed(ctx, m.Root(), meta.Ref, types.TargetCI)
+	if !ok {
 		return jobs.GreenGate{}
 	}
 	if meta.ID != rec.Commit {

@@ -8,12 +8,14 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"strings"
 
+	"github.com/egladman/magus/internal/buildinfo"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types"
-	minioselfupdate "github.com/minio/selfupdate"
 )
 
 // Overridable for tests (unexported; test files set them directly).
@@ -107,39 +109,118 @@ type Request struct {
 	Current string
 	// Version names the release to install; empty selects the newest stable one.
 	Version string
-	BinDir  string
-	// Check stops after choosing a release; DryRun stops after verifying it.
+	// Local selects a trusted file instead of a release.
+	Local  string
+	SHA256 string
+	BinDir string
+	// Check selects a release. DryRun verifies a release or resolves local paths.
 	Check, DryRun bool
 	// Force allows a downgrade, a reinstall and an unversioned build's auto-select.
 	Force bool
-	// Confirm is asked to approve installing version from host over target, once
-	// everything is verified and before the binary is touched.
-	Confirm func(version, host, target string) error
+	// Confirm approves a signed release. ConfirmLocal approves the staged bytes.
+	Confirm      func(version, source, target string) error
+	ConfirmLocal func(result Result) error
 }
 
 // Result is what an Update did and to which release.
 type Result struct {
 	Current string
 	Latest  string
+	Local   string
+	SHA256  string
 	Path    string
 	Outcome string
 }
 
-// Update implements `magus self update`: atomically replaces the running
-// binary with the latest (or a specified) release.
-//
-// Discovery reads ONLY the site's index.json. The GitHub API is not used.
-// MAGUS_UPDATE_URL overrides the discovery URL (e.g. for organizations that
-// self-host the site as a private update channel). If the index is unreachable,
-// the command fails with a clear error; there is no silent fallback.
-//
-// Downgrade/freeze protection: moving to a lower semver than the running binary
-// is refused unless a version is named explicitly (explicit opt-in) or Force
-// is set. When no version is named, the newest non-yanked stable release from
-// the index is used; a prerelease installs only when Version names it. A dev build (version == "unknown") has no baseline to compare
-// against, so it also requires Version or Force before auto-selecting a
-// release.
+func updateLocal(ctx context.Context, req Request) (Result, error) {
+	if req.Version != "" || req.Force || req.Check {
+		return Result{}, fmt.Errorf("magus self update: --version, --force and --check apply only to releases")
+	}
+	source, err := filepath.Abs(req.Local)
+	if err != nil {
+		return Result{}, err
+	}
+	source, err = filepath.EvalSymlinks(source)
+	if err != nil {
+		return Result{}, err
+	}
+	info, err := os.Stat(source)
+	if err != nil {
+		return Result{}, err
+	}
+	if !info.Mode().IsRegular() {
+		return Result{}, fmt.Errorf("expected a regular file at %q", source)
+	}
+	target, err := ResolveTargetPath(req.BinDir)
+	if err != nil {
+		return Result{}, err
+	}
+	dir, err := filepath.EvalSymlinks(filepath.Dir(target))
+	if err != nil {
+		return Result{}, err
+	}
+	target = filepath.Join(dir, filepath.Base(target))
+	result := Result{Current: req.Current, Local: source, Path: target, Outcome: OutcomeDryRun}
+	checkDigest := func(digest string) error {
+		if req.SHA256 != "" && !strings.EqualFold(req.SHA256, digest) {
+			return fmt.Errorf("SHA-256 mismatch for %q: got %s, expected %q", source, digest, req.SHA256)
+		}
+		result.SHA256 = digest
+		return nil
+	}
+	if req.DryRun {
+		digest, err := fileDigest(source)
+		if err != nil {
+			return Result{}, err
+		}
+		if err := checkDigest(digest); err != nil {
+			return Result{}, err
+		}
+		return result, nil
+	}
+	if req.ConfirmLocal == nil {
+		return Result{}, fmt.Errorf("installing a local build requires confirmation")
+	}
+	src, err := os.Open(source)
+	if err != nil {
+		return Result{}, err
+	}
+	defer src.Close()
+	approve := func(digest string) error {
+		if err := checkDigest(digest); err != nil {
+			return err
+		}
+		return req.ConfirmLocal(result)
+	}
+	err = placeInto(ctx, src, target, approve, func(candidate string) error {
+		data, err := buildinfo.ProbeVersion(ctx, candidate, "json")
+		if err != nil {
+			return fmt.Errorf("%s did not report its version: %w", source, err)
+		}
+		var stamp types.BuildStamp
+		if err := json.Unmarshal(data, &stamp); err != nil {
+			return fmt.Errorf("%s reported an unreadable version: %w", source, err)
+		}
+		result.Latest = stamp.Commit
+		return types.MagusBuildFromContext(ctx).AcceptsReplacement(stamp)
+	})
+	if err != nil {
+		return Result{}, fmt.Errorf("apply local update: %w", err)
+	}
+	result.Outcome = outcomeInstalled
+	return result, nil
+}
+
+// Update installs a signed release or a trusted local build. The signed index
+// selects stable releases by default. Naming a prerelease opts into it.
+// A local build bypasses discovery and needs confirmation before its probe.
 func Update(ctx context.Context, req Request) (Result, error) {
+	if req.Local != "" {
+		return updateLocal(ctx, req)
+	}
+	if req.SHA256 != "" {
+		return Result{}, fmt.Errorf("--sha256 requires a local file path")
+	}
 	current := req.Current
 	if req.Version != "" && !strings.HasPrefix(req.Version, "v") {
 		req.Version = "v" + req.Version
@@ -246,15 +327,20 @@ func Update(ctx context.Context, req Request) (Result, error) {
 		return Result{Current: current, Latest: manifest.Version, Path: targetPath, Outcome: OutcomeDryRun}, nil
 	}
 
-	if err := req.Confirm(manifest.Version, discoveryHost(opts), targetPath); err != nil {
-		return Result{}, err
-	}
-
-	if err := CheckWritable(targetPath); err != nil {
-		return Result{}, err
-	}
-
-	if err := minioselfupdate.Apply(binary, minioselfupdate.Options{TargetPath: targetPath}); err != nil {
+	err = placeInto(ctx, binary, targetPath, nil, func(candidate string) error {
+		if err := req.Confirm(manifest.Version, discoveryHost(opts), targetPath); err != nil {
+			return err
+		}
+		version, err := buildinfo.ProbeVersion(ctx, candidate, "name")
+		if err != nil {
+			return fmt.Errorf("probe signed release %s: %w", manifest.Version, err)
+		}
+		if got := strings.TrimSpace(string(version)); got != manifest.Version {
+			return fmt.Errorf("signed release %s reports version %q", manifest.Version, got)
+		}
+		return nil
+	})
+	if err != nil {
 		return Result{}, fmt.Errorf("apply update: %w", err)
 	}
 	return Result{Current: current, Latest: manifest.Version, Path: targetPath, Outcome: outcomeInstalled}, nil

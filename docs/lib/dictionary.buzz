@@ -391,7 +391,7 @@ test "the index groups terms in order and keeps each term's old anchor" {
 test "symbol ids read the way magus refs takes them" {
     std\assert(symbolFromID("symbol:gomod github.com/egladman/magus `github.com/egladman/magus/types`/Job#", term: "Job").name == "types.Job", message: "go type");
     std\assert(symbolFromID("symbol:buzz host magus/Job#", term: "Job").name == "magus\\Job", message: "buzz host");
-    std\assert(symbolFromID("symbol:buzz host `magus/reclaimdisk`/Cache#", term: "Cache").name == "reclaimdisk\\Cache", message: "buzz host submodule");
+    std\assert(symbolFromID("symbol:buzz host `magus/diagram`/Layout#", term: "Layout").name == "diagram\\Layout", message: "buzz host submodule");
     std\assert(symbolFromID("symbol:gomod github.com/egladman/magus `github.com/egladman/magus/types`/JobBlock#Job.", term: "Job").name == "", message: "a field is not the term");
     std\assert(symbolFromID("symbol:npm magus-console src/gen/magus/job/v1alpha1/`job_pb.ts`/Job#", term: "Job").name == "", message: "generated");
     std\assert(symbolFromID("symbol:gomod github.com/egladman/magus `github.com/egladman/magus/types`/LeaseID#", term: "Lease id").name == "types.LeaseID", message: "compacted");

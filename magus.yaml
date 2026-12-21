@@ -251,7 +251,8 @@ knowledge:
         command: ["magus", "buzz", "-s", "docs/guides/integrations/agents/magus-session-load-claude-code.buzz"]
 
 # Prices for model ids the harness spells do not publish, read 2026-10-25.
-# Codex rows are developers.openai.com/api/docs/models/gpt-6-luna, gpt-6.1-sol and
+# Codex rows are developers.openai.com/api/docs/models/ for gpt-5.6-luna,
+# gpt-6.3-astra, gpt-6-luna, gpt-6.1-sol and
 # gpt-6-astra. cache_write_5m is that page's 30-minute cache write and cache_write_1h
 # its 12-hour write, the short and long write the table has fields for. A prompt over
 # 272000 tokens is 2x input and cache and 1.5x output, which one step_factor cannot
@@ -260,6 +261,18 @@ knowledge:
 # OpenCode sends. Cursor's composer-2.5 has no published token price.
 agents:
   models:
+    gpt-5.6-luna:
+      window: 1050000
+      input: 0.20
+      output: 1.20
+      cache_read: 0.02
+    gpt-6.3-astra:
+      window: 1050000
+      input: 8.0
+      output: 40.0
+      cache_read: 0.40
+      cache_write_5m: 10.0
+      cache_write_1h: 20.0
     gpt-6-luna:
       window: 1050000
       input: 0.10

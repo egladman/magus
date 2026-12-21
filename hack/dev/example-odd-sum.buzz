@@ -1,0 +1,93 @@
+namespace exampleoddsum;
+
+// Cost: one small claim file.
+//
+// magus buzz --record hack/dev/example-odd-sum.buzz -- claim.yaml
+// Only the claim belongs to the prover.
+
+import "assert";
+import "flags";
+import "fs";
+import "result";
+import "std";
+
+// This example takes a caller's claim file and has no guard repair to suggest.
+final USAGE = "usage: magus buzz --record hack/dev/example-odd-sum.buzz -- claim.yaml";
+final FORMAT = "expected [a, b, c] for a*n^2 + b*n + c with decimal integers from -9999 to 9999";
+final MAX_BYTES = 24;
+
+// Accept only a canonical YAML flow sequence. Limit each numeral before
+// conversion and round-trip it to reject alternate spellings and expressions.
+fun prove(text: str) > result\Result::<str> {
+    final line = text.trim();
+    if (text.len() > MAX_BYTES or !line.startsWith("[") or !line.endsWith("]")) {
+        return result\fail::<str>(FORMAT);
+    }
+    final fields = line.sub(1, len: line.len() - 2).split(", ");
+    if (fields.len() != 3) {
+        return result\fail::<str>(FORMAT);
+    }
+    final coefficients = mut [<int>];
+    foreach (field in fields) {
+        if (field.len() > 5) {
+            return result\fail::<str>(FORMAT);
+        }
+        final parsed = std\parseInt(field);
+        if (parsed == null or "{parsed!}" != field or parsed! < -9999 or parsed! > 9999) {
+            return result\fail::<str>(FORMAT);
+        }
+        coefficients.append(parsed!);
+    }
+
+    final a = coefficients[0];
+    final b = coefficients[1];
+    final c = coefficients[2];
+    if (c != 0) {
+        return result\fail::<str>("base failed: P(0) = {c}, expected the empty sum 0");
+    }
+    // Assuming S(n) = P(n), the next odd number must equal
+    // P(n+1) - P(n) = 2*a*n + (a+b). Neither coefficient exceeds
+    // 19998 in magnitude, regardless of n.
+    if (2 * a != 2 or a + b != 1) {
+        return result\fail::<str>("step failed: P(n+1) - P(n) = {2 * a}*n + {a + b}, expected 2*n + 1");
+    }
+    return result\ok::<str>("proved {line}: P(0) = 0 and P(n+1) - P(n) = 2*n + 1, so the first n odd numbers sum to n^2 for every natural n");
+}
+
+fun check(path: str) > result\Result::<str> {
+    try {
+        final size = fs\stat(path).size;
+        if (size <= 0 or size > MAX_BYTES) {
+            return result\fail::<str>(FORMAT);
+        }
+        return prove(fs\readFile(path));
+    } catch (err: any) {
+        return result\caught::<str>(err, doing: "reading {path}");
+    }
+}
+
+export fun main(args: [str]) > void !> any {
+    final parsed = flags\parse(args, switches: ["--help"], valued: [<str>]);
+    if (parsed.values["--help"] != null and args.len() == 1) {
+        std\print("cost: one small claim file\n{USAGE}\n{FORMAT}");
+        return;
+    }
+    if (parsed.unknown.len() != 0 or parsed.values["--help"] != null or parsed.positionals.len() != 1) {
+        throw USAGE;
+    }
+    final proof = check(parsed.positionals[0]);
+    if (proof.error != null) {
+        throw proof.error!.message;
+    }
+    std\print(proof.value!);
+}
+
+test "the empty sum and the next odd number determine the quadratic" {
+    assert\equal(prove("[1, 0, 0]\n").error == null, want: true, message: "n^2");
+    assert\equal(prove("[1, 1, 0]").error!.message, want: "step failed: P(n+1) - P(n) = 2*n + 2, expected 2*n + 1", message: "n^2 + n passes only the base");
+    assert\equal(prove("[1, 0, 1]").error!.message.startsWith("base failed"), want: true, message: "n^2 + 1 passes only the step");
+    assert\equal(prove("[0, 1, 0]").error!.message.startsWith("step failed"), want: true, message: "n has the right constant difference");
+    foreach (bad in ["", "[]", "[1, 0]", "[1, 0, 0, 0]", "[1, 0, n]", "[1, 0, 4294967296]", "[1, 0, -10000]", "[1, 0, 0] # extra"]) {
+        assert\equal(prove(bad).error!.message, want: FORMAT, message: bad);
+    }
+}

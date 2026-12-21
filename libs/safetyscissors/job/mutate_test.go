@@ -49,6 +49,31 @@ func (s *MutateSuite) TestTheHookSeesEveryStageOfAWriteThatEndsARow() {
 	s.True(after, "what the hook queued ran once the write landed")
 }
 
+func (s *MutateSuite) TestObserverSeesCommitEvenWhenAfterFails() {
+	ctx := s.T().Context()
+	var results []WriteResult
+	failure := errors.New("after")
+	st := s.open(WithWriteObserver(func(_ context.Context, result WriteResult) {
+		results = append(results, result)
+	}), WithWriteHook(func(_ context.Context, e *WriteEvent) error {
+		if e.Stage == StagePlaced {
+			e.After = append(e.After, func(context.Context) error { return failure })
+		}
+		return nil
+	}))
+
+	_, err := st.Update(ctx, "a", func(*Job) {})
+	s.ErrorIs(err, failure)
+	s.Equal([]WriteResult{{ID: "a", action: "declare", Committed: true, Err: failure}}, results)
+	rows, err := st.Read(ctx)
+	s.Require().NoError(err)
+	s.Require().Len(rows.Jobs, 1)
+
+	_, err = st.Mutate(ctx, "a", AsObservation, func(*Job, bool, int64) error { return ErrSkipWrite })
+	s.Require().NoError(err)
+	s.Len(results, 1)
+}
+
 func (s *MutateSuite) TestARefusingHookWritesNothing() {
 	refused := errors.New("refused")
 	st := s.open(WithWriteHook(func(_ context.Context, e *WriteEvent) error {

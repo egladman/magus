@@ -116,7 +116,7 @@ func writeProbeableHarness(t *testing.T, root, id, command string) {
   "id": "%[1]s",
   "display": {"name": "%[1]s"},
   "config": {"path": "%[1]s/hooks.json"},
-  "skills": {"paths": [], "form": "short"},
+  "skills": {"paths": []},
   "managed_entries": [{
     "path": ["hooks", "before"],
     "entries": [{"match": "run", "commands": [{"type": "command", "command": "%[2]s"}]}]
@@ -338,7 +338,7 @@ func writeDeclaredHarness(t *testing.T, root, command, points string) {
   "id": "declared",
   "display": {"name": "declared"},
   "config": {"path": "declared/hooks.json"},
-  "skills": {"paths": [], "form": "short"},
+  "skills": {"paths": []},
   "hooks": [{"event": "before", "matcher": "run", "script": "magus-reclaim-disk", "flags": ["--agent-name", "x"], "points": %s}],
   "managed_entries": [{
     "path": ["hooks", "before"],
@@ -488,7 +488,7 @@ func (s *failOpenSuite) SetupTest() {
   "id": "wrapped-host",
   "display": {"name": "Wrapped Host"},
   "config": {"path": "host/hooks.json"},
-  "skills": {"paths": [], "form": "short"},
+  "skills": {"paths": []},
   "managed_entries": [{"path": ["hooks", "PreToolUse"], "entries": [{"hooks": [{"type": "command", "command": %q}]}]}]
 }`, wrappedHookLine))
 }

@@ -15,7 +15,7 @@ import (
 // normalized, are refused. Entries sort by platform, so the index digest does not depend
 // on the order of layouts. Each input's referrers, such as a per-platform SBOM, are kept
 // in the layout beside the index, and Push sends them. It never touches the network.
-func AssembleIndex(ctx context.Context, layouts []string, dest string) (Layout, error) {
+func AssembleIndex(ctx context.Context, layouts []string, dest string, opts ...LayoutOption) (Layout, error) {
 	if len(layouts) == 0 {
 		return Layout{}, fmt.Errorf("image.index: no input layouts")
 	}
@@ -40,7 +40,7 @@ func AssembleIndex(ctx context.Context, layouts []string, dest string) (Layout, 
 		inputs = append(inputs, m)
 	}
 
-	st, err := newStaging(dest)
+	st, err := newStaging(dest, opts...)
 	if err != nil {
 		return Layout{}, fmt.Errorf("image.index: %w", err)
 	}

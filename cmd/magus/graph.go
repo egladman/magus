@@ -1237,7 +1237,7 @@ func graphPull(ctx context.Context, root string, args []string) error {
 	// No credentials on purpose: a public artifact is the case this exists for, and a
 	// client that quietly used an ambient token would work for whoever built it and fail
 	// for everyone they handed it to.
-	client := &oci.Client{HTTP: &http.Client{Timeout: knowledge.RegistryTimeout}}
+	client := &oci.Client{CheckRequest: config.CheckRegistryRequest, HTTP: &http.Client{Timeout: knowledge.RegistryTimeout}}
 	ctx, cancel := context.WithTimeout(ctx, knowledge.RegistryTimeout)
 	defer cancel()
 

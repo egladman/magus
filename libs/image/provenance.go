@@ -11,9 +11,9 @@ import (
 	"github.com/egladman/magus/libs/oci"
 )
 
-// Provenance is what an in-toto statement says built an image. Both strings are
-// required: a statement with no builder or no source attests nothing.
+// Provenance identifies the build process, builder and source of an image.
 type Provenance struct {
+	BuildType      string // identifies the build process
 	BuilderID      string // SLSA runDetails.builder.id, e.g. a CI workflow's URL
 	SourceRevision string // the commit the image was built from
 	// Dependencies are further inputs, SLSA v1 resolvedDependencies. The digest of every base the image was assembled
@@ -26,8 +26,6 @@ type Dependency struct {
 	URI    string
 	Digest digest.Digest
 }
-
-const buildType = "https://github.com/egladman/magus/image/assemble@v1"
 
 // WriteProvenance writes a deterministic in-toto Statement v1 with a SLSA v1 provenance
 // predicate for the image at layout to path. The subject is named by its root digest,
@@ -63,7 +61,7 @@ func WriteProvenance(ctx context.Context, layout string, p Provenance, path stri
 		"predicateType": "https://slsa.dev/provenance/v1",
 		"predicate": map[string]any{
 			"buildDefinition": map[string]any{
-				"buildType":            buildType,
+				"buildType":            p.BuildType,
 				"externalParameters":   map[string]any{"sourceRevision": p.SourceRevision},
 				"resolvedDependencies": deps,
 			},
@@ -80,6 +78,9 @@ func WriteProvenance(ctx context.Context, layout string, p Provenance, path stri
 }
 
 func (p Provenance) validate() error {
+	if p.BuildType == "" {
+		return fmt.Errorf("build type is required")
+	}
 	if p.BuilderID == "" || p.SourceRevision == "" {
 		return fmt.Errorf("builderID %q and sourceRevision %q are both required", p.BuilderID, p.SourceRevision)
 	}

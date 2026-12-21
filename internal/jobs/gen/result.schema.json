@@ -6,11 +6,11 @@
   "description": "Result is the result a holder files for a job.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["api_version", "changed_paths", "unresolved_risks"],
+  "required": ["api_version", "changed_paths", "unresolved"],
   "properties": {
     "api_version": {
       "type": "string",
-      "const": "safetyscissors.job-result/v1alpha1",
+      "const": "safetyscissors.job-result/v1alpha2",
       "description": "Version is the format this record is written in. A reader refuses any other."
     },
     "requires": {
@@ -84,12 +84,18 @@
         "type": "string"
       }
     },
-    "unresolved_risks": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "description": "UnresolvedRisks are caveats on the work this result files: what the holder could not verify or knows may be wrong. They ask nobody to do anything."
+    "unresolved": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["risks"],
+      "properties": {
+        "risks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
     },
     "follow_ups": {
       "type": "array",

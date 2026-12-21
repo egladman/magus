@@ -37,11 +37,17 @@ func TestEndedReasonSaysWhichEnd(t *testing.T) {
 	}{
 		{"a read-only scout that filed nothing", job.Job{ID: "s", ReadOnly: true, Registered: 1}, false, true, "ended ungraded"},
 		{"a result nobody verified", job.Job{ID: "w", Check: fixtureCheck(*check), Registered: 1}, true, false, "ended unverified"},
+		{"a verified rejection", job.Job{ID: "w", Registered: 1, Rejection: &job.Rejection{Submission: 1}}, true, false, "ended after rejection"},
+		{"an older rejection", job.Job{ID: "w", Registered: 1, Rejection: &job.Rejection{Submission: 2}}, true, false, "ended unverified"},
 		{"a row nobody took", job.Job{ID: "w", Check: fixtureCheck(*check)}, false, false, "before any holder ran"},
 		{"its holder giving it up", job.Job{ID: "w", Check: fixtureCheck(*check), Registered: 1}, false, true, "abandoned by its holder"},
 		{"the root ending an isolated worker's row", job.Job{ID: "w", Check: fixtureCheck(*check), Registered: 1}, false, false, "ended by someone other than its holder"},
 	} {
-		assert.Contains(t, endedReason(tt.row, tt.filed, tt.byHolder), tt.want, tt.name)
+		var attempt job.Attempt
+		if tt.filed {
+			attempt.Status.Result = &job.Result{}
+		}
+		assert.Contains(t, endedReason(tt.row, attempt, tt.byHolder), tt.want, tt.name)
 	}
 }
 
@@ -113,8 +119,8 @@ func TestExitFilesEvidenceForAWaitInAnotherCheckout(t *testing.T) {
 	filed := liveTry(t, NewStore(loc), result.Job).Status.Result
 	require.NotNil(t, filed)
 	require.NotNil(t, exited.Attempt)
-	attempt.ObservedGeneration = 1
-	assert.Equal(t, attempt, *exited.Attempt, "the run is stamped with the generation it was filed at")
+	attempt.ObservedGeneration, attempt.Check, attempt.Checkpoint = 1, exited.Check, exited.Checkpoint
+	assert.Equal(t, attempt, *exited.Attempt, "the run is stamped with the generation, check and checkpoint it was filed at")
 	assert.Equal(t, 1, filed.ObservedGeneration)
 
 	status, err := Wait(t.Context(), NewStore(loc), result.Job, nil, nil, observeClaim(result), nil)
@@ -122,7 +128,7 @@ func TestExitFilesEvidenceForAWaitInAnotherCheckout(t *testing.T) {
 	// The primary check is LISTED, like any other gate: it is one, and reporting it only
 	// when other gates existed is what let `describe job` say a check-only job had none.
 	assert.True(t, status.Clean(), "a verified job carries no risk")
-	status.UnresolvedRisks = nil
+	status.Unresolved.Risks = nil
 	assert.Equal(t, job.Status{
 		Job:                result.Job,
 		Verified:           true,
@@ -600,10 +606,9 @@ func TestWaitRecordsARejectionAndAPassClearsIt(t *testing.T) {
 	assert.Nil(t, rows[0].Rejection)
 }
 
-// Evidence filed before the spec changed never passes a wait: the wait says which generation
-// it came from and what to run again, and describe labels it prior. The run behind the check
-// belongs to the spec that asked for it, so it no longer grades.
-func TestWaitNeverPassesOnEvidenceOfAnEarlierSpec(t *testing.T) {
+// A spec change that leaves the check alone keeps the run filed for it, so the wait passes
+// on it with no prior evidence.
+func TestWaitKeepsTheRunOfACheckTheSpecChangeLeftAlone(t *testing.T) {
 	t.Parallel()
 
 	loc := declared(t, coveredRow())
@@ -617,7 +622,32 @@ func TestWaitNeverPassesOnEvidenceOfAnEarlierSpec(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, respecced.Generation)
 
-	described, err := GradeGates(t.Context(), NewStore(loc), result.Job, observeClaim(result))
+	status, err := Wait(t.Context(), NewStore(loc), result.Job, nil, nil, observeClaim(result), nil)
+	require.NoError(t, err)
+	assert.True(t, status.Verified, status.Violations)
+	assert.Zero(t, status.PriorGeneration)
+}
+
+// A run of a check the spec changed never passes a wait: the wait says which generation it
+// came from and what to run again, and describe labels it prior.
+func TestWaitNeverPassesOnEvidenceOfAnEarlierSpec(t *testing.T) {
+	t.Parallel()
+
+	loc := declared(t, coveredRow())
+	result := passingResult()
+	attempt := passingRun
+	attempt.Ref, attempt.TimestampMs = result.Validation.OutputRef, 9_999_999_999_999
+	resolver := func(context.Context, string) (job.CapturedRun, error) { return attempt, nil }
+	_, err := Exit(t.Context(), boundStore(loc, result.Job), result.Job, &result, resolver)
+	require.NoError(t, err)
+	respecced, err := NewStore(loc).Update(t.Context(), result.Job, func(u *job.Job) {
+		check := types.LeaseCheck{Target: "go::go-test", Project: ".", Args: []string{"-run", "Ledger|Console"}}
+		u.Check, u.Validation = fixtureCheck(check), CheckCommand(check)
+	})
+	require.NoError(t, err)
+	require.Equal(t, 2, respecced.Generation)
+
+	described, _, err := GradeGates(t.Context(), NewStore(loc), result.Job, observeClaim(result))
 	require.NoError(t, err)
 	wantDescribed := described
 	wantDescribed.PriorGeneration, wantDescribed.ObservedGeneration = 1, 2
@@ -1269,6 +1299,12 @@ func TestWaitOnAJobWhoseCheckoutIsGoneAnswersItsEnd(t *testing.T) {
 	assert.Empty(t, status.Gates, "nothing is graded again")
 	require.Len(t, status.Violations, 1)
 	assert.Contains(t, status.Violations[0], "that recorded verdict stands")
+
+	described, _, err := GradeGates(t.Context(), NewStore(loc), row.ID, observeClaim(result))
+	require.NoError(t, err)
+	assert.Equal(t, status.Violations, described.Violations)
+	assert.False(t, described.FootprintKnown)
+	assert.Empty(t, described.Gates)
 }
 
 // pruneRows is a plan with one row for each reason prune ends a job and each it keeps one.
@@ -1793,7 +1829,7 @@ func TestWaitRefusesAHolderRunTheJobWroteAfter(t *testing.T) {
 	run := passedHere
 	run.TimestampMs = time.Now().Add(time.Minute).UnixMilli()
 	j := exitedWithRuns(t, acceptRow(), passingResult(), map[string]job.CapturedRun{"a1b2c3d4": run})
-	graded, err := GradeGates(t.Context(), NewStore(j.loc), j.row.ID, observeClaim(j.result))
+	graded, _, err := GradeGates(t.Context(), NewStore(j.loc), j.row.ID, observeClaim(j.result))
 	require.NoError(t, err)
 	require.True(t, graded.Verified, "the control: a run after every write passes")
 
@@ -1806,7 +1842,7 @@ func TestWaitRefusesAHolderRunTheJobWroteAfter(t *testing.T) {
 	assert.False(t, status.Verified)
 	require.Len(t, status.Gates, 1)
 	require.Len(t, status.Gates[0].Violations, 1, status.Gates[0].Violations)
-	assert.Contains(t, status.Gates[0].Violations[0], "predates the job's last write")
+	assert.Contains(t, status.Gates[0].Violations[0], "cannot verify the current tree")
 	assert.Contains(t, status.Gates[0].Violations[0], changed)
 	j.requireReworked(t)
 }
@@ -1918,14 +1954,14 @@ func TestWaitEvidenceDatesARunByItsStart(t *testing.T) {
 			alter: func(t *testing.T, j waiterEvidenceJob) {
 				require.NoError(t, os.Remove(filepath.Join(j.waiter, "tools.go")))
 			},
-			want: "tools.go",
+			want: "tools.go (directory . modified)",
 		},
 		"a top-level directory deleted after it started": {
 			extra: "legacy/old.go",
 			alter: func(t *testing.T, j waiterEvidenceJob) {
 				require.NoError(t, os.RemoveAll(filepath.Join(j.waiter, "legacy")))
 			},
-			want: "legacy/old.go",
+			want: "legacy/old.go (directory . modified)",
 		},
 		"a file renamed into place with its old time": {
 			alter: func(t *testing.T, j waiterEvidenceJob) {
@@ -1938,7 +1974,7 @@ func TestWaitEvidenceDatesARunByItsStart(t *testing.T) {
 				require.NoError(t, os.Rename(staged, filepath.Join(j.waiter, "cmd", "magus", "ledger.go")))
 				require.NoError(t, os.Chtimes(j.waiter, old, old))
 			},
-			want: "cmd/magus/ledger.go",
+			want: "cmd/magus/ledger.go (directory cmd/magus modified)",
 		},
 	}
 	for name, tc := range tests {

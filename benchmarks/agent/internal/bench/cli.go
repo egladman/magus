@@ -63,11 +63,11 @@ func outFlag(doc string, target *string) command.Flag {
 func extractCommand() command.Command {
 	var out, pricingFile string
 	flags := []command.Flag{
-		outFlag("metrics.jsonl to write", &out),
+		outFlag("metrics.jsonl to write, optionally gzip-compressed with a .gz suffix", &out),
 		{Name: "p", Kind: command.String, Doc: "price table to use instead of the one compiled in", Target: &pricingFile},
 	}
 	return stage("extract", "Read a results tree into metrics.jsonl.",
-		"-o metrics.jsonl [-p pricing.json] <results>", "results", flags,
+		"-o metrics.jsonl[.gz] [-p pricing.json] <results>", "results", flags,
 		func(inv command.Invocation, results string) error {
 			if err := runExtract(inv, results, out, pricingFile); err != nil {
 				return extractFailure{err}
@@ -84,7 +84,7 @@ func analyzeCommand() command.Command {
 		{Name: "seed", Kind: command.Int, Default: 20260902, Doc: "seed for the sampled randomization tests", Target: &seed},
 	}
 	return stage("analyze", "Test the metrics for differences between arms.",
-		"-o analysis.json [--seed N] <metrics.jsonl>", "metrics.jsonl", flags,
+		"-o analysis.json [--seed N] <metrics.jsonl[.gz]>", "metrics.jsonl", flags,
 		func(inv command.Invocation, metrics string) error {
 			return runAnalyze(inv, metrics, out, uint64(seed))
 		})
@@ -166,7 +166,7 @@ func runExtract(inv command.Invocation, results, out, pricingFile string) error 
 			controls++
 		}
 	}
-	if err := os.WriteFile(out, lines, 0o644); err != nil {
+	if err := writeMetrics(out, lines); err != nil {
 		return err
 	}
 	for _, record := range records {

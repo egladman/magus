@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
@@ -39,6 +40,9 @@ func HeldApart(here string, holder job.Job, projects Projects, paths ...string) 
 // a carved-out file is hand-maintained.
 func generatedEntry(projects []*types.Project, entry string) bool {
 	file, _ := job.SplitClaim(entry)
+	if strings.Contains(file, " !") {
+		return declaredCarvedOutput(projects, file)
+	}
 	file = path.Clean(file)
 	if file == "." || file == "/" {
 		return false
@@ -52,6 +56,19 @@ func generatedEntry(projects []*types.Project, entry string) bool {
 				g := ref.Rooted(p.Path)
 				return len(g.Except) == 0 && job.PathWithin(file, g.Pattern)
 			}) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// declaredCarvedOutput reports whether entry is exactly a declared output, carve-outs
+// included. A bare glob over the same ground is not: it still covers the hand-written files.
+func declaredCarvedOutput(projects []*types.Project, entry string) bool {
+	return slices.ContainsFunc(projects, func(p *types.Project) bool {
+		for _, refs := range p.TargetOutputs {
+			if slices.ContainsFunc(refs, func(ref types.OutputRef) bool { return ref.Rooted(p.Path).String() == entry }) {
 				return true
 			}
 		}

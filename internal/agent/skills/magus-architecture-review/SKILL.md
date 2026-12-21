@@ -11,7 +11,7 @@ every package.{{else}}Gather architecture evidence from magus: holds package imp
 {{if .Full}}| question | run | read |
 | --- | --- | --- |
 | what does X import; what imports X | `{{cmd "explain"}} dir:<path>` | the `imports` and `imported by` edges |
-| what transitively depends on X | `{{buzz "graph.neighborhood"}}` with `direction = "in"` (below) | `nodes`; `"out"` walks what X needs |
+| what transitively depends on X | `{{buzz "graph.neighborhood"}}` with `direction = magus\EdgeDirection.inward` (below) | `nodes`; `outward` walks what X needs |
 | is there an import cycle; would A importing B make one | the `{{buzz "graph.imports"}}` script below | `cycle edge` lines, or `B already reaches A: true` |
 | is this layer clean | `{{buzz "graph.layer"}}("<name>")` | each covered Dir's `imports` against the layers it may use |
 | what already does this; where does new code belong | `{{cmd "query"}} "kind=symbol <name>"` | existing implementations and their files |
@@ -21,8 +21,9 @@ every package.{{else}}Gather architecture evidence from magus: holds package imp
 | how churned, owned or duplicated | `{{buzz "history.hotspots"}}()` / `{{buzz "history.ownership"}}()` / `{{buzz "graph.duplication"}}()` | each metric |
 | what breaks if I change a symbol | `{{cmd "refs"}} <symbol> --occurrences` | `N occurrence(s) in M file(s)` |
 | what a changeset reaches | `{{cmd "affected"}} --impact` | the seed and affected projects |{{else}}Question: run; read
+
 - what X imports; what imports X: `{{cmd "explain"}} dir:<path>`; `imports` and `imported by` edges
-- what transitively depends on X: `{{buzz "graph.neighborhood"}}` with `direction = "in"` (below); `nodes`; `"out"` walks what X needs
+- what transitively depends on X: `{{buzz "graph.neighborhood"}}` with `direction = magus\EdgeDirection.inward` (below); `nodes`; `outward` walks what X needs
 - import cycle; would A importing B make one: `{{buzz "graph.imports"}}` script below; `cycle edge` lines, or `B already reaches A: true`
 - layer clean: `{{buzz "graph.layer"}}("<name>")`; each covered Dir's `imports` against layers it may use
 - what already does this; where new code belongs: `{{cmd "query"}} "kind=symbol <name>"`; existing implementations, files
@@ -47,7 +48,7 @@ import "std";
 import "magus";
 
 fun main(args: [str]) > void !> any {
-    final nb = magus\graph().neighborhood(args[0], opts: magus\NeighborhoodOptions{ depth = 3, relations = ["imports"], direction = "in" });
+    final nb = magus\graph().neighborhood(args[0], opts: magus\NeighborhoodOptions{ depth = 3, relations = [magus\RelationID.imports], direction = magus\EdgeDirection.inward });
     std\print("verdict {nb.answer.verdict}");
     foreach (n in nb.nodes) {
         std\print(n.id);
@@ -60,6 +61,33 @@ fun main(args: [str]) > void !> any {
 magus\DirsOptions{ layer = "<name>" })` filters directories by layer, `language` or
 `depth`.{{else}}`{{buzz "graph.dir"}}("<path>")`: same card as record: `imports`, `importedBy`, `files`, `layer`, `importsIndexed`.
 `{{buzz "graph.dirs"}}("<glob>", opts: magus\DirsOptions{ layer = "<name>" })`: filters directories by layer, `language` or `depth`.{{end}}
+
+## Check the owner before adding a file or directory
+
+Classify the proposed path with `{{cmd "describe file"}} <path>`. For a missing path,
+start at the nearest existing parent. Compare the strongest existing owner from
+`{{cmd "query"}} "kind=symbol <concept>"` with that parent. Substitute both paths
+and run the body with `{{tool "client"}}` or `{{cmd "buzz"}} -e`.
+
+```buzz
+import "std";
+import "magus";
+
+fun main(args: [str]) > void !> any {
+    final g = magus\graph();
+    foreach (path in ["<existing parent>", "<candidate owner>"]) {
+        final d = g.dir(path);
+        std\print("{path} indexed={d.importsIndexed} layer={d.layer}");
+        std\print("imports={d.imports} importedBy={d.importedBy}");
+    }
+}
+```
+
+Check the candidate's responsibility, callers, required imports and allowed
+layers. An unindexed directory leaves dependencies unknown. Cite the best
+existing file and why it fits or which dependency prevents reuse. For tests,
+use `{{skill "test-design"}}` to check the paired suite and its assertions. Its
+`dir:<path>` lookup audits existing files and callers on request.
 
 {{if .Full}}## Every structural claim carries its evidence{{else}}## Every claim carries evidence{{end}}
 
@@ -81,6 +109,7 @@ or opening each package in turn finds what you opened and misses the rest.{{end}
 
 {{if .Full}}An empty or thin answer is evidence only once its verdict says so:
 {{else}}Empty or thin answer: evidence only once verdict says so:{{end}}
+
 {{if .Full}}- `importsIndexed: false` on a Dir means no symbol index read that directory. Run
   `{{cmd "graph build"}}`, then ask again.{{else}}- `importsIndexed: false` on Dir: no symbol index read that directory -> run `{{cmd "graph build"}}`, then ask again.{{end}}
 {{if .Full}}- A verdict of `unknown` means some project had no symbol index; the CLI names
@@ -158,6 +187,7 @@ No layers declared -> say so; do not invent from directory names.{{end}}{{if .Fu
 {{if .Full}}- `{{cmd "graph stats"}}` without `--symbols` counts no package imports, so its god
   nodes are not packages. Its orphans are unused spells and isolated nodes, not
   unimported packages.{{else}}Each: correct command in fast path.
+
 - `{{cmd "graph stats"}}` without `--symbols` counts no package imports -> god nodes not packages; orphans: unused spells, isolated nodes, not unimported packages.{{end}}
 {{if .Full}}- `--kind dir` degree counts contained files too, so a directory of many files
   ranks high on `OUT` alone. Read `IN` for fan-in.{{else}}- `--kind dir` degree counts contained files too -> many-file directory ranks high on `OUT` alone. Read `IN` for fan-in.{{end}}
@@ -199,6 +229,7 @@ The shapes worth flagging, most clearly wrong first:{{end}}
 | imported only from inside its own subtree | it is a parent's implementation, not a boundary | every `importedBy` entry of `{{buzz "graph.dir"}}("<path>")` sits under its parent |
 | exactly one importer, and no encapsulation behind it | a file in the wrong place | one `importedBy` entry; `{{cmd "explain"}} <file>` shows what it defines |
 | single file, single exported symbol | the package name is a second name for one function | `files` is 1 on the Dir; `{{cmd "explain"}} <file>` |{{else}}Suspect shapes, clearest first (shape: why; shown by):
+
 - imported only from inside own subtree: parent's implementation, not boundary; every `importedBy` entry of `{{buzz "graph.dir"}}("<path>")` under its parent
 - exactly one importer, no encapsulation behind it: file in wrong place; one `importedBy` entry; `{{cmd "explain"}} <file>` shows definitions
 - single file, single exported symbol: package name just renames one function; `files` is 1 on Dir; `{{cmd "explain"}} <file>`{{end}}
@@ -206,6 +237,7 @@ The shapes worth flagging, most clearly wrong first:{{end}}
 {{if .Full}}Size is NOT a column: small is not needless. Check what a package HIDES before
 proposing a merge:
 {{else}}Size NOT a criterion: small is not needless. Check what package hides before proposing merge:{{end}}
+
 {{if .Full}}- One exported function over four unexported helpers is real encapsulation at any
   line count.{{else}}- One exported function over four unexported helpers: real encapsulation at any line count.{{end}}
 {{if .Full}}- Two importers in different trees means a merge makes one depend on the other.
@@ -220,6 +252,7 @@ Merge only when importers all live inside own parent and nothing exported needs 
 {{if .Full}}Before proposing new code, a new package, or a new abstraction, show that nothing
 already does the job:
 {{else}}Before proposing new code, package, abstraction: show nothing does job already:{{end}}
+
 {{if .Full}}1. `{{cmd "query"}} "kind=symbol <name>"` for each name the new code would need. Try
    synonyms; a second implementation under another name is the common case.{{else}}1. `{{cmd "query"}} "kind=symbol <name>"` for each name new code would need. Try synonyms: duplicates under other names common.{{end}}
 {{if .Full}}2. Read `{{buzz "graph.duplication"}}()`: functions that call the same
@@ -234,12 +267,13 @@ command that shows it.{{end}}
 
 ## Placing or renaming a package
 
-1. {{if .Full}}Say what the package does in one sentence, from its code, not its name. If the sentence needs "and", it may be two packages. The name can mislead; the code cannot.{{else}}Say in one sentence what the package does, from its code, not its name. Sentence needs "and" -> may be two packages.{{end}}
+1. {{if .Full}}Say what the package does in one sentence, from its code, not its name. If the sentence needs "and", the package holds more than one concept: list each concept and the files that carry it. The name can mislead; the code cannot.{{else}}Say in one sentence what package does, from its code, not its name. Sentence needs "and" -> more than one concept: list each, with files carrying it.{{end}}
 2. {{if .Full}}Count its users with `{{cmd "explain"}} dir:<path>` and read the `imported by` edges. Never guess the count. Every importer must reach across the boundary, so the count prices it.{{else}}Count users: `{{cmd "explain"}} dir:<path>`, `imported by` edges. Never guess.{{end}}
 3. {{if .Full}}One consumer: fold the package into that consumer, and stop. Unless the workspace is trying to shrink that consumer, or folding would create an import cycle, go to step 4. Check each import of the package with `{{cmd "buzz"}} cycles.buzz <consumer> <import>`; `true` means a cycle.{{else}}One consumer: fold into it, then stop. Unless workspace is shrinking that consumer or fold closes a cycle: go to step 4. Per import: `{{cmd "buzz"}} cycles.buzz <consumer> <import>`; `true` -> cycle.{{end}}
-4. {{if .Full}}Otherwise give it a home under a parent that already carries its meaning. Prefer an existing parent, so the path reads as a phrase.{{else}}Else: home under existing parent that already carries its meaning. Path reads as a phrase.{{end}}
-5. {{if .Full}}Name it for what it builds or does. Reject a name that joins two words, a name that already means something else in the repository, and a category such as `utils`, `common` or `core`. Check existing names with `{{cmd "query"}} "kind=dir <word>"`.{{else}}Name for what it builds or does. Reject: name joining two words; name already meaning something else (check `{{cmd "query"}} "kind=dir <word>"`); category (`utils`, `common`, `core`).{{end}}
-6. {{if .Full}}Bring candidates, not a decision. For each, give its call site, one line for it and one line against it. Name each option ruled out and why. The person picks, because placement changes the import graph and the public API.{{else}}Bring candidates, not decision. Each: call site, one line for, one against. Name each option ruled out, and why. Person picks.{{end}}
+4. {{if .Full}}Place each concept, not the package. When only part of a package belongs where it is going, split or regroup it so each part lands where its concept lives. A package holding a run-outcome store, a shard planner and change tags only partly belongs with change history: the tags go there, and the store and the planner go where their own concepts live. Check every proposed split for cycles, once per new edge.{{else}}Place each concept, not whole package. Only part fits destination -> split or regroup so each part lands where its concept lives. Check every proposed split for cycles, once per new edge.{{end}}
+5. {{if .Full}}Question the parent too, not only where the new piece goes. Give each part a home under a parent that already carries its meaning, so the path reads as a phrase. A parent that mixes concepts is the same problem one level up. Nest more than one level where the concepts nest.{{else}}Question parent too, not only where new piece goes. Home: parent already carrying its meaning; path reads as phrase. Parent mixing concepts: same problem, one level up. Nest more than one level where concepts nest.{{end}}
+6. {{if .Full}}Take the name from the workspace's own words: its glossary (`{{cmd "query"}} "kind=docsection id=~glossary <word>"`) and the names it already uses. Name it for what it builds or does. Before using a word, check that it does not already mean something else, with `{{cmd "query"}} "kind=dir <word>"` and the glossary. Reject a name that joins two words, and a category such as `utils`, `common` or `core`.{{else}}Name from workspace's own words: glossary (`{{cmd "query"}} "kind=docsection id=~glossary <word>"`), existing names. Name for what it builds or does. Before using word, check it does not already mean something else: `{{cmd "query"}} "kind=dir <word>"`, glossary. Reject: name joining two words; category (`utils`, `common`, `core`).{{end}}
+7. {{if .Full}}Bring picks, never a single answer. For each option, give its call site, one line for it and one line against it. Name each option ruled out and why. The person picks, because placement changes the import graph and the public API.{{else}}Bring picks, never single answer. Each: call site, one line for, one against. Name each option ruled out, and why. Person picks.{{end}}
 
 {{if .Full}}## Audit the domain model itself{{else}}## Audit domain model{{end}}
 
@@ -254,6 +288,7 @@ magus explain "<node>"             # compare a kind's edges against a neighbor's
 ```
 
 Then ask of each finding:
+
 {{if .Full}}
 - A SINGLETON kind (one member) is often over-modeled. Does it earn a distinct
   kind, or fold into an attr on an existing one?{{else}}- Singleton kind (one member): often over-modeled. Distinct kind earned, or fold into attr on existing one?{{end}}

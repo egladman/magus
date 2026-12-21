@@ -34,6 +34,9 @@ telling me about.
 
 ## Build and test
 
+[ADR 0083](https://github.com/egladman/magus/blob/main/docs/decisions/0083-test-the-behavior-at-its-own-boundary.md) explains
+where to test a change and when to extend an existing case.
+
 ```sh
 git clone https://github.com/egladman/magus
 cd magus
@@ -90,6 +93,10 @@ separately from missing repository files.
 magus promises that a magusfile which works today keeps working, and there is no
 plan for a 2.0. [docs/concepts/compatibility.md](https://github.com/egladman/magus/blob/main/docs/concepts/compatibility.md)
 is the promise itself; this is how to work inside it.
+
+Before adding a field, try the example in
+[Designing a public spec](https://github.com/egladman/magus/blob/main/docs/design/principles/clear-is-better-than-clever.md#designing-a-public-spec).
+Could someone new to magus tell where the field belongs and who writes it?
 
 ### MCP is an adapter, not another magus API
 

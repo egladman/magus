@@ -284,6 +284,10 @@ type internals struct{ *Magus }
 
 func (m *Magus) internals() internals { return internals{m} }
 
+// BuzzFFI reports whether magus.yaml declares buzz_ffi; the interpreter asks it
+// before a magusfile session gets zdef.
+func (w internals) BuzzFFI() bool { return w.cfg.BuzzFFI }
+
 // Context returns a copy of parent carrying m as the workspace the std doors read
 // (std.MagusQuery, std.MagusRefs, std.MagusExplain and the rest), the same view Run hands
 // a target. Put m there with types.WithWorkspace instead and the graph doors fail as
@@ -534,7 +538,7 @@ func refuseNeedsApprovalInGate(projects []*types.Project, lookup func(path strin
 // any magusfile could select a secret provider, so the reference resolves through the
 // built-in environment provider.
 func (m *Magus) spellRegistryClient(ctx context.Context, host string) (*oci.Client, error) {
-	c := &oci.Client{HTTP: &http.Client{Timeout: spellPullTimeout}}
+	c := &oci.Client{CheckRequest: config.CheckRegistryRequest, HTTP: &http.Client{Timeout: spellPullTimeout}}
 	entry, ok := m.cfg.Spells.Registry(host)
 	if !ok {
 		return c, nil

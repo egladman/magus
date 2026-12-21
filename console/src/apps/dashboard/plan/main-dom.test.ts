@@ -721,7 +721,7 @@ test("a filed result shows its changed paths, unresolved risks and descendants",
       sessionJob("root", {
         result: {
           changedPaths: ["console/src/console/plan/main.ts"],
-          unresolvedRisks: ["the card was never load-tested at deep nesting"],
+          unresolved: { risks: ["the card was never load-tested at deep nesting"] },
           descendants: ["child-a", "child-b"],
         },
       }),

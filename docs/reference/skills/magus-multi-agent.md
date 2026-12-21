@@ -3,21 +3,17 @@ title: magus-multi-agent
 generated_from: internal/agent/skills/magus-multi-agent/SKILL.md
 description: "Load BEFORE your first subagent spawn in a magus workspace: an Agent or Task tool call, a background worker, parallel workers, fanning out, or delegating part of a task."
 tags: [agents, skills, magus-multi-agent]
-skill_full_bytes: 28402
-skill_short_bytes: 22022
 ---
 
 # magus-multi-agent
 
 Load BEFORE your first subagent spawn in a magus workspace: an Agent or Task tool call, a background worker, parallel workers, fanning out, or delegating part of a task. Covers forking the job row each worker is bound to (magus job fork with FILE or glob write paths, a check, criteria and a model), the spawn description <parent>/<role> <job>, partitioning by WRITE SET from graph evidence (magus refs --occurrences, explain, affected --plan --stdin), proving the jobs cannot collide, and matching each job's model to its work. Do NOT fan out one coherent edit just because it invalidates many projects: a shard plan partitions VALIDATION, not editing.
 
-Install it, rather than copying from this page:
+Install the catalog with its provenance stamps so `magus doctor` can check for changes.
 
 ```sh
-magus agent install .claude/skills   # writes both forms below
+magus agent install .claude/skills
 ```
-
-An installed copy carries a provenance stamp, so `magus doctor` can tell you when a magus upgrade has made it stale. Text copied from this page carries none.
 
 ## What an installed copy carries
 
@@ -30,24 +26,12 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `601bf9b33112` |
-| `skill-variant` | `full` |
+| `skill-content` | `e089d69db616` |
+| `skill-variant` | `short` |
 
-The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
+The `skill-content` digest covers the source of this skill and its reference.
 
-## The two forms
-
-Both are hand-authored from one source body. The short form is the always-loaded primary - the enumeration dropped, the judgment kept, for the most capable readers rather than the least. The full form is its `<name>-full` twin, loaded by name when a reader wants the rationale. The bar above shows how much shorter the primary is; switch between them here to see exactly what it gave up. See [Skills](../../guides/integrations/agents/skills.md) for how to choose.
-
-<article class="landing-tabs">
-<header>
-<input type="radio" name="magus-multi-agent-variant" id="magus-multi-agent-tab-short" checked>
-<label for="magus-multi-agent-tab-short">Short form</label>
-<input type="radio" name="magus-multi-agent-variant" id="magus-multi-agent-tab-full">
-<label for="magus-multi-agent-tab-full">Full form</label>
-</header>
-
-<section class="landing-tabpanel">
+## SKILL.md
 
 ```sh
 magus agent install --tar | tar -xO -f - magus-multi-agent/SKILL.md
@@ -75,8 +59,9 @@ magus explain <node>                        # one node's edges and blast radius
 magus affected ci --plan --stdin            # plan PROPOSED paths, before editing
 ```
 
-You do not need to be asked to split work: several disjoint write sets
-you can name are reason enough.
+Respect the host's delegation permissions and the person's instructions and budget.
+If the host requires an explicit request, check for one before spawning.
+Keep the work local when permission is missing or the person asks you to work alone.
 
 Say what a round
 costs when the user is deciding, and prefer the smallest fan-out that covers the work.
@@ -93,6 +78,8 @@ While a row it handed out is live, the root does no groundwork: no reading, sear
 of source, no runs of its own. It plans from the graph and moves jobs; a scout and integration are jobs.
 The guard enforces this by role, and the role is the live lease: the root may take ONE row with
 `magus job exec <row>` until `magus job exit <row>` ([the root's role](reference.md#the-roots-role)).
+
+[Details](reference.md#splitting-work-across-agents)
 
 ## Plan from the interfaces first
 
@@ -122,6 +109,8 @@ Fork the contract chunk first. When it passes, run `magus graph build`, then for
 filler and consumer at once, each naming the contract in `depends_on`. A consumer never
 names a filler: if it must, step 5 failed for that pair and the two run in order.
 
+[Details](reference.md#plan-from-the-interfaces-first)
+
 ## Coalesce what the write sets allow
 
 Disjoint write sets LICENSE parallelism; they do not require it. Every worker carries
@@ -136,17 +125,20 @@ a fixed load before it reads a line of the diff.
   independent unit survives the merge. Fill idle root time from that pool, never by
   splitting finer.
 
+[Details](reference.md#coalesce-what-the-write-sets-allow)
+
 ## Run the graph-engineering loop
 
 Prove it before you plan it. A claim a plan or brief rests on cites the output ref of
 a run that settled it. A guess nobody ran stays out of the plan.
 
-The loop: define, partition, hand out, observe, evaluate, course-correct, integrate.
+Define, partition, delegate, observe, evaluate, correct, integrate.
 
-- Acceptance evidence is an output ref the root reopens (`magus query output <ref>`),
-  never a worker's prose.
-- A worker is not complete until its criteria and assigned check pass.
-- The root agent decides whether the top-level goal is complete.
+- Root reopens evidence (`magus query output <ref>`), never trusts worker prose alone.
+- Completion requires criteria and assigned check to pass.
+- Root decides whether goal is complete.
+
+[Details](reference.md#run-the-graph-engineering-loop)
 
 ## Keep worker records out of the user update
 
@@ -159,6 +151,8 @@ magus job fork --stdin --dry-run -o 'template={{range .problems}}{{.code}} {{.me
 
 Tell person: what changed, passed, remains unverified, decisions needed. Routine claim, handled denial, recorded deviation: not an update; collapse repeats into current blocker + next action.
 Waiver skipping validation or accepting material risk: one plain sentence + evidence link, never pasted waiver objects, claim lists, guard transcripts.
+
+[Details](reference.md#keep-worker-records-out-of-the-user-update)
 
 ## Make the names gradeable before any job forks
 
@@ -191,15 +185,18 @@ Check each declared name with `magus refs` before forking.
 This applies with zero workers. A solo change across several call sites is a one-job
 tree. Skipping the declaration because nothing is forked is the same failure.
 
+[Details](reference.md#make-the-names-gradeable-before-any-job-forks)
+
 ## Set one topology boundary
 
 Before spawning, state the topology: the model per job, and whether isolated worktrees are available.
 
 - No cap on fan-out or depth unless magus.yaml `jobs` sets one (`magus config view`, `config`): `max_depth`, `max_live` refuse past them; `default_timeout` bounds a fork with no `--timeout`. User-stated cap: same.
-- Editing costs nothing; VALIDATION contends for machine build budget. A run kept out waits in its own call up to `budget_wait` (default 30m; a worker's check passes `--budget-wait 0`, so it is refused at once); spawn or `magus job fork` into full budget says how full.
+- Only validation uses build budget. Wait up to `budget_wait` (default 30m). Worker checks use `--budget-wait 0` for immediate refusal. Spawn or `magus job fork` reports full budget.
 - Serialize validations sharing a worktree, even with disjoint write sets.
 
 Assign check from composed pipeline, never convention: `magus describe target ci <project>` names what `ci` chains, in order.
+
 - Job: narrowest target covering its edits, scoped with runner filter after `--` (`go::go-test . -- ./pkg/... -run 'Store'`). Never full suite.
 - Integration job: full `go-test`, `lint`, every check a merged worker filed owed; re-runs described order; `magus affected ci` re-proves composition.
 
@@ -279,6 +276,8 @@ Keep one integration owner per landing checkout, the integrator, never the root.
 child coordinates its descendants but may not accept changes outside its own job or
 relax the root's criteria.
 
+[Details](reference.md#set-one-topology-boundary)
+
 ## Seed the partition with magus
 
 Choose the target that will validate the work. `ci` is the release gate, but any
@@ -290,6 +289,8 @@ magus affected <target> --plan
 
 For a proposed change whose paths are known but not yet edited, plan those paths
 instead of the current diff (`--stdin --plan`, one repo-relative path per line). Use a shard only as the first partition.
+
+[Details](reference.md#seed-the-partition-with-magus)
 
 ## Prove that jobs do not collide
 
@@ -395,7 +396,7 @@ one, and a prompt that leaves it out gets a prose report and a row that never
 moves. The step: `magus job exit <job> --stdin`, filing the shape `magus job exec <row>` printed.
 Never inline the result fields in a prompt; the row prints them filled in.
 Keep unresolved risks mandatory.
-`unresolved_risks` are caveats on the work; `follow_ups` are work someone must still do.
+`unresolved.risks` are caveats on the work; `follow_ups` are work someone must still do.
 
 A worker writes only its own row and the children it forks. Every other store write
 is the orchestrator's; a refused worker reports it as an unresolved risk and stops.
@@ -405,12 +406,14 @@ After the spawn, the row carries the job:
 - A denied worker coordinates and never works around.
 - Every row ends in pass, fail, or NO-RETURN, and the root writes which: silence is
   not a pass.
-- Only a row with a check or postcondition can pass. Fork a scout `--read-only`; it passes only
-  through a script check (reference.md) or by filing a result: a read-only row whose holder files a result is
-  recorded pass, and only a row with nothing filed ends no_return.
+- Fork a scout `--read-only`. A leased scout files its result with `magus job exit`.
+  The orchestrator verifies it with `magus job reap`, even when the scout has no check.
+  A row ended without a result is recorded no_return.
 
 [reference.md](reference.md) covers bases, read paths, releasing a path, moving a live
 job's boundary, how magus ends abandoned jobs, and what `magus job reap` checks.
+
+[Details](reference.md#fork-the-job-then-spawn-the-worker)
 
 ## Declare the criteria magus can check for you
 
@@ -437,25 +440,485 @@ Its merge (`hack/dev/merge-job-branches.buzz --apply`) then recomposes the landi
 branch's unpushed commits into one per merged job, each output beside its source, with no
 merge commit left and the merged tree byte-identical. A commit a remote ref already holds stays.
 
-As jobs finish: compare the store to the ACTUAL diff since each checkpoint and run
-`magus job reap <job>` before reading a result. On rejection, give the same job and its
-`magus describe job <job>` feedback to the worker handling the correction. Resolve shared
-seams and regenerate declared outputs once; re-plan with `magus affected <target> --plan` if the
-partition broke; validate once per wave; finish with `magus affected ci`.
+Compare store with diff since each checkpoint.
+Run `magus job reap <job>` before reading result.
+On rejection, return same job and `magus describe job <job>` feedback to worker.
+Resolve shared seams and regenerate declared outputs once.
+If partition broke, re-plan with `magus affected <target> --plan`.
+Validate once per wave. Finish with `magus affected ci`.
 [reference.md](reference.md#integrate-and-verify) has the mechanical wait checks and the wave loop.
+
+[Details](reference.md#details-on-integrate-and-verify)
 ````
 
-
-</section>
-
-<section class="landing-tabpanel">
+## reference.md
 
 ```sh
-magus agent install --tar | tar -xO -f - magus-multi-agent-full/SKILL.md
+magus agent install --tar | tar -xO -f - magus-multi-agent/reference.md
 ```
 
 ````markdown
-# Splitting work across agents
+# magus-multi-agent reference
+
+The detail behind the magus-multi-agent skill: what a job record may claim, what happens to a job after its spawn, the postconditions magus grades, and how to watch the fleet without interrupting it.
+
+## Contents
+
+- Write paths, claims and checks
+- Check the record before the fork
+- The exit record
+- The root's role
+- Resume the warm worker
+- After the spawn
+- Declare the criteria magus can check for you
+- Observe a running job
+- Integrate and verify
+- Splitting work across agents
+- Plan from the interfaces first
+- Coalesce what the write sets allow
+- Run the graph-engineering loop
+- Keep worker records out of the user update
+- Make the names gradeable before any job forks
+- Set one topology boundary
+- Seed the partition with magus
+- Fork the job, then spawn the worker
+- Details on Integrate and verify
+
+## Write paths, claims and checks
+
+Write paths name FILES: a file, a file the job creates, or a file glob
+(`internal/queue/*.go`, `docs/**/*.md`). A directory, a project root, or a glob that
+matches one (`api`, `internal/**`) is refused with [MGS3018](https://eli.gladman.cc/magus/reference/codes/sandbox/MGS3018/), because it
+claims every file under it and so overlaps every job editing anything there.
+
+Two jobs share one file by claiming declarations in it: `<file>#<declaration>`, such
+as `internal/agent/catalog.go#SkillVersion`. This is the default whenever two jobs touch
+different declarations of a file; `--depends-on` is for two jobs on the SAME one.
+
+- A claim names one file, never a glob.
+- The file needs a diff driver (`magus doctor` lists the managed ones); otherwise
+  fork refuses with [MGS3031](https://eli.gladman.cc/magus/reference/codes/sandbox/MGS3031/).
+- The word must name exactly one declaration of the file. `ctx` or `String` names every
+  line that holds it, so fork refuses it with [MGS3031](https://eli.gladman.cc/magus/reference/codes/sandbox/MGS3031/) and prints words that
+  name one each. A word that names none is accepted, because the declaration may not be
+  written yet; check its spelling.
+- A fork refused with [MGS3032](https://eli.gladman.cc/magus/reference/codes/sandbox/MGS3032/) (another checkout holds the file) prints the
+  claim pair it computed: the declarations the holder has touched so far, and the symbols
+  the new job's postconditions name, with whether the two are disjoint. Re-fork both rows with the
+  pair, or follow the other advice it prints. Neither row is written for you.
+- A project's magusfile or magus.yaml is never held whole: fork refuses it with
+  [MGS3036](https://eli.gladman.cc/magus/reference/codes/sandbox/MGS3036/) and lists its claims. Inside the `magus\project({...})` call, and
+  in magus.yaml, a claim is a key path: `magusfile.buzz#project.targets.test` holds only
+  the `test` entry of `targets`, `magus.yaml#jobs.stale_after` one job setting.
+  A job holding the file through a glob (`**/*.buzz`) narrows to the keys and declarations
+  its first write changes and releases the rest. A fork refused over a held one opens one
+  release request for the holder (`magus session attention`).
+- Two jobs that must edit the SAME declaration still have one owner. Give it to one
+  job, or order them with `--depends-on`. Claiming the whole file, or a glob over its directory, is
+  what serializes every other job that needed one function in it.
+- Deleting is a valid route. When removing a code path, flag, fallback or test reaches
+  the goal, the job that owns that declaration deletes it and declares `absent`
+  beside it; no job adds a parallel path beside one it replaces.
+
+The check is `<target> <project> [-- args]` with the `magus run` implied (`"test ."`,
+`"go-test api -- -run TestStore"`), never the gate or a target that chains to it.
+A record's check may name a Buzz script instead, `{"script": "<probe>.buzz"}`, which a
+run of `magus buzz --record <probe>.buzz` satisfies.
+
+Fork with `client` (`magus\workspace().putJob`) from an agent, or `magus job fork` from a
+terminal: the same store and the same authorization either way, so a
+job forked by hand and one an agent forked are indistinguishable to everything that
+reads them. A worker holding a lease forks its own units the same way, naming its
+job with `--parent` and paths inside its own.
+
+The same checkpoint is what a later incremental re-review diffs from (see the
+magus-change-summary skill); review time and pickup time read the same object.
+
+## Check the record before the fork
+
+`magus job fork --stdin --dry-run` runs the fork's validation and writes nothing. It lists
+every problem at once, each with its code and the edit that clears it, and exits 1 while any
+remains. Fix every listed problem, then fork the same record.
+
+A problem whose edit is one postcondition or deviation also carries it as `problems[].postcondition` or
+`problems[].deviation` in `-o json`; magus never applies them. Under `ci.remote_gate`, one glob
+deviation per target (`test *`) settles it; a postcondition the guard denies ([MGS3040](https://eli.gladman.cc/magus/reference/codes/sandbox/MGS3040/)) takes it too.
+
+A glob write path past `jobs.max_claim_files` (default 50 files) or `jobs.max_claim_projects`
+(default 1 project) is refused as [MGS3043](https://eli.gladman.cc/magus/reference/codes/sandbox/MGS3043/). Name the files the job edits. A sweep
+that really needs the whole glob permits it in the record:
+
+```json
+"deviations": [{"code": "MGS3043", "subject": "**/*.go", "reason": "renames the type everywhere"}]
+```
+
+Only [MGS3043](https://eli.gladman.cc/magus/reference/codes/sandbox/MGS3043/), [MGS3044](https://eli.gladman.cc/magus/reference/codes/sandbox/MGS3044/) and [MGS3045](https://eli.gladman.cc/magus/reference/codes/sandbox/MGS3045/) can be permitted. The
+subject is the write path, the output path, or `target project` for MGS3045. A deviation on any other
+code is refused. Magus checks that the reason is not blank; a reviewer reads it.
+
+## The exit record
+
+A worker files its result as its last act:
+
+```sh
+magus job exit <job> --stdin <<'EOF'
+{"api_version": "safetyscissors.job-result/v1alpha2", "job": "<job>",
+ "changed_paths": ["api/store.go", "api/store_test.go"],
+ "validation": {"command": "magus run go-test api -- -run TestStore", "output_ref": "<ref>"},
+ "verification_evidence": [{"gate_id": "go-test", "output_ref": "<ref>"}, {"gate_id": "lint", "output_ref": "<ref>"}],
+ "descendants": [],
+ "unresolved": {"risks": ["what is left, or what the worker could not verify"]}}
+EOF
+```
+
+`validation` carries one command. `verification_evidence` carries one `{gate_id, output_ref}` per gate
+the brief names, so each gate keeps its own ref.
+
+A check its worker found no seat for is owed, not run: `"validation": {"command":
+"<the check>", "output_ref": "", "owed": "no seat"}`, or the same `owed` on a postcondition's
+`verification_evidence` entry. `magus job reap` passes the result with the postcondition marked
+`[owed]`, and the integration that merges the branch runs it. "no seat" is the only
+reason, and an integration may not owe its own checks.
+
+## The root's role
+
+The guard judges the root by the live lease, never by the session's history. The root
+orchestrates while a row it handed out (a fork the job store showed, or a row a titled
+spawn bound) is declared, running or exited; once every one has passed or failed, it is
+judged as any session is.
+
+- Integration is one class: merge, rebase, pull, am, reset, stash, restore, checkout,
+  `switch -c`, cherry-pick, add and commit. A plain switch, a branch, `worktree add`,
+  a push and the job verbs are orchestration.
+- The root may take ONE row: `magus job exec <row>` makes it that row's holder,
+  under the row's write paths and check. It spawns nothing while it holds the row, and
+  `magus job exit <row>` returns it to orchestrating whatever other rows still hold.
+- A root holding a parentless row may still run the gate.
+- When no spawn can pass, such as a harness the model-tier declaration maps no model
+  for, the groundwork refusal names `magus job exec <row>` instead of a spawn.
+- While ./magus is older than its sources or absent, the root rebuilds it itself:
+  `./magus run go-build .` or the bootstrap, alone on its line.
+- A refusal repeated after a role change or a rebuild prints its new remedy in full.
+
+## Resume the warm worker
+
+Follow-up work on code a worker just wrote, a regression fix or a review round, goes back
+to that worker as a message while its prompt cache is warm. Context size is not cost: a
+resumed worker reads its context at the cache-read price and has already oriented, while a
+fresh agent pays the prefix and the orientation again.
+
+- Name the link: `follows: <job>` in the new job's record. A job sharing a write path with
+  an ended job is linked without it.
+- The guard refuses a fresh spawn for a linked job while the ended job's worker is inside
+  the prompt-cache TTL (`spawn-warm-worker`). The refusal names the agent to message and the
+  TTL left, and says where the TTL came from: the provider's 5-minute default, or
+  `agents.prompt_cache_ttl` in magus.yaml for a host on the one-hour cache.
+- A fresh spawn passes once the TTL has passed, or when the warm worker's context is within
+  10% of its model's long-context price step.
+- When the old context is wrong for the job (it read code the job replaces, or it is
+  stuck), fork with `--new-worker <reason>`, or set `agent.worker` to `{"type": "new", "reason": ...}` on the record. A context that is only large is
+  not a reason: at 300k tokens read from cache a resumed worker still costs less
+  than a fresh one at 70k written.
+
+## After the spawn
+
+The checkpoint you recorded is what you HANDED the job; the base it LANDED ON is a
+separate fact. Hosts that isolate workers in per-worker trees routinely branch them
+from an older revision than the tree you partitioned, and every diff-since-checkpoint in Integrate and verify
+silently lies when the recorded base is not the real one.
+
+- A worker whose spawn title names its job (`<parent>/<role> <job>`) is bound and
+  records its base on its first call. Any other worker runs `magus job exec <its id>`
+  once to record it.
+- The guard binds the caller that ran it, keyed on the host's session and subagent
+  ids. Workers sharing a tree each hold their own lease, and none binds you. Nothing to pass: the
+  CLI cannot tell a subagent from its parent, which is why the binding is the
+  guard's, and a host that names neither id binds the checkout for every caller like
+  it.
+- The answer is a status on the row: match, revision-match (same revision, different
+  uncommitted patch), diverged, or unknown. A reading names both tokens and the next
+  step.
+- It is a FACT, not a gate: every status records, diverged included, because refusing would leave the orchestrator
+  with no record that a worker went to the wrong base, which is the one case the
+  record exists for.
+- Acting on it is yours. Respawn from the right revision. Or have the worker
+  materialize the files it builds on from the intended one, and re-fork the job
+  with the right checkpoint. Materialize with `git show <rev>:<path> > <path>`, verifying
+  each blob against `git rev-parse <rev>:<path>`. A worker
+  that edits stale content without noticing reports clean validation against a tree
+  nobody ever merges.
+
+Name any fact that will READ as drift to the worker's snapshot (a project deleted
+this session, a rename, an index regenerated underneath it). Never write a generic
+"expect drift" line, which only primes the worker to dismiss real
+anomalies: the specific fact is what keeps unexplained tree state from costing
+an investigation or a helpful revert of something correct.
+
+Write paths bound READS too: a worker may read its projects and what they declare
+`depends_on`. When a worker must READ something it must not WRITE, put that path in the
+row's `paths.read` instead of widening `paths.write`: one list cannot say
+both, and widening the write paths to open a read is how two workers end up owning
+one file.
+
+Ownership ends when EDITING ends, not when the worker exits. A worker done writing a
+contested path announces the release at once, then carries on validating. It shrinks
+the job's `paths.write` with another `client` (`magus\workspace().putJob`) write, or messages
+the orchestrator if the host supports it. A waiting job
+starts against the released file while the first is still running tests, which
+is most of a worker's lifetime; holding every path to exit serializes agents on
+time they spend not editing.
+
+That write records each dropped path with its digest at that moment. Hand the digest
+to the job taking the path over. One that no longer matches at verification means the
+waiter built on a tree the releaser never saw.
+
+Moving a live job's boundary is yours. Change its record and run `magus job apply -f
+<file>` (`-f -` reads stdin).
+
+- The record is the whole spec: one write widens or revokes write paths and adds
+  postconditions, and the job keeps its state. A re-fork would hand a taken job out again as
+  declared.
+- `--dry-run` prints the spec diff and writes nothing.
+- A check you find the job owes, mid-flight or after its exit, is a postcondition you add this way.
+  The write bumps the job's `generation`, so its check must run again before
+  `magus job reap` passes: the wait refuses evidence filed earlier and prints the check to
+  rerun.
+- A revoked path is recorded as a release with its digest. The worker's next write
+  there is refused, naming the revocation.
+- Ending a whole job stays `magus job exit <job>`. A worker never widens: its refusal
+  names `magus describe job` and tells it to ask you.
+
+A job that ended is retried by forking its id again, `magus job fork <id>`. That starts
+its next attempt and folds the one that ended into the row's `prior`: its unmet postconditions,
+violations, the guard's denials, unresolved risks and failing run refs, which
+`magus describe job` prints for the next holder. A new id loses that history. magus never
+retries on its own; it marks an attempt not retryable when repeating it unchanged cannot
+help, and names what changes first: widen with `magus job apply`, edit the config, or
+decide it yourself. Then fork it, or do the job locally. A spec change bumps the row's
+`generation`, and `magus job reap` never passes evidence filed at an earlier one: rerun the
+check it names. `max_attempts` on the record caps the forks; past it a fork is refused
+until its record raises the cap.
+
+Advance the row on every state change. `magus ls jobs` then shows which live jobs
+claim intersecting `paths.write` and how long since each row was touched. A reported
+overlap is a pair you either intended or must repartition.
+
+magus ENDS a live job itself, as `no_return` with an `end_reason`, on every read of the
+store when it can prove nobody holds it:
+
+- an ancestor ended;
+- the checkout `magus job exec` took it in no longer exists;
+- it is still `declared`, nobody ever took it, and it was not updated within
+  `jobs.stale_after` (default 2h, `0` for never). A root outlives children still working under it;
+  the guard noting somebody else's write in a job's paths does not count as an
+  update.
+
+Each ended job prints `ended <id>: <reason>` on stderr. So remove a worker's worktree
+only once its job is done, and advance a root you are still using. What magus cannot
+prove it leaves live, and ending those stays yours. A taken job that went quiet reads
+`stale`, one past its timeout `overdue`, each with `magus job exit <id>`.
+
+`--timeout <duration>` on fork is OPTIONAL and unset by default. Past it the guard
+denies every write graded under that lease, and its paths stop blocking other jobs.
+The row stays live until you end it. A job with acceptance criteria needs no bound: the postconditions end it, and a timeout only helps where a stuck worker
+would otherwise hold paths nobody else can write.
+
+`magus job reap` holds a writing job's `changed_paths` to the diff magus observes since
+its checkpoint:
+
+- Every claimed path must be in that diff, and something in it must be inside the
+  write paths.
+- A diff it cannot read FAILS, so fork writing jobs with a checkpoint.
+- It refuses pass while any descendant is still live.
+- It grades a child against its own symbol postconditions and its ancestors'.
+
+The guard grades each write of a worker that exported `magus.lease` against these rows
+and denies one outside them, naming the owner. A writer magus cannot attribute is only
+ADVISED, and every uncertainty fails open: a seatbelt, not a sandbox.
+
+So a denied worker COORDINATES and never works around. A worker refused a build, a
+regeneration or a target outside its check names it in its result: the checkout's
+integrator, the subagent spawned `<parent>/integrate <job>` in that checkout, runs those, never
+the worker and never the root. Ask the orchestrator to
+re-partition, or have the owning job release the path, then retry. Editing
+anyway from an un-enrolled shell, or dropping the lease id to buy advisory
+treatment, turns a denial you could have acted on into a collision nobody sees
+until integration. Step 1 of Integrate and verify checks the same boundary against
+the checkpoint: the half that does not depend on a worker cooperating.
+
+A read-only job carries an abbreviated row: no write paths, no deny paths. Fork it
+`--read-only`: `magus job fork` refuses a row naming no write paths otherwise. An
+empty write set bounds nothing, and a writing row that changed nothing never passes.
+
+To verify a read-only scout with a script, fork it with
+`--stdin`, run the probe with `magus buzz --record` after the fork, and cite its
+printed ref as the result's `output_ref`:
+
+```sh
+magus job fork --stdin <<'EOF'
+{"api_version": "safetyscissors.job/v1alpha1", "id": "api-store/callers", "parent": "api-store", "read_only": true,
+ "criteria": "no caller outside api names AccountStore",
+ "check": {"script": "probes/callers.buzz"}}
+EOF
+```
+
+A scout returning findings can file them without a check. A leased scout uses
+`magus job exit <job> --stdin` to submit the result. Its orchestrator reads it
+with `magus job reap <job>` and judges the findings. An unbound caller can
+finish a read-only job on submission when it has no check, postcondition or
+unresolved risk. Ending it without a result records no_return.
+
+Every row ends in pass, fail, or NO-RETURN, and the root writes which: silence
+is not a pass, and a worker that dies, stalls, or is killed is a different state
+from one that failed its criteria.
+
+Acceptance criteria must be observable. Prefer named tests, generated
+artifacts, diagnostics, API behavior, or specific review checks over phrases such
+as "works correctly." A child that hands work on remains responsible for evaluating
+its descendants before reporting upward. The root still verifies the combined
+result independently.
+
+## Declare the criteria magus can check for you
+
+A job's acceptance criteria are prose a reader grades. A POSTCONDITION is the part magus grades
+itself, from evidence the worker cannot author. `magus job reap` refuses to record pass
+until every one verifies.
+
+- Postconditions are data: write them in the job record's `postconditions`, never as flags.
+- `magus job fork` refuses a job that writes and declares neither a check nor a postcondition.
+- `client` (`magus\workspace().putJob`) takes the same `postconditions` array.
+
+A record on stdin declares a `paths` postcondition and two `symbol` postconditions:
+
+```sh
+magus job fork --stdin <<'EOF'
+{"api_version": "safetyscissors.job/v1alpha1", "id": "api-store/migrate", "parent": "api-store", "model": "<model>",
+ "criteria": "accounts move to the new store; nothing names the old one",
+ "paths": {"write": ["db/migrations/*.sql", "api/migrate.go"]},
+ "check": {"target": "go-test", "project": "api", "args": ["-run", "TestMigrate"]},
+ "postconditions": [
+   {"id": "migration", "kind": "paths", "expect": "changed", "paths": ["db/migrations/*.sql"]},
+   {"id": "store", "kind": "symbol", "expect": "present", "symbols": ["AccountStore"]},
+   {"id": "gone", "kind": "symbol", "expect": "absent", "symbols": ["LegacyAccountStore"]}
+ ]}
+EOF
+```
+
+A postcondition names WHAT it examines and what must be true of it:
+
+| kind     | expects                                         | read from                                      |
+| -------- | ----------------------------------------------- | ---------------------------------------------- |
+| `check`  | `passed`                                        | a recorded run, captured after the declaration |
+| `paths`  | `changed`, `present`, `absent`                  | the diff since the checkpoint, or the tree now |
+| `symbol` | `changed`, `present`, `absent`, `unreferenced`, `signature` | the knowledge graph, below file granularity |
+
+One entry reads `{"id": "gone", "kind": "symbol", "expect": "absent", "symbols": ["LegacyAccountStore"]}`.
+Each kind has a default expectation (`passed` for a check, `changed` otherwise), so the
+common postcondition names only its kind and subject.
+
+Reach for `symbol` + `unreferenced` when partitioning a rename: the REMAINDER instruction made
+checkable. Split per project, and the callers in no project belong to no job. Every
+job passes and the rename is unfinished.
+
+- Grade it while the old name is still defined. The graph counts references into a
+  definition; once the definition is gone, `unreferenced` FAILS rather than guess.
+- The job that deletes it declares `absent` beside a check that builds the callers.
+
+Every kind reads what magus already holds, which makes a postcondition a contract, not an
+attestation. There is no postcondition for "this command exited 0", deliberately: magus
+did not record that run and cannot attribute it, so it would be the easiest postcondition to
+satisfy falsely. Declare a target and use `check`.
+
+The worker's own `changed_paths` is its account, never the evidence. The diff and the
+tree are read in the checkout that took the job, so wait from your own tree while the
+worker's still exists. An observation magus could not MAKE fails the postcondition: otherwise the cheapest way past
+a postcondition would be to break the observation.
+
+Ask where a job stands without advancing it:
+
+```sh
+magus describe job <job>
+```
+
+It prints where each postcondition stands beside the terms: the same grading `magus job reap`
+does, recording nothing. Use it instead of asking a worker how it is going.
+
+SEQUENCE postconditions with `depends_on` between them; a failed prerequisite propagates. Do
+NOT nest them: a postcondition that wants children is a JOB that wants splitting, which the instructions above cover. Flat postconditions keep
+the job tree the only hierarchy with an owner.
+
+Run workers non-blocking by default. Block on one only when your next action needs its
+result. An agent spawned only to wait, poll, or repeat the root's discovery is not an
+edit job and spends budget for nothing.
+
+## Observe a running job
+
+Use the provider's task view for agent state and completion. For job progress,
+read the events in `magus job watch <job>`. It combines recorded calls,
+runs and changes under the write paths. A contested path credits neither holder.
+Use `magus describe job <job>` for completion and the console link for a
+person following the job. Message a worker to change its assignment.
+
+A worker blocked on input or approval pipes the request to
+`magus session notify --outcome waiting` or `--outcome permission`,
+respectively, and keeps its row open. Across worktrees,
+`magus session attention` lists the repository's requests. Its `-q` form
+exits 1 when empty. The worker waits for the orchestrator or a person to run
+`magus session dispose <id> --reason "<why>"`.
+
+Audit runs across worktrees with `magus session --since 2h -o json`.
+Each invocation records target outcomes and the caller's claimed lease,
+spawner and parent span. An empty lease leaves the run unattributed.
+
+Revisit ownership and ordering when a new dependency, repeated failure or
+resource conflict affects the plan. Pause the affected branch and update its
+jobs. Tightening a running worker's constraints requires cancelling and
+respawning it. Use current status before acting on a process.
+
+## Integrate and verify
+
+`magus job reap <job>` checks what is mechanical before you read a result:
+
+- every changed path inside the declared write paths and outside the denied ones;
+- a change set that is not empty on a row that writes;
+- the descendants the store carries;
+- the output ref, bound to a run of THAT JOB'S OWN CHECK which the store recorded
+  as PASSING. There is no `passed` field on the result: wait reads the
+  ref's own recorded attempt from the output store and derives the outcome from
+  it, never from what the worker claims.
+
+A rejection sends the work back to the same job. Read `magus describe job <id>`
+for its feedback and current write paths. Have the worker correct the result, or
+give a fresh worker that job and its brief. File the corrected result and run
+`magus job reap <id>` again before accepting the work.
+
+A job that verifies is recorded `pass`. A rejection exits 1 naming every violation;
+a result that will not decode exits 2. A holder does not verify its own job, or a
+sibling's. Then reopen the evidence yourself (`magus query output <ref>`).
+Wait proves the ref names a passing run of this job's own check, never that the
+work meets the job's POSTCONDITION. A worker's prose about its criteria is not that evidence.
+
+Also: resolve cross-job API changes centrally; regenerate declared outputs once
+after source converges; re-run `magus affected <target> --plan` over the actual
+diff and stop parallel integration if the partition broke; read
+`magus diff --impact` as context never a verdict (empty section means
+nobody could measure it, not that nothing was found).
+
+The integrator does not hand the reviewer the workers' history. After merging and
+regenerating, `hack/dev/merge-job-branches.buzz --apply` recomposes the commits the
+landing branch made above its base: one commit per merged job branch, in merge order,
+a declared output in the commit of the first job whose source its target reads (per `magus describe file`), and no merge
+commit. Each subject joins that job's heaviest worker clauses with `;`, within 72 characters. A commit a remote
+ref of the branch already holds is never rewritten, and a tree that differs after
+recomposing fails the merge. Per-commit detail is lost on purpose: main
+squashes each PR anyway, and the PR branch is what a reviewer reads.
+
+Validate once per wave, not once per fix: after a failed full run, reopen it and
+rerun only the failing tests (runner filter after `--`) until green, then the full
+suite once; name an outside-reason failure once and do not rerun it; a failing set
+that repeats unchanged stops the wave. Finish with `magus affected ci`.
+
+## Splitting work across agents
 
 Count the WRITE SETS your change needs (the distinct groups of files to edit), not the
 projects it invalidates. Getting this backwards is the standard fan-out failure. A
@@ -477,8 +940,9 @@ magus explain <node>                        # one node's edges and blast radius
 magus affected ci --plan --stdin            # plan PROPOSED paths, before editing
 ```
 
-You do not need to be asked to split work. "Split this across agents" is one way in;
-several disjoint write sets you can name is another.
+Respect the host's delegation permissions and the person's instructions and budget.
+If the host requires an explicit request, check for one before spawning.
+Keep the work local when permission is missing or the person asks you to work alone.
 
 What costs is unbounded fan-out, not fan-out: a hand-on without a shrinking scope,
 a job with no criteria, a design model on mechanical edits. Say what a round
@@ -496,21 +960,6 @@ While a row it handed out is live, the root does no groundwork: no reading, sear
 of source, no runs of its own. It plans from the graph and moves jobs; a scout and integration are jobs.
 The guard enforces this by role, and the role is the live lease: the root may take ONE row with
 `magus job exec <row>` until `magus job exit <row>` ([the root's role](reference.md#the-roots-role)).
-
-## Contents
-
-- Plan from the interfaces first
-- Coalesce what the write sets allow
-- Run the graph-engineering loop
-- Keep worker records out of the user update
-- Make the names gradeable before any job forks
-- Set one topology boundary
-- Seed the partition with magus
-- Prove that jobs do not collide
-- Fork the job, then spawn the worker
-- Declare the criteria magus can check for you
-- Observe through the correct control plane
-- Integrate and verify
 
 ## Plan from the interfaces first
 
@@ -770,52 +1219,6 @@ Read the JSON fields `count`, `max_parallel`, `source`, and `matrix`.
 Use a shard only as the first partition. If paths are unknown, query the task's symbols,
 files, and projects before producing a stdin plan.
 
-## Prove that jobs do not collide
-
-Classify the union of every job's proposed paths in one call:
-
-```sh
-magus describe file <both jobs' paths>... -o json
-```
-
-Read the facts:
-
-- `overlaps` lists each declaration covering more than one proposed path: a shared
-  write set by construction.
-- `claims[].target` names the target that regenerates a path. Generated outputs have
-  one integration owner and are never hand-edited by workers.
-- `depends_on` carries the owner's direct edges.
-- Affinity stays with `client` (`magus\history().affinity`). Without MCP,
-  run `magus buzz -e` printing `magus\history().affinity()`.
-- Use `magus refs <symbol>` when two jobs may touch the same API.
-
-Two jobs may run together only when:
-
-- The combined classification reports no overlaps. Source write sets and declared
-  outputs are disjoint, or share a file by claiming DIFFERENT declarations of it
-  (`<file>#<declaration>`, the default). `--depends-on` is for the SAME one.
-- Neither consumes an API or generated artifact the other changes.
-- Shared manifests, lockfiles, schemas, and agent instructions have one owner. A
-  magusfile or magus.yaml is shared by key claims (`magusfile.buzz#project.targets.test`).
-- Dependency and temporal-affinity evidence does not say they should move together.
-
-ONE WORKTREE PER WORKER wherever a write path touches workspace configuration: any
-project's magusfile, its `magus.yaml`, or a spell source a magusfile imports.
-
-magus READS those files to load the workspace. A half-saved one stops the workspace
-loading for everybody in that checkout.
-When `magus job fork` refuses one, the answer is a separate worktree, not a narrower
-boundary: fork with `--checkout <dir>` outside the workspace, never by hand.
-
-Fork records what it could prove in `write_proof` (`alone`, `disjoint` or
-`overlapping`). An overlap is recorded, not refused: sequencing two jobs onto one path
-is your call. Answer the guard's shared-checkout reminder with a proof or a
-worktree, not a judgment that it looks fine.
-
-Project boundaries alone are insufficient. A declared dependency means group the work
-or serialize producer before consumer. Treat strong hidden affinity as a warning.
-When evidence is incomplete, reduce parallelism.
-
 ## Fork the job, then spawn the worker
 
 The order is fixed: fork the row, spawn the worker with a description naming it, and
@@ -898,7 +1301,7 @@ Never inline the result fields in a prompt; the row prints them filled in, and
 [reference.md](reference.md) shows a record.
 Keep unresolved risks mandatory, so a
 mis-scoped worker can say so instead of widening silently.
-`unresolved_risks` are caveats on the work; `follow_ups` are work someone must still do.
+`unresolved.risks` are caveats on the work; `follow_ups` are work someone must still do.
 
 A worker writes only its own row and the children it forks. Every other store write
 is the orchestrator's; a refused worker reports it as an unresolved risk and stops.
@@ -910,31 +1313,14 @@ After the spawn, the row carries the job:
 - A denied worker coordinates and never works around.
 - Every row ends in pass, fail, or NO-RETURN, and the root writes which: silence is
   not a pass.
-- Only a row with a check or postcondition can pass. Fork a scout `--read-only`; it passes only
-  through a script check (reference.md) or by filing a result: a read-only row whose holder files a result is
-  recorded pass, and only a row with nothing filed ends no_return.
+- Fork a scout `--read-only`. A leased scout files its result with `magus job exit`.
+  The orchestrator verifies it with `magus job reap`, even when the scout has no check.
+  A row ended without a result is recorded no_return.
 
 [reference.md](reference.md) covers bases, read paths, releasing a path, moving a live
 job's boundary, how magus ends abandoned jobs, and what `magus job reap` checks.
 
-## Declare the criteria magus can check for you
-
-A POSTCONDITION is the part of a job's criteria magus grades from evidence the worker
-cannot author. It is a check that passed, or paths or symbols changed, present, absent
-or unreferenced. Write them in the record's `postconditions`. `magus job reap` refuses pass until
-each verifies. [reference.md](reference.md) has the table and the rename pattern.
-
-## Observe through the correct control plane
-
-Run workers non-blocking; block on one only when your next action needs its result.
-`magus server status --watch=15s` is for a person, never an agent's background task: an agent waits
-for its own run's completion notice.
-
-The root reads `magus describe job <job>` or `magus job watch <job>` only when it needs to know.
-Never message a worker to ask how it is going, only to CHANGE what it was handed.
-[reference.md](reference.md) covers blocked workers and auditing what a job ran.
-
-## Integrate and verify
+## Details on Integrate and verify
 
 The root never builds. The integrator is a role, never a check: spawned `<parent>/integrate
 <job>` unisolated in the landing checkout, it cherry-picks, builds, regenerates and commits.
@@ -953,7 +1339,3 @@ once; re-plan with `magus affected <target> --plan` if the partition broke; read
 [reference.md](reference.md#integrate-and-verify) has the mechanical wait checks and the wave loop.
 ````
 
-
-</section>
-
-</article>

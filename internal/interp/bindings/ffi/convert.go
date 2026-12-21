@@ -132,19 +132,23 @@ func StringMap(args []vm.Value, n int) map[string]string {
 
 // AnyMap reads arg n as map[string]any, nil if absent or neither a map nor an object
 // instance. An object a script builds for an Object argument (PipeRecord{...}) arrives
-// as its {field: value} map, as a map literal does.
-func AnyMap(args []vm.Value, n int) map[string]any {
+// as its {field: value} map, as a map literal does. A cyclic or too deep value is an error.
+func AnyMap(args []vm.Value, n int) (m map[string]any, err error) {
 	if n >= len(args) {
-		return nil
+		return m, err
 	}
-	m, _ := valToAny(args[n]).(map[string]any)
-	return m
+	v, err := valToAny(args[n])
+	if err != nil {
+		return m, err
+	}
+	m, _ = v.(map[string]any)
+	return m, err
 }
 
-// Any reads arg n as a plain Go value, nil if absent.
-func Any(args []vm.Value, n int) any {
+// Any reads arg n as a plain Go value, nil if absent. A cyclic or too deep value is an error.
+func Any(args []vm.Value, n int) (v any, err error) {
 	if n >= len(args) {
-		return nil
+		return v, err
 	}
 	return valToAny(args[n])
 }
@@ -211,8 +215,8 @@ func ResultEnum(v vm.Value, typ string, cases []string) (string, error) {
 	return "", fmt.Errorf("the callback returned %s, want a %s: %s", v.String(), typ, strings.Join(cases, ", "))
 }
 
-// ResultAny is a callback's result as a plain Go value.
-func ResultAny(v vm.Value) any {
+// ResultAny is a callback's result as a plain Go value. A cyclic or too deep value is an error.
+func ResultAny(v vm.Value) (any, error) {
 	return valToAny(v)
 }
 
@@ -490,8 +494,17 @@ func namedBasicVal(v any) vm.Value {
 	return vm.Null
 }
 
+// maxConvertDepth bounds how deep valToAny follows containers. Go cannot recover
+// from a stack overflow, so a deep nest has to fail as an error.
+const maxConvertDepth = 1000
+
 // valToAny converts a Buzz Value to a plain Go value for host consumption.
-func valToAny(v vm.Value) any {
+func valToAny(v vm.Value) (any, error) {
+	return convertAny(v, nil)
+}
+
+// convertAny is valToAny under path, the ancestors of v, each named by the address of its first element.
+func convertAny(v vm.Value, path []*vm.Value) (converted any, convErr error) {
 	// An enum case converts to its backing value, so a host sees "add".
 	// This runs before the switch: no scalar predicate matches an enum case.
 	if ev, ok := v.EnumValue(); ok {
@@ -499,47 +512,87 @@ func valToAny(v vm.Value) any {
 	}
 	switch {
 	case v.IsBool():
-		return v.AsBool()
+		return v.AsBool(), nil
 	case v.IsInt():
-		return v.AsInt()
+		return v.AsInt(), nil
 	case v.IsFloat():
-		return v.AsFloat()
+		return v.AsFloat(), nil
 	case v.IsString():
-		return v.AsString()
+		return v.AsString(), nil
 	case v.IsList():
 		items := v.ListItems()
+		path, err := descend(path, firstElement(items))
+		if err != nil {
+			return nil, err
+		}
 		out := make([]any, len(items))
 		for i, it := range items {
-			out[i] = valToAny(it)
+			if out[i], err = convertAny(it, path); err != nil {
+				return nil, err
+			}
 		}
-		return out
+		return out, nil
 	case v.IsMap():
 		keys, vals := v.MapKeys(), v.MapValues()
+		path, err := descend(path, firstElement(vals))
+		if err != nil {
+			return nil, err
+		}
 		out := make(map[string]any, len(keys))
 		for i, k := range keys {
-			out[k] = valToAny(vals[i])
+			if out[k], err = convertAny(vals[i], path); err != nil {
+				return nil, err
+			}
 		}
-		return out
+		return out, nil
 	case v.IsObject():
 		// An object instance (e.g. a Run/Charm/PatchOp literal a spell builds)
 		// marshals to its {field: value} map via MapView.
 		mv, ok := v.MapView()
 		if !ok {
-			return nil
+			return converted, convErr
+		}
+		path, err := descend(path, firstElement(mv.MapValues()))
+		if err != nil {
+			return nil, err
 		}
 		out := map[string]any{}
 		for _, k := range mv.MapKeys() {
 			if val, ok := mv.MapGet(k); ok {
-				out[k] = valToAny(val)
+				if out[k], err = convertAny(val, path); err != nil {
+					return nil, err
+				}
 			}
 		}
-		return out
+		return out, nil
 	}
-	return nil
+	return converted, convErr
+}
+
+// firstElement is the address of items[0], nil when items is empty.
+func firstElement(items []vm.Value) *vm.Value {
+	if len(items) == 0 {
+		return nil
+	}
+	return &items[0]
+}
+
+// descend adds the container named by id to path. An empty one (nil id) cannot cycle.
+func descend(path []*vm.Value, id *vm.Value) ([]*vm.Value, error) {
+	if id == nil {
+		return path, nil
+	}
+	if slices.Contains(path, id) {
+		return nil, errors.New("cannot convert a value that contains itself (cycle)")
+	}
+	if len(path) >= maxConvertDepth {
+		return nil, fmt.Errorf("cannot convert a value nested more than %d levels deep", maxConvertDepth)
+	}
+	return append(path, id), nil
 }
 
 // ValueToAny converts a Buzz Value to a plain Go value, the inverse of [AnyVal].
-func ValueToAny(v vm.Value) any { return valToAny(v) }
+func ValueToAny(v vm.Value) (any, error) { return valToAny(v) }
 
 // BoundaryType pairs a runtime boundary type with the encoder generated for it, so a
 // test can walk every value that crosses into Buzz. Encode takes any because the list is

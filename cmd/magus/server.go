@@ -212,7 +212,7 @@ var startServerServices = func(ctx context.Context, cancel context.CancelFunc) {
 	maintenance.Start(ctx, maintenance.Options{
 		Schedule: globalCfg.Server.Maintenance,
 		Socket:   func() string { return os.Getenv(proc.SocketEnv) },
-		Activity: serverHost.ActivityBase,
+		Activity: serverHost.ActivityLocation,
 		Version:  version,
 	})
 }
@@ -869,7 +869,7 @@ func serverCheckReview(ctx context.Context, root string, args []string) error {
 	if unseen := (diff.Review{SeenComments: seen}).UnseenComments(comments); len(unseen) > 0 {
 		recorder.AppendCall(ctx, m.CacheDir(), journal.Call{
 			Time:      time.Now(),
-			Kind:      journal.CallKindJob,
+			Kind:      journal.CallKindServerActivity,
 			Origin:    jobtypes.Origin{EntryPoint: jobtypes.EntryPointServer},
 			Workspace: m.Root(),
 			Name:      "review.said",
@@ -902,7 +902,7 @@ func serverCheckReview(ctx context.Context, root string, args []string) error {
 	// tick, where clearing first would lose it for good.
 	recorder.AppendCall(ctx, m.CacheDir(), journal.Call{
 		Time:      time.Now(),
-		Kind:      journal.CallKindJob,
+		Kind:      journal.CallKindServerActivity,
 		Origin:    jobtypes.Origin{EntryPoint: jobtypes.EntryPointServer},
 		Workspace: m.Root(),
 		Name:      "review.merged",

@@ -1,6 +1,6 @@
 job: harness/retry
 
-instructions
+task
 Retry the store.
 
 attempt 3 of 4
