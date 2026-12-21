@@ -1,11 +1,20 @@
 package buildinfo
 
 import (
+	"context"
 	"fmt"
+	"os/exec"
 
 	"github.com/egladman/magus/libs/diagram"
 	"github.com/egladman/magus/types"
 )
+
+// ProbeVersion asks the named executable, even inside a checkout with its own magus.
+func ProbeVersion(ctx context.Context, bin, format string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, bin, "version", "--client", "-o", format)
+	cmd.Env = append(cmd.Environ(), "MAGUS_NO_BOOTSTRAP_EXEC=1")
+	return cmd.Output()
+}
 
 // sourceRepository is where this binary's commit can be fetched, provided it was pushed.
 const sourceRepository = "https://github.com/egladman/magus"

@@ -36,7 +36,9 @@ func TestSelfUpdateLocal(t *testing.T) {
 	target := filepath.Join(dir, "magus")
 	marker := filepath.Join(dir, "ran")
 	t.Setenv("MARKER", marker)
+	t.Setenv("MAGUS_NO_BOOTSTRAP_EXEC", "0")
 	const body = `#!/bin/sh
+[ "$MAGUS_NO_BOOTSTRAP_EXEC" = 1 ] && [ "$*" = "version --client -o json" ] || exit 1
 echo "$0" > "$MARKER"
 echo '{"commit":"abc","build_date":"2099-01-01T00:00:00Z"}'
 `

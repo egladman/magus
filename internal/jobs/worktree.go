@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/bmatcuk/doublestar/v4"
+	"github.com/egladman/magus/internal/buildinfo"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/hint"
@@ -352,10 +353,6 @@ func (s *Store) PlaceBuiltBinary(ctx context.Context, base, dir string, exes ...
 	return "", nil
 }
 
-// noBootstrapExec stops a magus handing its call to the workspace-local one.
-// It copies internal/workspace's bootstrapExecOptOutVar, which is unexported.
-const noBootstrapExec = "MAGUS_NO_BOOTSTRAP_EXEC=1"
-
 // builtVersion is what `magus version -o json` says about a build.
 type builtVersion struct {
 	Version  string `json:"version"`
@@ -372,11 +369,7 @@ func askVersion(ctx context.Context, bin string) (builtVersion, bool) {
 	if bin == "" {
 		return v, false
 	}
-	cmd := exec.CommandContext(ctx, bin, "version", "--client", "-o", "json")
-	// A ./magus a live row pins above the working directory would take the
-	// call and answer for bin.
-	cmd.Env = append(os.Environ(), noBootstrapExec)
-	out, err := cmd.Output()
+	out, err := buildinfo.ProbeVersion(ctx, bin, "json")
 	if err != nil {
 		return v, false
 	}

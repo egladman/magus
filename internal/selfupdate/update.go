@@ -8,12 +8,12 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"strings"
 
+	"github.com/egladman/magus/internal/buildinfo"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types"
 )
@@ -193,7 +193,7 @@ func updateLocal(ctx context.Context, req Request) (Result, error) {
 		return req.ConfirmLocal(result)
 	}
 	err = placeInto(ctx, src, target, approve, func(candidate string) error {
-		data, err := exec.CommandContext(ctx, candidate, "version", "-o", "json").Output()
+		data, err := buildinfo.ProbeVersion(ctx, candidate, "json")
 		if err != nil {
 			return fmt.Errorf("%s did not report its version: %w", source, err)
 		}
@@ -331,7 +331,7 @@ func Update(ctx context.Context, req Request) (Result, error) {
 		if err := req.Confirm(manifest.Version, discoveryHost(opts), targetPath); err != nil {
 			return err
 		}
-		version, err := exec.CommandContext(ctx, candidate, "version", "-o", "name").Output()
+		version, err := buildinfo.ProbeVersion(ctx, candidate, "name")
 		if err != nil {
 			return fmt.Errorf("probe signed release %s: %w", manifest.Version, err)
 		}
