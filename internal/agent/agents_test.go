@@ -108,9 +108,11 @@ func (s *scoutSuite) TestGuardAdviceIsNotAPreconditionOrPermission() {
 
 func (s *scoutSuite) TestSkillNeverSaysAProseScoutEndsNoReturnByDesign() {
 	for _, v := range []tier.SkillVariant{tier.SkillVariantFull, tier.SkillVariantShort} {
-		s.NotContains(s.skill(v), "no_return by design")
+		body := s.skill(v)
+		s.NotContains(body, "no_return by design")
+		s.Contains(body, "A leased scout files its result with `magus job exit`")
+		s.Contains(body, "The orchestrator verifies it with `magus job reap`, even when the scout has no check")
 	}
-	s.Contains(s.skill(tier.SkillVariantFull), "files a result")
 }
 
 func (s *scoutSuite) TestEconomyIsForLookupsTheGraphAnswers() {
