@@ -857,7 +857,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 			at := hookLocation(ctx, deps)
 			recordSkillLoad(hint.NewGate(at.cacheDir, who.skillsKey()), env.LoadedSkill)
 			if req.ObservesSkillLoads && !req.Observe && (env.Read != "" || env.skillEvent) {
-				defer func() { offerSkillContext(ctx, at, who, env, &judged) }()
+				defer func() { offerSkillContext(ctx, at, env, who, &judged) }()
 			}
 		}
 		if env.Tool == handbackTool && !req.DryRun && !req.Observe {

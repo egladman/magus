@@ -116,7 +116,7 @@ func recordSkillLoad(markers hint.Gate, name string) bool {
 
 // Offer context after grading. A skill load and an offer of more context
 // are separate events, and the offer cannot authorize a read.
-func offerSkillContext(ctx context.Context, at location, who hookAttribution, env hookRequest, v *verdict.Judgment) {
+func offerSkillContext(ctx context.Context, at location, env hookRequest, who hookAttribution, v *verdict.Judgment) {
 	if v.Decision != verdict.Defer && v.Decision != verdict.Advise {
 		return
 	}
