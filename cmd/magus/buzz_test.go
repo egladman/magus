@@ -72,6 +72,7 @@ func TestBuzzCmd_ManagedHookRunsTheBinarysGlue(t *testing.T) {
 					[]byte("import \"retired-hook-helper\";\n"), 0o644))
 			}
 			countWorkspaceOpens(t, func(context.Context, string) (*magus.Magus, error) { return nil, nil })
+			require.NoError(t, buzzCommand(t.Context(), "", []string{"-s", "--check", path}))
 			var runErr error
 			stderr := captureStderr(t, func() {
 				runErr = buzzCommand(t.Context(), "", []string{"-s", path})

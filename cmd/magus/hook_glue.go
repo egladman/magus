@@ -45,13 +45,33 @@ func embeddedHookName(filename string) (string, bool) {
 }
 
 func runEmbeddedHook(ctx context.Context, root string, opts interp.ScriptOptions, filename, name string, args []string) error {
+	runner, code, err := embeddedHook(ctx, filename, name)
+	if err != nil {
+		return err
+	}
+	return runner.RunSource(ctx, root, opts, filename, string(code), args)
+}
+
+func checkBuzzFile(ctx context.Context, filename string, embedded bool) ([]buzz.Diagnostic, error) {
+	name, managed := embeddedHookName(filename)
+	if !managed {
+		return newBuzzRunner(ctx).CheckFile(ctx, filename, embedded)
+	}
+	runner, code, err := embeddedHook(ctx, filename, name)
+	if err != nil {
+		return nil, err
+	}
+	return runner.CheckSource(ctx, filename, code, embedded)
+}
+
+func embeddedHook(ctx context.Context, filename, name string) (*interp.ScriptRunner, []byte, error) {
 	code, err := agent.GlueAsset(agent.GlueSource + name)
 	if err != nil {
-		return fmt.Errorf("hook %s: %w", filename, err)
+		return nil, nil, fmt.Errorf("hook %s: %w", filename, err)
 	}
 	helper, err := agent.GlueAsset(agent.GlueSource + "lib/hook.buzz")
 	if err != nil {
-		return fmt.Errorf("hook helper: %w", err)
+		return nil, nil, fmt.Errorf("hook helper: %w", err)
 	}
 	runner := newBuzzRunner(ctx)
 	register := runner.Host.RegisterModules
@@ -59,7 +79,7 @@ func runEmbeddedHook(ctx context.Context, root string, opts interp.ScriptOptions
 		register(ctx, sess, out)
 		sess.SetModuleDecls("lib/hook", string(helper))
 	}
-	return runner.RunSource(ctx, root, opts, filename, string(code), args)
+	return runner, code, nil
 }
 
 // hookGlueShaped reports `magus buzz -s` with stdin not a terminal: the shape every

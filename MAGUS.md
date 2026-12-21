@@ -91,7 +91,7 @@ The workspace root is `.`. Follow a project link for its target list or find its
 | .                                                                           |      78 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`                      |
 | [console](console/MAGUS.md)                                                 |      11 | `magus query project=console`                         | `lint`, `build`, `install`                              |
 | [docs](docs/MAGUS.md)                                                       |      28 | `magus query project=docs`                            | `catalog-docs-generate`, `site-generate`, `lint`        |
-| [docs/guides/integrations/agents](docs/guides/integrations/agents/MAGUS.md) |      10 | `magus query project=docs/guides/integrations/agents` | `lint`, `generate`, `format`                            |
+| [docs/guides/integrations/agents](docs/guides/integrations/agents/MAGUS.md) |      11 | `magus query project=docs/guides/integrations/agents` | `lint`, `generate`, `glue-generate`                     |
 | [libs/clikit](libs/clikit/MAGUS.md)                                         |       8 | `magus query project=libs/clikit`                     | `lint`, `golangci-lint`, `format`                       |
 | [libs/codec](libs/codec/MAGUS.md)                                           |       9 | `magus query project=libs/codec`                      | `lint`, `golangci-lint`, `format`                       |
 | [libs/conventions](libs/conventions/MAGUS.md)                               |       8 | `magus query project=libs/conventions`                | `lint`, `golangci-lint`, `format`                       |

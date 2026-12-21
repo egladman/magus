@@ -145,7 +145,7 @@ func buzzCommand(ctx context.Context, root string, args []string) (retErr error)
 		if cerr != nil {
 			return cerr
 		}
-		return runner.Check(ctx, rest, bf.Embedded)
+		return interp.CheckScripts(ctx, rest, bf.Embedded, checkBuzzFile)
 	}
 
 	// No code, no file/stdin argument, and an interactive terminal: open the REPL,

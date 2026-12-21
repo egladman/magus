@@ -75,6 +75,7 @@ import "project/libs/text" as textlib;
 import "project/libs/termkit";
 import "project/libs/clikit";
 import "project/libs/textsearch";
+import "project/docs/guides/integrations/agents" as agentdocs;
 
 // Declaring trusted keys is what enables the cache; the insecure arm ignores them all.
 // This reads raw env while the engine reads parsed config, so the two can disagree.
@@ -144,7 +145,7 @@ magus\project({
     // libs/embed: go.mod replaces it with the local module, so its Go builds into magus.
     // libs/result is not a project: result.buzz lives under this tree (go-build embeds it).
     // The rest are the libs whose targets these targets ctx.needs (MGS1062).
-    "depends_on": ["proto", "libs/diagram", "libs/embed", "libs/clikit", "libs/conventions",
+    "depends_on": ["docs/guides/integrations/agents", "proto", "libs/diagram", "libs/embed", "libs/clikit", "libs/conventions",
                    "libs/codec", "libs/diagnostics", "libs/gopherbuzz", "libs/proofread", "libs/scipbuzz",
                    "libs/safetyscissors", "libs/oci", "libs/secrets", "libs/termkit", "libs/testpairing", "libs/textsearch", "libs/xdg", "libs/spell",
                    "libs/text"],
@@ -466,7 +467,7 @@ export fun go_build_product(ctx: magus\Context, args: [str]) > void !> any {
 
 fun link_magus(ctx: magus\Context, binary: str) > result\Result::<bool> {
     try {
-        ctx.needs(gopherbuzz\build, opencode_runtime_generate);
+        ctx.needs(agentdocs\glue_generate, gopherbuzz\build, opencode_runtime_generate);
         // The embedded spell type mirrors are an output, so the link must follow their
         // regeneration; ctx.readsFiles would replace the **/*.go footprint, not add to it.
         ctx.needs(spells_generate);
