@@ -250,6 +250,12 @@ magus\project({
             "product": {"path": "bin/magus", "target": "go-build-product"},
             "integrates": "links ./magus",
         },
+        "go-relink": {
+            "skip_cache": "recovery must replace the checkout binary even when its inputs are unchanged",
+            "relinks": "./magus",
+            "product": {"path": "bin/magus", "target": "go-build-product"},
+            "integrates": "links ./magus without installing harnesses",
+        },
         "go-build-product": {"skip_cache": "declares no outputs, so a replay would skip the link and restore no binary"},
         "image-build": {
             "skip_cache": "pushes and cosign-signs a registry digest per invocation",
@@ -443,6 +449,10 @@ export fun opencode_runtime_generate(ctx: magus\Context, args: [str]) > void !> 
 export fun go_build(ctx: magus\Context, args: [str]) > void !> any {
     // harness_install owns the host files the hooks install writes.
     ctx.needs(harness_install);
+    go_relink(ctx, args: args);
+}
+
+export fun go_relink(ctx: magus\Context, args: [str]) > void !> any {
     final linked = link_magus(ctx, binary: "magus");
     if (linked.error != null) { throw linked.error!; }
 }
