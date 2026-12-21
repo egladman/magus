@@ -11,12 +11,16 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/egladman/magus/internal/disk"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/types"
 )
 
@@ -79,15 +83,15 @@ var Disk = Module{
 func diskOptions(opts types.DiskPlanOptions) (disk.Options, error) {
 	for _, ms := range []float64{opts.KeepRecentMs, opts.KeepWithinMs} {
 		if !(ms >= 0 && ms < float64(math.MaxInt64/time.Millisecond)) {
-			return disk.Options{}, errors.New("disk: duration out of range")
+			return disk.Options{}, errors.New("duration out of range")
 		}
 	}
 	if opts.Caches && (opts.KeepWithinMs == 0 || math.Mod(opts.KeepWithinMs, 3600000) != 0) {
-		return disk.Options{}, errors.New("disk: keepWithinMs must be a positive whole number of hours")
+		return disk.Options{}, errors.New("keepWithinMs must be a positive whole number of hours")
 	}
 	for _, root := range opts.Include {
 		if !filepath.IsAbs(root) || filepath.Clean(root) == "/" {
-			return disk.Options{}, fmt.Errorf("disk: include requires an absolute worktree parent directory, got %q", root)
+			return disk.Options{}, fmt.Errorf("include requires an absolute worktree parent directory, got %q", root)
 		}
 	}
 	return disk.Options{
@@ -109,7 +113,7 @@ func diskSeal(plan types.DiskPlan) (string, error) {
 		return "", err
 	}
 	mac := hmac.New(sha256.New, []byte(diskPlanKey))
-	_, _ = mac.Write(data)
+	_, _ = mac.Write(data) // hash.Hash.Write always succeeds.
 	return hex.EncodeToString(mac.Sum(nil)), nil
 }
 
@@ -165,7 +169,7 @@ func DiskPlan(ctx context.Context, opts types.DiskPlanOptions) (types.DiskPlan, 
 	if err != nil {
 		return types.DiskPlan{}, err
 	}
-	r, err := diskReclaimerFor(ctx, opts.Base)
+	r, err := newDiskReclaimer(ctx, opts.Base)
 	if err != nil {
 		return types.DiskPlan{}, err
 	}
@@ -185,18 +189,18 @@ func DiskPlan(ctx context.Context, opts types.DiskPlanOptions) (types.DiskPlan, 
 func DiskApply(ctx context.Context, plan types.DiskPlan) (types.DiskPlan, error) {
 	seal, err := diskSeal(plan)
 	if err != nil || plan.Applied || !hmac.Equal([]byte(plan.Seal), []byte(seal)) {
-		return types.DiskPlan{}, errors.New("disk: plan changed or not from this process, preview again")
+		return types.DiskPlan{}, errors.New("plan changed or not from this process, preview again")
 	}
 	options, err := diskOptions(plan.Options)
 	if err != nil {
 		return types.DiskPlan{}, err
 	}
-	r, err := diskReclaimerFor(ctx, plan.Base)
+	r, err := newDiskReclaimer(ctx, plan.Base)
 	if err != nil {
 		return types.DiskPlan{}, err
 	}
 	if r.Root != plan.Root {
-		return types.DiskPlan{}, errors.New("disk: plan belongs to a different checkout")
+		return types.DiskPlan{}, errors.New("plan belongs to a different checkout")
 	}
 	items, err := r.Apply(ctx, options, diskItems(plan))
 	if err != nil {
@@ -215,4 +219,256 @@ func DiskApply(ctx context.Context, plan types.DiskPlan) (types.DiskPlan, error)
 func DiskRender(_ context.Context, plan types.DiskPlan) ([]string, error) {
 	items := diskItems(plan)
 	return append([]string{disk.Headline(items, plan.Applied, plan.Trimmed)}, disk.Render(items)...), nil
+}
+
+// DiskStatus observes the current filesystem without opening the history.
+func DiskStatus(ctx context.Context) (types.DiskUsage, error) {
+	return FsDiskUsage(ctx, ".")
+}
+
+func diskStore(ctx context.Context, write bool) (string, error) {
+	base, err := xdg.StateDir()
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(base, "magus", "disk", "space.jsonl")
+	if err := checkRead(ctx, path); err != nil {
+		return "", err
+	}
+	if write {
+		if err := checkGradedWrite(ctx, path, path+".lock"); err != nil {
+			return "", err
+		}
+		if _, err := FsStateDir(ctx, "disk"); err != nil {
+			return "", err
+		}
+	}
+	return path, nil
+}
+
+// DiskHistory returns the newest records in append order.
+func DiskHistory(ctx context.Context, limit int) ([]types.DiskSample, error) {
+	if limit < 1 || limit > 1440 {
+		return nil, errors.New("history limit must be between 1 and 1440")
+	}
+	store, err := diskStore(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	samples, err := disk.Read(store)
+	if err != nil {
+		return nil, err
+	}
+	return samples[max(0, len(samples)-limit):], nil
+}
+
+// DiskPending lets a prompt hook avoid loading a workspace or launching
+// subprocesses. Only a due hook needs permission to write a notice receipt.
+func DiskPending(ctx context.Context) (types.DiskPending, error) {
+	store, err := diskStore(ctx, false)
+	if err != nil {
+		return types.DiskPending{}, err
+	}
+	now := float64(time.Now().UnixMilli())
+	due, err := disk.Due(store, now)
+	if err != nil || !due {
+		return types.DiskPending{}, err
+	}
+	store, err = diskStore(ctx, true)
+	if err != nil {
+		return types.DiskPending{}, err
+	}
+	line, err := disk.TakePending(ctx, store, now)
+	return types.DiskPending{Due: true, Line: line}, err
+}
+
+// DiskTick runs under the caller's deadline or the nine-minute chunk limit,
+// whichever expires first. Only the workspace can supply trim candidates.
+func DiskTick(ctx context.Context, opts types.DiskTickOptions) (types.DiskTickReport, error) {
+	ctx, cancel := context.WithTimeout(ctx, 9*time.Minute)
+	defer cancel()
+	declared, err := MagusDiskReclaim(ctx)
+	if err != nil {
+		return types.DiskTickReport{}, err
+	}
+	cwd, err := EffectiveCurrentWorkingDirectory(ctx)
+	if err != nil {
+		return types.DiskTickReport{}, err
+	}
+	if err := checkRead(ctx, cwd); err != nil {
+		return types.DiskTickReport{}, err
+	}
+	store, err := diskStore(ctx, true)
+	if err != nil {
+		return types.DiskTickReport{}, err
+	}
+	configCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+	config, err := runMagusSub(configCtx, "config", []string{"view", "-o", "json"}, types.MagusCommandOptions{Dir: cwd, Quiet: true})
+	stop()
+	if err != nil {
+		return types.DiskTickReport{}, err
+	}
+	w := disk.Watch{
+		Store: store, CWD: cwd, Config: config.Stdout, ListCommand: declared.ListCommand,
+		Usage: FsDiskUsage, Attention: MagusFileDiskAttention, Chunk: diskChunk,
+		Trim: func(ctx context.Context, fence time.Duration) ([]string, bool, error) {
+			lines, freed := trimDiskCaches(ctx, fence, false)
+			return lines, freed, nil
+		},
+	}
+	ran, line, err := w.Tick(ctx, opts.Force)
+	return types.DiskTickReport{Ran: ran, Line: line}, err
+}
+
+func diskChunk(ctx context.Context) (int, string, error) {
+	base, err := VCSBase(ctx, "")
+	if err != nil {
+		return 0, "", err
+	}
+	r, err := newDiskReclaimer(ctx, base)
+	if err != nil {
+		return 0, "", err
+	}
+	items, err := r.Chunk(ctx)
+	if err != nil {
+		return 0, "", err
+	}
+	removed := 0
+	for _, it := range items {
+		if it.Kind == "worktree" && it.Result == "removed" {
+			removed++
+		}
+	}
+	return removed, disk.KeptLine(items), nil
+}
+
+func trimDiskCaches(ctx context.Context, fence time.Duration, verbose bool) ([]string, bool) {
+	declared, err := MagusDiskReclaim(ctx)
+	if err != nil {
+		return []string{"could not read declared caches: " + err.Error()}, false
+	}
+	var lines []string
+	freed := false
+	for _, t := range disk.TrimDeclared(ctx, declared.Caches, fence, FsTrimOldest) {
+		freed = freed || t.RemovedBytes > 0
+		if line := t.Line(fence); line != "" {
+			lines = append(lines, line)
+		} else if verbose {
+			lines = append(lines, fmt.Sprintf("%s holds %s, within its %d MiB budget", t.Name, disk.Size(t.AfterBytes/1024), t.TrimMB))
+		}
+	}
+	return lines, freed
+}
+
+func diskRoot(ctx context.Context) (string, error) {
+	if err := CheckRead(ctx, "."); err != nil {
+		return "", err
+	}
+	name, err := VCSName(ctx)
+	if err != nil {
+		return "", err
+	}
+	if name != "git" {
+		return "", errors.New("worktree inspection requires Git")
+	}
+	root, err := VCSRoot(ctx)
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(root) {
+		return "", errors.New("missing checkout root")
+	}
+	return root, checkRead(ctx, root)
+}
+
+func newDiskReclaimer(ctx context.Context, base string) (*disk.Reclaimer, error) {
+	if _, err := diskReclaimerFromContext(ctx, "diskReclaim"); err != nil {
+		return nil, err
+	}
+	if jobs.HasSnapshot(ctx) {
+		return nil, errors.New("cannot verify live holders from a pinned job snapshot")
+	}
+	root, err := diskRoot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if root != types.WorkspaceFromContext(ctx).Root() {
+		return nil, errors.New("Git checkout differs from the active workspace")
+	}
+	cache, err := xdg.CacheDir()
+	if err != nil {
+		return nil, err
+	}
+	return &disk.Reclaimer{
+		Root: root, Base: base, CacheHome: cache,
+		Git: diskGit, Processes: diskProcesses, Usage: diskUsageKiB,
+		Stat: diskStat, ReadFile: FsReadFile, Guard: diskGuard,
+		Jobs: func(ctx context.Context) (types.JobList, error) {
+			return MagusWorkspaceJobs(ctx, types.MagusWorkspace{Root: root})
+		},
+	}, nil
+}
+
+// Keep every invocation on the same sandbox and lease path as vcs.cmd.
+// Also grade the worktree or reference a mutation can remove.
+func diskGit(ctx context.Context, dir string, args []string) (string, int, error) {
+	if err := checkRead(ctx, dir); err != nil {
+		return "", 0, err
+	}
+	if len(args) >= 3 && args[0] == "worktree" && args[1] == "remove" {
+		if err := CheckWrite(ctx, args[2]); err != nil {
+			return "", 0, err
+		}
+	}
+	if len(args) >= 4 && args[0] == "update-ref" {
+		// A linked checkout's .git is a file. Ask the same Git driver
+		// where it would write the ref shared by every checkout.
+		where, err := VCSCommand(ctx, []string{"rev-parse", "--path-format=absolute", "--git-path", args[3]}, types.VCSCommandOptions{Dir: dir, Quiet: true})
+		if err != nil {
+			return "", 0, err
+		}
+		if !filepath.IsAbs(where.Stdout) {
+			return "", 0, errors.New("cannot locate the shared branch reference")
+		}
+		if err := CheckWrite(ctx, where.Stdout); err != nil {
+			return "", 0, err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return "", 0, err
+	}
+	got, err := VCSCommand(ctx, args, types.VCSCommandOptions{Dir: dir, Quiet: true, AllowFailure: true})
+	return got.Stdout, got.Code, err
+}
+
+func diskStat(ctx context.Context, path string) (os.FileInfo, error) {
+	if err := checkRead(ctx, path); err != nil {
+		return nil, err
+	}
+	return os.Lstat(path)
+}
+
+func diskProcesses(ctx context.Context) (string, error) {
+	got, err := ProcExec(ctx, "lsof", []string{"-d", "cwd", "-Fpn", "-w"}, "", types.ExecOptions{Quiet: true})
+	return got.Stdout, err
+}
+
+func diskUsageKiB(ctx context.Context, path string) (int64, error) {
+	if err := checkRead(ctx, path); err != nil {
+		return 0, err
+	}
+	got, err := ProcExec(ctx, "du", []string{"-sk", path}, "", types.ExecOptions{Quiet: true})
+	if err != nil {
+		return 0, err
+	}
+	fields := strings.Fields(got.Stdout)
+	if len(fields) == 0 {
+		return 0, fmt.Errorf("du reported no size for %q", path)
+	}
+	return strconv.ParseInt(fields[0], 10, 64)
+}
+
+func diskGuard(ctx context.Context, root, line string) error {
+	_, err := runMagusSub(ctx, "shell", []string{line}, types.MagusCommandOptions{Dir: root, Quiet: true})
+	return err
 }

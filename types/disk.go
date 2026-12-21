@@ -65,70 +65,70 @@ type DiskSample struct {
 // DiskPlanOptions selects the base revision and additional worktree roots.
 // Caches requests a trim of workspace-declared caches on apply.
 type DiskPlanOptions struct {
-	Base         string
-	KeepRecentMs float64
-	Include      []string `json:",omitempty"`
-	Measure      bool
-	Caches       bool
-	KeepWithinMs float64
+	Base         string   `json:"base"`
+	KeepRecentMs float64  `json:"keep_recent_ms"`
+	Include      []string `json:"include,omitempty"`
+	Measure      bool     `json:"measure"`
+	Caches       bool     `json:"caches"`
+	KeepWithinMs float64  `json:"keep_within_ms"`
 }
 
 // DiskPlan is the inventory shown for confirmation or returned after apply.
 type DiskPlan struct {
-	Root      string
-	Base      string
-	Options   DiskPlanOptions
-	Worktrees []DiskWorktree `json:",omitempty"`
-	Branches  []DiskBranch   `json:",omitempty"`
-	Totals    DiskTotals
-	Applied   bool
-	Trimmed   string
-	Seal      string
+	Root      string          `json:"root"`
+	Base      string          `json:"base"`
+	Options   DiskPlanOptions `json:"options"`
+	Worktrees []DiskWorktree  `json:"worktrees,omitempty"`
+	Branches  []DiskBranch    `json:"branches,omitempty"`
+	Totals    DiskTotals      `json:"totals"`
+	Applied   bool            `json:"applied"`
+	Trimmed   string          `json:"trimmed"`
+	Seal      string          `json:"seal"`
 }
 
 // DiskWorktree retains the checkout's identity, protections and outcome.
 // KiB is -1 if not measured. Caches are included in that measurement.
 type DiskWorktree struct {
-	Path     string
-	Name     string
-	Branch   string
-	Tip      string
-	Identity string
-	Class    string
-	Reasons  []string    `json:",omitempty"`
-	Keys     []string    `json:",omitempty"`
-	KiB      int64       `buzz:"kib"`
-	Caches   []DiskCache `json:",omitempty"`
-	Result   string
+	Path     string      `json:"path"`
+	Name     string      `json:"name"`
+	Branch   string      `json:"branch"`
+	Tip      string      `json:"tip"`
+	Identity string      `json:"identity"`
+	Class    string      `json:"class"`
+	Reasons  []string    `json:"reasons,omitempty"`
+	Keys     []string    `json:"keys,omitempty"`
+	KiB      int64       `json:"kib" buzz:"kib"`
+	Caches   []DiskCache `json:"caches,omitempty"`
+	Result   string      `json:"result"`
 }
 
 // DiskBranch is an agent branch and its expected tip. Path identifies
 // the checkout to remove first, or is empty for a branch with no holder.
 type DiskBranch struct {
-	Name     string
-	Tip      string
-	Identity string
-	Path     string
-	Class    string
-	Reasons  []string `json:",omitempty"`
-	Result   string
+	Name     string   `json:"name"`
+	Tip      string   `json:"tip"`
+	Identity string   `json:"identity"`
+	Path     string   `json:"path"`
+	Class    string   `json:"class"`
+	Reasons  []string `json:"reasons,omitempty"`
+	Result   string   `json:"result"`
 }
 
 // DiskCache is ignored build state measured inside a worktree.
 type DiskCache struct {
-	Path string
-	Kind string
-	KiB  int64 `buzz:"kib"`
+	Path string `json:"path"`
+	Kind string `json:"kind"`
+	KiB  int64  `json:"kib" buzz:"kib"`
 }
 
 // DiskTotals summarizes eligibility before removal.
 type DiskTotals struct {
-	Worktrees          int
-	RemovableWorktrees int
-	RemovableKiB       int64 `buzz:"removableKib"`
-	Branches           int
-	Kept               int
-	KeptBy             map[string]int `json:",omitempty"`
+	Worktrees          int            `json:"worktrees"`
+	RemovableWorktrees int            `json:"removable_worktrees"`
+	RemovableKiB       int64          `json:"removable_kib" buzz:"removableKib"`
+	Branches           int            `json:"branches"`
+	Kept               int            `json:"kept"`
+	KeptBy             map[string]int `json:"kept_by,omitempty"`
 }
 
 // DiskTickOptions allows a direct request to bypass the pressure triggers.
