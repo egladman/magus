@@ -43,7 +43,7 @@ func confirmInstall(out io.Writer, in io.Reader, isTerminal, yes bool, version, 
 	return nil
 }
 
-func confirmLocal(out io.Writer, in io.Reader, terminal, yes, pinned bool, build selfupdate.Result) error {
+func confirmLocal(in io.Reader, out io.Writer, terminal, yes, pinned bool, build selfupdate.Result) error {
 	if _, err := fmt.Fprintf(out, "WARNING: magus will run %q as the current user without verifying a release signature, even if installation fails.\nTarget: %q\nSHA-256: %s\n", build.Local, build.Path, build.SHA256); err != nil {
 		return err
 	}
@@ -135,7 +135,7 @@ func selfUpdateCommand(ctx context.Context, args []string) error {
 			return confirmInstall(prompt, os.Stdin, termkit.StdinIsTerminal(), uf.Yes, release, host, target)
 		},
 		ConfirmLocal: func(build selfupdate.Result) error {
-			return confirmLocal(prompt, os.Stdin, termkit.StdinIsTerminal(), uf.Yes, uf.Sha256 != "", build)
+			return confirmLocal(os.Stdin, prompt, termkit.StdinIsTerminal(), uf.Yes, uf.Sha256 != "", build)
 		},
 	})
 	if err != nil {

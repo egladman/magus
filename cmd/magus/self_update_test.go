@@ -135,7 +135,7 @@ func TestSelfUpdateLocalConsent(t *testing.T) {
 		{yes: true, pinned: true, approved: true},
 	} {
 		var out bytes.Buffer
-		err := confirmLocal(&out, strings.NewReader(tt.answer), tt.terminal, tt.yes, tt.pinned, build)
+		err := confirmLocal(strings.NewReader(tt.answer), &out, tt.terminal, tt.yes, tt.pinned, build)
 		assert.Equal(t, tt.approved, err == nil)
 		for _, text := range []string{build.Local, build.Path, build.SHA256, "as the current user", "without verifying a release signature"} {
 			assert.Contains(t, out.String(), text)

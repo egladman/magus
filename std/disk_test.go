@@ -72,7 +72,7 @@ func TestDiskRespectsHostPermissions(t *testing.T) {
 	require.Error(t, err)
 	_, err = DiskTick(ctx, types.DiskTickOptions{Force: true})
 	require.Error(t, err)
-	_, _, err = diskGit(ctx, allowed, []string{"worktree", "remove", t.TempDir()})
+	_, _, err = diskGit(ctx, []string{"worktree", "remove", t.TempDir()}, allowed)
 	require.ErrorIs(t, err, types.PathWriteDenied)
 }
 

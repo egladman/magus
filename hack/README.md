@@ -163,6 +163,7 @@ Build targets, scripts and guard policies import these modules.
 | `magusfiles/quality/ruledocs.buzz` | the guard-rule reference: one page per rule the running binary enforces, plus the index |
 | `magusfiles/quality/run-golangci.buzz` | the custom golangci-lint build run with the workspace config, and the lib-module lint that shares it |
 | `magusfiles/release/toolchain.buzz` | installed toolchain versions against the ones upstream tagged |
+| `hack/dev/modules/worktrees.buzz` | linked Git checkouts shared by the worktree listing and recovery scripts |
 | `magusfiles/release/toolchain-policy.buzz` | the version windows the workspace requires of the binaries its spells drive |
 
 ## lib/

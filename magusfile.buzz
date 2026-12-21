@@ -3368,7 +3368,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
     // Freshen them all under this lock: the child is refused it (MGS3007).
     // A bare magus\graph() freshens without mining precedents; the child mines its own.
     _ = magus\graph();
-    _ = magus\cmd("buzz", args: ["analyzers.buzz"]);
+    _ = magus\cmd("buzz", args: ["analyzers.buzz", "--"] + args);
 }
 
 // Fails when a local host installation lacks what its wired harness spell renders,

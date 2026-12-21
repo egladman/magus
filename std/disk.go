@@ -410,7 +410,7 @@ func newDiskReclaimer(ctx context.Context, base string) (*disk.Reclaimer, error)
 
 // Keep every invocation on the same sandbox and lease path as vcs.cmd.
 // Also grade the worktree or reference a mutation can remove.
-func diskGit(ctx context.Context, dir string, args []string) (string, int, error) {
+func diskGit(ctx context.Context, args []string, dir string) (string, int, error) {
 	if err := checkRead(ctx, dir); err != nil {
 		return "", 0, err
 	}

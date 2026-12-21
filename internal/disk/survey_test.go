@@ -75,7 +75,7 @@ branch refs/heads/agent-topic
 	}
 }
 
-func (s *SurveySuite) git(_ context.Context, _ string, args []string) (string, int, error) {
+func (s *SurveySuite) git(_ context.Context, args []string, _ string) (string, int, error) {
 	switch args[0] {
 	case "worktree":
 		if args[1] == "list" {
@@ -192,8 +192,8 @@ func (s *SurveySuite) TestIncompleteProcessScanAndExpiredBudget() {
 
 func (s *SurveySuite) TestBranchGetsANewHolderBeforeDeletion() {
 	items := s.plan()
-	s.r.Git = func(ctx context.Context, dir string, args []string) (string, int, error) {
-		text, code, err := s.git(ctx, dir, args)
+	s.r.Git = func(ctx context.Context, args []string, dir string) (string, int, error) {
+		text, code, err := s.git(ctx, args, dir)
 		if args[0] == "worktree" && args[1] == "remove" {
 			s.list += "\nworktree /another\nHEAD def\nbranch refs/heads/agent-topic\n\n"
 		}

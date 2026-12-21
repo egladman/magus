@@ -21,7 +21,7 @@ type Reclaimer struct {
 	Root      string
 	Base      string
 	CacheHome string
-	Git       func(context.Context, string, []string) (string, int, error)
+	Git       func(context.Context, []string, string) (string, int, error)
 	Processes func(context.Context) (string, error)
 	Usage     func(context.Context, string) (int64, error)
 	Jobs      func(context.Context) (types.JobList, error)
@@ -34,7 +34,7 @@ func (r *Reclaimer) git(ctx context.Context, dir string, args ...string) (string
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	text, code, err := r.Git(ctx, dir, args)
+	text, code, err := r.Git(ctx, args, dir)
 	if err != nil {
 		return "", err
 	}
@@ -50,7 +50,7 @@ func (r *Reclaimer) base(ctx context.Context) (string, error) {
 	if err := ctx.Err(); err != nil || r.Base == "" {
 		return "", err
 	}
-	text, code, err := r.Git(ctx, r.Root, []string{"rev-parse", "--verify", "--quiet", "--end-of-options", r.Base + "^0"})
+	text, code, err := r.Git(ctx, []string{"rev-parse", "--verify", "--quiet", "--end-of-options", r.Base + "^0"}, r.Root)
 	if err != nil {
 		return "", err
 	}
