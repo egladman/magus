@@ -333,55 +333,44 @@ func TestEvictAllOnEmptyRegistry(t *testing.T) {
 	assert.Zero(t, busy)
 }
 
-// TestCompleteJobRowKeepsWhatOnlySubmitCouldRecord pins the two-writer split the row depends
-// on. OnJobDone is handed argv, duration and error and no invocation, so completion has to
-// MERGE into the row submit left; a completion that replaced it would drop the one field
-// naming the log the run produced.
-func TestCompleteJobRowKeepsWhatOnlySubmitCouldRecord(t *testing.T) {
+func TestCatalogRunKeepsItsInvocation(t *testing.T) {
 	dir := t.TempDir()
 	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: dir, Root: dir})
+	host := &Host{activityRoot: dir, jobStore: store}
+	args := []string{"graph", "build"}
+	first := recorder.WithInvocationID(t.Context(), "inv-1")
+	second := recorder.WithInvocationID(t.Context(), "inv-2")
+	check := func(state jobtypes.State, run jobtypes.Run) {
+		t.Helper()
+		rows, err := store.List(t.Context(), jobtypes.IncludingEnded())
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		got := rows[0]
+		require.True(t, got.ServerRun())
+		want := jobtypes.Job{
+			ID: "sync-graph", State: state, LastRun: &run, Generation: 1, ForkedIn: dir,
+			RegisteredBy: got.RegisteredBy, Created: got.Created, Updated: got.Updated,
+		}
+		require.Equal(t, want, got)
+	}
 
-	ctx := recorder.ContextWithEntryPoint(t.Context(), jobtypes.EntryPointServer)
-	_, err := store.Update(ctx, "sync-graph", func(row *jobtypes.Job) {
-		row.State = jobtypes.StateRunning
-		row.LastRun = &jobtypes.Run{Invocation: "inv-1"}
-	})
-	require.NoError(t, err)
+	host.recordCatalogRun(first, dir, args, jobtypes.Run{})
+	host.recordCatalogRun(first, dir, args, jobtypes.Run{Ended: 1000, DurationMs: 250, OK: true})
+	check(jobtypes.StatePass, jobtypes.Run{Invocation: "inv-1", Ended: 1000, DurationMs: 250, OK: true})
 
-	completeJobRow(t.Context(), store, []string{"graph", "build"}, 250*time.Millisecond, nil)
+	host.recordCatalogRun(second, dir, args, jobtypes.Run{})
+	host.recordCatalogRun(first, dir, args, jobtypes.Run{Ended: 2000, OK: true})
+	check(jobtypes.StateRunning, jobtypes.Run{Invocation: "inv-2"})
 
-	rows, err := store.List(t.Context(), jobtypes.IncludingEnded())
-	require.NoError(t, err)
-	require.Len(t, rows, 1)
-	got := rows[0]
-	assert.True(t, got.ServerRun(), "the server registered its own row")
-	assert.Equal(t, jobtypes.StatePass, got.State)
-	require.NotNil(t, got.LastRun)
-	assert.Positive(t, got.LastRun.Ended)
-	run := *got.LastRun
-	run.Ended = 0
-	assert.Equal(t, jobtypes.Run{Invocation: "inv-1", DurationMs: 250, OK: true}, run)
-
-	completeJobRow(t.Context(), store, []string{"graph", "build"}, time.Second, errors.New("graph build failed"))
-
-	rows, err = store.List(t.Context(), jobtypes.IncludingEnded())
-	require.NoError(t, err)
-	require.Len(t, rows, 1)
-	assert.Equal(t, jobtypes.StateFail, rows[0].State)
-	require.NotNil(t, rows[0].LastRun)
-	run = *rows[0].LastRun
-	run.Ended = 0
-	assert.Equal(t, jobtypes.Run{Invocation: "inv-1", DurationMs: 1000, Error: "graph build failed"}, run)
+	host.recordCatalogRun(second, dir, args, jobtypes.Run{Ended: 3000, DurationMs: 1000, Error: "graph build failed"})
+	check(jobtypes.StateFail, jobtypes.Run{Invocation: "inv-2", Ended: 3000, DurationMs: 1000, Error: "graph build failed"})
 }
 
-// TestCompleteJobRowIgnoresAnAdoptedRun keeps the callback narrow: it fires for every
-// background job the server finishes, and an adopted run is somebody's `magus run`, which
-// has no row of its own to complete.
-func TestCompleteJobRowIgnoresAnAdoptedRun(t *testing.T) {
+func TestCatalogRunIgnoresAnAdoptedRun(t *testing.T) {
 	dir := t.TempDir()
 	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: dir, Root: dir})
-
-	completeJobRow(t.Context(), store, []string{"run", "test", "."}, time.Second, nil)
+	host := &Host{activityRoot: dir, jobStore: store}
+	host.recordCatalogRun(t.Context(), dir, []string{"run", "test", "."}, jobtypes.Run{})
 
 	rows, err := store.List(t.Context(), jobtypes.IncludingEnded())
 	require.NoError(t, err)

@@ -91,12 +91,16 @@ func TestSubmit_CoalescedReportsRunningInvocation(t *testing.T) {
 		return &proc.StatusReply{Calls: []proc.Call{{Args: []string{"server", "rotate-activities"}, Inv: "inv-running"}}}, nil
 	}
 	s := newTestService(ws, submit, status)
+	s.store = jobstore.NewStore(jobstore.Location{StateBase: t.TempDir(), CacheDir: ws.dir, Root: ws.dir})
 
 	resp, err := s.RunJob(context.Background(), connect.NewRequest(&jobv1.RunJobRequest{Name: "jobs/rotate-activities"}))
 	require.NoError(t, err)
 	require.Equal(t, jobv1.SubmitState_SUBMIT_STATE_ALREADY_RUNNING, resp.Msg.State)
 	require.Equal(t, "inv-running", resp.Msg.InvocationId)
 	require.True(t, resp.Msg.Job.Running)
+	rows, err := s.store.List(t.Context(), job.IncludingEnded())
+	require.NoError(t, err)
+	require.Empty(t, rows, "a coalesced reply must not write a running row")
 }
 
 func TestSubmit_ProcErrorIsInternal(t *testing.T) {

@@ -499,6 +499,9 @@ func (h *Host) Start(ctx context.Context) {
 			if h.runs != nil {
 				hctx = console.WithRunSink(hctx, h.runs.Handle)
 			}
+			if proc.IsJob(hctx) {
+				h.recordCatalogRun(hctx, root, args, jobtypes.Run{})
+			}
 			return reg.dispatch(hctx, root, args)
 		},
 		Read:            graphReads(reg, h.ServeRead),
@@ -618,43 +621,52 @@ func (h *Host) recordJobActivity(ctx context.Context, args []string, dur time.Du
 		ev.Error = err.Error()
 	}
 	recorder.AppendCall(ctx, base, ev)
-	completeJobRow(ctx, h.jobStore, args, dur, err)
+	h.recordCatalogRun(ctx, root, args, jobtypes.Run{
+		Ended: time.Now().UnixMilli(), DurationMs: dur.Milliseconds(), OK: err == nil, Error: ev.Error,
+	})
 }
 
-// completeJobRow finishes a catalog job's row: where it now stands, what the run cost, and
-// whether it worked. The invocation id is not here to record (this callback is handed argv,
-// duration and error only), so it merges into the row the submit left.
-//
-// Best-effort, like the trail append above it. The store refuses a write from a checkout
-// bound to a lease, and background maintenance must not fail because a worker holds this one.
-func completeJobRow(ctx context.Context, store *jobs.Store, args []string, dur time.Duration, jobErr error) {
+// The accepting server owns both writes. A submit reply can arrive after completion.
+func (h *Host) recordCatalogRun(ctx context.Context, root string, args []string, run jobtypes.Run) {
+	entries := jobs.All()
+	i := slices.IndexFunc(entries, func(entry jobs.CatalogEntry) bool { return slices.Equal(entry.Argv, args) })
+	if i < 0 {
+		return
+	}
+	name := entries[i].Name
+	store := h.jobStore
+	if root != h.activityRoot {
+		var err error
+		store, _, err = h.openJobStore(root)
+		if err != nil {
+			slog.WarnContext(ctx, "cannot open caller's job store", attr.Error(err))
+			return
+		}
+	}
 	if store == nil {
 		return
 	}
-	i := slices.IndexFunc(jobs.All(), func(j jobs.CatalogEntry) bool { return slices.Equal(j.Argv, args) })
-	if i < 0 {
-		return // an adopted run rather than one of the server's own, so there is no row
-	}
-	catalog := jobs.All()[i]
 	ctx = recorder.ContextWithEntryPoint(ctx, jobtypes.EntryPointServer)
-	if _, err := store.Update(ctx, catalog.Name, func(row *jobtypes.Job) {
-		row.State = jobtypes.StatePass
-		if jobErr != nil {
+	run.Invocation = recorder.InvocationIDFromContext(ctx)
+	_, err := store.Mutate(ctx, name, jobtypes.AsDeclaration, func(row *jobtypes.Job, exists bool, _ int64) error {
+		if exists && !row.ServerRun() {
+			return fmt.Errorf("job %q belongs to a session", name)
+		}
+		switch {
+		case run.Ended == 0:
+			row.State = jobtypes.StateRunning
+		case row.State != jobtypes.StateRunning || row.LastRun == nil || row.LastRun.Invocation != run.Invocation:
+			return fmt.Errorf("job %q no longer holds invocation %q", name, run.Invocation)
+		case run.OK:
+			row.State = jobtypes.StatePass
+		default:
 			row.State = jobtypes.StateFail
 		}
-		if row.LastRun == nil {
-			row.LastRun = &jobtypes.Run{}
-		}
-		row.LastRun.Ended = time.Now().UnixMilli()
-		row.LastRun.DurationMs = dur.Milliseconds()
-		row.LastRun.OK = jobErr == nil
-		row.LastRun.Error = ""
-		if jobErr != nil {
-			row.LastRun.Error = jobErr.Error()
-		}
-	}); err != nil {
-		slog.DebugContext(ctx, "completing the job's row failed",
-			slog.String("job", catalog.Name), attr.Error(err))
+		row.LastRun = &run
+		return nil
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "recording catalog job failed", slog.String("job", name), attr.Error(err))
 	}
 }
 

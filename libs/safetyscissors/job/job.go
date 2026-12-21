@@ -766,11 +766,9 @@ func quoteJoin[T ~string](items []T, sep string) string {
 	return strings.Join(out, sep)
 }
 
-// Run is one completed run of a job: what it cost, whether it worked, and what it
-// reclaimed.
+// Run identifies a server job execution. Its outcome and cost are known once Ended is set.
 type Run struct {
-	// Invocation is the run's invocation id. It is recorded at submit because the
-	// completion callback carries no invocation.
+	// Invocation identifies the execution that owns this result.
 	Invocation string `json:"invocation,omitempty" yaml:"invocation,omitempty"`
 	// Ended is unix milliseconds and DurationMs the measured duration.
 	Ended      int64 `json:"ended"       yaml:"ended,omitempty"`
