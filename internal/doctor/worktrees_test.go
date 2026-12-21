@@ -105,18 +105,36 @@ func TestDiskTrendNamesTheLastReclaimChunks(t *testing.T) {
 	assert.Contains(t, got.Details[0], "removed 2 worktrees")
 }
 
-func TestReadDiskSamplesNamesAMalformedLine(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "space.jsonl")
-	require.NoError(t, os.WriteFile(path, []byte(`{"at":1,"path":"/w","total_bytes":2,"free_bytes":1,"action":"sample","detail":""}`+"\nnot json\n"), 0o644))
-	_, err := readDiskSamples(path)
-	assert.ErrorContains(t, err, "line 2")
-}
+func TestDiskTrendReadsTheSharedStore(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", state)
+	r := &runner{}
+	got := r.checkDiskTrend()
+	assert.Equal(t, check.Advice, got.Status)
+	assert.Contains(t, got.Message, "no disk samples")
+	assert.NoDirExists(t, filepath.Join(state, "magus"))
 
-func TestReadDiskSamplesRefusesAnUnknownKey(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "space.jsonl")
-	require.NoError(t, os.WriteFile(path, []byte(`{"at":1,"path":"/w","totalBytes":2,"freeBytes":1,"action":"sample","detail":""}`+"\n"), 0o644))
-	_, err := readDiskSamples(path)
-	assert.ErrorContains(t, err, "line 1")
+	dir := filepath.Join(state, "magus", "disk")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	path := filepath.Join(dir, "space.jsonl")
+	const sample = `{"at":1,"path":"/w","total_bytes":2097152,"free_bytes":1048576,"action":"sample","detail":"","extra":1}` + "\n"
+	require.NoError(t, os.WriteFile(path, []byte(sample), 0o600))
+	got = r.checkDiskTrend()
+	assert.Equal(t, check.OK, got.Status)
+	assert.Contains(t, got.Message, "1 MB free of 2 MB on /w")
+
+	for name, bad := range map[string]string{
+		"malformed":  "not json\n",
+		"wrong keys": `{"at":1,"path":"/w","totalBytes":2,"freeBytes":1,"action":"sample","detail":""}` + "\n",
+		"wrong type": `{"total_bytes":2,"free_bytes":"1"}` + "\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.NoError(t, os.WriteFile(path, []byte(sample+bad), 0o600))
+			got := r.checkDiskTrend()
+			assert.Equal(t, check.Advice, got.Status)
+			assert.Contains(t, got.Message, path+" line 2")
+		})
+	}
 }
 
 func TestDiskTrendNamesTheRetiredSamplesStore(t *testing.T) {

@@ -3,15 +3,26 @@ package disk
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
+	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/types"
 )
 
 // A day of samples at the one-minute floor.
 const keepLines = 1440
+
+// StorePath locates the machine's disk history without creating its directory.
+func StorePath() (string, error) {
+	base, err := xdg.StateDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "magus", "disk", "space.jsonl"), nil
+}
 
 // Read returns samples in append order. A missing store has no samples.
 // Report a bad line by number so the trend never silently skips a reading.
