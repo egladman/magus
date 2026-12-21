@@ -442,7 +442,7 @@ export fun opencode_runtime_generate(ctx: magus\Context, args: [str]) > void !> 
         "internal/interp/bindings/opencode/plugin.buzz",
         "libs/gopherbuzz/std/*.buzz", "libs/gopherbuzz/std/gen/*.buzz",
         "libs/*/go.mod", "libs/*/go.sum"]);
-    ctx.needs(spelllib\opencode_runtime_generate);
+    ctx.needs(spelllib\opencode_wasm_generate);
 }
 
 // Places the development binary and its harnesses as one readiness operation.
@@ -1291,7 +1291,7 @@ export fun job_generate(ctx: magus\Context, args: [str]) > void !> any {
 // per-module host declarations (internal/spell/gen/decls).
 export fun spells_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(types_generate);
-    ctx.needs(spelllib\spells_generate);
+    ctx.needs(spelllib\spell_catalog_generate);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", "libs/spell/**/*.buzz"]);
     ctx.writesFiles(["internal/spell/gen/types/*.buzz",
                      "internal/spell/gen/decls/**/*.buzz"]);
@@ -1308,7 +1308,7 @@ export fun spells_generate(ctx: magus\Context, args: [str]) > void !> any {
 export fun mocks_generate(ctx: magus\Context, args: [str]) > void !> any {
     // mockery type-checks packages that import the bindings and config gen packages.
     ctx.needs(types_generate, spells_generate, job_generate, langservice_generate,
-              buzz_generate, config_generate, emit_template_generate, spelllib\mocks_generate);
+              buzz_generate, config_generate, emit_template_generate, spelllib\driver_mocks_generate);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".mockery.yaml",
         "hack/dev/modules/mockassert.buzz", "internal/spell/gen/types/*.buzz",
         "internal/spell/gen/decls/**/*.buzz", "internal/jobs/gen/*.json",
