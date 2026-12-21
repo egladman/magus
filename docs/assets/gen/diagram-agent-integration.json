@@ -2,12 +2,12 @@
   "claims": {
     "calls": 0,
     "flow": 5,
-    "imports": 6
+    "imports": 7
   },
   "diagram": "agent-integration",
   "findings": [],
   "level": "package",
-  "stamp": "sha256:bb13c88c5e27586f5f21d597ff0df53379548ca42aa91dfbcf87251051eb4db9",
+  "stamp": "sha256:1848d10e1ca526f4df7a852ae4198b0770045258fc18e71d6ea837f9b8aee45d",
   "undrilled": [
     "MCP tools"
   ]
