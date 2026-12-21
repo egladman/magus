@@ -45,6 +45,7 @@ In the code (`magus refs <name>` lists every site):
 
 - `cache.Cache` (Go)
 - `config.Cache` (Go)
+- `disk.Cache` (Go)
 - `daemon.Cache` (Go)
 
 <!-- END GLOSSARY USAGE -->

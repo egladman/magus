@@ -41,7 +41,7 @@ In the docs:
 - [2026-10-24: the waiver is named deviation, and the job record's is renamed now](../decisions/0021-a-change-accepts-the-findings-it-causes.md#2026-10-24-the-waiver-is-named-deviation-and-the-job-records-is-renamed-now)
 - [Asking where a job stands](../guides/integrations/agents/leases.md#asking-where-a-job-stands)
 - [The job store is one jobs.jsonl per repository](../guides/integrations/agents/orchestration.md#the-job-store-is-one-jobsjsonl-per-repository)
-- [Test selection in job checks](../guides/jobs/checks.md#test-selection-in-job-checks)
+- [Job checks](../guides/jobs/checks.md#job-checks)
 - [Which tier a job gets](../guides/jobs/model-tiers.md#which-tier-a-job-gets)
 
 In the code (`magus refs <name>` lists every site):

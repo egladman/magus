@@ -210,7 +210,6 @@ decisions/0052-only-a-typed-run-installs/
 decisions/0053-an-op-declares-the-files-it-edits-in-place/
 decisions/0054-a-spell-op-returns-a-result/
 decisions/0055-a-buzz-result-names-its-error-type/
-decisions/0056-a-hook-runs-its-binarys-glue/
 decisions/0056-one-ps-shows-what-runs-and-what-it-binds/
 decisions/0057-a-hook-runs-its-binarys-glue/
 decisions/0058-buzz-std-natives-are-private-externs/

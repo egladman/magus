@@ -34,8 +34,8 @@ In the docs:
 In the code (`magus refs <name>` lists every site):
 
 - `magus\Spell` (Buzz host type)
-- `spell.Spell` (Go)
 - `types.Spell` (Go)
+- `spell.Spell` (Go)
 
 <!-- END GLOSSARY USAGE -->
 

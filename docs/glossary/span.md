@@ -33,8 +33,8 @@ In the code (`magus refs <name>` lists every site):
 - `changeset.Span` (Go)
 - `edit.span` (Go)
 - `playground.Span` (Go)
-- `textbuf.span` (Go)
 - `workspace.span` (Go)
+- `impact.Span` (Go)
 
 <!-- END GLOSSARY USAGE -->
 

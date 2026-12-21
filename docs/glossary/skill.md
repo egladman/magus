@@ -34,7 +34,8 @@ magus agent install .agents/skills --force
 
 In the docs:
 
-- [Choose a skill form deliberately](../guides/integrations/agents/skills.md#choose-a-skill-form-deliberately)
+- [Read a skill in stages](../guides/integrations/agents/skills.md#read-a-skill-in-stages)
+- [Start with the skill](../guides/quickstart.md#start-with-the-skill)
 - [skill-description-budget](../reference/proofread/skill-description-budget.md#skill-description-budget)
 - [skill-set-description-budget](../reference/proofread/skill-set-description-budget.md#skill-set-description-budget)
 - [architecture-before-skill](../reference/rules/architecture-before-skill.md#architecture-before-skill)

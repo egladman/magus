@@ -37,6 +37,7 @@ In the docs:
 
 - [D. Implement spec assembly in Go only, with no Buzz module](../decisions/0018-magus-assembles-oci-images.md#d-implement-spec-assembly-in-go-only-with-no-buzz-module)
 - [2026-11-13: the row is split into spec and status after all](../decisions/0043-job-records-are-buzz-data.md#2026-11-13-the-row-is-split-into-spec-and-status-after-all)
+- [Designing a public spec](../design/principles/clear-is-better-than-clever.md#designing-a-public-spec)
 
 In the code (`magus refs <name>` lists every site):
 
