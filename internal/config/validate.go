@@ -93,7 +93,7 @@ func Validate(cfg Config) error {
 	}
 	for id, row := range cfg.Agents.Models {
 		if row.Window == 0 && !row.guidanceOnly() {
-			failures = append(failures, FieldFailure{Field: "agents.models[" + id + "].window", Tag: "gte", Param: "1", Value: "0"})
+			failures = append(failures, FieldFailure{Field: fmt.Sprintf("agents.models[%s].window", id), Tag: "gte", Param: "1", Value: "0"})
 		}
 	}
 	failures = append(failures, spellImportFailures(cfg.Spells.Imports)...)

@@ -106,9 +106,8 @@ func (g WriteKind) action() string {
 		return "claim"
 	case AsAdvance:
 		return "advance"
-	default:
-		return fmt.Sprintf("write(%d)", g)
 	}
+	return fmt.Sprintf("write(%d)", g)
 }
 
 // Mutate is the locked read-modify-write every row write shares, and the only place a

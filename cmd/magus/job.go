@@ -1222,8 +1222,7 @@ func jobExec(ctx context.Context, root string, args []string) error {
 	case outputName:
 		return emitNames(os.Stdout, []string{stored.ID})
 	case outputText:
-		fmt.Println(jobs.TakeAdvice(ctx, stored, configuredVCS()))
-		fmt.Print(jobs.Guidance(stored, globalCfg.Agents.Models))
+		fmt.Printf("%s\n%s", jobs.TakeAdvice(ctx, stored, configuredVCS()), jobs.Guidance(stored, globalCfg.Agents.Models))
 		fmt.Printf("took %s in %s; read the spec with `%s`\n", stored.ID, root, hint.DescribeJob.With(stored.ID))
 		return nil
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
@@ -1386,8 +1385,7 @@ func jobExit(ctx context.Context, root string, args []string) error {
 			fmt.Fprintln(os.Stderr, "Return a job you hold, with the result of the work, filed onto the job itself so")
 			fmt.Fprintln(os.Stderr, "whoever waits on it reads the same record from any checkout of this repository.")
 			fmt.Fprintln(os.Stderr, "The run behind the result's output ref is resolved HERE and its record is filed")
-			fmt.Fprintln(os.Stderr, "alongside, because the output store belongs to this checkout and nobody else can")
-			fmt.Fprintln(os.Stderr, "reopen it.")
+			fmt.Fprintln(os.Stderr, "alongside because only this checkout can reopen the output store.")
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Do the work first, then file this. It is a record of what happened, not a form to")
 			fmt.Fprintln(os.Stderr, "fill in while you are still deciding what to do.")

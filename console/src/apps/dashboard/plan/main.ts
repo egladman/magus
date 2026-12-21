@@ -993,7 +993,11 @@ export function activate(host: HTMLElement): JobsInstance {
           g.dependsOn,
         ]),
         n.job.result
-          ? [n.job.result.changedPaths, n.job.result.unresolved?.risks ?? [], n.job.result.descendants]
+          ? [
+              n.job.result.changedPaths,
+              n.job.result.unresolved?.risks ?? [],
+              n.job.result.descendants,
+            ]
           : null,
         runs,
         feedsUnread,
