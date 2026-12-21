@@ -34,7 +34,7 @@ telling me about.
 
 ## Build and test
 
-[ADR 0083](docs/decisions/0083-test-the-behavior-at-its-own-boundary.md) explains
+[ADR 0083](https://github.com/egladman/magus/blob/main/docs/decisions/0083-test-the-behavior-at-its-own-boundary.md) explains
 where to test a change and when to extend an existing case.
 
 ```sh

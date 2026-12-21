@@ -492,3 +492,6 @@ reference/rules/continue-cold-worker/
 reference/rules/human-only/
 # #1208 renamed libs/apiversion to libs/reagent.
 development/libs-apiversion/
+# magus/io combines both modules under reference/buzz/disk/.
+reference/buzz/diskwatch/
+reference/buzz/reclaimdisk/
