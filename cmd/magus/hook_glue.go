@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -49,7 +50,14 @@ func runEmbeddedHook(ctx context.Context, root string, opts interp.ScriptOptions
 	if err != nil {
 		return err
 	}
-	return runner.RunSource(ctx, root, opts, filename, string(code), args)
+	return embeddedHookError(runner.RunSource(ctx, root, opts, filename, string(code), args))
+}
+
+func embeddedHookError(err error) error {
+	if errors.Is(err, buzz.UnresolvedImport) {
+		return fmt.Errorf("%w: %w", guard.ErrEmbeddedHookImport, err)
+	}
+	return err
 }
 
 func checkBuzzFile(ctx context.Context, filename string, embedded bool) ([]buzz.Diagnostic, error) {

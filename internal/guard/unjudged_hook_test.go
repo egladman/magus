@@ -193,6 +193,22 @@ func (s *UnjudgedHookSuite) TestAFailedGlueRefusesItsHostsCall() {
 	s.Equal(2, answer.ExitCode())
 	s.Contains(reason, "its hook glue stopped before it answered: config: magus.yaml: unknown key")
 	s.Contains(reason, "agent harness install")
+
+	root := s.sourceRoot("bootstrap.buzz")
+	s.write(root, "magus", "")
+	cause := fmt.Errorf("%w: module not found", ErrEmbeddedHookImport)
+	answer, reason, isHook = FailedGlue(root, strings.NewReader(unjudgedEvent(ward.RelinkAt(root))), true, cause)
+	s.True(isHook)
+	s.Equal(unjudgedRefused, answer)
+	s.Contains(reason, "your own terminal")
+	s.Contains(reason, ward.RelinkAt(root))
+	s.NotContains(reason, "bootstrap.buzz")
+	s.NotContains(reason, "agent harness install")
+
+	answer, reason, _ = FailedGlue(s.T().TempDir(), strings.NewReader(`{"hook_event_name":"Stop","stop_hook_active":false}`), true, cause)
+	s.Equal(unjudgedStop, answer)
+	s.Contains(reason, "known-good build")
+	s.NotContains(reason, "go build")
 }
 
 func (s *UnjudgedHookSuite) TestAFailedGlueNamedByItsHostIsAHookWhateverItWasHanded() {
