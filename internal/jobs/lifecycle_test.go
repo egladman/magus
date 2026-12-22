@@ -2177,3 +2177,52 @@ func TestStaleRunsLeaveOutGeneratedPaths(t *testing.T) {
 	assert.False(t, s.generated("internal/job/verify.go"))
 	assert.False(t, tempStore(t, t.TempDir()).generated("MAGUS.md"), "a store opened without a workspace knows no declared output")
 }
+
+// A person pruning a row by name places its work first, since only its holder's own end
+// may leave work waiting.
+type namedPruneSuite struct {
+	suite.Suite
+	store *Store
+	repo  *testkit.Repo
+	main  string
+	head  string
+}
+
+func TestNamedPrune(t *testing.T) { suite.Run(t, new(namedPruneSuite)) }
+
+func (s *namedPruneSuite) SetupTest() {
+	s.store, _, s.repo = worktreeStore(s.T())
+	window := time.Hour
+	s.store.staleAfter = &window
+	s.main = strings.TrimSpace(s.repo.Git("symbolic-ref", "--short", "HEAD"))
+	s.repo.Git("switch", "-q", "-c", "w", s.main)
+	s.repo.Commit("w", map[string]string{"w.txt": "w\n"})
+	s.head = s.repo.Head()
+	s.repo.Git("switch", "-q", s.main)
+	plant(s.T(), s.store, job.Job{ID: "w", State: job.StateExited, Registered: 1, Head: s.head,
+		CheckoutRoot: s.T().TempDir(), Updated: time.Now().Unix()})
+}
+
+func (s *namedPruneSuite) TestALocalOnlyHeadRefusesAndNamesTheApply() {
+	_, err := s.store.Prune(s.T().Context(), PruneOptions{}, "w")
+
+	s.Require().Error(err)
+	s.ErrorContains(err, "reads local")
+	s.ErrorContains(err, "merge it, or set it aside with `magus job apply --stdin`")
+	s.ErrorContains(err, `"id":"w","left_unmerged":"<why, or superseded by <id>>"`)
+	s.Equal(job.StateExited, states(s.T(), s.store)["w"].State)
+}
+
+func (s *namedPruneSuite) TestAHeadABaseHoldsEndsLanded() {
+	s.repo.Git("merge", "-q", "--no-ff", "-m", "merge w", "w")
+
+	pruned, err := s.store.Prune(s.T().Context(), PruneOptions{}, "w")
+
+	s.Require().NoError(err)
+	s.Require().Len(pruned.Ended, 1)
+	s.Contains(pruned.Ended[0].Reason, "a base holds its head "+s.head[:12]+", so its work landed")
+	row := states(s.T(), s.store)["w"]
+	s.Equal(job.StateNoReturn, row.State)
+	s.True(row.Landed)
+	s.Contains(row.EndReason, "so its work landed")
+}

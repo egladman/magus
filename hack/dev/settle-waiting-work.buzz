@@ -1,0 +1,118 @@
+namespace settlewaitingwork;
+
+// Cost: one placement of every finished row's head, the read a fork prints its waiting count from.
+
+import "flags";
+import "magus";
+import "sort";
+import "std";
+
+import "assert";
+
+final USAGE = "usage: magus buzz hack/dev/settle-waiting-work.buzz";
+final HELP = "cost: one placement of every finished row's head\n{USAGE}\n\nLists the work waiting off the base, one place at a time: its rows, its commits, and the `magus job apply --stdin` records that set those rows aside. It applies nothing: merging the work or setting it aside is the person's call, and only a person's apply disposes the attention request that set-aside files.";
+
+final API_VERSION = "safetyscissors.job/v1alpha1";
+
+// asideRecord is the apply record that sets job's work aside, its reason left for the person.
+// A job id holds no character JSON escapes.
+export fun asideRecord(job: str) > str {
+    return "\{\"api_version\":\"{API_VERSION}\",\"id\":\"{job}\",\"left_unmerged\":\"<why, or superseded by <id>>\"\}";
+}
+
+// render lists each place in name order with its rows and records, then what did not read.
+export fun render(observations: magus\JobForkObservations) > [str] {
+    final places = mut {<str: mut [magus\FinishedBranch]>};
+    foreach (b in observations.finishedBranches) {
+        if (places[b.branch] == null) {
+            places[b.branch] = mut [<magus\FinishedBranch>];
+        }
+        places[b.branch]!.append(b);
+    }
+    final lines = mut [<str>];
+    if (places.len() == 0) {
+        lines.append("no work waits off the base");
+    }
+    foreach (name in sort\strings(places.keys())) {
+        final rows = places[name]!;
+        var commits = 0;
+        foreach (r in rows) {
+            if (r.commits > commits) {
+                commits = r.commits;
+            }
+        }
+        final first = rows[0];
+        final where = if (first.change != "") "open change #{first.change}" else "{first.place}, {commits} commit(s)";
+        lines.append("{name} ({where}, {rows.len()} row(s))");
+        foreach (r in rows) {
+            lines.append("  {r.job}");
+        }
+        if (first.change == "") {
+            lines.append("  set aside:");
+            foreach (r in rows) {
+                lines.append("    {asideRecord(r.job)}");
+            }
+        }
+    }
+    foreach (row in observations.unreadRows) {
+        lines.append("unread: {row}");
+    }
+    if (observations.branchesUnknown != "") {
+        lines.append("not read: {observations.branchesUnknown}");
+    }
+    if (observations.changesUnread != "") {
+        lines.append("no row is placed on an open change: {observations.changesUnread}; `{observations.changesRefresh}` reads the list");
+    }
+    return lines;
+}
+
+export fun main(args: [str]) > void !> any {
+    final parsed = flags\parse(args, switches: ["--help"], valued: [<str>]);
+    if (parsed.values["--help"] != null) {
+        std\print(HELP);
+        return;
+    }
+    if (parsed.unknown.len() > 0 or parsed.positionals.len() > 0) {
+        throw "settle-waiting-work: unknown {parsed.unknown.join(" ")}{parsed.positionals.join(" ")}\n{USAGE}";
+    }
+    std\print("read-only: merge a place, or pipe its records to `magus job apply --stdin` with each reason filled in");
+    foreach (line in render(magus\workspace().forkObservations())) {
+        std\print(line);
+    }
+}
+
+test "rows of one place list together, with one set-aside record each" {
+    final lines = render(magus\JobForkObservations{ finishedBranches = [
+        magus\FinishedBranch{ branch = "fix/b", job = "fix/b", commits = 2, place = "local" },
+        magus\FinishedBranch{ branch = "fix/a", job = "fix/a", commits = 1, place = "pushed" },
+        magus\FinishedBranch{ branch = "fix/b", job = "fix/b-child", commits = 1, place = "local" },
+    ] });
+    assert\equal(lines, want: [
+        "fix/a (pushed, 1 commit(s), 1 row(s))",
+        "  fix/a",
+        "  set aside:",
+        "    \{\"api_version\":\"safetyscissors.job/v1alpha1\",\"id\":\"fix/a\",\"left_unmerged\":\"<why, or superseded by <id>>\"\}",
+        "fix/b (local, 2 commit(s), 2 row(s))",
+        "  fix/b",
+        "  fix/b-child",
+        "  set aside:",
+        "    \{\"api_version\":\"safetyscissors.job/v1alpha1\",\"id\":\"fix/b\",\"left_unmerged\":\"<why, or superseded by <id>>\"\}",
+        "    \{\"api_version\":\"safetyscissors.job/v1alpha1\",\"id\":\"fix/b-child\",\"left_unmerged\":\"<why, or superseded by <id>>\"\}",
+    ], message: "grouped by place");
+}
+
+test "work an open change carries waits on its merge, so it gets no set-aside record" {
+    final lines = render(magus\JobForkObservations{ finishedBranches = [
+        magus\FinishedBranch{ branch = "fix/c", job = "fix/c", commits = 1, place = "proposed", change = "12" },
+    ] });
+    assert\equal(lines, want: ["fix/c (open change #12, 1 row(s))", "  fix/c"], message: "no record");
+}
+
+test "nothing waiting says so, and what did not read is named" {
+    final lines = render(magus\JobForkObservations{ unreadRows = ["job w: gone"], changesUnread = "no change list was read", changesRefresh = "magus queue ls" });
+    assert\equal(lines, want: [
+        "no work waits off the base",
+        "unread: job w: gone",
+        "no row is placed on an open change: no change list was read; `magus queue ls` reads the list",
+    ], message: "notes");
+}
