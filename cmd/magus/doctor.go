@@ -75,8 +75,7 @@ func doctorCommand(ctx context.Context, root string, args []string) error {
 			BridgeEnabled: globalCfg.Console.Enabled == nil || *globalCfg.Console.Enabled,
 			MCPEnabled:    globalCfg.MCP.Enabled == nil || *globalCfg.MCP.Enabled,
 			ServerEnabled: globalCfg.Server.Enabled,
-		})), doctor.WithSkillCatalog(agentSkills),
-		doctor.WithJobFence(contract.RefuseSkew),
+		})), doctor.WithSkillCatalog(agentSkills), doctor.WithJobFence(contract.RefuseSkew),
 		doctor.WithGraphNodes(func(ctx context.Context) ([]types.KnowledgeNode, error) {
 			// Domain-only: the graph `graph export` renders into the docs site.
 			g, err := loadKnowledgeGraph(ctx, root, false, false, false)
