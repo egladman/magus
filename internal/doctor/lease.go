@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/config"
-	"github.com/egladman/magus/internal/contract"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
@@ -26,7 +25,7 @@ func (r *runner) checkJobTree(ctx context.Context) check.Check {
 // unresolved user state dir is left empty, which the store reports.
 func (r *runner) jobPlace() jobs.Location {
 	stateBase, _ := xdg.StateDir()
-	return jobs.Location{CacheDir: r.cacheDir(), StateBase: stateBase, Root: r.ws.Root(), Skew: contract.RefuseSkew}
+	return jobs.Location{CacheDir: r.cacheDir(), StateBase: stateBase, Root: r.ws.Root(), Skew: r.opts.jobFence}
 }
 
 // checkRows reads every row and writes none: a check only computes. The dry sweep ends

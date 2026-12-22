@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/egladman/magus/internal/cache"
+	"github.com/egladman/magus/internal/contract"
 	"github.com/egladman/magus/internal/doctor"
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/notes"
@@ -75,6 +76,7 @@ func doctorCommand(ctx context.Context, root string, args []string) error {
 			MCPEnabled:    globalCfg.MCP.Enabled == nil || *globalCfg.MCP.Enabled,
 			ServerEnabled: globalCfg.Server.Enabled,
 		})), doctor.WithSkillCatalog(agentSkills),
+		doctor.WithJobFence(contract.RefuseSkew),
 		doctor.WithGraphNodes(func(ctx context.Context) ([]types.KnowledgeNode, error) {
 			// Domain-only: the graph `graph export` renders into the docs site.
 			g, err := loadKnowledgeGraph(ctx, root, false, false, false)
