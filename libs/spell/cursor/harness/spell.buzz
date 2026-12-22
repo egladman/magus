@@ -197,7 +197,7 @@ final PAYLOAD_FIELDS = ["cursor_version", "conversation_id", "generation_id", "w
 
 // A deny's agent_message reaches the agent and its user_message the person.
 export fun mgs_getLimits() > Limits {
-    return Limits{hookTimeoutMs = JUDGE_TIMEOUT_S * 1000, observesSkillLoads = true, payloadFields = PAYLOAD_FIELDS, channels = ["capture", "notice"]};
+    return Limits{hookTimeoutMs = JUDGE_TIMEOUT_S * 1000, observesSkillLoads = true, wiresReadHook = true, payloadFields = PAYLOAD_FIELDS, channels = ["capture", "notice"]};
 }
 
 // Cursor documents no discovery tool, and a subagent inherits all of them.
@@ -315,6 +315,7 @@ test "guard command is the shipped Cursor Buzz port, not a shell script" {
     assert\isTrue(cmd.indexOf(" -- --agent-name {mgs_getName()}") != null, message: "names this host on the script argv");
     assert\isTrue(cmd.endsWith(" -- --agent-name {mgs_getName()}"), message: "the host name is the one argument");
     assert\isTrue(mgs_getLimits().observesSkillLoads, message: "a SKILL.md Read reaches preToolUse, so skill loads are reported");
+    assert\isTrue(mgs_getLimits().wiresReadHook, message: "cursor-hook records the path of a Read");
 }
 
 test "the entries cover every Cursor event magus uses, one guard entry each" {

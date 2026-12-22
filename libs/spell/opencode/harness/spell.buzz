@@ -73,7 +73,7 @@ export fun mgs_listUnsupportedHooks() > [HookBinding] {
 // The plugin throws a deny as the tool's error, which the agent and the person both read,
 // so a deny arrives as its one line.
 export fun mgs_getLimits() > Limits {
-    return Limits{channels = ["display"]};
+    return Limits{wiresReadHook = true, channels = ["display"]};
 }
 
 // The only tool a subagent loads a skill through. A render must not deny it.

@@ -345,6 +345,7 @@ export fun mgs_getLimits() > Limits {
         hookTimeoutMs = JUDGE_TIMEOUT_S * 1000,
         resumesOnBackgroundFrom = RESUMES_ON_BACKGROUND_FROM,
         observesSkillLoads = true,
+        wiresReadHook = true,
         payloadFields = PAYLOAD_FIELDS,
         channels = ["display", "capture", "notice"],
     };
@@ -673,6 +674,7 @@ test "mgs_getLimits carries what the wiring no longer renders" {
     }
     assert\equal(limits.resumesOnBackgroundFrom, want: "2.1.299", message: "the first release that resumes a subagent");
     assert\isTrue(limits.observesSkillLoads, message: "the catch-all matcher meets the Skill tool");
+    assert\isTrue(limits.wiresReadHook, message: "the Read matcher runs magus-observe");
 }
 
 test "every glue entry takes the host's name and nothing else" {
