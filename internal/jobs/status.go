@@ -2,6 +2,8 @@ package jobs
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -53,13 +55,18 @@ type workPlace struct {
 	Job   string    `json:"job"`
 	Head  string    `json:"head,omitempty"`
 	Place placeKind `json:"place"`
-	// Change is the open change whose head holds Head, for placeProposed.
+	// Change is the change whose head holds Head: an open one for
+	// placeProposed, a merged one for a placeMain content did not prove.
 	Change string `json:"change,omitempty"`
 	// Branch is a local branch standing at Head, "" when no name holds it.
 	Branch string `json:"branch,omitempty"`
-	// CarriedBy is the head of the waiting place that holds this Head as an
-	// ancestor, "" when none does. Such a place is not counted on its own.
+	// CarriedBy is the head that holds this Head as an ancestor: another
+	// waiting place's, or a live row's checkout. "" when none does. Such a
+	// place is not counted on its own.
 	CarriedBy string `json:"carried_by,omitempty"`
+	// CarrierRow is the live row whose checkout stands at CarriedBy, "" for a
+	// waiting place's head. [placements] leaves such a place out.
+	CarrierRow string `json:"carrier_row,omitempty"`
 	// Commits is how many of Head's commits the nearer base lacks.
 	Commits int `json:"commits,omitempty"`
 	// Why and Fix say, for placeUnread, what did not read and the command that
@@ -91,7 +98,8 @@ func placements(ctx context.Context, root string, rows []job.Job, open OpenChang
 	if driver == nil {
 		return nil, "", errors.New(why)
 	}
-	return placeWith(ctx, driver, root, work, open, now)
+	placed, note, err := placeWith(ctx, driver, root, work, liveRows(rows, root), open, now)
+	return slices.DeleteFunc(placed, func(p workPlace) bool { return p.CarrierRow != "" }), note, err
 }
 
 // placedRows is the rows whose work [placements] reads.
@@ -107,8 +115,23 @@ func placedRows(rows []job.Job, root string) []job.Job {
 	var out []job.Job
 	for _, r := range rows {
 		finished := r.State.Terminal() || r.State == job.StateExited
-		wrote := r.Registered != 0 && !r.ReadOnly && r.Delivery != job.DeliveryFindings && !r.ServerRun()
-		if finished && wrote && !r.Landed && r.LeftUnmerged == "" && !carried[r.ID] && ownTree(rows, root, r) {
+		if finished && wroteIn(r) && !r.Landed && r.LeftUnmerged == "" && !carried[r.ID] && ownTree(rows, root, r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func wroteIn(r job.Job) bool {
+	return r.Registered != 0 && !r.ReadOnly && r.Delivery != job.DeliveryFindings && !r.ServerRun()
+}
+
+// liveRows is root's own rows a holder is still writing in. An exited row is
+// placed by its recorded head instead, so it never carries itself.
+func liveRows(rows []job.Job, root string) []job.Job {
+	var out []job.Job
+	for _, r := range rows {
+		if r.State.Editing() && wroteIn(r) && heldCheckout(r) != "" && ownTree(rows, root, r) {
 			out = append(out, r)
 		}
 	}
@@ -117,18 +140,41 @@ func placedRows(rows []job.Job, root string) []job.Job {
 
 // placeWith places work against every integration base. A row the read ran
 // out of time for is placeUnread and says so, so ctx's deadline never costs
-// the rows already placed.
-func placeWith(ctx context.Context, driver types.VCSDriver, root string, work []job.Job, open OpenChanges, now time.Time) ([]workPlace, string, error) {
+// the rows already placed. Each of live's checkouts carries the waiting heads
+// it holds.
+func placeWith(ctx context.Context, driver types.VCSDriver, root string, work, live []job.Job, open OpenChanges, now time.Time) ([]workPlace, string, error) {
 	r, note, err := newPlaceRead(ctx, driver, root, open, now)
 	if err != nil {
 		return nil, "", err
 	}
 	out := r.rows(ctx, work)
-	carriedNote := markCarried(ctx, driver, root, r.bases, out)
+	carriers, liveNote := liveHeads(ctx, driver, live)
+	carriedNote := markCarried(ctx, driver, root, r.bases, out, carriers)
 	if err := recordPlacedMain(root, out); err != nil {
 		slog.WarnContext(ctx, "heads on a base not stored, so retention keeps their rows", attr.Component("magus"), attr.Error(err))
 	}
-	return out, joinNotes(note, carriedNote), nil
+	return out, joinNotes(note, r.merged.note(), liveNote, carriedNote), nil
+}
+
+// liveHeads maps the head of each of live's checkouts to its row. The note
+// names each checkout that did not read: it carries nothing.
+func liveHeads(ctx context.Context, driver types.VCSDriver, live []job.Job) (map[string]string, string) {
+	heads := map[string]string{}
+	var unread []string
+	for _, row := range live {
+		head, err := driver.FindCommit(ctx, heldCheckout(row), "")
+		if err != nil || head.ID == "" {
+			unread = append(unread, row.ID)
+			continue
+		}
+		if heads[head.ID] == "" || row.ID < heads[head.ID] {
+			heads[head.ID] = row.ID
+		}
+	}
+	if len(unread) == 0 {
+		return heads, ""
+	}
+	return heads, fmt.Sprintf("the checkouts of %d live row(s) did not read, so they carry no waiting head: %s", len(unread), strings.Join(unread, ", "))
 }
 
 // newPlaceRead reads what every row is placed against: the bases, the branch
@@ -153,7 +199,12 @@ func newPlaceRead(ctx context.Context, driver types.VCSDriver, root string, open
 	if why, _ := changeListUnread(open, now); why == "" {
 		changes, changeNote = fetchedChanges(ctx, driver, root, open)
 	}
+	var base string
+	if len(bases) > 0 {
+		base = bases[0]
+	}
 	return placeRead{driver: driver, root: root, bases: bases, tips: tips, upstreams: upstreams, changes: changes,
+		merged:  &mergedHeads{driver: driver, root: root, base: base, merged: open.Changes.Merged, mu: &sync.Mutex{}},
 		answers: readMissingCache(root), mu: &sync.Mutex{}, onBase: readPlacedMain(root)}, joinNotes(note, changeNote), nil
 }
 
@@ -183,13 +234,23 @@ func (r placeRead) rows(ctx context.Context, work []job.Job) []workPlace {
 }
 
 // markCarried sets CarriedBy on each waiting place whose head is an ancestor
-// of another waiting place's head, naming the outermost such head. The note
-// names each head whose commits did not read: it carries nothing.
-func markCarried(ctx context.Context, driver types.VCSDriver, root string, bases []string, placed []workPlace) string {
+// of another waiting head, or of a live checkout's head in live. It names the
+// outermost. The note names each head whose commits did not read.
+func markCarried(ctx context.Context, driver types.VCSDriver, root string, bases []string, placed []workPlace, live map[string]string) string {
 	var heads []string
 	for _, p := range placed {
 		if p.Waiting() && !slices.Contains(heads, p.Head) {
 			heads = append(heads, p.Head)
+		}
+	}
+	for head := range live {
+		if !slices.Contains(heads, head) {
+			heads = append(heads, head)
+		}
+	}
+	for i := range placed {
+		if row := live[placed[i].Head]; placed[i].Waiting() && row != "" {
+			placed[i].CarriedBy, placed[i].CarrierRow = placed[i].Head, row
 		}
 	}
 	if len(heads) < 2 {
@@ -206,8 +267,9 @@ func markCarried(ctx context.Context, driver types.VCSDriver, root string, bases
 		}
 	}
 	for i := range placed {
-		if placed[i].Waiting() {
+		if placed[i].Waiting() && placed[i].CarrierRow == "" {
 			placed[i].CarriedBy = tipOf[placed[i].Head]
+			placed[i].CarrierRow = live[placed[i].CarriedBy]
 		}
 	}
 	if len(unread) > 0 {
@@ -297,6 +359,97 @@ func fetchedChanges(ctx context.Context, driver types.VCSDriver, root string, op
 	return usable, ""
 }
 
+// mergedHeads names the merged change whose head holds a commit. A merge never
+// un-happens, so a merged change needs no fresh list. It reads on first use, so
+// rows content places never pay for it.
+type mergedHeads struct {
+	driver types.VCSDriver
+	root   string
+	// base is what each merged head is ranged from. Content places a commit it holds.
+	base   string
+	merged []qtypes.MergedChange
+	// mu guards by and unfetched. by stays nil until one read finishes.
+	mu        *sync.Mutex
+	by        map[string]string
+	unfetched []string
+}
+
+// holding is the merged change whose head is head or descends from it, "" for
+// none. A squash leaves that head off the base, and a later base edit makes the
+// content differ: only the forge's record proves the merge.
+func (m *mergedHeads) holding(ctx context.Context, head string) string {
+	if m == nil || len(m.merged) == 0 || m.base == "" {
+		return ""
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.by == nil {
+		m.read(ctx)
+	}
+	return m.by[head]
+}
+
+// read leaves by nil when ctx ends first, so a caller with time left reads again.
+func (m *mergedHeads) read(ctx context.Context) {
+	by := map[string]string{}
+	var unfetched []string
+	var mu sync.Mutex
+	var g errgroup.Group
+	g.SetLimit(branchReadWorkers)
+	for _, c := range m.merged {
+		g.Go(func() error {
+			commits, err := m.driver.RangeCommits(ctx, m.root, m.base, c.Head, nil)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				unfetched = append(unfetched, fmt.Sprintf("#%s at %s", c.ID, c.Head[:min(len(c.Head), 12)]))
+				return nil
+			}
+			for _, commit := range commits {
+				if by[commit.ID] == "" || c.ID < by[commit.ID] {
+					by[commit.ID] = c.ID
+				}
+			}
+			return nil
+		})
+	}
+	_ = g.Wait() // each read returns nil: a failed one joins unfetched
+	if ctx.Err() != nil {
+		return
+	}
+	slices.Sort(unfetched)
+	m.by, m.unfetched = by, unfetched
+}
+
+// note names the merged heads that did not read, "" when none was read or all did.
+func (m *mergedHeads) note() string {
+	if m == nil {
+		return ""
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.unfetched) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d merged change head(s) did not read here, so they hold no row: %s; run `git fetch`",
+		len(m.unfetched), strings.Join(m.unfetched, ", "))
+}
+
+// key is the merged changes a stored answer was read against. A new merge can
+// hold a head an older answer found off the branch.
+func (m *mergedHeads) key() string {
+	if m == nil || len(m.merged) == 0 {
+		return ""
+	}
+	ids := make([]string, len(m.merged))
+	for i, c := range m.merged {
+		ids[i] = fmt.Sprintf("%s@%s", c.ID, c.Head)
+	}
+	slices.Sort(ids)
+	sum := sha256.Sum256([]byte(strings.Join(ids, ",")))
+	return "merged:" + hex.EncodeToString(sum[:6])
+}
+
 func changeHeads(changes []qtypes.Change) []string {
 	heads := make([]string, len(changes))
 	for i, c := range changes {
@@ -318,6 +471,7 @@ type placeRead struct {
 	tips      map[string]string
 	upstreams map[string]string
 	changes   []qtypes.Change
+	merged    *mergedHeads
 	answers   *missingCache
 	mu        *sync.Mutex
 	// onBase holds the (row, head) pairs an earlier read found on a base.
@@ -348,6 +502,10 @@ func (r placeRead) place(ctx context.Context, row job.Job) workPlace {
 	}
 	if missing == 0 || r.upstreamLanded(ctx, p.Branch, row.Head) {
 		p.Place = placeMain
+		return p
+	}
+	if id := r.merged.holding(ctx, row.Head); id != "" {
+		p.Place, p.Change = placeMain, id
 		return p
 	}
 	p.Commits = missing
