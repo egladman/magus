@@ -2152,7 +2152,7 @@ func decodeHookEnvelope(raw string, tools agent.ToolRows) (hookRequest, bool) {
 		// in its own matcher.
 		req.LoadedSkill = envelopeString(env.ToolInput, "skill")
 		req.NothingToJudge, req.skillEvent = true, capability == types.ToolInert
-	case envelopeSchedules(env.ToolInput):
+	case envelopeSchedules(env.ToolName, env.ToolInput):
 		// A prompt queued for a later turn of this session, not a brief for a new agent.
 		req.NothingToJudge, req.Schedules = true, true
 	case capability == types.ToolContinues && continuesAgent:

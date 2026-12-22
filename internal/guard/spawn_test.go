@@ -383,6 +383,25 @@ func TestAScheduledPromptIsNoSpawn(t *testing.T) {
 	}
 }
 
+func TestHeartbeatScheduleEnvelope(t *testing.T) {
+	for _, mode := range []string{"create", "update"} {
+		for _, tool := range []string{"mcp__codex_app__automation_update", "spawn_agent", "Task", "unknown_tool"} {
+			input := map[string]any{"kind": "heartbeat", "mode": mode, "rrule": "FREQ=MINUTELY;INTERVAL=5", "prompt": "check progress", "status": "ACTIVE", "name": "progress"}
+			req, ok := decodeTestEnvelope(t, hookJSON(t, map[string]any{"session_id": "s", "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": input}))
+			require.True(t, ok)
+			expectedTool := tool
+			expectedInput := map[string]any{"prompt": "check progress", "name": "progress"}
+			if tool == "mcp__codex_app__automation_update" {
+				expectedTool = "ScheduleWakeup"
+				expectedInput = map[string]any{"prompt": "check progress", "cron": "*/5 * * * *"}
+			}
+			expected, ok := decodeTestEnvelope(t, hookJSON(t, map[string]any{"session_id": "s", "hook_event_name": "PreToolUse", "tool_name": expectedTool, "tool_input": expectedInput}))
+			require.True(t, ok)
+			assert.Equal(t, expected, req, tool)
+		}
+	}
+}
+
 type scheduledPromptSuite struct {
 	suite.Suite
 	facts, stops hint.Gate
