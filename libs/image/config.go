@@ -15,16 +15,11 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 )
 
-const (
-	historyCreatedBy = "magus image.assemble"
-	processCreatedBy = "magus container.layer"
-)
-
 // ProcessCreatedBy is the history entry [ProcessLayer] takes for a process: its env names,
 // sorted, then its argv. A value never appears, so a name carrying "=value" is cut at the "=".
-func ProcessCreatedBy(args []string, envNames []string) string {
+func ProcessCreatedBy(command string, args []string, envNames []string) string {
 	var b strings.Builder
-	b.WriteString(processCreatedBy)
+	b.WriteString(command)
 	names := make([]string, 0, len(envNames))
 	for _, n := range envNames {
 		name, _, _ := strings.Cut(n, "=")
@@ -94,7 +89,7 @@ func buildConfig(base *ocispec.Image, spec Spec, diffID digest.Digest) (ocispec.
 		cfg.Config.Labels = labels
 	}
 
-	entry := ocispec.History{CreatedBy: historyCreatedBy}
+	entry := ocispec.History{CreatedBy: spec.CreatedBy}
 	if diffID == "" {
 		entry.EmptyLayer = true
 	} else {

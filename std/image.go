@@ -488,6 +488,7 @@ func imageClient(auth *imagetypes.RegistryAuth) *oci.Client {
 
 func imageSpec(ctx context.Context, in imagetypes.Spec) (image.Spec, error) {
 	s := image.Spec{
+		CreatedBy:   "magus image.assemble",
 		Scratch:     in.Scratch,
 		Platform:    platformFromTypes(in.Platform),
 		Annotations: in.Annotations,

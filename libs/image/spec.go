@@ -15,6 +15,9 @@ import (
 // placements, and the image config. Build it as a struct literal; the zero value is
 // rejected (no base, no platform).
 type Spec struct {
+	// CreatedBy identifies the command in the new history entry.
+	CreatedBy string
+
 	// Base is an OCI Image Layout directory to build over: one image manifest, or an
 	// index holding Platform. Exactly one of Base and Scratch is set.
 	Base    string
