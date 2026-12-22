@@ -3317,6 +3317,7 @@ github.com/egladman/magus/types.Limits.HookTimeoutMs field int64 "json:\"hook_ti
 github.com/egladman/magus/types.Limits.ObservesSkillLoads field bool "json:\"observes_skill_loads,omitempty\""
 github.com/egladman/magus/types.Limits.PayloadFields field []string "json:\"payload_fields,omitempty\""
 github.com/egladman/magus/types.Limits.ResumesOnBackgroundFrom field string "json:\"resumes_on_background_from,omitempty\""
+github.com/egladman/magus/types.Limits.WiresReadHook field bool "json:\"wires_read_hook,omitempty\""
 github.com/egladman/magus/types.ListPullsRequest type struct
 github.com/egladman/magus/types.ListPullsRequest.Authors field []string
 github.com/egladman/magus/types.ListPullsRequest.Base field string
