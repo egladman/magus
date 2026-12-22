@@ -1666,6 +1666,51 @@ func (s *jobSuite) TestTheJobStoreMigratesSeveralVersionsFromWhereItStands() {
 	s.Equal(string(storeVersion(3)), storedLines(s.T(), path)[0]["api_version"])
 }
 
+// liveAtUpgrade is a store at version 11 holding job build running, its header carrying
+// writer. It returns the store one injected migration past that, over the same file.
+func (s *jobSuite) liveAtUpgrade(writer string) (*Store, string) {
+	chain := jobMigrations()[:11]
+	header := strings.TrimSuffix(headerAt(storeVersion(11)), "}") + writer + "}"
+	old, path, _ := s.migratingStore(fmt.Sprintf("%s\n%s\n", header, recordLine("build", "Running", "Running", "", "")), chain...)
+	return old.withMigrations(append(slices.Clone(chain), renamed(12, "aim", "parent"))), path
+}
+
+func (s *jobSuite) TestAnUpgradeOverALiveJobNamesTheWriterThatFinishesIt() {
+	s.Run("a release names its install line", func() {
+		next, path := s.liveAtUpgrade(`,"writer":{"version":"v0.4.3","commit":"0123456789abcdef"}`)
+		before, err := os.ReadFile(path)
+		s.Require().NoError(err)
+
+		_, err = next.Read(s.T().Context())
+
+		s.Require().ErrorContains(err, "job build is running: finish it before this magus upgrades the job store from "+string(storeVersion(11))+
+			", with magus v0.4.3 (commit 0123456789ab), which wrote it last: install that release with `magus self update --version v0.4.3`"+
+			" (this workspace declares no checkout.bootstrap script to build commit 0123456789ab with)")
+		got, err := os.ReadFile(path)
+		s.Require().NoError(err)
+		s.Equal(before, got, "nothing was migrated")
+	})
+
+	s.Run("a declared checkout.bootstrap is the other way to that build", func() {
+		next, _ := s.liveAtUpgrade(`,"writer":{"version":"v0.4.3","commit":"0123456789abcdef"}`)
+		s.Require().NoError(os.WriteFile(filepath.Join(next.root, "magus.yaml"), []byte("checkout:\n  bootstrap: hack/bootstrap.buzz\n"), 0o600))
+
+		_, err := next.Read(s.T().Context())
+
+		s.Require().ErrorContains(err, "install that release with `magus self update --version v0.4.3`, or run `")
+		s.ErrorContains(err, " buzz hack/bootstrap.buzz -- -C .` in a checkout at commit 0123456789ab")
+	})
+
+	s.Run("a header with no writer says it names none", func() {
+		next, _ := s.liveAtUpgrade("")
+
+		_, err := next.Read(s.T().Context())
+
+		s.Require().ErrorContains(err, "job build is running: finish it before this magus upgrades the job store from "+string(storeVersion(11))+
+			", but its header names no writer, so nothing names the magus that can finish it")
+	})
+}
+
 func (s *jobSuite) TestTheJobStoreAtItsVersionIsLeftAlone() {
 	body := fmt.Sprintf("%s\n%s", headerAt(storeVersion(1)), recordLine("a", "Running", "Running", "", ""))
 	st, path, notices := s.migratingStore(body, migrate.Migration{Name: "never", To: storeVersion(1), Up: func(migrate.Entry) (migrate.Entry, error) {
