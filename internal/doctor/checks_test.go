@@ -1539,14 +1539,17 @@ type observerSuite struct{ suite.Suite }
 func TestObserverSuite(t *testing.T) { suite.Run(t, new(observerSuite)) }
 
 func (s *observerSuite) TestHostWithNoReadHookIsAdviceNotFailure() {
-	got := observerCheck(2000, map[string]recorder.ObservedTally{"blind": {Writes: 40, Shell: 60}}, map[string]bool{"blind": true})
+	got := observerCheck(map[string]recorder.ObservedTally{"blind": {Writes: 40, Shell: 60}}, map[string]bool{"blind": true})
 
-	s.Equal(check.Advice, got.Status)
-	s.Equal("read telemetry unavailable for blind: its harness wires no read hook, so 100 command(s) from it carry no reading trail", got.Message)
+	s.Equal(check.Check{
+		Name:    "agent-observer",
+		Status:  check.Advice,
+		Message: "read telemetry unavailable for blind: its harness wires no read hook, so 100 command(s) from it carry no reading trail",
+	}, got)
 }
 
 func (s *observerSuite) TestWiredHostWithNoReadsFailsBesideAnUnwiredOne() {
-	got := observerCheck(2000, map[string]recorder.ObservedTally{
+	got := observerCheck(map[string]recorder.ObservedTally{
 		"blind":   {Shell: 100},
 		"sighted": {Shell: observerMinSample},
 	}, map[string]bool{"blind": true})
@@ -1558,7 +1561,7 @@ func (s *observerSuite) TestWiredHostWithNoReadsFailsBesideAnUnwiredOne() {
 }
 
 func (s *observerSuite) TestOneHostsReadsDoNotCoverAnother() {
-	got := observerCheck(2000, map[string]recorder.ObservedTally{
+	got := observerCheck(map[string]recorder.ObservedTally{
 		"loud":   {Reads: 500},
 		"silent": {Shell: observerMinSample},
 	}, nil)
@@ -1568,21 +1571,24 @@ func (s *observerSuite) TestOneHostsReadsDoNotCoverAnother() {
 }
 
 func (s *observerSuite) TestSamplesTooSmallPerHostAreNotJudged() {
-	got := observerCheck(2000, map[string]recorder.ObservedTally{"a": {Shell: 1}, "b": {Shell: 1}}, nil)
+	got := observerCheck(map[string]recorder.ObservedTally{"a": {Shell: 1}, "b": {Shell: 1}}, nil)
 
-	s.Equal(check.OK, got.Status)
-	s.Equal("2 observation(s) so far, too few to judge whether the read hook is firing", got.Message)
+	s.Equal(check.Check{
+		Name:    "agent-observer",
+		Status:  check.OK,
+		Message: "2 observation(s) so far, too few to judge whether the read hook is firing",
+	}, got)
 }
 
 func (s *observerSuite) TestSparseReadsAreAdvice() {
-	got := observerCheck(2000, map[string]recorder.ObservedTally{"a": {Reads: 1, Writes: observerReadRatio + observerMinSample}}, nil)
+	got := observerCheck(map[string]recorder.ObservedTally{"a": {Reads: 1, Writes: observerReadRatio + observerMinSample}}, nil)
 
 	s.Equal(check.Advice, got.Status)
 	s.Contains(got.Message, "too sparse")
 }
 
 func (s *observerSuite) TestNothingRecordedIsOK() {
-	got := observerCheck(2000, nil, nil)
+	got := observerCheck(nil, nil)
 
 	s.Equal(check.OK, got.Status)
 	s.Contains(got.Message, "no agent activity recorded yet")
