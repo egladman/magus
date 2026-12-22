@@ -345,7 +345,7 @@ func (s *staleContractSuite) TestJobTreeDoesNotConvertAnOlderStore() {
 
 	got := checkJobTree(s.T().Context(), place(s.T(), s.cacheDir, s.root), config.Jobs{}, time.Now().Unix())
 
-	s.Equal(check.Check{Name: "job-tree", Status: check.Fail, Evidence: check.EvidenceUnknown}, withoutWording(got))
+	s.Equal(check.Check{Status: check.Fail, Evidence: check.EvidenceUnknown}, withoutWording(got))
 	s.Contains(got.Message, "MGS1021")
 	after, err := os.ReadFile(path)
 	s.Require().NoError(err)
