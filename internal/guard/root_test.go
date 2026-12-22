@@ -372,8 +372,7 @@ func TestOrchestratorGroundworkAfterABoundSpawn(t *testing.T) {
 
 // A proven orchestrator's write inside a checkout is refused, but advised while the
 // checkout is midway through a cherry-pick; notes, a leased caller and a session with no
-// record are never judged. Proof is a live row the session handed out, on a thread its
-// host reported; on one it did not, the same row is inferred.
+// record are never judged. A handed-out row establishes proof on a host-reported thread.
 func TestGradeMainWrite(t *testing.T) {
 	deps := strictDeps(t)
 	who := hookAttribution{Host: "claude-code", Session: "s"}
@@ -419,9 +418,7 @@ func handedOutFixture(t *testing.T, rows ...jobtypes.Job) location {
 	return location{cacheDir: cacheDir, workspace: root, dir: root}
 }
 
-// The role is the live lease: a session orchestrates while a row it handed out is
-// declared, running or exited, and not once every one has passed, failed or been taken
-// back by its own `job exec`.
+// The role persists once a session hands out work, including after its rows are reaped.
 func TestReportedHostsRetainCoordinatorRoleAfterReap(t *testing.T) {
 	for _, host := range []string{"claude-code", "codex"} {
 		t.Run(host, func(t *testing.T) {
@@ -498,8 +495,6 @@ func TestOrchestrationFollowsTheLiveRows(t *testing.T) {
 	bindOnExec(t.Context(), at, who, "./magus job exec own")
 	assert.Empty(t, readCostState(facts).Forked, "a row the session takes itself is no longer handed out")
 	st := readCostState(facts)
-	st.Orchestrates = types.OrchestrationProven
-	writeCostState(facts, st)
 	st = sessionCostState(at, who, func(string) (jobtypes.Job, bool) { return jobtypes.Job{}, false }, time.Now())
 	assert.Equal(t, types.OrchestrationProven, orchestration(st, types.ThreadReported))
 	assert.Equal(t, types.OrchestrationInferred, orchestration(st, types.ThreadInferred))
