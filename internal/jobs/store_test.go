@@ -1670,7 +1670,7 @@ func (s *jobSuite) TestTheJobStoreMigratesSeveralVersionsFromWhereItStands() {
 // writer. It returns the store one injected migration past that, over the same file.
 func (s *jobSuite) liveAtUpgrade(writer string) (*Store, string) {
 	chain := jobMigrations()[:11]
-	header := strings.TrimSuffix(headerAt(storeVersion(11)), "}") + writer + "}"
+	header := fmt.Sprintf("%s%s}", strings.TrimSuffix(headerAt(storeVersion(11)), "}"), writer)
 	old, path, _ := s.migratingStore(fmt.Sprintf("%s\n%s\n", header, recordLine("build", "Running", "Running", "", "")), chain...)
 	return old.withMigrations(append(slices.Clone(chain), renamed(12, "aim", "parent"))), path
 }
@@ -1683,9 +1683,7 @@ func (s *jobSuite) TestAnUpgradeOverALiveJobNamesTheWriterThatFinishesIt() {
 
 		_, err = next.Read(s.T().Context())
 
-		s.Require().ErrorContains(err, "job build is running: finish it before this magus upgrades the job store from "+string(storeVersion(11))+
-			", with magus v0.4.3 (commit 0123456789ab), which wrote it last: install that release with `magus self update --version v0.4.3`"+
-			" (this workspace declares no checkout.bootstrap script to build commit 0123456789ab with)")
+		s.Require().ErrorContains(err, fmt.Sprintf("job build is running: finish it before this magus upgrades the job store from %s, with magus v0.4.3 (commit 0123456789ab), which wrote it last: install that release with `magus self update --version v0.4.3` (this workspace declares no checkout.bootstrap script to build commit 0123456789ab with)", storeVersion(11)))
 		got, err := os.ReadFile(path)
 		s.Require().NoError(err)
 		s.Equal(before, got, "nothing was migrated")
@@ -1706,8 +1704,7 @@ func (s *jobSuite) TestAnUpgradeOverALiveJobNamesTheWriterThatFinishesIt() {
 
 		_, err := next.Read(s.T().Context())
 
-		s.Require().ErrorContains(err, "job build is running: finish it before this magus upgrades the job store from "+string(storeVersion(11))+
-			", but its header names no writer, so nothing names the magus that can finish it")
+		s.Require().ErrorContains(err, fmt.Sprintf("job build is running: finish it before this magus upgrades the job store from %s, but its header names no writer, so nothing names the magus that can finish it", storeVersion(11)))
 	})
 }
 
