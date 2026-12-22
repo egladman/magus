@@ -89,7 +89,7 @@ func (s *stdSuite) TestContainerLayerRunsThroughTheNamedAPI() {
 	s.Require().NoError(os.WriteFile(filepath.Join(root, "src", "main.c"), []byte("int main;"), 0o644))
 	base := filepath.Join(root, "base")
 	_, err := libimage.Assemble(s.T().Context(), libimage.Spec{
-		Scratch: true, Platform: libimage.Platform{OS: "linux", Architecture: "amd64"},
+		CreatedBy: "test", Scratch: true, Platform: libimage.Platform{OS: "linux", Architecture: "amd64"},
 		Directories: []libimage.Directory{{Path: "/src", Mode: 0o755}},
 	}, base)
 	s.Require().NoError(err)

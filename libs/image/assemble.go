@@ -109,9 +109,9 @@ func baseLayers(in []ocispec.Descriptor) ([]ocispec.Descriptor, error) {
 		case l.MediaType == mediaTypeDockerLayerGzip:
 			l.MediaType = ocispec.MediaTypeImageLayerGzip
 		case isNonDistributable(l.MediaType):
-			return nil, fmt.Errorf("layer %s is non-distributable (%s): magus assembles only over layers it can copy", l.Digest, l.MediaType)
+			return nil, fmt.Errorf("layer %s is non-distributable (%s): only a layer that can be copied is assembled over", l.Digest, l.MediaType)
 		default:
-			return nil, fmt.Errorf("layer %s has media type %q, which is not a layer magus can assemble over (tar, tar+gzip, tar+zstd)", l.Digest, l.MediaType)
+			return nil, fmt.Errorf("layer %s has media type %q, which is not a layer that can be assembled over (tar, tar+gzip, tar+zstd)", l.Digest, l.MediaType)
 		}
 		out[i] = l
 	}

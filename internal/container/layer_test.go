@@ -43,10 +43,11 @@ func (s *LayerSuite) SetupTest() {
 	s.Require().NoError(os.WriteFile(conf, []byte("a=1\n"), 0o644))
 	s.base = filepath.Join(s.T().TempDir(), "base")
 	_, err = image.Assemble(s.T().Context(), image.Spec{
-		Scratch:  true,
-		Platform: image.Platform{OS: "linux", Architecture: "amd64"},
-		Files:    []image.File{{Source: conf, Path: "/etc/conf", Mode: 0o644}},
-		Config:   image.Config{Env: map[string]string{"PATH": "/bin", "A": "base"}},
+		CreatedBy: "test",
+		Scratch:   true,
+		Platform:  image.Platform{OS: "linux", Architecture: "amd64"},
+		Files:     []image.File{{Source: conf, Path: "/etc/conf", Mode: 0o644}},
+		Config:    image.Config{Env: map[string]string{"PATH": "/bin", "A": "base"}},
 	}, s.base)
 	s.Require().NoError(err)
 }
@@ -90,6 +91,13 @@ func (s *LayerSuite) TestAMissRunsTheProcessAndAHitStartsNone() {
 	s.Contains(out, "container\\layer: miss ")
 	s.Contains(out, "built\n")
 	s.Len(first.Layers, 2)
+
+	body, err := os.ReadFile(filepath.Join(first.Path, "blobs", first.Config.Digest.Algorithm().String(), first.Config.Digest.Encoded()))
+	s.Require().NoError(err)
+	var config ocispec.Image
+	s.Require().NoError(json.Unmarshal(body, &config))
+	s.Require().NotEmpty(config.History)
+	s.Equal("magus container.layer env=A -- /bin/bash -euo pipefail -c make", config.History[len(config.History)-1].CreatedBy)
 
 	created := s.srv.Created()
 	s.Require().Len(created, 1)

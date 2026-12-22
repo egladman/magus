@@ -64,7 +64,10 @@ func Layer(ctx context.Context, client *Client, store *Store, from, to string, c
 		return image.Manifest{}, err
 	}
 	key := Key(digestToTypes(parent.digest), call.Process, call.Network, before, call.PersistentDirs)
-	createdBy := image.ProcessCreatedBy("magus container.layer", call.Process.Args, slices.Sorted(maps.Keys(call.Process.Env)))
+	createdBy, err := image.ProcessCreatedBy("magus container.layer", call.Process.Args, slices.Sorted(maps.Keys(call.Process.Env)))
+	if err != nil {
+		return image.Manifest{}, fmt.Errorf("container: %w", err)
+	}
 
 	kept, hit, err := store.Get(key)
 	if err != nil {

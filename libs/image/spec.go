@@ -15,7 +15,7 @@ import (
 // placements, and the image config. Build it as a struct literal; the zero value is
 // rejected (no base, no platform).
 type Spec struct {
-	// CreatedBy identifies the command in the new history entry.
+	// CreatedBy identifies the command in the new history entry. An empty one is refused.
 	CreatedBy string
 
 	// Base is an OCI Image Layout directory to build over: one image manifest, or an
@@ -175,6 +175,9 @@ func (s Spec) validate() error {
 	}
 	if err := s.validatePlacements(); err != nil {
 		return err
+	}
+	if s.CreatedBy == "" {
+		return fmt.Errorf("createdBy is empty")
 	}
 	return s.Config.validate()
 }
