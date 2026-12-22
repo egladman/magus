@@ -334,7 +334,7 @@ var allChecks = []checkDef{
 	},
 	{
 		Name:           "agent-observer",
-		Doc:            "whether the wired observer hook is recording anything",
+		Doc:            "whether each host that wires a read hook is recording reads; a host that wires none is reported, not failed",
 		Evidence:       check.EvidenceMeasured,
 		NeedsWorkspace: true,
 		run: func(ctx context.Context, r *runner, _ []*types.Project) check.Check {

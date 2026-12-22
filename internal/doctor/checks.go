@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1925,73 +1926,110 @@ func (r *runner) ownVersion() string {
 // people to ignore the check.
 func (r *runner) checkObserverRecording(ctx context.Context) check.Check {
 	const window = 2000
-	reads, writes, shell, err := recorder.ObservedCounts(ctx, r.cacheDir(), window)
-	c := observerCheck(window, reads, writes, shell)
+	hosts, err := recorder.ObservedCounts(ctx, r.cacheDir(), window)
+	unwired, unknown := hostsWithoutReadHook(ctx, r.ws.Root(), slices.Sorted(maps.Keys(hosts)))
+	c := observerCheck(window, hosts, unwired)
+	var gaps []string
 	if err != nil {
-		// The counts leave out what did not decode, so a verdict on them alone would
-		// say nothing of the records it could not read.
+		gaps = append(gaps, fmt.Sprintf("records left out of the counts: %v", err))
+	}
+	for _, err := range unknown {
+		gaps = append(gaps, err.Error())
+	}
+	if len(gaps) > 0 {
+		// A verdict on what was read says nothing of what was not.
 		if c.Status == check.OK {
 			c.Status = check.Advice
 		}
-		c.Details = append(c.Details, fmt.Sprintf("records left out of the counts: %v", err))
+		c.Details = append(c.Details, gaps...)
 	}
 	return c
 }
 
-// observerCheck judges the observed counts in the newest window events.
-func observerCheck(window, reads, writes, shell int) check.Check {
-	const name = "agent-observer"
-	total := reads + writes + shell
+// hostsWithoutReadHook returns the hosts whose harness declares no read hook. A
+// host whose harness does not load is judged as wiring one, and is an error.
+func hostsWithoutReadHook(ctx context.Context, root string, hosts []string) (map[string]bool, []error) {
+	unwired := map[string]bool{}
+	var errs []error
+	for _, host := range hosts {
+		if host == "" {
+			continue
+		}
+		d, _, err := agent.LoadHarness(ctx, root, host)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s is judged as wiring a read hook, its harness did not load: %w", host, err))
+			continue
+		}
+		if !d.Limits.WiresReadHook {
+			unwired[host] = true
+		}
+	}
+	return unwired, errs
+}
+
+// observerCheck judges each host's tally of the newest window events. A host in
+// unwired cannot record a read, so having none is reported rather than failed.
+func observerCheck(window int, hosts map[string]recorder.ObservedTally, unwired map[string]bool) check.Check {
+	var failed, advised, counts []string
+	var judged recorder.ObservedTally
+	var sampled, sparse bool
+	for _, host := range slices.Sorted(maps.Keys(hosts)) {
+		n := hosts[host]
+		label := cmp.Or(host, "an unnamed host")
+		if unwired[host] && n.Reads == 0 {
+			advised = append(advised, fmt.Sprintf("read telemetry unavailable for %s: its harness wires no read hook, so %d command(s) from it carry no reading trail", label, n.Total()))
+			continue
+		}
+		judged.Reads += n.Reads
+		judged.Writes += n.Writes
+		judged.Shell += n.Shell
+		// One session's handful of events proves nothing about the hook.
+		if n.Total() < observerMinSample {
+			continue
+		}
+		sampled = true
+		line := fmt.Sprintf("%s: writes: %d   shell: %d   reads: %d", label, n.Writes, n.Shell, n.Reads)
+		switch {
+		case n.Reads == 0:
+			failed = append(failed, fmt.Sprintf("%s: %d observed commands and NOT ONE read, so the story behind a change cannot be reconstructed", label, n.Total()))
+			counts = append(counts, line)
+		// Advice, not fail: a sparse trail degrades the signal and breaks nothing.
+		case n.Reads*observerReadRatio < n.Writes:
+			sparse = true
+			advised = append(advised, fmt.Sprintf("%s: %d read(s) against %d write(s): the reading trail is too sparse to explain a change", label, n.Reads, n.Writes))
+			counts = append(counts, line)
+		}
+	}
+
+	c := check.Check{Name: "agent-observer", Status: check.OK}
 	switch {
-	case total == 0:
-		return check.Check{
-			Name: name, Status: check.OK,
-			Message: "no agent activity recorded yet, which is the ordinary state for a workspace no agent has run in",
-		}
-	case total < observerMinSample:
-		// Too small a sample to conclude anything. A handful of events with no reads is what a
-		// fixture, a fresh workspace, or one session's worth of work looks like, and failing on
-		// it would be this check making the exact mistake it exists to catch: reporting "we did
-		// not look" as "we looked and found nothing".
-		return check.Check{
-			Name: name, Status: check.OK,
-			Message: fmt.Sprintf("%d observation(s) so far, too few to judge whether the read hook is firing", total),
-		}
-	case reads == 0:
-		return check.Check{
-			Name: name, Status: check.Fail,
-			Message: fmt.Sprintf("%d observed commands and NOT ONE read, so the story behind a change cannot be reconstructed", total),
-			Details: []string{
-				fmt.Sprintf("writes: %d   shell: %d   reads: %d", writes, shell, reads),
-				"the usual cause is a hook resolving a magus too old to accept --observe, which",
-				"rejects the flag into an `|| true` and records nothing with nothing saying so",
-				fmt.Sprintf("check which binary the hook runs: %s (see the `guard binary` check)", hint.Doctor.String()),
-				"re-stamp the hook templates: " + hint.AgentInstall.With("<dir>", "--force"),
-			},
-		}
-	case reads*observerReadRatio < writes:
-		// Wired, recording, and still useless for its actual purpose. Measured on this
-		// repository while writing this check: 4 reads against 272 writes and 1709 shell
-		// commands, which renders as "written by <agent>" with no reading trail on essentially
-		// every file: the same missing evidence as reads==0, arriving one rung quieter.
-		// Advice rather than fail: this is a degraded signal, not a broken workspace.
-		return check.Check{
-			Name: name, Status: check.Advice,
-			Message: fmt.Sprintf("%d read(s) against %d write(s): the reading trail is too sparse to explain a change", reads, writes),
-			Details: []string{
-				fmt.Sprintf("writes: %d   shell: %d   reads: %d", writes, shell, reads),
+	case len(failed) > 0:
+		c.Status = check.Fail
+		c.Message = strings.Join(failed, "; ")
+		c.Details = append(append(counts, advised...),
+			"the usual cause is a hook resolving a magus too old to accept --observe, which",
+			"rejects the flag into an `|| true` and records nothing with nothing saying so",
+			fmt.Sprintf("check which binary the hook runs: %s (see the `guard binary` check)", hint.Doctor.String()),
+			"re-stamp the hook templates: "+hint.AgentInstall.With("<dir>", "--force"))
+	case len(advised) > 0:
+		c.Status = check.Advice
+		c.Message = strings.Join(advised, "; ")
+		c.Details = counts
+		if sparse {
+			c.Details = append(c.Details,
 				"a diff can name the agent that wrote a file but not what it had just read,",
 				"which is the one thing no forge can show - so this is the signal worth fixing",
 				"most hosts need the read hook wired separately from the command guard:",
-				"  " + hint.AgentInstall.With("<dir>", "--force"),
-			},
+				"  "+hint.AgentInstall.With("<dir>", "--force"))
 		}
+	case judged.Total() == 0:
+		c.Message = "no agent activity recorded yet, which is the ordinary state for a workspace no agent has run in"
+	case !sampled:
+		c.Message = fmt.Sprintf("%d observation(s) so far, too few to judge whether the read hook is firing", judged.Total())
 	default:
-		return check.Check{
-			Name: name, Status: check.OK,
-			Message: fmt.Sprintf("recording: %d read(s), %d write(s), %d shell command(s) in the last %d events", reads, writes, shell, window),
-		}
+		c.Message = fmt.Sprintf("recording: %d read(s), %d write(s), %d shell command(s) in the last %d events", judged.Reads, judged.Writes, judged.Shell, window)
 	}
+	return c
 }
 
 // checkSessionLoad reports whether this repository's session store holds anything a
