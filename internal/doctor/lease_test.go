@@ -3,6 +3,7 @@ package doctor
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/config"
+	"github.com/egladman/magus/internal/contract"
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
@@ -20,6 +22,7 @@ import (
 	"github.com/egladman/magus/types/check"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 // newWorkspaceLedger isolates the real user state directory and BAGGAGE, so a test run under a
@@ -42,13 +45,13 @@ func ledgerIn(t *testing.T, root string) (cacheDir string, store *jobs.Store) {
 	return cacheDir, jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root, Actor: &actor})
 }
 
-// bindCheckout records id as the checkout's binding, as the guard does when a caller whose
-// host names no session takes a job there.
 // place is the Location the doctor's runner builds for a workspace at root.
 func place(t *testing.T, cacheDir, root string) jobs.Location {
-	return jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}
+	return jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root, Skew: contract.RefuseSkew}
 }
 
+// bindCheckout records id as the checkout's binding, as the guard does when a caller whose
+// host names no session takes a job there.
 func bindCheckout(t *testing.T, cacheDir, id string) {
 	t.Helper()
 	require.NoError(t, jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir}).Bind(jobs.Caller{}, id))
@@ -284,4 +287,67 @@ func TestCheckJobTreeNamesJobsBlockedOnAnEndedDependency(t *testing.T) {
 	require.Equal(t, check.Advice, got.Status, got.Message)
 	assert.Contains(t, got.Message, "waiter is blocked on dep which is fail")
 	assert.NotContains(t, got.Message, "queued", "a dependency still running is a plan in order, not a finding")
+}
+
+type staleContractSuite struct {
+	suite.Suite
+
+	cacheDir, root string
+	store          *jobs.Store
+}
+
+func TestStaleContract(t *testing.T) {
+	suite.Run(t, new(staleContractSuite))
+}
+
+// SetupTest gives the workspace a contract no binary was built with.
+func (s *staleContractSuite) SetupTest() {
+	s.cacheDir, s.root, s.store = newWorkspaceLedger(s.T())
+	lock := filepath.Join(s.root, "internal", "commands", "testdata", "api.lock")
+	s.Require().NoError(os.MkdirAll(filepath.Dir(lock), 0o755))
+	s.Require().NoError(os.WriteFile(lock, []byte("another contract\n"), 0o644))
+	s.Require().Error(contract.RefuseSkew(s.root))
+}
+
+// written is every byte under the user state dir and the cache dir.
+func (s *staleContractSuite) written() map[string]string {
+	out := map[string]string{}
+	for _, dir := range []string{fixture.StateBase(s.T()), s.cacheDir} {
+		s.Require().NoError(filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			body, err := os.ReadFile(path)
+			out[path] = string(body)
+			return err
+		}))
+	}
+	return out
+}
+
+func (s *staleContractSuite) TestJobTreeWritesNothingForARowTheSweepEnds() {
+	seed(s.T(), s.store, jobtypes.Job{ID: "root", State: jobtypes.StatePass})
+	seed(s.T(), s.store, jobtypes.Job{ID: "root/orphan", Parent: "root", State: jobtypes.StateRunning})
+	before := s.written()
+
+	got := checkJobTree(s.T().Context(), place(s.T(), s.cacheDir, s.root), config.Jobs{}, time.Now().Unix())
+
+	s.Equal(check.Check{Name: "job-tree", Status: check.OK, Message: "every live job has a live root and a recent update"}, got)
+	s.Equal(before, s.written())
+}
+
+func (s *staleContractSuite) TestJobTreeDoesNotConvertAnOlderStore() {
+	path, err := s.store.Path()
+	s.Require().NoError(err)
+	s.Require().NoError(os.MkdirAll(filepath.Dir(path), 0o755))
+	older := `{"id":"adj/stateless","created":1,"updated":1}` + "\n"
+	s.Require().NoError(os.WriteFile(path, []byte(older), 0o644))
+
+	got := checkJobTree(s.T().Context(), place(s.T(), s.cacheDir, s.root), config.Jobs{}, time.Now().Unix())
+
+	s.Equal(check.Check{Name: "job-tree", Status: check.Fail, Evidence: check.EvidenceUnknown}, withoutWording(got))
+	s.Contains(got.Message, "MGS1021")
+	after, err := os.ReadFile(path)
+	s.Require().NoError(err)
+	s.Equal(older, string(after))
 }
