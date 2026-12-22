@@ -422,6 +422,52 @@ func handedOutFixture(t *testing.T, rows ...jobtypes.Job) location {
 // The role is the live lease: a session orchestrates while a row it handed out is
 // declared, running or exited, and not once every one has passed, failed or been taken
 // back by its own `job exec`.
+func TestReportedHostsRetainCoordinatorRoleAfterReap(t *testing.T) {
+	for _, host := range []string{"claude-code", "codex"} {
+		t.Run(host, func(t *testing.T) {
+			at := handedOutFixture(t)
+			var transcript string
+			if host == "claude-code" {
+				transcript = reportedMainTranscript(t, "parent")
+			} else {
+				home := t.TempDir()
+				t.Setenv("CODEX_HOME", home)
+				require.NoError(t, os.MkdirAll(filepath.Join(home, "sessions"), 0o700))
+				transcript = filepath.Join(home, "sessions", "rollout.jsonl")
+				require.NoError(t, os.WriteFile(transcript, []byte(`{"type":"session_meta","payload":{"id":"parent","source":"vscode","thread_source":"user"}}`+"\n"), 0o600))
+			}
+			who := (hookAttribution{Host: host, Session: "parent", Transcript: transcript}).withTranscriptCaller(false)
+			thread, from := callerThread(who, "")
+			require.Equal(t, types.AgentThreadMain, thread)
+			require.Equal(t, types.ThreadReported, from)
+			facts := hint.NewGate(at.cacheDir, who.factsKey())
+			now := time.Now()
+			st := costState{Forks: map[string]int64{"worker": now.UnixNano()}}
+			confirmForks(&st, func(id string) (jobtypes.Job, bool) {
+				return jobtypes.Job{ID: id, Created: now.Unix()}, true
+			}, now)
+			require.Equal(t, types.OrchestrationProven, st.Orchestrates)
+			writeCostState(facts, st)
+			for range 3 {
+				role := callerOrchestration(at, who, thread, from, "")
+				require.Equal(t, types.OrchestrationProven, role)
+				for _, work := range []types.DelegableClass{types.DelegableRead, types.DelegableEdit} {
+					f, ok := groundworkFinding(t.Context(), builtin.Setting{Decision: builtin.Deny}, mainCall{orchestration: role, work: work})
+					require.True(t, ok)
+					assert.True(t, f.deny)
+				}
+			}
+			other := who
+			other.Session = "other"
+			assert.Empty(t, callerOrchestration(at, other, thread, from, ""))
+			worker := who
+			worker.Agent = "worker"
+			workerThread, workerFrom := callerThread(worker, "lease")
+			assert.Empty(t, callerOrchestration(at, worker, workerThread, workerFrom, "lease"))
+		})
+	}
+}
+
 func TestOrchestrationFollowsTheLiveRows(t *testing.T) {
 	who := hookAttribution{Host: "claude-code", Session: "s"}
 	role := func(at location) types.Orchestration {
@@ -451,12 +497,18 @@ func TestOrchestrationFollowsTheLiveRows(t *testing.T) {
 	commitCheckout(t, at.workspace)
 	bindOnExec(t.Context(), at, who, "./magus job exec own")
 	assert.Empty(t, readCostState(facts).Forked, "a row the session takes itself is no longer handed out")
+	st := readCostState(facts)
+	st.Orchestrates = types.OrchestrationProven
+	writeCostState(facts, st)
+	st = sessionCostState(at, who, func(string) (jobtypes.Job, bool) { return jobtypes.Job{}, false }, time.Now())
+	assert.Equal(t, types.OrchestrationProven, orchestration(st, types.ThreadReported))
+	assert.Equal(t, types.OrchestrationInferred, orchestration(st, types.ThreadInferred))
 	assert.Empty(t, readCostState(facts).Forks)
 	assert.Equal(t, []string{"own"}, readCostState(facts).Held, "it runs the row's check as its holder")
 	releaseOnEnd(at, who, "./magus job exit own --stdin")
 	_, err := jobs.NewStore(at.jobs()).Update(t.Context(), "own", func(cur *jobtypes.Job) { cur.State = jobtypes.StateExited })
 	require.NoError(t, err)
-	assert.Empty(t, role(at), "its own row exec'd then exited leaves the session orchestrating nothing")
+	assert.Equal(t, types.OrchestrationProven, role(at), "the session retains its coordinator role after its row exits")
 }
 
 // Where no spawn would pass, groundwork names the row to hold rather than the spawn it
