@@ -476,6 +476,39 @@ func (s *StoreSuite) TestRetentionRunsInsideEveryRewrite() {
 	s.Empty(rows, "the pass dropped the row before the write")
 }
 
+func (s *StoreSuite) TestAFencedWriteTouchesNoFile() {
+	ctx := s.T().Context()
+	var fenced error
+	st := s.open(WithWriteFence(func(context.Context) error { return fenced }))
+	_, err := st.Update(ctx, "a", func(*Job) {})
+	s.Require().NoError(err)
+	before, err := os.ReadDir(s.dir)
+	s.Require().NoError(err)
+	rows, err := os.ReadFile(filepath.Join(s.dir, jobsFileName))
+	s.Require().NoError(err)
+	fenced = errors.New("stale")
+
+	_, err = st.Update(ctx, "b", func(*Job) {})
+	s.Require().ErrorIs(err, fenced, "a row write")
+	err = st.RecordAttempt(ctx, Attempt{Job: "a", N: 1, Status: AttemptStatus{Started: 1, Ended: 2, End: AttemptEndExit}})
+	s.Require().ErrorIs(err, fenced, "a log append")
+
+	after, err := os.ReadDir(s.dir)
+	s.Require().NoError(err)
+	s.Equal(baseNamesOf(before), baseNamesOf(after), "no attempts log, no lock file")
+	unchanged, err := os.ReadFile(filepath.Join(s.dir, jobsFileName))
+	s.Require().NoError(err)
+	s.Equal(rows, unchanged)
+}
+
+func baseNamesOf(entries []os.DirEntry) []string {
+	names := make([]string, len(entries))
+	for i, e := range entries {
+		names[i] = e.Name()
+	}
+	return names
+}
+
 func (s *StoreSuite) TestClearArchivesWhatItDrops() {
 	st := s.open()
 	_, err := st.Update(s.T().Context(), "a", func(*Job) {})
