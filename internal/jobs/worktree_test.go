@@ -15,6 +15,7 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/file"
+	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
@@ -1597,4 +1598,58 @@ func dirWith(t *testing.T, names ...string) string {
 		require.NoError(t, os.MkdirAll(filepath.Join(root, n), 0o755))
 	}
 	return root
+}
+
+// AdoptedAuthoritySuite pins which authority a row records once a checkout is
+// recorded on it: an adopted one may stand off its forker's commit.
+type AdoptedAuthoritySuite struct {
+	suite.Suite
+	loc     Location
+	store   *Store
+	adopted job.Worktree
+	forker  string
+}
+
+func TestAdoptedAuthoritySuite(t *testing.T) { suite.Run(t, new(AdoptedAuthoritySuite)) }
+
+func (s *AdoptedAuthoritySuite) SetupTest() {
+	repo := execRepository(s.T())
+	rules, err := builtin.AdvanceRules()
+	s.Require().NoError(err)
+	s.loc = Location{StateBase: s.T().TempDir(), CacheDir: s.T().TempDir(), Root: repo.Root(), Actor: &job.Actor{}, Authorizer: rules}
+	s.store = NewStore(s.loc)
+	s.forker = repo.Head()
+	dir := filepath.Join(s.T().TempDir(), "land")
+	repo.Git("worktree", "add", "-q", "-b", "land", dir)
+	repo.Git("-C", dir, "commit", "-q", "--allow-empty", "-m", "landed")
+	var made bool
+	s.adopted, made, err = s.store.ForkWorktree(s.T().Context(), "child", dir, "", "")
+	s.Require().NoError(err)
+	s.Require().False(made)
+	s.Require().NotEqual(s.forker, s.adopted.Base)
+	s.Require().Equal(s.forker, seed(s.T(), s.store, job.Job{ID: "child", State: job.StateDeclared}).Authority)
+}
+
+func (s *AdoptedAuthoritySuite) TestAnAdoptedCheckoutsHeadBecomesTheAuthority() {
+	row, err := s.store.RecordWorktree(s.T().Context(), "child", s.adopted)
+	s.Require().NoError(err)
+	s.Equal(s.adopted.Base, row.Authority)
+	s.Equal(s.adopted.Root, row.Worktree.Root)
+}
+
+func (s *AdoptedAuthoritySuite) TestAMadeCheckoutKeepsTheForkersAuthority() {
+	wt := s.adopted
+	wt.Made = true
+	row, err := s.store.RecordWorktree(s.T().Context(), "child", wt)
+	s.Require().NoError(err)
+	s.Equal(s.forker, row.Authority)
+}
+
+func (s *AdoptedAuthoritySuite) TestAWorkersForkKeepsItsAuthority() {
+	loc := s.loc
+	loc.Actor = &job.Actor{Lease: "child"}
+	row, err := NewStore(loc).RecordWorktree(s.T().Context(), "child", s.adopted)
+	s.Require().NoError(err)
+	s.Equal(s.forker, row.Authority)
+	s.Equal(s.adopted.Root, row.Worktree.Root)
 }
