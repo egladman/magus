@@ -147,14 +147,13 @@ func queryCommand(ctx context.Context, root string, args []string) error {
 		return err
 	}
 
-	input := strings.Join(pos, " ")
-	for _, k := range splitCSV(qf.Kind) {
-		input = fmt.Sprintf("%s kind=%s", input, k)
-	}
-
-	read := knowledge.GraphRead{Input: input, Budget: qf.Budget, Nearest: opts.Format == outputText}
+	input := queryInput(pos, qf.Kind)
+	read := knowledge.GraphRead{Input: input, Budget: qf.Budget, Nearest: true}
 	if qf.Refresh && !qf.Global && refreshIndexesNow(ctx, root, "magus query") {
 		return nil
+	}
+	if err := checkQueryKinds(ctx, root, qf, input); err != nil {
+		return err
 	}
 	var res knowledge.QueryResult
 	if qf.Refresh || qf.Global || !askServer(ctx, root, readQuery, &read, &res) {
@@ -177,7 +176,7 @@ func queryCommand(ctx context.Context, root string, args []string) error {
 
 	switch opts.Format {
 	case outputJSON, outputYAML, outputJSONL, outputTemplate, outputName:
-		return emitQueryRecord(ctx, opts, out, next)
+		return emitQueryRecord(ctx, opts, knowledge.QueryResult{Out: out, Nearest: res.Nearest}, next)
 	case outputText:
 	}
 	return writeQueryText(ctx, os.Stdout, nx, next, res)
@@ -210,12 +209,40 @@ func checkQuerySearch(ctx context.Context, qf *cliflags.QueryFlags, pos []string
 	return nil
 }
 
-// emitQueryRecord prints out as a record or as names. A script branches on
+// queryInput joins the search terms and the --kind values into one expression.
+func queryInput(pos []string, kinds string) string {
+	input := strings.Join(pos, " ")
+	for _, k := range splitCSV(kinds) {
+		input = fmt.Sprintf("%s kind=%s", input, k)
+	}
+	return input
+}
+
+// checkQueryKinds refuses a kind= filter naming no node kind. The graph is loaded only for
+// a kind magus does not mint, which a workspace's own nodes may carry.
+func checkQueryKinds(ctx context.Context, root string, qf *cliflags.QueryFlags, input string) error {
+	if knowledge.NamesOnlyBuiltinKinds(input) {
+		return nil
+	}
+	ws, err := openForRead(ctx, root)
+	if err != nil {
+		return err
+	}
+	g, err := graphReads.LoadGraph(ctx, ws, globalCfg, qf.Refresh, qf.Global, false)
+	if err != nil {
+		return err
+	}
+	return g.CheckKinds(input)
+}
+
+// emitQueryRecord prints res as a record or as names. A script branches on
 // the status, so a blind spot must not read as an emptiness here either.
-func emitQueryRecord(ctx context.Context, opts output.Options, out types.KnowledgeQueryOutput, next []types.NextStep) error {
+func emitQueryRecord(ctx context.Context, opts output.Options, res knowledge.QueryResult, next []types.NextStep) error {
+	out := res.Out
 	if err := emitQueryMatches(opts, out, next); err != nil {
 		return err
 	}
+	knowledge.PrintEmptyQuery(ctx, noticeLines{ctx: ctx, level: slog.LevelError}, res)
 	// exitForQuery passes a populated answer whatever its verdict, and a short
 	// list from a stale index reads as complete. stderr keeps stdout parseable.
 	if err := knowledge.ReportIndexStaleness(noticeLines{ctx: ctx, level: slog.LevelError}, out.Answer); err != nil {
