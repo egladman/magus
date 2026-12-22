@@ -103,9 +103,10 @@ func (a answer) write(w io.Writer, opts output.Options) error {
 		}
 		_, err := io.WriteString(w, b.String())
 		return err
-	default:
-		return errors.New("unsupported output format")
+	case output.YAML:
+		return errors.New("choose text, json, jsonl, name or template=...")
 	}
+	return fmt.Errorf("unsupported output format %q", opts.Format)
 }
 
 func (a answer) text(b *strings.Builder) {
@@ -148,6 +149,8 @@ func processLine(b *strings.Builder, p record.Process) {
 			footprint = label
 		case record.MeasureResident:
 			resident = label
+		case record.MeasureAvailable, record.MeasureGroupCurrent, record.MeasureGroupMax, record.MeasureTotal:
+			// Machine measures never sit on a process.
 		}
 	}
 	fmt.Fprintf(b, "%d  %s  %s  %q  %q\n", p.ID.PID, footprint, resident, p.Name, strings.Join(p.Args, " "))

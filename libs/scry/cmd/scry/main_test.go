@@ -134,7 +134,7 @@ func (s *ViewsSuite) TestTemplate() {
 func (s *ViewsSuite) TestDoctorNamesDefaultSocket() {
 	got, err := s.run("doctor")
 	s.Require().NoError(err)
-	s.Contains(got, "unread engine (containers are not read in this build; the selected socket is /var/run/docker.sock, from default)")
+	s.Contains(got, "unread engine (containers are not read in this build: the selected socket is /var/run/docker.sock, from default)")
 }
 
 func (s *ViewsSuite) TestDoctorNamesDockerHostSocket() {

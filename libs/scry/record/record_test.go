@@ -1,4 +1,4 @@
-package record_test
+package record
 
 import (
 	"testing"
@@ -7,24 +7,23 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/libs/scry/record"
 )
 
-type RecordSuite struct{ suite.Suite }
+type KeysSuite struct{ suite.Suite }
 
 func TestRecord(t *testing.T) {
-	suite.Run(t, new(RecordSuite))
+	suite.Run(t, new(KeysSuite))
 }
 
-func (s *RecordSuite) TestProcessKeys() {
-	got, err := json.Marshal(record.Process{
-		Version: record.ProcessVersion,
-		ID:      record.ID{PID: 7, Started: time.Unix(0, 0).UTC()},
+func (s *KeysSuite) TestProcessKeys() {
+	got, err := json.Marshal(Process{
+		Version: ProcessVersion,
+		ID:      ID{PID: 7, Started: time.Unix(0, 0).UTC()},
 		PPID:    1,
 		Name:    "worker",
 		Args:    []string{"worker", "--token", "<masked 3 chars>"},
-		Memory:  []record.Memory{{Measure: record.MeasureFootprintEstimate, Bytes: 9, Source: "status"}},
-		Unread:  []record.Unread{{Field: "resident", Reason: "denied"}},
+		Memory:  []Memory{{Measure: MeasureFootprintEstimate, Bytes: 9, Source: "status"}},
+		Unread:  []Unread{{Field: "resident", Reason: "denied"}},
 	})
 	s.Require().NoError(err)
 	s.JSONEq(`{
@@ -37,17 +36,17 @@ func (s *RecordSuite) TestProcessKeys() {
 	}`, string(got))
 }
 
-func (s *RecordSuite) TestAnswerKeys() {
-	got, err := json.Marshal(record.Answer{
-		Version:  record.AnswerVersion,
+func (s *KeysSuite) TestAnswerKeys() {
+	got, err := json.Marshal(Answer{
+		Version:  AnswerVersion,
 		Kind:     "ps",
 		Platform: "linux/amd64",
 		At:       time.Unix(0, 0).UTC(),
 		Data:     "text",
-		Unread:   []record.Unread{},
-		Elided:   &record.Elided{Shown: 8, Total: 9, Next: "scry ps --all"},
-		Next:     []record.Next{{Command: "scry ps --all", Reason: "one row left out"}},
-		Error:    &record.Error{Code: "E1", Message: "failed", Hint: "retry", URL: "https://example.com"},
+		Unread:   []Unread{},
+		Elided:   &Elided{Shown: 8, Total: 9, Next: "scry ps --all"},
+		Next:     []Next{{Command: "scry ps --all", Reason: "one row left out"}},
+		Error:    &Error{Code: "E1", Message: "failed", Hint: "retry", URL: "https://example.com"},
 	})
 	s.Require().NoError(err)
 	s.JSONEq(`{
@@ -59,8 +58,8 @@ func (s *RecordSuite) TestAnswerKeys() {
 	}`, string(got))
 }
 
-func (s *RecordSuite) TestAnswerWithoutErrorWritesNull() {
-	got, err := json.Marshal(record.Answer{Version: record.AnswerVersion, Unread: []record.Unread{}, Next: []record.Next{}})
+func (s *KeysSuite) TestAnswerWithoutErrorWritesNull() {
+	got, err := json.Marshal(Answer{Version: AnswerVersion, Unread: []Unread{}, Next: []Next{}})
 	s.Require().NoError(err)
 	s.JSONEq(`{
 		"api_version":"scry.answer/v1alpha1","kind":"","platform":"",

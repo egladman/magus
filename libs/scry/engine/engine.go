@@ -44,5 +44,5 @@ type Reader interface {
 
 // Open always fails in this build: containers are not read yet.
 func Open(src Source) (Reader, error) {
-	return nil, fmt.Errorf("containers are not read in this build; the selected socket is %s, from %s", src.Socket, src.From)
+	return nil, fmt.Errorf("containers are not read in this build: the selected socket is %s, from %s", src.Socket, src.From)
 }

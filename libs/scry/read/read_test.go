@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package read_test
+package read
 
 import (
 	"io"
@@ -13,33 +13,32 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/scry/read"
 	"github.com/egladman/magus/libs/scry/record"
 )
 
-type ReaderSuite struct {
+type readerSuite struct {
 	suite.Suite
-	reader read.Reader
+	reader Reader
 }
 
 func TestReader(t *testing.T) {
-	suite.Run(t, new(ReaderSuite))
+	suite.Run(t, new(readerSuite))
 }
 
-func (s *ReaderSuite) SetupTest() {
-	r, err := read.Open()
+func (s *readerSuite) SetupTest() {
+	r, err := Open()
 	s.Require().NoError(err)
 	s.reader = r
 }
 
-func (s *ReaderSuite) find(process *os.Process) record.Process {
+func (s *readerSuite) find(process *os.Process) record.Process {
 	rows, err := s.reader.Processes(s.T().Context(), func(id record.ID) bool { return id.PID == process.Pid })
 	s.Require().NoError(err)
 	s.Require().Len(rows.Rows, 1, "%v", rows.Unread)
 	return rows.Rows[0]
 }
 
-func (s *ReaderSuite) footprint(p record.Process) uint64 {
+func (s *readerSuite) footprint(p record.Process) uint64 {
 	for _, m := range p.Memory {
 		if m.Measure == record.MeasureFootprint {
 			s.Require().NotZero(m.Bytes)
@@ -50,7 +49,7 @@ func (s *ReaderSuite) footprint(p record.Process) uint64 {
 	return 0
 }
 
-func (s *ReaderSuite) TestSelf() {
+func (s *readerSuite) TestSelf() {
 	self, err := os.FindProcess(os.Getpid())
 	s.Require().NoError(err)
 	defer self.Release()
@@ -64,12 +63,12 @@ func (s *ReaderSuite) TestSelf() {
 	s.Error(err)
 }
 
-func (s *ReaderSuite) TestRootRefused() {
-	_, err := read.Open(read.WithRoot(s.T().TempDir()))
+func (s *readerSuite) TestRootRefused() {
+	_, err := Open(WithRoot(s.T().TempDir()))
 	s.ErrorContains(err, "reader over a root")
 }
 
-func (s *ReaderSuite) TestMachine() {
+func (s *readerSuite) TestMachine() {
 	m, err := s.reader.Machine(s.T().Context())
 	s.Require().NoError(err)
 	s.Require().NotEmpty(m.Memory)
@@ -82,7 +81,7 @@ func (s *ReaderSuite) TestMachine() {
 
 const allocation = 200 << 20
 
-func (s *ReaderSuite) TestGrowth() {
+func (s *readerSuite) TestGrowth() {
 	if os.Args[len(os.Args)-1] == "allocate" {
 		s.allocate()
 		return
@@ -118,7 +117,7 @@ func (s *ReaderSuite) TestGrowth() {
 	s.InDelta(allocation, float64(s.footprint(after))-float64(before), allocation/10)
 }
 
-func (s *ReaderSuite) allocate() {
+func (s *readerSuite) allocate() {
 	var ready [1]byte
 	_, err := os.Stdout.Write(ready[:])
 	s.Require().NoError(err)
@@ -136,7 +135,7 @@ func (s *ReaderSuite) allocate() {
 }
 
 func BenchmarkProcesses(b *testing.B) {
-	r, err := read.Open()
+	r, err := Open()
 	if err != nil {
 		b.Fatal(err)
 	}

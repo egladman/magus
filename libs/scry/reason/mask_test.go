@@ -1,11 +1,9 @@
-package reason_test
+package reason
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/suite"
-
-	"github.com/egladman/magus/libs/scry/reason"
 )
 
 type MaskSuite struct{ suite.Suite }
@@ -16,7 +14,7 @@ func TestMask(t *testing.T) {
 
 func (s *MaskSuite) check(args, want []string) {
 	original := append([]string{}, args...)
-	got, changed := reason.Mask(args)
+	got, changed := Mask(args)
 	s.Equal(want, got)
 	s.Equal(original, args)
 	if changed {
@@ -87,7 +85,7 @@ func (s *MaskSuite) TestFlags() {
 }
 
 func (s *MaskSuite) TestShort() {
-	s.Equal("git push", reason.Short([]string{"/bin/git", "--verbose", "push", "origin"}))
-	s.Equal("git", reason.Short([]string{"git", "--token", "abc"}))
-	s.Empty(reason.Short(nil))
+	s.Equal("git push", Short([]string{"/bin/git", "--verbose", "push", "origin"}))
+	s.Equal("git", Short([]string{"git", "--token", "abc"}))
+	s.Empty(Short(nil))
 }
