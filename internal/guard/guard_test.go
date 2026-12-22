@@ -2151,9 +2151,8 @@ func TestPendingSetCoversFilesUnderAnUntrackedDirectory(t *testing.T) {
 	assert.False(t, set.covers(filepath.Join(root, "b.buzz")))
 }
 
-// profileRules isolates the test and returns rules with no approval authority, so the
-// working tree is the whole workspace policy, and the user tier's config directory. Rules
-// are registered directly rather than loaded, so no magusfile is compiled.
+// profileRules returns isolated rules whose working tree is the whole policy, and the
+// user tier's config directory. No magusfile is compiled.
 func profileRules(t *testing.T, level types.GuardProfile) (*WorkspaceRules, string) {
 	t.Helper()
 	testkit.Isolate(t)
@@ -2242,9 +2241,8 @@ func TestLoadApprovedBuiltinsWithoutAnAuthority(t *testing.T) {
 	require.Error(t, err, "a magus.yaml that does not load is an error")
 }
 
-// The push facts come through the version control that resolves in the checkout: a
-// branch checkout names its branch, a detached one names none, and a directory under no
-// version control is unknown.
+// Push facts come from the checkout's version control: a detached checkout names no
+// branch, and a directory under none is unknown.
 func TestCheckoutStateAt(t *testing.T) {
 	repo := testkit.NewRepository(t, map[string]string{"README": "x\n"})
 	root := repo.Root()
@@ -2263,11 +2261,8 @@ func TestCheckoutStateAt(t *testing.T) {
 	assert.Nil(t, checkoutStateAt(withSecrets(t.Context()), t.TempDir()), "outside any version control")
 }
 
-// The 10-13 lapses stalled in the job store's read, which sweeps it and can run the VCS
-// once per row: every hook ran out after its load_rules phase with no phase named. The read
-// is now a timed phase bounded by the deadline: a store that never answers pins the
-// deadline's error, records job_rows lapsed, answers a second read at once, and reaches the
-// workspace rules as a lapse. A FIFO with no writer stands in for the stalled store.
+// The job store's read can run the VCS once per row, so the deadline bounds
+// it. A FIFO with no writer stands in for a stalled store.
 func TestJobRowsReadIsBoundedByTheDeadline(t *testing.T) {
 	mkfifo, err := exec.LookPath("mkfifo")
 	if err != nil {
