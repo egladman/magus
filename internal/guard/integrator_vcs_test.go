@@ -65,6 +65,14 @@ func (s *IntegratorVCSSuite) TestCherryPicksAnIntegratedCommitOutsideItsWritePat
 	s.Empty(s.judge("git cherry-pick "+picked), "the integrator lands other rows' paths")
 }
 
+func (s *IntegratorVCSSuite) TestAPrimaryCheckoutRefusalNamesAMergeInItsOwnThatPasses() {
+	s.repo.add("done-a")
+	reason := s.judge(fmt.Sprintf("git -C %s merge --ff-only done-a", s.repo.main))
+	s.Contains(reason, fmt.Sprintf("commit or merge in %s, the job's own, and report the commit id", s.landing))
+	s.Empty(s.judge("git merge --ff-only done-a"))
+	s.Empty(s.judge("git merge --no-ff done-a"))
+}
+
 func (s *IntegratorVCSSuite) TestRevertsACommitOnItsBranch() {
 	s.repo.commit(s.landing)
 	s.Empty(s.judge("git revert --no-edit HEAD"))
