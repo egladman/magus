@@ -277,7 +277,7 @@ func (s *HolderStoppedSuite) TestASessionEndStillEndsAStampedRow() {
 func (s *HolderStoppedSuite) TestOneCallEndsAStampedRow() {
 	s.Require().NoError(s.store.StampHolderStopped(s.T().Context(), s.worker))
 
-	ended, already, refused := Abandon(s.T().Context(), NewStore(s.loc), []string{"w"})
+	ended, already, refused := Abandon(s.T().Context(), NewStore(s.loc), []string{"w"}, OpenChanges{})
 	s.Empty(refused)
 	s.Empty(already)
 	s.Require().Len(ended, 1)
@@ -355,7 +355,7 @@ func (s *HolderStoppedSuite) TestALaterForkOverlapsAStampedHolderUntilItEnds() {
 
 	s.Equal(job.WriteProofOverlapping, s.store.WriteProof([]job.Job{s.row("w"), later}, later), "recorded, never refused")
 
-	_, _, refused := Abandon(s.T().Context(), NewStore(s.loc), []string{"w"})
+	_, _, refused := Abandon(s.T().Context(), NewStore(s.loc), []string{"w"}, OpenChanges{})
 	s.Empty(refused)
 	s.Equal(job.WriteProofAlone, s.store.WriteProof([]job.Job{s.row("w"), later}, later))
 }

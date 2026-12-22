@@ -246,6 +246,140 @@ func joinDescendants(descs []descendant) string {
 	return strings.Join(parts, "; ")
 }
 
+// endPlace is where the work of a row ended for its holder stands, as the end records it.
+type endPlace struct {
+	landed bool
+	// where completes the row's end_reason.
+	where string
+}
+
+func (p endPlace) reason(ended string) string {
+	return ended + "; " + p.where
+}
+
+// placeEnds places the work of each of ids ending for its holder ([Store.placesEnd]) and
+// returns what each end records. Work left waiting, or whose place does not read, is
+// refused instead.
+func (s *Store) placeEnds(ctx context.Context, rows []job.Job, ids []string, open OpenChanges) (map[string]endPlace, map[string]error) {
+	places, refused := map[string]endPlace{}, map[string]error{}
+	var work []job.Job
+	for _, id := range ids {
+		i := slices.IndexFunc(rows, func(r job.Job) bool { return r.ID == id })
+		if i < 0 || !s.placesEnd(rows[i]) {
+			continue
+		}
+		row := rows[i].Clone()
+		if carrier := liveCarrier(rows, id); carrier != "" {
+			places[id] = endPlace{where: fmt.Sprintf("live job %s integrates its work", carrier)}
+			continue
+		}
+		if row.Head == "" && row.State.Live() {
+			row.Head, row.HeadUnread = exitHead(ctx, row)
+			if row.Head == "" && row.HeadUnread == "" {
+				continue
+			}
+		}
+		if row.Head != "" && row.Head == checkpointRevision(row.Checkpoint) {
+			continue
+		}
+		work = append(work, row)
+	}
+	if len(work) == 0 {
+		return places, refused
+	}
+	// The other waiting rows are placed too: one of them may carry this work.
+	placing := slices.DeleteFunc(placedRows(rows, s.root), func(r job.Job) bool { return slices.Contains(ids, r.ID) })
+	placing = append(placing, work...)
+	driver, why := resolveDriver(ctx, s.root)
+	var placed []workPlace
+	err := errors.New(why)
+	if driver != nil {
+		placed, _, err = placeWith(ctx, driver, s.root, placing, open, s.now())
+	}
+	if err != nil {
+		for _, row := range work {
+			refused[row.ID] = waitingError(row.ID, "where its work stands does not read: "+err.Error())
+		}
+		return places, refused
+	}
+	names := map[string]string{}
+	for _, p := range placed {
+		names[p.Head] = p.Name()
+	}
+	for _, p := range placed {
+		if !slices.ContainsFunc(work, func(r job.Job) bool { return r.ID == p.Job }) {
+			continue
+		}
+		head := p.Head[:min(len(p.Head), 12)]
+		switch {
+		case p.Place == placeMain:
+			places[p.Job] = endPlace{landed: true, where: fmt.Sprintf("a base holds its head %s, so its work landed", head)}
+		case p.Place == placeProposed:
+			places[p.Job] = endPlace{where: fmt.Sprintf("open change #%s carries its head %s", p.Change, head)}
+		case p.Waiting() && p.CarriedBy != "":
+			places[p.Job] = endPlace{where: fmt.Sprintf("the waiting work at %s carries its head %s", cmp.Or(names[p.CarriedBy], p.CarriedBy), head)}
+		case p.Place == placeUnread:
+			refused[p.Job] = waitingError(p.Job, "where its work stands does not read: "+p.Why)
+		default:
+			refused[p.Job] = waitingError(p.Job, fmt.Sprintf("its work at %s reads %s, %d commit(s) no base holds and nothing carries", p.Name(), p.Place, p.Commits))
+		}
+	}
+	return places, refused
+}
+
+// placesEnd reports whether ending row places its work first: a row someone else holds,
+// that wrote, and whose work is neither landed nor set aside.
+func (s *Store) placesEnd(row job.Job) bool {
+	wrote := row.Registered != 0 && !row.ReadOnly && row.Delivery != job.DeliveryFindings && !row.ServerRun()
+	return wrote && !row.Landed && row.LeftUnmerged == "" && !s.endsOwnRow(row)
+}
+
+// liveCarrier is the live row that integrates id, "" for none.
+func liveCarrier(rows []job.Job, id string) string {
+	i := slices.IndexFunc(rows, func(r job.Job) bool { return r.ID != id && r.State.Live() && slices.Contains(r.Integrates, id) })
+	if i < 0 {
+		return ""
+	}
+	return rows[i].ID
+}
+
+// waitingError refuses ending id, naming both ways its work stops waiting.
+func waitingError(id, what string) error {
+	return fmt.Errorf("jobs: ending %s here leaves its work waiting with no reader: %s: merge it, or set it aside with `%s` and {\"api_version\":%q,\"id\":%q,\"left_unmerged\":\"<why, or superseded by <id>>\"}, then end it",
+		id, what, hint.JobApply.With("--stdin"), job.APIVersion, id)
+}
+
+// recordEndPlace adds p to the end the store just recorded for row. The end write's hook
+// sets end_reason and keeps landed as it was, so this is a second write.
+func (s *Store) recordEndPlace(ctx context.Context, row job.Job, p endPlace) (job.Job, error) {
+	row.Landed = row.Landed || p.landed
+	row.EndReason = p.reason(row.EndReason)
+	if s.dryRun {
+		return row, nil
+	}
+	err := s.Rewrite(ctx, func(cur *job.Rows) error {
+		i := slices.IndexFunc(cur.Jobs, func(r job.Job) bool { return r.ID == row.ID })
+		if i < 0 {
+			return fmt.Errorf("jobs: %s's row went before where its work stands was recorded", row.ID)
+		}
+		cur.Jobs[i].Landed, cur.Jobs[i].EndReason = row.Landed, row.EndReason
+		row = cur.Jobs[i]
+		return nil
+	})
+	return row, err
+}
+
+// RefuseWaitingRemoval refuses removing id's row while its work waits unread, as
+// [Abandon] refuses ending it. open is the change list the work is placed against.
+func (s *Store) RefuseWaitingRemoval(ctx context.Context, id string, open OpenChanges) error {
+	rows, err := s.List(ctx, job.IncludingEnded())
+	if err != nil {
+		return err
+	}
+	_, refused := s.placeEnds(ctx, rows, []string{id}, open)
+	return refused[id]
+}
+
 // Abandon ends each of ids as no_return, as [Exit] does with no result, every descendant
 // before its ancestors, and returns the rows it ended, one `<id> already ended` line for
 // each id that had already ended, and one error for each other id it did not end.
@@ -255,7 +389,7 @@ func joinDescendants(descs []descendant) string {
 // uncommitted work in its write paths or a running check. Then the end needs a person, who
 // disposes the attention request the refusal names (the guard denies an agent that), and
 // the same call proceeds afterwards.
-func Abandon(ctx context.Context, store *Store, ids []string) ([]job.Job, []error, []error) {
+func Abandon(ctx context.Context, store *Store, ids []string, open OpenChanges) ([]job.Job, []error, []error) {
 	rows, err := store.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return nil, nil, []error{err}
@@ -297,6 +431,19 @@ func Abandon(ctx context.Context, store *Store, ids []string) ([]job.Job, []erro
 			}
 		}
 	}
+	live := slices.DeleteFunc(slices.Clone(ids), func(id string) bool {
+		return !slices.ContainsFunc(rows, func(r job.Job) bool { return r.ID == id && r.State.Live() })
+	})
+	places, unplaced := store.placeEnds(ctx, rows, live, open)
+	for _, id := range live {
+		if err := unplaced[id]; err != nil && !blocked[id] {
+			refused = append(refused, err)
+			blocked[id] = true
+			for _, a := range job.Ancestors(rows, id) {
+				blocked[a.ID] = blocked[a.ID] || slices.Contains(ids, a.ID)
+			}
+		}
+	}
 	order := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return blocked[id] })
 	slices.SortStableFunc(order, func(a, b string) int {
 		return cmp.Compare(len(job.Ancestors(rows, b)), len(job.Ancestors(rows, a)))
@@ -312,6 +459,14 @@ func Abandon(ctx context.Context, store *Store, ids []string) ([]job.Job, []erro
 		if err != nil {
 			refused = append(refused, err)
 			continue
+		}
+		if p, ok := places[id]; ok {
+			placed, err := store.recordEndPlace(ctx, stored, p)
+			if err != nil {
+				refused = append(refused, fmt.Errorf("jobs: %s ended, and where its work stands was not recorded: %w", id, err))
+			} else {
+				stored = placed
+			}
 		}
 		ended = append(ended, stored)
 	}

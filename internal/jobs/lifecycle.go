@@ -1210,6 +1210,8 @@ type PruneOptions struct {
 	All bool
 	// DryRun decides what would end and writes nothing.
 	DryRun bool
+	// Open is the change list a named prune places each row's work against.
+	Open OpenChanges
 }
 
 // Pruned is what [Store.Prune] ended, in the order they ended, and the exited rows it
@@ -1252,17 +1254,27 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 	// below holds the verdict against a fresh read, so a row that joined a tree since
 	// is refused rather than ended on this view.
 	var taken []job.Job
-	if !opts.DryRun {
+	var places map[string]endPlace
+	if !opts.DryRun || len(named) > 0 {
 		w.unheld = s.unheldSet(f.Jobs)
 		preview, err := w.prunable(f.Jobs, window, opts.All, named)
 		if err != nil {
 			return Pruned{}, err
 		}
-		if taken, err = w.treeEndings(f.Jobs, preview, window); err != nil {
-			return Pruned{}, err
+		if !opts.DryRun {
+			if taken, err = w.treeEndings(f.Jobs, preview, window); err != nil {
+				return Pruned{}, err
+			}
+			if err := s.refuseTreeEndings(ctx, f.Jobs, preview, taken, named); err != nil {
+				return Pruned{}, err
+			}
 		}
-		if err := s.refuseTreeEndings(ctx, f.Jobs, preview, taken, named); err != nil {
-			return Pruned{}, err
+		// Only a named prune is a person ending these rows; an unnamed one sweeps,
+		// and its waiting work stays counted.
+		if len(named) > 0 {
+			if places, err = s.placePrune(ctx, w, f.Jobs, preview, opts.Open); err != nil {
+				return Pruned{}, err
+			}
 		}
 	}
 
@@ -1279,6 +1291,11 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 			return err
 		}
 		kept = w.awaitingReap(cur.Jobs, out, window, named)
+		for k, e := range out {
+			if p, ok := places[e.ID]; ok {
+				out[k].Reason = p.reason(e.Reason)
+			}
+		}
 		if opts.DryRun || len(out) == 0 {
 			return job.ErrSkipWrite
 		}
@@ -1295,7 +1312,7 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 			i := slices.IndexFunc(cur.Jobs, func(r job.Job) bool { return r.ID == e.ID })
 			cur.Jobs[i].State = job.StateNoReturn
 			cur.Jobs[i].EndReason = e.Reason
-			cur.Jobs[i].Landed = w.proved(e.ID, e.Reason)
+			cur.Jobs[i].Landed = w.proved(e.ID, e.Reason) || places[e.ID].landed
 			cur.Jobs[i].Updated = w.now
 			if err := ended.hold(ctx, s, cur.Jobs, cur.Jobs[i]); err != nil {
 				return err
@@ -1311,6 +1328,25 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 		return pruned, err
 	}
 	return pruned, nil
+}
+
+// placePrune places the work of each row a named prune ends ([Store.placeEnds]). A row
+// the landing probe proved is left out: its end records the landing already.
+func (s *Store) placePrune(ctx context.Context, w *sweeper, rows []job.Job, out []Ending, open OpenChanges) (map[string]endPlace, error) {
+	var ids []string
+	for _, e := range out {
+		if !w.proved(e.ID, e.Reason) {
+			ids = append(ids, e.ID)
+		}
+	}
+	places, refused := s.placeEnds(ctx, rows, ids, open)
+	var errs []error
+	for _, id := range ids {
+		if err := refused[id]; err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return places, errors.Join(errs...)
 }
 
 // prunable is what [Store.Prune] ends, repeated to a fixed point like [sweeper.dead]
