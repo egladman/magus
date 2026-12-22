@@ -2,19 +2,85 @@ package knowledge
 
 import (
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"maps"
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 func sampleGraph() *Graph { return mergeAll(AssembleShards(sampleInputs())) }
+
+type QueryKindSuite struct{ suite.Suite }
+
+func TestQueryKinds(t *testing.T) { suite.Run(t, new(QueryKindSuite)) }
+
+func (s *QueryKindSuite) TestAnUnknownKindIsRefusedListingTheKinds() {
+	g := sampleGraph()
+
+	err := g.CheckKinds("kind=func id=~(?i)landed")
+
+	s.Require().ErrorIs(err, types.KindNotInGraph)
+	s.Require().ErrorContains(err, `kind "func" is not a node kind`)
+	s.Require().ErrorContains(err, "function, import")
+	s.Require().ErrorContains(err, "for Go code run magus query 'kind=symbol <words>'")
+}
+
+func (s *QueryKindSuite) TestEverySpellingOfAnUnknownKindIsRefused() {
+	g := sampleGraph()
+
+	s.Require().ErrorIs(g.CheckKinds("kind=bogus reachedmain"), types.KindNotInGraph)
+	s.Require().ErrorIs(g.CheckKinds("kind:bogus"), types.KindNotInGraph)
+	s.Require().ErrorIs(g.CheckKinds("kind!=bogus"), types.KindNotInGraph)
+	s.Require().ErrorIs(g.CheckKinds("kind=~^bog"), types.KindNotInGraph)
+	s.Require().ErrorIs(g.CheckKinds("kind=bog*"), types.KindNotInGraph)
+	s.Require().ErrorIs(g.CheckKinds("kind=spell kind=bogus"), types.KindNotInGraph)
+}
+
+// A kind the loaded layers hold no node of, symbol before its shards load, is still a kind.
+func (s *QueryKindSuite) TestABuiltinKindPassesWithoutANodeOfIt() {
+	s.Require().NoError(NewGraph().CheckKinds("kind=symbol kind!=op kind=~spell|op kind=doc*"))
+	s.True(NamesOnlyBuiltinKinds("kind=symbol build"))
+}
+
+func (s *QueryKindSuite) TestAKindOnlyTheGraphsNodesCarryPasses() {
+	g := sampleGraph()
+	g.AddNode(types.KnowledgeNode{ID: "runbook:deploy", Kind: "runbook", Label: "deploy"})
+
+	s.False(NamesOnlyBuiltinKinds("kind=runbook"))
+	s.Require().NoError(g.CheckKinds("kind=runbook"))
+	s.Require().ErrorContains(g.CheckKinds("kind=bogus"), "runbook")
+}
+
+// The kind constants have no set beside them, so this reads them from the source.
+func (s *QueryKindSuite) TestEveryDeclaredKindIsBuiltIn() {
+	file, err := parser.ParseFile(token.NewFileSet(), "../../../types/knowledge.go", nil, 0)
+	s.Require().NoError(err)
+	var declared []string
+	for name, obj := range file.Scope.Objects {
+		if obj.Kind != ast.Con || !strings.HasPrefix(name, "Kind") {
+			continue
+		}
+		lit, ok := obj.Decl.(*ast.ValueSpec).Values[0].(*ast.BasicLit)
+		s.Require().True(ok, name)
+		value, err := strconv.Unquote(lit.Value)
+		s.Require().NoError(err)
+		declared = append(declared, value)
+	}
+
+	s.ElementsMatch(declared, builtinNodeKinds)
+}
 
 func matchIDs(ms []types.KnowledgeMatch) []string {
 	out := make([]string, len(ms))
