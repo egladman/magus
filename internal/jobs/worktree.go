@@ -1163,9 +1163,15 @@ func (s *Store) PinBinary(ctx context.Context, id string) ([]job.Job, error) {
 	return pinned, nil
 }
 
-// RecordWorktree records wt as the checkout job id owns.
+// RecordWorktree records wt as the checkout job id owns. One no fork made for the row may
+// stand off the forker's commit, so the row's Authority moves to that checkout's, where
+// [Location.Authorizer] permits it.
 func (s *Store) RecordWorktree(ctx context.Context, id string, wt job.Worktree) (job.Job, error) {
-	return s.writeWorktree(ctx, id, func(w *job.Worktree) { *w = wt })
+	row, err := s.writeWorktree(ctx, id, func(w *job.Worktree) { *w = wt })
+	if err != nil || wt.Made {
+		return row, err
+	}
+	return s.advanceToCheckout(ctx, row, wt.Root)
 }
 
 // writeWorktree rewrites the worktree record of row id, the one field no declaration
