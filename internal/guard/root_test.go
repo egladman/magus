@@ -486,9 +486,10 @@ func TestOrchestrationFollowsTheLiveRows(t *testing.T) {
 		assert.Equal(t, tc.want, role(at), tc.name)
 	}
 
+	judged := time.Now()
 	at := handedOutFixture(t, jobtypes.Job{ID: "own", State: jobtypes.StateRunning})
 	facts := hint.NewGate(at.cacheDir, who.factsKey())
-	writeCostState(facts, costState{Forked: []string{"own"}, Forks: map[string]int64{"own": 1}})
+	writeCostState(facts, costState{Forked: []string{"own"}, Forks: map[string]int64{"own": judged.UnixNano()}})
 	require.Equal(t, types.OrchestrationProven, role(at))
 	fixtureGit(t, at.workspace, "init", "-q", "-b", "main")
 	commitCheckout(t, at.workspace)

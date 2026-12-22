@@ -871,7 +871,7 @@ func callerOrchestration(at location, who hookAttribution, thread types.AgentThr
 	return orchestration(sessionCostState(at, who, liveRowLookup(context.Background(), at), time.Now()), from)
 }
 
-// forkConfirmWindow is how long a fork the thread ran waits for the store to show its row.
+// forkConfirmWindow bounds when the store can create a row for a fork attempt.
 // A fork the store never shows, refused or failed, proves nothing.
 const forkConfirmWindow = 10 * time.Minute
 
@@ -923,13 +923,13 @@ func forkedIDs(line string) []string {
 	return ids
 }
 
-// confirmForks moves to st.Forked each fork the store now shows live, created no earlier
-// than the call that ran it. A fork older than forkConfirmWindow that the store never
-// showed is dropped.
+// confirmForks credits a live row created within the fork window even if the
+// first lookup happens later. The store records creation in whole seconds.
 func confirmForks(st *costState, live func(id string) (job.Job, bool), now time.Time) {
 	for id, judged := range st.Forks {
 		at := time.Unix(0, judged)
-		if row, ok := live(id); ok && row.Created >= at.Unix() {
+		deadline := at.Add(forkConfirmWindow)
+		if row, ok := live(id); ok && row.Created >= at.Unix() && row.Created <= deadline.Unix() {
 			if !slices.Contains(st.Forked, id) {
 				st.Forked = append(st.Forked, id)
 			}
@@ -937,7 +937,7 @@ func confirmForks(st *costState, live func(id string) (job.Job, bool), now time.
 			delete(st.Forks, id)
 			continue
 		}
-		if now.Sub(at) > forkConfirmWindow {
+		if now.After(deadline) {
 			delete(st.Forks, id)
 		}
 	}
