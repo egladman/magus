@@ -341,7 +341,13 @@ var scheduleShapeKeys = []string{"cron", "delaySeconds", "delay_seconds"}
 
 // envelopeSchedules reports a prompt queued for later in this session, which carries a
 // prompt as a spawn does and briefs no new agent.
-func envelopeSchedules(input map[string]any) bool {
+func envelopeSchedules(tool string, input map[string]any) bool {
+	if tool == "mcp__codex_app__automation_update" {
+		return envelopeString(input, "kind") == "heartbeat" &&
+			slices.Contains([]string{"create", "update"}, envelopeString(input, "mode")) &&
+			envelopeString(input, "rrule") != "" && envelopeString(input, "prompt") != ""
+	}
+
 	return envelopeString(input, "prompt") != "" && slices.ContainsFunc(scheduleShapeKeys, func(k string) bool {
 		_, present := input[k]
 		return present

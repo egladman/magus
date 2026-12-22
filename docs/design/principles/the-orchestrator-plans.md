@@ -8,21 +8,20 @@ tags: [design, principle, agents, jobs]
 # The orchestrator plans, workers work, the integrator lands
 
 The root decides what to delegate. A worker can return a finding without
-loading a large source tree into the root's context. The root can still
-read a file, test a hypothesis, edit a path it owns or run a build when
-that is the shortest way to finish the work.
+loading a large source tree into the root's context. Once the root delegates,
+it plans, coordinates and decides what lands for the rest of the session.
 
 - **The orchestrator** plans, coordinates and decides what lands. Delegating
-  a task leaves its own tools available.
+  a task commits it to coordinating for the rest of the session.
 - **A worker** reads, edits and checks within its job's grants.
 - **The integrator** owns the landing checkout and can combine finished work,
   regenerate outputs and commit.
 
 ## Enforced by
 
-- This repository sets `orchestrator-groundwork` to `advise` in
-  `hack/policy/builtins.buzz`. After delegation the guard advises once per
-  class of work. Explicit safety rules and path ownership still apply.
+- After delegation, `orchestrator-groundwork` denies root groundwork for the
+  remainder of the session in Claude Code and Codex. Workers read, edit and
+  check within their grants.
 - An unleased root can open a new desktop session. A subagent or a caller
   acting under a lease still goes through the spawn checks.
 - A spawn's description names its row and role (`<parent>/<role> <job>`), so the
@@ -49,8 +48,8 @@ grep -rn "doctrine" .
 sed -n 1,400p docs/doctrine.md
 ```
 
-The root loads hundreds of lines for a question a worker could answer in one
-paragraph. Those lines consume context on each later call.
+After delegating, the root loads hundreds of lines for a question a worker
+could answer in one paragraph. Those lines consume context on each later call.
 
 ## See also
 

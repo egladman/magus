@@ -7,7 +7,6 @@ namespace agentpolicy\builtins;
 // are what justified each deny here, kept where a workspace can reread them rather than
 // in the rule's shipped text.
 export final BUILTINS: {str: any} = {
-    "orchestrator-groundwork": {"decision": "advise"},
     // A delegated row's explicit host model must match the tier it records.
     "spawn-names-model": {"decision": "deny"},
     // 120 lines is the p90 of a bounded read. 2026-09-26, 66,548 Bash reads: 8,394

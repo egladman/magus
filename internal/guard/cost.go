@@ -191,9 +191,8 @@ type costState struct {
 	// Pending maps a tool call the transcript shows started to its tool and delegable
 	// class, until its result arrives.
 	Pending map[string]pendingCall `json:"pending,omitempty"`
-	// Orchestrates is whether the thread hands its work to workers as of the last call:
-	// proven while a row in Forked is live, and "" once every one has ended or been taken
-	// back. sessionCostState derives it from the job store on every read.
+	// Orchestrates records whether this thread has handed work to a worker.
+	// Proof survives the end or reaping of the handed-out job.
 	Orchestrates types.Orchestration `json:"orchestrates,omitempty"`
 	// Forks maps each job id the thread ran a fork of to when that call was judged, in
 	// unix nanoseconds, until the store shows the row or forkConfirmWindow passes.
@@ -824,6 +823,7 @@ func noteMainSpawn(at location, who hookAttribution, lease, row string) {
 	added := row != "" && !slices.Contains(st.Forked, row)
 	if added {
 		st.Forked = append(st.Forked, row)
+		st.Orchestrates = types.OrchestrationProven
 	}
 	if streak == 0 && !added {
 		return
@@ -845,16 +845,17 @@ func orchestration(st costState, from types.ThreadSource) types.Orchestration {
 }
 
 // sessionCostState is who's main-thread record now: forks the store has shown.
-// Orchestrates is proven while a handed-out row is live, an exited one until `job reap`.
-// The role is the live lease, never history. It writes nothing.
+// A confirmed handoff establishes the role for the remainder of this thread.
 func sessionCostState(at location, who hookAttribution, live func(id string) (job.Job, bool), now time.Time) costState {
 	st := readCostState(hint.NewGate(at.cacheDir, who.factsKey()))
 	if len(st.Forks) > 0 {
 		confirmForks(&st, live, now)
+		if st.Orchestrates == types.OrchestrationProven {
+			writeCostState(hint.NewGate(at.cacheDir, who.factsKey()), st)
+		}
 	}
 	st.Held = slices.DeleteFunc(st.Held, func(id string) bool { _, ok := live(id); return !ok })
-	st.Orchestrates = ""
-	if slices.ContainsFunc(st.Forked, func(id string) bool { _, ok := live(id); return ok }) {
+	if st.Orchestrates == types.OrchestrationProven || slices.ContainsFunc(st.Forked, func(id string) bool { _, ok := live(id); return ok }) {
 		st.Orchestrates = types.OrchestrationProven
 	}
 	return st
@@ -870,7 +871,7 @@ func callerOrchestration(at location, who hookAttribution, thread types.AgentThr
 	return orchestration(sessionCostState(at, who, liveRowLookup(context.Background(), at), time.Now()), from)
 }
 
-// forkConfirmWindow is how long a fork the thread ran waits for the store to show its row.
+// forkConfirmWindow bounds when the store can create a row for a fork attempt.
 // A fork the store never shows, refused or failed, proves nothing.
 const forkConfirmWindow = 10 * time.Minute
 
@@ -922,20 +923,21 @@ func forkedIDs(line string) []string {
 	return ids
 }
 
-// confirmForks moves to st.Forked each fork the store now shows live, created no earlier
-// than the call that ran it. A fork older than forkConfirmWindow that the store never
-// showed is dropped.
+// confirmForks credits a live row created within the fork window even if the
+// first lookup happens later. The store records creation in whole seconds.
 func confirmForks(st *costState, live func(id string) (job.Job, bool), now time.Time) {
 	for id, judged := range st.Forks {
 		at := time.Unix(0, judged)
-		if row, ok := live(id); ok && row.Created >= at.Unix() {
+		deadline := at.Add(forkConfirmWindow)
+		if row, ok := live(id); ok && row.Created >= at.Unix() && row.Created <= deadline.Unix() {
 			if !slices.Contains(st.Forked, id) {
 				st.Forked = append(st.Forked, id)
 			}
+			st.Orchestrates = types.OrchestrationProven
 			delete(st.Forks, id)
 			continue
 		}
-		if now.Sub(at) > forkConfirmWindow {
+		if now.After(deadline) {
 			delete(st.Forks, id)
 		}
 	}

@@ -304,18 +304,15 @@ func grantedSlots(ctx context.Context, s Step, slots int) int {
 	return min(slots, h.slots)
 }
 
-// LendMachineClaim runs fn, a wait on ctx.needs members, with the step's machine claim
-// and limiter slots handed back, then takes the claim again; a refused retake is joined
-// to fn's error. Members that are steps claim for themselves while it is lent. A claim
-// held across the wait is a seat a member, or a need shared with a sibling, may never
-// get (see [Cache.claimMachine]). fn runs on ctx unchanged when ctx holds no claim of
-// its own step's.
+// LendMachineClaim lends the local slots and machine claim held while fn waits.
+// A scheduled step can hold slots without a claim. Keeping either can block
+// the shared dependency that fn awaits. Errors taking them back join the wait error.
 func LendMachineClaim(ctx context.Context, fn func(context.Context) error) error {
-	h, _ := ctx.Value(machineHoldKey{}).(*machineHold)
-	if h == nil || h.current() == "" {
-		return fn(ctx)
-	}
 	lent := func(ctx context.Context) error {
+		h, _ := ctx.Value(machineHoldKey{}).(*machineHold)
+		if h == nil || h.current() == "" {
+			return fn(ctx)
+		}
 		h.lend()
 		err := fn(withMachineHold(budget.WithMachineClaim(ctx, false), nil))
 		return errors.Join(err, h.reclaim(ctx))

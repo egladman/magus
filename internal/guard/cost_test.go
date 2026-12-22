@@ -476,13 +476,30 @@ func TestForkConfirmedOnlyAfterTheStoreShowsTheRow(t *testing.T) {
 	rows["a1"] = jobtypes.Job{ID: "a1", State: jobtypes.StateDeclared, Created: judged.Unix()}
 	confirmForks(&st, live, judged.Add(2*time.Second))
 	assert.Equal(t, costState{
-		Forked: []string{"a1"},
-		Forks:  map[string]int64{"old": judged.UnixNano()}, // a row created before the fork was not this fork's
+		Orchestrates: types.OrchestrationProven,
+		Forked:       []string{"a1"},
+		Forks:        map[string]int64{"old": judged.UnixNano()}, // a row created before the fork was not this fork's
 	}, st)
 
 	confirmForks(&st, live, judged.Add(forkConfirmWindow+time.Second))
 	assert.Nil(t, st.Forks, "an unconfirmed fork is dropped after the window")
 	assert.Equal(t, []string{"a1"}, st.Forked)
+
+	// The first lookup can happen well after the window closes.
+	deadline := judged.Add(forkConfirmWindow)
+	observed := deadline.Add(time.Minute + time.Second)
+	st = costState{Forks: map[string]int64{"a1": judged.UnixNano()}}
+	rows["a1"] = jobtypes.Job{ID: "a1", State: jobtypes.StateRunning, Created: deadline.Add(time.Minute).Unix()}
+	confirmForks(&st, live, observed)
+	assert.Equal(t, costState{}, st, "a later reuse of the ID proves nothing")
+
+	st = costState{Forks: map[string]int64{"a1": judged.UnixNano()}}
+	rows["a1"] = jobtypes.Job{ID: "a1", State: jobtypes.StateRunning, Created: deadline.Unix()}
+	confirmForks(&st, live, observed)
+	assert.Equal(t, costState{
+		Orchestrates: types.OrchestrationProven,
+		Forked:       []string{"a1"},
+	}, st, "a row created in the last second still counts")
 }
 
 // orchestratorFixture is a checkout of a git repository holding a current ./magus, and a
