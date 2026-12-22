@@ -234,6 +234,7 @@ func (s *Store) open() *Store {
 		job.WithWriteHook(s.writeHook),
 		job.WithWriteObserver(s.recordMutation),
 		job.WithRetention(s.beforeWrite),
+		job.WithWriteFence(func(context.Context) error { return s.fence() }),
 		job.WithSweep(s.sweep),
 		job.WithNotices(func(n job.Notice) { fmt.Fprintf(s.noticeWriter(), "job: %s\n", n) }),
 		job.WithClock(s.now),
@@ -744,13 +745,10 @@ func headerWriter(header migrate.Entry) storeWriter {
 	return storeWriter{}
 }
 
-// beforeWrite runs inside every rewrite of the job store before it writes: it refuses a
-// binary stale against the checkout, stamps this binary as the store's writer and the
-// migration count an older magus reads, then runs the retention pass.
+// beforeWrite runs inside every rewrite of the job store before it writes: it stamps
+// this binary as the store's writer and the migration count an older magus reads, then
+// runs the retention pass. The write fence ran before the lock.
 func (s *Store) beforeWrite(ctx context.Context, f *job.Rows, now time.Time) error {
-	if err := s.fence(); err != nil {
-		return err
-	}
 	raw, err := json.Marshal(runningWriter(ctx))
 	if err != nil {
 		return fmt.Errorf("jobs: stamping the writer: %w", err)

@@ -2095,6 +2095,72 @@ func (s *fenceSuite) TestStaleBinaryWritesNothing() {
 	s.NoFileExists(path)
 }
 
+// storeFiles is every file beside the store's rows, by name, as bytes.
+func (s *fenceSuite) storeFiles(st *Store) map[string]string {
+	path, err := st.Path()
+	s.Require().NoError(err)
+	entries, err := os.ReadDir(filepath.Dir(path))
+	s.Require().NoError(err)
+	files := map[string]string{}
+	for _, e := range entries {
+		body, err := os.ReadFile(filepath.Join(filepath.Dir(path), e.Name()))
+		s.Require().NoError(err)
+		files[e.Name()] = string(body)
+	}
+	return files
+}
+
+// refusedStale asserts err is the fence's refusal and the store's files are before.
+func (s *fenceSuite) refusedStale(st *Store, before map[string]string, err error) {
+	_, ok := errors.AsType[*staleWriterError](err)
+	s.True(ok, "got %v", err)
+	s.Equal(before, s.storeFiles(st), "nothing was written")
+}
+
+func (s *fenceSuite) TestStaleBinaryAppendsToNoLog() {
+	ctx := s.T().Context()
+	var stale error
+	s.loc.Skew = func(string) error { return stale }
+	st := NewStore(s.loc)
+	plant(s.T(), st, lease("a"))
+	s.Require().NoError(st.RecordAttempt(ctx, job.Attempt{Job: "a", N: 1, Status: job.AttemptStatus{Started: 1, Ended: 2, End: job.AttemptEndExit}}))
+	_, err := st.Grant(ctx, "a", "rule", 0)
+	s.Require().NoError(err)
+	before := s.storeFiles(st)
+	stale = types.DiagnosticErrorf(types.WorkspaceNeedsNewerMagus, "built from another contract")
+
+	s.Run("RecordAttempt", func() {
+		s.refusedStale(st, before, st.RecordAttempt(ctx, job.Attempt{Job: "a", N: 2, Status: job.AttemptStatus{Started: 3, Ended: 4, End: job.AttemptEndExit}}))
+	})
+	s.Run("Grant", func() {
+		_, err := st.Grant(ctx, "a", "other", 0)
+		s.refusedStale(st, before, err)
+	})
+	s.Run("Revoke", func() {
+		_, err := st.Revoke(ctx, "a", "rule")
+		s.refusedStale(st, before, err)
+	})
+	s.Run("ConsumeGrant", func() {
+		_, err := st.ConsumeGrant(ctx, lease("a"), "rule")
+		s.refusedStale(st, before, err)
+	})
+	s.Run("Grade", func() {
+		_, err := st.Grade(ctx, "a", nil)
+		s.refusedStale(st, before, err)
+	})
+	s.Run("ChangeLiveAttempt", func() {
+		_, err := st.ChangeLiveAttempt(ctx, "a", func(a *job.Attempt) bool {
+			a.Status.Ended = 3
+			return true
+		})
+		s.refusedStale(st, before, err)
+	})
+	s.Run("a swept List", func() {
+		_, _ = st.List(ctx, job.IncludingEnded(), job.Swept())
+		s.Equal(before, s.storeFiles(st), "nothing was written")
+	})
+}
+
 func (s *fenceSuite) TestNoSkewSaysSoOnce() {
 	s.loc.Skew = nil
 	st := NewStore(s.loc)

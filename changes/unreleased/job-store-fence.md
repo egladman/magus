@@ -16,3 +16,6 @@
   build the store's header records as its last writer, by version and commit, with one
   line to get it: install that release, or run the workspace's `checkout.bootstrap`
   script at that commit. A header that records no writer says so.
+- **A stale magus appends to no job log.** The contract check that refused a stale
+  binary's row write now runs before every write to the job store, so recording an
+  attempt, a grant, a revocation or a grade is refused too, with every file unchanged.
