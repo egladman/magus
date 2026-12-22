@@ -18,7 +18,7 @@ import (
 
 type readerSuite struct {
 	suite.Suite
-	reader Reader
+	reader Source
 }
 
 func TestReader(t *testing.T) {

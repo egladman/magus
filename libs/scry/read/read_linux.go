@@ -12,7 +12,7 @@ import (
 	"github.com/egladman/magus/libs/scry/record"
 )
 
-func open() (Reader, error) {
+func open() (Source, error) {
 	data, err := os.ReadFile("/proc/stat")
 	if err != nil {
 		return nil, err

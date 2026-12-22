@@ -21,7 +21,7 @@ func WithRoot(dir string) Option {
 
 // Open returns the reader for this platform. A root from WithRoot is refused:
 // the reader over a root is not built.
-func Open(opts ...Option) (Reader, error) {
+func Open(opts ...Option) (Source, error) {
 	var o options
 	for _, opt := range opts {
 		opt(&o)
@@ -43,7 +43,7 @@ func command(p *record.Process, argv []string, err error) {
 // Filter selects rows before collecting memory and arguments. A nil filter selects all.
 type Filter func(record.ID) bool
 
-type Reader interface {
+type Source interface {
 	Machine(context.Context) (record.Machine, error)
 	Processes(context.Context, Filter) (record.Listing, error)
 	Process(context.Context, record.ID) (record.Process, error)

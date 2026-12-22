@@ -12,7 +12,7 @@ import (
 	"github.com/egladman/magus/libs/scry/record"
 )
 
-func open() (Reader, error) {
+func open() (Source, error) {
 	return reader{machine: machine, table: table, sample: sample}, nil
 }
 

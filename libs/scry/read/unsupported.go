@@ -7,6 +7,6 @@ import (
 	"runtime"
 )
 
-func open() (Reader, error) {
+func open() (Source, error) {
 	return nil, fmt.Errorf("scry: unsupported platform %s", runtime.GOOS)
 }

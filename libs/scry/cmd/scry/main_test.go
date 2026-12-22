@@ -24,7 +24,7 @@ import (
 )
 
 type sample struct {
-	read.Reader
+	read.Source
 }
 
 func (sample) Processes(_ context.Context, filter read.Filter) (record.Listing, error) {
@@ -60,7 +60,7 @@ func (s *ViewsSuite) SetupTest() {
 
 func (s *ViewsSuite) run(args ...string) (string, error) {
 	var buf bytes.Buffer
-	open := func() (read.Reader, error) { return sample{}, nil }
+	open := func() (read.Source, error) { return sample{}, nil }
 	getenv := func(key string) string {
 		if key == "DOCKER_HOST" {
 			return s.dockerHost

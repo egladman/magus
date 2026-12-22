@@ -16,7 +16,7 @@ import (
 
 const limit = 8
 
-func (a *answer) lookup(ctx context.Context, args []string, all bool, open func() (read.Reader, error), getenv func(string) string) error {
+func (a *answer) lookup(ctx context.Context, args []string, all bool, open func() (read.Source, error), getenv func(string) string) error {
 	if a.Kind == "scry" {
 		a.Kind = "machine"
 		if len(args) != 0 {
@@ -80,7 +80,7 @@ func engineReason(host string) string {
 	return "selected socket " + src.Socket + ", from " + src.From
 }
 
-func (a *answer) processes(ctx context.Context, r read.Reader, pid int, all bool) error {
+func (a *answer) processes(ctx context.Context, r read.Source, pid int, all bool) error {
 	var filter read.Filter
 	if pid != 0 {
 		filter = func(id record.ID) bool { return id.PID == pid }

@@ -19,10 +19,10 @@ import (
 )
 
 func main() {
-	command.Main(commands(func() (read.Reader, error) { return read.Open() }, os.Getenv))
+	command.Main(commands(func() (read.Source, error) { return read.Open() }, os.Getenv))
 }
 
-func commands(open func() (read.Reader, error), getenv func(string) string) command.Command {
+func commands(open func() (read.Source, error), getenv func(string) string) command.Command {
 	var global string
 	var all bool
 	makeCommand := func(name, short, usage string, format *string) command.Command {
