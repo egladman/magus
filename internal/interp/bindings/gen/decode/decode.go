@@ -5220,6 +5220,12 @@ func decodeLimits(v vm.Value, path string) (types.Limits, error) {
 				return out, err
 			}
 			out.ObservesSkillLoads = bObservesSkillLoads
+		case "wiresReadHook":
+			bWiresReadHook, err := decodeBool(item, path+".wiresReadHook")
+			if err != nil {
+				return out, err
+			}
+			out.WiresReadHook = bWiresReadHook
 		case "payloadFields":
 			strsPayloadFields, err := decodeStringList(item, path+".payloadFields")
 			if err != nil {
