@@ -1925,23 +1925,21 @@ func (r *runner) ownVersion() string {
 // workspace where no agent has run yet is the ordinary case, and failing it would train
 // people to ignore the check.
 func (r *runner) checkObserverRecording(ctx context.Context) check.Check {
-	const window = 2000
-	hosts, err := recorder.ObservedCounts(ctx, r.cacheDir(), window)
-	unwired, unknown := hostsWithoutReadHook(ctx, r.ws.Root(), slices.Sorted(maps.Keys(hosts)))
-	c := observerCheck(window, hosts, unwired)
-	var gaps []string
+	hosts, err := recorder.ObservedCounts(ctx, r.cacheDir(), observerWindow)
+	// Only a host with no reads is judged differently for wiring no read hook.
+	silent := slices.DeleteFunc(slices.Sorted(maps.Keys(hosts)), func(h string) bool { return hosts[h].Reads > 0 })
+	unwired, unknown := hostsWithoutReadHook(ctx, r.workspaceRoot(), silent)
+	c := observerCheck(hosts, unwired)
 	if err != nil {
-		gaps = append(gaps, fmt.Sprintf("records left out of the counts: %v", err))
-	}
-	for _, err := range unknown {
-		gaps = append(gaps, err.Error())
-	}
-	if len(gaps) > 0 {
-		// A verdict on what was read says nothing of what was not.
+		// The counts leave out what did not decode, so a verdict on them alone would
+		// say nothing of the records it could not read.
 		if c.Status == check.OK {
 			c.Status = check.Advice
 		}
-		c.Details = append(c.Details, gaps...)
+		c.Details = append(c.Details, fmt.Sprintf("records left out of the counts: %v", err))
+	}
+	for _, err := range unknown {
+		c.Details = append(c.Details, err.Error())
 	}
 	return c
 }
@@ -1967,9 +1965,12 @@ func hostsWithoutReadHook(ctx context.Context, root string, hosts []string) (map
 	return unwired, errs
 }
 
-// observerCheck judges each host's tally of the newest window events. A host in
+// observerWindow is how many of the newest events the observer check reads.
+const observerWindow = 2000
+
+// observerCheck judges each host's tally of the newest events. A host in
 // unwired cannot record a read, so having none is reported rather than failed.
-func observerCheck(window int, hosts map[string]recorder.ObservedTally, unwired map[string]bool) check.Check {
+func observerCheck(hosts map[string]recorder.ObservedTally, unwired map[string]bool) check.Check {
 	var failed, advised, counts []string
 	var judged recorder.ObservedTally
 	var sampled, sparse bool
@@ -2027,7 +2028,7 @@ func observerCheck(window int, hosts map[string]recorder.ObservedTally, unwired 
 	case !sampled:
 		c.Message = fmt.Sprintf("%d observation(s) so far, too few to judge whether the read hook is firing", judged.Total())
 	default:
-		c.Message = fmt.Sprintf("recording: %d read(s), %d write(s), %d shell command(s) in the last %d events", judged.Reads, judged.Writes, judged.Shell, window)
+		c.Message = fmt.Sprintf("recording: %d read(s), %d write(s), %d shell command(s) in the last %d events", judged.Reads, judged.Writes, judged.Shell, observerWindow)
 	}
 	return c
 }
