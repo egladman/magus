@@ -2069,7 +2069,12 @@ type fenceSuite struct {
 
 func TestFence(t *testing.T) { suite.Run(t, new(fenceSuite)) }
 
-func (s *fenceSuite) SetupTest() { s.loc = tempLocation(s.T(), s.T().TempDir()) }
+// SetupTest roots the store in a committed repository, since Grade digests the tree
+// before its append reaches the fence.
+func (s *fenceSuite) SetupTest() {
+	root, _ := committedRepository(s.T())
+	s.loc = tempLocation(s.T(), root)
+}
 
 func (s *fenceSuite) TestStaleBinaryWritesNothing() {
 	stale := types.DiagnosticErrorf(types.WorkspaceNeedsNewerMagus, "built from another contract")

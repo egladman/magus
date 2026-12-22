@@ -446,7 +446,7 @@ func TestHarnessSpellsDeclareForegroundLimits(t *testing.T) {
 		PayloadFields: []string{"cursor_version", "conversation_id", "generation_id", "workspace_roots"}, Channels: []string{"capture", "notice"}},
 		loadShippedHarness(t, "cursor").Limits)
 	assert.Equal(t, types.Limits{PayloadFields: []string{"turn_id"}, Channels: []string{"display", "capture", "notice"}}, loadShippedHarness(t, "codex").Limits)
-	assert.Equal(t, types.Limits{Channels: []string{"display"}}, loadShippedHarness(t, "opencode").Limits)
+	assert.Equal(t, types.Limits{WiresReadHook: true, Channels: []string{"display"}}, loadShippedHarness(t, "opencode").Limits)
 }
 
 // TestNoTwoShippedHarnessesClaimOnePayloadField holds the payload fingerprints
