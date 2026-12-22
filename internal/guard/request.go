@@ -334,9 +334,13 @@ func shownWord(word string) string {
 const (
 	remedyLiteral     = "write the path as a literal, so the guard can place it"
 	remedyLiteralArgv = "spell the command and each argument as literals, so the guard can read it"
-	remedySplice      = "for a workspace edit, use splice: the MCP `splice` tool, or `splice\\create` or `splice\\replace` then `splice\\plan` and `splice\\apply`"
+	remedySplice      = "for a workspace edit, use splice: " + spliceRoute
 	remedyTarget      = "for generated output, run the target that declares it: `magus run <target> <project>`"
 )
+
+// spliceRoute is how to reach splice, the MCP server being down or not. The script sits
+// outside the workspace because writing one inside it is itself unspliced.
+const spliceRoute = "the MCP `splice` tool, or a Buzz script written outside the workspace and run with `./magus buzz <script>` that calls `splice\\create` or `splice\\replace`, then `splice\\plan` and `splice\\apply`"
 
 // remedyTemp names the temp directory as a literal, since a variable is what the guard
 // cannot place.

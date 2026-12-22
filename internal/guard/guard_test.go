@@ -239,6 +239,58 @@ func TestGuardGradesTwoSessionsInOneCheckoutSeparately(t *testing.T) {
 	assert.NotEqual(t, first.Lease, second.Lease)
 }
 
+// installToolRows declares host's harness in root and returns the tool rows it installs.
+func installToolRows(ctx context.Context, t *testing.T, root, host string) agent.ToolRows {
+	t.Helper()
+	repo, err := filepath.Abs(filepath.Join("..", ".."))
+	require.NoError(t, err)
+	file := filepath.Join(root, "magusfile.buzz")
+	if _, ok := project.DefaultSpellRegistry().Lookup(host); !ok {
+		t.Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell(host) })
+	}
+	require.NoError(t, os.WriteFile(file, fmt.Appendf(nil, "import %q as harness;", filepath.ToSlash(filepath.Join(repo, "libs", "spell", host, "harness"))), 0o644))
+	_, err = interp.Parse(ctx, &interp.Source{Dir: root, Files: []string{file}, Engine: "buzz"})
+	require.NoError(t, err)
+	desc, _, err := agent.LoadHarness(ctx, root, host)
+	require.NoError(t, err)
+	require.NotNil(t, desc.Tools)
+	for _, f := range append(agent.ToolFiles(*desc.Tools, nil), types.AgentFile{Path: filepath.Join(desc.Tools.Dir, types.ToolHostFile), Content: host + "\n"}) {
+		p := filepath.Join(root, f.Path)
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, []byte(f.Content), 0o644))
+	}
+	rows := agent.FindToolRows(root, host)
+	require.NoError(t, rows.Err)
+	return rows
+}
+
+// The path is a Buzz script under hack/, where the interpreter-rewrite rule also looks.
+func TestTheEditRefusalNamesASpliceScriptThatPasses(t *testing.T) {
+	ctx, root, _ := writeFixture(t)
+	rows := installToolRows(ctx, t, root, "claude-code")
+	path := filepath.Join(root, "hack", "x.buzz")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte("old\n"), 0o644))
+	judge := func(tool string, input map[string]any) verdict.Judgment {
+		return Judge(ctx, testDependencies(), Request{Host: "claude-code", Form: "sh", Dir: root, Tools: rows,
+			Input: toolEnvelope(t, "author", root, tool, input)})
+	}
+
+	got := judge("Edit", map[string]any{"file_path": path, "old_string": "old", "new_string": "new"})
+	require.Equal(t, ruledAs(verdict.Deny, string(denyRuleAgentAuthoring)), judgedAs(got), got.Reason)
+	require.Contains(t, got.Reason, spliceRoute)
+
+	script := filepath.Join(t.TempDir(), "edit.buzz")
+	require.NoError(t, os.WriteFile(script, []byte(`import "splice";
+
+fun main() > void !> any {
+    final applied = splice\apply(splice\plan([splice\replace("hack/x.buzz", old: "old", new: "new")]));
+}
+`), 0o644))
+	got = judge("Bash", map[string]any{"command": "./magus buzz " + script})
+	require.NotEqual(t, verdict.Deny, got.Decision, got.Reason)
+}
+
 // TestHostUnnamedRefusesWithTheCodeAndTheRemedy pins the whole verdict: a deny, never an
 // ask or a pass, carrying MGS3024 and the command that fixes it, and naming no form so
 // the sh and Buzz forms of one template reply byte for byte alike.
@@ -256,25 +308,7 @@ func TestAgentAuthoringAcrossHarnesses(t *testing.T) {
 		{"cursor", "StrReplace", map[string]any{"file_path": path, "old_string": "old", "new_string": "hello"}},
 	} {
 		t.Run(tc.host, func(t *testing.T) {
-			repo, err := filepath.Abs(filepath.Join("..", ".."))
-			require.NoError(t, err)
-			file := filepath.Join(root, "magusfile.buzz")
-			if _, ok := project.DefaultSpellRegistry().Lookup(tc.host); !ok {
-				t.Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell(tc.host) })
-			}
-			require.NoError(t, os.WriteFile(file, fmt.Appendf(nil, "import %q as harness;", filepath.ToSlash(filepath.Join(repo, "libs", "spell", tc.host, "harness"))), 0o644))
-			_, err = interp.Parse(ctx, &interp.Source{Dir: root, Files: []string{file}, Engine: "buzz"})
-			require.NoError(t, err)
-			desc, _, err := agent.LoadHarness(ctx, root, tc.host)
-			require.NoError(t, err)
-			require.NotNil(t, desc.Tools)
-			for _, f := range append(agent.ToolFiles(*desc.Tools, nil), types.AgentFile{Path: filepath.Join(desc.Tools.Dir, types.ToolHostFile), Content: tc.host + "\n"}) {
-				p := filepath.Join(root, f.Path)
-				require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
-				require.NoError(t, os.WriteFile(p, []byte(f.Content), 0o644))
-			}
-			rows := agent.FindToolRows(root, tc.host)
-			require.NoError(t, rows.Err)
+			rows := installToolRows(ctx, t, root, tc.host)
 			body := toolEnvelope(t, "author", root, tc.tool, tc.input)
 			got := Judge(ctx, testDependencies(), Request{Host: tc.host, Form: "sh", Dir: root, Input: body, Tools: rows})
 			require.Equal(t, ruledAs(verdict.Deny, string(denyRuleAgentAuthoring)), judgedAs(got), got.Reason)
