@@ -49,6 +49,17 @@ func loadable(session, host, ref string, at int64) LoadEvent {
 	}}
 }
 
+// countKind is how many stored records have kind, before any folding.
+func countKind(fold Fold, kind string) int {
+	n := 0
+	for _, rec := range fold.Records {
+		if rec.Kind == kind {
+			n++
+		}
+	}
+	return n
+}
+
 // note is a payload that bounds itself, the way a caller's free-text payload does.
 type note struct {
 	Text string `json:"text"`
@@ -739,6 +750,92 @@ func (s *LoadSuite) TestALoadThatAddsHintIDsIsFoldedIntoOneEvent() {
 	events := AgentEvents(fold, "s1")
 	s.Require().Len(events, 1)
 	s.Equal([]string{"hint-1"}, events[0].NextServed)
+}
+
+// assigned is a loadable event a spawn record attributes to jobName, or one no record
+// has attributed when jobName is empty.
+func assigned(jobName string) LoadEvent {
+	ev := loadable("s1", "h1", "r1", 10)
+	if jobName != "" {
+		ev.Event.Assignment = &SpawnAssignment{Job: jobName}
+	}
+	return ev
+}
+
+func (s *LoadSuite) TestALoadFillsAMissingAssignmentOnce() {
+	dir := s.T().TempDir()
+	_, err := loadAt(s.T(), dir, []LoadEvent{assigned("")}, InvocationStart{})
+	s.Require().NoError(err)
+
+	filled, err := loadAt(s.T(), dir, []LoadEvent{assigned("a")}, InvocationStart{})
+	s.Require().NoError(err)
+	s.Equal(LoadResult{Attributed: 1, ByKind: map[string]int{}}, filled)
+
+	again, err := loadAt(s.T(), dir, []LoadEvent{assigned("a")}, InvocationStart{})
+	s.Require().NoError(err)
+	s.Equal(LoadResult{Deduped: 1, ByKind: map[string]int{}}, again)
+
+	fold, err := ReadAll(s.T().Context(), dir)
+	s.Require().NoError(err)
+	s.Equal([]AgentEvent{assigned("a").Event}, AgentEvents(fold, "s1"))
+	s.Equal(2, countKind(fold, KindAgentEvent), "the assignment is stored once")
+}
+
+func (s *LoadSuite) TestAStoredAssignmentIsNeverCleared() {
+	dir := s.T().TempDir()
+	_, err := loadAt(s.T(), dir, []LoadEvent{assigned("a")}, InvocationStart{})
+	s.Require().NoError(err)
+
+	got, err := loadAt(s.T(), dir, []LoadEvent{assigned("")}, InvocationStart{})
+	s.Require().NoError(err)
+	s.Equal(LoadResult{Deduped: 1, ByKind: map[string]int{}}, got)
+
+	fold, err := ReadAll(s.T().Context(), dir)
+	s.Require().NoError(err)
+	s.Equal([]AgentEvent{assigned("a").Event}, AgentEvents(fold, "s1"))
+}
+
+func (s *LoadSuite) TestAStoredAssignmentIsNeverReplaced() {
+	dir := s.T().TempDir()
+	_, err := loadAt(s.T(), dir, []LoadEvent{assigned("a")}, InvocationStart{})
+	s.Require().NoError(err)
+
+	got, err := loadAt(s.T(), dir, []LoadEvent{assigned("b")}, InvocationStart{})
+	s.Require().NoError(err)
+	s.Equal(LoadResult{Deduped: 1, ByKind: map[string]int{}}, got)
+
+	fold, err := ReadAll(s.T().Context(), dir)
+	s.Require().NoError(err)
+	s.Equal([]AgentEvent{assigned("a").Event}, AgentEvents(fold, "s1"))
+}
+
+// Within one load, a hint-only append must not make the event read as unattributed to
+// the records behind it.
+func (s *LoadSuite) TestAHintOnlyAppendKeepsTheAssignmentForTheRestOfTheLoad() {
+	dir := s.T().TempDir()
+	hinted := assigned("")
+	hinted.Event.NextServed = []string{"hint-1"}
+
+	got, err := loadAt(s.T(), dir, []LoadEvent{assigned("a"), hinted, assigned("b")}, InvocationStart{})
+	s.Require().NoError(err)
+	s.Equal(LoadResult{Loaded: 2, Deduped: 1, ByKind: map[string]int{EventFileRead: 2}}, got)
+}
+
+func (s *LoadSuite) TestNewHintIDsAndAFirstAssignmentAreOneAppend() {
+	dir := s.T().TempDir()
+	_, err := loadAt(s.T(), dir, []LoadEvent{assigned("")}, InvocationStart{})
+	s.Require().NoError(err)
+	both := assigned("a")
+	both.Event.NextServed = []string{"hint-1"}
+
+	got, err := loadAt(s.T(), dir, []LoadEvent{both}, InvocationStart{})
+	s.Require().NoError(err)
+	s.Equal(LoadResult{Loaded: 1, ByKind: map[string]int{EventFileRead: 1}}, got)
+
+	fold, err := ReadAll(s.T().Context(), dir)
+	s.Require().NoError(err)
+	s.Equal([]AgentEvent{both.Event}, AgentEvents(fold, "s1"))
+	s.Equal(2, countKind(fold, KindAgentEvent))
 }
 
 // The host label is the join a loaded session exists to record, so it has to ride the
