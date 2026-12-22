@@ -735,6 +735,44 @@ func TestNestedComposersNeverHoldTheSeatsTheirMembersNeed(t *testing.T) {
 	assert.Equal(t, 0, b.Snapshot().HeldSlots, "every slot went back")
 }
 
+func TestWaitLendsLocalSlotWithoutMachineClaim(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		hold *machineHold
+	}{
+		{"absent", nil},
+		{"already lent", &machineHold{lent: 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(withMachineHold(t.Context(), tc.hold))
+			defer cancel()
+			lim := NewLimiter(1)
+			require.NoError(t, lim.Acquire(ctx))
+			defer lim.Release()
+
+			err := runSeated(ctx, lim, 1, func(ctx context.Context) error {
+				return LendMachineClaim(ctx, func(ctx context.Context) error {
+					assert.False(t, budget.SlotHeld(ctx))
+					peer, stop := context.WithTimeout(ctx, time.Second)
+					defer stop()
+					_, release, err := lim.Admit(peer, "shared need")
+					if err != nil {
+						return err
+					}
+					defer release()
+					return LendMachineClaim(ctx, func(ctx context.Context) error {
+						assert.Equal(t, 1, lim.Snapshot().Running, "the peer keeps its slot")
+						cancel()
+						return ctx.Err()
+					})
+				})
+			})
+			require.ErrorIs(t, err, context.Canceled)
+			assert.EqualValues(t, 1, lim.Snapshot().Running)
+		})
+	}
+}
+
 // TestMembersWaitingOnASharedNeedLendTheirSeats is the 2026-10-21 `vcs resolve` hang:
 // generate's members alone fill every slot, and each needs types-generate, which
 // generate dispatched too and which needs a seat of its own. Each member lends its claim
