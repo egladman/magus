@@ -294,7 +294,7 @@ func (s *Store) placeEnds(ctx context.Context, rows []job.Job, ids []string, ope
 	var placed []workPlace
 	err := errors.New(why)
 	if driver != nil {
-		placed, _, err = placeWith(ctx, driver, s.root, placing, open, s.now())
+		placed, _, err = placeWith(ctx, driver, s.root, placing, nil, open, s.now())
 	}
 	if err != nil {
 		for _, row := range work {
