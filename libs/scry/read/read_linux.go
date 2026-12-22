@@ -12,7 +12,7 @@ import (
 	"github.com/egladman/magus/libs/scry/record"
 )
 
-func Open() (Reader, error) {
+func open() (Reader, error) {
 	data, err := os.ReadFile("/proc/stat")
 	if err != nil {
 		return nil, err
@@ -33,7 +33,7 @@ func Open() (Reader, error) {
 type linuxBoot time.Time
 
 func (boot linuxBoot) table(ctx context.Context) (record.Listing, error) {
-	list := record.Listing{Group: record.ListingGroup}
+	list := record.Listing{Version: record.ListingVersion}
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
 		return list, err
@@ -86,7 +86,7 @@ func (boot linuxBoot) stat(path string) (record.Process, error) {
 		return p, err
 	}
 	p.ID.Started = time.Time(boot).Add(time.Duration(ticks) * (time.Second / 100))
-	p.Group = record.ProcessGroup
+	p.Version = record.ProcessVersion
 	p.Name = rest[:end]
 	return p, nil
 }
@@ -98,13 +98,13 @@ func (boot linuxBoot) sample(p *record.Process) error {
 	status := counters(dir + "status")
 	rollup := counters(dir + "smaps_rollup")
 	size, err := rollup("Pss_Anon", "Pss_Shmem", "SwapPss")
-	measure(&p.Memory, &p.Unread, "footprint", "smaps_rollup", size, err)
+	measure(&p.Memory, &p.Unread, record.MeasureFootprint, "smaps_rollup", size, err)
 	if err != nil {
 		size, err = status("RssAnon", "RssShmem", "VmSwap")
-		measure(&p.Memory, &p.Unread, "footprint~", "status", size, err)
+		measure(&p.Memory, &p.Unread, record.MeasureFootprintEstimate, "status", size, err)
 	}
 	size, err = status("VmRSS")
-	measure(&p.Memory, &p.Unread, "resident", "status", size, err)
+	measure(&p.Memory, &p.Unread, record.MeasureResident, "status", size, err)
 	after, err := boot.stat(dir + "stat")
 	if err != nil {
 		return err
@@ -144,19 +144,19 @@ func counters(path string) func(...string) (uint64, error) {
 }
 
 func machine() record.Machine {
-	m := record.Machine{Group: record.MachineGroup, OS: "linux"}
+	m := record.Machine{Version: record.MachineVersion, OS: "linux"}
 	mem := counters("/proc/meminfo")
 	total, err := mem("MemTotal")
-	measure(&m.Memory, &m.Unread, "total", "/proc/meminfo", total, err)
+	measure(&m.Memory, &m.Unread, record.MeasureTotal, "/proc/meminfo", total, err)
 	available, err := mem("MemAvailable")
-	measure(&m.Memory, &m.Unread, "available", "/proc/meminfo", available, err)
+	measure(&m.Memory, &m.Unread, record.MeasureAvailable, "/proc/meminfo", available, err)
 	dir, err := cgroup()
 	if err != nil {
 		m.Unread = append(m.Unread, record.Unread{Field: "cgroup", Reason: err.Error()})
 		return m
 	}
-	for _, key := range []string{"memory.current", "memory.max"} {
-		path := filepath.Join(dir, key)
+	for _, key := range []record.Measure{record.MeasureGroupCurrent, record.MeasureGroupMax} {
+		path := filepath.Join(dir, string(key))
 		data, err := os.ReadFile(path)
 		var n uint64
 		if err == nil {

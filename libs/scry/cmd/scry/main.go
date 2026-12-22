@@ -2,10 +2,10 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"runtime"
 	"strconv"
 	"strings"
@@ -13,15 +13,16 @@ import (
 
 	"github.com/egladman/magus/libs/clikit/command"
 	"github.com/egladman/magus/libs/clikit/output"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/scry/read"
 	"github.com/egladman/magus/libs/scry/record"
 )
 
 func main() {
-	command.Main(commands(read.Open))
+	command.Main(commands(func() (read.Reader, error) { return read.Open() }, os.Getenv))
 }
 
-func commands(open func() (read.Reader, error)) command.Command {
+func commands(open func() (read.Reader, error), getenv func(string) string) command.Command {
 	var global string
 	var all bool
 	makeCommand := func(name, short, usage string, format *string) command.Command {
@@ -37,14 +38,14 @@ func commands(open func() (read.Reader, error)) command.Command {
 				if err != nil || opts.Format == output.YAML {
 					return errors.New("choose text, json, jsonl, name or template=...")
 				}
-				a := answer{
-					Version: "scry.answer/v1alpha1", Kind: name, At: time.Now().UTC(),
+				a := answer{Answer: record.Answer{
+					Version: record.AnswerVersion, Kind: name, At: time.Now().UTC(),
 					Platform: runtime.GOOS + "/" + runtime.GOARCH,
-					Unread: []record.Unread{}, Next: "scry doctor",
-				}
-				err = a.lookup(ctx, inv.Args, all, open)
+					Unread:   []record.Unread{}, Next: next("scry doctor"),
+				}}
+				err = a.lookup(ctx, inv.Args, all, open, getenv)
 				if err != nil {
-					a.Error = err.Error()
+					a.Error = &record.Error{Message: err.Error()}
 					a.Data = nil
 				}
 				if writeErr := a.write(inv.Stdout, opts); writeErr != nil {
@@ -61,36 +62,26 @@ func commands(open func() (read.Reader, error)) command.Command {
 		ps,
 		makeCommand("show", "Inspect one process.", "scry show [flags] <pid>", new(string)),
 		makeCommand("explain", "Define footprint, resident or defaults.", "scry explain [flags] <word>", new(string)),
-		makeCommand("doctor", "Check machine and process access.", "scry doctor [flags]", new(string)),
+		makeCommand("doctor", "Check machine, process and engine access.", "scry doctor [flags]", new(string)),
 	}
 	return root
 }
 
 type answer struct {
-	Version  string          `json:"api_version"`
-	Kind     string          `json:"kind"`
-	Platform string          `json:"platform"`
-	At       time.Time       `json:"at"`
-	Data     any             `json:"data"`
-	Unread   []record.Unread `json:"unread"`
-	Elided   *elision        `json:"elided,omitempty"`
-	Next     string          `json:"next"`
-	Error    any             `json:"error"`
+	record.Answer
 }
 
-type elision struct {
-	Shown int    `json:"shown"`
-	Total int    `json:"total"`
-	Next  string `json:"next"`
+func next(command string) []record.Next {
+	return []record.Next{{Command: command}}
 }
 
 func (a answer) write(w io.Writer, opts output.Options) error {
 	switch opts.Format {
 	case output.JSONL:
-		return json.NewEncoder(w).Encode(a)
+		return json.NewEncoder(w).Encode(a.Answer)
 	case output.JSON, output.Template:
 		writer := output.Writer{Codec: output.Codec{Marshal: json.Marshal, Unmarshal: json.Unmarshal}}
-		return writer.Write(w, opts, a)
+		return writer.Write(w, opts, a.Answer)
 	case output.Name, output.Text:
 		if a.Error != nil {
 			return nil
@@ -143,19 +134,21 @@ func (a answer) text(b *strings.Builder) {
 	if a.Elided != nil {
 		fmt.Fprintf(b, "showing %d of %d\n", a.Elided.Shown, a.Elided.Total)
 	}
-	fmt.Fprintln(b, "next", a.Next)
+	for _, n := range a.Next {
+		fmt.Fprintln(b, "next", n.Command)
+	}
 }
 
 func processLine(b *strings.Builder, p record.Process) {
 	footprint, resident := "footprint ?", "resident ?"
 	for _, m := range p.Memory {
-		label := m.Measure + " " + strconv.FormatUint(m.Bytes, 10) + " bytes"
+		label := string(m.Measure) + " " + strconv.FormatUint(m.Bytes, 10) + " bytes"
 		switch m.Measure {
-		case "footprint", "footprint~":
+		case record.MeasureFootprint, record.MeasureFootprintEstimate:
 			footprint = label
-		case "resident":
+		case record.MeasureResident:
 			resident = label
 		}
 	}
-	fmt.Fprintf(b, "%d  %s  %s  %q  %q\n", p.ID.PID, footprint, resident, p.Name, p.Command)
+	fmt.Fprintf(b, "%d  %s  %s  %q  %q\n", p.ID.PID, footprint, resident, p.Name, strings.Join(p.Args, " "))
 }

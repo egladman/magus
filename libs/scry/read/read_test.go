@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,7 +41,7 @@ func (s *ReaderSuite) find(process *os.Process) record.Process {
 
 func (s *ReaderSuite) footprint(p record.Process) uint64 {
 	for _, m := range p.Memory {
-		if m.Measure == "footprint" {
+		if m.Measure == record.MeasureFootprint {
 			s.Require().NotZero(m.Bytes)
 			return m.Bytes
 		}
@@ -63,11 +64,16 @@ func (s *ReaderSuite) TestSelf() {
 	s.Error(err)
 }
 
+func (s *ReaderSuite) TestRootRefused() {
+	_, err := read.Open(read.WithRoot(s.T().TempDir()))
+	s.ErrorContains(err, "reader over a root")
+}
+
 func (s *ReaderSuite) TestMachine() {
 	m, err := s.reader.Machine(s.T().Context())
 	s.Require().NoError(err)
 	s.Require().NotEmpty(m.Memory)
-	s.Equal("total", m.Memory[0].Measure)
+	s.Equal(record.MeasureTotal, m.Memory[0].Measure)
 	s.Positive(m.Memory[0].Bytes)
 	rights := s.reader.Rights(s.T().Context())
 	s.True(rights.Machine)
@@ -99,8 +105,9 @@ func (s *ReaderSuite) TestGrowth() {
 	child := s.find(cmd.Process)
 	s.Equal(os.Getpid(), child.PPID)
 	s.True(child.ArgsMasked, "%v", child.Unread)
-	s.Contains(child.Command, "--token <masked 7 chars> allocate")
-	s.NotContains(child.Command, "--token fixture")
+	args := strings.Join(child.Args, " ")
+	s.Contains(args, "--token <masked 7 chars> allocate")
+	s.NotContains(args, "--token fixture")
 	before := s.footprint(child)
 	_, err = input.Write(ready[:])
 	s.Require().NoError(err)

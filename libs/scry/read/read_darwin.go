@@ -12,16 +12,16 @@ import (
 	"github.com/egladman/magus/libs/scry/record"
 )
 
-func Open() (Reader, error) {
+func open() (Reader, error) {
 	return reader{machine: machine, table: table, sample: sample}, nil
 }
 
 func machine() record.Machine {
-	m := record.Machine{Group: record.MachineGroup, OS: "darwin"}
+	m := record.Machine{Version: record.MachineVersion, OS: "darwin"}
 	total, err := unix.SysctlUint64("hw.memsize")
-	measure(&m.Memory, &m.Unread, "total", "hw.memsize", total, err)
+	measure(&m.Memory, &m.Unread, record.MeasureTotal, "hw.memsize", total, err)
 	available, err := availableBytes()
-	measure(&m.Memory, &m.Unread, "available", "host_statistics64", available, err)
+	measure(&m.Memory, &m.Unread, record.MeasureAvailable, "host_statistics64", available, err)
 	return m
 }
 
@@ -31,7 +31,7 @@ func identity(k *unix.KinfoProc) record.ID {
 }
 
 func table(ctx context.Context) (record.Listing, error) {
-	list := record.Listing{Group: record.ListingGroup}
+	list := record.Listing{Version: record.ListingVersion}
 	all, err := unix.SysctlKinfoProcSlice("kern.proc.all")
 	if err != nil {
 		return list, err
@@ -42,10 +42,10 @@ func table(ctx context.Context) (record.Listing, error) {
 		}
 		k := &all[i]
 		list.Rows = append(list.Rows, record.Process{
-			Group: record.ProcessGroup,
-			ID:    identity(k),
-			PPID:  int(k.Eproc.Ppid),
-			Name:  unix.ByteSliceToString(k.Proc.P_comm[:]),
+			Version: record.ProcessVersion,
+			ID:      identity(k),
+			PPID:    int(k.Eproc.Ppid),
+			Name:    unix.ByteSliceToString(k.Proc.P_comm[:]),
 		})
 	}
 	return list, nil
@@ -95,13 +95,13 @@ func sample(p *record.Process) error {
 	command(p, argv, readErr)
 	var u usage
 	err := readUsage(p.ID, &u)
-	measure(&p.Memory, &p.Unread, "footprint", "proc_pid_rusage", u.footprint, err)
+	measure(&p.Memory, &p.Unread, record.MeasureFootprint, "proc_pid_rusage", u.footprint, err)
 	if err == nil {
-		measure(&p.Memory, &p.Unread, "resident", "proc_pid_rusage", u.resident, nil)
+		measure(&p.Memory, &p.Unread, record.MeasureResident, "proc_pid_rusage", u.resident, nil)
 	} else {
 		var t task
 		err = readTask(p.ID, &t)
-		measure(&p.Memory, &p.Unread, "resident", "proc_pidinfo", t[1], err)
+		measure(&p.Memory, &p.Unread, record.MeasureResident, "proc_pidinfo", t[1], err)
 	}
 	current, err := unix.SysctlKinfoProc("kern.proc.pid", p.ID.PID)
 	if err != nil {

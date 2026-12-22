@@ -9,13 +9,14 @@ import (
 	"strconv"
 
 	"github.com/egladman/magus/libs/clikit/exit"
+	"github.com/egladman/magus/libs/scry/engine"
 	"github.com/egladman/magus/libs/scry/read"
 	"github.com/egladman/magus/libs/scry/record"
 )
 
 const limit = 8
 
-func (a *answer) lookup(ctx context.Context, args []string, all bool, open func() (read.Reader, error)) error {
+func (a *answer) lookup(ctx context.Context, args []string, all bool, open func() (read.Reader, error), getenv func(string) string) error {
 	if a.Kind == "scry" {
 		a.Kind = "machine"
 		if len(args) != 0 {
@@ -49,19 +50,34 @@ func (a *answer) lookup(ctx context.Context, args []string, all bool, open func(
 		m, err := r.Machine(ctx)
 		a.Data = m
 		a.Unread = append(a.Unread, m.Unread...)
-		a.Next = "scry ps"
+		a.Next = next("scry ps")
 		return err
 	case "doctor":
 		rights := r.Rights(ctx)
 		a.Data = rights
 		a.Unread = append(a.Unread, rights.Unread...)
-		a.Next = "scry explain defaults"
+		a.Unread = append(a.Unread, record.Unread{Field: "engine", Reason: engineReason(getenv("DOCKER_HOST"))})
+		a.Next = next("scry explain defaults")
 		return nil
 	case "show", "ps":
 		return a.processes(ctx, r, pid, all)
 	default:
 		return errors.New("unknown command")
 	}
+}
+
+// engineReason says which socket DOCKER_HOST selects, or why it selects none.
+// Every answer is unread here: no build reads containers yet.
+func engineReason(host string) string {
+	src, err := engine.Select(host)
+	if err != nil {
+		return err.Error()
+	}
+	_, err = engine.Open(src)
+	if err != nil {
+		return err.Error()
+	}
+	return "selected socket " + src.Socket + ", from " + src.From
 }
 
 func (a *answer) processes(ctx context.Context, r read.Reader, pid int, all bool) error {
@@ -81,18 +97,18 @@ func (a *answer) processes(ctx context.Context, r read.Reader, pid int, all bool
 		p := list.Rows[0]
 		a.Data = p
 		a.Unread = append(a.Unread, p.Unread...)
-		a.Next = "scry explain footprint"
+		a.Next = next("scry explain footprint")
 		return nil
 	}
 	slices.SortStableFunc(list.Rows, func(x, y record.Process) int {
 		return cmp.Compare(footprint(y), footprint(x))
 	})
 	if len(list.Rows) != 0 {
-		a.Next = fmt.Sprintf("scry show %d", list.Rows[0].ID.PID)
+		a.Next = next(fmt.Sprintf("scry show %d", list.Rows[0].ID.PID))
 	}
 	if !all && len(list.Rows) > limit {
-		a.Next = "scry ps --all"
-		a.Elided = &elision{Shown: limit, Total: len(list.Rows), Next: a.Next}
+		a.Next = next("scry ps --all")
+		a.Elided = &record.Elided{Shown: limit, Total: len(list.Rows), Next: "scry ps --all"}
 		list.Rows = list.Rows[:limit]
 	}
 	for _, p := range list.Rows {
@@ -107,7 +123,7 @@ func (a *answer) processes(ctx context.Context, r read.Reader, pid int, all bool
 
 func footprint(p record.Process) uint64 {
 	for _, m := range p.Memory {
-		if m.Measure == "footprint" || m.Measure == "footprint~" {
+		if m.Measure == record.MeasureFootprint || m.Measure == record.MeasureFootprintEstimate {
 			return m.Bytes
 		}
 	}
@@ -118,11 +134,11 @@ func (a *answer) explain(args []string) error {
 	if len(args) != 1 {
 		return exit.Usagef("supply one term")
 	}
-	a.Next = "scry ps"
+	a.Next = next("scry ps")
 	switch args[0] {
 	case "footprint":
 		a.Data = "Memory charged to a process. macOS reports physical footprint. Linux adds proportional anonymous, shared and swapped memory. A ~ marks an estimate from process status."
-		a.Next = "scry explain resident"
+		a.Next = next("scry explain resident")
 	case "resident":
 		a.Data = "Memory currently in RAM. Shared pages can count toward several processes. Swapped pages do not count."
 	case "defaults":
