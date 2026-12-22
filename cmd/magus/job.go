@@ -1446,7 +1446,7 @@ func jobExit(ctx context.Context, root string, args []string) error {
 	}
 
 	if !stdin {
-		return abandonJobs(ctx, store, pos)
+		return abandonJobs(ctx, store, pos, openChangesFor(ctx, root))
 	}
 
 	result, err := jobs.DecodeResult(os.Stdin)
@@ -1492,8 +1492,8 @@ func jobExit(ctx context.Context, root string, args []string) error {
 // abandonJobs ends every named job as no_return (see [job.Abandon]), printing one line per
 // job with the end_reason the store recorded for it. A job that cannot be ended does not
 // stop the rest: each is tried, and the command fails afterwards naming every refusal.
-func abandonJobs(ctx context.Context, store *jobs.Store, ids []string) error {
-	ended, already, refused := jobs.Abandon(ctx, store, ids)
+func abandonJobs(ctx context.Context, store *jobs.Store, ids []string, open jobs.OpenChanges) error {
+	ended, already, refused := jobs.Abandon(ctx, store, ids, open)
 	endedIDs := make([]string, len(ended))
 	for i, stored := range ended {
 		endedIDs[i] = stored.ID
@@ -1990,9 +1990,13 @@ func jobDelete(ctx context.Context, root string, args []string) error {
 	if len(pos) != 1 {
 		return exit.Usagef("magus job rm: requires exactly one job")
 	}
-	store, err := openJobs(ctx, resolveRootOrEmpty(root), jobOpen{})
+	root = resolveRootOrEmpty(root)
+	store, err := openJobs(ctx, root, jobOpen{})
 	if err != nil {
 		return err
+	}
+	if err := store.RefuseWaitingRemoval(ctx, pos[0], openChangesFor(ctx, root)); err != nil {
+		return exit.Usagef("magus job rm: %s", err)
 	}
 	dropped, err := store.Delete(ctx, pos[0], force)
 	if err != nil {
@@ -2272,11 +2276,16 @@ func jobPrune(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	store, err := openJobs(ctx, resolveRootOrEmpty(root), jobOpen{DryRun: globalCfg.DryRun})
+	root = resolveRootOrEmpty(root)
+	store, err := openJobs(ctx, root, jobOpen{DryRun: globalCfg.DryRun})
 	if err != nil {
 		return err
 	}
-	pruned, err := store.Prune(ctx, jobs.PruneOptions{All: all, DryRun: globalCfg.DryRun}, pos...)
+	var open jobs.OpenChanges
+	if len(pos) > 0 {
+		open = openChangesFor(ctx, root)
+	}
+	pruned, err := store.Prune(ctx, jobs.PruneOptions{All: all, DryRun: globalCfg.DryRun, Open: open}, pos...)
 	if err != nil {
 		return fmt.Errorf("magus job prune: %w", err)
 	}
@@ -2313,6 +2322,16 @@ func outputsIn(root string) jobs.AttemptResolver {
 		}
 		return attemptIn(dir, ref)
 	}
+}
+
+// openChangesFor is the change list `magus queue ls` left at root. One that does not
+// read places no work on an open change, and says so.
+func openChangesFor(ctx context.Context, root string) jobs.OpenChanges {
+	open, err := queue.OpenChanges(root)
+	if err != nil {
+		slog.InfoContext(ctx, fmt.Sprintf("the change list could not be read, so no ended job's work is placed on an open change: %v", err), attr.Notice("note"))
+	}
+	return open
 }
 
 // unmergedReport is nil for the format that prints only ids, which cannot show
