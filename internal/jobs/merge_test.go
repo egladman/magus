@@ -436,6 +436,26 @@ func (s *unmergedSuite) TestARowAnOpenChangeHoldsIsNotUnmerged() {
 	s.Len(s.unmerged(row).Jobs, 1, "once the change closes unmerged, the row is off again")
 }
 
+// A row's head behind a change's squashed head matches no commit on the base.
+// Only the forge's record of the merge holds the row.
+func (s *unmergedSuite) TestARowAMergedChangeCarriesIsNotUnmerged() {
+	s.repo.Git("switch", "-q", "-c", "w", s.main)
+	s.repo.Commit("w", map[string]string{"w.txt": "w\n"})
+	head := s.repo.Head()
+	s.repo.Commit("w more", map[string]string{"w.txt": "w more\n"})
+	merged := s.repo.Head()
+	s.repo.Git("switch", "-q", s.main)
+	s.repo.Commit("squash w", map[string]string{"w.txt": "w more\n"})
+	squash := s.repo.Head()
+	s.repo.Commit("edit after", map[string]string{"w.txt": "w again\n"})
+	row := job.Job{ID: "w", State: job.StateNoReturn, Registered: 1, Head: head}
+	open := fresh()
+	open.Changes.Merged = []qtypes.MergedChange{{ID: "1213", Head: merged, Commit: squash, Method: qtypes.MethodSquash}}
+
+	s.Len(s.unmerged(row).Jobs, 1, "content alone cannot prove it")
+	s.Empty(UnmergedAgainst(s.T().Context(), s.repo.Root(), []job.Job{row}, s.tries, open).Jobs)
+}
+
 func (s *unmergedSuite) TestAFiledRowWithCommitsOffTheBranchIsNamedWithItsHeadAndRemedy() {
 	head := s.repo.Git("rev-parse", "--short=12", s.branch("w"))
 	s.filed("w", &job.Result{ChangedPaths: []string{"w.txt"}})

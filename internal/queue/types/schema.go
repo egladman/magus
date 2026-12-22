@@ -26,8 +26,9 @@ type Changes struct {
 	Base      string   `json:"base"`                 // branch the queue merges into
 	RemoteURL string   `json:"remote_url,omitempty"` // URL of the remote the provider was asked about
 	Changes   []Change `json:"changes"`
-	// Merged are merged changes an open one may be stacked on. Planning checks each
-	// one's commit is on the base before relying on it.
+	// Merged are merged changes: those an open one may be stacked on, and the latest
+	// merges into the base, which place a job's squashed work. Planning checks each
+	// one's commit is on the base, and stacks a change only on one whose head it carries.
 	Merged []MergedChange `json:"merged,omitempty"`
 	// Unqueued are the open changes carrying no merge intent.
 	Unqueued []UnqueuedChange `json:"unqueued,omitempty"`
