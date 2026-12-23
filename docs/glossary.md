@@ -75,6 +75,10 @@ The language magusfiles are written in (the .buzz engine). [Buzz in full](glossa
 
 The interpreter a magusfile runs on; magus embeds the Buzz engine. [Engine in full](glossary/engine.md).
 
+### Provider
+
+The spell a magusfile selects to do one contract magus knows nothing about, such as review, CI or secrets. A provider spell is named \<vendor>-\<product>, its directory under libs/spell with / written as -. [Provider in full](glossary/provider.md).
+
 ## Execution and caching
 
 ### Cache

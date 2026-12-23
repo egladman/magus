@@ -2,9 +2,9 @@
 title: "ADR 0077: hack is emptied before it is judged"
 order: 77
 description: >-
-  Whether this repository should have a hack/ directory, which the person suspects is a crutch. This record does not dissolve it and does not keep it. It empties it first: the scripts any workspace would want move into libraries, the finished one-time scripts are deleted, and the docs and bench scripts go to the projects that own them. Whether what remains is dissolved or kept under a written rule is decided on what remains, and stays an open question. The AGENTS.md line that sends repository-only code to hack/ stays for now. Nothing is built. Amended 2026-12-11: the person kept hack/ for what a person or an agent runs locally, sent every file a target reaches to magusfiles/ and every file a workflow runs to .github/actions/, and replaced the plan to empty hack/ into libraries with that layout, which is built in stages.
+  Whether this repository should have a hack/ directory, which the person suspects is a crutch. This record does not dissolve it and does not keep it. It empties it first: the scripts any workspace would want move into libraries, the finished one-time scripts are deleted, and the docs and bench scripts go to the projects that own them. Whether what remains is dissolved or kept under a written rule is decided on what remains, and stays an open question. The AGENTS.md line that sends repository-only code to hack/ stays for now. Nothing is built. Amended 2026-12-11: the person kept hack/ for what a person or an agent runs locally, sent every file a target reaches to magusfiles/ and every file a workflow runs to .github/actions/, and replaced the plan to empty hack/ into libraries with that layout, which is built in stages. Amended 2026-12-23: a script moves into a skill's script/ directory when that skill is how an agent reaches it (ADR 0087).
 tags: [adr, decision, hack, scripts, libraries, policy, scope, layout]
-status: accepted (amended 2026-12-11)
+status: accepted (amended 2026-12-11, 2026-12-23)
 date: 2026-12-09
 ---
 
@@ -284,3 +284,31 @@ Still open:
   unverified. If it cannot, the loader needs a two-pass load before the split.
 - Whether the guard hook pays to compile every target file on each call after the split
   is unverified. If it does, the hook's load skips files that register no guard rule.
+
+### 2026-12-23: a script a skill reaches moves into that skill
+
+[ADR 0087](0087-skills-nest-provider-parts.md) changes one row of the 2026-12-11
+amendment. The text above stays as it was written.
+
+The 2026-12-11 row "`hack/` stays. It holds what a person or an agent runs locally" sent
+every agent-run script to `hack/`. Measured from 2026-12-09 to 2026-12-23, a skill an
+agent reaches only by its description loaded in 1 to 16 percent of the sessions that
+needed it, so a script whose only pointer is a path in prose is mostly not found that
+way. None of the noun directories above is built yet, so a script that moves now moves
+once.
+
+Decided by the person on 2026-12-23:
+
+| Item                                                                                                                                                         | Enforcement                                  | State   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- | ------- |
+| A script moves into a skill's `script/` directory when that skill is how an agent reaches it, one family at a time, in the shape ADR 0087 gives              | `hack/README.md` and `hack/lint/layout.buzz` | planned |
+| The pull request family moves first, into `babysit-pull-requests`; the retro family follows into `magus-self-improvement`                                     | review                                       | planned |
+| A script no skill reaches stays in `hack/` under the layout above: one a person runs, one the guard or `magus.yaml` names by path, and families with no skill | the analyzer rules above                     | planned |
+
+The row "Nothing a workflow runs lives in `hack/`" is unchanged: workflow Buzz, such as
+the dashboard half of `pull-requests.buzz`, still goes under `.github/actions/`. Open
+question 5's answer for `retro/` changes: it moves into `magus-self-improvement`, not
+into a `hack/` directory.
+
+The rule a file follows is still what reaches it. A skill is one more thing that
+reaches a file.
