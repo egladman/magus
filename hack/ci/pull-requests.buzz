@@ -1461,6 +1461,70 @@ export fun fixCheck(r: Record, writes: [str], project: str) > {str: any} {
     return check;
 }
 
+// fixChecks is fixCheck, then the same check without default charms. A default charm
+// may rewrite files outside the row's write paths. The guard then refuses the check to
+// the row's own worker (MGS3040) and names the bare form as the one it takes.
+export fun fixChecks(r: Record, writes: [str], project: str) > [{str: any}] {
+    final first = fixCheck(r, writes: writes, project: project);
+    final bare = mut {<str: any>};
+    foreach (key, value in first) {
+        bare[key] = value;
+    }
+    bare["no_default_charms"] = true;
+    return [first, bare];
+}
+
+// checkLine is check as `magus run` takes it.
+export fun checkLine(check: {str: any}) > str {
+    final line = "{check["target"]} {check["project"]}";
+    if (check["no_default_charms"] == true) {
+        return "{line} --no-default-charms";
+    }
+    return line;
+}
+
+// checkRefusal reads `magus job fork --stdin --dry-run -o json`. It returns each
+// problem raised against the check as its code and message, and none when the guard
+// takes it. Problems in other fields are the real fork's to report.
+export fun checkRefusal(dryRun: str) > result\Result::<[str]> {
+    try {
+        final acc = mut [<str>];
+        foreach (p in serialize\jsonDecode(dryRun).q("problems").listValue()) {
+            if (p.q("field").stringValue() == "check") {
+                acc.append("{p.q("code").stringValue()}: {p.q("message").stringValue()}");
+            }
+        }
+        return result\ok::<[str]>(acc);
+    } catch (err: any) {
+        return result\caught::<[str]>(err, doing: "pull-requests: read the dry-run fork");
+    }
+}
+
+// CheckPick is the first candidate check the guard takes, and why each one before it
+// was refused. A null check means the guard took none.
+export object CheckPick {
+    check: {str: any}? = null,
+    refused: [str] = [<str>],
+}
+
+// pickCheck takes the first candidate that refusal, a dry-run fork, raises no problem
+// against. A dry run that cannot be read fails the pick.
+export fun pickCheck(candidates: [{str: any}], refusal: fun (check: {str: any}) > result\Result::<[str]>) > result\Result::<CheckPick> {
+    final refused = mut [<str>];
+    foreach (c in candidates) {
+        final got = refusal(c);
+        if (got.error -> err) {
+            return result\Result::<CheckPick>{ error = err };
+        }
+        final problems = got.value!;
+        if (problems.len() == 0) {
+            return result\ok::<CheckPick>(CheckPick{ check = c, refused = refused });
+        }
+        refused.append("{checkLine(c)}: {problems.join("; ")}");
+    }
+    return result\ok::<CheckPick>(CheckPick{ refused = refused });
+}
+
 // fixRow is the `magus job fork --stdin` record for r: a new worker at r's tier. Its
 // checkout is new, outside the workspace, at the pull request's head. paths are the
 // change's files, project owns the writes, and live holds the ids of unended rows.
@@ -2151,12 +2215,30 @@ fun forkFix(r: Record, root: str, live: [str]) > result\Result::<bool> {
         if (tip.value!.stdout.trim() != r.oid) {
             return result\fail::<bool>("pull-requests: #{r.pr} moved during fetch; read status again");
         }
+        final decl = fix.decl!.cloneMutable();
+        final dryRun = fun (check: {str: any}) > result\Result::<[str]> {
+            decl["check"] = check;
+            final tried = magus\cmd("job", args: ["fork", "--stdin", "--dry-run", "-o", "json"],
+                opts: magus\CommandOptions{ stdin = encode(decl), quiet = true, allowFailure = true });
+            return checkRefusal(tried.stdout);
+        };
+        final picked = pickCheck(fixChecks(r, writes: writes, project: project), refusal: dryRun);
+        if (picked.error -> err) {
+            return result\Result::<bool>{ error = err };
+        }
+        final pick = picked.value!;
+        if (pick.check == null) {
+            return result\fail::<bool>("pull-requests: the guard refuses every check to {fix.id}'s worker; fork its row by hand: "
+                + pick.refused.join("; "));
+        }
+        decl["check"] = pick.check!;
         final forked = magus\cmd("job", args: ["fork", "--stdin"],
-            opts: magus\CommandOptions{ stdin = encode(fix.decl!), quiet = true, allowFailure = true });
+            opts: magus\CommandOptions{ stdin = encode(decl), quiet = true, allowFailure = true });
         if (!forked.ok) {
             return result\fail::<bool>("pull-requests: magus job fork {fix.id}: {forked.stderr.trim()}");
         }
-        std\print(encode({"pr": r.pr, "head": r.head, "oid": r.oid, "row": fix.id, "tier": fix.tier, "checkout": checkout}));
+        std\print(encode({"pr": r.pr, "head": r.head, "oid": r.oid, "row": fix.id, "tier": fix.tier, "checkout": checkout,
+            "check": checkLine(pick.check!), "refused": pick.refused}));
         return result\ok::<bool>(true);
     } catch (err: any) {
         return result\caught::<bool>(err, doing: "pull-requests: fork the fix row for #{r.pr}");
@@ -3585,6 +3667,44 @@ test "a fix row runs one narrow check" {
     assert\equal(target(BOUNDED, writes: ["docs/a.md"]).indexOf(`"lint"`) != null, want: true, message: "mechanical");
     assert\equal(target(DESIGN, writes: ["docs/a.go"]).indexOf(`"test"`) != null, want: true, message: "source");
     assert\equal(target(DESIGN, writes: ["docs/a.go"]).indexOf(`"docs"`) != null, want: true, message: "the owning project");
+}
+
+test "a fix row's check falls back to the same check without default charms" {
+    final docs = fixChecks(fixRecord("fix", tier: DESIGN, evidence: Evidence{}), writes: ["docs/a.go"], project: "docs");
+    assert\equal(docs.map(fun (i: int, c: {str: any}) > str => checkLine(c)), want: ["test docs", "test docs --no-default-charms"], message: "a project");
+    final root = fixChecks(fixRecord("fix", tier: DESIGN, evidence: Evidence{}), writes: ["a.go", "docs/b.go"], project: ".");
+    assert\equal(root.map(fun (i: int, c: {str: any}) > str => checkLine(c)), want: ["test .", "test . --no-default-charms"], message: "the root project");
+}
+
+test "a dry-run fork refuses a check only by a problem against the check" {
+    final refused = `{"job":{"id":"pr/1234/fix-abc"},"problems":[{"code":"MGS3040","field":"check","message":"pr/1234/fix-abc's check ./magus run test docs would be denied to its worker by the guard"},{"code":"MGS3044","field":"paths.write","subject":"MAGUS.md","message":"regenerated outside"}]}`;
+    final got = checkRefusal(refused).value!;
+    assert\equal([got.len() == 1, got[0].startsWith("MGS3040: pr/1234/fix-abc's check")], want: [true, true], message: "the check's problem alone");
+    assert\equal(checkRefusal(`{"job":{},"problems":[{"code":"MGS3044","field":"paths.write","message":"m"}]}`).value!.len(), want: 0, message: "another field's problem");
+    assert\equal(checkRefusal(`{"job":{}}`).value!.len(), want: 0, message: "no problems");
+    assert\equal(checkRefusal("usage: magus job fork").error != null, want: true, message: "an unreadable dry run");
+}
+
+test "a fix row takes the first check the guard takes, and says what it refused" {
+    final candidates = fixChecks(fixRecord("fix", tier: DESIGN, evidence: Evidence{}), writes: ["docs/a.go"], project: "docs");
+    final charmed = fun (check: {str: any}) > result\Result::<[str]> {
+        if (check["no_default_charms"] == true) {
+            return result\ok::<[str]>([<str>]);
+        }
+        return result\ok::<[str]>(["MGS3040: test rewrites docs/*.md"]);
+    };
+    final pick = pickCheck(candidates, refusal: charmed).value!;
+    assert\equal(checkLine(pick.check!), want: "test docs --no-default-charms", message: "the bare form");
+    assert\equal(pick.refused, want: ["test docs: MGS3040: test rewrites docs/*.md"], message: "the refusal is kept");
+
+    final none = pickCheck(candidates, refusal: fun (check: {str: any}) > result\Result::<[str]> => result\ok::<[str]>(["MGS3040: no"])).value!;
+    assert\equal([none.check == null, none.refused.len() == 2], want: [true, true], message: "every check refused");
+
+    final first = pickCheck(candidates, refusal: fun (check: {str: any}) > result\Result::<[str]> => result\ok::<[str]>([<str>])).value!;
+    assert\equal([checkLine(first.check!), "{first.refused.len()}"], want: ["test docs", "0"], message: "the preferred check");
+
+    final broken = pickCheck(candidates, refusal: fun (check: {str: any}) > result\Result::<[str]> => result\fail::<[str]>("dry run failed"));
+    assert\equal(broken.error != null, want: true, message: "an unreadable dry run fails the pick");
 }
 
 test "no fix row without paths to write, or beside a live one" {
