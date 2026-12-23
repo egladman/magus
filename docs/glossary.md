@@ -45,7 +45,7 @@ A single tool-native command a target composes (long form: operation); the middl
 
 ### Spell
 
-A language/runtime adapter (e.g. go, md) that maps generic targets onto a toolchain's real commands. [Spell in full](glossary/spell.md).
+Buzz that magus calls by reserved function names and acts on: a toolchain adapter (e.g. go, markdown) or a provider such as CI, review or an agent host. [Spell in full](glossary/spell.md).
 
 ### Cantrip
 

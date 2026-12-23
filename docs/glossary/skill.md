@@ -15,6 +15,13 @@ of `reference.md` in the same directory. Each skill carries a stamp, so
 `magus doctor` reports a hand edit as drift; instructions that belong to one
 workspace go in a local skill beside them.
 
+A local skill is one a workspace writes and tracks itself, under a name magus
+does not ship. It carries no stamp and install never touches it.
+
+A skill is read, never called, so it holds no rule: a rule that must hold is a
+guard rule, and a skill explains it. Compare [Spell](spell.md), which magus
+calls.
+
 ## Elsewhere
 
 Anthropic's Agent Skills define the format magus writes: a `SKILL.md` with YAML front
@@ -51,3 +58,4 @@ In the code (`magus refs <name>` lists every site):
 
 - [Agent](agent.md)
 - [Harness](harness.md)
+- [Spells and skills](../concepts/spells-and-skills.md)
