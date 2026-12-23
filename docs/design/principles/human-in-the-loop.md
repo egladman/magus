@@ -35,7 +35,9 @@ decision, not once per line. A
 [deviation ledger](a-deliberate-break-never-merges-red.md) stays one line per
 finding, and the one approval is the reviewed diff that carries them. A point
 asks only when the answer can change something, and it shows the reason and the
-blast radius beside the question.
+blast radius beside the question. A refusal that clears only when the person runs
+the same command, unchanged, asks them nothing, so it is a harness gap to fix in
+the rule that refused, not a decision point.
 
 ## Enforced by
 
