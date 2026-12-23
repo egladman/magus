@@ -16,9 +16,14 @@ export fun mgs_getName() > str { return "cursor"; }
 // Cursor starts every hook command in the workspace root, so a command names no directory.
 final HOOK_DIR = "";
 
-// How long Cursor may wait on a hook that judges a tool call before it kills the process.
-// Without it a stuck magus can pile up under parallel tool calls. mgs_getLimits returns it,
-// and magus sizes its judgment from it.
+// How long Cursor waits on a guard check before a tool call or a spawn. A push check on a
+// busy machine passes a minute. magus sizes every judgment from it.
+final GUARD_TIMEOUT_S = 180;
+
+final GUARD_EVENTS = ["preToolUse", "beforeShellExecution", "beforeMCPExecution", "subagentStart"];
+
+// How long Cursor waits on any other judging hook. Without a bound a stuck magus piles up
+// under parallel tool calls.
 final JUDGE_TIMEOUT_S = 60;
 
 // A hook a person waits on, a session start or a prompt, keeps a short wait. So does one
@@ -28,6 +33,9 @@ final SHORT_TIMEOUT_S = 10;
 fun cursor_timeout(event: str) > int {
     if (event == "beforeSubmitPrompt" or event == "sessionStart") {
         return SHORT_TIMEOUT_S;
+    }
+    if (GUARD_EVENTS.indexOf(event) != null) {
+        return GUARD_TIMEOUT_S;
     }
     return JUDGE_TIMEOUT_S;
 }
@@ -197,7 +205,7 @@ final PAYLOAD_FIELDS = ["cursor_version", "conversation_id", "generation_id", "w
 
 // A deny's agent_message reaches the agent and its user_message the person.
 export fun mgs_getLimits() > Limits {
-    return Limits{hookTimeoutMs = JUDGE_TIMEOUT_S * 1000, observesSkillLoads = true, wiresReadHook = true, payloadFields = PAYLOAD_FIELDS, channels = ["capture", "notice"]};
+    return Limits{hookTimeoutMs = GUARD_TIMEOUT_S * 1000, observesSkillLoads = true, wiresReadHook = true, payloadFields = PAYLOAD_FIELDS, channels = ["capture", "notice"]};
 }
 
 // Cursor documents no discovery tool, and a subagent inherits all of them.
@@ -299,6 +307,16 @@ test "mgs_getHarness names the Cursor hooks file and seeds version 1, and no env
     assert\equal(cfg.path, want: ".cursor/hooks.json", message: "workspace-relative host config path");
     assert\equal("{cfg.defaults["version"]}", want: "1", message: "defaults merge on first create");
     assert\isTrue(cfg.defaults["env"] == null, message: "hooks.json gains no env key");
+}
+
+test "only a check before a tool call or a spawn waits the guard bound" {
+    foreach (event in ["preToolUse", "beforeShellExecution", "beforeMCPExecution", "subagentStart"]) {
+        assert\equal(cursor_timeout(event), want: 180, message: "{event}");
+    }
+    foreach (event in ["postToolUse", "stop", "subagentStop"]) {
+        assert\equal(cursor_timeout(event), want: 60, message: "{event}");
+    }
+    assert\equal(mgs_getLimits().hookTimeoutMs, want: 180000, message: "magus sizes its judgment from the guard bound");
 }
 
 test "mgs_getSkills names .agents/skills" {
