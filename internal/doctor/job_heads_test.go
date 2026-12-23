@@ -1,6 +1,7 @@
 package doctor
 
 import (
+	"fmt"
 	"testing"
 
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -37,7 +38,7 @@ func (s *JobHeadsSuite) TestAHeadNoRefHoldsFailsNamingTheJob() {
 	got := s.check(jobtypes.Job{ID: "w", State: jobtypes.StateNoReturn, Head: s.loose})
 	s.Equal(check.Fail, got.Status, got.Message)
 	s.Contains(got.Message, "w at "+s.loose[:12])
-	s.Contains(got.Details, "git update-ref refs/magus/jobs/w "+s.loose)
+	s.Contains(got.Details, fmt.Sprintf(`git update-ref refs/magus/jobs/w %s ""`, s.loose))
 }
 
 func (s *JobHeadsSuite) TestAPinnedHeadPasses() {

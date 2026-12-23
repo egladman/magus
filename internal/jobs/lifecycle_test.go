@@ -2227,6 +2227,93 @@ func (s *namedPruneSuite) TestAHeadABaseHoldsEndsLanded() {
 	s.Contains(row.EndReason, "so its work landed")
 }
 
+// BackfillPinSuite proves a sweep pins the heads rows recorded before ending pinned them.
+type BackfillPinSuite struct {
+	suite.Suite
+	repo  *testkit.Repo
+	store *Store
+	loose string
+}
+
+func TestBackfillPinSuite(t *testing.T) {
+	suite.Run(t, new(BackfillPinSuite))
+}
+
+// SetupTest makes a commit no ref reaches, as a removed checkout leaves one.
+func (s *BackfillPinSuite) SetupTest() {
+	s.repo = testkit.NewRepository(s.T(), map[string]string{"a.txt": "a\n"})
+	s.loose = s.commit("job work")
+	s.store = NewStore(tempLocation(s.T(), s.repo.Root()))
+	s.store.notices = io.Discard
+}
+
+func (s *BackfillPinSuite) commit(message string) string {
+	return s.repo.Git("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", message)
+}
+
+func (s *BackfillPinSuite) ended(id, head string) job.Job {
+	return job.Job{ID: id, State: job.StateNoReturn, Head: head}
+}
+
+func (s *BackfillPinSuite) sweep() {
+	_, err := s.store.List(s.T().Context(), job.Swept(), job.IncludingEnded())
+	s.Require().NoError(err)
+}
+
+func (s *BackfillPinSuite) refs() string {
+	return s.repo.Git("for-each-ref", "--format=%(refname) %(objectname)", "refs/magus")
+}
+
+func (s *BackfillPinSuite) TestASweepPinsAnEndedHead() {
+	plant(s.T(), s.store, s.ended("w", s.loose))
+	s.sweep()
+	s.Equal("refs/magus/jobs/w "+s.loose, s.refs())
+}
+
+func (s *BackfillPinSuite) TestAHeadListedAsPinnedIsNotReadAgain() {
+	plant(s.T(), s.store, s.ended("w", s.loose))
+	s.sweep()
+	s.repo.Git("update-ref", "-d", "refs/magus/jobs/w")
+	s.sweep()
+	s.Empty(s.refs())
+}
+
+func (s *BackfillPinSuite) TestAPinHoldingOtherWorkStaysWhereItIs() {
+	other := s.commit("other work")
+	s.repo.Git("update-ref", "refs/magus/jobs/w", other)
+	plant(s.T(), s.store, s.ended("w", s.loose))
+	s.sweep()
+	s.Equal(fmt.Sprintf("refs/magus/heads/%s %s\nrefs/magus/jobs/w %s", s.loose, s.loose, other), s.refs())
+}
+
+func (s *BackfillPinSuite) TestAnIDUnderAPinnedIDIsStillHeld() {
+	child := s.commit("child work")
+	plant(s.T(), s.store, s.ended("a", s.loose), s.ended("a/b", child))
+	s.sweep()
+	s.Equal(fmt.Sprintf("refs/magus/heads/%s %s\nrefs/magus/jobs/a %s", child, child, s.loose), s.refs())
+}
+
+func (s *BackfillPinSuite) TestALostHeadDoesNotStopTheRest() {
+	plant(s.T(), s.store, s.ended("gone", "0123456789abcdef0123456789abcdef01234567"), s.ended("w", s.loose))
+	s.sweep()
+	s.Equal("refs/magus/jobs/w "+s.loose, s.refs())
+}
+
+func (s *BackfillPinSuite) TestALandedRowPinsNothing() {
+	row := s.ended("w", s.loose)
+	row.Landed = true
+	plant(s.T(), s.store, row)
+	s.sweep()
+	s.Empty(s.refs())
+}
+
+func (s *BackfillPinSuite) TestADryRunPinsNothing() {
+	plant(s.T(), s.store, s.ended("w", s.loose))
+	s.store.dryRun = true
+	s.sweep()
+	s.Empty(s.refs())
+}
+
 // EndPinSuite proves each way a person or a sweep ends a row pins its work first.
 type EndPinSuite struct {
 	suite.Suite

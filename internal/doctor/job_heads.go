@@ -53,7 +53,8 @@ func checkJobHeads(ctx context.Context, loc jobs.Location) check.Check {
 		return check.Check{Name: name, Status: check.OK, Evidence: check.EvidenceMeasured,
 			Message: fmt.Sprintf("a ref holds each of %d unlanded job head(s)", len(heads))}
 	}
-	var lost, details []string
+	var lost []string
+	details := []string{"`magus job ls` pins each head it has not pinned before and says why it could not; for one still named here, run its line"}
 	for _, head := range loose {
 		for _, id := range owner[head] {
 			lost = append(lost, fmt.Sprintf("%s at %.12s", id, head))
@@ -71,7 +72,8 @@ func pinLine(backend, id, head string) string {
 	pin := "magus/jobs/" + id
 	switch backend {
 	case "git":
-		return fmt.Sprintf("git update-ref refs/%s %s", pin, head)
+		// The empty old value makes git refuse a name already holding a commit.
+		return fmt.Sprintf(`git update-ref refs/%s %s ""`, pin, head)
 	case "jj":
 		return fmt.Sprintf("jj bookmark set %s -r %s --allow-backwards", pin, head)
 	default:
