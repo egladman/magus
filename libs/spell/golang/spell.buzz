@@ -89,8 +89,14 @@ export fun mgs_getTools() > {str: Tool} {
 
 // A test binary built with -trimpath knows no toolchain root, and a version manager's shim
 // sets one where the toolchain on PATH does not. Asking go gives every caller one answer.
+//
+// Workspace mode is off for every op, so replace lines alone join modules.
+// Listing unsafe prints "off" wherever go runs.
 export fun mgs_getSuppliedEnv() > {str: Command} {
-    return {"GOROOT": Command{bin = "go", args = ["env", "GOROOT"]}};
+    return {
+        "GOROOT": Command{bin = "go", args = ["env", "GOROOT"]},
+        "GOWORK": Command{bin = "go", args = ["list", "-find", "-f", "off", "unsafe"]},
+    };
 }
 
 // The toolchain's own directories, each where `go env` would put it.
@@ -243,7 +249,7 @@ final GO_MOD_HINTS = [
 //
 // GOFLAGS carries -tags, so a tagged run and a plain run must not share a key.
 final GO_PLATFORM_ENV = ["GOOS", "GOARCH", "GOARM", "GOAMD64", "GOFLAGS",
-    "GOEXPERIMENT", "CGO_ENABLED"];
+    "GOEXPERIMENT", "CGO_ENABLED", "GOWORK"];
 
 // GO_TOOLCHAIN_ENV adds what GO_PLATFORM_ENV lacks for golangci-lint:
 // which toolchain loads packages. The linter records only its own.
