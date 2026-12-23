@@ -149,3 +149,6 @@ coverage.cmd.out
 !.agents/skills/babysit-pull-requests
 !.agents/skills/chestertons-fence
 !.agents/skills/gopherbuzz-self-improve
+
+go.work
+go.work.sum
