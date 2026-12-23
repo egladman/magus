@@ -73,6 +73,23 @@ func (s *CoverageSuite) TestADirtyRunIsUnidentifiedWithoutIDsOrSettledKeyLines()
 	s.True(got[1].Unidentified, "a source moved while the run read it")
 }
 
+func (s *CoverageSuite) TestAFailedRunRecordsNoEdits() {
+	c := &Cache{store: s.T().TempDir()}
+	d := s.dirty()
+	d.Failed = true
+	c.queueCoverage(d, []string{"src:a.go:sumA:0"}, true)
+
+	got := s.record(c, map[string]EditedFile{
+		"a.go": {ID: "idA", Sum: "sumA", Present: true, Known: true},
+		"link": {Present: true},
+	}, true)
+
+	s.Equal([]Coverage{{
+		Ref: "out1", Project: ".", Target: "test", Key: "k1", Revision: "r1", Dirty: true, Failed: true,
+		TimestampMs: s.now, DurationMs: 10_000,
+	}}, got)
+}
+
 func (s *CoverageSuite) TestARerunOfTheSameStateReplacesItsLine() {
 	c := &Cache{store: s.T().TempDir()}
 	c.queueCoverage(s.dirty(), nil, true)

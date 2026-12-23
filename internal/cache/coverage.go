@@ -42,7 +42,7 @@ type Coverage struct {
 	// Edited maps each workspace path the run read or wrote, and its tree held unlike
 	// Revision, to its content id. "" marks a path the tree lacked. Unknown lists the
 	// edited paths whose content at the run has no id. Unidentified marks a run whose
-	// edits have none.
+	// edits have none. A failed run's line has none of them.
 	Edited       map[string]string `json:"edited,omitempty"`
 	Unknown      []string          `json:"unknown,omitempty"`
 	Unidentified bool              `json:"unidentified,omitempty"`
@@ -164,12 +164,12 @@ func (c *Cache) RecordCoverage(ctx context.Context, edited map[string]EditedFile
 	return store.Update(ctx, func([]Coverage) []Coverage { return out })
 }
 
-// settle fills a dirty run's Edited and Unknown. A path counts as read when its key holds
+// settle fills a passing dirty run's Edited and Unknown. A path counts as read when its key holds
 // the path's sum, and as written when it changed during the run. A path gone and never
-// keyed was gone at the run.
+// keyed was gone then.
 func (p pendingCoverage) settle(edited map[string]EditedFile, identified bool) Coverage {
 	line := p.line
-	if !line.Dirty {
+	if !line.Dirty || line.Failed {
 		return line
 	}
 	if !identified || p.sources == nil {
