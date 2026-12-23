@@ -2031,16 +2031,10 @@ type rebind struct {
 
 func (r rebind) refuses() bool { return r.problem != "" }
 
-// denyLeaseScopedHarness refuses, under a lease, the command that rewrites a harness's
-// skill trees. The skills are what steers a worker, so a worker that could rewrite them
-// could rewrite its own instructions. magus writes no host hook wiring at all: `magus
-// describe harness` prints it for a person to merge.
-//
-// `magus agent harness install` refuses itself too, but a CLI process knows only the
-// checkout's binding and its own BAGGAGE claim. The guard also knows the calling subagent
-// and the host session, so a worker attributed by either is refused here.
-//
-// The checkout's integrator installs there: it gates with those skills.
+// denyLeaseScopedHarness refuses a typed harness install from any leased caller but
+// the checkout's integrator. A worker that could rewrite the skills could rewrite its
+// own instructions. Under a lease the install only verifies, so the guard refuses the
+// typed command.
 func denyLeaseScopedHarness(ctx context.Context, deps Dependencies, actingLease, command string) denial {
 	if actingLease == "" {
 		return denial{}
