@@ -147,9 +147,9 @@ func readWithin(ctx context.Context, checkout coverage.Checkout, revision string
 			}.clause(time.Duration(opened.BudgetMs) * time.Millisecond)}
 		case wait.Err() != nil:
 			own = true
-			report = types.UnverifiedReport{Revision: revision, Unknown: lapseWording{
+			report = types.UnverifiedReport{Revision: revision, Unknown: fmt.Sprintf("%s. It stopped at: %s", lapseWording{
 				"weighing the changed files against the recorded runs", "finish",
-			}.clause(budget)}
+			}.clause(budget), report.Unknown)}
 		}
 	}
 	log.record(timedPhase(phaseUnverified, time.Since(start), budget, own))

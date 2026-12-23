@@ -16,6 +16,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	qtypes "github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/internal/sessions"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/testkit"
@@ -1644,6 +1645,132 @@ func BenchmarkForkObservations(b *testing.B) {
 		if _, _, err := placeWith(b.Context(), driver, repo.Root(), finished, nil, fresh(), time.Now()); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// traceGit has every git process started from here on log to the file it names. It sets
+// an environment variable, so only a benchmark that is not parallel may call it.
+func traceGit(b *testing.B) string {
+	b.Helper()
+	path := filepath.Join(b.TempDir(), "trace2.jsonl")
+	b.Setenv("GIT_TRACE2_EVENT", path)
+	return path
+}
+
+// reportGit reports, per iteration, the git processes logged to trace, in all and for
+// each of commands.
+func reportGit(b *testing.B, trace string, commands ...string) {
+	b.Helper()
+	read, err := lines.Read(trace)
+	require.NoError(b, err)
+	var all int
+	byName := map[string]int{}
+	for _, line := range read.Lines {
+		var event struct {
+			Event string `json:"event"`
+			Name  string `json:"name"`
+		}
+		if json.Unmarshal(line.Text, &event) == nil && event.Event == "cmd_name" {
+			all++
+			byName[event.Name]++
+		}
+	}
+	require.Positive(b, all, "git logged nothing to %s", trace)
+	b.ReportMetric(float64(all)/float64(b.N), "git/op")
+	for _, name := range commands {
+		b.ReportMetric(float64(byName[name])/float64(b.N), name+"/op")
+	}
+}
+
+// BenchmarkHardenWrittenAtScale grades one integration row holding 400 soft paths, 100 of
+// them written in its dirty checkout, among 999 ended rows. It is the one row whose
+// footprint is read. Uncached misses on every call, as a dry run does. Cached reuses the
+// footprint after probing the checkout.
+func BenchmarkHardenWrittenAtScale(b *testing.B) {
+	const softPaths, written = 400, 100
+	tree := map[string]string{".gitattributes": "*.go diff=golang\n"}
+	soft := make([]string, softPaths)
+	for i := range soft {
+		soft[i] = fmt.Sprintf("gen/p%03d/out.go", i)
+		tree[soft[i]] = twoFuncs
+	}
+	repo := testkit.NewRepository(b, tree)
+	head := repo.Head()
+	for _, p := range soft[:written] {
+		repo.Write(p, strings.Replace(twoFuncs, "return", "panic(1)", 1))
+	}
+	now := time.Now().Unix()
+	row := job.Job{ID: "integrate", State: job.StateRunning, Registered: now, Updated: now, Checkpoint: head,
+		CheckoutRoot: repo.Root(), Paths: job.Paths{Write: soft, Soft: soft}}
+	rows := append(atScaleRows(999, 0, now, repo.Root()), row)
+
+	s := NewStore(Location{StateBase: b.TempDir(), CacheDir: b.TempDir(), Root: repo.Root(), Actor: &job.Actor{}, Build: testBuild})
+	var retain time.Duration
+	s.retain = &retain
+	require.NoError(b, s.Rewrite(b.Context(), func(f *job.Rows) error { f.Jobs = rows; return nil }))
+
+	for _, tc := range []struct {
+		name   string
+		cached bool
+	}{{"uncached", false}, {"cached", true}} {
+		b.Run(tc.name, func(b *testing.B) {
+			s.dryRun = false
+			if tc.cached {
+				HardenWritten(b.Context(), s, rows)
+			}
+			// A dry run writes neither the row nor the cache.
+			s.dryRun = true
+			trace := traceGit(b)
+			var got []job.Job
+			for b.Loop() {
+				got = HardenWritten(b.Context(), s, rows)
+			}
+			require.Len(b, got[len(got)-1].Paths.Soft, softPaths-written, "the footprint was not read")
+			reportGit(b, trace, "status", "diff")
+		})
+	}
+}
+
+// BenchmarkPlacementsAtScale places 500 finished rows whose heads no base holds, cold with
+// no stored missing-commit answers and warm with them.
+func BenchmarkPlacementsAtScale(b *testing.B) {
+	const finished = 500
+	repo := testkit.NewRepository(b, map[string]string{"base.txt": "base\n"})
+	base := repo.Head()
+	now := time.Now()
+	rows := atScaleRows(finished, 0, now.Unix(), repo.Root())
+	for i := range rows {
+		rows[i].Checkpoint = base
+		repo.Git("checkout", "-q", "--detach", base)
+		rows[i].Head = repo.Commit(rows[i].ID, map[string]string{rows[i].ID + ".txt": "work\n"})
+	}
+	repo.Git("checkout", "-q", "main")
+	read := func(b *testing.B) {
+		placed, _, err := placements(b.Context(), repo.Root(), rows, OpenChanges{}, now)
+		require.NoError(b, err)
+		require.Len(b, placed, finished)
+		require.Equal(b, placeLocal, placed[0].Place, placed[0].Why)
+	}
+
+	for _, tc := range []struct {
+		name string
+		warm bool
+	}{{"cold", false}, {"warm", true}} {
+		b.Run(tc.name, func(b *testing.B) {
+			if tc.warm {
+				read(b)
+			}
+			trace := traceGit(b)
+			for b.Loop() {
+				if !tc.warm {
+					if err := os.Remove(missingCommitsPath(repo.Root())); !errors.Is(err, os.ErrNotExist) {
+						require.NoError(b, err)
+					}
+				}
+				read(b)
+			}
+			reportGit(b, trace, "rev-list", "for-each-ref")
+		})
 	}
 }
 

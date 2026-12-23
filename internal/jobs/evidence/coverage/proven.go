@@ -202,6 +202,9 @@ func (ev *evidence) compareRevisions(ctx context.Context, compared map[string][]
 	}
 	settle := func(settled []string) {
 		for _, f := range settled {
+			if ctx.Err() != nil {
+				return
+			}
 			if todo[f] && ev.covered(f) {
 				delete(todo, f)
 			}
