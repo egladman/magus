@@ -49,8 +49,7 @@ final example = "    fix(cache): sort the key's inputs before hashing\n"
     + "    Make warm builds hit the cache again. A CI run showed the key hashing its inputs in\n"
     + "    map order, so two runs of one tree missed each other's entries.\n"
     + "\n"
-    + "    - The key sorts its inputs before hashing them.\n"
-    + "    - `TestKeyStable` pins one key across 50 runs.\n"
+    + "    - The key sorts its inputs before hashing them; `TestKeyStable` pins one key across 50 runs.\n"
     + "\n"
     + "    ## Considerations\n"
     + "\n"
@@ -60,7 +59,8 @@ final example = "    fix(cache): sort the key's inputs before hashing\n"
     + "\n"
     + "    - [ ] Extend the shared key format to the remote cache.";
 final fixLine = "Rewrite it in this shape: a conventional title; a lead of one to three sentences saying "
-    + "what you set out to do and why; one present-tense bullet per change; then, if a reviewer must "
+    + "what you set out to do and why; one present-tense bullet per theme, each with its evidence: an output "
+    + "ref, a test or a path; then, if a reviewer must "
     + "weigh something, a Considerations section of at most {maxConsiderations} bullets: the trade-off "
     + "taken, a constraint, the alternative set aside, a risk. Never a reading order. A Later section "
     + "may name the follow-up pull requests this one lays groundwork for. Last, a Next "
@@ -69,7 +69,7 @@ final fixLine = "Rewrite it in this shape: a conventional title; a lead of one t
     + "ASCII. Skip \"This PR\", lists of exactly three and credit to a tool or an agent. For example:\n"
     + example;
 final shapeLine = "The shape: what you set out to do and why in one to three sentences, one bullet per "
-    + "change, then at most {maxConsiderations} Considerations bullets of trade-offs and risks (a file "
+    + "theme with its evidence, then at most {maxConsiderations} Considerations bullets of trade-offs and risks (a file "
     + "may be named only with why it matters), then an optional Next section for work after "
     + "this change. Leave CI, review and merge reminders out. Short, in your own words. This is said once per pull request. For example:\n" + example;
 final replyLine = "Rewrite the reply: say whether you made the change, and if not, why, in a sentence or "
@@ -93,12 +93,13 @@ final releaseLine = "Rewrite the notes for the person upgrading: one entry per c
     + "    ### Fixed\n    - **Warm builds hit the cache again.** The key sorts its inputs before hashing.";
 
 // The budget's constants, each a norm this repository or its sources already set.
-// wordsPerChange is the 60-word changelog fragment cap (changelogEntryWordCap in
+// wordsPerTheme is the 60-word changelog fragment cap (changelogEntryWordCap in
 // cmd/magus-utils/release.go) less its bold headline; linesPerChange is Google's "100
 // lines is usually a reasonable size" for one change (eng-practices, small CLs).
 // baseWords is blockWords, room for a Considerations section beside the bullets.
 final baseWords = 60;
-final wordsPerChange = 50;
+final wordsPerTheme = 50;
+final ceilingWords = 300;
 final linesPerChange = 100;
 // A lead or bullet past the fragment cap is carrying more than one change.
 final blockWords = 60;
@@ -1198,8 +1199,20 @@ export fun countUnits(title: str, facts: Facts) > Units {
     return Units{ count = count, breaking = breaking, clauses = clauses, files = files, lines = lines, facts = facts };
 }
 
+// themes is one, and one more per doubling of the changes, so a large pull request
+// summarizes rather than itemizes.
+fun themes(units: Units) > int {
+    return 1 + floorLog2(units.count);
+}
+
+// wordBudget is 110 words for one change, 160 for 2 to 3, 210 for 4 to 7 and 260 for 8
+// to 15. Past that it stays at ceilingWords.
 export fun wordBudget(units: Units) > int {
-    return baseWords + wordsPerChange * units.count;
+    final words = baseWords + wordsPerTheme * themes(units);
+    if (words > ceilingWords) {
+        return ceilingWords;
+    }
+    return words;
 }
 
 
@@ -1225,9 +1238,10 @@ fun overBudget(words: int, units: Units) > str {
         read = "; the branch's diff against its base could not be read, so it counts as 1 and this is advice, not a denial";
     }
     return "{words} words after the lead, past this pull request's budget of {wordBudget(units)} "
-        + "({baseWords} + {wordsPerChange} for each of {strings\pluralCount(u, one: "change", many: "changes")}, "
-        + "the most of {terms}){read}. Cut it to what a reviewer needs to review it, or split the "
-        + "pull request if it carries more changes than that";
+        + "({baseWords} + {wordsPerTheme} for each of {strings\pluralCount(themes(units), one: "theme", many: "themes")}, "
+        + "one more per doubling of {strings\pluralCount(u, one: "change", many: "changes")}, at most {ceilingWords}; "
+        + "the changes are the most of {terms}){read}. Write one bullet per theme, not per change, cut "
+        + "it to what a reviewer needs, or split the pull request if it carries more than that";
 }
 // Block is one blank-line-separated block of a description: a paragraph, a list, a
 // heading or a code fence.
@@ -1446,7 +1460,7 @@ export fun judgeShape(body: str) > Findings {
             foreach (item in listItems(b)) {
                 final n = wordsIn(item);
                 if (n > blockWords) {
-                    advice.append("a bullet of {n} words, past {blockWords}: a bullet that long carries two changes, so split it");
+                    advice.append("a bullet of {n} words, past {blockWords}: a bullet that long carries two themes, so split it");
                 }
             }
         }
@@ -1465,7 +1479,7 @@ export fun judgeShape(body: str) > Findings {
     }
     if (walls > 0) {
         advice.append("prose between the lead and the first heading outside the bullets ({strings\pluralCount(walls, one: "paragraph", many: "paragraphs")}): "
-            + "make each change a bullet, and put the rest under a Considerations heading");
+            + "make each theme a bullet, and put the rest under a Considerations heading");
     }
     return Findings{ denies = denies, advice = advice };
 }
@@ -2797,15 +2811,46 @@ test "the budget counts the changes the diff proves" {
     std\assert(wordBudget(countUnits(goodTitle, facts: unknownFacts())) == 110, message: "the title alone earns 110 words");
 }
 
+// changes is a pull request whose title proves n changes and whose diff proves none.
+fun changes(n: int) > Units {
+    final clauses = mut [<str>];
+    for (var i = 0; i < n; i = i + 1) {
+        clauses.append("c{i}");
+    }
+    return countUnits("fix: " + clauses.join("; "), facts: shipping(0, lines: 0));
+}
+
+test "one change earns 110 words" {
+    std\assert(changes(1).count == 1 and wordBudget(changes(1)) == 110, message: "{wordBudget(changes(1))}");
+}
+
+test "2 to 3 changes earn 160 words" {
+    std\assert(wordBudget(changes(2)) == 160 and wordBudget(changes(3)) == 160, message: "{wordBudget(changes(3))}");
+}
+
+test "4 to 7 changes earn 210 words" {
+    std\assert(wordBudget(changes(4)) == 210 and wordBudget(changes(7)) == 210, message: "{wordBudget(changes(7))}");
+}
+
+test "8 to 15 changes earn 260 words" {
+    std\assert(wordBudget(changes(8)) == 260 and wordBudget(changes(15)) == 260, message: "{wordBudget(changes(15))}");
+}
+
+test "past 15 changes the budget stays at 300 words" {
+    std\assert(wordBudget(changes(16)) == 300 and wordBudget(changes(100)) == 300, message: "{wordBudget(changes(100))}");
+}
+
 test "words after the lead past the budget are denied with the budget and why; the lead is free" {
     final small = shipping(0, lines: 10);
     std\assert(verdictWith(goodTitle, body: sized(110), f: small).decision == magus\GuardDecision.defer, message: "110 is the budget for one change");
     final over = verdictWith(goodTitle, body: sized(111), f: small);
     std\assert(over.decision == magus\GuardDecision.deny, message: over.reason);
-    std\assert(over.reason.indexOf("111 words after the lead, past this pull request's budget of 110 (60 + 50 for each of 1 change, the most of 0 changelog fragments, 1 title clause, 0 shipped source files (counting 1) and 10 changed lines outside generated files (counting 1))") != null, message: over.reason);
+    std\assert(over.reason.indexOf("111 words after the lead, past this pull request's budget of 110 (60 + 50 for each of 1 theme, one more per doubling of 1 change, at most 300; the changes are the most of 0 changelog fragments, 1 title clause, 0 shipped source files (counting 1) and 10 changed lines outside generated files (counting 1))") != null, message: over.reason);
     std\assert(over.reason.indexOf("split the pull request") != null, message: "names the other fix");
-    final wide = verdictWith(goodTitle, body: sized(210), f: shipping(3, lines: 250));
-    std\assert(wide.decision == magus\GuardDecision.defer, message: "three changes earn 210 words: {wide.reason}");
+    final wide = verdictWith(goodTitle, body: sized(160), f: shipping(3, lines: 250));
+    std\assert(wide.decision == magus\GuardDecision.defer, message: "three changes earn 160 words: {wide.reason}");
+    final past = verdictWith(goodTitle, body: sized(161), f: shipping(3, lines: 250));
+    std\assert(past.decision == magus\GuardDecision.deny, message: "three changes earn no more than 160 words");
     std\assert(verdictWith(goodTitle, body: sized(80) + "\n\n```\n" + "code ".repeat(200) + "\n```", f: small).decision == magus\GuardDecision.defer, message: "fenced code is not counted");
     final longLead = "word ".repeat(55) + "\n\n" + sized(100).sub(sized(0).len() + 1);
     std\assert(verdictWith(goodTitle, body: longLead, f: small).decision == magus\GuardDecision.defer, message: "the lead is not counted");
