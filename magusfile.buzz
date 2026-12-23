@@ -1352,7 +1352,6 @@ export fun mocks_generate(ctx: magus\Context, args: [str]) > void !> any {
 // hand-authored.
 export fun skills_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.writesFiles([
-        ".claude/skills/gopherbuzz-self-improve*/**",
         ".claude/skills/magus-architecture-review*/**",
 		".claude/skills/magus-test-design*/**",
         ".claude/skills/magus-buzz-review*/**",
@@ -1370,7 +1369,6 @@ export fun skills_generate(ctx: magus\Context, args: [str]) > void !> any {
         ".claude/skills/magus-sdk*/**",
         ".claude/skills/magus-vcs-hygiene*/**",
         ".claude/skills/magus-workspace-rules*/**",
-        ".agents/skills/gopherbuzz-self-improve*/**",
         ".agents/skills/magus-architecture-review*/**",
 		".agents/skills/magus-test-design*/**",
         ".agents/skills/magus-buzz-review*/**",
@@ -1405,8 +1403,7 @@ export fun skills_generate(ctx: magus\Context, args: [str]) > void !> any {
         ".opencode/skills/magus-run*/**",
         ".opencode/skills/magus-sdk*/**",
         ".opencode/skills/magus-vcs-hygiene*/**",
-        ".opencode/skills/magus-workspace-rules*/**",
-        ".opencode/skills/gopherbuzz-self-improve*/**"]);
+        ".opencode/skills/magus-workspace-rules*/**"]);
     _ = magus\cmd("agent", args: ["install", ".claude/skills", "--force"], opts: magus\CommandOptions{quiet = true});
     _ = magus\cmd("agent", args: ["install", ".agents/skills", "--force"], opts: magus\CommandOptions{quiet = true});
     _ = magus\cmd("agent", args: ["install", ".opencode/skills", "--force"], opts: magus\CommandOptions{quiet = true});

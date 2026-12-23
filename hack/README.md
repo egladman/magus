@@ -86,6 +86,7 @@ trail of each `--trail` checkout (default: this one) and write nothing.
 | [`hack/retro/replay.buzz`](retro/replay.buzz) | the recorded calls whose verdict a candidate checkout changes, the calls it cannot replay, and a count per rule | each trail window, both job stores, one `./magus` process per call per side |
 | [`hack/retro/denials.buzz`](retro/denials.buzz) | the guard's denial texts by rule and site, with the faults in each (a missing fix, a rationale that tells the reader to act) | `magus describe rules`, the guard and policy sources, the trail |
 | [`hack/retro/rule-precision.buzz`](retro/rule-precision.buzz) | how precisely each guard rule fires, against labelled firings and findings | the firings, labels and findings files, the trail, one `git show` per recorded commit |
+| [`hack/retro/refused-then-passed.buzz`](retro/refused-then-passed.buzz) | command lines an agent was refused that later passed from a terminal with no commit between, and lines a refused job asked a person to run | run records and outputs of each `--trail` checkout, every worktree's guard trail, one commit read per passing revision |
 | [`hack/retro/tests.buzz`](retro/tests.buzz) | the tests that reach a symbol, file or package, through the graph and a coverage profile | one graph neighborhood per symbol, one explain per test |
 | [`hack/retro/cursor-audit.buzz`](retro/cursor-audit.buzz) | one-shot: this checkout's guard trail tallied by preview, action and outcome | the trail file |
 

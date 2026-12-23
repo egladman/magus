@@ -196,6 +196,36 @@ to keep it forever.
 the old behavior working, point at the replacement where someone meets it rather
 than only in the changelog, and list it under **Deprecated**.
 
+## Adding a provider
+
+A provider is the spell a magusfile selects for one contract
+([glossary](https://github.com/egladman/magus/blob/main/docs/glossary/provider.md)).
+A skill whose steps differ per product keeps each product's part at
+`provider/<vendor>/<product>/`, the same path as the spell
+([ADR 0087](https://github.com/egladman/magus/blob/main/docs/decisions/0087-skills-nest-provider-parts.md)).
+The `skill-provider-parts` lint and `hack/policy/provider/` are planned there; until
+they land, steps 3 and 6 are done by hand. For a vendor `x` with products `review` and
+`ci`:
+
+1. Write the spells `libs/spell/x/review/spell.buzz` and `libs/spell/x/ci/spell.buzz`,
+   whose `mgs_getName()` return `x-review` and `x-ci`. `libs/spell/gitlab/ci` is a worked
+   contract.
+2. Wire them where they are used: `magus\review.provider(...)` in the root magusfile,
+   the CI key in `magus.yaml`, and `CI_PROVIDER: x-ci` in the pipeline file.
+3. Run the `conventions` target. `skill-provider-parts` lists each skill that has a
+   `provider/` directory and no part for the names now stated.
+4. In each, copy the nearest part, such as `provider/github/review/` to
+   `provider/x/review/`. Keep the exported names in `calls.buzz` and replace each body.
+   Rewrite `steps.md` in the product's own words.
+5. Add one row to the skill's `script/provider.buzz`.
+6. Put the guard rules for the vendor's CLI in `hack/policy/provider/x/`.
+7. Put Buzz the vendor's pipeline runs beside its pipeline file, such as `.gitlab/`.
+8. Add `libs/spell/x/` to `ALLOWED_DIRS` in `hack/lint/provider-io-is-buzz.buzz`.
+9. Run the parts' tests: `magus run buzz-test .`.
+
+Steps 3 to 5 touch no generic prose and no script logic. If one does, the fence leaked:
+move the provider word into a part.
+
 ## Performance changes need evidence
 
 This is the rule I care about most. Any change that claims to be faster ships
@@ -443,8 +473,10 @@ A file sits by what reaches it
   into top-level `magusfiles/*.buzz` target files plus a `workspace.buzz` beside them, which
   declares no target. Guard rules go in `magusfiles/guard`, analyzer rules in
   `magusfiles/analyzer`, and other imported code in `magusfiles/shared`.
-- A script a person or an agent runs locally goes in `hack/`, in a directory named for
-  its subject. Two directories read with their file names as one sentence:
+- A script goes in a skill's `script/` when that skill is how an agent reaches it
+  ([ADR 0087](https://github.com/egladman/magus/blob/main/docs/decisions/0087-skills-nest-provider-parts.md)).
+  Any other script a person or an agent runs locally goes in `hack/`, in a directory
+  named for its subject. Two directories read with their file names as one sentence:
   `hack/needs-a-person/to-<verb>-<object>` and `hack/runs-elsewhere/on-<where>`. Another
   directory opts in to that pattern with a row in `analyzers.yaml`.
 - Buzz a workflow runs goes under `.github/actions/`, never in `hack/`.
