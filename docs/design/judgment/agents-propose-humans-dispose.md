@@ -16,6 +16,11 @@ reports about itself. Interrupting a person costs attention, and the suggestion
 operation reflects that: it requires a stated reason before the proposal
 reaches anyone.
 
+One acceptance is delegated. An agent may add the queue label to a green pull request,
+and the queue can then merge it without a person accepting that change
+([ADR 0085](../../decisions/0085-an-agent-may-label-a-green-pull-request.md)). The agent
+still merges nothing itself and enables no auto-merge.
+
 The job store is ordinarily written by agents, unlike the attention events
 `notify` raises, because an attention event is addressed to a person while a
 job is an agent-to-agent declaration read back by the guard and the console. A
