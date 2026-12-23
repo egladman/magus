@@ -218,7 +218,7 @@ fun readerRemedy(checkable: [UnverifiedFile]) > [str] {
     final goPaths = mut [<str>];
     final readers = mut [<str>];
     foreach (f in checkable) {
-        var lint = f.commands.len() == 0;
+        var lint = false;
         var reader = "";
         foreach (c in f.commands) {
             if (c.startsWith("magus run lint . -- ") or c.startsWith("./magus run lint . -- ")) {
@@ -396,14 +396,6 @@ test "two files no target declares are named in the plural" {
     std\assert(v.decision == magus\GuardDecision.advise, message: v.decision.value);
     std\assert(v.reason.indexOf("2 files changed here that no target of this workspace declares, so no run can check them: LICENSE, NOTICE") != null, message: v.reason);
     std\assert(v.reason.indexOf("They do not block this push.") != null, message: v.reason);
-}
-
-test "a declared file only a generator reads is unread, not undeclared" {
-    final report = UnverifiedReport{ revision = pushed.revision, base = "origin/main", changed = ["a.go"],
-        unverified = [UnverifiedFile{ path = "a.go", declared = true }] };
-    final v = decidePush(pushed, read: stub(report, asked: mut [<str>]));
-    std\assert(v.reason.indexOf("changes 1 file that no passing run") != null, message: v.reason);
-    std\assert(v.reason.indexOf("  `./magus run lint . -- a.go`") != null, message: v.reason);
 }
 
 test "a checkout no magus workspace holds says so" {

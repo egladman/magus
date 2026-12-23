@@ -319,14 +319,29 @@ func (s *ReadSuite) TestATrailingEllipsisNamesThePackageAndBelow() {
 	s.Equal([]string{"c.go"}, paths(got.Unverified))
 }
 
-func (s *ReadSuite) TestAGeneratorIsNotNamedForAFileItOnlyReads() {
+func (s *ReadSuite) TestAGeneratorIsNamedAfterTheTargetsThatDeclareNoOutputs() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
 	s.record("generate", head, func(d *cache.Coverage) { d.Failed = true })
 
 	got := s.read(head)
 	s.Require().Len(got.Unverified, 1)
-	s.True(got.Unverified[0].Declared)
-	s.NotContains(got.Unverified[0].Commands, hint.Run.With("generate", "."), "generate writes gen/ and checks nothing about a.go")
+	s.Equal([]string{hint.Run.With("test", "."), hint.Run.With("lint", "."), hint.Run.With("vet", ".")},
+		got.Unverified[0].Commands, "three targets that write nothing fill the list, though generate ran")
+}
+
+func (s *ReadSuite) TestATargetThatDeclaresOutputsIsNamedWhenItIsTheOnlyReader() {
+	head := s.repo.Commit("change", map[string]string{"testdata/a.jsonl": "{}\n"})
+	ws := typestest.NewMockWorkspaceRepository(s.T())
+	ws.EXPECT().All().Return([]*types.Project{{
+		Path: ".", MagusfileTargets: []string{"test"},
+		TargetInputs:  map[string][]types.InputRef{"test": {{Glob: "testdata/**"}}},
+		TargetOutputs: map[string][]types.OutputRef{"test": {{Glob: "coverage/*.lcov"}}},
+	}}).Maybe()
+	ws.EXPECT().Get(mock.Anything).Return(nil).Maybe()
+	s.ws = ws
+
+	got := s.read(head)
+	s.Equal([]types.UnverifiedFile{{Path: "testdata/a.jsonl", Declared: true, Commands: []string{hint.Run.With("test", ".")}}}, got.Unverified)
 }
 
 func (s *ReadSuite) TestAPathThatNamesNothingScopesTheRunToNothing() {
