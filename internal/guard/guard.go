@@ -1382,7 +1382,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 			}
 		}
 		if judgment.Decision != verdict.Deny && location.workspace != "" && req.Form != "" && mcpTool == "" && !readOnlyTool && (preauth != "" || !leaseGradesVCS(ctx, deps, actingLease, input, shellD)) {
-			if reason := agentAuthoringCommand(input, shellD, location, callDir); reason != "" {
+			if reason := agentAuthoringCommand(input, shellD, authoringLocation(ctx, location, actingLease), callDir); reason != "" {
 				refuse(denyRuleAgentAuthoring, reason)
 			}
 		}
@@ -2498,6 +2498,9 @@ type location struct {
 	// reviewed reports whether a workspace script is committed as it stands. Nil reads
 	// every script as unreviewed.
 	reviewed func(file string) bool
+	// held is the acting lease's checkout and paths, zero for an unbound caller. Only
+	// agent-authoring reads it, to place a spell pull.
+	held heldPaths
 }
 
 // jobs places the job store and checkout record of the checkout at. A user state dir that
