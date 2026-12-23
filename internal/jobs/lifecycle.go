@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -17,6 +18,8 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/log/attr"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
@@ -134,6 +137,9 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 			}
 			store.EndDry(row)
 			return row, nil
+		}
+		if err := store.pinWork(ctx, rows[i]); err != nil {
+			return rows[i], err
 		}
 		row, err := store.Update(ctx, id, apply)
 		if err != nil {
@@ -1122,6 +1128,10 @@ func (s *Store) sweep(ctx context.Context, f job.Rows) (job.Rows, error) {
 		clock = time.Now
 	}
 	w := &sweeper{now: clock().Unix(), window: sync.OnceValues(s.resolveStaleAfter), gone: map[string]bool{}}
+	// A write runs retention, which forgets rows, so this goes first.
+	if !s.dryRun {
+		s.backfillHeads(ctx, f)
+	}
 	w.landed = s.landings(ctx, f.Jobs, w.now)
 	if s.dryRun {
 		dead, err := w.dead(f.Jobs)
@@ -1137,6 +1147,118 @@ func (s *Store) sweep(ctx context.Context, f job.Rows) (job.Rows, error) {
 	}
 	s.sweepRecords(ctx, w, f.Jobs, ended)
 	return f, nil
+}
+
+// headsPinnedMember is the header member listing each "<id>@<head>" already pinned.
+const headsPinnedMember = "heads_pinned"
+
+// backfillHeads pins each unlanded head [headsPinnedMember] does not list. A head it
+// cannot pin stays unlisted, so the next sweep tries again. The sweep never fails on it.
+func (s *Store) backfillHeads(ctx context.Context, f job.Rows) {
+	if s.root == "" {
+		return
+	}
+	listed := pinnedHeads(ctx, f)
+	var todo []job.Job
+	for _, row := range f.Jobs {
+		if row.Head != "" && !row.Landed && !listed[headKey(row)] {
+			todo = append(todo, row)
+		}
+	}
+	if len(todo) == 0 {
+		return
+	}
+	drv, why := resolveDriver(ctx, s.root)
+	if drv == nil {
+		slog.WarnContext(ctx, fmt.Sprintf("%d job head(s) are not pinned: %s", len(todo), why), attr.Notice("note"))
+		return
+	}
+	var pinned []string
+	var failed []error
+	for _, row := range todo {
+		if err := pinHead(ctx, drv, s.root, row); err != nil {
+			failed = append(failed, err)
+			continue
+		}
+		pinned = append(pinned, headKey(row))
+	}
+	if len(failed) > 0 {
+		slog.WarnContext(ctx, fmt.Sprintf("%d job head(s) are not pinned", len(failed)), attr.Error(errors.Join(failed...)), attr.Notice("note"))
+	}
+	if len(pinned) == 0 {
+		return
+	}
+	if err := s.listPinned(ctx, pinned); err != nil {
+		slog.WarnContext(ctx, "job heads are pinned but not listed, so the next sweep reads them again", attr.Error(err), attr.Notice("note"))
+	}
+}
+
+// listPinned adds pinned to [headsPinnedMember], dropping keys no row still has.
+func (s *Store) listPinned(ctx context.Context, pinned []string) error {
+	return s.Rewrite(ctx, func(cur *job.Rows) error {
+		all := pinnedHeads(ctx, *cur)
+		for _, key := range pinned {
+			all[key] = true
+		}
+		var keys []string
+		for _, row := range cur.Jobs {
+			if all[headKey(row)] {
+				keys = append(keys, headKey(row))
+			}
+		}
+		raw, err := json.Marshal(keys)
+		if err != nil {
+			return fmt.Errorf("jobs: listing the pinned heads: %w", err)
+		}
+		*cur = cur.WithMember(headsPinnedMember, raw)
+		return nil
+	})
+}
+
+func headKey(row job.Job) string { return fmt.Sprintf("%s@%s", row.ID, row.Head) }
+
+// pinnedHeads is the set [headsPinnedMember] lists. One that does not read lists
+// nothing, which costs pinning again and loses nothing.
+func pinnedHeads(ctx context.Context, f job.Rows) map[string]bool {
+	var header struct {
+		Heads []string `json:"heads_pinned"`
+	}
+	raw, err := json.Marshal(f)
+	if err == nil {
+		err = json.Unmarshal(raw, &header)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "the job store's pinned heads do not read, so each is read again", attr.Error(err), attr.Notice("note"))
+	}
+	set := make(map[string]bool, len(header.Heads))
+	for _, key := range header.Heads {
+		set[key] = true
+	}
+	return set
+}
+
+// pinHead holds row's head under the job's pin. A name holding other work stays put,
+// and git refuses a/b beside a. The head then goes under magus/heads/<head>.
+func pinHead(ctx context.Context, drv types.VCSDriver, root string, row job.Job) error {
+	if _, err := drv.FindCommit(ctx, root, row.Head); err != nil {
+		return fmt.Errorf("%s's recorded head %.12s is in no store here: %w", row.ID, row.Head, err)
+	}
+	name := pinName(row.ID)
+	if held, err := drv.FindCommit(ctx, root, name); err == nil {
+		has, err := drv.IsAncestor(ctx, root, row.Head, held.ID)
+		if err != nil {
+			return fmt.Errorf("reading what %s holds: %w", name, err)
+		}
+		if has {
+			return nil
+		}
+	} else if _, err := drv.Pin(ctx, root, name, row.Head); err == nil {
+		return nil
+	}
+	if _, err := drv.Pin(ctx, root, "magus/heads/"+row.Head, row.Head); err != nil {
+		return fmt.Errorf("pinning %s's head %.12s: %w", row.ID, row.Head, err)
+	}
+	return nil
 }
 
 // endDead ends every row in f that w proves dead, and reports whether it ended any. The
@@ -1155,6 +1277,7 @@ func (s *Store) endDead(ctx context.Context, w *sweeper, f job.Rows) (job.Rows, 
 		if dead, err = w.dead(cur.Jobs); err != nil {
 			return err
 		}
+		dead = s.pinDead(ctx, cur.Jobs, dead)
 		endRows(cur.Jobs, dead, w.now)
 		f = *cur
 		if len(dead) == 0 {
@@ -1187,6 +1310,19 @@ func (s *Store) endDead(ctx context.Context, w *sweeper, f job.Rows) (job.Rows, 
 	return f, len(dead) > 0, nil
 }
 
+// pinDead pins the work of each of dead and returns those it pinned. A row whose work
+// cannot be pinned stays live, saying why, so no sweep ends work it could lose.
+func (s *Store) pinDead(ctx context.Context, rows []job.Job, dead []ending) []ending {
+	return slices.DeleteFunc(dead, func(e ending) bool {
+		i := slices.IndexFunc(rows, func(r job.Job) bool { return r.ID == e.id })
+		err := s.pinWork(ctx, rows[i])
+		if err != nil {
+			slog.WarnContext(ctx, fmt.Sprintf("%s stays live although %s", e.id, e.reason), attr.Error(err), attr.Notice("note"))
+		}
+		return err != nil
+	})
+}
+
 // endRows ends each of dead in rows as no_return at now.
 func endRows(rows []job.Job, dead []ending, now int64) {
 	for _, e := range dead {
@@ -1210,6 +1346,8 @@ type PruneOptions struct {
 	All bool
 	// DryRun decides what would end and writes nothing.
 	DryRun bool
+	// Open is the change list a named prune places each row's work against.
+	Open OpenChanges
 }
 
 // Pruned is what [Store.Prune] ended, in the order they ended, and the exited rows it
@@ -1252,17 +1390,27 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 	// below holds the verdict against a fresh read, so a row that joined a tree since
 	// is refused rather than ended on this view.
 	var taken []job.Job
-	if !opts.DryRun {
+	var places map[string]endPlace
+	if !opts.DryRun || len(named) > 0 {
 		w.unheld = s.unheldSet(f.Jobs)
 		preview, err := w.prunable(f.Jobs, window, opts.All, named)
 		if err != nil {
 			return Pruned{}, err
 		}
-		if taken, err = w.treeEndings(f.Jobs, preview, window); err != nil {
-			return Pruned{}, err
+		if !opts.DryRun {
+			if taken, err = w.treeEndings(f.Jobs, preview, window); err != nil {
+				return Pruned{}, err
+			}
+			if err := s.refuseTreeEndings(ctx, f.Jobs, preview, taken, named); err != nil {
+				return Pruned{}, err
+			}
 		}
-		if err := s.refuseTreeEndings(ctx, f.Jobs, preview, taken, named); err != nil {
-			return Pruned{}, err
+		// Only a named prune is a person ending these rows; an unnamed one sweeps,
+		// and its waiting work stays counted.
+		if len(named) > 0 {
+			if places, err = s.placePrune(ctx, w, f.Jobs, preview, opts.Open); err != nil {
+				return Pruned{}, err
+			}
 		}
 	}
 
@@ -1279,6 +1427,11 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 			return err
 		}
 		kept = w.awaitingReap(cur.Jobs, out, window, named)
+		for k, e := range out {
+			if p, ok := places[e.ID]; ok {
+				out[k].Reason = p.reason(e.Reason)
+			}
+		}
 		if opts.DryRun || len(out) == 0 {
 			return job.ErrSkipWrite
 		}
@@ -1291,11 +1444,21 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 				return fmt.Errorf("jobs: %s joined a tree this prune ends after it was read, so nothing was ended: prune again to see it", row.ID)
 			}
 		}
+		var unpinned []error
+		for _, e := range out {
+			i := slices.IndexFunc(cur.Jobs, func(r job.Job) bool { return r.ID == e.ID })
+			if err := s.pinWork(ctx, cur.Jobs[i]); err != nil {
+				unpinned = append(unpinned, err)
+			}
+		}
+		if len(unpinned) > 0 {
+			return fmt.Errorf("jobs: nothing was pruned, since work would go unpinned: %w", errors.Join(unpinned...))
+		}
 		for _, e := range out {
 			i := slices.IndexFunc(cur.Jobs, func(r job.Job) bool { return r.ID == e.ID })
 			cur.Jobs[i].State = job.StateNoReturn
 			cur.Jobs[i].EndReason = e.Reason
-			cur.Jobs[i].Landed = w.proved(e.ID, e.Reason)
+			cur.Jobs[i].Landed = w.proved(e.ID, e.Reason) || places[e.ID].landed
 			cur.Jobs[i].Updated = w.now
 			if err := ended.hold(ctx, s, cur.Jobs, cur.Jobs[i]); err != nil {
 				return err
@@ -1311,6 +1474,25 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 		return pruned, err
 	}
 	return pruned, nil
+}
+
+// placePrune places the work of each row a named prune ends ([Store.placeEnds]). A row
+// the landing probe proved is left out: its end records the landing already.
+func (s *Store) placePrune(ctx context.Context, w *sweeper, rows []job.Job, out []Ending, open OpenChanges) (map[string]endPlace, error) {
+	var ids []string
+	for _, e := range out {
+		if !w.proved(e.ID, e.Reason) {
+			ids = append(ids, e.ID)
+		}
+	}
+	places, refused := s.placeEnds(ctx, rows, ids, open)
+	var errs []error
+	for _, id := range ids {
+		if err := refused[id]; err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return places, errors.Join(errs...)
 }
 
 // prunable is what [Store.Prune] ends, repeated to a fixed point like [sweeper.dead]

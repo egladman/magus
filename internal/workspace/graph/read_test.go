@@ -23,6 +23,16 @@ func recordedCoverage(want knowledge.Coverage, asked *[]string) CoverageFunc {
 	}
 }
 
+// The server answers a read from a loaded graph through here, so a refusal is an error.
+func (s *ReadSuite) TestSearchLoadedReturnsTheRefusalOfAnUnknownKind() {
+	var asked []string
+	cov := recordedCoverage(knowledge.Coverage{}, &asked)
+
+	_, err := SearchLoaded(context.Background(), knowledge.NewGraph(), knowledge.GraphRead{Input: "kind=bogus"}, nil, cov)
+
+	s.Require().ErrorIs(err, types.KindNotInGraph)
+}
+
 func (s *ReadSuite) TestAnswerQueryJudgesWithTheCoverageOfTheInput() {
 	var asked []string
 	cov := recordedCoverage(knowledge.Coverage{}, &asked)

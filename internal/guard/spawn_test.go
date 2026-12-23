@@ -1909,6 +1909,48 @@ func TestAgentFlagAttributesAnExtractedCommandToTheSubagentsJob(t *testing.T) {
 	assert.Empty(t, parent.Lease, "the same command with no agent id is the parent's")
 }
 
+type spawnCorrectionSuite struct{ suite.Suite }
+
+func TestASpawnCorrection(t *testing.T) { suite.Run(t, new(spawnCorrectionSuite)) }
+
+// A worker corrected on its own thread, with no continue, spends what follows the
+// rejection on the next submission.
+func (s *spawnCorrectionSuite) TestUsageAfterARejectionIsTheNextSubmissions() {
+	t := s.T()
+	row := jobtypes.Job{ID: "guard-facts", State: jobtypes.StateRunning, Paths: jobtypes.Paths{Write: []string{"internal/guard/**"}}, Registered: 1, Generation: 1, ReportedBase: "77aa01c"}
+	ctx, _ := fleetFixture(t, row)
+	at := hookLocation(ctx, Dependencies{})
+	store := jobs.NewStore(at.jobs())
+	start := time.Now().Add(-time.Minute)
+	attempt, err := store.StartAttempt(ctx, row.ID, start)
+	s.Require().NoError(err)
+	Judge(ctx, Dependencies{}, Request{Input: finishedSpawn(t, "orchestrator/integrator guard-facts", "", "", "", "a1b2c3"), Host: "claude-code"})
+
+	rejected := start.Add(30 * time.Second).Unix()
+	live, err := store.ChangeLiveAttempt(ctx, row.ID, func(a *jobtypes.Attempt) bool {
+		a.FileResult(jobtypes.Result{}, &jobtypes.Rejection{Submission: a.Submission(), At: rejected}, rejected)
+		return true
+	})
+	s.Require().NoError(err)
+	s.Require().Equal(2, live.Submission())
+
+	call := hookJSON(t, map[string]any{"session_id": "8f2c6a1e", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}, "agent_id": "a1b2c3", "agent_type": "general-purpose"})
+	Judge(ctx, Dependencies{}, Request{Input: call, Host: "claude-code"})
+
+	events := make([]session.LoadEvent, 2)
+	for i, ms := range []int64{(rejected - 5) * 1000, (rejected + 5) * 1000} {
+		events[i] = session.LoadEvent{Session: "a1b2c3", Event: session.AgentEvent{Host: "claude-code", Kind: session.EventUsage, AtMs: ms, Usage: &session.Usage{Parent: "8f2c6a1e"}}}
+	}
+	JoinSpawnUsage(events, at.cacheDir)
+
+	before, after := events[0].Event.Assignment, events[1].Event.Assignment
+	s.Require().NotNil(before)
+	s.Require().NotNil(after)
+	s.Equal(session.SpawnAssignment{ExecutionID: before.ExecutionID, Job: row.ID, Attempt: attempt.N, Generation: 1, Submission: 1}, *before)
+	s.Equal(session.SpawnAssignment{ExecutionID: after.ExecutionID, Job: row.ID, Attempt: attempt.N, Generation: 1, Submission: 2}, *after)
+	s.NotEqual(before.ExecutionID, after.ExecutionID)
+}
+
 // A spawn title is the spawner's claim, and any process can pipe a spawn envelope into
 // `magus shell`. A leased worker that names another live job must not be graded under it
 // through a child id it made up; it may hand out only its own lease or a job forked beneath

@@ -2217,7 +2217,9 @@ func TestDenyLeaseScopedVCSRefusesTheWrongBranch(t *testing.T) {
 	primary.ID = "harness/primary"
 	primary.CheckoutRoot = r.main
 	ctx, _ = fleetFixture(t, primary)
-	assert.Contains(t, denyLeaseScopedVCS(ctx, Dependencies{callDir: r.main}, primary.ID, "git commit -m done"), "primary checkout")
+	reason := denyLeaseScopedVCS(ctx, Dependencies{callDir: r.main}, primary.ID, "git commit -m done")
+	assert.Contains(t, reason, "primary checkout")
+	assert.Contains(t, reason, "Commit or merge in a checkout of the job's own and report the commit id")
 }
 
 // TestVCSCmdRefusalDecidesAsTheShellRuleDoes pins vcs.cmd to the shell rule's answers: a

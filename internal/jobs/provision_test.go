@@ -201,3 +201,29 @@ func (s *FailedProvisionSuite) TestACheckoutThisForkMadeIsRemovedAndTheErrorSays
 	s.ErrorContains(err, fmt.Sprintf("this fork made %s, so it removed it", wt.Root))
 	s.NoDirExists(wt.Root)
 }
+
+type ParentCheckoutSuite struct {
+	suite.Suite
+	store  *Store
+	repo   *testkit.Repo
+	parent job.Job
+}
+
+func TestParentCheckoutSuite(t *testing.T) { suite.Run(t, new(ParentCheckoutSuite)) }
+
+func (s *ParentCheckoutSuite) SetupTest() {
+	s.store, _, s.repo = worktreeStore(s.T())
+	s.parent = forkInto(s.T(), s.store, "parent", "")
+}
+
+func (s *ParentCheckoutSuite) TestAReadOnlyChildIsNotBoundToItsParentsCheckout() {
+	row, err := ForkCheckout(s.T().Context(), s.store, s.repo.Root(), job.Declaration{ID: "child", Parent: "parent", ReadOnly: true})
+	s.Require().NoError(err)
+	s.Empty(row.Checkout)
+}
+
+func (s *ParentCheckoutSuite) TestAWritingChildIsBoundToItsParentsCheckout() {
+	row, err := ForkCheckout(s.T().Context(), s.store, s.repo.Root(), job.Declaration{ID: "child", Parent: "parent"})
+	s.Require().NoError(err)
+	s.Equal(s.parent.Worktree.Root, row.Checkout)
+}

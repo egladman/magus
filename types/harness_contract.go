@@ -230,6 +230,7 @@ type Limits struct {
 	HookTimeoutMs           int64    `json:"hook_timeout_ms,omitempty"`
 	ResumesOnBackgroundFrom string   `json:"resumes_on_background_from,omitempty"`
 	ObservesSkillLoads      bool     `json:"observes_skill_loads,omitempty"`
+	WiresReadHook           bool     `json:"wires_read_hook,omitempty"` // the hook wiring records files read
 	PayloadFields           []string `json:"payload_fields,omitempty"`
 	Channels                []string `json:"channels,omitempty"`
 }

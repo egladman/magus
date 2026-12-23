@@ -105,19 +105,30 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 	}
 	slices.SortStableFunc(runs, func(a, b cache.Coverage) int { return cmp.Compare(b.TimestampMs, a.TimestampMs) })
 	end = jobs.TimeCall(ctx, callIndex)
-	ev := newEvidence(in.Driver, realPath(in.Root), realPath(in.Workspace), declared, runs, in.Revision, changed)
-	ev.recall, ev.keep = in.Answered, in.Keep
+	ev, err := newEvidence(ctx, in.Driver, realPath(in.Root), realPath(in.Workspace), declared, runs, in.Revision, changed)
 	end()
+	if err != nil {
+		return unknown(fmt.Sprintf("indexing %d recorded runs", len(runs)),
+			fmt.Errorf("0 of %d changed files weighed: %w", len(narrowed.files), err))
+	}
+	ev.recall, ev.keep = in.Answered, in.Keep
 	step = fmt.Sprintf("comparing the runs' revisions with `%s`", short)
 	if err := ev.readRevisions(ctx, narrowed.files); err != nil || ctx.Err() != nil {
 		return unknown(step, cmp.Or(err, ctx.Err()))
 	}
-	for _, file := range narrowed.files {
+	step = fmt.Sprintf("weighing %d changed files", len(narrowed.files))
+	for i, file := range narrowed.files {
+		if err := ctx.Err(); err != nil {
+			return unknown(step, fmt.Errorf("%d weighed when the budget ran out: %w", i, err))
+		}
 		if !ev.covered(file) {
 			report.Unverified = append(report.Unverified, types.UnverifiedFile{Path: file, Declared: ev.declares(file), Commands: ev.wouldCover(file)})
 		}
 	}
-	report.Runs = ev.claimingRuns(narrowed.files, report.Unverified)
+	report.Runs, err = ev.claimingRuns(ctx, narrowed.files, report.Unverified)
+	if err != nil {
+		return unknown(fmt.Sprintf("listing the runs claiming %d unverified files", len(report.Unverified)), err)
+	}
 	if len(report.Unverified) == 0 && narrowed.mergeBase != "" && in.Remember != nil {
 		proof := verdict{Workspace: workspaceKey(in.Root, in.Workspace), Revision: in.Revision, Base: narrowed.mergeBase, Claims: claims, TimestampMs: time.Now().UnixMilli()}
 		if err := in.Remember(ctx, proof); err != nil {
@@ -176,7 +187,7 @@ func Open(ctx context.Context, c Checkout, revision string) types.UnverifiedRepo
 				return slices.Clone(c.Recorded), nil
 			}
 			stored, err := cache.ReadCoverage(c.StoreDir)
-			return append(stored, c.Recorded...), err
+			return append(stored, unheld(c.Recorded, stored)...), err
 		},
 	}
 	if c.StoreDir != "" {
@@ -202,6 +213,27 @@ func RecordedRuns(captured []jobtypes.CapturedRun) []cache.Coverage {
 			TimestampMs: c.TimestampMs, DurationMs: c.DurationMs, Revision: c.Revision, Lease: c.Lease,
 			ExtraArgs: slices.Clone(c.ExtraArgs),
 		})
+	}
+	return out
+}
+
+// unheld is the recorded runs stored does not already hold as a clean passing line, which
+// weighs every file the recorded one would.
+func unheld(recorded, stored []cache.Coverage) []cache.Coverage {
+	if len(recorded) == 0 {
+		return nil
+	}
+	held := make(map[[2]string]bool, len(stored))
+	for _, d := range stored {
+		if d.Ref != "" && !d.Dirty && !d.Failed {
+			held[[2]string{d.Ref, d.Revision}] = true
+		}
+	}
+	var out []cache.Coverage
+	for _, d := range recorded {
+		if !held[[2]string{d.Ref, d.Revision}] {
+			out = append(out, d)
+		}
 	}
 	return out
 }
@@ -257,22 +289,26 @@ type evidence struct {
 	groups    []footprintGroup
 	active    map[string][]int
 	evaluated int
+	listed    dirListings
 
 	// recall and keep read and record finished comparisons. Both are nil without a store.
 	recall func() ([]answer, error)
 	keep   func(context.Context, []answer) error
 }
 
-func newEvidence(driver types.VCSDriver, root, workspace string, ws types.TargetPolicyIndex, runs []cache.Coverage, commit string, changed []string) *evidence {
-	ev := &evidence{driver: driver, root: root, workspace: workspace, ws: ws, runs: runs, commit: commit, ids: map[string]string{}, committed: map[string]bool{}, active: map[string][]int{}}
+// newEvidence indexes runs, newest first, and fails once ctx ends.
+func newEvidence(ctx context.Context, driver types.VCSDriver, root, workspace string, ws types.TargetPolicyIndex, runs []cache.Coverage, commit string, changed []string) (*evidence, error) {
+	ev := &evidence{driver: driver, root: root, workspace: workspace, ws: ws, runs: runs, commit: commit, ids: map[string]string{}, committed: map[string]bool{}, active: map[string][]int{}, listed: dirListings{}}
 	for _, file := range changed {
 		rel, inside := WorkspacePath(root, workspace, file)
 		for ; inside && rel != "." && !ev.committed[rel]; rel = path.Dir(rel) {
 			ev.committed[rel] = true
 		}
 	}
-	ev.index()
-	return ev
+	if err := ev.index(ctx); err != nil {
+		return nil, err
+	}
+	return ev, nil
 }
 
 // targetFootprint names the glob sets one target declares as its inputs and its outputs.
@@ -302,15 +338,19 @@ type declaredTarget struct {
 	targetFootprint
 }
 
-// scope is the paths a run's args name and whether they name any.
+// scope is the paths a run's args name and whether they name any. key joins named.
 type scope struct {
 	named  []string
 	scoped bool
+	key    string
 }
+
+// ctxStride is how many runs or args are indexed between looks at the deadline.
+const ctxStride = 256
 
 // index roots each target's globs and reads each run's named paths once. Done per changed
 // file, it spent a 1104-file push's whole deadline.
-func (ev *evidence) index() {
+func (ev *evidence) index(ctx context.Context) error {
 	targets := map[[2]string]targetFootprint{}
 	footprint := func(p types.DeclaredProject, target string) targetFootprint {
 		key := [2]string{p.Path, target}
@@ -332,7 +372,14 @@ func (ev *evidence) index() {
 	}
 	scopes := map[[2]string]scope{}
 	ev.footprints = make([]runFootprint, len(ev.runs))
+	named := make([]string, len(ev.runs))
+	lapsed := func(indexed int, err error) error {
+		return fmt.Errorf("%d indexed when the budget ran out: %w", indexed, err)
+	}
 	for i, d := range ev.runs {
+		if i%ctxStride == 0 && ctx.Err() != nil {
+			return lapsed(i, ctx.Err())
+		}
 		p, ok := ev.ws.Project(d.Project)
 		if !ok || d.Target == "" {
 			continue
@@ -340,9 +387,13 @@ func (ev *evidence) index() {
 		key := [2]string{d.Project, strings.Join(d.ExtraArgs, "\x00")}
 		sc, ok := scopes[key]
 		if !ok {
-			sc = ev.namedPaths(d)
+			var err error
+			if sc, err = ev.namedPaths(ctx, d); err != nil {
+				return lapsed(i, err)
+			}
 			scopes[key] = sc
 		}
+		named[i] = sc.key
 		ev.footprints[i] = runFootprint{
 			targetFootprint: footprint(p, types.Normalize(bareTarget(d.Target))),
 			known:           true, scoped: sc.scoped, named: sc.named,
@@ -355,12 +406,22 @@ func (ev *evidence) index() {
 			}
 		}
 	}
-	groupIndex := map[string]int{}
+	type groupKey struct {
+		targetFootprint
+		scoped bool
+		named  string
+	}
+	groupIndex := map[groupKey]int{}
+	type clean struct {
+		group    int
+		revision string
+	}
+	weighed := map[clean]bool{}
 	for i, r := range ev.footprints {
 		if !r.known {
 			continue
 		}
-		key := fmt.Sprint(r.inputs, r.outputs, r.declaresInputs, r.declaresOutputs, r.scoped, strings.Join(r.named, "\x00"))
+		key := groupKey{r.targetFootprint, r.scoped, named[i]}
 		g, seen := groupIndex[key]
 		if !seen {
 			g = len(ev.groups)
@@ -368,13 +429,25 @@ func (ev *evidence) index() {
 			ev.groups = append(ev.groups, footprintGroup{runFootprint: r})
 		}
 		ev.groups[g].runs = append(ev.groups[g].runs, i)
+		// A clean run answers by its revision alone, so the newest speaks for the rest. A
+		// dirty one also answers by the content it held, so each is weighed.
+		switch d := ev.runs[i]; {
+		case d.Failed || d.Dirty && d.Unidentified:
+		case d.Dirty:
+			ev.groups[g].weighed = append(ev.groups[g].weighed, i)
+		case !weighed[clean{g, d.Revision}]:
+			weighed[clean{g, d.Revision}] = true
+			ev.groups[g].weighed = append(ev.groups[g].weighed, i)
+		}
 	}
+	return nil
 }
 
-// footprintGroup is the runs, by index in runs, that share one footprint.
+// footprintGroup is the runs, by index in runs, that share one footprint. weighed is those
+// of runs that can change whether a file is covered.
 type footprintGroup struct {
 	runFootprint
-	runs []int
+	runs, weighed []int
 }
 
 // activeGroups is the groups whose runs read or wrote rel, claims being its sets.Claiming.
@@ -401,7 +474,7 @@ func (ev *evidence) covered(file string) bool {
 		return false
 	}
 	for _, g := range ev.activeGroups(rel, ev.sets.Claiming(rel)) {
-		for _, i := range ev.groups[g].runs {
+		for _, i := range ev.groups[g].weighed {
 			if ev.matches(i, rel, file) {
 				return true
 			}
@@ -494,10 +567,13 @@ func (ev *evidence) declares(file string) bool {
 }
 
 // claimingRuns lists the runs whose target claims a file of unverified, with the files of
-// changed each claims and reads.
-func (ev *evidence) claimingRuns(changed []string, unverified []types.UnverifiedFile) []types.RunEvidence {
+// changed each claims and reads. It fails once ctx ends.
+func (ev *evidence) claimingRuns(ctx context.Context, changed []string, unverified []types.UnverifiedFile) ([]types.RunEvidence, error) {
 	claimed := make([]bool, len(ev.groups))
 	for _, f := range unverified {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		rel, inside := WorkspacePath(ev.root, ev.workspace, f.Path)
 		if !inside {
 			continue
@@ -514,7 +590,7 @@ func (ev *evidence) claimingRuns(changed []string, unverified []types.Unverified
 		}
 	}
 	if len(relevant) == 0 {
-		return nil
+		return nil, nil
 	}
 	slices.Sort(relevant)
 	out := make([]types.RunEvidence, len(relevant))
@@ -537,7 +613,10 @@ func (ev *evidence) claimingRuns(changed []string, unverified []types.Unverified
 			if !claimed[g] || !group.claimsFile(claims, rel) {
 				continue
 			}
-			for _, i := range group.runs {
+			for n, i := range group.runs {
+				if n%ctxStride == 0 && ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
 				run := &out[at[i]]
 				run.Claims = append(run.Claims, file)
 				if ev.counts(i, claims, rel, file) {
@@ -546,7 +625,7 @@ func (ev *evidence) claimingRuns(changed []string, unverified []types.Unverified
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 // claimsFile reports whether the run's target declares rel among its inputs or outputs, or,
@@ -587,10 +666,13 @@ func (r runFootprint) names(rel string, whole bool) bool {
 // A word shaped as a path (holding a slash or starting with a dot) scopes the run even when
 // it names nothing, so a typo or a skipped value does not widen the run to every file.
 // `-run Push` names no path and scopes nothing.
-func (ev *evidence) namedPaths(d cache.Coverage) scope {
+func (ev *evidence) namedPaths(ctx context.Context, d cache.Coverage) (scope, error) {
 	var sc scope
 	value, positional := false, false
-	for _, arg := range d.ExtraArgs {
+	for n, arg := range d.ExtraArgs {
+		if n%ctxStride == ctxStride-1 && ctx.Err() != nil {
+			return scope{}, ctx.Err()
+		}
 		switch {
 		case arg == "--" && !positional:
 			positional, value = true, false
@@ -611,26 +693,42 @@ func (ev *evidence) namedPaths(d cache.Coverage) scope {
 		}
 		arg = strings.TrimSuffix(arg, "/...")
 		for _, c := range []string{path.Join(d.Project, arg), path.Clean(arg)} {
-			if filepath.IsLocal(filepath.FromSlash(c)) && (ev.committed[c] || spelledAsIs(ev.workspace, c)) {
+			if filepath.IsLocal(filepath.FromSlash(c)) && (ev.committed[c] || ev.listed.spelledAsIs(ev.workspace, c)) {
 				sc.named = append(sc.named, c)
 				sc.scoped = true
 				break
 			}
 		}
 	}
-	return sc
+	sc.key = strings.Join(sc.named, "\x00")
+	return sc, nil
 }
+
+// dirListings is the names each directory lists, read once per evidence. An unreadable
+// directory lists none.
+type dirListings map[string]map[string]bool
 
 // spelledAsIs reports whether rel, slash-separated, names an entry under root with every
 // element spelled as the directory lists it.
-func spelledAsIs(root, rel string) bool {
+func (l dirListings) spelledAsIs(root, rel string) bool {
 	if rel == "." {
 		return true
 	}
 	dir := root
-	for _, name := range strings.Split(rel, "/") {
-		entries, err := os.ReadDir(dir)
-		if err != nil || !slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == name }) {
+	for name := range strings.SplitSeq(rel, "/") {
+		names, read := l[dir]
+		if !read {
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				entries = nil
+			}
+			names = make(map[string]bool, len(entries))
+			for _, e := range entries {
+				names[e.Name()] = true
+			}
+			l[dir] = names
+		}
+		if !names[name] {
 			return false
 		}
 		dir = filepath.Join(dir, name)
@@ -650,7 +748,10 @@ func (ev *evidence) readRevisions(ctx context.Context, files []string) error {
 	compared := map[string][]string{}
 	asked := map[[2]string]bool{}
 	var edited []string
-	for _, file := range files {
+	for n, file := range files {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("%d of %d changed files looked up when the budget ran out: %w", n, len(files), err)
+		}
 		rel, inside := WorkspacePath(ev.root, ev.workspace, file)
 		if !inside {
 			continue
@@ -658,11 +759,8 @@ func (ev *evidence) readRevisions(ctx context.Context, files []string) error {
 		claims := ev.sets.Claiming(rel)
 		named := false
 		for _, g := range ev.activeGroups(rel, claims) {
-			for _, i := range ev.groups[g].runs {
+			for _, i := range ev.groups[g].weighed {
 				d := ev.runs[i]
-				if d.Failed {
-					continue
-				}
 				if _, in := d.Edited[rel]; d.Dirty && in {
 					named = true
 					continue

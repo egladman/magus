@@ -15,16 +15,15 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 )
 
-const (
-	historyCreatedBy = "magus image.assemble"
-	processCreatedBy = "magus container.layer"
-)
-
-// ProcessCreatedBy is the history entry [ProcessLayer] takes for a process: its env names,
-// sorted, then its argv. A value never appears, so a name carrying "=value" is cut at the "=".
-func ProcessCreatedBy(args []string, envNames []string) string {
+// ProcessCreatedBy is the history entry [ProcessLayer] takes for a process: command, its env
+// names, sorted, then its argv. A value never appears, so a name carrying "=value" is cut at
+// the "=". An empty command is an error.
+func ProcessCreatedBy(command string, args []string, envNames []string) (string, error) {
+	if command == "" {
+		return "", fmt.Errorf("image.process-created-by: command is empty")
+	}
 	var b strings.Builder
-	b.WriteString(processCreatedBy)
+	b.WriteString(command)
 	names := make([]string, 0, len(envNames))
 	for _, n := range envNames {
 		name, _, _ := strings.Cut(n, "=")
@@ -41,7 +40,7 @@ func ProcessCreatedBy(args []string, envNames []string) string {
 		b.WriteByte(' ')
 		b.WriteString(quoteArg(a))
 	}
-	return b.String()
+	return b.String(), nil
 }
 
 // quoteArg quotes an argument only when a space, a quote or an unprintable rune would
@@ -94,7 +93,7 @@ func buildConfig(base *ocispec.Image, spec Spec, diffID digest.Digest) (ocispec.
 		cfg.Config.Labels = labels
 	}
 
-	entry := ocispec.History{CreatedBy: historyCreatedBy}
+	entry := ocispec.History{CreatedBy: spec.CreatedBy}
 	if diffID == "" {
 		entry.EmptyLayer = true
 	} else {

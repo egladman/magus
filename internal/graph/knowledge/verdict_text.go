@@ -82,6 +82,16 @@ func EmitNearest(ctx context.Context, id string) {
 	interactive.Hint(ctx, fmt.Sprintf("did you mean %q?", id))
 }
 
+// PrintEmptyQuery says why res matched nothing, for a format whose stdout carries only
+// records. It writes nothing for an answer with matches.
+func PrintEmptyQuery(ctx context.Context, w io.Writer, res QueryResult) {
+	if res.Out.MatchCount != 0 {
+		return
+	}
+	PrintVerdict(w, res.Out.Answer, hint.Refs.With("<name>"))
+	EmitNearest(ctx, res.Nearest)
+}
+
 // ExitForVerdict maps a verdict to the process status, for the verbs that treat "nothing
 // found" as a failed lookup (refs, explain).
 //

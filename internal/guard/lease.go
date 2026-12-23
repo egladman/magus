@@ -3792,7 +3792,11 @@ func commitRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.Job,
 		return "Which checkout it commits in cannot be read.", "", prep
 	}
 	if !samePath(root, row.CheckoutRoot) {
-		return fmt.Sprintf("It commits in %s, and the lease was taken in %s%s.", root, row.CheckoutRoot, removedCheckout(row)), "", prep
+		why = fmt.Sprintf("It commits in %s, and the lease was taken in %s%s.", root, row.CheckoutRoot, removedCheckout(row))
+		if removedCheckout(row) == "" && primaryCheckout(ctx, opts, backend, root) && !primaryCheckout(ctx, opts, backend, row.CheckoutRoot) {
+			why += fmt.Sprintf(" %s is the repository's primary checkout: commit or merge in %s, the job's own, and report the commit id.", root, row.CheckoutRoot)
+		}
+		return why, "", prep
 	}
 	opts.Name = backend
 	res, err := vcs.Resolve(ctx, root, "", opts)
@@ -3800,7 +3804,9 @@ func commitRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.Job,
 		return fmt.Sprintf("Version control is disabled or unresolvable for %s, so its branch cannot be read.", root), "", prep
 	}
 	if !res.VCS.IsSecondaryCheckout(root) {
-		return root + " is the repository's primary checkout, the one the orchestrator integrates in.", "", prep
+		return fmt.Sprintf("%s is the repository's primary checkout, the one the orchestrator integrates in. "+
+			"Commit or merge in a checkout of the job's own and report the commit id; the root makes one with `%s`.",
+			root, hint.JobFork.With("<job>", "--checkout", "<dir>")), "", prep
 	}
 	ref, err := res.VCS.Ref(ctx, root)
 	if err == nil && ref == "" && backend == "git" {
@@ -3821,6 +3827,14 @@ func commitRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.Job,
 		return fmt.Sprintf("%s is on %s, the base branch.", root, ref), "", prep
 	}
 	return "", res.Base, prep
+}
+
+// primaryCheckout reports root as its repository's primary checkout, false when it cannot
+// be read.
+func primaryCheckout(ctx context.Context, opts types.VCSOptions, backend, root string) bool {
+	opts.Name = backend
+	res, err := vcs.Resolve(ctx, root, "", opts)
+	return err == nil && res.VCS != nil && !res.VCS.IsSecondaryCheckout(root)
 }
 
 // removedCheckout is the words that end a refusal naming the lease's checkout once that

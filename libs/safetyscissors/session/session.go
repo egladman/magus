@@ -860,25 +860,24 @@ type LoadEvent struct {
 // LoadResult reports what one load did. ByKind counts what was written, not what
 // arrived, so a re-run that dedups everything reports no kinds.
 type LoadResult struct {
-	Loaded  int            `json:"loaded"`
-	Deduped int            `json:"deduped"`
-	ByKind  map[string]int `json:"by_kind,omitempty"`
+	Loaded  int `json:"loaded"`
+	Deduped int `json:"deduped"`
+	// Attributed counts the appends that only filled a stored event's missing
+	// Assignment. They are in none of Loaded, Deduped and ByKind.
+	Attributed int            `json:"attributed,omitzero"`
+	ByKind     map[string]int `json:"by_kind,omitempty"`
 }
 
 // LoadEvents appends every event dir does not already hold, keyed on (session, host,
-// kind, ref), and reports how many it wrote and how many it skipped. Loading the same
-// stream twice is a no-op, so a loader can re-read whole transcript files rather than
-// track where it stopped.
+// kind, ref), so re-loading a transcript writes nothing. New hint ids, or a first
+// Assignment, append a held event again. A stored Assignment is never changed.
 //
-// The store is cfg.Dir, and every writer the load opens is configured as [Open] would be
-// from cfg. Each session's events are filed under that session's id, so cfg.Invocation
-// is ignored. cfg.Start supplies the fields a start record carries beyond the events;
-// Host and Session are overwritten per session from the events. Events are written in
-// the order given. ctx bounds the wait for another loader's lock and nothing else.
+// Events are filed in cfg.Dir under their own session id, so cfg.Invocation is ignored,
+// as are cfg.Start's Host and Session. Events are written in the order given. ctx bounds
+// only the wait for another loader's lock.
 //
-// A configuration [Open] refuses fails the load before it reads anything, with the same
-// errors, and a session id [ValidFileID] refuses fails it at that session with an
-// [*InvalidIDError].
+// It fails as [Open] does on a configuration Open refuses, before reading anything, and
+// with an [*InvalidIDError] at a session id [ValidFileID] refuses.
 func LoadEvents(ctx context.Context, cfg Config, events []LoadEvent, opts ...Option) (LoadResult, error) {
 	c, errs := cfg.checked(opts)
 	if err := errors.Join(errs...); err != nil {
@@ -914,7 +913,10 @@ func loadEvents(ctx context.Context, c Config, events []LoadEvent) (LoadResult, 
 	writers := map[string]*Writer{}
 	for _, ev := range events {
 		key := eventKey(ev.Session, ev.Event)
-		if stored, ok := seen[key]; ok && !addsNext(stored, ev.Event) {
+		stored, held := seen[key]
+		hints := held && addsNext(stored, ev.Event)
+		assigns := held && stored.Assignment == nil && ev.Event.Assignment != nil
+		if held && !hints && !assigns {
 			result.Deduped++
 			continue
 		}
@@ -934,7 +936,15 @@ func loadEvents(ctx context.Context, c Config, events []LoadEvent) (LoadResult, 
 		if err := w.Append(ctx, KindAgentEvent, ev.Event); err != nil {
 			return result, err
 		}
-		seen[key] = ev.Event
+		if held {
+			seen[key] = foldEvent(stored, ev.Event)
+		} else {
+			seen[key] = ev.Event
+		}
+		if assigns && !hints {
+			result.Attributed++
+			continue
+		}
 		result.Loaded++
 		result.ByKind[ev.Event.Kind]++
 	}
@@ -950,10 +960,9 @@ func loadedKeys(fold Fold) map[string]AgentEvent {
 	return seen
 }
 
-// addsNext reports whether next carries a hint id stored does not, the one reason to
-// re-append an event the store already holds: a transcript loaded before its hint ids
-// were known stores the call with none, and without this every later id about that call
-// would stay uncountable.
+// addsNext reports whether next carries a hint id stored does not. A transcript loaded
+// before its hint ids were known stores the call with none, and without a re-append
+// every later id about that call would stay uncountable.
 func addsNext(stored, next AgentEvent) bool {
 	return !isSubset(next.NextServed, stored.NextServed) || !isSubset(next.NextFollowed, stored.NextFollowed)
 }
@@ -975,10 +984,9 @@ func eventKey(session string, ev AgentEvent) string {
 // EachAgentEvent yields every loaded event in the fold with its session, in fold order.
 // A payload this build cannot decode is skipped.
 //
-// It yields once per eventKey, at its first position, carrying the hint ids every record
-// of it names: the store is append-only, so a re-load that recovered ids writes a second
-// record of the same call, and folding them keeps a repaired store from counting it
-// twice.
+// It yields once per eventKey, at its first position, with every record's hint ids and
+// the first Assignment among them: a re-load that recovered either appends a second
+// record of the call.
 func EachAgentEvent(fold Fold) iter.Seq2[string, AgentEvent] {
 	return func(yield func(string, AgentEvent) bool) {
 		merged := map[string]LoadEvent{}
@@ -998,8 +1006,7 @@ func EachAgentEvent(fold Fold) iter.Seq2[string, AgentEvent] {
 				merged[key], order = LoadEvent{Session: rec.Invocation, Event: ev}, append(order, key)
 				continue
 			}
-			prev.Event.NextServed = mergeIDs(prev.Event.NextServed, ev.NextServed)
-			prev.Event.NextFollowed = mergeIDs(prev.Event.NextFollowed, ev.NextFollowed)
+			prev.Event = foldEvent(prev.Event, ev)
 			merged[key] = prev
 		}
 		for _, key := range order {
@@ -1008,6 +1015,15 @@ func EachAgentEvent(fold Fold) iter.Seq2[string, AgentEvent] {
 			}
 		}
 	}
+}
+
+// foldEvent is into with what a later record of the same call may add to it: hint ids,
+// and an Assignment when into has none.
+func foldEvent(into, later AgentEvent) AgentEvent {
+	into.NextServed = mergeIDs(into.NextServed, later.NextServed)
+	into.NextFollowed = mergeIDs(into.NextFollowed, later.NextFollowed)
+	into.Assignment = cmp.Or(into.Assignment, later.Assignment)
+	return into
 }
 
 // mergeIDs is the union of two hint id lists, order preserved.
