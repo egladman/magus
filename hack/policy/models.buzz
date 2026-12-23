@@ -1,5 +1,6 @@
 namespace models;
 
+import "std";
 import "magus/modeltiers";
 
 export enum<str> Effort {
@@ -54,10 +55,27 @@ export fun codex(tier: modeltiers\ModelTier) > str { return newCodex(tier).id; }
 export fun cursor(tier: modeltiers\ModelTier) > str { return newCursor(tier).id; }
 export fun opencode(tier: modeltiers\ModelTier) > str { return newOpenCode(tier).id; }
 
+// The match is exhaustive, so a tier added to the enum fails the check until it is spelled.
+fun tierName(tier: modeltiers\ModelTier) > str {
+    return match (tier) {
+        .routine -> "routine",
+        .bounded -> "bounded",
+        .design -> "design",
+        .frontier -> "frontier",
+    };
+}
+
+// tier is the tier name spells, never null. It panics on any other name, because the spawn
+// rule reads null as nothing to advise, while the guard reports a rule that panicked.
 export fun tier(name: str) > modeltiers\ModelTier? {
-    if (name == "routine") { return modeltiers\ModelTier.routine; }
-    if (name == "bounded") { return modeltiers\ModelTier.bounded; }
-    if (name == "design") { return modeltiers\ModelTier.design; }
-    if (name == "frontier") { return modeltiers\ModelTier.frontier; }
-    return null;
+    var at = 0;
+    var candidate = modeltiers\ModelTier(at);
+    while (candidate != null) {
+        if (tierName(candidate!) == name) {
+            return candidate;
+        }
+        at = at + 1;
+        candidate = modeltiers\ModelTier(at);
+    }
+    std\panic("no model tier is named '{name}'; spell it in tierName in hack/policy/models.buzz");
 }
