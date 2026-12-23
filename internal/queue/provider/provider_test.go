@@ -714,6 +714,9 @@ func countingGitHub(t *testing.T) (string, map[string]int) {
 		case r.URL.Path == "/graphql" && strings.Contains(string(body), "commits(first"):
 			key += " merged"
 			answer = `{"data": {"repository": {"pullRequest": {"commits": {"pageInfo": {"hasNextPage": false}, "nodes": []}}}}}`
+		case r.URL.Path == "/graphql" && strings.Contains(string(body), "pullRequests(states: MERGED"):
+			key += " recent"
+			answer = `{"data": {"repository": {"pullRequests": {"nodes": []}}}}`
 		case r.URL.Path == "/graphql" && strings.Contains(string(body), `"c1"`):
 			key += " reviews"
 			answer = page("false", "c2", review("13", "cy", strings.Repeat("e", 40)))
@@ -738,8 +741,8 @@ func countingGitHub(t *testing.T) (string, map[string]int) {
 }
 
 // A listing scoped to the change under review reads the merged changes that one carries
-// alone, and no closed ones: two requests here, where the queue's full listing takes
-// four, one more for every queued pull request.
+// alone, and no closed or recently merged ones: two requests here, where the queue's full
+// listing takes five, one more for every queued pull request.
 func TestAListingScopedToOneChangeReadsWhatItsClassificationTakes(t *testing.T) {
 	remote, counts := countingGitHub(t)
 	p, err := Open(context.Background(), "github")
@@ -748,7 +751,7 @@ func TestAListingScopedToOneChangeReadsWhatItsClassificationTakes(t *testing.T) 
 
 	full, err := p.ListChanges(context.Background(), types.ListQuery{Base: "main", RemoteURL: remote})
 	require.NoError(t, err)
-	assert.Equal(t, map[string]int{"GET /repos/acme/widgets/pulls": 1, "POST /graphql merged": 2, "GET /search/issues": 1}, counts, "the full listing")
+	assert.Equal(t, map[string]int{"GET /repos/acme/widgets/pulls": 1, "POST /graphql merged": 2, "POST /graphql recent": 1, "GET /search/issues": 1}, counts, "the full listing")
 	clear(counts)
 
 	scoped, err := p.ListChanges(context.Background(), types.ListQuery{Base: "main", RemoteURL: remote, Only: "3"})

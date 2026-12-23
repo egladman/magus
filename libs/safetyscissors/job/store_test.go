@@ -495,13 +495,13 @@ func (s *StoreSuite) TestAFencedWriteTouchesNoFile() {
 
 	after, err := os.ReadDir(s.dir)
 	s.Require().NoError(err)
-	s.Equal(baseNamesOf(before), baseNamesOf(after), "no attempts log, no lock file")
+	s.Equal(entryNames(before), entryNames(after), "no attempts log, no lock file")
 	unchanged, err := os.ReadFile(filepath.Join(s.dir, jobsFileName))
 	s.Require().NoError(err)
 	s.Equal(rows, unchanged)
 }
 
-func baseNamesOf(entries []os.DirEntry) []string {
+func entryNames(entries []os.DirEntry) []string {
 	names := make([]string, len(entries))
 	for i, e := range entries {
 		names[i] = e.Name()

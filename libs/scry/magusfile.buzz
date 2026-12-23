@@ -64,7 +64,7 @@ export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
                     "../../.golangci.yml", "../testpairing/.custom-gcl.yml", "../testpairing/go.mod", "../testpairing/go.sum", "../testpairing/**/*.go", "../conventions/go.mod", "../conventions/go.sum", "../conventions/**/*.go", "../proofread/go.mod", "../proofread/go.sum", "../proofread/**/*.go", "../proofread/internal/wordclass/gen/model.gz", "../../magusfiles/quality/run-golangci.buzz"]);
     golangci\lintLib("libs/scry", ctx.hasCharm("rw"));
 }
-export fun build(ctx: magus\Context, args: [str]) > void { go["go-build"](ctx); }
+export fun build(ctx: magus\Context, args: [str]) > void { go["go-build"](ctx, {"args": ["./..."]}); }
 // Build from only the four modules and run each view with an empty home.
 export fun isolated_build(ctx: magus\Context, args: [str]) > void {
     ctx.readsFiles(["../clikit/**/*.go", "../clikit/go.mod", "../clikit/go.sum",

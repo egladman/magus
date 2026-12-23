@@ -3,7 +3,9 @@
 package read
 
 import (
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"runtime"
@@ -49,7 +51,25 @@ func (s *readerSuite) footprint(p record.Process) uint64 {
 	return 0
 }
 
+// processTableDenied reports whether this caller may not list the process
+// table, as under a sandbox that grants only named /proc files. It asserts the
+// reader says so rather than answering an empty listing.
+func (s *readerSuite) processTableDenied() bool {
+	if _, err := os.ReadDir("/proc"); !errors.Is(err, fs.ErrPermission) {
+		return false
+	}
+	_, err := s.reader.Processes(s.T().Context(), nil)
+	s.ErrorIs(err, fs.ErrPermission)
+	rights := s.reader.Rights(s.T().Context())
+	s.False(rights.Processes)
+	s.NotEmpty(rights.Unread)
+	return true
+}
+
 func (s *readerSuite) TestSelf() {
+	if s.processTableDenied() {
+		return
+	}
 	self, err := os.FindProcess(os.Getpid())
 	s.Require().NoError(err)
 	defer self.Release()
@@ -76,7 +96,9 @@ func (s *readerSuite) TestMachine() {
 	s.Positive(m.Memory[0].Bytes)
 	rights := s.reader.Rights(s.T().Context())
 	s.True(rights.Machine)
-	s.True(rights.Processes)
+	if !s.processTableDenied() {
+		s.True(rights.Processes)
+	}
 }
 
 const allocation = 200 << 20
@@ -84,6 +106,9 @@ const allocation = 200 << 20
 func (s *readerSuite) TestGrowth() {
 	if os.Args[len(os.Args)-1] == "allocate" {
 		s.allocate()
+		return
+	}
+	if s.processTableDenied() {
 		return
 	}
 	exe, err := os.Executable()

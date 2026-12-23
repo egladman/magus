@@ -254,7 +254,7 @@ type endPlace struct {
 }
 
 func (p endPlace) reason(ended string) string {
-	return ended + "; " + p.where
+	return fmt.Sprintf("%s; %s", ended, p.where)
 }
 
 // placeEnds places the work of each of ids ending for its holder ([Store.placesEnd]) and
@@ -463,7 +463,7 @@ func Abandon(ctx context.Context, store *Store, ids []string, open OpenChanges) 
 		if p, ok := places[id]; ok {
 			placed, err := store.recordEndPlace(ctx, stored, p)
 			if err != nil {
-				refused = append(refused, fmt.Errorf("jobs: %s ended, and where its work stands was not recorded: %w", id, err))
+				refused = append(refused, fmt.Errorf("%s ended, and where its work stands was not recorded: %w", id, err))
 			} else {
 				stored = placed
 			}
