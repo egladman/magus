@@ -5,7 +5,7 @@ description: An agent may give merge intent by adding the queue label to a green
 tags: [adr, decision, merge-queue, agents]
 status: accepted
 date: 2026-12-23
-supersedes: the part of ADR 0006 that keeps an agent from queueing its own pull request
+supersedes: the part of ADR 0006 that keeps an agent from queuing its own pull request
 ---
 
 # ADR 0085: an agent may label a green pull request
@@ -22,7 +22,7 @@ request from merging, and confirmed it on 2026-12-23. The first ruling was writt
 only in one agent's memory, so the repository still said the opposite.
 
 The cost showed on 2026-12-23. `magus buzz hack/ci/pull-requests.buzz -- apply --pr 1222`
-added no label to a pull request that had been green since 04:49Z, and left queueing it
+added no label to a pull request that had been green since 04:49Z, and left queuing it
 to a person.
 
 ## Decision
@@ -33,7 +33,7 @@ to a person.
 | Merging stays the person's act: an agent never merges a pull request itself or enables auto-merge              | done (decided)               |
 | The guard refuses an agent `gh pr merge --auto` and `gh pr merge --admin`                                      | done (`hack/policy/gh.buzz`) |
 | `pull-requests.buzz apply` labels a green pull request that is in no stack; today it labels only a stack's top | planned                      |
-| The guard's `--admin` denial stops calling queueing the person's own call                                      | planned                      |
+| The guard's `--admin` denial stops calling queuing the person's own call                                       | planned                      |
 
 A pull request is green when its required checks passed at its head and it has no
 conflict with its base. A draft is not.
@@ -79,7 +79,7 @@ keeps merging with the person. Reopen only on a new ruling.
   write-access check and the pull request's timeline cannot tell the two apart.
 - Changing `apply` to label a lone pull request is follow-up code work, not part of this
   change. Until it lands, an agent labels with `gh pr edit <n> --add-label`.
-- `hack/policy/gh.buzz` still words queueing as the person's. This record governs where
+- `hack/policy/gh.buzz` still words queuing as the person's. This record governs where
   they differ.
 
 ## Open questions
