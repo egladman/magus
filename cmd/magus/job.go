@@ -1446,7 +1446,7 @@ func jobExit(ctx context.Context, root string, args []string) error {
 	}
 
 	if !stdin {
-		return abandonJobs(ctx, store, pos, openChangesFor(ctx, root))
+		return abandonJobs(ctx, store, pos, listedOpenChanges(ctx, root))
 	}
 
 	result, err := jobs.DecodeResult(os.Stdin)
@@ -1995,7 +1995,7 @@ func jobDelete(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := store.RefuseWaitingRemoval(ctx, pos[0], openChangesFor(ctx, root)); err != nil {
+	if err := store.RefuseWaitingRemoval(ctx, pos[0], listedOpenChanges(ctx, root)); err != nil {
 		return exit.Usagef("magus job rm: %s", err)
 	}
 	dropped, err := store.Delete(ctx, pos[0], force)
@@ -2283,7 +2283,7 @@ func jobPrune(ctx context.Context, root string, args []string) error {
 	}
 	var open jobs.OpenChanges
 	if len(pos) > 0 {
-		open = openChangesFor(ctx, root)
+		open = listedOpenChanges(ctx, root)
 	}
 	pruned, err := store.Prune(ctx, jobs.PruneOptions{All: all, DryRun: globalCfg.DryRun, Open: open}, pos...)
 	if err != nil {
@@ -2324,12 +2324,12 @@ func outputsIn(root string) jobs.AttemptResolver {
 	}
 }
 
-// openChangesFor is the change list `magus queue ls` left at root. One that does not
+// listedOpenChanges is the change list `magus queue ls` left at root. One that does not
 // read places no work on an open change, and says so.
-func openChangesFor(ctx context.Context, root string) jobs.OpenChanges {
+func listedOpenChanges(ctx context.Context, root string) jobs.OpenChanges {
 	open, err := queue.OpenChanges(root)
 	if err != nil {
-		slog.InfoContext(ctx, fmt.Sprintf("the change list could not be read, so no ended job's work is placed on an open change: %v", err), attr.Notice("note"))
+		slog.InfoContext(ctx, "the change list could not be read, so no ended job's work is placed on an open change", attr.Error(err), attr.Notice("note"))
 	}
 	return open
 }
