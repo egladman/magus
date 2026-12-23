@@ -1,0 +1,678 @@
+namespace refusedThenPassed;
+
+// Cost: reads the run records and outputs of each --trail checkout, the guard
+// trail of every worktree and the commits it compares; writes nothing.
+
+import "encoding/json";
+import "flags";
+import "fs";
+import "result";
+import "std";
+import "time";
+import "vcs";
+import "./trace" as trace;
+
+final USAGE = "usage: magus buzz hack/retro/refused-then-passed.buzz -- [--trail <checkout>]... [--since <duration>] [--jsonl]";
+final HELP = "cost: reads each --trail checkout's run records and outputs and every worktree's guard trail; writes nothing\n{USAGE}\n"
+    + "--trail defaults to this checkout; repeat it to read several. --since bounds how far back a refusal is read (default: all).\n"
+    + "--jsonl prints one JSON object per case instead of the report.";
+
+final RFC3339 = "2006-01-02T15:04:05Z07:00";
+final FOREVER = 4102444800000;
+
+// A guard hook records a line before it runs; a later command of a chain may
+// start this long after.
+final HOOK_LEAD_MS = 3600000;
+
+// Segment is one magus invocation of a shell line. dir is "" where the line
+// never changed directory.
+export object Segment {
+    dir: str,
+    argv: [str],
+}
+
+// Run is one run record of a checkout. refusedRef is set only where a leased
+// run failed on a refusal naming its job. at is unix ms.
+export object Run {
+    checkout: str,
+    inv: str,
+    argv: [str],
+    at: int,
+    passed: bool,
+    lease: str,
+    revision: str,
+    outputRef: str,
+    refusedRef: str,
+}
+
+// Refusal is a command line an agent could not run. kind is "guard" (the hook
+// denied the line), "command" (the run refused its lease) or "handed" (the
+// refused job's report asked for this other line). revision is "" where the
+// record holds none.
+export object Refusal {
+    checkout: str,
+    argv: [str],
+    at: int,
+    lease: str,
+    kind: str,
+    cite: str,
+    revision: str,
+}
+
+export object Case {
+    checkout: str,
+    line: str,
+    kind: str,
+    refusedAt: int,
+    refusedBy: mut [str],
+    passedAt: int,
+    passedRef: str,
+}
+
+// Trail is a guard record with the checkout whose trail holds it.
+export object Trail {
+    checkout: str,
+    record: trace\Record,
+}
+
+// Found is every refusal the records hold, and the count of denied lines that
+// leave no run record a terminal pass could be matched to.
+export object Found {
+    refusals: [Refusal],
+    unmatchable: int,
+}
+
+// words splits a shell line into commands, each a list of unquoted words.
+// Heredoc bodies and redirections are dropped.
+export fun words(line: str) > [[str]] {
+    final kept = mut [<str>];
+    var delim = "";
+    foreach (row in line.split("\n")) {
+        if (delim != "") {
+            if (row.trim() == delim) {
+                delim = "";
+            }
+            continue;
+        }
+        kept.append(row);
+        final at = row.indexOf("<<");
+        if (at != null) {
+            var tail = row.sub(at! + 2).trim();
+            if (tail.startsWith("-")) {
+                tail = tail.sub(1);
+            }
+            delim = tail.split(" ")[0].replace("'", with: "").replace("\"", with: "");
+        }
+    }
+    final script = kept.join("\n") + "\n";
+    final found = mut [<[str]>];
+    var command = mut [<str>];
+    var word = "";
+    var has = false;
+    var skip = false;
+    var quote = "";
+    var i = 0;
+    while (i < script.len()) {
+        final c = script.sub(i, len: 1);
+        final next = if (i + 1 < script.len()) script.sub(i + 1, len: 1) else "";
+        i = i + 1;
+        if (quote != "") {
+            if (c == quote) {
+                quote = "";
+            } else if (c == "\\" and quote == "\"" and (next == "\"" or next == "\\")) {
+                word = word + next;
+                i = i + 1;
+            } else {
+                word = word + c;
+            }
+            continue;
+        }
+        if (c == "'" or c == "\"") {
+            quote = c;
+            has = true;
+            continue;
+        }
+        if (c == "\\") {
+            if (next != "\n") {
+                word = word + next;
+                has = true;
+            }
+            i = i + 1;
+            continue;
+        }
+        final redirect = c == ">" or c == "<";
+        final separates = c == "\n" or c == ";" or c == "&" or c == "|" or c == "(" or c == ")";
+        if (!redirect and !separates and c != " " and c != "\t") {
+            word = word + c;
+            has = true;
+            continue;
+        }
+        // The digit of `2>` is the redirection's, not an argument.
+        if (has and !skip and !(redirect and (word == "1" or word == "2"))) {
+            command.append(word);
+        }
+        if (has) {
+            skip = false;
+        }
+        word = "";
+        has = false;
+        if (redirect) {
+            skip = true;
+            if (next == "&" or next == ">") {
+                i = i + 1;
+            }
+        } else if (separates) {
+            if (command.len() > 0) {
+                found.append(command);
+                command = mut [<str>];
+            }
+            skip = false;
+        }
+    }
+    return found;
+}
+
+// segments reads the magus invocations of a line, each with the directory the
+// line's cd left it in.
+export fun segments(line: str) > [Segment] {
+    final found = mut [<Segment>];
+    var dir = "";
+    foreach (command in words(line)) {
+        var first = 0;
+        while (first < command.len() and command[first].indexOf("=") != null and command[first].indexOf("/") != 0) {
+            first = first + 1;
+        }
+        if (first >= command.len()) {
+            continue;
+        }
+        final head = command[first];
+        if (head == "cd" and first + 1 < command.len()) {
+            final to = command[first + 1];
+            dir = if (to.startsWith("/") or dir == "") to else "{dir}/{to}";
+        } else if (head == "magus" or head.endsWith("/magus")) {
+            final argv = mut [<str>];
+            for (var i = first + 1; i < command.len(); i = i + 1) {
+                argv.append(command[i]);
+            }
+            found.append(Segment{ dir = dir, argv = argv });
+        }
+    }
+    return found;
+}
+
+// recorded reports whether a run of argv leaves a run record to match.
+fun recorded(argv: [str]) > bool {
+    return argv.len() > 0 and (argv[0] == "run" or argv[0] == "affected");
+}
+
+fun key(argv: [str]) > str {
+    return argv.join("\n");
+}
+
+export fun shown(argv: [str]) > str {
+    final parts = mut ["./magus"];
+    foreach (a in argv) {
+        parts.append(if (a == "" or a.indexOf(" ") != null or a.indexOf("|") != null) "'{a}'" else a);
+    }
+    return parts.join(" ");
+}
+
+// enclosing returns the longest checkout holding dir, or dir itself.
+fun enclosing(dir: str, checkouts: [str]) > str {
+    var best = "";
+    foreach (c in checkouts) {
+        if ((dir == c or dir.startsWith(c + "/")) and c.len() > best.len()) {
+            best = c;
+        }
+    }
+    return if (best == "") dir else best;
+}
+
+fun checkoutOf(t: Trail, s: Segment, checkouts: [str]) > str {
+    if (s.dir == "") {
+        return t.checkout;
+    }
+    return enclosing(if (s.dir.startsWith("/")) s.dir else "{t.checkout}/{s.dir}", checkouts: checkouts);
+}
+
+// parseRun folds one run record file and the outputs sharing its invocation.
+// inv is "" for a file holding no started line.
+export fun parseRun(text: str, outputs: [{str: any}], checkout: str) > result\Result::<Run> {
+    try {
+    var inv = "";
+    final argv = mut [<str>];
+    var at = 0;
+    var passed = false;
+    final refusals = mut [<{str: str}>];
+    foreach (line in text.split("\n")) {
+        if (line.indexOf("\"kind\":\"started\"") != null) {
+            final doc = json\parse(line);
+            inv = "{doc["inv"]}";
+            at = std\toInt(doc["ts"]);
+            final command: [any] = doc["command"]["arguments"];
+            foreach (a in command) {
+                argv.append("{a}");
+            }
+        } else if (line.indexOf("\"kind\":\"finished\"") != null) {
+            passed = json\parse(line)["status"] == "pass";
+        } else if (line.indexOf("bound job ") != null and line.indexOf("\"kind\":\"output\"") != null) {
+            final doc = json\parse(line);
+            refusals.append({ "target": "{doc["target"]}", "text": "{doc["text"]}" });
+        }
+    }
+    var lease = "";
+    var revision = "";
+    var last = "";
+    var ended = 0;
+    var refused = "";
+    foreach (o in outputs) {
+        if (o["inv"] != inv) {
+            continue;
+        }
+        final ref = "{o["ref"]}";
+        revision = "{o["revision"] ?? ""}";
+        // The target the line named finishes after what it needs.
+        final finished = std\toInt(o["timestamp_ms"] ?? 0);
+        if (finished >= ended) {
+            ended = finished;
+            last = ref;
+        }
+        final held = "{o["lease"] ?? ""}";
+        if (held == "") {
+            continue;
+        }
+        lease = held;
+        foreach (r in refusals) {
+            if (o["failed"] == true and "{o["target"]}" == r["target"]! and r["text"]!.indexOf("bound job \"{held}\"") != null) {
+                refused = ref;
+            }
+        }
+    }
+    return result\ok::<Run>(Run{ checkout = checkout, inv = inv, argv = argv, at = at, passed = passed, lease = lease,
+        revision = revision, outputRef = last, refusedRef = refused });
+    } catch (err: any) {
+        return result\caught::<Run>(err, doing: "refused-then-passed: reading a run record of {checkout}");
+    }
+}
+
+// handed reads the lines a refused job's report asked someone else to run: the
+// backticked magus lines on the report line naming the refused output.
+fun handed(run: Run, trail: [Trail]) > [Refusal] {
+    final found = mut [<Refusal>];
+    foreach (t in trail) {
+        final r = t.record;
+        if (r.lease != run.lease or r.at < run.at or r.preview == "guard: deny" or r.command.indexOf("job exit ") == null) {
+            continue;
+        }
+        foreach (row in r.command.split("\n")) {
+            if (row.indexOf(run.refusedRef) == null) {
+                continue;
+            }
+            foreach (n, span in row.split("`")) {
+                if (n % 2 == 0) {
+                    continue;
+                }
+                foreach (s in segments(span)) {
+                    if (recorded(s.argv) and key(s.argv) != key(run.argv)) {
+                        found.append(Refusal{ checkout = run.checkout, argv = s.argv, at = run.at, lease = run.lease, kind = "handed",
+                            cite = "./magus query output {run.refusedRef}; job exit at {t.checkout} events.jsonl:{r.line} {r.request}",
+                            revision = run.revision });
+                    }
+                }
+            }
+        }
+    }
+    return found;
+}
+
+export fun refusalsOf(runs: [Run], trail: [Trail], checkouts: [str], subjects: [str]) > Found {
+    final found = mut [<Refusal>];
+    var unmatchable = 0;
+    foreach (t in trail) {
+        final r = t.record;
+        if (r.preview != "guard: deny" or r.command == "") {
+            continue;
+        }
+        var matched = false;
+        var dir = t.checkout;
+        foreach (s in segments(r.command)) {
+            dir = checkoutOf(t, s: s, checkouts: checkouts);
+            if (recorded(s.argv)) {
+                matched = true;
+                found.append(Refusal{ checkout = checkoutOf(t, s: s, checkouts: checkouts), argv = s.argv, at = r.at, lease = r.lease,
+                    kind = "guard", cite = "{t.checkout} events.jsonl:{r.line} {r.verdict}", revision = "" });
+            }
+        }
+        if (!matched and subjects.indexOf(dir) != null) {
+            unmatchable = unmatchable + 1;
+        }
+    }
+    foreach (run in runs) {
+        if (run.refusedRef == "") {
+            continue;
+        }
+        found.append(Refusal{ checkout = run.checkout, argv = run.argv, at = run.at, lease = run.lease, kind = "command",
+            cite = "./magus query output {run.refusedRef}", revision = run.revision });
+        foreach (h in handed(run, trail: trail)) {
+            found.append(h);
+        }
+    }
+    return Found{ refusals = found, unmatchable = unmatchable };
+}
+
+// agentRuns returns the invocations a guard record accounts for: the first run
+// of its line that started after it. Every other run came from a terminal.
+export fun agentRuns(runs: [Run], trail: [Trail], checkouts: [str]) > {str: bool} {
+    final taken = mut {<str: bool>};
+    foreach (t in trail) {
+        if (t.record.preview == "guard: deny" or t.record.command.indexOf("magus") == null) {
+            continue;
+        }
+        foreach (s in segments(t.record.command)) {
+            final checkout = checkoutOf(t, s: s, checkouts: checkouts);
+            var first: Run? = null;
+            foreach (run in runs) {
+                final late = run.at - t.record.at;
+                if (run.checkout != checkout or key(run.argv) != key(s.argv) or late < 0 or late > HOOK_LEAD_MS or taken[run.inv] != null) {
+                    continue;
+                }
+                if (first == null or run.at < first!.at) {
+                    first = run;
+                }
+            }
+            if (first != null) {
+                taken[first!.inv] = true;
+            }
+        }
+    }
+    return taken;
+}
+
+// pair matches each refusal with the first unleased terminal pass of its line
+// in its checkout with no commit between. A refusal holding no revision needs
+// the passing revision to have been committed (committed, unix ms) by the time
+// of the refusal. Refusals of one line in one checkout are one case.
+export fun pair(refusals: [Refusal], runs: [Run], agents: {str: bool}, committed: {str: int}) > [Case] {
+    final cases = mut [<Case>];
+    final index = mut {<str: int>};
+    final counted = mut {<str: bool>};
+    final ordered = refusals.cloneMutable().sort(fun (a: Refusal, b: Refusal) > bool => a.at < b.at);
+    foreach (kind in ["guard", "command", "handed"]) {
+        foreach (f in ordered) {
+            if (f.kind != kind) {
+                continue;
+            }
+            var pass: Run? = null;
+            foreach (run in runs) {
+                if (!run.passed or run.lease != "" or run.at <= f.at or run.checkout != f.checkout
+                    or key(run.argv) != key(f.argv) or agents[run.inv] != null) {
+                    continue;
+                }
+                final still = if (f.revision != "") run.revision == f.revision else (committed[run.revision] ?? FOREVER) <= f.at;
+                if (still and (pass == null or run.at < pass!.at)) {
+                    pass = run;
+                }
+            }
+            if (pass == null) {
+                continue;
+            }
+            final line = shown(f.argv);
+            final id = "{f.checkout}\n{line}";
+            final firing = "{id}\n{f.at}";
+            if (counted[firing] != null) {
+                continue;
+            }
+            counted[firing] = true;
+            final held = if (f.lease == "") "no lease" else f.lease;
+            final by = "{clock(f.at)} UTC under {held}: {f.cite}";
+            if (index[id] != null) {
+                cases[index[id]!].refusedBy.append(by);
+                continue;
+            }
+            index[id] = cases.len();
+            cases.append(Case{ checkout = f.checkout, line = line, kind = f.kind, refusedAt = f.at, refusedBy = mut [by],
+                passedAt = pass!.at, passedRef = pass!.outputRef });
+        }
+    }
+    return cases;
+}
+
+fun clock(ms: int) > str {
+    return time\format("01-02 15:04:05", unixMillis: std\toDouble(ms)) catch "{ms}";
+}
+
+export fun render(cases: [Case], checkouts: int, unmatchable: int, missing: [str]) > [str] {
+    var others = 0;
+    foreach (c in cases) {
+        if (c.kind == "handed") {
+            others = others + 1;
+        }
+    }
+    final lines = mut ["read-only: {cases.len() - others} refused line(s) later passed unchanged from a terminal, and {others} other line(s) a refused job asked a terminal for also passed, in {checkouts} checkout(s)"];
+    foreach (c in cases) {
+        lines.append("");
+        lines.append("{c.kind}: {c.line}");
+        lines.append("  in {c.checkout}");
+        foreach (by in c.refusedBy) {
+            lines.append("  refused {by}");
+        }
+        lines.append("  passed  {clock(c.passedAt)} UTC: ./magus query output {c.passedRef}");
+    }
+    lines.append("");
+    lines.append("not measured");
+    lines.append("  {unmatchable} denied line(s) running no magus run or affected: a terminal leaves no record of them");
+    lines.append("  a terminal run is one no worktree's guard trail records, so an agent on a host with no hook reads as a terminal");
+    foreach (m in missing) {
+        lines.append("  {m}");
+    }
+    return lines;
+}
+
+// worktrees lists this repository's checkouts, whose trails say which runs an
+// agent made. Only git lists them.
+fun worktrees() > result\Result::<[str]> {
+    try {
+        final found = mut [<str>];
+        if (vcs\name() != "git") {
+            return result\ok::<[str]>(found);
+        }
+        final listed = vcs\cmd(["worktree", "list", "--porcelain"], opts: vcs\CommandOptions{ quiet = true });
+        if (listed.error -> failed) {
+            return result\fail::<[str]>(failed.message);
+        }
+        foreach (line in listed.value!.stdout.split("\n")) {
+            if (line.startsWith("worktree ")) {
+                found.append(line.sub(9));
+            }
+        }
+        return result\ok::<[str]>(found);
+    } catch (err: any) {
+        return result\caught::<[str]>(err, doing: "refused-then-passed: listing worktrees");
+    }
+}
+
+fun readRuns(checkout: str) > result\Result::<[Run]> {
+    try {
+        final dir = fs\join(checkout, name: ".magus/runs");
+        if (!fs\exists(dir)) {
+            return result\fail::<[Run]>("refused-then-passed: no run records at {dir}; name a checkout that holds them with --trail");
+        }
+        final outputs = mut [<{str: any}>];
+        foreach (p in fs\glob(fs\join(checkout, name: ".magus/outputs/*/out*.json"))) {
+            final doc: {str: any} = json\parse(fs\readFile(p.value));
+            outputs.append(doc);
+        }
+        final found = mut [<Run>];
+        foreach (p in fs\glob(fs\join(dir, name: "*.jsonl"))) {
+            final run = parseRun(fs\readFile(p.value), outputs: outputs, checkout: checkout);
+            if (run.error != null) {
+                return result\fail::<[Run]>(run.error!.message);
+            }
+            if (run.value!.inv != "") {
+                found.append(run.value!);
+            }
+        }
+        return result\ok::<[Run]>(found);
+    } catch (err: any) {
+        return result\caught::<[Run]>(err, doing: "refused-then-passed: reading the runs of {checkout}");
+    }
+}
+
+fun commitTimes(runs: [Run], missing: mut [str]) > result\Result::<{str: int}> {
+    try {
+    final times = mut {<str: int>};
+    final unread = mut {<str: bool>};
+    foreach (run in runs) {
+        if (!run.passed or run.lease != "" or run.revision == "" or times[run.revision] != null or unread[run.revision] != null) {
+            continue;
+        }
+        final read = vcs\commit(run.revision);
+        if (read.error != null) {
+            unread[run.revision] = true;
+            continue;
+        }
+        times[run.revision] = std\toInt(time\parse(RFC3339, value: read.value!.date));
+    }
+    if (unread.len() > 0) {
+        missing.append("{unread.size()} passing revision(s) this repository cannot read: no hook denial pairs with them");
+    }
+    return result\ok::<{str: int}>(times);
+    } catch (err: any) {
+        return result\caught::<{str: int}>(err, doing: "refused-then-passed: reading the passing commits");
+    }
+}
+
+export fun main(args: [str]) > void !> any {
+    final parsed = flags\parse(args, switches: ["--help", "--jsonl"], valued: ["--since"], repeated: ["--trail"]);
+    if (parsed.values["--help"] != null) {
+        std\print(HELP);
+        return;
+    }
+    if (parsed.unknown.len() > 0 or parsed.positionals.len() > 0) {
+        throw "refused-then-passed: unknown {parsed.unknown.join(" ")}{parsed.positionals.join(" ")}\n{USAGE}";
+    }
+    var subjects = parsed.lists["--trail"] ?? [<str>];
+    if (subjects.len() == 0) {
+        final root = vcs\root();
+        if (root.error -> failed) { throw failed.message; }
+        subjects = [root.value!];
+    }
+    var start = 0;
+    if (parsed.values["--since"] -> since) {
+        start = std\toInt(time\parse(RFC3339, value: time\nowIso())) - std\toInt(time\parseDuration(since));
+    }
+
+    final runs = mut [<Run>];
+    foreach (c in subjects) {
+        final read = readRuns(c);
+        if (read.error != null) { throw read.error!.message; }
+        foreach (run in read.value!) {
+            runs.append(run);
+        }
+    }
+
+    final missing = mut [<str>];
+    final listed = worktrees();
+    if (listed.error != null) { throw listed.error!.message; }
+    final every = listed.value!.cloneMutable();
+    if (every.len() == 0) {
+        missing.append("this VCS lists no worktrees: only the --trail checkouts' trails say which runs an agent made");
+    }
+    foreach (c in subjects) {
+        if (every.indexOf(c) == null) {
+            every.append(c);
+        }
+    }
+    final trail = mut [<Trail>];
+    foreach (c in every) {
+        if (!fs\exists(fs\join(c, name: ".magus/activity/events.jsonl"))) {
+            continue;
+        }
+        final read = trace\trailFor(c, start: start, end: FOREVER);
+        if (read.error != null) { throw read.error!.message; }
+        foreach (r in read.value!) {
+            trail.append(Trail{ checkout = c, record = r });
+        }
+    }
+
+    final found = refusalsOf(runs, trail: trail, checkouts: every, subjects: subjects);
+    final wanted = found.refusals.filter(fun (index: int, f: Refusal) > bool => f.at >= start and subjects.indexOf(f.checkout) != null);
+    final committed = commitTimes(runs, missing: missing);
+    if (committed.error != null) { throw committed.error!.message; }
+    final cases = pair(wanted, runs: runs, agents: agentRuns(runs, trail: trail, checkouts: every), committed: committed.value!);
+
+    if (parsed.values["--jsonl"] != null) {
+        foreach (c in cases) {
+            std\print(json\stringify({ "kind": c.kind, "checkout": c.checkout, "line": c.line, "refused_at": c.refusedAt, "refused_by": c.refusedBy, "passed_at": c.passedAt, "passed_ref": c.passedRef }));
+        }
+        return;
+    }
+    foreach (line in render(cases, checkouts: subjects.len(), unmatchable: found.unmatchable, missing: missing)) {
+        std\print(line);
+    }
+}
+
+fun testRecord(command: str, at: int, lease: str, preview: str) > Trail {
+    return Trail{ checkout = "/w/a", record = trace\Record{ line = 1, at = at, kind = "agent_command", action = "shell.command",
+        agent = "x", lease = lease, leaseFrom = "", preview = preview, decidedBy = "", request = "req", response = "",
+        verdict = "grd1", command = command } };
+}
+
+fun testRun(inv: str, argv: [str], at: int, passed: bool, lease: str, refused: str) > Run {
+    return Run{ checkout = "/w/a", inv = inv, argv = argv, at = at, passed = passed, lease = lease, revision = "abc",
+        outputRef = "out-{inv}", refusedRef = refused };
+}
+
+fun testCases(runs: [Run], trail: [Trail], committed: {str: int}) > [Case] {
+    final found = refusalsOf(runs, trail: trail, checkouts: ["/w/a"], subjects: ["/w/a"]);
+    return pair(found.refusals, runs: runs, agents: agentRuns(runs, trail: trail, checkouts: ["/w/a"]), committed: committed);
+}
+
+test "a line splits into the magus invocations it runs" {
+    final got = segments("cd /w/a && export X=1 && BAGGAGE=y ./magus run go-test . -- -run 'A|B' 2>&1 | tail -3; magus affected ci > log\ncat <<'E'\n./magus run build\nE");
+    std\assert(got.len() == 2, message: "two invocations, got {got.len()}");
+    std\assert(got[0].dir == "/w/a" and key(got[0].argv) == key(["run", "go-test", ".", "--", "-run", "A|B"]), message: shown(got[0].argv));
+    std\assert(key(got[1].argv) == key(["affected", "ci"]), message: shown(got[1].argv));
+}
+
+test "a run record joins its outputs and its refusal" {
+    final text = "\{\"ts\":5,\"inv\":\"i1\",\"kind\":\"started\",\"command\":\{\"arguments\":[\"run\",\"lint\"]}}\n"
+        + "\{\"ts\":6,\"inv\":\"i1\",\"target\":\"install\",\"kind\":\"output\",\"text\":\"bound job \\\"j\\\" cannot change a tree\"}\n"
+        + "\{\"ts\":7,\"inv\":\"i1\",\"kind\":\"finished\",\"status\":\"fail\"}";
+    final run = parseRun(text, outputs: [{ "inv": "i1", "ref": "out1", "target": "install", "failed": true, "lease": "j", "revision": "abc" }],
+        checkout: "/w/a").value!;
+    std\assert(run.refusedRef == "out1" and run.lease == "j" and !run.passed and run.at == 5, message: "refused run");
+}
+
+test "a refused run that passes unleased from a terminal is one case" {
+    final runs = [testRun("a", argv: ["run", "lint"], at: 10, passed: false, lease: "j", refused: "out-a"),
+        testRun("b", argv: ["run", "lint"], at: 20, passed: true, lease: "", refused: "")];
+    final got = testCases(runs, trail: [<Trail>], committed: {<str: int>});
+    std\assert(got.len() == 1 and got[0].kind == "command" and got[0].passedRef == "out-b", message: "one command case");
+}
+
+test "a denied line passing later counts only with no commit between" {
+    final trail = [testRecord("cd /w/a && ./magus run lint", at: 10, lease: "j", preview: "guard: deny")];
+    final runs = [testRun("b", argv: ["run", "lint"], at: 20, passed: true, lease: "", refused: "")];
+    std\assert(testCases(runs, trail: trail, committed: { "abc": 9 }).len() == 1, message: "committed before the denial");
+    std\assert(testCases(runs, trail: trail, committed: { "abc": 15 }).len() == 0, message: "a commit between");
+}
+
+test "an agent's pass, a leased pass and a changed line are not cases" {
+    final refused = testRun("a", argv: ["run", "lint"], at: 10, passed: false, lease: "j", refused: "out-a");
+    final agent = [testRecord("cd /w/a && ./magus run lint", at: 19, lease: "", preview: "guard: pass")];
+    final terminal = testRun("b", argv: ["run", "lint"], at: 20, passed: true, lease: "", refused: "");
+    std\assert(testCases([refused, terminal], trail: agent, committed: {<str: int>}).len() == 0, message: "an agent ran it");
+    final leased = testRun("c", argv: ["run", "lint"], at: 20, passed: true, lease: "k", refused: "");
+    final changed = testRun("d", argv: ["run", "lint", "."], at: 21, passed: true, lease: "", refused: "");
+    std\assert(testCases([refused, leased, changed], trail: [<Trail>], committed: {<str: int>}).len() == 0, message: "no pass");
+}
+
+test "a line the refused job's report asks for counts as handed" {
+    final runs = [testRun("a", argv: ["run", "go-build", "."], at: 10, passed: false, lease: "j", refused: "out-a"),
+        testRun("b", argv: ["affected", "generate:rw"], at: 30, passed: true, lease: "", refused: "")];
+    final trail = [testRecord("./magus job exit j --stdin <<'E'\nrun `./magus affected generate:rw`, refused, out-a\nE", at: 15,
+        lease: "j", preview: "guard: defer")];
+    final got = testCases(runs, trail: trail, committed: {<str: int>});
+    std\assert(got.len() == 1 and got[0].kind == "handed" and got[0].line == "./magus affected generate:rw", message: "handed");
+}
