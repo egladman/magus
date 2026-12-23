@@ -1560,6 +1560,61 @@ func BenchmarkStoreAtRealSize(b *testing.B) {
 	}
 }
 
+// atScaleRows is over ended rows followed by live rows, each sized like a real one. Half
+// the live rows are exited in checkout, so the sweep may probe whether their work landed.
+func atScaleRows(over, live int, now int64, checkout string) []job.Job {
+	rows := realSizedRows(over+live, now, checkout)
+	for i := range rows {
+		rows[i].Parent = ""
+		switch {
+		case i < over && i%2 == 0:
+			rows[i].State = job.StatePass
+		case i < over:
+			rows[i].State = job.StateNoReturn
+		case i%2 == 0:
+			rows[i].State, rows[i].Registered = job.StateExited, 0
+		default:
+			rows[i].State, rows[i].Registered = job.StateRunning, now-60
+		}
+	}
+	return rows
+}
+
+// BenchmarkStoreListAtScale reads a store of 1000 rows, 990 of them over, as a hot caller
+// does with and without the sweep. probes/op is the landing probes started.
+func BenchmarkStoreListAtScale(b *testing.B) {
+	now := time.Now().Unix()
+	s := NewStore(Location{StateBase: b.TempDir(), CacheDir: b.TempDir(), Root: b.TempDir(), Actor: &job.Actor{}})
+	var retain time.Duration
+	stale := 2 * time.Hour
+	s.retain, s.staleAfter = &retain, &stale
+	s.clock = func() time.Time { return time.Unix(now, 0) }
+	probes := 0
+	s.landed = func(context.Context, job.Job) string { probes++; return "" }
+	checkout := b.TempDir()
+	require.NoError(b, s.Rewrite(b.Context(), func(f *job.Rows) error {
+		f.Jobs = atScaleRows(990, 10, now, checkout)
+		return nil
+	}))
+
+	for _, tc := range []struct {
+		name string
+		opt  job.ListOption
+	}{{"including-ended", job.IncludingEnded()}, {"swept", job.Swept()}} {
+		b.Run(tc.name, func(b *testing.B) {
+			probes = 0
+			var n int
+			for b.Loop() {
+				got, err := s.List(b.Context(), tc.opt)
+				require.NoError(b, err)
+				n = len(got)
+			}
+			b.ReportMetric(float64(n), "rows")
+			b.ReportMetric(float64(probes)/float64(b.N), "probes/op")
+		})
+	}
+}
+
 // A store another commit stamped is this build's to write, however much newer that
 // commit is: only a schema this magus cannot act on refuses (see
 // TestStoreRefusesAFileItCannotActOn).
