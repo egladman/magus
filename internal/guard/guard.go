@@ -855,7 +855,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		}
 		if env.LoadedSkill != "" && !req.DryRun {
 			at := hookLocation(ctx, deps)
-			recordSkillLoad(hint.NewGate(at.cacheDir, who.skillsKey()), env.LoadedSkill)
+			recordSkillLoad(at.skillGate(who), env.LoadedSkill)
 			if req.ObservesSkillLoads && !req.Observe && (env.Read != "" || env.skillEvent) {
 				defer func() { offerSkillContext(ctx, at, env, who, &judged) }()
 			}
@@ -970,13 +970,13 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 	stateAt := location
 	if req.DryRun {
 		var release func()
-		stateAt.cacheDir, release = sessionCopy(location.cacheDir, who.callerKey(), who.factsKey(), who.skillsKey())
+		stateAt, release = location.dryRunCopy(who)
 		defer release()
 	}
 	markers := hint.NewGate(stateAt.cacheDir, who.callerKey())
 	facts := hint.NewGate(stateAt.cacheDir, who.factsKey())
 	deps.facts = facts
-	skills := hint.NewGate(stateAt.cacheDir, who.skillsKey())
+	skills := stateAt.skillGate(who)
 	// persists is whether this judgment may change the session's records at all.
 	persists := !req.DryRun && !req.Observe
 	if started.path == "" && hasInput && persists {
@@ -2484,6 +2484,8 @@ func (who hookAttribution) readerKey() string {
 type location struct {
 	cacheDir  string
 	workspace string
+	// skillCopy holds the skill markers in place of skillsDir: a dry run's copy.
+	skillCopy string
 	// dir is where the tool call runs, which the focus rule needs and the trail does
 	// not: a session opened in a subdirectory stands in a different project than the
 	// workspace root does, and that difference is the whole of what focus judges.
@@ -2659,8 +2661,15 @@ func dryRunCopies() string {
 	return filepath.Join(os.TempDir(), "magus-guard-dry-run-"+strconv.Itoa(os.Getuid()))
 }
 
-// sessionCopy copies into a new temporary directory what the gates keyed on keys hold under
-// cacheDir, and the served-next journal, keeping modification times, since an anonymous
+// dryRunCopy is at with its session state in a throwaway copy, which release removes.
+func (at location) dryRunCopy(who hookAttribution) (location, func()) {
+	dir, release := sessionCopy(at.cacheDir, at.skillsDir(), who.callerKey(), who.factsKey(), who.skillsKey())
+	at.cacheDir, at.skillCopy = dir, dir
+	return at, release
+}
+
+// sessionCopy copies into a temporary directory what the gates keyed on keys hold under
+// either directory, and the served-next journal, keeping modification times, since an anonymous
 // marker expires on its age. "" when there is nothing to copy or the copy cannot be made: a
 // dry run then reads a session nothing was told yet, rather than write the real one.
 //
@@ -2668,7 +2677,7 @@ func dryRunCopies() string {
 // still reads its gates, and a gate's write recreates a removed copy. A hook process exits
 // without waiting for a judgment that ran out of time, so the next copy removes every copy
 // whose process has exited.
-func sessionCopy(cacheDir string, keys ...string) (dir string, release func()) {
+func sessionCopy(cacheDir, skillsDir string, keys ...string) (dir string, release func()) {
 	release = func() {}
 	if cacheDir == "" {
 		return "", release
@@ -2687,14 +2696,20 @@ func sessionCopy(cacheDir string, keys ...string) (dir string, release func()) {
 			return err
 		}
 		for _, key := range keys {
-			from, to := hint.MarkerPath(cacheDir, key, ""), hint.MarkerPath(dir, key, "")
-			entries, _ := os.ReadDir(filepath.Dir(from))
-			for _, e := range entries {
-				if !strings.HasPrefix(e.Name(), filepath.Base(from)) {
+			to := hint.MarkerPath(dir, key, "")
+			for _, source := range []string{cacheDir, skillsDir} {
+				if source == "" {
 					continue
 				}
-				if err := copyWithModTime(filepath.Join(filepath.Dir(from), e.Name()), filepath.Join(filepath.Dir(to), e.Name())); err != nil {
-					return err
+				from := hint.MarkerPath(source, key, "")
+				entries, _ := os.ReadDir(filepath.Dir(from))
+				for _, e := range entries {
+					if !strings.HasPrefix(e.Name(), filepath.Base(from)) {
+						continue
+					}
+					if err := copyWithModTime(filepath.Join(filepath.Dir(from), e.Name()), filepath.Join(filepath.Dir(to), e.Name())); err != nil {
+						return err
+					}
 				}
 			}
 		}

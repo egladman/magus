@@ -997,7 +997,7 @@ func judgeSpawn(ctx context.Context, t *testing.T, deps Dependencies, model stri
 func judgeLeasedNestedSpawn(ctx context.Context, t *testing.T, deps Dependencies, model string) verdict.Judgment {
 	t.Helper()
 	who := hookAttribution{Host: "claude-code", Session: "s", Agent: "worker"}
-	require.True(t, recordSkillLoad(hint.NewGate(hookLocation(ctx, deps).cacheDir, who.skillsKey()), multiAgentSkill.String()))
+	require.True(t, recordSkillLoad(hookLocation(ctx, deps).skillGate(who), multiAgentSkill.String()))
 	input := map[string]any{"description": "orchestrator/scout scout", "prompt": "Read internal/job and report."}
 	if model != "" {
 		input["model"] = model
