@@ -36,6 +36,10 @@ In the docs:
 - [Install the binary without running a container](../guides/setup/container-image.md#install-the-binary-without-running-a-container)
 - [Name a container API](../guides/setup/name-a-container-api.md#name-a-container-api)
 
+In the code (`magus refs <name>` lists every site):
+
+- `record.Container` (Go)
+
 <!-- END GLOSSARY USAGE -->
 
 ## See also

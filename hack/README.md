@@ -46,6 +46,7 @@ magus buzz hack/dev/bootstrap-checkout.buzz -- --help
 | [`hack/dev/ls-uncommitted.buzz`](dev/ls-uncommitted.buzz) | read-only: uncommitted files by owning project and declared role | grows with tree size |
 | [`hack/dev/ls-worktrees.buzz`](dev/ls-worktrees.buzz) | read-only: every worktree with its uncommitted files, unpushed commits and job; `--dirty` lists only the worktrees with something to lose, `--unaccounted` lists instead what the work ledger says nothing accounts for | grows with the number of worktrees |
 | [`hack/dev/ls-test-failures.buzz`](dev/ls-test-failures.buzz) | read-only: a failed Go test run as `file:line: message` lines | none |
+| [`hack/dev/ls-waiting-work.buzz`](dev/ls-waiting-work.buzz) | read-only: the finished rows' work waiting off the base, one place at a time: its rows, its commits, and the `magus job apply --stdin` records that would set those rows aside; applies nothing | one placement of every finished row's head |
 | [`hack/dev/show-import-meet.buzz`](dev/show-import-meet.buzz) | Show which Go packages import both named packages and whether either depends on the other. | Reads the import graph. |
 | [`hack/dev/show-interrupted-session.buzz`](dev/show-interrupted-session.buzz) | read-only: a session that hit a usage limit or crashed, its checkout's state, and the commands that carry its work here | none |
 | [`hack/dev/show-restructure-options.buzz`](dev/show-restructure-options.buzz) | Compare package moves using the import graph. | Reads the symbol index. |
