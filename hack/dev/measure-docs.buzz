@@ -1,0 +1,318 @@
+namespace measuredocs;
+
+// Measures proofread's Shape and rule counts over the docs pages.
+// Run: magus buzz hack/dev/measure-docs.buzz [root] [out.json]
+// Cost: two proofread runs per kind; read-only but for out.json.
+
+import "encoding/json";
+import "fs";
+import "path";
+import "proc";
+import "result";
+import "std";
+import "hack/policy/proofread" as decisions;
+import "libs/proofread/proofread" as proofread;
+
+// Design pages are principle, procedural pages are guide.
+// Every other docs page is reference, as the lint treats it.
+final PRINCIPLES = ["docs/design/principles/*.md", "docs/design/judgment/*.md"];
+final GUIDES = ["docs/guides/**"];
+final KINDS = ["reference", "guide", "principle", "agent-brief"];
+
+// Generated pages .gitattributes does not name; changelog.buzz treats them as generated.
+final GENERATED = ["docs/reference/codes/**"];
+
+export object Page {
+    rel: str,
+    kind: str,
+}
+
+// kindOf is the proofread kind the lint would judge rel as, for the docs pages.
+export fun kindOf(rel: str) > str !> any {
+    if (path\matchesAny(PRINCIPLES, path: rel)) {
+        return "principle";
+    }
+    if (path\matchesAny(["**/AGENTS.md"], path: rel)) {
+        return "agent-brief";
+    }
+    if (path\matchesAny(GUIDES, path: rel)) {
+        return "guide";
+    }
+    return "reference";
+}
+
+// ignorePattern turns one ignore line into a glob. A trailing slash names a directory.
+export fun ignorePattern(line: str) > str {
+    if (line.endsWith("/")) {
+        return "{line}**";
+    }
+    return line;
+}
+
+// ignores lists the patterns the lint leaves out: .markdownlintignore's entries, and the
+// paths .gitattributes marks linguist-generated, which are derived and not hand-written.
+export fun ignores(root: str) > result\Result::<[str]> {
+    try {
+        final patterns = mut [<str>];
+        foreach (raw in fs\readLines("{root}/.markdownlintignore")) {
+            final line = raw.trim();
+            if (line != "" and !line.startsWith("#")) {
+                patterns.append(ignorePattern(line));
+            }
+        }
+        foreach (raw in fs\readLines("{root}/.gitattributes")) {
+            final line = raw.trim();
+            if (line != "" and !line.startsWith("#") and line.indexOf("linguist-generated") != null) {
+                patterns.append(line.split(" merge=")[0].replace(`"`, with: ""));
+            }
+        }
+        return result\ok::<[str]>(patterns);
+    } catch (err: any) {
+        return result\caught::<[str]>(err, doing: "read the ignore lists under {root}");
+    }
+}
+
+// pagesIn lists the hand-written pages under docs/, sorted by path, each with its kind.
+export fun pagesIn(root: str) > result\Result::<[Page]> {
+    try {
+        final skip = ignores(root);
+        if (skip.error != null) {
+            return result\Result::<[Page]>{ error = skip.error };
+        }
+        final found = mut [<Page>];
+        foreach (p in fs\glob("{root}/docs/**/*.md")) {
+            final rel = path\rel(root, target: p.value);
+            if (!path\matchesAny(skip.value!, path: rel) and !path\matchesAny(GENERATED, path: rel)) {
+                found.append(Page{ rel = rel, kind = kindOf(rel) });
+            }
+        }
+        return result\ok::<[Page]>(found.sort(fun (a: Page, b: Page) > bool => a.rel < b.rel));
+    } catch (err: any) {
+        return result\caught::<[Page]>(err, doing: "list the docs pages under {root}");
+    }
+}
+
+// tally counts each finding's rule.
+export fun tally(findings: [any]) > {str: int} {
+    final counts = mut {<str: int>};
+    foreach (f in findings) {
+        final rule: str = f["rule"];
+        counts[rule] = (counts[rule] ?? 0) + 1;
+    }
+    return counts;
+}
+
+// medianOf is the middle value, or the mean of the two middle ones.
+export fun medianOf(values: [int]) > double {
+    if (values.len() == 0) {
+        return 0.0;
+    }
+    final sorted = values.cloneMutable();
+    _ = sorted.sort(fun (a: int, b: int) > bool => a < b);
+    final mid = sorted.len() / 2;
+    if (sorted.len() % 2 == 1) {
+        return std\toDouble(sorted[mid]);
+    }
+    return (std\toDouble(sorted[mid - 1]) + std\toDouble(sorted[mid])) / 2.0;
+}
+
+// measureKind runs proofread's Shape over one kind's pages in one run.
+// Rows come back in input order, so row i measures files[i].
+fun measureKind(root: str, kind: str, files: [str]) > result\Result::<[any]> {
+    try {
+        final bin = path\abs("{root}/{proofread\home}/{proofread\binary}");
+        final args = mut [kind, "--metrics"];
+        foreach (rel in files) {
+            args.append(rel);
+        }
+        final run = proc\exec(bin, args: args, dir: root, opts: proc\ExecOptions{ quiet = true });
+        final rows: [any] = json\parse(run.stdout);
+        return result\ok::<[any]>(rows);
+    } catch (err: any) {
+        return result\caught::<[any]>(err, doing: "measure the {kind} pages");
+    }
+}
+
+// judgeKind runs proofread's rules over one kind's pages, with the lint's decisions table.
+// Exit 1 is a deny finding, written to stdout like any other.
+fun judgeKind(root: str, kind: str, files: [str]) > result\Result::<[any]> {
+    try {
+        final bin = path\abs("{root}/{proofread\home}/{proofread\binary}");
+        final written = decisions\writeDecisions(files);
+        if (written.error != null) {
+            return result\Result::<[any]>{ error = written.error };
+        }
+        final table = written.value!;
+        final args = mut [kind, "--decisions", table];
+        foreach (rel in files) {
+            args.append(rel);
+        }
+        final run = proc\exec(bin, args: args, dir: root, opts: proc\ExecOptions{ quiet = true, allowFailure = true }) catch null;
+        fs\remove(table) catch void;
+        if (run == null) {
+            throw "proofread did not start judging the {kind} pages";
+        }
+        if (run!.code != 0 and run!.code != 1) {
+            throw "proofread exited {run!.code} judging the {kind} pages: {run!.stderr.trim()}";
+        }
+        final rows: [any] = json\parse(run!.stdout);
+        return result\ok::<[any]>(rows);
+    } catch (err: any) {
+        return result\caught::<[any]>(err, doing: "judge the {kind} pages");
+    }
+}
+
+// pageRecord joins one page's Shape row with the findings that name its path.
+export fun pageRecord(page: Page, row: any, findings: [any]) > {str: any} {
+    final mine = mut [<any>];
+    final deny = mut [<any>];
+    foreach (f in findings) {
+        if (f["source"] == page.rel) {
+            mine.append(f);
+            if (f["decision"] == "deny") {
+                deny.append(f);
+            }
+        }
+    }
+    return {
+        "path": page.rel,
+        "kind": page.kind,
+        "shape": row["shape"],
+        "rules": tally(mine),
+        "findings": mine.len(),
+        "deny": deny.len(),
+    };
+}
+
+// measure builds the report: every page's record, and each kind's totals.
+export fun measure(root: str) > result\Result::<{str: any}> {
+    try {
+        final listed = pagesIn(root);
+        if (listed.error != null) {
+            return result\Result::<{str: any}>{ error = listed.error };
+        }
+        final pages = listed.value!;
+        final pageRecords = mut [<any>];
+        final kinds = mut {<str: any>};
+        foreach (kind in KINDS) {
+            final files = mut [<str>];
+            final ofKind = mut [<Page>];
+            foreach (p in pages) {
+                if (p.kind == kind) {
+                    files.append(p.rel);
+                    ofKind.append(p);
+                }
+            }
+            if (files.len() == 0) {
+                continue;
+            }
+            final shapes = measureKind(root, kind: kind, files: files);
+            if (shapes.error != null) {
+                return result\Result::<{str: any}>{ error = shapes.error };
+            }
+            final judged = judgeKind(root, kind: kind, files: files);
+            if (judged.error != null) {
+                return result\Result::<{str: any}>{ error = judged.error };
+            }
+            final findings = judged.value!;
+            final rows = shapes.value!;
+            final words = mut [<int>];
+            var totalWords = 0;
+            var totalSentences = 0;
+            var denyCount = 0;
+            for (var i = 0; i < ofKind.len(); i = i + 1) {
+                final rec = pageRecord(ofKind[i], row: rows[i], findings: findings);
+                final shape: any = rows[i]["shape"];
+                final pageWords = std\toInt(shape["words"]);
+                words.append(pageWords);
+                totalWords = totalWords + pageWords;
+                totalSentences = totalSentences + std\toInt(shape["sentences"]);
+                denyCount = denyCount + std\toInt(rec["deny"]);
+                pageRecords.append(rec);
+            }
+            final perSentence = if (totalSentences == 0) 0.0 else std\toDouble(totalWords) / std\toDouble(totalSentences);
+            kinds[kind] = {
+                "pages": ofKind.len(),
+                "words": totalWords,
+                "sentences": totalSentences,
+                "words_per_sentence": perSentence,
+                "median_page_words": medianOf(words),
+                "findings": findings.len(),
+                "deny": denyCount,
+                "rules": tally(findings),
+            };
+        }
+        return result\ok::<{str: any}>({"pages": pageRecords, "kinds": kinds});
+    } catch (err: any) {
+        return result\caught::<{str: any}>(err, doing: "measure the docs under {root}");
+    }
+}
+
+export fun main(args: [str]) > void !> any {
+    final root = if (args.len() > 0) args[0] else ".";
+    final outPath = if (args.len() > 1) args[1] else "";
+    final measured = measure(root);
+    if (measured.error != null) {
+        throw measured.error!.message;
+    }
+    final report = measured.value!;
+    final text = json\stringify(report);
+    if (outPath != "") {
+        fs\writeFile(outPath, content: text);
+    } else {
+        std\print(text);
+    }
+    final kinds: {str: any} = report["kinds"];
+    final pages: [any] = report["pages"];
+    foreach (kind in KINDS) {
+        if (kinds[kind] != null) {
+            final k: {str: any} = kinds[kind]!;
+            std\print("{kind}: {k["pages"]} pages, {k["words"]} words, {k["words_per_sentence"]} words per sentence, median page {k["median_page_words"]} words, {k["findings"]} findings, {k["deny"]} deny");
+        }
+    }
+    std\print("{pages.len()} pages measured under {root}");
+}
+
+test "kindOf names the lint's kind for a docs page" {
+    std\assert(kindOf("docs/design/principles/measured-not-asserted.md") == "principle", message: "principle");
+    std\assert(kindOf("docs/design/judgment/no-silent-defaults.md") == "principle", message: "judgment is principle");
+    std\assert(kindOf("docs/guides/integrations/agents/leases.md") == "guide", message: "guides");
+    std\assert(kindOf("docs/concepts/cache.md") == "reference", message: "concepts are reference");
+    std\assert(kindOf("docs/decisions/0075-x.md") == "reference", message: "decision records are reference");
+}
+
+test "ignorePattern covers a directory and passes a file through" {
+    std\assert(ignorePattern("**/gen/") == "**/gen/**", message: "a directory line gets a suffix");
+    std\assert(ignorePattern("docs/concepts/spells.md") == "docs/concepts/spells.md", message: "a file line is unchanged");
+}
+
+test "the ignore patterns leave a generated page out and keep a hand-written one" {
+    final patterns = [ignorePattern("**/gen/"), ignorePattern("docs/reference/manpage/")];
+    std\assert(path\matchesAny(patterns, path: "docs/reference/proofread/gen/x.md"), message: "gen directory");
+    std\assert(path\matchesAny(patterns, path: "docs/reference/manpage/magus.md"), message: "named directory");
+    std\assert(!path\matchesAny(patterns, path: "docs/concepts/cache.md"), message: "hand-written page kept");
+}
+
+test "medianOf takes the middle value, or the mean of the middle two" {
+    std\assert(medianOf([3, 1, 2]) == 2.0, message: "odd count");
+    std\assert(medianOf([4, 1, 3, 2]) == 2.5, message: "even count");
+    std\assert(medianOf([]) == 0.0, message: "empty list");
+}
+
+test "tally counts each finding's rule" {
+    final counts = tally([{"rule": "wordy"}, {"rule": "claim"}, {"rule": "wordy"}]);
+    std\assert(counts["wordy"] == 2, message: "two wordy");
+    std\assert(counts["claim"] == 1, message: "one claim");
+}
+
+test "pageRecord keeps the page's own findings and counts its denials" {
+    final page = Page{ rel = "docs/concepts/cache.md", kind = "reference" };
+    final findings = [
+        {"source": "docs/concepts/cache.md", "rule": "wordy", "decision": "deny"},
+        {"source": "docs/concepts/cache.md", "rule": "claim", "decision": "advise"},
+        {"source": "docs/concepts/other.md", "rule": "wordy", "decision": "deny"},
+    ];
+    final rec = pageRecord(page, row: {"shape": {"words": 10}}, findings: findings);
+    std\assert(rec["findings"] == 2, message: "only this page's findings");
+    std\assert(rec["deny"] == 1, message: "one deny on this page");
+}
