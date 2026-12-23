@@ -21,6 +21,7 @@ magus buzz hack/dev/bootstrap-checkout.buzz -- --help
 | Check a writing rule | `hack/lint/run.buzz` |
 | Look back at a session: what it called, what the guard refused and how often it retried | `hack/dev/summarize-transcript.buzz` for one Claude Code transcript; `hack/dev/show-feedback.buzz` for the guard's own record of any host; `hack/retro/denials.buzz` for the denial texts across sessions |
 | Rebuild the timeline of a job or a commit from the guard trail | `hack/retro/trace.buzz` |
+| See what a candidate guard rule would have denied, before adopting it | `hack/retro/replay.buzz` |
 
 ## dev/
 
@@ -82,6 +83,7 @@ trail of each `--trail` checkout (default: this one) and write nothing.
 | script | effect | cost |
 | --- | --- | --- |
 | [`hack/retro/trace.buzz`](retro/trace.buzz) | a timeline of one job, commit, trail record or path, from the guard trail, the job store and one `git show` | the trail window, the job store |
+| [`hack/retro/replay.buzz`](retro/replay.buzz) | the recorded calls whose verdict a candidate checkout changes, the calls it cannot replay, and a count per rule | each trail window, both job stores, one `./magus` process per call per side |
 | [`hack/retro/denials.buzz`](retro/denials.buzz) | the guard's denial texts by rule and site, with the faults in each (a missing fix, a rationale that tells the reader to act) | `magus describe rules`, the guard and policy sources, the trail |
 | [`hack/retro/rule-precision.buzz`](retro/rule-precision.buzz) | how precisely each guard rule fires, against labelled firings and findings | the firings, labels and findings files, the trail, one `git show` per recorded commit |
 | [`hack/retro/tests.buzz`](retro/tests.buzz) | the tests that reach a symbol, file or package, through the graph and a coverage profile | one graph neighborhood per symbol, one explain per test |
