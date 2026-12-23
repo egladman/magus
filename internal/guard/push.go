@@ -376,8 +376,8 @@ type pushEvidence struct {
 	// remoteGate is the workspace's ci.remote_gate, read when no local verdict
 	// covers the commit.
 	remoteGate string
-	// narrow is weighed only when nothing else covers the commit and no
-	// gate failed there.
+	// narrow is weighed only when nothing else covers the commit, no gate
+	// failed there and no remote gate is declared.
 	narrow narrowCoverage
 	lapse  pushLapse
 }
@@ -396,7 +396,7 @@ func (ev pushEvidence) admitted() string {
 	case ev.cover == gateNarrow:
 		return ev.narrow.admission(ev.commit)
 	case ev.cover == gateRemote:
-		return fmt.Sprintf("magus workspace: no local `%s` at %s; %s runs it on the pull request (ci.remote_gate).", types.TargetCI, ev.commit, ev.remoteGate)
+		return fmt.Sprintf("magus workspace: no local `%s` at %s; narrow runs not weighed: %s runs it on the pull request (ci.remote_gate).", types.TargetCI, ev.commit, ev.remoteGate)
 	case ev.cover == gateUnrun:
 		return fmt.Sprintf("magus workspace: PR CI owes what `%s` at %s (%s) could not run here:\n  %s",
 			types.TargetCI, ev.commit, gateRunRef(ev.unrun), strings.Join(ev.unrun.Unrun, "\n  "))
@@ -495,38 +495,40 @@ func (ev *pushEvidence) readGates(ctx context.Context, r *pushReads, deps Depend
 	return lineage
 }
 
-// readUngated weighs a commit no gate covers: narrow runs, then the
-// workspace's remote gate. A weighing ctx's end cuts short weighs nothing.
+// readUngated weighs a commit no gate covers: the workspace's remote gate,
+// else narrow runs. A weighing ctx's end cuts short weighs nothing.
 func (ev *pushEvidence) readUngated(ctx context.Context, r *pushReads, deps Dependencies, at location, dir string, lineage gateLineage) {
-	// A failed gate here is a red verdict that no narrow pass outweighs.
+	// A failed gate here is a red verdict that neither outweighs.
 	switch ev.cover {
 	case gateAbsent, gateIncomplete, gateProjectScoped, gateUnscoped:
-		ev.narrow = pushStep(ctx, r, phasePushNarrow, func() narrowCoverage {
-			n, err := awaitDeadline(ctx, func() (narrowCoverage, error) {
-				return narrowCoverageAt(ctx, deps, at, dir, ev.commit, lineage), nil
-			})
-			if err != nil {
-				return narrowCoverage{}
-			}
-			return n
-		})
-		if ev.narrow.covers() {
-			ev.cover = gateNarrow
-		}
+	default:
+		return
 	}
-	switch ev.cover {
-	case gateAbsent, gateIncomplete, gateProjectScoped, gateUnscoped:
-		remote := pushStep(ctx, r, phasePushRemoteGate, func() string {
-			cfg, err := config.LoadWorkspaceOnly(at.workspace)
-			cfg, err = skipUnknownKeys(ctx, cfg, err)
-			if err != nil {
-				return ""
-			}
-			return cfg.CI.RemoteGate
-		})
-		if remote != "" {
-			ev.cover, ev.remoteGate = gateRemote, remote
+	// A remote gate admits whatever the narrow runs say, so declaring one spares
+	// their weighing, the costliest read.
+	remote := pushStep(ctx, r, phasePushRemoteGate, func() string {
+		cfg, err := config.LoadWorkspaceOnly(at.workspace)
+		cfg, err = skipUnknownKeys(ctx, cfg, err)
+		if err != nil {
+			return ""
 		}
+		return cfg.CI.RemoteGate
+	})
+	if remote != "" {
+		ev.cover, ev.remoteGate = gateRemote, remote
+		return
+	}
+	ev.narrow = pushStep(ctx, r, phasePushNarrow, func() narrowCoverage {
+		n, err := awaitDeadline(ctx, func() (narrowCoverage, error) {
+			return narrowCoverageAt(ctx, deps, at, dir, ev.commit, lineage), nil
+		})
+		if err != nil {
+			return narrowCoverage{}
+		}
+		return n
+	})
+	if ev.narrow.covers() {
+		ev.cover = gateNarrow
 	}
 }
 

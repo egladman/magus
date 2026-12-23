@@ -824,6 +824,21 @@ func (s *NarrowPushSuite) TestNarrowRunsCoveringEveryChangedFileAdmitThePush() {
 	s.Contains(ev.admitted(), "each of the 2 files this host builds that changed since "+s.gated[:12])
 }
 
+func (s *NarrowPushSuite) TestARemoteGateSkipsWeighingNarrowRuns() {
+	s.gateAtFirstCommit()
+	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.passed(strings.Repeat("a", 64), "go-test", head, "-run", "Push")
+	s.Require().NoError(os.WriteFile(filepath.Join(s.repo.Root(), "magus.yaml"), []byte("ci:\n  remote_gate: github-actions\n"), 0o644))
+
+	ev := s.push(head)
+	s.Equal(gateRemote, ev.cover)
+	s.Equal(narrowCoverage{}, ev.narrow)
+	decision, _ := gradePushWithoutGate(ev, "")
+	s.Empty(decision)
+	want := fmt.Sprintf("magus workspace: no local \x60ci\x60 at %s; narrow runs not weighed: github-actions runs it on the pull request (ci.remote_gate).", head[:12])
+	s.Equal(want, ev.admitted())
+}
+
 // gitCalls puts a git on PATH that logs each argv, one per line, before
 // running the real one.
 func (s *NarrowPushSuite) gitCalls() func() []string {
@@ -915,7 +930,7 @@ func (s *NarrowPushSuite) TestAPushOfManyChangedFilesIsWeighedInAFewGitProcesses
 	}
 	s.Equal([]string{
 		phasePushRevision, phasePushGateHistory, phasePushRunLog, phasePushLineage, phasePushWaiver,
-		phaseInspect, phasePushNarrow, phasePushMoves, phasePushCoverage,
+		phasePushRemoteGate, phaseInspect, phasePushNarrow, phasePushMoves, phasePushCoverage,
 	}, phases)
 }
 
