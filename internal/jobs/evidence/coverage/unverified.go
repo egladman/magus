@@ -317,8 +317,7 @@ func newEvidence(ctx context.Context, driver types.VCSDriver, root, workspace st
 type targetFootprint struct {
 	inputs, outputs int
 	declaresInputs  bool
-	// declaresOutputs marks a generator: a run of it for a file it only reads rewrites its
-	// outputs and checks nothing about that file.
+	// declaresOutputs marks a target whose run rewrites files.
 	declaresOutputs bool
 }
 
@@ -513,11 +512,9 @@ func (ev *evidence) matches(i int, rel, file string) bool {
 	return d.Revision != "" && held && !differing[file]
 }
 
-// wouldCover names at most three runs that would cover file: targets this store ran over
-// it, else magusfile targets whose declared inputs or outputs hold it. A target that
-// declares no inputs is never named: which files it reads depends on the paths a command
-// passes it, so none of its runs says file is its. Nor is a target that declares outputs
-// for a file that is only its input.
+// wouldCover names at most three runs for file: store runs first, then declared targets.
+// A target declaring no inputs is never named. One declaring outputs that only reads file
+// comes last, since it rewrites them.
 func (ev *evidence) wouldCover(file string) []string {
 	rel, inside := WorkspacePath(ev.root, ev.workspace, file)
 	if !inside {
@@ -530,27 +527,32 @@ func (ev *evidence) wouldCover(file string) []string {
 			out = append(out, command)
 		}
 	}
-	for i, d := range ev.runs {
-		if len(out) == maxCommands {
-			return out
+	// name adds file's writers, and the readers whose declaresOutputs is deferred.
+	name := func(deferred bool) {
+		for i, d := range ev.runs {
+			if len(out) == maxCommands {
+				return
+			}
+			r := ev.footprints[i]
+			target := bareTarget(d.Target)
+			switch {
+			case r.writes(claims):
+				add(hint.Run.With(target, d.Project))
+			case !r.known || !r.declaresInputs || !claims[r.inputs] || r.declaresOutputs != deferred:
+			case r.scoped:
+				add(hint.Run.With(target, d.Project, "--", projectRelative(d.Project, rel)))
+			default:
+				add(hint.Run.With(target, d.Project))
+			}
 		}
-		r := ev.footprints[i]
-		target := bareTarget(d.Target)
-		switch {
-		case r.writes(claims):
-			add(hint.Run.With(target, d.Project))
-		case !r.known || !r.declaresInputs || !claims[r.inputs] || r.declaresOutputs:
-		case r.scoped:
-			add(hint.Run.With(target, d.Project, "--", projectRelative(d.Project, rel)))
-		default:
-			add(hint.Run.With(target, d.Project))
+		for _, t := range ev.declared {
+			if claims[t.outputs] || claims[t.inputs] && t.declaresOutputs == deferred {
+				add(hint.Run.With(t.target, t.project))
+			}
 		}
 	}
-	for _, t := range ev.declared {
-		if claims[t.outputs] || claims[t.inputs] && !t.declaresOutputs {
-			add(hint.Run.With(t.target, t.project))
-		}
-	}
+	name(false)
+	name(true)
 	return out
 }
 
