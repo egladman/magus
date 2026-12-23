@@ -2220,7 +2220,7 @@ func (s *namedPruneSuite) TestAHeadABaseHoldsEndsLanded() {
 
 	s.Require().NoError(err)
 	s.Require().Len(pruned.Ended, 1)
-	s.Contains(pruned.Ended[0].Reason, "a base holds its head "+s.head[:12]+", so its work landed")
+	s.Contains(pruned.Ended[0].Reason, fmt.Sprintf("a base holds its head %s, so its work landed", s.head[:12]))
 	row := states(s.T(), s.store)["w"]
 	s.Equal(job.StateNoReturn, row.State)
 	s.True(row.Landed)
@@ -2280,6 +2280,8 @@ func (s *EndPinSuite) TestANamedPrunePinsTheWork() {
 	s.staleAfter(0)
 	row := s.work.row("w")
 	row.State = job.StateExited
+	// A named prune refuses work left waiting, so the row's is set aside.
+	row.LeftUnmerged = "the approach was dropped"
 	plant(s.T(), s.store, row)
 	got, err := s.store.Prune(s.T().Context(), PruneOptions{}, "w")
 	s.Require().NoError(err)
