@@ -429,3 +429,30 @@ func TestWaitReclaimsTheWritePathsForRework(t *testing.T) {
 	assert.Contains(t, strings.Join(status.Notes, "\n"), "ends as fail with its rejection recorded")
 	assert.Contains(t, strings.Join(status.Notes, "\n"), "cmd/magus/ledger.go is held by live job taker")
 }
+
+// EndSessionPinSuite proves a session's end pins the work its row holds first.
+type EndSessionPinSuite struct {
+	suite.Suite
+}
+
+func TestEndSessionPinSuite(t *testing.T) {
+	suite.Run(t, new(EndSessionPinSuite))
+}
+
+func (s *EndSessionPinSuite) TestTheEndPinsTheUncommittedWork() {
+	repo := execRepository(s.T())
+	st := NewStore(tempLocation(s.T(), repo.Root()))
+	seed(s.T(), st, job.Job{ID: "w", Checkpoint: repo.Head(), State: job.StateDeclared})
+	_, err := st.Exec(s.T().Context(), "w")
+	s.Require().NoError(err)
+	worker := Caller{Host: "claude-code", Session: "s1", Agent: "a1"}
+	s.Require().NoError(st.Bind(worker, "w"))
+	repo.WriteTree(map[string]string{"c.txt": "uncommitted\n"})
+
+	ended, ok, err := st.EndSession(s.T().Context(), worker)
+	s.Require().NoError(err)
+	s.Require().True(ok)
+	s.Equal(job.StateNoReturn, ended.State)
+	pin := repo.Git("rev-parse", "--verify", "refs/"+pinName("w"))
+	s.Equal("uncommitted", repo.Git("show", pin+":c.txt"))
+}

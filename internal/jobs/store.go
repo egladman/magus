@@ -481,6 +481,9 @@ func (s *Store) writeHook(ctx context.Context, e *job.WriteEvent) error {
 		fold := foldAttempt(e.Prev, e.Attempts.Live(e.ID), e.Attempts.Prior(e.ID), e.Denials, e.DenialsKnown, e.Now)
 		e.Fold = &fold
 	case job.StageEnd:
+		if err := s.pinWork(ctx, *e.Row); err != nil {
+			return err
+		}
 		switch {
 		case e.Row.State == job.StateNoReturn:
 			e.Row.EndReason = endedReason(e.Prev, e.Attempts.Live(e.ID), s.endsOwnRow(e.Prev))
@@ -500,6 +503,9 @@ func (s *Store) writeHook(ctx context.Context, e *job.WriteEvent) error {
 		e.After = append(e.After, func(ctx context.Context) error { return ended.record(ctx, time.Now().UnixMilli()) })
 	case job.StageDelete:
 		row := e.Row
+		if err := s.pinWork(ctx, *row); err != nil {
+			return fmt.Errorf("%s's row stays: %w", e.ID, err)
+		}
 		if !row.Worktree.Standing() || !row.Worktree.Made {
 			return nil
 		}

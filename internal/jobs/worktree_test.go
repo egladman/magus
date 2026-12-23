@@ -1653,3 +1653,80 @@ func (s *AdoptedAuthoritySuite) TestAWorkersForkKeepsItsAuthority() {
 	s.Equal(s.forker, row.Authority)
 	s.Equal(s.adopted.Root, row.Worktree.Root)
 }
+
+// heldWork is a repository and a linked checkout of it. The checkout holds a committed
+// head and an uncommitted file, as a job leaves it when its row ends.
+type heldWork struct {
+	repo, checkout *testkit.Repo
+	base, head     string
+}
+
+func newHeldWork(t *testing.T) heldWork {
+	t.Helper()
+	repo := testkit.NewRepository(t, map[string]string{"a.txt": "a\n"})
+	base := repo.Head()
+	checkout := repo.AddWorktree("work")
+	head := checkout.Commit("job work", map[string]string{"b.txt": "b\n"})
+	require.NoError(t, os.WriteFile(filepath.Join(checkout.Root(), "c.txt"), []byte("uncommitted\n"), 0o644))
+	return heldWork{repo: repo, checkout: checkout, base: base, head: head}
+}
+
+// row is a running job id its holder took in the checkout.
+func (w heldWork) row(id string) job.Job {
+	return job.Job{ID: id, State: job.StateRunning, Registered: 1, Updated: 1, Checkpoint: w.base, CheckoutRoot: w.checkout.Root()}
+}
+
+// requireKept fails unless the pin of id holds the head and the uncommitted file.
+func (w heldWork) requireKept(t *testing.T, id string) {
+	t.Helper()
+	pin := w.repo.Git("rev-parse", "--verify", "refs/"+pinName(id))
+	w.repo.Git("merge-base", "--is-ancestor", w.head, pin)
+	assert.Equal(t, "uncommitted", w.repo.Git("show", pin+":c.txt"))
+}
+
+// requireUnpinned fails if anything pinned id.
+func (w heldWork) requireUnpinned(t *testing.T, id string) {
+	t.Helper()
+	assert.Empty(t, w.repo.Git("for-each-ref", "refs/"+pinName(id)))
+}
+
+// RemoveWorktreePinSuite proves removing a job's checkout first pins its work.
+type RemoveWorktreePinSuite struct {
+	suite.Suite
+	work heldWork
+}
+
+func TestRemoveWorktreePinSuite(t *testing.T) {
+	suite.Run(t, new(RemoveWorktreePinSuite))
+}
+
+func (s *RemoveWorktreePinSuite) SetupTest() {
+	s.work = newHeldWork(s.T())
+}
+
+func (s *RemoveWorktreePinSuite) worktree() job.Worktree {
+	return job.Worktree{Root: s.work.checkout.Root(), Source: s.work.repo.Root(), Base: s.work.base, Made: true}
+}
+
+func (s *RemoveWorktreePinSuite) TestACheckoutKeptForItsUncommittedWorkIsPinnedFirst() {
+	kept := removeWorktree(s.T().Context(), "w", s.worktree(), nil)
+	s.Contains(kept, "uncommitted work")
+	s.work.requireKept(s.T(), "w")
+}
+
+func (s *RemoveWorktreePinSuite) TestARemovedCheckoutLeavesItsHeadPinned() {
+	s.Require().NoError(os.Remove(filepath.Join(s.work.checkout.Root(), "c.txt")))
+	s.Empty(removeWorktree(s.T().Context(), "w", s.worktree(), nil))
+	s.NoDirExists(s.work.checkout.Root())
+	s.work.repo.Git("branch", "-D", "work")
+	pin := s.work.repo.Git("rev-parse", "--verify", "refs/"+pinName("w"))
+	s.Equal(s.work.head, pin, "the head is pinned with its branch gone")
+}
+
+func (s *RemoveWorktreePinSuite) TestACheckoutWhoseWorkCannotBePinnedStays() {
+	broken := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(broken, ".git"), fmt.Appendf(nil, "gitdir: %s\n", filepath.Join(broken, "missing")), 0o644))
+	wt := job.Worktree{Root: broken, Source: s.work.repo.Root(), Base: s.work.base, Made: true}
+	s.Contains(removeWorktree(s.T().Context(), "w", wt, nil), "cannot be pinned")
+	s.DirExists(broken)
+}

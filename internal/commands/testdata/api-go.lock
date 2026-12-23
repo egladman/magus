@@ -1493,8 +1493,11 @@ github.com/egladman/magus/types.CheckoutFastForwarder.FastForward imethod func(c
 github.com/egladman/magus/types.CheckoutLister type interface
 github.com/egladman/magus/types.CheckoutLister.OtherCheckouts imethod func(root string) ([]string, error)
 github.com/egladman/magus/types.CheckoutManager type interface
+github.com/egladman/magus/types.CheckoutManager.Pin imethod func(ctx context.Context, dir string, name string, rev string) (string, error)
+github.com/egladman/magus/types.CheckoutManager.PinUncommitted imethod func(ctx context.Context, dir string, name string) (string, error)
 github.com/egladman/magus/types.CheckoutManager.Preserve imethod func(ctx context.Context, dir string) (string, error)
 github.com/egladman/magus/types.CheckoutManager.PrunePreserved imethod func(ctx context.Context, dir string, before time.Time) ([]string, error)
+github.com/egladman/magus/types.CheckoutManager.Unreferenced imethod func(ctx context.Context, dir string, revs ...string) ([]string, error)
 github.com/egladman/magus/types.CheckoutManager.embeds CheckoutFastForwarder
 github.com/egladman/magus/types.CheckoutManager.embeds CheckoutLister
 github.com/egladman/magus/types.CheckoutManager.embeds CheckoutProvisioner

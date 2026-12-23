@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
@@ -134,6 +136,9 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 			}
 			store.EndDry(row)
 			return row, nil
+		}
+		if err := store.pinWork(ctx, rows[i]); err != nil {
+			return rows[i], err
 		}
 		row, err := store.Update(ctx, id, apply)
 		if err != nil {
@@ -1155,6 +1160,7 @@ func (s *Store) endDead(ctx context.Context, w *sweeper, f job.Rows) (job.Rows, 
 		if dead, err = w.dead(cur.Jobs); err != nil {
 			return err
 		}
+		dead = s.pinDead(ctx, cur.Jobs, dead)
 		endRows(cur.Jobs, dead, w.now)
 		f = *cur
 		if len(dead) == 0 {
@@ -1185,6 +1191,19 @@ func (s *Store) endDead(ctx context.Context, w *sweeper, f job.Rows) (job.Rows, 
 		return job.Rows{}, false, err
 	}
 	return f, len(dead) > 0, nil
+}
+
+// pinDead pins the work of each of dead and returns those it pinned. A row whose work
+// cannot be pinned stays live, saying why, so no sweep ends work it could lose.
+func (s *Store) pinDead(ctx context.Context, rows []job.Job, dead []ending) []ending {
+	return slices.DeleteFunc(dead, func(e ending) bool {
+		i := slices.IndexFunc(rows, func(r job.Job) bool { return r.ID == e.id })
+		err := s.pinWork(ctx, rows[i])
+		if err != nil {
+			slog.WarnContext(ctx, fmt.Sprintf("%s stays live although %s", e.id, e.reason), attr.Error(err), attr.Notice("note"))
+		}
+		return err != nil
+	})
 }
 
 // endRows ends each of dead in rows as no_return at now.
@@ -1307,6 +1326,16 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 			if !slices.ContainsFunc(taken, func(r job.Job) bool { return r.ID == row.ID }) {
 				return fmt.Errorf("jobs: %s joined a tree this prune ends after it was read, so nothing was ended: prune again to see it", row.ID)
 			}
+		}
+		var unpinned []error
+		for _, e := range out {
+			i := slices.IndexFunc(cur.Jobs, func(r job.Job) bool { return r.ID == e.ID })
+			if err := s.pinWork(ctx, cur.Jobs[i]); err != nil {
+				unpinned = append(unpinned, err)
+			}
+		}
+		if len(unpinned) > 0 {
+			return fmt.Errorf("jobs: nothing was pruned, since work would go unpinned: %w", errors.Join(unpinned...))
 		}
 		for _, e := range out {
 			i := slices.IndexFunc(cur.Jobs, func(r job.Job) bool { return r.ID == e.ID })
