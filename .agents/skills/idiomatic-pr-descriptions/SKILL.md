@@ -24,11 +24,16 @@ count, so the rest of this page is what it can't.
 
 Open with intent, no heading: a sentence or two on what you set out to do and why.
 
-Then what you implemented, one bullet per change, present tense, the code as subject.
-"`Evict` drops the oldest entry first."
+Then what you implemented, one bullet per theme, present tense, the code as subject.
+"`Evict` drops the oldest entry first." A theme gathers the changes that serve one
+purpose, so a large pull request summarizes instead of listing every change.
 
-Put the evidence on the bullet's own line: an output ref, a test name or a path. A
-bullet you can't back that way is a task, not a claim.
+Every bullet owes its evidence on its own line: an output ref, a test name or a path.
+A bullet you can't back that way is a task, not a claim.
+
+The guard caps the words after the lead, and the cap grows with each doubling of the
+changes. One change earns 110 words, 2 to 3 earn 160, 4 to 7 earn 210, 8 to 15 earn
+260, and more earn 300. It's meant to be a little tight, so choose your words.
 
 Considerations is optional and holds three bullets at most: the trade-off taken, a
 constraint, the alternative set aside, a risk. Never a reading order ("Start with X");

@@ -603,7 +603,7 @@ It stays short and in the author's own words.
 | Part              | Required                            | What it holds                                                                                                 |
 | ----------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | Lead (no heading) | yes                                 | The intent: what the change set out to do and why, and how the work came up, in one to three sentences.       |
-| What changes      | yes                                 | One bullet per change in what the code does, in the present tense: the meaning, not a list of files touched.  |
+| What changes      | yes                                 | One bullet per theme of what the code does, present tense, each backed by an output ref, a test or a path.    |
 | Considerations    | when a reviewer needs more to weigh | One bullet each: the alternative set aside, how a claim was checked, where to start reading, unfinished work. |
 
 Unfinished work under Considerations is an unchecked GitHub task that opens with what is
