@@ -370,6 +370,28 @@ func TestOrchestratorGroundworkAfterABoundSpawn(t *testing.T) {
 	assert.NotEqual(t, string(denyRuleOrchestratorGroundwork), judge("git show HEAD", "a1").Rule, "a subagent's diff is its job")
 }
 
+// The role is the session's: a root that handed a row out in one checkout is refused
+// groundwork in another checkout of the same repository.
+func TestOrchestratorGroundworkAcrossCheckouts(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	main := t.TempDir()
+	commitCheckout(t, main)
+	worker := linkedWorktree(t, main)
+	forkedIn := location{cacheDir: t.TempDir(), workspace: main, dir: main}
+	runIn := location{cacheDir: t.TempDir(), workspace: worker, dir: worker, policies: magusRepoAt.policies}
+	who := hookAttribution{Host: "claude-code", Session: "s"}
+	who.Transcript = reportedMainTranscript(t, who.Session)
+	who = who.withTranscriptCaller(true)
+	deps := strictDeps(t)
+	judge := func() verdict.Judgment {
+		return gradeMainCommand(t.Context(), deps, verdict.Judgment{Decision: verdict.Defer}, commandRuleInput{command: "./magus run lint docs"}, who, runIn)
+	}
+
+	require.NotEqual(t, string(denyRuleOrchestratorGroundwork), judge().Rule, "no row handed out yet")
+	noteMainSpawn(forkedIn, who, "", "a1")
+	assert.Equal(t, verdict.Judgment{Decision: verdict.Deny, Rule: string(denyRuleOrchestratorGroundwork)}, judgedAs(judge()))
+}
+
 // A proven orchestrator's write inside a checkout is refused, but advised while the
 // checkout is midway through a cherry-pick; notes, a leased caller and a session with no
 // record are never judged. A handed-out row establishes proof on a host-reported thread.
