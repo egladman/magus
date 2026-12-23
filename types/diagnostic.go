@@ -1034,6 +1034,10 @@ const DirNotInGraph DiagnosticCode = "MGS7005"
 // LayerNotDeclared is a layer name no magus.project "layers" key declares.
 // It is asked for through magus\graph().layer or a DirsOptions filter.
 const LayerNotDeclared DiagnosticCode = "MGS7006"
+
+// KindNotInGraph is a query filtering on a node kind that is neither built in nor held by
+// the loaded graph.
+const KindNotInGraph DiagnosticCode = "MGS7007"
 const OutputRefMissing DiagnosticCode = "MGS8001"
 const OutputRefAmbiguous DiagnosticCode = "MGS8002"
 const OutputRefMalformed DiagnosticCode = "MGS8003"
@@ -1372,6 +1376,7 @@ var allDiagnosticCodes = []DiagnosticCode{
 	UnknownMarkerFamily,
 	DirNotInGraph,
 	LayerNotDeclared,
+	KindNotInGraph,
 	OutputRefMissing,
 	OutputRefAmbiguous,
 	OutputRefMalformed,

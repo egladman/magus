@@ -53,7 +53,7 @@ func ProcessLayer(ctx context.Context, w io.Writer, parent Index, changed []stri
 		touched[p] = true
 	}
 	slices.Sort(skipped)
-	dir, err := os.MkdirTemp("", "magus-process-layer-*")
+	dir, err := os.MkdirTemp("", "process-layer-*")
 	if err != nil {
 		return Layer{}, fmt.Errorf("image.process-layer: %w", err)
 	}

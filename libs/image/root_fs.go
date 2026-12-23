@@ -394,5 +394,5 @@ func decompressLayer(mediaType string, r io.Reader) (io.Reader, func(), error) {
 		}
 		return zr, zr.Close, nil
 	}
-	return nil, nil, fmt.Errorf("media type %q is not a layer magus reads (tar, tar+gzip, tar+zstd)", mediaType)
+	return nil, nil, fmt.Errorf("media type %q is not a readable layer (tar, tar+gzip, tar+zstd)", mediaType)
 }

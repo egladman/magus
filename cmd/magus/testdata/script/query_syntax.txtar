@@ -65,6 +65,26 @@ stdout '(matches:|0 match)'
 exec magus query -- -kind:project
 stdout '(matches:|0 match)'
 
+# A kind that names nothing is refused in every output mode, never answered as absent.
+! exec magus query 'kind=func id=~(?i)landed' -o name
+! stdout .
+stderr 'MGS7007'
+stderr 'kind "func" is not a node kind'
+stderr 'for Go code run magus query .kind=symbol'
+
+! exec magus query 'kind=bogus reachedmain'
+! stdout .
+stderr 'MGS7007'
+
+# An empty answer says why on stderr where stdout carries only records.
+! exec magus query project:website -o name
+! stdout .
+stderr 'verdict: unknown, not absent'
+
+! exec magus query project:website -o 'template={{.match_count}}'
+stdout '^0$'
+stderr 'verdict: unknown, not absent'
+
 -- magus.yaml --
 concurrency: 4
 -- magusfile.buzz --

@@ -21,21 +21,26 @@ func (r *runner) checkJobTree(ctx context.Context) check.Check {
 	return checkJobTree(ctx, r.jobPlace(), r.opts.cfg.Jobs, time.Now().Unix())
 }
 
-// jobPlace places the workspace's job store and checkout record. A user state dir that
-// will not resolve is left empty, which the store reports as an error.
+// jobPlace places the job store and checkout record behind the CLI's write fence. An
+// unresolved user state dir is left empty, which the store reports.
 func (r *runner) jobPlace() jobs.Location {
 	stateBase, _ := xdg.StateDir()
-	return jobs.Location{CacheDir: r.cacheDir(), StateBase: stateBase, Root: r.ws.Root()}
+	return jobs.Location{CacheDir: r.cacheDir(), StateBase: stateBase, Root: r.ws.Root(), Skew: r.opts.jobFence}
 }
 
-// checkJobTree reports live jobs nobody may be waiting on, including a job blocked on a
-// dependency that ended without passing. Reading the store has already ended every row
-// magus could prove dead (see job.Store.List), so what is left is work somebody took and
-// went quiet on, and the finding names the exit command a person runs for it.
+// checkRows reads every row and writes none: a check only computes. The dry sweep ends
+// dead rows in the returned copy. loc.Skew stops a stale binary converting an old store.
+func checkRows(ctx context.Context, loc jobs.Location) ([]jobtypes.Job, error) {
+	loc.DryRun = true
+	return jobs.NewStore(loc).List(ctx, jobtypes.IncludingEnded(), jobtypes.Swept())
+}
+
+// checkJobTree reports live jobs nobody may be waiting on, including one blocked on a
+// dependency that ended without passing. The finding names the exit command to run.
 func checkJobTree(ctx context.Context, loc jobs.Location, limits config.Jobs, now int64) check.Check {
 	const name = "job-tree"
 
-	rows, err := jobs.NewStore(jobs.Location{Root: loc.Root, StateBase: loc.StateBase}).List(ctx, jobtypes.IncludingEnded(), jobtypes.Swept())
+	rows, err := checkRows(ctx, loc)
 	if err != nil {
 		return check.Check{Name: name, Status: check.Fail, Evidence: check.EvidenceUnknown,
 			Message: fmt.Sprintf("could not read the job store: %v", err)}
@@ -82,9 +87,8 @@ func (r *runner) checkBoundLease(ctx context.Context) check.Check {
 // differently from a normal lease, and all three render exactly like a guarded
 // session in the verdict itself (see leases.md#what-the-guard-enforces-under-a-lease).
 //
-// It reads the job store through Root alone, so a diagnostic never adopts a legacy
-// cache-dir store on the way past. MCP calls are outside what it can see: no leg
-// here says anything about whether a magus tool call is judged.
+// MCP calls are outside what it can see: no leg here says anything about whether a
+// magus tool call is judged.
 //
 // Named for the subject (the bound lease), not "binding": that word rhymes with
 // guard-wiring / checkpoint-wiring and suggests a wiring check, which this is not.
@@ -108,7 +112,7 @@ func checkBoundLease(ctx context.Context, loc jobs.Location, wired ...string) ch
 		}
 	}
 
-	rows, err := jobs.NewStore(jobs.Location{Root: loc.Root, StateBase: loc.StateBase}).List(ctx, jobtypes.IncludingEnded(), jobtypes.Swept())
+	rows, err := checkRows(ctx, loc)
 	if err != nil {
 		return check.Check{
 			Name:     name,

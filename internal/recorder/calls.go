@@ -634,15 +634,24 @@ func Relativize(root, p string) string {
 	return p
 }
 
-// ObservedCounts reports how many reads, writes and shell commands the
-// newest limit calls under base observed. It answers whether the observer
-// records at all. A log that cannot be read is the error. A request payload
-// that does not decode is left out and returned in the joined error.
-func ObservedCounts(ctx context.Context, base string, limit int) (reads, writes, shell int, err error) {
+// ObservedTally counts one host's observed reads, writes and shell commands.
+type ObservedTally struct {
+	Reads, Writes, Shell int
+}
+
+// Total is every observation the tally holds.
+func (t ObservedTally) Total() int { return t.Reads + t.Writes + t.Shell }
+
+// ObservedCounts tallies the newest limit calls under base by the host that
+// made them, keyed "" for a call that names none. It answers whether the
+// observer records at all. A log that cannot be read is the error. A request
+// payload that does not decode is left out and returned in the joined error.
+func ObservedCounts(ctx context.Context, base string, limit int) (map[string]ObservedTally, error) {
 	events, err := RecentCalls(ctx, base, limit)
 	if err != nil {
-		return 0, 0, 0, err
+		return nil, err
 	}
+	hosts := map[string]ObservedTally{}
 	var errs []error
 	for _, e := range events {
 		if e.Kind != journal.CallKindAgentCommand || e.Request.Ref == "" {
@@ -657,16 +666,20 @@ func ObservedCounts(ctx context.Context, base string, limit int) (reads, writes,
 			errs = append(errs, err)
 			continue
 		}
+		tally := hosts[req.Host]
 		switch req.Tool {
 		case ToolFileRead:
-			reads++
+			tally.Reads++
 		case ToolFileWrite:
-			writes++
+			tally.Writes++
 		case ToolShellCommand:
-			shell++
+			tally.Shell++
+		default:
+			continue
 		}
+		hosts[req.Host] = tally
 	}
-	return reads, writes, shell, errors.Join(errs...)
+	return hosts, errors.Join(errs...)
 }
 
 // CommandProgram reduces a recorded command line to the program it ran and

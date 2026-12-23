@@ -1,0 +1,8 @@
+{"ref":"push","command":"git push"}
+{"ref":"stash","command":"git stash"}
+{"ref":"loosened","command":"go build ./..."}
+{"ref":"orphan","command":"ls"}
+{"ref":"leased","command":"ls -l"}
+{"ref":"write","path":"a.go"}
+{"ref":"read","path":"a.go"}
+{"ref":"broken","command":"make"}

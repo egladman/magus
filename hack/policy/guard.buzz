@@ -150,17 +150,14 @@ fun refusedEarly(req: CommandRequest, programs: [helpers\Program], opens: fun (a
     return null;
 }
 
-// forkVerdict is the fork limit's answer for req's line. Workers and the root
-// both reach it, because every agent shell command passes through judge.
+// forkVerdict is the unreaped-row rule's answer for req's line. Workers and the
+// root both reach it, because every agent shell command passes through judge.
 fun forkVerdict(req: CommandRequest, programs: [helpers\Program]) > GuardVerdict {
     final read = fun (path: str) > str {
         final file = if (path.startsWith("/")) path else "{req.dir}/{path}";
         return fs\readFile(file) catch "";
     };
-    final facts = fun () > spawn\ForkCounts {
-        return forkCounts(req.workspace);
-    };
-    return spawn\decideForkLine(programs, line: req.command, read: read, observations: facts, limit: spawn\finishedBranchLimit, unreaped: unreapedReader(req));
+    return spawn\decideForkLine(programs, line: req.command, read: read, unreaped: unreapedReader(req));
 }
 
 // unreapedReader reads the job store when called, for the caller's exited rows no wait
@@ -178,48 +175,6 @@ fun unreapedReader(req: CommandRequest) > fun () > helpers\Unreaped {
             return helpers\Unreaped{ unknown = errorText(e) };
         }
     };
-}
-
-// forkCounts is magus\workspace().forkObservations() for the fork rule.
-// A failed read leaves
-// both counts unknown, which refuses nothing.
-fun forkCounts(workspace: str) > spawn\ForkCounts {
-    try {
-        return countsFrom(magus\workspace(workspace).forkObservations());
-    } catch (e) {
-        final why = errorText(e);
-        return spawn\ForkCounts{ branchesUnknown = why, testUnknown = why };
-    }
-}
-
-fun countsFrom(facts: JobForkObservations) > spawn\ForkCounts {
-    return spawn\ForkCounts{
-        finishedBranches = facts.finishedBranches,
-        branchesUnknown = facts.branchesUnknown,
-        unreadRows = facts.unreadRows,
-        changesUnread = facts.changesUnread,
-        changesRefresh = facts.changesRefresh,
-        integrateRecord = facts.integrateRecord,
-        commitsSinceTest = facts.commitsSinceTest,
-        lastTest = "{facts.lastTestRef} at {facts.lastTestRevision}",
-        testUnknown = facts.testUnknown,
-    };
-}
-
-test "the fork counts read every fact the host hands over" {
-    final counts = countsFrom(JobForkObservations{
-        finishedBranches = [
-            FinishedBranch{ branch = "done", job = "done", commits = 1, place = "local" },
-            FinishedBranch{ branch = "a", job = "a", commits = 1, place = "proposed", change = "988" },
-        ],
-        integrateRecord = "\{\}",
-        commitsSinceTest = 4,
-        lastTestRef = "out1",
-        lastTestRevision = "abc",
-    });
-    std\assert(counts.finishedBranches.len() == 2 and counts.commitsSinceTest == 4, message: "counts");
-    std\assert(counts.finishedBranches[0].place == "local" and counts.finishedBranches[1].change == "988", message: "each row keeps its place and change");
-    std\assert(counts.lastTest == "out1 at abc" and counts.testUnknown == "", message: counts.lastTest);
 }
 
 // judge is the command rule the root magusfile registers. opens is the

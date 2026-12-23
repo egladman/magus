@@ -36,6 +36,28 @@ stderr '--stdin files one result onto one job, and 2 are named'
 ! exec magus job exit
 stderr 'name the job to end'
 
+# Ending a job someone else holds places its work first. Work no base holds and nothing
+# carries refuses the end, naming the merge and the set-aside; once merged, it ends landed.
+exec magus job fork pricing --instructions 'round the prices' --write-paths prices.txt --check 'test .' --checkout $WORK/pricing
+cd $WORK/pricing
+exec magus job exec pricing
+cp $WORK/prices.txt prices.txt
+exec git add prices.txt
+exec git commit -q -m 'round the prices'
+cd $WORK/shop
+! exec magus job exit pricing
+stderr 'ending pricing here leaves its work waiting with no reader: its work at \S+ reads local, 1 commit\(s\) no base holds and nothing carries: merge it, or set it aside with `magus job apply --stdin`'
+stderr '"id":"pricing","left_unmerged":"<why, or superseded by <id>>"\}, then end it'
+exec magus describe job pricing -o 'template={{.job.state}}'
+stdout '^running$'
+exec git merge -q --no-ff -m 'merge pricing' pricing
+exec magus job exit pricing
+stdout '^ended pricing, recorded no_return: ended by someone other than its holder, which filed no result, so nothing was graded; a base holds its head \S+, so its work landed$'
+exec magus describe job pricing -o 'template={{.job.landed}}'
+stdout '^true$'
+
+-- prices.txt --
+rounded
 -- shop/.gitignore --
 .magus/
 -- shop/magus.yaml --

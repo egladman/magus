@@ -29,6 +29,7 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/vcs"
 )
 
 // binaryName is the file a workspace runs its own magus from, at its root.
@@ -1163,9 +1164,15 @@ func (s *Store) PinBinary(ctx context.Context, id string) ([]job.Job, error) {
 	return pinned, nil
 }
 
-// RecordWorktree records wt as the checkout job id owns.
+// RecordWorktree records wt as the checkout job id owns. One no fork made for the row may
+// stand off the forker's commit, so the row's Authority moves to that checkout's, where
+// [Location.Authorizer] permits it.
 func (s *Store) RecordWorktree(ctx context.Context, id string, wt job.Worktree) (job.Job, error) {
-	return s.writeWorktree(ctx, id, func(w *job.Worktree) { *w = wt })
+	row, err := s.writeWorktree(ctx, id, func(w *job.Worktree) { *w = wt })
+	if err != nil || wt.Made {
+		return row, err
+	}
+	return s.advanceToCheckout(ctx, row, wt.Root)
 }
 
 // writeWorktree rewrites the worktree record of row id, the one field no declaration
@@ -1224,6 +1231,87 @@ func (s *Store) EndWorktrees(ctx context.Context) ([]job.Job, error) {
 	return s.EndCheckouts(ctx, nil)
 }
 
+// pinName is the one name a job's work is pinned under, whatever the backend.
+func pinName(id string) string { return "magus/jobs/" + id }
+
+// pinWork pins row's work before its row or checkout changes: the working copy of its
+// checkout, committed and not, and the head the row records. A read-only row wrote
+// nothing; a dry-run store writes nothing.
+func (s *Store) pinWork(ctx context.Context, row job.Job) error {
+	if s.dryRun || row.ReadOnly {
+		return nil
+	}
+	return pinWork(ctx, s.root, row)
+}
+
+// pinWork pins row's work, root being the store's workspace. It fails when work it can
+// read cannot be pinned. A recorded head no store here holds is already lost: that is
+// said, and `magus doctor` names it.
+func pinWork(ctx context.Context, root string, row job.Job) error {
+	dir := pinCheckout(row)
+	if dir == "" && row.Head == "" {
+		return nil
+	}
+	at := dir
+	if at == "" {
+		at = root
+		if row.Worktree != nil && row.Worktree.Source != "" {
+			at = row.Worktree.Source
+		}
+	}
+	res, err := vcs.Resolve(ctx, at, "", types.VCSOptions{})
+	switch {
+	case err != nil:
+		return fmt.Errorf("jobs: %s's work cannot be pinned: %w", row.ID, err)
+	case res.Source == types.VCSSourceDefault || res.Source == types.VCSSourceDisabled || res.VCS == nil:
+		slog.InfoContext(ctx, fmt.Sprintf("no version control holds %s, so %s has no commit to pin", at, row.ID), attr.Notice("note"))
+		return nil
+	}
+	drv := res.VCS
+	name := pinName(row.ID)
+	var pinned string
+	if dir != "" {
+		var err error
+		if pinned, err = drv.PinUncommitted(ctx, dir, name); err != nil {
+			return fmt.Errorf("jobs: pinning the work in %s's checkout %s: %w", row.ID, dir, err)
+		}
+	}
+	if row.Head == "" || row.Head == pinned {
+		return nil
+	}
+	if pinned != "" {
+		if held, err := drv.IsAncestor(ctx, at, row.Head, pinned); err == nil && held {
+			return nil
+		}
+	}
+	if _, err := drv.Pin(ctx, at, name, row.Head); err != nil {
+		if _, ferr := drv.FindCommit(ctx, at, row.Head); ferr != nil {
+			slog.WarnContext(ctx, fmt.Sprintf("%s's recorded head %.12s is in no store here, so nothing pins it", row.ID, row.Head), attr.Error(ferr), attr.Notice("note"))
+			return nil
+		}
+		return fmt.Errorf("jobs: pinning %s's head %.12s: %w", row.ID, row.Head, err)
+	}
+	return nil
+}
+
+// pinCheckout is the standing checkout row worked in, "" when none stands.
+func pinCheckout(row job.Job) string {
+	for _, dir := range []string{worktreeRoot(row), row.CheckoutRoot} {
+		if info, err := os.Stat(dir); dir != "" && err == nil && info.IsDir() {
+			return dir
+		}
+	}
+	return ""
+}
+
+// worktreeRoot is the root of the checkout row's fork made, "" once removed or for none.
+func worktreeRoot(row job.Job) string {
+	if !row.Worktree.Standing() {
+		return ""
+	}
+	return row.Worktree.Root
+}
+
 // removeWorktree removes wt, the checkout ended job id worked in, and returns "", or
 // returns why it may not: it holds a change nobody committed, or a commit nothing but it
 // names. A fact that cannot be read keeps it. With written, what magus wrote in it is
@@ -1251,6 +1339,9 @@ func removeWorktree(ctx context.Context, id string, wt job.Worktree, written Wri
 	}
 	if holder != "" {
 		return fmt.Sprintf("a magus run, %s, holds a lock in it, and removing it would pull the tree from under that run; it is removed once the run ends", holder)
+	}
+	if _, err := drv.PinUncommitted(ctx, wt.Root, pinName(id)); err != nil {
+		return "its work cannot be pinned: " + err.Error()
 	}
 	dirty, err := drv.DirtyFiles(ctx, wt.Root, nil)
 	if err != nil {

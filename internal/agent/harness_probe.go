@@ -306,10 +306,9 @@ func hasExecutableMagus(root string) bool {
 }
 
 // probeOneCommand actually executes command (a full shell invocation, exactly as
-// a host would run it) against a synthetic event, in an isolated environment, and
-// reports whether a verdict came back in the shape expected.
+// a host would run it) against a synthetic event, in probeEnv. It reports whether
+// a verdict came back in the shape expected.
 //
-// Recorded state lands in a throwaway directory removed on return.
 // HOME and XDG_CONFIG_HOME stay real: a moved config dir makes a mise shim
 // refuse to run with "not trusted".
 func probeOneCommand(ctx context.Context, root, command string) (HarnessStatus, string) {
@@ -327,11 +326,7 @@ func probeOneCommand(ctx context.Context, root, command string) (HarnessStatus, 
 	cmd := exec.CommandContext(probeCtx, "sh", "-c", command)
 	cmd.Dir = root
 	cmd.Stdin = strings.NewReader(event)
-	env := append(withoutLeaseClaim(os.Environ()),
-		"XDG_STATE_HOME="+filepath.Join(scratch, "state"),
-		"TMPDIR="+scratch,
-		"PATH="+absolutePATH(os.Getenv("PATH")),
-	)
+	env := append(probeEnv(scratch), "PATH="+absolutePATH(os.Getenv("PATH")))
 	if strings.Contains(command, "CLAUDE_PROJECT_DIR") {
 		env = append(env, "CLAUDE_PROJECT_DIR="+root)
 	}
@@ -392,6 +387,17 @@ func probeOneCommand(ctx context.Context, root, command string) (HarnessStatus, 
 		return HarnessUncovered, reason
 	}
 	return HarnessVerified, ""
+}
+
+// probeEnv is the environment a probe's synthetic event is judged in. The dry run
+// reaches the same verdict and keeps the event out of root's activity trail.
+// Other state and temporary files land in scratch.
+func probeEnv(scratch string) []string {
+	return append(withoutLeaseClaim(os.Environ()),
+		"MAGUS_DRY_RUN=1",
+		"XDG_STATE_HOME="+filepath.Join(scratch, "state"),
+		"TMPDIR="+scratch,
+	)
 }
 
 // withoutLeaseClaim drops the magus.lease member from BAGGAGE. A verify run from inside a
@@ -534,9 +540,7 @@ func probeInvocationExit(ctx context.Context, root, line string) string {
 	cmd := exec.CommandContext(probeCtx, bin, argv...)
 	cmd.Dir = root
 	cmd.Stdin = strings.NewReader(event)
-	cmd.Env = append(withoutLeaseClaim(os.Environ()),
-		"XDG_STATE_HOME="+filepath.Join(scratch, "state"),
-		"TMPDIR="+scratch,
+	cmd.Env = append(probeEnv(scratch),
 		"CLAUDE_PROJECT_DIR="+root,
 		"HOST_RESPONSE={{.decision}}", "HOST_ADVISE_BRANCH=",
 	)

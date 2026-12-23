@@ -234,6 +234,7 @@ func (s *Store) open() *Store {
 		job.WithWriteHook(s.writeHook),
 		job.WithWriteObserver(s.recordMutation),
 		job.WithRetention(s.beforeWrite),
+		job.WithWriteFence(func(context.Context) error { return s.fence() }),
 		job.WithSweep(s.sweep),
 		job.WithNotices(func(n job.Notice) { fmt.Fprintf(s.noticeWriter(), "job: %s\n", n) }),
 		job.WithClock(s.now),
@@ -480,6 +481,9 @@ func (s *Store) writeHook(ctx context.Context, e *job.WriteEvent) error {
 		fold := foldAttempt(e.Prev, e.Attempts.Live(e.ID), e.Attempts.Prior(e.ID), e.Denials, e.DenialsKnown, e.Now)
 		e.Fold = &fold
 	case job.StageEnd:
+		if err := s.pinWork(ctx, *e.Row); err != nil {
+			return err
+		}
 		switch {
 		case e.Row.State == job.StateNoReturn:
 			e.Row.EndReason = endedReason(e.Prev, e.Attempts.Live(e.ID), s.endsOwnRow(e.Prev))
@@ -499,6 +503,9 @@ func (s *Store) writeHook(ctx context.Context, e *job.WriteEvent) error {
 		e.After = append(e.After, func(ctx context.Context) error { return ended.record(ctx, time.Now().UnixMilli()) })
 	case job.StageDelete:
 		row := e.Row
+		if err := s.pinWork(ctx, *row); err != nil {
+			return fmt.Errorf("%s's row stays: %w", e.ID, err)
+		}
 		if !row.Worktree.Standing() || !row.Worktree.Made {
 			return nil
 		}
@@ -601,7 +608,7 @@ func (s *Store) migrate(ctx context.Context, storePath string, _ object.Version,
 		if st.Numbered(header) {
 			return fmt.Errorf("upgrade the numbered job store with its original magus before migration")
 		}
-		if err := s.requireDrained(ctx, found); err != nil {
+		if err := s.requireDrained(ctx, found, last); err != nil {
 			return err
 		}
 	}
@@ -636,8 +643,9 @@ func (s *Store) migrate(ctx context.Context, storePath string, _ object.Version,
 }
 
 // requireDrained runs under the migration lock, before even the attempt log
-// changes. Only the latest row for each job owns a lease.
-func (s *Store) requireDrained(ctx context.Context, found int) error {
+// changes. Only the latest row for each job owns a lease. last, the store's last
+// writer, is the build a live job is finished with.
+func (s *Store) requireDrained(ctx context.Context, found int, last storeWriter) error {
 	current := s.withMigrations(s.migrations[:found])
 	rows, err := current.Read(ctx)
 	if err != nil {
@@ -651,10 +659,24 @@ func (s *Store) requireDrained(ctx context.Context, found int) error {
 			return fmt.Errorf("cannot migrate job %s with unknown state %q", row.ID, row.State)
 		}
 		if row.State.Live() {
-			return fmt.Errorf("job %s is %s: finish it with the original magus before upgrading the job store from %s", row.ID, row.State, rows.Version)
+			return fmt.Errorf("job %s is %s: finish it before this magus upgrades the job store from %s, %s", row.ID, row.State, rows.Version, last.finisher(s.root))
 		}
 	}
 	return nil
+}
+
+// finisher names w as the build that finishes a live job before an upgrade. Its one
+// line gets w: its release, or the workspace's checkout.bootstrap at its commit.
+func (w storeWriter) finisher(root string) string {
+	if w == (storeWriter{}) {
+		return "but its header names no writer, so nothing names the magus that can finish it"
+	}
+	release := fmt.Sprintf("install that release with `magus self update --version %s`", cmp.Or(w.Version, buildinfo.UnknownVersion))
+	hook := config.CheckoutHookAt(cmp.Or(root, "."))
+	if hook == "" {
+		return fmt.Sprintf("with %s, which wrote it last: %s (this workspace declares no checkout.bootstrap script to build commit %.12s with)", w, release, cmp.Or(w.Commit, "unknown"))
+	}
+	return fmt.Sprintf("with %s, which wrote it last: %s, or run `%s` in a checkout at commit %.12s", w, release, bootstrapLine(hook, "."), cmp.Or(w.Commit, "unknown"))
 }
 
 // writerMember is the header member naming the build that last wrote the job store.
@@ -729,13 +751,10 @@ func headerWriter(header migrate.Entry) storeWriter {
 	return storeWriter{}
 }
 
-// beforeWrite runs inside every rewrite of the job store before it writes: it refuses a
-// binary stale against the checkout, stamps this binary as the store's writer and the
-// migration count an older magus reads, then runs the retention pass.
+// beforeWrite runs inside every rewrite of the job store before it writes: it stamps
+// this binary as the store's writer and the migration count an older magus reads, then
+// runs the retention pass. The write fence ran before the lock.
 func (s *Store) beforeWrite(ctx context.Context, f *job.Rows, now time.Time) error {
-	if err := s.fence(); err != nil {
-		return err
-	}
 	raw, err := json.Marshal(runningWriter(ctx))
 	if err != nil {
 		return fmt.Errorf("jobs: stamping the writer: %w", err)
@@ -882,11 +901,17 @@ func buildRemedy(root string) string {
 		return fmt.Sprintf("this workspace declares no checkout.bootstrap script, so this falls back to installing a release: `%s`",
 			config.ReleaseCommand(config.RequiredVersionAt(root)))
 	}
-	line := CheckoutBootstrap(hook, root)
+	return fmt.Sprintf("rebuild magus with the workspace's checkout.bootstrap script: `%s`", bootstrapLine(hook, root))
+}
+
+// bootstrapLine is [CheckoutBootstrap] run by this binary, since a checkout that needs
+// rebuilding may hold no ./magus to run it.
+func bootstrapLine(hook, dir string) string {
+	line := CheckoutBootstrap(hook, dir)
 	if exe, err := os.Executable(); err == nil {
 		line = exe + strings.TrimPrefix(line, "./"+binaryName)
 	}
-	return fmt.Sprintf("rebuild magus with the workspace's checkout.bootstrap script: `%s`", line)
+	return line
 }
 
 // refuseOffBase refuses rewriting the file at path, at found as [storeAt] names it, when

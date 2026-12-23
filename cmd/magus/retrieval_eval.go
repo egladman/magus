@@ -63,8 +63,11 @@ func (r replayer) replay(ctx context.Context, j rankeval.Judgment) (rankeval.Run
 	switch j.Verb {
 	case readQuery:
 		read.Nearest = true
-		res := graph.SearchLoaded(ctx, r.loadedGraph(read.Input), read, r.table, r.coverage)
+		res, serr := graph.SearchLoaded(ctx, r.loadedGraph(read.Input), read, r.table, r.coverage)
 		run.Latency = time.Since(start)
+		if serr != nil {
+			return rankeval.Run{}, serr
+		}
 		for _, n := range res.Out.Nodes {
 			sources[n.ID] = n.Source
 		}

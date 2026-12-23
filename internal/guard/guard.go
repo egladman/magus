@@ -1280,7 +1280,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		// The workspace's magus\guard.write rule, last because it may only add.
 		judgment, ruleRecord = gradeWorkspaceWrite(ctx, deps, judgment, input, write, actingLease, who, stateAt)
 		if req.Form != "" && location.workspace != "" && judgment.Decision != verdict.Deny && !outsideAnyWorkspace(input, location) {
-			refuse(denyRuleAgentAuthoring, "Use the Magus splice tool to create or replace workspace content. For a template, pass emit's rendered text to splice.")
+			refuse(denyRuleAgentAuthoring, "Create or replace workspace content with splice: "+spliceRoute+". For a template, pass emit's rendered text to splice.")
 		}
 		gradeRemainingPatchFiles(ctx, deps, req, who, callDir, actingLease, env.Patch, &judgment)
 		// Placement is per creation, even after the naming advice fired.
