@@ -2,6 +2,7 @@ package guard
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/egladman/magus/internal/hint"
+	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
 
@@ -27,6 +29,9 @@ type lineWrites struct {
 	// unexpanded is the magus argument a shell variable supplies, when that alone
 	// leaves the line unclassified.
 	unexpanded unexpandedArg
+	// strayPull is the first place a `magus spell pull` writes that spellPullPlace
+	// refuses, "" when every pull on the line lands in one it admits.
+	strayPull string
 }
 
 func measureLineWrites(command string, d Dialect, at location, dir string) lineWrites {
@@ -42,6 +47,18 @@ func measureLineWrites(command string, d Dialect, at location, dir string) lineW
 			m.placed = append(m.placed, target)
 		} else {
 			m.unplaced = append(m.unplaced, w.word)
+		}
+	}
+	for _, p := range spellPulls(command, d, start, home) {
+		if p.word == "" {
+			m.strayPull = cmp.Or(m.strayPull, "the user cache, since it names no <dir>")
+			continue
+		}
+		switch target, placed := p.place(home); {
+		case !placed:
+			m.unplaced = append(m.unplaced, p.word)
+		case !spellPullPlace(target, at):
+			m.strayPull = cmp.Or(m.strayPull, target)
 		}
 	}
 	seen := map[string]bool{}
@@ -100,6 +117,8 @@ func directAuthoringCommand(command string, d Dialect, at location, dir string) 
 		return unplacedDenial(what, m.unplaced[0])
 	case m.unexpanded.word != "":
 		return unexpandedDenial(m.unexpanded)
+	case m.strayPull != "":
+		return strayPullDenial(what, m.strayPull, at.held)
 	case m.unclassified && m.parseErr != nil:
 		return authoringDenial(types.AuthoringSpawnUnclassified, fmt.Sprintf("%s does not parse as bash (%s), so the guard cannot read what it runs: fix the quoting", what, m.parseErr), remedySplice, remedyTarget, remedyTemp)
 	case m.unclassified && runsGit(command, d):
@@ -140,7 +159,7 @@ func measureBuzz(command string, d Dialect, at location, dir string) buzzMeasure
 			s := types.CommandSpawn{Call: spawn.call, Computed: spawn.computed}
 			if !spawn.computed {
 				w := measureLineWrites(spawn.line, DialectBash, at, start)
-				s.Line, s.Writes, s.Unplaced, s.Unclassified = spawn.line, w.placed, w.unplaced, w.unreadPatch || w.unclassified
+				s.Line, s.Writes, s.Unplaced, s.Unclassified = spawn.line, w.placed, w.unplaced, w.unreadPatch || w.unclassified || w.strayPull != ""
 			}
 			m.spawns = append(m.spawns, s)
 		}
@@ -237,6 +256,97 @@ func buzzAuthoringCommand(m buzzMeasures, at location) string {
 		}
 	}
 	return ""
+}
+
+// heldPaths is the acting lease's row and the checkouts its writes land in.
+type heldPaths struct {
+	row       jobtypes.Job
+	checkouts []string
+}
+
+// authoringLocation is at holding lease's live row and checkouts, at unchanged when
+// lease holds none. A worker bound by its spawn writes in its fork's worktree. Its row
+// names the session's checkout, so both count.
+func authoringLocation(ctx context.Context, at location, lease string) location {
+	me, ok := leaseRow(ctx, at, lease)
+	if !ok || !me.State.Live() {
+		return at
+	}
+	checkouts := []string{leaseCheckout(ctx, at, lease)}
+	if tree := leaseWorktree(ctx, at, lease); tree != "" {
+		checkouts = append(checkouts, tree)
+	}
+	at.held = heldPaths{row: me, checkouts: checkouts}
+	return at
+}
+
+// spellPulls are the line's `magus spell pull` calls, each as the directory it writes.
+// A word of "" names none: a registry pull then writes the user cache.
+func spellPulls(command string, d Dialect, start, home string) []placedWord {
+	var out []placedWord
+	dirTable := newScriptDirs(start, home)
+	eachScript(command, d, func(sf *scriptFile) bool {
+		dirs := dirTable.of(sf)
+		syntax.Walk(sf.file, func(n syntax.Node) bool {
+			stmt, ok := n.(*syntax.Stmt)
+			if !ok {
+				return true
+			}
+			for _, c := range shellCommands(sf.text, stmt, d, placeableWord) {
+				if dir, pulls := spellPullDir(c); pulls {
+					out = append(out, placedWord{dir, dirs[stmt]})
+				}
+			}
+			return true
+		})
+		return true
+	})
+	return out
+}
+
+// spellPullDir is the <dir> of `magus spell pull <reference> [<dir>]`, false for any
+// other call.
+func spellPullDir(call hint.Invocation) (string, bool) {
+	if !isMagusInvocation(call) || magusHelpRequest(call.Args) {
+		return "", false
+	}
+	words := magusSubcommandWords(call.Args)
+	if len(words) < 2 || words[0] != "spell" || words[1] != "pull" {
+		return "", false
+	}
+	if len(words) < 4 {
+		return "", true
+	}
+	return words[3], true
+}
+
+// spellPullPlace reports whether a spell pull may write dir. Outside the workspaces it
+// must be under a temp root; /tmp holds some hosts' agent scratchpads. Inside, the
+// lease's write paths must hold its tree and no deny path touch it.
+func spellPullPlace(dir string, at location) bool {
+	if outsideAnyWorkspace(dir, at) {
+		return slices.ContainsFunc([]string{os.TempDir(), "/tmp"}, func(root string) bool { return within(dir, root) })
+	}
+	me := at.held.row
+	return slices.ContainsFunc(at.held.checkouts, func(checkout string) bool {
+		rel, inside := workspaceRelative(checkout, dir)
+		if !inside || rel == "." {
+			return false
+		}
+		tree := rel + "/**"
+		return leaseCoversGlob(me.Paths.Write, tree) && !writePathsTouch(me.Paths.Deny, tree)
+	})
+}
+
+// strayPullDenial refuses a spell pull into dest, naming the places it may write.
+func strayPullDenial(what, dest string, held heldPaths) string {
+	var places []string
+	if len(held.row.Paths.Write) != 0 {
+		places = append(places, fmt.Sprintf("pull into a directory inside lease %s's write paths (%s)", held.row.ID, writePathsShown(held.row)))
+	}
+	places = append(places, "pull into a literal temp path, such as "+filepath.Join(os.TempDir(), "<name>"))
+	return authoringDenial(types.AuthoringWriteUnspliced,
+		fmt.Sprintf("%s pulls a spell into %s, which is neither inside the caller's write paths nor a temp directory", what, dest), places...)
 }
 
 // shellVarRe finds the first shell variable in a word.

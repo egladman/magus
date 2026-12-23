@@ -3069,3 +3069,17 @@ func (s *RemedyReplaySuite) TestTheRebuildLineClearsTheRefusal() {
 func (s *RemedyReplaySuite) TestThePushAdvisoryNamesLinesTheRootRuns() {
 	s.replay(s.root(), pushGuardContext, pushGuardContextWhy)
 }
+
+type AuthoringInvocationSuite struct{ suite.Suite }
+
+func TestAuthoringInvocationSuite(t *testing.T) { suite.Run(t, new(AuthoringInvocationSuite)) }
+
+func (s *AuthoringInvocationSuite) TestASpellPullIsLeftToItsDestinationRule() {
+	s.True(authoringInvocation(hint.Invocation{Name: "magus", Args: []string{"spell", "pull", "magus/spell/go", "spells/go"}}, false))
+	s.True(authoringInvocation(hint.Invocation{Name: "magus", Args: []string{"-o", "json", "spell", "pull", "magus/spell/go", "/tmp/go"}}, false))
+}
+
+func (s *AuthoringInvocationSuite) TestAnotherSpellWriteOrAComputedPullStaysUnclassified() {
+	s.False(authoringInvocation(hint.Invocation{Name: "magus", Args: []string{"spell", "push", "spells/go"}}, false))
+	s.False(authoringInvocation(hint.Invocation{Name: "magus", Args: []string{"spell", "pull", "magus/spell/go", "spells/go"}}, true))
+}

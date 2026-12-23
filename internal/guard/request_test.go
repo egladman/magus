@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/hint"
+	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 )
@@ -302,4 +303,43 @@ func (s *BuzzMeasureSuite) TestTheRequestCarriesTheMeasures() {
 	want.Writes = []types.CommandWrite{{Call: `fs\writeFile`, Path: filepath.Join(s.root, "note.txt")}}
 	want.Spawns = []types.CommandSpawn{{Call: `proc\exec`, Line: "ls docs"}}
 	s.Equal(want, req)
+}
+
+func (s *BuzzMeasureSuite) TestASpellPullIntoATempDirectoryPasses() {
+	dir := filepath.Join(s.T().TempDir(), "go")
+	s.Empty(agentAuthoringCommand("./magus spell pull magus/spell/go "+dir, DialectBash, s.at, s.root))
+	s.Empty(agentAuthoringCommand(fmt.Sprintf("cd %s && magus spell pull magus/spell/go go", filepath.Dir(dir)), DialectBash, s.at, s.root))
+}
+
+func (s *BuzzMeasureSuite) TestASpellPullIntoTheWorkspaceIsRefusedNamingWhereItMayWrite() {
+	reason := agentAuthoringCommand("magus spell pull magus/spell/go spells/go", DialectBash, s.at, s.root)
+	s.refused(reason, types.AuthoringWriteUnspliced, []string{filepath.Join(s.root, "spells/go")}, "pull into a literal temp path")
+	s.NotContains(reason, "write paths (", "an unbound caller holds no write paths to name")
+}
+
+func (s *BuzzMeasureSuite) TestASpellPullIntoTheLeaseWritePathsPasses() {
+	s.at.held = heldPaths{
+		row:       jobtypes.Job{ID: "fix/pull", Paths: jobtypes.Paths{Write: []string{"spells/**"}, Deny: []string{"spells/locked/**"}}},
+		checkouts: []string{s.root},
+	}
+	s.Empty(agentAuthoringCommand("magus spell pull magus/spell/go spells/go", DialectBash, s.at, s.root))
+	s.refused(agentAuthoringCommand("magus spell pull magus/spell/go spells/locked/go", DialectBash, s.at, s.root),
+		types.AuthoringWriteUnspliced, []string{"spells/locked/go"}, "pull into a directory inside lease fix/pull's write paths (spells/**)", "pull into a literal temp path")
+	s.refused(agentAuthoringCommand("magus spell pull magus/spell/go docs/go", DialectBash, s.at, s.root),
+		types.AuthoringWriteUnspliced, []string{"docs/go"}, "fix/pull's write paths")
+}
+
+func (s *BuzzMeasureSuite) TestASpellPullToAComputedDirectoryIsRefused() {
+	s.refused(agentAuthoringCommand(`magus spell pull magus/spell/go "$UNSET_PULL_DIR/go"`, DialectBash, s.at, s.root),
+		types.AuthoringPathUnexpanded, []string{"$UNSET_PULL_DIR"})
+}
+
+func (s *BuzzMeasureSuite) TestASpellPullIntoTheUserCacheIsRefused() {
+	s.refused(agentAuthoringCommand("magus spell pull ghcr.io/acme/spell:v1", DialectBash, s.at, s.root),
+		types.AuthoringWriteUnspliced, []string{"the user cache"}, "pull into a literal temp path")
+}
+
+func (s *BuzzMeasureSuite) TestABuzzProgramStartingAStraySpellPullIsRefused() {
+	reason := agentAuthoringCommand(`magus buzz -e 'proc\exec("magus", args: ["spell", "pull", "magus/spell/go", "spells/go"]);'`, DialectBash, s.at, s.root)
+	s.Contains(reason, fmt.Sprintf("[%s]", types.AuthoringSpawnUnclassified))
 }
