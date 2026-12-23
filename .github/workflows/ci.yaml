@@ -1137,11 +1137,12 @@ jobs:
 
       - uses: ./.github/actions/codec-deps
 
-      # gha and no default charm, as the shards run: a charm keys every step, so any other
-      # set would miss the entries they stored. Two runs, because the console imports the
-      # root and so cannot be one of coverage-measure's needs.
+      # The shards' charms, and GOEXPERIMENT unset as in their gate box, which is not
+      # passed it: both key the Go steps, so a difference in either misses what they
+      # stored. Two runs, because the console imports the root and so cannot be one of
+      # coverage-measure's needs.
       - name: Measure the console's coverage
-        run: magus run test:gha console --no-default-charms --concurrency-profile aggressive
+        run: env -u GOEXPERIMENT magus run test:gha,integration console --no-default-charms --concurrency-profile aggressive
 
       # The root's suites read the installed hooks, skills and harness configs, which a
       # fresh checkout lacks.
@@ -1154,7 +1155,7 @@ jobs:
         run: magus run install --no-default-charms .
 
       - name: Measure every other suite's coverage
-        run: magus run coverage-measure:gha . --no-default-charms --concurrency-profile aggressive
+        run: env -u GOEXPERIMENT magus run coverage-measure:gha,integration . --no-default-charms --concurrency-profile aggressive
 
       # Each profile keeps its workspace path, so cd.yaml extracts the artifact into its
       # checkout. .magus is hidden, which upload-artifact skips unless told otherwise. A

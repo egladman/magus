@@ -3078,9 +3078,14 @@ fun test_inputs(ctx: magus\Context) > void {
 // Runs the race-enabled suite separately from the CLI and Buzz suites.
 export fun race_test(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(generate, harness_install, proofreadlib\proofread_build);
-    final ran = raced_test(ctx, args: args, coverage: "-cover");
+    // Declared so coverage_measure finds the profile after a cache hit.
+    ctx.writesFiles([".magus/coverage.race*.out"]);
+    final ran = raced_test(ctx, args: args, coverage: "-coverprofile=" + cov\profilePath(RACE_PROFILE, args: args));
     if (ran.error -> e) { throw e.message; }
 }
+
+// Apart from COVERAGE_PROFILE, so the merge never rewrites a cached output.
+final RACE_PROFILE = ".magus/coverage.race.out";
 
 fun raced_test(ctx: magus\Context, args: [str], coverage: str) > result\Result::<bool> {
     try {
@@ -3214,9 +3219,14 @@ export fun coverage_render(ctx: magus\Context, args: [str]) > void !> any {
 // console imports this project, so run `magus run test console` beside it.
 // CI runs this on main after its shards, so each suite replays their entry.
 export fun coverage_measure(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(generate, test, gopherbuzz\test, diagnostics\test,
+    ctx.writesFiles([".magus/coverage.out"]);
+    // The units ci runs under gha, not test: a replay needs the target a shard stored.
+    ctx.needs(generate, race_test, cli_test, gopherbuzz\test, diagnostics\test,
         conventionslib\test, testpairing\test, scipbuzz\test, xdg\test, textlib\test, clikit\test, termkit\test,
         safetyscissors\test, oci\test, secrets\test, codec\test, spelllib\test, buzz_test);
+    final merged = cov\mergeProfiles(fs\readFile(RACE_PROFILE), second: fs\readFile(CMD_MAGUS_PROFILE));
+    if (merged.error -> e) { throw e.message; }
+    fs\writeFile(COVERAGE_PROFILE, content: merged.value!);
 }
 
 // Runs the in-file `test "..." {}` blocks in this repo's Buzz modules through magus's
