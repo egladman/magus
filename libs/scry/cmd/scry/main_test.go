@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
 	"go/parser"
 	"go/token"
 	"io"
@@ -213,27 +212,9 @@ func (s *StandaloneSuite) runJSON(args ...string) {
 	cmd := exec.CommandContext(s.T().Context(), s.bin, append([]string{"-o", "json"}, args...)...)
 	cmd.Dir = s.T().TempDir()
 	cmd.Env = []string{"HOME=" + s.T().TempDir(), "PATH=" + filepath.Dir(s.bin)}
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
 	got, err := cmd.Output()
-	// A sandbox that grants only named /proc files denies the listing; the
-	// process views must then say so instead of answering.
-	if _, listErr := os.ReadDir("/proc"); errors.Is(listErr, fs.ErrPermission) && readsProcesses(args) {
-		s.Require().Error(err, "scry %v\n%s", args, got)
-		s.Contains(string(got), "/proc", "scry %v\n%s", args, stderr.String())
-		return
-	}
-	s.Require().NoError(err, "scry %v\nstderr: %s\nstdout: %s", args, stderr.String(), got)
+	s.Require().NoError(err, "scry %v", args)
 	s.True(json.Valid(got), "scry %v", args)
-}
-
-// readsProcesses reports whether args name a view that lists the process table.
-func readsProcesses(args []string) bool {
-	if len(args) == 0 {
-		return false
-	}
-	_, err := strconv.Atoi(args[0])
-	return err == nil || args[0] == "ps" || args[0] == "show"
 }
 
 func (s *StandaloneSuite) TestMachine() { s.runJSON() }

@@ -1,4 +1,5 @@
 import "magus";
+import "os";
 import "../../magusfiles/quality/prose-lint" as prose;
 import "../../magusfiles/build/index" as index;
 import "../../magusfiles/quality/run-golangci" as golangci;
@@ -12,6 +13,14 @@ magus\project({
     "depends_on": ["../proofread", "../clikit", "../reagent", "../codec"],
     "targets": {
         "generate": {"skip_cache": "the engine drift-gates the MAGUS.md it writes; a replay would skip the check"},
+        // The Linux reader lists /proc. isolated_build runs the built binary, so it
+        // needs the grant too: a needed target gets only its own.
+        "isolated_build": {
+            "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
+        },
+        "test": {
+            "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
+        },
     },
 });
 
