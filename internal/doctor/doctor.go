@@ -75,6 +75,7 @@ type options struct {
 	skills       *agent.Catalog
 	explanations *Explanations
 	graphNodes   func(context.Context) ([]types.KnowledgeNode, error)
+	jobFence     func(root string) error
 }
 
 // Option configures a [Run] call.
@@ -108,6 +109,12 @@ func WithExplanations(e Explanations) Option { return func(o *options) { o.expla
 // reported as skipped. load runs only when that check does.
 func WithGraphNodes(load func(context.Context) ([]types.KnowledgeNode, error)) Option {
 	return func(o *options) { o.graphNodes = load }
+}
+
+// WithJobFence supplies the job store's write fence ([jobs.Location.Skew]), so a stale
+// binary's read never converts an older store. Passed in by the CLI, which compares contracts.
+func WithJobFence(fence func(root string) error) Option {
+	return func(o *options) { o.jobFence = fence }
 }
 
 // WithProbe RUNS each declared readiness probe rather than only listing it.

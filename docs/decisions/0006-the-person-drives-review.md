@@ -61,8 +61,10 @@ standard from one tree leaked into the product.
    agents reading that code instead of other humans is the moment we have lost our way
    as software engineers. Code and comments are for a human reader, and text padded for
    an agent's context window is a defect.
-4. **People merge.** An agent never enables auto-merge or queues its own pull request.
-   Whether a change met its criteria is my call.
+4. **People merge.** An agent never merges a pull request or enables auto-merge. It may
+   queue a green one by its label
+   ([ADR 0085](0085-an-agent-may-label-a-green-pull-request.md)). Whether a change met
+   its criteria is my call.
 5. **Review before publication.** The first careful read happens locally, before a push
    puts the change in front of anyone else.
 6. **Enforce only what we know is right.** magus refuses only what cannot be undone.

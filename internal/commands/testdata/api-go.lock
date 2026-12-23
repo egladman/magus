@@ -1493,8 +1493,11 @@ github.com/egladman/magus/types.CheckoutFastForwarder.FastForward imethod func(c
 github.com/egladman/magus/types.CheckoutLister type interface
 github.com/egladman/magus/types.CheckoutLister.OtherCheckouts imethod func(root string) ([]string, error)
 github.com/egladman/magus/types.CheckoutManager type interface
+github.com/egladman/magus/types.CheckoutManager.Pin imethod func(ctx context.Context, dir string, name string, rev string) (string, error)
+github.com/egladman/magus/types.CheckoutManager.PinUncommitted imethod func(ctx context.Context, dir string, name string) (string, error)
 github.com/egladman/magus/types.CheckoutManager.Preserve imethod func(ctx context.Context, dir string) (string, error)
 github.com/egladman/magus/types.CheckoutManager.PrunePreserved imethod func(ctx context.Context, dir string, before time.Time) ([]string, error)
+github.com/egladman/magus/types.CheckoutManager.Unreferenced imethod func(ctx context.Context, dir string, revs ...string) ([]string, error)
 github.com/egladman/magus/types.CheckoutManager.embeds CheckoutFastForwarder
 github.com/egladman/magus/types.CheckoutManager.embeds CheckoutLister
 github.com/egladman/magus/types.CheckoutManager.embeds CheckoutProvisioner
@@ -2845,6 +2848,7 @@ github.com/egladman/magus/types.KindLink const untyped string = "link"
 github.com/egladman/magus/types.KindMarker const untyped string = "marker"
 github.com/egladman/magus/types.KindMethod const untyped string = "method"
 github.com/egladman/magus/types.KindModule const untyped string = "module"
+github.com/egladman/magus/types.KindNotInGraph const DiagnosticCode = "MGS7007"
 github.com/egladman/magus/types.KindNote const untyped string = "note"
 github.com/egladman/magus/types.KindOp const untyped string = "op"
 github.com/egladman/magus/types.KindOwner const untyped string = "owner"
@@ -3317,6 +3321,7 @@ github.com/egladman/magus/types.Limits.HookTimeoutMs field int64 "json:\"hook_ti
 github.com/egladman/magus/types.Limits.ObservesSkillLoads field bool "json:\"observes_skill_loads,omitempty\""
 github.com/egladman/magus/types.Limits.PayloadFields field []string "json:\"payload_fields,omitempty\""
 github.com/egladman/magus/types.Limits.ResumesOnBackgroundFrom field string "json:\"resumes_on_background_from,omitempty\""
+github.com/egladman/magus/types.Limits.WiresReadHook field bool "json:\"wires_read_hook,omitempty\""
 github.com/egladman/magus/types.ListPullsRequest type struct
 github.com/egladman/magus/types.ListPullsRequest.Authors field []string
 github.com/egladman/magus/types.ListPullsRequest.Base field string

@@ -87,11 +87,14 @@ func (r Reads) SearchGraph(ctx context.Context, ws ReadWorkspace, cfg config.Con
 }
 
 // SearchLoaded queries a loaded graph. Callers supply the layers their queries need.
-func SearchLoaded(ctx context.Context, g *knowledge.Graph, read knowledge.GraphRead, table func() (*embed.Table, error), coverage CoverageFunc) knowledge.QueryResult {
+func SearchLoaded(ctx context.Context, g *knowledge.Graph, read knowledge.GraphRead, table func() (*embed.Table, error), coverage CoverageFunc) (knowledge.QueryResult, error) {
 	stop := observability.TraceFromContext(ctx).Phase("query.search")
-	out := g.QueryPage(read.Input, read.Budget, 0, 0, table)
+	out, err := g.QueryPage(read.Input, read.Budget, 0, 0, table)
 	stop()
-	return answerQuery(ctx, g, read, out, knowledge.SeedsLazyLayer(read.Input), coverage)
+	if err != nil {
+		return knowledge.QueryResult{}, err
+	}
+	return answerQuery(ctx, g, read, out, knowledge.SeedsLazyLayer(read.Input), coverage), nil
 }
 
 // answerQuery judges out, what g matched for read, and names the nearest node when

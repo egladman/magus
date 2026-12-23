@@ -6728,6 +6728,7 @@ func ObjectLimits(v types.Limits) vm.Value {
 	out.MapSet("hookTimeoutMs", vm.IntValue(int64(v.HookTimeoutMs)))
 	out.MapSet("resumesOnBackgroundFrom", vm.StringValue(v.ResumesOnBackgroundFrom))
 	out.MapSet("observesSkillLoads", vm.BoolValue(v.ObservesSkillLoads))
+	out.MapSet("wiresReadHook", vm.BoolValue(v.WiresReadHook))
 	itemsPayloadFields := make([]vm.Value, len(v.PayloadFields))
 	for indexPayloadFields := range v.PayloadFields {
 		itemsPayloadFields[indexPayloadFields] = vm.StringValue(v.PayloadFields[indexPayloadFields])

@@ -3078,9 +3078,14 @@ fun test_inputs(ctx: magus\Context) > void {
 // Runs the race-enabled suite separately from the CLI and Buzz suites.
 export fun race_test(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(generate, harness_install, proofreadlib\proofread_build);
-    final ran = raced_test(ctx, args: args, coverage: "-cover");
+    // Declared so coverage_measure finds the profile after a cache hit.
+    ctx.writesFiles([".magus/coverage.race*.out"]);
+    final ran = raced_test(ctx, args: args, coverage: "-coverprofile=" + cov\profilePath(RACE_PROFILE, args: args));
     if (ran.error -> e) { throw e.message; }
 }
+
+// Apart from COVERAGE_PROFILE, so the merge never rewrites a cached output.
+final RACE_PROFILE = ".magus/coverage.race.out";
 
 fun raced_test(ctx: magus\Context, args: [str], coverage: str) > result\Result::<bool> {
     try {
@@ -3214,9 +3219,14 @@ export fun coverage_render(ctx: magus\Context, args: [str]) > void !> any {
 // console imports this project, so run `magus run test console` beside it.
 // CI runs this on main after its shards, so each suite replays their entry.
 export fun coverage_measure(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(generate, test, gopherbuzz\test, diagnostics\test,
+    ctx.writesFiles([".magus/coverage.out"]);
+    // The units ci runs under gha, not test: a replay needs the target a shard stored.
+    ctx.needs(generate, race_test, cli_test, gopherbuzz\test, diagnostics\test,
         conventionslib\test, testpairing\test, scipbuzz\test, xdg\test, textlib\test, clikit\test, termkit\test,
         safetyscissors\test, oci\test, secrets\test, codec\test, spelllib\test, buzz_test);
+    final merged = cov\mergeProfiles(fs\readFile(RACE_PROFILE), second: fs\readFile(CMD_MAGUS_PROFILE));
+    if (merged.error -> e) { throw e.message; }
+    fs\writeFile(COVERAGE_PROFILE, content: merged.value!);
 }
 
 // Runs the in-file `test "..." {}` blocks in this repo's Buzz modules through magus's
@@ -3334,7 +3344,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                      "libs/reagent/analyzers.yaml", "libs/clikit/analyzers.yaml", "libs/codec/analyzers.yaml",
                      "libs/conventions/analyzers.yaml", "libs/diagnostics/analyzers.yaml", "libs/embed/analyzers.yaml",
                      "libs/kustomize/analyzers.yaml", "libs/proofread/train/analyzers.yaml", "libs/safetyscissors/analyzers.yaml",
-                     "libs/scipbuzz/analyzers.yaml", "libs/oci/analyzers.yaml", "libs/secrets/analyzers.yaml", "libs/termkit/analyzers.yaml",
+                     "libs/scry/analyzers.yaml", "libs/scipbuzz/analyzers.yaml", "libs/oci/analyzers.yaml", "libs/secrets/analyzers.yaml", "libs/termkit/analyzers.yaml",
                      "libs/testpairing/analyzers.yaml", "libs/text/analyzers.yaml", "libs/textsearch/analyzers.yaml",
                      "libs/xdg/analyzers.yaml", "libs/spell/analyzers.yaml",
                     "internal/agent/catalog.go", "internal/agent/skills/*/SKILL.md",
@@ -3350,19 +3360,19 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "libs/diagnostics/**/*.md", "libs/diagram/**/*.md",
                     "libs/gopherbuzz/**/*.md", "libs/testpairing/**/*.md",
                     "libs/textsearch/**/*.md", "libs/scipbuzz/**/*.md", "libs/xdg/**/*.md", "libs/spell/**/*.md", "libs/text/**/*.md", "libs/termkit/**/*.md",
-                    "libs/clikit/**/*.md", "libs/kustomize/**/*.md", "libs/safetyscissors/**/*.md", "libs/oci/**/*.md", "libs/secrets/**/*.md", "libs/codec/**/*.md",
+                    "libs/clikit/**/*.md", "libs/kustomize/**/*.md", "libs/safetyscissors/**/*.md", "libs/oci/**/*.md", "libs/secrets/**/*.md", "libs/codec/**/*.md", "libs/scry/**/*.md",
                     "proto/**/*.md",
                     "**/*_test.go", "libs/conventions/**/*_test.go", "libs/proofread/**/*_test.go",
                     "libs/diagnostics/**/*_test.go", "libs/diagram/**/*_test.go",
                     "libs/gopherbuzz/**/*_test.go", "libs/testpairing/**/*_test.go",
                     "libs/scipbuzz/**/*_test.go", "libs/xdg/**/*_test.go", "libs/spell/**/*_test.go", "libs/text/**/*_test.go", "libs/termkit/**/*_test.go",
-                    "libs/clikit/**/*_test.go", "libs/safetyscissors/**/*_test.go", "libs/oci/**/*_test.go", "libs/secrets/**/*_test.go", "libs/codec/**/*_test.go",
+                    "libs/clikit/**/*_test.go", "libs/safetyscissors/**/*_test.go", "libs/oci/**/*_test.go", "libs/secrets/**/*_test.go", "libs/codec/**/*_test.go", "libs/scry/**/*_test.go",
                     "**/*.go",
                     "libs/conventions/**/*.go", "libs/proofread/go.mod", "libs/proofread/go.sum",
                     "libs/proofread/**/*.go", "libs/proofread/train/**/*.go",
                     "libs/diagnostics/**/*.go", "libs/diagram/**/*.go", "libs/gopherbuzz/**/*.go",
                     "libs/scipbuzz/**/*.go", "libs/testpairing/**/*.go", "libs/xdg/**/*.go", "libs/spell/**/*.go", "libs/text/**/*.go", "libs/termkit/**/*.go",
-                    "libs/clikit/**/*.go", "libs/embed/**/*.go", "libs/train/**/*.go", "libs/safetyscissors/**/*.go", "libs/oci/**/*.go", "libs/secrets/**/*.go", "libs/codec/**/*.go",
+                    "libs/clikit/**/*.go", "libs/embed/**/*.go", "libs/train/**/*.go", "libs/safetyscissors/**/*.go", "libs/oci/**/*.go", "libs/secrets/**/*.go", "libs/codec/**/*.go", "libs/scry/**/*.go",
                     "libs/spell/**/*.ts", "console/**/*.ts", "docs/**/*.ts",
                     "docs/guides/integrations/agents/**/*.ts", "libs/textsearch/**/*.ts",
                     "docs/guides/integrations/agents/**/*.tsx",
@@ -3372,7 +3382,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "libs/diagnostics/**/*.buzz", "libs/diagram/**/*.buzz", "libs/gopherbuzz/**/*.buzz",
                     "libs/scipbuzz/**/*.buzz", "libs/testpairing/**/*.buzz", "libs/textsearch/**/*.buzz",
                     "libs/xdg/**/*.buzz", "libs/text/**/*.buzz", "libs/clikit/**/*.buzz", "libs/termkit/**/*.buzz", "libs/embed/**/*.buzz",
-                    "libs/train/**/*.buzz", "libs/proofread/train/**/*.buzz", "libs/safetyscissors/**/*.buzz", "libs/oci/**/*.buzz", "libs/secrets/**/*.buzz", "libs/codec/**/*.buzz",
+                    "libs/train/**/*.buzz", "libs/proofread/train/**/*.buzz", "libs/safetyscissors/**/*.buzz", "libs/oci/**/*.buzz", "libs/secrets/**/*.buzz", "libs/codec/**/*.buzz", "libs/scry/**/*.buzz",
                     "proto/**/*.buzz",
                     "**/*.css", "console/**/*.css", "docs/**/*.css",
                     "**/*.html", "console/**/*.html", "docs/**/*.html",
@@ -3464,6 +3474,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
                         "libs/proofread/train/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/safetyscissors/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/scipbuzz/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/scry/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/oci/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/secrets/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/ssg/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",

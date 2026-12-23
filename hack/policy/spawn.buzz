@@ -450,109 +450,10 @@ test "a brief for a job that owns its checkout may not teach the build either" {
     std\assert(judged(own, rows: store, unreadable: "").decision == magus\GuardDecision.deny, message: "no row pins a worker's build");
 }
 
-// A starting guess, not a measurement: change it here when it stops fitting.
-// magus only reports this count. Refusing on it is this repository's call.
-export final finishedBranchLimit = 96;
-
-// ForkCounts is what the rules read of magus\workspace().forkObservations().
-// It is copied out like Spawn. finishedBranches are the rows whose finished
-// work waits; placesOf counts them by place. unreadRows names the rows core
-// could not place, and branchesUnknown a read that answered for none.
-export object ForkCounts {
-    finishedBranches: [FinishedBranch] = [],
-    branchesUnknown: str = "",
-    unreadRows: [str] = [],
-    changesUnread: str = "",
-    changesRefresh: str = "",
-    integrateRecord: str = "",
-    commitsSinceTest: int = 0,
-    lastTest: str = "",
-    testUnknown: str = "",
-}
-
-// decideFork refuses a top-level fork once the places holding finished work
-// reach limit. Integrating and child forks pass, since they clear the
-// backlog. An unread row never counts toward the limit, so it alone never
-// refuses. A record no reader could see passes with a note, because refusing
-// on its shape would stop forks that integrate.
-export fun decideFork(fork: mandate\Fork, counts: ForkCounts, limit: int) > GuardVerdict {
-    final places = placesOf(othersBranches(counts.finishedBranches, id: fork.id));
-    if (places.len() == 0 or places.len() < limit) {
-        return magus\guard.defer();
-    }
-    if (fork.known and (fork.integrates.len() > 0 or fork.parent != "")) {
-        return magus\guard.defer();
-    }
-    // A list too old to trust counted every row on an open change alone. The
-    // count means nothing until the list is read again.
-    if (counts.changesUnread != "") {
-        final stale = "{counts.changesUnread}, so rows on open changes cannot be placed: {counts.changesRefresh}";
-        if (!fork.known) {
-            return magus\guard.advise("this fork's record could not be read, so it passes unjudged: {stale}");
-        }
-        return magus\guard.deny(stale);
-    }
-    var unread = "";
-    if (counts.unreadRows.len() > 0) {
-        unread = "; {counts.unreadRows.len()} finished row(s) unread, so not counted: `./magus job fork --stdin --dry-run` with this record names each and its fix";
-    }
-    if (counts.branchesUnknown != "") {
-        unread = "{unread}; unread, so not counted: {counts.branchesUnknown}";
-    }
-    final observations = "{places.len()} place(s) hold finished work off the base: {places.join(", ")}{unread}; "
-        + "{describeTest(counts)}. The limit is {limit} places, a starting guess: "
-        + "change finishedBranchLimit in hack/policy/spawn.buzz if it is wrong.";
-    if (!fork.known) {
-        return magus\guard.advise("this fork's record could not be read, so it passes unjudged, though it would be refused if it does not integrate. {observations}");
-    }
-    return magus\guard.deny("too many places hold finished work off the base, so this fork is refused\n{observations} "
-        + "Fork dependent work as a child of a row on an open change, which adds no place. "
-        + "For independent work a person merges a change or raises the limit. "
-        + "To fold the rows off every change into one, fork `./magus job fork --stdin --checkout <dir>` with this record: {counts.integrateRecord}");
-}
-
-// othersBranches is branches less job id's own: a re-fork reworks that work
-// rather than adding a place.
-fun othersBranches(branches: [FinishedBranch], id: str) > [FinishedBranch] {
-    if (id == "") {
-        return branches;
-    }
-    return branches.filter(fun (index: int, b: FinishedBranch) > bool => b.job != id);
-}
-
-
-fun placesOf(branches: [FinishedBranch]) > [str] {
-    final names = mut [<str>];
-    final seen: mut {str: bool} = mut {};
-    foreach (b in branches) {
-        final key = if (b.change == "") "head:{b.branch}" else "change:{b.change}";
-        if (seen.hasKey(key)) { continue; }
-        seen[key] = true;
-        final jobs = branches
-            .filter(fun (index: int, other: FinishedBranch) > bool => other.change == b.change and (b.change != "" or other.branch == b.branch))
-            .map(fun (index: int, other: FinishedBranch) > str => other.job);
-        if (b.change == "") {
-            names.append("{b.branch} (job {jobs.join(", ")}, {b.place}, {b.commits} commit(s))");
-        } else {
-            names.append("#{b.change} (open change, job(s) {jobs.join(", ")})");
-        }
-    }
-    return names;
-}
-
-fun describeTest(counts: ForkCounts) > str {
-    if (counts.testUnknown != "") {
-        return "commits since the last full test: unknown, {counts.testUnknown}";
-    }
-    return "{counts.commitsSinceTest} commit(s) since the last full test, {counts.lastTest}";
-}
-
-// decideForkLine judges the forks on a line. observations runs once, and only for a
-// fork that could be refused. unreaped runs once, for a line that forks. It refuses any
-// fork while a row the caller forked sits exited with no `job reap`. A re-fork of such a
-// row passes: it reworks that row.
-export fun decideForkLine(programs: [helpers\Program], line: str, read: fun (path: str) > str, observations: fun () > ForkCounts, limit: int, unreaped: fun () > helpers\Unreaped) > GuardVerdict {
-    var counted: ForkCounts? = null;
+// decideForkLine judges the forks on a line. unreaped runs once, for a line that
+// forks. It refuses any fork while a row the caller forked sits exited with no
+// `job reap`. A re-fork of such a row passes: it reworks that row.
+export fun decideForkLine(programs: [helpers\Program], line: str, read: fun (path: str) > str, unreaped: fun () > helpers\Unreaped) > GuardVerdict {
     var pending: helpers\Unreaped? = null;
     var note = magus\guard.defer();
     foreach (index, p in programs) {
@@ -575,16 +476,6 @@ export fun decideForkLine(programs: [helpers\Program], line: str, read: fun (pat
             if (held.decision == magus\GuardDecision.advise) {
                 note = held;
             }
-        }
-        if (fork.known and (fork.integrates.len() > 0 or fork.parent != "")) {
-            continue;
-        }
-        if (counted == null) {
-            counted = observations();
-        }
-        final judged = decideFork(fork, counts: counted!, limit: limit);
-        if (judged.decision != magus\GuardDecision.defer) {
-            return judged;
         }
     }
     return note;
@@ -613,19 +504,6 @@ fun forkRecord(programs: [helpers\Program], at: int, line: str, read: fun (path:
     return "";
 }
 
-fun waiting(branches: int, commits: int = 3) > ForkCounts {
-    final names = mut [<FinishedBranch>];
-    for (var i = 0; i < branches; i = i + 1) {
-        names.append(FinishedBranch{ branch = "done-{i}", job = "done-{i}", commits = 1, place = "local" });
-    }
-    return ForkCounts{
-        finishedBranches = names,
-        integrateRecord = "\{\"api_version\":\"safetyscissors.job/v1alpha1\",\"id\":\"integrate-branches\"\}",
-        commitsSinceTest = commits,
-        lastTest = "out1a2b3c at abc123",
-    };
-}
-
 fun forkProgram(args: [str]) > helpers\Program {
     return helpers\Program{ name = "magus", args = ["job", "fork"] + args, repeats = false };
 }
@@ -647,7 +525,7 @@ fun pendingOf(rows: [str], unknown: str = "", asked: mut [str]) > fun () > helpe
 
 test "a fork is refused while a row the caller forked sits exited with no wait" {
     final asked = mut [<str>];
-    final v = decideForkLine([forkProgram(["next", "--read-only"])], line: "./magus job fork next --read-only", read: noFile, observations: fun () > ForkCounts { return waiting(0); }, limit: 10, unreaped: pendingOf(["hfix/a", "hfix/b"], asked: asked));
+    final v = decideForkLine([forkProgram(["next", "--read-only"])], line: "./magus job fork next --read-only", read: noFile, unreaped: pendingOf(["hfix/a", "hfix/b"], asked: asked));
     std\assert(v.decision == magus\GuardDecision.deny, message: v.reason);
     std\assert(v.reason.indexOf("./magus job reap hfix/a") != null and v.reason.indexOf("./magus job reap hfix/b") != null, message: v.reason);
     verdict\assertVerdict(v.reason, label: "a fork over unreaped rows");
@@ -655,225 +533,62 @@ test "a fork is refused while a row the caller forked sits exited with no wait" 
 
 test "a child or integrating fork is refused too" {
     final rows = pendingOf(["hfix/a"], asked: mut [<str>]);
-    final child = decideForkLine([forkProgram(["kid", "--parent", "next"])], line: "./magus job fork kid --parent next", read: noFile, observations: nonePendingCounts, limit: 10, unreaped: rows);
+    final child = decideForkLine([forkProgram(["kid", "--parent", "next"])], line: "./magus job fork kid --parent next", read: noFile, unreaped: rows);
     std\assert(child.decision == magus\GuardDecision.deny, message: "a child");
     final land = "\{\"id\":\"land\",\"integrates\":[\"done-0\"]\}";
-    final integrating = decideForkLine([forkProgram(["--stdin"])], line: "./magus job fork --stdin <<'EOF'\n{land}\nEOF", read: noFile, observations: nonePendingCounts, limit: 10, unreaped: rows);
+    final integrating = decideForkLine([forkProgram(["--stdin"])], line: "./magus job fork --stdin <<'EOF'\n{land}\nEOF", read: noFile, unreaped: rows);
     std\assert(integrating.decision == magus\GuardDecision.deny, message: "an integrating fork");
-}
-
-fun nonePendingCounts() > ForkCounts {
-    return waiting(0);
 }
 
 test "a re-fork of the unreaped row itself passes, and so do the dry run and the schema" {
     final rows = pendingOf(["hfix/a"], asked: mut [<str>]);
     final plain = "\{\"id\":\"hfix/a\"\}";
-    final refork = decideForkLine([forkProgram(["--stdin"])], line: "./magus job fork --stdin <<'EOF'\n{plain}\nEOF", read: noFile, observations: nonePendingCounts, limit: 10, unreaped: rows);
+    final refork = decideForkLine([forkProgram(["--stdin"])], line: "./magus job fork --stdin <<'EOF'\n{plain}\nEOF", read: noFile, unreaped: rows);
     std\assert(refork.decision == magus\GuardDecision.defer, message: refork.reason);
     final other = "\{\"id\":\"hfix/b\"\}";
-    final blocked = decideForkLine([forkProgram(["--stdin"])], line: "./magus job fork --stdin <<'EOF'\n{other}\nEOF", read: noFile, observations: nonePendingCounts, limit: 10, unreaped: rows);
+    final blocked = decideForkLine([forkProgram(["--stdin"])], line: "./magus job fork --stdin <<'EOF'\n{other}\nEOF", read: noFile, unreaped: rows);
     std\assert(blocked.decision == magus\GuardDecision.deny, message: "another id");
-    final dry = decideForkLine([forkProgram(["--stdin", "--dry-run"])], line: "./magus job fork --stdin --dry-run <<'EOF'\n{other}\nEOF", read: noFile, observations: nonePendingCounts, limit: 10, unreaped: rows);
+    final dry = decideForkLine([forkProgram(["--stdin", "--dry-run"])], line: "./magus job fork --stdin --dry-run <<'EOF'\n{other}\nEOF", read: noFile, unreaped: rows);
     std\assert(dry.decision == magus\GuardDecision.defer, message: "dry-run");
-    final schema = decideForkLine([forkProgram(["--schema"])], line: "./magus job fork --schema", read: noFile, observations: nonePendingCounts, limit: 10, unreaped: rows);
+    final schema = decideForkLine([forkProgram(["--schema"])], line: "./magus job fork --schema", read: noFile, unreaped: rows);
     std\assert(schema.decision == magus\GuardDecision.defer, message: "schema");
 }
 
 test "a fork with nothing pending passes" {
-    final v = decideForkLine([forkProgram(["next", "--read-only"])], line: "./magus job fork next --read-only", read: noFile, observations: nonePendingCounts, limit: 10, unreaped: nonePending);
+    final v = decideForkLine([forkProgram(["next", "--read-only"])], line: "./magus job fork next --read-only", read: noFile, unreaped: nonePending);
     std\assert(v.decision == magus\GuardDecision.defer, message: v.reason);
 }
 
-test "an unreadable store advises on a fork and still judges the limit" {
+test "an unreadable store advises on a fork" {
     final asked = mut [<str>];
-    final noted = decideForkLine([forkProgram(["next", "--read-only"])], line: "./magus job fork next --read-only", read: noFile, observations: nonePendingCounts, limit: 10, unreaped: pendingOf([], unknown: "store locked", asked: asked));
+    final noted = decideForkLine([forkProgram(["next", "--read-only"])], line: "./magus job fork next --read-only", read: noFile, unreaped: pendingOf([], unknown: "store locked", asked: asked));
     std\assert(noted.decision == magus\GuardDecision.advise and noted.reason.indexOf("store locked") != null, message: noted.reason);
-    final over = decideForkLine([forkProgram(["next", "--read-only"])], line: "./magus job fork next --read-only", read: noFile, observations: fun () > ForkCounts { return waiting(10); }, limit: 10, unreaped: pendingOf([], unknown: "store locked", asked: asked));
-    std\assert(over.decision == magus\GuardDecision.deny, message: "the limit still refuses");
 }
 
 test "the rows are read once for a line of forks and never for another command" {
     final asked = mut [<str>];
     final fork = forkProgram(["next", "--read-only"]);
-    final looped = decideForkLine([fork, fork, fork], line: "for n in 0 1 2; do ./magus job fork next --read-only; done", read: noFile, observations: nonePendingCounts, limit: 10, unreaped: pendingOf([], asked: asked));
+    final looped = decideForkLine([fork, fork, fork], line: "for n in 0 1 2; do ./magus job fork next --read-only; done", read: noFile, unreaped: pendingOf([], asked: asked));
     std\assert(looped.decision == magus\GuardDecision.defer and asked.len() == 1, message: "read {asked.len()} times");
     final other = mut [<str>];
-    final v = decideForkLine([helpers\Program{ name = "magus", args = ["ls", "jobs"], repeats = false }], line: "./magus ls jobs", read: noFile, observations: nonePendingCounts, limit: 10, unreaped: pendingOf(["a"], asked: other));
+    final v = decideForkLine([helpers\Program{ name = "magus", args = ["ls", "jobs"], repeats = false }], line: "./magus ls jobs", read: noFile, unreaped: pendingOf(["a"], asked: other));
     std\assert(v.decision == magus\GuardDecision.defer and other.len() == 0, message: "read {other.len()} times");
 }
 
-test "a re-fork does not count its own finished branch toward the limit" {
-    std\assert(decideFork(mandate\Fork{ id = "done-3" }, counts: waiting(10), limit: 10).decision == magus\GuardDecision.defer, message: "its own branch");
-    std\assert(decideFork(mandate\Fork{ id = "done-1" }, counts: waiting(11), limit: 10).decision == magus\GuardDecision.deny, message: "ten others still refuse");
-    final renamed = ForkCounts{ finishedBranches = waiting(9).finishedBranches + [FinishedBranch{ branch = "feature", job = "done-9", commits = 1, place = "local" }] };
-    std\assert(decideFork(mandate\Fork{ id = "done-9" }, counts: renamed, limit: 10).decision == magus\GuardDecision.defer, message: "matched by job id, not branch name");
-}
-
-test "two jobs at one head need one integration even on a retry" {
-    final counts = ForkCounts{ finishedBranches = [
-        FinishedBranch{ branch = "shared", job = "one", commits = 1, place = "local" },
-        FinishedBranch{ branch = "shared", job = "two", commits = 1, place = "local" },
-    ] };
-    std\assert(placesOf(counts.finishedBranches).len() == 1, message: "shared head");
-    std\assert(decideFork(mandate\Fork{ id = "one" }, counts: counts, limit: 1).decision == magus\GuardDecision.deny, message: "two still waits");
-}
-
-test "rows on one open change count as one place" {
-    final stacked = mut [<FinishedBranch>];
-    foreach (id in ["a", "b", "c"]) {
-        stacked.append(FinishedBranch{ branch = id, job = id, commits = 1, place = "proposed", change = "988" });
-    }
-    final counts = ForkCounts{ finishedBranches = waiting(9).finishedBranches + stacked };
-    std\assert(placesOf(counts.finishedBranches).len() == 10, message: "nine rows and one change");
-    final v = decideFork(mandate\Fork{ id = "next" }, counts: counts, limit: 10);
-    std\assert(v.decision == magus\GuardDecision.deny and v.reason.indexOf("#988 (open change, job(s) a, b, c)") != null, message: v.reason);
-    std\assert(decideFork(mandate\Fork{ id = "next" }, counts: counts, limit: 11).decision == magus\GuardDecision.defer, message: "stacking adds one place");
-}
-
-test "a top-level fork at the limit is refused, printing both counts, the last test and the file" {
-    final v = verdict\checked(decideFork(mandate\Fork{ id = "next" }, counts: waiting(10), limit: 10), label: "at the limit");
-    std\assert(v.decision == magus\GuardDecision.deny, message: "at the branch limit");
-    foreach (want in ["10 place(s)", "done-9 (job done-9", "3 commit(s)", "out1a2b3c at abc123", "hack/policy/spawn.buzz", "integrate-branches"]) {
-        std\assert(v.reason.indexOf(want) != null, message: "{want} in {v.reason}");
-    }
-}
-
-test "raising the limit lets the same fork through" {
-    final v = decideFork(mandate\Fork{ id = "next" }, counts: waiting(10), limit: 10 + 1);
-    std\assert(v.decision == magus\GuardDecision.defer, message: v.reason);
-}
-
-test "commits alone never refuse" {
-    final v = decideFork(mandate\Fork{ id = "next" }, counts: waiting(0, commits: 100000), limit: 10);
-    std\assert(v.decision == magus\GuardDecision.defer, message: v.reason);
-}
-
-test "below the limit, integrating, or a child of a job passes" {
-    final over = waiting(10);
-    std\assert(decideFork(mandate\Fork{ id = "next" }, counts: waiting(9), limit: 10).decision == magus\GuardDecision.defer, message: "below");
-    std\assert(decideFork(mandate\Fork{ id = "land", integrates = ["done-0"] }, counts: over, limit: 10).decision == magus\GuardDecision.defer, message: "integrates");
-    std\assert(decideFork(mandate\Fork{ id = "child", parent = "next" }, counts: over, limit: 10).decision == magus\GuardDecision.defer, message: "child");
-}
-
-test "a branch count that could not be read never refuses" {
-    final unknown = ForkCounts{ branchesUnknown = "version control is disabled here" };
-    std\assert(decideFork(mandate\Fork{ id = "next" }, counts: unknown, limit: 0).decision == magus\GuardDecision.defer, message: "unknown");
-}
-
-test "unread branches do not count, but enough unmerged ones still refuse and name them" {
-    final some = waiting(10);
-    final counts = ForkCounts{
-        finishedBranches = some.finishedBranches,
-        branchesUnknown = "3 finished branch(es) unread: stale (job stale): bad object",
-        integrateRecord = some.integrateRecord,
-    };
-    final v = decideFork(mandate\Fork{ id = "next" }, counts: counts, limit: 10);
-    std\assert(v.decision == magus\GuardDecision.deny and v.reason.indexOf("bad object") != null, message: v.reason);
-    final fewer = ForkCounts{ finishedBranches = waiting(9).finishedBranches, branchesUnknown = counts.branchesUnknown };
-    std\assert(decideFork(mandate\Fork{ id = "next" }, counts: fewer, limit: 10).decision == magus\GuardDecision.defer, message: "nine known");
-}
-
-test "a stale change list past the limit refuses with only the command that reads it again" {
-    final some = waiting(12);
-    final counts = ForkCounts{
-        finishedBranches = some.finishedBranches,
-        changesUnread = "the change list is 1h5m0s old, past 1h0m0s",
-        changesRefresh = "./magus queue ls --provider github --base main",
-        integrateRecord = some.integrateRecord,
-    };
-    final v = decideFork(mandate\Fork{ id = "next" }, counts: counts, limit: 10);
-    std\assert(v.decision == magus\GuardDecision.deny, message: v.reason);
-    std\assert(v.reason == "the change list is 1h5m0s old, past 1h0m0s, so rows on open changes cannot be placed: ./magus queue ls --provider github --base main", message: v.reason);
-    final below = ForkCounts{ finishedBranches = waiting(9).finishedBranches, changesUnread = counts.changesUnread, changesRefresh = counts.changesRefresh };
-    std\assert(decideFork(mandate\Fork{ id = "next" }, counts: below, limit: 10).decision == magus\GuardDecision.defer, message: "an over-count below the limit passes");
-}
-
-test "unread rows print as a count and one command, never each row" {
-    final rows = mut [<str>];
-    for (var i = 0; i < 72; i = i + 1) {
-        rows.append("job old-{i}: no head is recorded; restore the commit");
-    }
-    final counts = ForkCounts{ finishedBranches = waiting(10).finishedBranches, unreadRows = rows };
-    final v = decideFork(mandate\Fork{ id = "next" }, counts: counts, limit: 10);
-    std\assert(v.decision == magus\GuardDecision.deny, message: v.reason);
-    std\assert(v.reason.indexOf("72 finished row(s) unread") != null and v.reason.indexOf("--dry-run") != null, message: v.reason);
-    std\assert(v.reason.indexOf("old-0") == null, message: v.reason);
-}
-
 test "a line reads the fork's record from a heredoc, a redirect, an echo or a cat" {
-    final over = fun () > ForkCounts {
-        return waiting(10);
-    };
-    final integrating = "\{\"id\":\"land\",\"integrates\":[\"done-0\"]\}";
+    final again = "\{\"id\":\"hfix/a\"\}";
     final plain = "\{\"id\":\"next\"\}";
     final file = fun (path: str) > str {
-        return if (path == "land.json") integrating else plain;
+        return if (path == "again.json") again else plain;
     };
+    final rows = pendingOf(["hfix/a"], asked: mut [<str>]);
     final stdin = forkProgram(["--stdin"]);
-    final heredoc = "./magus job fork --stdin <<'EOF'\n{integrating}\nEOF";
-    std\assert(decideForkLine([stdin], line: heredoc, read: noFile, observations: over, limit: 10, unreaped: nonePending).decision == magus\GuardDecision.defer, message: "heredoc");
-    std\assert(decideForkLine([stdin], line: "./magus job fork --stdin < land.json", read: file, observations: over, limit: 10, unreaped: nonePending).decision == magus\GuardDecision.defer, message: "redirect");
-    std\assert(decideForkLine([stdin], line: "./magus job fork --stdin < plain.json", read: file, observations: over, limit: 10, unreaped: nonePending).decision == magus\GuardDecision.deny, message: "a redirected plain fork");
-    final echo = helpers\Program{ name = "echo", args = [integrating], repeats = false };
-    std\assert(decideForkLine([echo, stdin], line: "echo x | ./magus job fork --stdin", read: noFile, observations: over, limit: 10, unreaped: nonePending).decision == magus\GuardDecision.defer, message: "echo");
+    final heredoc = "./magus job fork --stdin <<'EOF'\n{again}\nEOF";
+    std\assert(decideForkLine([stdin], line: heredoc, read: noFile, unreaped: rows).decision == magus\GuardDecision.defer, message: "heredoc");
+    std\assert(decideForkLine([stdin], line: "./magus job fork --stdin < again.json", read: file, unreaped: rows).decision == magus\GuardDecision.defer, message: "redirect");
+    std\assert(decideForkLine([stdin], line: "./magus job fork --stdin < plain.json", read: file, unreaped: rows).decision == magus\GuardDecision.deny, message: "a redirected other fork");
+    final echo = helpers\Program{ name = "echo", args = [again], repeats = false };
+    std\assert(decideForkLine([echo, stdin], line: "echo x | ./magus job fork --stdin", read: noFile, unreaped: rows).decision == magus\GuardDecision.defer, message: "echo");
     final cat = helpers\Program{ name = "cat", args = ["plain.json"], repeats = false };
-    std\assert(decideForkLine([cat, stdin], line: "cat plain.json | ./magus job fork --stdin", read: file, observations: over, limit: 10, unreaped: nonePending).decision == magus\GuardDecision.deny, message: "cat");
-}
-
-test "a record no reader can see passes with a note past the limit" {
-    final over = fun () > ForkCounts {
-        return waiting(10);
-    };
-    final v = decideForkLine([forkProgram(["--stdin"])], line: "./magus job fork --stdin", read: noFile, observations: over, limit: 10, unreaped: nonePending);
-    std\assert(v.decision == magus\GuardDecision.advise, message: v.reason);
-    std\assert(v.reason.indexOf("hack/policy/spawn.buzz") != null, message: v.reason);
-}
-
-test "a named fork is judged, a child reads no observations, and another command passes" {
-    final over = fun () > ForkCounts {
-        return waiting(10);
-    };
-    final refused = decideForkLine([forkProgram(["next", "--read-only"])], line: "./magus job fork next --read-only", read: noFile, observations: over, limit: 10, unreaped: nonePending);
-    std\assert(refused.decision == magus\GuardDecision.deny, message: "a named fork");
-    final unread = fun () > ForkCounts {
-        std\assert(false, message: "a child reads no observations");
-        return ForkCounts{};
-    };
-    std\assert(decideForkLine([forkProgram(["kid", "--parent", "next"])], line: "./magus job fork kid --parent next", read: noFile, observations: unread, limit: 10, unreaped: nonePending).decision == magus\GuardDecision.defer, message: "a child");
-    std\assert(decideForkLine([helpers\Program{ name = "magus", args = ["ls", "jobs"], repeats = false }], line: "./magus ls jobs", read: noFile, observations: unread, limit: 10, unreaped: nonePending).decision == magus\GuardDecision.defer, message: "another verb");
-}
-
-test "a line of five forks reads the observations once" {
-    final calls = mut [<int>];
-    final few = fun () > ForkCounts {
-        calls.append(1);
-        return waiting(3);
-    };
-    final fork = forkProgram(["next", "--read-only"]);
-    final line = "for n in 0 1 2 3 4; do ./magus job fork next --read-only; done";
-    final v = decideForkLine([fork, fork, fork, fork, fork], line: line, read: noFile, observations: few, limit: 10, unreaped: nonePending);
-    std\assert(v.decision == magus\GuardDecision.defer, message: v.reason);
-    std\assert(calls.len() == 1, message: "observations ran {calls.len()} times");
-}
-
-test "--schema passes past the limit, since it writes no row" {
-    final over = fun () > ForkCounts {
-        return waiting(10);
-    };
-    final line = "./magus job fork --schema -o json";
-    final v = decideForkLine([forkProgram(["--schema", "-o", "json"])], line: line, read: noFile, observations: over, limit: 10, unreaped: nonePending);
-    std\assert(v.decision == magus\GuardDecision.defer, message: v.reason);
-}
-
-test "--dry-run passes past the limit, even for a plain record that would be refused" {
-    final over = fun () > ForkCounts {
-        return waiting(10);
-    };
-    final plain = "\{\"id\":\"next\"\}";
-    final line = "./magus job fork --stdin --dry-run <<'EOF'\n{plain}\nEOF";
-    final dry = forkProgram(["--stdin", "--dry-run"]);
-    std\assert(decideForkLine([dry], line: line, read: noFile, observations: over, limit: 10, unreaped: nonePending).decision == magus\GuardDecision.defer, message: "dry-run");
-    final live = forkProgram(["--stdin"]);
-    std\assert(decideForkLine([live], line: "./magus job fork --stdin <<'EOF'\n{plain}\nEOF", read: noFile, observations: over, limit: 10, unreaped: nonePending).decision == magus\GuardDecision.deny, message: "a live plain fork is still refused");
+    std\assert(decideForkLine([cat, stdin], line: "cat plain.json | ./magus job fork --stdin", read: file, unreaped: rows).decision == magus\GuardDecision.deny, message: "cat");
 }

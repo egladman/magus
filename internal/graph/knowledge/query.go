@@ -14,6 +14,7 @@ import (
 
 	"github.com/egladman/magus/internal/deps"
 	"github.com/egladman/magus/internal/file"
+	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/libs/embed"
 	"github.com/egladman/magus/types"
 )
@@ -148,6 +149,53 @@ const DefaultBudget = 50
 var knownFields = map[string]bool{
 	"kind": true, "project": true, "id": true, "relation": true, "language": true, "role": true,
 	"layer": true, "family": true, "stamp": true,
+}
+
+// builtinNodeKinds is every kind magus itself mints. A kind the loaded layers hold no node
+// of is still a fair question, so these pass without a graph to vouch for them.
+var builtinNodeKinds = []string{
+	types.KindProject, types.KindTarget, types.KindSpell, types.KindOp, types.KindTool,
+	types.KindCharm, types.KindModule, types.KindMethod, types.KindDiagnostic, types.KindDoc,
+	types.KindDocSection, types.KindFile, types.KindDir, types.KindFunction, types.KindImport,
+	types.KindRationale, types.KindOwner, types.KindSymbol, types.KindAuthor, types.KindNote,
+	types.KindPackage, types.KindLink, types.KindMarker, types.KindDiagram,
+}
+
+// checkKinds fails with KindNotInGraph when q filters on a kind that is neither built in
+// nor carried by a node of g. Matched as text, such a kind answers "absent" about
+// something that was never searched.
+func (g *Graph) checkKinds(q parsedQuery) error {
+	known := slices.Clone(builtinNodeKinds)
+	for _, n := range g.nodes {
+		if n.Kind != "" {
+			known = append(known, n.Kind)
+		}
+	}
+	slices.Sort(known)
+	known = slices.Compact(known)
+	bad, unknown := unknownKind(q, known)
+	if !unknown {
+		return nil
+	}
+	return types.DiagnosticErrorf(types.KindNotInGraph,
+		"kind %q is not a node kind (kinds here: %s); for Go code run %s",
+		bad, strings.Join(known, ", "), hint.Query.With("'kind=symbol <words>'"))
+}
+
+// unknownKind returns the first kind value or regex of q that matches nothing in known.
+// Exclusions count: kind!=bogus filters nothing and reads as if it had.
+func unknownKind(q parsedQuery, known []string) (string, bool) {
+	for _, v := range slices.Concat(q.fields["kind"], q.negFields["kind"]) {
+		if !slices.ContainsFunc(known, func(k string) bool { return matchesKind(k, []string{v}) }) {
+			return v, true
+		}
+	}
+	for _, re := range q.reFields["kind"] {
+		if !slices.ContainsFunc(known, re.MatchString) {
+			return re.String(), true
+		}
+	}
+	return "", false
 }
 
 // CompileQuery resolves the typed selectors once, before choosing symbol shards.
@@ -542,7 +590,7 @@ func (g *Graph) neighborhood(seeds []string, budget int, relations []string) (*G
 // Query resolves the input to seeds and returns the ranked matches plus their
 // neighborhood subgraph, bounded by budget. It is the unpaged view: every match, in
 // one response: QueryPage with a zero offset and no limit, so the two cannot drift.
-func (g *Graph) Query(input string, budget int) types.KnowledgeQueryOutput {
+func (g *Graph) Query(input string, budget int) (types.KnowledgeQueryOutput, error) {
 	return g.QueryPage(input, budget, 0, 0, nil)
 }
 
@@ -555,13 +603,8 @@ func (g *Graph) Query(input string, budget int) types.KnowledgeQueryOutput {
 //
 // It ranks under the shipped weights and table, a loader as RetrieveOptions.Table takes
 // (nil skips the embed list), with no reader context; QueryRanked takes one.
-func (g *Graph) QueryPage(input string, budget, offset, limit int, table func() (*embed.Table, error)) types.KnowledgeQueryOutput {
-	out, err := g.QueryRanked(input, budget, offset, limit, RetrieveOptions{Weights: ShippedWeights(), Table: table})
-	if err != nil {
-		// Only weights the rankers refuse fail Retrieve, and the shipped file is validated.
-		panic(fmt.Sprintf("knowledge: shipped weights refused: %v", err))
-	}
-	return out
+func (g *Graph) QueryPage(input string, budget, offset, limit int, table func() (*embed.Table, error)) (types.KnowledgeQueryOutput, error) {
+	return g.QueryRanked(input, budget, offset, limit, RetrieveOptions{Weights: ShippedWeights(), Table: table})
 }
 
 // Select resolves the input to seeds and returns the induced neighborhood as a
