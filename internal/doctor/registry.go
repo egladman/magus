@@ -435,6 +435,13 @@ var allChecks = []checkDef{
 		},
 	},
 	{
+		Name:           "job-heads",
+		Doc:            "each unlanded job's recorded head is held by a ref, so no gc can drop its commits",
+		Evidence:       check.EvidenceMeasured,
+		NeedsWorkspace: true,
+		run:            func(ctx context.Context, r *runner, _ []*types.Project) check.Check { return r.checkJobHeads(ctx) },
+	},
+	{
 		Name:           "stale-worktrees",
 		Doc:            "checkout directories under .claude/worktrees that the VCS no longer tracks",
 		Evidence:       check.EvidenceMeasured,

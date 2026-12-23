@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 
@@ -29,11 +30,47 @@ func (s *Store) noteNoAuthority(row job.Job) {
 // a dirty-patch digest when the tree is dirty. It is "" where no checkout or
 // version control answers.
 func (s *Store) committedRevision(ctx context.Context) string {
-	token, err := s.CheckoutToken(ctx)
+	return committedRevisionAt(ctx, s.root)
+}
+
+// committedRevisionAt is [Store.committedRevision] for the checkout at dir.
+func committedRevisionAt(ctx context.Context, dir string) string {
+	token, err := (&Store{storeConfig: storeConfig{root: dir}}).CheckoutToken(ctx)
 	if err != nil {
 		return ""
 	}
 	return token
+}
+
+// advanceToCheckout moves row's Authority to the committed revision of dir. Where that
+// cannot be read, or the advance is refused, the row keeps its own and a notice says why.
+func (s *Store) advanceToCheckout(ctx context.Context, row job.Job, dir string) (job.Job, error) {
+	head := committedRevisionAt(ctx, dir)
+	switch head {
+	case "":
+		s.noteKeptAuthority(row, dir, "the version control there names no committed revision")
+		return row, nil
+	case row.Authority:
+		return row, nil
+	}
+	advanced, err := s.writeAuthority(ctx, row.ID, head)
+	var refused *job.RefusedError
+	switch {
+	case errors.As(err, &refused):
+		s.noteKeptAuthority(row, dir, refused.Verdict.Reason)
+		return row, nil
+	case err != nil:
+		return row, err
+	}
+	return advanced, nil
+}
+
+func (s *Store) noteKeptAuthority(row job.Job, dir, cause string) {
+	out := s.notices
+	if out == nil {
+		out = os.Stderr
+	}
+	fmt.Fprintf(out, "job: %s is bound to %s and keeps the authority %q, not that checkout's: %s\n", row.ID, dir, row.Authority, cause)
 }
 
 // AdvanceAuthority moves row id's Authority to the store checkout's HEAD and
@@ -45,6 +82,10 @@ func (s *Store) AdvanceAuthority(ctx context.Context, id string) (job.Job, error
 	if head == "" {
 		return job.Job{}, fmt.Errorf("jobs: %s's authority cannot advance: the version control at %q names no committed revision", id, s.root)
 	}
+	return s.writeAuthority(ctx, id, head)
+}
+
+func (s *Store) writeAuthority(ctx context.Context, id, head string) (job.Job, error) {
 	return s.Mutate(ctx, id, job.AsAdvance, func(cur *job.Job, exists bool, _ int64) error {
 		if !exists {
 			return fmt.Errorf("jobs: %s is not declared, so it has no authority to advance", id)

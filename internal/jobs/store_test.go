@@ -2174,3 +2174,50 @@ func (s *fenceSuite) TestNoSkewSaysSoOnce() {
 	s.Require().NoError(err)
 	s.Equal(fmt.Sprintf("job: this magus fills no contract check into its job store, so nothing judged it against the contract %s carries before it wrote %s\n", s.loc.Root, path), notices.String())
 }
+
+// StoreHookPinSuite proves the store's own end and delete writes pin a row's work first,
+// which every reap verdict and `magus job rm` goes through.
+type StoreHookPinSuite struct {
+	suite.Suite
+	work  heldWork
+	store *Store
+}
+
+func TestStoreHookPinSuite(t *testing.T) {
+	suite.Run(t, new(StoreHookPinSuite))
+}
+
+func (s *StoreHookPinSuite) SetupTest() {
+	s.work = newHeldWork(s.T())
+	s.store = NewStore(tempLocation(s.T(), s.work.repo.Root()))
+}
+
+func (s *StoreHookPinSuite) TestAVerdictEndingARowPinsTheWork() {
+	plant(s.T(), s.store, s.work.row("w"))
+	ended, err := s.store.Update(s.T().Context(), "w", func(r *job.Job) { r.State = job.StateFail })
+	s.Require().NoError(err)
+	s.Equal(job.StateFail, ended.State)
+	s.work.requireKept(s.T(), "w")
+}
+
+func (s *StoreHookPinSuite) TestDeletingARowPinsTheWork() {
+	row := s.work.row("w")
+	row.State = job.StateNoReturn
+	plant(s.T(), s.store, row)
+	_, err := s.store.Delete(s.T().Context(), "w", true)
+	s.Require().NoError(err)
+	s.work.requireKept(s.T(), "w")
+}
+
+func (s *StoreHookPinSuite) TestARowWhoseWorkCannotBePinnedIsNotDeleted() {
+	dir := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, ".git"), fmt.Appendf(nil, "gitdir: %s\n", filepath.Join(dir, "missing")), 0o644))
+	row := s.work.row("w")
+	row.State, row.CheckoutRoot = job.StateNoReturn, dir
+	plant(s.T(), s.store, row)
+	_, err := s.store.Delete(s.T().Context(), "w", true)
+	s.Require().ErrorContains(err, "row stays")
+	rows, err := s.store.List(s.T().Context(), job.IncludingEnded())
+	s.Require().NoError(err)
+	s.Len(rows, 1)
+}

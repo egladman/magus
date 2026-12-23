@@ -929,7 +929,7 @@ func TestAnOpenChangeHoldsItsRowsByContent(t *testing.T) {
 	driver, why := resolveDriver(t.Context(), repo.Root())
 	require.NotNil(t, driver, why)
 	place := func(open OpenChanges) workPlace {
-		placed, _, err := placeWith(t.Context(), driver, repo.Root(), rows, open, time.Now())
+		placed, _, err := placeWith(t.Context(), driver, repo.Root(), rows, nil, open, time.Now())
 		require.NoError(t, err)
 		return placed[0]
 	}
@@ -1061,7 +1061,7 @@ func TestAnUnreadBranchIsUnreadNotMerged(t *testing.T) {
 	driver, why := resolveDriver(t.Context(), repo.Root())
 	require.NotNil(t, driver, why)
 
-	got, _, err := placeWith(t.Context(), failedMissing{VCSDriver: driver}, repo.Root(), finished, fresh(), time.Now())
+	got, _, err := placeWith(t.Context(), failedMissing{VCSDriver: driver}, repo.Root(), finished, nil, fresh(), time.Now())
 	require.NoError(t, err)
 
 	require.Len(t, got, 1)
@@ -1106,9 +1106,9 @@ func TestASecondReadOverUnchangedTipsRunsNoRangeRead(t *testing.T) {
 	var reads atomic.Int64
 	counted := countedMissing{VCSDriver: driver, reads: &reads}
 
-	first, _, err := placeWith(t.Context(), counted, repo.Root(), finished, fresh(), time.Now())
+	first, _, err := placeWith(t.Context(), counted, repo.Root(), finished, nil, fresh(), time.Now())
 	require.NoError(t, err)
-	second, _, err := placeWith(t.Context(), counted, repo.Root(), finished, fresh(), time.Now())
+	second, _, err := placeWith(t.Context(), counted, repo.Root(), finished, nil, fresh(), time.Now())
 	require.NoError(t, err)
 
 	want := []Unintegrated{{Job: "pending", Branch: "pending", Commits: 1}}
@@ -1144,7 +1144,7 @@ func (s *IntegratedByContentSuite) branch(name string, files map[string]string) 
 func (s *IntegratedByContentSuite) waiting(ids ...string) ([]Unintegrated, string) {
 	driver, why := resolveDriver(s.T().Context(), s.repo.Root())
 	s.Require().NotNil(driver, why)
-	placed, note, err := placeWith(s.T().Context(), driver, s.repo.Root(), headed(s.repo, ids...), fresh(), time.Now())
+	placed, note, err := placeWith(s.T().Context(), driver, s.repo.Root(), headed(s.repo, ids...), nil, fresh(), time.Now())
 	s.Require().NoError(err)
 	return waitingIn(placed), note
 }
@@ -1178,7 +1178,7 @@ func (s *IntegratedByContentSuite) stackedWork() []job.Job {
 func (s *IntegratedByContentSuite) pending(rows []job.Job) []Unintegrated {
 	driver, why := resolveDriver(s.T().Context(), s.repo.Root())
 	s.Require().NotNil(driver, why)
-	placed, _, err := placeWith(s.T().Context(), driver, s.repo.Root(), rows, fresh(), time.Now())
+	placed, _, err := placeWith(s.T().Context(), driver, s.repo.Root(), rows, nil, fresh(), time.Now())
 	s.Require().NoError(err)
 	return waitingIn(placed)
 }
@@ -1235,7 +1235,7 @@ func (s *IntegratedByContentSuite) TestPartialChildStillWaits() {
 func (s *IntegratedByContentSuite) place(rows []job.Job) []workPlace {
 	driver, why := resolveDriver(s.T().Context(), s.repo.Root())
 	s.Require().NotNil(driver, why)
-	placed, _, err := placeWith(s.T().Context(), driver, s.repo.Root(), rows, fresh(), time.Now())
+	placed, _, err := placeWith(s.T().Context(), driver, s.repo.Root(), rows, nil, fresh(), time.Now())
 	s.Require().NoError(err)
 	return placed
 }
@@ -1281,7 +1281,7 @@ func (s *IntegratedByContentSuite) TestCarriedHeadsAreReadPerHeadNeverPerPair() 
 	}
 	rows = append(rows, headed(s.repo, "one", "two", "three")...)
 
-	placed, _, err := placeWith(s.T().Context(), counted, s.repo.Root(), rows, fresh(), time.Now())
+	placed, _, err := placeWith(s.T().Context(), counted, s.repo.Root(), rows, nil, fresh(), time.Now())
 
 	s.Require().NoError(err)
 	s.Equal(tip(s.repo, "child"), placed[0].CarriedBy)
@@ -1350,6 +1350,97 @@ func (s *IntegratedByContentSuite) TestARecordedPlacedMainPairStaysReached() {
 	s.Equal(placeLocal, s.place(rows)[0].Place)
 	s.Require().NoError(recordPlacedMain(s.repo.Root(), []workPlace{{Job: "kept", Head: rows[0].Head, Place: placeMain}}))
 	s.Equal(placeMain, s.place(rows)[0].Place)
+}
+
+// squashedThenEdited is a branch of two commits squashed onto main, whose
+// file main then edits again. Content holds only the last commit, which the
+// squash matches. It returns both heads and the merged change the forge records.
+func (s *IntegratedByContentSuite) squashedThenEdited() (first, last string, merged qtypes.MergedChange) {
+	s.repo.Git("switch", "-q", "-c", "squashed", s.main)
+	s.repo.Commit("first", map[string]string{"shared.txt": "one\n2\n3\n4\n5\n6\n7\n8\n9\n"})
+	first = s.repo.Head()
+	s.repo.Commit("last", map[string]string{"shared.txt": "one\n2\n3\n4\n5\n6\n7\n8\nnine\n"})
+	last = s.repo.Head()
+	s.repo.Git("switch", "-q", s.main)
+	s.repo.Commit("squash squashed", map[string]string{"shared.txt": "one\n2\n3\n4\n5\n6\n7\n8\nnine\n"})
+	squash := s.repo.Head()
+	s.repo.Commit("main edits after", map[string]string{"shared.txt": "uno\n2\n3\n4\n5\n6\n7\n8\nnine\n"})
+	return first, last, qtypes.MergedChange{ID: "1213", Head: last, Commit: squash, Method: qtypes.MethodSquash}
+}
+
+func (s *IntegratedByContentSuite) TestAHeadBehindASquashMergedChangeIsPlacedMainNamingIt() {
+	first, last, merged := s.squashedThenEdited()
+	rows := []job.Job{
+		{ID: "early", State: job.StateExited, Registered: 1, Head: first},
+		{ID: "squashed", State: job.StateExited, Registered: 1, Head: last},
+	}
+	s.True(s.place(rows)[0].Waiting(), "content alone cannot prove an ancestor of the merged head")
+	s.forgetPlacedMain()
+	old := fresh()
+	old.Fetch.At = time.Now().Add(-2 * changeListMaxAge).Unix()
+	old.Changes.Merged = []qtypes.MergedChange{merged}
+	driver, why := resolveDriver(s.T().Context(), s.repo.Root())
+	s.Require().NotNil(driver, why)
+
+	placed, note, err := placeWith(s.T().Context(), driver, s.repo.Root(), rows, nil, old, time.Now())
+
+	s.Require().NoError(err)
+	s.NotContains(note, "merged change")
+	s.Equal(workPlace{Job: "early", Head: first, Place: placeMain, Change: "1213"}, placed[0], "a merge needs no fresh list")
+	s.Equal(workPlace{Job: "squashed", Head: last, Place: placeMain, Branch: "squashed"}, placed[1], "content proves what it can first")
+	s.True(readPlacedMain(s.repo.Root())[placedMain{ID: "early", Head: first}], "recorded as every main placement is")
+}
+
+func (s *IntegratedByContentSuite) TestAMergedChangeHoldsNoHeadItDoesNotCarry() {
+	_, _, merged := s.squashedThenEdited()
+	s.branch("other", map[string]string{"other.txt": "o\n"})
+	open := fresh()
+	open.Changes.Merged = []qtypes.MergedChange{merged}
+	driver, why := resolveDriver(s.T().Context(), s.repo.Root())
+	s.Require().NotNil(driver, why)
+
+	placed, _, err := placeWith(s.T().Context(), driver, s.repo.Root(), headed(s.repo, "other"), nil, open, time.Now())
+
+	s.Require().NoError(err)
+	s.True(placed[0].Waiting())
+	s.Empty(placed[0].Change)
+}
+
+// liveIntegration is a live row whose own checkout merged the named branches.
+func (s *IntegratedByContentSuite) liveIntegration(branches ...string) job.Job {
+	dir := filepath.Join(s.T().TempDir(), "integrate")
+	s.repo.Git("worktree", "add", "-q", "-b", "integrate", dir, s.main)
+	for _, b := range branches {
+		s.repo.Git("-C", dir, "merge", "-q", "--no-ff", "--no-edit", b)
+	}
+	return job.Job{ID: "integrate", State: job.StateRunning, Registered: 1, CheckoutRoot: dir}
+}
+
+func (s *IntegratedByContentSuite) TestAHeadMergedIntoALiveRowsCheckoutIsCarriedByIt() {
+	s.branch("fix", map[string]string{"fix.txt": "f\n"})
+	s.branch("alone", map[string]string{"alone.txt": "a\n"})
+	live := s.liveIntegration("fix")
+	driver, why := resolveDriver(s.T().Context(), s.repo.Root())
+	s.Require().NotNil(driver, why)
+
+	placed, _, err := placeWith(s.T().Context(), driver, s.repo.Root(), headed(s.repo, "fix", "alone"), []job.Job{live}, fresh(), time.Now())
+
+	s.Require().NoError(err)
+	s.Equal(tip(s.repo, "integrate"), placed[0].CarriedBy)
+	s.Equal("integrate", placed[0].CarrierRow)
+	s.Empty(placed[1].CarriedBy, "a head the live checkout lacks waits on its own")
+}
+
+func (s *IntegratedByContentSuite) TestPlacementsLeaveOutWhatALiveRowCarries() {
+	s.branch("fix", map[string]string{"fix.txt": "f\n"})
+	s.branch("alone", map[string]string{"alone.txt": "a\n"})
+	rows := append(headed(s.repo, "fix", "alone"), s.liveIntegration("fix"))
+
+	placed, _, err := placements(s.T().Context(), s.repo.Root(), rows, fresh(), time.Now())
+
+	s.Require().NoError(err)
+	s.Require().Len(placed, 1)
+	s.Equal("alone", placed[0].Job)
 }
 
 func (s *IntegratedByContentSuite) TestABranchSquashedOnlyOnTheRemoteIsIntegrated() {
@@ -1523,7 +1614,7 @@ func (s *BranchReadSuite) TestConcurrentReadMatchesTheSequentialOneInOrder() {
 	s.Require().NoError(err)
 	s.Require().NotEmpty(want)
 
-	placed, _, err := placeWith(ctx, driver, s.repo.Root(), s.finished, fresh(), time.Now())
+	placed, _, err := placeWith(ctx, driver, s.repo.Root(), s.finished, nil, fresh(), time.Now())
 	s.Require().NoError(err)
 
 	s.Equal(want, waitingIn(placed))
@@ -1535,7 +1626,7 @@ func (s *BranchReadSuite) TestACancelledContextIsReportedNotReadAsIntegrated() {
 	s.Require().NotNil(driver, why)
 	cancel()
 
-	_, _, err := placeWith(ctx, driver, s.repo.Root(), s.finished, fresh(), time.Now())
+	_, _, err := placeWith(ctx, driver, s.repo.Root(), s.finished, nil, fresh(), time.Now())
 
 	s.Require().Error(err)
 }
@@ -1550,7 +1641,7 @@ func BenchmarkForkObservations(b *testing.B) {
 	for range b.N {
 		// A cold answer cache, so every row pays its range read.
 		_ = os.Remove(missingCommitsPath(repo.Root()))
-		if _, _, err := placeWith(b.Context(), driver, repo.Root(), finished, fresh(), time.Now()); err != nil {
+		if _, _, err := placeWith(b.Context(), driver, repo.Root(), finished, nil, fresh(), time.Now()); err != nil {
 			b.Fatal(err)
 		}
 	}

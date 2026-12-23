@@ -21,3 +21,5 @@ the diagnostic. The build can still succeed.
 - [MGS7003](MGS7003.md): `magus diff` could not bring the symbol index current
   for a project the change touched, so the conformance checks did not run. This
   one is reported as an error in place of their findings, not as an attribute.
+- [MGS7007](MGS7007.md): `magus query` filters on a `kind=` value that names no
+  node kind. The query is refused rather than answered as absent.

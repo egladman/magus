@@ -1430,6 +1430,76 @@ fun mergedUnder(repo: str, base: str, queued: [any], hdrs: {str: str}) > result\
     }
 }
 
+// RECENT_MERGED bounds how many of the latest merges into the base the listing
+// reads. A job placement reads them to find work a squash took off the base.
+final RECENT_MERGED = 100;
+
+final RECENT_MERGED_QUERY = `query($owner: String!, $name: String!, $base: String!, $count: Int!) { repository(owner: $owner, name: $name) { pullRequests(states: MERGED, baseRefName: $base, first: $count, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number headRefOid mergeCommit { oid parents { totalCount } } } } } }`;
+
+fun recentMergedFrom(body: str) > result\Result::<[any]> {
+    try {
+        final merged = mut [<any>];
+        foreach (pr in serialize\jsonDecode(body).q("data").q("repository").q("pullRequests").q("nodes").listValue()) {
+            final commit = pr.q("mergeCommit").q("oid").stringValue();
+            final head = pr.q("headRefOid").stringValue();
+            if (commit == "" or head == "") {
+                continue;
+            }
+            merged.append({
+                "id": "{pr.q("number").integerValue()}",
+                "head": head,
+                "commit": commit,
+                "method": if (pr.q("mergeCommit").q("parents").q("totalCount").integerValue() > 1) "merge" else "squash",
+            });
+        }
+        return result\ok::<[any]>(merged);
+    } catch (err: any) {
+        return result\caught::<[any]>(err, doing: "github: recentMergedFrom");
+    }
+}
+
+// recentlyMerged lists the RECENT_MERGED merged pull requests into base updated last.
+// GitHub orders by no merge time, and a merge updates its pull request.
+fun recentlyMerged(repo: str, base: str, hdrs: {str: str}) > result\Result::<[any]> {
+    try {
+        final parts = repo.split("/");
+        final vars = mut {<str: any>};
+        vars["owner"] = parts[0];
+        vars["name"] = parts[1];
+        vars["base"] = base;
+        vars["count"] = RECENT_MERGED;
+        final queried = graphql(RECENT_MERGED_QUERY, variables: vars, hdrs: hdrs);
+        if (queried.error -> err) {
+            return result\Result::<[any]>{ error = err };
+        }
+        return recentMergedFrom(queried.value!);
+    } catch (err: any) {
+        return result\caught::<[any]>(err, doing: "github: recentlyMerged");
+    }
+}
+
+// withRecent is carried, then each of recent carried does not name.
+fun withRecent(carried: [any], recent: [any]) > result\Result::<[any]> {
+    try {
+        final seen = mut {<str: bool>};
+        final listed = mut [<any>];
+        foreach (m in carried) {
+            seen[serialize\Boxed.init(m).q("id").stringValue()] = true;
+            listed.append(m);
+        }
+        foreach (m in recent) {
+            final id = serialize\Boxed.init(m).q("id").stringValue();
+            if (seen[id] == null) {
+                seen[id] = true;
+                listed.append(m);
+            }
+        }
+        return result\ok::<[any]>(listed);
+    } catch (err: any) {
+        return result\caught::<[any]>(err, doing: "github: withRecent");
+    }
+}
+
 fun onlyIn(pages: [str], number: str, repo: str) > result\Result::<[any]> {
     try {
         final found = mut [<any>];
@@ -1447,9 +1517,9 @@ fun onlyIn(pages: [str], number: str, repo: str) > result\Result::<[any]> {
 }
 
 // list_changes lists the queued pull requests oldest first, those carrying FIRST_LABEL
-// ahead of the rest. It also lists the merged ones a queued one carries, the other open
-// ones, and the closed ones still labeled. With only, a pull request number, it reads what
-// that one carries and no closed ones, which costs fewer queries.
+// ahead of the rest. It also lists the merged ones a queued one carries and the latest
+// merged ones, the other open ones, and the closed ones still labeled. With only, a pull
+// request number, it reads what that one carries and no closed ones, which costs fewer queries.
 export fun list_changes(req: QueueListChangesRequest) > result\Result::<any> {
     try {
         final hdrsRead = reading("list_changes");
@@ -1511,11 +1581,15 @@ export fun list_changes(req: QueueListChangesRequest) > result\Result::<any> {
         }
         final mergedRead = mergedUnder(repo, base: base, queued: changes, hdrs: hdrs);
         if (mergedRead.error -> err) { return result\Result::<any>{ error = err }; }
+        final recentRead = recentlyMerged(repo, base: base, hdrs: hdrs);
+        if (recentRead.error -> err) { return result\Result::<any>{ error = err }; }
+        final merged = withRecent(mergedRead.value!, recent: recentRead.value!);
+        if (merged.error -> err) { return result\Result::<any>{ error = err }; }
         final closedRead = closedPulls(repo, hdrs: hdrs);
         if (closedRead.error -> err) { return result\Result::<any>{ error = err }; }
         final closed = closedFrom(closedRead.value!, repo: repo);
         if (closed.error -> err) { return result\Result::<any>{ error = err }; }
-        return result\ok::<any>({"changes": changes, "merged": mergedRead.value!, "unqueued": unqueuedRead.value!, "closed": closed.value!});
+        return result\ok::<any>({"changes": changes, "merged": merged.value!, "unqueued": unqueuedRead.value!, "closed": closed.value!});
     } catch (err: any) {
         return result\caught::<any>(err, doing: "github: list_changes");
     }

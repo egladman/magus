@@ -141,6 +141,13 @@ func (r *Reclaimer) remove(ctx context.Context, opts Options, it Item) string {
 	if err := r.recheck(ctx, opts, it); err != nil {
 		return "skipped: " + err.Error()
 	}
+	held, err := r.otherRef(ctx, it.Tip, "")
+	if err != nil {
+		return "skipped: " + err.Error()
+	}
+	if held == "" {
+		return fmt.Sprintf("skipped: no ref holds its head %s", it.Tip)
+	}
 	if _, err := r.git(ctx, r.Root, "worktree", "remove", it.Path); err != nil {
 		return "failed: " + err.Error()
 	}
@@ -178,6 +185,21 @@ func (r *Reclaimer) recheck(ctx context.Context, opts Options, it Item) error {
 	return nil
 }
 
+// otherRef names a ref other than except that reaches tip, "" for none. A commit only a
+// reflog reaches is one gc drops.
+func (r *Reclaimer) otherRef(ctx context.Context, tip, except string) (string, error) {
+	out, err := r.git(ctx, r.Root, "for-each-ref", "--format=%(refname)", "--contains", tip)
+	if err != nil {
+		return "", err
+	}
+	for line := range strings.SplitSeq(out, "\n") {
+		if fields := strings.Fields(line); len(fields) > 0 && fields[0] != except {
+			return fields[0], nil
+		}
+	}
+	return "", nil
+}
+
 func (r *Reclaimer) deleteBranch(ctx context.Context, it Item) string {
 	base, err := r.base(ctx)
 	if err != nil {
@@ -195,6 +217,13 @@ func (r *Reclaimer) deleteBranch(ctx context.Context, it Item) string {
 	}
 	if !slices.ContainsFunc(branches, func(b Item) bool { return b.Branch == it.Branch && b.Tip == it.Tip }) {
 		return "skipped: branch changed, held or no longer merged"
+	}
+	held, err := r.otherRef(ctx, it.Tip, "refs/heads/"+it.Branch)
+	if err != nil {
+		return "skipped: " + err.Error()
+	}
+	if held == "" {
+		return fmt.Sprintf("skipped: no other ref holds %s, so deleting the branch would leave it to the reflog", it.Tip)
 	}
 	if _, err := r.git(ctx, r.Root, "update-ref", "--no-deref", "-d", "refs/heads/"+it.Branch, it.Tip); err != nil {
 		return "failed: " + err.Error()
