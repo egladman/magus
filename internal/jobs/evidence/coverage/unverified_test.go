@@ -147,7 +147,10 @@ func BenchmarkCoverageIndexAtScale(b *testing.B) {
 		b.Run(tc.name, func(b *testing.B) {
 			var ev *evidence
 			for b.Loop() {
-				ev = newEvidence(nil, root, root, declared, runs, "head", changed)
+				var err error
+				if ev, err = newEvidence(b.Context(), nil, root, root, declared, runs, "head", changed); err != nil {
+					b.Fatal(err)
+				}
 			}
 			named := map[string]bool{}
 			for _, f := range ev.footprints {
@@ -169,8 +172,9 @@ func BenchmarkCoverageIndexAtScale(b *testing.B) {
 
 	b.Run("spelled-as-is", func(b *testing.B) {
 		for b.Loop() {
+			listed := dirListings{}
 			for _, f := range files[:distinct] {
-				if !spelledAsIs(root, f) {
+				if !listed.spelledAsIs(root, f) {
 					b.Fatal(f)
 				}
 			}
@@ -786,7 +790,8 @@ func (s *ReadSuite) TestTheReadsCountIsBoundedByFootprintsNotRuns() {
 	driver.On("FindCommit", mock.Anything, dir, "c1").Return(types.Commit{ID: "c1"}, nil)
 	driver.On("FindCommit", mock.Anything, dir, mock.Anything).Return(types.Commit{}, os.ErrNotExist)
 
-	ev := newEvidence(driver, dir, dir, types.IndexTargetPolicies(ws), runs, "c1", changed)
+	ev, err := newEvidence(s.T().Context(), driver, dir, dir, types.IndexTargetPolicies(ws), runs, "c1", changed)
+	s.Require().NoError(err)
 	s.Require().NoError(ev.readRevisions(s.T().Context(), changed))
 	for _, file := range changed {
 		ev.covered(file)
@@ -962,7 +967,10 @@ func BenchmarkEvidenceWeighsALargePush(b *testing.B) {
 	ctx := b.Context()
 	declared := types.IndexTargetPolicies(ws)
 	for b.Loop() {
-		ev := newEvidence(driver, dir, dir, declared, runs, "c1", files)
+		ev, err := newEvidence(ctx, driver, dir, dir, declared, runs, "c1", files)
+		if err != nil {
+			b.Fatal(err)
+		}
 		if err := ev.readRevisions(ctx, files); err != nil {
 			b.Fatal(err)
 		}
@@ -972,4 +980,74 @@ func BenchmarkEvidenceWeighsALargePush(b *testing.B) {
 			}
 		}
 	}
+}
+
+func (s *ReadSuite) TestABudgetThatEndsWhileIndexingIsUnknownWithItsCounts() {
+	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.record("test", head, nil)
+	ctx, cancel := context.WithCancel(s.T().Context())
+	defer cancel()
+	ctx = jobs.WithCallClock(ctx, func(name string) func() {
+		if name == callIndex {
+			cancel()
+		}
+		return func() {}
+	})
+
+	got := weigh(ctx, s.input(s.base, head))
+	s.Equal("indexing 1 recorded runs: 0 of 1 changed files weighed: 0 indexed when the budget ran out: context canceled", got.Unknown)
+	s.Empty(got.Changed)
+	s.Empty(got.Unverified)
+}
+
+func (s *ReadSuite) TestAnEndedContextStopsListingTheClaimingRuns() {
+	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.record("test", head, nil)
+	in := s.input(s.base, head)
+	declared, err := in.Declared(s.T().Context())
+	s.Require().NoError(err)
+	ev, err := newEvidence(s.T().Context(), in.Driver, s.repo.Root(), s.repo.Root(), declared, s.lines, head, []string{"a.go"})
+	s.Require().NoError(err)
+	ctx, cancel := context.WithCancel(s.T().Context())
+	cancel()
+
+	_, err = ev.claimingRuns(ctx, []string{"a.go"}, []types.UnverifiedFile{{Path: "a.go"}})
+	s.ErrorIs(err, context.Canceled)
+}
+
+func (s *ReadSuite) TestOnlyTheNewestCleanRunOfARevisionIsWeighed() {
+	body := "package a\n\nvar A = 1\n"
+	older := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 0\n"})
+	head := s.repo.Commit("again", map[string]string{"a.go": body})
+	// Newest first, as a read sorts them.
+	s.record("test", older, nil)
+	s.record("test", older, nil)
+	s.record("test", older, func(d *cache.Coverage) { d.Failed = true })
+	s.record("test", older, edited(map[string]string{"a.go": body}))
+	in := s.input(s.base, head)
+	declared, err := in.Declared(s.T().Context())
+	s.Require().NoError(err)
+
+	ev, err := newEvidence(s.T().Context(), in.Driver, s.repo.Root(), s.repo.Root(), declared, s.lines, head, []string{"a.go"})
+	s.Require().NoError(err)
+	s.Require().Len(ev.groups, 1)
+	s.Equal([]int{0, 3}, ev.groups[0].weighed, "not the older clean run or the failed one")
+	s.Empty(weigh(s.T().Context(), in).Unverified, "the dirty run held a.go as the commit does")
+}
+
+func (s *ReadSuite) TestARecordedRunTheStoreHoldsCleanIsNotWeighedTwice() {
+	stored := []cache.Coverage{
+		{Ref: "clean", Revision: "r1"},
+		{Ref: "dirty", Revision: "r1", Dirty: true},
+		{Ref: "failed", Revision: "r1", Failed: true},
+	}
+	recorded := []cache.Coverage{
+		{Ref: "clean", Revision: "r1"},
+		{Ref: "clean", Revision: "r2"},
+		{Ref: "dirty", Revision: "r1"},
+		{Ref: "failed", Revision: "r1"},
+		{Ref: "other", Revision: "r1"},
+	}
+
+	s.Equal(recorded[1:], unheld(recorded, stored))
 }
