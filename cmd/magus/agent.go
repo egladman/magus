@@ -266,22 +266,41 @@ func agentHarnessCommand(ctx context.Context, rootOverride string, args []string
 	}
 }
 
-// refuseWorkerHarnessInstall refuses a bound job's install unless it is this checkout's live
-// integration row. The integrator gates with those skills; denyLeaseScopedHarness agrees.
-func refuseWorkerHarnessInstall(ctx context.Context, root, lease string) error {
+// mayInstallHarness reports whether a bound job's install may write: only as this checkout's
+// live integration row, which gates with those skills. denyLeaseScopedHarness agrees.
+func mayInstallHarness(ctx context.Context, root, lease string) (bool, error) {
 	store, err := openJobs(ctx, root, jobOpen{})
 	if err != nil {
-		return fmt.Errorf("magus agent harness install: read bound job %q: %w", lease, err)
+		return false, fmt.Errorf("magus agent harness install: read bound job %q: %w", lease, err)
 	}
 	rows, err := store.List(ctx)
 	if err != nil {
-		return fmt.Errorf("magus agent harness install: read bound job %q: %w", lease, err)
+		return false, fmt.Errorf("magus agent harness install: read bound job %q: %w", lease, err)
 	}
 	i := slices.IndexFunc(rows, func(r jobtypes.Job) bool { return r.ID == lease })
-	if i >= 0 && rows[i].State.Live() && rows[i].Integrating() && sameCheckoutRoot(rows[i].CheckoutRoot, root) {
+	return i >= 0 && rows[i].State.Live() && rows[i].Integrating() && sameCheckoutRoot(rows[i].CheckoutRoot, root), nil
+}
+
+// refuseHarnessChanges fails a verify-only install that found something to write or remove.
+func refuseHarnessChanges(lease string, results []agent.HarnessInstallResult) error {
+	var changes []string
+	for _, r := range results {
+		for _, path := range r.Changes() {
+			verb := "write"
+			if slices.Contains(r.Removed, path) {
+				verb = "remove"
+			}
+			changes = append(changes, fmt.Sprintf("%s %s", verb, path))
+		}
+	}
+	if len(changes) == 0 {
 		return nil
 	}
-	return fmt.Errorf("magus agent harness install: bound job %q cannot change a harness skill tree", lease)
+	// Harnesses sharing a skill tree report the same paths.
+	slices.Sort(changes)
+	changes = slices.Compact(changes)
+	return fmt.Errorf("magus agent harness install: bound job %q may only verify, so it wrote nothing: a caller holding no job, or this checkout's integration job, must install %d path(s): %s",
+		lease, len(changes), strings.Join(changes, ", "))
 }
 
 // sameCheckoutRoot reports whether a and b name one directory once symlinks resolve.
@@ -313,10 +332,13 @@ func agentHarnessInstallCommand(ctx context.Context, rootOverride string, args [
 	if err != nil {
 		return fmt.Errorf("magus agent harness install: %w", err)
 	}
+	verifyOnly := false
 	if lease != "" {
-		if err := refuseWorkerHarnessInstall(ctx, root, lease); err != nil {
+		may, err := mayInstallHarness(ctx, root, lease)
+		if err != nil {
 			return err
 		}
+		verifyOnly = !may
 	}
 	opts, err := outputOptionsOrDefault()
 	if err != nil {
@@ -335,19 +357,30 @@ func agentHarnessInstallCommand(ctx context.Context, rootOverride string, args [
 		}
 		plans[harnessID] = plan
 	}
-	rec := agent.HarnessInstallOutput{DryRun: globalCfg.DryRun, Harnesses: []agent.HarnessInstallResult{}}
-	installOpts := agent.HarnessInstallOptions{DryRun: globalCfg.DryRun, Text: text, Version: version}
+	dryRun := globalCfg.DryRun || verifyOnly
+	rec := agent.HarnessInstallOutput{DryRun: dryRun, VerifyOnly: verifyOnly, Harnesses: []agent.HarnessInstallResult{}}
+	installOpts := agent.HarnessInstallOptions{DryRun: dryRun, Text: text && !verifyOnly, Version: version}
 	for _, harnessID := range ids {
 		result, err := agentSkills.InstallHarness(ctx, root, harnessID, plans[harnessID], installOpts)
 		if err != nil {
 			return err
 		}
-		if text {
-			agent.PrintHarnessInstall(os.Stdout, result, globalCfg.DryRun)
+		if text && !verifyOnly {
+			agent.PrintHarnessInstall(os.Stdout, result, dryRun)
 		}
 		rec.Harnesses = append(rec.Harnesses, result)
 	}
-	if !globalCfg.DryRun {
+	if verifyOnly {
+		if err := refuseHarnessChanges(lease, rec.Harnesses); err != nil {
+			return err
+		}
+		if text {
+			for _, harnessID := range ids {
+				fmt.Fprintf(os.Stdout, "%s harness: verified current, wrote nothing (bound job %q may only verify)\n", harnessID, lease)
+			}
+		}
+	}
+	if !dryRun {
 		guard.RefreshPolicySnapshot(ctx, guard.Wiring{Root: root, Config: globalCfg, CacheDir: guardCacheDir(rootOverride)})
 	}
 	if !text {
@@ -545,6 +578,7 @@ func agentHarnessUsage(w io.Writer) {
 	fmt.Fprintln(w, "verify runs the wired guard command against a synthetic event rather than trusting")
 	fmt.Fprintln(w, "its presence in the config. `magus describe harness`")
 	fmt.Fprintln(w, "prints the same installation that install applies, preserving unrelated settings.")
+	fmt.Fprintln(w, "Under a job lease install only verifies: it writes nothing, and fails naming each path it would change.")
 	fmt.Fprintln(w, "link reads a destination-to-source JSON map from stdin and creates in-workspace symlinks after preflight.")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Omit --id to act on every wired provider (several hosts are fine when you bounce")

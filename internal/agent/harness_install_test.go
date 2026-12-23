@@ -61,6 +61,29 @@ func TestHarnessInstallReportsWhatItWroteAndPruned(t *testing.T) {
 	assert.Contains(t, out, fmt.Sprintf("would remove skill this binary no longer ships: %s\n", filepath.Join(dest, "magus-retired")))
 }
 
+// TestHarnessSkillDryRunListsOnlyWhatWouldChange pins the list a verify-only install
+// refuses on: naming every planned file would refuse a tree that is already current.
+func TestHarnessSkillDryRunListsOnlyWhatWouldChange(t *testing.T) {
+	catalog := shippedCatalog()
+	root := t.TempDir()
+	const dest = ".agents/skills"
+	written, _, err := catalog.installHarnessSkillPath(context.Background(), root, dest, HarnessInstallOptions{})
+	require.NoError(t, err)
+	dryRun := HarnessInstallOptions{DryRun: true}
+
+	planned, removed, err := catalog.installHarnessSkillPath(context.Background(), root, dest, dryRun)
+	require.NoError(t, err)
+	assert.Empty(t, planned)
+	assert.Empty(t, removed)
+
+	require.NoError(t, os.WriteFile(filepath.Join(root, written[0]), []byte("edited\n"), 0o644))
+	require.NoError(t, os.Remove(filepath.Join(root, written[1])))
+	planned, _, err = catalog.installHarnessSkillPath(context.Background(), root, dest, dryRun)
+	require.NoError(t, err)
+	assert.Equal(t, written[:2], planned)
+	assert.NoFileExists(t, filepath.Join(root, written[1]))
+}
+
 // TestDescribeHarnessPrintsEachChangeAndTheMergeCommand pins the text a person reads before
 // installing: every file, every entry it gains or loses, and the command.
 // Describe prints that command and never runs it.
