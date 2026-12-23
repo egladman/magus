@@ -1,6 +1,6 @@
 {"ts":1700000000000,"kind":"agent_command","action":"shell.command","outcome":"ok","request_ref":"push","preview":"guard: defer","cwd":"hack"}
-{"ts":1700000001000,"kind":"agent_command","action":"shell.command","outcome":"ok","request_ref":"stash","preview":"guard: deny","cwd":"/w/gone"}
-{"ts":1700000002000,"kind":"agent_command","action":"shell.command","outcome":"ok","request_ref":"loosened","preview":"guard: deny","cwd":"/w/gone"}
+{"ts":1700000001000,"kind":"agent_command","action":"shell.command","outcome":"ok","request_ref":"stash","preview":"guard: deny","cwd":"hack/retro/testdata/replay/gone"}
+{"ts":1700000002000,"kind":"agent_command","action":"shell.command","outcome":"ok","request_ref":"loosened","preview":"guard: deny","cwd":"hack/retro/testdata/replay/gone"}
 {"ts":1700000003000,"kind":"agent_command","action":"shell.command","lease":"ended-job","outcome":"ok","request_ref":"orphan","preview":"guard: defer","cwd":"hack"}
 {"ts":1700000004000,"kind":"agent_command","action":"shell.command","lease":"demo-job","outcome":"ok","request_ref":"leased","preview":"guard: defer","cwd":"hack"}
 {"ts":1700000005000,"kind":"agent_command","action":"file.write","outcome":"ok","request_ref":"write","preview":"guard: defer","cwd":"hack"}

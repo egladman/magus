@@ -443,6 +443,9 @@ export fun main(args: [str]) > void !> any {
 final EVENTS = "hack/retro/testdata/replay/events.jsonl";
 final BLOBS = "hack/retro/testdata/replay/blobs.jsonl";
 
+// Inside the workspace: the sandbox refuses to say whether a path outside it exists.
+final GONE = "hack/retro/testdata/replay/gone";
+
 // The trail reader wants one file per blob ref, so the fixture's lines are spread out.
 fun fixtureTrail() > result\Result::<Trail> {
     try {
@@ -483,9 +486,20 @@ fun fakeJudge(side: Side, cwd: str, lease: str, command: str) > result\Result::<
     return result\ok::<Verdict>(v);
 }
 
+// Asserting before the unwrap prints why a load or replay failed.
+fun trailOf(read: result\Result::<Trail>) > Trail {
+    assert\equal(if (read.error != null) read.error!.message else "", want: "", message: "loading the fixture trail");
+    return read.value!;
+}
+
+fun reportOf(done: result\Result::<Report>) > Report {
+    assert\equal(if (done.error != null) done.error!.message else "", want: "", message: "replaying");
+    return done.value!;
+}
+
 fun report(policyDiffers: bool) > Report {
     final s = sides();
-    return replay(fixtureTrail().value!.calls, baseline: s[0], candidate: s[1], policyDiffers: policyDiffers, judge: fakeJudge).value!;
+    return reportOf(replay(trailOf(fixtureTrail()).calls, baseline: s[0], candidate: s[1], policyDiffers: policyDiffers, judge: fakeJudge));
 }
 
 fun rowsOf(done: Report, kind: str, key: str) > [str] {
@@ -499,11 +513,11 @@ fun rowsOf(done: Report, kind: str, key: str) > [str] {
 }
 
 test "spawns and judged calls load with their cwd; observed calls are only counted" {
-    final read = fixtureTrail().value!;
+    final read = trailOf(fixtureTrail());
     assert\equal(read.calls.map(fun (i: int, c: Call) > str => c.record.request), want:
         ["push", "stash", "loosened", "orphan", "leased", "write", "spawn", "vanished", "read", "broken"], message: "calls");
     assert\equal(read.observed, want: 1, message: "observed");
-    assert\equal(read.calls[1].cwd, want: "/w/gone", message: "cwd");
+    assert\equal(read.calls[1].cwd, want: GONE, message: "cwd");
 }
 
 test "only calls whose verdict differs print, each with all three verdicts" {
@@ -556,14 +570,14 @@ test "the summary counts newly denied, newly allowed and unchanged per rule" {
 test "one verdict is asked once per side, directory, lease and command" {
     final asked = mut [<str>];
     final s = sides();
-    final calls = fixtureTrail().value!.calls;
+    final calls = trailOf(fixtureTrail()).calls;
     final done = replay([calls[0], calls[0]], baseline: s[0], candidate: s[1], policyDiffers: false,
         judge: fun (side: Side, cwd: str, lease: str, command: str) > result\Result::<Verdict> {
             asked.append(side.name);
             return result\ok::<Verdict>(Verdict{ decision = "defer", rule = "" });
         });
     assert\equal(asked, want: ["baseline", "candidate"], message: "asked");
-    assert\equal(done.value!.replayed, want: 2, message: "both calls replayed");
+    assert\equal(reportOf(done).replayed, want: 2, message: "both calls replayed");
 }
 
 test "policy sources compare by content" {
