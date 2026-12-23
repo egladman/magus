@@ -831,8 +831,7 @@ func (s *NarrowPushSuite) TestARemoteGateSkipsWeighingNarrowRuns() {
 	s.Require().NoError(os.WriteFile(filepath.Join(s.repo.Root(), "magus.yaml"), []byte("ci:\n  remote_gate: github-actions\n"), 0o644))
 
 	ev := s.push(head)
-	s.Equal(gateRemote, ev.cover)
-	s.Equal(narrowCoverage{}, ev.narrow)
+	s.Equal(pushEvidence{cover: gateRemote, commit: head[:12], remoteGate: "github-actions"}, ev)
 	decision, _ := gradePushWithoutGate(ev, "")
 	s.Empty(decision)
 	want := fmt.Sprintf("magus workspace: no local \x60ci\x60 at %s; narrow runs not weighed: github-actions runs it on the pull request (ci.remote_gate).", head[:12])

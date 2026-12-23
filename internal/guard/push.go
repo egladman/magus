@@ -498,37 +498,36 @@ func (ev *pushEvidence) readGates(ctx context.Context, r *pushReads, deps Depend
 // readUngated weighs a commit no gate covers: the workspace's remote gate,
 // else narrow runs. A weighing ctx's end cuts short weighs nothing.
 func (ev *pushEvidence) readUngated(ctx context.Context, r *pushReads, deps Dependencies, at location, dir string, lineage gateLineage) {
-	// A failed gate here is a red verdict that neither outweighs.
+	// Neither outweighs a failed gate. The remote gate is read first, since
+	// declaring one spares the costly narrow weighing.
 	switch ev.cover {
 	case gateAbsent, gateIncomplete, gateProjectScoped, gateUnscoped:
-	default:
-		return
-	}
-	// A remote gate admits whatever the narrow runs say, so declaring one spares
-	// their weighing, the costliest read.
-	remote := pushStep(ctx, r, phasePushRemoteGate, func() string {
-		cfg, err := config.LoadWorkspaceOnly(at.workspace)
-		cfg, err = skipUnknownKeys(ctx, cfg, err)
-		if err != nil {
-			return ""
-		}
-		return cfg.CI.RemoteGate
-	})
-	if remote != "" {
-		ev.cover, ev.remoteGate = gateRemote, remote
-		return
-	}
-	ev.narrow = pushStep(ctx, r, phasePushNarrow, func() narrowCoverage {
-		n, err := awaitDeadline(ctx, func() (narrowCoverage, error) {
-			return narrowCoverageAt(ctx, deps, at, dir, ev.commit, lineage), nil
+		remote := pushStep(ctx, r, phasePushRemoteGate, func() string {
+			cfg, err := config.LoadWorkspaceOnly(at.workspace)
+			cfg, err = skipUnknownKeys(ctx, cfg, err)
+			if err != nil {
+				return ""
+			}
+			return cfg.CI.RemoteGate
 		})
-		if err != nil {
-			return narrowCoverage{}
+		if remote != "" {
+			ev.cover, ev.remoteGate = gateRemote, remote
 		}
-		return n
-	})
-	if ev.narrow.covers() {
-		ev.cover = gateNarrow
+	}
+	switch ev.cover {
+	case gateAbsent, gateIncomplete, gateProjectScoped, gateUnscoped:
+		ev.narrow = pushStep(ctx, r, phasePushNarrow, func() narrowCoverage {
+			n, err := awaitDeadline(ctx, func() (narrowCoverage, error) {
+				return narrowCoverageAt(ctx, deps, at, dir, ev.commit, lineage), nil
+			})
+			if err != nil {
+				return narrowCoverage{}
+			}
+			return n
+		})
+		if ev.narrow.covers() {
+			ev.cover = gateNarrow
+		}
 	}
 }
 
