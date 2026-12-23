@@ -124,6 +124,9 @@ type OutputDescriptor struct {
 	Spell     string   `json:"spell,omitempty"`      // spell::op filter that selected the definition
 	ExtraArgs []string `json:"extra_args,omitempty"` // trailing args forwarded after --
 	VCSName   string   `json:"vcs,omitempty"`        // provider Revision came from: git, hg, sl, jj
+	// Named is what ExtraArgs named in the tree the run ran in, resolved when it ran. Nil on
+	// a descriptor that predates the field.
+	Named *jobtypes.ArgPaths `json:"named,omitempty"`
 	// Platform is GOOS/GOARCH, the same string readManifest and importArtifact
 	// refuse a mismatch on. Recorded unconditionally, NOT gated on the
 	// cache.include.os/arch settings: those govern what keys a build, while this
@@ -146,6 +149,7 @@ func (d OutputDescriptor) JobAttempt(ref string) jobtypes.CapturedRun {
 		Found: true, Ref: ref, Project: d.Project, Target: d.Target, Spell: d.Spell, Failed: d.Failed,
 		TimestampMs: d.TimestampMs, AttemptID: d.Attempt, DurationMs: d.DurationMs,
 		Revision: d.Revision, Dirty: d.Dirty, Lease: d.Lease, ExtraArgs: slices.Clone(d.ExtraArgs),
+		Named: d.Named.Clone(),
 	}
 }
 

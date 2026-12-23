@@ -57,8 +57,15 @@ func jobMigrations() []migrate.Migration {
 		{Name: groupsMoved, To: storeVersion(9), Up: regroup, Header: regroup},
 		{Name: keysSnaked, To: storeVersion(10), Up: snakeRecord, Header: snakeRecord},
 		{Name: featuresRespelled, To: storeVersion(11), Up: respellFeatures, Header: respellFeatures},
+		{Name: runsNamePaths, To: storeVersion(12), Up: unchanged},
 	}
 }
+
+// runsNamePaths rewrites no row: a run without named paths already counts for nothing.
+// The version makes an older build refuse the store, not fail on a row holding one.
+const runsNamePaths = "captured runs carry the paths their args named"
+
+func unchanged(e migrate.Entry) (migrate.Entry, error) { return e, nil }
 
 // storeVersion is the n-th alpha version of the job store, in the group of the records it
 // holds.

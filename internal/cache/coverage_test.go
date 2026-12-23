@@ -1,9 +1,12 @@
 package cache
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -106,4 +109,56 @@ func (s *CoverageSuite) TestARerunOfTheSameStateReplacesItsLine() {
 func (s *CoverageSuite) TestNothingQueuedWritesNothing() {
 	c := &Cache{store: s.T().TempDir()}
 	s.Empty(s.record(c, nil, true))
+}
+
+func (s *CoverageSuite) TestALineKeepsThePathsItsRunNamed() {
+	c := &Cache{store: s.T().TempDir()}
+	d := s.dirty()
+	d.Dirty = false
+	d.ExtraArgs = []string{"c.go"}
+	d.Named = &jobtypes.ArgPaths{Paths: []string{"c.go"}, Scoped: true}
+	c.queueCoverage(d, nil, true)
+
+	got := s.record(c, nil, true)
+	s.Require().Len(got, 1)
+	s.Equal(d.Named, got[0].Named)
+	s.Equal(d.Named, d.JobAttempt("out1").Named, "a job row's run carries the same paths")
+}
+
+// tree is a workspace holding a.go, pkg/b.go and pkg/sub/c.go.
+func (s *CoverageSuite) tree() string {
+	root := s.T().TempDir()
+	for _, rel := range []string{"a.go", "pkg/b.go", "pkg/sub/c.go"} {
+		s.Require().NoError(os.MkdirAll(filepath.Dir(filepath.Join(root, rel)), 0o755))
+		s.Require().NoError(os.WriteFile(filepath.Join(root, rel), nil, 0o644))
+	}
+	return root
+}
+
+func (s *CoverageSuite) TestABareWordNamesAPathTheRunsTreeHolds() {
+	s.Equal(&jobtypes.ArgPaths{Paths: []string{"a.go"}, Scoped: true}, NamedPaths(s.tree(), ".", []string{"a.go"}))
+}
+
+func (s *CoverageSuite) TestABareWordTheRunsTreeLacksNamesNothing() {
+	s.Equal(&jobtypes.ArgPaths{}, NamedPaths(s.tree(), ".", []string{"-run", "Push"}))
+}
+
+func (s *CoverageSuite) TestAPathShapedWordScopesTheRunEvenWhenItNamesNothing() {
+	s.Equal(&jobtypes.ArgPaths{Scoped: true}, NamedPaths(s.tree(), ".", []string{"./gone"}))
+}
+
+func (s *CoverageSuite) TestAnArgSpelledInAnotherCaseNamesNoPath() {
+	s.Equal(&jobtypes.ArgPaths{}, NamedPaths(s.tree(), ".", []string{"-run", "PKG"}))
+}
+
+func (s *CoverageSuite) TestAnOptionsValueIsNotANamedPath() {
+	s.Equal(&jobtypes.ArgPaths{}, NamedPaths(s.tree(), ".", []string{"-o", "a.go"}))
+}
+
+func (s *CoverageSuite) TestATrailingEllipsisNamesThePackage() {
+	s.Equal(&jobtypes.ArgPaths{Paths: []string{"pkg"}, Scoped: true}, NamedPaths(s.tree(), ".", []string{"./pkg/..."}))
+}
+
+func (s *CoverageSuite) TestAnArgReadsAgainstItsProjectFirst() {
+	s.Equal(&jobtypes.ArgPaths{Paths: []string{"pkg/sub"}, Scoped: true}, NamedPaths(s.tree(), "pkg", []string{"sub"}))
 }

@@ -64,7 +64,8 @@ func (s *ReadSuite) SetupTest() {
 	s.ws = ws
 }
 
-// record adds one coverage line for a run of target at revision, shaped by edit.
+// record adds one coverage line for a run of target at revision, shaped by edit. Its args
+// name paths in the repository's tree as it stands, as a run there would record them.
 func (s *ReadSuite) record(target, revision string, edit func(*cache.Coverage)) {
 	d := cache.Coverage{
 		Ref: fmt.Sprintf("out%04d", len(s.lines)), Project: ".", Target: target, Revision: revision,
@@ -73,7 +74,21 @@ func (s *ReadSuite) record(target, revision string, edit func(*cache.Coverage)) 
 	if edit != nil {
 		edit(&d)
 	}
+	d.Named = cache.NamedPaths(s.repo.Root(), d.Project, d.ExtraArgs)
 	s.lines = append(s.lines, d)
+}
+
+// store writes the recorded lines to a coverage store and returns its directory.
+func (s *ReadSuite) store() string {
+	dir := s.T().TempDir()
+	var body []byte
+	for _, d := range s.lines {
+		line, err := json.Marshal(d)
+		s.Require().NoError(err)
+		body = append(append(body, line...), '\n')
+	}
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, cache.CoverageFile), body, 0o644))
+	return dir
 }
 
 // benchTree is a workspace whose root and internal/ list 300 entries, ten of those
@@ -108,9 +123,8 @@ func benchTree(b *testing.B) (root string, files []string) {
 }
 
 // BenchmarkCoverageIndexAtScale indexes 20000 recorded runs holding 1750 distinct args.
-// path-args names a file in each and name-args names none, so their difference is what
-// reading the named paths costs; spelled-as-is runs that read alone. readdirs/op is
-// derived: each distinct args reads one directory per element of the path it names.
+// path-args names a file in each and name-args names none. Each line carries the paths its
+// run named, so neither reads the disk.
 func BenchmarkCoverageIndexAtScale(b *testing.B) {
 	const recorded, distinct, revisions = 20000, 1750, 648
 	root, files := benchTree(b)
@@ -123,10 +137,6 @@ func BenchmarkCoverageIndexAtScale(b *testing.B) {
 	ws.EXPECT().Get(".").Return(project).Maybe()
 	ws.EXPECT().Get(mock.Anything).Return(nil).Maybe()
 	declared := types.IndexTargetPolicies(ws)
-	changed := make([]string, 80)
-	for i := range changed {
-		changed[i] = fmt.Sprintf("std/changed%03d.go", i)
-	}
 
 	for _, tc := range []struct {
 		name string
@@ -137,18 +147,22 @@ func BenchmarkCoverageIndexAtScale(b *testing.B) {
 		{"path-args", func(i int) []string { return []string{"./" + files[i]} }, distinct},
 		{"name-args", func(i int) []string { return []string{"-run", fmt.Sprintf("Test%d", i)} }, 0},
 	} {
+		resolved := make([]*jobtypes.ArgPaths, distinct)
+		for i := range resolved {
+			resolved[i] = cache.NamedPaths(root, ".", tc.args(i))
+		}
 		runs := make([]cache.Coverage, recorded)
 		for i := range runs {
 			runs[i] = cache.Coverage{
 				Ref: fmt.Sprintf("out%05d", i), Project: ".", Target: "test", TimestampMs: int64(recorded - i),
-				Revision: fmt.Sprintf("%040d", i%revisions), ExtraArgs: tc.args(i % distinct),
+				Revision: fmt.Sprintf("%040d", i%revisions), ExtraArgs: tc.args(i % distinct), Named: resolved[i%distinct],
 			}
 		}
 		b.Run(tc.name, func(b *testing.B) {
 			var ev *evidence
 			for b.Loop() {
 				var err error
-				if ev, err = newEvidence(b.Context(), nil, root, root, declared, runs, "head", changed); err != nil {
+				if ev, err = newEvidence(b.Context(), nil, root, root, declared, runs, "head"); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -161,25 +175,9 @@ func BenchmarkCoverageIndexAtScale(b *testing.B) {
 			if len(named) != tc.named {
 				b.Fatalf("named %d distinct paths, want %d", len(named), tc.named)
 			}
-			var readDirs int
-			for n := range named {
-				readDirs += strings.Count(n, "/") + 1
-			}
-			b.ReportMetric(float64(readDirs), "readdirs/op")
 			b.ReportMetric(float64(len(ev.groups)), "groups")
 		})
 	}
-
-	b.Run("spelled-as-is", func(b *testing.B) {
-		for b.Loop() {
-			listed := dirListings{}
-			for _, f := range files[:distinct] {
-				if !listed.spelledAsIs(root, f) {
-					b.Fatal(f)
-				}
-			}
-		}
-	})
 }
 
 // blobID is the id git stores body under.
@@ -258,7 +256,8 @@ func (s *ReadSuite) TestAReadOfAnEditTimesTheContentIDs() {
 }
 
 func (s *ReadSuite) TestOnlyAPassingCleanRunAtAKnownRevisionIsRecorded() {
-	run := jobtypes.CapturedRun{Found: true, Ref: "r", Project: ".", Target: "test", Revision: "abc"}
+	named := &jobtypes.ArgPaths{Paths: []string{"a.go"}, Scoped: true}
+	run := jobtypes.CapturedRun{Found: true, Ref: "r", Project: ".", Target: "test", Revision: "abc", ExtraArgs: []string{"a.go"}, Named: named}
 	got := RecordedRuns([]jobtypes.CapturedRun{
 		run,
 		{Found: true, Target: "test", Revision: "abc", Failed: true},
@@ -268,7 +267,36 @@ func (s *ReadSuite) TestOnlyAPassingCleanRunAtAKnownRevisionIsRecorded() {
 		{Found: true, Revision: "abc"},
 	})
 	s.Require().Len(got, 1)
-	s.Equal(cache.Coverage{Ref: "r", Project: ".", Target: "test", Revision: "abc"}, got[0])
+	s.Equal(cache.Coverage{Ref: "r", Project: ".", Target: "test", Revision: "abc", ExtraArgs: []string{"a.go"}, Named: named}, got[0])
+}
+
+func (s *ReadSuite) TestALineThatRecordsNoNamedPathsCountsForNothing() {
+	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.record("test", head, nil)
+	s.lines[0].Named = nil
+
+	got := s.read(head)
+	s.Equal([]string{"a.go"}, paths(got.Unverified), "an old line never reads as unscoped")
+	s.Empty(got.Runs)
+}
+
+// main gains c.go, then a branch edits a.go and runs `test . -- c.go` at its head. The
+// pushing checkout's tree predates c.go and the push did not change it.
+func (s *ReadSuite) TestAStaleCheckoutReadsARecordedRunAsScoped() {
+	onMain := s.repo.Commit("main", map[string]string{"c.go": "package a\n"})
+	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.record("test", head, func(d *cache.Coverage) { d.ExtraArgs = []string{"c.go"} })
+	pushing := filepath.Join(s.T().TempDir(), "pushing")
+	s.repo.Git("worktree", "add", "-q", "--detach", pushing, s.base)
+	s.Require().NoFileExists(filepath.Join(pushing, "c.go"))
+
+	got := Open(s.T().Context(), Checkout{
+		Dir: pushing, Workspace: pushing, StoreDir: s.store(), VCS: types.VCSOptions{BaseRef: onMain},
+		Declared: func(context.Context) (types.TargetPolicyIndex, error) { return types.IndexTargetPolicies(s.ws), nil },
+	}, head)
+	s.Empty(got.Unknown)
+	s.Equal([]string{"a.go"}, got.Changed)
+	s.Equal([]string{"a.go"}, paths(got.Unverified), "the run read c.go alone")
 }
 
 func (s *ReadSuite) TestACleanRunAtAnOlderRevisionReadsAFileUnchangedSince() {
@@ -576,7 +604,7 @@ func (s *ReadSuite) TestAnEndedContextIsUnknownNamingTheStep() {
 func (s *ReadSuite) TestOpenCountsARunAnotherCheckoutOfTheRepositoryRecorded() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
 	store := s.T().TempDir()
-	line, err := json.Marshal(cache.Coverage{Ref: "out1", Project: ".", Target: "test", Revision: head, TimestampMs: time.Now().UnixMilli()})
+	line, err := json.Marshal(cache.Coverage{Ref: "out1", Project: ".", Target: "test", Revision: head, TimestampMs: time.Now().UnixMilli(), Named: &jobtypes.ArgPaths{}})
 	s.Require().NoError(err)
 	s.Require().NoError(os.WriteFile(filepath.Join(store, cache.CoverageFile), append(line, '\n'), 0o644))
 	other := filepath.Join(s.T().TempDir(), "other")
@@ -595,10 +623,8 @@ func (s *ReadSuite) TestOpenCountsARunAnotherCheckoutOfTheRepositoryRecorded() {
 // job's checkout ran lint over it at the pushed commit.
 func (s *ReadSuite) TestOpenCountsAFileScopedRunOverAFileThePushingTreeLacks() {
 	head := s.repo.Commit("create", map[string]string{"pkg/new.go": "package pkg\n"})
-	store := s.T().TempDir()
-	line, err := json.Marshal(cache.Coverage{Ref: "out1", Project: ".", Target: "lint", Revision: head, TimestampMs: time.Now().UnixMilli(), ExtraArgs: []string{"pkg/new.go"}})
-	s.Require().NoError(err)
-	s.Require().NoError(os.WriteFile(filepath.Join(store, cache.CoverageFile), append(line, '\n'), 0o644))
+	s.record("lint", head, func(d *cache.Coverage) { d.ExtraArgs = []string{"pkg/new.go"} })
+	store := s.store()
 	pushing := filepath.Join(s.T().TempDir(), "pushing")
 	s.repo.Git("worktree", "add", "-q", "--detach", pushing, s.base)
 	s.Require().NoFileExists(filepath.Join(pushing, "pkg", "new.go"))
@@ -619,14 +645,7 @@ func (s *ReadSuite) TestOpenCountsARunAtAnEarlierRevisionOverAFileThePushingTree
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
 	s.record("lint", created, func(d *cache.Coverage) { d.ExtraArgs = []string{"pkg/new.go"} })
 	s.record("lint", head, func(d *cache.Coverage) { d.ExtraArgs = []string{"a.go"} })
-	store := s.T().TempDir()
-	var body []byte
-	for _, d := range s.lines {
-		line, err := json.Marshal(d)
-		s.Require().NoError(err)
-		body = append(append(body, line...), '\n')
-	}
-	s.Require().NoError(os.WriteFile(filepath.Join(store, cache.CoverageFile), body, 0o644))
+	store := s.store()
 	pushing := filepath.Join(s.T().TempDir(), "pushing")
 	s.repo.Git("worktree", "add", "-q", "--detach", pushing, s.base)
 
@@ -794,7 +813,7 @@ func (s *ReadSuite) TestTheReadsCountIsBoundedByFootprintsNotRuns() {
 	}
 	runs := make([]cache.Coverage, 6000)
 	for i := range runs {
-		runs[i] = cache.Coverage{Project: ws.projects[i%footprints].Path, Target: "test", Revision: fmt.Sprintf("r%03d", i%50)}
+		runs[i] = cache.Coverage{Project: ws.projects[i%footprints].Path, Target: "test", Revision: fmt.Sprintf("r%03d", i%50), Named: &jobtypes.ArgPaths{}}
 	}
 	changed := make([]string, files)
 	for k := range changed {
@@ -805,7 +824,7 @@ func (s *ReadSuite) TestTheReadsCountIsBoundedByFootprintsNotRuns() {
 	driver.On("FindCommit", mock.Anything, dir, "c1").Return(types.Commit{ID: "c1"}, nil)
 	driver.On("FindCommit", mock.Anything, dir, mock.Anything).Return(types.Commit{}, os.ErrNotExist)
 
-	ev, err := newEvidence(s.T().Context(), driver, dir, dir, types.IndexTargetPolicies(ws), runs, "c1", changed)
+	ev, err := newEvidence(s.T().Context(), driver, dir, dir, types.IndexTargetPolicies(ws), runs, "c1")
 	s.Require().NoError(err)
 	s.Require().NoError(ev.readRevisions(s.T().Context(), changed))
 	for _, file := range changed {
@@ -954,6 +973,7 @@ func largePush(b *testing.B) (largeWorkspace, []cache.Coverage, []string, string
 		case 1:
 			d.ExtraArgs = []string{fmt.Sprintf("pkg%02d", i%8)}
 		}
+		d.Named = cache.NamedPaths(dir, d.Project, d.ExtraArgs)
 		runs[i] = d
 	}
 	files := make([]string, 1000)
@@ -982,7 +1002,7 @@ func BenchmarkEvidenceWeighsALargePush(b *testing.B) {
 	ctx := b.Context()
 	declared := types.IndexTargetPolicies(ws)
 	for b.Loop() {
-		ev, err := newEvidence(ctx, driver, dir, dir, declared, runs, "c1", files)
+		ev, err := newEvidence(ctx, driver, dir, dir, declared, runs, "c1")
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -1021,7 +1041,7 @@ func (s *ReadSuite) TestAnEndedContextStopsListingTheClaimingRuns() {
 	in := s.input(s.base, head)
 	declared, err := in.Declared(s.T().Context())
 	s.Require().NoError(err)
-	ev, err := newEvidence(s.T().Context(), in.Driver, s.repo.Root(), s.repo.Root(), declared, s.lines, head, []string{"a.go"})
+	ev, err := newEvidence(s.T().Context(), in.Driver, s.repo.Root(), s.repo.Root(), declared, s.lines, head)
 	s.Require().NoError(err)
 	ctx, cancel := context.WithCancel(s.T().Context())
 	cancel()
@@ -1043,7 +1063,7 @@ func (s *ReadSuite) TestOnlyTheNewestCleanRunOfARevisionIsWeighed() {
 	declared, err := in.Declared(s.T().Context())
 	s.Require().NoError(err)
 
-	ev, err := newEvidence(s.T().Context(), in.Driver, s.repo.Root(), s.repo.Root(), declared, s.lines, head, []string{"a.go"})
+	ev, err := newEvidence(s.T().Context(), in.Driver, s.repo.Root(), s.repo.Root(), declared, s.lines, head)
 	s.Require().NoError(err)
 	s.Require().Len(ev.groups, 1)
 	s.Equal([]int{0, 3}, ev.groups[0].weighed, "not the older clean run or the failed one")

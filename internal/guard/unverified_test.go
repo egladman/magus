@@ -65,7 +65,7 @@ func (s *UnverifiedReaderSuite) newCheckout() *testkit.Repo {
 
 // passed records, in repo's coverage store, a passing run of test at revision.
 func (s *UnverifiedReaderSuite) passed(repo *testkit.Repo, key, revision string) {
-	line, err := json.Marshal(cache.Coverage{Key: key, Project: ".", Target: "test", Revision: revision, TimestampMs: time.Now().UnixMilli()})
+	line, err := json.Marshal(cache.Coverage{Key: key, Project: ".", Target: "test", Revision: revision, TimestampMs: time.Now().UnixMilli(), Named: &jobtypes.ArgPaths{}})
 	s.Require().NoError(err)
 	dir := filepath.Join(repo.Root(), ".magus")
 	s.Require().NoError(os.MkdirAll(dir, 0o755))
@@ -122,7 +122,7 @@ func (s *UnverifiedReaderSuite) onRow(run jobtypes.CapturedRun) context.Context 
 
 func (s *UnverifiedReaderSuite) TestAJobRowsRunAtThePushedContentReadsTheFile() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
-	ctx := s.onRow(jobtypes.CapturedRun{Found: true, Ref: "ref", Project: ".", Target: "test", Revision: head})
+	ctx := s.onRow(jobtypes.CapturedRun{Found: true, Ref: "ref", Project: ".", Target: "test", Revision: head, Named: &jobtypes.ArgPaths{}})
 
 	got, err := guardUnverified(s.deps)(ctx, s.repo.Root(), head)
 	s.Require().NoError(err)
@@ -133,7 +133,7 @@ func (s *UnverifiedReaderSuite) TestAJobRowsRunAtThePushedContentReadsTheFile() 
 func (s *UnverifiedReaderSuite) TestAJobRowsRunAtOtherContentDoesNotReadTheFile() {
 	older := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
 	head := s.repo.Commit("again", map[string]string{"a.go": "package a\n\nvar A = 2\n"})
-	ctx := s.onRow(jobtypes.CapturedRun{Found: true, Ref: "ref", Project: ".", Target: "test", Revision: older})
+	ctx := s.onRow(jobtypes.CapturedRun{Found: true, Ref: "ref", Project: ".", Target: "test", Revision: older, Named: &jobtypes.ArgPaths{}})
 
 	got, err := guardUnverified(s.deps)(ctx, s.repo.Root(), head)
 	s.Require().NoError(err)

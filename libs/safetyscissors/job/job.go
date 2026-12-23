@@ -337,6 +337,9 @@ type CapturedRun struct {
 	// ExtraArgs are the args the run forwarded after `--`. Nil when it forwarded none or the
 	// record predates the field, so only a non-nil value is compared with a check's args.
 	ExtraArgs []string `json:"extra_args,omitempty" yaml:"extra_args,omitempty"`
+	// Named is what ExtraArgs named in the run's own tree, resolved when it ran. Nil on a
+	// record that predates the field, which says nothing of what the run read.
+	Named *ArgPaths `json:"named,omitempty" yaml:"named,omitempty"`
 	// Check is the check of the postcondition the run was filed for, and Checkpoint the
 	// row's checkpoint then. A later spec change keeps the run while both still hold. The
 	// zero Check is a record filed before the field, which any spec change sets aside.
@@ -345,6 +348,29 @@ type CapturedRun struct {
 	Checkpoint string `json:"checkpoint,omitempty" yaml:"checkpoint,omitempty"`
 	// ObservedGeneration is the job's Generation when the store recorded the run against it.
 	ObservedGeneration int `json:"observed_generation,omitzero" yaml:"observed_generation,omitempty"`
+}
+
+// ArgPaths is what a run's forwarded args named. Paths are workspace-relative and
+// spelled as the run's tree spelled them. Scoped marks args that limited the run to
+// Paths, set even when a path-shaped arg named nothing that existed. Unscoped args, such
+// as `-run Push`, leave the run reading every input its target declares.
+type ArgPaths struct {
+	Paths  []string `json:"paths,omitempty" yaml:"paths,omitempty"`
+	Scoped bool     `json:"scoped,omitempty" yaml:"scoped,omitempty"`
+}
+
+// Clone copies p with its own Paths. A nil p stays nil.
+func (p *ArgPaths) Clone() *ArgPaths {
+	if p == nil {
+		return nil
+	}
+	return &ArgPaths{Paths: slices.Clone(p.Paths), Scoped: p.Scoped}
+}
+
+func (r CapturedRun) clone() CapturedRun {
+	r.ExtraArgs = slices.Clone(r.ExtraArgs)
+	r.Named = r.Named.Clone()
+	return r
 }
 
 // PostconditionAttempt is the stored output record for one postcondition.
@@ -967,13 +993,12 @@ func (j Job) Clone() Job {
 	}
 	c.Check = j.Check
 	if j.Attempt != nil {
-		attempt := *j.Attempt
-		attempt.ExtraArgs = slices.Clone(j.Attempt.ExtraArgs)
+		attempt := j.Attempt.clone()
 		c.Attempt = &attempt
 	}
 	c.PostconditionAttempts = slices.Clone(j.PostconditionAttempts)
 	for i := range c.PostconditionAttempts {
-		c.PostconditionAttempts[i].Attempt.ExtraArgs = slices.Clone(c.PostconditionAttempts[i].Attempt.ExtraArgs)
+		c.PostconditionAttempts[i].Attempt = c.PostconditionAttempts[i].Attempt.clone()
 	}
 	if j.LastRun != nil {
 		run := *j.LastRun

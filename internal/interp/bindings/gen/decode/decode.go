@@ -168,6 +168,39 @@ func decodeAgentFile(v vm.Value, path string) (types.AgentFile, error) {
 	return out, nil
 }
 
+// DecodeJobArgPaths decodes a Buzz ArgPaths, an object instance or a map, into a job.ArgPaths.
+func DecodeJobArgPaths(v vm.Value) (job.ArgPaths, error) {
+	return decodeJobArgPaths(v, "argPaths")
+}
+
+func decodeJobArgPaths(v vm.Value, path string) (job.ArgPaths, error) {
+	var out job.ArgPaths
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "ArgPaths", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "paths":
+			strsPaths, err := decodeStringList(item, path+".paths")
+			if err != nil {
+				return out, err
+			}
+			out.Paths = strsPaths
+		case "scoped":
+			bScoped, err := decodeBool(item, path+".scoped")
+			if err != nil {
+				return out, err
+			}
+			out.Scoped = bScoped
+		default:
+			return out, unknownMember(path, "ArgPaths", key)
+		}
+	}
+	return out, nil
+}
+
 // DecodeBaseBranch decodes a Buzz BaseBranch, an object instance or a map, into a types.BaseBranch.
 func DecodeBaseBranch(v vm.Value) (types.BaseBranch, error) {
 	return decodeBaseBranch(v, "baseBranch")
@@ -4212,6 +4245,16 @@ func decodeJobCapturedRun(v vm.Value, path string) (job.CapturedRun, error) {
 				return out, err
 			}
 			out.ExtraArgs = strsExtraArgs
+		case "named":
+			if !item.IsNull() {
+				var optNamed job.ArgPaths
+				xNamed, err := decodeJobArgPaths(item, path+".named")
+				if err != nil {
+					return out, err
+				}
+				optNamed = xNamed
+				out.Named = &optNamed
+			}
 		case "checkpoint":
 			sCheckpoint, err := decodeString(item, path+".checkpoint")
 			if err != nil {

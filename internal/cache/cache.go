@@ -1250,6 +1250,9 @@ func (c *Cache) recordOutput(ctx context.Context, s Step, hash, settled string, 
 		Cached:      cacheHit,
 		SettledKey:  settled,
 	}
+	if s.WorkspaceRoot != "" {
+		d.Named = NamedPaths(s.WorkspaceRoot, s.ProjectPath, s.ExtraArgs)
+	}
 	if runErr != nil {
 		d.ErrMsg = runErr.Error()
 		d.FailedNeeds = needFailures(runErr)

@@ -5,8 +5,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -105,7 +103,7 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 	}
 	slices.SortStableFunc(runs, func(a, b cache.Coverage) int { return cmp.Compare(b.TimestampMs, a.TimestampMs) })
 	end = jobs.TimeCall(ctx, callIndex)
-	ev, err := newEvidence(ctx, in.Driver, realPath(in.Root), realPath(in.Workspace), declared, runs, in.Revision, changed)
+	ev, err := newEvidence(ctx, in.Driver, realPath(in.Root), realPath(in.Workspace), declared, runs, in.Revision)
 	end()
 	if err != nil {
 		return unknown(fmt.Sprintf("indexing %d recorded runs", len(runs)),
@@ -211,7 +209,7 @@ func RecordedRuns(captured []jobtypes.CapturedRun) []cache.Coverage {
 		out = append(out, cache.Coverage{
 			Ref: c.Ref, Project: c.Project, Target: c.Target, Spell: c.Spell,
 			TimestampMs: c.TimestampMs, DurationMs: c.DurationMs, Revision: c.Revision, Lease: c.Lease,
-			ExtraArgs: slices.Clone(c.ExtraArgs),
+			ExtraArgs: slices.Clone(c.ExtraArgs), Named: c.Named.Clone(),
 		})
 	}
 	return out
@@ -281,15 +279,11 @@ type evidence struct {
 	footprints []runFootprint
 	declared   []declaredTarget
 	sets       GlobSets
-	// committed holds each workspace path commit changed and every directory above one. A
-	// file commit created may be absent from this tree. Another checkout's run may name it.
-	committed map[string]bool
 	// groups holds each distinct footprint with its runs. A footprint alone says whether a
 	// run read or wrote a file, so active keeps one answer per file. evaluated counts asks.
 	groups    []footprintGroup
 	active    map[string][]int
 	evaluated int
-	listed    dirListings
 
 	// recall and keep read and record finished comparisons. Both are nil without a store.
 	recall func() ([]answer, error)
@@ -297,14 +291,8 @@ type evidence struct {
 }
 
 // newEvidence indexes runs, newest first, and fails once ctx ends.
-func newEvidence(ctx context.Context, driver types.VCSDriver, root, workspace string, ws types.TargetPolicyIndex, runs []cache.Coverage, commit string, changed []string) (*evidence, error) {
-	ev := &evidence{driver: driver, root: root, workspace: workspace, ws: ws, runs: runs, commit: commit, ids: map[string]string{}, committed: map[string]bool{}, active: map[string][]int{}, listed: dirListings{}}
-	for _, file := range changed {
-		rel, inside := WorkspacePath(root, workspace, file)
-		for ; inside && rel != "." && !ev.committed[rel]; rel = path.Dir(rel) {
-			ev.committed[rel] = true
-		}
-	}
+func newEvidence(ctx context.Context, driver types.VCSDriver, root, workspace string, ws types.TargetPolicyIndex, runs []cache.Coverage, commit string) (*evidence, error) {
+	ev := &evidence{driver: driver, root: root, workspace: workspace, ws: ws, runs: runs, commit: commit, ids: map[string]string{}, active: map[string][]int{}}
 	if err := ev.index(ctx); err != nil {
 		return nil, err
 	}
@@ -337,18 +325,11 @@ type declaredTarget struct {
 	targetFootprint
 }
 
-// scope is the paths a run's args name and whether they name any. key joins named.
-type scope struct {
-	named  []string
-	scoped bool
-	key    string
-}
-
-// ctxStride is how many runs or args are indexed between looks at the deadline.
+// ctxStride is how many runs are indexed between looks at the deadline.
 const ctxStride = 256
 
-// index roots each target's globs and reads each run's named paths once. Done per changed
-// file, it spent a 1104-file push's whole deadline.
+// index roots each target's globs once. A run whose line records no named paths stays
+// unknown: resolving its args in this tree, not its own, could widen it.
 func (ev *evidence) index(ctx context.Context) error {
 	targets := map[[2]string]targetFootprint{}
 	footprint := func(p types.DeclaredProject, target string) targetFootprint {
@@ -369,7 +350,6 @@ func (ev *evidence) index(ctx context.Context) error {
 		}
 		return fp
 	}
-	scopes := map[[2]string]scope{}
 	ev.footprints = make([]runFootprint, len(ev.runs))
 	named := make([]string, len(ev.runs))
 	lapsed := func(indexed int, err error) error {
@@ -380,22 +360,13 @@ func (ev *evidence) index(ctx context.Context) error {
 			return lapsed(i, ctx.Err())
 		}
 		p, ok := ev.ws.Project(d.Project)
-		if !ok || d.Target == "" {
+		if !ok || d.Target == "" || d.Named == nil {
 			continue
 		}
-		key := [2]string{d.Project, strings.Join(d.ExtraArgs, "\x00")}
-		sc, ok := scopes[key]
-		if !ok {
-			var err error
-			if sc, err = ev.namedPaths(ctx, d); err != nil {
-				return lapsed(i, err)
-			}
-			scopes[key] = sc
-		}
-		named[i] = sc.key
+		named[i] = strings.Join(d.Named.Paths, "\x00")
 		ev.footprints[i] = runFootprint{
 			targetFootprint: footprint(p, types.Normalize(bareTarget(d.Target))),
-			known:           true, scoped: sc.scoped, named: sc.named,
+			known:           true, scoped: d.Named.Scoped, named: d.Named.Paths,
 		}
 	}
 	for _, p := range ev.ws.Declared {
@@ -658,84 +629,6 @@ func (r runFootprint) names(rel string, whole bool) bool {
 	return slices.ContainsFunc(r.named, func(n string) bool {
 		return n == "." && whole || n == rel || n != "." && strings.HasPrefix(rel, n+"/")
 	})
-}
-
-// namedPaths are the workspace paths run d's forwarded args name, read against its
-// project and then the workspace, spelled exactly as the tree spells them: on a disk that
-// ignores case, `-run Docs` names no `docs/`. A trailing `/...` is dropped, so `./pkg/...`
-// names pkg and every directory under it. The word after an option is its value, never a
-// named path: `-o ./out` names nothing, and neither does `-v ./pkg`, which reads the same.
-// A word shaped as a path (holding a slash or starting with a dot) scopes the run even when
-// it names nothing, so a typo or a skipped value does not widen the run to every file.
-// `-run Push` names no path and scopes nothing.
-func (ev *evidence) namedPaths(ctx context.Context, d cache.Coverage) (scope, error) {
-	var sc scope
-	value, positional := false, false
-	for n, arg := range d.ExtraArgs {
-		if n%ctxStride == ctxStride-1 && ctx.Err() != nil {
-			return scope{}, ctx.Err()
-		}
-		switch {
-		case arg == "--" && !positional:
-			positional, value = true, false
-			continue
-		case !positional && strings.HasPrefix(arg, "-") && arg != "-":
-			_, _, joined := strings.Cut(arg, "=")
-			value = !joined
-			continue
-		case arg == "":
-			value = false
-			continue
-		}
-		pathShaped := strings.Contains(arg, "/") || strings.HasPrefix(arg, ".")
-		sc.scoped = sc.scoped || pathShaped
-		if value {
-			value = false
-			continue
-		}
-		arg = strings.TrimSuffix(arg, "/...")
-		for _, c := range []string{path.Join(d.Project, arg), path.Clean(arg)} {
-			if filepath.IsLocal(filepath.FromSlash(c)) && (ev.committed[c] || ev.listed.spelledAsIs(ev.workspace, c)) {
-				sc.named = append(sc.named, c)
-				sc.scoped = true
-				break
-			}
-		}
-	}
-	sc.key = strings.Join(sc.named, "\x00")
-	return sc, nil
-}
-
-// dirListings is the names each directory lists, read once per evidence. An unreadable
-// directory lists none.
-type dirListings map[string]map[string]bool
-
-// spelledAsIs reports whether rel, slash-separated, names an entry under root with every
-// element spelled as the directory lists it.
-func (l dirListings) spelledAsIs(root, rel string) bool {
-	if rel == "." {
-		return true
-	}
-	dir := root
-	for name := range strings.SplitSeq(rel, "/") {
-		names, read := l[dir]
-		if !read {
-			entries, err := os.ReadDir(dir)
-			if err != nil {
-				entries = nil
-			}
-			names = make(map[string]bool, len(entries))
-			for _, e := range entries {
-				names[e.Name()] = true
-			}
-			l[dir] = names
-		}
-		if !names[name] {
-			return false
-		}
-		dir = filepath.Join(dir, name)
-	}
-	return true
 }
 
 // writes reports whether the run's target declares, among its outputs, the file claims is

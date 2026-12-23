@@ -904,6 +904,31 @@ func (s *respellFeaturesSuite) TestALineNamingNoRenamedFeatureIsKeptAsItIs() {
 	s.JSONEq(`{"kind":"JobList"}`, s.respelled(`{"kind":"JobList"}`))
 }
 
+func TestRunsNamePathsSuite(t *testing.T) { suite.Run(t, new(runsNamePathsSuite)) }
+
+// runsNamePathsSuite pins [runsNamePaths]: the store moves a version, and no line changes.
+type runsNamePathsSuite struct {
+	suite.Suite
+}
+
+func (s *runsNamePathsSuite) TestItIsTheLatestStoreVersion() {
+	last := jobMigrations()[len(jobMigrations())-1]
+	s.Equal(runsNamePaths, last.Name)
+	s.Equal(storeVersion(12), last.To)
+}
+
+func (s *runsNamePathsSuite) TestARowIsKeptAsItIs() {
+	line := `{"api_version":"safetyscissors.job/v1alpha1","kind":"Job","metadata":{"name":"a"},` +
+		`"status":{"attempt":{"found":true,"ref":"out1","extra_args":["a.go"]}}}`
+	e, err := decodeEntry([]byte(line))
+	s.Require().NoError(err)
+	e, err = unchanged(e)
+	s.Require().NoError(err)
+	out, err := json.Marshal(e)
+	s.Require().NoError(err)
+	s.JSONEq(line, string(out), "a run without named paths stays as it was and counts for nothing")
+}
+
 // snakeStoreSuite migrates a store left at the migration before [keysSnaked], as a binary
 // built on the base does: only such a binary migrates the store every checkout shares.
 type snakeStoreSuite struct {

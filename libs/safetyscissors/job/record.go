@@ -689,22 +689,23 @@ type worktreeRecord struct {
 }
 
 type runAttemptRecord struct {
-	Found              bool     `json:"found"`
-	Ref                string   `json:"ref,omitempty"`
-	TimestampMs        int64    `json:"timestamp_ms,omitzero"`
-	Project            string   `json:"project,omitempty"`
-	Target             string   `json:"target,omitempty"`
-	Spell              string   `json:"spell,omitempty"`
-	Failed             bool     `json:"failed,omitzero"`
-	AttemptID          string   `json:"attempt_id,omitempty"`
-	DurationMs         int64    `json:"duration_ms,omitzero"`
-	Revision           string   `json:"revision,omitempty"`
-	Dirty              bool     `json:"dirty,omitzero"`
-	Lease              string   `json:"lease,omitempty"`
-	ExtraArgs          []string `json:"extra_args,omitempty"`
-	Check              Check    `json:"check,omitzero"`
-	Checkpoint         string   `json:"checkpoint,omitempty"`
-	ObservedGeneration int      `json:"observed_generation,omitzero"`
+	Found              bool      `json:"found"`
+	Ref                string    `json:"ref,omitempty"`
+	TimestampMs        int64     `json:"timestamp_ms,omitzero"`
+	Project            string    `json:"project,omitempty"`
+	Target             string    `json:"target,omitempty"`
+	Spell              string    `json:"spell,omitempty"`
+	Failed             bool      `json:"failed,omitzero"`
+	AttemptID          string    `json:"attempt_id,omitempty"`
+	DurationMs         int64     `json:"duration_ms,omitzero"`
+	Revision           string    `json:"revision,omitempty"`
+	Dirty              bool      `json:"dirty,omitzero"`
+	Lease              string    `json:"lease,omitempty"`
+	ExtraArgs          []string  `json:"extra_args,omitempty"`
+	Named              *ArgPaths `json:"named,omitzero"`
+	Check              Check     `json:"check,omitzero"`
+	Checkpoint         string    `json:"checkpoint,omitempty"`
+	ObservedGeneration int       `json:"observed_generation,omitzero"`
 }
 
 type postconditionAttemptRecord struct {

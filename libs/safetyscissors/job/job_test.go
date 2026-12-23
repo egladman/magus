@@ -884,6 +884,22 @@ func (s *CloneSuite) TestCopiesAttemptArgs() {
 	s.Equal([]string{"-run", "TestOne"}, orig.PostconditionAttempts[0].Attempt.ExtraArgs)
 }
 
+func (s *CloneSuite) TestCopiesTheNamedPaths() {
+	named := func() *ArgPaths { return &ArgPaths{Paths: append(make([]string, 0, 4), "a.go"), Scoped: true} }
+	orig := Job{
+		ID:                    "a",
+		Attempt:               &CapturedRun{Ref: "out1", Named: named()},
+		PostconditionAttempts: []PostconditionAttempt{{PostconditionID: "unit", Attempt: CapturedRun{Ref: "out2", Named: named()}}},
+	}
+
+	c := orig.Clone()
+	c.Attempt.Named.Paths[0] = "b.go"
+	c.PostconditionAttempts[0].Attempt.Named.Scoped = false
+
+	s.Equal(named(), orig.Attempt.Named)
+	s.Equal(named(), orig.PostconditionAttempts[0].Attempt.Named)
+}
+
 // The rejection is the next holder's evidence, so a clone must not alias the slices one
 // level down. Asserted across two clones as TestCopiesEverySliceField does.
 func (s *CloneSuite) TestCopiesTheRejection() {

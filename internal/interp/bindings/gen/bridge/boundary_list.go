@@ -35,6 +35,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "Affinity", Zero: types.Affinity{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAffinity(v.(types.Affinity)) }},
 	{Name: "Applied", Zero: types.Applied{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectApplied(v.(types.Applied), enums) }},
 	{Name: "ArchiveEntry", Zero: types.ArchiveEntry{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectArchiveEntry(v.(types.ArchiveEntry)) }},
+	{Name: "ArgPaths", Zero: job.ArgPaths{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobArgPaths(v.(job.ArgPaths)) }},
 	{Name: "Artifact", Zero: types.TargetArtifact{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectTargetArtifact(v.(types.TargetArtifact)) }},
 	{Name: "ArtifactRequest", Zero: types.ArtifactRequest{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectArtifactRequest(v.(types.ArtifactRequest)) }},
 	{Name: "ArtifactVersion", Zero: types.ArtifactVersion{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectArtifactVersion(v.(types.ArtifactVersion)) }},

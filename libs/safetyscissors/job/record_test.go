@@ -332,6 +332,9 @@ func (s *RecordSuite) TestAnAttemptsLineIsPinned() {
 // The v1alpha1 writer retains unknown members only at +extensions.
 // A new member elsewhere can break a reader or be lost on rewrite.
 const storedSchema = `safetyscissors.job/v1alpha1
+job.ArgPaths
+  paths,omitempty:[]string
+  scoped,omitempty:bool
 job.Deferred
   item:string
   job,omitempty:string
@@ -613,6 +616,7 @@ job.runAttemptRecord
   dirty,omitzero:bool
   lease,omitempty:string
   extra_args,omitempty:[]string
+  named,omitzero:*job.ArgPaths
   check,omitzero:job.Check
   checkpoint,omitempty:string
   observed_generation,omitzero:int

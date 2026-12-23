@@ -922,6 +922,17 @@ func ObjectJobWorktree(v job.Worktree) vm.Value {
 	return out
 }
 
+func ObjectJobArgPaths(v job.ArgPaths) vm.Value {
+	out := vm.NewMap()
+	itemsPaths := make([]vm.Value, len(v.Paths))
+	for indexPaths := range v.Paths {
+		itemsPaths[indexPaths] = vm.StringValue(v.Paths[indexPaths])
+	}
+	out.MapSet("paths", vm.ListValue(itemsPaths))
+	out.MapSet("scoped", vm.BoolValue(v.Scoped))
+	return out
+}
+
 func ObjectJobCapturedRun(v job.CapturedRun) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("found", vm.BoolValue(v.Found))
@@ -941,6 +952,11 @@ func ObjectJobCapturedRun(v job.CapturedRun) vm.Value {
 		itemsExtraArgs[indexExtraArgs] = vm.StringValue(v.ExtraArgs[indexExtraArgs])
 	}
 	out.MapSet("extraArgs", vm.ListValue(itemsExtraArgs))
+	optNamed := vm.Null
+	if v.Named != nil {
+		optNamed = ObjectJobArgPaths((*v.Named))
+	}
+	out.MapSet("named", optNamed)
 	out.MapSet("checkpoint", vm.StringValue(v.Checkpoint))
 	out.MapSet("observedGeneration", vm.IntValue(int64(v.ObservedGeneration)))
 	return out

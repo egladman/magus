@@ -723,6 +723,11 @@ export object JobWorktree {
     made: bool = false,
 }
 
+export object ArgPaths {
+    paths: [str] = [],
+    scoped: bool = false,
+}
+
 export object JobAttempt {
     found: bool = false,
     ref: str = "",
@@ -737,6 +742,7 @@ export object JobAttempt {
     dirty: bool = false,
     lease: str = "",
     extraArgs: [str] = [],
+    named: ArgPaths? = null,
     checkpoint: str = "",
     observedGeneration: int = 0,
 }

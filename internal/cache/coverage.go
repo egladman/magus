@@ -3,6 +3,8 @@ package cache
 import (
 	"context"
 	"log/slog"
+	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/codec/json/lines"
+	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 )
 
 // CoverageFile is the coverage store's file under the store directory, which every
@@ -28,7 +31,10 @@ type Coverage struct {
 	Target    string   `json:"target"`
 	Spell     string   `json:"spell,omitempty"`
 	ExtraArgs []string `json:"extra_args,omitempty"`
-	Lease     string   `json:"lease,omitempty"`
+	// Named is what ExtraArgs named in the run's own tree. A line without it predates the
+	// field and verifies nothing: resolving its args in the reader's tree could widen it.
+	Named *jobtypes.ArgPaths `json:"named,omitempty"`
+	Lease string             `json:"lease,omitempty"`
 	Key       string   `json:"key,omitempty"`
 	// Revision is what the run's tree was checked out at, and Dirty that the tree held
 	// uncommitted edits. A path Edited and Unknown leave out was, at the run, as Revision
@@ -119,7 +125,7 @@ func (q *coverageQueue) take() []pendingCoverage {
 func (c *Cache) queueCoverage(d OutputDescriptor, keyLines []string, settled bool) {
 	p := pendingCoverage{line: Coverage{
 		Ref: d.Ref, Project: d.Project, Target: d.Target, Spell: d.Spell, ExtraArgs: slices.Clone(d.ExtraArgs),
-		Lease: d.Lease, Key: d.Key, Revision: d.Revision, Dirty: d.Dirty, Failed: d.Failed, Cached: d.Cached,
+		Named: d.Named.Clone(), Lease: d.Lease, Key: d.Key, Revision: d.Revision, Dirty: d.Dirty, Failed: d.Failed, Cached: d.Cached,
 		TimestampMs: d.TimestampMs, DurationMs: d.DurationMs,
 	}}
 	if settled {
@@ -193,4 +199,74 @@ func (p pendingCoverage) settle(edited map[string]EditedFile, identified bool) C
 	}
 	slices.Sort(line.Unknown)
 	return line
+}
+
+// NamedPaths is what args name under workspace, read against project, then the
+// workspace, spelled exactly as the tree spells them. An option's value names nothing. A
+// path-shaped word (a slash or a leading dot) scopes the run even when it names nothing,
+// so a typo cannot widen it. It lists the tree as it stands now.
+func NamedPaths(workspace, project string, args []string) *jobtypes.ArgPaths {
+	named := &jobtypes.ArgPaths{}
+	listed := dirListings{}
+	value, positional := false, false
+	for _, arg := range args {
+		switch {
+		case arg == "--" && !positional:
+			positional, value = true, false
+			continue
+		case !positional && strings.HasPrefix(arg, "-") && arg != "-":
+			_, _, joined := strings.Cut(arg, "=")
+			value = !joined
+			continue
+		case arg == "":
+			value = false
+			continue
+		}
+		named.Scoped = named.Scoped || strings.Contains(arg, "/") || strings.HasPrefix(arg, ".")
+		if value {
+			value = false
+			continue
+		}
+		arg = strings.TrimSuffix(arg, "/...")
+		for _, c := range []string{path.Join(project, arg), path.Clean(arg)} {
+			if filepath.IsLocal(filepath.FromSlash(c)) && listed.spelledAsIs(workspace, c) {
+				named.Paths = append(named.Paths, c)
+				named.Scoped = true
+				break
+			}
+		}
+	}
+	return named
+}
+
+// dirListings is the names each directory lists, read once per resolution. An unreadable
+// directory lists none.
+type dirListings map[string]map[string]bool
+
+// spelledAsIs reports whether rel, slash-separated, names an entry under root with every
+// element spelled as the directory lists it.
+func (l dirListings) spelledAsIs(root, rel string) bool {
+	if rel == "." {
+		return true
+	}
+	dir := root
+	for name := range strings.SplitSeq(rel, "/") {
+		names, read := l[dir]
+		if !read {
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				entries = nil
+			}
+			names = make(map[string]bool, len(entries))
+			for _, e := range entries {
+				names[e.Name()] = true
+			}
+			l[dir] = names
+		}
+		if !names[name] {
+			return false
+		}
+		dir = filepath.Join(dir, name)
+	}
+	return true
 }
