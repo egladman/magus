@@ -3402,8 +3402,9 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
 // Fails when a local host installation lacks what its wired harness spell renders,
 // naming each file and the command that merges it. It only reads: magus never writes
 // host config. The reads are what `magus describe harness` plans from.
+//
+// lint leaves it out: an install first would write what it reads.
 export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(harness_install);
     ctx.readsFiles(["magusfile.buzz", "magusfiles/build/harness.buzz", "libs/spell/*/harness/**/*.buzz", "libs/spell/claude-code/mod/*.buzz",
                     ".claude/settings.json", ".cursor/hooks.json", ".codex/hooks.json",
                     ".codex/rules/*.rules", "opencode.json"]);
@@ -3416,7 +3417,7 @@ export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
 }
 
 // Installs every wired harness's host files into the checkout. A clean checkout, such as
-// the queue gate's, has none, and the tests and harness-drift read them.
+// the queue gate's, has none, and the tests read them.
 export fun harness_install(ctx: magus\Context, args: [str]) > void !> any {
     ctx.writesFiles([
         ".claude/magus/tools/*", ".codex/magus/tools/*",
@@ -3447,7 +3448,7 @@ export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
 // actionlint. govulncheck lives in `security`.
 //
 // Files after `--` scope every tool to them, and only a finding at one of them fails.
-// Format, generate, harness-drift and the wasm build judge the whole tree, so only bare lint
+// Format, generate and the wasm build judge the whole tree, so only bare lint
 // runs them.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     // Every branch runs gen/custom-gcl/custom-gcl, and only custom_gcl links it.
@@ -3488,7 +3489,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
                         "proto/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "testdata/latex/onepage/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}"]);
     } else {
-        ctx.needs(conventions, harness_drift, conventions_test, conformance_base);
+        ctx.needs(conventions, conventions_test, conformance_base);
         // Dependencies inherit rw. Bare lint checks Go even when the caller enables writes.
         if (!ctx.hasCharm("rw")) {
             ctx.needs(golangci_lint);
@@ -3672,8 +3673,7 @@ export fun ci(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(format, gopherbuzz\format, diagnostics\format, conventionslib\format,
         testpairing\format, scipbuzz\format, xdg\format, textlib\format, clikit\format, termkit\format,
         safetyscissors\format, oci\format, secrets\format, codec\format, spelllib\format);
-    // go-build's harness install writes the hook files harness-drift reads (MGS4008). The
-    // order lives here, not in harness-drift, so a worker's bare lint never builds.
+    // In its own call so build finishes before lint and test start.
     ctx.needs(build);
     if (ctx.hasCharm("gha")) {
         // Direct dependencies become separately schedulable units in the saved plan.

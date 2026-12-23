@@ -504,11 +504,10 @@ func extractTar(t *testing.T, src, dst string) {
 	}
 }
 
-// TestHarnessInstallRefusesABoundJobFromEitherSource pins that a harness skill install is
-// refused under the checkout's binding as well as under the claim the process was launched
-// with. Only the claim used to count, so a worker `magus job exec` bound, with no BAGGAGE,
-// could rewrite the skills that steer it.
-func TestHarnessInstallRefusesABoundJobFromEitherSource(t *testing.T) {
+// TestHarnessInstallSeesABoundJobFromEitherSource pins that the install reads the checkout's
+// binding as well as the claim the process was launched with. Only the claim used to count,
+// so a worker `magus job exec` bound, with no BAGGAGE, could rewrite the skills that steer it.
+func TestHarnessInstallSeesABoundJobFromEitherSource(t *testing.T) {
 	saved := globalCfg
 	t.Cleanup(func() { globalCfg = saved })
 	globalCfg = config.Config{}
@@ -537,14 +536,146 @@ func TestHarnessInstallRefusesABoundJobFromEitherSource(t *testing.T) {
 	bindCheckout(t, cacheDir, "fleet/bound")
 	assert.Equal(t, "fleet/bound", acting(context.Background()), "the binding, with no claim")
 	assert.Equal(t, "fleet/bound", acting(claimed), "the binding over a different claim")
-
-	err = agentHarnessInstallCommand(context.Background(), root, nil)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), `bound job "fleet/bound"`)
 }
 
-// TestHarnessInstallLetsAnIntegrationRowThrough pins that a live integration row passes the
-// install refusal, as the guard allows it. A worker row in the same checkout stays refused.
+// TestHarnessInstallUnderAJobOnlyVerifies pins both ends of a worker's install: a current
+// tree passes saying nothing was written, and a stale one fails naming each path. Neither
+// touches the tree, under --dry-run or not.
+func TestHarnessInstallUnderAJobOnlyVerifies(t *testing.T) {
+	t.Cleanup(snapshotGlobals())
+	t.Setenv(recorder.EnvBaggage, "")
+	root, cacheDir := execFixture(t)
+	worker := leaseRow("fleet/worker", "")
+	worker.CheckoutRoot = root
+	seedJobStore(t, root, worker)
+	write := func(rel, body string) {
+		path := filepath.Join(root, rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(body), 0o644))
+	}
+	write("magusfile.buzz", "import \"magus\";\nimport \"spells/script-host\" as scripthost;\nmagus\\harness.provider(scripthost);\n")
+	write("spells/script-host/spell.buzz", scriptHostSkillsSpell)
+	install := func() (string, error) {
+		var err error
+		out := testkit.CaptureStdout(t, func() { err = agentHarnessInstallCommand(context.Background(), root, nil) })
+		return out, err
+	}
+	// Modification times as well as bytes: a rewrite of the same bytes is still a write.
+	tree := func() map[string]string {
+		files := map[string]string{}
+		for _, dir := range []string{".agents", "hooks.json"} {
+			require.NoError(t, filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
+				if err != nil || d.IsDir() {
+					return err
+				}
+				info, err := d.Info()
+				if err != nil {
+					return err
+				}
+				body, err := os.ReadFile(path)
+				files[path] = info.ModTime().String() + string(body)
+				return err
+			}))
+		}
+		return files
+	}
+	_, err := install()
+	require.NoError(t, err, "unbound, the install writes")
+	bindCheckout(t, cacheDir, "fleet/worker")
+
+	before := tree()
+	out, err := install()
+	require.NoError(t, err)
+	assert.Equal(t, "script-host harness: verified current, wrote nothing (bound job \"fleet/worker\" may only verify)\n", out)
+	assert.Equal(t, before, tree())
+
+	skills, err := agentSkills.RenderedSkills()
+	require.NoError(t, err)
+	edited := filepath.Join(".agents", "skills", skills[0].Name, "SKILL.md")
+	write(edited, "edited\n")
+	orphan := filepath.Join(".agents", "skills", "magus-retired")
+	write(filepath.Join(orphan, "SKILL.md"), string(agentSkills.StampSkill("magus-retired", []byte("---\nname: magus-retired\n---\n\n# gone\n"), tier.SkillVariantShort)))
+	write("hooks.json", "{}\n")
+	before = tree()
+	for _, dryRun := range []bool{false, true} {
+		globalCfg.DryRun = dryRun
+		out, err = install()
+		require.EqualError(t, err, fmt.Sprintf(`magus agent harness install: bound job "fleet/worker" may only verify, so it wrote nothing: a caller holding no job, or this checkout's integration job, must install 3 path(s): remove %s, write %s, write hooks.json`, orphan, edited))
+		assert.Empty(t, out)
+		assert.Equal(t, before, tree())
+	}
+}
+
+// TestGoBuildShapeLinksAfterAVerifyOnlyInstall pins the lockout path. A target that needs
+// the install, as go-build does, still links under a job when the tree is current.
+// It stops before linking when the tree is stale.
+func TestGoBuildShapeLinksAfterAVerifyOnlyInstall(t *testing.T) {
+	t.Cleanup(snapshotGlobals())
+	testkit.Isolate(t)
+	script := filepath.Join(t.TempDir(), "go_build_under_a_lease.txtar")
+	require.NoError(t, os.WriteFile(script, []byte(`exec magus agent harness install
+env BAGGAGE=magus.lease=fleet/worker
+! exec magus run --no-cache go-build .
+stderr 'reached-the-link'
+
+rm hooks.json
+! exec magus run --no-cache go-build .
+stderr 'must install 1 path'
+! stderr 'reached-the-link'
+! exists hooks.json
+
+-- magus.yaml --
+-- magusfile.buzz --
+import "magus";
+import "spells/script-host" as scripthost;
+magus\harness.provider(scripthost);
+
+export fun harness_install(ctx: magus\Context, args: [str]) > void !> any {
+    _ = magus\harness.install(magus\CommandOptions{});
+}
+
+export fun go_build(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(harness_install);
+    // A throw is the one thing a run always shows, so it stands in for the link step.
+    throw "reached-the-link";
+}
+-- spells/script-host/spell.buzz --
+`+scriptHostSkillsSpell), 0o644))
+	testscript.Run(t, testscript.Params{Files: []string{script}, Setup: func(e *testscript.Env) error {
+		e.Setenv("MAGUS_SERVER_ENABLED", "false")
+		e.Setenv("MAGUS_BROKER", "off")
+		e.Setenv("MAGUS_HINTS_ENABLED", "false")
+		// The script's magus reads the row seeded here, from these directories.
+		e.Setenv("XDG_CACHE_HOME", os.Getenv("XDG_CACHE_HOME"))
+		e.Setenv("XDG_STATE_HOME", os.Getenv("XDG_STATE_HOME"))
+		worker := leaseRow("fleet/worker", "")
+		worker.CheckoutRoot = e.WorkDir
+		seedJobStore(t, e.WorkDir, worker)
+		return nil
+	}})
+}
+
+const scriptHostSkillsSpell = `import "magus/spell";
+
+export fun mgs_getName() > str { return "script-host"; }
+
+export fun mgs_getHarness() > Harness {
+    return Harness{config = HarnessConfig{path = "hooks.json"}, guard = "hooks"};
+}
+
+export fun mgs_getSkills() > HarnessSkills {
+    return HarnessSkills{paths = [".agents/skills"]};
+}
+
+export fun mgs_listEntries() > [ManagedEntries] {
+    return [ManagedEntries{path = ["hooks", "before"], entries = [{"match": "run", "commands": [{"type": "command", "command": "magus buzz -s magus-command.buzz"}]}]}];
+}
+
+export fun mgs_renderPrompts(needsApproval: {str: str}) > [Prompt] { return []; }
+`
+
+// TestHarnessInstallLetsAnIntegrationRowThrough pins that a live integration row may write,
+// as the guard allows it. A worker row in the same checkout may only verify.
 func TestHarnessInstallLetsAnIntegrationRowThrough(t *testing.T) {
 	t.Setenv(recorder.EnvBaggage, "")
 	root, cacheDir := execFixture(t)
@@ -557,12 +688,14 @@ func TestHarnessInstallLetsAnIntegrationRowThrough(t *testing.T) {
 	ctx := context.Background()
 
 	bindCheckout(t, cacheDir, "fleet/integrate")
-	require.NoError(t, refuseWorkerHarnessInstall(ctx, root, "fleet/integrate"), "an integration row")
+	may, err := mayInstallHarness(ctx, root, "fleet/integrate")
+	require.NoError(t, err)
+	assert.True(t, may, "an integration row")
 
 	bindCheckout(t, cacheDir, "fleet/worker")
-	err := refuseWorkerHarnessInstall(ctx, root, "fleet/worker")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), `bound job "fleet/worker"`)
+	may, err = mayInstallHarness(ctx, root, "fleet/worker")
+	require.NoError(t, err)
+	assert.False(t, may, "a worker row")
 }
 
 // TestDescribeHarnessMergeCommandLeavesTheFileCurrent runs the printed merge command with

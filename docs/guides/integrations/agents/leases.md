@@ -523,10 +523,12 @@ file write and every command. It denies:
 It advises on one more: your own path, written from a base that diverges from
 the checkpoint you were handed.
 
-Whatever the row says, it also refuses `magus agent harness install`: the skills
-are what steer the holder, so only an unbound caller rewrites them. magus writes
-no hook wiring at all; `magus describe harness` prints it for a person to merge.
-The command refuses itself under the checkout's binding or a `BAGGAGE` claim; the
+Whatever the row says, it also refuses a typed `magus agent harness install`: the
+skills are what steer the holder. A target can reach the command too, so under the
+checkout's binding or a `BAGGAGE` claim the command only verifies. When nothing
+would change it passes and says it wrote nothing; otherwise it fails and names each
+path it would write or remove. The checkout's live integration job installs as an
+unbound caller does. `magus describe harness` prints what the host files need. The
 guard adds the subagent and session sources a command cannot see.
 
 A worker holding a checkout names it on every magus line: `<root>/magus -C <root> run

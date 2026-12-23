@@ -1,12 +1,14 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"log/slog"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 
 	"github.com/egladman/magus/internal/log/attr"
@@ -19,11 +21,14 @@ import (
 
 // HarnessInstallOutput is the record `magus agent harness install` emits under -o.
 type HarnessInstallOutput struct {
-	DryRun    bool                   `json:"dry_run"`
-	Harnesses []HarnessInstallResult `json:"harnesses"`
+	DryRun bool `json:"dry_run"`
+	// VerifyOnly says a job held the checkout, so the run compared and wrote nothing.
+	VerifyOnly bool                   `json:"verify_only"`
+	Harnesses  []HarnessInstallResult `json:"harnesses"`
 }
 
-// HarnessInstallResult is what installing one harness wrote or pruned.
+// HarnessInstallResult is what installing one harness wrote or pruned. A dry run's
+// Skills holds only the files that would change; a real run's holds every file written.
 type HarnessInstallResult struct {
 	ID              string   `json:"id"`
 	Skills          []string `json:"skills"`
@@ -31,6 +36,13 @@ type HarnessInstallResult struct {
 	Tools           []string `json:"tools"`
 	Files           []string `json:"files"`
 	RestartRequired bool     `json:"restart_required"`
+}
+
+// Changes is every path in the result, sorted, each once.
+func (r HarnessInstallResult) Changes() []string {
+	paths := slices.Concat(r.Skills, r.Removed, r.Tools, r.Files)
+	slices.Sort(paths)
+	return slices.Compact(paths)
 }
 
 // HarnessInstallOptions carries what the caller knows and the installer does not.
@@ -135,7 +147,7 @@ func (c *Catalog) installHarnessSkills(ctx context.Context, root string, result 
 // `magus agent install`, which reports the same two lists.
 func (c *Catalog) installHarnessSkillPath(ctx context.Context, root, path string, opts HarnessInstallOptions) (written, removed []string, err error) {
 	if opts.DryRun {
-		planned, err := c.PlanSkillTree(root, path)
+		planned, err := c.changedSkillFiles(root, path)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -177,6 +189,31 @@ func (c *Catalog) installHarnessSkillPath(ctx context.Context, root, path string
 		ReportRemovedSkills(os.Stdout, removed, false)
 	}
 	return written, removed, nil
+}
+
+// changedSkillFiles is the changed list WriteSkillTree would return, writing nothing.
+func (c *Catalog) changedSkillFiles(root, dest string) ([]string, error) {
+	if err := checkDestination(root, dest); err != nil {
+		return nil, err
+	}
+	skills, err := c.RenderedSkills()
+	if err != nil {
+		return nil, err
+	}
+	var changed []string
+	for _, skill := range skills {
+		for _, f := range c.installFiles(skill) {
+			rel := filepath.Join(dest, skill.Name, f.name)
+			if err := checkDestination(root, rel); err != nil {
+				return nil, err
+			}
+			// An unreadable file counts as changed, as it does for WriteSkillTree.
+			if prev, readError := os.ReadFile(filepath.Join(root, rel)); readError != nil || !bytes.Equal(prev, f.body) {
+				changed = append(changed, rel)
+			}
+		}
+	}
+	return changed, nil
 }
 
 // PrintHarnessInstall says on stdout what installing one harness wrote.
