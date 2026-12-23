@@ -1,4 +1,4 @@
-namespace settlewaitingwork;
+namespace lswaitingwork;
 
 // Cost: one placement of every finished row's head, the read a fork prints its waiting count from.
 
@@ -9,7 +9,7 @@ import "std";
 
 import "assert";
 
-final USAGE = "usage: magus buzz hack/dev/settle-waiting-work.buzz";
+final USAGE = "usage: magus buzz hack/dev/ls-waiting-work.buzz";
 final HELP = "cost: one placement of every finished row's head\n{USAGE}\n\nLists the work waiting off the base, one place at a time: its rows, its commits, and the `magus job apply --stdin` records that set those rows aside. It applies nothing: merging the work or setting it aside is the person's call, and only a person's apply disposes the attention request that set-aside files.";
 
 final API_VERSION = "safetyscissors.job/v1alpha1";
@@ -73,7 +73,7 @@ export fun main(args: [str]) > void !> any {
         return;
     }
     if (parsed.unknown.len() > 0 or parsed.positionals.len() > 0) {
-        throw "settle-waiting-work: unknown {parsed.unknown.join(" ")}{parsed.positionals.join(" ")}\n{USAGE}";
+        throw "ls-waiting-work: unknown {parsed.unknown.join(" ")}{parsed.positionals.join(" ")}\n{USAGE}";
     }
     std\print("read-only: merge a place, or pipe its records to `magus job apply --stdin` with each reason filled in");
     foreach (line in render(magus\workspace().forkObservations())) {
