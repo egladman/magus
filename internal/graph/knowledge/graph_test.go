@@ -168,11 +168,11 @@ func TestConcurrentQueriesDoNotRaceOnLazyIndices(t *testing.T) {
 
 			// A project: filter drives the search index and its lazily built project
 			// owners, which every concurrent Resolve shares.
-			_ = g.Query("project:"+proj, 50)
+			_, _ = g.Query("project:"+proj, 50)
 
 			// A relation-only query drives touchesRelation, which also calls
 			// ensureAdj.
-			_ = g.Query("relation:contains", 50)
+			_, _ = g.Query("relation:contains", 50)
 
 			// Path drives shortestPath, another ensureAdj caller.
 			_, _ = g.Path(fmt.Sprintf("%s:%s", types.KindProject, proj), sym)

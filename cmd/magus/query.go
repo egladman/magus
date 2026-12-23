@@ -152,9 +152,6 @@ func queryCommand(ctx context.Context, root string, args []string) error {
 	if qf.Refresh && !qf.Global && refreshIndexesNow(ctx, root, "magus query") {
 		return nil
 	}
-	if err := checkQueryKinds(ctx, root, qf, input); err != nil {
-		return err
-	}
 	var res knowledge.QueryResult
 	if qf.Refresh || qf.Global || !askServer(ctx, root, readQuery, &read, &res) {
 		if res, err = readQueryLocally(ctx, root, qf, read); err != nil {
@@ -216,23 +213,6 @@ func queryInput(pos []string, kinds string) string {
 		input = fmt.Sprintf("%s kind=%s", input, k)
 	}
 	return input
-}
-
-// checkQueryKinds refuses a kind= filter naming no node kind. The graph is loaded only for
-// a kind magus does not mint, which a workspace's own nodes may carry.
-func checkQueryKinds(ctx context.Context, root string, qf *cliflags.QueryFlags, input string) error {
-	if knowledge.NamesOnlyBuiltinKinds(input) {
-		return nil
-	}
-	ws, err := openForRead(ctx, root)
-	if err != nil {
-		return err
-	}
-	g, err := graphReads.LoadGraph(ctx, ws, globalCfg, qf.Refresh, qf.Global, false)
-	if err != nil {
-		return err
-	}
-	return g.CheckKinds(input)
 }
 
 // emitQueryRecord prints res as a record or as names. A script branches on
@@ -303,8 +283,8 @@ func readQueryLocally(ctx context.Context, root string, qf *cliflags.QueryFlags,
 		return knowledge.QueryResult{}, err
 	}
 	if !qf.Refresh && !qf.Global {
-		if stored, answered := searchStoredIfStale(ctx, ws, globalCfg, read); answered {
-			return stored, nil
+		if g, coverage, ok := loadStoredIfStale(ctx, ws, globalCfg, read); ok {
+			return graph.SearchLoaded(ctx, g, read, embedtable.Cached, coverage)
 		}
 	}
 	return graphReads.SearchGraph(ctx, ws, globalCfg, read, qf.Refresh, qf.Global)
@@ -629,33 +609,33 @@ func fullWorkspace(ctx context.Context, ws graph.ReadWorkspace) (types.Workspace
 	return nil, fmt.Errorf("%T is not a workspace", ws)
 }
 
-// searchStoredIfStale answers read from the stored graph when an index is
-// behind the tree, false otherwise. An edit moves the graph's stamps too, and
+// loadStoredIfStale loads the stored graph to answer read from when an index is
+// behind the tree, and false otherwise. An edit moves the graph's stamps too, and
 // reassembling it costs a read 10-30 s the background refresh pays.
-func searchStoredIfStale(ctx context.Context, ws graph.ReadWorkspace, cfg config.Config, read knowledge.GraphRead) (knowledge.QueryResult, bool) {
+func loadStoredIfStale(ctx context.Context, ws graph.ReadWorkspace, cfg config.Config, read knowledge.GraphRead) (*knowledge.Graph, graph.CoverageFunc, bool) {
 	if !knowledge.CouldMatchLazyLayer(read.Input) {
-		return knowledge.QueryResult{}, false
+		return nil, nil, false
 	}
 	stale := findStaleIndexes(ctx, ws)
 	if len(stale) == 0 {
-		return knowledge.QueryResult{}, false
+		return nil, nil, false
 	}
 	cacheDir, err := magus.ResolveCacheDir(ws.Root(), workspace.WithLoadedConfig(cfg))
 	if err != nil {
-		return knowledge.QueryResult{}, false
+		return nil, nil, false
 	}
 	store := knowledge.NewStore(cacheDir, true, 0, nil, slog.Default())
 	g, err := store.Load(ctx)
 	if err != nil {
-		return knowledge.QueryResult{}, false
+		return nil, nil, false
 	}
 	g.SetRoot(ws.Root())
 	if knowledge.SeedsLazyLayer(read.Input) {
 		if err := store.MergeSymbolShards(ctx, g); err != nil || !g.HasSymbols() {
-			return knowledge.QueryResult{}, false
+			return nil, nil, false
 		}
 	}
-	return graph.SearchLoaded(ctx, g, read, embedtable.Cached, knownStaleCoverage(ctx, ws, cfg, stale)), true
+	return g, knownStaleCoverage(ctx, ws, cfg, stale), true
 }
 
 // detachedRefreshEnv marks the process startRefresh detached.

@@ -161,17 +161,10 @@ var builtinNodeKinds = []string{
 	types.KindPackage, types.KindLink, types.KindMarker, types.KindDiagram,
 }
 
-// NamesOnlyBuiltinKinds reports whether every kind input filters on is one magus mints, so
-// a caller loads a graph for CheckKinds only when this is false.
-func NamesOnlyBuiltinKinds(input string) bool {
-	_, unknown := unknownKind(parseQuery(input), builtinNodeKinds)
-	return !unknown
-}
-
-// CheckKinds fails with KindNotInGraph when input filters on a kind that is neither built
-// in nor carried by a node of g. Matched as text, such a kind answers "absent" about
+// checkKinds fails with KindNotInGraph when q filters on a kind that is neither built in
+// nor carried by a node of g. Matched as text, such a kind answers "absent" about
 // something that was never searched.
-func (g *Graph) CheckKinds(input string) error {
+func (g *Graph) checkKinds(q parsedQuery) error {
 	known := slices.Clone(builtinNodeKinds)
 	for _, n := range g.nodes {
 		if n.Kind != "" {
@@ -180,7 +173,7 @@ func (g *Graph) CheckKinds(input string) error {
 	}
 	slices.Sort(known)
 	known = slices.Compact(known)
-	bad, unknown := unknownKind(parseQuery(input), known)
+	bad, unknown := unknownKind(q, known)
 	if !unknown {
 		return nil
 	}
@@ -597,7 +590,7 @@ func (g *Graph) neighborhood(seeds []string, budget int, relations []string) (*G
 // Query resolves the input to seeds and returns the ranked matches plus their
 // neighborhood subgraph, bounded by budget. It is the unpaged view: every match, in
 // one response: QueryPage with a zero offset and no limit, so the two cannot drift.
-func (g *Graph) Query(input string, budget int) types.KnowledgeQueryOutput {
+func (g *Graph) Query(input string, budget int) (types.KnowledgeQueryOutput, error) {
 	return g.QueryPage(input, budget, 0, 0, nil)
 }
 
@@ -610,13 +603,8 @@ func (g *Graph) Query(input string, budget int) types.KnowledgeQueryOutput {
 //
 // It ranks under the shipped weights and table, a loader as RetrieveOptions.Table takes
 // (nil skips the embed list), with no reader context; QueryRanked takes one.
-func (g *Graph) QueryPage(input string, budget, offset, limit int, table func() (*embed.Table, error)) types.KnowledgeQueryOutput {
-	out, err := g.QueryRanked(input, budget, offset, limit, RetrieveOptions{Weights: ShippedWeights(), Table: table})
-	if err != nil {
-		// Only weights the rankers refuse fail Retrieve, and the shipped file is validated.
-		panic(fmt.Sprintf("knowledge: shipped weights refused: %v", err))
-	}
-	return out
+func (g *Graph) QueryPage(input string, budget, offset, limit int, table func() (*embed.Table, error)) (types.KnowledgeQueryOutput, error) {
+	return g.QueryRanked(input, budget, offset, limit, RetrieveOptions{Weights: ShippedWeights(), Table: table})
 }
 
 // Select resolves the input to seeds and returns the induced neighborhood as a
