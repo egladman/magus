@@ -237,6 +237,7 @@
 {"group":"file:changes/unreleased/job-row-gaps-mgs3018-reads-the-branch.md","path":"changes/unreleased/job-row-gaps-mgs3018-reads-the-branch.md"}
 {"group":"file:changes/unreleased/job-rows-tell-the-truth.md","path":"changes/unreleased/job-rows-tell-the-truth.md"}
 {"group":"file:changes/unreleased/job-store-appends-changed-lines.md","path":"changes/unreleased/job-store-appends-changed-lines.md"}
+{"group":"file:changes/unreleased/job-store-fence-fixes.md","path":"changes/unreleased/job-store-fence-fixes.md"}
 {"group":"file:changes/unreleased/job-store-is-json-lines.md","path":"changes/unreleased/job-store-is-json-lines.md"}
 {"group":"file:changes/unreleased/job-store-schema-not-commit.md","path":"changes/unreleased/job-store-schema-not-commit.md"}
 {"group":"file:changes/unreleased/job-verbs-stay-scoped-ended.md","path":"changes/unreleased/job-verbs-stay-scoped-ended.md"}
@@ -269,6 +270,7 @@
 {"group":"file:changes/unreleased/memory-claims-pool-runs-by-charms-read.md","path":"changes/unreleased/memory-claims-pool-runs-by-charms-read.md"}
 {"group":"file:changes/unreleased/merge-of-build-finish-bare-binary.md","path":"changes/unreleased/merge-of-build-finish-bare-binary.md"}
 {"group":"file:changes/unreleased/merge-queue-dashboard.md","path":"changes/unreleased/merge-queue-dashboard.md"}
+{"group":"file:changes/unreleased/merged-changes-place-squashed-work.md","path":"changes/unreleased/merged-changes-place-squashed-work.md"}
 {"group":"file:changes/unreleased/metrics-histogram-counters-removed.md","path":"changes/unreleased/metrics-histogram-counters-removed.md"}
 {"group":"file:changes/unreleased/metrics-outcome-ok-error.md","path":"changes/unreleased/metrics-outcome-ok-error.md"}
 {"group":"file:changes/unreleased/mgs1037-tool-observation-keyed-as-version.md","path":"changes/unreleased/mgs1037-tool-observation-keyed-as-version.md"}
@@ -819,7 +821,6 @@
 {"group":"file:docs/reference/api/index.md","path":"docs/reference/api/index.md"}
 {"group":"file:docs/reference/api/pulls/v1alpha1/pulls.md","path":"docs/reference/api/pulls/v1alpha1/pulls.md"}
 {"group":"file:docs/reference/api/status/v1alpha1/status.md","path":"docs/reference/api/status/v1alpha1/status.md"}
-{"group":"file:docs/reference/buzz/diskwatch.md","path":"docs/reference/buzz/diskwatch.md"}
 {"group":"dir:std/encoding/hex","path":"docs/reference/buzz/hex.md"}
 {"group":"file:docs/reference/buzz/index.md","path":"docs/reference/buzz/index.md"}
 {"group":"dir:std/encoding/json","path":"docs/reference/buzz/json.md"}
@@ -834,6 +835,7 @@
 {"group":"dir:docs/reference/codes/knowledge","path":"docs/reference/codes/knowledge/MGS7004.md"}
 {"group":"dir:docs/reference/codes/knowledge","path":"docs/reference/codes/knowledge/MGS7005.md"}
 {"group":"dir:docs/reference/codes/knowledge","path":"docs/reference/codes/knowledge/MGS7006.md"}
+{"group":"dir:docs/reference/codes/knowledge","path":"docs/reference/codes/knowledge/MGS7007.md"}
 {"group":"dir:docs/reference/codes/knowledge","path":"docs/reference/codes/knowledge/README.md"}
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1001.md"}
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1002.md"}
@@ -1031,6 +1033,7 @@
 {"group":"dir:hack/dev","path":"hack/dev/land-commits.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/ls-test-failures.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/ls-uncommitted.buzz"}
+{"group":"dir:hack/dev","path":"hack/dev/ls-waiting-work.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/ls-worktrees.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/mark-feedback.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/merge-base-into-branches.buzz"}
@@ -1120,9 +1123,21 @@
 {"group":"dir:internal/coverage","path":"internal/coverage/buzz_test.go"}
 {"group":"dir:internal/coverage","path":"internal/coverage/coverage.go"}
 {"group":"dir:internal/coverage","path":"internal/coverage/coverage_test.go"}
-{"group":"dir:internal/disk","path":"internal/disk/diskwatch.buzz"}
-{"group":"dir:internal/disk","path":"internal/disk/embed.go"}
-{"group":"dir:internal/disk","path":"internal/disk/reclaimdisk.buzz"}
+{"group":"dir:internal/disk","path":"internal/disk/cache.go"}
+{"group":"dir:internal/disk","path":"internal/disk/history.go"}
+{"group":"dir:internal/disk","path":"internal/disk/history_test.go"}
+{"group":"dir:internal/disk","path":"internal/disk/policy.go"}
+{"group":"dir:internal/disk","path":"internal/disk/reclaim.go"}
+{"group":"dir:internal/disk","path":"internal/disk/reclaim_test.go"}
+{"group":"dir:internal/disk","path":"internal/disk/render.go"}
+{"group":"dir:internal/disk","path":"internal/disk/survey.go"}
+{"group":"dir:internal/disk","path":"internal/disk/survey_test.go"}
+{"group":"dir:internal/disk","path":"internal/disk/tick.go"}
+{"group":"dir:internal/disk","path":"internal/disk/tick_test.go"}
+{"group":"dir:internal/disk","path":"internal/disk/watch.go"}
+{"group":"dir:internal/disk","path":"internal/disk/watch_test.go"}
+{"group":"dir:internal/disk","path":"internal/disk/worktree.go"}
+{"group":"dir:internal/disk","path":"internal/disk/worktree_test.go"}
 {"group":"dir:internal/edit","path":"internal/edit/blocks.go"}
 {"group":"dir:internal/edit","path":"internal/edit/blocks_test.go"}
 {"group":"dir:internal/edit","path":"internal/edit/change.go"}
@@ -1321,8 +1336,6 @@
 {"group":"dir:internal/guard","path":"internal/guard/mcp_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/messaging.go"}
 {"group":"dir:internal/guard","path":"internal/guard/messaging_test.go"}
-{"group":"dir:internal/guard","path":"internal/guard/model_tier_context.go"}
-{"group":"dir:internal/guard","path":"internal/guard/model_tier_context_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/monitor.go"}
 {"group":"dir:internal/guard","path":"internal/guard/monitor_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/native.go"}
@@ -1453,6 +1466,8 @@
 {"group":"dir:internal/guard","path":"internal/guard/waiter_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/wiring.go"}
 {"group":"dir:internal/guard","path":"internal/guard/wiring_test.go"}
+{"group":"dir:internal/guard","path":"internal/guard/worker_context.go"}
+{"group":"dir:internal/guard","path":"internal/guard/worker_context_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/worker_vcs.go"}
 {"group":"dir:internal/guard","path":"internal/guard/worker_vcs_integration_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/worker_vcs_test.go"}
@@ -1546,6 +1561,7 @@
 {"group":"dir:internal/interp/bindings/gen/bridge","path":"internal/interp/bindings/gen/bridge/crypto.go"}
 {"group":"dir:internal/interp/bindings/gen/bridge","path":"internal/interp/bindings/gen/bridge/csv.go"}
 {"group":"dir:internal/interp/bindings/gen/bridge","path":"internal/interp/bindings/gen/bridge/diff.go"}
+{"group":"dir:internal/interp/bindings/gen/bridge","path":"internal/interp/bindings/gen/bridge/disk.go"}
 {"group":"dir:internal/interp/bindings/gen/bridge","path":"internal/interp/bindings/gen/bridge/env.go"}
 {"group":"dir:internal/interp/bindings/gen/bridge","path":"internal/interp/bindings/gen/bridge/flags.go"}
 {"group":"dir:internal/interp/bindings/gen/bridge","path":"internal/interp/bindings/gen/bridge/fmt.go"}
@@ -2138,6 +2154,8 @@
 {"group":"dir:libs/scipbuzz/testdata/snapshots/input/imports_relative/lib","path":"libs/scipbuzz/testdata/snapshots/input/imports_relative/lib/util.buzz"}
 {"group":"dir:libs/scipbuzz/testdata/snapshots/input/imports_unaliased","path":"libs/scipbuzz/testdata/snapshots/input/imports_unaliased/main.buzz"}
 {"group":"dir:libs/scipbuzz/testdata/snapshots/input/locals","path":"libs/scipbuzz/testdata/snapshots/input/locals/main.buzz"}
+{"group":"dir:libs/scry/record","path":"libs/scry/record/record.go"}
+{"group":"dir:libs/scry/record","path":"libs/scry/record/record_test.go"}
 {"group":"file:libs/secrets/MAGUS.md","path":"libs/secrets/MAGUS.md"}
 {"group":"dir:libs/spell/endoflife-date","path":"libs/spell/endoflife-date/spell.buzz"}
 {"group":"dir:libs/spell/examples/cosign","path":"libs/spell/examples/cosign/cosign-attest.buzz"}
