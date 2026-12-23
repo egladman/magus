@@ -19,6 +19,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/log/attr"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
@@ -1127,6 +1128,10 @@ func (s *Store) sweep(ctx context.Context, f job.Rows) (job.Rows, error) {
 		clock = time.Now
 	}
 	w := &sweeper{now: clock().Unix(), window: sync.OnceValues(s.resolveStaleAfter), gone: map[string]bool{}}
+	// A write runs retention, which forgets rows, so this goes first.
+	if !s.dryRun {
+		s.backfillHeads(ctx, f)
+	}
 	w.landed = s.landings(ctx, f.Jobs, w.now)
 	if s.dryRun {
 		dead, err := w.dead(f.Jobs)
@@ -1142,6 +1147,118 @@ func (s *Store) sweep(ctx context.Context, f job.Rows) (job.Rows, error) {
 	}
 	s.sweepRecords(ctx, w, f.Jobs, ended)
 	return f, nil
+}
+
+// headsPinnedMember is the header member listing each "<id>@<head>" already pinned.
+const headsPinnedMember = "heads_pinned"
+
+// backfillHeads pins each unlanded head [headsPinnedMember] does not list. A head it
+// cannot pin stays unlisted, so the next sweep tries again. The sweep never fails on it.
+func (s *Store) backfillHeads(ctx context.Context, f job.Rows) {
+	if s.root == "" {
+		return
+	}
+	listed := pinnedHeads(ctx, f)
+	var todo []job.Job
+	for _, row := range f.Jobs {
+		if row.Head != "" && !row.Landed && !listed[headKey(row)] {
+			todo = append(todo, row)
+		}
+	}
+	if len(todo) == 0 {
+		return
+	}
+	drv, why := resolveDriver(ctx, s.root)
+	if drv == nil {
+		slog.WarnContext(ctx, fmt.Sprintf("%d job head(s) are not pinned: %s", len(todo), why), attr.Notice("note"))
+		return
+	}
+	var pinned []string
+	var failed []error
+	for _, row := range todo {
+		if err := pinHead(ctx, drv, s.root, row); err != nil {
+			failed = append(failed, err)
+			continue
+		}
+		pinned = append(pinned, headKey(row))
+	}
+	if len(failed) > 0 {
+		slog.WarnContext(ctx, fmt.Sprintf("%d job head(s) are not pinned", len(failed)), attr.Error(errors.Join(failed...)), attr.Notice("note"))
+	}
+	if len(pinned) == 0 {
+		return
+	}
+	if err := s.listPinned(ctx, pinned); err != nil {
+		slog.WarnContext(ctx, "job heads are pinned but not listed, so the next sweep reads them again", attr.Error(err), attr.Notice("note"))
+	}
+}
+
+// listPinned adds pinned to [headsPinnedMember], dropping keys no row still has.
+func (s *Store) listPinned(ctx context.Context, pinned []string) error {
+	return s.Rewrite(ctx, func(cur *job.Rows) error {
+		all := pinnedHeads(ctx, *cur)
+		for _, key := range pinned {
+			all[key] = true
+		}
+		var keys []string
+		for _, row := range cur.Jobs {
+			if all[headKey(row)] {
+				keys = append(keys, headKey(row))
+			}
+		}
+		raw, err := json.Marshal(keys)
+		if err != nil {
+			return fmt.Errorf("jobs: listing the pinned heads: %w", err)
+		}
+		*cur = cur.WithMember(headsPinnedMember, raw)
+		return nil
+	})
+}
+
+func headKey(row job.Job) string { return fmt.Sprintf("%s@%s", row.ID, row.Head) }
+
+// pinnedHeads is the set [headsPinnedMember] lists. One that does not read lists
+// nothing, which costs pinning again and loses nothing.
+func pinnedHeads(ctx context.Context, f job.Rows) map[string]bool {
+	var header struct {
+		Heads []string `json:"heads_pinned"`
+	}
+	raw, err := json.Marshal(f)
+	if err == nil {
+		err = json.Unmarshal(raw, &header)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "the job store's pinned heads do not read, so each is read again", attr.Error(err), attr.Notice("note"))
+	}
+	set := make(map[string]bool, len(header.Heads))
+	for _, key := range header.Heads {
+		set[key] = true
+	}
+	return set
+}
+
+// pinHead holds row's head under the job's pin. A name holding other work stays put,
+// and git refuses a/b beside a. The head then goes under magus/heads/<head>.
+func pinHead(ctx context.Context, drv types.VCSDriver, root string, row job.Job) error {
+	if _, err := drv.FindCommit(ctx, root, row.Head); err != nil {
+		return fmt.Errorf("%s's recorded head %.12s is in no store here: %w", row.ID, row.Head, err)
+	}
+	name := pinName(row.ID)
+	if held, err := drv.FindCommit(ctx, root, name); err == nil {
+		has, err := drv.IsAncestor(ctx, root, row.Head, held.ID)
+		if err != nil {
+			return fmt.Errorf("reading what %s holds: %w", name, err)
+		}
+		if has {
+			return nil
+		}
+	} else if _, err := drv.Pin(ctx, root, name, row.Head); err == nil {
+		return nil
+	}
+	if _, err := drv.Pin(ctx, root, "magus/heads/"+row.Head, row.Head); err != nil {
+		return fmt.Errorf("pinning %s's head %.12s: %w", row.ID, row.Head, err)
+	}
+	return nil
 }
 
 // endDead ends every row in f that w proves dead, and reports whether it ended any. The
