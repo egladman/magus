@@ -1184,7 +1184,9 @@ func TestQueryKnowledgeGraphEqualsTheMergedQuery(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, mergeWorkspaceSymbols(ctx, ws, root, cfg, g, log))
 		require.True(t, g.HasSymbols(), "the fixture's index is ingested")
-		want, err := codecjson.Marshal(g.Query(input, 0))
+		merged, err := g.Query(input, 0)
+		require.NoError(t, err)
+		want, err := codecjson.Marshal(merged)
 		require.NoError(t, err)
 
 		out, ranked, err := queryKnowledgeGraph(ctx, ws, root, cfg, false, input, 0, log)

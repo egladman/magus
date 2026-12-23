@@ -60,7 +60,7 @@ func (v hgVCS) BranchHeads(ctx context.Context, root string) (map[string]string,
 	if err != nil {
 		return nil, err
 	}
-	maps.Copy(heads, bookmarks)
+	maps.Copy(heads, withoutPins(bookmarks))
 	return heads, nil
 }
 
@@ -1281,6 +1281,106 @@ func (v hgVCS) PrunePreserved(ctx context.Context, dir string, before time.Time)
 		dropped = append(dropped, name)
 	}
 	return dropped, nil
+}
+
+// Pin implements types.CheckoutManager with the bookmark name. Mercurial keeps every
+// changeset it was given, so moving the bookmark strands none.
+func (v hgVCS) Pin(ctx context.Context, dir, name, rev string) (string, error) {
+	return hgPin(ctx, "hg", dir, name, rev)
+}
+
+// hgPin points the bookmark name at rev for hg and Sapling. args go before the
+// subcommand, as Sapling's --hidden must.
+func hgPin(ctx context.Context, prog, dir, name, rev string, args ...string) (string, error) {
+	if err := checkRefName("refs/" + name); err != nil {
+		return "", err
+	}
+	if err := checkRequiredRevsetRef(rev); err != nil {
+		return "", err
+	}
+	nodes, err := vcsOutput(ctx, dir, prog, append(args, "log", "-r", rev, "--template", `{node}\n`)...)
+	if err != nil {
+		return "", fmt.Errorf("%s pin %s: log -r %s: %w", prog, name, rev, err)
+	}
+	if nodes == "" || strings.Contains(nodes, "\n") {
+		return "", fmt.Errorf("%s pin %s: %s names %d revisions, not one", prog, name, rev, len(splitLines([]byte(nodes))))
+	}
+	if err := runVCS(ctx, prog, dir, append(args, "bookmark", "--force", "--inactive", "--rev", nodes, "--", name)); err != nil {
+		return "", fmt.Errorf("%s pin %s: %w", prog, name, err)
+	}
+	return nodes, nil
+}
+
+// PinUncommitted implements types.CheckoutManager by committing a diff with import
+// --bypass, which writes a changeset without touching the working directory or dirstate.
+// The diff needs the untracked files added, so that state is read first and put back,
+// as Preserve does. The changeset is secret, so a plain push leaves it.
+func (v hgVCS) PinUncommitted(ctx context.Context, dir, name string) (string, error) {
+	dirty, err := v.Dirty(ctx, dir, nil)
+	if err != nil {
+		return "", fmt.Errorf("hg pin %s: %w", name, err)
+	}
+	if !dirty {
+		return hgPin(ctx, "hg", dir, name, ".")
+	}
+	pending, err := hgReadPending(ctx, "hg", dir)
+	if err != nil {
+		return "", fmt.Errorf("hg pin %s: %w", name, err)
+	}
+	if err := runVCS(ctx, "hg", pending.root, []string{"addremove"}); err != nil {
+		return "", errors.Join(fmt.Errorf("hg pin %s: %w", name, err), hgRestorePending(ctx, "hg", pending))
+	}
+	plain := func(args ...string) *exec.Cmd {
+		cmd := vcsExec(ctx, "hg", args...)
+		cmd.Dir = pending.root
+		cmd.Env = append(os.Environ(), "HGPLAIN=1")
+		return cmd
+	}
+	patch, diffErr := plain("diff", "--git").Output()
+	if err := hgRestorePending(ctx, "hg", pending); err != nil {
+		return "", fmt.Errorf("hg pin %s: the working copy still shows %v added and %v scheduled for removal: %w",
+			name, pending.unknown, pending.missing, err)
+	}
+	if diffErr != nil {
+		return "", fmt.Errorf("hg pin %s: diff: %w", name, diffErr)
+	}
+	imp := plain("import", "--bypass", "--user", "magus", "--message", pinMessage, "-")
+	imp.Stdin = strings.NewReader(string(patch))
+	if out, err := imp.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("hg pin %s: import: %w", name, withOutput(err, string(out)))
+	}
+	node, err := vcsOutput(ctx, pending.root, "hg", "log", "-r", "tip", "--template", "{node}")
+	if err != nil {
+		return "", fmt.Errorf("hg pin %s: log -r tip: %w", name, err)
+	}
+	if err := runVCS(ctx, "hg", pending.root, []string{"phase", "--secret", "--force", "--rev", node}); err != nil {
+		return "", fmt.Errorf("hg pin %s: recorded %s, then marking it secret failed: %w", name, node, err)
+	}
+	return hgPin(ctx, "hg", dir, name, node)
+}
+
+// Unreferenced implements types.CheckoutManager; see hgUnreferenced.
+func (v hgVCS) Unreferenced(ctx context.Context, dir string, revs ...string) ([]string, error) {
+	return hgUnreferenced(ctx, "hg", dir, revs)
+}
+
+// hgUnreferenced is Unreferenced for hg and Sapling. present() answers empty for a
+// revision the store lacks or hides, and only those are lost.
+func hgUnreferenced(ctx context.Context, prog, dir string, revs []string) ([]string, error) {
+	var loose []string
+	for _, rev := range revs {
+		if err := checkRequiredRevsetRef(rev); err != nil {
+			return nil, err
+		}
+		out, err := vcsOutput(ctx, dir, prog, "log", "-r", fmt.Sprintf("present(%s)", rev), "--template", "{node}")
+		if err != nil {
+			return nil, fmt.Errorf("%s log -r present(%s): %w", prog, rev, err)
+		}
+		if out == "" {
+			loose = append(loose, rev)
+		}
+	}
+	return loose, nil
 }
 
 // hgShelfListing reads `hg shelve --list` into name -> message.

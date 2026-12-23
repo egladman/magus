@@ -211,7 +211,7 @@ var ErrOldVoice = errors.New("voice file is from an earlier proofread")
 func ReadVoice(r io.Reader) (*Voice, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
-		return nil, fmt.Errorf("read: %w", err)
+		return nil, fmt.Errorf("read voice file: %w", err)
 	}
 
 	var head struct {

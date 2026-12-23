@@ -254,7 +254,8 @@ func livePendingSpawns(facts hint.Gate, now time.Time) []pendingSpawnEntry {
 // subagent that is no worker must not be refused while spawns wait. Two waiting spawns of
 // the declared job are refused, since either could be the caller's.
 func joinStartedChild(ctx context.Context, at location, facts hint.Gate, who hookAttribution, child string, now time.Time, firstCall bool) (refusal, advice string) {
-	if _, known := readSpawnedAgent(facts, child); known {
+	if rec, known := readSpawnedAgent(facts, child); known {
+		observeCorrection(ctx, at, facts, child, rec)
 		return "", ""
 	}
 	pending := livePendingSpawns(facts, now)
@@ -305,6 +306,37 @@ func joinStartedChild(ctx context.Context, at location, facts hint.Gate, who hoo
 	}
 	return "", fmt.Sprintf("magus workspace: none of the %d waiting spawn(s) names this caller; it runs under no lease until it binds with `%s`.",
 		len(titled), hint.JobExec.With("<job>"))
+}
+
+// observeCorrection records the submission a rejection opened on a child's attempt. A
+// worker corrected on its own thread is sent no continue. A later attempt may
+// be another worker's, so it is left out.
+func observeCorrection(ctx context.Context, at location, facts hint.Gate, child string, rec spawnedAgent) {
+	// Returns before the job store is asked anything about an agent no job was observed for.
+	if rec.UntrustedJob != "" || len(rec.Executions) == 0 {
+		return
+	}
+	last := rec.Executions[len(rec.Executions)-1].Assignment
+	tries, err := leaseAttempts(ctx, at)
+	if err != nil {
+		return
+	}
+	live := tries.Live(rec.Job)
+	if live.N != last.Attempt || live.Submission() <= last.Submission {
+		return
+	}
+	rows, err := leaseRows(ctx, at)
+	if err != nil {
+		return
+	}
+	i := slices.IndexFunc(rows, func(row jobtypes.Job) bool { return row.ID == rec.Job })
+	if i < 0 {
+		return
+	}
+	// Dated from the rejection, not this call: the response that made the call was spent first.
+	rejected := live.Status.Rejections[len(live.Status.Rejections)-1].At
+	rec.observeExecution(rows[i], live, rejected*1000)
+	writeSpawnedAgent(facts, child, rec)
 }
 
 // hostSpawnTitle is the spawn title the host filed for child beside the session transcript:

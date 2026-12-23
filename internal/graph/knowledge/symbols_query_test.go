@@ -45,7 +45,17 @@ func fullQuery(t *testing.T, cacheDir string, in Inputs, input string, budget in
 	t.Helper()
 	g := build(t, cacheDir, BuildOptions{}, in)
 	require.NoError(t, NewStore(cacheDir, false, 0, nil, nil).MergeSymbolShards(context.Background(), g))
-	return queryJSON(t, g.Query(input, budget))
+	return queryJSON(t, queried(t, g, input, budget))
+}
+
+// A seeded query ranks from the symbol names index, a path of its own to the refusal.
+func TestQuerySymbolsRefusesAnUnknownKind(t *testing.T) {
+	cacheDir, in := symbolQueryFixture(t)
+	g := build(t, cacheDir, BuildOptions{}, in)
+
+	_, _, err := NewStore(cacheDir, false, 0, nil, nil).QuerySymbols(context.Background(), g, "kind=symbol kind=bogus", 0)
+
+	require.ErrorIs(t, err, types.KindNotInGraph)
 }
 
 func TestQuerySymbolsMatchesTheFullyMergedQuery(t *testing.T) {

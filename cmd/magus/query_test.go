@@ -654,7 +654,9 @@ func mergedSearch(tb testing.TB, ws types.WorkspaceRepository, cfg config.Config
 	ctx := context.Background()
 	g, err := graphReads.LoadGraph(ctx, ws, cfg, false, false, true)
 	require.NoError(tb, err)
-	b, err := codecjson.Marshal(graph.SearchLoaded(ctx, g, read, embedtable.Cached, graphReads.MeasuredCoverage(ctx, ws, cfg)))
+	res, err := graph.SearchLoaded(ctx, g, read, embedtable.Cached, graphReads.MeasuredCoverage(ctx, ws, cfg))
+	require.NoError(tb, err)
+	b, err := codecjson.Marshal(res)
 	require.NoError(tb, err)
 	return string(b)
 }
@@ -707,7 +709,9 @@ func (f graphReadFixture) loadedAnswer(tb testing.TB, gs loadedGraphs, verb stri
 	}
 	switch verb {
 	case readQuery:
-		return graph.SearchLoaded(ctx, g, read, embedtable.Cached, gs.coverage)
+		res, err := graph.SearchLoaded(ctx, g, read, embedtable.Cached, gs.coverage)
+		require.NoError(tb, err)
+		return res
 	case readExplain:
 		return graphReads.ExplainLoaded(ctx, g, read, gs.coverage)
 	case readRefs:
@@ -971,7 +975,8 @@ func TestPathNormalizationIsSharedWithMCP(t *testing.T) {
 		"kind:file " + filepath.Join(root, "console", "magusfile.buzz"),
 		`kind:file console\magusfile.buzz`,
 	} {
-		out := g.Query(q, knowledge.DefaultBudget)
+		out, err := g.Query(q, knowledge.DefaultBudget)
+		require.NoError(t, err)
 		require.Lenf(t, out.Matches, 1, "%q should resolve", q)
 		assert.Equal(t, "file:console/magusfile.buzz", out.Matches[0].ID)
 	}

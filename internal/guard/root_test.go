@@ -410,6 +410,62 @@ func TestGradeMainWrite(t *testing.T) {
 	assert.Equal(t, verdict.Defer, grade("", "internal/a.go", "", nil).Decision)
 }
 
+// PassingRouteSuite judges a delegating root in a checkout one commit behind
+// origin/main: each line a refusal names is judged again and must pass.
+type PassingRouteSuite struct {
+	suite.Suite
+	at   location
+	deps Dependencies
+	who  hookAttribution
+	tip  string
+}
+
+func TestPassingRouteSuite(t *testing.T) { suite.Run(t, new(PassingRouteSuite)) }
+
+func (s *PassingRouteSuite) SetupTest() {
+	t := s.T()
+	s.at = handedOutFixture(t, jobtypes.Job{ID: "a1", State: jobtypes.StateRunning})
+	s.Require().NoError(os.RemoveAll(filepath.Join(s.at.workspace, ".git")))
+	base := commitCheckout(t, s.at.workspace)
+	s.tip = commitCheckout(t, s.at.workspace)
+	fixtureGit(t, s.at.workspace, "update-ref", "refs/remotes/origin/main", s.tip)
+	fixtureGit(t, s.at.workspace, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	fixtureGit(t, s.at.workspace, "checkout", "-q", "--detach", base)
+	s.deps = strictDeps(t)
+	s.who = hookAttribution{Host: "claude-code", Session: "s"}
+	s.who.Transcript = reportedMainTranscript(t, s.who.Session)
+	s.who = s.who.withTranscriptCaller(true)
+	writeCostState(hint.NewGate(s.at.cacheDir, s.who.factsKey()), costState{Orchestrates: types.OrchestrationProven})
+}
+
+func (s *PassingRouteSuite) judge(line string) verdict.Judgment {
+	return gradeMainCommand(s.T().Context(), s.deps, verdict.Judgment{Decision: verdict.Defer}, commandRuleInput{command: line}, s.who, s.at)
+}
+
+func (s *PassingRouteSuite) refused(line string) string {
+	v := s.judge(line)
+	s.Require().Equal(verdict.Judgment{Decision: verdict.Deny, Rule: string(denyRuleOrchestratorGroundwork)}, judgedAs(v), line)
+	return v.Reason
+}
+
+func (s *PassingRouteSuite) TestARefusedMergeNamesTheFastForwardThatPasses() {
+	s.Contains(s.refused("git merge --no-ff feature"), "`git merge --ff-only <commit id>`")
+	s.Equal(verdict.Defer, s.judge("git merge --ff-only "+s.tip).Decision)
+}
+
+func (s *PassingRouteSuite) TestARefusedCheckoutNamesTheSwitchThatPasses() {
+	reason := s.refused("git checkout feature")
+	s.Contains(reason, "`git switch feature`")
+	s.Contains(reason, "`git merge --ff-only <commit id>`")
+	s.Equal(verdict.Defer, s.judge("git switch feature").Decision)
+}
+
+func (s *PassingRouteSuite) TestNoRouteIsNamedForAnotherRefusedLine() {
+	for _, line := range []string{"git merge --abort", "git checkout -b feature", "git commit -m x"} {
+		s.NotContains(s.refused(line), "--ff-only", line)
+	}
+}
+
 // handedOutFixture is orchestratorFixture over a job store holding rows.
 func handedOutFixture(t *testing.T, rows ...jobtypes.Job) location {
 	t.Helper()
@@ -465,6 +521,8 @@ func TestReportedHostsRetainCoordinatorRoleAfterReap(t *testing.T) {
 	}
 }
 
+// A record naming handed-out rows but holding no proof yet is judged by which rows are
+// live. Once proven, the role stays whatever the rows do.
 func TestOrchestrationFollowsTheLiveRows(t *testing.T) {
 	who := hookAttribution{Host: "claude-code", Session: "s"}
 	role := func(at location) types.Orchestration {
@@ -930,7 +988,7 @@ func judgeLeasedNestedSpawn(ctx context.Context, t *testing.T, deps Dependencies
 	})
 }
 
-// RootGroundworkSuite judges a root whose bound spawn proves it hands out a live row.
+// RootGroundworkSuite judges a root whose bound spawn proves it delegates.
 type RootGroundworkSuite struct {
 	suite.Suite
 	layers ctxLayers

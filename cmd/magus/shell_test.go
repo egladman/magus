@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -35,6 +36,83 @@ import (
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 )
+
+// filesUnder maps each file below dir to its bytes. A missing dir holds none.
+func filesUnder(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	found := map[string]string{}
+	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		found[path] = string(data)
+		return err
+	})
+	require.NoError(t, err)
+	return found
+}
+
+// The replay script judges recorded calls under -u and reads the same trail.
+// A dry run that wrote a row there would be replayed next time.
+func TestDryRunShellRecordsNoTrailRowAndNoJobState(t *testing.T) {
+	t.Cleanup(snapshotGlobals())
+	testkit.Isolate(t)
+	resetOpenedWorkspaces(t)
+	t.Setenv(recorder.EnvBaggage, "")
+	savedConfig, savedRoot := globalCfg, guardRoot
+	t.Cleanup(func() { globalCfg, guardRoot = savedConfig, savedRoot })
+
+	repo := committedDenyRule(t)
+	root := repo.Root()
+	guardRoot = func(string) (string, error) { return root, nil }
+	t.Chdir(root)
+	global = globalFlags{}
+	cacheDir, err := magus.ResolveCacheDir(root, workspace.WithLoadedConfig(globalCfg))
+	require.NoError(t, err)
+	worker := jobtypes.Job{
+		ID:         "harness/replay",
+		Parent:     "harness",
+		Agent:      jobtypes.Instructed("a lease the replayed calls name"),
+		Paths:      jobtypes.Paths{Write: []string{"cmd/magus/**"}},
+		Validation: "magus run test .",
+		State:      jobtypes.StateRunning,
+		Registered: 1,
+	}
+	_, err = jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).
+		Update(t.Context(), worker.ID, func(cur *jobtypes.Job) { *cur = worker })
+	require.NoError(t, err)
+
+	judge := func(dryRun bool, lease, command string) {
+		globalCfg.DryRun = dryRun
+		args := []string{"-o", "name", command}
+		if lease != "" {
+			args = append(args, "--lease", lease)
+		}
+		var out bytes.Buffer
+		// A deny is the error; the verdict itself is not what this test is about.
+		_ = shellCommandWithErrorWriter(testkit.WithEnvResolver(t.Context()), strings.NewReader(""), &out, io.Discard, args)
+		require.NotEmpty(t, out.String(), "%s reached a verdict", command)
+	}
+	// The state base also gains the compiled-policy cache's key, which is not job state.
+	trail, store := filepath.Join(cacheDir, "activity"), filepath.Join(fixture.StateBase(t), "magus", "jobs")
+	trailBefore, storeBefore := filesUnder(t, trail), filesUnder(t, store)
+	require.NotEmpty(t, storeBefore, "the job row is in the snapshot")
+
+	for _, lease := range []string{"", worker.ID, "harness/never-declared"} {
+		for _, command := range []string{"ls", "git stash", "git commit -m done", "grep -r foo ."} {
+			judge(true, lease, command)
+		}
+	}
+	assert.Equal(t, trailBefore, filesUnder(t, trail), "a dry run appends no trail row or blob")
+	assert.Equal(t, storeBefore, filesUnder(t, store), "a dry run changes no job state")
+
+	judge(false, worker.ID, "git stash")
+	assert.NotEqual(t, trailBefore, filesUnder(t, trail), "the same snapshot does see a judged call")
+}
 
 // shellStdin runs `magus shell` with its input on stdin, which is the shape a host's
 // pre-tool-use hook uses. A person passes the command as an operand instead; both reach

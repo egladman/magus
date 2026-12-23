@@ -1,0 +1,580 @@
+namespace replay;
+
+// Cost: reads the guard trail of each --trail checkout and both job stores, then starts
+// one ./magus process per replayable call per side. It writes nothing.
+
+import "assert";
+import "encoding/json";
+import "env";
+import "flags";
+import "fs";
+import "magus";
+import "proc";
+import "result";
+import "std";
+import "time";
+import "vcs";
+import "./trace" as trace;
+
+final USAGE = "usage: magus buzz hack/retro/replay.buzz -- --candidate <checkout> [--baseline <checkout>] [--trail <checkout>]... [--since <duration>]";
+final HELP = "cost: reads the guard trail of each --trail checkout, then starts one ./magus process per replayable call per side; --since bounds it. It writes nothing.\n{USAGE}\n"
+    + "Each side is judged by that checkout's own ./magus and its rules, under -u. --baseline and --trail default to this checkout; --since defaults to 24h.\n"
+    + "A hack/policy change applies only where the guard applies a working tree copy, which is where it tightens. A leased call is judged by its row's policy.\n"
+    + "Prints JSON Lines: the plan, a row per differing verdict, a row per call that cannot be replayed, a summary per rule and the totals.";
+
+// A session makes the guard ignore the checkout's own lease binding.
+final SESSION = "guard-rule-replay";
+final TIMEOUT_MS = 120000.0;
+final NO_RULE = "(no rule)";
+final WRITE_ACTIONS = ["file.write", "Write", "Edit", "MultiEdit", "NotebookEdit", "apply_patch"];
+final POLICY_BLIND = "a leased call is judged by its row's checkout and authority, so the candidate's policy sources never reach it";
+
+export object Call {
+    record: trace\Record,
+    cwd: str,
+    trail: str,
+}
+
+export object Trail {
+    calls: [Call],
+    observed: int,
+}
+
+// Side is one of the two judges: a checkout and the job rows its store holds.
+export object Side {
+    name: str,
+    checkout: str,
+    leases: [str],
+}
+
+export object Verdict {
+    decision: str,
+    rule: str,
+}
+
+export object Tally {
+    newlyDenied: int = 0,
+    newlyAllowed: int = 0,
+    changed: int = 0,
+    unchanged: int = 0,
+}
+
+export object Report {
+    rows: [{str: any}],
+    rules: {str: mut Tally},
+    replayed: int,
+    unreplayable: int,
+    cwdSubstituted: int,
+    recordDisagrees: int,
+}
+
+object Args {
+    help: bool,
+    candidate: str,
+    baseline: str,
+    trails: [str],
+    lookback: int,
+}
+
+// loadCalls reads one checkout's trail records stamped in [start, end], unix ms. It keeps
+// spawns and judged calls, and counts the calls the guard only observed.
+export fun loadCalls(events: str, blobs: str, trail: str, start: int, end: int) > result\Result::<Trail> {
+    try {
+        final read = trace\loadTrail(events, blobs: blobs, start: start, end: end);
+        if (read.error != null) {
+            return result\fail::<Trail>(read.error!.message);
+        }
+        final lines = fs\readFile(events).split("\n");
+        final calls = mut [<Call>];
+        var observed = 0;
+        foreach (r in read.value!) {
+            if (r.kind == "agent_spawn" or (r.kind == "agent_command" and r.preview.startsWith("guard: "))) {
+                final doc = json\parse(lines[r.line - 1]);
+                final cwd = if (doc["cwd"] == null) "" else "{doc["cwd"]}";
+                calls.append(Call{ record = r, cwd = cwd, trail = trail });
+            } else if (r.kind == "agent_command") {
+                observed = observed + 1;
+            }
+        }
+        return result\ok::<Trail>(Trail{ calls = calls, observed = observed });
+    } catch (err: any) {
+        return result\caught::<Trail>(err, doing: "replay: reading the guard trail at {events}");
+    }
+}
+
+// blocker says why a call cannot be replayed, or "" when it can.
+export fun blocker(call: Call, sides: [Side]) > str {
+    final r = call.record;
+    if (r.kind == "agent_spawn") {
+        return "a spawn rule reads the spawn, and judging one records it, so the guard refuses to dry-run it";
+    }
+    if (r.action != "shell.command") {
+        if (WRITE_ACTIONS.indexOf(r.action) != null) {
+            return "write rules key on old and new text, which the trail does not keep";
+        }
+        return "not a shell command: the trail keeps no input that would replay a {r.action} call";
+    }
+    if (!r.blob) {
+        return "the request blob is gone, so the command is unknown";
+    }
+    if (r.command == "") {
+        return "the request blob holds no command";
+    }
+    foreach (side in sides) {
+        if (r.lease != "" and side.leases.indexOf(r.lease) == null) {
+            return "the {side.name} checkout's job store no longer holds lease {r.lease}";
+        }
+    }
+    return "";
+}
+
+fun recorded(r: trace\Record) > str {
+    return r.preview.replace("guard: ", with: "");
+}
+
+fun row(kind: str, call: Call) > mut {str: any} {
+    final r = call.record;
+    return mut {<str: any>,
+        "type": kind, "ref": r.request, "trail": call.trail, "line": r.line, "at": r.at, "action": r.action,
+        "lease": r.lease, "recorded": recorded(r), "reopen": "./magus query output {r.request}",
+    };
+}
+
+fun verdictRow(v: Verdict) > {str: str} {
+    return {"decision": v.decision, "rule": v.rule};
+}
+
+fun ruleName(v: Verdict) > str {
+    return if (v.rule == "") NO_RULE else v.rule;
+}
+
+fun tallyFor(rules: mut {str: mut Tally}, name: str) > mut Tally {
+    if (rules[name] == null) {
+        rules[name] = mut Tally{};
+    }
+    return rules[name]!;
+}
+
+// count files one judged pair under the rule that moved it: the candidate's for a new
+// denial, the baseline's for a lifted one.
+fun count(rules: mut {str: mut Tally}, base: Verdict, cand: Verdict) > void {
+    if (base.decision != "deny" and cand.decision == "deny") {
+        final t = tallyFor(rules, name: ruleName(cand));
+        t.newlyDenied = t.newlyDenied + 1;
+    } else if (base.decision == "deny" and cand.decision != "deny") {
+        final t = tallyFor(rules, name: ruleName(base));
+        t.newlyAllowed = t.newlyAllowed + 1;
+    } else if (base.decision != cand.decision or base.rule != cand.rule) {
+        final t = tallyFor(rules, name: ruleName(if (cand.rule != "") cand else base));
+        t.changed = t.changed + 1;
+    } else {
+        final t = tallyFor(rules, name: ruleName(cand));
+        t.unchanged = t.unchanged + 1;
+    }
+}
+
+// replay judges every call under both sides. judge runs one command; one verdict is asked
+// once per side, directory, lease and command.
+export fun replay(calls: [Call], baseline: Side, candidate: Side, policyDiffers: bool,
+    judge: fun (side: Side, cwd: str, lease: str, command: str) > result\Result::<Verdict>) > result\Result::<Report> {
+    try {
+        final rows = mut [<{str: any}>];
+        final rules = mut {<str: mut Tally>};
+        final seen = mut {<str: Verdict>};
+        var replayed = 0;
+        var unreplayable = 0;
+        var substituted = 0;
+        var disagrees = 0;
+        foreach (call in calls) {
+            final r = call.record;
+            var why = blocker(call, sides: [baseline, candidate]);
+            final verdicts = mut [<Verdict>];
+            final gone = why == "" and (call.cwd == "" or !fs\exists(call.cwd));
+            if (why == "") {
+                foreach (side in [baseline, candidate]) {
+                    final cwd = if (gone) side.checkout else call.cwd;
+                    final key = "{side.checkout}\n{cwd}\n{r.lease}\n{r.command}";
+                    if (seen[key] == null) {
+                        final judged = judge(side, cwd: cwd, lease: r.lease, command: r.command);
+                        if (judged.error != null) {
+                            why = "the {side.name} judge gave no verdict: {judged.error!.message}";
+                            break;
+                        }
+                        seen[key] = judged.value!;
+                    }
+                    verdicts.append(seen[key]!);
+                }
+            }
+            final same = why == "" and verdicts[0].decision == verdicts[1].decision and verdicts[0].rule == verdicts[1].rule;
+            if (same and policyDiffers and r.lease != "") {
+                why = POLICY_BLIND;
+            }
+            if (why != "") {
+                final entry = row("unreplayable", call: call);
+                entry["why"] = why;
+                rows.append(entry);
+                unreplayable = unreplayable + 1;
+                continue;
+            }
+            replayed = replayed + 1;
+            if (gone) {
+                substituted = substituted + 1;
+            }
+            if (verdicts[0].decision != recorded(r)) {
+                disagrees = disagrees + 1;
+            }
+            count(rules, base: verdicts[0], cand: verdicts[1]);
+            if (!same) {
+                final entry = row("differs", call: call);
+                entry["baseline"] = verdictRow(verdicts[0]);
+                entry["candidate"] = verdictRow(verdicts[1]);
+                entry["rule"] = ruleName(if (verdicts[1].rule != "") verdicts[1] else verdicts[0]);
+                final notes = mut [<str>];
+                if (gone) {
+                    notes.append("the recorded cwd is gone, so each side judged from its own checkout");
+                }
+                if (policyDiffers and r.lease != "") {
+                    notes.append(POLICY_BLIND);
+                }
+                if (notes.len() > 0) {
+                    entry["note"] = notes.join("; ");
+                }
+                rows.append(entry);
+            }
+        }
+        return result\ok::<Report>(Report{ rows = rows, rules = rules, replayed = replayed, unreplayable = unreplayable,
+            cwdSubstituted = substituted, recordDisagrees = disagrees });
+    } catch (err: any) {
+        return result\caught::<Report>(err, doing: "replay: judging the recorded calls");
+    }
+}
+
+export fun summaryRows(report: Report) > [{str: any}] {
+    final names = report.rules.keys().cloneMutable();
+    names.sort(fun (a: str, b: str) > bool => a < b);
+    final rows = mut [<{str: any}>];
+    foreach (name in names) {
+        final t = report.rules[name]!;
+        rows.append({<str: any>,
+            "type": "summary", "rule": name, "newly_denied": t.newlyDenied, "newly_allowed": t.newlyAllowed,
+            "changed": t.changed, "unchanged": t.unchanged,
+        });
+    }
+    return rows;
+}
+
+// judgeLive asks side's own ./magus. -u records nothing and lifts the hook deadline.
+fun judgeLive(side: Side, cwd: str, lease: str, command: str) > result\Result::<Verdict> {
+    try {
+        final args = mut ["-u", "shell", "-o", "json"];
+        if (lease != "") {
+            args.append("--lease");
+            args.append(lease);
+        }
+        final input = json\stringify({"session_id": SESSION, "cwd": cwd, "tool_input": {"command": command}});
+        final ran = proc\exec(fs\join(side.checkout, name: "magus"), args: args, dir: side.checkout,
+            opts: proc\ExecOptions{ quiet = true, allowFailure = true, stdin = input, timeoutMs = TIMEOUT_MS });
+        final doc = json\parse(ran.stdout) catch null;
+        if (doc == null or doc["decision"] == null) {
+            return result\fail::<Verdict>("exit {ran.code}: {ran.stderr.trim().split("\n")[0]}");
+        }
+        return result\ok::<Verdict>(Verdict{ decision = "{doc["decision"]}", rule = if (doc["rule"] == null) "" else "{doc["rule"]}" });
+    } catch (err: any) {
+        return result\caught::<Verdict>(err, doing: "replay: running the judge");
+    }
+}
+
+fun sideOf(name: str, checkout: str) > result\Result::<Side> {
+    try {
+        final bin = fs\join(checkout, name: "magus");
+        if (!fs\exists(bin)) {
+            return result\fail::<Side>("replay: the {name} checkout has no ./magus at {bin}; build it there first");
+        }
+        final ran = magus\cmd("ls", args: ["jobs", "-o", "name"],
+            opts: magus\CommandOptions{ binary = bin, dir = checkout, quiet = true });
+        return result\ok::<Side>(Side{ name = name, checkout = checkout,
+            leases = ran.stdout.split("\n").filter(fun (i: int, id: str) > bool => id != "") });
+    } catch (err: any) {
+        return result\caught::<Side>(err, doing: "replay: reading the {name} checkout at {checkout}");
+    }
+}
+
+// policySources maps each file the guard's workspace rules come from to its text.
+fun policySources(checkout: str) > result\Result::<{str: str}> {
+    try {
+        final found = mut {<str: str>};
+        final files = mut [fs\join(checkout, name: "magusfile.buzz")];
+        foreach (p in fs\glob(fs\join(checkout, name: "hack/policy/*.buzz"))) {
+            files.append(p.value);
+        }
+        foreach (file in files) {
+            if (fs\exists(file)) {
+                found[file.sub(checkout.len())] = fs\readFile(file);
+            }
+        }
+        return result\ok::<{str: str}>(found);
+    } catch (err: any) {
+        return result\caught::<{str: str}>(err, doing: "replay: reading the policy sources of {checkout}");
+    }
+}
+
+export fun samePolicy(a: str, b: str) > result\Result::<bool> {
+    try {
+        final first = policySources(a);
+        if (first.error != null) {
+            return result\fail::<bool>(first.error!.message);
+        }
+        final second = policySources(b);
+        if (second.error != null) {
+            return result\fail::<bool>(second.error!.message);
+        }
+        final left = first.value!;
+        final right = second.value!;
+        if (left.size() != right.size()) {
+            return result\ok::<bool>(false);
+        }
+        foreach (name, text in left) {
+            if ((right[name] ?? "") != text) {
+                return result\ok::<bool>(false);
+            }
+        }
+        return result\ok::<bool>(true);
+    } catch (err: any) {
+        return result\caught::<bool>(err, doing: "replay: comparing the policy sources of {a} and {b}");
+    }
+}
+
+// absolute reads a relative checkout from this checkout's root.
+fun absolute(dir: str, root: str) > str {
+    return if (dir.startsWith("/")) dir else fs\join(root, name: dir);
+}
+
+fun parseArgs(args: [str]) > result\Result::<Args> {
+    try {
+        final parsed = flags\parse(args, switches: ["--help"], valued: ["--candidate", "--baseline", "--since"], repeated: ["--trail"]);
+        if (parsed.values["--help"] != null) {
+            return result\ok::<Args>(Args{ help = true, candidate = "", baseline = "", trails = [<str>], lookback = 0 });
+        }
+        if (parsed.unknown.len() > 0 or parsed.positionals.len() > 0) {
+            return result\fail::<Args>("replay: unknown {parsed.unknown.join(" ")}{parsed.positionals.join(" ")}\n{USAGE}");
+        }
+        if (parsed.values["--candidate"] == null) {
+            return result\fail::<Args>("replay: name the checkout holding the candidate rule with --candidate\n{USAGE}");
+        }
+        final root = vcs\root();
+        if (root.error -> failed) {
+            return result\fail::<Args>(failed.message);
+        }
+        var trails = parsed.lists["--trail"] ?? [<str>];
+        if (trails.len() == 0) {
+            trails = [root.value!];
+        }
+        return result\ok::<Args>(Args{
+            help = false, candidate = absolute(parsed.values["--candidate"]!, root: root.value!),
+            baseline = absolute(parsed.values["--baseline"] ?? root.value!, root: root.value!),
+            trails = trails, lookback = std\toInt(time\parseDuration(parsed.values["--since"] ?? "24h")),
+        });
+    } catch (err: any) {
+        return result\caught::<Args>(err, doing: "replay: reading the options");
+    }
+}
+
+export fun main(args: [str]) > void !> any {
+    final parsed = parseArgs(args);
+    if (parsed.error != null) {
+        throw parsed.error!.message;
+    }
+    final a = parsed.value!;
+    if (a.help) {
+        std\print(HELP);
+        return;
+    }
+    // An inherited lease would be graded against every call that records none.
+    env\unset("BAGGAGE");
+    final baseline = sideOf("baseline", checkout: a.baseline);
+    if (baseline.error != null) {
+        throw baseline.error!.message;
+    }
+    final candidate = sideOf("candidate", checkout: a.candidate);
+    if (candidate.error != null) {
+        throw candidate.error!.message;
+    }
+    final same = samePolicy(a.baseline, b: a.candidate);
+    if (same.error != null) {
+        throw same.error!.message;
+    }
+    final end = std\toInt(time\parse("2006-01-02T15:04:05Z07:00", value: time\nowIso()));
+    final calls = mut [<Call>];
+    var observed = 0;
+    foreach (trail in a.trails) {
+        final dir = fs\join(trail, name: ".magus/activity");
+        final read = loadCalls(fs\join(dir, name: "events.jsonl"), blobs: fs\join(dir, name: "blobs"), trail: trail, start: end - a.lookback, end: end);
+        if (read.error != null) {
+            throw read.error!.message;
+        }
+        foreach (c in read.value!.calls) {
+            calls.append(c);
+        }
+        observed = observed + read.value!.observed;
+    }
+    final sides = [baseline.value!, candidate.value!];
+    final replayable = calls.filter(fun (i: int, c: Call) > bool => blocker(c, sides: sides) == "").len();
+    std\print(json\stringify({<str: any>,
+        "type": "plan", "calls": calls.len(), "replayable": replayable, "max_processes": replayable * 2,
+        "observed_not_judged": observed, "policy_differs": !same.value!, "baseline": a.baseline, "candidate": a.candidate,
+    }));
+    final report = replay(calls, baseline: sides[0], candidate: sides[1], policyDiffers: !same.value!, judge: judgeLive);
+    if (report.error != null) {
+        throw report.error!.message;
+    }
+    final done = report.value!;
+    foreach (entry in done.rows) {
+        std\print(json\stringify(entry));
+    }
+    foreach (entry in summaryRows(done)) {
+        std\print(json\stringify(entry));
+    }
+    std\print(json\stringify({<str: any>,
+        "type": "total", "replayed": done.replayed, "unreplayable": done.unreplayable,
+        "cwd_substituted": done.cwdSubstituted, "baseline_disagrees_with_record": done.recordDisagrees,
+    }));
+}
+
+final EVENTS = "hack/retro/testdata/replay/events.jsonl";
+final BLOBS = "hack/retro/testdata/replay/blobs.jsonl";
+
+// The trail reader wants one file per blob ref, so the fixture's lines are spread out.
+fun fixtureTrail() > result\Result::<Trail> {
+    try {
+        final dir = fs\tempDir("replay-blobs");
+        foreach (line in fs\readFile(BLOBS).split("\n")) {
+            if (line != "") {
+                final doc = json\parse(line);
+                fs\writeFile(fs\join(dir, name: "{doc["ref"]}"), content: line);
+            }
+        }
+        final read = loadCalls(EVENTS, blobs: dir, trail: "/w/demo", start: 1700000000000, end: 1700000100000);
+        fs\removeAll(dir);
+        return read;
+    } catch (err: any) {
+        return result\caught::<Trail>(err, doing: "replay: laying out the fixture trail");
+    }
+}
+
+fun sides() > [Side] {
+    return [
+        Side{ name = "baseline", checkout = "/w/base", leases = ["demo-job"] },
+        Side{ name = "candidate", checkout = "/w/cand", leases = ["demo-job"] },
+    ];
+}
+
+// The candidate denies a push and lets a raw build through; make gets no verdict.
+fun fakeJudge(side: Side, cwd: str, lease: str, command: str) > result\Result::<Verdict> {
+    if (command == "make") {
+        return result\fail::<Verdict>("exit 1: boom");
+    }
+    final candidate = side.name == "candidate";
+    var v = Verdict{ decision = "defer", rule = "" };
+    if (command == "git stash" or (command == "git push" and candidate)) {
+        v = Verdict{ decision = "deny", rule = if (command == "git push") "no-push" else "stash" };
+    } else if (command == "go build ./..." and !candidate) {
+        v = Verdict{ decision = "deny", rule = "raw-tool" };
+    }
+    return result\ok::<Verdict>(v);
+}
+
+fun report(policyDiffers: bool) > Report {
+    final s = sides();
+    return replay(fixtureTrail().value!.calls, baseline: s[0], candidate: s[1], policyDiffers: policyDiffers, judge: fakeJudge).value!;
+}
+
+fun rowsOf(done: Report, kind: str, key: str) > [str] {
+    final found = mut [<str>];
+    foreach (r in done.rows) {
+        if ("{r["type"]}" == kind) {
+            found.append("{r["ref"]}: {r[key] ?? ""}");
+        }
+    }
+    return found;
+}
+
+test "spawns and judged calls load with their cwd; observed calls are only counted" {
+    final read = fixtureTrail().value!;
+    assert\equal(read.calls.map(fun (i: int, c: Call) > str => c.record.request), want:
+        ["push", "stash", "loosened", "orphan", "leased", "write", "spawn", "vanished", "read", "broken"], message: "calls");
+    assert\equal(read.observed, want: 1, message: "observed");
+    assert\equal(read.calls[1].cwd, want: "/w/gone", message: "cwd");
+}
+
+test "only calls whose verdict differs print, each with all three verdicts" {
+    final done = report(false);
+    assert\equal(rowsOf(done, kind: "differs", key: "rule"), want: ["push: no-push", "loosened: raw-tool"], message: "rules");
+    assert\equal(rowsOf(done, kind: "differs", key: "recorded"), want: ["push: defer", "loosened: deny"], message: "recorded");
+    final pushed = done.rows[0];
+    assert\equal(json\stringify(pushed["baseline"]), want: json\stringify({"decision": "defer", "rule": ""}), message: "baseline");
+    assert\equal(json\stringify(pushed["candidate"]), want: json\stringify({"decision": "deny", "rule": "no-push"}), message: "candidate");
+    assert\equal("{pushed["reopen"]}", want: "./magus query output push", message: "address");
+    assert\equal(pushed["command"] == null, want: true, message: "no command text");
+}
+
+test "a call that cannot be replayed is a row that says why" {
+    assert\equal(rowsOf(report(false), kind: "unreplayable", key: "why"), want: [
+        "orphan: the baseline checkout's job store no longer holds lease ended-job",
+        "write: write rules key on old and new text, which the trail does not keep",
+        "spawn: a spawn rule reads the spawn, and judging one records it, so the guard refuses to dry-run it",
+        "vanished: the request blob is gone, so the command is unknown",
+        "read: not a shell command: the trail keeps no input that would replay a file.read call",
+        "broken: the baseline judge gave no verdict: exit 1: boom",
+    ], message: "reasons");
+}
+
+test "a gone cwd is said on the row and counted" {
+    final done = report(false);
+    assert\equal(done.cwdSubstituted, want: 2, message: "stash and loosened");
+    assert\equal(rowsOf(done, kind: "differs", key: "note"), want: [
+        "push: ", "loosened: the recorded cwd is gone, so each side judged from its own checkout",
+    ], message: "notes");
+}
+
+test "a leased call both sides agree on is not evidence about a policy change" {
+    final done = report(true);
+    assert\equal(rowsOf(done, kind: "unreplayable", key: "why")[1], want: "leased: {POLICY_BLIND}", message: "reason");
+    assert\equal(done.replayed, want: 3, message: "replayed");
+}
+
+test "the summary counts newly denied, newly allowed and unchanged per rule" {
+    final done = report(false);
+    assert\equal(summaryRows(done).map(fun (i: int, r: {str: any}) > str =>
+        "{r["rule"]} +{r["newly_denied"]} -{r["newly_allowed"]} ~{r["changed"]} ={r["unchanged"]}"), want: [
+        "(no rule) +0 -0 ~0 =1", "no-push +1 -0 ~0 =0", "raw-tool +0 -1 ~0 =0", "stash +0 -0 ~0 =1",
+    ], message: "tallies");
+    assert\equal(done.replayed, want: 4, message: "replayed");
+    assert\equal(done.unreplayable, want: 6, message: "unreplayable");
+    assert\equal(done.recordDisagrees, want: 0, message: "record");
+}
+
+test "one verdict is asked once per side, directory, lease and command" {
+    final asked = mut [<str>];
+    final s = sides();
+    final calls = fixtureTrail().value!.calls;
+    final done = replay([calls[0], calls[0]], baseline: s[0], candidate: s[1], policyDiffers: false,
+        judge: fun (side: Side, cwd: str, lease: str, command: str) > result\Result::<Verdict> {
+            asked.append(side.name);
+            return result\ok::<Verdict>(Verdict{ decision = "defer", rule = "" });
+        });
+    assert\equal(asked, want: ["baseline", "candidate"], message: "asked");
+    assert\equal(done.value!.replayed, want: 2, message: "both calls replayed");
+}
+
+test "policy sources compare by content" {
+    final a = fs\tempDir("replay-policy-a");
+    final b = fs\tempDir("replay-policy-b");
+    fs\writeFile(fs\join(a, name: "magusfile.buzz"), content: "same");
+    fs\writeFile(fs\join(b, name: "magusfile.buzz"), content: "same");
+    assert\equal(samePolicy(a, b: b).value!, want: true, message: "same");
+    fs\mkdirAll(fs\join(b, name: "hack/policy"));
+    fs\writeFile(fs\join(b, name: "hack/policy/guard.buzz"), content: "rule");
+    assert\equal(samePolicy(a, b: b).value!, want: false, message: "added rule");
+    fs\removeAll(a);
+    fs\removeAll(b);
+}
