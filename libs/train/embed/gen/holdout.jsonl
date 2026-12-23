@@ -2154,6 +2154,7 @@
 {"group":"dir:libs/scipbuzz/testdata/snapshots/input/imports_relative/lib","path":"libs/scipbuzz/testdata/snapshots/input/imports_relative/lib/util.buzz"}
 {"group":"dir:libs/scipbuzz/testdata/snapshots/input/imports_unaliased","path":"libs/scipbuzz/testdata/snapshots/input/imports_unaliased/main.buzz"}
 {"group":"dir:libs/scipbuzz/testdata/snapshots/input/locals","path":"libs/scipbuzz/testdata/snapshots/input/locals/main.buzz"}
+{"group":"file:libs/scry/MAGUS.md","path":"libs/scry/MAGUS.md"}
 {"group":"dir:libs/scry/record","path":"libs/scry/record/record.go"}
 {"group":"dir:libs/scry/record","path":"libs/scry/record/record_test.go"}
 {"group":"file:libs/secrets/MAGUS.md","path":"libs/secrets/MAGUS.md"}
