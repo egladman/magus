@@ -177,6 +177,10 @@ func (s *Store) QuerySymbols(ctx context.Context, g *Graph, input string, budget
 	for _, sh := range overlays {
 		mergeOverlay(ranked, sh)
 	}
+	// This path ranks without QuerySelection, which holds the check for every other one.
+	if err := ranked.checkKinds(q); err != nil {
+		return types.KnowledgeQueryOutput{}, nil, err
+	}
 	matches, ranking, err := ranked.Retrieve(input, opts)
 	if err != nil {
 		return types.KnowledgeQueryOutput{}, nil, err

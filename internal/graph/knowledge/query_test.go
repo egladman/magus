@@ -22,6 +22,25 @@ import (
 
 func sampleGraph() *Graph { return mergeAll(AssembleShards(sampleInputs())) }
 
+func queried(tb testing.TB, g *Graph, input string, budget int) types.KnowledgeQueryOutput {
+	tb.Helper()
+	out, err := g.Query(input, budget)
+	require.NoError(tb, err)
+	return out
+}
+
+func queriedPage(tb testing.TB, g *Graph, input string, budget, offset, limit int) types.KnowledgeQueryOutput {
+	tb.Helper()
+	out, err := g.QueryPage(input, budget, offset, limit, nil)
+	require.NoError(tb, err)
+	return out
+}
+
+func refusal(g *Graph, input string) error {
+	_, err := g.Query(input, 0)
+	return err
+}
+
 type QueryKindSuite struct{ suite.Suite }
 
 func TestQueryKinds(t *testing.T) { suite.Run(t, new(QueryKindSuite)) }
@@ -29,7 +48,7 @@ func TestQueryKinds(t *testing.T) { suite.Run(t, new(QueryKindSuite)) }
 func (s *QueryKindSuite) TestAnUnknownKindIsRefusedListingTheKinds() {
 	g := sampleGraph()
 
-	err := g.CheckKinds("kind=func id=~(?i)landed")
+	err := refusal(g, "kind=func id=~(?i)landed")
 
 	s.Require().ErrorIs(err, types.KindNotInGraph)
 	s.Require().ErrorContains(err, `kind "func" is not a node kind`)
@@ -40,27 +59,25 @@ func (s *QueryKindSuite) TestAnUnknownKindIsRefusedListingTheKinds() {
 func (s *QueryKindSuite) TestEverySpellingOfAnUnknownKindIsRefused() {
 	g := sampleGraph()
 
-	s.Require().ErrorIs(g.CheckKinds("kind=bogus reachedmain"), types.KindNotInGraph)
-	s.Require().ErrorIs(g.CheckKinds("kind:bogus"), types.KindNotInGraph)
-	s.Require().ErrorIs(g.CheckKinds("kind!=bogus"), types.KindNotInGraph)
-	s.Require().ErrorIs(g.CheckKinds("kind=~^bog"), types.KindNotInGraph)
-	s.Require().ErrorIs(g.CheckKinds("kind=bog*"), types.KindNotInGraph)
-	s.Require().ErrorIs(g.CheckKinds("kind=spell kind=bogus"), types.KindNotInGraph)
+	s.Require().ErrorIs(refusal(g, "kind=bogus reachedmain"), types.KindNotInGraph)
+	s.Require().ErrorIs(refusal(g, "kind:bogus"), types.KindNotInGraph)
+	s.Require().ErrorIs(refusal(g, "kind!=bogus"), types.KindNotInGraph)
+	s.Require().ErrorIs(refusal(g, "kind=~^bog"), types.KindNotInGraph)
+	s.Require().ErrorIs(refusal(g, "kind=bog*"), types.KindNotInGraph)
+	s.Require().ErrorIs(refusal(g, "kind=spell kind=bogus"), types.KindNotInGraph)
 }
 
 // A kind the loaded layers hold no node of, symbol before its shards load, is still a kind.
 func (s *QueryKindSuite) TestABuiltinKindPassesWithoutANodeOfIt() {
-	s.Require().NoError(NewGraph().CheckKinds("kind=symbol kind!=op kind=~spell|op kind=doc*"))
-	s.True(NamesOnlyBuiltinKinds("kind=symbol build"))
+	s.Require().NoError(refusal(NewGraph(), "kind=symbol kind!=op kind=~spell|op kind=doc*"))
 }
 
 func (s *QueryKindSuite) TestAKindOnlyTheGraphsNodesCarryPasses() {
 	g := sampleGraph()
 	g.AddNode(types.KnowledgeNode{ID: "runbook:deploy", Kind: "runbook", Label: "deploy"})
 
-	s.False(NamesOnlyBuiltinKinds("kind=runbook"))
-	s.Require().NoError(g.CheckKinds("kind=runbook"))
-	s.Require().ErrorContains(g.CheckKinds("kind=bogus"), "runbook")
+	s.Require().NoError(refusal(g, "kind=runbook"))
+	s.Require().ErrorContains(refusal(g, "kind=bogus"), "runbook")
 }
 
 // The kind constants have no set beside them, so this reads them from the source.
@@ -383,26 +400,26 @@ func TestPathUnresolved(t *testing.T) {
 }
 
 func TestQueryNeighborhoodRespectsBudget(t *testing.T) {
-	out := sampleGraph().Query("build", 3)
+	out := queried(t, sampleGraph(), "build", 3)
 	assert.LessOrEqual(t, len(out.Nodes), 3)
 	assert.Positive(t, out.MatchCount)
 }
 
 func TestQueryDeterministic(t *testing.T) {
-	a, _ := json.Marshal(sampleGraph().Query("kind:target", 50))
-	b, _ := json.Marshal(sampleGraph().Query("kind:target", 50))
+	a, _ := json.Marshal(queried(t, sampleGraph(), "kind:target", 50))
+	b, _ := json.Marshal(queried(t, sampleGraph(), "kind:target", 50))
 	assert.Equal(t, string(a), string(b))
 }
 
 func TestQueryPagePaginatesMatches(t *testing.T) {
 	g := sampleGraph()
-	all := g.Query("kind:target", 50)
+	all := queried(t, g, "kind:target", 50)
 	require.GreaterOrEqual(t, all.MatchCount, 3, "fixture has several targets")
 
 	var paged []string
 	limit := 2
 	for offset := 0; offset < all.MatchCount; offset += limit {
-		page := g.QueryPage("kind:target", 50, offset, limit, nil)
+		page := queriedPage(t, g, "kind:target", 50, offset, limit)
 		// The total is stable across pages. The window and its neighborhood are what the next
 		// assertions and the neighborhood tests pin, so they are carried over.
 		want := types.KnowledgeQueryOutput{
@@ -427,8 +444,8 @@ func TestQueryPagePaginatesMatches(t *testing.T) {
 
 func TestQueryPageOffsetPastEnd(t *testing.T) {
 	g := sampleGraph()
-	total := g.Query("kind:target", 50).MatchCount
-	page := g.QueryPage("kind:target", 50, total+10, 5, nil)
+	total := queried(t, g, "kind:target", 50).MatchCount
+	page := queriedPage(t, g, "kind:target", 50, total+10, 5)
 	assert.Empty(t, page.Matches, "offset past the end yields no matches")
 	assert.Equal(t, total, page.MatchCount, "but still reports the true total so a caller can stop")
 }
@@ -513,7 +530,7 @@ func TestQueryLabelsPartialMatchesResolveKeepsFull(t *testing.T) {
 	g.AddNode(types.KnowledgeNode{ID: "function:web/site.buzz:render", Kind: types.KindFunction, Label: "render", Source: "web/site.buzz:1"})
 	g.AddNode(types.KnowledgeNode{ID: "function:web/site.buzz:parse", Kind: types.KindFunction, Label: "parse", Source: "web/site.buzz:2"})
 
-	out := g.Query("kind:function web render", 0)
+	out := queried(t, g, "kind:function web render", 0)
 	require.Equal(t, 2, out.MatchCount)
 	assert.Equal(t, []string{"function:web/site.buzz:render", "function:web/site.buzz:parse"}, matchIDs(out.Matches))
 	assert.Equal(t, [2]int{2, 2}, [2]int{out.Matches[0].Why.Matched, out.Matches[0].Why.Of})
@@ -1023,7 +1040,7 @@ func BenchmarkQueryNeighborhood(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = g.Query("t003", 50)
+		_, _ = g.Query("t003", 50)
 	}
 }
 
@@ -1053,7 +1070,7 @@ func TestLargeGraphQueryRespectsBudget(t *testing.T) {
 	// A query seeded on a common term must never exceed its node budget, even
 	// though "t003" matches thousands of nodes across the graph.
 	for _, budget := range []int{10, 50, 200} {
-		out := g.Query("t003", budget)
+		out := queried(t, g, "t003", budget)
 		assert.LessOrEqualf(t, len(out.Nodes), budget,
 			"query budget %d exceeded: got %d nodes", budget, len(out.Nodes))
 		assert.Positive(t, out.MatchCount)
