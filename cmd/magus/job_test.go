@@ -369,6 +369,75 @@ func TestJobForkFromStdinMakesTheCheckoutTheFlagNames(t *testing.T) {
 	assert.DirExists(t, own)
 }
 
+// ForkAdoptedPinSuite pins which ./magus an adopted checkout holds a fork
+// records the digest of.
+type ForkAdoptedPinSuite struct {
+	suite.Suite
+	root, checkout, head string
+	store                *jobs.Store
+}
+
+func TestForkAdoptedPinSuite(t *testing.T) {
+	suite.Run(t, new(ForkAdoptedPinSuite))
+}
+
+func (s *ForkAdoptedPinSuite) SetupTest() {
+	resetOpenedWorkspaces(s.T())
+	repo, cacheDir := execRepositoryFixture(s.T())
+	s.root, s.head = repo.Root(), repo.Head()
+	s.store = jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: cacheDir, Root: s.root})
+	s.checkout = filepath.Join(s.T().TempDir(), "adopted")
+	repo.Git("worktree", "add", "-q", "-b", "adopted", s.checkout)
+}
+
+// adopt forks a job into the checkout, whose ./magus says it is version at
+// commit, and returns the stored row.
+func (s *ForkAdoptedPinSuite) adopt(commit, version string) jobtypes.Job {
+	body := fmt.Sprintf("#!/bin/sh\necho '{\"version\":%q,\"commit\":%q}'\n", version, commit)
+	s.Require().NoError(os.WriteFile(filepath.Join(s.checkout, "magus"), []byte(body), 0o755))
+	writeStdin(s.T(), fmt.Sprintf(`{"api_version": %q, "id": "adopted", "paths": {"write": ["magus.yaml"]}, "check": {"target": "test", "project": "."}}`, jobtypes.APIVersion))
+	captureStdout(s.T(), func() {
+		s.Require().NoError(jobFork(s.T().Context(), s.root, []string{"--stdin", "--checkout", s.checkout}))
+	})
+	rows, err := s.store.List(s.T().Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
+	s.Require().NoError(err)
+	i := slices.IndexFunc(rows, func(row jobtypes.Job) bool { return row.ID == "adopted" })
+	s.Require().GreaterOrEqual(i, 0)
+	s.Require().NotNil(rows[i].Worktree)
+	return rows[i]
+}
+
+func (s *ForkAdoptedPinSuite) TestACleanBuildAtTheBaseIsPinned() {
+	row := s.adopt(s.head, "v0.5.0")
+
+	want, err := jobs.BinaryDigest(filepath.Join(s.checkout, "magus"))
+	s.Require().NoError(err)
+	s.Equal(want, row.Worktree.BinaryDigest)
+	refusal, err := s.store.PinRefusal(s.T().Context(), row.Worktree.Binary)
+	s.Require().NoError(err)
+	s.Empty(refusal.Why)
+}
+
+func (s *ForkAdoptedPinSuite) TestADirtyBuildIsNotPinned() {
+	row := s.adopt(s.head, "v0.5.0-dirty")
+
+	s.Empty(row.Worktree.BinaryDigest)
+	s.Contains(unpinnable(s.T().Context(), jobtypes.Actor{}, *row.Worktree), "uncommitted changes")
+}
+
+func (s *ForkAdoptedPinSuite) TestABuildAtAnotherCommitIsNotPinned() {
+	row := s.adopt(strings.Repeat("0", 40), "v0.5.0")
+
+	s.Empty(row.Worktree.BinaryDigest)
+	s.Contains(unpinnable(s.T().Context(), jobtypes.Actor{}, *row.Worktree), "not at the checkout's base")
+}
+
+func (s *ForkAdoptedPinSuite) TestALeasedForkerPinsNoAdoptedBinary() {
+	row := s.adopt(s.head, "v0.5.0")
+
+	s.Contains(unpinnable(s.T().Context(), jobtypes.Actor{Lease: "parent"}, *row.Worktree), "a leased caller")
+}
+
 // A row forked from inside a job's checkout got no worktree record, so the guard refused
 // its holder's magus there as a sibling; an integration row forked from the forker's own
 // linked checkout bound its integrator to the forker's tree.

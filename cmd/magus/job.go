@@ -30,6 +30,7 @@ import (
 	cliflags "github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/agent/model"
+	"github.com/egladman/magus/internal/buildinfo"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/config"
@@ -52,6 +53,7 @@ import (
 	"github.com/egladman/magus/libs/clikit/command"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/clikit/output"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/termkit"
 	"github.com/egladman/magus/libs/xdg"
@@ -931,8 +933,6 @@ func jobFork(ctx context.Context, root string, args []string) error {
 		}
 		followed := !made && priorHead != "" && priorHead != worktree.Base
 		stale := !made && !readsTree(ctx, worktree.Binary, worktree.Root)
-		// Only a binary this fork placed is pinned: one an adopted
-		// checkout already holds may be anyone's build.
 		placed := made && worktree.Binary != ""
 		if mirrored != "" && (followed || stale || made && worktree.Binary == "") && jobs.BuildsItsOwnMagus(worktree.Root) {
 			reused, err := jobs.ProvisionCheckout(ctx, store, jobWS, diskProbe, mirrored, root, declaredJob(row), worktree)
@@ -940,6 +940,15 @@ func jobFork(ctx context.Context, root string, args []string) error {
 				return jobs.FailedProvision(ctx, store, worktree, made, keepForkEvidence(root), err)
 			}
 			worktree.Binary, built, placed = filepath.Join(worktree.Root, "magus"), !reused, true
+		}
+		// A binary an adopted checkout already holds may be anyone's build.
+		if !made && !placed && worktree.BinaryDigest == "" && worktree.Binary != "" {
+			if why := unpinnable(ctx, store.Actor(), worktree); why != "" {
+				slog.InfoContext(ctx, fmt.Sprintf("%s records no pin for %s: %s. After a rebuild there, the root pins it with `%s`",
+					row.ID, worktree.Binary, why, jobs.PinCommand(row.ID)), attr.Notice("note"))
+			} else {
+				placed = true
+			}
 		}
 		if _, err := os.Stat(worktree.Binary); placed && errors.Is(err, fs.ErrNotExist) {
 			slog.InfoContext(ctx, fmt.Sprintf("%s holds no %s after its bootstrap, so the row records no pin and the hook hands it no call", row.ID, worktree.Binary), attr.Notice("note"))
@@ -2397,6 +2406,32 @@ func readsTree(ctx context.Context, bin, root string) bool {
 		return bin != ""
 	}
 	return err == nil && jobs.BinaryContract(ctx, bin) == tree
+}
+
+// unpinnable says why a fork by actor does not pin the ./magus that the
+// adopted checkout wt holds, "" when it does. A leased caller never pins one:
+// a worker that pinned its own build would pick its judge.
+func unpinnable(ctx context.Context, actor jobtypes.Actor, wt jobtypes.Worktree) string {
+	if actor.Bound() {
+		return "a leased caller forked the job, and only an unleased one pins a binary it did not place"
+	}
+	if !readsTree(ctx, wt.Binary, wt.Root) {
+		return "it was not built from the contract the checkout's tree carries"
+	}
+	var v buildinfo.VersionOutput
+	out, err := buildinfo.ProbeVersion(ctx, wt.Binary, "json")
+	if err == nil {
+		err = codecjson.Unmarshal(out, &v)
+	}
+	switch {
+	case err != nil:
+		return fmt.Sprintf("it does not say what it was built from (%s)", err)
+	case v.Commit != wt.Base:
+		return fmt.Sprintf("it was built at %.12s, not at the checkout's base %.12s", v.Commit, wt.Base)
+	case v.Dirty || strings.HasSuffix(v.Version, "-dirty"):
+		return "it was built from a tree with uncommitted changes"
+	}
+	return ""
 }
 
 // storedAttempts resolves a ref against the output store of THIS checkout, root, alone:
