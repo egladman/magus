@@ -1028,7 +1028,7 @@ replaced: set stops and names the build to update to.
 
 Configuration is stored in magus.yaml (or .magus.yaml). The canonical
 locations are the workspace root and $XDG_CONFIG_HOME/magus/.`,
-	Usage:  "magus config <view|set|history|cache|mcp> [flags]",
+	Usage:  "magus config <view|set|history|cache|mcp|token|console> [flags]",
 	Closed: true,
 	// Nested to match the real tree. These were five flat children with no flags,
 	// while the CLI parses four levels deep and binds fourteen flags across six of
@@ -1217,7 +1217,7 @@ Signals:
   SIGTERM, SIGINT  stop: close the socket, cancel the runs it adopted, and
                    wait up to shutdown_grace (default 5m) for them to unwind
   a second one     exit now`,
-	Usage:  "magus server <start|stop|status|reload|broker> [flags]",
+	Usage:  "magus server <start|stop|status|reload|check-drift|broker> [flags]",
 	Closed: true,
 	Children: []command.Command{
 		{
@@ -2498,7 +2498,7 @@ a place in a queue.
 
 Reading is elsewhere, on the verbs that read everywhere else: magus ls jobs lists
 them and magus describe job prints one job's terms.`,
-	Usage:  "magus job <fork|apply|exec|exit|reap|watch|run|graph|rm|prune|pause|resume|stop> [flags]",
+	Usage:  "magus job <fork|apply|write-paths|exec|exit|reap|watch|run|graph|rm|prune|pause|resume|stop|pin|advance|grant> [flags]",
 	Closed: true,
 	Children: []command.Command{
 		{
@@ -3108,7 +3108,7 @@ a pattern no graph verb fits.`,
 	Closed: true,
 	Children: []command.Command{
 		{Name: "install", Effect: command.EffectLocalWrite, Short: "Render the embedded skills and write or stream them into named destinations"},
-		{Name: "harness", Short: "Install runtimes and skills, link sources, or verify harnesses", Children: []command.Command{
+		{Name: "harness", Short: "Install runtimes and skills, link sources, or verify harnesses", Closed: true, Children: []command.Command{
 			{Name: "verify", Effect: command.EffectRead, Short: "Verify a descriptor and its configured hook file by actually probing the wired guard command", Flags: []command.Flag{{Name: "id", Kind: command.String, Doc: "Harness ID; omit to verify every magusfile-wired provider"}}},
 			{Name: "install", Effect: command.EffectLocalWrite, Short: "Install the runtime and skills declared by a harness", Flags: []command.Flag{{Name: "id", Kind: command.String, Doc: "Harness ID; omit to install every magusfile-wired provider"}}},
 			{Name: "link", Effect: command.EffectLocalWrite, Short: "Create workspace source links from a JSON plan on stdin", Flags: []command.Flag{{Name: "stdin", Kind: command.Bool, Default: false, Doc: "Read destination-to-source links as JSON from stdin (required)"}}}}},

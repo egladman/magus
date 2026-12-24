@@ -1,6 +1,11 @@
 package command
 
-import "slices"
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+)
 
 // Resolution is what Resolve found for one command line.
 type Resolution struct {
@@ -12,8 +17,7 @@ type Resolution struct {
 // Resolve walks words, a command line with its flags taken out, down root's
 // tree. It stops at a leaf. A word that names no child ends the walk: a
 // Closed command refuses it as Unknown, any other reads it as an operand.
-// Execute dispatches through Resolve, so a hook that judges a command line
-// reads it as the program will.
+// Invoke takes each child by the same lookup.
 func Resolve(root Command, words []string) Resolution {
 	var r Resolution
 	c := root
@@ -21,16 +25,54 @@ func Resolve(root Command, words []string) Resolution {
 		if len(c.Children) == 0 {
 			break
 		}
-		i := slices.IndexFunc(c.Children, func(child Command) bool { return child.Name == w })
-		if i < 0 {
+		child, ok := c.child(w)
+		if !ok {
 			if c.Closed {
 				r.Unknown = w
 			}
 			break
 		}
-		c = c.Children[i]
+		c = child
 		r.Path = append(r.Path, w)
 		r.Chain = append(r.Chain, c)
 	}
 	return r
+}
+
+func (c Command) child(name string) (Command, bool) {
+	i := slices.IndexFunc(c.Children, func(child Command) bool { return child.Name == name })
+	if i < 0 {
+		return Command{}, false
+	}
+	return c.Children[i], true
+}
+
+// usageAlternation is the <a|b> a Usage line spells a choice of words with.
+var usageAlternation = regexp.MustCompile(`<([^<>|]+(?:[|][^<>|]+)+)>`)
+
+// checkClosed refuses a Closed command with no Children, which would refuse
+// every word. It refuses a Usage alternation that lists other words than the
+// children: help would offer a word Resolve refuses.
+func checkClosed(command string, c Command) error {
+	if !c.Closed {
+		return nil
+	}
+	if len(c.Children) == 0 {
+		return fmt.Errorf("command:%s is Closed with no Children, so it refuses every word", command)
+	}
+	m := usageAlternation.FindStringSubmatch(c.Usage)
+	if m == nil {
+		return nil
+	}
+	listed := strings.Split(m[1], "|")
+	children := make([]string, len(c.Children))
+	for i, child := range c.Children {
+		children[i] = child.Name
+	}
+	slices.Sort(listed)
+	slices.Sort(children)
+	if !slices.Equal(listed, children) {
+		return fmt.Errorf("command:%s is Closed and its Usage lists <%s>, but its children are <%s>", command, m[1], strings.Join(children, "|"))
+	}
+	return nil
 }

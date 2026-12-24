@@ -116,12 +116,13 @@ func Invoke(ctx context.Context, root Command, args []string, streams Streams, o
 			return path, nil
 		}
 		args = fs.Args()
-		r := Resolve(c, args[:min(1, len(args))])
-		if len(r.Chain) == 1 {
-			c, path, args = r.Chain[0], path+" "+r.Path[0], args[1:]
-			continue
+		if len(args) > 0 {
+			if child, ok := c.child(args[0]); ok {
+				c, path, args = child, path+" "+child.Name, args[1:]
+				continue
+			}
 		}
-		if c.Run == nil || r.Unknown != "" {
+		if c.Run == nil || c.Closed && len(args) > 0 {
 			return path, exit.Usagef("%s: `%s -h` lists them", commandWant(c, args), path)
 		}
 		return path, c.Run(ctx, Invocation{Streams: streams, Path: path, Args: args})

@@ -33,6 +33,20 @@ func (s *ResolveSuite) TestAClosedCommandRefusesAWordNamingNoChild() {
 	s.Equal(Resolution{Unknown: "jbo"}, Resolve(resolveTree, []string{"jbo"}))
 }
 
+func (s *ResolveSuite) TestCheckRefusesAClosedUsageListingOtherWordsThanItsChildren() {
+	job := Command{Name: "job", Usage: "tool job <exec|exit|rm>", Closed: true, Children: []Command{{Name: "exec"}, {Name: "exit"}}}
+	s.ErrorContains(Check(Command{Name: "tool", Children: []Command{job}}),
+		"command:job is Closed and its Usage lists <exec|exit|rm>, but its children are <exec|exit>")
+}
+
+func (s *ResolveSuite) TestCheckRefusesAClosedCommandWithNoChildren() {
+	s.ErrorContains(Check(Command{Name: "tool", Closed: true}), "command:tool is Closed with no Children")
+}
+
+func (s *ResolveSuite) TestCheckTakesAClosedUsageListingItsChildrenInAnyOrder() {
+	s.NoError(Check(Command{Name: "tool", Usage: "tool <ls|job> [flags]", Closed: true, Children: resolveTree.Children}))
+}
+
 func (s *ResolveSuite) TestNoWordsResolveNothing() {
 	s.Equal(Resolution{}, Resolve(resolveTree, nil))
 }
