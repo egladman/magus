@@ -411,8 +411,9 @@ func (s *exitEvidenceSuite) TestALintRunLeavingOutACreatedFileNamesTheCommandTha
 }
 
 // exitDocs exits a row with a derived docs lint over one page, having changed the
-// named files and linted that page.
-func (s *exitEvidenceSuite) exitDocs(changed ...string) error {
+// named files and linted that page. A store opened without the workspace cannot tell
+// which files the docs lint reads.
+func (s *exitEvidenceSuite) exitDocs(withWorkspace bool, changed ...string) error {
 	row := s.row()
 	row.Paths.Write = changed
 	lint := job.Postcondition{ID: "lint", Derived: true, Check: fixtureCheck(types.LeaseCheck{Target: "lint", Project: "docs", Args: []string{"x.md"}})}.Resolve()
@@ -425,8 +426,8 @@ func (s *exitEvidenceSuite) exitDocs(changed ...string) error {
 	}
 	ws := goCheckWorkspace(".")
 	ws.Projects = append(ws.Projects,
-		&types.Project{Path: "docs", Sources: types.MustParseGlobs("**/*.md", "**/*.buzz", "**/*.yaml")},
-		&types.Project{Path: "docs/agents", Sources: types.MustParseGlobs("*.yaml")})
+		lintProject("docs", "**/*.md **/*.buzz **/*.yaml", "**/*.md", "**/*.yaml"),
+		lintProject("docs/agents", "*.yaml"))
 	result := passingResult()
 	result.ChangedPaths = changed
 	result.Validation = job.ResultValidation{Command: row.Validation, Owed: OwedNoSeat}
@@ -434,16 +435,27 @@ func (s *exitEvidenceSuite) exitDocs(changed ...string) error {
 	resolve := func(_ context.Context, ref string) (job.CapturedRun, error) {
 		return job.CapturedRun{Found: true, Ref: ref, Project: "docs", Target: "lint", ExtraArgs: []string{"x.md"}, TimestampMs: 9_999_999_999_999}, nil
 	}
-	_, err := Exit(s.T().Context(), boundStore(loc, row.ID).InWorkspace(ws), row.ID, &result, resolve)
+	store := boundStore(loc, row.ID)
+	if withWorkspace {
+		store = store.InWorkspace(ws)
+	}
+	_, err := Exit(s.T().Context(), store, row.ID, &result, resolve)
 	return err
 }
 
-func (s *exitEvidenceSuite) TestAChangedMagusfileAndNestedProjectFileAreNotTheDocsLints() {
-	s.NoError(s.exitDocs("docs/x.md", "docs/magusfile.buzz", "docs/agents/rules.yaml"))
+func (s *exitEvidenceSuite) TestAChangedFileTheDocsLintDoesNotReadIsNotItsToLint() {
+	s.NoError(s.exitDocs(true, "docs/x.md", "docs/magusfile.buzz", "docs/agents/rules.yaml"))
 }
 
 func (s *exitEvidenceSuite) TestAChangedPageTheDocsLintLeftOutIsStillRefused() {
-	s.ErrorContains(s.exitDocs("docs/x.md", "docs/y.md"), "lint docs -- x.md y.md`")
+	s.ErrorContains(s.exitDocs(true, "docs/x.md", "docs/y.md"), "lint docs -- x.md y.md`")
+}
+
+func (s *exitEvidenceSuite) TestWithoutTheWorkspaceTheDocsLintAnswersForEveryFileAndSaysSo() {
+	err := s.exitDocs(false, "docs/x.md", "docs/magusfile.buzz")
+
+	s.ErrorContains(err, "its check runs `magus run lint docs -- x.md magusfile.buzz`")
+	s.ErrorContains(err, "its lint was graded over every file under docs, since this door opened the job store without a workspace")
 }
 
 func (s *exitEvidenceSuite) TestALintRunOverACreatedFileIsTheDerivedCheck() {

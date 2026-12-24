@@ -311,7 +311,7 @@ func TestUnrunGatesOfferOnlyPostconditionsAWorkerMayRun(t *testing.T) {
 
 	row := job.Job{ID: "j", Paths: job.Paths{Write: []string{"internal/job/gates.go"}}, Check: fixtureCheck(types.LeaseCheck{Target: "compile", Project: "."})}
 
-	got, _, _ := unrunGates(t.TempDir(), row, gatesWorkspace(), nil, workerGrade)
+	got := unrunGates(t.TempDir(), row, gatesWorkspace(), nil, workerGrade).gates
 
 	byTarget := map[string]UnrunGate{}
 	for _, g := range got {
@@ -327,7 +327,7 @@ func TestUnrunGatesOfferOnlyPostconditionsAWorkerMayRun(t *testing.T) {
 	assert.Contains(t, lines, "build . (reads **/*.go): the integrator gates it; no worker may run it")
 	assert.NotContains(t, lines[len(lines)-1], `"id":"build"`)
 
-	ungraded, _, _ := unrunGates(t.TempDir(), row, gatesWorkspace(), nil, gradeWith(nil, "", row))
+	ungraded := unrunGates(t.TempDir(), row, gatesWorkspace(), nil, gradeWith(nil, "", row)).gates
 	for _, g := range ungraded {
 		assert.False(t, g.IntegratorGates, "with no grader every postcondition is offered as it is")
 	}

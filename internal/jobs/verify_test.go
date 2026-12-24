@@ -1427,9 +1427,9 @@ func (s *narrowedRunSuite) TestAGradeAsksADocsLintOnlyForWhatItReads() {
 	row.Paths.Write = changed
 	row.Postconditions = []job.Postcondition{job.Postcondition{ID: "lint", Derived: true, Check: fixtureCheck(types.LeaseCheck{Target: "lint", Project: "docs", Args: []string{"x.md"}})}.Resolve()}
 	seen := Observed{Changed: changed, ChangedKnown: true, changedFiles: changed, projects: []*types.Project{
-		{Path: ".", Sources: types.MustParseGlobs("**/*.go")},
-		{Path: "docs", Sources: types.MustParseGlobs("**/*.md", "**/*.buzz", "**/*.yaml")},
-		{Path: "docs/agents", Sources: types.MustParseGlobs("*.yaml")},
+		lintProject(".", "**/*.go"),
+		lintProject("docs", "**/*.md **/*.buzz **/*.yaml", "**/*.md", "**/*.yaml"),
+		lintProject("docs/agents", "*.yaml"),
 	}}
 	rep := passingResult()
 	rep.ChangedPaths = changed
@@ -1443,14 +1443,34 @@ func (s *narrowedRunSuite) TestAGradeAsksADocsLintOnlyForWhatItReads() {
 	s.NotContains(strings.Join(v.Violations, "\n"), "different run")
 }
 
-// A derived lint owes no run when the job changed only files it is not handed.
-func (s *narrowedRunSuite) TestADocsLintOwesNoRunForAMagusfileAlone() {
+// A derived lint owes no run when the job changed only files it does not read.
+func (s *narrowedRunSuite) TestADocsLintOwesNoRunForAMagusfileItDoesNotRead() {
 	gate := job.Postcondition{ID: "lint", Kind: job.PostconditionKindCheck, Derived: true}
 	seen := Observed{sourcesKnown: true, sources: []string{"docs/magusfile.buzz"}, projects: []*types.Project{
-		{Path: "docs", Sources: types.MustParseGlobs("**/*.md", "**/*.buzz")},
+		lintProject("docs", "**/*.md **/*.buzz", "**/*.md"),
 	}}
 
 	s.True(seen.owesNoRun(gate, types.LeaseCheck{Target: "lint", Project: "docs"}))
+}
+
+func (s *narrowedRunSuite) TestADocsLintOwesARunForAMagusfileItReads() {
+	gate := job.Postcondition{ID: "lint", Kind: job.PostconditionKindCheck, Derived: true}
+	seen := Observed{sourcesKnown: true, sources: []string{"docs/magusfile.buzz"}, projects: []*types.Project{
+		lintProject("docs", "**/*.md **/*.buzz"),
+	}}
+
+	s.False(seen.owesNoRun(gate, types.LeaseCheck{Target: "lint", Project: "docs"}))
+}
+
+// Without the projects, a lint answers for every changed file under its project.
+func (s *narrowedRunSuite) TestWithoutTheProjectsALintOwesARunAndTheGradeSaysWhy() {
+	gate := job.Postcondition{ID: "lint", Kind: job.PostconditionKindCheck, Derived: true}
+	seen := Observed{sourcesKnown: true, sources: []string{"docs/magusfile.buzz"}, projectsUnknown: "the workspace did not load: boom"}
+	check := types.LeaseCheck{Target: "lint", Project: "docs"}
+
+	s.False(seen.owesNoRun(gate, check))
+	s.Equal("its lint was graded over every file under docs, since the workspace did not load: boom", seen.lintUnknown(check))
+	s.Empty(seen.lintUnknown(types.LeaseCheck{Target: "go-test", Project: "."}))
 }
 
 func (s *narrowedRunSuite) TestARunOverTheCreatedFileTooIsTheGradedLint() {

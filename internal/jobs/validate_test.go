@@ -828,22 +828,25 @@ func (s *lintPostconditionArgsSuite) TestAProjectWithNoWrittenFilePresentKeepsTh
 		" drop from the run any the job does not create")
 }
 
-// nested derives for a docs project holding a nested one, and returns each lint
-// postcondition's args by project, and the notes.
-func (s *lintPostconditionArgsSuite) nested(write ...string) (map[string][]string, []string) {
-	s.write(write...)
-	lintable := func(path, sources string) *types.Project {
-		return &types.Project{
-			Path: path, Sources: types.MustParseGlobs(strings.Fields(sources)...),
-			MagusfileTargets: []string{"ci", "lint", "go-test"},
-			TargetChains:     map[string][]types.ChainStep{"ci": {{Target: "lint"}}},
+// lintProject runs ci over lint. inputs, when given, are what its lint declares it reads.
+func lintProject(path, sources string, inputs ...string) *types.Project {
+	p := &types.Project{
+		Path: path, Sources: types.MustParseGlobs(strings.Fields(sources)...),
+		MagusfileTargets: []string{"ci", "lint", "go-test"},
+		TargetChains:     map[string][]types.ChainStep{"ci": {{Target: "lint"}}},
+	}
+	for _, glob := range inputs {
+		if p.TargetInputs == nil {
+			p.TargetInputs = map[string][]types.InputRef{}
 		}
+		p.TargetInputs[lintTarget] = append(p.TargetInputs[lintTarget], types.InputRef{Glob: glob})
 	}
-	projects := []*types.Project{
-		lintable(".", "**/*.go"),
-		lintable("docs", "**/*.md **/*.buzz **/*.yaml"),
-		lintable("docs/agents", "*.yaml"),
-	}
+	return p
+}
+
+// nested derives over projects, and returns each lint postcondition's args by project, and the notes.
+func (s *lintPostconditionArgsSuite) nested(projects []*types.Project, write ...string) (map[string][]string, []string) {
+	s.write(write...)
 	row := job.Job{ID: "j", Paths: job.Paths{Write: write}, Check: fixtureCheck(types.LeaseCheck{Target: "go-test", Project: "."})}
 	got, notes := derivedCheckPostconditions(s.T().Context(), s.root, row, Workspace{Projects: projects}, nil)
 	args := map[string][]string{}
@@ -855,34 +858,59 @@ func (s *lintPostconditionArgsSuite) nested(write ...string) (map[string][]strin
 	return args, notes
 }
 
-func (s *lintPostconditionArgsSuite) TestANestedProjectAndTheMagusfileAreLeftOut() {
-	args, _ := s.nested("docs/x.md", "docs/magusfile.buzz", "docs/agents/rules.yaml")
+// docsLintingPages is a docs project whose lint declares it reads pages and yaml, not its
+// magusfile, holding a nested project that lints its own yaml.
+func docsLintingPages() []*types.Project {
+	return []*types.Project{
+		lintProject(".", "**/*.go"),
+		lintProject("docs", "**/*.md **/*.buzz **/*.yaml", "**/*.md", "**/*.yaml"),
+		lintProject("docs/agents", "*.yaml"),
+	}
+}
+
+func (s *lintPostconditionArgsSuite) TestANestedProjectsFileAndAnUndeclaredMagusfileAreLeftOut() {
+	args, notes := s.nested(docsLintingPages(), "docs/x.md", "docs/magusfile.buzz", "docs/agents/rules.yaml")
 
 	s.Equal(map[string][]string{"docs": {"x.md"}, "docs/agents": {"rules.yaml"}}, args)
+	s.Contains(notes, "left 2 written file(s) under docs out of its lint postcondition: its lint does not read them, judged by the inputs its lint declares")
 }
 
-func (s *lintPostconditionArgsSuite) TestAFileTheLintDoesNotReadIsLeftOut() {
-	args, _ := s.nested("docs/x.md", "docs/notes.txt")
+func (s *lintPostconditionArgsSuite) TestAMagusfileTheLintReadsIsKept() {
+	projects := []*types.Project{lintProject(".", "**/*.go"), lintProject("tools", "**/*.buzz")}
+
+	args, _ := s.nested(projects, "tools/magusfile.buzz", "tools/magusfiles/lint.buzz")
+
+	s.ElementsMatch([]string{"magusfile.buzz", "magusfiles/lint.buzz"}, args["tools"], "magus has no say in which files a project's lint reads")
+}
+
+func (s *lintPostconditionArgsSuite) TestANestedProjectThatRunsNoLintLeavesItsFileToTheAncestor() {
+	agents := lintProject("docs/agents", "*.yaml")
+	agents.MagusfileTargets, agents.TargetChains = []string{"go-test"}, nil
+	projects := []*types.Project{lintProject(".", "**/*.go"), lintProject("docs", "**/*.md **/*.yaml"), agents}
+
+	args, _ := s.nested(projects, "docs/x.md", "docs/agents/rules.yaml")
+
+	s.ElementsMatch([]string{"agents/rules.yaml", "x.md"}, args["docs"])
+}
+
+func (s *lintPostconditionArgsSuite) TestAFileOutsideTheLintsInputsIsLeftOutAndSaysSo() {
+	args, notes := s.nested(docsLintingPages(), "docs/x.md", "docs/notes.txt")
 
 	s.Equal([]string{"x.md"}, args["docs"])
+	s.Contains(notes, "left 1 written file(s) under docs out of its lint postcondition: its lint does not read them, judged by the inputs its lint declares")
 }
 
-func (s *lintPostconditionArgsSuite) TestAProjectWhoseLintReadsNoWrittenFileGetsNoneAndSaysSo() {
-	args, notes := s.nested("docs/magusfile.buzz", "cli/a.go")
+func (s *lintPostconditionArgsSuite) TestAProjectWhoseLintReadsNoWrittenFileGetsNone() {
+	args, notes := s.nested(docsLintingPages(), "docs/magusfile.buzz", "cli/a.go")
 
 	s.Equal(map[string][]string{".": {"cli/a.go"}}, args)
-	s.Contains(notes, "no lint postcondition for docs: its lint reads none of the 1 written file(s) under it")
+	s.Contains(notes, "left 1 written file(s) under . out of its lint postcondition: its lint does not read them, judged by its project's sources, since its lint declares no inputs")
 }
 
-// A lint gate the fork derives no postcondition for is not reported unrun.
-func (s *lintPostconditionArgsSuite) TestAFileNoLintIsHandedRaisesNoLintGate() {
+// A file outside every input a lint declares raises no lint gate.
+func (s *lintPostconditionArgsSuite) TestAFileNoLintDeclaresRaisesNoLintGate() {
 	s.write("docs/magusfile.buzz")
-	projects := []*types.Project{
-		{Path: ".", Sources: types.MustParseGlobs("**/*.go"), MagusfileTargets: []string{"ci", "lint", "go-test"},
-			TargetChains: map[string][]types.ChainStep{"ci": {{Target: "lint"}}}},
-		{Path: "docs", Sources: types.MustParseGlobs("**/*.buzz"), MagusfileTargets: []string{"ci", "lint"},
-			TargetChains: map[string][]types.ChainStep{"ci": {{Target: "lint"}}}},
-	}
+	projects := []*types.Project{lintProject(".", "**/*.go"), lintProject("docs", "**/*.buzz **/*.md", "**/*.md")}
 	store := NewStore(tempLocation(s.T(), s.root)).InWorkspace(Workspace{Projects: projects})
 
 	v := validateMerge(s.T().Context(), store, nil, "w", func(u *job.Job) {

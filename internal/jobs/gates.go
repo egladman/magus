@@ -92,16 +92,22 @@ const ciTarget = "ci"
 // is offered as given. A workspace with
 // no root project, or one whose root has no ci chain, yields nil.
 func UnrunGates(root string, row job.Job, projects []*types.Project, regenerated []RegeneratedOutput, grader CheckGrader) []UnrunGate {
-	gates, _, _ := unrunGates(root, row, projects, regenerated, gradeWith(grader, root, row))
-	return gates
+	return unrunGates(root, row, projects, regenerated, gradeWith(grader, root, row)).gates
 }
 
-// unrunGates is [UnrunGates] graded by grade. The second result names each
-// gate an ancestor kept because its owner's targets could not be listed. The third
-// counts, by project, the files of each lint gate dropped as [lintReads] keeps none.
-func unrunGates(root string, row job.Job, projects []*types.Project, regenerated []RegeneratedOutput, grade gradeFunc) ([]UnrunGate, []string, map[string]int) {
+// gateScan is what [unrunGates] finds. Its zero value is a row that writes nothing a ci
+// chain reads, or a workspace with no root project.
+type gateScan struct {
+	// gates are those no check or postcondition runs.
+	gates []UnrunGate
+	// undecided names each gate an ancestor kept because its owner's targets could not be listed.
+	undecided []string
+}
+
+// unrunGates is [UnrunGates] graded by grade.
+func unrunGates(root string, row job.Job, projects []*types.Project, regenerated []RegeneratedOutput, grade gradeFunc) gateScan {
 	if row.ReadOnly || len(row.Paths.Write) == 0 {
-		return nil, nil, nil
+		return gateScan{}
 	}
 	byPath := map[string]*types.Project{}
 	for _, p := range projects {
@@ -110,37 +116,29 @@ func unrunGates(root string, row job.Job, projects []*types.Project, regenerated
 	lookup := func(path string) *types.Project { return byPath[path] }
 	top := byPath["."]
 	if top == nil {
-		return nil, nil, nil
+		return gateScan{}
 	}
 
 	run := runTargets(row, lookup)
 	written := writtenFiles(root, row)
 	var (
-		found     []unrunFound
-		undecided []string
+		found []unrunFound
+		scan  gateScan
 	)
 	listed := map[string]bool{}
-	unread := map[string]int{}
 	for _, start := range requiredCheckStarts(top, projects, written) {
 		_ = types.WalkChain(start, ciTarget, lookup, func(v types.ChainVisit) error {
 			if v.Depth == 0 {
 				return nil
 			}
 			for _, note := range undecidedOwners(projects, v, written) {
-				undecided = appendUnique(undecided, note)
+				scan.undecided = appendUnique(scan.undecided, note)
 			}
 			for _, owned := range byOwningProject(projects, v, written) {
 				key := owned.visit.Key()
 				label := fmt.Sprintf("%s:%s", owned.visit.Project.Path, v.Target)
 				if run[key] || listed[key] || slices.ContainsFunc(regenerated, func(o RegeneratedOutput) bool { return o.Target == label }) {
 					continue
-				}
-				if v.Target == lintTarget {
-					p := owned.visit.Project.Path
-					if under := filesIn(p, owned.files); len(under) > 0 && len(lintReads(projects, p, under)) == 0 {
-						unread[p] = len(under)
-						continue
-					}
 				}
 				gate, ok := foundGate(owned, v.Target)
 				if !ok {
@@ -153,7 +151,8 @@ func unrunGates(root string, row job.Job, projects []*types.Project, regenerated
 		})
 	}
 
-	return offeredGates(found, row, lookup, grade), undecided, unread
+	scan.gates = offeredGates(found, row, lookup, grade)
+	return scan
 }
 
 // requiredCheckStarts is the root project, then each other project owning a written
