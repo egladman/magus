@@ -1038,6 +1038,10 @@ const LayerNotDeclared DiagnosticCode = "MGS7006"
 // KindNotInGraph is a query filtering on a node kind that is neither built in nor held by
 // the loaded graph.
 const KindNotInGraph DiagnosticCode = "MGS7007"
+
+// AttrValueCut is a graph node attribute value past the 64 KiB cap, cut to it. A
+// value that encodes a list or JSON is then a fragment that a reader must not parse.
+const AttrValueCut DiagnosticCode = "MGS7008"
 const OutputRefMissing DiagnosticCode = "MGS8001"
 const OutputRefAmbiguous DiagnosticCode = "MGS8002"
 const OutputRefMalformed DiagnosticCode = "MGS8003"
@@ -1377,6 +1381,7 @@ var allDiagnosticCodes = []DiagnosticCode{
 	DirNotInGraph,
 	LayerNotDeclared,
 	KindNotInGraph,
+	AttrValueCut,
 	OutputRefMissing,
 	OutputRefAmbiguous,
 	OutputRefMalformed,

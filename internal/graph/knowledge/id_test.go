@@ -20,9 +20,10 @@ func TestToolID(t *testing.T) {
 // TestSanitizeTruncatesOnRuneBoundary pins that a byte-limit cut lands between runes: ten
 // 3-byte runes capped at 8 bytes yield two whole runes, not a split rune.
 func TestSanitizeTruncatesOnRuneBoundary(t *testing.T) {
-	s := sanitize(strings.Repeat("世", 10), 8)
+	s, cut := sanitize(strings.Repeat("世", 10), 8)
 	assert.True(t, utf8.ValidString(s), "truncation split a rune: %q", s)
 	assert.Equal(t, "世世", s)
+	assert.True(t, cut)
 }
 
 // sanitizeAttrSuite pins what an attribute value keeps, and that only one past maxAttrLen

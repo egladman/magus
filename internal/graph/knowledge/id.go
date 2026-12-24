@@ -109,10 +109,7 @@ func AnchorNodeID(kind, target, scope string) string {
 // control characters (which would corrupt MAGUS.md, MCP responses, and agent
 // contexts) and cap length to keep node cards and exports bounded. Newlines and
 // tabs collapse to spaces; other control runes are dropped.
-func sanitize(s string, limit int) string {
-	s, _ = scrub(s, limit, false)
-	return s
-}
+func sanitize(s string, limit int) (string, bool) { return scrub(s, limit, false) }
 
 // sanitizeAttr is sanitize for the value of attribute key, capped at maxAttrLen, and reports
 // whether the cap cut it. [AttrDoc] keeps its newlines and tabs: the prose rules read a doc's
@@ -157,22 +154,10 @@ const (
 	maxSrcLen   = 512
 	// maxAttrLen caps one attribute value, which may hold a symbol doc or a list an adapter
 	// encodes. It sits far above any real one (this repo's longest doc is 17.5 KiB), so only a
-	// pathological value is cut, and [attrCut] names it. A doc that long is already past the
+	// pathological value is cut, and MGS7008 names it. A doc that long is already past the
 	// prose rules' 250-word budget, so the cut costs no verdict on its size.
 	maxAttrLen = 64 << 10
 )
-
-// attrCut is the attribute key listing, sorted and comma-joined, the attributes of its node
-// or edge whose values were cut at maxAttrLen. A comma never splits a name, since attribute
-// keys are snake_case.
-const attrCut = "cut_attrs"
-
-// attrDiagnostic is the node-attribute key under which an extractor records the
-// MGS#### code for an ambiguity it found on that node (an unresolvable import,
-// a dangling doc reference), so the ambiguity is queryable via `magus explain`
-// rather than logged and lost. Silent metadata, not a warning: implicit graph
-// rebuilds stay quiet.
-const attrDiagnostic = "diagnostic"
 
 // Static-metadata attribute keys. These surface data the extractors already parse
 // (the engine a project runs, its target count, a doc's frontmatter) directly onto

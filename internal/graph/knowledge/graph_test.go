@@ -78,8 +78,8 @@ func TestDirEdgeAttrsAreSanitizedAndFilledOnMerge(t *testing.T) {
 	assert.Nil(t, g.Edges()[1].Attrs, "an empty map normalizes to absent")
 }
 
-// cutMarkSuite pins that attrCut names each value cut at maxAttrLen. Through a merge, a
-// mark follows the value it describes.
+// cutMarkSuite pins that Cut names each value a cap cut, and that an attribute cut puts
+// AttrValueCut on its node. Through a merge, a mark follows the value it describes.
 type cutMarkSuite struct {
 	suite.Suite
 	long string
@@ -89,10 +89,10 @@ func TestCutMarkSuite(t *testing.T) { suite.Run(t, new(cutMarkSuite)) }
 
 func (s *cutMarkSuite) SetupTest() { s.long = strings.Repeat("v", maxAttrLen+1) }
 
-func (s *cutMarkSuite) attrs(g *Graph) map[string]string {
-	n, ok := g.node("doc:a")
+func (s *cutMarkSuite) node(g *Graph, id string) types.KnowledgeNode {
+	n, ok := g.node(id)
 	s.Require().True(ok)
-	return n.Attrs
+	return n
 }
 
 func (s *cutMarkSuite) edge(confidence string, attrs map[string]string) types.KnowledgeEdge {
@@ -100,54 +100,88 @@ func (s *cutMarkSuite) edge(confidence string, attrs map[string]string) types.Kn
 		Confidence: confidence, Attrs: attrs}
 }
 
-func (s *cutMarkSuite) TestACutValueIsNamed() {
+func (s *cutMarkSuite) TestACutAttrIsNamedAndCoded() {
 	mid := strings.Repeat("v", maxLabelLen+1)
 	g := NewGraph()
 	g.AddNode(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"b": s.long, "a": s.long, "mid": mid}})
-	attrs := s.attrs(g)
-	s.Equal(mid, attrs["mid"])
-	s.Equal("a,b", attrs[attrCut])
+	n := s.node(g, "doc:a")
+	s.Equal(mid, n.Attrs["mid"])
+	s.Equal([]string{types.CutAttr("a"), types.CutAttr("b")}, n.Cut)
+	s.Equal([]types.DiagnosticCode{types.AttrValueCut}, n.Diagnostics)
+}
+
+func (s *cutMarkSuite) TestACutFieldIsNamedWithoutACode() {
+	g := NewGraph()
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Label: strings.Repeat("l", maxLabelLen+1),
+		Doc: strings.Repeat("d", maxDocLen+1), Source: strings.Repeat("s", maxSrcLen+1)})
+	n := s.node(g, "doc:a")
+	s.Len(n.Label, maxLabelLen)
+	s.Equal([]string{types.CutDoc, types.CutLabel, types.CutSource}, n.Cut)
+	s.Nil(n.Diagnostics)
+}
+
+// An attribute named "doc" and the Doc field are cut apart.
+func (s *cutMarkSuite) TestAnAttrNamedLikeAFieldKeepsItsOwnName() {
+	g := NewGraph()
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Doc: "short", Attrs: map[string]string{AttrDoc: s.long}})
+	s.Equal([]string{types.CutAttr(AttrDoc)}, s.node(g, "doc:a").Cut)
 }
 
 // The second pass sees a value within the cap, so only the carried mark still names it.
 func (s *cutMarkSuite) TestTheMarkSurvivesASecondPass() {
 	g := NewGraph()
-	g.AddNode(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"a": s.long}})
-	n, ok := g.node("doc:a")
-	s.Require().True(ok)
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Label: strings.Repeat("l", maxLabelLen+1), Attrs: map[string]string{"a": s.long}})
 	again := NewGraph()
-	again.AddNode(n)
-	s.Equal("a", s.attrs(again)[attrCut])
+	again.AddNode(s.node(g, "doc:a"))
+	n := s.node(again, "doc:a")
+	s.Equal([]string{types.CutAttr("a"), types.CutLabel}, n.Cut)
+	s.Equal([]types.DiagnosticCode{types.AttrValueCut}, n.Diagnostics)
 }
 
-func (s *cutMarkSuite) TestAMarkNamingAGoneKeyIsDropped() {
+func (s *cutMarkSuite) TestAMarkNamingAGoneValueIsDropped() {
 	g := NewGraph()
-	g.AddNode(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"a": "short", attrCut: "a,gone"}})
-	s.Equal(map[string]string{"a": "short", attrCut: "a"}, s.attrs(g))
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"a": "short"},
+		Cut: []string{types.CutAttr("a"), types.CutAttr("gone"), types.CutDoc}, Diagnostics: []types.DiagnosticCode{types.AttrValueCut}})
+	n := s.node(g, "doc:a")
+	s.Equal([]string{types.CutAttr("a")}, n.Cut)
+	s.Equal([]types.DiagnosticCode{types.AttrValueCut}, n.Diagnostics)
 
-	g.AddNode(types.KnowledgeNode{ID: "doc:b", Attrs: map[string]string{attrCut: "gone"}})
-	n, ok := g.node("doc:b")
-	s.Require().True(ok)
-	s.Nil(n.Attrs)
+	g.AddNode(types.KnowledgeNode{ID: "doc:b", Cut: []string{types.CutAttr("gone")},
+		Diagnostics: []types.DiagnosticCode{types.AttrValueCut}})
+	n = s.node(g, "doc:b")
+	s.Nil(n.Cut)
+	s.Nil(n.Diagnostics, "the code goes with its last mark")
+}
+
+func (s *cutMarkSuite) TestANodeCarriesEveryDiagnostic() {
+	g := NewGraph()
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Diagnostics: []types.DiagnosticCode{types.DanglingDocReference}})
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"a": s.long},
+		Diagnostics: []types.DiagnosticCode{types.UnresolvableBuzzImport, types.DanglingDocReference}})
+	s.Equal([]types.DiagnosticCode{types.UnresolvableBuzzImport, types.DanglingDocReference, types.AttrValueCut},
+		s.node(g, "doc:a").Diagnostics)
 }
 
 func (s *cutMarkSuite) TestAnEdgeNamesItsCut() {
 	g := NewGraph()
-	g.AddEdge(s.edge(types.ConfidenceExtracted, map[string]string{"a": s.long}))
+	g.AddEdge(types.KnowledgeEdge{Source: "doc:a", Target: "doc:b", Relation: types.RelationImports,
+		Provenance: strings.Repeat("p", maxSrcLen+1), Attrs: map[string]string{"a": s.long}})
 	s.Require().Len(g.Edges(), 1)
-	s.Equal("a", g.Edges()[0].Attrs[attrCut])
+	s.Equal([]string{types.CutAttr("a"), types.CutProvenance}, g.Edges()[0].Cut)
 }
 
 func (s *cutMarkSuite) TestANodeMergeKeepsOnlyTheKeptValuesMarks() {
 	g := NewGraph()
-	g.AddNode(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"a": "first"}})
-	g.AddNode(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"a": s.long, "b": s.long}})
-	attrs := s.attrs(g)
-	s.Equal("first", attrs["a"])
-	s.Equal("b", attrs[attrCut])
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Label: "first", Attrs: map[string]string{"a": "first"}})
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Label: strings.Repeat("l", maxLabelLen+1),
+		Attrs: map[string]string{"a": s.long, "b": s.long}})
+	n := s.node(g, "doc:a")
+	s.Equal("first", n.Attrs["a"])
+	s.Equal("first", n.Label)
+	s.Equal([]string{types.CutAttr("b")}, n.Cut)
 
-	g.AddNode(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"c": s.long}})
-	s.Equal("b,c", s.attrs(g)[attrCut])
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Doc: strings.Repeat("d", maxDocLen+1), Attrs: map[string]string{"c": s.long}})
+	s.Equal([]string{types.CutAttr("b"), types.CutAttr("c"), types.CutDoc}, s.node(g, "doc:a").Cut)
 }
 
 func (s *cutMarkSuite) TestAStrongerEdgeDropsTheWeakerCopysMark() {
@@ -156,6 +190,15 @@ func (s *cutMarkSuite) TestAStrongerEdgeDropsTheWeakerCopysMark() {
 	g.AddEdge(s.edge(types.ConfidenceExtracted, map[string]string{"a": "kept"}))
 	s.Require().Len(g.Edges(), 1)
 	s.Equal(map[string]string{"a": "kept"}, g.Edges()[0].Attrs)
+	s.Nil(g.Edges()[0].Cut)
+}
+
+func (s *cutMarkSuite) TestAKeptEdgeTakesTheMarkOfAKeyItFills() {
+	g := NewGraph()
+	g.AddEdge(s.edge(types.ConfidenceExtracted, map[string]string{"a": "kept"}))
+	g.AddEdge(s.edge(types.ConfidenceInferred, map[string]string{"b": s.long}))
+	s.Require().Len(g.Edges(), 1)
+	s.Equal([]string{types.CutAttr("b")}, g.Edges()[0].Cut)
 }
 
 func TestUnionIntoDistinctWorkspaces(t *testing.T) {
