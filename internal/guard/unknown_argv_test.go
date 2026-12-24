@@ -54,6 +54,12 @@ func (s *UnknownMagusArgvSuite) TestUnknownWordUnderANestedClosedGroupNamesTheNe
 	s.Contains(v.Deny, "`magus agent harness install`")
 }
 
+func (s *UnknownMagusArgvSuite) TestEveryWordMagusServerDispatchesPasses() {
+	s.passes("magus server help")
+	s.passes("magus server rotate-logs")
+	s.passes("magus server --foreground")
+}
+
 func (s *UnknownMagusArgvSuite) TestHelpUnderAgentHarnessPasses() {
 	s.passes("magus agent harness help")
 }

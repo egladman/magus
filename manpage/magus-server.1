@@ -3,7 +3,7 @@
 magus\-server \- The background processes: the server (MCP, the console, APIs, jobs) and the broker
 .SH SYNOPSIS
 .B magus
-.RI "server <start|stop|status|reload|broker> [flags]"
+.RI "server <start|stop|status|reload|broker|check\-drift|rotate\-activities|rotate\-logs|prune\-preserved|check\-review|help> [flags]"
 .SH DESCRIPTION
 Start, stop, reload or report the magus server, and check or stop the broker.
 .PP
@@ -33,6 +33,12 @@ Signals:
   SIGTERM, SIGINT  stop: close the socket, cancel the runs it adopted, and
                    wait up to shutdown_grace (default 5m) for them to unwind
   a second one     exit now
+.SH OPTIONS
+.RS
+.TP
+\fB\-\-[no\-]foreground\fR (default: off)
+The form a detached server start runs as: serve in the foreground
+.RE
 .SS server start options
 .RS
 .TP
@@ -128,6 +134,21 @@ The per\-user process holding this host's capacity and shared services (needs no
 .TP
 \fBcheck\-drift\fR
 Notice stale generated output after a commit, and unread hunks in a push (the worker for `magus job run check\-drift`)
+.TP
+\fBrotate\-activities\fR
+Trim the activity trail to its cap and drop orphaned payload blobs (the worker for `magus job run rotate\-activities`)
+.TP
+\fBrotate\-logs\fR
+Trim the invocation run\-log journals to their cap (the worker for `magus job run rotate\-logs`)
+.TP
+\fBprune\-preserved\fR
+Drop working\-copy captures past their retention (the worker for `magus job run prune\-preserved`)
+.TP
+\fBcheck\-review\fR
+Note when a review this tree took part in has merged (the worker for `magus job run check\-review`)
+.TP
+\fBhelp\fR
+Print this command's usage
 .RE
 .SH EXAMPLES
 \fIStart the server (auto\-backgrounds)\fR

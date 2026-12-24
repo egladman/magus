@@ -668,6 +668,8 @@ const (
 	FlagServerStopPools = "pools"
 	// server stop: --socket
 	FlagServerStopSocket = "socket"
+	// server: --foreground
+	FlagServerForeground = "foreground"
 	// session advise: --expect
 	FlagSessionAdviseExpect = "expect"
 	// session advisories: --all
@@ -2101,6 +2103,19 @@ func BindQueueReviews(fs *flag.FlagSet) *QueueReviewsFlags {
 	fs.StringVar(&f.Target, FlagQueueReviewsTarget, "ci", "magus `target` the affected set is computed for; not with --facts")
 	fs.StringVar(&f.Remote, FlagQueueReviewsRemote, "origin", "Name of the configured `remote` changes and the base are fetched from")
 	fs.StringVar(&f.VCS, FlagQueueReviewsVCS, "git", "Version control `backend` of the checkout at --root")
+	return &f
+}
+
+// ServerFlags are the flags declared for `magus server`.
+type ServerFlags struct {
+	Foreground bool // --[no-]foreground
+}
+
+// BindServer registers `magus server`'s flags on fs and returns the destination.
+func BindServer(fs *flag.FlagSet) *ServerFlags {
+	var f ServerFlags
+	fs.BoolVar(&f.Foreground, FlagServerForeground, false, "The form a detached `server start` runs as: serve in the foreground")
+	command.NegatedBoolVar(fs, &f.Foreground, FlagServerForeground)
 	return &f
 }
 
