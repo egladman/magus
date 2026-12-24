@@ -8,5 +8,5 @@
 
 - **The knowledge graph keeps long attribute values whole and names every cut.** A value
   stays whole up to 64 KiB, where an op's argv, a marker's arguments and a file's last
-  author were cut at 256 bytes. A node's or edge's new `cut` list names each value a cap
-  cut. An attribute cut past 64 KiB puts MGS7008 on its node.
+  author were cut at 256 bytes. A new `cut` list names each value a cap cut. An attribute
+  cut past 64 KiB puts MGS7008 on its node.
