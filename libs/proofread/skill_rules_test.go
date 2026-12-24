@@ -10,20 +10,47 @@ func skillOnly(body string, rule Rule) []Finding {
 }
 
 func TestSkillDescriptionBudgetCountsOnlyListedDescriptions(t *testing.T) {
-	long := wordRun(maxDescriptionWords + 1)
+	long := strings.Repeat("é", maxDescriptionChars+1)
 	set := "---\nname: a\ndescription: {{if .Full}}" + long + "{{else}}Run it.{{end}}\n---\n" +
 		"---\nname: b\ndescription: " + long + "\n---\n"
 
 	assertFindings(t, skillOnly(set, RuleSkillDescriptionBudget), []Finding{{
 		Rule: RuleSkillDescriptionBudget, Decision: DecisionAdvise, Line: 7,
-		Message: "Cut the description to 100 words (it has 101): it loads into every session whether or " +
-			"not the skill is used.",
+		Message: "Cut the description to 200 characters (it has 201): it loads into every session whether " +
+			"or not the skill is used.",
 	}})
 }
 
+func TestSkillDescriptionBudgetCountsAnEscapeAsOneCharacter(t *testing.T) {
+	body := "---\nname: a\ndescription: \"" + strings.Repeat(`\"`, maxDescriptionChars) + "\"\n---\n"
+
+	assertFindings(t, skillOnly(body, RuleSkillDescriptionBudget), nil)
+}
+
+func TestSkillBudgetsTighten(t *testing.T) {
+	b, err := ParseSkillBudgets([]byte(`{"description": 10}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := (SkillBudgets{Description: 10, Set: maxSetDescriptionChars}); b != want {
+		t.Fatalf("budgets = %+v, want %+v", b, want)
+	}
+
+	body := "---\nname: a\ndescription: Run the tests.\n---\n"
+	got := JudgeText(body, KindSkillTemplate, WithOnly(RuleSkillDescriptionBudget), WithSkillBudgets(b))
+	assertRules(t, got, RuleSkillDescriptionBudget)
+
+	for _, bad := range []string{`{"description": 201}`, `{"set": 2401}`, `{"set": 0}`, `{"sets": 1}`, `{} {}`} {
+		if _, err := ParseSkillBudgets([]byte(bad)); err == nil {
+			t.Errorf("ParseSkillBudgets(%s) passed", bad)
+		}
+	}
+}
+
 func TestSkillSetDescriptionBudgetCountsEachListingOnce(t *testing.T) {
-	entry := func(name string, words int) string {
-		return "---\nname: " + name + "\ndescription: \"" + wordRun(words) + "\"\n---\n"
+	entry := func(name string, chars int) string {
+		return "---\nname: " + name + "\ndescription: \"" + strings.Repeat("a", chars) + "\"\n---\n"
 	}
 
 	cases := []struct {
@@ -32,14 +59,14 @@ func TestSkillSetDescriptionBudgetCountsEachListingOnce(t *testing.T) {
 	}{
 		{
 			"past the budget",
-			entry("mid", 800) + entry("big", 1000) + entry("small", 301),
+			entry("mid", 800) + entry("big", 1000) + entry("small", 590),
 			[]Finding{{
 				Rule: RuleSkillSetDescriptionBudget, Decision: DecisionAdvise,
-				Message: "Cut the set's descriptions to 2100 words (they have 2101): every one loads into every " +
-					"session. The largest are big 1000, mid 800, small 301.",
+				Message: "Cut the set's names and descriptions to 2400 characters (they have 2401): every one " +
+					"loads into every session. The largest are big 1003, mid 803, small 595.",
 			}},
 		},
-		{"at the budget", entry("big", 1000) + entry("mid", 800) + entry("small", 300), nil},
+		{"at the budget", entry("big", 1000) + entry("mid", 800) + entry("small", 589), nil},
 		{"one skill", entry("only", 90), nil},
 		{"no frontmatter", "# X\n\nRun it.\n", nil},
 	}

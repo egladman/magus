@@ -192,6 +192,10 @@ zones:
 proofread:
   # Comment budgets that tighten the strict ones proofread code-comment ships:
   # settings: {code-comment: {inline: {words: 25}, sentence: 20}}. None here.
+  # skill-template holds the character budgets of a skill's description and of
+  # the shipped set's names plus descriptions, each at most its strict default.
+  settings:
+    skill-template: {description: 200, set: 2400}
   # file: {rule: count} of the code-comment deny findings a file still holds,
   # which hack/lint/code-comments-follow-proofread-rules.buzz holds it to. A
   # count may only fall.

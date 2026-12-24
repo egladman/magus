@@ -1,18 +1,23 @@
 package proofread
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
 	// RuleSkillDescriptionBudget reports a skill's frontmatter description over
-	// a word budget.
+	// a character budget.
 	RuleSkillDescriptionBudget Rule = "skill-description-budget"
 	// RuleSkillSetDescriptionBudget reports an installed set of skills whose
-	// descriptions sum past a word budget.
+	// names and descriptions sum past a character budget.
 	RuleSkillSetDescriptionBudget Rule = "skill-set-description-budget"
 	// RuleInstructionPosition reports a long full form of a skill whose first
 	// "must" or "never" sits past the middle of its body.
@@ -31,17 +36,19 @@ var skillTexts = map[Rule]ruleText{
 	RuleSkillDescriptionBudget: {
 		code:      "PRF7020",
 		dimension: DimensionEconomy,
-		catches:   fmt.Sprintf("a skill description over %d words", maxDescriptionWords),
-		why: "The host lists each skill by its description. Those words load even in sessions that never " +
-			"use the skill. The budget is the 75th percentile of the original shipped descriptions.",
+		catches:   fmt.Sprintf("a skill description over %d characters", maxDescriptionChars),
+		why: "The host lists each skill by its description. Those characters load even in sessions that " +
+			"never use the skill, so the budget leaves room to pick the skill and no more. A project may " +
+			"only tighten it.",
 	},
 	RuleSkillSetDescriptionBudget: {
 		code:      "PRF7022",
 		dimension: DimensionEconomy,
-		catches:   fmt.Sprintf("an installed set of skills whose descriptions sum past %d words", maxSetDescriptionWords),
+		catches: fmt.Sprintf("an installed set of skills whose names and descriptions sum past %d characters",
+			maxSetDescriptionChars),
 		why: "A set can grow one skill at a time even if every description fits its own budget. The host " +
-			"loads one description per installed skill. The linked reference adds no listing. The budget " +
-			"keeps the original ceiling on words loaded at discovery.",
+			"loads one name and description per installed skill. The linked reference adds no listing. A " +
+			"project may only tighten the budget.",
 	},
 	RuleInstructionPosition: {
 		code:      "PRF7021",
@@ -58,9 +65,90 @@ var skillTexts = map[Rule]ruleText{
 }
 
 const (
-	maxDescriptionWords    = 100
-	maxSetDescriptionWords = 2100
+	maxDescriptionChars    = 200
+	maxSetDescriptionChars = 2400
 )
+
+// SkillBudgets are the character budgets [KindSkillTemplate] holds skill
+// listings to.
+type SkillBudgets struct {
+	// Description bounds one skill's description.
+	Description int
+	// Set bounds the names and descriptions of every listed skill together.
+	Set int
+}
+
+// StrictSkillBudgets returns the budgets proofread ships, which a project may
+// only tighten.
+func StrictSkillBudgets() SkillBudgets {
+	return SkillBudgets{Description: maxDescriptionChars, Set: maxSetDescriptionChars}
+}
+
+// ParseSkillBudgets reads a JSON object that tightens the strict budgets
+// through its description and set keys. A key left out keeps its strict value.
+// A value under 1, a value over its strict one or an unknown key is an error.
+func ParseSkillBudgets(data []byte) (SkillBudgets, error) {
+	var in struct {
+		Description *int `json:"description"`
+		Set         *int `json:"set"`
+	}
+
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+
+	if err := dec.Decode(&in); err != nil {
+		return SkillBudgets{}, fmt.Errorf("read skill budgets: %w", err)
+	}
+
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return SkillBudgets{}, errors.New("read skill budgets: data after the object")
+	}
+
+	out := StrictSkillBudgets()
+
+	var errs []error
+
+	tighten := func(name string, set, strict *int) {
+		switch {
+		case set == nil:
+		case *set < 1:
+			errs = append(errs, fmt.Errorf("skill budget %s is %d: want 1 or more", name, *set))
+		case *set > *strict:
+			errs = append(errs, fmt.Errorf("skill budget %s is %d, over the strict %d: a project may only tighten it",
+				name, *set, *strict))
+		default:
+			*strict = *set
+		}
+	}
+
+	tighten("description", in.Description, &out.Description)
+	tighten("set", in.Set, &out.Set)
+
+	if err := errors.Join(errs...); err != nil {
+		return SkillBudgets{}, err
+	}
+
+	return out, nil
+}
+
+// WithSkillBudgets holds [KindSkillTemplate] to b in place of
+// [StrictSkillBudgets]. A caller reading b from a user parses it with
+// [ParseSkillBudgets], which refuses a loosened budget.
+func WithSkillBudgets(b SkillBudgets) Option { return func(o *options) { o.skillBudgets = &b } }
+
+func (o options) listingBudgets() SkillBudgets {
+	if o.skillBudgets != nil {
+		return *o.skillBudgets
+	}
+
+	return StrictSkillBudgets()
+}
+
+// An escaped quote or backslash in a double-quoted YAML value lists as one
+// character.
+var yamlEscapes = strings.NewReplacer(`\\`, `\`, `\"`, `"`)
+
+func listedChars(s string) int { return utf8.RuneCountInString(yamlEscapes.Replace(s)) }
 
 // skillEntry is one frontmatter block of a render: the skill it names, its
 // one-line description, and the line of the render the description sits on.
@@ -116,11 +204,13 @@ func judgeDescriptions(forms [2]skillForm, s *KindSpec, o options) []Finding {
 	var out []Finding
 
 	if d := o.decide(descriptionCheck, s); d != DecisionOff {
+		limit := o.listingBudgets().Description
+
 		for _, e := range entries {
-			if n := len(strings.Fields(e.description)); n > maxDescriptionWords {
+			if n := listedChars(e.description); n > limit {
 				out = append(out, o.settle(s, descriptionCheck, Finding{
-					Message: fmt.Sprintf("Cut the description to %d words (it has %d): it loads into every session "+
-						"whether or not the skill is used.", maxDescriptionWords, n),
+					Message: fmt.Sprintf("Cut the description to %d characters (it has %d): it loads into every "+
+						"session whether or not the skill is used.", limit, n),
 					Line: listing.sourceLine(e.line),
 				}, d))
 			}
@@ -136,28 +226,29 @@ func judgeSetDescriptions(entries []skillEntry, s *KindSpec, o options) []Findin
 		return nil
 	}
 
-	words := map[string]int{}
+	chars := map[string]int{}
 
 	var names []string
 
 	total := 0
 
 	for _, e := range entries {
-		n := len(strings.Fields(e.description))
+		n := listedChars(e.name) + listedChars(e.description)
 		total += n
 
-		if _, ok := words[e.name]; !ok {
+		if _, ok := chars[e.name]; !ok {
 			names = append(names, e.name)
 		}
 
-		words[e.name] += n
+		chars[e.name] += n
 	}
 
-	if total <= maxSetDescriptionWords {
+	limit := o.listingBudgets().Set
+	if total <= limit {
 		return nil
 	}
 
-	slices.SortStableFunc(names, func(a, b string) int { return words[b] - words[a] })
+	slices.SortStableFunc(names, func(a, b string) int { return chars[b] - chars[a] })
 
 	largest := make([]string, 0, 3)
 	for _, name := range names[:min(3, len(names))] {
@@ -166,13 +257,13 @@ func judgeSetDescriptions(entries []skillEntry, s *KindSpec, o options) []Findin
 			label = "the unnamed skill"
 		}
 
-		largest = append(largest, fmt.Sprintf("%s %d", label, words[name]))
+		largest = append(largest, fmt.Sprintf("%s %d", label, chars[name]))
 	}
 
 	return []Finding{o.settle(s, setDescriptionCheck, Finding{
-		Message: fmt.Sprintf("Cut the set's descriptions to %d words (they have %d): every one loads into every "+
-			"session. The largest are %s.",
-			maxSetDescriptionWords, total, strings.Join(largest, ", ")),
+		Message: fmt.Sprintf("Cut the set's names and descriptions to %d characters (they have %d): every one "+
+			"loads into every session. The largest are %s.",
+			limit, total, strings.Join(largest, ", ")),
 	}, d)}
 }
 
