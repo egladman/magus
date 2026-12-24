@@ -1,7 +1,7 @@
-namespace measuredocs;
+namespace summarizedocs;
 
 // Measures proofread's Shape and rule counts over the docs pages.
-// Run: magus buzz hack/dev/measure-docs.buzz [root] [out.json]
+// Run: magus buzz hack/dev/summarize-docs.buzz [root] [out.json]
 // Cost: two proofread runs per kind; read-only but for out.json.
 
 import "encoding/json";
@@ -260,7 +260,7 @@ export fun measure(root: str) > result\Result::<{str: any}> {
 export fun main(args: [str]) > void !> any {
     final parsed = flags\parse(args, switches: [<str>], valued: [<str>]);
     if (parsed.unknown.len() > 0 or parsed.positionals.len() > 2) {
-        throw "usage: magus buzz hack/dev/measure-docs.buzz [root] [out.json]";
+        throw "usage: magus buzz hack/dev/summarize-docs.buzz [root] [out.json]";
     }
     final root = if (parsed.positionals.len() > 0) parsed.positionals[0] else ".";
     final outPath = if (parsed.positionals.len() > 1) parsed.positionals[1] else "";

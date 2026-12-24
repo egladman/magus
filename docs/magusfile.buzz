@@ -289,8 +289,8 @@ export fun proofread_docs_generate(ctx: magus\Context, args: [str]) > void !> an
 // docs-measure writes proofread's Shape and rule counts per docs page to stdout.
 export fun docs_measure(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(proofreadmod\proofread_build);
-    ctx.readsFiles(["**/*.md", "../.gitattributes", "../.markdownlintignore", "../hack/dev/measure-docs.buzz"]);
-    _ = magus\cmd("buzz", args: ["../hack/dev/measure-docs.buzz", ".."]);
+    ctx.readsFiles(["**/*.md", "../.gitattributes", "../.markdownlintignore", "../hack/dev/summarize-docs.buzz"]);
+    _ = magus\cmd("buzz", args: ["../hack/dev/summarize-docs.buzz", ".."]);
 }
 
 // Published measurements do not depend on the Go generators or their toolchain.
