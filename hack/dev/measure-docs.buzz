@@ -5,6 +5,7 @@ namespace measuredocs;
 // Cost: two proofread runs per kind; read-only but for out.json.
 
 import "encoding/json";
+import "flags";
 import "fs";
 import "path";
 import "proc";
@@ -257,8 +258,12 @@ export fun measure(root: str) > result\Result::<{str: any}> {
 }
 
 export fun main(args: [str]) > void !> any {
-    final root = if (args.len() > 0) args[0] else ".";
-    final outPath = if (args.len() > 1) args[1] else "";
+    final parsed = flags\parse(args, switches: [<str>], valued: [<str>]);
+    if (parsed.unknown.len() > 0 or parsed.positionals.len() > 2) {
+        throw "usage: magus buzz hack/dev/measure-docs.buzz [root] [out.json]";
+    }
+    final root = if (parsed.positionals.len() > 0) parsed.positionals[0] else ".";
+    final outPath = if (parsed.positionals.len() > 1) parsed.positionals[1] else "";
     final measured = measure(root);
     if (measured.error != null) {
         throw measured.error!.message;
