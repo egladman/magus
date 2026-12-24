@@ -184,8 +184,10 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 	changed := func() ([]string, map[string]bool) {
 		return rowFiles(tree, Observed{}, *result, store.generated), namedFiles(tree, postconditions, result.ChangedPaths)
 	}
-	graded := gradedRow(tree, rows[i], Observed{}, *result)
-	if err := refuseWrongRun(graded, attempt, postconditionAttempts, workspaceDefaultCharms(tree), changed, store.testSelection()); err != nil {
+	ws, unknown := store.loadedWorkspace()
+	claim := Observed{projects: ws.Projects, projectsUnknown: unknown}
+	graded := gradedRow(tree, rows[i], claim, *result)
+	if err := refuseWrongRun(graded, attempt, postconditionAttempts, workspaceDefaultCharms(tree), claim, changed, store.testSelection()); err != nil {
 		return job.Job{}, err
 	}
 	if err := refuseFailedRunWithoutFollowUp(*result, attempt, postconditionAttempts); err != nil {
@@ -262,7 +264,9 @@ func refuseFailedRunWithoutFollowUp(result job.Result, primary job.CapturedRun, 
 // charm set included. A postcondition the row does not declare is left for the wait.
 // changed is what the result claims: exit reads no diff, and the wait does. It
 // loads the workspace, so only a run the check does not name verbatim asks.
-func refuseWrongRun(row job.Job, primary job.CapturedRun, gates []job.PostconditionAttempt, defaults []string, changed func() ([]string, map[string]bool), selection testSelection) error {
+func refuseWrongRun(row job.Job, primary job.CapturedRun, gates []job.PostconditionAttempt, defaults []string, claim Observed,
+	changed func() ([]string, map[string]bool), selection testSelection,
+) error {
 	postconditions, err := effectiveChecks(row)
 	if err != nil {
 		return err
@@ -274,12 +278,18 @@ func refuseWrongRun(row job.Job, primary job.CapturedRun, gates []job.Postcondit
 		if i < 0 || ranCheck(postconditions[i].Check, attempt, defaults, selection) {
 			return nil
 		}
+		c := postconditions[i].Check
 		files, named := changed()
-		if ranOver(postconditions[i].Check, attempt, defaults, files, named, selection) {
+		files = claim.lintable(c, files)
+		if ranOver(c, attempt, defaults, files, named, selection) {
 			return nil
 		}
+		gap := runGap(c, attempt, files, named, selection)
+		if note := claim.lintUnknown(c); note != "" {
+			gap += "; " + note
+		}
 		return fmt.Errorf("jobs: postcondition %q cites output ref %q, which records `%s`, and its check runs `%s`%s: cite a run of that check, or file it as owed with no output_ref",
-			id, attempt.Ref, recordedCommand(attempt), expectedCommand(postconditions[i].Check, defaults), runGap(postconditions[i].Check, attempt, files, named, selection))
+			id, attempt.Ref, recordedCommand(attempt), expectedCommand(c, defaults), gap)
 	}
 	if primary.Found {
 		if err := check(job.PrimaryPostconditionID, primary); err != nil {
@@ -380,6 +390,8 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 		}
 	}
 	seen.TestSelection = store.testSelection()
+	ws, unknown := store.loadedWorkspace()
+	seen.projects, seen.projectsUnknown = ws.Projects, unknown
 	seen.tries = attempts
 	seen.Stale = staleRuns(ctx, tree, seen, ev.result, store.generated, ev.runs()...)
 	seen.changedFiles = rowFiles(tree, seen, ev.result, store.generated)
@@ -940,6 +952,8 @@ func GradeGates(ctx context.Context, store *Store, id string, observe Observer) 
 		}
 	}
 	seen.TestSelection = store.testSelection()
+	ws, unknown := store.loadedWorkspace()
+	seen.projects, seen.projectsUnknown = ws.Projects, unknown
 	seen.tries = job.NewAttempts(tries)
 	seen.Stale = staleRuns(ctx, tree, seen, ev.result, store.generated, ev.runs()...)
 	seen.changedFiles = rowFiles(tree, seen, ev.result, store.generated)
