@@ -16,6 +16,7 @@ import (
 	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/changeset"
+	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/httpx"
@@ -42,7 +43,7 @@ import (
 func serverCommand(ctx context.Context, root string, args []string) error {
 	if len(args) == 0 {
 		serverUsage()
-		return exit.Usagef("magus server: target required (want start, stop, status, reload, or broker)")
+		return exit.Usagef("magus server: target required (want one of %s)", strings.Join(childWords(commands.Server), ", "))
 	}
 	if args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		serverUsage()
@@ -75,7 +76,7 @@ func serverCommand(ctx context.Context, root string, args []string) error {
 	case jobs.NameCheckDrift:
 		return serverCheckDrift(ctx, root, rest)
 	default:
-		return exit.Usagef("magus server: unknown target %q (want start, stop, status, reload, or broker)", sub)
+		return exit.Usagef("magus server: unknown target %q (want one of %s)", sub, strings.Join(childWords(commands.Server), ", "))
 	}
 }
 

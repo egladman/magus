@@ -1184,7 +1184,8 @@ locations are the workspace root and $XDG_CONFIG_HOME/magus/.`,
 	},
 }
 
-var serverCommand = command.Command{
+// Server is `magus server`. cmd/magus names its targets from Children.
+var Server = command.Command{
 	Name:        "server",
 	Short:       "The background processes: the server (MCP, the console, APIs, jobs) and the broker",
 	Description: "Start, stop, reload or report the magus server a person starts (MCP over HTTP, the console, the APIs, background jobs and the warm graph and symbol watch) and the broker that holds this host's capacity.",

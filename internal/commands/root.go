@@ -48,7 +48,7 @@ dot-prefixed names are accepted; having both in the same directory is an error.`
 			affectedCommand, xCommand, cleanCommand, Shell),
 		group("Knowledge graph", queryCommand, refsCommand, explainCommand, graphCommand),
 		group("Changes and history", diffCommand, vcsCommand, sessionCommand, jobCommand, notesCommand, queueCommand),
-		group("Background processes (start on demand)", serverCommand, mcpCommand),
+		group("Background processes (start on demand)", Server, mcpCommand),
 		group("Integrations", watchCommand, eventsCommand, buzzCommand, spellCommand, agentCommand),
 		group("Setup and maintenance", initCommand, doctorCommand, configCommand, selfCommand,
 			versionCommand),

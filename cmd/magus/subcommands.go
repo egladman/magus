@@ -97,6 +97,16 @@ var knownSubcommands = func() []string {
 	return append(names, commands.Help.Name)
 }()
 
+// childWords are the words c dispatches to, for a usage line or error that
+// must not drift from the declaration.
+func childWords(c command.Command) []string {
+	names := make([]string, len(c.Children))
+	for i, child := range c.Children {
+		names[i] = child.Name
+	}
+	return names
+}
+
 func unknownSubcommandUsage() {
 	fmt.Fprintln(os.Stderr, "")
 	usage()
