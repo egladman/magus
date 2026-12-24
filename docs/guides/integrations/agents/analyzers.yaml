@@ -2,6 +2,17 @@
 # this project's files only, and paths are relative to this directory; the
 # root analyzers.yaml describes the shape.
 
+prose-names-things-that-exist:
+  exits:
+    - path: leases.md
+      kind: path
+      name: ./notes/a
+      reason: an example of a write path whose file name holds a `#`, not a file here
+    - path: opencode.md
+      kind: config-key
+      name: mcp.magus
+      reason: a key in OpenCode's own config, not in magus.yaml
+
 proofread:
   # file: {rule: count} of the code-comment deny findings a file still holds,
   # which hack/lint/code-comments-follow-proofread-rules.buzz holds it to. A

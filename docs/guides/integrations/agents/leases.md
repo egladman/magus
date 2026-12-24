@@ -312,7 +312,7 @@ by hand from a table it wrote itself, and each leaves the decision where it was.
 intersect, each side's own declarations kept apart, because they are rarely the
 same string and which job claimed which is the part a reader acts on. Derived on
 the read and stored nowhere, so it cannot go out of date with the rows. A path
-is compared by containment (a job owning `internal/job` overlaps one owning
+is compared by containment (a job owning `internal/jobs` overlaps one owning
 `internal/jobs/store.go`) and a glob is judged by the directories it names, which
 over-reports rather than misses a pair. A job in a terminal state is in no pair,
 because a finished or released job is not competing for anything. Two jobs
