@@ -117,19 +117,19 @@ rows that build them are named in the table.
 
 ### Parts and state
 
-| part | decision | job | State |
-| --- | --- | --- | --- |
-| D1 | `Graph.Cite` in `internal/graph/knowledge` | `shared-refs/graph-cite` | planned |
-| D2 | `libs/text/nearest`, gopherbuzz included | `shared-refs/nearest` | planned |
-| D3 | `clikit/command.Resolve`, closed groups declared on `Command` | `shared-refs/clikit-resolve` | planned |
-| D4 | config keys from `ConfigurationSpec` | `shared-refs/config-key-lookup` | planned |
-| D5 | tracked tree minus ignored, persisted in the graph | `shared-refs/graph-cite` | planned |
-| D6 | docs claims resolve in a pass after assembly | `shared-refs/graph-cite` | planned |
-| D7 | `Cite(command)` delegates to `clikit.Resolve`; no command nodes | `shared-refs/graph-cite` | planned |
-| D8 | `conventions.buzz` path check deleted after a parity run; lint pair folded | `shared-refs/conventions-paths-delete`, `shared-refs/lints-fold` | planned |
-| D9 | deletion candidates show `cited_by`, refuse nothing | `shared-refs/candidates-cited-by` | planned |
-| D10 | `pkg/dir.Symbol` resolves to the symbol; `unknown` without an index | `shared-refs/graph-cite` | planned |
-| D11 | this ADR and a refusals row against fuzzy citation matching | `shared-refs/adr` | in progress |
+| part | decision                                                                   | job                                                              | State       |
+| ---- | -------------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------- |
+| D1   | `Graph.Cite` in `internal/graph/knowledge`                                 | `shared-refs/graph-cite`                                         | planned     |
+| D2   | `libs/text/nearest`, gopherbuzz included                                   | `shared-refs/nearest`                                            | planned     |
+| D3   | `clikit/command.Resolve`, closed groups declared on `Command`              | `shared-refs/clikit-resolve`                                     | planned     |
+| D4   | config keys from `ConfigurationSpec`                                       | `shared-refs/config-key-lookup`                                  | planned     |
+| D5   | tracked tree minus ignored, persisted in the graph                         | `shared-refs/graph-cite`                                         | planned     |
+| D6   | docs claims resolve in a pass after assembly                               | `shared-refs/graph-cite`                                         | planned     |
+| D7   | `Cite(command)` delegates to `clikit.Resolve`; no command nodes            | `shared-refs/graph-cite`                                         | planned     |
+| D8   | `conventions.buzz` path check deleted after a parity run; lint pair folded | `shared-refs/conventions-paths-delete`, `shared-refs/lints-fold` | planned     |
+| D9   | deletion candidates show `cited_by`, refuse nothing                        | `shared-refs/candidates-cited-by`                                | planned     |
+| D10  | `pkg/dir.Symbol` resolves to the symbol; `unknown` without an index        | `shared-refs/graph-cite`                                         | planned     |
+| D11  | this ADR and a refusals row against fuzzy citation matching                | `shared-refs/adr`                                                | in progress |
 
 ### Principles checked
 
