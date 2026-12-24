@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/egladman/magus/libs/diagnostics"
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
@@ -1414,36 +1413,19 @@ func chain(first, op, term string, n int) string {
 	return sb.String()
 }
 
-// checkCounted checks src and counts infer calls. The deadline fails an
-// exponential check instead of hanging the suite.
+// checkCounted checks src and counts infer calls. Callers bound the count:
+// a loaded runner misses a deadline, and go test -timeout ends a hang.
 func (s *checkerLinearSuite) checkCounted(src string) ([]typeError, int) {
-	type result struct {
-		errs  []typeError
-		calls int
+	prog, err := ParseEmbedded(src)
+	s.Require().NoError(err)
+	c := &checker{
+		types:    map[string]types.Type{},
+		required: map[*types.ObjectType][]string{},
+		embedded: true,
+		base:     (*checkPrelude)(nil).sync(nil),
 	}
-	done := make(chan result, 1)
-	go func() {
-		prog, err := ParseEmbedded(src)
-		if err != nil {
-			done <- result{errs: []typeError{{Msg: err.Error()}}}
-			return
-		}
-		c := &checker{
-			types:    map[string]types.Type{},
-			required: map[*types.ObjectType][]string{},
-			embedded: true,
-			base:     (*checkPrelude)(nil).sync(nil),
-		}
-		errs, _ := c.checkProgram(prog, nil, nil)
-		done <- result{errs, c.inferCalls}
-	}()
-	select {
-	case r := <-done:
-		return r.errs, r.calls
-	case <-time.After(2 * time.Second):
-		s.FailNow("check did not finish in 2s: it is not linear in the tree")
-		return nil, 0
-	}
+	errs, _ := c.checkProgram(prog, nil, nil)
+	return errs, c.inferCalls
 }
 
 func (s *checkerLinearSuite) TestAnyOperandChainInfersEachNodeOnce() {
@@ -1463,12 +1445,13 @@ func (s *checkerLinearSuite) TestIntLiteralChainInfersEachNodeOnce() {
 
 func (s *checkerLinearSuite) TestUndefinedOperandIsReportedOncePerOccurrence() {
 	const n = 64
-	errs, _ := s.checkCounted("fun main() > void { final _x = " + chain("zz", "/", "zz", n) + "; }")
+	errs, calls := s.checkCounted("fun main() > void { final _x = " + chain("zz", "/", "zz", n) + "; }")
 	var got int
 	for _, e := range errs {
 		got += strings.Count(e.Msg, "undefined: zz")
 	}
 	s.Equal(n, got)
+	s.LessOrEqual(calls, 4*(2*n+8))
 }
 
 // accumulationSuite pins BZZ3002: what rebuilds an accumulator from itself
