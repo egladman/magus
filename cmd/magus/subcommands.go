@@ -10,10 +10,19 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interactive"
 	"github.com/egladman/magus/internal/log/attr"
+	"github.com/egladman/magus/libs/clikit/command"
 	"github.com/egladman/magus/libs/clikit/exit"
 )
 
 func dispatchSub(ctx context.Context, root string, rc runConfig, sub string, subArgs []string) error {
+	if r := command.Resolve(commands.Root.Spec.Command, []string{sub}); len(r.Chain) == 0 {
+		slog.ErrorContext(ctx, fmt.Sprintf("unknown subcommand %q", sub), attr.Notice(""), attr.Component("magus"))
+		if suggestion := hint.Nearest(sub, knownSubcommands); suggestion != "" {
+			interactive.Hint(ctx, fmt.Sprintf("did you mean %q?", suggestion))
+		}
+		unknownSubcommandUsage()
+		return exit.Reported(exit.Usage)
+	}
 	switch sub {
 	case "ls":
 		return ls(ctx, root, subArgs)
@@ -74,12 +83,7 @@ func dispatchSub(ctx context.Context, root string, rc runConfig, sub string, sub
 	case "buzz":
 		return buzzCommand(ctx, root, subArgs)
 	default:
-		slog.ErrorContext(ctx, fmt.Sprintf("unknown subcommand %q", sub), attr.Notice(""), attr.Component("magus"))
-		if suggestion := hint.Nearest(sub, knownSubcommands); suggestion != "" {
-			interactive.Hint(ctx, fmt.Sprintf("did you mean %q?", suggestion))
-		}
-		unknownSubcommandUsage()
-		return exit.Reported(exit.Usage)
+		return fmt.Errorf("magus %s: commands.Root declares it, but dispatch routes it nowhere", sub)
 	}
 }
 

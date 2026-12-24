@@ -15,6 +15,7 @@ var Root = object.New(object.Meta{Name: "magus"}, command.CommandSpec{Command: c
 	Name:        "magus",
 	Short:       "workspace-aware build orchestrator and content-addressed cache",
 	Usage:       "magus [flags] <subcommand> [args]",
+	Closed:      true,
 	Description: "Standalone build orchestrator and content-addressed cache for polyglot monorepos, with workspace-aware subcommands for build, test, lint, and inspect.",
 	Tags:        []string{"cli", "magus", "build", "monorepo", "orchestrator", "cache", "workspace"},
 	Long: `magus is a standalone build orchestrator and content-addressed cache for

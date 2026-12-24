@@ -3065,6 +3065,14 @@ var buzzCommand = command.Command{
 	},
 }
 
+// AgentHarness is `magus agent harness`. cmd/magus prints its usage from Children.
+var AgentHarness = command.Command{Name: "harness", Short: "Install runtimes and skills, link sources, or verify harnesses", Closed: true, Children: []command.Command{
+	{Name: "verify", Effect: command.EffectRead, Short: "Verify a descriptor and its configured hook file by actually probing the wired guard command", Flags: []command.Flag{{Name: "id", Kind: command.String, Doc: "Harness ID; omit to verify every magusfile-wired provider"}}},
+	{Name: "install", Effect: command.EffectLocalWrite, Short: "Install the runtime and skills declared by a harness", Flags: []command.Flag{{Name: "id", Kind: command.String, Doc: "Harness ID; omit to install every magusfile-wired provider"}}},
+	{Name: "link", Effect: command.EffectLocalWrite, Short: "Create workspace source links from a JSON plan on stdin", Flags: []command.Flag{{Name: "stdin", Kind: command.Bool, Default: false, Doc: "Read destination-to-source links as JSON from stdin (required)"}}},
+	{Name: "help", Effect: command.EffectRead, UnstructuredOutput: true, Short: "Print this command's usage"}, // stdout is the usage text
+}}
+
 var agentCommand = command.Command{
 	Name:        "agent",
 	Short:       "Manage skills, harnesses, and agent feedback",
@@ -3108,10 +3116,7 @@ a pattern no graph verb fits.`,
 	Closed: true,
 	Children: []command.Command{
 		{Name: "install", Effect: command.EffectLocalWrite, Short: "Render the embedded skills and write or stream them into named destinations"},
-		{Name: "harness", Short: "Install runtimes and skills, link sources, or verify harnesses", Closed: true, Children: []command.Command{
-			{Name: "verify", Effect: command.EffectRead, Short: "Verify a descriptor and its configured hook file by actually probing the wired guard command", Flags: []command.Flag{{Name: "id", Kind: command.String, Doc: "Harness ID; omit to verify every magusfile-wired provider"}}},
-			{Name: "install", Effect: command.EffectLocalWrite, Short: "Install the runtime and skills declared by a harness", Flags: []command.Flag{{Name: "id", Kind: command.String, Doc: "Harness ID; omit to install every magusfile-wired provider"}}},
-			{Name: "link", Effect: command.EffectLocalWrite, Short: "Create workspace source links from a JSON plan on stdin", Flags: []command.Flag{{Name: "stdin", Kind: command.Bool, Default: false, Doc: "Read destination-to-source links as JSON from stdin (required)"}}}}},
+		AgentHarness,
 		{Name: "starter", Effect: command.EffectRead, UnstructuredOutput: true, Short: "Print a starter AGENTS.md to stdout; never writes a file"}, // stdout is the AGENTS.md text
 		{Name: "adoption", Effect: command.EffectRead, Short: "Report how often agents used the knowledge graph versus a raw text search", Flags: []command.Flag{
 			{Name: "commands", Kind: command.String, Doc: "File of shell commands, one per line; without it commands are read from stdin"},

@@ -14,10 +14,11 @@ type Resolution struct {
 	Unknown string    // the first word a Closed command refused, "" when none
 }
 
-// Resolve walks words, a command line with its flags taken out, down root's
-// tree. It stops at a leaf. A word that names no child ends the walk: a
-// Closed command refuses it as Unknown, any other reads it as an operand.
-// Invoke takes each child by the same lookup.
+// Resolve walks words, a command line without flags, down root's tree to a
+// leaf. A word no child names ends the walk: a Closed command refuses it as
+// Unknown, and otherwise it is an operand. Invoke takes children by the same
+// lookup. A program's own dispatch calls Resolve, so a hook reads a line as the
+// program will.
 func Resolve(root Command, words []string) Resolution {
 	var r Resolution
 	c := root

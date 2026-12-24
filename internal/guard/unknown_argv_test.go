@@ -54,6 +54,10 @@ func (s *UnknownMagusArgvSuite) TestUnknownWordUnderANestedClosedGroupNamesTheNe
 	s.Contains(v.Deny, "`magus agent harness install`")
 }
 
+func (s *UnknownMagusArgvSuite) TestHelpUnderAgentHarnessPasses() {
+	s.passes("magus agent harness help")
+}
+
 func (s *UnknownMagusArgvSuite) TestListWordUnderAGroupNamesTheLsNounNeverAWrite() {
 	v := s.refused("./magus job ls")
 	s.Contains(v.Deny, "`job ls`")
@@ -212,8 +216,8 @@ func (s *UnknownMagusArgvSuite) TestEveryDeclaredCommandAndFlagIsBound() {
 		if flag := firstFlag(c); flag != "" {
 			argv = append(argv, "--"+flag)
 		}
-		_, bad := walkArgv(argv)
-		s.Empty(bad.typed, "%s: %+v", path, bad)
+		v := walkArgv(argv)
+		s.Equal(argvAccepted, v.outcome, "%s: %+v", path, v.refusal)
 	})
 }
 
