@@ -6,5 +6,6 @@
   outside the `module` setting requires its name. `namewords.baseline` in each project's
   `analyzers.yaml` holds today's offenders and only shrinks.
 - **`names-say-what-not-where` judges Buzz names against the same table.** It judges each
-  `fun`, `extern fun` and object method `buzz\parse` finds, generated Buzz included. A
-  name holding an underscore is dispatched by string and is not judged.
+  `fun`, `extern fun` and object method `buzz\parse` finds, in every casing. Both rules
+  judge generated code unless `namewords.settings.foreign-generators` names its generator,
+  and a name a wire binds takes a `namewords.exits` row with its reason.

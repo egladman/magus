@@ -1,7 +1,7 @@
 namespace namessaywhatnotwhere;
 
 // names-say-what-not-where: a Buzz fun, extern fun or object method never ends in a word
-// refused-words.yaml refuses. A name holding an underscore is dispatched by string, so serialized.
+// refused-words.yaml refuses, in any casing. A name a wire or op binds takes an exit.
 
 import "buzz";
 import "magus";
@@ -74,8 +74,10 @@ export fun checkFiles(files: [Path], generated: bool) > result\Result::<[Finding
             return result\fail::<[Finding]>("{TABLE}: {e.message}");
         }
         final baselines = mut {<str: [str]>};
+        final foreign = mut {<str: [str]>};
         final sources = mut [<Path>];
         final seen = mut {<str: bool>};
+        final found = mut [<Finding>];
         foreach (f in files) {
             if (f.value == policy\FILE or f.value.endsWith("/" + policy\FILE)) {
                 final project = policy\owner(f.value, projects: projects);
@@ -86,9 +88,30 @@ export fun checkFiles(files: [Path], generated: bool) > result\Result::<[Finding
                 if (text.error -> e) {
                     return result\fail::<[Finding]>(e.message);
                 }
-                foreach (path, symbols in baseline(yaml\parse(text.value!)[KEY], project: project)) {
+                final rule = yaml\parse(text.value!)[KEY];
+                foreach (path, symbols in baseline(rule, project: project)) {
                     baselines[path] = symbols;
                 }
+                final kept = exits(rule, project: project);
+                foreach (problem in kept.problems) {
+                    found.append(Finding{ path = f.value, message = problem, hint = "Give the exit a symbol and the reason a wire or op binds the name." });
+                }
+                foreach (path, symbols in kept.symbols) {
+                    final excused = mut [<str>];
+                    foreach (s in baselines[path] ?? [<str>]) {
+                        excused.append(s);
+                    }
+                    foreach (s in symbols) {
+                        if (excused.indexOf(s) != null) {
+                            found.append(Finding{ path = f.value, message = "{s} in {path} is listed in both namewords.baseline and namewords.exits",
+                                hint = "Keep the exit and delete the baseline row." });
+                        } else {
+                            excused.append(s);
+                        }
+                    }
+                    baselines[path] = excused;
+                }
+                foreign[project] = foreignGenerators(rule);
             } else if (judged(f.value)) {
                 sources.append(f);
                 seen[f.value] = true;
@@ -106,9 +129,16 @@ export fun checkFiles(files: [Path], generated: bool) > result\Result::<[Finding
             }
         }
         final decls = mut [<Declared>];
-        final found = mut [<Finding>];
         foreach (f in sources) {
             final full = if (f.base == "") f.value else f.base + "/" + f.value;
+            final gen = support\read(f);
+            if (gen.error -> e) {
+                return result\fail::<[Finding]>(e.message);
+            }
+            final project = policy\owner(f.value, projects: projects);
+            if ((foreign[project] ?? [<str>]).indexOf(generatorName(gen.value!)) != null) {
+                continue;
+            }
             var parsed = buzz\parse(full);
             if (parsed.error != "") {
                 parsed = buzz\parse(full, embedded: true);
@@ -184,37 +214,36 @@ fun isDigit(c: str) > bool {
     return c >= "0" and c <= "9";
 }
 
-// words splits name at camel-case boundaries and runs of digits, as namewords splits
-// a Go name. An acronym stays one word up to the capital that opens the next: URLFor
-// is URL, For.
+// words splits name at underscores, hyphens, camel-case boundaries and runs of
+// digits, as namewords splits a Go name, so every casing yields the same words. An
+// acronym stays one word up to the capital that opens the next: URLFor is URL, For.
 export fun words(name: str) > [str] {
     final acc = mut [<str>];
-    var start = 0;
-    var i = 1;
-    while (i < name.len()) {
-        final prev = name.sub(i - 1, len: 1);
-        final cur = name.sub(i, len: 1);
-        final next = if (i + 1 < name.len()) name.sub(i + 1, len: 1) else "";
-        final lowerToUpper = !isUpper(prev) and isUpper(cur);
-        final acronymEnd = isUpper(prev) and isUpper(cur) and isLower(next);
-        if (lowerToUpper or acronymEnd or isDigit(prev) != isDigit(cur)) {
-            acc.append(name.sub(start, len: i - start));
-            start = i;
+    foreach (part in name.replace("-", with: "_").split("_")) {
+        var start = 0;
+        var i = 1;
+        while (i < part.len()) {
+            final prev = part.sub(i - 1, len: 1);
+            final cur = part.sub(i, len: 1);
+            final next = if (i + 1 < part.len()) part.sub(i + 1, len: 1) else "";
+            final lowerToUpper = !isUpper(prev) and isUpper(cur);
+            final acronymEnd = isUpper(prev) and isUpper(cur) and isLower(next);
+            if (lowerToUpper or acronymEnd or isDigit(prev) != isDigit(cur)) {
+                acc.append(part.sub(start, len: i - start));
+                start = i;
+            }
+            i = i + 1;
         }
-        i = i + 1;
-    }
-    if (start < name.len()) {
-        acc.append(name.sub(start, len: name.len() - start));
+        if (start < part.len()) {
+            acc.append(part.sub(start, len: part.len() - start));
+        }
     }
     return acc;
 }
 
 // refusedEnding is the refusal name's last word matches, in any case, or null. A
-// one-word name and a name holding an underscore are never judged.
+// one-word name is never judged.
 export fun refusedEnding(name: str, refused: [Refusal]) > Refusal? {
-    if (name.indexOf("_") != null) {
-        return null;
-    }
     final w = words(name);
     if (w.len() < 2) {
         return null;
@@ -264,6 +293,78 @@ export fun baseline(rule: any, project: str) > {str: [str]} {
         }
     }
     return acc;
+}
+
+// Kept is the exits of one project: symbols by workspace path, and each malformed row.
+export object Kept {
+    symbols: {str: [str]},
+    problems: [str],
+}
+
+// exits reads namewords.exits: each keeps a name a wire or an op binds, by path,
+// symbol and reason. Only .buzz rows are this rule's.
+export fun exits(rule: any, project: str) > Kept {
+    final acc = mut {<str: mut [str]>};
+    final problems = mut [<str>];
+    if (rule == null or rule["exits"] == null) {
+        return Kept{ symbols = acc, problems = problems };
+    }
+    final prefix = if (project == ".") "" else project + "/";
+    foreach (row in rule["exits"]) {
+        final path: str = row["path"] ?? "";
+        final symbol: str = row["symbol"] ?? "";
+        final reason: str = row["reason"] ?? "";
+        if (!path.endsWith(".buzz")) {
+            continue;
+        }
+        if (symbol == "" or reason.trim() == "") {
+            problems.append("namewords.exits names {path} with no symbol or no reason");
+            continue;
+        }
+        if (acc[prefix + path] == null) {
+            acc[prefix + path] = mut [<str>];
+        }
+        acc[prefix + path]!.append(symbol);
+    }
+    return Kept{ symbols = acc, problems = problems };
+}
+
+// foreignGenerators lists namewords.settings.foreign-generators: generators this
+// tree does not own, whose output's names are not this tree's to choose.
+export fun foreignGenerators(rule: any) > [str] {
+    final acc = mut [<str>];
+    if (rule == null or rule["settings"] == null or rule["settings"]["foreign-generators"] == null) {
+        return acc;
+    }
+    foreach (row in rule["settings"]["foreign-generators"]) {
+        acc.append(row["generator"] ?? "");
+    }
+    return acc;
+}
+
+// generatorName is the tool a generated file's header names, or "". It is the text
+// after "Code generated by", up to a space or a semicolon, less a trailing period.
+export fun generatorName(src: str) > str {
+    foreach (line in src.split("\n")) {
+        final trimmed = line.trim();
+        if (!trimmed.startsWith("//")) {
+            return "";
+        }
+        if (trimmed.indexOf("Code generated by ") -> at) {
+            var rest = trimmed.sub(at + 18, len: trimmed.len() - at - 18);
+            if (rest.indexOf(";") -> semi) {
+                rest = rest.sub(0, len: semi);
+            }
+            if (rest.indexOf(" ") -> sp) {
+                rest = rest.sub(0, len: sp);
+            }
+            if (rest.endsWith(".")) {
+                rest = rest.sub(0, len: rest.len() - 1);
+            }
+            return rest;
+        }
+    }
+    return "";
 }
 
 // judge fails each declaration ending in a refused word that its project's baseline
