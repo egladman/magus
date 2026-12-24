@@ -1332,16 +1332,16 @@ func TestVerifyHoldsACheckTheHarnessBlockedForTheRoot(t *testing.T) {
 	v := verifyClaim(acceptRow(), rep, job.CapturedRun{}, nil)
 
 	assert.False(t, v.Verified)
-	require.Len(t, v.Gates, 1)
-	assert.Equal(t, owedBlocked+"grd0123456789abcdef", v.Gates[0].Owed)
-	assert.Equal(t, []string{"is owed because the harness blocked its run (grd0123456789abcdef), which its worker cannot clear:" +
-		" the root reads `magus query ref grd0123456789abcdef`, runs the check where nothing blocks it," +
-		" and grades that run with `magus job reap harness/ledger-accept --evidence check=<ref>`"}, v.Gates[0].Violations)
+	assert.Equal(t, []job.VerificationStatus{{ID: "check", Owed: owedBlocked + "grd0123456789abcdef", Violations: []string{
+		"is owed because the harness blocked its run (grd0123456789abcdef), which its worker cannot clear:" +
+			" the root reads `magus query ref grd0123456789abcdef`, runs the check where nothing blocks it," +
+			" and grades that run with `magus job reap harness/ledger-accept --evidence check=<ref>`",
+	}}}, v.Gates)
 	assert.Equal(t, []string{"check"}, blockedGates(v), "a row blocked and nothing else waits for the root instead of its rework")
 
 	rep.Validation.Owed = owedBlocked + string(types.GateNotRun)
 	v = verifyClaim(acceptRow(), rep, job.CapturedRun{}, nil)
-	assert.Contains(t, v.Gates[0].Violations[0], "the root reads "+types.CodeURL(types.GateNotRun)+", runs the check")
+	assert.Contains(t, v.Gates[0].Violations[0], fmt.Sprintf("the root reads %s, runs the check", types.CodeURL(types.GateNotRun)))
 
 	v.Violations = append(v.Violations, "the evidence is from generation 1 and the spec is now generation 2")
 	assert.Empty(t, blockedGates(v), "a violation the root's run would not clear sends the row to rework")

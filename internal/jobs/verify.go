@@ -964,7 +964,7 @@ func blockReader(ref string) string {
 	if types.IsDiagnosticCode(ref) {
 		return ref + "'s page"
 	}
-	return "`" + hint.QueryRef.With(ref) + "`"
+	return fmt.Sprintf("`%s`", hint.QueryRef.With(ref))
 }
 
 func verifyGate(row job.Job, gate job.Postcondition, ref string, attempt job.CapturedRun, seen Observed) job.VerificationStatus {
