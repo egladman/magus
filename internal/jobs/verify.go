@@ -404,6 +404,17 @@ const OwedNoSeat = "no seat"
 // remote CI (ci.remote_gate) that runs it on the pull request.
 const owedRemoteCI = "remote CI runs it"
 
+// owedBlocked opens `blocked: <ref>`: the guard verdict or diagnostic code that kept
+// the check from passing. Its worker cannot clear that, so verification holds it as a
+// violation the root clears with a run of its own.
+const owedBlocked = "blocked: "
+
+// blockedRef is the ref after [owedBlocked] in reason, and whether reason opens so.
+func blockedRef(reason string) (string, bool) {
+	ref, ok := strings.CutPrefix(reason, owedBlocked)
+	return strings.TrimSpace(ref), ok
+}
+
 // owedPostconditions are the checks the jobs row merges filed as owed (see [OwedNoSeat]), one
 // postcondition per check no postcondition in held or before it covers. A merged job is one whose id names a
 // branch row integrates.
@@ -921,21 +932,39 @@ func prefixedGateViolations(status job.VerificationStatus) []string {
 	return out
 }
 
-// owedGate is the status of a postcondition whose result files its run as owed for reason. It holds
-// no violation for a worker's check owed for want of a seat, the one owed run the integration
-// that merges the job takes on; it is never verified either way.
+// owedGate is the status of a postcondition its result files as owed for reason. A worker's
+// check owed for a seat or to remote CI holds no violation; one the harness blocked holds
+// one until the root runs it. It is never verified either way.
 func owedGate(row job.Job, gate job.Postcondition, reason string) job.VerificationStatus {
 	status := job.VerificationStatus{ID: gate.ID, Owed: reason}
+	ref, blocked := blockedRef(reason)
 	switch {
 	case gate.Kind != job.PostconditionKindCheck:
 		status.Violations = append(status.Violations, fmt.Sprintf("files a %s postcondition as owed, and only a check has a run to owe", gate.Kind))
 	case row.Integrating():
 		status.Violations = append(status.Violations, fmt.Sprintf("an integration runs the checks it owns: its check waits for a seat itself, so it raises budget_wait or frees a holder, or after %s, which no seat clears, frees memory and runs the check again",
 			types.MemoryPressureHigh))
-	case reason != OwedNoSeat:
-		status.Violations = append(status.Violations, fmt.Sprintf("files its run as owed because %q, and the one reason a run is owed is %q", reason, OwedNoSeat))
+	case blocked:
+		status.Violations = append(status.Violations, fmt.Sprintf("is owed because the harness blocked its run (%s), which its worker cannot clear:"+
+			" the root reads %s, runs the check where nothing blocks it, and grades that run with `%s`",
+			ref, blockReader(ref), hint.JobReap.With(row.ID, "--evidence", gate.ID+"=<ref>")))
+	case reason != OwedNoSeat && reason != owedRemoteCI:
+		status.Violations = append(status.Violations, fmt.Sprintf("files its run as owed because %q, and the reasons a run is owed are %q, %q and %q followed by the ref that blocked it",
+			reason, OwedNoSeat, owedRemoteCI, owedBlocked))
 	}
 	return status
+}
+
+// blockReader is where a person reads what ref blocked: the guard verdict's query, or the
+// diagnostic code's page.
+func blockReader(ref string) string {
+	if url := types.CodeURL(types.DiagnosticCode(ref)); url != "" {
+		return url
+	}
+	if types.IsDiagnosticCode(ref) {
+		return ref + "'s page"
+	}
+	return "`" + hint.QueryRef.With(ref) + "`"
 }
 
 func verifyGate(row job.Job, gate job.Postcondition, ref string, attempt job.CapturedRun, seen Observed) job.VerificationStatus {

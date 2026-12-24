@@ -19,8 +19,10 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/log/attr"
+	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/types"
 )
 
@@ -177,6 +179,9 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 	resolve, where := store.acrossCheckouts(rows, id, resolve)
 	attempt, postconditionAttempts, err := resolveResultAttempts(ctx, *result, resolve, where)
 	if err != nil {
+		return job.Job{}, err
+	}
+	if err := store.refuseUnstoredVerdicts(rows[i], *result); err != nil {
 		return job.Job{}, err
 	}
 	tree := WorkTree(store.root, rows[i])
@@ -422,6 +427,13 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 				At:                 now,
 				ObservedGeneration: generation,
 			}
+			// Rework cannot clear what the harness blocked, so the row keeps its commits
+			// and write paths for the root's own run.
+			if blocked := blockedGates(status); row.State == job.StateExited && len(blocked) > 0 {
+				status.Notes = append(status.Notes, fmt.Sprintf("%s stays %s for the root: the harness blocked postcondition(s) %s, which its worker cannot clear",
+					row.ID, row.State, strings.Join(blocked, ", ")))
+				return nil
+			}
 			if note := reclaimForRework(row, filed, jobs); note != "" {
 				status.Notes = append(status.Notes, note)
 			}
@@ -438,6 +450,27 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 		return job.Status{}, err
 	}
 	return status, nil
+}
+
+// blockedGates are the ids of status's unmet postconditions when every violation it holds
+// is a postcondition owed as [owedBlocked], and none otherwise.
+func blockedGates(status job.Status) []string {
+	var ids []string
+	held := 0
+	for _, gate := range status.Gates {
+		if len(gate.Violations) == 0 {
+			continue
+		}
+		if _, blocked := blockedRef(gate.Owed); !blocked {
+			return nil
+		}
+		ids = append(ids, gate.ID)
+		held += len(gate.Violations)
+	}
+	if held != len(status.Violations) {
+		return nil
+	}
+	return ids
 }
 
 // reclaimForRework sends a rejected exited row back to running under [checkClaimPath].
@@ -831,23 +864,95 @@ func resolveResultAttempts(ctx context.Context, result job.Result, resolve Attem
 	return primary, gates, nil
 }
 
-// refuseOwedReason refuses any owed reason but a missing seat or remote
-// CI, and names where
-// the reasons workers reach for go instead.
-func refuseOwedReason(result job.Result) error {
+// owedReasons is the owed reason result files per postcondition id, "" for one it does not owe.
+func owedReasons(result job.Result) map[string]string {
 	owed := map[string]string{job.PrimaryPostconditionID: result.Validation.Owed}
 	for _, evidence := range result.VerificationEvidence {
 		owed[evidence.GateID] = evidence.Owed
 	}
+	return owed
+}
+
+// refuseOwedReason refuses any owed reason but a missing seat, remote CI or a block
+// naming its guard verdict or diagnostic code. It names where the reasons workers reach
+// for go instead.
+func refuseOwedReason(result job.Result) error {
+	owed := owedReasons(result)
 	for _, postcondition := range slices.Sorted(maps.Keys(owed)) {
-		if reason := owed[postcondition]; reason != "" && reason != OwedNoSeat && reason != owedRemoteCI {
-			return fmt.Errorf("jobs: postcondition %q is filed as owed because %q, and the reasons a run is owed are %q and %q:"+
+		reason := owed[postcondition]
+		if ref, blocked := blockedRef(reason); blocked {
+			if !guardVerdictRef(ref) && !declaredCode(ref) {
+				return fmt.Errorf("jobs: postcondition %q is filed as owed because %q, and %q names neither a guard verdict (grd and 16 hex characters) nor a diagnostic code magus or this workspace declares:"+
+					" cite the ref or code the refusal that blocked the check printed", postcondition, reason, ref)
+			}
+			continue
+		}
+		if reason != "" && reason != OwedNoSeat && reason != owedRemoteCI {
+			return fmt.Errorf("jobs: postcondition %q is filed as owed because %q, and the reasons a run is owed are %q, %q and %q followed by the ref that blocked it:"+
+				" a check the harness refused or made unsatisfiable is filed %q with the guard ref or diagnostic code that refused it, which the root clears,"+
 				" a check the environment kept from running is filed as unrun with that cause, which fails the job,"+
 				" the integrator regenerates an output outside the write paths, so that files nothing,"+
 				" your orchestrator drops a postcondition that is not this job's or adds a deviation,"+
 				" and a lint finding in a file this job did not change clears by linting the files it changed",
-				postcondition, reason, OwedNoSeat, owedRemoteCI)
+				postcondition, reason, OwedNoSeat, owedRemoteCI, owedBlocked, owedBlocked+"<ref>")
 		}
+	}
+	return nil
+}
+
+// guardVerdictRef reports whether ref is shaped as a guard verdict's ref.
+func guardVerdictRef(ref string) bool {
+	kind, ok := journal.ClassifyRef(ref)
+	return ok && kind.Prefix == journal.RefGuardVerdict
+}
+
+// declaredCode reports whether ref is a code in magus's catalog or under a prefix the
+// workspace registered. An MGS code shaped right but absent from the catalog is no code.
+func declaredCode(ref string) bool {
+	c := types.DiagnosticCode(ref)
+	if slices.Contains(types.AllDiagnosticCodes(), c) {
+		return true
+	}
+	return types.IsDiagnosticCode(ref) && types.CodeOrigin(c) == types.DiagnosticOriginWorkspace
+}
+
+// refuseUnstoredVerdicts refuses a block naming a guard verdict that neither this
+// checkout's trail nor the holder's stores. A ref nobody can read is no evidence for the root.
+func (s *Store) refuseUnstoredVerdicts(row job.Job, result job.Result) error {
+	owed := owedReasons(result)
+next:
+	for _, postcondition := range slices.Sorted(maps.Keys(owed)) {
+		ref, blocked := blockedRef(owed[postcondition])
+		if !blocked || !guardVerdictRef(ref) {
+			continue
+		}
+		var searched []string
+		bases := []string{s.cacheDir}
+		trail, trailErr := s.holderTrail(row.CheckoutRoot)
+		if trailErr == nil {
+			bases = append(bases, trail)
+		}
+		for _, base := range slices.Compact(bases) {
+			if base == "" {
+				continue
+			}
+			searched = append(searched, base)
+			_, err := recorder.ReadCallPayload(base, journal.Payload{Ref: ref})
+			if err == nil {
+				continue next
+			}
+			if !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("jobs: postcondition %q is owed as blocked by %s, and reading that verdict failed: %w", postcondition, ref, err)
+			}
+		}
+		where := "no trail at all"
+		if len(searched) > 0 {
+			where = strings.Join(searched, " or ")
+		}
+		if trailErr != nil {
+			where += fmt.Sprintf(" (the holder's trail was not read: %v)", trailErr)
+		}
+		return fmt.Errorf("jobs: postcondition %q is owed as blocked by %s, and no guard verdict by that ref is stored under %s: cite the ref the refusal printed", postcondition, ref, where)
 	}
 	return nil
 }

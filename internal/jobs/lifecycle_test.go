@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/config"
+	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
@@ -256,6 +258,48 @@ func (s *exitEvidenceSuite) TestRefuseOwedReasonAcceptsRemoteCI() {
 
 	result.VerificationEvidence = []job.VerificationEvidence{{GateID: "lint", Owed: "too slow"}}
 	s.ErrorContains(refuseOwedReason(result), owedRemoteCI)
+}
+
+// exitBlocked exits s.row() with its lint postcondition owed as blocked by ref, in a
+// workspace whose trail stores the guard verdicts in stored.
+func (s *exitEvidenceSuite) exitBlocked(ref string, stored ...string) error {
+	row := s.row()
+	loc := declared(s.T(), row)
+	for _, verdict := range stored {
+		s.Require().NotEmpty(recorder.WritePayload(testkit.WithEnvResolver(s.T().Context()), loc.CacheDir, journal.RefGuardVerdict, []byte(verdict)).Ref)
+	}
+	result := passingResult()
+	result.Validation = job.ResultValidation{Command: row.Validation, OutputRef: "out1"}
+	result.VerificationEvidence = []job.VerificationEvidence{{GateID: "lint", Owed: owedBlocked + ref}}
+	resolve := func(_ context.Context, ref string) (job.CapturedRun, error) {
+		return job.CapturedRun{Found: true, Ref: ref, Project: ".", Target: "go-test", TimestampMs: 9_999_999_999_999}, nil
+	}
+	_, err := Exit(s.T().Context(), boundStore(loc, row.ID).InWorkspace(goCheckWorkspace(".")), row.ID, &result, resolve)
+	return err
+}
+
+func (s *exitEvidenceSuite) TestABlockNamingACatalogCodeIsFiled() {
+	s.NoError(s.exitBlocked(string(types.GateNotRun)))
+}
+
+func (s *exitEvidenceSuite) TestABlockNamingAStoredGuardVerdictIsFiled() {
+	ref := recorder.WritePayload(testkit.WithEnvResolver(s.T().Context()), s.T().TempDir(), journal.RefGuardVerdict, []byte("denied: lint:rw outside the lease")).Ref
+
+	s.NoError(s.exitBlocked(ref, "denied: lint:rw outside the lease"))
+}
+
+func (s *exitEvidenceSuite) TestABlockNamingAnUnstoredGuardVerdictIsRefused() {
+	err := s.exitBlocked("grd0123456789abcdef")
+
+	s.ErrorContains(err, `postcondition "lint" is owed as blocked by grd0123456789abcdef, and no guard verdict by that ref is stored under`)
+}
+
+func (s *exitEvidenceSuite) TestABlockNamingNoRefIsRefused() {
+	for _, ref := range []string{"MGS9999", "the guard said no", ""} {
+		err := s.exitBlocked(ref)
+
+		s.ErrorContains(err, "names neither a guard verdict (grd and 16 hex characters) nor a diagnostic code", ref)
+	}
 }
 
 func (s *exitEvidenceSuite) TestAFailedRunCitedWithNoFollowUpIsRefused() {

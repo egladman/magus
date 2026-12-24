@@ -469,7 +469,7 @@ func (s *exitEvidenceSuite) TestOwedForAnyReasonButNoSeatIsRefused() {
 
 	_, err := s.exit(row, result, job.CapturedRun{Target: "go-test"})
 
-	s.ErrorContains(err, `postcondition "lint" is filed as owed because "generated drift", and the reasons a run is owed are "no seat" and "remote CI runs it"`)
+	s.ErrorContains(err, `postcondition "lint" is filed as owed because "generated drift", and the reasons a run is owed are "no seat", "remote CI runs it" and "blocked: " followed by the ref that blocked it`)
 	s.ErrorContains(err, "the integrator regenerates")
 }
 

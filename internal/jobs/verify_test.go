@@ -1305,9 +1305,13 @@ func TestVerifyPassesAWorkerWhoseCheckIsOwed(t *testing.T) {
 	RenderGates(&out, v)
 	assert.Contains(t, out.String(), "harness/ledger-accept: 0 of 1 postcondition(s) met\n  [owed] check (no seat)\n")
 
+	v = verifyClaim(acceptRow(), owed(owedRemoteCI), job.CapturedRun{}, nil)
+	assert.True(t, v.Verified, "exit accepts remote CI, so verification does too: %v", v.Violations)
+	assert.Equal(t, []job.VerificationStatus{{ID: "check", Owed: owedRemoteCI}}, v.Gates)
+
 	v = verifyClaim(acceptRow(), owed("slow"), job.CapturedRun{}, nil)
 	assert.False(t, v.Verified)
-	assert.Equal(t, []string{"postcondition \"check\": files its run as owed because \"slow\", and the one reason a run is owed is \"no seat\""}, v.Violations)
+	assert.Equal(t, []string{"postcondition \"check\": files its run as owed because \"slow\", and the reasons a run is owed are \"no seat\", \"remote CI runs it\" and \"blocked: \" followed by the ref that blocked it"}, v.Violations)
 
 	integration := job.Job{ID: "integrate", Integrates: []string{"a"}, Check: acceptRow().Check}
 	rep := owed(OwedNoSeat)
@@ -1316,6 +1320,31 @@ func TestVerifyPassesAWorkerWhoseCheckIsOwed(t *testing.T) {
 	assert.False(t, v.Verified)
 	assert.Contains(t, strings.Join(v.Violations, "\n"), "postcondition \"check\": an integration runs the checks it owns: its check waits for a seat itself")
 	assert.Contains(t, strings.Join(v.Violations, "\n"), "raises budget_wait or frees a holder")
+}
+
+// A check the harness blocked is never a pass on the worker's word. It stays owed with a
+// violation naming the ref, which the root clears by grading a run of its own.
+func TestVerifyHoldsACheckTheHarnessBlockedForTheRoot(t *testing.T) {
+	t.Parallel()
+
+	rep := passingResult()
+	rep.Validation = job.ResultValidation{Command: acceptRow().Validation, Owed: owedBlocked + "grd0123456789abcdef"}
+	v := verifyClaim(acceptRow(), rep, job.CapturedRun{}, nil)
+
+	assert.False(t, v.Verified)
+	require.Len(t, v.Gates, 1)
+	assert.Equal(t, owedBlocked+"grd0123456789abcdef", v.Gates[0].Owed)
+	assert.Equal(t, []string{"is owed because the harness blocked its run (grd0123456789abcdef), which its worker cannot clear:" +
+		" the root reads `magus query ref grd0123456789abcdef`, runs the check where nothing blocks it," +
+		" and grades that run with `magus job reap harness/ledger-accept --evidence check=<ref>`"}, v.Gates[0].Violations)
+	assert.Equal(t, []string{"check"}, blockedGates(v), "a row blocked and nothing else waits for the root instead of its rework")
+
+	rep.Validation.Owed = owedBlocked + string(types.GateNotRun)
+	v = verifyClaim(acceptRow(), rep, job.CapturedRun{}, nil)
+	assert.Contains(t, v.Gates[0].Violations[0], "the root reads "+types.CodeURL(types.GateNotRun)+", runs the check")
+
+	v.Violations = append(v.Violations, "the evidence is from generation 1 and the spec is now generation 2")
+	assert.Empty(t, blockedGates(v), "a violation the root's run would not clear sends the row to rework")
 }
 
 func TestAnIntegrationOwingACheckIsToldWhatClearsMemoryToo(t *testing.T) {
