@@ -2,6 +2,72 @@
 # this project's files only, and paths are relative to this directory; the
 # root analyzers.yaml describes the shape.
 
+prose-names-things-that-exist:
+  # Citations that may name what does not exist. kind is path, command, code or
+  # config-key; name is a glob over the cited name.
+  exits:
+    - {path: "benchmarks/**", reason: generated page}
+    - {path: "concepts/spells/*.md", reason: generated page}
+    - {path: "reference/api/**", reason: generated page}
+    - {path: "reference/buzz/**", reason: generated page}
+    - {path: "reference/manpage/*.md", reason: generated page}
+    - {path: "reference/proofread/*.md", reason: generated page}
+    - {path: "reference/rules/*.md", reason: generated page}
+    - {path: "reference/skills/*.md", reason: generated page}
+    - {path: reference/config.md, reason: generated page}
+    - {path: reference/spell-contract.md, reason: generated page}
+    - {path: "decisions/**", reason: decision history quotes what it replaced}
+    - {path: guides/integrations/git.md, kind: config-key, reason: cites git's own config keys}
+    - {name: "**/foo", reason: placeholder project in an example}
+    - {name: "**/x", reason: placeholder project in an example}
+    - {name: "libs/*/v*.*.*", reason: a module version tag, not a path}
+  # page: {kind: count} of the dead citations a page still holds. A count may
+  # only fall.
+  baseline:
+    concepts/cache.md: {config-key: 1}
+    concepts/concurrency.md: {command: 2}
+    concepts/knowledge.md: {path: 1}
+    concepts/knowledge/historymetrics.md: {command: 1}
+    concepts/spells.md: {path: 1}
+    concepts/targets.md: {command: 1}
+    concepts/telemetry.md: {config-key: 1}
+    concepts/workspace.md: {command: 1}
+    concepts/workspace/providers.md: {config-key: 1}
+    design/principles/buzz-modules-live-in-their-layer.md: {path: 6}
+    design/principles/magus-is-its-own-first-consumer.md: {path: 3}
+    design/refusals.md: {command: 2, path: 1}
+    design/strained.md: {code: 1}
+    glossary/manifest.md: {config-key: 1}
+    glossary/run.md: {config-key: 1}
+    glossary/session.md: {config-key: 1}
+    guides/authoring-spells.md: {config-key: 1}
+    guides/integrations/git.md: {command: 2}
+    guides/jobs/model-tiers.md: {command: 2}
+    guides/setup/assemble-oci-image.md: {command: 2}
+    guides/setup/build-an-image-one-layer-at-a-time.md: {command: 3}
+    guides/setup/name-a-container-api.md: {command: 1}
+    reference/codes/auth/MGS9007.md: {command: 1}
+    reference/codes/auth/MGS9013.md: {path: 1}
+    reference/codes/magusfile/MGS1001.md: {command: 2}
+    reference/codes/magusfile/MGS1005.md: {path: 1}
+    reference/codes/magusfile/MGS1013.md: {path: 1}
+    reference/codes/magusfile/MGS1040.md: {config-key: 2}
+    reference/codes/magusfile/MGS1052.md: {command: 1}
+    reference/codes/sandbox/MGS2011.md: {config-key: 1}
+    reference/codes/sandbox/MGS3009.md: {command: 1}
+    reference/codes/sandbox/MGS3018.md: {path: 1}
+    reference/codes/sandbox/MGS3031.md: {command: 2, path: 3}
+    reference/codes/sandbox/MGS3038.md: {command: 1}
+    reference/codes/sandbox/MGS3045.md: {command: 1}
+    reference/codes/sandbox/MGS3047.md: {command: 1}
+    reference/codes/sandbox/README.md: {code: 4}
+    reference/codes/services/README.md: {code: 1}
+    reference/console.md: {command: 1, path: 3}
+    reference/go-sdk.md: {path: 1}
+    reference/logging.md: {config-key: 1}
+    reference/remote-spells.md: {path: 1}
+    scope.md: {command: 1}
+
 proofread:
   # file: {rule: count} of the code-comment deny findings a file still holds,
   # which hack/lint/code-comments-follow-proofread-rules.buzz holds it to. A
