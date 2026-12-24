@@ -1776,7 +1776,17 @@ func (s *UnboundWriteInJobCheckoutSuite) TestDenyOtherCheckoutLeavesAPathInNoMag
 func (s *UnboundWriteInJobCheckoutSuite) TestDenyOtherCheckoutLeavesAScratchDirWithAStrayMagusfile() {
 	scratch := s.T().TempDir()
 	s.Require().NoError(os.WriteFile(filepath.Join(scratch, "magusfile.buzz"), nil, 0o644))
-	s.Empty(denyOtherCheckout(s.session, "w", filepath.Join(scratch, "notes.txt")))
+	s.Empty(denyOtherCheckout(s.session, "w", filepath.Join(scratch, "notes.txt")).Decision)
+}
+
+func (s *UnboundWriteInJobCheckoutSuite) TestDenyOtherCheckoutRefusesAWorkspaceNoVCSClaims() {
+	other := canonicalPath(s.T().TempDir())
+	s.Require().NoError(os.MkdirAll(filepath.Join(other, "docs"), 0o755))
+	s.Require().NoError(os.WriteFile(filepath.Join(other, "magus.yaml"), nil, 0o644))
+	s.Require().NoError(os.WriteFile(filepath.Join(other, "docs", "magusfile.buzz"), nil, 0o644))
+	got := denyOtherCheckout(s.session, "w", filepath.Join(other, "docs", "page.md"))
+	s.Equal(verdict.Deny, got.Decision)
+	s.Contains(got.Reason, fmt.Sprintf("is under %s,", filepath.Join(other, "magus.yaml")))
 }
 
 func (s *UnboundWriteInJobCheckoutSuite) TestDenyOtherCheckoutNamesTheMagusfileOfTheCheckout() {
@@ -1787,7 +1797,7 @@ func (s *UnboundWriteInJobCheckoutSuite) TestDenyOtherCheckoutNamesTheMagusfileO
 	s.Require().NoError(os.WriteFile(filepath.Join(other, "docs", "magusfile.buzz"), nil, 0o644))
 	got := denyOtherCheckout(s.session, "w", filepath.Join(other, "docs", "page.md"))
 	s.Equal(verdict.Deny, got.Decision)
-	s.Contains(got.Reason, fmt.Sprintf("is in the checkout %s marks", filepath.Join(other, "magusfile.buzz")))
+	s.Contains(got.Reason, fmt.Sprintf("is under %s,", filepath.Join(other, "magusfile.buzz")))
 }
 
 func (s *UnboundWriteInJobCheckoutSuite) TestDenyOtherCheckoutLeavesTheLeasesOwnCheckout() {

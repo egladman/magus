@@ -1086,20 +1086,23 @@ func leaseRow(ctx context.Context, at location, lease string) (jobtypes.Job, boo
 }
 
 // denyOtherCheckout refuses a lease's write into another magus checkout: the same relative
-// path there is not the file handed out. Only a VCS checkout root counts, so a scratch
-// directory with a stray magusfile stays ungraded.
+// path there is not the file handed out. A scratch directory with a stray magusfile and no
+// magus.yaml stays ungraded.
 func denyOtherCheckout(checkout, lease, writePath string) writeGrade {
 	if lease == "" || !filepath.IsAbs(writePath) {
 		return writeGrade{}
 	}
-	other := findOtherCheckout(filepath.Dir(canonicalPath(writePath)))
-	if other == "" || samePath(other, checkout) || scratchWorkspace(other, checkout) {
+	mark, found := nearestCheckoutMark(filepath.Dir(canonicalPath(writePath)))
+	if !found {
+		return writeGrade{}
+	}
+	other := filepath.Dir(mark)
+	if samePath(other, checkout) || scratchWorkspace(other, checkout) {
 		return writeGrade{}
 	}
 	return writeGrade{Decision: verdict.Deny, Reason: denial{
 		Say: fmt.Sprintf("magus workspace: %s is in another checkout than lease %s's; write %s in %s.", writePath, lease, filepath.Base(writePath), checkout),
-		Why: fmt.Sprintf("%s is in the checkout %s marks, and the lease's write paths name files in the checkout it was taken in.",
-			writePath, filepath.Join(other, "magusfile.buzz")),
+		Why: fmt.Sprintf("%s is under %s, and the lease's write paths name files in the checkout it was taken in.", writePath, mark),
 	}.full()}
 }
 
@@ -1173,18 +1176,30 @@ func findMagusCheckout(dir string) string {
 	}
 }
 
-// findOtherCheckout is the nearest directory at or above dir that holds a magusfile and is a
-// VCS checkout root, "" when none is. It climbs past a sub-project's magusfile.
-func findOtherCheckout(dir string) string {
-	for d := findMagusCheckout(dir); d != ""; d = findMagusCheckout(filepath.Dir(d)) {
-		if root, ok := project.CheckoutRoot(d); ok && root == d {
-			return d
+// nearestCheckoutMark is the nearest file at or above dir declaring a magus checkout: a
+// magus.yaml anywhere, or a magusfile at a VCS checkout root. A sub-project's magusfile
+// does not count, nor does one no VCS claims.
+func nearestCheckoutMark(dir string) (string, bool) {
+	regular := func(path string) bool {
+		info, err := os.Stat(path)
+		return err == nil && info.Mode().IsRegular()
+	}
+	dir = filepath.Clean(dir)
+	vcsRoot, inVCS := project.CheckoutRoot(dir)
+	for d := dir; ; d = filepath.Dir(d) {
+		if mark := filepath.Join(d, config.Filename); regular(mark) {
+			return mark, true
+		}
+		if inVCS && d == vcsRoot {
+			if mark := filepath.Join(d, types.MagusfileName); regular(mark) {
+				return mark, true
+			}
+			vcsRoot, inVCS = project.CheckoutRoot(filepath.Dir(d))
 		}
 		if filepath.Dir(d) == d {
-			break
+			return "", false
 		}
 	}
-	return ""
 }
 
 // workspaceRelative resolves an incoming path to a workspace-relative, slash-separated
