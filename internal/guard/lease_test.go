@@ -1339,37 +1339,6 @@ func TestWorkerCheckOnlyJudgesTheDefaultCharms(t *testing.T) {
 	}
 }
 
-// TestWorkerCheckOnlyHoldsAFileScopedRewriteToItsFiles: a rewrite handed files its update
-// globs match writes those files, not every file the globs reach.
-func TestWorkerCheckOnlyHoldsAFileScopedRewriteToItsFiles(t *testing.T) {
-	ws := typestest.NewMockWorkspaceRepository(t)
-	ws.EXPECT().TargetGraph(mock.Anything).Return(types.TargetGraphOutput{}, nil).Maybe()
-	ws.EXPECT().ClassifyFiles(mock.Anything, mock.Anything).Return(nil, nil).Maybe()
-	ws.EXPECT().Get("docs").Return(&types.Project{
-		Path:             "docs",
-		MagusfileTargets: []string{"format"},
-		TargetUpdates:    map[string][]types.UpdateRef{"format": {{Glob: "**/*.md"}}},
-	}).Maybe()
-	ws.EXPECT().Get(mock.Anything).Return(nil).Maybe()
-	inspect := func(context.Context, string) (types.WorkspaceRepository, error) { return ws, nil }
-	row := jobtypes.Job{
-		ID: "docs/jobs", Agent: jobtypes.Instructed("document jobs"), Paths: jobtypes.Paths{Write: []string{"docs/guides/jobs.md"}},
-		Check: rawCheck("format", "docs"), State: jobtypes.StateRunning, Registered: 1,
-	}
-	ctx, root := fleetFixture(t, row)
-	for _, f := range []string{"docs/guides/jobs.md", "docs/guides/other.md"} {
-		require.NoError(t, os.MkdirAll(filepath.Join(root, filepath.Dir(f)), 0o755))
-		require.NoError(t, os.WriteFile(filepath.Join(root, f), []byte("# x\n"), 0o644))
-	}
-	deps := Dependencies{Inspect: inspect}
-
-	assert.Empty(t, denyWorkerCheckOnly(ctx, deps, row.ID, "./magus run format:rw docs -- guides/jobs.md"), "the file it was given is a write path")
-	reason := denyWorkerCheckOnly(ctx, deps, row.ID, "./magus run format:rw docs -- guides/other.md")
-	require.NotEmpty(t, reason)
-	assert.Contains(t, reason.Why, "`docs/guides/other.md`")
-	assert.NotContains(t, reason.Why, "**/*.md", "a glob it was not handed is not what it writes")
-}
-
 // UpdateTargetLeaseSuite pins a leased worker's run of a target declaring updates, as a
 // formatter does. It is held to the write paths. Its refusal offers a narrowed run only
 // when every op the target calls takes forwarded files through path_scope.
@@ -1379,21 +1348,45 @@ type UpdateTargetLeaseSuite struct {
 
 func TestUpdateTargetLeaseSuite(t *testing.T) { suite.Run(t, new(UpdateTargetLeaseSuite)) }
 
-// refuse judges command against docs, whose format target forwards its args to
-// markdown::fmt. scoped gives that op a path_scope over Markdown files.
-func (s *UpdateTargetLeaseSuite) refuse(scoped bool, command string) denial {
+// updateLease is the row a case judges a run of docs' format target against.
+type updateLease struct {
+	// scoped gives markdown::fmt, the op format calls, a path_scope over Markdown files.
+	scoped bool
+	// checked makes format the row's check, so only the write paths hold it.
+	checked bool
+	// locked adds a Markdown file under a directory nothing may read.
+	locked bool
+}
+
+// refuse judges command against l, from a docs project whose format target forwards
+// its args to markdown::fmt.
+func (s *UpdateTargetLeaseSuite) refuse(l updateLease, command string) denial {
+	check := rawCheck("go-test", ".")
+	if l.checked {
+		check = rawCheck("format", "docs")
+	}
 	row := jobtypes.Job{
 		ID: "docs/jobs", Agent: jobtypes.Instructed("document jobs"),
 		Paths: jobtypes.Paths{Write: []string{"docs/guides/jobs.md", "docs/guides/index.md"}},
-		Check: rawCheck("go-test", "."), State: jobtypes.StateRunning, Registered: 1,
+		Check: check, State: jobtypes.StateRunning, Registered: 1,
 	}
 	ctx, root := fleetFixture(s.T(), row)
-	for _, f := range []string{"docs/guides/jobs.md", "docs/guides/index.md", "docs/guides/other.md"} {
+	files := []string{"docs/guides/jobs.md", "docs/guides/index.md", "docs/guides/other.md"}
+	if l.locked {
+		files = append(files, "docs/guides/locked/a.md")
+	}
+	for _, f := range files {
 		s.Require().NoError(os.MkdirAll(filepath.Join(root, filepath.Dir(f)), 0o755))
 		s.Require().NoError(os.WriteFile(filepath.Join(root, f), []byte("# x\n"), 0o644))
 	}
+	if l.locked {
+		locked := filepath.Join(root, "docs/guides/locked")
+		s.Require().NoError(os.Chmod(locked, 0o000))
+		// The temp dir's removal needs to read it again.
+		s.T().Cleanup(func() { s.NoError(os.Chmod(locked, 0o755)) })
+	}
 	var op spell.Command
-	if scoped {
+	if l.scoped {
 		op = spell.Command{PathScope: []string{"{file}"}, PathScopeFiles: []string{"**/*.md"}}
 	}
 	markdown := spell.New("markdown", spell.WithTargets("fmt"), spell.Options{Operations: map[string]spell.Op{"fmt": {Command: op}}})
@@ -1412,16 +1405,52 @@ func (s *UpdateTargetLeaseSuite) refuse(scoped bool, command string) denial {
 		ResolvedSpells:    []*spell.Spell{markdown},
 	}).Maybe()
 	ws.EXPECT().Get(mock.Anything).Return(nil).Maybe()
+	ws.EXPECT().All().Return(nil).Maybe()
 	inspect := func(context.Context, string) (types.WorkspaceRepository, error) { return ws, nil }
 	return denyWorkerCheckOnly(ctx, Dependencies{Inspect: inspect}, row.ID, command)
 }
 
 func (s *UpdateTargetLeaseSuite) TestARunOverItsOwnFilePasses() {
-	s.Empty(s.refuse(true, "./magus run format:rw docs -- guides/jobs.md"))
+	s.Empty(s.refuse(updateLease{scoped: true}, "./magus run format:rw docs -- guides/jobs.md"))
+}
+
+func (s *UpdateTargetLeaseSuite) TestTheCheckHandedItsOwnFilePasses() {
+	s.Empty(s.refuse(updateLease{scoped: true, checked: true}, "./magus run format:rw docs -- guides/jobs.md"))
+}
+
+func (s *UpdateTargetLeaseSuite) TestTheCheckHandedAnotherFileIsHeldToThatFile() {
+	got := s.refuse(updateLease{scoped: true, checked: true}, "./magus run format:rw docs -- guides/other.md")
+	s.Require().True(got.refused())
+	s.Contains(got.Why, "`docs/guides/other.md`")
+	s.NotContains(got.Why, "**/*.md", "a glob it was not handed is not what it writes")
+}
+
+func (s *UpdateTargetLeaseSuite) TestTheCheckWithoutPathScopeIsHeldToItsGlobs() {
+	got := s.refuse(updateLease{checked: true}, "./magus run format:rw docs -- guides/jobs.md")
+	s.Require().True(got.refused(), "the op keeps its sources walk, so the forwarded file formats nothing")
+	s.Contains(got.Say, "`docs/**/*.md`")
+	s.Contains(got.Why, "`markdown::fmt` declares no path_scope")
+}
+
+func (s *UpdateTargetLeaseSuite) TestAnUpdateTargetWithoutPathScopeIsNoFormatter() {
+	got := s.refuse(updateLease{}, "./magus run format:rw docs -- guides/jobs.md")
+	s.Require().True(got.refused(), "only a formatter's update lets a row run a target other than its check")
+	s.Contains(got.Say, "is not lease docs/jobs's check")
+}
+
+func (s *UpdateTargetLeaseSuite) TestAnUnreadableFileIsRefusedUnchecked() {
+	if os.Geteuid() == 0 {
+		s.T().Skip("root reads a directory of mode 000")
+	}
+	got := s.refuse(updateLease{scoped: true, locked: true}, "./magus run format:rw docs -- guides/locked/a.md")
+	s.Require().True(got.refused())
+	s.Contains(got.Say, "could not be judged")
+	s.Contains(got.Say, "permission denied")
+	s.Contains(got.Why, "a file it cannot read")
 }
 
 func (s *UpdateTargetLeaseSuite) TestTheWholeTreeIsNarrowedToTheWritePaths() {
-	got := s.refuse(true, "./magus run format:rw docs")
+	got := s.refuse(updateLease{scoped: true}, "./magus run format:rw docs")
 	s.Require().True(got.refused(), "the whole tree is past the write paths")
 	s.Contains(got.Say, "`docs/**/*.md`")
 	s.Contains(got.Say, " run format:rw docs -- guides/jobs.md guides/index.md`.")
@@ -1429,28 +1458,28 @@ func (s *UpdateTargetLeaseSuite) TestTheWholeTreeIsNarrowedToTheWritePaths() {
 }
 
 func (s *UpdateTargetLeaseSuite) TestAForwardedFileIsNarrowedNeverReplaced() {
-	got := s.refuse(true, "./magus run format:rw docs -- guides/jobs.md guides/other.md")
+	got := s.refuse(updateLease{scoped: true}, "./magus run format:rw docs -- guides/jobs.md guides/other.md")
 	s.Require().True(got.refused())
 	s.Contains(got.Say, "`docs/guides/other.md`")
 	s.Contains(got.Say, " run format:rw docs -- guides/jobs.md`.", "index.md is a write path the worker did not name")
 }
 
 func (s *UpdateTargetLeaseSuite) TestOnlyForwardedFilesPastTheWritePathsOfferTheReadOnlyRun() {
-	got := s.refuse(true, "./magus run format:rw docs -- guides/other.md")
+	got := s.refuse(updateLease{scoped: true}, "./magus run format:rw docs -- guides/other.md")
 	s.Require().True(got.refused())
 	s.Contains(got.Say, " run format docs -- guides/other.md`.")
 	s.Contains(got.Why, "no narrower run is offered: `format` rewrites no file of the write paths")
 }
 
-func (s *UpdateTargetLeaseSuite) TestAnOpWithoutPathScopeIsOfferedNoNarrowedRun() {
-	got := s.refuse(false, "./magus run format:rw docs")
+func (s *UpdateTargetLeaseSuite) TestTheCheckWithoutPathScopeIsOfferedNoNarrowedRun() {
+	got := s.refuse(updateLease{checked: true}, "./magus run format:rw docs")
 	s.Require().True(got.refused())
 	s.Contains(got.Say, " run format docs`.", "a forwarded file would change nothing")
 	s.Contains(got.Why, "`markdown::fmt` declares no path_scope")
 }
 
 func (s *UpdateTargetLeaseSuite) TestAForwardedFlagOffersTheReadOnlyRun() {
-	got := s.refuse(true, "./magus run format:rw docs -- --check")
+	got := s.refuse(updateLease{scoped: true}, "./magus run format:rw docs -- --check")
 	s.Require().True(got.refused())
 	s.Contains(got.Say, " run format docs -- --check`.")
 	s.Contains(got.Why, "forwarded `--check` names no file inside project docs")

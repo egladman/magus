@@ -528,7 +528,7 @@ func denyWorkerCheckOnly(ctx context.Context, deps Dependencies, actingLease, co
 		return denial{
 			Say: fmt.Sprintf("magus workspace: `%s` is not lease %s's check; run %s.", r.target, me.ID, commands[0]),
 			Why: fmt.Sprintf("Lease %s's checks: %s. The checkout's integrator, "+integratorIs+", runs every other target serially, in its own tree, after it integrates the units.\n"+
-				"`%s` runs `%s`, which is neither that check nor a target declaring an output or update in lease %s's write paths. Any target passes read-only over the projects holding its write or read paths or named by its checks: name it with --no-default-charms and no rw charm. Another worktree's run of it shares no cache key with this one, so it replays nothing here and holds the machine. Name the target in your result's unresolved risks if the unit needs it.",
+				"`%s` runs `%s`, which is neither that check nor a target declaring an output, or a formatter's update, in lease %s's write paths. A formatter is a target whose every op takes forwarded files through path_scope. Any target passes read-only over the projects holding its write or read paths or named by its checks: name it with --no-default-charms and no rw charm. Another worktree's run of it shares no cache key with this one, so it replays nothing here and holds the machine. Name the target in your result's unresolved risks if the unit needs it.",
 				me.ID, strings.Join(commands, ", "), elideCommand(command), r.target, me.ID),
 		}
 	}
@@ -1289,7 +1289,9 @@ func (r targetRun) writesOutside(root string, projects []*types.Project, writePa
 		if err != nil && !errors.Is(err, errUnscoped) {
 			return nil, err
 		}
-		if err == nil && len(globs) == 0 {
+		// Forwarded files narrow the run only through ops that map them. Any other run
+		// formats nothing it was handed, or everything its globs reach.
+		if _, unscoped := fileScopedOps(p, name); err == nil && unscoped == nil {
 			for _, f := range files {
 				if _, covered, err := declarationCovering(writePaths, f); (err != nil || !covered) && !slices.Contains(outside, f) {
 					outside = append(outside, f)
@@ -1332,13 +1334,7 @@ func (r targetRun) narrowedRun(root string, projects []*types.Project, paths job
 		return narrowing{}, fmt.Errorf("`%s` selects %d projects, and a forwarded file is a path in one", r.target, len(projects))
 	}
 	p, name := projects[0], targetName(r.target)
-	if len(p.TargetOutputs[name]) > 0 {
-		return narrowing{}, fmt.Errorf("`%s` declares outputs, which no forwarded file narrows", name)
-	}
-	if chain := types.ChainUpdates(p, name, nil); len(chain) > 0 {
-		return narrowing{}, fmt.Errorf("a target `%s` needs rewrites `%s` whatever it is handed", name, chain[0].Pattern)
-	}
-	ops, err := scopedOps(p, name)
+	ops, err := fileScopedOps(p, name)
 	if err != nil {
 		return narrowing{}, err
 	}
@@ -1421,6 +1417,18 @@ func (r targetRun) narrowable(root string, p *types.Project, updates []types.Glo
 		}
 	}
 	return files, nil
+}
+
+// fileScopedOps are scopedOps when a forwarded file bounds all name writes in p: it
+// declares no output, and no target it needs declares an update.
+func fileScopedOps(p *types.Project, name string) ([]spells.Op, error) {
+	if len(p.TargetOutputs[name]) > 0 {
+		return nil, fmt.Errorf("`%s` declares outputs, which no forwarded file narrows", name)
+	}
+	if chain := types.ChainUpdates(p, name, nil); len(chain) > 0 {
+		return nil, fmt.Errorf("a target `%s` needs rewrites `%s` whatever it is handed", name, chain[0].Pattern)
+	}
+	return scopedOps(p, name)
 }
 
 // scopedOps are the ops name calls in p, when its forwarded args reach every one. Each
@@ -1826,14 +1834,27 @@ func leaseProducers(ctx context.Context, workspace func() (types.WorkspaceReposi
 	declared := map[[2]string]bool{}
 	for _, f := range files {
 		for _, c := range f.Claims {
-			if (c.Role == "output" || c.Role == "update") && c.Target != "" {
-				declared[[2]string{targetName(c.Target), path.Clean(cmp.Or(c.Project, "."))}] = true
+			key := [2]string{targetName(c.Target), path.Clean(cmp.Or(c.Project, "."))}
+			if c.Target != "" && (c.Role == "output" || c.Role == "update" && formats(ws, key[1], key[0])) {
+				declared[key] = true
 			}
 		}
 	}
 	return func(target, project string) bool {
 		return declared[[2]string{targetName(target), path.Clean(project)}]
 	}
+}
+
+// formats reports target in project as formatter-shaped: each op it calls maps a
+// forwarded file through path_scope. Another update target, a codemod say, rewrites
+// what no write path names, so only the row's check may run it.
+func formats(ws types.WorkspaceReader, project, target string) bool {
+	p := ws.Get(project)
+	if p == nil {
+		return false
+	}
+	_, err := scopedOps(p, target)
+	return err == nil
 }
 
 // zeroDuration reports a duration word that parses to zero, as "0" and "0s" do.
