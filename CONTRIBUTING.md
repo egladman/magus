@@ -203,22 +203,23 @@ A provider is the spell a magusfile selects for one contract
 A skill whose steps differ per product keeps each product's part at
 `provider/<vendor>/<product>/`, the same path as the spell
 ([ADR 0087](https://github.com/egladman/magus/blob/main/docs/decisions/0087-skills-nest-provider-parts.md)).
-The `skill-provider-parts` lint and `hack/policy/provider/` are planned there; until
-they land, steps 3 and 6 are done by hand. For a vendor `x` with products `review` and
-`ci`:
+The `skill-provider-parts` lint and a guard policy directory per vendor are planned
+there; until they land, steps 3 and 6 are done by hand. For a vendor with products
+`review` and `ci`:
 
-1. Write the spells `libs/spell/x/review/spell.buzz` and `libs/spell/x/ci/spell.buzz`,
-   whose `mgs_getName()` return `x-review` and `x-ci`. `libs/spell/gitlab/ci` is a worked
-   contract.
+1. Write the spells `libs/spell/<vendor>/review/spell.buzz` and
+   `libs/spell/<vendor>/ci/spell.buzz`, whose `mgs_getName()` return `<vendor>-review` and
+   `<vendor>-ci`. `libs/spell/gitlab/ci` is a worked contract.
 2. Wire them where they are used: `magus\review.provider(...)` in the root magusfile,
-   the CI key in `magus.yaml`, and `CI_PROVIDER: x-ci` in the pipeline file.
+   the CI key in `magus.yaml`, and `CI_PROVIDER: <vendor>-ci` in the pipeline file.
 3. Run the `conventions` target. `skill-provider-parts` lists each skill that has a
-   `provider/` directory and no part for the names now stated.
-4. In each, copy the nearest part, such as `provider/github/review/` to
-   `provider/x/review/`. Keep the exported names in `calls.buzz` and replace each body.
-   Rewrite `steps.md` in the product's own words.
-5. Add one row to the skill's `script/provider.buzz`.
-6. Put the guard rules for the vendor's CLI in `hack/policy/provider/x/`.
+   provider directory and no part for the names now stated.
+4. In each, copy the nearest part, such as GitHub's review part, to
+   `provider/<vendor>/review/`. Keep the exported names in `calls.buzz` and replace each
+   body. Rewrite `steps.md` in the product's own words.
+5. Add one row to the skill's provider script.
+6. Put the guard rules for the vendor's CLI in that vendor's guard policy directory, as
+   ADR 0087 plans it.
 7. Put Buzz the vendor's pipeline runs beside its pipeline file, such as `.gitlab/`.
 8. Add `libs/spell/x/` to `ALLOWED_DIRS` in `hack/lint/provider-io-is-buzz.buzz`.
 9. Run the parts' tests: `magus run buzz-test .`.
