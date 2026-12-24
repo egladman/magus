@@ -294,6 +294,31 @@ magus\project({
             "slots": 4,
             "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
         },
+        // race-test split into one unit per CI shard; each takes race-test's seat.
+        "race-test-guard": {
+            "timeout": "60m",
+            "memory_mb": 10240,
+            "slots": 4,
+            "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
+        },
+        "race-test-server": {
+            "timeout": "60m",
+            "memory_mb": 10240,
+            "slots": 4,
+            "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
+        },
+        "race-test-interp": {
+            "timeout": "60m",
+            "memory_mb": 10240,
+            "slots": 4,
+            "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
+        },
+        "race-test-rest": {
+            "timeout": "60m",
+            "memory_mb": 10240,
+            "slots": 4,
+            "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
+        },
         // cmd/magus alone, so it runs beside test's other needs.
         "cli-test": {
             "timeout": "25m",
@@ -3072,11 +3097,11 @@ fun test_inputs(ctx: magus\Context) > void {
     ctx.readsFiles(["MAGUS.md"]);
 }
 
-// Runs the race-enabled suite separately from the CLI and Buzz suites.
+// Runs the whole race-enabled suite, apart from the CLI and Buzz suites. ci runs it as
+// the four race-test-* units, so each can take its own shard.
 export fun race_test(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(generate, harness_install, proofreadlib\proofread_build);
-    // Declared so coverage_measure finds the profile after a cache hit.
-    ctx.writesFiles([".magus/coverage.race*.out"]);
+    ctx.writesFiles([".magus/coverage.race.out", ".magus/coverage.race.-*.out"]);
     final ran = raced_test(ctx, args: args, coverage: "-coverprofile=" + cov\profilePath(RACE_PROFILE, args: args));
     if (ran.error -> e) { throw e.message; }
 }
@@ -3084,10 +3109,49 @@ export fun race_test(ctx: magus\Context, args: [str]) > void !> any {
 // Apart from COVERAGE_PROFILE, so the merge never rewrites a cached output.
 final RACE_PROFILE = ".magus/coverage.race.out";
 
-fun raced_test(ctx: magus\Context, args: [str], coverage: str) > result\Result::<bool> {
+// Runs the race-enabled tests of the guard, agent, handler, job and queue packages.
+export fun race_test_guard(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(generate, harness_install, proofreadlib\proofread_build);
+    // Declared so coverage_measure finds the profile after a cache hit.
+    ctx.writesFiles([".magus/coverage.race.guard*.out"]);
+    final ran = raced_test(ctx, args: args, coverage: "-coverprofile=" + cov\profilePath(".magus/coverage.race.guard.out", args: args),
+        unit: "guard");
+    if (ran.error -> e) { throw e.message; }
+}
+
+// Runs the race-enabled tests of the server, graph, cache, doctor, dry-run, service,
+// session and spell packages, and libs.
+export fun race_test_server(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(generate, harness_install, proofreadlib\proofread_build);
+    ctx.writesFiles([".magus/coverage.race.server*.out"]);
+    final ran = raced_test(ctx, args: args, coverage: "-coverprofile=" + cov\profilePath(".magus/coverage.race.server.out", args: args),
+        unit: "server");
+    if (ran.error -> e) { throw e.message; }
+}
+
+// Runs the race-enabled tests of the interpreter, workspace, command, std, vcs and types
+// packages.
+export fun race_test_interp(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(generate, harness_install, proofreadlib\proofread_build);
+    ctx.writesFiles([".magus/coverage.race.interp*.out"]);
+    final ran = raced_test(ctx, args: args, coverage: "-coverprofile=" + cov\profilePath(".magus/coverage.race.interp.out", args: args),
+        unit: "interp");
+    if (ran.error -> e) { throw e.message; }
+}
+
+// Runs the race-enabled tests of every package the other three raced units leave.
+export fun race_test_rest(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(generate, harness_install, proofreadlib\proofread_build);
+    ctx.writesFiles([".magus/coverage.race.rest*.out"]);
+    final ran = raced_test(ctx, args: args, coverage: "-coverprofile=" + cov\profilePath(".magus/coverage.race.rest.out", args: args),
+        unit: "rest");
+    if (ran.error -> e) { throw e.message; }
+}
+
+fun raced_test(ctx: magus\Context, args: [str], coverage: str, unit: str? = null) > result\Result::<bool> {
     try {
         test_inputs(ctx);
-        final raced = raced_packages(ctx);
+        final raced = raced_packages(ctx, unit: unit);
         if (raced.error -> e) { return result\Result::<bool>{ error = e }; }
         go["go-test"](ctx.withEnv({"GOEXPERIMENT": "jsonv2"}),
             {"args": ["-race", "-timeout=15m", "-covermode=atomic", coverage] + raced.value! + args});
@@ -3097,7 +3161,9 @@ fun raced_test(ctx: magus\Context, args: [str], coverage: str) > result\Result::
     }
 }
 
-fun raced_packages(ctx: magus\Context) > result\Result::<[str]> {
+// Every package of the root module but cmd/magus, or those one raced unit owns. The
+// rest unit is the complement, so the four units take each listed package exactly once.
+fun raced_packages(ctx: magus\Context, unit: str? = null) > result\Result::<[str]> {
     try {
         final located = cov\modulePath(fs\readFile("go.mod"));
         if (located.error -> e) {
@@ -3118,7 +3184,45 @@ fun raced_packages(ctx: magus\Context) > result\Result::<[str]> {
         if (raced.len() < 2) {
             return result\fail::<[str]>("test: `go list ./...` named " + "{raced.len()}" + " package(s) to race; expected the whole module");
         }
-        return result\ok::<[str]>(raced);
+        if (unit == null) { return result\ok::<[str]>(raced); }
+
+        // Grouped to take about equal time on one runner each.
+        final claims = {
+            "guard": ["internal/guard", "internal/agent", "internal/handler", "internal/jobs", "internal/queue"],
+            "server": ["internal/server", "internal/graph", "internal/cache", "internal/doctor", "internal/dry",
+                "internal/service", "internal/sessions", "internal/spell", "libs"],
+            "interp": ["internal/interp", "internal/workspace", "cmd", "std", "vcs", "types"],
+        };
+        final used = mut {<str: bool>};
+        final selected = mut [<str>];
+        foreach (pkg in raced) {
+            final dir = if (pkg == located.value!) "." else pkg.sub(located.value!.len() + 1);
+            var owner = "rest";
+            foreach (name, prefixes in claims) {
+                foreach (prefix in prefixes) {
+                    if (dir == prefix or dir.startsWith(prefix + "/")) {
+                        if (owner != "rest" and owner != name) {
+                            return result\fail::<[str]>("test: raced units " + owner + " and " + name + " both claim " + dir);
+                        }
+                        owner = name;
+                        used[prefix] = true;
+                    }
+                }
+            }
+            if (owner == unit) { selected.append(pkg); }
+        }
+        foreach (name, prefixes in claims) {
+            foreach (prefix in prefixes) {
+                if (!used.hasKey(prefix)) {
+                    return result\fail::<[str]>("test: raced unit " + name + " claims " + prefix + ", which go list does not name");
+                }
+            }
+        }
+        // As above: an empty selection would test the current directory alone.
+        if (selected.len() == 0) {
+            return result\fail::<[str]>("test: raced unit " + unit! + " selects no package");
+        }
+        return result\ok::<[str]>(selected);
     } catch (err: any) {
         return result\caught::<[str]>(err, doing: "test: list the packages to race");
     }
@@ -3218,12 +3322,17 @@ export fun coverage_render(ctx: magus\Context, args: [str]) > void !> any {
 export fun coverage_measure(ctx: magus\Context, args: [str]) > void !> any {
     ctx.writesFiles([".magus/coverage.out"]);
     // The units ci runs under gha, not test: a replay needs the target a shard stored.
-    ctx.needs(generate, race_test, cli_test, gopherbuzz\test, diagnostics\test,
+    ctx.needs(generate, race_test_guard, race_test_server, race_test_interp, race_test_rest,
+        cli_test, gopherbuzz\test, diagnostics\test,
         conventionslib\test, testpairing\test, scipbuzz\test, xdg\test, textlib\test, clikit\test, termkit\test,
         safetyscissors\test, oci\test, secrets\test, codec\test, spelllib\test, buzz_test);
-    final merged = cov\mergeProfiles(fs\readFile(RACE_PROFILE), second: fs\readFile(CMD_MAGUS_PROFILE));
-    if (merged.error -> e) { throw e.message; }
-    fs\writeFile(COVERAGE_PROFILE, content: merged.value!);
+    var profile = fs\readFile(CMD_MAGUS_PROFILE);
+    foreach (unit in ["guard", "server", "interp", "rest"]) {
+        final merged = cov\mergeProfiles(fs\readFile(".magus/coverage.race.{unit}.out"), second: profile);
+        if (merged.error -> e) { throw e.message; }
+        profile = merged.value!;
+    }
+    fs\writeFile(COVERAGE_PROFILE, content: profile);
 }
 
 // Runs the in-file `test "..." {}` blocks in this repo's Buzz modules through magus's
@@ -3674,7 +3783,7 @@ export fun ci(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(build);
     if (ctx.hasCharm("gha")) {
         // Direct dependencies become separately schedulable units in the saved plan.
-        ctx.needs(lint, race_test, cli_test, advice_test, buzz_test);
+        ctx.needs(lint, race_test_guard, race_test_server, race_test_interp, race_test_rest, cli_test, advice_test, buzz_test);
         if (ctx.hasCharm("integration")) { ctx.needs(compress_cgo_test, completion_test); }
     } else {
         ctx.needs(lint, test);

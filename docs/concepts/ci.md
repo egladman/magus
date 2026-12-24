@@ -89,6 +89,20 @@ units. `magus run ci:gha --stdin --shard <id>` reads the saved plan and runs tha
 shard's units as one invocation. It refuses a plan evaluated under other charms
 or args, and a shard whose projects or digest disagree with its units.
 
+### Splitting a long suite
+
+A unit is one cache entry on one runner, so the longest unit is a floor no shard
+count lowers. To lower it, give each part of a long suite its own target and name
+every one in `ci`'s `ctx.needs`. A target reached only through another target's
+body is no unit.
+
+This repository's raced Go suite runs under `ci:gha` as `race-test-guard`,
+`race-test-server`, `race-test-interp` and `race-test-rest`. The first three
+declare package prefixes and `race-test-rest` takes the complement of `go list`,
+so a new package is raced without an edit. Each fails on a prefix that matches no
+package or that another one claims too. `race-test` still runs the whole suite in
+one go for local use.
+
 ## The checkout
 
 A build server starts from nothing, and how you clone decides what magus can
