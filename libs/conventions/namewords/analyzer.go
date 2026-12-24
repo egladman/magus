@@ -37,6 +37,12 @@ type refusal struct {
 	Reason string `yaml:"reason"`
 }
 
+// split is one splits row of refused-words.yaml: how a name reads as words.
+type split struct {
+	Name  string   `yaml:"name"`
+	Words []string `yaml:"words"`
+}
+
 // Options configures the analyzer returned by [New]. Words match a name's
 // words in any casing, regardless of case. The refused
 // trailing words are no option: refused-words.yaml, embedded here and read by
@@ -45,8 +51,7 @@ type Options struct {
 	// Module is the module whose own interfaces are judged like any method and
 	// whose projects hold the baselines. A method is exempt only when an
 	// interface outside Module requires its name. A plugin run fills it from the
-	// tree's go.mod. Empty, only the standard library is outside, and the
-	// working directory holds the policy file.
+	// tree's go.mod; [New] refuses it empty.
 	Module string `json:"module"`
 
 	// ShortForms are the abbreviations a name must not use as any of its words.
@@ -56,10 +61,14 @@ type Options struct {
 	Banned []Banned `json:"banned"`
 }
 
-// New returns the analyzer configured by opts, erroring when refused-words.yaml
-// is malformed or a banned rule is incomplete. A project's baseline is read the
-// first time one of its files is judged, and a malformed one fails that run.
+// New returns the analyzer configured by opts, erroring when opts names no
+// module, refused-words.yaml is malformed or a banned rule is incomplete. A
+// project's baseline is read the first time one of its files is judged, and a
+// malformed one fails that run.
 func New(opts Options) (*analysis.Analyzer, error) {
+	if opts.Module == "" {
+		return nil, errors.New("module is empty: name the module whose interfaces are judged and whose projects hold the baselines")
+	}
 	refused, err := parseRefused(refusedWords)
 	if err != nil {
 		return nil, fmt.Errorf("reading refused-words.yaml: %w", err)
@@ -80,6 +89,7 @@ func New(opts Options) (*analysis.Analyzer, error) {
 func parseRefused(data []byte) ([]refusal, error) {
 	var table struct {
 		Refused []refusal `yaml:"refused"`
+		Splits  []split   `yaml:"splits"`
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
@@ -101,10 +111,20 @@ func parseRefused(data []byte) ([]refusal, error) {
 		}
 		seen[strings.ToLower(r.Word)] = true
 	}
+	for i, s := range table.Splits {
+		if got := splitWords(s.Name); !slices.Equal(got, s.Words) {
+			return nil, fmt.Errorf("splits[%d]: %s splits into %q, not %q", i, s.Name, got, s.Words)
+		}
+	}
 	return table.Refused, nil
 }
 
 func run(pass *analysis.Pass, opts Options, refused []refusal, bl *baselines) error {
+	// The go command writes a test binary's main package into its cache, so
+	// it declares no name of this tree. golangci-lint drops it the same way.
+	if pass.Pkg.Name() == "main" && strings.HasSuffix(pass.Pkg.Path(), ".test") {
+		return nil
+	}
 	files, err := source.Files(pass)
 	if err != nil {
 		return err
@@ -127,21 +147,29 @@ func run(pass *analysis.Pass, opts Options, refused []refusal, bl *baselines) er
 			continue
 		}
 		test := source.IsTest(pass, f)
+		typed := slices.Contains(pass.Files, f)
 		if len(banned) > 0 && !generated {
 			checkBanned(pass, f, banned, test)
 		}
 		offending := map[string]bool{}
-		judgeName := func(id *ast.Ident, symbol string, exempt func() bool) {
+		judgeName := func(id *ast.Ident, symbol string, exempt func() (bool, error)) error {
 			suffix, short := judge(id.Name, refused, opts.ShortForms)
-			if suffix != nil && !exempt() {
-				offending[symbol] = true
-				if !place.excuses(symbol) {
-					pass.Reportf(id.Pos(), suffixMessage, id.Name, lastWord(id.Name), suffix.Reason)
+			if suffix != nil {
+				skip, err := exempt()
+				if err != nil {
+					return err
+				}
+				if !skip {
+					offending[symbol] = true
+					if !place.excuses(symbol) {
+						pass.Reportf(id.Pos(), suffixMessage, id.Name, lastWord(id.Name), suffix.Reason)
+					}
 				}
 			}
 			if short != "" && !generated {
 				pass.Reportf(id.Pos(), shortMessage, id.Name, short)
 			}
+			return nil
 		}
 		for _, decl := range f.Decls {
 			switch d := decl.(type) {
@@ -149,9 +177,15 @@ func run(pass *analysis.Pass, opts Options, refused []refusal, bl *baselines) er
 				if test && d.Recv == nil && isEntryPoint(d.Name.Name) {
 					continue
 				}
-				judgeName(d.Name, funcKey(d), func() bool {
-					return d.Recv != nil && satisfiesAny(pass, d, outsideOf()[d.Name.Name])
+				err := judgeName(d.Name, funcKey(d), func() (bool, error) {
+					if d.Recv == nil {
+						return false, nil
+					}
+					return satisfiesAny(pass, d, outsideOf()[d.Name.Name], typed)
 				})
+				if err != nil {
+					return err
+				}
 			case *ast.GenDecl:
 				for _, spec := range d.Specs {
 					ts, ok := spec.(*ast.TypeSpec)
@@ -164,9 +198,12 @@ func run(pass *analysis.Pass, opts Options, refused []refusal, bl *baselines) er
 					}
 					for _, m := range iface.Methods.List {
 						for _, name := range m.Names {
-							judgeName(name, ts.Name.Name+"."+name.Name, func() bool {
-								return requiredOutside(pass, ts, outsideOf()[name.Name])
+							err := judgeName(name, ts.Name.Name+"."+name.Name, func() (bool, error) {
+								return requiredOutside(pass, ts, outsideOf()[name.Name], typed)
 							})
+							if err != nil {
+								return err
+							}
 						}
 					}
 				}
@@ -203,21 +240,25 @@ func generator(f *ast.File) string {
 }
 
 // requiredOutside reports whether the interface ts declares implements one of
-// ifaces. Then an interface outside the module chose the method's name.
-func requiredOutside(pass *analysis.Pass, ts *ast.TypeSpec, ifaces []*types.Interface) bool {
+// ifaces. Then an interface outside the module chose the method's name. An
+// untyped file is one this platform's build excludes: see [satisfiesAny].
+func requiredOutside(pass *analysis.Pass, ts *ast.TypeSpec, ifaces []*types.Interface, typed bool) (bool, error) {
 	if len(ifaces) == 0 {
-		return false
+		return false, nil
+	}
+	if !typed {
+		return true, nil
 	}
 	obj, ok := pass.TypesInfo.Defs[ts.Name].(*types.TypeName)
 	if !ok {
-		return true
+		return false, fmt.Errorf("namewords: %s has no type information in %s", ts.Name.Name, pass.Fset.Position(ts.Pos()))
 	}
 	for _, iface := range ifaces {
 		if types.Implements(obj.Type(), iface) {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
 
 // judge returns the refused word name ends in, or nil, and the first short
@@ -274,8 +315,8 @@ func funcKey(d *ast.FuncDecl) string {
 }
 
 // splitWords splits name at underscores, hyphens, camel-case boundaries and
-// runs of digits, so every casing yields the same words. An acronym stays one word up to the capital that opens the next:
-// URLFor is URL, For.
+// digit runs. An acronym ends at the capital opening the next word: URLFor is
+// URL, For. The table's splits rows hold the Buzz copy to the same answer.
 func splitWords(name string) []string {
 	var words []string
 	for _, part := range strings.FieldsFunc(name, func(r rune) bool { return r == '_' || r == '-' }) {
@@ -352,9 +393,6 @@ func outsideMethods(pkg *types.Package, module string) map[string][]*types.Inter
 }
 
 func isOutside(path, module string) bool {
-	if module == "" {
-		return isStdlib(path)
-	}
 	return path != module && !strings.HasPrefix(path, module+"/")
 }
 
@@ -479,24 +517,19 @@ func reportMembers(expr ast.Expr, report func(*ast.Ident)) {
 	})
 }
 
-// isStdlib reports whether path names a standard library package: its first
-// element has no dot, as every module path's host does.
-func isStdlib(path string) bool {
-	first, _, _ := strings.Cut(path, "/")
-	return !strings.Contains(first, ".")
-}
-
 // satisfiesAny reports whether fn's receiver type, or a pointer to it,
-// implements one of ifaces.
-func satisfiesAny(pass *analysis.Pass, fn *ast.FuncDecl, ifaces []*types.Interface) bool {
+// implements one of ifaces. A file this build excludes is untyped, so the name
+// alone decides; the platform that compiles it checks the types.
+func satisfiesAny(pass *analysis.Pass, fn *ast.FuncDecl, ifaces []*types.Interface, typed bool) (bool, error) {
 	if len(ifaces) == 0 {
-		return false
+		return false, nil
+	}
+	if !typed {
+		return true, nil
 	}
 	obj, ok := pass.TypesInfo.Defs[fn.Name].(*types.Func)
 	if !ok {
-		// A file this platform's build excludes has no types, so the method
-		// name alone decides; the platform that compiles it checks the rest.
-		return true
+		return false, fmt.Errorf("namewords: %s has no type information in %s", fn.Name.Name, pass.Fset.Position(fn.Pos()))
 	}
 	recv := obj.Type().(*types.Signature).Recv().Type()
 	candidates := []types.Type{recv}
@@ -506,11 +539,11 @@ func satisfiesAny(pass *analysis.Pass, fn *ast.FuncDecl, ifaces []*types.Interfa
 	for _, iface := range ifaces {
 		for _, t := range candidates {
 			if types.Implements(t, iface) {
-				return true
+				return true, nil
 			}
 		}
 	}
-	return false
+	return false, nil
 }
 
 // policyFile sits at each project root, the nearest directory holding a go.mod.
@@ -569,31 +602,27 @@ func (p filePlace) excuses(symbol string) bool { return slices.Contains(p.symbol
 func (p filePlace) listed() []string { return p.symbols }
 
 // foreign reports whether the project declares gen a generator it does not own.
-func (p filePlace) foreign(gen string) bool { return gen != "" && p.generators[gen] }
+func (p filePlace) foreign(gen string) bool { return p.generators[gen] }
 
 func newBaselines(module string) *baselines {
 	return &baselines{module: module, byDir: map[string]loadedBaseline{}}
 }
 
-// place returns f's share of the baseline of the project holding it. A file
-// outside the module, or outside any project, has none.
+// place returns f's share of the baseline of the project holding it, the
+// nearest directory at or above f with a go.mod. A file outside the module or
+// any project is an error: no baseline could excuse its names.
 func (b *baselines) place(pass *analysis.Pass, f *ast.File) (filePlace, error) {
-	if b.module == "" {
-		rel, _ := source.Rel(pass, "", f)
-		l := b.at(".")
-		return filePlace{policy: l.policy, symbols: l.files[rel], generators: l.foreign}, l.err
-	}
-	if _, ok := source.Rel(pass, b.module, f); !ok {
-		return filePlace{}, nil
-	}
 	name := source.Name(pass, f)
+	if _, ok := source.Rel(pass, b.module, f); !ok {
+		return filePlace{}, fmt.Errorf("namewords: %s is in package %s, outside module %s", name, pass.Pkg.Path(), b.module)
+	}
 	dir, ok := deviation.Owner(name)
 	if !ok {
-		return filePlace{}, nil
+		return filePlace{}, fmt.Errorf("namewords: no go.mod at or above %s, so no project holds its baseline", name)
 	}
 	rel, err := filepath.Rel(dir, name)
 	if err != nil {
-		return filePlace{}, nil
+		return filePlace{}, fmt.Errorf("namewords: %s: %w", name, err)
 	}
 	l := b.at(dir)
 	return filePlace{policy: l.policy, symbols: l.files[filepath.ToSlash(rel)], generators: l.foreign}, l.err
@@ -605,22 +634,29 @@ func (b *baselines) at(dir string) loadedBaseline {
 	if l, ok := b.byDir[dir]; ok {
 		return l
 	}
-	l := loadBaseline(dir, b.module != "")
+	l := loadBaseline(dir)
 	b.byDir[dir] = l
 	return l
 }
 
-// loadBaseline reads dir's policy. A missing file or key excuses nothing. With
-// check, an entry naming no file under dir is an error, as is an empty or
-// repeated symbol.
-func loadBaseline(dir string, check bool) loadedBaseline {
+// loadBaseline reads dir's policy. A missing file or key excuses nothing. An
+// entry naming no file under dir is an error, as is an empty or repeated
+// symbol. Messages name the policy relative to the working directory, where
+// golangci-lint runs.
+func loadBaseline(dir string) loadedBaseline {
 	path := filepath.Join(dir, policyFile)
 	l := loadedBaseline{policy: path, files: map[string][]string{}}
-	if wd, err := os.Getwd(); err == nil {
-		if rel, err := filepath.Rel(wd, path); err == nil {
-			l.policy = filepath.ToSlash(rel)
-		}
+	wd, err := os.Getwd()
+	if err != nil {
+		l.err = fmt.Errorf("namewords: naming %s: %w", path, err)
+		return l
 	}
+	rel, err := filepath.Rel(wd, path)
+	if err != nil {
+		l.err = fmt.Errorf("namewords: naming %s: %w", path, err)
+		return l
+	}
+	l.policy = filepath.ToSlash(rel)
 	var p policy
 	if err := source.PolicyKey(path, "namewords", &p); err != nil {
 		l.err = fmt.Errorf("namewords: %s: %w", l.policy, err)
@@ -641,10 +677,8 @@ func loadBaseline(dir string, check bool) loadedBaseline {
 			}
 			seen[s] = true
 		}
-		if check {
-			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(file))); err != nil {
-				errs = append(errs, fmt.Errorf("namewords: %s: namewords.baseline names %s, which is not a file under %s: delete or fix the entry", l.policy, file, dir))
-			}
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(file))); err != nil {
+			errs = append(errs, fmt.Errorf("namewords: %s: namewords.baseline names %s, which is not a file under %s: delete or fix the entry", l.policy, file, dir))
 		}
 		l.files[file] = symbols
 	}
@@ -666,6 +700,7 @@ func loadBaseline(dir string, check bool) loadedBaseline {
 	for _, g := range p.Settings.ForeignGenerators {
 		if g.Generator == "" || strings.TrimSpace(g.Reason) == "" {
 			errs = append(errs, fmt.Errorf("namewords: %s: a foreign generator needs a generator and a reason", l.policy))
+			continue
 		}
 		l.foreign[g.Generator] = true
 	}
