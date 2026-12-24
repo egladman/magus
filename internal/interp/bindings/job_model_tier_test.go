@@ -153,7 +153,7 @@ func TestModelTiersDefaultToTheShippedDeclaration(t *testing.T) {
 	assert.Equal(t, "bounded", set.Default().Name())
 	routine, err := set.Parse("routine")
 	require.NoError(t, err)
-	assert.Equal(t, tier.Bounds{MaxContext: 100000}, tierBounds(t, set, routine))
+	assert.Equal(t, tier.Bounds{MaxContext: 400000}, tierBounds(t, set, routine))
 	bounded, err := set.Parse("bounded")
 	require.NoError(t, err)
 	assert.Zero(t, tierBounds(t, set, bounded).MaxLive, "the default caps no tier's live jobs")

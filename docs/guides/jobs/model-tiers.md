@@ -38,8 +38,13 @@ tiers are named for the work each takes:
 | `design`   | architecture, public APIs, migrations and integration | Opus            |
 | `frontier` | work moved up after it failed at `design`             | Fable           |
 
-Routine workers have a context limit of 100000 tokens. Their `full` preference
-asks for the reference up front so they can follow the detailed steps.
+Routine workers have a context limit of 400000 tokens. The limit is well past
+Haiku's 100000-token price step on purpose. Past the step, Haiku input, cache
+read and output cost 0.50, 0.05 and 2.50 USD per million tokens, against 2.00,
+0.10 and 10.00 for Sonnet. Stopping a routine worker and redoing its job on
+Sonnet costs more than letting it finish. The `full`
+skill preference asks for the reference up front so a routine worker can follow
+the detailed steps.
 Other tiers prefer `short` and consult linked sections as needed.
 No tier caps how many of its jobs
 are live at once; a cap applies only where a magusfile declares one. The module
@@ -110,7 +115,7 @@ fun claudeCode(tier: ModelTier) > str {
 
 fun bounds(tier: ModelTier) > magus\agent\ModelTierBounds {
     return match (tier) {
-        .routine -> magus\agent\ModelTierBounds{ maxContext = 100000 },
+        .routine -> magus\agent\ModelTierBounds{ maxContext = 400000 },
         .bounded -> magus\agent\ModelTierBounds{},
         .design -> magus\agent\ModelTierBounds{},
         .frontier -> magus\agent\ModelTierBounds{ maxLive = 1 },

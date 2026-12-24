@@ -21,7 +21,9 @@ export final defaultTier = ModelTier.bounded;
 /// that declares one.
 export fun bounds(tier: ModelTier) > magus\agent\ModelTierBounds {
     return match (tier) {
-        .routine -> magus\agent\ModelTierBounds{ maxContext = 100000 },
+        // High on purpose: past its long-context price step, a routine model still
+        // costs less than redoing a stopped job at the bounded tier.
+        .routine -> magus\agent\ModelTierBounds{ maxContext = 400000 },
         .bounded -> magus\agent\ModelTierBounds{},
         .design -> magus\agent\ModelTierBounds{},
         .frontier -> magus\agent\ModelTierBounds{},
