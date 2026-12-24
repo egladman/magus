@@ -503,15 +503,6 @@ func denyWorkerCheckOnly(ctx context.Context, deps Dependencies, actingLease, co
 		case v.op:
 			return opRewriteDenial(v, me, deps.DefaultCharms)
 		case len(v.outside) > 0:
-			if v.narrowed != "" {
-				// The narrowed run is the fix: it passes, where the read-only run writes nothing.
-				return denial{
-					Say: fmt.Sprintf("magus workspace: `%s` rewrites %s outside lease %s's write paths; run `%s`.", v.run.target, outsideShown(v.outside), me.ID, v.narrowed),
-					Why: fmt.Sprintf("Under the rw charm `%s` writes `%s`, which lease %s's write paths (%s) do not cover.\n"+
-						"`%s` rewrites only files they cover. The checkout's integrator, "+integratorIs+", rewrites the rest after it integrates the units; name the files in your result's unresolved risks if the unit needs them.",
-						v.run.target, strings.Join(v.outside, "`, `"), me.ID, writePathsShown(me), v.narrowed),
-				}
-			}
 			return rewriteDenial(v, me, deps.DefaultCharms)
 		case v.permitted, vetsWritePaths(v.run, me.Paths.Write, deps):
 			continue
@@ -655,8 +646,10 @@ type runVerdict struct {
 	permitted bool
 	// outside are the globs a permitted run writes past the write paths under the rw charm.
 	outside []string
-	// narrowed is that run handed only files of the write paths, or "" when none apply.
-	narrowed string
+	// narrowed is that run handed only files of the write paths. unnarrowed is why the
+	// rule could build none.
+	narrowed   *narrowing
+	unnarrowed error
 	// op is a permitted run of a spell op on its own under an rw charm the op honors: no
 	// declaration says what it writes. composers are the magusfile targets calling it in
 	// the projects the run selects.
@@ -719,8 +712,16 @@ func (j rowJudge) verdict(r targetRun) runVerdict {
 		v.op, v.composers = true, r.composers(j.graph)
 		return v
 	}
-	if v.outside = r.writesOutside(j.root, projects, j.row.Paths.Write, own); len(v.outside) > 0 {
-		v.narrowed = r.narrowedRun(j.root, projects, j.row.Paths)
+	if v.outside, err = r.writesOutside(j.root, projects, j.row.Paths.Write, own); err != nil {
+		v.unchecked = fmt.Errorf("reading what %s writes: %w", r.target, err)
+		return v
+	}
+	if len(v.outside) > 0 {
+		if n, err := r.narrowedRun(j.root, projects, j.row.Paths); err != nil {
+			v.unnarrowed = err
+		} else {
+			v.narrowed = &n
+		}
 	}
 	return v
 }
@@ -864,10 +865,13 @@ func uncheckedDenial(v runVerdict, me jobtypes.Job, checks []types.LeaseCheck, d
 	if v.permitted {
 		next = v.run.readOnly(defaults)
 	}
+	why := fmt.Sprintf("Without the workspace's declarations nothing says which project `%s` selects or what it writes, so it is refused rather than run unchecked. Once the workspace loads, the run is judged as usual.", v.run.target)
+	if errors.As(v.unchecked, new(unreadableFile)) {
+		why = fmt.Sprintf("Nothing says whether `%s` rewrites a file it cannot read, so it is refused rather than run unchecked.", v.run.target)
+	}
 	return denial{
 		Say: fmt.Sprintf("magus workspace: `%s` could not be judged against lease %s's write paths: %s; run `%s`.", v.run.target, me.ID, uncheckedCause(v.unchecked), next),
-		Why: fmt.Sprintf("%v.\nWithout the workspace's declarations nothing says which project `%s` selects or what it writes, so it is refused rather than run unchecked. Once the workspace loads, the run is judged as usual.",
-			v.unchecked, v.run.target),
+		Why: fmt.Sprintf("%v.\n%s", v.unchecked, why),
 	}
 }
 
@@ -880,6 +884,9 @@ func uncheckedCause(err error) string {
 		return "opening the workspace outlasted the guard's budget"
 	case errors.Is(err, errNoDependency):
 		return "the guard was handed no way to open the workspace"
+	}
+	if u := new(unreadableFile); errors.As(err, u) {
+		return u.Error()
 	}
 	// The wraps say what the guard was reading; the innermost error says what failed.
 	for inner := errors.Unwrap(err); inner != nil; inner = errors.Unwrap(err) {
@@ -1268,20 +1275,21 @@ func catalogOp(catalog []*spells.Spell, target string) (spells.Op, bool) {
 // writesOutside is each rooted glob an rw run declares writing, chain updates included,
 // that no write path covers and own does not regenerate. A run handed only files its
 // update globs match rewrites those, so it is held to them.
-func (r targetRun) writesOutside(root string, projects []*types.Project, writePaths []string, own []jobs.RegeneratedOutput) (outside []string) {
+func (r targetRun) writesOutside(root string, projects []*types.Project, writePaths []string, own []jobs.RegeneratedOutput) ([]string, error) {
+	var outside []string
 	name := targetName(r.target)
 	for _, p := range projects {
 		var globs []types.Glob
 		for _, ref := range p.TargetOutputs[name] {
 			globs = append(globs, ref.Rooted(p.Path))
 		}
-		var updates []types.Glob
-		for _, ref := range p.TargetUpdates[name] {
-			updates = append(updates, ref.Rooted(p.Path))
-		}
 		// A nil lookup keeps the chain in p.
-		updates = append(updates, types.ChainUpdates(p, name, nil)...)
-		if files, ok := r.updatedFiles(root, p, updates); ok && len(globs) == 0 {
+		updates := append(updateGlobs(p, name), types.ChainUpdates(p, name, nil)...)
+		files, err := r.updatedFiles(root, p, updates)
+		if err != nil && !errors.Is(err, errUnscoped) {
+			return nil, err
+		}
+		if err == nil && len(globs) == 0 {
 			for _, f := range files {
 				if _, covered, err := declarationCovering(writePaths, f); (err != nil || !covered) && !slices.Contains(outside, f) {
 					outside = append(outside, f)
@@ -1296,79 +1304,237 @@ func (r targetRun) writesOutside(root string, projects []*types.Project, writePa
 			}
 		}
 	}
-	return outside
+	return outside, nil
 }
 
-// narrowedRun is r handed the write-path files its update globs match. It is "" unless r
-// selects one project, declaring no output, and such a file exists.
-func (r targetRun) narrowedRun(root string, projects []*types.Project, paths jobtypes.Paths) string {
-	if len(projects) != 1 {
-		return ""
-	}
-	p, name := projects[0], targetName(r.target)
-	if len(p.TargetOutputs[name]) > 0 {
-		return ""
-	}
-	var updates []types.Glob
+// updateGlobs are the globs name declares updating in p, rooted at the workspace.
+func updateGlobs(p *types.Project, name string) []types.Glob {
+	updates := make([]types.Glob, 0, len(p.TargetUpdates[name]))
 	for _, ref := range p.TargetUpdates[name] {
 		updates = append(updates, ref.Rooted(p.Path))
 	}
+	return updates
+}
+
+// narrowing is a refused rw run handed only files of the write paths, which passes.
+type narrowing struct {
+	// command keeps the run's target, charms and projects.
+	command string
+	// left are the candidate files command leaves out, each with why.
+	left []string
+}
+
+// narrowedRun is r handed only write-path files it rewrites, or why none can be. It
+// narrows the files the worker forwarded and never replaces them. An op without
+// path_scope keeps its sources walk, so a forwarded file can change nothing.
+func (r targetRun) narrowedRun(root string, projects []*types.Project, paths jobtypes.Paths) (narrowing, error) {
+	if len(projects) != 1 {
+		return narrowing{}, fmt.Errorf("`%s` selects %d projects, and a forwarded file is a path in one", r.target, len(projects))
+	}
+	p, name := projects[0], targetName(r.target)
+	if len(p.TargetOutputs[name]) > 0 {
+		return narrowing{}, fmt.Errorf("`%s` declares outputs, which no forwarded file narrows", name)
+	}
+	if chain := types.ChainUpdates(p, name, nil); len(chain) > 0 {
+		return narrowing{}, fmt.Errorf("a target `%s` needs rewrites `%s` whatever it is handed", name, chain[0].Pattern)
+	}
+	ops, err := scopedOps(p, name)
+	if err != nil {
+		return narrowing{}, err
+	}
+	candidates, err := r.narrowable(root, p, updateGlobs(p, name), paths)
+	if err != nil {
+		return narrowing{}, err
+	}
+	var n narrowing
 	var files []string
-	for _, w := range paths.Write {
-		file, _ := jobtypes.SplitClaim(w)
-		file = path.Clean(file)
+	for _, file := range candidates {
 		rel := file
 		if dir := path.Clean(p.Path); dir != "." {
-			var under bool
-			if rel, under = strings.CutPrefix(file, dir+"/"); !under {
-				continue
-			}
+			rel = strings.TrimPrefix(file, dir+"/")
 		}
-		_, denied, err := declarationCovering(paths.Deny, file)
-		if err != nil || denied || !slices.ContainsFunc(updates, func(g types.Glob) bool { return g.Match(file) }) {
+		inside, err := operandsInside(ops, p.Path, rel, paths)
+		if err != nil {
+			return narrowing{}, err
+		}
+		if !inside {
+			n.left = append(n.left, file+" (no op takes it inside the write paths)")
 			continue
 		}
-		if info, err := os.Stat(filepath.Join(root, filepath.FromSlash(file))); err != nil || !info.Mode().IsRegular() {
+		quoted, err := syntax.Quote(rel, syntax.LangBash)
+		if err != nil {
+			n.left = append(n.left, fmt.Sprintf("%s (%v)", file, err))
 			continue
 		}
-		if q, err := syntax.Quote(rel, syntax.LangBash); err == nil {
-			rel = q
-		}
-		files = append(files, rel)
+		files = append(files, quoted)
 	}
 	if len(files) == 0 {
-		return ""
+		return narrowing{}, fmt.Errorf("`%s` rewrites no file of the write paths its ops take, leaving out %s", name, cmp.Or(strings.Join(n.left, ", "), "none"))
 	}
 	args := append([]string{r.target}, r.projects...)
-	args = append(args, "--budget-wait", "0")
 	if r.noDefaultCharms {
 		args = append(args, "--no-default-charms")
 	}
-	return hint.Run.With(append(append(args, "--"), files...)...)
+	n.command = hint.Run.With(append(append(args, "--"), files...)...)
+	return n, nil
 }
 
-// updatedFiles is each forwarded argument rooted in p, when every one is an existing file
-// inside the workspace that one of updates matches. ok is false for any other argument, or none.
-func (r targetRun) updatedFiles(root string, p *types.Project, updates []types.Glob) (files []string, ok bool) {
-	if len(r.forwarded) == 0 || len(updates) == 0 {
-		return nil, false
+// narrowable are the files a narrowed run may be handed, inside the write paths and
+// outside the deny paths. They are the forwarded files, or with none forwarded the
+// write-path files updates match.
+func (r targetRun) narrowable(root string, p *types.Project, updates []types.Glob, paths jobtypes.Paths) ([]string, error) {
+	var named []string
+	if len(r.forwarded) > 0 {
+		forwarded, err := r.updatedFiles(root, p, updates)
+		if err != nil {
+			return nil, err
+		}
+		named = forwarded
+	} else {
+		for _, w := range paths.Write {
+			file, _ := jobtypes.SplitClaim(w)
+			file = path.Clean(file)
+			if dir := path.Clean(p.Path); dir != "." && !strings.HasPrefix(file, dir+"/") {
+				continue
+			}
+			updated, err := updatesFile(root, file, updates)
+			if err != nil {
+				return nil, err
+			}
+			if updated {
+				named = append(named, file)
+			}
+		}
 	}
+	var files []string
+	for _, file := range named {
+		_, covered, err := declarationCovering(paths.Write, file)
+		if err != nil {
+			return nil, err
+		}
+		_, denied, err := declarationCovering(paths.Deny, file)
+		if err != nil {
+			return nil, err
+		}
+		if covered && !denied && !slices.Contains(files, file) {
+			files = append(files, file)
+		}
+	}
+	return files, nil
+}
+
+// scopedOps are the ops name calls in p, when its forwarded args reach every one. Each
+// must map a forwarded file to operands through path_scope, as go::go-fmt does.
+func scopedOps(p *types.Project, name string) ([]spells.Op, error) {
+	if slices.Contains(p.DynamicSpellTargets, name) {
+		return nil, fmt.Errorf("`%s` calls ops its magusfile names only at run time", name)
+	}
+	if !slices.Contains(p.DispatchOnlyTargets, name) && !slices.Contains(p.ForwardingTargets, name) {
+		return nil, fmt.Errorf("`%s` does not hand its forwarded args to the ops it calls", name)
+	}
+	var ops []spells.Op
+	for _, use := range p.TargetSpellOps[name] {
+		i := slices.IndexFunc(p.ResolvedSpells, func(s *spells.Spell) bool { return s.Name() == use.Spell })
+		if i < 0 {
+			return nil, fmt.Errorf("`%s` calls spell %s, which project %s does not bind", name, use.Spell, cmp.Or(p.Path, "."))
+		}
+		for _, opName := range use.Ops {
+			op, ok := p.ResolvedSpells[i].Op(types.Normalize(opName))
+			if !ok {
+				return nil, fmt.Errorf("`%s` calls %s::%s, which spell %s does not declare", name, use.Spell, opName, use.Spell)
+			}
+			if len(op.PathScope) == 0 {
+				return nil, fmt.Errorf("`%s::%s` declares no path_scope, so it keeps its sources walk and its tool may ignore a forwarded file", use.Spell, opName)
+			}
+			ops = append(ops, op)
+		}
+	}
+	if len(ops) == 0 {
+		return nil, fmt.Errorf("`%s` calls no spell op", name)
+	}
+	return ops, nil
+}
+
+// operandsInside reports every operand ops map rel to inside the write paths and outside
+// the deny paths. A file no op takes is not inside: each op drops it, so it changes nothing.
+func operandsInside(ops []spells.Op, dir, rel string, paths jobtypes.Paths) (bool, error) {
+	taken := false
+	for _, op := range ops {
+		operands, keep := op.ScopePath(rel)
+		if !keep {
+			continue
+		}
+		taken = true
+		for _, o := range operands {
+			rooted := path.Join(dir, o)
+			_, covered, err := declarationCovering(paths.Write, rooted)
+			if err != nil {
+				return false, err
+			}
+			_, denied, err := declarationCovering(paths.Deny, rooted)
+			if err != nil {
+				return false, err
+			}
+			if !covered || denied {
+				return false, nil
+			}
+		}
+	}
+	return taken, nil
+}
+
+// errUnscoped marks forwarded args that do not narrow an update target to files.
+var errUnscoped = errors.New("the run rewrites everything its update globs reach")
+
+// updatedFiles is each forwarded argument rooted in p, when every one is an existing file
+// inside the workspace that one of updates matches. Any other argument, or none, fails
+// with errUnscoped.
+func (r targetRun) updatedFiles(root string, p *types.Project, updates []types.Glob) ([]string, error) {
+	if len(r.forwarded) == 0 {
+		return nil, fmt.Errorf("`%s` was forwarded no file: %w", r.target, errUnscoped)
+	}
+	files := make([]string, 0, len(r.forwarded))
 	for _, arg := range r.forwarded {
 		rel := path.Clean(filepath.ToSlash(arg))
 		if strings.HasPrefix(arg, "-") || path.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, "../") {
-			return nil, false
+			return nil, fmt.Errorf("forwarded `%s` names no file inside project %s: %w", arg, cmp.Or(p.Path, "."), errUnscoped)
 		}
 		rooted := path.Join(p.Path, rel)
-		if info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rooted))); err != nil || !info.Mode().IsRegular() {
-			return nil, false
+		updated, err := updatesFile(root, rooted, updates)
+		if err != nil {
+			return nil, err
 		}
-		if !slices.ContainsFunc(updates, func(g types.Glob) bool { return g.Match(rooted) }) {
-			return nil, false
+		if !updated {
+			return nil, fmt.Errorf("forwarded `%s` is no existing file `%s` declares updating: %w", arg, targetName(r.target), errUnscoped)
 		}
 		files = append(files, rooted)
 	}
-	return files, true
+	return files, nil
 }
+
+// updatesFile reports rooted as an existing regular file one of updates matches. A missing
+// file is not one; any other stat failure is returned, since nothing then says what it is.
+func updatesFile(root, rooted string, updates []types.Glob) (bool, error) {
+	if !slices.ContainsFunc(updates, func(g types.Glob) bool { return g.Match(rooted) }) {
+		return false, nil
+	}
+	info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rooted)))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, unreadableFile{err}
+	}
+	return info.Mode().IsRegular(), nil
+}
+
+// unreadableFile is a file a run is judged by that could not be read. The workspace
+// loaded, so the refusal names the file rather than a load failure.
+type unreadableFile struct{ err error }
+
+func (u unreadableFile) Error() string { return u.err.Error() }
+
+func (u unreadableFile) Unwrap() error { return u.err }
 
 // checksWrittenModule reports a run of a target testing or linting each project it names,
 // every one owning a file of writePaths ([jobs.ModuleChecks]). Every project, `/`, is beyond

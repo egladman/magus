@@ -13,16 +13,26 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/job"
 )
 
-// rewriteDenial words the refusal of a run the rw charm would have write
-// past the row's write paths. Say names the files, since a host shows the
-// agent Say and leaves Why behind the verdict's ref.
+// rewriteDenial refuses an rw run past the write paths. Say names the files:
+// a host shows Say and hides Why behind the ref. A narrowed run is the next
+// step when one exists, since the read-only run writes nothing.
 func rewriteDenial(v runVerdict, me job.Job, defaults []string) denial {
 	r, next := v.run, v.run.readOnly(defaults)
+	does := "reports the same drift without writing it"
+	switch {
+	case v.narrowed != nil:
+		next, does = v.narrowed.command, "rewrites only files they cover"
+		if len(v.narrowed.left) > 0 {
+			does += ", leaving out " + strings.Join(v.narrowed.left, ", ")
+		}
+	case v.unnarrowed != nil:
+		does += fmt.Sprintf("; no narrower run is offered: %v", v.unnarrowed)
+	}
 	return denial{
 		Say: fmt.Sprintf("magus workspace: `%s` rewrites %s outside lease %s's write paths; run `%s`.", r.target, outsideShown(v.outside), me.ID, next),
 		Why: fmt.Sprintf("Under the rw charm `%s` writes `%s`, which lease %s's write paths (%s) do not cover.\n"+
-			"`%s` reports the same drift without writing it. The checkout's integrator, "+integratorIs+", rewrites the rest after it integrates the units; name the files in your result's unresolved risks if the unit needs them.",
-			r.target, strings.Join(v.outside, "`, `"), me.ID, writePathsShown(me), next),
+			"`%s` %s. The checkout's integrator, "+integratorIs+", rewrites the rest after it integrates the units; name the files in your result's unresolved risks if the unit needs them.",
+			r.target, strings.Join(v.outside, "`, `"), me.ID, writePathsShown(me), next, does),
 	}
 }
 
