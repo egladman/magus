@@ -941,23 +941,8 @@ func jobFork(ctx context.Context, root string, args []string) error {
 			}
 			worktree.Binary, built, placed = filepath.Join(worktree.Root, "magus"), !reused, true
 		}
-		// A binary an adopted checkout already holds may be anyone's build.
-		if !made && !placed && worktree.BinaryDigest == "" && worktree.Binary != "" {
-			if why := unpinnable(ctx, store.Actor(), worktree); why != "" {
-				slog.InfoContext(ctx, fmt.Sprintf("%s records no pin for %s: %s. After a rebuild there, the root pins it with `%s`",
-					row.ID, worktree.Binary, why, jobs.PinCommand(row.ID)), attr.Notice("note"))
-			} else {
-				placed = true
-			}
-		}
-		if _, err := os.Stat(worktree.Binary); placed && errors.Is(err, fs.ErrNotExist) {
-			slog.InfoContext(ctx, fmt.Sprintf("%s holds no %s after its bootstrap, so the row records no pin and the hook hands it no call", row.ID, worktree.Binary), attr.Notice("note"))
-			placed = false
-		}
-		if placed {
-			if worktree.BinaryDigest, err = jobs.BinaryDigest(worktree.Binary); err != nil {
-				return jobs.FailedProvision(ctx, store, worktree, made, keepForkEvidence(root), fmt.Errorf("pinning %s: %w", worktree.Binary, err))
-			}
+		if err := pinForkBinary(ctx, store.Actor(), row.ID, made, placed, &worktree); err != nil {
+			return jobs.FailedProvision(ctx, store, worktree, made, keepForkEvidence(root), err)
 		}
 		// The job starts from what its checkout holds, not from the forker's tree.
 		start := jobs.StartCheckpoint(ctx, row.Checkpoint, worktree)
@@ -2406,6 +2391,33 @@ func readsTree(ctx context.Context, bin, root string) bool {
 		return bin != ""
 	}
 	return err == nil && jobs.BinaryContract(ctx, bin) == tree
+}
+
+// pinForkBinary records in wt the digest of its ./magus: one this fork placed,
+// or one an adopted checkout holds that [unpinnable] passes.
+func pinForkBinary(ctx context.Context, actor jobtypes.Actor, id string, made, placed bool, wt *jobtypes.Worktree) error {
+	// A binary an adopted checkout already holds may be anyone's build.
+	if !made && !placed && wt.BinaryDigest == "" && wt.Binary != "" {
+		if why := unpinnable(ctx, actor, *wt); why != "" {
+			slog.InfoContext(ctx, fmt.Sprintf("%s records no pin for %s: %s. After a rebuild there, the root pins it with `%s`",
+				id, wt.Binary, why, jobs.PinCommand(id)), attr.Notice("note"))
+			return nil
+		}
+		placed = true
+	}
+	if !placed {
+		return nil
+	}
+	if _, err := os.Stat(wt.Binary); errors.Is(err, fs.ErrNotExist) {
+		slog.InfoContext(ctx, fmt.Sprintf("%s holds no %s after its bootstrap, so the row records no pin and the hook hands it no call", id, wt.Binary), attr.Notice("note"))
+		return nil
+	}
+	digest, err := jobs.BinaryDigest(wt.Binary)
+	if err != nil {
+		return fmt.Errorf("pinning %s: %w", wt.Binary, err)
+	}
+	wt.BinaryDigest = digest
+	return nil
 }
 
 // unpinnable says why a fork by actor does not pin the ./magus that the
