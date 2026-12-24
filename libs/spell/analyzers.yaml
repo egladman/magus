@@ -72,6 +72,11 @@ no-throw:
       golang/golangci.buzz: 2
 
 namewords:
+  settings:
+    # Output of a generator this tree does not own is not judged.
+    foreign-generators:
+      - generator: mockery
+        reason: a third-party tool names a mock's methods after the interface it mocks
   # file: [Recv.Name or Name] of each function or method whose name ends in a word
   # libs/conventions/namewords/refused-words.yaml refuses. namewords judges the .go
   # rows, hack/lint/names-say-what-not-where.buzz the .buzz rows. The list only shrinks.
@@ -88,3 +93,8 @@ namewords:
     rust/spell_test.buzz: [claimAt]
     typescript/spell.buzz: [ownerOf, packageAt, targetsOf, workspaceOf]
     typescript/spell_test.buzz: [claimAt, opsOf]
+  # A name a wire or an op binds, kept with the reason.
+  exits:
+    - path: github/queue/spell.buzz
+      symbol: approval_at
+      reason: the queue provider dispatches its approval_at op by this function's name

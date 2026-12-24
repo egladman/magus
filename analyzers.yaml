@@ -2385,6 +2385,15 @@ proofread:
     vcs/version_test.go: {code-comment-sentence: 1}
 
 namewords:
+  settings:
+    # Output of a generator this tree does not own is not judged.
+    foreign-generators:
+      - generator: mockery
+        reason: a third-party tool names a mock's methods after the interface it mocks
+      - generator: protoc-gen-go
+        reason: a third-party tool names a message's getters after its proto fields
+      - generator: protoc-gen-connect-go
+        reason: a third-party tool names a client's methods after its proto service
   # file: [Recv.Name or Name] of each function or method whose name ends in a word
   # libs/conventions/namewords/refused-words.yaml refuses. namewords judges the .go
   # rows, hack/lint/names-say-what-not-where.buzz the .buzz rows. The list only shrinks.
@@ -2520,7 +2529,9 @@ namewords:
     internal/queue/apply.go: [applyRun.regenerateAt]
     internal/queue/apply_test.go: [doubles.mergedAt, doubles.mergesAt]
     internal/queue/provider/provider.go: [Script.ApprovalAt]
+    internal/queue/types/provider.go: [Provider.ApprovalAt]
     internal/render/md/md.go: [alignAt]
+    internal/review/diff_content.go: [ContentSource.FileAt]
     internal/review/receipt.go: [Store.ReviewedAt]
     internal/sandbox/launch_test.go: [kernelAt]
     internal/server/registry_test.go: [newTestRegistryAt]
@@ -2554,10 +2565,11 @@ namewords:
     std/log.go: [LogAt]
     std/vcs.go: [resolveVCSAt, vcsAt]
     types/job_view.go: [decodeAt]
+    types/vcs.go: [RevisionFileReader.ReadFileAt, RevisionLister.ListFilesAt]
     types/version.go: [MagusBuild.stampedAt]
     vcs/checkouts.go: [madeCheckoutAt]
     vcs/compare_test.go: [unreadableRevision.ReadFileAt]
-    vcs/content_id.go: [gitVCS.ContentIDsAt]
+    vcs/content_id.go: [ContentIdentifier.ContentIDsAt, gitVCS.ContentIDsAt]
     vcs/git.go: [gitVCS.ListFilesAt, gitVCS.ReadFileAt]
     vcs/hg.go: [filesAt, hgVCS.ListFilesAt, hgVCS.ReadFileAt]
     vcs/hg_test.go: [hgForwardSuite.commitAt]
@@ -2566,3 +2578,8 @@ namewords:
     vcs/sapling.go: [saplingVCS.ListFilesAt, saplingVCS.ReadFileAt]
     vcs/unsupported.go: [declines.ReadFileAt]
     vcs/vcs_test.go: [listFilesAt]
+  # A name a wire or an op binds, kept with the reason.
+  exits:
+    - path: benchmarks/large-monorepo/queue-local.buzz
+      symbol: approval_at
+      reason: the queue provider dispatches its approval_at op by this function's name
