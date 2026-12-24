@@ -1,7 +1,9 @@
 namespace mergebaseintobranches;
 
-// Cost: one merge and one regeneration per branch, and a push each.
+// Cost: per branch a merge, a regeneration and a push; one no worktree holds also pays for a
+// fresh worktree and its build.
 
+import "env";
 import "flags";
 import "fs";
 import "magus";
@@ -15,6 +17,8 @@ import "hack/dev/bootstrap-checkout" as bootstrap;
 import "hack/lib/prompt";
 
 import "assert";
+
+final SCRATCH = "magus/tmp/merge-base";
 
 final SUMMARY = "bring the base into each branch";
 final SERVES = ["replaces:git merge"];
@@ -77,13 +81,18 @@ export fun branchesProblem(branches: [str]) > str {
     return "";
 }
 
-// fetchArgv brings each origin ref the stack merges up to date, [] for
+// fetchArgv brings each origin ref the stack merges, and each named branch, up to date, [] for
 // none. A merge of a stale ref changes nothing.
-export fun fetchArgv(stack: [Step]) > [str] {
+export fun fetchArgv(stack: [Step], branches: [str] = []) > [str] {
     final refs = mut [<str>];
     foreach (s in stack) {
         if (s.against.startsWith("origin/") and refs.indexOf(s.against.sub(7)) == null) {
             refs.append(s.against.sub(7));
+        }
+    }
+    foreach (branch in branches) {
+        if (refs.indexOf(branch) == null) {
+            refs.append(branch);
         }
     }
     if (refs.len() == 0) {
@@ -92,59 +101,153 @@ export fun fetchArgv(stack: [Step]) > [str] {
     return ["fetch", "--no-tags", "--quiet", "origin"] + refs;
 }
 
-fun fetchBases(sh: Shell, stack: [Step]) > result\Result::<str> {
-    final argv = fetchArgv(stack);
+// onOrigin is which of the branches origin holds; fetching one it lacks fails.
+fun onOrigin(sh: Shell, branches: [str]) > result\Result::<[str]> {
+    final argv = ["ls-remote", "--heads", "origin"] + branches.map(fun (index: int, b: str) > str => "refs/heads/{b}");
+    final listed = must(sh.git("", args: argv), what: "git {argv.join(" ")}");
+    if (listed.error -> err) {
+        return result\Result::<[str]>{ error = err };
+    }
+    final held = mut [<str>];
+    foreach (line in lines(listed.value!)) {
+        final ref = line.indexOf("refs/heads/");
+        if (ref != null) {
+            held.append(line.sub(ref! + 11));
+        }
+    }
+    return result\ok::<[str]>(held);
+}
+
+fun fetchRefs(sh: Shell, stack: [Step], branches: [str]) > result\Result::<str> {
+    final argv = fetchArgv(stack, branches: branches);
     if (argv.len() == 0) {
         return result\ok::<str>("");
     }
     return must(sh.git("", args: argv), what: "git {argv.join(" ")}");
 }
 
+// behindOrigin is the branches to fast-forward, one with no local ref included. It refuses when
+// any has diverged, so no branch moves on a run that cannot finish.
+fun behindOrigin(sh: Shell, branches: [str]) > result\Result::<[str]> {
+    final behind = mut [<str>];
+    final diverged = mut [<str>];
+    foreach (branch in branches) {
+        final local = sh.git("", args: ["rev-parse", "-q", "--verify", "refs/heads/{branch}"]);
+        if (local.error -> err) {
+            return result\Result::<[str]>{ error = err };
+        }
+        if (local.value!.code != 0) {
+            behind.append(branch);
+            continue;
+        }
+        final span = "refs/heads/{branch}...refs/remotes/origin/{branch}";
+        final counted = must(sh.git("", args: ["rev-list", "--left-right", "--count", span]), what: "git rev-list {span}");
+        if (counted.error -> err) {
+            return result\Result::<[str]>{ error = err };
+        }
+        final counts = counted.value!.trim().split("\t");
+        if (counts.len() == 2 and counts[1] != "0") {
+            if (counts[0] != "0") {
+                diverged.append("{branch} ({counts[0]} local, {counts[1]} on origin)");
+            } else {
+                behind.append(branch);
+            }
+        }
+    }
+    if (diverged.len() > 0) {
+        return result\fail::<[str]>("merge-base-into-branches: diverged from origin: {diverged.join(", ")}; reconcile each, then run this again. No branch was changed");
+    }
+    return result\ok::<[str]>(behind);
+}
+
 export fun resolveArgv(against: str) > [str] {
     return ["vcs", "resolve", "--against", against];
 }
 
-// worktreeOf is the path of the other worktree that has branch checked out, from
-// `git worktree list --porcelain`; "" when none does or only here does.
-export fun worktreeOf(porcelain: str, branch: str, here: str) > str {
+// Tree is where a branch merges; dir "" is this checkout. detached is this script's own
+// worktree, and kept one an earlier run left behind.
+export object Tree {
+    dir: str = "",
+    detached: bool = false,
+    kept: bool = false,
+}
+
+// scratchDir follows the XDG rule: an absolute XDG_CACHE_HOME, else ~/.cache.
+export fun scratchDir(xdg: str, home: str) > str {
+    final cache = if (xdg.startsWith("/")) xdg else "{home}/.cache";
+    return "{cache}/{SCRATCH}";
+}
+
+// holderOf is the path of the worktree that has branch checked out, from
+// `git worktree list --porcelain`; "" when none does.
+export fun holderOf(porcelain: str, branch: str) > str {
     var path = "";
     foreach (line in porcelain.split("\n")) {
         if (line.startsWith("worktree ")) {
             path = line.sub(9).trim();
-        } else if (line.trim() == "branch refs/heads/{branch}" and path != here) {
+        } else if (line.trim() == "branch refs/heads/{branch}") {
             return path;
         }
     }
     return "";
 }
 
-// plan is the commands of a step, as the lines --dry-run prints; dir is the worktree that has
-// the branch checked out, "" when this one switches to it.
-export fun plan(s: Step, dir: str) > [str] {
-    var where = "git switch {s.branch}";
-    if (dir != "") {
-        where = "run in {dir}, where {s.branch} is checked out";
+// mergeTreeOf is the registered merge worktree called name, "" when none or its directory is
+// gone. It matches the path's tail because git lists paths with symlinks resolved.
+export fun mergeTreeOf(porcelain: str, name: str) > str {
+    foreach (block in porcelain.split("\n\n")) {
+        var path = "";
+        var gone = false;
+        foreach (line in block.split("\n")) {
+            if (line.startsWith("worktree ")) {
+                path = line.sub(9).trim();
+            } else if (line.startsWith("prunable")) {
+                gone = true;
+            }
+        }
+        if (!gone and path.endsWith("/{SCRATCH}/{name}")) {
+            return path;
+        }
+    }
+    return "";
+}
+
+// plan is the commands of a step, as the lines --dry-run prints.
+export fun plan(s: Step, tree: Tree) > [str] {
+    var where = "merge here, where {s.branch} is checked out";
+    if (tree.detached) {
+        where = "git worktree add --detach {tree.dir} {s.branch}";
+    } else if (tree.dir != "") {
+        where = "run in {tree.dir}, where {s.branch} is checked out";
     }
     final found = mut [
+        "fast-forward {s.branch} when origin is ahead; refuse when they have diverged",
         where,
         "magus buzz hack/dev/bootstrap-verification.buzz",
         "magus {resolveArgv(s.against).join(" ")}",
         "git commit --no-edit (when the merge is in progress)",
-        "magus buzz hack/dev/bootstrap-verification.buzz (again, at the merged head)",
     ];
+    if (tree.detached) {
+        found.append("git update-ref refs/heads/{s.branch} HEAD");
+    }
+    found.append("magus buzz hack/dev/bootstrap-verification.buzz (again, at the merged head)");
     if (s.push) {
         found.append("git push origin {s.branch}");
+    }
+    if (tree.detached) {
+        found.append("git worktree remove {tree.dir}");
     }
     return found;
 }
 
 // conflictRefusal names the source files a merge left conflicted, "" when it left none.
-export fun conflictRefusal(s: Step, unmerged: [str]) > str {
+export fun conflictRefusal(s: Step, unmerged: [str], dir: str = "") > str {
     if (unmerged.len() == 0) {
         return "";
     }
-    return "merge-base-into-branches: merging {s.against} into {s.branch} left {unmerged.len()} source conflict(s): {unmerged.join(", ")}; "
-        + "settle each with `magus buzz hack/dev/resolve-conflicts.buzz -- --file <path>` and stage it, then run this again from {s.branch}: it commits the settled merge (git commit --no-edit), pushes when given --push, and carries on";
+    final where = if (dir == "") "" else " in {dir}";
+    return "merge-base-into-branches: merging {s.against} into {s.branch} left {unmerged.len()} source conflict(s){where}: {unmerged.join(", ")}; "
+        + "settle each there with `magus buzz hack/dev/resolve-conflicts.buzz -- --file <path>` and stage it, then run this again: it commits the settled merge (git commit --no-edit), pushes when given --push, and carries on";
 }
 
 fun lines(text: str) > [str] {
@@ -169,22 +272,81 @@ fun must(r: result\Result::<Ran>, what: str) > result\Result::<str> {
     return result\ok::<str>(ran.stdout);
 }
 
-// locate is the worktree that has the branch checked out other than here, "" when none.
-export fun locate(sh: Shell, branch: str, here: str) > result\Result::<str> {
+// locate is where the branch merges: the worktree that has it checked out, else a detached one
+// under scratch, so no checkout ever switches branch.
+export fun locate(sh: Shell, branch: str, here: str, scratch: str) > result\Result::<Tree> {
     final listed = must(sh.git("", args: ["worktree", "list", "--porcelain"]), what: "git worktree list");
     if (listed.error -> err) {
-        return result\Result::<str>{ error = err };
+        return result\Result::<Tree>{ error = err };
     }
-    return result\ok::<str>(worktreeOf(listed.value!, branch: branch, here: here));
+    final holder = holderOf(listed.value!, branch: branch);
+    if (holder != "") {
+        return result\ok::<Tree>(Tree{ dir = if (holder == here) "" else holder });
+    }
+    // The main worktree is listed first; its name keeps two clones' trees apart.
+    final root = listed.value!.split("\n")[0].split("/");
+    final name = "{root[root.len() - 1]}-{branch.replace("/", with: "+")}";
+    final kept = mergeTreeOf(listed.value!, name: name);
+    if (kept != "") {
+        return result\ok::<Tree>(Tree{ dir = kept, detached = true, kept = true });
+    }
+    return result\ok::<Tree>(Tree{ dir = "{scratch}/{name}", detached = true });
 }
 
-export fun update(sh: Shell, s: Step, dir: str) > result\Result::<bool> {
-    if (dir == "") {
-        final switched = must(sh.git("", args: ["switch", s.branch]), what: "git switch {s.branch}");
-        if (switched.error -> err) {
+fun unmergedIn(sh: Shell, dir: str) > result\Result::<[str]> {
+    final diffed = must(sh.git(dir, args: ["diff", "--name-only", "--diff-filter=U"]), what: "git diff --diff-filter=U");
+    if (diffed.error -> err) {
+        return result\Result::<[str]>{ error = err };
+    }
+    return result\ok::<[str]>(lines(diffed.value!));
+}
+
+// keptSettled is whether an earlier run's merge worktree holds a settled merge to commit. It
+// refuses one holding work a fresh tree would lose.
+export fun keptSettled(sh: Shell, s: Step, dir: str) > result\Result::<bool> {
+    final head = sh.git(dir, args: ["rev-parse", "-q", "--verify", "MERGE_HEAD"]);
+    if (head.error -> err) {
+        return result\Result::<bool>{ error = err };
+    }
+    final merging = head.value!.code == 0;
+    if (merging) {
+        final unmerged = unmergedIn(sh, dir: dir);
+        if (unmerged.error -> err) {
             return result\Result::<bool>{ error = err };
         }
-    } else {
+        final refused = conflictRefusal(s, unmerged: unmerged.value!, dir: dir);
+        if (refused != "") {
+            return result\fail::<bool>(refused);
+        }
+    }
+    // A merge in progress must sit on the branch; a finished tree must hold nothing the branch lacks.
+    final ancestry = if (merging) ["refs/heads/{s.branch}", "HEAD"] else ["HEAD", "refs/heads/{s.branch}"];
+    final within = sh.git(dir, args: ["merge-base", "--is-ancestor"] + ancestry);
+    if (within.error -> err) {
+        return result\Result::<bool>{ error = err };
+    }
+    if (within.value!.code != 0) {
+        return result\fail::<bool>("merge-base-into-branches: {dir} holds work that does not match {s.branch}; keep what you need, then `git worktree remove --force {dir}` and run this again");
+    }
+    return result\ok::<bool>(merging);
+}
+
+export fun update(sh: Shell, s: Step, tree: Tree) > result\Result::<bool> {
+    final dir = tree.dir;
+    if (tree.detached) {
+        if (tree.kept) {
+            final removed = must(sh.git("", args: ["worktree", "remove", dir]), what: "git worktree remove {dir}");
+            if (removed.error -> err) {
+                return result\Result::<bool>{ error = err };
+            }
+        }
+        // --force re-registers a path whose directory was deleted.
+        final added = must(sh.git("", args: ["worktree", "add", "--force", "--detach", "--quiet", dir, "refs/heads/{s.branch}"]), what: "git worktree add {dir}");
+        if (added.error -> err) {
+            return result\Result::<bool>{ error = err };
+        }
+        std\print("merging {s.branch} in {dir}");
+    } else if (dir != "") {
         std\print("{s.branch} is checked out in {dir}; merging there");
     }
     final atHead = sh.atHead(dir);
@@ -204,21 +366,31 @@ export fun update(sh: Shell, s: Step, dir: str) > result\Result::<bool> {
     if (resolved.error -> err) {
         return result\Result::<bool>{ error = err };
     }
-    final diffed = must(sh.git(dir, args: ["diff", "--name-only", "--diff-filter=U"]), what: "git diff --diff-filter=U");
-    if (diffed.error -> err) {
+    final unmerged = unmergedIn(sh, dir: dir);
+    if (unmerged.error -> err) {
         return result\Result::<bool>{ error = err };
     }
-    final refused = conflictRefusal(s, unmerged: lines(diffed.value!));
+    final refused = conflictRefusal(s, unmerged: unmerged.value!, dir: dir);
     if (refused != "") {
         return result\fail::<bool>(refused);
     }
     if (resolved.value!.code != 0) {
         return result\fail::<bool>("merge-base-into-branches: `magus {resolveArgv(s.against).join(" ")}` failed on {s.branch}:\n{resolved.value!.stdout}{resolved.value!.stderr}");
     }
-    return finish(sh, s: s, dir: dir);
+    return finish(sh, s: s, tree: tree);
 }
 
-fun finish(sh: Shell, s: Step, dir: str) > result\Result::<bool> {
+// advance moves the branch to the detached tree's HEAD, refusing when it moved meanwhile.
+fun advance(sh: Shell, branch: str, dir: str) > result\Result::<str> {
+    final within = must(sh.git(dir, args: ["merge-base", "--is-ancestor", "refs/heads/{branch}", "HEAD"]), what: "{branch} moved while it was merging in {dir}");
+    if (within.error -> err) {
+        return result\Result::<str>{ error = err };
+    }
+    return must(sh.git(dir, args: ["update-ref", "refs/heads/{branch}", "HEAD"]), what: "git update-ref refs/heads/{branch}");
+}
+
+fun finish(sh: Shell, s: Step, tree: Tree) > result\Result::<bool> {
+    final dir = tree.dir;
     final head = sh.git(dir, args: ["rev-parse", "-q", "--verify", "MERGE_HEAD"]);
     if (head.error -> err) {
         return result\Result::<bool>{ error = err };
@@ -229,6 +401,12 @@ fun finish(sh: Shell, s: Step, dir: str) > result\Result::<bool> {
             return result\Result::<bool>{ error = err };
         }
     }
+    if (tree.detached) {
+        final advanced = advance(sh, branch: s.branch, dir: dir);
+        if (advanced.error -> err) {
+            return result\Result::<bool>{ error = err };
+        }
+    }
     final rebuilt = sh.ready(dir);
     if (rebuilt.error -> err) {
         return result\fail::<bool>("merge-base-into-branches: rebuilding ./magus at the merged head of {s.branch} failed, so nothing was pushed; rebuild it by hand (hack/dev/bootstrap-verification.buzz) before any other call there: {err.message}");
@@ -236,15 +414,24 @@ fun finish(sh: Shell, s: Step, dir: str) > result\Result::<bool> {
     foreach (line in rebuilt.value!) {
         std\print("bootstrap-verification: {line}");
     }
-    if (!s.push) {
+    if (s.push) {
+        final pushed = must(sh.git(dir, args: ["push", "origin", s.branch]), what: "git push origin {s.branch}");
+        if (pushed.error -> err) {
+            return result\Result::<bool>{ error = err };
+        }
+        std\print("updated {s.branch} against {s.against}");
+    } else {
         std\print("updated {s.branch} against {s.against}; not pushed, pass --push to publish it");
-        return result\ok::<bool>(true);
     }
-    final pushed = must(sh.git(dir, args: ["push", "origin", s.branch]), what: "git push origin {s.branch}");
-    if (pushed.error -> err) {
-        return result\Result::<bool>{ error = err };
+    if (tree.detached) {
+        final removed = sh.git("", args: ["worktree", "remove", dir]);
+        if (removed.error -> err) {
+            return result\Result::<bool>{ error = err };
+        }
+        if (removed.value!.code != 0) {
+            std\print("kept {dir}: {removed.value!.stderr}");
+        }
     }
-    std\print("updated {s.branch} against {s.against}");
     return result\ok::<bool>(true);
 }
 
@@ -278,52 +465,78 @@ export fun trackedChanges(porcelain: str) > [str] {
     return lines(porcelain).filter(fun (index: int, row: str) > bool => !row.startsWith("??"));
 }
 
-// execute refuses before any merge when a tree it will touch holds tracked changes, then
-// updates each branch in its own tree. A branch holding a settled merge is committed and pushed
-// instead of refused.
-export fun execute(sh: Shell, stack: [Step], here: str) > result\Result::<bool> {
-    final dirs = mut [<str>];
+// execute refuses before any branch moves when a tree it will touch holds tracked changes or a
+// branch has diverged from origin, then fast-forwards and merges each branch. A branch holding a
+// settled merge is committed and pushed instead of refused.
+export fun execute(sh: Shell, stack: [Step], here: str, scratch: str) > result\Result::<bool> {
+    final trees = mut [<Tree>];
     final settled = mut [<bool>];
     foreach (s in stack) {
-        final located = locate(sh, branch: s.branch, here: here);
+        final located = locate(sh, branch: s.branch, here: here, scratch: scratch);
         if (located.error -> err) {
             return result\Result::<bool>{ error = err };
         }
-        final dir = located.value!;
-        dirs.append(dir);
-        final merged = mergeResolved(sh, branch: s.branch, dir: dir);
-        if (merged.error -> err) {
-            return result\Result::<bool>{ error = err };
+        final tree = located.value!;
+        trees.append(tree);
+        var isSettled = false;
+        if (!tree.detached or tree.kept) {
+            final merged = if (tree.detached) keptSettled(sh, s: s, dir: tree.dir) else mergeResolved(sh, branch: s.branch, dir: tree.dir);
+            if (merged.error -> err) {
+                return result\Result::<bool>{ error = err };
+            }
+            isSettled = merged.value!;
         }
-        final isSettled = merged.value!;
         settled.append(isSettled);
-        if (!isSettled) {
-            final status = must(sh.git(dir, args: ["status", "--porcelain"]), what: "git status");
+        if (!isSettled and !tree.detached) {
+            final status = must(sh.git(tree.dir, args: ["status", "--porcelain"]), what: "git status");
             if (status.error -> err) {
                 return result\Result::<bool>{ error = err };
             }
             if (trackedChanges(status.value!).len() > 0) {
-                var tree = here;
-                if (dir != "") {
-                    tree = dir;
-                }
-                return result\fail::<bool>("merge-base-into-branches: the tree at {tree} holds uncommitted changes; commit or drop them first");
+                final at = if (tree.dir == "") here else tree.dir;
+                return result\fail::<bool>("merge-base-into-branches: the tree at {at} holds uncommitted changes; commit or drop them first");
             }
         }
     }
-    final fetched = fetchBases(sh, stack: stack);
+    final branches = stack.map(fun (index: int, s: Step) > str => s.branch);
+    final remote = onOrigin(sh, branches: branches);
+    if (remote.error -> err) {
+        return result\Result::<bool>{ error = err };
+    }
+    final fetched = fetchRefs(sh, stack: stack, branches: remote.value!);
     if (fetched.error -> err) {
         return result\Result::<bool>{ error = err };
+    }
+    final behind = behindOrigin(sh, branches: remote.value!);
+    if (behind.error -> err) {
+        return result\Result::<bool>{ error = err };
+    }
+    foreach (i, s in stack) {
+        if (settled[i] and behind.value!.indexOf(s.branch) != null) {
+            return result\fail::<bool>("merge-base-into-branches: origin is ahead of {s.branch}, which holds a settled merge of the older head, so a push would be rejected; `git merge --abort` in its tree and run this again. No branch was changed");
+        }
+    }
+    foreach (i, s in stack) {
+        if (behind.value!.indexOf(s.branch) == null) {
+            continue;
+        }
+        final ref = "refs/remotes/origin/{s.branch}";
+        final argv = if (trees[i].detached) ["update-ref", "refs/heads/{s.branch}", ref] else ["merge", "--ff-only", "--quiet", ref];
+        final moved = must(sh.git(if (trees[i].detached) "" else trees[i].dir, args: argv), what: "git {argv.join(" ")}");
+        if (moved.error -> err) {
+            return result\Result::<bool>{ error = err };
+        }
+        std\print("fast-forwarded {s.branch} to origin/{s.branch}");
     }
     foreach (i, s in stack) {
         if (settled[i]) {
             std\print("{s.branch} holds a settled merge of {s.against}; committing it");
-            final finished = finish(sh, s: s, dir: dirs[i]);
+            final finished = finish(sh, s: s, tree: trees[i]);
             if (finished.error -> err) {
                 return result\Result::<bool>{ error = err };
             }
         } else {
-            final updated = update(sh, s: s, dir: dirs[i]);
+            final updated = update(sh, s: s, tree: trees[i]);
             if (updated.error -> err) {
                 return result\Result::<bool>{ error = err };
             }
@@ -457,24 +670,29 @@ export fun main(args: [str]) > void !> any {
     final hereResult = vcs\root();
     if (hereResult.error -> failed) { throw failed.message; }
     final here = hereResult.value!;
+    final scratch = scratchDir(env\get("XDG_CACHE_HOME"), home: env\home());
     if (dryRun) {
         std\print("dry run: nothing changes");
-        final fetch = fetchArgv(stack);
+        final remote = onOrigin(sh, branches: branches);
+        if (remote.error -> err) {
+            throw err.message;
+        }
+        final fetch = fetchArgv(stack, branches: remote.value!);
         if (fetch.len() > 0) {
             std\print("git {fetch.join(" ")}");
         }
         foreach (s in stack) {
-            final located = locate(sh, branch: s.branch, here: here);
+            final located = locate(sh, branch: s.branch, here: here, scratch: scratch);
             if (located.error -> err) {
                 throw err.message;
             }
-            foreach (line in plan(s, dir: located.value!)) {
+            foreach (line in plan(s, tree: located.value!)) {
                 std\print(line);
             }
         }
         return;
     }
-    final done = execute(sh, stack: stack, here: here);
+    final done = execute(sh, stack: stack, here: here, scratch: scratch);
     if (done.error -> err) {
         throw err.message;
     }
@@ -521,114 +739,193 @@ fun fakeReady(answers: {str: Ran}, calls: mut [str], buildFails: bool, atHead: b
 
 final WORKTREES = "worktree /repo\nHEAD abc\nbranch refs/heads/main\n\nworktree /other\nHEAD def\nbranch refs/heads/b\n";
 
-test "independent branches each merge the base; a stack merges the branch before" {
-    final alone = steps(["a", "b", "c"], base: "origin/main", stacked: false);
-    assert\equal(alone.map(fun (index: int, s: Step) > str => "{s.branch}<-{s.against}"), want: ["a<-origin/main", "b<-origin/main", "c<-origin/main"], message: "independent");
-    final chained = steps(["a", "b", "c"], base: "origin/main", stacked: true);
-    assert\equal(chained.map(fun (index: int, s: Step) > str => "{s.branch}<-{s.against}"), want: ["a<-origin/main", "b<-a", "c<-b"], message: "stack");
+final ON_A = "worktree /repo\nHEAD abc\nbranch refs/heads/a\n";
+
+final SCRATCH_DIR = "/cache/magus/tmp/merge-base";
+
+fun moves(calls: [str]) > [str] {
+    return calls.filter(fun (index: int, c: str) > bool => c.startsWith("git update-ref") or c.startsWith("git@/other merge --ff") or c.startsWith("git push") or c.startsWith("git@/other push") or c.startsWith("magus") or c.startsWith("git worktree add"));
 }
 
-test "an empty, blank or repeated branch list is refused" {
-    assert\equal(branchesProblem(["a", "b"]), want: "", message: "ok");
-    assert\equal(branchesProblem([]), want: "--branches is required", message: "none");
-    assert\equal(branchesProblem(["a", ""]), want: "--branches holds an empty name", message: "blank");
-    assert\equal(branchesProblem(["a", "a"]), want: "a appears twice in --branches", message: "twice");
+test "a branch another worktree holds is found there" {
+    assert\equal(holderOf(WORKTREES, branch: "b"), want: "/other", message: "other");
+    assert\equal(holderOf(WORKTREES, branch: "main"), want: "/repo", message: "here");
+    assert\equal(holderOf(WORKTREES, branch: "local-only"), want: "", message: "nowhere");
 }
 
-test "a branch another worktree holds is found there, this worktree's own is not" {
-    assert\equal(worktreeOf(WORKTREES, branch: "b", here: "/repo"), want: "/other", message: "other");
-    assert\equal(worktreeOf(WORKTREES, branch: "main", here: "/repo"), want: "", message: "here");
-    assert\equal(worktreeOf(WORKTREES, branch: "local-only", here: "/repo"), want: "", message: "nowhere");
+test "the merge worktree sits under the XDG cache" {
+    assert\equal(scratchDir("/cache", home: "/h"), want: SCRATCH_DIR, message: "set");
+    assert\equal(scratchDir("", home: "/h"), want: "/h/.cache/magus/tmp/merge-base", message: "unset");
+    assert\equal(scratchDir("rel", home: "/h"), want: "/h/.cache/magus/tmp/merge-base", message: "relative");
 }
 
 test "a step's argv and plan name the branch and what it merges" {
     assert\equal(resolveArgv("origin/main"), want: ["vcs", "resolve", "--against", "origin/main"], message: "argv");
-    assert\equal(plan(Step{ branch = "b", against = "a", push = true }, dir: ""), want: [
-        "git switch b",
+    assert\equal(plan(Step{ branch = "b", against = "a", push = true }, tree: Tree{ dir = "/t", detached = true }), want: [
+        "fast-forward b when origin is ahead; refuse when they have diverged",
+        "git worktree add --detach /t b",
         "magus buzz hack/dev/bootstrap-verification.buzz",
         "magus vcs resolve --against a",
         "git commit --no-edit (when the merge is in progress)",
+        "git update-ref refs/heads/b HEAD",
         "magus buzz hack/dev/bootstrap-verification.buzz (again, at the merged head)",
         "git push origin b",
+        "git worktree remove /t",
     ], message: "plan");
-    assert\equal(plan(Step{ branch = "b", against = "a" }, dir: "/other")[0], want: "run in /other, where b is checked out", message: "worktree");
+    assert\equal(plan(Step{ branch = "b", against = "a" }, tree: Tree{ dir = "/other" })[1], want: "run in /other, where b is checked out", message: "worktree");
 }
 
 test "source conflicts stop the run, listing each file and the way forward" {
     final s = Step{ branch = "b", against = "a" };
     assert\equal(conflictRefusal(s, unmerged: []), want: "", message: "clean");
-    final why = conflictRefusal(s, unmerged: ["x.go", "y.go"]);
-    assert\equal(why.indexOf("left 2 source conflict(s): x.go, y.go") != null, want: true, message: why);
+    final why = conflictRefusal(s, unmerged: ["x.go", "y.go"], dir: "/t");
+    assert\equal(why.indexOf("left 2 source conflict(s) in /t: x.go, y.go") != null, want: true, message: why);
     assert\equal(why.indexOf("resolve-conflicts.buzz") != null, want: true, message: why);
     assert\equal(why.indexOf("it commits the settled merge") != null, want: true, message: why);
 }
 
-test "a local branch is switched to here, merged and pushed" {
+test "a branch no worktree holds is merged in a detached one, then advanced and pushed" {
     final calls = mut [<str>];
-    final sh = fake({ "git worktree list --porcelain": Ran{ stdout = WORKTREES }, "git rev-parse -q --verify MERGE_HEAD": Ran{} }, calls: calls);
-    assert\isTrue(execute(sh, stack: [Step{ branch = "local-only", against = "origin/main", push = true }], here: "/repo").error == null, message: "executes");
+    final sh = fake({ "git worktree list --porcelain": Ran{ stdout = WORKTREES } }, calls: calls);
+    assert\isTrue(execute(sh, stack: [Step{ branch = "x/y", against = "origin/main", push = true }], here: "/repo", scratch: SCRATCH_DIR).error == null, message: "executes");
+    final tree = "{SCRATCH_DIR}/repo-x+y";
     assert\equal(calls, want: [
         "git worktree list --porcelain",
-        "git rev-parse -q --verify MERGE_HEAD",
-        "git rev-parse --abbrev-ref HEAD",
-        "git status --porcelain",
+        "git ls-remote --heads origin refs/heads/x/y",
         "git fetch --no-tags --quiet origin main",
-        "git switch local-only",
-        "ready ",
-        "magus vcs resolve --against origin/main",
-        "git diff --name-only --diff-filter=U",
-        "git rev-parse -q --verify MERGE_HEAD",
-        "git commit --no-edit",
-        "ready ",
-        "git push origin local-only",
+        "git worktree add --force --detach --quiet {tree} refs/heads/x/y",
+        "ready {tree}",
+        "magus@{tree} vcs resolve --against origin/main",
+        "git@{tree} diff --name-only --diff-filter=U",
+        "git@{tree} rev-parse -q --verify MERGE_HEAD",
+        "git@{tree} commit --no-edit",
+        "git@{tree} merge-base --is-ancestor refs/heads/x/y HEAD",
+        "git@{tree} update-ref refs/heads/x/y HEAD",
+        "ready {tree}",
+        "git@{tree} push origin x/y",
+        "git worktree remove {tree}",
     ], message: "calls");
 }
 
-test "each origin ref the stack merges is fetched once, before any merge" {
+test "the caller's branch is unchanged after a run" {
+    final calls = mut [<str>];
+    final sh = fake({ "git worktree list --porcelain": Ran{ stdout = WORKTREES } }, calls: calls);
+    assert\isTrue(execute(sh, stack: steps(["a", "c"], base: "origin/main", stacked: true, push: true), here: "/repo", scratch: SCRATCH_DIR).error == null, message: "executes");
+    final here = calls.filter(fun (index: int, c: str) > bool => c.startsWith("git switch") or c.startsWith("git checkout") or c.startsWith("git commit") or c.startsWith("git merge") or c.startsWith("git reset") or c.startsWith("magus "));
+    assert\equal(here, want: [<str>], message: "nothing moves this checkout: {calls.join("; ")}");
+}
+
+test "with the remote ahead the local branch is fast-forwarded before the merge" {
+    final calls = mut [<str>];
+    final sh = fake({
+        "git worktree list --porcelain": Ran{ stdout = WORKTREES },
+        "git ls-remote --heads origin refs/heads/a": Ran{ stdout = "abc\trefs/heads/a\n" },
+        "git rev-list --left-right --count refs/heads/a...refs/remotes/origin/a": Ran{ stdout = "0\t2\n" },
+    }, calls: calls);
+    assert\isTrue(execute(sh, stack: [Step{ branch = "a", against = "origin/main" }], here: "/repo", scratch: SCRATCH_DIR).error == null, message: "executes");
+    assert\isTrue(calls.indexOf("git fetch --no-tags --quiet origin main a") != null, message: "fetched: {calls.join("; ")}");
+    assert\equal(moves(calls).sub(0, len: 2), want: ["git update-ref refs/heads/a refs/remotes/origin/a", "git worktree add --force --detach --quiet {SCRATCH_DIR}/repo-a refs/heads/a"], message: "ff first");
+}
+
+test "a held branch behind origin is fast-forwarded in its own tree" {
+    final calls = mut [<str>];
+    final sh = fake({
+        "git worktree list --porcelain": Ran{ stdout = WORKTREES },
+        "git ls-remote --heads origin refs/heads/b": Ran{ stdout = "abc\trefs/heads/b\n" },
+        "git rev-list --left-right --count refs/heads/b...refs/remotes/origin/b": Ran{ stdout = "0\t1\n" },
+        "git@/other rev-parse --abbrev-ref HEAD": Ran{ stdout = "main\n" },
+    }, calls: calls);
+    assert\isTrue(execute(sh, stack: [Step{ branch = "b", against = "origin/main", push = true }], here: "/repo", scratch: SCRATCH_DIR).error == null, message: "executes");
+    assert\equal(moves(calls), want: ["git@/other merge --ff-only --quiet refs/remotes/origin/b", "magus@/other vcs resolve --against origin/main", "git@/other push origin b"], message: "in place: {calls.join("; ")}");
+}
+
+test "diverged refuses, moving no branch" {
+    final calls = mut [<str>];
+    final sh = fake({
+        "git worktree list --porcelain": Ran{ stdout = WORKTREES },
+        "git ls-remote --heads origin refs/heads/c refs/heads/a": Ran{ stdout = "abc\trefs/heads/c\ndef\trefs/heads/a\n" },
+        "git rev-list --left-right --count refs/heads/c...refs/remotes/origin/c": Ran{ stdout = "0\t1\n" },
+        "git rev-list --left-right --count refs/heads/a...refs/remotes/origin/a": Ran{ stdout = "1\t2\n" },
+    }, calls: calls);
+    final why = execute(sh, stack: steps(["c", "a"], base: "origin/main", stacked: false), here: "/repo", scratch: SCRATCH_DIR).error!.message;
+    assert\isTrue(why.indexOf("diverged from origin: a (1 local, 2 on origin)") != null, message: why);
+    assert\equal(moves(calls), want: [<str>], message: "nothing moved");
+}
+
+test "a branch only ahead of origin is left alone, and one missing here is created" {
+    final answers = {
+        "git ls-remote --heads origin refs/heads/a": Ran{ stdout = "abc\trefs/heads/a\n" },
+        "git rev-list --left-right --count refs/heads/a...refs/remotes/origin/a": Ran{ stdout = "3\t0\n" },
+    };
+    final ahead = mut [<str>];
+    assert\isTrue(execute(fake(answers, calls: ahead), stack: [Step{ branch = "a", against = "origin/main" }], here: "/repo", scratch: SCRATCH_DIR).error == null, message: "ahead");
+    assert\equal(ahead.indexOf("git update-ref refs/heads/a refs/remotes/origin/a"), want: null, message: "no ff");
+
+    final missing = mut [<str>];
+    final created = fake({
+        "git ls-remote --heads origin refs/heads/a": Ran{ stdout = "abc\trefs/heads/a\n" },
+        "git rev-parse -q --verify refs/heads/a": Ran{ code = 1 },
+    }, calls: missing);
+    assert\isTrue(execute(created, stack: [Step{ branch = "a", against = "origin/main" }], here: "/repo", scratch: SCRATCH_DIR).error == null, message: "missing");
+    assert\isTrue(missing.indexOf("git update-ref refs/heads/a refs/remotes/origin/a") != null, message: "created from origin");
+}
+
+test "each ref is fetched once, before any merge" {
     assert\equal(fetchArgv(steps(["a", "b"], base: "origin/main", stacked: false)), want: ["fetch", "--no-tags", "--quiet", "origin", "main"], message: "one fetch for a shared base");
-    assert\equal(fetchArgv(steps(["a", "b"], base: "origin/main", stacked: true)), want: ["fetch", "--no-tags", "--quiet", "origin", "main"], message: "a stack's later steps merge local branches");
+    assert\equal(fetchArgv(steps(["a", "b"], base: "origin/main", stacked: true), branches: ["a", "main"]), want: ["fetch", "--no-tags", "--quiet", "origin", "main", "a"], message: "a ref is named once");
     assert\equal(fetchArgv(steps(["a"], base: "main", stacked: false)), want: [<str>], message: "a local base fetches nothing");
 
     final calls = mut [<str>];
     final sh = fake({ "git worktree list --porcelain": Ran{ stdout = WORKTREES } }, calls: calls);
-    assert\isTrue(execute(sh, stack: steps(["a", "b"], base: "origin/main", stacked: false), here: "/repo").error == null, message: "executes");
+    assert\isTrue(execute(sh, stack: steps(["a", "c"], base: "origin/main", stacked: false), here: "/repo", scratch: SCRATCH_DIR).error == null, message: "executes");
     final fetched = calls.indexOf("git fetch --no-tags --quiet origin main");
-    final merged = calls.indexOf("magus vcs resolve --against origin/main");
+    final merged = calls.indexOf("magus@{SCRATCH_DIR}/repo-a vcs resolve --against origin/main");
     assert\isTrue(fetched != null and merged != null and fetched! < merged!, message: "fetched before the merge: {calls.join("; ")}");
     assert\equal(calls.filter(fun (index: int, c: str) > bool => c.startsWith("git fetch")).len(), want: 1, message: "once");
 
     final failing = fake({ "git fetch --no-tags --quiet origin main": Ran{ code = 128, stderr = "no network" } }, calls: mut [<str>]);
-    final why = execute(failing, stack: steps(["a"], base: "origin/main", stacked: false), here: "/repo").error!.message;
+    final why = execute(failing, stack: steps(["a"], base: "origin/main", stacked: false), here: "/repo", scratch: SCRATCH_DIR).error!.message;
     assert\isTrue(why.indexOf("no network") != null, message: "a failed fetch stops the run: {why}");
-}
-
-test "a branch checked out in another worktree is merged there, never switched to" {
-    final calls = mut [<str>];
-    final sh = fake({ "git worktree list --porcelain": Ran{ stdout = WORKTREES } }, calls: calls);
-    assert\isTrue(execute(sh, stack: [Step{ branch = "b", against = "origin/main", push = true }], here: "/repo").error == null, message: "executes");
-    assert\equal(calls.filter(fun (index: int, c: str) > bool => c.startsWith("git switch")).len(), want: 0, message: "no switch");
-    assert\equal(calls.indexOf("magus@/other vcs resolve --against origin/main") != null, want: true, message: "ran there");
-    assert\equal(calls.indexOf("git@/other push origin b") != null, want: true, message: "pushed from there");
 }
 
 test "a rerun commits and pushes a settled merge instead of refusing the dirty tree" {
     final calls = mut [<str>];
     final sh = fake({
+        "git worktree list --porcelain": Ran{ stdout = ON_A },
         "git rev-parse --abbrev-ref HEAD": Ran{ stdout = "a\n" },
         "git status --porcelain": Ran{ stdout = "M  x.go\n" },
     }, calls: calls);
-    assert\isTrue(execute(sh, stack: [Step{ branch = "a", against = "origin/main", push = true }], here: "/repo").error == null, message: "executes");
+    assert\isTrue(execute(sh, stack: [Step{ branch = "a", against = "origin/main", push = true }], here: "/repo", scratch: SCRATCH_DIR).error == null, message: "executes");
     assert\equal(calls.filter(fun (index: int, c: str) > bool => c.startsWith("git commit") or c.startsWith("git push")), want: ["git commit --no-edit", "git push origin a"], message: "commit then push");
-    assert\equal(calls.filter(fun (index: int, c: str) > bool => c.startsWith("git switch") or c.startsWith("magus")).len(), want: 0, message: "no switch or resolve");
+    assert\equal(calls.filter(fun (index: int, c: str) > bool => c.startsWith("magus")).len(), want: 0, message: "no resolve");
+}
+
+test "a rerun commits the settled merge left in the merge worktree" {
+    final tree = "/real/magus/tmp/merge-base/repo-a";
+    final listed = "{WORKTREES}\nworktree {tree}\nHEAD abc\ndetached\n";
+    final calls = mut [<str>];
+    final sh = fake({ "git worktree list --porcelain": Ran{ stdout = listed } }, calls: calls);
+    assert\isTrue(execute(sh, stack: [Step{ branch = "a", against = "origin/main", push = true }], here: "/repo", scratch: SCRATCH_DIR).error == null, message: "executes");
+    assert\equal(calls.filter(fun (index: int, c: str) > bool => c.startsWith("git worktree add") or c.startsWith("magus")).len(), want: 0, message: "no fresh tree or resolve");
+    assert\isTrue(calls.indexOf("git@{tree} push origin a") != null, message: "pushed: {calls.join("; ")}");
+
+    final lost = fake({
+        "git worktree list --porcelain": Ran{ stdout = listed },
+        "git@/real/magus/tmp/merge-base/repo-a rev-parse -q --verify MERGE_HEAD": Ran{ code = 1 },
+        "git@/real/magus/tmp/merge-base/repo-a merge-base --is-ancestor HEAD refs/heads/a": Ran{ code = 1 },
+    }, calls: mut [<str>]);
+    final why = execute(lost, stack: [Step{ branch = "a", against = "origin/main" }], here: "/repo", scratch: SCRATCH_DIR).error!.message;
+    assert\isTrue(why.indexOf("holds work that does not match a") != null, message: why);
 }
 
 test "a merge still holding conflicts, or on another branch, is a dirty tree" {
     final sh = fake({
+        "git worktree list --porcelain": Ran{ stdout = ON_A },
         "git rev-parse --abbrev-ref HEAD": Ran{ stdout = "a\n" },
         "git diff --name-only --diff-filter=U": Ran{ stdout = "x.go\n" },
         "git status --porcelain": Ran{ stdout = "UU x.go\n" },
     }, calls: mut [<str>]);
-    final why = execute(sh, stack: [Step{ branch = "a", against = "origin/main" }], here: "/repo").error!.message;
+    final why = execute(sh, stack: [Step{ branch = "a", against = "origin/main" }], here: "/repo", scratch: SCRATCH_DIR).error!.message;
     assert\equal(why.indexOf("holds uncommitted changes") != null, want: true, message: why);
 }
 
@@ -636,55 +933,55 @@ test "untracked files do not make a tree dirty" {
     assert\equal(trackedChanges("?? notes.md\n?? wip/\n"), want: [<str>], message: "untracked only");
     assert\equal(trackedChanges("?? notes.md\n M x.go\nD  y.go\n").len(), want: 2, message: "tracked rows stay");
     final calls = mut [<str>];
-    final sh = fake({ "git status --porcelain": Ran{ stdout = "?? notes.md\n" } }, calls: calls);
-    assert\isTrue(execute(sh, stack: [Step{ branch = "a", against = "origin/main" }], here: "/repo").error == null, message: "merges past untracked files");
+    final sh = fake({ "git worktree list --porcelain": Ran{ stdout = WORKTREES }, "git@/other status --porcelain": Ran{ stdout = "?? notes.md\n" } }, calls: calls);
+    assert\isTrue(execute(sh, stack: [Step{ branch = "b", against = "origin/main" }], here: "/repo", scratch: SCRATCH_DIR).error == null, message: "merges past untracked files");
     assert\isTrue(calls.filter(fun (index: int, c: str) > bool => c.startsWith("magus")).len() > 0, message: "the merge ran");
 }
 
 test "a failed git call fails with its stderr" {
-    final sh = fake({ "git switch b": Ran{ code = 128, stderr = "fatal: 'b' is already used by worktree" } }, calls: mut [<str>]);
-    final why = update(sh, s: Step{ branch = "b", against = "origin/main" }, dir: "").error!.message;
-    assert\equal(why.indexOf("exit 128: fatal: 'b' is already used by worktree") != null, want: true, message: why);
+    final sh = fake({ "git worktree add --force --detach --quiet /t refs/heads/b": Ran{ code = 128, stderr = "fatal: '/t' already exists" } }, calls: mut [<str>]);
+    final why = update(sh, s: Step{ branch = "b", against = "origin/main" }, tree: Tree{ dir = "/t", detached = true }).error!.message;
+    assert\equal(why.indexOf("exit 128: fatal: '/t' already exists") != null, want: true, message: why);
 }
 
 test "a dirty tree refuses before any merge" {
     final calls = mut [<str>];
-    final sh = fake({ "git status --porcelain": Ran{ stdout = " M x.go\n" } }, calls: calls);
-    final why = execute(sh, stack: [Step{ branch = "a", against = "origin/main" }], here: "/repo").error!.message;
+    final sh = fake({ "git worktree list --porcelain": Ran{ stdout = WORKTREES }, "git@/other status --porcelain": Ran{ stdout = " M x.go\n" } }, calls: calls);
+    final why = execute(sh, stack: [Step{ branch = "b", against = "origin/main" }], here: "/repo", scratch: SCRATCH_DIR).error!.message;
     assert\equal(why.indexOf("holds uncommitted changes") != null, want: true, message: why);
-    assert\equal(calls.filter(fun (index: int, c: str) > bool => c.startsWith("magus")).len(), want: 0, message: "no merge");
+    assert\equal(moves(calls), want: [<str>], message: "no merge");
 }
 
 test "./magus is rebuilt after the merge commits and before the push" {
     final calls = mut [<str>];
-    final sh = fake({ "git rev-parse -q --verify MERGE_HEAD": Ran{} }, calls: calls);
-    assert\isTrue(update(sh, s: Step{ branch = "b", against = "origin/main", push = true }, dir: "").error == null, message: "updates");
+    final sh = fake({}, calls: calls);
+    assert\isTrue(update(sh, s: Step{ branch = "b", against = "origin/main", push = true }, tree: Tree{}).error == null, message: "updates");
     final marks = calls.filter(fun (index: int, c: str) > bool => c == "ready " or c == "magus vcs resolve --against origin/main" or c == "git commit --no-edit" or c.startsWith("git push"));
     assert\equal(marks, want: ["ready ", "magus vcs resolve --against origin/main", "git commit --no-edit", "ready ", "git push origin b"], message: "order");
 }
 
 test "a branch whose ./magus is already at its head is not rebuilt before the merge" {
     final calls = mut [<str>];
-    final sh = fakeReady({ "git rev-parse -q --verify MERGE_HEAD": Ran{} }, calls: calls, buildFails: false, atHead: true);
-    assert\isTrue(update(sh, s: Step{ branch = "b", against = "origin/main", push = true }, dir: "").error == null, message: "updates");
+    final sh = fakeReady({}, calls: calls, buildFails: false, atHead: true);
+    assert\isTrue(update(sh, s: Step{ branch = "b", against = "origin/main", push = true }, tree: Tree{}).error == null, message: "updates");
     final marks = calls.filter(fun (index: int, c: str) > bool => c == "ready " or c == "magus vcs resolve --against origin/main" or c == "git commit --no-edit" or c.startsWith("git push"));
     assert\equal(marks, want: ["magus vcs resolve --against origin/main", "git commit --no-edit", "ready ", "git push origin b"], message: "order");
 }
 
 test "a failed rebuild after the merge stops the run before the push" {
     final calls = mut [<str>];
-    final sh = fakeReady({ "git rev-parse -q --verify MERGE_HEAD": Ran{} }, calls: calls, buildFails: true);
-    final why = update(sh, s: Step{ branch = "b", against = "origin/main", push = true }, dir: "").error!.message;
+    final sh = fakeReady({}, calls: calls, buildFails: true);
+    final why = update(sh, s: Step{ branch = "b", against = "origin/main", push = true }, tree: Tree{}).error!.message;
     assert\equal(why.indexOf("rebuilding ./magus at the merged head of b failed") != null, want: true, message: why);
     assert\equal(calls.filter(fun (index: int, c: str) > bool => c.startsWith("git push")).len(), want: 0, message: "no push");
 }
 
 test "a merge is not pushed unless the step asks for it" {
     final calls = mut [<str>];
-    final sh = fake({ "git rev-parse -q --verify MERGE_HEAD": Ran{} }, calls: calls);
-    assert\isTrue(update(sh, s: Step{ branch = "b", against = "origin/main" }, dir: "").error == null, message: "updates");
+    final sh = fake({}, calls: calls);
+    assert\isTrue(update(sh, s: Step{ branch = "b", against = "origin/main" }, tree: Tree{}).error == null, message: "updates");
     assert\equal(calls.filter(fun (index: int, c: str) > bool => c.startsWith("git push")).len(), want: 0, message: "no push");
-    assert\equal(plan(Step{ branch = "b", against = "a" }, dir: "").filter(fun (index: int, c: str) > bool => c.startsWith("git push")).len(), want: 0, message: "plan");
+    assert\equal(plan(Step{ branch = "b", against = "a" }, tree: Tree{}).filter(fun (index: int, c: str) > bool => c.startsWith("git push")).len(), want: 0, message: "plan");
     assert\equal(steps(["a"], base: "origin/main", stacked: false)[0].push, want: false, message: "default");
     assert\equal(steps(["a"], base: "origin/main", stacked: false, push: true)[0].push, want: true, message: "--push");
 }
