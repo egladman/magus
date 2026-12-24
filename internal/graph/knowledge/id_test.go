@@ -17,10 +17,10 @@ func TestToolID(t *testing.T) {
 	assert.Equal(t, types.KindTool+":sh", toolID("sh"))
 }
 
-// TestSanitizeTruncatesOnRuneBoundary pins that a byte-limit cut lands between runes: ten
+// TestScrubTruncatesOnRuneBoundary pins that a byte-limit cut lands between runes: ten
 // 3-byte runes capped at 8 bytes yield two whole runes, not a split rune.
-func TestSanitizeTruncatesOnRuneBoundary(t *testing.T) {
-	s, cut := sanitize(strings.Repeat("世", 10), 8)
+func TestScrubTruncatesOnRuneBoundary(t *testing.T) {
+	s, cut := scrub(strings.Repeat("世", 10), 8, false)
 	assert.True(t, utf8.ValidString(s), "truncation split a rune: %q", s)
 	assert.Equal(t, "世世", s)
 	assert.True(t, cut)

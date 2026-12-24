@@ -149,7 +149,7 @@ func sanitizeEdge(e types.KnowledgeEdge) types.KnowledgeEdge {
 type cutNames []string
 
 func (c *cutNames) field(v *string, limit int, name string) {
-	s, cut := sanitize(*v, limit)
+	s, cut := scrub(*v, limit, false)
 	*v = s
 	if cut {
 		*c = append(*c, name)

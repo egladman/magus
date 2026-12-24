@@ -104,21 +104,15 @@ func AnchorNodeID(kind, target, scope string) string {
 	}
 }
 
-// sanitize normalizes free-form repo text (labels, docs, provenance) before it
-// enters the graph: strip
-// control characters (which would corrupt MAGUS.md, MCP responses, and agent
-// contexts) and cap length to keep node cards and exports bounded. Newlines and
-// tabs collapse to spaces; other control runes are dropped.
-func sanitize(s string, limit int) (string, bool) { return scrub(s, limit, false) }
-
-// sanitizeAttr is sanitize for the value of attribute key, capped at maxAttrLen, and reports
+// sanitizeAttr is scrub for the value of attribute key, capped at maxAttrLen, and reports
 // whether the cap cut it. [AttrDoc] keeps its newlines and tabs: the prose rules read a doc's
 // paragraphs, list items and code blocks from its lines. A carriage return is dropped, so a
 // CRLF doc splits the same as an LF one.
 func sanitizeAttr(key, v string) (string, bool) { return scrub(v, maxAttrLen, key == AttrDoc) }
 
-// scrub is sanitize, keeping newlines and tabs when lines is set, and reports whether limit
-// cut s.
+// scrub strips control runes, which would corrupt MAGUS.md, MCP responses and agent
+// contexts, from repo text. Newlines and tabs become spaces unless lines is set. It caps s
+// at limit bytes to keep node cards bounded, and reports whether it cut.
 func scrub(s string, limit int, lines bool) (string, bool) {
 	s = strings.Map(func(r rune) rune {
 		switch {
