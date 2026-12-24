@@ -515,13 +515,16 @@ linters:
         description: reports function and method names ending in a preposition or using a short form
         original-url: github.com/egladman/magus/libs/conventions
         settings:
-          # A function is named for what it returns or does: graphOf builds a graph,
-          # so it is buildGraph, and parseSrc reads a source, so it is parseSource.
-          # Exported and unexported names are both judged. An initialism Go spells in
-          # caps stays (ID, URL, HTTP, JSON, API), as does a word the standard library
-          # spells the same way (Dir, Env, Addr, Attr, Exec) and this tree's Ref.
-          # A value read off a context is XFromContext, not XFrom.
-          suffixes: [To, For, Of, From]
+          # A function is named for what it returns or does (ADR 0089): graphOf
+          # builds a graph, so it is buildGraph. The refused trailing words and
+          # their reasons are libs/conventions/namewords/refused-words.yaml, which
+          # the Buzz rule reads too; each project's analyzers.yaml holds its
+          # baseline under namewords. module makes every magus package inside, so
+          # only a standard library or third-party interface exempts a method name.
+          # An initialism Go spells in caps stays (ID, URL, HTTP, JSON, API), as
+          # does a word the standard library spells the same way (Dir, Env, Addr,
+          # Attr, Exec) and this tree's Ref.
+          module: github.com/egladman/magus
           # Short forms follow Go idiom, never a stricter house rule. Ctx, Err, Prev
           # and Repo are idiomatic and stay, as does a role-named context (dialCtx).
           # A form below is refused only in a func or method name, and before one is

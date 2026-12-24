@@ -1,6 +1,8 @@
 package namewords
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -10,7 +12,6 @@ import (
 
 func options() Options {
 	return Options{
-		Suffixes: []string{"To", "For", "Of", "From"},
 		ShortForms: []string{
 			"Src", "Dst", "Cfg", "Msg", "Idx", "Tmp", "Ptr",
 			"Ctx", "Req", "Resp", "Rsp", "Buf", "Fn", "Opts", "Str", "Strs", "Err", "Cmd", "Cwd", "Prev", "Impl", "Repo",
@@ -29,10 +30,168 @@ func TestAnalyzer(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), analyzer, "names", "generated")
 }
 
-func TestNewRequiresAWordList(t *testing.T) {
-	if _, err := New(Options{}); err == nil {
-		t.Fatal("expected empty word lists to fail at construction")
+type refusedSuite struct {
+	suite.Suite
+}
+
+func TestRefusedSuite(t *testing.T) { suite.Run(t, new(refusedSuite)) }
+
+// run lints files, laid out by import path, with opts, from a fresh working
+// directory holding policy as analyzers.yaml when policy is not empty.
+func (s *refusedSuite) run(opts Options, policy string, files map[string]string, pkgs ...string) {
+	s.T().Chdir(s.T().TempDir())
+	if policy != "" {
+		s.Require().NoError(os.WriteFile(policyFile, []byte(policy), 0o644))
 	}
+	analyzer, err := New(opts)
+	s.Require().NoError(err)
+	dir, cleanup, err := analysistest.WriteFiles(files)
+	s.Require().NoError(err)
+	s.T().Cleanup(cleanup)
+	analysistest.Run(s.T(), dir, analyzer, pkgs...)
+}
+
+func (s *refusedSuite) TestTheEmbeddedTableListsEachWordWithItsReason() {
+	refused, err := parseRefused(refusedWords)
+	s.Require().NoError(err)
+	words := make([]string, 0, len(refused))
+	for _, r := range refused {
+		words = append(words, r.Word)
+		s.NotEmpty(r.Reason, r.Word)
+	}
+	s.Equal([]string{"At", "To", "From", "For", "Of"}, words)
+}
+
+func (s *refusedSuite) TestAMalformedTableFailsAtParse() {
+	_, err := parseRefused([]byte("refused:\n  - word: At\n"))
+	s.ErrorContains(err, "At gives no reason")
+	_, err = parseRefused([]byte("refused:\n  - {word: At, reason: r}\n  - {word: at, reason: r}\n"))
+	s.ErrorContains(err, "listed twice")
+	_, err = parseRefused([]byte("refused:\n  - {word: Look At, reason: r}\n"))
+	s.ErrorContains(err, "not one word")
+	_, err = parseRefused([]byte("refused: []\n"))
+	s.ErrorContains(err, "no word")
+	_, err = parseRefused([]byte("words: []\n"))
+	s.ErrorContains(err, "not found")
+}
+
+func (s *refusedSuite) TestATrailingAtIsReportedWithItsReason() {
+	s.run(Options{}, "", map[string]string{"dom/a/a.go": "package a\n\nfunc entryAt(i int) int { return i } // want `entryAt ends in the word \"At\": it names where the argument points`\n"}, "dom/a")
+}
+
+func (s *refusedSuite) TestAWordThatOnlyStartsWithARefusedWordPasses() {
+	s.run(Options{}, "", map[string]string{"dom/a/a.go": `package a
+
+func parseFormat()   {}
+func targetPlatform() {}
+func newAtom()       {}
+func takeTop()       {}
+func shownFor2()     {}
+func Of()            {}
+`}, "dom/a")
+}
+
+func (s *refusedSuite) TestACallSiteIsNeverJudged() {
+	s.run(Options{}, "", map[string]string{"dom/a/a.go": `package a
+
+import "reflect"
+
+func kind(v any) reflect.Kind { return reflect.ValueOf(v).Kind() }
+`}, "dom/a")
+}
+
+func (s *refusedSuite) TestSerializedNamesAreNeverJudged() {
+	s.run(Options{}, "", map[string]string{"dom/a/a.go": `package a
+
+const approvalOp = "approval_at"
+
+type Change struct {
+	CreatedAt int ` + "`json:\"created_at\" yaml:\"created_at\"`" + `
+	SentTo    string
+}
+
+var flagFor = map[string]string{"read-from": "path"}
+
+var lookupAt = func() {}
+`}, "dom/a")
+}
+
+func (s *refusedSuite) TestAMethodAnOutsideInterfaceRequiresIsExempt() {
+	s.run(Options{Module: "example.com/m"}, "", map[string]string{
+		"ext.example/seek/seek.go": "package seek\n\ntype Seeker interface{ SeekTo(n int) }\n",
+		"example.com/m/a/a.go": `package a
+
+import "ext.example/seek"
+
+var _ seek.Seeker = Tape{}
+
+type Tape struct{}
+
+func (Tape) SeekTo(n int) {}
+`,
+	}, "example.com/m/a")
+}
+
+func (s *refusedSuite) TestAMethodTheModulesOwnInterfaceRequiresIsJudged() {
+	s.run(Options{Module: "example.com/m"}, "", map[string]string{
+		"example.com/m/port/port.go": "package port\n\ntype Seeker interface{ SeekTo(n int) }\n",
+		"example.com/m/a/a.go": `package a
+
+import "example.com/m/port"
+
+var _ port.Seeker = Tape{}
+
+type Tape struct{}
+
+func (Tape) SeekTo(n int) {} // want ` + "`SeekTo ends in the word \"To\"`" + `
+`,
+	}, "example.com/m/a")
+}
+
+func (s *refusedSuite) TestTheBaselineExcusesItsSymbolsAndReportsAStaleOne() {
+	policy := `namewords:
+  baseline:
+    dom/a/a.go: [graphOf, Ring.moveTo, gone]
+    dom/a/a.buzz: [readFrom]
+`
+	s.run(Options{}, policy, map[string]string{"dom/a/a.go": `package a // want ` + "`the baseline lists gone, which no longer ends in a refused word`" + `
+
+type Ring struct{}
+
+func graphOf()        {}
+func (*Ring) moveTo() {}
+func pathFor()        {} // want ` + "`pathFor ends in the word \"For\"`" + `
+`}, "dom/a")
+}
+
+func (s *refusedSuite) TestABaselineEntryWithNoSymbolFails() {
+	s.ErrorContains(loadBaseline(s.writePolicy("namewords:\n  baseline:\n    a.go: []\n"), false).err, "with no symbol")
+}
+
+func (s *refusedSuite) TestABaselineSymbolListedTwiceFails() {
+	s.ErrorContains(loadBaseline(s.writePolicy("namewords:\n  baseline:\n    a.go: [f, f]\n"), false).err, "twice or empty")
+}
+
+func (s *refusedSuite) TestAnUnknownBaselineFieldFails() {
+	s.ErrorContains(loadBaseline(s.writePolicy("namewords:\n  baselines: {}\n"), false).err, "not found")
+}
+
+func (s *refusedSuite) TestABaselineNamingAMissingFileFailsWhenAModuleLocatesIt() {
+	dir := s.writePolicy("namewords:\n  baseline:\n    gone/a.go: [graphOf]\n")
+	s.ErrorContains(loadBaseline(dir, true).err, "which is not a file under")
+	s.NoError(loadBaseline(dir, false).err)
+}
+
+func (s *refusedSuite) TestABuzzEntryIsLeftToTheBuzzRule() {
+	l := loadBaseline(s.writePolicy("namewords:\n  baseline:\n    gone.buzz: []\n"), true)
+	s.Require().NoError(l.err)
+	s.Empty(l.files)
+}
+
+func (s *refusedSuite) writePolicy(body string) string {
+	dir := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, policyFile), []byte(body), 0o644))
+	return dir
 }
 
 func TestSplitWords(t *testing.T) {

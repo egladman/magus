@@ -1,0 +1,300 @@
+namespace namessaywhatnotwhere;
+
+// names-say-what-not-where: a Buzz fun, extern fun or object method never ends in a word
+// refused-words.yaml refuses. A name holding an underscore is dispatched by string, so serialized.
+
+import "buzz";
+import "magus";
+import "result";
+import "encoding/yaml";
+import "magus/lint";
+import "libs/analyzer/analyzer" as analyzer;
+import "libs/analyzer/policy" as policy;
+import "libs/analyzer/runner" as runner;
+import "libs/analyzer/support" as support;
+
+final TABLE = "libs/conventions/namewords/refused-words.yaml";
+final KEY = "namewords";
+
+final FIX = "Name it for what it returns or does. Only a person adds a namewords.baseline entry, "
+    + "and the list only shrinks.";
+
+// GENERATED_WALK reaches the gen trees the analyzers' walk prunes.
+final GENERATED_WALK = analyzer\Walk{
+    pruned = ["node_modules", ".pnpm-store", ".testcache"],
+    prunedPaths = [".claude/worktrees", ".claude/tmp"],
+};
+
+// Refusal is one row of refused-words.yaml.
+export object Refusal {
+    word: str,
+    reason: str,
+}
+
+// Declared is one named function a file declares. symbol is Object.name for a
+// method and name otherwise, as a baseline lists it.
+export object Declared {
+    path: str,
+    line: int,
+    name: str,
+    symbol: str,
+}
+
+export fun reads() > [str] {
+    return ["**/*.buzz", "**/" + policy\FILE, policy\FILE, TABLE];
+}
+
+export fun check(files: [Path]) > [Finding] !> any {
+    final checked = checkFiles(files, generated: true);
+    if (checked.error -> e) {
+        throw e.message;
+    }
+    return checked.value!;
+}
+
+// checkFiles judges the Buzz files among files against the table and each project's
+// baseline. generated adds the gen trees the walk leaves out.
+export fun checkFiles(files: [Path], generated: bool) > result\Result::<[Finding]> {
+    try {
+        final listed = support\projects();
+        if (listed.error -> e) {
+            return result\fail::<[Finding]>(e.message);
+        }
+        final projects = listed.value!.projects.map(fun (i: int, p: magus\ProjectEntry) > str => p.path);
+        var tableFile = Path{ value = TABLE };
+        if (support\named(files, p: TABLE) -> f) {
+            tableFile = f;
+        }
+        final tableText = support\read(tableFile);
+        if (tableText.error -> e) {
+            return result\fail::<[Finding]>("read {TABLE}: {e.message}");
+        }
+        final refused = table(tableText.value!);
+        if (refused.error -> e) {
+            return result\fail::<[Finding]>("{TABLE}: {e.message}");
+        }
+        final baselines = mut {<str: [str]>};
+        final sources = mut [<Path>];
+        final seen = mut {<str: bool>};
+        foreach (f in files) {
+            if (f.value == policy\FILE or f.value.endsWith("/" + policy\FILE)) {
+                final project = policy\owner(f.value, projects: projects);
+                if (f.value != policy\file(project)) {
+                    continue;
+                }
+                final text = support\read(f);
+                if (text.error -> e) {
+                    return result\fail::<[Finding]>(e.message);
+                }
+                foreach (path, symbols in baseline(yaml\parse(text.value!)[KEY], project: project)) {
+                    baselines[path] = symbols;
+                }
+            } else if (judged(f.value)) {
+                sources.append(f);
+                seen[f.value] = true;
+            }
+        }
+        if (generated) {
+            final walked = runner\walk(".", w: GENERATED_WALK);
+            if (walked.error -> e) {
+                return result\fail::<[Finding]>(e.message);
+            }
+            foreach (p in walked.value!) {
+                if (judged(p) and ("/" + p).indexOf("/gen/") != null and seen[p] == null) {
+                    sources.append(Path{ value = p });
+                }
+            }
+        }
+        final decls = mut [<Declared>];
+        final found = mut [<Finding>];
+        foreach (f in sources) {
+            final full = if (f.base == "") f.value else f.base + "/" + f.value;
+            var parsed = buzz\parse(full);
+            if (parsed.error != "") {
+                parsed = buzz\parse(full, embedded: true);
+            }
+            if (parsed.error != "") {
+                found.append(Finding{ path = f.value, line = 1, col = 1,
+                    message = "{f.value} does not parse, so its names go unjudged: {parsed.error}",
+                    hint = "Fix the syntax buzz\\parse reports." });
+                continue;
+            }
+            foreach (d in declared(f.value, file: parsed)) {
+                decls.append(d);
+            }
+        }
+        foreach (j in judge(decls, refused: refused.value!, baselines: baselines,
+                policyFile: fun (p: str) > str => policy\file(policy\owner(p, projects: projects)))) {
+            found.append(j);
+        }
+        return result\ok::<[Finding]>(found);
+    } catch (err: any) {
+        return result\caught::<[Finding]>(err, doing: "check names-say-what-not-where");
+    }
+}
+
+// judged reports whether the rule reads the Buzz file at p. testdata plants fixtures.
+export fun judged(p: str) > bool {
+    return p.endsWith(".buzz") and ("/" + p).indexOf("/testdata/") == null;
+}
+
+// table parses refused-words.yaml: refused is a list of {word, reason}, each word one
+// word of letters, listed once, with a reason.
+export fun table(src: str) > result\Result::<[Refusal]> {
+    try {
+        final rows = yaml\parse(src)["refused"];
+        if (rows == null) {
+            return result\fail::<[Refusal]>("refused is missing");
+        }
+        final acc = mut [<Refusal>];
+        final seen = mut {<str: bool>};
+        foreach (row in rows) {
+            final word: str = row["word"] ?? "";
+            final reason: str = row["reason"] ?? "";
+            if (word == "" or words(word).len() != 1) {
+                return result\fail::<[Refusal]>("word \"{word}\" is not one word");
+            }
+            if (reason.trim() == "") {
+                return result\fail::<[Refusal]>("{word} gives no reason");
+            }
+            if (seen[word.lower()] != null) {
+                return result\fail::<[Refusal]>("{word} is listed twice");
+            }
+            seen[word.lower()] = true;
+            acc.append(Refusal{ word = word, reason = reason });
+        }
+        if (acc.len() == 0) {
+            return result\fail::<[Refusal]>("refused lists no word");
+        }
+        return result\ok::<[Refusal]>(acc);
+    } catch (err: any) {
+        return result\caught::<[Refusal]>(err, doing: "parse the refused words");
+    }
+}
+
+fun isUpper(c: str) > bool {
+    return c >= "A" and c <= "Z";
+}
+
+fun isLower(c: str) > bool {
+    return c >= "a" and c <= "z";
+}
+
+fun isDigit(c: str) > bool {
+    return c >= "0" and c <= "9";
+}
+
+// words splits name at camel-case boundaries and runs of digits, as namewords splits
+// a Go name. An acronym stays one word up to the capital that opens the next: URLFor
+// is URL, For.
+export fun words(name: str) > [str] {
+    final acc = mut [<str>];
+    var start = 0;
+    var i = 1;
+    while (i < name.len()) {
+        final prev = name.sub(i - 1, len: 1);
+        final cur = name.sub(i, len: 1);
+        final next = if (i + 1 < name.len()) name.sub(i + 1, len: 1) else "";
+        final lowerToUpper = !isUpper(prev) and isUpper(cur);
+        final acronymEnd = isUpper(prev) and isUpper(cur) and isLower(next);
+        if (lowerToUpper or acronymEnd or isDigit(prev) != isDigit(cur)) {
+            acc.append(name.sub(start, len: i - start));
+            start = i;
+        }
+        i = i + 1;
+    }
+    if (start < name.len()) {
+        acc.append(name.sub(start, len: name.len() - start));
+    }
+    return acc;
+}
+
+// refusedEnding is the refusal name's last word matches, in any case, or null. A
+// one-word name and a name holding an underscore are never judged.
+export fun refusedEnding(name: str, refused: [Refusal]) > Refusal? {
+    if (name.indexOf("_") != null) {
+        return null;
+    }
+    final w = words(name);
+    if (w.len() < 2) {
+        return null;
+    }
+    final last = w[w.len() - 1].lower();
+    foreach (r in refused) {
+        if (r.word.lower() == last) {
+            return r;
+        }
+    }
+    return null;
+}
+
+// declared lists the named functions file declares: each fun, extern fun and object
+// method. A function literal has no name.
+export fun declared(path: str, file: buzz\BuzzFile) > [Declared] {
+    final acc = mut [<Declared>];
+    foreach (fn in file.functions) {
+        if (fn.name == "") {
+            continue;
+        }
+        final symbol = if (fn.objectName == "") fn.name else fn.objectName + "." + fn.name;
+        acc.append(Declared{ path = path, line = fn.line, name = fn.name, symbol = symbol });
+    }
+    return acc;
+}
+
+// baseline reads the namewords key of project's analyzers.yaml as yaml\parse answers
+// it: baseline maps a file to its symbols. Only .buzz files are this rule's; a .go
+// file is namewords'. Paths come back as workspace paths.
+export fun baseline(rule: any, project: str) > {str: [str]} {
+    final acc = mut {<str: [str]>};
+    if (rule == null) {
+        return acc;
+    }
+    final prefix = if (project == ".") "" else project + "/";
+    if (rule["baseline"] -> rows) {
+        foreach (path, symbols in rows) {
+            if (!path.endsWith(".buzz")) {
+                continue;
+            }
+            final listed = mut [<str>];
+            foreach (s in symbols) {
+                listed.append(s);
+            }
+            acc[prefix + path] = listed;
+        }
+    }
+    return acc;
+}
+
+// judge fails each declaration ending in a refused word that its project's baseline
+// does not list. It also fails each baseline symbol no such declaration holds.
+// policyFile names the analyzers.yaml owning a path.
+export fun judge(decls: [Declared], refused: [Refusal], baselines: {str: [str]},
+                 policyFile: fun (p: str) > str) > [Finding] {
+    final found = mut [<Finding>];
+    final offending = mut {<str: bool>};
+    foreach (d in decls) {
+        final r = refusedEnding(d.name, refused: refused);
+        if (r == null) {
+            continue;
+        }
+        offending[d.path + "#" + d.symbol] = true;
+        if ((baselines[d.path] ?? [<str>]).indexOf(d.symbol) != null) {
+            continue;
+        }
+        final w = words(d.name);
+        found.append(Finding{ path = d.path, line = d.line, col = 1,
+            message = "{d.name} ends in the word \"{w[w.len() - 1]}\": {r!.reason}",
+            hint = FIX });
+    }
+    foreach (path in support\sorted(baselines.keys())) {
+        foreach (symbol in baselines[path]!) {
+            if (offending[path + "#" + symbol] == null) {
+                found.append(Finding{ path = policyFile(path),
+                    message = "namewords.baseline lists {symbol} in {path}, which no longer ends in a refused word",
+                    hint = "Delete the entry: the list only shrinks." });
+            }
+        }
+    }
+    return found;
+}

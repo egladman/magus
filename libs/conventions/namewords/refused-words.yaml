@@ -1,0 +1,19 @@
+# The words a function or method name may not end in, each with the reason a
+# report shows. ADR 0089 holds the rule: a name says what the function returns
+# or does, and a trailing preposition says only where an argument sits.
+#
+# Two rules read this table: namewords for Go declarations, embedding it, and
+# hack/lint/names-say-what-not-where.buzz for Buzz declarations. A word matches
+# the last camel-case word of a name in any case, so Format, Platform and Atom
+# never match, and a one-word name is never judged.
+refused:
+  - word: At
+    reason: it names where the argument points, not the value; name what comes back, as entryAt becomes entry or findEntry
+  - word: To
+    reason: it names where the result goes; name what is done, as convertTo becomes convert
+  - word: From
+    reason: it names where the input comes from; name what is made, as configFrom becomes parseConfig or loadConfig
+  - word: For
+    reason: it names who asks; name what comes back, as tokenFor becomes token or issueToken
+  - word: Of
+    reason: it names what the argument belongs to; name what is built, as graphOf becomes buildGraph

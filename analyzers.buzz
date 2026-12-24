@@ -47,6 +47,7 @@ import "libs/analyzer/markdown-carries-no-mermaid" as nomermaid;
 import "hack/lint/markdown-proofread" as markdownproofread;
 import "hack/lint/measured-claims-cite-their-run" as measuredclaims;
 import "hack/lint/no-hand-bound-flags" as handboundflags;
+import "hack/lint/names-say-what-not-where" as namessaywhat;
 import "hack/lint/no-throw" as nothrow;
 import "libs/analyzer/package-install-targets-never-replay" as installs;
 import "libs/analyzer/package-manifests-carry-no-scripts" as manifestscripts;
@@ -123,6 +124,7 @@ fun rules() > [analyzer\Analyzer] {
         rule("banned-words", tier: MECHANICAL, reads: bannedwords\reads(), check: bannedwords\check),
         rule("no-hand-bound-flags", tier: MECHANICAL, reads: handboundflags\reads(), check: handboundflags\check),
         rule("no-throw", tier: MEASURED, reads: nothrow\reads(), check: nothrow\check, rootOnly: true),
+        rule("names-say-what-not-where", tier: MECHANICAL, reads: namessaywhat\reads(), check: namessaywhat\check),
         rule("provider-io-is-buzz", tier: MECHANICAL, reads: providerio\reads(), check: providerio\check),
         rule("hack-scripts-start-with-a-verb", tier: MECHANICAL, reads: hackverbs\reads(), check: hackverbs\check),
         rule("hack-scripts-parse-argv-with-flags", tier: MECHANICAL, reads: scriptflags\reads(), check: scriptflags\check),
