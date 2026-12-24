@@ -58,6 +58,10 @@ type Command struct {
 	Children []Command
 	Operands []Operand // the words the command dispatches, such as `run`'s targets
 
+	// Closed means Children are the only words the command takes. Resolve
+	// refuses any other word rather than reading it as an operand.
+	Closed bool
+
 	// ExitStatus documents codes a reader would otherwise guess wrong. Empty renders
 	// no section: a command that follows the 0/1/2 contract needs none.
 	ExitStatus []ExitCode

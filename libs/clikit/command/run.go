@@ -77,7 +77,7 @@ func Execute(ctx context.Context, root Command, args []string, streams Streams, 
 //
 // Flags come before operands at each level, as the flag package parses them.
 // A command with Children takes its first operand as a child's name when one
-// matches; with no Run, the operand must name one. -h and --help print the
+// matches; with no Run, or Closed, one must match. -h and --help print the
 // command's help to stdout and return flag.ErrHelp. A misuse returns one error
 // naming the command's -h, which exits Usage. A declaration Check refuses, or a
 // command with neither Run nor Children, fails before anything runs.
@@ -116,11 +116,12 @@ func Invoke(ctx context.Context, root Command, args []string, streams Streams, o
 			return path, nil
 		}
 		args = fs.Args()
-		if child, ok := childNamed(c, args); ok {
-			c, path, args = child, path+" "+child.Name, args[1:]
+		r := Resolve(c, args[:min(1, len(args))])
+		if len(r.Chain) == 1 {
+			c, path, args = r.Chain[0], path+" "+r.Path[0], args[1:]
 			continue
 		}
-		if c.Run == nil {
+		if c.Run == nil || r.Unknown != "" {
 			return path, exit.Usagef("%s: `%s -h` lists them", commandWant(c, args), path)
 		}
 		return path, c.Run(ctx, Invocation{Streams: streams, Path: path, Args: args})
@@ -140,17 +141,6 @@ func checkRunnable(root Command) error {
 		}
 	})
 	return errs
-}
-
-func childNamed(c Command, args []string) (Command, bool) {
-	if len(args) == 0 {
-		return Command{}, false
-	}
-	i := slices.IndexFunc(c.Children, func(child Command) bool { return child.Name == args[0] })
-	if i < 0 {
-		return Command{}, false
-	}
-	return c.Children[i], true
 }
 
 // commandWant says which command words c dispatches to, and what args gave

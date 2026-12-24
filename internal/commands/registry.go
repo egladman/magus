@@ -670,7 +670,8 @@ Subcommands (the first argument):
   diff     Nodes and edges added, removed, or changed relative to a baseline
            export or a git revision (--rev): the PR-review blast-radius
            artifact, emit as json or markdown for a CI comment.`,
-	Usage: "magus graph <build|push|pull|deps|export|stats|diff> [flags]",
+	Usage:  "magus graph <build|push|pull|deps|export|stats|diff> [flags]",
+	Closed: true,
 	Children: []command.Command{
 		{
 			Name:   "build",
@@ -802,7 +803,8 @@ names a username and a secret reference, resolved through the workspace's
 secret provider. --username overrides it and reads the password from stdin.
 With neither, requests are anonymous. A new GHCR package is private until
 its owner makes it public in the package settings; magus never changes it.`,
-	Usage: "magus spell <build|push|pull|ls|lock> [args] [flags]",
+	Usage:  "magus spell <build|push|pull|ls|lock> [args] [flags]",
+	Closed: true,
 	Children: []command.Command{
 		{
 			Name:   "build",
@@ -1026,7 +1028,8 @@ replaced: set stops and names the build to update to.
 
 Configuration is stored in magus.yaml (or .magus.yaml). The canonical
 locations are the workspace root and $XDG_CONFIG_HOME/magus/.`,
-	Usage: "magus config <view|set|history|cache|mcp> [flags]",
+	Usage:  "magus config <view|set|history|cache|mcp> [flags]",
+	Closed: true,
 	// Nested to match the real tree. These were five flat children with no flags,
 	// while the CLI parses four levels deep and binds fourteen flags across six of
 	// them, every one of which was documented nowhere, because a child could not
@@ -1214,7 +1217,8 @@ Signals:
   SIGTERM, SIGINT  stop: close the socket, cancel the runs it adopted, and
                    wait up to shutdown_grace (default 5m) for them to unwind
   a second one     exit now`,
-	Usage: "magus server <start|stop|status|reload|broker> [flags]",
+	Usage:  "magus server <start|stop|status|reload|broker> [flags]",
+	Closed: true,
 	Children: []command.Command{
 		{
 			Name:               "start",
@@ -1807,7 +1811,8 @@ prints the path, what ran, and the command that removes it: checkout --remove
 	// No parent Flags: `magus vcs` takes none of its own, and a flag declared on the
 	// parent lands in one merged Options section on the man page and in every child's
 	// generated binder.
-	Usage: "magus vcs <ls-files|resolve|checkpoint|checkout|merge-driver> [flags]",
+	Usage:  "magus vcs <ls-files|resolve|checkpoint|checkout|merge-driver> [flags]",
+	Closed: true,
 	Children: []command.Command{
 		{
 			Name:   "ls-files",
@@ -1914,7 +1919,8 @@ and every relative path resolves against it. The provider is a built-in name
 (github) or a Buzz script. Every verb prints JSONL events (mergequeue.event/v1alpha1)
 on stdout; ls and describe print their document instead. The global --dry-run makes
 apply report what would merge and call nothing on the provider.`,
-	Usage: "magus queue <describe|ls|plan|validate|gate|apply|reviews> [flags]",
+	Usage:  "magus queue <describe|ls|plan|validate|gate|apply|reviews> [flags]",
+	Closed: true,
 	Children: []command.Command{
 		{
 			Name:   "describe",
@@ -2492,7 +2498,8 @@ a place in a queue.
 
 Reading is elsewhere, on the verbs that read everywhere else: magus ls jobs lists
 them and magus describe job prints one job's terms.`,
-	Usage: "magus job <fork|apply|exec|exit|reap|watch|run|graph|rm|prune|pause|resume|stop> [flags]",
+	Usage:  "magus job <fork|apply|exec|exit|reap|watch|run|graph|rm|prune|pause|resume|stop> [flags]",
+	Closed: true,
 	Children: []command.Command{
 		{
 			Name:   "fork",
@@ -2970,7 +2977,8 @@ There is no put. Notes are written by a person in their own editor and
 committed under their own name, which is what makes git attribution meaningful
 and what keeps the store worth trusting. Set knowledge.notes.path in magus.yaml
 to declare where they live; with nothing declared the feature is inert.`,
-	Usage: "magus notes <ls|get|edit|verify|capture> [flags]",
+	Usage:  "magus notes <ls|get|edit|verify|capture> [flags]",
+	Closed: true,
 	Children: []command.Command{
 		{
 			Name:   "ls",
@@ -3096,7 +3104,8 @@ shape: magus query for a diagnostic code or a Buzz op, which magus refs
 (compiled-language symbols only) would miss, and magus refs otherwise. The
 text report prints the same command after each pattern, and run is empty for
 a pattern no graph verb fits.`,
-	Usage: "magus agent <install|harness|starter|adoption> [flags]",
+	Usage:  "magus agent <install|harness|starter|adoption> [flags]",
+	Closed: true,
 	Children: []command.Command{
 		{Name: "install", Effect: command.EffectLocalWrite, Short: "Render the embedded skills and write or stream them into named destinations"},
 		{Name: "harness", Short: "Install runtimes and skills, link sources, or verify harnesses", Children: []command.Command{

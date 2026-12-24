@@ -95,6 +95,13 @@ func (s *ExecuteSuite) TestARootWithARunTakesAnOperandNoChildNames() {
 	s.Equal([]string{"script.sh"}, args)
 }
 
+func (s *ExecuteSuite) TestAClosedRootWithARunRefusesAnOperandNoChildNames() {
+	root := Command{Name: "tool", Closed: true, Run: noop, Children: []Command{{Name: "shots", Run: noop}}}
+	s.Equal(exit.Usage, s.execute(root, []string{"script.sh"}))
+	s.Equal("tool: unknown command \"script.sh\", want one of shots: `tool -h` lists them\n", s.stderr.String())
+	s.Equal(exit.OK, s.execute(root, nil))
+}
+
 func (s *ExecuteSuite) TestAnUnknownFlagNamesTheNearestAndTheProgramsHelp() {
 	root := Command{Name: "magus-tool", Flags: []Flag{{Name: "out", Kind: String}}, Run: noop}
 	s.Equal(exit.Usage, s.execute(root, []string{"-otu", "x"}))

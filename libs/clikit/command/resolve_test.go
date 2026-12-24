@@ -1,0 +1,38 @@
+package command
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/suite"
+)
+
+type ResolveSuite struct{ suite.Suite }
+
+func TestResolveSuite(t *testing.T) { suite.Run(t, new(ResolveSuite)) }
+
+var resolveTree = Command{Name: "tool", Closed: true, Children: []Command{
+	{Name: "ls", Children: []Command{{Name: "jobs"}}},
+	{Name: "job", Closed: true, Children: []Command{{Name: "exec"}, {Name: "exit"}}},
+}}
+
+func (s *ResolveSuite) TestTheWalkStopsAtALeaf() {
+	s.Equal(Resolution{
+		Path:  []string{"job", "exec"},
+		Chain: []Command{resolveTree.Children[1], resolveTree.Children[1].Children[0]},
+	}, Resolve(resolveTree, []string{"job", "exec", "row"}))
+}
+
+func (s *ResolveSuite) TestAnOpenCommandReadsAnUnknownWordAsAnOperand() {
+	s.Equal(Resolution{Path: []string{"ls"}, Chain: []Command{resolveTree.Children[0]}},
+		Resolve(resolveTree, []string{"ls", "internal/guard"}))
+}
+
+func (s *ResolveSuite) TestAClosedCommandRefusesAWordNamingNoChild() {
+	s.Equal(Resolution{Path: []string{"job"}, Chain: []Command{resolveTree.Children[1]}, Unknown: "exce"},
+		Resolve(resolveTree, []string{"job", "exce"}))
+	s.Equal(Resolution{Unknown: "jbo"}, Resolve(resolveTree, []string{"jbo"}))
+}
+
+func (s *ResolveSuite) TestNoWordsResolveNothing() {
+	s.Equal(Resolution{}, Resolve(resolveTree, nil))
+}

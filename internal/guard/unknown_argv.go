@@ -13,10 +13,13 @@ import (
 	"github.com/egladman/magus/libs/clikit/command"
 )
 
-// closedGroupUsage matches a usage line that enumerates its subcommands.
-// Such a group takes no free positional. `ls` and `query` do, and the tree
-// does not describe them.
-var closedGroupUsage = regexp.MustCompile(`<[^<>]*\|[^<>]*>`)
+// magusRoot is commands.Root, Closed: magus dispatches its first word to a
+// command, never to an operand.
+var magusRoot = func() command.Command {
+	root := commands.Root.Spec.Command
+	root.Closed = true
+	return root
+}()
 
 var verbosityFlag = regexp.MustCompile(`^v+$`)
 
@@ -98,21 +101,15 @@ func walkArgv(args []string) (path []string, chain []command.Command, bad unknow
 	if len(words) == 0 || words[0] == commands.Help.Name {
 		return nil, nil, unknownArgv{}, false
 	}
-	level := commands.Root.Spec.Children
-	for _, w := range words {
-		i := slices.IndexFunc(level, func(c command.Command) bool { return c.Name == w })
-		if i < 0 {
-			if len(chain) > 0 && !closedGroupUsage.MatchString(chain[len(chain)-1].Usage) {
-				break
-			}
-			return path, chain, unknownArgv{typed: strings.Join(append(slices.Clone(path), w), " "), nearest: nearestCommand(w, path, level)}, true
+	r := command.Resolve(magusRoot, words)
+	path, chain = r.Path, r.Chain
+	if r.Unknown != "" {
+		parent := magusRoot
+		if len(chain) > 0 {
+			parent = chain[len(chain)-1]
 		}
-		chain = append(chain, level[i])
-		path = append(path, w)
-		level = level[i].Children
-		if len(level) == 0 {
-			break
-		}
+		typed := strings.Join(append(slices.Clone(path), r.Unknown), " ")
+		return path, chain, unknownArgv{typed: typed, nearest: nearestCommand(r.Unknown, path, parent.Children)}, true
 	}
 	name, ok := unboundFlag(args, chain)
 	if !ok {
