@@ -112,3 +112,14 @@ proofread:
     tour/24-secret-grants.buzz: {code-comment-budget: 4, code-comment-sentence: 7, comment-caps: 22, doc-path: 1}
     tour/25-timeouts.buzz: {code-comment-budget: 4, code-comment-sentence: 3, comment-caps: 2}
     tour/26-advisory.buzz: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 6}
+
+namewords:
+  # file: [Recv.Name or Name] of each function or method whose name ends in a word
+  # libs/conventions/namewords/refused-words.yaml refuses. namewords judges the .go
+  # rows, hack/lint/names-say-what-not-where.buzz the .buzz rows. The list only shrinks.
+  baseline:
+    engine/meta.buzz: [generatedFrom]
+    lib/adr.buzz: [oneOf, problemsFor]
+    lib/conventions.buzz: [rulesOf]
+    lib/dictionary.buzz: [frontmatterOf, slugOf, tagsOf]
+    lib/glossary.buzz: [requireIndexOfFrom]
