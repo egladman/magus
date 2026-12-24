@@ -855,7 +855,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		}
 		if env.LoadedSkill != "" && !req.DryRun {
 			at := hookLocation(ctx, deps)
-			recordSkillLoad(at.skillGate(who), env.LoadedSkill)
+			recordSkillLoad(at.skillGate(ctx, who), env.LoadedSkill)
 			if req.ObservesSkillLoads && !req.Observe && (env.Read != "" || env.skillEvent) {
 				defer func() { offerSkillContext(ctx, at, env, who, &judged) }()
 			}
@@ -970,13 +970,13 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 	stateAt := location
 	if req.DryRun {
 		var release func()
-		stateAt, release = location.dryRunCopy(who)
+		stateAt, release = location.dryRunCopy(ctx, who)
 		defer release()
 	}
 	markers := hint.NewGate(stateAt.cacheDir, who.callerKey())
 	facts := hint.NewGate(stateAt.cacheDir, who.factsKey())
 	deps.facts = facts
-	skills := stateAt.skillGate(who)
+	skills := stateAt.skillGate(ctx, who)
 	// persists is whether this judgment may change the session's records at all.
 	persists := !req.DryRun && !req.Observe
 	if started.path == "" && hasInput && persists {
@@ -2662,8 +2662,8 @@ func dryRunCopies() string {
 }
 
 // dryRunCopy is at with its session state in a throwaway copy, which release removes.
-func (at location) dryRunCopy(who hookAttribution) (location, func()) {
-	dir, release := sessionCopy(at.cacheDir, at.skillsDir(), who.callerKey(), who.factsKey(), who.skillsKey())
+func (at location) dryRunCopy(ctx context.Context, who hookAttribution) (location, func()) {
+	dir, release := sessionCopy(at.cacheDir, at.skillsDir(ctx), who.callerKey(), who.factsKey(), who.skillsKey())
 	at.cacheDir, at.skillCopy = dir, dir
 	return at, release
 }

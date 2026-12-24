@@ -120,14 +120,14 @@ func recordSkillLoad(markers hint.Gate, name string) bool {
 }
 
 // skillGate holds the skills the calling agent has loaded.
-func (at location) skillGate(who hookAttribution) hint.Gate {
-	return hint.NewGate(at.skillsDir(), who.skillsKey())
+func (at location) skillGate(ctx context.Context, who hookAttribution) hint.Gate {
+	return hint.NewGate(at.skillsDir(ctx), who.skillsKey())
 }
 
 // skillsDir is one directory for every checkout of the repository, because an agent
 // keeps its context when it moves between them. "" without a workspace, where the
 // skill rules stand down.
-func (at location) skillsDir() string {
+func (at location) skillsDir(ctx context.Context) string {
 	if at.cacheDir == "" || at.skillCopy != "" || at.workspace == "" {
 		return cmp.Or(at.skillCopy, at.cacheDir)
 	}
@@ -138,7 +138,7 @@ func (at location) skillsDir() string {
 			return dir
 		}
 	}
-	slog.Warn("a skill load counts in this checkout alone, as the repository's state directory did not resolve", attr.Error(err), attr.Component("magus shell"))
+	slog.WarnContext(ctx, "a skill load counts in this checkout alone, as the repository's state directory did not resolve", attr.Error(err), attr.Component("magus shell"))
 	return at.cacheDir
 }
 
@@ -152,7 +152,7 @@ func offerSkillContext(ctx context.Context, at location, env hookRequest, who ho
 	if name == "" || who.Agent == "" || who.Session == "" || who.conflictingCaller {
 		return
 	}
-	markers := at.skillGate(who)
+	markers := at.skillGate(ctx, who)
 	key := agentMarkerKind("expanded-skill-", name)
 	if markers.AlreadyFired(key) {
 		return

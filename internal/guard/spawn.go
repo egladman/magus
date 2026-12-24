@@ -783,7 +783,7 @@ func spawnBuiltIns(ctx context.Context, deps Dependencies, req Request, env hook
 	}
 	// Whether the multi-agent brief was read before work was handed out: a marker file,
 	// no prose, which is what lets it live on this path.
-	if reason := denySpawnWithoutBrief(at.skillGate(who), req.ObservesSkillLoads, at.workspace); reason != "" {
+	if reason := denySpawnWithoutBrief(at.skillGate(ctx, who), req.ObservesSkillLoads, at.workspace); reason != "" {
 		return refused(denySpawnUnbriefed, denial{Say: reason}), ""
 	}
 	facts := hint.NewGate(at.cacheDir, who.factsKey())
