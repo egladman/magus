@@ -1370,6 +1370,46 @@ func TestWorkerCheckOnlyHoldsAFileScopedRewriteToItsFiles(t *testing.T) {
 	assert.NotContains(t, reason.Why, "**/*.md", "a glob it was not handed is not what it writes")
 }
 
+// TestWorkerCheckOnlyLetsALeaseRunAnUpdateTarget: a formatter declares the files it
+// rewrites as updates, not outputs. A row whose check is another target may still run it,
+// narrowed to files in its write paths.
+func TestWorkerCheckOnlyLetsALeaseRunAnUpdateTarget(t *testing.T) {
+	ws := typestest.NewMockWorkspaceRepository(t)
+	ws.EXPECT().TargetGraph(mock.Anything).Return(types.TargetGraphOutput{}, nil).Maybe()
+	ws.EXPECT().ClassifyFiles(mock.Anything, mock.Anything).Return([]types.FileEntry{{
+		Path:   "docs/guides/jobs.md",
+		Claims: []types.FileClaim{{Role: "update", Project: "docs", Target: "format"}},
+	}}, nil).Maybe()
+	ws.EXPECT().Get("docs").Return(&types.Project{
+		Path:             "docs",
+		MagusfileTargets: []string{"format"},
+		TargetUpdates:    map[string][]types.UpdateRef{"format": {{Glob: "**/*.md"}}},
+	}).Maybe()
+	ws.EXPECT().Get(mock.Anything).Return(nil).Maybe()
+	inspect := func(context.Context, string) (types.WorkspaceRepository, error) { return ws, nil }
+	row := jobtypes.Job{
+		ID: "docs/jobs", Agent: jobtypes.Instructed("document jobs"), Paths: jobtypes.Paths{Write: []string{"docs/guides/jobs.md"}},
+		Check: rawCheck("go-test", "."), State: jobtypes.StateRunning, Registered: 1,
+	}
+	ctx, root := fleetFixture(t, row)
+	for _, f := range []string{"docs/guides/jobs.md", "docs/guides/other.md"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(root, filepath.Dir(f)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(root, f), []byte("# x\n"), 0o644))
+	}
+	deps := Dependencies{Inspect: inspect}
+
+	assert.Empty(t, denyWorkerCheckOnly(ctx, deps, row.ID, "./magus run format:rw docs --budget-wait 0 -- guides/jobs.md"))
+
+	whole := denyWorkerCheckOnly(ctx, deps, row.ID, "./magus run format:rw docs")
+	require.True(t, whole.refused(), "the whole tree is past the write paths")
+	assert.Contains(t, whole.Say, "`docs/**/*.md`")
+	assert.Contains(t, whole.Say, " run format:rw docs --budget-wait 0 -- guides/jobs.md`.")
+
+	outside := denyWorkerCheckOnly(ctx, deps, row.ID, "./magus run format:rw docs -- guides/other.md")
+	require.True(t, outside.refused())
+	assert.Contains(t, outside.Say, "`docs/guides/other.md`")
+}
+
 // TestWorkerCheckOnlyRefusesAnUncheckedRewrite: with a workspace that does not load, nothing
 // says what a run under the rw charm writes. The run is refused, naming the load error and
 // the run without the charm, which passes; a brief teaching it is refused the same way.

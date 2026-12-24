@@ -449,7 +449,7 @@ const denyRuleWorkerCheckOnly denyRuleName = "worker-check-only"
 
 // denyWorkerCheckOnly refuses a bound worker every `magus run` and `magus affected` but its
 // row's check, a slice of the work that check composes, a dependency install, the targets
-// declaring an output in its write paths, and the generators of an output its write paths
+// declaring writes in its write paths, and the generators of an output its write paths
 // regenerate outside them that no other live lease holds, or refuses nothing. Two
 // worktrees share no cache key, so a second run of some other target only doubles the load.
 //
@@ -503,6 +503,15 @@ func denyWorkerCheckOnly(ctx context.Context, deps Dependencies, actingLease, co
 		case v.op:
 			return opRewriteDenial(v, me, deps.DefaultCharms)
 		case len(v.outside) > 0:
+			if v.narrowed != "" {
+				// The narrowed run is the fix: it passes, where the read-only run writes nothing.
+				return denial{
+					Say: fmt.Sprintf("magus workspace: `%s` rewrites %s outside lease %s's write paths; run `%s`.", v.run.target, outsideShown(v.outside), me.ID, v.narrowed),
+					Why: fmt.Sprintf("Under the rw charm `%s` writes `%s`, which lease %s's write paths (%s) do not cover.\n"+
+						"`%s` rewrites only files they cover. The checkout's integrator, "+integratorIs+", rewrites the rest after it integrates the units; name the files in your result's unresolved risks if the unit needs them.",
+						v.run.target, strings.Join(v.outside, "`, `"), me.ID, writePathsShown(me), v.narrowed),
+				}
+			}
 			return rewriteDenial(v, me, deps.DefaultCharms)
 		case v.permitted, vetsWritePaths(v.run, me.Paths.Write, deps):
 			continue
@@ -528,7 +537,7 @@ func denyWorkerCheckOnly(ctx context.Context, deps Dependencies, actingLease, co
 		return denial{
 			Say: fmt.Sprintf("magus workspace: `%s` is not lease %s's check; run %s.", r.target, me.ID, commands[0]),
 			Why: fmt.Sprintf("Lease %s's checks: %s. The checkout's integrator, "+integratorIs+", runs every other target serially, in its own tree, after it integrates the units.\n"+
-				"`%s` runs `%s`, which is neither that check nor a target declaring an output in lease %s's write paths. Any target passes read-only over the projects holding its write or read paths or named by its checks: name it with --no-default-charms and no rw charm. Another worktree's run of it shares no cache key with this one, so it replays nothing here and holds the machine. Name the target in your result's unresolved risks if the unit needs it.",
+				"`%s` runs `%s`, which is neither that check nor a target declaring an output or update in lease %s's write paths. Any target passes read-only over the projects holding its write or read paths or named by its checks: name it with --no-default-charms and no rw charm. Another worktree's run of it shares no cache key with this one, so it replays nothing here and holds the machine. Name the target in your result's unresolved risks if the unit needs it.",
 				me.ID, strings.Join(commands, ", "), elideCommand(command), r.target, me.ID),
 		}
 	}
@@ -642,10 +651,12 @@ type runVerdict struct {
 	// run has the projects it selects resolved.
 	run targetRun
 	// permitted is the row's check, a slice of what the check composes, a target declaring
-	// an output in the write paths, or a dependency install.
+	// an output or update in the write paths, or a dependency install.
 	permitted bool
 	// outside are the globs a permitted run writes past the write paths under the rw charm.
 	outside []string
+	// narrowed is that run handed only files of the write paths, or "" when none apply.
+	narrowed string
 	// op is a permitted run of a spell op on its own under an rw charm the op honors: no
 	// declaration says what it writes. composers are the magusfile targets calling it in
 	// the projects the run selects.
@@ -708,7 +719,9 @@ func (j rowJudge) verdict(r targetRun) runVerdict {
 		v.op, v.composers = true, r.composers(j.graph)
 		return v
 	}
-	v.outside = r.writesOutside(j.root, projects, j.row.Paths.Write, own)
+	if v.outside = r.writesOutside(j.root, projects, j.row.Paths.Write, own); len(v.outside) > 0 {
+		v.narrowed = r.narrowedRun(j.root, projects, j.row.Paths)
+	}
 	return v
 }
 
@@ -1286,6 +1299,54 @@ func (r targetRun) writesOutside(root string, projects []*types.Project, writePa
 	return outside
 }
 
+// narrowedRun is r handed the write-path files its update globs match. It is "" unless r
+// selects one project, declaring no output, and such a file exists.
+func (r targetRun) narrowedRun(root string, projects []*types.Project, paths jobtypes.Paths) string {
+	if len(projects) != 1 {
+		return ""
+	}
+	p, name := projects[0], targetName(r.target)
+	if len(p.TargetOutputs[name]) > 0 {
+		return ""
+	}
+	var updates []types.Glob
+	for _, ref := range p.TargetUpdates[name] {
+		updates = append(updates, ref.Rooted(p.Path))
+	}
+	var files []string
+	for _, w := range paths.Write {
+		file, _ := jobtypes.SplitClaim(w)
+		file = path.Clean(file)
+		rel := file
+		if dir := path.Clean(p.Path); dir != "." {
+			var under bool
+			if rel, under = strings.CutPrefix(file, dir+"/"); !under {
+				continue
+			}
+		}
+		_, denied, err := declarationCovering(paths.Deny, file)
+		if err != nil || denied || !slices.ContainsFunc(updates, func(g types.Glob) bool { return g.Match(file) }) {
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(root, filepath.FromSlash(file))); err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		if q, err := syntax.Quote(rel, syntax.LangBash); err == nil {
+			rel = q
+		}
+		files = append(files, rel)
+	}
+	if len(files) == 0 {
+		return ""
+	}
+	args := append([]string{r.target}, r.projects...)
+	args = append(args, "--budget-wait", "0")
+	if r.noDefaultCharms {
+		args = append(args, "--no-default-charms")
+	}
+	return hint.Run.With(append(append(args, "--"), files...)...)
+}
+
 // updatedFiles is each forwarded argument rooted in p, when every one is an existing file
 // inside the workspace that one of updates matches. ok is false for any other argument, or none.
 func (r targetRun) updatedFiles(root string, p *types.Project, updates []types.Glob) (files []string, ok bool) {
@@ -1573,13 +1634,10 @@ func targetName(s string) string {
 	return types.Normalize(name)
 }
 
-// leaseProducers reports which targets declare an output among writePaths, answered from
-// the workspace's own declarations.
+// leaseProducers reports which targets declare an output or update among writePaths.
 //
-// A workspace that cannot be read falls back to this repository's producer spelling, a
-// `-generate` name or a charm such as `:rw`: a rule the guard cannot evaluate must not
-// block a tool call. A run under the rw charm is still refused by rowJudge, which reads
-// the same workspace to hold it to the write paths.
+// An unreadable workspace falls back to a `-generate` name or a charm such as `:rw`, so
+// the guard blocks nothing it cannot judge. rowJudge still holds rw runs.
 func leaseProducers(ctx context.Context, workspace func() (types.WorkspaceRepository, error), writePaths []string) func(target, project string) bool {
 	looksGenerating := func(target, _ string) bool {
 		name := targetName(target)
@@ -1602,7 +1660,7 @@ func leaseProducers(ctx context.Context, workspace func() (types.WorkspaceReposi
 	declared := map[[2]string]bool{}
 	for _, f := range files {
 		for _, c := range f.Claims {
-			if c.Role == "output" && c.Target != "" {
+			if (c.Role == "output" || c.Role == "update") && c.Target != "" {
 				declared[[2]string{targetName(c.Target), path.Clean(cmp.Or(c.Project, "."))}] = true
 			}
 		}
