@@ -82,7 +82,7 @@ func (m *Magus) Plan(ctx context.Context, target string, opts PlanOptions) (type
 	if err != nil {
 		return types.ShardPlan{}, err
 	}
-	f := planModel(hist, reach, machine, scope.targets)
+	f := m.planModel(hist, reach, machine, scope.targets)
 	plan, err := ci.Build(reach.kept, scope.source, ci.WithMaxShards(m.planMaxShards(opts)), ci.WithModel(&f))
 	if err != nil {
 		return types.ShardPlan{}, fmt.Errorf("affected plan: %w", err)
@@ -262,12 +262,14 @@ func (m *Magus) planReach(units []types.Unit, scope planScope) (planReach, error
 }
 
 // planModel is the forecast the packer weighs shards with: durations from
-// hist, prerequisites from reach, and machine's memory budget and cores.
-func planModel(hist forecast.History, reach planReach, machine *types.Machine, targets []types.Target) forecast.Model {
+// hist, prerequisites from reach, machine's memory budget and cores, and
+// each target's declared slots and memory_mb.
+func (m *Magus) planModel(hist forecast.History, reach planReach, machine *types.Machine, targets []types.Target) forecast.Model {
 	f := forecast.Model{
 		History:    hist,
 		Needs:      func(u types.Unit) []types.Unit { return reach.needs[u] },
 		Repeatable: func(u types.Unit) bool { return !reach.computes(u) },
+		Declared:   m.declared,
 	}
 	if machine != nil {
 		f.MemoryBudgetBytes = forecast.BudgetBytes(machine.MemoryMB)
@@ -283,6 +285,17 @@ func planModel(hist forecast.History, reach planReach, machine *types.Machine, t
 		f.TagsByProject = tags
 	}
 	return f
+}
+
+// declared is u's slots and memory_mb as its project's target policy
+// declares them, zero for a project the workspace does not hold.
+func (m *Magus) declared(u types.Unit) (slots, memoryMB int) {
+	p := m.Get(u.Project)
+	if p == nil {
+		return 0, 0
+	}
+	pol := p.TargetPolicies[u.Target]
+	return pol.Slots, pol.MemoryMB
 }
 
 // planMaxShards is the shard cap from opts, or else magus.yaml.
