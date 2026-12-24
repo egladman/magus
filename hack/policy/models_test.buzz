@@ -12,17 +12,13 @@ test "design and frontier share Astra but select different effort" {
 test "every declared tier is found by its name" {
     final names = ["routine", "bounded", "design", "frontier"];
     foreach (at, name in names) {
-        assert\equal(models\tier(name)!.value, want: at, message: name);
+        assert\equal(models\tier(name).value!.value, want: at, message: name);
     }
     assert\equal(modeltiers\ModelTier(names.len()) == null, want: true, message: "a tier is missing from this list");
 }
 
-test "an unlisted tier name fails instead of answering null" {
-    var failure = "";
-    try {
-        _ = models\tier("mythic");
-    } catch (e: str) {
-        failure = e;
-    }
-    assert\equal(failure.indexOf("'mythic'") != null, want: true, message: failure);
+test "an unlisted tier name returns an error naming the declared tiers" {
+    final found = models\tier("mythic");
+    assert\equal(found.value == null, want: true, message: "no tier");
+    assert\equal(found.error!.message, want: "no model tier is named 'mythic'; the declared tiers are routine, bounded, design, frontier", message: "names the declared tiers");
 }

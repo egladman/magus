@@ -1,7 +1,7 @@
 namespace models;
 
-import "std";
 import "magus/modeltiers";
+import "result";
 
 export enum<str> Effort {
     none = "",
@@ -65,17 +65,19 @@ fun tierName(tier: modeltiers\ModelTier) > str {
     };
 }
 
-// tier is the tier name spells, never null. It panics on any other name, because the spawn
-// rule reads null as nothing to advise, while the guard reports a rule that panicked.
-export fun tier(name: str) > modeltiers\ModelTier? {
+// tier is the tier name spells. Any other name is an error that lists the declared tiers.
+export fun tier(name: str) > result\Result::<modeltiers\ModelTier> {
+    final declared = mut [<str>];
     var at = 0;
     var candidate = modeltiers\ModelTier(at);
     while (candidate != null) {
-        if (tierName(candidate!) == name) {
-            return candidate;
+        final spelled = tierName(candidate!);
+        if (spelled == name) {
+            return result\ok::<modeltiers\ModelTier>(candidate!);
         }
+        declared.append(spelled);
         at = at + 1;
         candidate = modeltiers\ModelTier(at);
     }
-    std\panic("no model tier is named '{name}'; spell it in tierName in hack/policy/models.buzz");
+    return result\fail::<modeltiers\ModelTier>("no model tier is named '{name}'; the declared tiers are {declared.join(", ")}");
 }
