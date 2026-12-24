@@ -4671,6 +4671,7 @@ func (s *LeaseBoundarySuite) nestedLease() (context.Context, string, string) {
 		s.Require().NoError(os.WriteFile(filepath.Join(dir, "magusfile.buzz"), nil, 0o644))
 	}
 	s.Require().NoError(os.WriteFile(filepath.Join(nested, ".git"), []byte("gitdir: x\n"), 0o644))
+	s.Require().NoError(os.MkdirAll(filepath.Join(parent, ".git"), 0o755))
 	ctx, _ := fleetFixture(s.T(), jobtypes.Job{
 		ID: "nested", Paths: jobtypes.Paths{Write: []string{"internal/guard/**"}}, CheckoutRoot: nested,
 		State: jobtypes.StateRunning, Registered: 1,
@@ -4721,6 +4722,7 @@ func (s *LeaseBoundarySuite) TestToolWriteThroughADanglingLinkIsRefused() {
 func (s *LeaseBoundarySuite) TestRedirectThroughALinkIntoAnotherCheckoutIsRefused() {
 	other := s.T().TempDir()
 	s.Require().NoError(os.WriteFile(filepath.Join(other, "magusfile.buzz"), nil, 0o644))
+	s.Require().NoError(os.MkdirAll(filepath.Join(other, ".git"), 0o755))
 	s.link("cmd/magus/out.go", filepath.Join(other, "out.go"))
 	s.Contains(s.deny("echo x > cmd/magus/out.go"), "in another checkout")
 }

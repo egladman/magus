@@ -30,6 +30,7 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/xdg"
+	"github.com/egladman/magus/project"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 	"gopkg.in/yaml.v3"
@@ -1084,21 +1085,24 @@ func leaseRow(ctx context.Context, at location, lease string) (jobtypes.Job, boo
 	return rows[i], true
 }
 
-// denyOtherCheckout refuses a lease's write into a magus checkout other than the one its
-// paths are relative to: the same relative path there is not the file the orchestrator
-// handed out. Only a checkout holding a magusfile counts, so a scratch directory, even one
-// holding a go.mod, stays nobody's to grade.
+// denyOtherCheckout refuses a lease's write into another magus checkout: the same relative
+// path there is not the file handed out. A scratch directory with a stray magusfile and no
+// magus.yaml stays ungraded.
 func denyOtherCheckout(checkout, lease, writePath string) writeGrade {
 	if lease == "" || !filepath.IsAbs(writePath) {
 		return writeGrade{}
 	}
-	other := findMagusCheckout(filepath.Dir(canonicalPath(writePath)))
-	if other == "" || samePath(other, checkout) || scratchWorkspace(other, checkout) {
+	mark, found := nearestCheckoutMark(filepath.Dir(canonicalPath(writePath)))
+	if !found {
+		return writeGrade{}
+	}
+	other := filepath.Dir(mark)
+	if samePath(other, checkout) || scratchWorkspace(other, checkout) {
 		return writeGrade{}
 	}
 	return writeGrade{Decision: verdict.Deny, Reason: denial{
 		Say: fmt.Sprintf("magus workspace: %s is in another checkout than lease %s's; write %s in %s.", writePath, lease, filepath.Base(writePath), checkout),
-		Why: fmt.Sprintf("%s is in %s, and the lease's write paths name files in the checkout it was taken in.", writePath, other),
+		Why: fmt.Sprintf("%s is under %s, and the lease's write paths name files in the checkout it was taken in.", writePath, mark),
 	}.full()}
 }
 
@@ -1159,15 +1163,41 @@ func jobCheckoutHolding(ctx context.Context, at location, writePath string) (job
 	return jobtypes.Job{}, false
 }
 
-// findMagusCheckout is the nearest directory at or above dir holding a magusfile, "" when
+// findMagusfileDir is the nearest directory at or above dir holding a magusfile, false when
 // none does. dir need not exist yet: a write may create it.
-func findMagusCheckout(dir string) string {
+func findMagusfileDir(dir string) (string, bool) {
 	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
-		if info, err := os.Stat(filepath.Join(d, "magusfile.buzz")); err == nil && info.Mode().IsRegular() {
-			return d
+		if info, err := os.Stat(filepath.Join(d, types.MagusfileName)); err == nil && info.Mode().IsRegular() {
+			return d, true
 		}
 		if filepath.Dir(d) == d {
-			return ""
+			return "", false
+		}
+	}
+}
+
+// nearestCheckoutMark is the nearest file at or above dir declaring a magus checkout: a
+// magus.yaml anywhere, or a magusfile at a VCS checkout root. A sub-project's magusfile
+// does not count, nor does one no VCS claims.
+func nearestCheckoutMark(dir string) (string, bool) {
+	regular := func(path string) bool {
+		info, err := os.Stat(path)
+		return err == nil && info.Mode().IsRegular()
+	}
+	dir = filepath.Clean(dir)
+	vcsRoot, inVCS := project.CheckoutRoot(dir)
+	for d := dir; ; d = filepath.Dir(d) {
+		if mark := filepath.Join(d, config.Filename); regular(mark) {
+			return mark, true
+		}
+		if inVCS && d == vcsRoot {
+			if mark := filepath.Join(d, types.MagusfileName); regular(mark) {
+				return mark, true
+			}
+			vcsRoot, inVCS = project.CheckoutRoot(filepath.Dir(d))
+		}
+		if filepath.Dir(d) == d {
+			return "", false
 		}
 	}
 }
