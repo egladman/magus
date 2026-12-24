@@ -1039,7 +1039,7 @@ const LayerNotDeclared DiagnosticCode = "MGS7006"
 // the loaded graph.
 const KindNotInGraph DiagnosticCode = "MGS7007"
 
-// AttrValueCut is a graph node attribute value past the 64 KiB cap, cut to it. A
+// AttrValueCut is a graph node or edge attribute value past the 64 KiB cap, cut to it. A
 // value that encodes a list or JSON is then a fragment that a reader must not parse.
 const AttrValueCut DiagnosticCode = "MGS7008"
 const OutputRefMissing DiagnosticCode = "MGS8001"

@@ -63,6 +63,16 @@ func ExplainText(out types.KnowledgeExplainOutput) string {
 	for _, k := range slices.Sorted(maps.Keys(n.Attrs)) {
 		fmt.Fprintf(&b, "%s: %s\n", k, strings.ReplaceAll(n.Attrs[k], "\n", "\n  "))
 	}
+	if len(n.Diagnostics) > 0 {
+		codes := make([]string, len(n.Diagnostics))
+		for i, c := range n.Diagnostics {
+			codes[i] = string(c)
+		}
+		fmt.Fprintf(&b, "diagnostics: %s\n", strings.Join(codes, ", "))
+	}
+	if len(n.Cut) > 0 {
+		fmt.Fprintf(&b, "cut: %s\n", strings.Join(n.Cut, ", "))
+	}
 	for _, u := range packageDocs(out) {
 		fmt.Fprintf(&b, "docs: %s\n", u)
 	}

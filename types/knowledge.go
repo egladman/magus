@@ -1216,6 +1216,9 @@ type KnowledgeEdge struct {
 	// call, AttrLanguage on a folded import). Not part of the edge's identity: two edges
 	// with one (source, target, relation) are one edge.
 	Attrs map[string]string `json:"attrs,omitempty" yaml:"attrs,omitempty"`
+	// Diagnostics are the codes the graph build found on this edge, sorted, as on a
+	// [KnowledgeNode].
+	Diagnostics []DiagnosticCode `json:"diagnostics,omitempty" yaml:"diagnostics,omitempty"`
 	// Cut names each value a size cap cut short, as [KnowledgeNode] Cut does, with
 	// CutProvenance for Provenance.
 	Cut []string `json:"cut,omitempty" yaml:"cut,omitempty"`

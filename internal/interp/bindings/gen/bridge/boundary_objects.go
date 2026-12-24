@@ -1774,6 +1774,16 @@ func ObjectKnowledgeNode(v types.KnowledgeNode) vm.Value {
 		mappedAttrs.MapSet(keyAttrs, vm.StringValue(itemAttrs))
 	}
 	out.MapSet("attrs", mappedAttrs)
+	itemsDiagnostics := make([]vm.Value, len(v.Diagnostics))
+	for indexDiagnostics := range v.Diagnostics {
+		itemsDiagnostics[indexDiagnostics] = vm.StringValue(string(v.Diagnostics[indexDiagnostics]))
+	}
+	out.MapSet("diagnostics", vm.ListValue(itemsDiagnostics))
+	itemsCut := make([]vm.Value, len(v.Cut))
+	for indexCut := range v.Cut {
+		itemsCut[indexCut] = vm.StringValue(v.Cut[indexCut])
+	}
+	out.MapSet("cut", vm.ListValue(itemsCut))
 	return out
 }
 
@@ -1790,6 +1800,16 @@ func ObjectKnowledgeEdge(v types.KnowledgeEdge, enums ffi.EnumCases) vm.Value {
 		mappedAttrs.MapSet(keyAttrs, vm.StringValue(itemAttrs))
 	}
 	out.MapSet("attrs", mappedAttrs)
+	itemsDiagnostics := make([]vm.Value, len(v.Diagnostics))
+	for indexDiagnostics := range v.Diagnostics {
+		itemsDiagnostics[indexDiagnostics] = vm.StringValue(string(v.Diagnostics[indexDiagnostics]))
+	}
+	out.MapSet("diagnostics", vm.ListValue(itemsDiagnostics))
+	itemsCut := make([]vm.Value, len(v.Cut))
+	for indexCut := range v.Cut {
+		itemsCut[indexCut] = vm.StringValue(v.Cut[indexCut])
+	}
+	out.MapSet("cut", vm.ListValue(itemsCut))
 	return out
 }
 

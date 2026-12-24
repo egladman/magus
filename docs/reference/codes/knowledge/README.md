@@ -23,5 +23,5 @@ the diagnostic. The build can still succeed.
   one is reported as an error in place of their findings, not as an attribute.
 - [MGS7007](MGS7007.md): `magus query` filters on a `kind=` value that names no
   node kind. The query is refused rather than answered as absent.
-- [MGS7008](MGS7008.md): a node attribute value passed the 64 KiB cap and was
+- [MGS7008](MGS7008.md): a node or edge attribute value passed the 64 KiB cap and was
   cut, so a value that encodes JSON or a list no longer parses.

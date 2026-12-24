@@ -51,6 +51,17 @@ func TestExplainTextIndentsAMultiLineAttr(t *testing.T) {
 	assert.Equal(t, "symbol:x   symbol\ndoc: Open reads it.\n  \n  - first\n  - second\n", ExplainText(out))
 }
 
+// A card names every code its node carries and every value a cap cut. A reader then never
+// takes a cut value for the whole one.
+func TestExplainTextNamesDiagnosticsAndCuts(t *testing.T) {
+	out := types.KnowledgeExplainOutput{
+		Node: types.KnowledgeNode{ID: "import:x", Kind: "import",
+			Diagnostics: []types.DiagnosticCode{types.UnresolvableBuzzImport, types.AttrValueCut},
+			Cut:         []string{types.CutAttr("refs"), types.CutLabel}},
+	}
+	assert.Equal(t, "import:x   import\ndiagnostics: MGS7001, MGS7008\ncut: attrs.refs, label\n", ExplainText(out))
+}
+
 // TestExplainTextPrintsPackageDocs: a package card prints its docs URL, one per version
 // when projects pin it at several, and none when the card carries none.
 func TestExplainTextPrintsPackageDocs(t *testing.T) {

@@ -117,7 +117,7 @@ func (g *Graph) AddNode(n types.KnowledgeNode) {
 		existing.Attrs = n.Attrs
 	}
 	existing.Cut = sortedCut(cut)
-	existing.Diagnostics = nodeDiagnostics(slices.Concat(existing.Diagnostics, n.Diagnostics), existing.Cut)
+	existing.Diagnostics = withCutCode(slices.Concat(existing.Diagnostics, n.Diagnostics), existing.Cut)
 	g.nodes[n.ID] = existing
 }
 
@@ -131,7 +131,7 @@ func sanitizeNode(n types.KnowledgeNode) types.KnowledgeNode {
 	n.Attrs = cut.attrs(n.Attrs)
 	cut.carry(n.Cut, map[string]string{types.CutLabel: n.Label, types.CutDoc: n.Doc, types.CutSource: n.Source}, n.Attrs)
 	n.Cut = sortedCut(cut)
-	n.Diagnostics = nodeDiagnostics(n.Diagnostics, n.Cut)
+	n.Diagnostics = withCutCode(n.Diagnostics, n.Cut)
 	return n
 }
 
@@ -142,6 +142,7 @@ func sanitizeEdge(e types.KnowledgeEdge) types.KnowledgeEdge {
 	e.Attrs = cut.attrs(e.Attrs)
 	cut.carry(e.Cut, map[string]string{types.CutProvenance: e.Provenance}, e.Attrs)
 	e.Cut = sortedCut(cut)
+	e.Diagnostics = withCutCode(e.Diagnostics, e.Cut)
 	return e
 }
 
@@ -198,9 +199,9 @@ func sortedCut(names []string) []string {
 	return slices.Compact(out)
 }
 
-// nodeDiagnostics is codes sorted and deduplicated, holding [types.AttrValueCut] exactly
-// when cut names an attribute, so the code follows its mark through every merge.
-func nodeDiagnostics(codes []types.DiagnosticCode, cut []string) []types.DiagnosticCode {
+// withCutCode is codes sorted and deduplicated, holding [types.AttrValueCut] exactly when
+// cut names an attribute, so the code follows its mark through every merge.
+func withCutCode(codes []types.DiagnosticCode, cut []string) []types.DiagnosticCode {
 	out := slices.DeleteFunc(slices.Clone(codes), func(c types.DiagnosticCode) bool { return c == types.AttrValueCut })
 	if slices.ContainsFunc(cut, func(name string) bool { _, isAttr := types.CutAttrKey(name); return isAttr }) {
 		out = append(out, types.AttrValueCut)
@@ -230,6 +231,7 @@ func fillEdge(kept, other types.KnowledgeEdge) types.KnowledgeEdge {
 		}
 	}
 	kept.Attrs, kept.Cut = attrs, sortedCut(cut)
+	kept.Diagnostics = withCutCode(slices.Concat(kept.Diagnostics, other.Diagnostics), kept.Cut)
 	return kept
 }
 

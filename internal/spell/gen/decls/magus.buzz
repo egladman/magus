@@ -1364,6 +1364,8 @@ export object KnowledgeNode {
     doc: str = "",
     source: str = "",
     attrs: {str: str} = {},
+    diagnostics: [str] = [],
+    cut: [str] = [],
 }
 
 export object KnowledgeEdge {
@@ -1374,6 +1376,8 @@ export object KnowledgeEdge {
     score: double = 0.0,
     provenance: str = "",
     attrs: {str: str} = {},
+    diagnostics: [str] = [],
+    cut: [str] = [],
 }
 
 export object KnowledgeTextPresence {

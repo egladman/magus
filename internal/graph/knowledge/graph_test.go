@@ -163,11 +163,15 @@ func (s *cutMarkSuite) TestANodeCarriesEveryDiagnostic() {
 }
 
 func (s *cutMarkSuite) TestAnEdgeNamesItsCut() {
+	prov := strings.Repeat("p", maxSrcLen+1)
 	g := NewGraph()
 	g.AddEdge(types.KnowledgeEdge{Source: "doc:a", Target: "doc:b", Relation: types.RelationImports,
-		Provenance: strings.Repeat("p", maxSrcLen+1), Attrs: map[string]string{"a": s.long}})
+		Provenance: prov, Attrs: map[string]string{"a": s.long}})
 	s.Require().Len(g.Edges(), 1)
-	s.Equal([]string{types.CutAttr("a"), types.CutProvenance}, g.Edges()[0].Cut)
+	s.Equal(types.KnowledgeEdge{Source: "doc:a", Target: "doc:b", Relation: types.RelationImports,
+		Provenance: cut(prov, maxSrcLen), Attrs: map[string]string{"a": cut(s.long, maxAttrLen)},
+		Cut:         []string{types.CutAttr("a"), types.CutProvenance},
+		Diagnostics: []types.DiagnosticCode{types.AttrValueCut}}, g.Edges()[0])
 }
 
 func (s *cutMarkSuite) TestANodeMergeKeepsOnlyTheKeptValuesMarks() {
@@ -192,8 +196,7 @@ func (s *cutMarkSuite) TestAStrongerEdgeDropsTheWeakerCopysMark() {
 	g.AddEdge(s.edge(types.ConfidenceInferred, map[string]string{"a": s.long}))
 	g.AddEdge(s.edge(types.ConfidenceExtracted, map[string]string{"a": "kept"}))
 	s.Require().Len(g.Edges(), 1)
-	s.Equal(map[string]string{"a": "kept"}, g.Edges()[0].Attrs)
-	s.Nil(g.Edges()[0].Cut)
+	s.Equal(s.edge(types.ConfidenceExtracted, map[string]string{"a": "kept"}), g.Edges()[0])
 }
 
 func (s *cutMarkSuite) TestAKeptEdgeTakesTheMarkOfAKeyItFills() {
@@ -201,7 +204,9 @@ func (s *cutMarkSuite) TestAKeptEdgeTakesTheMarkOfAKeyItFills() {
 	g.AddEdge(s.edge(types.ConfidenceExtracted, map[string]string{"a": "kept"}))
 	g.AddEdge(s.edge(types.ConfidenceInferred, map[string]string{"b": s.long}))
 	s.Require().Len(g.Edges(), 1)
-	s.Equal([]string{types.CutAttr("b")}, g.Edges()[0].Cut)
+	want := s.edge(types.ConfidenceExtracted, map[string]string{"a": "kept", "b": cut(s.long, maxAttrLen)})
+	want.Cut, want.Diagnostics = []string{types.CutAttr("b")}, []types.DiagnosticCode{types.AttrValueCut}
+	s.Equal(want, g.Edges()[0])
 }
 
 func TestUnionIntoDistinctWorkspaces(t *testing.T) {
