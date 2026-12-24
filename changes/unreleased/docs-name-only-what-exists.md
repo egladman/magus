@@ -1,5 +1,7 @@
 ### Added
 
-- **The docs graph records names a page cites that do not exist.** A doc node's
-  `unknown_refs` lists each dead repository path, `magus <cmd>` command, diagnostic code
-  and `magus.yaml` key with its line and the nearest real name.
+- **The conventions lint denies a docs page that names something that does not exist.**
+  That covers a repository path, a `magus <cmd>` command, a diagnostic code and a
+  `magus.yaml` key. It reports the page, the line and the nearest real name.
+  `docs/analyzers.yaml` holds the exemptions and a falling baseline of the dead
+  references pages already hold. A doc node in the graph lists them as `unknown_refs`.
