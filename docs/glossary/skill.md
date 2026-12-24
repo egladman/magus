@@ -41,12 +41,12 @@ magus agent install .agents/skills --force
 
 In the docs:
 
+- [2026-12-23: a script a skill reaches moves into that skill](../decisions/0077-hack-is-emptied-before-it-is-judged.md#2026-12-23-a-script-a-skill-reaches-moves-into-that-skill)
+- [2. How does a shipped skill carry repository-only scripts?](../decisions/0087-skills-nest-provider-parts.md#2-how-does-a-shipped-skill-carry-repository-only-scripts)
 - [Read a skill in stages](../guides/integrations/agents/skills.md#read-a-skill-in-stages)
 - [Start with the skill](../guides/quickstart.md#start-with-the-skill)
 - [skill-description-budget](../reference/proofread/skill-description-budget.md#skill-description-budget)
 - [skill-set-description-budget](../reference/proofread/skill-set-description-budget.md#skill-set-description-budget)
-- [architecture-before-skill](../reference/rules/architecture-before-skill.md#architecture-before-skill)
-- [buzz-before-skill](../reference/rules/buzz-before-skill.md#buzz-before-skill)
 
 In the code (`magus refs <name>` lists every site):
 

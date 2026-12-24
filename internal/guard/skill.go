@@ -1,8 +1,10 @@
 package guard
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,9 +12,12 @@ import (
 
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/vcs"
 )
 
 // Rules that require a skill to have been READ before an act magus cannot correct
@@ -114,6 +119,29 @@ func recordSkillLoad(markers hint.Gate, name string) bool {
 	return markers.AlreadyFired(skillMarker(name))
 }
 
+// skillGate holds the skills the calling agent has loaded.
+func (at location) skillGate(ctx context.Context, who hookAttribution) hint.Gate {
+	return hint.NewGate(at.skillsDir(ctx), who.skillsKey())
+}
+
+// skillsDir is one directory for every checkout of the repository, because an agent
+// keeps its context when it moves between them. "" without a workspace, where the
+// skill rules stand down.
+func (at location) skillsDir(ctx context.Context) string {
+	if at.cacheDir == "" || at.skillCopy != "" || at.workspace == "" {
+		return cmp.Or(at.skillCopy, at.cacheDir)
+	}
+	stateBase, err := xdg.StateDir()
+	if err == nil {
+		var dir string
+		if dir, err = vcs.StateDir(stateBase, "skills", at.workspace); err == nil {
+			return dir
+		}
+	}
+	slog.WarnContext(ctx, "a skill load counts in this checkout alone, as the repository's state directory did not resolve", attr.Error(err), attr.Component("magus shell"))
+	return at.cacheDir
+}
+
 // Offer context after grading. A skill load and an offer of more context
 // are separate events, and the offer cannot authorize a read.
 func offerSkillContext(ctx context.Context, at location, env hookRequest, who hookAttribution, v *verdict.Judgment) {
@@ -124,7 +152,7 @@ func offerSkillContext(ctx context.Context, at location, env hookRequest, who ho
 	if name == "" || who.Agent == "" || who.Session == "" || who.conflictingCaller {
 		return
 	}
-	markers := hint.NewGate(at.cacheDir, who.skillsKey())
+	markers := at.skillGate(ctx, who)
 	key := agentMarkerKind("expanded-skill-", name)
 	if markers.AlreadyFired(key) {
 		return

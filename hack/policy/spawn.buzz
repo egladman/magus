@@ -30,6 +30,9 @@ final thinkingRoles = ["plan", "review", "research", "scout"];
 // The role that integrates the checkout it shares: it builds magus, regenerates and commits.
 final integrateRole = "integrate";
 
+// Every role a spawn title may name.
+final declaredRoles = changeRoles + thinkingRoles + [integrateRole];
+
 // Spawn is what the rules read of one spawn, copied out of the request because a Buzz test
 // cannot build the host's SpawnRequest: constructing its Job fails on a nested default.
 export object Spawn {
@@ -119,6 +122,11 @@ fun decideNamedJob(spawn: Spawn, rows: [helpers\JobSummary]?, unreadable: str) >
         return magus\guard.deny("this spawn's description names no job; it must read `<parent>/<role> <job>`\n"
             + "The description is `{spawn.title}`, and <job> is a live row in this workspace's job store. "
             + remedy(spawn, line: null));
+    }
+    if (declaredRoles.indexOf(line!.role) == null) {
+        return magus\guard.deny("`{line!.role}` is not a declared role; retitle the spawn with one that is\n"
+            + "The title `{spawn.title}` must read `<parent>/<role> <job>`, where <role> is one of "
+            + "{declaredRoles.join(", ")}.");
     }
     var found: helpers\JobSummary? = null;
     foreach (id in [line!.job, "{line!.parent}/{line!.job}"]) {
@@ -277,6 +285,18 @@ test "a spawn with no lineage title is denied, naming the fork" {
     std\assert(v.reason.indexOf("`orchestrator/<role> <job>`") != null, message: "names the retitle");
     std\assert(v.reason.indexOf("magus\\workspace().putJob(\"<job>\"") != null, message: "names the client tool write");
     std\assert(v.reason.indexOf("magus_job") == null, message: "names no retired MCP tool");
+}
+
+test "an undeclared role word is denied, naming the declared roles" {
+    foreach (isolated in [true, false]) {
+        final v = judged(request("orchestrator/feet guard-command", isolated: isolated), rows: store, unreadable: "");
+        std\assert(v.decision == magus\GuardDecision.deny, message: "undeclared role");
+        std\assert(v.reason.indexOf("`feet` is not a declared role") != null, message: v.reason);
+        std\assert(v.reason.indexOf("feat, fix, refactor, perf, docs, test, chore, plan, review, research, scout, integrate") != null, message: v.reason);
+    }
+    foreach (role in declaredRoles) {
+        std\assert(judged(request("orchestrator/{role} guard-command", isolated: true), rows: store, unreadable: "").decision == magus\GuardDecision.defer, message: role);
+    }
 }
 
 test "a title naming a missing row is denied with the real command" {

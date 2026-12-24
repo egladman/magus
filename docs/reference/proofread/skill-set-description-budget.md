@@ -1,17 +1,17 @@
 ---
 title: "skill-set-description-budget"
-description: "A rule that is off by default: it reports an installed set of skills whose descriptions sum past 2100 words once a decisions table turns it on."
+description: "A rule that is off by default: it reports an installed set of skills whose names and descriptions sum past 2400 characters once a decisions table turns it on."
 tags: [proofread, rules, skill-set-description-budget, off]
 aliases: [reference/prose/skill-set-description-budget]
 ---
 
 # skill-set-description-budget
 
-A rule that is off by default: it reports an installed set of skills whose descriptions sum past 2100 words once a decisions table turns it on.
+A rule that is off by default: it reports an installed set of skills whose names and descriptions sum past 2400 characters once a decisions table turns it on.
 
 ## What it catches
 
-An installed set of skills whose descriptions sum past 2100 words.
+An installed set of skills whose names and descriptions sum past 2400 characters.
 
 ## Dimension
 
@@ -20,7 +20,7 @@ the dimension of its rule, the cost it names to the reader.
 
 ## Why
 
-A set can grow one skill at a time even if every description fits its own budget. The host loads one description per installed skill. The linked reference adds no listing. The budget keeps the original ceiling on words loaded at discovery.
+A set can grow one skill at a time even if every description fits its own budget. The host loads one name and description per installed skill. The linked reference adds no listing. A project may only tighten the budget.
 
 ## Default decision
 
