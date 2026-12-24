@@ -1,7 +1,7 @@
 namespace proserefs;
 
 // prose-names-things-that-exist: a docs page cites only paths, commands, codes
-// and config keys that exist. The docs adapter records dead ones as unknown_refs.
+// and config keys that exist. The docs adapter records each dead one as unknown_ref.N.
 
 import "assert";
 import "std";
@@ -14,7 +14,7 @@ import "magus/lint";
 import "hack/lint/code-comments-follow-proofread-rules" as codecomments;
 import "libs/analyzer/support" as support;
 
-final UNKNOWN_REFS = "unknown_refs";
+final UNKNOWN_REF = "unknown_ref.";
 final PROJECT = "docs";
 final POLICY = "docs/analyzers.yaml";
 final SECTION = "prose-names-things-that-exist";
@@ -73,15 +73,16 @@ export fun check(files: [Path]) > [Finding] !> any {
         }
         final page = n.source.sub(PROJECT.len() + 1);
         pages.append(page);
-        final raw = n.attrs[UNKNOWN_REFS];
-        if (raw != null) {
-            final read = claims(page, raw: raw!);
-            if (read.error -> e) {
-                throw e.message;
-            }
-            foreach (c in read.value!) {
-                found.append(c);
-            }
+        final rows = mut [<str>];
+        while (n.attrs["{UNKNOWN_REF}{rows.len()}"] != null) {
+            rows.append(n.attrs["{UNKNOWN_REF}{rows.len()}"]!);
+        }
+        final read = claims(page, raw: "[{rows.join(",")}]");
+        if (read.error -> e) {
+            throw e.message;
+        }
+        foreach (c in read.value!) {
+            found.append(c);
         }
     }
     final text = support\read(Path{ value = POLICY, base = "." });
@@ -99,7 +100,7 @@ export fun check(files: [Path]) > [Finding] !> any {
     return judged.value!;
 }
 
-// claims reads one page's unknown_refs record.
+// claims reads one page's unknown_ref records, joined into a JSON array.
 export fun claims(page: str, raw: str) > result\Result::<[Claim]> {
     try {
         final rows: [any] = json\parse(raw);

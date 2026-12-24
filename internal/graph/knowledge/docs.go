@@ -41,9 +41,9 @@ const docsShardName = "@docs"
 // command names in a project of this workspace that does not define it.
 const attrUnknownTargets = "unknown_targets"
 
-// attrUnknownRefs lists, on a doc node, the JSON [unknownRef] array of names the
-// page cites that do not exist.
-const attrUnknownRefs = "unknown_refs"
+// attrUnknownRef prefixes a doc node's attrs "unknown_ref.0", ".1" and on, each one
+// JSON [unknownRef]. One attr per name, because every attr is cut at maxLabelLen.
+const attrUnknownRef = "unknown_ref."
 
 var (
 	// mgsRe finds MGS#### diagnostic-code mentions in doc bodies.
@@ -1085,12 +1085,23 @@ func (ix *refIndex) record(nodes []types.KnowledgeNode) {
 		slices.SortFunc(refs, func(a, b unknownRef) int {
 			return cmp.Or(cmp.Compare(a.Line, b.Line), cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Name, b.Name))
 		})
-		raw, err := codecjson.Marshal(refs)
-		if err != nil {
-			raw = []byte(err.Error()) // the lint cannot parse this, so it fails loudly
+		for n, r := range refs {
+			nodes[i].Attrs[attrUnknownRef+strconv.Itoa(n)] = encodeRef(r)
 		}
-		nodes[i].Attrs[attrUnknownRefs] = string(raw)
 	}
+}
+
+// encodeRef gives up the suggested name before the graph would cut the record.
+func encodeRef(r unknownRef) string {
+	raw, err := codecjson.Marshal(r)
+	if err == nil && len(raw) > maxLabelLen {
+		r.Nearest = ""
+		raw, err = codecjson.Marshal(r)
+	}
+	if err != nil {
+		return err.Error() // the lint cannot parse this, so it fails loudly
+	}
+	return string(raw)
 }
 
 // symbolSuffixRe matches a package directory followed by one of its exported

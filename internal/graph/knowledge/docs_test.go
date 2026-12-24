@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"strconv"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
@@ -530,13 +531,20 @@ func unknownRefsIn(t *testing.T, page string, files ...string) []unknownRef {
 	}
 	d, ok := nodeByID(mergeAll([]Shard{docShard(ws.Root(), nil, "")}).Output(), "doc:docs/page.md")
 	require.True(t, ok)
-	raw := d.Attrs[attrUnknownRefs]
-	if raw == "" {
-		return nil
-	}
 	var refs []unknownRef
-	require.NoError(t, json.Unmarshal([]byte(raw), &refs))
+	for i := 0; d.Attrs[attrUnknownRef+strconv.Itoa(i)] != ""; i++ {
+		var r unknownRef
+		require.NoError(t, json.Unmarshal([]byte(d.Attrs[attrUnknownRef+strconv.Itoa(i)]), &r))
+		refs = append(refs, r)
+	}
 	return refs
+}
+
+func TestDocsManyUnknownReferencesSurviveTheAttrCap(t *testing.T) {
+	got := unknownRefsIn(t, strings.Repeat("MGS9998 does not exist.\n", 40))
+
+	require.Len(t, got, 40)
+	assert.Equal(t, 40, got[39].Line)
 }
 
 func TestDocsUnknownPathReference(t *testing.T) {
@@ -594,7 +602,7 @@ func TestDocsIgnoredPathIsNoReference(t *testing.T) {
 	d, ok := nodeByID(mergeAll([]Shard{docShard(ws.Root(), nil, "")}).Output(), "doc:docs/page.md")
 
 	require.True(t, ok)
-	assert.Empty(t, d.Attrs[attrUnknownRefs])
+	assert.Empty(t, d.Attrs[attrUnknownRef+"0"])
 }
 
 func benchSpells() []types.Spell {
