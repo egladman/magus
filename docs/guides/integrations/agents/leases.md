@@ -107,7 +107,7 @@ and the one check it runs. It replaces any job with the same id.
 magus job fork <job> \
   --instructions 'move the store' \
   --write-paths internal/jobs/store.go,internal/jobs/store_test.go \
-  --check 'test internal/job'
+  --check 'test .'
 
 magus job fork --stdin < job.json   # the same job as a record
 magus job fork --schema             # what that record must satisfy
