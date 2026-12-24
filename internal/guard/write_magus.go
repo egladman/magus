@@ -17,7 +17,7 @@ func denyOwnBinaryWrite(lease, writePath string) writeGrade {
 	}
 	for _, p := range []string{filepath.Clean(writePath), canonicalPath(writePath)} {
 		dir := filepath.Dir(p)
-		if filepath.Base(p) != "magus" || findMagusCheckout(dir) != dir {
+		if filepath.Base(p) != "magus" || findMagusfileDir(dir) != dir {
 			continue
 		}
 		return writeGrade{Decision: verdict.Deny, Reason: denial{

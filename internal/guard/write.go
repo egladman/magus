@@ -1163,9 +1163,9 @@ func jobCheckoutHolding(ctx context.Context, at location, writePath string) (job
 	return jobtypes.Job{}, false
 }
 
-// findMagusCheckout is the nearest directory at or above dir holding a magusfile, "" when
+// findMagusfileDir is the nearest directory at or above dir holding a magusfile, "" when
 // none does. dir need not exist yet: a write may create it.
-func findMagusCheckout(dir string) string {
+func findMagusfileDir(dir string) string {
 	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
 		if info, err := os.Stat(filepath.Join(d, "magusfile.buzz")); err == nil && info.Mode().IsRegular() {
 			return d
