@@ -2,7 +2,7 @@
 # this project's files only, and paths are relative to this directory; the
 # root analyzers.yaml describes the shape.
 
-prose-names-things-that-exist:
+references-resolve:
   # Citations that may name what does not exist. kind is path, command, code or
   # config-key; name is a glob over the cited name.
   exits:

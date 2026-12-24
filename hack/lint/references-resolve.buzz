@@ -1,6 +1,6 @@
 namespace proserefs;
 
-// prose-names-things-that-exist: a docs page cites only paths, commands, codes
+// references-resolve: a docs page cites only paths, commands, codes
 // and config keys that exist. The docs adapter records dead ones as unknown_ref.N.
 // Projects under docs keep their own policy.
 
@@ -19,7 +19,7 @@ import "libs/analyzer/support" as support;
 final UNKNOWN_REF = "unknown_ref.";
 final ROOT = "docs";
 final POLICY = "analyzers.yaml";
-final SECTION = "prose-names-things-that-exist";
+final SECTION = "references-resolve";
 
 // Claim is one dead citation. doc is relative to its project.
 export object Claim {
@@ -286,7 +286,7 @@ test "a record decodes to claims" {
 }
 
 test "a policy reads its exits and baseline" {
-    final got = policy("prose-names-things-that-exist:\n  exits:\n    - \{kind: code, reason: r}\n  baseline:\n    a.md: \{path: 2}\n").value!;
+    final got = policy("references-resolve:\n  exits:\n    - \{kind: code, reason: r}\n  baseline:\n    a.md: \{path: 2}\n").value!;
     assert\equal(got.exits[0].path, want: "**", message: "every page");
     assert\equal(got.exits[0].kind, want: "code", message: "kind");
     assert\equal(got.baseline["a.md"]!["path"]!, want: 2, message: "count");

@@ -2,7 +2,7 @@
 # this project's files only, and paths are relative to this directory; the
 # root analyzers.yaml describes the shape.
 
-prose-names-things-that-exist:
+references-resolve:
   exits:
     - path: leases.md
       kind: path
