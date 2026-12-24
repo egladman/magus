@@ -1442,6 +1442,7 @@ export object EdgeRef {
     otherLabel: str = "",
     provenance: str = "",
     attrs: {str: str} = {},
+    diagnostics: [str] = [],
 }
 
 export object PublicSymbol {

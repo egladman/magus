@@ -62,6 +62,20 @@ func TestExplainTextNamesDiagnosticsAndCuts(t *testing.T) {
 	assert.Equal(t, "import:x   import\ndiagnostics: MGS7001, MGS7008\ncut: attrs.refs, label\n", ExplainText(out))
 }
 
+// An edge's code prints below the groups, leaving its ID in the group list untouched.
+func TestExplainTextNamesAnEdgesDiagnostics(t *testing.T) {
+	out := types.KnowledgeExplainOutput{
+		Node: types.KnowledgeNode{ID: "file:a.go", Kind: "file"},
+		Out: []types.KnowledgeEdgeRef{
+			{Relation: types.RelationImports, Other: "file:b.go", OtherKind: "file",
+				Diagnostics: []types.DiagnosticCode{types.AttrValueCut}},
+		},
+	}
+	got := ExplainText(out)
+	assert.Contains(t, got, "imports  file:b.go\n")
+	assert.Contains(t, got, "\nedge diagnostics:\n  imports file:b.go: MGS7008\n")
+}
+
 // TestExplainTextPrintsPackageDocs: a package card prints its docs URL, one per version
 // when projects pin it at several, and none when the card carries none.
 func TestExplainTextPrintsPackageDocs(t *testing.T) {

@@ -1634,6 +1634,8 @@ type KnowledgeEdgeRef struct {
 	Provenance string        `json:"provenance,omitempty" yaml:"provenance,omitempty"`
 	// Attrs is the edge's own Attrs, carried so a card shows a call's transport.
 	Attrs map[string]string `json:"attrs,omitempty" yaml:"attrs,omitempty"`
+	// Diagnostics are the edge's own codes, carried so a card shows an edge's cut value.
+	Diagnostics []DiagnosticCode `json:"diagnostics,omitempty" yaml:"diagnostics,omitempty"`
 }
 
 // KnowledgeExplainOutput is a single node's context card: its data, grouped

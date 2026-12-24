@@ -1940,6 +1940,11 @@ func ObjectKnowledgeEdgeRef(v types.KnowledgeEdgeRef, enums ffi.EnumCases) vm.Va
 		mappedAttrs.MapSet(keyAttrs, vm.StringValue(itemAttrs))
 	}
 	out.MapSet("attrs", mappedAttrs)
+	itemsDiagnostics := make([]vm.Value, len(v.Diagnostics))
+	for indexDiagnostics := range v.Diagnostics {
+		itemsDiagnostics[indexDiagnostics] = vm.StringValue(string(v.Diagnostics[indexDiagnostics]))
+	}
+	out.MapSet("diagnostics", vm.ListValue(itemsDiagnostics))
 	return out
 }
 

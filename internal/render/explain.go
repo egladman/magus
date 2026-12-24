@@ -64,11 +64,7 @@ func ExplainText(out types.KnowledgeExplainOutput) string {
 		fmt.Fprintf(&b, "%s: %s\n", k, strings.ReplaceAll(n.Attrs[k], "\n", "\n  "))
 	}
 	if len(n.Diagnostics) > 0 {
-		codes := make([]string, len(n.Diagnostics))
-		for i, c := range n.Diagnostics {
-			codes[i] = string(c)
-		}
-		fmt.Fprintf(&b, "diagnostics: %s\n", strings.Join(codes, ", "))
+		fmt.Fprintf(&b, "diagnostics: %s\n", joinCodes(n.Diagnostics))
 	}
 	if len(n.Cut) > 0 {
 		fmt.Fprintf(&b, "cut: %s\n", strings.Join(n.Cut, ", "))
@@ -101,7 +97,35 @@ func ExplainText(out types.KnowledgeExplainOutput) string {
 			writeGroup(&b, g.header, g.ids, w)
 		}
 	}
+	writeEdgeDiagnostics(&b, out)
 	return b.String()
+}
+
+// writeEdgeDiagnostics prints one line per edge that carries a code, below the groups. The
+// ID lists then stay tokens a reader can pass to the next explain.
+func writeEdgeDiagnostics(b *strings.Builder, out types.KnowledgeExplainOutput) {
+	var lines []string
+	add := func(edges []types.KnowledgeEdgeRef, active bool) {
+		for _, e := range edges {
+			if len(e.Diagnostics) > 0 {
+				lines = append(lines, fmt.Sprintf("%s %s: %s", phrase(e.Relation, active), e.Other, joinCodes(e.Diagnostics)))
+			}
+		}
+	}
+	add(out.Out, true)
+	add(out.In, false)
+	if len(lines) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "\nedge diagnostics:\n  %s\n", strings.Join(lines, "\n  "))
+}
+
+func joinCodes(codes []types.DiagnosticCode) string {
+	s := make([]string, len(codes))
+	for i, c := range codes {
+		s[i] = string(c)
+	}
+	return strings.Join(s, ", ")
 }
 
 // writePublicAPI prints a dir's public API, one row per symbol (label, signature on one
