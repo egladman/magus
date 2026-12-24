@@ -24,13 +24,28 @@ func TestSanitizeTruncatesOnRuneBoundary(t *testing.T) {
 	assert.Equal(t, "世世", s)
 }
 
-// TestSanitizeDocKeepsLines pins what a symbol doc keeps that a label loses: newlines and
-// tabs survive, a carriage return and any other control rune are dropped, and only a doc
-// past maxSymbolDocLen is cut.
-func TestSanitizeDocKeepsLines(t *testing.T) {
-	assert.Equal(t, "Doc opens.\n\n\tcode()\n- item", sanitizeDoc("Doc opens.\r\n\n\tcode()\n- item\x07"))
+// TestSanitizeAttrDocKeepsLines pins what a symbol doc keeps that other values lose:
+// newlines and tabs survive, a carriage return and any other control rune are dropped.
+func TestSanitizeAttrDocKeepsLines(t *testing.T) {
+	doc, cut := sanitizeAttr(AttrDoc, "Doc opens.\r\n\n\tcode()\n- item\x07")
+	assert.Equal(t, "Doc opens.\n\n\tcode()\n- item", doc)
+	assert.False(t, cut)
 
-	long := strings.Repeat("word ", 300)
-	assert.Equal(t, strings.TrimSpace(long), sanitizeDoc(long), "a doc past maxLabelLen stays whole")
-	assert.Len(t, sanitizeDoc(strings.Repeat("w", maxSymbolDocLen+10)), maxSymbolDocLen)
+	flat, _ := sanitizeAttr(attrTitle, "two\nlines")
+	assert.Equal(t, "two lines", flat)
+}
+
+// TestSanitizeAttrCapsPastLabelLength pins that a value longer than a label stays whole,
+// and that only one past maxAttrLen is cut and said to be.
+func TestSanitizeAttrCapsPastLabelLength(t *testing.T) {
+	for _, key := range []string{AttrDoc, "unknown_refs"} {
+		whole := strings.Repeat("w", maxAttrLen)
+		got, cut := sanitizeAttr(key, whole)
+		assert.Equal(t, whole, got, key)
+		assert.False(t, cut, key)
+
+		got, cut = sanitizeAttr(key, whole+"w")
+		assert.Equal(t, whole, got, key)
+		assert.True(t, cut, key)
+	}
 }

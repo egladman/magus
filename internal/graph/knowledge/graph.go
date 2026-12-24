@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/egladman/magus/types"
@@ -106,34 +107,73 @@ func (g *Graph) AddNode(n types.KnowledgeNode) {
 	// Filled into n's copy, never existing's map: a clone or an adopted cached graph shares
 	// that map with another graph.
 	if len(n.Attrs) > 0 {
+		cut := mergeCut(existing.Attrs, n.Attrs)
 		maps.Copy(n.Attrs, existing.Attrs)
+		markCut(n.Attrs, cut)
 		existing.Attrs = n.Attrs
 	}
 	g.nodes[n.ID] = existing
 }
 
-// sanitizeAttrs copies attrs with every value stripped of control chars and capped, nil
-// when empty; [AttrDoc] keeps its lines, as sanitizeDoc says. The copy is fresh because the
-// read paths (Output, Select, Neighborhood) return maps that alias the live graph, and a
-// query must not write shared state.
+// sanitizeAttrs copies attrs with every value passed through sanitizeAttr, nil when empty,
+// and names each value it cut under [attrCut]. The copy is fresh because the read paths
+// (Output, Select, Neighborhood) return maps that alias the live graph, and a query must not
+// write shared state.
 func sanitizeAttrs(attrs map[string]string) map[string]string {
 	if len(attrs) == 0 {
 		return nil
 	}
 	clean := make(map[string]string, len(attrs))
+	var cut []string
 	for k, v := range attrs {
-		if k == AttrDoc {
-			clean[k] = sanitizeDoc(v)
-			continue
+		s, wasCut := sanitizeAttr(k, v)
+		clean[k] = s
+		if wasCut {
+			cut = append(cut, k)
 		}
-		clean[k] = sanitize(v, maxLabelLen)
 	}
+	// A value cut on an earlier pass is now within the cap, so its mark is carried over.
+	markCut(clean, append(cutNames(clean), cut...))
 	return clean
+}
+
+func cutNames(attrs map[string]string) []string {
+	if attrs[attrCut] == "" {
+		return nil
+	}
+	return strings.Split(attrs[attrCut], ",")
+}
+
+// mergeCut names the cut values of a merge in which winner's values beat loser's: a mark
+// follows the value it describes.
+func mergeCut(winner, loser map[string]string) []string {
+	names := cutNames(winner)
+	for _, k := range cutNames(loser) {
+		if _, held := winner[k]; !held {
+			names = append(names, k)
+		}
+	}
+	return names
+}
+
+// markCut sets attrs' [attrCut] to names. It writes only on a change, since attrs may be a
+// map that a clone also reads.
+func markCut(attrs map[string]string, names []string) {
+	slices.Sort(names)
+	joined := strings.Join(slices.Compact(names), ",")
+	switch joined {
+	case attrs[attrCut]:
+	case "":
+		delete(attrs, attrCut)
+	default:
+		attrs[attrCut] = joined
+	}
 }
 
 // fillAttrs adds to dst every key only src carries and returns dst; dst's own values win.
 // dst must be a map the caller owns.
 func fillAttrs(dst, src map[string]string) map[string]string {
+	cut := mergeCut(dst, src)
 	for k, v := range src {
 		if _, has := dst[k]; has {
 			continue
@@ -143,6 +183,7 @@ func fillAttrs(dst, src map[string]string) map[string]string {
 		}
 		dst[k] = v
 	}
+	markCut(dst, cut)
 	return dst
 }
 

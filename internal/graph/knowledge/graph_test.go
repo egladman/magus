@@ -3,6 +3,7 @@ package knowledge
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 
@@ -75,6 +76,58 @@ func TestDirEdgeAttrsAreSanitizedAndFilledOnMerge(t *testing.T) {
 	g.AddEdge(types.KnowledgeEdge{Source: "dir:a", Target: "dir:c", Relation: types.RelationImports,
 		Confidence: types.ConfidenceExtracted, Score: 1, Attrs: map[string]string{}})
 	assert.Nil(t, g.Edges()[1].Attrs, "an empty map normalizes to absent")
+}
+
+// A cut value is named on its node or edge, and labels keep their own cap. The name
+// survives a second pass over the already-cut value.
+func TestGraphNamesCutAttrs(t *testing.T) {
+	long := strings.Repeat("v", maxAttrLen+1)
+	mid := strings.Repeat("v", maxLabelLen+1)
+	g := NewGraph()
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Label: mid, Attrs: map[string]string{"b": long, "a": long, "mid": mid}})
+
+	n, ok := g.node("doc:a")
+	require.True(t, ok)
+	assert.Len(t, n.Label, maxLabelLen)
+	assert.Equal(t, mid, n.Attrs["mid"])
+	assert.Equal(t, "a,b", n.Attrs[attrCut])
+
+	again := NewGraph()
+	again.AddNode(n)
+	n, _ = again.node("doc:a")
+	assert.Equal(t, "a,b", n.Attrs[attrCut])
+
+	g.AddEdge(types.KnowledgeEdge{Source: "doc:a", Target: "doc:b", Relation: types.RelationImports,
+		Attrs: map[string]string{"a": long}})
+	assert.Equal(t, "a", g.Edges()[0].Attrs[attrCut])
+}
+
+// A merge keeps a mark only with the value it describes.
+func TestGraphCutMarkFollowsTheKeptValue(t *testing.T) {
+	long := strings.Repeat("v", maxAttrLen+1)
+	node := func(attrs map[string]string) types.KnowledgeNode {
+		return types.KnowledgeNode{ID: "doc:a", Attrs: attrs}
+	}
+	edge := func(confidence string, attrs map[string]string) types.KnowledgeEdge {
+		return types.KnowledgeEdge{Source: "doc:a", Target: "doc:b", Relation: types.RelationImports,
+			Confidence: confidence, Attrs: attrs}
+	}
+
+	g := NewGraph()
+	g.AddNode(node(map[string]string{"a": "first"}))
+	g.AddNode(node(map[string]string{"a": long, "b": long}))
+	n, _ := g.node("doc:a")
+	assert.Equal(t, "first", n.Attrs["a"])
+	assert.Equal(t, "b", n.Attrs[attrCut])
+
+	g.AddNode(node(map[string]string{"c": long}))
+	n, _ = g.node("doc:a")
+	assert.Equal(t, "b,c", n.Attrs[attrCut])
+
+	g.AddEdge(edge(types.ConfidenceInferred, map[string]string{"a": long}))
+	g.AddEdge(edge(types.ConfidenceExtracted, map[string]string{"a": "kept"}))
+	require.Len(t, g.Edges(), 1)
+	assert.Equal(t, map[string]string{"a": "kept"}, g.Edges()[0].Attrs)
 }
 
 func TestUnionIntoDistinctWorkspaces(t *testing.T) {

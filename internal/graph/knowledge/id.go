@@ -111,10 +111,18 @@ func AnchorNodeID(kind, target, scope string) string {
 // tabs collapse to spaces; other control runes are dropped.
 func sanitize(s string, limit int) string { return scrub(s, limit, false) }
 
-// sanitizeDoc is sanitize for a symbol's [AttrDoc], which keeps its newlines and tabs: the
-// prose rules read a doc's paragraphs, list items and code blocks from its lines. A carriage
-// return is dropped, so a CRLF doc splits the same as an LF one.
-func sanitizeDoc(s string) string { return scrub(s, maxSymbolDocLen, true) }
+// sanitizeAttr is sanitize for the value of attribute key, capped at maxAttrLen, and reports
+// whether the cap cut it. [AttrDoc] keeps its newlines and tabs: the prose rules read a doc's
+// paragraphs, list items and code blocks from its lines. A carriage return is dropped, so a
+// CRLF doc splits the same as an LF one.
+func sanitizeAttr(key, v string) (string, bool) {
+	lines := key == AttrDoc
+	s := scrub(v, 0, lines)
+	if len(s) <= maxAttrLen {
+		return s, false
+	}
+	return scrub(s, maxAttrLen, lines), true
+}
 
 // scrub is sanitize, keeping newlines and tabs when lines is set; limit 0 is no cap.
 func scrub(s string, limit int, lines bool) string {
@@ -145,16 +153,21 @@ func scrub(s string, limit int, lines bool) string {
 	return s
 }
 
-// Sanitization caps. Labels are short identifiers; docs are one-line summaries.
+// Sanitization caps. Labels are short identifiers; a node's Doc is a one-line summary.
 const (
 	maxLabelLen = 256
 	maxDocLen   = 512
 	maxSrcLen   = 512
-	// maxSymbolDocLen sits far above any real doc (this repo's longest is 17.5 KiB) so only
-	// a pathological generated comment is cut. A doc that long is already past the prose
-	// rules' 250-word budget, so the cut costs no verdict on its size.
-	maxSymbolDocLen = 64 << 10
+	// maxAttrLen caps one attribute value, which may hold a symbol doc or a list an adapter
+	// encodes. It sits far above any real one (this repo's longest doc is 17.5 KiB), so only a
+	// pathological value is cut, and [attrCut] names it. A doc that long is already past the
+	// prose rules' 250-word budget, so the cut costs no verdict on its size.
+	maxAttrLen = 64 << 10
 )
+
+// attrCut is the attribute key listing, sorted and comma-joined, the attributes of its node
+// or edge whose values were cut at maxAttrLen.
+const attrCut = "cut_attrs"
 
 // attrDiagnostic is the node-attribute key under which an extractor records the
 // MGS#### code for an ambiguity it found on that node (an unresolvable import,
