@@ -28,11 +28,10 @@ export fun generate(ctx: magus\Context, args: [str]) > void !> any {
     // TODO: a protoc-gen-go bump (pinned by the root go.mod) reruns nothing. Declaring
     // ../go.mod would rerun on every dependency bump; this wants a per-target version probe.
     ctx.needs(index_generate);
-    // The TS client trees are declared here, not by docs and console: only this target
-    // produces them, and two claims on one path is MGS4002. The exception is types.ts,
-    // which each project's types-generate writes. gen/** is restated because writesFiles
-    // replaces the spell baseline.
-    ctx.writesFiles(["gen/**", docs\file("src/gen/**"), console\file("src/gen/**"),
+    // Only this target claims the TS trees (MGS4002), less types-generate's types.ts.
+    // Module files are hand-kept: a cache replay would restore stale ones.
+    ctx.writesFiles(["gen/**", "!gen/go/go.mod", "!gen/go/go.sum",
+        docs\file("src/gen/**"), console\file("src/gen/**"),
         docs\file("!src/gen/magus/types.ts"), console\file("!src/gen/magus/types.ts")]);
     // The root generate gate never runs buf, so this gates all three trees itself.
     final GENERATED = ["gen", fs\join("..", "docs", "src", "gen"),
