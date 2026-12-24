@@ -743,10 +743,9 @@ func (m *Magus) edgeInputs() func(string) bool {
 }
 
 // unboundedBy is the rule [Magus.unboundedBy] applies. The closure is computed from the
-// declarations as they stand, so a change that edits them (a Buzz source, the workspace
-// config or lock, a dependency manifest a spell or a workspace provider reads, a
-// toolchain pin or rule set every project builds under) can add an edge the closure
-// never saw. A path no project claims reaches nothing the closure can name.
+// declarations as they stand, so editing one can add an edge it never saw. Those are
+// Buzz, the workspace config or lock, a manifest a spell reads, and toolchain pins.
+// A path no project claims reaches nothing the closure can name.
 func unboundedBy(changed []string, claimed map[string]bool, edgeInput func(string) bool) string {
 	for _, p := range changed {
 		if edgeInput(p) {
