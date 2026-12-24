@@ -1,7 +1,7 @@
 ### Added
 
-- **The conventions lint denies a docs page that names something that does not exist.**
-  That covers a repository path, a `magus <cmd>` command, a diagnostic code and a
-  `magus.yaml` key. It reports the page, the line and the nearest real name.
-  `docs/analyzers.yaml` holds the exemptions and a falling baseline of the dead
-  references pages already hold. A doc node in the graph lists them as `unknown_refs`.
+- **The conventions lint denies a docs page naming something that does not exist:**
+  a repository path, `magus <cmd>` command, diagnostic code or `magus.yaml` key.
+  It reports page, line and nearest real name. `docs/analyzers.yaml` holds
+  exemptions and a falling baseline of existing dead references; a doc's graph node
+  lists them as `unknown_refs`.
