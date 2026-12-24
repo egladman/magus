@@ -1,12 +1,9 @@
 ### Changed
 
 - **`magus job exit` takes a check the harness blocked as owed `blocked: <ref>`.** The ref
-  is the guard verdict (`grd…`) or diagnostic code that refused the route or made the
-  postcondition unsatisfiable. Exit refuses a code magus and the workspace do not declare,
-  and a guard verdict neither checkout's trail stores. Verification never passes it: the
-  postcondition stays unmet with a violation naming the ref. The row stays exited with its
-  commits and write paths rather than going back for rework, until the root runs the check
-  and grades it with `magus job reap <job> --evidence <postcondition>=<ref>`.
+  is the guard verdict or diagnostic code that blocked it, and exit refuses one that does
+  not resolve. Verification never passes it. The row stays exited, without rework, until
+  the root grades its own run with `magus job reap <job> --evidence <postcondition>=<ref>`.
 
 ### Fixed
 
