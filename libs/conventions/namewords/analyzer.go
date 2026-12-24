@@ -559,7 +559,7 @@ type loadedBaseline struct {
 
 // filePlace is one file's share of its project's baseline and exits.
 type filePlace struct {
-	policy  string
+	policy     string
 	symbols    []string
 	generators map[string]bool
 }
