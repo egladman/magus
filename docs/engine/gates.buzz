@@ -650,66 +650,6 @@ test "pagesIn keeps every page with no files and only the named ones with some" 
     assert\equal(pagesIn(["a.md", "b.md"], files: ["b.md", "c.go"]).join(","), want: "b.md", message: "a named file that is no page is skipped");
 }
 
-// unmatchedFiles names each of files that is no page, so a run that judged nothing says why.
-// A workspace-relative name is shown project-relative, the form the run takes.
-fun unmatchedFiles(pages: [str], files: [str], root: str, docs: str) > [str] {
-    final found = mut [<str>];
-    foreach (f in files) {
-        if (pages.indexOf(f) != null) {
-            continue;
-        }
-        final prefix = docs + "/";
-        if (f.startsWith(prefix) and (fs\exists(root + "/" + f) catch false)) {
-            final cut = f.sub(prefix.len());
-            found.append("conventions: {cut} names no page under {docs}, so nothing was checked.\n"
-                + "Paths are relative to the project: `magus run lint {docs} -- {cut}`");
-        } else if ((fs\exists(root + "/" + docs + "/" + f) catch false) or (fs\exists(root + "/" + f) catch false)) {
-            found.append("conventions: {f} is no page the check reads under {docs}, so nothing was checked.");
-        } else {
-            found.append("conventions: {f} names no file under {docs}, so nothing was checked.");
-        }
-    }
-    return found;
-}
-
-test "a named file that matched no page fails, shown project-relative" {
-    final repo = fs\tempDir("magus-conventions-");
-    fs\mkdirAll(repo + "/docs/guides");
-    fs\writeFile(repo + "/docs/guides/a.md", content: "Plain.\n");
-    final workspaceForm = unmatchedFiles(["guides/a.md"], files: ["docs/guides/a.md"], root: repo, docs: "docs");
-    final missing = unmatchedFiles(["guides/a.md"], files: ["guides/zz.md"], root: repo, docs: "docs");
-    final matched = unmatchedFiles(["guides/a.md"], files: ["guides/a.md"], root: repo, docs: "docs");
-    fs\removeAll(repo);
-    assert\equal(workspaceForm.len(), want: 1, message: "one finding");
-    assert\equal(workspaceForm[0].indexOf("guides/a.md names no page") != null, want: true, message: workspaceForm[0]);
-    assert\equal(workspaceForm[0].indexOf("docs/guides/a.md names") == null, want: true, message: "the prefix is cut");
-    assert\equal(missing[0].indexOf("names no file") != null, want: true, message: missing[0]);
-    assert\equal(matched.len(), want: 0, message: "a page matches");
-}
-
-// A narrowed run naming only files that exist but are no page passes.
-test "a narrowed conventions run with no page passes and says nothing was checked" {
-    final repo = fs\tempDir("magus-conventions-");
-    _ = vcs\cmd(["init", "-q"], opts: vcs\CommandOptions{dir = repo, quiet = true});
-    fs\mkdirAll(repo + "/docs/guides");
-    fs\writeFile(repo + "/docs/guides/a.md", content: "Plain.\n");
-    fs\writeFile(repo + "/magusfile.buzz", content: "// no page\n");
-    final r = conventionsCheck(repo, docs: "docs", files: ["magusfile.buzz"]);
-    fs\removeAll(repo);
-    assert\equal(r.error == null, want: true, message: "a non-page file passes");
-}
-
-test "a narrowed conventions run naming a file that exists nowhere fails" {
-    final repo = fs\tempDir("magus-conventions-");
-    _ = vcs\cmd(["init", "-q"], opts: vcs\CommandOptions{dir = repo, quiet = true});
-    fs\mkdirAll(repo + "/docs/guides");
-    fs\writeFile(repo + "/docs/guides/a.md", content: "Plain.\n");
-    final r = conventionsCheck(repo, docs: "docs", files: ["guides/zz.md"]);
-    fs\removeAll(repo);
-    assert\equal(r.error != null, want: true, message: "a missing file fails");
-    assert\equal(r.error!.message.indexOf("guides/zz.md names no file") != null, want: true, message: r.error!.message);
-}
-
 // pathExists is the one filesystem question the conventions lint asks.
 fun pathExists(p: str) > result\Result::<bool> {
     try {
@@ -717,6 +657,127 @@ fun pathExists(p: str) > result\Result::<bool> {
     } catch (err: any) {
         return result\caught::<bool>(err);
     }
+}
+
+enum UnmatchedKind { missing, notPage, workspaceForm }
+
+// Unmatched is a named file that is no page. A workspaceForm name is cut to the
+// project-relative form the run takes.
+object Unmatched {
+    name: str,
+    kind: UnmatchedKind,
+}
+
+// unmatchedFiles sorts each of files that is no page by why. A name may be relative to docs
+// or to the workspace root; one that is neither is missing.
+fun unmatchedFiles(pages: [str], files: [str], root: str, docs: str) > result\Result::<[Unmatched]> {
+    final found = mut [<Unmatched>];
+    final prefix = docs + "/";
+    foreach (f in files) {
+        if (pages.indexOf(f) != null) {
+            continue;
+        }
+        if (f.startsWith(prefix)) {
+            final r1 = pathExists(root + "/" + f);
+            if (r1.error -> failed) { return result\Result::<[Unmatched]>{ error = failed }; }
+            if (r1.value!) {
+                found.append(Unmatched{ name = f.sub(prefix.len()), kind = UnmatchedKind.workspaceForm });
+                continue;
+            }
+        }
+        final r2 = pathExists(root + "/" + prefix + f);
+        if (r2.error -> failed) { return result\Result::<[Unmatched]>{ error = failed }; }
+        final r3 = pathExists(root + "/" + f);
+        if (r3.error -> failed) { return result\Result::<[Unmatched]>{ error = failed }; }
+        if (r2.value! or r3.value!) {
+            found.append(Unmatched{ name = f, kind = UnmatchedKind.notPage });
+        } else {
+            found.append(Unmatched{ name = f, kind = UnmatchedKind.missing });
+        }
+    }
+    return result\ok::<[Unmatched]>(found);
+}
+
+test "unmatchedFiles sorts each name that is no page by why" {
+    final repo = fs\tempDir("magus-conventions-");
+    fs\mkdirAll(repo + "/docs/guides");
+    fs\writeFile(repo + "/docs/guides/a.md", content: "Plain.\n");
+    fs\writeFile(repo + "/docs/analyzers.yaml", content: "x: 1\n");
+    fs\writeFile(repo + "/go.mod", content: "module x\n");
+    final found = unmatchedFiles(["guides/a.md"],
+        files: ["guides/a.md", "docs/guides/a.md", "guides/zz.md", "analyzers.yaml", "go.mod"],
+        root: repo, docs: "docs");
+    fs\removeAll(repo);
+    assert\equal(found.error == null, want: true, message: "every path was asked");
+    final got = found.value!;
+    assert\equal(got.map(fun (i: int, u: Unmatched) > str => u.name).join(","),
+        want: "guides/a.md,guides/zz.md,analyzers.yaml,go.mod", message: "a page matches, and a workspace-form name is cut");
+    assert\equal(got[0].kind == UnmatchedKind.workspaceForm, want: true, message: "named from the root");
+    assert\equal(got[1].kind == UnmatchedKind.missing, want: true, message: "no such file");
+    assert\equal(got[2].kind == UnmatchedKind.notPage, want: true, message: "a docs file");
+    assert\equal(got[3].kind == UnmatchedKind.notPage, want: true, message: "a workspace file");
+}
+
+// refusal says why an unmatched name fails a run, with the command that names it right.
+fun refusal(u: Unmatched, docs: str) > str {
+    if (u.kind == UnmatchedKind.workspaceForm) {
+        return "conventions: {docs}/{u.name} is named from the workspace root.\n"
+            + "Paths are relative to the project: `magus run lint {docs} -- {u.name}`";
+    }
+    return "conventions: {u.name} names no file under {docs} or the workspace root.";
+}
+
+// judgedFiles is the pages a narrowed run judges, or none for every page. A file that is
+// no page may change every page's check, so one widens the run. A missing name, or a
+// page named from the root, fails.
+fun judgedFiles(pages: [str], files: [str], root: str, docs: str) > result\Result::<[str]> {
+    final r1 = unmatchedFiles(pages, files: files, root: root, docs: docs);
+    if (r1.error -> failed) { return result\Result::<[str]>{ error = failed }; }
+    final refused = mut [<str>];
+    final inputs = mut [<str>];
+    foreach (u in r1.value!) {
+        if (u.kind == UnmatchedKind.notPage) {
+            inputs.append(u.name);
+        } else {
+            refused.append(refusal(u, docs: docs));
+        }
+    }
+    if (refused.len() > 0) {
+        return result\fail::<[str]>(refused.join("\n"));
+    }
+    if (inputs.len() == 0) {
+        return result\ok::<[str]>(files);
+    }
+    std\print("conventions: {inputs.join(", ")} names no page, so every page under {docs} is checked");
+    return result\ok::<[str]>([<str>]);
+}
+
+test "judgedFiles keeps named pages, widens on a file that is no page, and refuses a missing one" {
+    final repo = fs\tempDir("magus-conventions-");
+    fs\mkdirAll(repo + "/docs/guides");
+    fs\writeFile(repo + "/docs/guides/a.md", content: "Plain.\n");
+    fs\writeFile(repo + "/docs/magusfile.buzz", content: "// no page\n");
+    final pages = ["guides/a.md"];
+    final onlyPages = judgedFiles(pages, files: ["guides/a.md"], root: repo, docs: "docs");
+    final withInput = judgedFiles(pages, files: ["guides/a.md", "magusfile.buzz"], root: repo, docs: "docs");
+    final missing = judgedFiles(pages, files: ["magusfile.buzz", "guides/zz.md"], root: repo, docs: "docs");
+    fs\removeAll(repo);
+    assert\equal(onlyPages.value!.join(","), want: "guides/a.md", message: "named pages are judged alone");
+    assert\equal(withInput.value!.len(), want: 0, message: "a file that is no page widens to every page");
+    assert\equal(missing.error != null, want: true, message: "a missing name fails even beside an input");
+    assert\equal(missing.error!.message.indexOf("guides/zz.md names no file") != null, want: true, message: missing.error!.message);
+}
+
+test "a narrowed conventions run naming a file that exists nowhere fails" {
+    final repo = fs\tempDir("magus-conventions-");
+    final init = vcs\cmd(["init", "-q"], opts: vcs\CommandOptions{dir = repo, quiet = true});
+    assert\equal(init.error == null, want: true, message: "git init");
+    fs\mkdirAll(repo + "/docs/guides");
+    fs\writeFile(repo + "/docs/guides/a.md", content: "Plain.\n");
+    final r = conventionsCheck(repo, docs: "docs", files: ["guides/zz.md"]);
+    fs\removeAll(repo);
+    assert\equal(r.error != null, want: true, message: "a missing file fails");
+    assert\equal(r.error!.message.indexOf("guides/zz.md names no file") != null, want: true, message: r.error!.message);
 }
 
 // conventionsCheck holds every doc page to the conventions page it ships. It runs from
@@ -735,31 +796,16 @@ fun pathExists(p: str) > result\Result::<bool> {
 // Every violation is collected before throwing. Failing on the first would turn a
 // three-minute fix into three round trips.
 //
-// files, relative to docs, narrows the check to those pages. A page's
-// run does not answer for the root prose or the crosscheck.
+// files, relative to docs or the root, narrows the check to those pages. A page's run
+// skips the root prose and the crosscheck.
 export fun conventionsCheck(root: str, docs: str, files: [str]) > result\Result::<bool> {
     try {
         final r4 = conventionPages(root + "/" + docs);
         if (r4.error -> failed) { return result\Result::<bool>{ error = failed }; }
-        final named = pagesIn(r4.value!, files: files);
-        // A changed-files run names assets and scripts beside pages; only one that names no
-        // page judges nothing.
-        if (files.len() > 0 and named.len() == 0) {
-            // Automatic inputs are no pages, so failing on them would block every job. A name
-            // that is no file anywhere is a typo and must not pass.
-            final missing = mut [<str>];
-            foreach (note in unmatchedFiles(r4.value!, files: files, root: root, docs: docs)) {
-                std\print(note);
-                if (note.indexOf("names no file") != null) {
-                    missing.append(note);
-                }
-            }
-            if (missing.len() > 0) {
-                return result\fail::<bool>(missing.join("\n"));
-            }
-            std\print("conventions: no page named, so nothing to check under {docs}");
-            return result\ok::<bool>(true);
-        }
+        final scope = judgedFiles(r4.value!, files: files, root: root, docs: docs);
+        if (scope.error -> refused) { return result\Result::<bool>{ error = refused }; }
+        final judged = scope.value!;
+        final named = pagesIn(r4.value!, files: judged);
         final sorted = named.cloneMutable().sort(fun (a: str, b: str) > bool { return strLess(a, b); });
 
         final violations: mut [str] = mut [<str>];
@@ -775,7 +821,7 @@ export fun conventionsCheck(root: str, docs: str, files: [str]) > result\Result:
         // The repo-root prose, where a stale path does the most damage: it is the first thing a
         // newcomer reads, and a backticked path in a sentence is invisible to every markdown
         // linter, because it is not a link.
-        if (files.len() == 0) {
+        if (judged.len() == 0) {
             foreach (name in ["README.md", "CONTRIBUTING.md"]) {
                 final r6 = pathExists(root + "/" + name);
                 if (r6.error -> failed) { return result\Result::<bool>{ error = failed }; }
@@ -789,7 +835,7 @@ export fun conventionsCheck(root: str, docs: str, files: [str]) > result\Result:
         }
 
         var cross = [<str>];
-        if (files.len() == 0) {
+        if (judged.len() == 0) {
             final r8 = crosscheckFindings(root, docs: docs, pages: sorted);
             if (r8.error -> failed) { return result\Result::<bool>{ error = failed }; }
             cross = r8.value!;
