@@ -144,6 +144,8 @@ type Observed struct {
 	// tries are the store's attempts. An integration owes runs their
 	// results owe.
 	tries job.Attempts
+	// projects narrow what a lint is graded over. Nil keeps every changed file.
+	projects []*types.Project
 }
 
 // own is paths less those a merge of the base brought in.
@@ -154,8 +156,15 @@ func (o Observed) own(paths []string) []string {
 // owesNoRun reports a check the fork derived whose project holds no source the job
 // changed. A check the row's author declared always owes its run.
 func (o Observed) owesNoRun(gate job.Postcondition, check types.LeaseCheck) bool {
-	return gate.Derived && gate.Kind == job.PostconditionKindCheck && o.sourcesKnown &&
-		len(filesIn(path.Clean(check.Project), o.sources)) == 0
+	if !gate.Derived || gate.Kind != job.PostconditionKindCheck || !o.sourcesKnown {
+		return false
+	}
+	project := path.Clean(check.Project)
+	under := filesIn(project, o.sources)
+	if isLintCheck(check) {
+		under = lintReads(o.projects, project, under)
+	}
+	return len(under) == 0
 }
 
 // scopeNotes tells a reader when the run behind a verified check covered less than the
@@ -992,9 +1001,10 @@ func verifyCheckedGate(row job.Job, gate job.Postcondition, check types.LeaseChe
 		status.Violations = append(status.Violations, fmt.Sprintf("the run behind output ref %q acted under lease %q, not this job's lease %q, so it is another job's evidence",
 			status.OutputRef, attempt.Lease, row.ID))
 	}
-	if !ranOver(check, attempt, seen.DefaultCharms, seen.changedFiles, seen.namedFiles, seen.TestSelection) {
+	changed := lintable(seen.projects, check, seen.changedFiles)
+	if !ranOver(check, attempt, seen.DefaultCharms, changed, seen.namedFiles, seen.TestSelection) {
 		status.Violations = append(status.Violations, fmt.Sprintf("output ref %q records `%s` and this postcondition's check runs `%s`, so the evidence is from a different run%s",
-			status.OutputRef, recordedCommand(attempt), expectedCommand(check, seen.DefaultCharms), runGap(check, attempt, seen.changedFiles, seen.namedFiles, seen.TestSelection)))
+			status.OutputRef, recordedCommand(attempt), expectedCommand(check, seen.DefaultCharms), runGap(check, attempt, changed, seen.namedFiles, seen.TestSelection)))
 	}
 	if attempt.Failed {
 		status.Violations = append(status.Violations, runFailed(status.OutputRef, check, seen.namedFiles, seen.TestSelection))
@@ -1061,6 +1071,34 @@ func ranOver(c types.LeaseCheck, a job.CapturedRun, defaults, changed []string, 
 		c.Args = a.ExtraArgs
 	}
 	return ranCheck(c, a, defaults, selection)
+}
+
+// isLintCheck reports whether c runs the lint target, charms and spell aside.
+func isLintCheck(c types.LeaseCheck) bool {
+	target := c.Target
+	if _, unqualified, qualified := strings.Cut(target, "::"); qualified {
+		target = unqualified
+	}
+	name, _ := splitCharms(target)
+	return c.Script == "" && name == lintTarget
+}
+
+// lintable is changed less the files under a lint check's project that [lintReads]
+// drops. Any other check keeps every one.
+func lintable(projects []*types.Project, c types.LeaseCheck, changed []string) []string {
+	if !isLintCheck(c) {
+		return changed
+	}
+	project := path.Clean(c.Project)
+	under := filesIn(project, changed)
+	read := lintReads(projects, project, under)
+	dropped := map[string]bool{}
+	for _, f := range under {
+		if !slices.Contains(read, f) {
+			dropped[path.Join(project, f)] = true
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(changed), func(f string) bool { return dropped[f] })
 }
 
 // fileScoped reports whether c's args name the files it judges. Lint reads

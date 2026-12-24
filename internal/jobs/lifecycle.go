@@ -184,8 +184,9 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 	changed := func() ([]string, map[string]bool) {
 		return rowFiles(tree, Observed{}, *result, store.generated), namedFiles(tree, postconditions, result.ChangedPaths)
 	}
-	graded := gradedRow(tree, rows[i], Observed{}, *result)
-	if err := refuseWrongRun(graded, attempt, postconditionAttempts, workspaceDefaultCharms(tree), changed, store.testSelection()); err != nil {
+	claim := Observed{projects: store.projects()}
+	graded := gradedRow(tree, rows[i], claim, *result)
+	if err := refuseWrongRun(graded, attempt, postconditionAttempts, workspaceDefaultCharms(tree), claim.projects, changed, store.testSelection()); err != nil {
 		return job.Job{}, err
 	}
 	if err := refuseFailedRunWithoutFollowUp(*result, attempt, postconditionAttempts); err != nil {
@@ -258,11 +259,21 @@ func refuseFailedRunWithoutFollowUp(result job.Result, primary job.CapturedRun, 
 		strings.Join(failed, ", "), failed[0])
 }
 
+// projects is the workspace's, none for a store opened without one.
+func (s *Store) projects() []*types.Project {
+	if s.workspace == nil {
+		return nil
+	}
+	return s.workspace.Projects
+}
+
 // refuseWrongRun refuses evidence of another command than its postcondition's check,
 // charm set included. A postcondition the row does not declare is left for the wait.
 // changed is what the result claims: exit reads no diff, and the wait does. It
 // loads the workspace, so only a run the check does not name verbatim asks.
-func refuseWrongRun(row job.Job, primary job.CapturedRun, gates []job.PostconditionAttempt, defaults []string, changed func() ([]string, map[string]bool), selection testSelection) error {
+func refuseWrongRun(row job.Job, primary job.CapturedRun, gates []job.PostconditionAttempt, defaults []string, projects []*types.Project,
+	changed func() ([]string, map[string]bool), selection testSelection,
+) error {
 	postconditions, err := effectiveChecks(row)
 	if err != nil {
 		return err
@@ -275,6 +286,7 @@ func refuseWrongRun(row job.Job, primary job.CapturedRun, gates []job.Postcondit
 			return nil
 		}
 		files, named := changed()
+		files = lintable(projects, postconditions[i].Check, files)
 		if ranOver(postconditions[i].Check, attempt, defaults, files, named, selection) {
 			return nil
 		}
@@ -380,6 +392,7 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 		}
 	}
 	seen.TestSelection = store.testSelection()
+	seen.projects = store.projects()
 	seen.tries = attempts
 	seen.Stale = staleRuns(ctx, tree, seen, ev.result, store.generated, ev.runs()...)
 	seen.changedFiles = rowFiles(tree, seen, ev.result, store.generated)
@@ -940,6 +953,7 @@ func GradeGates(ctx context.Context, store *Store, id string, observe Observer) 
 		}
 	}
 	seen.TestSelection = store.testSelection()
+	seen.projects = store.projects()
 	seen.tries = job.NewAttempts(tries)
 	seen.Stale = staleRuns(ctx, tree, seen, ev.result, store.generated, ev.runs()...)
 	seen.changedFiles = rowFiles(tree, seen, ev.result, store.generated)

@@ -525,7 +525,10 @@ func wholeWins(scopes []TestScope) []TestScope {
 // path never created would fail the tool. Exit adds those created since
 // ([gradedRow]). A project with none present keeps all.
 func lintOverWritten(ctx context.Context, root string, row job.Job, ws Workspace, written []string, grade gradeFunc) (postconditions []types.Postcondition, notes []string) {
-	gates, _ := unrunGates(root, row, ws.Projects, RegeneratedOutside(root, row, ws.Projects, ws.Ignored), grade)
+	gates, _, unread := unrunGates(root, row, ws.Projects, RegeneratedOutside(root, row, ws.Projects, ws.Ignored), grade)
+	for _, p := range slices.Sorted(maps.Keys(unread)) {
+		notes = append(notes, fmt.Sprintf("no lint postcondition for %s: its lint reads none of the %d written file(s) under it", p, unread[p]))
+	}
 	var lint []UnrunGate
 	for _, g := range gates {
 		if g.Target == lintTarget && !g.IntegratorGates {
@@ -533,7 +536,7 @@ func lintOverWritten(ctx context.Context, root string, row job.Job, ws Workspace
 		}
 	}
 	if len(lint) == 0 {
-		return nil, nil
+		return nil, notes
 	}
 	written, note := withoutIgnored(ctx, root, ws, written)
 	if note != "" {
@@ -546,12 +549,7 @@ func lintOverWritten(ctx context.Context, root string, row job.Job, ws Workspace
 		}
 	}
 	for _, g := range lint {
-		under := filesIn(g.Project, written)
-		in := lintReads(ws.Projects, g.Project, under)
-		if len(under) > 0 && len(in) == 0 {
-			notes = append(notes, fmt.Sprintf("no lint postcondition for %s: its lint reads none of the %d written file(s) under it", g.Project, len(under)))
-			continue
-		}
+		in := lintReads(ws.Projects, g.Project, filesIn(g.Project, written))
 		present := slices.DeleteFunc(slices.Clone(in), func(f string) bool { return absent[path.Join(g.Project, f)] })
 		switch left := len(in) - len(present); {
 		case left > 0 && len(present) == 0:
@@ -596,7 +594,8 @@ func gradedRow(tree string, row job.Job, seen Observed, result job.Result) job.J
 			slices.Sort(changed)
 		}
 		grown := false
-		for _, f := range filesIn(path.Clean(c.Project), changed) {
+		project := path.Clean(c.Project)
+		for _, f := range lintReads(seen.projects, project, filesIn(project, changed)) {
 			full := path.Join(c.Project, f)
 			if slices.Contains(c.Args, f) || !slices.Contains(written, full) {
 				continue
@@ -653,8 +652,8 @@ func withoutIgnored(ctx context.Context, root string, ws Workspace, files []stri
 	return kept, ""
 }
 
-// lintReads is the files of under that project's lint sources match. Below the root they
-// are also its own, and no magusfile: sources claim it, page lints cannot.
+// lintReads is the files of under that project's lint sources match, all when it names
+// none. Below the root they are also its own, and no magusfile: page lints cannot.
 func lintReads(projects []*types.Project, project string, under []string) []string {
 	i := slices.IndexFunc(projects, func(p *types.Project) bool { return p.Path == project })
 	if i < 0 {
@@ -667,7 +666,7 @@ func lintReads(projects []*types.Project, project string, under []string) []stri
 		if project != "." && (owningProject(projects, full) != p || configName(rel)) {
 			return true
 		}
-		return !slices.ContainsFunc(sources, func(g types.Glob) bool { return g.Match(full) })
+		return len(sources) > 0 && !slices.ContainsFunc(sources, func(g types.Glob) bool { return g.Match(full) })
 	})
 }
 
@@ -1055,7 +1054,7 @@ func workspaceProblems(ctx context.Context, store *Store, rows []job.Job, merged
 	}
 	owner := declaredGateOwner(store.root, rows, merged)
 	ps = append(ps, regeneratedProblems(regenerated)...)
-	gates, undecided := unrunGates(store.root, gated, ws.Projects, regenerated, gradeWith(store.checkGrader(), store.root, merged))
+	gates, undecided, _ := unrunGates(store.root, gated, ws.Projects, regenerated, gradeWith(store.checkGrader(), store.root, merged))
 	ps = append(ps, unrunGateProblems(gates, owner)...)
 	unchecked = append(unchecked, undecided...)
 	ps = append(ps, onRow(broadClaimProblems(ctx, store.root, judged, ws, read), judged, merged)...)

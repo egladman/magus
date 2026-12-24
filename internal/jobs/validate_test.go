@@ -874,6 +874,25 @@ func (s *lintPostconditionArgsSuite) TestAProjectWhoseLintReadsNoWrittenFileGets
 	s.Contains(notes, "no lint postcondition for docs: its lint reads none of the 1 written file(s) under it")
 }
 
+// A lint gate the fork derives no postcondition for is not reported unrun.
+func (s *lintPostconditionArgsSuite) TestAFileNoLintIsHandedRaisesNoLintGate() {
+	s.write("docs/magusfile.buzz")
+	projects := []*types.Project{
+		{Path: ".", Sources: types.MustParseGlobs("**/*.go"), MagusfileTargets: []string{"ci", "lint", "go-test"},
+			TargetChains: map[string][]types.ChainStep{"ci": {{Target: "lint"}}}},
+		{Path: "docs", Sources: types.MustParseGlobs("**/*.buzz"), MagusfileTargets: []string{"ci", "lint"},
+			TargetChains: map[string][]types.ChainStep{"ci": {{Target: "lint"}}}},
+	}
+	store := NewStore(tempLocation(s.T(), s.root)).InWorkspace(Workspace{Projects: projects})
+
+	v := validateMerge(s.T().Context(), store, nil, "w", func(u *job.Job) {
+		u.Paths.Write = []string{"docs/magusfile.buzz"}
+		u.Check = fixtureCheck(types.LeaseCheck{Target: "go-test", Project: "."})
+	}, config.Jobs{}, nil)
+
+	s.NotContains(codes(v.Problems), types.GateNotRun, "%v", v.Problems)
+}
+
 // testPostconditionSuite pins the test postcondition a fork derives for each project owning
 // a written file. It runs the spell's test op, scoped by testScope, when ci invokes it.
 type testPostconditionSuite struct {
