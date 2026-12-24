@@ -546,7 +546,12 @@ func lintOverWritten(ctx context.Context, root string, row job.Job, ws Workspace
 		}
 	}
 	for _, g := range lint {
-		in := filesIn(g.Project, written)
+		under := filesIn(g.Project, written)
+		in := lintReads(ws.Projects, g.Project, under)
+		if len(under) > 0 && len(in) == 0 {
+			notes = append(notes, fmt.Sprintf("no lint postcondition for %s: its lint reads none of the %d written file(s) under it", g.Project, len(under)))
+			continue
+		}
 		present := slices.DeleteFunc(slices.Clone(in), func(f string) bool { return absent[path.Join(g.Project, f)] })
 		switch left := len(in) - len(present); {
 		case left > 0 && len(present) == 0:
@@ -646,6 +651,24 @@ func withoutIgnored(ctx context.Context, root string, ws Workspace, files []stri
 		return kept, fmt.Sprintf("left %d ignored file(s) out of the lint postcondition", left)
 	}
 	return kept, ""
+}
+
+// lintReads is the files of under that project's lint sources match. Below the root they
+// are also its own, and no magusfile: sources claim it, page lints cannot.
+func lintReads(projects []*types.Project, project string, under []string) []string {
+	i := slices.IndexFunc(projects, func(p *types.Project) bool { return p.Path == project })
+	if i < 0 {
+		return under
+	}
+	p := projects[i]
+	sources, _ := targetSources(p, lintTarget)
+	return slices.DeleteFunc(slices.Clone(under), func(rel string) bool {
+		full := path.Join(project, rel)
+		if project != "." && (owningProject(projects, full) != p || configName(rel)) {
+			return true
+		}
+		return !slices.ContainsFunc(sources, func(g types.Glob) bool { return g.Match(full) })
+	})
 }
 
 // filesIn is the files under project, relative to it. The root project holds every file.
