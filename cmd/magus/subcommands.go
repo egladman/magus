@@ -97,11 +97,12 @@ var knownSubcommands = func() []string {
 	return append(names, commands.Help.Name)
 }()
 
-// childWords are the words c dispatches to, for a usage line or error that
+// childWords are the words help lists under c, for a usage line or error that
 // must not drift from the declaration.
 func childWords(c command.Command) []string {
-	names := make([]string, len(c.Children))
-	for i, child := range c.Children {
+	visible := c.Visible().Children
+	names := make([]string, len(visible))
+	for i, child := range visible {
 		names[i] = child.Name
 	}
 	return names

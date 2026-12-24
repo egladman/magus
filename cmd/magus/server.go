@@ -50,13 +50,14 @@ func serverCommand(ctx context.Context, root string, args []string) error {
 		return nil
 	}
 	sub, rest := args[0], args[1:]
-	switch sub {
-	case hint.ServerStart.Leaf():
-		return serverStart(ctx, rest)
-	case "-foreground", "--foreground":
+	if _, set := server.ForegroundFlag(args[:1]); set {
 		// The process `server start` detaches: argv names what it is, and no `start` in
 		// ps reads like a launcher that hung.
 		return serverStart(ctx, args)
+	}
+	switch sub {
+	case hint.ServerStart.Leaf():
+		return serverStart(ctx, rest)
 	case hint.ServerStop.Leaf():
 		return serverStop(ctx, rest)
 	case hint.ServerStatus.Leaf():
@@ -83,7 +84,7 @@ func serverCommand(ctx context.Context, root string, args []string) error {
 func serverUsage() {
 	page, _ := commandAt("server")
 	fmt.Fprintf(os.Stderr, "usage: %s\n\n%s\n\nTargets:\n", page.Usage, page.Short)
-	for _, c := range page.Children {
+	for _, c := range page.Visible().Children {
 		fmt.Fprintf(os.Stderr, "  %-7s %s\n", c.Name, c.Short)
 	}
 	fmt.Fprintln(os.Stderr, "")

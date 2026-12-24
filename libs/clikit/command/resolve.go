@@ -53,7 +53,7 @@ var usageAlternation = regexp.MustCompile(`<([^<>|]+(?:[|][^<>|]+)+)>`)
 
 // checkClosed refuses a Closed command with no Children, which would refuse
 // every word. It refuses a Usage alternation that lists other words than the
-// children: help would offer a word Resolve refuses.
+// children help lists: help would offer a word Resolve refuses.
 func checkClosed(command string, c Command) error {
 	if !c.Closed {
 		return nil
@@ -66,8 +66,9 @@ func checkClosed(command string, c Command) error {
 		return nil
 	}
 	listed := strings.Split(m[1], "|")
-	children := make([]string, len(c.Children))
-	for i, child := range c.Children {
+	visible := c.Visible().Children
+	children := make([]string, len(visible))
+	for i, child := range visible {
 		children[i] = child.Name
 	}
 	slices.Sort(listed)

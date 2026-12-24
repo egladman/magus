@@ -47,6 +47,22 @@ func (s *ResolveSuite) TestCheckTakesAClosedUsageListingItsChildrenInAnyOrder() 
 	s.NoError(Check(Command{Name: "tool", Usage: "tool <ls|job> [flags]", Closed: true, Children: resolveTree.Children}))
 }
 
+func (s *ResolveSuite) TestAHiddenChildResolvesAndAClosedUsageLeavesItOut() {
+	worker := Command{Name: "rotate", Hidden: true}
+	server := Command{Name: "server", Usage: "tool server <start> [flags]", Closed: true, Children: []Command{{Name: "start"}, worker}}
+	root := Command{Name: "tool", Children: []Command{server}}
+	s.Equal(Resolution{Path: []string{"server", "rotate"}, Chain: []Command{server, worker}}, Resolve(root, []string{"server", "rotate"}))
+	s.NoError(Check(root))
+}
+
+func (s *ResolveSuite) TestVisibleLeavesOutEveryHiddenDescendant() {
+	root := Command{Name: "tool", Children: []Command{
+		{Name: "server", Children: []Command{{Name: "start"}, {Name: "rotate", Hidden: true}}},
+		{Name: "debug", Hidden: true},
+	}}
+	s.Equal(Command{Name: "tool", Children: []Command{{Name: "server", Children: []Command{{Name: "start"}}}}}, root.Visible())
+}
+
 func (s *ResolveSuite) TestNoWordsResolveNothing() {
 	s.Equal(Resolution{}, Resolve(resolveTree, nil))
 }

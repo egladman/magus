@@ -147,8 +147,9 @@ func checkRunnable(root Command) error {
 // commandWant says which command words c dispatches to, and what args gave
 // instead.
 func commandWant(c Command, args []string) string {
-	names := make([]string, len(c.Children))
-	for i, child := range c.Children {
+	visible := c.Visible().Children
+	names := make([]string, len(visible))
+	for i, child := range visible {
 		names[i] = child.Name
 	}
 	slices.Sort(names)
@@ -163,10 +164,11 @@ func commandWant(c Command, args []string) string {
 // the commands it dispatches to and its flags, each alias folded into the flag
 // it spells.
 func writeHelp(w io.Writer, c Command, path string, fs *flag.FlagSet) {
+	children := c.Visible().Children
 	usage := c.Usage
 	if usage == "" {
 		usage = path + " [flags]"
-		if len(c.Children) > 0 {
+		if len(children) > 0 {
 			usage += " <command>"
 		}
 	}
@@ -176,10 +178,10 @@ func writeHelp(w io.Writer, c Command, path string, fs *flag.FlagSet) {
 			fmt.Fprintf(w, "\n%s\n", text)
 		}
 	}
-	if len(c.Children) > 0 {
+	if len(children) > 0 {
 		fmt.Fprintf(w, "\nCommands:\n")
 		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-		for _, child := range c.Children {
+		for _, child := range children {
 			fmt.Fprintf(tw, "  %s\t%s\n", child.Name, child.Short)
 		}
 		_ = tw.Flush()

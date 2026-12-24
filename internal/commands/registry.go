@@ -1218,7 +1218,7 @@ Signals:
   SIGTERM, SIGINT  stop: close the socket, cancel the runs it adopted, and
                    wait up to shutdown_grace (default 5m) for them to unwind
   a second one     exit now`,
-	Usage:  "magus server <start|stop|status|reload|broker|check-drift|rotate-activities|rotate-logs|prune-preserved|check-review|help> [flags]",
+	Usage:  "magus server <start|stop|status|reload|broker|check-drift|help> [flags]",
 	Closed: true,
 	Flags: []command.Flag{
 		{Name: "foreground", Kind: command.Bool, Default: false, Doc: "The form a detached `server start` runs as: serve in the foreground"},
@@ -1263,10 +1263,10 @@ Signals:
 				{Name: "push", Kind: command.StringList, Doc: "One ref a push sends, as `<remote object>:<local object>`; repeatable"},
 			},
 		},
-		{Name: "rotate-activities", Effect: command.EffectLocalWrite, Short: "Trim the activity trail to its cap and drop orphaned payload blobs (the worker for `magus job run rotate-activities`)"},
-		{Name: "rotate-logs", Effect: command.EffectLocalWrite, Short: "Trim the invocation run-log journals to their cap (the worker for `magus job run rotate-logs`)"},
-		{Name: "prune-preserved", Effect: command.EffectLocalWrite, Short: "Drop working-copy captures past their retention (the worker for `magus job run prune-preserved`)"},
-		{Name: "check-review", Effect: command.EffectLocalWrite, Short: "Note when a review this tree took part in has merged (the worker for `magus job run check-review`)"},
+		{Name: "rotate-activities", Hidden: true, Effect: command.EffectLocalWrite, Short: "Trim the activity trail to its cap and drop orphaned payload blobs (the worker for `magus job run rotate-activities`)"},
+		{Name: "rotate-logs", Hidden: true, Effect: command.EffectLocalWrite, Short: "Trim the invocation run-log journals to their cap (the worker for `magus job run rotate-logs`)"},
+		{Name: "prune-preserved", Hidden: true, Effect: command.EffectLocalWrite, Short: "Drop working-copy captures past their retention (the worker for `magus job run prune-preserved`)"},
+		{Name: "check-review", Hidden: true, Effect: command.EffectLocalWrite, Short: "Note when a review this tree took part in has merged (the worker for `magus job run check-review`)"},
 		{Name: "help", Effect: command.EffectRead, UnstructuredOutput: true, Short: "Print this command's usage"}, // stdout is the usage text
 	},
 	Examples: []command.Example{

@@ -108,6 +108,21 @@ func (s *ExecuteSuite) TestAnUnknownFlagNamesTheNearestAndTheProgramsHelp() {
 	s.Equal("magus-tool: flag provided but not defined: -otu: did you mean -out? `magus-tool -h` lists the flags\n", s.stderr.String())
 }
 
+func (s *ExecuteSuite) TestAHiddenChildRunsButHelpLeavesItOut() {
+	ran := false
+	root := Command{Name: "tool", Children: []Command{
+		{Name: "gen", Short: "Write them", Run: noop},
+		{Name: "rotate", Short: "Trim them", Hidden: true, Run: func(context.Context, Invocation) error { ran = true; return nil }},
+	}}
+	s.Equal(exit.OK, s.execute(root, []string{"rotate"}))
+	s.True(ran)
+	s.Equal(exit.OK, s.execute(root, []string{"-h"}))
+	s.Contains(s.stdout.String(), "gen  Write them")
+	s.NotContains(s.stdout.String(), "rotate")
+	s.Equal(exit.Usage, s.execute(root, []string{"bogus"}))
+	s.NotContains(s.stderr.String(), "rotate")
+}
+
 func (s *ExecuteSuite) TestHelpPrintsTheDeclarationToStdout() {
 	root := Command{Name: "tool", Short: "Render the pages.", Flags: []Flag{
 		{Name: "out", Kind: String, Default: "docs", Doc: "the `dir` to write"},

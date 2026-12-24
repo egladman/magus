@@ -17,8 +17,8 @@
 # Bare `magus server` is a usage error (exit 2): a target is required. An explicit
 # -h, asserted further down, is the way to ask "what can I do here" and exits 0.
 ! exec magus server
-stderr 'target required \(want one of start, stop, status, reload, broker, check-drift, rotate-activities, rotate-logs, prune-preserved, check-review, help\)'
-stderr 'usage: magus server <start\|stop\|status\|reload\|broker\|check-drift\|rotate-activities\|rotate-logs\|prune-preserved\|check-review\|help> \[flags\]'
+stderr 'target required \(want one of start, stop, status, reload, broker, check-drift, help\)'
+stderr 'usage: magus server <start\|stop\|status\|reload\|broker\|check-drift\|help> \[flags\]'
 stderr 'start   Start the server'
 stderr 'stop    Send a graceful shutdown request to the running server \(needs it running\)'
 stderr 'reload  Re-read configuration without restarting'
@@ -26,7 +26,7 @@ stderr 'status  Whether the server and broker are up'
 stderr 'broker  The per-user process holding this host''s capacity'
 
 exec magus server -h
-stderr 'usage: magus server <start\|stop\|status\|reload\|broker\|check-drift\|rotate-activities\|rotate-logs\|prune-preserved\|check-review\|help> \[flags\]'
+stderr 'usage: magus server <start\|stop\|status\|reload\|broker\|check-drift\|help> \[flags\]'
 
 # `status` with no server running reports it as a row and still prints the
 # rest, the way systemctl status reports a stopped unit. It starts nothing.

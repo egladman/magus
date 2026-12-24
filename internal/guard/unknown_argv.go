@@ -119,7 +119,7 @@ func walkArgv(args []string) argvVerdict {
 			parent = r.Chain[len(r.Chain)-1]
 		}
 		typed := strings.Join(append(slices.Clone(r.Path), r.Unknown), " ")
-		bad := unknownArgv{typed: typed, nearest: nearestCommand(r.Unknown, r.Path, parent.Children)}
+		bad := unknownArgv{typed: typed, nearest: nearestCommand(r.Unknown, r.Path, parent.Visible().Children)}
 		return argvVerdict{outcome: argvRefused, resolution: r, refusal: bad}
 	}
 	name, ok := unboundFlag(args, r.Chain)

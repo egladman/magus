@@ -61,8 +61,12 @@ type Command struct {
 	// Closed means Children are the only words the command takes. Resolve
 	// refuses any other word rather than reading it as an operand, and Invoke
 	// refuses it even when the command has a Run. Check holds a Usage `<a|b>`
-	// alternation to exactly the children.
+	// alternation to exactly the children help lists.
 	Closed bool
+
+	// Hidden leaves the command out of help, a Usage alternation, man pages and
+	// completions: a worker another command starts. It still resolves and runs.
+	Hidden bool
 
 	// ExitStatus documents codes a reader would otherwise guess wrong. Empty renders
 	// no section: a command that follows the 0/1/2 contract needs none.
@@ -203,6 +207,19 @@ type Example struct {
 type File struct {
 	Name string
 	Doc  string
+}
+
+// Visible is c with every Hidden descendant left out: the tree help, man pages
+// and completions show.
+func (c Command) Visible() Command {
+	var kept []Command
+	for _, child := range c.Children {
+		if !child.Hidden {
+			kept = append(kept, child.Visible())
+		}
+	}
+	c.Children = kept
+	return c
 }
 
 // Walk calls visit for every descendant of root, depth first, with its path below
