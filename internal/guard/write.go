@@ -30,6 +30,7 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/xdg"
+	"github.com/egladman/magus/project"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 	"gopkg.in/yaml.v3"
@@ -1084,21 +1085,21 @@ func leaseRow(ctx context.Context, at location, lease string) (jobtypes.Job, boo
 	return rows[i], true
 }
 
-// denyOtherCheckout refuses a lease's write into a magus checkout other than the one its
-// paths are relative to: the same relative path there is not the file the orchestrator
-// handed out. Only a checkout holding a magusfile counts, so a scratch directory, even one
-// holding a go.mod, stays nobody's to grade.
+// denyOtherCheckout refuses a lease's write into another magus checkout: the same relative
+// path there is not the file handed out. Only a VCS checkout root counts, so a scratch
+// directory with a stray magusfile stays ungraded.
 func denyOtherCheckout(checkout, lease, writePath string) writeGrade {
 	if lease == "" || !filepath.IsAbs(writePath) {
 		return writeGrade{}
 	}
-	other := findMagusCheckout(filepath.Dir(canonicalPath(writePath)))
+	other := findOtherCheckout(filepath.Dir(canonicalPath(writePath)))
 	if other == "" || samePath(other, checkout) || scratchWorkspace(other, checkout) {
 		return writeGrade{}
 	}
 	return writeGrade{Decision: verdict.Deny, Reason: denial{
 		Say: fmt.Sprintf("magus workspace: %s is in another checkout than lease %s's; write %s in %s.", writePath, lease, filepath.Base(writePath), checkout),
-		Why: fmt.Sprintf("%s is in %s, and the lease's write paths name files in the checkout it was taken in.", writePath, other),
+		Why: fmt.Sprintf("%s is in the checkout %s marks, and the lease's write paths name files in the checkout it was taken in.",
+			writePath, filepath.Join(other, "magusfile.buzz")),
 	}.full()}
 }
 
@@ -1170,6 +1171,20 @@ func findMagusCheckout(dir string) string {
 			return ""
 		}
 	}
+}
+
+// findOtherCheckout is the nearest directory at or above dir that holds a magusfile and is a
+// VCS checkout root, "" when none is. It climbs past a sub-project's magusfile.
+func findOtherCheckout(dir string) string {
+	for d := findMagusCheckout(dir); d != ""; d = findMagusCheckout(filepath.Dir(d)) {
+		if root, ok := project.CheckoutRoot(d); ok && root == d {
+			return d
+		}
+		if filepath.Dir(d) == d {
+			break
+		}
+	}
+	return ""
 }
 
 // workspaceRelative resolves an incoming path to a workspace-relative, slash-separated
