@@ -1,7 +1,6 @@
 ### Fixed
 
-- **A lint postcondition is forked and graded over only the files that lint reads.** Those
-  are the written files its declared inputs match, or its project's sources when it declares
-  none. Below the root, a nested project whose own lint reads a file takes it. The fork says
-  how many written files it left out and why. Without the workspace, a lint answers for every
-  changed file under its project, and the grade says so.
+- **A lint postcondition is forked and graded over only the files that lint reads.** These
+  are written files its declared inputs match, or project sources when none are declared. A
+  nested project's lint takes files it reads. The fork says what it omits and why. Without the
+  workspace, lint covers every changed file under its project and says so.
