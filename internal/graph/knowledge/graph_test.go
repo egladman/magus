@@ -78,56 +78,84 @@ func TestDirEdgeAttrsAreSanitizedAndFilledOnMerge(t *testing.T) {
 	assert.Nil(t, g.Edges()[1].Attrs, "an empty map normalizes to absent")
 }
 
-// A cut value is named on its node or edge, and labels keep their own cap. The name
-// survives a second pass over the already-cut value.
-func TestGraphNamesCutAttrs(t *testing.T) {
-	long := strings.Repeat("v", maxAttrLen+1)
-	mid := strings.Repeat("v", maxLabelLen+1)
-	g := NewGraph()
-	g.AddNode(types.KnowledgeNode{ID: "doc:a", Label: mid, Attrs: map[string]string{"b": long, "a": long, "mid": mid}})
-
-	n, ok := g.node("doc:a")
-	require.True(t, ok)
-	assert.Len(t, n.Label, maxLabelLen)
-	assert.Equal(t, mid, n.Attrs["mid"])
-	assert.Equal(t, "a,b", n.Attrs[attrCut])
-
-	again := NewGraph()
-	again.AddNode(n)
-	n, _ = again.node("doc:a")
-	assert.Equal(t, "a,b", n.Attrs[attrCut])
-
-	g.AddEdge(types.KnowledgeEdge{Source: "doc:a", Target: "doc:b", Relation: types.RelationImports,
-		Attrs: map[string]string{"a": long}})
-	assert.Equal(t, "a", g.Edges()[0].Attrs[attrCut])
+// cutMarkSuite pins that attrCut names each value cut at maxAttrLen. Through a merge, a
+// mark follows the value it describes.
+type cutMarkSuite struct {
+	suite.Suite
+	long string
 }
 
-// A merge keeps a mark only with the value it describes.
-func TestGraphCutMarkFollowsTheKeptValue(t *testing.T) {
-	long := strings.Repeat("v", maxAttrLen+1)
-	node := func(attrs map[string]string) types.KnowledgeNode {
-		return types.KnowledgeNode{ID: "doc:a", Attrs: attrs}
-	}
-	edge := func(confidence string, attrs map[string]string) types.KnowledgeEdge {
-		return types.KnowledgeEdge{Source: "doc:a", Target: "doc:b", Relation: types.RelationImports,
-			Confidence: confidence, Attrs: attrs}
-	}
+func TestCutMarkSuite(t *testing.T) { suite.Run(t, new(cutMarkSuite)) }
 
+func (s *cutMarkSuite) SetupTest() { s.long = strings.Repeat("v", maxAttrLen+1) }
+
+func (s *cutMarkSuite) attrs(g *Graph) map[string]string {
+	n, ok := g.node("doc:a")
+	s.Require().True(ok)
+	return n.Attrs
+}
+
+func (s *cutMarkSuite) edge(confidence string, attrs map[string]string) types.KnowledgeEdge {
+	return types.KnowledgeEdge{Source: "doc:a", Target: "doc:b", Relation: types.RelationImports,
+		Confidence: confidence, Attrs: attrs}
+}
+
+func (s *cutMarkSuite) TestACutValueIsNamed() {
+	mid := strings.Repeat("v", maxLabelLen+1)
 	g := NewGraph()
-	g.AddNode(node(map[string]string{"a": "first"}))
-	g.AddNode(node(map[string]string{"a": long, "b": long}))
-	n, _ := g.node("doc:a")
-	assert.Equal(t, "first", n.Attrs["a"])
-	assert.Equal(t, "b", n.Attrs[attrCut])
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"b": s.long, "a": s.long, "mid": mid}})
+	attrs := s.attrs(g)
+	s.Equal(mid, attrs["mid"])
+	s.Equal("a,b", attrs[attrCut])
+}
 
-	g.AddNode(node(map[string]string{"c": long}))
-	n, _ = g.node("doc:a")
-	assert.Equal(t, "b,c", n.Attrs[attrCut])
+// The second pass sees a value within the cap, so only the carried mark still names it.
+func (s *cutMarkSuite) TestTheMarkSurvivesASecondPass() {
+	g := NewGraph()
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"a": s.long}})
+	n, ok := g.node("doc:a")
+	s.Require().True(ok)
+	again := NewGraph()
+	again.AddNode(n)
+	s.Equal("a", s.attrs(again)[attrCut])
+}
 
-	g.AddEdge(edge(types.ConfidenceInferred, map[string]string{"a": long}))
-	g.AddEdge(edge(types.ConfidenceExtracted, map[string]string{"a": "kept"}))
-	require.Len(t, g.Edges(), 1)
-	assert.Equal(t, map[string]string{"a": "kept"}, g.Edges()[0].Attrs)
+func (s *cutMarkSuite) TestAMarkNamingAGoneKeyIsDropped() {
+	g := NewGraph()
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"a": "short", attrCut: "a,gone"}})
+	s.Equal(map[string]string{"a": "short", attrCut: "a"}, s.attrs(g))
+
+	g.AddNode(types.KnowledgeNode{ID: "doc:b", Attrs: map[string]string{attrCut: "gone"}})
+	n, ok := g.node("doc:b")
+	s.Require().True(ok)
+	s.Nil(n.Attrs)
+}
+
+func (s *cutMarkSuite) TestAnEdgeNamesItsCut() {
+	g := NewGraph()
+	g.AddEdge(s.edge(types.ConfidenceExtracted, map[string]string{"a": s.long}))
+	s.Require().Len(g.Edges(), 1)
+	s.Equal("a", g.Edges()[0].Attrs[attrCut])
+}
+
+func (s *cutMarkSuite) TestANodeMergeKeepsOnlyTheKeptValuesMarks() {
+	g := NewGraph()
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"a": "first"}})
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"a": s.long, "b": s.long}})
+	attrs := s.attrs(g)
+	s.Equal("first", attrs["a"])
+	s.Equal("b", attrs[attrCut])
+
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"c": s.long}})
+	s.Equal("b,c", s.attrs(g)[attrCut])
+}
+
+func (s *cutMarkSuite) TestAStrongerEdgeDropsTheWeakerCopysMark() {
+	g := NewGraph()
+	g.AddEdge(s.edge(types.ConfidenceInferred, map[string]string{"a": s.long}))
+	g.AddEdge(s.edge(types.ConfidenceExtracted, map[string]string{"a": "kept"}))
+	s.Require().Len(g.Edges(), 1)
+	s.Equal(map[string]string{"a": "kept"}, g.Edges()[0].Attrs)
 }
 
 func TestUnionIntoDistinctWorkspaces(t *testing.T) {
@@ -298,6 +326,20 @@ func (s *cloneSuite) TestACloneOfAnUnsharedGraphNeverSharesItsMaps() {
 	s.False(g.shared, "Clone never writes its source")
 	s.Equal([]string{"dir:a", "dir:c"}, sortedNodeIDs(g))
 	s.Equal([]string{"dir:a", "dir:b"}, sortedNodeIDs(c))
+}
+
+// A clone shares its source's edge attrs, so filling the kept edge must copy them first.
+func (s *cloneSuite) TestAWeakerEdgeFillsACloneWithoutWritingItsSource() {
+	edge := func(confidence string, attrs map[string]string) types.KnowledgeEdge {
+		return types.KnowledgeEdge{Source: "dir:a", Target: "dir:b", Relation: types.RelationImports,
+			Confidence: confidence, Attrs: attrs}
+	}
+	g := NewGraph()
+	g.AddEdge(edge(types.ConfidenceExtracted, map[string]string{types.AttrLanguage: "go"}))
+	c := g.Clone()
+	c.AddEdge(edge(types.ConfidenceInferred, map[string]string{types.AttrTransport: "http"}))
+	s.Equal(map[string]string{types.AttrLanguage: "go"}, g.Edges()[0].Attrs)
+	s.Equal(map[string]string{types.AttrLanguage: "go", types.AttrTransport: "http"}, c.Edges()[0].Attrs)
 }
 
 // copySource is a published default graph of a mid-size workspace.

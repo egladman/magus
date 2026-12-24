@@ -109,23 +109,20 @@ func AnchorNodeID(kind, target, scope string) string {
 // control characters (which would corrupt MAGUS.md, MCP responses, and agent
 // contexts) and cap length to keep node cards and exports bounded. Newlines and
 // tabs collapse to spaces; other control runes are dropped.
-func sanitize(s string, limit int) string { return scrub(s, limit, false) }
+func sanitize(s string, limit int) string {
+	s, _ = scrub(s, limit, false)
+	return s
+}
 
 // sanitizeAttr is sanitize for the value of attribute key, capped at maxAttrLen, and reports
 // whether the cap cut it. [AttrDoc] keeps its newlines and tabs: the prose rules read a doc's
 // paragraphs, list items and code blocks from its lines. A carriage return is dropped, so a
 // CRLF doc splits the same as an LF one.
-func sanitizeAttr(key, v string) (string, bool) {
-	lines := key == AttrDoc
-	s := scrub(v, 0, lines)
-	if len(s) <= maxAttrLen {
-		return s, false
-	}
-	return scrub(s, maxAttrLen, lines), true
-}
+func sanitizeAttr(key, v string) (string, bool) { return scrub(v, maxAttrLen, key == AttrDoc) }
 
-// scrub is sanitize, keeping newlines and tabs when lines is set; limit 0 is no cap.
-func scrub(s string, limit int, lines bool) string {
+// scrub is sanitize, keeping newlines and tabs when lines is set, and reports whether limit
+// cut s.
+func scrub(s string, limit int, lines bool) (string, bool) {
 	s = strings.Map(func(r rune) rune {
 		switch {
 		case lines && r == '\r':
@@ -141,16 +138,16 @@ func scrub(s string, limit int, lines bool) string {
 		}
 	}, s)
 	s = strings.TrimSpace(s)
-	if limit > 0 && len(s) > limit {
-		// Back up to a rune boundary so a multibyte rune (a CJK or accented char in a label
-		// drawn from repo text) is not split into invalid UTF-8 that ships as mojibake.
-		cut := limit
-		for cut > 0 && !utf8.RuneStart(s[cut]) {
-			cut--
-		}
-		s = strings.TrimSpace(s[:cut])
+	if len(s) <= limit {
+		return s, false
 	}
-	return s
+	// Back up to a rune boundary so a multibyte rune (a CJK or accented char in a label
+	// drawn from repo text) is not split into invalid UTF-8 that ships as mojibake.
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return strings.TrimSpace(s[:cut]), true
 }
 
 // Sanitization caps. Labels are short identifiers; a node's Doc is a one-line summary.
@@ -166,7 +163,8 @@ const (
 )
 
 // attrCut is the attribute key listing, sorted and comma-joined, the attributes of its node
-// or edge whose values were cut at maxAttrLen.
+// or edge whose values were cut at maxAttrLen. A comma never splits a name, since attribute
+// keys are snake_case.
 const attrCut = "cut_attrs"
 
 // attrDiagnostic is the node-attribute key under which an extractor records the

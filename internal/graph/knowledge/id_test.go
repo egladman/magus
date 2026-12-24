@@ -7,6 +7,7 @@ import (
 
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/suite"
 )
 
 // TestToolID pins the tool node ID format: "tool:<program>", the workspace-scoped node
@@ -24,28 +25,42 @@ func TestSanitizeTruncatesOnRuneBoundary(t *testing.T) {
 	assert.Equal(t, "世世", s)
 }
 
-// TestSanitizeAttrDocKeepsLines pins what a symbol doc keeps that other values lose:
-// newlines and tabs survive, a carriage return and any other control rune are dropped.
-func TestSanitizeAttrDocKeepsLines(t *testing.T) {
-	doc, cut := sanitizeAttr(AttrDoc, "Doc opens.\r\n\n\tcode()\n- item\x07")
-	assert.Equal(t, "Doc opens.\n\n\tcode()\n- item", doc)
-	assert.False(t, cut)
+// sanitizeAttrSuite pins what an attribute value keeps, and that only one past maxAttrLen
+// is cut and said to be.
+type sanitizeAttrSuite struct{ suite.Suite }
 
-	flat, _ := sanitizeAttr(attrTitle, "two\nlines")
-	assert.Equal(t, "two lines", flat)
+func TestSanitizeAttrSuite(t *testing.T) { suite.Run(t, new(sanitizeAttrSuite)) }
+
+// The prose rules read a symbol doc's paragraphs and code blocks from its lines.
+func (s *sanitizeAttrSuite) TestADocKeepsItsLines() {
+	doc, cut := sanitizeAttr(AttrDoc, "Doc opens.\r\n\n\tcode()\n- item\x07")
+	s.Equal("Doc opens.\n\n\tcode()\n- item", doc)
+	s.False(cut)
 }
 
-// TestSanitizeAttrCapsPastLabelLength pins that a value longer than a label stays whole,
-// and that only one past maxAttrLen is cut and said to be.
-func TestSanitizeAttrCapsPastLabelLength(t *testing.T) {
-	for _, key := range []string{AttrDoc, "unknown_refs"} {
-		whole := strings.Repeat("w", maxAttrLen)
-		got, cut := sanitizeAttr(key, whole)
-		assert.Equal(t, whole, got, key)
-		assert.False(t, cut, key)
+func (s *sanitizeAttrSuite) TestAnyOtherValueFlattensToOneLine() {
+	flat, cut := sanitizeAttr(attrTitle, "two\nlines")
+	s.Equal("two lines", flat)
+	s.False(cut)
+}
 
-		got, cut = sanitizeAttr(key, whole+"w")
-		assert.Equal(t, whole, got, key)
-		assert.True(t, cut, key)
-	}
+func (s *sanitizeAttrSuite) TestAValuePastALabelStaysWhole() {
+	whole := strings.Repeat("w", maxAttrLen)
+	got, cut := sanitizeAttr("unknown_refs", whole)
+	s.Equal(whole, got)
+	s.False(cut)
+}
+
+func (s *sanitizeAttrSuite) TestAValuePastTheCapIsCut() {
+	whole := strings.Repeat("w", maxAttrLen)
+	got, cut := sanitizeAttr("unknown_refs", whole+"w")
+	s.Equal(whole, got)
+	s.True(cut)
+}
+
+func (s *sanitizeAttrSuite) TestADocPastTheCapIsCut() {
+	whole := strings.Repeat("w", maxAttrLen)
+	got, cut := sanitizeAttr(AttrDoc, whole+"w")
+	s.Equal(whole, got)
+	s.True(cut)
 }

@@ -126,14 +126,26 @@ func sanitizeAttrs(attrs map[string]string) map[string]string {
 	clean := make(map[string]string, len(attrs))
 	var cut []string
 	for k, v := range attrs {
+		if k == attrCut {
+			continue
+		}
 		s, wasCut := sanitizeAttr(k, v)
 		clean[k] = s
 		if wasCut {
 			cut = append(cut, k)
 		}
 	}
-	// A value cut on an earlier pass is now within the cap, so its mark is carried over.
-	markCut(clean, append(cutNames(clean), cut...))
+	// A value cut on an earlier pass now fits the cap, so its mark is carried over. A mark
+	// naming a key that is gone is dropped.
+	for _, k := range cutNames(attrs) {
+		if _, held := clean[k]; held {
+			cut = append(cut, k)
+		}
+	}
+	if len(clean) == 0 {
+		return nil
+	}
+	markCut(clean, cut)
 	return clean
 }
 
@@ -161,13 +173,14 @@ func mergeCut(winner, loser map[string]string) []string {
 func markCut(attrs map[string]string, names []string) {
 	slices.Sort(names)
 	joined := strings.Join(slices.Compact(names), ",")
-	switch joined {
-	case attrs[attrCut]:
-	case "":
-		delete(attrs, attrCut)
-	default:
-		attrs[attrCut] = joined
+	if joined == attrs[attrCut] {
+		return
 	}
+	if joined == "" {
+		delete(attrs, attrCut)
+		return
+	}
+	attrs[attrCut] = joined
 }
 
 // fillAttrs adds to dst every key only src carries and returns dst; dst's own values win.
@@ -203,11 +216,11 @@ func (g *Graph) AddEdge(e types.KnowledgeEdge) {
 			if len(e.Attrs) == 0 {
 				return
 			}
-			prev.Attrs, e = fillAttrs(maps.Clone(prev.Attrs), e.Attrs), prev
+			prev.Attrs = fillAttrs(maps.Clone(prev.Attrs), e.Attrs)
+			e = prev
 		} else {
 			e.Attrs = fillAttrs(e.Attrs, prev.Attrs)
 		}
-		e.Attrs = fillAttrs(e.Attrs, prev.Attrs)
 	}
 	g.edges[k] = e
 	// The search index is not dropped here: it holds node-derived data only, and the
