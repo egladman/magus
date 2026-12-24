@@ -144,7 +144,7 @@ type Observed struct {
 	// tries are the store's attempts. An integration owes runs their
 	// results owe.
 	tries job.Attempts
-	// projects narrow what a lint is graded over ([lintReaderOf]). projectsUnknown says why
+	// projects narrow what a lint is graded over ([newLintReader]). projectsUnknown says why
 	// they were not read; each lint is then graded over every changed file under its project.
 	projects        []*types.Project
 	projectsUnknown string
@@ -162,7 +162,7 @@ func (o Observed) owesNoRun(gate job.Postcondition, check types.LeaseCheck) bool
 		return false
 	}
 	if isLintCheck(check) {
-		return len(lintReaderOf(o.projects, o.projectsUnknown, check.Project).read(o.sources)) == 0
+		return len(newLintReader(o.projects, o.projectsUnknown, check.Project).read(o.sources)) == 0
 	}
 	return len(filesIn(path.Clean(check.Project), o.sources)) == 0
 }
@@ -173,7 +173,7 @@ func (o Observed) lintable(c types.LeaseCheck, changed []string) []string {
 	if !isLintCheck(c) {
 		return changed
 	}
-	r := lintReaderOf(o.projects, o.projectsUnknown, c.Project)
+	r := newLintReader(o.projects, o.projectsUnknown, c.Project)
 	return slices.DeleteFunc(slices.Clone(changed), func(f string) bool { return r.holds(f) && !r.reads(f) })
 }
 
@@ -183,7 +183,7 @@ func (o Observed) lintUnknown(c types.LeaseCheck) string {
 	if !isLintCheck(c) {
 		return ""
 	}
-	if r := lintReaderOf(o.projects, o.projectsUnknown, c.Project); r.unknown != "" {
+	if r := newLintReader(o.projects, o.projectsUnknown, c.Project); r.unknown != "" {
 		return "its lint was graded over " + r.judgedBy()
 	}
 	return ""
@@ -752,9 +752,29 @@ func VerifyGates(row job.Job, rep job.Result, att job.CapturedRun, postcondition
 		}
 	}
 	v.Notes = append(v.Notes, regradeReadElsewhere(row, gates, checkOf, evidenceByGate, attemptByGate, seen, statusByGate)...)
-	// A dependency may appear after its consumer in the declaration. Re-evaluate until
-	// no status changes so a failed prerequisite propagates through the whole typed
-	// graph. Declaration.Validate rejects cycles, so this always reaches a fixed point.
+	failDependents(gates, statusByGate)
+	for _, gate := range gates {
+		status := statusByGate[gate.ID]
+		v.Gates = append(v.Gates, status)
+		v.Violations = append(v.Violations, prefixedGateViolations(status)...)
+	}
+	for _, dependency := range row.DependsOn {
+		i := slices.IndexFunc(declared, func(candidate job.Job) bool { return candidate.ID == dependency })
+		switch {
+		case i < 0:
+			v.Violations = append(v.Violations, fmt.Sprintf("job %s depends_on %q, but no such job is declared", row.ID, dependency))
+		case declared[i].State != job.StatePass:
+			v.Violations = append(v.Violations, fmt.Sprintf("job %s depends_on %q, which is %s rather than pass", row.ID, dependency, declared[i].State))
+		}
+	}
+	v.Verified = len(v.Violations) == 0
+	return v
+}
+
+// failDependents unverifies, in statusByGate, each postcondition whose depends_on has not
+// verified. A dependency may be declared after its consumer, so it repeats until no status
+// changes. Declaration.Validate rejects cycles, so that fixed point is always reached.
+func failDependents(gates []job.Postcondition, statusByGate map[string]job.VerificationStatus) {
 	for changed := true; changed; {
 		changed = false
 		for _, gate := range gates {
@@ -776,22 +796,6 @@ func VerifyGates(row job.Job, rep job.Result, att job.CapturedRun, postcondition
 			statusByGate[gate.ID] = status
 		}
 	}
-	for _, gate := range gates {
-		status := statusByGate[gate.ID]
-		v.Gates = append(v.Gates, status)
-		v.Violations = append(v.Violations, prefixedGateViolations(status)...)
-	}
-	for _, dependency := range row.DependsOn {
-		i := slices.IndexFunc(declared, func(candidate job.Job) bool { return candidate.ID == dependency })
-		switch {
-		case i < 0:
-			v.Violations = append(v.Violations, fmt.Sprintf("job %s depends_on %q, but no such job is declared", row.ID, dependency))
-		case declared[i].State != job.StatePass:
-			v.Violations = append(v.Violations, fmt.Sprintf("job %s depends_on %q, which is %s rather than pass", row.ID, dependency, declared[i].State))
-		}
-	}
-	v.Verified = len(v.Violations) == 0
-	return v
 }
 
 // netLines sums the lines each side of the footprint covers.

@@ -546,7 +546,7 @@ func lintOverWritten(ctx context.Context, root string, row job.Job, ws Workspace
 		}
 	}
 	for _, g := range lint {
-		r := lintReaderOf(ws.Projects, ws.Unavailable, g.Project)
+		r := newLintReader(ws.Projects, ws.Unavailable, g.Project)
 		in := r.read(written)
 		if unread := len(filesIn(r.path, written)) - len(in); unread > 0 {
 			notes = append(notes, fmt.Sprintf("left %d written file(s) under %s out of its lint postcondition: its lint does not read them, judged by %s", unread, r.path, r.judgedBy()))
@@ -595,7 +595,7 @@ func gradedRow(tree string, row job.Job, seen Observed, result job.Result) job.J
 			slices.Sort(changed)
 		}
 		grown := false
-		for _, f := range lintReaderOf(seen.projects, seen.projectsUnknown, c.Project).read(changed) {
+		for _, f := range newLintReader(seen.projects, seen.projectsUnknown, c.Project).read(changed) {
 			full := path.Join(c.Project, f)
 			if slices.Contains(c.Args, f) || !slices.Contains(written, full) {
 				continue
@@ -665,9 +665,9 @@ type lintReader struct {
 	unknown string
 }
 
-// lintReaderOf is the lint reader of the project at project. unknown says why projects
+// newLintReader is the lint reader of the project at project. unknown says why projects
 // cannot be trusted, "" when they can. A project that projects lacks is unknown too.
-func lintReaderOf(projects []*types.Project, unknown, project string) lintReader {
+func newLintReader(projects []*types.Project, unknown, project string) lintReader {
 	project = path.Clean(project)
 	switch {
 	case unknown != "":
