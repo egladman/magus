@@ -21,52 +21,31 @@ prose-names-things-that-exist:
     - {name: "**/foo", reason: placeholder project in an example}
     - {name: "**/x", reason: placeholder project in an example}
     - {name: "libs/*/v*.*.*", reason: a module version tag, not a path}
-  # page: {kind: count} of the dead citations a page still holds. A count may
-  # only fall.
-  baseline:
-    concepts/cache.md: {config-key: 1}
-    concepts/concurrency.md: {command: 2}
-    concepts/knowledge.md: {path: 1}
-    concepts/knowledge/historymetrics.md: {command: 1}
-    concepts/spells.md: {path: 1}
-    concepts/targets.md: {command: 1}
-    concepts/telemetry.md: {config-key: 1}
-    concepts/workspace.md: {command: 1}
-    concepts/workspace/providers.md: {config-key: 1}
-    design/principles/buzz-modules-live-in-their-layer.md: {path: 6}
-    design/principles/magus-is-its-own-first-consumer.md: {path: 3}
-    design/refusals.md: {command: 2, path: 1}
-    design/strained.md: {code: 1}
-    glossary/manifest.md: {config-key: 1}
-    glossary/run.md: {config-key: 1}
-    glossary/session.md: {config-key: 1}
-    guides/authoring-spells.md: {config-key: 1}
-    guides/integrations/git.md: {command: 2}
-    guides/jobs/model-tiers.md: {command: 2}
-    guides/setup/assemble-oci-image.md: {command: 2}
-    guides/setup/build-an-image-one-layer-at-a-time.md: {command: 3}
-    guides/setup/name-a-container-api.md: {command: 1}
-    reference/codes/auth/MGS9007.md: {command: 1}
-    reference/codes/auth/MGS9013.md: {path: 1}
-    reference/codes/magusfile/MGS1001.md: {command: 2}
-    reference/codes/magusfile/MGS1005.md: {path: 1}
-    reference/codes/magusfile/MGS1013.md: {path: 1}
-    reference/codes/magusfile/MGS1040.md: {config-key: 2}
-    reference/codes/magusfile/MGS1052.md: {command: 1}
-    reference/codes/sandbox/MGS2011.md: {config-key: 1}
-    reference/codes/sandbox/MGS3009.md: {command: 1}
-    reference/codes/sandbox/MGS3018.md: {path: 1}
-    reference/codes/sandbox/MGS3031.md: {command: 2, path: 3}
-    reference/codes/sandbox/MGS3038.md: {command: 1}
-    reference/codes/sandbox/MGS3045.md: {command: 1}
-    reference/codes/sandbox/MGS3047.md: {command: 1}
-    reference/codes/sandbox/README.md: {code: 4}
-    reference/codes/services/README.md: {code: 1}
-    reference/console.md: {command: 1, path: 3}
-    reference/go-sdk.md: {path: 1}
-    reference/logging.md: {config-key: 1}
-    reference/remote-spells.md: {path: 1}
-    scope.md: {command: 1}
+    - {name: magusfiles/analyzer, reason: "the ADR 0077 layout, which is built in stages"}
+    - {name: magusfiles/guard, reason: "the ADR 0077 layout, which is built in stages"}
+    - {name: magusfiles/shared, reason: "the ADR 0077 layout, which is built in stages"}
+    - {path: "guides/setup/*.md", name: magus container, reason: ADR 0075 plans these commands and the pages say they are not built}
+    - {path: design/refusals.md, name: magus graph verify, reason: the refusals table names what was removed}
+    - {path: design/refusals.md, name: magus generate, reason: the refusals table names what was not built}
+    - {name: console/gen, reason: build output that exists only once the console is built}
+    - {path: concepts/spells.md, name: ./spells/ruby.buzz, reason: example spell file}
+    - {path: reference/remote-spells.md, name: ./magusfiles/quality/drift, reason: example workspace import}
+    - {path: reference/codes/magusfile/MGS1005.md, name: src/config.go, reason: example source path}
+    - {path: reference/codes/magusfile/MGS1013.md, name: site/gen/api.ts, reason: example output path}
+    - {path: reference/codes/sandbox/MGS3031.md, name: notes/a, reason: example claim path}
+    - {path: reference/codes/sandbox/MGS3031.md, name: ./notes/a, reason: example claim path}
+    - {path: reference/codes/magusfile/MGS1040.md, name: jobs.model_tier_matrix, reason: quotes a retired key to say where it moved}
+    - {path: reference/codes/magusfile/MGS1040.md, name: knowledge.workspaces, reason: quotes a retired key to say where it moved}
+    - {path: reference/codes/sandbox/README.md, name: MGS3015, reason: says the retired code is not reused}
+    - {path: reference/codes/sandbox/README.md, name: MGS3020, reason: says the retired code is not reused}
+    - {path: reference/codes/sandbox/README.md, name: MGS3021, reason: says the retired code is not reused}
+    - {path: reference/codes/services/README.md, name: MGS5004, reason: says the retired code is not reused}
+    - {path: concepts/telemetry.md, name: cache.hit, reason: a metric attribute, not a config key}
+    - {path: reference/logging.md, name: cache.key, reason: a log event, not a config key}
+    - {path: glossary/manifest.md, name: knowledge.manifest, reason: the generated usage list names a Go symbol}
+    - {path: glossary/run.md, name: queue.run, reason: the generated usage list names a Go symbol}
+    - {path: glossary/session.md, name: broker.session, reason: the generated usage list names a Go symbol}
+  baseline: {}
 
 proofread:
   # file: {rule: count} of the code-comment deny findings a file still holds,
