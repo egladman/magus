@@ -70,7 +70,13 @@ export fun check(files: [Path]) > [Finding] !> any {
     final found = mut [<Finding>];
     foreach (project in projects) {
         if (project == ROOT or project.startsWith("{ROOT}/")) {
-            foreach (f in checkProject(project, nodes: all.nodes, projects: projects)) {
+            final checked = checkProject(project, nodes: all.nodes, projects: projects);
+            if (checked.error -> e) {
+                found.append(Finding{ path = project, message = e.message,
+                    hint = "This project's pages could not be checked; fix the error named here and rerun the lint." });
+                continue;
+            }
+            foreach (f in checked.value!) {
                 found.append(f);
             }
         }
@@ -78,7 +84,7 @@ export fun check(files: [Path]) > [Finding] !> any {
     return found;
 }
 
-fun checkProject(project: str, nodes: [magus\KnowledgeNode], projects: [str]) > [Finding] !> any {
+fun checkProject(project: str, nodes: [magus\KnowledgeNode], projects: [str]) > result\Result::<[Finding]> {
     final pages = mut [<str>];
     final found = mut [<Claim>];
     foreach (n in nodes) {
@@ -93,7 +99,7 @@ fun checkProject(project: str, nodes: [magus\KnowledgeNode], projects: [str]) > 
         }
         final read = claims(page, raw: "[{rows.join(",")}]");
         if (read.error -> e) {
-            throw e.message;
+            return result\Result::<[Finding]>{ error = e };
         }
         foreach (c in read.value!) {
             found.append(c);
@@ -101,22 +107,24 @@ fun checkProject(project: str, nodes: [magus\KnowledgeNode], projects: [str]) > 
     }
     // A project with no policy file is held to every citation.
     var source = "";
-    if (fs\exists("{project}/{POLICY}")) {
+    var hasPolicy = false;
+    try {
+        hasPolicy = fs\exists("{project}/{POLICY}");
+    } catch (err: any) {
+        return result\caught::<[Finding]>(err);
+    }
+    if (hasPolicy) {
         final text = support\read(Path{ value = "{project}/{POLICY}", base = "." });
         if (text.error -> e) {
-            throw e.message;
+            return result\Result::<[Finding]>{ error = e };
         }
         source = text.value!;
     }
     final held = policy(source);
     if (held.error -> e) {
-        throw e.message;
+        return result\Result::<[Finding]>{ error = e };
     }
-    final judged = judge(found, pages: pages, policy: held.value!, project: project);
-    if (judged.error -> e) {
-        throw e.message;
-    }
-    return judged.value!;
+    return judge(found, pages: pages, policy: held.value!, project: project);
 }
 
 // claims reads one page's unknown_ref records, joined into a JSON array.
