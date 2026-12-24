@@ -89,19 +89,19 @@ One shape for a shipped skill's source, a local skill and an installed copy:
       calls.buzz              every call to this product, under the contract's verb names
 ```
 
-| Item                                                                                                                                                           | Enforcement                      | State   |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ------- |
-| `SKILL.md` and topic pages are generic: they name no provider program and no provider host                                                                     | `provider-io-is-buzz`, text half | planned |
-| `script/` holds generic Buzz. Its `provider.buzz` is the one file that names providers, one row per stated name                                             | review                           | planned |
-| A stated name with no part fails, naming the path to add. `provider.buzz` never returns an empty list                                                   | a test beside `provider.buzz`    | planned |
-| A provider part sits at `provider/<vendor>/<product>/` and exists only where `libs/spell/<vendor>/<product>/` does                                             | new lint `skill-provider-parts`  | planned |
-| A stated name selects its part by plain equality: `github-review` selects `<skill>/provider/github/review/`. Nothing parses the name and nothing reads the remote URL   | `skill-provider-parts`           | planned |
-| A provider spell's `mgs_getName()` is its directory tail with `/` as `-`. Harness spells are exempt; their name is the host id                                 | `skill-provider-parts`           | planned |
-| A provider call sits only under a `provider/<vendor>/` directory, a provider spell or `.github/`. The blanket allowance for `hack/` script directories goes    | `provider-io-is-buzz`            | planned |
-| No part is written for a provider nobody uses                                                                                                                  | review                           | planned |
-| `steps.md` and `calls.buzz` are working names, settled when the first part is written                                                                          | review                           | planned |
-| `script/` and `provider/` are singular, as every directory this repository names                                                                               | ADR 0077's singular-name rule    | planned |
-| A shipped skill installs every file in its directory and only the parts its workspace states. Built when the first shipped skill carries a script or a part   | catalog tests                    | planned |
+| Item                                                                                                                                                                  | Enforcement                      | State   |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ------- |
+| `SKILL.md` and topic pages are generic: they name no provider program and no provider host                                                                            | `provider-io-is-buzz`, text half | planned |
+| `script/` holds generic Buzz. Its `provider.buzz` is the one file that names providers, one row per stated name                                                       | review                           | planned |
+| A stated name with no part fails, naming the path to add. `provider.buzz` never returns an empty list                                                                 | a test beside `provider.buzz`    | planned |
+| A provider part sits at `provider/<vendor>/<product>/` and exists only where `libs/spell/<vendor>/<product>/` does                                                    | new lint `skill-provider-parts`  | planned |
+| A stated name selects its part by plain equality: `github-review` selects `<skill>/provider/github/review/`. Nothing parses the name and nothing reads the remote URL | `skill-provider-parts`           | planned |
+| A provider spell's `mgs_getName()` is its directory tail with `/` as `-`. Harness spells are exempt; their name is the host id                                        | `skill-provider-parts`           | planned |
+| A provider call sits only under a `provider/<vendor>/` directory, a provider spell or `.github/`. The blanket allowance for `hack/` script directories goes           | `provider-io-is-buzz`            | planned |
+| No part is written for a provider nobody uses                                                                                                                         | review                           | planned |
+| `steps.md` and `calls.buzz` are working names, settled when the first part is written                                                                                 | review                           | planned |
+| `script/` and `provider/` are singular, as every directory this repository names                                                                                      | ADR 0077's singular-name rule    | planned |
+| A shipped skill installs every file in its directory and only the parts its workspace states. Built when the first shipped skill carries a script or a part           | catalog tests                    | planned |
 
 `calls.buzz` is where calls wait until the contract has them. As the review and CI
 contracts gain rerun, label and open ([ADR 0011](0011-typed-provider-calls.md)),
@@ -109,38 +109,38 @@ contracts gain rerun, label and open ([ADR 0011](0011-typed-provider-calls.md)),
 
 ### Where the provider is stated
 
-| Item                                                                                                                             | Enforcement             | State   |
-| -------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | ------- |
-| No new `magus.yaml` key. Review is read from `magus\review.provider`, CI from the CI key below                                    | review                  | planned |
-| `ci.remote_gate` is renamed. The new name is the person's pick and drops the word "gate"                                         | the record of the break | planned |
-| That key is checked against the registered CI provider spells when the workspace loads; an unknown name fails with the list      | a load test             | planned |
+| Item                                                                                                                            | Enforcement             | State   |
+| ------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | ------- |
+| No new `magus.yaml` key. Review is read from `magus\review.provider`, CI from the CI key below                                  | review                  | planned |
+| `ci.remote_gate` is renamed. The new name is the person's pick and drops the word "gate"                                        | the record of the break | planned |
+| That key is checked against the registered CI provider spells when the workspace loads; an unknown name fails with the list     | a load test             | planned |
 | [Provider](../glossary/provider.md) is a glossary entry: the spell a magusfile selects per contract, named `<vendor>-<product>` | the glossary            | done    |
 
 ### Where a script lives
 
-| Item                                                                                                                                                          | Enforcement                                   | State   |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | ------- |
-| A script moves into a skill's `script/` when that skill is how an agent reaches it, one family at a time. Everything else stays where ADR 0077 puts it         | `hack/README.md` and `hack/lint/layout.buzz`  | planned |
-| The pull request family moves first, into `babysit-pull-requests`, which widens to cover delivery: open, update, check, merge the base in, queue. No new skill | `buzz-test`                                   | planned |
-| Buzz a workflow runs, such as the dashboard half of `pull-requests.buzz` and `merge-queue.buzz`, goes to `.github/actions/queue/`, as ADR 0077 already says    | ADR 0077's workflow rule                      | planned |
-| Retro joins `magus-workspace-rules`, which already holds the self-improvement checklist. That skill is renamed `magus-self-improvement`                       | `skill-names-resolve`                         | planned |
-| `gopherbuzz-self-improve` leaves the shipped tree for `.agents/skills/`                                                                                       | `skills-generate-declares-every-shipped-skill` | planned |
+| Item                                                                                                                                                           | Enforcement                                    | State   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------- |
+| A script moves into a skill's `script/` when that skill is how an agent reaches it, one family at a time. Everything else stays where ADR 0077 puts it         | `hack/README.md` and `hack/lint/layout.buzz`   | planned |
+| The pull request family moves first, into `babysit-pull-requests`, which widens to cover delivery: open, update, check, merge the base in, queue. No new skill | `buzz-test`                                    | planned |
+| Buzz a workflow runs, such as the dashboard half of `pull-requests.buzz` and `merge-queue.buzz`, goes to `.github/actions/queue/`, as ADR 0077 already says    | ADR 0077's workflow rule                       | planned |
+| Retro joins `magus-workspace-rules`, which already holds the self-improvement checklist. That skill is renamed `magus-self-improvement`                        | `skill-names-resolve`                          | planned |
+| `gopherbuzz-self-improve` leaves the shipped tree for `.agents/skills/`                                                                                        | `skills-generate-declares-every-shipped-skill` | planned |
 
 [ADR 0077](0077-hack-is-emptied-before-it-is-judged.md) is amended to match on 2026-12-23.
 
 ### The skill demand model
 
-| Item                                                                                                                                                         | Enforcement                                | State   |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ | ------- |
-| A skill that must load has one typed declaration: the skill, an optional section, and the act class it must precede                                           | Buzz type check at policy load             | planned |
+| Item                                                                                                                                                           | Enforcement                                | State   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ------- |
+| A skill that must load has one typed declaration: the skill, an optional section, and the act class it must precede                                            | Buzz type check at policy load             | planned |
 | Demands are declared in workspace Buzz policy, through a call any workspace has. The three compiled demands become declarations in the binary's default policy | the guard                                  | planned |
-| The guard enforces each demand: the act is refused until the skill or its section is read                                                                    | a generated guard test per demand          | planned |
-| The `AGENTS.md` skills table is generated from the demands, inside a managed block. A row with no demand is deleted                                          | the generator's drift check                | planned |
-| Go names a shipped skill through generated constants. `MustSkill` and its init panic go                                                                      | `go build`                                 | planned |
-| A skill with no demand is reference text. Nothing promises it loads, and its load rate is not a target                                                       | the measure below                          | planned |
-| The first new demand is `babysit-pull-requests`, at the first `gh pr` or pull request script call                                                            | the guard                                  | planned |
-| Codex gets a read hook, so a read of `SKILL.md` counts as a load and demands hold there                                                                      | the Codex harness spell's hook test        | planned |
-| A measure prints, per demand, the sessions where the act passed with no load. That count must be 0; a host that cannot observe loads prints as not covered    | a retro script in `magus-self-improvement` | planned |
+| The guard enforces each demand: the act is refused until the skill or its section is read                                                                      | a generated guard test per demand          | planned |
+| The `AGENTS.md` skills table is generated from the demands, inside a managed block. A row with no demand is deleted                                            | the generator's drift check                | planned |
+| Go names a shipped skill through generated constants. `MustSkill` and its init panic go                                                                        | `go build`                                 | planned |
+| A skill with no demand is reference text. Nothing promises it loads, and its load rate is not a target                                                         | the measure below                          | planned |
+| The first new demand is `babysit-pull-requests`, at the first `gh pr` or pull request script call                                                              | the guard                                  | planned |
+| Codex gets a read hook, so a read of `SKILL.md` counts as a load and demands hold there                                                                        | the Codex harness spell's hook test        | planned |
+| A measure prints, per demand, the sessions where the act passed with no load. That count must be 0; a host that cannot observe loads prints as not covered     | a retro script in `magus-self-improvement` | planned |
 
 ### Principles checked
 
