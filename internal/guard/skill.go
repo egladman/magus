@@ -12,6 +12,7 @@ import (
 
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/xdg"
@@ -137,7 +138,7 @@ func (at location) skillsDir() string {
 			return dir
 		}
 	}
-	slog.Warn(fmt.Sprintf("a skill load counts in this checkout alone, as the repository's state directory did not resolve: %s", err))
+	slog.Warn("a skill load counts in this checkout alone, as the repository's state directory did not resolve", attr.Error(err), attr.Component("magus shell"))
 	return at.cacheDir
 }
 
