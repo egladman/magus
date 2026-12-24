@@ -2606,7 +2606,6 @@ declaration claim, including any commas. Use --dry-run to preview the change.`,
 			Description: "Record the base this tree is on, as `magus vcs checkpoint -o name` prints it, and the checkout the job was taken in. The guard binds the caller to the job by the session and subagent its host names, else by this checkout.",
 			Flags: []command.Flag{
 				{Name: "timeout", Kind: command.Duration, Effect: command.EffectRun, Unit: "m", Doc: "Run the command after -- and stop its whole process group once this long has passed (e.g. 20m); exits 124 at the deadline"},
-				{Name: "slots", Kind: command.Int, Default: 1, Doc: "With --timeout: the machine budget slots the command takes while it runs"},
 			},
 		},
 		{
