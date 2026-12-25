@@ -304,8 +304,6 @@ const (
 	FlagJobApplyF = "f"
 	// job apply: --stdin
 	FlagJobApplyStdin = "stdin"
-	// job exec: --slots
-	FlagJobExecSlots = "slots"
 	// job exec: --timeout
 	FlagJobExecTimeout = "timeout"
 	// job exit: --schema
@@ -668,6 +666,8 @@ const (
 	FlagServerStopPools = "pools"
 	// server stop: --socket
 	FlagServerStopSocket = "socket"
+	// server: --foreground
+	FlagServerForeground = "foreground"
 	// session advise: --expect
 	FlagSessionAdviseExpect = "expect"
 	// session advisories: --all
@@ -1748,14 +1748,12 @@ func BindJobWritePaths(fs *flag.FlagSet) *JobWritePathsFlags {
 // JobExecFlags are the flags declared for `magus job exec`.
 type JobExecFlags struct {
 	Timeout time.Duration // --timeout
-	Slots   int           // --slots
 }
 
 // BindJobExec registers `magus job exec`'s flags on fs and returns the destination.
 func BindJobExec(fs *flag.FlagSet) *JobExecFlags {
 	var f JobExecFlags
 	command.DurationVar(fs, &f.Timeout, FlagJobExecTimeout, 0, "m", "Run the command after -- and stop its whole process group once this long has passed (e.g. 20m); exits 124 at the deadline. Bare numbers are minutes.")
-	fs.IntVar(&f.Slots, FlagJobExecSlots, 1, "With --timeout: the machine budget slots the command takes while it runs")
 	return &f
 }
 
@@ -2101,6 +2099,19 @@ func BindQueueReviews(fs *flag.FlagSet) *QueueReviewsFlags {
 	fs.StringVar(&f.Target, FlagQueueReviewsTarget, "ci", "magus `target` the affected set is computed for; not with --facts")
 	fs.StringVar(&f.Remote, FlagQueueReviewsRemote, "origin", "Name of the configured `remote` changes and the base are fetched from")
 	fs.StringVar(&f.VCS, FlagQueueReviewsVCS, "git", "Version control `backend` of the checkout at --root")
+	return &f
+}
+
+// ServerFlags are the flags declared for `magus server`.
+type ServerFlags struct {
+	Foreground bool // --[no-]foreground
+}
+
+// BindServer registers `magus server`'s flags on fs and returns the destination.
+func BindServer(fs *flag.FlagSet) *ServerFlags {
+	var f ServerFlags
+	fs.BoolVar(&f.Foreground, FlagServerForeground, false, "The form a detached `server start` runs as: serve in the foreground")
+	command.NegatedBoolVar(fs, &f.Foreground, FlagServerForeground)
 	return &f
 }
 

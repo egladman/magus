@@ -35,7 +35,7 @@ func TestDocsDanglingCodeReferenceMGS7002(t *testing.T) {
 	assert.False(t, ok, "no dangling edge to an unregistered code")
 	d, ok := nodeByID(out, "doc:docs/x.md")
 	require.True(t, ok)
-	assert.Equal(t, string(types.DanglingDocReference), d.Attrs[attrDiagnostic])
+	assert.Equal(t, []types.DiagnosticCode{types.DanglingDocReference}, d.Diagnostics)
 	assert.Contains(t, d.Attrs["unknown_codes"], "MGS9998")
 }
 
@@ -230,7 +230,7 @@ func TestDocsFrontmatterCoexistsWithDiagnostic(t *testing.T) {
 	d, ok := nodeByID(out, "doc:docs/x.md")
 	require.True(t, ok)
 	assert.Equal(t, "X", d.Attrs[attrTitle], "frontmatter survives the diagnostic branch")
-	assert.Equal(t, string(types.DanglingDocReference), d.Attrs[attrDiagnostic])
+	assert.Equal(t, []types.DiagnosticCode{types.DanglingDocReference}, d.Diagnostics)
 }
 
 // TestMagusMdNotIngested guards the fixpoint fix: MAGUS.md is a generated catalog,
