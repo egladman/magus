@@ -3,14 +3,14 @@ package knowledge
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
+	"github.com/egladman/magus/internal/hint"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
-	"os/exec"
 	"strconv"
 	"strings"
 	"testing"
@@ -520,34 +520,44 @@ func TestAssembleDocsDocumentsTheTargetsARunNames(t *testing.T) {
 	assert.Equal(t, "docs:nope@13", d.Attrs[attrUnknownTargets], "only a named project of this workspace missing the target is a claim, at its file line")
 }
 
-// unknownRefsIn assembles a workspace of files plus one doc holding page, and
-// returns what that doc is recorded as citing wrongly.
-func unknownRefsIn(t *testing.T, page string, files ...string) []unknownRef {
-	t.Helper()
-	ws := testkit.NewWorkspace(t)
-	ws.Write("docs/page.md", page)
-	for _, f := range files {
-		ws.Write(f, "x\n")
-	}
-	d, ok := nodeByID(mergeAll([]Shard{docShard(ws.Root(), nil, "")}).Output(), "doc:docs/page.md")
-	require.True(t, ok)
+type DocsRefSuite struct {
+	suite.Suite
+}
+
+func TestDocsRefSuite(t *testing.T) { suite.Run(t, new(DocsRefSuite)) }
+
+// refsIn returns what the test page is recorded as citing wrongly in the
+// workspace at root.
+func (s *DocsRefSuite) refsIn(root string) []unknownRef {
+	d, ok := nodeByID(mergeAll([]Shard{docShard(root, nil, "")}).Output(), "doc:docs/page.md")
+	s.Require().True(ok)
 	var refs []unknownRef
 	for i := 0; d.Attrs[attrUnknownRef+strconv.Itoa(i)] != ""; i++ {
 		var r unknownRef
-		require.NoError(t, json.Unmarshal([]byte(d.Attrs[attrUnknownRef+strconv.Itoa(i)]), &r))
+		s.Require().NoError(codecjson.Unmarshal([]byte(d.Attrs[attrUnknownRef+strconv.Itoa(i)]), &r))
 		refs = append(refs, r)
 	}
 	return refs
 }
 
-func TestDocsManyUnknownReferencesSurviveTheAttrCap(t *testing.T) {
-	got := unknownRefsIn(t, strings.Repeat("MGS9998 does not exist.\n", 40))
-
-	require.Len(t, got, 40)
-	assert.Equal(t, 40, got[39].Line)
+// unknownRefsIn is refsIn over a workspace of files plus the test page.
+func (s *DocsRefSuite) unknownRefsIn(page string, files ...string) []unknownRef {
+	ws := testkit.NewWorkspace(s.T())
+	ws.Write("docs/page.md", page)
+	for _, f := range files {
+		ws.Write(f, "x\n")
+	}
+	return s.refsIn(ws.Root())
 }
 
-func TestDocsUnknownPathReference(t *testing.T) {
+func (s *DocsRefSuite) TestManyUnknownReferencesSurviveTheAttrCap() {
+	got := s.unknownRefsIn(strings.Repeat("MGS9998 does not exist.\n", 40))
+
+	s.Require().Len(got, 40)
+	s.Equal(40, got[39].Line)
+}
+
+func (s *DocsRefSuite) TestUnknownPathReference() {
 	page := "---\ntitle: P\n---\n" +
 		"`internal/run/run.go`, `internal/run/run.go:12`, `internal/run/` and `guides/mcp.md` exist.\n" +
 		"`internal/run.Start` names a package symbol, and `consumer/api/main.go` is an example.\n" +
@@ -555,54 +565,71 @@ func TestDocsUnknownPathReference(t *testing.T) {
 		"Placeholders: `internal/<name>.go`, `internal/*.go`, `/etc/hosts`, `https://x.dev/a`, `../x`.\n" +
 		"A target ref `internal/run:build` and an import `spells/go` are fine.\n"
 
-	got := unknownRefsIn(t, page, "internal/run/run.go", "docs/guides/mcp.md", "docs/spells/go.md")
+	got := s.unknownRefsIn(page, "internal/run/run.go", "docs/guides/mcp.md", "docs/spells/go.md")
 
-	assert.Equal(t, []unknownRef{{Kind: refPath, Name: "internal/old/run.go", Line: 6, Nearest: "internal/run/run.go"}}, got)
+	s.Equal([]unknownRef{{Kind: refPath, Name: "internal/old/run.go", Line: 6, Nearest: "internal/run/run.go"}}, got)
 }
 
-func TestDocsUnknownCommandReference(t *testing.T) {
+func (s *DocsRefSuite) TestUnknownCommandReference() {
 	page := "`magus ls`, `./magus -o json query x`, `magus run build`, `magus <cmd>` and `magus help`.\n" +
 		"Gone: `magus qurey x`.\n\n" +
 		"```sh\nmagus job forc a && magus graph build # magus nope\n```\n\n" +
 		"```text\nmagus printed this\n```\n"
 
-	got := unknownRefsIn(t, page)
+	got := s.unknownRefsIn(page)
 
-	assert.Equal(t, []unknownRef{
+	s.Equal([]unknownRef{
 		{Kind: refCommand, Name: "magus qurey", Line: 2, Nearest: "magus query"},
 		{Kind: refCommand, Name: "magus job forc", Line: 5, Nearest: "magus job fork"},
 	}, got)
 }
 
-func TestDocsUnknownDiagnosticCodeReference(t *testing.T) {
-	got := unknownRefsIn(t, "MGS2001 exists.\nMGS9998 does not.\n")
+func (s *DocsRefSuite) TestUnknownDiagnosticCodeReference() {
+	got := s.unknownRefsIn("MGS2001 exists.\nMGS9998 does not.\n")
 
-	require.Len(t, got, 1)
-	// The nearest of the registered codes is whichever sorts first at that distance.
+	s.Require().Len(got, 1)
+	nearest := hint.Distance("mgs9998", strings.ToLower(got[0].Nearest))
+	for _, c := range types.AllDiagnosticCodes() {
+		s.GreaterOrEqual(hint.Distance("mgs9998", strings.ToLower(string(c))), nearest, "no registered code is nearer than %s", got[0].Nearest)
+	}
+	s.Contains(types.AllDiagnosticCodes(), types.DiagnosticCode(got[0].Nearest))
 	got[0].Nearest = ""
-	assert.Equal(t, unknownRef{Kind: refCode, Name: "MGS9998", Line: 2}, got[0])
+	s.Equal(unknownRef{Kind: refCode, Name: "MGS9998", Line: 2}, got[0])
 }
 
-func TestDocsUnknownConfigKeyReference(t *testing.T) {
+func (s *DocsRefSuite) TestUnknownConfigKeyReference() {
 	page := "`cache.write.enabled`, `concurrency`, `os.Exit`, `spells.imports`, `server.sock.token` pass.\n" +
-		"Gone: `cache.write.enable=true`.\n"
+		"`sandbox.allow.mode` and `telemetry.headers.x` pass.\n" +
+		"Gone: `cache.write.enable=true` and `concurrency.extra`.\n"
 
-	got := unknownRefsIn(t, page)
+	got := s.unknownRefsIn(page)
 
-	assert.Equal(t, []unknownRef{{Kind: refConfigKey, Name: "cache.write.enable", Line: 2, Nearest: "cache.write.enabled"}}, got)
+	s.Equal([]unknownRef{
+		{Kind: refConfigKey, Name: "cache.write.enable", Line: 3, Nearest: "cache.write.enabled"},
+		{Kind: refConfigKey, Name: "concurrency.extra", Line: 3},
+	}, got)
 }
 
-func TestDocsIgnoredPathIsNoReference(t *testing.T) {
-	ws := testkit.NewWorkspace(t)
-	require.NoError(t, exec.Command("git", "-C", ws.Root(), "init", "-q").Run())
-	ws.Write(".gitignore", "/internal/built\n")
+func (s *DocsRefSuite) TestIgnoredPathIsNoReference() {
+	repo := testkit.NewRepository(s.T(), map[string]string{".gitignore": "/internal/built\n", "internal/a.go": "x\n"})
+	repo.Write("internal/built/out.go", "x\n")
+	repo.Write("docs/page.md", "`internal/built` and `internal/built/out.go` are build output.\n")
+
+	s.Empty(s.refsIn(repo.Root()))
+}
+
+func (s *DocsRefSuite) TestAPathOnlyTheDiskHoldsIsJudgedByTheWalk() {
+	ws := testkit.NewWorkspace(s.T())
 	ws.Write("internal/a.go", "x\n")
-	ws.Write("docs/page.md", "`internal/built` is build output.\n")
+	ws.Write("docs/page.md", "See `internal/b.go`.\n")
+	w := WalkTree(ws.Root())
+	ws.Write("internal/b.go", "x\n")
 
-	d, ok := nodeByID(mergeAll([]Shard{docShard(ws.Root(), nil, "")}).Output(), "doc:docs/page.md")
+	d, _ := assembleDocsIn(w, nil, nil, "")
 
-	require.True(t, ok)
-	assert.Empty(t, d.Attrs[attrUnknownRef+"0"])
+	node, ok := nodeByID(mergeAll([]Shard{d}).Output(), "doc:docs/page.md")
+	s.Require().True(ok)
+	s.Contains(node.Attrs[attrUnknownRef+"0"], `"name":"internal/b.go"`, "a file the walk did not see is missing, whatever the disk holds now")
 }
 
 func benchSpells() []types.Spell {

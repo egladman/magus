@@ -27,6 +27,7 @@ references-resolve:
     - {path: "guides/setup/*.md", name: magus container, reason: ADR 0075 plans these commands and the pages say they are not built}
     - {path: design/refusals.md, name: magus graph verify, reason: the refusals table names what was removed}
     - {path: design/refusals.md, name: magus generate, reason: the refusals table names what was not built}
+    - {path: design/refusals.md, name: agents.hosts, reason: ADR 0088 plans this key and the rows say it is not built}
     - {name: console/gen, reason: build output that exists only once the console is built}
     - {path: concepts/spells.md, name: ./spells/ruby.buzz, reason: example spell file}
     - {path: reference/remote-spells.md, name: ./magusfiles/quality/drift, reason: example workspace import}

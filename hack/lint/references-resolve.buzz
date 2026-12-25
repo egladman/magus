@@ -5,20 +5,17 @@ namespace proserefs;
 // Projects under docs keep their own policy.
 
 import "assert";
-import "fs";
 import "std";
 import "result";
 import "encoding/json";
-import "encoding/yaml";
 import "path";
 import "magus";
 import "magus/lint";
-import "hack/lint/code-comments-follow-proofread-rules" as codecomments;
+import "libs/analyzer/policy" as analyzerpolicy;
 import "libs/analyzer/support" as support;
 
 final UNKNOWN_REF = "unknown_ref.";
 final ROOT = "docs";
-final POLICY = "analyzers.yaml";
 final SECTION = "references-resolve";
 
 // Claim is one dead citation. doc is relative to its project.
@@ -52,7 +49,7 @@ object Scope {
 }
 
 export fun reads() > [str] {
-    return ["{ROOT}/**/*.md", "{ROOT}/{POLICY}", "{ROOT}/**/{POLICY}"];
+    return ["{ROOT}/**/*.md", "{ROOT}/{analyzerpolicy\FILE}", "{ROOT}/**/{analyzerpolicy\FILE}"];
 }
 
 export fun check(files: [Path]) > [Finding] !> any {
@@ -64,7 +61,8 @@ export fun check(files: [Path]) > [Finding] !> any {
     final all: magus\QueryResult = magus\graph().query(magus\Query{kinds = ["doc"]}, opts: magus\QueryOptions{ limit = probe.matchCount, budget = probe.matchCount });
     final listed = support\projects();
     if (listed.error -> e) {
-        throw e.message;
+        return [Finding{ path = ".", message = e.message,
+            hint = "The workspace's projects could not be listed, so nothing was checked; fix the error named here and rerun the lint." }];
     }
     final projects = listed.value!.projects.map(fun (i: int, p: magus\ProjectEntry) > str => p.path);
     final found = mut [<Finding>];
@@ -88,74 +86,75 @@ fun checkProject(project: str, nodes: [magus\KnowledgeNode], projects: [str]) > 
     final pages = mut [<str>];
     final found = mut [<Claim>];
     foreach (n in nodes) {
-        if (n.kind != "doc" or codecomments\owner(n.source, projects: projects) != project) {
+        if (n.kind != "doc" or analyzerpolicy\owner(n.source, projects: projects) != project) {
             continue;
         }
         final page = n.source.sub(project.len() + 1);
         pages.append(page);
-        final rows = mut [<str>];
-        while (n.attrs["{UNKNOWN_REF}{rows.len()}"] != null) {
-            rows.append(n.attrs["{UNKNOWN_REF}{rows.len()}"]!);
-        }
-        final read = claims(page, raw: "[{rows.join(",")}]");
-        if (read.error -> e) {
-            return result\Result::<[Finding]>{ error = e };
-        }
-        foreach (c in read.value!) {
-            found.append(c);
+        var i = 0;
+        while (n.attrs["{UNKNOWN_REF}{i}"] != null) {
+            final read = readClaim(page, raw: n.attrs["{UNKNOWN_REF}{i}"]!);
+            if (read.error -> e) {
+                return result\Result::<[Finding]>{ error = e };
+            }
+            found.append(read.value!);
+            i = i + 1;
         }
     }
     // A project with no policy file is held to every citation.
-    var source = "";
-    var hasPolicy = false;
-    try {
-        hasPolicy = fs\exists("{project}/{POLICY}");
-    } catch (err: any) {
-        return result\caught::<[Finding]>(err);
+    final stored = analyzerpolicy\read(project);
+    if (stored.error -> e) {
+        return result\Result::<[Finding]>{ error = e };
     }
-    if (hasPolicy) {
-        final text = support\read(Path{ value = "{project}/{POLICY}", base = "." });
-        if (text.error -> e) {
-            return result\Result::<[Finding]>{ error = e };
-        }
-        source = text.value!;
-    }
-    final held = policy(source);
+    final held = decode(stored.value![SECTION] ?? analyzerpolicy\Policy{});
     if (held.error -> e) {
         return result\Result::<[Finding]>{ error = e };
     }
     return judge(found, pages: pages, policy: held.value!, project: project);
 }
 
-// claims reads one page's unknown_ref records, joined into a JSON array.
-export fun claims(page: str, raw: str) > result\Result::<[Claim]> {
+// readClaim reads one unknown_ref record of page. A record missing its kind,
+// name or line is an error, never a claim about "null".
+export fun readClaim(page: str, raw: str) > result\Result::<Claim> {
     try {
-        final rows: [any] = json\parse(raw);
-        final found = mut [<Claim>];
-        foreach (row in rows) {
-            final r: {str: any} = row;
-            found.append(Claim{ doc = page, kind = "{r["kind"]}", name = "{r["name"]}",
-                line = std\toInt(r["line"]), nearest = "{r["nearest"] ?? ""}" });
+        final parsed = json\parse(raw);
+        if (!(parsed is {str: any})) {
+            return result\fail::<Claim>("{page}: unknown_ref {raw} is not an object");
         }
-        return result\ok::<[Claim]>(found);
+        final r: {str: any} = parsed;
+        final kind = r["kind"];
+        final name = r["name"];
+        final line = r["line"];
+        final nearest = r["nearest"] ?? "";
+        if (!(kind is str) or !(name is str) or !(line is double) or !(nearest is str)) {
+            return result\fail::<Claim>("{page}: unknown_ref {raw} needs a string kind and name and a numeric line");
+        }
+        return result\ok::<Claim>(Claim{ doc = page, kind = kind, name = name, line = std\toInt(line), nearest = nearest });
     } catch (err: any) {
-        return result\caught::<[Claim]>(err);
+        return result\caught::<Claim>(err);
     }
 }
 
-// policy reads this rule's key of an analyzers.yaml.
-export fun policy(text: str) > result\Result::<Policy> {
+// rules reads this rule's block of text, the analyzers.yaml at file.
+export fun rules(text: str, file: str) > result\Result::<Policy> {
+    final parsed = analyzerpolicy\parse(text, path: file);
+    if (parsed.error -> e) {
+        return result\Result::<Policy>{ error = e };
+    }
+    return decode(parsed.value![SECTION] ?? analyzerpolicy\Policy{});
+}
+
+// decode reads this rule's exits and baseline out of its block.
+fun decode(block: analyzerpolicy\Policy) > result\Result::<Policy> {
     try {
-        final doc = yaml\parse(text) ?? {<str: any>};
-        final section: {str: any} = doc[SECTION] ?? {<str: any>};
-        final rows: [any] = section["exits"] ?? [<any>];
+        final rows: [any] = block.exits ?? [<any>];
         final exits = mut [<Exit>];
         foreach (row in rows) {
             final r: {str: any} = row;
             exits.append(Exit{ path = "{r["path"] ?? "**"}", kind = "{r["kind"] ?? ""}",
                 name = "{r["name"] ?? ""}", reason = "{r["reason"] ?? ""}" });
         }
-        final pages: {str: any} = section["baseline"] ?? {<str: any>};
+        final pages: {str: any} = block.baseline ?? {<str: any>};
         final baseline = mut {<str: {str: int}>};
         foreach (page, byKind in pages) {
             final kinds: {str: any} = byKind;
@@ -197,7 +196,7 @@ fun scope(e: Exit, claims: [Claim], pages: [str]) > result\Result::<Scope> {
 // judge denies every citation of a kind a page holds more of than its baseline,
 // since a count cannot say which one is new. A count may only fall.
 export fun judge(claims: [Claim], pages: [str], policy: Policy, project: str) > result\Result::<[Finding]> {
-    final file = "{project}/{POLICY}";
+    final file = analyzerpolicy\file(project);
     final found = mut [<Finding>];
     final exempted = mut {<int: bool>};
     foreach (e in policy.exits) {
@@ -278,15 +277,19 @@ test "a dead config key is denied" {
     assert\equal(got[0].message, want: "cites config-key \"cache.write.enable\", which does not exist", message: "message");
 }
 
-test "a record decodes to claims" {
-    final got = claims("a.md", raw: `[\{"kind":"code","name":"MGS-gone","line":4}]`).value!;
-    assert\equal(got.len(), want: 1, message: "one");
-    assert\equal(got[0].line, want: 4, message: "line");
-    assert\equal(got[0].nearest, want: "", message: "absent nearest");
+test "a record decodes to a claim" {
+    final got = readClaim("a.md", raw: `\{"kind":"code","name":"MGS-gone","line":4}`).value!;
+    assert\equal(got.line, want: 4, message: "line");
+    assert\equal(got.nearest, want: "", message: "absent nearest");
+}
+
+test "a record missing a field is an error" {
+    final got = readClaim("a.md", raw: `\{"kind":"code","line":4}`);
+    assert\equal(got.error != null, want: true, message: "no name");
 }
 
 test "a policy reads its exits and baseline" {
-    final got = policy("references-resolve:\n  exits:\n    - \{kind: code, reason: r}\n  baseline:\n    a.md: \{path: 2}\n").value!;
+    final got = rules("references-resolve:\n  exits:\n    - \{kind: code, reason: r}\n  baseline:\n    a.md: \{path: 2}\n", file: "docs/analyzers.yaml").value!;
     assert\equal(got.exits[0].path, want: "**", message: "every page");
     assert\equal(got.exits[0].kind, want: "code", message: "kind");
     assert\equal(got.baseline["a.md"]!["path"]!, want: 2, message: "count");
@@ -307,7 +310,7 @@ test "a baseline above what a page holds must be lowered" {
 
 test "a nested project's findings name its own files" {
     final claim = [Claim{ doc = "a.md", kind = "path", name = "x/y", line = 1 }];
-    final dead = judge(claim, pages: ["a.md"], policy: policy("").value!, project: "docs/sub").value!;
+    final dead = judge(claim, pages: ["a.md"], policy: rules("", file: "docs/sub/analyzers.yaml").value!, project: "docs/sub").value!;
     final stale = judge([<Claim>], pages: ["a.md"],
         policy: Policy{ exits = [<Exit>], baseline = {"a.md": {"path": 1}} }, project: "docs/sub").value!;
     assert\equal(dead[0].path, want: "docs/sub/a.md", message: "page");

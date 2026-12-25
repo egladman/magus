@@ -6,11 +6,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -95,7 +96,7 @@ func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGr
 	// references that manpage (the command's doc IS its node). Sorted keys -> deterministic.
 	manCmds, manDoc := manpageCommands(files)
 	targets := newRunIndex(projects)
-	refs := newRefIndex(w)
+	refs := newRefIndex(w, knownCode)
 
 	for _, rel := range files {
 		src, err := os.ReadFile(filepath.Join(root, rel))
@@ -202,7 +203,7 @@ func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGr
 		if len(unknownTargets) > 0 {
 			node.Attrs[attrUnknownTargets] = strings.Join(unknownTargets, ",")
 		}
-		refs.collect(len(s.Nodes), rel, content, []byte(body), bodyLine, knownCode)
+		refs.collect(len(s.Nodes), rel, content, []byte(body), bodyLine)
 		s.Nodes = append(s.Nodes, node)
 
 		// Index each markdown heading as its own node so an agent retrieves the relevant
@@ -999,8 +1000,20 @@ type refIndex struct {
 	tree  *TreeWalk
 	found map[int][]unknownRef
 	// paths holds, per path claim, the root-relative spellings it may name.
-	paths      []pathClaim
-	candidates func() []string
+	paths []pathClaim
+	known map[string]bool
+	// codes is every registered diagnostic code, sorted once for suggestions.
+	codes []string
+	held  func() heldTree
+}
+
+// heldTree is every file the walk holds that the VCS does not ignore, and every
+// directory above one. A citation is judged by it and never by the disk, so the
+// shard depends only on the walk its stamp folds.
+type heldTree struct {
+	paths []string // sorted
+	all   map[string]bool
+	dirs  map[string]bool
 }
 
 type pathClaim struct {
@@ -1009,26 +1022,24 @@ type pathClaim struct {
 	forms []string
 }
 
-func newRefIndex(w *TreeWalk) *refIndex {
-	return &refIndex{tree: w, found: map[int][]unknownRef{}, candidates: sync.OnceValue(func() []string {
-		seen := map[string]bool{}
-		for _, f := range w.scan(walkDocs, func(treeFile) bool { return true }) {
-			for p := f; p != "." && !seen[p]; p = path.Dir(p) {
-				seen[p] = true
+func newRefIndex(w *TreeWalk, known map[string]bool) *refIndex {
+	return &refIndex{tree: w, found: map[int][]unknownRef{}, known: known, codes: slices.Sorted(maps.Keys(known)),
+		held: sync.OnceValue(func() heldTree {
+			h := heldTree{all: map[string]bool{}, dirs: map[string]bool{}}
+			for _, f := range w.scan(walkAll, func(treeFile) bool { return true }) {
+				h.all[f] = true
+				for p := path.Dir(f); p != "." && !h.dirs[p]; p = path.Dir(p) {
+					h.all[p], h.dirs[p] = true, true
+				}
 			}
-		}
-		out := make([]string, 0, len(seen))
-		for p := range seen {
-			out = append(out, p)
-		}
-		slices.Sort(out)
-		return out
-	})}
+			h.paths = slices.Sorted(maps.Keys(h.all))
+			return h
+		})}
 }
 
 // collect records the names the doc at rel cites that do not exist. node is the
 // index of its doc node.
-func (ix *refIndex) collect(node int, rel, content string, body []byte, bodyLine int, knownCode map[string]bool) {
+func (ix *refIndex) collect(node int, rel, content string, body []byte, bodyLine int) {
 	seen := map[unknownRef]bool{}
 	add := func(r unknownRef) {
 		if !seen[r] {
@@ -1038,8 +1049,8 @@ func (ix *refIndex) collect(node int, rel, content string, body []byte, bodyLine
 	}
 	for i, line := range strings.Split(content, "\n") {
 		for _, code := range mgsRe.FindAllString(line, -1) {
-			if !knownCode[code] {
-				add(unknownRef{Kind: refCode, Name: code, Line: i + 1, Nearest: nearestDiagnostic(code, knownCode)})
+			if !ix.known[code] {
+				add(unknownRef{Kind: refCode, Name: code, Line: i + 1, Nearest: hint.Nearest(code, ix.codes)})
 			}
 		}
 	}
@@ -1078,7 +1089,7 @@ func (ix *refIndex) record(nodes []types.KnowledgeNode) {
 		if slices.ContainsFunc(c.forms, func(f string) bool { return !kept[f] }) {
 			continue
 		}
-		c.ref.Nearest = nearestPath(c.ref.Name, ix.candidates())
+		c.ref.Nearest = nearestPath(c.ref.Name, ix.held().paths)
 		ix.found[c.node] = append(ix.found[c.node], c.ref)
 	}
 	for i, refs := range ix.found {
@@ -1093,13 +1104,10 @@ func (ix *refIndex) record(nodes []types.KnowledgeNode) {
 
 // encodeRef gives up the suggested name before the graph would cut the record.
 func encodeRef(r unknownRef) string {
-	raw, err := codecjson.Marshal(r)
-	if err == nil && len(raw) > maxLabelLen {
+	raw, _ := codecjson.Marshal(r) // strings and an int always marshal
+	if len(raw) > maxLabelLen {
 		r.Nearest = ""
-		raw, err = codecjson.Marshal(r)
-	}
-	if err != nil {
-		return err.Error() // the lint cannot parse this, so it fails loudly
+		raw, _ = codecjson.Marshal(r) // strings and an int always marshal
 	}
 	return string(raw)
 }
@@ -1128,10 +1136,7 @@ func (ix *refIndex) missingPath(rel, span string) (string, []string) {
 	if name == "" || clean == "." || clean == ".." {
 		return "", nil
 	}
-	exists := func(p string) (os.FileInfo, bool) {
-		info, err := os.Stat(filepath.Join(ix.tree.root, p))
-		return info, err == nil
-	}
+	held := ix.held()
 	first, _, _ := strings.Cut(clean, "/")
 	top, _, nested := strings.Cut(rel, "/")
 	bases := []string{".", path.Dir(rel)}
@@ -1141,11 +1146,10 @@ func (ix *refIndex) missingPath(rel, span string) (string, []string) {
 	var forms []string
 	for _, base := range slices.Compact(bases) {
 		full := path.Join(base, clean)
-		if _, ok := exists(full); ok {
+		if held.all[full] {
 			return "", nil
 		}
-		info, ok := exists(path.Join(base, first))
-		if ok && info.IsDir() && (base == "." || path.Ext(clean) != "") {
+		if held.dirs[path.Join(base, first)] && (base == "." || path.Ext(clean) != "") {
 			forms = append(forms, full)
 		}
 	}
@@ -1165,15 +1169,6 @@ func nearestPath(name string, candidates []string) string {
 		}
 	}
 	return cmp.Or(best, hint.Nearest(name, candidates))
-}
-
-func nearestDiagnostic(code string, known map[string]bool) string {
-	all := make([]string, 0, len(known))
-	for c := range known {
-		all = append(all, c)
-	}
-	slices.Sort(all)
-	return hint.Nearest(code, all)
 }
 
 var (
@@ -1249,39 +1244,30 @@ func takesValue(w string) bool {
 	})
 }
 
-// configKeys maps each dotted magus.yaml key to whether any key may follow it,
-// as under a map or a value that decodes itself.
-var configKeys = sync.OnceValue(func() map[string]bool {
-	out := map[string]bool{}
-	var walk func(prefix string, t reflect.Type)
-	walk = func(prefix string, t reflect.Type) {
-		for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice {
-			t = t.Elem()
-		}
-		if t.Kind() == reflect.Map || reflect.PointerTo(t).Implements(reflect.TypeFor[yaml.Unmarshaler]()) {
-			out[strings.TrimSuffix(prefix, ".")] = true
-			return
-		}
-		if t.Kind() != reflect.Struct {
-			return
-		}
-		for i := range t.NumField() {
-			f := t.Field(i)
-			name, opts, _ := strings.Cut(f.Tag.Get("yaml"), ",")
-			switch {
-			case !f.IsExported() || name == "-":
-			case strings.Contains(opts, "inline"):
-				walk(prefix, f.Type)
-			default:
-				key := prefix + cmp.Or(name, strings.ToLower(f.Name))
-				out[key] = false
-				walk(key+".", f.Type)
-			}
-		}
+// configKeys is every key config.Spec lists, sorted, for suggestions.
+var configKeys = sync.OnceValue(config.KnownKeys)
+
+// configDecodes reports whether magus.yaml may nest the keys of path. It runs
+// loading's strict decode, so docs and loader agree. A key under a map, a list
+// or a self-decoding value passes.
+func configDecodes(path []string) bool {
+	var doc strings.Builder
+	for i, p := range path {
+		fmt.Fprintf(&doc, "%s%s:\n", strings.Repeat("  ", i), p)
 	}
-	walk("", reflect.TypeFor[config.Config]())
-	return out
-})
+	dec := yaml.NewDecoder(strings.NewReader(doc.String()))
+	dec.KnownFields(true)
+	var cfg config.Config
+	var terr *yaml.TypeError
+	if err := dec.Decode(&cfg); !errors.As(err, &terr) {
+		return true
+	}
+	return !slices.ContainsFunc(terr.Errors, func(issue string) bool {
+		_, msg, _ := strings.Cut(issue, ": ")
+		into, isMap := strings.CutPrefix(msg, "cannot unmarshal !!map into ")
+		return strings.Contains(msg, " not found in type ") || isMap && !strings.HasPrefix(into, "[]")
+	})
+}
 
 var (
 	configKeyRe = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`)
@@ -1301,24 +1287,9 @@ func unknownConfigKey(span string) (key, nearest string, unknown bool) {
 	if !configKeyRe.MatchString(key) || fileExtensions[key[strings.LastIndexByte(key, '.')+1:]] {
 		return "", "", false
 	}
-	keys := configKeys()
 	parts := strings.Split(key, ".")
-	if _, ok := keys[parts[0]]; !ok {
+	if !configDecodes(parts[:1]) || configDecodes(parts) {
 		return "", "", false
 	}
-	for i := range parts {
-		open, ok := keys[strings.Join(parts[:i+1], ".")]
-		if !ok {
-			all := make([]string, 0, len(keys))
-			for k := range keys {
-				all = append(all, k)
-			}
-			slices.Sort(all)
-			return key, hint.Nearest(key, all), true
-		}
-		if open {
-			break
-		}
-	}
-	return "", "", false
+	return key, hint.Nearest(key, configKeys()), true
 }
