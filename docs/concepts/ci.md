@@ -97,11 +97,11 @@ every one in `ci`'s `ctx.needs`. A target reached only through another target's
 body is no unit.
 
 This repository's raced Go suite runs under `ci:gha` as `race-test-guard`,
-`race-test-server`, `race-test-interp` and `race-test-rest`. The first three
-declare package prefixes and `race-test-rest` takes the complement of `go list`,
-so a new package is raced without an edit. Each fails on a prefix that matches no
-package or that another one claims too. `race-test` still runs the whole suite in
-one go for local use.
+`race-test-server`, `race-test-interp` and `race-test-rest`. One `RACE_UNITS` map
+gives the first three their package prefixes, and `race-test-rest` takes the
+complement of `go list`, so a new package is raced without an edit. Each fails on
+a prefix that matches no package or that another one claims too. `race-test`
+still runs the whole suite in one go for local use.
 
 ## The checkout
 
