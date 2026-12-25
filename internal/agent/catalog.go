@@ -375,8 +375,8 @@ type Catalog struct {
 	schemaVersion types.APIVersion
 	contentDigest string
 	skillDigests  map[string]string
-	// switches is nil until WithHarnessSkills sets it; nil reads the embedded harness spells.
-	switches *HostSwitches
+	// switches is nil until withHarnessSkills sets it; nil reads the embedded harness spells.
+	switches *hostSwitches
 }
 
 func NewCatalog(sourceFS fs.FS, agentsSection string, schemaVersion types.APIVersion) *Catalog {
@@ -950,7 +950,7 @@ func (c *Catalog) checkRetiredSkill(dir, base string, body []byte) error {
 		}
 		full.Description = fmt.Sprintf("Full copy of %s with worked examples. Load it when magus names it or when %s left a step underspecified.", base, base)
 		// A twin predates the host switches, so it holds no switch key or file.
-		want := c.WithHarnessSkills(HostSwitches{}).installFiles(full)
+		want := c.withHarnessSkills(hostSwitches{}).installFiles(full)
 		entries, err := os.ReadDir(dir)
 		if err != nil || len(entries) != len(want) {
 			return conflict

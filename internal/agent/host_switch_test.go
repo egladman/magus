@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -85,8 +86,8 @@ func (s *HostSwitchSuite) TestTheTarCarriesEverySwitch() {
 	skills, err := s.catalog.RenderedSkills()
 	s.Require().NoError(err)
 	for _, skill := range skills {
-		s.Contains(s.frontMatter([]byte(files["skills/"+skill.Name+"/SKILL.md"])), testSwitchKey, skill.Name)
-		s.Equal(testSwitchBody, files["skills/"+skill.Name+"/"+testSwitchFile], skill.Name)
+		s.Contains(s.frontMatter([]byte(files[path.Join("skills", skill.Name, "SKILL.md")])), testSwitchKey, skill.Name)
+		s.Equal(testSwitchBody, files[path.Join("skills", skill.Name, testSwitchFile)], skill.Name)
 	}
 }
 
@@ -122,7 +123,7 @@ func (s *HostSwitchSuite) TestAnInstallWithSwitchesRetiresALegacyTwin() {
 	root := s.T().TempDir()
 	const dest = ".agents/skills"
 	const base = "magus-query"
-	legacy := s.catalog.WithHarnessSkills(HostSwitches{})
+	legacy := s.catalog.withHarnessSkills(hostSwitches{})
 	defs, err := legacy.EmbeddedSkills()
 	s.Require().NoError(err)
 	i := slices.IndexFunc(defs, func(d AgentSkill) bool { return d.Name == base })
@@ -144,7 +145,7 @@ func (s *HostSwitchSuite) TestAnInstallWithSwitchesRetiresALegacyTwin() {
 }
 
 func (s *HostSwitchSuite) TestConflictingDeclarationsFailNamingBoth() {
-	_, err := UnionHostSwitches(map[string]types.HarnessSkills{
+	_, err := unionHostSwitches(map[string]types.HarnessSkills{
 		"a/harness": {Frontmatter: map[string]string{"disable-model-invocation": "true"}},
 		"b/harness": {Frontmatter: map[string]string{"disable-model-invocation": "false"}},
 	})
@@ -152,19 +153,19 @@ func (s *HostSwitchSuite) TestConflictingDeclarationsFailNamingBoth() {
 }
 
 func (s *HostSwitchSuite) TestAgreeingDeclarationsMerge() {
-	got, err := UnionHostSwitches(map[string]types.HarnessSkills{
+	got, err := unionHostSwitches(map[string]types.HarnessSkills{
 		"a/harness": {Frontmatter: map[string]string{"disable-model-invocation": "true"}},
 		"b/harness": {Frontmatter: map[string]string{"disable-model-invocation": "true"}, Files: map[string]string{testSwitchFile: testSwitchBody}},
 	})
 	s.Require().NoError(err)
-	s.Equal(HostSwitches{
+	s.Equal(hostSwitches{
 		Frontmatter: map[string]string{"disable-model-invocation": "true"},
 		Files:       map[string]string{testSwitchFile: testSwitchBody},
 	}, got)
 }
 
 func (s *HostSwitchSuite) TestAKeyThatIsNotOneLineIsRefused() {
-	_, err := UnionHostSwitches(map[string]types.HarnessSkills{
+	_, err := unionHostSwitches(map[string]types.HarnessSkills{
 		"a/harness": {Frontmatter: map[string]string{"policy": "a\nb"}},
 	})
 	s.ErrorContains(err, "harness spell a/harness: skills frontmatter \"policy\"")
@@ -187,12 +188,12 @@ func (s *HostSwitchSuite) TestALoaderThatFindsNoSpellIsRefused() {
 	previous := RegisterShippedSkillsLoader(func() (map[string]types.HarnessSkills, error) { return map[string]types.HarnessSkills{}, nil })
 	s.T().Cleanup(func() { RegisterShippedSkillsLoader(previous) })
 
-	_, err := ShippedHostSwitches()
+	_, err := shippedHostSwitches()
 	s.EqualError(err, "agent: this binary embeds no harness spell, so no host switch is known")
 }
 
 func (s *HostSwitchSuite) TestWithHarnessSkillsReplacesTheShippedSwitches() {
-	derived := s.catalog.WithHarnessSkills(HostSwitches{Frontmatter: map[string]string{"x-test": "on"}})
+	derived := s.catalog.withHarnessSkills(hostSwitches{Frontmatter: map[string]string{"x-test": "on"}})
 	dir := s.T().TempDir()
 	_, _, err := derived.WriteSkillTree(dir, "skills", false)
 	s.Require().NoError(err)

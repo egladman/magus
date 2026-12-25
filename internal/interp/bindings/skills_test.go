@@ -2,6 +2,7 @@ package bindings
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -132,7 +133,7 @@ type HarnessSkillsSuite struct{ suite.Suite }
 func TestHarnessSkillsSuite(t *testing.T) { suite.Run(t, new(HarnessSkillsSuite)) }
 
 func (s *HarnessSkillsSuite) load(name, skills string) (agent.HarnessDescriptor, error) {
-	id := harnessSource(s.T(), name, "export fun mgs_getSkills() > HarnessSkills { return "+skills+"; }\n")
+	id := harnessSource(s.T(), name, fmt.Sprintf("export fun mgs_getSkills() > HarnessSkills { return %s; }\n", skills))
 	d, _, ok, err := loadHarnessFromSpell(context.Background(), id)
 	if err == nil {
 		s.Require().True(ok)
@@ -167,13 +168,6 @@ func (s *HarnessSkillsSuite) TestTheShippedSpellsTurnOffDescriptionLoading() {
 	s.Equal(map[string]string{"disable-model-invocation": "true"}, declared["cursor/harness"].Frontmatter)
 	s.Equal(map[string]string{"disable-model-invocation": "true"}, declared["opencode/harness"].Frontmatter)
 	s.Equal(map[string]string{"agents/openai.yaml": implicitOffBody}, declared["codex/harness"].Files)
-
-	got, err := agent.ShippedHostSwitches()
-	s.Require().NoError(err)
-	s.Equal(agent.HostSwitches{
-		Frontmatter: map[string]string{"disable-model-invocation": "true"},
-		Files:       map[string]string{"agents/openai.yaml": implicitOffBody},
-	}, got)
 }
 
 func (s *HarnessSkillsSuite) TestInstallWritesTheShippedSwitchesIntoEverySkill() {

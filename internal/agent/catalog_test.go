@@ -54,7 +54,7 @@ func testCatalog(t *testing.T) *Catalog {
 		files[source.bodyPath] = &fstest.MapFile{Data: []byte(fmt.Sprintf("# %s\n", source.name))}
 	}
 	// These fixtures pin layout and stamps; host_switch_test.go pins the switches.
-	return NewCatalog(files, "## Magus\n\nUse the graph.\n", "magus.knowledge/v1alpha6").WithHarnessSkills(HostSwitches{})
+	return NewCatalog(files, "## Magus\n\nUse the graph.\n", "magus.knowledge/v1alpha6").withHarnessSkills(hostSwitches{})
 }
 
 func TestCatalogInstallsAndVerifiesSkillTree(t *testing.T) {
@@ -1397,7 +1397,7 @@ func (s *stampGradingSuite) TestOneSkillsChangeRestampsOnlyThatSkill() {
 		files[source.bodyPath] = &fstest.MapFile{Data: []byte(fmt.Sprintf("# %s\n", source.name))}
 	}
 	files[skillSources[0].bodyPath] = &fstest.MapFile{Data: []byte("# edited\n")}
-	edited := NewCatalog(files, "## Magus\n\nUse the graph.\n", "magus.knowledge/v1alpha6").WithHarnessSkills(HostSwitches{})
+	edited := NewCatalog(files, "## Magus\n\nUse the graph.\n", "magus.knowledge/v1alpha6").withHarnessSkills(hostSwitches{})
 
 	location := HarnessSkillLocation{ID: "test", Path: dest}
 	graded := edited.gradeDest(dir, location)
