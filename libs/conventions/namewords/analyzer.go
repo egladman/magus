@@ -177,7 +177,7 @@ func run(pass *analysis.Pass, opts Options, refused []refusal, bl *baselines) er
 				if test && d.Recv == nil && isEntryPoint(d.Name.Name) {
 					continue
 				}
-				err := judgeName(d.Name, funcKey(d), func() (bool, error) {
+				err := judgeName(d.Name, source.FuncKey(d), func() (bool, error) {
 					if d.Recv == nil {
 						return false, nil
 					}
@@ -288,30 +288,6 @@ func judge(name string, refused []refusal, shortForms []string) (*refusal, strin
 func lastWord(name string) string {
 	words := splitWords(name)
 	return words[len(words)-1]
-}
-
-// funcKey names a declaration "Recv.Name" or "Name", as a baseline lists it.
-func funcKey(d *ast.FuncDecl) string {
-	if d.Recv == nil || len(d.Recv.List) == 0 {
-		return d.Name.Name
-	}
-	t := d.Recv.List[0].Type
-	for {
-		switch x := t.(type) {
-		case *ast.StarExpr:
-			t = x.X
-		case *ast.ParenExpr:
-			t = x.X
-		case *ast.IndexExpr:
-			t = x.X
-		case *ast.IndexListExpr:
-			t = x.X
-		case *ast.Ident:
-			return x.Name + "." + d.Name.Name
-		default:
-			return d.Name.Name
-		}
-	}
 }
 
 // splitWords splits name at underscores, hyphens, camel-case boundaries and
