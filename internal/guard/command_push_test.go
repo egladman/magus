@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egladman/magus/internal/gen/typestest"
@@ -115,6 +116,70 @@ func (s *CommandPushSuite) TestTwoRefspecsAreUnknown() {
 	s.Require().NotNil(got)
 	s.Empty(got.Revision)
 	s.Contains(got.Unknown, "more than one refspec")
+}
+
+// removedCheckout is a linked checkout with a commit of its own and a gone directory.
+func (s *pushLine) removedCheckout() (dir, head string) {
+	wt := s.repo.AddWorktree("job")
+	head = wt.Commit("job work", map[string]string{"a.txt": "job\n"})
+	s.repo.Git("worktree", "remove", wt.Root())
+	return wt.Root(), head
+}
+
+// sessionRead is read with the judging session standing in workspace.
+func (s *pushLine) sessionRead(workspace, line string) *types.CommandPush {
+	ctx := WithLocation(s.T().Context(), s.T().TempDir(), workspace, workspace)
+	at := location{dir: workspace, workspace: workspace}
+	return commandPush(ctx, Dependencies{}, commandRuleInput{command: line, dialect: DialectBash}, at)
+}
+
+func (s *CommandPushSuite) TestAFullIDFromARemovedCheckoutIsJudgedAtThatCommit() {
+	gone, head := s.removedCheckout()
+	got := s.sessionRead(s.repo.Root(), fmt.Sprintf("git -C %s push origin %s:refs/heads/b", gone, head))
+	s.Require().NotNil(got)
+	s.Equal(types.CommandPush{Tool: "git", Dir: s.repo.Root(), Source: head, Revision: head}, *got)
+}
+
+func (s *CommandPushSuite) TestABranchNameFromARemovedCheckoutIsUnknownAndNamesTheRoute() {
+	gone, _ := s.removedCheckout()
+	got := s.sessionRead(s.repo.Root(), fmt.Sprintf("git -C %s push origin job:refs/heads/b", gone))
+	s.Require().NotNil(got)
+	s.Equal(types.CommandPush{Tool: "git", Dir: gone, Source: "job", Unknown: fmt.Sprintf(
+		"`%s` is gone, and what `job` names can differ per checkout; name the commit by its full id from a standing checkout: `git -C %s push <remote> <sha>:refs/heads/<branch>`",
+		gone, s.repo.Root())}, *got)
+}
+
+func (s *CommandPushSuite) TestAFullIDTheSessionsRepositoryLacksIsUnknown() {
+	gone, _ := s.removedCheckout()
+	id := strings.Repeat("a", 40)
+	got := s.sessionRead(s.repo.Root(), fmt.Sprintf("git -C %s push origin %s:refs/heads/b", gone, id))
+	s.Require().NotNil(got)
+	s.Empty(got.Revision)
+	s.Contains(got.Unknown, fmt.Sprintf("`%s` names no commit of the repository `%s` belongs to", id, s.repo.Root()))
+	s.Contains(got.Unknown, "git -C <checkout> push")
+}
+
+func (s *CommandPushSuite) TestASessionInNoCheckoutCannotNameAGoneCheckoutsCommit() {
+	gone, head := s.removedCheckout()
+	got := s.sessionRead(s.T().TempDir(), fmt.Sprintf("git -C %s push origin %s:refs/heads/b", gone, head))
+	s.Require().NotNil(got)
+	s.Empty(got.Revision)
+	s.Contains(got.Unknown, "the session stands in no git checkout")
+	s.Contains(got.Unknown, "git -C <checkout> push")
+}
+
+func (s *CommandPushSuite) TestAFullIDFromAStandingCheckoutIsReadThere() {
+	wt := s.repo.AddWorktree("job")
+	head := wt.Commit("job work", map[string]string{"a.txt": "job\n"})
+	got := s.sessionRead(s.repo.Root(), fmt.Sprintf("git -C %s push origin %s:refs/heads/b", wt.Root(), head))
+	s.Require().NotNil(got)
+	s.Equal(types.CommandPush{Tool: "git", Dir: wt.Root(), Source: head, Revision: head}, *got)
+}
+
+func (s *CommandPushSuite) TestAFullIDFromADirectoryInNoCheckoutIsReadInTheSessions() {
+	got := s.sessionRead(s.repo.Root(), fmt.Sprintf("git -C %s push origin %s:refs/heads/b", s.T().TempDir(), s.head))
+	s.Require().NotNil(got)
+	s.Equal(types.CommandPush{Tool: "git", Dir: s.repo.Root(), Source: s.head, Revision: s.head}, *got)
 }
 
 // many asserts line publishes more than one revision, as flag makes it.
