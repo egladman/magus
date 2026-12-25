@@ -786,6 +786,14 @@ git rev-parse HEAD
 The two revisions must match before the worker retries the refused call.
 Review each affected job before advancing it.
 
+A job that records no checkout, such as a read-only job forked without
+`--checkout`, is judged in the checkout it was forked in, which its job store
+names. When the session's binary cannot load the job's authority, the hook
+hands each call to that checkout's `./magus` while a live job pins it, as it
+does for a call that lands in a job checkout. When that binary is unpinned or
+gone, the denial says so. Give the job a checkout of its own with
+`./magus job fork <job> --checkout <dir>`, or end it.
+
 When this repository's binary cannot load its sources or current store schema,
 run `./magus buzz hack/dev/bootstrap-checkout.buzz -- --recover`.
 Recovery stops the daemon and relinks the binary from the current working tree.

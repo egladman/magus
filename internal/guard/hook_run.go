@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -73,7 +74,7 @@ func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, 
 		}
 		judge, judgeRoot = declined.note, e.unloadableCheckout(ctx, declined.root)
 	}
-	judge, judgeRoot, placementErr := e.judgeAt(ctx, input, judge, judgeRoot)
+	judge, judgeRoot, placementErr := e.judgeAt(ctx, call, input, judge, judgeRoot)
 	if placementErr != nil {
 		return e.unplacedHook(ctx, call, placementErr, out, errOut)
 	}
@@ -159,26 +160,20 @@ func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, 
 	base.Binary, _ = e.BinaryPath() // an unresolved binary leaves Binary empty, which the rules read as unknown
 	ctx = agent.ContextWithToolRows(ctx, req.Tools)
 	ctx, finishSnapshot := WithPolicySnapshotWrite(ctx)
-	// The rules load inside the bound too: a magusfile's imports parse to the end however
-	// long they take.
-	verdict := JudgeWithin(ctx, base, req, func(ctx context.Context) verdict.Judgment {
-		// A leased call is judged by its row's checkout and authority, so
-		// the lease resolves before the policy loads.
-		deps, _ := e.loadDependenciesAt(ctx, judgeRoot, ResolveAuthority(ctx, base, req))
-		stopJudge := e.phase(ctx, "guard.judge")
-		defer stopJudge()
-		return Judge(ctx, deps, req)
-	})
-	verdict = routeDeny(ctx, limits, known, judgedBy(verdict, e.saidOnce(judgeRoot, req, judge)))
+	verdict, handed, exitErr := e.judgeOrHandOn(ctx, call, base, req, judgeRoot, input, out, errOut)
 	// -q and -s mean the exit code IS the answer, which this command can honor exactly
 	// because its whole output is one verdict. They bound a run's progress chatter
 	// everywhere else; here there is no progress, so suppressing the verdict is the only
 	// reading that leaves them meaning anything at all. A script asking "would this be
 	// refused" wants the status and nothing on its stdout.
-	var exitErr error
-	if call.Quiet {
+	if !handed {
+		verdict = routeDeny(ctx, limits, known, judgedBy(verdict, e.saidOnce(judgeRoot, req, judge)))
+	}
+	switch {
+	case handed:
+	case call.Quiet:
 		exitErr = verdictExit(io.Discard, opts, verdict)
-	} else {
+	default:
 		if err := e.writeVerdict(out, opts, verdict); err != nil {
 			return err
 		}
@@ -189,6 +184,24 @@ func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, 
 			attr.Error(err), attr.Component("magus shell"))
 	}
 	return exitErr
+}
+
+// judgeOrHandOn judges req here. A judgment that refuses the call can offer
+// its row's store checkout binary, which then judges it instead; handed says so.
+func (e HookEnv) judgeOrHandOn(ctx context.Context, call HookCall, base Dependencies, req Request, judgeRoot, input string, out, errOut io.Writer) (v verdict.Judgment, handed bool, err error) {
+	ctx, offered := withStoreJudge(ctx)
+	// The rules load inside the bound too: a magusfile's imports parse to the end however
+	// long they take.
+	v = JudgeWithin(ctx, base, req, func(ctx context.Context) verdict.Judgment {
+		// A leased call is judged by its row's checkout and authority, so
+		// the lease resolves before the policy loads.
+		deps, _ := e.loadDependenciesAt(ctx, judgeRoot, ResolveAuthority(ctx, base, req))
+		stopJudge := e.phase(ctx, "guard.judge")
+		defer stopJudge()
+		return Judge(ctx, deps, req)
+	})
+	handed, note, err := e.delegateToStore(ctx, call, offered.binary(), v, input, out, errOut)
+	return judgedBy(v, note), handed, err
 }
 
 // unplacedHook blocks a call whose checkout could not be verified.
@@ -222,7 +235,7 @@ func (e HookEnv) withJudgeLocation(ctx context.Context, root string) (context.Co
 
 // judgeAt is the note naming the binary that judges, and the checkout it judges in, from
 // the note and root a declined hand-off left.
-func (e HookEnv) judgeAt(ctx context.Context, input, note, root string) (string, string, error) {
+func (e HookEnv) judgeAt(ctx context.Context, call HookCall, input, note, root string) (string, string, error) {
 	if root != "" {
 		return note, root, nil
 	}
@@ -236,6 +249,9 @@ func (e HookEnv) judgeAt(ctx context.Context, input, note, root string) (string,
 			return "", "", fmt.Errorf("cannot verify the binary that %s handed this call to: %w", by, err)
 		}
 		if root == "" {
+			if store := e.leaseStoreCheckout(ctx, call, input); store != "" && sameFile(self, filepath.Join(store, "magus")) {
+				return fmt.Sprintf("Judged by %s, the ./magus of %s, the checkout the job store names for this call's job, which %s handed the call to.", self, store, by), "", nil
+			}
 			return "", "", fmt.Errorf("%s handed this call to %s, which cannot verify the destination: set the tool's workdir to the intended checkout or use matching magus builds", by, self)
 		}
 		note = fmt.Sprintf("Judged by %s, this checkout's own ./magus, which %s handed the call to.", self, by)
