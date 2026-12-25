@@ -144,6 +144,10 @@ type Observed struct {
 	// tries are the store's attempts. An integration owes runs their
 	// results owe.
 	tries job.Attempts
+	// projects narrow what a lint is graded over ([newLintReader]). projectsUnknown says why
+	// they were not read; each lint is then graded over every changed file under its project.
+	projects        []*types.Project
+	projectsUnknown string
 }
 
 // own is paths less those a merge of the base brought in.
@@ -154,8 +158,35 @@ func (o Observed) own(paths []string) []string {
 // owesNoRun reports a check the fork derived whose project holds no source the job
 // changed. A check the row's author declared always owes its run.
 func (o Observed) owesNoRun(gate job.Postcondition, check types.LeaseCheck) bool {
-	return gate.Derived && gate.Kind == job.PostconditionKindCheck && o.sourcesKnown &&
-		len(filesIn(path.Clean(check.Project), o.sources)) == 0
+	if !gate.Derived || gate.Kind != job.PostconditionKindCheck || !o.sourcesKnown {
+		return false
+	}
+	if isLintCheck(check) {
+		return len(newLintReader(o.projects, o.projectsUnknown, check.Project).read(o.sources)) == 0
+	}
+	return len(filesIn(path.Clean(check.Project), o.sources)) == 0
+}
+
+// lintable is changed less the files under a lint check's project that its lint does not
+// read. Any other check keeps every file.
+func (o Observed) lintable(c types.LeaseCheck, changed []string) []string {
+	if !isLintCheck(c) {
+		return changed
+	}
+	r := newLintReader(o.projects, o.projectsUnknown, c.Project)
+	return slices.DeleteFunc(slices.Clone(changed), func(f string) bool { return r.holds(f) && !r.reads(f) })
+}
+
+// lintUnknown says why a lint check is graded over every file under its project. It is ""
+// when the lint's inputs were read, and for any other check.
+func (o Observed) lintUnknown(c types.LeaseCheck) string {
+	if !isLintCheck(c) {
+		return ""
+	}
+	if r := newLintReader(o.projects, o.projectsUnknown, c.Project); r.unknown != "" {
+		return "its lint was graded over " + r.judgedBy()
+	}
+	return ""
 }
 
 // scopeNotes tells a reader when the run behind a verified check covered less than the
@@ -712,15 +743,38 @@ func VerifyGates(row job.Job, rep job.Result, att job.CapturedRun, postcondition
 			continue
 		}
 		check := checkOf[gate.ID]
+		if note := seen.lintUnknown(check); note != "" {
+			v.Notes = append(v.Notes, fmt.Sprintf("postcondition %q: %s", gate.ID, note))
+		}
 		statusByGate[gate.ID] = verifyCheckedGate(row, gate, check, evidenceByGate[gate.ID], attemptByGate[gate.ID], seen)
 		if gate.Kind == job.PostconditionKindCheck && statusByGate[gate.ID].Verified {
 			v.Notes = append(v.Notes, seen.scopeNotes(gate.ID, check, evidenceByGate[gate.ID], attemptByGate[gate.ID])...)
 		}
 	}
 	v.Notes = append(v.Notes, regradeReadElsewhere(row, gates, checkOf, evidenceByGate, attemptByGate, seen, statusByGate)...)
-	// A dependency may appear after its consumer in the declaration. Re-evaluate until
-	// no status changes so a failed prerequisite propagates through the whole typed
-	// graph. Declaration.Validate rejects cycles, so this always reaches a fixed point.
+	failDependents(gates, statusByGate)
+	for _, gate := range gates {
+		status := statusByGate[gate.ID]
+		v.Gates = append(v.Gates, status)
+		v.Violations = append(v.Violations, prefixedGateViolations(status)...)
+	}
+	for _, dependency := range row.DependsOn {
+		i := slices.IndexFunc(declared, func(candidate job.Job) bool { return candidate.ID == dependency })
+		switch {
+		case i < 0:
+			v.Violations = append(v.Violations, fmt.Sprintf("job %s depends_on %q, but no such job is declared", row.ID, dependency))
+		case declared[i].State != job.StatePass:
+			v.Violations = append(v.Violations, fmt.Sprintf("job %s depends_on %q, which is %s rather than pass", row.ID, dependency, declared[i].State))
+		}
+	}
+	v.Verified = len(v.Violations) == 0
+	return v
+}
+
+// failDependents unverifies, in statusByGate, each postcondition whose depends_on has not
+// verified. A dependency may be declared after its consumer, so it repeats until no status
+// changes. Declaration.Validate rejects cycles, so that fixed point is always reached.
+func failDependents(gates []job.Postcondition, statusByGate map[string]job.VerificationStatus) {
 	for changed := true; changed; {
 		changed = false
 		for _, gate := range gates {
@@ -742,22 +796,6 @@ func VerifyGates(row job.Job, rep job.Result, att job.CapturedRun, postcondition
 			statusByGate[gate.ID] = status
 		}
 	}
-	for _, gate := range gates {
-		status := statusByGate[gate.ID]
-		v.Gates = append(v.Gates, status)
-		v.Violations = append(v.Violations, prefixedGateViolations(status)...)
-	}
-	for _, dependency := range row.DependsOn {
-		i := slices.IndexFunc(declared, func(candidate job.Job) bool { return candidate.ID == dependency })
-		switch {
-		case i < 0:
-			v.Violations = append(v.Violations, fmt.Sprintf("job %s depends_on %q, but no such job is declared", row.ID, dependency))
-		case declared[i].State != job.StatePass:
-			v.Violations = append(v.Violations, fmt.Sprintf("job %s depends_on %q, which is %s rather than pass", row.ID, dependency, declared[i].State))
-		}
-	}
-	v.Verified = len(v.Violations) == 0
-	return v
 }
 
 // netLines sums the lines each side of the footprint covers.
@@ -992,9 +1030,10 @@ func verifyCheckedGate(row job.Job, gate job.Postcondition, check types.LeaseChe
 		status.Violations = append(status.Violations, fmt.Sprintf("the run behind output ref %q acted under lease %q, not this job's lease %q, so it is another job's evidence",
 			status.OutputRef, attempt.Lease, row.ID))
 	}
-	if !ranOver(check, attempt, seen.DefaultCharms, seen.changedFiles, seen.namedFiles, seen.TestSelection) {
+	changed := seen.lintable(check, seen.changedFiles)
+	if !ranOver(check, attempt, seen.DefaultCharms, changed, seen.namedFiles, seen.TestSelection) {
 		status.Violations = append(status.Violations, fmt.Sprintf("output ref %q records `%s` and this postcondition's check runs `%s`, so the evidence is from a different run%s",
-			status.OutputRef, recordedCommand(attempt), expectedCommand(check, seen.DefaultCharms), runGap(check, attempt, seen.changedFiles, seen.namedFiles, seen.TestSelection)))
+			status.OutputRef, recordedCommand(attempt), expectedCommand(check, seen.DefaultCharms), runGap(check, attempt, changed, seen.namedFiles, seen.TestSelection)))
 	}
 	if attempt.Failed {
 		status.Violations = append(status.Violations, runFailed(status.OutputRef, check, seen.namedFiles, seen.TestSelection))
@@ -1063,6 +1102,16 @@ func ranOver(c types.LeaseCheck, a job.CapturedRun, defaults, changed []string, 
 	return ranCheck(c, a, defaults, selection)
 }
 
+// isLintCheck reports whether c runs the lint target, charms and spell aside.
+func isLintCheck(c types.LeaseCheck) bool {
+	target := c.Target
+	if _, unqualified, qualified := strings.Cut(target, "::"); qualified {
+		target = unqualified
+	}
+	name, _ := splitCharms(target)
+	return c.Script == "" && name == lintTarget
+}
+
 // fileScoped reports whether c's args name the files it judges. Lint reads
 // them that way with or without a list. A script's args are its argv, and
 // go-test's are packages and flags. Any other target's args must each
@@ -1071,12 +1120,7 @@ func fileScoped(c types.LeaseCheck, named map[string]bool, selection testSelecti
 	if c.Script != "" || selection.goTests(c) || !selection.known(c) {
 		return false
 	}
-	target := c.Target
-	if _, unqualified, qualified := strings.Cut(target, "::"); qualified {
-		target = unqualified
-	}
-	name, _ := splitCharms(target)
-	if name == lintTarget {
+	if isLintCheck(c) {
 		return true
 	}
 	return onlyFiles(c.Args) && !slices.ContainsFunc(c.Args, func(arg string) bool {

@@ -156,7 +156,7 @@ func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGr
 			if node.Attrs == nil {
 				node.Attrs = map[string]string{}
 			}
-			node.Attrs[attrDiagnostic] = string(types.DanglingDocReference)
+			node.Diagnostics = append(node.Diagnostics, types.DanglingDocReference)
 			node.Attrs["unknown_codes"] = strings.Join(unknownCodes, ",")
 		}
 

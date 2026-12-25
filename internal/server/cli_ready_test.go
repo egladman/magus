@@ -10,6 +10,8 @@ func TestIsServerRun(t *testing.T) {
 	assert.True(t, IsServerRun([]string{"start"}))
 	assert.True(t, IsServerRun([]string{"start", "--foreground"}))
 	assert.True(t, IsServerRun([]string{"--foreground"}), "the detached child runs the server")
+	assert.True(t, IsServerRun([]string{"--no-foreground"}), "a negated flag detaches as start does")
+	assert.True(t, IsServerRun([]string{"--foreground=true"}))
 	assert.False(t, IsServerRun([]string{"start", "-h"}), "help prints usage and builds nothing")
 	assert.False(t, IsServerRun([]string{"stop"}))
 	assert.False(t, IsServerRun(nil))
@@ -27,7 +29,10 @@ func TestIsServerStartHelpSkipsTheSubcommand(t *testing.T) {
 func TestWantsForeground(t *testing.T) {
 	assert.True(t, WantsForeground([]string{"start", "--foreground"}))
 	assert.True(t, WantsForeground([]string{"start", "-foreground"}))
-	// A pre-parse scanner takes only the bare spellings; an =value form is not a bool.
-	assert.False(t, WantsForeground([]string{"start", "--foreground=true"}))
+	assert.True(t, WantsForeground([]string{"start", "--foreground=true"}))
+	assert.False(t, WantsForeground([]string{"start", "--foreground=false"}))
+	assert.False(t, WantsForeground([]string{"start", "--foreground", "--no-foreground"}), "the last one wins")
+	assert.True(t, WantsForeground([]string{"--no-foreground", "--foreground"}))
+	assert.False(t, WantsForeground([]string{"start", "--", "--foreground"}), "nothing past -- is read")
 	assert.False(t, WantsForeground([]string{"start"}))
 }

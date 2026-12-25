@@ -111,7 +111,7 @@ func assembleBuzzIn(w *TreeWalk) Shard {
 					// (MGS7001); a compiled-in module (magus/*, buzz stdlib) or a remote
 					// spell is expected to be unresolvable and stays untagged.
 					if !isBuiltinImport(d.Path) && !spell.IsRemoteImport(d.Path) {
-						n.Attrs = map[string]string{attrDiagnostic: string(types.UnresolvableBuzzImport)}
+						n.Diagnostics = []types.DiagnosticCode{types.UnresolvableBuzzImport}
 					}
 					s.Nodes = append(s.Nodes, n)
 					s.Edges = append(s.Edges, inferredEdge(fID, iID, types.RelationImports, rel, 0.7))
