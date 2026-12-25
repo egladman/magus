@@ -1206,18 +1206,33 @@ fun closedQuery(repo: str) > str {
 }
 
 // closedFrom reads search result pages into the closed pull requests apply unlabels.
+// It lists each once: results shift between page reads and can repeat one.
 fun closedFrom(pages: [str], repo: str) > result\Result::<[any]> {
     try {
+        final seen = mut {<str: bool>};
         final closed = mut [<any>];
         foreach (page in pages) {
             foreach (item in serialize\jsonDecode(page).q("items").listValue()) {
-                closed.append({"id": "{item.q("number").integerValue()}", "repo": repo});
+                final number = "{item.q("number").integerValue()}";
+                if (seen[number] == null) {
+                    seen[number] = true;
+                    closed.append({"id": number, "repo": repo});
+                }
             }
         }
         return result\ok::<[any]>(closed);
     } catch (err: any) {
         return result\caught::<[any]>(err, doing: "github: closedFrom");
     }
+}
+
+test "a closed pull request the search answers on two pages is listed once" {
+    final got = closedFrom([`{"items": [{"number": 41}, {"number": 42}]}`, `{"items": [{"number": 42}, {"number": 43}]}`], repo: "o/r").value!;
+    final ids = mut [<str>];
+    foreach (c in got) {
+        ids.append(serialize\Boxed.init(c).q("id").stringValue());
+    }
+    assert\equal(ids.join(" "), want: "41 42 43", message: "each once, in the order first seen");
 }
 
 // closedPulls pages the search to its end, which a short page signals.

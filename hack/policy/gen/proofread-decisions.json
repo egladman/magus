@@ -72,6 +72,7 @@
     "terms": "deny",
     "terse-paragraph": "deny",
     "terse-sentence": "deny",
+    "third-person": "deny",
     "triad": "advise",
     "wordy": "advise"
   }

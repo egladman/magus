@@ -14,7 +14,10 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/config"
+	"github.com/egladman/magus/internal/recorder"
+	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
@@ -256,6 +259,106 @@ func (s *exitEvidenceSuite) TestRefuseOwedReasonAcceptsRemoteCI() {
 
 	result.VerificationEvidence = []job.VerificationEvidence{{GateID: "lint", Owed: "too slow"}}
 	s.ErrorContains(refuseOwedReason(result), owedRemoteCI)
+}
+
+// lintDenial is the guard verdict the blocked tests store and cite.
+const lintDenial = "denied: lint:rw outside the lease"
+
+// verdictRef is the ref the guard verdict holding payload is stored under.
+func (s *exitEvidenceSuite) verdictRef(payload string) string {
+	return recorder.WritePayload(testkit.WithEnvResolver(s.T().Context()), s.T().TempDir(), journal.RefGuardVerdict, []byte(payload)).Ref
+}
+
+// blockedResult passes row's check and owes its lint postcondition as blocked by ref.
+func blockedResult(row job.Job, ref string) job.Result {
+	result := passingResult()
+	result.Validation = job.ResultValidation{Command: row.Validation, OutputRef: "out1"}
+	result.VerificationEvidence = []job.VerificationEvidence{{GateID: "lint", Owed: owedBlocked + ref}}
+	return result
+}
+
+func blockedRun(_ context.Context, ref string) (job.CapturedRun, error) {
+	return job.CapturedRun{Found: true, Ref: ref, Project: ".", Target: "go-test", TimestampMs: 9_999_999_999_999}, nil
+}
+
+// exitBlocked exits s.row() with its lint postcondition owed as blocked by ref, in a
+// workspace whose trail stores the guard verdicts in stored.
+func (s *exitEvidenceSuite) exitBlocked(ref string, stored ...string) (Location, error) {
+	row := s.row()
+	loc := declared(s.T(), row)
+	for _, verdict := range stored {
+		s.Require().NotEmpty(recorder.WritePayload(testkit.WithEnvResolver(s.T().Context()), loc.CacheDir, journal.RefGuardVerdict, []byte(verdict)).Ref)
+	}
+	result := blockedResult(row, ref)
+	_, err := Exit(s.T().Context(), boundStore(loc, row.ID).InWorkspace(goCheckWorkspace(".")), row.ID, &result, blockedRun)
+	return loc, err
+}
+
+func (s *exitEvidenceSuite) TestABlockNamingAStoredGuardVerdictIsFiled() {
+	_, err := s.exitBlocked(s.verdictRef(lintDenial), lintDenial)
+
+	s.NoError(err)
+}
+
+func (s *exitEvidenceSuite) TestABlockNamingAnUnstoredGuardVerdictIsRefused() {
+	_, err := s.exitBlocked("grd0123456789abcdef")
+
+	s.ErrorContains(err, `postcondition "lint" is owed as blocked by grd0123456789abcdef, and no guard verdict by that ref is stored under`)
+}
+
+func (s *exitEvidenceSuite) TestABlockNamingACatalogCodeIsRefused() {
+	_, err := s.exitBlocked(string(types.GateNotRun))
+
+	s.ErrorContains(err, fmt.Sprintf("%q names no guard verdict (grd and 16 hex characters)", types.GateNotRun))
+}
+
+func (s *exitEvidenceSuite) TestABlockNamingProseIsRefused() {
+	_, err := s.exitBlocked("the guard said no")
+
+	s.ErrorContains(err, `"the guard said no" names no guard verdict (grd and 16 hex characters)`)
+}
+
+func (s *exitEvidenceSuite) TestABlockNamingNothingIsRefused() {
+	_, err := s.exitBlocked("")
+
+	s.ErrorContains(err, `"" names no guard verdict (grd and 16 hex characters)`)
+}
+
+func (s *exitEvidenceSuite) TestReapingAResultNamingAnUnstoredVerdictIsRefused() {
+	row := s.row()
+	result := blockedResult(row, "grd0123456789abcdef")
+
+	_, err := Wait(s.T().Context(), NewStore(declared(s.T(), row)), row.ID, &result, blockedRun, nil, nil)
+
+	s.ErrorContains(err, `postcondition "lint" is owed as blocked by grd0123456789abcdef, and no guard verdict by that ref is stored under`)
+}
+
+// A row whose only unmet checks the harness blocked stays exited for the root. An
+// attention row tells the root, so it need not poll.
+func (s *exitEvidenceSuite) TestARowOnlyTheHarnessBlockedWaitsForTheRoot() {
+	ref := s.verdictRef(lintDenial)
+	loc, err := s.exitBlocked(ref, lintDenial)
+	s.Require().NoError(err)
+	id := s.row().ID
+	observe := observeClaim(blockedResult(s.row(), ref))
+
+	status, err := Wait(s.T().Context(), NewStore(loc).InWorkspace(goCheckWorkspace(".")), id, nil, nil, observe, nil)
+
+	s.Require().NoError(err)
+	s.False(status.Verified)
+	s.Require().Equal([]string{"lint"}, blockedGates(status), status.Violations)
+	s.Contains(strings.Join(status.Notes, "\n"), id+" stays exited for the root: the harness blocked postcondition(s) lint")
+	rows, err := NewStore(loc).List(s.T().Context(), job.IncludingEnded(), job.Swept())
+	s.Require().NoError(err)
+	s.Equal(job.StateExited, rows[slices.IndexFunc(rows, func(r job.Job) bool { return r.ID == id })].State)
+	queue := attentionRows(s.T(), loc.Root)
+	s.Require().Len(queue, 1)
+	got := queue[0]
+	s.Contains(got.Message, id+" stays exited for the root")
+	got.ID, got.Invocation, got.OpenedMs, got.Message = "", "", 0, ""
+	s.Equal(sessions.AttentionRequest{
+		Lease: id, Source: blockedSource, Outcome: string(types.OutcomeFailed), Severity: string(types.SeverityWarning),
+	}, got)
 }
 
 func (s *exitEvidenceSuite) TestAFailedRunCitedWithNoFollowUpIsRefused() {

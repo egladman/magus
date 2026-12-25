@@ -23,6 +23,8 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/ward"
+	"github.com/egladman/magus/libs/clikit/exit"
+	"github.com/egladman/magus/libs/clikit/output"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -1732,4 +1734,129 @@ func (s *VCSRecoveryLineSuite) TestNoJJLineRecovers() {
 
 func (s *VCSRecoveryLineSuite) TestAGitCherryPickSeriesStillRecovers() {
 	s.True(vcsRecoveryLine([]string{"git", "cherry-pick", "abc123"}))
+}
+
+// PublishRouteSuite pins the route a stale judge names for a publish.
+type PublishRouteSuite struct {
+	suite.Suite
+	repo    *testkit.Repo
+	session string
+	at      location
+	sha     string
+}
+
+func TestPublishRouteSuite(t *testing.T) {
+	suite.Run(t, new(PublishRouteSuite))
+}
+
+func (s *PublishRouteSuite) SetupTest() {
+	s.repo = testkit.NewRepository(s.T(), map[string]string{"magus.yaml": "{}\n"})
+	s.session = canonicalPath(s.repo.AddWorktree("session").Root())
+	testkit.Isolate(s.T())
+	s.sha = s.repo.Head()
+	s.at = location{cacheDir: s.T().TempDir(), workspace: s.session, dir: s.session}
+	placeStub(s.T(), s.session, "", "", 0)
+}
+
+// jobCheckout is a worktree of the repository holding a ./magus that denies with exit 2.
+func (s *PublishRouteSuite) jobCheckout() string {
+	checkout := canonicalPath(s.repo.AddWorktree("job").Root())
+	placeStub(s.T(), checkout, fmt.Sprintf(`{"commit":%q}`, s.sha), `{"decision":"deny"}`, 2)
+	return checkout
+}
+
+func (s *PublishRouteSuite) pin(checkout string) {
+	own := filepath.Join(checkout, "magus")
+	digest, err := jobs.BinaryDigest(own)
+	s.Require().NoError(err)
+	store := jobs.NewStore(s.at.jobs())
+	_, err = store.Update(s.T().Context(), "pinned", func(cur *jobtypes.Job) {
+		*cur = jobtypes.Job{ID: "pinned", State: jobtypes.StateDeclared, Paths: jobtypes.Paths{Write: []string{"a.go"}}}
+	})
+	s.Require().NoError(err)
+	_, err = store.RecordWorktree(s.T().Context(), "pinned", jobtypes.Worktree{Root: checkout, Binary: own, BinaryDigest: digest})
+	s.Require().NoError(err)
+}
+
+func (s *PublishRouteSuite) deny(lease, line string) denial {
+	call := judgedCall{
+		seam: seamCommand, what: "`git push`", changes: true, lease: lease, command: line, dialect: DialectBash,
+		judge: judgeIdentity{path: filepath.Join(s.session, "magus")},
+	}
+	ctx := WithLocation(s.T().Context(), s.at.cacheDir, s.session, s.session)
+	return staleBinaryDenial(ctx, call, unloadStale, nil, false, s.session)
+}
+
+// today is the denial of the same call with no line to read, which no route can change.
+func (s *PublishRouteSuite) today(lease string) denial {
+	return s.deny(lease, "")
+}
+
+func (s *PublishRouteSuite) push() string {
+	return fmt.Sprintf("git push origin %s:refs/heads/topic", s.sha)
+}
+
+func (s *PublishRouteSuite) TestAPushByFullIDNamesTheJobCheckoutsLine() {
+	checkout := s.jobCheckout()
+	s.pin(checkout)
+	line := fmt.Sprintf("git -C %s push origin %s:refs/heads/topic", checkout, s.sha)
+
+	d := s.deny("", s.push())
+	s.Equal(fmt.Sprintf("%s To publish now, run `%s`, which job pinned's ./magus judges.", s.today("").Say, line), d.Say)
+	s.Equal(s.today("").Why, d.Why)
+
+	env := testHookEnv()
+	env.OpenJobs = func(context.Context, string) (*jobs.Store, error) { return jobs.NewStore(s.at.jobs()), nil }
+	env.HookBinaryPath = func() (string, error) { return filepath.Join(s.session, "magus"), nil }
+	input := fmt.Sprintf(`{"cwd":%q,"tool_name":"Bash","tool_input":{"command":%q}}`, s.session, line)
+	var out, errOut strings.Builder
+	handled, declined, err := env.delegateToCheckout(s.T().Context(), []string{"shell"}, input, output.Options{}, &out, &errOut)
+	s.True(handled)
+	s.Empty(declined.note)
+	s.Equal(2, exit.Code(err))
+	s.Equal(`{"decision":"deny"}`, out.String())
+}
+
+func (s *PublishRouteSuite) TestAPullRequestByHeadNamesTheJobCheckoutsLine() {
+	checkout := s.jobCheckout()
+	s.pin(checkout)
+	line := "gh pr create --head topic --title t --body b"
+	s.Contains(s.deny("", line).Say, fmt.Sprintf("run `cd %s && %s`", checkout, line))
+}
+
+func (s *PublishRouteSuite) TestWithNoPinnedCheckoutTheFixStandsAndSaysNoneDoes() {
+	s.jobCheckout()
+	d := s.deny("", s.push())
+	s.Equal(s.today("").Say, d.Say)
+	s.Contains(d.Why, "No job checkout stands to publish this from")
+}
+
+func (s *PublishRouteSuite) TestAPinnedBinaryThatCannotLoadItsTreeIsNoRoute() {
+	checkout := s.jobCheckout()
+	lock := filepath.Join(checkout, "internal", "commands", "testdata", "api.lock")
+	s.Require().NoError(os.MkdirAll(filepath.Dir(lock), 0o755))
+	s.Require().NoError(os.WriteFile(lock, []byte("{}\n"), 0o644))
+	s.pin(checkout)
+	s.Equal(s.today("").Say, s.deny("", s.push()).Say)
+}
+
+func (s *PublishRouteSuite) TestALineThatNamesNoCommitGetsNoRoute() {
+	s.pin(s.jobCheckout())
+	for _, line := range []string{
+		"git push",
+		"git push origin HEAD:topic",
+		"git push origin topic",
+		fmt.Sprintf("git -C %s push origin %s:refs/heads/topic", s.session, s.sha),
+		"git commit -m x && " + s.push(),
+		"gh pr create --title t --body b",
+		"gh pr create --head topic --body-file body.md",
+		"touch notes.txt",
+	} {
+		s.Equal(s.today(""), s.deny("", line), line)
+	}
+}
+
+func (s *PublishRouteSuite) TestALeasedWorkersRefusalIsUnchanged() {
+	s.pin(s.jobCheckout())
+	s.Equal(s.today("worker"), s.deny("worker", s.push()))
 }

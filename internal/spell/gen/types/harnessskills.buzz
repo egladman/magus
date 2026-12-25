@@ -7,4 +7,6 @@
 
 export object HarnessSkills {
     paths: [str] = [],
+    frontmatter: {str: str} = {},
+    files: {str: str} = {},
 }

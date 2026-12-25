@@ -890,7 +890,138 @@ func staleBinaryDenial(ctx context.Context, call judgedCall, cause unloadKind, f
 	if call.policyNote != "" {
 		why.WriteString("\n" + call.policyNote)
 	}
-	return denial{Say: fmt.Sprintf("%s; %s.", problem, fix.say), Why: why.String()}
+	say := fmt.Sprintf("%s; %s.", problem, fix.say)
+	route, note := publishRoute(ctx, call, root)
+	if route != "" {
+		say += " " + route
+	}
+	if note != "" {
+		why.WriteString("\n" + note)
+	}
+	return denial{Say: say, Why: why.String()}
+}
+
+// fullCommitID matches a SHA-1 or SHA-256 object name, which reads the same in every
+// checkout of a repository.
+var fullCommitID = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+
+// publishRoute names a job checkout where the refused publish already passes. route is ""
+// when none stands, and note says why. Both are "" for a call that could have none.
+func publishRoute(ctx context.Context, call judgedCall, root string) (route, note string) {
+	// A judge that is no checkout's own ./magus hands no call on.
+	if call.seam != seamCommand || call.lease != "" || BinaryCheckout(call.judge.path) == "" {
+		return "", ""
+	}
+	spell, ok := publishRespelling(call)
+	if !ok {
+		return "", ""
+	}
+	const unread = "Whether a job checkout could publish this cannot be read: %v."
+	at, located := ctx.Value(locationKey{}).(location)
+	if !located {
+		return "", fmt.Sprintf(unread, "the call has no location, so no job store")
+	}
+	rows, err := leaseRows(ctx, at)
+	if err != nil {
+		return "", fmt.Sprintf(unread, err)
+	}
+	_, common, ok := gitCheckout(root)
+	if !ok {
+		return "", fmt.Sprintf(unread, root+" is in no git checkout")
+	}
+	store := jobs.NewStore(at.jobs())
+	var failed error
+	for _, row := range rows {
+		if !row.State.Live() || !row.Worktree.Standing() || samePath(row.Worktree.Root, root) {
+			continue
+		}
+		checkout := row.Worktree.Root
+		own := CheckoutBinary(checkout, call.judge.path)
+		if _, theirs, ok := gitCheckout(checkout); own == "" || !ok || canonicalPath(theirs) != canonicalPath(common) {
+			continue
+		}
+		pin, err := store.PinRefusal(ctx, own)
+		if err != nil {
+			failed = err
+			continue
+		}
+		if pin.Why != "" {
+			continue
+		}
+		loads, err := binaryLoadsTree(ctx, checkout, own)
+		if err != nil {
+			failed = err
+			continue
+		}
+		line, ok := spell(checkout)
+		if !loads || !ok || !samePath(LineWorkspace(line, root), checkout) {
+			continue
+		}
+		return fmt.Sprintf("To publish now, run `%s`, which job %s's ./magus judges.", line, row.ID), ""
+	}
+	if failed != nil {
+		return "", fmt.Sprintf(unread, failed)
+	}
+	return "", "No job checkout stands to publish this from: no live row of this repository pins a ./magus that loads its own tree."
+}
+
+// binaryLoadsTree reports whether bin carries the contract of the tree at checkout. A
+// workspace that carries none has nothing for a binary to lag.
+func binaryLoadsTree(ctx context.Context, checkout, bin string) (bool, error) {
+	tree, err := contract.Tree(checkout)
+	switch {
+	case errors.Is(err, contract.ErrNotCarried):
+		return true, nil
+	case err != nil:
+		return false, err
+	}
+	stamp, err := reportedStamp(ctx, bin)
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", bin, err)
+	}
+	return stamp.Embedded.Contract == tree, nil
+}
+
+// publishRespelling returns how call's line is spelled to run from another checkout. ok is
+// false unless the line is one publishing command whose commit reads the same there.
+func publishRespelling(call judgedCall) (spell func(checkout string) (string, bool), ok bool) {
+	sole, ok := soleCall(call.command, call.dialect)
+	if !ok {
+		return nil, false
+	}
+	found := publishingCalls(commandRuleInput{command: call.command, dialect: call.dialect}, "")
+	if len(found) != 1 {
+		return nil, false
+	}
+	inv := found[0].call.inv
+	program, ok := literalArg(sole.Args[0].Parts)
+	if !ok || program != inv.Name {
+		return nil, false
+	}
+	switch {
+	case isPRCreate(inv):
+		heads, _ := ghOptions(inv.Args)
+		// A relative body file would be read from the other checkout.
+		relative := slices.ContainsFunc(flagValues(inv.Args, "F", "body-file"), func(f string) bool { return !filepath.IsAbs(f) })
+		if len(heads) == 0 || slices.Contains(heads, "") || relative {
+			return nil, false
+		}
+		return func(checkout string) (string, bool) {
+			dir, ok := quoteArgv([]string{checkout})
+			return fmt.Sprintf("cd %s && %s", dir, strings.TrimSpace(call.command)), ok
+		}, true
+	case program == "git":
+		site, placed := placedPush(found[0].call)
+		if !placed || vcsRelocates(program, inv.Args) || !fullCommitID.MatchString(site.rev) {
+			return nil, false
+		}
+		end := int(sole.Args[0].End().Offset())
+		return func(checkout string) (string, bool) {
+			dir, ok := quoteArgv([]string{checkout})
+			return strings.TrimSpace(fmt.Sprintf("%s -C %s%s", call.command[:end], dir, call.command[end:])), ok
+		}, true
+	}
+	return nil, false
 }
 
 // missingGenerated reports a load failure naming an undefined type (BZZ1002)
