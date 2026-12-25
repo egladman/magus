@@ -3,7 +3,7 @@ title: "ADR 0090: one exact resolver for workspace names"
 order: 90
 description: A name the workspace holds (a path, a command, a config key, a symbol, a target) resolves through one exact resolver over the tracked tree and the graph. The diagram, the docs dead-reference lint and the dead-code tooling stop keeping their own copies, modeled on how Go splits x/mod primitives, x/tools frameworks and cmd/go's private model. Fuzzy matching stays for did-you-mean messages and never answers a citation.
 tags: [adr, decision, names, graph, docs, lint, diagram, clikit]
-status: draft
+status: accepted (in progress)
 date: 2026-12-23
 ---
 
@@ -32,12 +32,27 @@ on 2026-12-23:
   edges. It ignores `depicts` and `documents`, so a deletion candidate never says that
   a doc page or a diagram still names it.
 
-The duplication is wider than three checks. Fifteen places resolve a name against
-the workspace, and five copies of Levenshtein distance exist. Three of those five
-count bytes where `internal/hint.Distance` counts runes, so the same typo gets
+The duplication is wider than three checks. Levenshtein distance is written six
+times. Read at `f8b0f1adc` on 2026-12-24:
+
+| file                                 | function       | counts                     |
+| ------------------------------------ | -------------- | -------------------------- |
+| `internal/hint/nearest.go`           | `Distance`     | runes                      |
+| `internal/guard/builtin/builtin.go`  | `distance`     | runes                      |
+| `internal/edit/change.go`            | `distance`     | bytes, banded by a `limit` |
+| `libs/clikit/command/command.go`     | `editDistance` | bytes                      |
+| `libs/gopherbuzz/checker_members.go` | `editDistance` | bytes                      |
+| `conventions.go`                     | `editDistance` | bytes                      |
+
+Four of the five copies beside `hint.Distance` count bytes, so the same typo gets
 different candidates depending on which door it reaches. Two docs checks for inline
 paths run side by side: the older `docs/lib/conventions.buzz` `pathReferences` against
 disk, and #1253's adapter against the tree walk. Their shape rules differ.
+
+Command words had a third walk. magus's own dispatch, `cmd/magus/subcommands.go`
+`dispatchSub`, is a `switch` with its own unknown-word branch, not clikit's `Invoke`,
+and the guard read a closed group out of a `Usage` `<a|b>` alternation with a regex.
+#1259 (`987ec6ed2`) moved both onto `command.Resolve`; D3 records it.
 
 Two facts found while mapping set the constraints:
 
@@ -64,39 +79,45 @@ through a door (`go list -json`) rather than by importing it.
 ## Decision
 
 The person accepted the recommendation on each of D1 to D11 on 2026-12-23. A name the
-workspace holds resolves through one exact resolver. Each part below is planned; the job
-rows that build them are named in the table.
+workspace holds resolves through one exact resolver. The job rows that build each part
+are named in the table, with its State.
 
 ### Where the code lives (D1 to D4)
 
 - **D1. The graph resolver is `Graph.Cite` in `internal/graph/knowledge`.** Its doors are
   `magus\graph()` for Buzz, the root SDK, and graph attributes and edges for lints. The
-  `libs/` modules get only the primitives in D2 and D3. Job `shared-refs/graph-cite`.
+  `libs/` modules get only the primitives in D2 and D3. `Cite` answers a named three-state
+  verdict, `present`, `absent` or `unknown`, with the evidence that decided it: the tracked
+  path, the command chain, the config key or the symbol's definition. It never answers
+  `(bool, error)`, and `unknown` is a verdict, not an error. Job `shared-refs/graph-cite`.
 - **D2. The did-you-mean primitive is `libs/text/nearest`,** in the existing generic
   module `libs/text`. It is the body of `internal/hint/nearest.go`, working on runes and
-  case-folded, with the shared threshold. Its callers are the five copies listed above,
-  including `libs/gopherbuzz/checker_members.go`, which moves with them. Job
+  case-folded, with the shared threshold. Its callers are the five copies in the table
+  above, including `libs/gopherbuzz/checker_members.go`, which moves with them. Job
   `shared-refs/nearest`.
-- **D3. Command resolution is `libs/clikit/command.Resolve`.** Dispatch, the guard and the
-  docs adapter call it. A closed group is declared on `Command` by a new field, and the
-  usage regex is deleted. Job `shared-refs/clikit-resolve`.
+- **D3. Command resolution is `libs/clikit/command.Resolve`.** A closed group is declared
+  on `Command` by the `Closed` field, and the usage regex is deleted. `dispatchSub` and the
+  guard's `walkArgv` (`internal/guard/unknown_argv.go`) call it, and `commands.Root` is
+  declared `Closed`. The docs adapter reaches it through `Cite` (D7). Built by #1259.
 - **D4. Config keys are looked up in the generated `ConfigurationSpec`,** in
   `internal/config/gen/settings`. The reflection walk in the docs adapter is deleted.
   Job `shared-refs/config-key-lookup`.
 
 ### What a name is checked against (D5, D6)
 
-- **D5. A path is checked against the tracked tree minus VCS-ignored files,** persisted
-  once in the graph and read by every caller: docs, links and `Cite`. Disk is not used,
-  because it passes build output that a fresh checkout lacks. Graph file and dir nodes
-  are not used either, because `.github/workflows/ci.yaml` has none.
+- **D5. A path is checked against the tracked set:** the files the VCS tracks in the
+  checkout's index (`git ls-files` in git), and the directories that hold them. An
+  untracked file does not count, ignored or not, because a fresh checkout lacks it. The
+  set is persisted once in the graph and read by every caller: docs, links and `Cite`.
+  Disk is not used, because it passes build output that a fresh checkout lacks. Graph file
+  and dir nodes are not used either, because `.github/workflows/ci.yaml` has none.
 - **D6. Docs claims resolve in a pass after assembly.** The docs adapter extracts while it
   builds; the pass resolves each claim through `Graph.Cite`. A present claim becomes a
   `documents` edge, so the dead-code side can read it (D9). Job `shared-refs/graph-cite`.
 
 ### Commands, lints and dead code (D7 to D10)
 
-- **D7. No new node kind for commands.** `Cite(command)` delegates to `clikit.Resolve`,
+- **D7. No new node kind for commands.** `Cite(command)` delegates to `command.Resolve`,
   since the command tree already sits in the binary. Job `shared-refs/graph-cite`.
 - **D8. The Buzz conventions path check in `docs/lib/conventions.buzz` is deleted,** after
   one measured run that compares its findings with the graph pass on the current tree,
@@ -117,26 +138,26 @@ rows that build them are named in the table.
 
 ### Parts and state
 
-| part | decision                                                                   | job                                                              | State       |
-| ---- | -------------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------- |
-| D1   | `Graph.Cite` in `internal/graph/knowledge`                                 | `shared-refs/graph-cite`                                         | planned     |
-| D2   | `libs/text/nearest`, gopherbuzz included                                   | `shared-refs/nearest`                                            | planned     |
-| D3   | `clikit/command.Resolve`, closed groups declared on `Command`              | `shared-refs/clikit-resolve`                                     | planned     |
-| D4   | config keys from `ConfigurationSpec`                                       | `shared-refs/config-key-lookup`                                  | planned     |
-| D5   | tracked tree minus ignored, persisted in the graph                         | `shared-refs/graph-cite`                                         | planned     |
-| D6   | docs claims resolve in a pass after assembly                               | `shared-refs/graph-cite`                                         | planned     |
-| D7   | `Cite(command)` delegates to `clikit.Resolve`; no command nodes            | `shared-refs/graph-cite`                                         | planned     |
-| D8   | `conventions.buzz` path check deleted after a parity run; lint pair folded | `shared-refs/conventions-paths-delete`, `shared-refs/lints-fold` | planned     |
-| D9   | deletion candidates show `cited_by`, refuse nothing                        | `shared-refs/candidates-cited-by`                                | planned     |
-| D10  | `pkg/dir.Symbol` resolves to the symbol; `unknown` without an index        | `shared-refs/graph-cite`                                         | planned     |
-| D11  | this ADR and a refusals row against fuzzy citation matching                | `shared-refs/adr`                                                | in progress |
+| part | decision                                                                   | job                                                              | State   |
+| ---- | -------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------- |
+| D1   | `Graph.Cite` in `internal/graph/knowledge`, a three-state verdict          | `shared-refs/graph-cite`                                         | planned |
+| D2   | `libs/text/nearest`, gopherbuzz included                                   | `shared-refs/nearest`                                            | planned |
+| D3   | `command.Resolve`, closed groups declared on `Command`                     | #1259                                                            | done    |
+| D4   | config keys from `ConfigurationSpec`                                       | `shared-refs/config-key-lookup`                                  | planned |
+| D5   | the tracked set, persisted in the graph                                    | `shared-refs/graph-cite`                                         | planned |
+| D6   | docs claims resolve in a pass after assembly                               | `shared-refs/graph-cite`                                         | planned |
+| D7   | `Cite(command)` delegates to `command.Resolve`; no command nodes           | `shared-refs/graph-cite`                                         | planned |
+| D8   | `conventions.buzz` path check deleted after a parity run; lint pair folded | `shared-refs/conventions-paths-delete`, `shared-refs/lints-fold` | planned |
+| D9   | deletion candidates show `cited_by`, refuse nothing                        | `shared-refs/candidates-cited-by`                                | planned |
+| D10  | `pkg/dir.Symbol` resolves to the symbol; `unknown` without an index        | `shared-refs/graph-cite`                                         | planned |
+| D11  | this ADR and a refusals row against fuzzy citation matching                | `shared-refs/adr`                                                | done    |
 
 ### Principles checked
 
 - [One source, every door](../design/principles/one-source-every-door.md): the capability
   lives once in the layer every caller reaches. The CLI, Buzz, MCP and the SDK are doors
-  onto `Graph.Cite` and `clikit.Resolve`. The current duplication breaks this rule, and the
-  decision removes it.
+  onto `Graph.Cite` and `command.Resolve`. The current duplication breaks this rule, and
+  the decision removes it.
 - [Measures in, verdicts out](../design/principles/measures-in-verdicts-out.md): the
   resolver measures present, absent or unknown, and `hack/lint` decides. D9 and D10 follow
   it: candidates carry `cited_by` as a measure, and an index that does not cover a file
@@ -153,8 +174,10 @@ rows that build them are named in the table.
 - [ADR 0076](0076-a-library-under-libs-is-a-nested-module-that-imports-nothing-of-magus-outside-libs.md):
   D1 places the graph resolver outside `libs/`, and only the primitives go in.
 - [A deliberate break never merges red](../design/principles/a-deliberate-break-never-merges-red.md):
-  D3 adds a field to the exported `Command` struct. This is a pre-1.0 break, recorded here,
-  with no compat shim. The help text keeps rendering the same `<a|b>` usage.
+  D3's `Closed` field breaks no clikit caller, since a keyed literal compiles without it.
+  The behavior changes in two places. A `Closed` command with a `Run` refuses a word that
+  names no child, where it used to take it as an operand. magus's guard no longer reads a
+  `Usage` alternation to decide anything. Both merged green in #1259, with no shim.
 
 ## Alternatives
 
@@ -173,7 +196,7 @@ rows that build them are named in the table.
 - **B. A new module, `libs/nearest`.** Rejected: a module for one function, when `libs/text`
   already holds the generic text helpers.
 - **C. Keep the copies, each with one line saying why.** Rejected: the copies already
-  disagree. Three of five count bytes where `hint.Distance` counts runes, so one typo gets
+  disagree. Four of five count bytes where `hint.Distance` counts runes, so one typo gets
   different candidates by door. Reopen only with a typo set where the byte and rune answers
   match on every input.
 
@@ -182,9 +205,9 @@ rows that build them are named in the table.
 - **B. The same `Resolve`, with the usage regex kept inside clikit.** Rejected: it parses
   help text where a declaration can carry the closed group. Reopen if a group cannot be
   declared on `Command` without changing a command's behavior.
-- **C. Leave the guard and docs walks as copies.** Rejected: the guard and the docs adapter
-  must see every command added to the tree, which is the case a copy fails. Reopen if the
-  guard's flag handling cannot share the walk.
+- **C. Leave the dispatch, guard and docs walks as copies.** Rejected: dispatch, the guard
+  and the docs adapter must see every command added to the tree, which is the case a copy
+  fails. Reopen if the guard's flag handling cannot share the walk.
 
 ### D4: config keys
 
@@ -199,9 +222,10 @@ rows that build them are named in the table.
 - **B. Graph file and dir nodes.** Rejected on measurement: `.github/workflows/ci.yaml` has no
   node, and `magus explain .github/actions` fuzzily resolves to an import node. Reopen if the
   graph's node set comes to cover the tracked tree.
-- **C. Disk, with `os.Stat`.** Rejected: #12 and #13 use it today, and it passes build output
-  that a fresh checkout lacks. Reopen never for citations; a build-output path is not a
-  workspace name.
+- **C. Disk, with `os.Stat`.** Rejected: `docs/lib/conventions.buzz` `pathReferences` and
+  #1253's docs adapter check disk today, and disk passes build output that a fresh checkout
+  lacks. Reopen if a citation has to name a build output, which would make that output a
+  workspace name; none does today.
 
 ### D6: when docs claims resolve
 
@@ -235,7 +259,8 @@ rows that build them are named in the table.
 ### D10: a doc naming `pkg/dir.Symbol`
 
 - **B. Check the dir only, as #1253 does today.** Rejected: a doc naming a deleted function
-  passes while its package exists. Reopen never for a citation of a symbol the index covers.
+  passes while its package exists. Reopen if a measured docs build shows symbol resolution
+  costing more than the rest of the docs lint.
 
 ### D11: where the ruling is recorded
 
@@ -245,15 +270,17 @@ rows that build them are named in the table.
 
 ## Consequences
 
-- `Command` gains a closed-group field. This changes clikit's exported API. It is a pre-1.0
-  break and needs no shim; any caller of the old shape breaks at compile.
-- The tracked path set is persisted once in the graph, adding one shard to the graph build.
-  The size is open; see below.
+- A clikit `Command` declared `Closed` refuses a word that names no child, through
+  `Resolve` and through `Invoke` even when it has a `Run`. No caller breaks at compile;
+  the change is behavioral and opt-in per command. magus's guard reads the declaration
+  and no longer reads `Usage`.
+- The tracked set is persisted once in the graph, adding one shard to the graph build. The
+  size is open; see below. A doc citing a new file fails until the file is tracked.
 - The docs lint's verdicts change. The D8 parity run must record the findings before and
   after on the current tree, so a new finding is either a real dead name or a rule to fix.
-- Row 2 moves an exported API and row 4 changes graph build, so the integrator runs
-  `magus affected ci` once after both, as the exception for moved packages allows.
-- Until #1253 merges, the docs adapter work forks from `docs-dead-references`.
+- D2 moves code from `internal/hint` into `libs/text`, and D5 changes the graph build, so
+  the integrator runs `magus affected ci` once after both, as the exception for moved
+  packages allows.
 - A doc may cite a symbol the index does not cover. D10 answers `unknown` there, so the
   citation stays unchecked until the index covers the file.
 - Fuzzy matching stays where it already does its job: the did-you-mean line in an error
@@ -266,8 +293,13 @@ rows that build them are named in the table.
   records it before the deletion lands.
 - **The persisted path set's size (D5).** The docs candidate set is the one measure so far.
   A shard is sized before it is built.
+- **The banded copy (D2).** `internal/edit/change.go`'s `distance` takes a `limit` and
+  computes only the band under it, a knob the other copies lack. Job `shared-refs/nearest`
+  either gives `libs/text/nearest` the limit or keeps the copy with one line saying why.
 - **The `magus.yaml` answer.** `magus explain magus.yaml` fuzzily resolves to an unrelated
-  doc because a bare `name.ext` has no `/` and goes to fuzzy matching. It is a bug in
-  `pathShaped`. It is not filed yet, and the exact resolver removes the path it takes.
+  doc because a bare `name.ext` has no `/`, so `pathShaped`
+  (`internal/graph/knowledge/query.go`) sends it to fuzzy matching. Job
+  `shared-refs/graph-cite` fixes it: `explain` resolves a path-shaped name through `Cite`
+  before any fuzzy match.
 - **Command nodes (D7).** Whether `explain` should answer for a command stays open until a
   person asks for it.
