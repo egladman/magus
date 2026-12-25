@@ -7,6 +7,7 @@ import (
 
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 var dated = time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
@@ -154,6 +155,22 @@ func TestAClosedChangeIsCheckedLikeEveryListedOne(t *testing.T) {
 	require.ErrorContains(t, Plan{Base: "main", BaseCommit: base, Depth: 1, Closed: []ClosedChange{{ID: "../9"}}}.Check(), "closed:")
 	dup := Changes{Base: "main", Unqueued: []UnqueuedChange{{ID: "9", Head: head("9")}}, Closed: closed}
 	require.EqualError(t, dup.Check(), `closed[0]: id "9" appears twice`)
+}
+
+type MergedAndClosedSuite struct{ suite.Suite }
+
+func TestMergedAndClosedSuite(t *testing.T) { suite.Run(t, new(MergedAndClosedSuite)) }
+
+// A change merged by hand keeps its queue label, so a provider lists it as both.
+func (s *MergedAndClosedSuite) TestAClosedChangeMayRepeatAMergedOne() {
+	merged := []MergedChange{{ID: "9", Head: head("m"), Commit: head("mc"), Method: MethodSquash}}
+	closed := []ClosedChange{{ID: "9", Repo: "acme/acme"}}
+	s.Require().NoError(Changes{Base: "main", Merged: merged, Closed: closed}.Check())
+
+	twice := Changes{Base: "main", Merged: merged, Closed: []ClosedChange{closed[0], closed[0]}}
+	s.Require().EqualError(twice.Check(), `closed[1]: id "9" appears twice`)
+	open := Changes{Base: "main", Changes: []Change{change("9")}, Closed: closed}
+	s.Require().EqualError(open.Check(), `closed[0]: id "9" appears twice`)
 }
 
 // A kick-back that needs regeneration leaves its own mark, so the change reads as out of
