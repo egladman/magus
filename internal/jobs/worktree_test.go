@@ -16,6 +16,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/guard/builtin"
+	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
@@ -1403,6 +1404,88 @@ func (s *GoneCheckoutSuite) TestTheOldPathForksAgainOnItsBranch() {
 func (s *GoneCheckoutSuite) TestANewPathForksAgainAndTheOldOneIsNoLongerRegistered() {
 	s.refork(filepath.Join(s.T().TempDir(), "w1"))
 	s.NotContains(s.repo.Git("worktree", "list"), s.row.Worktree.Root)
+}
+
+// EndedOwnerSuite pins a fork of a row whose made checkout stands elsewhere.
+type EndedOwnerSuite struct {
+	suite.Suite
+	store *Store
+	repo  *testkit.Repo
+	root  string
+	mine  string
+}
+
+func TestEndedOwnerSuite(t *testing.T) {
+	t.Parallel()
+	suite.Run(t, new(EndedOwnerSuite))
+}
+
+func (s *EndedOwnerSuite) SetupTest() {
+	s.store, _, s.repo = worktreeStore(s.T())
+	s.root = forkInto(s.T(), s.store, "w1", "").Worktree.Root
+	s.repo.Git("-C", s.root, "commit", "-q", "--allow-empty", "-m", "the job's own work")
+	s.mine = s.repo.Git("rev-parse", "w1")
+}
+
+func (s *EndedOwnerSuite) end() {
+	_, err := Exit(s.T().Context(), s.store, "w1", nil, nil)
+	s.Require().NoError(err)
+}
+
+func (s *EndedOwnerSuite) TestACleanCheckoutIsRemovedAndTheBranchResumes() {
+	s.end()
+	dir := filepath.Join(s.T().TempDir(), "w1")
+
+	wt, made, err := s.store.ForkWorktree(s.T().Context(), "w1", dir, "", "")
+	s.Require().NoError(err)
+	s.True(made)
+	s.Equal(dir, wt.Root)
+	s.NoDirExists(s.root)
+	s.NotContains(s.repo.Git("worktree", "list"), s.root)
+	s.Equal("w1", s.repo.Git("-C", dir, "symbolic-ref", "--short", "HEAD"))
+	s.Equal(s.mine, s.repo.Git("-C", dir, "rev-parse", "HEAD"))
+
+	rows, err := s.store.List(s.T().Context(), job.IncludingEnded())
+	s.Require().NoError(err)
+	s.Require().Len(rows, 1)
+	s.False(rows[0].Worktree.Standing(), "the removal is recorded before the caller records the new checkout")
+}
+
+func (s *EndedOwnerSuite) TestUncommittedWorkKeepsTheCheckoutAndNamesBothRoutes() {
+	s.end()
+	work := filepath.Join(s.root, "new.txt")
+	s.Require().NoError(os.WriteFile(work, []byte("n\n"), 0o644))
+	rows, err := s.store.List(s.T().Context(), job.IncludingEnded())
+	s.Require().NoError(err)
+	s.Require().Len(rows, 1)
+	dir := filepath.Join(s.T().TempDir(), "w1")
+
+	_, _, err = s.store.ForkWorktree(s.T().Context(), "w1", dir, "", "")
+	s.Require().EqualError(err, fmt.Sprintf("jobs: w1 has ended (%s) and its checkout %s stands because "+
+		"1 path(s) in it hold uncommitted work (new.txt): commit them on a branch or hand them back, and `%s` removes it: "+
+		"fork it with `--checkout %s` to resume in it, or push or remove what it holds and fork again",
+		rows[0].State, s.root, hint.JobReap.With("w1"), s.root))
+	s.FileExists(work)
+	s.NoDirExists(dir)
+	s.Equal(s.mine, s.repo.Git("rev-parse", "w1"))
+}
+
+func (s *EndedOwnerSuite) TestALiveRowIsStillRefused() {
+	_, _, err := s.store.ForkWorktree(s.T().Context(), "w1", filepath.Join(s.T().TempDir(), "w1"), "", "")
+	s.Require().EqualError(err, fmt.Sprintf("jobs: w1 already owns the checkout %s, which its fork made and magus removes once the job ends, "+
+		"so fork it with `--checkout %s` or let it end first", s.root, s.root))
+	s.DirExists(s.root)
+}
+
+func (s *EndedOwnerSuite) TestTheSameDirectoryStillFollowsTheCheckpoint() {
+	s.end()
+	next := s.repo.Git("commit-tree", "-p", s.mine, "-m", "next", s.mine+"^{tree}")
+
+	wt, made, err := s.store.ForkWorktree(s.T().Context(), "w1", s.root, next, "")
+	s.Require().NoError(err)
+	s.False(made)
+	s.Equal(next, wt.Base)
+	s.Equal(next, s.repo.Git("-C", s.root, "rev-parse", "HEAD"))
 }
 
 // BinaryPinSuite pins what PinBinary records and what PinRefusal accepts.
