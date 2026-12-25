@@ -2,6 +2,52 @@
 # this project's files only, and paths are relative to this directory; the
 # root analyzers.yaml describes the shape.
 
+references-resolve:
+  # Citations that may name what does not exist. kind is path, command, code or
+  # config-key; name is a glob over the cited name.
+  exits:
+    - {path: "benchmarks/**", reason: generated page}
+    - {path: "concepts/spells/*.md", reason: generated page}
+    - {path: "reference/api/**", reason: generated page}
+    - {path: "reference/buzz/**", reason: generated page}
+    - {path: "reference/manpage/*.md", reason: generated page}
+    - {path: "reference/proofread/*.md", reason: generated page}
+    - {path: "reference/rules/*.md", reason: generated page}
+    - {path: "reference/skills/*.md", reason: generated page}
+    - {path: reference/config.md, reason: generated page}
+    - {path: reference/spell-contract.md, reason: generated page}
+    - {path: "decisions/**", reason: decision history quotes what it replaced}
+    - {path: guides/integrations/git.md, kind: config-key, reason: cites git's own config keys}
+    - {name: "**/foo", reason: placeholder project in an example}
+    - {name: "**/x", reason: placeholder project in an example}
+    - {name: "libs/*/v*.*.*", reason: a module version tag, not a path}
+    - {name: magusfiles/analyzer, reason: "the ADR 0077 layout, which is built in stages"}
+    - {name: magusfiles/guard, reason: "the ADR 0077 layout, which is built in stages"}
+    - {name: magusfiles/shared, reason: "the ADR 0077 layout, which is built in stages"}
+    - {path: "guides/setup/*.md", name: magus container, reason: ADR 0075 plans these commands and the pages say they are not built}
+    - {path: design/refusals.md, name: magus graph verify, reason: the refusals table names what was removed}
+    - {path: design/refusals.md, name: magus generate, reason: the refusals table names what was not built}
+    - {path: design/refusals.md, name: agents.hosts, reason: ADR 0088 plans this key and the rows say it is not built}
+    - {name: console/gen, reason: build output that exists only once the console is built}
+    - {path: concepts/spells.md, name: ./spells/ruby.buzz, reason: example spell file}
+    - {path: reference/remote-spells.md, name: ./magusfiles/quality/drift, reason: example workspace import}
+    - {path: reference/codes/magusfile/MGS1005.md, name: src/config.go, reason: example source path}
+    - {path: reference/codes/magusfile/MGS1013.md, name: site/gen/api.ts, reason: example output path}
+    - {path: reference/codes/sandbox/MGS3031.md, name: notes/a, reason: example claim path}
+    - {path: reference/codes/sandbox/MGS3031.md, name: ./notes/a, reason: example claim path}
+    - {path: reference/codes/magusfile/MGS1040.md, name: jobs.model_tier_matrix, reason: quotes a retired key to say where it moved}
+    - {path: reference/codes/magusfile/MGS1040.md, name: knowledge.workspaces, reason: quotes a retired key to say where it moved}
+    - {path: reference/codes/sandbox/README.md, name: MGS3015, reason: says the retired code is not reused}
+    - {path: reference/codes/sandbox/README.md, name: MGS3020, reason: says the retired code is not reused}
+    - {path: reference/codes/sandbox/README.md, name: MGS3021, reason: says the retired code is not reused}
+    - {path: reference/codes/services/README.md, name: MGS5004, reason: says the retired code is not reused}
+    - {path: concepts/telemetry.md, name: cache.hit, reason: a metric attribute, not a config key}
+    - {path: reference/logging.md, name: cache.key, reason: a log event, not a config key}
+    - {path: glossary/manifest.md, name: knowledge.manifest, reason: the generated usage list names a Go symbol}
+    - {path: glossary/run.md, name: queue.run, reason: the generated usage list names a Go symbol}
+    - {path: glossary/session.md, name: broker.session, reason: the generated usage list names a Go symbol}
+  baseline: {}
+
 proofread:
   # file: {rule: count} of the code-comment deny findings a file still holds,
   # which hack/lint/code-comments-follow-proofread-rules.buzz holds it to. A

@@ -215,7 +215,7 @@ or `bash -c '...'` all reach the same verdict as the bare command.
   redirect targets and coreutil operands, never a `magus` argv.
 - Rewriting your own job row while holding a lease is denied: taking another job's
   lease with `magus job exec <other-id>`, verifying a result with `magus job
-  wait`, and a `client` call's `magus\job` writes, whichever channel they arrive
+  reap`, and a `client` call's `magus\job` writes, whichever channel they arrive
   on. Every lease-scoped rule below reads that row, so an agent that can rewrite
   it grades itself against a boundary nobody handed it from the next call on. A
   session holding no lease is untouched entirely, whether that is an

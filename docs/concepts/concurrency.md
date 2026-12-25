@@ -125,7 +125,7 @@ Key properties:
 - **Crash-safe.** It is an OS file lock (`flock`), which the kernel releases when the
   holding process exits or crashes, never a stale PID file that would wedge a project
   after a `Ctrl-C`.
-- **Taken by every real run**, not just `generate`/`clean`. Even `magus test` writes
+- **Taken by every real run**, not just `generate`/`clean`. Even `magus run test` writes
   the project's cache and run log, so two concurrent runs on one project contend
   regardless of whether either touches the source tree.
 
@@ -298,7 +298,7 @@ Key properties:
   memory for the OS, magus's own processes, and everything else sharing the
   machine; `aggressive`, the default, reserves an eighth, and never less than 1 GiB, so
   a desktop keeps memory. A 24 GiB machine budgets 21 GiB. No profile budgets the whole
-  machine, and `magus status` names the total, the reserve and the profile that set it.
+  machine, and `magus server status` names the total, the reserve and the profile that set it.
 - **A claim is declared or measured; a failing machine refuses anyway.** The budget
   arbitrates what targets say they need ([`memory_mb`](targets.md) and `slots`) and what
   their recorded runs measured, so on a healthy machine the same command with the same

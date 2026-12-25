@@ -56,6 +56,7 @@ import "hack/lint/prompts-stay-interactive" as promptsinteractive;
 import "hack/lint/provider-io-is-buzz" as providerio;
 import "hack/lint/prose-names-targets-that-exist" as prosetargets;
 import "hack/lint/published-magus-is-built-first-and-verified-by-digest" as publishedmagus;
+import "hack/lint/references-resolve" as proserefs;
 import "hack/lint/root-project-declares-the-configs-its-tools-read" as rootconfigs;
 import "hack/lint/sdk-exports" as sdkexports;
 import "hack/lint/setup-magus-mints-the-queue-app-token-only-as-an-output" as queuetoken;
@@ -136,6 +137,7 @@ fun rules() > [analyzer\Analyzer] {
         rule("diagnostic-codes-have-docs-pages", tier: MECHANICAL, reads: codepages\reads(), check: codepages\check),
         rule("testpairing-pairing-has-no-exemptions", tier: MECHANICAL, reads: testpairing\reads(), check: testpairing\check),
         rule("prose-names-targets-that-exist", tier: MECHANICAL, reads: prosetargets\reads(), check: prosetargets\check),
+        rule("references-resolve", tier: MECHANICAL, reads: proserefs\reads(), check: proserefs\check),
         rule("code-follows-mined-precedents", tier: MECHANICAL, reads: precedents\reads(), check: precedents\check),
         rule("code-stays-within-the-conformance-ceiling", tier: MEASURED, reads: conformanceceiling\reads(), check: conformanceceiling\check),
         rule("new-names-follow-the-workspace-convention", tier: MEASURED, reads: namingconformance\reads(), check: namingconformance\check),

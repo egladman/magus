@@ -225,6 +225,7 @@ WithComposeRoots: "functional option that configures a Run, a Target or a Projec
 WithComposeSpell: "functional option that configures a Run, a Target or a Project declaration"
 WithConfigFile: "functional option that configures a Run, a Target or a Project declaration"
 WithDependsOn: "functional option that configures a Run, a Target or a Project declaration"
+WithDocsCommands: "functional option that hands the docs shard the CLI command tree (types.CommandTree) its magus commands are judged against"
 WithDryRun: "functional option that configures a Run, a Target or a Project declaration"
 WithEnv: "functional option that configures a Run, a Target or a Project declaration"
 WithExtraArgs: "functional option that configures a Run, a Target or a Project declaration"

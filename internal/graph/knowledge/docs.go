@@ -2,10 +2,13 @@ package knowledge
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -13,8 +16,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/docs"
+	"github.com/egladman/magus/internal/hint"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 	"github.com/yuin/goldmark"
@@ -22,6 +29,7 @@ import (
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
+	"gopkg.in/yaml.v3"
 )
 
 // docsShardName is the singleton shard holding markdown doc nodes and the edges
@@ -31,6 +39,10 @@ const docsShardName = "@docs"
 // attrUnknownTargets lists, on a doc node, each "<project>:<target>@<line>" a fenced run
 // command names in a project of this workspace that does not define it.
 const attrUnknownTargets = "unknown_targets"
+
+// attrUnknownRef prefixes a doc node's attrs "unknown_ref.0", ".1" and on, each one
+// JSON [unknownRef]. One attr per name, because every attr is cut at maxLabelLen.
+const attrUnknownRef = "unknown_ref."
 
 var (
 	// mgsRe finds MGS#### diagnostic-code mentions in doc bodies.
@@ -52,11 +64,12 @@ var (
 // generated page declares in its `generated_from` frontmatter. Both point outside the doc
 // tree, so both are classified in @links, which owns that question for prose and code alike.
 func assembleDocs(root string, spells []types.Spell, projects []types.TargetGraphProject, notesPath string) (Shard, docCitations) {
-	return assembleDocsIn(WalkTree(root), spells, projects, notesPath)
+	return assembleDocsIn(WalkTree(root), spells, projects, notesPath, types.CommandTree{})
 }
 
-// assembleDocsIn is assembleDocs over a walk already taken.
-func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGraphProject, notesPath string) (Shard, docCitations) {
+// assembleDocsIn is assembleDocs over a walk already taken, judging a page's
+// `magus <cmd>` against cli.
+func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGraphProject, notesPath string, cli types.CommandTree) (Shard, docCitations) {
 	root := w.root
 	s := Shard{Name: docsShardName, Text: map[string]string{}}
 	var cites docCitations
@@ -71,10 +84,7 @@ func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGr
 	}
 	slices.Sort(spellNames)
 
-	knownCode := make(map[string]bool)
-	for _, c := range types.AllDiagnosticCodes() {
-		knownCode[string(c)] = true
-	}
+	knownCode := knownDiagnosticCodes()
 
 	spellSet := make(map[string]bool, len(spellNames))
 	for _, n := range spellNames {
@@ -85,6 +95,7 @@ func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGr
 	// references that manpage (the command's doc IS its node). Sorted keys -> deterministic.
 	manCmds, manDoc := manpageCommands(files)
 	targets := newRunIndex(projects)
+	refs := newRefIndex(w, knownCode, cli)
 
 	for _, rel := range files {
 		src, err := os.ReadFile(filepath.Join(root, rel))
@@ -191,6 +202,7 @@ func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGr
 		if len(unknownTargets) > 0 {
 			node.Attrs[attrUnknownTargets] = strings.Join(unknownTargets, ",")
 		}
+		refs.collect(len(s.Nodes), rel, content, []byte(body), bodyLine)
 		s.Nodes = append(s.Nodes, node)
 
 		// Index each markdown heading as its own node so an agent retrieves the relevant
@@ -266,6 +278,7 @@ func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGr
 			}
 		}
 	}
+	refs.record(s.Nodes)
 	return s, cites
 }
 
@@ -904,4 +917,394 @@ func sectionFromRel(rel string) string {
 func uniqSortedStrings(xs []string) []string {
 	slices.Sort(xs)
 	return slices.Compact(xs)
+}
+
+func knownDiagnosticCodes() map[string]bool {
+	known := make(map[string]bool)
+	for _, c := range types.AllDiagnosticCodes() {
+		known[string(c)] = true
+	}
+	return known
+}
+
+// The kinds of name a doc cites that the workspace can answer for.
+const (
+	refPath      = "path"
+	refCommand   = "command"
+	refCode      = "code"
+	refConfigKey = "config-key"
+	// refUnjudged is the one ref a docs shard built with no command tree records,
+	// in place of calling every command it cites unknown.
+	refUnjudged = "unjudged"
+)
+
+const unjudgedCommands = "commands not judged: this open had no command tree"
+
+// unknownRef is one cited name that does not exist, at a 1-based file line, with
+// the closest real name when one is close enough.
+type unknownRef struct {
+	Kind    string `json:"kind"`
+	Name    string `json:"name"`
+	Line    int    `json:"line"`
+	Nearest string `json:"nearest,omitempty"`
+}
+
+// docSpan is one inline code span, or one line of a shell fence.
+type docSpan struct {
+	text  string
+	line  int
+	shell bool
+}
+
+// docSpans returns the code a markdown body shows, at 1-based lines of the body.
+func docSpans(body []byte) []docSpan {
+	newlines := newlineOffsets(body)
+	lineAt := func(offset int) int {
+		n, _ := slices.BinarySearch(newlines, offset)
+		return n + 1
+	}
+	var out []docSpan
+	_ = ast.Walk(headingMD.Parser().Parse(text.NewReader(body)), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch t := n.(type) {
+		case *ast.CodeSpan:
+			var b strings.Builder
+			start := -1
+			for c := t.FirstChild(); c != nil; c = c.NextSibling() {
+				if seg, ok := c.(*ast.Text); ok {
+					if start < 0 {
+						start = seg.Segment.Start
+					}
+					b.Write(seg.Segment.Value(body))
+				}
+			}
+			if start >= 0 {
+				out = append(out, docSpan{text: strings.TrimSpace(strings.ReplaceAll(b.String(), "\n", " ")), line: lineAt(start)})
+			}
+			return ast.WalkSkipChildren, nil
+		case *ast.FencedCodeBlock:
+			if shellFences[strings.ToLower(string(t.Language(body)))] {
+				for i := 0; i < t.Lines().Len(); i++ {
+					seg := t.Lines().At(i)
+					out = append(out, docSpan{text: strings.TrimSpace(string(seg.Value(body))), line: lineAt(seg.Start), shell: true})
+				}
+			}
+			return ast.WalkSkipChildren, nil
+		}
+		return ast.WalkContinue, nil
+	}) // the walker above never returns an error
+	return out
+}
+
+// refIndex gathers the unknown references of every scanned doc. Path claims wait
+// for record, which asks the VCS about all of them at once.
+type refIndex struct {
+	tree  *TreeWalk
+	found map[int][]unknownRef
+	// paths holds, per path claim, the root-relative spellings it may name.
+	paths []pathClaim
+	known map[string]bool
+	// codes is every registered diagnostic code, sorted once for suggestions.
+	codes []string
+	cli   types.CommandTree
+	// unjudged is set once a page cites a command and there is no cli to judge it.
+	unjudged bool
+	held     func() heldTree
+}
+
+// heldTree is every file the walk holds that the VCS does not ignore, and every
+// directory above one. A citation is judged by it and never by the disk, so the
+// shard depends only on the walk its stamp folds.
+type heldTree struct {
+	paths []string // sorted
+	all   map[string]bool
+	dirs  map[string]bool
+}
+
+type pathClaim struct {
+	node  int
+	ref   unknownRef
+	forms []string
+}
+
+func newRefIndex(w *TreeWalk, known map[string]bool, cli types.CommandTree) *refIndex {
+	return &refIndex{tree: w, found: map[int][]unknownRef{}, known: known, codes: slices.Sorted(maps.Keys(known)), cli: cli,
+		held: sync.OnceValue(func() heldTree {
+			h := heldTree{all: map[string]bool{}, dirs: map[string]bool{}}
+			for _, f := range w.scan(walkAll, func(treeFile) bool { return true }) {
+				h.all[f] = true
+				for p := path.Dir(f); p != "." && !h.dirs[p]; p = path.Dir(p) {
+					h.all[p], h.dirs[p] = true, true
+				}
+			}
+			h.paths = slices.Sorted(maps.Keys(h.all))
+			return h
+		})}
+}
+
+// collect records the names the doc at rel cites that do not exist. node is the
+// index of its doc node.
+func (ix *refIndex) collect(node int, rel, content string, body []byte, bodyLine int) {
+	seen := map[unknownRef]bool{}
+	add := func(r unknownRef) {
+		if !seen[r] {
+			seen[r] = true
+			ix.found[node] = append(ix.found[node], r)
+		}
+	}
+	for i, line := range strings.Split(content, "\n") {
+		for _, code := range mgsRe.FindAllString(line, -1) {
+			if !ix.known[code] {
+				add(unknownRef{Kind: refCode, Name: code, Line: i + 1, Nearest: hint.Nearest(code, ix.codes)})
+			}
+		}
+	}
+	for _, sp := range docSpans(body) {
+		line := bodyLine + sp.line
+		cmds := ix.unknownCommands(sp)
+		if ix.cli.Name == "" && len(cmds) > 0 {
+			cmds = nil
+			if !ix.unjudged {
+				ix.unjudged = true
+				cmds = []unknownRef{{Kind: refUnjudged, Name: unjudgedCommands}}
+			}
+		}
+		for _, c := range cmds {
+			c.Line = line
+			add(c)
+		}
+		if sp.shell {
+			continue
+		}
+		if key, nearest, ok := unknownConfigKey(sp.text); ok {
+			add(unknownRef{Kind: refConfigKey, Name: key, Line: line, Nearest: nearest})
+		}
+		if name, forms := ix.missingPath(rel, sp.text); len(forms) > 0 {
+			ix.paths = append(ix.paths, pathClaim{node: node, ref: unknownRef{Kind: refPath, Name: name, Line: line}, forms: forms})
+		}
+	}
+}
+
+// record writes each node's unknown references onto its attrs. A path the VCS
+// ignores is build output a fresh checkout lacks, so it claims nothing.
+func (ix *refIndex) record(nodes []types.KnowledgeNode) {
+	var forms []string
+	for _, c := range ix.paths {
+		forms = append(forms, c.forms...)
+	}
+	slices.Sort(forms)
+	forms = slices.Compact(forms)
+	kept := map[string]bool{}
+	for _, f := range ix.tree.dropIgnored(slices.Clone(forms)) {
+		kept[f] = true
+	}
+	for _, c := range ix.paths {
+		if slices.ContainsFunc(c.forms, func(f string) bool { return !kept[f] }) {
+			continue
+		}
+		c.ref.Nearest = nearestPath(c.ref.Name, ix.held().paths)
+		ix.found[c.node] = append(ix.found[c.node], c.ref)
+	}
+	for i, refs := range ix.found {
+		slices.SortFunc(refs, func(a, b unknownRef) int {
+			return cmp.Or(cmp.Compare(a.Line, b.Line), cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Name, b.Name))
+		})
+		for n, r := range refs {
+			nodes[i].Attrs[attrUnknownRef+strconv.Itoa(n)] = encodeRef(r)
+		}
+	}
+}
+
+// encodeRef gives up the suggested name before the graph would cut the record.
+func encodeRef(r unknownRef) string {
+	raw, _ := codecjson.Marshal(r) // strings and an int always marshal
+	if len(raw) > maxLabelLen {
+		r.Nearest = ""
+		raw, _ = codecjson.Marshal(r) // strings and an int always marshal
+	}
+	return string(raw)
+}
+
+// symbolSuffixRe matches a package directory followed by one of its exported
+// names, as in "internal/hint.Nearest".
+var symbolSuffixRe = regexp.MustCompile(`^(.*/[a-z0-9_]+)\.[A-Z]\w*(\.\w+)*$`)
+
+// missingPath returns a cited path nothing holds, and the spellings tried. Its
+// first segment must be a real directory, so example paths claim nothing.
+// Beside the doc only a file name claims, as import specifiers look like dirs.
+func (ix *refIndex) missingPath(rel, span string) (string, []string) {
+	if !strings.Contains(span, "/") || strings.ContainsAny(span, " \t<>{}$*?|()[]\"'=,\\…") ||
+		strings.Contains(span, "://") || strings.Contains(span, "::") || strings.Contains(span, "...") ||
+		strings.ContainsAny(span[:1], "/~-@:#+") || strings.HasPrefix(span, "..") {
+		return "", nil
+	}
+	name, _, _ := strings.Cut(span, "#")
+	// What follows a colon is a line range or a target, not the path.
+	name, _, _ = strings.Cut(name, ":")
+	if m := symbolSuffixRe.FindStringSubmatch(name); m != nil {
+		name = m[1]
+	}
+	name = strings.TrimSuffix(name, "/")
+	clean := path.Clean(name)
+	if name == "" || clean == "." || clean == ".." {
+		return "", nil
+	}
+	held := ix.held()
+	first, _, _ := strings.Cut(clean, "/")
+	top, _, nested := strings.Cut(rel, "/")
+	bases := []string{".", path.Dir(rel)}
+	if nested {
+		bases = append(bases, top)
+	}
+	var forms []string
+	for _, base := range slices.Compact(bases) {
+		full := path.Join(base, clean)
+		if held.all[full] {
+			return "", nil
+		}
+		if held.dirs[path.Join(base, first)] && (base == "." || path.Ext(clean) != "") {
+			forms = append(forms, full)
+		}
+	}
+	return name, forms
+}
+
+// nearestPath prefers a path with the same base name, since a moved file keeps it.
+func nearestPath(name string, candidates []string) string {
+	base := path.Base(name)
+	best, bestDist := "", 0
+	for _, c := range candidates {
+		if path.Base(c) != base {
+			continue
+		}
+		if d := hint.Distance(name, c); best == "" || d < bestDist {
+			best, bestDist = c, d
+		}
+	}
+	return cmp.Or(best, hint.Nearest(name, candidates))
+}
+
+var (
+	// commandWordRe is a word that can only be a subcommand, never a placeholder,
+	// path or value.
+	commandWordRe = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	// closedGroupRe matches a usage line that enumerates its subcommands, so a
+	// word outside them is no free positional.
+	closedGroupRe = regexp.MustCompile(`<[^<>]*\|[^<>]*>`)
+)
+
+// unknownCommands returns the `magus <cmd>` calls ix.cli lacks. Unlike the
+// guard's resolver it stops at any word it cannot be sure of, since prose holds
+// placeholders.
+func (ix *refIndex) unknownCommands(sp docSpan) []unknownRef {
+	line := strings.TrimPrefix(sp.text, "$ ")
+	segments := []string{line}
+	if sp.shell {
+		segments = strings.Split(shellSplit.Replace(line), "\n")
+	}
+	var out []unknownRef
+	for _, seg := range segments {
+		f := strings.Fields(seg)
+		if len(f) < 2 || (f[0] != "magus" && f[0] != "./magus") {
+			continue
+		}
+		level := ix.cli.Children
+		var path []string
+		var parent types.CommandTree
+		for i := 1; i < len(f); i++ {
+			w := f[i]
+			if len(path) == 0 && strings.HasPrefix(w, "-") {
+				if ix.takesValue(w) {
+					i++
+				}
+				continue
+			}
+			if !commandWordRe.MatchString(w) {
+				break
+			}
+			at := slices.IndexFunc(level, func(c types.CommandTree) bool { return c.Name == w })
+			if at < 0 {
+				if len(path) > 0 && !closedGroupRe.MatchString(parent.Usage) {
+					break
+				}
+				names := make([]string, len(level))
+				for j, c := range level {
+					names[j] = c.Name
+				}
+				r := unknownRef{Kind: refCommand, Name: strings.Join(append([]string{"magus"}, append(path, w)...), " ")}
+				if near := hint.Nearest(w, names); near != "" {
+					r.Nearest = strings.Join(append([]string{"magus"}, append(path, near)...), " ")
+				}
+				out = append(out, r)
+				break
+			}
+			parent = level[at]
+			path = append(path, w)
+			level = parent.Children
+			if len(level) == 0 {
+				break
+			}
+		}
+	}
+	return out
+}
+
+// takesValue reports whether the global flag word w consumes the next word.
+func (ix *refIndex) takesValue(w string) bool {
+	name := strings.TrimLeft(w, "-")
+	return slices.ContainsFunc(ix.cli.Flags, func(f types.CommandFlag) bool {
+		return f.Name == name && f.TakesValue
+	})
+}
+
+// configKeys is every key config.Spec lists, sorted, for suggestions.
+var configKeys = sync.OnceValue(config.KnownKeys)
+
+// configDecodes reports whether magus.yaml may nest the keys of path. It runs
+// loading's strict decode, so docs and loader agree. A key under a map, a list
+// or a self-decoding value passes.
+func configDecodes(path []string) bool {
+	var doc strings.Builder
+	for i, p := range path {
+		fmt.Fprintf(&doc, "%s%s:\n", strings.Repeat("  ", i), p)
+	}
+	dec := yaml.NewDecoder(strings.NewReader(doc.String()))
+	dec.KnownFields(true)
+	var cfg config.Config
+	var terr *yaml.TypeError
+	if err := dec.Decode(&cfg); !errors.As(err, &terr) {
+		return true
+	}
+	return !slices.ContainsFunc(terr.Errors, func(issue string) bool {
+		_, msg, _ := strings.Cut(issue, ": ")
+		into, isMap := strings.CutPrefix(msg, "cannot unmarshal !!map into ")
+		return strings.Contains(msg, " not found in type ") || isMap && !strings.HasPrefix(into, "[]")
+	})
+}
+
+var (
+	configKeyRe = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`)
+	// fileExtensions are the endings that make a dotted word a file name.
+	fileExtensions = map[string]bool{
+		"buzz": true, "db": true, "go": true, "js": true, "json": true, "jsonl": true,
+		"lock": true, "log": true, "md": true, "mod": true, "pid": true, "sh": true,
+		"sock": true, "sum": true, "token": true, "toml": true, "ts": true, "txt": true, "yaml": true, "yml": true,
+	}
+)
+
+// unknownConfigKey reports the config key span names when no such key exists. A
+// dotted word is a claim only when its first part is a top-level key.
+func unknownConfigKey(span string) (key, nearest string, unknown bool) {
+	key, _, _ = strings.Cut(span, "=")
+	key, _, _ = strings.Cut(key, ": ")
+	if !configKeyRe.MatchString(key) || fileExtensions[key[strings.LastIndexByte(key, '.')+1:]] {
+		return "", "", false
+	}
+	parts := strings.Split(key, ".")
+	if !configDecodes(parts[:1]) || configDecodes(parts) {
+		return "", "", false
+	}
+	return key, hint.Nearest(key, configKeys()), true
 }

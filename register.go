@@ -31,6 +31,8 @@ type options struct {
 	stepSpecs   []step.Spec
 	stepRules   []StepRule
 	secretsOpts []secrets.Option
+	// docsCommands is WithDocsCommands's tree.
+	docsCommands types.CommandTree
 }
 
 // sdkOption sets what only this package reads. On a bare Load it records
@@ -76,6 +78,13 @@ func WithMetricsCollection() Option {
 func WithEnv(env []string) Option {
 	env = slices.Clone(env)
 	return func(o workspace.Options) { o.Loading().Env = env }
+}
+
+// WithDocsCommands hands the knowledge build the CLI that a docs page's
+// `magus <cmd>` is judged against. Without it the docs shard judges no command
+// and records one finding that says so.
+func WithDocsCommands(tree types.CommandTree) Option {
+	return sdkOption("WithDocsCommands", func(o *options) { o.docsCommands = tree })
 }
 
 // WithStderr sends the workspace's notices (lock decisions, a run's text report when no
