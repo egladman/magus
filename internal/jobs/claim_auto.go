@@ -274,7 +274,7 @@ func ApplyClaim(ctx context.Context, root string, records []job.Declaration, ope
 	if i < 0 {
 		return job.Job{}, 0, exit.Usagef("magus job apply: nothing declares job %s, so nothing claims", rec.ID)
 	}
-	reqs, err := expandCallerClaims(ctx, root, rows[i], rec.Claim, env)
+	reqs, err := expandCallerClaims(ctx, store, root, rows[i], rec.Claim, env)
 	if err != nil {
 		return job.Job{}, 0, err
 	}
@@ -290,11 +290,10 @@ func ApplyClaim(ctx context.Context, root string, records []job.Declaration, ope
 	return stored, len(reqs), err
 }
 
-// expandCallerClaims replaces each callers request with one request per declaration
-// holding an occurrence of the symbol, leaving out one row already holds, which the store
-// would refuse. The store never reads the symbol index; it still proves every request
-// this returns.
-func expandCallerClaims(ctx context.Context, root string, row job.Job, reqs []job.ClaimRequest, env ClaimEnv) ([]job.ClaimRequest, error) {
+// expandCallerClaims replaces each callers request with one per declaration holding
+// an occurrence, skipping those row holds. A target claim brings its function's claim
+// on the same proof. The store still proves every request.
+func expandCallerClaims(ctx context.Context, store *Store, root string, row job.Job, reqs []job.ClaimRequest, env ClaimEnv) ([]job.ClaimRequest, error) {
 	var out []job.ClaimRequest
 	for _, req := range reqs {
 		if req.Callers == "" {
@@ -309,6 +308,29 @@ func expandCallerClaims(ctx context.Context, root string, row job.Job, reqs []jo
 			if !heldClaim(row, e.Path) {
 				out = append(out, e)
 			}
+		}
+	}
+	held := slices.Clone(row.Paths.Write)
+	for _, req := range out {
+		held = append(held, req.Path)
+	}
+	for _, req := range out {
+		// A released or dead-holder proof names one write path exactly, so it proves no other.
+		e, err := job.ParseClaimEvidence(req.Because)
+		if err != nil || e.Kind == job.ClaimReleased || e.Kind == job.ClaimDeadHolder {
+			continue
+		}
+		bound, _, err := targetClaims(ctx, store, []string{req.Path}, held)
+		if err != nil {
+			return nil, err
+		}
+		bound, err = PlaceDerivedClaims(ctx, store, bound)
+		if err != nil {
+			return nil, fmt.Errorf("the function a claimed target runs cannot be claimed: %w", err)
+		}
+		for _, claim := range bound {
+			out = append(out, job.ClaimRequest{Path: claim, Because: req.Because})
+			held = append(held, claim)
 		}
 	}
 	return out, nil
