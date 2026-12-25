@@ -7,8 +7,13 @@ Per the user, the name stays.
 record Eli's picks in the spec
 -- hit/review-reply names=Eli designators=the%20person --
 The person's ruling keeps it; the cache stays.
+-- hit/changelog designators=the%20person --
+- The person ruled the old key out on 12-23.
+-- pass/changelog designators=the%20user --
+- The user asked for JSON and got text.
 -- pass/change-description names=Eli designators=the%20person,the%20user --
 - Spawn keeps the model the user picked.
+- The user asked for JSON and got text.
 - A person who runs the session reads the log.
 - The rule refuses "the person ruled" and `Eli`.
 -- pass/commit-message names=Eli --

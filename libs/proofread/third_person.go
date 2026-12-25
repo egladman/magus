@@ -15,7 +15,8 @@ import (
 const RuleThirdPerson Rule = "third-person"
 
 // WithAuthorNames names the author of the judged text, for [RuleThirdPerson].
-// Each name counts as a whole word in any case. With no names and no
+// Each name counts as a whole word in any case. A one-word name that is also
+// a common word, such as Will, counts only in title case. With no names and no
 // designators the rule judges nothing.
 func WithAuthorNames(names ...string) Option {
 	return func(o *options) { o.authorNames = append(o.authorNames, names...) }
@@ -30,13 +31,14 @@ func WithAuthorDesignators(phrases ...string) Option {
 	return func(o *options) { o.authorDesignators = append(o.authorDesignators, phrases...) }
 }
 
-// A strong verb or noun states an authority anywhere. A weak one also
-// describes a product ("the model the user picked"). It counts only where the
-// designator opens a clause or the sentence dates the decision.
+// A strong verb or noun states an authority anywhere. A decision verb counts
+// where its subject heads the clause, not in "the model the user picked". A
+// saying verb also reports input, so it needs a date.
 const (
-	strongVerbs = `ruled|overruled|vetoed|decreed|signed off`
-	weakVerbs   = `decided|picked|chose|chosen|asked|approved|rejected|settled|said|wanted|requested|preferred|` +
-		`insisted|agreed|confirmed|accepted|declined|told|specified|directed|instructed|called for|made the call`
+	strongVerbs   = `ruled|overruled|vetoed|decreed|signed off`
+	decisionVerbs = `decided|picked|chose|chosen|approved|rejected|settled|agreed|confirmed|accepted|declined|` +
+		`made the call`
+	sayingVerbs = `asked|said|wanted|requested|preferred|insisted|told|specified|directed|instructed|called for`
 	strongNouns = `ruling|rulings|verdict|veto|sign-off`
 	weakNouns   = `pick|picks|decision|decisions|call|choice|choices|request|preference|direction|instruction|` +
 		`instructions|approval|word`
@@ -63,12 +65,12 @@ var (
 // pattern's first group is the designator.
 type designatorFrame struct {
 	pattern *regexp.Regexp
-	// strong frames count anywhere; the rest only where the designator opens
-	// a clause or the sentence dates the decision.
+	// strong frames count anywhere; the rest only where subject holds or the
+	// sentence dates the decision.
 	strong bool
-	// opener is set where the designator leads the frame, so it can open a
-	// clause. A passive agent never does.
-	opener bool
+	// subject is set where the designator is the subject of a decision verb,
+	// which decides when the designator heads its clause.
+	subject bool
 	// bare refuses a possessive designator: "per the person" cites the
 	// author, "per the person's workspace" does not.
 	bare bool
@@ -76,9 +78,10 @@ type designatorFrame struct {
 
 func designatorFrames(phrase string) []designatorFrame {
 	d := `(` + strings.ReplaceAll(regexp.QuoteMeta(phrase), " ", `\s+`) + `)`
-	frame := func(pattern string, strong, opener bool) designatorFrame {
-		return designatorFrame{pattern: regexp.MustCompile(`(?i)` + pattern), strong: strong, opener: opener}
+	frame := func(pattern string, strong, subject bool) designatorFrame {
+		return designatorFrame{pattern: regexp.MustCompile(`(?i)` + pattern), strong: strong, subject: subject}
 	}
+	weakVerbs := decisionVerbs + `|` + sayingVerbs
 	per := frame(`\bper\s+`+d+`\b`, true, false)
 	per.bare = true
 
@@ -86,11 +89,12 @@ func designatorFrames(phrase string) []designatorFrame {
 		per,
 		frame(`\bat\s+`+d+`'s\s+(?:request|direction|instruction|insistence)\b`, true, false),
 		frame(`\b`+d+auxiliary+`(?:`+strongVerbs+`)\b`, true, true),
-		frame(`\b`+d+auxiliary+`(?:`+weakVerbs+`)\b`, false, true),
+		frame(`\b`+d+auxiliary+`(?:`+decisionVerbs+`)\b`, false, true),
+		frame(`\b`+d+auxiliary+`(?:`+sayingVerbs+`)\b`, false, false),
 		frame(`\b(?:`+strongVerbs+`)(?:\s+out)?\s+by\s+`+d+`\b`, true, false),
 		frame(`\b(?:`+weakVerbs+`)(?:\s+out)?\s+by\s+`+d+`\b`, false, false),
 		frame(`\b`+d+`'s\s+(?:`+strongNouns+`)\b`, true, true),
-		frame(`\b`+d+`'s\s+(?:`+weakNouns+`)\b`, false, true),
+		frame(`\b`+d+`'s\s+(?:`+weakNouns+`)\b`, false, false),
 	}
 }
 
@@ -137,7 +141,7 @@ func authorNamed(para paragraph, names []string, signed func(int) bool) []Findin
 	)
 
 	for _, name := range names {
-		re := regexp.MustCompile(`(?i)\b` + strings.ReplaceAll(regexp.QuoteMeta(name), " ", `\s+`) + `\b`)
+		re := namePattern(name)
 		for _, at := range re.FindAllStringIndex(para.text, -1) {
 			if signed(at[0]) || slices.ContainsFunc(claimed, func(c [2]int) bool { return at[0] < c[1] && c[0] < at[1] }) {
 				continue
@@ -154,6 +158,26 @@ func authorNamed(para paragraph, names []string, signed func(int) bool) []Findin
 	}
 
 	return out
+}
+
+// commonWordNames are given names that are also common English words, so
+// "will" and "mark" in lowercase are the words.
+var commonWordNames = []string{
+	"art", "bill", "buck", "carol", "chase", "chip", "cliff", "dash", "dawn", "dean", "drew", "earl", "faith",
+	"frank", "grace", "guy", "hope", "hunter", "iris", "jack", "jay", "joy", "june", "lily", "mark", "max",
+	"may", "miles", "nick", "pat", "pearl", "penny", "ray", "reed", "rich", "rob", "robin", "rose", "ruby",
+	"sage", "skip", "summer", "victor", "wade", "ward", "will", "win", "woody",
+}
+
+// namePattern matches name as a whole word in any case. A one-word name
+// that is also a common word matches only in title case.
+func namePattern(name string) *regexp.Regexp {
+	quoted := strings.ReplaceAll(regexp.QuoteMeta(name), " ", `\s+`)
+	if strings.Contains(name, " ") || !slices.Contains(commonWordNames, strings.ToLower(name)) {
+		return regexp.MustCompile(`(?i)\b` + quoted + `\b`)
+	}
+
+	return regexp.MustCompile(`\b` + strings.ToUpper(name[:1]) + strings.ToLower(name[1:]) + `\b`)
 }
 
 // designatorFramed reports each frame of deciding phrase stands in, once per
@@ -184,7 +208,7 @@ func designatorFramed(para paragraph, phrase string, frames []designatorFrame, s
 }
 
 // decides reports whether the frame matched at states a decision. A weak
-// frame needs the designator to open a clause, or a date in the sentence.
+// frame needs a subject heading its clause, or a date in the sentence.
 func (f designatorFrame) decides(text string, at []int) bool {
 	if f.bare && strings.HasPrefix(text[at[1]:], "'s") {
 		return false
@@ -194,7 +218,7 @@ func (f designatorFrame) decides(text string, at []int) bool {
 		return true
 	}
 
-	if f.opener && clauseOpeners.MatchString(sentenceBefore(text, at[2])) {
+	if f.subject && clauseOpeners.MatchString(sentenceBefore(text, at[2])) {
 		return true
 	}
 

@@ -74,9 +74,34 @@ func TestThirdPersonReportsPerTheDesignator(t *testing.T) {
 	assertThirdPerson(t, got, "3:Per the person")
 }
 
-func TestThirdPersonReportsAsTheDesignatorAsked(t *testing.T) {
-	got := thirdPersonMatches(signedLead+"- The key stays, as the person asked.\n", KindChangeDescription, authorDesignators)
+func TestThirdPersonReportsASayingVerbInADatedSentence(t *testing.T) {
+	got := thirdPersonMatches(signedLead+"- The key stays, as the person asked yesterday.\n", KindChangeDescription, authorDesignators)
 	assertThirdPerson(t, got, "3:the person asked")
+}
+
+func TestThirdPersonPassesASayingVerbInAnUndatedSentence(t *testing.T) {
+	text := signedLead + "- The user asked for JSON and got text.\n" +
+		"- The key stays, as the person asked.\n"
+	got := thirdPersonMatches(text, KindChangeDescription, authorDesignators)
+	assertThirdPerson(t, got)
+}
+
+func TestThirdPersonPassesAWeakGenitiveInAnUndatedSentence(t *testing.T) {
+	got := thirdPersonMatches(signedLead+"- The user's choice of model is kept.\n", KindChangeDescription, authorDesignators)
+	assertThirdPerson(t, got)
+}
+
+func TestThirdPersonJudgesAChangelogEntry(t *testing.T) {
+	text := "## Unreleased\n\n### Fixed\n\n- The person ruled the old key out on 12-23.\n" +
+		"- The user asked for JSON and got text.\n"
+	got := thirdPersonMatches(text, KindChangelog, authorDesignators)
+	assertThirdPerson(t, got, "5:The person ruled")
+}
+
+func TestThirdPersonCountsACommonWordNameOnlyInTitleCase(t *testing.T) {
+	text := signedLead + "- Will keeps the key.\n- The key will stay.\n- Mark asked; mark the key as kept.\n"
+	got := thirdPersonMatches(text, KindChangeDescription, WithAuthorNames("will", "Mark"))
+	assertThirdPerson(t, got, "3:Will", "5:Mark")
 }
 
 func TestThirdPersonReportsAWeakVerbInADatedSentence(t *testing.T) {

@@ -2592,6 +2592,19 @@
 {"file":"terse-sentence.txtar","line":6,"kind":"agent-brief","defaults":[],"house":[]}
 {"file":"terse-sentence.txtar","line":7,"kind":"agent-brief","defaults":[],"house":[]}
 {"file":"terse-sentence.txtar","line":9,"kind":"agent-brief","defaults":[],"house":[]}
+{"file":"third-person.txtar","line":3,"kind":"change-description","defaults":[{"rule":"third-person","decision":"deny","line":4,"column":1,"match":"The person ruled"}],"house":[{"rule":"third-person","decision":"deny","line":4,"column":1,"match":"The person ruled"}]}
+{"file":"third-person.txtar","line":4,"kind":"change-description","defaults":[{"rule":"third-person","decision":"deny","line":4,"column":19,"match":"the person ruled"}],"house":[{"rule":"third-person","decision":"deny","line":4,"column":19,"match":"the person ruled"}]}
+{"file":"third-person.txtar","line":5,"kind":"change-description","defaults":[{"rule":"third-person","decision":"deny","line":4,"column":1,"match":"Per the user"}],"house":[{"rule":"third-person","decision":"deny","line":4,"column":1,"match":"Per the user"}]}
+{"file":"third-person.txtar","line":7,"kind":"commit-message","defaults":[{"rule":"third-person","decision":"deny","line":1,"column":8,"match":"Eli"}],"house":[{"rule":"third-person","decision":"deny","line":1,"column":8,"match":"Eli"}]}
+{"file":"third-person.txtar","line":9,"kind":"review-reply","defaults":[{"rule":"third-person","decision":"deny","line":1,"column":1,"match":"The person's ruling"}],"house":[{"rule":"third-person","decision":"deny","line":1,"column":1,"match":"The person's ruling"}]}
+{"file":"third-person.txtar","line":11,"kind":"changelog","defaults":[{"rule":"third-person","decision":"deny","line":1,"column":3,"match":"The person ruled"}],"house":[{"rule":"third-person","decision":"deny","line":1,"column":3,"match":"The person ruled"}]}
+{"file":"third-person.txtar","line":13,"kind":"changelog","defaults":[],"house":[]}
+{"file":"third-person.txtar","line":15,"kind":"change-description","defaults":[],"house":[]}
+{"file":"third-person.txtar","line":16,"kind":"change-description","defaults":[],"house":[]}
+{"file":"third-person.txtar","line":17,"kind":"change-description","defaults":[],"house":[]}
+{"file":"third-person.txtar","line":18,"kind":"change-description","defaults":[],"house":[]}
+{"file":"third-person.txtar","line":20,"kind":"commit-message","defaults":[],"house":[]}
+{"file":"third-person.txtar","line":22,"kind":"review-reply","defaults":[],"house":[]}
 {"file":"tool-boundary.txtar","line":3,"kind":"tool-description","defaults":[{"rule":"tool-boundary","decision":"advise","line":1}],"house":[{"rule":"tool-boundary","decision":"deny","line":1}]}
 {"file":"tool-boundary.txtar","line":4,"kind":"tool-description","defaults":[{"rule":"tool-boundary","decision":"advise","line":1}],"house":[{"rule":"tool-boundary","decision":"deny","line":1}]}
 {"file":"tool-boundary.txtar","line":6,"kind":"tool-description","defaults":[],"house":[]}

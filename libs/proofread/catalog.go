@@ -196,10 +196,11 @@ var coreTexts = map[Rule]ruleText{
 			"itself, or link the decision record that holds it. The caller passes the author's names, which count " +
 			"anywhere, and the designators its workspace uses for the author, which count only as the subject of a " +
 			"verb of deciding, a passive agent, a genitive such as \"the person's ruling\", or after \"per\". A " +
-			"verb that also describes a product, such as \"picked\", counts only where the designator opens a " +
-			"clause or the sentence dates the decision, so \"the model the user picked\" passes. Code, quotes, " +
-			"URLs, @mentions and signed trailers are mentions. With no names and no designators, the rule " +
-			"judges nothing.",
+			"decision verb such as \"picked\" counts only where the designator heads its clause, and a verb of " +
+			"saying such as \"asked\" only in a sentence that dates it, so \"the model the user picked\" and " +
+			"\"the user asked for JSON and got text\" pass. A name that is also a common word, such as Will, " +
+			"counts only in title case. Code, quotes, URLs, @mentions and signed trailers are mentions. With no " +
+			"names and no designators, the rule judges nothing.",
 	},
 	RuleBlame: {
 		code:      "PRF2001",
