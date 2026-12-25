@@ -43,7 +43,7 @@ export fun estimate(limit: int, repo: str, now: double, get: fun (path: str) > r
     if (limit < 1) {
         return result\fail::<int>("queue forecast needs a positive depth limit");
     }
-    final listing = get("workflows/queue.yaml/runs?branch=main&status=completed&exclude_pull_requests=true&per_page=50");
+    final listing = get("workflows/queue.yaml/runs?branch=main&status=completed&exclude_pull_requests=true&per_page=100");
     if (listing.error -> err) {
         return result\fail::<int>(err.message);
     }
@@ -110,7 +110,7 @@ export fun estimate(limit: int, repo: str, now: double, get: fun (path: str) > r
     }
 }
 
-// Forecasting is optional. Bound the delay to one listing of 50 runs. Each
+// Forecasting is optional. Bound the delay to one listing of 100 runs. Each
 // listed run costs one job page, with a short timeout and no retries.
 export fun depth(limit: int) > result\Result::<int> {
     final repo = os\env("GITHUB_REPOSITORY") ?? "";
