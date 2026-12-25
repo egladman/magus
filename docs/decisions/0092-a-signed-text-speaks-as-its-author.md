@@ -33,16 +33,16 @@ author's identity as input.
 
 ## Decision
 
-| item | State |
-| --- | --- |
-| D1. A house rule, `third-person` (PRF1007, dimension `stance`), sits beside `first-person` and `second-person`. | done |
-| D2. The caller names the author: `WithAuthorNames` and `WithAuthorDesignators`, or `--author-names` and `--author-designators` files. With neither, the rule judges nothing. No name or phrase ships in the library. | done |
-| D3. A name counts anywhere in the author's own words. A one-word name that is also a common word, such as Will, counts only in title case. | done |
-| D4. A designator counts only in a frame of deciding: a strong verb (`ruled`) or noun (`ruling`) anywhere, `per`, a decision verb whose subject heads its clause, and any other verb, passive or genitive of deciding only in a sentence that dates it. | done |
-| D5. The kinds an author signs list the rule: change-description, commit-message, issue, review-summary, review-inline, review-reply and changelog. Pages, agent directives and decision records stay unjudged. | done |
-| D6. This repository denies it, with `the person` and `the user` as designators in `hack/policy/proofread.buzz`. | done |
-| D7. The guard and the `pr-description` check pass the head commit's author name, or the pull request head's under GitHub's test merge, never the local `user.name`. | done |
-| D8. `authorVoiceProblems` and `committerNames` go; the rule judges what they judged. | done |
+| item                                                                                                                                                                                                                                                   | State |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
+| D1. A house rule, `third-person` (PRF1007, dimension `stance`), sits beside `first-person` and `second-person`.                                                                                                                                        | done  |
+| D2. The caller names the author: `WithAuthorNames` and `WithAuthorDesignators`, or `--author-names` and `--author-designators` files. With neither, the rule judges nothing. No name or phrase ships in the library.                                   | done  |
+| D3. A name counts anywhere in the author's own words. A one-word name that is also a common word, such as Will, counts only in title case.                                                                                                             | done  |
+| D4. A designator counts only in a frame of deciding: a strong verb (`ruled`) or noun (`ruling`) anywhere, `per`, a decision verb whose subject heads its clause, and any other verb, passive or genitive of deciding only in a sentence that dates it. | done  |
+| D5. The kinds an author signs list the rule: change-description, commit-message, issue, review-summary, review-inline, review-reply and changelog. Pages, agent directives and decision records stay unjudged.                                         | done  |
+| D6. This repository denies it, with `the person` and `the user` as designators in `hack/policy/proofread.buzz`.                                                                                                                                        | done  |
+| D7. The guard and the `pr-description` check pass the head commit's author name, or the pull request head's under GitHub's test merge, never the local `user.name`.                                                                                    | done  |
+| D8. `authorVoiceProblems` and `committerNames` go; the rule judges what they judged.                                                                                                                                                                   | done  |
 
 The fix line says to state the reason itself, or to link the decision record that
 holds it. First person stays open: "I ruled that out because" passes.
