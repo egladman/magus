@@ -23,13 +23,19 @@ count, so the rest of this page is what it can't.
 ## Description shape
 
 Open with intent, no heading: a sentence or two on what you set out to do and why.
+Write it as yourself. "I kept hitting cold builds after a rename" is fine; a signed
+text says "I".
 
-Then what you implemented, one bullet per theme, present tense, the code as subject.
-"`Evict` drops the oldest entry first." A theme gathers the changes that serve one
+A one-change pull request may stop there, or add one short paragraph. Reach for
+bullets when there are themes to separate: one per theme, the code as subject
+("`Evict` drops the oldest entry first"). A theme gathers the changes that serve one
 purpose, so a large pull request summarizes instead of listing every change.
 
-Every bullet owes its evidence on its own line: an output ref, a test name or a path.
-A bullet you can't back that way is a task, not a claim.
+Give the evidence once: the output ref, test or path that backs the change. Don't hang
+a test name off every bullet.
+
+Don't date a decision. "On 12-23 I ruled it out" points at a conversation the reader
+can't open. Say the reason, or link the run, issue or record that holds it.
 
 The guard caps the words after the lead, and the cap grows with each doubling of the
 changes. One change earns 110 words, 2 to 3 earn 160, 4 to 7 earn 210, 8 to 15 earn
@@ -51,8 +57,8 @@ Next is not a checklist for finishing the current pull request. Do not fill it w
 monitoring PR checks, requesting review, waiting for approval or merging. State a material
 limitation in the implementation description or Considerations instead.
 
-The lead is the one place for an opinion ("I'd rather pin it now"). Your own words carry
-your voice, so draft the lead from what you said about the change.
+An opinion is welcome ("I'd rather pin it now"). Your own words carry your voice, so
+draft from what you said about the change, and keep it casual.
 
 Keep it short. A reviewer reads the diff anyway, so don't restate it. Say what the diff
 can't: why, and what's missing.

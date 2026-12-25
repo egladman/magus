@@ -7,6 +7,7 @@ import (
 	"hash/fnv"
 	"io/fs"
 	"maps"
+	"net/url"
 	"path"
 	"slices"
 	"strconv"
@@ -60,6 +61,9 @@ type labeledCase struct {
 	Event proofread.Event
 	// LocalBranches are the local-only branch names a case is judged with.
 	LocalBranches []string
+	// AuthorNames and AuthorDesignators name the author a case is judged
+	// as written by.
+	AuthorNames, AuthorDesignators []string
 	// Language is the source language a code-comment case is judged as.
 	Language proofread.SourceLanguage
 	// Voice is what the case file's author sections measure, or nil when it
@@ -253,6 +257,18 @@ func parseHeader(header string, doc proofread.RuleDoc) (labeledCase, bool, error
 			}
 		case "branches":
 			out.LocalBranches = strings.Split(value, ",")
+		case "names", "designators":
+			list, err := escapedList(value)
+			if err != nil {
+				return labeledCase{}, false, fmt.Errorf("%s=%q: %w", key, value, err)
+			}
+
+			target := &out.AuthorNames
+			if key == "designators" {
+				target = &out.AuthorDesignators
+			}
+
+			*target = list
 		case "lang":
 			lang, ok := proofread.ParseLanguage(value)
 			if !ok {
@@ -274,6 +290,24 @@ func parseHeader(header string, doc proofread.RuleDoc) (labeledCase, bool, error
 	return out, whole, nil
 }
 
+// escapedList splits a comma-separated attribute value, each entry
+// percent-escaped, since a header splits at spaces and a designator holds
+// one: designators=the%20person.
+func escapedList(value string) ([]string, error) {
+	var out []string
+
+	for _, entry := range strings.Split(value, ",") {
+		unescaped, err := url.PathUnescape(entry)
+		if err != nil {
+			return nil, err
+		}
+
+		out = append(out, unescaped)
+	}
+
+	return out, nil
+}
+
 // Fires reports whether the case's rule reports its text, judged with every
 // rule at its default decision and the case's rule turned on where it is house
 // style, under the case's voice when it has one. The other rules run because a
@@ -288,6 +322,7 @@ func (c labeledCase) Findings(extra ...proofread.Option) []proofread.Finding {
 	opts := []proofread.Option{
 		proofread.WithThreadLength(c.ThreadLength), proofread.WithEvent(c.Event), proofread.WithVoice(c.Voice),
 		proofread.WithLocalBranches(c.LocalBranches...),
+		proofread.WithAuthorNames(c.AuthorNames...), proofread.WithAuthorDesignators(c.AuthorDesignators...),
 	}
 
 	if c.Language != "" {

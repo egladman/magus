@@ -281,6 +281,7 @@ or a model. magus never picks a model live: re-fork to change a tier.
 | frontier | work moved up after it failed its criteria at design |
 | design | architecture, ambiguous ownership, public APIs, migrations, security, integration |
 | bounded | isolated implementation with a clear contract and a bounded set of projects, and tracing behavior through code |
+| bulk | routine work whose scope is too large for routine's context cap, which `{{cmd "job fork"}}` advises |
 | routine | mechanical edits, fixtures, docs, inventory, and lookups the graph answers (exists, depends-on, is-generated) |
 
 If the host cannot select models or reasoning effort, keep its default. Tool access

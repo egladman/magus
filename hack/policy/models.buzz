@@ -17,6 +17,7 @@ export object Model {
 export fun newClaude(tier: modeltiers\ModelTier) > Model {
     return match (tier) {
         .routine -> Model{id = "claude-haiku-5-5"},
+        .bulk -> Model{id = "claude-haiku-5-5"},
         .bounded -> Model{id = "claude-sonnet-5-5"},
         .design -> Model{id = "claude-opus-5-5", effort = Effort.medium},
         .frontier -> Model{id = "claude-fable-5-2", effort = Effort.high},
@@ -26,6 +27,7 @@ export fun newClaude(tier: modeltiers\ModelTier) > Model {
 export fun newCodex(tier: modeltiers\ModelTier) > Model {
     return match (tier) {
         .routine -> Model{id = "gpt-6-luna"},
+        .bulk -> Model{id = "gpt-6-luna"},
         .bounded -> Model{id = "gpt-6.1-sol"},
         .design -> Model{id = "gpt-6.3-astra", effort = Effort.medium},
         .frontier -> Model{id = "gpt-6.3-astra", effort = Effort.high},
@@ -35,6 +37,7 @@ export fun newCodex(tier: modeltiers\ModelTier) > Model {
 export fun newCursor(tier: modeltiers\ModelTier) > Model {
     return match (tier) {
         .routine -> Model{id = "composer-2.5"},
+        .bulk -> Model{id = "composer-2.5"},
         .bounded -> Model{id = "claude-sonnet-5-5-medium"},
         .design -> Model{id = "claude-opus-5-5-high"},
         .frontier -> Model{id = "claude-opus-5-5-high"},
@@ -44,6 +47,7 @@ export fun newCursor(tier: modeltiers\ModelTier) > Model {
 export fun newOpenCode(tier: modeltiers\ModelTier) > Model {
     return match (tier) {
         .routine -> Model{id = "anthropic/claude-haiku-5-5"},
+        .bulk -> Model{id = "anthropic/claude-haiku-5-5"},
         .bounded -> Model{id = "anthropic/claude-sonnet-5-5"},
         .design -> Model{id = "anthropic/claude-opus-5-5", effort = Effort.medium},
         .frontier -> Model{id = "anthropic/claude-fable-5-1", effort = Effort.high},
@@ -59,6 +63,7 @@ export fun opencode(tier: modeltiers\ModelTier) > str { return newOpenCode(tier)
 fun tierName(tier: modeltiers\ModelTier) > str {
     return match (tier) {
         .routine -> "routine",
+        .bulk -> "bulk",
         .bounded -> "bounded",
         .design -> "design",
         .frontier -> "frontier",

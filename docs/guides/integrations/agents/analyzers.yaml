@@ -2,6 +2,17 @@
 # this project's files only, and paths are relative to this directory; the
 # root analyzers.yaml describes the shape.
 
+references-resolve:
+  exits:
+    - path: leases.md
+      kind: path
+      name: ./notes/a
+      reason: an example of a write path whose file name holds a `#`, not a file here
+    - path: opencode.md
+      kind: config-key
+      name: mcp.magus
+      reason: a key in OpenCode's own config, not in magus.yaml
+
 proofread:
   # file: {rule: count} of the code-comment deny findings a file still holds,
   # which hack/lint/code-comments-follow-proofread-rules.buzz holds it to. A
@@ -42,3 +53,16 @@ proofread:
     opencode-plugin.live.test.ts: {code-comment-budget: 4, code-comment-sentence: 7, comment-caps: 6, comment-history: 1, doc-path: 1, provenance: 1}
     opencode-plugin.test.ts: {code-comment-budget: 4, code-comment-sentence: 5, comment-caps: 4, comment-history: 3}
     proofread-reply.buzz: {code-comment-budget: 1, code-comment-sentence: 7, comment-caps: 2}
+
+namewords:
+  # file: [Recv.Name or Name] of each function or method whose name ends in a word
+  # libs/conventions/namewords/refused-words.yaml refuses. namewords judges the .go
+  # rows, hack/lint/names-say-what-not-where.buzz the .buzz rows. The list only shrinks.
+  baseline:
+    lib/hook.buzz: [workspaceRootAt]
+    magus-command.buzz: [replyOf]
+    magus-duration.buzz: [digestOf]
+    magus-session-load-claude-code.buzz: [listAt]
+    magus-session-load-cursor.buzz: [pathOf, workspaceOf]
+    magus-session.buzz: [fixFor, leaseFrom]
+    proofread-reply.buzz: [pendingFrom, textOf]

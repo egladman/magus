@@ -393,7 +393,7 @@ var allChecks = []checkDef{
 	},
 	{
 		Name:           "agent-skills",
-		Doc:            "installed agent skills still current with this binary",
+		Doc:            "installed agent skills current with this binary, each carrying the switch that stops a host loading it on a description match",
 		Evidence:       check.EvidenceMeasured,
 		NeedsWorkspace: true,
 		run:            func(ctx context.Context, r *runner, _ []*types.Project) check.Check { return r.checkAgentSkills(ctx) },

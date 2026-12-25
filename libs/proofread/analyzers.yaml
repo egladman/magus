@@ -95,3 +95,16 @@ proofread:
     voice_drift.go: {code-comment-budget: 4, code-comment-sentence: 5, provenance: 1}
     voice_drift_test.go: {code-comment-budget: 1}
     voice_test.go: {doc-path: 9, provenance: 5}
+
+namewords:
+  # file: [Recv.Name or Name] of each function or method whose name ends in a word
+  # libs/conventions/namewords/refused-words.yaml refuses. namewords judges the .go
+  # rows, hack/lint/names-say-what-not-where.buzz the .buzz rows. The list only shrinks.
+  baseline:
+    cmd/proofread/main.go: [sourceAt, table.decisionsAt]
+    diagnostic.go: [lineAt]
+    prefilter.go: [prefilter.matchAt]
+    proofread.go: [paragraph.lineAt]
+    suppress_test.go: [simplyAt]
+    voice.go: [sentenceAt]
+    voice_drift.go: [cutAt]

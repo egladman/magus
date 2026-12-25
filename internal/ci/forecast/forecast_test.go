@@ -559,3 +559,83 @@ func (s *PlanStagesSuite) TestReplayingLetsAStageRepeatWhatAnEarlierOneComputed(
 	f := Model{Needs: s.needs}.Replaying(unitList(".:build"))
 	s.Empty(f.Repeats([][]types.Unit{unitList(".:lint"), unitList(".:test")}))
 }
+
+// WidthSuite holds targets that each hold several of a shard's slots.
+type WidthSuite struct{ suite.Suite }
+
+func TestWidthSuite(t *testing.T) { suite.Run(t, new(WidthSuite)) }
+
+// widths gives each named project:target width slots.
+func widths(width int, units ...string) map[types.Unit]int {
+	out := map[types.Unit]int{}
+	for _, u := range units {
+		out[unit(u)] = width
+	}
+	return out
+}
+
+// peaked is a history recording each named project:target at a minute
+// and its peak in GiB.
+func peaked(gib map[string]int64) History {
+	durations := map[string]int64{}
+	for name := range gib {
+		durations[name] = 60_000
+	}
+	h := measured(1, durations)
+	for name, g := range gib {
+		u := unit(name)
+		seedPeak(&h, u.Project, u.Target, g<<30)
+	}
+	return h
+}
+
+func (s *WidthSuite) TestUnitsThatEachFillARunnerGetAShardEach() {
+	h := measured(30_000, map[string]int64{"docs:build": 60_000})
+	h.WorkspaceFallbackMs = 600_000
+	races := []string{".:race-a", ".:race-b", ".:race-c", ".:race-d"}
+	us := unitList(append([]string{"docs:build"}, races...)...)
+	f := Model{History: h, Slots: 4, MemoryBudgetBytes: BudgetBytes(16384)}
+
+	s.Len(f.Plan(us, 5), 1, "four one-slot guesses run at once, so one shard looks as fast")
+	f.Widths = widths(4, races...)
+	s.Equal([][]string{{".:race-a", "docs:build"}, {".:race-b"}, {".:race-c"}, {".:race-d"}}, names(f.Plan(us, 5)))
+}
+
+func (s *WidthSuite) TestAWidthPastTheShardHoldsItAll() {
+	f := Model{
+		History: peaked(map[string]int64{"a:test": 8, "b:test": 1, "c:test": 1}),
+		Slots:   4,
+		Widths:  map[types.Unit]int{unit("a:test"): 16, unit("b:test"): -1},
+	}
+	s.Equal(int64(8)<<30, f.peak(unitList("a:test", "b:test", "c:test")), "a holds all four slots, so it peaks alone")
+	s.Equal(int64(2)<<30, f.peak(unitList("b:test", "c:test")), "below 1 and absent each hold one")
+}
+
+func (s *WidthSuite) TestTargetsThatEachFillTheSlotsPeakOneAtATime() {
+	us := unitList(".:race-a", ".:race-b")
+	f := Model{
+		History:           peaked(map[string]int64{".:race-a": 10, ".:race-b": 10}),
+		Slots:             4,
+		MemoryBudgetBytes: 12 << 30,
+		Widths:            widths(4, ".:race-a", ".:race-b"),
+	}
+	s.Equal(int64(10)<<30, f.peak(us))
+	s.Empty(f.OverBudget([][]types.Unit{us}))
+}
+
+func (s *WidthSuite) TestAPeakIsTheMostThatRunsAtOnce() {
+	f := Model{
+		History: peaked(map[string]int64{"a:test": 8, "b:test": 5, "c:test": 5}),
+		Slots:   4,
+		Widths:  map[types.Unit]int{unit("a:test"): 3, unit("b:test"): 2, unit("c:test"): 2},
+	}
+	s.Equal(int64(10)<<30, f.peak(unitList("a:test", "b:test", "c:test")), "b and c together outweigh a alone")
+}
+
+func (s *WidthSuite) TestAColdPlanCountsAWideTargetOncePerSlot() {
+	us := unitList("a:race", "b:lint", "c:lint", "d:lint", "e:lint")
+	f := Model{Slots: 4, MemoryBudgetBytes: noBudget}
+	s.Equal([][]string{{"a:race", "c:lint", "e:lint"}, {"b:lint", "d:lint"}}, names(f.Plan(us, 2)))
+	f.Widths = widths(4, "a:race")
+	s.Equal([][]string{{"a:race"}, {"b:lint", "c:lint", "d:lint", "e:lint"}}, names(f.Plan(us, 2)))
+}

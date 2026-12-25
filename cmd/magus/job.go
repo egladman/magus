@@ -330,7 +330,7 @@ func openJobs(ctx context.Context, root string, o jobOpen) (*jobs.Store, error) 
 		}
 		loc.ModelTierMatrix = jobs.ComposeModelTierMatrix(m.ModelTierMatrix(), userMatrix)
 		loc.SpawnRule = viewInternals(m).CheckSpawn
-		loc.SpawnCeiling = viewInternals(m).SpawnCeiling
+		loc.RuleSetting = viewInternals(m).RuleSetting
 		loc.Owners = func(ctx context.Context, files []string) ([]string, error) {
 			res, err := m.AffectedFromPaths(ctx, files)
 			if err != nil {

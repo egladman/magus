@@ -106,6 +106,10 @@ type Inputs struct {
 	// without this a notes store becomes kind:doc nodes and stops being distinguishable
 	// from documentation.
 	NotesPath string
+	// Commands is the CLI's root command. A doc's `magus <cmd>` is judged against its
+	// children and global flags; left zero, the docs shard judges no command and
+	// records one unjudged ref instead.
+	Commands types.CommandTree
 	// Notes carries the workspace's human-authored notes with their anchors already
 	// resolved to node IDs (empty unless knowledge.notes.path is declared). Committed to
 	// the repo, so deterministic and remote-shareable.
@@ -306,7 +310,7 @@ func assembleDomain(in Inputs) []Shard {
 		if tree == nil {
 			tree = WalkTree(in.Root)
 		}
-		if d, cites := assembleDocsIn(tree, in.Spells, in.Graph.Projects, in.NotesPath); len(d.Nodes) > 0 {
+		if d, cites := assembleDocsIn(tree, in.Spells, in.Graph.Projects, in.NotesPath, in.Commands); len(d.Nodes) > 0 {
 			for _, n := range d.Nodes {
 				pathToNode[n.Source] = n.ID
 			}
@@ -996,8 +1000,9 @@ func splitEdges(nodes []types.KnowledgeNode, edges []types.KnowledgeEdge) []type
 	return out
 }
 
-// splitRoot is the non-test file in file's directory, with its extension, whose stem is the
-// longest file's stem extends at an underscore, and the rest of file's stem after it.
+// splitRoot finds the non-test file in file's directory, with its extension, that
+// file's stem extends at an underscore. Of those it takes the longest stem, and it
+// returns the rest of file's stem after it.
 func splitRoot(file string, files map[string]types.KnowledgeNode) (root, suffix string, ok bool) {
 	dir, ext := path.Dir(file), path.Ext(file)
 	stem := strings.TrimSuffix(path.Base(file), ext)

@@ -34,7 +34,7 @@ func TestVoiceDriftFiresOnAnAgentDraft(t *testing.T) {
 			t.Fatalf("voice-drift on %s = %+v, want one advise finding coded PRF1040", kind, got)
 		}
 
-		want := fmt.Sprintf("This %s reads further from your own review comments than 95%% of your writing does (",
+		want := fmt.Sprintf("This %s reads further from your own pull requests, issues and reviews than 95%% of your writing does (",
 			voiceDraftNames[kind])
 		if !strings.HasPrefix(got[0].Message, want) || strings.Count(got[0].Message, "; ") != 2 ||
 			!strings.Contains(got[0].Message, "(yours: none), higher") {
@@ -58,7 +58,7 @@ func TestVoiceDriftAbstains(t *testing.T) {
 	v := authorVoice(t)
 	words := strings.Fields(agentDraft)
 	punctuationOnly := map[Feature]float64{"punctuation.paren": 0, "punctuation.comma": 1}
-	shortWindows := &Voice{APIVersion: VoiceSchema, Kinds: map[Kind]VoiceStats{KindReviewReply: {
+	shortWindows := &Voice{APIVersion: VoiceSchema, Kinds: map[Kind]VoiceStats{KindChangeDescription: {
 		Windows: Windows{punctuationOnly, punctuationOnly, punctuationOnly},
 	}}}
 
@@ -67,7 +67,7 @@ func TestVoiceDriftAbstains(t *testing.T) {
 		kind       Kind
 		voice      *Voice
 	}{
-		{"on a kind the voice lacks", agentDraft, KindIssue, v},
+		{"on a kind the voice lacks", agentDraft, KindCommitMessage, v},
 		{"under 15 words", "Summary: the key (sorted) is stable; and the tests, and docs, pass.", KindReviewReply, v},
 		{"under 200 words", strings.Join(words[:150], " "), KindReviewReply, v},
 		{"with no window measuring every feature the draft does", agentDraft, KindReviewReply, shortWindows},
@@ -277,7 +277,7 @@ func TestDriftMessageNamesTheThreeSmallestP(t *testing.T) {
 		"function_words.and":    {1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 20},
 	}
 
-	want := `This description reads further from your own change descriptions than 95% of your writing does ` +
+	want := `This description reads further from your own pull requests, issues and reviews than 95% of your writing does ` +
 		`(346 words): parentheses 2.9 per 100 words (yours: 0 to 0.5), higher; semicolons 2.9 per 100 words ` +
 		`(yours: none), higher; "and" 29 per 1000 words (yours: 2 to 15), higher. Read it against how you write.`
 	if got := driftMessage(spec(KindChangeDescription), 346, parts, reference); got != want {

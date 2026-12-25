@@ -687,6 +687,11 @@ specific behind it, and padding.
 - `tense`: the present tense, describing the code after the change, with no `will`. A page
   may speak as the project (`we believe`), but no author is the actor of a change
   (`we added`), and a pull request names no author at all.
+- `third-person`: a pull request, commit, issue, changelog entry or review is published as
+  its author, who is `I` there. It names neither the author nor `the person` or `the user`
+  stating a decision (`the person ruled`, `per the person`); it gives the reason, or links
+  the decision record. The guard and the `pr-description` check pass the head commit's
+  author name, and `hack/policy/proofread.buzz` holds the designators.
 
 Hand-written text an agent loads, such as AGENTS.md, is `agent-brief` and meets three
 more rules: no sentence over 25 words (`terse-sentence`), no paragraph or list item over
@@ -780,6 +785,14 @@ git rev-parse HEAD
 
 The two revisions must match before the worker retries the refused call.
 Review each affected job before advancing it.
+
+A job that records no checkout, such as a read-only job forked without
+`--checkout`, is judged in the checkout it was forked in, which its job store
+names. When the session's binary cannot load the job's authority, the hook
+hands each call to that checkout's `./magus` while a live job pins it, as it
+does for a call that lands in a job checkout. When that binary is unpinned or
+gone, the denial says so. Give the job a checkout of its own with
+`./magus job fork <job> --checkout <dir>`, or end it.
 
 When this repository's binary cannot load its sources or current store schema,
 run `./magus buzz hack/dev/bootstrap-checkout.buzz -- --recover`.

@@ -290,6 +290,7 @@ github.com/egladman/magus.WithComposeRoots func(paths ...string) ComposeOption
 github.com/egladman/magus.WithComposeSpell func(name string) ComposeOption
 github.com/egladman/magus.WithConfigFile func(path string) Option
 github.com/egladman/magus.WithDependsOn func(paths ...string) ProjectOption
+github.com/egladman/magus.WithDocsCommands func(tree github.com/egladman/magus/types.CommandTree) Option
 github.com/egladman/magus.WithDryRun func() RunOption
 github.com/egladman/magus.WithEnv func(env []string) Option
 github.com/egladman/magus.WithExtraArgs func(args []string) RunOption
@@ -1546,6 +1547,9 @@ github.com/egladman/magus/types.CoChange.Count field int "json:\"count\"  yaml:\
 github.com/egladman/magus/types.CoChange.Hidden field bool "json:\"hidden,omitempty\" yaml:\"hidden,omitempty\""
 github.com/egladman/magus/types.CodeOrigin func(c DiagnosticCode) DiagnosticOrigin
 github.com/egladman/magus/types.CodeURL func(c DiagnosticCode) string
+github.com/egladman/magus/types.CommandFlag type struct
+github.com/egladman/magus/types.CommandFlag.Name field string
+github.com/egladman/magus/types.CommandFlag.TakesValue field bool
 github.com/egladman/magus/types.CommandInvocation type struct
 github.com/egladman/magus/types.CommandInvocation.Args field []string
 github.com/egladman/magus/types.CommandInvocation.Path field string
@@ -1589,6 +1593,11 @@ github.com/egladman/magus/types.CommandSpawn.Line field string
 github.com/egladman/magus/types.CommandSpawn.Unclassified field bool
 github.com/egladman/magus/types.CommandSpawn.Unplaced field []string
 github.com/egladman/magus/types.CommandSpawn.Writes field []string
+github.com/egladman/magus/types.CommandTree type struct
+github.com/egladman/magus/types.CommandTree.Children field []CommandTree
+github.com/egladman/magus/types.CommandTree.Flags field []CommandFlag
+github.com/egladman/magus/types.CommandTree.Name field string
+github.com/egladman/magus/types.CommandTree.Usage field string
 github.com/egladman/magus/types.CommandWrite type struct
 github.com/egladman/magus/types.CommandWrite.Call field string
 github.com/egladman/magus/types.CommandWrite.Computed field bool
@@ -2570,6 +2579,9 @@ github.com/egladman/magus/types.HarnessReplace const HarnessChangeOp = "replace"
 github.com/egladman/magus/types.HarnessRetire const HarnessChangeOp = "retire"
 github.com/egladman/magus/types.HarnessSet const HarnessChangeOp = "set"
 github.com/egladman/magus/types.HarnessSkills type struct
+github.com/egladman/magus/types.HarnessSkills.Check method func() error
+github.com/egladman/magus/types.HarnessSkills.Files field map[string]string "json:\"files,omitempty\""
+github.com/egladman/magus/types.HarnessSkills.Frontmatter field map[string]string "json:\"frontmatter,omitempty\""
 github.com/egladman/magus/types.HarnessSkills.Paths field []string "json:\"paths\""
 github.com/egladman/magus/types.HarnessTool type struct
 github.com/egladman/magus/types.HarnessTool.Capability field ToolCapability "json:\"capability\""
@@ -2791,6 +2803,7 @@ github.com/egladman/magus/types.JobOutcome.Projects field []string "json:\"proje
 github.com/egladman/magus/types.JobOutcome.Reason field string "json:\"reason,omitempty\"        yaml:\"reason,omitempty\""
 github.com/egladman/magus/types.JobOutcome.Retry field github.com/egladman/magus/libs/safetyscissors/job.RetryChange "json:\"retry,omitempty\"         yaml:\"retry,omitempty\""
 github.com/egladman/magus/types.JobOutcome.ReworkRounds field int "json:\"rework_rounds,omitempty\" yaml:\"rework_rounds,omitempty\""
+github.com/egladman/magus/types.JobOutcome.ScopeBytes field int64 "json:\"scope_bytes,omitzero\" yaml:\"scope_bytes,omitempty\""
 github.com/egladman/magus/types.JobOutcome.Site field string "json:\"site,omitempty\"          yaml:\"site,omitempty\""
 github.com/egladman/magus/types.JobOutcome.Skills field github.com/egladman/magus/libs/safetyscissors/tier.SkillVariant "json:\"skills,omitempty\"        yaml:\"skills,omitempty\""
 github.com/egladman/magus/types.JobOutcome.Source field github.com/egladman/magus/libs/safetyscissors/tier.Source "json:\"source,omitempty\"        yaml:\"source,omitempty\""

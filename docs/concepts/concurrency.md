@@ -241,7 +241,7 @@ Key properties:
 - **Crash-safe.** It is an OS file lock (`flock`), which the kernel releases when the
   holding process exits or crashes, never a stale PID file that would wedge a project
   after a `Ctrl-C`.
-- **Taken by every real run**, not just `generate`/`clean`. Even `magus test` writes
+- **Taken by every real run**, not just `generate`/`clean`. Even `magus run test` writes
   the project's cache and run log, so two concurrent runs on one project contend
   regardless of whether either touches the source tree.
 

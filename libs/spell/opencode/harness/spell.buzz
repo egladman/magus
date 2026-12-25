@@ -26,8 +26,10 @@ export fun mgs_getHarness() > Harness {
     };
 }
 
+// disable-model-invocation stops OpenCode offering a skill to the model; @skill-id still
+// loads it. https://opencode.ai/docs/skills/
 export fun mgs_getSkills() > HarnessSkills {
-    return HarnessSkills{paths = [".opencode/skills"]};
+    return HarnessSkills{paths = [".opencode/skills"], frontmatter = {"disable-model-invocation": "true"}};
 }
 
 // The hooks the guard plugin would run were they wired through a config. With no config
@@ -220,6 +222,13 @@ test "the harness installs its plugin and runtime beside .opencode/skills" {
     assert\equal(mgs_getHarness().guard, want: "plugin", message: "no config path is not skills-only");
     assert\equal(mgs_getHarness().assets.len(), want: 4, message: "plugin and activation runtime; the binary owns its managed glue");
     assert\equal(mgs_getSkills().paths.join(","), want: ".opencode/skills", message: "OpenCode reads .opencode/skills");
+}
+
+test "mgs_getSkills turns off model invocation" {
+    final skills = mgs_getSkills();
+    assert\equal(skills.frontmatter.size(), want: 1, message: "one switch");
+    assert\equal(skills.frontmatter["disable-model-invocation"], want: "true", message: "a skill loads only when named or demanded");
+    assert\equal(skills.files.len(), want: 0, message: "OpenCode reads no file beside SKILL.md");
 }
 
 test "mgs_getMcp points OpenCode at a stdio server it configures itself" {

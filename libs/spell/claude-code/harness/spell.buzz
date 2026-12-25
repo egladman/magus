@@ -401,8 +401,11 @@ export fun mgs_getHarness() > Harness {
         assets = glueAssets(GLUE_DIR, hooks: claude_hooks())};
 }
 
+// disable-model-invocation keeps a skill's description out of context, so the model
+// never loads one on its own; a person still opens it with /name.
+// https://code.claude.com/docs/en/skills
 export fun mgs_getSkills() > HarnessSkills {
-    return HarnessSkills{paths = [".claude/skills"]};
+    return HarnessSkills{paths = [".claude/skills"], frontmatter = {"disable-model-invocation": "true"}};
 }
 
 // User owns Claude Code MCP registration. Magus prints the host CLI sketch. Project scope
@@ -581,6 +584,13 @@ test "mgs_getHarness copies every script a hook runs, and the module they import
 test "mgs_getSkills names .claude/skills" {
     final skills = mgs_getSkills();
     assert\equal(skills.paths.join(","), want: ".claude/skills", message: "Claude Code reads .claude/skills");
+}
+
+test "mgs_getSkills turns off model invocation" {
+    final skills = mgs_getSkills();
+    assert\equal(skills.frontmatter.size(), want: 1, message: "one switch");
+    assert\equal(skills.frontmatter["disable-model-invocation"], want: "true", message: "a skill loads only when named or demanded");
+    assert\equal(skills.files.len(), want: 0, message: "Claude Code reads no file beside SKILL.md");
 }
 
 test "a hook on a recorder outside the shipped templates carries the ownership marker" {

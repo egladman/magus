@@ -37,7 +37,8 @@ type Changes struct {
 }
 
 // Check reports whether c is a document the queue can plan: a valid base, every record
-// valid, no id twice, and no two changes at one head.
+// valid, no two changes at one head, and no id twice, except that a closed id may repeat
+// a merged one.
 func (c Changes) Check() error {
 	if err := checkBranch(c.Base); err != nil {
 		return fmt.Errorf("base: %w", err)
@@ -58,6 +59,7 @@ func (c Changes) Check() error {
 		}
 		heads[ch.Head] = ch.ID
 	}
+	merged := make(map[string]bool, len(c.Merged))
 	for i, m := range c.Merged {
 		if err := m.check(); err != nil {
 			return fmt.Errorf("merged[%d]: %w", i, err)
@@ -66,6 +68,7 @@ func (c Changes) Check() error {
 			return fmt.Errorf("merged[%d]: id %q appears twice", i, m.ID)
 		}
 		seen[m.ID] = true
+		merged[m.ID] = true
 	}
 	for i, u := range c.Unqueued {
 		if err := u.check(); err != nil {
@@ -76,14 +79,16 @@ func (c Changes) Check() error {
 		}
 		seen[u.ID] = true
 	}
+	closed := make(map[string]bool, len(c.Closed))
 	for i, cl := range c.Closed {
 		if err := CheckID(cl.ID); err != nil {
 			return fmt.Errorf("closed[%d]: %w", i, err)
 		}
-		if seen[cl.ID] {
+		// A change merged by hand keeps its queue label, so both lists carry it.
+		if closed[cl.ID] || seen[cl.ID] && !merged[cl.ID] {
 			return fmt.Errorf("closed[%d]: id %q appears twice", i, cl.ID)
 		}
-		seen[cl.ID] = true
+		closed[cl.ID] = true
 	}
 	return nil
 }

@@ -31,7 +31,7 @@ proofread:
     internal/sourcetest/sourcetest.go: {code-comment-sentence: 1}
     magusfile.buzz: {doc-path: 3}
     nameoutput/analyzer_test.go: {comment-history: 1}
-    namewords/analyzer.go: {code-comment-sentence: 2}
+    namewords/analyzer.go: {code-comment-sentence: 1}
     namewords/analyzer_test.go: {code-comment-sentence: 1}
     plugin/plugin.go: {code-comment-budget: 1, code-comment-sentence: 2}
     plugin/plugin_test.go: {code-comment-sentence: 1}
@@ -43,3 +43,10 @@ proofread:
     testisolation/analyzer_test.go: {code-comment-sentence: 1}
     testloops/analyzer.go: {code-comment-sentence: 1}
     testloops/analyzer_test.go: {code-comment-sentence: 2, provenance: 1}
+
+namewords:
+  # file: [Recv.Name or Name] of each function or method whose name ends in a word
+  # libs/conventions/namewords/refused-words.yaml refuses. namewords judges the .go
+  # rows, hack/lint/names-say-what-not-where.buzz the .buzz rows. The list only shrinks.
+  baseline:
+    internal/thin/fix.go: [editor.importAt]

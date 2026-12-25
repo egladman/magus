@@ -285,7 +285,7 @@ with an `unknown` verdict means part of the workspace had no symbol index.
 - No `SetGraphObserver`: pass `WithObserver` to the run you want observed.
 - No internal type to import. `Option`, `ProjectOption`, `BindingOption`,
   `TargetOption` and `SymbolOccurrenceRead` are aliases of types in `internal/`
-  packages, and `types.Schema.Unknown` carries an `internal/json.RawMessage`. You
+  packages. You
   name the alias, pass it and return it, but you cannot import the original.
 - The harness is CLI-only. Install and verify run through `magus agent harness`
   and `magus describe harness`; the SDK has no harness call.

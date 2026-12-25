@@ -639,7 +639,7 @@ indistinguishable from a real never-replays defect, which is what
 Both `skip_cache` and `--no-cache` force a genuine re-execution; the mechanical
 difference is what happens to the cache entry afterward (never snapshot vs.
 snapshot-and-refresh). `bust_cache` and `clean --cache` both delete entries, at
-different granularities and from different sides of a run. `cache.immutable` is
+different granularities and from different sides of a run. `cache.write.enabled: false` is
 the odd one out: it does not force anything to re-run, it just stops the cache
 from ever writing: the common case is a read-only CI runner or a shared cache
 mirror that must not accumulate local entries.

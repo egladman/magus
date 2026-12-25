@@ -214,6 +214,9 @@ type Magus struct {
 	commandLine []string
 	// spawnRule is WithSpawnRule's, which Open and Inspect require.
 	spawnRule SpawnRule
+	// docsCommands is WithDocsCommands's; zero without one, and then the docs
+	// adapter judges no command a page cites.
+	docsCommands types.CommandTree
 	// cacheBackend is WithCacheBackend's; nil without one, when the magusfile may wire
 	// one instead.
 	cacheBackend types.CacheBackend
@@ -237,10 +240,12 @@ func (m *Magus) env(key string) string {
 	return m.getenv(key)
 }
 
-// processOptions are the WithEnv, WithStderr, WithCommandLine and WithSpawnRule this
-// workspace was opened with, for a workspace it opens on its own behalf.
+// processOptions are the WithEnv, WithStderr, WithCommandLine, WithSpawnRule and
+// WithDocsCommands this workspace was opened with, for a workspace it opens on its
+// own behalf.
 func (m *Magus) processOptions() []Option {
-	return []Option{WithEnv(m.environ), WithStderr(m.noticeWriter()), WithCommandLine(m.commandLine), WithSpawnRule(m.spawnRule)}
+	return []Option{WithEnv(m.environ), WithStderr(m.noticeWriter()), WithCommandLine(m.commandLine), WithSpawnRule(m.spawnRule),
+		WithDocsCommands(m.docsCommands)}
 }
 
 // noticeWriter is where WithStderr sends this workspace's notices, io.Discard without one.
@@ -645,7 +650,7 @@ func inspect(ctx context.Context, root string, opts ...Option) (*Magus, error) {
 	if err != nil {
 		return nil, fmt.Errorf("magus: WithStepSpecs: %w", err)
 	}
-	m := &Magus{ws: ws, cfg: cfg, version: vo.Version, spawnRule: vo.spawnRule, cacheBackend: vo.CacheBackend,
+	m := &Magus{ws: ws, cfg: cfg, version: vo.Version, spawnRule: vo.spawnRule, docsCommands: vo.docsCommands, cacheBackend: vo.CacheBackend,
 		environ: vo.Env, getenv: envGetter(vo.Env), stderr: io.Discard, commandLine: vo.CommandLine, jobReader: vo.JobReader, steps: steps}
 	if vo.Stderr != nil {
 		m.stderr = vo.Stderr

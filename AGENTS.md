@@ -78,6 +78,7 @@ follow the job, lease and validation steps it gives.
 
 - Start delegated jobs at the `routine` tier and name the model explicitly in every spawn.
 - Routine covers mechanical edits, fixtures, docs, inventory and read-only evidence.
+- Use `bulk` for routine work whose scope is too large for routine's context cap; `magus job fork` advises it.
 - Use `bounded` for bounded implementation.
 - Use `design` for architecture, ambiguous ownership, public APIs, migrations, security and integration.
 - `frontier` sits above `design`; a job reaches it only by moving up.

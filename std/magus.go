@@ -327,7 +327,7 @@ var Magus = Module{
 				"declaration must follow the magus\\harness.provider calls it maps. A declaration " +
 				"magus cannot use is MGS1052, and so is a second call or one outside the root " +
 				"magusfile. magus\\modelTiers(null) turns tiers off. With no call the workspace " +
-				"gets the magus/modeltiers module: routine, bounded, design and frontier. Adjacent " +
+				"gets the magus/modeltiers module: routine, bulk, bounded, design and frontier. Adjacent " +
 				"tiers may share a host's alias, for a host with fewer models than tiers. This declares; " +
 				"it never selects a model for a call, retries or escalates, and prints nothing. " +
 				"The recorded outcomes per tier are magus\\workspace().tierOutcomes().",
@@ -1565,11 +1565,11 @@ func jobStoreFromContext(ctx context.Context, member string) (*jobs.Store, error
 		ModelTiers(ctx context.Context) *tier.Set
 		ModelTierMatrix() types.ModelTierMatrix
 		CheckSpawn(parent, child tier.Tier) error
-		SpawnCeiling(ctx context.Context) (builtin.Setting, error)
+		RuleSetting(ctx context.Context, name string) (builtin.Setting, error)
 	}
 	if tiers, ok := ws.(modelTiered); ok {
 		loc.ModelTiers, loc.ModelTierMatrix = tiers.ModelTiers(ctx), tiers.ModelTierMatrix()
-		loc.SpawnRule, loc.SpawnCeiling = tiers.CheckSpawn, tiers.SpawnCeiling
+		loc.SpawnRule, loc.RuleSetting = tiers.CheckSpawn, tiers.RuleSetting
 	}
 	// The guard lives above this package, so the workspace supplies the grader a fork
 	// through this door grades its declared check with.

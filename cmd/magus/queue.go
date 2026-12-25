@@ -647,7 +647,7 @@ func candidateVerdict(v types.Verdict) magustypes.CandidateVerdict {
 // resolveQueueTarget refuses target unless some project in the workspace at dir runs
 // it: a spell's target, a magusfile's, or one a target policy names.
 func resolveQueueTarget(ctx context.Context, dir, target string) (err error) {
-	m, err := magus.Open(ctx, dir, magus.WithEnv(os.Environ()), magus.WithStderr(os.Stderr))
+	m, err := magus.Open(ctx, dir, cliOptions()...)
 	if err != nil {
 		return fmt.Errorf("open the magus workspace at %s: %w", dir, err)
 	}

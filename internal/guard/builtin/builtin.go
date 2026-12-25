@@ -101,6 +101,7 @@ const (
 	backgroundUnbounded    = "background-unbounded"
 	compatMarker           = "compat-marker"
 	modelTierContextCap    = "model-tier-context-cap"
+	modelTierScope         = "model-tier-scope"
 	orchestratorGroundwork = "orchestrator-groundwork"
 	readNavigation         = "read-navigation"
 	rootContextBudget      = "root-context-budget"
@@ -412,6 +413,10 @@ var defaults = map[string]decision{
 	// A child may outrank its parent: the advice names both tiers and the cost.
 	// Only a deny setting refuses it, here and at `magus job fork`.
 	spawnAboveParentTier: Advise,
+
+	// A fork's context is predicted, not reported, so its scope is advised; a deny
+	// setting refuses a predicted overrun at `magus job fork`.
+	modelTierScope: Advise,
 
 	// The cost rules and the stall rule are off until a level turns them on, and the
 	// level a workspace gets when it declares none is light.

@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/agent/model"
@@ -26,7 +27,41 @@ import (
 
 func init() { //nolint:gochecknoinits // internal/agent cannot link the Buzz VM; the loader registers from the layer that can
 	agent.RegisterHarnessSpellLoader(loadHarnessFromSpell)
+	agent.RegisterShippedSkillsLoader(shippedHarnessSkills)
 }
+
+// shippedHarnessSkills is what mgs_getSkills declares on each harness spell this binary
+// embeds, keyed by the spell's directory. The embedded sources never change in a
+// process, so it is read once, and no caller's cancellation cuts the shared read.
+var shippedHarnessSkills = sync.OnceValues(func() (map[string]types.HarnessSkills, error) {
+	ctx := context.Background()
+	out := map[string]types.HarnessSkills{}
+	err := fs.WalkDir(spell.Shipped(), ".", func(file string, d fs.DirEntry, err error) error {
+		dir, entry := spell.EntryDir(file)
+		if err != nil || d.IsDir() || !entry {
+			return err
+		}
+		src, err := fs.ReadFile(spell.Shipped(), file)
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(string(src), "export fun mgs_getHarness(") {
+			return nil
+		}
+		skills, exported, err := callHarness[types.HarnessSkills](ctx, spell.New(dir, spell.WithFuncSource(string(src))), "mgs_getSkills")
+		if err != nil {
+			return fmt.Errorf("harness spell %s: %w", dir, err)
+		}
+		if exported {
+			out[dir] = skills
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+})
 
 // loadHarnessFromSpell builds a HarnessDescriptor from the harness contract's functions on
 // the spell registered under id. Missing mgs_getHarness is a miss (ok=false).
@@ -70,6 +105,9 @@ func loadHarnessFromSpell(ctx context.Context, id string) (agent.HarnessDescript
 	}
 	if d.Skills, _, err = callHarness[types.HarnessSkills](ctx, drv, "mgs_getSkills"); err != nil {
 		return fail(err)
+	}
+	if err := d.Skills.Check(); err != nil {
+		return fail(fmt.Errorf("mgs_getSkills: %w", err))
 	}
 	if d.ManagedEntries, _, err = callHarness[[]types.ManagedEntries](ctx, drv, "mgs_listEntries"); err != nil {
 		return fail(err)
@@ -247,10 +285,9 @@ func cheapestTierModel(ctx context.Context, id string, tierModels map[string]str
 		strings.Join(slices.Sorted(maps.Keys(tierModels)), ", "), cheapest.Name(), set.Site(), cheapest.Name(), id)
 }
 
-// harnessTierHosts maps each harness in wired whose model rows declare tiers to its model
-// for every case in cases, for the declaration a workspace gets when its magusfile declares
-// none. A harness whose rows declare some tiers and not a case is an error naming the
-// missing row.
+// harnessTierHosts maps each wired harness whose model rows declare tiers to its model for
+// every case in cases, for the default declaration. A case with no row runs the model of
+// the case below when that one has a row; any other gap is an error naming it.
 func harnessTierHosts(ctx context.Context, cases, wired []string) (map[string][]string, error) {
 	hosts := map[string][]string{}
 	for _, id := range wired {
@@ -277,6 +314,9 @@ func harnessTierHosts(ctx context.Context, cases, wired []string) (map[string][]
 		models := make([]string, len(cases))
 		for i, c := range cases {
 			model, ok := rowTierModel(ctx, tiers, c)
+			if !ok && i > 0 {
+				model, ok = rowTierModel(ctx, tiers, cases[i-1])
+			}
 			if !ok {
 				return nil, fmt.Errorf("harness spell %q: its mgs_listModels rows name no model for tier %s, so add tier = %q to the row of the model that tier runs on",
 					id, c, c)

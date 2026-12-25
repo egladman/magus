@@ -5,6 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -15,6 +18,7 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/text/plural"
 	"github.com/egladman/magus/types"
 )
 
@@ -286,7 +290,7 @@ func (s *Store) assignModelTier(ctx context.Context, row job.Job, plan []job.Job
 		return tier.Assignment{}, err
 	}
 	if t, ok := s.modelTiers.At(assigned.Rank); ok {
-		assigned.Shared = s.modelTiers.SharedAliases(t)
+		assigned.Shared = append(s.modelTiers.SharedAliases(t), rowlessShares(s.modelTiers, models, t)...)
 	}
 	others := slices.DeleteFunc(slices.Clone(plan), func(r job.Job) bool { return r.ID == row.ID })
 	if err := refuseModelTierLimits(others, assigned, s.modelTiers); err != nil {
@@ -358,15 +362,15 @@ func spawnRefusal(err error) error {
 // refuseAboveParent refuses row's tier above its parent's only when the
 // spawn-above-parent-tier setting is deny; advise and off let it through.
 // A store with no setting reader, or one that fails, is an error.
-func refuseAboveParent(ctx context.Context, set *tier.Set, rule func(parent, child tier.Tier) error, ceiling func(context.Context) (builtin.Setting, error), row job.Job, plan []job.Job) error {
+func refuseAboveParent(ctx context.Context, set *tier.Set, rule func(parent, child tier.Tier) error, setting func(ctx context.Context, name string) (builtin.Setting, error), row job.Job, plan []job.Job) error {
 	pair, err := aboveParent(set, rule, row, plan)
 	if err != nil || pair.above == nil {
 		return err
 	}
-	if ceiling == nil {
+	if setting == nil {
 		return fmt.Errorf("jobs: %s ranks above its parent %s, and this store was opened with no %s setting to judge it", row.ID, row.Parent, spawnAboveParentTier)
 	}
-	s, err := ceiling(ctx)
+	s, err := setting(ctx, spawnAboveParentTier)
 	if err != nil {
 		return fmt.Errorf("jobs: %s ranks above its parent %s: %w", row.ID, row.Parent, err)
 	}
@@ -383,10 +387,10 @@ func refuseAboveParent(ctx context.Context, set *tier.Set, rule func(parent, chi
 // or the setting is off. A setting that fails to read is said, not dropped.
 func aboveParentNote(ctx context.Context, store *Store, row job.Job, plan []job.Job) string {
 	pair, err := aboveParent(store.modelTiers, store.spawnRule, row, plan)
-	if err != nil || pair.above == nil || store.spawnCeiling == nil {
+	if err != nil || pair.above == nil || store.ruleSetting == nil {
 		return ""
 	}
-	s, err := store.spawnCeiling(ctx)
+	s, err := store.ruleSetting(ctx, spawnAboveParentTier)
 	if err != nil {
 		return fmt.Sprintf("%s ranks above its parent %s, and the %s setting did not read: %v", row.ID, row.Parent, spawnAboveParentTier, err)
 	}
@@ -401,6 +405,180 @@ func aboveParentNote(ctx context.Context, store *Store, row job.Job, plan []job.
 		" `--model %s` keeps it at the parent's tier, and setting %s off in magus\\guard.builtins stops this advice",
 		row.ID, pair.child.Name(), pair.child.Rank(), row.Parent, pair.parent.Name(), pair.parent.Rank(),
 		ModelCost(models, cmp.Or(row.ModelTier.Model, row.Agent.RequestedModel().ID, row.ModelTier.Name), cmp.Or(pair.parentRow.ModelTier.Model, pair.parentRow.Agent.RequestedModel().ID, pair.parentRow.ModelTier.Name)), pair.parent.Name(), spawnAboveParentTier)
+}
+
+// rowlessShares names each host that runs t on the model of the tier below while no
+// harness row names t. Nil when there are no rows to name it.
+func rowlessShares(set *tier.Set, models []model.Row, t tier.Tier) []string {
+	if len(models) == 0 || t.Rank() == 0 || slices.ContainsFunc(models, func(r model.Row) bool { return r.Tier == t.Name() }) {
+		return nil
+	}
+	below, ok := set.At(t.Rank() - 1)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, host := range set.Hosts() {
+		alias, err := set.Alias(host, t)
+		if err != nil {
+			continue
+		}
+		if under, err := set.Alias(host, below); err == nil && under == alias {
+			out = append(out, fmt.Sprintf("%s: %s runs %s (shares %s; no harness row names %s)", host, t.Name(), alias, below.Name(), t.Name()))
+		}
+	}
+	return out
+}
+
+// modelTierScope is the guard rule whose setting a fork's scope advice follows.
+const modelTierScope = "model-tier-scope"
+
+// tierScope is what a row reads at least once: its instructions and the files its write
+// paths name. Absent counts the named files not there to read, which add nothing.
+type tierScope struct {
+	files, absent int
+	bytes         int64
+}
+
+// measureScope is row's scope as its files stand under root.
+func measureScope(root string, row job.Job) tierScope {
+	scope := tierScope{bytes: int64(len(row.Instructions()))}
+	for _, f := range writtenFiles(root, row) {
+		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(f)))
+		if err != nil || !info.Mode().IsRegular() {
+			scope.absent++
+			continue
+		}
+		scope.files++
+		scope.bytes += info.Size()
+	}
+	return scope
+}
+
+// tokensPerByte is the median peak context per byte of scope over the outcomes recorded
+// at tierName, and how many gave one. False when none did.
+func tokensPerByte(outcomes []types.JobOutcome, tierName string) (float64, int, bool) {
+	var ratios []float64
+	for _, o := range outcomes {
+		if o.ModelTier != tierName || o.ScopeBytes <= 0 || o.Work == nil || o.Work.PeakTokens == nil {
+			continue
+		}
+		ratios = append(ratios, float64(*o.Work.PeakTokens)/float64(o.ScopeBytes))
+	}
+	if len(ratios) == 0 {
+		return 0, 0, false
+	}
+	slices.Sort(ratios)
+	mid := len(ratios) / 2
+	if len(ratios)%2 == 1 {
+		return ratios[mid], len(ratios), true
+	}
+	return (ratios[mid-1] + ratios[mid]) / 2, len(ratios), true
+}
+
+// scopeVerdict is what model-tier-scope says of a fork. Say is empty when the scope fits
+// or nothing caps it; deny holds only for a predicted overrun under a deny setting.
+type scopeVerdict struct {
+	say  string
+	deny bool
+}
+
+// judgeScope weighs row's scope against its tier's context cap. A byte costs at most one
+// token, so a scope within the cap in bytes fits. Past that, recorded outcomes predict
+// its tokens, and a missing setting reader is an error.
+func (s *Store) judgeScope(ctx context.Context, row job.Job) (scopeVerdict, error) {
+	if s.modelTiers == nil || s.root == "" || row.ReadOnly {
+		return scopeVerdict{}, nil
+	}
+	assigned, ok := declaredTier(s.modelTiers, row.ModelTier)
+	if !ok {
+		return scopeVerdict{}, nil
+	}
+	bounds, err := s.modelTiers.Bounds(assigned)
+	if err != nil {
+		return scopeVerdict{}, fmt.Errorf("jobs: %w", err)
+	}
+	limit := bounds.MaxContext
+	if limit <= 0 {
+		return scopeVerdict{}, nil
+	}
+	scope := measureScope(s.root, row)
+	if scope.bytes <= limit {
+		return scopeVerdict{}, nil
+	}
+	if s.ruleSetting == nil {
+		return scopeVerdict{}, fmt.Errorf("jobs: %s reads %d bytes against model tier %s's cap of %d tokens, and this store was opened with no %s setting to judge it",
+			row.ID, scope.bytes, assigned.Name(), limit, modelTierScope)
+	}
+	setting, err := s.ruleSetting(ctx, modelTierScope)
+	if err != nil {
+		return scopeVerdict{}, fmt.Errorf("jobs: judging the scope of %s: %w", row.ID, err)
+	}
+	if setting.Decision == builtin.Off {
+		return scopeVerdict{}, nil
+	}
+	read := fmt.Sprintf("%s reads at least %d bytes, its instructions and %s", row.ID, scope.bytes, plural.Count(scope.files, "write file", "write files"))
+	if scope.absent > 0 {
+		read += fmt.Sprintf(" (%s not there yet)", plural.Count(scope.absent, "file", "files"))
+	}
+	unjudged := fmt.Sprintf("%s, past model tier %s's cap of %d tokens if every byte were a token", read, assigned.Name(), limit)
+	outcomes, err := s.jobHistory(ctx)
+	if err != nil {
+		return scopeVerdict{say: fmt.Sprintf("%s; not judged, since the recorded outcomes did not read: %v%s",
+			unjudged, err, scopeRemedy(s.modelTiers, assigned, scope.bytes))}, nil
+	}
+	ratio, n, ok := tokensPerByte(outcomes, assigned.Name())
+	if !ok {
+		return scopeVerdict{say: fmt.Sprintf("%s; not judged, since no outcome recorded at %s gives its context per byte%s",
+			unjudged, assigned.Name(), scopeRemedy(s.modelTiers, assigned, scope.bytes))}, nil
+	}
+	predicted := int64(math.Ceil(ratio * float64(scope.bytes)))
+	if predicted <= limit {
+		return scopeVerdict{}, nil
+	}
+	return scopeVerdict{
+		say: fmt.Sprintf("%s; at the median %.2f tokens per byte of %s recorded at %s it reaches about %d tokens, past the tier's cap of %d%s",
+			read, ratio, plural.Count(n, "job", "jobs"), assigned.Name(), predicted, limit, scopeRemedy(s.modelTiers, assigned, predicted)),
+		deny: setting.Decision == builtin.Deny,
+	}, nil
+}
+
+// scopeRemedy names the cheapest tier above from whose cap holds need tokens, or says to
+// split the job when none does.
+func scopeRemedy(set *tier.Set, from tier.Tier, need int64) string {
+	for _, t := range set.All() {
+		if t.Rank() <= from.Rank() {
+			continue
+		}
+		if bounds, err := set.Bounds(t); err == nil && (bounds.MaxContext <= 0 || bounds.MaxContext >= need) {
+			return fmt.Sprintf(": split it, or fork it at %s (`--model %s`)", t.Name(), t.Name())
+		}
+	}
+	return ": split it, since no tier above caps its context higher"
+}
+
+// refuseScope refuses row when model-tier-scope is set to deny and its scope is predicted
+// past its tier's cap.
+func (s *Store) refuseScope(ctx context.Context, row job.Job) error {
+	v, err := s.judgeScope(ctx, row)
+	if err != nil || !v.deny {
+		return err
+	}
+	err = fmt.Errorf("jobs: %s, and this workspace sets %s to deny", v.say, modelTierScope)
+	return types.NonRetryable(err, job.RetryAfterPerson, "a person splits the job, forks it at a higher tier or sets the rule to advise")
+}
+
+// scopeNote advises a fork whose scope its tier's cap may not hold, "" when it fits, the
+// rule is off or a deny refused it. A judgment that fails is said, not dropped.
+func scopeNote(ctx context.Context, store *Store, row job.Job) string {
+	v, err := store.judgeScope(ctx, row)
+	switch {
+	case err != nil:
+		return fmt.Sprintf("the scope of %s was not judged: %v", row.ID, err)
+	case v.say == "" || v.deny:
+		return ""
+	}
+	return fmt.Sprintf("%s, and setting %s off in magus\\guard.builtins stops this advice", v.say, modelTierScope)
 }
 
 // ModelCost says what model and parent each cost per million tokens, input
