@@ -146,6 +146,9 @@ func (c *Catalog) installHarnessSkills(ctx context.Context, root string, result 
 // between a person and a skill that left without being named. Same wording as
 // `magus agent install`, which reports the same two lists.
 func (c *Catalog) installHarnessSkillPath(ctx context.Context, root, path string, opts HarnessInstallOptions) (written, removed []string, err error) {
+	if _, err := c.hostSwitches(); err != nil {
+		return nil, nil, fmt.Errorf("magus agent harness install: %w", err)
+	}
 	if opts.DryRun {
 		planned, err := c.changedSkillFiles(root, path)
 		if err != nil {

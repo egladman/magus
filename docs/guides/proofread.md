@@ -125,6 +125,14 @@ message, or covered by a baseline, neither fails nor lowers the grade. To change
 decision for commit messages, pass `--decisions FILE`; each rule has a page in the
 reference, such as [filler](../reference/proofread/filler.md).
 
+Two house rules need what only you know, each from a file with one entry a line.
+`local-branch` reads the branches `--local-branches FILE` lists.
+[third-person](../reference/proofread/third-person.md) reads your name from
+`--author-names FILE`, and the phrases your agent instructions use for you, such as
+`the person`, from `--author-designators FILE`. Turn it on with
+`{"rules": {"third-person": "deny"}}` to refuse a message that refers to you in the third
+person.
+
 ## 7. Count which rules help
 
 A rule that authors override more than they obey costs more than it saves. Add

@@ -23,7 +23,7 @@ fun page(jobs: [{str: any}]) > str {
 
 fun history(first: str, second: str, limit: int = 5) > result\Result::<int> {
     final read = fun (path: str) > result\Result::<str> {
-        if (path == "workflows/queue.yaml/runs?branch=main&status=completed&exclude_pull_requests=true&per_page=50") {
+        if (path == "workflows/queue.yaml/runs?branch=main&status=completed&exclude_pull_requests=true&per_page=100") {
             final runs = [run(10, repo: "fork/r"), run(9, outcome: "cancelled"), run(8, updated: STALE), run(7, outcome: "failure"), run(6)];
             return result\ok::<str>(serialize\jsonEncode(serialize\Boxed.init({"workflow_runs": runs})));
         }
@@ -70,4 +70,48 @@ test "a read failure never looks like a healthy queue" {
     final offline = fun (path: str) > result\Result::<str> => result\fail::<str>("offline {path}");
     final answer = forecast\estimate(3, repo: "o/r", now: NOW, get: offline);
     std\assert(answer.error!.message.startsWith("offline"), message: "explain the fallback");
+}
+
+fun listed(runs: [{str: any}], pages: {str: str}) > fun (path: str) > result\Result::<str> {
+    return fun (path: str) > result\Result::<str> {
+        if (path == "workflows/queue.yaml/runs?branch=main&status=completed&exclude_pull_requests=true&per_page=100") {
+            return result\ok::<str>(serialize\jsonEncode(serialize\Boxed.init({"workflow_runs": runs})));
+        }
+        if (pages[path] -> body) {
+            return result\ok::<str>(body);
+        }
+        return result\fail::<str>("unexpected request {path}");
+    };
+}
+
+test "runs that only planned never fill the window" {
+    final runs = mut [<{str: any}>];
+    final pages = mut {<str: str>};
+    for (var id = 30; id > 10; id = id - 1) {
+        runs.append(run(id, outcome: "failure"));
+        pages["runs/{id}/jobs?filter=latest&per_page=100"] = page([job(name: "queue plan", outcome: "failure")]);
+    }
+    foreach (id in [6, 5]) {
+        runs.append(run(id));
+        pages["runs/{id}/jobs?filter=latest&per_page=100"] = page([job(), job()]);
+    }
+    final answer = forecast\estimate(5, repo: "o/r", now: NOW, get: listed(runs, pages: pages));
+    std\assert(answer.value == 5, message: "twenty failed plans ahead of two validated runs");
+}
+
+test "the window closes after eight runs that validated" {
+    final runs = mut [<{str: any}>];
+    final pages = mut {<str: str>};
+    for (var id = 20; id > 11; id = id - 1) {
+        runs.append(run(id));
+        if (id % 2 == 0) {
+            runs.append(run(id + 100));
+            pages["runs/{id + 100}/jobs?filter=latest&per_page=100"] = page([job(name: "queue plan")]);
+        }
+    }
+    for (var id = 20; id > 12; id = id - 1) {
+        pages["runs/{id}/jobs?filter=latest&per_page=100"] = page([job()]);
+    }
+    final answer = forecast\estimate(5, repo: "o/r", now: NOW, get: listed(runs, pages: pages));
+    std\assert(answer.value == 5, message: "the ninth validated run is never read");
 }

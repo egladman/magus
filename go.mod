@@ -24,6 +24,7 @@ require (
 	github.com/egladman/magus/libs/termkit v0.1.0
 	github.com/egladman/magus/libs/text v0.1.0
 	github.com/egladman/magus/libs/xdg v0.1.0
+	github.com/egladman/magus/proto/gen/go v0.1.0
 	github.com/fatih/color v1.19.0
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/go-playground/validator/v10 v10.30.3
@@ -163,3 +164,5 @@ replace github.com/egladman/magus/libs/termkit => ./libs/termkit
 replace github.com/egladman/magus/libs/text => ./libs/text
 
 replace github.com/egladman/magus/libs/xdg => ./libs/xdg
+
+replace github.com/egladman/magus/proto/gen/go => ./proto/gen/go

@@ -248,6 +248,56 @@ func checkInput(kind proofread.Kind, fromStdin bool, args []string) error {
 	return nil
 }
 
+// listedOptions are the options read from the files the list flags name.
+func listedOptions(o *kindOptions) ([]proofread.Option, error) {
+	var opts []proofread.Option
+
+	if o.localBranches != "" {
+		body, err := os.ReadFile(o.localBranches)
+		if err != nil {
+			return nil, fmt.Errorf("--local-branches: %w", err)
+		}
+		opts = append(opts, proofread.WithLocalBranches(strings.Fields(string(body))...))
+	}
+
+	if o.authorNames != "" {
+		names, err := fileLines(o.authorNames)
+		if err != nil {
+			return nil, fmt.Errorf("--author-names: %w", err)
+		}
+		opts = append(opts, proofread.WithAuthorNames(names...))
+	}
+
+	if o.designators != "" {
+		phrases, err := fileLines(o.designators)
+		if err != nil {
+			return nil, fmt.Errorf("--author-designators: %w", err)
+		}
+		opts = append(opts, proofread.WithAuthorDesignators(phrases...))
+	}
+
+	return opts, nil
+}
+
+// fileLines reads the non-blank lines of path, each trimmed. A line is one
+// entry, since a name holds a space.
+func fileLines(path string) ([]string, error) {
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+
+	var out []string
+
+	for _, ln := range strings.Split(string(body), "\n") {
+		if ln = strings.TrimSpace(ln); ln != "" {
+			out = append(out, ln)
+		}
+	}
+
+	return out, nil
+}
+
 func failure(stderr io.Writer, err error) int {
 	fmt.Fprintf(stderr, "proofread: %v\n", err)
 
@@ -263,6 +313,8 @@ type kindOptions struct {
 	event          string
 	futureSections string
 	localBranches  string
+	authorNames    string
+	designators    string
 	anchored       bool
 	voice          string
 	format         string
@@ -288,6 +340,8 @@ var kindFlags = []command.Flag{
 	{Name: "event", Kind: command.String, Doc: "the `verdict` a review summary is posted with: APPROVE, REQUEST_CHANGES or COMMENT", Target: &kindOpts.event},
 	{Name: "future-sections", Kind: command.String, Doc: "let the sections under these comma-separated `headings` speak in the future tense", Target: &kindOpts.futureSections},
 	{Name: "local-branches", Kind: command.String, Doc: "report the branches this `file` names, one a line, as only this machine's", Target: &kindOpts.localBranches},
+	{Name: "author-names", Kind: command.String, Doc: "report the names this `file` holds, one a line, as the signed text's own author", Target: &kindOpts.authorNames},
+	{Name: "author-designators", Kind: command.String, Doc: "report the phrases this `file` holds, one a line, where they state the author's decision", Target: &kindOpts.designators},
 	{Name: "anchored", Kind: command.Bool, Default: false, Doc: "with review-reply, judge as review-inline", Target: &kindOpts.anchored},
 	{Name: "voice", Kind: command.String, Doc: "judge with the voice `file` proofread voice build wrote, or default for the one it writes with no --out", Target: &kindOpts.voice},
 	{Name: "o", Kind: command.String, Default: "json", Doc: "write findings as `json`, sarif, rdjson or text", Target: &kindOpts.format},
@@ -378,13 +432,12 @@ func runKind(kind proofread.Kind, o *kindOptions, args []string, stdin io.Reader
 		opts = append(opts, proofread.WithFutureSections(strings.Split(o.futureSections, ",")...))
 	}
 
-	if o.localBranches != "" {
-		body, err := os.ReadFile(o.localBranches)
-		if err != nil {
-			return failure(stderr, fmt.Errorf("--local-branches: %w", err))
-		}
-		opts = append(opts, proofread.WithLocalBranches(strings.Fields(string(body))...))
+	listed, err := listedOptions(o)
+	if err != nil {
+		return failure(stderr, err)
 	}
+
+	opts = append(opts, listed...)
 
 	if o.voice != "" {
 		voice, err := voiceOptions(o.voice, stderr)

@@ -345,6 +345,7 @@ var coreChecks = []check{
 	{rule: RuleSecondPerson, reads: proseFormats, judge: secondPerson},
 	{rule: RuleStepVerb, reads: proseFormats, judge: stepVerb},
 	{rule: RuleFirstPerson, reads: proseFormats, judge: firstPersonSingular},
+	{rule: RuleThirdPerson, reads: proseFormats, judge: thirdPerson},
 	{rule: RuleCondescension, reads: []Format{FormatMarkdown, FormatLines, FormatPlain}, judge: condescension},
 }
 
@@ -470,6 +471,9 @@ type options struct {
 	voice        *Voice
 	// localBranches are the names [RuleLocalBranch] reports.
 	localBranches []string
+	// authorNames and authorDesignators are the author [RuleThirdPerson]
+	// reports.
+	authorNames, authorDesignators []string
 	// futureSections are the headings [RuleTense] lets speak of later work.
 	futureSections []string
 	// minimum is the grade under which a text gets a [RuleGrade] finding, nil
