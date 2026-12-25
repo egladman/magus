@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -220,6 +221,26 @@ func (s *SurveySuite) TestIncludedRootMustStillBeAuthorized() {
 	got := s.apply(items)
 	s.Contains(got[0].Result, "outside the managed worktree directories")
 	s.Empty(s.mutations)
+}
+
+func (s *SurveySuite) TestACheckoutAJobMadeAtASiblingPathIsRemovable() {
+	sibling := filepath.Join(s.T().TempDir(), "magus-wt-topic")
+	s.Require().NoError(os.MkdirAll(filepath.Join(sibling, ".git"), 0o700))
+	s.list = strings.Replace(s.list, s.path, sibling, 1)
+	s.path = sibling
+	items, err := s.r.Plan(s.T().Context(), Options{})
+	s.Require().NoError(err)
+	i := slices.IndexFunc(items, func(it Item) bool { return it.Path == sibling })
+	s.Require().GreaterOrEqual(i, 0)
+	s.Equal([]string{"foreign"}, items[i].Keys)
+
+	s.jobs = types.JobList{Jobs: []types.Job{{Job: job.Job{
+		ID: "disk/ended", State: job.StatePass, Worktree: &job.Worktree{Root: sibling, Made: true},
+	}}}}
+	got := s.apply(s.plan())
+	s.Equal("removed", got[0].Result)
+	s.Require().NotEmpty(s.mutations)
+	s.Equal([]string{"worktree", "remove", sibling}, s.mutations[0])
 }
 
 func (s *SurveySuite) TestABranchOnlyItselfHoldsIsKept() {

@@ -220,6 +220,15 @@ func (s *TickEndCheckoutsSuite) TestASampleNotDueEndsNothing() {
 	s.Equal(1, s.ends)
 }
 
+func (s *TickEndCheckoutsSuite) TestAWatchWithoutEndCheckoutsRefusesBeforeSampling() {
+	s.w.EndCheckouts = nil
+	ran, line, err := s.w.Tick(s.T().Context(), true)
+	s.Require().ErrorContains(err, "built with no EndCheckouts")
+	s.False(ran)
+	s.Empty(line)
+	s.NoFileExists(s.w.Store)
+}
+
 func (s *TickEndCheckoutsSuite) TestNothingEndedSaysNothing() {
 	ran, line, err := s.w.Tick(s.T().Context(), false)
 	s.Require().NoError(err)

@@ -115,6 +115,9 @@ func (w Watch) Tick(ctx context.Context, force bool) (ran bool, line string, err
 	if err := ctx.Err(); err != nil {
 		return false, "", err
 	}
+	if w.EndCheckouts == nil {
+		return false, "", errors.New("disk tick: built with no EndCheckouts, so ended jobs' checkouts would stand, and nothing was sampled")
+	}
 	t, err := parseThresholds(w.Config)
 	if err != nil {
 		return false, "", err

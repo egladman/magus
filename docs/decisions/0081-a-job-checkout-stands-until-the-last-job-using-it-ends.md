@@ -57,8 +57,8 @@ for a delay.
 | Removal still never loses work: uncommitted paths or commits on no branch keep the checkout, with the reason recorded in `Kept`.          | `removeWorktree`, `TestSharedCheckout/TestADirtyCheckoutStaysWithItsReasonAfterTheLastJobEnds` | done        |
 | An adopted checkout that no fork made is never removed.                                                                                   | `TestEndCheckoutsNeverRemovesACheckoutTheForkDidNotMake`                                       | done        |
 | No row field and no workspace config key was added.                                                                                       | `job.Worktree`, `internal/config/config.go` unchanged                                          | done        |
-| The disk tick ends every ended job's checkout on each due sample, whatever the free space, within a third of its time.                    | `Watch.Tick` in `internal/disk/tick.go`, `TestTickEndCheckouts`                                | in progress |
-| The disk reclaim owns a standing checkout a job's fork made wherever it sits, and keeps every refusal for dirty trees and unheld commits.  | `madeCheckouts`, `TestACheckoutAJobMadeIsOwnedWhereverItSits`                                  | in progress |
+| The disk tick ends every ended job's checkout on each due sample, whatever the free space, within a third of its time.                    | `Watch.Tick` in `internal/disk/tick.go`, `TestTickEndCheckouts`                                | done        |
+| The disk reclaim owns a standing checkout a job's fork made wherever it sits, and keeps every refusal for dirty trees and unheld commits.  | `madeCheckouts`, `TestACheckoutAJobMadeIsOwnedWhereverItSits`                                  | done        |
 
 Ownership survives the maker's row: deleting a maker row whose checkout stays is refused
 (`StageDelete` in `internal/jobs/store.go`), so the holder relation never outlives its record.

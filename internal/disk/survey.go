@@ -102,7 +102,7 @@ func (r *Reclaimer) protections(ctx context.Context, opts Options, trees []workt
 	}
 	return policy{
 		main: trees[0].Path, own: r.Root, roots: ownedRoots(r.CacheHome, opts.Include),
-		leases: liveLeases(jobs), pids: pids, now: time.Now(), keepRecent: opts.KeepRecent,
+		made: madeCheckouts(jobs), leases: liveLeases(jobs), pids: pids, now: time.Now(), keepRecent: opts.KeepRecent,
 	}, nil
 }
 
