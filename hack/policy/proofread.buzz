@@ -18,6 +18,9 @@ final RULES: {str: str} = {
     // A page speaks for magus, so a reader holds magus to each sentence; the author's own
     // practice goes in an author's note (> [!AUTHOR]), the one place first-person passes.
     "first-person": "deny",
+    // A pull request, commit, issue, changelog entry or review is signed by its author, who
+    // is "I" there. A decision cited is its reason or a link to its record.
+    "third-person": "deny",
     // An em or en dash has a plain spelling everyone can type and grep for; a page mixing
     // the two is searched with two patterns or not at all.
     "dash": "deny",
@@ -153,6 +156,11 @@ final MINIMUMS: {str: int} = {
     // measured, so none fails on its grade until they are.
     "stylesheet": 0,
 };
+
+// DESIGNATORS are the phrases this repository's agent directives use for the person an
+// agent works for. Text published under that person's name says "I" instead, so
+// third-person reports a designator stating their decision.
+export final DESIGNATORS = ["the person", "the user"];
 
 // DECISIONS_FILE is RULES and MINIMUMS as the JSON file a caller that cannot import this
 // module hands proofread: the console's stylesheet lint and the comment guard for a

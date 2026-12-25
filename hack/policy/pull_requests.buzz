@@ -971,12 +971,33 @@ export fun judgeRunner(workspace: str) > fun (text: str, kind: str) > [Judged] {
         } else {
             branchArgs = ["--local-branches", branches.value!];
         }
+        final names = authorNamesFile(workspace);
+        final designators = designatorsFile();
+        var authorArgs = [<str>];
+        if (names.error != null) {
+            found.append(Judged{ rule = "judge", line = 0, decision = "advise",
+                message = "third-person judged no author name: {names.error!.message}" });
+        } else {
+            authorArgs = authorArgs + ["--author-names", names.value!];
+        }
+        if (designators.error != null) {
+            found.append(Judged{ rule = "judge", line = 0, decision = "advise",
+                message = "third-person judged no designator: {designators.error!.message}" });
+        } else {
+            authorArgs = authorArgs + ["--author-designators", designators.value!];
+        }
         final words = kind.split(" ");
-        final run = proc\exec(bin, args: words + voiceArgs(words[0]) + ["--stdin", "--decisions", table] + branchArgs + futureArgs(words[0]),
+        final run = proc\exec(bin, args: words + voiceArgs(words[0]) + ["--stdin", "--decisions", table] + branchArgs + authorArgs + futureArgs(words[0]),
             opts: proc\ExecOptions{stdin = text, quiet = true, allowFailure = true}) catch null;
         fs\remove(table) catch void;
         if (branches.value != null) {
             fs\remove(branches.value!) catch void;
+        }
+        if (names.value != null) {
+            fs\remove(names.value!) catch void;
+        }
+        if (designators.value != null) {
+            fs\remove(designators.value!) catch void;
         }
         foreach (f in ranFindings(run, bin: bin, kind: kind)) {
             found.append(f);
@@ -1033,6 +1054,64 @@ fun localBranchesFile(workspace: str) > result\Result::<str> {
         return result\ok::<str>(file);
     } catch (err: any) {
         return result\caught::<str>(err, doing: "list the unpushed branches");
+    }
+}
+
+// githubTestMerge is the subject of the merge commit a pull_request workflow checks out.
+final githubTestMerge = $"^Merge [0-9a-f]+ into [0-9a-f]+$";
+
+// signedHead is the revision whose author signs the text, read from the head's parents and
+// subject (`git log -1 --format=%P%n%s`). Under GitHub's test merge that is the pull
+// request's own head, its second parent.
+fun signedHead(log: str) > str {
+    final lines = log.trim().split("\n");
+    if (lines.len() == 2 and lines[0].split(" ").len() == 2 and githubTestMerge.match(lines[1]) != null) {
+        return "HEAD^2";
+    }
+    return "HEAD";
+}
+
+// authorNamesFile writes the head commit's author name and its first word to a temp file,
+// for `proofread --author-names`. The guard and CI agree whatever user.name a machine sets.
+// The caller removes it.
+fun authorNamesFile(workspace: str) > result\Result::<str> {
+    if (vcs\name() != "git") {
+        return result\fail::<str>("reading the head commit's author is written for git, not {vcs\name()}");
+    }
+    try {
+        final opts = vcs\CommandOptions{ dir = workspace, quiet = true };
+        final headResult = vcs\cmd(["log", "-1", "--format=%P%n%s", "HEAD"], opts: opts);
+        if (headResult.error -> failed) { throw failed.message; }
+        final head = signedHead(headResult.value!.stdout);
+        final authorResult = vcs\cmd(["log", "-1", "--format=%an", head], opts: opts);
+        if (authorResult.error -> failed) { throw failed.message; }
+        final full = authorResult.value!.stdout.trim();
+        if (full == "") {
+            throw "{head} names no author";
+        }
+        final names = mut [<str>];
+        names.append(full);
+        final first = full.split(" ")[0];
+        if (first != full) {
+            names.append(first);
+        }
+        final file = fs\tempFile("proofread-author-names");
+        fs\writeFile(file, content: names.join("\n"));
+        return result\ok::<str>(file);
+    } catch (err: any) {
+        return result\caught::<str>(err, doing: "read the head commit's author");
+    }
+}
+
+// designatorsFile writes this repository's designators for the author to a temp file, for
+// `proofread --author-designators`. The caller removes it.
+fun designatorsFile() > result\Result::<str> {
+    try {
+        final file = fs\tempFile("proofread-author-designators");
+        fs\writeFile(file, content: decisions\DESIGNATORS.join("\n"));
+        return result\ok::<str>(file);
+    } catch (err: any) {
+        return result\caught::<str>(err, doing: "write the author designators");
     }
 }
 
@@ -2699,7 +2778,24 @@ fun proofreadSources() > str {
     fs\writeFile("{dir}/cmd/proofread/main.go", content: "package main\n") catch void;
     final repo = seedGit(ws, args: ["init", "-q"]);
     std\assert(repo.error == null, message: repo.error?.message ?? "");
+    final seeded = seedGit(ws, args: ["commit", "-q", "--allow-empty", "-m", "seed"]);
+    std\assert(seeded.error == null, message: seeded.error?.message ?? "");
     return ws;
+}
+
+test "the judge hears the author of the head commit, or of the pull request under GitHub's test merge" {
+    final ws = proofreadSources();
+    final file = authorNamesFile(ws);
+    std\assert(file.error == null, message: file.error?.message ?? "");
+    final names = fs\readLines(file.value!) catch [<str>];
+    fs\remove(file.value!) catch void;
+    std\assert(names.len() == 1 and names[0] == "t", message: names.join(","));
+    fs\removeAll(ws) catch void;
+
+    final sha = "0123456789abcdef0123456789abcdef01234567";
+    std\assert(signedHead("{sha} {sha}\nMerge {sha} into {sha}\n") == "HEAD^2", message: "GitHub's test merge");
+    std\assert(signedHead("{sha} {sha}\nmerge main into integration/disk-runtime\n") == "HEAD", message: "a merge the author made");
+    std\assert(signedHead("{sha}\nfix a key\n") == "HEAD", message: "a commit");
 }
 
 test "the judge hears of each branch this clone holds and no remote does" {
@@ -2762,6 +2858,7 @@ test "pull request text is judged with the author's voice, and a notice proofrea
     std\assert(argv[1].startsWith("review-reply --voice default --stdin"), message: argv[1]);
     std\assert(argv[2].indexOf("--voice") == null, message: argv[2]);
     std\assert(argv[0].indexOf("--local-branches ") != null, message: argv[0]);
+    std\assert(argv[0].indexOf("--author-names ") != null and argv[0].indexOf("--author-designators ") != null, message: argv[0]);
     std\assert(argv[0].endsWith("--future-sections Next,Later"), message: argv[0]);
     std\assert(argv[1].indexOf("--future-sections") == null, message: argv[1]);
     fs\removeAll(ws) catch void;
