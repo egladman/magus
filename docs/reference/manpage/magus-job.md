@@ -157,9 +157,6 @@ them and magus describe job prints one job's terms.
 
 ### job exec options
 
-**--slots** *int* (default: 1)
-: With --timeout: the machine budget slots the command takes while it runs
-
 **--timeout** *value*
 : Run the command after -- and stop its whole process group once this long has passed (e.g. 20m); exits 124 at the deadline. Bare numbers are minutes.
 
