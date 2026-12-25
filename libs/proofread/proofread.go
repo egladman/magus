@@ -482,6 +482,9 @@ type options struct {
 	// the budgets it holds comments to, nil for [StrictCommentBudgets].
 	language SourceLanguage
 	budgets  *CommentBudgets
+	// skillBudgets are the budgets [KindSkillTemplate] holds listings to, nil
+	// for [StrictSkillBudgets].
+	skillBudgets *SkillBudgets
 }
 
 // WithOnly judges by the named rules alone. A named rule that does not apply

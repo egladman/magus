@@ -696,8 +696,8 @@ func TestResolveMergeAddsALintPostconditionAndSaysSo(t *testing.T) {
 	i := slices.IndexFunc(row.Postconditions, func(g job.Postcondition) bool { return g.ID == "lint" })
 	require.GreaterOrEqual(t, i, 0, "postconditions: %v", row.Postconditions)
 	assert.Equal(t, types.LeaseCheck{Target: "lint", Project: ".", NoDefaultCharms: true,
-		Args: []string{"cli/registry.go", "docs/notes.md"}}, checkIn(t, row.Postconditions[i].Check), "lint is scoped to the written files, sorted")
-	assert.Contains(t, note, `added the postcondition "lint": the lint target of . reads 2 written file(s) (cli/registry.go docs/notes.md) and no check or postcondition runs it`)
+		Args: []string{"cli/registry.go"}}, checkIn(t, row.Postconditions[i].Check), "lint is scoped to the written files it reads")
+	assert.Contains(t, note, `added the postcondition "lint": the lint target of . reads 1 written file(s) (cli/registry.go) and no check or postcondition runs it`)
 
 	row, note = resolve(func(u *job.Job) {
 		declare("cli/registry.go")(u)
@@ -826,6 +826,99 @@ func (s *lintPostconditionArgsSuite) TestAProjectWithNoWrittenFilePresentKeepsTh
 	s.Equal([]string{"internal/job/new.go"}, got, "empty args would lint the whole project")
 	s.Contains(notes, "none of the 1 file(s) the lint postcondition for . reads exists yet, so it names every one:"+
 		" drop from the run any the job does not create")
+}
+
+// lintProject runs ci over lint. inputs, when given, are what its lint declares it reads.
+func lintProject(path, sources string, inputs ...string) *types.Project {
+	p := &types.Project{
+		Path: path, Sources: types.MustParseGlobs(strings.Fields(sources)...),
+		MagusfileTargets: []string{"ci", "lint", "go-test"},
+		TargetChains:     map[string][]types.ChainStep{"ci": {{Target: "lint"}}},
+	}
+	for _, glob := range inputs {
+		if p.TargetInputs == nil {
+			p.TargetInputs = map[string][]types.InputRef{}
+		}
+		p.TargetInputs[lintTarget] = append(p.TargetInputs[lintTarget], types.InputRef{Glob: glob})
+	}
+	return p
+}
+
+// nested derives over projects, and returns each lint postcondition's args by project, and the notes.
+func (s *lintPostconditionArgsSuite) nested(projects []*types.Project, write ...string) (map[string][]string, []string) {
+	s.write(write...)
+	row := job.Job{ID: "j", Paths: job.Paths{Write: write}, Check: fixtureCheck(types.LeaseCheck{Target: "go-test", Project: "."})}
+	got, notes := derivedCheckPostconditions(s.T().Context(), s.root, row, Workspace{Projects: projects}, nil)
+	args := map[string][]string{}
+	for _, p := range got {
+		if p.Check.Target == lintTarget {
+			args[p.Check.Project] = p.Check.Args
+		}
+	}
+	return args, notes
+}
+
+// docsLintingPages is a docs project whose lint declares it reads pages and yaml, not its
+// magusfile, holding a nested project that lints its own yaml.
+func docsLintingPages() []*types.Project {
+	return []*types.Project{
+		lintProject(".", "**/*.go"),
+		lintProject("docs", "**/*.md **/*.buzz **/*.yaml", "**/*.md", "**/*.yaml"),
+		lintProject("docs/agents", "*.yaml"),
+	}
+}
+
+func (s *lintPostconditionArgsSuite) TestANestedProjectsFileAndAnUndeclaredMagusfileAreLeftOut() {
+	args, notes := s.nested(docsLintingPages(), "docs/x.md", "docs/magusfile.buzz", "docs/agents/rules.yaml")
+
+	s.Equal(map[string][]string{"docs": {"x.md"}, "docs/agents": {"rules.yaml"}}, args)
+	s.Contains(notes, "left 2 written file(s) under docs out of its lint postcondition: its lint does not read them, judged by the inputs its lint declares")
+}
+
+func (s *lintPostconditionArgsSuite) TestAMagusfileTheLintReadsIsKept() {
+	projects := []*types.Project{lintProject(".", "**/*.go"), lintProject("tools", "**/*.buzz")}
+
+	args, _ := s.nested(projects, "tools/magusfile.buzz", "tools/magusfiles/lint.buzz")
+
+	s.ElementsMatch([]string{"magusfile.buzz", "magusfiles/lint.buzz"}, args["tools"], "magus has no say in which files a project's lint reads")
+}
+
+func (s *lintPostconditionArgsSuite) TestANestedProjectThatRunsNoLintLeavesItsFileToTheAncestor() {
+	agents := lintProject("docs/agents", "*.yaml")
+	agents.MagusfileTargets, agents.TargetChains = []string{"go-test"}, nil
+	projects := []*types.Project{lintProject(".", "**/*.go"), lintProject("docs", "**/*.md **/*.yaml"), agents}
+
+	args, _ := s.nested(projects, "docs/x.md", "docs/agents/rules.yaml")
+
+	s.ElementsMatch([]string{"agents/rules.yaml", "x.md"}, args["docs"])
+}
+
+func (s *lintPostconditionArgsSuite) TestAFileOutsideTheLintsInputsIsLeftOutAndSaysSo() {
+	args, notes := s.nested(docsLintingPages(), "docs/x.md", "docs/notes.txt")
+
+	s.Equal([]string{"x.md"}, args["docs"])
+	s.Contains(notes, "left 1 written file(s) under docs out of its lint postcondition: its lint does not read them, judged by the inputs its lint declares")
+}
+
+func (s *lintPostconditionArgsSuite) TestAProjectWhoseLintReadsNoWrittenFileGetsNone() {
+	args, notes := s.nested(docsLintingPages(), "docs/magusfile.buzz", "cli/a.go")
+
+	s.Equal(map[string][]string{".": {"cli/a.go"}}, args)
+	s.Contains(notes, "left 1 written file(s) under . out of its lint postcondition: its lint does not read them, judged by its project's sources, since its lint declares no inputs")
+}
+
+// A file outside every input a lint declares raises no lint gate.
+func (s *lintPostconditionArgsSuite) TestAFileNoLintDeclaresRaisesNoLintGate() {
+	s.write("docs/magusfile.buzz")
+	projects := []*types.Project{lintProject(".", "**/*.go"), lintProject("docs", "**/*.buzz **/*.md", "**/*.md")}
+	store := NewStore(tempLocation(s.T(), s.root)).InWorkspace(Workspace{Projects: projects})
+
+	v := validateMerge(s.T().Context(), store, nil, "w", func(u *job.Job) {
+		u.Paths.Write = []string{"docs/magusfile.buzz"}
+		u.Check = fixtureCheck(types.LeaseCheck{Target: "go-test", Project: "."})
+	}, config.Jobs{}, nil)
+
+	s.NotContains(codes(v.Problems), types.GateNotRun, "%v", v.Problems)
 }
 
 // testPostconditionSuite pins the test postcondition a fork derives for each project owning

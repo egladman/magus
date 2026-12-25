@@ -931,8 +931,6 @@ func jobFork(ctx context.Context, root string, args []string) error {
 		}
 		followed := !made && priorHead != "" && priorHead != worktree.Base
 		stale := !made && !readsTree(ctx, worktree.Binary, worktree.Root)
-		// Only a binary this fork placed is pinned: one an adopted
-		// checkout already holds may be anyone's build.
 		placed := made && worktree.Binary != ""
 		if mirrored != "" && (followed || stale || made && worktree.Binary == "") && jobs.BuildsItsOwnMagus(worktree.Root) {
 			reused, err := jobs.ProvisionCheckout(ctx, store, jobWS, diskProbe, mirrored, root, declaredJob(row), worktree)
@@ -941,14 +939,15 @@ func jobFork(ctx context.Context, root string, args []string) error {
 			}
 			worktree.Binary, built, placed = filepath.Join(worktree.Root, "magus"), !reused, true
 		}
-		if _, err := os.Stat(worktree.Binary); placed && errors.Is(err, fs.ErrNotExist) {
-			slog.InfoContext(ctx, fmt.Sprintf("%s holds no %s after its bootstrap, so the row records no pin and the hook hands it no call", row.ID, worktree.Binary), attr.Notice("note"))
-			placed = false
-		}
-		if placed {
-			if worktree.BinaryDigest, err = jobs.BinaryDigest(worktree.Binary); err != nil {
-				return jobs.FailedProvision(ctx, store, worktree, made, keepForkEvidence(root), fmt.Errorf("pinning %s: %w", worktree.Binary, err))
+		if placed || !made && worktree.BinaryDigest == "" && worktree.Binary != "" && adoptedPinnable(ctx, store, declaredJob(row), worktree) {
+			pin, err := pinForkBinary(worktree.Binary)
+			if err != nil {
+				return jobs.FailedProvision(ctx, store, worktree, made, keepForkEvidence(root), err)
 			}
+			if pin.none != nil {
+				slog.InfoContext(ctx, fmt.Sprintf("%s records no pin, so the hook hands its binary no call", row.ID), attr.Error(pin.none), attr.Notice("note"))
+			}
+			worktree.BinaryDigest = pin.digest
 		}
 		// The job starts from what its checkout holds, not from the forker's tree.
 		start := jobs.StartCheckpoint(ctx, row.Checkpoint, worktree)
@@ -1137,10 +1136,7 @@ func execPlacement(store *jobs.Store) jobs.Placement {
 // holder typing the token it believes it is on is a holder reporting a belief; the
 // divergence this records is only worth anything if the value comes from the tree.
 func jobExec(ctx context.Context, root string, args []string) error {
-	var (
-		timeout time.Duration
-		slots   int
-	)
+	var timeout time.Duration
 	var command []string
 	sep := slices.Index(args, "--")
 	if sep >= 0 {
@@ -1148,10 +1144,9 @@ func jobExec(ctx context.Context, root string, args []string) error {
 	}
 	pos, err := commandParse("job exec", args, func(fs *flag.FlagSet) {
 		fs.DurationVar(&timeout, "timeout", 0, "Run the command after -- and stop its whole process group once this long has passed (exit 124)")
-		fs.IntVar(&slots, "slots", 1, "The machine budget slots the command after -- takes while it runs")
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "Usage: magus job exec <job> [flags]")
-			fmt.Fprintln(os.Stderr, "       magus job exec --timeout <duration> [--slots N] -- <command> [args...]")
+			fmt.Fprintln(os.Stderr, "       magus job exec --timeout <duration> -- <command> [args...]")
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Take a job here: read the base this tree is on from version control, as")
 			fmt.Fprintln(os.Stderr, "`magus vcs checkpoint -o name` prints it, and record it beside the checkpoint the")
@@ -1176,10 +1171,10 @@ func jobExec(ctx context.Context, root string, args []string) error {
 			fmt.Fprintln(os.Stderr, "With --timeout and a command after --, exec takes no job: it runs the command in")
 			fmt.Fprintln(os.Stderr, "its own process group, owned by your lease (BAGGAGE magus.lease or this checkout's")
 			fmt.Fprintln(os.Stderr, "binding) or by nobody, and stops the whole group once the timeout passes. The")
-			fmt.Fprintln(os.Stderr, "broker records the command with its owner, deadline and slots for `magus server status`,")
+			fmt.Fprintln(os.Stderr, "broker records the command with its owner and deadline for `magus server status`,")
 			fmt.Fprintln(os.Stderr, "stops the group if this process dies first, and files one attention row for")
 			fmt.Fprintln(os.Stderr, "each command it stops. The exit status is the command's, or 124 at the deadline.")
-			fmt.Fprintln(os.Stderr, "A magus the command starts runs under those slots and never waits on them.")
+			fmt.Fprintln(os.Stderr, "The command holds no machine budget slots: a magus it starts claims its own.")
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Examples:")
 			fmt.Fprintln(os.Stderr, "  magus job exec refactor/pricing   # in the worktree you will edit")
@@ -1193,7 +1188,7 @@ func jobExec(ctx context.Context, root string, args []string) error {
 		return err
 	}
 	if sep >= 0 || timeout != 0 {
-		return jobExecCommand(ctx, root, pos, timeout, slots, command)
+		return jobExecCommand(ctx, root, pos, timeout, command)
 	}
 	if len(pos) != 1 {
 		return exit.Usagef("magus job exec: requires exactly one job (`%s` lists them)", hint.LsJobs)
@@ -1241,7 +1236,7 @@ const jobExecGrace = 10 * time.Second
 // process enforces the deadline too, so it holds with no broker answering.
 //
 // Nothing about it is for agents only: a person bounds a long search the same way.
-func jobExecCommand(ctx context.Context, root string, pos []string, timeout time.Duration, slots int, command []string) error {
+func jobExecCommand(ctx context.Context, root string, pos []string, timeout time.Duration, command []string) error {
 	switch {
 	case len(pos) > 0:
 		return exit.Usagef("magus job exec: a command after -- runs under your own lease and takes no job; drop %q",
@@ -1250,8 +1245,6 @@ func jobExecCommand(ctx context.Context, root string, pos []string, timeout time
 		return exit.Usagef("magus job exec: a command after -- needs --timeout, a positive duration such as 10m: nothing else ends it")
 	case len(command) == 0:
 		return exit.Usagef("magus job exec: --timeout bounds the command after --, and none follows it")
-	case slots < 1:
-		return exit.Usagef("magus job exec: --slots is %d; a running command takes at least 1", slots)
 	}
 	root = resolveRootOrEmpty(root)
 	caller := recorder.SpawnFromEnv()
@@ -1266,13 +1259,12 @@ func jobExecCommand(ctx context.Context, root string, pos []string, timeout time
 			}
 		}
 	}
-	ancestors := types.InvocationAncestorsFromContext(ctx)
 	self := types.InvocationAncestorsFromContext(types.AppendInvocationAncestor(ctx, os.Getpid(), types.WrapperInvocation(recorder.NewInvocationID())))
 
 	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	// A magus under the command runs under the hold's claim. Ancestry
-	// alone: MAGUS_LEVEL would make a gate under the command act nested.
+	// A magus under the command carries the wrapper in its ancestry, which memory
+	// pressure reads. Ancestry alone: MAGUS_LEVEL would make a gate under it act nested.
 	cmd.Env = append(os.Environ(), fmt.Sprintf("%s=%s", spawn.AncestorsEnvVar, strings.Join(self, ",")))
 	broker.InOwnGroup(cmd)
 	if err := cmd.Start(); err != nil {
@@ -1283,8 +1275,7 @@ func jobExecCommand(ctx context.Context, root string, pos []string, timeout time
 
 	h := broker.Hold{
 		Lease: lease, Spawner: caller.Spawner, PGID: cmd.Process.Pid, Command: strings.Join(command, " "),
-		Root: root, Slots: slots, Deadline: time.Now().Add(timeout),
-		Invocation: self[len(self)-1], Ancestors: ancestors,
+		Root: root, Deadline: time.Now().Add(timeout),
 	}
 	release := holdWithBroker(ctx, h)
 	defer release()
@@ -2387,6 +2378,38 @@ func checkoutReadsRow(root string) error {
 			"move it to the job's checkpoint, or fork the job into a new checkout", root, jobtypes.APIVersion)
 	}
 	return nil
+}
+
+// adoptedPinnable reports whether a fork of row pins the ./magus the adopted
+// checkout wt holds. One that passes is what `job pin` takes after a rebuild,
+// so the fork pins it now; a refusal is noted with that line.
+func adoptedPinnable(ctx context.Context, store *jobs.Store, row jobtypes.Job, wt jobtypes.Worktree) bool {
+	refusal := store.AdoptedPinRefusal(ctx, row, wt, readsTree)
+	if refusal != nil {
+		slog.InfoContext(ctx, fmt.Sprintf("%s records no pin for %s. After a rebuild there, the root pins it with `%s`", row.ID, wt.Binary, jobs.PinCommand(row.ID)),
+			attr.Error(refusal), attr.Notice("note"))
+	}
+	return refusal == nil
+}
+
+// binaryPin is what a fork records for its checkout's ./magus: a digest, or
+// none, why it records no digest.
+type binaryPin struct {
+	digest string
+	none   error
+}
+
+// pinForkBinary is the pin a fork records for the ./magus at bin. A bootstrap
+// can leave no binary, and that pin carries no digest and says so in none.
+func pinForkBinary(bin string) (binaryPin, error) {
+	digest, err := jobs.BinaryDigest(bin)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return binaryPin{none: fmt.Errorf("its bootstrap left no %s: %w", bin, err)}, nil
+	case err != nil:
+		return binaryPin{}, fmt.Errorf("pinning %s: %w", bin, err)
+	}
+	return binaryPin{digest: digest}, nil
 }
 
 // readsTree reports whether the magus at bin was built from the contract

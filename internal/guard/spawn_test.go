@@ -364,7 +364,7 @@ func TestSkillReadIsRecordedAndJudged(t *testing.T) {
 	}}
 	v := Judge(ctx, deps, Request{Input: read, Host: "cursor", ObservesSkillLoads: true})
 	assert.Equal(t, verdict.Defer, v.Decision)
-	assert.True(t, skillLoaded(hint.NewGate(cacheDir, hookAttribution{Host: "cursor", Session: "c1"}.skillsKey()), agent.MustSkill("magus-run")))
+	assert.True(t, skillLoaded(location{cacheDir: cacheDir, workspace: root}.skillGate(ctx, hookAttribution{Host: "cursor", Session: "c1"}), agent.MustSkill("magus-run")))
 	require.Len(t, judged, 1, "the read reaches the command rules")
 	assert.Equal(t, "cat "+skill, judged[0].Command)
 }

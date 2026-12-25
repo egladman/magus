@@ -1,6 +1,7 @@
 namespace models;
 
 import "magus/modeltiers";
+import "result";
 
 export enum<str> Effort {
     none = "",
@@ -54,10 +55,29 @@ export fun codex(tier: modeltiers\ModelTier) > str { return newCodex(tier).id; }
 export fun cursor(tier: modeltiers\ModelTier) > str { return newCursor(tier).id; }
 export fun opencode(tier: modeltiers\ModelTier) > str { return newOpenCode(tier).id; }
 
-export fun tier(name: str) > modeltiers\ModelTier? {
-    if (name == "routine") { return modeltiers\ModelTier.routine; }
-    if (name == "bounded") { return modeltiers\ModelTier.bounded; }
-    if (name == "design") { return modeltiers\ModelTier.design; }
-    if (name == "frontier") { return modeltiers\ModelTier.frontier; }
-    return null;
+// The match is exhaustive, so a tier added to the enum fails the check until it is spelled.
+fun tierName(tier: modeltiers\ModelTier) > str {
+    return match (tier) {
+        .routine -> "routine",
+        .bounded -> "bounded",
+        .design -> "design",
+        .frontier -> "frontier",
+    };
+}
+
+// tier is the tier name spells. Any other name is an error that lists the declared tiers.
+export fun tier(name: str) > result\Result::<modeltiers\ModelTier> {
+    final declared = mut [<str>];
+    var at = 0;
+    var candidate = modeltiers\ModelTier(at);
+    while (candidate != null) {
+        final spelled = tierName(candidate!);
+        if (spelled == name) {
+            return result\ok::<modeltiers\ModelTier>(candidate!);
+        }
+        declared.append(spelled);
+        at = at + 1;
+        candidate = modeltiers\ModelTier(at);
+    }
+    return result\fail::<modeltiers\ModelTier>("no model tier is named '{name}'; the declared tiers are {declared.join(", ")}");
 }

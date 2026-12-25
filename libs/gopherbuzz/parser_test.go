@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 	"github.com/egladman/magus/libs/gopherbuzz/token"
@@ -944,38 +943,34 @@ func FuzzFrontEnd(f *testing.F) {
 		if k := int(kind) % (len(builders) + 1); k != 0 {
 			src = builders[k-1](max(1, int(depth)))
 		}
-		done := make(chan struct{})
-		var calls, nodes int
-		go func() {
-			defer close(done)
-			prog, err := Parse(src)
-			if err != nil {
-				return
-			}
-			for _, stmt := range prog.Stmts {
-				ast.Inspect(stmt, func(ast.Node) bool {
-					nodes++
-					return true
-				})
-			}
-			c := &checker{
-				types:    map[string]types.Type{},
-				required: map[*types.ObjectType][]string{},
-				base:     (*checkPrelude)(nil).sync(nil),
-			}
-			errs, _ := c.checkProgram(prog, nil, nil)
-			calls = c.inferCalls
-			if len(errs) == 0 {
-				_, _ = CompileWith(prog, CompileOptions{})
-			}
-		}()
-		select {
-		case <-done:
-			if calls > 4*nodes {
-				t.Fatalf("%d infer calls for %d nodes", calls, nodes)
-			}
-		case <-time.After(2 * time.Second):
-			t.Fatal("front end took longer than two seconds")
+		// Cost is bounded by work counted, never by a deadline, which a loaded
+		// runner misses. A hang is left to go test's -timeout and the fuzz
+		// worker's per-input timer.
+		prog, err := Parse(src)
+		if err != nil {
+			return
+		}
+		nodes := 0
+		for _, stmt := range prog.Stmts {
+			ast.Inspect(stmt, func(ast.Node) bool {
+				nodes++
+				return true
+			})
+		}
+		if nodes > 4*len(src) {
+			t.Fatalf("%d nodes for %d source bytes", nodes, len(src))
+		}
+		c := &checker{
+			types:    map[string]types.Type{},
+			required: map[*types.ObjectType][]string{},
+			base:     (*checkPrelude)(nil).sync(nil),
+		}
+		errs, _ := c.checkProgram(prog, nil, nil)
+		if c.inferCalls > 4*nodes {
+			t.Fatalf("%d infer calls for %d nodes", c.inferCalls, nodes)
+		}
+		if len(errs) == 0 {
+			_, _ = CompileWith(prog, CompileOptions{})
 		}
 	})
 }

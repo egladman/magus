@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/testkit"
+	"github.com/egladman/magus/types"
 )
 
 // PinSuite pins `magus job pin` and `magus job advance`: the root re-pins a checkout's
@@ -115,4 +117,46 @@ func (s *PinSuite) TestPrintPinnedNamesEachRowTheVerbChanged() {
 	var out bytes.Buffer
 	PrintPinned(&out, "pin", rows)
 	s.Equal(fmt.Sprintf("pinned %s for pinned-work: %s\n", s.bin, s.row().Worktree.BinaryDigest), out.String())
+}
+
+// adopted is a checkout at the repository's head whose ./magus is a clean
+// build there.
+func (s *PinSuite) adopted() job.Worktree {
+	dir := s.T().TempDir()
+	bin := filepath.Join(dir, binaryName)
+	s.Require().NoError(os.WriteFile(bin, []byte(versionScript("adopted", types.MagusBuild{Version: "v0.5.0", Commit: s.repo.Head()})), 0o755))
+	return job.Worktree{Root: dir, Base: s.repo.Head(), Binary: bin}
+}
+
+func readsAnyTree(context.Context, string, string) bool { return true }
+
+func (s *PinSuite) TestTheRootPinsACleanAdoptedBinary() {
+	s.NoError(s.store().AdoptedPinRefusal(s.T().Context(), s.row(), s.adopted(), readsAnyTree))
+}
+
+func (s *PinSuite) TestAWorkerPinsNoAdoptedBinary() {
+	err := s.workerStore("pinned-work").AdoptedPinRefusal(s.T().Context(), s.row(), s.adopted(), readsAnyTree)
+	var refused *job.RefusedError
+	s.Require().ErrorAs(err, &refused)
+	s.Contains(err.Error(), "a worker that pinned its own build would pick its judge")
+}
+
+// PinBinary lets an integrator pin its own row, so its fork pins the same.
+func (s *PinSuite) TestTheIntegratorPinsItsOwnAdoptedBinary() {
+	integrator := job.Job{ID: "landing", State: job.StateDeclared, Integrates: []string{"pinned-work"}}
+	_, err := s.store().Update(s.T().Context(), integrator.ID, func(cur *job.Job) { *cur = integrator })
+	s.Require().NoError(err)
+	s.NoError(s.workerStore("landing").AdoptedPinRefusal(s.T().Context(), integrator, s.adopted(), readsAnyTree))
+}
+
+func (s *PinSuite) TestAnAdoptedBinaryThatReadsAnotherTreeIsRefused() {
+	readsNoTree := func(context.Context, string, string) bool { return false }
+	err := s.store().AdoptedPinRefusal(s.T().Context(), s.row(), s.adopted(), readsNoTree)
+	s.ErrorContains(err, "not built from the contract the checkout's tree carries")
+}
+
+func (s *PinSuite) TestADirtyAdoptedBinaryIsRefused() {
+	wt := s.adopted()
+	s.Require().NoError(os.WriteFile(wt.Binary, []byte(versionScript("adopted", types.MagusBuild{Version: "v0.5.0", Commit: s.repo.Head(), Dirty: true})), 0o755))
+	s.ErrorContains(s.store().AdoptedPinRefusal(s.T().Context(), s.row(), wt, readsAnyTree), "uncommitted changes")
 }

@@ -299,9 +299,9 @@ once.
 
 Decided by the person on 2026-12-23:
 
-| Item                                                                                                                                                         | Enforcement                                  | State   |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- | ------- |
-| A script moves into a skill's `script/` directory when that skill is how an agent reaches it, one family at a time, in the shape ADR 0087 gives              | `hack/README.md` and `hack/lint/layout.buzz` | planned |
+| Item                                                                                                                                                          | Enforcement                                  | State   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ------- |
+| A script moves into a skill's `script/` directory when that skill is how an agent reaches it, one family at a time, in the shape ADR 0087 gives               | `hack/README.md` and `hack/lint/layout.buzz` | planned |
 | The pull request family moves first, into `babysit-pull-requests`; the retro family follows into `magus-self-improvement`                                     | review                                       | planned |
 | A script no skill reaches stays in `hack/` under the layout above: one a person runs, one the guard or `magus.yaml` names by path, and families with no skill | the analyzer rules above                     | planned |
 

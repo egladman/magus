@@ -298,7 +298,7 @@ var kindFlags = []command.Flag{
 	{Name: "metrics", Kind: command.Bool, Default: false, Doc: "write each text's readability metrics instead of its findings", Target: &kindOpts.metrics},
 	{Name: "set", Kind: command.Bool, Default: false, Doc: "with --stdin, judge the NUL-separated texts as one set by the rules a short text is too small to show", Target: &kindOpts.set},
 	{Name: "language", Kind: command.String, Doc: "with code-comment --stdin, the `language` of the source: go, ts or buzz", Target: &kindOpts.language},
-	{Name: "budgets", Kind: command.String, Doc: "with code-comment, the comment budgets as a JSON `object`, each at most its strict default", Target: &kindOpts.budgets},
+	{Name: "budgets", Kind: command.String, Doc: "with code-comment or skill-template, its budgets as a JSON `object`, each at most its strict default", Target: &kindOpts.budgets},
 }
 
 // judgeCommand declares the command that judges text of kind: name is its word,
@@ -561,12 +561,12 @@ func onlyList(list string, t table) ([]proofread.Rule, error) {
 func judge(kind proofread.Kind, paths []string, stdin io.Reader, t table, opts []proofread.Option) ([]finding, error) {
 	cmd, _ := kindCommand(kind)
 
-	codeOpts, err := codeCommentOptions(kind, &kindOpts)
+	inputOpts, err := inputOptions(kind, &kindOpts)
 	if err != nil {
 		return nil, err
 	}
 
-	opts = append(slices.Clone(opts), codeOpts...)
+	opts = append(slices.Clone(opts), inputOpts...)
 
 	switch {
 	case cmd.input == inputSymbols:

@@ -12,15 +12,15 @@ magus calls a spell by name and acts on its typed answer. An agent reads a skill
 and decides what to do next. Everything else on this page follows from who the
 reader is.
 
-|                        | Spell                                                         | Skill                                                         |
-| ---------------------- | ------------------------------------------------------------- | ------------------------------------------------------------- |
-| Read by                | magus                                                         | an agent, or a person                                         |
-| Written in             | Buzz, against a contract of reserved function names           | Markdown                                                      |
-| Holds                  | how one tool, provider or agent host is reached               | how to carry out one kind of task, and why                    |
-| Answers with           | typed data: a command to fork, a list, a record               | nothing; it is read                                           |
-| Checked by             | the Buzz checker and the spell contract, before anything runs | a stamp for a shipped skill; review for a local one           |
-| Enters a workspace     | a magusfile binds or selects it                               | `magus agent install`, or a directory the workspace tracks    |
-| Takes effect           | on every run that reaches it                                  | when a host loads it                                          |
+|                        | Spell                                                         | Skill                                                          |
+| ---------------------- | ------------------------------------------------------------- | -------------------------------------------------------------- |
+| Read by                | magus                                                         | an agent, or a person                                          |
+| Written in             | Buzz, against a contract of reserved function names           | Markdown                                                       |
+| Holds                  | how one tool, provider or agent host is reached               | how to carry out one kind of task, and why                     |
+| Answers with           | typed data: a command to fork, a list, a record               | nothing; it is read                                            |
+| Checked by             | the Buzz checker and the spell contract, before anything runs | a stamp for a shipped skill; review for a local one            |
+| Enters a workspace     | a magusfile binds or selects it                               | `magus agent install`, or a directory the workspace tracks     |
+| Takes effect           | on every run that reaches it                                  | when a host loads it                                           |
 | Changed by a workspace | copy it out and declare the copy                              | never in place for a shipped one; a local skill sits beside it |
 
 A target that calls a spell's op runs it. Nothing makes an agent load a skill

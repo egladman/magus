@@ -75,7 +75,7 @@ clikitmain:
     cmd/magus/globals.go: 12
     cmd/magus/helpers.go: 1
     cmd/magus/init.go: 2
-    cmd/magus/job.go: 12
+    cmd/magus/job.go: 11
     cmd/magus/job_grant.go: 4
     cmd/magus/main.go: 20
     cmd/magus/notes.go: 11
@@ -192,6 +192,10 @@ zones:
 proofread:
   # Comment budgets that tighten the strict ones proofread code-comment ships:
   # settings: {code-comment: {inline: {words: 25}, sentence: 20}}. None here.
+  # skill-template holds the character budgets of a skill's description and of
+  # the shipped set's names plus descriptions, each at most its strict default.
+  settings:
+    skill-template: {description: 200, set: 2400}
   # file: {rule: count} of the code-comment deny findings a file still holds,
   # which hack/lint/code-comments-follow-proofread-rules.buzz holds it to. A
   # count may only fall.

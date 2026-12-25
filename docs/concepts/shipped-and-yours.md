@@ -144,11 +144,11 @@ to be true everywhere, send it upstream.
 
 ## What tells you a copy is behind
 
-| You own               | The check                                                       |
-| --------------------- | --------------------------------------------------------------- |
-| a forked spell        | `magus doctor`, `spell-overrides`                               |
-| a custom hook script  | its `magus-guard-template` line; `magus doctor`, guard wiring   |
-| installed skills      | `magus doctor`, per install location                            |
+| You own               | The check                                                      |
+| --------------------- | -------------------------------------------------------------- |
+| a forked spell        | `magus doctor`, `spell-overrides`                              |
+| a custom hook script  | its `magus-guard-template` line; `magus doctor`, guard wiring  |
+| installed skills      | `magus doctor`, per install location                           |
 | the `AGENTS.md` block | `magus agent install` prints a newer block when yours is stale |
 
 ## See also
