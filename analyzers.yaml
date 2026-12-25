@@ -2517,7 +2517,6 @@ namewords:
     internal/jobs/store.go: [envelopedAt, storeAt]
     internal/jobs/store_test.go: [headerAt]
     internal/jobs/validate_test.go: [problemAt]
-    internal/jobs/worktree.go: [builtAt]
     internal/langservice/complete.go: [CompleteAt]
     internal/langservice/hover.go: [HoverAt]
     internal/langservice/signature.go: [SignatureAt]
