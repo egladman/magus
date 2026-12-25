@@ -426,24 +426,39 @@ func integratorPostconditions(row job.Job) ([]job.Postcondition, error) {
 	return postconditions, nil
 }
 
-// OwedNoSeat is the one reason a worker files a check as owed: the machine
-// would not seat it, its build budget full or its memory short, and a worker
-// waits on neither.
+// OwedNoSeat is the reason a worker files a check as owed when the machine would not
+// seat it, its build budget full or its memory short. It is a fallback, not the normal
+// path: a worker's run waits for a seat where the harness lets it.
 const OwedNoSeat = "no seat"
 
 // owedRemoteCI is the reason a check is owed when the workspace declares a
 // remote CI (ci.remote_gate) that runs it on the pull request.
 const owedRemoteCI = "remote CI runs it"
 
-// owedBlocked opens `blocked: <ref>`: the guard verdict or diagnostic code that kept
-// the check from passing. Its worker cannot clear that, so verification holds it as a
-// violation the root clears with a run of its own.
+// owedBlocked opens `blocked: <ref>`: the ref of the guard verdict that kept the check
+// from passing. Its worker cannot clear that, so verification holds it as a violation
+// the root clears with a run of its own.
 const owedBlocked = "blocked: "
 
 // blockedRef is the ref after [owedBlocked] in reason, and whether reason opens so.
 func blockedRef(reason string) (string, bool) {
 	ref, ok := strings.CutPrefix(reason, owedBlocked)
 	return strings.TrimSpace(ref), ok
+}
+
+// owedReasonError is nil for a reason a run may be owed for: [OwedNoSeat], [owedRemoteCI],
+// or [owedBlocked] naming a guard verdict's ref. It says what is wrong with any other.
+func owedReasonError(reason string) error {
+	if ref, blocked := blockedRef(reason); blocked {
+		if !guardVerdictRef(ref) {
+			return fmt.Errorf("%q names no guard verdict (grd and 16 hex characters): cite the ref the refusal that blocked the check printed", ref)
+		}
+		return nil
+	}
+	if reason == OwedNoSeat || reason == owedRemoteCI {
+		return nil
+	}
+	return fmt.Errorf("the reasons a run is owed are %q, %q and %q followed by the guard verdict that blocked it", OwedNoSeat, owedRemoteCI, owedBlocked)
 }
 
 // owedPostconditions are the checks the jobs row merges filed as owed (see [OwedNoSeat]), one
@@ -976,33 +991,20 @@ func prefixedGateViolations(status job.VerificationStatus) []string {
 func owedGate(row job.Job, gate job.Postcondition, reason string) job.VerificationStatus {
 	status := job.VerificationStatus{ID: gate.ID, Owed: reason}
 	ref, blocked := blockedRef(reason)
-	switch {
+	switch err := owedReasonError(reason); {
 	case gate.Kind != job.PostconditionKindCheck:
 		status.Violations = append(status.Violations, fmt.Sprintf("files a %s postcondition as owed, and only a check has a run to owe", gate.Kind))
 	case row.Integrating():
 		status.Violations = append(status.Violations, fmt.Sprintf("an integration runs the checks it owns: its check waits for a seat itself, so it raises budget_wait or frees a holder, or after %s, which no seat clears, frees memory and runs the check again",
 			types.MemoryPressureHigh))
+	case err != nil:
+		status.Violations = append(status.Violations, fmt.Sprintf("files its run as owed because %q, and %v", reason, err))
 	case blocked:
 		status.Violations = append(status.Violations, fmt.Sprintf("is owed because the harness blocked its run (%s), which its worker cannot clear:"+
-			" the root reads %s, runs the check where nothing blocks it, and grades that run with `%s`",
-			ref, blockReader(ref), hint.JobReap.With(row.ID, "--evidence", gate.ID+"=<ref>")))
-	case reason != OwedNoSeat && reason != owedRemoteCI:
-		status.Violations = append(status.Violations, fmt.Sprintf("files its run as owed because %q, and the reasons a run is owed are %q, %q and %q followed by the ref that blocked it",
-			reason, OwedNoSeat, owedRemoteCI, owedBlocked))
+			" the root reads `%s`, runs the check where nothing blocks it, and grades that run with `%s`",
+			ref, hint.QueryRef.With(ref), hint.JobReap.With(row.ID, "--evidence", gate.ID+"=<ref>")))
 	}
 	return status
-}
-
-// blockReader is where a person reads what ref blocked: the guard verdict's query, or the
-// diagnostic code's page.
-func blockReader(ref string) string {
-	if url := types.CodeURL(types.DiagnosticCode(ref)); url != "" {
-		return url
-	}
-	if types.IsDiagnosticCode(ref) {
-		return ref + "'s page"
-	}
-	return fmt.Sprintf("`%s`", hint.QueryRef.With(ref))
 }
 
 func verifyGate(row job.Job, gate job.Postcondition, ref string, attempt job.CapturedRun, seen Observed) job.VerificationStatus {

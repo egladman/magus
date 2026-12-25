@@ -1311,7 +1311,7 @@ func TestVerifyPassesAWorkerWhoseCheckIsOwed(t *testing.T) {
 
 	v = verifyClaim(acceptRow(), owed("slow"), job.CapturedRun{}, nil)
 	assert.False(t, v.Verified)
-	assert.Equal(t, []string{"postcondition \"check\": files its run as owed because \"slow\", and the reasons a run is owed are \"no seat\", \"remote CI runs it\" and \"blocked: \" followed by the ref that blocked it"}, v.Violations)
+	assert.Equal(t, []string{"postcondition \"check\": files its run as owed because \"slow\", and the reasons a run is owed are \"no seat\", \"remote CI runs it\" and \"blocked: \" followed by the guard verdict that blocked it"}, v.Violations)
 
 	integration := job.Job{ID: "integrate", Integrates: []string{"a"}, Check: acceptRow().Check}
 	rep := owed(OwedNoSeat)
@@ -1339,12 +1339,14 @@ func TestVerifyHoldsACheckTheHarnessBlockedForTheRoot(t *testing.T) {
 	}}}, v.Gates)
 	assert.Equal(t, []string{"check"}, blockedGates(v), "a row blocked and nothing else waits for the root instead of its rework")
 
+	stale := v
+	stale.Violations = append(slices.Clone(v.Violations), "the evidence is from generation 1 and the spec is now generation 2")
+	assert.Empty(t, blockedGates(stale), "a violation the root's run would not clear sends the row to rework")
+
 	rep.Validation.Owed = owedBlocked + string(types.GateNotRun)
 	v = verifyClaim(acceptRow(), rep, job.CapturedRun{}, nil)
-	assert.Contains(t, v.Gates[0].Violations[0], fmt.Sprintf("the root reads %s, runs the check", types.CodeURL(types.GateNotRun)))
-
-	v.Violations = append(v.Violations, "the evidence is from generation 1 and the spec is now generation 2")
-	assert.Empty(t, blockedGates(v), "a violation the root's run would not clear sends the row to rework")
+	assert.Contains(t, v.Gates[0].Violations[0], fmt.Sprintf("files its run as owed because %q, and %q names no guard verdict", rep.Validation.Owed, types.GateNotRun))
+	assert.Empty(t, blockedGates(v), "a block naming no guard verdict is its worker's to fix")
 }
 
 func TestAnIntegrationOwingACheckIsToldWhatClearsMemoryToo(t *testing.T) {
