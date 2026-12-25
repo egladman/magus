@@ -1,22 +1,25 @@
 ---
 title: Pool mode
 order: 15
-description: "Which pool a run uses: server (one shared pool the daemon owns across every workspace and client) or proc (a per-process pool for a single one-off invocation)."
+description: "Which pool a run uses. A top-level run uses a pool of its own in its own process, daemon or not; a nested magus a magusfile starts uses its parent's; the daemon's pool holds only what runs inside the daemon."
 tags: [glossary, execution-and-caching]
 ---
 
 # Pool mode
 
-Which pool a run uses: **server** (one shared pool the daemon owns across every
-workspace and client) or **proc** (a per-process pool for a single one-off
-invocation).
+Which pool a run uses. A top-level `magus run`, from a terminal or an agent, uses a
+pool of its own in its own process, whether or not the daemon is up. A nested magus
+that a magusfile starts forwards to its parent's process and uses its parent's pool.
+The daemon's pool holds only what runs inside the daemon: adopted nested runs,
+background jobs and its own symbol indexer. No pool spans two top-level runs; what
+they share is the [machine budget](machine-budget.md).
 
 ## Example
 
-With the daemon up, every run shares its pool; without it, each run uses its own.
+A run started here uses its own pool, with or without the daemon.
 
 ```sh
-magus server start
+magus run test .
 ```
 
 ## Used in
@@ -31,4 +34,5 @@ The knowledge graph holds no docs section or code type by this name outside the 
 
 - [The broker and the daemon](../guides/integrations/server.md)
 - [Pool](pool.md)
+- [Machine budget](machine-budget.md)
 - [One-off](one-off.md)

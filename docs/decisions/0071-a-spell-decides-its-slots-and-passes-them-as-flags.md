@@ -1,9 +1,9 @@
 ---
 title: "ADR 0071: a spell decides its slots and passes them as flags"
 order: 71
-description: On 2026-12-03 the person decided how magus sizes and delivers concurrency for every spell, and on 2026-12-04 settled how it is built. No spell sets a width today; core seats GOMAXPROCS and GOFLAGS -p on every process and a make jobserver at two or more slots, so vitest, cargo test, golangci-lint, dprint and others take every core while the broker counts one. A step now claims a floor and a ceiling of slots from a slot policy, a pure Buzz function the repository owns, declared by each spell's required mgs_getSlotPolicy hook, overridden per op by a project magusfile's slotPolicy option, and workspace-wide in the root magusfile. With no history a step claims max(2, cores/4) as both floor and ceiling, and measured runs widen the ceiling. A target claims once, folding the policies of the ops its body reaches by the larger floor and ceiling. Each spell op passes the grant as the tool's own flag, or as $MAGUS_SLOTS or a named variable where no flag exists. The step's seat becomes one Lease in libs/safetyscissors/budget that splits among concurrent calls, and every lease gets a jobserver. Core's goEnviron and RestoreGoWidth are deleted, and the broker's job-id fields and their JSON key are renamed. The grant never enters a cache key. Every run ends with a slots report. Nothing is built yet, and it ships in one pull request.
+description: On 2026-12-03 the person decided how magus sizes and delivers concurrency for every spell, and on 2026-12-04 settled how it is built. No spell sets a width today; core seats GOMAXPROCS and GOFLAGS -p on every process and a make jobserver at two or more slots, so vitest, cargo test, golangci-lint, dprint and others take every core while the broker counts one. A step now claims a floor and a ceiling of slots from a slot policy, a pure Buzz function the repository owns, declared by each spell's required mgs_getSlotPolicy hook, overridden per op by a project magusfile's slotPolicy option, and workspace-wide in the root magusfile. With no history a step claims max(2, cores/4) as both floor and ceiling, and measured runs widen the ceiling. A target claims once, folding the policies of the ops its body reaches by the larger floor and ceiling. Each spell op passes the grant as the tool's own flag, or as $MAGUS_SLOTS or a named variable where no flag exists. The step's seat becomes one Lease in libs/safetyscissors/budget that splits among concurrent calls, and every lease gets a jobserver. Core's goEnviron and RestoreGoWidth are deleted, and the broker's job-id fields and their JSON key are renamed. The grant never enters a cache key. Every run ends with a slots report. Most of it shipped in #1097; core still sets the Go width, cmdAll calls take no split share, and no run ends with a slots report.
 tags: [adr, decision, concurrency, slots, spells, broker, jobserver, report, lease]
-status: accepted (not built)
+status: accepted (partly implemented)
 date: 2026-12-03
 supersedes: "ADR 0031, Decision: a step's slots are elastic, its floor of 1 and its Go-only delivery"
 ---
@@ -119,30 +119,30 @@ Bazel trace profiles and compiletools' parallelism factor report width after the
 ## Decision
 
 The person decided every item on 2026-12-03 and amended the record with ten rulings on
-2026-12-04 (see Amendments). Nothing is built. Every item below ships in one pull
-request.
+2026-12-04 (see Amendments). Most of it shipped in #1097; each State below was set
+against the code on 2026-12-25.
 
-| item                                                                                                      | State   |
-| --------------------------------------------------------------------------------------------------------- | ------- |
-| The vocabulary stays slots: `SlotMeasures`, `slotPolicy`, `SlotClaim`, `ctx.slots`, a `slots` report      | planned |
-| The built-in default claims max(2, cores / 4) as floor and ceiling until history widens the ceiling       | planned |
-| Every spell takes part; core measures and enforces, and holds no language                                 | planned |
-| The slot policy is declared Buzz, resolved most specific first                                            | planned |
-| The workspace policy is declared once in the root magusfile; an op's policy in its project's magusfile    | planned |
-| A spell's default policy is its required `mgs_getSlotPolicy` hook; a spell without one is refused         | planned |
-| A project magusfile overrides op policies with one `slotPolicy` option in `magus\project`                 | planned |
-| The broker's job-id fields and their JSON key `lease` are renamed, a recorded wire-format break           | planned |
-| A policy runs in a pure Buzz session with no host modules                                                 | planned |
-| A target claims once, folding its reachable ops' policies by the larger floor and the larger ceiling      | planned |
-| An op the fold cannot read is flagged, its target falls to the workspace policy, and the report says so   | planned |
-| A spell op passes the grant as the tool's own flag                                                        | planned |
-| A tool with no flag reads the grant from `$MAGUS_SLOTS` or a spell's `slotsEnv` names                     | planned |
-| `goEnviron` moves into the go spell; core keeps the jobserver                                             | planned |
-| `RestoreGoWidth` is deleted with `goEnviron`                                                              | planned |
-| A step's seat is one `Lease` in libs/safetyscissors/budget                                                | planned |
-| Each concurrent `cmdAll` call holds a `Split` share, and every lease of one slot or more gets a jobserver | planned |
-| The grant never enters a cache key                                                                        | planned |
-| Every run ends with a slots report                                                                        | planned |
+| item                                                                                                      | State                                                                                                                              |
+| --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| The vocabulary stays slots: `SlotMeasures`, `slotPolicy`, `SlotClaim`, `ctx.slots`, a `slots` report      | in progress (types/slots.go and `ctx.slots` exist; no slots report)                                                                |
+| The built-in default claims max(2, cores / 4) as floor and ceiling until history widens the ceiling       | done (limiter.go `slotMeasures`; magusfiles/build/slots.buzz)                                                                      |
+| Every spell takes part; core measures and enforces, and holds no language                                 | in progress (core still sets `GOMAXPROCS` and `-p` through `goEnviron`)                                                            |
+| The slot policy is declared Buzz, resolved most specific first                                            | done (limiter.go `claimSlots`: project, spell, workspace, built-in)                                                                |
+| The workspace policy is declared once in the root magusfile; an op's policy in its project's magusfile    | done (magusfile.buzz `magus\slotPolicy`)                                                                                           |
+| A spell's default policy is its required `mgs_getSlotPolicy` hook; a spell without one is refused         | in progress (the hook is read; a spell without one answers nothing and is not refused)                                             |
+| A project magusfile overrides op policies with one `slotPolicy` option in `magus\project`                 | done (internal/interp/bindings/slot_policy.go)                                                                                     |
+| The broker's job-id fields and their JSON key `lease` are renamed, a recorded wire-format break           | done (`broker.Seat.Job`, `broker.Group.Job`, `jobWeight`)                                                                          |
+| A policy runs in a pure Buzz session with no host modules                                                 | done (internal/spell/slot_policy.go `LoadSlotPolicy`, MGS1082)                                                                     |
+| A target claims once, folding its reachable ops' policies by the larger floor and the larger ceiling      | done (limiter.go `claimSlots`)                                                                                                     |
+| An op the fold cannot read is flagged, its target falls to the workspace policy, and the report says so   | in progress (it falls to the workspace policy and the step records `SlotFoldUnread`; no report reads it)                           |
+| A spell op passes the grant as the tool's own flag                                                        | done (`$MAGUS_SLOTS` in spell args, as the go spell's `-p=$MAGUS_SLOTS`)                                                            |
+| A tool with no flag reads the grant from `$MAGUS_SLOTS` or a spell's `slotsEnv` names                     | done (internal/interp/bindings/command.go `slotsEnv`)                                                                              |
+| `goEnviron` moves into the go spell; core keeps the jobserver                                             | in progress (the go spell sets `GOMAXPROCS` and `-p`; core's `goEnviron` in internal/proc/spawn/jobserver.go still does too)       |
+| `RestoreGoWidth` is deleted with `goEnviron`                                                              | planned (still called from cmd/magus/main.go)                                                                                      |
+| A step's seat is one `Lease` in libs/safetyscissors/budget                                                | done (libs/safetyscissors/budget/lease.go)                                                                                         |
+| Each concurrent `cmdAll` call holds a `Split` share, and every lease of one slot or more gets a jobserver | in progress (`Lease.Split` exists, but each `cmdAll` call reads the whole grant; a one-slot lease gets no jobserver)               |
+| The grant never enters a cache key                                                                        | done (`$MAGUS_SLOTS` and `slotsEnv` expand only inside a held seat; `Step.SlotOps` is unhashed)                                    |
+| Every run ends with a slots report                                                                        | planned                                                                                                                            |
 
 ### The vocabulary stays slots
 
@@ -716,3 +716,12 @@ whole module a policy is defined in rather than only what the policy reaches. A
 policy therefore lives in a host-free module of its own, and a magusfile-defined policy is
 refused. Written into "A policy is a function of its measures alone" and the project
 option's example, which no longer calls down to the go spell's policy.
+
+### 2026-12-25: State set against the code
+
+The record still read "not built" three weeks after #1097 shipped most of it. Each State
+row is now set from the code, with the file that proves it. Four items stay open:
+`goEnviron` still sets `GOMAXPROCS` and `-p` in core beside the go spell's own,
+`RestoreGoWidth` is still called, `cmdAll` calls each read the whole grant rather than a
+`Split` share, and no run ends with a slots report. A spell without `mgs_getSlotPolicy`
+is not refused; it answers nothing and the next policy does.
