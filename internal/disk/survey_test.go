@@ -20,13 +20,13 @@ import (
 
 type SurveySuite struct {
 	suite.Suite
-	r         Reclaimer
-	path      string
-	list      string
-	refs      string
-	holders   string
-	unique    string
-	jobs      types.JobList
+	r           Reclaimer
+	path        string
+	list        string
+	refs        string
+	holders     string
+	unique      string
+	jobs        types.JobList
 	cwds        string
 	mutations   [][]string
 	removeFails bool
