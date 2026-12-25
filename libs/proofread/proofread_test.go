@@ -99,9 +99,9 @@ func TestRulesListsEveryRuleInReportOrder(t *testing.T) {
 	want := slices.Concat([]Rule{
 		RuleCommentBlock, RuleCommentSentence, RuleFiller, RuleTerms,
 		RuleAside, RuleHistory, RuleDocStub,
-		RuleLeadContext, RuleReplyVoice, RuleTense, RuleHedge, RuleAttribution,
+		RuleLeadContext, RuleReplyVoice, RuleTense, RuleChangeActor, RuleHedge, RuleAttribution,
 		RuleTerseSentence, RuleTerseParagraph, RuleWordy, RuleBareRule, RuleAmbiguousCI,
-		RuleSecondPerson, RuleStepVerb, RuleFirstPerson, RuleThirdPerson, RuleCondescension,
+		RuleSecondPerson, RuleStepVerb, RuleFirstPerson, RuleThirdPerson, RuleBareDate, RuleCondescension,
 		RuleRestates, RuleCommentBudget, RuleBlockBudget, RuleBannedWord,
 		RuleCodeCommentBudget, RuleCodeCommentSentence, RuleBanner, RuleCommentHistory, RuleProvenance,
 		RuleDocPath, RuleCommentCaps, RuleCommentFirstPerson,

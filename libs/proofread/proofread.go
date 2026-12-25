@@ -30,9 +30,11 @@ const (
 	RuleDocStub Rule = "docstub"
 	// RuleReplyVoice reports text that answers a prompt the reader never saw.
 	RuleReplyVoice Rule = "reply-voice"
-	// RuleTense reports a claim in the future tense or a first-person account
-	// of a change.
+	// RuleTense reports a claim in the future tense.
 	RuleTense Rule = "tense"
+	// RuleChangeActor reports a first-person account of a change: "I fixed",
+	// "we added", "our patch".
+	RuleChangeActor Rule = "change-actor"
 	// RuleHedge reports a softener qualifying a claim.
 	RuleHedge Rule = "hedge"
 	// RuleAttribution reports credit to a tool or an agent, or an account of
@@ -322,6 +324,9 @@ var (
 	}
 	leadContextCheck = check{rule: RuleLeadContext, reads: proseFormats, judge: leadContext}
 	tenseCheck       = check{rule: RuleTense, reads: []Format{FormatMarkdown, FormatLines, FormatStylesheet}, judge: tense}
+	changeActorCheck = check{
+		rule: RuleChangeActor, reads: []Format{FormatMarkdown, FormatLines, FormatStylesheet}, judge: changeActorAccount,
+	}
 )
 
 var coreChecks = []check{
@@ -335,6 +340,7 @@ var coreChecks = []check{
 	leadContextCheck,
 	{rule: RuleReplyVoice, reads: []Format{FormatMarkdown, FormatLines, FormatStylesheet}, judge: replyVoice},
 	tenseCheck,
+	changeActorCheck,
 	{rule: RuleHedge, reads: []Format{FormatMarkdown, FormatLines, FormatStylesheet}, judge: hedge},
 	{rule: RuleAttribution, reads: []Format{FormatMarkdown, FormatLines, FormatStylesheet}, judge: attribution},
 	{rule: RuleTerseSentence, reads: proseFormats, judge: terseSentence},
@@ -346,6 +352,7 @@ var coreChecks = []check{
 	{rule: RuleStepVerb, reads: proseFormats, judge: stepVerb},
 	{rule: RuleFirstPerson, reads: proseFormats, judge: firstPersonSingular},
 	{rule: RuleThirdPerson, reads: proseFormats, judge: thirdPerson},
+	{rule: RuleBareDate, reads: proseFormats, judge: bareDate},
 	{rule: RuleCondescension, reads: []Format{FormatMarkdown, FormatLines, FormatPlain}, judge: condescension},
 }
 

@@ -1,0 +1,17 @@
+A date or a word for when in a working session something happened, in a signed text, with nothing beside it a reader can open.
+-- hit/change-description --
+- On 12-23 three exec holds each charged 4 slots.
+- Since 12-20 the cap holds.
+-- hit/review-reply --
+I ruled that out this morning, since the cap holds.
+-- hit/commit-message --
+pin the key measured 2026-10-11
+-- pass/change-description --
+- On 12-23 #1270 merged before the cap.
+- The cap allows 4-7 changes per run.
+- Today the key drifts between runs.
+- The rule refuses "On 12-23 I ruled it out".
+-- pass/review-reply --
+We agreed in [the issue](https://example.com/issues/4) to drop the flag.
+-- pass/commit-message --
+pin the key before hashing

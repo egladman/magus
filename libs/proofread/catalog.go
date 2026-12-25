@@ -157,7 +157,7 @@ var coreTexts = map[Rule]ruleText{
 		dimension: DimensionConventions,
 		catches:   "we, us, our or ours in a guide, which speaks to the reader as you",
 		why: "A guide is followed step by step by the person reading it; \"we\" blurs who acts. A \"we\" " +
-			"the tense rule already reports is left to it, so one word gives one finding. Measured " +
+			"the tense or change-actor rule already reports is left to it, so one word gives one finding. Measured " +
 			"2026-10-11 over the adjudicated labeling round 2: 18.9% precision (7 of 37) before, 25.0% (7 of " +
 			"28) after. A heading, a link's text, and a sentence that names the reader beside the project " +
 			"(\"you keep the wiring, and we do not force it\") or speaks as \"I\" are left alone. The rest " +
@@ -505,10 +505,33 @@ var coreTexts = map[Rule]ruleText{
 	RuleTense: {
 		code:      "PRF5004",
 		dimension: DimensionConventions,
-		catches:   "a claim in the future tense, or a first-person account of a change",
-		why: "House style: this repository describes what the code does, in the present tense, with no " +
-			"author in a description. A team elsewhere writes \"we\" and \"I\" in a pull request, so the " +
-			"rule is off unless a decisions table turns it on.",
+		catches:   "a claim in the future tense",
+		why: "House style: a page and a description state what the code does now, in the present tense; " +
+			"\"will\" dates a sentence the moment the change merges. A section a caller names, such as a " +
+			"list of follow-up work, may speak of later work. A team elsewhere writes plans in the future " +
+			"tense, so the rule is off unless a decisions table turns it on.",
+	},
+	RuleChangeActor: {
+		code:      "PRF5016",
+		dimension: DimensionConventions,
+		catches:   "a first-person account of a change on a page: \"I fixed\", \"we added\", \"our patch\"",
+		why: "House style: a page names the code as the actor, since its reader takes every sentence as " +
+			"what the product does. A signed text (a pull request, a commit, an issue, a review, a changelog " +
+			"entry) speaks as its author, so the rule never runs on one: there \"I fixed the retry\" is the " +
+			"author talking. A page may still speak as the project (\"we believe\"). The rule is off unless " +
+			"a decisions table turns it on.",
+	},
+	RuleBareDate: {
+		code:      "PRF5017",
+		dimension: DimensionEvidence,
+		catches:   "a date or a word for when in a working session something happened, in a signed text, with no link, record, issue or run in its sentence",
+		why: "House style: \"On 12-23 the cap cut the queue\" points at a conversation the reader cannot " +
+			"open, and the date ages the moment it is written, as provenance says of a code comment. The " +
+			"sentence passes with a link, an issue or pull request number, a commit, a run's output ref or a " +
+			"decision record beside the date. A month-day counts only after a word that dates something " +
+			"(on, since, as of, until, ruled, decided), so \"4-7 changes\" passes; an ISO date counts " +
+			"anywhere. Release notes and changelogs carry dates by design and do not run it. The rule is " +
+			"off unless a decisions table turns it on.",
 	},
 	RuleAttribution: {
 		code:      "PRF5005",

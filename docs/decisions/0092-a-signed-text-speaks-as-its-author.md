@@ -43,9 +43,17 @@ author's identity as input.
 | D6. This repository denies it, with `the person` and `the user` as designators in `hack/policy/proofread.buzz`.                                                                                                                                        | done  |
 | D7. The guard and the `pr-description` check pass the head commit's author name, or the pull request head's under GitHub's test merge, never the local `user.name`.                                                                                    | done  |
 | D8. `authorVoiceProblems` and `committerNames` go; the rule judges what they judged.                                                                                                                                                                   | done  |
+| D9. `tense` reports the future tense alone. Its first-person half is `change-actor` (PRF5016), which only page kinds list, so a signed text may say "I fixed the retry".                                                                               | done  |
+| D10. `bare-date` (PRF5017), a house rule on the signed kinds but changelog, reports a date or a session word ("this morning") with no link, issue, commit, run or record in its sentence. This repository denies it.                                   | done  |
+| D11. A voice relaxes `tense` on the future-tense rate alone; the first-person floor goes with the rule it guarded.                                                                                                                                     | done  |
 
 The fix line says to state the reason itself, or to link the decision record that
-holds it. First person stays open: "I ruled that out because" passes.
+holds it. A signed text narrates in the first person: "I ruled that out because"
+passes, and so does "I fixed the retry". Before D9, `tense` refused the second while
+this record and the pull request skill invited it; the house table, the skill and
+this record now say the same thing. A date is the other half of the appeal: "On
+12-23 I ruled it out" cites a conversation the reader cannot open, which D10
+refuses unless the sentence links what holds it.
 
 ### Principles checked
 
