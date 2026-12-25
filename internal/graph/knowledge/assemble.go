@@ -611,8 +611,8 @@ func assembleRegistry(in Inputs) Shard {
 			if len(argv) > 0 {
 				toolName = filepath.Base(argv[0])
 				opAttrs = map[string]string{
-					attrArgv: sanitize(strings.Join(argv, " "), maxLabelLen),
-					attrTool: sanitize(toolName, maxLabelLen),
+					attrArgv: strings.Join(argv, " "),
+					attrTool: toolName,
 				}
 			}
 			s.Nodes = append(s.Nodes, types.KnowledgeNode{
@@ -635,8 +635,8 @@ func assembleRegistry(in Inputs) Shard {
 				s.Nodes = append(s.Nodes, types.KnowledgeNode{
 					ID:    tID,
 					Kind:  types.KindTool,
-					Label: sanitize(toolName, maxLabelLen),
-					Attrs: map[string]string{attrTool: sanitize(toolName, maxLabelLen)},
+					Label: toolName,
+					Attrs: map[string]string{attrTool: toolName},
 				})
 			}
 			s.Edges = append(s.Edges, extractedEdge(oID, tID, types.RelationUses, ""))

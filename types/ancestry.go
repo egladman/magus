@@ -12,7 +12,7 @@ import (
 const wrapperPrefix = "wrap-"
 
 // WrapperInvocation marks id as an invocation that only wraps a command, as
-// `magus job exec --timeout` does: it holds slots and runs no step. Admission
+// `magus job exec --timeout` does: it holds no slots and runs no step. Admission
 // reads that off the ref: a magus under it can fail no running step.
 func WrapperInvocation(id string) string { return wrapperPrefix + id }
 

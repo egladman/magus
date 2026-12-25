@@ -11,7 +11,7 @@ Fork a job, take it, return it with its result, and verify that result
 
 ## Synopsis
 
-**magus** job \<fork|apply|exec|exit|reap|watch|run|graph|rm|prune|pause|resume|stop\> [flags]
+**magus** job \<fork|apply|write-paths|exec|exit|reap|watch|run|graph|rm|prune|pause|resume|stop|pin|advance|grant\> [flags]
 
 ## Description
 
@@ -156,9 +156,6 @@ them and magus describe job prints one job's terms.
 : A write path to drop from the job, keeping its postconditions and check; repeatable or comma-separated, and a \<file\>#\<declaration\> claim is one path
 
 ### job exec options
-
-**--slots** *int* (default: 1)
-: With --timeout: the machine budget slots the command takes while it runs
 
 **--timeout** *value*
 : Run the command after -- and stop its whole process group once this long has passed (e.g. 20m); exits 124 at the deadline. Bare numbers are minutes.

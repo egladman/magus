@@ -16,6 +16,7 @@ import (
 	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/changeset"
+	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/httpx"
@@ -42,20 +43,21 @@ import (
 func serverCommand(ctx context.Context, root string, args []string) error {
 	if len(args) == 0 {
 		serverUsage()
-		return exit.Usagef("magus server: target required (want start, stop, status, reload, or broker)")
+		return exit.Usagef("magus server: target required (want one of %s)", strings.Join(childWords(commands.Server), ", "))
 	}
 	if args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		serverUsage()
 		return nil
 	}
 	sub, rest := args[0], args[1:]
-	switch sub {
-	case hint.ServerStart.Leaf():
-		return serverStart(ctx, rest)
-	case "-foreground", "--foreground":
+	if _, set := server.ForegroundFlag(args[:1]); set {
 		// The process `server start` detaches: argv names what it is, and no `start` in
 		// ps reads like a launcher that hung.
 		return serverStart(ctx, args)
+	}
+	switch sub {
+	case hint.ServerStart.Leaf():
+		return serverStart(ctx, rest)
 	case hint.ServerStop.Leaf():
 		return serverStop(ctx, rest)
 	case hint.ServerStatus.Leaf():
@@ -75,14 +77,14 @@ func serverCommand(ctx context.Context, root string, args []string) error {
 	case jobs.NameCheckDrift:
 		return serverCheckDrift(ctx, root, rest)
 	default:
-		return exit.Usagef("magus server: unknown target %q (want start, stop, status, reload, or broker)", sub)
+		return exit.Usagef("magus server: unknown target %q (want one of %s)", sub, strings.Join(childWords(commands.Server), ", "))
 	}
 }
 
 func serverUsage() {
 	page, _ := commandAt("server")
 	fmt.Fprintf(os.Stderr, "usage: %s\n\n%s\n\nTargets:\n", page.Usage, page.Short)
-	for _, c := range page.Children {
+	for _, c := range page.Visible().Children {
 		fmt.Fprintf(os.Stderr, "  %-7s %s\n", c.Name, c.Short)
 	}
 	fmt.Fprintln(os.Stderr, "")

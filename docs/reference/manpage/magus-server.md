@@ -11,7 +11,7 @@ The background processes: the server (MCP, the console, APIs, jobs) and the brok
 
 ## Synopsis
 
-**magus** server \<start|stop|status|reload|broker\> [flags]
+**magus** server \<start|stop|status|reload|broker|check-drift|help\> [flags]
 
 ## Description
 
@@ -43,6 +43,11 @@ Signals:
   SIGTERM, SIGINT  stop: close the socket, cancel the runs it adopted, and
                    wait up to shutdown_grace (default 5m) for them to unwind
   a second one     exit now
+
+## Options
+
+**--[no-]foreground** (default: off)
+: The form a detached server start runs as: serve in the foreground
 
 ### server start options
 
@@ -131,6 +136,9 @@ Signals:
 
 **check-drift**
 : Notice stale generated output after a commit, and unread hunks in a push (the worker for \`magus job run check-drift\`)
+
+**help**
+: Print this command's usage
 
 ## Examples
 
