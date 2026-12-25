@@ -35,7 +35,7 @@ stderr 'want view, set, history, cache, or mcp'
 
 ! exec magus server
 stderr 'target required'
-stderr 'want start, stop, status, reload, or broker'
+stderr 'want one of start, stop, status, reload, broker, check-drift, help'
 
 ! exec magus self
 stderr 'subcommand required'

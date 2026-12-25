@@ -51,19 +51,19 @@ do something a consumer cannot. Research thread: `research/agent-mapping-script`
 
 ## Decision
 
-| item | State |
-| --- | --- |
+| item                                                                                                                                                                                                                                  | State   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
 | D1. The table of hosts, tiers and models lives in `magus.yaml` under `agents.hosts`: per host, per tier, a model id and an optional effort. `hosts:` leaves `magus\modelTiers`, a deliberate break recorded with its change fragment. | planned |
-| The tier enum, `bounds`, `skills` and the matrix function stay Buzz. | done |
-| The loader refuses a table with a wired host missing a tier, a tier the enum lacks, or a model id with neither a price row nor `price: unknown`, and names every problem at once. | planned |
-| D2. The mapping script edits YAML only. It never adds an enum case or a `match` arm; a new tier is a hand edit to the enum, after which the script's plan refuses until every host has a cell. | planned |
-| D3. The script and its topic file live inside `magus-self-improvement`, as a Buzz script under its script directory and one topic page. No new skill. | planned |
-| D4. Role words stay workspace policy in `hack/policy/spawn.buzz`. magus core knows only `integrate`, as today. | done |
-| D5. A role binds no tier and no agent type. An agent type carries a tier and an access class (`read-only` or `write`), and each harness spell maps the class to its own tools. | planned |
-| D6. A workspace may retune only a shipped agent type's tier. Any other change is a new agent type the workspace declares under `agents.definitions`. | planned |
-| D7. An agent's hand edit of `agents.hosts` or `agents.definitions` meets a skill demand for `magus-self-improvement`, not a denial. A person edits the YAML freely; the load refusal holds for everyone. | planned |
-| D8. `price: unknown` is a stated value on a cell. A model id with no price row and no stated unknown stays refused. | planned |
-| Refusals rows: a script that edits a workspace's Buzz enum or `match` arm; a model id on an agent type. | done |
+| The tier enum, `bounds`, `skills` and the matrix function stay Buzz.                                                                                                                                                                  | done    |
+| The loader refuses a table with a wired host missing a tier, a tier the enum lacks, or a model id with neither a price row nor `price: unknown`, and names every problem at once.                                                     | planned |
+| D2. The mapping script edits YAML only. It never adds an enum case or a `match` arm; a new tier is a hand edit to the enum, after which the script's plan refuses until every host has a cell.                                        | planned |
+| D3. The script and its topic file live inside `magus-self-improvement`, as a Buzz script under its script directory and one topic page. No new skill.                                                                                 | planned |
+| D4. Role words stay workspace policy in `hack/policy/spawn.buzz`. magus core knows only `integrate`, as today.                                                                                                                        | done    |
+| D5. A role binds no tier and no agent type. An agent type carries a tier and an access class (`read-only` or `write`), and each harness spell maps the class to its own tools.                                                        | planned |
+| D6. A workspace may retune only a shipped agent type's tier. Any other change is a new agent type the workspace declares under `agents.definitions`.                                                                                  | planned |
+| D7. An agent's hand edit of `agents.hosts` or `agents.definitions` meets a skill demand for `magus-self-improvement`, not a denial. A person edits the YAML freely; the load refusal holds for everyone.                              | planned |
+| D8. `price: unknown` is a stated value on a cell. A model id with no price row and no stated unknown stays refused.                                                                                                                   | planned |
+| Refusals rows: a script that edits a workspace's Buzz enum or `match` arm; a model id on an agent type.                                                                                                                               | done    |
 
 ### Principles checked
 

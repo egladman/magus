@@ -13,13 +13,27 @@ func nodesToProto(in []types.KnowledgeNode) []*graphv1.Node {
 	out := make([]*graphv1.Node, 0, len(in))
 	for _, n := range in {
 		out = append(out, &graphv1.Node{
-			Id:     n.ID,
-			Kind:   n.Kind,
-			Label:  n.Label,
-			Doc:    n.Doc,
-			Source: n.Source,
-			Attrs:  n.Attrs,
+			Id:          n.ID,
+			Kind:        n.Kind,
+			Label:       n.Label,
+			Doc:         n.Doc,
+			Source:      n.Source,
+			Attrs:       n.Attrs,
+			Diagnostics: codeStrings(n.Diagnostics),
+			Cut:         n.Cut,
 		})
+	}
+	return out
+}
+
+// codeStrings is codes as the strings the wire carries, nil when there are none.
+func codeStrings(codes []types.DiagnosticCode) []string {
+	if len(codes) == 0 {
+		return nil
+	}
+	out := make([]string, len(codes))
+	for i, c := range codes {
+		out[i] = string(c)
 	}
 	return out
 }
@@ -28,13 +42,15 @@ func edgesToProto(in []types.KnowledgeEdge) []*graphv1.Edge {
 	out := make([]*graphv1.Edge, 0, len(in))
 	for _, e := range in {
 		out = append(out, &graphv1.Edge{
-			Source:     e.Source,
-			Target:     e.Target,
-			Relation:   string(e.Relation),
-			Confidence: e.Confidence,
-			Score:      e.Score,
-			Provenance: e.Provenance,
-			Attrs:      e.Attrs,
+			Source:      e.Source,
+			Target:      e.Target,
+			Relation:    string(e.Relation),
+			Confidence:  e.Confidence,
+			Score:       e.Score,
+			Provenance:  e.Provenance,
+			Attrs:       e.Attrs,
+			Diagnostics: codeStrings(e.Diagnostics),
+			Cut:         e.Cut,
 		})
 	}
 	return out

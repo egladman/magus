@@ -104,20 +104,16 @@ func AnchorNodeID(kind, target, scope string) string {
 	}
 }
 
-// sanitize normalizes free-form repo text (labels, docs, provenance) before it
-// enters the graph: strip
-// control characters (which would corrupt MAGUS.md, MCP responses, and agent
-// contexts) and cap length to keep node cards and exports bounded. Newlines and
-// tabs collapse to spaces; other control runes are dropped.
-func sanitize(s string, limit int) string { return scrub(s, limit, false) }
+// sanitizeAttr is scrub for the value of attribute key, capped at maxAttrLen, and reports
+// whether the cap cut it. [AttrDoc] keeps its newlines and tabs: the prose rules read a doc's
+// paragraphs, list items and code blocks from its lines. A carriage return is dropped, so a
+// CRLF doc splits the same as an LF one.
+func sanitizeAttr(key, v string) (string, bool) { return scrub(v, maxAttrLen, key == AttrDoc) }
 
-// sanitizeDoc is sanitize for a symbol's [AttrDoc], which keeps its newlines and tabs: the
-// prose rules read a doc's paragraphs, list items and code blocks from its lines. A carriage
-// return is dropped, so a CRLF doc splits the same as an LF one.
-func sanitizeDoc(s string) string { return scrub(s, maxSymbolDocLen, true) }
-
-// scrub is sanitize, keeping newlines and tabs when lines is set; limit 0 is no cap.
-func scrub(s string, limit int, lines bool) string {
+// scrub strips control runes, which would corrupt MAGUS.md, MCP responses and agent
+// contexts, from repo text. Newlines and tabs become spaces unless lines is set. It caps s
+// at limit bytes to keep node cards bounded, and reports whether it cut.
+func scrub(s string, limit int, lines bool) (string, bool) {
 	s = strings.Map(func(r rune) rune {
 		switch {
 		case lines && r == '\r':
@@ -133,35 +129,29 @@ func scrub(s string, limit int, lines bool) string {
 		}
 	}, s)
 	s = strings.TrimSpace(s)
-	if limit > 0 && len(s) > limit {
-		// Back up to a rune boundary so a multibyte rune (a CJK or accented char in a label
-		// drawn from repo text) is not split into invalid UTF-8 that ships as mojibake.
-		cut := limit
-		for cut > 0 && !utf8.RuneStart(s[cut]) {
-			cut--
-		}
-		s = strings.TrimSpace(s[:cut])
+	if len(s) <= limit {
+		return s, false
 	}
-	return s
+	// Back up to a rune boundary so a multibyte rune (a CJK or accented char in a label
+	// drawn from repo text) is not split into invalid UTF-8 that ships as mojibake.
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return strings.TrimSpace(s[:cut]), true
 }
 
-// Sanitization caps. Labels are short identifiers; docs are one-line summaries.
+// Sanitization caps. Labels are short identifiers; a node's Doc is a one-line summary.
 const (
 	maxLabelLen = 256
 	maxDocLen   = 512
 	maxSrcLen   = 512
-	// maxSymbolDocLen sits far above any real doc (this repo's longest is 17.5 KiB) so only
-	// a pathological generated comment is cut. A doc that long is already past the prose
-	// rules' 250-word budget, so the cut costs no verdict on its size.
-	maxSymbolDocLen = 64 << 10
+	// maxAttrLen caps one attribute value, which may hold a symbol doc or a list an adapter
+	// encodes. It sits far above any real one (this repo's longest doc is 17.5 KiB), so only a
+	// pathological value is cut, and MGS7008 names it. A doc that long is already past the
+	// prose rules' 250-word budget, so the cut costs no verdict on its size.
+	maxAttrLen = 64 << 10
 )
-
-// attrDiagnostic is the node-attribute key under which an extractor records the
-// MGS#### code for an ambiguity it found on that node (an unresolvable import,
-// a dangling doc reference), so the ambiguity is queryable via `magus explain`
-// rather than logged and lost. Silent metadata, not a warning: implicit graph
-// rebuilds stay quiet.
-const attrDiagnostic = "diagnostic"
 
 // Static-metadata attribute keys. These surface data the extractors already parse
 // (the engine a project runs, its target count, a doc's frontmatter) directly onto

@@ -38,7 +38,12 @@ func StartBackground(ctx context.Context, cfg config.Config, subArgs []string, l
 		return 0, true
 	}
 
-	pid, err := proc.SpawnDetached(serverChildArgs(argv), logPath)
+	child := serverChildArgs(argv)
+	if !WantsForeground(child) {
+		// `server --no-foreground` holds no start verb for serverChildArgs to turn into --foreground.
+		child = append(child, "--foreground")
+	}
+	pid, err := proc.SpawnDetached(child, logPath)
 	if err != nil {
 		slog.With(attr.Component("server start")).ErrorContext(ctx, "could not background the server", attr.Error(err))
 		return 1, true

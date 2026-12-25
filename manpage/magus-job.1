@@ -3,7 +3,7 @@
 magus\-job \- Fork a job, take it, return it with its result, and verify that result
 .SH SYNOPSIS
 .B magus
-.RI "job <fork|apply|exec|exit|reap|watch|run|graph|rm|prune|pause|resume|stop> [flags]"
+.RI "job <fork|apply|write\-paths|exec|exit|reap|watch|run|graph|rm|prune|pause|resume|stop|pin|advance|grant> [flags]"
 .SH DESCRIPTION
 Delegated work on the shell's own lifecycle. A JOB is the unit of work; a LEASE
 is the grant one holder has on it: its write and read paths, plus the one check
@@ -149,9 +149,6 @@ A write path to drop from the job, keeping its postconditions and check; repeata
 .RE
 .SS job exec options
 .RS
-.TP
-\fB\-\-slots\fR \fIint\fR (default: 1)
-With \-\-timeout: the machine budget slots the command takes while it runs
 .TP
 \fB\-\-timeout\fR \fIvalue\fR
 Run the command after \-\- and stop its whole process group once this long has passed (e.g. 20m); exits 124 at the deadline. Bare numbers are minutes.
