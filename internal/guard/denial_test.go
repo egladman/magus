@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -387,26 +386,38 @@ func (s *DenialRouteSuite) TestAContractPickNamesTheForkThatLandsIt() {
 	s.NotContains(got, "dry run")
 }
 
-// A deny the clock caused judged nothing, so its retry is no repeat, whichever rule refused.
-func TestAClockDenyIsNeverWordedAsARepeat(t *testing.T) {
-	gate := hint.NewGate(t.TempDir(), "clock")
+// ClockDeniedSuite pins which denies are worded as a repeat.
+type ClockDeniedSuite struct{ suite.Suite }
+
+func TestClockDeniedSuite(t *testing.T) { suite.Run(t, new(ClockDeniedSuite)) }
+
+// A deny the clock or an unfinished read caused judged nothing, so its retry is no repeat,
+// whichever rule refused.
+func (s *ClockDeniedSuite) TestADenyThatJudgedNothingIsNeverARepeat() {
+	gate := hint.NewGate(s.T().TempDir(), "clock")
 	call := deniedCall{command: "git push origin HEAD:topic", commit: "aaa"}
 	lapsed := &phaseLog{}
 	lapsed.markLapseDenied()
-	unweighed := &phaseLog{}
-	unweighed.record(timedPhase(phaseUnverified, time.Second, time.Millisecond, true))
-	for _, log := range []*phaseLog{lapsed, unweighed} {
-		ctx := context.WithValue(withSecrets(t.Context()), phaseLogKey{}, log)
+	unread := &phaseLog{}
+	unread.markUnread()
+	for _, log := range []*phaseLog{lapsed, unread} {
+		ctx := context.WithValue(withSecrets(s.T().Context()), phaseLogKey{}, log)
 		for range 2 {
 			got, _, _ := shapeDeny(ctx, gate, string(denyRuleWholeTree), "verdict.", "", "", nil, false, call)
-			assert.NotContains(t, got, "denied again")
+			s.NotContains(got, "denied again")
 		}
 	}
-	got, _, _ := shapeDeny(withSecrets(t.Context()), gate, string(denyRuleWholeTree), "verdict.", "", "", nil, false, call)
-	assert.NotContains(t, got, "denied again", "a lapse set no marker for the judged deny after it")
+	got, _, _ := shapeDeny(withSecrets(s.T().Context()), gate, string(denyRuleWholeTree), "verdict.", "", "", nil, false, call)
+	s.NotContains(got, "denied again", "neither set a marker for the judged deny after it")
+	got, _, _ = shapeDeny(withSecrets(s.T().Context()), gate, string(denyRuleWholeTree), "verdict.", "", "", nil, false, call)
+	s.Contains(got, "denied again", "a judged deny repeats")
+}
+
+func (s *ClockDeniedSuite) TestAnUnfinishedJudgmentIsNeverARepeat() {
+	gate := hint.NewGate(s.T().TempDir(), "unfinished")
 	for range 2 {
-		got, _, _ := shapeDeny(withSecrets(t.Context()), gate, string(advisoryUnfinished), "Not judged.", "", "", nil, false, call)
-		assert.NotContains(t, got, "denied again", "an unfinished judgment is never a repeat")
+		got, _, _ := shapeDeny(withSecrets(s.T().Context()), gate, string(advisoryUnfinished), "Not judged.", "", "", nil, false, deniedCall{command: "git push", commit: "aaa"})
+		s.NotContains(got, "denied again")
 	}
 }
 
