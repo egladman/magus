@@ -17,6 +17,7 @@ import (
 
 	"github.com/egladman/magus/libs/conventions/internal/deviation"
 	"github.com/egladman/magus/libs/conventions/internal/source"
+	"golang.org/x/mod/modfile"
 	"golang.org/x/tools/go/analysis"
 	"gopkg.in/yaml.v3"
 )
@@ -48,10 +49,10 @@ type split struct {
 // trailing words are no option: refused-words.yaml, embedded here and read by
 // the Buzz rule too, lists them.
 type Options struct {
-	// Module is the module whose own interfaces are judged like any method and
-	// whose projects hold the baselines. A method is exempt only when an
-	// interface outside Module requires its name. A plugin run fills it from the
-	// tree's go.mod; [New] refuses it empty.
+	// Module is the tree's module: a method is exempt only when an interface
+	// outside it requires its name. A package outside Module is judged the same
+	// way against the module its own go.mod declares. A plugin run fills it from
+	// the tree's go.mod; [New] refuses it empty.
 	Module string `json:"module"`
 
 	// ShortForms are the abbreviations a name must not use as any of its words.
@@ -67,7 +68,7 @@ type Options struct {
 // malformed one fails that run.
 func New(opts Options) (*analysis.Analyzer, error) {
 	if opts.Module == "" {
-		return nil, errors.New("module is empty: name the module whose interfaces are judged and whose projects hold the baselines")
+		return nil, errors.New("module is empty: name the module whose interfaces are judged")
 	}
 	refused, err := parseRefused(refusedWords)
 	if err != nil {
@@ -76,7 +77,7 @@ func New(opts Options) (*analysis.Analyzer, error) {
 	if err := validateBanned(opts.Banned); err != nil {
 		return nil, fmt.Errorf("checking the banned rules: %w", err)
 	}
-	bl := newBaselines(opts.Module)
+	bl := newBaselines()
 	return &analysis.Analyzer{
 		Name: "namewords",
 		Doc:  "report function and method names ending in a refused word or using a short form, and names carrying a word their package bans",
@@ -129,11 +130,18 @@ func run(pass *analysis.Pass, opts Options, refused []refusal, bl *baselines) er
 	if err != nil {
 		return err
 	}
+	if len(files) == 0 {
+		return nil
+	}
+	module, err := ownModule(pass.Pkg.Path(), source.Name(pass, files[0]), opts.Module)
+	if err != nil {
+		return err
+	}
 	var outside map[string][]*types.Interface
 	banned := applicable(opts.Banned, pass.Pkg.Path())
 	outsideOf := func() map[string][]*types.Interface {
 		if outside == nil {
-			outside = outsideMethods(pass.Pkg, opts.Module)
+			outside = outsideMethods(pass.Pkg, module)
 		}
 		return outside
 	}
@@ -216,6 +224,28 @@ func run(pass *analysis.Pass, opts Options, refused []refusal, bl *baselines) er
 		}
 	}
 	return nil
+}
+
+// ownModule is the module whose names the package at path may change. That is
+// tree when it holds the package, else the one the go.mod owning file declares.
+func ownModule(path, file, tree string) (string, error) {
+	if !isOutside(strings.TrimSuffix(path, "_test"), tree) {
+		return tree, nil
+	}
+	dir, ok := deviation.Owner(file)
+	if !ok {
+		return "", fmt.Errorf("namewords: no go.mod at or above %s, so package %s has no module", file, path)
+	}
+	gomod := filepath.Join(dir, "go.mod")
+	data, err := os.ReadFile(gomod)
+	if err != nil {
+		return "", fmt.Errorf("namewords: %w", err)
+	}
+	module := modfile.ModulePath(data)
+	if module == "" {
+		return "", fmt.Errorf("namewords: %s declares no module", gomod)
+	}
+	return module, nil
 }
 
 // generator is the tool a generated file's header names. It is the text after
@@ -553,8 +583,6 @@ type exit struct {
 // baselines reads each project's policy once. It is safe for concurrent use,
 // since golangci-lint runs packages in parallel.
 type baselines struct {
-	module string
-
 	mu    sync.Mutex
 	byDir map[string]loadedBaseline
 }
@@ -580,18 +608,15 @@ func (p filePlace) listed() []string { return p.symbols }
 // foreign reports whether the project declares gen a generator it does not own.
 func (p filePlace) foreign(gen string) bool { return p.generators[gen] }
 
-func newBaselines(module string) *baselines {
-	return &baselines{module: module, byDir: map[string]loadedBaseline{}}
+func newBaselines() *baselines {
+	return &baselines{byDir: map[string]loadedBaseline{}}
 }
 
 // place returns f's share of the baseline of the project holding it, the
-// nearest directory at or above f with a go.mod. A file outside the module or
-// any project is an error: no baseline could excuse its names.
+// nearest directory at or above f with a go.mod. A file in no project is an
+// error: no baseline could excuse its names.
 func (b *baselines) place(pass *analysis.Pass, f *ast.File) (filePlace, error) {
 	name := source.Name(pass, f)
-	if _, ok := source.Rel(pass, b.module, f); !ok {
-		return filePlace{}, fmt.Errorf("namewords: %s is in package %s, outside module %s", name, pass.Pkg.Path(), b.module)
-	}
 	dir, ok := deviation.Owner(name)
 	if !ok {
 		return filePlace{}, fmt.Errorf("namewords: no go.mod at or above %s, so no project holds its baseline", name)
