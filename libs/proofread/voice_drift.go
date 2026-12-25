@@ -71,11 +71,11 @@ var voiceFeatures = []voiceFeature{
 	{name: "function_words.and", label: `"and"`, unit: per1000Words, digits: 1, higher: true, read: mapEntry},
 	{
 		name: "template_rate", label: "repeated part-of-speech 4-grams", unit: " of all", digits: 2, higher: true,
-		off: []Kind{KindReviewReply}, read: unlessWithheld(func(s Shape) float64 { return s.TemplateRate }),
+		off: reviewPostKinds, read: unlessWithheld(func(s Shape) float64 { return s.TemplateRate }),
 	},
 	{
 		name: "tag_compression", label: "part-of-speech compression", unit: " of raw size", digits: 2,
-		off: []Kind{KindReviewReply}, read: unlessWithheld(func(s Shape) float64 { return s.TagCompression }),
+		off: reviewPostKinds, read: unlessWithheld(func(s Shape) float64 { return s.TagCompression }),
 	},
 	{
 		name: "grammar_per_1000.participial_clause", label: "participial clauses", unit: per1000Words, digits: 1,
@@ -109,9 +109,17 @@ func unlessWithheld(value func(Shape) float64) func(Shape, Feature) (float64, bo
 	}
 }
 
-// rankedFeatures is the features voice-drift ranks a text of kind on.
-func rankedFeatures(kind Kind) []voiceFeature {
-	return slices.DeleteFunc(slices.Clone(voiceFeatures), func(f voiceFeature) bool { return slices.Contains(f.off, kind) })
+// reviewPostKinds are the kinds a review posts. Their texts pool into the
+// change-description voice, but two features stay off when one is judged.
+var reviewPostKinds = []Kind{KindReviewSummary, KindReviewInline, KindReviewReply}
+
+// rankedFeatures is the features voice-drift ranks a text of kinds on: a
+// feature off for any of them is left out. A draft passes its own kind and
+// the kind it extends, so a pooled voice keeps each kind's exclusions.
+func rankedFeatures(kinds ...Kind) []voiceFeature {
+	return slices.DeleteFunc(slices.Clone(voiceFeatures), func(f voiceFeature) bool {
+		return slices.ContainsFunc(kinds, func(k Kind) bool { return slices.Contains(f.off, k) })
+	})
 }
 
 func readFeatures(s Shape, features []voiceFeature) map[Feature]float64 {
@@ -371,7 +379,7 @@ func voiceDrift(in input) []Finding {
 		return nil
 	}
 
-	features := rankedFeatures(kind)
+	features := rankedFeatures(in.spec.Name, in.spec.Extends)
 
 	stat, cut, parts, ok := scoreDraft(readFeatures(s, features), k.Windows, features)
 	if !ok || stat <= cut {
@@ -420,10 +428,8 @@ var (
 		KindIssue:             "issue",
 	}
 	voicePlurals = map[Kind]string{
-		KindChangeDescription: "change descriptions",
-		KindReviewReply:       "review comments",
+		KindChangeDescription: "pull requests, issues and reviews",
 		KindCommitMessage:     "commit messages",
-		KindIssue:             "issues",
 	}
 )
 

@@ -168,12 +168,17 @@ directory to start over.
 
 ## 8. Judge drafts against your own voice
 
-A voice file records how you write each kind of text: how long your texts run, how
-long your sentences are, how much punctuation, code and formatting they carry, and how
-often you contract. With it, the `voice-drift` rule advises when a draft measures
-outside your own range on two or more of those features, so a draft written with an
-assistant still reads as yours. The file holds numbers alone: no text, no word you
-chose and no path. It never leaves your machine, and you never commit it.
+A voice file records how you write each kind of text. proofread shuffles your texts of a
+kind, pools them into windows of 200 words or more, and measures each window on the
+features agent drafts were measured to move: commas, parentheses, colons, semicolons,
+"I", "and", repeated part-of-speech 4-grams, part-of-speech compression and participial
+clauses. With it, the `voice-drift` rule ranks a draft of 200 words or more on each
+feature against your windows, only in the direction agent drafts moved, and combines the
+ranks into one score by Fisher's method. It advises when that score is past all but 5%
+of your own windows' scores, so a draft written with an assistant still reads as yours.
+On a commit message it reads the subject alone, against the 95th percentile of your
+subject lengths. The file holds numbers alone: no text, no word you chose and no path.
+It never leaves your machine, and you never commit it.
 
 1. Collect texts you wrote by hand, at least 30 of each kind. Leave out anything an
    assistant drafted, or the file measures the assistant.
@@ -188,7 +193,7 @@ chose and no path. It never leaves your machine, and you never commit it.
    file: `proofread voice build --kind review-reply reply1.md reply2.md`. For a forge
    export, pass JSON lines with `--field body`, and `--kind-field kind` when each line
    names its own kind.
-3. Read the summary on stderr. A kind under 30 texts keeps its counts, and
+3. Read the summary on stderr. A kind under 1000 words keeps its counts, and
    `voice-drift` does not judge it.
 4. Judge a draft with the file, at the path the summary's `wrote` line names:
 
@@ -196,9 +201,9 @@ chose and no path. It never leaves your machine, and you never commit it.
    proofread review-reply --stdin --voice <voice file> --minimum 0 -o text < draft.md
    ```
 
-   A `voice-drift` finding names each feature that drifted, whether the draft runs
-   above or below your range, and the range itself. It is advice: rewrite the draft the
-   way you would have written it.
+   A `voice-drift` finding names the three features that moved the score most, each with
+   the draft's value, your 10th to 90th percentile and the way it drifted. It is advice:
+   rewrite the draft the way you would have written it.
 
 `proofread voice build` writes to `$XDG_CONFIG_HOME/proofread/voice.json`
 (the OS config directory when the variable is unset: `~/.config` on Linux,
@@ -208,11 +213,15 @@ directory kept in a dotfiles repository, since a commit there would publish the 
 Name another path with `-o`.
 
 The file measures style, never spelling or casing, and it never suggests an error to
-make a draft look hand-typed. Semicolons are not measured, since this repository's
-commit subjects join clauses with one by rule. One measurement changes a decision: when
-your change descriptions use "I" at 10 or more per 1000 words and "will" at 2 or more,
-`tense` advises rather than denies on them, since writing about your own change in the
-first person is how you write.
+make a draft look hand-typed. Descriptions, issues and review comments pool into one
+voice, since few people hand-type 30 of any one of them; each kind still leaves out the
+features it is not ranked on. One measurement changes a decision: when 30 or more of
+those texts use "will" at 2 or more per 1000 words, `tense` advises rather than denies
+on your change descriptions, since writing about later work is how you write.
+
+A voice file that does not read, from an earlier proofread or damaged, is a notice on
+stderr naming the rebuild, and the text is judged with no voice. A file named with
+`--voice` that does not exist is an error.
 
 ## 9. Judge a coding agent's replies
 

@@ -98,23 +98,25 @@ Each rule also has a dimension, the cost its findings name to the reader:
 
 ## House style
 
-| Rule                                            | Code    | Dimension   | Default     | Catches                                                                                                      |
-| ----------------------------------------------- | ------- | ----------- | ----------- | ------------------------------------------------------------------------------------------------------------ |
-| [terms](terms.md)                               | PRF5001 | conventions | off (house) | a spelling the glossary replaces ("sub-agent")                                                               |
-| [dash](dash.md)                                 | PRF5002 | conventions | off (house) | an em dash, an en dash or a spaced double hyphen in prose                                                    |
-| [ascii](ascii.md)                               | PRF5003 | conventions | off (house) | a curly quote, an ellipsis character or an emoji in prose                                                    |
-| [tense](tense.md)                               | PRF5004 | conventions | off (house) | a claim in the future tense, or a first-person account of a change                                           |
-| [attribution](attribution.md)                   | PRF5005 | conventions | off (house) | credit to a tool or an agent, or an account of how the work was produced                                     |
-| [banned-word](banned-word.md)                   | PRF5006 | conventions | off (house) | a word this repository bans, in a stylesheet comment                                                         |
-| [date-format](date-format.md)                   | PRF5007 | conventions | off         | dates in more than one style in one text: 2026-10-13, Oct 2026, October 2026, 10/13/2026, or Sep beside Sept |
-| [local-path](local-path.md)                     | PRF5008 | conventions | off (house) | a path only the author's machine holds: a home directory, `$HOME`, a temp directory or a drive letter        |
-| [local-branch](local-branch.md)                 | PRF5009 | conventions | off (house) | a branch that exists only on the author's machine, from the names the caller passes                          |
-| [emphasis](emphasis.md)                         | PRF5010 | conventions | off (house) | a bold or italic span in a pull request description or a review                                              |
-| [bare-symbol](bare-symbol.md)                   | PRF5011 | conventions | off (house) | a code name outside backticks: a call, a dotted name, a lowerCamel or a snake_case word                      |
-| [provenance](provenance.md)                     | PRF5012 | conventions | deny        | a date, a pull request or issue number, a commit hash or an incident in a code comment                       |
-| [doc-path](doc-path.md)                         | PRF5013 | conventions | deny        | a code comment citing docs/design, docs/decisions, an ADR number or a Markdown file                          |
-| [comment-caps](comment-caps.md)                 | PRF5014 | conventions | deny        | an ordinary word in capitals for emphasis in a code comment                                                  |
-| [comment-first-person](comment-first-person.md) | PRF5015 | stance      | deny        | I, me, my, we, us or our in a code comment                                                                   |
+| Rule                                            | Code    | Dimension   | Default     | Catches                                                                                                                                 |
+| ----------------------------------------------- | ------- | ----------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| [terms](terms.md)                               | PRF5001 | conventions | off (house) | a spelling the glossary replaces ("sub-agent")                                                                                          |
+| [dash](dash.md)                                 | PRF5002 | conventions | off (house) | an em dash, an en dash or a spaced double hyphen in prose                                                                               |
+| [ascii](ascii.md)                               | PRF5003 | conventions | off (house) | a curly quote, an ellipsis character or an emoji in prose                                                                               |
+| [tense](tense.md)                               | PRF5004 | conventions | off (house) | a claim in the future tense                                                                                                             |
+| [attribution](attribution.md)                   | PRF5005 | conventions | off (house) | credit to a tool or an agent, or an account of how the work was produced                                                                |
+| [banned-word](banned-word.md)                   | PRF5006 | conventions | off (house) | a word this repository bans, in a stylesheet comment                                                                                    |
+| [date-format](date-format.md)                   | PRF5007 | conventions | off         | dates in more than one style in one text: 2026-10-13, Oct 2026, October 2026, 10/13/2026, or Sep beside Sept                            |
+| [local-path](local-path.md)                     | PRF5008 | conventions | off (house) | a path only the author's machine holds: a home directory, `$HOME`, a temp directory or a drive letter                                   |
+| [local-branch](local-branch.md)                 | PRF5009 | conventions | off (house) | a branch that exists only on the author's machine, from the names the caller passes                                                     |
+| [emphasis](emphasis.md)                         | PRF5010 | conventions | off (house) | a bold or italic span in a pull request description or a review                                                                         |
+| [bare-symbol](bare-symbol.md)                   | PRF5011 | conventions | off (house) | a code name outside backticks: a call, a dotted name, a lowerCamel or a snake_case word                                                 |
+| [provenance](provenance.md)                     | PRF5012 | conventions | deny        | a date, a pull request or issue number, a commit hash or an incident in a code comment                                                  |
+| [doc-path](doc-path.md)                         | PRF5013 | conventions | deny        | a code comment citing docs/design, docs/decisions, an ADR number or a Markdown file                                                     |
+| [comment-caps](comment-caps.md)                 | PRF5014 | conventions | deny        | an ordinary word in capitals for emphasis in a code comment                                                                             |
+| [comment-first-person](comment-first-person.md) | PRF5015 | stance      | deny        | I, me, my, we, us or our in a code comment                                                                                              |
+| [change-actor](change-actor.md)                 | PRF5016 | conventions | off (house) | a first-person account of a change on a page: "I fixed", "we added", "our patch"                                                        |
+| [bare-date](bare-date.md)                       | PRF5017 | evidence    | off (house) | a date or a word for when in a working session something happened, in a signed text, with no link, record, issue or run in its sentence |
 
 ## Doc comments
 

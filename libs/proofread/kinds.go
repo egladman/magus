@@ -102,10 +102,11 @@ type KindSpec struct {
 	Triads int
 
 	// Voice is the kind whose measures in a [Voice] hold this one, empty for
-	// none. Every review text shares the review-reply voice.
+	// none. Signed prose shares the change-description voice: a description,
+	// an issue and every review text. Few authors hand-type 30 of any one.
 	Voice Kind
-	// TenseByVoice lets a voice whose author writes in the first person and
-	// the future tense hold tense to advice ([Voice.RelaxesTense]).
+	// TenseByVoice lets a voice whose author writes in the future tense hold
+	// tense to advice ([Voice.RelaxesTense]).
 	TenseByVoice bool
 	// Review marks a text a review posts: its body, an inline comment or a
 	// reply, read in a thread the writer and the reader share.
@@ -193,11 +194,13 @@ var builtinKinds = []KindSpec{
 			advise(RuleFiller, RuleReplyVoice, RuleHedge, RuleWordy, RuleSignpost, RuleLeak, RuleBuzzwordWeak,
 				RuleContrast, RuleIngTail, RuleStaccato, RuleHeadingCase, RuleParticiples, RuleNominalizations,
 				RuleListMarks, RuleListParallel, RuleDateFormat),
-			house(RuleRepeatedOpener, RuleTerms, RuleTense, RuleAttribution, RuleFirstPerson, RuleDash, RuleASCII),
+			house(RuleRepeatedOpener, RuleTerms, RuleTense, RuleChangeActor, RuleAttribution, RuleFirstPerson, RuleDash,
+				RuleASCII),
 		),
 	},
 	{
-		// A principle is argued in its author's voice, so tense leaves it.
+		// A principle is argued in its author's voice, so tense and change-actor
+		// leave it.
 		Name:   KindPrinciple,
 		Reader: markdownPage,
 		Rules: rules(
@@ -221,7 +224,7 @@ var builtinKinds = []KindSpec{
 				RuleParticiples, RuleNominalizations, RuleUnbackedDone, RuleListMarks, RuleListParallel, RuleDateFormat,
 				RuleVoiceDrift, RuleTriad, RuleStackedColon, RuleRestatesDiff),
 			house(RuleUniform, RuleRepeatedOpener, RuleTerms, RuleTense, RuleAttribution, RuleDash, RuleASCII, RuleLocalPath, RuleLocalBranch,
-				RuleEmphasis, RuleBareSymbol, RuleThirdPerson),
+				RuleEmphasis, RuleBareSymbol, RuleThirdPerson, RuleBareDate),
 		),
 		Voice: KindChangeDescription, TenseByVoice: true, ToReviewers: true, Prompted: true,
 	},
@@ -232,8 +235,8 @@ var builtinKinds = []KindSpec{
 			deny(RuleCondescension, RuleChatbot, RuleBuzzword, RuleVague, RuleCloser, RuleSuppressionUnused, RuleGrade),
 			advise(RuleFiller, RuleReplyVoice, RuleHedge, RuleWordy, RuleSignpost, RuleLeak, RuleBuzzwordWeak,
 				RuleContrast, RuleIngTail, RuleHeadingCase, RuleListMarks, RuleListParallel, RuleDateFormat),
-			house(RuleRepeatedOpener, RuleTerms, RuleTense, RuleAttribution, RuleTerseSentence, RuleTerseParagraph, RuleBareRule, RuleAmbiguousCI, RuleDash,
-				RuleASCII),
+			house(RuleRepeatedOpener, RuleTerms, RuleTense, RuleChangeActor, RuleAttribution, RuleTerseSentence, RuleTerseParagraph, RuleBareRule,
+				RuleAmbiguousCI, RuleDash, RuleASCII),
 		),
 		Terse: true,
 	},
@@ -245,7 +248,7 @@ var builtinKinds = []KindSpec{
 			advise(RuleFiller, RuleReplyVoice, RuleHedge, RuleSignpost, RuleLeak, RuleBuzzwordWeak, RuleContrast,
 				RuleCompactFiller, RuleCompactMarkup, RuleCompactCostlyAbbrev, RuleCompactSymbolNegation,
 				RuleCompactLine, RuleCompactDuplicate),
-			house(RuleTerms, RuleTense, RuleAttribution, RuleBareRule, RuleAmbiguousCI, RuleDash, RuleASCII),
+			house(RuleTerms, RuleTense, RuleChangeActor, RuleAttribution, RuleBareRule, RuleAmbiguousCI, RuleDash, RuleASCII),
 		),
 		Compact: true,
 	},
@@ -267,7 +270,8 @@ var builtinKinds = []KindSpec{
 			advise(RuleFiller, RuleReplyVoice, RuleHedge, RuleWordy, RuleSignpost, RuleLeak, RuleBuzzwordWeak,
 				RuleContrast, RuleIngTail, RuleHeadingCase, RuleParticiples, RuleNominalizations, RuleListMarks,
 				RuleListParallel, RuleDateFormat),
-			house(RuleRepeatedOpener, RuleTerms, RuleTense, RuleAttribution, RuleFirstPerson, RuleDash, RuleASCII),
+			house(RuleRepeatedOpener, RuleTerms, RuleTense, RuleChangeActor, RuleAttribution, RuleFirstPerson, RuleDash,
+				RuleASCII),
 		),
 		Procedure: true,
 	},
@@ -283,9 +287,9 @@ var builtinKinds = []KindSpec{
 				RuleListMarks, RuleListParallel, RuleDateFormat, RuleVoiceDrift, RuleTriad, RuleStackedColon,
 				RuleRestatesDiff),
 			house(RuleUniform, RuleRepeatedOpener, RuleTerms, RuleAttribution, RuleDash, RuleASCII, RuleLocalPath, RuleLocalBranch, RuleEmphasis,
-				RuleBareSymbol, RuleThirdPerson),
+				RuleBareSymbol, RuleThirdPerson, RuleBareDate),
 		),
-		Voice: KindReviewReply, Review: true, ToReviewers: true, ReviewWords: 100,
+		Voice: KindChangeDescription, Review: true, ToReviewers: true, ReviewWords: 100,
 	},
 	{
 		Name:   KindReviewInline,
@@ -298,9 +302,9 @@ var builtinKinds = []KindSpec{
 				RuleRepeatedMarks, RuleNoReason, RuleNitLabel, RuleReviewLength, RuleListMarks, RuleListParallel,
 				RuleDateFormat, RuleVoiceDrift, RuleTriad, RuleStackedColon, RuleRestatesDiff),
 			house(RuleUniform, RuleRepeatedOpener, RuleTerms, RuleAttribution, RuleDash, RuleASCII, RuleLocalPath, RuleLocalBranch, RuleEmphasis,
-				RuleBareSymbol, RuleThirdPerson),
+				RuleBareSymbol, RuleThirdPerson, RuleBareDate),
 		),
-		Voice: KindReviewReply, Review: true, ToReviewers: true, Anchored: true, ReviewWords: 60,
+		Voice: KindChangeDescription, Review: true, ToReviewers: true, Anchored: true, ReviewWords: 60,
 	},
 	{
 		Name:   KindReviewReply,
@@ -314,9 +318,9 @@ var builtinKinds = []KindSpec{
 				RuleListMarks, RuleListParallel, RuleDateFormat, RuleVoiceDrift, RuleTriad, RuleStackedColon,
 				RuleRestatesDiff),
 			house(RuleUniform, RuleRepeatedOpener, RuleTerms, RuleAttribution, RuleDash, RuleASCII, RuleLocalPath, RuleLocalBranch, RuleEmphasis,
-				RuleBareSymbol, RuleThirdPerson),
+				RuleBareSymbol, RuleThirdPerson, RuleBareDate),
 		),
-		Voice: KindReviewReply, Review: true, ToReviewers: true, ReviewWords: 80,
+		Voice: KindChangeDescription, Review: true, ToReviewers: true, ReviewWords: 80,
 	},
 	{
 		// Every message rule denies, so a diagnostic has no grade.
@@ -337,7 +341,7 @@ var builtinKinds = []KindSpec{
 				RuleListMarks, RuleListParallel, RuleDateFormat, RuleVoiceDrift, RuleTriad, RuleStackedColon,
 				RuleRestatesDiff),
 			house(RuleUniform, RuleRepeatedOpener, RuleTerms, RuleTense, RuleAttribution, RuleDash, RuleASCII, RuleLocalPath, RuleLocalBranch,
-				RuleSubjectCase, RuleSubjectPunct, RuleNoBody, RuleThirdPerson),
+				RuleSubjectCase, RuleSubjectPunct, RuleNoBody, RuleThirdPerson, RuleBareDate),
 		),
 		Voice: KindCommitMessage,
 	},
@@ -360,9 +364,9 @@ var builtinKinds = []KindSpec{
 				RuleHeadingCase, RuleIssueRepro, RuleParticiples, RuleNominalizations, RuleListMarks, RuleListParallel,
 				RuleDateFormat, RuleVoiceDrift),
 			house(RuleUniform, RuleRepeatedOpener, RuleTerms, RuleTense, RuleAttribution, RuleDash, RuleASCII, RuleLocalPath, RuleLocalBranch,
-				RuleThirdPerson),
+				RuleThirdPerson, RuleBareDate),
 		),
-		Voice: KindIssue,
+		Voice: KindChangeDescription,
 	},
 	{
 		Name:   KindReleaseNotes,
@@ -372,7 +376,8 @@ var builtinKinds = []KindSpec{
 			advise(RuleFiller, RuleReplyVoice, RuleHedge, RuleWordy, RuleSignpost, RuleLeak, RuleBuzzwordWeak,
 				RuleContrast, RuleIngTail, RuleStaccato, RuleHeadingCase, RuleChangelogGroup, RuleChangelogEntry,
 				RuleListMarks, RuleListParallel, RuleDateFormat),
-			house(RuleRepeatedOpener, RuleTerms, RuleTense, RuleAttribution, RuleDash, RuleASCII, RuleLocalPath, RuleLocalBranch),
+			house(RuleRepeatedOpener, RuleTerms, RuleTense, RuleChangeActor, RuleAttribution, RuleDash, RuleASCII, RuleLocalPath,
+				RuleLocalBranch),
 		),
 		Groups: GroupsSynonyms,
 	},
@@ -416,8 +421,8 @@ var builtinKinds = []KindSpec{
 		Rules: rules(
 			deny(RuleSuppressionUnused, RuleGrade),
 			advise(RuleFiller, RuleReplyVoice, RuleHedge),
-			house(RuleCommentBlock, RuleCommentSentence, RuleTerms, RuleAside, RuleHistory, RuleTense, RuleAttribution,
-				RuleRestates, RuleCommentBudget, RuleBlockBudget, RuleBannedWord),
+			house(RuleCommentBlock, RuleCommentSentence, RuleTerms, RuleAside, RuleHistory, RuleTense, RuleChangeActor,
+				RuleAttribution, RuleRestates, RuleCommentBudget, RuleBlockBudget, RuleBannedWord),
 		),
 	},
 	{

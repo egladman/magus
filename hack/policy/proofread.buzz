@@ -13,14 +13,20 @@ import "encoding/json";
 final RULES: {str: str} = {
     // One spelling per glossary term (docs/conventions.md), so a search finds every use.
     "terms": "deny",
-    // A page and a description state what the code does now; "will" and "I added" date it.
+    // A page and a description state what the code does now; "will" dates it.
     "tense": "deny",
+    // A page names the code as the actor, not "I added". A signed text says "I": proofread
+    // never runs this rule on one.
+    "change-actor": "deny",
     // A page speaks for magus, so a reader holds magus to each sentence; the author's own
     // practice goes in an author's note (> [!AUTHOR]), the one place first-person passes.
     "first-person": "deny",
     // A pull request, commit, issue, changelog entry or review is signed by its author, who
     // is "I" there. A decision cited is its reason or a link to its record.
     "third-person": "deny",
+    // A date in a signed text cites a conversation the reader cannot open. 9 of the
+    // newest 50 merged descriptions dated a decision that way, and none of 150 before.
+    "bare-date": "deny",
     // An em or en dash has a plain spelling everyone can type and grep for; a page mixing
     // the two is searched with two patterns or not at all.
     "dash": "deny",
@@ -176,7 +182,7 @@ final PATHS: {str: {str: str}} = {
     // staccato) hold it. Its adjectives are that voice too ("a powerful idea"), so filler
     // only advises. Attribution and the glossary still deny.
     "blog/**": {
-        "reply-voice": "off", "tense": "off", "hedge": "off", "signpost": "off", "buzzword": "off",
+        "reply-voice": "off", "tense": "off", "change-actor": "off", "hedge": "off", "signpost": "off", "buzzword": "off",
         "buzzword-weak": "off", "contrast": "off", "vague": "off", "closer": "off", "ing-tail": "off",
         "staccato": "off", "first-person": "off", "filler": "advise",
     },

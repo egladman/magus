@@ -15,8 +15,8 @@ import (
 // written by another version of proofread is refused rather than misread.
 const VoiceSchema = "proofread.voice/v1alpha1"
 
-// MinVoiceTexts is the fewest change descriptions a [Voice] relaxes the tense
-// rule from.
+// MinVoiceTexts is the fewest texts of signed prose, pooled into the
+// change-description voice, a [Voice] relaxes the tense rule from.
 const MinVoiceTexts = 30
 
 // MinVoiceWords is the fewest words of one kind a [Voice] builds a reference
@@ -41,6 +41,20 @@ var voiceKinds = func() []Kind {
 	return out
 }()
 
+// sourceKinds are the kinds [BuildVoice] reads texts of: each built-in kind
+// held to a voice. Their texts pool into the kind whose voice they share.
+var sourceKinds = func() []Kind {
+	var out []Kind
+
+	for _, s := range builtinKinds {
+		if s.Voice != "" {
+			out = append(out, s.Name)
+		}
+	}
+
+	return out
+}()
+
 // Voice is one author's measured style per kind of text. It holds aggregates
 // alone: counts, rates and window measures, never a text, a word the author
 // chose or a path.
@@ -53,11 +67,9 @@ type Voice struct {
 type VoiceStats struct {
 	Texts int `json:"texts"`
 	Words int `json:"words"`
-	// FirstPerson and Future are the rates per 1000 words, pooled over the
-	// texts, of the first-person singular and the future tense the tense rule
-	// reports.
-	FirstPerson float64 `json:"first_person_per_1000"`
-	Future      float64 `json:"future_per_1000"`
+	// Future is the rate per 1000 words, pooled over the texts, of the future
+	// tense the tense rule reports.
+	Future float64 `json:"future_per_1000"`
 	// Windows is the reference voice-drift ranks a draft of the kind against.
 	// It is nil on commit messages, under [MinVoiceWords] words, and when no
 	// window measured two features.
@@ -80,45 +92,56 @@ type VoiceStats struct {
 // has.
 type Windows []map[Feature]float64
 
-// The rates per 1000 words at which a voice relaxes the tense rule: an author
-// who writes "I" and "will" this often in descriptions is held to tense as
-// advice. The study behind voice-drift measured the first person at 20 to 21
-// per 1000 words in one author's hand-typed descriptions against 0.2 and 1.9
-// in two sets of agent descriptions, and the floor sits halfway. It measured
-// no future-tense rate, so that floor is a guess at "uses will at all".
-const (
-	tenseFirstPersonFloor = 10.0
-	tenseFutureFloor      = 2.0
-)
+// tenseFutureFloor is the rate of "will" per 1000 words at which a voice
+// relaxes the tense rule. The study behind voice-drift measured no
+// future-tense rate, so the floor is a guess at "uses will at all".
+const tenseFutureFloor = 2.0
 
-// BuildVoice measures texts, keyed by kind, into a [Voice]. A kind of
-// [MinVoiceWords] words or more gets a reference: the commit subjects' 95th
-// percentile for commit messages, and [Windows] for the other kinds. A kind
-// outside change-description, review-reply, commit-message and issue is an
-// error, and so are texts with no prose word among them. A text with no prose
-// word is not counted.
+// BuildVoice measures texts, keyed by kind, into a [Voice]. Kinds that share
+// a voice pool into it: descriptions, issues and reviews measure as one.
+// A pooled kind of [MinVoiceWords] words or more gets a reference, subject
+// lengths for commit messages and [Windows] otherwise. A kind no voice holds
+// is an error, as are texts with no prose word.
 func BuildVoice(texts map[Kind][]string) (*Voice, error) {
+	for kind := range texts {
+		if !slices.Contains(sourceKinds, kind) {
+			return nil, fmt.Errorf("a voice measures %s, not %s", kindList(sourceKinds), kind)
+		}
+	}
+
+	pools := map[Kind]*pooledTexts{}
+
+	// sourceKinds order keeps the pooled list, and so the windows, the same
+	// for one set of texts.
+	for _, kind := range sourceKinds {
+		into := spec(kind).Voice
+		if pools[into] == nil {
+			pools[into] = &pooledTexts{}
+		}
+
+		pools[into].add(kind, texts[kind])
+	}
+
 	v := &Voice{APIVersion: VoiceSchema, Kinds: map[Kind]VoiceStats{}}
 
-	for kind, list := range texts {
-		if !slices.Contains(voiceKinds, kind) {
-			return nil, fmt.Errorf("a voice measures %s, not %s", kindList(voiceKinds), kind)
-		}
-
-		k, kept := tenseStats(kind, list)
-		if k.Texts == 0 {
+	for _, kind := range voiceKinds {
+		p := pools[kind]
+		if p == nil || p.stats.Texts == 0 {
 			continue
 		}
+
+		k := p.stats
+		k.Future = round2(1000 * float64(p.futures) / float64(k.Words))
 
 		switch {
 		case k.Words < MinVoiceWords:
 			// Too few words to rank a draft against: the tense counts alone stand.
 		case spec(kind).Reader.Subject:
-			k.SubjectP95 = subjectP95(kept)
-			k.Ranges = buildRanges(kind, kept)
+			k.SubjectP95 = subjectP95(p.kept)
+			k.Ranges = buildRanges(kind, p.kept)
 		default:
-			k.Windows = buildWindows(kind, kept)
-			k.Ranges = buildRanges(kind, kept)
+			k.Windows = buildWindows(kind, p.kept)
+			k.Ranges = buildRanges(kind, p.kept)
 		}
 
 		v.Kinds[kind] = k
@@ -131,44 +154,37 @@ func BuildVoice(texts map[Kind][]string) (*Voice, error) {
 	return v, nil
 }
 
-// tenseStats counts the texts of list with a prose word, their words and
-// their tense rates, and returns those texts.
-func tenseStats(kind Kind, list []string) (VoiceStats, []string) {
-	var (
-		k                   VoiceStats
-		kept                []string
-		firstPerson, future int
-	)
+// pooledTexts gathers the texts of the kinds one voice holds.
+type pooledTexts struct {
+	stats   VoiceStats
+	futures int
+	kept    []string
+}
 
+// add counts the texts of list with a prose word, each read as kind, and
+// keeps them.
+func (p *pooledTexts) add(kind Kind, list []string) {
 	for _, text := range list {
-		words, fp, fut := tenseCounts(text, kind)
+		words, futures := tenseCounts(text, kind)
 		if words == 0 {
 			continue
 		}
 
-		k.Texts++
-		k.Words += words
-		firstPerson += fp
-		future += fut
-		kept = append(kept, text)
+		p.stats.Texts++
+		p.stats.Words += words
+		p.futures += futures
+		p.kept = append(p.kept, text)
 	}
-
-	if k.Texts > 0 {
-		k.FirstPerson = round2(1000 * float64(firstPerson) / float64(k.Words))
-		k.Future = round2(1000 * float64(future) / float64(k.Words))
-	}
-
-	return k, kept
 }
 
-// tenseCounts returns text's prose words and its counts of the first-person
-// singular and the future tense, read as kind.
-func tenseCounts(text string, kind Kind) (words, firstPersons, futures int) {
+// tenseCounts returns text's prose words and its count of the future tense,
+// read as kind.
+func tenseCounts(text string, kind Kind) (words, futures int) {
 	paras := readKind(text, kind)
 
 	words = measure(paras).Words
 	if words == 0 {
-		return 0, 0, 0
+		return 0, 0
 	}
 
 	for _, para := range paras {
@@ -176,12 +192,10 @@ func tenseCounts(text string, kind Kind) (words, firstPersons, futures int) {
 			continue
 		}
 
-		prose := maskSpans(para.text)
-		firstPersons += len(firstPerson.FindAllString(prose, -1))
-		futures += len(future.FindAllString(prose, -1))
+		futures += len(future.FindAllString(maskSpans(para.text), -1))
 	}
 
-	return words, firstPersons, futures
+	return words, futures
 }
 
 // percentile interpolates between the closest ranks of sorted, which holds at
@@ -287,9 +301,9 @@ func checkVoiceStats(kind Kind, k VoiceStats) error {
 }
 
 // RelaxesTense reports whether v holds the tense rule to advice on change
-// descriptions: its change descriptions number at least [MinVoiceTexts] and
-// use the first person and the future tense at the rates an author who writes
-// that way does.
+// descriptions: its pooled signed prose numbers at least [MinVoiceTexts]
+// texts and uses the future tense at the rate an author who writes that way
+// does.
 func (v *Voice) RelaxesTense() bool {
 	if v == nil {
 		return false
@@ -297,7 +311,7 @@ func (v *Voice) RelaxesTense() bool {
 
 	k, ok := v.Kinds[KindChangeDescription]
 
-	return ok && k.Texts >= MinVoiceTexts && k.FirstPerson >= tenseFirstPersonFloor && k.Future >= tenseFutureFloor
+	return ok && k.Texts >= MinVoiceTexts && k.Future >= tenseFutureFloor
 }
 
 // WithVoice judges with v: the voice-drift rule runs, which is off with no

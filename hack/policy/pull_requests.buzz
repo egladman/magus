@@ -44,34 +44,73 @@ final inlineField = "comments[][body]";
 final maxConsiderations = 3;
 final FUTURE_SECTIONS = "Next,Later";
 
-// example is the shape a denial teaches, since an agent sees only the denial text.
-final example = "    fix(cache): sort the key's inputs before hashing\n"
-    + "    Make warm builds hit the cache again. A CI run showed the key hashing its inputs in\n"
-    + "    map order, so two runs of one tree missed each other's entries.\n"
-    + "\n"
-    + "    - The key sorts its inputs before hashing them; `TestKeyStable` pins one key across 50 runs.\n"
-    + "\n"
-    + "    ## Considerations\n"
-    + "\n"
-    + "    - Sorting costs a copy of the inputs per key.\n"
-    + "\n"
-    + "    ## Next\n"
-    + "\n"
-    + "    - [ ] Extend the shared key format to the remote cache.";
-final fixLine = "Rewrite it in this shape: a conventional title; a lead of one to three sentences saying "
-    + "what you set out to do and why; one present-tense bullet per theme, each with its evidence: an output "
-    + "ref, a test or a path; then, if a reviewer must "
-    + "weigh something, a Considerations section of at most {maxConsiderations} bullets: the trade-off "
-    + "taken, a constraint, the alternative set aside, a risk. Never a reading order. A Later section "
-    + "may name the follow-up pull requests this one lays groundwork for. Last, a Next "
-    + "section, when useful, names substantive follow-up work. Omit PR administration. Keep it short "
-    + "and in your own words, within the budget the change earns, in plain "
-    + "ASCII. Skip \"This PR\", lists of exactly three and credit to a tool or an agent. For example:\n"
-    + example;
-final shapeLine = "The shape: what you set out to do and why in one to three sentences, one bullet per "
-    + "theme with its evidence, then at most {maxConsiderations} Considerations bullets of trade-offs and risks (a file "
-    + "may be named only with why it matters), then an optional Next section for work after "
-    + "this change. Leave CI, review and merge reminders out. Short, in your own words. This is said once per pull request. For example:\n" + example;
+// examples are the shapes a denial teaches, since an agent sees only the denial text. Each
+// differs in shape, and one is in the first person, so no one example becomes the template
+// every lead copies. exampleFor picks one.
+final examples = [
+    "    fix(cache): sort the key's inputs before hashing\n"
+        + "    I want warm builds to hit the cache again. The key hashed its inputs in map order, so\n"
+        + "    two runs of one tree kept missing each other's entries. It sorts them first now, and\n"
+        + "    `TestKeyStable` pins one key across 50 runs.",
+    "    feat(run): list the slowest targets after a run\n"
+        + "    I'd like to see where a slow run spends its time without opening the trace, so the\n"
+        + "    summary after a run lists the five slowest targets with their wall time.\n"
+        + "\n"
+        + "    The count stays fixed at five; a flag felt like more knobs than it's worth.\n"
+        + "    `TestSlowest` covers the order.",
+    "    fix(cache): sort the key's inputs before hashing\n"
+        + "    Make warm builds hit the cache again. A CI run showed the key hashing its inputs in\n"
+        + "    map order, so two runs of one tree missed each other's entries.\n"
+        + "\n"
+        + "    - The key sorts its inputs before hashing them.\n"
+        + "    - The remote cache reads the same key, so it hits as well.\n"
+        + "\n"
+        + "    `TestKeyStable` pins one key across 50 runs.",
+    "    fix(cache): sort the key's inputs before hashing\n"
+        + "    Make warm builds hit the cache again. A CI run showed the key hashing its inputs in\n"
+        + "    map order, so two runs of one tree missed each other's entries.\n"
+        + "\n"
+        + "    - The key sorts its inputs before hashing them; `TestKeyStable` pins one key across 50 runs.\n"
+        + "\n"
+        + "    ## Considerations\n"
+        + "\n"
+        + "    - Sorting costs a copy of the inputs per key.\n"
+        + "\n"
+        + "    ## Next\n"
+        + "\n"
+        + "    - [ ] Extend the shared key format to the remote cache.",
+];
+
+// exampleFor is the example a verdict on seed teaches. A hash of seed picks it, so one text
+// is always taught the same example and different texts see different shapes.
+fun exampleFor(seed: str) > str {
+    var sum = 0;
+    for (var i = 0; i < seed.len(); i = i + 1) {
+        sum = (sum * 31 + seed.byte(i)) % 1000003;
+    }
+    return examples[sum % examples.len()];
+}
+
+final shapeRule = "a conventional title; a lead of one to three sentences saying what you set out to do "
+    + "and why, in your own words, as yourself (\"I\" is fine). One change may stop at the lead or "
+    + "add one short paragraph; more get one present-tense bullet per theme. Give the evidence "
+    + "once, not per bullet: an output ref, a test or a path. Considerations (at most "
+    + "{maxConsiderations} bullets of trade-offs and risks, never a reading order) and a Next "
+    + "section of substantive follow-up work are optional; Later may name the pull requests this "
+    + "one lays groundwork for. Leave out CI, review and merge reminders, and the date of a "
+    + "conversation the reader never saw. Keep it short, casual and in plain ASCII, within the "
+    + "budget the change earns";
+
+// fixLine is what a denial on a description teaches, with the example seed picks.
+fun fixLine(seed: str) > str {
+    return "Rewrite it in this shape: {shapeRule}. Skip \"This PR\", lists of exactly three and "
+        + "credit to a tool or an agent. For example:\n" + exampleFor(seed);
+}
+
+// shapeLine is what advice on a description teaches, once per pull request.
+fun shapeLine(seed: str) > str {
+    return "The shape: {shapeRule}. This is said once per pull request. For example:\n" + exampleFor(seed);
+}
 final replyLine = "Rewrite the reply: say whether you made the change, and if not, why, in a sentence or "
     + "two. For example: \"Done, the retry is in the client now.\" or \"Kept it here, since the client "
     + "never sees the backoff state. Happy to move it if you see a cleaner seam.\"";
@@ -1278,6 +1317,12 @@ export fun countUnits(title: str, facts: Facts) > Units {
     return Units{ count = count, breaking = breaking, clauses = clauses, files = files, lines = lines, facts = facts };
 }
 
+// isOneChange reports whether a pull request claims one change: one title clause and at
+// most one changelog fragment. Its files and lines say how big the change is, not how many.
+fun isOneChange(units: Units) > bool {
+    return units.clauses == 1 and units.facts.fragments <= 1;
+}
+
 // themes is one, and one more per doubling of the changes, so a large pull request
 // summarizes rather than itemizes.
 fun themes(units: Units) > int {
@@ -1510,10 +1555,10 @@ fun visibleDescription(body: str) > str {
 }
 
 // judgeShape advises on body's shape past the lead: bullets and at most one closing
-// sentence after them, then headed sections, whose prose is free. A fenced code block may
-// sit anywhere after the lead. A missing lead and a stock heading are proofread's
+// sentence after them, then headed sections, whose prose is free. One change may instead
+// follow its lead with one paragraph. A missing lead and a stock heading are proofread's
 // (lead-context and reply-voice), so this denies nothing.
-export fun judgeShape(body: str) > Findings {
+export fun judgeShape(body: str, oneChange: bool) > Findings {
     final denies = mut [<str>];
     final advice = mut [<str>];
     final blocks = splitBlocks(body);
@@ -1556,7 +1601,8 @@ export fun judgeShape(body: str) > Findings {
             }
         }
     }
-    if (walls > 0) {
+    final oneParagraph = oneChange and walls == 1 and lastList < 0;
+    if (walls > 0 and !oneParagraph) {
         advice.append("prose between the lead and the first heading outside the bullets ({strings\pluralCount(walls, one: "paragraph", many: "paragraphs")}): "
             + "make each theme a bullet, and put the rest under a Considerations heading");
     }
@@ -1638,12 +1684,12 @@ export fun judgeText(t: Text, facts: fun () > Facts, judge: fun (text: str, kind
         if (fixTitle.match(t.title ?? "") != null and !hasReproduction(t.body!)) {
             advice.append(reproduceHint);
         }
-        final shape = judgeShape(visibleDescription(t.body!));
+        final read = facts();
+        final units = countUnits(t.title ?? "", facts: read);
+        final shape = judgeShape(visibleDescription(t.body!), oneChange: isOneChange(units));
         foreach (note in shape.advice) {
             advice.append(note);
         }
-        final read = facts();
-        final units = countUnits(t.title ?? "", facts: read);
         final words = wordsAfterLead(t.body!);
         if (words > wordBudget(units)) {
             if (units.facts.known) {
@@ -2198,11 +2244,11 @@ fun decideCiting(programs: [helpers\Program], line: str, files: {str: str}, diff
     }
     if (problems.len() > 0) {
         return magus\guard.deny(verdict\opening(opening(denied, advice: false), problem: problems[0]) + "\n  - "
-            + problems.join("\n  - ") + "\n" + teaching(denied, advice: false), opts: {"rule": ruleName(denied)});
+            + problems.join("\n  - ") + "\n" + teaching(denied, advice: false, seed: line), opts: {"rule": ruleName(denied)});
     }
     if (advice.len() > 0 and once(key)) {
         return magus\guard.advise(opening(advised, advice: true) + "\n  - " + advice.join("\n  - ") + "\n"
-            + teaching(advised, advice: true), opts: {"rule": ruleName(advised)});
+            + teaching(advised, advice: true, seed: line), opts: {"rule": ruleName(advised)});
     }
     return magus\guard.defer();
 }
@@ -2250,11 +2296,12 @@ fun opening(kinds: [str], advice: bool) > str {
 }
 
 // teaching is the shape a verdict on text of kinds teaches, one line per kind: a description's
-// fixLine, or its shapeLine for advice, and one for each other kind.
-fun teaching(kinds: [str], advice: bool) > str {
+// fixLine, or its shapeLine for advice, each with the example seed picks, and one for each
+// other kind.
+fun teaching(kinds: [str], advice: bool, seed: str) > str {
     final lines = mut [<str>];
     if (kinds.indexOf(descriptionKind) != null) {
-        lines.append(if (advice) shapeLine else fixLine);
+        lines.append(if (advice) shapeLine(seed) else fixLine(seed));
     }
     if (kinds.indexOf(summaryKind) != null) {
         lines.append(summaryLine);
@@ -2420,7 +2467,32 @@ test "a spaced hyphen is denied with the shape and its example" {
     final reason = judgedReason(goodTitle, body: "Pins the key - for good.");
     std\assert(reason.indexOf("spaced hyphen") != null, message: reason);
     std\assert(reason.indexOf("a lead of one to three sentences saying what you set out to do and why") != null, message: "teaches the lead: {reason}");
-    std\assert(reason.indexOf(example) != null, message: "carries the example: {reason}");
+    std\assert(examples.filter(fun (index: int, e: str) > bool => reason.indexOf(e) != null).len() == 1,
+        message: "carries one example: {reason}");
+}
+
+test "the example a verdict teaches is picked by its text, and one speaks in the first person" {
+    std\assert(exampleFor("gh pr create a") == exampleFor("gh pr create a"), message: "same text, same example");
+    final seen = mut [<str>];
+    foreach (seed in ["a", "b", "c", "d", "e", "f", "g", "h"]) {
+        final e = exampleFor(seed);
+        if (seen.indexOf(e) == null) {
+            seen.append(e);
+        }
+    }
+    std\assert(seen.len() > 1, message: "texts see more than one example");
+    std\assert(examples.filter(fun (index: int, e: str) > bool => e.indexOf(" I ") != null or e.indexOf(" I'd ") != null).len() >= 1,
+        message: "one example is in the first person");
+}
+
+test "a one-change description may follow its lead with one paragraph and no bullets" {
+    final lead = "Pin the key to the source digest. It drifted between runs, so warm builds missed.";
+    final one = lead + "\n\nI kept the old key readable for a release; `TestKeyStable` pins the new one.";
+    std\assert(judgeShape(one, oneChange: true).advice.len() == 0, message: "one change, one paragraph");
+    std\assert(judgeShape(one, oneChange: false).advice.len() == 1, message: "two changes want bullets");
+    std\assert(judgeShape(one + "\n\nAnd one more paragraph.", oneChange: true).advice.len() == 1, message: "two paragraphs");
+    std\assert(isOneChange(countUnits("fix(cache): pin the key", facts: shipping(6, lines: 400))), message: "files and lines");
+    std\assert(!isOneChange(countUnits("fix(cache): pin the key; drop the old one", facts: shipping(1, lines: 4))), message: "two clauses");
 }
 
 test "every deny finding is listed with where it sits and its rule, under the rule's name" {
@@ -3206,7 +3278,7 @@ test "fix descriptions invite a reproducer without requiring one" {
     final details = "\n\n<details>\n<summary>Example</summary>\n\nRun twice.\n\n~~~sh\nmagus run build .\n~~~\n\nThe second run hits the cache.\n\n</details>";
     final shown = check("fix: sort the inputs", text: body + details);
     std\assert(shown.advice.len() == 0, message: "collapsed example");
-    std\assert(judgeShape(visibleDescription(body + details)).advice.len() == 0, message: "collapsed prose");
+    std\assert(judgeShape(visibleDescription(body + details), oneChange: false).advice.len() == 0, message: "collapsed prose");
     std\assert(!hasReproduction("<details>\n<summary>Reproduction</summary>\n</details>"), message: "empty summary");
     std\assert(hasReproduction("[Reproduction](https://example.org/demo)"), message: "linked example");
     std\assert(!hasReproduction("~~~sh\n\n~~~"), message: "empty code fence");
@@ -3223,12 +3295,13 @@ test "the shape is a lead, bullets, at most one closing sentence, then headed se
         lead + "\n\n- Pins it.\n\n```\nmagus run build\n```",
         lead + "\n\n- Pins it.\n\n## Considerations\n\n- A per-process cache suited one worker. It stops holding at eight.\n"
             + "\n## Next\n\n- [ ] Check Linux, which CI runs.",
+        lead + "\n\nIt now pins the digest.",
     ]) {
         final v = verdictWith(goodTitle, body: body, f: readable());
         std\assert(v.decision == magus\GuardDecision.defer, message: "{body}: {v.reason}");
     }
     final advised = {
-        lead + "\n\nIt now pins the digest.": "prose between the lead and the first heading",
+        lead + "\n\nIt now pins the digest.\n\nAnd drops the old key.": "prose between the lead and the first heading",
         lead + "\n\n- Pins it.\n\nA test pins it. Another test drops it.": "prose between the lead and the first heading",
         lead + "\n\nFirst.\n\n- Pins it.": "prose between the lead and the first heading",
         lead + "\n\n- " + "word ".repeat(61): "a bullet of 61 words",
@@ -3368,29 +3441,31 @@ test "a Considerations trade-off passes" {
     std\assert(v.denies.len() == 0, message: "{v.denies}");
 }
 
-test "the example a denial teaches passes proofread and this rule" {
+test "every example a denial teaches passes proofread and this rule" {
     final notRunnable = proofread\whyStale(proofread\home);
     if (notRunnable != "") {
         assert\skip("proofread is not built ({notRunnable}); run `{proofread\build}`");
     }
-    final lines = example.split("\n");
-    final body = mut [<str>];
-    foreach (i, l in lines) {
-        if (i > 0) {
-            body.append(if (l.startsWith("    ")) l.sub(4) else l);
+    foreach (example in examples) {
+        final lines = example.split("\n");
+        final body = mut [<str>];
+        foreach (i, l in lines) {
+            if (i > 0) {
+                body.append(if (l.startsWith("    ")) l.sub(4) else l);
+            }
         }
+        // An empty config dir holds no voice file, so the example is judged the same on every machine.
+        final config = fs\tempDir("no-voice") catch "";
+        final judged = mut [<Findings>];
+        os\withEnv({"XDG_CONFIG_HOME": config}, callback: fun () > void {
+            judged.append(judgeText(Text{ kind = "change-description", title = lines[0].trim(), body = body.join("\n") },
+                facts: fun () > Facts => shipping(1, lines: 40), judge: judgeRunner("."), cited: skipCited));
+        }) catch void;
+        fs\removeAll(config) catch void;
+        final found = judged[0];
+        std\assert(found.denies.len() == 0 and found.advice.len() == 1 and found.advice[0].indexOf("no voice file at {config}/") != null,
+            message: "{lines[1]}: {found.denies} {found.advice}");
     }
-    // An empty config dir holds no voice file, so the example is judged the same on every machine.
-    final config = fs\tempDir("no-voice") catch "";
-    final judged = mut [<Findings>];
-    os\withEnv({"XDG_CONFIG_HOME": config}, callback: fun () > void {
-        judged.append(judgeText(Text{ kind = "change-description", title = lines[0].trim(), body = body.join("\n") },
-            facts: fun () > Facts => shipping(1, lines: 40), judge: judgeRunner("."), cited: skipCited));
-    }) catch void;
-    fs\removeAll(config) catch void;
-    final found = judged[0];
-    std\assert(found.denies.len() == 0 and found.advice.len() == 1 and found.advice[0].indexOf("no voice file at {config}/") != null,
-        message: "{found.denies} {found.advice}");
 }
 
 // Fixture is a merged or closed pull request's title and description, the Facts its diff
