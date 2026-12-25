@@ -479,8 +479,12 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
 }
 // lint runs conventions, typos, tsc and Biome, plus the lint of each project the site embeds.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    // Named files are judged alone: the tree's drift is not theirs.
-    if (args.len() > 0) {
+    // Named files are judged alone: the tree's drift is not theirs. The magusfile and
+    // analyzers.yaml configure every check below, so naming either runs them all.
+    final configures = args.filter(fun (i: int, a: str) > bool => a == "magusfile.buzz" or a == "analyzers.yaml");
+    if (configures.len() > 0) {
+        magus\log.info("lint: " + configures.join(", ") + " configures the lint, so the whole lint runs");
+    } else if (args.len() > 0) {
         conventions(ctx, args: args);
         return;
     }

@@ -3,6 +3,7 @@ package knowledge
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 
@@ -75,6 +76,137 @@ func TestDirEdgeAttrsAreSanitizedAndFilledOnMerge(t *testing.T) {
 	g.AddEdge(types.KnowledgeEdge{Source: "dir:a", Target: "dir:c", Relation: types.RelationImports,
 		Confidence: types.ConfidenceExtracted, Score: 1, Attrs: map[string]string{}})
 	assert.Nil(t, g.Edges()[1].Attrs, "an empty map normalizes to absent")
+}
+
+// cutMarkSuite pins that Cut names each value a cap cut, and that an attribute cut puts
+// AttrValueCut on its node. Through a merge, a mark follows the value it describes.
+type cutMarkSuite struct {
+	suite.Suite
+	long string
+}
+
+func TestCutMarkSuite(t *testing.T) { suite.Run(t, new(cutMarkSuite)) }
+
+func (s *cutMarkSuite) SetupTest() { s.long = strings.Repeat("v", maxAttrLen+1) }
+
+func (s *cutMarkSuite) node(g *Graph, id string) types.KnowledgeNode {
+	n, ok := g.node(id)
+	s.Require().True(ok)
+	return n
+}
+
+func (s *cutMarkSuite) edge(confidence string, attrs map[string]string) types.KnowledgeEdge {
+	return types.KnowledgeEdge{Source: "doc:a", Target: "doc:b", Relation: types.RelationImports,
+		Confidence: confidence, Attrs: attrs}
+}
+
+// cut is v past its cap, cut back to it: what the graph keeps of v.
+func cut(v string, limit int) string { return v[:limit] }
+
+func (s *cutMarkSuite) TestACutAttrIsNamedAndCoded() {
+	mid := strings.Repeat("v", maxLabelLen+1)
+	g := NewGraph()
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"b": s.long, "a": s.long, "mid": mid}})
+	short := cut(s.long, maxAttrLen)
+	s.Equal(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"a": short, "b": short, "mid": mid},
+		Cut:         []string{types.CutAttr("a"), types.CutAttr("b")},
+		Diagnostics: []types.DiagnosticCode{types.AttrValueCut}}, s.node(g, "doc:a"))
+}
+
+func (s *cutMarkSuite) TestACutFieldIsNamedWithoutACode() {
+	label, doc, src := strings.Repeat("l", maxLabelLen+1), strings.Repeat("d", maxDocLen+1), strings.Repeat("s", maxSrcLen+1)
+	g := NewGraph()
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Label: label, Doc: doc, Source: src})
+	s.Equal(types.KnowledgeNode{ID: "doc:a", Label: cut(label, maxLabelLen), Doc: cut(doc, maxDocLen),
+		Source: cut(src, maxSrcLen), Cut: []string{types.CutDoc, types.CutLabel, types.CutSource}}, s.node(g, "doc:a"))
+}
+
+// An attribute named "doc" and the Doc field are cut apart.
+func (s *cutMarkSuite) TestAnAttrNamedLikeAFieldKeepsItsOwnName() {
+	g := NewGraph()
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Doc: "short", Attrs: map[string]string{AttrDoc: s.long}})
+	s.Equal(types.KnowledgeNode{ID: "doc:a", Doc: "short", Attrs: map[string]string{AttrDoc: cut(s.long, maxAttrLen)},
+		Cut: []string{types.CutAttr(AttrDoc)}, Diagnostics: []types.DiagnosticCode{types.AttrValueCut}}, s.node(g, "doc:a"))
+}
+
+// The second pass sees a value within the cap, so only the carried mark still names it.
+func (s *cutMarkSuite) TestTheMarkSurvivesASecondPass() {
+	g := NewGraph()
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Label: strings.Repeat("l", maxLabelLen+1), Attrs: map[string]string{"a": s.long}})
+	first := s.node(g, "doc:a")
+	again := NewGraph()
+	again.AddNode(first)
+	s.Equal(types.KnowledgeNode{ID: "doc:a", Label: first.Label, Attrs: first.Attrs,
+		Cut:         []string{types.CutAttr("a"), types.CutLabel},
+		Diagnostics: []types.DiagnosticCode{types.AttrValueCut}}, s.node(again, "doc:a"))
+}
+
+func (s *cutMarkSuite) TestAMarkNamingAGoneValueIsDropped() {
+	g := NewGraph()
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"a": "short"},
+		Cut: []string{types.CutAttr("a"), types.CutAttr("gone"), types.CutDoc}, Diagnostics: []types.DiagnosticCode{types.AttrValueCut}})
+	s.Equal(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"a": "short"},
+		Cut: []string{types.CutAttr("a")}, Diagnostics: []types.DiagnosticCode{types.AttrValueCut}}, s.node(g, "doc:a"))
+
+	g.AddNode(types.KnowledgeNode{ID: "doc:b", Cut: []string{types.CutAttr("gone")},
+		Diagnostics: []types.DiagnosticCode{types.AttrValueCut}})
+	s.Equal(types.KnowledgeNode{ID: "doc:b"}, s.node(g, "doc:b"), "the code goes with its last mark")
+}
+
+func (s *cutMarkSuite) TestANodeCarriesEveryDiagnostic() {
+	g := NewGraph()
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Diagnostics: []types.DiagnosticCode{types.DanglingDocReference}})
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Attrs: map[string]string{"a": s.long},
+		Diagnostics: []types.DiagnosticCode{types.UnresolvableBuzzImport, types.DanglingDocReference}})
+	s.Equal([]types.DiagnosticCode{types.UnresolvableBuzzImport, types.DanglingDocReference, types.AttrValueCut},
+		s.node(g, "doc:a").Diagnostics)
+}
+
+func (s *cutMarkSuite) TestAnEdgeNamesItsCut() {
+	prov := strings.Repeat("p", maxSrcLen+1)
+	g := NewGraph()
+	g.AddEdge(types.KnowledgeEdge{Source: "doc:a", Target: "doc:b", Relation: types.RelationImports,
+		Provenance: prov, Attrs: map[string]string{"a": s.long}})
+	s.Require().Len(g.Edges(), 1)
+	s.Equal(types.KnowledgeEdge{Source: "doc:a", Target: "doc:b", Relation: types.RelationImports,
+		Provenance: cut(prov, maxSrcLen), Attrs: map[string]string{"a": cut(s.long, maxAttrLen)},
+		Cut:         []string{types.CutAttr("a"), types.CutProvenance},
+		Diagnostics: []types.DiagnosticCode{types.AttrValueCut}}, g.Edges()[0])
+}
+
+func (s *cutMarkSuite) TestANodeMergeKeepsOnlyTheKeptValuesMarks() {
+	g := NewGraph()
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Label: "first", Attrs: map[string]string{"a": "first"}})
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Label: strings.Repeat("l", maxLabelLen+1),
+		Attrs: map[string]string{"a": s.long, "b": s.long}})
+	short := cut(s.long, maxAttrLen)
+	s.Equal(types.KnowledgeNode{ID: "doc:a", Label: "first", Attrs: map[string]string{"a": "first", "b": short},
+		Cut: []string{types.CutAttr("b")}, Diagnostics: []types.DiagnosticCode{types.AttrValueCut}}, s.node(g, "doc:a"))
+
+	doc := strings.Repeat("d", maxDocLen+1)
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Doc: doc, Attrs: map[string]string{"c": s.long}})
+	s.Equal(types.KnowledgeNode{ID: "doc:a", Label: "first", Doc: cut(doc, maxDocLen),
+		Attrs:       map[string]string{"a": "first", "b": short, "c": short},
+		Cut:         []string{types.CutAttr("b"), types.CutAttr("c"), types.CutDoc},
+		Diagnostics: []types.DiagnosticCode{types.AttrValueCut}}, s.node(g, "doc:a"))
+}
+
+func (s *cutMarkSuite) TestAStrongerEdgeDropsTheWeakerCopysMark() {
+	g := NewGraph()
+	g.AddEdge(s.edge(types.ConfidenceInferred, map[string]string{"a": s.long}))
+	g.AddEdge(s.edge(types.ConfidenceExtracted, map[string]string{"a": "kept"}))
+	s.Require().Len(g.Edges(), 1)
+	s.Equal(s.edge(types.ConfidenceExtracted, map[string]string{"a": "kept"}), g.Edges()[0])
+}
+
+func (s *cutMarkSuite) TestAKeptEdgeTakesTheMarkOfAKeyItFills() {
+	g := NewGraph()
+	g.AddEdge(s.edge(types.ConfidenceExtracted, map[string]string{"a": "kept"}))
+	g.AddEdge(s.edge(types.ConfidenceInferred, map[string]string{"b": s.long}))
+	s.Require().Len(g.Edges(), 1)
+	want := s.edge(types.ConfidenceExtracted, map[string]string{"a": "kept", "b": cut(s.long, maxAttrLen)})
+	want.Cut, want.Diagnostics = []string{types.CutAttr("b")}, []types.DiagnosticCode{types.AttrValueCut}
+	s.Equal(want, g.Edges()[0])
 }
 
 func TestUnionIntoDistinctWorkspaces(t *testing.T) {
@@ -245,6 +377,20 @@ func (s *cloneSuite) TestACloneOfAnUnsharedGraphNeverSharesItsMaps() {
 	s.False(g.shared, "Clone never writes its source")
 	s.Equal([]string{"dir:a", "dir:c"}, sortedNodeIDs(g))
 	s.Equal([]string{"dir:a", "dir:b"}, sortedNodeIDs(c))
+}
+
+// A clone shares its source's edge attrs, so filling the kept edge must copy them first.
+func (s *cloneSuite) TestAWeakerEdgeFillsACloneWithoutWritingItsSource() {
+	edge := func(confidence string, attrs map[string]string) types.KnowledgeEdge {
+		return types.KnowledgeEdge{Source: "dir:a", Target: "dir:b", Relation: types.RelationImports,
+			Confidence: confidence, Attrs: attrs}
+	}
+	g := NewGraph()
+	g.AddEdge(edge(types.ConfidenceExtracted, map[string]string{types.AttrLanguage: "go"}))
+	c := g.Clone()
+	c.AddEdge(edge(types.ConfidenceInferred, map[string]string{types.AttrTransport: "http"}))
+	s.Equal(map[string]string{types.AttrLanguage: "go"}, g.Edges()[0].Attrs)
+	s.Equal(map[string]string{types.AttrLanguage: "go", types.AttrTransport: "http"}, c.Edges()[0].Attrs)
 }
 
 // copySource is a published default graph of a mid-size workspace.

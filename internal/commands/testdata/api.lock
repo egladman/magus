@@ -321,6 +321,8 @@ flag run/step
 flag run/timeout
 flag run/upstream
 flag run/volatility-retry
+flag server/foreground
+flag server/no-foreground
 flag session/all
 flag session/brief
 flag session/limit

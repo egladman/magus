@@ -1184,6 +1184,7 @@ github.com/egladman/magus/types.AttrMarkerArgs const untyped string = "args"
 github.com/egladman/magus/types.AttrMarkerFamily const untyped string = "family"
 github.com/egladman/magus/types.AttrMarkerVerb const untyped string = "verb"
 github.com/egladman/magus/types.AttrTransport const untyped string = "transport"
+github.com/egladman/magus/types.AttrValueCut const DiagnosticCode = "MGS7008"
 github.com/egladman/magus/types.AuthFailuresThrottled const DiagnosticCode = "MGS9030"
 github.com/egladman/magus/types.AuthoringArgvComputed const DiagnosticCode = "MGS3065"
 github.com/egladman/magus/types.AuthoringPathComputed const DiagnosticCode = "MGS3066"
@@ -1790,6 +1791,12 @@ github.com/egladman/magus/types.Culprit type struct
 github.com/egladman/magus/types.Culprit.ID field string
 github.com/egladman/magus/types.Culprit.Info field string
 github.com/egladman/magus/types.Curve func(ctx context.Context) github.com/egladman/magus/libs/safetyscissors/budget.Curve
+github.com/egladman/magus/types.CutAttr func(key string) string
+github.com/egladman/magus/types.CutAttrKey func(name string) (string, bool)
+github.com/egladman/magus/types.CutDoc const untyped string = "doc"
+github.com/egladman/magus/types.CutLabel const untyped string = "label"
+github.com/egladman/magus/types.CutProvenance const untyped string = "provenance"
+github.com/egladman/magus/types.CutSource const untyped string = "source"
 github.com/egladman/magus/types.DanglingDocReference const DiagnosticCode = "MGS7002"
 github.com/egladman/magus/types.DeadOutputGlob const DiagnosticCode = "MGS1018"
 github.com/egladman/magus/types.Declaration type struct
@@ -2902,6 +2909,8 @@ github.com/egladman/magus/types.KnowledgeDocCoverage.Undocumented field []string
 github.com/egladman/magus/types.KnowledgeEdge type struct
 github.com/egladman/magus/types.KnowledgeEdge.Attrs field map[string]string "json:\"attrs,omitempty\" yaml:\"attrs,omitempty\""
 github.com/egladman/magus/types.KnowledgeEdge.Confidence field string "json:\"confidence\"           yaml:\"confidence\""
+github.com/egladman/magus/types.KnowledgeEdge.Cut field []string "json:\"cut,omitempty\" yaml:\"cut,omitempty\""
+github.com/egladman/magus/types.KnowledgeEdge.Diagnostics field []DiagnosticCode "json:\"diagnostics,omitempty\" yaml:\"diagnostics,omitempty\""
 github.com/egladman/magus/types.KnowledgeEdge.Provenance field string "json:\"provenance,omitempty\" yaml:\"provenance,omitempty\""
 github.com/egladman/magus/types.KnowledgeEdge.Relation field RelationID "json:\"relation\"             yaml:\"relation\""
 github.com/egladman/magus/types.KnowledgeEdge.Score field float64 "json:\"score\"                yaml:\"score\""
@@ -2909,6 +2918,7 @@ github.com/egladman/magus/types.KnowledgeEdge.Source field string "json:\"source
 github.com/egladman/magus/types.KnowledgeEdge.Target field string "json:\"target\"               yaml:\"target\""
 github.com/egladman/magus/types.KnowledgeEdgeRef type struct
 github.com/egladman/magus/types.KnowledgeEdgeRef.Attrs field map[string]string "json:\"attrs,omitempty\" yaml:\"attrs,omitempty\""
+github.com/egladman/magus/types.KnowledgeEdgeRef.Diagnostics field []DiagnosticCode "json:\"diagnostics,omitempty\" yaml:\"diagnostics,omitempty\""
 github.com/egladman/magus/types.KnowledgeEdgeRef.Direction field EdgeDirection "json:\"direction\"            yaml:\"direction\""
 github.com/egladman/magus/types.KnowledgeEdgeRef.Other field string "json:\"other\"                yaml:\"other\""
 github.com/egladman/magus/types.KnowledgeEdgeRef.OtherKind field string "json:\"other_kind\"           yaml:\"other_kind\""
@@ -3015,6 +3025,8 @@ github.com/egladman/magus/types.KnowledgeNeighborhoodOutput.Options field Knowle
 github.com/egladman/magus/types.KnowledgeNeighborhoodOutput.Resolution field KnowledgeResolution "json:\"resolution\" yaml:\"resolution\""
 github.com/egladman/magus/types.KnowledgeNode type struct
 github.com/egladman/magus/types.KnowledgeNode.Attrs field map[string]string "json:\"attrs,omitempty\"  yaml:\"attrs,omitempty\""
+github.com/egladman/magus/types.KnowledgeNode.Cut field []string "json:\"cut,omitempty\" yaml:\"cut,omitempty\""
+github.com/egladman/magus/types.KnowledgeNode.Diagnostics field []DiagnosticCode "json:\"diagnostics,omitempty\" yaml:\"diagnostics,omitempty\""
 github.com/egladman/magus/types.KnowledgeNode.Doc field string "json:\"doc,omitempty\"    yaml:\"doc,omitempty\""
 github.com/egladman/magus/types.KnowledgeNode.ID field string "json:\"id\"               yaml:\"id\""
 github.com/egladman/magus/types.KnowledgeNode.Kind field string "json:\"kind\"             yaml:\"kind\""

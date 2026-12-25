@@ -82,10 +82,7 @@ func (g *Graph) SetRoot(root string) { g.root = root }
 // EMPTY fields are filled: when both shards carry a non-empty Doc/Source/Label,
 // the first writer wins and insertion order decides.
 func (g *Graph) AddNode(n types.KnowledgeNode) {
-	n.Label = sanitize(n.Label, maxLabelLen)
-	n.Doc = sanitize(n.Doc, maxDocLen)
-	n.Source = sanitize(n.Source, maxSrcLen)
-	n.Attrs = sanitizeAttrs(n.Attrs)
+	n = sanitizeNode(n)
 	g.own()
 	g.search = nil // node text, kind and source feed the search index; rebuilt on the next query
 	existing, ok := g.nodes[n.ID]
@@ -94,56 +91,148 @@ func (g *Graph) AddNode(n types.KnowledgeNode) {
 		g.adj = nil
 		return
 	}
-	if existing.Doc == "" {
-		existing.Doc = n.Doc
+	// A mark follows the value it describes, so n's marks come over only with what n fills.
+	cut := slices.Clone(existing.Cut)
+	fill := func(dst *string, src, name string) {
+		if *dst != "" || src == "" {
+			return
+		}
+		*dst = src
+		if slices.Contains(n.Cut, name) {
+			cut = append(cut, name)
+		}
 	}
-	if existing.Source == "" {
-		existing.Source = n.Source
-	}
-	if existing.Label == "" {
-		existing.Label = n.Label
-	}
+	fill(&existing.Doc, n.Doc, types.CutDoc)
+	fill(&existing.Source, n.Source, types.CutSource)
+	fill(&existing.Label, n.Label, types.CutLabel)
 	// Filled into n's copy, never existing's map: a clone or an adopted cached graph shares
 	// that map with another graph.
 	if len(n.Attrs) > 0 {
+		for k := range n.Attrs {
+			if _, held := existing.Attrs[k]; !held && slices.Contains(n.Cut, types.CutAttr(k)) {
+				cut = append(cut, types.CutAttr(k))
+			}
+		}
 		maps.Copy(n.Attrs, existing.Attrs)
 		existing.Attrs = n.Attrs
 	}
+	existing.Cut = sortedCut(cut)
+	existing.Diagnostics = withCutCode(slices.Concat(existing.Diagnostics, n.Diagnostics), existing.Cut)
 	g.nodes[n.ID] = existing
 }
 
-// sanitizeAttrs copies attrs with every value stripped of control chars and capped, nil
-// when empty; [AttrDoc] keeps its lines, as sanitizeDoc says. The copy is fresh because the
-// read paths (Output, Select, Neighborhood) return maps that alias the live graph, and a
-// query must not write shared state.
-func sanitizeAttrs(attrs map[string]string) map[string]string {
+// sanitizeNode is n with every field and attribute scrubbed and capped, and each cut
+// named in Cut.
+func sanitizeNode(n types.KnowledgeNode) types.KnowledgeNode {
+	var cut cutNames
+	cut.field(&n.Label, maxLabelLen, types.CutLabel)
+	cut.field(&n.Doc, maxDocLen, types.CutDoc)
+	cut.field(&n.Source, maxSrcLen, types.CutSource)
+	n.Attrs = cut.attrs(n.Attrs)
+	cut.carry(n.Cut, map[string]string{types.CutLabel: n.Label, types.CutDoc: n.Doc, types.CutSource: n.Source}, n.Attrs)
+	n.Cut = sortedCut(cut)
+	n.Diagnostics = withCutCode(n.Diagnostics, n.Cut)
+	return n
+}
+
+// sanitizeEdge is sanitizeNode for an edge.
+func sanitizeEdge(e types.KnowledgeEdge) types.KnowledgeEdge {
+	var cut cutNames
+	cut.field(&e.Provenance, maxSrcLen, types.CutProvenance)
+	e.Attrs = cut.attrs(e.Attrs)
+	cut.carry(e.Cut, map[string]string{types.CutProvenance: e.Provenance}, e.Attrs)
+	e.Cut = sortedCut(cut)
+	e.Diagnostics = withCutCode(e.Diagnostics, e.Cut)
+	return e
+}
+
+// cutNames collects the Cut names of one node or edge while its values are scrubbed.
+type cutNames []string
+
+func (c *cutNames) field(v *string, limit int, name string) {
+	s, cut := scrub(*v, limit, false)
+	*v = s
+	if cut {
+		*c = append(*c, name)
+	}
+}
+
+// attrs copies attrs with every value passed through sanitizeAttr, nil when empty. The copy
+// is fresh because the read paths (Output, Select, Neighborhood) return maps that alias the
+// live graph, and a query must not write shared state.
+func (c *cutNames) attrs(attrs map[string]string) map[string]string {
 	if len(attrs) == 0 {
 		return nil
 	}
 	clean := make(map[string]string, len(attrs))
 	for k, v := range attrs {
-		if k == AttrDoc {
-			clean[k] = sanitizeDoc(v)
-			continue
+		s, cut := sanitizeAttr(k, v)
+		clean[k] = s
+		if cut {
+			*c = append(*c, types.CutAttr(k))
 		}
-		clean[k] = sanitize(v, maxLabelLen)
 	}
 	return clean
 }
 
-// fillAttrs adds to dst every key only src carries and returns dst; dst's own values win.
-// dst must be a map the caller owns.
-func fillAttrs(dst, src map[string]string) map[string]string {
-	for k, v := range src {
-		if _, has := dst[k]; has {
+// carry keeps each name in prev whose value is still held. A value cut on an earlier pass
+// fits its cap now, so only its carried mark still says it was cut.
+func (c *cutNames) carry(prev []string, fields, attrs map[string]string) {
+	for _, name := range prev {
+		held := fields[name] != ""
+		if key, isAttr := types.CutAttrKey(name); isAttr {
+			_, held = attrs[key]
+		}
+		if held {
+			*c = append(*c, name)
+		}
+	}
+}
+
+// sortedCut is names sorted and deduplicated in a slice of its own, nil when empty.
+func sortedCut(names []string) []string {
+	if len(names) == 0 {
+		return nil
+	}
+	out := slices.Clone(names)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// withCutCode is codes sorted and deduplicated, holding [types.AttrValueCut] exactly when
+// cut names an attribute, so the code follows its mark through every merge.
+func withCutCode(codes []types.DiagnosticCode, cut []string) []types.DiagnosticCode {
+	out := slices.DeleteFunc(slices.Clone(codes), func(c types.DiagnosticCode) bool { return c == types.AttrValueCut })
+	if slices.ContainsFunc(cut, func(name string) bool { _, isAttr := types.CutAttrKey(name); return isAttr }) {
+		out = append(out, types.AttrValueCut)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// fillEdge is kept with every attr key only other carries, and other's marks for those
+// keys. kept's map is copied first: a clone shares it.
+func fillEdge(kept, other types.KnowledgeEdge) types.KnowledgeEdge {
+	attrs := maps.Clone(kept.Attrs)
+	cut := slices.Clone(kept.Cut)
+	for k, v := range other.Attrs {
+		if _, has := attrs[k]; has {
 			continue
 		}
-		if dst == nil {
-			dst = make(map[string]string, len(src))
+		if attrs == nil {
+			attrs = make(map[string]string, len(other.Attrs))
 		}
-		dst[k] = v
+		attrs[k] = v
+		if slices.Contains(other.Cut, types.CutAttr(k)) {
+			cut = append(cut, types.CutAttr(k))
+		}
 	}
-	return dst
+	kept.Attrs, kept.Cut = attrs, sortedCut(cut)
+	kept.Diagnostics = withCutCode(slices.Concat(kept.Diagnostics, other.Diagnostics), kept.Cut)
+	return kept
 }
 
 // AddEdge inserts a directed edge, deduplicating by (source, target, relation).
@@ -153,8 +242,7 @@ func fillAttrs(dst, src map[string]string) map[string]string {
 // Attrs are not part of the key. The kept edge takes any attr key only the other
 // carries, the way AddNode fills a node, so a fact rides whichever copy wins.
 func (g *Graph) AddEdge(e types.KnowledgeEdge) {
-	e.Provenance = sanitize(e.Provenance, maxSrcLen)
-	e.Attrs = sanitizeAttrs(e.Attrs)
+	e = sanitizeEdge(e)
 	g.own()
 	k := edgeKey{e.Source, e.Target, e.Relation}
 	if prev, ok := g.edges[k]; ok {
@@ -162,11 +250,10 @@ func (g *Graph) AddEdge(e types.KnowledgeEdge) {
 			if len(e.Attrs) == 0 {
 				return
 			}
-			prev.Attrs, e = fillAttrs(maps.Clone(prev.Attrs), e.Attrs), prev
+			e = fillEdge(prev, e)
 		} else {
-			e.Attrs = fillAttrs(e.Attrs, prev.Attrs)
+			e = fillEdge(e, prev)
 		}
-		e.Attrs = fillAttrs(e.Attrs, prev.Attrs)
 	}
 	g.edges[k] = e
 	// The search index is not dropped here: it holds node-derived data only, and the
