@@ -6605,6 +6605,16 @@ func ObjectHarnessSkills(v types.HarnessSkills) vm.Value {
 		itemsPaths[indexPaths] = vm.StringValue(v.Paths[indexPaths])
 	}
 	out.MapSet("paths", vm.ListValue(itemsPaths))
+	mappedFrontmatter := vm.NewMap()
+	for keyFrontmatter, itemFrontmatter := range v.Frontmatter {
+		mappedFrontmatter.MapSet(keyFrontmatter, vm.StringValue(itemFrontmatter))
+	}
+	out.MapSet("frontmatter", mappedFrontmatter)
+	mappedFiles := vm.NewMap()
+	for keyFiles, itemFiles := range v.Files {
+		mappedFiles.MapSet(keyFiles, vm.StringValue(itemFiles))
+	}
+	out.MapSet("files", mappedFiles)
 	return out
 }
 

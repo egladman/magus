@@ -3179,6 +3179,44 @@ func decodeHarnessSkills(v vm.Value, path string) (types.HarnessSkills, error) {
 				return out, err
 			}
 			out.Paths = strsPaths
+		case "frontmatter":
+			entriesFrontmatter, err := decodeMap(item, path+".frontmatter", "{str: str}")
+			if err != nil {
+				return out, err
+			}
+			if keys := entriesFrontmatter.MapKeys(); len(keys) > 0 {
+				mappedFrontmatter := make(map[string]string, len(keys))
+				for _, keyFrontmatter := range keys {
+					elemFrontmatter, _ := entriesFrontmatter.MapGet(keyFrontmatter)
+					var valueFrontmatter string
+					sFrontmatterValue, err := decodeString(elemFrontmatter, fmt.Sprintf("%s[%q]", path+".frontmatter", keyFrontmatter))
+					if err != nil {
+						return out, err
+					}
+					valueFrontmatter = sFrontmatterValue
+					mappedFrontmatter[keyFrontmatter] = valueFrontmatter
+				}
+				out.Frontmatter = mappedFrontmatter
+			}
+		case "files":
+			entriesFiles, err := decodeMap(item, path+".files", "{str: str}")
+			if err != nil {
+				return out, err
+			}
+			if keys := entriesFiles.MapKeys(); len(keys) > 0 {
+				mappedFiles := make(map[string]string, len(keys))
+				for _, keyFiles := range keys {
+					elemFiles, _ := entriesFiles.MapGet(keyFiles)
+					var valueFiles string
+					sFilesValue, err := decodeString(elemFiles, fmt.Sprintf("%s[%q]", path+".files", keyFiles))
+					if err != nil {
+						return out, err
+					}
+					valueFiles = sFilesValue
+					mappedFiles[keyFiles] = valueFiles
+				}
+				out.Files = mappedFiles
+			}
 		default:
 			return out, unknownMember(path, "HarnessSkills", key)
 		}
