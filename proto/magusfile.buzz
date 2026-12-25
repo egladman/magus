@@ -25,11 +25,13 @@ magus\project({
 // generate runs buf codegen and fails if a committed generated tree drifted.
 // buf-build keeps the proto comments protoc-gen-go strips; cmd/magus-protodocs reads them.
 export fun generate(ctx: magus\Context, args: [str]) > void !> any {
-    // TODO: a protoc-gen-go bump (pinned by the root go.mod) reruns nothing. Declaring
-    // ../go.mod would rerun on every dependency bump; this wants a per-target version probe.
+    // TODO: a protoc-gen-go bump (pinned by the root go.mod) reruns nothing, and the runtime
+    // it emits code for is pinned apart, in gen/go/go.mod. Declaring ../go.mod would rerun
+    // on every dependency bump; this wants a per-target version probe.
     ctx.needs(index_generate);
-    // Only this target claims the TS trees (MGS4002), less types-generate's types.ts.
-    // Module files are hand-kept: a cache replay would restore stale ones.
+    // Only this target claims the TS trees (MGS4002), except types-generate's types.ts.
+    // gen/** is restated: writesFiles replaces the spell baseline. A cache replay
+    // would restore stale module files.
     ctx.writesFiles(["gen/**", "!gen/go/go.mod", "!gen/go/go.sum",
         docs\file("src/gen/**"), console\file("src/gen/**"),
         docs\file("!src/gen/magus/types.ts"), console\file("!src/gen/magus/types.ts")]);
@@ -88,6 +90,12 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     final checked = prose\lint("proto", root: "..", args: args);
     if (checked.error -> e) { throw e.message; }
     buf["buf-lint"](ctx, {"args": ["."]});
+    // Nothing else tidies or builds gen/go alone, and a generator bump can need a
+    // newer runtime than gen/go/go.mod pins.
+    ctx.readsFiles(["gen/go/go.mod", "gen/go/go.sum"]);
+    final module = ctx.withCwd("gen/go");
+    go["go-mod-tidy"](module);
+    go["go-build"](module, {"args": ["./..."]});
 }
 export fun ci(ctx: magus\Context, args: [str]) > void {
     ctx.needs(generate, format, lint, breaking);
