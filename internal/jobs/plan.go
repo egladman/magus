@@ -601,8 +601,19 @@ func resolveMerge(ctx context.Context, store *Store, rows []job.Job, id string, 
 		return nil, nil, err
 	}
 	postconditions := resolved.Postconditions
-	var notices []string
 	paths := append(slices.Clone(probe.Paths.Write), placed...)
+	bound, notices, err := targetClaims(ctx, store, paths, paths)
+	if err != nil {
+		return nil, nil, err
+	}
+	bound, err = PlaceDerivedClaims(ctx, store, bound)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the function a claimed target runs cannot be claimed: %w", err)
+	}
+	paths = append(paths, bound...)
+	for i, n := range notices {
+		notices[i] = fmt.Sprintf("job: %s: %s", id, n)
+	}
 	if ws, why := store.loadedWorkspace(); why == "" {
 		probe.Postconditions, probe.Paths.Write = postconditions, paths
 		if added, notes := derivedCheckPostconditions(ctx, store.root, probe, ws, store.checkGrader()); len(added) > 0 {
@@ -631,6 +642,50 @@ func resolveMerge(ctx context.Context, store *Store, rows []job.Job, id string, 
 		merge(u)
 		u.Postconditions, u.Paths.Write = postconditions, paths
 	}, notices, nil
+}
+
+// targetClaims derives a claim on the function that each
+// `<file>#project.targets.<name>` claim of asked runs, unless held covers it.
+// notices says why, per claim. A function not written yet derives nothing.
+func targetClaims(ctx context.Context, store *Store, asked, held []string) (derived, notices []string, err error) {
+	derived, notices = []string{}, []string{}
+	if store == nil || store.root == "" {
+		return derived, notices, nil
+	}
+	for _, claim := range asked {
+		file, key := job.SplitClaim(claim)
+		if !strings.HasPrefix(key, "project.targets.") {
+			continue
+		}
+		file = path.Clean(file)
+		driver, drivers, err := claimDrivers(ctx, store.root, []string{file})
+		switch {
+		case errors.Is(err, errVCSDisabled):
+			return derived, notices, nil
+		case err != nil:
+			return nil, nil, fmt.Errorf("the function %s runs cannot be placed: %w", claim, err)
+		case drivers[file] == "":
+			continue
+		}
+		all, ok := readDeclarations(ctx, driver, store.root, file)
+		if !ok {
+			continue
+		}
+		fn := targetFunction(key, all)
+		if fn == "" || slices.ContainsFunc(slices.Concat(held, derived), func(entry string) bool {
+			p, d := job.SplitClaim(entry)
+			return path.Clean(p) == file && (d == "" || job.NamesClaimedDeclaration(d, fn))
+		}) {
+			continue
+		}
+		_, rest, _ := strings.Cut(fn, "fun ")
+		ident, _, _ := strings.Cut(rest, "(")
+		// The bare identifier would also name the key path when the two are spelled alike.
+		bound := fmt.Sprintf("%s#fun %s", file, strings.TrimSpace(ident))
+		derived = append(derived, bound)
+		notices = append(notices, fmt.Sprintf("added the claim `%s` beside `%s#%s`: a target's settings and the function it runs change together", bound, file, key))
+	}
+	return derived, notices, nil
 }
 
 // derivedNotice says why a fork added g. A lint postcondition reads written files; a test

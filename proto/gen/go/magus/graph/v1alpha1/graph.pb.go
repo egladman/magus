@@ -199,6 +199,8 @@ type Node struct {
 	Doc           string                 `protobuf:"bytes,4,opt,name=doc,proto3" json:"doc,omitempty"`
 	Source        string                 `protobuf:"bytes,5,opt,name=source,proto3" json:"source,omitempty"`                                                                         // path or path:line provenance
 	Attrs         map[string]string      `protobuf:"bytes,6,rep,name=attrs,proto3" json:"attrs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // kind-specific (charm pointer, MGS URL, ...)
+	Diagnostics   []string               `protobuf:"bytes,7,rep,name=diagnostics,proto3" json:"diagnostics,omitempty"`                                                               // MGS codes the graph build found on the node, sorted
+	Cut           []string               `protobuf:"bytes,8,rep,name=cut,proto3" json:"cut,omitempty"`                                                                               // values a size cap cut: label, doc, source or attrs.<key>
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -275,6 +277,20 @@ func (x *Node) GetAttrs() map[string]string {
 	return nil
 }
 
+func (x *Node) GetDiagnostics() []string {
+	if x != nil {
+		return x.Diagnostics
+	}
+	return nil
+}
+
+func (x *Node) GetCut() []string {
+	if x != nil {
+		return x.Cut
+	}
+	return nil
+}
+
 // Edge is one directed graph edge (a "link").
 type Edge struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -285,6 +301,8 @@ type Edge struct {
 	Score         float64                `protobuf:"fixed64,5,opt,name=score,proto3" json:"score,omitempty"`
 	Provenance    string                 `protobuf:"bytes,6,opt,name=provenance,proto3" json:"provenance,omitempty"`
 	Attrs         map[string]string      `protobuf:"bytes,7,rep,name=attrs,proto3" json:"attrs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // relation-specific (transport on a declared call, ...)
+	Diagnostics   []string               `protobuf:"bytes,8,rep,name=diagnostics,proto3" json:"diagnostics,omitempty"`                                                               // MGS codes the graph build found on the edge, sorted
+	Cut           []string               `protobuf:"bytes,9,rep,name=cut,proto3" json:"cut,omitempty"`                                                                               // values a size cap cut: provenance or attrs.<key>
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -364,6 +382,20 @@ func (x *Edge) GetProvenance() string {
 func (x *Edge) GetAttrs() map[string]string {
 	if x != nil {
 		return x.Attrs
+	}
+	return nil
+}
+
+func (x *Edge) GetDiagnostics() []string {
+	if x != nil {
+		return x.Diagnostics
+	}
+	return nil
+}
+
+func (x *Edge) GetCut() []string {
+	if x != nil {
+		return x.Cut
 	}
 	return nil
 }
@@ -2444,18 +2476,20 @@ const file_magus_graph_v1alpha1_graph_proto_rawDesc = "" +
 	"\vsource_base\x18\a \x01(\tR\n" +
 	"sourceBase\x120\n" +
 	"\x05nodes\x18\b \x03(\v2\x1a.magus.graph.v1alpha1.NodeR\x05nodes\x120\n" +
-	"\x05links\x18\t \x03(\v2\x1a.magus.graph.v1alpha1.EdgeR\x05linksJ\x04\b\x02\x10\x03R\x0eschema_version\"\xe1\x01\n" +
+	"\x05links\x18\t \x03(\v2\x1a.magus.graph.v1alpha1.EdgeR\x05linksJ\x04\b\x02\x10\x03R\x0eschema_version\"\x95\x02\n" +
 	"\x04Node\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x14\n" +
 	"\x05label\x18\x03 \x01(\tR\x05label\x12\x10\n" +
 	"\x03doc\x18\x04 \x01(\tR\x03doc\x12\x16\n" +
 	"\x06source\x18\x05 \x01(\tR\x06source\x12;\n" +
-	"\x05attrs\x18\x06 \x03(\v2%.magus.graph.v1alpha1.Node.AttrsEntryR\x05attrs\x1a8\n" +
+	"\x05attrs\x18\x06 \x03(\v2%.magus.graph.v1alpha1.Node.AttrsEntryR\x05attrs\x12 \n" +
+	"\vdiagnostics\x18\a \x03(\tR\vdiagnostics\x12\x10\n" +
+	"\x03cut\x18\b \x03(\tR\x03cut\x1a8\n" +
 	"\n" +
 	"AttrsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x9f\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd3\x02\n" +
 	"\x04Edge\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x16\n" +
 	"\x06target\x18\x02 \x01(\tR\x06target\x12\x1a\n" +
@@ -2467,7 +2501,9 @@ const file_magus_graph_v1alpha1_graph_proto_rawDesc = "" +
 	"\n" +
 	"provenance\x18\x06 \x01(\tR\n" +
 	"provenance\x12;\n" +
-	"\x05attrs\x18\a \x03(\v2%.magus.graph.v1alpha1.Edge.AttrsEntryR\x05attrs\x1a8\n" +
+	"\x05attrs\x18\a \x03(\v2%.magus.graph.v1alpha1.Edge.AttrsEntryR\x05attrs\x12 \n" +
+	"\vdiagnostics\x18\b \x03(\tR\vdiagnostics\x12\x10\n" +
+	"\x03cut\x18\t \x03(\tR\x03cut\x1a8\n" +
 	"\n" +
 	"AttrsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
