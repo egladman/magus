@@ -186,12 +186,11 @@ func primaryCacheDir(cacheDir string) (string, bool) {
 	return filepath.Join(primary, rel), true
 }
 
-// clockDenied reports a judgment whose deny describes the clock, not the call. A retry
-// is judged fresh, so it is never a repeat and sets no marker.
+// clockDenied reports a deny from the clock or an unfinished read. Its retry is judged
+// fresh, so it sets no marker.
 func clockDenied(ctx context.Context) bool {
 	log := judgmentPhases(ctx)
-	_, unweighed := log.lapsedPhase(phaseUnverified)
-	return log.lapseDenied() || unweighed
+	return log.lapseDenied() || log.wentUnread()
 }
 
 // deniedCall is the command a deny refused, the checkout it ran in and the commit it was
