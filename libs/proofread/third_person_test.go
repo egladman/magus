@@ -23,7 +23,7 @@ func assertThirdPerson(t *testing.T, got []string, want ...string) {
 	}
 }
 
-const signedLead ="Pin the cache key so a rebuild reuses the last build.\n\n"
+const signedLead = "Pin the cache key so a rebuild reuses the last build.\n\n"
 
 func TestThirdPersonReportsTheAuthorsNameAnywhere(t *testing.T) {
 	got := thirdPersonMatches(signedLead+"- Keeps Eli's key stable.\n", KindChangeDescription, authorNames)
@@ -52,7 +52,7 @@ func TestThirdPersonPassesTheFirstPerson(t *testing.T) {
 }
 
 func TestThirdPersonReportsTheReportedSentences(t *testing.T) {
-	text := signedLead +"- The person ruled the old key out on 12-23.\n" +
+	text := signedLead + "- The person ruled the old key out on 12-23.\n" +
 		"- It drops a gamble the person ruled out.\n" +
 		"- The user has already decided the name.\n"
 	got := thirdPersonMatches(text, KindChangeDescription, authorDesignators)
@@ -110,7 +110,7 @@ func TestThirdPersonReportsAWeakVerbInADatedSentence(t *testing.T) {
 }
 
 func TestThirdPersonPassesAProductBehaviorWithAWeakVerb(t *testing.T) {
-	text := signedLead +"- Spawn keeps the model the person picked.\n" +
+	text := signedLead + "- Spawn keeps the model the person picked.\n" +
 		"- Before this, the user chose a tier and spawn ignored it.\n" +
 		"- A job waits until the person approves.\n"
 	got := thirdPersonMatches(text, KindChangeDescription, authorDesignators)
@@ -118,7 +118,7 @@ func TestThirdPersonPassesAProductBehaviorWithAWeakVerb(t *testing.T) {
 }
 
 func TestThirdPersonPassesAPersonWhoActs(t *testing.T) {
-	text := signedLead +"- A person who ruled the cache out reads the log.\n" +
+	text := signedLead + "- A person who ruled the cache out reads the log.\n" +
 		"- The person who runs the session sees it.\n" +
 		"- The person running the session decided nothing.\n"
 	got := thirdPersonMatches(text, KindChangeDescription, authorDesignators)
@@ -131,19 +131,19 @@ func TestThirdPersonPassesAPossessiveAfterPer(t *testing.T) {
 }
 
 func TestThirdPersonPassesCodeSpansAndQuotes(t *testing.T) {
-	text := signedLead +"- The rule refuses \"the person ruled\" and `Eli`.\n"
+	text := signedLead + "- The rule refuses \"the person ruled\" and `Eli`.\n"
 	got := thirdPersonMatches(text, KindChangeDescription, authorNames, authorDesignators)
 	assertThirdPerson(t, got)
 }
 
 func TestThirdPersonPassesABlockQuote(t *testing.T) {
-	text := signedLead +"> The person ruled it out, Eli says.\n\nThe quote is the issue's.\n"
+	text := signedLead + "> The person ruled it out, Eli says.\n\nThe quote is the issue's.\n"
 	got := thirdPersonMatches(text, KindChangeDescription, authorNames, authorDesignators)
 	assertThirdPerson(t, got)
 }
 
 func TestThirdPersonPassesURLsMentionsAndSignedTrailers(t *testing.T) {
-	text := signedLead +"- See https://example.com/eli/cache and @eli.\n\nSigned-off-by: Eli Gladman <eli@example.com>\n"
+	text := signedLead + "- See https://example.com/eli/cache and @eli.\n\nSigned-off-by: Eli Gladman <eli@example.com>\n"
 	got := thirdPersonMatches(text, KindChangeDescription, authorNames)
 	assertThirdPerson(t, got)
 }
