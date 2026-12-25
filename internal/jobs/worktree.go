@@ -134,9 +134,11 @@ func (s *Store) ForkWorktree(ctx context.Context, id, dir, checkpoint, binary st
 	if resumed != "" {
 		wt.Base = resumed
 	}
-	if binary != "" && !BuildsItsOwnMagus(dir) && !builtAt(ctx, binary, base.ID) {
-		slog.InfoContext(ctx, fmt.Sprintf("not placing %s in %s: it is not a clean build at %.12s", binary, dir, base.ID), attr.Notice("note"))
-	} else if binary != "" && !BuildsItsOwnMagus(dir) {
+	if binary != "" && !BuildsItsOwnMagus(dir) {
+		if refusal := CleanBuildRefusal(ctx, binary, base.ID); refusal != nil {
+			slog.InfoContext(ctx, fmt.Sprintf("not placing %s in %s: it is not a clean build at %.12s", binary, dir, base.ID), attr.Error(refusal), attr.Notice("note"))
+			return wt, true, nil
+		}
 		placed, err := placeBinary(binary, dir)
 		if err != nil {
 			return job.Worktree{}, false, errors.Join(fmt.Errorf("placing %s in %s: %w", binary, dir, err), drv.DiscardCheckout(ctx, source, dir, base.ID))
@@ -343,7 +345,7 @@ func (s *Store) PlaceBuiltBinary(ctx context.Context, base, dir string, exes ...
 			continue
 		}
 		asked = append(asked, bin)
-		if !builtAt(ctx, bin, base) {
+		if CleanBuildRefusal(ctx, bin, base) != nil {
 			continue
 		}
 		if _, err := placeBinary(bin, dir); err != nil {
@@ -358,30 +360,44 @@ func (s *Store) PlaceBuiltBinary(ctx context.Context, base, dir string, exes ...
 type builtVersion struct {
 	Version  string `json:"version"`
 	Commit   string `json:"commit"`
+	Dirty    bool   `json:"dirty"`
 	Embedded struct {
 		Contract string `json:"contract_sha256"`
 	} `json:"embedded"`
 }
 
-// askVersion is what the magus at bin says about its build. ok is false
-// when it cannot answer.
-func askVersion(ctx context.Context, bin string) (builtVersion, bool) {
+// askVersion is what the magus at bin says about its build, or why it
+// cannot say.
+func askVersion(ctx context.Context, bin string) (builtVersion, error) {
 	var v builtVersion
 	if bin == "" {
-		return v, false
+		return v, errors.New("no binary was named")
 	}
 	out, err := buildinfo.ProbeVersion(ctx, bin, "json")
 	if err != nil {
-		return v, false
+		return v, err
 	}
-	return v, json.Unmarshal(out, &v) == nil
+	if err := json.Unmarshal(out, &v); err != nil {
+		return v, fmt.Errorf("reading what it says of its build: %w", err)
+	}
+	return v, nil
 }
 
-// builtAt reports whether the magus at bin says it was built at base, clean.
-// A binary that cannot answer is not one to reuse.
-func builtAt(ctx context.Context, bin, base string) bool {
-	v, ok := askVersion(ctx, bin)
-	return ok && v.Commit == base && !strings.HasSuffix(v.Version, "-dirty")
+// CleanBuildRefusal says why the magus at bin is not a clean build at base,
+// nil when it is. It asks bin itself, so a binary that cannot answer is
+// refused. A build that reports dirty, or whose version ends in -dirty, held
+// uncommitted changes, so base is not its source.
+func CleanBuildRefusal(ctx context.Context, bin, base string) error {
+	v, err := askVersion(ctx, bin)
+	switch {
+	case err != nil:
+		return fmt.Errorf("it does not say what it was built from: %w", err)
+	case v.Commit != base:
+		return fmt.Errorf("it was built at %.12s, not at %.12s", v.Commit, base)
+	case v.Dirty || strings.HasSuffix(v.Version, "-dirty"):
+		return fmt.Errorf("it was built at %.12s from a tree with uncommitted changes", base)
+	}
+	return nil
 }
 
 // BinaryContract is the contract digest the magus at bin was built with,
@@ -1124,11 +1140,34 @@ func PinCommand(id string) string {
 	return fmt.Sprintf("./%s job pin %s", binaryName, id)
 }
 
+// pinnerRefusal says why actor may not pin the binary that judges row, nil
+// when it may. The root pins any row, and an integrator its own. A worker that
+// pinned its own build would pick its judge.
+func pinnerRefusal(actor job.Actor, row job.Job) error {
+	if actor.Bound() && (actor.Lease != row.ID || len(row.Integrates) == 0) {
+		return refuse(actor, row.ID, "only the root and a row's own integrator pin the binary that judges it, and a worker that pinned its own build would pick its judge")
+	}
+	return nil
+}
+
+// AdoptedPinRefusal says why a fork of row by s's caller may not pin the
+// ./magus the adopted checkout wt holds, nil when it may. That caller must be
+// one [Store.PinBinary] allows. The binary must read wt's tree, as reads says,
+// and be a clean build at wt's base. The contract reader sits above this
+// package.
+func (s *Store) AdoptedPinRefusal(ctx context.Context, row job.Job, wt job.Worktree, reads func(ctx context.Context, bin, root string) bool) error {
+	if err := pinnerRefusal(s.Actor(), row); err != nil {
+		return err
+	}
+	if !reads(ctx, wt.Binary, wt.Root) {
+		return errors.New("it was not built from the contract the checkout's tree carries")
+	}
+	return CleanBuildRefusal(ctx, wt.Binary, wt.Base)
+}
+
 // PinBinary records the hash ./magus in job id's checkout has now on every
-// live row standing at that checkout, and returns those rows. The root pins
-// any row, and the integrator its own after it relinks there. Any other bound
-// caller gets a [*job.RefusedError]: a worker that pinned its own build would pick
-// its judge.
+// live row standing at that checkout, and returns those rows. A caller
+// [pinnerRefusal] refuses gets a [*job.RefusedError].
 func (s *Store) PinBinary(ctx context.Context, id string) ([]job.Job, error) {
 	rows, err := s.List(ctx, job.IncludingEnded())
 	if err != nil {
@@ -1138,8 +1177,8 @@ func (s *Store) PinBinary(ctx context.Context, id string) ([]job.Job, error) {
 	if i < 0 {
 		return nil, fmt.Errorf("%w: %q", job.ErrUnknownJob, id)
 	}
-	if actor := s.Actor(); actor.Bound() && (actor.Lease != id || len(rows[i].Integrates) == 0) {
-		return nil, refuse(actor, id, "only the root and a row's own integrator pin the binary that judges it, and a worker that pinned its own build would pick its judge")
+	if err := pinnerRefusal(s.Actor(), rows[i]); err != nil {
+		return nil, err
 	}
 	wt := rows[i].Worktree
 	if !wt.Standing() {

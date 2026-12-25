@@ -286,17 +286,6 @@ func TestPlaceBuiltBinarySkipsTheCheckoutsOwnMagus(t *testing.T) {
 	assert.Empty(t, placed)
 }
 
-// Below a checkout whose ./magus a live row pins, a magus hands that binary
-// the call. Asking a candidate's version turns the hand-off off.
-func TestBuiltAtAsksTheBinaryItselfAndNotAWorkspaceMagus(t *testing.T) {
-	t.Parallel()
-	at := "0123456789abcdef0123456789abcdef01234567"
-	bin := filepath.Join(t.TempDir(), "magus")
-	script := fmt.Sprintf("#!/bin/sh\nif [ \"$MAGUS_NO_BOOTSTRAP_EXEC\" = 1 ]; then echo '{\"version\":\"v0.5.0\",\"commit\":%q}'; else echo '{\"version\":\"v0.5.0\",\"commit\":\"handed-off\"}'; fi\n", at)
-	require.NoError(t, os.WriteFile(bin, []byte(script), 0o755))
-	assert.True(t, builtAt(t.Context(), bin, at))
-}
-
 func TestPlaceBuiltBinaryFindsNoneWhenExeCannotAnswer(t *testing.T) {
 	t.Parallel()
 	s, _, repo := worktreeStore(t)
@@ -474,7 +463,7 @@ func forkersBinary(t *testing.T, build types.MagusBuild) (string, context.Contex
 
 // versionScript answers `version -o json` as a magus built as build.
 func versionScript(marker string, build types.MagusBuild) string {
-	return fmt.Sprintf("#!/bin/sh\n# %s\necho '{\"version\":%q,\"commit\":%q}'\n", marker, build.Version, build.Commit)
+	return fmt.Sprintf("#!/bin/sh\n# %s\necho '{\"version\":%q,\"commit\":%q,\"dirty\":%t}'\n", marker, build.Version, build.Commit, build.Dirty)
 }
 
 func TestForkWorktreePlacesTheForkersBinary(t *testing.T) {
@@ -506,19 +495,54 @@ func TestForkWorktreeSkipsAForkersBinaryBuiltElsewhere(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(wt.Root, "magus"))
 }
 
-func TestBuiltAtJudgesABinaryByItsOwnVersion(t *testing.T) {
-	t.Parallel()
-	_, ctx := forkersBinary(t, types.MagusBuild{})
-	at := "0123456789abcdef0123456789abcdef01234567"
-	clean, _ := forkersBinary(t, types.MagusBuild{Version: "v0.5.0", Commit: at})
-	dirty, _ := forkersBinary(t, types.MagusBuild{Version: "v0.5.0-dirty", Commit: at})
-	other, _ := forkersBinary(t, types.MagusBuild{Version: "v0.5.0", Commit: "fedcba9876543210fedcba9876543210fedcba98"})
+// CleanBuildRefusalSuite pins which binaries a fork places or pins as a clean
+// build at a base, judged by what each binary says of itself.
+type CleanBuildRefusalSuite struct {
+	suite.Suite
+	base string
+}
 
-	assert.True(t, builtAt(ctx, clean, at))
-	assert.False(t, builtAt(ctx, dirty, at), "uncommitted changes")
-	assert.False(t, builtAt(ctx, other, at), "another commit")
-	assert.False(t, builtAt(ctx, filepath.Join(t.TempDir(), "absent"), at), "no binary")
-	assert.False(t, builtAt(ctx, "", at), "no path")
+func TestCleanBuildRefusalSuite(t *testing.T) {
+	suite.Run(t, new(CleanBuildRefusalSuite))
+}
+
+func (s *CleanBuildRefusalSuite) SetupTest() {
+	s.base = "0123456789abcdef0123456789abcdef01234567"
+}
+
+func (s *CleanBuildRefusalSuite) refusal(build types.MagusBuild) error {
+	bin, _ := forkersBinary(s.T(), build)
+	return CleanBuildRefusal(s.T().Context(), bin, s.base)
+}
+
+func (s *CleanBuildRefusalSuite) TestACleanBuildAtTheBasePasses() {
+	s.NoError(s.refusal(types.MagusBuild{Version: "v0.5.0", Commit: s.base}))
+}
+
+func (s *CleanBuildRefusalSuite) TestAVersionEndingInDirtyIsRefused() {
+	s.ErrorContains(s.refusal(types.MagusBuild{Version: "v0.5.0-dirty", Commit: s.base}), "uncommitted changes")
+}
+
+func (s *CleanBuildRefusalSuite) TestABuildReportingDirtyIsRefused() {
+	s.ErrorContains(s.refusal(types.MagusBuild{Version: "v0.5.0", Commit: s.base, Dirty: true}), "uncommitted changes")
+}
+
+func (s *CleanBuildRefusalSuite) TestABuildAtAnotherCommitIsRefused() {
+	s.ErrorContains(s.refusal(types.MagusBuild{Version: "v0.5.0", Commit: "fedcba9876543210fedcba9876543210fedcba98"}), "not at 0123456789ab")
+}
+
+func (s *CleanBuildRefusalSuite) TestABinaryThatCannotAnswerIsRefused() {
+	s.ErrorContains(CleanBuildRefusal(s.T().Context(), filepath.Join(s.T().TempDir(), "absent"), s.base), "does not say what it was built from")
+	s.ErrorContains(CleanBuildRefusal(s.T().Context(), "", s.base), "no binary was named")
+}
+
+// Below a checkout whose ./magus a live row pins, a magus hands that binary
+// the call. Asking a candidate's version turns the hand-off off.
+func (s *CleanBuildRefusalSuite) TestItAsksTheBinaryItselfAndNotAWorkspaceMagus() {
+	bin := filepath.Join(s.T().TempDir(), "magus")
+	script := fmt.Sprintf("#!/bin/sh\nif [ \"$MAGUS_NO_BOOTSTRAP_EXEC\" = 1 ]; then echo '{\"version\":\"v0.5.0\",\"commit\":%q}'; else echo '{\"version\":\"v0.5.0\",\"commit\":\"handed-off\"}'; fi\n", s.base)
+	s.Require().NoError(os.WriteFile(bin, []byte(script), 0o755))
+	s.NoError(CleanBuildRefusal(s.T().Context(), bin, s.base))
 }
 
 // BinaryContractSuite pins the digest a binary reports of the contract it
@@ -566,7 +590,7 @@ func TestAdoptedCheckoutWithAStaleBinaryIsNotBuiltAtItsBase(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, madeNow)
 	assert.NotEmpty(t, wt.Binary, "the adopted checkout holds a ./magus")
-	assert.False(t, builtAt(ctx, wt.Binary, wt.Base), "which the fork must replace")
+	assert.ErrorContains(t, CleanBuildRefusal(ctx, wt.Binary, wt.Base), "not at", "which the fork must replace")
 }
 
 // A checkout holding the bootstrap script builds its own ./magus, so the forker's is never
