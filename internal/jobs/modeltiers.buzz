@@ -15,9 +15,9 @@ export enum ModelTier { routine, bulk, bounded, design, frontier }
 
 export final defaultTier = ModelTier.bounded;
 
-/// bounds caps the context a routine or bulk worker may reach. Bulk is
-/// routine's model with room for larger work. No tier's live jobs are capped:
-/// that default would refuse forks nobody asked to limit.
+/// bounds caps the context a routine or bulk worker may reach.
+/// Bulk is routine's model with room for larger work. No tier's live jobs
+/// are capped: that default would refuse forks nobody asked to limit.
 export fun bounds(tier: ModelTier) > magus\agent\ModelTierBounds {
     return match (tier) {
         .routine -> magus\agent\ModelTierBounds{ maxContext = 100000 },

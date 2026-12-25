@@ -966,12 +966,13 @@ func (s *modelTierScopeSuite) SetupTest() {
 // routineRow is a routine row writing one file of size bytes. Its instructions,
 // "postcondition for " and its id, add 19 bytes for a one-letter id.
 func (s *modelTierScopeSuite) routineRow(id string, size int) job.Job {
-	file := filepath.Join(s.store.root, "pkg", id+".go")
+	rel := filepath.Join("pkg", id+".go")
+	file := filepath.Join(s.store.root, rel)
 	s.Require().NoError(os.MkdirAll(filepath.Dir(file), 0o755))
 	s.Require().NoError(os.WriteFile(file, bytes.Repeat([]byte("x"), size), 0o644))
 	row := lease(id)
 	row.Agent.Model = job.Model{Tier: "routine"}
-	row.Paths.Write = []string{"pkg/" + id + ".go"}
+	row.Paths.Write = []string{filepath.ToSlash(rel)}
 	return row
 }
 
