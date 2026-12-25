@@ -4,6 +4,7 @@ namespace summarizedocs;
 // Run: magus buzz hack/dev/summarize-docs.buzz [root] [out.json]
 // Cost: two proofread runs per kind; read-only but for out.json.
 
+import "assert";
 import "encoding/json";
 import "flags";
 import "fs";
@@ -21,6 +22,20 @@ final GENERATED = ["docs/reference/codes/**"];
 export object Page {
     rel: str,
     kind: str,
+}
+
+// Row is what proofread's --metrics says about one page. shape passes through whole.
+export object Row {
+    source: str,
+    words: int,
+    sentences: int,
+    shape: any,
+}
+
+export object Finding {
+    source: str,
+    rule: str,
+    decision: str,
 }
 
 // ignorePattern turns one ignore line into a glob. A trailing slash names a directory.
@@ -79,8 +94,8 @@ export fun pagesIn(root: str) > result\Result::<[Page]> {
     }
 }
 
-// kindsOf lists the kinds the pages carry, each once, sorted.
-export fun kindsOf(pages: [Page]) > [str] {
+// pageKinds lists the kinds the pages carry, each once, sorted.
+export fun pageKinds(pages: [Page]) > [str] {
     final seen = mut {<str: bool>};
     final kinds = mut [<str>];
     foreach (p in pages) {
@@ -93,57 +108,97 @@ export fun kindsOf(pages: [Page]) > [str] {
     return kinds;
 }
 
+// rowIn decodes one --metrics row; a missing or mistyped field is an error.
+fun rowIn(value: any) > result\Result::<Row> {
+    try {
+        final source = value["source"] as? str;
+        final shape: any = value["shape"];
+        if (source == null or shape == null) {
+            return result\fail::<Row>("a Shape row lacks its source or shape: {value}");
+        }
+        final words = shape["words"] as? double;
+        final sentences = shape["sentences"] as? double;
+        if (words == null or sentences == null) {
+            return result\fail::<Row>("the Shape row for {source!} lacks its word or sentence count");
+        }
+        return result\ok::<Row>(Row{ source = source!, words = std\toInt(words!), sentences = std\toInt(sentences!), shape = shape });
+    } catch (err: any) {
+        return result\caught::<Row>(err, doing: "decode a Shape row");
+    }
+}
+
+// findingsIn decodes proofread's findings; a missing or mistyped field is an error.
+export fun findingsIn(values: [any]) > result\Result::<[Finding]> {
+    try {
+        final found = mut [<Finding>];
+        foreach (value in values) {
+            final source = value["source"] as? str;
+            final rule = value["rule"] as? str;
+            final decision = value["decision"] as? str;
+            if (source == null or rule == null or decision == null) {
+                return result\fail::<[Finding]>("a finding lacks its source, rule or decision: {value}");
+            }
+            found.append(Finding{ source = source!, rule = rule!, decision = decision! });
+        }
+        return result\ok::<[Finding]>(found);
+    } catch (err: any) {
+        return result\caught::<[Finding]>(err, doing: "decode the findings");
+    }
+}
+
 // tally counts each finding's rule.
-export fun tally(findings: [any]) > {str: int} {
+export fun tally(findings: [Finding]) > {str: int} {
     final counts = mut {<str: int>};
     foreach (f in findings) {
-        final rule: str = f["rule"];
-        counts[rule] = (counts[rule] ?? 0) + 1;
+        counts[f.rule] = (counts[f.rule] ?? 0) + 1;
     }
     return counts;
 }
 
-// median is the middle value, or the mean of the two middle ones.
-export fun median(values: [int]) > double {
+// median is the middle value, or the mean of the two middle ones. An empty list has none.
+export fun median(values: [int]) > result\Result::<double> {
     if (values.len() == 0) {
-        return 0.0;
+        return result\fail::<double>("the median of no values is undefined");
     }
     final sorted = values.cloneMutable();
     _ = sorted.sort(fun (a: int, b: int) > bool => a < b);
     final mid = sorted.len() / 2;
     if (sorted.len() % 2 == 1) {
-        return std\toDouble(sorted[mid]);
+        return result\ok::<double>(std\toDouble(sorted[mid]));
     }
-    return (std\toDouble(sorted[mid - 1]) + std\toDouble(sorted[mid])) / 2.0;
+    return result\ok::<double>((std\toDouble(sorted[mid - 1]) + std\toDouble(sorted[mid])) / 2.0);
 }
 
-// rowsFor orders the Shape rows as files, matching each by the source it names. A missing,
-// extra or repeated row is an error.
-export fun rowsFor(files: [str], rows: [any]) > result\Result::<[any]> {
+// rowsFor decodes the Shape rows and orders them as files, matching each by the source it
+// names. A missing, extra or repeated row is an error.
+export fun rowsFor(files: [str], rows: [any]) > result\Result::<[Row]> {
     try {
         if (rows.len() != files.len()) {
-            return result\fail::<[any]>("proofread answered {rows.len()} rows for {files.len()} pages");
+            return result\fail::<[Row]>("proofread answered {rows.len()} rows for {files.len()} pages");
         }
-        final bySource = mut {<str: any>};
-        foreach (row in rows) {
-            final source: str = row["source"];
-            bySource[source] = row;
+        final bySource = mut {<str: Row>};
+        foreach (value in rows) {
+            final row = rowIn(value);
+            if (row.error != null) {
+                return result\Result::<[Row]>{ error = row.error };
+            }
+            bySource[row.value!.source] = row.value!;
         }
-        final ordered = mut [<any>];
+        final ordered = mut [<Row>];
         foreach (rel in files) {
             if (bySource[rel] == null) {
-                return result\fail::<[any]>("proofread answered no row for {rel}");
+                return result\fail::<[Row]>("proofread answered no row for {rel}");
             }
             ordered.append(bySource[rel]!);
         }
-        return result\ok::<[any]>(ordered);
+        return result\ok::<[Row]>(ordered);
     } catch (err: any) {
-        return result\caught::<[any]>(err, doing: "match the Shape rows to their pages");
+        return result\caught::<[Row]>(err, doing: "match the Shape rows to their pages");
     }
 }
 
 // measureKind runs proofread's Shape over one kind's pages in one run, a row per file.
-fun measureKind(root: str, kind: str, files: [str]) > result\Result::<[any]> {
+fun measureKind(root: str, kind: str, files: [str]) > result\Result::<[Row]> {
     try {
         final bin = path\abs("{root}/{proofread\home}/{proofread\binary}");
         final args = mut [kind, "--metrics"];
@@ -154,13 +209,13 @@ fun measureKind(root: str, kind: str, files: [str]) > result\Result::<[any]> {
         final rows: [any] = json\parse(run.stdout);
         return rowsFor(files, rows: rows);
     } catch (err: any) {
-        return result\caught::<[any]>(err, doing: "measure the {kind} pages");
+        return result\caught::<[Row]>(err, doing: "measure the {kind} pages");
     }
 }
 
 // judgeWith runs proofread's rules over files under the decisions table.
 // Exit 1 is a deny finding, written to stdout like any other.
-fun judgeWith(root: str, kind: str, files: [str], table: str) > result\Result::<[any]> {
+fun judgeWith(root: str, kind: str, files: [str], table: str) > result\Result::<[Finding]> {
     try {
         final bin = path\abs("{root}/{proofread\home}/{proofread\binary}");
         final args = mut [kind, "--decisions", table];
@@ -169,20 +224,20 @@ fun judgeWith(root: str, kind: str, files: [str], table: str) > result\Result::<
         }
         final run = proc\exec(bin, args: args, dir: root, opts: proc\ExecOptions{ quiet = true, allowFailure = true });
         if (run.code != 0 and run.code != 1) {
-            return result\fail::<[any]>("proofread exited {run.code} judging the {kind} pages: {run.stderr.trim()}");
+            return result\fail::<[Finding]>("proofread exited {run.code} judging the {kind} pages: {run.stderr.trim()}");
         }
         final rows: [any] = json\parse(run.stdout);
-        return result\ok::<[any]>(rows);
+        return findingsIn(rows);
     } catch (err: any) {
-        return result\caught::<[any]>(err, doing: "judge the {kind} pages");
+        return result\caught::<[Finding]>(err, doing: "judge the {kind} pages");
     }
 }
 
 // judgeKind judges one kind's pages with the lint's decisions table, then removes the table.
-fun judgeKind(root: str, kind: str, files: [str]) > result\Result::<[any]> {
+fun judgeKind(root: str, kind: str, files: [str]) > result\Result::<[Finding]> {
     final written = decisions\writeDecisions(files);
     if (written.error != null) {
-        return result\Result::<[any]>{ error = written.error };
+        return result\Result::<[Finding]>{ error = written.error };
     }
     final table = written.value!;
     final judged = judgeWith(root, kind: kind, files: files, table: table);
@@ -190,30 +245,30 @@ fun judgeKind(root: str, kind: str, files: [str]) > result\Result::<[any]> {
         fs\remove(table);
     } catch (err: any) {
         final earlier = if (judged.error != null) " after: {judged.error!.message}" else "";
-        return result\caught::<[any]>(err, doing: "remove the decisions table {table}{earlier}");
+        return result\caught::<[Finding]>(err, doing: "remove the decisions table {table}{earlier}");
     }
     return judged;
 }
 
 // pageRecord joins one page's Shape row with the findings that name its path.
-export fun pageRecord(page: Page, row: any, findings: [any]) > {str: any} {
-    final mine = mut [<any>];
-    final deny = mut [<any>];
+export fun pageRecord(page: Page, row: Row, findings: [Finding]) > {str: any} {
+    final mine = mut [<Finding>];
+    var deny = 0;
     foreach (f in findings) {
-        if (f["source"] == page.rel) {
+        if (f.source == page.rel) {
             mine.append(f);
-            if (f["decision"] == "deny") {
-                deny.append(f);
+            if (f.decision == "deny") {
+                deny = deny + 1;
             }
         }
     }
     return {
         "path": page.rel,
         "kind": page.kind,
-        "shape": row["shape"],
+        "shape": row.shape,
         "rules": tally(mine),
         "findings": mine.len(),
-        "deny": deny.len(),
+        "deny": deny,
     };
 }
 
@@ -227,7 +282,7 @@ export fun measure(root: str) > result\Result::<{str: any}> {
         final pages = listed.value!;
         final pageRecords = mut [<any>];
         final kinds = mut {<str: any>};
-        foreach (kind in kindsOf(pages)) {
+        foreach (kind in pageKinds(pages)) {
             final files = mut [<str>];
             final ofKind = mut [<Page>];
             foreach (p in pages) {
@@ -252,13 +307,15 @@ export fun measure(root: str) > result\Result::<{str: any}> {
             var denyCount = 0;
             for (var i = 0; i < ofKind.len(); i = i + 1) {
                 final rec = pageRecord(ofKind[i], row: rows[i], findings: findings);
-                final shape: any = rows[i]["shape"];
-                final pageWords = std\toInt(shape["words"]);
-                words.append(pageWords);
-                totalWords = totalWords + pageWords;
-                totalSentences = totalSentences + std\toInt(shape["sentences"]);
+                words.append(rows[i].words);
+                totalWords = totalWords + rows[i].words;
+                totalSentences = totalSentences + rows[i].sentences;
                 denyCount = denyCount + std\toInt(rec["deny"]);
                 pageRecords.append(rec);
+            }
+            final middle = median(words);
+            if (middle.error != null) {
+                return result\Result::<{str: any}>{ error = middle.error };
             }
             final perSentence = if (totalSentences == 0) 0.0 else std\toDouble(totalWords) / std\toDouble(totalSentences);
             kinds[kind] = {
@@ -266,7 +323,7 @@ export fun measure(root: str) > result\Result::<{str: any}> {
                 "words": totalWords,
                 "sentences": totalSentences,
                 "words_per_sentence": perSentence,
-                "median_page_words": median(words),
+                "median_page_words": middle.value!,
                 "findings": findings.len(),
                 "deny": denyCount,
                 "rules": tally(findings),
@@ -306,54 +363,67 @@ export fun main(args: [str]) > void !> any {
 }
 
 test "ignorePattern covers a directory and passes a file through" {
-    std\assert(ignorePattern("**/gen/") == "**/gen/**", message: "a directory line gets a suffix");
-    std\assert(ignorePattern("docs/concepts/spells.md") == "docs/concepts/spells.md", message: "a file line is unchanged");
+    assert\equal(ignorePattern("**/gen/"), want: "**/gen/**", message: "a directory line gets a suffix");
+    assert\equal(ignorePattern("docs/concepts/spells.md"), want: "docs/concepts/spells.md", message: "a file line is unchanged");
 }
 
 test "the ignore patterns leave a generated page out and keep a hand-written one" {
     final patterns = [ignorePattern("**/gen/"), ignorePattern("docs/reference/manpage/")];
-    std\assert(path\matchesAny(patterns, path: "docs/reference/proofread/gen/x.md"), message: "gen directory");
-    std\assert(path\matchesAny(patterns, path: "docs/reference/manpage/magus.md"), message: "named directory");
-    std\assert(!path\matchesAny(patterns, path: "docs/concepts/cache.md"), message: "hand-written page kept");
+    assert\equal(path\matchesAny(patterns, path: "docs/reference/proofread/gen/x.md"), want: true, message: "gen directory");
+    assert\equal(path\matchesAny(patterns, path: "docs/reference/manpage/magus.md"), want: true, message: "named directory");
+    assert\equal(path\matchesAny(patterns, path: "docs/concepts/cache.md"), want: false, message: "hand-written page kept");
 }
 
-test "kindsOf lists each kind once, sorted" {
-    final kinds = kindsOf([
+test "pageKinds lists each kind once, sorted" {
+    final kinds = pageKinds([
         Page{ rel = "docs/a.md", kind = "reference" },
         Page{ rel = "docs/b.md", kind = "guide" },
         Page{ rel = "docs/c.md", kind = "reference" },
     ]);
-    std\assert(kinds.join(",") == "guide,reference", message: kinds.join(","));
+    assert\equal(kinds.join(","), want: "guide,reference", message: "each kind once");
 }
 
-test "median takes the middle value, or the mean of the middle two" {
-    std\assert(median([3, 1, 2]) == 2.0, message: "odd count");
-    std\assert(median([4, 1, 3, 2]) == 2.5, message: "even count");
-    std\assert(median([]) == 0.0, message: "empty list");
+test "median takes the middle value, or the mean of the middle two, and has none of nothing" {
+    assert\equal(median([3, 1, 2]).value!, want: 2.0, message: "odd count");
+    assert\equal(median([4, 1, 3, 2]).value!, want: 2.5, message: "even count");
+    assert\equal(median([]).error != null, want: true, message: "empty list");
 }
 
-test "rowsFor matches rows to pages by source, and refuses a short or foreign answer" {
+test "rowsFor matches rows to pages by source, and refuses a short, foreign or partial answer" {
     final files = ["docs/a.md", "docs/b.md"];
-    final swapped = rowsFor(files, rows: [{"source": "docs/b.md"}, {"source": "docs/a.md"}]);
-    std\assert(swapped.value![0]["source"] == "docs/a.md", message: "reordered rows follow the files");
-    std\assert(rowsFor(files, rows: [{"source": "docs/a.md"}]).error != null, message: "a skipped file");
-    std\assert(rowsFor(files, rows: [{"source": "docs/a.md"}, {"source": "docs/c.md"}]).error != null, message: "a foreign row");
+    final a: any = {"source": "docs/a.md", "shape": {"words": 1.0, "sentences": 1.0}};
+    final b: any = {"source": "docs/b.md", "shape": {"words": 2.0, "sentences": 1.0}};
+    final c: any = {"source": "docs/c.md", "shape": {"words": 3.0, "sentences": 1.0}};
+    final partial: any = {"source": "docs/b.md", "shape": {"words": 2.0}};
+    assert\equal(rowsFor(files, rows: [b, a]).value![0].words, want: 1, message: "reordered rows follow the files");
+    assert\equal(rowsFor(files, rows: [a]).error != null, want: true, message: "a skipped file");
+    assert\equal(rowsFor(files, rows: [a, c]).error != null, want: true, message: "a foreign row");
+    assert\equal(rowsFor(files, rows: [a, partial]).error != null, want: true, message: "a missing count");
+}
+
+test "findingsIn refuses a finding with a missing field" {
+    final found = findingsIn([{"source": "docs/a.md", "decision": "deny"}]);
+    assert\equal(found.error != null, want: true, message: "no rule");
 }
 
 test "tally counts each finding's rule" {
-    final counts = tally([{"rule": "wordy"}, {"rule": "claim"}, {"rule": "wordy"}]);
-    std\assert(counts["wordy"] == 2, message: "two wordy");
-    std\assert(counts["claim"] == 1, message: "one claim");
+    final counts = tally([
+        Finding{ source = "a", rule = "wordy", decision = "deny" },
+        Finding{ source = "a", rule = "claim", decision = "advise" },
+        Finding{ source = "a", rule = "wordy", decision = "advise" },
+    ]);
+    assert\equal(counts["wordy"], want: 2, message: "two wordy");
+    assert\equal(counts["claim"], want: 1, message: "one claim");
 }
 
 test "pageRecord keeps the page's own findings and counts its denials" {
     final page = Page{ rel = "docs/concepts/cache.md", kind = "reference" };
     final findings = [
-        {"source": "docs/concepts/cache.md", "rule": "wordy", "decision": "deny"},
-        {"source": "docs/concepts/cache.md", "rule": "claim", "decision": "advise"},
-        {"source": "docs/concepts/other.md", "rule": "wordy", "decision": "deny"},
+        Finding{ source = "docs/concepts/cache.md", rule = "wordy", decision = "deny" },
+        Finding{ source = "docs/concepts/cache.md", rule = "claim", decision = "advise" },
+        Finding{ source = "docs/concepts/other.md", rule = "wordy", decision = "deny" },
     ];
-    final rec = pageRecord(page, row: {"shape": {"words": 10}}, findings: findings);
-    std\assert(rec["findings"] == 2, message: "only this page's findings");
-    std\assert(rec["deny"] == 1, message: "one deny on this page");
+    final rec = pageRecord(page, row: Row{ source = page.rel, words = 10, sentences = 1, shape = {"words": 10} }, findings: findings);
+    assert\equal(rec["findings"], want: 2, message: "only this page's findings");
+    assert\equal(rec["deny"], want: 1, message: "one deny on this page");
 }
