@@ -560,28 +560,36 @@ func (s *PlanStagesSuite) TestReplayingLetsAStageRepeatWhatAnEarlierOneComputed(
 	s.Empty(f.Repeats([][]types.Unit{unitList(".:lint"), unitList(".:test")}))
 }
 
-type DeclaredSuite struct{ suite.Suite }
+// WidthSuite holds targets that each hold several of a shard's slots.
+type WidthSuite struct{ suite.Suite }
 
-func TestDeclaredSuite(t *testing.T) { suite.Run(t, new(DeclaredSuite)) }
+func TestWidthSuite(t *testing.T) { suite.Run(t, new(WidthSuite)) }
 
-// declaration is one target's slots and memory_mb.
-type declaration struct{ Slots, MemoryMB int }
-
-// declare is a Declared that gives each named project:target its declaration.
-func declare(by map[string]declaration) func(types.Unit) (int, int) {
-	return func(u types.Unit) (int, int) { return by[u.String()].Slots, by[u.String()].MemoryMB }
-}
-
-// fillsTheRunner declares each unit four slots and a race build's memory.
-func fillsTheRunner(units ...string) func(types.Unit) (int, int) {
-	by := map[string]declaration{}
+// widths gives each named project:target width slots.
+func widths(width int, units ...string) map[types.Unit]int {
+	out := map[types.Unit]int{}
 	for _, u := range units {
-		by[u] = declaration{Slots: 4, MemoryMB: 10240}
+		out[unit(u)] = width
 	}
-	return declare(by)
+	return out
 }
 
-func (s *DeclaredSuite) TestUnitsThatEachFillARunnerGetAShardEach() {
+// peaked is a history recording each named project:target at a minute
+// and its peak in GiB.
+func peaked(gib map[string]int64) History {
+	durations := map[string]int64{}
+	for name := range gib {
+		durations[name] = 60_000
+	}
+	h := measured(1, durations)
+	for name, g := range gib {
+		u := unit(name)
+		seedPeak(&h, u.Project, u.Target, g<<30)
+	}
+	return h
+}
+
+func (s *WidthSuite) TestUnitsThatEachFillARunnerGetAShardEach() {
 	h := measured(30_000, map[string]int64{"docs:build": 60_000})
 	h.WorkspaceFallbackMs = 600_000
 	races := []string{".:race-a", ".:race-b", ".:race-c", ".:race-d"}
@@ -589,56 +597,45 @@ func (s *DeclaredSuite) TestUnitsThatEachFillARunnerGetAShardEach() {
 	f := Model{History: h, Slots: 4, MemoryBudgetBytes: BudgetBytes(16384)}
 
 	s.Len(f.Plan(us, 5), 1, "four one-slot guesses run at once, so one shard looks as fast")
-	f.Declared = fillsTheRunner(races...)
+	f.Widths = widths(4, races...)
 	s.Equal([][]string{{".:race-a", "docs:build"}, {".:race-b"}, {".:race-c"}, {".:race-d"}}, names(f.Plan(us, 5)))
 }
 
-func (s *DeclaredSuite) TestASlotOverTheShardHoldsItAll() {
-	f := Model{Slots: 4, Declared: declare(map[string]declaration{"a:test": {Slots: 16}, "b:test": {Slots: -1}})}
-	s.Equal(int64(4), f.width(unit("a:test")))
-	s.Equal(int64(1), f.width(unit("b:test")))
-	s.Equal(int64(1), f.width(unit("c:test")), "undeclared holds one")
+func (s *WidthSuite) TestAWidthPastTheShardHoldsItAll() {
+	f := Model{
+		History: peaked(map[string]int64{"a:test": 8, "b:test": 1, "c:test": 1}),
+		Slots:   4,
+		Widths:  map[types.Unit]int{unit("a:test"): 16, unit("b:test"): -1},
+	}
+	s.Equal(int64(8)<<30, f.peak(unitList("a:test", "b:test", "c:test")), "a holds all four slots, so it peaks alone")
+	s.Equal(int64(2)<<30, f.peak(unitList("b:test", "c:test")), "below 1 and absent each hold one")
 }
 
-func (s *DeclaredSuite) TestDeclaredMemoryStandsInForAMissingPeak() {
-	h := measured(600_000, map[string]int64{"a:test": 60_000, "b:test": 60_000})
-	us := unitList("a:test", "b:test")
-	f := Model{History: h, Slots: 2, MemoryBudgetBytes: 12 << 30}
-
-	s.Len(f.Plan(us, 8), 1, "no peak and no declaration counts as zero")
-	s.Equal(us, f.UnmeasuredPeaks(us))
-	f.Declared = declare(map[string]declaration{"a:test": {MemoryMB: 7 << 10}, "b:test": {MemoryMB: 6 << 10}})
-	s.Len(f.Plan(us, 8), 2, "13GB declared exceeds a 12GB budget")
-	s.Empty(f.UnmeasuredPeaks(us))
-}
-
-func (s *DeclaredSuite) TestARecordedPeakOutranksTheDeclaration() {
-	h := measured(1, map[string]int64{"a:test": 60_000})
-	seedPeak(&h, "a", "test", 1<<30)
-	f := Model{History: h, Slots: 1, MemoryBudgetBytes: 2 << 30, Declared: fillsTheRunner("a:test")}
-	s.Empty(f.OverBudget([][]types.Unit{unitList("a:test")}), "the recorded 1GB, not the declared 10GB")
-}
-
-func (s *DeclaredSuite) TestTargetsThatEachFillTheSlotsPeakOneAtATime() {
+func (s *WidthSuite) TestTargetsThatEachFillTheSlotsPeakOneAtATime() {
 	us := unitList(".:race-a", ".:race-b")
-	f := Model{Slots: 4, MemoryBudgetBytes: 12 << 30, Declared: fillsTheRunner(".:race-a", ".:race-b")}
-	s.Equal(int64(10240)<<20, f.peak(us))
+	f := Model{
+		History:           peaked(map[string]int64{".:race-a": 10, ".:race-b": 10}),
+		Slots:             4,
+		MemoryBudgetBytes: 12 << 30,
+		Widths:            widths(4, ".:race-a", ".:race-b"),
+	}
+	s.Equal(int64(10)<<30, f.peak(us))
 	s.Empty(f.OverBudget([][]types.Unit{us}))
 }
 
-func (s *DeclaredSuite) TestAPeakCountsWhatFitsBesideTheLargest() {
-	f := Model{Slots: 4, Declared: declare(map[string]declaration{
-		"a:test": {Slots: 3, MemoryMB: 8 << 10},
-		"b:test": {Slots: 2, MemoryMB: 4 << 10},
-		"c:test": {Slots: 1, MemoryMB: 1 << 10},
-	})}
-	s.Equal(int64(9)<<30, f.peak(unitList("a:test", "b:test", "c:test")), "a leaves one slot, too few for b")
+func (s *WidthSuite) TestAPeakIsTheMostThatRunsAtOnce() {
+	f := Model{
+		History: peaked(map[string]int64{"a:test": 8, "b:test": 5, "c:test": 5}),
+		Slots:   4,
+		Widths:  map[types.Unit]int{unit("a:test"): 3, unit("b:test"): 2, unit("c:test"): 2},
+	}
+	s.Equal(int64(10)<<30, f.peak(unitList("a:test", "b:test", "c:test")), "b and c together outweigh a alone")
 }
 
-func (s *DeclaredSuite) TestAColdPlanCountsAWideTargetOncePerSlot() {
+func (s *WidthSuite) TestAColdPlanCountsAWideTargetOncePerSlot() {
 	us := unitList("a:race", "b:lint", "c:lint", "d:lint", "e:lint")
 	f := Model{Slots: 4, MemoryBudgetBytes: noBudget}
 	s.Equal([][]string{{"a:race", "c:lint", "e:lint"}, {"b:lint", "d:lint"}}, names(f.Plan(us, 2)))
-	f.Declared = declare(map[string]declaration{"a:race": {Slots: 4}})
+	f.Widths = widths(4, "a:race")
 	s.Equal([][]string{{"a:race"}, {"b:lint", "c:lint", "d:lint", "e:lint"}}, names(f.Plan(us, 2)))
 }

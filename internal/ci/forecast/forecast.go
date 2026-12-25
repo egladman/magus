@@ -20,16 +20,16 @@ type Model struct {
 	// nil repeats none.
 	Repeatable func(types.Unit) bool
 	// Slots is how many slots a shard has; below 1 counts as 1. A target
-	// holds its declared slots of them while it runs.
+	// holds its width of them while it runs.
 	Slots int
 	// MemoryBudgetBytes caps a shard's predicted peak; zero checks none. The
 	// caller derives it from the configured machine, never the planner.
 	MemoryBudgetBytes int64
-	// Declared is a unit's slots and memory_mb as its magusfile declares
-	// them. A unit holds its slots of a shard's: below 1 holds one, past
-	// Slots holds them all. memoryMB stands in for a peak the history
-	// lacks; 0 is undeclared. nil declares nothing.
-	Declared func(types.Unit) (slots, memoryMB int)
+	// Widths is how many of a shard's slots each unit holds, sized from its
+	// declared slots and memory_mb as the runtime sizes its claim. A unit
+	// Widths lacks, or one below 1, holds one; a width past Slots holds
+	// them all.
+	Widths map[types.Unit]int
 }
 
 // BudgetBytes is the share of a runner's memory the units on one shard may be
@@ -74,29 +74,9 @@ func (f Model) repeatable(u types.Unit) bool {
 	return f.Repeatable != nil && f.Repeatable(u)
 }
 
-func (f Model) declared(u types.Unit) (slots, memoryMB int) {
-	if f.Declared == nil {
-		return 0, 0
-	}
-	return f.Declared(u)
-}
-
 // width is how many of a shard's slots u holds.
 func (f Model) width(u types.Unit) int64 {
-	slots, _ := f.declared(u)
-	return int64(min(max(slots, 1), f.slots()))
-}
-
-// predictPeak is u's recorded peak, else its declared memory_mb, else
-// false.
-func (f Model) predictPeak(u types.Unit) (int64, bool) {
-	if b, ok := f.History.PredictPeakRSS(u.Project, u.Target); ok {
-		return b, true
-	}
-	if _, mb := f.declared(u); mb > 0 {
-		return int64(mb) << 20, true
-	}
-	return 0, false
+	return int64(min(max(f.Widths[u], 1), f.slots()))
 }
 
 // load is one target's peak and the slots it holds.
@@ -105,18 +85,17 @@ type load struct {
 }
 
 // concurrentPeak is the most memory loads reach at once on a shard of
-// slots. It takes the largest peak first, then each that still finds
-// slots free. Greedy, so it can read low when smaller peaks pack tighter.
+// slots: the largest sum of peaks whose widths fit together. Exact, a 0/1
+// knapsack: a low reading packs a shard that runs out of memory.
 func concurrentPeak(loads []load, slots int64) int64 {
-	slices.SortFunc(loads, func(a, b load) int { return cmp.Compare(b.peak, a.peak) })
-	var total, used int64
+	// best[c] is the largest sum of peaks that fits in c slots.
+	best := make([]int64, slots+1)
 	for _, l := range loads {
-		if used+l.width <= slots {
-			total += l.peak
-			used += l.width
+		for c := slots; c >= l.width; c-- {
+			best[c] = max(best[c], best[c-l.width]+l.peak)
 		}
 	}
-	return total
+	return best[slots]
 }
 
 // Plan partitions units into at most maxShards shards. Units that share a
@@ -158,7 +137,7 @@ func clampShards(maxShards, items int) int {
 type weights struct {
 	items    []item
 	nodeMs   []int64
-	nodePeak []int64 // -1 when neither the history nor a declaration holds one
+	nodePeak []int64 // -1 when the history holds no peak
 	// nodeWidth is each node's slots, clamped to the shard's real slots.
 	// spread lowers slots below it to count a wide target several times.
 	nodeWidth []int64
@@ -208,7 +187,7 @@ func (g *weighing) node(u types.Unit) int {
 	g.byIndex = append(g.byIndex, u)
 	g.w.nodeMs = append(g.w.nodeMs, g.f.predict(u))
 	g.w.nodeWidth = append(g.w.nodeWidth, g.f.width(u))
-	peak, ok := g.f.predictPeak(u)
+	peak, ok := g.f.History.PredictPeakRSS(u.Project, u.Target)
 	if !ok {
 		peak = -1
 	}
@@ -478,12 +457,12 @@ func (f Model) fitMemory(w weights, limit int) [][]types.Unit {
 }
 
 // peak is a shard's predicted peak memory: the concurrentPeak of its
-// units and their prerequisites. A target with neither a recorded nor a
-// declared peak adds nothing; UnmeasuredPeaks names each.
+// units and their prerequisites. A target with no recorded peak adds
+// nothing; UnmeasuredPeaks names each.
 func (f Model) peak(shard []types.Unit) int64 {
 	var loads []load
 	for _, u := range f.nodes(shard) {
-		if b, ok := f.predictPeak(u); ok {
+		if b, ok := f.History.PredictPeakRSS(u.Project, u.Target); ok {
 			loads = append(loads, load{peak: b, width: f.width(u)})
 		}
 	}
@@ -530,12 +509,12 @@ func (f Model) Unmeasured(units []types.Unit) []types.Unit {
 }
 
 // UnmeasuredPeaks names the units and prerequisites the history holds no
-// peak memory for and that declare no memory_mb, sorted by project:target.
-// The memory check counts each as zero.
+// peak memory for, sorted by project:target. The memory check counts each
+// as zero.
 func (f Model) UnmeasuredPeaks(units []types.Unit) []types.Unit {
 	var out []types.Unit
 	for _, u := range f.nodes(units) {
-		if _, ok := f.predictPeak(u); !ok {
+		if _, ok := f.History.PredictPeakRSS(u.Project, u.Target); !ok {
 			out = append(out, u)
 		}
 	}
