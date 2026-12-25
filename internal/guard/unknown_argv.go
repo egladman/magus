@@ -13,12 +13,25 @@ import (
 	"github.com/egladman/magus/libs/clikit/command"
 )
 
-// closedGroupUsage matches a usage line that enumerates its subcommands.
-// Such a group takes no free positional. `ls` and `query` do, and the tree
-// does not describe them.
-var closedGroupUsage = regexp.MustCompile(`<[^<>]*\|[^<>]*>`)
-
 var verbosityFlag = regexp.MustCompile(`^v+$`)
+
+// argvOutcome is what the command tree says of one magus command line.
+type argvOutcome string
+
+const (
+	// argvUnjudged is a help call or a line with no command words.
+	argvUnjudged argvOutcome = "unjudged"
+	argvAccepted argvOutcome = "accepted"
+	argvRefused  argvOutcome = "refused"
+)
+
+// argvVerdict is walkArgv's answer. refusal is set only when outcome is
+// argvRefused.
+type argvVerdict struct {
+	outcome    argvOutcome
+	resolution command.Resolution
+	refusal    unknownArgv
+}
 
 // unknownArgv is a magus call the command tree does not accept.
 type unknownArgv struct {
@@ -26,6 +39,17 @@ type unknownArgv struct {
 	nearest string
 	// flag is set when the words resolved and a flag did not.
 	flag bool
+}
+
+// cause says what the tree refused, for a reader who typed the call.
+func (u unknownArgv) cause() string {
+	switch {
+	case u.flag:
+		return fmt.Sprintf("no flag `%s` on `magus %s`", u.typed, u.nearest)
+	case u.nearest != "":
+		return fmt.Sprintf("no command `%s`; the nearest is `magus %s`", u.typed, u.nearest)
+	}
+	return fmt.Sprintf("no command `%s`", u.typed)
 }
 
 // unknownMagusArgv refuses a magus call the judging binary's command tree
@@ -36,10 +60,11 @@ func unknownMagusArgv(deps Dependencies, work []hint.Invocation) (ShellVerdict, 
 		if !isMagusInvocation(c) {
 			continue
 		}
-		bad, ok := resolveUnknownArgv(c.Args)
-		if !ok {
+		v := walkArgv(c.Args)
+		if v.outcome != argvRefused {
 			continue
 		}
+		bad := v.refusal
 		bin := hint.BinaryName()
 		deny := fmt.Sprintf("%s (%s) has no command or flag `%s`",
 			cmp.Or(deps.Binary, "this magus"), cmp.Or(deps.BinaryVersion, "an unknown version"), bad.typed)
@@ -65,60 +90,44 @@ func unknownMagusArgv(deps Dependencies, work []hint.Invocation) (ShellVerdict, 
 //
 // Values are checked by kind only. Custom and OptionalBool flags pass unchecked.
 func unacceptedArgv(args []string) (cause string, ok bool) {
-	path, chain, bad, refused := walkArgv(args)
-	if refused {
-		switch {
-		case bad.flag:
-			return fmt.Sprintf("no flag `%s` on `%s`", bad.typed, strings.Join(append([]string{"magus"}, path...), " ")), false
-		case bad.nearest != "":
-			return fmt.Sprintf("no command `%s`; the nearest is `magus %s`", bad.typed, bad.nearest), false
-		}
-		return fmt.Sprintf("no command `%s`", bad.typed), false
-	}
-	if len(chain) == 0 {
+	v := walkArgv(args)
+	switch v.outcome {
+	case argvRefused:
+		return v.refusal.cause(), false
+	case argvUnjudged:
 		return "", true
+	case argvAccepted:
 	}
-	if cause, bad := badFlagValue(args, chain); bad {
+	if cause, bad := badFlagValue(args, v.resolution.Chain); bad {
 		return cause, false
 	}
 	return "", true
 }
 
-// resolveUnknownArgv resolves args against commands.Root. Words past `--`
-// belong to the tool a target runs, so they are not read.
-func resolveUnknownArgv(args []string) (unknownArgv, bool) {
-	_, _, bad, ok := walkArgv(args)
-	return bad, ok
-}
-
-// walkArgv is resolveUnknownArgv that also returns the words it resolved and
-// the commands they name. Both are empty for a line with no words or a help call.
-func walkArgv(args []string) (path []string, chain []command.Command, bad unknownArgv, refused bool) {
+// walkArgv judges args against commands.Root. It reads no word past `--`:
+// those belong to the tool a target runs.
+func walkArgv(args []string) argvVerdict {
 	words := magusSubcommandWords(args)
 	if len(words) == 0 || words[0] == commands.Help.Name {
-		return nil, nil, unknownArgv{}, false
+		return argvVerdict{outcome: argvUnjudged}
 	}
-	level := commands.Root.Spec.Children
-	for _, w := range words {
-		i := slices.IndexFunc(level, func(c command.Command) bool { return c.Name == w })
-		if i < 0 {
-			if len(chain) > 0 && !closedGroupUsage.MatchString(chain[len(chain)-1].Usage) {
-				break
-			}
-			return path, chain, unknownArgv{typed: strings.Join(append(slices.Clone(path), w), " "), nearest: nearestCommand(w, path, level)}, true
+	root := commands.Root.Spec.Command
+	r := command.Resolve(root, words)
+	if r.Unknown != "" {
+		parent := root
+		if len(r.Chain) > 0 {
+			parent = r.Chain[len(r.Chain)-1]
 		}
-		chain = append(chain, level[i])
-		path = append(path, w)
-		level = level[i].Children
-		if len(level) == 0 {
-			break
-		}
+		typed := strings.Join(append(slices.Clone(r.Path), r.Unknown), " ")
+		bad := unknownArgv{typed: typed, nearest: nearestCommand(r.Unknown, r.Path, parent.Visible().Children)}
+		return argvVerdict{outcome: argvRefused, resolution: r, refusal: bad}
 	}
-	name, ok := unboundFlag(args, chain)
+	name, ok := unboundFlag(args, r.Chain)
 	if !ok {
-		return path, chain, unknownArgv{}, false
+		return argvVerdict{outcome: argvAccepted, resolution: r}
 	}
-	return path, chain, unknownArgv{typed: "--" + name, nearest: strings.Join(path, " "), flag: true}, true
+	bad := unknownArgv{typed: "--" + name, nearest: strings.Join(r.Path, " "), flag: true}
+	return argvVerdict{outcome: argvRefused, resolution: r, refusal: bad}
 }
 
 // listVerbs are the words that ask to enumerate.

@@ -60,6 +60,11 @@ packages:
       Unread: {config: {name: DiffUnread}}
       Why: {config: {name: DiffWhy}}
       WhyRelation: {config: {name: DiffWhyRelation}}
+  github.com/egladman/magus/libs/diagnostics:
+    types:
+      Code:
+        config:
+          open: each workspace mints its own codes, as magus does in types, so this package declares none
   github.com/egladman/magus/libs/reagent/object:
     types:
       Version:

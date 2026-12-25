@@ -8,6 +8,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	"github.com/egladman/magus/libs/testkit"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -48,6 +49,38 @@ func (s *SkillGateSuite) TestAReadOfTheSkillFileClearsTheGate() {
 	read := envelopeSkillRead(map[string]any{"file_path": filepath.Join(s.workspace, ".claude/skills/magus-architecture-review/SKILL.md")})
 	s.Require().True(recordSkillLoad(s.markers, read))
 	s.Empty(s.deny())
+}
+
+// An agent keeps its context when it moves to another checkout of the repository.
+func (s *SkillGateSuite) TestALoadCountsInEveryCheckoutOfTheRepository() {
+	t := s.T()
+	testkit.Isolate(t)
+	repo := testkit.NewRepository(t, map[string]string{"magusfile.buzz": "\n"}).Root()
+	other := filepath.Join(t.TempDir(), "other")
+	fixtureGit(t, repo, "worktree", "add", "-q", "--detach", other, "HEAD")
+	ctx := withSecrets(t.Context())
+	tools := testTools(t)
+	judge := func(dryRun bool, session, cwd, tool string, input map[string]any) verdict.Judgment {
+		return Judge(ctx, testDependencies(), Request{Host: "claude-code", ObservesSkillLoads: true, Tools: tools,
+			DryRun: dryRun, Input: toolEnvelope(t, session, cwd, tool, input)})
+	}
+	write := func(dryRun bool, session string) verdict.Judgment {
+		return judge(dryRun, session, other, "Write", map[string]any{"file_path": filepath.Join(other, "magusfile.buzz"), "content": "\n"})
+	}
+	spawn := func(session string) verdict.Judgment {
+		return judge(false, session, other, "Agent", map[string]any{"description": "orchestrator/scout scout", "prompt": "Read the job."})
+	}
+
+	s.Require().Equal(string(denyBuzzUnbriefed), write(false, "unloaded").Rule)
+	s.Require().Equal(string(denySpawnUnbriefed), spawn("unloaded").Rule)
+
+	for _, skill := range []string{buzzWriteSkill.String(), multiAgentSkill.String()} {
+		judge(false, "loaded", repo, "Skill", map[string]any{"skill": skill})
+	}
+
+	s.NotEqual(string(denyBuzzUnbriefed), write(true, "loaded").Rule, "a dry run reads the same markers")
+	s.NotEqual(string(denyBuzzUnbriefed), write(false, "loaded").Rule)
+	s.NotEqual(string(denySpawnUnbriefed), spawn("loaded").Rule)
 }
 
 func (s *SkillGateSuite) TestExpandedGuidanceFollowsTheBoundWorkerOncePerSkill() {

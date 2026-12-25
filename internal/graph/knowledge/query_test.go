@@ -810,6 +810,18 @@ func TestExplainCarriesEdgeAttrs(t *testing.T) {
 	assert.Equal(t, map[string]string{types.AttrTransport: "http"}, calls[0].Attrs)
 }
 
+func TestExplainCarriesEdgeDiagnostics(t *testing.T) {
+	g := NewGraph()
+	g.AddNode(types.KnowledgeNode{ID: "doc:a", Kind: types.KindDoc})
+	g.AddNode(types.KnowledgeNode{ID: "doc:b", Kind: types.KindDoc})
+	g.AddEdge(types.KnowledgeEdge{Source: "doc:a", Target: "doc:b", Relation: types.RelationImports,
+		Confidence: types.ConfidenceExtracted, Attrs: map[string]string{"refs": strings.Repeat("r", maxAttrLen+1)}})
+	out, ok := g.Explain("doc:a")
+	require.True(t, ok)
+	require.Len(t, out.Out, 1)
+	assert.Equal(t, []types.DiagnosticCode{types.AttrValueCut}, out.Out[0].Diagnostics)
+}
+
 func TestDirRecord(t *testing.T) {
 	g := dirFixture()
 	d, err := g.Dir("internal/httpx", fixtureLayers)

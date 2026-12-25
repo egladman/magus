@@ -1437,13 +1437,14 @@ func (g *Graph) shortestPath(from, to string, rels map[types.RelationID]bool) ([
 func (g *Graph) edgeRef(e types.KnowledgeEdge, dir types.EdgeDirection, other string) types.KnowledgeEdgeRef {
 	n, _ := g.node(other)
 	return types.KnowledgeEdgeRef{
-		Relation:   e.Relation,
-		Direction:  dir,
-		Other:      other,
-		OtherKind:  n.Kind,
-		OtherLabel: n.Label,
-		Provenance: e.Provenance,
-		Attrs:      e.Attrs,
+		Relation:    e.Relation,
+		Direction:   dir,
+		Other:       other,
+		OtherKind:   n.Kind,
+		OtherLabel:  n.Label,
+		Provenance:  e.Provenance,
+		Attrs:       e.Attrs,
+		Diagnostics: e.Diagnostics,
 	}
 }
 

@@ -607,7 +607,7 @@ func TestGoFuzzOp(t *testing.T) {
 	assert.Equal(t, spells.Command{
 		Bin:      "go",
 		Args:     []string{"test", "-trimpath", "-p=$MAGUS_SLOTS", "-run", "^$"},
-		EnvKeys:  []string{"GOOS", "GOARCH", "GOARM", "GOAMD64", "GOFLAGS", "GOEXPERIMENT", "CGO_ENABLED"},
+		EnvKeys:  []string{"GOOS", "GOARCH", "GOARM", "GOAMD64", "GOFLAGS", "GOEXPERIMENT", "CGO_ENABLED", "GOWORK"},
 		SlotsEnv: []string{"GOMAXPROCS"},
 		// A randomized run is never replayable; go-fuzz asks its target for skip_cache.
 		External: spells.ExternalReads,
@@ -790,7 +790,7 @@ var (
 	// goldenGoPlatformEnv mirrors GO_PLATFORM_ENV in spells/golang/spell.buzz: the ops
 	// whose result depends on the target platform (build, vet, test, golangci-lint's
 	// go compile) key on it.
-	goldenGoPlatformEnv = []string{"GOOS", "GOARCH", "GOARM", "GOAMD64", "GOFLAGS", "GOEXPERIMENT", "CGO_ENABLED"}
+	goldenGoPlatformEnv = []string{"GOOS", "GOARCH", "GOARM", "GOAMD64", "GOFLAGS", "GOEXPERIMENT", "CGO_ENABLED", "GOWORK"}
 
 	goldenDevServerCommand = spells.Command{Bin: "pnpm", Args: []string{"exec"},
 		NeedsArgs: `dev-server runs the command you name; pass it as args: typescript["dev-server"](ctx, {"args": ["vite"]})`}
@@ -944,7 +944,7 @@ var goldenBuiltins = map[string]spells.Descriptor{
 	"go": {
 		Name:        "go",
 		Needs:       []string{"**/*.go", "**/*.txtar", "**/*.s", "**/*.S", "**/*.c", "**/*.h", "go.mod", "go.sum", "go.work", "go.work.sum"},
-		SuppliedEnv: map[string]spells.Command{"GOROOT": {Bin: "go", Args: []string{"env", "GOROOT"}}},
+		SuppliedEnv: map[string]spells.Command{"GOROOT": {Bin: "go", Args: []string{"env", "GOROOT"}}, "GOWORK": {Bin: "go", Args: []string{"list", "-find", "-f", "off", "unsafe"}}},
 		Tools: map[string]spells.Tool{
 			"go": {Probe: spells.Command{Bin: "go", Args: []string{"version"}}, Key: spells.VersionKey{UpTo: spells.VersionPatch},
 				Supported: spells.VersionBounds{Min: "1.26"}, Lifecycle: "go"},
@@ -992,7 +992,7 @@ var goldenBuiltins = map[string]spells.Descriptor{
 					"rw": {Ops: []spells.PatchOp{{Op: "replace", Path: "/0", Value: "-w"}}},
 				}}},
 			// The module does not declare golangci-lint as a Go tool. Invoking it directly puts the insertion point at /1.
-			"golangci-lint": {Command: spells.Command{Bin: "golangci-lint", Args: []string{"run", "--concurrency=$MAGUS_SLOTS", "./..."}, EnvKeys: []string{"GOOS", "GOARCH", "GOARM", "GOAMD64", "GOFLAGS", "GOEXPERIMENT", "CGO_ENABLED", "GOTOOLCHAIN"}, Edits: []string{"**/*.go"}, Charms: map[string]spells.Charm{
+			"golangci-lint": {Command: spells.Command{Bin: "golangci-lint", Args: []string{"run", "--concurrency=$MAGUS_SLOTS", "./..."}, EnvKeys: []string{"GOOS", "GOARCH", "GOARM", "GOAMD64", "GOFLAGS", "GOEXPERIMENT", "CGO_ENABLED", "GOWORK", "GOTOOLCHAIN"}, Edits: []string{"**/*.go"}, Charms: map[string]spells.Charm{
 				"debug": {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
 				"rw":    {Ops: []spells.PatchOp{{Op: "add", Path: "/1", Value: "--fix"}}},
 			}}},
