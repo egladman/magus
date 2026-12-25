@@ -2,6 +2,8 @@ package guard
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -146,6 +148,43 @@ func (s *UnverifiedReaderSuite) TestNoJobRowsLeaveTheFileUnverified() {
 	got, err := guardUnverified(s.deps)(withSecrets(s.T().Context()), s.repo.Root(), head)
 	s.Require().NoError(err)
 	s.Equal([]string{"a.go"}, unverifiedPaths(got.Unverified))
+}
+
+// GoneCheckoutReadSuite pins the read of a commit whose checkout is gone at push time.
+type GoneCheckoutReadSuite struct{ suite.Suite }
+
+func TestGoneCheckoutReadSuite(t *testing.T) { suite.Run(t, new(GoneCheckoutReadSuite)) }
+
+func (s *GoneCheckoutReadSuite) TestTheReadRunsFromTheSessionsCheckout() {
+	testkit.Isolate(s.T())
+	repo := testkit.NewRepository(s.T(), map[string]string{".gitignore": ".magus/\n", "magus.yaml": "{}\n", "a.go": "package a\n"})
+	base := repo.Head()
+	wt := repo.AddWorktree("job")
+	head := wt.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	repo.Git("worktree", "remove", wt.Root())
+	deps := Dependencies{
+		Inspect: func(context.Context, string) (types.WorkspaceRepository, error) {
+			return nil, errors.New("the record answers, so nothing opens")
+		},
+		TargetPolicies: func(context.Context, string) (types.TargetPolicyIndex, bool) {
+			return types.TargetPolicyIndex{Projects: []string{"."}}, true
+		},
+		CacheDir: func(root string) (string, error) { return filepath.Join(root, ".magus"), nil },
+		StoreDir: func(root string) (string, error) { return filepath.Join(root, ".magus"), nil },
+		VCS:      types.VCSOptions{BaseRef: base},
+	}
+	ctx := withSecrets(WithLocation(s.T().Context(), filepath.Join(repo.Root(), ".magus"), repo.Root(), wt.Root()))
+	line := fmt.Sprintf("git push origin %s:refs/heads/b", head)
+
+	push := commandPush(ctx, deps, commandRuleInput{command: line, dialect: DialectBash}, location{dir: wt.Root(), workspace: repo.Root()})
+	s.Require().NotNil(push)
+	s.Require().Empty(push.Unknown)
+	got, err := guardUnverified(deps)(ctx, push.Dir, push.Revision)
+
+	s.Require().NoError(err)
+	s.Equal(repo.Root(), push.Dir)
+	s.Empty(got.Unknown)
+	s.Equal([]string{"a.go"}, got.Changed)
 }
 
 func unverifiedPaths(files []types.UnverifiedFile) []string {
