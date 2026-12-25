@@ -1902,7 +1902,7 @@ func (s *jobExecEndSuite) TestExecNotesTheEndWhenCancelled() {
 	ctx, cancel := context.WithCancel(s.T().Context())
 	cancel()
 
-	err := jobExecCommand(ctx, root, nil, time.Minute, 1, []string{"sleep", "30"})
+	err := jobExecCommand(ctx, root, nil, time.Minute, []string{"sleep", "30"})
 
 	s.ErrorIs(err, context.Canceled)
 	queue := s.attention(root)
@@ -1916,7 +1916,7 @@ func (s *jobExecEndSuite) TestExecNotesTheEndWhenTheCommandIsStoppedBySignal() {
 	s.T().Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=fleet/env")
 	globalCfg.Broker = types.BrokerOff
 
-	err := jobExecCommand(s.T().Context(), root, nil, time.Minute, 1, []string{"sh", "-c", "kill -TERM $$"})
+	err := jobExecCommand(s.T().Context(), root, nil, time.Minute, []string{"sh", "-c", "kill -TERM $$"})
 
 	s.Error(err)
 	queue := s.attention(root)

@@ -1136,10 +1136,7 @@ func execPlacement(store *jobs.Store) jobs.Placement {
 // holder typing the token it believes it is on is a holder reporting a belief; the
 // divergence this records is only worth anything if the value comes from the tree.
 func jobExec(ctx context.Context, root string, args []string) error {
-	var (
-		timeout time.Duration
-		slots   int
-	)
+	var timeout time.Duration
 	var command []string
 	sep := slices.Index(args, "--")
 	if sep >= 0 {
@@ -1147,10 +1144,9 @@ func jobExec(ctx context.Context, root string, args []string) error {
 	}
 	pos, err := commandParse("job exec", args, func(fs *flag.FlagSet) {
 		fs.DurationVar(&timeout, "timeout", 0, "Run the command after -- and stop its whole process group once this long has passed (exit 124)")
-		fs.IntVar(&slots, "slots", 1, "The machine budget slots the command after -- takes while it runs")
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "Usage: magus job exec <job> [flags]")
-			fmt.Fprintln(os.Stderr, "       magus job exec --timeout <duration> [--slots N] -- <command> [args...]")
+			fmt.Fprintln(os.Stderr, "       magus job exec --timeout <duration> -- <command> [args...]")
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Take a job here: read the base this tree is on from version control, as")
 			fmt.Fprintln(os.Stderr, "`magus vcs checkpoint -o name` prints it, and record it beside the checkpoint the")
@@ -1175,10 +1171,10 @@ func jobExec(ctx context.Context, root string, args []string) error {
 			fmt.Fprintln(os.Stderr, "With --timeout and a command after --, exec takes no job: it runs the command in")
 			fmt.Fprintln(os.Stderr, "its own process group, owned by your lease (BAGGAGE magus.lease or this checkout's")
 			fmt.Fprintln(os.Stderr, "binding) or by nobody, and stops the whole group once the timeout passes. The")
-			fmt.Fprintln(os.Stderr, "broker records the command with its owner, deadline and slots for `magus server status`,")
+			fmt.Fprintln(os.Stderr, "broker records the command with its owner and deadline for `magus server status`,")
 			fmt.Fprintln(os.Stderr, "stops the group if this process dies first, and files one attention row for")
 			fmt.Fprintln(os.Stderr, "each command it stops. The exit status is the command's, or 124 at the deadline.")
-			fmt.Fprintln(os.Stderr, "A magus the command starts runs under those slots and never waits on them.")
+			fmt.Fprintln(os.Stderr, "The command holds no machine budget slots: a magus it starts claims its own.")
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Examples:")
 			fmt.Fprintln(os.Stderr, "  magus job exec refactor/pricing   # in the worktree you will edit")
@@ -1192,7 +1188,7 @@ func jobExec(ctx context.Context, root string, args []string) error {
 		return err
 	}
 	if sep >= 0 || timeout != 0 {
-		return jobExecCommand(ctx, root, pos, timeout, slots, command)
+		return jobExecCommand(ctx, root, pos, timeout, command)
 	}
 	if len(pos) != 1 {
 		return exit.Usagef("magus job exec: requires exactly one job (`%s` lists them)", hint.LsJobs)
@@ -1240,7 +1236,7 @@ const jobExecGrace = 10 * time.Second
 // process enforces the deadline too, so it holds with no broker answering.
 //
 // Nothing about it is for agents only: a person bounds a long search the same way.
-func jobExecCommand(ctx context.Context, root string, pos []string, timeout time.Duration, slots int, command []string) error {
+func jobExecCommand(ctx context.Context, root string, pos []string, timeout time.Duration, command []string) error {
 	switch {
 	case len(pos) > 0:
 		return exit.Usagef("magus job exec: a command after -- runs under your own lease and takes no job; drop %q",
@@ -1249,8 +1245,6 @@ func jobExecCommand(ctx context.Context, root string, pos []string, timeout time
 		return exit.Usagef("magus job exec: a command after -- needs --timeout, a positive duration such as 10m: nothing else ends it")
 	case len(command) == 0:
 		return exit.Usagef("magus job exec: --timeout bounds the command after --, and none follows it")
-	case slots < 1:
-		return exit.Usagef("magus job exec: --slots is %d; a running command takes at least 1", slots)
 	}
 	root = resolveRootOrEmpty(root)
 	caller := recorder.SpawnFromEnv()
@@ -1265,13 +1259,12 @@ func jobExecCommand(ctx context.Context, root string, pos []string, timeout time
 			}
 		}
 	}
-	ancestors := types.InvocationAncestorsFromContext(ctx)
 	self := types.InvocationAncestorsFromContext(types.AppendInvocationAncestor(ctx, os.Getpid(), types.WrapperInvocation(recorder.NewInvocationID())))
 
 	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	// A magus under the command runs under the hold's claim. Ancestry
-	// alone: MAGUS_LEVEL would make a gate under the command act nested.
+	// A magus under the command carries the wrapper in its ancestry, which memory
+	// pressure reads. Ancestry alone: MAGUS_LEVEL would make a gate under it act nested.
 	cmd.Env = append(os.Environ(), fmt.Sprintf("%s=%s", spawn.AncestorsEnvVar, strings.Join(self, ",")))
 	broker.InOwnGroup(cmd)
 	if err := cmd.Start(); err != nil {
@@ -1282,8 +1275,7 @@ func jobExecCommand(ctx context.Context, root string, pos []string, timeout time
 
 	h := broker.Hold{
 		Lease: lease, Spawner: caller.Spawner, PGID: cmd.Process.Pid, Command: strings.Join(command, " "),
-		Root: root, Slots: slots, Deadline: time.Now().Add(timeout),
-		Invocation: self[len(self)-1], Ancestors: ancestors,
+		Root: root, Deadline: time.Now().Add(timeout),
 	}
 	release := holdWithBroker(ctx, h)
 	defer release()

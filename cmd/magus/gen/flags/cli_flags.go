@@ -304,8 +304,6 @@ const (
 	FlagJobApplyF = "f"
 	// job apply: --stdin
 	FlagJobApplyStdin = "stdin"
-	// job exec: --slots
-	FlagJobExecSlots = "slots"
 	// job exec: --timeout
 	FlagJobExecTimeout = "timeout"
 	// job exit: --schema
@@ -1748,14 +1746,12 @@ func BindJobWritePaths(fs *flag.FlagSet) *JobWritePathsFlags {
 // JobExecFlags are the flags declared for `magus job exec`.
 type JobExecFlags struct {
 	Timeout time.Duration // --timeout
-	Slots   int           // --slots
 }
 
 // BindJobExec registers `magus job exec`'s flags on fs and returns the destination.
 func BindJobExec(fs *flag.FlagSet) *JobExecFlags {
 	var f JobExecFlags
 	command.DurationVar(fs, &f.Timeout, FlagJobExecTimeout, 0, "m", "Run the command after -- and stop its whole process group once this long has passed (e.g. 20m); exits 124 at the deadline. Bare numbers are minutes.")
-	fs.IntVar(&f.Slots, FlagJobExecSlots, 1, "With --timeout: the machine budget slots the command takes while it runs")
 	return &f
 }
 
