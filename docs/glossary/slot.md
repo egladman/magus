@@ -1,21 +1,25 @@
 ---
 title: Slot
 order: 12
-description: "One unit of the pool's capacity. A target is granted slots between its claim's floor and ceiling when it runs and releases them when it finishes; the pool tracks capacity (total slots), running (acquired), and queued (blocked)."
+description: "One unit of capacity to execute, about one core. Two counts use it: a process's pool and the host's machine budget. A step is granted slots from both, between its claim's floor and ceiling, while it executes, and releases them when it finishes."
 tags: [glossary, execution-and-caching]
 ---
 
 # Slot
 
-One unit of the pool's capacity. A target is granted slots between its claim's
-floor and ceiling when it runs and releases them when it finishes; the pool
-tracks capacity (total slots), running (acquired), and queued (blocked). A
-declared `slots` is both ends. How a spell sizes its claim and tells its tool the
-grant is [ADR 0071](../decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md).
+One unit of capacity to execute, about one core. Two counts use it: a process's
+[pool](pool.md), `min(cores, 8)` by default, and the host's
+[machine budget](machine-budget.md), one slot per core. A step is granted slots from
+both, between its claim's floor and ceiling, while it executes, and releases them
+when it finishes; a cached step takes none. A declared `slots` is both ends. How a
+spell sizes its claim and tells its tool the grant is
+[ADR 0071](../decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md).
+What a step holds is its [seat](seat.md).
 
 ## Example
 
-`magus server status` reports the pool's capacity, running and queued slots.
+`magus server status` reports a pool's width, running and queued slots, and the
+machine budget's held slots on its `capacity` line.
 
 ```sh
 magus server status
@@ -45,5 +49,7 @@ In the docs:
 ## See also
 
 - [Pool](pool.md)
+- [Machine budget](machine-budget.md)
+- [Seat](seat.md)
 - [Concurrency](../concepts/concurrency.md)
 - [The broker and the daemon](../guides/integrations/server.md)

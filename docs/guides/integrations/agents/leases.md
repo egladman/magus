@@ -301,7 +301,17 @@ jobs:
 ```
 
 Every key but `stale_after` is unset by default. `magus job fork` refuses past
-`max_depth` or `max_live`, naming the key that set the limit.
+`max_depth` or `max_live`, naming the key that set the limit. Two forks racing can each
+pass a `max_live` the pair exceeds: the limit brakes a runaway fan-out and is not a
+quota.
+
+One limit is set by default: `max_validations`, 1, is how many runs one job tree's
+leased workers may have going at once (0 for no cap). It counts every claim a leased
+process makes on the broker, a leased session's `magus job fork` included, and never a
+run with no lease. A run past it waits for a sibling's run to end, says whose run holds
+the seat, and has no bound: `budget_wait` does not time it and `--budget-wait 0` does
+not refuse it. See
+[What takes a seat](../../../concepts/concurrency.md#what-takes-a-seat).
 
 ### Two answers the store gives back
 
