@@ -2803,6 +2803,7 @@ github.com/egladman/magus/types.JobOutcome.Projects field []string "json:\"proje
 github.com/egladman/magus/types.JobOutcome.Reason field string "json:\"reason,omitempty\"        yaml:\"reason,omitempty\""
 github.com/egladman/magus/types.JobOutcome.Retry field github.com/egladman/magus/libs/safetyscissors/job.RetryChange "json:\"retry,omitempty\"         yaml:\"retry,omitempty\""
 github.com/egladman/magus/types.JobOutcome.ReworkRounds field int "json:\"rework_rounds,omitempty\" yaml:\"rework_rounds,omitempty\""
+github.com/egladman/magus/types.JobOutcome.ScopeBytes field int64 "json:\"scope_bytes,omitzero\" yaml:\"scope_bytes,omitempty\""
 github.com/egladman/magus/types.JobOutcome.Site field string "json:\"site,omitempty\"          yaml:\"site,omitempty\""
 github.com/egladman/magus/types.JobOutcome.Skills field github.com/egladman/magus/libs/safetyscissors/tier.SkillVariant "json:\"skills,omitempty\"        yaml:\"skills,omitempty\""
 github.com/egladman/magus/types.JobOutcome.Source field github.com/egladman/magus/libs/safetyscissors/tier.Source "json:\"source,omitempty\"        yaml:\"source,omitempty\""

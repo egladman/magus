@@ -653,7 +653,7 @@ test "a spawn on an unlisted model tier is denied, naming the declared tiers" {
     final passed = magus\guard.defer();
     final v = verdict\checked(decideEffort(SpawnRequest{ kind = magus\SpawnKind.spawn, host = "codex", modelTier = magus\agent\JobModelTier{ name = "mythic" } }, decision: passed), label: "mythic");
     std\assert(v.decision == magus\GuardDecision.deny, message: v.reason);
-    std\assert(v.reason.indexOf("routine, bounded, design, frontier") != null, message: v.reason);
+    std\assert(v.reason.indexOf("routine, bulk, bounded, design, frontier") != null, message: v.reason);
     final known = decideEffort(SpawnRequest{ kind = magus\SpawnKind.spawn, host = "codex", reasoningEffort = "medium", modelTier = magus\agent\JobModelTier{ name = "design" } }, decision: passed);
     std\assert(known.decision == magus\GuardDecision.defer, message: known.reason);
 }

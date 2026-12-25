@@ -112,4 +112,6 @@ type JobOutcome struct {
 	Projects      []string `json:"projects,omitempty"      yaml:"projects,omitempty"`
 	Unattributed  int      `json:"unattributed,omitzero"   yaml:"unattributed,omitempty"`
 	Work          *JobWork `json:"work,omitzero"           yaml:"work,omitempty"`
+	// ScopeBytes is the bytes of the instructions and write files when the job ended.
+	ScopeBytes int64 `json:"scope_bytes,omitzero" yaml:"scope_bytes,omitempty"`
 }

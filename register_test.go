@@ -668,7 +668,9 @@ func (s *SpawnRuleSuite) TestAForkAboveItsParentIsRefusedWithTheRulesCode() {
 	store := jobs.NewStore(jobs.Location{
 		StateBase: t.TempDir(), CacheDir: t.TempDir(), Root: t.TempDir(), Actor: &jobtypes.Actor{},
 		ModelTiers: set, SpawnRule: tier.Ceiling,
-		SpawnCeiling: func(context.Context) (builtin.Setting, error) { return builtin.Setting{Decision: builtin.Deny}, nil },
+		RuleSetting: func(context.Context, string) (builtin.Setting, error) {
+			return builtin.Setting{Decision: builtin.Deny}, nil
+		},
 	})
 	put := func(id, parent, model string) error {
 		row := jobtypes.Job{

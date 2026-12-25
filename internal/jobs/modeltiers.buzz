@@ -1,7 +1,7 @@
 namespace modeltiers;
 
 /// modeltiers is the model-tier declaration a workspace gets when its
-/// magusfile declares none. Its four tiers run cheapest first, each named
+/// magusfile declares none. Its five tiers run cheapest first, each named
 /// for the work it takes, with the bounds and skill variant its jobs run
 /// under. Copy it into a magusfile to change any of it.
 ///
@@ -11,29 +11,30 @@ namespace modeltiers;
 
 import "magus/agent";
 
-export enum ModelTier { routine, bounded, design, frontier }
+export enum ModelTier { routine, bulk, bounded, design, frontier }
 
 export final defaultTier = ModelTier.bounded;
 
-/// bounds caps the context a routine worker may reach. It caps no tier's
-/// live jobs: a default that refused a workspace's next fork would surprise
-/// everyone who never asked for a cap, so maxLive is set only by a magusfile
-/// that declares one.
+/// bounds caps the context a routine or bulk worker may reach.
+/// Bulk is routine's model with room for larger work. No tier's live jobs
+/// are capped: that default would refuse forks nobody asked to limit.
 export fun bounds(tier: ModelTier) > magus\agent\ModelTierBounds {
     return match (tier) {
         .routine -> magus\agent\ModelTierBounds{ maxContext = 100000 },
+        .bulk -> magus\agent\ModelTierBounds{ maxContext = 400000 },
         .bounded -> magus\agent\ModelTierBounds{},
         .design -> magus\agent\ModelTierBounds{},
         .frontier -> magus\agent\ModelTierBounds{},
     };
 }
 
-/// skills is the skill variant a tier's workers load. Routine gets the
-/// full bodies: a smaller model is the reader least able to re-derive the
+/// skills is the skill variant a tier's workers load. Routine and bulk get
+/// the full bodies: a smaller model is the reader least able to re-derive the
 /// steps the short form drops.
 export fun skills(tier: ModelTier) > magus\agent\SkillVariant {
     return match (tier) {
         .routine -> magus\agent\SkillVariant.full,
+        .bulk -> magus\agent\SkillVariant.full,
         .bounded -> magus\agent\SkillVariant.short,
         .design -> magus\agent\SkillVariant.short,
         .frontier -> magus\agent\SkillVariant.short,

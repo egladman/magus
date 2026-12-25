@@ -19,6 +19,7 @@ import (
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 // loadModelTiers runs src as the root magusfile of a workspace that has wired harnesses,
@@ -139,26 +140,51 @@ magus\modelTiers(Level, default: Level.low, bounds: bounds, skills: skills);
 	require.ErrorContains(t, err, "maps no model for harness claude-code")
 }
 
-func TestModelTiersDefaultToTheShippedDeclaration(t *testing.T) {
-	_, tiers, err := loadModelTiers(t, `import "magus";`)
-	require.NoError(t, err)
+// shippedModelTiersSuite loads a workspace that declares no tiers, so it gets
+// magus/modeltiers.
+type shippedModelTiersSuite struct {
+	suite.Suite
+	tiers *model.TierState
+	set   *tier.Set
+}
 
-	set := requireTiers(t, tiers)
-	require.NotNil(t, set, "a workspace that declares nothing gets magus/modeltiers")
+func TestShippedModelTiers(t *testing.T) { suite.Run(t, new(shippedModelTiersSuite)) }
+
+func (s *shippedModelTiersSuite) SetupTest() {
+	_, tiers, err := loadModelTiers(s.T(), `import "magus";`)
+	s.Require().NoError(err)
+	s.tiers, s.set = tiers, requireTiers(s.T(), tiers)
+	s.Require().NotNil(s.set, "a workspace that declares nothing gets magus/modeltiers")
+}
+
+func (s *shippedModelTiersSuite) parse(name string) tier.Tier {
+	t, err := s.set.Parse(name)
+	s.Require().NoError(err)
+	return t
+}
+
+func (s *shippedModelTiersSuite) TestTheyRunCheapestFirstAndBoundedIsTheDefault() {
 	var names []string
-	for _, c := range set.All() {
+	for _, c := range s.set.All() {
 		names = append(names, c.Name())
 	}
-	assert.Equal(t, []string{"routine", "bounded", "design", "frontier"}, names)
-	assert.Equal(t, "bounded", set.Default().Name())
-	routine, err := set.Parse("routine")
-	require.NoError(t, err)
-	assert.Equal(t, tier.Bounds{MaxContext: 100000}, tierBounds(t, set, routine))
-	bounded, err := set.Parse("bounded")
-	require.NoError(t, err)
-	assert.Zero(t, tierBounds(t, set, bounded).MaxLive, "the default caps no tier's live jobs")
-	assert.Equal(t, tier.SkillVariantFull, tierSkills(t, set, routine), "routine workers load the full skill bodies")
-	assert.Same(t, set, requireTiers(t, tiers), "the default is built once")
+	s.Equal([]string{"routine", "bulk", "bounded", "design", "frontier"}, names)
+	s.Equal("bounded", s.set.Default().Name())
+	s.Same(s.set, requireTiers(s.T(), s.tiers), "the default is built once")
+}
+
+func (s *shippedModelTiersSuite) TestRoutineAndBulkCapContextAndNoTierCapsLiveJobs() {
+	s.Equal(tier.Bounds{MaxContext: 100000}, tierBounds(s.T(), s.set, s.parse("routine")))
+	s.Equal(tier.Bounds{MaxContext: 400000}, tierBounds(s.T(), s.set, s.parse("bulk")), "bulk holds what routine's cap cannot")
+	for _, name := range []string{"bounded", "design", "frontier"} {
+		s.Zero(tierBounds(s.T(), s.set, s.parse(name)), name)
+	}
+}
+
+func (s *shippedModelTiersSuite) TestRoutineAndBulkLoadTheFullSkillBodies() {
+	s.Equal(tier.SkillVariantFull, tierSkills(s.T(), s.set, s.parse("routine")))
+	s.Equal(tier.SkillVariantFull, tierSkills(s.T(), s.set, s.parse("bulk")))
+	s.Equal(tier.SkillVariantShort, tierSkills(s.T(), s.set, s.parse("bounded")))
 }
 
 func TestModelTiersNullTurnsThemOff(t *testing.T) {
@@ -449,6 +475,11 @@ func TestModelTiersDefaultMapsTheHarnessRows(t *testing.T) {
 	alias, err := set.Alias(full, routine)
 	require.NoError(t, err)
 	assert.Equal(t, "m-routine", alias)
+	bulk, err := set.Parse("bulk")
+	require.NoError(t, err)
+	alias, err = set.Alias(full, bulk)
+	require.NoError(t, err)
+	assert.Equal(t, "m-routine", alias, "a tier with no row runs the next cheaper tier's model")
 	resolved, ok := set.Resolve(full, "m-design")
 	require.True(t, ok)
 	assert.Equal(t, "design", resolved.Name())
@@ -459,8 +490,8 @@ func TestModelTiersDefaultMapsTheHarnessRows(t *testing.T) {
 	assert.Contains(t, err.Error(), `add tier = "bounded"`)
 }
 
-// A harness spell whose rows still name the three old tiers maps the first
-// three of the four, and names the one it lacks.
+// A harness spell whose rows still name the three old tiers maps them to the
+// tiers that replaced them, and bulk to routine's model.
 func TestModelTiersDefaultReadsOldTierNamesOnHarnessRows(t *testing.T) {
 	old := register.Spell(t, "old-tiered-test", spell.WithFuncSource(`import "magus/spell";
 export fun mgs_listModels() > [HarnessModel] {
@@ -478,7 +509,7 @@ export fun mgs_listModels() > [HarnessModel] {
 		require.NoError(t, err)
 		aliases = append(aliases, alias)
 	}
-	assert.Equal(t, []string{"m-low", "m-mid", "m-high", "m-top"}, aliases)
+	assert.Equal(t, []string{"m-low", "m-low", "m-mid", "m-high", "m-top"}, aliases)
 }
 
 func TestModelTiersLetAdjacentTiersShareAnAlias(t *testing.T) {

@@ -5,9 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egladman/magus/internal/agent/model"
+	"github.com/egladman/magus/internal/ci/forecast"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
@@ -458,13 +462,13 @@ func tieredStore(t *testing.T, set *tier.Set, matrix func(context.Context, types
 	t.Helper()
 	loc := tempLocation(t, t.TempDir())
 	loc.ModelTiers, loc.ModelTierMatrix, loc.SpawnRule = set, matrix, tierWithin
-	loc.SpawnCeiling = ceilingAt(builtin.Setting{Decision: builtin.Advise})
+	loc.RuleSetting = settingAt(builtin.Setting{Decision: builtin.Advise})
 	return NewStore(loc)
 }
 
-// ceilingAt reads spawn-above-parent-tier as s.
-func ceilingAt(s builtin.Setting) func(context.Context) (builtin.Setting, error) {
-	return func(context.Context) (builtin.Setting, error) { return s, nil }
+// settingAt reads every rule's setting as s.
+func settingAt(s builtin.Setting) func(context.Context, string) (builtin.Setting, error) {
+	return func(context.Context, string) (builtin.Setting, error) { return s, nil }
 }
 
 // denied is spawn-above-parent-tier set to deny.
@@ -688,7 +692,7 @@ func TestStoreRefusesAChildAboveItsParentsTierUnderDeny(t *testing.T) {
 	t.Parallel()
 
 	s := tieredStore(t, tierSet(t), nil)
-	s.spawnCeiling = ceilingAt(denied)
+	s.ruleSetting = settingAt(denied)
 	parent := lease("p")
 	parent.Agent.Model = job.Model{Tier: "routine"}
 	seed(t, s, parent)
@@ -739,7 +743,7 @@ func TestStoreRefusesReparentingUnderALowerTierUnderDeny(t *testing.T) {
 	t.Parallel()
 
 	s := tieredStore(t, tierSet(t), nil)
-	s.spawnCeiling = ceilingAt(denied)
+	s.ruleSetting = settingAt(denied)
 	low := lease("low")
 	low.Agent.Model = job.Model{Tier: "routine"}
 	seed(t, s, low)
@@ -769,7 +773,7 @@ func (s *refuseAboveParentSuite) SetupTest() {
 }
 
 func (s *refuseAboveParentSuite) refuse(plan []job.Job, ceiling builtin.Setting) error {
-	return refuseAboveParent(s.T().Context(), s.set, tierWithin, ceilingAt(ceiling), s.child, plan)
+	return refuseAboveParent(s.T().Context(), s.set, tierWithin, settingAt(ceiling), s.child, plan)
 }
 
 func (s *refuseAboveParentSuite) TestAParentMissingFromThePlanBoundsNothing() {
@@ -801,12 +805,12 @@ func (s *refuseAboveParentSuite) TestAProvenPairUnderOffIsAllowed() {
 }
 
 func (s *refuseAboveParentSuite) TestAWorkspaceWithoutTiersBoundsNothing() {
-	s.NoError(refuseAboveParent(s.T().Context(), nil, tierWithin, ceilingAt(denied), s.child, s.proven))
+	s.NoError(refuseAboveParent(s.T().Context(), nil, tierWithin, settingAt(denied), s.child, s.proven))
 }
 
 // A proven pair with no rule is refused, never allowed.
 func (s *refuseAboveParentSuite) TestAProvenPairWithNoRuleIsRefused() {
-	s.ErrorContains(refuseAboveParent(s.T().Context(), s.set, nil, ceilingAt(denied), s.child, s.proven), "no spawn rule")
+	s.ErrorContains(refuseAboveParent(s.T().Context(), s.set, nil, settingAt(denied), s.child, s.proven), "no spawn rule")
 }
 
 func (s *refuseAboveParentSuite) TestAProvenPairWithNoSettingReaderIsRefused() {
@@ -815,7 +819,7 @@ func (s *refuseAboveParentSuite) TestAProvenPairWithNoSettingReaderIsRefused() {
 }
 
 func (s *refuseAboveParentSuite) TestASettingThatFailsToReadIsRefused() {
-	failing := func(context.Context) (builtin.Setting, error) {
+	failing := func(context.Context, string) (builtin.Setting, error) {
 		return builtin.Setting{}, errors.New("magus.yaml does not load")
 	}
 	err := refuseAboveParent(s.T().Context(), s.set, tierWithin, failing, s.child, s.proven)
@@ -875,7 +879,7 @@ func (s *forkAboveParentSuite) TestForkNotesSayNothingOfAForkAtItsParentsTier() 
 }
 
 func (s *forkAboveParentSuite) TestOffLetsAForkThroughAndSilencesForkNotes() {
-	s.store.spawnCeiling = ceilingAt(builtin.Setting{Decision: builtin.Off})
+	s.store.ruleSetting = settingAt(builtin.Setting{Decision: builtin.Off})
 
 	notes := s.notes()
 
@@ -886,7 +890,7 @@ func (s *forkAboveParentSuite) TestOffLetsAForkThroughAndSilencesForkNotes() {
 
 func (s *forkAboveParentSuite) TestForkNotesSayASettingThatFailsToRead() {
 	stored := seed(s.T(), s.store, s.child)
-	s.store.spawnCeiling = func(context.Context) (builtin.Setting, error) {
+	s.store.ruleSetting = func(context.Context, string) (builtin.Setting, error) {
 		return builtin.Setting{}, errors.New("magus.yaml does not load")
 	}
 	rows, err := s.store.List(s.T().Context(), job.IncludingEnded(), job.Swept())
@@ -894,6 +898,195 @@ func (s *forkAboveParentSuite) TestForkNotesSayASettingThatFailsToRead() {
 
 	s.Contains(ForkNotes(s.T().Context(), s.store, rows, stored),
 		"c ranks above its parent p, and the spawn-above-parent-tier setting did not read: magus.yaml does not load")
+}
+
+// sharedTierSuite assigns tiers where claude-code runs routine and bulk on one model and
+// only routine's harness row names a tier.
+type sharedTierSuite struct {
+	suite.Suite
+	store *Store
+}
+
+func TestSharedTier(t *testing.T) { suite.Run(t, new(sharedTierSuite)) }
+
+func (s *sharedTierSuite) SetupTest() {
+	set, err := tier.NewSet(tier.Declaration{
+		Enum: "ModelTier", Site: "magus/modeltiers", Cases: []string{"routine", "bulk", "bounded"}, Default: 2,
+		Bounds: make([]tier.Bounds, 3),
+		Skills: []tier.SkillVariant{tier.SkillVariantFull, tier.SkillVariantFull, tier.SkillVariantShort},
+		Hosts:  map[string][]string{"claude-code": {"claude-haiku-5-5", "claude-haiku-5-5", "claude-sonnet-5-5"}},
+	})
+	s.Require().NoError(err)
+	s.store = tieredStore(s.T(), set, nil)
+	s.store.modelRows = func() []model.Row {
+		return []model.Row{{ID: "claude-haiku-5-5", Tier: "routine"}, {ID: "claude-sonnet-5-5", Tier: "bounded"}}
+	}
+}
+
+func (s *sharedTierSuite) assign(name string) *tier.Assignment {
+	row := lease("a")
+	row.Agent.Model = job.Model{Tier: name}
+	return seed(s.T(), s.store, row).ModelTier
+}
+
+func (s *sharedTierSuite) TestATierNoHarnessRowNamesSaysWhoseModelItRuns() {
+	s.Equal([]string{
+		"claude-code runs routine and bulk on one id, claude-haiku-5-5",
+		"claude-code: bulk runs claude-haiku-5-5 (shares routine; no harness row names bulk)",
+	}, s.assign("bulk").Shared)
+}
+
+func (s *sharedTierSuite) TestATierWithItsOwnRowSaysOnlyWhatItShares() {
+	s.Equal([]string{"claude-code runs routine and bulk on one id, claude-haiku-5-5"}, s.assign("routine").Shared)
+}
+
+// modelTierScopeSuite forks routine rows, capped at 100 tokens, below bulk at 1000 and an
+// uncapped bounded. The workspace names its own history file.
+type modelTierScopeSuite struct {
+	suite.Suite
+	store   *Store
+	history string
+	setting builtin.Setting
+}
+
+func TestModelTierScope(t *testing.T) { suite.Run(t, new(modelTierScopeSuite)) }
+
+func (s *modelTierScopeSuite) SetupTest() {
+	set, err := tier.NewSet(tier.Declaration{
+		Enum: "ModelTier", Site: "magusfile.buzz:3", Cases: []string{"routine", "bulk", "bounded"}, Default: 2,
+		Bounds: []tier.Bounds{{MaxContext: 100}, {MaxContext: 1000}, {}},
+		Skills: []tier.SkillVariant{tier.SkillVariantFull, tier.SkillVariantFull, tier.SkillVariantShort},
+	})
+	s.Require().NoError(err)
+	s.store, s.history = outcomeStore(s.T(), set, nil, false)
+	s.setting = builtin.Setting{Decision: builtin.Advise}
+	s.store.ruleSetting = func(context.Context, string) (builtin.Setting, error) { return s.setting, nil }
+}
+
+// routineRow is a routine row writing one file of size bytes. Its instructions,
+// "postcondition for " and its id, add 19 bytes for a one-letter id.
+func (s *modelTierScopeSuite) routineRow(id string, size int) job.Job {
+	rel := filepath.Join("pkg", id+".go")
+	file := filepath.Join(s.store.root, rel)
+	s.Require().NoError(os.MkdirAll(filepath.Dir(file), 0o755))
+	s.Require().NoError(os.WriteFile(file, bytes.Repeat([]byte("x"), size), 0o644))
+	row := lease(id)
+	row.Agent.Model = job.Model{Tier: "routine"}
+	row.Paths.Write = []string{filepath.ToSlash(rel)}
+	return row
+}
+
+func (s *modelTierScopeSuite) notes(row job.Job) []string {
+	stored := seed(s.T(), s.store, row)
+	rows, err := s.store.List(s.T().Context(), job.IncludingEnded(), job.Swept())
+	s.Require().NoError(err)
+	return ForkNotes(s.T().Context(), s.store, rows, stored)
+}
+
+// record keeps a routine outcome that peaked at peak tokens over scope bytes.
+func (s *modelTierScopeSuite) record(id string, peak, scope int64) {
+	s.Require().NoError(forecast.UpdateHistory(s.T().Context(), s.history, func(h *forecast.History) error {
+		h.RecordJob(types.JobOutcome{Job: id, ModelTier: "routine", Kind: types.JobKindCheck, State: job.StatePass,
+			ScopeBytes: scope, Work: &types.JobWork{PeakTokens: &peak}})
+		return nil
+	}))
+}
+
+func (s *modelTierScopeSuite) TestAScopeWithinTheCapInBytesIsNotJudged() {
+	for _, note := range s.notes(s.routineRow("a", 50)) {
+		s.NotContains(note, modelTierScope)
+	}
+}
+
+func (s *modelTierScopeSuite) TestAScopeNoOutcomePredictsIsAdvisedAsUnjudged() {
+	s.Contains(s.notes(s.routineRow("a", 200)),
+		"a reads at least 219 bytes, its instructions and 1 write file, past model tier routine's cap of 100 tokens if every byte were a token;"+
+			" not judged, since no outcome recorded at routine gives its context per byte: split it, or fork it at bulk (`--model bulk`),"+
+			" and setting model-tier-scope off in magus\\guard.builtins stops this advice")
+}
+
+func (s *modelTierScopeSuite) TestTheMedianRecordedRatioPredictsAnOverrun() {
+	s.record("p", 300, 100)
+	s.record("q", 200, 100)
+	s.record("r", 9000, 1000)
+
+	s.Contains(s.notes(s.routineRow("a", 200)),
+		"a reads at least 219 bytes, its instructions and 1 write file; at the median 3.00 tokens per byte of 3 jobs recorded at routine"+
+			" it reaches about 657 tokens, past the tier's cap of 100: split it, or fork it at bulk (`--model bulk`),"+
+			" and setting model-tier-scope off in magus\\guard.builtins stops this advice")
+}
+
+func (s *modelTierScopeSuite) TestAPredictionPastEveryCapAboveNamesTheUncappedTier() {
+	s.record("p", 1000, 100)
+
+	s.Contains(s.notes(s.routineRow("a", 200)),
+		"a reads at least 219 bytes, its instructions and 1 write file; at the median 10.00 tokens per byte of 1 job recorded at routine"+
+			" it reaches about 2190 tokens, past the tier's cap of 100: split it, or fork it at bounded (`--model bounded`),"+
+			" and setting model-tier-scope off in magus\\guard.builtins stops this advice")
+}
+
+func (s *modelTierScopeSuite) TestAPredictionWithinTheCapSaysNothing() {
+	s.record("p", 10, 1000)
+
+	for _, note := range s.notes(s.routineRow("a", 200)) {
+		s.NotContains(note, modelTierScope)
+	}
+}
+
+func (s *modelTierScopeSuite) TestAnUnwrittenFileIsCountedAsAbsent() {
+	row := s.routineRow("a", 200)
+	row.Paths.Write = append(row.Paths.Write, "pkg/new.go")
+
+	notes := s.notes(row)
+
+	s.Require().NotEmpty(notes)
+	s.Contains(notes[len(notes)-1], "a reads at least 219 bytes, its instructions and 1 write file (1 file not there yet),")
+}
+
+func (s *modelTierScopeSuite) TestOffSaysNothing() {
+	s.setting = builtin.Setting{Decision: builtin.Off}
+
+	for _, note := range s.notes(s.routineRow("a", 200)) {
+		s.NotContains(note, modelTierScope)
+	}
+}
+
+func (s *modelTierScopeSuite) TestDenyRefusesAPredictedOverrun() {
+	s.setting = builtin.Setting{Decision: builtin.Deny}
+	s.record("p", 300, 100)
+	row := s.routineRow("a", 200)
+
+	_, err := s.store.Update(s.T().Context(), row.ID, func(cur *job.Job) { *cur = row })
+
+	s.ErrorContains(err, "past the tier's cap of 100: split it, or fork it at bulk (`--model bulk`), and this workspace sets model-tier-scope to deny")
+}
+
+func (s *modelTierScopeSuite) TestDenyStillOnlyAdvisesAScopeItCannotJudge() {
+	s.setting = builtin.Setting{Decision: builtin.Deny}
+
+	s.Contains(strings.Join(s.notes(s.routineRow("a", 200)), "\n"), "not judged, since no outcome recorded at routine")
+}
+
+func (s *modelTierScopeSuite) TestASettingThatFailsToReadFailsTheFork() {
+	s.store.ruleSetting = func(context.Context, string) (builtin.Setting, error) {
+		return builtin.Setting{}, errors.New("magus.yaml does not load")
+	}
+	row := s.routineRow("a", 200)
+
+	_, err := s.store.Update(s.T().Context(), row.ID, func(cur *job.Job) { *cur = row })
+
+	s.ErrorContains(err, "judging the scope of a: magus.yaml does not load")
+}
+
+func (s *modelTierScopeSuite) TestAnEndedJobRecordsItsScope() {
+	row := s.routineRow("a", 200)
+	seed(s.T(), s.store, row)
+
+	endWith(s.T(), s.store, row, job.StatePass)
+
+	jobs := recordedJobs(s.T(), s.history)
+	s.Require().Len(jobs, 1)
+	s.Equal(int64(219), jobs[0].ScopeBytes)
 }
 
 // fourModelTiersSuite pins the migration that respells the three shipped

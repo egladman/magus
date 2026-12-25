@@ -9,8 +9,16 @@ test "design and frontier share Astra but select different effort" {
         want: [design.id, "medium", "high"], message: "only the requested effort changes");
 }
 
+test "bulk runs routine's model on every harness" {
+    final routine = modeltiers\ModelTier.routine;
+    final bulk = modeltiers\ModelTier.bulk;
+    assert\equal([models\claude(bulk), models\codex(bulk), models\cursor(bulk), models\opencode(bulk)],
+        want: [models\claude(routine), models\codex(routine), models\cursor(routine), models\opencode(routine)],
+        message: "bulk differs from routine only in its context cap");
+}
+
 test "every declared tier is found by its name" {
-    final names = ["routine", "bounded", "design", "frontier"];
+    final names = ["routine", "bulk", "bounded", "design", "frontier"];
     foreach (at, name in names) {
         assert\equal(models\tier(name).value!.value, want: at, message: name);
     }
@@ -20,5 +28,5 @@ test "every declared tier is found by its name" {
 test "an unlisted tier name returns an error naming the declared tiers" {
     final found = models\tier("mythic");
     assert\equal(found.value == null, want: true, message: "no tier");
-    assert\equal(found.error!.message, want: "no model tier is named 'mythic'; the declared tiers are routine, bounded, design, frontier", message: "names the declared tiers");
+    assert\equal(found.error!.message, want: "no model tier is named 'mythic'; the declared tiers are routine, bulk, bounded, design, frontier", message: "names the declared tiers");
 }

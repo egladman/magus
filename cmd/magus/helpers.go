@@ -273,7 +273,7 @@ type magusInternals interface {
 	LastRecordedRun(ctx context.Context, projectPath, target string) (cache.RecordedRun, error)
 	Telemetry() observability.Provider
 	CheckSpawn(parent, child tier.Tier) error
-	SpawnCeiling(ctx context.Context) (builtin.Setting, error)
+	RuleSetting(ctx context.Context, name string) (builtin.Setting, error)
 }
 
 // viewInternals is m as workspace.ViewAs shows it to magus's own packages. It is also what a

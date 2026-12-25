@@ -72,6 +72,7 @@ final SENSITIVE = ["internal/queue/", "internal/guard/", ".github/", "internal/a
 fun tierName(level: modeltiers\ModelTier) > str {
     return match (level) {
         .routine -> "routine",
+        .bulk -> "bulk",
         .bounded -> "bounded",
         .design -> "design",
         .frontier -> "frontier",
