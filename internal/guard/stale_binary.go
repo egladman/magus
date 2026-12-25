@@ -74,8 +74,8 @@ func differs(skew contract.Skew, err error) bool {
 
 // judgedContract is the binary's contract against the tree a call under
 // lease is judged by. A leased call reads its row's Authority (ADR 0045),
-// or the checkout the row pins this binary in. Any other reads the
-// working tree.
+// or a checkout pinning this binary: the row's, else its store's. Others
+// read the working tree.
 func judgedContract(ctx context.Context, at location, lease, root string) (contract.Skew, error) {
 	if !ownSourceRoot(root) {
 		return contract.Check(root)
@@ -91,6 +91,9 @@ func judgedContract(ctx context.Context, at location, lease, root string) (contr
 	}
 	if own, ok := checkoutContract(at, row); ok && !own.Differs() {
 		return own, nil
+	}
+	if store, ok := storeContract(ctx, at, row); ok && !store.Differs() {
+		return store, nil
 	}
 	return skew, nil
 }
@@ -126,6 +129,9 @@ func currentTreeAtOtherAuthority(root string, skew contract.Skew) bool {
 func authorityRecovery(ctx context.Context, at location, lease, revision string) denial {
 	exit := "./" + hint.JobExit.With(shellWord(lease))
 	row, ok := leaseRow(ctx, at, lease)
+	if store, isStore := storeCheckout(row); ok && isStore {
+		return storeRecovery(ctx, lease, revision, store)
+	}
 	if !ok || row.CheckoutRoot == "" {
 		return denial{Say: fmt.Sprintf("Job %s uses another contract at %.12s; end it with `%s`, or have an unleased orchestrator locate its checkout before changing it.", lease, revision, exit)}
 	}

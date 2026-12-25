@@ -1616,3 +1616,120 @@ func (s *VCSRecoveryLineSuite) TestNoJJLineRecovers() {
 func (s *VCSRecoveryLineSuite) TestAGitCherryPickSeriesStillRecovers() {
 	s.True(vcsRecoveryLine([]string{"git", "cherry-pick", "abc123"}))
 }
+
+// StoreCheckoutSuite reproduces a read-only row forked from a job checkout
+// with no --checkout. The row records the job checkout's head as its authority
+// and no checkout. The session's binary loads its own working tree but not
+// that authority, so every call the row's holder made was refused.
+type StoreCheckoutSuite struct {
+	suite.Suite
+	session, store, authority string
+	reader, pinner            jobtypes.Job
+	deps                      Dependencies
+}
+
+func TestStoreCheckoutSuite(t *testing.T) {
+	suite.Run(t, new(StoreCheckoutSuite))
+}
+
+// SetupTest commits a contract this binary does not embed as the authority and
+// leaves this binary's contract uncommitted in the session. The store checkout,
+// a worktree, commits this binary's contract. Its ./magus is this test binary,
+// pinned by another live row.
+func (s *StoreCheckoutSuite) SetupTest() {
+	s.T().Setenv("XDG_STATE_HOME", s.T().TempDir())
+	s.session = s.T().TempDir()
+	s.git(s.session, "init", "-q", "-b", "main")
+	s.Require().NoError(os.WriteFile(filepath.Join(s.session, "go.mod"), fmt.Appendf(nil, "module %s\n\ngo 1.26\n", ownModule), 0o644))
+	carryContract(s.T(), s.session, "config session.key\n")
+	s.git(s.session, "add", "-A")
+	s.git(s.session, "commit", "-q", "-m", "authority")
+	s.authority = s.git(s.session, "rev-parse", "HEAD")
+
+	s.store = filepath.Join(s.T().TempDir(), "store")
+	s.git(s.session, "worktree", "add", "-q", "-b", "store", s.store)
+	carryOwnContract(s.T(), s.store)
+	s.git(s.store, "add", "-A")
+	s.git(s.store, "commit", "-q", "-m", "carry this binary's contract")
+	carryOwnContract(s.T(), s.session)
+
+	exe, err := os.Executable()
+	s.Require().NoError(err)
+	bin := filepath.Join(s.store, "magus")
+	s.Require().NoError(os.Symlink(exe, bin))
+	digest, err := jobs.BinaryDigest(bin)
+	s.Require().NoError(err)
+	s.pinner = jobtypes.Job{ID: "pinner", State: jobtypes.StateRunning, Authority: s.authority, CheckoutRoot: s.store,
+		Worktree: &jobtypes.Worktree{Root: s.store, Binary: bin, BinaryDigest: digest}}
+	s.reader = jobtypes.Job{ID: "reader", State: jobtypes.StateRunning, ReadOnly: true, Authority: s.authority, ForkedIn: s.store}
+	s.deps = Dependencies{Binary: exe, BinaryVersion: "v0-test", lease: "reader"}
+}
+
+func (s *StoreCheckoutSuite) git(dir string, args ...string) string {
+	out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false", "-c", "gc.auto=0"}, args...)...).CombinedOutput()
+	s.Require().NoError(err, string(out))
+	return strings.TrimSpace(string(out))
+}
+
+// at is a call whose envelope stands in the session, as the holder's cwd did.
+func (s *StoreCheckoutSuite) at(rows ...jobtypes.Job) location {
+	return location{workspace: s.session, dir: s.session, cacheDir: s.T().TempDir(), rows: authorityRows(rows)}
+}
+
+func (s *StoreCheckoutSuite) deny(at location) string {
+	return denyContractSkew(s.T().Context(), s.deps, at, "touch notes.txt", DialectBash)
+}
+
+func (s *StoreCheckoutSuite) TestTheMeasuredRowIsJudgedInItsStoreCheckout() {
+	skew, err := judgedContract(s.T().Context(), s.at(s.reader, s.pinner), "reader", s.session)
+	s.Require().NoError(err)
+	s.False(skew.Differs())
+	s.Empty(s.deny(s.at(s.reader, s.pinner)))
+}
+
+func (s *StoreCheckoutSuite) TestAnUnpinnedStoreBinaryIsRefusedWithTheRoute() {
+	skew, err := judgedContract(s.T().Context(), s.at(s.reader), "reader", s.session)
+	s.Require().NoError(err)
+	s.True(skew.Differs())
+	msg := s.deny(s.at(s.reader))
+	s.Contains(msg, "Job reader records no checkout")
+	s.Contains(msg, "`./magus job fork reader --checkout <dir>`")
+	s.Contains(msg, "`./magus job exit reader`")
+}
+
+func (s *StoreCheckoutSuite) TestAnotherStoreBinaryIsOfferedToTheHook() {
+	bin := filepath.Join(s.store, "magus")
+	s.Require().NoError(os.Remove(bin))
+	placeStub(s.T(), s.store, "", "", 0)
+	ctx, offered := withStoreJudge(s.T().Context())
+	d := authorityRecovery(ctx, s.at(s.reader), "reader", s.authority).full()
+	s.Equal(bin, offered.binary())
+	s.Contains(d, "./magus job fork reader --checkout <dir>")
+	s.Contains(d, "only while a live row pins it")
+}
+
+func (s *StoreCheckoutSuite) TestAGoneStoreCheckoutIsNamedAndOffersNothing() {
+	s.reader.ForkedIn = filepath.Join(s.T().TempDir(), "gone")
+	ctx, offered := withStoreJudge(s.T().Context())
+	d := authorityRecovery(ctx, s.at(s.reader), "reader", s.authority).full()
+	s.Empty(offered.binary())
+	s.Contains(d, s.reader.ForkedIn+", the checkout its job store names for it, is gone")
+	s.Contains(d, "./magus job fork reader --checkout <dir>")
+}
+
+func (s *StoreCheckoutSuite) TestARowWithARecordedCheckoutIsJudgedAsBefore() {
+	s.reader.CheckoutRoot = s.session
+	skew, err := judgedContract(s.T().Context(), s.at(s.reader, s.pinner), "reader", s.session)
+	s.Require().NoError(err)
+	s.True(skew.Differs())
+	ctx, offered := withStoreJudge(s.T().Context())
+	s.Contains(authorityRecovery(ctx, s.at(s.reader, s.pinner), "reader", s.authority).Say, "reconcile it in")
+	s.Empty(offered.binary())
+}
+
+func (s *StoreCheckoutSuite) TestAnUnleasedCallReadsTheWorkingTree() {
+	skew, err := judgedContract(s.T().Context(), s.at(s.reader), "", s.session)
+	s.Require().NoError(err)
+	s.False(skew.Differs())
+	s.Equal(s.session, skew.Root)
+}

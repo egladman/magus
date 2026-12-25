@@ -385,6 +385,12 @@ func (e HookEnv) delegateToCheckout(ctx context.Context, argv []string, input st
 	if own == "" {
 		return false, checkoutDecline{}, nil
 	}
+	return e.delegate(ctx, running, own, argv, input, opts, out, errOut)
+}
+
+// delegate hands a hook call from running to own, the same way whichever
+// checkout own was picked from.
+func (e HookEnv) delegate(ctx context.Context, running, own string, argv []string, input string, opts output.Options, out, errOut io.Writer) (handled bool, declined checkoutDecline, err error) {
 	decline := func(root, why string) checkoutDecline {
 		d := checkoutDecline{root: root, note: fmt.Sprintf("Judged by %s, not by %s: %s.", running, own, why)}
 		slog.WarnContext(ctx, d.note, attr.Component("magus shell"))
