@@ -520,6 +520,21 @@ func TestAssembleDocsDocumentsTheTargetsARunNames(t *testing.T) {
 	assert.Equal(t, "docs:nope@13", d.Attrs[attrUnknownTargets], "only a named project of this workspace missing the target is a claim, at its file line")
 }
 
+// testCLI has the real tree's shapes: closed groups, open commands and a
+// global flag that takes a value.
+var testCLI = CommandTree{
+	Name:  "magus",
+	Flags: []CommandFlag{{Name: "o", TakesValue: true}},
+	Children: []CommandTree{
+		{Name: "graph", Usage: "magus graph <build|push>", Children: []CommandTree{{Name: "build"}, {Name: "push"}}},
+		{Name: "help"},
+		{Name: "job", Usage: "magus job <fork|exit>", Children: []CommandTree{{Name: "fork"}, {Name: "exit"}}},
+		{Name: "ls"},
+		{Name: "query"},
+		{Name: "run"},
+	},
+}
+
 type DocsRefSuite struct {
 	suite.Suite
 }
@@ -529,12 +544,18 @@ func TestDocsRefSuite(t *testing.T) { suite.Run(t, new(DocsRefSuite)) }
 // refsIn returns what the test page is recorded as citing wrongly in the
 // workspace at root.
 func (s *DocsRefSuite) refsIn(root string) []unknownRef {
-	d, ok := nodeByID(mergeAll([]Shard{docShard(root, nil, "")}).Output(), "doc:docs/page.md")
+	d, _ := assembleDocsIn(WalkTree(root), nil, nil, "", testCLI)
+	return s.decodeRefs(d)
+}
+
+// decodeRefs decodes the unknown references the test page's node in d records.
+func (s *DocsRefSuite) decodeRefs(d Shard) []unknownRef {
+	n, ok := nodeByID(mergeAll([]Shard{d}).Output(), "doc:docs/page.md")
 	s.Require().True(ok)
 	var refs []unknownRef
-	for i := 0; d.Attrs[attrUnknownRef+strconv.Itoa(i)] != ""; i++ {
+	for i := 0; n.Attrs[attrUnknownRef+strconv.Itoa(i)] != ""; i++ {
 		var r unknownRef
-		s.Require().NoError(codecjson.Unmarshal([]byte(d.Attrs[attrUnknownRef+strconv.Itoa(i)]), &r))
+		s.Require().NoError(codecjson.Unmarshal([]byte(n.Attrs[attrUnknownRef+strconv.Itoa(i)]), &r))
 		refs = append(refs, r)
 	}
 	return refs
@@ -625,11 +646,33 @@ func (s *DocsRefSuite) TestAPathOnlyTheDiskHoldsIsJudgedByTheWalk() {
 	w := WalkTree(ws.Root())
 	ws.Write("internal/b.go", "x\n")
 
-	d, _ := assembleDocsIn(w, nil, nil, "")
+	d, _ := assembleDocsIn(w, nil, nil, "", testCLI)
 
-	node, ok := nodeByID(mergeAll([]Shard{d}).Output(), "doc:docs/page.md")
-	s.Require().True(ok)
-	s.Contains(node.Attrs[attrUnknownRef+"0"], `"name":"internal/b.go"`, "a file the walk did not see is missing, whatever the disk holds now")
+	s.Equal([]unknownRef{{Kind: refPath, Name: "internal/b.go", Line: 1, Nearest: "internal/a.go"}}, s.decodeRefs(d),
+		"a file the walk did not see is missing, whatever the disk holds now")
+}
+
+func (s *DocsRefSuite) TestTheInputsCommandTreeJudgesCommands() {
+	ws := testkit.NewWorkspace(s.T())
+	ws.Write("docs/page.md", "`magus ls` and `magus qurey`.\n")
+
+	var got Shard
+	for _, sh := range AssembleShards(Inputs{Root: ws.Root(), Commands: testCLI}) {
+		if sh.Name == docsShardName {
+			got = sh
+		}
+	}
+
+	s.Equal([]unknownRef{{Kind: refCommand, Name: "magus qurey", Line: 1, Nearest: "magus query"}}, s.decodeRefs(got))
+}
+
+func (s *DocsRefSuite) TestNoCommandTreeRecordsOneUnjudgedRef() {
+	ws := testkit.NewWorkspace(s.T())
+	ws.Write("docs/page.md", "`magus ls`.\n`magus qurey` and `magus ls`.\n")
+
+	d, _ := assembleDocsIn(WalkTree(ws.Root()), nil, nil, "", CommandTree{})
+
+	s.Equal([]unknownRef{{Kind: refUnjudged, Name: unjudgedCommands, Line: 1}}, s.decodeRefs(d))
 }
 
 func benchSpells() []types.Spell {

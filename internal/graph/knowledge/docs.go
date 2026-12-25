@@ -18,11 +18,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/docs"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/libs/clikit/command"
 	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
@@ -66,11 +64,12 @@ var (
 // generated page declares in its `generated_from` frontmatter. Both point outside the doc
 // tree, so both are classified in @links, which owns that question for prose and code alike.
 func assembleDocs(root string, spells []types.Spell, projects []types.TargetGraphProject, notesPath string) (Shard, docCitations) {
-	return assembleDocsIn(WalkTree(root), spells, projects, notesPath)
+	return assembleDocsIn(WalkTree(root), spells, projects, notesPath, CommandTree{})
 }
 
-// assembleDocsIn is assembleDocs over a walk already taken.
-func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGraphProject, notesPath string) (Shard, docCitations) {
+// assembleDocsIn is assembleDocs over a walk already taken, judging a page's
+// `magus <cmd>` against cli.
+func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGraphProject, notesPath string, cli CommandTree) (Shard, docCitations) {
 	root := w.root
 	s := Shard{Name: docsShardName, Text: map[string]string{}}
 	var cites docCitations
@@ -96,7 +95,7 @@ func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGr
 	// references that manpage (the command's doc IS its node). Sorted keys -> deterministic.
 	manCmds, manDoc := manpageCommands(files)
 	targets := newRunIndex(projects)
-	refs := newRefIndex(w, knownCode)
+	refs := newRefIndex(w, knownCode, cli)
 
 	for _, rel := range files {
 		src, err := os.ReadFile(filepath.Join(root, rel))
@@ -934,7 +933,12 @@ const (
 	refCommand   = "command"
 	refCode      = "code"
 	refConfigKey = "config-key"
+	// refUnjudged is the one ref a docs shard built with no command tree records,
+	// in place of calling every command it cites unknown.
+	refUnjudged = "unjudged"
 )
+
+const unjudgedCommands = "commands not judged: this open had no command tree"
 
 // unknownRef is one cited name that does not exist, at a 1-based file line, with
 // the closest real name when one is close enough.
@@ -1004,7 +1008,10 @@ type refIndex struct {
 	known map[string]bool
 	// codes is every registered diagnostic code, sorted once for suggestions.
 	codes []string
-	held  func() heldTree
+	cli   CommandTree
+	// unjudged is set once a page cites a command and there is no cli to judge it.
+	unjudged bool
+	held     func() heldTree
 }
 
 // heldTree is every file the walk holds that the VCS does not ignore, and every
@@ -1022,8 +1029,8 @@ type pathClaim struct {
 	forms []string
 }
 
-func newRefIndex(w *TreeWalk, known map[string]bool) *refIndex {
-	return &refIndex{tree: w, found: map[int][]unknownRef{}, known: known, codes: slices.Sorted(maps.Keys(known)),
+func newRefIndex(w *TreeWalk, known map[string]bool, cli CommandTree) *refIndex {
+	return &refIndex{tree: w, found: map[int][]unknownRef{}, known: known, codes: slices.Sorted(maps.Keys(known)), cli: cli,
 		held: sync.OnceValue(func() heldTree {
 			h := heldTree{all: map[string]bool{}, dirs: map[string]bool{}}
 			for _, f := range w.scan(walkAll, func(treeFile) bool { return true }) {
@@ -1056,7 +1063,15 @@ func (ix *refIndex) collect(node int, rel, content string, body []byte, bodyLine
 	}
 	for _, sp := range docSpans(body) {
 		line := bodyLine + sp.line
-		for _, c := range unknownCommands(sp) {
+		cmds := ix.unknownCommands(sp)
+		if ix.cli.Name == "" && len(cmds) > 0 {
+			cmds = nil
+			if !ix.unjudged {
+				ix.unjudged = true
+				cmds = []unknownRef{{Kind: refUnjudged, Name: unjudgedCommands}}
+			}
+		}
+		for _, c := range cmds {
 			c.Line = line
 			add(c)
 		}
@@ -1171,6 +1186,23 @@ func nearestPath(name string, candidates []string) string {
 	return cmp.Or(best, hint.Nearest(name, candidates))
 }
 
+// CommandTree is one CLI command as the docs adapter judges a doc's `magus <cmd>`
+// against it. Usage is the command's synopsis: one that enumerates its
+// subcommands as <a|b> makes a word outside them unknown.
+type CommandTree struct {
+	Name     string
+	Usage    string
+	Flags    []CommandFlag
+	Children []CommandTree
+}
+
+// CommandFlag is one flag of a CommandTree. A flag that takes a value consumes
+// the word after it.
+type CommandFlag struct {
+	Name       string
+	TakesValue bool
+}
+
 var (
 	// commandWordRe is a word that can only be a subcommand, never a placeholder,
 	// path or value.
@@ -1180,10 +1212,10 @@ var (
 	closedGroupRe = regexp.MustCompile(`<[^<>]*\|[^<>]*>`)
 )
 
-// unknownCommands returns the `magus <cmd>` calls the command tree lacks. Unlike
-// the guard's resolver it stops at any word it cannot be sure of, since prose
-// holds placeholders.
-func unknownCommands(sp docSpan) []unknownRef {
+// unknownCommands returns the `magus <cmd>` calls ix.cli lacks. Unlike the
+// guard's resolver it stops at any word it cannot be sure of, since prose holds
+// placeholders.
+func (ix *refIndex) unknownCommands(sp docSpan) []unknownRef {
 	line := strings.TrimPrefix(sp.text, "$ ")
 	segments := []string{line}
 	if sp.shell {
@@ -1195,21 +1227,21 @@ func unknownCommands(sp docSpan) []unknownRef {
 		if len(f) < 2 || (f[0] != "magus" && f[0] != "./magus") {
 			continue
 		}
-		level := commands.Root.Spec.Children
+		level := ix.cli.Children
 		var path []string
-		var parent command.Command
+		var parent CommandTree
 		for i := 1; i < len(f); i++ {
 			w := f[i]
 			if len(path) == 0 && strings.HasPrefix(w, "-") {
-				if takesValue(w) {
+				if ix.takesValue(w) {
 					i++
 				}
 				continue
 			}
-			if !commandWordRe.MatchString(w) || len(path) == 0 && w == commands.Help.Name {
+			if !commandWordRe.MatchString(w) {
 				break
 			}
-			at := slices.IndexFunc(level, func(c command.Command) bool { return c.Name == w })
+			at := slices.IndexFunc(level, func(c CommandTree) bool { return c.Name == w })
 			if at < 0 {
 				if len(path) > 0 && !closedGroupRe.MatchString(parent.Usage) {
 					break
@@ -1237,10 +1269,10 @@ func unknownCommands(sp docSpan) []unknownRef {
 }
 
 // takesValue reports whether the global flag word w consumes the next word.
-func takesValue(w string) bool {
+func (ix *refIndex) takesValue(w string) bool {
 	name := strings.TrimLeft(w, "-")
-	return slices.ContainsFunc(commands.Root.Spec.Flags, func(f command.Flag) bool {
-		return f.Name == name && f.Kind != command.Bool
+	return slices.ContainsFunc(ix.cli.Flags, func(f CommandFlag) bool {
+		return f.Name == name && f.TakesValue
 	})
 }
 

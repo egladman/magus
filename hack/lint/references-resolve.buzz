@@ -17,6 +17,8 @@ import "libs/analyzer/support" as support;
 final UNKNOWN_REF = "unknown_ref.";
 final ROOT = "docs";
 final SECTION = "references-resolve";
+// UNJUDGED is the kind a docs shard records once when it had no command tree.
+final UNJUDGED = "unjudged";
 
 // Claim is one dead citation. doc is relative to its project.
 export object Claim {
@@ -227,6 +229,11 @@ export fun judge(claims: [Claim], pages: [str], policy: Policy, project: str) > 
         if ((counts["{c.doc}\n{c.kind}"] ?? 0) <= (row[c.kind] ?? 0)) {
             continue;
         }
+        if (c.kind == UNJUDGED) {
+            found.append(Finding{ path = "{project}/{c.doc}", line = c.line, message = c.name,
+                hint = "Build the graph through an open that passes magus.WithDocsCommands, as the CLI does." });
+            continue;
+        }
         final hint = if (c.nearest == "") "Nothing has a close name; drop the citation or name what replaced it."
             else "The nearest real name is \"{c.nearest}\".";
         found.append(Finding{ path = "{project}/{c.doc}", line = c.line,
@@ -275,6 +282,12 @@ test "a dead diagnostic code is denied" {
 test "a dead config key is denied" {
     final got = one("config-key", name: "cache.write.enable", nearest: "cache.write.enabled");
     assert\equal(got[0].message, want: "cites config-key \"cache.write.enable\", which does not exist", message: "message");
+}
+
+test "a shard with no command tree says so once" {
+    final got = one(UNJUDGED, name: "commands not judged: this open had no command tree", nearest: "");
+    assert\equal(got.len(), want: 1, message: "one finding");
+    assert\equal(got[0].message, want: "commands not judged: this open had no command tree", message: "message");
 }
 
 test "a record decodes to a claim" {
