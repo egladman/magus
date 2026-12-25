@@ -25,8 +25,15 @@ Removal runs in four places, all through `endCheckout` in `internal/jobs/end.go`
 | ------------------------------------------- | ---------------------------------------- | ------------------- |
 | `magus job exit` with a result that ends it | `jobs.EndCheckouts(..., onlyNamed=true)` | the named job only  |
 | `magus job exit` without a result (abandon) | `jobs.EndCheckouts(..., onlyNamed=true)` | the named jobs only |
-| `magus job wait`, `job prune`, the sweep    | `Store.EndCheckouts`                     | every ended row     |
+| `magus job prune`                           | `Store.EndCheckouts`                     | every ended row     |
 | deleting a row (`job rm`, retention)        | the store's `StageDelete` hook           | the deleted row     |
+
+The sweep on every `Store.List` ends rows provably dead, including those past
+`jobs.stale_after`, but never revisits their checkouts. A row it ended kept its checkout
+until someone ran `job prune`. The disk reclaim owned only checkouts under the cache
+directory and `.claude/worktrees`, so a job checkout at a sibling path such as
+`~/Repos/magus-wt-<name>` read as foreign to it too. On 2026-12-25 about 660 of them
+filled the disk.
 
 On 2026-12-15 several jobs were forked into one landing checkout: the first made it and
 the rest adopted it. Ending the maker kept the checkout while an adopter was live, but
@@ -40,16 +47,18 @@ for a delay.
 
 ## Decision
 
-| behavior                                                                                                                                  | enforcement                                                                                    | State |
-| ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----- |
-| Every live job whose checkout is a directory holds it, made or adopted. A checkout a fork made is removed only when no live job names it. | `endCheckout` in `internal/jobs/end.go`                                                        | done  |
-| Ending a job through a named path also revisits an ended maker whose checkout that job used, so the last holder's end removes it.         | `usedByAny`, `TestSharedCheckout/TestTheMakerEndingFirstKeepsItUntilTheAdopterEnds`            | done  |
-| A skipped removal names the job still using the checkout: `job adopter (declared) still uses it; it is removed once no live job does`.    | `TestEndCheckoutsKeepsACheckoutALiveJobIsHeldIn`                                               | done  |
-| An adopter that ends before the maker records that the maker's fork made it and that magus removes it once no live job uses it.           | `TestSharedCheckout/TestTheAdopterEndingFirstKeepsItUntilTheMakerEnds`                         | done  |
-| A directory has one maker: a fork into a directory that stands adopts it.                                                                 | `ForkWorktree`, `TestSharedCheckout/TestAForkIntoAMadeCheckoutAdoptsIt`                        | done  |
-| Removal still never loses work: uncommitted paths or commits on no branch keep the checkout, with the reason recorded in `Kept`.          | `removeWorktree`, `TestSharedCheckout/TestADirtyCheckoutStaysWithItsReasonAfterTheLastJobEnds` | done  |
-| An adopted checkout that no fork made is never removed.                                                                                   | `TestEndCheckoutsNeverRemovesACheckoutTheForkDidNotMake`                                       | done  |
-| No row field and no workspace config key was added.                                                                                       | `job.Worktree`, `internal/config/config.go` unchanged                                          | done  |
+| behavior                                                                                                                                  | enforcement                                                                                    | State       |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------- |
+| Every live job whose checkout is a directory holds it, made or adopted. A checkout a fork made is removed only when no live job names it. | `endCheckout` in `internal/jobs/end.go`                                                        | done        |
+| Ending a job through a named path also revisits an ended maker whose checkout that job used, so the last holder's end removes it.         | `usedByAny`, `TestSharedCheckout/TestTheMakerEndingFirstKeepsItUntilTheAdopterEnds`            | done        |
+| A skipped removal names the job still using the checkout: `job adopter (declared) still uses it; it is removed once no live job does`.    | `TestEndCheckoutsKeepsACheckoutALiveJobIsHeldIn`                                               | done        |
+| An adopter that ends before the maker records that the maker's fork made it and that magus removes it once no live job uses it.           | `TestSharedCheckout/TestTheAdopterEndingFirstKeepsItUntilTheMakerEnds`                         | done        |
+| A directory has one maker: a fork into a directory that stands adopts it.                                                                 | `ForkWorktree`, `TestSharedCheckout/TestAForkIntoAMadeCheckoutAdoptsIt`                        | done        |
+| Removal still never loses work: uncommitted paths or commits on no branch keep the checkout, with the reason recorded in `Kept`.          | `removeWorktree`, `TestSharedCheckout/TestADirtyCheckoutStaysWithItsReasonAfterTheLastJobEnds` | done        |
+| An adopted checkout that no fork made is never removed.                                                                                   | `TestEndCheckoutsNeverRemovesACheckoutTheForkDidNotMake`                                       | done        |
+| No row field and no workspace config key was added.                                                                                       | `job.Worktree`, `internal/config/config.go` unchanged                                          | done        |
+| The disk tick ends every ended job's checkout on each due sample, whatever the free space, within a third of its time.                    | `Watch.Tick` in `internal/disk/tick.go`, `TestTickEndCheckouts`                                | in progress |
+| The disk reclaim owns a standing checkout a job's fork made wherever it sits, and keeps every refusal for dirty trees and unheld commits.  | `madeCheckouts`, `TestACheckoutAJobMadeIsOwnedWhereverItSits`                                  | in progress |
 
 Ownership survives the maker's row: deleting a maker row whose checkout stays is refused
 (`StageDelete` in `internal/jobs/store.go`), so the holder relation never outlives its record.
@@ -103,11 +112,19 @@ A delay, if added, follows the workspace pattern beside `jobs.retain` and
 Lost: a counter is a second record of what the rows already say, and it drifts when a row
 ends without the counter's write. Reopen if reading every row at each end becomes measurably slow.
 
+### End checkouts from the sweep
+
+Lost: the sweep rides every `Store.List`, and a list is a read. Removing worktrees there
+would make each read a slow, writing call. The disk tick already runs on a schedule of its
+own, from the prompt hook, `job fork` and `magus run`, and already removes worktrees.
+
 ## Consequences
 
 - A shared landing checkout stands while any job forked into it is live and goes when the last one ends.
 - `job exit` output names the job still using a kept checkout.
 - An ended adopter's row still records the checkout as standing after the maker removes it.
+- A row the sweep ended loses its checkout at the next due disk sample, not at the next `job prune`.
+  The tick's notice counts the checkouts it removed.
 
 ## Open questions
 

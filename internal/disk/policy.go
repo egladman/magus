@@ -47,6 +47,7 @@ type observed struct {
 type policy struct {
 	main, own  string
 	roots      []string
+	made       map[string]bool
 	leases     map[string][]string
 	pids       map[string][]string
 	now        time.Time
@@ -76,6 +77,18 @@ func owns(path string, roots []string) bool {
 	return slices.ContainsFunc(roots, func(root string) bool {
 		return filepath.IsAbs(root) && below(path, filepath.Clean(root))
 	})
+}
+
+// madeCheckouts holds every standing checkout a job's fork made, wherever it sits.
+// The job store's record, not the path, says magus owns it.
+func madeCheckouts(list types.JobList) map[string]bool {
+	made := make(map[string]bool)
+	for _, j := range list.Jobs {
+		if wt := j.Worktree; wt.Standing() && wt.Made && filepath.IsAbs(wt.Root) {
+			made[filepath.Clean(wt.Root)] = true
+		}
+	}
+	return made
 }
 
 func liveLeases(list types.JobList) map[string][]string {
@@ -138,8 +151,8 @@ func (p policy) classify(o observed) Item {
 	if o.Path == p.own {
 		keep("own", "the caller's own checkout")
 	}
-	if !owns(o.Path, p.roots) {
-		keep("foreign", "outside the managed worktree directories; --include <root> names another")
+	if !owns(o.Path, p.roots) && !p.made[o.Path] {
+		keep("foreign", "outside the managed worktree directories and made by no job's fork; --include <root> names another")
 	}
 	if o.unborn() {
 		keep("unborn", "the checkout has no HEAD commit")

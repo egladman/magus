@@ -12,6 +12,7 @@ import (
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 func testWatch(t *testing.T) Watch {
@@ -28,6 +29,9 @@ func testWatch(t *testing.T) Watch {
 		},
 		Chunk: func(context.Context) (int, string, error) {
 			return 0, "", nil
+		},
+		EndCheckouts: func(context.Context) (int, error) {
+			return 0, nil
 		},
 	}
 }
@@ -163,4 +167,97 @@ func TestExpiredTick(t *testing.T) {
 	_, _, err := w.Tick(ctx, true)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.NoFileExists(t, w.Store)
+}
+
+// TickEndCheckoutsSuite runs on a disk with room to spare, where no reclaim starts.
+type TickEndCheckoutsSuite struct {
+	suite.Suite
+	w         Watch
+	ends      int
+	removed   int
+	err       error
+	attention []string
+}
+
+func TestTickEndCheckouts(t *testing.T) { suite.Run(t, new(TickEndCheckoutsSuite)) }
+
+func (s *TickEndCheckoutsSuite) SetupTest() {
+	s.w = testWatch(s.T())
+	s.w.Config = strings.Replace(s.w.Config, "51200", "0", 1)
+	s.ends, s.removed, s.err, s.attention = 0, 0, nil, nil
+	s.w.EndCheckouts = func(context.Context) (int, error) {
+		s.ends++
+		return s.removed, s.err
+	}
+	s.w.Chunk = func(context.Context) (int, string, error) {
+		s.Fail("no reclaim starts with room to spare")
+		return 0, "", nil
+	}
+	s.w.Attention = func(_ context.Context, line string) error {
+		s.attention = append(s.attention, line)
+		return nil
+	}
+}
+
+func (s *TickEndCheckoutsSuite) TestEveryDueSampleEndsCheckoutsWithoutPressure() {
+	s.removed = 2
+	ran, line, err := s.w.Tick(s.T().Context(), false)
+	s.Require().NoError(err)
+	s.False(ran)
+	s.Equal("magus: disk 40.0 GiB free of 100.0 GiB on /w.\nDid: removed 2 ended jobs' checkouts.", line)
+	s.Equal([]string{line}, s.attention)
+	pending, err := TakePending(s.T().Context(), s.w.Store, float64(time.Now().UnixMilli()))
+	s.Require().NoError(err)
+	s.Equal(line, pending)
+	s.Equal(1, s.ends)
+}
+
+func (s *TickEndCheckoutsSuite) TestASampleNotDueEndsNothing() {
+	_, _, err := s.w.Tick(s.T().Context(), false)
+	s.Require().NoError(err)
+	_, _, err = s.w.Tick(s.T().Context(), false)
+	s.Require().NoError(err)
+	s.Equal(1, s.ends)
+}
+
+func (s *TickEndCheckoutsSuite) TestNothingEndedSaysNothing() {
+	ran, line, err := s.w.Tick(s.T().Context(), false)
+	s.Require().NoError(err)
+	s.False(ran)
+	s.Empty(line)
+	s.Empty(s.attention)
+	pending, err := TakePending(s.T().Context(), s.w.Store, float64(time.Now().UnixMilli()))
+	s.Require().NoError(err)
+	s.Empty(pending)
+}
+
+func (s *TickEndCheckoutsSuite) TestAFailureIsTheNextNotice() {
+	s.err = errors.New("store locked")
+	_, _, err := s.w.Tick(s.T().Context(), false)
+	s.Require().ErrorIs(err, s.err)
+	pending, err := TakePending(s.T().Context(), s.w.Store, float64(time.Now().UnixMilli()))
+	s.Require().NoError(err)
+	s.Equal("magus: ending ended jobs' checkouts stopped: store locked", pending)
+}
+
+func (s *TickEndCheckoutsSuite) TestItsOwnLimitIsAPartialPass() {
+	s.w.EndCheckouts = func(ctx context.Context) (int, error) {
+		<-ctx.Done()
+		return 1, ctx.Err()
+	}
+	ctx, cancel := context.WithTimeout(s.T().Context(), 300*time.Millisecond)
+	defer cancel()
+	_, line, err := s.w.Tick(ctx, false)
+	s.Require().NoError(err)
+	s.Contains(line, "Did: removed 1 ended job's checkout, then stopped at its ")
+}
+
+func (s *TickEndCheckoutsSuite) TestAReclaimReportsTheEndedCheckoutsFirst() {
+	s.w.Config = strings.Replace(s.w.Config, `"min_free_mb":0`, `"min_free_mb":51200`, 1)
+	s.removed = 1
+	s.w.Chunk = func(context.Context) (int, string, error) { return 1, "", nil }
+	ran, line, err := s.w.Tick(s.T().Context(), false)
+	s.Require().NoError(err)
+	s.True(ran)
+	s.Contains(line, "Did: removed 1 ended job's checkout; removed 1 worktree.")
 }

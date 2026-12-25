@@ -49,6 +49,33 @@ func (s *WorktreeSuite) TestOwnership() {
 	s.Empty(guardLine("/root", "/else where"))
 }
 
+func (s *WorktreeSuite) TestACheckoutAJobMadeIsOwnedWhereverItSits() {
+	row := func(id, root string, made bool, removed int64) types.Job {
+		return types.Job{Job: job.Job{ID: id, State: job.StatePass, Worktree: &job.Worktree{Root: root, Made: made, Removed: removed}}}
+	}
+	made := madeCheckouts(types.JobList{Jobs: []types.Job{
+		row("made", "/repos/magus-wt-made", true, 0),
+		row("adopted", "/repos/magus-wt-adopted", false, 0),
+		row("removed", "/repos/magus-wt-removed", true, 1766650000),
+		row("relative", "magus-wt-relative", true, 0),
+		{Job: job.Job{ID: "no-checkout", State: job.StatePass}},
+	}})
+	s.Equal(map[string]bool{"/repos/magus-wt-made": true}, made)
+
+	now := time.Now()
+	p := policy{main: "/repos/magus", own: "/repos/magus", made: made, now: now, keepRecent: time.Hour}
+	at := func(path string) observed {
+		return observed{worktree: worktree{Path: path, Branch: "agent-x", Tip: "abc"}, touched: now.Add(-2 * time.Hour)}
+	}
+	s.Equal("removable", p.classify(at("/repos/magus-wt-made")).Class)
+	s.Equal([]string{"foreign"}, p.classify(at("/repos/magus-wt-adopted")).Keys)
+	s.Equal([]string{"foreign"}, p.classify(at("/repos/magus-wt-removed")).Keys)
+
+	held := at("/repos/magus-wt-made")
+	held.dirty, held.unique = 2, 1
+	s.Equal([]string{"dirty", "unique"}, p.classify(held).Keys)
+}
+
 func (s *WorktreeSuite) TestFixture() {
 	var f struct {
 		Main       string `json:"main"`

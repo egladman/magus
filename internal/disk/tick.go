@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/file"
+	"github.com/egladman/magus/libs/text/plural"
 	"github.com/egladman/magus/types"
 )
 
@@ -22,7 +23,10 @@ type Watch struct {
 	Usage       func(context.Context, string) (types.DiskUsage, error)
 	Trim        func(ctx context.Context, fence time.Duration) (did []string, freed bool, err error)
 	Chunk       func(ctx context.Context) (removed int, kept string, err error)
-	Attention   func(context.Context, string) error
+	// EndCheckouts removes each checkout an ended job's fork made once removing it loses
+	// nothing, and counts those it removed, also when it returns an error.
+	EndCheckouts func(ctx context.Context) (removed int, err error)
+	Attention    func(context.Context, string) error
 }
 
 // Due checks only the mtime so a hook need not launch a process to read config.
@@ -54,6 +58,7 @@ func (w Watch) sample(ctx context.Context) (types.DiskSample, error) {
 }
 
 type tickPlan struct {
+	sampled  bool
 	run      bool
 	line     string
 	critical bool
@@ -79,6 +84,7 @@ func (w Watch) begin(ctx context.Context, force bool, t thresholds) (tickPlan, e
 		if err != nil {
 			return err
 		}
+		plan.sampled = true
 		d := decide(lastReading(samples, cur.Path), cur, t)
 		if chunkRunning(samples, cur.At) || (!force && !d.Reclaim && !d.Critical) {
 			return appendSamples(w.Store, cur)
@@ -93,7 +99,7 @@ func (w Watch) begin(ctx context.Context, force bool, t thresholds) (tickPlan, e
 		if force && fence == 0 {
 			fence = lowFenceMs
 		}
-		plan = tickPlan{run: true, critical: d.Critical, fence: time.Duration(fence) * time.Millisecond}
+		plan = tickPlan{sampled: true, run: true, critical: d.Critical, fence: time.Duration(fence) * time.Millisecond}
 		if d.Why == "" {
 			d.Why = "asked directly"
 		}
@@ -102,8 +108,9 @@ func (w Watch) begin(ctx context.Context, force bool, t thresholds) (tickPlan, e
 	return plan, err
 }
 
-// Tick samples the disk and runs at most one reclaim. A forced tick skips
-// the sampling interval and free-space triggers. The deadline comes from ctx.
+// Tick samples the disk, ends the checkouts of ended jobs on every sample whatever the
+// free space, and runs at most one reclaim. A forced tick skips the sampling interval
+// and free-space triggers. The deadline comes from ctx.
 func (w Watch) Tick(ctx context.Context, force bool) (ran bool, line string, err error) {
 	if err := ctx.Err(); err != nil {
 		return false, "", err
@@ -116,18 +123,56 @@ func (w Watch) Tick(ctx context.Context, force bool) (ran bool, line string, err
 	if err != nil {
 		return false, "", err
 	}
-	if !plan.run {
-		return false, plan.line, nil
+	if !plan.sampled {
+		return false, "", nil
 	}
-	line, err = w.reclaim(ctx, plan.fence, force || plan.critical)
+	ended, err := w.endCheckouts(ctx)
 	if err != nil {
-		failure := types.DiskSample{
-			At: float64(time.Now().UnixMilli()), Path: w.CWD, Action: "reclaimed",
-			Detail: "magus: a disk reclaim stopped: " + err.Error(),
+		return false, "", w.stopped(ctx, "ending ended jobs' checkouts", err)
+	}
+	if !plan.run {
+		if ended == "" {
+			return false, plan.line, nil
 		}
-		return false, "", errors.Join(err, writeSamples(context.WithoutCancel(ctx), w.Store, failure))
+		line, err := w.report(ctx, []string{ended}, "")
+		return false, line, err
+	}
+	line, err = w.reclaim(ctx, plan.fence, force || plan.critical, ended)
+	if err != nil {
+		return false, "", w.stopped(ctx, "a disk reclaim", err)
 	}
 	return true, line, nil
+}
+
+// stopped records the failure as the next notice, so the person hears of it.
+func (w Watch) stopped(ctx context.Context, what string, err error) error {
+	failure := types.DiskSample{
+		At: float64(time.Now().UnixMilli()), Path: w.CWD, Action: "reclaimed",
+		Detail: fmt.Sprintf("magus: %s stopped: %s", what, err.Error()),
+	}
+	return errors.Join(err, writeSamples(context.WithoutCancel(ctx), w.Store, failure))
+}
+
+// endCheckouts leaves at least two thirds of the remaining time for the reclaim.
+// Reaching its own limit is a partial pass the next sample resumes, not a failure.
+func (w Watch) endCheckouts(ctx context.Context) (string, error) {
+	budget := 3 * time.Minute
+	if deadline, ok := ctx.Deadline(); ok {
+		budget = min(budget, time.Until(deadline)/3)
+	}
+	limited, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	removed, err := w.EndCheckouts(limited)
+	did := "removed " + plural.Count(removed, "ended job's checkout", "ended jobs' checkouts")
+	switch {
+	case err != nil && ctx.Err() == nil && limited.Err() != nil:
+		return fmt.Sprintf("%s, then stopped at its %s limit", did, budget.Round(time.Second)), nil
+	case err != nil:
+		return "", err
+	case removed == 0:
+		return "", nil
+	}
+	return did, nil
 }
 
 // trim reserves at least a fifth of the remaining time for worktrees.
@@ -144,11 +189,16 @@ func (w Watch) trim(ctx context.Context, fence time.Duration) ([]string, bool, e
 	return w.Trim(limited, fence)
 }
 
-func (w Watch) reclaim(ctx context.Context, fence time.Duration, announce bool) (string, error) {
-	did, freed, err := w.trim(ctx, fence)
+func (w Watch) reclaim(ctx context.Context, fence time.Duration, announce bool, ended string) (string, error) {
+	var did []string
+	if ended != "" {
+		did = append(did, ended)
+	}
+	trimmed, freed, err := w.trim(ctx, fence)
 	if err != nil {
 		return "", err
 	}
+	did = append(did, trimmed...)
 	removed, kept, err := w.Chunk(ctx)
 	switch {
 	case err != nil:
@@ -158,10 +208,32 @@ func (w Watch) reclaim(ctx context.Context, fence time.Duration, announce bool) 
 	case removed > 1:
 		did = append(did, fmt.Sprintf("removed %d worktrees", removed))
 	}
+	if !freed && removed == 0 && ended == "" && !announce {
+		after, err := w.sample(ctx)
+		if err != nil {
+			return "", err
+		}
+		after.Action, after.Detail = "reclaimed", personLine(w.summary(after, did, kept))
+		said := types.DiskSample{At: after.At, Path: after.Path, Action: "said", Detail: "nothing freed"}
+		return "", writeSamples(ctx, w.Store, after, said)
+	}
+	return w.report(ctx, did, kept)
+}
+
+// report samples again so the line shows the space after the work in did.
+func (w Watch) report(ctx context.Context, did []string, kept string) (string, error) {
 	after, err := w.sample(ctx)
 	if err != nil {
 		return "", err
 	}
+	after.Action, after.Detail = "reclaimed", personLine(w.summary(after, did, kept))
+	if err := writeSamples(ctx, w.Store, after); err != nil {
+		return "", err
+	}
+	return after.Detail, w.Attention(ctx, after.Detail)
+}
+
+func (w Watch) summary(after types.DiskSample, did []string, kept string) report {
 	r := report{Path: after.Path, TotalBytes: after.TotalBytes, FreeBytes: after.FreeBytes, Did: did, Kept: kept}
 	if kept != "" {
 		r.Waiting = "`git worktree list` names them"
@@ -169,13 +241,5 @@ func (w Watch) reclaim(ctx context.Context, fence time.Duration, announce bool) 
 			r.Waiting = w.ListCommand + " lists them"
 		}
 	}
-	after.Action, after.Detail = "reclaimed", personLine(r)
-	if !freed && removed == 0 && !announce {
-		said := types.DiskSample{At: after.At, Path: after.Path, Action: "said", Detail: "nothing freed"}
-		return "", writeSamples(ctx, w.Store, after, said)
-	}
-	if err := writeSamples(ctx, w.Store, after); err != nil {
-		return "", err
-	}
-	return after.Detail, w.Attention(ctx, after.Detail)
+	return r
 }
