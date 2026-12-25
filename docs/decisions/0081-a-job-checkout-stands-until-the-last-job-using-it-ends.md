@@ -59,6 +59,7 @@ for a delay.
 | No row field and no workspace config key was added.                                                                                       | `job.Worktree`, `internal/config/config.go` unchanged                                          | done        |
 | The disk tick ends every ended job's checkout on each due sample, whatever the free space, within a third of its time.                    | `Watch.Tick` in `internal/disk/tick.go`, `TestTickEndCheckouts`                                | done        |
 | The disk reclaim owns a standing checkout a job's fork made wherever it sits, and keeps every refusal for dirty trees and unheld commits.  | `madeCheckouts`, `TestACheckoutAJobMadeIsOwnedWhereverItSits`                                  | done        |
+| On a checkout a row made, the `magus checkout` lock its fork took keeps nothing: the reclaim unlocks it to remove, and relocks it if removal fails. Any other lock keeps. | `magusLocked`, `TestMagusOwnLockOnAMadeCheckoutIsLiftedForTheRemoval` | done |
 
 Ownership survives the maker's row: deleting a maker row whose checkout stays is refused
 (`StageDelete` in `internal/jobs/store.go`), so the holder relation never outlives its record.

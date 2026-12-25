@@ -9,6 +9,7 @@ import (
 
 	"github.com/egladman/magus/libs/text/plural"
 	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/vcs"
 )
 
 // Options are supplied by the caller independently of any rows it confirms.
@@ -134,6 +135,12 @@ func processesByTree(lsof string, trees []worktree) (map[string][]string, error)
 	return pids, nil
 }
 
+// magusLocked reports the lock magus puts on every checkout it makes, on one a row made.
+// That lock guards against `git worktree prune`, not against removal, so it keeps nothing.
+func (p policy) magusLocked(o observed) bool {
+	return o.locked != nil && *o.locked == vcs.CheckoutLockReason && p.made[o.Path]
+}
+
 func (p policy) classify(o observed) Item {
 	item := Item{
 		Kind: "worktree", Class: "removable", Name: displayPath(o.Path, p.main),
@@ -160,7 +167,7 @@ func (p policy) classify(o observed) Item {
 	if o.dirty < 0 {
 		keep("gone", "checkout or Git metadata missing")
 	}
-	if o.locked != nil {
+	if o.locked != nil && !p.magusLocked(o) {
 		reason := "locked"
 		if *o.locked != "" {
 			reason += ": " + *o.locked

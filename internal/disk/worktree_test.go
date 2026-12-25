@@ -12,6 +12,7 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/vcs"
 )
 
 type WorktreeSuite struct{ suite.Suite }
@@ -74,6 +75,16 @@ func (s *WorktreeSuite) TestACheckoutAJobMadeIsOwnedWhereverItSits() {
 	held := at("/repos/magus-wt-made")
 	held.dirty, held.unique = 2, 1
 	s.Equal([]string{"dirty", "unique"}, p.classify(held).Keys)
+
+	ours, theirs := vcs.CheckoutLockReason, "in use"
+	locked := at("/repos/magus-wt-made")
+	locked.locked = &ours
+	s.Equal("removable", p.classify(locked).Class)
+	locked.locked = &theirs
+	s.Equal([]string{"locked"}, p.classify(locked).Keys)
+	adopted := at("/repos/magus-wt-adopted")
+	adopted.locked = &ours
+	s.Equal([]string{"foreign", "locked"}, p.classify(adopted).Keys)
 }
 
 func (s *WorktreeSuite) TestFixture() {

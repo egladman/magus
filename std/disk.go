@@ -13,6 +13,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -431,8 +432,8 @@ func diskGit(ctx context.Context, args []string, dir string) (string, int, error
 	if err := checkRead(ctx, dir); err != nil {
 		return "", 0, err
 	}
-	if len(args) >= 3 && args[0] == "worktree" && args[1] == "remove" {
-		if err := CheckWrite(ctx, args[2]); err != nil {
+	if len(args) >= 3 && args[0] == "worktree" && slices.Contains([]string{"remove", "unlock", "lock"}, args[1]) {
+		if err := CheckWrite(ctx, args[len(args)-1]); err != nil {
 			return "", 0, err
 		}
 	}
