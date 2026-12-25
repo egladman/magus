@@ -717,7 +717,7 @@ policy therefore lives in a host-free module of its own, and a magusfile-defined
 refused. Written into "A policy is a function of its measures alone" and the project
 option's example, which no longer calls down to the go spell's policy.
 
-### 2026-12-25: State set against the code
+### 2026-12-25: each row's state set against the code
 
 The record still read "not built" three weeks after #1097 shipped most of it. Each State
 row is now set from the code, with the file that proves it. Four items stay open:

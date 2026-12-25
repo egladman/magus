@@ -83,59 +83,30 @@ validation seat is different. A run takes it before it asks the
 budget and keeps it until its connection to the broker closes, so a run that waits for
 the budget holds its tree's validation seat meanwhile.
 
-```mermaid
-flowchart TB
-  subgraph agents["Job layer: counts rows, takes no slots"]
-    orch["orchestrator session"] -->|"spawn"| sub["subagent session"]
-    orch -->|"magus job fork"| row["job row"]
-    sub -->|"magus job exec"| lease["job lease (paths)"]
-    row -. "jobs.max_live, jobs.max_depth, tier cap: MGS3042" .-> row
-  end
+The gates a step passes before it executes, in order:
 
-  subgraph free["Takes nothing"]
-    reads["ls, describe, query, explain, refs"]
-    replay["cached step, dry run, --plan"]
-    exec["job exec, guard hook"]
-  end
-
-  subgraph work["Takes a budget seat"]
-    step["step that executes (run, affected)"]
-    fork["job fork validation: 1 slot, 2048 MiB"]
-    gb["graph build: 1 slot, 2400 MiB"]
-    brief["session --brief: 1 slot, 512 MiB"]
-    refresh["symbol refresh: 1 slot, 2048 MiB at each end"]
-  end
-
-  subgraph proc["One magus process"]
-    pool["scheduler pool: --concurrency or the profile's width"]
-    plock["project lock: flock per project, no wait, exit 75"]
-  end
-
-  subgraph host["The broker: one per user and host"]
-    vseat["validation seat: jobs.max_validations per job tree, waits without bound"]
-    budget["machine budget: slots = cores, MiB = usable RAM less a reserve"]
-    glock["graph build lock: one at a time, waits"]
-  end
-
-  orch -->|"magus job fork"| fork
-  sub -->|"magus run check --budget-wait 0"| step
-  reads -. "stale index: detached" .-> refresh
-  refresh -->|"runs each indexer as a step"| step
-
-  step -->|"1: lock"| plock
-  step -->|"2: leased run only"| vseat
-  vseat -->|"3: machine claim"| budget
-  step -->|"4: pool slots"| pool
-  fork --> budget
-  gb --> glock
-  gb --> budget
-  brief --> budget
-  refresh --> glock
-  refresh --> budget
-
-  budget -->|"full: wait budget_wait, then MGS3009; bad memory: MGS3053"| refuse["refused, exit 75, names the holders"]
-  pool -->|"full: queue; wedged 3 s: MGS3013"| wait["queued"]
+```text
+magus run / magus affected, one step
+ |
+ 1  project lock          one flock per project,     held: refused at once, exit 75
+ |                        once per run
+ |
+ 2  validation seat       leased runs only,          full: waits for a sibling's run,
+ |  (broker)              jobs.max_validations       no bound
+ |                        per job tree
+ |
+ 3  machine budget        slots = cores,             full: waits budget_wait, then
+ |  (broker)              MiB = RAM less a reserve   MGS3009; bad memory: MGS3053
+ |
+ 4  scheduler pool        --concurrency or the       full: queues; wedged 3 s: MGS3013
+ |  (this process)        profile's width
+ |
+ executes, holding its seat; a replayed step claims neither 2 nor 3
 ```
+
+`magus job fork`, `magus graph build`, `magus session --brief` and a symbol refresh skip
+1 and 4: they claim only 2 (under a lease) and 3. `magus graph build` and a symbol
+refresh also wait on the graph build lock, one at a time on the machine.
 
 ### The job layer
 
