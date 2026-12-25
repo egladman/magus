@@ -2416,7 +2416,6 @@ namewords:
     hack/dev/issue-mandate.buzz: [nextAt, toleranceFrom]
     hack/dev/issue-release.buzz: [levelOf]
     hack/dev/land-commits.buzz: [commitsOf]
-    hack/dev/merge-base-into-branches.buzz: [worktreeOf]
     hack/dev/merge-job-branches.buzz: [branchFrom, readyAt]
     hack/dev/modules/recompose.buzz: [describeAt, ownerOf, readsFor, subjectFrom]
     hack/dev/prune-comment-baseline.buzz: [scopeOf]
