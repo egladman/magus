@@ -53,14 +53,12 @@ func MirroredBinary(exe, root string) string {
 	return exe
 }
 
-// ForkWorktree makes job id's checkout at dir on a branch named id, at checkpoint or the
-// forker's revision, or adopts dir when it already stands as a linked checkout (made false).
-// binary (see [MirroredBinary]) is copied in only where [BuildsItsOwnMagus] is false; a
-// checkout that builds its own is left for its checkout.bootstrap
-// hook, so a dirty forker never blocks.
-// A job holding another checkout its fork made is refused; one holding an adopted checkout is
-// bound to dir, since moving it loses nothing. Nothing is stored: the caller records wt, or
-// discards it with [Store.DiscardWorktree] when the fork is refused.
+// ForkWorktree makes job id's checkout at dir on branch id, or adopts a linked checkout
+// already there (made false). binary (see [MirroredBinary]) is copied only where
+// [BuildsItsOwnMagus] is false.
+// A live job holding another made checkout is refused. An ended one releases it if removal
+// loses nothing, recorded on its row. The caller records wt, or calls
+// [Store.DiscardWorktree].
 func (s *Store) ForkWorktree(ctx context.Context, id, dir, checkpoint, binary string) (wt job.Worktree, made bool, err error) {
 	dir = filepath.Clean(dir)
 	// tip and resumed come from a gone checkout: its branch head and recorded base.
@@ -85,9 +83,42 @@ func (s *Store) ForkWorktree(ctx context.Context, id, dir, checkpoint, binary st
 			held.Kept = ""
 			followed, err := s.followCheckpoint(ctx, id, held, checkpoint, false)
 			return followed, false, err
-		case held.Made:
+		case held.Made && !rows[i].State.Terminal():
 			return job.Worktree{}, false, fmt.Errorf("jobs: %s already owns the checkout %s, which its fork made and magus removes once the job ends, so fork it with `--checkout %s` or let it end first",
 				id, held.Root, held.Root)
+		case held.Made:
+			here, err := filepath.Abs(s.root)
+			if err != nil {
+				return job.Worktree{}, false, err
+			}
+			kept := endCheckout(ctx, rows, here, rows[i], held, nil)
+			// A removal can fail after the directory is gone, which leaves nothing to resume in.
+			removed, err := checkoutGone(held)
+			if err != nil {
+				return job.Worktree{}, false, err
+			}
+			if !removed {
+				return job.Worktree{}, false, fmt.Errorf("jobs: %s has ended (%s) and its checkout %s stands because %s: fork it with `--checkout %s` to resume in it, or push or remove what it holds and fork again",
+					id, rows[i].State, held.Root, kept, held.Root)
+			}
+			// Left standing, a refused fork would leave the row naming an unregistered checkout.
+			if _, err := s.writeWorktree(ctx, id, func(w *job.Worktree) { w.Kept, w.Removed = "", time.Now().Unix() }); err != nil {
+				return job.Worktree{}, false, err
+			}
+			slog.InfoContext(ctx, fmt.Sprintf("job %s has ended, so its checkout %s is released: removed, holding no work", id, held.Root), attr.Notice("note"))
+			resumed = held.Base
+			drv, why := resolveDriver(ctx, held.Source)
+			if drv == nil {
+				return job.Worktree{}, false, fmt.Errorf("jobs: the checkout %s of %s is removed, and %s", held.Root, id, why)
+			}
+			if drv.Name() == "git" {
+				if head, err := drv.FindCommit(ctx, held.Source, "refs/heads/"+id); err != nil {
+					slog.InfoContext(ctx, fmt.Sprintf("the branch of %s cannot be read, so a new checkout starts at its checkpoint", id), attr.Error(err), attr.Notice("note"))
+				} else {
+					tip = head.ID
+					slog.InfoContext(ctx, fmt.Sprintf("a new checkout of %s resumes its branch at %.12s", id, tip), attr.Notice("note"))
+				}
+			}
 		}
 	}
 	if _, err := os.Stat(dir); err == nil {
