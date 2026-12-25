@@ -235,6 +235,7 @@ func TestStoreRecordsAnOutcomeWhenARowEnds(t *testing.T) {
 	require.Len(t, jobs, 1)
 	wantJob := newJobOutcome(ended, nil, jobs[0].Ended)
 	wantJob.ModelTier, wantJob.State = "bounded", job.StateFail
+	wantJob.ScopeBytes = int64(len(ended.Instructions())) // its one write path names no file yet
 	assert.Equal(t, wantJob, jobs[0])
 	assert.Positive(t, jobs[0].Ended)
 

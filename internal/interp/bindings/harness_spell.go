@@ -247,10 +247,9 @@ func cheapestTierModel(ctx context.Context, id string, tierModels map[string]str
 		strings.Join(slices.Sorted(maps.Keys(tierModels)), ", "), cheapest.Name(), set.Site(), cheapest.Name(), id)
 }
 
-// harnessTierHosts maps each harness in wired whose model rows declare tiers to its model
-// for every case in cases, for the declaration a workspace gets when its magusfile declares
-// none. A harness whose rows declare some tiers and not a case is an error naming the
-// missing row.
+// harnessTierHosts maps each wired harness whose model rows declare tiers to its model for
+// every case in cases, for the default declaration. A case with no row runs the model of
+// the case below when that one has a row; any other gap is an error naming it.
 func harnessTierHosts(ctx context.Context, cases, wired []string) (map[string][]string, error) {
 	hosts := map[string][]string{}
 	for _, id := range wired {
@@ -277,6 +276,9 @@ func harnessTierHosts(ctx context.Context, cases, wired []string) (map[string][]
 		models := make([]string, len(cases))
 		for i, c := range cases {
 			model, ok := rowTierModel(ctx, tiers, c)
+			if !ok && i > 0 {
+				model, ok = rowTierModel(ctx, tiers, cases[i-1])
+			}
 			if !ok {
 				return nil, fmt.Errorf("harness spell %q: its mgs_listModels rows name no model for tier %s, so add tier = %q to the row of the model that tier runs on",
 					id, c, c)

@@ -91,9 +91,9 @@ left-pad 1.3
 {"api_version": "safetyscissors.job-result/v1alpha2", "changed_paths": ["web/deps.txt"], "validation": {"command": "magus run test web", "output_ref": "out<hex>"}, "unresolved": {"risks": []}}
 -- apply.out --
 created upgrade/api, declared, with 1 write path(s)
-model tier: bounded (rank 1), default: "the declared default" at magus/modeltiers
+model tier: bounded (rank 2), default: "the declared default" at magus/modeltiers
 created upgrade/web, declared, with 1 write path(s)
-model tier: bounded (rank 1), default: "the declared default" at magus/modeltiers
+model tier: bounded (rank 2), default: "the declared default" at magus/modeltiers
 -- holders.out --
 upgrade/api  ~/src/ana
 upgrade/web  ~/src/ben

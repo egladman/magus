@@ -127,10 +127,10 @@ func WithSecrets(opts ...secrets.Option) Option {
 	return sdkOption("WithSecrets", func(o *options) { o.secretsOpts = append(o.secretsOpts, opts...) })
 }
 
-// SpawnCeiling is the workspace's approved spawn-above-parent-tier setting,
-// which a fork above its parent's tier follows as the guard's spawn does.
-func (w internals) SpawnCeiling(ctx context.Context) (builtin.Setting, error) {
-	return guard.SpawnCeilingSetting(ctx, w.Root())
+// RuleSetting is the workspace's approved setting for the builtin rule name, which a
+// fork follows for the rules it judges as the guard does.
+func (w internals) RuleSetting(ctx context.Context, name string) (builtin.Setting, error) {
+	return guard.RuleSetting(ctx, w.Root(), name)
 }
 
 // WithVersion supplies the running build's version so Open and Inspect can check it

@@ -89,7 +89,7 @@ type storeConfig struct {
 	modelRows       func() []model.Row
 	modelTierMatrix func(context.Context, types.ModelTierRequest) (*tier.Assignment, error)
 	spawnRule       func(parent, child tier.Tier) error
-	spawnCeiling    func(context.Context) (builtin.Setting, error)
+	ruleSetting     func(ctx context.Context, name string) (builtin.Setting, error)
 	owners          func(context.Context, []string) ([]string, error)
 	// priceContext is Location.PriceContext.
 	priceContext func(calls []types.AgentFacts) (tokens int64, usd float64, ok bool)
@@ -172,10 +172,11 @@ type Location struct {
 	// SpawnRule is the workspace's magus.WithSpawnRule. It judges a row whose tier and its
 	// parent's are both proven. Such a row with no rule is refused.
 	SpawnRule func(parent, child tier.Tier) error
-	// SpawnCeiling reads the workspace's spawn-above-parent-tier setting. A row SpawnRule
-	// ranks above its parent is refused only under deny. Such a row with no reader is
-	// refused.
-	SpawnCeiling func(context.Context) (builtin.Setting, error)
+	// RuleSetting reads the workspace's setting for a builtin rule a fork follows. Under
+	// deny, spawn-above-parent-tier refuses a row SpawnRule ranks above its parent, and
+	// model-tier-scope a scope predicted past its tier's cap. A row either would judge is
+	// refused with no reader.
+	RuleSetting func(ctx context.Context, name string) (builtin.Setting, error)
 	// Owners names the projects that own a list of files. It is asked only to fill a
 	// matrix's request; nil leaves the request's WriteProjects empty.
 	Owners func(ctx context.Context, files []string) ([]string, error)
@@ -209,7 +210,7 @@ type Location struct {
 // caller cannot mistake an unplaceable ledger for an empty one.
 func NewStore(loc Location) *Store {
 	s := &Store{storeConfig: storeConfig{root: loc.Root, actor: loc.Actor, cacheDir: loc.CacheDir, stateBase: loc.StateBase, outputs: loc.Outputs, activityBase: loc.ActivityBase, grader: loc.Grader, dryRun: loc.DryRun, build: cmp.Or(loc.Build, buildinfo.Build()), clock: loc.Clock,
-		modelTiers: loc.ModelTiers, modelRows: loc.ModelRows, modelTierMatrix: loc.ModelTierMatrix, spawnRule: loc.SpawnRule, spawnCeiling: loc.SpawnCeiling, owners: loc.Owners, priceContext: loc.PriceContext,
+		modelTiers: loc.ModelTiers, modelRows: loc.ModelRows, modelTierMatrix: loc.ModelTierMatrix, spawnRule: loc.SpawnRule, ruleSetting: loc.RuleSetting, owners: loc.Owners, priceContext: loc.PriceContext,
 		migrations: jobMigrations(), skew: loc.Skew, unfenced: new(sync.Once), authorizer: loc.Authorizer, personAtTerminal: loc.PersonAtTerminal}}
 	s.path, s.err = jobsPath(loc)
 	return s.open()
@@ -521,7 +522,7 @@ func (s *Store) writeHook(ctx context.Context, e *job.WriteEvent) error {
 }
 
 // assignTier gives a row whose requested model changed its tier, and refuses one above
-// its parent's.
+// its parent's or one whose new scope model-tier-scope refuses.
 func (s *Store) assignTier(ctx context.Context, e *job.WriteEvent) error {
 	row, prev := e.Row, e.Prev
 	if s.modelTiers != nil && (!e.Exists || prev.Agent.RequestedModel() != row.Agent.RequestedModel()) {
@@ -532,7 +533,12 @@ func (s *Store) assignTier(ctx context.Context, e *job.WriteEvent) error {
 		row.ModelTier = &assigned
 	}
 	if !e.Exists || prev.Agent.RequestedModel() != row.Agent.RequestedModel() || prev.Parent != row.Parent {
-		return refuseAboveParent(ctx, s.modelTiers, s.spawnRule, s.spawnCeiling, *row, e.Rows)
+		if err := refuseAboveParent(ctx, s.modelTiers, s.spawnRule, s.ruleSetting, *row, e.Rows); err != nil {
+			return err
+		}
+	}
+	if !e.Exists || prev.Agent.RequestedModel() != row.Agent.RequestedModel() || !slices.Equal(prev.Paths.Write, row.Paths.Write) {
+		return s.refuseScope(ctx, *row)
 	}
 	return nil
 }
