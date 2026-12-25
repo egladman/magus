@@ -91,7 +91,7 @@ func checkFile(pass *analysis.Pass, opts Options, f *ast.File, changed []gitdiff
 		if !ok || d.Body == nil {
 			continue
 		}
-		key := funcKey(d)
+		key := source.FuncKey(d)
 		if _, seen := sites[key]; !seen {
 			order = append(order, key)
 		}
@@ -197,29 +197,6 @@ func dropsError(pass *analysis.Pass, as *ast.AssignStmt) bool {
 	return false
 }
 
-// funcKey names a declaration "Recv.Name" or "Name", so a method and a
-// function of one name keep separate counts.
-func funcKey(d *ast.FuncDecl) string {
-	if d.Recv == nil || len(d.Recv.List) == 0 {
-		return d.Name.Name
-	}
-	t := d.Recv.List[0].Type
-	for {
-		switch x := t.(type) {
-		case *ast.StarExpr:
-			t = x.X
-		case *ast.IndexExpr:
-			t = x.X
-		case *ast.IndexListExpr:
-			t = x.X
-		case *ast.Ident:
-			return x.Name + "." + d.Name.Name
-		default:
-			return d.Name.Name
-		}
-	}
-}
-
 // baseCounts counts the reasonless blank assignments per function in the base
 // text. A file the base lacks counts nothing.
 func baseCounts(base []byte) (map[string]int, error) {
@@ -234,7 +211,7 @@ func baseCounts(base []byte) (map[string]int, error) {
 	}
 	for _, decl := range f.Decls {
 		if d, ok := decl.(*ast.FuncDecl); ok && d.Body != nil {
-			counts[funcKey(d)] += len(sitesIn(fset, f, d))
+			counts[source.FuncKey(d)] += len(sitesIn(fset, f, d))
 		}
 	}
 	return counts, nil

@@ -13,3 +13,10 @@ proofread:
     diagram.buzz: {code-comment-budget: 74, code-comment-sentence: 121, comment-caps: 4, comment-history: 3, doc-path: 1}
     embed.go: {code-comment-budget: 2}
     embed_test.go: {code-comment-sentence: 1}
+
+namewords:
+  # file: [Recv.Name or Name] of each function or method whose name ends in a word
+  # libs/conventions/namewords/refused-words.yaml refuses. namewords judges the .go
+  # rows, hack/lint/names-say-what-not-where.buzz the .buzz rows. The list only shrinks.
+  baseline:
+    diagram.buzz: [callTo, colorOf, dirAt, refsAt, stageDirsOf]
