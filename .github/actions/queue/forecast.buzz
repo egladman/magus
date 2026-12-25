@@ -9,6 +9,8 @@ import "time";
 
 final TIMESTAMP = "2006-01-02T15:04:05Z";
 final WEEK_MS = 604800000.0;
+// MAX_RUNS counts only runs that validated. A plan-only run holds no validator
+// time. Counting it lets a quiet day or a stalled plan drop the depth to one.
 final MAX_RUNS = 8;
 
 // Budget three runner hours per partition behind the front. The upper
@@ -51,11 +53,10 @@ export fun estimate(limit: int, repo: str, now: double, get: fun (path: str) > r
             return result\fail::<int>("queue forecast received no workflow_runs list");
         }
         final seconds = mut [<int>];
-        var fetched = 0;
         var sampled = 0;
         var failures = 0;
         foreach (run in runs!) {
-            if (fetched >= MAX_RUNS) {
+            if (sampled >= MAX_RUNS) {
                 break;
             }
             final event = run.q("event").stringValue();
@@ -77,7 +78,6 @@ export fun estimate(limit: int, repo: str, now: double, get: fun (path: str) > r
             if (page.error -> err) {
                 return result\fail::<int>(err.message);
             }
-            fetched += 1;
             final doc = serialize\jsonDecode(page.value!);
             final jobs = doc.q("jobs").list();
             if (jobs == null or doc.q("total_count").integerValue() != jobs!.len()) {
@@ -110,8 +110,8 @@ export fun estimate(limit: int, repo: str, now: double, get: fun (path: str) > r
     }
 }
 
-// Forecasting is optional. Bound the delay to one listing and at most
-// eight job pages with a short timeout and no polling or retries.
+// Forecasting is optional. Bound the delay to one listing of 50 runs. Each
+// listed run costs one job page, with a short timeout and no retries.
 export fun depth(limit: int) > result\Result::<int> {
     final repo = os\env("GITHUB_REPOSITORY") ?? "";
     final api = os\env("GITHUB_API_URL") ?? "";
