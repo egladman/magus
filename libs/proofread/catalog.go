@@ -186,6 +186,21 @@ var coreTexts = map[Rule]ruleText{
 			"speaks as its author, and the rule leaves it alone. Quoted words and code are mentions, so " +
 			"a reader's question (\"how do I build this?\") passes, as do \"I/O\" and a link's text.",
 	},
+	RuleThirdPerson: {
+		code:      "PRF1007",
+		dimension: DimensionStance,
+		catches:   "a signed text that names its own author, or states a decision through a designator such as \"the person ruled\"",
+		why: "House style: a pull request, commit, issue, changelog entry or review is published under its " +
+			"author's name, so a reader takes the author's name or a role phrase for someone else. \"The person " +
+			"ruled it out on 12-23\" also puts an appeal to authority where the reason belongs: state the reason " +
+			"itself, or link the decision record that holds it. The caller passes the author's names, which count " +
+			"anywhere, and the designators its workspace uses for the author, which count only as the subject of a " +
+			"verb of deciding, a passive agent, a genitive such as \"the person's ruling\", or after \"per\". A " +
+			"verb that also describes a product, such as \"picked\", counts only where the designator opens a " +
+			"clause or the sentence dates the decision, so \"the model the user picked\" passes. Code, quotes, " +
+			"URLs, @mentions and signed trailers are mentions. With no names and no designators, the rule " +
+			"judges nothing.",
+	},
 	RuleBlame: {
 		code:      "PRF2001",
 		dimension: DimensionStance,

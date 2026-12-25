@@ -687,6 +687,11 @@ specific behind it, and padding.
 - `tense`: the present tense, describing the code after the change, with no `will`. A page
   may speak as the project (`we believe`), but no author is the actor of a change
   (`we added`), and a pull request names no author at all.
+- `third-person`: a pull request, commit, issue, changelog entry or review is published as
+  its author, who is `I` there. It names neither the author nor `the person` or `the user`
+  stating a decision (`the person ruled`, `per the person`); it gives the reason, or links
+  the decision record. The guard and the `pr-description` check pass the head commit's
+  author name, and `hack/policy/proofread.buzz` holds the designators.
 
 Hand-written text an agent loads, such as AGENTS.md, is `agent-brief` and meets three
 more rules: no sentence over 25 words (`terse-sentence`), no paragraph or list item over

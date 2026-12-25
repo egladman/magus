@@ -749,6 +749,34 @@ func TestRunFailsOnlyOnFindingsPastTheBaseline(t *testing.T) {
 	}
 }
 
+func TestRunReportsTheAuthorTheNameAndDesignatorFilesHold(t *testing.T) {
+	dir := t.TempDir()
+	names := writeFile(t, dir, "names", "Eli Gladman\n\nEli\n")
+	designators := writeFile(t, dir, "designators", "the person\n")
+	args := []string{"change-description", "--stdin", "-only", "third-person", "-decisions", houseTable(t, proofread.RuleThirdPerson),
+		"-author-names", names, "-author-designators", designators}
+
+	code, out, errOut := runArgs(t, args, "Pin the cache key so a rebuild reuses it.\n\nEli Gladman wants it; the person ruled it in on 12-23.\n")
+	if code != exitFindings || errOut != "" {
+		t.Fatalf("run: code %d stderr %q, want code %d", code, errOut, exitFindings)
+	}
+
+	for _, want := range []string{`"match":"Eli Gladman"`, `"match":"the person ruled"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout lacks %s:\n%s", want, out)
+		}
+	}
+}
+
+func TestRunRefusesAnAuthorNamesFileItCannotRead(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "names")
+
+	code, _, errOut := runArgs(t, []string{"change-description", "--stdin", "-author-names", missing}, "Pin the key.\n")
+	if code == exitOK || !strings.HasPrefix(errOut, "proofread: --author-names: open "+missing) {
+		t.Errorf("run: code %d stderr %q, want a refusal naming --author-names", code, errOut)
+	}
+}
+
 // ungraded gives a run of a kind that names no -minimum a minimum of 0, so a
 // case about anything but the grade needs no decisions table to hold one.
 func ungraded(args []string) []string {

@@ -1,0 +1,17 @@
+A signed text that refers to its own author as a third party: by name, or by a designator stating a decision.
+-- hit/change-description designators=the%20person,the%20user --
+The person ruled the old key out on 12-23.
+It drops a gamble the person ruled out.
+Per the user, the name stays.
+-- hit/commit-message names=Eli%20Gladman,Eli --
+record Eli's picks in the spec
+-- hit/review-reply names=Eli designators=the%20person --
+The person's ruling keeps it; the cache stays.
+-- pass/change-description names=Eli designators=the%20person,the%20user --
+- Spawn keeps the model the user picked.
+- A person who runs the session reads the log.
+- The rule refuses "the person ruled" and `Eli`.
+-- pass/commit-message names=Eli --
+record my picks in the spec
+-- pass/review-reply names=Eli designators=the%20person --
+I ruled that out: it misses on every rebuild.
