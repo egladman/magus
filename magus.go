@@ -216,7 +216,7 @@ type Magus struct {
 	spawnRule SpawnRule
 	// docsCommands is WithDocsCommands's; zero without one, and then the docs
 	// adapter judges no command a page cites.
-	docsCommands knowledge.CommandTree
+	docsCommands types.CommandTree
 	// cacheBackend is WithCacheBackend's; nil without one, when the magusfile may wire
 	// one instead.
 	cacheBackend types.CacheBackend

@@ -600,7 +600,7 @@ type knowledgeSources struct {
 	tree           *knowledge.TreeWalk // nil when there is no root to walk
 	log            *slog.Logger
 	// commands is WithDocsCommands's tree; zero when the open had none.
-	commands knowledge.CommandTree
+	commands types.CommandTree
 }
 
 func (s knowledgeSources) symbolInputs() symbolIngestInputs {

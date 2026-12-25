@@ -109,7 +109,7 @@ type Inputs struct {
 	// Commands is the CLI's root command. A doc's `magus <cmd>` is judged against its
 	// children and global flags; left zero, the docs shard judges no command and
 	// records one unjudged ref instead.
-	Commands CommandTree
+	Commands types.CommandTree
 	// Notes carries the workspace's human-authored notes with their anchors already
 	// resolved to node IDs (empty unless knowledge.notes.path is declared). Committed to
 	// the repo, so deterministic and remote-shareable.

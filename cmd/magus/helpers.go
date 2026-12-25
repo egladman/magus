@@ -247,16 +247,16 @@ func cliOptions() []magus.Option {
 
 // docsCommands is the CLI the docs adapter judges a page's `magus <cmd>`
 // against. help sits outside the root's children, and a page may cite it.
-func docsCommands() knowledge.CommandTree {
+func docsCommands() types.CommandTree {
 	root := commands.Root.Spec.Command
 	root.Children = append(slices.Clone(root.Children), commands.Help)
 	return commandTree(root)
 }
 
-func commandTree(c command.Command) knowledge.CommandTree {
-	t := knowledge.CommandTree{Name: c.Name, Usage: c.Usage}
+func commandTree(c command.Command) types.CommandTree {
+	t := types.CommandTree{Name: c.Name, Usage: c.Usage}
 	for _, f := range c.Flags {
-		t.Flags = append(t.Flags, knowledge.CommandFlag{Name: f.Name, TakesValue: f.Kind != command.Bool})
+		t.Flags = append(t.Flags, types.CommandFlag{Name: f.Name, TakesValue: f.Kind != command.Bool})
 	}
 	for _, child := range c.Children {
 		t.Children = append(t.Children, commandTree(child))

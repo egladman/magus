@@ -522,13 +522,13 @@ func TestAssembleDocsDocumentsTheTargetsARunNames(t *testing.T) {
 
 // testCLI has the real tree's shapes: closed groups, open commands and a
 // global flag that takes a value.
-var testCLI = CommandTree{
+var testCLI = types.CommandTree{
 	Name:  "magus",
-	Flags: []CommandFlag{{Name: "o", TakesValue: true}},
-	Children: []CommandTree{
-		{Name: "graph", Usage: "magus graph <build|push>", Children: []CommandTree{{Name: "build"}, {Name: "push"}}},
+	Flags: []types.CommandFlag{{Name: "o", TakesValue: true}},
+	Children: []types.CommandTree{
+		{Name: "graph", Usage: "magus graph <build|push>", Children: []types.CommandTree{{Name: "build"}, {Name: "push"}}},
 		{Name: "help"},
-		{Name: "job", Usage: "magus job <fork|exit>", Children: []CommandTree{{Name: "fork"}, {Name: "exit"}}},
+		{Name: "job", Usage: "magus job <fork|exit>", Children: []types.CommandTree{{Name: "fork"}, {Name: "exit"}}},
 		{Name: "ls"},
 		{Name: "query"},
 		{Name: "run"},
@@ -670,7 +670,7 @@ func (s *DocsRefSuite) TestNoCommandTreeRecordsOneUnjudgedRef() {
 	ws := testkit.NewWorkspace(s.T())
 	ws.Write("docs/page.md", "`magus ls`.\n`magus qurey` and `magus ls`.\n")
 
-	d, _ := assembleDocsIn(WalkTree(ws.Root()), nil, nil, "", CommandTree{})
+	d, _ := assembleDocsIn(WalkTree(ws.Root()), nil, nil, "", types.CommandTree{})
 
 	s.Equal([]unknownRef{{Kind: refUnjudged, Name: unjudgedCommands, Line: 1}}, s.decodeRefs(d))
 }

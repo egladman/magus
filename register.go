@@ -8,7 +8,6 @@ import (
 
 	"github.com/egladman/magus/broker"
 	"github.com/egladman/magus/internal/agent/model"
-	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/guard/steps"
@@ -33,7 +32,7 @@ type options struct {
 	stepRules   []StepRule
 	secretsOpts []secrets.Option
 	// docsCommands is WithDocsCommands's tree.
-	docsCommands knowledge.CommandTree
+	docsCommands types.CommandTree
 }
 
 // sdkOption sets what only this package reads. On a bare Load it records
@@ -84,7 +83,7 @@ func WithEnv(env []string) Option {
 // WithDocsCommands hands the knowledge build the CLI that a docs page's
 // `magus <cmd>` is judged against. Without it the docs shard judges no command
 // and records one finding that says so.
-func WithDocsCommands(tree knowledge.CommandTree) Option {
+func WithDocsCommands(tree types.CommandTree) Option {
 	return sdkOption("WithDocsCommands", func(o *options) { o.docsCommands = tree })
 }
 
