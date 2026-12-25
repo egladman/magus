@@ -99,10 +99,30 @@ func (s *refusedSuite) TestAFileNoProjectHoldsFails() {
 	s.Contains(strings.Join(seen, "\n"), "no go.mod at or above")
 }
 
-func (s *refusedSuite) TestAPackageOutsideTheModuleFails() {
-	var seen errorsSeen
-	s.Require().NoError(lint(&seen, s.T().Cleanup, Options{Module: module}, "", map[string]string{"other/a/a.go": "package a\n"}, "other/a"))
-	s.Contains(strings.Join(seen, "\n"), "outside module dom")
+func (s *refusedSuite) TestAPackageOutsideTheModuleIsJudgedByItsOwnModule() {
+	s.run("", map[string]string{
+		"other/go.mod":           "module other\n",
+		"other/port/port.go":     "package port\n\ntype Seeker interface{ SeekTo(n int) }\n",
+		"ext.example/seek/at.go": "package seek\n\ntype ReaderAt interface{ ReadAt() }\n",
+		"other/a/a.go": `package a
+
+import (
+	"ext.example/seek"
+	"other/port"
+)
+
+var (
+	_ port.Seeker   = Tape{}
+	_ seek.ReaderAt = Tape{}
+)
+
+type Tape struct{}
+
+func (Tape) SeekTo(n int) {} // want ` + "`SeekTo ends in the word \"To\"`" + `
+
+func (Tape) ReadAt() {}
+`,
+	}, "other/a")
 }
 
 func (s *refusedSuite) TestTheEmbeddedTableListsEachWordWithItsReason() {
