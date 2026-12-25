@@ -194,8 +194,11 @@ export fun mgs_getHarness() > Harness {
 // Cursor reads skills from .agents/skills, .cursor/skills and .claude/skills (probed on
 // cursor-agent 2026.10.01). .agents/skills is the one Codex reads too, so one install
 // serves both.
+// disable-model-invocation is documented for Claude Code and OpenCode; no page that names
+// Cursor confirms it yet. A host ignores a key it does not know, so it is harmless here.
+// https://code.claude.com/docs/en/skills, https://opencode.ai/docs/skills/
 export fun mgs_getSkills() > HarnessSkills {
-    return HarnessSkills{paths = [".agents/skills"]};
+    return HarnessSkills{paths = [".agents/skills"], frontmatter = {"disable-model-invocation": "true"}};
 }
 
 // Cursor loads a skill by reading its SKILL.md, and the preToolUse matcher covers Read, so
@@ -321,6 +324,13 @@ test "only a check before a tool call or a spawn waits the guard bound" {
 
 test "mgs_getSkills names .agents/skills" {
     assert\equal(mgs_getSkills().paths.join(","), want: ".agents/skills", message: "a directory cursor-agent reads skills from");
+}
+
+test "mgs_getSkills turns off model invocation" {
+    final skills = mgs_getSkills();
+    assert\equal(skills.frontmatter.size(), want: 1, message: "one switch");
+    assert\equal(skills.frontmatter["disable-model-invocation"], want: "true", message: "a skill loads only when named or demanded");
+    assert\equal(skills.files.len(), want: 0, message: "Cursor reads no file beside SKILL.md");
 }
 
 test "guard command is the shipped Cursor Buzz port, not a shell script" {

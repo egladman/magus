@@ -2570,6 +2570,9 @@ github.com/egladman/magus/types.HarnessReplace const HarnessChangeOp = "replace"
 github.com/egladman/magus/types.HarnessRetire const HarnessChangeOp = "retire"
 github.com/egladman/magus/types.HarnessSet const HarnessChangeOp = "set"
 github.com/egladman/magus/types.HarnessSkills type struct
+github.com/egladman/magus/types.HarnessSkills.Check method func() error
+github.com/egladman/magus/types.HarnessSkills.Files field map[string]string "json:\"files,omitempty\""
+github.com/egladman/magus/types.HarnessSkills.Frontmatter field map[string]string "json:\"frontmatter,omitempty\""
 github.com/egladman/magus/types.HarnessSkills.Paths field []string "json:\"paths\""
 github.com/egladman/magus/types.HarnessTool type struct
 github.com/egladman/magus/types.HarnessTool.Capability field ToolCapability "json:\"capability\""

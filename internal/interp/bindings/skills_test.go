@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egladman/magus/internal/agent"
@@ -13,6 +14,7 @@ import (
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 type skillsWorkspace struct {
@@ -119,4 +121,78 @@ func TestSkillsNeedsAWorkspace(t *testing.T) {
 	sess := skillsSession(t, ctx)
 	_, err := callSkills(t, ctx, sess, "summary")
 	assert.ErrorContains(t, err, "no workspace on the context")
+}
+
+const implicitOffBody = "policy:\n  allow_implicit_invocation: false\n"
+
+// HarnessSkillsSuite pins how a harness spell declares the switches its host reads beside
+// an installed skill. It also pins what install writes from the embedded spells.
+type HarnessSkillsSuite struct{ suite.Suite }
+
+func TestHarnessSkillsSuite(t *testing.T) { suite.Run(t, new(HarnessSkillsSuite)) }
+
+func (s *HarnessSkillsSuite) load(name, skills string) (agent.HarnessDescriptor, error) {
+	id := harnessSource(s.T(), name, "export fun mgs_getSkills() > HarnessSkills { return "+skills+"; }\n")
+	d, _, ok, err := loadHarnessFromSpell(context.Background(), id)
+	if err == nil {
+		s.Require().True(ok)
+	}
+	return d, err
+}
+
+func (s *HarnessSkillsSuite) TestFrontmatterAndFilesDecodeIntact() {
+	d, err := s.load("skills-switch-test", `HarnessSkills{paths = [".x/skills"], frontmatter = {"disable-model-invocation": "true"}, files = {"agents/openai.yaml": "policy:\n  allow_implicit_invocation: false\n"}}`)
+	s.Require().NoError(err)
+	s.Equal(types.HarnessSkills{
+		Paths:       []string{".x/skills"},
+		Frontmatter: map[string]string{"disable-model-invocation": "true"},
+		Files:       map[string]string{"agents/openai.yaml": implicitOffBody},
+	}, d.Skills)
+}
+
+func (s *HarnessSkillsSuite) TestAFileOutsideTheSkillDirectoryIsRefused() {
+	_, err := s.load("skills-escape-test", `HarnessSkills{paths = [".x/skills"], files = {"../escape.yaml": "x"}}`)
+	s.ErrorContains(err, `skills file "../escape.yaml" must be a clean path inside the skill directory`)
+}
+
+func (s *HarnessSkillsSuite) TestAnAbsoluteFileIsRefused() {
+	_, err := s.load("skills-absolute-test", `HarnessSkills{paths = [".x/skills"], files = {"/etc/escape.yaml": "x"}}`)
+	s.ErrorContains(err, `skills file "/etc/escape.yaml" must be a clean path inside the skill directory`)
+}
+
+func (s *HarnessSkillsSuite) TestTheShippedSpellsTurnOffDescriptionLoading() {
+	declared, err := shippedHarnessSkills()
+	s.Require().NoError(err)
+	s.Equal(map[string]string{"disable-model-invocation": "true"}, declared["claude-code/harness"].Frontmatter)
+	s.Equal(map[string]string{"disable-model-invocation": "true"}, declared["cursor/harness"].Frontmatter)
+	s.Equal(map[string]string{"disable-model-invocation": "true"}, declared["opencode/harness"].Frontmatter)
+	s.Equal(map[string]string{"agents/openai.yaml": implicitOffBody}, declared["codex/harness"].Files)
+
+	got, err := agent.ShippedHostSwitches()
+	s.Require().NoError(err)
+	s.Equal(agent.HostSwitches{
+		Frontmatter: map[string]string{"disable-model-invocation": "true"},
+		Files:       map[string]string{"agents/openai.yaml": implicitOffBody},
+	}, got)
+}
+
+func (s *HarnessSkillsSuite) TestInstallWritesTheShippedSwitchesIntoEverySkill() {
+	root := s.T().TempDir()
+	written, _, _, err := skillCatalog().InstallSkillTree(root, ".agents/skills", false, false)
+	s.Require().NoError(err)
+	var skills int
+	for _, rel := range written {
+		if filepath.Base(rel) != "SKILL.md" {
+			continue
+		}
+		skills++
+		body, err := os.ReadFile(filepath.Join(root, rel))
+		s.Require().NoError(err)
+		front, _, _ := strings.Cut(strings.TrimPrefix(string(body), "---\n"), "\n---\n")
+		s.Contains(strings.Split(front, "\n"), "disable-model-invocation: true", rel)
+		openai, err := os.ReadFile(filepath.Join(root, filepath.Dir(rel), "agents", "openai.yaml"))
+		s.Require().NoError(err, rel)
+		s.Equal(implicitOffBody, string(openai), rel)
+	}
+	s.NotZero(skills)
 }

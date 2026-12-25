@@ -26,7 +26,10 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
-func TestMain(m *testing.M) { testkit.Main(m) }
+func TestMain(m *testing.M) {
+	RegisterShippedSkillsLoader(testHarnessSkills)
+	testkit.Main(m)
+}
 
 // TestLocalSkillNameIsReserved keeps magus out of the one name a workspace is
 // told it owns.
@@ -50,7 +53,8 @@ func testCatalog(t *testing.T) *Catalog {
 	for _, source := range skillSources {
 		files[source.bodyPath] = &fstest.MapFile{Data: []byte(fmt.Sprintf("# %s\n", source.name))}
 	}
-	return NewCatalog(files, "## Magus\n\nUse the graph.\n", "magus.knowledge/v1alpha6")
+	// These fixtures pin layout and stamps; host_switch_test.go pins the switches.
+	return NewCatalog(files, "## Magus\n\nUse the graph.\n", "magus.knowledge/v1alpha6").WithHarnessSkills(HostSwitches{})
 }
 
 func TestCatalogInstallsAndVerifiesSkillTree(t *testing.T) {
@@ -353,10 +357,11 @@ func TestBundledSkillSections(t *testing.T) {
 			skill, err := catalog.Render(def, tier.SkillVariantShort)
 			require.NoError(t, err)
 			files := catalog.installFiles(skill)
-			require.Len(t, files, 2)
+			require.Len(t, files, 3)
 			assert.Equal(t, "SKILL.md", files[0].name)
 			assert.Equal(t, referenceFile, files[1].name)
-			for _, file := range files {
+			assert.Equal(t, filepath.FromSlash(testSwitchFile), files[2].name)
+			for _, file := range files[:2] {
 				assert.Contains(t, string(file.body), "skill-content: "+catalog.SkillDigest(def.Name))
 			}
 			anchors := map[string]bool{}
@@ -424,7 +429,7 @@ func TestTestDesignReferenceIncludesDelegatedWorkflow(t *testing.T) {
 	assert.NotContains(t, decision, "trend(")
 	skill := renderTestSkill(t, catalog, "magus-test-design", tier.SkillVariantShort)
 	files := catalog.installFiles(skill)
-	require.Len(t, files, 2)
+	require.Len(t, files, 3)
 	assert.Contains(t, string(files[0].body), "(reference.md)")
 	assert.NotContains(t, string(files[0].body), decision)
 	assert.Equal(t, referenceFile, files[1].name)
@@ -1392,7 +1397,7 @@ func (s *stampGradingSuite) TestOneSkillsChangeRestampsOnlyThatSkill() {
 		files[source.bodyPath] = &fstest.MapFile{Data: []byte(fmt.Sprintf("# %s\n", source.name))}
 	}
 	files[skillSources[0].bodyPath] = &fstest.MapFile{Data: []byte("# edited\n")}
-	edited := NewCatalog(files, "## Magus\n\nUse the graph.\n", "magus.knowledge/v1alpha6")
+	edited := NewCatalog(files, "## Magus\n\nUse the graph.\n", "magus.knowledge/v1alpha6").WithHarnessSkills(HostSwitches{})
 
 	location := HarnessSkillLocation{ID: "test", Path: dest}
 	graded := edited.gradeDest(dir, location)

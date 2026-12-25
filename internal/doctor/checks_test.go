@@ -1,6 +1,7 @@
 package doctor
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -758,6 +759,27 @@ func TestCheckAgentSkills(t *testing.T) {
 			Hint:    []string{"agent", "harness", "install", "--id", "test-host"},
 		}
 		require.Equal(t, want, withoutWording(got))
+	})
+
+	t.Run("installed copy missing a switch -> stale, naming the switch", func(t *testing.T) {
+		w := testkit.NewWorkspace(t)
+		writeDoctorHarness(t, w)
+		catalog := agent.Default(types.KnowledgeAPIVersion)
+		_, _, err := catalog.WriteSkillTree(w.Root(), ".agents/skills", false)
+		require.NoError(t, err)
+		path := w.Path(".agents/skills/magus-query/SKILL.md")
+		body, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(path, bytes.Replace(body, []byte("disable-model-invocation: true\n"), nil, 1), 0o644))
+		r := &runner{ws: boundWorkspace(t, w.Root(), "test-host")}
+		r.opts.skills = catalog
+
+		got := r.checkAgentSkills(t.Context())
+
+		assert.Equal(t, check.Fail, got.Status)
+		assert.Contains(t, strings.Join(got.Details, "\n"),
+			"magus-query lacks front matter disable-model-invocation: true, so a host may load it when its description matches")
+		assert.Equal(t, []string{"agent", "harness", "install", "--id", "test-host"}, got.Hint)
 	})
 
 	t.Run("stamped orphan -> the reinstall is the fix, since install prunes it", func(t *testing.T) {
