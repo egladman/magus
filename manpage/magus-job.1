@@ -3,7 +3,7 @@
 magus\-job \- Fork a job, take it, return it with its result, and verify that result
 .SH SYNOPSIS
 .B magus
-.RI "job <fork|apply|exec|exit|reap|watch|run|graph|rm|prune|pause|resume|stop> [flags]"
+.RI "job <fork|apply|write\-paths|exec|exit|reap|watch|run|graph|rm|prune|pause|resume|stop|pin|advance|grant> [flags]"
 .SH DESCRIPTION
 Delegated work on the shell's own lifecycle. A JOB is the unit of work; a LEASE
 is the grant one holder has on it: its write and read paths, plus the one check

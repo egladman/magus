@@ -262,7 +262,7 @@ func agentHarnessCommand(ctx context.Context, rootOverride string, args []string
 		agentHarnessUsage(os.Stdout)
 		return nil
 	default:
-		return exit.Usagef("magus agent harness: unknown subcommand %q (want install, link, or verify)", args[0])
+		return exit.Usagef("magus agent harness: unknown subcommand %q (want one of %s)", args[0], strings.Join(childWords(commands.AgentHarness), ", "))
 	}
 }
 
@@ -572,7 +572,7 @@ func resolveHarnessIDs(ctx context.Context, rootOverride, id string) ([]string, 
 }
 
 func agentHarnessUsage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: magus agent harness <install|link|verify> [flags]")
+	fmt.Fprintf(w, "Usage: magus agent harness <%s> [flags]\n", strings.Join(childWords(commands.AgentHarness), "|"))
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Install or verify harnesses selected with magus\\harness.provider(<spell>), or link workspace source paths from JSON on stdin.")
 	fmt.Fprintln(w, "verify runs the wired guard command against a synthetic event rather than trusting")

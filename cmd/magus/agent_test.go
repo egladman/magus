@@ -28,7 +28,22 @@ import (
 	"github.com/rogpeppe/go-internal/testscript"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
+
+type AgentHarnessSuite struct{ suite.Suite }
+
+func TestAgentHarnessSuite(t *testing.T) { suite.Run(t, new(AgentHarnessSuite)) }
+
+func (s *AgentHarnessSuite) TestTheUsageListsEveryDeclaredChild() {
+	var out strings.Builder
+	agentHarnessUsage(&out)
+	s.Contains(out.String(), "Usage: magus agent harness <verify|install|link|help> [flags]\n")
+}
+
+func (s *AgentHarnessSuite) TestHelpDispatchesAsTheTreeDeclaresIt() {
+	s.NoError(agentHarnessCommand(s.T().Context(), "", []string{"help"}))
+}
 
 func TestEmbeddedSkillsAreWellFormed(t *testing.T) {
 	defs, err := agentSkills.EmbeddedSkills()

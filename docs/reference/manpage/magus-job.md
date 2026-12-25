@@ -11,7 +11,7 @@ Fork a job, take it, return it with its result, and verify that result
 
 ## Synopsis
 
-**magus** job \<fork|apply|exec|exit|reap|watch|run|graph|rm|prune|pause|resume|stop\> [flags]
+**magus** job \<fork|apply|write-paths|exec|exit|reap|watch|run|graph|rm|prune|pause|resume|stop|pin|advance|grant\> [flags]
 
 ## Description
 
