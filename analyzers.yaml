@@ -2580,3 +2580,238 @@ namewords:
     - path: benchmarks/large-monorepo/queue-local.buzz
       symbol: approval_at
       reason: the queue provider dispatches its approval_at op by this function's name
+
+blankerror:
+  # Functions that drop an error with no reason on its line, each waiting on its
+  # owner's call. A count may only shrink, and every row reaches zero by release.
+  baseline:
+    # no plain handling for a dropped error from call
+    - {path: broker/client.go, symbol: Client.Release, count: 1}
+    # no plain handling for a dropped error from call
+    - {path: broker/client.go, symbol: Client.claim, count: 1}
+    # no plain handling for a dropped error from call
+    - {path: broker/client.go, symbol: Client.connect, count: 2}
+    # no plain handling for a dropped error from call
+    - {path: broker/client.go, symbol: Client.parkedCall, count: 1}
+    # no plain handling for a dropped error from SetCrashOutput
+    - {path: broker/crash.go, symbol: Client.watchCrashes, count: 1}
+    # no plain handling for a dropped error from Checkpoint
+    - {path: cmd/magus/checkpoint.go, symbol: checkpointCommand, count: 1}
+    # drops a parse failure (Parse) and goes on with a zero or partial value
+    - {path: cmd/magus/main.go, symbol: bindGlobalsAfterSubcommand, count: 1}
+    # drops a parse failure (Parse) and goes on with a zero or partial value
+    - {path: cmd/magus/main.go, symbol: dispatchAdopted, count: 1}
+    # no plain handling for a dropped error from ReadFile
+    - {path: cmd/magus/notes.go, symbol: notesEdit, count: 1}
+    # no plain handling for a dropped error from loadMagus
+    - {path: cmd/magus/query.go, symbol: openWorkspaceForRead, count: 1}
+    # drops a parse failure (ParseBool) and goes on with a zero or partial value
+    - {path: cmd/magus/run.go, symbol: runReadsPlan, count: 1}
+    # drops a failed write of stored state (SaveLastTarget); the owner decides whether losing it is safe
+    - {path: cmd/magus/x.go, symbol: x, count: 1}
+    # no plain handling for a dropped error from ConfinedToGeneratedSection
+    - {path: describe.go, symbol: Magus.describeFile, count: 1}
+    # no plain handling for a dropped error from probeVersions
+    - {path: install.go, symbol: Magus.prewarmInstallProbes, count: 1}
+    # drops a parse failure (Unmarshal) and goes on with a zero or partial value
+    - {path: internal/agent/bindings.go, symbol: InstalledHosts, count: 1}
+    # drops a traversal or group error (WalkDir), so the result may be partial
+    - {path: internal/cache/eviction.go, symbol: Cache.DiskBytes, count: 1}
+    # no plain handling for a dropped error from gcBlobs
+    - {path: internal/cache/eviction.go, symbol: Cache.evictOldest, count: 1}
+    # drops a traversal or group error (WalkDir), so the result may be partial
+    - {path: internal/cache/eviction.go, symbol: Cache.outputsBytes, count: 1}
+    # drops a traversal or group error (WalkDir), so the result may be partial
+    - {path: internal/cache/eviction.go, symbol: Cache.outputsSizeForKey, count: 1}
+    # drops a traversal or group error (WalkDir), so the result may be partial
+    - {path: internal/cache/eviction.go, symbol: Cache.scanManifests, count: 2}
+    # drops a failed write of stored state (Append); the owner decides whether losing it is safe
+    - {path: internal/cache/inflight.go, symbol: inflight.appendLocked, count: 1}
+    # no plain handling for a dropped error from KeyInputsByKey
+    - {path: internal/cache/last_entry.go, symbol: Cache.LastRecordedRun, count: 1}
+    # no plain handling for a dropped error from Grow
+    - {path: internal/cache/log.go, symbol: PrettyHandler.repaint, count: 1}
+    # drops a failed write of stored state (ReplaceFile); the owner decides whether losing it is safe; drops a failed write of stored state (PersistKeyInputs); the owner decides whether losing it is safe
+    - {path: internal/cache/publish.go, symbol: Cache.storeFetchedBundle, count: 2}
+    # drops a failed write of stored state (Rename); the owner decides whether losing it is safe
+    - {path: internal/cache/remote.go, symbol: Cache.importArtifact, count: 1}
+    # no plain handling for a dropped error from NewDecoder
+    - {path: internal/cache/remotetest/gha.go, symbol: GHA.createEntry, count: 1}
+    # no plain handling for a dropped error from NewDecoder
+    - {path: internal/cache/remotetest/gha.go, symbol: GHA.downloadURL, count: 1}
+    # no plain handling for a dropped error from NewDecoder
+    - {path: internal/cache/remotetest/gha.go, symbol: GHA.finalize, count: 1}
+    # drops a failed write of stored state (put); the owner decides whether losing it is safe
+    - {path: internal/cache/tier.go, symbol: remoteTier.backfill, count: 1}
+    # no plain handling for a dropped error from SchedSetaffinity
+    - {path: internal/cache/topology_linux.go, symbol: pinThread, count: 1}
+    # drops a parse failure (Unmarshal) and goes on with a zero or partial value
+    - {path: internal/config/load.go, symbol: StaleBinaryScripts, count: 1}
+    # drops a parse failure (Unmarshal) and goes on with a zero or partial value
+    - {path: internal/config/load.go, symbol: unknownKeyError, count: 1}
+    # no plain handling for a dropped error from RegisterValidation
+    - {path: internal/config/validate.go, symbol: newValidator, count: 4}
+    # no plain handling for a dropped error from Size
+    - {path: internal/doctor/terminal.go, symbol: runner.checkTerminal, count: 1}
+    # drops a parse failure (Atoi) and goes on with a zero or partial value
+    - {path: internal/dry/eval.go, symbol: toDiag, count: 2}
+    # no plain handling for a dropped error from CallValue
+    - {path: internal/dry/magus_file.go, symbol: evalAndProbe, count: 1}
+    # drops a traversal or group error (WalkDir), so the result may be partial; no plain handling for a dropped error from Add
+    - {path: internal/file/watch/watch.go, symbol: walkAndWatchCollect, count: 2}
+    # drops a parse failure (Atoi) and goes on with a zero or partial value
+    - {path: internal/graph/knowledge/guard.go, symbol: readGuardIndex, count: 1}
+    # drops a parse failure (Atoi) and goes on with a zero or partial value
+    - {path: internal/graph/knowledge/symbols.go, symbol: parseRefProvenance, count: 1}
+    # drops a failed write of stored state (Bind); the owner decides whether losing it is safe
+    - {path: internal/guard/binding.go, symbol: bindOnExec, count: 1}
+    # drops a failed write of stored state (AppendRequest); the owner decides whether losing it is safe
+    - {path: internal/guard/compat.go, symbol: fileCompatRow, count: 1}
+    # drops a parse failure (Unmarshal) and goes on with a zero or partial value
+    - {path: internal/guard/cost.go, symbol: costState.noteRefs, count: 1}
+    # drops a parse failure (Unmarshal) and goes on with a zero or partial value
+    - {path: internal/guard/cost.go, symbol: costState.toolCalls, count: 1}
+    # drops a failed write of stored state (ReplaceFile); the owner decides whether losing it is safe
+    - {path: internal/guard/cost.go, symbol: writeCostState, count: 1}
+    # no plain handling for a dropped error from Getwd
+    - {path: internal/guard/guard.go, symbol: Dependencies.judging, count: 1}
+    # drops a failed write of stored state (Update); the owner decides whether losing it is safe
+    - {path: internal/guard/lapse.go, symbol: rememberSettings, count: 1}
+    # drops a parse failure (Atoi) and goes on with a zero or partial value
+    - {path: internal/guard/read.go, symbol: sedRange, count: 2}
+    # drops a failed write of stored state (RecordRework); the owner decides whether losing it is safe
+    - {path: internal/guard/rework.go, symbol: recordRework, count: 1}
+    # drops a traversal or group error (Glob), so the result may be partial
+    - {path: internal/guard/search.go, symbol: liveDeclarations, count: 1}
+    # no plain handling for a dropped error from MatchScripts
+    - {path: internal/guard/shell.go, symbol: servedScripts, count: 1}
+    # drops a failed write of stored state (WriteFile); the owner decides whether losing it is safe
+    - {path: internal/guard/split_run.go, symbol: writeLastRun, count: 1}
+    # drops a failed write of stored state (AppendRequest); the owner decides whether losing it is safe
+    - {path: internal/guard/stall.go, symbol: fileStallRow, count: 1}
+    # drops a failed write of stored state (ReplaceFile); the owner decides whether losing it is safe
+    - {path: internal/guard/stall.go, symbol: writeStall, count: 1}
+    # drops a parse failure (Atoi) and goes on with a zero or partial value
+    - {path: internal/guard/translate.go, symbol: parseCodeAlternative, count: 1}
+    # drops a failed write of stored state (ReplaceFile); the owner decides whether losing it is safe
+    - {path: internal/guard/worker_context.go, symbol: tierContextCap, count: 1}
+    # no plain handling for a dropped error from OpenObjectBatch
+    - {path: internal/guard/workspace_rules.go, symbol: headPolicy.readBatch, count: 1}
+    # drops a failed write of stored state (ReplaceFile); the owner decides whether losing it is safe
+    - {path: internal/guard/workspace_rules.go, symbol: headPolicy.writePending, count: 1}
+    # drops a failed write of stored state (RecordUnattributedWrite); the owner decides whether losing it is safe
+    - {path: internal/guard/write.go, symbol: gradeUnattributedEdit, count: 1}
+    # drops a failed write of stored state (WithLock); the owner decides whether losing it is safe
+    - {path: internal/hint/served_next.go, symbol: AppendServedNext, count: 1}
+    # drops a failed write of stored state (ReplaceFile); the owner decides whether losing it is safe
+    - {path: internal/hint/served_next.go, symbol: rotateServedNext, count: 1}
+    # no plain handling for a dropped error from Provide
+    - {path: internal/interp/bindings/modules.go, symbol: RegisterModules, count: 2}
+    # no plain handling for a dropped error from sessionParent
+    - {path: internal/interp/bindings/opencode/plugin.go, symbol: plugin.parentSession, count: 1}
+    # drops a parse failure (Unmarshal) and goes on with a zero or partial value
+    - {path: internal/interp/bindings/opencode/runtime.go, symbol: decideVerdict, count: 1}
+    # no plain handling for a dropped error from ResolveFiber
+    - {path: internal/interp/bindings/target.go, symbol: buildBuzzUses, count: 1}
+    # drops a failed write of stored state (WriteFileAtomic); the owner decides whether losing it is safe
+    - {path: internal/interp/pry_history.go, symbol: history.rewriteLocked, count: 1}
+    # no plain handling for a dropped error from Getwd
+    - {path: internal/interp/repl.go, symbol: Pry, count: 1}
+    # no plain handling for a dropped error from Getwd
+    - {path: internal/interp/repl.go, symbol: Repl, count: 1}
+    # no plain handling for a dropped error from Set
+    - {path: internal/interp/repl.go, symbol: replFooter.paint, count: 1}
+    # drops a failed write of stored state (Store); the owner decides whether losing it is safe
+    - {path: internal/interp/runtime.go, symbol: loadMagusfileFacts, count: 1}
+    # drops a failed write of stored state (Mutate); the owner decides whether losing it is safe
+    - {path: internal/jobs/checkout.go, symbol: HardenWritten, count: 1}
+    # drops a failed write of stored state (ReplaceFile); the owner decides whether losing it is safe
+    - {path: internal/jobs/checkout.go, symbol: Store.sweepRecords, count: 1}
+    # drops a failed write of stored state (Update); the owner decides whether losing it is safe
+    - {path: internal/jobs/checkout.go, symbol: Store.writeRecordsSwept, count: 1}
+    # drops a failed write of stored state (Link); the owner decides whether losing it is safe
+    - {path: internal/jobs/checkout.go, symbol: dropRecord, count: 1}
+    # no plain handling for a dropped error from touchedDeclarations
+    - {path: internal/jobs/claim.go, symbol: sharedFilesNote, count: 1}
+    # no plain handling for a dropped error from Abs
+    - {path: internal/jobs/lifecycle.go, symbol: Store.acrossCheckouts, count: 1}
+    # drops a failed write of stored state (AppendRequest); the owner decides whether losing it is safe
+    - {path: internal/jobs/narrow.go, symbol: Store.requestRelease, count: 1}
+    # drops a failed write of stored state (WriteFileAtomic); the owner decides whether losing it is safe
+    - {path: internal/jobs/observe.go, symbol: footprintCache.write, count: 1}
+    # no plain handling for a dropped error from holderTrail
+    - {path: internal/jobs/outcome.go, symbol: endings.hold, count: 1}
+    # drops a failed write of stored state (ReplaceFile); the owner decides whether losing it is safe
+    - {path: internal/jobs/owner.go, symbol: Store.EndSession, count: 1}
+    # drops a failed write of stored state (OpenRequest); the owner decides whether losing it is safe
+    - {path: internal/jobs/owner.go, symbol: noteAttention, count: 1}
+    # drops a traversal or group error (GlobWalk), so the result may be partial
+    - {path: internal/jobs/regenerated.go, symbol: outputProbes, count: 1}
+    # drops a traversal or group error (Glob), so the result may be partial
+    - {path: internal/jobs/regenerated.go, symbol: writtenFiles, count: 2}
+    # drops a traversal or group error (Wait), so the result may be partial
+    - {path: internal/jobs/status.go, symbol: headsAbove, count: 1}
+    # drops a traversal or group error (Wait), so the result may be partial
+    - {path: internal/jobs/status.go, symbol: placeRead.rows, count: 1}
+    # no plain handling for a dropped error from SubmitJob
+    - {path: internal/maintenance/maintenance.go, symbol: runDue, count: 1}
+    # drops a failed write of stored state (Write); the owner decides whether losing it is safe
+    - {path: internal/pipe/pipe.go, symbol: writeExitRecord, count: 1}
+    # no plain handling for a dropped error from Kevent
+    - {path: internal/pipe/wait_darwin.go, symbol: awaitExit, count: 1}
+    # no plain handling for a dropped error from MkdirAll
+    - {path: internal/proc/sockdir/sockdir_unix.go, symbol: Dir, count: 1}
+    # no plain handling for a dropped error from Syscall
+    - {path: internal/proc/spawn/pty_darwin.go, symbol: ptsname, count: 2}
+    # no plain handling for a dropped error from discard
+    - {path: internal/queue/candidate.go, symbol: buildMerge, count: 1}
+    # no plain handling for a dropped error from discard
+    - {path: internal/queue/candidate.go, symbol: checkout, count: 1}
+    # drops a failed write of stored state (appendCall); the owner decides whether losing it is safe
+    - {path: internal/recorder/calls.go, symbol: AppendCall, count: 1}
+    # no plain handling for a dropped error from body
+    - {path: internal/report/envelope.go, symbol: envelope.appendJSONL, count: 1}
+    # no plain handling for a dropped error from Exec
+    - {path: internal/service/journal.go, symbol: Journal.Sweep, count: 1}
+    # no plain handling for a dropped error from CommandContext
+    - {path: internal/service/runner.go, symbol: runStopCommand, count: 1}
+    # no plain handling for a dropped error from Flock
+    - {path: internal/spell/seed_darwin.go, symbol: seedAbandoned, count: 1}
+    # drops a traversal or group error (WalkDir), so the result may be partial
+    - {path: internal/workspace/provider_cache.go, symbol: matchedFileIdentities, count: 1}
+    # drops a failed write of stored state (Rename); the owner decides whether losing it is safe
+    - {path: libs/image/staging.go, symbol: replaceDir, count: 1}
+    # no plain handling for a dropped error from New
+    - {path: magus.go, symbol: Open, count: 1}
+    # no plain handling for a dropped error from Yield
+    - {path: magus.go, symbol: forEachSpell, count: 1}
+    # no plain handling for a dropped error from Apply
+    - {path: magus.go, symbol: goDeclaredTargets, count: 1}
+    # drops a traversal or group error (Wait), so the result may be partial
+    - {path: plan.go, symbol: Magus.traceAnchors, count: 1}
+    # drops a failed write of stored state (WriteFileAtomic); the owner decides whether losing it is safe; drops a failed write of stored state (ReplaceFile); the owner decides whether losing it is safe
+    - {path: probe.go, symbol: Magus.storeProbe, count: 3}
+    # drops a traversal or group error (Wait), so the result may be partial
+    - {path: run.go, symbol: Magus.probeReadings, count: 1}
+    # no plain handling for a dropped error from AcquireN
+    - {path: std/archive.go, symbol: archiveHoldThreads, count: 1}
+    # no plain handling for a dropped error from Dirty
+    - {path: std/magus.go, symbol: MagusDiagnoseDrift, count: 1}
+    # no plain handling for a dropped error from AcquireN
+    - {path: std/os.go, symbol: ProcWithSlots, count: 1}
+    # drops a failed write of stored state (WriteFileAtomic); the owner decides whether losing it is safe
+    - {path: symbol.go, symbol: recordRefreshFailure, count: 1}
+    # drops a failed write of stored state (WriteFileAtomic); the owner decides whether losing it is safe
+    - {path: symbol_stamp.go, symbol: writeSymbolStamp, count: 1}
+    # no plain handling for a dropped error from bisectStep
+    - {path: vcs/git.go, symbol: gitVCS.Bisect, count: 1}
+    # no plain handling for a dropped error from PrunePreserved
+    - {path: vcs/git.go, symbol: gitVCS.Preserve, count: 1}
+    # no plain handling for a dropped error from gitOutput
+    - {path: vcs/git.go, symbol: sweepScratchRefs, count: 1}
+    # no plain handling for a dropped error from PrunePreserved
+    - {path: vcs/hg.go, symbol: hgVCS.Preserve, count: 1}
+    # no plain handling for a dropped error from Run
+    - {path: vcs/jj.go, symbol: jjVCS.ExportRevision, count: 1}
+    # drops a parse failure (Unquote) and goes on with a zero or partial value
+    - {path: vcs/jj.go, symbol: jjVCS.MergeDriverCommand, count: 1}

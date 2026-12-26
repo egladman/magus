@@ -237,3 +237,16 @@ namewords:
     token/token.go: [scanner.peekByteAt]
     vm/chunk.go: [Chunk.LineAt, Chunk.lineAt]
     vm/value.go: [Value.ObjectFieldAt, mapObj.removeAt]
+
+blankerror:
+  # Functions that drop an error with no reason on its line, each waiting on its
+  # owner's call. A count may only shrink, and every row reaches zero by release.
+  baseline:
+    # drops a failed write of stored state (Store); the owner decides whether losing it is safe
+    - {path: bytecode_precompile.go, symbol: Session.precompileChunk, count: 1}
+    # drops a failed write of stored state (saveCachedChunk); the owner decides whether losing it is safe
+    - {path: session.go, symbol: Session.execCached, count: 1}
+    # no plain handling for a dropped error from collectDeclImports
+    - {path: session.go, symbol: Session.syncHostTypes, count: 1}
+    # no plain handling for a dropped error from Provide
+    - {path: std/std.go, symbol: RegisterWithOutput, count: 1}

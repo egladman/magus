@@ -94,3 +94,18 @@ namewords:
     embed/sources.buzz: [indentOf, sliceOf, splitOf]
     embed/split.buzz: [languageOf]
     magusfile.buzz: [revOf]
+
+blankerror:
+  # Functions that drop an error with no reason on its line, each waiting on its
+  # owner's call. A count may only shrink, and every row reaches zero by release.
+  baseline:
+    # drops a traversal or group error (Wait), so the result may be partial
+    - {path: embed/cmd/embed/main.go, symbol: readAtRev, count: 1}
+    # no plain handling for a dropped error from FinalizeAll
+    - {path: embed/teacher/nomicbert.go, symbol: Encoder.run, count: 1}
+    # no plain handling for a dropped error from Check
+    - {path: eval/splice.go, symbol: GoChecker.Errors, count: 1}
+    # drops a traversal or group error (Wait), so the result may be partial
+    - {path: eval/splice.go, symbol: MakeTree, count: 1}
+    # no plain handling for a dropped error from ParseInt
+    - {path: probe/pilot.go, symbol: ParseUsage, count: 2}

@@ -44,3 +44,12 @@ namewords:
   baseline:
     pick/pick.go: [session.matchAt]
     screen/screen.go: [Terminal.StyleAt]
+
+blankerror:
+  # Functions that drop an error with no reason on its line, each waiting on its
+  # owner's call. A count may only shrink, and every row reaches zero by release.
+  baseline:
+    # no plain handling for a dropped error from Grow
+    - {path: notify/notify.go, symbol: Stack.paint, count: 1}
+    # no plain handling for a dropped error from refilter
+    - {path: pick/pick.go, symbol: session.still, count: 1}

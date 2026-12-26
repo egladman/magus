@@ -94,3 +94,10 @@ namewords:
     job/job.go: [Job.PausedAt, StaleAt]
     job/store_grants_test.go: [StoreGrantsSuite.lowersAt]
     session/session_test.go: [loadAt, openAt]
+
+blankerror:
+  # Functions that drop an error with no reason on its line, each waiting on its
+  # owner's call. A count may only shrink, and every row reaches zero by release.
+  baseline:
+    # drops a failed write of stored state (Rewrite); the owner decides whether losing it is safe
+    - {path: session/fold.go, symbol: FoldKind, count: 1}
