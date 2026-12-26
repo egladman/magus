@@ -625,32 +625,32 @@ func (s *landedSuite) TestADeletionOnBothSidesIsNotTheBranchsOwn() {
 	s.Equal([]string{"a.go"}, landed)
 }
 
-func (s *landedSuite) contentLanded() int {
+func (s *landedSuite) reachedContent() int {
 	driver, why := resolveDriver(s.T().Context(), s.wt.Root())
 	s.Require().NotNil(driver, why)
 	head, err := driver.FindCommit(s.T().Context(), s.wt.Root(), "")
 	s.Require().NoError(err)
 	target, err := driver.FindCommit(s.T().Context(), s.repo.Root(), "")
 	s.Require().NoError(err)
-	paths, _ := contentLanded(s.T().Context(), driver, s.row, head, s.repo.Root(), target)
+	paths, _ := reachedContent(s.T().Context(), driver, s.row, head, s.repo.Root(), target)
 	return paths
 }
 
-func (s *landedSuite) TestADeletionOnBothSidesHasLanded() {
+func (s *landedSuite) TestADeletionOnBothSidesHasReached() {
 	s.wt.Git("rm", "-q", "out.txt")
 	s.wt.Git("commit", "-q", "-m", "drop out")
 	s.repo.Git("rm", "-q", "out.txt")
 	s.repo.Git("commit", "-q", "-m", "squash")
 
-	s.Equal(1, s.contentLanded())
+	s.Equal(1, s.reachedContent())
 }
 
-func (s *landedSuite) TestAnUncommittedDeletionHasNotLanded() {
+func (s *landedSuite) TestAnUncommittedDeletionHasNotReached() {
 	s.wt.Git("rm", "-q", "out.txt")
 	s.repo.Git("rm", "-q", "out.txt")
 	s.repo.Git("commit", "-q", "-m", "squash")
 
-	s.Zero(s.contentLanded())
+	s.Zero(s.reachedContent())
 }
 
 func (s *landedSuite) TestALineThatDoesNotResolveBroughtNothingIn() {

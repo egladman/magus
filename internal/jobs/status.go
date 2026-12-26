@@ -19,6 +19,7 @@ import (
 	qtypes "github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/vcs"
 )
 
 // placeKind is where a row's work stands, read from the commit the row recorded.
@@ -500,7 +501,7 @@ func (r placeRead) place(ctx context.Context, row job.Job) workPlace {
 	if err != nil {
 		return r.unread(p, fmt.Sprintf("whether a base holds %s: %v", p.Name(), err))
 	}
-	if missing == 0 || r.upstreamLanded(ctx, p.Branch, row.Head) {
+	if missing == 0 || r.upstreamReached(ctx, p.Branch, row.Head) {
 		p.Place = placeMain
 		return p
 	}
@@ -583,19 +584,19 @@ func (r placeRead) missing(ctx context.Context, at, head, checkpoint string) (in
 	if known {
 		return missing, nil
 	}
-	_, missing, err := reachedPastCheckpoint(ctx, r.driver, r.root, at, head, checkpoint)
+	reach, err := vcs.Reached(ctx, r.driver, r.root, at, head, vcs.Since(checkpoint))
 	if err != nil {
 		return 0, err
 	}
 	r.mu.Lock()
-	r.answers.record(key, missing)
+	r.answers.record(key, reach.Missing)
 	r.mu.Unlock()
-	return missing, nil
+	return reach.Missing, nil
 }
 
-// upstreamLanded reports a branch at head behind its own pushed copy, which a
+// upstreamReached reports a branch at head behind its own pushed copy, which a
 // base holds: the forge merged what was pushed after the row ended.
-func (r placeRead) upstreamLanded(ctx context.Context, branch, head string) bool {
+func (r placeRead) upstreamReached(ctx context.Context, branch, head string) bool {
 	pushed, tracked := r.upstreams[branch]
 	if branch == "" || !tracked || pushed == head {
 		return false
