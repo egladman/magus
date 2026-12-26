@@ -58,7 +58,6 @@ model tier: design (rank 3), job: "the job names the tier design"
 In the docs:
 
 - [The spawn rules read model tiers](../decisions/0009-cost-profiles-for-agent-sessions.md#the-spawn-rules-read-model-tiers)
-- [ADR 0095: a tier is spend, a kind is change, and postconditions say done](../decisions/0095-a-tier-is-spend-a-kind-is-change-and-postconditions-say-done.md#adr-0095-a-tier-is-spend-a-kind-is-change-and-postconditions-say-done)
 - [Model tiers](../guides/jobs/model-tiers.md#model-tiers)
 - [MGS1052: a model tier declaration cannot be used](../reference/codes/magusfile/MGS1052.md#mgs1052-a-model-tier-declaration-cannot-be-used)
 - [MGS3055: a spawn or fork above its parent's model tier](../reference/codes/sandbox/MGS3055.md#mgs3055-a-spawn-or-fork-above-its-parents-model-tier)
