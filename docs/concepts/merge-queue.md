@@ -21,7 +21,8 @@ prefix `describe` reports and a merge method (`merge-queue: squash`) on the pull
 or on a stack's top. From there the queue:
 
 - builds a candidate per change, main plus every change ahead of it in its partition,
-  then gates up to `--depth` of them at once, each running only what its own change adds;
+  then gates up to `--depth` of them at once; a gate under `--only` runs what its whole
+  chain adds, and green covers every change in it;
 - keeps changes whose affected sets are disjoint in separate partitions, which never wait
   on each other;
 - merges a change stacked on another after it, with its own delta measured from that
@@ -469,10 +470,15 @@ the remote never had. `plan` builds no candidate and works in either.
 which changes are stacked on which, drops what conflicts with main on its own (kicked
 back with the conflicting files and the commits that touched them), and partitions the
 rest. `validate --only <id>` validates one change: the changes beneath it in its
-partition are merged under it but not gated, which is how a CI system spreads one plan
-over separate jobs; a red there waits rather than kicks back, since it may be a change
-beneath it that failed. `--parallel` caps the work done at once, and means the number of
-CPUs when zero, for `plan` and `validate` alike.
+partition are merged under it and gated with it, on every unit the chain reaches, which
+is how a CI system spreads one plan over separate jobs. A green gate covers the chain:
+each change beneath gets a merge verdict `covered_by` the top, and apply rebuilds and
+merges each as its own commit. A red there waits rather than kicks back, since it may be
+a change beneath it that failed; only a red with nothing beneath it sends its author
+back. Several jobs may decide one change: apply keeps a merge over a kick and a kick
+over a wait, and settles only a merge until every job has reported. `--parallel` caps
+the work done at once, and means the number of CPUs when zero, for `plan` and
+`validate` alike.
 
 `apply <source>` reads the plan and the verdicts from one source, which carries both:
 
@@ -950,10 +956,12 @@ and runs none of it. In this repository they are two GitHub Actions workflows, a
 verdicts pass between them one change at a time:
 
 1. `queue.yaml` (read-only), run on main by a push or a dispatch, plans, then fans the
-   plan out as a job matrix, one `validate --only <id>` job per change up to the depth of
-   each partition. The planner uses recent validation times and runner failures
-   to pick a depth below the configured ceiling. Missing history gives one slot
-   per partition and a warning. History cannot make a validation pass.
+   plan out as a job matrix, one `validate --only <id>` job per rung of a ladder in each
+   partition: the changes at 1, 2, 4 and on, then the last. A green rung merges every
+   change beneath it, so sixteen changes cost five jobs, and the next run starts above
+   what merged. The planner uses recent validation times and runner failures to pick the
+   number of rungs below the configured ceiling, never fewer than the front and the top.
+   Missing history gives those two and a warning. History cannot make a validation pass.
 2. `queue-apply.yaml` starts alongside validation. It waits for completion or
    for a successful upload with at most forty minutes left on every running
    validator. That leaves twenty minutes of the app token's hour for writes.
