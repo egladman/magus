@@ -1,8 +1,7 @@
 namespace lint;
 
 // run holds this repository's footprint check: the conventions target keys exactly the
-// files its analyzers read. orphans.buzz, its inverse, runs with it. analyzers.buzz lists
-// it; it is no entry.
+// files its analyzers read. analyzers.buzz lists it beside the rules; it is no entry.
 
 import "assert";
 import "fs";
@@ -14,7 +13,6 @@ import "magus/lint";
 import "libs/analyzer/analyzer" as analyzer;
 import "libs/analyzer/runner" as runner;
 import "libs/analyzer/support" as support;
-import "hack/lint/orphans" as orphans;
 
 // FOOTPRINT names the check: conventions keys on exactly what the rules read.
 export final FOOTPRINT = "conventions-keys-on-what-the-rules-read";
@@ -98,7 +96,7 @@ export fun footprintFindings(read: [str], declared: [str], nested: [str], line: 
 
 // footprint runs footprintFindings against the tree w walks: the files globs match, the
 // root's conventions declaration and the workspace's nested projects. globs are every
-// rule's reads. orphans' findings follow, over the files it reads.
+// rule's reads.
 export fun footprint(globs: [str], w: analyzer\Walk) > result\Result::<[Finding]> {
     try {
         final files = runner\walk(".", w: w);
@@ -106,8 +104,7 @@ export fun footprint(globs: [str], w: analyzer\Walk) > result\Result::<[Finding]
             return result\Result::<[Finding]>{ error = files.error };
         }
         final read = files.value!.filter(fun (index: int, f: str) > bool
-            => path\matchesAny(globs, path: f) or path\matchesAny(SOURCES, path: f)
-                or path\matchesAny(orphans\reads(), path: f));
+            => path\matchesAny(globs, path: f) or path\matchesAny(SOURCES, path: f));
         final nested = mut [<str>];
         final projectsResult = support\projects();
         if (projectsResult.error != null) {
@@ -139,15 +136,7 @@ export fun footprint(globs: [str], w: analyzer\Walk) > result\Result::<[Finding]
                 hint = "conventions is what runs analyzers.buzz; update this check if the target was renamed." }]);
         }
         final line = support\findLine(fs\readFile("magusfile.buzz"), needle: "export fun conventions(");
-        final keyed = footprintFindings(read, declared: declared!, nested: nested, line: line);
-        if (keyed.error != null) {
-            return keyed;
-        }
-        final orphaned = orphans\check(w);
-        if (orphaned.error != null) {
-            return orphaned;
-        }
-        return result\ok::<[Finding]>(keyed.value! + orphaned.value!);
+        return footprintFindings(read, declared: declared!, nested: nested, line: line);
     } catch (err: any) {
         return result\caught::<[Finding]>(err);
     }

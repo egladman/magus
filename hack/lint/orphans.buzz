@@ -1,7 +1,8 @@
 namespace orphans;
 
 // orphans is the inverse of run.buzz's footprint: every rule file under hack/lint is
-// reached by something that runs it. Every hack/ script a skill names exists.
+// reached by something that runs it. Every hack/ script a skill names exists. analyzers.buzz
+// lists it.
 
 import "fs";
 import "path";
@@ -28,7 +29,7 @@ export final PENDING = {
     "hack/lint/touched-functions-keep-change-risk-under-10.buzz":
         "ADR 0023: listed once main's CI publishes its base coverage profile",
     "hack/lint/core-names-nothing-of-this-repository.buzz":
-        "listed in no registry; whether it is listed or deleted is open (ADR 0096)",
+        "listed in no registry; on 2026-12-26 it fails 2 stale baseline counts in analyzers.yaml",
 };
 
 // SELF names the pending rules, which runs none of them.

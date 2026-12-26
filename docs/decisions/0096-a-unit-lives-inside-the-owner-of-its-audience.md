@@ -99,7 +99,7 @@ vocabulary there.
   magusfile or CI, directly or through a rule that is. A file nothing reaches fails
   conventions with its path. Every `hack/**.buzz` path a skill under `.agents/skills` or
   `internal/agent/skills` names exists. Both run in `hack/lint/orphans.buzz`, which
-  `hack/lint/run.buzz`'s footprint check calls.
+  `analyzers.buzz` lists as the `orphans` rule.
 - **D10.** The `types-hold-domain-types` lint and its test are deleted, and the
   `AGENTS.md` sentence that sent Buzz-read types to `types/` states this rule instead.
 - **D11.** The graph answers cycles and "would this import close one". The two programs the
@@ -186,7 +186,8 @@ vocabulary there.
   rule written ahead of its listing is held in `PENDING` in `hack/lint/orphans.buzz` with its
   reason. Two are held today: `touched-functions-keep-change-risk-under-10.buzz`
   ([ADR 0023](0023-touched-functions-meet-change-risk-and-their-mutants.md)), and
-  `core-names-nothing-of-this-repository.buzz`, which the check found listed nowhere.
+  `core-names-nothing-of-this-repository.buzz`, which the check found listed nowhere and which fails 2 stale baseline counts
+  in `analyzers.yaml` on this tree.
 - The orphan check reads Buzz import strings and quoted paths, not comments. A rule reached
   only through a dynamic path is reported, and its root must name it.
 - Until D3 to D6 land, placement is still prose: this ADR and `AGENTS.md` state the rule,

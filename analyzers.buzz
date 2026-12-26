@@ -41,6 +41,7 @@ import "hack/lint/local-skills-reach-every-host" as localskills;
 import "libs/analyzer/lockfiles-are-sorted" as lockfiles;
 import "hack/lint/library-imports-stay-inside" as libraryimports;
 import "hack/lint/core-reads-no-analyzer-policy" as corepolicy;
+import "hack/lint/orphans" as orphans;
 import "hack/lint/magusfile-modules-have-no-main" as magusfilemodules;
 import "libs/analyzer/magusfiles-hold-no-tests" as magusfiletests;
 import "libs/analyzer/markdown-carries-no-mermaid" as nomermaid;
@@ -158,6 +159,13 @@ fun rules() > [analyzer\Analyzer] {
         rule("file-name-words-tell-siblings-apart", tier: MECHANICAL, reads: filesiblings\reads(), check: filesiblings\check),
         rule("library-imports-stay-inside", tier: MECHANICAL, reads: libraryimports\reads(), check: libraryimports\check),
         rule("core-reads-no-analyzer-policy", tier: MECHANICAL, reads: corepolicy\reads(), check: corepolicy\check),
+        rule("orphans", tier: MECHANICAL, reads: orphans\reads(), check: fun (files: [Path]) > [Finding] !> any {
+            final found = orphans\check(WALK);
+            if (found.error -> e) {
+                throw e.message;
+            }
+            return found.value!;
+        }),
         // TODO: list touched-functions-keep-change-risk-under-10 once main's CI
         // has published its base coverage profile (ADR 0023, State).
     ];
