@@ -37,7 +37,7 @@ func DifferingPaths(ctx context.Context, r contentReader, dir, a, b string, path
 	readEach := err != nil
 	var out []string
 	for _, changed := range paths {
-		p := path.Clean(filepath.ToSlash(strings.TrimSpace(changed)))
+		p := path.Clean(filepath.ToSlash(changed))
 		if !readEach {
 			if slices.Contains(differ, p) {
 				out = append(out, p)
@@ -123,7 +123,7 @@ func askedPaths(byRevision map[string][]string) []string {
 	seen := map[string]bool{}
 	for _, paths := range byRevision {
 		for _, p := range paths {
-			seen[path.Clean(filepath.ToSlash(strings.TrimSpace(p)))] = true
+			seen[path.Clean(filepath.ToSlash(p))] = true
 		}
 	}
 	return slices.Sorted(maps.Keys(seen))
@@ -137,7 +137,7 @@ func pathsAmong(changed, paths []string) []string {
 	}
 	var out []string
 	for _, p := range paths {
-		if p = path.Clean(filepath.ToSlash(strings.TrimSpace(p))); differ[p] {
+		if p = path.Clean(filepath.ToSlash(p)); differ[p] {
 			out = append(out, p)
 		}
 	}

@@ -367,6 +367,22 @@ func (s *missingCommitsSuite) TestACommitAndItsRevertLeaveNothingMissing() {
 	s.Zero(s.missing())
 }
 
+func (s *missingCommitsSuite) TestAPathWithEdgeWhitespaceIsNotReadAsItsTrimmedName() {
+	s.repo.Git("switch", "-q", "side")
+	s.repo.Commit("spaced", map[string]string{" lead": "x\n", "trail ": "x\n"})
+	s.repo.Git("switch", "-q", s.main)
+	paths := []string{" lead", "trail "}
+
+	for _, r := range []revisionReader{gitVCS{}, treeless{}} {
+		differ, err := DifferingPaths(s.T().Context(), r, s.repo.Root(), s.main, "side", paths)
+		s.Require().NoError(err)
+		s.Equal(paths, differ)
+		byRevision, err := DifferingPathsByRevision(s.T().Context(), r, s.repo.Root(), "side", map[string][]string{s.main: paths})
+		s.Require().NoError(err)
+		s.Equal(paths, byRevision[s.main])
+	}
+}
+
 // treeless declines DiffTrees, as hg, jj and sapling do.
 type treeless struct{ gitVCS }
 
