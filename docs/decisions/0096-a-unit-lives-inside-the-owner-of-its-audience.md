@@ -184,10 +184,8 @@ vocabulary there.
 
 - A rule file added to `hack/lint` must be listed or imported before conventions passes. A
   rule written ahead of its listing is held in `PENDING` in `hack/lint/orphans.buzz` with its
-  reason. Two are held today: `touched-functions-keep-change-risk-under-10.buzz`
-  ([ADR 0023](0023-touched-functions-meet-change-risk-and-their-mutants.md)), and
-  `core-names-nothing-of-this-repository.buzz`, which the check found listed nowhere and which fails 2 stale baseline counts
-  in `analyzers.yaml` on this tree.
+  reason. One is held today: `touched-functions-keep-change-risk-under-10.buzz`
+  ([ADR 0023](0023-touched-functions-meet-change-risk-and-their-mutants.md)).
 - The orphan check reads Buzz import strings and quoted paths, not comments. A rule reached
   only through a dynamic path is reported, and its root must name it.
 - Until D3 to D6 land, placement is still prose: this ADR and `AGENTS.md` state the rule,
