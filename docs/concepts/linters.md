@@ -38,28 +38,28 @@ A check asks these in order:
 1. **Is it a verdict at all?** A measure alone never fails a run. A rule's
    header names its tier: a mechanical or measured rule fails, a judgment rule
    prints advice ([CONTRIBUTING](https://github.com/egladman/magus/blob/main/CONTRIBUTING.md#rolling-out-a-stricter-rule)).
-   *Form: the tier, declared at registration.*
+   _Form: the tier, declared at registration._
 2. **Is an item past its anchor growing?** An item already past its anchor at
    the base revision may not move further past it, in a zone or out of one. No
    baseline, exit or zone lifts this.
-   *Form: a magnitude, read against the base.*
+   _Form: a magnitude, read against the base._
 3. **Does the change add violations?** A file the change touches may not hold
    more violations of a checked metric than it held at the base. A change
    answers only for what it did: a file the change made no worse is not charged.
-   *Form: a magnitude, read against the base, per touched file.*
+   _Form: a magnitude, read against the base, per touched file._
 4. **Is there an explicit exception?** An `exits` entry excuses one item for good, and
    carries a required `reason`.
-   *Form: a named item, in `exits`.*
+   _Form: a named item, in `exits`._
 5. **Is it debt the rule arrived with?** A `baseline` lists today's violations.
    It may only shrink: a stale entry fails, and `magus run format .` drops the
    entries the code no longer needs.
-   *Form: a named item, in `baseline`, shrinking only.*
+   _Form: a named item, in `baseline`, shrinking only._
 6. **Does its path sit in a zone?** A zone swaps the strict budgets for its
    own, licensed by `evidence` and a `reason` (`spec`, `performance` or
    `security`). No rule reads zones yet, so the strict budgets apply everywhere.
-   *Form: a path, in `zones`; no rule reads it yet.*
+   _Form: a path, in `zones`; no rule reads it yet._
 7. **Is anything left?** Apply the strict default.
-   *Form: the strict default, for a file with no row.*
+   _Form: the strict default, for a file with no row._
 
 An analyzer whose policy a person types (`accessorclone`, `closedswitch`,
 `no-throw`) takes no inline waiver: a marker comment excuses nothing, and a

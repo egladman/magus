@@ -39,15 +39,13 @@ page, a commit or a run log it names.
 
 Each check says where its old findings live, and the rule holds for every check.
 
-| item                                                                                                                                                                                                                                                                                         | State   |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| D1. An analyzer declares its home for old findings, one of three: `baseline` (named items in the project's `analyzers.yaml`, shrinking only), `base` (a magnitude or comparison read against the base revision the check names), or `none` (a mechanical rule, its sweep shipped with it). The runner gives a change only the verdicts an analyzer declared against the base, and says which base it read. | planned |
-| D2. Judgment findings are printed only for what a change brought. The backlog is shown by `magus doctor` alone. No lint run and no flag prints it. Pull request advice already works this way (`keepAdded`); the lint runner does not yet.                                             | planned |
-| D3. Touch charging is refused. A rule may not charge a change for a finding in code the change edited but did not make worse. The four touch-scoped Go analyzers are brought in line by a sweep or by a charge on the shape the change added.                                           | planned |
-| D4. With no base, a check that reads the base fails and says it could not judge. It never treats everything as new, or nothing. The five current answers collapse into this one.                                                                                                       | planned |
-| D5. A baseline row is debt with a deadline. `magus doctor` lists the rows left per rule, and a release refuses while any row remains, as it refuses a development-only shim or a draft record.                                                                                       | planned |
-| D6. A row that goes stale keeps failing the change that made it stale. The merge queue prunes a row that goes stale only in its merged candidate.                                                                                                                                       | planned |
-| D7. Counts move from typed numbers in `analyzers.yaml` to a comparison with the base, as a magnitude under D1.                                                                                                                                                                             | open (pick 2) |
+- D1 (planned): An analyzer declares its home for old findings, one of three: `baseline` (named items in the project's `analyzers.yaml`, shrinking only), `base` (a magnitude or comparison read against the base revision the check names), or `none` (a mechanical rule, its sweep shipped with it). The runner gives a change only the verdicts an analyzer declared against the base, and says which base it read.
+- D2 (planned): Judgment findings are printed only for what a change brought. The backlog is shown by `magus doctor` alone. No lint run and no flag prints it. Pull request advice already works this way (`keepAdded`); the lint runner does not yet.
+- D3 (planned): Touch charging is refused. A rule may not charge a change for a finding in code the change edited but did not make worse. The four touch-scoped Go analyzers are brought in line by a sweep or by a charge on the shape the change added.
+- D4 (planned): With no base, a check that reads the base fails and says it could not judge. It never treats everything as new, or nothing. The five current answers collapse into this one.
+- D5 (planned): A baseline row is debt with a deadline. `magus doctor` lists the rows left per rule, and a release refuses while any row remains, as it refuses a development-only shim or a draft record.
+- D6 (planned): A row that goes stale keeps failing the change that made it stale. The merge queue prunes a row that goes stale only in its merged candidate.
+- D7 (open, pick 2): Counts move from typed numbers in `analyzers.yaml` to a comparison with the base, as a magnitude under D1.
 
 ### Principles checked
 
