@@ -91,6 +91,7 @@ func (s *AnalyzerSuite) TestABaselineRowAbsorbsAndAStaleOneIsReported() {
 // TestABaselineCountCatchesANewSite baselines one of the two blank errors in
 // adds, so the second is reported, and allows three in edited, which holds one.
 func (s *AnalyzerSuite) TestABaselineCountCatchesANewSite() {
+	plain, all := s.flagged("edited", "adds"), s.flagged()
 	got := s.run(`blankerror:
   baseline:
     - {path: a/a.go, symbol: adds, count: 1}
@@ -101,9 +102,9 @@ func (s *AnalyzerSuite) TestABaselineCountCatchesANewSite() {
 		messages = append(messages, f.message)
 	}
 	s.Require().Len(got, 3, messages)
-	s.Equal(s.flagged("edited", "adds"), []int{got[0].line})
+	s.Equal(plain, []int{got[0].line})
 	s.NotContains(got[0].message, "baseline row")
-	s.Equal(s.flagged()[3], got[1].line)
+	s.Equal(all[3], got[1].line)
 	s.Contains(got[1].message, "adds holds 2 and its baseline row allows 1: fix this one")
 	s.Equal(1, got[2].line)
 	s.Contains(got[2].message, "the baseline row for edited in a/a.go allows 3 but 1 remain: lower the count to 1")
