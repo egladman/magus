@@ -3,6 +3,7 @@ namespace adr;
 import "std";
 import "assert";
 import "result";
+import "magus";
 
 // AdrProblem is one way an ADR departs from the template. lib/conventions wraps it as a
 // ConventionFinding; it cannot return one itself, since conventions imports this file.
@@ -190,6 +191,190 @@ fun isSeparatorRow(t: str) > bool {
     return true;
 }
 
+// StateRow is one row of a State table and the mixed-case names it puts in backticks.
+// removes marks a row that says a name goes away, where presence proves nothing.
+export object StateRow {
+    line: int = 0,
+    state: str = "",
+    names: [str] = [],
+    removes: bool = false,
+}
+
+// Presence is what the symbol index says about the names an ADR's State rows use. missing
+// says why the index could not answer; then no row is judged, and the page fails.
+export object Presence {
+    found: {str: bool} = {<str: bool>},
+    missing: str = "",
+}
+
+// REMOVAL_WORDS mark a row whose named symbol leaves, moves or is renamed.
+final REMOVAL_WORDS = ["delete", "remove", "rename", "retire", "replace", "moves", "moved", "move "];
+
+fun stateBase(cell: str) > str {
+    if (cell.indexOf(" (") -> at) { return cell.sub(0, len: at); }
+    return cell;
+}
+
+fun isBuilt(cell: str) > bool { return stateBase(cell) == "done"; }
+
+fun isUnbuilt(cell: str) > bool {
+    final base = stateBase(cell);
+    return base == "planned" or base == "proposed" or base == "not built";
+}
+
+fun isLower(b: int) > bool { return b >= 97 and b <= 122; }
+
+fun isUpper(b: int) > bool { return b >= 65 and b <= 90; }
+
+// isSymbolName keeps a code span that is one identifier with a camel hump. A single word
+// (`Plan`, `Lease`) names something in nearly every package, so finding it proves nothing.
+// A lowercase word reads as a key, and an all-caps one as an environment variable.
+export fun isSymbolName(s: str) > bool {
+    if (s.len() == 0 or isAsciiDigit(s.byte(0))) { return false; }
+    var hump = false;
+    var i = 0;
+    while (i < s.len()) {
+        final b = s.byte(i);
+        if (isLower(b) == false and isUpper(b) == false and isAsciiDigit(b) == false and b != 95) {   // 95 = '_'
+            return false;
+        }
+        if (i > 0 and isUpper(b) and isLower(s.byte(i - 1))) { hump = true; }
+        i = i + 1;
+    }
+    return hump;
+}
+
+// stateRow reads one State table row; the names come from every cell but the State cell.
+export fun stateRow(row: str, line: int) > StateRow {
+    var t = row.trim();
+    if (t.endsWith("|")) { t = t.sub(0, len: t.len() - 1); }
+    final cells = t.split("|");
+    final state = cells[cells.len() - 1].trim();
+    final item = cells.sub(0, len: cells.len() - 1).join("|");
+    final names: mut [str] = mut [<str>];
+    final spans = item.split("`");
+    var i = 1;
+    while (i < spans.len() - 1) {
+        if (isSymbolName(spans[i]) and names.indexOf(spans[i]) == null) { names.append(spans[i]); }
+        i = i + 2;
+    }
+    final lowered = item.lower();
+    var removes = false;
+    foreach (w in REMOVAL_WORDS) {
+        if (lowered.indexOf(w) != null) { removes = true; }
+    }
+    return StateRow{ line = line, state = state, names = names, removes = removes };
+}
+
+// derivedStatus is the accepted status a set of State rows implies, or "" with no rows.
+export fun derivedStatus(rows: [StateRow]) > str {
+    if (rows.len() == 0) { return ""; }
+    var built = 0;
+    var unbuilt = 0;
+    foreach (r in rows) {
+        if (isBuilt(r.state)) { built = built + 1; }
+        if (isUnbuilt(r.state)) { unbuilt = unbuilt + 1; }
+    }
+    if (built == rows.len()) { return "accepted"; }
+    if (unbuilt == rows.len()) { return "accepted (not built)"; }
+    return "accepted (partly built)";
+}
+
+// judged reports whether the symbol index can settle a row. An in progress row settles
+// nothing, and neither does one that says its name goes away.
+fun judged(r: StateRow) > bool {
+    return r.names.len() > 0 and r.removes == false and (isBuilt(r.state) or isUnbuilt(r.state));
+}
+
+// judgedNames is every name a judged row uses, once each.
+export fun judgedNames(rows: [StateRow]) > [str] {
+    final names: mut [str] = mut [<str>];
+    foreach (r in rows) {
+        if (judged(r) == false) { continue; }
+        foreach (n in r.names) {
+            if (names.indexOf(n) == null) { names.append(n); }
+        }
+    }
+    return names;
+}
+
+// stateProblems holds an accepted ADR's status to its State rows. A planned row's symbol
+// must not exist yet, and a done row's must.
+export fun stateProblems(rows: [StateRow], status: str, statusLine: int, presence: Presence) > [AdrProblem] {
+    final problems: mut [AdrProblem] = mut [<AdrProblem>];
+    final want = derivedStatus(rows);
+    if (want != "" and (status == "accepted" or status.startsWith("accepted (")) and status != want) {
+        problems.append(AdrProblem{ line = statusLine, message = "status is `{status}`, and its State rows say `{want}`; "
+            + "the status follows the rows: bare when every row is done, (not built) when none is built, (partly built) otherwise" });
+    }
+    final asked = rows.filter(fun (i: int, r: StateRow) > bool => judged(r));
+    if (asked.len() == 0) { return problems; }
+    if (presence.missing != "") {
+        problems.append(AdrProblem{ line = asked[0].line, message = "State rows name symbols, and {presence.missing}; "
+            + "run `magus graph build`, then this check again" });
+        return problems;
+    }
+    foreach (r in asked) {
+        foreach (name in r.names) {
+            final exists = presence.found[name] ?? false;
+            if (isUnbuilt(r.state) and exists) {
+                problems.append(AdrProblem{ line = r.line, message = "state `{r.state}` names `{name}`, which the symbol index "
+                    + "already holds; mark the row done or in progress, or name what is still missing" });
+            } else if (isBuilt(r.state) and exists == false) {
+                problems.append(AdrProblem{ line = r.line, message = "state `{r.state}` names `{name}`, which the symbol index "
+                    + "does not hold; name the symbol that exists, or mark the row planned" });
+            }
+        }
+    }
+    return problems;
+}
+
+// definesName reports whether a SCIP symbol id defines name. The name follows `/` or `#`,
+// and `#`, `.` or `(` ends it: a type, a field or term, a function.
+fun definesName(id: str, name: str) > bool {
+    foreach (open in ["/", "#"]) {
+        foreach (close in ["#", ".", "("]) {
+            if (id.indexOf(open + name + close) != null) { return true; }
+        }
+    }
+    return false;
+}
+
+// indexGap names what keeps an unknown answer from meaning absent. A language no indexer
+// reads (Markdown, protobuf) holds no symbol a State row names, so its gap is not one.
+fun indexGap(answer: magus\KnowledgeAnswer) > str? {
+    if (answer.verdict != magus\KnowledgeVerdict.unknown) { return null; }
+    if (answer.staleIndexes.len() > 0) { return "stale in {answer.staleIndexes.join(", ")}"; }
+    foreach (gap in answer.gaps) {
+        if (gap.unindexable == false) { return "{answer.reason.value} in {gap.project.path} ({gap.language})"; }
+    }
+    return null;
+}
+
+// symbolPresence asks the symbol index for each name. A name it cannot find in an absent,
+// partial or stale index is reported as missing, never read as absent.
+export fun symbolPresence(names: [str]) > Presence {
+    final found: mut {str: bool} = mut {<str: bool>};
+    if (names.len() == 0) { return Presence{ found = found }; }
+    try {
+        final graph = magus\graph();
+        foreach (name in names) {
+            final q = graph.query(magus\Query{ kinds = ["symbol"], idPattern = "[/#]{name}[#.(]" },
+                opts: magus\QueryOptions{ limit = 50 });
+            foreach (m in q.matches) {
+                if (definesName(m.id, name: name)) { found[name] = true; }
+            }
+            if (found[name] ?? false) { continue; }
+            if (indexGap(q.answer) -> gap) {
+                return Presence{ found = found, missing = "the symbol index cannot say whether `{name}` exists ({gap})" };
+            }
+        }
+    } catch (err: any) {
+        return Presence{ found = found, missing = "the symbol index could not be read ({err})" };
+    }
+    return Presence{ found = found };
+}
+
 export fun fenceRun(t: str) > str {
     if (t.startsWith("```") == false and t.startsWith("~~~") == false) { return ""; }
     final ch = t.byte(0);
@@ -334,6 +519,7 @@ export fun adrProblems(file: str, md: str) > [AdrProblem] {
     final seen: mut [bool] = mut [false, false, false, false, false, false];
     var inAmendments = false;
     var stateTable = false;
+    final rows: mut [StateRow] = mut [<StateRow>];
     var i = close + 1;
     while (i < lines.len()) {
         final line = lines[i];
@@ -356,6 +542,8 @@ export fun adrProblems(file: str, md: str) > [AdrProblem] {
             } else if (isSeparatorRow(t) == false and oneOf(lastCell(t), set: STATES) == false) {
                 problems.append(AdrProblem{ line = n, message = "state `{lastCell(t)}` is not done, in progress, "
                     + "planned, proposed or not built; use one, optionally followed by a parenthetical" });
+            } else if (isSeparatorRow(t) == false) {
+                rows.append(stateRow(t, line: n));
             }
         } else if (t.startsWith("|") and lastCell(t) == "State" and i < lines.len()
                 and isSeparatorRow(lines[i].trim())) {
@@ -422,12 +610,21 @@ export fun adrProblems(file: str, md: str) > [AdrProblem] {
         }
         r = r + 1;
     }
+    var statusLine = close + 1;
+    var s = 1;
+    while (s < close) {
+        if (lines[s].startsWith("status:")) { statusLine = s + 1; }
+        s = s + 1;
+    }
+    foreach (p in stateProblems(rows, status: status(md), statusLine: statusLine, presence: symbolPresence(judgedNames(rows)))) {
+        problems.append(p);
+    }
     return problems;
 }
 
 final GOOD = "---\ntitle: \"ADR 0007: one template\"\norder: 7\ndescription: Why.\ntags: [adr, decision]\nstatus: accepted\ndate: 2026-10-07\n---\n\n"
     + "# ADR 0007: one template\n\n"
-    + "## Context\n\nText.\n\n## Decision\n\n### 1. Part\n\n| Item | State |\n|---|---|\n| a | done |\n| b | in progress (#550) |\n\n"
+    + "## Context\n\nText.\n\n## Decision\n\n### 1. Part\n\n| Item | State |\n|---|---|\n| a | done |\n| b | done (#550) |\n\n"
     + "## Alternatives\n\nText.\n\n## Consequences\n\n```md\n## Not a section\n```\n\n## Open questions\n\n1. Q.\n\n"
     + "## Amendments\n\n### 2026-10-08: a change\n\nText.\n";
 final FILE = "docs/decisions/0007-one-template.md";
@@ -482,8 +679,8 @@ test "the H1 must repeat the title" {
 }
 
 test "status takes the allowed values, optionally with a parenthetical" {
-    assert\equal(problemsFor(GOOD.replace("status: accepted", with: "status: accepted (partly built)")).len(), want: 0,
-        message: "a parenthetical");
+    assert\equal(problemsFor(GOOD.replace("status: accepted", with: "status: accepted (partly built)")
+        .replace("| a | done |", with: "| a | planned |")).len(), want: 0, message: "a parenthetical");
     assert\equal(onlyProblem(GOOD.replace("status: accepted", with: "status: Accepted"), line: 6, has: "status is `Accepted`").error?.message ?? "", want: "", message: "one problem, as described");
 }
 
@@ -564,4 +761,62 @@ test "an amendment opens with its date" {
 
 test "a State column takes only the five states" {
     assert\equal(onlyProblem(GOOD.replace("| a | done |", with: "| a | shipped |"), line: 22, has: "state `shipped`").error?.message ?? "", want: "", message: "one problem, as described");
+}
+
+fun row(state: str, item: str) > StateRow { return stateRow("| {item} | {state} |", line: 5); }
+
+fun present(names: [str]) > Presence {
+    final found: mut {str: bool} = mut {<str: bool>};
+    foreach (n in names) { found[n] = true; }
+    return Presence{ found = found };
+}
+
+test "a State row names the mixed-case identifiers in its backticks" {
+    final r = row("planned", item: "`SlotClaim`, `slotPolicy`, `ctx.slots`, a `slots` report, `$MAGUS_SLOTS`, `MAGUS_SLOTS`, `SlotClaim` again");
+    assert\equal(r.names.join(","), want: "SlotClaim,slotPolicy", message: "dotted, lowercase, all-caps and repeated spans are not names");
+    assert\equal(r.state, want: "planned", message: "the State cell");
+    assert\equal(row("planned", item: "`RestoreGoWidth` is deleted").removes, want: true, message: "a deletion");
+    assert\equal(row("planned", item: "`goEnviron` moves into the go spell").removes, want: true, message: "a move");
+    assert\equal(row("planned", item: "`SlotClaim` is declared").removes, want: false, message: "no removal word");
+    assert\equal(isSymbolName("mgs_getSlotPolicy"), want: true, message: "snake and camel");
+    assert\equal(isSymbolName("budget_wait"), want: false, message: "a config key");
+    assert\equal(isSymbolName("Lease"), want: false, message: "one word");
+}
+
+test "the status parenthetical is derived from the rows" {
+    assert\equal(derivedStatus([<StateRow>]), want: "", message: "no rows");
+    assert\equal(derivedStatus([row("done", item: "a"), row("done (#1)", item: "b")]), want: "accepted", message: "all done");
+    assert\equal(derivedStatus([row("planned", item: "a"), row("not built", item: "b"), row("proposed", item: "c")]),
+        want: "accepted (not built)", message: "none built");
+    assert\equal(derivedStatus([row("done", item: "a"), row("planned", item: "b")]), want: "accepted (partly built)", message: "mixed");
+    assert\equal(derivedStatus([row("in progress", item: "a")]), want: "accepted (partly built)", message: "in progress");
+}
+
+test "an accepted status that disagrees with its rows is refused at the status line" {
+    assert\equal(onlyProblem(GOOD.replace("status: accepted", with: "status: accepted (not built)"), line: 6,
+        has: "State rows say `accepted`").error?.message ?? "", want: "", message: "one problem, as described");
+    assert\equal(onlyProblem(GOOD.replace("status: accepted", with: "status: accepted (in progress)").replace("| a | done |", with: "| a | planned |"),
+        line: 6, has: "say `accepted (partly built)`").error?.message ?? "", want: "", message: "free text is refused");
+    assert\equal(problemsFor(GOOD.replace("status: accepted", with: "status: draft").replace("| a | done |", with: "| a | planned |")).len(),
+        want: 0, message: "a draft is not derived");
+}
+
+test "a planned row whose symbol exists is refused, and a done row whose symbol is gone" {
+    final rows = [row("planned", item: "`SlotClaim` and `NotYet`"), row("done", item: "`GoneType`"), row("done", item: "`SlotMeasures`"),
+        row("in progress", item: "`GoneType`"), row("planned", item: "`RestoreGoWidth` is deleted")];
+    final p = stateProblems(rows, status: "accepted (partly built)", statusLine: 6, presence: present(["SlotClaim", "SlotMeasures", "RestoreGoWidth"]));
+    assert\equal(p.len(), want: 2, message: "one planned row built, one done row gone");
+    assert\equal(p[0].message.indexOf("state `planned` names `SlotClaim`, which the symbol index already holds") != null, want: true, message: p[0].message);
+    assert\equal(p[1].message.indexOf("state `done` names `GoneType`, which the symbol index does not hold") != null, want: true, message: p[1].message);
+    assert\equal(judgedNames(rows).join(","), want: "SlotClaim,NotYet,GoneType,SlotMeasures", message: "only judged rows are asked about");
+}
+
+test "an index that cannot answer fails the page instead of passing it" {
+    final rows = [row("planned", item: "`SlotClaim`")];
+    final p = stateProblems(rows, status: "accepted (not built)", statusLine: 6,
+        presence: Presence{ missing = "the symbol index cannot say whether `SlotClaim` exists (symbol-index-missing)" });
+    assert\equal(p.len(), want: 1, message: "one loud problem");
+    assert\equal(p[0].message.indexOf("run `magus graph build`") != null, want: true, message: p[0].message);
+    assert\equal(stateProblems([row("planned", item: "no names")], status: "accepted (not built)", statusLine: 6,
+        presence: Presence{ missing = "absent" }).len(), want: 0, message: "a row naming nothing never asks the index");
 }
