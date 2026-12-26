@@ -664,6 +664,7 @@ func voiceOptions(name string, s proofread.KindSpec, stderr io.Writer) ([]proofr
 
 	return []proofread.Option{proofread.WithVoice(v)}, nil
 }
+
 // pairedEval is what `voice eval --paired` was asked for.
 type pairedEval struct {
 	owner, other, field, kindField, idField, format string
