@@ -51,6 +51,7 @@ import "./magusfiles/build/image" as images;
 import "./magusfiles/quality/badges" as badges;
 import "./magusfiles/quality/coverage" as cov;
 import "./magusfiles/quality/buzz-coverage" as buzzcov;
+import "./magusfiles/quality/baseline-prune" as baselineprune;
 
 // Aliased: an unaliased import flat-merges its exports here, where magus reads
 // each exported fun as a target and rejects it (MGS1008).
@@ -209,6 +210,8 @@ magus\project({
             "skip_cache": "is the drift gate itself; a replay would skip the check it exists to make",
             "integrates": "regenerates every generated file",
         },
+        "baseline-prune": {"skip_cache": "reads every finding a nested lint makes, which no input glob can key"},
+        "queue-regenerate": {"skip_cache": "runs generate, the drift gate a replay would skip"},
         "harness-drift": {"skip_cache": "plans with the running binary's harness planner, which no input glob can key"},
         "conformance-base": {"skip_cache": "measures the base commit, which no input glob can key; the user cache keeps the measure per commit"},
         "index-generate": {
@@ -430,6 +433,19 @@ fun ld_flags() > str {
         + " -X github.com/egladman/magus/internal/buildinfo.commit=" + commit()
         + " -X github.com/egladman/magus/internal/buildinfo.commitDate=" + build_date()
         + " -X main.builtBy=" + built_by();
+}
+
+// Lowers each baseline row a lint finds stale. It stays out of generate: its nested lints
+// write into other projects, which generate's drift gate refuses.
+export fun baseline_prune(ctx: magus\Context, args: [str]) > void !> any {
+    baselineprune\prune(ctx);
+}
+
+// The merge queue's regeneration: every generated file, then the baseline rows a merge
+// left stale.
+export fun queue_regenerate(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(generate);
+    ctx.needs(baseline_prune);
 }
 
 // Every script a shipped harness spell's hooks run, and the module they import. A hook

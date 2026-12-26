@@ -64,13 +64,29 @@ func sources(ctx context.Context, f types.BuildFacts, paths []string) ([]string,
 	return slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return writes[p].Output }), nil
 }
 
-// outputs returns the paths some target declares as its output, in order.
-func outputs(ctx context.Context, f types.BuildFacts, paths []string) ([]string, error) {
+// regenerable returns the paths the regeneration writes, in order: outputs, and files
+// a target it runs updates in place, such as a stale baseline row.
+func regenerable(ctx context.Context, f types.BuildFacts, paths []string) ([]string, error) {
+	return regeneratedWhen(ctx, f, paths, true)
+}
+
+// unregenerable returns the paths the regeneration never writes, in order.
+func unregenerable(ctx context.Context, f types.BuildFacts, paths []string) ([]string, error) {
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	return regeneratedWhen(ctx, f, paths, false)
+}
+
+func regeneratedWhen(ctx context.Context, f types.BuildFacts, paths []string, want bool) ([]string, error) {
 	writes, err := f.Classify(ctx, paths)
 	if err != nil {
 		return nil, fmt.Errorf("classify: %w", err)
 	}
-	return slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return !writes[p].Output }), nil
+	return slices.DeleteFunc(slices.Clone(paths), func(p string) bool {
+		w := writes[p]
+		return (w.Output || w.Updated) != want
+	}), nil
 }
 
 // with names the commits on onto, since head forked from it, that touched paths. It is a
@@ -489,13 +505,12 @@ func writeResolved(ctx context.Context, v types.BuildVCS, dir string, resolved [
 	return v.MarkResolved(ctx, dir, paths)
 }
 
-// regenerateIn runs regenerate on the generated files among b.touched and commits what
-// it rewrote. A candidate adds only declared writes to what was merged: a rewrite of
-// anything the build tool does not declare it writes is refused. A file the build tool
-// maintains is put back as the candidate holds it and left out of the commit, since the
-// build tool running here is the base's, and its rewrite would undo the change's.
+// regenerateIn runs regenerate on what it writes among b.touched and commits what it
+// rewrote. Only declared writes are added to the merge; anything else is refused. A
+// maintained file is put back as the candidate holds it: the base's build tool rewrote
+// it, which would undo the change's.
 func regenerateIn(ctx context.Context, v types.BuildVCS, s candidateSpec, b built, regenerate types.RegenerateFunc, units []string) (string, error) {
-	regen, err := outputs(ctx, s.facts, b.touched)
+	regen, err := regenerable(ctx, s.facts, b.touched)
 	if err != nil {
 		return "", err
 	}

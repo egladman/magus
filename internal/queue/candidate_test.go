@@ -439,6 +439,56 @@ func TestRegenerateInCommitsOnlyDeclaredWrites(t *testing.T) {
 	}
 }
 
+// Two changes that each lower the same baseline row merge cleanly into a count above
+// what the candidate holds. The regeneration prunes the row, and the lowered row is
+// committed with the regenerated files. A prune that would raise a row fails the
+// regeneration, which refuses the change and commits nothing.
+func TestRegenerateInPrunesABaselineRowTheMergeLeftStale(t *testing.T) {
+	c := change("1")
+	stale := "proofread:\n  baseline:\n    a.go: {banner: 2}\n"
+	lowered := "proofread:\n  baseline:\n    a.go: {banner: 1}\n"
+	writes := map[string]types.Writes{"analyzers.yaml": {Updated: true}}
+	setup := func(t *testing.T) (doubles, built, candidateSpec) {
+		t.Helper()
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "analyzers.yaml"), []byte(stale), 0o600))
+		b := built{Candidate: types.Candidate{Commit: head("cand"), Dir: dir}, touched: []string{"a.go", "analyzers.yaml"}, changed: []string{"a.go", "analyzers.yaml"}, date: when}
+		d := newDoubles(t)
+		d.facts.EXPECT().Classify(mock.Anything, b.touched).Return(writes, nil)
+		return d, b, candidateSpec{clone: clone, facts: d.facts, onto: base, change: c}
+	}
+
+	t.Run("the lowered row is committed", func(t *testing.T) {
+		d, b, s := setup(t)
+		regenerate := func(_ context.Context, r types.Regeneration) error {
+			assert.Equal(t, []string{"analyzers.yaml"}, r.Paths, "an in-place update runs the regeneration")
+			return os.WriteFile(filepath.Join(r.Dir, "analyzers.yaml"), []byte(lowered), 0o600)
+		}
+		d.vcs.EXPECT().DirtyFiles(mock.Anything, b.Dir, []string(nil)).Return([]string{"analyzers.yaml"}, nil)
+		d.facts.EXPECT().Classify(mock.Anything, []string{"analyzers.yaml"}).Return(writes, nil)
+		d.vcs.EXPECT().Commit(mock.Anything, b.Dir, magustypes.CheckoutCommit{CommitMeta: queueMeta("regenerate generated files", when), Paths: []string{"analyzers.yaml"}}).
+			Return(head("pruned"), nil)
+		got, err := regenerateIn(t.Context(), d.vcs, s, b, regenerate, []string{"."})
+		require.NoError(t, err)
+		assert.Equal(t, head("pruned"), got)
+		content, err := os.ReadFile(filepath.Join(b.Dir, "analyzers.yaml"))
+		require.NoError(t, err)
+		assert.Equal(t, lowered, string(content))
+	})
+
+	t.Run("a row that would rise is refused", func(t *testing.T) {
+		d, b, s := setup(t)
+		regenerate := func(_ context.Context, r types.Regeneration) error {
+			return &types.RefusedError{Reason: "the regeneration exited 1: analyzers.yaml: a.go banner would rise from 2 to 3", Paths: r.Paths}
+		}
+		_, err := regenerateIn(t.Context(), d.vcs, s, b, regenerate, []string{"."})
+		var refused *types.RefusedError
+		require.ErrorAs(t, err, &refused)
+		assert.Equal(t, []string{"analyzers.yaml"}, refused.Paths)
+		assert.Contains(t, refused.Reason, "would rise")
+	})
+}
+
 // A symbolic link the change holds would carry the generator's writes wherever it
 // points, so the base's regeneration never runs in a checkout where one sits at, or
 // above, a path the change holds or the regeneration writes.

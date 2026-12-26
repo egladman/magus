@@ -810,6 +810,57 @@ func TestValidationsCheckedRegenerationLandsThroughAnUpdateCommit(t *testing.T) 
 	assert.Equal(t, []string{"1 queued", "merged", "1 none"}, marks.entries(), "a change the queue settled is never marked kicked back")
 }
 
+// Validation's regeneration pruned a baseline row the merge left stale. The base cannot
+// prove that regeneration runs none of the change's code. So applying takes the bundle
+// and lands it, since the row is a declared write.
+func TestValidationsPrunedBaselineRowLandsThroughAnUpdateCommit(t *testing.T) {
+	d := newDoubles(t)
+	c := change("1", "a")
+	c.Branch = "feature"
+	v := validated(c, base, "")
+	after := oid("after", "1")
+	update := head("update")
+	merged := head("rebuilt")
+	touched := []string{"a/x.go", "analyzers.yaml"}
+	updated := map[string]types.Writes{"analyzers.yaml": {Updated: true}}
+	holding := map[string]entry{"analyzers.yaml": {mode: 0o644}}
+	d.caps()
+	marks := d.marks(nil)
+	d.bases(base)
+	d.rechecks(c, approvedAs(c))
+	d.bases(base, base, after)
+	d.vcs.EXPECT().CreateCheckout(mock.Anything, clone.Root, mock.Anything, base, "").RunAndReturn(checkoutHolding(holding)).Once()
+	d.vcs.EXPECT().StartMerge(mock.Anything, mock.Anything, c.Head, candidateIdentity).Return(nil).Once()
+	d.vcs.EXPECT().Conflicts(mock.Anything, mock.Anything).Return(nil, nil).Once()
+	d.vcs.EXPECT().Commit(mock.Anything, mock.Anything, magustypes.CheckoutCommit{CommitMeta: queueMeta("merge queue: candidate #"+c.ID, when)}).Return(merged, nil).Once()
+	d.vcs.EXPECT().DiffTrees(mock.Anything, clone.Root, base, merged).Return(touched, nil).Once()
+	d.vcs.EXPECT().RemoveCheckout(mock.Anything, clone.Root, mock.Anything).Return(nil)
+	d.facts.EXPECT().Classify(mock.Anything, touched).Return(updated, nil)
+	d.vcs.EXPECT().RangeFiles(mock.Anything, clone.Root, base, c.Head, []string(nil)).Return(touched, nil)
+	d.facts.EXPECT().Generation(mock.Anything, []string{"analyzers.yaml"}, touched).
+		Return(types.Generation{Unbounded: "no project declares analyzers.yaml as its output"}, nil)
+	d.vcs.EXPECT().Unbundle(mock.Anything, clone.Root, "/v/1/candidate.bundle").Return(nil).Once()
+	d.vcs.EXPECT().FindCommit(mock.Anything, clone.Root, v.CandidateCommit).Return(magustypes.Commit{ID: v.CandidateCommit, Parents: []string{merged}}, nil)
+	d.vcs.EXPECT().DiffTrees(mock.Anything, clone.Root, merged, v.CandidateCommit).Return([]string{"analyzers.yaml"}, nil)
+	d.facts.EXPECT().Classify(mock.Anything, []string{"analyzers.yaml"}).Return(updated, nil)
+	d.vcs.EXPECT().CreateCheckout(mock.Anything, clone.Root, mock.Anything, v.CandidateCommit, "").RunAndReturn(checkoutHolding(holding)).Once()
+	d.vcs.EXPECT().TreeID(mock.Anything, clone.Root, v.CandidateCommit).Return("validated", nil)
+	d.vcs.EXPECT().MergeTrees(mock.Anything, clone.Root, magustypes.TreeMerge{Ours: base, Theirs: c.Head}).Return(magustypes.TreeMergeResult{Tree: "plain"}, nil)
+	d.vcs.EXPECT().DiffTrees(mock.Anything, clone.Root, "plain", "validated").Return([]string{"analyzers.yaml"}, nil).Twice()
+	d.vcs.EXPECT().CommitTree(mock.Anything, clone.Root, magustypes.TreeCommit{
+		CommitMeta: magustypes.CommitMeta{Message: "merge main into #1 and regenerate generated files", Author: bot, Committer: bot},
+		Tree:       "validated", Parents: []string{c.Head, base}}).Return(update, nil)
+	push := d.vcs.EXPECT().Push(mock.Anything, clone.Root, magustypes.PushLease{Remote: clone.Remote, Ref: "refs/heads/feature", To: update, Expected: c.Head}).Return(nil).Call
+	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(approvedAs(c), nil).Once()
+	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(types.Approval{Approved: true, Head: update, Base: "main", Method: c.Method, Queued: true}, nil).Once()
+	success := d.green(c, update).NotBefore(push)
+	d.mergesAt(c, update, expectedSquash(v.Change), after, "validated", base).NotBefore(success).Run(func(mock.Arguments) { marks.add("merged") })
+	a := newBatchApplier(t, d, types.VerdictBatch{Verdicts: []types.Verdict{v}, Bundles: map[string]string{"1": "/v/1/candidate.bundle"}, Done: true})
+	a.Regenerate = noRegeneration(t)
+	require.NoError(t, a.Run(t.Context(), newPlan([]types.Change{c})))
+	assert.Equal(t, []string{"1 queued", "merged", "1 none"}, marks.entries())
+}
+
 // A bundle is bytes from a job that ran the change's code, so applying refuses one that
 // does not load onto its own merge, does not hold the commit the gate ran on, puts that
 // commit on anything but its own merge of the pinned head, or changes a file the base
@@ -833,7 +884,7 @@ func TestAValidationBundleApplyingCannotCheckIsRefused(t *testing.T) {
 		"a merge smuggled in as its parents": {parents: []string{head("rebuilt"), head("elsewhere")},
 			kick: "validation's regenerated candidate is not a commit on " + head("rebuilt")[:12]},
 		"a source file among the outputs": {parents: []string{head("rebuilt")}, changed: []string{"a/evil.go", "gen/x.go"},
-			kick: "validation's regenerated candidate changes `a/evil.go`, which the base does not declare as any target's output"},
+			kick: "validation's regenerated candidate changes `a/evil.go`, which the base does not declare its regeneration writes"},
 		"a symbolic link": {parents: []string{head("rebuilt")}, changed: []string{"gen/x.go"},
 			merged: map[string]entry{"gen/x.go": {mode: 0o644}}, cand: map[string]entry{"gen/x.go": {link: "/home/runner/.ssh/id_rsa"}},
 			kick: "validation's regenerated candidate holds `gen/x.go` as a symbolic link"},

@@ -717,6 +717,17 @@ are committed; a file magus maintains is restored to the candidate's version and
 regeneration that fails, or writes anything nothing declares it writes, kicks that change
 back and the run goes on.
 
+A merge can leave an `analyzers.yaml` baseline row stale where neither change did alone:
+two changes that each fix one finding and lower the same row from 5 to 4 merge cleanly
+to 4, while 3 findings remain. The queue regenerates with `queue-regenerate`, which runs
+`generate` and then `baseline-prune`. A file a target updates in place, such as a row
+`baseline-prune` lowers, is regenerated whenever the merge touched it, so the
+candidate's regeneration lowers or deletes that row and commits it with the other
+regenerated files. It only ever lowers a row; a row that would rise fails the
+regeneration and kicks the change back. A single change that leaves its own row stale
+still fails: its own lint reports the stale row, so the author lowers the row they made
+stale and pushes. The candidate prunes only what no single change could have seen.
+
 ## Auto-resolving source conflicts
 
 A conflict in a source file goes back to its author unless two things hold: the merge

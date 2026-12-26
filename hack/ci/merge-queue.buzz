@@ -183,7 +183,7 @@ final SANDBOX = "--sandbox=required";
 // GATE runs in each candidate's box, with no shell. It keys its steps as main's shards
 // do, so it replays what they stored. An inherited finding fails it: its head becomes main.
 final GATE = ["go", "run", "./cmd/magus", "run", "ci:gha,integration", "--no-default-charms", "--", "--inherited=fatal"];
-final REGENERATE = candidateMagus("run generate:rw");
+final REGENERATE = candidateMagus("run queue-regenerate:rw");
 
 // validateArgs names no project. The queue adds the change's affected projects to the
 // gate, ahead of its `--`, or --all when that set is no proof. Hooks read main's signed
@@ -209,7 +209,7 @@ export fun validated(code: int) > bool {
 export fun applyArgs(run: str, repo: str, base: str, committer: str, app: str) > [str] {
     final args = mut ["queue", "apply", SANDBOX, "--provider", "github", "--base", base, "--workflow", WORKFLOW,
         "--status-context", "merge-queue", "--interval", "30s",
-        "--regenerate", "magus run generate:rw"];
+        "--regenerate", "magus run queue-regenerate:rw"];
     args.append("--committer");
     args.append(committer);
     args.append("--app");
@@ -1571,7 +1571,7 @@ test "outputs render a compact matrix and its count" {
 test "validation hooks are lines a person can run once they name the projects, with caches the queue keeps private" {
     assert\equal(validateArgs("/t/queue", change: "482"), want: ["queue", "validate", "--sandbox=required", "--stdin", "--only", "482",
         "--verdicts", "/t/queue/verdicts/482/verdicts.jsonl",
-        "--regenerate", "go run ./cmd/magus run generate:rw",
+        "--regenerate", "go run ./cmd/magus run queue-regenerate:rw",
         "--remote-cache-read",
         "--", "go", "run", "./cmd/magus", "run", "ci:gha,integration", "--no-default-charms", "--", "--inherited=fatal"], message: "argv");
 }
@@ -1591,7 +1591,7 @@ test "validation runs the candidate's own magus; apply keeps main's" {
 test "apply follows the validation run as its source, pinned to the base and queue.yaml, as the queue app's bot, regenerating in the sandbox" {
     assert\equal(applyArgs("99", repo: "o/r", base: "main", committer: "q[bot] <7+q[bot]@users.noreply.github.com>", app: "q"), want: ["queue", "apply", "--sandbox=required",
         "--provider", "github", "--base", "main", "--workflow", ".github/workflows/queue.yaml", "--status-context", "merge-queue", "--interval", "30s",
-        "--regenerate", "magus run generate:rw",
+        "--regenerate", "magus run queue-regenerate:rw",
         "--committer", "q[bot] <7+q[bot]@users.noreply.github.com>", "--app", "q", "run:o/r/runs/99"], message: "argv");
 }
 

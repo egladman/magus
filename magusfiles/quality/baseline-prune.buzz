@@ -1,0 +1,468 @@
+namespace baselineprune;
+
+// baseline-prune lowers the baseline rows a lint finds stale and never raises one.
+// The merge queue's regeneration runs it where two changes each lowered a row.
+
+import "std";
+import "fs";
+import "magus";
+import "assert";
+import "hack/dev/prune-comment-baseline" as prunecomments;
+import "libs/analyzer/policy" as analyzerpolicy;
+import "libs/analyzer/support" as analyzersupport;
+
+// POLICIES is every project's analyzers.yaml: a root glob stops at a nested project.
+export final POLICIES = [
+    "analyzers.yaml", "console/analyzers.yaml", "docs/analyzers.yaml",
+    "docs/guides/integrations/agents/analyzers.yaml", "proto/analyzers.yaml",
+    "libs/clikit/analyzers.yaml", "libs/codec/analyzers.yaml", "libs/conventions/analyzers.yaml",
+    "libs/diagnostics/analyzers.yaml", "libs/diagram/analyzers.yaml", "libs/embed/analyzers.yaml",
+    "libs/gopherbuzz/analyzers.yaml", "libs/kustomize/analyzers.yaml", "libs/oci/analyzers.yaml",
+    "libs/pine/analyzers.yaml", "libs/proofread/analyzers.yaml", "libs/proofread/train/analyzers.yaml",
+    "libs/reagent/analyzers.yaml", "libs/safetyscissors/analyzers.yaml", "libs/scipbuzz/analyzers.yaml",
+    "libs/scry/analyzers.yaml", "libs/secrets/analyzers.yaml", "libs/spell/analyzers.yaml",
+    "libs/ssg/analyzers.yaml", "libs/termkit/analyzers.yaml", "libs/testpairing/analyzers.yaml",
+    "libs/text/analyzers.yaml", "libs/textsearch/analyzers.yaml", "libs/train/analyzers.yaml",
+    "libs/xdg/analyzers.yaml",
+];
+
+final PROOFREAD = "proofread";
+
+// Stale is one baseline row a lint reported stale. path is the row's key as the
+// policy writes it, except a proofread row's, which is the workspace path. got is
+// what remains; want is the row's count, or -1 when the finding names none.
+export object Stale {
+    policy: str,
+    analyzer: str,
+    path: str,
+    item: str = "",
+    want: int,
+    got: int,
+}
+
+// Read is what one lint's output says about stale rows. unparsed holds each line that
+// reads as a stale row but matches no grammar here.
+export object Read {
+    stale: [Stale],
+    unparsed: [str],
+}
+
+// between is the text of s after start and before the first stop that follows it.
+fun between(s: str, start: str, stop: str) > str? {
+    final at = s.indexOf(start);
+    if (at == null) {
+        return null;
+    }
+    final rest = s.sub(at! + start.len());
+    final end = rest.indexOf(stop);
+    if (end == null) {
+        return null;
+    }
+    return rest.sub(0, len: end!);
+}
+
+// leadingInt parses the digits that open s.
+fun leadingInt(s: str) > int? {
+    var n = 0;
+    while (n < s.len() and "0123456789".indexOf(s.sub(n, len: 1)) != null) {
+        n += 1;
+    }
+    if (n == 0) {
+        return null;
+    }
+    return std\parseInt(s.sub(0, len: n));
+}
+
+// policyRow reads libs/analyzer/policy.buzz's stale-row finding, rendered with the
+// policy file as its path.
+fun policyRow(line: str) > Stale? {
+    final at = line.indexOf(".baseline allows ");
+    if (at == null) {
+        return null;
+    }
+    final head = line.sub(0, len: at!);
+    final colon = head.indexOf(": ");
+    if (colon == null) {
+        return null;
+    }
+    final file = head.sub(0, len: colon!).split(":")[0];
+    final name = head.sub(colon! + 2);
+    final rest = line.sub(at! + ".baseline allows ".len());
+    final count = between(rest, start: "", stop: " at ");
+    final where = between(rest, start: " at ", stop: " but ");
+    final left = between(rest, start: " but ", stop: " remain");
+    if (count == null or where == null or left == null) {
+        return null;
+    }
+    var path = where!;
+    var item = "";
+    final open = path.indexOf(" (");
+    if (open != null and path.endsWith(")")) {
+        item = path.sub(open! + 2, len: path.len() - open! - 3);
+        path = path.sub(0, len: open!);
+    }
+    final want = std\parseInt(count!);
+    final got = std\parseInt(left!);
+    if (want == null or got == null) {
+        return null;
+    }
+    return Stale{ policy = file, analyzer = name, path = path, item = item, want = want!, got = got! };
+}
+
+// proofreadRow reads the proofread baseline's stale-row line, whose path is the policy
+// file and whose row key is a workspace path.
+fun proofreadRow(line: str) > Stale? {
+    final marker = ": the proofread baseline allows ";
+    final at = line.indexOf(marker);
+    if (at == null) {
+        return null;
+    }
+    final file = line.sub(0, len: at!).split(":")[0];
+    final rest = line.sub(at! + marker.len());
+    final count = between(rest, start: "", stop: " ");
+    final rule = between(rest, start: " ", stop: " findings in ");
+    final path = between(rest, start: " findings in ", stop: ", which ");
+    if (count == null or rule == null or path == null) {
+        return null;
+    }
+    final want = std\parseInt(count!);
+    final tail = rest.sub(rest.indexOf(", which ")! + ", which ".len());
+    final got = if (tail.startsWith("is gone")) 0 else leadingInt(tail.sub("holds ".len())) ?? -1;
+    if (want == null or got < 0) {
+        return null;
+    }
+    return Stale{ policy = file, analyzer = PROOFREAD, path = path!, item = rule!, want = want!, got = got };
+}
+
+// switchRow reads the closed-switch Go analyzer's stale-row finding.
+fun switchRow(line: str, policyFile: str) > Stale? {
+    final name = between(line, start: "the ", stop: " baseline in ");
+    final count = between(line, start: " records ", stop: " switches for ");
+    final symbol = between(line, start: " switches for ", stop: " in ");
+    if (name == null or count == null or symbol == null) {
+        return null;
+    }
+    final afterSymbol = line.sub(line.indexOf(" switches for ")! + " switches for ".len() + symbol!.len() + " in ".len());
+    final path = between(afterSymbol, start: "", stop: ", which holds ");
+    if (path == null) {
+        return null;
+    }
+    final want = std\parseInt(count!);
+    final got = leadingInt(afterSymbol.sub(path!.len() + ", which holds ".len()));
+    if (want == null or got == null) {
+        return null;
+    }
+    return Stale{ policy = policyFile, analyzer = name!, path = path!, item = symbol!, want = want!, got = got! };
+}
+
+// clikitRow reads the clikitmain Go analyzer's two stale-row findings: a count that
+// fell, and a file holding no hand-parsed read.
+fun clikitRow(line: str, policyFile: str) > Stale? {
+    final lowered = between(line, start: "the baseline allows ", stop: " hand-parsed command-line reads");
+    if (lowered -> fell) {
+        final parts = fell.split(" ");
+        final name = between(line, start: ": lower ", stop: ".baseline in ");
+        final got = leadingInt(line.sub(line.indexOf("and it holds ")! + "and it holds ".len()));
+        final want = std\parseInt(parts[parts.len() - 1]);
+        if (parts.len() < 2 or name == null or got == null or want == null) {
+            return null;
+        }
+        final path = parts.sub(0, len: parts.len() - 1).join(" ");
+        return Stale{ policy = policyFile, analyzer = name!, path = path, want = want!, got = got! };
+    }
+    final gone = between(line, start: "the baseline lists ", stop: ", which no longer parses the command line by hand");
+    final name = between(line, start: "delete it from ", stop: ".baseline in ");
+    if (gone == null or name == null) {
+        return null;
+    }
+    return Stale{ policy = policyFile, analyzer = name!, path = gone!, want = -1, got = 0 };
+}
+
+// readsStale reports whether line reads as a stale baseline row, whatever its grammar.
+fun readsStale(line: str) > bool {
+    if (line.indexOf("baseline") == null or line.indexOf("past the") != null) {
+        return false;
+    }
+    foreach (tell in ["only falls", "only shrinks", "no longer", "is gone", "which holds"]) {
+        if (line.indexOf(tell) != null) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// staleIn reads a project's lint output. policyFile is that project's analyzers.yaml,
+// which a Go analyzer's finding does not name by path.
+export fun staleIn(output: str, policyFile: str) > Read {
+    final stale = mut [<Stale>];
+    final unparsed = mut [<str>];
+    foreach (raw in output.split("\n")) {
+        final line = raw.trim();
+        if (!readsStale(line)) {
+            continue;
+        }
+        final row = proofreadRow(line) ?? policyRow(line) ?? switchRow(line, policyFile: policyFile) ?? clikitRow(line, policyFile: policyFile);
+        if (row -> r) {
+            stale.append(r);
+        } else {
+            unparsed.append(line);
+        }
+    }
+    return Read{ stale = stale, unparsed = unparsed };
+}
+
+// Row is one baseline line: a scalar `path: n`, or a flow mapping
+// `- {path: p, symbol: s, count: n}` whose count defaults to 1.
+object Row {
+    path: str,
+    item: str,
+    count: int,
+    fields: [str],
+    listed: bool,
+}
+
+fun rowOf(trimmed: str) > Row? {
+    if (trimmed.startsWith("- \{") and trimmed.endsWith("}")) {
+        final fields = trimmed.sub(3, len: trimmed.len() - 4).split(", ");
+        var path = "";
+        var item = "";
+        var count = 1;
+        foreach (field in fields) {
+            final colon = field.indexOf(": ");
+            if (colon == null) {
+                return null;
+            }
+            final key = field.sub(0, len: colon!);
+            final value = field.sub(colon! + 2);
+            if (key == "path") {
+                path = value;
+            } else if (key == "symbol" or key == "item") {
+                item = value;
+            } else if (key == "count") {
+                count = std\parseInt(value) ?? -1;
+            }
+        }
+        if (path == "" or count < 1) {
+            return null;
+        }
+        return Row{ path = path, item = item, count = count, fields = fields, listed = true };
+    }
+    final colon = trimmed.indexOf(": ");
+    if (colon == null or trimmed.startsWith("#")) {
+        return null;
+    }
+    final count = std\parseInt(trimmed.sub(colon! + 2));
+    if (count == null) {
+        return null;
+    }
+    return Row{ path = trimmed.sub(0, len: colon!), item = "", count = count!, fields = [<str>], listed = false };
+}
+
+// rewritten is row at count, in the form it was written; a listed row drops a count of 1.
+fun rewritten(row: Row, count: int) > str {
+    if (!row.listed) {
+        return "{row.path}: {count}";
+    }
+    final kept = mut [<str>];
+    var had = false;
+    foreach (field in row.fields) {
+        if (field.startsWith("count: ")) {
+            had = true;
+            if (count != 1) {
+                kept.append("count: {count}");
+            }
+        } else {
+            kept.append(field);
+        }
+    }
+    if (!had and count != 1) {
+        kept.append("count: {count}");
+    }
+    return "- \{" + kept.join(", ") + "}";
+}
+
+// lowerRows lowers analyzer's baseline rows in text to what stale says remains,
+// deleting a row at 0, and keeps every other line as written. A row stale names that
+// the text lacks, or a count that would rise, is an error.
+export fun lowerRows(text: str, analyzer: str, stale: [Stale]) > str !> str {
+    final lines = mut [<str>];
+    final matched = mut [<bool>];
+    foreach (_ in stale) {
+        matched.append(false);
+    }
+    var inAnalyzer = false;
+    var inBaseline = false;
+    foreach (line in text.split("\n")) {
+        final trimmed = line.trim();
+        if (!line.startsWith(" ") and line != "" and !line.startsWith("#")) {
+            inAnalyzer = line == "{analyzer}:";
+            inBaseline = false;
+        } else if (inAnalyzer and line.startsWith("  ") and !line.startsWith("   ") and !trimmed.startsWith("#")) {
+            inBaseline = trimmed == "baseline:";
+        }
+        final row = if (inBaseline and line.startsWith("    ")) rowOf(trimmed) else null;
+        if (row == null) {
+            lines.append(line);
+            continue;
+        }
+        var count = row!.count;
+        foreach (i, s in stale) {
+            if (!matched[i] and s.path == row!.path and s.item == row!.item) {
+                if (s.got > count) {
+                    throw "{analyzer}.baseline at {s.path} would rise from {count} to {s.got}; a baseline only falls";
+                }
+                matched[i] = true;
+                count = s.got;
+                break;
+            }
+        }
+        if (count > 0) {
+            lines.append(line.sub(0, len: line.len() - trimmed.len()) + rewritten(row!, count: count));
+        }
+    }
+    foreach (i, s in stale) {
+        if (!matched[i]) {
+            final at = if (s.item == "") s.path else "{s.path} ({s.item})";
+            throw "{analyzer}.baseline holds no row at {at} to lower; prune it by hand";
+        }
+    }
+    return lines.join("\n");
+}
+
+// prunedText is text with every stale row of one policy lowered. project is the
+// policy's project, whose path prefixes a proofread row's key.
+export fun prunedText(text: str, stale: [Stale], project: str) > str !> str {
+    final byAnalyzer = mut {<str: mut [Stale]>};
+    foreach (s in stale) {
+        if (s.want >= 0 and s.got > s.want) {
+            throw "{s.policy}: {s.analyzer}.baseline at {s.path} would rise from {s.want} to {s.got}; a baseline only falls";
+        }
+        if (byAnalyzer[s.analyzer] == null) {
+            byAnalyzer[s.analyzer] = mut [<Stale>];
+        }
+        byAnalyzer[s.analyzer]!.append(s);
+    }
+    var next = text;
+    foreach (name in analyzersupport\sorted(byAnalyzer.keys())) {
+        final rows = byAnalyzer[name]!;
+        if (name != PROOFREAD) {
+            next = lowerRows(next, analyzer: name, stale: rows);
+            continue;
+        }
+        final now = mut {<str: mut {str: int}>};
+        foreach (s in rows) {
+            if (now[s.path] == null) {
+                now[s.path] = mut {<str: int>};
+            }
+            now[s.path]![s.item] = s.got;
+        }
+        next = prunecomments\lowerText(next, now: now, prefix: if (project == ".") "" else project + "/");
+    }
+    return next;
+}
+
+// prune lints each project with an analyzers.yaml and lowers the rows its lint finds
+// stale. A stale-row finding no grammar here reads fails the run by name.
+export fun prune(ctx: magus\Context) > void !> any {
+    ctx.readsFiles(POLICIES);
+    ctx.writesFiles(POLICIES, editsExistingSource: true);
+    final listed = analyzersupport\projects();
+    if (listed.error -> e) {
+        throw e.message;
+    }
+    final unparsed = mut [<str>];
+    var lowered = 0;
+    foreach (entry in listed.value!.projects) {
+        final project = entry.path;
+        final file = analyzerpolicy\file(project);
+        if (!fs\exists(file)) {
+            continue;
+        }
+        final run = magus\run(["lint", project, "--no-default-charms"], opts: magus\CommandOptions{ quiet = true, allowFailure = true });
+        final read = staleIn(run.stdout + "\n" + run.stderr, policyFile: file);
+        foreach (line in read.unparsed) {
+            unparsed.append("{project}: {line}");
+        }
+        final mine = read.stale.filter(fun (i: int, s: Stale) > bool => s.policy == file);
+        if (mine.len() == 0) {
+            continue;
+        }
+        final text = fs\readFile(file);
+        final next = prunedText(text, stale: mine, project: project);
+        if (next != text) {
+            fs\writeFile(file, content: next);
+            lowered += mine.len();
+            foreach (s in mine) {
+                std\print("{file}: {s.analyzer} {s.path} {s.item} -> {s.got}");
+            }
+        }
+    }
+    if (unparsed.len() > 0) {
+        throw "baseline-prune: these stale-row findings match no grammar it reads; lower the rows by hand:\n" + unparsed.join("\n");
+    }
+    std\print("baseline-prune: {lowered} stale row(s) lowered");
+}
+
+test "a policy row reads its path, item and counts" {
+    final read = staleIn("analyzers.yaml: no-throw.baseline allows 3 at a.buzz (throw) but 1 remain; a baseline only falls [no-throw]", policyFile: "analyzers.yaml");
+    assert\equal(read.stale.len(), want: 1, message: "one row");
+    final s = read.stale[0];
+    assert\equal("{s.policy} {s.analyzer} {s.path} {s.item} {s.want} {s.got}", want: "analyzers.yaml no-throw a.buzz throw 3 1", message: "fields");
+}
+
+test "a proofread row keys by its workspace path, and a gone file holds 0" {
+    final read = staleIn("libs/p/analyzers.yaml:9: the proofread baseline allows 3 banner findings in libs/p/a.go, which holds 1\nlibs/p/analyzers.yaml:10: the proofread baseline allows 2 banner findings in libs/p/b.go, which is gone", policyFile: "libs/p/analyzers.yaml");
+    assert\equal(read.stale.len(), want: 2, message: "two rows");
+    assert\equal("{read.stale[0].path} {read.stale[0].got} {read.stale[1].got}", want: "libs/p/a.go 1 0", message: "counts");
+}
+
+test "Go analyzers' stale rows name the project's policy" {
+    final output = "a.go:3:1: the exhaustive-switch baseline in analyzers.yaml records 2 switches for Judge in internal/guard/guard.go, which holds 1: lower the count to 1, or delete the row at 0; the baseline only shrinks (closedswitch)\n"
+        + "b.go:1:1: the baseline allows cmd/x/main.go 3 hand-parsed command-line reads and it holds 1: lower clikitmain.baseline in analyzers.yaml to 1 so the list only shrinks (clikitmain)\n"
+        + "c.go:1:1: the baseline lists cmd/y/main.go, which no longer parses the command line by hand: delete it from clikitmain.baseline in analyzers.yaml so the list only shrinks (clikitmain)";
+    final read = staleIn(output, policyFile: "libs/q/analyzers.yaml");
+    assert\equal(read.unparsed.len(), want: 0, message: "every line parsed");
+    assert\equal("{read.stale[0].analyzer} {read.stale[0].item} {read.stale[0].path} {read.stale[0].got}", want: "exhaustive-switch Judge internal/guard/guard.go 1", message: "switch");
+    assert\equal("{read.stale[1].path} {read.stale[1].want} {read.stale[1].got}", want: "cmd/x/main.go 3 1", message: "fell");
+    assert\equal("{read.stale[2].path} {read.stale[2].want} {read.stale[2].got} {read.stale[2].policy}", want: "cmd/y/main.go -1 0 libs/q/analyzers.yaml", message: "gone");
+}
+
+test "a stale-row finding of an unknown grammar is kept by name, and an over finding is none" {
+    final read = staleIn("x.go:1:1: the baseline lists Box.Gone, which no longer returns (accessorclone)\ny.go:2:1: y.go holds 2 hand-parsed command-line reads, past the 1 the baseline allows (clikitmain)", policyFile: "analyzers.yaml");
+    assert\equal(read.stale.len(), want: 0, message: "none parsed");
+    assert\equal(read.unparsed.len(), want: 1, message: "the stale one is named");
+}
+
+test "rows fall and go, and comments and other analyzers stay" {
+    final text = "# head\nclikitmain:\n  # file: count\n  baseline:\n    # why\n    cmd/x/main.go: 3\n    cmd/y/main.go: 1\nexhaustive-switch:\n  baseline:\n    - \{path: g.go, symbol: Judge, count: 2}\n    - \{path: g.go, symbol: Other}\nother:\n  baseline:\n    cmd/x/main.go: 3\n";
+    final stale = [
+        Stale{ policy = "analyzers.yaml", analyzer = "clikitmain", path = "cmd/x/main.go", want = 3, got = 1 },
+        Stale{ policy = "analyzers.yaml", analyzer = "clikitmain", path = "cmd/y/main.go", want = -1, got = 0 },
+        Stale{ policy = "analyzers.yaml", analyzer = "exhaustive-switch", path = "g.go", item = "Judge", want = 2, got = 1 },
+        Stale{ policy = "analyzers.yaml", analyzer = "exhaustive-switch", path = "g.go", item = "Other", want = 1, got = 0 },
+    ];
+    final got = prunedText(text, stale: stale, project: ".");
+    assert\equal(got, want: "# head\nclikitmain:\n  # file: count\n  baseline:\n    # why\n    cmd/x/main.go: 1\nexhaustive-switch:\n  baseline:\n    - \{path: g.go, symbol: Judge}\nother:\n  baseline:\n    cmd/x/main.go: 3\n", message: "pruned");
+}
+
+test "a proofread row is lowered through its project's prefix" {
+    final text = "proofread:\n  baseline:\n    a.go: \{banner: 3, provenance: 1}\n";
+    final stale = [Stale{ policy = "libs/p/analyzers.yaml", analyzer = "proofread", path = "libs/p/a.go", item = "banner", want = 3, got = 1 }];
+    assert\equal(prunedText(text, stale: stale, project: "libs/p"), want: "proofread:\n  baseline:\n    a.go: \{banner: 1, provenance: 1}\n", message: "lowered");
+}
+
+test "a row that would rise is refused, and a gone file deletes its row" {
+    final text = "clikitmain:\n  baseline:\n    a.go: 1\n";
+    final rising = prunedText(text, stale: [Stale{ policy = "analyzers.yaml", analyzer = "clikitmain", path = "a.go", want = 1, got = 2 }], project: ".") catch "refused";
+    assert\equal(rising, want: "refused", message: "past the finding's count");
+    final past = prunedText(text, stale: [Stale{ policy = "analyzers.yaml", analyzer = "clikitmain", path = "a.go", want = -1, got = 3 }], project: ".") catch "refused";
+    assert\equal(past, want: "refused", message: "past the row's count");
+    final gone = [Stale{ policy = "analyzers.yaml", analyzer = "clikitmain", path = "a.go", want = -1, got = 0 }];
+    assert\equal(prunedText(text, stale: gone, project: "."), want: "clikitmain:\n  baseline:\n", message: "deleted");
+}
+
+test "a row the text lacks is refused" {
+    final stale = [Stale{ policy = "analyzers.yaml", analyzer = "clikitmain", path = "b.go", want = 2, got = 1 }];
+    final got = lowerRows("clikitmain:\n  baseline:\n    a.go: 1\n", analyzer: "clikitmain", stale: stale) catch "refused";
+    assert\equal(got, want: "refused", message: "no row");
+}

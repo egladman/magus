@@ -773,7 +773,7 @@ func (r *applyRun) rebuild(ctx context.Context, v types.Verdict, onto string) (s
 	if b.Commit == v.CandidateCommit && len(b.settled) == 0 {
 		return b.Commit, nil
 	}
-	regen, err := outputs(ctx, r.facts, b.touched)
+	regen, err := regenerable(ctx, r.facts, b.touched)
 	if err != nil {
 		return "", err
 	}
@@ -839,11 +839,11 @@ func (r *applyRun) takeValidated(ctx context.Context, v types.Verdict, b built, 
 	if err != nil {
 		return "", err
 	}
-	if src, err := sources(ctx, r.facts, changed); err != nil || len(src) > 0 {
+	if src, err := unregenerable(ctx, r.facts, changed); err != nil || len(src) > 0 {
 		if err != nil {
 			return "", err
 		}
-		return refuse(src, fmt.Sprintf("changes %s, which the base does not declare as any target's output", joinPaths(src)))
+		return refuse(src, fmt.Sprintf("changes %s, which the base does not declare its regeneration writes", joinPaths(src)))
 	}
 	// No capability reports a tree entry's mode, so a checkout of the candidate shows
 	// them, beside b's checkout of the merge.
@@ -1460,13 +1460,13 @@ func resolvedPaths(settled []settledSource) []string {
 	return out
 }
 
-// unreviewed lists the paths a and b differ in that no target declares as its output.
+// unreviewed lists the paths a and b differ in that the regeneration never writes.
 func (r *applyRun) unreviewed(ctx context.Context, a, b string) ([]string, error) {
 	diff, err := r.vcs.DiffTrees(ctx, r.clone.Root, a, b)
 	if err != nil {
 		return nil, err
 	}
-	return sources(ctx, r.facts, diff)
+	return unregenerable(ctx, r.facts, diff)
 }
 
 // partialMergeError is a provider merging part of an atomic run: applying stops, since
