@@ -1,0 +1,55 @@
+Cases written with the rule (2026-12-25), not drawn from a labeling round.
+An invented author who sets asides in parentheses. The author sections build
+the voice; a draft of 200 words or more with none of them is held to it.
+-- author/change-description whole --
+fix(cache): keep the key stable
+
+Two workers raced on the key (the second one won), and the loser wrote a stale entry. I sorted the inputs before hashing (the order was whatever the map gave), so one set of inputs makes one key. The lock now covers the read as well as the write (it used to cover only the write), which closes the window where a second worker could see half an entry. I left the old key format readable for one release (so nobody wipes a cache by hand), and the next release drops it. The test builds the cache twice (cold, then warm) and compares the keys. Nothing else moves (no flag, no default), and the docs page gets one line.
+-- author/change-description whole --
+feat(cli): read the token from the environment
+
+The token came from a flag only (which leaks it into shell history), so it now reads MAGUS_TOKEN first. A flag still wins (scripts pass it), and an empty variable counts as unset. I kept the error text (people grep for it) but it now names both places to look. The tests cover the flag, the variable and neither (three cases), and the help text says which wins. The release notes get one line (under Changed), and nothing else in the CLI moves. I checked the two scripts we ship (release and nightly), and neither needs a change.
+-- author/change-description whole --
+fix(server): stop the second listener on shutdown
+
+Shutdown closed the first listener (the API) and left the second (the console) open, so a restart failed to bind. Both now close in one call (the order no longer matters), and the error names the port that stayed bound. I added a test that starts and stops the server twice (the bug only showed on the second start). The console's own shutdown hook is gone (it did nothing the server did not), which drops one goroutine. Nothing in the config changes (no new key), and the docs say nothing about listeners, so they stay as they are.
+-- author/change-description whole --
+docs(guide): name the cache directory
+
+The guide said "the cache" without a path (people asked where it lives), so it now names the directory for each OS. Linux uses the XDG path (or its default), and macOS uses Library/Caches. I added a line on clearing it (one command), and a note that clearing it is safe (everything in it rebuilds). The example output matches what the binary prints today (I ran it on both systems). Nothing in the code changes, and the reference page already had the path, so only the guide moves. The table of contents gains one entry (Cache) under Setup.
+-- author/change-description whole --
+refactor(graph): split the loader from the walker
+
+The loader read files and walked the graph in one function (four hundred lines), so a change to either touched both. They are two functions now (load, then walk), and the walker takes the loaded nodes as an argument. No behavior moves (the tests pass unchanged), and the benchmark is flat. I kept the old name as the entry point (callers outside the package use it) and it calls both. The walker is now testable alone, so I added two tests for it (a cycle and an empty graph). The docs are internal and say nothing about the split.
+-- author/change-description whole --
+fix(log): keep the run id on every line
+
+A retried step logged without its run id (the retry built a fresh logger), so grepping a run missed half of it. The retry now reuses the step's logger (one per step), and every line carries the id. I added a test that fails a step once (then lets it pass) and checks both attempts' lines. Log volume is unchanged (same lines, one more field), and the console already parses the field. Nothing in the config moves (no new key), and the docs page on logs gains one sentence about retries.
+-- author/change-description whole --
+feat(lint): read the ignore file from the project root
+
+The linter read its ignore file from the working directory (wherever you ran it), so running it from a subdirectory ignored nothing. It now reads the file at the project root (the directory holding the magusfile), and a missing file means ignore nothing. I kept the flag that names a file (CI passes it), and a named file wins. The tests run the linter from the root and from a subdirectory (same result both times). The guide's lint page says where the file lives, and the changelog gets one line under Changed.
+-- author/change-description whole --
+fix(queue): drop a merged change from the queue
+
+A change merged by hand stayed in the queue (nothing told the queue), so the next batch tried to merge it again and failed. The queue now checks each change against the base before it batches (one call per batch), and drops the merged ones with a note. I added a test that merges a change outside the queue (by pushing the base) and runs a batch. The batch size is unchanged (the check is cheap), and the console shows the note. Nothing in the config moves, and the docs on the queue gain one line.
+-- author/change-description whole --
+chore(deps): bump the YAML parser
+
+The parser had a fix for anchors (we hit it twice last month), so this bumps it one minor version. Nothing in our code changes (the API is the same), and the tests pass unchanged. I read the changelog (three entries, two fixes and one doc change) and none touches what we use. The lockfile moves (one line), and the license is the same. The benchmark is flat (parse time within noise). I checked the two places that build YAML by hand (the config writer and the manifest), and both still round-trip.
+-- author/change-description whole --
+fix(docs): link each code to its page
+
+A diagnostic printed its code (MGS3009, say) but no link, so people searched the site by hand. Each code now prints its page (one URL, the same pattern for every code), and the page names the fix. I added a test that every code has a page (the build fails when one is missing). The pages already existed (the generator writes them), so only the message moves. Nothing in the config changes, and the help text says where codes live. The release notes get one line under Changed.
+-- author/change-description whole --
+fix(watch): stop watching a deleted directory
+
+Deleting a watched directory left its watcher running (the handle was never closed), so a long session leaked handles until it hit the limit. The watcher now closes when its directory goes (the delete event says so), and a recreated directory gets a new one. I added a test that deletes and recreates a directory ten times (the old code leaked ten handles). Memory is flat across the run (I watched it in the profiler), and no flag changes. The docs on watching say nothing about deletes, so I added one sentence (under Limits).
+-- hit/change-description whole --
+fix(cache): keep the key stable
+
+Two workers raced on the key, and the loser wrote a stale entry. The inputs are now sorted before hashing, so one set of inputs makes one key. The lock now covers the read as well as the write, which closes the window where a second worker could see half an entry. The old key format stays readable for one release, so nobody wipes a cache by hand, and the next release drops it. The test builds the cache twice, cold and then warm, and compares the keys. Nothing else moves, no flag and no default, and the docs page gets one line. The release notes get one line under Fixed. The benchmark is flat on small, medium and large graphs. The two scripts that ship with the release need no change. The lock is held for the same time as before. The error text stays the same so that people who search for it still find it. The second worker now waits on the lock rather than reading a half entry. The cache directory does not move, and its permissions do not change. Every caller gets the same key for the same inputs. The console shows the same entries as before, in the same order. The command that clears the cache still works, and it still asks before it deletes anything. A cache written by the previous release reads without a rebuild.
+-- pass/change-description whole --
+fix(cache): keep the key stable
+
+Two workers raced on the key (the second one won), and the loser wrote a stale entry. I sorted the inputs before hashing (the order was whatever the map gave), so one set of inputs makes one key. The lock now covers the read as well as the write (it used to cover only the write), which closes the window where a second worker could see half an entry. I left the old key format readable for one release (so nobody wipes a cache by hand), and the next release drops it. The test builds the cache twice (cold, then warm) and compares the keys. Nothing else moves (no flag, no default), and the docs page gets one line. The release notes get one line (under Fixed). The benchmark is flat (small, medium and large graphs). The scripts we ship (release and nightly) need no change. The lock is held as long as before (I measured it). The error text stays (people grep for it).
