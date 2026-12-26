@@ -331,7 +331,7 @@ var voiceTexts = map[Rule]ruleText{
 			"them do, or a commit subject longer than %d percent of the author's", voiceKeepPercent, voiceKeepPercent),
 		why: fmt.Sprintf("Runs only with a voice file, which proofread voice build measures from the author's own "+
 			"texts, 1,000 words or more of a kind, shuffled and pooled into windows of 200 words or more. A draft of "+
-			"200 words or more is ranked on commas, parentheses, colons, semicolons, \"I\", \"and\", repeated "+
+			"200 words or more, or a set of shorter drafts judged together with --set, is ranked on commas, parentheses, colons, semicolons, \"I\", \"and\", repeated "+
 			"part-of-speech 4-grams, part-of-speech compression and participial clauses, each only in the direction "+
 			"agent drafts move, and the ranks combine by Fisher's method. The draft is scored on the features it has "+
 			"data for, against the author's windows with data for all of them, and the draft and each of those "+
@@ -372,9 +372,8 @@ func voiceDrift(in input) []Finding {
 
 	s := MeasureShape(text, kind)
 
-	// TODO: pool a draft under 200 words with the drafts of its kind on its
-	// branch or in its thread and score the pool; gathering those drafts is
-	// the guard's job.
+	// A shorter draft is scored in a set, pooled by [JudgeSet] with the
+	// drafts its caller gathers from the same branch or thread.
 	if s.Words < voiceWindowWords {
 		return nil
 	}

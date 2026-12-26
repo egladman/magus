@@ -141,16 +141,21 @@ func wordyWant(m string) string {
 // terseSentence reports each sentence over the cap, at the line it starts on.
 // A heading and a list item that is only a command are not sentences.
 func terseSentence(in input) []Finding {
+	return longSentences(in.prose, maxSkillSentenceWords, func(words int) string {
+		return fmt.Sprintf("Keep a skill sentence to %d words (this one has %d): split it, "+
+			"or make its steps a list.", maxSkillSentenceWords, words)
+	})
+}
+
+// longSentences reports each sentence of prose over limit words, at the line
+// it starts on, with the message say gives for its word count.
+func longSentences(prose []proseLine, limit int, say func(words int) string) []Finding {
 	var out []Finding
 
-	for _, para := range terseParagraphs(in.prose) {
+	for _, para := range terseParagraphs(prose) {
 		for _, s := range sentenceSpans(para.text) {
-			if s.words > maxSkillSentenceWords {
-				out = append(out, Finding{
-					Message: fmt.Sprintf("Keep a skill sentence to %d words (this one has %d): split it, "+
-						"or make its steps a list.", maxSkillSentenceWords, s.words),
-					Line: para.lineAt(s.start),
-				})
+			if s.words > limit {
+				out = append(out, Finding{Message: say(s.words), Line: para.lineAt(s.start)})
 			}
 		}
 	}
