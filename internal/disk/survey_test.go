@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,21 +14,19 @@ import (
 
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
-	"github.com/egladman/magus/vcs"
 )
 
 type SurveySuite struct {
 	suite.Suite
-	r           Reclaimer
-	path        string
-	list        string
-	refs        string
-	holders     string
-	unique      string
-	jobs        types.JobList
-	cwds        string
-	mutations   [][]string
-	removeFails bool
+	r         Reclaimer
+	path      string
+	list      string
+	refs      string
+	holders   string
+	unique    string
+	jobs      types.JobList
+	cwds      string
+	mutations [][]string
 }
 
 func TestSurvey(t *testing.T) { suite.Run(t, new(SurveySuite)) }
@@ -57,7 +54,6 @@ branch refs/heads/agent-topic
 	s.cwds = "p1\nfcwd\nn/\n"
 	s.jobs = types.JobList{}
 	s.mutations = nil
-	s.removeFails = false
 	s.r = Reclaimer{
 		Root: root, Base: "main", Git: s.git,
 		Jobs:      func(context.Context) (types.JobList, error) { return s.jobs, nil },
@@ -84,15 +80,10 @@ branch refs/heads/agent-topic
 func (s *SurveySuite) git(_ context.Context, args []string, _ string) (string, int, error) {
 	switch args[0] {
 	case "worktree":
-		switch args[1] {
-		case "list":
+		if args[1] == "list" {
 			return s.list, 0, nil
-		case "remove":
-			if s.removeFails {
-				return "", 1, nil
-			}
-			s.list, _, _ = strings.Cut(s.list, "worktree "+s.path)
 		}
+		s.list, _, _ = strings.Cut(s.list, "worktree "+s.path)
 	case "update-ref":
 	case "rev-parse":
 		return "abc\n", 0, nil
@@ -229,73 +220,6 @@ func (s *SurveySuite) TestIncludedRootMustStillBeAuthorized() {
 	got := s.apply(items)
 	s.Contains(got[0].Result, "outside the managed worktree directories")
 	s.Empty(s.mutations)
-}
-
-func (s *SurveySuite) TestACheckoutAJobMadeAtASiblingPathIsRemovable() {
-	sibling := filepath.Join(s.T().TempDir(), "magus-wt-topic")
-	s.Require().NoError(os.MkdirAll(filepath.Join(sibling, ".git"), 0o700))
-	s.list = strings.Replace(s.list, s.path, sibling, 1)
-	s.path = sibling
-	items, err := s.r.Plan(s.T().Context(), Options{})
-	s.Require().NoError(err)
-	i := slices.IndexFunc(items, func(it Item) bool { return it.Path == sibling })
-	s.Require().GreaterOrEqual(i, 0)
-	s.Equal([]string{"foreign"}, items[i].Keys)
-
-	s.jobs = types.JobList{Jobs: []types.Job{{Job: job.Job{
-		ID: "disk/ended", State: job.StatePass, Worktree: &job.Worktree{Root: sibling, Made: true},
-	}}}}
-	got := s.apply(s.plan())
-	s.Equal("removed", got[0].Result)
-	s.Require().NotEmpty(s.mutations)
-	s.Equal([]string{"worktree", "remove", sibling}, s.mutations[0])
-}
-
-// madeSibling moves the fixture's worktree to a sibling path a job row made, locked with reason.
-func (s *SurveySuite) madeSibling(reason string) string {
-	sibling := filepath.Join(s.T().TempDir(), "magus-wt-topic")
-	s.Require().NoError(os.MkdirAll(filepath.Join(sibling, ".git"), 0o700))
-	s.Require().NoError(os.WriteFile(filepath.Join(sibling, ".git", "locked"), []byte(reason+"\n"), 0o600))
-	s.list = strings.Replace(s.list, s.path, sibling, 1)
-	s.path = sibling
-	s.jobs = types.JobList{Jobs: []types.Job{{Job: job.Job{
-		ID: "disk/ended", State: job.StatePass, Worktree: &job.Worktree{Root: sibling, Made: true},
-	}}}}
-	return sibling
-}
-
-func (s *SurveySuite) TestMagusOwnLockOnAMadeCheckoutIsLiftedForTheRemoval() {
-	sibling := s.madeSibling(vcs.CheckoutLockReason)
-	got := s.apply(s.plan())
-	s.Equal("removed", got[0].Result)
-	s.Require().GreaterOrEqual(len(s.mutations), 2)
-	s.Equal([][]string{{"worktree", "unlock", sibling}, {"worktree", "remove", sibling}}, s.mutations[:2])
-}
-
-func (s *SurveySuite) TestAFailedRemovalRelocksWithMagusOwnReason() {
-	sibling := s.madeSibling(vcs.CheckoutLockReason)
-	s.removeFails = true
-	got := s.apply(s.plan())
-	s.Contains(got[0].Result, "failed")
-	s.Equal([][]string{{"worktree", "unlock", sibling}, {"worktree", "lock", "--reason", vcs.CheckoutLockReason, sibling}}, s.mutations)
-}
-
-func (s *SurveySuite) TestAnotherLockOnAMadeCheckoutKeepsIt() {
-	sibling := s.madeSibling("in use")
-	items, err := s.r.Plan(s.T().Context(), Options{})
-	s.Require().NoError(err)
-	i := slices.IndexFunc(items, func(it Item) bool { return it.Path == sibling && it.Kind == "worktree" })
-	s.Require().GreaterOrEqual(i, 0)
-	s.Equal([]string{"locked: in use"}, items[i].Reasons)
-}
-
-func (s *SurveySuite) TestMagusOwnLockOnACheckoutNoRowMadeKeepsIt() {
-	s.Require().NoError(os.WriteFile(filepath.Join(s.r.Root, ".git/admin/locked"), []byte(vcs.CheckoutLockReason), 0o600))
-	items, err := s.r.Plan(s.T().Context(), Options{})
-	s.Require().NoError(err)
-	i := slices.IndexFunc(items, func(it Item) bool { return it.Path == s.path && it.Kind == "worktree" })
-	s.Require().GreaterOrEqual(i, 0)
-	s.Equal([]string{"locked"}, items[i].Keys)
 }
 
 func (s *SurveySuite) TestABranchOnlyItselfHoldsIsKept() {

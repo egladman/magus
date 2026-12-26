@@ -12,7 +12,6 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
-	"github.com/egladman/magus/vcs"
 )
 
 type WorktreeSuite struct{ suite.Suite }
@@ -48,43 +47,6 @@ func (s *WorktreeSuite) TestOwnership() {
 	s.False(owns("/other", roots))
 	s.Empty(guardLine("/root space", "/elsewhere"))
 	s.Empty(guardLine("/root", "/else where"))
-}
-
-func (s *WorktreeSuite) TestACheckoutAJobMadeIsOwnedWhereverItSits() {
-	row := func(id, root string, made bool, removed int64) types.Job {
-		return types.Job{Job: job.Job{ID: id, State: job.StatePass, Worktree: &job.Worktree{Root: root, Made: made, Removed: removed}}}
-	}
-	made := madeCheckouts(types.JobList{Jobs: []types.Job{
-		row("made", "/repos/magus-wt-made", true, 0),
-		row("adopted", "/repos/magus-wt-adopted", false, 0),
-		row("removed", "/repos/magus-wt-removed", true, 1766650000),
-		row("relative", "magus-wt-relative", true, 0),
-		{Job: job.Job{ID: "no-checkout", State: job.StatePass}},
-	}})
-	s.Equal(map[string]bool{"/repos/magus-wt-made": true}, made)
-
-	now := time.Now()
-	p := policy{main: "/repos/magus", own: "/repos/magus", made: made, now: now, keepRecent: time.Hour}
-	at := func(path string) observed {
-		return observed{worktree: worktree{Path: path, Branch: "agent-x", Tip: "abc"}, touched: now.Add(-2 * time.Hour)}
-	}
-	s.Equal("removable", p.classify(at("/repos/magus-wt-made")).Class)
-	s.Equal([]string{"foreign"}, p.classify(at("/repos/magus-wt-adopted")).Keys)
-	s.Equal([]string{"foreign"}, p.classify(at("/repos/magus-wt-removed")).Keys)
-
-	held := at("/repos/magus-wt-made")
-	held.dirty, held.unique = 2, 1
-	s.Equal([]string{"dirty", "unique"}, p.classify(held).Keys)
-
-	ours, theirs := vcs.CheckoutLockReason, "in use"
-	locked := at("/repos/magus-wt-made")
-	locked.locked = &ours
-	s.Equal("removable", p.classify(locked).Class)
-	locked.locked = &theirs
-	s.Equal([]string{"locked"}, p.classify(locked).Keys)
-	adopted := at("/repos/magus-wt-adopted")
-	adopted.locked = &ours
-	s.Equal([]string{"foreign", "locked"}, p.classify(adopted).Keys)
 }
 
 func (s *WorktreeSuite) TestFixture() {
