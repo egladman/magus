@@ -144,7 +144,7 @@ func modelTiersToProto(o *types.ModelTiers) *hmv1.ModelTiers {
 			return &hmv1.ModelTierRecord{
 				Rank:            int32(r.Rank),
 				ModelTier:       r.ModelTier,
-				Kind:            string(r.Kind),
+				Kind:            string(r.Evidence),
 				Jobs:            int32(r.Jobs),
 				Pass:            int32(r.Pass),
 				Fail:            int32(r.Fail),

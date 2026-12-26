@@ -2772,16 +2772,16 @@ github.com/egladman/magus/types.Job.SpecChangedSince method func(observed int) b
 github.com/egladman/magus/types.Job.Unmet method func() []string
 github.com/egladman/magus/types.JobCheckUnrunnable const DiagnosticCode = "MGS3040"
 github.com/egladman/magus/types.JobCheckpointUnplaceable const DiagnosticCode = "MGS3041"
+github.com/egladman/magus/types.JobEvidence type string
+github.com/egladman/magus/types.JobEvidence.String method func() string
+github.com/egladman/magus/types.JobEvidence.Valid method func() bool
+github.com/egladman/magus/types.JobEvidence.Values method func() []string
+github.com/egladman/magus/types.JobEvidenceCheck const JobEvidence = "check"
+github.com/egladman/magus/types.JobEvidenceFindings const JobEvidence = "findings"
+github.com/egladman/magus/types.JobEvidencePaths const JobEvidence = "paths"
+github.com/egladman/magus/types.JobEvidenceScript const JobEvidence = "script"
+github.com/egladman/magus/types.JobEvidenceSymbol const JobEvidence = "symbol"
 github.com/egladman/magus/types.JobForkLimitExceeded const DiagnosticCode = "MGS3042"
-github.com/egladman/magus/types.JobKind type string
-github.com/egladman/magus/types.JobKind.String method func() string
-github.com/egladman/magus/types.JobKind.Valid method func() bool
-github.com/egladman/magus/types.JobKind.Values method func() []string
-github.com/egladman/magus/types.JobKindCheck const JobKind = "check"
-github.com/egladman/magus/types.JobKindPaths const JobKind = "paths"
-github.com/egladman/magus/types.JobKindProse const JobKind = "prose"
-github.com/egladman/magus/types.JobKindScript const JobKind = "script"
-github.com/egladman/magus/types.JobKindSymbol const JobKind = "symbol"
 github.com/egladman/magus/types.JobList type struct
 github.com/egladman/magus/types.JobList.Flag method func(now int64, staleAfter time.Duration) github.com/egladman/magus/libs/safetyscissors/job.List
 github.com/egladman/magus/types.JobList.Jobs field []Job "json:\"jobs\" yaml:\"jobs\""
@@ -2793,8 +2793,8 @@ github.com/egladman/magus/types.JobOutcome.ChecksRun field int "json:\"checks_ru
 github.com/egladman/magus/types.JobOutcome.CostUSD field *float64 "json:\"usage_cost_usd,omitzero\" yaml:\"usage_cost_usd,omitempty\""
 github.com/egladman/magus/types.JobOutcome.DurationMs field int64 "json:\"duration_ms\"             yaml:\"duration_ms\""
 github.com/egladman/magus/types.JobOutcome.Ended field int64 "json:\"ended\"                   yaml:\"ended\""
+github.com/egladman/magus/types.JobOutcome.Evidence field JobEvidence "json:\"evidence\"                yaml:\"evidence\""
 github.com/egladman/magus/types.JobOutcome.Job field string "json:\"job\"                     yaml:\"job\""
-github.com/egladman/magus/types.JobOutcome.Kind field JobKind "json:\"kind\"                    yaml:\"kind\""
 github.com/egladman/magus/types.JobOutcome.Model field string "json:\"model,omitempty\"         yaml:\"model,omitempty\""
 github.com/egladman/magus/types.JobOutcome.ModelTier field string "json:\"model_tier,omitempty\"    yaml:\"model_tier,omitempty\""
 github.com/egladman/magus/types.JobOutcome.Parent field string "json:\"parent,omitempty\"        yaml:\"parent,omitempty\""
@@ -3527,13 +3527,13 @@ github.com/egladman/magus/types.ModelTierDeclarationUnusable const DiagnosticCod
 github.com/egladman/magus/types.ModelTierMatrix type func(ctx context.Context, req ModelTierRequest) (*github.com/egladman/magus/libs/safetyscissors/tier.Assignment, error)
 github.com/egladman/magus/types.ModelTierRecord type struct
 github.com/egladman/magus/types.ModelTierRecord.ChecksPerJob field float64 "json:\"checks_per_job\"    yaml:\"checks_per_job\""
+github.com/egladman/magus/types.ModelTierRecord.Evidence field JobEvidence "json:\"evidence\"          yaml:\"evidence\""
 github.com/egladman/magus/types.ModelTierRecord.Fail field int "json:\"fail\"              yaml:\"fail\""
 github.com/egladman/magus/types.ModelTierRecord.FirstAttempts field int "json:\"first_attempts\"    yaml:\"first_attempts\""
 github.com/egladman/magus/types.ModelTierRecord.FirstPass field int "json:\"first_pass\"        yaml:\"first_pass\""
 github.com/egladman/magus/types.ModelTierRecord.FirstPassLower field float64 "json:\"first_pass_lower\"  yaml:\"first_pass_lower\""
 github.com/egladman/magus/types.ModelTierRecord.ForksPerID field float64 "json:\"forks_per_id\"      yaml:\"forks_per_id\""
 github.com/egladman/magus/types.ModelTierRecord.Jobs field int "json:\"jobs\"              yaml:\"jobs\""
-github.com/egladman/magus/types.ModelTierRecord.Kind field JobKind "json:\"kind\"              yaml:\"kind\""
 github.com/egladman/magus/types.ModelTierRecord.MeanCostUSD field *float64 "json:\"mean_cost_usd\"     yaml:\"mean_cost_usd\""
 github.com/egladman/magus/types.ModelTierRecord.MedianTokens field *int64 "json:\"median_tokens\"     yaml:\"median_tokens\""
 github.com/egladman/magus/types.ModelTierRecord.ModelTier field string "json:\"model_tier\"        yaml:\"model_tier\""
@@ -3548,10 +3548,10 @@ github.com/egladman/magus/types.ModelTierRequest type struct
 github.com/egladman/magus/types.ModelTierRequest.Check field *LeaseCheck
 github.com/egladman/magus/types.ModelTierRequest.DeclaredRank field *int
 github.com/egladman/magus/types.ModelTierRequest.DependsOn field []string
+github.com/egladman/magus/types.ModelTierRequest.Evidence field JobEvidence
 github.com/egladman/magus/types.ModelTierRequest.History field []ModelTierRecord
 github.com/egladman/magus/types.ModelTierRequest.ID field string
 github.com/egladman/magus/types.ModelTierRequest.Instructions field string
-github.com/egladman/magus/types.ModelTierRequest.Kind field JobKind
 github.com/egladman/magus/types.ModelTierRequest.Model field github.com/egladman/magus/libs/safetyscissors/job.Model
 github.com/egladman/magus/types.ModelTierRequest.Parent field string
 github.com/egladman/magus/types.ModelTierRequest.ParentRank field *int

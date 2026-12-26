@@ -66,7 +66,7 @@ func TestNewJobOutcomeReadsTheEndedRow(t *testing.T) {
 	got := newJobOutcome(row, nil, 160_000)
 
 	assert.Equal(t, types.JobOutcome{
-		Job: "a", ModelTier: "routine", Kind: types.JobKindCheck, Skills: tier.SkillVariantFull,
+		Job: "a", ModelTier: "routine", Evidence: types.JobEvidenceCheck, Skills: tier.SkillVariantFull,
 		Model: "haiku", Source: tier.SourceMatrix, Reason: "small checked job", Site: "magusfile.buzz:20",
 		WriteFiles: 2, State: job.StateFail, ChecksRun: 3, DurationMs: 60_000, Ended: 160_000,
 		ReworkRounds: 2, Widenings: 1, Attempt: 1,
@@ -105,27 +105,27 @@ func TestNewJobOutcomeOfARowWithNoTierNamesNone(t *testing.T) {
 	assert.Zero(t, got.DurationMs, "a row with no creation time has no duration")
 }
 
-func outcome(id, name string, kind types.JobKind, state job.State) types.JobOutcome {
-	return types.JobOutcome{Job: id, ModelTier: name, Kind: kind, State: state}
+func outcome(id, name string, evidence types.JobEvidence, state job.State) types.JobOutcome {
+	return types.JobOutcome{Job: id, ModelTier: name, Evidence: evidence, State: state}
 }
 
 func TestModelTierRecordsFoldsEachTierAndKind(t *testing.T) {
 	t.Parallel()
 
 	routinePass := func(id string) types.JobOutcome {
-		o := outcome(id, "routine", types.JobKindCheck, job.StatePass)
+		o := outcome(id, "routine", types.JobEvidenceCheck, job.StatePass)
 		o.ChecksRun, o.CostUSD, o.Tokens = 2, new(0.5), new(int64(100))
 		return o
 	}
-	failed := outcome("a", "routine", types.JobKindCheck, job.StateFail)
+	failed := outcome("a", "routine", types.JobEvidenceCheck, job.StateFail)
 	failed.ChecksRun, failed.CostUSD, failed.Tokens, failed.ReworkRounds, failed.Widenings = 4, new(1.5), new(int64(300)), 3, 1
 	outcomes := []types.JobOutcome{
 		routinePass("a"), failed, routinePass("b"),
-		outcome("c", "routine", types.JobKindProse, job.StateNoReturn),
-		outcome("d", "design", types.JobKindCheck, job.StatePass),
-		outcome("e", "retired", types.JobKindCheck, job.StatePass),
-		outcome("f", "", types.JobKindCheck, job.StatePass),
-		outcome("g", "routine", types.JobKindCheck, job.StateRunning),
+		outcome("c", "routine", types.JobEvidenceFindings, job.StateNoReturn),
+		outcome("d", "design", types.JobEvidenceCheck, job.StatePass),
+		outcome("e", "retired", types.JobEvidenceCheck, job.StatePass),
+		outcome("f", "", types.JobEvidenceCheck, job.StatePass),
+		outcome("g", "routine", types.JobEvidenceCheck, job.StateRunning),
 	}
 
 	got := ModelTierRecords(outcomes, tierSet(t))
@@ -139,19 +139,19 @@ func TestModelTierRecordsFoldsEachTierAndKind(t *testing.T) {
 	assert.InDelta(t, volatility.WilsonLower(1, 1), got[3].FirstPassLower, 1e-12)
 	got[0].PassLower, got[3].PassLower, got[0].FirstPassLower, got[3].FirstPassLower = 0, 0, 0, 0
 	assert.Equal(t, types.ModelTierRecord{
-		Rank: 0, ModelTier: "routine", Kind: types.JobKindCheck,
+		Rank: 0, ModelTier: "routine", Evidence: types.JobEvidenceCheck,
 		Jobs: 3, Pass: 2, Fail: 1,
 		ChecksPerJob: 8.0 / 3, ForksPerID: 3.0 / 2, ReworkPerJob: 1, WideningsPerJob: 1.0 / 3,
 		MeanCostUSD: new(2.5 / 3), MedianTokens: new(int64(100)), FirstAttempts: 3, FirstPass: 2,
 	}, got[0], "a was forked twice, and the running and untiered outcomes do not count")
 	assert.Nil(t, got[2].MeanCostUSD, "no outcome carries a cost, so it is unknown and not 0")
 	assert.Nil(t, got[2].MedianTokens)
-	wantProse := got[1]
-	wantProse.ModelTier, wantProse.Kind, wantProse.NoReturn = "routine", types.JobKindProse, 1
-	assert.Equal(t, wantProse, got[1])
+	wantFindings := got[1]
+	wantFindings.ModelTier, wantFindings.Evidence, wantFindings.NoReturn = "routine", types.JobEvidenceFindings, 1
+	assert.Equal(t, wantFindings, got[1])
 	assert.Zero(t, got[1].PassLower)
 	assert.Equal(t, 2, got[2].Rank, "design ranks after routine")
-	assert.Equal(t, types.ModelTierRecord{Rank: -1, ModelTier: "retired", Kind: types.JobKindCheck, Jobs: 1, Pass: 1, ChecksPerJob: 0, ForksPerID: 1,
+	assert.Equal(t, types.ModelTierRecord{Rank: -1, ModelTier: "retired", Evidence: types.JobEvidenceCheck, Jobs: 1, Pass: 1, ChecksPerJob: 0, ForksPerID: 1,
 		FirstAttempts: 1, FirstPass: 1}, got[3],
 		"a tier the declaration dropped keeps its record, last, at rank -1")
 }
@@ -163,7 +163,7 @@ func TestModelTierRecordsCountsFirstAttemptsAndNotRetryableEndings(t *testing.T)
 	t.Parallel()
 
 	attempt := func(id string, n int, state job.State, retry job.RetryChange) types.JobOutcome {
-		o := outcome(id, "routine", types.JobKindCheck, state)
+		o := outcome(id, "routine", types.JobEvidenceCheck, state)
 		o.Attempt, o.Retry = n, retry
 		return o
 	}
@@ -185,7 +185,7 @@ func TestModelTierRecordsCountsFirstAttemptsAndNotRetryableEndings(t *testing.T)
 func TestModelTierRecordsWithoutADeclarationRanksEveryTierMinusOne(t *testing.T) {
 	t.Parallel()
 
-	got := ModelTierRecords([]types.JobOutcome{outcome("a", "routine", types.JobKindCheck, job.StatePass)}, nil)
+	got := ModelTierRecords([]types.JobOutcome{outcome("a", "routine", types.JobEvidenceCheck, job.StatePass)}, nil)
 
 	require.Len(t, got, 1)
 	assert.Equal(t, -1, got[0].Rank)
@@ -197,7 +197,7 @@ func TestModelTierRecordsMedianOfAnEvenCountIsTheMiddlePairsMean(t *testing.T) {
 
 	var outcomes []types.JobOutcome
 	for i, tokens := range []int64{400, 100, 300, 200} {
-		o := outcome("job"+strconv.Itoa(i), "routine", types.JobKindCheck, job.StatePass)
+		o := outcome("job"+strconv.Itoa(i), "routine", types.JobEvidenceCheck, job.StatePass)
 		o.Tokens = &tokens
 		outcomes = append(outcomes, o)
 	}
@@ -210,9 +210,9 @@ func TestModelTierRecordsMedianOfAnEvenCountIsTheMiddlePairsMean(t *testing.T) {
 func TestModelTierRecordsFigureSomeOutcomesLackIsUnknown(t *testing.T) {
 	t.Parallel()
 
-	known := outcome("a", "routine", types.JobKindCheck, job.StatePass)
+	known := outcome("a", "routine", types.JobEvidenceCheck, job.StatePass)
 	known.CostUSD, known.Tokens = new(1.0), new(int64(100))
-	got := ModelTierRecords([]types.JobOutcome{known, outcome("b", "routine", types.JobKindCheck, job.StatePass)}, tierSet(t))
+	got := ModelTierRecords([]types.JobOutcome{known, outcome("b", "routine", types.JobEvidenceCheck, job.StatePass)}, tierSet(t))
 
 	require.Len(t, got, 1)
 	assert.Nil(t, got[0].MeanCostUSD)

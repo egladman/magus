@@ -122,12 +122,12 @@ export enum<str> AttemptEnd {
     job = "job",
 }
 
-export enum<str> JobKind {
+export enum<str> JobEvidence {
     check = "check",
     symbol = "symbol",
     paths = "paths",
     script = "script",
-    prose = "prose",
+    findings = "findings",
 }
 
 export enum<str> GroupingShape {
@@ -1121,7 +1121,7 @@ export object UnverifiedReport {
 export object ModelTierRecord {
     rank: int = 0,
     modelTier: str = "",
-    kind: JobKind = JobKind.check,
+    evidence: JobEvidence = JobEvidence.check,
     jobs: int = 0,
     pass: int = 0,
     fail: int = 0,
@@ -2851,7 +2851,7 @@ export object ModelTierRequest {
     readOnly: bool = false,
     check: LeaseCheck? = null,
     postconditions: [Postcondition] = [],
-    kind: JobKind = JobKind.check,
+    evidence: JobEvidence = JobEvidence.check,
     writePaths: [str] = [],
     writeProjects: [str] = [],
     readPaths: [str] = [],
