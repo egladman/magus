@@ -165,7 +165,7 @@ that way: magus affected generate --no-default-charms | magus affected ci --plan
 : Misuse: no target named, or --step without an interactive terminal.
 
 **75**
-: Nothing ran, and trying again later would succeed; 75 is EX_TEMPFAIL, the transient-failure convention. A selected project's workspace lock or the machine's build budget was held by another magus invocation (magus never queues behind one; the error names the holder's pid, command and directory), or a ci gate was deferred as redundant under load (MGS3010; the error names the green gate it found and --no-redundancy-check overrides).
+: Nothing ran, and trying again later would succeed; 75 is EX_TEMPFAIL, the transient-failure convention. Another magus invocation held a selected project's workspace lock (refused at once; the error names the holder's pid, command and directory); the machine budget stayed full past budget_wait (MGS3009) or memory was under pressure (MGS3053); a later gate on the same tree superseded this one (MGS3014); or a ci gate was deferred as redundant (MGS3010; the error names the green gate it found and --no-redundancy-check overrides).
 
 ## Examples
 

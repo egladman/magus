@@ -191,11 +191,18 @@ Before spawning, state the topology: the model per job, and whether isolated wor
   `{{cmd "config view"}}` or `{{tool "config"}}`. `max_depth` and `max_live` make
   `{{cmd "job fork"}}` refuse past them, naming the key; `default_timeout` bounds a fork
   that names no `--timeout`. Honor a cap the user states the same way.
-- Editing costs the workspace nothing; VALIDATION contends for the machine's build
-  budget. A run kept out waits in its own call up to `budget_wait` (default 30m;
-  `--budget-wait 0` refuses at once, MGS3009) and names who holds it; a spawn or
-  `{{cmd "job fork"}}` into a full budget says how full. Serialize validations that
-  share a worktree, even when their write sets are disjoint.
+- Editing costs the workspace nothing. Executing work takes a seat in the machine
+  budget: a job's check, `{{cmd "job fork"}}` while it validates the row (1 slot and
+  2 GiB, read-only rows included), and `{{cmd "session"}} --brief` at session start. A
+  read on a stale symbol index starts a background refresh whose indexers claim seats
+  too. A run kept out waits in its own call up to `budget_wait` (default 30m;
+  `--budget-wait 0` refuses at once, MGS3009) and names who holds it; a fork waits the
+  same way. A spawn into a full budget says how full, unless the row is read-only with
+  no check.
+- Every claim under a lease takes the job tree's validation seat first:
+  `jobs.max_validations` runs at once per tree, default 1. A claim past it waits for a
+  sibling's run with no bound, and `--budget-wait 0` does not refuse it. Serialize
+  validations that share a worktree, even when their write sets are disjoint.
 
 Assign the check from the pipeline the workspace composed, not from convention.
 `{{cmd "describe target"}} ci <project>` names what `ci` chains and in what order.
@@ -206,7 +213,8 @@ Assign the check from the pipeline the workspace composed, not from convention.
   (`go::go-test . -- ./pkg/... -run 'Store'`) may filter their tests too. Never the full suite.
 - The integration job owns the full `go-test` and `lint`, and runs every check a merged
   worker filed as owed. The integrator re-runs the described order, and `{{cmd "affected"}} ci` re-proves the whole composition.{{else}}- No cap on fan-out or depth unless magus.yaml `jobs` sets one (`{{cmd "config view"}}`, `{{tool "config"}}`): `max_depth`, `max_live` refuse past them; `default_timeout` bounds a fork with no `--timeout`. User-stated cap: same.
-- Only validation uses build budget. Wait up to `budget_wait` (default 30m). Worker checks use `--budget-wait 0` for immediate refusal. Spawn or `{{cmd "job fork"}}` reports full budget.
+- Editing is free. A check, `{{cmd "job fork"}}` (1 slot, 2 GiB per row) and `{{cmd "session"}} --brief` take machine-budget seats; a stale-index read starts a refresh that does too. Wait up to `budget_wait` (default 30m). Worker checks use `--budget-wait 0` for immediate refusal. Spawn or `{{cmd "job fork"}}` reports full budget.
+- Every claim under a lease takes the tree's validation seat first (`jobs.max_validations`, default 1); past it, it waits with no bound, `--budget-wait 0` included.
 - Serialize validations sharing a worktree, even with disjoint write sets.
 
 Assign check from composed pipeline, never convention: `{{cmd "describe target"}} ci <project>` names what `ci` chains, in order.
@@ -440,7 +448,7 @@ any cap the user set for the tree. Require the worker to:
   `{{cmd "session"}} ls`, and no verdict is keyed on them{{end}};
 - preserve unrelated changes, stay inside write paths, and avoid generated outputs;
 - run only its assigned magus target, in the foreground with a timeout that covers it, and never end its turn while a run is pending;
-- never wait for the build budget. Its check runs with `--budget-wait 0`, so a refused check (MGS3009) returns at once; it commits and files the check as owed, `"owed": "no seat"` in `validation` or its `verification_evidence`, with no output ref. `{{cmd "job reap"}}` passes that result and the integration runs the check;
+- never wait for the build budget. Its check runs with `--budget-wait 0`, so a refused check (MGS3009) returns at once; it commits and files the check as owed, `"owed": "no seat"` in `validation` or its `verification_evidence`, with no output ref. `{{cmd "job reap"}}` passes that result and the integration runs the check. Before the budget, its run takes the tree's validation seat, a wait `--budget-wait 0` does not bound;
 - never exit its row while it waits on a reply from you: ending its turn with the question as its final text leaves the row open and the worker resumable.
 
 End every spawn prompt with the step that files the result, as the worker's LAST act

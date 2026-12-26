@@ -619,15 +619,12 @@ const ProjectLockHeldByAncestor DiagnosticCode = "MGS3007"
 // message names it directly rather than leaving the reader to find the command.
 const NoWorkspaceRoot DiagnosticCode = "MGS3008"
 
-// MachineBudgetExhausted is a step magus did not start because the concurrency and
-// declared memory it needs do not fit alongside what every other magus on this
-// machine holds. It joins MGS3007 in the environment family for the same reason: the
-// workspace is correct and the code is fine, the machine cannot seat the work.
+// MachineBudgetExhausted is a step magus did not start because its slots and memory
+// did not fit beside what every other magus on this machine holds. The workspace is
+// fine; the machine cannot seat the work.
 //
-// magus never queues behind a peer, so a full budget refuses immediately (exit 75,
-// EX_TEMPFAIL: the same command succeeds once the holder finishes). A declaration
-// that does not fit in the whole budget refuses too, but permanently (exit 78,
-// EX_CONFIG), since an idle machine would refuse it just the same.
+// The step waits budget_wait first, then exits 75 (EX_TEMPFAIL): it succeeds once the
+// holder finishes. A declaration larger than the whole budget exits 78 (EX_CONFIG).
 const MachineBudgetExhausted DiagnosticCode = "MGS3009"
 
 // RedundantGateDeferred is a ci gate magus did not start because an

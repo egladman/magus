@@ -123,11 +123,19 @@ OpenTelemetry's name for one unit of work under a trace: a target execution, who
 
 ### Pool
 
-The concurrency pool: the shared set of slots that caps how many targets run in parallel on one machine. Its capacity defaults to MAGUS_CONCURRENCY, then 4 on GitHub-hosted runners, then min(NumCPU, 8); magus server status and the dashboard report it live. [Pool in full](glossary/pool.md).
+The concurrency pool: one magus process's set of slots, which caps how many of its steps run at once. Its width is --concurrency or MAGUS_CONCURRENCY when set, else the concurrency profile's, min(cores, 8) under the default balanced; the machine budget is a second, host-wide count. [Pool in full](glossary/pool.md).
+
+### Machine budget
+
+The slots and memory every magus of one user on a host shares, held by the broker. Its slots are the machine's cores and its memory is usable RAM less a reserve the concurrency profile sets; executing work takes a seat from it before it starts. [Machine budget in full](glossary/machine-budget.md).
+
+### Seat
+
+What running work holds. A budget seat is slots and memory from the machine budget, given back when the work ends; a validation seat is one of the runs a job tree's leased workers may have going at once (jobs.max_validations). [Seat in full](glossary/seat.md).
 
 ### Slot
 
-One unit of the pool's capacity. A target is granted slots between its claim's floor and ceiling when it runs and releases them when it finishes; the pool tracks capacity (total slots), running (acquired), and queued (blocked). [Slot in full](glossary/slot.md).
+One unit of capacity to execute, about one core. Two counts use it: a process's pool and the host's machine budget. A step is granted slots from both, between its claim's floor and ceiling, while it executes, and releases them when it finishes. [Slot in full](glossary/slot.md).
 
 ### Concurrency
 
@@ -139,7 +147,7 @@ A target that wants a slot while the pool is full; it blocks first-in-first-out 
 
 ### Pool mode
 
-Which pool a run uses: server (one shared pool the daemon owns across every workspace and client) or proc (a per-process pool for a single one-off invocation). [Pool mode in full](glossary/pool-mode.md).
+Which pool a run uses. A top-level run uses a pool of its own in its own process, daemon or not; a nested magus a magusfile starts uses its parent's; the daemon's pool holds only what runs inside the daemon. [Pool mode in full](glossary/pool-mode.md).
 
 ### One-off
 

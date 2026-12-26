@@ -29,7 +29,7 @@ func TestEnvVarProblem(t *testing.T) {
 		msg  string
 		ok   bool
 	}{
-		{"MAGUS_NO_WAIT", "MAGUS_NO_WAIT was removed in v0.5.0; delete it; magus never waits on another invocation, a held lock or budget refuses at once with exit 75", true},
+		{"MAGUS_NO_WAIT", "MAGUS_NO_WAIT was removed in v0.5.0; delete it; a held project lock refuses at once with exit 75, and --budget-wait 0 makes a full machine budget refuse at once", true},
 		{"MAGUS_DAEMON_ADDRESS", "MAGUS_DAEMON_ADDRESS was renamed to MAGUS_SERVER_ADDRESS in v0.5.0; magus no longer reads it", true},
 		{"MAGUS_CACHE_DIRR", "MAGUS_CACHE_DIRR is set, but magus does not read it; did you mean MAGUS_CACHE_DIR?", true},
 		{"MAGUS_CAHCE_DIR", "MAGUS_CAHCE_DIR is set, but magus does not read it; did you mean MAGUS_CACHE_DIR?", true},

@@ -1,16 +1,22 @@
 ---
 title: Pool
 order: 11
-description: "The concurrency pool: the shared set of slots that caps how many targets run in parallel on one machine. Its capacity defaults to MAGUS_CONCURRENCY, then 4 on GitHub-hosted runners, then min(NumCPU, 8); magus server status and the dashboard report it live."
+description: "The concurrency pool: one magus process's set of slots, which caps how many of its steps run at once. Its width is --concurrency or MAGUS_CONCURRENCY when set, else the concurrency profile's, min(cores, 8) under the default balanced; the machine budget is a second, host-wide count."
 tags: [glossary, execution-and-caching]
 ---
 
 # Pool
 
-The concurrency pool: the shared set of slots that caps how many targets run in
-parallel on one machine. Its capacity defaults to `MAGUS_CONCURRENCY`, then 4 on
-GitHub-hosted runners, then `min(NumCPU, 8)`; `magus server status` and the
-[dashboard](../guides/integrations/server.md) report it live.
+The concurrency pool: one magus process's set of slots, which caps how many of its
+steps run at once. Its width is `--concurrency`, `MAGUS_CONCURRENCY` or `concurrency`
+when set, else the `concurrency_profile`'s: `min(cores, 8)` under the default
+`balanced`. A nested magus that a magusfile starts runs in its parent's pool.
+
+Two counts use the word slot. Besides the pool, every magus of one user on the host
+shares the [machine budget](machine-budget.md), sized to the cores, and a step takes
+slots from both. `magus server status` and the
+[dashboard](../guides/integrations/server.md) report the pool live; status shows a
+pool as `width:` and the budget on its `capacity` line.
 
 ## Example
 
@@ -41,4 +47,5 @@ In the code (`magus refs <name>` lists every site):
 
 - [The broker and the daemon](../guides/integrations/server.md)
 - [Slot](slot.md)
+- [Machine budget](machine-budget.md)
 - [Concurrency](concurrency.md)
