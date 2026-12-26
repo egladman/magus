@@ -694,16 +694,30 @@ func serverPrunePreserved(ctx context.Context, root string, args []string) error
 		return fmt.Errorf("server %s: %w", jobs.NamePrunePreserved, err)
 	}
 	dropped, err := vcs.PrunePreserved(ctx, m.Root(), res)
-	if err != nil {
+	switch {
+	case errors.Is(err, types.ErrVCSUnsupported):
+		// A backend with no captures to drop is a notice, not a failure.
+		noticeUnsupportedPrune(ctx, res.Name, err)
+		dropped = nil
+	case err != nil:
 		return fmt.Errorf("server %s: %w", jobs.NamePrunePreserved, err)
+	default:
+		slog.InfoContext(ctx, "pruned preserved captures",
+			slog.Int("dropped", len(dropped)), slog.String("vcs", res.Name))
 	}
-	slog.InfoContext(ctx, "pruned preserved captures",
-		slog.Int("dropped", len(dropped)), slog.String("vcs", res.Name))
 	if opts.Format != outputText {
 		names := append(make([]string, 0, len(dropped)), dropped...)
 		return emitRecord(opts, serverPrunePreservedOutput{VCS: res.Name, Dropped: names}, names)
 	}
 	return nil
+}
+
+// noticeUnsupportedPrune says, once per run, that the backend keeps no captures the
+// prune can drop, and why. It is a notice, not an error: nothing is left unpruned that
+// this backend could have pruned.
+func noticeUnsupportedPrune(ctx context.Context, vcsName string, err error) {
+	slog.InfoContext(ctx, fmt.Sprintf("prune-preserved skipped: %s has no preserved captures to drop (%s)", vcsName, err),
+		attr.Notice(""), attr.Component("magus"))
 }
 
 // serverReload drops the workspaces a running server holds open, so the next command
