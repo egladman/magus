@@ -158,7 +158,7 @@ var builtinNodeKinds = []string{
 	types.KindCharm, types.KindModule, types.KindMethod, types.KindDiagnostic, types.KindDoc,
 	types.KindDocSection, types.KindFile, types.KindDir, types.KindFunction, types.KindImport,
 	types.KindRationale, types.KindOwner, types.KindSymbol, types.KindAuthor, types.KindNote,
-	types.KindPackage, types.KindLink, types.KindMarker, types.KindDiagram,
+	types.KindPackage, types.KindLink, types.KindMarker, types.KindDiagram, types.KindTracked,
 }
 
 // checkKinds fails with KindNotInGraph when q filters on a kind that is neither built in

@@ -14,11 +14,7 @@ import (
 
 const trackedShardName = "@tracked"
 
-// kindTracked is the one node the set is persisted as. A node per path would put thousands
-// of path labels into every query.
-const kindTracked = "tracked"
-
-var trackedNodeID = kindTracked + ":."
+var trackedNodeID = types.KindTracked + ":."
 
 // trackedUnknownAttr holds why the VCS gave no set. Its leading "/" keeps it apart from
 // every directory key.
@@ -30,7 +26,7 @@ const trackedUnknownAttr = "/unknown"
 func assembleTracked(w *TreeWalk) Shard {
 	node := types.KnowledgeNode{
 		ID:    trackedNodeID,
-		Kind:  kindTracked,
+		Kind:  types.KindTracked,
 		Label: "tracked files",
 		Doc:   "The files the VCS tracks in the checkout's index and the directories that hold them, one attr per directory.",
 	}
@@ -73,10 +69,32 @@ func addTrackedDir(listing map[string][]string, dir string) {
 	}
 }
 
-// trackedFiles asks the VCS with the walk's top-level entries as pathspecs. Every
+// TrackedDigest identifies what the VCS tracks under the walk's root, or why it answered
+// nothing. Staging a file changes no walked file, so the domain stamp folds this to see it.
+func (w *TreeWalk) TrackedDigest() string {
+	files, err := w.trackedFiles()
+	s := NewInputHash("tracked")
+	if err != nil {
+		s.String("unknown")
+		s.String(err.Error())
+		return s.Sum()
+	}
+	for _, f := range files {
+		s.String(f)
+	}
+	return s.Sum()
+}
+
+// trackedFiles asks once per walk: the domain stamp and the assembler both read it.
+func (w *TreeWalk) trackedFiles() ([]string, error) {
+	w.trackedOnce.Do(func() { w.tracked, w.trackedErr = w.listTracked() })
+	return w.tracked, w.trackedErr
+}
+
+// listTracked asks the VCS with the walk's top-level entries as pathspecs. Every
 // backend's listing expands a directory. So a file under a directory the walk skips,
 // such as a committed vendor/, is still listed.
-func (w *TreeWalk) trackedFiles() ([]string, error) {
+func (w *TreeWalk) listTracked() ([]string, error) {
 	ctx := context.Background()
 	res, err := vcs.Resolve(ctx, w.root, "", types.VCSOptions{})
 	if err != nil {
@@ -118,7 +136,7 @@ func (w *TreeWalk) trackedFiles() ([]string, error) {
 // the attribute cap cut the file's directory listing.
 func (g *Graph) Tracked(p string) (types.KnowledgeVerdict, bool) {
 	n, ok := g.node(trackedNodeID)
-	if !ok || n.Kind != kindTracked {
+	if !ok || n.Kind != types.KindTracked {
 		return types.VerdictUnknown, false
 	}
 	if _, unknown := n.Attrs[trackedUnknownAttr]; unknown {

@@ -257,6 +257,10 @@ type TreeWalk struct {
 	// topDirs is every directory directly under root, descended or skipped.
 	topDirs []string
 
+	trackedOnce sync.Once
+	tracked     []string
+	trackedErr  error
+
 	// digestOnce memoizes Digest: the fast and the full stamps of one read both fold the
 	// same walk, and a file whose mtime is inside the racy window is re-read by each
 	// computation, so the second would otherwise cost as much as the first.

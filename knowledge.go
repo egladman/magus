@@ -746,6 +746,7 @@ func knowledgeStamps(ctx context.Context, src knowledgeSources, store *knowledge
 		h.String(base)
 		h.String(string(targetPolicies))
 		h.String(tree)
+		h.String(src.tree.TrackedDigest())
 		h.String(vcsHead)
 		for _, p := range ignoreSources {
 			h.Path(p)
@@ -939,6 +940,7 @@ func knowledgeFastStamps(ctx context.Context, cfg config.Config, root, cacheDir 
 		h := knowledge.NewInputHash("fast:" + string(knowledge.ClassDomain))
 		if historyKnown && ignoreKnown && foldKnowledgeSite(h, cfg, root, cacheDir) {
 			h.String(tree.Digest())
+			h.String(tree.TrackedDigest())
 			h.String(vcsHead)
 			for _, p := range ignoreSources {
 				h.Path(p)

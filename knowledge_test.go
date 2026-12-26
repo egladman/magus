@@ -1032,6 +1032,12 @@ func TestKnowledgeStampsInvalidateExactlyTheirClasses(t *testing.T) {
 			repo.Git("add", "-A")
 			repo.Git("commit", "-q", "-m", "c2")
 		}, tree},
+		{"an untracked file", func() { write(filepath.Join(root, "pkg", "a", "c.go"), "package a\n") }, tree},
+		// Staging changes no walked file: only the tracked set the domain stamp folds sees it.
+		{"a staged file", func() { repo.Git("add", "pkg/a/c.go") },
+			[]knowledge.ShardClass{knowledge.ClassDomain, knowledge.ClassSession}},
+		{"an unstaged file", func() { repo.Git("rm", "-q", "--cached", "pkg/a/c.go") },
+			[]knowledge.ShardClass{knowledge.ClassDomain, knowledge.ClassSession}},
 		{"a new SCIP index", func() {
 			path := goIndexPath(cacheDir, "pkg/a")
 			writeSCIP(t, path)

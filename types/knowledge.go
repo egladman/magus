@@ -136,6 +136,10 @@ const (
 	// literal id. It is read from source, never rendered, so the graph build stays
 	// independent of the diagram engine.
 	KindDiagram = "diagram"
+
+	// KindTracked is the one node holding what the VCS tracks, one attr per directory. A
+	// path citation is checked against it, since file and dir nodes cover only part of the tree.
+	KindTracked = "tracked"
 )
 
 // RelationID is a stable directed predicate in the knowledge graph. It is string-backed
