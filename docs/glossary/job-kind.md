@@ -49,7 +49,7 @@ magus job fork --help
 
 In the docs:
 
-- [ADR 0095: a model tier is spend and a job kind is rights](../decisions/0095-a-model-tier-is-spend-and-a-job-kind-is-rights.md#adr-0095-a-model-tier-is-spend-and-a-job-kind-is-rights)
+- [ADR 0095: a tier is spend, a kind is change, and postconditions say done](../decisions/0095-a-tier-is-spend-a-kind-is-change-and-postconditions-say-done.md#adr-0095-a-tier-is-spend-a-kind-is-change-and-postconditions-say-done)
 
 In the code (`magus refs <name>` lists every site):
 
