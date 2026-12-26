@@ -29,19 +29,8 @@ var sentenceCapTexts = map[Rule]ruleText{
 }
 
 func sentenceCap(in input) []Finding {
-	var out []Finding
-
-	for _, para := range terseParagraphs(in.prose) {
-		for _, s := range sentenceSpans(para.text) {
-			if s.words > maxDescriptionSentenceWords {
-				out = append(out, Finding{
-					Message: fmt.Sprintf("Keep a sentence to %d words (this one has %d): split it where its "+
-						"second clause starts.", maxDescriptionSentenceWords, s.words),
-					Line: para.lineAt(s.start),
-				})
-			}
-		}
-	}
-
-	return out
+	return longSentences(in.prose, maxDescriptionSentenceWords, func(words int) string {
+		return fmt.Sprintf("Keep a sentence to %d words (this one has %d): split it where its second "+
+			"clause starts.", maxDescriptionSentenceWords, words)
+	})
 }
