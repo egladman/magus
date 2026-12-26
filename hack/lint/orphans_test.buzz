@@ -4,8 +4,7 @@ import "libs/analyzer/support" as support;
 import "./hack/lint/orphans" as _;
 
 final CHANGE_RISK = "hack/lint/touched-functions-keep-change-risk-under-10.buzz";
-final CORE_NAMES = "hack/lint/core-names-nothing-of-this-repository.buzz";
-final HELD = [CHANGE_RISK, CORE_NAMES];
+final HELD = [CHANGE_RISK];
 
 test "a rule a root imports, a helper it imports and their tests are reached" {
     final got = orphanFindings(["hack/lint/a.buzz", "hack/lint/a_test.buzz", "hack/lint/layout.buzz"] + HELD,
@@ -49,8 +48,8 @@ test "a pending rule passes until a root runs it or it is gone" {
     final run = orphanFindings(HELD, roots: { "analyzers.buzz": "import \"hack/lint/touched-functions-keep-change-risk-under-10\" as r;\n" },
         texts: {<str, str>});
     assert\equal(support\messages(run), want: ["{CHANGE_RISK} is pending in hack/lint/orphans.buzz, yet a root now runs it"], message: "listed");
-    final gone = orphanFindings([CHANGE_RISK], roots: {<str, str>}, texts: {<str, str>});
-    assert\equal(support\messages(gone), want: ["PENDING names {CORE_NAMES}, which does not exist"], message: "gone");
+    final gone = orphanFindings([<str>], roots: {<str, str>}, texts: {<str, str>});
+    assert\equal(support\messages(gone), want: ["PENDING names {CHANGE_RISK}, which does not exist"], message: "gone");
 }
 
 test "a skill naming a hack script that does not exist fails at its line" {

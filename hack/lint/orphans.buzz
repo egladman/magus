@@ -28,8 +28,6 @@ export final SCRIPTS = "hack/**/*.buzz";
 export final PENDING = {
     "hack/lint/touched-functions-keep-change-risk-under-10.buzz":
         "ADR 0023: listed once main's CI publishes its base coverage profile",
-    "hack/lint/core-names-nothing-of-this-repository.buzz":
-        "listed in no registry; on 2026-12-26 it fails 2 stale baseline counts in analyzers.yaml",
 };
 
 // SELF names the pending rules, which runs none of them.

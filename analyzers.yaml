@@ -121,13 +121,12 @@ core-names-nothing-of-this-repository:
     internal/guard/clear_cache.go: 1
     internal/guard/hook_checkout.go: 1
     internal/guard/load_contract.go: 1
-    internal/guard/stale_binary.go: 3
     internal/interp/bindings/project.go: 1
     internal/jobs/isolation.go: 1
     internal/jobs/store.go: 1
     internal/jobs/worktree.go: 1
     internal/ward/gorun.go: 1
-    internal/ward/version.go: 6
+    internal/ward/version.go: 2
     libs/testkit/environ.go: 1
 
 generated-code-lives-in-gen:

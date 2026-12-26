@@ -41,6 +41,7 @@ import "hack/lint/local-skills-reach-every-host" as localskills;
 import "libs/analyzer/lockfiles-are-sorted" as lockfiles;
 import "hack/lint/library-imports-stay-inside" as libraryimports;
 import "hack/lint/core-reads-no-analyzer-policy" as corepolicy;
+import "hack/lint/core-names-nothing-of-this-repository" as corenames;
 import "hack/lint/orphans" as orphans;
 import "hack/lint/magusfile-modules-have-no-main" as magusfilemodules;
 import "libs/analyzer/magusfiles-hold-no-tests" as magusfiletests;
@@ -159,6 +160,7 @@ fun rules() > [analyzer\Analyzer] {
         rule("file-name-words-tell-siblings-apart", tier: MECHANICAL, reads: filesiblings\reads(), check: filesiblings\check),
         rule("library-imports-stay-inside", tier: MECHANICAL, reads: libraryimports\reads(), check: libraryimports\check),
         rule("core-reads-no-analyzer-policy", tier: MECHANICAL, reads: corepolicy\reads(), check: corepolicy\check),
+        rule("core-names-nothing-of-this-repository", tier: MECHANICAL, reads: corenames\reads(), check: corenames\check),
         rule("orphans", tier: MECHANICAL, reads: orphans\reads(), check: fun (files: [Path]) > [Finding] !> any {
             final found = orphans\check(WALK);
             if (found.error -> e) {
