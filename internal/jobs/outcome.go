@@ -29,6 +29,7 @@ import (
 func newJobOutcome(row job.Job, tries job.Attempts, ended int64) types.JobOutcome {
 	out := types.JobOutcome{
 		Job:          row.ID,
+		Kind:         row.Kind(),
 		Evidence:     jobEvidence(row),
 		Model:        row.Agent.RequestedModel().String(),
 		WriteFiles:   writeFileCount(row.Paths.Write),
@@ -55,9 +56,9 @@ func newJobOutcome(row job.Job, tries job.Attempts, ended int64) types.JobOutcom
 	return out
 }
 
-// ModelTierRecords folds outcomes into one record per (tier, evidence), ordered by rank
-// then name then evidence. A tier set does not declare, because the declaration changed since
-// the job ran, keeps its record at rank -1 and sorts last; a nil set ranks every tier -1.
+// ModelTierRecords folds outcomes into one record per (tier, kind, evidence), ordered by
+// rank, name, kind and evidence. A tier set does not declare, since its declaration
+// changed, keeps its record at rank -1 and sorts last; a nil set ranks every tier -1.
 // An outcome that ran at no tier, or whose state is not terminal, is not counted.
 //
 // PassLower is the Wilson lower bound of the pass rate, the same bound volatility scores
@@ -66,6 +67,7 @@ func newJobOutcome(row job.Job, tries job.Attempts, ended int64) types.JobOutcom
 func ModelTierRecords(outcomes []types.JobOutcome, set *tier.Set) []types.ModelTierRecord {
 	type key struct {
 		tier     string
+		kind     job.Kind
 		evidence types.JobEvidence
 	}
 	type fold struct {
@@ -80,10 +82,10 @@ func ModelTierRecords(outcomes []types.JobOutcome, set *tier.Set) []types.ModelT
 		if o.ModelTier == "" || !o.State.Terminal() {
 			continue
 		}
-		k := key{o.ModelTier, o.Evidence}
+		k := key{o.ModelTier, o.Kind, o.Evidence}
 		f := groups[k]
 		if f == nil {
-			f = &fold{rec: types.ModelTierRecord{Rank: -1, ModelTier: o.ModelTier, Evidence: o.Evidence}, ids: map[string]struct{}{}}
+			f = &fold{rec: types.ModelTierRecord{Rank: -1, ModelTier: o.ModelTier, Kind: o.Kind, Evidence: o.Evidence}, ids: map[string]struct{}{}}
 			if set != nil {
 				if t, err := set.Parse(o.ModelTier); err == nil {
 					f.rec.Rank = t.Rank()
@@ -156,6 +158,7 @@ func ModelTierRecords(outcomes []types.JobOutcome, set *tier.Set) []types.ModelT
 		return cmp.Or(
 			cmp.Compare(declaredFirst(a.Rank), declaredFirst(b.Rank)),
 			cmp.Compare(a.ModelTier, b.ModelTier),
+			cmp.Compare(a.Kind, b.Kind),
 			cmp.Compare(a.Evidence, b.Evidence),
 		)
 	})

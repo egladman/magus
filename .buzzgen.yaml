@@ -90,6 +90,7 @@ packages:
       Entry: {config: {name: JobEntry}}
       ForkObservations: {config: {name: JobForkObservations}}
       Integration: {config: {name: JobIntegration}}
+      Kind: {config: {name: JobKind}}
       Model: {config: {module: magus/agent}}
       Overlap: {config: {name: JobOverlap}}
       OverlapFootprint: {config: {name: JobOverlapFootprint}}

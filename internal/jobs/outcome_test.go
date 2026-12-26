@@ -19,6 +19,7 @@ import (
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 // outcomeStore is a Store whose workspace names its own history file, so a test reads back
@@ -66,7 +67,7 @@ func TestNewJobOutcomeReadsTheEndedRow(t *testing.T) {
 	got := newJobOutcome(row, nil, 160_000)
 
 	assert.Equal(t, types.JobOutcome{
-		Job: "a", ModelTier: "routine", Evidence: types.JobEvidenceCheck, Skills: tier.SkillVariantFull,
+		Job: "a", ModelTier: "routine", Kind: job.KindWrite, Evidence: types.JobEvidenceCheck, Skills: tier.SkillVariantFull,
 		Model: "haiku", Source: tier.SourceMatrix, Reason: "small checked job", Site: "magusfile.buzz:20",
 		WriteFiles: 2, State: job.StateFail, ChecksRun: 3, DurationMs: 60_000, Ended: 160_000,
 		ReworkRounds: 2, Widenings: 1, Attempt: 1,
@@ -154,6 +155,46 @@ func TestModelTierRecordsFoldsEachTierAndKind(t *testing.T) {
 	assert.Equal(t, types.ModelTierRecord{Rank: -1, ModelTier: "retired", Evidence: types.JobEvidenceCheck, Jobs: 1, Pass: 1, ChecksPerJob: 0, ForksPerID: 1,
 		FirstAttempts: 1, FirstPass: 1}, got[3],
 		"a tier the declaration dropped keeps its record, last, at rank -1")
+}
+
+// outcomeKindSuite pins that outcome history is keyed by tier and kind.
+type outcomeKindSuite struct{ suite.Suite }
+
+func TestOutcomeKind(t *testing.T) {
+	t.Parallel()
+	suite.Run(t, new(outcomeKindSuite))
+}
+
+func (s *outcomeKindSuite) kinded(id string, kind job.Kind) types.JobOutcome {
+	o := outcome(id, "routine", types.JobEvidenceCheck, job.StatePass)
+	o.Kind = kind
+	return o
+}
+
+func (s *outcomeKindSuite) TestAnOutcomeCarriesTheRowsKind() {
+	read := lease("a")
+	read.ReadOnly = true
+	s.Equal(job.KindRead, newJobOutcome(read, nil, 5).Kind)
+
+	merge := lease("b")
+	merge.Integrates = []string{"wave/c"}
+	s.Equal(job.KindIntegrate, newJobOutcome(merge, nil, 5).Kind)
+}
+
+func (s *outcomeKindSuite) TestOneTierFoldsARecordPerKind() {
+	got := ModelTierRecords([]types.JobOutcome{s.kinded("a", job.KindWrite), s.kinded("b", job.KindRead), s.kinded("c", job.KindWrite)}, tierSet(s.T()))
+
+	s.Require().Len(got, 2)
+	s.Equal([]job.Kind{job.KindRead, job.KindWrite}, []job.Kind{got[0].Kind, got[1].Kind}, "a tier's records sort by kind")
+	s.Equal([]int{1, 2}, []int{got[0].Jobs, got[1].Jobs})
+}
+
+func (s *outcomeKindSuite) TestAnOutcomeStoredWithoutAKindKeepsItsOwnRecord() {
+	got := ModelTierRecords([]types.JobOutcome{s.kinded("a", ""), s.kinded("b", job.KindWrite)}, tierSet(s.T()))
+
+	s.Require().Len(got, 2)
+	s.Empty(got[0].Kind, "an unrecorded kind is not counted as a write")
+	s.Equal(job.KindWrite, got[1].Kind)
 }
 
 // A first attempt is attempt 1 or an outcome recorded before attempts were numbered; a later
