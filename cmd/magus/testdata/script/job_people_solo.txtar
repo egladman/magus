@@ -106,6 +106,7 @@ total() { echo $(( $1 + $2 )); }
  "unresolved": {"risks": []}}
 -- fork.out --
 forked refactor/pricing, declared, with 1 write path(s). Its holder reads the terms with `magus describe job refactor/pricing` and takes it with `magus job exec refactor/pricing`
+kind: write
 model tier: bounded (rank 2), default: "the declared default" at magus/modeltiers
 referenced outside the write paths: files that use what the write paths define
   unknown, no symbol index answered; `magus graph build` builds one
@@ -121,6 +122,7 @@ job refactor/pricing adopted the checkout ~/src/shop-pricing: wait grades it the
 took refactor/pricing in ~/src/shop-pricing; read the spec with `magus describe job refactor/pricing`
 -- describe.out --
 job: refactor/pricing
+kind: write
 model tier: bounded (rank 2), default: "the declared default" at magus/modeltiers
 skills: short
 

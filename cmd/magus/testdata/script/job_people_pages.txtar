@@ -85,6 +85,7 @@ not checked:
 updated fr/install, still running:
   paths.write +docs/fr/install.md#Installer -docs/fr/install.md
 created fr/upgrading, declared, with 1 write path(s)
+kind: write
 model tier: bounded (rank 2), default: "the declared default" at magus/modeltiers
 -- ls.out --
 JOB           HOLDER  STATE    MODEL    PATHS  PROOF     CHECK

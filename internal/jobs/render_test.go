@@ -474,6 +474,25 @@ func (s *applyStateSuite) TestADryRunNamesTheMoveItWouldMake() {
 	s.Contains(s.printed(job.StateExited, job.StateDeclared, true), "would update w, exited to declared, so its holder takes it with `magus job exec w`:\n")
 }
 
+// applyKindSuite pins the kind `job apply` names for a row it created.
+type applyKindSuite struct {
+	suite.Suite
+}
+
+func TestApplyKind(t *testing.T) { suite.Run(t, new(applyKindSuite)) }
+
+func (s *applyKindSuite) printed(row job.Job) string {
+	var out bytes.Buffer
+	PrintApply(&out, []Applied{{Next: row, Created: true}}, nil, false)
+	return out.String()
+}
+
+func (s *applyKindSuite) TestACreatedRowNamesItsKind() {
+	s.Equal("created w, declared, with 1 write path(s)\nkind: write\n",
+		s.printed(job.Job{ID: "w", State: job.StateDeclared, Paths: job.Paths{Write: []string{"a.go"}}}))
+	s.Contains(s.printed(job.Job{ID: "r", State: job.StateDeclared, ReadOnly: true}), "kind: read\n")
+}
+
 // A queue never fetched says so, and the reader is told which command reads it.
 func TestPrintInflightSaysWhenTheQueueWasNeverFetched(t *testing.T) {
 	t.Parallel()

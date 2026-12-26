@@ -1026,9 +1026,9 @@ func jobFork(ctx context.Context, root string, args []string) error {
 	deletions, deletionsLeftOut := evidence.DeletionCandidates(ctx, graph.LoadScoped(stored.Paths.Write), stored)
 	switch opts.Format {
 	case outputText:
-		fmt.Printf("forked %s, %s, with %d write path(s). Its holder reads the terms with `%s` and takes it with `%s`\n",
+		fmt.Printf("forked %s, %s, with %d write path(s). Its holder reads the terms with `%s` and takes it with `%s`\nkind: %s\n",
 			stored.ID, orDash(string(stored.State)), len(stored.Paths.Write),
-			hint.DescribeJob.With(stored.ID), hint.JobExec.With(stored.ID))
+			hint.DescribeJob.With(stored.ID), hint.JobExec.With(stored.ID), stored.Kind())
 		if stored.ModelTier != nil {
 			fmt.Printf("model tier: %s\n", stored.ModelTier)
 		}

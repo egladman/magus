@@ -38,8 +38,10 @@ $ magus job apply --stdin <<'EOF'
 {"api_version": "safetyscissors.job/v1alpha1", "id": "upgrade/web", "agent": {"instructions": "web runs left-pad 1.3", "worker": {"type": "resumed"}}, "paths": {"write": ["web/deps.txt"]}, "check": {"target": "test", "project": "web"}}
 EOF
 created upgrade/api, declared, with 1 write path(s)
+kind: write
 model tier: bounded (rank 2), default: "the declared default" at magus/modeltiers
 created upgrade/web, declared, with 1 write path(s)
+kind: write
 model tier: bounded (rank 2), default: "the declared default" at magus/modeltiers
 ```
 
@@ -137,6 +139,7 @@ EOF
 updated fr/install, still running:
   paths.write +docs/fr/install.md#Installer -docs/fr/install.md
 created fr/upgrading, declared, with 1 write path(s)
+kind: write
 model tier: bounded (rank 2), default: "the declared default" at magus/modeltiers
 ```
 
@@ -177,8 +180,10 @@ $ magus job apply --stdin <<'EOF'
 {"api_version": "safetyscissors.job/v1alpha1", "id": "release-1.3/notes", "agent": {"instructions": "release notes exist for 1.3", "worker": {"type": "resumed"}}, "paths": {"write": ["notes/1.3.md"]}, "postconditions": [{"id": "notes", "kind": "paths", "expect": "present", "paths": ["notes/1.3.md"]}]}
 EOF
 created release-1.3/changelog, declared, with 1 write path(s)
+kind: write
 model tier: bounded (rank 2), default: "the declared default" at magus/modeltiers
 created release-1.3/notes, declared, with 1 write path(s)
+kind: write
 model tier: bounded (rank 2), default: "the declared default" at magus/modeltiers
 ```
 
