@@ -112,19 +112,19 @@ func TestNewModelTierRequestDerivesKindFromTheRow(t *testing.T) {
 	tests := []struct {
 		name string
 		row  job.Job
-		want types.JobKind
+		want types.JobEvidence
 	}{
-		{"a script check outranks everything", job.Job{Check: fixtureCheck(*script), Postconditions: []job.Postcondition{symbol, paths}}, types.JobKindScript},
-		{"a script check inside a postcondition counts", job.Job{Postconditions: []job.Postcondition{{ID: "g", Kind: job.PostconditionKindCheck, Check: fixtureCheck(*script)}, symbol}}, types.JobKindScript},
-		{"symbol postconditions outrank paths and a target check", job.Job{Check: fixtureCheck(*target), Postconditions: []job.Postcondition{paths, symbol}}, types.JobKindSymbol},
-		{"path postconditions outrank a target check", job.Job{Check: fixtureCheck(*target), Postconditions: []job.Postcondition{paths}}, types.JobKindPaths},
-		{"a target check alone", job.Job{Check: fixtureCheck(*target)}, types.JobKindCheck},
-		{"nothing graded is prose", job.Job{Agent: job.Instructed("tidy the docs")}, types.JobKindProse},
+		{"a script check outranks everything", job.Job{Check: fixtureCheck(*script), Postconditions: []job.Postcondition{symbol, paths}}, types.JobEvidenceScript},
+		{"a script check inside a postcondition counts", job.Job{Postconditions: []job.Postcondition{{ID: "g", Kind: job.PostconditionKindCheck, Check: fixtureCheck(*script)}, symbol}}, types.JobEvidenceScript},
+		{"symbol postconditions outrank paths and a target check", job.Job{Check: fixtureCheck(*target), Postconditions: []job.Postcondition{paths, symbol}}, types.JobEvidenceSymbol},
+		{"path postconditions outrank a target check", job.Job{Check: fixtureCheck(*target), Postconditions: []job.Postcondition{paths}}, types.JobEvidencePaths},
+		{"a target check alone", job.Job{Check: fixtureCheck(*target)}, types.JobEvidenceCheck},
+		{"nothing graded is judged by findings", job.Job{Agent: job.Instructed("tidy the docs")}, types.JobEvidenceFindings},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tt.want, mustTierRequest(t, tt.row, nil, nil, nil, nil).Kind)
+			assert.Equal(t, tt.want, mustTierRequest(t, tt.row, nil, nil, nil, nil).Evidence)
 		})
 	}
 }
@@ -171,6 +171,30 @@ func TestNewModelTierRequestCarriesTheRowAndItsParentsRank(t *testing.T) {
 
 	req.Check.Args[0] = "changed"
 	assert.Equal(t, "-run", checkIn(t, row.Check).Args[0], "the request owns its copy of the check")
+}
+
+// tierRequestKindSuite pins that a matrix reads the kind of the row it chooses for.
+type tierRequestKindSuite struct{ suite.Suite }
+
+func TestTierRequestKind(t *testing.T) {
+	t.Parallel()
+	suite.Run(t, new(tierRequestKindSuite))
+}
+
+func (s *tierRequestKindSuite) request(row job.Job) types.ModelTierRequest {
+	return mustTierRequest(s.T(), row, nil, tierSet(s.T()), nil, nil)
+}
+
+func (s *tierRequestKindSuite) TestAReadOnlyRowAsksAsARead() {
+	s.Equal(job.KindRead, s.request(job.Job{ID: "a", ReadOnly: true}).Kind)
+}
+
+func (s *tierRequestKindSuite) TestAnIntegratingRowAsksAsAnIntegrate() {
+	s.Equal(job.KindIntegrate, s.request(job.Job{ID: "a", Integrates: []string{"wave/b"}}).Kind)
+}
+
+func (s *tierRequestKindSuite) TestARowWithWritePathsAsksAsAWrite() {
+	s.Equal(job.KindWrite, s.request(job.Job{ID: "a", Paths: job.Paths{Write: []string{"a.go"}}}).Kind)
 }
 
 func TestNewModelTierRequestLeavesRanksNilWhenNoneIsKnown(t *testing.T) {
@@ -986,7 +1010,7 @@ func (s *modelTierScopeSuite) notes(row job.Job) []string {
 // record keeps a routine outcome that peaked at peak tokens over scope bytes.
 func (s *modelTierScopeSuite) record(id string, peak, scope int64) {
 	s.Require().NoError(forecast.UpdateHistory(s.T().Context(), s.history, func(h *forecast.History) error {
-		h.RecordJob(types.JobOutcome{Job: id, ModelTier: "routine", Kind: types.JobKindCheck, State: job.StatePass,
+		h.RecordJob(types.JobOutcome{Job: id, ModelTier: "routine", Evidence: types.JobEvidenceCheck, State: job.StatePass,
 			ScopeBytes: scope, Work: &types.JobWork{PeakTokens: &peak}})
 		return nil
 	}))

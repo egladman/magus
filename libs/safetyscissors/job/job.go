@@ -866,6 +866,30 @@ type ReleaseRequest struct {
 // Integrating reports whether the job names branches to merge.
 func (j Job) Integrating() bool { return len(j.Integrates) > 0 }
 
+// Kind is what a job changes. A read job changes nothing, a write job changes files
+// inside its write paths, and an integrate job merges other jobs' branches into its
+// checkout.
+type Kind string
+
+const (
+	KindRead      Kind = "read"
+	KindWrite     Kind = "write"
+	KindIntegrate Kind = "integrate"
+)
+
+// Kind is what the job changes, read off the row: a read-only row reads, one that names
+// branches to merge integrates, and any other writes. ReadOnly decides first.
+func (j Job) Kind() Kind {
+	switch {
+	case j.ReadOnly:
+		return KindRead
+	case j.Integrating():
+		return KindIntegrate
+	default:
+		return KindWrite
+	}
+}
+
 // validIntegratedBranch reports whether b can name a branch an integration job merges: no
 // leading dash, which git would read as an option, and nothing git refuses in a ref name.
 func validIntegratedBranch(b string) bool {

@@ -1486,7 +1486,6 @@ proofread:
     internal/jobs/lifecycle_test.go: {code-comment-budget: 2, code-comment-sentence: 11, comment-caps: 2, comment-history: 3, provenance: 1}
     internal/jobs/migrations.go: {code-comment-budget: 4, code-comment-sentence: 4, comment-history: 2, doc-path: 1}
     internal/jobs/migrations_test.go: {code-comment-budget: 1, code-comment-sentence: 7}
-    internal/jobs/model_tier.go: {code-comment-budget: 3, code-comment-sentence: 4, comment-history: 2}
     internal/jobs/modeltiers.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
     internal/jobs/narrow.go: {code-comment-budget: 1, code-comment-sentence: 2}
     internal/jobs/narrow_test.go: {code-comment-sentence: 1}
@@ -1523,6 +1522,7 @@ proofread:
     internal/jobs/symbol_delta.go: {code-comment-sentence: 1}
     internal/jobs/terms.go: {code-comment-budget: 4, code-comment-sentence: 17, comment-caps: 19, comment-history: 1, provenance: 1}
     internal/jobs/terms_test.go: {code-comment-budget: 1, code-comment-sentence: 7, comment-caps: 1, comment-history: 1}
+    internal/jobs/tier.go: {code-comment-budget: 3, code-comment-sentence: 4, comment-history: 2}
     internal/jobs/tree.go: {code-comment-sentence: 1}
     internal/jobs/validate.go: {code-comment-budget: 19, code-comment-sentence: 29, comment-caps: 1, doc-path: 1}
     internal/jobs/validate_test.go: {code-comment-sentence: 3}

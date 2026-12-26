@@ -21,16 +21,16 @@ func TestJobOutcomeOmitsAnUnnumberedAttemptAndARetryableEnding(t *testing.T) {
 		require.NoError(t, json.Unmarshal(raw, &m))
 		return m
 	}
-	first := members(JobOutcome{Job: "a", Kind: JobKindCheck, State: job.StatePass})
+	first := members(JobOutcome{Job: "a", Evidence: JobEvidenceCheck, State: job.StatePass})
 	assert.NotContains(t, first, "attempt")
 	assert.NotContains(t, first, "retry")
 
-	again := members(JobOutcome{Job: "a", Kind: JobKindCheck, State: job.StateFail, Attempt: 2, Retry: job.RetryAfterWidening})
+	again := members(JobOutcome{Job: "a", Evidence: JobEvidenceCheck, State: job.StateFail, Attempt: 2, Retry: job.RetryAfterWidening})
 	assert.Equal(t, float64(2), again["attempt"])
 	assert.Equal(t, "widening", again["retry"])
 }
 
-func TestJobKindVocabularyCloses(t *testing.T) {
+func TestJobEvidenceVocabularyCloses(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, []string{"check", "symbol", "paths", "script", "prose"}, JobKind("").Values())
+	assert.Equal(t, []string{"check", "symbol", "paths", "script", "findings"}, JobEvidence("").Values())
 }
