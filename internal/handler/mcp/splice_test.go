@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -28,6 +29,7 @@ import (
 	mcplib "github.com/mark3labs/mcp-go/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 // spliceReply is the part of a splice reply these tests read back off the wire.
@@ -463,4 +465,128 @@ func readSpliceFile(t *testing.T, path string) string {
 	b, err := os.ReadFile(path)
 	require.NoError(t, err)
 	return string(b)
+}
+
+// SpliceRemoveClaimSuite grades a lease's paths.remove with the workspace's own edit
+// judge, which a stubbed one cannot stand in for.
+type SpliceRemoveClaimSuite struct {
+	suite.Suite
+	root string
+	tool *spliceTool
+}
+
+func TestSpliceRemoveClaimSuite(t *testing.T) { suite.Run(t, new(SpliceRemoveClaimSuite)) }
+
+func (s *SpliceRemoveClaimSuite) SetupTest() {
+	testkit.Isolate(s.T())
+	root := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(root, "magusfile.buzz"), nil, 0o644))
+	s.Require().NoError(os.WriteFile(filepath.Join(root, "magus.yaml"), []byte("sandbox:\n  mode: off\n"), 0o644))
+	m, err := magus.Open(s.T().Context(), root, magus.WithSpawnRule(tier.Ceiling))
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = m.Close() })
+	s.root = m.Root()
+	for _, rel := range []string{"gone/a.go", "gone/b.go", "theirs/c.go", "kept/d.go"} {
+		s.Require().NoError(os.MkdirAll(filepath.Dir(s.abs(rel)), 0o755))
+		s.Require().NoError(os.WriteFile(s.abs(rel), []byte("package p\n"), 0o644))
+	}
+
+	// A row's authority is the revision committed when it is forked, and the guard
+	// refuses a row without one.
+	for _, args := range [][]string{{"init", "-q"}, {"add", "."}, {"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "seed"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = s.root
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+		out, err := cmd.CombinedOutput()
+		s.Require().NoError(err, "%s", out)
+	}
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: m.CacheDir(), Root: s.root})
+	for _, row := range []jobtypes.Job{
+		{ID: "fleet/w1", Paths: jobtypes.Paths{Write: []string{"kept/**"}, Remove: []string{"gone"}}},
+		{ID: "fleet/w2", Paths: jobtypes.Paths{Remove: []string{"theirs"}}},
+	} {
+		row.Parent, row.State, row.Registered = "fleet/root", jobtypes.StateRunning, 1
+		_, err = store.Update(s.T().Context(), row.ID, func(cur *jobtypes.Job) { *cur = row })
+		s.Require().NoError(err)
+	}
+	s.tool = &spliceTool{workspace: m, jobs: store}
+}
+
+// scoped is the context the splice tool gives a caller holding fleet/w1.
+func (s *SpliceRemoveClaimSuite) scoped() context.Context {
+	caller := withCallerLease(recorder.ContextWithCredential(s.T().Context(), auth.CredentialSocketPeer()), "fleet/w1")
+	ctx, err := s.tool.scopedContext(caller)
+	s.Require().NoError(err)
+	return ctx
+}
+
+func (s *SpliceRemoveClaimSuite) abs(rel string) string {
+	return filepath.Join(s.root, filepath.FromSlash(rel))
+}
+
+func (s *SpliceRemoveClaimSuite) apply(change types.SpliceChange) {
+	plan, err := std.SplicePlan(s.scoped(), []types.SpliceChange{change})
+	s.Require().NoError(err)
+	s.Require().Empty(plan.Refused)
+	result, err := std.SpliceApply(s.scoped(), plan)
+	s.Require().NoError(err)
+	s.Require().True(result.IsOk(), "%+v", result.Error)
+}
+
+func (s *SpliceRemoveClaimSuite) refused(change types.SpliceChange) string {
+	plan, err := std.SplicePlan(s.scoped(), []types.SpliceChange{change})
+	s.Require().NoError(err)
+	s.Require().Len(plan.Refused, 1)
+	return plan.Refused[0].Reason
+}
+
+func (s *SpliceRemoveClaimSuite) TestASpliceRemovalIsAllowed() {
+	s.apply(types.SpliceChange{Kind: types.ChangeRemove, Path: "gone/a.go"})
+
+	s.NoFileExists(s.abs("gone/a.go"))
+}
+
+func (s *SpliceRemoveClaimSuite) TestASpliceMoveOutIsAllowed() {
+	s.apply(types.SpliceChange{Kind: types.ChangeMove, Path: "gone/a.go", To: "kept/a.go"})
+
+	s.NoFileExists(s.abs("gone/a.go"))
+	s.FileExists(s.abs("kept/a.go"))
+}
+
+func (s *SpliceRemoveClaimSuite) TestTheFsWritersRemoveAndMoveOut() {
+	s.Require().NoError(std.FsRemove(s.scoped(), s.abs("gone/a.go")))
+	s.Require().NoError(std.FsRename(s.scoped(), s.abs("gone/b.go"), s.abs("kept/b.go")))
+	s.Require().NoError(std.FsRemoveAll(s.scoped(), s.abs("gone")))
+
+	s.NoDirExists(s.abs("gone"))
+	s.FileExists(s.abs("kept/b.go"))
+}
+
+func (s *SpliceRemoveClaimSuite) TestAnEditIsRefused() {
+	for _, replacement := range []string{"package q\n", ""} {
+		reason := s.refused(types.SpliceChange{Kind: types.ChangeReplace, Path: "gone/a.go", Old: "package p\n", New: replacement, Count: types.ReplaceOnce, Syntax: types.MatchLiteral})
+
+		s.Contains(reason, "held for removal: move it out or remove it, or claim it under write")
+	}
+	s.ErrorContains(std.FsAppendFile(s.scoped(), s.abs("gone/a.go"), "// more\n"), "held for removal")
+	s.Equal("package p\n", readSpliceFile(s.T(), s.abs("gone/a.go")))
+}
+
+func (s *SpliceRemoveClaimSuite) TestANewFileIsRefused() {
+	s.Contains(s.refused(types.SpliceChange{Kind: types.ChangeCreate, Path: "gone/new.go", New: "package p\n"}), "held for removal")
+	s.Contains(s.refused(types.SpliceChange{Kind: types.ChangeMove, Path: "kept/d.go", To: "gone/d.go"}), "held for removal")
+	s.ErrorContains(std.FsRename(s.scoped(), s.abs("kept/d.go"), s.abs("gone/d.go")), "held for removal")
+	s.ErrorContains(std.FsAppendFile(s.scoped(), s.abs("gone/empty.go"), ""), "held for removal")
+
+	s.NoFileExists(s.abs("gone/new.go"))
+	s.NoFileExists(s.abs("gone/empty.go"))
+	s.FileExists(s.abs("kept/d.go"))
+}
+
+func (s *SpliceRemoveClaimSuite) TestAnotherLeasesRemovePathIsRefused() {
+	s.refused(types.SpliceChange{Kind: types.ChangeRemove, Path: "theirs/c.go"})
+	s.refused(types.SpliceChange{Kind: types.ChangeMove, Path: "theirs/c.go", To: "kept/c.go"})
+	s.Error(std.FsRemove(s.scoped(), s.abs("theirs/c.go")))
+
+	s.FileExists(s.abs("theirs/c.go"))
 }

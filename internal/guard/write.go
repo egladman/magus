@@ -31,6 +31,7 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/project"
+	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 	"gopkg.in/yaml.v3"
@@ -416,7 +417,7 @@ func gradeEnrolledEdit(ctx context.Context, deps Dependencies, e ownedEdit) writ
 	knock := func(owner jobtypes.Job, rel string) string {
 		return knockHolder(ctx, deps, me, owner, rel)
 	}
-	g := gradeAgainstOwnLease(me, owners, rel, enter, knock, func() string { return deps.revision(ctx, checkout, "") }, claim)
+	g := gradeAgainstOwnLease(me, owners, rel, std.IsRemoval(ctx), enter, knock, func() string { return deps.revision(ctx, checkout, "") }, claim)
 	if g.Decision == verdict.Deny {
 		g = gradeRekey(ctx, checkout, me, owners, rel, fields, g)
 	}
@@ -567,7 +568,7 @@ func adviseUnleasedWorker(actingLease string) writeGrade {
 // revision the lease's checkout is on now, "" when it cannot; it is read only for a lease
 // whose recorded base diverged. claim grades a write outside the write paths that no
 // other lease owns (see gradeClaimOutside), and says what kept magus from claiming it.
-func gradeAgainstOwnLease(me jobtypes.Job, owners []jobtypes.Job, rel string, enter func(owner jobtypes.Job) (writeGrade, bool), knock func(owner jobtypes.Job, rel string) string, liveRevision func() string, claim func(rel string) (writeGrade, string)) writeGrade {
+func gradeAgainstOwnLease(me jobtypes.Job, owners []jobtypes.Job, rel string, removes bool, enter func(owner jobtypes.Job) (writeGrade, bool), knock func(owner jobtypes.Job, rel string) string, liveRevision func() string, claim func(rel string) (writeGrade, string)) writeGrade {
 	// Ahead of the exec rule below: a read-only lease has no base to exec against for
 	// a write it is not supposed to be making, so asking it to checkpoint first and then
 	// denying the write anyway would be two refusals for one mistake.
@@ -639,7 +640,8 @@ func gradeAgainstOwnLease(me jobtypes.Job, owners []jobtypes.Job, rel string, en
 		return writeGrade{}
 	}
 	// Ahead of the claim below: a path the job deletes is never claimed under write for it.
-	if entry, held := me.HeldForRemoval(rel); held {
+	entry, held := me.HeldForRemoval(rel)
+	if held && !removes {
 		return writeGrade{Decision: verdict.Deny, Reason: denial{
 			Say: fmt.Sprintf("magus workspace: %s is held for removal: move it out or remove it, or claim it under write; lease %s names %q under paths.remove.",
 				rel, me.ID, entry),
@@ -679,7 +681,7 @@ func gradeAgainstOwnLease(me jobtypes.Job, owners []jobtypes.Job, rel string, en
 				ownership, owner.State, me.ID, release, enterCall(owner.ID, rel), jobtypes.MaxJobEntries),
 		}.full()}
 	}
-	if len(me.Paths.Write) == 0 {
+	if held || len(me.Paths.Write) == 0 {
 		return writeGrade{}
 	}
 	if me.State == jobtypes.StateExited {

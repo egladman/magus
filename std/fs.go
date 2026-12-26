@@ -476,7 +476,7 @@ func FsRemoveAll(ctx context.Context, path string) error {
 	if err := checkWrite(ctx, path); err != nil {
 		return err
 	}
-	if err := checkNamespaceEdit(ctx, path); err != nil {
+	if err := checkNamespaceEdit(WithRemoval(ctx), path); err != nil {
 		return err
 	}
 	if err := os.RemoveAll(path); err != nil {
@@ -495,7 +495,7 @@ func FsRemove(ctx context.Context, path string) error {
 	if err := checkWrite(ctx, path); err != nil {
 		return err
 	}
-	if err := checkNamespaceEdit(ctx, path); err != nil {
+	if err := checkNamespaceEdit(WithRemoval(ctx), path); err != nil {
 		return err
 	}
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
@@ -522,7 +522,10 @@ func FsRename(ctx context.Context, src, dst string) error {
 	if err := checkWrite(ctx, dst); err != nil {
 		return err
 	}
-	if err := checkNamespaceEdit(ctx, src, dst); err != nil {
+	if err := checkNamespaceEdit(WithRemoval(ctx), src); err != nil {
+		return err
+	}
+	if err := checkNamespaceEdit(ctx, dst); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
@@ -804,7 +807,7 @@ func checkNamespaceEdit(ctx context.Context, paths ...string) error {
 // that leaves the existing file path holding after(before).
 // A policy with no judge refuses: nothing would grade the write.
 func checkEdit(ctx context.Context, path string, after func(before []byte) ([]byte, error)) error {
-	if err := refuseHeldForRemoval(ctx, path, after); err != nil {
+	if err := refuseHeldForRemoval(ctx, path); err != nil {
 		return err
 	}
 	j, ok := EditJudgeFromContext(ctx)
@@ -827,20 +830,12 @@ func checkEdit(ctx context.Context, path string, after func(before []byte) ([]by
 	return j.Grade(ctx, gradedPath(ctx, path), before, next)
 }
 
-// refuseHeldForRemoval refuses a write leaving content at a path the lease holds for
-// removal. An after of nil is the removal itself, which the hold allows.
-func refuseHeldForRemoval(ctx context.Context, path string, after func(before []byte) ([]byte, error)) error {
+// refuseHeldForRemoval refuses a write at a path the lease holds for removal, unless ctx
+// marks it as the removal.
+func refuseHeldForRemoval(ctx context.Context, path string) error {
 	entry, held := sandbox.PolicyFromContext(ctx).HeldForRemoval(path)
-	if !held {
+	if !held || IsRemoval(ctx) {
 		return nil
-	}
-	before, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("fs write %q: reading it to grade against paths.remove: %w", path, err)
-	}
-	next, err := after(before)
-	if err != nil || next == nil {
-		return err
 	}
 	return types.DiagnosticErrorf(types.PathWriteDenied,
 		"fs write %s: held for removal: move it out or remove it, or claim it under write (paths.remove entry %q)", path, entry)
