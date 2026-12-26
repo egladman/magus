@@ -14,8 +14,8 @@ final WEEK_MS = 604800000.0;
 final MAX_RUNS = 8;
 
 // Budget three runner hours per partition behind the front. The upper
-// quartile resists a single slow runner. Failures halve the extra slots,
-// and at one in four failures the front runs alone.
+// quartile resists a single slow runner. Failures halve the extra rungs,
+// and at one in four failures only the front and the top run.
 fun choose(limit: int, seconds: mut [int], failures: int, runs: int) > result\Result::<int> {
     final n = seconds.len();
     if (n < 4 or runs < 2) {
@@ -32,7 +32,10 @@ fun choose(limit: int, seconds: mut [int], failures: int, runs: int) > result\Re
     } else if (failures > 0) {
         extra = extra / 2;
     }
-    std\print("queue forecast chose depth {1 + extra} of {limit} from {n} validation jobs in {runs} runs, p75 {cost}s, {failures} job failures");
+    if (extra < 1 and limit > 1) {
+        extra = 1;
+    }
+    std\print("queue forecast chose {1 + extra} rungs of {limit} from {n} validation jobs in {runs} runs, p75 {cost}s, {failures} job failures");
     return result\ok::<int>(1 + extra);
 }
 
