@@ -118,6 +118,27 @@ func TestExplainPrintsADirsPublicAPI(t *testing.T) {
 		"a dir with symbols loaded and nothing used outside prints no block")
 }
 
+// TestExplainPrintsADirsPlacement: a dir card names its audience and owner, and says so
+// when no spell declared what narrows its reach.
+func TestExplainPrintsADirsPlacement(t *testing.T) {
+	dir := types.KnowledgeNode{ID: "dir:types/checkout", Kind: types.KindDir}
+	owned := ExplainText(types.KnowledgeExplainOutput{Node: dir, Placement: &types.DirPlacement{
+		Audience: []string{"cmd/app", "internal/checkout"}, Owner: "internal/checkout",
+	}})
+	assert.Equal(t, "dir:types/checkout   dir\n\nplacement\n"+
+		"  audience  2: cmd/app, internal/checkout\n"+
+		"  owner     internal/checkout\n"+
+		"  reach     not declared: no spell names the path segments that narrow it\n", owned)
+
+	shared := ExplainText(types.KnowledgeExplainOutput{Node: dir, Placement: &types.DirPlacement{
+		Audience: []string{"a", "b"}, Reach: ".", ReachDeclared: true,
+	}})
+	assert.Contains(t, shared, "  owner     none: shared\n  reach     .\n")
+
+	alone := ExplainText(types.KnowledgeExplainOutput{Node: dir, Placement: &types.DirPlacement{Audience: []string{}}})
+	assert.Contains(t, alone, "  audience  none\n  reach     not declared")
+}
+
 func TestExplainTextCountsAndFullIDs(t *testing.T) {
 	var in []types.KnowledgeEdgeRef
 	for _, id := range []string{"op:go:go-build", "op:go:go-test", "op:go:go-vet", "spell:go"} {

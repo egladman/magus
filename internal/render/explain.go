@@ -79,6 +79,7 @@ func ExplainText(out types.KnowledgeExplainOutput) string {
 		}
 		fmt.Fprintf(&b, "%d %s this\n", out.BlastRadius, reach)
 	}
+	writePlacement(&b, out.Placement)
 	writePublicAPI(&b, out)
 
 	groups := relationGroups(out)
@@ -126,6 +127,31 @@ func joinCodes(codes []types.DiagnosticCode) string {
 		s[i] = string(c)
 	}
 	return strings.Join(s, ", ")
+}
+
+// writePlacement prints a dir's audience, owner and reach. A reach no spell declares says
+// so, rather than reading as no limit.
+func writePlacement(b *strings.Builder, p *types.DirPlacement) {
+	if p == nil {
+		return
+	}
+	b.WriteString("\nplacement\n")
+	if len(p.Audience) == 0 {
+		b.WriteString("  audience  none\n")
+	} else {
+		fmt.Fprintf(b, "  audience  %d: %s\n", len(p.Audience), strings.Join(p.Audience, ", "))
+	}
+	switch {
+	case p.Owner != "":
+		fmt.Fprintf(b, "  owner     %s\n", p.Owner)
+	case len(p.Audience) > 0:
+		b.WriteString("  owner     none: shared\n")
+	}
+	if p.ReachDeclared {
+		fmt.Fprintf(b, "  reach     %s\n", p.Reach)
+	} else {
+		b.WriteString("  reach     not declared: no spell names the path segments that narrow it\n")
+	}
 }
 
 // writePublicAPI prints a dir's public API, one row per symbol (label, signature on one

@@ -1,6 +1,6 @@
 ---
 name: gopherbuzz-self-improve
-description: "Make libs/gopherbuzz faster one proven change at a time: one benchmark, one traced line range, one hypothesis, one change, one measurement, kept only when benchstat and the tests prove it. Use when asked to optimize the gopherbuzz VM or JIT, or to run its benchmark loop. Repo-only; never shipped."
+description: "Make libs/gopherbuzz faster one proven change at a time: one benchmark, one traced line range, one hypothesis, one change, one measurement. A change is kept only when benchstat and the tests prove it. Use when asked to optimize the gopherbuzz VM or JIT, or to run its benchmark loop. Repo-only; never shipped."
 metadata:
   source: workspace
 ---
@@ -8,10 +8,12 @@ metadata:
 # Making gopherbuzz cheaper, one proven change at a time
 
 This is a loop for work inside magus's own repository, on `libs/gopherbuzz`. Each
-pass picks one benchmark, traces the lines that cost the most, makes one change to
-an opcode or to the machine code the JIT emits, and keeps the change only when a
-measurement proves it. Most attempts are reverted. The ledger of attempts is the
-product as much as the wins are.
+pass picks one benchmark and traces the lines that cost the most. It then makes one
+change to an opcode or to the machine code the JIT emits. The change is kept only
+when a measurement proves it.
+
+Most attempts are reverted. The ledger of attempts is the product as much as the
+wins are.
 
 ## What this loop never does
 
@@ -83,10 +85,10 @@ never rewritten:
 {"attempt":7,"benchmark":"BenchmarkLoopSum","range":"loopsum.buzz:3-6","hypothesis":"...","change":["vm/jit_arm64.go"],"old_ns":1901097,"new_ns":1722400,"delta_pct":-9.4,"p":0.001,"runs":10,"tests":{"arm64":"pass","amd64":"pass","buzz_safe":"pass"},"trace_confirmed":true,"decision":"kept","reason":""}
 ```
 
-`decision` is `kept` or `reverted`. A reverted line says why in `reason`: not
-significant, slower elsewhere, a test failed on an architecture, the trace did not
-confirm it, or one architecture could not be tested. Read the ledger before a pass,
-so a hypothesis already refuted is not tried again.
+`decision` is `kept` or `reverted`. A reverted line says why in `reason`. It may be
+not significant, slower elsewhere, or a test failed on an architecture. It may also
+be that the trace did not confirm it, or one architecture could not be tested. Read
+the ledger before a pass, so a hypothesis already refuted is not tried again.
 
 ## When to stop and ask
 

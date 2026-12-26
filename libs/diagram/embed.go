@@ -165,6 +165,8 @@ type Dir struct {
 	CalledBy       []DirCall `json:"called_by"`
 	Children       []string  `json:"children"`
 	Files          int       `json:"files"`
+
+	Placement DirPlacement `json:"placement"`
 }
 
 // DirCall mirrors magus\DirCall.
@@ -173,6 +175,14 @@ type DirCall struct {
 	Transport string `json:"transport"`
 	Marker    string `json:"marker"`
 	Source    string `json:"source"`
+}
+
+// DirPlacement mirrors magus\DirPlacement.
+type DirPlacement struct {
+	Audience      []string `json:"audience"`
+	Owner         string   `json:"owner"`
+	Reach         string   `json:"reach"`
+	ReachDeclared bool     `json:"reach_declared"`
 }
 
 // Findings is the module refusing a diagram: every finding, one per line, each naming the
@@ -515,6 +525,16 @@ func (d Dir) value() vm.Value {
 		{"calledBy", list(d.CalledBy, DirCall.value)},
 		{"children", list(d.Children, vm.StringValue)},
 		{"files", vm.IntValue(int64(d.Files))},
+		{"placement", d.Placement.value()},
+	})
+}
+
+func (p DirPlacement) value() vm.Value {
+	return record([]field{
+		{"audience", list(p.Audience, vm.StringValue)},
+		{"owner", vm.StringValue(p.Owner)},
+		{"reach", vm.StringValue(p.Reach)},
+		{"reachDeclared", vm.BoolValue(p.ReachDeclared)},
 	})
 }
 

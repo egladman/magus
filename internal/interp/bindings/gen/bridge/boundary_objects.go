@@ -1958,6 +1958,19 @@ func ObjectPublicSymbol(v types.PublicSymbol) vm.Value {
 	return out
 }
 
+func ObjectDirPlacement(v types.DirPlacement) vm.Value {
+	out := vm.NewMap()
+	itemsAudience := make([]vm.Value, len(v.Audience))
+	for indexAudience := range v.Audience {
+		itemsAudience[indexAudience] = vm.StringValue(v.Audience[indexAudience])
+	}
+	out.MapSet("audience", vm.ListValue(itemsAudience))
+	out.MapSet("owner", vm.StringValue(v.Owner))
+	out.MapSet("reach", vm.StringValue(v.Reach))
+	out.MapSet("reachDeclared", vm.BoolValue(v.ReachDeclared))
+	return out
+}
+
 func ObjectKnowledgeExplainOutput(v types.KnowledgeExplainOutput, enums ffi.EnumCases) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("definition", vm.StringValue(v.Definition))
@@ -1982,6 +1995,11 @@ func ObjectKnowledgeExplainOutput(v types.KnowledgeExplainOutput, enums ffi.Enum
 	}
 	out.MapSet("publicAPI", vm.ListValue(itemsPublicAPI))
 	out.MapSet("publicAPIGap", vm.StringValue(v.PublicAPIGap))
+	optPlacement := vm.Null
+	if v.Placement != nil {
+		optPlacement = ObjectDirPlacement((*v.Placement))
+	}
+	out.MapSet("placement", optPlacement)
 	return out
 }
 
@@ -2268,6 +2286,7 @@ func ObjectDir(v types.Dir) vm.Value {
 	}
 	out.MapSet("children", vm.ListValue(itemsChildren))
 	out.MapSet("files", vm.IntValue(int64(v.Files)))
+	out.MapSet("placement", ObjectDirPlacement(v.Placement))
 	return out
 }
 

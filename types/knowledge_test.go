@@ -502,6 +502,7 @@ func TestKnowledgeDirJSONKeys(t *testing.T) {
 		Imports: []string{"types"}, ImportedBy: []string{}, ImportsIndexed: true,
 		Calls:    []DirCall{{Dir: "internal/httpx", Transport: "http", Marker: "marker:internal/handler/a.go:3", Source: "internal/handler/a.go:3"}},
 		CalledBy: []DirCall{}, Children: []string{"internal/handler/mcp"}, Files: 4,
+		Placement: DirPlacement{Audience: []string{"cmd/app"}, Owner: "cmd/app"},
 	}
 	b, err := json.Marshal(d)
 	require.NoError(t, err)
@@ -509,7 +510,8 @@ func TestKnowledgeDirJSONKeys(t *testing.T) {
 		"path": "internal/handler", "id": "dir:internal/handler", "layer": "handler", "language": "go",
 		"imports": ["types"], "imported_by": [], "imports_indexed": true,
 		"calls": [{"dir": "internal/httpx", "transport": "http", "marker": "marker:internal/handler/a.go:3", "source": "internal/handler/a.go:3"}],
-		"called_by": [], "children": ["internal/handler/mcp"], "files": 4
+		"called_by": [], "children": ["internal/handler/mcp"], "files": 4,
+		"placement": {"audience": ["cmd/app"], "owner": "cmd/app", "reach": "", "reach_declared": false}
 	}`, string(b))
 }
 
