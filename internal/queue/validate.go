@@ -456,7 +456,7 @@ func (r *validation) cover(ctx context.Context, top *flight) error {
 	for _, f := range top.covers {
 		v := types.Verdict{Change: f.change, After: f.after, Onto: f.onto, CandidateCommit: f.cand.Commit, Method: f.change.Method,
 			Depth: f.depth, Decision: types.DecisionMerge, Reason: f.resolved, Result: types.ResultPassed, CoveredBy: top.change.ID}
-		if err := r.decideGreen(ctx, f, v); err != nil {
+		if err := r.decideGreen(ctx, v, f); err != nil {
 			return err
 		}
 	}
@@ -677,12 +677,12 @@ Building the candidate %s; the gate ran on that merge.
 		return v.Decision, r.decide(v)
 	}
 	v.Decision, v.Reason = types.DecisionMerge, f.resolved
-	return v.Decision, r.decideGreen(ctx, f, v)
+	return v.Decision, r.decideGreen(ctx, v, f)
 }
 
 // decideGreen records v, a merge on f, with f's regenerated candidate beside it when
 // the regeneration committed anything.
-func (r *validation) decideGreen(ctx context.Context, f *flight, v types.Verdict) error {
+func (r *validation) decideGreen(ctx context.Context, v types.Verdict, f *flight) error {
 	if f.merged == "" || f.merged == f.cand.Commit {
 		return r.decide(v)
 	}
