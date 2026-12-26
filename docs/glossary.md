@@ -313,7 +313,7 @@ The human act of closing an attention request: a judgment rendered, recorded wit
 
 ### Job
 
-The unit of delegated work, and one row of the job store: what an orchestrating agent handed out, with its goal, the checkpoint it was cut against, the paths it may write or must not touch, and the one check it runs. A job's holder is either a session, for work an orchestrator handed out, or the daemon, for its own maintenance. The store records; the agent guard is what reads those facts back when grading a write. [Job in full](glossary/job.md).
+The unit of delegated work, and one row of the job store: what an orchestrating agent handed out, with its goal, the checkpoint it was cut against, the paths it may write or must not touch, and the postconditions that say it is done. A job's holder is either a session, for work an orchestrator handed out, or the daemon, for its own maintenance. The store records; the agent guard is what reads those facts back when grading a write. [Job in full](glossary/job.md).
 
 ### Run
 
@@ -338,6 +338,14 @@ One read-only check from the advice suite: it reads the changeset through magus 
 ### Spec
 
 The declared half of a job row: what the parent wrote and the store validated (criteria, checkpoint, write and read paths, the check, the postconditions and the model). The child reads it with magus describe job, and a view renders it as Markdown at read time, never stored. [Spec in full](glossary/spec.md).
+
+### Model tier
+
+How much a job spends. A tier is one rung of a workspace's ladder: it has a rank, limits and a skill variant, and each host maps it to a model and an effort. A tier says nothing about what the job may change; that is its job kind. [Model tier in full](glossary/model-tier.md).
+
+### Job kind
+
+What a job changes: read changes nothing, write changes files only inside its write paths, and integrate changes its checkout by merging other jobs' branches. Where it may write is its paths, what it spends is its model tier, and when it is done is its postconditions. [Job kind in full](glossary/job-kind.md).
 
 ## Console
 
