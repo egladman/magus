@@ -339,6 +339,12 @@ type Verdict struct {
 	// Result is what running Argv on the candidate said; validation sets it on every
 	// verdict it writes, and planning's verdicts carry none.
 	Result Result `json:"result,omitempty"`
+	// Covers are the changes beneath this one, lowest first, that its gate gated with it.
+	// A green gate here vouches for each of them.
+	Covers []string `json:"covers,omitempty"`
+	// CoveredBy names the change whose green gate vouched for this one. It was built in
+	// that change's chain and not gated alone.
+	CoveredBy string `json:"covered_by,omitempty"`
 }
 
 // Result is what checking a candidate said, apart from what the queue decided for its
@@ -389,6 +395,9 @@ func (v Verdict) Check() error {
 			return fmt.Errorf("verdict on %s: after: %w", v.Change.Label(), err)
 		}
 	}
+	if err := v.checkCover(); err != nil {
+		return err
+	}
 	switch v.Decision {
 	case DecisionMerge:
 		switch {
@@ -415,6 +424,35 @@ func (v Verdict) Check() error {
 		return fmt.Errorf("verdict on %s names no decision", v.Change.Label())
 	}
 	return fmt.Errorf("verdict on %s: unknown decision %s", v.Change.Label(), v.Decision)
+}
+
+// checkCover refuses a covered verdict that is not a merge or names a gate of its own.
+// A verdict covers no change twice, nor itself.
+func (v Verdict) checkCover() error {
+	if v.CoveredBy != "" {
+		if err := CheckID(v.CoveredBy); err != nil {
+			return fmt.Errorf("verdict on %s: covered by: %w", v.Change.Label(), err)
+		}
+		switch {
+		case v.CoveredBy == v.Change.ID:
+			return fmt.Errorf("verdict on %s is covered by itself", v.Change.Label())
+		case v.Decision != DecisionMerge:
+			return fmt.Errorf("%s verdict on %s is covered by #%s, and only a merge is", v.Decision, v.Change.Label(), v.CoveredBy)
+		case len(v.Argv) > 0 || len(v.Covers) > 0:
+			return fmt.Errorf("verdict on %s is covered by #%s and names a gate of its own", v.Change.Label(), v.CoveredBy)
+		}
+	}
+	seen := map[string]bool{v.Change.ID: true}
+	for _, id := range v.Covers {
+		if err := CheckID(id); err != nil {
+			return fmt.Errorf("verdict on %s: covers: %w", v.Change.Label(), err)
+		}
+		if seen[id] {
+			return fmt.Errorf("verdict on %s covers #%s twice or covers itself", v.Change.Label(), id)
+		}
+		seen[id] = true
+	}
+	return nil
 }
 
 // ReviewReport is what `magus queue reviews` prints: whether each approval standing on a

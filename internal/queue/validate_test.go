@@ -825,42 +825,72 @@ func TestAMachineFailureStopsItsPartitionAlone(t *testing.T) {
 	assert.Equal(t, types.DecisionMerge, got["2"].Decision)
 }
 
-// Only builds the chain beneath its change without gating it, since the chain's own runs
-// gate those, and gates the one change.
-func TestOnlyBuildsTheChainButGatesTheOneChange(t *testing.T) {
-	for name, tc := range map[string]struct {
-		gate     func(string) types.GateResult
-		want     types.Decision
-		wantCode types.Code
-	}{
-		"green": {gate: allGreen, want: types.DecisionMerge},
-		// Red on top of changes this run did not gate cannot be pinned on the top change.
-		"red": {gate: failingGates("2"), want: types.DecisionWait, wantCode: types.CodeWaitBehind},
-	} {
-		t.Run(name, func(t *testing.T) {
-			d := newDoubles(t)
-			one, two := change("1", "a"), change("2", "a")
-			d.builds(building{touched: []string{"a/x.go"}})
-			g := d.gates(tc.gate)
-			plan := newPlan([]types.Change{one, two})
-			v, dir := validating(t, d, plan)
-			v.Only = "2"
-			require.NoError(t, v.Run(t.Context(), plan))
-			got := recorded(t, dir)
-			require.Len(t, got, 1)
-			c1 := candidateID(base, one.Head)
-			wantVerdict := types.Verdict{
-				Change: two, After: "1", Onto: c1, CandidateCommit: candidateID(c1, two.Head), Method: two.Method, Depth: 2,
-				Decision: tc.want, Code: tc.wantCode,
-			}
-			if tc.wantCode == types.CodeWaitBehind {
-				wantVerdict.Reason = "the gate failed on top of #1, which this run did not validate; retried once it is"
-			}
-			assert.Equal(t, recordedAs(wantVerdict, got["2"]), got["2"])
-			assert.Equal(t, 0, g.count("1"))
-			assert.Equal(t, 1, g.count("2"))
-		})
-	}
+// onlySuite runs one rung: Only builds the chain beneath its change and gates the top
+// once, on every unit the chain reaches.
+type onlySuite struct {
+	suite.Suite
+	one, two types.Change
+	g        *gated
+	got      map[string]types.Verdict
+}
+
+func TestOnlySuite(t *testing.T) { suite.Run(t, new(onlySuite)) }
+
+func (s *onlySuite) SetupTest() { s.one, s.two = change("1", "a"), change("2", "b") }
+
+func (s *onlySuite) rung(gate func(string) types.GateResult) {
+	d := newDoubles(s.T())
+	d.builds(building{touched: []string{"a/x.go"}})
+	s.g = d.gates(gate)
+	plan := newPlan([]types.Change{s.one, s.two})
+	v, dir := validating(s.T(), d, plan)
+	v.Only = "2"
+	s.Require().NoError(v.Run(s.T().Context(), plan))
+	s.got = recorded(s.T(), dir)
+}
+
+func (s *onlySuite) candidates() (string, string) {
+	c1 := candidateID(base, s.one.Head)
+	return c1, candidateID(c1, s.two.Head)
+}
+
+func (s *onlySuite) TestTheTopIsGatedOnceOnTheUnitsOfTheWholeChain() {
+	s.rung(allGreen)
+	_, c2 := s.candidates()
+	s.Equal([]string{"a", "b"}, s.g.gatedUnits("2@"+c2))
+	s.Zero(s.g.count("1"))
+	s.Equal(1, s.g.count("2"))
+}
+
+func (s *onlySuite) TestAChainHoldingAnUnprovenChangeIsGatedOnEveryUnit() {
+	s.one.UnboundedBy = "edits the declarations"
+	s.rung(allGreen)
+	_, c2 := s.candidates()
+	s.Equal(everyUnit, s.g.gatedUnits("2@"+c2))
+	s.Equal([]string{"2"}, s.g.all)
+}
+
+func (s *onlySuite) TestGreenCoversEveryChangeBeneath() {
+	s.rung(allGreen)
+	c1, c2 := s.candidates()
+	s.Require().Len(s.got, 2)
+	top := types.Verdict{Change: s.two, After: "1", Onto: c1, CandidateCommit: c2, Method: s.two.Method, Depth: 2,
+		Decision: types.DecisionMerge, Covers: []string{"1"}}
+	s.Equal(recordedAs(top, s.got["2"]), s.got["2"])
+	covered := types.Verdict{Change: s.one, Onto: base, CandidateCommit: c1, Method: s.one.Method, Depth: 1,
+		Decision: types.DecisionMerge, CoveredBy: "2"}
+	s.Equal(recordedAs(covered, s.got["1"]), s.got["1"])
+}
+
+// Red on a chain gated only together cannot be pinned on the top change.
+func (s *onlySuite) TestRedAboveTheFirstRungKicksNobody() {
+	s.rung(failingGates("2"))
+	c1, c2 := s.candidates()
+	s.Require().Len(s.got, 1)
+	want := types.Verdict{Change: s.two, After: "1", Onto: c1, CandidateCommit: c2, Method: s.two.Method, Depth: 2,
+		Decision: types.DecisionWait, Code: types.CodeWaitBehind, Covers: []string{"1"},
+		Reason: "the gate failed on top of #1, which no gate validated alone; retried once one does"}
+	s.Equal(recordedAs(want, s.got["2"]), s.got["2"])
 }
 
 func TestOnlyAChangeThePlanDidNotAdmitIsAnError(t *testing.T) {

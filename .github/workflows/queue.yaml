@@ -86,7 +86,8 @@ jobs:
         run: echo "$(mise where go)/bin" >> "$GITHUB_PATH"
 
       # Every step's logic is hack/ci/merge-queue.buzz, one subcommand each.
-      # The forecast picks a depth up to the runner budget for this partition.
+      # The forecast picks how many ladder rungs (1, 2, 4 .. n) each partition validates,
+      # up to the --depth ceiling.
       # queue-apply.yaml's dispatch reads this step's start, by its name, as the moment
       # the run read the queue.
       - id: plan
