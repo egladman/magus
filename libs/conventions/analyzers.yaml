@@ -26,7 +26,6 @@ proofread:
     globalrestore/analyzer_test.go: {code-comment-sentence: 2}
     hostagnostic/analyzer.go: {code-comment-sentence: 2}
     hostagnostic/analyzer_test.go: {code-comment-budget: 1, code-comment-sentence: 1}
-    internal/gitdiff/gitdiff.go: {code-comment-sentence: 1}
     internal/source/source.go: {code-comment-sentence: 3}
     internal/sourcetest/sourcetest.go: {code-comment-sentence: 1}
     magusfile.buzz: {doc-path: 3}
