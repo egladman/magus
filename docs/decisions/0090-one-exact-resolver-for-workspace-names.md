@@ -51,8 +51,7 @@ disk, and #1253's adapter against the tree walk. Their shape rules differ.
 
 Command words had a third walk. magus's own dispatch, `cmd/magus/subcommands.go`
 `dispatchSub`, is a `switch` with its own unknown-word branch, not clikit's `Invoke`,
-and the guard read a closed group out of a `Usage` `<a|b>` alternation with a regex.
-#1259 (`987ec6ed2`) moved both onto `command.Resolve`; D3 records it.
+and the guard read a closed group out of a `Usage` `<a|b>` alternation with a regex. PR #1259 (`987ec6ed2`) moved both onto `command.Resolve`; D3 records it.
 
 Two facts found while mapping set the constraints:
 
