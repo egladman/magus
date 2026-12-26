@@ -222,7 +222,7 @@ var builtinKinds = []KindSpec{
 			advise(RuleFiller, RuleReplyVoice, RuleHedge, RuleWordy, RuleBlame, RuleVerdict, RuleAbsolute, RuleIntent,
 				RuleCredit, RuleClaim, RuleSignpost, RuleLeak, RuleBuzzwordWeak, RuleContrast, RuleIngTail, RuleStaccato,
 				RuleParticiples, RuleNominalizations, RuleUnbackedDone, RuleListMarks, RuleListParallel, RuleDateFormat,
-				RuleVoiceDrift, RuleTriad, RuleStackedColon, RuleRestatesDiff, RuleRoundabout),
+				RuleVoiceDrift, RuleTriad, RuleStackedColon, RuleRestatesDiff, RuleRoundabout, RuleSentenceCap),
 			house(RuleUniform, RuleRepeatedOpener, RuleTerms, RuleTense, RuleAttribution, RuleDash, RuleASCII, RuleLocalPath, RuleLocalBranch,
 				RuleEmphasis, RuleBareSymbol, RuleThirdPerson, RuleBareDate),
 		),

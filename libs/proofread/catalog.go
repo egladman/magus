@@ -123,7 +123,7 @@ const (
 // file keeps its own rules' texts beside their checks.
 var ruleTexts = mergeTexts(coreTexts, cssTexts, codeCommentTexts, markupTexts, commitTexts, helpTexts, issueTexts, densityTexts, reviewTexts, reviewKindTexts, suppressTexts,
 	agentReplyTexts, toolTexts, listTexts, voiceTexts, uniformTexts, compactTexts, skillTexts, gradeTexts, triadTexts, nextTexts,
-	roundaboutTexts)
+	roundaboutTexts, sentenceCapTexts)
 
 func mergeTexts(tables ...map[Rule]ruleText) map[Rule]ruleText {
 	out := map[Rule]ruleText{}

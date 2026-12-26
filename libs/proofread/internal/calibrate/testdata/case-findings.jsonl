@@ -2205,6 +2205,8 @@
 {"file":"second-person.txtar","line":51,"kind":"guide","defaults":[],"house":[]}
 {"file":"second-person.txtar","line":52,"kind":"guide","defaults":[],"house":[{"rule":"first-person","decision":"deny","line":1,"column":6,"match":"I"}]}
 {"file":"second-person.txtar","line":53,"kind":"guide","defaults":[],"house":[{"rule":"first-person","decision":"deny","line":1,"column":1,"match":"I"}]}
+{"file":"sentence-cap.txtar","line":4,"kind":"change-description","defaults":[{"rule":"sentence-cap","decision":"advise","line":3}],"house":[{"rule":"sentence-cap","decision":"deny","line":3}]}
+{"file":"sentence-cap.txtar","line":8,"kind":"change-description","defaults":[],"house":[]}
 {"file":"short-reply-heading.txtar","line":4,"kind":"agent-reply","defaults":[{"rule":"short-reply-heading","decision":"advise","line":1,"column":4,"match":"Status","weight":0.91}],"house":[{"rule":"short-reply-heading","decision":"deny","line":1,"column":4,"match":"Status"}]}
 {"file":"short-reply-heading.txtar","line":8,"kind":"agent-reply","defaults":[{"rule":"short-reply-heading","decision":"advise","line":3,"column":5,"match":"Still open","weight":0.91}],"house":[{"rule":"short-reply-heading","decision":"deny","line":3,"column":5,"match":"Still open"}]}
 {"file":"short-reply-heading.txtar","line":14,"kind":"agent-reply","defaults":[],"house":[]}

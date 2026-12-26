@@ -235,7 +235,8 @@ The voice rules wait for 200 words, and most pull request descriptions run short
 judges a description of any length, with or without a voice. It advises on an infinitive
 of telling before a question word ("a tier to say only what the work may spend") and on
 "a separate kind to say". Give each subject its own verb instead: "the tier says what a
-job may spend".
+job may spend". [sentence-cap](../reference/proofread/sentence-cap.md) advises on a
+sentence of a description over 45 words, a code span counted as one.
 
 ## 9. Judge a coding agent's replies
 

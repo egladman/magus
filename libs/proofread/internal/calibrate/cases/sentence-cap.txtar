@@ -1,0 +1,10 @@
+Cases written with the rule (2026-12-25), not drawn from a labeling round.
+A sentence of a change description over 45 words.
+-- hit/change-description whole --
+Read the key
+
+The cache now reads the key before it writes anything, which means a second worker that arrives while the first is still hashing its inputs sees the old entry rather than half of a new one, and the lock no longer has to cover the read at all.
+-- pass/change-description whole --
+Read the key
+
+The cache now reads the key before it writes. A second worker sees the old entry, never half of a new one, so the lock covers only the write.
