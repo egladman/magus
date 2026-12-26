@@ -1,4 +1,4 @@
-# BEGIN magus-generated - do not edit this section manually; written by magus v0.5.0-rc.3-612-g10283bf4b (commit 10283bf4bb2129a60bf190e69acd83277f66b08a, 2026-12-18T21:05:42-05:00)
+# BEGIN magus-generated - do not edit this section manually; written by magus v0.5.0-rc.3-681-gdebcf22174 (commit debcf221743f88e86e652c3cb8c32631f411dc56, 2026-12-26T02:52:56-05:00)
 *.go diff=golang
 *.py diff=python
 *.rs diff=rust
@@ -8,7 +8,6 @@
 *.buzz diff=buzz
 *.yaml diff=yaml
 *.yml diff=yaml
-.agents/skills/gopherbuzz-self-improve*/** merge=magus linguist-generated
 .agents/skills/magus-architecture-review*/** merge=magus linguist-generated
 .agents/skills/magus-buzz-from-shell*/** merge=magus linguist-generated
 .agents/skills/magus-buzz-lang*/** merge=magus linguist-generated
@@ -29,7 +28,6 @@
 .claude/agents/magus-scout.md merge=magus linguist-generated
 .claude/magus/tools/* merge=magus linguist-generated
 .claude/settings.json merge=magus linguist-generated
-.claude/skills/gopherbuzz-self-improve*/** merge=magus linguist-generated
 .claude/skills/magus-architecture-review*/** merge=magus linguist-generated
 .claude/skills/magus-buzz-from-shell*/** merge=magus linguist-generated
 .claude/skills/magus-buzz-lang*/** merge=magus linguist-generated
@@ -56,6 +54,13 @@
 .cursor/magus/tools/* merge=magus linguist-generated
 .magus/coverage*.out merge=magus linguist-generated
 .magus/coverage.cmd*.out merge=magus linguist-generated
+.magus/coverage.out merge=magus linguist-generated
+.magus/coverage.race.-*.out merge=magus linguist-generated
+.magus/coverage.race.guard*.out merge=magus linguist-generated
+.magus/coverage.race.interp*.out merge=magus linguist-generated
+.magus/coverage.race.out merge=magus linguist-generated
+.magus/coverage.race.rest*.out merge=magus linguist-generated
+.magus/coverage.race.server*.out merge=magus linguist-generated
 .magus/harness/** merge=magus linguist-generated
 .opencode/agents/*.md merge=magus linguist-generated
 .opencode/magus/magus-opencode.wasm merge=magus linguist-generated
@@ -207,8 +212,12 @@ libs/gopherbuzz/coverage.out merge=magus linguist-generated
 libs/gopherbuzz/gen/refusals.jsonl merge=magus linguist-generated
 libs/gopherbuzz/std/gen/serialize.buzz merge=magus linguist-generated
 libs/gopherbuzz/std/gen/serializecore.buzz merge=magus linguist-generated
+libs/gopherbuzz/testdata/fuzz/FuzzFrontEnd/** merge=magus linguist-generated
 libs/gopherbuzz/token/testdata/fuzz/** merge=magus linguist-generated
+libs/gopherbuzz/vm/testdata/fuzz/** merge=magus linguist-generated
 libs/kustomize/MAGUS.md merge=magus linguist-generated
+libs/oci/MAGUS.md merge=magus linguist-generated
+libs/oci/coverage.out merge=magus linguist-generated
 libs/pine/gen/bench.buzz merge=magus linguist-generated
 libs/pine/gen/bench.html merge=magus linguist-generated
 libs/pine/gen/capture.buzz merge=magus linguist-generated
@@ -234,8 +243,12 @@ libs/safetyscissors/job/internal/gen/schema/schema.go merge=magus linguist-gener
 libs/scipbuzz/MAGUS.md merge=magus linguist-generated
 libs/scipbuzz/coverage.out merge=magus linguist-generated
 libs/scipbuzz/testdata/snapshots/gen/**/*.buzz merge=magus linguist-generated
+libs/scry/MAGUS.md merge=magus linguist-generated
+libs/scry/coverage.out merge=magus linguist-generated
 libs/secrets/MAGUS.md merge=magus linguist-generated
 libs/secrets/coverage.out merge=magus linguist-generated
+libs/spell/MAGUS.md merge=magus linguist-generated
+libs/spell/coverage.out merge=magus linguist-generated
 libs/spell/gen/catalog/catalog.go merge=magus linguist-generated
 libs/spell/gen/spelltest/*.go merge=magus linguist-generated
 libs/spell/json/gen/json.buzz merge=magus linguist-generated
@@ -278,4 +291,6 @@ tapes/core-loop.capture merge=magus linguist-generated
 tapes/showcase.capture merge=magus linguist-generated
 testdata/latex/onepage/build/** merge=magus linguist-generated
 types/mocks_test.go merge=magus linguist-generated
+proto/gen/go/go.mod !merge !linguist-generated
+proto/gen/go/go.sum !merge !linguist-generated
 # END magus-generated

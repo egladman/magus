@@ -111,29 +111,29 @@ vocabulary there.
 
 ### Enforcement points
 
-| point          | parts      | who is refused                     |
-| -------------- | ---------- | ---------------------------------- |
-| fork           | D5, D8     | the orchestrator that coined a path |
-| guard          | D6         | a write into an undeclared directory |
-| lint and CI    | D3, D4, D9 | whoever runs `lint` or conventions |
-| query          | D7         | nobody: it answers                 |
+| point       | parts      | who is refused                       |
+| ----------- | ---------- | ------------------------------------ |
+| fork        | D5, D8     | the orchestrator that coined a path  |
+| guard       | D6         | a write into an undeclared directory |
+| lint and CI | D3, D4, D9 | whoever runs `lint` or conventions   |
+| query       | D7         | nobody: it answers                   |
 
 ### State
 
-| part | decision                                                            | State   |
-| ---- | ------------------------------------------------------------------- | ------- |
+| part | decision                                                            | State                                                                                 |
+| ---- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | D1   | audience, owner and reach on each Dir record                        | in progress (on `graph().dir`, `dirs` and `explain dir:`; a missing path waits on D5) |
-| D2   | spells declare reach segments, tests and generated files            | planned (reach reads "not declared" until it lands) |
-| D3   | one shipped rule over the measure, judging declared zones only      | planned |
-| D4   | `types/*` declared as a zone, with its policy                       | planned |
-| D5   | `creates` on a job row, refused at fork when missing                | planned |
-| D6   | the guard's new-directory rule reads `creates`                      | planned |
-| D7   | `describe file` and `explain dir:` answer a missing path            | planned |
-| D8   | a decision record written from a person's transport                 | planned |
-| D9   | orphan rule files and missing skill scripts fail conventions        | done    |
-| D10  | the types lint and its `AGENTS.md` sentence deleted                 | done    |
-| D11  | the graph answers cycles; the skill's programs leave it             | planned |
-| D12  | `std` is an outside reader; container and image stay with exit rows | planned (the exit rows wait on D3) |
+| D2   | spells declare reach segments, tests and generated files            | planned (reach reads "not declared" until it lands)                                   |
+| D3   | one shipped rule over the measure, judging declared zones only      | planned                                                                               |
+| D4   | `types/*` declared as a zone, with its policy                       | planned                                                                               |
+| D5   | `creates` on a job row, refused at fork when missing                | planned                                                                               |
+| D6   | the guard's new-directory rule reads `creates`                      | planned                                                                               |
+| D7   | `describe file` and `explain dir:` answer a missing path            | planned                                                                               |
+| D8   | a decision record written from a person's transport                 | planned                                                                               |
+| D9   | orphan rule files and missing skill scripts fail conventions        | done                                                                                  |
+| D10  | the types lint and its `AGENTS.md` sentence deleted                 | done                                                                                  |
+| D11  | the graph answers cycles; the skill's programs leave it             | planned                                                                               |
+| D12  | `std` is an outside reader; container and image stay with exit rows | planned (the exit rows wait on D3)                                                    |
 
 ### Principles checked
 
