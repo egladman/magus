@@ -3,6 +3,7 @@ package deviation
 import (
 	"fmt"
 	"go/ast"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,9 +18,9 @@ import (
 // edits, one top-level key per analyzer.
 const analyzersFile = "analyzers.yaml"
 
-// Exit is one departure a person keeps. A rule reading exits takes no
+// exitRow is one departure a person keeps. A rule reading exits takes no
 // //nolint, so they are its only way out.
-type Exit struct {
+type exitRow struct {
 	// Path is the slash-separated path of the declaring file inside the module.
 	Path string `yaml:"path"`
 
@@ -27,17 +28,15 @@ type Exit struct {
 	Reason string `yaml:"reason"`
 }
 
-// Row is one baseline row: findings the tree already held in one function,
-// which wait for an owner's fix. It carries no reason, and the baseline only
+// baselineRow holds findings the tree already held in one function, which
+// wait for an owner's fix. It carries no reason, and the baseline only
 // shrinks: a count above what the function still holds is a finding.
-type Row struct {
-	// Path is the slash-separated path of the declaring file inside the module.
-	Path string
+type baselineRow struct {
+	path   string
+	symbol string
 
-	Symbol string
-
-	// Count is the most findings the row absorbs; one when the row omits it.
-	Count int
+	// count is the most findings the row absorbs; one when the row omits it.
+	count int
 }
 
 type rawRow struct {
@@ -47,20 +46,21 @@ type rawRow struct {
 }
 
 type section struct {
-	Baseline []rawRow `yaml:"baseline"`
-	Exits    []Exit   `yaml:"exits"`
+	Baseline []rawRow  `yaml:"baseline"`
+	Exits    []exitRow `yaml:"exits"`
 }
 
-// Ledger holds one analyzer's exits and baseline rows for one project.
-type Ledger struct {
-	exits    map[string]Exit
-	baseline map[string]Row
+// ledger holds one analyzer's exits and baseline rows for one project, each
+// keyed path#symbol.
+type ledger struct {
+	exits    map[string]exitRow
+	baseline map[string]baselineRow
 }
 
 // load reads rule's key from dir's analyzers file; none holds no rows. An
 // unknown field, an unnamed row, a reasonless exit or a duplicate is an error.
 // With check, so is a row naming a file not under dir.
-func load(rule, dir string, check bool) (*Ledger, error) {
+func load(rule, dir string, check bool) (*ledger, error) {
 	path := filepath.Join(dir, analyzersFile)
 	display := path
 	if wd, err := os.Getwd(); err == nil {
@@ -81,7 +81,7 @@ func load(rule, dir string, check bool) (*Ledger, error) {
 		}
 		return nil
 	}
-	l := &Ledger{exits: map[string]Exit{}, baseline: map[string]Row{}}
+	l := &ledger{exits: map[string]exitRow{}, baseline: map[string]baselineRow{}}
 	for _, x := range s.Exits {
 		if x.Path == "" || x.Symbol == "" {
 			return nil, fmt.Errorf("%s: %s: an exit needs a path and a symbol", rule, display)
@@ -99,24 +99,24 @@ func load(rule, dir string, check bool) (*Ledger, error) {
 		l.exits[k] = x
 	}
 	for _, raw := range s.Baseline {
-		r := Row{Path: raw.Path, Symbol: raw.Symbol, Count: 1}
-		if r.Path == "" || r.Symbol == "" {
+		r := baselineRow{path: raw.Path, symbol: raw.Symbol, count: 1}
+		if r.path == "" || r.symbol == "" {
 			return nil, fmt.Errorf("%s: %s: a baseline row needs a path and a symbol", rule, display)
 		}
 		if raw.Count != nil {
 			if *raw.Count < 1 {
-				return nil, fmt.Errorf("%s: %s: the baseline row for %s in %s counts %d: a count is 1 or more, and a row at 0 is deleted", rule, display, r.Symbol, r.Path, *raw.Count)
+				return nil, fmt.Errorf("%s: %s: the baseline row for %s in %s counts %d: a count is 1 or more, and a row at 0 is deleted", rule, display, r.symbol, r.path, *raw.Count)
 			}
-			r.Count = *raw.Count
+			r.count = *raw.Count
 		}
-		k := r.Path + "#" + r.Symbol
+		k := r.path + "#" + r.symbol
 		if _, dup := l.baseline[k]; dup {
-			return nil, fmt.Errorf("%s: %s: %s in %s is listed twice", rule, display, r.Symbol, r.Path)
+			return nil, fmt.Errorf("%s: %s: %s in %s is listed twice", rule, display, r.symbol, r.path)
 		}
 		if _, dup := l.exits[k]; dup {
-			return nil, fmt.Errorf("%s: %s: %s in %s is both an exit and a baseline row: keep one", rule, display, r.Symbol, r.Path)
+			return nil, fmt.Errorf("%s: %s: %s in %s is both an exit and a baseline row: keep one", rule, display, r.symbol, r.path)
 		}
-		if err := onDisk("baseline row", r.Path, r.Symbol); err != nil {
+		if err := onDisk("baseline row", r.path, r.symbol); err != nil {
 			return nil, err
 		}
 		l.baseline[k] = r
@@ -124,37 +124,14 @@ func load(rule, dir string, check bool) (*Ledger, error) {
 	return l, nil
 }
 
-// Accepts reports whether an exit or a baseline row names symbol declared in
-// path.
-func (l *Ledger) Accepts(path, symbol string) bool {
-	k := path + "#" + symbol
-	_, exit := l.exits[k]
-	_, row := l.baseline[k]
-	return exit || row
-}
-
-// In returns the exits naming a function declared in path, by symbol.
-func (l *Ledger) In(path string) []Exit {
-	var out []Exit
-	for _, x := range l.exits {
-		if x.Path == path {
-			out = append(out, x)
+// in returns the rows of m naming a function declared in path, by symbol.
+func in[R any](m map[string]R, path string) []R {
+	var out []R
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		if strings.HasPrefix(k, path+"#") {
+			out = append(out, m[k])
 		}
 	}
-	slices.SortFunc(out, func(a, b Exit) int { return strings.Compare(a.Symbol, b.Symbol) })
-	return out
-}
-
-// Baseline returns the baseline rows naming a function declared in path, by
-// symbol.
-func (l *Ledger) Baseline(path string) []Row {
-	var out []Row
-	for _, r := range l.baseline {
-		if r.Path == path {
-			out = append(out, r)
-		}
-	}
-	slices.SortFunc(out, func(a, b Row) int { return strings.Compare(a.Symbol, b.Symbol) })
 	return out
 }
 
@@ -169,7 +146,7 @@ type Ledgers struct {
 }
 
 type loaded struct {
-	ledger *Ledger
+	ledger *ledger
 	err    error
 }
 
@@ -180,10 +157,10 @@ func NewLedgers(rule, module string) *Ledgers {
 	return &Ledgers{rule: rule, module: module, byDir: map[string]loaded{}}
 }
 
-// Place returns the ledger of the project holding f, the nearest directory at
-// or above f with a go.mod, and f's slash path inside it. It reports false for
-// a file outside the module or outside any project, which no row can name.
-func (ls *Ledgers) Place(pass *analysis.Pass, f *ast.File) (*Ledger, string, bool, error) {
+// place returns the ledger of the project holding f, the nearest go.mod at or
+// above it, and f's slash path inside it. It reports false for a file outside
+// the module or any project.
+func (ls *Ledgers) place(pass *analysis.Pass, f *ast.File) (*ledger, string, bool, error) {
 	if ls.module == "" {
 		rel, ok := source.Rel(pass, "", f)
 		l, err := ls.at(".")
@@ -205,15 +182,15 @@ func (ls *Ledgers) Place(pass *analysis.Pass, f *ast.File) (*Ledger, string, boo
 	return l, filepath.ToSlash(rel), true, err
 }
 
-func (ls *Ledgers) at(dir string) (*Ledger, error) {
+func (ls *Ledgers) at(dir string) (*ledger, error) {
 	ls.mu.Lock()
 	defer ls.mu.Unlock()
 	if l, ok := ls.byDir[dir]; ok {
 		return l.ledger, l.err
 	}
-	ledger, err := load(ls.rule, dir, ls.module != "")
-	ls.byDir[dir] = loaded{ledger: ledger, err: err}
-	return ledger, err
+	l, err := load(ls.rule, dir, ls.module != "")
+	ls.byDir[dir] = loaded{ledger: l, err: err}
+	return l, err
 }
 
 // Tally records how many findings each row absorbs in one pass. A row that
@@ -234,16 +211,16 @@ func (ls *Ledgers) Tally(pass *analysis.Pass) *Tally {
 // keeps them all and a baseline row keeps up to its count. The caller reports
 // the rest.
 func (t *Tally) Absorb(f *ast.File, symbol string, n int) (int, error) {
-	ledger, rel, ok, err := t.ledgers.Place(t.pass, f)
+	l, rel, ok, err := t.ledgers.place(t.pass, f)
 	if err != nil || !ok {
 		return 0, err
 	}
 	k := rel + "#" + symbol
 	kept := 0
-	if _, exit := ledger.exits[k]; exit {
+	if _, isExit := l.exits[k]; isExit {
 		kept = n
-	} else if r, row := ledger.baseline[k]; row {
-		kept = min(n, r.Count)
+	} else if r, isRow := l.baseline[k]; isRow {
+		kept = min(n, r.count)
 	}
 	t.absorbed[k] += kept
 	return kept, nil
@@ -254,27 +231,27 @@ func (t *Tally) Absorb(f *ast.File, symbol string, n int) (int, error) {
 // file this build excludes is left to the platform that compiles it.
 func (t *Tally) ReportStale(hint string) error {
 	for _, f := range t.pass.Files {
-		ledger, rel, ok, err := t.ledgers.Place(t.pass, f)
+		l, rel, ok, err := t.ledgers.place(t.pass, f)
 		if err != nil {
 			return err
 		}
 		if !ok {
 			continue
 		}
-		for _, x := range ledger.In(rel) {
+		for _, x := range in(l.exits, rel) {
 			if t.absorbed[rel+"#"+x.Symbol] == 0 {
 				t.pass.Reportf(f.Package, "%s", source.Hint(fmt.Sprintf(
 					"the exit for %s in %s names nothing this rule reports: delete it", x.Symbol, rel), hint))
 			}
 		}
-		for _, r := range ledger.Baseline(rel) {
-			switch got := t.absorbed[rel+"#"+r.Symbol]; {
+		for _, r := range in(l.baseline, rel) {
+			switch got := t.absorbed[rel+"#"+r.symbol]; {
 			case got == 0:
 				t.pass.Reportf(f.Package, "%s", source.Hint(fmt.Sprintf(
-					"the baseline row for %s in %s names nothing this rule reports: delete it, since the baseline only shrinks", r.Symbol, rel), hint))
-			case got < r.Count:
+					"the baseline row for %s in %s names nothing this rule reports: delete it, since the baseline only shrinks", r.symbol, rel), hint))
+			case got < r.count:
 				t.pass.Reportf(f.Package, "%s", source.Hint(fmt.Sprintf(
-					"the baseline row for %s in %s allows %d but %d remain: lower the count to %d, since the baseline only shrinks", r.Symbol, rel, r.Count, got, got), hint))
+					"the baseline row for %s in %s allows %d but %d remain: lower the count to %d, since the baseline only shrinks", r.symbol, rel, r.count, got, got), hint))
 			}
 		}
 	}

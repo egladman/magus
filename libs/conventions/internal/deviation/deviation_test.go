@@ -31,12 +31,11 @@ func (s *LedgerSuite) TestReadsOneAnalyzersKey() {
 	s.policy(file)
 	l, err := load("inlineliteral", ".", false)
 	s.Require().NoError(err)
-	s.True(l.Accepts("a/b.go", "defaults"))
-	s.False(l.Accepts("a/c.go", "defaults"))
-	s.Equal([]Exit{
+	s.Equal([]exitRow{
 		{Path: "a/b.go", Symbol: "config", Reason: "read by a table"},
 		{Path: "a/b.go", Symbol: "defaults", Reason: "a named defaults literal"},
-	}, l.In("a/b.go"))
+	}, in(l.exits, "a/b.go"))
+	s.Empty(in(l.exits, "a/c.go"))
 }
 
 func (s *LedgerSuite) TestAnExitWithoutAReasonIsRefused() {
@@ -51,20 +50,19 @@ func (s *LedgerSuite) TestAnUnknownFieldIsRefused() {
 	s.ErrorContains(err, "field resaon not found")
 }
 
-func (s *LedgerSuite) TestABaselineRowIsAccepted() {
+func (s *LedgerSuite) TestABaselineRowCountsOneByDefault() {
 	s.policy("inlineliteral:\n  baseline:\n    - {path: a.go, symbol: f}\n")
 	l, err := load("inlineliteral", ".", false)
 	s.Require().NoError(err)
-	s.True(l.Accepts("a.go", "f"))
-	s.Equal([]Row{{Path: "a.go", Symbol: "f", Count: 1}}, l.Baseline("a.go"))
-	s.Empty(l.In("a.go"))
+	s.Equal([]baselineRow{{path: "a.go", symbol: "f", count: 1}}, in(l.baseline, "a.go"))
+	s.Empty(in(l.exits, "a.go"))
 }
 
 func (s *LedgerSuite) TestABaselineRowKeepsItsCount() {
 	s.policy("inlineliteral:\n  baseline:\n    - {path: a.go, symbol: f, count: 3}\n")
 	l, err := load("inlineliteral", ".", false)
 	s.Require().NoError(err)
-	s.Equal([]Row{{Path: "a.go", Symbol: "f", Count: 3}}, l.Baseline("a.go"))
+	s.Equal([]baselineRow{{path: "a.go", symbol: "f", count: 3}}, in(l.baseline, "a.go"))
 }
 
 func (s *LedgerSuite) TestABaselineCountBelowOneIsRefused() {
@@ -97,18 +95,20 @@ func (s *LedgerSuite) TestADuplicateBaselineRowIsRefused() {
 	s.ErrorContains(err, "f in a.go is listed twice")
 }
 
-func (s *LedgerSuite) TestNoFileHoldsNoExits() {
+func (s *LedgerSuite) TestNoFileHoldsNoRows() {
 	s.T().Chdir(s.T().TempDir())
 	l, err := load("inlineliteral", ".", false)
 	s.Require().NoError(err)
-	s.Empty(l.In("a/b.go"))
+	s.Empty(l.exits)
+	s.Empty(l.baseline)
 }
 
-func (s *LedgerSuite) TestNoKeyHoldsNoExits() {
+func (s *LedgerSuite) TestNoKeyHoldsNoRows() {
 	s.policy("passthrough: {}\n")
 	l, err := load("inlineliteral", ".", false)
 	s.Require().NoError(err)
-	s.Empty(l.In("a/b.go"))
+	s.Empty(l.exits)
+	s.Empty(l.baseline)
 }
 
 func (s *LedgerSuite) TestAnExitNamingAMissingFileIsALoadError() {
