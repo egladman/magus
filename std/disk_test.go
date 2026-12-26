@@ -76,6 +76,12 @@ func TestDiskRespectsHostPermissions(t *testing.T) {
 	require.ErrorIs(t, err, types.PathWriteDenied)
 }
 
+func TestDiskEndCheckoutsNeedsAWorkspace(t *testing.T) {
+	removed, err := endDiskCheckouts(t.Context())
+	require.ErrorContains(t, err, "no workspace on the context")
+	assert.Zero(t, removed)
+}
+
 func TestDiskApplyRejectsEditedPreview(t *testing.T) {
 	item := disk.Item{
 		Kind: "worktree", Class: "keep", Name: "sample", Identity: "original",

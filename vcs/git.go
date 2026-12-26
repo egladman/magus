@@ -4349,10 +4349,9 @@ func (v gitVCS) RemoveCheckout(ctx context.Context, root, dir string) error {
 	})
 }
 
-// foreignCheckout returns the path git registered dir under when dir is a linked worktree
-// of root that removing loses nothing from: no changed or untracked file, and a HEAD that
-// a branch, tag or remote-tracking ref reaches. Ignored files do not count. The main
-// checkout is refused.
+// foreignCheckout returns the path git registered dir under when dir is an unlocked linked
+// worktree of root that removing loses nothing from: no changed or untracked file, and a
+// HEAD some ref reaches. Ignored files do not count. A lock is a person holding the tree.
 func (v gitVCS) foreignCheckout(ctx context.Context, root, dir string) (string, error) {
 	all, err := gitWorktrees(ctx, root)
 	if err != nil {
@@ -4366,6 +4365,9 @@ func (v gitVCS) foreignCheckout(ctx context.Context, root, dir string) (string, 
 	co := all[i]
 	if co.Primary {
 		return "", fmt.Errorf("vcs: %s is the main checkout of %s", dir, root)
+	}
+	if co.Locked {
+		return "", fmt.Errorf("vcs: %s is locked (%q), so it stands until whoever locked it runs `git worktree unlock`", dir, co.LockReason)
 	}
 	switch _, err := os.Lstat(co.Root); {
 	case errors.Is(err, fs.ErrNotExist):
