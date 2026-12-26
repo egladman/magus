@@ -55,5 +55,7 @@ In the code (`magus refs <name>` lists every site):
 ## See also
 
 - [Design principles](../design.md)
+- [Job kind](job-kind.md)
 - [Lease](lease.md)
+- [Model tier](model-tier.md)
 - [Run](run.md)
