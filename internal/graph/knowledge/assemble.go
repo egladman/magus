@@ -318,6 +318,7 @@ func assembleDomain(in Inputs) []Shard {
 			shards = append(shards, d)
 		}
 		fileNodePaths := map[string]bool{}
+		shards = append(shards, assembleTracked(tree))
 		if b := assembleBuzzIn(tree); len(b.Nodes) > 0 {
 			for _, n := range b.Nodes {
 				if n.Kind != types.KindFile {

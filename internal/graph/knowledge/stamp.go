@@ -254,6 +254,9 @@ type TreeWalk struct {
 	root  string
 	files []treeFile // sorted by rel
 
+	// topDirs is every directory directly under root, descended or skipped.
+	topDirs []string
+
 	// digestOnce memoizes Digest: the fast and the full stamps of one read both fold the
 	// same walk, and a file whose mtime is inside the racy window is re-read by each
 	// computation, so the second would otherwise cost as much as the first.
@@ -278,6 +281,9 @@ func WalkTree(root string) *TreeWalk {
 		}
 		parent := scansOf[filepath.Dir(p)]
 		if d.IsDir() {
+			if filepath.Dir(p) == root {
+				w.topDirs = append(w.topDirs, d.Name())
+			}
 			scans := parent & dirScans(p, d.Name())
 			if scans == 0 {
 				return fs.SkipDir
