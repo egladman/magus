@@ -418,7 +418,7 @@ Key properties:
   never less than 1 GiB, so the same machine budgets 21 GiB. Its slots are the
   machine's cores whatever the profile, so a ten-core host shows a pool of 8 and a
   budget of 10. No profile budgets the whole
-  machine, and `magus status` names the total, the reserve and the profile that set it.
+  machine, and `magus server status` names the total, the reserve and the profile that set it.
 - **A claim is declared or measured; a failing machine refuses anyway.** The budget
   arbitrates what targets say they need ([`memory_mb`](targets.md) and `slots`) and what
   their recorded runs measured, so on a healthy machine the same command with the same
