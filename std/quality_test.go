@@ -63,7 +63,7 @@ func (s *MagusChangeRiskSuite) TestWorkspaceRiskScoresEveryFunction() {
 func (s *MagusChangeRiskSuite) TestChangeRiskRefusesAChangeWithNoTree() {
 	ws := &fakeQualityWorkspace{}
 
-	_, err := MagusChangeRisk(types.WithWorkspace(s.T().Context(), ws), types.Change{Base: "origin/main"})
+	_, err := MagusChangeRisk(types.WithWorkspace(s.T().Context(), ws), types.Change{Since: "origin/main"})
 
 	s.ErrorContains(err, "magus\\Change.risk: this Change records no tree")
 	s.Empty(ws.riskBase)

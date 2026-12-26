@@ -15,10 +15,13 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bmatcuk/doublestar/v4"
+
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/text/buf"
 	"github.com/egladman/magus/types"
 	difftypes "github.com/egladman/magus/types/diff"
 	"github.com/egladman/magus/types/feedback"
@@ -128,7 +131,7 @@ func MagusChangeOpen(ctx context.Context, base string, opts types.ChangeOptions)
 	if err != nil {
 		return types.Change{}, fmt.Errorf("magus\\change: %w", err)
 	}
-	return types.Change{Base: base, Rev: opts.Rev, Patch: opts.Patch, At: at, Files: files}, nil
+	return types.Change{Since: base, Rev: opts.Rev, Hunks: opts.Patch, At: at, Digests: files}, nil
 }
 
 // changeTree is the checkpoint of ws's tree and a digest of each dirty path.
@@ -192,8 +195,8 @@ func movedPaths(c types.Change, at typesvcs.Checkpoint, files map[string]string)
 	if c.At.Revision != at.Revision {
 		moved = append(moved, fmt.Sprintf("HEAD %s -> %s", shortRev(c.At.Revision), shortRev(at.Revision)))
 	}
-	for _, p := range slices.Sorted(maps.Keys(unionKeys(c.Files, files))) {
-		then, wasDirty := c.Files[p]
+	for _, p := range slices.Sorted(maps.Keys(unionKeys(c.Digests, files))) {
+		then, wasDirty := c.Digests[p]
 		now, isDirty := files[p]
 		if then != now || wasDirty != isDirty {
 			moved = append(moved, p)
@@ -225,8 +228,8 @@ func shortRev(rev string) string {
 
 // changeBase is c's base, the configured one when c names none.
 func changeBase(ctx context.Context, ws types.WorkspaceRepository, c types.Change) (string, error) {
-	if c.Base != "" {
-		return c.Base, nil
+	if c.Since != "" {
+		return c.Since, nil
 	}
 	res, err := vcs.Resolve(ctx, ws.Root(), "", ws.VCSOptions())
 	if err != nil {
@@ -247,7 +250,7 @@ func MagusChangeTier(ctx context.Context, c types.Change, target string, opts ty
 // tierOptions is opts measured from c's base. A TierOptions record always
 // carries paths, so an empty list named none: the VCS diff, not no change.
 func tierOptions(c types.Change, opts types.TierOptions) types.TierOptions {
-	opts.Base = c.Base
+	opts.Base = c.Since
 	if len(opts.Paths) == 0 {
 		opts.Paths = nil
 	}
@@ -261,7 +264,7 @@ func MagusChangeDiff(ctx context.Context, c types.Change, opts types.MagusDiffOp
 		return difftypes.Diff{}, err
 	}
 	if opts.Rev == "" && opts.Patch == "" {
-		opts.Rev, opts.Patch = c.Rev, c.Patch
+		opts.Rev, opts.Patch = c.Rev, c.Hunks
 	}
 	return MagusDiff(ctx, opts)
 }
@@ -272,7 +275,7 @@ func MagusChangeImpact(ctx context.Context, c types.Change, opts types.MagusComm
 	if _, err := heldChange(ctx, c, "impact"); err != nil {
 		return types.ImpactResult{}, err
 	}
-	return MagusImpact(ctx, c.Base, opts)
+	return MagusImpact(ctx, c.Since, opts)
 }
 
 // MagusChangeAffected is Change.affected(): the affected set against c's base.
@@ -280,7 +283,7 @@ func MagusChangeAffected(ctx context.Context, c types.Change) (types.AffectedRes
 	if _, err := heldChange(ctx, c, "affected"); err != nil {
 		return types.AffectedResult{}, err
 	}
-	return MagusAffected(ctx, c.Base)
+	return MagusAffected(ctx, c.Since)
 }
 
 // MagusChangeConformance is Change.conformance(): the conformance lens over
@@ -319,6 +322,327 @@ func MagusChangeMergeBase(ctx context.Context, c types.Change) (string, error) {
 		return "", fmt.Errorf("magus\\Change.mergeBase: %w", err)
 	}
 	return MagusConformanceBase(ctx, base)
+}
+
+// lastPassed is magus.BaseLastPassed, which std cannot import.
+const lastPassed = "last-passed"
+
+// MagusChangeBase is Change.base(): the ref c measures from, where it came
+// from, and its merge base with c's head. A base that resolves to no commit
+// is an error naming the ref it tried, never an empty commit.
+func MagusChangeBase(ctx context.Context, c types.Change) (types.ChangeBase, error) {
+	r, err := readChange(ctx, c, "base")
+	if err != nil {
+		return types.ChangeBase{}, err
+	}
+	return r.base, nil
+}
+
+// MagusChangeFiles is Change.files(): each path changed since base().commit
+// and what the change did to it.
+func MagusChangeFiles(ctx context.Context, c types.Change) (types.ChangedFiles, error) {
+	r, err := readChange(ctx, c, "files")
+	if err != nil {
+		return types.ChangedFiles{}, err
+	}
+	paths, err := r.paths(ctx)
+	if err != nil {
+		return types.ChangedFiles{}, err
+	}
+	out := types.ChangedFiles{Files: make([]types.ChangedFile, 0, len(paths))}
+	for _, p := range paths {
+		s, err := r.sides(ctx, p)
+		if err != nil {
+			return types.ChangedFiles{}, err
+		}
+		status, err := r.status(p, s)
+		if err != nil {
+			return types.ChangedFiles{}, err
+		}
+		out.Files = append(out.Files, types.ChangedFile{Path: p, Status: status})
+	}
+	return out, nil
+}
+
+// MagusChangePatch is Change.patch(paths): the zero-context unified diff
+// since base().commit of each changed path one of globs matches, every
+// changed path when globs is empty.
+func MagusChangePatch(ctx context.Context, c types.Change, globs []string) (string, error) {
+	r, err := readChange(ctx, c, "patch")
+	if err != nil {
+		return "", err
+	}
+	for _, g := range globs {
+		if !doublestar.ValidatePattern(g) {
+			return "", r.errorf("%q is not a glob", g)
+		}
+	}
+	paths, err := r.paths(ctx)
+	if err != nil {
+		return "", err
+	}
+	var out strings.Builder
+	for _, p := range paths {
+		if len(globs) > 0 && !slices.ContainsFunc(globs, func(g string) bool { return doublestar.MatchUnvalidated(g, p) }) {
+			continue
+		}
+		s, err := r.sides(ctx, p)
+		if err != nil {
+			return "", err
+		}
+		writeZeroContextPatch(&out, p, s)
+	}
+	return out.String(), nil
+}
+
+// MagusChangeRead is Change.read(path): path's text at base().commit, nil
+// when the base lacks it.
+func MagusChangeRead(ctx context.Context, c types.Change, path string) (*string, error) {
+	r, err := readChange(ctx, c, "read")
+	if err != nil {
+		return nil, err
+	}
+	if !filepath.IsLocal(filepath.FromSlash(path)) || path != filepath.ToSlash(filepath.Clean(filepath.FromSlash(path))) {
+		return nil, r.errorf("%q is not a clean repository-relative path", path)
+	}
+	text, ok, err := r.revisionText(ctx, r.base.Commit, path)
+	if err != nil {
+		return nil, err
+	}
+	var out *string
+	if ok {
+		out = &text
+	}
+	return out, nil
+}
+
+// changeReader reads a held Change through the VCS driver its base resolved with.
+type changeReader struct {
+	v      types.VCSDriver
+	root   string
+	c      types.Change
+	base   types.ChangeBase
+	head   string
+	member string
+}
+
+// fileSides is one path's text at the base commit and at the head, each
+// with whether that side holds the path.
+type fileSides struct {
+	before, after   string
+	inBase, inAfter bool
+}
+
+// readChange vouches for c's tree and resolves its base.
+func readChange(ctx context.Context, c types.Change, member string) (changeReader, error) {
+	ws, err := heldChange(ctx, c, member)
+	if err != nil {
+		return changeReader{}, err
+	}
+	r := changeReader{root: ws.Root(), c: c, member: member}
+	revBase, head, err := changeRange(c)
+	if err != nil {
+		return changeReader{}, r.errorf("%w", err)
+	}
+	r.head = head
+	runtime := c.Since
+	if runtime == "" {
+		runtime = revBase
+	}
+	opts := ws.VCSOptions()
+	res, err := vcs.Resolve(ctx, r.root, runtime, opts)
+	if err != nil {
+		return changeReader{}, r.errorf("resolve the base: %w", err)
+	}
+	if res.VCS == nil {
+		return changeReader{}, r.errorf("version control is disabled, so no base resolves")
+	}
+	r.v = res.VCS
+	r.base = types.ChangeBase{Ref: res.Base, Source: baseSource(c, revBase, opts, res.Name)}
+	if r.base.Ref == lastPassed {
+		// Affected is the one resolution of last-passed: the CLI's --base and
+		// Change.affected() reach it too.
+		got, err := ws.Affected(ctx, lastPassed)
+		if err != nil {
+			return changeReader{}, r.errorf("base %q (from %s): %w", lastPassed, r.base.Source, err)
+		}
+		r.base.Ref, r.base.Source = got.Base, lastPassed
+	}
+	commit, ok, err := r.v.MergeBase(ctx, r.root, r.base.Ref, head)
+	if err != nil {
+		return changeReader{}, r.errorf("base %q (from %s): its merge base with %s: %w", r.base.Ref, r.base.Source, shortRev(head), err)
+	}
+	if !ok {
+		return changeReader{}, r.errorf("base %q (from %s) and %s share no single merge base", r.base.Ref, r.base.Source, shortRev(head))
+	}
+	r.base.Commit = commit
+	return r, nil
+}
+
+// changeRange is the base and head of c's committed range, written
+// base...head as `magus diff --rev` reads it. With no rev the head is the
+// revision c's tree was built on.
+func changeRange(c types.Change) (base, head string, err error) {
+	if c.Rev == "" {
+		return "", c.At.Revision, nil
+	}
+	base, head, ok := strings.Cut(c.Rev, "...")
+	if !ok || base == "" || head == "" {
+		return "", "", fmt.Errorf("rev %q is not a range written base...head", c.Rev)
+	}
+	return base, head, nil
+}
+
+// baseSource names where vcs.Resolve took c's base from. The order copies
+// vcs.Resolve's precedence, which reports the base and not its source.
+func baseSource(c types.Change, revBase string, opts types.VCSOptions, name string) string {
+	global := os.Getenv("MAGUS_VCS_BASE_REF")
+	perVCS := fmt.Sprintf("MAGUS_VCS_%s_BASE_REF", strings.ToUpper(name))
+	switch {
+	case c.Since != "":
+		return "change"
+	case revBase != "":
+		return "rev"
+	case opts.BaseRef != "" && opts.BaseRef != global:
+		return "vcs.base_ref"
+	case opts.BaseRef != "" || global != "":
+		return "MAGUS_VCS_BASE_REF"
+	case os.Getenv(perVCS) != "":
+		return perVCS
+	}
+	return "default"
+}
+
+func (r changeReader) errorf(format string, args ...any) error {
+	return fmt.Errorf("magus\\Change.%s: "+format, append([]any{r.member}, args...)...)
+}
+
+// paths is every path changed since the base commit, sorted: the committed
+// range's for a rev, else the working tree's. A patch names no head to
+// compare the base with, so it is refused.
+func (r changeReader) paths(ctx context.Context) ([]string, error) {
+	if r.c.Hunks != "" {
+		return nil, r.errorf("this Change carries a patch, which names no head to compare with the base, so build one without opts.patch")
+	}
+	var (
+		paths []string
+		err   error
+	)
+	if r.c.Rev != "" {
+		paths, err = r.v.RangeFiles(ctx, r.root, r.base.Commit, r.head, nil)
+	} else {
+		paths, err = r.v.ChangedFiles(ctx, r.root, r.base.Commit)
+	}
+	if err != nil {
+		return nil, r.errorf("the files changed since %s: %w", shortRev(r.base.Commit), err)
+	}
+	return slices.Compact(slices.Sorted(slices.Values(paths))), nil
+}
+
+// sides reads p at the base commit and at the head: the rev's head for a
+// committed range, else the working tree.
+func (r changeReader) sides(ctx context.Context, p string) (fileSides, error) {
+	var s fileSides
+	var err error
+	if s.before, s.inBase, err = r.revisionText(ctx, r.base.Commit, p); err != nil {
+		return fileSides{}, err
+	}
+	if r.c.Rev != "" {
+		s.after, s.inAfter, err = r.revisionText(ctx, r.head, p)
+		return s, err
+	}
+	b, err := os.ReadFile(filepath.Join(r.root, filepath.FromSlash(p)))
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return s, nil
+	case err != nil:
+		return fileSides{}, r.errorf("read %s: %w", p, err)
+	}
+	s.after, s.inAfter = string(b), true
+	return s, nil
+}
+
+// revisionText is p's text at rev, and false when rev lacks p.
+func (r changeReader) revisionText(ctx context.Context, rev, p string) (string, bool, error) {
+	text, err := r.v.ReadFileAt(ctx, r.root, rev, p)
+	switch {
+	case errors.Is(err, vcs.ErrObjectMissing):
+		return "", false, nil
+	case err != nil:
+		return "", false, r.errorf("read %s at %s: %w", p, shortRev(rev), err)
+	}
+	return text, true, nil
+}
+
+// status is what the change did to p. Renames are not detected: no VCS
+// capability reports them, so a rename is a delete and an add.
+func (r changeReader) status(p string, s fileSides) (jobtypes.ChangeStatus, error) {
+	switch {
+	case s.inBase && s.inAfter:
+		return jobtypes.ChangeModified, nil
+	case s.inAfter:
+		return jobtypes.ChangeAdded, nil
+	case s.inBase:
+		return jobtypes.ChangeDeleted, nil
+	}
+	return "", r.errorf("%s is listed as changed, but neither %s nor the head holds it", p, shortRev(r.base.Commit))
+}
+
+// writeZeroContextPatch writes p's change as a unified diff with no context
+// lines, as `git diff -U0` prints it. It is rendered here because no VCS
+// capability diffs a commit against the working tree.
+func writeZeroContextPatch(w *strings.Builder, p string, s fileSides) {
+	a, b := []byte(s.before), []byte(s.after)
+	hunks := buf.LineDiff(a, b)
+	if len(hunks) == 0 && s.inBase == s.inAfter {
+		return
+	}
+	oldName, newName := "a/"+p, "b/"+p
+	if !s.inBase {
+		oldName = "/dev/null"
+	}
+	if !s.inAfter {
+		newName = "/dev/null"
+	}
+	if bytes.IndexByte(a, 0) >= 0 || bytes.IndexByte(b, 0) >= 0 {
+		fmt.Fprintf(w, "Binary files %s and %s differ\n", oldName, newName)
+		return
+	}
+	fmt.Fprintf(w, "--- %s\n+++ %s\n", oldName, newName)
+	for _, h := range hunks {
+		oldStart, oldLines := hunkLines(a, h.A0, h.A1)
+		newStart, newLines := hunkLines(b, h.B0, h.B1)
+		fmt.Fprintf(w, "@@ -%s +%s @@\n", hunkRange(oldStart, len(oldLines)), hunkRange(newStart, len(newLines)))
+		writePatchLines(w, "-", oldLines)
+		writePatchLines(w, "+", newLines)
+	}
+}
+
+// hunkLines is the 1-based line text[from:to] starts on, and its lines.
+func hunkLines(text []byte, from, to int) (int, []string) {
+	lines := strings.SplitAfter(string(text[from:to]), "\n")
+	if lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return bytes.Count(text[:from], []byte("\n")) + 1, lines
+}
+
+// hunkRange is one side of a hunk header. An empty side names the line
+// before it, as unified diff does.
+func hunkRange(start, n int) string {
+	if n == 0 {
+		return fmt.Sprintf("%d,0", start-1)
+	}
+	return fmt.Sprintf("%d,%d", start, n)
+}
+
+func writePatchLines(w *strings.Builder, prefix string, lines []string) {
+	for _, l := range lines {
+		w.WriteString(prefix + l)
+		if !strings.HasSuffix(l, "\n") {
+			w.WriteString("\n\\ No newline at end of file\n")
+		}
+	}
 }
 
 // heldGraph refuses a Graph whose symbol index moved since magus\graph()

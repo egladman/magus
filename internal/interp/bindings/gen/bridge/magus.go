@@ -791,6 +791,52 @@ func RegisterMagus(ctx context.Context, sess *buzz.Session) vm.Value {
 		}
 		return ObjectChangeRisk(ret0, enums), nil
 	}))
+	m.MapSet("magus__Change__base", vm.DirectValue("magus.magus__Change__base", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		recv, err := ffi.Object("magus\\magus__Change__base", "recv", bzArgs, 0, decode.DecodeChange)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		ret0, err := std.MagusChangeBase(ctx, recv)
+		if err != nil {
+			return ffi.ResultError(err), nil
+		}
+		return ffi.ResultValue(ObjectChangeBase(ret0)), nil
+	}))
+	m.MapSet("magus__Change__files", vm.DirectValue("magus.magus__Change__files", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		recv, err := ffi.Object("magus\\magus__Change__files", "recv", bzArgs, 0, decode.DecodeChange)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		ret0, err := std.MagusChangeFiles(ctx, recv)
+		if err != nil {
+			return ffi.ResultError(err), nil
+		}
+		return ffi.ResultValue(ObjectChangedFiles(ret0, enums)), nil
+	}))
+	m.MapSet("magus__Change__patch", vm.DirectValue("magus.magus__Change__patch", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		recv, err := ffi.Object("magus\\magus__Change__patch", "recv", bzArgs, 0, decode.DecodeChange)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		paths := ffi.StringSlice(bzArgs, 1)
+		ret0, err := std.MagusChangePatch(ctx, recv, paths)
+		if err != nil {
+			return ffi.ResultError(err), nil
+		}
+		return ffi.ResultValue(ffi.StringVal(ret0)), nil
+	}))
+	m.MapSet("magus__Change__read", vm.DirectValue("magus.magus__Change__read", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		recv, err := ffi.Object("magus\\magus__Change__read", "recv", bzArgs, 0, decode.DecodeChange)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		path := ffi.String(bzArgs, 1)
+		ret0, err := std.MagusChangeRead(ctx, recv, path)
+		if err != nil {
+			return ffi.ResultError(err), nil
+		}
+		return ffi.ResultValue(ffi.OptStringVal(ret0)), nil
+	}))
 	m.MapSet("magus__ChangeRiskFunction__charged", vm.DirectValue("magus.magus__ChangeRiskFunction__charged", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		recv, err := ffi.Object("magus\\magus__ChangeRiskFunction__charged", "recv", bzArgs, 0, decode.DecodeChangeRiskFunction)
 		if err != nil {

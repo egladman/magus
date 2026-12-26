@@ -58,10 +58,13 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "ChainStep", Zero: types.ChainStep{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectChainStep(v.(types.ChainStep)) }},
 	{Name: "Change", Zero: types.Change{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectChange(v.(types.Change), enums) }},
 	{Name: "Change", Zero: types.SpliceChange{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectSpliceChange(v.(types.SpliceChange), enums) }},
+	{Name: "ChangeBase", Zero: types.ChangeBase{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectChangeBase(v.(types.ChangeBase)) }},
 	{Name: "ChangeRisk", Zero: types.ChangeRisk{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectChangeRisk(v.(types.ChangeRisk), enums) }},
 	{Name: "ChangeRiskFunction", Zero: types.ChangeRiskFunction{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
 		return ObjectChangeRiskFunction(v.(types.ChangeRiskFunction), enums)
 	}},
+	{Name: "ChangedFile", Zero: types.ChangedFile{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectChangedFile(v.(types.ChangedFile), enums) }},
+	{Name: "ChangedFiles", Zero: types.ChangedFiles{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectChangedFiles(v.(types.ChangedFiles), enums) }},
 	{Name: "Charm", Zero: spells.Charm{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCharm(v.(spells.Charm), enums) }},
 	{Name: "CharmConflict", Zero: spells.CharmConflict{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCharmConflict(v.(spells.CharmConflict)) }},
 	{Name: "CharmDeclaration", Zero: types.CharmDeclaration{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCharmDeclaration(v.(types.CharmDeclaration)) }},

@@ -698,11 +698,11 @@ func ObjectVCSCheckpoint(v vcstypes.Checkpoint) vm.Value {
 }
 
 func ObjectChange(v types.Change, enums ffi.EnumCases) vm.Value {
-	mappedFiles := vm.NewMap()
-	for keyFiles, itemFiles := range v.Files {
-		mappedFiles.MapSet(keyFiles, vm.StringValue(itemFiles))
+	mappedDigests := vm.NewMap()
+	for keyDigests, itemDigests := range v.Digests {
+		mappedDigests.MapSet(keyDigests, vm.StringValue(itemDigests))
 	}
-	return enums.Instance("Change", []string{"base", "rev", "patch", "at", "files"}, []vm.Value{vm.StringValue(v.Base), vm.StringValue(v.Rev), vm.StringValue(v.Patch), ObjectVCSCheckpoint(v.At), mappedFiles})
+	return enums.Instance("Change", []string{"since", "rev", "hunks", "at", "digests"}, []vm.Value{vm.StringValue(v.Since), vm.StringValue(v.Rev), vm.StringValue(v.Hunks), ObjectVCSCheckpoint(v.At), mappedDigests})
 }
 
 func ObjectHistory(v types.History, enums ffi.EnumCases) vm.Value {
@@ -3242,6 +3242,37 @@ func ObjectConformanceBase(v types.ConformanceBase, enums ffi.EnumCases) vm.Valu
 		itemsUnmeasured[indexUnmeasured] = ObjectConformanceUnmeasured(v.Unmeasured[indexUnmeasured])
 	}
 	out.MapSet("unmeasured", vm.ListValue(itemsUnmeasured))
+	return out
+}
+
+func ObjectChangeBase(v types.ChangeBase) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("ref", vm.StringValue(v.Ref))
+	out.MapSet("commit", vm.StringValue(v.Commit))
+	out.MapSet("source", vm.StringValue(v.Source))
+	return out
+}
+
+func ObjectChangedFile(v types.ChangedFile, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("path", vm.StringValue(v.Path))
+	optOld := vm.Null
+	if v.Old != nil {
+		optOld = vm.StringValue((*v.Old))
+	}
+	out.MapSet("old", optOld)
+	out.MapSet("status", enums.Case("ChangeStatus", string(v.Status)))
+	return out
+}
+
+func ObjectChangedFiles(v types.ChangedFiles, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("renames", vm.BoolValue(v.Renames))
+	itemsFiles := make([]vm.Value, len(v.Files))
+	for indexFiles := range v.Files {
+		itemsFiles[indexFiles] = ObjectChangedFile(v.Files[indexFiles], enums)
+	}
+	out.MapSet("files", vm.ListValue(itemsFiles))
 	return out
 }
 

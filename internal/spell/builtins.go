@@ -434,6 +434,9 @@ func compileRecords(decls string) ([]magusRecord, error) {
 	if err := SetNamespaceDecls(sess); err != nil {
 		return nil, err
 	}
+	if !sess.HasModuleDecls(result.ModulePath) {
+		sess.SetModuleDecls(result.ModulePath, result.Source)
+	}
 	for _, r := range out {
 		if r.extern {
 			sess.SetGlobal(r.name, dispatchExtern(r.name))
@@ -522,23 +525,49 @@ func readRecordValues(sess *buzz.Session, records []magusRecord) error {
 	return nil
 }
 
-// failingRecord names the first record that does not run, adding one at a
-// time. It costs a session per record, so only a failure pays it.
+// failingRecord names the record each type error of the records falls in.
+// It checks them whole, in one session: a record run without the ones below
+// it fails on any type they declare. A failure the check does not place
+// keeps whole.
 func failingRecord(records []magusRecord, whole error) error {
-	var src string
+	var body strings.Builder
 	for _, r := range records {
-		src += r.src
-		sess := buzz.NewSession(context.Background(), buzz.WithEmbedded())
-		if err := SetNamespaceDecls(sess); err != nil {
-			return err
+		body.WriteString(r.src)
+	}
+	sess := buzz.NewSession(context.Background(), buzz.WithEmbedded())
+	defer func() { _ = sess.Close() }()
+	if err := SetNamespaceDecls(sess); err != nil {
+		return err
+	}
+	if !sess.HasModuleDecls(result.ModulePath) {
+		sess.SetModuleDecls(result.ModulePath, result.Source)
+	}
+	var problems []error
+	for _, d := range sess.Diagnostics(body.String()) {
+		if d.Severity != buzz.SeverityError {
+			continue
 		}
-		err := sess.Exec(context.Background(), src)
-		_ = sess.Close()
-		if err != nil {
-			return fmt.Errorf("magus record %s cannot be defined: %w", r.name, err)
+		if name, ok := recordAtLine(records, d.Line); ok {
+			problems = append(problems, fmt.Errorf("magus record %s cannot be defined: %s", name, d))
 		}
 	}
-	return fmt.Errorf("magus records cannot be defined: %w", whole)
+	if len(problems) == 0 {
+		return fmt.Errorf("magus records cannot be defined: %w", whole)
+	}
+	return errors.Join(problems...)
+}
+
+// recordAtLine is the record declared at line of the source records make up
+// in order, counted from 1.
+func recordAtLine(records []magusRecord, line int) (string, bool) {
+	end := 0
+	for _, r := range records {
+		end += strings.Count(r.src, "\n")
+		if line <= end {
+			return r.name, line > 0
+		}
+	}
+	return "", false
 }
 
 // RecordSource returns the part of a declaration source a session can run.

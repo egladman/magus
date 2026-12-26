@@ -139,6 +139,32 @@ export fun shown(plan: splice\Plan) > str {
 	assert.Empty(t, namedHostModules("probe", "// see `splice\\Plan`\n"), "a comment names no type")
 }
 
+func TestSharedMemberNamesNamesAFieldAndAMethodOfOneName(t *testing.T) {
+	prog, err := buzz.Parse(`export object Change {
+    base: str = "",
+    rev: str = "",
+
+    fun base() > str {
+        return "";
+    }
+
+    fun read(path: str) > str {
+        return path;
+    }
+}
+
+export object Fine {
+    base: str = "",
+
+    fun read() > str {
+        return this.base;
+    }
+}
+`)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Change.base"}, sharedMemberNames(prog))
+}
+
 // newNamespaceSession is a session holding every nested namespace's
 // declarations, as one magus registers.
 func newNamespaceSession(t *testing.T) *buzz.Session {

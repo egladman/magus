@@ -60,6 +60,13 @@ func writeModuleDecls(outDir string) error {
 		if missing := undeclaredTypeNames(prog); len(missing) > 0 {
 			return fmt.Errorf("generated declarations for %s name undeclared types: %s", mod.Name, strings.Join(missing, ", "))
 		}
+		// A session refuses a record holding two members of one name, and the
+		// magus records then fail every workspace load.
+		if shared := sharedMemberNames(prog); len(shared) > 0 {
+			return fmt.Errorf("generated declarations for %s give a record two members of one name: %s: "+
+				"rename the method, or the field with a `buzz:\"name\"` tag on its Go struct field",
+				mod.Name, strings.Join(shared, ", "))
+		}
 		path := filepath.Join(outDir, mod.Name+".buzz")
 		if err := emit.File(path, b.Bytes()); err != nil {
 			return fmt.Errorf("write %s: %w", mod.Name, err)
@@ -842,6 +849,39 @@ var (
 	// A function type's `name:` parameter label, which is not a type.
 	buzzParamLabel = regexp.MustCompile(`([(,]\s*)\w+\s*:`)
 )
+
+// sharedMemberNames lists, sorted, each `Record.member` a record of prog declares
+// twice. A Buzz object holds one member per name, field or method alike.
+func sharedMemberNames(prog *ast.Program) []string {
+	var shared []string
+	for _, stmt := range prog.Stmts {
+		if d, ok := stmt.(*ast.ObjectDecl); ok {
+			shared = append(shared, repeatedMembers(d)...)
+		}
+	}
+	slices.Sort(shared)
+	return slices.Compact(shared)
+}
+
+// repeatedMembers names, as `Record.member`, each member d declares twice.
+func repeatedMembers(d *ast.ObjectDecl) []string {
+	var names []string
+	for _, f := range slices.Concat(d.Fields, d.StaticFields) {
+		names = append(names, f.Name)
+	}
+	for _, m := range d.Methods {
+		names = append(names, m.Name)
+	}
+	seen := map[string]bool{}
+	var repeated []string
+	for _, n := range names {
+		if seen[n] {
+			repeated = append(repeated, fmt.Sprintf("%s.%s", d.Name, n))
+		}
+		seen[n] = true
+	}
+	return repeated
+}
 
 // undeclaredTypeNames lists, sorted, every type name prog's annotations use that prog
 // itself does not declare. A bundle runs alone, so another bundle's name breaks it.

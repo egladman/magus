@@ -299,48 +299,48 @@ func decodeChange(v vm.Value, path string) (types.Change, error) {
 	for _, key := range fields.MapKeys() {
 		item, _ := fields.MapGet(key)
 		switch key {
-		case "base":
-			sBase, err := decodeString(item, path+".base")
+		case "since":
+			sSince, err := decodeString(item, path+".since")
 			if err != nil {
 				return out, err
 			}
-			out.Base = sBase
+			out.Since = sSince
 		case "rev":
 			sRev, err := decodeString(item, path+".rev")
 			if err != nil {
 				return out, err
 			}
 			out.Rev = sRev
-		case "patch":
-			sPatch, err := decodeString(item, path+".patch")
+		case "hunks":
+			sHunks, err := decodeString(item, path+".hunks")
 			if err != nil {
 				return out, err
 			}
-			out.Patch = sPatch
+			out.Hunks = sHunks
 		case "at":
 			xAt, err := decodeVCSCheckpoint(item, path+".at")
 			if err != nil {
 				return out, err
 			}
 			out.At = xAt
-		case "files":
-			entriesFiles, err := decodeMap(item, path+".files", "{str: str}")
+		case "digests":
+			entriesDigests, err := decodeMap(item, path+".digests", "{str: str}")
 			if err != nil {
 				return out, err
 			}
-			if keys := entriesFiles.MapKeys(); len(keys) > 0 {
-				mappedFiles := make(map[string]string, len(keys))
-				for _, keyFiles := range keys {
-					elemFiles, _ := entriesFiles.MapGet(keyFiles)
-					var valueFiles string
-					sFilesValue, err := decodeString(elemFiles, fmt.Sprintf("%s[%q]", path+".files", keyFiles))
+			if keys := entriesDigests.MapKeys(); len(keys) > 0 {
+				mappedDigests := make(map[string]string, len(keys))
+				for _, keyDigests := range keys {
+					elemDigests, _ := entriesDigests.MapGet(keyDigests)
+					var valueDigests string
+					sDigestsValue, err := decodeString(elemDigests, fmt.Sprintf("%s[%q]", path+".digests", keyDigests))
 					if err != nil {
 						return out, err
 					}
-					valueFiles = sFilesValue
-					mappedFiles[keyFiles] = valueFiles
+					valueDigests = sDigestsValue
+					mappedDigests[keyDigests] = valueDigests
 				}
-				out.Files = mappedFiles
+				out.Digests = mappedDigests
 			}
 		default:
 			return out, unknownMember(path, "Change", key)

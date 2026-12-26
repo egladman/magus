@@ -375,6 +375,55 @@ var magusObjects = []Object{
 				Raises:  true,
 				Impl:    MagusChangeRisk,
 			},
+			{
+				Name: "base",
+				Doc: "The base the Change measures from: {ref, commit, source}. ref is the base as resolved: the one " +
+					"magus\\change(base) named, else the left side of opts.rev, else the configured one in vcs\\base's " +
+					"order (vcs.base_ref, MAGUS_VCS_BASE_REF, MAGUS_VCS_<NAME>_BASE_REF, the backend's default), and " +
+					"last-passed is read from the run history as `--base last-passed` reads it. commit is the merge " +
+					"base of ref and the Change's head: the right side of opts.rev, else the revision the tree was " +
+					"built on. source names where ref came from: change, rev, vcs.base_ref, MAGUS_VCS_BASE_REF, " +
+					"MAGUS_VCS_<NAME>_BASE_REF, default or last-passed. With no base the error names the ref it tried " +
+					"and why: version control is off, the ref names no revision, or it shares no single merge base " +
+					"with the head. It is never an empty commit, and it never reads as everything new or nothing new. " +
+					"A backend that finds no merge base (only git does) declines by name.",
+				Returns: []Ret{{Object: `result\Result::<ChangeBase>`}},
+				Impl:    MagusChangeBase,
+			},
+			{
+				Name: "files",
+				Doc: "The paths changed since base().commit: {renames, files}, each file {path, old, status}, sorted by " +
+					"path. status is added, modified, deleted or renamed; old is the path before a rename and null " +
+					"otherwise. renames is false when renames were not detected, and then a rename is a delete of " +
+					"its old path and an add of its new one; no backend reports renames through its capabilities " +
+					"yet, so it is false on every backend. The working tree, untracked files included, is read when " +
+					"the Change names neither rev nor patch; opts.rev reads the committed range up to its head. A " +
+					"Change carrying a patch names no head, and is refused. A backend that cannot list the change or " +
+					"read a revision declines by name.",
+				Returns: []Ret{{Object: `result\Result::<ChangedFiles>`}},
+				Impl:    MagusChangeFiles,
+			},
+			{
+				Name: "patch",
+				Doc: "The unified diff with no context lines (git's -U0) since base().commit, of each path files() " +
+					"lists that one of paths matches: repository-relative globs, `**` crossing directories. An " +
+					"empty paths diffs every changed path. An added file diffs against /dev/null and a deleted one " +
+					"to it; a binary file is one `Binary files ... differ` line. The bytes are the same on every " +
+					"backend: magus renders them from the two versions of each file, so no backend's diff flags " +
+					"change them. \"\" when nothing matched changed. Refused for a patch Change, as files() is.",
+				Args:    []Arg{{Name: "paths"}},
+				Returns: []Ret{{Object: `result\Result::<str>`}},
+				Impl:    MagusChangePatch,
+			},
+			{
+				Name: "read",
+				Doc: "path's text at base().commit, exactly as the commit holds it; null when the commit lacks " +
+					"path. path is repository-relative with forward slashes. An error when the backend cannot read " +
+					"a revision, so null always means absent.",
+				Args:    []Arg{{Name: "path"}},
+				Returns: []Ret{{Object: `result\Result::<str?>`}},
+				Impl:    MagusChangeRead,
+			},
 		},
 	},
 	{

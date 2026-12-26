@@ -17,6 +17,7 @@ import (
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
+	"github.com/egladman/magus/libs/result"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/secrets"
 	"github.com/egladman/magus/std"
@@ -66,6 +67,9 @@ func installHost(ctx context.Context, sess *buzz.Session, tr *Tracer, spells map
 	// snippet could read a field no return carries and the dry run would say nothing,
 	// which is the opposite of what a dry run is for. The stubs above are shaped to
 	// match, and TestMagusAPIMatchesBindings holds the member set in sync.
+	if !sess.HasModuleDecls(result.ModulePath) {
+		sess.SetModuleDecls(result.ModulePath, result.Source)
+	}
 	if err := spell.DeclareMagusTypes(sess, nil); err != nil {
 		return err
 	}
@@ -589,7 +593,7 @@ func buildMagus(sess *buzz.Session, tr *Tracer) vm.Value {
 		return bridge.ObjectSymbolIndexDigest(types.SymbolIndexDigest{}, ffi.SessionEnums(ctx, sess, "magus")), nil
 	}))
 	m.MapSet("change", function("magus.change", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
-		return bridge.ObjectChange(types.Change{Base: firstStr(args)}, ffi.SessionEnums(ctx, sess, "magus")), nil
+		return bridge.ObjectChange(types.Change{Since: firstStr(args)}, ffi.SessionEnums(ctx, sess, "magus")), nil
 	}))
 	m.MapSet("history", function("magus.history", func(ctx context.Context, _ []vm.Value) (vm.Value, error) {
 		return bridge.ObjectHistory(types.History{}, ffi.SessionEnums(ctx, sess, "magus")), nil

@@ -699,6 +699,46 @@ func TestCompileRecordsNamesTheRecordThatCannotRun(t *testing.T) {
 	assert.Contains(t, err.Error(), "BZZ")
 }
 
+// A record source importing result runs, and a failing record after the
+// import is still the one named.
+func TestCompileRecordsDeclaresTheResultModule(t *testing.T) {
+	_, err := compileRecords("import \"result\";\n\nexport object Fine { n: int = 0, }\n")
+	require.NoError(t, err)
+
+	_, err = compileRecords("import \"result\";\n\nexport object Fine { n: int = 0, }\nexport object Broken { e: missing\\Thing? = null, }\n")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "magus record Broken cannot be defined")
+}
+
+// First names a type declared below it, which is no error. Run alone, it
+// would fail on that type and take the blame for Twice.
+func TestCompileRecordsBlamesTheRecordTheErrorIsIn(t *testing.T) {
+	_, err := compileRecords(`export object First {
+    n: int = 0,
+
+    fun later(opts: Later? = null) > int {
+        return this.n;
+    }
+}
+
+export object Twice {
+    base: str = "",
+
+    fun base() > str {
+        return "";
+    }
+}
+
+export object Later {
+    n: int = 0,
+}
+`)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "magus record Twice cannot be defined")
+	assert.Contains(t, err.Error(), `a member with that name already exists: "base"`)
+	assert.NotContains(t, err.Error(), "magus record First")
+}
+
 func TestMagusRecordsDefine(t *testing.T) {
 	_, err := magusRecords()
 	require.NoError(t, err)

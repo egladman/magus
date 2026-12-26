@@ -62,11 +62,15 @@ log.info
 log.warn
 magus__ChangeRiskFunction__charged
 magus__Change__affected
+magus__Change__base
 magus__Change__conformance
 magus__Change__conformanceBase
 magus__Change__diff
+magus__Change__files
 magus__Change__impact
 magus__Change__mergeBase
+magus__Change__patch
+magus__Change__read
 magus__Change__risk
 magus__Change__tier
 magus__FunctionGap__decided

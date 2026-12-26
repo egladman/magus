@@ -605,12 +605,16 @@ github.com/egladman/magus/std.MagusAffinity func(ctx context.Context, opts githu
 github.com/egladman/magus/std.MagusAttention func(ctx context.Context, args []string, opts github.com/egladman/magus/types.MagusCommandOptions) (github.com/egladman/magus/types.AttentionList, error)
 github.com/egladman/magus/std.MagusBustCache func(ctx context.Context, projectPath string) error
 github.com/egladman/magus/std.MagusChangeAffected func(ctx context.Context, c github.com/egladman/magus/types.Change) (github.com/egladman/magus/types.AffectedResult, error)
+github.com/egladman/magus/std.MagusChangeBase func(ctx context.Context, c github.com/egladman/magus/types.Change) (github.com/egladman/magus/types.ChangeBase, error)
 github.com/egladman/magus/std.MagusChangeConformance func(ctx context.Context, c github.com/egladman/magus/types.Change) (github.com/egladman/magus/types.ConformanceReport, error)
 github.com/egladman/magus/std.MagusChangeConformanceBase func(ctx context.Context, c github.com/egladman/magus/types.Change) (github.com/egladman/magus/types.ConformanceBase, error)
 github.com/egladman/magus/std.MagusChangeDiff func(ctx context.Context, c github.com/egladman/magus/types.Change, opts github.com/egladman/magus/types.MagusDiffOptions) (github.com/egladman/magus/types/diff.Diff, error)
+github.com/egladman/magus/std.MagusChangeFiles func(ctx context.Context, c github.com/egladman/magus/types.Change) (github.com/egladman/magus/types.ChangedFiles, error)
 github.com/egladman/magus/std.MagusChangeImpact func(ctx context.Context, c github.com/egladman/magus/types.Change, opts github.com/egladman/magus/types.MagusCommandOptions) (github.com/egladman/magus/types.ImpactResult, error)
 github.com/egladman/magus/std.MagusChangeMergeBase func(ctx context.Context, c github.com/egladman/magus/types.Change) (string, error)
 github.com/egladman/magus/std.MagusChangeOpen func(ctx context.Context, base string, opts github.com/egladman/magus/types.ChangeOptions) (github.com/egladman/magus/types.Change, error)
+github.com/egladman/magus/std.MagusChangePatch func(ctx context.Context, c github.com/egladman/magus/types.Change, globs []string) (string, error)
+github.com/egladman/magus/std.MagusChangeRead func(ctx context.Context, c github.com/egladman/magus/types.Change, path string) (*string, error)
 github.com/egladman/magus/std.MagusChangeRisk func(ctx context.Context, c github.com/egladman/magus/types.Change) (github.com/egladman/magus/types.ChangeRisk, error)
 github.com/egladman/magus/std.MagusChangeRiskFunctionCharged func(_ context.Context, f github.com/egladman/magus/types.ChangeRiskFunction, threshold int) (bool, error)
 github.com/egladman/magus/std.MagusChangeTier func(ctx context.Context, c github.com/egladman/magus/types.Change, target string, opts github.com/egladman/magus/types.TierOptions) (github.com/egladman/magus/types.TierReport, error)
@@ -1413,10 +1417,14 @@ github.com/egladman/magus/types.ChainVisit.Target field string
 github.com/egladman/magus/types.ChainWalkFunc type func(v ChainVisit) error
 github.com/egladman/magus/types.Change type struct
 github.com/egladman/magus/types.Change.At field github.com/egladman/magus/types/vcs.Checkpoint "json:\"at\""
-github.com/egladman/magus/types.Change.Base field string "json:\"base\""
-github.com/egladman/magus/types.Change.Files field map[string]string "json:\"files\""
-github.com/egladman/magus/types.Change.Patch field string "json:\"patch\""
+github.com/egladman/magus/types.Change.Digests field map[string]string "json:\"digests\""
+github.com/egladman/magus/types.Change.Hunks field string "json:\"hunks\""
 github.com/egladman/magus/types.Change.Rev field string "json:\"rev\""
+github.com/egladman/magus/types.Change.Since field string "json:\"since\""
+github.com/egladman/magus/types.ChangeBase type struct
+github.com/egladman/magus/types.ChangeBase.Commit field string "json:\"commit\""
+github.com/egladman/magus/types.ChangeBase.Ref field string "json:\"ref\""
+github.com/egladman/magus/types.ChangeBase.Source field string "json:\"source\""
 github.com/egladman/magus/types.ChangeCreate const ChangeKind = "create"
 github.com/egladman/magus/types.ChangeJSONPatch const ChangeKind = "json-patch"
 github.com/egladman/magus/types.ChangeKind type string
@@ -1457,6 +1465,13 @@ github.com/egladman/magus/types.ChangeRiskFunction.Path field string
 github.com/egladman/magus/types.ChangeRiskFunction.Score field float64
 github.com/egladman/magus/types.ChangeRiskFunction.Symbol field string
 github.com/egladman/magus/types.ChangeRiskScore func(complexity int, coverage float64) float64
+github.com/egladman/magus/types.ChangedFile type struct
+github.com/egladman/magus/types.ChangedFile.Old field *string "json:\"old\""
+github.com/egladman/magus/types.ChangedFile.Path field string "json:\"path\""
+github.com/egladman/magus/types.ChangedFile.Status field github.com/egladman/magus/libs/safetyscissors/job.ChangeStatus "json:\"status\""
+github.com/egladman/magus/types.ChangedFiles type struct
+github.com/egladman/magus/types.ChangedFiles.Files field []ChangedFile "json:\"files\""
+github.com/egladman/magus/types.ChangedFiles.Renames field bool "json:\"renames\""
 github.com/egladman/magus/types.CharmCD const untyped string = "cd"
 github.com/egladman/magus/types.CharmDeclaration type struct
 github.com/egladman/magus/types.CharmDeclaration.After field []string "json:\"after,omitempty\"  yaml:\"after,omitempty\""

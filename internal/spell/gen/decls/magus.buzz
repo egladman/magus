@@ -11,6 +11,7 @@
 // runtime keeps the host binding - an extern emits no code, so it cannot shadow
 // one. Edit the std.Module declaration and rerun `go generate`, never this file.
 
+import "result";
 import "magus/agent";
 import "magus/check";
 import "magus/feedback";
@@ -399,11 +400,11 @@ export object ChangeOptions {
 }
 
 export object Change {
-    base: str = "",
+    since: str = "",
     rev: str = "",
-    patch: str = "",
+    hunks: str = "",
     at: magus\vcs\Checkpoint = magus\vcs\Checkpoint{},
-    files: {str: str} = {},
+    digests: {str: str} = {},
 
     fun tier(target: str, opts: TierOptions? = null) > TierReport !> any {
         return magus__Change__tier(this, target: target, opts: opts);
@@ -435,6 +436,22 @@ export object Change {
 
     fun risk() > ChangeRisk !> any {
         return magus__Change__risk(this);
+    }
+
+    fun base() > result\Result::<ChangeBase> {
+        return magus__Change__base(this);
+    }
+
+    fun files() > result\Result::<ChangedFiles> {
+        return magus__Change__files(this);
+    }
+
+    fun patch(paths: [str]) > result\Result::<str> {
+        return magus__Change__patch(this, paths: paths);
+    }
+
+    fun read(path: str) > result\Result::<str?> {
+        return magus__Change__read(this, path: path);
     }
 }
 
@@ -2093,6 +2110,23 @@ export object ConformanceBase {
     unmeasured: [ConformanceUnmeasured] = [],
 }
 
+export object ChangeBase {
+    ref: str = "",
+    commit: str = "",
+    source: str = "",
+}
+
+export object ChangedFile {
+    path: str = "",
+    old: str? = null,
+    status: ChangeStatus = ChangeStatus.none,
+}
+
+export object ChangedFiles {
+    renames: bool = false,
+    files: [ChangedFile] = [],
+}
+
 export object Node {
     path: str = "",
     name: str = "",
@@ -2935,6 +2969,10 @@ extern fun magus__Change__conformance(recv: Change) > ConformanceReport !> any;
 extern fun magus__Change__conformanceBase(recv: Change) > ConformanceBase !> any;
 extern fun magus__Change__mergeBase(recv: Change) > str !> any;
 extern fun magus__Change__risk(recv: Change) > ChangeRisk !> any;
+extern fun magus__Change__base(recv: Change) > result\Result::<ChangeBase>;
+extern fun magus__Change__files(recv: Change) > result\Result::<ChangedFiles>;
+extern fun magus__Change__patch(recv: Change, paths: [str]) > result\Result::<str>;
+extern fun magus__Change__read(recv: Change, path: str) > result\Result::<str?>;
 extern fun magus__ChangeRiskFunction__charged(recv: ChangeRiskFunction, threshold: int) > bool;
 extern fun magus__FunctionGap__decided(recv: FunctionGap, threshold: int) > bool;
 extern fun magus__History__hotspots(recv: History) > Hotspots !> any;
