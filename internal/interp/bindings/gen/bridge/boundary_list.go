@@ -141,6 +141,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "Digest", Zero: imagetypes.Digest{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectImageDigest(v.(imagetypes.Digest), enums) }},
 	{Name: "Dir", Zero: types.Dir{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDir(v.(types.Dir)) }},
 	{Name: "DirCall", Zero: types.DirCall{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDirCall(v.(types.DirCall)) }},
+	{Name: "DirPlacement", Zero: types.DirPlacement{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDirPlacement(v.(types.DirPlacement)) }},
 	{Name: "DiscoveryFile", Zero: spells.DiscoveryFile{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDiscoveryFile(v.(spells.DiscoveryFile)) }},
 	{Name: "DiscoveryQuery", Zero: spells.DiscoveryQuery{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDiscoveryQuery(v.(spells.DiscoveryQuery)) }},
 	{Name: "DiskBranch", Zero: types.DiskBranch{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectDiskBranch(v.(types.DiskBranch)) }},
