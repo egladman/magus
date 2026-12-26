@@ -212,8 +212,8 @@ func percentile(sorted []float64, p float64) float64 {
 }
 
 // ErrOldVoice marks a voice file in the form earlier proofread versions wrote,
-// which carried a schema key. A caller that can judge without a voice sets the
-// file aside on it, since `proofread voice build` rebuilds the file from history.
+// which carried a schema key. Its numbers cannot be read as a [Voice], so a
+// caller refuses it until `proofread voice build` rebuilds the file.
 var ErrOldVoice = errors.New("voice file is from an earlier proofread")
 
 // ReadVoice decodes a voice file. A file in the form an earlier proofread wrote
@@ -316,8 +316,52 @@ func (v *Voice) RelaxesTense() bool {
 
 // WithVoice judges with v: the voice-drift rule runs, which is off with no
 // voice, and a deny of the tense rule on a change description becomes advice
-// when v [Voice.RelaxesTense]. A nil v gives no voice.
+// when v [Voice.RelaxesTense]. A nil v gives no voice. The voice rules abstain
+// on a kind v holds no reference for, so check [Voice.Covers] first.
 func WithVoice(v *Voice) Option { return func(o *options) { o.voice = v } }
+
+// Covers returns nil when v holds a reference for the voice s is judged
+// against, or when s is judged against none. Otherwise its error says what v
+// lacks: texts of that voice, [MinVoiceWords] words of them, or a window that
+// measured two features. A caller refuses such a voice rather than judge with
+// the voice rules off.
+func (v *Voice) Covers(s KindSpec) error {
+	if s.Voice == "" {
+		return nil
+	}
+
+	k, ok := v.Kinds[s.Voice]
+
+	switch {
+	case !ok:
+		return fmt.Errorf("it holds no %s texts, which %s is judged against", s.Voice, s.Name)
+	case k.Words < MinVoiceWords:
+		return fmt.Errorf("it holds %d words of %s, under %d, so %s has no reference to be judged against",
+			k.Words, s.Voice, MinVoiceWords, s.Name)
+	case !s.Reader.Subject && k.Windows == nil:
+		return fmt.Errorf("no window of its %s texts measured two features, so %s has no reference to be judged against",
+			s.Voice, s.Name)
+	}
+
+	return nil
+}
+
+// VoiceKinds are the kinds a [Voice] holds a reference for.
+func VoiceKinds() []Kind { return slices.Clone(voiceKinds) }
+
+// VoiceSources are the built-in kinds whose texts [BuildVoice] pools into
+// voice, in the order it pools them; none when voice is not a voice kind.
+func VoiceSources(voice Kind) []Kind {
+	var out []Kind
+
+	for _, kind := range sourceKinds {
+		if spec(kind).Voice == voice {
+			out = append(out, kind)
+		}
+	}
+
+	return out
+}
 
 // relaxes reports whether v turns rule's deny into advice on s.
 func (v *Voice) relaxes(rule Rule, s *KindSpec) bool {
