@@ -97,6 +97,7 @@ automates a decision and when it hands the decision to you.
 - [Buzz modules live in their layer](design/principles/buzz-modules-live-in-their-layer.md): A Buzz module belongs to one of five layers; a generic library imports no magus module, and a product mechanism is embedded by the package that owns it.
 - [magus is its own first consumer](design/principles/magus-is-its-own-first-consumer.md): magus's own repository gets no privilege a consumer couldn't have; it fills the same declarations any workspace does, and the binary never asks whether it is running in magus's own checkout.
 - [A session belongs to no agent](design/principles/a-session-belongs-to-no-agent.md): A magus session records magus being run and is complete with no agent present; a host's format lives with that host, and the agent record joins to the job, never the other way.
+- [A change answers only for what it did](design/principles/a-change-answers-only-for-what-it-did.md): A check reads the whole project and says the same thing about the same tree; a change is charged with what it brought or made worse, and what counts as old is a row in the tree or the base the check names.
 
 ### Judgment
 

@@ -95,6 +95,15 @@ The principle pages name debts of their own:
   additions against deletions. The study that ranks length and churn above
   cyclomatic complexity as a predictor of later fixes is not committed.
 
+- **Charging by touch** ([A change answers only for what it did](principles/a-change-answers-only-for-what-it-did.md)):
+  the four Go analyzers `inlineliteral`, `passthrough`, `jsonlstate` and the blank-error
+  one charge a function because a change edited it. Nothing declares that a verdict reads
+  the base. The runner prints every judgment finding in the tree, the conformance rule
+  prints every advice-metric violation, counts are still typed into `analyzers.yaml`, and
+  no base means five different things across five checks. The sweep, the base comparison
+  and one answer for no base are the candidates, rolled out under
+  [the stricter-rule rule](https://github.com/egladman/magus/blob/main/CONTRIBUTING.md#rolling-out-a-stricter-rule).
+
 The line between automated and manual moves as a mechanism earns confidence.
 To move a row out of [Manual on purpose](judgment/manual-on-purpose.md), or a
 debt off this list, edit that page in the same commit that changes the behavior.

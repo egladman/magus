@@ -21,8 +21,8 @@ and every file on disk, and after 1.0 it cannot be fixed at all
 are loose on code nobody touches and tight where slop outlives the change.
 
 The limits come from this repository's own numbers, not from a book. Each size
-anchor is a percentile of the tree as it stands, and only code a change
-touches pays. Deletion is the counterweight: shrinking a function or removing
+anchor is a percentile of the tree as it stands, and only what a change
+makes worse pays. Deletion is the counterweight: shrinking a function or removing
 covered code never costs ([Delete before you add](delete-before-you-add.md)).
 
 A measurement that shows a limit refusing good changes, or a kind of debt that

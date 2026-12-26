@@ -38,21 +38,28 @@ A check asks these in order:
 1. **Is it a verdict at all?** A measure alone never fails a run. A rule's
    header names its tier: a mechanical or measured rule fails, a judgment rule
    prints advice ([CONTRIBUTING](https://github.com/egladman/magus/blob/main/CONTRIBUTING.md#rolling-out-a-stricter-rule)).
+   *Form: the tier, declared at registration.*
 2. **Is an item past its anchor growing?** An item already past its anchor at
    the base revision may not move further past it, in a zone or out of one. No
    baseline, exit or zone lifts this.
+   *Form: a magnitude, read against the base.*
 3. **Does the change add violations?** A file the change touches may not hold
    more violations of a checked metric than it held at the base. A change
-   answers only for what it did.
+   answers only for what it did: a file the change made no worse is not charged.
+   *Form: a magnitude, read against the base, per touched file.*
 4. **Is there an explicit exception?** An `exits` entry excuses one item for good, and
    carries a required `reason`.
-5. **Is it debt the rule landed with?** A `baseline` lists today's violations.
+   *Form: a named item, in `exits`.*
+5. **Is it debt the rule arrived with?** A `baseline` lists today's violations.
    It may only shrink: a stale entry fails, and `magus run format .` drops the
    entries the code no longer needs.
+   *Form: a named item, in `baseline`, shrinking only.*
 6. **Does its path sit in a zone?** A zone swaps the strict budgets for its
    own, licensed by `evidence` and a `reason` (`spec`, `performance` or
    `security`). No rule reads zones yet, so the strict budgets apply everywhere.
+   *Form: a path, in `zones`; no rule reads it yet.*
 7. **Is anything left?** Apply the strict default.
+   *Form: the strict default, for a file with no row.*
 
 An analyzer whose policy a person types (`accessorclone`, `closedswitch`,
 `no-throw`) takes no inline waiver: a marker comment excuses nothing, and a
@@ -84,8 +91,8 @@ rules on every pull request.
   can lower them.
 - The analyzer registration declares the rollout tier. Each finding carries a
   message and a fix.
-- A rule's author pays its cost: a mechanical rule lands with its sweep, a
-  measured one with a baseline.
+- A rule's author pays its cost: a mechanical rule arrives with its sweep, a
+  measured one with a baseline, and no later editor pays for old findings.
 
 ## See also
 

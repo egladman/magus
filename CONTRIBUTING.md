@@ -500,15 +500,20 @@ and the `magus-workspace-rules` skill cover that case.
 The person who adds a rule, or tightens one, pays its cost in the same change. After
 that, a change answers only for what it did.
 
-- A mechanical rule, one whose fix needs no knowledge of the code, is enforced
-  everywhere, and the sweep lands with it.
-- A measured rule, one whose fix is a refactor anyone can do, lands with a baseline
-  listing every item already past it. The baseline only shrinks. `magus run format .`
-  deletes the items that no longer violate and follows an item through a rename or a
-  move when its recorded shape names exactly one candidate, so nobody edits it to keep a
-  passing change passing. `format` leaves the comment counts alone: one that is too high
-  is printed and passes until a person runs `hack/dev/prune-comment-baseline.buzz`.
-- A rule whose fix needs knowledge of the code, or a taste, advises and never fails.
+| Tier | What it covers | Arrives with | Where old findings live |
+| --- | --- | --- | --- |
+| mechanical | a rule whose fix needs no knowledge of the code | enforcement everywhere, and the sweep | nowhere: the sweep removed them |
+| measured | a rule whose fix is a refactor anyone can do | a baseline listing every item already past it | a named row in `analyzers.yaml`, which only shrinks; a magnitude is read against the base |
+| judgment | a rule whose fix needs knowledge of the code, or a taste | nothing: it advises and never fails | not listed: advice shows what the change brought, and `magus doctor` lists the rest |
+
+A measured rule's baseline only shrinks. `magus run format .`
+deletes the items that no longer violate and follows an item through a rename or a
+move when its recorded shape names exactly one candidate, so nobody edits it to keep a
+passing change passing. `format` leaves the comment counts alone: one that is too high
+is printed and passes until a person runs `hack/dev/prune-comment-baseline.buzz`.
+
+A later editor is never charged for old findings. Touch charging is banned: a rule may
+not charge a change for a finding in code the change edited but did not make worse.
 
 Declare the rollout tier once when registering the analyzer. In `analyzers.buzz`,
 pass the `analyzer\Tier` value through the `tier` parameter.
