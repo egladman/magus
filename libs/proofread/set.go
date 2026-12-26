@@ -6,8 +6,9 @@ import (
 )
 
 // SetRules are the rules [JudgeSet] runs: each reads a rate or a spread that
-// one short text is too small to show.
-var SetRules = []Rule{RuleUniform, RuleTriad}
+// one short text is too small to show. voice-drift scores no text under 200
+// words, so a set is how it judges short descriptions and replies.
+var SetRules = []Rule{RuleUniform, RuleTriad, RuleVoiceDrift}
 
 // JudgeSet judges texts of kind as one set, such as a branch's commits. It
 // pools them as [BuildVoice] pools a window, so the author's ranges apply at

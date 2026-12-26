@@ -230,6 +230,15 @@ built from commit messages alone refuses a pull request description. A file name
 `--voice` that does not exist is an error. With `--voice default` and no file at all,
 the text is judged with no voice, and stderr says so.
 
+`voice-drift` scores no single text under 200 words. Judge several short ones together
+instead, such as the descriptions and replies on one branch, each ending at a NUL byte:
+
+```sh
+proofread change-description --set --stdin --voice <voice file> --minimum 0 -o text < drafts
+```
+
+The set is pooled as one window, and its findings name no line.
+
 The voice rules wait for 200 words, and most pull request descriptions run shorter.
 [roundabout](../reference/proofread/roundabout.md) reads one sentence at a time, so it
 judges a description of any length, with or without a voice. It advises on an infinitive
