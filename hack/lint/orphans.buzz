@@ -1,0 +1,179 @@
+namespace orphans;
+
+// orphans is the inverse of run.buzz's footprint: every rule file under hack/lint is
+// reached by something that runs it. Every hack/ script a skill names exists. analyzers.buzz
+// lists it.
+
+import "fs";
+import "path";
+import "result";
+import "std";
+import "magus/lint";
+import "libs/analyzer/analyzer" as analyzer;
+import "libs/analyzer/runner" as runner;
+import "libs/analyzer/support" as support;
+
+export final RULES = "hack/lint/*.buzz";
+
+// ROOTS run rules: the registry the conventions target runs, the root magusfile and CI.
+export final ROOTS = ["analyzers.buzz", "magusfile.buzz", ".github/**/*.buzz", ".github/workflows/*.yaml"];
+
+// SKILLS are the skill sources whose hack/ script paths must name a file.
+export final SKILLS = [".agents/skills/**/*.md", "internal/agent/skills/**/*.md"];
+
+export final SCRIPTS = "hack/**/*.buzz";
+
+// PENDING are rules written and tested but held out of the registry, each with its reason.
+// A pending rule that a root reaches, or that is missing, is reported.
+export final PENDING = {
+    "hack/lint/touched-functions-keep-change-risk-under-10.buzz":
+        "ADR 0023: listed once main's CI publishes its base coverage profile",
+    "hack/lint/core-names-nothing-of-this-repository.buzz":
+        "listed in no registry; on 2026-12-26 it fails 2 stale baseline counts in analyzers.yaml",
+};
+
+// SELF names the pending rules, which runs none of them.
+final SELF = "hack/lint/orphans.buzz";
+
+// An import names a rule without its extension; a string names it with one.
+final RULE_REF = std\pattern(`hack/lint/([A-Za-z0-9_-]+)(\.[A-Za-z]+)?`);
+
+final SCRIPT_REF = std\pattern(`hack/[A-Za-z0-9_./-]+\.buzz`);
+
+// reads are the globs both checks read, which conventions must key.
+export fun reads() > [str] {
+    return [RULES] + ROOTS + SKILLS + [SCRIPTS];
+}
+
+// commented reports whether line is a comment, whose mention of a path runs nothing.
+fun commented(line: str) > bool {
+    final t = line.trim();
+    return t.startsWith("//") or t.startsWith("#");
+}
+
+// named is every hack/lint .buzz path src's code names, by import or by string.
+export fun named(src: str) > [str] {
+    final acc = mut [<str>];
+    foreach (line in src.split("\n")) {
+        if (commented(line)) {
+            continue;
+        }
+        foreach (m in RULE_REF.matchAll(line) ?? [<[str]>]) {
+            final ext = if (m.len() > 2) m[2] else "";
+            if (ext == "" or ext == ".buzz") {
+                acc.append("hack/lint/" + m[1] + ".buzz");
+            }
+        }
+    }
+    return acc;
+}
+
+// subject is the rule a _test.buzz file tests, or "" for a rule file.
+fun subject(p: str) > str {
+    if (!p.endsWith("_test.buzz")) {
+        return "";
+    }
+    return p.sub(0, len: p.len() - "_test.buzz".len()) + ".buzz";
+}
+
+// orphanFindings reports each rule file in rules that no root reaches. roots and texts
+// hold the content of each root and each rule file. A rule is reached when a root names it
+// or a reached rule does; a test is reached with its subject.
+export fun orphanFindings(rules: [str], roots: {str: str}, texts: {str: str}) > [Finding] {
+    final reached = mut {<str, bool>};
+    final queue = mut [<str>];
+    foreach (p in support\sorted(roots.keys())) {
+        foreach (r in named(roots[p]!)) {
+            queue.append(r);
+        }
+    }
+    while (queue.len() > 0) {
+        final r = queue.pop()!;
+        if (reached[r] ?? false) {
+            continue;
+        }
+        reached[r] = true;
+        if (r == SELF) {
+            continue;
+        }
+        foreach (next in named(texts[r] ?? "")) {
+            queue.append(next);
+        }
+    }
+    final found = mut [<Finding>];
+    foreach (p in support\sorted(rules)) {
+        final tested = subject(p);
+        final runs = if (tested == "") (reached[p] ?? false) else (reached[tested] ?? false);
+        final pending = PENDING[p];
+        if (pending != null) {
+            if (runs) {
+                found.append(Finding{ path = p, line = 1, message = "{p} is pending in hack/lint/orphans.buzz, yet a root now runs it",
+                    hint = "Drop it from PENDING in hack/lint/orphans.buzz." });
+            }
+        } else if (!runs) {
+            final what = if (tested == "") "a rule file" else "a test of {tested}, a rule file";
+            found.append(Finding{ path = p, line = 1,
+                message = "{p} is {what} that nothing runs: analyzers.buzz, magusfile.buzz and CI never reach it",
+                hint = "List its rule in analyzers.buzz, import it from a listed rule, or delete it." });
+        }
+    }
+    foreach (p in support\sorted(PENDING.keys())) {
+        if (rules.indexOf(p) == null) {
+            found.append(Finding{ path = "hack/lint/orphans.buzz", line = 1,
+                message = "PENDING names {p}, which does not exist",
+                hint = "Drop it from PENDING." });
+        }
+    }
+    return found;
+}
+
+// scriptFindings reports each hack/ script path a skill in skills names that scripts,
+// every hack/ script in the tree, does not hold.
+export fun scriptFindings(skills: {str: str}, scripts: [str]) > [Finding] {
+    final found = mut [<Finding>];
+    foreach (p in support\sorted(skills.keys())) {
+        final lines = skills[p]!.split("\n");
+        foreach (i, line in lines) {
+            foreach (m in SCRIPT_REF.matchAll(line) ?? [<[str]>]) {
+                if (scripts.indexOf(m[0]) == null) {
+                    found.append(Finding{ path = p, line = i + 1, message = "{p} names {m[0]}, which does not exist",
+                        hint = "Point it at the script's current path, or drop the step that runs it." });
+                }
+            }
+        }
+    }
+    return found;
+}
+
+// check runs both checks over the tree w walks.
+export fun check(w: analyzer\Walk) > result\Result::<[Finding]> {
+    try {
+        final walked = runner\walk(".", w: w);
+        if (walked.error != null) {
+            return result\Result::<[Finding]>{ error = walked.error };
+        }
+        final files = walked.value!;
+        final rules = files.filter(fun (i: int, f: str) > bool => path\matches(RULES, path: f));
+        final roots = mut {<str, str>};
+        final texts = mut {<str, str>};
+        final skills = mut {<str, str>};
+        final scripts = mut [<str>];
+        foreach (f in files) {
+            if (path\matchesAny(ROOTS, path: f)) {
+                roots[f] = fs\readFile(f);
+            }
+            if (path\matches(RULES, path: f)) {
+                texts[f] = fs\readFile(f);
+            }
+            if (path\matchesAny(SKILLS, path: f)) {
+                skills[f] = fs\readFile(f);
+            }
+            if (path\matches(SCRIPTS, path: f)) {
+                scripts.append(f);
+            }
+        }
+        return result\ok::<[Finding]>(orphanFindings(rules, roots: roots, texts: texts) + scriptFindings(skills, scripts: scripts));
+    } catch (err: any) {
+        return result\caught::<[Finding]>(err);
+    }
+}

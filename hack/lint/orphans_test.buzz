@@ -1,0 +1,61 @@
+import "assert";
+import "magus/lint";
+import "libs/analyzer/support" as support;
+import "./hack/lint/orphans" as _;
+
+final CHANGE_RISK = "hack/lint/touched-functions-keep-change-risk-under-10.buzz";
+final CORE_NAMES = "hack/lint/core-names-nothing-of-this-repository.buzz";
+final HELD = [CHANGE_RISK, CORE_NAMES];
+
+test "a rule a root imports, a helper it imports and their tests are reached" {
+    final got = orphanFindings(["hack/lint/a.buzz", "hack/lint/a_test.buzz", "hack/lint/layout.buzz"] + HELD,
+        roots: { "analyzers.buzz": "import \"hack/lint/a\" as a;\n" },
+        texts: { "hack/lint/a.buzz": "import \"hack/lint/layout\" as layout;\n" });
+    assert\equal(got.len(), want: 0, message: "all reached");
+}
+
+test "a rule file nothing runs fails with its path, and so does its test" {
+    final got = orphanFindings(["hack/lint/a.buzz", "hack/lint/b.buzz", "hack/lint/b_test.buzz"] + HELD,
+        roots: { "analyzers.buzz": "import \"hack/lint/a\" as a;\n" },
+        texts: { "hack/lint/b.buzz": "final USAGE = \"magus buzz hack/lint/b.buzz\";\n" });
+    assert\equal(support\messages(got), want: [
+        "hack/lint/b.buzz is a rule file that nothing runs: analyzers.buzz, magusfile.buzz and CI never reach it",
+        "hack/lint/b_test.buzz is a test of hack/lint/b.buzz, a rule file that nothing runs: analyzers.buzz, magusfile.buzz and CI never reach it",
+    ], message: "orphans");
+    assert\equal(got[0].path, want: "hack/lint/b.buzz", message: "path");
+}
+
+test "a comment or another extension reaches nothing" {
+    final got = orphanFindings(["hack/lint/a.buzz", "hack/lint/b.buzz"] + HELD,
+        roots: { "magusfile.buzz": "    // hack/lint/a.buzz reports drift\n    ctx.readsFiles([\"hack/lint/b.yaml\"]);\n" },
+        texts: {<str, str>});
+    assert\equal(got.len(), want: 2, message: "neither reached");
+}
+
+test "CI reaches a rule it runs by path" {
+    final got = orphanFindings(["hack/lint/a.buzz"] + HELD,
+        roots: { ".github/workflows/ci.yaml": "      - run: ./magus buzz hack/lint/a.buzz\n" }, texts: {<str, str>});
+    assert\equal(got.len(), want: 0, message: "reached");
+}
+
+test "holding a rule pending in orphans.buzz does not run it" {
+    final got = orphanFindings(["hack/lint/orphans.buzz"] + HELD,
+        roots: { "analyzers.buzz": "import \"hack/lint/orphans\" as orphans;\n" },
+        texts: { "hack/lint/orphans.buzz": "    \"{CHANGE_RISK}\": \"reason\",\n" });
+    assert\equal(got.len(), want: 0, message: "still pending");
+}
+
+test "a pending rule passes until a root runs it or it is gone" {
+    final run = orphanFindings(HELD, roots: { "analyzers.buzz": "import \"hack/lint/touched-functions-keep-change-risk-under-10\" as r;\n" },
+        texts: {<str, str>});
+    assert\equal(support\messages(run), want: ["{CHANGE_RISK} is pending in hack/lint/orphans.buzz, yet a root now runs it"], message: "listed");
+    final gone = orphanFindings([CHANGE_RISK], roots: {<str, str>}, texts: {<str, str>});
+    assert\equal(support\messages(gone), want: ["PENDING names {CORE_NAMES}, which does not exist"], message: "gone");
+}
+
+test "a skill naming a hack script that does not exist fails at its line" {
+    final got = scriptFindings({ ".agents/skills/x/SKILL.md": "Run it:\n\n`magus buzz hack/dev/ls-things.buzz`\nthen hack/dev/gone.buzz\n" },
+        scripts: ["hack/dev/ls-things.buzz"]);
+    assert\equal(support\messages(got), want: [".agents/skills/x/SKILL.md names hack/dev/gone.buzz, which does not exist"], message: "missing");
+    assert\equal(got[0].line, want: 4, message: "line");
+}

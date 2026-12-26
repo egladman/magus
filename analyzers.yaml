@@ -2439,7 +2439,6 @@ namewords:
     hack/lint/no-throw.buzz: [entryFor]
     hack/lint/proofread-case-moves-name-their-origin.buzz: [fileAt]
     hack/lint/skill-renders-follow-markdown-and-description-budgets.buzz: [budgetsOf, descriptionOf]
-    hack/lint/types-hold-domain-types.buzz: [dirOf, ownerOf]
     hack/policy/branches_test.buzz: [placedAt]
     hack/policy/builds.buzz: [buildOf]
     hack/policy/cadence.buzz: [personAt]

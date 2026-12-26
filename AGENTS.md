@@ -144,9 +144,8 @@ can load the workspace skills.
   ([design](docs/design/principles/a-session-belongs-to-no-agent.md)).
 - New generated output goes in a `gen/` dir. A method set is written by hand
   (`types/enums.go`).
-- A type a magusfile or script reads lives in `types/` or in the library that
-  owns it, never behind an alias. `types/` holds only what
-  hack/lint/types-hold-domain-types.buzz lets stay.
+- A unit lives inside the unit that owns its whole audience, never behind an alias. A path
+  outsiders can import is a declaration ([ADR 0096](docs/decisions/0096-a-unit-lives-inside-the-owner-of-its-audience.md)).
 - Language changes in `libs/gopherbuzz/` match upstream Buzz.
 - magus is pre-1.0, so a break may be made deliberately. Rename, remove or change a
   name, flag or format without a migration path, and record the break
