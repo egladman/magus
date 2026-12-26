@@ -21,15 +21,15 @@ unless this call runs inside it, a live job's checkout is that directory, or it 
 uncommitted work or commits on no branch. An adopted checkout is never removed.
 Removal runs in these places, all through `endCheckout` in `internal/jobs/end.go`:
 
-| path                                        | entry                                    | rows revisited                |
-| ------------------------------------------- | ---------------------------------------- | ----------------------------- |
-| `magus job exit` with a result that ends it | `jobs.EndCheckouts(..., onlyNamed=true)` | the named job only            |
-| `magus job exit` without a result (abandon) | `jobs.EndCheckouts(..., onlyNamed=true)` | the named jobs only           |
-| `magus job reap`                            | `jobs.EndCheckouts(..., onlyNamed=true)` | the reaped job only           |
-| `magus job fork`, after its prune           | `jobs.EndCheckouts(..., onlyNamed=true)` | the rows that prune ended     |
-| `magus job prune`                           | `Store.EndCheckouts`                     | every ended row               |
-| the disk tick, on each due sample           | `Store.EndCheckouts`                     | every ended row               |
-| deleting a row (`job rm`, retention)        | the store's `StageDelete` hook           | the deleted row               |
+| path                                        | entry                                    | rows revisited            |
+| ------------------------------------------- | ---------------------------------------- | ------------------------- |
+| `magus job exit` with a result that ends it | `jobs.EndCheckouts(..., onlyNamed=true)` | the named job only        |
+| `magus job exit` without a result (abandon) | `jobs.EndCheckouts(..., onlyNamed=true)` | the named jobs only       |
+| `magus job reap`                            | `jobs.EndCheckouts(..., onlyNamed=true)` | the reaped job only       |
+| `magus job fork`, after its prune           | `jobs.EndCheckouts(..., onlyNamed=true)` | the rows that prune ended |
+| `magus job prune`                           | `Store.EndCheckouts`                     | every ended row           |
+| the disk tick, on each due sample           | `Store.EndCheckouts`                     | every ended row           |
+| deleting a row (`job rm`, retention)        | the store's `StageDelete` hook           | the deleted row           |
 
 The sweep on every `Store.List` ends rows provably dead, including those past
 `jobs.stale_after`, but never revisits their checkouts. A worker's `job exit` runs inside
@@ -49,23 +49,23 @@ for a delay.
 
 ## Decision
 
-| behavior                                                                                                                                                                  | enforcement                                                                                    | State |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----- |
-| Every live job whose checkout is a directory holds it, made or adopted. A checkout a fork made is removed only when no live job names it.                                 | `endCheckout` in `internal/jobs/end.go`                                                        | done  |
-| Ending a job through a named path also revisits an ended maker whose checkout that job used, so the last holder's end removes it.                                         | `usedByAny`, `TestSharedCheckout/TestTheMakerEndingFirstKeepsItUntilTheAdopterEnds`            | done  |
-| A skipped removal names the job still using the checkout: `job adopter (declared) still uses it; it is removed once no live job does`.                                    | `TestEndCheckoutsKeepsACheckoutALiveJobIsHeldIn`                                               | done  |
-| An adopter that ends before the maker records that the maker's fork made it and that magus removes it once no live job uses it.                                           | `TestSharedCheckout/TestTheAdopterEndingFirstKeepsItUntilTheMakerEnds`                         | done  |
-| A directory has one maker: a fork into a directory that stands adopts it.                                                                                                 | `ForkWorktree`, `TestSharedCheckout/TestAForkIntoAMadeCheckoutAdoptsIt`                        | done  |
-| Removal still never loses work: uncommitted paths or commits on no branch keep the checkout, with the reason recorded in `Kept`.                                          | `removeWorktree`, `TestSharedCheckout/TestADirtyCheckoutStaysWithItsReasonAfterTheLastJobEnds` | done  |
-| An adopted checkout that no fork made is never removed.                                                                                                                   | `TestEndCheckoutsNeverRemovesACheckoutTheForkDidNotMake`                                       | done  |
-| No row field and no workspace config key was added.                                                                                                                       | `job.Worktree`, `internal/config/config.go` unchanged                                          | done  |
-| The disk tick ends every ended job's checkout on each due sample, whatever the free space, within a third of its time.                                                    | `Watch.Tick` in `internal/disk/tick.go`, `TestTickEndCheckouts`                                | done  |
-| A failure to end checkouts never stops the tick's reclaim under pressure: the line names it and the reclaim runs.                                                        | `TestTickEndCheckouts/TestAFailureStillReclaimsUnderPressure`                                  | done  |
-| A pass reads the rows again before each removal, so a job that takes the checkout after the pass began keeps it.                                                         | `TestEndCheckoutsPass/TestARowTakenMidPassKeepsItsCheckout`                                    | done  |
-| A pass stops once its context ends and writes no kept reason its deadline caused.                                                                                        | `TestEndCheckoutsPass/TestAnEndedContextWritesNoKeptReason`                                    | done  |
-| A pass tries rows with no kept reason before those the last pass kept.                                                                                                   | `untriedFirst`, `TestEndCheckoutsPass/TestRowsTheLastPassKeptComeLast`                         | done  |
-| A worktree locked with any reason but `magus checkout` is never removed, so its checkout stays with that reason in `Kept`.                                               | `foreignCheckout` in `vcs/git.go`, `TestRemoveCheckoutKeepsAWorktreeLockedForAnotherReason`    | done  |
-| The disk reclaim's worktree chunk keeps its own rule: outside its directories a checkout is foreign, and any lock keeps it.                                              | `classify` in `internal/disk/policy.go`                                                        | done  |
+| behavior                                                                                                                                  | enforcement                                                                                    | State |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----- |
+| Every live job whose checkout is a directory holds it, made or adopted. A checkout a fork made is removed only when no live job names it. | `endCheckout` in `internal/jobs/end.go`                                                        | done  |
+| Ending a job through a named path also revisits an ended maker whose checkout that job used, so the last holder's end removes it.         | `usedByAny`, `TestSharedCheckout/TestTheMakerEndingFirstKeepsItUntilTheAdopterEnds`            | done  |
+| A skipped removal names the job still using the checkout: `job adopter (declared) still uses it; it is removed once no live job does`.    | `TestEndCheckoutsKeepsACheckoutALiveJobIsHeldIn`                                               | done  |
+| An adopter that ends before the maker records that the maker's fork made it and that magus removes it once no live job uses it.           | `TestSharedCheckout/TestTheAdopterEndingFirstKeepsItUntilTheMakerEnds`                         | done  |
+| A directory has one maker: a fork into a directory that stands adopts it.                                                                 | `ForkWorktree`, `TestSharedCheckout/TestAForkIntoAMadeCheckoutAdoptsIt`                        | done  |
+| Removal still never loses work: uncommitted paths or commits on no branch keep the checkout, with the reason recorded in `Kept`.          | `removeWorktree`, `TestSharedCheckout/TestADirtyCheckoutStaysWithItsReasonAfterTheLastJobEnds` | done  |
+| An adopted checkout that no fork made is never removed.                                                                                   | `TestEndCheckoutsNeverRemovesACheckoutTheForkDidNotMake`                                       | done  |
+| No row field and no workspace config key was added.                                                                                       | `job.Worktree`, `internal/config/config.go` unchanged                                          | done  |
+| The disk tick ends every ended job's checkout on each due sample, whatever the free space, within a third of its time.                    | `Watch.Tick` in `internal/disk/tick.go`, `TestTickEndCheckouts`                                | done  |
+| A failure to end checkouts never stops the tick's reclaim under pressure: the line names it and the reclaim runs.                         | `TestTickEndCheckouts/TestAFailureStillReclaimsUnderPressure`                                  | done  |
+| A pass reads the rows again before each removal, so a job that takes the checkout after the pass began keeps it.                          | `TestEndCheckoutsPass/TestARowTakenMidPassKeepsItsCheckout`                                    | done  |
+| A pass stops once its context ends and writes no kept reason its deadline caused.                                                         | `TestEndCheckoutsPass/TestAnEndedContextWritesNoKeptReason`                                    | done  |
+| A pass tries rows with no kept reason before those the last pass kept.                                                                    | `untriedFirst`, `TestEndCheckoutsPass/TestRowsTheLastPassKeptComeLast`                         | done  |
+| A worktree locked with any reason but `magus checkout` is never removed, so its checkout stays with that reason in `Kept`.                | `foreignCheckout` in `vcs/git.go`, `TestRemoveCheckoutKeepsAWorktreeLockedForAnotherReason`    | done  |
+| The disk reclaim's worktree chunk keeps its own rule: outside its directories a checkout is foreign, and any lock keeps it.               | `classify` in `internal/disk/policy.go`                                                        | done  |
 
 Ownership survives the maker's row: deleting a maker row whose checkout stays is refused
 (`StageDelete` in `internal/jobs/store.go`), so the holder relation never outlives its record.

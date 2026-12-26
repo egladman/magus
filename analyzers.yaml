@@ -2510,7 +2510,6 @@ namewords:
     internal/jobs/breadth_test.go: [symbolsAt]
     internal/jobs/checkout_test.go: [placeAt]
     internal/jobs/feed.go: [CursorAt, countAt]
-    internal/jobs/model_tier_test.go: [ceilingAt]
     internal/jobs/next_test.go: [gateAt]
     internal/jobs/plan_test.go: [reapplySuite.narrowedAt]
     internal/jobs/status.go: [placeRead.branchAt]
