@@ -3,15 +3,12 @@ package disk
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
-	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/vcs/checkout"
 )
 
 // Reclaimer observes the caller's repository through the same checked host
@@ -24,114 +21,53 @@ type Reclaimer struct {
 	Git       func(context.Context, []string, string) (string, int, error)
 	Processes func(context.Context) (string, error)
 	Usage     func(context.Context, string) (int64, error)
-	Jobs      func(context.Context) (types.JobList, error)
-	Guard     func(context.Context, string, string) error
-	Stat      func(context.Context, string) (os.FileInfo, error)
-	ReadFile  func(context.Context, string) (string, error)
+	// MadeBy and UsedBy are [checkout.Survey]'s, read again before each removal.
+	MadeBy   func(context.Context) (map[string]string, error)
+	UsedBy   func(context.Context) (map[string][]string, error)
+	Guard    func(context.Context, string, string) error
+	Stat     func(context.Context, string) (os.FileInfo, error)
+	ReadFile func(context.Context, string) (string, error)
+}
+
+// survey reads checkouts through the reclaimer's own host operations.
+func (r *Reclaimer) survey() *checkout.Survey {
+	return &checkout.Survey{
+		Root: r.Root, Base: r.Base, CacheHome: r.CacheHome,
+		Git: r.Git, Processes: r.Processes, Usage: r.Usage, MadeBy: r.MadeBy, UsedBy: r.UsedBy, Stat: r.Stat, ReadFile: r.ReadFile,
+	}
 }
 
 func (r *Reclaimer) git(ctx context.Context, dir string, args ...string) (string, error) {
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	text, code, err := r.Git(ctx, args, dir)
-	if err != nil {
-		return "", err
-	}
-	if code != 0 {
-		return "", fmt.Errorf("git %s in %q exited %d", args[0], dir, code)
-	}
-	return text, nil
-}
-
-// Resolve the base to an object ID so git never parses a caller's revision
-// as an option. With no such base, only remote refs can protect a commit.
-func (r *Reclaimer) base(ctx context.Context) (string, error) {
-	if err := ctx.Err(); err != nil || r.Base == "" {
-		return "", err
-	}
-	text, code, err := r.Git(ctx, []string{"rev-parse", "--verify", "--quiet", "--end-of-options", r.Base + "^0"}, r.Root)
-	if err != nil {
-		return "", err
-	}
-	if code == 1 {
-		return "", nil
-	}
-	if code != 0 || strings.TrimSpace(text) == "" {
-		return "", fmt.Errorf("cannot verify base %q (git exited %d)", r.Base, code)
-	}
-	return strings.TrimSpace(text), nil
-}
-
-func (r *Reclaimer) worktrees(ctx context.Context) ([]worktree, error) {
-	text, err := r.git(ctx, r.Root, "worktree", "list", "--porcelain", "-z")
-	if err != nil {
-		return nil, err
-	}
-	trees := parseWorktrees(text)
-	own := false
-	for _, t := range trees {
-		if !filepath.IsAbs(t.Path) || t.Tip == "" || t.Branch == "" {
-			return nil, fmt.Errorf("incomplete worktree record for %q", t.Path)
-		}
-		if t.Path == r.Root {
-			own = true
-		}
-	}
-	if !own {
-		return nil, fmt.Errorf("git worktree list did not include the caller's checkout %q", r.Root)
-	}
-	return trees, nil
-}
-
-func (r *Reclaimer) protections(ctx context.Context, opts Options, trees []worktree) (policy, error) {
-	if err := ctx.Err(); err != nil {
-		return policy{}, err
-	}
-	jobs, err := r.Jobs(ctx)
-	if err != nil {
-		return policy{}, fmt.Errorf("read worktree leases: %w", err)
-	}
-	cwds, err := r.Processes(ctx)
-	if err != nil {
-		return policy{}, fmt.Errorf("read process working directories: %w", err)
-	}
-	pids, err := processesByTree(cwds, trees)
-	if err != nil {
-		return policy{}, err
-	}
-	return policy{
-		main: trees[0].Path, own: r.Root, roots: ownedRoots(r.CacheHome, opts.Include),
-		leases: liveLeases(jobs), pids: pids, now: time.Now(), keepRecent: opts.KeepRecent,
-	}, nil
+	return r.survey().Run(ctx, dir, args...)
 }
 
 // Plan ranks candidates by size and retains every protected worktree with
 // its reasons. Reading the plan never authorizes a removal.
 func (r *Reclaimer) Plan(ctx context.Context, opts Options) ([]Item, error) {
-	if opts.KeepRecent < 0 {
-		return nil, errors.New("keep-recent must be nonnegative")
-	}
-	trees, err := r.worktrees(ctx)
+	s := r.survey()
+	trees, err := s.Worktrees(ctx)
 	if err != nil {
 		return nil, err
 	}
-	base, err := r.base(ctx)
+	base, err := s.ResolveBase(ctx)
 	if err != nil {
 		return nil, err
 	}
-	p, err := r.protections(ctx, opts, trees)
+	rules, err := s.Rules(ctx, trees, opts.Include, opts.KeepRecent)
 	if err != nil {
 		return nil, err
 	}
 	items := make([]Item, 0, len(trees))
 	removable := make(map[string]bool)
 	for _, tree := range trees {
-		o, err := r.observe(ctx, tree, base)
+		if tree.Bare {
+			continue
+		}
+		o, err := s.Observe(ctx, tree, base)
 		if err != nil {
 			return nil, fmt.Errorf("inspect worktree %q: %w", tree.Path, err)
 		}
-		item := p.classify(o)
+		item := classify(rules, o)
 		if item.Class == "removable" {
 			removable[item.Path] = true
 			if opts.Measure {
@@ -155,7 +91,7 @@ func (r *Reclaimer) Plan(ctx context.Context, opts Options) ([]Item, error) {
 
 // Compare object IDs directly. A decorated log can quote, shorten or omit
 // names and cannot distinguish a comma in a branch name from a separator.
-func (r *Reclaimer) branches(ctx context.Context, base string, trees []worktree, removable map[string]bool) ([]Item, error) {
+func (r *Reclaimer) branches(ctx context.Context, base string, trees []checkout.Worktree, removable map[string]bool) ([]Item, error) {
 	refs, err := r.git(ctx, r.Root, "for-each-ref", "--format=%(refname) %(objectname) %(symref)", "refs/heads/worktree-agent-*", "refs/heads/agent-*")
 	if err != nil || refs == "" {
 		return nil, err
@@ -187,7 +123,7 @@ func (r *Reclaimer) branches(ctx context.Context, base string, trees []worktree,
 			if t.Branch != name {
 				continue
 			}
-			if holder != "" || t.Tip != parts[1] || !removable[t.Path] {
+			if holder != "" || t.Head != parts[1] || !removable[t.Path] {
 				holder = "-"
 				break
 			}

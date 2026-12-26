@@ -441,6 +441,8 @@ github.com/egladman/magus/std.CharmTest func(_ context.Context, argv []string, a
 github.com/egladman/magus/std.CharmTestFunc func(ctx context.Context, argv []string, fn func(ctx context.Context, s string) (bool, error)) (github.com/egladman/magus/libs/spell.Charm, error)
 github.com/egladman/magus/std.CheckRead func(ctx context.Context, path string) error
 github.com/egladman/magus/std.CheckWrite func(ctx context.Context, path string) error
+github.com/egladman/magus/std.Checkout var Module
+github.com/egladman/magus/std.CheckoutList func(ctx context.Context, opts github.com/egladman/magus/vcs/checkout.ListOptions) ([]github.com/egladman/magus/vcs/checkout.Checkout, error)
 github.com/egladman/magus/std.Container var Module
 github.com/egladman/magus/std.ContainerLayer func(ctx context.Context, from string, to string, process github.com/egladman/magus/types/container.Process, network string, mounts []github.com/egladman/magus/types/container.Mount, persistentDirs []github.com/egladman/magus/types/container.PersistentDir) (github.com/egladman/magus/types/image.Layout, error)
 github.com/egladman/magus/std.ContainerWrap func(_ context.Context, line string, shell github.com/egladman/magus/types/container.Shell) ([]string, error)
@@ -4070,6 +4072,8 @@ github.com/egladman/magus/types.RegionReporter.Regions imethod func(ctx context.
 github.com/egladman/magus/types.RegionReporter.RegionsBetween imethod func(ctx context.Context, root string, path string, before []byte, after []byte) ([]github.com/egladman/magus/libs/safetyscissors/job.RegionChange, error)
 github.com/egladman/magus/types.RegisterDiagnosticPrefix func(prefix string) error
 github.com/egladman/magus/types.RegisteredCheckout type struct
+github.com/egladman/magus/types.RegisteredCheckout.Bare field bool
+github.com/egladman/magus/types.RegisteredCheckout.Branch field string
 github.com/egladman/magus/types.RegisteredCheckout.Head field string
 github.com/egladman/magus/types.RegisteredCheckout.LockReason field string
 github.com/egladman/magus/types.RegisteredCheckout.Locked field bool

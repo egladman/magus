@@ -16,7 +16,7 @@ var liveModules = map[string]bool{
 
 // answerModules return data, which a record can answer.
 var answerModules = map[string]bool{
-	"archive": true, "base64": true, "buzz": true, "charm": true, "container": true, "crypto": true, "cryptocore": true,
+	"archive": true, "base64": true, "buzz": true, "charm": true, "checkout": true, "container": true, "crypto": true, "cryptocore": true,
 	"csv": true, "diff": true, "disk": true, "env": true, "flags": true, "fmt": true, "fs": true, "hex": true,
 	"html": true, "http": true, "image": true, "ini": true, "ints": true, "json": true, "log": true,
 	"markdown": true, "math": true, "merge": true, "net": true, "os": true, "path": true,
@@ -80,6 +80,8 @@ var repeatable = map[string]bool{
 	"vcs.describe": true, "vcs.diffStat": true, "vcs.dirtyDiff": true, "vcs.history": true,
 	"vcs.ignoredFiles": true, "vcs.isDirty": true, "vcs.name": true, "vcs.ref": true,
 	"vcs.regions": true, "vcs.root": true, "vcs.status": true, "vcs.tags": true,
+
+	"checkout.list": true,
 
 	"magus.canonicalName": true, "magus.describe.file": true, "magus.describe.graph": true,
 	"magus.describe.graphMarkdown": true, "magus.describe.project": true, "magus.describe.tool": true,

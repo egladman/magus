@@ -23,6 +23,7 @@ import (
 	impacttypes "github.com/egladman/magus/types/impact"
 	releasetypes "github.com/egladman/magus/types/release"
 	vcstypes "github.com/egladman/magus/types/vcs"
+	"github.com/egladman/magus/vcs/checkout"
 )
 
 // RuntimeBoundaryTypes is every value magus encodes for Buzz, zero-valued and paired
@@ -67,6 +68,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "CharmEntry", Zero: types.CharmEntry{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCharmEntry(v.(types.CharmEntry)) }},
 	{Name: "CharmTraceStep", Zero: spells.CharmTraceStep{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCharmTraceStep(v.(spells.CharmTraceStep)) }},
 	{Name: "Check", Zero: check.Check{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCheck(v.(check.Check), enums) }},
+	{Name: "Checkout", Zero: checkout.Checkout{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCheckout(v.(checkout.Checkout), enums) }},
 	{Name: "CheckoutState", Zero: types.CheckoutState{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCheckoutState(v.(types.CheckoutState)) }},
 	{Name: "Checkpoint", Zero: vcstypes.Checkpoint{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectVCSCheckpoint(v.(vcstypes.Checkpoint)) }},
 	{Name: "ClaimEvidence", Zero: job.ClaimEvidence{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobClaimEvidence(v.(job.ClaimEvidence), enums) }},
@@ -363,6 +365,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "ProjectQuery", Zero: types.ProjectQuery{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectProjectQuery(v.(types.ProjectQuery)) }},
 	{Name: "ProjectRef", Zero: types.ProjectRef{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectProjectRef(v.(types.ProjectRef)) }},
 	{Name: "Projects", Zero: types.ProjectsOutput{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectProjectsOutput(v.(types.ProjectsOutput)) }},
+	{Name: "Protection", Zero: checkout.Protection{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCheckoutProtection(v.(checkout.Protection)) }},
 	{Name: "PruneRequest", Zero: types.PruneRequest{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectPruneRequest(v.(types.PruneRequest)) }},
 	{Name: "PublicSymbol", Zero: types.PublicSymbol{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectPublicSymbol(v.(types.PublicSymbol)) }},
 	{Name: "PublishReviewRequest", Zero: types.PublishReviewRequest{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {

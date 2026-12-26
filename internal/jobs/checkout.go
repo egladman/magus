@@ -447,6 +447,30 @@ func HeldIn(rows []job.Job, root string) []job.Job {
 	return out
 }
 
+// MadeCheckouts maps every standing checkout a job's fork made, wherever it sits, to that
+// job's id. The job store's record, not the path, says magus owns it.
+func MadeCheckouts(list types.JobList) map[string]string {
+	made := make(map[string]string)
+	for _, j := range list.Jobs {
+		if wt := j.Worktree; wt.Standing() && wt.Made && filepath.IsAbs(wt.Root) {
+			made[filepath.Clean(wt.Root)] = j.ID
+		}
+	}
+	return made
+}
+
+// UsedCheckouts maps each checkout to the ids of the live jobs whose rows name it.
+func UsedCheckouts(list types.JobList) map[string][]string {
+	used := make(map[string][]string)
+	for _, j := range list.Jobs {
+		if j.CheckoutRoot != "" && j.State.Live() {
+			root := filepath.Clean(j.CheckoutRoot)
+			used[root] = append(used[root], j.ID)
+		}
+	}
+	return used
+}
+
 // Editing reports whether row's holder may still be writing its paths: declared or
 // running. An exited row stays live until it is graded, but its holder returned, so its
 // write paths no longer collide with another fork's.
