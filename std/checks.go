@@ -68,6 +68,20 @@ func gradedPath(ctx context.Context, path string) string {
 	return filepath.Join(filesystem.ResolveRulePath(filepath.Dir(path)), filepath.Base(path))
 }
 
+type removalKey struct{}
+
+// WithRemoval returns ctx marking the write it grades as taking its path away: a delete,
+// or the source of a move. The content cannot say so, as a directory entry change carries
+// none.
+func WithRemoval(ctx context.Context) context.Context {
+	return context.WithValue(ctx, removalKey{}, true)
+}
+
+// IsRemoval reports whether [WithRemoval] marked ctx.
+func IsRemoval(ctx context.Context) bool {
+	return ctx.Value(removalKey{}) != nil
+}
+
 type editPreviewKey struct{}
 
 // IsEditPreview reports whether the edit judge was called to preview a splice.

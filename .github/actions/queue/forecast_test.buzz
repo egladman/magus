@@ -44,7 +44,7 @@ test "only actual validation runner time counts and one outlier cannot set the d
     final second = page([slow, job()]);
     std\assert(history(first, second: second).value == 5, message: "the p75 is four minutes");
     std\assert(history(first, second: second, limit: 2).value == 2, message: "configured cap");
-    std\assert(history(first, second: second, limit: 1).value == 1, message: "no speculation");
+    std\assert(history(first, second: second, limit: 1).value == 1, message: "the front alone");
     std\assert(history(first, second: page([slow, slow])).value == 4, message: "hour-long validations");
     final longer = job("2026-12-14T01:37:00Z");
     std\assert(history(first, second: page([longer, longer])).value == 2, message: "97-minute validations");
@@ -53,8 +53,8 @@ test "only actual validation runner time counts and one outlier cannot set the d
 test "job failures and timeouts reduce speculation even when they finish quickly" {
     final mixed = page([job(outcome: "failure"), job(), job()]);
     std\assert(history(mixed, second: page([job(), job()])).value == 3, message: "one failure in five halves extra work");
-    std\assert(history(mixed, second: page([job()])).value == 1, message: "one failure in four");
-    std\assert(history(mixed, second: page([job(), job(outcome: "timed_out")])).value == 1, message: "timeouts also count");
+    std\assert(history(mixed, second: page([job()])).value == 2, message: "one failure in four keeps the front and the top");
+    std\assert(history(mixed, second: page([job(), job(outcome: "timed_out")])).value == 2, message: "timeouts also count");
 }
 
 test "sparse or incomplete history leaves the fallback to the caller" {

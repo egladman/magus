@@ -149,11 +149,11 @@ func (v McpTransport) Values() []string { return mcpTransports.Strings() }
 func (v McpTransport) Valid() bool      { return mcpTransports.Valid(v) }
 func (v McpTransport) String() string   { return enum.String(v) }
 
-var jobKinds = enum.Set[JobKind]{JobKindCheck, JobKindSymbol, JobKindPaths, JobKindScript, JobKindProse}
+var jobEvidences = enum.Set[JobEvidence]{JobEvidenceCheck, JobEvidenceSymbol, JobEvidencePaths, JobEvidenceScript, JobEvidenceFindings}
 
-func (v JobKind) Values() []string { return jobKinds.Strings() }
-func (v JobKind) Valid() bool      { return jobKinds.Valid(v) }
-func (v JobKind) String() string   { return enum.String(v) }
+func (v JobEvidence) Values() []string { return jobEvidences.Strings() }
+func (v JobEvidence) Valid() bool      { return jobEvidences.Valid(v) }
+func (v JobEvidence) String() string   { return enum.String(v) }
 
 var groupingShapes = enum.Set[GroupingShape]{GroupingChained, GroupingSplit, GroupingSolo}
 

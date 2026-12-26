@@ -27,6 +27,7 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/testkit"
+	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -456,6 +457,23 @@ func TestGradeLeasedEditUnderARemoveEntry(t *testing.T) {
 	require.Equal(t, verdict.Deny, got.Decision)
 	assert.Contains(t, got.Reason, "gone/a.go is held for removal: move it out or remove it, or claim it under write")
 	assert.NotContains(t, got.Reason, "claimed")
+}
+
+// A removal under paths.remove passes without a claim under write. Another lease's
+// removal entry stays that lease's.
+func TestGradeLeasedRemovalUnderARemoveEntry(t *testing.T) {
+	remover := claimLease("remover", "keep.go")
+	remover.Paths.Remove = []string{"gone"}
+	other := claimLease("other")
+	other.Paths.Remove = []string{"theirs"}
+	ctx, root := claimFixture(t, remover, other)
+	removal := std.WithRemoval(ctx)
+
+	assert.Empty(t, gradeLeasedEdit(removal, Dependencies{}, "remover", filepath.Join(root, "gone", "a.go"), writeFields{}).Decision)
+
+	got := gradeLeasedEdit(removal, Dependencies{}, "remover", filepath.Join(root, "theirs", "a.go"), writeFields{})
+	require.Equal(t, verdict.Deny, got.Decision)
+	assert.Contains(t, got.Reason, "theirs/a.go is owned by lease other")
 }
 
 // A declaration claim is graded per declaration only for a writer whose own write paths

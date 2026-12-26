@@ -324,7 +324,7 @@ func leaseGrade(ctx context.Context, written map[string][]byte) func(string, []t
 				_, judged := EditJudgeFromContext(ctx)
 				moving := judged && types.ActiveDispatchFromContext(ctx) == nil
 				if moving && sources[rel] && after == nil {
-					if err := checkNamespaceEdit(ctx, abs); err != nil {
+					if err := checkNamespaceEdit(WithRemoval(ctx), abs); err != nil {
 						return "", err.Error()
 					}
 					return "", ""
@@ -340,6 +340,9 @@ func leaseGrade(ctx context.Context, written map[string][]byte) func(string, []t
 					if held, err := os.ReadFile(source); err == nil && bytes.Equal(held, after) {
 						judging = WithMoveSource(ctx, source)
 					}
+				}
+				if after == nil {
+					judging = WithRemoval(judging)
 				}
 				if err := checkEdit(judging, abs, replacing(after)); err != nil {
 					return "", err.Error()

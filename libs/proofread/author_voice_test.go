@@ -110,6 +110,54 @@ func TestBuildVoiceSkipsAKindUnderMinVoiceWords(t *testing.T) {
 	}
 }
 
+func TestVoiceCoversOnlyAKindItHoldsAReferenceFor(t *testing.T) {
+	v := authorVoice(t)
+
+	for _, kind := range VoiceSources(KindChangeDescription) {
+		if err := v.Covers(*spec(kind)); err != nil {
+			t.Errorf("Covers(%s) = %v, want nil: it pools into change-description", kind, err)
+		}
+	}
+
+	if err := v.Covers(*spec(KindGuide)); err != nil {
+		t.Errorf("Covers(guide) = %v, want nil: a guide is judged against no voice", err)
+	}
+
+	want := "it holds no commit-message texts, which commit-message is judged against"
+	if err := v.Covers(*spec(KindCommitMessage)); err == nil || err.Error() != want {
+		t.Errorf("Covers(commit-message) = %v, want %q", err, want)
+	}
+
+	short, err := BuildVoice(map[Kind][]string{KindReviewReply: authorReplies(10)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want = fmt.Sprintf("it holds %d words of change-description, under 1000, so review-reply has no reference to be judged against",
+		short.Kinds[KindChangeDescription].Words)
+	if err := short.Covers(*spec(KindReviewReply)); err == nil || err.Error() != want {
+		t.Errorf("Covers on a short voice = %v, want %q", err, want)
+	}
+}
+
+func TestVoiceKindsAndTheirSources(t *testing.T) {
+	if got, want := VoiceKinds(), []Kind{KindChangeDescription, KindCommitMessage}; !slices.Equal(slices.Sorted(slices.Values(got)), want) {
+		t.Errorf("VoiceKinds() = %v, want %v", got, want)
+	}
+
+	if got := VoiceSources(KindCommitMessage); !slices.Equal(got, []Kind{KindCommitMessage}) {
+		t.Errorf("VoiceSources(commit-message) = %v", got)
+	}
+
+	if got := VoiceSources(KindChangeDescription); !slices.Contains(got, KindChangeDescription) || !slices.Contains(got, KindReviewReply) {
+		t.Errorf("VoiceSources(change-description) = %v, want descriptions and review replies among them", got)
+	}
+
+	if got := VoiceSources(KindGuide); got != nil {
+		t.Errorf("VoiceSources(guide) = %v, want none", got)
+	}
+}
+
 func TestBuildVoiceMeasuresThePooledVoiceOnEveryFeature(t *testing.T) {
 	long := make([]string, 8)
 	for i := range long {

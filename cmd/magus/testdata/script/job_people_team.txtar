@@ -85,6 +85,7 @@ tax() { echo $(( $1 / 10 )); }
  "check": {"target": "test", "project": "."}}
 -- fork.out --
 forked currency, declared, with 2 write path(s). Its holder reads the terms with `magus describe job currency` and takes it with `magus job exec currency`
+kind: write
 model tier: bounded (rank 2), default: "the declared default" at magus/modeltiers
 referenced outside the write paths: files that use what the write paths define
   unknown, no symbol index answered; `magus graph build` builds one
@@ -113,6 +114,7 @@ currency  ben     running  bounded  2      alone  magus run test .
 in flight: never fetched; `magus queue ls --provider <provider> --base <branch>` reads the open changes
 -- describe.out --
 job: currency
+kind: write
 model tier: bounded (rank 2), default: "the declared default" at magus/modeltiers
 skills: short
 
