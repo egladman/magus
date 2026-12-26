@@ -66,6 +66,8 @@ func TestHistorySchemaLockIsStructural(t *testing.T) {
 			// project paths, the same kind of path Projects keys on.
 			"parent": true, "parent_attempt": true, "unattributed": true, "projects": true,
 			"work": true,
+			// An enum of read, write and integrate: holds no path or content.
+			"kind": true,
 			// A byte count of the job instructions and write files, none of their content.
 			"scope_bytes": true,
 		},
@@ -150,7 +152,7 @@ func TestHistorySchemaLock(t *testing.T) {
 		Alpha:               []int64{4_800, 5_200},
 		WorkspaceFallbackMs: 9_000,
 		Runs:                []Run{{Commit: "39e02449", Ref: "main", Target: "ci", Status: RunPassed, At: time.Now()}},
-		Jobs:                []types.JobOutcome{{Job: "docs", ModelTier: "economy", Evidence: types.JobEvidenceCheck, State: job.StatePass, Ended: 1, ScopeBytes: 4096}},
+		Jobs:                []types.JobOutcome{{Job: "docs", ModelTier: "economy", Kind: job.KindWrite, Evidence: types.JobEvidenceCheck, State: job.StatePass, Ended: 1, ScopeBytes: 4096}},
 	}
 
 	path := filepath.Join(t.TempDir(), "history.jsonl")
