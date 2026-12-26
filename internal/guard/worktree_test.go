@@ -167,8 +167,8 @@ func TestWorktreeRemovePassesWhenNothingCanBeLost(t *testing.T) {
 }
 
 // Each failing condition refuses with its own reason and the command that inspects it.
-// An exited row that filed no result has no grade to wait for, so a clean landed tree
-// passes; a dirty or unlanded one still denies, pointing at job exit.
+// An exited row that filed no result has no grade to wait for. A clean reached
+// tree passes; a dirty or unreached one still denies, pointing at job exit.
 func TestWorktreeRemovePassesAnUngradedRowOnlyWhenNothingCanBeLost(t *testing.T) {
 	r := newWorktreeRepository(t)
 	clean := r.add("clean")
@@ -177,11 +177,11 @@ func TestWorktreeRemovePassesAnUngradedRowOnlyWhenNothingCanBeLost(t *testing.T)
 	}
 	assert.Equal(t, ShellVerdict{}, r.judge("git worktree remove "+clean, row(clean)))
 
-	unlanded := r.add("unlanded")
-	r.commit(unlanded)
+	unreached := r.add("unreached")
+	r.commit(unreached)
 	dirty := r.add("dirty")
 	require.NoError(t, os.WriteFile(filepath.Join(dirty, "scratch.txt"), []byte("x\n"), 0o644))
-	for _, wt := range []string{unlanded, dirty} {
+	for _, wt := range []string{unreached, dirty} {
 		v := r.judge("git worktree remove "+wt, row(wt))
 		assertRemovalDenied(t, v)
 		require.Len(t, v.Next, 1)
@@ -230,9 +230,10 @@ func TestWorktreeRemoveForceStillDeniesAndListsEveryFailure(t *testing.T) {
 	assertRemovalDenied(t, v, "first wip.txt", "it is locked, so", "1 commit(s) on it", "--force changes nothing")
 }
 
-// A finished job's result does not hold its commits, so they must be published or landed
-// in the caller's HEAD whatever the job's state; an exited job is still being graded.
-func TestWorktreeRemoveRequiresLandedCommitsWhateverTheJobState(t *testing.T) {
+// A finished job's result does not hold its commits. They must be published or
+// reached by the caller's HEAD whatever the job's state; an exited job is still
+// being graded.
+func TestWorktreeRemoveRequiresReachedCommitsWhateverTheJobState(t *testing.T) {
 	r := newWorktreeRepository(t)
 	wt := r.add("worker")
 	r.commit(wt)
@@ -433,14 +434,13 @@ func TestWorktreeRemoveRefusesAPathYourCheckoutChangedAfterThePick(t *testing.T)
 	wt, row := r.workerWorktree(jobtypes.StatePass)
 	picked := r.commitFiles(wt, map[string]string{"a.txt": "worker\n"})
 	r.git(r.main, "cherry-pick", "--no-commit", picked)
-	r.commitFiles(r.main, map[string]string{"extra.txt": "root\n"})
-	r.commitFiles(r.main, map[string]string{"a.txt": "root\n"})
+	r.commitFiles(r.main, map[string]string{"a.txt": "root\n", "extra.txt": "root\n"})
 	removal := r.judgeWith(rootSession(t, spawnedW1), r.main, "git worktree remove -f -f "+wt, row)
 	assertRemovalDenied(t, removal, "read differently in your checkout's HEAD, first a.txt")
 }
 
-// A cherry-pick lands a worker's commits under new ids, amended and with more beside
-// them; what it changed reads the same in the caller's HEAD, so nothing is lost.
+// A cherry-pick carries a worker's commits under new ids, with more beside them.
+// What it changed reads the same in the caller's HEAD, so nothing is lost.
 // A checkout a job's fork made is that job's: git removes its lock only with -f -f, which
 // would discard work too, so its owner is sent to magus, and a caller under another job is
 // refused.
@@ -533,7 +533,69 @@ func TestWorktreeRemovePassesCommitsYourCheckoutHoldsUnderNewHashes(t *testing.T
 	plain := r.add("plain")
 	picked = r.commitFiles(plain, map[string]string{"p.txt": "p\n"})
 	r.git(r.main, "cherry-pick", picked)
-	assert.Equal(t, ShellVerdict{}, r.judge("git worktree remove "+plain), "landed commits pass with no job at all")
+	assert.Equal(t, ShellVerdict{}, r.judge("git worktree remove "+plain), "reached commits pass with no job at all")
+}
+
+// sharedLines commits a ten-line file every later worktree branches from.
+func (r worktreeRepo) sharedLines() {
+	r.t.Helper()
+	r.commitFiles(r.main, map[string]string{"m.txt": numbered("1", "9")})
+	r.git(r.main, "update-ref", "refs/remotes/origin/main", "HEAD")
+}
+
+// numbered is ten lines whose first and ninth are given.
+func numbered(first, ninth string) string {
+	return fmt.Sprintf("%s\n2\n3\n4\n5\n6\n7\n8\n%s\n10\n", first, ninth)
+}
+
+// squashedThenEdited adds a worktree whose change your HEAD took in one commit.
+// HEAD then edits that line, so only the commit reads as the tip.
+func (r worktreeRepo) squashedThenEdited(name string) string {
+	r.t.Helper()
+	r.sharedLines()
+	wt := r.add(name)
+	r.commitFiles(wt, map[string]string{"m.txt": numbered("worker", "9")})
+	r.commitFiles(r.main, map[string]string{"m.txt": numbered("worker", "9"), "squash.txt": "x\n"})
+	r.commitFiles(r.main, map[string]string{"m.txt": numbered("root", "9")})
+	return wt
+}
+
+func TestWorktreeRemovePassesCommitsMergingWouldNotChange(t *testing.T) {
+	r := newWorktreeRepository(t)
+	r.sharedLines()
+	wt := r.add("merged")
+	r.commitFiles(wt, map[string]string{"m.txt": numbered("worker", "9")})
+	r.commitFiles(r.main, map[string]string{"m.txt": numbered("worker", "root")})
+
+	assert.Equal(t, ShellVerdict{}, r.judge("git worktree remove "+wt))
+}
+
+func TestWorktreeRemovePassesASquashYourCheckoutEditedSince(t *testing.T) {
+	r := newWorktreeRepository(t)
+	wt := r.squashedThenEdited("squashed")
+
+	assert.Equal(t, ShellVerdict{}, r.judge("git worktree remove "+wt))
+}
+
+// mergeless declines MergeTrees, as hg, jj and sapling do.
+type mergeless struct{ types.VCSDriver }
+
+func (mergeless) MergeTrees(context.Context, string, types.TreeMerge) (types.TreeMergeResult, error) {
+	return types.TreeMergeResult{}, &types.VCSUnsupportedError{VCS: "mergeless", Capability: types.CapTreeMerger}
+}
+
+func TestUnreachedSaysWhenMergingWasNotChecked(t *testing.T) {
+	r := newWorktreeRepository(t)
+	wt := r.add("ahead")
+	head := r.commit(wt)
+	res, err := vcs.Resolve(t.Context(), r.main, "", types.VCSOptions{Name: "git"})
+	require.NoError(t, err)
+
+	got := unreached(t.Context(), mergeless{res.VCS}, r.main, r.main, head, "")
+
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0], "first ahead.txt")
+	assert.Contains(t, got[0], "whether merging them would change anything was not checked")
 }
 
 // An unlock leaves a removal nothing to stop it, so it is judged by every condition but
@@ -692,6 +754,13 @@ func (s *WorktreePruneSuite) TestDeniesAGoneCheckoutWhoseCommitNoRemoteReaches()
 	s.Contains(full, fmt.Sprintf("restore with `git worktree add %s lost`", wt))
 }
 
+func (s *WorktreePruneSuite) TestPassesWhenYourCheckoutHoldsTheGoneCommitsChanges() {
+	wt := s.repo.squashedThenEdited("squashed")
+	s.Require().NoError(os.RemoveAll(wt))
+
+	s.Equal(ShellVerdict{}, s.repo.judge("git worktree prune"))
+}
+
 func (s *WorktreePruneSuite) TestPassesWhenTheGoneCommitIsOnARemoteRef() {
 	wt := s.repo.add("published")
 	head := s.repo.commit(wt)
@@ -743,7 +812,7 @@ func (s *RmOfAWorktreeSuite) TestDirectoryHoldingAWorktreeIsJudged() {
 	assertRemovalDenied(s.T(), r.judge("rm -rf "+filepath.Join(r.parent, "a*")), "1 commit(s) on it")
 }
 
-func (s *RmOfAWorktreeSuite) TestCleanLandedWorktreePasses() {
+func (s *RmOfAWorktreeSuite) TestCleanReachedWorktreePasses() {
 	s.Equal(ShellVerdict{}, s.r.judge("rm -rf "+s.done))
 }
 

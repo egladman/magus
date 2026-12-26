@@ -121,7 +121,7 @@ func judgeWorktreePrune(ctx context.Context, deps Dependencies, callDir string, 
 		if _, err := os.Stat(co.Root); err == nil || !errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		lost := unlanded(ctx, drv, gitDir, callDir, co.Head, res.Base)
+		lost := unreached(ctx, drv, gitDir, callDir, co.Head, res.Base)
 		if len(lost) == 0 {
 			continue
 		}
@@ -267,7 +267,7 @@ func judgeRemovalSite(ctx context.Context, deps Dependencies, at location, callD
 	lock := judgeCheckoutLock(deps, rows, scan.finished, co, s)
 	r.failed = append(r.failed, lock.failed...)
 	if co.Head != "" {
-		r.failed = append(r.failed, unlanded(ctx, drv, s.gitDir, callDir, co.Head, res.Base)...)
+		r.failed = append(r.failed, unreached(ctx, drv, s.gitDir, callDir, co.Head, res.Base)...)
 	}
 	r.addRemedy(scan, lock)
 	return r
@@ -639,11 +639,11 @@ func lockOwner(deps Dependencies, rows, finished []job.Job) string {
 	return ""
 }
 
-// unlanded reports the commits head carries that no remote-tracking ref and no base
-// reaches, unless every change they made reads the same in the HEAD of the checkout
-// holding callDir. A base naming nothing in this clone is left out: it reaches nothing,
-// so dropping it only makes the answer stricter.
-func unlanded(ctx context.Context, drv types.VCSDriver, dir, callDir, head, base string) []string {
+// unreached reports the commits head carries that no remote-tracking ref and no base
+// reaches, unless the HEAD of the checkout holding callDir holds their changes, as
+// [vcs.Reached] answers. A base naming nothing in this clone is left out: it reaches
+// nothing, so dropping it only makes the answer stricter.
+func unreached(ctx context.Context, drv types.VCSDriver, dir, callDir, head, base string) []string {
 	var bases []string
 	if base != "" {
 		if _, err := drv.FindCommit(ctx, dir, base); err == nil {
@@ -659,19 +659,19 @@ func unlanded(ctx context.Context, drv types.VCSDriver, dir, callDir, head, base
 		return nil
 	}
 	commits := fmt.Sprintf("%d commit(s) on it, newest %.12s, are on no remote-tracking ref or base branch", len(ids), ids[0])
-	lr, ok := drv.(types.LandingReporter)
-	if !ok {
-		return []string{fmt.Sprintf("%s, and this version control cannot tell whether your checkout holds their changes (`%s`)", commits, inspect)}
-	}
-	paths, err := lr.UnlandedPaths(ctx, callDir, head, "HEAD")
+	reach, err := vcs.Reached(ctx, drv, callDir, "HEAD", head)
 	switch {
-	case err != nil:
+	case err != nil && !errors.Is(err, types.ErrVCSUnsupported):
 		return []string{fmt.Sprintf("%s, and whether your checkout's HEAD holds their changes cannot be read (`%s`): %s", commits, inspect, err.Error())}
-	case len(paths) > 0:
-		return []string{fmt.Sprintf("%s, and %d path(s) they changed read differently in your checkout's HEAD, first %s (`%s`; `git diff %.12s HEAD -- %s`)",
-			commits, len(paths), paths[0], inspect, head, paths[0])}
+	case reach.Held:
+		return nil
 	}
-	return nil
+	why := fmt.Sprintf("%s, and %d path(s) they changed read differently in your checkout's HEAD, first %s (`%s`; `git diff %.12s HEAD -- %s`)",
+		commits, len(reach.Differ), reach.Differ[0], inspect, head, reach.Differ[0])
+	if err != nil {
+		why += "; whether merging them would change anything was not checked: " + err.Error()
+	}
+	return []string{why}
 }
 
 // removalSite is where a located removal or unlock acts.

@@ -77,7 +77,7 @@ func Checkpoint(ctx context.Context, dir string, res types.VCSResolution, preser
 // same in res.Base, and reports the handles it dropped. A capture with a
 // change the base lacks stays, however old.
 //
-// Only git can prove a capture landed. Mercurial and Sapling captures
+// Only git captures are judged. Mercurial and Sapling captures
 // accumulate and Jujutsu mints none; all answer with an empty list.
 func PrunePreserved(ctx context.Context, dir string, res types.VCSResolution) ([]string, error) {
 	if res.VCS == nil {
@@ -87,14 +87,15 @@ func PrunePreserved(ctx context.Context, dir string, res types.VCSResolution) ([
 		return nil, nil
 	}
 	if res.Base == "" {
-		return nil, errors.New("vcs prune-preserved: no base to judge a capture landed against")
+		return nil, errors.New("vcs prune-preserved: no base to judge a capture against")
 	}
-	return pruneLandedGit(ctx, dir, res.Base)
+	return pruneReachedGit(ctx, dir, res.Base)
 }
 
-// pruneLandedGit deletes the refs Preserve anchored whose content landed in
-// into. A ref it cannot judge stays, and the failure is returned.
-func pruneLandedGit(ctx context.Context, dir, into string) ([]string, error) {
+// pruneReachedGit deletes the refs Preserve anchored whose changed paths read
+// the same in into. [Reached]'s other rules are not proof enough to delete the
+// only copy. A ref it cannot judge stays, and the failure is returned.
+func pruneReachedGit(ctx context.Context, dir, into string) ([]string, error) {
 	opts := gitOpts{Isolated: true}
 	listed, err := gitOutput(ctx, dir, opts, "for-each-ref", "--sort=committerdate",
 		"--format=%(refname) %(objectname) %(contents:subject)", preservedRefPrefix)
@@ -111,12 +112,12 @@ func pruneLandedGit(ctx context.Context, dir, into string) ([]string, error) {
 			continue
 		}
 		name, sha := fields[0], fields[1]
-		unlanded, err := gitVCS{}.UnlandedPaths(ctx, dir, sha, into)
+		reach, err := Reached(ctx, gitVCS{}, dir, into, sha)
 		if err != nil {
 			failed = append(failed, fmt.Errorf("capture %s: %w", sha, err))
 			continue
 		}
-		if len(unlanded) > 0 {
+		if !reach.Held || reach.By != ReachSame {
 			continue
 		}
 		if _, err := gitOutput(ctx, dir, opts, "update-ref", "-d", name, sha); err != nil {

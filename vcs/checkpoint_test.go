@@ -286,6 +286,30 @@ func (s *PreserveChangedSuite) TestAnUnabsorbedCaptureIsKept() {
 	s.Contains(gitListPreserved(s.T(), s.dir), cp.Preserved)
 }
 
+// Merging the capture onto a base that made its edit beside another changes
+// nothing, yet the file reads otherwise there, so the capture stays.
+func (s *PreserveChangedSuite) TestACaptureOnlyAMergeHoldsIsKept() {
+	lines := func(first, ninth string) string { return fmt.Sprintf("%s\n2\n3\n4\n5\n6\n7\n8\n%s\n10\n", first, ninth) }
+	writeFile(s.T(), s.dir, "m.txt", lines("1", "9"))
+	gitRun(s.T(), s.dir, "add", "m.txt")
+	gitRun(s.T(), s.dir, "commit", "-qm", "shared")
+	writeFile(s.T(), s.dir, "m.txt", lines("edit", "9"))
+	cp, _, err := PreserveChanged(s.T().Context(), s.dir, s.res)
+	s.Require().NoError(err)
+	writeFile(s.T(), s.dir, "m.txt", lines("edit", "base"))
+	gitRun(s.T(), s.dir, "commit", "-qam", "the same edit and more")
+
+	s.res.Base = "work"
+	dropped, err := PrunePreserved(s.T().Context(), s.dir, s.res)
+	s.Require().NoError(err)
+	s.Empty(dropped)
+	s.Contains(gitListPreserved(s.T(), s.dir), cp.Preserved)
+	sha := gitRun2(s.T(), s.dir, "rev-parse", preservedRefPrefix+cp.Preserved)
+	reach, err := Reached(s.T().Context(), gitVCS{}, s.dir, "work", sha)
+	s.Require().NoError(err)
+	s.Equal(ReachMerge, reach.By, "the case the merge rule would have deleted")
+}
+
 func (s *PreserveChangedSuite) TestAnAbsorbedCaptureIsDropped() {
 	writeFile(s.T(), s.dir, "a.txt", "alpha changed\n")
 	cp, _, err := PreserveChanged(s.T().Context(), s.dir, s.res)
