@@ -226,15 +226,17 @@ Edge is one directed graph edge (a "link").
 
 Source: [graph.proto](https://github.com/egladman/magus/blob/main/proto/magus/graph/v1alpha1/graph.proto).
 
-| Field        | Type                | # | Description                                           |
-| ------------ | ------------------- | - | ----------------------------------------------------- |
-| `source`     | string              | 1 |                                                       |
-| `target`     | string              | 2 |                                                       |
-| `relation`   | string              | 3 |                                                       |
-| `confidence` | string              | 4 |                                                       |
-| `score`      | double              | 5 |                                                       |
-| `provenance` | string              | 6 |                                                       |
-| `attrs`      | map<string, string> | 7 | relation-specific (transport on a declared call, ...) |
+| Field         | Type                | # | Description                                           |
+| ------------- | ------------------- | - | ----------------------------------------------------- |
+| `source`      | string              | 1 |                                                       |
+| `target`      | string              | 2 |                                                       |
+| `relation`    | string              | 3 |                                                       |
+| `confidence`  | string              | 4 |                                                       |
+| `score`       | double              | 5 |                                                       |
+| `provenance`  | string              | 6 |                                                       |
+| `attrs`       | map<string, string> | 7 | relation-specific (transport on a declared call, ...) |
+| `diagnostics` | repeated string     | 8 | MGS codes the graph build found on the edge, sorted   |
+| `cut`         | repeated string     | 9 | values a size cap cut: provenance or attrs.<key>      |
 
 Used by: [QueryNodes (response)](graph.md#querynodes).
 
@@ -362,14 +364,16 @@ Node is one graph node.
 
 Source: [graph.proto](https://github.com/egladman/magus/blob/main/proto/magus/graph/v1alpha1/graph.proto).
 
-| Field    | Type                | # | Description                                 |
-| -------- | ------------------- | - | ------------------------------------------- |
-| `id`     | string              | 1 |                                             |
-| `kind`   | string              | 2 |                                             |
-| `label`  | string              | 3 |                                             |
-| `doc`    | string              | 4 |                                             |
-| `source` | string              | 5 | path or path:line provenance                |
-| `attrs`  | map<string, string> | 6 | kind-specific (charm pointer, MGS URL, ...) |
+| Field         | Type                | # | Description                                              |
+| ------------- | ------------------- | - | -------------------------------------------------------- |
+| `id`          | string              | 1 |                                                          |
+| `kind`        | string              | 2 |                                                          |
+| `label`       | string              | 3 |                                                          |
+| `doc`         | string              | 4 |                                                          |
+| `source`      | string              | 5 | path or path:line provenance                             |
+| `attrs`       | map<string, string> | 6 | kind-specific (charm pointer, MGS URL, ...)              |
+| `diagnostics` | repeated string     | 7 | MGS codes the graph build found on the node, sorted      |
+| `cut`         | repeated string     | 8 | values a size cap cut: label, doc, source or attrs.<key> |
 
 Used by: [ExplainNode (response)](graph.md#explainnode), [QueryNodes (response)](graph.md#querynodes).
 

@@ -1,0 +1,12 @@
+{"ts":1700000000000,"kind":"agent_command","action":"shell.command","outcome":"ok","request_ref":"push","preview":"guard: defer","cwd":"hack"}
+{"ts":1700000001000,"kind":"agent_command","action":"shell.command","outcome":"ok","request_ref":"stash","preview":"guard: deny","cwd":"hack/retro/testdata/replay/gone"}
+{"ts":1700000002000,"kind":"agent_command","action":"shell.command","outcome":"ok","request_ref":"loosened","preview":"guard: deny","cwd":"hack/retro/testdata/replay/gone"}
+{"ts":1700000003000,"kind":"agent_command","action":"shell.command","lease":"ended-job","outcome":"ok","request_ref":"orphan","preview":"guard: defer","cwd":"hack"}
+{"ts":1700000004000,"kind":"agent_command","action":"shell.command","lease":"demo-job","outcome":"ok","request_ref":"leased","preview":"guard: defer","cwd":"hack"}
+{"ts":1700000005000,"kind":"agent_command","action":"file.write","outcome":"ok","request_ref":"write","preview":"guard: defer","cwd":"hack"}
+{"ts":1700000006000,"kind":"agent_spawn","action":"general-purpose","outcome":"ok","request_ref":"spawn"}
+{"ts":1700000007000,"kind":"agent_command","action":"shell.command","outcome":"ok","request_ref":"vanished","preview":"guard: defer","cwd":"hack"}
+{"ts":1700000008000,"kind":"agent_command","action":"Bash","outcome":"ok","request_ref":"timing","preview":"observed","cwd":"hack"}
+{"ts":1700000009000,"kind":"guard_policy","action":"committed","outcome":"ok","request_ref":"policy"}
+{"ts":1700000010000,"kind":"agent_command","action":"file.read","outcome":"ok","request_ref":"read","preview":"guard: defer","cwd":"hack"}
+{"ts":1700000011000,"kind":"agent_command","action":"shell.command","outcome":"ok","request_ref":"broken","preview":"guard: defer","cwd":"hack"}

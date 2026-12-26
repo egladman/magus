@@ -159,15 +159,9 @@ var (
 	firstPerson = regexp.MustCompile(`\b(?:I|I'm|I'd|I'll|I've|me|my|myself)\b`)
 )
 
-// tense reports a claim in the future tense and a first-person account of a
-// change. Prose describes the code after the change in the present tense, and
-// names the code as the actor.
-//
-// Only "we", "I" or "our" as the actor of a change is reported, in every kind of
-// text. A first-person statement of intent is the author's to make, so a pull
-// request is not held to a stricter rule. A Markdown page may speak as the
-// project ("we believe", "our users"), the voice docs/design/ and the
-// decision records argue in.
+// tense reports a claim in the future tense. Prose describes the code after
+// the change in the present tense; a section [WithFutureSections] names may
+// speak of later work.
 func tense(in input) []Finding {
 	var out []Finding
 
@@ -187,9 +181,21 @@ func tense(in input) []Finding {
 				Match:   m, Line: para.lineAt(at[0]),
 			})
 		}
+	}
 
-		actors := changeActor.FindAllStringIndex(para.text, -1)
-		for _, at := range actors {
+	return out
+}
+
+// changeActorAccount reports "we", "I" or "our" as the actor of a change. A
+// page names the code as the actor. A signed text does not carry the rule:
+// its author is "I" there. A Markdown page may still speak as the project
+// ("we believe", "our users"), the voice docs/design/ and the decision
+// records argue in.
+func changeActorAccount(in input) []Finding {
+	var out []Finding
+
+	for _, para := range paragraphs(in.prose, mentionsMasked) {
+		for _, at := range changeActor.FindAllStringIndex(para.text, -1) {
 			m := para.text[at[0]:at[1]]
 			out = append(out, Finding{
 				Message: fmt.Sprintf("Name the code, not the author, in '%s': say what the change does.", m),

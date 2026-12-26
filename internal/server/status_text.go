@@ -268,7 +268,7 @@ func PrintWorkByOwner(w io.Writer, r broker.WorkReport, now time.Time) {
 					deadline = "past its deadline"
 				}
 				fmt.Fprintf(tw, "    %s\tpid %d\tup %s\tslots %d\t%s\t%s\t%s\n", work.Kind, work.PID,
-					cmp.Or(sessions.FormatDur(now.Sub(work.Since).Round(time.Second)), "0s"), max(work.Slots, 1), deadline,
+					cmp.Or(sessions.FormatDur(now.Sub(work.Since).Round(time.Second)), "0s"), work.Slots, deadline,
 					truncate(work.Command, 60), work.Dir)
 			}
 		}

@@ -35,6 +35,8 @@ message Node {
   string doc = 4;
   string source = 5; // path or path:line provenance
   map<string, string> attrs = 6; // kind-specific (charm pointer, MGS URL, ...)
+  repeated string diagnostics = 7; // MGS codes the graph build found on the node, sorted
+  repeated string cut = 8; // values a size cap cut: label, doc, source or attrs.<key>
 }
 
 // Edge is one directed graph edge (a "link").
@@ -46,6 +48,8 @@ message Edge {
   double score = 5;
   string provenance = 6;
   map<string, string> attrs = 7; // relation-specific (transport on a declared call, ...)
+  repeated string diagnostics = 8; // MGS codes the graph build found on the edge, sorted
+  repeated string cut = 9; // values a size cap cut: provenance or attrs.<key>
 }
 
 // GraphService answers the questions the CLI's query/explain/path/stats verbs answer, over the

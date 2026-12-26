@@ -693,6 +693,9 @@ func authoringInvocation(call hint.Invocation, dynamic bool) bool {
 		case "graph":
 			// It writes only magus's own index, and a stale-index refusal names it as the fix.
 			return len(words) > 1 && words[1] == "build"
+		case "spell":
+			// measureLineWrites judges where it writes, by spellPullPlace.
+			return len(words) > 1 && words[1] == "pull"
 		}
 	}
 	return false

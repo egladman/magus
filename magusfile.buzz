@@ -133,6 +133,14 @@ magus\modelTiers(modeltiers\ModelTier, default: modeltiers\ModelTier.routine,
     },
     bounds: modeltiers\bounds, skills: modeltiers\skills);
 
+// race-test's policy, which the raced units ci runs on separate shards share.
+final RACED_POLICY = {<str: any>,
+    "timeout": "60m",
+    "memory_mb": 10240,
+    "slots": 4,
+    "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
+};
+
 // Outputs are declared per target with ctx.writesFiles: a project-wide set would let
 // a go-build hit restore a stale MAGUS.md.
 magus\project({
@@ -288,12 +296,11 @@ magus\project({
             "slots": 4,
             "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
         },
-        "race-test": {
-            "timeout": "60m",
-            "memory_mb": 10240,
-            "slots": 4,
-            "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
-        },
+        "race-test": RACED_POLICY,
+        "race-test-guard": RACED_POLICY,
+        "race-test-server": RACED_POLICY,
+        "race-test-interp": RACED_POLICY,
+        "race-test-rest": RACED_POLICY,
         // cmd/magus alone, so it runs beside test's other needs.
         "cli-test": {
             "timeout": "25m",
@@ -1352,7 +1359,6 @@ export fun mocks_generate(ctx: magus\Context, args: [str]) > void !> any {
 // hand-authored.
 export fun skills_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.writesFiles([
-        ".claude/skills/gopherbuzz-self-improve*/**",
         ".claude/skills/magus-architecture-review*/**",
 		".claude/skills/magus-test-design*/**",
         ".claude/skills/magus-buzz-review*/**",
@@ -1370,7 +1376,6 @@ export fun skills_generate(ctx: magus\Context, args: [str]) > void !> any {
         ".claude/skills/magus-sdk*/**",
         ".claude/skills/magus-vcs-hygiene*/**",
         ".claude/skills/magus-workspace-rules*/**",
-        ".agents/skills/gopherbuzz-self-improve*/**",
         ".agents/skills/magus-architecture-review*/**",
 		".agents/skills/magus-test-design*/**",
         ".agents/skills/magus-buzz-review*/**",
@@ -1405,8 +1410,7 @@ export fun skills_generate(ctx: magus\Context, args: [str]) > void !> any {
         ".opencode/skills/magus-run*/**",
         ".opencode/skills/magus-sdk*/**",
         ".opencode/skills/magus-vcs-hygiene*/**",
-        ".opencode/skills/magus-workspace-rules*/**",
-        ".opencode/skills/gopherbuzz-self-improve*/**"]);
+        ".opencode/skills/magus-workspace-rules*/**"]);
     _ = magus\cmd("agent", args: ["install", ".claude/skills", "--force"], opts: magus\CommandOptions{quiet = true});
     _ = magus\cmd("agent", args: ["install", ".agents/skills", "--force"], opts: magus\CommandOptions{quiet = true});
     _ = magus\cmd("agent", args: ["install", ".opencode/skills", "--force"], opts: magus\CommandOptions{quiet = true});
@@ -3075,17 +3079,68 @@ fun test_inputs(ctx: magus\Context) > void {
     ctx.readsFiles(["MAGUS.md"]);
 }
 
-// Runs the race-enabled suite separately from the CLI and Buzz suites.
+// Runs the whole race-enabled suite, apart from the CLI and Buzz suites. ci runs it as
+// the four race-test-* units, so each can take its own shard.
 export fun race_test(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(generate, harness_install, proofreadlib\proofread_build);
-    final ran = raced_test(ctx, args: args, coverage: "-cover");
+    ctx.writesFiles([".magus/coverage.race.out", ".magus/coverage.race.-*.out"]);
+    final ran = raced_test(ctx, args: args, coverage: "-coverprofile=" + cov\profilePath(RACE_PROFILE, args: args));
     if (ran.error -> e) { throw e.message; }
 }
 
-fun raced_test(ctx: magus\Context, args: [str], coverage: str) > result\Result::<bool> {
+// Apart from COVERAGE_PROFILE, so the merge never rewrites a cached output.
+final RACE_PROFILE = ".magus/coverage.race.out";
+
+// The package prefixes each raced unit claims; rest takes every package the others
+// leave. Each unit is a target race_test_<unit>, which ci needs.
+final RACE_UNITS = {
+    "guard": ["internal/guard", "internal/agent", "internal/handler", "internal/jobs", "internal/queue"],
+    "server": ["internal/server", "internal/graph", "internal/cache", "internal/doctor", "internal/dry",
+        "internal/service", "internal/sessions", "internal/spell", "libs"],
+    "interp": ["internal/interp", "internal/workspace", "cmd", "std", "vcs", "types"],
+    "rest": [<str>],
+};
+
+// Races the packages RACE_UNITS gives guard; ci runs it on a shard of its own.
+export fun race_test_guard(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.writesFiles([".magus/coverage.race.guard*.out"]);
+    if (raced_unit(ctx, args: args, unit: "guard").error -> e) { throw e.message; }
+}
+
+// Races the packages RACE_UNITS gives server; ci runs it on a shard of its own.
+export fun race_test_server(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.writesFiles([".magus/coverage.race.server*.out"]);
+    if (raced_unit(ctx, args: args, unit: "server").error -> e) { throw e.message; }
+}
+
+// Races the packages RACE_UNITS gives interp; ci runs it on a shard of its own.
+export fun race_test_interp(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.writesFiles([".magus/coverage.race.interp*.out"]);
+    if (raced_unit(ctx, args: args, unit: "interp").error -> e) { throw e.message; }
+}
+
+// Races the packages RACE_UNITS gives rest; ci runs it on a shard of its own.
+export fun race_test_rest(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.writesFiles([".magus/coverage.race.rest*.out"]);
+    if (raced_unit(ctx, args: args, unit: "rest").error -> e) { throw e.message; }
+}
+
+// Races the packages RACE_UNITS gives unit into the profile its target declares, so
+// coverage_measure finds it after a cache hit.
+fun raced_unit(ctx: magus\Context, args: [str], unit: str) > result\Result::<bool> {
+    try {
+        ctx.needs(generate, harness_install, proofreadlib\proofread_build);
+        final profile = cov\profilePath(".magus/coverage.race.{unit}.out", args: args);
+        return raced_test(ctx, args: args, coverage: "-coverprofile=" + profile, unit: unit);
+    } catch (err: any) {
+        return result\caught::<bool>(err, doing: "race the " + unit + " unit");
+    }
+}
+
+fun raced_test(ctx: magus\Context, args: [str], coverage: str, unit: str? = null) > result\Result::<bool> {
     try {
         test_inputs(ctx);
-        final raced = raced_packages(ctx);
+        final raced = raced_packages(ctx, unit: unit);
         if (raced.error -> e) { return result\Result::<bool>{ error = e }; }
         go["go-test"](ctx.withEnv({"GOEXPERIMENT": "jsonv2"}),
             {"args": ["-race", "-timeout=15m", "-covermode=atomic", coverage] + raced.value! + args});
@@ -3095,7 +3150,9 @@ fun raced_test(ctx: magus\Context, args: [str], coverage: str) > result\Result::
     }
 }
 
-fun raced_packages(ctx: magus\Context) > result\Result::<[str]> {
+// Every package of the root module but cmd/magus, or those one raced unit owns. The
+// rest unit is the complement, so the four units take each listed package exactly once.
+fun raced_packages(ctx: magus\Context, unit: str? = null) > result\Result::<[str]> {
     try {
         final located = cov\modulePath(fs\readFile("go.mod"));
         if (located.error -> e) {
@@ -3116,7 +3173,38 @@ fun raced_packages(ctx: magus\Context) > result\Result::<[str]> {
         if (raced.len() < 2) {
             return result\fail::<[str]>("test: `go list ./...` named " + "{raced.len()}" + " package(s) to race; expected the whole module");
         }
-        return result\ok::<[str]>(raced);
+        if (unit == null) { return result\ok::<[str]>(raced); }
+
+        final used = mut {<str: bool>};
+        final selected = mut [<str>];
+        foreach (pkg in raced) {
+            final dir = if (pkg == located.value!) "." else pkg.sub(located.value!.len() + 1);
+            var owner = "rest";
+            foreach (name, prefixes in RACE_UNITS) {
+                foreach (prefix in prefixes) {
+                    if (dir == prefix or dir.startsWith(prefix + "/")) {
+                        if (owner != "rest" and owner != name) {
+                            return result\fail::<[str]>("test: raced units " + owner + " and " + name + " both claim " + dir);
+                        }
+                        owner = name;
+                        used[prefix] = true;
+                    }
+                }
+            }
+            if (owner == unit) { selected.append(pkg); }
+        }
+        foreach (name, prefixes in RACE_UNITS) {
+            foreach (prefix in prefixes) {
+                if (!used.hasKey(prefix)) {
+                    return result\fail::<[str]>("test: raced unit " + name + " claims " + prefix + ", which go list does not name");
+                }
+            }
+        }
+        // As above: an empty selection would test the current directory alone.
+        if (selected.len() == 0) {
+            return result\fail::<[str]>("test: raced unit " + unit! + " selects no package");
+        }
+        return result\ok::<[str]>(selected);
     } catch (err: any) {
         return result\caught::<[str]>(err, doing: "test: list the packages to race");
     }
@@ -3214,9 +3302,19 @@ export fun coverage_render(ctx: magus\Context, args: [str]) > void !> any {
 // console imports this project, so run `magus run test console` beside it.
 // CI runs this on main after its shards, so each suite replays their entry.
 export fun coverage_measure(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(generate, test, gopherbuzz\test, diagnostics\test,
+    ctx.writesFiles([".magus/coverage.out"]);
+    // The units ci runs under gha, not test: a replay needs the target a shard stored.
+    ctx.needs(generate, race_test_guard, race_test_server, race_test_interp, race_test_rest,
+        cli_test, gopherbuzz\test, diagnostics\test,
         conventionslib\test, testpairing\test, scipbuzz\test, xdg\test, textlib\test, clikit\test, termkit\test,
         safetyscissors\test, oci\test, secrets\test, codec\test, spelllib\test, buzz_test);
+    var profile = fs\readFile(CMD_MAGUS_PROFILE);
+    foreach (unit in RACE_UNITS.keys()) {
+        final merged = cov\mergeProfiles(fs\readFile(".magus/coverage.race.{unit}.out"), second: profile);
+        if (merged.error -> e) { throw e.message; }
+        profile = merged.value!;
+    }
+    fs\writeFile(COVERAGE_PROFILE, content: profile);
 }
 
 // Runs the in-file `test "..." {}` blocks in this repo's Buzz modules through magus's
@@ -3312,6 +3410,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "libs/reagent/**/*.go", "libs/reagent/**/*.md",
                     "libs/result/result.buzz", "libs/result/*.go",
                     "libs/pine/*.go", "libs/pine/*.buzz", "libs/pine/*.md", "libs/pine/demo/*", "libs/pine/testdata/*.buzz",
+                    "libs/pine/analyzers.yaml", "libs/conventions/namewords/refused-words.yaml",
                    // proofread's staleness check hashes the labeled cases the binary embeds.
                     "libs/proofread/internal/calibrate/cases/*.txtar", "libs/proofread/proofread.buzz",
                     "libs/proofread/testdata/*.css",
@@ -3334,7 +3433,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                      "libs/reagent/analyzers.yaml", "libs/clikit/analyzers.yaml", "libs/codec/analyzers.yaml",
                      "libs/conventions/analyzers.yaml", "libs/diagnostics/analyzers.yaml", "libs/embed/analyzers.yaml",
                      "libs/kustomize/analyzers.yaml", "libs/proofread/train/analyzers.yaml", "libs/safetyscissors/analyzers.yaml",
-                     "libs/scipbuzz/analyzers.yaml", "libs/oci/analyzers.yaml", "libs/secrets/analyzers.yaml", "libs/termkit/analyzers.yaml",
+                     "libs/scry/analyzers.yaml", "libs/scipbuzz/analyzers.yaml", "libs/oci/analyzers.yaml", "libs/secrets/analyzers.yaml", "libs/termkit/analyzers.yaml",
                      "libs/testpairing/analyzers.yaml", "libs/text/analyzers.yaml", "libs/textsearch/analyzers.yaml",
                      "libs/xdg/analyzers.yaml", "libs/spell/analyzers.yaml",
                     "internal/agent/catalog.go", "internal/agent/skills/*/SKILL.md",
@@ -3350,19 +3449,19 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "libs/diagnostics/**/*.md", "libs/diagram/**/*.md",
                     "libs/gopherbuzz/**/*.md", "libs/testpairing/**/*.md",
                     "libs/textsearch/**/*.md", "libs/scipbuzz/**/*.md", "libs/xdg/**/*.md", "libs/spell/**/*.md", "libs/text/**/*.md", "libs/termkit/**/*.md",
-                    "libs/clikit/**/*.md", "libs/kustomize/**/*.md", "libs/safetyscissors/**/*.md", "libs/oci/**/*.md", "libs/secrets/**/*.md", "libs/codec/**/*.md",
+                    "libs/clikit/**/*.md", "libs/kustomize/**/*.md", "libs/safetyscissors/**/*.md", "libs/oci/**/*.md", "libs/secrets/**/*.md", "libs/codec/**/*.md", "libs/scry/**/*.md",
                     "proto/**/*.md",
                     "**/*_test.go", "libs/conventions/**/*_test.go", "libs/proofread/**/*_test.go",
                     "libs/diagnostics/**/*_test.go", "libs/diagram/**/*_test.go",
                     "libs/gopherbuzz/**/*_test.go", "libs/testpairing/**/*_test.go",
                     "libs/scipbuzz/**/*_test.go", "libs/xdg/**/*_test.go", "libs/spell/**/*_test.go", "libs/text/**/*_test.go", "libs/termkit/**/*_test.go",
-                    "libs/clikit/**/*_test.go", "libs/safetyscissors/**/*_test.go", "libs/oci/**/*_test.go", "libs/secrets/**/*_test.go", "libs/codec/**/*_test.go",
+                    "libs/clikit/**/*_test.go", "libs/safetyscissors/**/*_test.go", "libs/oci/**/*_test.go", "libs/secrets/**/*_test.go", "libs/codec/**/*_test.go", "libs/scry/**/*_test.go",
                     "**/*.go",
                     "libs/conventions/**/*.go", "libs/proofread/go.mod", "libs/proofread/go.sum",
                     "libs/proofread/**/*.go", "libs/proofread/train/**/*.go",
                     "libs/diagnostics/**/*.go", "libs/diagram/**/*.go", "libs/gopherbuzz/**/*.go",
                     "libs/scipbuzz/**/*.go", "libs/testpairing/**/*.go", "libs/xdg/**/*.go", "libs/spell/**/*.go", "libs/text/**/*.go", "libs/termkit/**/*.go",
-                    "libs/clikit/**/*.go", "libs/embed/**/*.go", "libs/train/**/*.go", "libs/safetyscissors/**/*.go", "libs/oci/**/*.go", "libs/secrets/**/*.go", "libs/codec/**/*.go",
+                    "libs/clikit/**/*.go", "libs/embed/**/*.go", "libs/train/**/*.go", "libs/safetyscissors/**/*.go", "libs/oci/**/*.go", "libs/secrets/**/*.go", "libs/codec/**/*.go", "libs/scry/**/*.go",
                     "libs/spell/**/*.ts", "console/**/*.ts", "docs/**/*.ts",
                     "docs/guides/integrations/agents/**/*.ts", "libs/textsearch/**/*.ts",
                     "docs/guides/integrations/agents/**/*.tsx",
@@ -3372,7 +3471,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "libs/diagnostics/**/*.buzz", "libs/diagram/**/*.buzz", "libs/gopherbuzz/**/*.buzz",
                     "libs/scipbuzz/**/*.buzz", "libs/testpairing/**/*.buzz", "libs/textsearch/**/*.buzz",
                     "libs/xdg/**/*.buzz", "libs/text/**/*.buzz", "libs/clikit/**/*.buzz", "libs/termkit/**/*.buzz", "libs/embed/**/*.buzz",
-                    "libs/train/**/*.buzz", "libs/proofread/train/**/*.buzz", "libs/safetyscissors/**/*.buzz", "libs/oci/**/*.buzz", "libs/secrets/**/*.buzz", "libs/codec/**/*.buzz",
+                    "libs/train/**/*.buzz", "libs/proofread/train/**/*.buzz", "libs/safetyscissors/**/*.buzz", "libs/oci/**/*.buzz", "libs/secrets/**/*.buzz", "libs/codec/**/*.buzz", "libs/scry/**/*.buzz",
                     "proto/**/*.buzz",
                     "**/*.css", "console/**/*.css", "docs/**/*.css",
                     "**/*.html", "console/**/*.html", "docs/**/*.html",
@@ -3392,8 +3491,9 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
 // Fails when a local host installation lacks what its wired harness spell renders,
 // naming each file and the command that merges it. It only reads: magus never writes
 // host config. The reads are what `magus describe harness` plans from.
+//
+// lint leaves it out: an install first would write what it reads.
 export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(harness_install);
     ctx.readsFiles(["magusfile.buzz", "magusfiles/build/harness.buzz", "libs/spell/*/harness/**/*.buzz", "libs/spell/claude-code/mod/*.buzz",
                     ".claude/settings.json", ".cursor/hooks.json", ".codex/hooks.json",
                     ".codex/rules/*.rules", "opencode.json"]);
@@ -3406,7 +3506,7 @@ export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
 }
 
 // Installs every wired harness's host files into the checkout. A clean checkout, such as
-// the queue gate's, has none, and the tests and harness-drift read them.
+// the queue gate's, has none, and the tests read them.
 export fun harness_install(ctx: magus\Context, args: [str]) > void !> any {
     ctx.writesFiles([
         ".claude/magus/tools/*", ".codex/magus/tools/*",
@@ -3437,7 +3537,7 @@ export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
 // actionlint. govulncheck lives in `security`.
 //
 // Files after `--` scope every tool to them, and only a finding at one of them fails.
-// Format, generate, harness-drift and the wasm build judge the whole tree, so only bare lint
+// Format, generate and the wasm build judge the whole tree, so only bare lint
 // runs them.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     // Every branch runs gen/custom-gcl/custom-gcl, and only custom_gcl links it.
@@ -3464,6 +3564,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
                         "libs/proofread/train/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/safetyscissors/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/scipbuzz/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/scry/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/oci/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/secrets/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/ssg/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
@@ -3477,7 +3578,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
                         "proto/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "testdata/latex/onepage/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}"]);
     } else {
-        ctx.needs(conventions, harness_drift, conventions_test, conformance_base);
+        ctx.needs(conventions, conventions_test, conformance_base);
         // Dependencies inherit rw. Bare lint checks Go even when the caller enables writes.
         if (!ctx.hasCharm("rw")) {
             ctx.needs(golangci_lint);
@@ -3661,12 +3762,11 @@ export fun ci(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(format, gopherbuzz\format, diagnostics\format, conventionslib\format,
         testpairing\format, scipbuzz\format, xdg\format, textlib\format, clikit\format, termkit\format,
         safetyscissors\format, oci\format, secrets\format, codec\format, spelllib\format);
-    // go-build's harness install writes the hook files harness-drift reads (MGS4008). The
-    // order lives here, not in harness-drift, so a worker's bare lint never builds.
+    // In its own call so build finishes before lint and test start.
     ctx.needs(build);
     if (ctx.hasCharm("gha")) {
         // Direct dependencies become separately schedulable units in the saved plan.
-        ctx.needs(lint, race_test, cli_test, advice_test, buzz_test);
+        ctx.needs(lint, race_test_guard, race_test_server, race_test_interp, race_test_rest, cli_test, advice_test, buzz_test);
         if (ctx.hasCharm("integration")) { ctx.needs(compress_cgo_test, completion_test); }
     } else {
         ctx.needs(lint, test);

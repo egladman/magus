@@ -561,6 +561,9 @@ type phaseLog struct {
 	deps *Dependencies
 	// denied is whether denyLapse refused the call for the clock.
 	denied bool
+	// unread is whether an unverified read did not finish, whether or not its own phase
+	// lapsed.
+	unread bool
 	calls  []*openedCall
 }
 
@@ -727,6 +730,26 @@ func (l *phaseLog) lapseDenied() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.denied
+}
+
+// markUnread records that an unverified read did not finish.
+func (l *phaseLog) markUnread() {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.unread = true
+}
+
+// wentUnread reports what markUnread recorded.
+func (l *phaseLog) wentUnread() bool {
+	if l == nil {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.unread
 }
 
 // settle records the dependencies the judgment loaded, for a lapse to grade the call by.

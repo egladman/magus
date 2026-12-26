@@ -95,8 +95,8 @@ No command writes your `AGENTS.md`, by design.
 `magus agent install` prints the managed magus block (between its begin and end
 markers, on stderr) and you paste it in.
 
-That is a deliberate limit, not a missing feature. `magus agent
-install-agents-md` used to manage the block in place: creating the file when
+That is a deliberate limit, not a missing feature. An earlier installer command
+used to manage the block in place: creating the file when
 absent, replacing the block on re-run, preserving your bytes outside the
 markers. It was the careful version of an installer appending to your `.bashrc`,
 and still the wrong shape. The file belongs to you, merge logic like that is

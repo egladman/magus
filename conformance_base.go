@@ -716,7 +716,7 @@ func (m *Magus) measureTree(ctx context.Context, tree string, plan baseIndexPlan
 	g := knowledge.NewGraph()
 	// The tree walk gives every file its node and line count, as the head graph's does, so a
 	// file no index defines a symbol in is measured too.
-	in := knowledge.Inputs{Graph: graph, Symbols: syms, Root: tree, Tree: knowledge.WalkTree(tree)}
+	in := knowledge.Inputs{Graph: graph, Symbols: syms, Root: tree, Tree: knowledge.WalkTree(tree), Commands: m.docsCommands}
 	for _, sh := range knowledge.AssembleShards(in) {
 		g.Merge(sh.Nodes, sh.Edges)
 	}

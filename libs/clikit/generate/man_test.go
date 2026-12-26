@@ -8,7 +8,47 @@ import (
 
 	"github.com/egladman/magus/libs/clikit/command"
 	"github.com/egladman/magus/libs/clikit/configuration"
+	"github.com/stretchr/testify/suite"
 )
+
+type HiddenSuite struct{ suite.Suite }
+
+func TestHiddenSuite(t *testing.T) { suite.Run(t, new(HiddenSuite)) }
+
+// withHidden hides one top-level command and one nested one that declares a flag.
+var withHidden = command.Command{Name: "tool", Short: "do things", Usage: "tool <subcommand>", Children: []command.Command{
+	{Name: "run", Short: "run a target", Usage: "tool run", Children: []command.Command{
+		{Name: "build", Short: "build it"},
+		{Name: "rotate", Short: "trim logs", Hidden: true, Flags: []command.Flag{{Name: "keep", Kind: command.Int, Doc: "how many"}}},
+	}},
+	{Name: "debug", Short: "internal worker", Hidden: true},
+}}
+
+func (s *HiddenSuite) TestRoffGivesAHiddenCommandNoPageAndNoMention() {
+	pages, err := Roff(withHidden, toolConfig, "", "")
+	s.Require().NoError(err)
+	s.Len(pages, 2)
+	for _, p := range pages {
+		s.NotContains(string(p.Content), "debug", p.Name)
+		s.NotContains(string(p.Content), "rotate", p.Name)
+	}
+}
+
+func (s *HiddenSuite) TestMarkdownGivesAHiddenCommandNoPageAndNoMention() {
+	pages, err := Markdown(withHidden, toolConfig, "registry.go")
+	s.Require().NoError(err)
+	s.Len(pages, 2)
+	for _, p := range pages {
+		s.NotContains(string(p.Content), "debug", p.Name)
+		s.NotContains(string(p.Content), "rotate", p.Name)
+	}
+}
+
+func (s *HiddenSuite) TestCompletionLeavesAHiddenCommandOut() {
+	got, err := Completion("bash", withHidden.Children)
+	s.Require().NoError(err)
+	s.Equal(`    local subcommands="run"`, got)
+}
 
 // tool is a small tree with every section the renderers emit.
 var tool = command.Command{

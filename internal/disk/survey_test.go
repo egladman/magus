@@ -22,6 +22,7 @@ type SurveySuite struct {
 	path      string
 	list      string
 	refs      string
+	holders   string
 	unique    string
 	jobs      types.JobList
 	cwds      string
@@ -48,6 +49,7 @@ branch refs/heads/agent-topic
 
 `, root, s.path)
 	s.refs = "refs/heads/agent-topic def \nrefs/heads/agent-only 123 \n"
+	s.holders = "refs/heads/agent-topic\nrefs/remotes/origin/main\n"
 	s.unique = "123\n"
 	s.cwds = "p1\nfcwd\nn/\n"
 	s.jobs = types.JobList{}
@@ -91,6 +93,9 @@ func (s *SurveySuite) git(_ context.Context, args []string, _ string) (string, i
 		}
 		return s.unique, 0, nil
 	case "for-each-ref":
+		if args[len(args)-2] == "--contains" {
+			return s.holders, 0, nil
+		}
 		return s.refs, 0, nil
 	case "--no-optional-locks":
 		if args[len(args)-1] == "--ignored" {
@@ -214,6 +219,22 @@ func (s *SurveySuite) TestIncludedRootMustStillBeAuthorized() {
 	s.Require().Equal("removable", items[0].Class)
 	got := s.apply(items)
 	s.Contains(got[0].Result, "outside the managed worktree directories")
+	s.Empty(s.mutations)
+}
+
+func (s *SurveySuite) TestABranchOnlyItselfHoldsIsKept() {
+	s.holders = "refs/heads/agent-topic\n"
+	got := s.apply(s.plan())
+	s.Equal("removed", got[0].Result)
+	s.Contains(got[1].Result, "would leave it to the reflog")
+	s.Equal([][]string{{"worktree", "remove", s.path}}, s.mutations)
+}
+
+func (s *SurveySuite) TestAWorktreeWhoseHeadNoRefHoldsIsKept() {
+	s.holders = ""
+	got := s.apply(s.plan())
+	s.Contains(got[0].Result, "no ref holds its head def")
+	s.Equal("skipped: its worktree was not removed", got[1].Result)
 	s.Empty(s.mutations)
 }
 

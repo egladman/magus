@@ -1560,6 +1560,61 @@ func BenchmarkStoreAtRealSize(b *testing.B) {
 	}
 }
 
+// atScaleRows is over ended rows followed by live rows, each sized like a real one. Half
+// the live rows are exited in checkout, so the sweep may probe whether their work landed.
+func atScaleRows(over, live int, now int64, checkout string) []job.Job {
+	rows := realSizedRows(over+live, now, checkout)
+	for i := range rows {
+		rows[i].Parent = ""
+		switch {
+		case i < over && i%2 == 0:
+			rows[i].State = job.StatePass
+		case i < over:
+			rows[i].State = job.StateNoReturn
+		case i%2 == 0:
+			rows[i].State, rows[i].Registered = job.StateExited, 0
+		default:
+			rows[i].State, rows[i].Registered = job.StateRunning, now-60
+		}
+	}
+	return rows
+}
+
+// BenchmarkStoreListAtScale reads a store of 1000 rows, 990 of them over, as a hot caller
+// does with and without the sweep. probes/op is the landing probes started.
+func BenchmarkStoreListAtScale(b *testing.B) {
+	now := time.Now().Unix()
+	s := NewStore(Location{StateBase: b.TempDir(), CacheDir: b.TempDir(), Root: b.TempDir(), Actor: &job.Actor{}})
+	var retain time.Duration
+	stale := 2 * time.Hour
+	s.retain, s.staleAfter = &retain, &stale
+	s.clock = func() time.Time { return time.Unix(now, 0) }
+	probes := 0
+	s.landed = func(context.Context, job.Job) string { probes++; return "" }
+	checkout := b.TempDir()
+	require.NoError(b, s.Rewrite(b.Context(), func(f *job.Rows) error {
+		f.Jobs = atScaleRows(990, 10, now, checkout)
+		return nil
+	}))
+
+	for _, tc := range []struct {
+		name string
+		opt  job.ListOption
+	}{{"including-ended", job.IncludingEnded()}, {"swept", job.Swept()}} {
+		b.Run(tc.name, func(b *testing.B) {
+			probes = 0
+			var n int
+			for b.Loop() {
+				got, err := s.List(b.Context(), tc.opt)
+				require.NoError(b, err)
+				n = len(got)
+			}
+			b.ReportMetric(float64(n), "rows")
+			b.ReportMetric(float64(probes)/float64(b.N), "probes/op")
+		})
+	}
+}
+
 // A store another commit stamped is this build's to write, however much newer that
 // commit is: only a schema this magus cannot act on refuses (see
 // TestStoreRefusesAFileItCannotActOn).
@@ -1664,6 +1719,48 @@ func (s *jobSuite) TestTheJobStoreMigratesSeveralVersionsFromWhereItStands() {
 	s.Equal("ship it", spec["parent"], "migrations 2 and 3 ran, in order, before the write")
 	s.Equal("abc123", spec["checkpoint"])
 	s.Equal(string(storeVersion(3)), storedLines(s.T(), path)[0]["api_version"])
+}
+
+// liveAtUpgrade is a store at version 11 holding job build running, its header carrying
+// writer. It returns the store one injected migration past that, over the same file.
+func (s *jobSuite) liveAtUpgrade(writer string) (*Store, string) {
+	chain := jobMigrations()[:11]
+	header := fmt.Sprintf("%s%s}", strings.TrimSuffix(headerAt(storeVersion(11)), "}"), writer)
+	old, path, _ := s.migratingStore(fmt.Sprintf("%s\n%s\n", header, recordLine("build", "Running", "Running", "", "")), chain...)
+	return old.withMigrations(append(slices.Clone(chain), renamed(12, "aim", "parent"))), path
+}
+
+func (s *jobSuite) TestAnUpgradeOverALiveJobNamesTheWriterThatFinishesIt() {
+	s.Run("a release names its install line", func() {
+		next, path := s.liveAtUpgrade(`,"writer":{"version":"v0.4.3","commit":"0123456789abcdef"}`)
+		before, err := os.ReadFile(path)
+		s.Require().NoError(err)
+
+		_, err = next.Read(s.T().Context())
+
+		s.Require().ErrorContains(err, fmt.Sprintf("job build is running: finish it before this magus upgrades the job store from %s, with magus v0.4.3 (commit 0123456789ab), which wrote it last: install that release with `magus self update --version v0.4.3` (this workspace declares no checkout.bootstrap script to build commit 0123456789ab with)", storeVersion(11)))
+		got, err := os.ReadFile(path)
+		s.Require().NoError(err)
+		s.Equal(before, got, "nothing was migrated")
+	})
+
+	s.Run("a declared checkout.bootstrap is the other way to that build", func() {
+		next, _ := s.liveAtUpgrade(`,"writer":{"version":"v0.4.3","commit":"0123456789abcdef"}`)
+		s.Require().NoError(os.WriteFile(filepath.Join(next.root, "magus.yaml"), []byte("checkout:\n  bootstrap: hack/bootstrap.buzz\n"), 0o600))
+
+		_, err := next.Read(s.T().Context())
+
+		s.Require().ErrorContains(err, "install that release with `magus self update --version v0.4.3`, or run `")
+		s.ErrorContains(err, " buzz hack/bootstrap.buzz -- -C .` in a checkout at commit 0123456789ab")
+	})
+
+	s.Run("a header with no writer says it names none", func() {
+		next, _ := s.liveAtUpgrade("")
+
+		_, err := next.Read(s.T().Context())
+
+		s.Require().ErrorContains(err, fmt.Sprintf("job build is running: finish it before this magus upgrades the job store from %s, but its header names no writer, so nothing names the magus that can finish it", storeVersion(11)))
+	})
 }
 
 func (s *jobSuite) TestTheJobStoreAtItsVersionIsLeftAlone() {
@@ -2024,7 +2121,12 @@ type fenceSuite struct {
 
 func TestFence(t *testing.T) { suite.Run(t, new(fenceSuite)) }
 
-func (s *fenceSuite) SetupTest() { s.loc = tempLocation(s.T(), s.T().TempDir()) }
+// SetupTest roots the store in a committed repository, since Grade digests the tree
+// before its append reaches the fence.
+func (s *fenceSuite) SetupTest() {
+	root, _ := committedRepository(s.T())
+	s.loc = tempLocation(s.T(), root)
+}
 
 func (s *fenceSuite) TestStaleBinaryWritesNothing() {
 	stale := types.DiagnosticErrorf(types.WorkspaceNeedsNewerMagus, "built from another contract")
@@ -2050,6 +2152,72 @@ func (s *fenceSuite) TestStaleBinaryWritesNothing() {
 	s.NoFileExists(path)
 }
 
+// storeFiles is every file beside the store's rows, by name, as bytes.
+func (s *fenceSuite) storeFiles(st *Store) map[string]string {
+	path, err := st.Path()
+	s.Require().NoError(err)
+	entries, err := os.ReadDir(filepath.Dir(path))
+	s.Require().NoError(err)
+	files := map[string]string{}
+	for _, e := range entries {
+		body, err := os.ReadFile(filepath.Join(filepath.Dir(path), e.Name()))
+		s.Require().NoError(err)
+		files[e.Name()] = string(body)
+	}
+	return files
+}
+
+// refusedStale asserts err is the fence's refusal and the store's files are before.
+func (s *fenceSuite) refusedStale(st *Store, before map[string]string, err error) {
+	_, ok := errors.AsType[*staleWriterError](err)
+	s.True(ok, "got %v", err)
+	s.Equal(before, s.storeFiles(st), "nothing was written")
+}
+
+func (s *fenceSuite) TestStaleBinaryAppendsToNoLog() {
+	ctx := s.T().Context()
+	var stale error
+	s.loc.Skew = func(string) error { return stale }
+	st := NewStore(s.loc)
+	plant(s.T(), st, lease("a"))
+	s.Require().NoError(st.RecordAttempt(ctx, job.Attempt{Job: "a", N: 1, Status: job.AttemptStatus{Started: 1, Ended: 2, End: job.AttemptEndExit}}))
+	_, err := st.Grant(ctx, "a", "rule", 0)
+	s.Require().NoError(err)
+	before := s.storeFiles(st)
+	stale = types.DiagnosticErrorf(types.WorkspaceNeedsNewerMagus, "built from another contract")
+
+	s.Run("RecordAttempt", func() {
+		s.refusedStale(st, before, st.RecordAttempt(ctx, job.Attempt{Job: "a", N: 2, Status: job.AttemptStatus{Started: 3, Ended: 4, End: job.AttemptEndExit}}))
+	})
+	s.Run("Grant", func() {
+		_, err := st.Grant(ctx, "a", "other", 0)
+		s.refusedStale(st, before, err)
+	})
+	s.Run("Revoke", func() {
+		_, err := st.Revoke(ctx, "a", "rule")
+		s.refusedStale(st, before, err)
+	})
+	s.Run("ConsumeGrant", func() {
+		_, err := st.ConsumeGrant(ctx, lease("a"), "rule")
+		s.refusedStale(st, before, err)
+	})
+	s.Run("Grade", func() {
+		_, err := st.Grade(ctx, "a", nil)
+		s.refusedStale(st, before, err)
+	})
+	s.Run("ChangeLiveAttempt", func() {
+		_, err := st.ChangeLiveAttempt(ctx, "a", func(a *job.Attempt) bool {
+			a.Status.Ended = 3
+			return true
+		})
+		s.refusedStale(st, before, err)
+	})
+	s.Run("a swept List", func() {
+		_, _ = st.List(ctx, job.IncludingEnded(), job.Swept())
+		s.Equal(before, s.storeFiles(st), "nothing was written")
+	})
+}
+
 func (s *fenceSuite) TestNoSkewSaysSoOnce() {
 	s.loc.Skew = nil
 	st := NewStore(s.loc)
@@ -2060,4 +2228,51 @@ func (s *fenceSuite) TestNoSkewSaysSoOnce() {
 	path, err := st.Path()
 	s.Require().NoError(err)
 	s.Equal(fmt.Sprintf("job: this magus fills no contract check into its job store, so nothing judged it against the contract %s carries before it wrote %s\n", s.loc.Root, path), notices.String())
+}
+
+// StoreHookPinSuite proves the store's own end and delete writes pin a row's work first,
+// which every reap verdict and `magus job rm` goes through.
+type StoreHookPinSuite struct {
+	suite.Suite
+	work  heldWork
+	store *Store
+}
+
+func TestStoreHookPinSuite(t *testing.T) {
+	suite.Run(t, new(StoreHookPinSuite))
+}
+
+func (s *StoreHookPinSuite) SetupTest() {
+	s.work = newHeldWork(s.T())
+	s.store = NewStore(tempLocation(s.T(), s.work.repo.Root()))
+}
+
+func (s *StoreHookPinSuite) TestAVerdictEndingARowPinsTheWork() {
+	plant(s.T(), s.store, s.work.row("w"))
+	ended, err := s.store.Update(s.T().Context(), "w", func(r *job.Job) { r.State = job.StateFail })
+	s.Require().NoError(err)
+	s.Equal(job.StateFail, ended.State)
+	s.work.requireKept(s.T(), "w")
+}
+
+func (s *StoreHookPinSuite) TestDeletingARowPinsTheWork() {
+	row := s.work.row("w")
+	row.State = job.StateNoReturn
+	plant(s.T(), s.store, row)
+	_, err := s.store.Delete(s.T().Context(), "w", true)
+	s.Require().NoError(err)
+	s.work.requireKept(s.T(), "w")
+}
+
+func (s *StoreHookPinSuite) TestARowWhoseWorkCannotBePinnedIsNotDeleted() {
+	dir := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, ".git"), fmt.Appendf(nil, "gitdir: %s\n", filepath.Join(dir, "missing")), 0o644))
+	row := s.work.row("w")
+	row.State, row.CheckoutRoot = job.StateNoReturn, dir
+	plant(s.T(), s.store, row)
+	_, err := s.store.Delete(s.T().Context(), "w", true)
+	s.Require().ErrorContains(err, "row stays")
+	rows, err := s.store.List(s.T().Context(), job.IncludingEnded())
+	s.Require().NoError(err)
+	s.Len(rows, 1)
 }

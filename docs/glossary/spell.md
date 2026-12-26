@@ -1,14 +1,17 @@
 ---
 title: Spell
 order: 6
-description: "A language/runtime adapter (e.g. go, md) that maps generic targets onto a toolchain's real commands."
+description: "Buzz that magus calls by reserved function names and acts on: a toolchain adapter (e.g. go, markdown) or a provider such as CI, review or an agent host."
 tags: [glossary, core-model]
 ---
 
 # Spell
 
-A language/runtime adapter (e.g. `go`, `md`) that maps generic targets onto a
-toolchain's real commands.
+Buzz that magus calls by reserved function names and acts on. A toolchain
+spell maps targets onto one tool's real commands and tells the cache which
+files matter. A provider spell does one job magus knows nothing about, such as
+a CI system, a review host or an agent host. A magusfile binds or selects
+every spell; none is inferred. Compare [Skill](skill.md), which an agent reads.
 
 ## Example
 
@@ -42,5 +45,6 @@ In the code (`magus refs <name>` lists every site):
 ## See also
 
 - [Spells](../concepts/spells.md)
+- [Spells and skills](../concepts/spells-and-skills.md)
 - [Cantrip](cantrip.md)
 - [Op](op.md)

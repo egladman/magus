@@ -9,6 +9,7 @@ import "proc";
 import "result";
 import "std";
 import "encoding/json";
+import "encoding/yaml";
 import "magus";
 import "magus/lint";
 import "libs/analyzer/support" as support;
@@ -22,6 +23,9 @@ export final CATALOG = "internal/agent/catalog.go";
 // it is read by path rather than handed in.
 final CONFIG = ".markdownlint.json";
 
+// POLICY holds the description budgets under proofread.settings.skill-template.
+final POLICY = "analyzers.yaml";
+
 final RULES = "skill-description-budget,skill-set-description-budget,ambiguous-ci-word";
 
 final JUDGE = "{proofread\home}/{proofread\command}";
@@ -32,7 +36,7 @@ final JUDGE = "{proofread\home}/{proofread\command}";
 export fun reads() > [str] {
     return [CATALOG, "{SKILLS}/*/SKILL.md", "{SKILLS}/*/reference.md", "hack/policy/proofread.buzz", "libs/proofread/go.mod",
         "libs/proofread/go.sum", "libs/proofread/**/*.go", "libs/proofread/proofread.buzz",
-        "libs/text/ambiguity/*.go", ".markdownlint.json"];
+        "libs/text/ambiguity/*.go", ".markdownlint.json", POLICY];
 }
 
 // Entry is one listing with the description still YAML-escaped.
@@ -211,8 +215,24 @@ fun markdownlintText(text: str, results: str) > result\Result::<[any]> {
     }
 }
 
+// budgetsOf is policy's skill-template budgets as proofread's --budgets JSON, "" when it
+// sets none and the strict ones apply.
+export fun budgetsOf(policy: str) > result\Result::<str> {
+    try {
+        final doc: {str: any} = yaml\parse(policy) ?? {<str: any>};
+        final section: {str: any} = doc["proofread"] ?? {<str: any>};
+        final settings: {str: any} = section["settings"] ?? {<str: any>};
+        if (settings["skill-template"] == null) {
+            return result\ok::<str>("");
+        }
+        return result\ok::<str>(json\stringify(settings["skill-template"]));
+    } catch (err: any) {
+        return result\caught::<str>(err);
+    }
+}
+
 // judge runs the description rules over setText(entries) in one run of the built proofread.
-fun judge(dir: str, entries: [Entry]) > result\Result::<[any]> {
+fun judge(dir: str, entries: [Entry], budgets: str) > result\Result::<[any]> {
     try {
         final listing = "{dir}/skills.md";
         fs\writeFile(listing, content: setText(entries));
@@ -221,8 +241,14 @@ fun judge(dir: str, entries: [Entry]) > result\Result::<[any]> {
             return result\Result::<[any]>{ error = written.error };
         }
         final table = written.value!;
+        final args = mut ["skill-template", "--decisions", table, "--only", RULES];
+        if (budgets != "") {
+            args.append("--budgets");
+            args.append(budgets);
+        }
+        args.append(listing);
         final run = proc\exec(path\abs("{proofread\home}/{proofread\binary}"),
-            args: ["skill-template", "--decisions", table, "--only", RULES, listing],
+            args: args,
             opts: proc\ExecOptions{ quiet = true, allowFailure = true }) catch null;
         fs\remove(table) catch void;
         // Exit 1 is a deny finding, written to stdout like any other.
@@ -237,7 +263,7 @@ fun judge(dir: str, entries: [Entry]) > result\Result::<[any]> {
 }
 
 // judgeDescriptions judges each installed description under dir against the catalog.
-fun judgeDescriptions(dir: str, catalog: Path) > result\Result::<[Finding]> {
+fun judgeDescriptions(dir: str, catalog: Path, policy: Path) > result\Result::<[Finding]> {
     final entries = entriesIn(dir);
     if (entries.error != null) {
         return result\Result::<[Finding]>{ error = entries.error };
@@ -246,7 +272,15 @@ fun judgeDescriptions(dir: str, catalog: Path) > result\Result::<[Finding]> {
     if (text.error != null) {
         return result\Result::<[Finding]>{ error = text.error };
     }
-    final rows = judge(dir, entries: entries.value!);
+    final typed = support\read(policy);
+    if (typed.error != null) {
+        return result\Result::<[Finding]>{ error = typed.error };
+    }
+    final budgets = budgetsOf(typed.value!);
+    if (budgets.error != null) {
+        return result\Result::<[Finding]>{ error = budgets.error };
+    }
+    final rows = judge(dir, entries: entries.value!, budgets: budgets.value!);
     if (rows.error != null) {
         return result\Result::<[Finding]>{ error = rows.error };
     }
@@ -257,6 +291,10 @@ export fun check(files: [Path]) > [Finding] !> any {
     final catalog = support\named(files, p: CATALOG);
     if (catalog == null) {
         return [support\missing(CATALOG)];
+    }
+    final policy = support\named(files, p: POLICY);
+    if (policy == null) {
+        return [support\missing(POLICY)];
     }
     final rendered = render();
     if (rendered.error != null) {
@@ -274,7 +312,7 @@ export fun check(files: [Path]) > [Finding] !> any {
             found.append(f);
         }
     }
-    final judgedFound = judgeDescriptions(dir, catalog: catalog!);
+    final judgedFound = judgeDescriptions(dir, catalog: catalog!, policy: policy!);
     if (judgedFound.error != null) {
         found.append(Finding{ path = JUDGE, message = "proofread did not run, so no skill description was judged: {judgedFound.error!.message}",
             hint = "Run `{proofread\build}`, then {proofread\home}/{proofread\binary} skill-template, and read why it stopped." });
@@ -300,6 +338,12 @@ test "a render's description is read without its quotes, and a body line is not 
     assert\equal(descriptionOf("---\nname: x\ndescription: \"Run it.\"\n---\n\n# X\n"), want: "Run it.", message: "quoted");
     assert\equal(descriptionOf("# X\n\ndescription: \"Run it.\"\n"), want: null, message: "no frontmatter");
     assert\equal(descriptionOf("---\nname: x\n---\ndescription: y\n"), want: null, message: "past the frontmatter");
+}
+
+test "the policy's skill-template settings become the budgets, and none leaves them strict" {
+    assert\equal(budgetsOf("proofread:\n  settings:\n    skill-template: \{description: 150\}\n").value!,
+        want: "\{\"description\":150\}", message: "set");
+    assert\equal(budgetsOf("proofread:\n  baseline: \{\}\n").value!, want: "", message: "unset");
 }
 
 test "the set has one block per skill, each description on line 4i+3" {

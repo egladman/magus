@@ -286,6 +286,16 @@ export fun proofread_docs_generate(ctx: magus\Context, args: [str]) > void !> an
     if (r6.error -> failed) { throw failed.message; }
 }
 
+// docs-measure writes proofread's Shape and rule counts per docs page to stdout.
+export fun docs_measure(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(proofreadmod\proofread_build);
+    ctx.readsFiles(["**/*.md", workspace\file(".gitattributes"), workspace\file(".markdownlintignore"),
+        workspace\file("hack/dev/summarize-docs.buzz"), workspace\file("hack/lint/markdown-proofread.buzz"),
+        workspace\file("hack/policy/proofread.buzz"), workspace\file("libs/analyzer/support.buzz"),
+        proofreadmod\file("proofread.buzz")]);
+    _ = magus\cmd("buzz", args: ["../hack/dev/summarize-docs.buzz", ".."]);
+}
+
 // Published measurements do not depend on the Go generators or their toolchain.
 export fun benchmark_docs_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles([workspace\file("benchmarks/agent/reports/**/*.md"), workspace\file("benchmarks/BENCHMARKS.md")]);
@@ -479,8 +489,12 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
 }
 // lint runs conventions, typos, tsc and Biome, plus the lint of each project the site embeds.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    // Named files are judged alone: the tree's drift is not theirs.
-    if (args.len() > 0) {
+    // Named files are judged alone: the tree's drift is not theirs. The magusfile and
+    // analyzers.yaml configure every check below, so naming either runs them all.
+    final configures = args.filter(fun (i: int, a: str) > bool => a == "magusfile.buzz" or a == "analyzers.yaml");
+    if (configures.len() > 0) {
+        magus\log.info("lint: " + configures.join(", ") + " configures the lint, so the whole lint runs");
+    } else if (args.len() > 0) {
         conventions(ctx, args: args);
         return;
     }

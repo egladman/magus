@@ -198,7 +198,7 @@ func declareModelTiers(ctx context.Context, sess *buzz.Session, tiers, def, host
 	enum, cases, ok := tiers.EnumDef()
 	if !ok {
 		return tier.Declaration{}, modelTierUnusable(modelTiersMember,
-			"tiers must be an enum, such as enum ModelTier { routine, bounded, design, frontier }, cheapest first, got %s", tiers.Kind())
+			"tiers must be an enum, such as enum ModelTier { routine, bulk, bounded, design, frontier }, cheapest first, got %s", tiers.Kind())
 	}
 	if len(cases) == 0 {
 		return tier.Declaration{}, modelTierUnusable(modelTiersMember, "enum %s declares no cases", enum)

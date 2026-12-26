@@ -45,7 +45,7 @@ A single tool-native command a target composes (long form: operation); the middl
 
 ### Spell
 
-A language/runtime adapter (e.g. go, md) that maps generic targets onto a toolchain's real commands. [Spell in full](glossary/spell.md).
+Buzz that magus calls by reserved function names and acts on: a toolchain adapter (e.g. go, markdown) or a provider such as CI, review or an agent host. [Spell in full](glossary/spell.md).
 
 ### Cantrip
 
@@ -74,6 +74,10 @@ The language magusfiles are written in (the .buzz engine). [Buzz in full](glossa
 ### Engine
 
 The interpreter a magusfile runs on; magus embeds the Buzz engine. [Engine in full](glossary/engine.md).
+
+### Provider
+
+The spell a magusfile selects to do one contract magus knows nothing about, such as review, CI or secrets. A provider spell is named \<vendor>-\<product>, its directory under libs/spell with / written as -. [Provider in full](glossary/provider.md).
 
 ## Execution and caching
 

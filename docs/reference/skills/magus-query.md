@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `33b497969a39` |
+| `skill-content` | `307c72bcad60` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -125,6 +125,7 @@ Free-text terms plus field matchers. Matchers filter; free text RANKS. Matcher: 
 - `build`: free text ranked by BM25F over names, signatures, paths, docs; any one word matches; fewer words than the query = PARTIAL match
 - `internal/trail`: term holding `/` must appear whole
 - `kind=spell`: only that node kind
+- `kind=symbol`: Go and other compiled code: `magus query "kind=symbol id=~(?i)parse"`. `kind=function`: Buzz callables only. Unknown kind refused (MGS7007).
 - `project=pkg/foo`: everything project owns
 - `relation=uses`: seed from nodes touching that edge
 - `id=build`: substring match on node ID
@@ -375,6 +376,9 @@ Free-text terms plus field matchers. Matchers filter; free text RANKS. A matcher
   needs any one word; one holding fewer words than the query is a PARTIAL match
 - `internal/trail`: a term holding `/` must appear whole
 - `kind=spell`: only that node kind
+- `kind=symbol`: Go and other compiled code, as in
+  `magus query "kind=symbol id=~(?i)parse"`. `kind=function` holds only Buzz callables,
+  and a kind that names nothing is refused (MGS7007)
 - `project=pkg/foo`: everything the project owns: the project node, its
   targets, and the files/functions/docs whose source lives under it (nested
   projects claim their own; the root `.` owns only what no nested project does)

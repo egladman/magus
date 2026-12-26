@@ -51,6 +51,40 @@ func (s *probeEnvironmentSuite) TestStateLandsInTheScratchDir() {
 	s.NoFileExists(filepath.Join(caller, "recorded"))
 }
 
+// trailingMagus denies every event, and records it in the workspace's trail unless it
+// was asked for a dry run.
+const trailingMagus = "#!/bin/sh\ncat >/dev/null\n" +
+	"[ \"$MAGUS_DRY_RUN\" = 1 ] || { mkdir -p .magus/activity && echo s1 >>.magus/activity/events.jsonl; }\n" +
+	"printf 'deny'\n"
+
+func (s *probeEnvironmentSuite) TestAProbeAddsNothingToTheWorkspaceTrail() {
+	s.T().Setenv("MAGUS_DRY_RUN", "0")
+	w := testkit.NewWorkspace(s.T())
+	root := w.Root()
+	w.WriteExecutable("magus", trailingMagus)
+	writeProbeableHarness(s.T(), root, "trail", probeCommand)
+
+	result, err := VerifyHarness(untimedProbes(), root, "trail")
+	s.Require().NoError(err)
+	s.Equal(HarnessVerified, result.Status, result.Reason)
+	s.NoFileExists(filepath.Join(root, ".magus", "activity", "events.jsonl"))
+}
+
+// A wrapped line is run as its bare magus invocation, not through sh.
+func (s *probeEnvironmentSuite) TestAWrappedLineProbeAddsNothingToTheWorkspaceTrail() {
+	s.T().Setenv("MAGUS_DRY_RUN", "0")
+	w := testkit.NewWorkspace(s.T())
+	root := w.Root()
+	w.WriteExecutable("magus", trailingMagus)
+	registerWrappedHost(s.T())
+	mergeHarness(s.T(), root, "wrapped-host")
+
+	result, err := VerifyHarness(untimedProbes(), root, "wrapped-host")
+	s.Require().NoError(err)
+	s.Equal(HarnessVerified, result.Status, result.Reason)
+	s.NoFileExists(filepath.Join(root, ".magus", "activity", "events.jsonl"))
+}
+
 // A probe cut off by the deadline is reported with the command that probes it again.
 func (s *probeEnvironmentSuite) TestAProbeTimeoutNamesTheReprobeCommand() {
 	w := testkit.NewWorkspace(s.T())
@@ -483,7 +517,13 @@ func TestFailOpenSuite(t *testing.T) { suite.Run(t, new(failOpenSuite)) }
 
 func (s *failOpenSuite) SetupTest() {
 	s.w = testkit.NewWorkspace(s.T())
-	registerHarnessSpell(s.T(), "wrapped-host", fmt.Sprintf(`{
+	registerWrappedHost(s.T())
+}
+
+// registerWrappedHost declares a harness whose one hook line is wrappedHookLine.
+func registerWrappedHost(t *testing.T) {
+	t.Helper()
+	registerHarnessSpell(t, "wrapped-host", fmt.Sprintf(`{
   "api_version": "magus.harness/v1alpha1",
   "id": "wrapped-host",
   "display": {"name": "Wrapped Host"},

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -17,7 +18,11 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/log/attr"
+	"github.com/egladman/magus/internal/recorder"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/types"
 )
 
@@ -135,6 +140,9 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 			store.EndDry(row)
 			return row, nil
 		}
+		if err := store.pinWork(ctx, rows[i]); err != nil {
+			return rows[i], err
+		}
 		row, err := store.Update(ctx, id, apply)
 		if err != nil {
 			return row, err
@@ -173,13 +181,18 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 	if err != nil {
 		return job.Job{}, err
 	}
+	if err := store.refuseUnstoredVerdicts(rows[i], *result); err != nil {
+		return job.Job{}, err
+	}
 	tree := WorkTree(store.root, rows[i])
 	postconditions := rows[i].EffectivePostconditions()
 	changed := func() ([]string, map[string]bool) {
 		return rowFiles(tree, Observed{}, *result, store.generated), namedFiles(tree, postconditions, result.ChangedPaths)
 	}
-	graded := gradedRow(tree, rows[i], Observed{}, *result)
-	if err := refuseWrongRun(graded, attempt, postconditionAttempts, workspaceDefaultCharms(tree), changed, store.testSelection()); err != nil {
+	ws, unknown := store.loadedWorkspace()
+	claim := Observed{projects: ws.Projects, projectsUnknown: unknown}
+	graded := gradedRow(tree, rows[i], claim, *result)
+	if err := refuseWrongRun(graded, attempt, postconditionAttempts, workspaceDefaultCharms(tree), claim, changed, store.testSelection()); err != nil {
 		return job.Job{}, err
 	}
 	if err := refuseFailedRunWithoutFollowUp(*result, attempt, postconditionAttempts); err != nil {
@@ -256,7 +269,9 @@ func refuseFailedRunWithoutFollowUp(result job.Result, primary job.CapturedRun, 
 // charm set included. A postcondition the row does not declare is left for the wait.
 // changed is what the result claims: exit reads no diff, and the wait does. It
 // loads the workspace, so only a run the check does not name verbatim asks.
-func refuseWrongRun(row job.Job, primary job.CapturedRun, gates []job.PostconditionAttempt, defaults []string, changed func() ([]string, map[string]bool), selection testSelection) error {
+func refuseWrongRun(row job.Job, primary job.CapturedRun, gates []job.PostconditionAttempt, defaults []string, claim Observed,
+	changed func() ([]string, map[string]bool), selection testSelection,
+) error {
 	postconditions, err := effectiveChecks(row)
 	if err != nil {
 		return err
@@ -268,12 +283,18 @@ func refuseWrongRun(row job.Job, primary job.CapturedRun, gates []job.Postcondit
 		if i < 0 || ranCheck(postconditions[i].Check, attempt, defaults, selection) {
 			return nil
 		}
+		c := postconditions[i].Check
 		files, named := changed()
-		if ranOver(postconditions[i].Check, attempt, defaults, files, named, selection) {
+		files = claim.lintable(c, files)
+		if ranOver(c, attempt, defaults, files, named, selection) {
 			return nil
 		}
+		gap := runGap(c, attempt, files, named, selection)
+		if note := claim.lintUnknown(c); note != "" {
+			gap += "; " + note
+		}
 		return fmt.Errorf("jobs: postcondition %q cites output ref %q, which records `%s`, and its check runs `%s`%s: cite a run of that check, or file it as owed with no output_ref",
-			id, attempt.Ref, recordedCommand(attempt), expectedCommand(postconditions[i].Check, defaults), runGap(postconditions[i].Check, attempt, files, named, selection))
+			id, attempt.Ref, recordedCommand(attempt), expectedCommand(c, defaults), gap)
 	}
 	if primary.Found {
 		if err := check(job.PrimaryPostconditionID, primary); err != nil {
@@ -356,6 +377,9 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 		if err != nil {
 			return job.Status{}, err
 		}
+		if err := store.refuseUnstoredVerdicts(jobs[i], *result); err != nil {
+			return job.Status{}, err
+		}
 	}
 
 	tree := WorkTree(store.root, jobs[i])
@@ -374,6 +398,8 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 		}
 	}
 	seen.TestSelection = store.testSelection()
+	ws, unknown := store.loadedWorkspace()
+	seen.projects, seen.projectsUnknown = ws.Projects, unknown
 	seen.tries = attempts
 	seen.Stale = staleRuns(ctx, tree, seen, ev.result, store.generated, ev.runs()...)
 	seen.changedFiles = rowFiles(tree, seen, ev.result, store.generated)
@@ -388,10 +414,12 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 	}
 
 	var status job.Status
+	var heldForRoot string
 	_, err = store.Mutate(ctx, id, job.AsVerdict, func(row *job.Job, exists bool, now int64) error {
 		if !exists {
 			return fmt.Errorf("jobs: there is no job %q", id)
 		}
+		heldForRoot = ""
 		held := gradedRow(tree, inheritPostconditions(*row, jobs), seen, ev.result)
 		status = VerifyGates(held, ev.result, ev.attempt, ev.postconditionAttempts, jobs, seen)
 		// A verdict declares nothing, so the row keeps this generation through the write.
@@ -416,6 +444,15 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 				At:                 now,
 				ObservedGeneration: generation,
 			}
+			// Rework cannot clear what the harness blocked, so the row keeps its commits
+			// and write paths for the root's own run.
+			if blocked := blockedGates(status); row.State == job.StateExited && len(blocked) > 0 {
+				heldForRoot = fmt.Sprintf("%s stays %s for the root: the harness blocked postcondition(s) %s, which its worker cannot clear:"+
+					" run each where nothing blocks it and grade that run with `%s`",
+					row.ID, row.State, strings.Join(blocked, ", "), hint.JobReap.With(row.ID, "--evidence", "<postcondition>=<ref>"))
+				status.Notes = append(status.Notes, heldForRoot)
+				return nil
+			}
 			if note := reclaimForRework(row, filed, jobs); note != "" {
 				status.Notes = append(status.Notes, note)
 			}
@@ -431,7 +468,38 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 	if err != nil {
 		return job.Status{}, err
 	}
+	// No worker acts on an exited row, so a note alone leaves the root to poll for it.
+	if heldForRoot != "" {
+		noteAttention(ctx, store.root, blockedSource, id, heldForRoot)
+	}
 	return status, nil
+}
+
+// blockedSource is the attention source of a row that waits for the root to run the
+// checks the harness blocked.
+const blockedSource = "magus/blocked"
+
+// blockedGates are the ids of status's unmet postconditions when every violation it holds
+// is one of a postcondition owed as [owedBlocked], and none otherwise.
+func blockedGates(status job.Status) []string {
+	var ids []string
+	held := map[string]bool{}
+	for _, gate := range status.Gates {
+		if len(gate.Violations) == 0 {
+			continue
+		}
+		if _, blocked := blockedRef(gate.Owed); !blocked || owedReasonError(gate.Owed) != nil {
+			return nil
+		}
+		ids = append(ids, gate.ID)
+		for _, violation := range prefixedGateViolations(gate) {
+			held[violation] = true
+		}
+	}
+	if slices.ContainsFunc(status.Violations, func(violation string) bool { return !held[violation] }) {
+		return nil
+	}
+	return ids
 }
 
 // reclaimForRework sends a rejected exited row back to running under [checkClaimPath].
@@ -825,25 +893,92 @@ func resolveResultAttempts(ctx context.Context, result job.Result, resolve Attem
 	return primary, gates, nil
 }
 
-// refuseOwedReason refuses any owed reason but a missing seat or remote
-// CI, and names where
-// the reasons workers reach for go instead.
-func refuseOwedReason(result job.Result) error {
+// owedReasons is the owed reason result files per postcondition id, "" for one it does not owe.
+func owedReasons(result job.Result) map[string]string {
 	owed := map[string]string{job.PrimaryPostconditionID: result.Validation.Owed}
 	for _, evidence := range result.VerificationEvidence {
 		owed[evidence.GateID] = evidence.Owed
 	}
+	return owed
+}
+
+// refuseOwedReason refuses a result owing a run for a reason [owedReasonError] refuses,
+// and names where the reasons workers reach for go instead.
+func refuseOwedReason(result job.Result) error {
+	owed := owedReasons(result)
 	for _, postcondition := range slices.Sorted(maps.Keys(owed)) {
-		if reason := owed[postcondition]; reason != "" && reason != OwedNoSeat && reason != owedRemoteCI {
-			return fmt.Errorf("jobs: postcondition %q is filed as owed because %q, and the reasons a run is owed are %q and %q:"+
-				" a check the environment kept from running is filed as unrun with that cause, which fails the job,"+
-				" the integrator regenerates an output outside the write paths, so that files nothing,"+
-				" your orchestrator drops a postcondition that is not this job's or adds a deviation,"+
-				" and a lint finding in a file this job did not change clears by linting the files it changed",
-				postcondition, reason, OwedNoSeat, owedRemoteCI)
+		reason := owed[postcondition]
+		if reason == "" {
+			continue
+		}
+		err := owedReasonError(reason)
+		if err == nil {
+			continue
+		}
+		if _, blocked := blockedRef(reason); blocked {
+			return fmt.Errorf("jobs: postcondition %q is filed as owed because %q, and %s", postcondition, reason, err.Error())
+		}
+		return fmt.Errorf("jobs: postcondition %q is filed as owed because %q, and %s:"+
+			" a check the guard refused is filed %q with the ref its refusal printed, which the root clears,"+
+			" a check the environment kept from running is filed as unrun with that cause, which fails the job,"+
+			" the integrator regenerates an output outside the write paths, so that files nothing,"+
+			" your orchestrator drops a postcondition that is not this job's or adds a deviation,"+
+			" and a lint finding in a file this job did not change clears by linting the files it changed",
+			postcondition, reason, err.Error(), owedBlocked+"<ref>")
+	}
+	return nil
+}
+
+// guardVerdictRef reports whether ref is shaped as a guard verdict's ref.
+func guardVerdictRef(ref string) bool {
+	kind, ok := journal.ClassifyRef(ref)
+	return ok && kind.Prefix == journal.RefGuardVerdict
+}
+
+// refuseUnstoredVerdicts refuses a result owing a check as blocked by a guard verdict
+// that neither this checkout's trail nor the holder's stores. A ref nobody can read is
+// no evidence for the root.
+func (s *Store) refuseUnstoredVerdicts(row job.Job, result job.Result) error {
+	blocked := map[string]string{}
+	for postcondition, reason := range owedReasons(result) {
+		if ref, ok := blockedRef(reason); ok {
+			blocked[postcondition] = ref
+		}
+	}
+	if len(blocked) == 0 {
+		return nil
+	}
+	ids := slices.Sorted(maps.Keys(blocked))
+	trail, err := s.holderTrail(row.CheckoutRoot)
+	if err != nil {
+		return fmt.Errorf("reading the holder's trail for the guard verdicts %s owes postcondition(s) %s on: %w",
+			row.ID, strings.Join(ids, ", "), err)
+	}
+	bases := slices.Compact(slices.DeleteFunc([]string{s.cacheDir, trail}, func(base string) bool { return base == "" }))
+	for _, postcondition := range ids {
+		if err := storedVerdict(bases, blocked[postcondition]); err != nil {
+			return fmt.Errorf("jobs: postcondition %q is owed as blocked by %s, and %s", postcondition, blocked[postcondition], err.Error())
 		}
 	}
 	return nil
+}
+
+// storedVerdict is nil when a trail under bases stores the guard verdict ref, and says
+// where it looked otherwise.
+func storedVerdict(bases []string, ref string) error {
+	if len(bases) == 0 {
+		return errors.New("this checkout knows no trail to read it from: file the result from the checkout the guard refused it in")
+	}
+	for _, base := range bases {
+		_, err := recorder.ReadCallPayload(base, journal.Payload{Ref: ref})
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("reading it under %s failed: %w", base, err)
+		}
+	}
+	return fmt.Errorf("no guard verdict by that ref is stored under %s: cite the ref the refusal printed", strings.Join(bases, " or "))
 }
 
 // acrossCheckouts is resolve, falling back to the output stores of the checkouts job id
@@ -934,6 +1069,8 @@ func GradeGates(ctx context.Context, store *Store, id string, observe Observer) 
 		}
 	}
 	seen.TestSelection = store.testSelection()
+	ws, unknown := store.loadedWorkspace()
+	seen.projects, seen.projectsUnknown = ws.Projects, unknown
 	seen.tries = job.NewAttempts(tries)
 	seen.Stale = staleRuns(ctx, tree, seen, ev.result, store.generated, ev.runs()...)
 	seen.changedFiles = rowFiles(tree, seen, ev.result, store.generated)
@@ -1122,6 +1259,10 @@ func (s *Store) sweep(ctx context.Context, f job.Rows) (job.Rows, error) {
 		clock = time.Now
 	}
 	w := &sweeper{now: clock().Unix(), window: sync.OnceValues(s.resolveStaleAfter), gone: map[string]bool{}}
+	// A write runs retention, which forgets rows, so this goes first.
+	if !s.dryRun {
+		s.backfillHeads(ctx, f)
+	}
 	w.landed = s.landings(ctx, f.Jobs, w.now)
 	if s.dryRun {
 		dead, err := w.dead(f.Jobs)
@@ -1137,6 +1278,118 @@ func (s *Store) sweep(ctx context.Context, f job.Rows) (job.Rows, error) {
 	}
 	s.sweepRecords(ctx, w, f.Jobs, ended)
 	return f, nil
+}
+
+// headsPinnedMember is the header member listing each "<id>@<head>" already pinned.
+const headsPinnedMember = "heads_pinned"
+
+// backfillHeads pins each unlanded head [headsPinnedMember] does not list. A head it
+// cannot pin stays unlisted, so the next sweep tries again. The sweep never fails on it.
+func (s *Store) backfillHeads(ctx context.Context, f job.Rows) {
+	if s.root == "" {
+		return
+	}
+	listed := pinnedHeads(ctx, f)
+	var todo []job.Job
+	for _, row := range f.Jobs {
+		if row.Head != "" && !row.Landed && !listed[headKey(row)] {
+			todo = append(todo, row)
+		}
+	}
+	if len(todo) == 0 {
+		return
+	}
+	drv, why := resolveDriver(ctx, s.root)
+	if drv == nil {
+		slog.WarnContext(ctx, fmt.Sprintf("%d job head(s) are not pinned: %s", len(todo), why), attr.Notice("note"))
+		return
+	}
+	var pinned []string
+	var failed []error
+	for _, row := range todo {
+		if err := pinHead(ctx, drv, s.root, row); err != nil {
+			failed = append(failed, err)
+			continue
+		}
+		pinned = append(pinned, headKey(row))
+	}
+	if len(failed) > 0 {
+		slog.WarnContext(ctx, fmt.Sprintf("%d job head(s) are not pinned", len(failed)), attr.Error(errors.Join(failed...)), attr.Notice("note"))
+	}
+	if len(pinned) == 0 {
+		return
+	}
+	if err := s.listPinned(ctx, pinned); err != nil {
+		slog.WarnContext(ctx, "job heads are pinned but not listed, so the next sweep reads them again", attr.Error(err), attr.Notice("note"))
+	}
+}
+
+// listPinned adds pinned to [headsPinnedMember], dropping keys no row still has.
+func (s *Store) listPinned(ctx context.Context, pinned []string) error {
+	return s.Rewrite(ctx, func(cur *job.Rows) error {
+		all := pinnedHeads(ctx, *cur)
+		for _, key := range pinned {
+			all[key] = true
+		}
+		var keys []string
+		for _, row := range cur.Jobs {
+			if all[headKey(row)] {
+				keys = append(keys, headKey(row))
+			}
+		}
+		raw, err := json.Marshal(keys)
+		if err != nil {
+			return fmt.Errorf("jobs: listing the pinned heads: %w", err)
+		}
+		*cur = cur.WithMember(headsPinnedMember, raw)
+		return nil
+	})
+}
+
+func headKey(row job.Job) string { return fmt.Sprintf("%s@%s", row.ID, row.Head) }
+
+// pinnedHeads is the set [headsPinnedMember] lists. One that does not read lists
+// nothing, which costs pinning again and loses nothing.
+func pinnedHeads(ctx context.Context, f job.Rows) map[string]bool {
+	var header struct {
+		Heads []string `json:"heads_pinned"`
+	}
+	raw, err := json.Marshal(f)
+	if err == nil {
+		err = json.Unmarshal(raw, &header)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "the job store's pinned heads do not read, so each is read again", attr.Error(err), attr.Notice("note"))
+	}
+	set := make(map[string]bool, len(header.Heads))
+	for _, key := range header.Heads {
+		set[key] = true
+	}
+	return set
+}
+
+// pinHead holds row's head under the job's pin. A name holding other work stays put,
+// and git refuses a/b beside a. The head then goes under magus/heads/<head>.
+func pinHead(ctx context.Context, drv types.VCSDriver, root string, row job.Job) error {
+	if _, err := drv.FindCommit(ctx, root, row.Head); err != nil {
+		return fmt.Errorf("%s's recorded head %.12s is in no store here: %w", row.ID, row.Head, err)
+	}
+	name := pinName(row.ID)
+	if held, err := drv.FindCommit(ctx, root, name); err == nil {
+		has, err := drv.IsAncestor(ctx, root, row.Head, held.ID)
+		if err != nil {
+			return fmt.Errorf("reading what %s holds: %w", name, err)
+		}
+		if has {
+			return nil
+		}
+	} else if _, err := drv.Pin(ctx, root, name, row.Head); err == nil {
+		return nil
+	}
+	if _, err := drv.Pin(ctx, root, "magus/heads/"+row.Head, row.Head); err != nil {
+		return fmt.Errorf("pinning %s's head %.12s: %w", row.ID, row.Head, err)
+	}
+	return nil
 }
 
 // endDead ends every row in f that w proves dead, and reports whether it ended any. The
@@ -1155,6 +1408,7 @@ func (s *Store) endDead(ctx context.Context, w *sweeper, f job.Rows) (job.Rows, 
 		if dead, err = w.dead(cur.Jobs); err != nil {
 			return err
 		}
+		dead = s.pinDead(ctx, cur.Jobs, dead)
 		endRows(cur.Jobs, dead, w.now)
 		f = *cur
 		if len(dead) == 0 {
@@ -1187,6 +1441,19 @@ func (s *Store) endDead(ctx context.Context, w *sweeper, f job.Rows) (job.Rows, 
 	return f, len(dead) > 0, nil
 }
 
+// pinDead pins the work of each of dead and returns those it pinned. A row whose work
+// cannot be pinned stays live, saying why, so no sweep ends work it could lose.
+func (s *Store) pinDead(ctx context.Context, rows []job.Job, dead []ending) []ending {
+	return slices.DeleteFunc(dead, func(e ending) bool {
+		i := slices.IndexFunc(rows, func(r job.Job) bool { return r.ID == e.id })
+		err := s.pinWork(ctx, rows[i])
+		if err != nil {
+			slog.WarnContext(ctx, fmt.Sprintf("%s stays live although %s", e.id, e.reason), attr.Error(err), attr.Notice("note"))
+		}
+		return err != nil
+	})
+}
+
 // endRows ends each of dead in rows as no_return at now.
 func endRows(rows []job.Job, dead []ending, now int64) {
 	for _, e := range dead {
@@ -1210,6 +1477,8 @@ type PruneOptions struct {
 	All bool
 	// DryRun decides what would end and writes nothing.
 	DryRun bool
+	// Open is the change list a named prune places each row's work against.
+	Open OpenChanges
 }
 
 // Pruned is what [Store.Prune] ended, in the order they ended, and the exited rows it
@@ -1252,17 +1521,27 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 	// below holds the verdict against a fresh read, so a row that joined a tree since
 	// is refused rather than ended on this view.
 	var taken []job.Job
-	if !opts.DryRun {
+	var places map[string]endPlace
+	if !opts.DryRun || len(named) > 0 {
 		w.unheld = s.unheldSet(f.Jobs)
 		preview, err := w.prunable(f.Jobs, window, opts.All, named)
 		if err != nil {
 			return Pruned{}, err
 		}
-		if taken, err = w.treeEndings(f.Jobs, preview, window); err != nil {
-			return Pruned{}, err
+		if !opts.DryRun {
+			if taken, err = w.treeEndings(f.Jobs, preview, window); err != nil {
+				return Pruned{}, err
+			}
+			if err := s.refuseTreeEndings(ctx, f.Jobs, preview, taken, named); err != nil {
+				return Pruned{}, err
+			}
 		}
-		if err := s.refuseTreeEndings(ctx, f.Jobs, preview, taken, named); err != nil {
-			return Pruned{}, err
+		// Only a named prune is a person ending these rows; an unnamed one sweeps,
+		// and its waiting work stays counted.
+		if len(named) > 0 {
+			if places, err = s.placePrune(ctx, w, f.Jobs, preview, opts.Open); err != nil {
+				return Pruned{}, err
+			}
 		}
 	}
 
@@ -1279,6 +1558,11 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 			return err
 		}
 		kept = w.awaitingReap(cur.Jobs, out, window, named)
+		for k, e := range out {
+			if p, ok := places[e.ID]; ok {
+				out[k].Reason = p.reason(e.Reason)
+			}
+		}
 		if opts.DryRun || len(out) == 0 {
 			return job.ErrSkipWrite
 		}
@@ -1291,11 +1575,21 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 				return fmt.Errorf("jobs: %s joined a tree this prune ends after it was read, so nothing was ended: prune again to see it", row.ID)
 			}
 		}
+		var unpinned []error
+		for _, e := range out {
+			i := slices.IndexFunc(cur.Jobs, func(r job.Job) bool { return r.ID == e.ID })
+			if err := s.pinWork(ctx, cur.Jobs[i]); err != nil {
+				unpinned = append(unpinned, err)
+			}
+		}
+		if len(unpinned) > 0 {
+			return fmt.Errorf("jobs: nothing was pruned, since work would go unpinned: %w", errors.Join(unpinned...))
+		}
 		for _, e := range out {
 			i := slices.IndexFunc(cur.Jobs, func(r job.Job) bool { return r.ID == e.ID })
 			cur.Jobs[i].State = job.StateNoReturn
 			cur.Jobs[i].EndReason = e.Reason
-			cur.Jobs[i].Landed = w.proved(e.ID, e.Reason)
+			cur.Jobs[i].Landed = w.proved(e.ID, e.Reason) || places[e.ID].landed
 			cur.Jobs[i].Updated = w.now
 			if err := ended.hold(ctx, s, cur.Jobs, cur.Jobs[i]); err != nil {
 				return err
@@ -1311,6 +1605,25 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 		return pruned, err
 	}
 	return pruned, nil
+}
+
+// placePrune places the work of each row a named prune ends ([Store.placeEnds]). A row
+// the landing probe proved is left out: its end records the landing already.
+func (s *Store) placePrune(ctx context.Context, w *sweeper, rows []job.Job, out []Ending, open OpenChanges) (map[string]endPlace, error) {
+	var ids []string
+	for _, e := range out {
+		if !w.proved(e.ID, e.Reason) {
+			ids = append(ids, e.ID)
+		}
+	}
+	places, refused := s.placeEnds(ctx, rows, ids, open)
+	var errs []error
+	for _, id := range ids {
+		if err := refused[id]; err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return places, errors.Join(errs...)
 }
 
 // prunable is what [Store.Prune] ends, repeated to a fixed point like [sweeper.dead]

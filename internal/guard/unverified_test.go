@@ -2,6 +2,8 @@ package guard
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/gen/typestest"
+	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -148,6 +151,43 @@ func (s *UnverifiedReaderSuite) TestNoJobRowsLeaveTheFileUnverified() {
 	s.Equal([]string{"a.go"}, unverifiedPaths(got.Unverified))
 }
 
+// GoneCheckoutReadSuite pins the read of a commit whose checkout is gone at push time.
+type GoneCheckoutReadSuite struct{ suite.Suite }
+
+func TestGoneCheckoutReadSuite(t *testing.T) { suite.Run(t, new(GoneCheckoutReadSuite)) }
+
+func (s *GoneCheckoutReadSuite) TestTheReadRunsFromTheSessionsCheckout() {
+	testkit.Isolate(s.T())
+	repo := testkit.NewRepository(s.T(), map[string]string{".gitignore": ".magus/\n", "magus.yaml": "{}\n", "a.go": "package a\n"})
+	base := repo.Head()
+	wt := repo.AddWorktree("job")
+	head := wt.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	repo.Git("worktree", "remove", wt.Root())
+	deps := Dependencies{
+		Inspect: func(context.Context, string) (types.WorkspaceRepository, error) {
+			return nil, errors.New("the record answers, so nothing opens")
+		},
+		TargetPolicies: func(context.Context, string) (types.TargetPolicyIndex, bool) {
+			return types.TargetPolicyIndex{Projects: []string{"."}}, true
+		},
+		CacheDir: func(root string) (string, error) { return filepath.Join(root, ".magus"), nil },
+		StoreDir: func(root string) (string, error) { return filepath.Join(root, ".magus"), nil },
+		VCS:      types.VCSOptions{BaseRef: base},
+	}
+	ctx := withSecrets(WithLocation(s.T().Context(), filepath.Join(repo.Root(), ".magus"), repo.Root(), wt.Root()))
+	line := fmt.Sprintf("git push origin %s:refs/heads/b", head)
+
+	push := commandPush(ctx, deps, commandRuleInput{command: line, dialect: DialectBash}, location{dir: wt.Root(), workspace: repo.Root()})
+	s.Require().NotNil(push)
+	s.Require().Empty(push.Unknown)
+	got, err := guardUnverified(deps)(ctx, push.Dir, push.Revision)
+
+	s.Require().NoError(err)
+	s.Equal(repo.Root(), push.Dir)
+	s.Empty(got.Unknown)
+	s.Equal([]string{"a.go"}, got.Changed)
+}
+
 func unverifiedPaths(files []types.UnverifiedFile) []string {
 	var out []string
 	for _, f := range files {
@@ -184,7 +224,7 @@ func (s *UnverifiedReaderSuite) TestAnEarlierRulesLapsedOpenIsNamedAsThatAndNotA
 	got, err := guardUnverified(s.deps)(ctx, s.repo.Root(), head)
 	s.Require().NoError(err)
 	s.Equal("an earlier rule of this judgment opened the workspace, and that open did not finish within 2s, "+
-		"so no target's inputs could be read for this push", got.Unknown)
+		"so no target's inputs could be read for this push", firstLine(got.Unknown))
 	s.Equal(int32(0), s.opens.Load(), "the judgment opens the workspace once")
 	s.False(judgmentPhases(ctx).lapsed(phaseUnverified), "the lapse is the earlier open's")
 }
@@ -211,4 +251,82 @@ func (s *UnverifiedReaderSuite) TestAnotherRepositoryIsReadAsNoWorkspace() {
 	s.Empty(got.Unknown)
 	s.Equal([]types.UnverifiedFile{{Path: "README.md"}}, got.Unverified, "no target declares it")
 	s.True(got.NoWorkspace, "no magus workspace holds the other repository")
+}
+
+// UnreadPushSuite pins that a push whose files went unread is judged fresh on every try,
+// while a rule's verdict on a finished read repeats.
+type UnreadPushSuite struct {
+	suite.Suite
+	reader *UnverifiedReaderSuite
+	gate   hint.Gate
+	head   string
+}
+
+func TestUnreadPushSuite(t *testing.T) { suite.Run(t, new(UnreadPushSuite)) }
+
+func (s *UnreadPushSuite) SetupTest() {
+	s.reader = new(UnverifiedReaderSuite)
+	s.reader.SetT(s.T())
+	s.reader.SetupTest()
+	s.gate = hint.NewGate(s.T().TempDir(), "unread")
+	s.head = s.reader.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+}
+
+// push reads revision as one judgment over ctx and words the refusal of pushing it.
+func (s *UnreadPushSuite) push(ctx context.Context, revision string) (report types.UnverifiedReport, shown, ref string) {
+	report, err := guardUnverified(s.reader.deps)(ctx, s.reader.repo.Root(), revision)
+	s.Require().NoError(err)
+	reason := "refused:\n" + report.Unknown
+	if report.Unknown == "" {
+		reason = fmt.Sprintf("refused: %d files are unread", len(report.Unverified))
+	}
+	shown, ref, _ = shapeDeny(ctx, s.gate, workspaceShellPrefix+"push-unverified", reason, "", "", nil, false,
+		deniedCall{command: fmt.Sprintf("git push origin %s:topic", revision), commit: revision})
+	return report, shown, ref
+}
+
+func (s *UnreadPushSuite) judgment() context.Context {
+	return withPhaseLog(withSecrets(s.T().Context()), journal.Phase{})
+}
+
+func (s *UnreadPushSuite) TestUnreadDeclarationsAreInFullEveryTimeUnderTheirOwnRefs() {
+	s.reader.deps.Inspect = func(context.Context, string) (types.WorkspaceRepository, error) {
+		return nil, os.ErrClosed
+	}
+	next := s.reader.repo.Commit("again", map[string]string{"a.go": "package a\n\nvar A = 2\n"})
+
+	refs := map[string]bool{}
+	for _, revision := range []string{s.head, next} {
+		for range 2 {
+			report, shown, ref := s.push(s.judgment(), revision)
+			s.Contains(report.Unknown, "the workspace's declarations are unread")
+			s.Contains(report.Unknown, fmt.Sprintf(`unverified("%s")`, revision))
+			s.Contains(report.Unknown, "answers the same read with no hook deadline")
+			s.Contains(shown, report.Unknown)
+			s.NotContains(shown, "denied again")
+			s.Require().NotEmpty(ref)
+			refs[ref] = true
+		}
+	}
+	s.Len(refs, 2, "one ref for each call")
+}
+
+func (s *UnreadPushSuite) TestAnUnverifiedFileIsDeniedAgainOnItsRepeat() {
+	report, first, _ := s.push(s.judgment(), s.head)
+	s.Require().Empty(report.Unknown)
+	s.Require().Equal([]string{"a.go"}, unverifiedPaths(report.Unverified))
+	s.NotContains(first, "denied again")
+
+	_, again, _ := s.push(s.judgment(), s.head)
+	s.Contains(again, "denied again [workspace:push-unverified]")
+}
+
+func (s *UnreadPushSuite) TestAnEarlierRulesLapsedOpenIsUnread() {
+	ctx := s.judgment()
+	judgmentPhases(ctx).record(timedPhase(phaseInspect, 2*time.Second, 2*time.Second, true))
+
+	report, shown, _ := s.push(ctx, s.head)
+	s.Contains(report.Unknown, "an earlier rule of this judgment opened the workspace")
+	s.NotContains(shown, "denied again")
+	s.True(clockDenied(ctx))
 }

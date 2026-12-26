@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/egladman/magus/internal/hint"
@@ -61,19 +63,17 @@ func waitServerReady(ctx context.Context, addr string, timeout time.Duration) er
 	}
 }
 
-// IsServerRun reports whether a `server` argv runs a server, here or detached: `start`
-// without a help flag, or the detached child's `--foreground`.
+// IsServerRun reports whether a `server` argv runs a server, here or detached. That is
+// `start` without a help flag, or a leading foreground flag ForegroundFlag reads.
 func IsServerRun(subArgs []string) bool {
 	if len(subArgs) == 0 {
 		return false
 	}
-	switch subArgs[0] {
-	case hint.ServerStart.Leaf():
+	if subArgs[0] == hint.ServerStart.Leaf() {
 		return !isServerStartHelp(subArgs)
-	case "-foreground", "--foreground":
-		return true
 	}
-	return false
+	_, set := ForegroundFlag(subArgs[:1])
+	return set
 }
 
 // isServerStartHelp reports whether `server start` was invoked only to print usage. subArgs
@@ -88,13 +88,36 @@ func isServerStartHelp(subArgs []string) bool {
 	return false
 }
 
-// WantsForeground detects --foreground before the formal flag parse, so the
+// WantsForeground reads --foreground before the formal flag parse, so the
 // backgrounding decision is made in startup().
 func WantsForeground(args []string) bool {
+	on, set := ForegroundFlag(args)
+	return set && on
+}
+
+// ForegroundFlag reads the foreground flag in args as the flag parser does:
+// -foreground, --foreground=<bool> and --no-foreground, the last one winning.
+// set is false when args name none. Nothing past -- is read. A value that is no
+// bool is left for the formal parse to refuse.
+func ForegroundFlag(args []string) (on, set bool) {
 	for _, a := range args {
-		if a == "-foreground" || a == "--foreground" {
-			return true
+		if a == "--" {
+			break
+		}
+		if !strings.HasPrefix(a, "-") {
+			continue
+		}
+		name, value, joined := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-"), "=")
+		switch {
+		case name == "foreground" && !joined:
+			on, set = true, true
+		case name == "foreground":
+			if v, err := strconv.ParseBool(value); err == nil {
+				on, set = v, true
+			}
+		case name == "no-foreground" && !joined:
+			on, set = false, true
 		}
 	}
-	return false
+	return on, set
 }

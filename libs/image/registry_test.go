@@ -209,7 +209,7 @@ func assembleOne(t *testing.T, root string, p Platform) string {
 	bin := write(t, filepath.Join(root, "bin-"+p.Architecture), "app "+p.String(), 0o755)
 	dest := filepath.Join(root, "image-"+p.Architecture)
 	_, err := Assemble(t.Context(), Spec{
-		Scratch: true, Platform: p,
+		CreatedBy: "test", Scratch: true, Platform: p,
 		Files:  []File{{Source: bin, Path: "/app", Mode: ModeExecutable}},
 		Config: Config{Entrypoint: &[]string{"/app"}},
 	}, dest)
@@ -277,7 +277,7 @@ func assembleOver(t *testing.T, root, base string, p Platform) Manifest {
 	t.Helper()
 	bin := write(t, filepath.Join(root, "app"), "app", 0o755)
 	m, err := Assemble(t.Context(), Spec{
-		Base: base, Platform: p,
+		CreatedBy: "test", Base: base, Platform: p,
 		Files: []File{{Source: bin, Path: "/app", Mode: ModeExecutable}},
 	}, filepath.Join(root, "over"))
 	require.NoError(t, err)
@@ -351,7 +351,7 @@ func TestAssembleKeepsTheBaseConfigFieldsItDoesNotModel(t *testing.T) {
 	assert.JSONEq(t, `{"Test":["CMD","true"]}`, string(cfg.Config.Healthcheck))
 	assert.Equal(t, []string{"/bin/sh"}, cfg.Config.Cmd)
 
-	cleared, err := Assemble(t.Context(), Spec{Base: base, Platform: amd64, Config: Config{Cmd: &[]string{}}}, filepath.Join(root, "cleared"))
+	cleared, err := Assemble(t.Context(), Spec{CreatedBy: "test", Base: base, Platform: amd64, Config: Config{Cmd: &[]string{}}}, filepath.Join(root, "cleared"))
 	require.NoError(t, err)
 	assert.Empty(t, readConfig(t, cleared).Config.Cmd, "a modelled field cleared on purpose is not copied back from the base")
 }
@@ -381,7 +381,7 @@ func TestPullDescribesANonDistributableLayerAndAssembleRefusesIt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []ocispec.Descriptor{foreign}, pulled.Layers)
 
-	_, err = Assemble(t.Context(), Spec{Base: base, Platform: amd64}, filepath.Join(root, "over"))
+	_, err = Assemble(t.Context(), Spec{CreatedBy: "test", Base: base, Platform: amd64}, filepath.Join(root, "over"))
 	require.ErrorContains(t, err, "is non-distributable")
 }
 

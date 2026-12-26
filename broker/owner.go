@@ -41,7 +41,6 @@ type Hold struct {
 	Command string `json:"command"`
 	// Root is the workspace the command ran in; an ending is filed in its attention queue.
 	Root     string    `json:"root,omitempty"`
-	Slots    int       `json:"slots,omitzero"`
 	Deadline time.Time `json:"deadline,omitzero"`
 	// Claim is the budget claim, on the same connection, of the step that started the
 	// group. The group then charges nothing of its own and needs no deadline: it ends
@@ -51,10 +50,6 @@ type Hold struct {
 	// zero is when the broker records it. A process that started after it leads another
 	// group under a reused id, so the broker never signals it.
 	Held time.Time `json:"held,omitzero"`
-	// Invocation and Ancestors go on a deadline hold's claim. A magus the
-	// command starts then runs under it as under a parent run's.
-	Invocation string   `json:"invocation,omitempty"`
-	Ancestors  []string `json:"ancestors,omitempty"`
 }
 
 // WorkKind is what kind of thing a [Work] is.
@@ -174,18 +169,17 @@ const endedKeep = 32
 // can shorten it.
 var killGrace = 10 * time.Second
 
-// heldWork is a hold as a session keeps it.
+// heldWork is a hold as a session keeps it. A group riding a claim has no timer.
 type heldWork struct {
 	hold    Hold
 	work    Work
-	claim   string
 	timer   *time.Timer
 	stopped bool
 }
 
-// holdLocked records h for sess, charges its slots to the budget unasked (the command
-// already runs), and arms its deadline. A group riding a claim is only recorded. Callers
-// hold s.mu.
+// holdLocked records h for sess and arms its deadline. It charges the budget nothing: the
+// command runs no step, and a magus under it claims its own slots. A group riding a claim
+// is only recorded. Callers hold s.mu.
 func (s *server) holdLocked(ctx context.Context, sess *session, h Hold) string {
 	if now := time.Now(); h.Held.IsZero() || h.Held.After(now) {
 		h.Held = now
@@ -198,14 +192,13 @@ func (s *server) holdLocked(ctx context.Context, sess *session, h Hold) string {
 		}}
 		return id
 	}
-	slots := max(h.Slots, 1)
-	id := s.budget.Adopt(budget.Claim{
-		Target: "job exec", Slots: slots, PID: sess.hello.PID, Dir: sess.hello.Dir, Command: h.Command,
-		Invocation: h.Invocation, Ancestors: h.Ancestors,
-	})
-	hw := &heldWork{hold: h, claim: id, work: Work{
+	id := "exec/pgid " + strconv.Itoa(h.PGID)
+	if prior, ok := sess.holds[id]; ok {
+		prior.timer.Stop()
+	}
+	hw := &heldWork{hold: h, work: Work{
 		Kind: WorkExec, Lease: h.Lease, Spawner: h.Spawner, PID: sess.hello.PID,
-		Dir: cmp.Or(h.Root, sess.hello.Dir), Command: h.Command, Since: h.Held, Slots: slots, Deadline: h.Deadline,
+		Dir: cmp.Or(h.Root, sess.hello.Dir), Command: h.Command, Since: h.Held, Deadline: h.Deadline,
 	}}
 	hw.timer = time.AfterFunc(time.Until(h.Deadline), func() { s.expire(ctx, sess, id) })
 	sess.holds[id] = hw
@@ -218,12 +211,9 @@ func (s *server) releaseHold(sess *session, id string) {
 	hw, ok := sess.holds[id]
 	delete(sess.holds, id)
 	s.mu.Unlock()
-	if !ok || hw.claim == "" {
-		return
+	if ok && hw.hold.Claim == "" {
+		hw.timer.Stop()
 	}
-	hw.timer.Stop()
-	s.budget.Release(hw.claim)
-	s.noteRelease()
 }
 
 // expire stops a held command whose deadline passed.
@@ -239,15 +229,14 @@ func (s *server) expire(ctx context.Context, sess *session, id string) {
 	s.stopGroup(ctx, hw, hw.hold.DeadlineReason())
 }
 
-// reapOrphan stops a held group its connection left behind, and returns its slots.
+// reapOrphan stops a held group its connection left behind.
 func (s *server) reapOrphan(ctx context.Context, hw *heldWork) {
-	if hw.claim == "" {
+	if hw.hold.Claim != "" {
 		s.stopIfAlive(ctx, hw, "outlived the magus run whose step started it")
 		return
 	}
 	hw.timer.Stop()
 	s.stopIfAlive(ctx, hw, "outlived the magus job exec that ran it")
-	s.budget.Release(hw.claim)
 }
 
 // stopRiders stops the groups riding claim that still run: the step that started them
@@ -602,9 +591,8 @@ func (s *server) stopJob(ctx context.Context, lease string) (JobStop, *errorRepl
 		}
 		delete(t.sess.holds, t.id)
 		switch {
-		case t.hw.claim != "":
+		case t.hw.hold.Claim == "":
 			t.hw.timer.Stop()
-			claims = append(claims, t.hw.claim)
 		case t.sess.claims[t.hw.hold.Claim] > 0:
 			delete(t.sess.claims, t.hw.hold.Claim)
 			claims = append(claims, t.hw.hold.Claim)

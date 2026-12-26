@@ -62,7 +62,7 @@ The forces, from this tree on 2026-11-05 at `be17ecc08`:
     #651 lets the merge of the build commit through.
   - gap 4: the finished-branch fork limit (`finishedBranchLimit = 10` in
     `hack/policy/spawn.buzz`) counted six branches already squash-merged to `main`, so every fork
-    was refused. #651 skips landed branches.
+    was refused. #651 skips landed branches; #1221 removes the limit.
   - gap 8: a test under `magus run test libs/editor` started 2,311 `app.test` processes and hung
     WindowServer. #654 caps a command's process tree and reaps `setsid` descendants. Any local
     verification runs the jobs' code, so it inherits this risk and this fix.
@@ -227,8 +227,6 @@ rebase, which the queue does only for one that changed nothing. It stays availab
 - A wave lands without an integration row: rows reach `pass`, the root runs
   `magus queue apply --provider jobs`, and the landing branch moves.
 - The integrator role shrinks to building `./magus` and the final full check.
-- The finished-branch count must read the queue's base, not `main`, or a landing branch holding
-  every passed row still refuses forks (see Open questions).
 - A kicked-back job has usually ended and its checkout is removed once clean, so a kick-back
   means a new fork, not a fix in place.
 - Validation runs the jobs' code in the queue's candidate box, so a runaway test is bounded by
@@ -261,7 +259,5 @@ rebase, which the queue does only for one that changed nothing. It stays availab
   job-store read, or the store's rows passed in the request.
 - **Kick-back recipient.** A line `magus ls jobs` shows, or a `magus session notify` to the root.
 - **Job ids.** Map `/` to a character the queue accepts, or widen the queue's id rule.
-- **The fork limit.** Whether `finishedBranchLimit` counts against the queue's base when one is
-  running.
 - **Deleting the old path.** Whether `merge-job-branches --apply` and the `integrates` merge
   permission are removed once the provider works.

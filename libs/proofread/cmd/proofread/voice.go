@@ -524,9 +524,9 @@ func readVoiceFile(path string) (*proofread.Voice, error) {
 	return v, nil
 }
 
-// voiceOptions reads the voice file -voice names. The name default is the
-// file voice build writes with no --out. With none there, or one from an
-// earlier proofread, it says so on stderr and returns no option.
+// voiceOptions reads the voice file -voice names, default for the one voice
+// build writes. A missing default, or a file that does not read, is a notice
+// on stderr and no option. A missing named file is an error.
 func voiceOptions(name string, stderr io.Writer) ([]proofread.Option, error) {
 	path := name
 	if name == "default" {
@@ -544,13 +544,18 @@ func voiceOptions(name string, stderr io.Writer) ([]proofread.Option, error) {
 			"proofread voice build writes one\n", path)
 
 		return []proofread.Option{}, nil
+	case errors.Is(err, os.ErrNotExist):
+		return nil, err
 	case errors.Is(err, proofread.ErrOldVoice):
 		fmt.Fprintf(stderr, "proofread: voice file %s is from an earlier proofread, so the author-voice rules are off for this run; "+
 			"proofread voice build rebuilds it\n", path)
 
 		return []proofread.Option{}, nil
 	case err != nil:
-		return nil, err
+		fmt.Fprintf(stderr, "proofread: voice file %s does not read (%v), so the author-voice rules are off for this run; "+
+			"proofread voice build rebuilds it\n", path, err)
+
+		return []proofread.Option{}, nil
 	}
 
 	return []proofread.Option{proofread.WithVoice(v)}, nil

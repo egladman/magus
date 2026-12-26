@@ -685,6 +685,15 @@ func TestConformanceMisconfigurationIsAnError(t *testing.T) {
 	assert.ErrorContains(t, err, "min_sample", "a policy the workspace refuses is an error")
 }
 
+// magus\graph().query and the MCP query tool both answer through MagusQuery.
+func TestMagusQueryRefusesAnUnknownKind(t *testing.T) {
+	for _, query := range []types.KnowledgeQuery{{Expression: "kind=func build"}, {Text: "build", Kinds: []string{"func"}}} {
+		_, err := MagusQuery(graphContext(t), query, types.KnowledgeQueryOptions{})
+		require.ErrorIs(t, err, types.KindNotInGraph)
+		require.ErrorContains(t, err, "MGS7007")
+	}
+}
+
 // Every query names the weights it ranked under, and a reader context that could not be
 // read is stated beside the answer rather than dropped.
 func TestMagusQueryCarriesItsRanking(t *testing.T) {

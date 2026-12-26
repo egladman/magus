@@ -108,7 +108,7 @@ resolves to a neighbor that shares one word.
 | Form               | Meaning                                            |
 | ------------------ | -------------------------------------------------- |
 | `build`            | free text: ranked over names, paths and docs       |
-| `internal/trail`   | a term holding `/` must appear whole in the match  |
+| `internal/graph`   | a term holding `/` must appear whole in the match  |
 | `kind=spell`       | only nodes of that kind                            |
 | `project=pkg/foo`  | the project node and its targets                   |
 | `relation=uses`    | seed from nodes touching a `uses` edge             |

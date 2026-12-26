@@ -47,6 +47,7 @@ import "libs/analyzer/markdown-carries-no-mermaid" as nomermaid;
 import "hack/lint/markdown-proofread" as markdownproofread;
 import "hack/lint/measured-claims-cite-their-run" as measuredclaims;
 import "hack/lint/no-hand-bound-flags" as handboundflags;
+import "hack/lint/names-say-what-not-where" as namessaywhat;
 import "hack/lint/no-throw" as nothrow;
 import "libs/analyzer/package-install-targets-never-replay" as installs;
 import "libs/analyzer/package-manifests-carry-no-scripts" as manifestscripts;
@@ -55,6 +56,7 @@ import "hack/lint/prompts-stay-interactive" as promptsinteractive;
 import "hack/lint/provider-io-is-buzz" as providerio;
 import "hack/lint/prose-names-targets-that-exist" as prosetargets;
 import "hack/lint/published-magus-is-built-first-and-verified-by-digest" as publishedmagus;
+import "hack/lint/references-resolve" as proserefs;
 import "hack/lint/root-project-declares-the-configs-its-tools-read" as rootconfigs;
 import "hack/lint/sdk-exports" as sdkexports;
 import "hack/lint/setup-magus-mints-the-queue-app-token-only-as-an-output" as queuetoken;
@@ -123,6 +125,7 @@ fun rules() > [analyzer\Analyzer] {
         rule("banned-words", tier: MECHANICAL, reads: bannedwords\reads(), check: bannedwords\check),
         rule("no-hand-bound-flags", tier: MECHANICAL, reads: handboundflags\reads(), check: handboundflags\check),
         rule("no-throw", tier: MEASURED, reads: nothrow\reads(), check: nothrow\check, rootOnly: true),
+        rule("names-say-what-not-where", tier: MECHANICAL, reads: namessaywhat\reads(), check: namessaywhat\checker(WALK)),
         rule("provider-io-is-buzz", tier: MECHANICAL, reads: providerio\reads(), check: providerio\check),
         rule("hack-scripts-start-with-a-verb", tier: MECHANICAL, reads: hackverbs\reads(), check: hackverbs\check),
         rule("hack-scripts-parse-argv-with-flags", tier: MECHANICAL, reads: scriptflags\reads(), check: scriptflags\check),
@@ -134,6 +137,7 @@ fun rules() > [analyzer\Analyzer] {
         rule("diagnostic-codes-have-docs-pages", tier: MECHANICAL, reads: codepages\reads(), check: codepages\check),
         rule("testpairing-pairing-has-no-exemptions", tier: MECHANICAL, reads: testpairing\reads(), check: testpairing\check),
         rule("prose-names-targets-that-exist", tier: MECHANICAL, reads: prosetargets\reads(), check: prosetargets\check),
+        rule("references-resolve", tier: MECHANICAL, reads: proserefs\reads(), check: proserefs\check),
         rule("code-follows-mined-precedents", tier: MECHANICAL, reads: precedents\reads(), check: precedents\check),
         rule("code-stays-within-the-conformance-ceiling", tier: MEASURED, reads: conformanceceiling\reads(), check: conformanceceiling\check),
         rule("new-names-follow-the-workspace-convention", tier: MEASURED, reads: namingconformance\reads(), check: namingconformance\check),

@@ -214,6 +214,19 @@ type CheckoutManager interface {
 	// nothing to drop. A backend that mints something it cannot remove has a GAP, and
 	// its implementation says so where a reader will meet it.
 	PrunePreserved(ctx context.Context, dir string, before time.Time) ([]string, error)
+	// Pin holds rev under name, such as magus/jobs/<id>, and returns the id name holds:
+	// a git ref refs/<name>, else a bookmark. It stays local; hg pins secret.
+	// Moving it strands nothing: on git, a rev not descending from the pinned commit
+	// gets a commit joining both. Other backends keep every commit.
+	Pin(ctx context.Context, dir, name, rev string) (string, error)
+	// PinUncommitted pins dir's working copy and returns the id name holds. A clean copy
+	// pins its current revision. Otherwise a new commit holds the tracked and untracked
+	// changes on top of that revision. Like Preserve it costs no working-copy state.
+	PinUncommitted(ctx context.Context, dir, name string) (string, error)
+	// Unreferenced returns those of revs nothing durable holds, in order. On git that
+	// is no ref, on jj no visible head, on hg and Sapling a hidden or missing revision.
+	// A revision the store lacks is returned rather than failing the call.
+	Unreferenced(ctx context.Context, dir string, revs ...string) ([]string, error)
 	CheckoutProvisioner
 	CheckoutFastForwarder
 	CheckoutLister
@@ -1236,7 +1249,8 @@ type CheckoutFastForwarder interface {
 // BranchHeadReporter reads every local branch in one call, for a caller
 // that would otherwise spend a subprocess per branch.
 type BranchHeadReporter interface {
-	// BranchHeads maps each local branch of root's repository to its full id.
+	// BranchHeads maps each local branch of root's repository to its full id. A pin
+	// (see Pin) is no branch, whichever way the backend stores it.
 	BranchHeads(ctx context.Context, root string) (map[string]string, error)
 }
 

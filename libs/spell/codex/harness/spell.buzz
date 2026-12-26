@@ -235,8 +235,13 @@ export fun mgs_getHarness() > Harness {
     return Harness{config = HarnessConfig{path = ".codex/hooks.json"}, guard = "hooks", assets = glueAssets(GLUE_DIR, hooks: mgs_listHooks())};
 }
 
+// Codex reads a skill's agents/openai.yaml; allow_implicit_invocation false stops the model
+// picking the skill by name, and $name still loads it. https://learn.chatgpt.com/docs/build-skills
 export fun mgs_getSkills() > HarnessSkills {
-    return HarnessSkills{paths = [".agents/skills"]};
+    return HarnessSkills{
+        paths = [".agents/skills"],
+        files = {"agents/openai.yaml": "policy:\n  allow_implicit_invocation: false\n"},
+    };
 }
 
 // No official page names a Codex discovery tool, so no render may restrict one.
@@ -430,6 +435,13 @@ test "mgs_getName is the harness id describe and verify look up" {
 test "mgs_getHarness names the Codex hooks file and mgs_getSkills .agents/skills" {
     assert\equal(mgs_getHarness().config.path, want: ".codex/hooks.json", message: "workspace-relative host config path");
     assert\equal(mgs_getSkills().paths.join(","), want: ".agents/skills", message: "Codex reads .agents/skills");
+}
+
+test "mgs_getSkills turns off implicit invocation" {
+    final skills = mgs_getSkills();
+    assert\equal(skills.frontmatter.size(), want: 0, message: "Codex reads its switch from a file, not the front matter");
+    assert\equal(skills.files.size(), want: 1, message: "one switch file");
+    assert\equal(skills.files["agents/openai.yaml"], want: "policy:\n  allow_implicit_invocation: false\n", message: "the file Codex reads beside SKILL.md turns implicit loading off");
 }
 
 test "mgs_getHarness copies every script a hook runs, and the module they import" {

@@ -3794,6 +3794,156 @@ func (_c *MockVCSDriver_ParentRef_Call) RunAndReturn(run func() string) *MockVCS
 	return _c
 }
 
+// Pin provides a mock function for the type MockVCSDriver
+func (_mock *MockVCSDriver) Pin(ctx context.Context, dir string, name string, rev string) (string, error) {
+	ret := _mock.Called(ctx, dir, name, rev)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Pin")
+	}
+
+	var r0 string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (string, error)); ok {
+		return returnFunc(ctx, dir, name, rev)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) string); ok {
+		r0 = returnFunc(ctx, dir, name, rev)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = returnFunc(ctx, dir, name, rev)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockVCSDriver_Pin_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Pin'
+type MockVCSDriver_Pin_Call struct {
+	*mock.Call
+}
+
+// Pin is a helper method to define mock.On call
+//   - ctx context.Context
+//   - dir string
+//   - name string
+//   - rev string
+func (_e *MockVCSDriver_Expecter) Pin(ctx interface{}, dir interface{}, name interface{}, rev interface{}) *MockVCSDriver_Pin_Call {
+	return &MockVCSDriver_Pin_Call{Call: _e.mock.On("Pin", ctx, dir, name, rev)}
+}
+
+func (_c *MockVCSDriver_Pin_Call) Run(run func(ctx context.Context, dir string, name string, rev string)) *MockVCSDriver_Pin_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockVCSDriver_Pin_Call) Return(s string, err error) *MockVCSDriver_Pin_Call {
+	_c.Call.Return(s, err)
+	return _c
+}
+
+func (_c *MockVCSDriver_Pin_Call) RunAndReturn(run func(ctx context.Context, dir string, name string, rev string) (string, error)) *MockVCSDriver_Pin_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// PinUncommitted provides a mock function for the type MockVCSDriver
+func (_mock *MockVCSDriver) PinUncommitted(ctx context.Context, dir string, name string) (string, error) {
+	ret := _mock.Called(ctx, dir, name)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PinUncommitted")
+	}
+
+	var r0 string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (string, error)); ok {
+		return returnFunc(ctx, dir, name)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) string); ok {
+		r0 = returnFunc(ctx, dir, name)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, dir, name)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockVCSDriver_PinUncommitted_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PinUncommitted'
+type MockVCSDriver_PinUncommitted_Call struct {
+	*mock.Call
+}
+
+// PinUncommitted is a helper method to define mock.On call
+//   - ctx context.Context
+//   - dir string
+//   - name string
+func (_e *MockVCSDriver_Expecter) PinUncommitted(ctx interface{}, dir interface{}, name interface{}) *MockVCSDriver_PinUncommitted_Call {
+	return &MockVCSDriver_PinUncommitted_Call{Call: _e.mock.On("PinUncommitted", ctx, dir, name)}
+}
+
+func (_c *MockVCSDriver_PinUncommitted_Call) Run(run func(ctx context.Context, dir string, name string)) *MockVCSDriver_PinUncommitted_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockVCSDriver_PinUncommitted_Call) Return(s string, err error) *MockVCSDriver_PinUncommitted_Call {
+	_c.Call.Return(s, err)
+	return _c
+}
+
+func (_c *MockVCSDriver_PinUncommitted_Call) RunAndReturn(run func(ctx context.Context, dir string, name string) (string, error)) *MockVCSDriver_PinUncommitted_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Preserve provides a mock function for the type MockVCSDriver
 func (_mock *MockVCSDriver) Preserve(ctx context.Context, dir string) (string, error) {
 	ret := _mock.Called(ctx, dir)
@@ -5600,6 +5750,89 @@ func (_c *MockVCSDriver_UnpublishedRevisions_Call) Return(strings []string, err 
 }
 
 func (_c *MockVCSDriver_UnpublishedRevisions_Call) RunAndReturn(run func(ctx context.Context, dir string, rev string, bases ...string) ([]string, error)) *MockVCSDriver_UnpublishedRevisions_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Unreferenced provides a mock function for the type MockVCSDriver
+func (_mock *MockVCSDriver) Unreferenced(ctx context.Context, dir string, revs ...string) ([]string, error) {
+	var tmpRet mock.Arguments
+	if len(revs) > 0 {
+		tmpRet = _mock.Called(ctx, dir, revs)
+	} else {
+		tmpRet = _mock.Called(ctx, dir)
+	}
+	ret := tmpRet
+
+	if len(ret) == 0 {
+		panic("no return value specified for Unreferenced")
+	}
+
+	var r0 []string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, ...string) ([]string, error)); ok {
+		return returnFunc(ctx, dir, revs...)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, ...string) []string); ok {
+		r0 = returnFunc(ctx, dir, revs...)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, ...string) error); ok {
+		r1 = returnFunc(ctx, dir, revs...)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockVCSDriver_Unreferenced_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Unreferenced'
+type MockVCSDriver_Unreferenced_Call struct {
+	*mock.Call
+}
+
+// Unreferenced is a helper method to define mock.On call
+//   - ctx context.Context
+//   - dir string
+//   - revs ...string
+func (_e *MockVCSDriver_Expecter) Unreferenced(ctx interface{}, dir interface{}, revs ...interface{}) *MockVCSDriver_Unreferenced_Call {
+	return &MockVCSDriver_Unreferenced_Call{Call: _e.mock.On("Unreferenced",
+		append([]interface{}{ctx, dir}, revs...)...)}
+}
+
+func (_c *MockVCSDriver_Unreferenced_Call) Run(run func(ctx context.Context, dir string, revs ...string)) *MockVCSDriver_Unreferenced_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 []string
+		var variadicArgs []string
+		if len(args) > 2 {
+			variadicArgs = args[2].([]string)
+		}
+		arg2 = variadicArgs
+		run(
+			arg0,
+			arg1,
+			arg2...,
+		)
+	})
+	return _c
+}
+
+func (_c *MockVCSDriver_Unreferenced_Call) Return(strings []string, err error) *MockVCSDriver_Unreferenced_Call {
+	_c.Call.Return(strings, err)
+	return _c
+}
+
+func (_c *MockVCSDriver_Unreferenced_Call) RunAndReturn(run func(ctx context.Context, dir string, revs ...string) ([]string, error)) *MockVCSDriver_Unreferenced_Call {
 	_c.Call.Return(run)
 	return _c
 }

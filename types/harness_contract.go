@@ -1,8 +1,10 @@
 package types
 
 import (
+	"fmt"
 	"path"
 	"slices"
+	"strings"
 )
 
 // The harness contract's records: what a harness spell's mgs_ functions return
@@ -53,9 +55,35 @@ type HarnessConfig struct {
 }
 
 // HarnessSkills lists the workspace-relative directories a host reads installed magus
-// skills from.
+// skills from, and the switches its host reads beside each installed skill.
+//
+// Frontmatter holds keys install writes into the front matter of every rendered skill.
+// Files maps a slash-separated path inside a skill directory to the body install writes
+// there. A nil map declares none.
 type HarnessSkills struct {
-	Paths []string `json:"paths"`
+	Paths       []string          `json:"paths"`
+	Frontmatter map[string]string `json:"frontmatter,omitempty"`
+	Files       map[string]string `json:"files,omitempty"`
+}
+
+// Check refuses a declared file whose path could leave the skill directory. It also
+// refuses a file or a front matter key that install renders from the skill itself.
+func (s HarnessSkills) Check() error {
+	for _, key := range []string{"name", "description"} {
+		if _, ok := s.Frontmatter[key]; ok {
+			return fmt.Errorf("skills frontmatter key %q is the one install writes from the skill itself", key)
+		}
+	}
+	for file := range s.Files {
+		clean := path.Clean(file)
+		if file == "" || strings.HasPrefix(file, "/") || clean != file || clean == ".." || strings.HasPrefix(clean, "../") {
+			return fmt.Errorf("skills file %q must be a clean path inside the skill directory", file)
+		}
+		if clean == "SKILL.md" || clean == "reference.md" {
+			return fmt.Errorf("skills file %q is one install renders from the skill itself", file)
+		}
+	}
+	return nil
 }
 
 // HookCommand is one hook a harness wires: the host event and matcher it rides, the glue
@@ -230,6 +258,7 @@ type Limits struct {
 	HookTimeoutMs           int64    `json:"hook_timeout_ms,omitempty"`
 	ResumesOnBackgroundFrom string   `json:"resumes_on_background_from,omitempty"`
 	ObservesSkillLoads      bool     `json:"observes_skill_loads,omitempty"`
+	WiresReadHook           bool     `json:"wires_read_hook,omitempty"` // the hook wiring records files read
 	PayloadFields           []string `json:"payload_fields,omitempty"`
 	Channels                []string `json:"channels,omitempty"`
 }

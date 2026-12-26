@@ -12,7 +12,7 @@ concentrate. Static structure tells you how the code is organized; history
 tells you how it is _used_: which files churn, which projects change together, who
 owns what. This page is the intent.
 
-There is no `magus insight` subcommand and no umbrella `magus\insight()` report.
+No subcommand or umbrella `magus\insight()` report gathers them.
 Each metric is its own Buzz member on a workspace magus has already loaded:
 
 ```buzz

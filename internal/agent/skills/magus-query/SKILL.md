@@ -168,6 +168,9 @@ while adding one magus never saw.
 - `build`: free text ranked by BM25F over names, signatures, paths, docs; any one word matches; fewer words than the query = PARTIAL match
 - `internal/trail`: term holding `/` must appear whole{{end}}
 - `kind=spell`: only that node kind
+{{if .Full}}- `kind=symbol`: Go and other compiled code, as in
+  `{{cmd "query"}} "kind=symbol id=~(?i)parse"`. `kind=function` holds only Buzz callables,
+  and a kind that names nothing is refused ({{mgs "MGS7007"}}){{else}}- `kind=symbol`: Go and other compiled code: `{{cmd "query"}} "kind=symbol id=~(?i)parse"`. `kind=function`: Buzz callables only. Unknown kind refused ({{mgs "MGS7007"}}).{{end}}
 {{if .Full}}- `project=pkg/foo`: everything the project owns: the project node, its
   targets, and the files/functions/docs whose source lives under it (nested
   projects claim their own; the root `.` owns only what no nested project does){{else}}- `project=pkg/foo`: everything project owns{{end}}

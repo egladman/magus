@@ -1176,7 +1176,31 @@ type KnowledgeNode struct {
 	Doc    string            `json:"doc,omitempty"    yaml:"doc,omitempty"`
 	Source string            `json:"source,omitempty" yaml:"source,omitempty"` // path or path:line provenance
 	Attrs  map[string]string `json:"attrs,omitempty"  yaml:"attrs,omitempty"`  // kind-specific (charm pointer, MGS URL, ...)
+	// Diagnostics are the codes the graph build found on this node, sorted, such as an
+	// import that resolves to no file. The build still succeeds.
+	Diagnostics []DiagnosticCode `json:"diagnostics,omitempty" yaml:"diagnostics,omitempty"`
+	// Cut names each value a size cap cut short, sorted: CutLabel, CutDoc, CutSource, or
+	// CutAttr(key) for an attribute. A value named here holds only a prefix of what the
+	// workspace holds.
+	Cut []string `json:"cut,omitempty" yaml:"cut,omitempty"`
 }
+
+// The names a [KnowledgeNode] or [KnowledgeEdge] Cut holds for its fields.
+const (
+	CutLabel      = "label"
+	CutDoc        = "doc"
+	CutSource     = "source"
+	CutProvenance = "provenance"
+)
+
+// CutAttr is the Cut name of attribute key. The prefix keeps an attribute named "doc"
+// apart from the Doc field.
+func CutAttr(key string) string { return cutAttrPrefix + key }
+
+// CutAttrKey is the attribute key a Cut name holds, and whether it names an attribute.
+func CutAttrKey(name string) (string, bool) { return strings.CutPrefix(name, cutAttrPrefix) }
+
+const cutAttrPrefix = "attrs."
 
 // KnowledgeEdge is one directed relation with provenance. Source and Target are
 // node IDs. The JSON keys (source/target) match the node-link convention that
@@ -1192,6 +1216,12 @@ type KnowledgeEdge struct {
 	// call, AttrLanguage on a folded import). Not part of the edge's identity: two edges
 	// with one (source, target, relation) are one edge.
 	Attrs map[string]string `json:"attrs,omitempty" yaml:"attrs,omitempty"`
+	// Diagnostics are the codes the graph build found on this edge, sorted, as on a
+	// [KnowledgeNode].
+	Diagnostics []DiagnosticCode `json:"diagnostics,omitempty" yaml:"diagnostics,omitempty"`
+	// Cut names each value a size cap cut short, as [KnowledgeNode] Cut does, with
+	// CutProvenance for Provenance.
+	Cut []string `json:"cut,omitempty" yaml:"cut,omitempty"`
 }
 
 // Retrieval-subcommand definitions (query/explain/path). These complement describe
@@ -1604,6 +1634,8 @@ type KnowledgeEdgeRef struct {
 	Provenance string        `json:"provenance,omitempty" yaml:"provenance,omitempty"`
 	// Attrs is the edge's own Attrs, carried so a card shows a call's transport.
 	Attrs map[string]string `json:"attrs,omitempty" yaml:"attrs,omitempty"`
+	// Diagnostics are the edge's own codes, carried so a card shows an edge's cut value.
+	Diagnostics []DiagnosticCode `json:"diagnostics,omitempty" yaml:"diagnostics,omitempty"`
 }
 
 // KnowledgeExplainOutput is a single node's context card: its data, grouped

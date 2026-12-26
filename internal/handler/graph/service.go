@@ -196,6 +196,9 @@ func (s *Service) QueryNodes(
 	out, err := g.QueryRanked(query, int(req.Msg.GetBudget()), int(req.Msg.GetOffset()), int(req.Msg.GetPageSize()), knowledge.RetrieveOptions{
 		Weights: knowledge.ShippedWeights(), Table: embedtable.Cached, Exclude: req.Msg.GetExcludePaths(),
 	})
+	if errors.Is(err, types.KindNotInGraph) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("graph: %w", err))
+	}
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}

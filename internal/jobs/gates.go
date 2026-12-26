@@ -92,15 +92,22 @@ const ciTarget = "ci"
 // is offered as given. A workspace with
 // no root project, or one whose root has no ci chain, yields nil.
 func UnrunGates(root string, row job.Job, projects []*types.Project, regenerated []RegeneratedOutput, grader CheckGrader) []UnrunGate {
-	gates, _ := unrunGates(root, row, projects, regenerated, gradeWith(grader, root, row))
-	return gates
+	return unrunGates(root, row, projects, regenerated, gradeWith(grader, root, row)).gates
 }
 
-// unrunGates is [UnrunGates] graded by grade. The second result names each
-// gate an ancestor kept because its owner's targets could not be listed.
-func unrunGates(root string, row job.Job, projects []*types.Project, regenerated []RegeneratedOutput, grade gradeFunc) ([]UnrunGate, []string) {
+// gateScan is what [unrunGates] finds. Its zero value is a row that writes nothing a ci
+// chain reads, or a workspace with no root project.
+type gateScan struct {
+	// gates are those no check or postcondition runs.
+	gates []UnrunGate
+	// undecided names each gate an ancestor kept because its owner's targets could not be listed.
+	undecided []string
+}
+
+// unrunGates is [UnrunGates] graded by grade.
+func unrunGates(root string, row job.Job, projects []*types.Project, regenerated []RegeneratedOutput, grade gradeFunc) gateScan {
 	if row.ReadOnly || len(row.Paths.Write) == 0 {
-		return nil, nil
+		return gateScan{}
 	}
 	byPath := map[string]*types.Project{}
 	for _, p := range projects {
@@ -109,14 +116,14 @@ func unrunGates(root string, row job.Job, projects []*types.Project, regenerated
 	lookup := func(path string) *types.Project { return byPath[path] }
 	top := byPath["."]
 	if top == nil {
-		return nil, nil
+		return gateScan{}
 	}
 
 	run := runTargets(row, lookup)
 	written := writtenFiles(root, row)
 	var (
-		found     []unrunFound
-		undecided []string
+		found []unrunFound
+		scan  gateScan
 	)
 	listed := map[string]bool{}
 	for _, start := range requiredCheckStarts(top, projects, written) {
@@ -125,7 +132,7 @@ func unrunGates(root string, row job.Job, projects []*types.Project, regenerated
 				return nil
 			}
 			for _, note := range undecidedOwners(projects, v, written) {
-				undecided = appendUnique(undecided, note)
+				scan.undecided = appendUnique(scan.undecided, note)
 			}
 			for _, owned := range byOwningProject(projects, v, written) {
 				key := owned.visit.Key()
@@ -144,7 +151,8 @@ func unrunGates(root string, row job.Job, projects []*types.Project, regenerated
 		})
 	}
 
-	return offeredGates(found, row, lookup, grade), undecided
+	scan.gates = offeredGates(found, row, lookup, grade)
+	return scan
 }
 
 // requiredCheckStarts is the root project, then each other project owning a written

@@ -70,6 +70,8 @@ type CallAuthority struct {
 	Checkout string
 	// Revision is the authority's, "" for the checkout's committed revision.
 	Revision string
+	// Store is the [storeCheckout] of a row that records no checkout, "" otherwise.
+	Store string
 }
 
 // ResolveAuthority resolves req's lease as Judge does, before any policy
@@ -105,7 +107,8 @@ func ResolveAuthority(ctx context.Context, base Dependencies, req Request) CallA
 	if !ok {
 		return unleased
 	}
-	return CallAuthority{Lease: lease, Checkout: rowCheckout(row), Revision: authorityRevision(pinnedAuthority(row))}
+	store, _ := storeCheckout(row)
+	return CallAuthority{Lease: lease, Checkout: rowCheckout(row), Revision: authorityRevision(pinnedAuthority(row)), Store: store}
 }
 
 // rowCheckout is the checkout row's holder works in, "" when none stands.

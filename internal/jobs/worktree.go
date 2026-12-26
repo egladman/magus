@@ -29,6 +29,7 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/vcs"
 )
 
 // binaryName is the file a workspace runs its own magus from, at its root.
@@ -52,14 +53,12 @@ func MirroredBinary(exe, root string) string {
 	return exe
 }
 
-// ForkWorktree makes job id's checkout at dir on a branch named id, at checkpoint or the
-// forker's revision, or adopts dir when it already stands as a linked checkout (made false).
-// binary (see [MirroredBinary]) is copied in only where [BuildsItsOwnMagus] is false; a
-// checkout that builds its own is left for its checkout.bootstrap
-// hook, so a dirty forker never blocks.
-// A job holding another checkout its fork made is refused; one holding an adopted checkout is
-// bound to dir, since moving it loses nothing. Nothing is stored: the caller records wt, or
-// discards it with [Store.DiscardWorktree] when the fork is refused.
+// ForkWorktree makes job id's checkout at dir on branch id, or adopts a linked checkout
+// already there (made false). binary (see [MirroredBinary]) is copied only where
+// [BuildsItsOwnMagus] is false.
+// A live job holding another made checkout is refused. An ended one releases it if removal
+// loses nothing, recorded on its row. The caller records wt, or calls
+// [Store.DiscardWorktree].
 func (s *Store) ForkWorktree(ctx context.Context, id, dir, checkpoint, binary string) (wt job.Worktree, made bool, err error) {
 	dir = filepath.Clean(dir)
 	// tip and resumed come from a gone checkout: its branch head and recorded base.
@@ -84,9 +83,42 @@ func (s *Store) ForkWorktree(ctx context.Context, id, dir, checkpoint, binary st
 			held.Kept = ""
 			followed, err := s.followCheckpoint(ctx, id, held, checkpoint, false)
 			return followed, false, err
-		case held.Made:
+		case held.Made && !rows[i].State.Terminal():
 			return job.Worktree{}, false, fmt.Errorf("jobs: %s already owns the checkout %s, which its fork made and magus removes once the job ends, so fork it with `--checkout %s` or let it end first",
 				id, held.Root, held.Root)
+		case held.Made:
+			here, err := filepath.Abs(s.root)
+			if err != nil {
+				return job.Worktree{}, false, err
+			}
+			kept := endCheckout(ctx, rows, here, rows[i], held, nil)
+			// A removal can fail after the directory is gone, which leaves nothing to resume in.
+			removed, err := checkoutGone(held)
+			if err != nil {
+				return job.Worktree{}, false, err
+			}
+			if !removed {
+				return job.Worktree{}, false, fmt.Errorf("jobs: %s has ended (%s) and its checkout %s stands because %s: fork it with `--checkout %s` to resume in it, or push or remove what it holds and fork again",
+					id, rows[i].State, held.Root, kept, held.Root)
+			}
+			// Left standing, a refused fork would leave the row naming an unregistered checkout.
+			if _, err := s.writeWorktree(ctx, id, func(w *job.Worktree) { w.Kept, w.Removed = "", time.Now().Unix() }); err != nil {
+				return job.Worktree{}, false, err
+			}
+			slog.InfoContext(ctx, fmt.Sprintf("job %s has ended, so its checkout %s is released: removed, holding no work", id, held.Root), attr.Notice("note"))
+			resumed = held.Base
+			drv, why := resolveDriver(ctx, held.Source)
+			if drv == nil {
+				return job.Worktree{}, false, fmt.Errorf("jobs: the checkout %s of %s is removed, and %s", held.Root, id, why)
+			}
+			if drv.Name() == "git" {
+				if head, err := drv.FindCommit(ctx, held.Source, "refs/heads/"+id); err != nil {
+					slog.InfoContext(ctx, fmt.Sprintf("the branch of %s cannot be read, so a new checkout starts at its checkpoint", id), attr.Error(err), attr.Notice("note"))
+				} else {
+					tip = head.ID
+					slog.InfoContext(ctx, fmt.Sprintf("a new checkout of %s resumes its branch at %.12s", id, tip), attr.Notice("note"))
+				}
+			}
 		}
 	}
 	if _, err := os.Stat(dir); err == nil {
@@ -133,9 +165,11 @@ func (s *Store) ForkWorktree(ctx context.Context, id, dir, checkpoint, binary st
 	if resumed != "" {
 		wt.Base = resumed
 	}
-	if binary != "" && !BuildsItsOwnMagus(dir) && !builtAt(ctx, binary, base.ID) {
-		slog.InfoContext(ctx, fmt.Sprintf("not placing %s in %s: it is not a clean build at %.12s", binary, dir, base.ID), attr.Notice("note"))
-	} else if binary != "" && !BuildsItsOwnMagus(dir) {
+	if binary != "" && !BuildsItsOwnMagus(dir) {
+		if refusal := CleanBuildRefusal(ctx, binary, base.ID); refusal != nil {
+			slog.InfoContext(ctx, fmt.Sprintf("not placing %s in %s: it is not a clean build at %.12s", binary, dir, base.ID), attr.Error(refusal), attr.Notice("note"))
+			return wt, true, nil
+		}
 		placed, err := placeBinary(binary, dir)
 		if err != nil {
 			return job.Worktree{}, false, errors.Join(fmt.Errorf("placing %s in %s: %w", binary, dir, err), drv.DiscardCheckout(ctx, source, dir, base.ID))
@@ -342,7 +376,7 @@ func (s *Store) PlaceBuiltBinary(ctx context.Context, base, dir string, exes ...
 			continue
 		}
 		asked = append(asked, bin)
-		if !builtAt(ctx, bin, base) {
+		if CleanBuildRefusal(ctx, bin, base) != nil {
 			continue
 		}
 		if _, err := placeBinary(bin, dir); err != nil {
@@ -357,30 +391,44 @@ func (s *Store) PlaceBuiltBinary(ctx context.Context, base, dir string, exes ...
 type builtVersion struct {
 	Version  string `json:"version"`
 	Commit   string `json:"commit"`
+	Dirty    bool   `json:"dirty"`
 	Embedded struct {
 		Contract string `json:"contract_sha256"`
 	} `json:"embedded"`
 }
 
-// askVersion is what the magus at bin says about its build. ok is false
-// when it cannot answer.
-func askVersion(ctx context.Context, bin string) (builtVersion, bool) {
+// askVersion is what the magus at bin says about its build, or why it
+// cannot say.
+func askVersion(ctx context.Context, bin string) (builtVersion, error) {
 	var v builtVersion
 	if bin == "" {
-		return v, false
+		return v, errors.New("no binary was named")
 	}
 	out, err := buildinfo.ProbeVersion(ctx, bin, "json")
 	if err != nil {
-		return v, false
+		return v, err
 	}
-	return v, json.Unmarshal(out, &v) == nil
+	if err := json.Unmarshal(out, &v); err != nil {
+		return v, fmt.Errorf("reading what it says of its build: %w", err)
+	}
+	return v, nil
 }
 
-// builtAt reports whether the magus at bin says it was built at base, clean.
-// A binary that cannot answer is not one to reuse.
-func builtAt(ctx context.Context, bin, base string) bool {
-	v, ok := askVersion(ctx, bin)
-	return ok && v.Commit == base && !strings.HasSuffix(v.Version, "-dirty")
+// CleanBuildRefusal says why the magus at bin is not a clean build at base,
+// nil when it is. It asks bin itself, so a binary that cannot answer is
+// refused. A build that reports dirty, or whose version ends in -dirty, held
+// uncommitted changes, so base is not its source.
+func CleanBuildRefusal(ctx context.Context, bin, base string) error {
+	v, err := askVersion(ctx, bin)
+	switch {
+	case err != nil:
+		return fmt.Errorf("it does not say what it was built from: %w", err)
+	case v.Commit != base:
+		return fmt.Errorf("it was built at %.12s, not at %.12s", v.Commit, base)
+	case v.Dirty || strings.HasSuffix(v.Version, "-dirty"):
+		return fmt.Errorf("it was built at %.12s from a tree with uncommitted changes", base)
+	}
+	return nil
 }
 
 // BinaryContract is the contract digest the magus at bin was built with,
@@ -1123,11 +1171,34 @@ func PinCommand(id string) string {
 	return fmt.Sprintf("./%s job pin %s", binaryName, id)
 }
 
+// pinnerRefusal says why actor may not pin the binary that judges row, nil
+// when it may. The root pins any row, and an integrator its own. A worker that
+// pinned its own build would pick its judge.
+func pinnerRefusal(actor job.Actor, row job.Job) error {
+	if actor.Bound() && (actor.Lease != row.ID || len(row.Integrates) == 0) {
+		return refuse(actor, row.ID, "only the root and a row's own integrator pin the binary that judges it, and a worker that pinned its own build would pick its judge")
+	}
+	return nil
+}
+
+// AdoptedPinRefusal says why a fork of row by s's caller may not pin the
+// ./magus the adopted checkout wt holds, nil when it may. That caller must be
+// one [Store.PinBinary] allows. The binary must read wt's tree, as reads says,
+// and be a clean build at wt's base. The contract reader sits above this
+// package.
+func (s *Store) AdoptedPinRefusal(ctx context.Context, row job.Job, wt job.Worktree, reads func(ctx context.Context, bin, root string) bool) error {
+	if err := pinnerRefusal(s.Actor(), row); err != nil {
+		return err
+	}
+	if !reads(ctx, wt.Binary, wt.Root) {
+		return errors.New("it was not built from the contract the checkout's tree carries")
+	}
+	return CleanBuildRefusal(ctx, wt.Binary, wt.Base)
+}
+
 // PinBinary records the hash ./magus in job id's checkout has now on every
-// live row standing at that checkout, and returns those rows. The root pins
-// any row, and the integrator its own after it relinks there. Any other bound
-// caller gets a [*job.RefusedError]: a worker that pinned its own build would pick
-// its judge.
+// live row standing at that checkout, and returns those rows. A caller
+// [pinnerRefusal] refuses gets a [*job.RefusedError].
 func (s *Store) PinBinary(ctx context.Context, id string) ([]job.Job, error) {
 	rows, err := s.List(ctx, job.IncludingEnded())
 	if err != nil {
@@ -1137,8 +1208,8 @@ func (s *Store) PinBinary(ctx context.Context, id string) ([]job.Job, error) {
 	if i < 0 {
 		return nil, fmt.Errorf("%w: %q", job.ErrUnknownJob, id)
 	}
-	if actor := s.Actor(); actor.Bound() && (actor.Lease != id || len(rows[i].Integrates) == 0) {
-		return nil, refuse(actor, id, "only the root and a row's own integrator pin the binary that judges it, and a worker that pinned its own build would pick its judge")
+	if err := pinnerRefusal(s.Actor(), rows[i]); err != nil {
+		return nil, err
 	}
 	wt := rows[i].Worktree
 	if !wt.Standing() {
@@ -1163,9 +1234,15 @@ func (s *Store) PinBinary(ctx context.Context, id string) ([]job.Job, error) {
 	return pinned, nil
 }
 
-// RecordWorktree records wt as the checkout job id owns.
+// RecordWorktree records wt as the checkout job id owns. One no fork made for the row may
+// stand off the forker's commit, so the row's Authority moves to that checkout's, where
+// [Location.Authorizer] permits it.
 func (s *Store) RecordWorktree(ctx context.Context, id string, wt job.Worktree) (job.Job, error) {
-	return s.writeWorktree(ctx, id, func(w *job.Worktree) { *w = wt })
+	row, err := s.writeWorktree(ctx, id, func(w *job.Worktree) { *w = wt })
+	if err != nil || wt.Made {
+		return row, err
+	}
+	return s.advanceToCheckout(ctx, row, wt.Root)
 }
 
 // writeWorktree rewrites the worktree record of row id, the one field no declaration
@@ -1224,6 +1301,87 @@ func (s *Store) EndWorktrees(ctx context.Context) ([]job.Job, error) {
 	return s.EndCheckouts(ctx, nil)
 }
 
+// pinName is the one name a job's work is pinned under, whatever the backend.
+func pinName(id string) string { return "magus/jobs/" + id }
+
+// pinWork pins row's work before its row or checkout changes: the working copy of its
+// checkout, committed and not, and the head the row records. A read-only row wrote
+// nothing; a dry-run store writes nothing.
+func (s *Store) pinWork(ctx context.Context, row job.Job) error {
+	if s.dryRun || row.ReadOnly {
+		return nil
+	}
+	return pinWork(ctx, s.root, row)
+}
+
+// pinWork pins row's work, root being the store's workspace. It fails when work it can
+// read cannot be pinned. A recorded head no store here holds is already lost: that is
+// said, and `magus doctor` names it.
+func pinWork(ctx context.Context, root string, row job.Job) error {
+	dir := pinCheckout(row)
+	if dir == "" && row.Head == "" {
+		return nil
+	}
+	at := dir
+	if at == "" {
+		at = root
+		if row.Worktree != nil && row.Worktree.Source != "" {
+			at = row.Worktree.Source
+		}
+	}
+	res, err := vcs.Resolve(ctx, at, "", types.VCSOptions{})
+	switch {
+	case err != nil:
+		return fmt.Errorf("jobs: %s's work cannot be pinned: %w", row.ID, err)
+	case res.Source == types.VCSSourceDefault || res.Source == types.VCSSourceDisabled || res.VCS == nil:
+		slog.InfoContext(ctx, fmt.Sprintf("no version control holds %s, so %s has no commit to pin", at, row.ID), attr.Notice("note"))
+		return nil
+	}
+	drv := res.VCS
+	name := pinName(row.ID)
+	var pinned string
+	if dir != "" {
+		var err error
+		if pinned, err = drv.PinUncommitted(ctx, dir, name); err != nil {
+			return fmt.Errorf("jobs: pinning the work in %s's checkout %s: %w", row.ID, dir, err)
+		}
+	}
+	if row.Head == "" || row.Head == pinned {
+		return nil
+	}
+	if pinned != "" {
+		if held, err := drv.IsAncestor(ctx, at, row.Head, pinned); err == nil && held {
+			return nil
+		}
+	}
+	if _, err := drv.Pin(ctx, at, name, row.Head); err != nil {
+		if _, ferr := drv.FindCommit(ctx, at, row.Head); ferr != nil {
+			slog.WarnContext(ctx, fmt.Sprintf("%s's recorded head %.12s is in no store here, so nothing pins it", row.ID, row.Head), attr.Error(ferr), attr.Notice("note"))
+			return nil
+		}
+		return fmt.Errorf("jobs: pinning %s's head %.12s: %w", row.ID, row.Head, err)
+	}
+	return nil
+}
+
+// pinCheckout is the standing checkout row worked in, "" when none stands.
+func pinCheckout(row job.Job) string {
+	for _, dir := range []string{worktreeRoot(row), row.CheckoutRoot} {
+		if info, err := os.Stat(dir); dir != "" && err == nil && info.IsDir() {
+			return dir
+		}
+	}
+	return ""
+}
+
+// worktreeRoot is the root of the checkout row's fork made, "" once removed or for none.
+func worktreeRoot(row job.Job) string {
+	if !row.Worktree.Standing() {
+		return ""
+	}
+	return row.Worktree.Root
+}
+
 // removeWorktree removes wt, the checkout ended job id worked in, and returns "", or
 // returns why it may not: it holds a change nobody committed, or a commit nothing but it
 // names. A fact that cannot be read keeps it. With written, what magus wrote in it is
@@ -1251,6 +1409,9 @@ func removeWorktree(ctx context.Context, id string, wt job.Worktree, written Wri
 	}
 	if holder != "" {
 		return fmt.Sprintf("a magus run, %s, holds a lock in it, and removing it would pull the tree from under that run; it is removed once the run ends", holder)
+	}
+	if _, err := drv.PinUncommitted(ctx, wt.Root, pinName(id)); err != nil {
+		return "its work cannot be pinned: " + err.Error()
 	}
 	dirty, err := drv.DirtyFiles(ctx, wt.Root, nil)
 	if err != nil {

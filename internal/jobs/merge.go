@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egladman/magus/internal/hint"
@@ -303,9 +304,9 @@ func Unmerged(ctx context.Context, root string, rows []job.Job, tries job.Attemp
 	return UnmergedAgainst(ctx, root, rows, tries, OpenChanges{})
 }
 
-// UnmergedAgainst reports what no base and no open change in open holds by
-// content ([reached]), for job trees forked from root. An answer stands until
-// its head, a base or a change head moves. A read spends [unmergedBudget] at
+// UnmergedAgainst reports the work of job trees forked from root that no
+// base, open change or merged change in open holds ([reached], [mergedHeads]).
+// An answer stands until a head or base moves. A read spends [unmergedBudget] at
 // most, so a stop hook can call it; Unknown names what it left unread.
 // tries holds each row's filed result.
 func UnmergedAgainst(ctx context.Context, root string, rows []job.Job, tries job.Attempts, open OpenChanges) job.UnmergedReport {
@@ -352,7 +353,11 @@ func UnmergedAgainst(ctx context.Context, root string, rows []job.Job, tries job
 	if open.Fetch == nil {
 		read.changeNote = ""
 	}
+	read.merged = &mergedHeads{driver: driver, root: root, base: meta.ID, merged: open.Changes.Merged, mu: &sync.Mutex{}}
 	read.changeHeads = strings.Join(changeHeads(read.changes), ",")
+	if key := read.merged.key(); key != "" {
+		read.changeHeads = joinNotes(read.changeHeads, key)
+	}
 	if remote, why := remoteDefault(ctx, driver, root); why != "" {
 		read.remoteNote = why
 	} else if remote != meta.ID {
@@ -470,6 +475,7 @@ type unmergedRead struct {
 	// stored, and changeNote why the change list answers for fewer.
 	changes                 []qtypes.Change
 	changeHeads, changeNote string
+	merged                  *mergedHeads
 	now                     int64
 	checkouts               map[string]string
 	branches                map[string]string
@@ -671,8 +677,8 @@ func (r *unmergedRead) check(ctx context.Context, rr *unmergedRow, row job.Job) 
 }
 
 // holds reports whether the branch, the remote default branch or an open
-// change holds f's head's content ([reached]). Else it counts the commits the
-// branch lacks.
+// change holds f's head's content ([reached]). A merged change may hold the
+// head itself. Else it counts the commits the branch lacks.
 func (r *unmergedRead) holds(ctx context.Context, f *unmergedFact) (bool, int, error) {
 	held, missing, err := reachedPastCheckpoint(ctx, r.driver, r.root, r.tip, f.Head, f.Checkpoint)
 	if err != nil || held {
@@ -687,6 +693,9 @@ func (r *unmergedRead) holds(ctx context.Context, f *unmergedFact) (bool, int, e
 		if held, _, err = reachedPastCheckpoint(ctx, r.driver, r.root, c.Head, f.Head, f.Checkpoint); err == nil && held {
 			return true, 0, nil
 		}
+	}
+	if r.merged.holding(ctx, f.Head) != "" {
+		return true, 0, nil
 	}
 	return false, missing, nil
 }
@@ -724,7 +733,7 @@ func (r *unmergedRead) facts(rows []job.Job, row job.Job) []job.Unmerged {
 	}
 	propose := fmt.Sprintf("open a change for %s, or merge it into an open change's branch", short)
 	off := fmt.Sprintf("%d commit(s) at %s are on neither %s nor an open change", f.Commits, short, r.branch)
-	if note := joinNotes(r.remoteNote, r.changeNote); note != "" {
+	if note := joinNotes(r.remoteNote, r.changeNote, r.merged.note()); note != "" {
 		off += ", and " + note
 	}
 	switch {

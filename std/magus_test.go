@@ -1154,7 +1154,7 @@ type ratedWorkspace struct {
 func (w *ratedWorkspace) ModelTiers(context.Context) *tier.Set   { return w.tiers }
 func (w *ratedWorkspace) ModelTierMatrix() types.ModelTierMatrix { return nil }
 func (w *ratedWorkspace) CheckSpawn(_, _ tier.Tier) error        { return nil }
-func (w *ratedWorkspace) SpawnCeiling(context.Context) (builtin.Setting, error) {
+func (w *ratedWorkspace) RuleSetting(context.Context, string) (builtin.Setting, error) {
 	return builtin.Setting{Decision: builtin.Advise}, nil
 }
 func (w *ratedWorkspace) Models(context.Context) func() []model.Row {

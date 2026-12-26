@@ -239,6 +239,58 @@ func TestGuardGradesTwoSessionsInOneCheckoutSeparately(t *testing.T) {
 	assert.NotEqual(t, first.Lease, second.Lease)
 }
 
+// installToolRows declares host's harness in root and returns the tool rows it installs.
+func installToolRows(ctx context.Context, t *testing.T, root, host string) agent.ToolRows {
+	t.Helper()
+	repo, err := filepath.Abs(filepath.Join("..", ".."))
+	require.NoError(t, err)
+	file := filepath.Join(root, "magusfile.buzz")
+	if _, ok := project.DefaultSpellRegistry().Lookup(host); !ok {
+		t.Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell(host) })
+	}
+	require.NoError(t, os.WriteFile(file, fmt.Appendf(nil, "import %q as harness;", filepath.ToSlash(filepath.Join(repo, "libs", "spell", host, "harness"))), 0o644))
+	_, err = interp.Parse(ctx, &interp.Source{Dir: root, Files: []string{file}, Engine: "buzz"})
+	require.NoError(t, err)
+	desc, _, err := agent.LoadHarness(ctx, root, host)
+	require.NoError(t, err)
+	require.NotNil(t, desc.Tools)
+	for _, f := range append(agent.ToolFiles(*desc.Tools, nil), types.AgentFile{Path: filepath.Join(desc.Tools.Dir, types.ToolHostFile), Content: host + "\n"}) {
+		p := filepath.Join(root, f.Path)
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, []byte(f.Content), 0o644))
+	}
+	rows := agent.FindToolRows(root, host)
+	require.NoError(t, rows.Err)
+	return rows
+}
+
+// The path is a Buzz script under hack/, where the interpreter-rewrite rule also looks.
+func TestTheEditRefusalNamesASpliceScriptThatPasses(t *testing.T) {
+	ctx, root, _ := writeFixture(t)
+	rows := installToolRows(ctx, t, root, "claude-code")
+	path := filepath.Join(root, "hack", "x.buzz")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte("old\n"), 0o644))
+	judge := func(tool string, input map[string]any) verdict.Judgment {
+		return Judge(ctx, testDependencies(), Request{Host: "claude-code", Form: "sh", Dir: root, Tools: rows,
+			Input: toolEnvelope(t, "author", root, tool, input)})
+	}
+
+	got := judge("Edit", map[string]any{"file_path": path, "old_string": "old", "new_string": "new"})
+	require.Equal(t, ruledAs(verdict.Deny, string(denyRuleAgentAuthoring)), judgedAs(got), got.Reason)
+	require.Contains(t, got.Reason, spliceRoute)
+
+	script := filepath.Join(t.TempDir(), "edit.buzz")
+	require.NoError(t, os.WriteFile(script, []byte(`import "splice";
+
+fun main() > void !> any {
+    final applied = splice\apply(splice\plan([splice\replace("hack/x.buzz", old: "old", new: "new")]));
+}
+`), 0o644))
+	got = judge("Bash", map[string]any{"command": "./magus buzz " + script})
+	require.NotEqual(t, verdict.Deny, got.Decision, got.Reason)
+}
+
 // TestHostUnnamedRefusesWithTheCodeAndTheRemedy pins the whole verdict: a deny, never an
 // ask or a pass, carrying MGS3024 and the command that fixes it, and naming no form so
 // the sh and Buzz forms of one template reply byte for byte alike.
@@ -256,25 +308,7 @@ func TestAgentAuthoringAcrossHarnesses(t *testing.T) {
 		{"cursor", "StrReplace", map[string]any{"file_path": path, "old_string": "old", "new_string": "hello"}},
 	} {
 		t.Run(tc.host, func(t *testing.T) {
-			repo, err := filepath.Abs(filepath.Join("..", ".."))
-			require.NoError(t, err)
-			file := filepath.Join(root, "magusfile.buzz")
-			if _, ok := project.DefaultSpellRegistry().Lookup(tc.host); !ok {
-				t.Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell(tc.host) })
-			}
-			require.NoError(t, os.WriteFile(file, fmt.Appendf(nil, "import %q as harness;", filepath.ToSlash(filepath.Join(repo, "libs", "spell", tc.host, "harness"))), 0o644))
-			_, err = interp.Parse(ctx, &interp.Source{Dir: root, Files: []string{file}, Engine: "buzz"})
-			require.NoError(t, err)
-			desc, _, err := agent.LoadHarness(ctx, root, tc.host)
-			require.NoError(t, err)
-			require.NotNil(t, desc.Tools)
-			for _, f := range append(agent.ToolFiles(*desc.Tools, nil), types.AgentFile{Path: filepath.Join(desc.Tools.Dir, types.ToolHostFile), Content: tc.host + "\n"}) {
-				p := filepath.Join(root, f.Path)
-				require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
-				require.NoError(t, os.WriteFile(p, []byte(f.Content), 0o644))
-			}
-			rows := agent.FindToolRows(root, tc.host)
-			require.NoError(t, rows.Err)
+			rows := installToolRows(ctx, t, root, tc.host)
 			body := toolEnvelope(t, "author", root, tc.tool, tc.input)
 			got := Judge(ctx, testDependencies(), Request{Host: tc.host, Form: "sh", Dir: root, Input: body, Tools: rows})
 			require.Equal(t, ruledAs(verdict.Deny, string(denyRuleAgentAuthoring)), judgedAs(got), got.Reason)
@@ -372,6 +406,14 @@ func agentSpawn(toolInput map[string]any) map[string]any {
 
 func bash(command string) map[string]any {
 	return map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": command}}
+}
+
+// assertNoCredit accepts Advise: the shape line's example varies with the command,
+// so it is not dropped as repeated.
+func assertNoCredit(t *testing.T, v verdict.Judgment) {
+	t.Helper()
+	assert.NotEqual(t, verdict.Deny, v.Decision, fmt.Sprintf("a path spelling a tool's name credits no one: %s%s", v.Reason, v.Context))
+	assert.NotContains(t, v.Reason+v.Context, "[attribution]")
 }
 
 // assertUnreadDiff opens a pull request from a clone that lacks the named base, so
@@ -732,7 +774,7 @@ printf '{"headRefOid":"%%s","baseRefName":"main"}' %s
 		assert.NotContains(t, v.Reason, "Skill(")
 
 		v = run(`gh pr edit 412 --title "fix(cache): pin the key" --body "Workers miss the skill rules because the guard reads a stale copy; it reads .claude/skills/x/SKILL.md instead."`)
-		assert.Equal(t, verdict.Defer, v.Decision, fmt.Sprintf("a path spelling a tool's name credits no one: %s%s", v.Reason, v.Context))
+		assertNoCredit(t, v)
 
 		v = run(`gh pr comment 412 --body "Good catch: the map is written from two goroutines, so it takes a lock now."`)
 		assert.NotEqual(t, verdict.Deny, v.Decision, fmt.Sprintf("a reply is judged as a reply: %s%s", v.Reason, v.Context))
@@ -1158,7 +1200,7 @@ func TestSessionCopyHoldsItsGatesUntilRelease(t *testing.T) {
 	const kind = hint.MarkerKind("told")
 	require.False(t, hint.NewGate(cacheDir, "s1").MarkFired(kind))
 
-	dir, release := sessionCopy(cacheDir, "s1")
+	dir, release := sessionCopy(cacheDir, "", "s1")
 	require.DirExists(t, dir)
 	assert.True(t, hint.NewGate(dir, "s1").AlreadyFired(kind), "the copy carries the session's marker")
 	release()
@@ -1183,7 +1225,7 @@ func TestSessionCopyRemovesTheCopyOfAnExitedProcess(t *testing.T) {
 		require.NoError(t, os.Mkdir(dir, 0o755))
 	}
 
-	dir, release := sessionCopy(t.TempDir(), "s1")
+	dir, release := sessionCopy(t.TempDir(), "", "s1")
 	assert.NoDirExists(t, orphan)
 	assert.DirExists(t, live)
 	assert.DirExists(t, unnamed, "a copy that names no process is never guessed at")
@@ -2117,9 +2159,8 @@ func TestPendingSetCoversFilesUnderAnUntrackedDirectory(t *testing.T) {
 	assert.False(t, set.covers(filepath.Join(root, "b.buzz")))
 }
 
-// profileRules isolates the test and returns rules with no approval authority, so the
-// working tree is the whole workspace policy, and the user tier's config directory. Rules
-// are registered directly rather than loaded, so no magusfile is compiled.
+// profileRules returns isolated rules whose working tree is the whole policy, and the
+// user tier's config directory. No magusfile is compiled.
 func profileRules(t *testing.T, level types.GuardProfile) (*WorkspaceRules, string) {
 	t.Helper()
 	testkit.Isolate(t)
@@ -2208,9 +2249,8 @@ func TestLoadApprovedBuiltinsWithoutAnAuthority(t *testing.T) {
 	require.Error(t, err, "a magus.yaml that does not load is an error")
 }
 
-// The push facts come through the version control that resolves in the checkout: a
-// branch checkout names its branch, a detached one names none, and a directory under no
-// version control is unknown.
+// Push facts come from the checkout's version control: a detached checkout names no
+// branch, and a directory under none is unknown.
 func TestCheckoutStateAt(t *testing.T) {
 	repo := testkit.NewRepository(t, map[string]string{"README": "x\n"})
 	root := repo.Root()
@@ -2229,11 +2269,8 @@ func TestCheckoutStateAt(t *testing.T) {
 	assert.Nil(t, checkoutStateAt(withSecrets(t.Context()), t.TempDir()), "outside any version control")
 }
 
-// The 10-13 lapses stalled in the job store's read, which sweeps it and can run the VCS
-// once per row: every hook ran out after its load_rules phase with no phase named. The read
-// is now a timed phase bounded by the deadline: a store that never answers pins the
-// deadline's error, records job_rows lapsed, answers a second read at once, and reaches the
-// workspace rules as a lapse. A FIFO with no writer stands in for the stalled store.
+// The job store's read can run the VCS once per row, so the deadline bounds
+// it. A FIFO with no writer stands in for a stalled store.
 func TestJobRowsReadIsBoundedByTheDeadline(t *testing.T) {
 	mkfifo, err := exec.LookPath("mkfifo")
 	if err != nil {

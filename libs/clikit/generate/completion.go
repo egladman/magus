@@ -2,6 +2,7 @@ package generate
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/egladman/magus/libs/clikit/command"
@@ -10,8 +11,9 @@ import (
 // Completion renders the subcommand list of a shell completion script: the
 // assignment the script's own logic completes from, for bash, zsh, fish or
 // powershell. The logic around it is hand-written and stable; the list is the part
-// that drifts. An unknown shell is an error.
+// that drifts. A Hidden command is left out. An unknown shell is an error.
 func Completion(shell string, commands []command.Command) (string, error) {
+	commands = slices.DeleteFunc(slices.Clone(commands), func(c command.Command) bool { return c.Hidden })
 	switch shell {
 	case "bash":
 		return bashList(commands), nil

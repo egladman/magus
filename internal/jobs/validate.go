@@ -525,15 +525,15 @@ func wholeWins(scopes []TestScope) []TestScope {
 // path never created would fail the tool. Exit adds those created since
 // ([gradedRow]). A project with none present keeps all.
 func lintOverWritten(ctx context.Context, root string, row job.Job, ws Workspace, written []string, grade gradeFunc) (postconditions []types.Postcondition, notes []string) {
-	gates, _ := unrunGates(root, row, ws.Projects, RegeneratedOutside(root, row, ws.Projects, ws.Ignored), grade)
+	scan := unrunGates(root, row, ws.Projects, RegeneratedOutside(root, row, ws.Projects, ws.Ignored), grade)
 	var lint []UnrunGate
-	for _, g := range gates {
+	for _, g := range scan.gates {
 		if g.Target == lintTarget && !g.IntegratorGates {
 			lint = append(lint, g)
 		}
 	}
 	if len(lint) == 0 {
-		return nil, nil
+		return nil, notes
 	}
 	written, note := withoutIgnored(ctx, root, ws, written)
 	if note != "" {
@@ -546,7 +546,11 @@ func lintOverWritten(ctx context.Context, root string, row job.Job, ws Workspace
 		}
 	}
 	for _, g := range lint {
-		in := filesIn(g.Project, written)
+		r := newLintReader(ws.Projects, ws.Unavailable, g.Project)
+		in := r.read(written)
+		if unread := len(filesIn(r.path, written)) - len(in); unread > 0 {
+			notes = append(notes, fmt.Sprintf("left %d written file(s) under %s out of its lint postcondition: its lint does not read them, judged by %s", unread, r.path, r.judgedBy()))
+		}
 		present := slices.DeleteFunc(slices.Clone(in), func(f string) bool { return absent[path.Join(g.Project, f)] })
 		switch left := len(in) - len(present); {
 		case left > 0 && len(present) == 0:
@@ -591,7 +595,7 @@ func gradedRow(tree string, row job.Job, seen Observed, result job.Result) job.J
 			slices.Sort(changed)
 		}
 		grown := false
-		for _, f := range filesIn(path.Clean(c.Project), changed) {
+		for _, f := range newLintReader(seen.projects, seen.projectsUnknown, c.Project).read(changed) {
 			full := path.Join(c.Project, f)
 			if slices.Contains(c.Args, f) || !slices.Contains(written, full) {
 				continue
@@ -646,6 +650,81 @@ func withoutIgnored(ctx context.Context, root string, ws Workspace, files []stri
 		return kept, fmt.Sprintf("left %d ignored file(s) out of the lint postcondition", left)
 	}
 	return kept, ""
+}
+
+// lintReader decides which files one project's lint reads: the inputs its lint target
+// declares, else its project's sources, as [targetSources] reads any target.
+type lintReader struct {
+	path     string
+	project  *types.Project
+	projects []*types.Project
+	globs    []types.Glob
+	declared bool
+	// unknown says why the inputs could not be read. Such a reader reads every file under
+	// path, so its lint is graded stricter, never looser.
+	unknown string
+}
+
+// newLintReader is the lint reader of the project at project. unknown says why projects
+// cannot be trusted, "" when they can. A project that projects lacks is unknown too.
+func newLintReader(projects []*types.Project, unknown, project string) lintReader {
+	project = path.Clean(project)
+	switch {
+	case unknown != "":
+		return lintReader{path: project, unknown: unknown}
+	case len(projects) == 0:
+		return lintReader{path: project, unknown: "no workspace projects were read"}
+	}
+	i := slices.IndexFunc(projects, func(p *types.Project) bool { return p.Path == project })
+	if i < 0 {
+		return lintReader{path: project, unknown: fmt.Sprintf("the workspace has no project %q", project)}
+	}
+	globs, declared := targetSources(projects[i], lintTarget)
+	if len(globs) == 0 {
+		return lintReader{path: project, unknown: fmt.Sprintf("its lint declares no inputs and project %s no sources", project)}
+	}
+	return lintReader{path: project, project: projects[i], projects: projects, globs: globs, declared: declared}
+}
+
+// reads reports whether the lint reads file, a path from the workspace root. Below the
+// root, a nested project whose own lint reads file takes it, as [byOwningProject] splits
+// gates. The root holds every file ([filesIn]).
+func (r lintReader) reads(file string) bool {
+	if !r.holds(file) {
+		return false
+	}
+	if r.unknown != "" {
+		return true
+	}
+	if !slices.ContainsFunc(r.globs, func(g types.Glob) bool { return g.Match(file) }) {
+		return false
+	}
+	if r.path == "." {
+		return true
+	}
+	owner := owningProject(r.projects, file)
+	return owner == r.project || !gatesFile(owner, lintTarget, file) || spellsOutPath(r.project, r.globs, file)
+}
+
+// holds reports whether file is under the lint's project, as [filesIn] places it.
+func (r lintReader) holds(file string) bool {
+	return r.path == "." || strings.HasPrefix(file, r.path+"/")
+}
+
+// read is the files of files the lint reads, relative to its project as [filesIn] gives them.
+func (r lintReader) read(files []string) []string {
+	return filesIn(r.path, slices.DeleteFunc(slices.Clone(files), func(f string) bool { return !r.reads(f) }))
+}
+
+// judgedBy names what decided which files the lint reads, for a note.
+func (r lintReader) judgedBy() string {
+	switch {
+	case r.unknown != "":
+		return fmt.Sprintf("every file under %s, since %s", r.path, r.unknown)
+	case r.declared:
+		return "the inputs its lint declares"
+	}
+	return "its project's sources, since its lint declares no inputs"
 }
 
 // filesIn is the files under project, relative to it. The root project holds every file.
@@ -1032,9 +1111,9 @@ func workspaceProblems(ctx context.Context, store *Store, rows []job.Job, merged
 	}
 	owner := declaredGateOwner(store.root, rows, merged)
 	ps = append(ps, regeneratedProblems(regenerated)...)
-	gates, undecided := unrunGates(store.root, gated, ws.Projects, regenerated, gradeWith(store.checkGrader(), store.root, merged))
-	ps = append(ps, unrunGateProblems(gates, owner)...)
-	unchecked = append(unchecked, undecided...)
+	scan := unrunGates(store.root, gated, ws.Projects, regenerated, gradeWith(store.checkGrader(), store.root, merged))
+	ps = append(ps, unrunGateProblems(scan.gates, owner)...)
+	unchecked = append(unchecked, scan.undecided...)
 	ps = append(ps, onRow(broadClaimProblems(ctx, store.root, judged, ws, read), judged, merged)...)
 	return ps, unchecked
 }

@@ -237,10 +237,18 @@ test "golangci-lint keys on the platform and the Go toolchain selectors" {
 
 test "GOROOT comes from go, never from the caller" {
     final supplied = go\mgs_getSuppliedEnv();
-    std\assert(supplied.keys().join(" ") == "GOROOT", message: "the one variable supplied");
+    std\assert(supplied.keys().join(" ") == "GOROOT GOWORK", message: "the variables supplied");
     std\assert("{supplied["GOROOT"]!.bin} {supplied["GOROOT"]!.args.join(" ")}" == "go env GOROOT", message: "asks the toolchain");
     std\assert(go\mgs_getSandbox().env.passthrough.indexOf("GOROOT") == null, message: "an inherited value does not pass through");
     std\assert(command("golangci-lint").envKeys.indexOf("GOROOT") == null, message: "nor key the linter");
+}
+
+test "every op runs with GOWORK off, and the compiling ops key on it" {
+    final gowork = go\mgs_getSuppliedEnv()["GOWORK"]!;
+    std\assert("{gowork.bin} {gowork.args.join(" ")}" == "go list -find -f off unsafe", message: "prints off");
+    foreach (op in ["go-build", "go-test", "go-vet", "go-fuzz", "golangci-lint"]) {
+        std\assert(command(op).envKeys.indexOf("GOWORK") != null, message: "GOWORK keys {op}");
+    }
 }
 
 test "go-fmt formats a forwarded file alone" {

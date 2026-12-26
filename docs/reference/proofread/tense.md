@@ -1,17 +1,17 @@
 ---
 title: "tense"
-description: "A house-style rule, off until a decisions table turns it on: it reports a claim in the future tense, or a first-person account of a change."
+description: "A house-style rule, off until a decisions table turns it on: it reports a claim in the future tense."
 tags: [proofread, rules, tense, off]
 aliases: [reference/prose/tense]
 ---
 
 # tense
 
-A house-style rule, off until a decisions table turns it on: it reports a claim in the future tense, or a first-person account of a change.
+A house-style rule, off until a decisions table turns it on: it reports a claim in the future tense.
 
 ## What it catches
 
-A claim in the future tense, or a first-person account of a change.
+A claim in the future tense.
 
 ## Dimension
 
@@ -20,7 +20,7 @@ the dimension of its rule, the cost it names to the reader.
 
 ## Why
 
-House style: this repository describes what the code does, in the present tense, with no author in a description. A team elsewhere writes "we" and "I" in a pull request, so the rule is off unless a decisions table turns it on.
+House style: a page and a description state what the code does now, in the present tense; "will" dates a sentence the moment the change merges. A section a caller names, such as a list of follow-up work, may speak of later work. A team elsewhere writes plans in the future tense, so the rule is off unless a decisions table turns it on.
 
 ## Default decision
 

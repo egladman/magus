@@ -375,6 +375,8 @@ type Catalog struct {
 	schemaVersion types.APIVersion
 	contentDigest string
 	skillDigests  map[string]string
+	// switches is nil until withHarnessSkills sets it; nil reads the embedded harness spells.
+	switches *hostSwitches
 }
 
 func NewCatalog(sourceFS fs.FS, agentsSection string, schemaVersion types.APIVersion) *Catalog {
@@ -655,17 +657,21 @@ func (c *Catalog) RenderSkill(skill AgentSkill) []byte {
 // writer and every comparison against an installed copy goes through it, so what
 // counts as current cannot drift from what install produces.
 func (c *Catalog) installBytes(skill AgentSkill) []byte {
-	return c.StampSkill(skill.Name, c.RenderSkill(skill), skill.Variant)
+	return c.StampSkill(skill.Name, c.installSwitches().withFrontmatter(c.RenderSkill(skill)), skill.Variant)
 }
 
-// installFiles is every file an install writes for skill: SKILL.md, then its reference
-// file when it has one. The reference carries the same generated footer, so a reader of
-// either file sees it is magus's and how to refresh it.
+// installFiles is every file an install writes for skill: SKILL.md, its reference file
+// when it has one, then each switch file. The reference carries the footer too, so a
+// reader sees how to refresh it.
 func (c *Catalog) installFiles(skill AgentSkill) []installedFile {
 	files := []installedFile{{name: "SKILL.md", body: c.installBytes(skill)}}
 	if skill.Reference != "" {
 		body := fmt.Sprintf("%s\n%s", strings.TrimRight(skill.Reference, "\n"), c.footer(skill.Name, skill.Variant))
 		files = append(files, installedFile{name: referenceFile, body: []byte(body)})
+	}
+	switches := c.installSwitches()
+	for _, file := range switches.fileNames() {
+		files = append(files, installedFile{name: filepath.FromSlash(file), body: []byte(switches.Files[file])})
 	}
 	return files
 }
@@ -678,6 +684,9 @@ func (c *Catalog) installFiles(skill AgentSkill) []installedFile {
 // outside the workspace root: the shell sees the command, the sandbox sees
 // it, and the user gets to choose the destination.
 func (c *Catalog) SkillTar(dest string) ([]byte, error) {
+	if _, err := c.hostSwitches(); err != nil {
+		return nil, fmt.Errorf("agent install: %w", err)
+	}
 	skills, err := c.RenderedSkills()
 	if err != nil {
 		return nil, err
@@ -714,9 +723,9 @@ func (c *Catalog) SkillTar(dest string) ([]byte, error) {
 
 // PlanSkillTree returns the paths WriteSkillTree would write, writing nothing.
 //
-// Shares checkDestination with the writer, so a plan cannot name paths the run
-// would not. The --force conflict check is not repeated: a plan reports what a
-// successful run produces.
+// Shares checkDestination and checkInstalledOurs with the writer, so a plan cannot
+// name paths the run would not. The --force conflict check is not repeated: a plan
+// reports what a successful run produces.
 func (c *Catalog) PlanSkillTree(dir, dest string) ([]string, error) {
 	if err := checkDestination(dir, dest); err != nil {
 		return nil, err
@@ -727,7 +736,11 @@ func (c *Catalog) PlanSkillTree(dir, dest string) ([]string, error) {
 	}
 	planned := make([]string, 0, len(skills))
 	for _, skill := range skills {
-		for _, f := range c.installFiles(skill) {
+		files := c.installFiles(skill)
+		if err := checkInstalledOurs(filepath.Join(dir, dest, skill.Name), files); err != nil {
+			return nil, err
+		}
+		for _, f := range files {
 			planned = append(planned, filepath.Join(dest, skill.Name, f.name))
 		}
 	}
@@ -776,7 +789,8 @@ func (c *Catalog) WriteSkillTree(dir, dest string, force bool) (written, changed
 		return nil, nil, err
 	}
 	for _, skill := range skills {
-		for _, file := range c.installFiles(skill) {
+		files := c.installFiles(skill)
+		for _, file := range files {
 			rel := filepath.Join(dest, skill.Name, file.name)
 			if err := checkDestination(dir, rel); err != nil {
 				return nil, nil, err
@@ -784,6 +798,9 @@ func (c *Catalog) WriteSkillTree(dir, dest string, force bool) (written, changed
 			if err := c.checkInstalledNotNewer(filepath.Join(dir, rel)); err != nil {
 				return nil, nil, err
 			}
+		}
+		if err := checkInstalledOurs(filepath.Join(dir, dest, skill.Name), files); err != nil {
+			return nil, nil, err
 		}
 	}
 	for _, skill := range skills {
@@ -817,7 +834,7 @@ func (c *Catalog) WriteSkillTree(dir, dest string, force bool) (written, changed
 
 // checkInstalledNotNewer refuses to overwrite a copy whose stamp format or
 // schema is newer than this binary's. A digest has no order, so content is
-// never compared here. A missing or unstamped file is not refused.
+// never compared here. checkInstalledOurs judges unstamped files.
 func (c *Catalog) checkInstalledNotNewer(path string) error {
 	body, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
@@ -835,6 +852,31 @@ func (c *Catalog) checkInstalledNotNewer(path string) error {
 		"update this binary (`%s` for a release, or bring a checkout of magus up to date and rebuild it), "+
 		"or rerun this command with a magus at least that new",
 		path, format, schemaVersion, skillStampFormat, c.schemaVersion, hint.SelfUpdate)
+}
+
+// checkInstalledOurs refuses skillDir, a directory under a shipped name, holding a
+// file magus would replace and did not stamp. A stamped skill file vouches for the
+// whole directory.
+func checkInstalledOurs(skillDir string, files []installedFile) error {
+	for _, f := range files {
+		path := filepath.Join(skillDir, f.name)
+		body, err := os.ReadFile(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("agent install: read %s: %w", path, err)
+		}
+		if !bytes.Contains(body, []byte(generatedSkillMarker)) {
+			return fmt.Errorf("agent install: %s is under the name of a skill magus ships, and its %s has no magus stamp, "+
+				"so magus will not overwrite it, with or without --force: move your skill to a name of its own, then rerun",
+				skillDir, f.name)
+		}
+		if f.name == "SKILL.md" {
+			return nil
+		}
+	}
+	return nil
 }
 
 // StaleSkillDirs returns the installed skill directories under <dir>/<dest> that
@@ -907,7 +949,8 @@ func (c *Catalog) checkRetiredSkill(dir, base string, body []byte) error {
 			return err
 		}
 		full.Description = fmt.Sprintf("Full copy of %s with worked examples. Load it when magus names it or when %s left a step underspecified.", base, base)
-		want := c.installFiles(full)
+		// A twin predates the host switches, so it holds no switch key or file.
+		want := c.withHarnessSkills(hostSwitches{}).installFiles(full)
 		entries, err := os.ReadDir(dir)
 		if err != nil || len(entries) != len(want) {
 			return conflict
@@ -1236,6 +1279,10 @@ func (c *Catalog) gradeDest(dir string, location HarnessSkillLocation) Status {
 	if err != nil {
 		return Status{Location: dest, Installed: true, Stale: true, Detail: err.Error()}
 	}
+	switches, err := c.hostSwitches()
+	if err != nil {
+		return Status{Location: dest, Installed: true, Stale: true, Detail: err.Error()}
+	}
 	expected := make(map[string]AgentSkill, len(skills))
 	for _, skill := range skills {
 		expected[skill.Name] = skill
@@ -1278,6 +1325,9 @@ func (c *Catalog) gradeDest(dir string, location HarnessSkillLocation) Status {
 		seen[name] = true
 		if st := c.gradeStamp(dest, reinstall, string(body), c.SkillDigest(name)); st.Stale {
 			reasons = append(reasons, fmt.Sprintf("%s: %s", name, st.Detail))
+		} else if lacks := switches.missing(filepath.Join(dir, dest, name), body); len(lacks) > 0 {
+			reasons = append(reasons, fmt.Sprintf("%s lacks %s, so a host may load it when its description matches; re-run: %s",
+				name, strings.Join(lacks, " and "), reinstall))
 		} else if file := c.driftedFile(filepath.Join(dir, dest, name), skill); file != "" {
 			reasons = append(reasons, fmt.Sprintf("%s/%s is missing or differs; re-run: %s", name, file, reinstall))
 		}

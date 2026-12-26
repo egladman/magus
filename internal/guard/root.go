@@ -191,10 +191,9 @@ var groundworkWork = map[types.DelegableClass]string{
 	delegableIntegrate:    "integration (a cherry-pick, a build of ./magus, a regeneration, staging or a commit)",
 }
 
-// groundworkFinding is orchestrator-groundwork's finding on c: groundwork by a session
-// with a live row it handed out. Proof under a deny setting refuses; an inferred record,
-// or an advise setting, advises once per class. A session with no live row is never
-// judged. Where no spawn would pass, the remedy is holding a row, never a dead end.
+// groundworkFinding judges c by a session that has handed a row out. A deny setting
+// refuses proof; anything less advises once per class. Where no spawn would
+// pass, the remedy is holding a row, never a dead end.
 func groundworkFinding(ctx context.Context, s builtin.Setting, c mainCall) (costFinding, bool) {
 	if c.work == "" || c.orchestration == "" || (s.Decision != builtin.Advise && s.Decision != builtin.Deny) {
 		return costFinding{}, false
@@ -207,7 +206,7 @@ func groundworkFinding(ctx context.Context, s builtin.Setting, c mainCall) (cost
 	if callsJobExec(c.line) {
 		say += " This line takes a row and uses it at once, and a line is judged before it runs: run `./magus job exec <row>` alone on its line, then the rest."
 	}
-	say = withPolicyNote(say+integrationScriptNote(ctx, c), c.policyNote)
+	say = withPolicyNote(fmt.Sprintf("%s%s%s", say, integrationScriptNote(ctx, c), passingRouteNote(c)), c.policyNote)
 	return costFinding{
 		rule: denyRuleOrchestratorGroundwork,
 		deny: s.Decision == builtin.Deny && c.orchestration == types.OrchestrationProven,
@@ -245,6 +244,35 @@ func integrationScriptNote(ctx context.Context, c mainCall) string {
 			"which runs the fold there: `git reset --soft <checkpoint>`, then one commit.", hint.JobFork.With("--stdin"))
 	}
 	return strings.ReplaceAll(scriptLines(servedScripts(ctx, c.root, "", cmds)), "\n", " ")
+}
+
+// fastForwardRoute states the conditions refresh.lands holds `merge --ff-only` to, so the
+// line it names is not refused again.
+const fastForwardRoute = "`git merge --ff-only <commit id>`, alone on its line, passes when that commit is the origin/HEAD tip, " +
+	"or a fast-forward to the revision a passed integration row was graded at, nothing is staged and no live row edits this checkout"
+
+// passingRouteNote names the line that already passes for a refused merge or checkout, in
+// the finding's first line.
+func passingRouteNote(c mainCall) string {
+	if c.work != delegableIntegrate {
+		return ""
+	}
+	cmds, _ := ParseCommands(c.line)
+	for _, inv := range cmds {
+		if inv.Name != "git" {
+			continue
+		}
+		sub, rest := vcsSubcommand(inv)
+		switch {
+		case sub == "merge" && !slices.ContainsFunc(rest, func(a string) bool {
+			return a == "--ff-only" || a == "--abort" || a == "--continue" || a == "--quit"
+		}):
+			return " " + fastForwardRoute + "."
+		case sub == "checkout" && len(rest) == 1 && rest[0] != "." && !strings.HasPrefix(rest[0], "-"):
+			return fmt.Sprintf(" `git switch %s` passes as branch work; to take one commit, %s.", rest[0], fastForwardRoute)
+		}
+	}
+	return ""
 }
 
 // spawnBroken is why a spawn by host would be refused whatever its brief: at a deny

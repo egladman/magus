@@ -1,6 +1,7 @@
 package doctor
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -758,6 +759,27 @@ func TestCheckAgentSkills(t *testing.T) {
 			Hint:    []string{"agent", "harness", "install", "--id", "test-host"},
 		}
 		require.Equal(t, want, withoutWording(got))
+	})
+
+	t.Run("installed copy missing a switch -> stale, naming the switch", func(t *testing.T) {
+		w := testkit.NewWorkspace(t)
+		writeDoctorHarness(t, w)
+		catalog := agent.Default(types.KnowledgeAPIVersion)
+		_, _, err := catalog.WriteSkillTree(w.Root(), ".agents/skills", false)
+		require.NoError(t, err)
+		path := w.Path(".agents/skills/magus-query/SKILL.md")
+		body, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(path, bytes.Replace(body, []byte("disable-model-invocation: true\n"), nil, 1), 0o644))
+		r := &runner{ws: boundWorkspace(t, w.Root(), "test-host")}
+		r.opts.skills = catalog
+
+		got := r.checkAgentSkills(t.Context())
+
+		assert.Equal(t, check.Fail, got.Status)
+		assert.Contains(t, strings.Join(got.Details, "\n"),
+			"magus-query lacks front matter disable-model-invocation: true, so a host may load it when its description matches")
+		assert.Equal(t, []string{"agent", "harness", "install", "--id", "test-host"}, got.Hint)
 	})
 
 	t.Run("stamped orphan -> the reinstall is the fix, since install prunes it", func(t *testing.T) {
@@ -1531,6 +1553,85 @@ func TestResolveGuardBinaryForWiring(t *testing.T) {
 		_, ok := resolveGuardBinaryForWiring(root)
 		assert.False(t, ok)
 	})
+}
+
+// observerSuite judges tallies of hosts that do and do not wire a read hook.
+type observerSuite struct{ suite.Suite }
+
+func TestObserverSuite(t *testing.T) { suite.Run(t, new(observerSuite)) }
+
+func (s *observerSuite) TestHostWithNoReadHookIsAdviceNotFailure() {
+	got := observerCheck(map[string]recorder.ObservedTally{"blind": {Writes: 40, Shell: 60}}, map[string]bool{"blind": true})
+
+	s.Equal(check.Check{
+		Name:    "agent-observer",
+		Status:  check.Advice,
+		Message: "read telemetry unavailable for blind: its harness wires no read hook, so 100 command(s) from it carry no reading trail",
+	}, got)
+}
+
+func (s *observerSuite) TestWiredHostWithNoReadsFailsBesideAnUnwiredOne() {
+	got := observerCheck(map[string]recorder.ObservedTally{
+		"blind":   {Shell: 100},
+		"sighted": {Shell: observerMinSample},
+	}, map[string]bool{"blind": true})
+
+	s.Equal(check.Fail, got.Status)
+	s.Contains(got.Message, fmt.Sprintf("sighted: %d observed commands and NOT ONE read", observerMinSample))
+	s.NotContains(got.Message, "blind")
+	s.Contains(strings.Join(got.Details, "\n"), "read telemetry unavailable for blind")
+}
+
+func (s *observerSuite) TestOneHostsReadsDoNotCoverAnother() {
+	got := observerCheck(map[string]recorder.ObservedTally{
+		"loud":   {Reads: 500},
+		"silent": {Shell: observerMinSample},
+	}, nil)
+
+	s.Equal(check.Fail, got.Status)
+	s.Contains(got.Message, "silent: ")
+}
+
+func (s *observerSuite) TestSamplesTooSmallPerHostAreNotJudged() {
+	got := observerCheck(map[string]recorder.ObservedTally{"a": {Shell: 1}, "b": {Shell: 1}}, nil)
+
+	s.Equal(check.Check{
+		Name:    "agent-observer",
+		Status:  check.OK,
+		Message: "2 observation(s) so far, too few to judge whether the read hook is firing",
+	}, got)
+}
+
+func (s *observerSuite) TestSparseReadsAreAdvice() {
+	got := observerCheck(map[string]recorder.ObservedTally{"a": {Reads: 1, Writes: observerReadRatio + observerMinSample}}, nil)
+
+	s.Equal(check.Advice, got.Status)
+	s.Contains(got.Message, "too sparse")
+}
+
+func (s *observerSuite) TestNothingRecordedIsOK() {
+	got := observerCheck(nil, nil)
+
+	s.Equal(check.OK, got.Status)
+	s.Contains(got.Message, "no agent activity recorded yet")
+}
+
+func (s *observerSuite) TestHostWhoseHarnessDoesNotLoadIsJudgedAndSaid() {
+	unwired, errs := hostsWithoutReadHook(context.Background(), s.T().TempDir(), []string{"", "no-such-host"})
+
+	s.Empty(unwired)
+	s.Require().Len(errs, 1)
+	s.ErrorContains(errs[0], "no-such-host is judged as wiring a read hook")
+}
+
+func (s *observerSuite) TestLoadedHarnessDeclaringNoReadHookIsUnwired() {
+	w := testkit.NewWorkspace(s.T())
+	writeDoctorHarness(s.T(), w)
+
+	unwired, errs := hostsWithoutReadHook(context.Background(), w.Root(), []string{"test-host"})
+
+	s.Empty(errs)
+	s.Equal(map[string]bool{"test-host": true}, unwired)
 }
 
 func TestHarnessConfigCandidates(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
@@ -29,10 +30,13 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/jobs"
+	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/observability"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/ward"
 	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/types"
 )
 
@@ -724,6 +728,9 @@ func observeCall(ctx context.Context, at location, input string, who hookAttribu
 		var st costState
 		st, results = observeMainThread(ctx, at, who, input, tool, from, ran, free, &out)
 		writeCostState(facts, st)
+		if st.Orchestrates == types.OrchestrationProven {
+			recordRoleProof(ctx, at, who.factsKey())
+		}
 	}
 	setContext(&out, callerContext(at, who, thread, facts))
 	if lease != "" {
@@ -829,6 +836,9 @@ func noteMainSpawn(at location, who hookAttribution, lease, row string) {
 		return
 	}
 	writeCostState(facts, st)
+	if added {
+		recordRoleProof(context.Background(), at, who.factsKey())
+	}
 }
 
 // orchestration is how surely the thread st records hands its work to workers. Proof
@@ -855,7 +865,8 @@ func sessionCostState(at location, who hookAttribution, live func(id string) (jo
 		}
 	}
 	st.Held = slices.DeleteFunc(st.Held, func(id string) bool { _, ok := live(id); return !ok })
-	if st.Orchestrates == types.OrchestrationProven || slices.ContainsFunc(st.Forked, func(id string) bool { _, ok := live(id); return ok }) {
+	if st.Orchestrates == types.OrchestrationProven || slices.ContainsFunc(st.Forked, func(id string) bool { _, ok := live(id); return ok }) ||
+		provenInRepository(at, who.factsKey()) {
 		st.Orchestrates = types.OrchestrationProven
 	}
 	return st
@@ -869,6 +880,70 @@ func callerOrchestration(at location, who hookAttribution, thread types.AgentThr
 		return ""
 	}
 	return orchestration(sessionCostState(at, who, liveRowLookup(context.Background(), at), time.Now()), from)
+}
+
+// rolesFileName sits beside the job store, so every checkout of the repository reads the
+// proof one checkout records. The role lasts the session, wherever it runs.
+const rolesFileName = "orchestrators.jsonl"
+
+// roleProof is one line of the roles file: a session proven to hand out work. The last
+// line per Session wins.
+type roleProof struct {
+	// Session is the caller's facts key, which names one host session in every checkout.
+	Session string `json:"session"`
+	// At is the unix second the proof was recorded.
+	At int64 `json:"at"`
+}
+
+func (p roleProof) key() string { return p.Session }
+
+func roleProofs(at location) (file.JSONL[roleProof], error) {
+	jobsPath, err := jobs.NewStore(at.jobs()).Path()
+	if err != nil {
+		return file.JSONL[roleProof]{}, err
+	}
+	return file.NewJSONL(lines.Config[roleProof]{
+		Log:  slog.With(attr.Component("magus")),
+		Path: filepath.Join(filepath.Dir(jobsPath), rolesFileName),
+		Perm: 0o644,
+		Key:  roleProof.key,
+	})
+}
+
+// provenInRepository reports whether any checkout of the repository recorded session as
+// proven. A roles file that cannot be read proves nothing, and says so.
+func provenInRepository(at location, session string) bool {
+	if session == "" || at.workspace == "" {
+		return false
+	}
+	log, err := roleProofs(at)
+	if err == nil {
+		var proofs []roleProof
+		if proofs, err = log.Load(); err == nil {
+			return slices.ContainsFunc(proofs, func(p roleProof) bool { return p.Session == session })
+		}
+	}
+	slog.With(attr.Component("magus")).WarnContext(context.Background(), "the orchestrator roles file could not be read, so a role proven in another checkout is not seen here", attr.Error(err))
+	return false
+}
+
+// recordRoleProof files session as proven for every checkout of the repository, once.
+func recordRoleProof(ctx context.Context, at location, session string) {
+	if session == "" || at.workspace == "" {
+		return
+	}
+	log, err := roleProofs(at)
+	if err == nil {
+		err = log.Update(ctx, func(proofs []roleProof) []roleProof {
+			if slices.ContainsFunc(proofs, func(p roleProof) bool { return p.Session == session }) {
+				return nil
+			}
+			return []roleProof{{Session: session, At: time.Now().Unix()}}
+		})
+	}
+	if err != nil {
+		slog.With(attr.Component("magus")).WarnContext(ctx, "the orchestrator role was not recorded for the repository, so other checkouts do not see it", attr.Error(err))
+	}
 }
 
 // forkConfirmWindow bounds when the store can create a row for a fork attempt.

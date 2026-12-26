@@ -17,6 +17,17 @@ import (
 
 var linuxAMD64 = image.Platform{OS: image.OSLinux, Architecture: image.ArchitectureAMD64}
 
+func TestImageAssembleHistory(t *testing.T) {
+	dest := filepath.Join(t.TempDir(), "out")
+	layout, err := ImageAssemble(t.Context(), image.Spec{Scratch: true, Platform: linuxAMD64}, dest)
+	require.NoError(t, err)
+	require.NotNil(t, layout.Config)
+	digest := layout.Config.Digest
+	body, err := os.ReadFile(filepath.Join(dest, "blobs", digest.Algorithm, digest.Encoded))
+	require.NoError(t, err)
+	assert.Contains(t, string(body), `"created_by":"magus image.assemble"`)
+}
+
 func TestImageAssembleWritesNothingWhileTracing(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "out")
 	_, err := ImageAssemble(types.WithTrace(t.Context()), image.Spec{Scratch: true, Platform: linuxAMD64}, dest)

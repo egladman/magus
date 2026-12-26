@@ -1,92 +1,92 @@
-An installed set of skills whose descriptions sum past the word budget.
+An installed set of skills whose names and descriptions sum past the character budget.
 -- hit/skill-template whole --
 ---
 name: magus-run
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: magus-query
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: magus-vcs-hygiene
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: magus-buzz-lang
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: magus-buzz-review
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: magus-change-summary
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: magus-commit-composition
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: magus-context-audit
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: magus-multi-agent
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: magus-test-design
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: magus-upstream-docs
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: workspace-run
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: workspace-query
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: workspace-vcs-hygiene
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: workspace-buzz-lang
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: workspace-buzz-review
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: workspace-change-summary
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: workspace-commit-composition
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: workspace-context-audit
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: workspace-multi-agent
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: workspace-test-design
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 ---
 name: workspace-upstream-docs
-description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again to see more of the log. Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run"
+description: "Run the named targets through magus so the cache, the sandbox and affected tracking see the work, and read a failed run from its captured output rather than running it again."
 ---
 -- pass/skill-template whole --
 ---

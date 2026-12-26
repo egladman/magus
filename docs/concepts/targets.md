@@ -59,7 +59,7 @@ The canonical serialized form of a resolved Target (what `Target.String()` emits
 
 ## Path resolution on the CLI
 
-`Path` is stored **relative to the workspace root**, but the CLI accepts project names from anywhere in the tree. Arguments to `magus run`, `magus list`, and `magus clean` resolve as follows:
+`Path` is stored **relative to the workspace root**, but the CLI accepts project names from anywhere in the tree. Arguments to `magus run`, `magus ls targets`, and `magus clean` resolve as follows:
 
 | Input                        | Resolved against           | Example (cwd = `web/studio`) |
 | ---------------------------- | -------------------------- | ---------------------------- |

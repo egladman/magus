@@ -67,7 +67,7 @@ func TestVoiceBuildMeasuresFilesIntoAPrivateFile(t *testing.T) {
 	}
 
 	path := filepath.Join(dir, "out", "voice.json")
-	if !strings.HasPrefix(stderr, "review-reply: 100 texts, ") || !strings.Contains(stderr, " windows\n") ||
+	if !strings.HasPrefix(stderr, "change-description: 100 texts, ") || !strings.Contains(stderr, " windows\n") ||
 		!strings.HasSuffix(stderr, "wrote "+path+"\n") {
 		t.Errorf("stderr = %q", stderr)
 	}
@@ -77,8 +77,8 @@ func TestVoiceBuildMeasuresFilesIntoAPrivateFile(t *testing.T) {
 		t.Fatalf("voice file: %v, %v, want mode 0600", info, err)
 	}
 
-	if v := readVoice(t, path); v.Kinds[proofread.KindReviewReply].Windows == nil {
-		t.Errorf("voice = %+v, want windows for review-reply", v)
+	if v := readVoice(t, path); v.Kinds[proofread.KindChangeDescription].Windows == nil {
+		t.Errorf("voice = %+v, want the replies pooled into change-description windows", v)
 	}
 }
 
@@ -103,8 +103,8 @@ func TestVoiceBuildReadsJSONLinesAndNULSeparatedStdin(t *testing.T) {
 		t.Fatalf("voice build from JSON lines: %s", stderr)
 	}
 
-	if v := readVoice(t, jsonl); v.Kinds[proofread.KindIssue].Texts != 2 || v.Kinds[proofread.KindReviewReply].Texts != 2 {
-		t.Errorf("voice from JSON lines = %+v, want two issues and two replies", v.Kinds)
+	if v := readVoice(t, jsonl); v.Kinds[proofread.KindChangeDescription].Texts != 4 {
+		t.Errorf("voice from JSON lines = %+v, want two issues and two replies pooled", v.Kinds)
 	}
 
 	nul := filepath.Join(dir, "nul.json")
@@ -207,7 +207,7 @@ func TestVoiceBuildExitsTwoOnInputItCannotUse(t *testing.T) {
 		{"a kind field alone", "It works.", []string{"voice", "build", "--stdin", "-kind-field", "type"},
 			"proofread: --kind-field needs --field, since only JSON lines name a kind\n"},
 		{"a kind with no voice", "It works.", []string{"voice", "build", "--stdin", "-kind", "guide"},
-			"proofread: a voice measures change-description, review-reply, commit-message and issue, not guide\n"},
+			"proofread: a voice measures change-description, review-summary, review-inline, review-reply, commit-message and issue, not guide\n"},
 		{"no text", "\x00", []string{"voice", "build", "--stdin", "-kind", "issue"}, "proofread: no text has a prose word to measure\n"},
 		{"a line with no text", `{"text":1}`, []string{"voice", "build", "--stdin", "-kind", "issue", "-field", "text"},
 			"proofread: stdin:1: no string field \"text\"\n"},
@@ -389,9 +389,16 @@ func TestRunJudgesWithAVoiceFile(t *testing.T) {
 	}
 
 	bad := writeFile(t, dir, "bad.json", `{"api_version":"other"}`)
-	if code, _, stderr := runVoiceArgs(t, drafted, "review-reply", "--stdin", "-voice", bad); code != exitError ||
-		stderr != "proofread: voice "+bad+": api_version \"other\" is not proofread.voice/v1alpha1\n" {
-		t.Errorf("a bad voice file: code %d stderr %q", code, stderr)
+	code, stdout, stderr = runVoiceArgs(t, drafted, "review-reply", "--stdin", "-voice", bad, "-only", "voice-drift")
+	if code != exitOK || stdout != "[]\n" || !strings.Contains(stderr, "voice file "+bad+" does not read") ||
+		!strings.Contains(stderr, `api_version "other"`) || !strings.Contains(stderr, "proofread voice build rebuilds it") {
+		t.Errorf("a bad voice file: code %d stdout %s stderr %q, want it set aside with a notice", code, stdout, stderr)
+	}
+
+	missing := filepath.Join(dir, "missing.json")
+	if code, _, stderr := runVoiceArgs(t, drafted, "review-reply", "--stdin", "-voice", missing); code != exitError ||
+		!strings.Contains(stderr, missing) {
+		t.Errorf("a named voice file that is missing: code %d stderr %q, want an error naming it", code, stderr)
 	}
 
 	old := writeFile(t, dir, "old.json", `{"schema":"proofread-voice/1","kinds":{"issue":{"ranges":{}}}}`)

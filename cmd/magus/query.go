@@ -147,12 +147,8 @@ func queryCommand(ctx context.Context, root string, args []string) error {
 		return err
 	}
 
-	input := strings.Join(pos, " ")
-	for _, k := range splitCSV(qf.Kind) {
-		input = fmt.Sprintf("%s kind=%s", input, k)
-	}
-
-	read := knowledge.GraphRead{Input: input, Budget: qf.Budget, Nearest: opts.Format == outputText}
+	input := queryInput(pos, qf.Kind)
+	read := knowledge.GraphRead{Input: input, Budget: qf.Budget, Nearest: true}
 	if qf.Refresh && !qf.Global && refreshIndexesNow(ctx, root, "magus query") {
 		return nil
 	}
@@ -177,7 +173,7 @@ func queryCommand(ctx context.Context, root string, args []string) error {
 
 	switch opts.Format {
 	case outputJSON, outputYAML, outputJSONL, outputTemplate, outputName:
-		return emitQueryRecord(ctx, opts, out, next)
+		return emitQueryRecord(ctx, opts, knowledge.QueryResult{Out: out, Nearest: res.Nearest}, next)
 	case outputText:
 	}
 	return writeQueryText(ctx, os.Stdout, nx, next, res)
@@ -210,12 +206,23 @@ func checkQuerySearch(ctx context.Context, qf *cliflags.QueryFlags, pos []string
 	return nil
 }
 
-// emitQueryRecord prints out as a record or as names. A script branches on
+// queryInput joins the search terms and the --kind values into one expression.
+func queryInput(pos []string, kinds string) string {
+	input := strings.Join(pos, " ")
+	for _, k := range splitCSV(kinds) {
+		input = fmt.Sprintf("%s kind=%s", input, k)
+	}
+	return input
+}
+
+// emitQueryRecord prints res as a record or as names. A script branches on
 // the status, so a blind spot must not read as an emptiness here either.
-func emitQueryRecord(ctx context.Context, opts output.Options, out types.KnowledgeQueryOutput, next []types.NextStep) error {
+func emitQueryRecord(ctx context.Context, opts output.Options, res knowledge.QueryResult, next []types.NextStep) error {
+	out := res.Out
 	if err := emitQueryMatches(opts, out, next); err != nil {
 		return err
 	}
+	knowledge.PrintEmptyQuery(ctx, noticeLines{ctx: ctx, level: slog.LevelError}, res)
 	// exitForQuery passes a populated answer whatever its verdict, and a short
 	// list from a stale index reads as complete. stderr keeps stdout parseable.
 	if err := knowledge.ReportIndexStaleness(noticeLines{ctx: ctx, level: slog.LevelError}, out.Answer); err != nil {
@@ -276,8 +283,8 @@ func readQueryLocally(ctx context.Context, root string, qf *cliflags.QueryFlags,
 		return knowledge.QueryResult{}, err
 	}
 	if !qf.Refresh && !qf.Global {
-		if stored, answered := searchStoredIfStale(ctx, ws, globalCfg, read); answered {
-			return stored, nil
+		if g, coverage, ok := loadStoredIfStale(ctx, ws, globalCfg, read); ok {
+			return graph.SearchLoaded(ctx, g, read, embedtable.Cached, coverage)
 		}
 	}
 	return graphReads.SearchGraph(ctx, ws, globalCfg, read, qf.Refresh, qf.Global)
@@ -602,33 +609,33 @@ func fullWorkspace(ctx context.Context, ws graph.ReadWorkspace) (types.Workspace
 	return nil, fmt.Errorf("%T is not a workspace", ws)
 }
 
-// searchStoredIfStale answers read from the stored graph when an index is
-// behind the tree, false otherwise. An edit moves the graph's stamps too, and
+// loadStoredIfStale loads the stored graph to answer read from when an index is
+// behind the tree, and false otherwise. An edit moves the graph's stamps too, and
 // reassembling it costs a read 10-30 s the background refresh pays.
-func searchStoredIfStale(ctx context.Context, ws graph.ReadWorkspace, cfg config.Config, read knowledge.GraphRead) (knowledge.QueryResult, bool) {
+func loadStoredIfStale(ctx context.Context, ws graph.ReadWorkspace, cfg config.Config, read knowledge.GraphRead) (*knowledge.Graph, graph.CoverageFunc, bool) {
 	if !knowledge.CouldMatchLazyLayer(read.Input) {
-		return knowledge.QueryResult{}, false
+		return nil, nil, false
 	}
 	stale := findStaleIndexes(ctx, ws)
 	if len(stale) == 0 {
-		return knowledge.QueryResult{}, false
+		return nil, nil, false
 	}
 	cacheDir, err := magus.ResolveCacheDir(ws.Root(), workspace.WithLoadedConfig(cfg))
 	if err != nil {
-		return knowledge.QueryResult{}, false
+		return nil, nil, false
 	}
 	store := knowledge.NewStore(cacheDir, true, 0, nil, slog.Default())
 	g, err := store.Load(ctx)
 	if err != nil {
-		return knowledge.QueryResult{}, false
+		return nil, nil, false
 	}
 	g.SetRoot(ws.Root())
 	if knowledge.SeedsLazyLayer(read.Input) {
 		if err := store.MergeSymbolShards(ctx, g); err != nil || !g.HasSymbols() {
-			return knowledge.QueryResult{}, false
+			return nil, nil, false
 		}
 	}
-	return graph.SearchLoaded(ctx, g, read, embedtable.Cached, knownStaleCoverage(ctx, ws, cfg, stale)), true
+	return g, knownStaleCoverage(ctx, ws, cfg, stale), true
 }
 
 // detachedRefreshEnv marks the process startRefresh detached.

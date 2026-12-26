@@ -100,6 +100,7 @@ namespace agentpolicy;
 
 import "std";
 import "magus";
+import "magus/agent";
 import "fs";
 import "vcs";
 import "result";
@@ -150,17 +151,14 @@ fun refusedEarly(req: CommandRequest, programs: [helpers\Program], opens: fun (a
     return null;
 }
 
-// forkVerdict is the fork limit's answer for req's line. Workers and the root
-// both reach it, because every agent shell command passes through judge.
+// forkVerdict is the unreaped-row rule's answer for req's line. Workers and the
+// root both reach it, because every agent shell command passes through judge.
 fun forkVerdict(req: CommandRequest, programs: [helpers\Program]) > GuardVerdict {
     final read = fun (path: str) > str {
         final file = if (path.startsWith("/")) path else "{req.dir}/{path}";
         return fs\readFile(file) catch "";
     };
-    final facts = fun () > spawn\ForkCounts {
-        return forkCounts(req.workspace);
-    };
-    return spawn\decideForkLine(programs, line: req.command, read: read, observations: facts, limit: spawn\finishedBranchLimit, unreaped: unreapedReader(req));
+    return spawn\decideForkLine(programs, line: req.command, read: read, unreaped: unreapedReader(req));
 }
 
 // unreapedReader reads the job store when called, for the caller's exited rows no wait
@@ -178,48 +176,6 @@ fun unreapedReader(req: CommandRequest) > fun () > helpers\Unreaped {
             return helpers\Unreaped{ unknown = errorText(e) };
         }
     };
-}
-
-// forkCounts is magus\workspace().forkObservations() for the fork rule.
-// A failed read leaves
-// both counts unknown, which refuses nothing.
-fun forkCounts(workspace: str) > spawn\ForkCounts {
-    try {
-        return countsFrom(magus\workspace(workspace).forkObservations());
-    } catch (e) {
-        final why = errorText(e);
-        return spawn\ForkCounts{ branchesUnknown = why, testUnknown = why };
-    }
-}
-
-fun countsFrom(facts: JobForkObservations) > spawn\ForkCounts {
-    return spawn\ForkCounts{
-        finishedBranches = facts.finishedBranches,
-        branchesUnknown = facts.branchesUnknown,
-        unreadRows = facts.unreadRows,
-        changesUnread = facts.changesUnread,
-        changesRefresh = facts.changesRefresh,
-        integrateRecord = facts.integrateRecord,
-        commitsSinceTest = facts.commitsSinceTest,
-        lastTest = "{facts.lastTestRef} at {facts.lastTestRevision}",
-        testUnknown = facts.testUnknown,
-    };
-}
-
-test "the fork counts read every fact the host hands over" {
-    final counts = countsFrom(JobForkObservations{
-        finishedBranches = [
-            FinishedBranch{ branch = "done", job = "done", commits = 1, place = "local" },
-            FinishedBranch{ branch = "a", job = "a", commits = 1, place = "proposed", change = "988" },
-        ],
-        integrateRecord = "\{\}",
-        commitsSinceTest = 4,
-        lastTestRef = "out1",
-        lastTestRevision = "abc",
-    });
-    std\assert(counts.finishedBranches.len() == 2 and counts.commitsSinceTest == 4, message: "counts");
-    std\assert(counts.finishedBranches[0].place == "local" and counts.finishedBranches[1].change == "988", message: "each row keeps its place and change");
-    std\assert(counts.lastTest == "out1 at abc" and counts.testUnknown == "", message: counts.lastTest);
 }
 
 // judge is the command rule the root magusfile registers. opens is the
@@ -610,26 +566,35 @@ export fun judgeSpawn(req: SpawnRequest) > GuardVerdict {
     if (req.kind != magus\SpawnKind.spawn or req.modelTier == null or decision.decision != magus\GuardDecision.defer) {
         return decision;
     }
-    final tier = models\tier(req.modelTier!.name);
-    if (tier == null) { return decision; }
+    return decideEffort(req, decision: decision);
+}
+
+// decideEffort advises when req does not report what its tier expects on its host, and denies
+// a tier the policy does not spell. Otherwise it returns decision.
+fun decideEffort(req: SpawnRequest, decision: GuardVerdict) > GuardVerdict {
+    final found = models\tier(req.modelTier!.name);
+    if (found.error -> failed) {
+        return magus\guard.deny(failed.message);
+    }
+    final tier = found.value!;
     var field = "";
     var expected = "";
     var supplied = "";
     if (req.host == "codex") {
         field = "reasoning_effort";
-        expected = models\newCodex(tier!).effort.value;
+        expected = models\newCodex(tier).effort.value;
         supplied = req.reasoningEffort;
     } else if (req.host == "claude-code") {
         field = "effort";
-        expected = models\newClaude(tier!).effort.value;
+        expected = models\newClaude(tier).effort.value;
         supplied = req.effort;
     } else if (req.host == "opencode") {
         field = "variant";
-        expected = models\newOpenCode(tier!).effort.value;
+        expected = models\newOpenCode(tier).effort.value;
         supplied = req.variant;
     } else if (req.host == "cursor") {
         field = "model";
-        expected = models\newCursor(tier!).id;
+        expected = models\newCursor(tier).id;
         supplied = req.model;
     }
     if (expected == "" or supplied == expected) { return decision; }
@@ -682,6 +647,15 @@ test "Codex retries a hidden brief through task_name and Claude keeps descriptio
     final claude = spawnFacts(SpawnRequest{ kind = magus\SpawnKind.spawn, host = "claude-code" });
     final other = spawn\decideSpawn(claude, rows: rows, unreadable: "", once: once);
     std\assert(other.reason.indexOf("description") != null and other.reason.indexOf("task_name") == null, message: other.reason);
+}
+
+test "a spawn on an unlisted model tier is denied, naming the declared tiers" {
+    final passed = magus\guard.defer();
+    final v = verdict\checked(decideEffort(SpawnRequest{ kind = magus\SpawnKind.spawn, host = "codex", modelTier = magus\agent\JobModelTier{ name = "mythic" } }, decision: passed), label: "mythic");
+    std\assert(v.decision == magus\GuardDecision.deny, message: v.reason);
+    std\assert(v.reason.indexOf("routine, bulk, bounded, design, frontier") != null, message: v.reason);
+    final known = decideEffort(SpawnRequest{ kind = magus\SpawnKind.spawn, host = "codex", reasoningEffort = "medium", modelTier = magus\agent\JobModelTier{ name = "design" } }, decision: passed);
+    std\assert(known.decision == magus\GuardDecision.defer, message: known.reason);
 }
 
 test "Codex gets the encoded missing row and an actionable isolation refusal" {

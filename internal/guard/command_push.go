@@ -3,7 +3,10 @@ package guard
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -166,6 +169,28 @@ func resolvePush(ctx context.Context, deps Dependencies, push *types.CommandPush
 		push.Unknown = unknown
 		return
 	}
+	line := push.Dir
+	_, statErr := os.Stat(line)
+	gone := errors.Is(statErr, fs.ErrNotExist)
+	fullID := (len(source) == 40 || len(source) == 64) && commitID(source)
+	// gitCheckout answers a missing directory with its nearest ancestor's checkout, so
+	// gone is asked first.
+	_, _, inCheckout := gitCheckout(line)
+	var checkout string
+	if gone || fullID && !inCheckout {
+		var named bool
+		checkout, named = repositoryCheckout(ctx, deps)
+		switch {
+		case named && fullID:
+			push.Dir = checkout
+		case gone && fullID:
+			push.Unknown = fmt.Sprintf("`%s` is gone, and the session stands in no git checkout to name `%s` in; %s", line, source, pushElsewhere(push.Tool, ""))
+			return
+		case gone:
+			push.Unknown = fmt.Sprintf("`%s` is gone, and what `%s` names can differ per checkout; %s", line, cmp.Or(source, "HEAD"), pushElsewhere(push.Tool, checkout))
+			return
+		}
+	}
 	res, err := vcs.Resolve(ctx, push.Dir, "", deps.VCS)
 	if err != nil || res.VCS == nil {
 		push.Unknown = fmt.Sprintf("no version control answers in `%s`: %s", push.Dir, cmp.Or(errorMessage(err), "version control is disabled"))
@@ -181,11 +206,37 @@ func resolvePush(ctx context.Context, deps Dependencies, push *types.CommandPush
 	switch {
 	case err != nil && source == "":
 		push.Unknown = fmt.Sprintf("the current revision of `%s` is unread: %v", push.Dir, err)
+	case err != nil && gone:
+		push.Unknown = fmt.Sprintf("`%s` is gone, and `%s` names no commit of the repository `%s` belongs to: %v; %s", line, source, checkout, err, pushElsewhere(push.Tool, ""))
 	case err != nil:
 		push.Unknown = fmt.Sprintf("`%s` names no commit in `%s`: %v", source, push.Dir, err)
 	default:
 		push.Revision = commit.ID
 	}
+}
+
+// repositoryCheckout is the session's checkout, for naming a commit the line's own directory
+// cannot. Every checkout of a repository shares its objects. False when the session stands
+// in no git checkout.
+func repositoryCheckout(ctx context.Context, deps Dependencies) (string, bool) {
+	workspace := hookLocation(ctx, deps).workspace
+	if _, err := os.Stat(workspace); err != nil {
+		return "", false
+	}
+	if _, _, ok := gitCheckout(workspace); !ok {
+		return "", false
+	}
+	return workspace, true
+}
+
+// pushElsewhere is the route out of a gone directory. checkout is "" when no standing one
+// is known to hold the commit.
+func pushElsewhere(tool, checkout string) string {
+	checkout = cmp.Or(checkout, "<checkout>")
+	if tool != "git" {
+		return fmt.Sprintf("publish from `%s`", checkout)
+	}
+	return fmt.Sprintf("name the commit by its full id from a standing checkout: `git -C %s push <remote> <sha>:refs/heads/<branch>`", checkout)
 }
 
 // remoteHead is the commit the remote-tracking refs hold for branch, where gh pr create

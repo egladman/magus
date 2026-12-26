@@ -157,7 +157,7 @@ var coreTexts = map[Rule]ruleText{
 		dimension: DimensionConventions,
 		catches:   "we, us, our or ours in a guide, which speaks to the reader as you",
 		why: "A guide is followed step by step by the person reading it; \"we\" blurs who acts. A \"we\" " +
-			"the tense rule already reports is left to it, so one word gives one finding. Measured " +
+			"the tense or change-actor rule already reports is left to it, so one word gives one finding. Measured " +
 			"2026-10-11 over the adjudicated labeling round 2: 18.9% precision (7 of 37) before, 25.0% (7 of " +
 			"28) after. A heading, a link's text, and a sentence that names the reader beside the project " +
 			"(\"you keep the wiring, and we do not force it\") or speaks as \"I\" are left alone. The rest " +
@@ -185,6 +185,22 @@ var coreTexts = map[Rule]ruleText{
 			"keeps. An author's note, a blockquote opened with [!AUTHOR], marks the one place a page " +
 			"speaks as its author, and the rule leaves it alone. Quoted words and code are mentions, so " +
 			"a reader's question (\"how do I build this?\") passes, as do \"I/O\" and a link's text.",
+	},
+	RuleThirdPerson: {
+		code:      "PRF1007",
+		dimension: DimensionStance,
+		catches:   "a signed text that names its own author, or states a decision through a designator such as \"the person ruled\"",
+		why: "House style: a pull request, commit, issue, changelog entry or review is published under its " +
+			"author's name, so a reader takes the author's name or a role phrase for someone else. \"The person " +
+			"ruled it out on 12-23\" also puts an appeal to authority where the reason belongs: state the reason " +
+			"itself, or link the decision record that holds it. The caller passes the author's names, which count " +
+			"anywhere, and the designators its workspace uses for the author, which count only as the subject of a " +
+			"verb of deciding, a passive agent, a genitive such as \"the person's ruling\", or after \"per\". A " +
+			"decision verb such as \"picked\" counts only where the designator heads its clause, and a verb of " +
+			"saying such as \"asked\" only in a sentence that dates it, so \"the model the user picked\" and " +
+			"\"the user asked for JSON and got text\" pass. A name that is also a common word, such as Will, " +
+			"counts only in title case. Code, quotes, URLs, @mentions and signed trailers are mentions. With no " +
+			"names and no designators, the rule judges nothing.",
 	},
 	RuleBlame: {
 		code:      "PRF2001",
@@ -489,10 +505,33 @@ var coreTexts = map[Rule]ruleText{
 	RuleTense: {
 		code:      "PRF5004",
 		dimension: DimensionConventions,
-		catches:   "a claim in the future tense, or a first-person account of a change",
-		why: "House style: this repository describes what the code does, in the present tense, with no " +
-			"author in a description. A team elsewhere writes \"we\" and \"I\" in a pull request, so the " +
-			"rule is off unless a decisions table turns it on.",
+		catches:   "a claim in the future tense",
+		why: "House style: a page and a description state what the code does now, in the present tense; " +
+			"\"will\" dates a sentence the moment the change merges. A section a caller names, such as a " +
+			"list of follow-up work, may speak of later work. A team elsewhere writes plans in the future " +
+			"tense, so the rule is off unless a decisions table turns it on.",
+	},
+	RuleChangeActor: {
+		code:      "PRF5016",
+		dimension: DimensionConventions,
+		catches:   "a first-person account of a change on a page: \"I fixed\", \"we added\", \"our patch\"",
+		why: "House style: a page names the code as the actor, since its reader takes every sentence as " +
+			"what the product does. A signed text (a pull request, a commit, an issue, a review, a changelog " +
+			"entry) speaks as its author, so the rule never runs on one: there \"I fixed the retry\" is the " +
+			"author talking. A page may still speak as the project (\"we believe\"). The rule is off unless " +
+			"a decisions table turns it on.",
+	},
+	RuleBareDate: {
+		code:      "PRF5017",
+		dimension: DimensionEvidence,
+		catches:   "a date or a word for when in a working session something happened, in a signed text, with no link, record, issue or run in its sentence",
+		why: "House style: \"On 12-23 the cap cut the queue\" points at a conversation the reader cannot " +
+			"open, and the date ages the moment it is written, as provenance says of a code comment. The " +
+			"sentence passes with a link, an issue or pull request number, a commit, a run's output ref or a " +
+			"decision record beside the date. A month-day counts only after a word that dates something " +
+			"(on, since, as of, until, ruled, decided), so \"4-7 changes\" passes; an ISO date counts " +
+			"anywhere. Release notes and changelogs carry dates by design and do not run it. The rule is " +
+			"off unless a decisions table turns it on.",
 	},
 	RuleAttribution: {
 		code:      "PRF5005",

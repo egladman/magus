@@ -59,7 +59,7 @@ func assembleVCS(entries []types.KnowledgeVCS, couplings []types.KnowledgeCoChan
 	// (omitted entirely when authorship is off). Sorted author order keeps it deterministic.
 	for _, a := range slices.Sorted(maps.Keys(authorFiles)) {
 		aID := fmt.Sprintf("%s:%s", types.KindAuthor, a)
-		s.Nodes = append(s.Nodes, types.KnowledgeNode{ID: aID, Kind: types.KindAuthor, Label: sanitize(a, maxLabelLen)})
+		s.Nodes = append(s.Nodes, types.KnowledgeNode{ID: aID, Kind: types.KindAuthor, Label: a})
 		for _, f := range authorFiles[a] {
 			s.Edges = append(s.Edges, extractedEdge(aID, fileID(f), types.RelationAuthored, ""))
 		}
@@ -118,7 +118,7 @@ func vcsAttrs(e types.KnowledgeVCS) map[string]string {
 	if e.LastAuthor != "" {
 		// The EMERGENT maintainer (who last touched the file), to set against a file's
 		// DECLARED CODEOWNERS owner: the owner-of-record vs who is actually editing.
-		attrs[attrVCSLastAuthor] = sanitize(e.LastAuthor, maxLabelLen)
+		attrs[attrVCSLastAuthor] = e.LastAuthor
 	}
 	if e.Commits > 0 {
 		attrs[attrVCSCommits] = strconv.Itoa(e.Commits)

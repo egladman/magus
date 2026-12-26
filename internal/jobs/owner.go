@@ -104,6 +104,9 @@ func (s *Store) EndSession(ctx context.Context, c Caller) (job.Job, bool, error)
 		if err := readOnly(f.Jobs[i]); err != nil {
 			return err
 		}
+		if err := s.pinWork(ctx, f.Jobs[i]); err != nil {
+			return err
+		}
 		f.Jobs[i].State = job.StateNoReturn
 		f.Jobs[i].EndReason = fmt.Sprintf("%s (%s); `magus job exec %s` from a resumed session takes it back",
 			job.EndReasonSessionEnded, c.Host, b.Job)

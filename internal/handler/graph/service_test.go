@@ -186,6 +186,14 @@ func TestExplainNodeMapsEdgesWithDirectionAndProvenance(t *testing.T) {
 	assert.Equal(t, "magusfile.buzz:4", dep.GetProvenance())
 }
 
+func TestQueryNodesRefusesAnUnknownKind(t *testing.T) {
+	_, err := newService().QueryNodes(context.Background(),
+		connect.NewRequest(&graphv1.QueryNodesRequest{Query: "kind=func build"}))
+	require.ErrorIs(t, err, types.KindNotInGraph)
+	assert.ErrorContains(t, err, "MGS7007")
+	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+}
+
 func TestExplainNodeUnresolvableIsNotFound(t *testing.T) {
 	_, err := newService().ExplainNode(context.Background(),
 		connect.NewRequest(&graphv1.ExplainNodeRequest{Name: "target:nope:nope"}))

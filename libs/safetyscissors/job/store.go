@@ -683,9 +683,15 @@ func (s *Store) replaceRows(ctx context.Context, result *WriteResult, fn func(*R
 	return s.rewrite(ctx, result, fn, nil)
 }
 
-// withLedger checks the on-disk version under the same lock that protects migration
-// and holds it through the last write, including compaction. The caller holds s.mu.
+// withLedger is every write's way to the files. It runs the [WithWriteFence] check first,
+// then checks the on-disk version under the lock that protects migration and holds it
+// through the last write. The caller holds s.mu.
 func (s *Store) withLedger(ctx context.Context, write func(jobLedger) error) error {
+	if s.fence != nil {
+		if err := s.fence(ctx); err != nil {
+			return err
+		}
+	}
 	// Create the directory before the lock helper can make it world-readable.
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return fmt.Errorf("job: create store %s: %w", filepath.Dir(s.path), err)

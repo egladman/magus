@@ -55,16 +55,15 @@ redirect rule lives in `libs/secrets`. Magus checks `MAGUS_OFFLINE` before
 each registry or token request through `Client.CheckRequest`. The library no
 longer imports `internal/httpx` or reads application settings.
 
-Magus supplies the tool and namespace for SPDX documents and the build type
-for provenance. Image history still names the commands that created each
-layer. Move those names to the caller too. Preserve the layout and document
-bytes when moving the module.
+Magus supplies the tool and namespace for SPDX documents, the build type for
+provenance and the command each image history entry records. `libs/image`
+refuses an empty command. Preserve the layout and document bytes when moving
+the module.
 
-Before moving image, check the OCI release from an outside module and remove
-image's dependencies on `internal/file` and `internal/cache/reflink`. Delete
-unneeded behavior first. Keep a helper private when only image needs it.
-Where callers share the same guarantees, move that behavior to a library both
-can import.
+Of magus, image imports only `libs/codec/json` and `libs/oci` since
+`630136f50`. Before moving it, check the OCI release from an outside module.
+That check waits on a `libs/oci` tag, and none exists, so step 1 stays in
+progress.
 
 ### 2. Prove each library stands alone
 
@@ -152,8 +151,7 @@ with no project `.` in the graph. Leave `magus.yaml` at the root.
 
 ### Move the whole root tree to a child first
 
-Image would still need the product's file and cache packages, and the SDK
-and CLI paths would change before a single library stood alone. Reopen if
+The SDK and CLI paths would change before a single library stood alone. Reopen if
 a concrete dependency prevents extracting either library in place.
 
 ### Keep the root module as a forwarding package

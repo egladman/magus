@@ -23,6 +23,28 @@ func renderVerdict(ans types.KnowledgeAnswer, hint string) string {
 	return b.String()
 }
 
+type EmptyQuerySuite struct{ suite.Suite }
+
+func TestPrintEmptyQuery(t *testing.T) { suite.Run(t, new(EmptyQuerySuite)) }
+
+func (s *EmptyQuerySuite) TestAnEmptyAnswerSaysItsVerdict() {
+	var b strings.Builder
+	res := QueryResult{Out: types.KnowledgeQueryOutput{Answer: types.ClassifyAnswer(false, "", []types.KnowledgeSymbolGap{gap("libs/api")})}}
+
+	PrintEmptyQuery(s.T().Context(), &b, res)
+
+	s.Equal(renderVerdict(res.Out.Answer, "magus refs <name>"), b.String())
+}
+
+func (s *EmptyQuerySuite) TestAnAnswerWithMatchesSaysNothing() {
+	var b strings.Builder
+	res := QueryResult{Out: types.KnowledgeQueryOutput{MatchCount: 1, Answer: types.KnowledgeAnswer{Verdict: types.VerdictUnknown}}}
+
+	PrintEmptyQuery(s.T().Context(), &b, res)
+
+	s.Empty(b.String())
+}
+
 // A found verdict prints nothing: the rows above it already answered the question, and a
 // line saying so on every successful lookup is noise.
 func TestPrintVerdictFoundIsSilent(t *testing.T) {

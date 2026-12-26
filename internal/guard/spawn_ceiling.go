@@ -112,17 +112,18 @@ func gradeSpawnCeiling(deps Dependencies, judged verdict.Judgment, env hookReque
 	}}, from)
 }
 
-// SpawnCeilingSetting is root's approved spawn-above-parent-tier setting, as
-// LoadApprovedBuiltins resolves it: the setting `magus job fork` holds a row
-// above its parent's tier to. A magus.yaml that does not load is an error.
-func SpawnCeilingSetting(ctx context.Context, root string) (builtin.Setting, error) {
+// RuleSetting is root's approved setting for the builtin rule name, as
+// LoadApprovedBuiltins resolves it: what `magus job fork` follows for
+// spawn-above-parent-tier and model-tier-scope. A magus.yaml that does not load,
+// or a rule the resolved builtins do not carry, is an error.
+func RuleSetting(ctx context.Context, root, name string) (builtin.Setting, error) {
 	settings, err := LoadApprovedBuiltins(ctx, root)
 	if err != nil {
-		return builtin.Setting{}, fmt.Errorf("reading the %s setting: %w", denyRuleSpawnAboveParentTier, err)
+		return builtin.Setting{}, fmt.Errorf("reading the %s setting: %w", name, err)
 	}
-	s, ok := settings[string(denyRuleSpawnAboveParentTier)]
+	s, ok := settings[name]
 	if !ok {
-		return builtin.Setting{}, fmt.Errorf("guard: the resolved builtins carry no %s setting", denyRuleSpawnAboveParentTier)
+		return builtin.Setting{}, fmt.Errorf("guard: the resolved builtins carry no %s setting", name)
 	}
 	return s, nil
 }

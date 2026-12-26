@@ -59,7 +59,7 @@ func TestAHeldCommandStopsAtItsDeadline(t *testing.T) {
 	cmd, done := startGroup(t)
 	pgid := cmd.Process.Pid
 
-	_, err := c.Hold(t.Context(), Hold{Lease: "plan/a", PGID: pgid, Command: "sleep 600", Root: root, Slots: 2,
+	_, err := c.Hold(t.Context(), Hold{Lease: "plan/a", PGID: pgid, Command: "sleep 600", Root: root,
 		Deadline: time.Now().Add(200 * time.Millisecond)})
 	require.NoError(t, err)
 	running, err := c.Work(t.Context())
@@ -67,7 +67,7 @@ func TestAHeldCommandStopsAtItsDeadline(t *testing.T) {
 	require.Len(t, running.Running, 1)
 	got := running.Running[0]
 	got.PID, got.Since, got.Deadline = 0, time.Time{}, time.Time{}
-	assert.Equal(t, Work{Kind: WorkExec, Lease: "plan/a", Dir: root, Command: "sleep 600", Slots: 2}, got)
+	assert.Equal(t, Work{Kind: WorkExec, Lease: "plan/a", Dir: root, Command: "sleep 600"}, got, "a held command holds no slots")
 
 	awaitExit(t, done, "the group outlived its deadline")
 	assert.Eventually(t, func() bool { return !groupAlive(pgid) }, 5*time.Second, 20*time.Millisecond,
@@ -105,8 +105,6 @@ func TestAHeldCommandIsReapedWhenItsConnectionCloses(t *testing.T) {
 	ended := endedWork(t, addr)
 	assert.Equal(t, "unleased", ended.Owner())
 	assert.Contains(t, ended.Reason, "outlived the magus job exec")
-	assert.Eventually(t, func() bool { return len(holders(t, addr)) == 0 }, 5*time.Second, 20*time.Millisecond,
-		"its slots come back")
 }
 
 // A command that ends on its own is released and stopped by nobody.
@@ -118,11 +116,14 @@ func TestAReleasedHoldIsLeftAlone(t *testing.T) {
 
 	id, err := c.Hold(t.Context(), Hold{PGID: cmd.Process.Pid, Command: "sleep 600", Deadline: time.Now().Add(time.Hour)})
 	require.NoError(t, err)
-	require.Len(t, holders(t, addr), 1, "its slots count against the budget")
+	require.Empty(t, holders(t, addr), "a held command runs no step, so it holds no slot")
 	require.NoError(t, c.ReleaseHold(t.Context(), id))
 	require.NoError(t, c.Close())
 
-	assert.Eventually(t, func() bool { return len(holders(t, addr)) == 0 }, 2*time.Second, 10*time.Millisecond)
+	assert.Eventually(t, func() bool {
+		r, err := QueryWork(t.Context(), addr)
+		return err == nil && len(r.Running) == 0
+	}, 2*time.Second, 10*time.Millisecond)
 	r, err := QueryWork(t.Context(), addr)
 	require.NoError(t, err)
 	assert.Empty(t, r.Ended)

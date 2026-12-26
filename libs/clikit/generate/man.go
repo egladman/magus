@@ -20,8 +20,10 @@ type Page struct {
 // Roff renders section 1 man pages for root: <name>.1 for the program and
 // <name>-<command>.1 for each top-level command. The program page's ENVIRONMENT
 // lists config's variables. An empty date omits it from the title line, and an
-// empty version leaves the source field as the program name.
+// empty version leaves the source field as the program name. A Hidden command
+// gets no page and no mention.
 func Roff(root command.Command, config configuration.ConfigurationSpec, date, version string) ([]Page, error) {
+	root = root.Visible()
 	pages := make([]Page, 0, 1+len(root.Children))
 	main, err := renderMainRoff(root, config, date, version)
 	if err != nil {

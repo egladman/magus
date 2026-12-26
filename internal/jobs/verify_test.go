@@ -1305,9 +1305,13 @@ func TestVerifyPassesAWorkerWhoseCheckIsOwed(t *testing.T) {
 	RenderGates(&out, v)
 	assert.Contains(t, out.String(), "harness/ledger-accept: 0 of 1 postcondition(s) met\n  [owed] check (no seat)\n")
 
+	v = verifyClaim(acceptRow(), owed(owedRemoteCI), job.CapturedRun{}, nil)
+	assert.True(t, v.Verified, "exit accepts remote CI, so verification does too: %v", v.Violations)
+	assert.Equal(t, []job.VerificationStatus{{ID: "check", Owed: owedRemoteCI}}, v.Gates)
+
 	v = verifyClaim(acceptRow(), owed("slow"), job.CapturedRun{}, nil)
 	assert.False(t, v.Verified)
-	assert.Equal(t, []string{"postcondition \"check\": files its run as owed because \"slow\", and the one reason a run is owed is \"no seat\""}, v.Violations)
+	assert.Equal(t, []string{"postcondition \"check\": files its run as owed because \"slow\", and the reasons a run is owed are \"no seat\", \"remote CI runs it\" and \"blocked: \" followed by the guard verdict that blocked it"}, v.Violations)
 
 	integration := job.Job{ID: "integrate", Integrates: []string{"a"}, Check: acceptRow().Check}
 	rep := owed(OwedNoSeat)
@@ -1316,6 +1320,33 @@ func TestVerifyPassesAWorkerWhoseCheckIsOwed(t *testing.T) {
 	assert.False(t, v.Verified)
 	assert.Contains(t, strings.Join(v.Violations, "\n"), "postcondition \"check\": an integration runs the checks it owns: its check waits for a seat itself")
 	assert.Contains(t, strings.Join(v.Violations, "\n"), "raises budget_wait or frees a holder")
+}
+
+// A check the harness blocked is never a pass on the worker's word. It stays owed with a
+// violation naming the ref, which the root clears by grading a run of its own.
+func TestVerifyHoldsACheckTheHarnessBlockedForTheRoot(t *testing.T) {
+	t.Parallel()
+
+	rep := passingResult()
+	rep.Validation = job.ResultValidation{Command: acceptRow().Validation, Owed: owedBlocked + "grd0123456789abcdef"}
+	v := verifyClaim(acceptRow(), rep, job.CapturedRun{}, nil)
+
+	assert.False(t, v.Verified)
+	assert.Equal(t, []job.VerificationStatus{{ID: "check", Owed: owedBlocked + "grd0123456789abcdef", Violations: []string{
+		"is owed because the harness blocked its run (grd0123456789abcdef), which its worker cannot clear:" +
+			" the root reads `magus query ref grd0123456789abcdef`, runs the check where nothing blocks it," +
+			" and grades that run with `magus job reap harness/ledger-accept --evidence check=<ref>`",
+	}}}, v.Gates)
+	assert.Equal(t, []string{"check"}, blockedGates(v), "a row blocked and nothing else waits for the root instead of its rework")
+
+	stale := v
+	stale.Violations = append(slices.Clone(v.Violations), "the evidence is from generation 1 and the spec is now generation 2")
+	assert.Empty(t, blockedGates(stale), "a violation the root's run would not clear sends the row to rework")
+
+	rep.Validation.Owed = owedBlocked + string(types.GateNotRun)
+	v = verifyClaim(acceptRow(), rep, job.CapturedRun{}, nil)
+	assert.Contains(t, v.Gates[0].Violations[0], fmt.Sprintf("files its run as owed because %q, and %q names no guard verdict", rep.Validation.Owed, types.GateNotRun))
+	assert.Empty(t, blockedGates(v), "a block naming no guard verdict is its worker's to fix")
 }
 
 func TestAnIntegrationOwingACheckIsToldWhatClearsMemoryToo(t *testing.T) {
@@ -1413,6 +1444,64 @@ func (s *narrowedRunSuite) gradeDerivedLint(args ...string) Status {
 	s.Equal(row.Postconditions, preview.Postconditions)
 	rep.VerificationEvidence = []job.VerificationEvidence{{GateID: "lint", OutputRef: "out2"}}
 	return VerifyGates(row, rep, check, []job.PostconditionAttempt{{PostconditionID: "lint", Attempt: lint}}, nil, seen)
+}
+
+func (s *narrowedRunSuite) TestAGradeAsksADocsLintOnlyForWhatItReads() {
+	tree := s.T().TempDir()
+	changed := []string{"docs/agents/rules.yaml", "docs/magusfile.buzz", "docs/x.md"}
+	for _, f := range changed {
+		full := filepath.Join(tree, filepath.FromSlash(f))
+		s.Require().NoError(os.MkdirAll(filepath.Dir(full), 0o755))
+		s.Require().NoError(os.WriteFile(full, []byte("x\n"), 0o644))
+	}
+	row := acceptRow()
+	row.Paths.Write = changed
+	row.Postconditions = []job.Postcondition{job.Postcondition{ID: "lint", Derived: true, Check: fixtureCheck(types.LeaseCheck{Target: "lint", Project: "docs", Args: []string{"x.md"}})}.Resolve()}
+	seen := Observed{Changed: changed, ChangedKnown: true, changedFiles: changed, projects: []*types.Project{
+		lintProject(".", "**/*.go"),
+		lintProject("docs", "**/*.md **/*.buzz **/*.yaml", "**/*.md", "**/*.yaml"),
+		lintProject("docs/agents", "*.yaml"),
+	}}
+	rep := passingResult()
+	rep.ChangedPaths = changed
+	rep.VerificationEvidence = []job.VerificationEvidence{{GateID: "lint", OutputRef: "out2"}}
+	row = gradedRow(tree, row, seen, rep)
+	check := job.CapturedRun{Found: true, Target: "go-test", Project: ".", ExtraArgs: []string{"-run", "Ledger"}}
+	lint := job.CapturedRun{Found: true, Target: "lint", Project: "docs", Ref: "out2", ExtraArgs: []string{"x.md"}}
+
+	v := VerifyGates(row, rep, check, []job.PostconditionAttempt{{PostconditionID: "lint", Attempt: lint}}, nil, seen)
+
+	s.NotContains(strings.Join(v.Violations, "\n"), "different run")
+}
+
+// A derived lint owes no run when the job changed only files it does not read.
+func (s *narrowedRunSuite) TestADocsLintOwesNoRunForAMagusfileItDoesNotRead() {
+	gate := job.Postcondition{ID: "lint", Kind: job.PostconditionKindCheck, Derived: true}
+	seen := Observed{sourcesKnown: true, sources: []string{"docs/magusfile.buzz"}, projects: []*types.Project{
+		lintProject("docs", "**/*.md **/*.buzz", "**/*.md"),
+	}}
+
+	s.True(seen.owesNoRun(gate, types.LeaseCheck{Target: "lint", Project: "docs"}))
+}
+
+func (s *narrowedRunSuite) TestADocsLintOwesARunForAMagusfileItReads() {
+	gate := job.Postcondition{ID: "lint", Kind: job.PostconditionKindCheck, Derived: true}
+	seen := Observed{sourcesKnown: true, sources: []string{"docs/magusfile.buzz"}, projects: []*types.Project{
+		lintProject("docs", "**/*.md **/*.buzz"),
+	}}
+
+	s.False(seen.owesNoRun(gate, types.LeaseCheck{Target: "lint", Project: "docs"}))
+}
+
+// Without the projects, a lint answers for every changed file under its project.
+func (s *narrowedRunSuite) TestWithoutTheProjectsALintOwesARunAndTheGradeSaysWhy() {
+	gate := job.Postcondition{ID: "lint", Kind: job.PostconditionKindCheck, Derived: true}
+	seen := Observed{sourcesKnown: true, sources: []string{"docs/magusfile.buzz"}, projectsUnknown: "the workspace did not load: boom"}
+	check := types.LeaseCheck{Target: "lint", Project: "docs"}
+
+	s.False(seen.owesNoRun(gate, check))
+	s.Equal("its lint was graded over every file under docs, since the workspace did not load: boom", seen.lintUnknown(check))
+	s.Empty(seen.lintUnknown(types.LeaseCheck{Target: "go-test", Project: "."}))
 }
 
 func (s *narrowedRunSuite) TestARunOverTheCreatedFileTooIsTheGradedLint() {

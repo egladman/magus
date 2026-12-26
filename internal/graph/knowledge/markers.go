@@ -312,7 +312,7 @@ func assembleMarkers(w *TreeWalk, projects []types.TargetGraphProject, docPages 
 				attrs[types.AttrEndLine] = strconv.Itoa(m.endLine)
 			}
 			if m.args != "" {
-				attrs[types.AttrMarkerArgs] = sanitize(m.args, maxLabelLen)
+				attrs[types.AttrMarkerArgs] = m.args
 			}
 			var targets []string
 			unresolved := m.unresolved

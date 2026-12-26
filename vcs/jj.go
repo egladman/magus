@@ -62,7 +62,7 @@ func (v jjVCS) BranchHeads(ctx context.Context, root string) (map[string]string,
 			heads[name] = id
 		}
 	}
-	return heads, nil
+	return withoutPins(heads), nil
 }
 
 // ReviewCommand diffs @ against its parent. jj has no staging step at all, its working
@@ -1197,6 +1197,106 @@ func (v jjVCS) Preserve(ctx context.Context, dir string) (string, error) {
 // maintains for its undo.
 func (v jjVCS) PrunePreserved(context.Context, string, time.Time) ([]string, error) {
 	return nil, nil
+}
+
+// Pin implements types.CheckoutManager with the bookmark name. jj abandons nothing a
+// bookmark leaves, so moving it backwards or sideways strands no commit.
+func (v jjVCS) Pin(ctx context.Context, dir, name, rev string) (string, error) {
+	if err := checkRefName("refs/" + name); err != nil {
+		return "", err
+	}
+	if err := checkRequiredRevsetRef(rev); err != nil {
+		return "", err
+	}
+	return jjPin(ctx, dir, name, rev)
+}
+
+// jjPin resolves revset to one commit and points the bookmark name at it.
+func jjPin(ctx context.Context, dir, name, revset string) (string, error) {
+	id, err := vcsOutput(ctx, dir, "jj", "log", "--no-graph", "-r", revset, "-T", "commit_id")
+	if err != nil {
+		return "", fmt.Errorf("jj pin %s: log -r %s: %w", name, revset, err)
+	}
+	if id == "" || strings.ContainsAny(id, "\n") {
+		return "", fmt.Errorf("jj pin %s: %s names %d revisions, not one", name, revset, len(splitLines([]byte(id))))
+	}
+	if err := runVCS(ctx, "jj", dir, []string{"bookmark", "set", "--allow-backwards", "-r", id, "--", name}); err != nil {
+		return "", fmt.Errorf("jj pin %s: %w", name, err)
+	}
+	return id, nil
+}
+
+// PinUncommitted implements types.CheckoutManager. jj snapshots the working copy into @,
+// so @ holds the uncommitted work. An empty undescribed @ is discarded by jj, so its
+// parent is pinned. Otherwise a duplicate of @ is: a bookmark on @ itself follows its
+// rewrites, past a later discard.
+func (v jjVCS) PinUncommitted(ctx context.Context, dir, name string) (string, error) {
+	if err := checkRefName("refs/" + name); err != nil {
+		return "", err
+	}
+	working, err := vcsOutput(ctx, dir, "jj", "log", "--no-graph", "-r", `@ ~ (empty() & description(exact:""))`, "-T", "commit_id")
+	if err != nil {
+		return "", fmt.Errorf("jj pin %s: log -r @: %w", name, err)
+	}
+	if working == "" {
+		return jjPin(ctx, dir, name, "@-")
+	}
+	if held, same := jjPinHoldsCopy(ctx, dir, name); same {
+		return held, nil
+	}
+	cmd := vcsExec(ctx, "jj", "duplicate", "-r", "@")
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("jj pin %s: duplicate: %w", name, withOutput(err, string(out)))
+	}
+	// jj prints "Duplicated <commit> as <change> <commit> <description>".
+	_, copied, ok := strings.Cut(string(out), " as ")
+	fields := strings.Fields(copied)
+	if !ok || len(fields) < 2 {
+		return "", fmt.Errorf("jj pin %s: duplicate printed no new commit: %s", name, strings.TrimSpace(string(out)))
+	}
+	if err := checkRevsetRef(fields[1]); err != nil {
+		return "", err
+	}
+	return jjPin(ctx, dir, name, fields[1])
+}
+
+// jjPinHoldsCopy reports whether the bookmark name already holds a commit with @'s
+// parents and tree, so pinning again would only add a duplicate.
+func jjPinHoldsCopy(ctx context.Context, dir, name string) (string, bool) {
+	held, err := vcsOutput(ctx, dir, "jj", "log", "--no-graph", "-r", fmt.Sprintf("present(bookmarks(exact:%q))", name), "-T", "commit_id")
+	if err != nil || held == "" || strings.Contains(held, "\n") {
+		return "", false
+	}
+	parents := func(rev string) string {
+		out, _ := vcsOutput(ctx, dir, "jj", "log", "--no-graph", "-r", fmt.Sprintf("parents(%s)", rev), "-T", `commit_id ++ "\n"`)
+		return out
+	}
+	if parents(held) != parents("@") {
+		return "", false
+	}
+	diff, err := vcsOutput(ctx, dir, "jj", "diff", "--from", held, "--to", "@", "--name-only")
+	return held, err == nil && diff == ""
+}
+
+// Unreferenced implements types.CheckoutManager: a commit jj keeps is a visible one, and
+// one it abandoned or never had is not.
+func (v jjVCS) Unreferenced(ctx context.Context, dir string, revs ...string) ([]string, error) {
+	var loose []string
+	for _, rev := range revs {
+		if err := checkRequiredRevsetRef(rev); err != nil {
+			return nil, err
+		}
+		out, err := vcsOutput(ctx, dir, "jj", "log", "--no-graph", "-r", fmt.Sprintf("present(%s)", rev), "-T", `if(hidden, "hidden", "visible")`)
+		if err != nil {
+			return nil, fmt.Errorf("jj log -r present(%s): %w", rev, err)
+		}
+		if out != "visible" {
+			loose = append(loose, rev)
+		}
+	}
+	return loose, nil
 }
 
 // jjMergeTool is the merge tool the jj backend registers in the repository's config, as

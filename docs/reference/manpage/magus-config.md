@@ -11,7 +11,7 @@ View or update magus configuration
 
 ## Synopsis
 
-**magus** config \<view|set|history|cache|mcp\> [flags]
+**magus** config \<view|set|history|cache|mcp|token|console\> [flags]
 
 ## Description
 

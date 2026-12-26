@@ -439,50 +439,103 @@ func TestAStepGroupNeedsAClaimOfItsConnection(t *testing.T) {
 	require.ErrorContains(t, err, "which this connection does not hold")
 }
 
-// A magus under a held command never competes with the hold's claim.
-func TestARunUnderAHeldCommandSharesItsClaim(t *testing.T) {
-	addr := testAddr(t)
-	serve(t, addr, WithCapacity(0, 1))
-	wrapper := "1:" + types.WrapperInvocation("exec")
-	cmd, _ := startGroup(t)
-	_, err := dial(t, addr).Hold(t.Context(), Hold{
-		PGID: cmd.Process.Pid, Command: "magus job fork", Slots: 1, Deadline: time.Now().Add(time.Hour),
-		Invocation: wrapper,
-	})
-	require.NoError(t, err)
-
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	v, err := dial(t, addr).Request(ctx, budget.Claim{
-		Project: "libs/x", Target: "install", Slots: 1, PID: 2, Invocation: "2:run", Ancestors: []string{wrapper},
-	})
-	require.NoError(t, err)
-	assert.True(t, v.Granted, "the only slot is its parent's")
+// HeldCommandSuite pins what a `magus job exec --timeout` hold costs the budget: nothing.
+// Only the steps a magus under it runs hold slots, each seated as a stranger's is. A
+// hold that charged a slot while its child claimed more deadlocked the broker.
+type HeldCommandSuite struct {
+	suite.Suite
+	addr string
 }
 
-// A hold shares its slots only: a budget strangers filled refuses its child.
-func TestARunUnderAHeldCommandGetsNoSeatOnAFullBudget(t *testing.T) {
-	addr := testAddr(t)
-	serve(t, addr, WithCapacity(1000, 4))
-	wrapper := "1:" + types.WrapperInvocation("exec")
-	stranger, err := dial(t, addr).Request(t.Context(), budget.Claim{Project: "other", Target: "test", MemoryMB: 900, PID: 3})
-	require.NoError(t, err)
-	require.True(t, stranger.Granted)
-	cmd, _ := startGroup(t)
-	_, err = dial(t, addr).Hold(t.Context(), Hold{
-		PGID: cmd.Process.Pid, Command: "magus run test .", Slots: 1, Deadline: time.Now().Add(time.Hour),
-		Invocation: wrapper,
+func TestHeldCommandSuite(t *testing.T) { suite.Run(t, new(HeldCommandSuite)) }
+
+func (s *HeldCommandSuite) SetupTest() {
+	if runtime.GOOS == "windows" {
+		s.T().Skip("process groups are a unix thing")
+	}
+	s.addr = testAddr(s.T())
+}
+
+// hold hands the broker a command under a deadline, as `magus job exec` does. It
+// returns the wrapper invocation a magus under it carries in its ancestry.
+func (s *HeldCommandSuite) hold(n int, command string) string {
+	cmd, _ := startGroup(s.T())
+	_, err := dial(s.T(), s.addr).Hold(s.T().Context(), Hold{
+		PGID: cmd.Process.Pid, Command: command, Deadline: time.Now().Add(time.Hour),
 	})
-	require.NoError(t, err)
+	s.Require().NoError(err)
+	return fmt.Sprintf("%d:%s", n, types.WrapperInvocation("exec"))
+}
+
+// heldSlots is the slots the broker's snapshot reads as held.
+func (s *HeldCommandSuite) heldSlots() int {
+	st, err := QueryStatus(s.T().Context(), s.addr)
+	s.Require().NoError(err)
+	return st.Capacity.HeldSlots
+}
+
+func (s *HeldCommandSuite) TestThreeHeldRunsShareTheBudgetByTheirStepsAlone() {
+	t := s.T()
+	serve(t, s.addr, WithCapacity(0, 10))
+	children := make([]*Client, 3)
+	answers := make([]<-chan claimed, 3)
+	for i := range children {
+		wrapper := s.hold(i+1, "magus run test .")
+		children[i] = dial(t, s.addr)
+		answers[i] = claimAsync(t, t.Context(), s.addr, children[i], budget.Claim{
+			Project: "libs/x", Target: "test", Slots: 4, PID: 100 + i,
+			Invocation: fmt.Sprintf("%d:run", 100+i), Ancestors: []string{wrapper},
+		})
+	}
+
+	first, second := requireAnswer(t, answers[0]), requireAnswer(t, answers[1])
+	s.Require().NoError(first.err)
+	s.Require().NoError(second.err)
+	s.Require().True(first.v.Granted, "4 of 10 slots are held")
+	s.Require().True(second.v.Granted, "8 of 10 slots are held")
+	requirePending(t, answers[2])
+	s.Equal(8, s.heldSlots(), "two steps of 4 run, and the holds hold nothing")
+	s.Len(waiters(t, s.addr), 1, "the third waits, holding nothing")
+
+	children[0].Release(t.Context(), first.v.ID)
+	third := requireAnswer(t, answers[2])
+	s.Require().NoError(third.err)
+	s.True(third.v.Granted, "a release seats the third")
+	s.Equal(8, s.heldSlots(), "two steps of 4 run again")
+}
+
+func (s *HeldCommandSuite) TestARunUnderAHeldCommandTakesTheSlotItLeavesFree() {
+	t := s.T()
+	serve(t, s.addr, WithCapacity(0, 1))
+	wrapper := s.hold(1, "magus job fork")
+	s.Equal(0, s.heldSlots(), "the hold runs no step")
 
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	v, err := dial(t, addr).Request(ctx, budget.Claim{
+	v, err := dial(t, s.addr).Request(ctx, budget.Claim{
+		Project: "libs/x", Target: "install", Slots: 1, PID: 2, Invocation: "2:run", Ancestors: []string{wrapper},
+	})
+	s.Require().NoError(err)
+	s.True(v.Granted, "the only slot is free")
+	s.Equal(1, s.heldSlots())
+}
+
+func (s *HeldCommandSuite) TestARunUnderAHeldCommandGetsNoSeatOnAFullBudget() {
+	t := s.T()
+	serve(t, s.addr, WithCapacity(1000, 4))
+	stranger, err := dial(t, s.addr).Request(t.Context(), budget.Claim{Project: "other", Target: "test", MemoryMB: 900, PID: 3})
+	s.Require().NoError(err)
+	s.Require().True(stranger.Granted)
+	wrapper := s.hold(1, "magus run test .")
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	v, err := dial(t, s.addr).Request(ctx, budget.Claim{
 		Project: "libs/x", Target: "test", MemoryMB: 500, PID: 2, Invocation: "2:run", Ancestors: []string{wrapper},
 	})
-	require.NoError(t, err)
-	assert.False(t, v.Granted, "it would hold 1400 MB of a 1000 MB budget")
-	assert.True(t, v.Fits)
+	s.Require().NoError(err)
+	s.False(v.Granted, "it would hold 1400 MB of a 1000 MB budget")
+	s.True(v.Fits)
 }
 
 // JobStopSuite pins `magus job stop`: it signals only the groups the broker recorded for

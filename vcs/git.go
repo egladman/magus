@@ -13,6 +13,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -3314,13 +3315,35 @@ func (v gitVCS) Preserve(ctx context.Context, dir string) (string, error) {
 	if !dirty {
 		return "", nil
 	}
+	sha, err := v.snapshot(ctx, dir, preserveMessage)
+	if err != nil {
+		return "", fmt.Errorf("git preserve: %w", err)
+	}
+	// Anchored because gc reaps a commit no ref points at, which would make the handle
+	// resolve today and not next week. refs/magus/ is off every branch and not pushed
+	// without an explicit refspec, but it is NOT invisible: `git log --all`,
+	// `rev-list --all` and `clone --mirror` all see it, and each ref pins the ancestry it
+	// was taken on. PrunePreserved below keeps that bounded.
+	if _, err := gitOutput(ctx, dir, gitOpts{Isolated: true}, "update-ref", preservedRefPrefix+sha, sha); err != nil {
+		return "", fmt.Errorf("git preserve: update-ref: %w", err)
+	}
+	// Pruned AFTER the new ref exists, so a failure here costs the old refs their cleanup
+	// and never this capture its anchor. The error is dropped because reporting a
+	// housekeeping failure as a preserve failure sends a caller looking for stored work.
+	_, _ = v.PrunePreserved(ctx, dir, time.Now().Add(-preserveRetention))
+	return sha, nil
+}
+
+// snapshot writes a commit holding dir's working copy, tracked and untracked, on top of
+// HEAD where there is one. It anchors nothing: the caller names it before gc can.
+func (v gitVCS) snapshot(ctx context.Context, dir, message string) (string, error) {
 	// A private DIRECTORY rather than a temp file: git writes the index itself, so handing
 	// it a path means creating a name and stepping back off it, and on a shared tmpdir
 	// anyone can take that name in between. Nobody else can write inside a 0700 directory
 	// magus just minted. RemoveAll takes the whole thing, git's file included.
 	idxDir, err := os.MkdirTemp("", "magus-preserve-index-")
 	if err != nil {
-		return "", fmt.Errorf("git preserve: temp index: %w", err)
+		return "", fmt.Errorf("temp index: %w", err)
 	}
 	defer os.RemoveAll(idxDir)
 	idxPath := filepath.Join(idxDir, "index")
@@ -3337,7 +3360,7 @@ func (v gitVCS) Preserve(ctx context.Context, dir string) (string, error) {
 	born := v.hasCommits(ctx, dir)
 	if born {
 		if _, err := run("read-tree", "HEAD"); err != nil {
-			return "", fmt.Errorf("git preserve: read-tree: %w", err)
+			return "", fmt.Errorf("read-tree: %w", err)
 		}
 	}
 	// -A rather than an explicit path list: DirtyFiles keeps only the NEW side of a rename,
@@ -3345,33 +3368,155 @@ func (v gitVCS) Preserve(ctx context.Context, dir string) (string, error) {
 	// both, a tree that was never the working copy. -A still honours .gitignore (measured),
 	// so nothing ignored rides along.
 	if _, err := run("add", "-A"); err != nil {
-		return "", fmt.Errorf("git preserve: add: %w", err)
+		return "", fmt.Errorf("add: %w", err)
 	}
 	tree, err := run("write-tree")
 	if err != nil {
-		return "", fmt.Errorf("git preserve: write-tree: %w", err)
+		return "", fmt.Errorf("write-tree: %w", err)
 	}
-	commitArgs := []string{"commit-tree", tree, "-m", preserveMessage}
+	commitArgs := []string{"commit-tree", tree, "-m", message}
 	if born {
 		commitArgs = append(commitArgs, "-p", "HEAD")
 	}
 	sha, err := run(commitArgs...)
 	if err != nil {
-		return "", fmt.Errorf("git preserve: commit-tree: %w", err)
+		return "", fmt.Errorf("commit-tree: %w", err)
 	}
-	// Anchored because gc reaps a commit no ref points at, which would make the handle
-	// resolve today and not next week. refs/magus/ is off every branch and not pushed
-	// without an explicit refspec, but it is NOT invisible: `git log --all`,
-	// `rev-list --all` and `clone --mirror` all see it, and each ref pins the ancestry it
-	// was taken on. PrunePreserved below keeps that bounded.
-	if _, err := run("update-ref", preservedRefPrefix+sha, sha); err != nil {
-		return "", fmt.Errorf("git preserve: update-ref: %w", err)
-	}
-	// Pruned AFTER the new ref exists, so a failure here costs the old refs their cleanup
-	// and never this capture its anchor. The error is dropped because reporting a
-	// housekeeping failure as a preserve failure sends a caller looking for stored work.
-	_, _ = v.PrunePreserved(ctx, dir, time.Now().Add(-preserveRetention))
 	return sha, nil
+}
+
+// Pin implements types.CheckoutManager with the ref refs/<name>, moved by compare and
+// swap. A pin another process moved in between is read again, at most pinTries times,
+// so its commit is joined rather than overwritten.
+func (v gitVCS) Pin(ctx context.Context, dir, name, rev string) (string, error) {
+	ref := "refs/" + name
+	if err := checkRefName(ref); err != nil {
+		return "", err
+	}
+	if err := checkRequiredRev(rev); err != nil {
+		return "", err
+	}
+	run := func(args ...string) (string, error) {
+		return gitOutput(ctx, dir, gitOpts{Env: preserveIdentity, Isolated: true}, args...)
+	}
+	commit, err := run("rev-parse", "--verify", "--end-of-options", rev+"^{commit}")
+	if err != nil {
+		return "", fmt.Errorf("git pin %s: %w", name, err)
+	}
+	var moveErr error
+	for range pinTries {
+		held, err := run("for-each-ref", "--format=%(objectname)", ref)
+		if err != nil {
+			return "", fmt.Errorf("git pin %s: %w", name, err)
+		}
+		if held == commit {
+			return commit, nil
+		}
+		target := commit
+		if held != "" {
+			descends, err := v.IsAncestor(ctx, dir, held, commit)
+			if err != nil {
+				return "", fmt.Errorf("git pin %s: %w", name, err)
+			}
+			if !descends {
+				target, err = run("commit-tree", commit+"^{tree}", "-p", commit, "-p", held, "-m", pinJoinMessage)
+				if err != nil {
+					return "", fmt.Errorf("git pin %s: commit-tree: %w", name, err)
+				}
+			}
+		}
+		expected := cmp.Or(held, strings.Repeat("0", len(target)))
+		if _, moveErr = run("update-ref", ref, target, expected); moveErr == nil {
+			return target, nil
+		}
+	}
+	return "", fmt.Errorf("git pin %s: update-ref: %w", name, moveErr)
+}
+
+// pinTries bounds how often Pin reads a pin again that moved under it.
+const pinTries = 3
+
+// pinJoinMessage is the subject of the commit Pin writes to keep a pin's target when the
+// new revision does not descend from it.
+const pinJoinMessage = "magus pin keeps the commit it held beside the new one"
+
+// pinMessage is the subject of the commit PinUncommitted writes for uncommitted work.
+const pinMessage = "magus pinned working copy"
+
+// pinNamespace is where every pin name lives, as git keeps refs/magus/ off its branches.
+const pinNamespace = "magus/"
+
+// withoutPins drops the bookmarks in pinNamespace from heads, a backend's branch listing.
+func withoutPins(heads map[string]string) map[string]string {
+	maps.DeleteFunc(heads, func(name, _ string) bool { return strings.HasPrefix(name, pinNamespace) })
+	return heads
+}
+
+// PinUncommitted implements types.CheckoutManager through the same temporary-index
+// capture Preserve takes, so the developer's index and tree are never touched.
+func (v gitVCS) PinUncommitted(ctx context.Context, dir, name string) (string, error) {
+	dirty, err := v.Dirty(ctx, dir, nil)
+	if err != nil {
+		return "", fmt.Errorf("git pin %s: %w", name, err)
+	}
+	if !dirty {
+		return v.Pin(ctx, dir, name, "HEAD")
+	}
+	sha, err := v.snapshot(ctx, dir, pinMessage)
+	if err != nil {
+		return "", fmt.Errorf("git pin %s: %w", name, err)
+	}
+	if held := v.pinHoldsCopy(ctx, dir, name, sha); held != "" {
+		return held, nil
+	}
+	return v.Pin(ctx, dir, name, sha)
+}
+
+// pinHoldsCopy returns the commit name holds when it has sha's tree and parents, else "".
+// A second pin of the same working copy then adds no commit.
+func (v gitVCS) pinHoldsCopy(ctx context.Context, dir, name, sha string) string {
+	shape := func(rev string) string {
+		out, err := gitOutput(ctx, dir, gitOpts{}, "log", "-1", "--format=%T %P", "--end-of-options", rev)
+		if err != nil {
+			return ""
+		}
+		return out
+	}
+	held, err := gitOutput(ctx, dir, gitOpts{}, "for-each-ref", "--format=%(objectname)", "refs/"+name)
+	if err != nil || held == "" {
+		return ""
+	}
+	if want := shape(sha); want == "" || want != shape(held) {
+		return ""
+	}
+	return held
+}
+
+// Unreferenced implements types.CheckoutManager: a commit gc may collect is one no ref
+// reaches, and a reflog entry does not count.
+func (v gitVCS) Unreferenced(ctx context.Context, dir string, revs ...string) ([]string, error) {
+	if err := checkRev(revs...); err != nil {
+		return nil, err
+	}
+	var loose []string
+	for _, rev := range revs {
+		sha, err := gitOutput(ctx, dir, gitOpts{}, "rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}")
+		if err != nil {
+			if exitCode(err) != 1 {
+				return nil, fmt.Errorf("git rev-parse %s: %w", rev, err)
+			}
+			loose = append(loose, rev)
+			continue
+		}
+		holder, err := gitOutput(ctx, dir, gitOpts{}, "for-each-ref", "--count=1", "--format=%(refname)", "--contains", sha)
+		if err != nil {
+			return nil, fmt.Errorf("git for-each-ref --contains %s: %w", sha, err)
+		}
+		if holder == "" {
+			loose = append(loose, rev)
+		}
+	}
+	return loose, nil
 }
 
 // preservedRefPrefix is the namespace Preserve anchors under. Under refs/magus/ rather

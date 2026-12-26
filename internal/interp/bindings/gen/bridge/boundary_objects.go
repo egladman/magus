@@ -1774,6 +1774,16 @@ func ObjectKnowledgeNode(v types.KnowledgeNode) vm.Value {
 		mappedAttrs.MapSet(keyAttrs, vm.StringValue(itemAttrs))
 	}
 	out.MapSet("attrs", mappedAttrs)
+	itemsDiagnostics := make([]vm.Value, len(v.Diagnostics))
+	for indexDiagnostics := range v.Diagnostics {
+		itemsDiagnostics[indexDiagnostics] = vm.StringValue(string(v.Diagnostics[indexDiagnostics]))
+	}
+	out.MapSet("diagnostics", vm.ListValue(itemsDiagnostics))
+	itemsCut := make([]vm.Value, len(v.Cut))
+	for indexCut := range v.Cut {
+		itemsCut[indexCut] = vm.StringValue(v.Cut[indexCut])
+	}
+	out.MapSet("cut", vm.ListValue(itemsCut))
 	return out
 }
 
@@ -1790,6 +1800,16 @@ func ObjectKnowledgeEdge(v types.KnowledgeEdge, enums ffi.EnumCases) vm.Value {
 		mappedAttrs.MapSet(keyAttrs, vm.StringValue(itemAttrs))
 	}
 	out.MapSet("attrs", mappedAttrs)
+	itemsDiagnostics := make([]vm.Value, len(v.Diagnostics))
+	for indexDiagnostics := range v.Diagnostics {
+		itemsDiagnostics[indexDiagnostics] = vm.StringValue(string(v.Diagnostics[indexDiagnostics]))
+	}
+	out.MapSet("diagnostics", vm.ListValue(itemsDiagnostics))
+	itemsCut := make([]vm.Value, len(v.Cut))
+	for indexCut := range v.Cut {
+		itemsCut[indexCut] = vm.StringValue(v.Cut[indexCut])
+	}
+	out.MapSet("cut", vm.ListValue(itemsCut))
 	return out
 }
 
@@ -1920,6 +1940,11 @@ func ObjectKnowledgeEdgeRef(v types.KnowledgeEdgeRef, enums ffi.EnumCases) vm.Va
 		mappedAttrs.MapSet(keyAttrs, vm.StringValue(itemAttrs))
 	}
 	out.MapSet("attrs", mappedAttrs)
+	itemsDiagnostics := make([]vm.Value, len(v.Diagnostics))
+	for indexDiagnostics := range v.Diagnostics {
+		itemsDiagnostics[indexDiagnostics] = vm.StringValue(string(v.Diagnostics[indexDiagnostics]))
+	}
+	out.MapSet("diagnostics", vm.ListValue(itemsDiagnostics))
 	return out
 }
 
@@ -6580,6 +6605,16 @@ func ObjectHarnessSkills(v types.HarnessSkills) vm.Value {
 		itemsPaths[indexPaths] = vm.StringValue(v.Paths[indexPaths])
 	}
 	out.MapSet("paths", vm.ListValue(itemsPaths))
+	mappedFrontmatter := vm.NewMap()
+	for keyFrontmatter, itemFrontmatter := range v.Frontmatter {
+		mappedFrontmatter.MapSet(keyFrontmatter, vm.StringValue(itemFrontmatter))
+	}
+	out.MapSet("frontmatter", mappedFrontmatter)
+	mappedFiles := vm.NewMap()
+	for keyFiles, itemFiles := range v.Files {
+		mappedFiles.MapSet(keyFiles, vm.StringValue(itemFiles))
+	}
+	out.MapSet("files", mappedFiles)
 	return out
 }
 
@@ -6728,6 +6763,7 @@ func ObjectLimits(v types.Limits) vm.Value {
 	out.MapSet("hookTimeoutMs", vm.IntValue(int64(v.HookTimeoutMs)))
 	out.MapSet("resumesOnBackgroundFrom", vm.StringValue(v.ResumesOnBackgroundFrom))
 	out.MapSet("observesSkillLoads", vm.BoolValue(v.ObservesSkillLoads))
+	out.MapSet("wiresReadHook", vm.BoolValue(v.WiresReadHook))
 	itemsPayloadFields := make([]vm.Value, len(v.PayloadFields))
 	for indexPayloadFields := range v.PayloadFields {
 		itemsPayloadFields[indexPayloadFields] = vm.StringValue(v.PayloadFields[indexPayloadFields])

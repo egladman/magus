@@ -166,7 +166,7 @@ func TestLoadCasesJudgesAFileUnderItsAuthorSections(t *testing.T) {
 		t.Fatalf("cases = %+v, want the filler case with no voice and one voice-drift case", got)
 	}
 
-	if v := got[1].Voice; v == nil || v.Kinds[proofread.KindReviewReply].Texts != proofread.MinVoiceTexts+1 || got[1].Text != "I think it works." {
+	if v := got[1].Voice; v == nil || v.Kinds[proofread.KindChangeDescription].Texts != proofread.MinVoiceTexts+1 || got[1].Text != "I think it works." {
 		t.Errorf("voice-drift case = %+v, want one judged under a voice of %d replies", got[1], proofread.MinVoiceTexts+1)
 	}
 }
@@ -177,7 +177,7 @@ func TestLoadCasesRefusesAFileItCannotRead(t *testing.T) {
 		"no label":         {"filler.txtar", "-- reference --\nx\n", `filler.txtar:1: section "reference" needs a <label>/<kind> header`},
 		"an unknown label": {"filler.txtar", "c\n-- miss/reference --\nx\n", `filler.txtar:2: label "miss" is none of hit, pass, fp, fn or author`},
 		"an author kind with no voice": {"filler.txtar", "-- author/reference --\nx\n",
-			"filler.txtar: the author sections: a voice measures change-description, review-reply, commit-message and issue, not reference"},
+			"filler.txtar: the author sections: a voice measures change-description, review-summary, review-inline, review-reply, commit-message and issue, not reference"},
 		"a kind not judged": {"filler.txtar", "-- hit/diagnostic --\nx\n", `filler.txtar:1: rule filler does not judge kind "diagnostic"`},
 		"an unknown attr":   {"filler.txtar", "-- hit/reference loud --\nx\n", `filler.txtar:1: unknown attribute "loud"`},
 		"a bad thread":      {"long-thread.txtar", "-- hit/review-reply thread=x --\nx\n", `long-thread.txtar:1: thread="x" is not a count`},

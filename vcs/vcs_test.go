@@ -17,6 +17,7 @@ import (
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 func TestTrimStatusColumnsKeepsEdgeSpacesOfAName(t *testing.T) {
@@ -2534,4 +2535,165 @@ func TestListFilesAtRejectsAFlagLikeRevision(t *testing.T) {
 	repo := testkit.NewRepository(t, map[string]string{"a.txt": "one\n"})
 	_, err := (gitVCS{}).ListFilesAt(t.Context(), repo.Root(), "--output=x", "")
 	assert.Error(t, err)
+}
+
+// PinSuite proves on every backend that a pin loses no commit and no uncommitted change.
+type PinSuite struct {
+	suite.Suite
+}
+
+func TestPinSuite(t *testing.T) {
+	suite.Run(t, new(PinSuite))
+}
+
+const testPin = "magus/jobs/plan/pin-test"
+
+// each runs fn against every backend whose binary is installed.
+func (s *PinSuite) each(fn func(b parityBackend, dir string)) {
+	for _, b := range parityBackends() {
+		s.Run(b.name, func() {
+			if _, err := exec.LookPath(b.bin); err != nil {
+				s.T().Skipf("%s not available", b.bin)
+			}
+			dir := s.T().TempDir()
+			b.init(s.T(), dir, map[string]string{"tracked.txt": "v1\n", "deleted.txt": "gone\n"})
+			fn(b, dir)
+		})
+	}
+}
+
+// dirty edits a tracked file, deletes one and adds an untracked one.
+func (s *PinSuite) dirty(dir string) {
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "tracked.txt"), []byte("v2\n"), 0o644))
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "untracked.txt"), []byte("scratch\n"), 0o644))
+	s.Require().NoError(os.Remove(filepath.Join(dir, "deleted.txt")))
+}
+
+// discard puts the working copy back to its committed state, as a reset would.
+func (s *PinSuite) discard(dir string) {
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "tracked.txt"), []byte("v1\n"), 0o644))
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "deleted.txt"), []byte("gone\n"), 0o644))
+	s.Require().NoError(os.Remove(filepath.Join(dir, "untracked.txt")))
+}
+
+func (s *PinSuite) TestPinUncommittedHoldsTheWorkAndCostsNoState() {
+	s.each(func(b parityBackend, dir string) {
+		ctx := s.T().Context()
+		s.dirty(dir)
+		beforeFiles, err := b.drv.DirtyFiles(ctx, dir, nil)
+		s.Require().NoError(err)
+		beforeDiff, err := b.drv.DirtyDiff(ctx, dir, nil)
+		s.Require().NoError(err)
+
+		id, err := b.drv.PinUncommitted(ctx, dir, testPin)
+		s.Require().NoError(err)
+
+		afterFiles, err := b.drv.DirtyFiles(ctx, dir, nil)
+		s.Require().NoError(err)
+		s.ElementsMatch(beforeFiles, afterFiles, "pinning changed which paths report dirty")
+		afterDiff, err := b.drv.DirtyDiff(ctx, dir, nil)
+		s.Require().NoError(err)
+		s.Equal(beforeDiff, afterDiff, "pinning changed the uncommitted diff")
+
+		tracked, err := b.drv.ReadFileAt(ctx, dir, id, "tracked.txt")
+		s.Require().NoError(err)
+		s.Equal("v2\n", tracked)
+		untracked, err := b.drv.ReadFileAt(ctx, dir, id, "untracked.txt")
+		s.Require().NoError(err)
+		s.Equal("scratch\n", untracked)
+		_, err = b.drv.ReadFileAt(ctx, dir, id, "deleted.txt")
+		s.Error(err, "the pinned commit still holds the deleted file")
+
+		loose, err := b.drv.Unreferenced(ctx, dir, id)
+		s.Require().NoError(err)
+		s.Empty(loose)
+	})
+}
+
+func (s *PinSuite) TestPinUncommittedOnACleanCheckoutHoldsItsHead() {
+	s.each(func(b parityBackend, dir string) {
+		head := initialCommitID(s.T(), b, dir)
+		id, err := b.drv.PinUncommitted(s.T().Context(), dir, testPin)
+		s.Require().NoError(err)
+		s.Equal(head, id)
+	})
+}
+
+func (s *PinSuite) TestRepinningAfterADiscardKeepsTheFirstCapture() {
+	s.each(func(b parityBackend, dir string) {
+		ctx := s.T().Context()
+		s.dirty(dir)
+		first, err := b.drv.PinUncommitted(ctx, dir, testPin)
+		s.Require().NoError(err)
+		s.discard(dir)
+
+		_, err = b.drv.PinUncommitted(ctx, dir, testPin)
+		s.Require().NoError(err)
+
+		loose, err := b.drv.Unreferenced(ctx, dir, first)
+		s.Require().NoError(err)
+		s.Empty(loose, "moving the pin stranded the uncommitted work it held")
+		tracked, err := b.drv.ReadFileAt(ctx, dir, first, "tracked.txt")
+		s.Require().NoError(err)
+		s.Equal("v2\n", tracked)
+	})
+}
+
+func (s *PinSuite) TestPinHoldsARevisionUnderTheNameGiven() {
+	s.each(func(b parityBackend, dir string) {
+		head := initialCommitID(s.T(), b, dir)
+		id, err := b.drv.Pin(s.T().Context(), dir, testPin, head)
+		s.Require().NoError(err)
+		s.Equal(head, id)
+		heads, err := b.drv.BranchHeads(s.T().Context(), dir)
+		s.Require().NoError(err)
+		s.NotContains(heads, testPin, "a pin is no branch")
+		s.Equal(head, s.stored(b, dir))
+	})
+}
+
+// stored reads testPin back from the backend's own store.
+func (s *PinSuite) stored(b parityBackend, dir string) string {
+	args := map[string][]string{
+		"git": {"rev-parse", "refs/" + testPin},
+		"hg":  {"log", "-r", "bookmark('" + testPin + "')", "--template", "{node}"},
+		"sl":  {"log", "-r", "bookmark('" + testPin + "')", "--template", "{node}"},
+		"jj":  {"log", "--no-graph", "-r", `bookmarks(exact:"` + testPin + `")`, "-T", "commit_id"},
+	}[b.name]
+	cmd := exec.Command(b.bin, args...)
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	s.Require().NoError(err)
+	return strings.TrimSpace(string(out))
+}
+
+func (s *PinSuite) TestPinningTheSameWorkTwiceAddsNoCommit() {
+	s.each(func(b parityBackend, dir string) {
+		if b.name == "hg" || b.name == "sl" {
+			s.T().Skipf("%s mints a capture per pin", b.name)
+		}
+		ctx := s.T().Context()
+		s.dirty(dir)
+		first, err := b.drv.PinUncommitted(ctx, dir, testPin)
+		s.Require().NoError(err)
+		again, err := b.drv.PinUncommitted(ctx, dir, testPin)
+		s.Require().NoError(err)
+		s.Equal(first, again)
+	})
+}
+
+func (s *PinSuite) TestUnreferencedNamesARevisionTheStoreLacks() {
+	s.each(func(b parityBackend, dir string) {
+		missing := strings.Repeat("ab", 20)
+		loose, err := b.drv.Unreferenced(s.T().Context(), dir, missing)
+		s.Require().NoError(err)
+		s.Equal([]string{missing}, loose)
+	})
+}
+
+func (s *PinSuite) TestPinRefusesANameNoRefCouldHold() {
+	s.each(func(b parityBackend, dir string) {
+		_, err := b.drv.Pin(s.T().Context(), dir, "magus/jobs/../x", initialCommitID(s.T(), b, dir))
+		s.Error(err)
+	})
 }

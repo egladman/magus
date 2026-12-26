@@ -290,6 +290,7 @@ github.com/egladman/magus.WithComposeRoots func(paths ...string) ComposeOption
 github.com/egladman/magus.WithComposeSpell func(name string) ComposeOption
 github.com/egladman/magus.WithConfigFile func(path string) Option
 github.com/egladman/magus.WithDependsOn func(paths ...string) ProjectOption
+github.com/egladman/magus.WithDocsCommands func(tree github.com/egladman/magus/types.CommandTree) Option
 github.com/egladman/magus.WithDryRun func() RunOption
 github.com/egladman/magus.WithEnv func(env []string) Option
 github.com/egladman/magus.WithExtraArgs func(args []string) RunOption
@@ -1184,6 +1185,7 @@ github.com/egladman/magus/types.AttrMarkerArgs const untyped string = "args"
 github.com/egladman/magus/types.AttrMarkerFamily const untyped string = "family"
 github.com/egladman/magus/types.AttrMarkerVerb const untyped string = "verb"
 github.com/egladman/magus/types.AttrTransport const untyped string = "transport"
+github.com/egladman/magus/types.AttrValueCut const DiagnosticCode = "MGS7008"
 github.com/egladman/magus/types.AuthFailuresThrottled const DiagnosticCode = "MGS9030"
 github.com/egladman/magus/types.AuthoringArgvComputed const DiagnosticCode = "MGS3065"
 github.com/egladman/magus/types.AuthoringPathComputed const DiagnosticCode = "MGS3066"
@@ -1493,8 +1495,11 @@ github.com/egladman/magus/types.CheckoutFastForwarder.FastForward imethod func(c
 github.com/egladman/magus/types.CheckoutLister type interface
 github.com/egladman/magus/types.CheckoutLister.OtherCheckouts imethod func(root string) ([]string, error)
 github.com/egladman/magus/types.CheckoutManager type interface
+github.com/egladman/magus/types.CheckoutManager.Pin imethod func(ctx context.Context, dir string, name string, rev string) (string, error)
+github.com/egladman/magus/types.CheckoutManager.PinUncommitted imethod func(ctx context.Context, dir string, name string) (string, error)
 github.com/egladman/magus/types.CheckoutManager.Preserve imethod func(ctx context.Context, dir string) (string, error)
 github.com/egladman/magus/types.CheckoutManager.PrunePreserved imethod func(ctx context.Context, dir string, before time.Time) ([]string, error)
+github.com/egladman/magus/types.CheckoutManager.Unreferenced imethod func(ctx context.Context, dir string, revs ...string) ([]string, error)
 github.com/egladman/magus/types.CheckoutManager.embeds CheckoutFastForwarder
 github.com/egladman/magus/types.CheckoutManager.embeds CheckoutLister
 github.com/egladman/magus/types.CheckoutManager.embeds CheckoutProvisioner
@@ -1542,6 +1547,9 @@ github.com/egladman/magus/types.CoChange.Count field int "json:\"count\"  yaml:\
 github.com/egladman/magus/types.CoChange.Hidden field bool "json:\"hidden,omitempty\" yaml:\"hidden,omitempty\""
 github.com/egladman/magus/types.CodeOrigin func(c DiagnosticCode) DiagnosticOrigin
 github.com/egladman/magus/types.CodeURL func(c DiagnosticCode) string
+github.com/egladman/magus/types.CommandFlag type struct
+github.com/egladman/magus/types.CommandFlag.Name field string
+github.com/egladman/magus/types.CommandFlag.TakesValue field bool
 github.com/egladman/magus/types.CommandInvocation type struct
 github.com/egladman/magus/types.CommandInvocation.Args field []string
 github.com/egladman/magus/types.CommandInvocation.Path field string
@@ -1585,6 +1593,11 @@ github.com/egladman/magus/types.CommandSpawn.Line field string
 github.com/egladman/magus/types.CommandSpawn.Unclassified field bool
 github.com/egladman/magus/types.CommandSpawn.Unplaced field []string
 github.com/egladman/magus/types.CommandSpawn.Writes field []string
+github.com/egladman/magus/types.CommandTree type struct
+github.com/egladman/magus/types.CommandTree.Children field []CommandTree
+github.com/egladman/magus/types.CommandTree.Flags field []CommandFlag
+github.com/egladman/magus/types.CommandTree.Name field string
+github.com/egladman/magus/types.CommandTree.Usage field string
 github.com/egladman/magus/types.CommandWrite type struct
 github.com/egladman/magus/types.CommandWrite.Call field string
 github.com/egladman/magus/types.CommandWrite.Computed field bool
@@ -1787,6 +1800,12 @@ github.com/egladman/magus/types.Culprit type struct
 github.com/egladman/magus/types.Culprit.ID field string
 github.com/egladman/magus/types.Culprit.Info field string
 github.com/egladman/magus/types.Curve func(ctx context.Context) github.com/egladman/magus/libs/safetyscissors/budget.Curve
+github.com/egladman/magus/types.CutAttr func(key string) string
+github.com/egladman/magus/types.CutAttrKey func(name string) (string, bool)
+github.com/egladman/magus/types.CutDoc const untyped string = "doc"
+github.com/egladman/magus/types.CutLabel const untyped string = "label"
+github.com/egladman/magus/types.CutProvenance const untyped string = "provenance"
+github.com/egladman/magus/types.CutSource const untyped string = "source"
 github.com/egladman/magus/types.DanglingDocReference const DiagnosticCode = "MGS7002"
 github.com/egladman/magus/types.DeadOutputGlob const DiagnosticCode = "MGS1018"
 github.com/egladman/magus/types.Declaration type struct
@@ -2560,6 +2579,9 @@ github.com/egladman/magus/types.HarnessReplace const HarnessChangeOp = "replace"
 github.com/egladman/magus/types.HarnessRetire const HarnessChangeOp = "retire"
 github.com/egladman/magus/types.HarnessSet const HarnessChangeOp = "set"
 github.com/egladman/magus/types.HarnessSkills type struct
+github.com/egladman/magus/types.HarnessSkills.Check method func() error
+github.com/egladman/magus/types.HarnessSkills.Files field map[string]string "json:\"files,omitempty\""
+github.com/egladman/magus/types.HarnessSkills.Frontmatter field map[string]string "json:\"frontmatter,omitempty\""
 github.com/egladman/magus/types.HarnessSkills.Paths field []string "json:\"paths\""
 github.com/egladman/magus/types.HarnessTool type struct
 github.com/egladman/magus/types.HarnessTool.Capability field ToolCapability "json:\"capability\""
@@ -2781,6 +2803,7 @@ github.com/egladman/magus/types.JobOutcome.Projects field []string "json:\"proje
 github.com/egladman/magus/types.JobOutcome.Reason field string "json:\"reason,omitempty\"        yaml:\"reason,omitempty\""
 github.com/egladman/magus/types.JobOutcome.Retry field github.com/egladman/magus/libs/safetyscissors/job.RetryChange "json:\"retry,omitempty\"         yaml:\"retry,omitempty\""
 github.com/egladman/magus/types.JobOutcome.ReworkRounds field int "json:\"rework_rounds,omitempty\" yaml:\"rework_rounds,omitempty\""
+github.com/egladman/magus/types.JobOutcome.ScopeBytes field int64 "json:\"scope_bytes,omitzero\" yaml:\"scope_bytes,omitempty\""
 github.com/egladman/magus/types.JobOutcome.Site field string "json:\"site,omitempty\"          yaml:\"site,omitempty\""
 github.com/egladman/magus/types.JobOutcome.Skills field github.com/egladman/magus/libs/safetyscissors/tier.SkillVariant "json:\"skills,omitempty\"        yaml:\"skills,omitempty\""
 github.com/egladman/magus/types.JobOutcome.Source field github.com/egladman/magus/libs/safetyscissors/tier.Source "json:\"source,omitempty\"        yaml:\"source,omitempty\""
@@ -2845,6 +2868,7 @@ github.com/egladman/magus/types.KindLink const untyped string = "link"
 github.com/egladman/magus/types.KindMarker const untyped string = "marker"
 github.com/egladman/magus/types.KindMethod const untyped string = "method"
 github.com/egladman/magus/types.KindModule const untyped string = "module"
+github.com/egladman/magus/types.KindNotInGraph const DiagnosticCode = "MGS7007"
 github.com/egladman/magus/types.KindNote const untyped string = "note"
 github.com/egladman/magus/types.KindOp const untyped string = "op"
 github.com/egladman/magus/types.KindOwner const untyped string = "owner"
@@ -2898,6 +2922,8 @@ github.com/egladman/magus/types.KnowledgeDocCoverage.Undocumented field []string
 github.com/egladman/magus/types.KnowledgeEdge type struct
 github.com/egladman/magus/types.KnowledgeEdge.Attrs field map[string]string "json:\"attrs,omitempty\" yaml:\"attrs,omitempty\""
 github.com/egladman/magus/types.KnowledgeEdge.Confidence field string "json:\"confidence\"           yaml:\"confidence\""
+github.com/egladman/magus/types.KnowledgeEdge.Cut field []string "json:\"cut,omitempty\" yaml:\"cut,omitempty\""
+github.com/egladman/magus/types.KnowledgeEdge.Diagnostics field []DiagnosticCode "json:\"diagnostics,omitempty\" yaml:\"diagnostics,omitempty\""
 github.com/egladman/magus/types.KnowledgeEdge.Provenance field string "json:\"provenance,omitempty\" yaml:\"provenance,omitempty\""
 github.com/egladman/magus/types.KnowledgeEdge.Relation field RelationID "json:\"relation\"             yaml:\"relation\""
 github.com/egladman/magus/types.KnowledgeEdge.Score field float64 "json:\"score\"                yaml:\"score\""
@@ -2905,6 +2931,7 @@ github.com/egladman/magus/types.KnowledgeEdge.Source field string "json:\"source
 github.com/egladman/magus/types.KnowledgeEdge.Target field string "json:\"target\"               yaml:\"target\""
 github.com/egladman/magus/types.KnowledgeEdgeRef type struct
 github.com/egladman/magus/types.KnowledgeEdgeRef.Attrs field map[string]string "json:\"attrs,omitempty\" yaml:\"attrs,omitempty\""
+github.com/egladman/magus/types.KnowledgeEdgeRef.Diagnostics field []DiagnosticCode "json:\"diagnostics,omitempty\" yaml:\"diagnostics,omitempty\""
 github.com/egladman/magus/types.KnowledgeEdgeRef.Direction field EdgeDirection "json:\"direction\"            yaml:\"direction\""
 github.com/egladman/magus/types.KnowledgeEdgeRef.Other field string "json:\"other\"                yaml:\"other\""
 github.com/egladman/magus/types.KnowledgeEdgeRef.OtherKind field string "json:\"other_kind\"           yaml:\"other_kind\""
@@ -3011,6 +3038,8 @@ github.com/egladman/magus/types.KnowledgeNeighborhoodOutput.Options field Knowle
 github.com/egladman/magus/types.KnowledgeNeighborhoodOutput.Resolution field KnowledgeResolution "json:\"resolution\" yaml:\"resolution\""
 github.com/egladman/magus/types.KnowledgeNode type struct
 github.com/egladman/magus/types.KnowledgeNode.Attrs field map[string]string "json:\"attrs,omitempty\"  yaml:\"attrs,omitempty\""
+github.com/egladman/magus/types.KnowledgeNode.Cut field []string "json:\"cut,omitempty\" yaml:\"cut,omitempty\""
+github.com/egladman/magus/types.KnowledgeNode.Diagnostics field []DiagnosticCode "json:\"diagnostics,omitempty\" yaml:\"diagnostics,omitempty\""
 github.com/egladman/magus/types.KnowledgeNode.Doc field string "json:\"doc,omitempty\"    yaml:\"doc,omitempty\""
 github.com/egladman/magus/types.KnowledgeNode.ID field string "json:\"id\"               yaml:\"id\""
 github.com/egladman/magus/types.KnowledgeNode.Kind field string "json:\"kind\"             yaml:\"kind\""
@@ -3317,6 +3346,7 @@ github.com/egladman/magus/types.Limits.HookTimeoutMs field int64 "json:\"hook_ti
 github.com/egladman/magus/types.Limits.ObservesSkillLoads field bool "json:\"observes_skill_loads,omitempty\""
 github.com/egladman/magus/types.Limits.PayloadFields field []string "json:\"payload_fields,omitempty\""
 github.com/egladman/magus/types.Limits.ResumesOnBackgroundFrom field string "json:\"resumes_on_background_from,omitempty\""
+github.com/egladman/magus/types.Limits.WiresReadHook field bool "json:\"wires_read_hook,omitempty\""
 github.com/egladman/magus/types.ListPullsRequest type struct
 github.com/egladman/magus/types.ListPullsRequest.Authors field []string
 github.com/egladman/magus/types.ListPullsRequest.Base field string

@@ -15,6 +15,13 @@ of `reference.md` in the same directory. Each skill carries a stamp, so
 `magus doctor` reports a hand edit as drift; instructions that belong to one
 workspace go in a local skill beside them.
 
+A local skill is one a workspace writes and tracks itself, under a name magus
+does not ship. It carries no stamp and install never touches it.
+
+A skill is read, never called, so it holds no rule: a rule that must hold is a
+guard rule, and a skill explains it. Compare [Spell](spell.md), which magus
+calls.
+
 ## Elsewhere
 
 Anthropic's Agent Skills define the format magus writes: a `SKILL.md` with YAML front
@@ -34,12 +41,12 @@ magus agent install .agents/skills --force
 
 In the docs:
 
+- [2026-12-23: a script a skill reaches moves into that skill](../decisions/0077-hack-is-emptied-before-it-is-judged.md#2026-12-23-a-script-a-skill-reaches-moves-into-that-skill)
+- [2. How does a shipped skill carry repository-only scripts?](../decisions/0087-skills-nest-provider-parts.md#2-how-does-a-shipped-skill-carry-repository-only-scripts)
 - [Read a skill in stages](../guides/integrations/agents/skills.md#read-a-skill-in-stages)
 - [Start with the skill](../guides/quickstart.md#start-with-the-skill)
 - [skill-description-budget](../reference/proofread/skill-description-budget.md#skill-description-budget)
 - [skill-set-description-budget](../reference/proofread/skill-set-description-budget.md#skill-set-description-budget)
-- [architecture-before-skill](../reference/rules/architecture-before-skill.md#architecture-before-skill)
-- [buzz-before-skill](../reference/rules/buzz-before-skill.md#buzz-before-skill)
 
 In the code (`magus refs <name>` lists every site):
 
@@ -51,3 +58,4 @@ In the code (`magus refs <name>` lists every site):
 
 - [Agent](agent.md)
 - [Harness](harness.md)
+- [Spells and skills](../concepts/spells-and-skills.md)

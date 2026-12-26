@@ -72,7 +72,7 @@ func readConfig(t *testing.T, m Manifest) ocispec.Image {
 func TestAssembleIsDeterministic(t *testing.T) {
 	root := t.TempDir()
 	bin := write(t, filepath.Join(root, "app"), "binary", 0o755)
-	spec := Spec{Scratch: true, Platform: amd64, Files: []File{{Source: bin, Path: "/usr/bin/app", Mode: ModeExecutable}}}
+	spec := Spec{CreatedBy: "test", Scratch: true, Platform: amd64, Files: []File{{Source: bin, Path: "/usr/bin/app", Mode: ModeExecutable}}}
 	a, err := Assemble(t.Context(), spec, filepath.Join(root, "a"))
 	require.NoError(t, err)
 	b, err := Assemble(t.Context(), spec, filepath.Join(root, "b"))
@@ -91,7 +91,7 @@ func TestAssembleIsDeterministic(t *testing.T) {
 func TestAssembleRefusesAPlacementBelowAFileAcrossASortedSibling(t *testing.T) {
 	root := t.TempDir()
 	src := write(t, filepath.Join(root, "f"), "x", 0o644)
-	_, err := Assemble(t.Context(), Spec{Scratch: true, Platform: amd64, Files: []File{
+	_, err := Assemble(t.Context(), Spec{CreatedBy: "test", Scratch: true, Platform: amd64, Files: []File{
 		{Source: src, Path: "/app", Mode: ModeFile},
 		{Source: src, Path: "/app-b", Mode: ModeFile},
 		{Source: src, Path: "/app/x", Mode: ModeFile},
@@ -105,7 +105,7 @@ func TestTreePlacesContentsAndIncludeReachesNestedFiles(t *testing.T) {
 	write(t, filepath.Join(tree, "usr", "lib", "x86", "libz.so"), "z", 0o644)
 	write(t, filepath.Join(tree, "usr", "lib", "x86", "README"), "r", 0o644)
 	write(t, filepath.Join(tree, "bin", "tool"), "t", 0o755)
-	m, err := Assemble(t.Context(), Spec{Scratch: true, Platform: amd64, Trees: []Tree{
+	m, err := Assemble(t.Context(), Spec{CreatedBy: "test", Scratch: true, Platform: amd64, Trees: []Tree{
 		{Source: tree, Path: "/opt", Include: []string{"**/*.so", "bin/*"}, ModePolicy: ModePolicyExecutableBit, Symlinks: SymlinkPolicyRefuse},
 	}}, filepath.Join(root, "out"))
 	require.NoError(t, err)
@@ -117,7 +117,7 @@ func TestTreePlacesContentsAndIncludeReachesNestedFiles(t *testing.T) {
 }
 
 func TestTreeRefusesABadPatternAndAnUnsetPolicy(t *testing.T) {
-	spec := Spec{Scratch: true, Platform: amd64, Trees: []Tree{{Source: "x", Path: "/x", Include: []string{"[a-"}, ModePolicy: ModePolicyFixed, Symlinks: SymlinkPolicyRefuse}}}
+	spec := Spec{CreatedBy: "test", Scratch: true, Platform: amd64, Trees: []Tree{{Source: "x", Path: "/x", Include: []string{"[a-"}, ModePolicy: ModePolicyFixed, Symlinks: SymlinkPolicyRefuse}}}
 	require.ErrorContains(t, spec.Validate(), "not a valid doublestar glob")
 	spec.Trees[0].Include = nil
 	spec.Trees[0].ModePolicy = ""
@@ -129,7 +129,7 @@ func TestTreeKeepRefusesAnAbsoluteHostTarget(t *testing.T) {
 	tree := filepath.Join(root, "t")
 	require.NoError(t, os.MkdirAll(tree, 0o755))
 	require.NoError(t, os.Symlink("/etc/passwd", filepath.Join(tree, "link")))
-	_, err := Assemble(t.Context(), Spec{Scratch: true, Platform: amd64, Trees: []Tree{
+	_, err := Assemble(t.Context(), Spec{CreatedBy: "test", Scratch: true, Platform: amd64, Trees: []Tree{
 		{Source: tree, Path: "/t", ModePolicy: ModePolicyFixed, Symlinks: SymlinkPolicyKeep},
 	}}, filepath.Join(root, "out"))
 	require.ErrorContains(t, err, "names a host path")
@@ -139,7 +139,7 @@ func TestAssembleOverABaseReportsTheNewConfigAndAnnotatesTheBase(t *testing.T) {
 	root := t.TempDir()
 	base := assembleOne(t, root, amd64)
 	extra := write(t, filepath.Join(root, "extra"), "e", 0o644)
-	m, err := Assemble(t.Context(), Spec{Base: base, Platform: amd64,
+	m, err := Assemble(t.Context(), Spec{CreatedBy: "test", Base: base, Platform: amd64,
 		Files:  []File{{Source: extra, Path: "/etc/extra", Mode: ModeFile}},
 		Config: Config{Cmd: &[]string{"serve"}},
 	}, filepath.Join(root, "over"))
@@ -162,14 +162,14 @@ func TestAssembleOverABaseReportsTheNewConfigAndAnnotatesTheBase(t *testing.T) {
 func TestAssembleOverABaseKeepsTheBasesDirectories(t *testing.T) {
 	root := t.TempDir()
 	marker := write(t, filepath.Join(root, "m"), "m", 0o644)
-	base, err := Assemble(t.Context(), Spec{Scratch: true, Platform: amd64,
+	base, err := Assemble(t.Context(), Spec{CreatedBy: "test", Scratch: true, Platform: amd64,
 		Directories: []Directory{{Path: "/tmp", Mode: ModeSticky}},
 		Files:       []File{{Source: marker, Path: "/home/nonroot/.keep", Mode: ModeFile, UID: 65532, GID: 65532}},
 	}, filepath.Join(root, "base"))
 	require.NoError(t, err)
 	assert.Equal(t, int64(0o1777), layerHeaders(t, base)["tmp/"].Mode)
 
-	over, err := Assemble(t.Context(), Spec{Base: base.Path, Platform: amd64,
+	over, err := Assemble(t.Context(), Spec{CreatedBy: "test", Base: base.Path, Platform: amd64,
 		Files: []File{{Source: marker, Path: "/tmp/x", Mode: ModeFile}, {Source: marker, Path: "/home/nonroot/y", Mode: ModeFile}},
 	}, filepath.Join(root, "over"))
 	require.NoError(t, err)
@@ -200,7 +200,7 @@ func TestAssembleNeverChangesALinkedBaseBlob(t *testing.T) {
 			}
 			return os.WriteFile(dst, original, 0o600)
 		})
-		over, err := Assemble(t.Context(), Spec{Base: base, Platform: amd64}, filepath.Join(root, "over"), option)
+		over, err := Assemble(t.Context(), Spec{CreatedBy: "test", Base: base, Platform: amd64}, filepath.Join(root, "over"), option)
 		require.NoError(t, err)
 		assert.True(t, called)
 		path := blobPath(over.Path, m.Layers[0].Digest)
@@ -232,19 +232,20 @@ func TestCanceledCopyLeavesTheOldBlobInPlace(t *testing.T) {
 }
 
 func TestAssembleRefusesModeZero(t *testing.T) {
-	err := Spec{Scratch: true, Platform: amd64, Files: []File{{Source: "x", Path: "/x"}}}.Validate()
+	err := Spec{CreatedBy: "test", Scratch: true, Platform: amd64, Files: []File{{Source: "x", Path: "/x"}}}.Validate()
 	require.ErrorContains(t, err, "mode is 0")
 }
 
 func TestAssembleRefusesAZeroSpec(t *testing.T) {
 	require.ErrorContains(t, Spec{}.Validate(), "set base to a layout or scratch")
-	require.ErrorContains(t, Spec{Scratch: true}.Validate(), `platform os ""`)
+	require.ErrorContains(t, Spec{Scratch: true, Platform: amd64}.Validate(), "createdBy is empty")
+	require.ErrorContains(t, Spec{CreatedBy: "test", Scratch: true}.Validate(), `platform os ""`)
 }
 
 func TestAssembleWritesAShortUTF8Name(t *testing.T) {
 	root := t.TempDir()
 	src := write(t, filepath.Join(root, "f"), "x", 0o644)
-	m, err := Assemble(t.Context(), Spec{Scratch: true, Platform: amd64,
+	m, err := Assemble(t.Context(), Spec{CreatedBy: "test", Scratch: true, Platform: amd64,
 		Files: []File{{Source: src, Path: "/données", Mode: ModeFile}}}, filepath.Join(root, "out"))
 	require.NoError(t, err)
 	assert.Contains(t, layerHeaders(t, m), "données")
@@ -252,7 +253,7 @@ func TestAssembleWritesAShortUTF8Name(t *testing.T) {
 
 func TestAssembleKeepsTheCreatedOffset(t *testing.T) {
 	root := t.TempDir()
-	m, err := Assemble(t.Context(), Spec{Scratch: true, Platform: amd64, Created: "2026-01-02T03:04:05+02:00"}, filepath.Join(root, "out"))
+	m, err := Assemble(t.Context(), Spec{CreatedBy: "test", Scratch: true, Platform: amd64, Created: "2026-01-02T03:04:05+02:00"}, filepath.Join(root, "out"))
 	require.NoError(t, err)
 	assert.Equal(t, "2026-01-02T03:04:05+02:00", m.Created, "the receipt says what the config bytes say")
 }
@@ -260,7 +261,7 @@ func TestAssembleKeepsTheCreatedOffset(t *testing.T) {
 func TestConfigEmptyClearsAndExposedPortsLand(t *testing.T) {
 	root := t.TempDir()
 	base := assembleOne(t, root, amd64)
-	m, err := Assemble(t.Context(), Spec{Base: base, Platform: amd64, Config: Config{
+	m, err := Assemble(t.Context(), Spec{CreatedBy: "test", Base: base, Platform: amd64, Config: Config{
 		Entrypoint: &[]string{}, ExposedPorts: &[]string{"8080/tcp"}, StopSignal: pointer("SIGQUIT"),
 	}}, filepath.Join(root, "over"))
 	require.NoError(t, err)
@@ -352,7 +353,7 @@ func TestDocumentDigestCoversTheBytesOnDisk(t *testing.T) {
 func TestProvenanceNamesTheDigestAndAddsTheBase(t *testing.T) {
 	root := t.TempDir()
 	base := assembleOne(t, root, amd64)
-	over, err := Assemble(t.Context(), Spec{Base: base, Platform: amd64}, filepath.Join(root, "over"))
+	over, err := Assemble(t.Context(), Spec{CreatedBy: "test", Base: base, Platform: amd64}, filepath.Join(root, "over"))
 	require.NoError(t, err)
 	doc, err := WriteProvenance(t.Context(), over.Path, Provenance{BuildType: "https://example.org/build", BuilderID: "b", SourceRevision: "r"}, filepath.Join(root, "prov.json"))
 	require.NoError(t, err)
@@ -398,7 +399,7 @@ func BenchmarkAssembleLayer(b *testing.B) {
 	}
 	src := filepath.Join(root, "blob")
 	require.NoError(b, os.WriteFile(src, data, 0o644))
-	spec := Spec{Scratch: true, Platform: amd64, Files: []File{{Source: src, Path: "/blob", Mode: ModeFile}}}
+	spec := Spec{CreatedBy: "test", Scratch: true, Platform: amd64, Files: []File{{Source: src, Path: "/blob", Mode: ModeFile}}}
 	b.SetBytes(int64(len(data)))
 	for b.Loop() {
 		if _, err := Assemble(b.Context(), spec, filepath.Join(root, "out")); err != nil {
@@ -412,12 +413,12 @@ func TestAssembleRefusesAWhiteoutName(t *testing.T) {
 	root := t.TempDir()
 	src := write(t, filepath.Join(root, "f"), "x", 0o644)
 	for _, p := range []string{"/etc/.wh.passwd", "/etc/.wh..wh..opq"} {
-		err := Spec{Scratch: true, Platform: amd64, Files: []File{{Source: src, Path: p, Mode: ModeFile}}}.Validate()
+		err := Spec{CreatedBy: "test", Scratch: true, Platform: amd64, Files: []File{{Source: src, Path: p, Mode: ModeFile}}}.Validate()
 		require.ErrorContains(t, err, "OCI whiteout", p)
 	}
 	tree := filepath.Join(root, "tree")
 	write(t, filepath.Join(tree, "etc", ".wh.passwd"), "x", 0o644)
-	_, err := Assemble(t.Context(), Spec{Scratch: true, Platform: amd64, Trees: []Tree{
+	_, err := Assemble(t.Context(), Spec{CreatedBy: "test", Scratch: true, Platform: amd64, Trees: []Tree{
 		{Source: tree, Path: "/", ModePolicy: ModePolicyFixed, Symlinks: SymlinkPolicyRefuse},
 	}}, filepath.Join(root, "out"))
 	require.ErrorContains(t, err, "OCI whiteout")
@@ -437,7 +438,7 @@ func (s *layerSuite) TestAssemblePlacesFromALayout() {
 		fileAt("usr/local/pgsql/secret", "s", 0),
 		fileAt("usr/local/pgsql/gone", "g", 0o644),
 	), tarBytes(s.T(), fileAt("usr/local/pgsql/.wh.gone", "", 0)))
-	spec := Spec{Scratch: true, Platform: amd64, LayoutTrees: []LayoutTree{{Layout: built, Source: "/usr/local/pgsql", Path: "/opt/pg"}}}
+	spec := Spec{CreatedBy: "test", Scratch: true, Platform: amd64, LayoutTrees: []LayoutTree{{Layout: built, Source: "/usr/local/pgsql", Path: "/opt/pg"}}}
 
 	listed, err := Entries(s.T().Context(), spec)
 	s.Require().NoError(err)
@@ -467,10 +468,10 @@ func (s *layerSuite) TestAssembleRefusesAHardLinkOutOfALayoutTree() {
 		linkAt("srv/x", "usr/bin/x"),
 	))
 	dest := filepath.Join(s.T().TempDir(), "out")
-	_, err := Assemble(s.T().Context(), Spec{Scratch: true, Platform: amd64, LayoutTrees: []LayoutTree{{Layout: built, Source: "/srv", Path: "/srv"}}}, dest)
+	_, err := Assemble(s.T().Context(), Spec{CreatedBy: "test", Scratch: true, Platform: amd64, LayoutTrees: []LayoutTree{{Layout: built, Source: "/srv", Path: "/srv"}}}, dest)
 	s.Require().ErrorContains(err, "layoutTrees[0] /srv: hard link /srv/x targets /usr/bin/x, outside source /srv")
 	s.NoDirExists(dest)
 
-	_, err = Assemble(s.T().Context(), Spec{Scratch: true, Platform: amd64, LayoutTrees: []LayoutTree{{Layout: built, Source: "/nope", Path: "/srv"}}}, dest)
+	_, err = Assemble(s.T().Context(), Spec{CreatedBy: "test", Scratch: true, Platform: amd64, LayoutTrees: []LayoutTree{{Layout: built, Source: "/nope", Path: "/srv"}}}, dest)
 	s.Require().ErrorContains(err, "holds no /nope")
 }

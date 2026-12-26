@@ -1,6 +1,7 @@
 package vcs
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/log/attr"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
 )
 
@@ -69,6 +71,41 @@ type checkoutRecord struct {
 	Resolved string `json:"resolved"`
 	Name     string `json:"name,omitempty"`
 	Removed  bool   `json:"removed,omitempty"`
+	// read is the line this record was decoded from, nil for one made here.
+	read *checkoutLine
+}
+
+// checkoutLine is a stored line and what this build decoded from it.
+type checkoutLine struct {
+	text   []byte
+	record checkoutRecord
+}
+
+// checkoutMembers is checkoutRecord without its methods, for the codec.
+type checkoutMembers checkoutRecord
+
+// UnmarshalJSON keeps the line beside the members decoded from it.
+func (r *checkoutRecord) UnmarshalJSON(b []byte) error {
+	var m checkoutMembers
+	if err := json.Unmarshal(b, &m); err != nil {
+		return err
+	}
+	*r = checkoutRecord(m)
+	r.read = &checkoutLine{text: bytes.Clone(b), record: checkoutRecord(m)}
+	return nil
+}
+
+// MarshalJSON writes an unchanged record as the line it was read from. The repository's
+// metadata is shared with newer builds, and a compaction must keep the members they add.
+func (r checkoutRecord) MarshalJSON() ([]byte, error) {
+	if r.read != nil {
+		now := r
+		now.read = nil
+		if now == r.read.record {
+			return r.read.text, nil
+		}
+	}
+	return json.Marshal(checkoutMembers(r))
 }
 
 func madeCheckouts(meta string) (file.JSONL[checkoutRecord], error) {

@@ -1,0 +1,351 @@
+namespace proserefs;
+
+// references-resolve: a docs page cites only paths, commands, codes
+// and config keys that exist. The docs adapter records dead ones as unknown_ref.N.
+// Projects under docs keep their own policy.
+
+import "assert";
+import "std";
+import "result";
+import "encoding/json";
+import "path";
+import "magus";
+import "magus/lint";
+import "libs/analyzer/policy" as analyzerpolicy;
+import "libs/analyzer/support" as support;
+
+final UNKNOWN_REF = "unknown_ref.";
+final ROOT = "docs";
+final SECTION = "references-resolve";
+// UNJUDGED is the kind a docs shard records once when it had no command tree.
+final UNJUDGED = "unjudged";
+
+// Claim is one dead citation. doc is relative to its project.
+export object Claim {
+    doc: str,
+    kind: str,
+    name: str,
+    line: int,
+    nearest: str = "",
+}
+
+// Exit exempts citations on the pages path matches, for the reason given. A
+// kind or a name glob, when set, narrows it.
+export object Exit {
+    path: str = "**",
+    kind: str = "",
+    name: str = "",
+    reason: str = "",
+}
+
+export object Policy {
+    exits: [Exit],
+    baseline: {str: {str: int}},
+}
+
+// Scope is what one exit reaches: the claims it exempts, by index, and whether
+// that earns it a place.
+object Scope {
+    exempted: [int],
+    used: bool,
+}
+
+export fun reads() > [str] {
+    return ["{ROOT}/**/*.md", "{ROOT}/{analyzerpolicy\FILE}", "{ROOT}/**/{analyzerpolicy\FILE}"];
+}
+
+export fun check(files: [Path]) > [Finding] !> any {
+    final probe: magus\QueryResult = magus\graph().query(magus\Query{kinds = ["doc"]}, opts: magus\QueryOptions{ limit = 1, budget = 1 });
+    if (probe.matchCount == 0) {
+        return [Finding{ path = ".", message = "the graph holds no doc node",
+            hint = "The docs adapter indexed nothing, so nothing was checked; run `magus graph build`." }];
+    }
+    final all: magus\QueryResult = magus\graph().query(magus\Query{kinds = ["doc"]}, opts: magus\QueryOptions{ limit = probe.matchCount, budget = probe.matchCount });
+    final listed = support\projects();
+    if (listed.error -> e) {
+        return [Finding{ path = ".", message = e.message,
+            hint = "The workspace's projects could not be listed, so nothing was checked; fix the error named here and rerun the lint." }];
+    }
+    final projects = listed.value!.projects.map(fun (i: int, p: magus\ProjectEntry) > str => p.path);
+    final found = mut [<Finding>];
+    foreach (project in projects) {
+        if (project == ROOT or project.startsWith("{ROOT}/")) {
+            final checked = checkProject(project, nodes: all.nodes, projects: projects);
+            if (checked.error -> e) {
+                found.append(Finding{ path = project, message = e.message,
+                    hint = "This project's pages could not be checked; fix the error named here and rerun the lint." });
+                continue;
+            }
+            foreach (f in checked.value!) {
+                found.append(f);
+            }
+        }
+    }
+    return found;
+}
+
+fun checkProject(project: str, nodes: [magus\KnowledgeNode], projects: [str]) > result\Result::<[Finding]> {
+    final pages = mut [<str>];
+    final found = mut [<Claim>];
+    foreach (n in nodes) {
+        if (n.kind != "doc" or analyzerpolicy\owner(n.source, projects: projects) != project) {
+            continue;
+        }
+        final page = n.source.sub(project.len() + 1);
+        pages.append(page);
+        var i = 0;
+        while (n.attrs["{UNKNOWN_REF}{i}"] != null) {
+            final read = readClaim(page, raw: n.attrs["{UNKNOWN_REF}{i}"]!);
+            if (read.error -> e) {
+                return result\Result::<[Finding]>{ error = e };
+            }
+            found.append(read.value!);
+            i = i + 1;
+        }
+    }
+    // A project with no policy file is held to every citation.
+    final stored = analyzerpolicy\read(project);
+    if (stored.error -> e) {
+        return result\Result::<[Finding]>{ error = e };
+    }
+    final held = decode(stored.value![SECTION] ?? analyzerpolicy\Policy{});
+    if (held.error -> e) {
+        return result\Result::<[Finding]>{ error = e };
+    }
+    return judge(found, pages: pages, policy: held.value!, project: project);
+}
+
+// readClaim reads one unknown_ref record of page. A record missing its kind,
+// name or line is an error, never a claim about "null".
+export fun readClaim(page: str, raw: str) > result\Result::<Claim> {
+    try {
+        final parsed = json\parse(raw);
+        if (!(parsed is {str: any})) {
+            return result\fail::<Claim>("{page}: unknown_ref {raw} is not an object");
+        }
+        final r: {str: any} = parsed;
+        final kind = r["kind"];
+        final name = r["name"];
+        final line = r["line"];
+        final nearest = r["nearest"] ?? "";
+        if (!(kind is str) or !(name is str) or !(line is double) or !(nearest is str)) {
+            return result\fail::<Claim>("{page}: unknown_ref {raw} needs a string kind and name and a numeric line");
+        }
+        return result\ok::<Claim>(Claim{ doc = page, kind = kind, name = name, line = std\toInt(line), nearest = nearest });
+    } catch (err: any) {
+        return result\caught::<Claim>(err);
+    }
+}
+
+// rules reads this rule's block of text, the analyzers.yaml at file.
+export fun rules(text: str, file: str) > result\Result::<Policy> {
+    final parsed = analyzerpolicy\parse(text, path: file);
+    if (parsed.error -> e) {
+        return result\Result::<Policy>{ error = e };
+    }
+    return decode(parsed.value![SECTION] ?? analyzerpolicy\Policy{});
+}
+
+// decode reads this rule's exits and baseline out of its block.
+fun decode(block: analyzerpolicy\Policy) > result\Result::<Policy> {
+    try {
+        final rows: [any] = block.exits ?? [<any>];
+        final exits = mut [<Exit>];
+        foreach (row in rows) {
+            final r: {str: any} = row;
+            exits.append(Exit{ path = "{r["path"] ?? "**"}", kind = "{r["kind"] ?? ""}",
+                name = "{r["name"] ?? ""}", reason = "{r["reason"] ?? ""}" });
+        }
+        final pages: {str: any} = block.baseline ?? {<str: any>};
+        final baseline = mut {<str: {str: int}>};
+        foreach (page, byKind in pages) {
+            final kinds: {str: any} = byKind;
+            final counts = mut {<str: int>};
+            foreach (kind, n in kinds) {
+                counts[kind] = std\toInt(n);
+            }
+            baseline[page] = counts;
+        }
+        return result\ok::<Policy>(Policy{ exits = exits, baseline = baseline });
+    } catch (err: any) {
+        return result\caught::<Policy>(err);
+    }
+}
+
+// scope holds a page exit to matching a page, and a narrowed one to exempting a
+// citation.
+fun scope(e: Exit, claims: [Claim], pages: [str]) > result\Result::<Scope> {
+    try {
+        final exempted = mut [<int>];
+        foreach (i, c in claims) {
+            if (path\matches(e.path, path: c.doc) and (e.kind == "" or e.kind == c.kind)
+                    and (e.name == "" or path\matches(e.name, path: c.name))) {
+                exempted.append(i);
+            }
+        }
+        var used = exempted.len() > 0;
+        if (e.kind == "" and e.name == "") {
+            foreach (page in pages) {
+                used = used or path\matches(e.path, path: page);
+            }
+        }
+        return result\ok::<Scope>(Scope{ exempted = exempted, used = used });
+    } catch (err: any) {
+        return result\caught::<Scope>(err);
+    }
+}
+
+// judge denies every citation of a kind a page holds more of than its baseline,
+// since a count cannot say which one is new. A count may only fall.
+export fun judge(claims: [Claim], pages: [str], policy: Policy, project: str) > result\Result::<[Finding]> {
+    final file = analyzerpolicy\file(project);
+    final found = mut [<Finding>];
+    final exempted = mut {<int: bool>};
+    foreach (e in policy.exits) {
+        final reached = scope(e, claims: claims, pages: pages);
+        if (reached.error != null) {
+            return result\Result::<[Finding]>{ error = reached.error };
+        }
+        foreach (i in reached.value!.exempted) {
+            exempted[i] = true;
+        }
+        if (e.reason == "" or !reached.value!.used) {
+            found.append(Finding{ path = file,
+                message = "exit \"{e.path} {e.name}\" " + (if (reached.value!.used) "gives no reason" else "exempts nothing"),
+                hint = "Give each exit a reason, and drop the one nothing needs." });
+        }
+    }
+    final live = mut [<Claim>];
+    final counts = mut {<str: int>};
+    foreach (i, c in claims) {
+        if (exempted[i] == null) {
+            live.append(c);
+            final key = "{c.doc}\n{c.kind}";
+            counts[key] = (counts[key] ?? 0) + 1;
+        }
+    }
+    foreach (c in live) {
+        final row: {str: int} = policy.baseline[c.doc] ?? {<str: int>};
+        if ((counts["{c.doc}\n{c.kind}"] ?? 0) <= (row[c.kind] ?? 0)) {
+            continue;
+        }
+        if (c.kind == UNJUDGED) {
+            found.append(Finding{ path = "{project}/{c.doc}", line = c.line, message = c.name,
+                hint = "Build the graph through an open that passes magus.WithDocsCommands, as the CLI does." });
+            continue;
+        }
+        final hint = if (c.nearest == "") "Nothing has a close name; drop the citation or name what replaced it."
+            else "The nearest real name is \"{c.nearest}\".";
+        found.append(Finding{ path = "{project}/{c.doc}", line = c.line,
+            message = "cites {c.kind} \"{c.name}\", which does not exist", hint = hint });
+    }
+    foreach (page, row in policy.baseline) {
+        foreach (kind, allowed in row) {
+            final held = counts["{page}\n{kind}"] ?? 0;
+            if (held < allowed) {
+                found.append(Finding{ path = file, message = "baseline allows {page} {allowed} dead {kind} citations and it holds {held}",
+                    hint = "Lower the count to {held}, or drop the entry at 0." });
+            }
+        }
+    }
+    return result\ok::<[Finding]>(found);
+}
+
+fun judged(claims: [Claim], pages: [str] = ["a.md"], exits: [Exit] = [<Exit>], baseline: {str: {str: int}} = {<str: {str: int}>}) > [Finding] {
+    return judge(claims, pages: pages, policy: Policy{ exits = exits, baseline = baseline }, project: ROOT).value!;
+}
+
+fun one(kind: str, name: str, nearest: str) > [Finding] {
+    return judged([Claim{ doc = "a.md", kind = kind, name = name, line = 3, nearest = nearest }]);
+}
+
+test "a dead path is denied with its page, line and nearest name" {
+    final got = one("path", name: "internal/old.go", nearest: "internal/new.go");
+    assert\equal(got.len(), want: 1, message: "one finding");
+    assert\equal(got[0].path, want: "docs/a.md", message: "page");
+    assert\equal(got[0].line, want: 3, message: "line");
+    assert\equal(got[0].message, want: "cites path \"internal/old.go\", which does not exist", message: "message");
+    assert\equal(got[0].hint, want: "The nearest real name is \"internal/new.go\".", message: "nearest");
+}
+
+test "a dead command is denied" {
+    final got = one("command", name: "magus qurey", nearest: "magus query");
+    assert\equal(got[0].message, want: "cites command \"magus qurey\", which does not exist", message: "message");
+}
+
+test "a dead diagnostic code is denied" {
+    final got = one("code", name: "MGS-gone", nearest: "");
+    assert\equal(got[0].message, want: "cites code \"MGS-gone\", which does not exist", message: "message");
+    assert\equal(got[0].hint, want: "Nothing has a close name; drop the citation or name what replaced it.", message: "no nearest");
+}
+
+test "a dead config key is denied" {
+    final got = one("config-key", name: "cache.write.enable", nearest: "cache.write.enabled");
+    assert\equal(got[0].message, want: "cites config-key \"cache.write.enable\", which does not exist", message: "message");
+}
+
+test "a shard with no command tree says so once" {
+    final got = one(UNJUDGED, name: "commands not judged: this open had no command tree", nearest: "");
+    assert\equal(got.len(), want: 1, message: "one finding");
+    assert\equal(got[0].message, want: "commands not judged: this open had no command tree", message: "message");
+}
+
+test "a record decodes to a claim" {
+    final got = readClaim("a.md", raw: `\{"kind":"code","name":"MGS-gone","line":4}`).value!;
+    assert\equal(got.line, want: 4, message: "line");
+    assert\equal(got.nearest, want: "", message: "absent nearest");
+}
+
+test "a record missing a field is an error" {
+    final got = readClaim("a.md", raw: `\{"kind":"code","line":4}`);
+    assert\equal(got.error != null, want: true, message: "no name");
+}
+
+test "a policy reads its exits and baseline" {
+    final got = rules("references-resolve:\n  exits:\n    - \{kind: code, reason: r}\n  baseline:\n    a.md: \{path: 2}\n", file: "docs/analyzers.yaml").value!;
+    assert\equal(got.exits[0].path, want: "**", message: "every page");
+    assert\equal(got.exits[0].kind, want: "code", message: "kind");
+    assert\equal(got.baseline["a.md"]!["path"]!, want: 2, message: "count");
+}
+
+test "a count within its baseline passes, and one over denies them all" {
+    final two = [Claim{ doc = "a.md", kind = "path", name = "x/y", line = 1 },
+        Claim{ doc = "a.md", kind = "path", name = "x/z", line = 2 }];
+    assert\equal(judged(two, baseline: {"a.md": {"path": 2}}).len(), want: 0, message: "held");
+    assert\equal(judged(two, baseline: {"a.md": {"path": 1}}).len(), want: 2, message: "over");
+}
+
+test "a baseline above what a page holds must be lowered" {
+    final got = judged([<Claim>], baseline: {"a.md": {"path": 1}});
+    assert\equal(got.len(), want: 1, message: "stale");
+    assert\equal(got[0].path, want: "docs/analyzers.yaml", message: "policy file");
+}
+
+test "a nested project's findings name its own files" {
+    final claim = [Claim{ doc = "a.md", kind = "path", name = "x/y", line = 1 }];
+    final dead = judge(claim, pages: ["a.md"], policy: rules("", file: "docs/sub/analyzers.yaml").value!, project: "docs/sub").value!;
+    final stale = judge([<Claim>], pages: ["a.md"],
+        policy: Policy{ exits = [<Exit>], baseline = {"a.md": {"path": 1}} }, project: "docs/sub").value!;
+    assert\equal(dead[0].path, want: "docs/sub/a.md", message: "page");
+    assert\equal(stale[0].path, want: "docs/sub/analyzers.yaml", message: "policy file");
+}
+
+test "an exit needs a reason and a page" {
+    final claim = [Claim{ doc = "a/b.md", kind = "path", name = "x/y", line = 1 }];
+    final fine = judged(claim, pages: ["a/b.md"], exits: [Exit{ path = "a/**", reason = "history" }]);
+    final bare = judged(claim, pages: ["a/b.md"], exits: [Exit{ path = "a/**" }]);
+    final gone = judged([<Claim>], pages: ["a/b.md"], exits: [Exit{ path = "c.md", reason = "r" }]);
+    assert\equal(fine.len(), want: 0, message: "exempt");
+    assert\equal(bare.len(), want: 1, message: "no reason");
+    assert\equal(gone.len(), want: 1, message: "no page");
+}
+
+test "an exit narrowed by name or kind leaves the rest of the page judged" {
+    final two = [Claim{ doc = "a.md", kind = "path", name = "libs/foo", line = 1 },
+        Claim{ doc = "a.md", kind = "command", name = "magus qurey", line = 2 }];
+    final named = judged(two, exits: [Exit{ name = "**/foo", reason = "placeholder" }]);
+    final unused = judged(two, exits: [Exit{ kind = "code", reason = "r" }]);
+    assert\equal(named.len(), want: 1, message: "the command stays");
+    assert\equal(named[0].line, want: 2, message: "line");
+    assert\equal(unused.len(), want: 3, message: "an unused exit is a finding");
+}

@@ -275,6 +275,9 @@ func (s *Store) endedOutcome(ctx context.Context, h heldOutcome, ended int64) ty
 			out.Projects = projects
 		}
 	}
+	if root := cmp.Or(h.row.CheckoutRoot, s.root); root != "" {
+		out.ScopeBytes = measureScope(root, h.row).bytes
+	}
 	work, calls := attemptWork(ctx, h.trail, h.row.ID, job.AttemptStart(h.row, h.tries))
 	out.Work = work
 	out.Tokens, out.CostUSD = s.priceAttempt(work, calls)

@@ -141,6 +141,7 @@ Rules for written text, such as pull request descriptions and docs, are the
 | [lease-state](lease-state.md)                           | a leased write on a diverged base, re-entered path or bad pattern; a continue to a returned job |
 | [lease-terminal](lease-terminal.md)                     | a call naming a lease whose row has already finished                                            |
 | [leased-path](leased-path.md)                           | a write into paths a running lease owns, by a caller that names no lease                        |
+| [model-tier-scope](model-tier-scope.md)                 | a fork whose scope its model tier's context cap may not hold                                    |
 | [new-file](new-file.md)                                 | a new file in a directory whose naming has settled                                              |
 | [new-source-dir](new-source-dir.md)                     | a new file that opens a directory, which is a boundary rather than a file                       |
 | [precedent-search](precedent-search.md)                 | a hunt for one distinctive name, which refs answers with verified sites                         |
@@ -157,6 +158,9 @@ Rules for written text, such as pull request descriptions and docs, are the
 | [spawn-unplaced](spawn-unplaced.md)                     | a subagent's first call that no waiting spawn names, which then runs under no lease             |
 | [split-run](split-run.md)                               | the same target run again on a different project set, as a separate call                        |
 | [stage-classify](stage-classify.md)                     | staging without classifying, when generated and source differ                                   |
+| [timed-magus](timed-magus.md)                           | `time` around a silent magus run, which already reports its own durations                       |
+| [unleased-write](unleased-write.md)                     | a write magus cannot attribute while a fleet is running                                         |
+| [workspace-command-failed](workspace-command-failed.md) | a command the workspace's rule could not judge, so only the built-in rules graded it            |
 | [workspace-spawn-failed](workspace-spawn-failed.md)     | a spawn the workspace's rule could not judge, so only the built-in rules graded it              |
 | [workspace-write-failed](workspace-write-failed.md)     | a file write the workspace's rule could not judge, so only the built-in rules graded it         |
 | [root-context-budget](root-context-budget.md)           | a session's main thread whose context has grown past its level's size                           |
@@ -165,7 +169,4 @@ Rules for written text, such as pull request descriptions and docs, are the
 | [root-result-cap](root-result-cap.md)                   | one tool result too large for a main thread's context, said on its next call                    |
 | [spawn-above-model-tier](spawn-above-model-tier.md)     | a subagent spawned on a model whose tier ranks above the tier its job was forked at             |
 | [spawn-names-model](spawn-names-model.md)               | a spawn omitting its model, or (at deny) using a model outside its row's tier                   |
-| [timed-magus](timed-magus.md)                           | `time` around a silent magus run, which already reports its own durations                       |
-| [unleased-write](unleased-write.md)                     | a write magus cannot attribute while a fleet is running                                         |
-| [workspace-command-failed](workspace-command-failed.md) | a command the workspace's rule could not judge, so only the built-in rules graded it            |
 | [stall](stall.md)                                       | a leased worker refused by something only the root can clear                                    |

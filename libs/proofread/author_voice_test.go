@@ -3,6 +3,7 @@ package proofread
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -39,8 +40,8 @@ func authorVoice(t *testing.T) *Voice {
 		t.Fatal(err)
 	}
 
-	if v.Kinds[KindReviewReply].Windows == nil {
-		t.Fatalf("authorVoice has no windows: %+v", v.Kinds[KindReviewReply])
+	if v.Kinds[KindChangeDescription].Windows == nil {
+		t.Fatalf("authorVoice has no windows: %+v", v.Kinds[KindChangeDescription])
 	}
 
 	return v
@@ -78,14 +79,13 @@ func TestBuildVoiceKeepsAggregatesAlone(t *testing.T) {
 		}
 	}
 
-	k := v.Kinds[KindReviewReply]
-	if v.APIVersion != VoiceSchema || k.Texts != 60 || k.Words < MinVoiceWords || k.FirstPerson == 0 {
-		t.Fatalf("BuildVoice = %+v, want schema %s, 60 texts, %d words or more and a first-person rate", v, VoiceSchema,
-			MinVoiceWords)
+	k := v.Kinds[KindChangeDescription]
+	if v.APIVersion != VoiceSchema || k.Texts != 60 || k.Words < MinVoiceWords {
+		t.Fatalf("BuildVoice = %+v, want schema %s, 60 texts and %d words or more", v, VoiceSchema, MinVoiceWords)
 	}
 
 	if len(k.Windows) < 5 || k.SubjectP95 != 0 {
-		t.Fatalf("review-reply = %+v, want 5 windows or more and no subject length", k)
+		t.Fatalf("pooled voice = %+v, want 5 windows or more and no subject length", k)
 	}
 
 	for i, w := range k.Windows {
@@ -101,7 +101,7 @@ func TestBuildVoiceSkipsAKindUnderMinVoiceWords(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if k := v.Kinds[KindReviewReply]; k.Windows != nil || k.Texts != 10 || k.Words >= MinVoiceWords {
+	if k := v.Kinds[KindChangeDescription]; k.Windows != nil || k.Texts != 10 || k.Words >= MinVoiceWords {
 		t.Errorf("kind = %+v, want its counts and no windows", k)
 	}
 
@@ -110,7 +110,7 @@ func TestBuildVoiceSkipsAKindUnderMinVoiceWords(t *testing.T) {
 	}
 }
 
-func TestBuildVoiceRanksEachKindOnItsOwnFeatures(t *testing.T) {
+func TestBuildVoiceMeasuresThePooledVoiceOnEveryFeature(t *testing.T) {
 	long := make([]string, 8)
 	for i := range long {
 		long[i] = strings.Join(authorReplies(12), " ")
@@ -121,27 +121,14 @@ func TestBuildVoiceRanksEachKindOnItsOwnFeatures(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cases := []struct {
-		kind    Kind
-		feature Feature
-		want    bool
-	}{
-		{KindIssue, "punctuation.colon", false},
-		{KindIssue, "template_rate", true},
-		{KindReviewReply, "template_rate", false},
-		{KindReviewReply, "tag_compression", false},
-		{KindReviewReply, "punctuation.colon", true},
-		{KindChangeDescription, "tag_compression", true},
+	w := v.Kinds[KindChangeDescription].Windows
+	if w == nil {
+		t.Fatal("change-description has no windows")
 	}
 
-	for _, tc := range cases {
-		w := v.Kinds[tc.kind].Windows
-		if w == nil {
-			t.Fatalf("%s has no windows", tc.kind)
-		}
-
-		if _, got := sortedValues(w)[tc.feature]; got != tc.want {
-			t.Errorf("%s ranks %s = %v, want %v", tc.kind, tc.feature, got, tc.want)
+	for _, f := range []Feature{"template_rate", "tag_compression", "punctuation.colon"} {
+		if _, ok := sortedValues(w)[f]; !ok {
+			t.Errorf("the pooled windows lack %s; a draft's own kind leaves it out, not the voice", f)
 		}
 	}
 }
@@ -152,7 +139,7 @@ func TestBuildVoiceRefusesWhatItCannotMeasure(t *testing.T) {
 		want  string
 	}{
 		"a kind with no voice": {map[Kind][]string{KindGuide: {"Run it."}},
-			"a voice measures change-description, review-reply, commit-message and issue, not guide"},
+			"a voice measures change-description, review-summary, review-inline, review-reply, commit-message and issue, not guide"},
 		"no prose word": {map[Kind][]string{KindReviewReply: {"", "```\ncode\n```"}}, "no text has a prose word to measure"},
 	}
 
@@ -177,13 +164,13 @@ func TestVoiceDriftIsOffWithoutAVoice(t *testing.T) {
 
 func TestAVoiceRelaxesTenseOnChangeDescriptionsAlone(t *testing.T) {
 	writesI := &Voice{APIVersion: VoiceSchema, Kinds: map[Kind]VoiceStats{
-		KindChangeDescription: {Texts: MinVoiceTexts, Words: 600, FirstPerson: 21, Future: 4},
+		KindChangeDescription: {Texts: MinVoiceTexts, Words: 600, Future: 4},
 	}}
 	tooFew := &Voice{APIVersion: VoiceSchema, Kinds: map[Kind]VoiceStats{
-		KindChangeDescription: {Texts: MinVoiceTexts - 1, Words: 600, FirstPerson: 21, Future: 4},
+		KindChangeDescription: {Texts: MinVoiceTexts - 1, Words: 600, Future: 4},
 	}}
 	noFuture := &Voice{APIVersion: VoiceSchema, Kinds: map[Kind]VoiceStats{
-		KindChangeDescription: {Texts: MinVoiceTexts, Words: 600, FirstPerson: 21, Future: 1},
+		KindChangeDescription: {Texts: MinVoiceTexts, Words: 600, Future: 1},
 	}}
 	deny := WithDecisions(map[Rule]Decision{RuleTense: DecisionDeny})
 
@@ -194,7 +181,7 @@ func TestAVoiceRelaxesTenseOnChangeDescriptionsAlone(t *testing.T) {
 		want  Decision
 	}{
 		{"no voice", KindChangeDescription, nil, DecisionDeny},
-		{"a voice that writes I and will", KindChangeDescription, writesI, DecisionAdvise},
+		{"a voice that writes will", KindChangeDescription, writesI, DecisionAdvise},
 		{"the same voice on an issue", KindIssue, writesI, DecisionDeny},
 		{"too few descriptions", KindChangeDescription, tooFew, DecisionDeny},
 		{"no future tense", KindChangeDescription, noFuture, DecisionDeny},
@@ -244,12 +231,12 @@ func TestReadVoiceRoundTripsAndRefusesBadFiles(t *testing.T) {
 	}
 
 	v, err := ReadVoice(strings.NewReader(string(data)))
-	if err != nil || v.Kinds[KindReviewReply].Texts != 60 || v.Kinds[KindReviewReply].Windows == nil {
+	if err != nil || v.Kinds[KindChangeDescription].Texts != 60 || v.Kinds[KindChangeDescription].Windows == nil {
 		t.Fatalf("ReadVoice = %+v, %v, want the voice back", v, err)
 	}
 
-	issue := func(body string) string {
-		return `{"api_version":"proofread.voice/v1alpha1","kinds":{"issue":` + body + `}}`
+	signed := func(body string) string {
+		return `{"api_version":"proofread.voice/v1alpha1","kinds":{"change-description":` + body + `}}`
 	}
 	rebuild := func(schema string) string {
 		return "voice file is from an earlier proofread: schema " + schema + ": rerun `proofread voice build` to rebuild the voice file"
@@ -266,24 +253,24 @@ func TestReadVoiceRoundTripsAndRefusesBadFiles(t *testing.T) {
 		"the last numbered schema": {`{"schema":"proofread-voice/4","kinds":{}}`, rebuild(`"proofread-voice/4"`)},
 		"another schema":           {`{"api_version":"proofread.voice/v9","kinds":{}}`, `api_version "proofread.voice/v9" is not proofread.voice/v1alpha1`},
 		"an unknown kind": {`{"api_version":"proofread.voice/v1alpha1","kinds":{"guide":{}}}`,
-			"a voice measures change-description, review-reply, commit-message and issue, not guide"},
-		"an unknown feature": {issue(`{"windows":[{"punctuation.comma":1,"typos":1}]}`),
-			`issue: unknown feature "typos"`},
-		"a feature off for the kind": {issue(`{"windows":[{"punctuation.comma":1,"punctuation.colon":1}]}`),
-			`issue: unknown feature "punctuation.colon"`},
-		"a window of one feature": {issue(`{"windows":[{"punctuation.comma":1,"punctuation.paren":0},{"punctuation.comma":1}]}`),
-			"issue: window 1 has 1 features, want 2 or more"},
-		"a subject length off commits": {issue(`{"subject_chars_p95":40}`),
-			"issue: only commit messages keep a subject length"},
+			"a voice measures change-description and commit-message, not guide"},
+		"a kind pooled into another": {`{"api_version":"proofread.voice/v1alpha1","kinds":{"issue":{}}}`,
+			"a voice measures change-description and commit-message, not issue"},
+		"an unknown feature": {signed(`{"windows":[{"punctuation.comma":1,"typos":1}]}`),
+			`change-description: unknown feature "typos"`},
+		"a window of one feature": {signed(`{"windows":[{"punctuation.comma":1,"punctuation.paren":0},{"punctuation.comma":1}]}`),
+			"change-description: window 1 has 1 features, want 2 or more"},
+		"a subject length off commits": {signed(`{"subject_chars_p95":40}`),
+			"change-description: only commit messages keep a subject length"},
 		"windows on commits": {`{"api_version":"proofread.voice/v1alpha1","kinds":{"commit-message":{"windows":[{}]}}}`,
 			"commit-message: commit messages keep no windows"},
 		"an unknown field": {`{"api_version":"proofread.voice/v1alpha1","text":"hi"}`, `voice file: json: unknown field "text"`},
-		"a range of an unknown feature": {issue(`{"ranges":{"typos":{"p5":0,"p95":1,"windows":9}}}`),
-			`issue: no range is kept of feature "typos"`},
-		"a range from too few windows": {issue(`{"ranges":{"triads_per_1000":{"p5":0,"p95":1,"windows":4}}}`),
-			"issue: range of triads_per_1000 comes from 4 windows, want 5 or more"},
-		"a range turned over": {issue(`{"ranges":{"triads_per_1000":{"p5":2,"p95":1,"windows":9}}}`),
-			"issue: range of triads_per_1000 has p5 2 over p95 1"},
+		"a range of an unknown feature": {signed(`{"ranges":{"typos":{"p5":0,"p95":1,"windows":9}}}`),
+			`change-description: no range is kept of feature "typos"`},
+		"a range from too few windows": {signed(`{"ranges":{"triads_per_1000":{"p5":0,"p95":1,"windows":4}}}`),
+			"change-description: range of triads_per_1000 comes from 4 windows, want 5 or more"},
+		"a range turned over": {signed(`{"ranges":{"triads_per_1000":{"p5":2,"p95":1,"windows":9}}}`),
+			"change-description: range of triads_per_1000 has p5 2 over p95 1"},
 	}
 
 	for name, tc := range cases {
@@ -292,5 +279,63 @@ func TestReadVoiceRoundTripsAndRefusesBadFiles(t *testing.T) {
 				t.Errorf("ReadVoice error = %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestBuildVoicePoolsSignedProseIntoOneVoice(t *testing.T) {
+	v, err := BuildVoice(map[Kind][]string{
+		KindReviewSummary: authorReplies(20), KindReviewInline: authorReplies(20), KindIssue: authorReplies(10),
+		KindChangeDescription: authorReplies(10),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if k := v.Kinds[KindChangeDescription]; k.Texts != 60 || k.Windows == nil {
+		t.Errorf("change-description = %+v, want the 60 reviews, issues and descriptions with windows", k)
+	}
+
+	if len(v.Kinds) != 1 {
+		t.Errorf("BuildVoice kept a kind apart: %+v", v.Kinds)
+	}
+}
+
+func TestAPooledVoiceKeepsEachKindsFeatureExclusions(t *testing.T) {
+	ranks := func(f Feature, kinds ...Kind) bool {
+		return slices.ContainsFunc(rankedFeatures(kinds...), func(r voiceFeature) bool { return r.name == f })
+	}
+
+	for _, kind := range []Kind{KindReviewSummary, KindReviewInline, KindReviewReply} {
+		if ranks("template_rate", kind) || ranks("tag_compression", kind) {
+			t.Errorf("%s ranks template_rate or tag_compression, want neither", kind)
+		}
+	}
+
+	if ranks("punctuation.colon", KindIssue) {
+		t.Error("issue ranks colons, want them off")
+	}
+
+	if !ranks("template_rate", KindChangeDescription) || !ranks("punctuation.colon", KindChangeDescription) {
+		t.Error("change-description lost a feature")
+	}
+
+	if ranks("template_rate", "my-review", KindReviewReply) {
+		t.Error("a kind extending review-reply ranks template_rate, want it off")
+	}
+}
+
+func TestAVoiceRelaxesTenseWithNoFirstPersonRate(t *testing.T) {
+	texts := make([]string, MinVoiceTexts)
+	for i := range texts {
+		texts[i] = fmt.Sprintf("fix the build %d\n\nThe flag will land with the next release, and the cache will hold.", i)
+	}
+
+	v, err := BuildVoice(map[Kind][]string{KindChangeDescription: texts})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !v.RelaxesTense() {
+		t.Errorf("RelaxesTense = false for %+v, want true from the future tense alone", v.Kinds[KindChangeDescription])
 	}
 }

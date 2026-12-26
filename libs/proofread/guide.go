@@ -32,11 +32,10 @@ var projectSpeaking = regexp.MustCompile(`^[Ww]e(?:'d| would)?\s+(?:(?:also|only
 // keep the wiring, and we do not force it"; "I think we got lazy".
 var readerApart = regexp.MustCompile(`\b(?:[Yy]ou|[Yy]our|[Tt]he reader(?:'s)?|I|I'm|I've|I'd)\b`)
 
-// secondPerson reports the project's voice in a guide. A "we" that tense
-// reports, as the actor of a change or in "we'll", is left to it, and so is
-// one in a heading or a link's text, which titles a page, one stating what the
-// project offers or advises, or one in a sentence that keeps the reader apart
-// from the project.
+// secondPerson reports the project's voice in a guide. A "we" tense or
+// change-actor reports is left to them, and so is one in a heading or a
+// link's text, one stating what the project offers or advises, or one in a
+// sentence that keeps the reader apart from the project.
 func secondPerson(in input) []Finding {
 	var out []Finding
 
@@ -47,7 +46,10 @@ func secondPerson(in input) []Finding {
 
 		var taken [][]int
 		if in.reports(tenseCheck) {
-			taken = append(future.FindAllStringIndex(para.text, -1), changeActor.FindAllStringIndex(para.text, -1)...)
+			taken = append(taken, future.FindAllStringIndex(para.text, -1)...)
+		}
+		if in.reports(changeActorCheck) {
+			taken = append(taken, changeActor.FindAllStringIndex(para.text, -1)...)
 		}
 
 		for _, at := range projectVoice.FindAllStringIndex(para.text, -1) {

@@ -28,10 +28,9 @@ type Disk struct {
 	ReclaimSnippet string
 }
 
-// parentCheckout binds a child row forked from outside its parent's checkout to that
-// checkout, when the parent's fork made or adopted it, and refuses one whose parent was only
-// taken there, naming it. inherited is false when the row has no parent, or the parent works
-// here or nowhere yet.
+// parentCheckout binds a child row to the checkout its parent's fork made or adopted, and
+// refuses one whose parent was only taken there. A read-only child is bound to none.
+// inherited reports that the row was bound.
 func parentCheckout(ctx context.Context, store *Store, here string, row job.Declaration) (job.Declaration, bool, error) {
 	if row.Parent == "" {
 		return row, false, nil
@@ -43,6 +42,9 @@ func parentCheckout(ctx context.Context, store *Store, here string, row job.Decl
 	case !bound:
 		return row, false, exit.Usagef("magus job fork: %s's parent %s is held in %s, not here in %s, so its holder could not reach the parent's tree: fork %s from %s, or pass --checkout <dir>",
 			row.ID, row.Parent, there, here, row.ID, there)
+	case row.ReadOnly:
+		slog.InfoContext(ctx, fmt.Sprintf("%s is read-only, so it is not bound to %s, the checkout of its parent %s: it writes nothing and is taken where it was forked", row.ID, there, row.Parent), attr.Notice("note"))
+		return row, false, nil
 	}
 	slog.InfoContext(ctx, fmt.Sprintf("%s's parent %s is bound to %s, so %s is taken there too", row.ID, row.Parent, there, row.ID), attr.Notice("note"))
 	row.Checkout = there

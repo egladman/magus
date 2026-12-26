@@ -58,6 +58,16 @@ type Command struct {
 	Children []Command
 	Operands []Operand // the words the command dispatches, such as `run`'s targets
 
+	// Closed means Children are the only words the command takes. Resolve
+	// refuses any other word rather than reading it as an operand, and Invoke
+	// refuses it even when the command has a Run. Check holds a Usage `<a|b>`
+	// alternation to exactly the children help lists.
+	Closed bool
+
+	// Hidden leaves the command out of help, a Usage alternation, man pages and
+	// completions: a worker another command starts. It still resolves and runs.
+	Hidden bool
+
 	// ExitStatus documents codes a reader would otherwise guess wrong. Empty renders
 	// no section: a command that follows the 0/1/2 contract needs none.
 	ExitStatus []ExitCode
@@ -199,6 +209,19 @@ type File struct {
 	Doc  string
 }
 
+// Visible is c with every Hidden descendant left out: the tree help, man pages
+// and completions show.
+func (c Command) Visible() Command {
+	var kept []Command
+	for _, child := range c.Children {
+		if !child.Hidden {
+			kept = append(kept, child.Visible())
+		}
+	}
+	c.Children = kept
+	return c
+}
+
 // Walk calls visit for every descendant of root, depth first, with its path below
 // root ("config cache prune").
 func Walk(root Command, visit func(path string, c Command)) {
@@ -314,15 +337,15 @@ func target[T any](f, spelled Flag) (*T, error) {
 	return p, nil
 }
 
-// Check reports every flag declaration in root's tree the generators refuse: a bool
-// whose name starts with no- (declare the positive name; the generator adds the
-// negation), a bool with no Default, and a bool whose --no-<name> form another flag
-// of the same command already takes. It also reports an Effect, on a command
-// or a flag, that is none of Effects.
+// Check reports every declaration in root's tree the generators refuse. A bool
+// may not be named no-<name>: the generator adds negations. A bool needs a
+// Default, and its --no-<name> form must be free. An Effect must be one of
+// Effects. A Closed command needs Children, and its Usage alternation must list
+// exactly them.
 func Check(root Command) error {
-	errs := errors.Join(checkFlags(root.Name, root.Flags), checkEffects(root.Name, root))
+	errs := errors.Join(checkFlags(root.Name, root.Flags), checkEffects(root.Name, root), checkClosed(root.Name, root))
 	Walk(root, func(path string, c Command) {
-		errs = errors.Join(errs, checkFlags(path, c.Flags), checkEffects(path, c))
+		errs = errors.Join(errs, checkFlags(path, c.Flags), checkEffects(path, c), checkClosed(path, c))
 	})
 	return errs
 }

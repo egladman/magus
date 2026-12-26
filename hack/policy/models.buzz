@@ -1,6 +1,7 @@
 namespace models;
 
 import "magus/modeltiers";
+import "result";
 
 export enum<str> Effort {
     none = "",
@@ -16,6 +17,7 @@ export object Model {
 export fun newClaude(tier: modeltiers\ModelTier) > Model {
     return match (tier) {
         .routine -> Model{id = "claude-haiku-5-5"},
+        .bulk -> Model{id = "claude-haiku-5-5"},
         .bounded -> Model{id = "claude-sonnet-5-5"},
         .design -> Model{id = "claude-opus-5-5", effort = Effort.medium},
         .frontier -> Model{id = "claude-fable-5-2", effort = Effort.high},
@@ -25,6 +27,7 @@ export fun newClaude(tier: modeltiers\ModelTier) > Model {
 export fun newCodex(tier: modeltiers\ModelTier) > Model {
     return match (tier) {
         .routine -> Model{id = "gpt-6-luna"},
+        .bulk -> Model{id = "gpt-6-luna"},
         .bounded -> Model{id = "gpt-6.1-sol"},
         .design -> Model{id = "gpt-6.3-astra", effort = Effort.medium},
         .frontier -> Model{id = "gpt-6.3-astra", effort = Effort.high},
@@ -34,6 +37,7 @@ export fun newCodex(tier: modeltiers\ModelTier) > Model {
 export fun newCursor(tier: modeltiers\ModelTier) > Model {
     return match (tier) {
         .routine -> Model{id = "composer-2.5"},
+        .bulk -> Model{id = "composer-2.5"},
         .bounded -> Model{id = "claude-sonnet-5-5-medium"},
         .design -> Model{id = "claude-opus-5-5-high"},
         .frontier -> Model{id = "claude-opus-5-5-high"},
@@ -43,6 +47,7 @@ export fun newCursor(tier: modeltiers\ModelTier) > Model {
 export fun newOpenCode(tier: modeltiers\ModelTier) > Model {
     return match (tier) {
         .routine -> Model{id = "anthropic/claude-haiku-5-5"},
+        .bulk -> Model{id = "anthropic/claude-haiku-5-5"},
         .bounded -> Model{id = "anthropic/claude-sonnet-5-5"},
         .design -> Model{id = "anthropic/claude-opus-5-5", effort = Effort.medium},
         .frontier -> Model{id = "anthropic/claude-fable-5-1", effort = Effort.high},
@@ -54,10 +59,30 @@ export fun codex(tier: modeltiers\ModelTier) > str { return newCodex(tier).id; }
 export fun cursor(tier: modeltiers\ModelTier) > str { return newCursor(tier).id; }
 export fun opencode(tier: modeltiers\ModelTier) > str { return newOpenCode(tier).id; }
 
-export fun tier(name: str) > modeltiers\ModelTier? {
-    if (name == "routine") { return modeltiers\ModelTier.routine; }
-    if (name == "bounded") { return modeltiers\ModelTier.bounded; }
-    if (name == "design") { return modeltiers\ModelTier.design; }
-    if (name == "frontier") { return modeltiers\ModelTier.frontier; }
-    return null;
+// The match is exhaustive, so a tier added to the enum fails the check until it is spelled.
+fun tierName(tier: modeltiers\ModelTier) > str {
+    return match (tier) {
+        .routine -> "routine",
+        .bulk -> "bulk",
+        .bounded -> "bounded",
+        .design -> "design",
+        .frontier -> "frontier",
+    };
+}
+
+// tier is the tier name spells. Any other name is an error that lists the declared tiers.
+export fun tier(name: str) > result\Result::<modeltiers\ModelTier> {
+    final declared = mut [<str>];
+    var at = 0;
+    var candidate = modeltiers\ModelTier(at);
+    while (candidate != null) {
+        final spelled = tierName(candidate!);
+        if (spelled == name) {
+            return result\ok::<modeltiers\ModelTier>(candidate!);
+        }
+        declared.append(spelled);
+        at = at + 1;
+        candidate = modeltiers\ModelTier(at);
+    }
+    return result\fail::<modeltiers\ModelTier>("no model tier is named '{name}'; the declared tiers are {declared.join(", ")}");
 }

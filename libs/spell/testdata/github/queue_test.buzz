@@ -234,6 +234,29 @@ test "merged changes are the ones merged into the base at a head the change carr
     assert\equal(nextPage(body).value!, want: "c2", message: "and where the next page starts");
 }
 
+test "the latest merges into the base join the merged list once, after those a change carries" {
+    final body = `{"data": {"repository": {"pullRequests": {"nodes": [
+        {"number": 1213, "headRefOid": "h1213", "mergeCommit": {"oid": "m1213", "parents": {"totalCount": 1}}},
+        {"number": 4, "headRefOid": "h4", "mergeCommit": {"oid": "m4", "parents": {"totalCount": 2}}},
+        {"number": 8, "headRefOid": "h8", "mergeCommit": null}
+    ]}}}}`;
+    final recent = recentMergedFrom(body).value!;
+    assert\equal(recent.len(), want: 2, message: "a merge with no merge commit is not listed");
+    final squash = serialize\Boxed.init(recent[0]);
+    assert\equal(squash.q("id").stringValue(), want: "1213", message: "the pull request");
+    assert\equal(squash.q("head").stringValue(), want: "h1213", message: "the head it merged at");
+    assert\equal(squash.q("commit").stringValue(), want: "m1213", message: "the commit on the base");
+    assert\equal(squash.q("method").stringValue(), want: "squash", message: "one parent");
+    assert\equal(serialize\Boxed.init(recent[1]).q("method").stringValue(), want: "merge", message: "two parents");
+
+    final carried = mut [<any>];
+    carried.append({"id": "4", "head": "h4", "commit": "m4", "method": "merge"});
+    final merged = withRecent(carried, recent: recent).value!;
+    assert\equal(merged.len(), want: 2, message: "#4 is listed once");
+    assert\equal(serialize\Boxed.init(merged[0]).q("id").stringValue(), want: "4", message: "what a change carries comes first");
+    assert\equal(serialize\Boxed.init(merged[1]).q("id").stringValue(), want: "1213", message: "then the latest merges");
+}
+
 test "an approval counts only at the commit asked about" {
     final body = `{"data": {"repository": {"pullRequest": {"headRefOid": "new", "reviewDecision": "APPROVED",
         "reviews": {"nodes": [{"state": "APPROVED", "submittedAt": "2026-01-01T00:00:00Z", "authorCanPushToRepository": true, "author": {"login": "a"}, "commit": {"oid": "old"}}]}}}}}`;

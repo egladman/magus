@@ -41,8 +41,8 @@ func TestPluginsRegister(t *testing.T) {
 		"jsonlstate":    map[string]any{"base": "origin/main", "state-segments": []any{".magus"}},
 		"nameoutput":    map[string]any{"module": "", "package": "a", "case-ident": "outputName", "emitters": []any{"emitNames"}, "hint": "see docs"},
 		"namewords": map[string]any{
-			"suffixes": []any{"Of"}, "short-forms": []any{"Cfg"},
-			"banned": []any{map[string]any{"packages": []any{"example.com/m/types/..."}, "words": []any{"Row"}, "why": "say job"}},
+			"short-forms": []any{"Cfg"},
+			"banned":      []any{map[string]any{"packages": []any{"example.com/m/types/..."}, "words": []any{"Row"}, "why": "say job"}},
 		},
 		"passthrough":  map[string]any{"base": "origin/main", "max-sites": 2},
 		"providerio":   map[string]any{"module": "example.com/m", "dirs": []any{"cmd/app"}, "hint": "see docs"},

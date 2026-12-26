@@ -29,6 +29,8 @@ namespace queue;
 //	                                                            dismiss each approval on pull request <n>,
 //	                                                            or the one from owner:branch at <sha>, the
 //	                                                            change since it does not carry
+//	magus buzz hack/ci/merge-queue.buzz -- sweep                    clear the queue labels closed pull
+//	                                                            requests still show, with no plan
 //
 // On a terminal, a missing --run or --change is picked from a list, and apply, dispatch,
 // start and reviews confirm once first, unless --yes answers for them. Unattended, a missing flag is the refusal it
@@ -924,6 +926,122 @@ fun apply(run: str, base: str, app: str, committer: str) > result\Result::<bool>
     } catch (err: any) {
         return result\caught::<bool>(err, doing: "queue: apply");
     }
+    final path = runPath(run);
+    if (path.error -> err) {
+        return result\Result::<bool>{ error = err };
+    }
+    final cache = mut {<str: Polled>};
+    final jobs = listing(path.value! + "/jobs", key: "jobs", cache: cache);
+    if (jobs.error -> err) {
+        return result\Result::<bool>{ error = err };
+    }
+    final broke = planBroke(jobs.value!);
+    if (broke.error -> err) {
+        return result\Result::<bool>{ error = err };
+    }
+    if (broke.value!) {
+        return result\fail::<bool>("queue: apply: the {PLAN_JOB} job of run {run} failed, so nothing was validated or merged; its log says why");
+    }
+    return result\ok::<bool>(true);
+}
+
+// planBroke reads the jobs of a queue.yaml run: whether its plan job failed or timed
+// out. A cancelled plan was superseded, and the newer run answers for it.
+export fun planBroke(jobs: [serialize\Boxed]) > result\Result::<bool> {
+    try {
+        foreach (j in jobs) {
+            if (j.q("name").stringValue() == PLAN_JOB and j.q("status").stringValue() == "completed") {
+                final conclusion = j.q("conclusion").stringValue();
+                return result\ok::<bool>(conclusion == "failure" or conclusion == "timed_out");
+            }
+        }
+        return result\ok::<bool>(false);
+    } catch (err: any) {
+        return result\caught::<bool>(err, doing: "queue: read the conclusion of the plan job");
+    }
+}
+
+// MARK_LABELS are the marks the queue shows; a person sets QUEUE_LABELS and FIRST_LABEL.
+// Copied from the GitHub queue spell, which a script cannot import.
+final MARK_LABELS = ["queue: queued", "queue: kicked back", "queue: needs regeneration"];
+final FIRST_LABEL = "merge-queue: first";
+
+// sweepQuery finds the closed pull requests still showing a mark, as the listing of the
+// GitHub provider finds them for apply.
+export fun sweepQuery(repo: str) > str {
+    final quoted = MARK_LABELS.map(fun (index: int, l: str) > str => "\"{l}\"");
+    return "repo:{repo} is:pr is:closed label:{quoted.join(",")}";
+}
+
+// sweepEdits reads search results, one JSON pull request per line. Each edit holds the
+// "gh pr edit" arguments that clear its queue labels, as apply clears a closed change.
+// A pull request found on two pages is edited once. A line naming no pull request is an
+// error, never one to skip.
+export fun sweepEdits(lines: str) > result\Result::<[[str]]> {
+    try {
+        final edits = mut [<[str]>];
+        final seen = mut [<str>];
+        foreach (line in lines.split("\n")) {
+            if (line.trim() == "") {
+                continue;
+            }
+            final pr = serialize\jsonDecode(line);
+            final number = pr.q("number").integerValue();
+            if (number <= 0) {
+                return result\fail::<[[str]]>("queue: sweep: a search result names no pull request: {line}");
+            }
+            if (seen.indexOf("{number}") != null) {
+                continue;
+            }
+            seen.append("{number}");
+            final args = mut ["{number}"];
+            foreach (label in pr.q("labels").listValue()) {
+                final name = label.q("name").stringValue();
+                if (MARK_LABELS.indexOf(name) != null or QUEUE_LABELS.indexOf(name) != null or name == FIRST_LABEL) {
+                    args.append("--remove-label");
+                    args.append(name);
+                }
+            }
+            if (args.len() > 1) {
+                edits.append(args);
+            }
+        }
+        return result\ok::<[[str]]>(edits);
+    } catch (err: any) {
+        return result\caught::<[[str]]>(err, doing: "queue: sweep: read the search results");
+    }
+}
+
+// sweep clears the queue labels from every closed pull request still showing a mark. It
+// needs no plan: a hand merge that leaves its labels can break the listing every plan
+// reads, and only clearing them heals it.
+fun sweep() > result\Result::<bool> {
+    final repo = need("GITHUB_REPOSITORY");
+    if (repo.error -> err) {
+        return result\Result::<bool>{ error = err };
+    }
+    final found = capture("gh", args: ["api", "--method", "GET", "search/issues", "-f", "q={sweepQuery(repo.value!)}",
+        "-F", "per_page=100", "--paginate", "--jq", ".items[]"]);
+    if (found.error -> err) {
+        return result\Result::<bool>{ error = err };
+    }
+    final edits = sweepEdits(found.value!);
+    if (edits.error -> err) {
+        return result\Result::<bool>{ error = err };
+    }
+    final failed = mut [<str>];
+    foreach (edit in edits.value!) {
+        final done = capture("gh", args: ["pr", "edit", edit[0], "--repo", repo.value!] + edit.sub(1));
+        if (done.error -> err) {
+            failed.append(err.message);
+        } else {
+            std\print("::notice title=queue-sweep::cleared the queue labels from closed #{edit[0]}");
+        }
+    }
+    std\print("queue: sweep cleared {edits.value!.len() - failed.len()} of {edits.value!.len()} closed pull request(s)");
+    if (failed.len() > 0) {
+        return result\fail::<bool>("queue: sweep: {failed.join("\n")}");
+    }
     return result\ok::<bool>(true);
 }
 
@@ -1071,7 +1189,8 @@ final usage = "usage: magus buzz hack/ci/merge-queue.buzz -- <step> <flags>\n"
     + "  dispatch --run <id> --base <branch> --intent-at <time>\n"
     + "  ci-queued --run <id> --base <branch>\n"
     + "  start --base <branch> --intent-at <time>\n"
-    + "  reviews --head <sha> --base <branch> [--pr <n> | --head-owner <owner> --head-branch <branch>]";
+    + "  reviews --head <sha> --base <branch> [--pr <n> | --head-owner <owner> --head-branch <branch>]\n"
+    + "  sweep [--yes]";
 
 // options parses one step's flags, all valued. Each name in required must be given a
 // value; optional ones may be empty. Anything the step does not declare is refused.
@@ -1104,7 +1223,8 @@ final PICKED = {"validate": "--change", "planned": "--run", "await-verdict": "--
 // is asked to confirm before it runs.
 final OUTWARD = {"apply": "Merge what the validation run uploaded onto the base?",
     "dispatch": "Start a validation run on the base?", "start": "Start a validation run on the base?",
-    "reviews": "Dismiss the approvals the change since the head does not carry?"};
+    "reviews": "Dismiss the approvals the change since the head does not carry?",
+    "sweep": "Clear the queue labels closed pull requests still show?"};
 
 // given says whether argv passes flag, as "--flag v" or "--flag=v".
 export fun given(argv: [str], flag: str) > bool {
@@ -1168,7 +1288,7 @@ export fun main(args: [str]) > void !> any {
         }
     }
     final unknown = step != "plan" and step != "validate" and step != "planned" and step != "await-verdict"
-        and step != "apply" and step != "dispatch" and step != "ci-queued" and step != "start" and step != "reviews";
+        and step != "apply" and step != "dispatch" and step != "ci-queued" and step != "start" and step != "reviews" and step != "sweep";
     if (unknown) {
         throw "queue: unknown step \"{step}\"\n{usage}";
     }
@@ -1188,6 +1308,8 @@ export fun main(args: [str]) > void !> any {
         required = ["--run", "--base"];
     } else if (step == "start") {
         required = START_FLAGS;
+    } else if (step == "sweep") {
+        required = [<str>];
     } else {
         required = REVIEWS_FLAGS;
         optional = REVIEWS_FORK_FLAGS;
@@ -1212,6 +1334,8 @@ export fun main(args: [str]) > void !> any {
         done = ciQueued(o["--run"]!, base: o["--base"]!);
     } else if (step == "start") {
         done = start(o["--base"]!, intentAt: o["--intent-at"]!);
+    } else if (step == "sweep") {
+        done = sweep();
     } else {
         done = reviews(o["--pr"] ?? "", head: o["--head"]!, base: o["--base"]!, owner: o["--head-owner"] ?? "", branch: o["--head-branch"] ?? "");
     }
@@ -1251,6 +1375,41 @@ test "apply runs once the plan job runs, and not when it was skipped or never ma
     assert\equal(jobRan(run("completed"), jobs: jobs(null), job: "queue plan").value, want: false, message: "cancelled before it started");
     assert\equal(jobRan(run("queued"), jobs: jobs(null), job: "queue plan").value, want: null, message: "still waiting");
     assert\equal(jobRan(run("completed"), jobs: jobs("success"), job: INTENT_JOB).value, want: false, message: "another job's conclusion says nothing");
+}
+
+test "apply fails when the plan failed, and not when a newer run superseded it" {
+    final plan = fun (status: str, conclusion: str) > [serialize\Boxed] {
+        final docs = mut [<{str: any}>];
+        docs.append({"name": "queue plan", "status": status, "conclusion": conclusion});
+        docs.append({"name": "queue validate (7)", "status": "completed", "conclusion": "failure"});
+        return listed("jobs", docs: docs);
+    };
+    assert\equal(planBroke(plan("completed", conclusion: "failure")).value, want: true, message: "failed");
+    assert\equal(planBroke(plan("completed", conclusion: "timed_out")).value, want: true, message: "timed out");
+    assert\equal(planBroke(plan("completed", conclusion: "cancelled")).value, want: false, message: "superseded");
+    assert\equal(planBroke(plan("completed", conclusion: "success")).value, want: false, message: "a red validator is a verdict, not a failed plan");
+    assert\equal(planBroke(plan("in_progress", conclusion: "")).value, want: false, message: "still planning");
+    assert\equal(planBroke(listed("jobs", docs: [<{str: any}>])).value, want: false, message: "cancelled before it started");
+}
+
+test "the sweep clears every queue label from each closed pull request once" {
+    final pull = fun (number: int, labels: [str]) > str {
+        final named = mut [<{str: any}>];
+        foreach (l in labels) {
+            named.append({"name": l});
+        }
+        return encode({"number": number, "labels": named});
+    };
+    final lines = [pull(41, labels: ["queue: queued", "merge-queue: squash", "bug"]),
+        pull(42, labels: ["queue: kicked back", "merge-queue: first"]),
+        pull(41, labels: ["queue: queued"]), ""].join("\n");
+    assert\equal(sweepEdits(lines).value!, want: [
+        ["41", "--remove-label", "queue: queued", "--remove-label", "merge-queue: squash"],
+        ["42", "--remove-label", "queue: kicked back", "--remove-label", "merge-queue: first"],
+    ], message: "other labels stay");
+    assert\equal(sweepEdits("").value!.len(), want: 0, message: "nothing closed still shows a mark");
+    assert\equal(sweepEdits(encode({"message": "Bad credentials"})).error != null, want: true, message: "an API error is never nothing to sweep");
+    assert\equal(sweepQuery("o/r"), want: "repo:o/r is:pr is:closed label:\"queue: queued\",\"queue: kicked back\",\"queue: needs regeneration\"", message: "the marks the spell searches for");
 }
 
 test "dispatch reads only whether the intent job ran" {

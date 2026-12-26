@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/spell"
@@ -20,7 +21,16 @@ import (
 	"github.com/egladman/magus/types/check"
 )
 
-func TestMain(m *testing.M) { testkit.Main(m) }
+func TestMain(m *testing.M) {
+	// The embedded harness spells need the Buzz bindings, which doctor does not link.
+	agent.RegisterShippedSkillsLoader(func() (map[string]types.HarnessSkills, error) {
+		return map[string]types.HarnessSkills{
+			"claude-code/harness": {Paths: []string{".claude/skills"}, Frontmatter: map[string]string{"disable-model-invocation": "true"}},
+			"codex/harness":       {Paths: []string{".agents/skills"}, Files: map[string]string{"agents/openai.yaml": "policy:\n  allow_implicit_invocation: false\n"}},
+		}, nil
+	})
+	testkit.Main(m)
+}
 
 // withSecrets gives a context the resolver main installs in production; the
 // activity trail refuses to record without one.

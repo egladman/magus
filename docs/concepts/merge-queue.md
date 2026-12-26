@@ -59,14 +59,17 @@ you want it to land with:
 gh pr merge 482 --auto --squash
 ```
 
-or "Enable auto-merge" on the pull request's page. Merge intent is the author's to give
-and the queue never supplies it, which is the
-[human in the loop](../design/principles/human-in-the-loop.md) at the last step: the queue
-validates and lands what a person asked to land. Nothing else changes for the author:
-push fixes as usual, and a push to a queued pull request has it validated again. Once
-the queue's `merge-queue` status is main's required check, auto-merge cannot fire on its
-own: GitHub waits for that status, and the queue sets it to `success` only when it is
-about to see that pull request merged.
+or "Enable auto-merge" on the pull request's page. The label `merge-queue: <method>` is
+merge intent too. An agent may add it once the pull request is green, meaning its required
+checks passed at its head and it has no conflict
+([ADR 0085](../decisions/0085-an-agent-may-label-a-green-pull-request.md)); it enables no
+auto-merge and merges nothing itself. That bounds
+[human in the loop](../design/principles/human-in-the-loop.md) at the last step. The queue
+never supplies intent: it validates and lands what it was asked to. Nothing else changes
+for the author: push fixes as usual, and a push to a queued pull request has it validated
+again. Once the queue's `merge-queue` status is main's required check, auto-merge
+cannot fire on its own: GitHub waits for that status, and the queue sets it to `success`
+only when it is about to see that pull request merged.
 
 | To                              | Do                                                      |
 | ------------------------------- | ------------------------------------------------------- |

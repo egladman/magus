@@ -20,11 +20,11 @@ layers, and the layer decides where its source lives and what it may import.
   Buzz declarations, as in `magus/io`. A module written in Buzz lives with
   its owner, as `magus/diagram` does in `libs/diagram`.
 - **spells** hold toolchain knowledge: how a go, node or buf project is built.
-- **library** holds importable policy: `libs/analyzer` and `libs/guardrule`. Each is
-  a nested Go module that also holds its Buzz sources. Both import std and `magus`
-  modules only, and nothing under `hack/`, `magusfiles/` or another `libs/` path.
-  `libs/guardrule` may also import `libs/analyzer`. A workspace imports a library
-  by path or pins it by registry path.
+- **library** holds importable policy: `libs/analyzer`, and a guard rule library that is
+  not built yet. Each is a nested Go module that also holds its Buzz sources. Both
+  import std and `magus` modules only, and nothing under `hack/`, `magusfiles/` or
+  another `libs/` path. The guard rule library may also import `libs/analyzer`. A
+  workspace imports a library by path or pins it by registry path.
 - **magusfiles and hack/** hold this repository's policy: what it trusts, what
   it gates, how it reclaims its own disk. A module a target imports or runs
   lives under `magusfiles/`: a guard rule in `magusfiles/guard`, an analyzer
@@ -48,8 +48,8 @@ refuses rather than answers empty when the run's context is absent.
   disk modules at their `magus/` paths, so the hook's import is the one the
   layer names.
 - Planned, not yet written: a `hack/lint` analyzer fails a `.buzz` file under
-  `libs/analyzer` or `libs/guardrule` that imports a workspace path outside its
-  own directory. It reads import statements, so the check is mechanical.
+  `libs/analyzer` or the guard rule library that imports a workspace path
+  outside its own directory. It reads import statements, so the check is mechanical.
 
 ## Good
 

@@ -3,6 +3,7 @@ package vcs
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -176,6 +177,51 @@ func TestSaplingCreateCheckoutSaysWhyItDeclines(t *testing.T) {
 	require.ErrorAs(t, err, &declined)
 	assert.Equal(t, &types.VCSUnsupportedError{VCS: "sl", Capability: types.CapCheckoutProvisioner}, declined)
 	assert.Contains(t, err.Error(), "sl has no command that makes a second working copy")
+}
+
+type MadeCheckoutsSuite struct {
+	suite.Suite
+	meta string
+}
+
+func TestMadeCheckoutsSuite(t *testing.T) {
+	suite.Run(t, new(MadeCheckoutsSuite))
+}
+
+func (s *MadeCheckoutsSuite) SetupTest() {
+	s.meta = s.T().TempDir()
+}
+
+// compactAfter records next over a store holding row and an unfinished line, which forces
+// a rewrite, and returns the rewritten file.
+func (s *MadeCheckoutsSuite) compactAfter(next checkoutRecord, row string) string {
+	path := filepath.Join(s.meta, madeCheckoutsFile)
+	s.Require().NoError(os.WriteFile(path, []byte(row+"\n{\"dir\":"), 0o644))
+	s.Require().NoError(recordMadeCheckout(s.T().Context(), s.meta, next))
+	got, err := os.ReadFile(path)
+	s.Require().NoError(err)
+	return string(got)
+}
+
+func (s *MadeCheckoutsSuite) TestARowWithAnUnknownMemberSurvivesCompactionUnchanged() {
+	newer := `{"owner":{"job":"a<b>&é","pid":10000000000000001},"dir":"/co/newer","resolved":"/co/newer","at":1.50}`
+
+	got := s.compactAfter(checkoutRecord{Dir: "/co/next", Resolved: "/co/next"}, newer)
+
+	s.Equal([]string{newer, `{"dir":"/co/next","resolved":"/co/next","removed":false}`, ""}, strings.Split(got, "\n"))
+}
+
+func (s *MadeCheckoutsSuite) TestForgettingARowWithAnUnknownMemberEndsIt() {
+	s.compactAfter(checkoutRecord{Dir: "/co/next", Resolved: "/co/next"}, `{"dir":"/co/a","resolved":"/co/a","later":true}`)
+	rec, ok, err := madeCheckoutAt(s.meta, "/co/a")
+	s.Require().NoError(err)
+	s.Require().True(ok)
+
+	s.Require().NoError(forgetMadeCheckout(s.T().Context(), s.meta, rec))
+
+	dirs, err := madeCheckoutDirs(s.meta)
+	s.Require().NoError(err)
+	s.Equal([]string{"/co/next"}, dirs)
 }
 
 // A file a run writes during removal can stop the delete partway. On every backend the

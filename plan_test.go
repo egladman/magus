@@ -338,6 +338,82 @@ export fun build(ctx: magus\Context, args: [str]) > void !> any {
 	s.Equal([]types.Unit{{Project: ".", Target: "build"}}, units)
 }
 
+// PlanModelSuite holds four race units that each declare a whole runner,
+// as the raced suite split into four does.
+type PlanModelSuite struct {
+	suite.Suite
+	m *Magus
+}
+
+func TestPlanModelSuite(t *testing.T) { suite.Run(t, new(PlanModelSuite)) }
+
+func (s *PlanModelSuite) SetupTest() {
+	root := writeWorkspace(s.T(), map[string]string{
+		"magusfile.buzz": `import "magus";
+magus\project({"targets": {
+    "race-a": {"memory_mb": 10240, "slots": 4},
+    "race-b": {"memory_mb": 10240, "slots": 4},
+    "race-c": {"memory_mb": 10240, "slots": 4},
+    "race-d": {"memory_mb": 10240, "slots": 4},
+    "build": {"memory_mb": 8192},
+}});
+export fun race_a(ctx: magus\Context, args: [str]) > void {}
+export fun race_b(ctx: magus\Context, args: [str]) > void {}
+export fun race_c(ctx: magus\Context, args: [str]) > void {}
+export fun race_d(ctx: magus\Context, args: [str]) > void {}
+export fun build(ctx: magus\Context, args: [str]) > void {}
+export fun lint(ctx: magus\Context, args: [str]) > void {}
+`,
+	})
+	m, err := Open(context.Background(), root, WithSpawnRule(tier.Ceiling))
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = m.Close() })
+	s.m = m
+}
+
+// A 16 GiB runner budgets 12 GiB, 3 GiB a slot over four cores. So 8 GiB
+// declared alone holds three slots, as the runtime sizes it.
+func (s *PlanModelSuite) TestAWidthIsTheSlotsTheRuntimeClaims() {
+	race, build, lint := types.Unit{Project: ".", Target: "race-a"}, types.Unit{Project: ".", Target: "build"}, types.Unit{Project: ".", Target: "lint"}
+	machine := &types.Machine{Name: "ubuntu-latest", MemoryMB: 16384, Cores: 4}
+	f, err := s.m.planModel(forecast.History{}, planReach{kept: []types.Unit{race, build, lint}}, machine, nil)
+	s.Require().NoError(err)
+	s.Equal(map[types.Unit]int{race: 4, build: 3, lint: 1}, f.Widths)
+}
+
+func (s *PlanModelSuite) TestAUnitOfAProjectTheWorkspaceLacksIsAnError() {
+	ghost := types.Unit{Project: "ghost", Target: "race-a"}
+	_, err := s.m.planModel(forecast.History{}, planReach{kept: []types.Unit{ghost}}, nil, nil)
+	s.ErrorContains(err, `ghost:race-a names project "ghost"`)
+}
+
+func (s *PlanModelSuite) TestWideUnitsNamesEachPastTheCores() {
+	a, b := types.Unit{Project: "a", Target: "test"}, types.Unit{Project: "b", Target: "test"}
+	s.Equal([]types.Unit{a}, wideUnits(map[types.Unit]int{a: 5, b: 4}, 4))
+}
+
+func (s *PlanModelSuite) TestUnitsThatEachFillARunnerGetAShardEach() {
+	hist := forecast.History{
+		Constants:           forecast.Constants{SetupP50Ms: forecast.Millis(30_000)},
+		WorkspaceFallbackMs: 600_000,
+		Projects:            map[string]map[string]forecast.Stats{".": {"lint": {P75Ms: 60_000, Samples: 50}}},
+	}
+	us := []types.Unit{
+		{Project: ".", Target: "lint"}, {Project: ".", Target: "race-a"}, {Project: ".", Target: "race-b"},
+		{Project: ".", Target: "race-c"}, {Project: ".", Target: "race-d"},
+	}
+	reach := planReach{kept: us, computes: func(types.Unit) bool { return true }}
+	machine := &types.Machine{Name: "ubuntu-latest", MemoryMB: 16384, Cores: 4}
+	f, err := s.m.planModel(hist, reach, machine, nil)
+	s.Require().NoError(err)
+	s.Equal([][]types.Unit{
+		{{Project: ".", Target: "race-a"}, {Project: ".", Target: "lint"}},
+		{{Project: ".", Target: "race-b"}}, {{Project: ".", Target: "race-c"}}, {{Project: ".", Target: "race-d"}},
+	}, f.Plan(us, 5))
+	s.Empty(f.OverBudget(f.Plan(us, 5)))
+	s.Len(f.UnmeasuredPeaks(us), len(us), "a declaration sizes slots, never a peak")
+}
+
 // PlanReachSuite plans a workspace whose targets declare their reads, so a
 // change reaches some units and leaves the rest to the cache.
 type PlanReachSuite struct {

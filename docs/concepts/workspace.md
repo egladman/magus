@@ -293,7 +293,7 @@ The explicit-path form configures a project that **discovery already found**; it
 
 ### Addressing projects on the CLI
 
-Project selection is a **positional** argument to `magus run`, `magus list`, and `magus clean`, never embedded in the target token (see [targets.md#cli-grammar](targets.md#cli-grammar)):
+Project selection is a **positional** argument to `magus run`, `magus ls targets`, and `magus clean`, never embedded in the target token (see [targets.md#cli-grammar](targets.md#cli-grammar)):
 
 | Input                        | Selects                                        |
 | ---------------------------- | ---------------------------------------------- |

@@ -76,7 +76,7 @@ gets none.
 The body is one line:
 
 ```sh
-magus server job sync-graph >/dev/null 2>&1 || true
+magus job run sync-graph >/dev/null 2>&1 || true
 ```
 
 That command is the whole point of the rule above. It does not reconcile anything. It
@@ -88,7 +88,7 @@ They are written into a managed section:
 
 ```sh
 # BEGIN magus-refresh - do not edit this section manually
-magus server job sync-graph >/dev/null 2>&1 || true
+magus job run sync-graph >/dev/null 2>&1 || true
 # END magus-refresh
 ```
 

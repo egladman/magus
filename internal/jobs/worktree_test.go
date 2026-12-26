@@ -15,6 +15,8 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/file"
+	"github.com/egladman/magus/internal/guard/builtin"
+	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
@@ -285,17 +287,6 @@ func TestPlaceBuiltBinarySkipsTheCheckoutsOwnMagus(t *testing.T) {
 	assert.Empty(t, placed)
 }
 
-// Below a checkout whose ./magus a live row pins, a magus hands that binary
-// the call. Asking a candidate's version turns the hand-off off.
-func TestBuiltAtAsksTheBinaryItselfAndNotAWorkspaceMagus(t *testing.T) {
-	t.Parallel()
-	at := "0123456789abcdef0123456789abcdef01234567"
-	bin := filepath.Join(t.TempDir(), "magus")
-	script := fmt.Sprintf("#!/bin/sh\nif [ \"$MAGUS_NO_BOOTSTRAP_EXEC\" = 1 ]; then echo '{\"version\":\"v0.5.0\",\"commit\":%q}'; else echo '{\"version\":\"v0.5.0\",\"commit\":\"handed-off\"}'; fi\n", at)
-	require.NoError(t, os.WriteFile(bin, []byte(script), 0o755))
-	assert.True(t, builtAt(t.Context(), bin, at))
-}
-
 func TestPlaceBuiltBinaryFindsNoneWhenExeCannotAnswer(t *testing.T) {
 	t.Parallel()
 	s, _, repo := worktreeStore(t)
@@ -473,7 +464,7 @@ func forkersBinary(t *testing.T, build types.MagusBuild) (string, context.Contex
 
 // versionScript answers `version -o json` as a magus built as build.
 func versionScript(marker string, build types.MagusBuild) string {
-	return fmt.Sprintf("#!/bin/sh\n# %s\necho '{\"version\":%q,\"commit\":%q}'\n", marker, build.Version, build.Commit)
+	return fmt.Sprintf("#!/bin/sh\n# %s\necho '{\"version\":%q,\"commit\":%q,\"dirty\":%t}'\n", marker, build.Version, build.Commit, build.Dirty)
 }
 
 func TestForkWorktreePlacesTheForkersBinary(t *testing.T) {
@@ -505,19 +496,54 @@ func TestForkWorktreeSkipsAForkersBinaryBuiltElsewhere(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(wt.Root, "magus"))
 }
 
-func TestBuiltAtJudgesABinaryByItsOwnVersion(t *testing.T) {
-	t.Parallel()
-	_, ctx := forkersBinary(t, types.MagusBuild{})
-	at := "0123456789abcdef0123456789abcdef01234567"
-	clean, _ := forkersBinary(t, types.MagusBuild{Version: "v0.5.0", Commit: at})
-	dirty, _ := forkersBinary(t, types.MagusBuild{Version: "v0.5.0-dirty", Commit: at})
-	other, _ := forkersBinary(t, types.MagusBuild{Version: "v0.5.0", Commit: "fedcba9876543210fedcba9876543210fedcba98"})
+// CleanBuildRefusalSuite pins which binaries a fork places or pins as a clean
+// build at a base, judged by what each binary says of itself.
+type CleanBuildRefusalSuite struct {
+	suite.Suite
+	base string
+}
 
-	assert.True(t, builtAt(ctx, clean, at))
-	assert.False(t, builtAt(ctx, dirty, at), "uncommitted changes")
-	assert.False(t, builtAt(ctx, other, at), "another commit")
-	assert.False(t, builtAt(ctx, filepath.Join(t.TempDir(), "absent"), at), "no binary")
-	assert.False(t, builtAt(ctx, "", at), "no path")
+func TestCleanBuildRefusalSuite(t *testing.T) {
+	suite.Run(t, new(CleanBuildRefusalSuite))
+}
+
+func (s *CleanBuildRefusalSuite) SetupTest() {
+	s.base = "0123456789abcdef0123456789abcdef01234567"
+}
+
+func (s *CleanBuildRefusalSuite) refusal(build types.MagusBuild) error {
+	bin, _ := forkersBinary(s.T(), build)
+	return CleanBuildRefusal(s.T().Context(), bin, s.base)
+}
+
+func (s *CleanBuildRefusalSuite) TestACleanBuildAtTheBasePasses() {
+	s.NoError(s.refusal(types.MagusBuild{Version: "v0.5.0", Commit: s.base}))
+}
+
+func (s *CleanBuildRefusalSuite) TestAVersionEndingInDirtyIsRefused() {
+	s.ErrorContains(s.refusal(types.MagusBuild{Version: "v0.5.0-dirty", Commit: s.base}), "uncommitted changes")
+}
+
+func (s *CleanBuildRefusalSuite) TestABuildReportingDirtyIsRefused() {
+	s.ErrorContains(s.refusal(types.MagusBuild{Version: "v0.5.0", Commit: s.base, Dirty: true}), "uncommitted changes")
+}
+
+func (s *CleanBuildRefusalSuite) TestABuildAtAnotherCommitIsRefused() {
+	s.ErrorContains(s.refusal(types.MagusBuild{Version: "v0.5.0", Commit: "fedcba9876543210fedcba9876543210fedcba98"}), "not at 0123456789ab")
+}
+
+func (s *CleanBuildRefusalSuite) TestABinaryThatCannotAnswerIsRefused() {
+	s.ErrorContains(CleanBuildRefusal(s.T().Context(), filepath.Join(s.T().TempDir(), "absent"), s.base), "does not say what it was built from")
+	s.ErrorContains(CleanBuildRefusal(s.T().Context(), "", s.base), "no binary was named")
+}
+
+// Below a checkout whose ./magus a live row pins, a magus hands that binary
+// the call. Asking a candidate's version turns the hand-off off.
+func (s *CleanBuildRefusalSuite) TestItAsksTheBinaryItselfAndNotAWorkspaceMagus() {
+	bin := filepath.Join(s.T().TempDir(), "magus")
+	script := fmt.Sprintf("#!/bin/sh\nif [ \"$MAGUS_NO_BOOTSTRAP_EXEC\" = 1 ]; then echo '{\"version\":\"v0.5.0\",\"commit\":%q}'; else echo '{\"version\":\"v0.5.0\",\"commit\":\"handed-off\"}'; fi\n", s.base)
+	s.Require().NoError(os.WriteFile(bin, []byte(script), 0o755))
+	s.NoError(CleanBuildRefusal(s.T().Context(), bin, s.base))
 }
 
 // BinaryContractSuite pins the digest a binary reports of the contract it
@@ -565,7 +591,7 @@ func TestAdoptedCheckoutWithAStaleBinaryIsNotBuiltAtItsBase(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, madeNow)
 	assert.NotEmpty(t, wt.Binary, "the adopted checkout holds a ./magus")
-	assert.False(t, builtAt(ctx, wt.Binary, wt.Base), "which the fork must replace")
+	assert.ErrorContains(t, CleanBuildRefusal(ctx, wt.Binary, wt.Base), "not at", "which the fork must replace")
 }
 
 // A checkout holding the bootstrap script builds its own ./magus, so the forker's is never
@@ -1380,6 +1406,88 @@ func (s *GoneCheckoutSuite) TestANewPathForksAgainAndTheOldOneIsNoLongerRegister
 	s.NotContains(s.repo.Git("worktree", "list"), s.row.Worktree.Root)
 }
 
+// EndedOwnerSuite pins a fork of a row whose made checkout stands elsewhere.
+type EndedOwnerSuite struct {
+	suite.Suite
+	store *Store
+	repo  *testkit.Repo
+	root  string
+	mine  string
+}
+
+func TestEndedOwnerSuite(t *testing.T) {
+	t.Parallel()
+	suite.Run(t, new(EndedOwnerSuite))
+}
+
+func (s *EndedOwnerSuite) SetupTest() {
+	s.store, _, s.repo = worktreeStore(s.T())
+	s.root = forkInto(s.T(), s.store, "w1", "").Worktree.Root
+	s.repo.Git("-C", s.root, "commit", "-q", "--allow-empty", "-m", "the job's own work")
+	s.mine = s.repo.Git("rev-parse", "w1")
+}
+
+func (s *EndedOwnerSuite) end() {
+	_, err := Exit(s.T().Context(), s.store, "w1", nil, nil)
+	s.Require().NoError(err)
+}
+
+func (s *EndedOwnerSuite) TestACleanCheckoutIsRemovedAndTheBranchResumes() {
+	s.end()
+	dir := filepath.Join(s.T().TempDir(), "w1")
+
+	wt, made, err := s.store.ForkWorktree(s.T().Context(), "w1", dir, "", "")
+	s.Require().NoError(err)
+	s.True(made)
+	s.Equal(dir, wt.Root)
+	s.NoDirExists(s.root)
+	s.NotContains(s.repo.Git("worktree", "list"), s.root)
+	s.Equal("w1", s.repo.Git("-C", dir, "symbolic-ref", "--short", "HEAD"))
+	s.Equal(s.mine, s.repo.Git("-C", dir, "rev-parse", "HEAD"))
+
+	rows, err := s.store.List(s.T().Context(), job.IncludingEnded())
+	s.Require().NoError(err)
+	s.Require().Len(rows, 1)
+	s.False(rows[0].Worktree.Standing(), "the removal is recorded before the caller records the new checkout")
+}
+
+func (s *EndedOwnerSuite) TestUncommittedWorkKeepsTheCheckoutAndNamesBothRoutes() {
+	s.end()
+	work := filepath.Join(s.root, "new.txt")
+	s.Require().NoError(os.WriteFile(work, []byte("n\n"), 0o644))
+	rows, err := s.store.List(s.T().Context(), job.IncludingEnded())
+	s.Require().NoError(err)
+	s.Require().Len(rows, 1)
+	dir := filepath.Join(s.T().TempDir(), "w1")
+
+	_, _, err = s.store.ForkWorktree(s.T().Context(), "w1", dir, "", "")
+	s.Require().EqualError(err, fmt.Sprintf("jobs: w1 has ended (%s) and its checkout %s stands because "+
+		"1 path(s) in it hold uncommitted work (new.txt): commit them on a branch or hand them back, and `%s` removes it: "+
+		"fork it with `--checkout %s` to resume in it, or push or remove what it holds and fork again",
+		rows[0].State, s.root, hint.JobReap.With("w1"), s.root))
+	s.FileExists(work)
+	s.NoDirExists(dir)
+	s.Equal(s.mine, s.repo.Git("rev-parse", "w1"))
+}
+
+func (s *EndedOwnerSuite) TestALiveRowIsStillRefused() {
+	_, _, err := s.store.ForkWorktree(s.T().Context(), "w1", filepath.Join(s.T().TempDir(), "w1"), "", "")
+	s.Require().EqualError(err, fmt.Sprintf("jobs: w1 already owns the checkout %s, which its fork made and magus removes once the job ends, "+
+		"so fork it with `--checkout %s` or let it end first", s.root, s.root))
+	s.DirExists(s.root)
+}
+
+func (s *EndedOwnerSuite) TestTheSameDirectoryStillFollowsTheCheckpoint() {
+	s.end()
+	next := s.repo.Git("commit-tree", "-p", s.mine, "-m", "next", s.mine+"^{tree}")
+
+	wt, made, err := s.store.ForkWorktree(s.T().Context(), "w1", s.root, next, "")
+	s.Require().NoError(err)
+	s.False(made)
+	s.Equal(next, wt.Base)
+	s.Equal(next, s.repo.Git("-C", s.root, "rev-parse", "HEAD"))
+}
+
 // BinaryPinSuite pins what PinBinary records and what PinRefusal accepts.
 type BinaryPinSuite struct {
 	suite.Suite
@@ -1597,4 +1705,135 @@ func dirWith(t *testing.T, names ...string) string {
 		require.NoError(t, os.MkdirAll(filepath.Join(root, n), 0o755))
 	}
 	return root
+}
+
+// AdoptedAuthoritySuite pins which authority a row records once a checkout is
+// recorded on it: an adopted one may stand off its forker's commit.
+type AdoptedAuthoritySuite struct {
+	suite.Suite
+	loc     Location
+	store   *Store
+	adopted job.Worktree
+	forker  string
+}
+
+func TestAdoptedAuthoritySuite(t *testing.T) { suite.Run(t, new(AdoptedAuthoritySuite)) }
+
+func (s *AdoptedAuthoritySuite) SetupTest() {
+	repo := execRepository(s.T())
+	rules, err := builtin.AdvanceRules()
+	s.Require().NoError(err)
+	s.loc = Location{StateBase: s.T().TempDir(), CacheDir: s.T().TempDir(), Root: repo.Root(), Actor: &job.Actor{}, Authorizer: rules}
+	s.store = NewStore(s.loc)
+	s.forker = repo.Head()
+	dir := filepath.Join(s.T().TempDir(), "land")
+	repo.Git("worktree", "add", "-q", "-b", "land", dir)
+	repo.Git("-C", dir, "commit", "-q", "--allow-empty", "-m", "landed")
+	var made bool
+	s.adopted, made, err = s.store.ForkWorktree(s.T().Context(), "child", dir, "", "")
+	s.Require().NoError(err)
+	s.Require().False(made)
+	s.Require().NotEqual(s.forker, s.adopted.Base)
+	s.Require().Equal(s.forker, seed(s.T(), s.store, job.Job{ID: "child", State: job.StateDeclared}).Authority)
+}
+
+func (s *AdoptedAuthoritySuite) TestAnAdoptedCheckoutsHeadBecomesTheAuthority() {
+	row, err := s.store.RecordWorktree(s.T().Context(), "child", s.adopted)
+	s.Require().NoError(err)
+	s.Equal(s.adopted.Base, row.Authority)
+	s.Equal(s.adopted.Root, row.Worktree.Root)
+}
+
+func (s *AdoptedAuthoritySuite) TestAMadeCheckoutKeepsTheForkersAuthority() {
+	wt := s.adopted
+	wt.Made = true
+	row, err := s.store.RecordWorktree(s.T().Context(), "child", wt)
+	s.Require().NoError(err)
+	s.Equal(s.forker, row.Authority)
+}
+
+func (s *AdoptedAuthoritySuite) TestAWorkersForkKeepsItsAuthority() {
+	loc := s.loc
+	loc.Actor = &job.Actor{Lease: "child"}
+	row, err := NewStore(loc).RecordWorktree(s.T().Context(), "child", s.adopted)
+	s.Require().NoError(err)
+	s.Equal(s.forker, row.Authority)
+	s.Equal(s.adopted.Root, row.Worktree.Root)
+}
+
+// heldWork is a repository and a linked checkout of it. The checkout holds a committed
+// head and an uncommitted file, as a job leaves it when its row ends.
+type heldWork struct {
+	repo, checkout *testkit.Repo
+	base, head     string
+}
+
+func newHeldWork(t *testing.T) heldWork {
+	t.Helper()
+	repo := testkit.NewRepository(t, map[string]string{"a.txt": "a\n"})
+	base := repo.Head()
+	checkout := repo.AddWorktree("work")
+	head := checkout.Commit("job work", map[string]string{"b.txt": "b\n"})
+	require.NoError(t, os.WriteFile(filepath.Join(checkout.Root(), "c.txt"), []byte("uncommitted\n"), 0o644))
+	return heldWork{repo: repo, checkout: checkout, base: base, head: head}
+}
+
+// row is a running job id its holder took in the checkout.
+func (w heldWork) row(id string) job.Job {
+	return job.Job{ID: id, State: job.StateRunning, Registered: 1, Updated: 1, Checkpoint: w.base, CheckoutRoot: w.checkout.Root()}
+}
+
+// requireKept fails unless the pin of id holds the head and the uncommitted file.
+func (w heldWork) requireKept(t *testing.T, id string) {
+	t.Helper()
+	pin := w.repo.Git("rev-parse", "--verify", "refs/"+pinName(id))
+	w.repo.Git("merge-base", "--is-ancestor", w.head, pin)
+	assert.Equal(t, "uncommitted", w.repo.Git("show", pin+":c.txt"))
+}
+
+// requireUnpinned fails if anything pinned id.
+func (w heldWork) requireUnpinned(t *testing.T, id string) {
+	t.Helper()
+	assert.Empty(t, w.repo.Git("for-each-ref", "refs/"+pinName(id)))
+}
+
+// RemoveWorktreePinSuite proves removing a job's checkout first pins its work.
+type RemoveWorktreePinSuite struct {
+	suite.Suite
+	work heldWork
+}
+
+func TestRemoveWorktreePinSuite(t *testing.T) {
+	suite.Run(t, new(RemoveWorktreePinSuite))
+}
+
+func (s *RemoveWorktreePinSuite) SetupTest() {
+	s.work = newHeldWork(s.T())
+}
+
+func (s *RemoveWorktreePinSuite) worktree() job.Worktree {
+	return job.Worktree{Root: s.work.checkout.Root(), Source: s.work.repo.Root(), Base: s.work.base, Made: true}
+}
+
+func (s *RemoveWorktreePinSuite) TestACheckoutKeptForItsUncommittedWorkIsPinnedFirst() {
+	kept := removeWorktree(s.T().Context(), "w", s.worktree(), nil)
+	s.Contains(kept, "uncommitted work")
+	s.work.requireKept(s.T(), "w")
+}
+
+func (s *RemoveWorktreePinSuite) TestARemovedCheckoutLeavesItsHeadPinned() {
+	s.Require().NoError(os.Remove(filepath.Join(s.work.checkout.Root(), "c.txt")))
+	s.Empty(removeWorktree(s.T().Context(), "w", s.worktree(), nil))
+	s.NoDirExists(s.work.checkout.Root())
+	s.work.repo.Git("branch", "-D", "work")
+	pin := s.work.repo.Git("rev-parse", "--verify", "refs/"+pinName("w"))
+	s.Equal(s.work.head, pin, "the head is pinned with its branch gone")
+}
+
+func (s *RemoveWorktreePinSuite) TestACheckoutWhoseWorkCannotBePinnedStays() {
+	broken := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(broken, ".git"), fmt.Appendf(nil, "gitdir: %s\n", filepath.Join(broken, "missing")), 0o644))
+	wt := job.Worktree{Root: broken, Source: s.work.repo.Root(), Base: s.work.base, Made: true}
+	s.Contains(removeWorktree(s.T().Context(), "w", wt, nil), "cannot be pinned")
+	s.DirExists(broken)
 }

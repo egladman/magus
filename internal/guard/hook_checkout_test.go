@@ -989,3 +989,141 @@ func (s *HookCwdSuite) TestALineIntoACheckoutWithAnotherBinaryIsNotJudgedByIt() 
 	s.run(s.line(fmt.Sprintf("cd %s && ./magus run lint .", s.job)))
 	s.NotContains(s.roots, s.job)
 }
+
+// StoreCheckoutDelegateSuite hands a leased call whose row records no checkout
+// to the ./magus of the checkout its job store names. The row was forked in
+// store, the repository's root. The session, a linked worktree, judges first.
+type StoreCheckoutDelegateSuite struct {
+	suite.Suite
+	repo            *testkit.Repo
+	store, session  string
+	cacheDir, scrap string
+	env             HookEnv
+}
+
+func TestStoreCheckoutDelegateSuite(t *testing.T) {
+	suite.Run(t, new(StoreCheckoutDelegateSuite))
+}
+
+func (s *StoreCheckoutDelegateSuite) SetupTest() {
+	s.repo = testkit.NewRepository(s.T(), map[string]string{"magus.yaml": "{}\n"})
+	s.store = s.repo.Root()
+	s.session = s.repo.AddWorktree("session").Root()
+	testkit.Isolate(s.T())
+	s.cacheDir, s.scrap = s.T().TempDir(), s.T().TempDir()
+	s.env = testHookEnv()
+	s.env.OpenJobs = func(_ context.Context, root string) (*jobs.Store, error) {
+		return jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: s.cacheDir, Root: root, DryRun: true}), nil
+	}
+	s.env.CacheDir = func(string) func(string) (string, error) {
+		return func(string) (string, error) { return s.cacheDir, nil }
+	}
+	s.runAs(filepath.Join(s.session, "magus"))
+	s.declare(jobtypes.Job{ID: "reader", State: jobtypes.StateDeclared, ReadOnly: true, Authority: s.repo.Head()})
+}
+
+func (s *StoreCheckoutDelegateSuite) runAs(bin string) {
+	s.env.HookBinaryPath = func() (string, error) { return bin, nil }
+}
+
+// declare writes row through a store opened in the store checkout, which
+// stamps that checkout as the one the row was forked in.
+func (s *StoreCheckoutDelegateSuite) declare(row jobtypes.Job) {
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: s.cacheDir, Root: s.store})
+	_, err := store.Update(s.T().Context(), row.ID, func(cur *jobtypes.Job) { *cur = row })
+	s.Require().NoError(err)
+}
+
+// pin records own as the binary of another live row's worktree in the store checkout.
+func (s *StoreCheckoutDelegateSuite) pin(own string) string {
+	digest, err := jobs.BinaryDigest(own)
+	s.Require().NoError(err)
+	s.declare(jobtypes.Job{ID: "pinned", State: jobtypes.StateDeclared, Paths: jobtypes.Paths{Write: []string{"a.go"}}})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: s.cacheDir, Root: s.session})
+	_, err = store.RecordWorktree(s.T().Context(), "pinned", jobtypes.Worktree{Root: s.store, Binary: own, BinaryDigest: digest})
+	s.Require().NoError(err)
+	return own
+}
+
+// call is a hook call under lease writing into a scratch directory outside any checkout.
+func (s *StoreCheckoutDelegateSuite) call(lease string) (HookCall, string) {
+	input := fmt.Sprintf(`{"cwd":%q,"tool_name":"Write","tool_input":{"file_path":%q}}`, s.session, filepath.Join(s.scrap, "notes.txt"))
+	return HookCall{
+		Flags:  flags.ShellFlags{Lease: lease, Transport: "hooks"},
+		Argv:   []string{"shell", "--transport", "hooks"},
+		Output: output.Options{Format: output.Text},
+	}, input
+}
+
+func (s *StoreCheckoutDelegateSuite) hand(offered string, decision verdict.Decision) (handled bool, note, out string, err error) {
+	call, input := s.call("reader")
+	var stdout bytes.Buffer
+	handled, note, err = s.env.delegateToStore(s.T().Context(), call, offered, verdict.Judgment{Decision: decision}, input, &stdout, &bytes.Buffer{})
+	return handled, note, stdout.String(), err
+}
+
+func (s *StoreCheckoutDelegateSuite) TestARefusedCallIsHandedToTheStoreCheckoutsPinnedBinary() {
+	own := s.pin(placeStub(s.T(), s.store, s.repo.Head(), "judged in the store checkout", 0))
+	handled, note, out, err := s.hand(own, verdict.Deny)
+	s.Require().NoError(err)
+	s.True(handled)
+	s.Empty(note)
+	s.Equal("judged in the store checkout", out)
+}
+
+func (s *StoreCheckoutDelegateSuite) TestAnUnpinnedStoreBinaryIsDeclinedAndSaysWhy() {
+	own := placeStub(s.T(), s.store, s.repo.Head(), "judged in the store checkout", 0)
+	handled, note, out, err := s.hand(own, verdict.Deny)
+	s.Require().NoError(err)
+	s.False(handled)
+	s.Empty(out)
+	s.Contains(note, "not by "+own)
+	s.Contains(note, "no live job row records it")
+}
+
+func (s *StoreCheckoutDelegateSuite) TestADeferIsNeverHandedOn() {
+	own := s.pin(placeStub(s.T(), s.store, s.repo.Head(), "judged in the store checkout", 0))
+	handled, note, _, err := s.hand(own, verdict.Defer)
+	s.Require().NoError(err)
+	s.False(handled)
+	s.Empty(note)
+}
+
+func (s *StoreCheckoutDelegateSuite) TestNothingOfferedHandsNothingOn() {
+	handled, note, _, err := s.hand("", verdict.Deny)
+	s.Require().NoError(err)
+	s.False(handled)
+	s.Empty(note)
+}
+
+// judgeAt is the delegate's side: the store binary accepts a call that lands
+// in no checkout only when the call's lease names its checkout.
+func (s *StoreCheckoutDelegateSuite) judgeAt(lease string) (note, root string, err error) {
+	own := placeStub(s.T(), s.store, s.repo.Head(), "", 0)
+	s.runAs(own)
+	call, input := s.call(lease)
+	ctx := context.WithValue(s.T().Context(), delegatedByKey{}, filepath.Join(s.session, "magus"))
+	return s.env.judgeAt(ctx, call, input, "", "")
+}
+
+func (s *StoreCheckoutDelegateSuite) TestTheStoreBinaryJudgesACallHandedToItUnderTheLease() {
+	note, root, err := s.judgeAt("reader")
+	s.Require().NoError(err)
+	s.Empty(root, "the call's own location stands, so its lease resolves as the session's did")
+	s.Contains(note, s.store)
+}
+
+func (s *StoreCheckoutDelegateSuite) TestARowWithItsOwnCheckoutKeepsTheDelegateUnverified() {
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: s.cacheDir, Root: s.store})
+	_, err := store.RecordWorktree(s.T().Context(), "reader", jobtypes.Worktree{Root: s.session})
+	s.Require().NoError(err)
+	_, _, err = s.judgeAt("reader")
+	s.Require().Error(err)
+	s.Contains(err.Error(), "workdir")
+}
+
+func (s *StoreCheckoutDelegateSuite) TestAnUnleasedCallKeepsTheDelegateUnverified() {
+	_, _, err := s.judgeAt("")
+	s.Require().Error(err)
+	s.Contains(err.Error(), "workdir")
+}

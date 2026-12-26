@@ -33,8 +33,8 @@ type UnverifiedFile struct {
 	Declared bool `json:"declared,omitempty"`
 	// Commands are at most three `magus run` lines whose target reads the file: targets this
 	// checkout ran over it first, then magusfile targets whose declared inputs or outputs
-	// claim it, never a target that declares outputs for a file that is only its input.
-	// Empty for a file no target declares, and for one only such targets read.
+	// claim it. A target that declares outputs and holds the file only as an input is named
+	// after every other. Empty for a file no target declares.
 	Commands []string `json:"commands,omitempty"`
 }
 

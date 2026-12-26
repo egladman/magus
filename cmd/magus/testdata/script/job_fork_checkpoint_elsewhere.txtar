@@ -27,6 +27,22 @@ stderr 'pass --checkout <dir>'
 exec magus job fork here --read-only --instructions 'read the landing tree'
 stderr 'so here is taken there too'
 
+# A child of a parent bound elsewhere. The writing one records the head of the checkout
+# it inherits; the read-only one is bound to none and is taken where it was forked.
+cd $WORK/shop
+exec magus job fork dock --write-paths magusfile.buzz --check 'test .' --instructions 'load the dock' --checkout $WORK/dock
+exec git -C $WORK/dock commit -q --allow-empty -m 'docked'
+exec git -C $WORK/dock rev-parse HEAD
+cp stdout $WORK/dock.head
+exec magus job fork crate --parent dock --write-paths magusfile.buzz --check 'test .' --instructions 'pack a crate'
+stderr 'so crate is taken there too'
+exec magus describe job crate -o template='{{.job.authority}}{{"\n"}}'
+cmp stdout $WORK/dock.head
+
+exec magus job fork reader --parent dock --read-only --instructions 'read the dock'
+stderr 'reader is read-only, so it is not bound to'
+exec magus job exec reader
+
 -- shop/.gitignore --
 .magus/
 -- shop/magus.yaml --

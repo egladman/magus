@@ -72,7 +72,7 @@ func TestAbandonEndsATreeOnlyWhenEveryLiveDescendantIsNamed(t *testing.T) {
 	)
 	s := NewStore(loc)
 
-	ended, already, refused := Abandon(t.Context(), s, []string{"plan", "plan/a"})
+	ended, already, refused := Abandon(t.Context(), s, []string{"plan", "plan/a"}, OpenChanges{})
 	assert.Empty(t, already)
 	require.Len(t, refused, 1)
 	assert.Contains(t, refused[0].Error(), "ending plan would end 1 live job(s) below it: plan/b")
@@ -80,7 +80,7 @@ func TestAbandonEndsATreeOnlyWhenEveryLiveDescendantIsNamed(t *testing.T) {
 	assert.Equal(t, "plan/a", ended[0].ID)
 	assert.Equal(t, job.StateRunning, storedRows(t, s)["plan"].State)
 
-	ended, already, refused = Abandon(t.Context(), s, []string{"plan", "plan/b", "plan"})
+	ended, already, refused = Abandon(t.Context(), s, []string{"plan", "plan/b", "plan"}, OpenChanges{})
 	assert.Empty(t, already)
 	require.Empty(t, refused)
 	ids := make([]string, len(ended))
@@ -93,7 +93,7 @@ func TestAbandonEndsATreeOnlyWhenEveryLiveDescendantIsNamed(t *testing.T) {
 		assert.Equal(t, job.StateNoReturn, r.State, id)
 	}
 
-	ended, already, refused = Abandon(t.Context(), s, []string{"plan/a"})
+	ended, already, refused = Abandon(t.Context(), s, []string{"plan/a"}, OpenChanges{})
 	assert.Empty(t, ended)
 	assert.Empty(t, refused, "ending a row again asks for what is already true")
 	assert.Equal(t, []error{&alreadyEndedError{Row: rows["plan/a"]}}, already)
@@ -111,7 +111,7 @@ func TestAbandonUnderADryRunWritesNothing(t *testing.T) {
 	dry := loc
 	dry.DryRun = true
 
-	ended, already, refused := Abandon(t.Context(), NewStore(dry), []string{"plan", "plan/a"})
+	ended, already, refused := Abandon(t.Context(), NewStore(dry), []string{"plan", "plan/a"}, OpenChanges{})
 	assert.Empty(t, already)
 	require.Empty(t, refused)
 	ids := make([]string, len(ended))
@@ -191,7 +191,7 @@ func TestAbandonWaitsOnAPersonWhenARestatedDescendantHoldsWork(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(repo.Root(), "a.txt"), []byte("half done\n"), 0o644))
 
 	for range 2 {
-		ended, _, refused := Abandon(t.Context(), s, []string{"plan", "plan/w"})
+		ended, _, refused := Abandon(t.Context(), s, []string{"plan", "plan/w"}, OpenChanges{})
 		assert.Empty(t, ended)
 		require.Len(t, refused, 1)
 		assert.Contains(t, refused[0].Error(), fmt.Sprintf("plan/w (running, session holder, held in %s): 1 uncommitted path(s) in its write paths, first a.txt", repo.Root()))
@@ -210,7 +210,7 @@ func TestAbandonWaitsOnAPersonWhenARestatedDescendantHoldsWork(t *testing.T) {
 	}
 
 	dispose(t, repo.Root(), requests[0].ID)
-	ended, _, refused := Abandon(t.Context(), s, []string{"plan", "plan/w"})
+	ended, _, refused := Abandon(t.Context(), s, []string{"plan", "plan/w"}, OpenChanges{})
 	require.Empty(t, refused)
 	require.Len(t, ended, 2)
 	assert.Empty(t, endRequests(t, repo.Root()))
@@ -224,7 +224,7 @@ func TestAbandonNeedsNoPersonForADescendantHoldingNoWork(t *testing.T) {
 	seed(t, s, job.Job{ID: "plan/w", Parent: "plan", State: job.StateRunning, Paths: job.Paths{Write: []string{"a.txt"}}, CheckoutRoot: repo.Root()})
 	require.NoError(t, os.WriteFile(filepath.Join(repo.Root(), "other.txt"), []byte("not its paths\n"), 0o644))
 
-	ended, _, refused := Abandon(t.Context(), s, []string{"plan", "plan/w"})
+	ended, _, refused := Abandon(t.Context(), s, []string{"plan", "plan/w"}, OpenChanges{})
 	require.Empty(t, refused)
 	assert.Len(t, ended, 2)
 	assert.Empty(t, endRequests(t, repo.Root()))
@@ -236,7 +236,7 @@ func TestAbandonWaitsOnAPersonWhenADescendantsCheckIsRunning(t *testing.T) {
 		job.Job{ID: "plan", State: job.StateRunning, ReadOnly: true},
 		job.Job{ID: "plan/w", Parent: "plan", State: job.StateRunning, ReadOnly: true, LastRun: &job.Run{Invocation: "inv-1"}},
 	)
-	ended, _, refused := Abandon(t.Context(), NewStore(loc), []string{"plan", "plan/w"})
+	ended, _, refused := Abandon(t.Context(), NewStore(loc), []string{"plan", "plan/w"}, OpenChanges{})
 	assert.Empty(t, ended)
 	require.Len(t, refused, 1)
 	assert.Contains(t, refused[0].Error(), "its check is still running as invocation inv-1")

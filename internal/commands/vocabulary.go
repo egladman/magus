@@ -196,7 +196,6 @@ var vocabulary = []concept{
 	{Flag: "since"},
 	{Flag: "skip"},
 	{Flag: "skip-lines"},
-	{Flag: "slots"},
 	{Flag: "socket"},
 	{Flag: "source"},
 	{Flag: "spell"},

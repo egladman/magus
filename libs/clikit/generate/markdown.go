@@ -14,8 +14,10 @@ import (
 // <name>-<command>.md, each opening with YAML frontmatter (title, description,
 // tags) and naming source as the file it is generated from. The definition lists
 // use the PHP Markdown Extra syntax ("term\n: body"). The program page's
-// Environment lists config's variables.
+// Environment lists config's variables. A Hidden command gets no page and no
+// mention.
 func Markdown(root command.Command, config configuration.ConfigurationSpec, source string) ([]Page, error) {
+	root = root.Visible()
 	pages := make([]Page, 0, 1+len(root.Children))
 	main, err := renderMainMD(root, config, source)
 	if err != nil {

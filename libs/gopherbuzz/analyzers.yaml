@@ -223,3 +223,17 @@ proofread:
     vm/vm_test.go: {code-comment-sentence: 1, comment-caps: 2}
     zdef_decl.go: {code-comment-budget: 4, code-comment-sentence: 5, comment-caps: 1, comment-history: 1}
     zdef_decl_test.go: {code-comment-budget: 1, code-comment-sentence: 2}
+
+namewords:
+  # file: [Recv.Name or Name] of each function or method whose name ends in a word
+  # libs/conventions/namewords/refused-words.yaml refuses. namewords judges the .go
+  # rows, hack/lint/names-say-what-not-where.buzz the .buzz rows. The list only shrinks.
+  baseline:
+    benchmarks/buzzgen/workloads/bent/piecetable/gen/piecetable.buzz: [Table.insertAt, Table.removeAt]
+    benchmarks/buzzgen/workloads/bent/piecetable/piecetable.go: [Table.insertAt, Table.removeAt]
+    benchmarks/buzzgen/workloads/bent/tokenizer/gen/shim.buzz: [readAt]
+    buzzgen/refuse.go: [refuseAt]
+    parser.go: [parser.peekAt]
+    token/token.go: [scanner.peekByteAt]
+    vm/chunk.go: [Chunk.LineAt, Chunk.lineAt]
+    vm/value.go: [Value.ObjectFieldAt, mapObj.removeAt]

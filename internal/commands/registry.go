@@ -670,7 +670,8 @@ Subcommands (the first argument):
   diff     Nodes and edges added, removed, or changed relative to a baseline
            export or a git revision (--rev): the PR-review blast-radius
            artifact, emit as json or markdown for a CI comment.`,
-	Usage: "magus graph <build|push|pull|deps|export|stats|diff> [flags]",
+	Usage:  "magus graph <build|push|pull|deps|export|stats|diff> [flags]",
+	Closed: true,
 	Children: []command.Command{
 		{
 			Name:   "build",
@@ -802,7 +803,8 @@ names a username and a secret reference, resolved through the workspace's
 secret provider. --username overrides it and reads the password from stdin.
 With neither, requests are anonymous. A new GHCR package is private until
 its owner makes it public in the package settings; magus never changes it.`,
-	Usage: "magus spell <build|push|pull|ls|lock> [args] [flags]",
+	Usage:  "magus spell <build|push|pull|ls|lock> [args] [flags]",
+	Closed: true,
 	Children: []command.Command{
 		{
 			Name:   "build",
@@ -1026,7 +1028,8 @@ replaced: set stops and names the build to update to.
 
 Configuration is stored in magus.yaml (or .magus.yaml). The canonical
 locations are the workspace root and $XDG_CONFIG_HOME/magus/.`,
-	Usage: "magus config <view|set|history|cache|mcp> [flags]",
+	Usage:  "magus config <view|set|history|cache|mcp|token|console> [flags]",
+	Closed: true,
 	// Nested to match the real tree. These were five flat children with no flags,
 	// while the CLI parses four levels deep and binds fourteen flags across six of
 	// them, every one of which was documented nowhere, because a child could not
@@ -1181,7 +1184,8 @@ locations are the workspace root and $XDG_CONFIG_HOME/magus/.`,
 	},
 }
 
-var serverCommand = command.Command{
+// Server is `magus server`. cmd/magus names its targets from Children.
+var Server = command.Command{
 	Name:        "server",
 	Short:       "The background processes: the server (MCP, the console, APIs, jobs) and the broker",
 	Description: "Start, stop, reload or report the magus server a person starts (MCP over HTTP, the console, the APIs, background jobs and the warm graph and symbol watch) and the broker that holds this host's capacity.",
@@ -1214,7 +1218,11 @@ Signals:
   SIGTERM, SIGINT  stop: close the socket, cancel the runs it adopted, and
                    wait up to shutdown_grace (default 5m) for them to unwind
   a second one     exit now`,
-	Usage: "magus server <start|stop|status|reload|broker> [flags]",
+	Usage:  "magus server <start|stop|status|reload|broker|check-drift|help> [flags]",
+	Closed: true,
+	Flags: []command.Flag{
+		{Name: "foreground", Kind: command.Bool, Default: false, Doc: "The form a detached `server start` runs as: serve in the foreground"},
+	},
 	Children: []command.Command{
 		{
 			Name:               "start",
@@ -1255,6 +1263,11 @@ Signals:
 				{Name: "push", Kind: command.StringList, Doc: "One ref a push sends, as `<remote object>:<local object>`; repeatable"},
 			},
 		},
+		{Name: "rotate-activities", Hidden: true, Effect: command.EffectLocalWrite, Short: "Trim the activity trail to its cap and drop orphaned payload blobs (the worker for `magus job run rotate-activities`)"},
+		{Name: "rotate-logs", Hidden: true, Effect: command.EffectLocalWrite, Short: "Trim the invocation run-log journals to their cap (the worker for `magus job run rotate-logs`)"},
+		{Name: "prune-preserved", Hidden: true, Effect: command.EffectLocalWrite, Short: "Drop working-copy captures past their retention (the worker for `magus job run prune-preserved`)"},
+		{Name: "check-review", Hidden: true, Effect: command.EffectLocalWrite, Short: "Note when a review this tree took part in has merged (the worker for `magus job run check-review`)"},
+		{Name: "help", Effect: command.EffectRead, UnstructuredOutput: true, Short: "Print this command's usage"}, // stdout is the usage text
 	},
 	Examples: []command.Example{
 		{Comment: "Start the server (auto-backgrounds)", Command: "magus server start"},
@@ -1807,7 +1820,8 @@ prints the path, what ran, and the command that removes it: checkout --remove
 	// No parent Flags: `magus vcs` takes none of its own, and a flag declared on the
 	// parent lands in one merged Options section on the man page and in every child's
 	// generated binder.
-	Usage: "magus vcs <ls-files|resolve|checkpoint|checkout|merge-driver> [flags]",
+	Usage:  "magus vcs <ls-files|resolve|checkpoint|checkout|merge-driver> [flags]",
+	Closed: true,
 	Children: []command.Command{
 		{
 			Name:   "ls-files",
@@ -1914,7 +1928,8 @@ and every relative path resolves against it. The provider is a built-in name
 (github) or a Buzz script. Every verb prints JSONL events (mergequeue.event/v1alpha1)
 on stdout; ls and describe print their document instead. The global --dry-run makes
 apply report what would merge and call nothing on the provider.`,
-	Usage: "magus queue <describe|ls|plan|validate|gate|apply|reviews> [flags]",
+	Usage:  "magus queue <describe|ls|plan|validate|gate|apply|reviews> [flags]",
+	Closed: true,
 	Children: []command.Command{
 		{
 			Name:   "describe",
@@ -2492,7 +2507,8 @@ a place in a queue.
 
 Reading is elsewhere, on the verbs that read everywhere else: magus ls jobs lists
 them and magus describe job prints one job's terms.`,
-	Usage: "magus job <fork|apply|exec|exit|reap|watch|run|graph|rm|prune|pause|resume|stop> [flags]",
+	Usage:  "magus job <fork|apply|write-paths|exec|exit|reap|watch|run|graph|rm|prune|pause|resume|stop|pin|advance|grant> [flags]",
+	Closed: true,
 	Children: []command.Command{
 		{
 			Name:   "fork",
@@ -2606,7 +2622,6 @@ declaration claim, including any commas. Use --dry-run to preview the change.`,
 			Description: "Record the base this tree is on, as `magus vcs checkpoint -o name` prints it, and the checkout the job was taken in. The guard binds the caller to the job by the session and subagent its host names, else by this checkout.",
 			Flags: []command.Flag{
 				{Name: "timeout", Kind: command.Duration, Effect: command.EffectRun, Unit: "m", Doc: "Run the command after -- and stop its whole process group once this long has passed (e.g. 20m); exits 124 at the deadline"},
-				{Name: "slots", Kind: command.Int, Default: 1, Doc: "With --timeout: the machine budget slots the command takes while it runs"},
 			},
 		},
 		{
@@ -2970,7 +2985,8 @@ There is no put. Notes are written by a person in their own editor and
 committed under their own name, which is what makes git attribution meaningful
 and what keeps the store worth trusting. Set knowledge.notes.path in magus.yaml
 to declare where they live; with nothing declared the feature is inert.`,
-	Usage: "magus notes <ls|get|edit|verify|capture> [flags]",
+	Usage:  "magus notes <ls|get|edit|verify|capture> [flags]",
+	Closed: true,
 	Children: []command.Command{
 		{
 			Name:   "ls",
@@ -3057,6 +3073,14 @@ var buzzCommand = command.Command{
 	},
 }
 
+// AgentHarness is `magus agent harness`. cmd/magus prints its usage from Children.
+var AgentHarness = command.Command{Name: "harness", Short: "Install runtimes and skills, link sources, or verify harnesses", Closed: true, Children: []command.Command{
+	{Name: "verify", Effect: command.EffectRead, Short: "Verify a descriptor and its configured hook file by actually probing the wired guard command", Flags: []command.Flag{{Name: "id", Kind: command.String, Doc: "Harness ID; omit to verify every magusfile-wired provider"}}},
+	{Name: "install", Effect: command.EffectLocalWrite, Short: "Install the runtime and skills declared by a harness", Flags: []command.Flag{{Name: "id", Kind: command.String, Doc: "Harness ID; omit to install every magusfile-wired provider"}}},
+	{Name: "link", Effect: command.EffectLocalWrite, Short: "Create workspace source links from a JSON plan on stdin", Flags: []command.Flag{{Name: "stdin", Kind: command.Bool, Default: false, Doc: "Read destination-to-source links as JSON from stdin (required)"}}},
+	{Name: "help", Effect: command.EffectRead, UnstructuredOutput: true, Short: "Print this command's usage"}, // stdout is the usage text
+}}
+
 var agentCommand = command.Command{
 	Name:        "agent",
 	Short:       "Manage skills, harnesses, and agent feedback",
@@ -3096,13 +3120,11 @@ shape: magus query for a diagnostic code or a Buzz op, which magus refs
 (compiled-language symbols only) would miss, and magus refs otherwise. The
 text report prints the same command after each pattern, and run is empty for
 a pattern no graph verb fits.`,
-	Usage: "magus agent <install|harness|starter|adoption> [flags]",
+	Usage:  "magus agent <install|harness|starter|adoption> [flags]",
+	Closed: true,
 	Children: []command.Command{
 		{Name: "install", Effect: command.EffectLocalWrite, Short: "Render the embedded skills and write or stream them into named destinations"},
-		{Name: "harness", Short: "Install runtimes and skills, link sources, or verify harnesses", Children: []command.Command{
-			{Name: "verify", Effect: command.EffectRead, Short: "Verify a descriptor and its configured hook file by actually probing the wired guard command", Flags: []command.Flag{{Name: "id", Kind: command.String, Doc: "Harness ID; omit to verify every magusfile-wired provider"}}},
-			{Name: "install", Effect: command.EffectLocalWrite, Short: "Install the runtime and skills declared by a harness", Flags: []command.Flag{{Name: "id", Kind: command.String, Doc: "Harness ID; omit to install every magusfile-wired provider"}}},
-			{Name: "link", Effect: command.EffectLocalWrite, Short: "Create workspace source links from a JSON plan on stdin", Flags: []command.Flag{{Name: "stdin", Kind: command.Bool, Default: false, Doc: "Read destination-to-source links as JSON from stdin (required)"}}}}},
+		AgentHarness,
 		{Name: "starter", Effect: command.EffectRead, UnstructuredOutput: true, Short: "Print a starter AGENTS.md to stdout; never writes a file"}, // stdout is the AGENTS.md text
 		{Name: "adoption", Effect: command.EffectRead, Short: "Report how often agents used the knowledge graph versus a raw text search", Flags: []command.Flag{
 			{Name: "commands", Kind: command.String, Doc: "File of shell commands, one per line; without it commands are read from stdin"},

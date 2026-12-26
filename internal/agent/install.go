@@ -52,6 +52,9 @@ func ReportRemovedSkills(w io.Writer, removed []string, dryRun bool) {
 // (see Catalog.StaleSkillDirs), so a hand-authored skill beside them survives.
 // Under dryRun it touches nothing and returns what a run would write and remove.
 func (c *Catalog) InstallSkillTree(base, leaf string, force, dryRun bool) (written, changed, removed []string, err error) {
+	if _, err := c.hostSwitches(); err != nil {
+		return nil, nil, nil, fmt.Errorf("agent install: %w", err)
+	}
 	if dryRun {
 		if written, err = c.PlanSkillTree(base, leaf); err != nil {
 			return nil, nil, nil, err

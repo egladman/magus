@@ -211,7 +211,7 @@ A provider whose globs are missing, malformed, or matching no files **cannot be
 cached**. It runs every time and warns, because a fingerprint over nothing is a
 constant, and a constant pins one answer forever.
 
-`magus clean --cache` clears it, and `cache.immutable` suppresses the write.
+`magus clean --cache` clears it, and `cache.write.enabled: false` suppresses the write.
 
 ## When a provider is the wrong answer
 

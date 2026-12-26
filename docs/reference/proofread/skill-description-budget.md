@@ -1,17 +1,17 @@
 ---
 title: "skill-description-budget"
-description: "A rule that is off by default: it reports a skill description over 100 words once a decisions table turns it on."
+description: "A rule that is off by default: it reports a skill description over 200 characters once a decisions table turns it on."
 tags: [proofread, rules, skill-description-budget, off]
 aliases: [reference/prose/skill-description-budget]
 ---
 
 # skill-description-budget
 
-A rule that is off by default: it reports a skill description over 100 words once a decisions table turns it on.
+A rule that is off by default: it reports a skill description over 200 characters once a decisions table turns it on.
 
 ## What it catches
 
-A skill description over 100 words.
+A skill description over 200 characters.
 
 ## Dimension
 
@@ -20,7 +20,7 @@ the dimension of its rule, the cost it names to the reader.
 
 ## Why
 
-The host lists each skill by its description. Those words load even in sessions that never use the skill. The budget is the 75th percentile of the original shipped descriptions.
+The host lists each skill by its description. Those characters load even in sessions that never use the skill, so the budget leaves room to pick the skill and no more. A project may only tighten it.
 
 ## Default decision
 

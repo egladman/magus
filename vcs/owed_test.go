@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
@@ -89,6 +90,79 @@ func TestOwedRegenerationOutsideARepository(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
+
+// OwedWriterSuite pins that a writer leaves a record it cannot read as it was.
+// Rewriting one would lose what it says is owed.
+type OwedWriterSuite struct {
+	suite.Suite
+	dir  string
+	path string
+}
+
+func TestOwedWriterSuite(t *testing.T) { suite.Run(t, new(OwedWriterSuite)) }
+
+func (s *OwedWriterSuite) SetupTest() {
+	s.dir = testkit.NewRepository(s.T(), map[string]string{"a.txt": "a\n"}).Root()
+	path, err := OwedRegenerationPath(s.T().Context(), s.dir)
+	s.Require().NoError(err)
+	s.path = path
+}
+
+func (s *OwedWriterSuite) TestRecordRefusesAnIntegerStamp() {
+	s.writeRecord(integerStampRecord)
+
+	_, err := RecordOwedRegeneration(s.T().Context(), s.dir, OwedRegeneration{Project: ".", Target: "generate", Paths: []string{"gen/b.md"}})
+
+	s.Require().ErrorContains(err, "record carries no api_version")
+	s.Require().ErrorContains(err, "run the generate targets it names by hand, then delete it")
+	s.assertRecord(integerStampRecord)
+}
+
+func (s *OwedWriterSuite) TestDropRefusesAnIntegerStamp() {
+	s.writeRecord(integerStampRecord)
+
+	err := DropOwedRegenerations(s.T().Context(), s.dir, []OwedRegeneration{{Project: ".", Target: "generate", Paths: []string{"gen/a.md"}}})
+
+	s.Require().ErrorContains(err, "record carries no api_version")
+	s.Require().ErrorContains(err, "run the generate targets it names by hand, then delete it")
+	s.assertRecord(integerStampRecord)
+}
+
+func (s *OwedWriterSuite) TestRecordRefusesANewerVersion() {
+	s.writeRecord(newerVersionRecord)
+
+	_, err := RecordOwedRegeneration(s.T().Context(), s.dir, OwedRegeneration{Project: ".", Target: "generate", Paths: []string{"gen/b.md"}})
+
+	s.Require().ErrorContains(err, "newer than")
+	s.Require().ErrorContains(err, "upgrade magus")
+	s.assertRecord(newerVersionRecord)
+}
+
+func (s *OwedWriterSuite) TestDropRefusesANewerVersion() {
+	s.writeRecord(newerVersionRecord)
+
+	err := DropOwedRegenerations(s.T().Context(), s.dir, []OwedRegeneration{{Project: ".", Target: "generate", Paths: []string{"gen/a.md"}}})
+
+	s.Require().ErrorContains(err, "newer than")
+	s.Require().ErrorContains(err, "upgrade magus")
+	s.assertRecord(newerVersionRecord)
+}
+
+func (s *OwedWriterSuite) writeRecord(record string) {
+	s.Require().NoError(os.WriteFile(s.path, []byte(record), 0o644))
+}
+
+func (s *OwedWriterSuite) assertRecord(want string) {
+	got, err := os.ReadFile(s.path)
+	s.Require().NoError(err)
+	s.Equal(want, string(got))
+}
+
+// Each record owes a path the drop settles, so an accepting writer changes its bytes.
+const (
+	integerStampRecord = "{\"schema_version\": 1, \"owed\": [{\"project\": \".\", \"target\": \"generate\", \"paths\": [\"gen/a.md\"]}]}"
+	newerVersionRecord = "{\"api_version\": \"magus.owed/v1alpha99\", \"owed\": [{\"project\": \".\", \"target\": \"generate\", \"paths\": [\"gen/a.md\"]}]}"
+)
 
 func absoluteGitDir(t *testing.T, dir string) string {
 	t.Helper()

@@ -321,6 +321,8 @@ flag run/step
 flag run/timeout
 flag run/upstream
 flag run/volatility-retry
+flag server/foreground
+flag server/no-foreground
 flag session/all
 flag session/brief
 flag session/limit
@@ -433,6 +435,7 @@ guard-rule leased-path
 guard-rule magus-timeout
 guard-rule merge-side-checkout
 guard-rule model-tier-context-cap
+guard-rule model-tier-scope
 guard-rule monitor-duplicate
 guard-rule monitor-pile
 guard-rule needs-approval

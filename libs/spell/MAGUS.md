@@ -4,7 +4,7 @@
 
 Up: [workspace index](../../MAGUS.md)
 
-Depends on: [libs/proofread](../proofread/MAGUS.md)
+Depends on: [libs/proofread](../proofread/MAGUS.md), [libs/textsearch](../textsearch/MAGUS.md)
 
 Query: `magus query project=libs/spell`
 

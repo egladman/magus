@@ -95,10 +95,32 @@ func (s *ExecuteSuite) TestARootWithARunTakesAnOperandNoChildNames() {
 	s.Equal([]string{"script.sh"}, args)
 }
 
+func (s *ExecuteSuite) TestAClosedRootWithARunRefusesAnOperandNoChildNames() {
+	root := Command{Name: "tool", Closed: true, Run: noop, Children: []Command{{Name: "shots", Run: noop}}}
+	s.Equal(exit.Usage, s.execute(root, []string{"script.sh"}))
+	s.Equal("tool: unknown command \"script.sh\", want one of shots: `tool -h` lists them\n", s.stderr.String())
+	s.Equal(exit.OK, s.execute(root, nil))
+}
+
 func (s *ExecuteSuite) TestAnUnknownFlagNamesTheNearestAndTheProgramsHelp() {
 	root := Command{Name: "magus-tool", Flags: []Flag{{Name: "out", Kind: String}}, Run: noop}
 	s.Equal(exit.Usage, s.execute(root, []string{"-otu", "x"}))
 	s.Equal("magus-tool: flag provided but not defined: -otu: did you mean -out? `magus-tool -h` lists the flags\n", s.stderr.String())
+}
+
+func (s *ExecuteSuite) TestAHiddenChildRunsButHelpLeavesItOut() {
+	ran := false
+	root := Command{Name: "tool", Children: []Command{
+		{Name: "gen", Short: "Write them", Run: noop},
+		{Name: "rotate", Short: "Trim them", Hidden: true, Run: func(context.Context, Invocation) error { ran = true; return nil }},
+	}}
+	s.Equal(exit.OK, s.execute(root, []string{"rotate"}))
+	s.True(ran)
+	s.Equal(exit.OK, s.execute(root, []string{"-h"}))
+	s.Contains(s.stdout.String(), "gen  Write them")
+	s.NotContains(s.stdout.String(), "rotate")
+	s.Equal(exit.Usage, s.execute(root, []string{"bogus"}))
+	s.NotContains(s.stderr.String(), "rotate")
 }
 
 func (s *ExecuteSuite) TestHelpPrintsTheDeclarationToStdout() {

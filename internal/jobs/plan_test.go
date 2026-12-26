@@ -1695,3 +1695,99 @@ func (s *derivedNoticeSuite) TestAListOfTwelveStaysWhole() {
 	s.Contains(got, "f11.go")
 	s.NotContains(got, "not shown")
 }
+
+const targetMagusfile = `import "magus";
+
+magus\project({
+    "name": "demo",
+    "targets": {
+        "lint": {"timeout": "5m"},
+        "docs": {"timeout": "5m"},
+    },
+});
+
+export fun lint(ctx: magus\Context, args: [str]) > void {
+}
+`
+
+const (
+	targetKey      = "magusfile.buzz#project.targets.lint"
+	targetFunClaim = "magusfile.buzz#fun lint"
+)
+
+// TargetClaimSuite pins the claim a fork or a claim record derives on the function a
+// claimed target runs.
+type TargetClaimSuite struct {
+	suite.Suite
+	root  string
+	store *Store
+}
+
+func TestTargetClaimSuite(t *testing.T) { suite.Run(t, new(TargetClaimSuite)) }
+
+func (s *TargetClaimSuite) SetupTest() {
+	s.root = testkit.NewRepository(s.T(), map[string]string{".gitattributes": "*.buzz diff=buzz\n", "magusfile.buzz": targetMagusfile}).Root()
+	s.store = NewStore(tempLocation(s.T(), s.root))
+}
+
+func (s *TargetClaimSuite) fork(paths ...string) ([]string, []string) {
+	merged, notices, err := resolveMerge(s.T().Context(), s.store, nil, "w", func(u *job.Job) {
+		u.Paths.Write, u.Check = paths, forkCheck()
+	}, nil)
+	s.Require().NoError(err)
+	var row job.Job
+	merged(&row)
+	return row.Paths.Write, notices
+}
+
+func (s *TargetClaimSuite) TestAForkClaimsTheFunctionTheTargetRunsAndSaysSo() {
+	paths, notices := s.fork(targetKey)
+
+	s.Equal([]string{targetKey, targetFunClaim}, paths)
+	s.Equal([]string{"job: w: added the claim `" + targetFunClaim + "` beside `" + targetKey +
+		"`: a target's settings and the function it runs change together"}, notices)
+}
+
+func (s *TargetClaimSuite) TestATargetWithNoFunctionOfItsNameDerivesNothing() {
+	paths, notices := s.fork("magusfile.buzz#project.targets.docs")
+
+	s.Equal([]string{"magusfile.buzz#project.targets.docs"}, paths)
+	s.Empty(notices)
+}
+
+func (s *TargetClaimSuite) TestAFunctionClaimAlreadyHeldIsNotDerivedAgain() {
+	for _, held := range []string{targetFunClaim, "magusfile.buzz#lint"} {
+		paths, notices := s.fork(targetKey, held)
+
+		s.Equal([]string{targetKey, held}, paths)
+		s.Empty(notices)
+	}
+}
+
+func (s *TargetClaimSuite) TestReapPassesAnEditToTheFunctionBody() {
+	paths, _ := s.fork(targetKey)
+	driver, _, err := claimDrivers(s.T().Context(), s.root, []string{"magusfile.buzz"})
+	s.Require().NoError(err)
+	edited := strings.Replace(targetMagusfile, "> void {\n}", "> void {\n    ctx.log(\"x\");\n}", 1)
+	regions, err := driver.RegionsBetween(s.T().Context(), s.root, "magusfile.buzz", []byte(targetMagusfile), []byte(edited))
+	s.Require().NoError(err)
+	s.Require().NotEmpty(regions)
+
+	grade := func(write []string) []string {
+		row := job.Job{ID: "w", Paths: job.Paths{Write: write}}
+		return claimViolations(row, Observed{RegionsKnown: true, Regions: regions}, unclaimedFootprint(row, regions))
+	}
+	s.NotEmpty(grade([]string{targetKey}), "the edit is outside the settings key")
+	s.Empty(grade(paths))
+}
+
+func (s *TargetClaimSuite) TestAClaimRecordBringsTheFunctionOnTheSameProof() {
+	reqs, err := expandCallerClaims(s.T().Context(), s.store, s.root, job.Job{ID: "w"},
+		[]job.ClaimRequest{{Path: targetKey, Because: "output:.:generate"}}, ClaimEnv{})
+
+	s.Require().NoError(err)
+	s.Equal([]job.ClaimRequest{
+		{Path: targetKey, Because: "output:.:generate"},
+		{Path: targetFunClaim, Because: "output:.:generate"},
+	}, reqs)
+}

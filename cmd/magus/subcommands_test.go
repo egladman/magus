@@ -378,7 +378,12 @@ func TestServerDispatcherChildrenAreDeclared(t *testing.T) {
 		hint.ServerStatus.Leaf(),
 		hint.ServerReload.Leaf(),
 		hint.ServerBroker.Leaf(),
-		jobs.NameCheckDrift, // declared for its flags; routed by its maintenance name
+		jobs.NameCheckDrift, // the job workers are routed by their maintenance names
+		jobs.NameRotateActivities,
+		jobs.NameRotateLogs,
+		jobs.NamePrunePreserved,
+		jobs.NameCheckReview,
+		"help",
 	}
 	slices.Sort(got)
 

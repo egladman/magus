@@ -107,7 +107,7 @@ and the one check it runs. It replaces any job with the same id.
 magus job fork <job> \
   --instructions 'move the store' \
   --write-paths internal/jobs/store.go,internal/jobs/store_test.go \
-  --check 'test internal/job'
+  --check 'test .'
 
 magus job fork --stdin < job.json   # the same job as a record
 magus job fork --schema             # what that record must satisfy
@@ -312,7 +312,7 @@ by hand from a table it wrote itself, and each leaves the decision where it was.
 intersect, each side's own declarations kept apart, because they are rarely the
 same string and which job claimed which is the part a reader acts on. Derived on
 the read and stored nowhere, so it cannot go out of date with the rows. A path
-is compared by containment (a job owning `internal/job` overlaps one owning
+is compared by containment (a job owning `internal/jobs` overlaps one owning
 `internal/jobs/store.go`) and a glob is judged by the directories it names, which
 over-reports rather than misses a pair. A job in a terminal state is in no pair,
 because a finished or released job is not competing for anything. Two jobs
@@ -523,10 +523,12 @@ file write and every command. It denies:
 It advises on one more: your own path, written from a base that diverges from
 the checkpoint you were handed.
 
-Whatever the row says, it also refuses `magus agent harness install`: the skills
-are what steer the holder, so only an unbound caller rewrites them. magus writes
-no hook wiring at all; `magus describe harness` prints it for a person to merge.
-The command refuses itself under the checkout's binding or a `BAGGAGE` claim; the
+Whatever the row says, it also refuses a typed `magus agent harness install`: the
+skills are what steer the holder. A target can reach the command too, so under the
+checkout's binding or a `BAGGAGE` claim the command only verifies. When nothing
+would change it passes and says it wrote nothing; otherwise it fails and names each
+path it would write or remove. The checkout's live integration job installs as an
+unbound caller does. `magus describe harness` prints what the host files need. The
 guard adds the subagent and session sources a command cannot see.
 
 A worker holding a checkout names it on every magus line: `<root>/magus -C <root> run

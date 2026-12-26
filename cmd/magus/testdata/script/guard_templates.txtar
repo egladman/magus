@@ -372,7 +372,7 @@ cd default-authoring
 stdin $WORK/deny-authoring.json
 exec magus buzz -s $__MAGUS_TEMPLATES/magus-path.buzz -- --agent-name $HOST_NAME
 stdout '"permissionDecision":"deny"'
-stdout 'Use the Magus splice tool'
+stdout 'Create or replace workspace content with splice'
 ! exists probe.txt
 cd $WORK
 

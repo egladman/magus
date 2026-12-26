@@ -137,7 +137,7 @@ She declares a job per half, from her main checkout:
 ```console
 $ magus job fork refactor/pricing --instructions 'totals are computed in cents' --write-paths pricing/total.sh --check 'test .'
 forked refactor/pricing, declared, with 1 write path(s). Its holder reads the terms with `magus describe job refactor/pricing` and takes it with `magus job exec refactor/pricing`
-model tier: bounded (rank 1), default: "the declared default" at magus/modeltiers
+model tier: bounded (rank 2), default: "the declared default" at magus/modeltiers
 referenced outside the write paths: files that use what the write paths define
   unknown, no symbol index answered; `magus graph build` builds one
 ```
@@ -189,7 +189,7 @@ it anyway: a divergence is a fact for the record, not a refusal. The terms:
 ```console
 $ magus describe job refactor/pricing
 job: refactor/pricing
-model tier: bounded (rank 1), default: "the declared default" at magus/modeltiers
+model tier: bounded (rank 2), default: "the declared default" at magus/modeltiers
 skills: short
 
 task
@@ -371,7 +371,7 @@ Ben's change needs `format.sh` too, and he declares it anyway:
 ```console
 $ magus job fork currency --instructions 'prices carry a currency code' --write-paths pricing/format.sh,checkout/tax.sh --check 'test .'
 forked currency, declared, with 2 write path(s). Its holder reads the terms with `magus describe job currency` and takes it with `magus job exec currency`
-model tier: bounded (rank 1), default: "the declared default" at magus/modeltiers
+model tier: bounded (rank 2), default: "the declared default" at magus/modeltiers
 referenced outside the write paths: files that use what the write paths define
   unknown, no symbol index answered; `magus graph build` builds one
 ```
@@ -458,7 +458,7 @@ and Ben's terms now list only `total.sh` as Ana's:
 ```console
 $ magus describe job currency
 job: currency
-model tier: bounded (rank 1), default: "the declared default" at magus/modeltiers
+model tier: bounded (rank 2), default: "the declared default" at magus/modeltiers
 skills: short
 
 task
@@ -733,9 +733,9 @@ done
 ```console
 $ magus job apply -f ci/jobs.jsonl
 created release/pricing, declared, with 1 write path(s)
-model tier: bounded (rank 1), default: "the declared default" at magus/modeltiers
+model tier: bounded (rank 2), default: "the declared default" at magus/modeltiers
 created release/tax, declared, with 1 write path(s)
-model tier: bounded (rank 1), default: "the declared default" at magus/modeltiers
+model tier: bounded (rank 2), default: "the declared default" at magus/modeltiers
 ```
 
 <!-- golden: job_people_ci.txtar pass.out -->

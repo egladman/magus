@@ -16,7 +16,7 @@ The default model-tier declaration: the ModelTier enum, cheapest first, its defa
 
 ### bounds
 
-bounds caps the context a routine worker may reach. It caps no tier's
+bounds caps the context a routine or bulk worker may reach.
 
 **Signature:** `modeltiers\bounds(tier) -> magus\agent\ModelTierBounds`
 
@@ -28,7 +28,7 @@ bounds caps the context a routine worker may reach. It caps no tier's
 
 ### skills
 
-skills is the skill variant a tier's workers load. Routine gets the
+skills is the skill variant a tier's workers load. Routine and bulk get
 
 **Signature:** `modeltiers\skills(tier) -> magus\agent\SkillVariant`
 

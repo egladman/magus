@@ -76,7 +76,7 @@ func TestParseMode(t *testing.T) {
 // written and read back, and take no part in matching.
 func TestPlatformCarriesOSVersionAndOSFeatures(t *testing.T) {
 	p := Platform{OS: "linux", Architecture: "amd64", Variant: "v3", OSVersion: "6.1", OSFeatures: []string{"example"}}
-	m, err := Assemble(t.Context(), Spec{Scratch: true, Platform: p}, filepath.Join(t.TempDir(), "out"))
+	m, err := Assemble(t.Context(), Spec{CreatedBy: "test", Scratch: true, Platform: p}, filepath.Join(t.TempDir(), "out"))
 	require.NoError(t, err)
 	cfg := readConfig(t, m)
 	assert.Equal(t, ocispec.Platform{OS: "linux", Architecture: "amd64", Variant: "v3", OSVersion: "6.1", OSFeatures: []string{"example"}}, cfg.Platform)

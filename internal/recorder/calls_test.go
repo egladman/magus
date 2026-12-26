@@ -1015,12 +1015,24 @@ func (s *CallsSuite) TestObservedCountsReturnsAnUndecodableBlobBesideTheCounts()
 	request := WritePayload(testContext(t), base, "agent", []byte("not json"))
 	AppendCall(testContext(t), base, journal.Call{Time: atMs(1), Kind: journal.CallKindAgentCommand, Origin: job.Origin{Session: "s1"}, Name: ToolShellCommand, Request: request})
 
-	reads, writes, shell, err := ObservedCounts(testContext(t), base, 100)
+	hosts, err := ObservedCounts(testContext(t), base, 100)
 
 	var undecodable *blobUndecodableError
 	require.ErrorAs(t, err, &undecodable)
 	assert.Equal(t, request.Ref, undecodable.Ref)
-	assert.Equal(t, [3]int{1, 0, 0}, [3]int{reads, writes, shell})
+	assert.Equal(t, map[string]ObservedTally{"": {Reads: 1}}, hosts)
+}
+
+func (s *CallsSuite) TestObservedCountsTalliesEachHostApart() {
+	base := s.T().TempDir()
+	AppendAgentCommand(testContext(s.T()), base, AgentCommand{Host: "alpha", Tool: ToolFileRead, Path: "a.go"})
+	AppendAgentCommand(testContext(s.T()), base, AgentCommand{Host: "alpha", Tool: ToolFileWrite, Path: "a.go"})
+	AppendAgentCommand(testContext(s.T()), base, AgentCommand{Host: "beta", Tool: ToolShellCommand, Command: "ls"})
+
+	hosts, err := ObservedCounts(testContext(s.T()), base, 100)
+
+	s.Require().NoError(err)
+	s.Equal(map[string]ObservedTally{"alpha": {Reads: 1, Writes: 1}, "beta": {Shell: 1}}, hosts)
 }
 
 // recordUndecodable writes an agent command whose request blob is not JSON.

@@ -37,6 +37,7 @@ type storeConfig struct {
 	hook     WriteHook
 	observe  func(context.Context, WriteResult)
 	retain   func(context.Context, *Rows, time.Time) error
+	fence    func(context.Context) error
 	sweep    func(context.Context, Rows) (Rows, error)
 	notices  func(Notice)
 	clock    func() time.Time
@@ -147,6 +148,13 @@ func WithAuthorizer(a Authorizer) Option {
 // row is kept.
 func WithRetention(retain func(ctx context.Context, rows *Rows, now time.Time) error) Option {
 	return func(c *Config) { set(c, "WithRetention", retain, retain == nil, &c.retain) }
+}
+
+// WithWriteFence runs fence before every write, row rewrites and log appends alike, and
+// before the write takes the lock or migrates the file. An error from fence refuses the
+// write with every file unchanged. Without it nothing is fenced.
+func WithWriteFence(fence func(ctx context.Context) error) Option {
+	return func(c *Config) { set(c, "WithWriteFence", fence, fence == nil, &c.fence) }
 }
 
 // WithSweep sets the sweep [Store.List] runs under [Swept], for a caller that ends rows it

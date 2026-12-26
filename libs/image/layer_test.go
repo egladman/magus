@@ -13,7 +13,7 @@ import (
 func (s *layerSuite) mixedSpec() Spec {
 	root := s.T().TempDir()
 	app := write(s.T(), filepath.Join(root, "app"), "binary", 0o755)
-	return Spec{Scratch: true, Platform: amd64,
+	return Spec{CreatedBy: "test", Scratch: true, Platform: amd64,
 		Files:       []File{{Source: app, Path: "/usr/local/bin/app", Mode: ModeExecutable}},
 		Trees:       []Tree{{Source: s.hostTree(), Path: "/", Exclude: []string{"bin"}, ModePolicy: ModePolicyFixed, Symlinks: SymlinkPolicyRefuse, UID: 7, GID: 8}},
 		Symlinks:    []Symlink{{Path: "/bin/app", Target: "../usr/local/bin/app"}},
@@ -69,14 +69,14 @@ func (s *layerSuite) TestAssembleWritesExactlyTheEntriesListed() {
 func (s *layerSuite) TestEntriesOverABaseAddsNoParents() {
 	root := s.T().TempDir()
 	app := write(s.T(), filepath.Join(root, "app"), "binary", 0o755)
-	got, err := Entries(s.T().Context(), Spec{Base: filepath.Join(root, "unread"), Platform: amd64,
+	got, err := Entries(s.T().Context(), Spec{CreatedBy: "test", Base: filepath.Join(root, "unread"), Platform: amd64,
 		Files: []File{{Source: app, Path: "/usr/local/bin/app", Mode: ModeExecutable}}})
 	s.Require().NoError(err, "the base is never opened")
 	s.Equal([]Entry{{Path: "/usr/local/bin/app", Kind: EntryFile, Mode: ModeExecutable, Size: 6, ModTime: time.Unix(0, 0), Origin: "files[0]"}}, got)
 }
 
 func (s *layerSuite) TestEntriesRefusesAFileSourceThatIsNotRegular() {
-	_, err := Entries(s.T().Context(), Spec{Scratch: true, Platform: amd64,
+	_, err := Entries(s.T().Context(), Spec{CreatedBy: "test", Scratch: true, Platform: amd64,
 		Files: []File{{Source: s.T().TempDir(), Path: "/x", Mode: ModeFile}}})
 	s.Require().ErrorContains(err, "files[0] /x")
 	s.Require().ErrorContains(err, "not a regular file")
@@ -98,7 +98,7 @@ func (s *layerSuite) hostTree() string {
 
 func (s *layerSuite) TestATreeMatchingNoFileIsRefusedNamingItsInclude() {
 	dest := filepath.Join(s.T().TempDir(), "out")
-	_, err := Assemble(s.T().Context(), Spec{Scratch: true, Platform: amd64, Trees: []Tree{
+	_, err := Assemble(s.T().Context(), Spec{CreatedBy: "test", Scratch: true, Platform: amd64, Trees: []Tree{
 		{Source: s.hostTree(), Path: "/", Include: []string{"*.conf"}, ModePolicy: ModePolicyFixed, Symlinks: SymlinkPolicyRefuse},
 	}}, dest)
 	s.Require().ErrorContains(err, `trees[0]`)
@@ -108,7 +108,7 @@ func (s *layerSuite) TestATreeMatchingNoFileIsRefusedNamingItsInclude() {
 
 func (s *layerSuite) TestADirectoryExcludeDropsEverythingBelowIt() {
 	root := s.T().TempDir()
-	m, err := Assemble(s.T().Context(), Spec{Scratch: true, Platform: amd64, Trees: []Tree{
+	m, err := Assemble(s.T().Context(), Spec{CreatedBy: "test", Scratch: true, Platform: amd64, Trees: []Tree{
 		{Source: s.hostTree(), Path: "/", Exclude: []string{"etc/ssl"}, ModePolicy: ModePolicyFixed, Symlinks: SymlinkPolicyRefuse},
 	}}, filepath.Join(root, "out"))
 	s.Require().NoError(err)
@@ -121,7 +121,7 @@ func (s *layerSuite) TestADirectoryExcludeDropsEverythingBelowIt() {
 
 func (s *layerSuite) TestExecutableBitOverATreeWithNoExecutableFileIsRefused() {
 	dest := filepath.Join(s.T().TempDir(), "out")
-	_, err := Assemble(s.T().Context(), Spec{Scratch: true, Platform: amd64, Trees: []Tree{
+	_, err := Assemble(s.T().Context(), Spec{CreatedBy: "test", Scratch: true, Platform: amd64, Trees: []Tree{
 		{Source: s.hostTree(), Path: "/opt", ModePolicy: ModePolicyExecutableBit, Symlinks: SymlinkPolicyRefuse},
 	}}, dest)
 	s.Require().ErrorContains(err, "trees[0]")
@@ -131,7 +131,7 @@ func (s *layerSuite) TestExecutableBitOverATreeWithNoExecutableFileIsRefused() {
 }
 
 func (s *layerSuite) TestAManifestWithNoLayerWritesAnEmptyLayersArray() {
-	m, err := Assemble(s.T().Context(), Spec{Scratch: true, Platform: amd64}, filepath.Join(s.T().TempDir(), "out"))
+	m, err := Assemble(s.T().Context(), Spec{CreatedBy: "test", Scratch: true, Platform: amd64}, filepath.Join(s.T().TempDir(), "out"))
 	s.Require().NoError(err)
 	data, err := os.ReadFile(blobPath(m.Path, m.Descriptor.Digest))
 	s.Require().NoError(err)

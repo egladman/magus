@@ -9,3 +9,10 @@ proofread:
   baseline:
     kustomize.buzz: {banner: 3, code-comment-budget: 2, code-comment-sentence: 4, comment-caps: 2}
     magusfile.buzz: {doc-path: 4}
+
+namewords:
+  # file: [Recv.Name or Name] of each function or method whose name ends in a word
+  # libs/conventions/namewords/refused-words.yaml refuses. namewords judges the .go
+  # rows, hack/lint/names-say-what-not-where.buzz the .buzz rows. The list only shrinks.
+  baseline:
+    kustomize.buzz: [valueAt]

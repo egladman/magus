@@ -1,10 +1,17 @@
+---
+name: gopherbuzz-self-improve
+description: "Make libs/gopherbuzz faster one proven change at a time: one benchmark, one traced line range, one hypothesis, one change, one measurement, kept only when benchstat and the tests prove it. Use when asked to optimize the gopherbuzz VM or JIT, or to run its benchmark loop. Repo-only; never shipped."
+metadata:
+  source: workspace
+---
+
 # Making gopherbuzz cheaper, one proven change at a time
 
-{{if .Full}}This is a loop for work inside magus's own repository, on `libs/gopherbuzz`. Each
+This is a loop for work inside magus's own repository, on `libs/gopherbuzz`. Each
 pass picks one benchmark, traces the lines that cost the most, makes one change to
 an opcode or to the machine code the JIT emits, and keeps the change only when a
 measurement proves it. Most attempts are reverted. The ledger of attempts is the
-product as much as the wins are.{{else}}Loop over `libs/gopherbuzz` in magus's own repository. One pass: one benchmark, one traced line range, one hypothesis, one change, one measurement. Keep only what is proven; record every attempt.{{end}}
+product as much as the wins are.
 
 ## What this loop never does
 
@@ -24,7 +31,7 @@ product as much as the wins are.{{else}}Loop over `libs/gopherbuzz` in magus's o
 2. Record the baseline, 10 runs:
 
    ```sh
-   {{cmd "run"}} go::go-test libs/gopherbuzz -s -- -run '^$' -bench '^BenchmarkLoopSum$' -count 10 -benchmem .
+   magus run go::go-test libs/gopherbuzz -s -- -run '^$' -bench '^BenchmarkLoopSum$' -count 10 -benchmem .
    ```
 
    Save the output the run's ref names as `old.txt`.
@@ -35,14 +42,14 @@ product as much as the wins are.{{else}}Loop over `libs/gopherbuzz` in magus's o
    BUZZ_JIT=0 buzz --trace 3-6 --trace-output trace-interpreted.jsonl program.buzz
    ```
 
-   {{if .Full}}The first shows the machine code that ran, in each `jit` entry's `code`. The second
+   The first shows the machine code that ran, in each `jit` entry's `code`. The second
    shows the opcodes of the same lines, in `ops`. `libs/gopherbuzz/docs/tracing.md`
    describes every field and what each layer leaves out. Read the header first: it
-   says which layers measured and why any did not.{{else}}First: machine code, in `jit[].code`. Second: opcodes, in `ops`. Fields and limits: `libs/gopherbuzz/docs/tracing.md`. Read the header first: it says which layers measured.{{end}}
+   says which layers measured and why any did not.
 4. Write one hypothesis, before changing anything. Name the opcode sequence or the
    emitted instructions, what is wasted, and what the trace should show afterward.
-   {{if .Full}}"`LoadName` runs 18 times for 6 passes; a slot load would run with no map lookup"
-   is a hypothesis. "Make the loop faster" is not.{{end}}
+   "`LoadName` runs 18 times for 6 passes; a slot load would run with no map lookup"
+   is a hypothesis. "Make the loop faster" is not.
 5. Make one change that tests it.
 6. Trace again. If the record does not show what the hypothesis predicted, the
    change did not do what was meant: revert it and record that.
@@ -50,12 +57,12 @@ product as much as the wins are.{{else}}Loop over `libs/gopherbuzz` in magus's o
 8. Run every test, natively, on both JIT architectures and with the JIT off:
 
    ```sh
-   {{cmd "run"}} test libs/gopherbuzz --no-default-charms
+   magus run test libs/gopherbuzz --no-default-charms
    ```
 
-   {{if .Full}}That target runs the default build under the race detector and the `buzz_safe`
+   That target runs the default build under the race detector and the `buzz_safe`
    build. Run it on an arm64 machine and on an amd64 machine. A cross build proves
-   only that the code compiles.{{else}}Run it on an arm64 machine and an amd64 machine. A cross build proves only that it compiles.{{end}}
+   only that the code compiles.
 9. Decide. Keep the change only when all of these hold:
    - benchstat reports the change as significant, with a p-value, at 10 runs each
      side, and it is faster;
@@ -64,7 +71,7 @@ product as much as the wins are.{{else}}Loop over `libs/gopherbuzz` in magus's o
    - the trace shows the predicted difference.
 
    Otherwise revert that change alone, by hand, and leave every other file as it was.
-   {{if .Full}}A `~` from benchstat is not a win. Neither is a faster median without a p-value.{{end}}
+   A `~` from benchstat is not a win. Neither is a faster median without a p-value.
 10. Append one line to the ledger, kept or not. Then start the next pass from step 1.
 
 ## The ledger

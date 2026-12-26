@@ -972,9 +972,19 @@ func (v saplingVCS) Preserve(ctx context.Context, dir string) (string, error) {
 	if !dirty {
 		return "", nil
 	}
+	sha, err := slCapture(ctx, dir, preserveMessage)
+	if err != nil {
+		return sha, fmt.Errorf("sl preserve: %w", err)
+	}
+	return sha, nil
+}
+
+// slCapture commits dir's working copy under message, unwinds the commit, and returns
+// it. A failure after the commit still returns its id.
+func slCapture(ctx context.Context, dir, message string) (string, error) {
 	pending, err := hgReadPending(ctx, "sl", dir)
 	if err != nil {
-		return "", fmt.Errorf("sl preserve: %w", err)
+		return "", err
 	}
 	run := func(args ...string) (string, error) {
 		cmd := vcsExec(ctx, "sl", args...)
@@ -982,21 +992,53 @@ func (v saplingVCS) Preserve(ctx context.Context, dir string) (string, error) {
 		out, err := cmd.CombinedOutput()
 		return strings.TrimSpace(string(out)), err
 	}
-	if out, err := run("commit", "--addremove", "-m", preserveMessage); err != nil {
-		return "", fmt.Errorf("sl preserve: commit: %w", withOutput(err, out))
+	if out, err := run("commit", "--addremove", "-m", message); err != nil {
+		return "", fmt.Errorf("commit: %w", withOutput(err, out))
 	}
 	sha, err := run("log", "-r", ".", "--template", "{node}")
 	if err != nil {
-		return "", fmt.Errorf("sl preserve: log: %w", err)
+		return "", fmt.Errorf("log: %w", err)
 	}
 	if out, err := run("uncommit"); err != nil {
-		return sha, fmt.Errorf("sl preserve: recorded %s but uncommit failed, so the working copy is parked on it: %w", sha, withOutput(err, out))
+		return sha, fmt.Errorf("recorded %s but uncommit failed, so the working copy is parked on it: %w", sha, withOutput(err, out))
 	}
 	if err := hgRestorePending(ctx, "sl", pending); err != nil {
-		return sha, fmt.Errorf("sl preserve: recorded %s, but the working copy still shows %v added and %v scheduled for removal: %w",
+		return sha, fmt.Errorf("recorded %s, but the working copy still shows %v added and %v scheduled for removal: %w",
 			sha, pending.unknown, pending.missing, err)
 	}
 	return sha, nil
+}
+
+// Pin implements types.CheckoutManager with the bookmark name. Sapling hides a commit
+// only when asked to, so moving the bookmark strands none.
+func (v saplingVCS) Pin(ctx context.Context, dir, name, rev string) (string, error) {
+	return hgPin(ctx, "sl", dir, name, rev)
+}
+
+// PinUncommitted implements types.CheckoutManager through Preserve's commit and
+// uncommit. The uncommitted capture is hidden, and the bookmark makes it visible again.
+func (v saplingVCS) PinUncommitted(ctx context.Context, dir, name string) (string, error) {
+	dirty, err := v.Dirty(ctx, dir, nil)
+	if err != nil {
+		return "", fmt.Errorf("sl pin %s: %w", name, err)
+	}
+	if !dirty {
+		return hgPin(ctx, "sl", dir, name, ".")
+	}
+	sha, err := slCapture(ctx, dir, pinMessage)
+	if err != nil {
+		if sha != "" {
+			_, pinErr := hgPin(ctx, "sl", dir, name, sha, "--hidden")
+			return "", errors.Join(fmt.Errorf("sl pin %s: %w", name, err), pinErr)
+		}
+		return "", fmt.Errorf("sl pin %s: %w", name, err)
+	}
+	return hgPin(ctx, "sl", dir, name, sha, "--hidden")
+}
+
+// Unreferenced implements types.CheckoutManager; see hgUnreferenced.
+func (v saplingVCS) Unreferenced(ctx context.Context, dir string, revs ...string) ([]string, error) {
+	return hgUnreferenced(ctx, "sl", dir, revs)
 }
 
 // PrunePreserved drops nothing, which on this backend is a GAP rather than a property.
@@ -1029,5 +1071,6 @@ func (v saplingVCS) CommitPushed(ctx context.Context, dir, id string) (pushed, o
 // BranchHeads implements types.BranchHeadReporter over bookmarks, which is what
 // a Sapling branch is.
 func (v saplingVCS) BranchHeads(ctx context.Context, root string) (map[string]string, error) {
-	return hgHeads(ctx, "sl", root, "bookmarks", "-T", "{node} {bookmark}\n")
+	heads, err := hgHeads(ctx, "sl", root, "bookmarks", "-T", "{node} {bookmark}\n")
+	return withoutPins(heads), err
 }

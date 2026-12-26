@@ -31,6 +31,8 @@ type options struct {
 	stepSpecs   []step.Spec
 	stepRules   []StepRule
 	secretsOpts []secrets.Option
+	// docsCommands is WithDocsCommands's tree.
+	docsCommands types.CommandTree
 }
 
 // sdkOption sets what only this package reads. On a bare Load it records
@@ -76,6 +78,13 @@ func WithMetricsCollection() Option {
 func WithEnv(env []string) Option {
 	env = slices.Clone(env)
 	return func(o workspace.Options) { o.Loading().Env = env }
+}
+
+// WithDocsCommands hands the knowledge build the CLI that a docs page's
+// `magus <cmd>` is judged against. Without it the docs shard judges no command
+// and records one finding that says so.
+func WithDocsCommands(tree types.CommandTree) Option {
+	return sdkOption("WithDocsCommands", func(o *options) { o.docsCommands = tree })
 }
 
 // WithStderr sends the workspace's notices (lock decisions, a run's text report when no
@@ -127,10 +136,10 @@ func WithSecrets(opts ...secrets.Option) Option {
 	return sdkOption("WithSecrets", func(o *options) { o.secretsOpts = append(o.secretsOpts, opts...) })
 }
 
-// SpawnCeiling is the workspace's approved spawn-above-parent-tier setting,
-// which a fork above its parent's tier follows as the guard's spawn does.
-func (w internals) SpawnCeiling(ctx context.Context) (builtin.Setting, error) {
-	return guard.SpawnCeilingSetting(ctx, w.Root())
+// RuleSetting is the workspace's approved setting for the builtin rule name, which a
+// fork follows for the rules it judges as the guard does.
+func (w internals) RuleSetting(ctx context.Context, name string) (builtin.Setting, error) {
+	return guard.RuleSetting(ctx, w.Root(), name)
 }
 
 // WithVersion supplies the running build's version so Open and Inspect can check it

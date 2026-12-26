@@ -2,6 +2,7 @@ import "magus";
 import "../../magusfiles/build/index" as index;
 import "../../magusfiles/quality/run-golangci" as golangci;
 import "project/../proofread" as proofreadlib;
+import "project/../textsearch";
 import "../../magusfiles/quality/prose-lint" as prose;
 import "../../hack/dev/modules/mockassert" as mockassert;
 import "proc";
@@ -14,7 +15,7 @@ import "golang/gomod" as gomod;
 magus\project({
     "spells": [go, buzz],
     "sources": ["**/*.yml", "**/*.yaml", "**/*.js", "**/*.ts"],
-    "depends_on": ["../proofread"],
+    "depends_on": ["../proofread", "../textsearch"],
     // The catalog is declared on index_generate, not here.
     "targets": {
         "generate": {"skip_cache": "the engine drift-gates the MAGUS.md it writes; a replay would skip the check"},
@@ -93,7 +94,7 @@ export fun format(ctx: magus\Context, args: [str]) > void {
     go["go-mod-tidy"](ctx);
 }
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(proofreadlib\proofread_build, proofreadlib\custom_gcl);
+    ctx.needs(proofreadlib\proofread_build, proofreadlib\custom_gcl, textsearch\install);
     ctx.readsFiles(["**/*.go", "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar",
                     "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.md", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz", "../../hack/lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz",
                     "go.mod", "go.sum", "go.work", "go.work.sum"]);

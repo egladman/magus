@@ -71,7 +71,7 @@ func assembleNotes(notes []types.KnowledgeNote, known map[string]bool, shard, sc
 		s.Nodes = append(s.Nodes, types.KnowledgeNode{
 			ID:     id,
 			Kind:   types.KindNote,
-			Label:  sanitize(n.Title, maxLabelLen),
+			Label:  n.Title,
 			Source: n.Path,
 			Attrs:  attrs,
 		})

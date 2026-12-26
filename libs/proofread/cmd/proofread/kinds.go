@@ -19,18 +19,31 @@ func withUserKinds(t table, from string) (table, error) {
 	return t, nil
 }
 
-// codeCommentOptions reads --language and --budgets, which code-comment alone
-// takes. Source on stdin names its language; a file's comes from its
-// extension.
-func codeCommentOptions(kind proofread.Kind, o *kindOptions) ([]proofread.Option, error) {
-	if kind != proofread.KindCodeComment {
-		if o.language != "" || o.budgets != "" {
-			return nil, fmt.Errorf("--language and --budgets judge code-comment, not %s", kind)
-		}
-
+// inputOptions reads --language, which code-comment alone takes, and
+// --budgets, which code-comment and skill-template take.
+func inputOptions(kind proofread.Kind, o *kindOptions) ([]proofread.Option, error) {
+	switch {
+	case kind == proofread.KindCodeComment:
+		return codeCommentOptions(o)
+	case o.language != "":
+		return nil, fmt.Errorf("--language judges code-comment, not %s", kind)
+	case o.budgets == "":
 		return nil, nil
+	case kind != proofread.KindSkillTemplate:
+		return nil, fmt.Errorf("--budgets judges code-comment and skill-template, not %s", kind)
 	}
 
+	b, err := proofread.ParseSkillBudgets([]byte(o.budgets))
+	if err != nil {
+		return nil, fmt.Errorf("--budgets: %w", err)
+	}
+
+	return []proofread.Option{proofread.WithSkillBudgets(b)}, nil
+}
+
+// codeCommentOptions reads code-comment's flags. Source on stdin names its
+// language; a file's comes from its extension.
+func codeCommentOptions(o *kindOptions) ([]proofread.Option, error) {
 	var opts []proofread.Option
 
 	if o.budgets != "" {

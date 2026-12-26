@@ -485,13 +485,17 @@ func (g *Graph) QueryRanked(input string, budget, offset, limit int, opts Retrie
 	return g.QuerySelection(Selection{q: q, edges: q.fields["relation"]}, nil, budget, offset, limit, opts)
 }
 
-// QuerySelection ranks and pages a compiled selection.
+// QuerySelection ranks and pages a compiled selection. It fails with KindNotInGraph on a
+// kind filter that names no node kind.
 func (g *Graph) QuerySelection(sel Selection, order func([]types.KnowledgeMatch) error, budget, offset, limit int, opts RetrieveOptions) (types.KnowledgeQueryOutput, error) {
 	if budget <= 0 {
 		budget = DefaultBudget
 	}
 	offset = max(offset, 0)
 	opts.Limit = 0
+	if err := g.checkKinds(sel.q); err != nil {
+		return types.KnowledgeQueryOutput{}, err
+	}
 	matches, ranking, err := g.retrieve(sel.q, opts)
 	if err != nil {
 		return types.KnowledgeQueryOutput{}, err

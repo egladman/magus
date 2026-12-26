@@ -1,4 +1,4 @@
-A skill description over the word budget.
+A skill description over the character budget.
 -- hit/skill-template whole --
 ---
 description: Run builds, tests, lints and codegen through magus targets. Run builds, tests, lints and codegen through magus targets. Run builds, tests, lints and codegen through magus targets. Run builds, tests, lints and codegen through magus targets. Run builds, tests, lints and codegen through magus targets. Run builds, tests, lints and codegen through magus targets. Run builds, tests, lints and codegen through magus targets. Run builds, tests, lints and codegen through magus targets. Run builds, tests, lints and codegen through magus targets. Run builds, tests, lints and codegen through magus targets. Run builds, tests, lints and codegen through magus targets. Run builds, tests, lints and codegen through magus targets. Run builds, tests, lints and codegen through magus targets.
@@ -17,7 +17,7 @@ description: Run builds and tests through magus targets before any raw language 
 Run it.
 -- pass/skill-template whole --
 ---
-description: Query the magus knowledge graph to find and relate entities (projects, targets, spells, ops, charms, modules, diagnostics, docs). Use INSTEAD of Grep or Glob in a repo with magusfile.buzz whenever the question is what exists, what depends on what, where something is used, or how two entities relate - a graph answer is verified against declared sources, a grep hit is a guess.
+description: Query the magus knowledge graph to find what exists, what depends on what and where something is used. Use instead of Grep or Glob in a repo with magusfile.buzz; a grep hit is a guess.
 ---
 
 # Query
