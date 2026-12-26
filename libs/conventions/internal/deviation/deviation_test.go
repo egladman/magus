@@ -56,8 +56,21 @@ func (s *LedgerSuite) TestABaselineRowIsAccepted() {
 	l, err := load("inlineliteral", ".", false)
 	s.Require().NoError(err)
 	s.True(l.Accepts("a.go", "f"))
-	s.Equal([]Row{{Path: "a.go", Symbol: "f"}}, l.Baseline("a.go"))
+	s.Equal([]Row{{Path: "a.go", Symbol: "f", Count: 1}}, l.Baseline("a.go"))
 	s.Empty(l.In("a.go"))
+}
+
+func (s *LedgerSuite) TestABaselineRowKeepsItsCount() {
+	s.policy("inlineliteral:\n  baseline:\n    - {path: a.go, symbol: f, count: 3}\n")
+	l, err := load("inlineliteral", ".", false)
+	s.Require().NoError(err)
+	s.Equal([]Row{{Path: "a.go", Symbol: "f", Count: 3}}, l.Baseline("a.go"))
+}
+
+func (s *LedgerSuite) TestABaselineCountBelowOneIsRefused() {
+	s.policy("inlineliteral:\n  baseline:\n    - {path: a.go, symbol: f, count: 0}\n")
+	_, err := load("inlineliteral", ".", false)
+	s.ErrorContains(err, "the baseline row for f in a.go counts 0: a count is 1 or more")
 }
 
 func (s *LedgerSuite) TestABaselineRowNamesASymbol() {

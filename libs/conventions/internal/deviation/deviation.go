@@ -27,19 +27,28 @@ type Exit struct {
 	Reason string `yaml:"reason"`
 }
 
-// Row is one baseline row: a departure the tree already held, which waits for
-// an owner's fix. It carries no reason, and the baseline only shrinks: a row
-// that absorbs nothing is a finding.
+// Row is one baseline row: findings the tree already held in one function,
+// which wait for an owner's fix. It carries no reason, and the baseline only
+// shrinks: a count above what the function still holds is a finding.
 type Row struct {
 	// Path is the slash-separated path of the declaring file inside the module.
-	Path string `yaml:"path"`
+	Path string
 
+	Symbol string
+
+	// Count is the most findings the row absorbs; one when the row omits it.
+	Count int
+}
+
+type rawRow struct {
+	Path   string `yaml:"path"`
 	Symbol string `yaml:"symbol"`
+	Count  *int   `yaml:"count"`
 }
 
 type section struct {
-	Baseline []Row  `yaml:"baseline"`
-	Exits    []Exit `yaml:"exits"`
+	Baseline []rawRow `yaml:"baseline"`
+	Exits    []Exit   `yaml:"exits"`
 }
 
 // Ledger holds one analyzer's exits and baseline rows for one project.
@@ -89,9 +98,16 @@ func load(rule, dir string, check bool) (*Ledger, error) {
 		}
 		l.exits[k] = x
 	}
-	for _, r := range s.Baseline {
+	for _, raw := range s.Baseline {
+		r := Row{Path: raw.Path, Symbol: raw.Symbol, Count: 1}
 		if r.Path == "" || r.Symbol == "" {
 			return nil, fmt.Errorf("%s: %s: a baseline row needs a path and a symbol", rule, display)
+		}
+		if raw.Count != nil {
+			if *raw.Count < 1 {
+				return nil, fmt.Errorf("%s: %s: the baseline row for %s in %s counts %d: a count is 1 or more, and a row at 0 is deleted", rule, display, r.Symbol, r.Path, *raw.Count)
+			}
+			r.Count = *raw.Count
 		}
 		k := r.Path + "#" + r.Symbol
 		if _, dup := l.baseline[k]; dup {
@@ -200,33 +216,42 @@ func (ls *Ledgers) at(dir string) (*Ledger, error) {
 	return ledger, err
 }
 
-// Tally records which rows one pass's findings meet, so a row that meets none
-// is reported as stale. One pass owns it; it is not safe for concurrent use.
+// Tally records how many findings each row absorbs in one pass. A row that
+// absorbs fewer than it allows is stale. One pass owns a Tally; it is not safe
+// for concurrent use.
 type Tally struct {
-	ledgers *Ledgers
-	pass    *analysis.Pass
-	met     map[string]bool
+	ledgers  *Ledgers
+	pass     *analysis.Pass
+	absorbed map[string]int
 }
 
 // Tally starts the record of pass's findings against ls.
 func (ls *Ledgers) Tally(pass *analysis.Pass) *Tally {
-	return &Tally{ledgers: ls, pass: pass, met: map[string]bool{}}
+	return &Tally{ledgers: ls, pass: pass, absorbed: map[string]int{}}
 }
 
-// Keeps reports whether an exit or a baseline row of f's project names symbol.
-// A row it finds counts as met.
-func (t *Tally) Keeps(f *ast.File, symbol string) (bool, error) {
+// Absorb returns how many of the n findings in symbol of f a row keeps. An exit
+// keeps them all and a baseline row keeps up to its count. The caller reports
+// the rest.
+func (t *Tally) Absorb(f *ast.File, symbol string, n int) (int, error) {
 	ledger, rel, ok, err := t.ledgers.Place(t.pass, f)
-	if err != nil || !ok || !ledger.Accepts(rel, symbol) {
-		return false, err
+	if err != nil || !ok {
+		return 0, err
 	}
-	t.met[rel+"#"+symbol] = true
-	return true, nil
+	k := rel + "#" + symbol
+	kept := 0
+	if _, exit := ledger.exits[k]; exit {
+		kept = n
+	} else if r, row := ledger.baseline[k]; row {
+		kept = min(n, r.Count)
+	}
+	t.absorbed[k] += kept
+	return kept, nil
 }
 
-// ReportStale reports each row no [Tally.Keeps] met, at the package clause of
-// the file it names. A row for a file this build excludes is left to the
-// platform that compiles it.
+// ReportStale reports, at its file's package clause, each exit that absorbed
+// nothing and each baseline row that absorbed fewer than its count. A row for a
+// file this build excludes is left to the platform that compiles it.
 func (t *Tally) ReportStale(hint string) error {
 	for _, f := range t.pass.Files {
 		ledger, rel, ok, err := t.ledgers.Place(t.pass, f)
@@ -237,15 +262,19 @@ func (t *Tally) ReportStale(hint string) error {
 			continue
 		}
 		for _, x := range ledger.In(rel) {
-			if !t.met[rel+"#"+x.Symbol] {
+			if t.absorbed[rel+"#"+x.Symbol] == 0 {
 				t.pass.Reportf(f.Package, "%s", source.Hint(fmt.Sprintf(
 					"the exit for %s in %s names nothing this rule reports: delete it", x.Symbol, rel), hint))
 			}
 		}
 		for _, r := range ledger.Baseline(rel) {
-			if !t.met[rel+"#"+r.Symbol] {
+			switch got := t.absorbed[rel+"#"+r.Symbol]; {
+			case got == 0:
 				t.pass.Reportf(f.Package, "%s", source.Hint(fmt.Sprintf(
 					"the baseline row for %s in %s names nothing this rule reports: delete it, since the baseline only shrinks", r.Symbol, rel), hint))
+			case got < r.Count:
+				t.pass.Reportf(f.Package, "%s", source.Hint(fmt.Sprintf(
+					"the baseline row for %s in %s allows %d but %d remain: lower the count to %d, since the baseline only shrinks", r.Symbol, rel, r.Count, got, got), hint))
 			}
 		}
 	}

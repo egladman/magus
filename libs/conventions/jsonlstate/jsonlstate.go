@@ -102,15 +102,17 @@ func run(pass *analysis.Pass, opts Options, ledgers *deviation.Ledgers) error {
 			if len(w.found) == 0 {
 				continue
 			}
-			kept, err := tally.Keeps(f, source.FuncKey(fn))
+			key := source.FuncKey(fn)
+			kept, err := tally.Absorb(f, key, len(w.found))
 			if err != nil {
 				return err
 			}
-			if kept {
-				continue
+			text := message
+			if kept > 0 {
+				text = fmt.Sprintf("%s; %s holds %d and its baseline row allows %d: fix this one, since the baseline only shrinks", message, key, len(w.found), kept)
 			}
-			for _, call := range w.found {
-				pass.Reportf(call.Pos(), "%s", source.Hint(message, opts.Hint))
+			for _, call := range w.found[kept:] {
+				pass.Reportf(call.Pos(), "%s", source.Hint(text, opts.Hint))
 			}
 		}
 	}

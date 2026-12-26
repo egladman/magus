@@ -62,11 +62,11 @@ func Judge(pass *analysis.Pass, rule Rule) ([]Departure, error) {
 		if h.Uses() > 1 && textRunes(h.Expr) > rule.MaxRepeatedText {
 			continue
 		}
-		kept, err := tally.Keeps(h.File, h.Func.Name())
+		kept, err := tally.Absorb(h.File, h.Func.Name(), 1)
 		if err != nil {
 			return nil, err
 		}
-		if !kept {
+		if kept == 0 {
 			out = append(out, Departure{Helper: h, Shape: shapes[h]})
 		}
 	}

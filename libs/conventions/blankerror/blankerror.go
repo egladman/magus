@@ -1,6 +1,7 @@
 package blankerror
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -60,15 +61,17 @@ func run(pass *analysis.Pass, opts Options, ledgers *deviation.Ledgers) error {
 			if len(dropped) == 0 {
 				continue
 			}
-			kept, err := tally.Keeps(f, source.FuncKey(d))
+			key := source.FuncKey(d)
+			kept, err := tally.Absorb(f, key, len(dropped))
 			if err != nil {
 				return err
 			}
-			if kept {
-				continue
+			text := message
+			if kept > 0 {
+				text = fmt.Sprintf("%s; %s holds %d and its baseline row allows %d: fix this one, since the baseline only shrinks", message, key, len(dropped), kept)
 			}
-			for _, as := range dropped {
-				pass.Reportf(as.Pos(), "%s", source.Hint(message, opts.Hint))
+			for _, as := range dropped[kept:] {
+				pass.Reportf(as.Pos(), "%s", source.Hint(text, opts.Hint))
 			}
 		}
 	}

@@ -88,6 +88,27 @@ func (s *AnalyzerSuite) TestABaselineRowAbsorbsAndAStaleOneIsReported() {
 	s.Equal(want, lines(got[:len(got)-1]))
 }
 
+// TestABaselineCountCatchesANewSite baselines one of the two blank errors in
+// adds, so the second is reported, and allows three in edited, which holds one.
+func (s *AnalyzerSuite) TestABaselineCountCatchesANewSite() {
+	got := s.run(`blankerror:
+  baseline:
+    - {path: a/a.go, symbol: adds, count: 1}
+    - {path: a/a.go, symbol: edited, count: 3}
+`)
+	var messages []string
+	for _, f := range got {
+		messages = append(messages, f.message)
+	}
+	s.Require().Len(got, 3, messages)
+	s.Equal(s.flagged("edited", "adds"), []int{got[0].line})
+	s.NotContains(got[0].message, "baseline row")
+	s.Equal(s.flagged()[3], got[1].line)
+	s.Contains(got[1].message, "adds holds 2 and its baseline row allows 1: fix this one")
+	s.Equal(1, got[2].line)
+	s.Contains(got[2].message, "the baseline row for edited in a/a.go allows 3 but 1 remain: lower the count to 1")
+}
+
 // discard takes analysistest's verdict out of the run: a want comment would
 // share the line with the site and count as its reason.
 type discard struct{}

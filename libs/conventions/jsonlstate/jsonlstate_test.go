@@ -50,12 +50,16 @@ func (s *AnalyzerSuite) TestABaselineRowAbsorbsAndAStaleOneIsReported() {
   baseline:
     - {path: a/a.go, symbol: rewriteUnderRoot}
     - {path: a/a.go, symbol: gone}
+    - {path: a/a.go, symbol: renameIntoPlace, count: 1}
 `)
 	analyzer, err := New(s.options())
 	s.Require().NoError(err)
-	var writes, stale int
+	var writes, stale, over int
 	for _, r := range analysistest.Run(discard{}, testdata, analyzer, "a") {
 		for _, d := range r.Diagnostics {
+			if strings.Contains(d.Message, "renameIntoPlace holds 2 and its baseline row allows 1") {
+				over++
+			}
 			switch {
 			case strings.Contains(d.Message, "rewrites a whole JSON document"):
 				writes++
@@ -66,7 +70,8 @@ func (s *AnalyzerSuite) TestABaselineRowAbsorbsAndAStaleOneIsReported() {
 			}
 		}
 	}
-	s.Equal(5, writes, "the six writes less rewriteUnderRoot's")
+	s.Equal(4, writes, "the six writes less rewriteUnderRoot's and one of renameIntoPlace's two")
+	s.Equal(1, over)
 	s.Equal(1, stale)
 }
 
