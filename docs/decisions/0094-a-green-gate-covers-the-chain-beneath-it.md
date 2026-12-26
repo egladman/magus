@@ -25,15 +25,15 @@ at the front change produced no verdict, and nothing merged.
 
 ## Decision
 
-| item                                                                                                                                                                                                                       | State |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| D1. Fold. `validate --only` gates the top of its chain once, on the union of the chain's units, or on every unit when any change's set is no proof.                                                                        | done  |
-| D2. A green top records a merge for each change beneath it, `covered_by` the top, with the candidate its chain built and the regenerated candidate beside it. The top's verdict lists them in `covers`.                    | done  |
-| D3. Apply rebuilds a covered change's candidate as it rebuilds any other and merges only a match, so the chain the top was gated on is proven link by link. Each change still merges as its own commit, with its method.   | done  |
-| D4. Several rungs decide one change. Apply keeps a merge over a kick and a kick over a wait, else the first it read, and settles only a merge until every rung has reported. A change no rung decided waits alone.         | done  |
-| D5. A red rung above 1 waits with `WAIT_BEHIND` and sends nobody back: the red belongs to the chain, not to the top. A red at rung 1 on a validated base is the change's own, as before.                                   | done  |
-| D6. Ladder. `hack/ci/merge-queue.buzz` gives a partition of n changes jobs at rungs 1, 2, 4 and on below n, then n. Past the rung limit it keeps the lowest rungs and the top.                                             | done  |
-| D7. The forecast bounds rungs, never fewer than two (the front and the top) unless the limit is one. Without enough history the plan uses two and warns.                                                                   | done  |
+| item                                                                                                                                                                                                                     | State |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
+| D1. Fold. `validate --only` gates the top of its chain once, on the union of the chain's units, or on every unit when any change's set is no proof.                                                                      | done  |
+| D2. A green top records a merge for each change beneath it, `covered_by` the top, with the candidate its chain built and the regenerated candidate beside it. The top's verdict lists them in `covers`.                  | done  |
+| D3. Apply rebuilds a covered change's candidate as it rebuilds any other and merges only a match, so the chain the top was gated on is proven link by link. Each change still merges as its own commit, with its method. | done  |
+| D4. Several rungs decide one change. Apply keeps a merge over a kick and a kick over a wait, else the first it read, and settles only a merge until every rung has reported. A change no rung decided waits alone.       | done  |
+| D5. A red rung above 1 waits with `WAIT_BEHIND` and sends nobody back: the red belongs to the chain, not to the top. A red at rung 1 on a validated base is the change's own, as before.                                 | done  |
+| D6. Ladder. `hack/ci/merge-queue.buzz` gives a partition of n changes jobs at rungs 1, 2, 4 and on below n, then n. Past the rung limit it keeps the lowest rungs and the top.                                           | done  |
+| D7. The forecast bounds rungs, never fewer than two (the front and the top) unless the limit is one. Without enough history the plan uses two and warns.                                                                 | done  |
 
 The cover rule is generic and lives in `internal/queue`. The ladder's shape, the rung
 limit and the forecast are this repository's policy and live in `hack/ci` and the
