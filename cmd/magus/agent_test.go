@@ -97,7 +97,9 @@ func TestInstallSkillTreeWritesStampedFiles(t *testing.T) {
 		}
 	}
 	require.NotEmpty(t, query.Name)
-	assert.Equal(t, string(agentSkills.StampSkill(query.Name, agentSkills.RenderSkill(query), query.Variant)), string(body))
+	// Install adds the harness spells' switch as the last front matter line.
+	rendered := strings.Replace(string(agentSkills.RenderSkill(query)), "\n---\n\n", "\ndisable-model-invocation: true\n---\n\n", 1)
+	assert.Equal(t, string(agentSkills.StampSkill(query.Name, []byte(rendered), query.Variant)), string(body))
 }
 
 // TestInstallSkillTreeDestinationsShareBytes proves the host-agnostic promise:

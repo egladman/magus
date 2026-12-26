@@ -80,21 +80,50 @@ func TestReplyVoiceReportsTextAnsweringAnUnseenPrompt(t *testing.T) {
 	})
 }
 
-func TestTenseReportsTheFutureAndTheAuthor(t *testing.T) {
+func TestTenseReportsTheFuture(t *testing.T) {
 	runTextCases(t, RuleTense, []textCase{
 		// docs/scope.md: a refusal stated as a promise.
 		{"will", KindReference, "magus will not select a version.", []string{"1:will"}},
 		{"won't and it'll", KindReference, "It won't retry, and it'll fail.", []string{"1:won't", "1:it'll"}},
 		{"at will", KindReference, "Rebuild at will.", nil},
-		{"the author changing code", KindReference, "We added a flag, and I have moved the cache.", []string{"1:We added", "1:I have moved"}},
-		// docs/design/ speaks as the project.
-		{"the project's voice on a page", KindReference, "We believe a warning is a bug. Our users run it in CI.", nil},
-		{"the project's voice in a pull request", KindChangeDescription, pr("- We believe the cap holds."), nil},
-		{"an opinion in a pull request", KindChangeDescription, pr("- I think my cap holds."), nil},
-		{"first-person intent in a pull request", KindChangeDescription, pr("- I wanted the cache to survive a restart."), nil},
-		{"our change", KindChangeDescription, pr("- Our fix pins the key."), []string{"4:Our fix"}},
-		{"I/O is no pronoun", KindChangeDescription, pr("- Moves the I/O off the loop."), nil},
+		{"the author changing code", KindReference, "We added a flag, and I have moved the cache.", nil},
 	})
+}
+
+func TestChangeActorReportsTheAuthorChangingCodeOnAPage(t *testing.T) {
+	got := matches(JudgeText("We added a flag, and I have moved the cache.", KindReference, houseOn), RuleChangeActor)
+	if want := []string{"1:We added", "1:I have moved"}; !slices.Equal(got, want) {
+		t.Errorf("change-actor findings:\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestChangeActorLeavesTheProjectsVoiceOnAPage(t *testing.T) {
+	text := "We believe a warning is a bug. Our users run it in CI."
+	if got := matches(JudgeText(text, KindReference, houseOn), RuleChangeActor); got != nil {
+		t.Errorf("change-actor on the project's voice = %q, want none", got)
+	}
+}
+
+func TestChangeActorNeverRunsOnASignedText(t *testing.T) {
+	description := pr("- I fixed the retry, and our patch pins the key.")
+	if got := matches(JudgeText(description, KindChangeDescription, houseOn), RuleChangeActor); got != nil {
+		t.Errorf("change-actor on a description = %q, want none: a signed text says I", got)
+	}
+
+	if got := matches(JudgeText("fix the retry\n\nI fixed the retry.", KindCommitMessage, houseOn), RuleChangeActor); got != nil {
+		t.Errorf("change-actor on a commit message = %q, want none", got)
+	}
+
+	if got := matches(JudgeText("The cache misses\n\nWe added a flag and it broke.", KindIssue, houseOn), RuleChangeActor); got != nil {
+		t.Errorf("change-actor on an issue = %q, want none", got)
+	}
+}
+
+func TestTenseStillReportsTheFutureInASignedText(t *testing.T) {
+	got := matches(JudgeText(pr("- I fixed the retry, and it will hold."), KindChangeDescription, houseOn), RuleTense)
+	if want := []string{"4:will"}; !slices.Equal(got, want) {
+		t.Errorf("tense findings:\n got %q\nwant %q", got, want)
+	}
 }
 
 func TestHedgeReportsASoftenerAndLeavesPermissionAlone(t *testing.T) {
@@ -340,7 +369,7 @@ func TestTriadKeepsItsDefaultWhenTheVoiceHasNoRange(t *testing.T) {
 }
 
 func TestBuildVoiceKeepsARangeOfEachFeatureItsWindowsMeasure(t *testing.T) {
-	r, ok := authorVoice(t).Kinds[KindReviewReply].Ranges["opener_class_entropy"]
+	r, ok := authorVoice(t).Kinds[KindChangeDescription].Ranges["opener_class_entropy"]
 
 	if !ok || r.Windows < minRangeWindows || r.P5 > r.P95 {
 		t.Errorf("opener_class_entropy range = %+v, %v, want one from %d windows or more", r, ok, minRangeWindows)
@@ -353,7 +382,7 @@ func TestBuildVoiceKeepsNoRangeUnderTheWordFloor(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := v.Kinds[KindIssue].Ranges; got != nil {
+	if got := v.Kinds[KindChangeDescription].Ranges; got != nil {
 		t.Errorf("Ranges = %v, want none under %d words", got, MinVoiceWords)
 	}
 }

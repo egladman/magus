@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/cache"
+	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/jobs/evidence/coverage"
 	"github.com/egladman/magus/internal/log/attr"
@@ -120,9 +121,9 @@ func declaresWorkspace(root string) bool {
 	})
 }
 
-// readWithin reads revision in checkout within phaseBudget, as the unverified phase. A
-// workspace open that cut it short is named. It is an earlier rule's when that open had
-// already run out, since one judgment opens the workspace once.
+// readWithin reads revision within phaseBudget. A workspace open that cut it short is
+// named, as an earlier rule's when it had already run out. An unfinished read marks the
+// judgment unread.
 func readWithin(ctx context.Context, checkout coverage.Checkout, revision string) types.UnverifiedReport {
 	log := judgmentPhases(ctx)
 	earlier, lapsedBefore := log.lapsedPhase(phaseInspect)
@@ -151,6 +152,13 @@ func readWithin(ctx context.Context, checkout coverage.Checkout, revision string
 				"weighing the changed files against the recorded runs", "finish",
 			}.clause(budget), report.Unknown)}
 		}
+		// Added after the switch, which replaces what the read said with a lapse.
+		snippet := fmt.Sprintf(`import "std"; import "magus"; fun main(args: [str]) > void !> any { `+
+			`final r = magus\workspace(".").unverified("%s"); std\print("unknown: {r.unknown}"); `+
+			`foreach (f in r.unverified) { std\print("unverified: {f.path}"); } }`, revision)
+		report.Unknown += fmt.Sprintf("\n`%s buzz -C %s -e %s` answers the same read with no hook deadline",
+			hint.BinaryName(), shellQuoted(checkout.Dir), shellQuoted(snippet))
+		log.markUnread()
 	}
 	log.record(timedPhase(phaseUnverified, time.Since(start), budget, own))
 	return report

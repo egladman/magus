@@ -11,6 +11,7 @@ Query: `magus query project=docs`
 | Target                           | What it does                                                                                                                                                         |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `content-generate`               | content-generate composes independently cached families with disjoint outputs.                                                                                       |
+| `docs-measure`                   | docs-measure writes proofread's Shape and rule counts per docs page to stdout.                                                                                       |
 | `site-generate`                  | site-generate renders and publishes the site into gen/.                                                                                                              |
 | `generate`                       | generate regenerates the committed derived files and fails on drift.                                                                                                 |
 | `format`                         | format runs dprint over the authored pages.                                                                                                                          |

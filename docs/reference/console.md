@@ -165,7 +165,7 @@ is one kind of thing however it was created: the server's own maintenance jobs
 and the ones a session was handed appear in one list, separated by a holder
 column reading `server` or `session`. A maintenance row carries its running
 state, last run and target size (`ListJobs`) and runs that job (`RunJob`). From
-a terminal, `magus server job <name>` submits the same jobs down the same path,
+a terminal, `magus job run <name>` submits the same jobs down the same path,
 and `magus ls jobs` prints the same two sets. The view exists because the
 console is where the prompt to run one already fires: the server-storage
 notification watches the cache figure from inside the console, and used to end
@@ -480,7 +480,7 @@ A `<meta>`-delivered Content-Security-Policy governs the _page's own_
 requests. It does not govern requests the service worker (`sw.js`) makes on
 the page's behalf while intercepting `fetch` events; that is a documented
 gap in the CSP spec, not a bug in this implementation. The mitigation is that
-the service worker's source, `docs/sw.js.tmpl`, is about 60 lines total,
+the service worker's source, `console/sw.js`, is about 70 lines total,
 committed, and its `fetch` handler returns early on any cross-origin request
 before it ever considers serving or caching one:
 

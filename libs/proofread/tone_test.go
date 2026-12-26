@@ -269,7 +269,8 @@ func TestHouseStyleRunsOnlyWhereATableNamesIt(t *testing.T) {
 		got = append(got, f.Rule)
 	}
 
-	if want := []Rule{RuleTerms, RuleTense, RuleTense}; !slices.Equal(got, want) {
+	// "I moved" is the author speaking: change-actor never runs on a description.
+	if want := []Rule{RuleTerms, RuleTense}; !slices.Equal(got, want) {
 		t.Errorf("findings with house style on: got %q, want %q", got, want)
 	}
 }

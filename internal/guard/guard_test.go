@@ -408,6 +408,14 @@ func bash(command string) map[string]any {
 	return map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": command}}
 }
 
+// assertNoCredit accepts Advise: the shape line's example varies with the command,
+// so it is not dropped as repeated.
+func assertNoCredit(t *testing.T, v verdict.Judgment) {
+	t.Helper()
+	assert.NotEqual(t, verdict.Deny, v.Decision, fmt.Sprintf("a path spelling a tool's name credits no one: %s%s", v.Reason, v.Context))
+	assert.NotContains(t, v.Reason+v.Context, "[attribution]")
+}
+
 // assertUnreadDiff opens a pull request from a clone that lacks the named base, so
 // pull-request-text denies it with the fetch. push-unverified measures from the clone's own
 // head and finds nothing unread.
@@ -766,7 +774,7 @@ printf '{"headRefOid":"%%s","baseRefName":"main"}' %s
 		assert.NotContains(t, v.Reason, "Skill(")
 
 		v = run(`gh pr edit 412 --title "fix(cache): pin the key" --body "Workers miss the skill rules because the guard reads a stale copy; it reads .claude/skills/x/SKILL.md instead."`)
-		assert.Equal(t, verdict.Defer, v.Decision, fmt.Sprintf("a path spelling a tool's name credits no one: %s%s", v.Reason, v.Context))
+		assertNoCredit(t, v)
 
 		v = run(`gh pr comment 412 --body "Good catch: the map is written from two goroutines, so it takes a lock now."`)
 		assert.NotEqual(t, verdict.Deny, v.Decision, fmt.Sprintf("a reply is judged as a reply: %s%s", v.Reason, v.Context))

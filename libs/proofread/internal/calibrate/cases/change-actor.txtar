@@ -1,0 +1,10 @@
+A first-person account of a change on a page, where the code is the actor.
+-- hit/reference --
+We added a flag, and I have moved the cache.
+Our fix pins the key.
+-- hit/guide --
+Then we moved the cache to the new path.
+-- pass/reference --
+We believe a warning is a bug. Our users run it in CI.
+The cache moved to the new path.
+magus will not select a version.

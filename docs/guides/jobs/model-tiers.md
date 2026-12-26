@@ -28,19 +28,32 @@ how much to spend with a [human in the loop](../../design/principles/human-in-th
 
 ## What a workspace gets by default
 
-With no declaration, the workspace uses the `magus/modeltiers` module. Its four
+With no declaration, the workspace uses the `magus/modeltiers` module. Its five
 tiers are named for the work each takes:
 
 | tier       | the work                                              | Claude Code row |
 | ---------- | ----------------------------------------------------- | --------------- |
 | `routine`  | mechanical edits, fixtures, docs and lookups          | Haiku           |
+| `bulk`     | routine work too large for routine's context cap      | Haiku           |
 | `bounded`  | implementation inside a known scope, and the default  | Sonnet          |
 | `design`   | architecture, public APIs, migrations and integration | Opus            |
 | `frontier` | work moved up after it failed at `design`             | Fable           |
 
-Routine workers have a context limit of 100000 tokens. Their `full` preference
-asks for the reference up front so they can follow the detailed steps.
-Other tiers prefer `short` and consult linked sections as needed.
+Routine workers have a context limit of 100000 tokens and bulk workers 400000.
+Bulk runs the routine model for mechanical work that does not fit in routine's
+limit, such as a rename across many files. Both prefer the `full` skill
+variant, which asks for the reference up front so a smaller model can follow the
+detailed steps. Other tiers prefer `short` and consult linked sections as needed.
+
+`magus job fork` advises a job whose scope its tier's limit may not hold, under
+the [`model-tier-scope`](../../reference/rules/model-tier-scope.md) rule. The
+scope is the bytes of the job's instructions and of every file its write paths
+name. A byte costs at most one token, so a scope within the limit in bytes is
+never judged. Past that, the fork predicts the tokens from the median context
+per byte that recorded jobs at the tier reached, and names the cheapest tier
+above whose limit holds them. With no recorded job to predict from, the advice
+says the scope was not judged. Set the rule to `deny` to refuse a fork
+predicted past the limit.
 No tier caps how many of its jobs
 are live at once; a cap applies only where a magusfile declares one. The module
 names no model, and
@@ -97,11 +110,12 @@ import "magus";
 import "magus/agent";
 import "spells/claude-code/harness" as claudecode;
 
-enum ModelTier { routine, bounded, design, frontier }
+enum ModelTier { routine, bulk, bounded, design, frontier }
 
 fun claudeCode(tier: ModelTier) > str {
     return match (tier) {
         .routine -> "haiku",
+        .bulk -> "haiku",
         .bounded -> "sonnet",
         .design -> "opus",
         .frontier -> "fable",
@@ -111,6 +125,7 @@ fun claudeCode(tier: ModelTier) > str {
 fun bounds(tier: ModelTier) > magus\agent\ModelTierBounds {
     return match (tier) {
         .routine -> magus\agent\ModelTierBounds{ maxContext = 100000 },
+        .bulk -> magus\agent\ModelTierBounds{ maxContext = 400000 },
         .bounded -> magus\agent\ModelTierBounds{},
         .design -> magus\agent\ModelTierBounds{},
         .frontier -> magus\agent\ModelTierBounds{ maxLive = 1 },
@@ -120,6 +135,7 @@ fun bounds(tier: ModelTier) > magus\agent\ModelTierBounds {
 fun skills(tier: ModelTier) > magus\agent\SkillVariant {
     return match (tier) {
         .routine -> magus\agent\SkillVariant.full,
+        .bulk -> magus\agent\SkillVariant.full,
         .bounded -> magus\agent\SkillVariant.short,
         .design -> magus\agent\SkillVariant.short,
         .frontier -> magus\agent\SkillVariant.short,
@@ -266,11 +282,11 @@ magus\modelTier(choose);
 
 This one sends small, checked jobs to routine until routine has failed half of
 ten or more jobs of the same kind. The history is the same set of numbers
-`magus insight` reports and the `model-tier-fit` check in `magus doctor` judges,
+the `model-tier-fit` check in `magus doctor` judges,
 so the matrix and a person read one record.
 The same file is the compiled example under `std/examples/magus`.
 Beside `passLower` over every ending, `firstPassLower` bounds the pass rate of first
-attempts alone (`first_pass_lower` in `magus insight`), so a tier that passes only
+attempts alone (`first_pass_lower` in the record), so a tier that passes only
 once a job is forked again reads lower there.
 
 Read-only and unchecked jobs fall through to the default, because a job nothing

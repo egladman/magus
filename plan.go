@@ -23,6 +23,7 @@ import (
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/parsecache"
 	remotespell "github.com/egladman/magus/internal/spell/remote"
+	"github.com/egladman/magus/internal/sys/mem"
 	"github.com/egladman/magus/project"
 	"github.com/egladman/magus/types"
 )
@@ -82,7 +83,10 @@ func (m *Magus) Plan(ctx context.Context, target string, opts PlanOptions) (type
 	if err != nil {
 		return types.ShardPlan{}, err
 	}
-	f := planModel(hist, reach, machine, scope.targets)
+	f, err := m.planModel(hist, reach, machine, scope.targets)
+	if err != nil {
+		return types.ShardPlan{}, err
+	}
 	plan, err := ci.Build(reach.kept, scope.source, ci.WithMaxShards(m.planMaxShards(opts)), ci.WithModel(&f))
 	if err != nil {
 		return types.ShardPlan{}, fmt.Errorf("affected plan: %w", err)
@@ -90,6 +94,16 @@ func (m *Magus) Plan(ctx context.Context, target string, opts PlanOptions) (type
 	fallbacks = append(fallbacks, plan.Fallbacks...)
 	if f.Cold(reach.kept) {
 		fallbacks = append(fallbacks, coldFallback(plan))
+	}
+	if machine != nil {
+		if wide := wideUnits(f.Widths, machine.Cores); len(wide) > 0 {
+			fallbacks = append(fallbacks, types.Fallback{
+				What: "Slots counted as the whole runner",
+				Why:  joinUnits(wide) + " claims more slots than `ci.machine` has cores, from its `slots` or `memory_mb`",
+				Effect: "The plan gives each every slot of its shard, but at run time it claims more than the runner holds. " +
+					"Lower the declaration, or raise `ci.machine`.",
+			})
+		}
 	}
 	maxParallel := len(plan.Shards)
 	if opts.RunnerPoolBudget > 0 && opts.RunnerPoolBudget < maxParallel {
@@ -262,12 +276,19 @@ func (m *Magus) planReach(units []types.Unit, scope planScope) (planReach, error
 }
 
 // planModel is the forecast the packer weighs shards with: durations from
-// hist, prerequisites from reach, and machine's memory budget and cores.
-func planModel(hist forecast.History, reach planReach, machine *types.Machine, targets []types.Target) forecast.Model {
+// hist, prerequisites from reach, machine's memory budget and cores, and
+// each unit's planWidths. It fails when a unit names a project the
+// workspace does not hold.
+func (m *Magus) planModel(hist forecast.History, reach planReach, machine *types.Machine, targets []types.Target) (forecast.Model, error) {
+	widths, err := m.planWidths(reach, machine)
+	if err != nil {
+		return forecast.Model{}, err
+	}
 	f := forecast.Model{
 		History:    hist,
 		Needs:      func(u types.Unit) []types.Unit { return reach.needs[u] },
 		Repeatable: func(u types.Unit) bool { return !reach.computes(u) },
+		Widths:     widths,
 	}
 	if machine != nil {
 		f.MemoryBudgetBytes = forecast.BudgetBytes(machine.MemoryMB)
@@ -282,7 +303,56 @@ func planModel(hist forecast.History, reach planReach, machine *types.Machine, t
 	if len(tags) > 0 {
 		f.TagsByProject = tags
 	}
-	return f
+	return f, nil
+}
+
+// planWidths is how many of machine's slots each unit and prerequisite in
+// reach holds. That is its declared slots, raised by memory_mb as
+// slotsForPolicy raises an unbrokered run's claim. With no machine, each
+// holds its declared slots.
+func (m *Magus) planWidths(reach planReach, machine *types.Machine) (map[types.Unit]int, error) {
+	var cores, budgetMB int
+	if machine != nil {
+		cores = machine.Cores
+		budgetMB = mem.BudgetMB(int64(machine.MemoryMB)<<20, m.cfg.ConcurrencyProfile)
+	}
+	widths := make(map[types.Unit]int, len(reach.kept)+len(reach.needs))
+	add := func(u types.Unit) error {
+		if _, ok := widths[u]; ok {
+			return nil
+		}
+		p := m.Get(u.Project)
+		if p == nil {
+			return fmt.Errorf("affected plan: %s names project %q, which the workspace does not hold", u, u.Project)
+		}
+		pol := p.TargetPolicies[u.Target]
+		widths[u] = slotsForPolicy(max(pol.Slots, 1), pol.MemoryMB, cores, budgetMB, false)
+		return nil
+	}
+	for _, u := range reach.kept {
+		if err := add(u); err != nil {
+			return nil, err
+		}
+		for _, n := range reach.needs[u] {
+			if err := add(n); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return widths, nil
+}
+
+// wideUnits is each unit in widths that holds more than cores slots,
+// sorted by project:target.
+func wideUnits(widths map[types.Unit]int, cores int) []types.Unit {
+	var out []types.Unit
+	for u, w := range widths {
+		if w > cores {
+			out = append(out, u)
+		}
+	}
+	slices.SortFunc(out, func(a, b types.Unit) int { return cmp.Compare(a.String(), b.String()) })
+	return out
 }
 
 // planMaxShards is the shard cap from opts, or else magus.yaml.
@@ -729,11 +799,9 @@ func (m *Magus) edgeInputs() func(string) bool {
 	}
 }
 
-// unboundedBy is the rule [Magus.unboundedBy] applies. The closure is computed from the
-// declarations as they stand, so a change that edits them (a Buzz source, the workspace
-// config or lock, a dependency manifest a spell or a workspace provider reads, a
-// toolchain pin or rule set every project builds under) can add an edge the closure
-// never saw. A path no project claims reaches nothing the closure can name.
+// unboundedBy is the rule [Magus.unboundedBy] applies. Editing a declaration can add an
+// edge the closure never saw. Declarations are Buzz, workspace config or lock, a spell's or
+// provider's manifest, toolchain pins and shared rule sets. An unclaimed path reaches nothing.
 func unboundedBy(changed []string, claimed map[string]bool, edgeInput func(string) bool) string {
 	for _, p := range changed {
 		if edgeInput(p) {

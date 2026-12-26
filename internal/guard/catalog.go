@@ -200,6 +200,7 @@ var ruleDocRegistry = []ruleDocEntry{
 	{doc: ruleDocSpawnNamesModel, audience: audienceAgent},
 	{doc: ruleDocSpawnAboveModelTier, audience: audienceAgent, advisory: true},
 	{doc: ruleDocSpawnAboveParentTier, audience: audienceAgent},
+	{doc: ruleDocModelTierScope, audience: audienceAgent},
 	{doc: ruleDocModelTierContextCap, audience: audienceAgent, advisory: true, enrolled: true},
 	{doc: ruleDocCompatMarker, audience: audienceAgent, advisory: true},
 	{doc: ruleDocStall, audience: audienceAgent, advisory: true},
@@ -1448,6 +1449,16 @@ var ruleDocModelTierContextCap = types.RuleDoc{
 	Why: "A model tier's bounds in the workspace's declaration can cap the context a worker at that tier reaches (maxContext), because a smaller model past a large context does worse work and resends all of it every turn. " +
 		"When a leased worker's context, as its host last reported it, passes the cap of the tier its row was forked at, every write under the lease is refused, as a lease past its deadline is, and the refusal says to report what it has and stop. " +
 		"Set to advise, the next write is told so once. A tier with no cap, a row with no tier, or a host that reports no context is never judged.",
+}
+
+var ruleDocModelTierScope = types.RuleDoc{
+	Name:    string(denyRuleModelTierScope),
+	Catches: "a fork whose scope its model tier's context cap may not hold",
+	Why: "A worker reads at least its instructions and every file its write paths name, and a scope its tier's context cap cannot hold ends in a stopped worker and a redone job. " +
+		"`magus job fork` sizes that scope in bytes from the checkout. Reading a byte costs at most one token, so a scope within the cap in bytes is never judged. " +
+		"Past that, its tokens are predicted from the median context per byte of scope that the workspace's recorded outcomes at the tier reached, and with no such outcome the fork is told the scope was not judged. " +
+		"The advice names the cheapest tier above whose cap holds the scope, or says to split the job. A prediction is not what the host reports, so it advises by default and model-tier-context-cap refuses on the reported context. " +
+		"Set to deny, a fork predicted past the cap is refused; one that could not be judged is still only advised.",
 }
 
 var ruleDocCompatMarker = types.RuleDoc{

@@ -24,14 +24,14 @@ stdout '^skills: full$'
 # It declines for a wider one, and the shipped default decides.
 stdin $WORK/wide.json
 exec magus job fork --stdin
-stdout '^model tier: bounded \(rank 1\), default: "the declared default" at magus/modeltiers$'
+stdout '^model tier: bounded \(rank 2\), default: "the declared default" at magus/modeltiers$'
 exec magus describe job wave/wide
 stdout '^skills: short$'
 
 # A job naming a tier wins and the matrix is not asked.
 stdin $WORK/named.json
 exec magus job fork --stdin
-stdout '^model tier: design \(rank 2\), job: "the job names the tier design"$'
+stdout '^model tier: design \(rank 3\), job: "the job names the tier design"$'
 
 # A model that maps to no tier is refused at fork, where the spawn hook would refuse it later.
 stdin $WORK/model.json

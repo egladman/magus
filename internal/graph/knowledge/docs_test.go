@@ -4,11 +4,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/egladman/magus/internal/hint"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -515,6 +518,161 @@ func TestAssembleDocsDocumentsTheTargetsARunNames(t *testing.T) {
 	d, ok := nodeByID(out, "doc:docs/guide.md")
 	require.True(t, ok)
 	assert.Equal(t, "docs:nope@13", d.Attrs[attrUnknownTargets], "only a named project of this workspace missing the target is a claim, at its file line")
+}
+
+// testCLI has the real tree's shapes: closed groups, open commands and a
+// global flag that takes a value.
+var testCLI = types.CommandTree{
+	Name:  "magus",
+	Flags: []types.CommandFlag{{Name: "o", TakesValue: true}},
+	Children: []types.CommandTree{
+		{Name: "graph", Usage: "magus graph <build|push>", Children: []types.CommandTree{{Name: "build"}, {Name: "push"}}},
+		{Name: "help"},
+		{Name: "job", Usage: "magus job <fork|exit>", Children: []types.CommandTree{{Name: "fork"}, {Name: "exit"}}},
+		{Name: "ls"},
+		{Name: "query"},
+		{Name: "run"},
+	},
+}
+
+type DocsRefSuite struct {
+	suite.Suite
+}
+
+func TestDocsRefSuite(t *testing.T) { suite.Run(t, new(DocsRefSuite)) }
+
+// refsIn returns what the test page is recorded as citing wrongly in the
+// workspace at root.
+func (s *DocsRefSuite) refsIn(root string) []unknownRef {
+	d, _ := assembleDocsIn(WalkTree(root), nil, nil, "", testCLI)
+	return s.decodeRefs(d)
+}
+
+// decodeRefs decodes the unknown references the test page's node in d records.
+func (s *DocsRefSuite) decodeRefs(d Shard) []unknownRef {
+	n, ok := nodeByID(mergeAll([]Shard{d}).Output(), "doc:docs/page.md")
+	s.Require().True(ok)
+	var refs []unknownRef
+	for i := 0; n.Attrs[attrUnknownRef+strconv.Itoa(i)] != ""; i++ {
+		var r unknownRef
+		s.Require().NoError(codecjson.Unmarshal([]byte(n.Attrs[attrUnknownRef+strconv.Itoa(i)]), &r))
+		refs = append(refs, r)
+	}
+	return refs
+}
+
+// unknownRefsIn is refsIn over a workspace of files plus the test page.
+func (s *DocsRefSuite) unknownRefsIn(page string, files ...string) []unknownRef {
+	ws := testkit.NewWorkspace(s.T())
+	ws.Write("docs/page.md", page)
+	for _, f := range files {
+		ws.Write(f, "x\n")
+	}
+	return s.refsIn(ws.Root())
+}
+
+func (s *DocsRefSuite) TestManyUnknownReferencesSurviveTheAttrCap() {
+	got := s.unknownRefsIn(strings.Repeat("MGS9998 does not exist.\n", 40))
+
+	s.Require().Len(got, 40)
+	s.Equal(40, got[39].Line)
+}
+
+func (s *DocsRefSuite) TestUnknownPathReference() {
+	page := "---\ntitle: P\n---\n" +
+		"`internal/run/run.go`, `internal/run/run.go:12`, `internal/run/` and `guides/mcp.md` exist.\n" +
+		"`internal/run.Start` names a package symbol, and `consumer/api/main.go` is an example.\n" +
+		"See `internal/old/run.go`.\n" +
+		"Placeholders: `internal/<name>.go`, `internal/*.go`, `/etc/hosts`, `https://x.dev/a`, `../x`.\n" +
+		"A target ref `internal/run:build` and an import `spells/go` are fine.\n"
+
+	got := s.unknownRefsIn(page, "internal/run/run.go", "docs/guides/mcp.md", "docs/spells/go.md")
+
+	s.Equal([]unknownRef{{Kind: refPath, Name: "internal/old/run.go", Line: 6, Nearest: "internal/run/run.go"}}, got)
+}
+
+func (s *DocsRefSuite) TestUnknownCommandReference() {
+	page := "`magus ls`, `./magus -o json query x`, `magus run build`, `magus <cmd>` and `magus help`.\n" +
+		"Gone: `magus qurey x`.\n\n" +
+		"```sh\nmagus job forc a && magus graph build # magus nope\n```\n\n" +
+		"```text\nmagus printed this\n```\n"
+
+	got := s.unknownRefsIn(page)
+
+	s.Equal([]unknownRef{
+		{Kind: refCommand, Name: "magus qurey", Line: 2, Nearest: "magus query"},
+		{Kind: refCommand, Name: "magus job forc", Line: 5, Nearest: "magus job fork"},
+	}, got)
+}
+
+func (s *DocsRefSuite) TestUnknownDiagnosticCodeReference() {
+	got := s.unknownRefsIn("MGS2001 exists.\nMGS9998 does not.\n")
+
+	s.Require().Len(got, 1)
+	nearest := hint.Distance("mgs9998", strings.ToLower(got[0].Nearest))
+	for _, c := range types.AllDiagnosticCodes() {
+		s.GreaterOrEqual(hint.Distance("mgs9998", strings.ToLower(string(c))), nearest, "no registered code is nearer than %s", got[0].Nearest)
+	}
+	s.Contains(types.AllDiagnosticCodes(), types.DiagnosticCode(got[0].Nearest))
+	got[0].Nearest = ""
+	s.Equal(unknownRef{Kind: refCode, Name: "MGS9998", Line: 2}, got[0])
+}
+
+func (s *DocsRefSuite) TestUnknownConfigKeyReference() {
+	page := "`cache.write.enabled`, `concurrency`, `os.Exit`, `spells.imports`, `server.sock.token` pass.\n" +
+		"`sandbox.allow.mode` and `telemetry.headers.x` pass.\n" +
+		"Gone: `cache.write.enable=true` and `concurrency.extra`.\n"
+
+	got := s.unknownRefsIn(page)
+
+	s.Equal([]unknownRef{
+		{Kind: refConfigKey, Name: "cache.write.enable", Line: 3, Nearest: "cache.write.enabled"},
+		{Kind: refConfigKey, Name: "concurrency.extra", Line: 3},
+	}, got)
+}
+
+func (s *DocsRefSuite) TestIgnoredPathIsNoReference() {
+	repo := testkit.NewRepository(s.T(), map[string]string{".gitignore": "/internal/built\n", "internal/a.go": "x\n"})
+	repo.Write("internal/built/out.go", "x\n")
+	repo.Write("docs/page.md", "`internal/built` and `internal/built/out.go` are build output.\n")
+
+	s.Empty(s.refsIn(repo.Root()))
+}
+
+func (s *DocsRefSuite) TestAPathOnlyTheDiskHoldsIsJudgedByTheWalk() {
+	ws := testkit.NewWorkspace(s.T())
+	ws.Write("internal/a.go", "x\n")
+	ws.Write("docs/page.md", "See `internal/b.go`.\n")
+	w := WalkTree(ws.Root())
+	ws.Write("internal/b.go", "x\n")
+
+	d, _ := assembleDocsIn(w, nil, nil, "", testCLI)
+
+	s.Equal([]unknownRef{{Kind: refPath, Name: "internal/b.go", Line: 1, Nearest: "internal/a.go"}}, s.decodeRefs(d),
+		"a file the walk did not see is missing, whatever the disk holds now")
+}
+
+func (s *DocsRefSuite) TestTheInputsCommandTreeJudgesCommands() {
+	ws := testkit.NewWorkspace(s.T())
+	ws.Write("docs/page.md", "`magus ls` and `magus qurey`.\n")
+
+	var got Shard
+	for _, sh := range AssembleShards(Inputs{Root: ws.Root(), Commands: testCLI}) {
+		if sh.Name == docsShardName {
+			got = sh
+		}
+	}
+
+	s.Equal([]unknownRef{{Kind: refCommand, Name: "magus qurey", Line: 1, Nearest: "magus query"}}, s.decodeRefs(got))
+}
+
+func (s *DocsRefSuite) TestNoCommandTreeRecordsOneUnjudgedRef() {
+	ws := testkit.NewWorkspace(s.T())
+	ws.Write("docs/page.md", "`magus ls`.\n`magus qurey` and `magus ls`.\n")
+
+	d, _ := assembleDocsIn(WalkTree(ws.Root()), nil, nil, "", types.CommandTree{})
+
+	s.Equal([]unknownRef{{Kind: refUnjudged, Name: unjudgedCommands, Line: 1}}, s.decodeRefs(d))
 }
 
 func benchSpells() []types.Spell {

@@ -435,6 +435,7 @@ guard-rule leased-path
 guard-rule magus-timeout
 guard-rule merge-side-checkout
 guard-rule model-tier-context-cap
+guard-rule model-tier-scope
 guard-rule monitor-duplicate
 guard-rule monitor-pile
 guard-rule needs-approval

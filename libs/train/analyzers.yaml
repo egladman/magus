@@ -84,3 +84,13 @@ proofread:
     probe/pilot.go: {code-comment-sentence: 3, comment-history: 1}
     probe/runs.go: {code-comment-sentence: 1}
     embed/split.buzz: {code-comment-budget: 3, code-comment-sentence: 4}
+
+namewords:
+  # file: [Recv.Name or Name] of each function or method whose name ends in a word
+  # libs/conventions/namewords/refused-words.yaml refuses. namewords judges the .go
+  # rows, hack/lint/names-say-what-not-where.buzz the .buzz rows. The list only shrinks.
+  baseline:
+    embed/pairs.buzz: [indentOf]
+    embed/sources.buzz: [indentOf, sliceOf, splitOf]
+    embed/split.buzz: [languageOf]
+    magusfile.buzz: [revOf]

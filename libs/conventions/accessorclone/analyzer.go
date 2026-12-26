@@ -275,7 +275,7 @@ func firstLeak(pass *analysis.Pass, d *ast.FuncDecl, recv *types.Var) (leak, boo
 		}
 		for _, r := range ret.Results {
 			if kind, expr, ok := ownState(pass, r, recv); ok {
-				out = leak{symbol: funcKey(d), kind: kind, expr: expr, pos: r.Pos()}
+				out = leak{symbol: source.FuncKey(d), kind: kind, expr: expr, pos: r.Pos()}
 				found = true
 				return false
 			}
@@ -343,30 +343,6 @@ func exportedRecv(t ast.Expr) bool {
 			return x.IsExported()
 		default:
 			return false
-		}
-	}
-}
-
-// funcKey names a declaration "Recv.Name" or "Name".
-func funcKey(d *ast.FuncDecl) string {
-	if d.Recv == nil || len(d.Recv.List) == 0 {
-		return d.Name.Name
-	}
-	t := d.Recv.List[0].Type
-	for {
-		switch x := t.(type) {
-		case *ast.StarExpr:
-			t = x.X
-		case *ast.ParenExpr:
-			t = x.X
-		case *ast.IndexExpr:
-			t = x.X
-		case *ast.IndexListExpr:
-			t = x.X
-		case *ast.Ident:
-			return x.Name + "." + d.Name.Name
-		default:
-			return d.Name.Name
 		}
 	}
 }
