@@ -580,9 +580,9 @@ func endingRoot(rows []job.Job, out []Ending, row job.Job) string {
 }
 
 // EndCheckouts removes the checkout each ended job's fork made once no live job uses it
-// and removing it loses nothing. One no fork made is never removed: its row records
-// [adoptedKept]. With written, what magus wrote in a checkout, and gofmt-only Go changes,
-// are restored first, so they count as no work. It returns the rows whose record changed.
+// and removing it loses nothing; an adopted one records [adoptedKept]. With written, what
+// magus wrote and gofmt-only Go changes count as no work. It returns the rows whose record
+// changed, and stops with ctx's error once ctx ends.
 func (s *Store) EndCheckouts(ctx context.Context, written WrittenPaths, ended ...string) ([]job.Job, error) {
 	return s.endCheckouts(ctx, written, ended, false)
 }
@@ -602,7 +602,10 @@ func (s *Store) endCheckouts(ctx context.Context, written WrittenPaths, ended []
 	s.releaseEnded(rows)
 	here, _ := filepath.Abs(s.root)
 	var changed []job.Job
-	for _, row := range rows {
+	for _, row := range untriedFirst(rows) {
+		if err := ctx.Err(); err != nil {
+			return changed, err
+		}
 		if !row.State.Terminal() || (onlyNamed && !slices.Contains(ended, row.ID) && !usedByAny(rows, ended, row)) {
 			continue
 		}
@@ -612,7 +615,20 @@ func (s *Store) endCheckouts(ctx context.Context, written WrittenPaths, ended []
 		}
 		kept := adoptedKept
 		if wt.Made {
-			kept = endCheckout(ctx, rows, here, row, *wt, written)
+			// A fork may have re-forked this id or adopted its directory since rows was read.
+			fresh, err := s.List(ctx, job.IncludingEnded())
+			if err != nil {
+				return changed, err
+			}
+			i := slices.IndexFunc(fresh, func(r job.Job) bool { return r.ID == row.ID })
+			if i < 0 || !fresh[i].State.Terminal() || !fresh[i].Worktree.Standing() || !samePath(fresh[i].Worktree.Root, wt.Root) {
+				continue
+			}
+			row, wt = fresh[i], fresh[i].Worktree
+			kept = endCheckout(ctx, fresh, here, row, *wt, written)
+			if err := ctx.Err(); err != nil && kept != "" {
+				return changed, err
+			}
 		} else if maker, ok := checkoutMaker(rows, wt.Root); ok {
 			kept = fmt.Sprintf("job %s's fork made it, so magus removes it once no live job uses it", maker.ID)
 		}
@@ -620,7 +636,7 @@ func (s *Store) endCheckouts(ctx context.Context, written WrittenPaths, ended []
 			continue
 		}
 		now := time.Now().Unix()
-		stored, err := s.writeWorktree(ctx, row.ID, func(w *job.Worktree) {
+		stored, err := s.writeWorktree(context.WithoutCancel(ctx), row.ID, func(w *job.Worktree) {
 			w.Kept = kept
 			if kept == "" {
 				w.Removed = now
@@ -632,6 +648,23 @@ func (s *Store) endCheckouts(ctx context.Context, written WrittenPaths, ended []
 		changed = append(changed, stored)
 	}
 	return changed, nil
+}
+
+// untriedFirst puts rows with no kept reason first. A pass its deadline cuts short then
+// reaches them before the rows the last pass kept.
+func untriedFirst(rows []job.Job) []job.Job {
+	out := slices.Clone(rows)
+	slices.SortStableFunc(out, func(a, b job.Job) int {
+		return cmp.Compare(keptBefore(a), keptBefore(b))
+	})
+	return out
+}
+
+func keptBefore(row job.Job) int {
+	if row.Worktree != nil && row.Worktree.Kept != "" {
+		return 1
+	}
+	return 0
 }
 
 // releaseEnded drops every binding that still names an ended row. The guard

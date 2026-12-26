@@ -46,7 +46,7 @@ final FUTURE_SECTIONS = "Next,Later";
 
 // examples are the shapes a denial teaches, since an agent sees only the denial text. Each
 // differs in shape, and one is in the first person, so no one example becomes the template
-// every lead copies. exampleFor picks one.
+// every lead copies. seededExample picks one.
 final examples = [
     "    fix(cache): sort the key's inputs before hashing\n"
         + "    I want warm builds to hit the cache again. The key hashed its inputs in map order, so\n"
@@ -81,9 +81,9 @@ final examples = [
         + "    - [ ] Extend the shared key format to the remote cache.",
 ];
 
-// exampleFor is the example a verdict on seed teaches. A hash of seed picks it, so one text
+// seededExample is the example a verdict on seed teaches. A hash of seed picks it, so one text
 // is always taught the same example and different texts see different shapes.
-fun exampleFor(seed: str) > str {
+fun seededExample(seed: str) > str {
     var sum = 0;
     for (var i = 0; i < seed.len(); i = i + 1) {
         sum = (sum * 31 + seed.byte(i)) % 1000003;
@@ -104,12 +104,12 @@ final shapeRule = "a conventional title; a lead of one to three sentences saying
 // fixLine is what a denial on a description teaches, with the example seed picks.
 fun fixLine(seed: str) > str {
     return "Rewrite it in this shape: {shapeRule}. Skip \"This PR\", lists of exactly three and "
-        + "credit to a tool or an agent. For example:\n" + exampleFor(seed);
+        + "credit to a tool or an agent. For example:\n" + seededExample(seed);
 }
 
 // shapeLine is what advice on a description teaches, once per pull request.
 fun shapeLine(seed: str) > str {
-    return "The shape: {shapeRule}. This is said once per pull request. For example:\n" + exampleFor(seed);
+    return "The shape: {shapeRule}. This is said once per pull request. For example:\n" + seededExample(seed);
 }
 final replyLine = "Rewrite the reply: say whether you made the change, and if not, why, in a sentence or "
     + "two. For example: \"Done, the retry is in the client now.\" or \"Kept it here, since the client "
@@ -2472,10 +2472,10 @@ test "a spaced hyphen is denied with the shape and its example" {
 }
 
 test "the example a verdict teaches is picked by its text, and one speaks in the first person" {
-    std\assert(exampleFor("gh pr create a") == exampleFor("gh pr create a"), message: "same text, same example");
+    std\assert(seededExample("gh pr create a") == seededExample("gh pr create a"), message: "same text, same example");
     final seen = mut [<str>];
     foreach (seed in ["a", "b", "c", "d", "e", "f", "g", "h"]) {
-        final e = exampleFor(seed);
+        final e = seededExample(seed);
         if (seen.indexOf(e) == null) {
             seen.append(e);
         }
