@@ -10,8 +10,8 @@ import (
 )
 
 func TestImplName(t *testing.T) {
-	topName := implementationName(Method{Impl: FsGlob})
-	assert.Equal(t, "std.FsGlob", topName)
+	topName := implementationName(Method{Impl: StringsCompare})
+	assert.Equal(t, "std.StringsCompare", topName)
 
 	var recv methodReceiver
 	mvName := implementationName(Method{Impl: recv.Method})
@@ -26,7 +26,7 @@ func TestImplName(t *testing.T) {
 
 func TestBareName(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
-		{"std.FsGlob", "FsGlob"}, {"std.FsGlob-fm", "FsGlob-fm"},
+		{"std.StringsCompare", "StringsCompare"}, {"std.StringsCompare-fm", "StringsCompare-fm"},
 		{"std.glob.func1", "glob.func1"}, {"std.GenericFunc[...]", "GenericFunc[...]"},
 		{"NoQualifier", "NoQualifier"}, {"", ""},
 	} {
@@ -35,7 +35,7 @@ func TestBareName(t *testing.T) {
 }
 
 func TestMethodFuncName(t *testing.T) {
-	assert.Equal(t, "FsGlob", MethodFuncName(Method{Impl: FsGlob}))
+	assert.Equal(t, "StringsCompare", MethodFuncName(Method{Impl: StringsCompare}))
 	assert.Equal(t, "", MethodFuncName(Method{Impl: nil}))
 }
 
@@ -68,15 +68,15 @@ func TestMethodSource(t *testing.T) {
 		assert.Emptyf(t, MethodSource(Method{Impl: impl}, repoRoot), "MethodSource(Impl=%v)", impl)
 	}
 
-	file := MethodSource(Method{Impl: FsGlob}, repoRoot)
+	file := MethodSource(Method{Impl: StringsCompare}, repoRoot)
 	if file == "" {
 		t.Skip("built with -trimpath: no absolute path to relativize")
 	}
-	assert.Equal(t, "std/fs.go", file)
+	assert.Equal(t, "std/strings.go", file)
 
 	// A file outside repoRoot relativizes to a "..' path and is reported as unknown
 	// rather than as a path escaping the tree.
-	assert.Empty(t, MethodSource(Method{Impl: FsGlob}, t.TempDir()))
+	assert.Empty(t, MethodSource(Method{Impl: StringsCompare}, t.TempDir()))
 }
 
 func TestFieldFuncName(t *testing.T) {
@@ -94,7 +94,7 @@ func TestFieldResolverTakesCtx(t *testing.T) {
 // assuming every Impl lives in package std, so the assertion is on the pair rather
 // than on the identifier alone.
 func TestImplPackage(t *testing.T) {
-	path, ident := MethodImplementationPackage(Method{Impl: FsGlob})
+	path, ident := MethodImplementationPackage(Method{Impl: StringsCompare})
 	assert.True(t, strings.HasSuffix(path, "/std"), "import path %q should end at the std package", path)
 	assert.Equal(t, "std", ident)
 

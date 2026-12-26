@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -228,12 +229,18 @@ func TestInterruptOffATerminalStopsImmediately(t *testing.T) {
 }
 
 func TestInterruptedByReadsTheSignalFromTheContext(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows cannot send SIGTERM to the current process")
+	}
 	ctx, stop, _ := WatchInterrupts(t.Context())
 	defer stop()
 	_, before := InterruptedBy(ctx)
 	assert.False(t, before, "nothing has stopped the run yet")
 
-	require.NoError(t, syscall.Kill(syscall.Getpid(), syscall.SIGTERM))
+	self, err := os.FindProcess(os.Getpid())
+	require.NoError(t, err)
+	defer self.Release()
+	require.NoError(t, self.Signal(syscall.SIGTERM))
 	<-ctx.Done()
 
 	sig, ok := InterruptedBy(ctx)

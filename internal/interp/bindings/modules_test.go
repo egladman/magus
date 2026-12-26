@@ -242,6 +242,17 @@ func TestAnExplicitResultImportStillChecks(t *testing.T) {
 	assert.Empty(t, warnings)
 }
 
+func TestReplImportsAnalyzerModules(t *testing.T) {
+	ctx := t.Context()
+	sess, err := interp.NewBuzzReplSession(ctx, t.TempDir(), false)
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, sess.Close()) })
+	require.NoError(t, sess.DoString(ctx, "import \"magus/analyzer/runner\" as runner;\nimport \"magus/analyzer/support\" as support;\nfinal line = support\\lineAt(\"a\\nb\", off: 2);\n"))
+	line, ok := sess.GetGlobal("line").AsNumber()
+	require.True(t, ok)
+	assert.InDelta(t, 2, line, 0)
+}
+
 // TestReplAutoloadsMagusfile covers what a bare `magus buzz` gives you: the REPL
 // executes the magusfile at cwd on start, so its locals and targets are there to
 // poke at. It lives here rather than in a cmd/magus testscript because driving the

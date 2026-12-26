@@ -91,6 +91,17 @@ type ShardNameSuite struct{ suite.Suite }
 
 func TestShardNameSuite(t *testing.T) { suite.Run(t, new(ShardNameSuite)) }
 
+func (s *ShardNameSuite) TestSplitRootShowsAssignedTargets() {
+	for _, target := range []string{"test", "conventions"} {
+		shard := NewPlanShard(types.Shard{
+			ProjectPaths: []string{"."},
+			Units:        []types.Unit{{Project: ".", Target: target}},
+		})
+		s.Equal("root: "+target, shard.JobName)
+		s.Equal(".", shard.Projects)
+	}
+}
+
 func (s *ShardNameSuite) TestNoProjectsSaysSo() {
 	s.Equal("no projects", shardName(nil))
 }

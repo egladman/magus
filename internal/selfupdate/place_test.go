@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/egladman/magus/libs/testkit"
@@ -67,11 +66,7 @@ func TestPlaceIntoGivesTheTargetANewInode(t *testing.T) {
 	after, err := os.Stat(target)
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o755), after.Mode().Perm())
-	assert.NotEqual(t, inode(before), inode(after), "a replaced binary must be a new file, or macOS kills it")
-}
-
-func inode(fi os.FileInfo) uint64 {
-	return fi.Sys().(*syscall.Stat_t).Ino
+	assert.False(t, os.SameFile(before, after), "a replaced binary must be a new file, or macOS kills it")
 }
 
 // shorthandFileName is what InstallShorthand writes on this platform.

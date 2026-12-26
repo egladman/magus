@@ -21,6 +21,21 @@ func joinDuties(duties []types.Duty) string {
 	return strings.Join(names, " ")
 }
 
+func shardJobName(s types.Shard) string {
+	if len(s.ProjectPaths) != 1 || len(s.Units) == 0 {
+		return shardName(s.ProjectPaths)
+	}
+	project := s.ProjectPaths[0]
+	if project == "." {
+		project = "root"
+	}
+	targets := make([]string, len(s.Units))
+	for i, unit := range s.Units {
+		targets[i] = unit.Target
+	}
+	return project + ": " + shardName(targets)
+}
+
 // shardName names a shard by what is in it. A CI job list is scanned, not
 // studied, so this shows the first few paths and counts the rest.
 func shardName(paths []string) string {

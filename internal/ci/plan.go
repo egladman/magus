@@ -90,7 +90,7 @@ type PlanShard struct {
 	Wave     int    `json:"wave,omitzero" yaml:"wave,omitempty"`
 	Shard    string `json:"shard"    yaml:"shard"`
 	Projects string `json:"projects" yaml:"projects"`
-	// JobName is Projects shortened for a CI job name.
+	// JobName identifies the projects or the targets of a single project.
 	JobName string `json:"job_name" yaml:"job_name"`
 	// Digest is a digest of Units, the same for the same units on any plan, so a
 	// provider keys a per-shard cache by it.
@@ -256,7 +256,7 @@ func NewPlanShard(s types.Shard) PlanShard {
 		Shard:    s.ID,
 		Wave:     s.Wave,
 		Projects: strings.Join(s.ProjectPaths, " "),
-		JobName:  shardName(s.ProjectPaths),
+		JobName:  shardJobName(s),
 		Digest:   s.Digest,
 		Duties:   joinDuties(s.Duties),
 		Units:    s.Units,

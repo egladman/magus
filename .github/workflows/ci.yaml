@@ -183,6 +183,14 @@ jobs:
 
       - uses: ./.github/actions/setup-scip
 
+      - name: Type-check Windows and WebAssembly tests before sharding
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          GOOS=windows GOARCH=amd64 magus run go::go-vet . -- ./internal/cache ./internal/selfupdate ./internal/proc
+          GOOS=windows GOARCH=amd64 magus run go::go-vet libs/gopherbuzz -- -tests ./vm
+          GOOS=js GOARCH=wasm magus run go::go-vet . -- -tests ./std
+
       # last-passed on a push, the configured default on a pull request.
       #
       # A push to main has no useful default base: magus's is origin/main, which on main
