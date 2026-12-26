@@ -1096,9 +1096,9 @@ func (s *StoreCheckoutDelegateSuite) TestNothingOfferedHandsNothingOn() {
 	s.Empty(note)
 }
 
-// judgeAt is the delegate's side: the store binary accepts a call that lands
+// delegatedJudgment is the delegate's side: the store binary accepts a call that lands
 // in no checkout only when the call's lease names its checkout.
-func (s *StoreCheckoutDelegateSuite) judgeAt(lease string) (note, root string, err error) {
+func (s *StoreCheckoutDelegateSuite) delegatedJudgment(lease string) (note, root string, err error) {
 	own := placeStub(s.T(), s.store, s.repo.Head(), "", 0)
 	s.runAs(own)
 	call, input := s.call(lease)
@@ -1107,7 +1107,7 @@ func (s *StoreCheckoutDelegateSuite) judgeAt(lease string) (note, root string, e
 }
 
 func (s *StoreCheckoutDelegateSuite) TestTheStoreBinaryJudgesACallHandedToItUnderTheLease() {
-	note, root, err := s.judgeAt("reader")
+	note, root, err := s.delegatedJudgment("reader")
 	s.Require().NoError(err)
 	s.Empty(root, "the call's own location stands, so its lease resolves as the session's did")
 	s.Contains(note, s.store)
@@ -1117,13 +1117,13 @@ func (s *StoreCheckoutDelegateSuite) TestARowWithItsOwnCheckoutKeepsTheDelegateU
 	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: s.cacheDir, Root: s.store})
 	_, err := store.RecordWorktree(s.T().Context(), "reader", jobtypes.Worktree{Root: s.session})
 	s.Require().NoError(err)
-	_, _, err = s.judgeAt("reader")
+	_, _, err = s.delegatedJudgment("reader")
 	s.Require().Error(err)
 	s.Contains(err.Error(), "workdir")
 }
 
 func (s *StoreCheckoutDelegateSuite) TestAnUnleasedCallKeepsTheDelegateUnverified() {
-	_, _, err := s.judgeAt("")
+	_, _, err := s.delegatedJudgment("")
 	s.Require().Error(err)
 	s.Contains(err.Error(), "workdir")
 }
