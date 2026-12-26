@@ -111,35 +111,6 @@ func init() { //nolint:gochecknoinits // Workspace graph builders need the root 
 	})
 }
 
-// readRecordedTargetPolicies is recordedTargetPolicies for a ws that may be no lazy workspace, which
-// has no record to answer from.
-func readRecordedTargetPolicies(ctx context.Context, ws types.Inspector, cfg config.Config) (types.TargetPolicyIndex, bool) {
-	lw, ok := ws.(*LazyWorkspace)
-	if !ok {
-		return types.TargetPolicyIndex{}, false
-	}
-	return recordedTargetPolicies(ctx, lw, cfg)
-}
-
-// writeTargetPolicyRecord is recordTargetPolicies for a ws that may be no
-// lazy workspace, which has no tree to stamp the record against.
-func writeTargetPolicyRecord(ctx context.Context, ws types.Inspector, cfg config.Config) error {
-	lw, ok := ws.(*LazyWorkspace)
-	if !ok {
-		return errors.New("only a lazy workspace can record its target policy")
-	}
-	return recordTargetPolicies(ctx, lw, cfg)
-}
-
-// readRecordedStaleIndexes is recordedStaleIndexes for a ws that may be no lazy workspace.
-func readRecordedStaleIndexes(ctx context.Context, ws types.Inspector, cfg config.Config) ([]types.KnowledgeStaleIndex, bool) {
-	lw, ok := ws.(*LazyWorkspace)
-	if !ok {
-		return nil, false
-	}
-	return recordedStaleIndexes(ctx, lw, cfg)
-}
-
 // buildGlobalKnowledgeGraph unions the current workspace with every other
 // user.knowledge_workspaces entry, qualifying node IDs by entry name. The current
 // workspace must be listed. An entry that fails to open fails the query: a
@@ -413,34 +384,6 @@ func ensureKnowledgeGraph(ctx context.Context, ws types.Inspector, root string, 
 	}, log)
 }
 
-// magusBehind returns the *Magus a knowledge read's workspace is, opening a lazy one: the
-// handle whose evaluation just produced the model, which is where its reads and its index
-// freshness verdicts live. nil for any other Inspector (a test double), whose evaluation
-// records neither.
-func magusBehind(ctx context.Context, ws types.Inspector) *Magus {
-	switch w := ws.(type) {
-	case *Magus:
-		return w
-	case internals:
-		return w.Magus
-	case *LazyWorkspace:
-		if m, err := w.Magus(ctx); err == nil {
-			return m
-		}
-	}
-	return nil
-}
-
-// evaluationReads returns what the evaluation behind ws read beyond the tree, and false
-// when ws carries no evaluation to ask.
-func evaluationReads(ctx context.Context, ws types.Inspector) (readlog.Reads, bool) {
-	m := magusBehind(ctx, ws)
-	if m == nil {
-		return readlog.Reads{}, false
-	}
-	return m.loadReads.Reads(), true
-}
-
 // indexFreshness is the freshness verdict of every symbol index the evaluation behind ws
 // declares, or nil when ws carries no evaluation to ask. It costs the probe
 // SymbolIndexStatusByStamp costs, paid where the evaluation already was.
@@ -537,52 +480,6 @@ func unindexedLanguages(in symbolIngestInputs, decls []resolvedSymbolIndex, dirB
 		}
 	}
 	return out
-}
-
-// recordedSymbolIndexDeclarations answers the declared indexes for a lazy workspace that
-// has not been opened, from what the store recorded at its last evaluated sync, provided
-// the domain fast stamp still matches. false means the caller must open the workspace to
-// resolve them; it never guesses.
-func recordedSymbolIndexDeclarations(ctx context.Context, lw *LazyWorkspace, cfg config.Config) ([]knowledge.SymbolIndexDeclaration, bool) {
-	store, fastDomain := recordedDomainStamp(ctx, lw, cfg)
-	return store.SymbolIndexDeclarations(fastDomain)
-}
-
-// recordedStaleIndexes answers, for a lazy workspace that has not been opened, which
-// declared symbol indexes the last evaluation judged stale, from the verdicts the store
-// recorded: valid while the domain fast stamp matches (the sources are as they were) and
-// every judged index file is the one it judged (same size and mtime). false means the
-// caller must open the workspace and judge afresh, as every read did before; it never
-// guesses, so an index rebuilt since the record, or one the record never judged, sends
-// the read to the workspace rather than to a stale verdict.
-func recordedStaleIndexes(ctx context.Context, lw *LazyWorkspace, cfg config.Config) ([]types.KnowledgeStaleIndex, bool) {
-	decls, ok := recordedSymbolIndexDeclarations(ctx, lw, cfg)
-	if !ok {
-		return nil, false
-	}
-	var stale []types.KnowledgeStaleIndex
-	for _, d := range decls {
-		if d.Op == "" {
-			// A knowledge.symbols override: magus never builds its index, so no evaluation
-			// judges it and none ever will.
-			continue
-		}
-		if d.Freshness == "" {
-			return nil, false
-		}
-		info, err := os.Stat(d.Path)
-		switch {
-		case err != nil && d.Size == 0 && d.ModTime == 0:
-			// Judged absent then, absent now: the verdict (not built) stands.
-		case err != nil, info.Size() != d.Size, info.ModTime().UnixNano() != d.ModTime:
-			return nil, false
-		}
-		if d.Freshness == string(types.SymbolIndexStale) {
-			stale = append(stale, types.KnowledgeStaleIndex{Project: d.Project, Language: d.Language, Op: d.Op})
-		}
-	}
-	slices.SortFunc(stale, types.CompareStaleIndexes)
-	return stale, true
 }
 
 // knowledgeSources is what both the stamps and the gathered inputs are derived from,
@@ -2249,18 +2146,6 @@ func (a remoteShardAdapter) PutShard(ctx context.Context, key string, r io.Reade
 	return a.ns.Put(ctx, key, r)
 }
 
-// usePublishedShards installs a read-only source for missing shards without fetching them.
-func usePublishedShards(ws types.Inspector, r knowledge.RemoteShards) {
-	switch w := ws.(type) {
-	case *Magus:
-		w.publishedShards.Store(&r)
-	case internals:
-		w.publishedShards.Store(&r)
-	case *LazyWorkspace:
-		w.usePublishedShards(r)
-	}
-}
-
 // shardChain reads in order and writes only to the first store.
 type shardChain []knowledge.RemoteShards
 
@@ -2278,40 +2163,6 @@ func (c shardChain) GetShard(ctx context.Context, key string) (io.ReadCloser, er
 
 func (c shardChain) PutShard(ctx context.Context, key string, r io.Reader) error {
 	return c[0].PutShard(ctx, key, r)
-}
-
-// remoteShards returns the shard backing for a workspace: the build cache's remote
-// backend when ws is a cache-backed *Magus, then whatever UsePublishedShards installed.
-// nil means local-only, which is what an Inspect-constructed *Magus with no published ref
-// gets, because it has no cache either.
-func remoteShards(ws types.Inspector) knowledge.RemoteShards { //nolint:ireturn // the workspace backing is chosen at runtime
-	if lw, ok := ws.(*LazyWorkspace); ok {
-		return lazyRemoteShards{lw}
-	}
-	if v, ok := ws.(internals); ok {
-		ws = v.Magus
-	}
-	m, ok := ws.(*Magus)
-	if !ok {
-		return nil
-	}
-	var chain shardChain
-	if m.cache != nil {
-		if ns := m.cache.RemoteNamespace(knowledgeRemoteNamespace); ns != nil {
-			chain = append(chain, remoteShardAdapter{ns})
-		}
-	}
-	if p := m.publishedShards.Load(); p != nil {
-		chain = append(chain, *p)
-	}
-	switch len(chain) {
-	case 0:
-		return nil
-	case 1:
-		return chain[0] // one backing answers for itself; the chain would only add a hop
-	default:
-		return chain
-	}
 }
 
 // warmKnowledgeGraph returns this handle's lazily-created warm-graph holder. The

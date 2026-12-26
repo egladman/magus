@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -1288,93 +1287,6 @@ func TestKnowledgeFastStampsFoldWhatTheEvaluationRead(t *testing.T) {
 	whole := fastStampsOver(t, root, cacheDir, all, true)
 	t.Setenv("MAGUS_TEST_FAST_STAMP_ANY", "1")
 	assert.NotEqual(t, whole, fastStampsOver(t, root, cacheDir, all, true), "after a read of the whole environment, every variable moves it")
-}
-
-// TestRecordedStaleIndexesAnswerWhileTheirEvidenceHolds pins the other half: a read that
-// never opens the workspace reports the stale indexes the last evaluation judged, exactly
-// while the sources and the judged index files are unchanged, and refuses to answer the
-// moment either moved.
-func TestRecordedStaleIndexesAnswerWhileTheirEvidenceHolds(t *testing.T) {
-	t.Setenv("MAGUS_VCS_ENABLED", "false") // see TestKnowledgeFastStampsFoldWhatTheEvaluationRead
-	w := testkit.NewWorkspace(t)
-	root := w.Root()
-	cacheDir := filepath.Join(t.TempDir(), "cache")
-	w.Magusfile("// empty\n")
-	settled := time.Now().Add(-time.Hour)
-	index := filepath.Join(cacheDir, "symbols", "a", "index.scip")
-	require.NoError(t, os.MkdirAll(filepath.Dir(index), 0o755))
-	require.NoError(t, os.WriteFile(index, []byte("scip"), 0o644))
-	require.NoError(t, os.Chtimes(index, settled, settled))
-	info, err := os.Stat(index)
-	require.NoError(t, err)
-
-	// The read resolves the cache dir from the configuration, as the CLI does, so the
-	// configuration must name the store this test builds.
-	cfg := config.Config{Cache: config.Cache{Dir: cacheDir}}
-	reads := readlog.Reads{}
-	decls := []knowledge.SymbolIndexDeclaration{
-		{Project: "pkg/a", Dir: filepath.Join(root, "pkg/a"), Op: "scip", Language: "go", Path: index,
-			Freshness: string(types.SymbolIndexStale), Size: info.Size(), ModTime: info.ModTime().UnixNano()},
-		{Project: "pkg/b", Dir: filepath.Join(root, "pkg/b"), Op: "scip", Language: "go", Path: filepath.Join(cacheDir, "symbols", "b", "index.scip"),
-			Freshness: string(types.SymbolIndexNotBuilt)},
-		// An override no evaluation judges: it neither counts as stale nor sends a read
-		// back to the workspace for want of a verdict.
-		{Project: "pkg/c", Dir: filepath.Join(root, "pkg/c"), Language: "go", Path: filepath.Join(root, "build", "c.scip")},
-	}
-	// The sync an evaluating read performs, with what it records: the declarations with
-	// their verdicts, the reads, and fast stamps over them.
-	ctx := context.Background()
-	in := knowledge.Inputs{
-		Graph:   types.TargetGraphOutput{Projects: []types.TargetGraphProject{{Path: "pkg/a"}, {Path: "pkg/b"}}},
-		Root:    root,
-		Indexes: decls,
-		Reads:   &reads,
-	}
-	_, err = knowledge.Ensure(ctx, cacheDir, knowledge.BuildOptions{
-		Root: root,
-		FastStampsFunc: func(ctx context.Context, reads readlog.Reads, known bool) knowledge.Stamps {
-			return knowledgeFastStamps(ctx, cfg, root, cacheDir, knowledge.WalkTree(root), knowledge.DefaultClasses, reads, known)
-		},
-		StampsFunc: func(context.Context) (knowledge.Stamps, error) {
-			return knowledge.Stamps{knowledge.ClassDomain: "v1", knowledge.ClassRuntime: "v1"}, nil
-		},
-	}, knowledge.DefaultClasses, func([]knowledge.ShardClass) (knowledge.Inputs, error) { return in, nil }, nil)
-	require.NoError(t, err)
-
-	opens := 0
-	lw := NewLazyWorkspace(root, func(context.Context) (*Magus, error) {
-		opens++
-		return nil, errors.New("a fast read must not open the workspace")
-	})
-	stale, ok := recordedStaleIndexes(ctx, lw, cfg)
-	require.True(t, ok, "the recorded verdicts hold: sources and index files are as they were")
-	assert.Equal(t, []types.KnowledgeStaleIndex{{Project: "pkg/a", Language: "go", Op: "scip"}}, stale,
-		"the index, with the language that says which of a project's indexes it is")
-	assert.Equal(t, 0, opens)
-
-	// The judged index was rebuilt: the verdict is no longer evidence.
-	require.NoError(t, os.WriteFile(index, []byte("scip, rebuilt"), 0o644))
-	_, ok = recordedStaleIndexes(ctx, lw, cfg)
-	assert.False(t, ok, "a changed index file sends the read back to the workspace")
-	require.NoError(t, os.Chtimes(index, settled, settled))
-	require.NoError(t, os.WriteFile(index, []byte("scip"), 0o644))
-	require.NoError(t, os.Chtimes(index, settled, settled))
-	_, ok = recordedStaleIndexes(ctx, lw, cfg)
-	require.True(t, ok, "restored, the verdict holds again")
-
-	// The sources moved: the domain fast stamp no longer matches, so nothing recorded is
-	// vouched for. A LazyWorkspace is one read's view of the tree (it walks once), so the
-	// next read, like every CLI read, holds a new one.
-	before := fastStampsOver(t, root, cacheDir, reads, true)
-	w.Magusfile("// edited\n")
-	require.NotEqual(t, before, fastStampsOver(t, root, cacheDir, reads, true), "an edited source moves the domain fast stamp")
-	next := NewLazyWorkspace(root, func(context.Context) (*Magus, error) {
-		opens++
-		return nil, errors.New("a fast read must not open the workspace")
-	})
-	_, ok = recordedStaleIndexes(ctx, next, cfg)
-	assert.False(t, ok, "changed sources send the read back to the workspace")
-	assert.Equal(t, 0, opens, "RecordedStaleIndexes itself never opens; the caller decides")
 }
 
 // fixtureOccurrence places one occurrence of a top-level fun's symbol on a 0-based line of
