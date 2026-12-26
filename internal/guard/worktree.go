@@ -18,14 +18,14 @@ import (
 	"github.com/egladman/magus/vcs"
 )
 
-// The worktree-remove rule: `git worktree remove` passes when the guard can prove the
-// worktree holds nothing that exists nowhere else and nobody is working in it, and is
-// refused naming every condition that failed. `git worktree unlock` is judged the same but
-// for the lock. Removal is irreversible, so a fact that cannot be read refuses too, unlike
-// the sibling-checkout rule, which fails open.
+// The worktree-remove rule. Removing a checkout passes when the guard can prove it holds
+// nothing kept nowhere else and nobody works in it. A refusal names every condition that
+// failed. `git worktree unlock` is judged the same but for the lock.
+// Removal is irreversible, so a fact that cannot be read refuses too, unlike the
+// sibling-checkout rule, which fails open.
 //
-// Split from gitGuard because it reads git and the job store, and Evaluate is a pure
-// function of the command line.
+// Split from gitGuard because it reads version control and the job store, and Evaluate is
+// a pure function of the command line.
 
 // worktreeRemoveRe finds a removal or an unlock on a line that does not parse, which is
 // refused as unjudged.
@@ -96,9 +96,8 @@ func judgeWorktreePrune(ctx context.Context, deps Dependencies, callDir string, 
 		return fail(why)
 	}
 
-	opts := deps.VCS
-	opts.Name = "git"
-	res, err := vcs.Resolve(ctx, gitDir, "", opts)
+	// The command is git's, whatever else claims the directory.
+	res, err := resolveNamed(ctx, deps, gitDir, "git")
 	if err != nil || res.VCS == nil {
 		return fail("version control is disabled or unresolvable for this workspace, so nothing about the worktree can be read")
 	}
@@ -147,7 +146,14 @@ func pruneSite(c locatedCall, callDir string) (gitDir, why string) {
 	if err != nil {
 		return "", "the directory it runs in cannot be resolved"
 	}
-	return gitDir, repositoryMismatch(callDir, gitDir)
+	return gitDir, repositoryMismatch(callDir, gitDir, "git")
+}
+
+// resolveNamed resolves the version control called name at dir.
+func resolveNamed(ctx context.Context, deps Dependencies, dir, name string) (types.VCSResolution, error) {
+	opts := deps.VCS
+	opts.Name = name
+	return vcs.Resolve(ctx, dir, "", opts)
 }
 
 // lostCheckout names a gone checkout and how to restore it.
@@ -217,20 +223,24 @@ func judgeWorktreeRemove(ctx context.Context, deps Dependencies, at location, ca
 	return judgeRemovalSite(ctx, deps, at, callDir, s, r)
 }
 
-// repositoryMismatch is why a git call at gitDir cannot be judged from
-// the session in callDir, or "" when both are one repository.
-func repositoryMismatch(callDir, gitDir string) string {
+// repositoryMismatch is why name's removal at dir cannot be judged from callDir.
+// It is "" when both are one repository.
+func repositoryMismatch(callDir, dir, name string) string {
 	if callDir == "" {
 		return "which checkout this session runs in is unknown, so it cannot be told apart from the target"
 	}
-	_, hereCommon, ok := gitCheckout(callDir)
-	if !ok {
-		return "this session runs in no git checkout, so the repository and its job store cannot be read"
+	here := repositoryStores(callDir)
+	if len(here) == 0 {
+		return fmt.Sprintf("this session runs in no %s checkout, so the repository and its job store cannot be read", name)
 	}
-	if _, common, ok := gitCheckout(gitDir); !ok || common != hereCommon {
-		return fmt.Sprintf("git runs against another repository than this session's, whose job store magus does not read (`git -C %s rev-parse --git-common-dir`)", gitDir)
+	if slices.ContainsFunc(repositoryStores(dir), func(s string) bool { return slices.Contains(here, s) }) {
+		return ""
 	}
-	return ""
+	inspect := fmt.Sprintf("%s root", name)
+	if name == "git" {
+		inspect = fmt.Sprintf("git -C %s rev-parse --git-common-dir", dir)
+	}
+	return fmt.Sprintf("%s runs against another repository than this session's, whose job store magus does not read (`%s`)", name, inspect)
 }
 
 // judgeRemovalSite judges the removal or unlock of the one worktree s names.
@@ -239,7 +249,7 @@ func judgeRemovalSite(ctx context.Context, deps Dependencies, at location, callD
 		r.failed = []string{why}
 		return r
 	}
-	if why := repositoryMismatch(callDir, s.gitDir); why != "" {
+	if why := repositoryMismatch(callDir, s.dir, s.vcs); why != "" {
 		return fail(why)
 	}
 
@@ -249,7 +259,7 @@ func judgeRemovalSite(ctx context.Context, deps Dependencies, at location, callD
 	}
 	drv := res.VCS
 
-	r.failed = append(r.failed, checkoutStateFailures(ctx, drv, co)...)
+	r.failed = append(r.failed, checkoutStateFailures(ctx, drv, s.vcs, co)...)
 	rows, err := jobRowsAt(ctx, at)
 	var tries job.Attempts
 	if err == nil {
@@ -267,7 +277,7 @@ func judgeRemovalSite(ctx context.Context, deps Dependencies, at location, callD
 	lock := judgeCheckoutLock(deps, rows, scan.finished, co, s)
 	r.failed = append(r.failed, lock.failed...)
 	if co.Head != "" {
-		r.failed = append(r.failed, unreached(ctx, drv, s.gitDir, callDir, co.Head, res.Base)...)
+		r.failed = append(r.failed, unreached(ctx, drv, s.dir, callDir, co.Head, res.Base)...)
 	}
 	r.addRemedy(scan, lock)
 	return r
@@ -277,42 +287,64 @@ func judgeRemovalSite(ctx context.Context, deps Dependencies, at location, callD
 // checkout s names. why is "" when it is a linked worktree that this
 // session does not run in.
 func removableCheckout(ctx context.Context, deps Dependencies, callDir string, s removalSite) (res types.VCSResolution, co types.RegisteredCheckout, why string) {
-	opts := deps.VCS
-	opts.Name = "git"
-	res, err := vcs.Resolve(ctx, s.gitDir, "", opts)
+	res, err := resolveNamed(ctx, deps, s.dir, s.vcs)
 	if err != nil || res.VCS == nil {
 		return res, co, "version control is disabled or unresolvable for this workspace, so nothing about the worktree can be read"
 	}
-	all, err := res.VCS.RegisteredCheckouts(ctx, s.gitDir)
+	all, err := res.VCS.RegisteredCheckouts(ctx, s.dir)
 	if err != nil {
-		return res, co, "the registered worktrees cannot be read (`git worktree list --porcelain`): " + err.Error()
+		return res, co, unreadableRegistry(s.vcs, err)
 	}
 	i := slices.IndexFunc(all, func(co types.RegisteredCheckout) bool { return samePath(co.Root, s.target) })
 	switch {
 	case i < 0:
-		return res, co, "it is not a worktree of this repository (`git worktree list`)"
+		return res, co, fmt.Sprintf("it is not a worktree of this repository (`%s`)", listCheckouts(s.vcs))
 	case all[i].Primary:
-		return res, co, "it is the main worktree, which holds the repository itself (`git worktree list`)"
+		return res, co, fmt.Sprintf("it is the main worktree, which holds the repository itself (`%s`)", listCheckouts(s.vcs))
 	}
 	co = all[i]
-	if within(callDir, co.Root) || within(s.gitDir, co.Root) {
+	if within(callDir, co.Root) || within(s.dir, co.Root) {
 		return res, co, "this session runs in it; remove it from another checkout"
 	}
 	return res, co, ""
 }
 
+// listCheckouts is the command that lists name's checkouts.
+func listCheckouts(name string) string {
+	if name == "jj" {
+		return "jj workspace list"
+	}
+	return name + " worktree list"
+}
+
+func unreadableRegistry(name string, err error) string {
+	list := listCheckouts(name)
+	if name == "git" {
+		list += " --porcelain"
+	}
+	return fmt.Sprintf("the registered worktrees cannot be read (`%s`): %s", list, err.Error())
+}
+
 // checkoutStateFailures are the conditions co fails by its directory: gone,
 // unreadable or holding changes.
-func checkoutStateFailures(ctx context.Context, drv types.VCSDriver, co types.RegisteredCheckout) []string {
+func checkoutStateFailures(ctx context.Context, drv types.VCSDriver, name string, co types.RegisteredCheckout) []string {
 	if _, err := os.Stat(co.Root); errors.Is(err, fs.ErrNotExist) {
-		return []string{"its directory is gone, so there is nothing to remove; `git worktree prune` clears the record"}
+		clearWith := "git worktree prune"
+		if name == "jj" {
+			clearWith = "jj workspace forget"
+		}
+		return []string{fmt.Sprintf("its directory is gone, so there is nothing to remove; `%s` clears the record", clearWith)}
+	}
+	status := fmt.Sprintf("git -C %s status", co.Root)
+	if name != "git" {
+		status = fmt.Sprintf("%s -R %s status", name, co.Root)
 	}
 	dirty, err := drv.DirtyFiles(ctx, co.Root, nil)
 	switch {
 	case err != nil:
-		return []string{fmt.Sprintf("its status cannot be read (`git -C %s status`): %s", co.Root, err.Error())}
+		return []string{fmt.Sprintf("its status cannot be read (`%s`): %s", status, err.Error())}
 	case len(dirty) > 0:
-		return []string{fmt.Sprintf("it has %d modified, staged or untracked path(s), first %s (`git -C %s status`)", len(dirty), dirty[0], co.Root)}
+		return []string{fmt.Sprintf("it has %d modified, staged or untracked path(s), first %s (`%s`)", len(dirty), dirty[0], status)}
 	}
 	return nil
 }
@@ -483,34 +515,68 @@ func judgeRmTargets(ctx context.Context, deps Dependencies, at location, callDir
 	if len(abs) == 0 {
 		return removal{}
 	}
-	regDir := registryDir(dir, callDir, abs)
-	if regDir == "" {
-		return removal{}
+	for _, t := range abs {
+		if why := unlistedCheckout(ctx, deps, t); why != "" {
+			return removal{verb: "removing", target: t, failed: []string{why}}
+		}
 	}
+	regDir, names := registryDir(dir, callDir, abs)
+	for _, name := range names {
+		if got := judgeRmRegistry(ctx, deps, at, callDir, regDir, name, abs); len(got.failed) > 0 {
+			return got
+		}
+	}
+	return removal{}
+}
+
+// judgeRmRegistry judges each checkout name registers at regDir that lies at or
+// under one of abs. A version control that lists none passes: its secondary
+// checkouts are refused by [unlistedCheckout].
+func judgeRmRegistry(ctx context.Context, deps Dependencies, at location, callDir, regDir, name string, abs []string) removal {
 	r := removal{verb: "removing", target: "the worktree"}
-	opts := deps.VCS
-	opts.Name = "git"
-	res, err := vcs.Resolve(ctx, regDir, "", opts)
+	res, err := resolveNamed(ctx, deps, regDir, name)
 	if err != nil || res.VCS == nil {
 		r.failed = []string{"version control is disabled or unresolvable for this workspace, so which worktrees the deletion reaches cannot be read"}
 		return r
 	}
 	all, err := res.VCS.RegisteredCheckouts(ctx, regDir)
-	if err != nil {
-		r.failed = []string{"the registered worktrees cannot be read (`git worktree list --porcelain`): " + err.Error()}
+	switch {
+	case errors.Is(err, types.ErrVCSUnsupported):
+		return removal{}
+	case err != nil:
+		r.failed = []string{unreadableRegistry(name, err)}
 		return r
 	}
 	for _, co := range all {
 		if !slices.ContainsFunc(abs, func(t string) bool { return within(co.Root, t) }) {
 			continue
 		}
-		site := removalSite{target: filepath.Clean(co.Root), gitDir: regDir}
+		site := removalSite{target: filepath.Clean(co.Root), dir: regDir, vcs: name}
 		one := removal{verb: "removing", target: site.target}
 		if got := judgeRemovalSite(ctx, deps, at, callDir, site, one); len(got.failed) > 0 {
 			return got
 		}
 	}
 	return removal{}
+}
+
+// unlistedCheckout is why target, a secondary checkout whose version control
+// cannot list its checkouts, cannot be judged, or "".
+func unlistedCheckout(ctx context.Context, deps Dependencies, target string) string {
+	if !vcs.IsSecondaryCheckout(target) {
+		return ""
+	}
+	_, names := claimedCheckout(target)
+	for _, name := range names {
+		res, err := resolveNamed(ctx, deps, target, name)
+		if err != nil || res.VCS == nil || !res.VCS.IsSecondaryCheckout(target) {
+			continue
+		}
+		if _, err := res.VCS.RegisteredCheckouts(ctx, target); errors.Is(err, types.ErrVCSUnsupported) {
+			return "it is a second checkout whose work cannot be judged: " + err.Error()
+		}
+	}
+	return ""
 }
 
 // absoluteTargets are targets cleaned and resolved from dir, a glob replaced
@@ -532,19 +598,24 @@ func absoluteTargets(dir string, targets []string) []string {
 	return abs
 }
 
-// registryDir is the first of dir, callDir and abs inside a git checkout, as
-// an absolute path, or "" when none is.
-func registryDir(dir, callDir string, abs []string) string {
+// registryDir is the first of dir, callDir and abs inside a checkout, as an
+// absolute path, with the version controls claiming it. Both are empty when
+// none is.
+func registryDir(dir, callDir string, abs []string) (string, []string) {
 	for _, cand := range append([]string{dir, callDir}, abs...) {
-		if _, _, ok := gitCheckout(cand); !ok || cand == "" {
+		if cand == "" {
+			continue
+		}
+		_, names := claimedCheckout(cand)
+		if len(names) == 0 {
 			continue
 		}
 		if a, err := filepath.Abs(cand); err == nil {
-			return a
+			return a, names
 		}
-		return cand
+		return cand, names
 	}
-	return ""
+	return "", nil
 }
 
 // ownsCheckout reports whether root is a standing checkout a fork made for a job the
@@ -640,7 +711,7 @@ func lockOwner(deps Dependencies, rows, finished []job.Job) string {
 }
 
 // unreached reports the commits head carries that no remote-tracking ref and no base
-// reaches, unless the HEAD of the checkout holding callDir holds their changes, as
+// reaches, unless the current commit of callDir's checkout holds their changes, as
 // [vcs.Reached] answers. A base naming nothing in this clone is left out: it reaches
 // nothing, so dropping it only makes the answer stricter.
 func unreached(ctx context.Context, drv types.VCSDriver, dir, callDir, head, base string) []string {
@@ -651,6 +722,9 @@ func unreached(ctx context.Context, drv types.VCSDriver, dir, callDir, head, bas
 		}
 	}
 	inspect := strings.Join(append([]string{"git log", head, "--not --remotes"}, bases...), " ")
+	if drv.Name() != "git" {
+		inspect = fmt.Sprintf("%s log -r '::%s ~ ::remote_bookmarks()'", drv.Name(), head)
+	}
 	ids, err := drv.UnpublishedRevisions(ctx, dir, head, bases...)
 	switch {
 	case err != nil:
@@ -659,15 +733,28 @@ func unreached(ctx context.Context, drv types.VCSDriver, dir, callDir, head, bas
 		return nil
 	}
 	commits := fmt.Sprintf("%d commit(s) on it, newest %.12s, are on no remote-tracking ref or base branch", len(ids), ids[0])
-	reach, err := vcs.Reached(ctx, drv, callDir, "HEAD", head)
+	// git's HEAD is what its users and messages name; jj's is its working-copy commit.
+	mine, shown := "HEAD", "HEAD"
+	if drv.Name() != "git" {
+		current, err := drv.FindCommit(ctx, callDir, "")
+		if err != nil {
+			return []string{fmt.Sprintf("%s, and %s cannot read your checkout's current commit: %s", commits, drv.Name(), err.Error())}
+		}
+		mine, shown = current.ID, "@"
+	}
+	reach, err := vcs.Reached(ctx, drv, callDir, mine, head)
 	switch {
 	case err != nil && !errors.Is(err, types.ErrVCSUnsupported):
-		return []string{fmt.Sprintf("%s, and whether your checkout's HEAD holds their changes cannot be read (`%s`): %s", commits, inspect, err.Error())}
+		return []string{fmt.Sprintf("%s, and whether your checkout's %s holds their changes cannot be read (`%s`): %s", commits, shown, inspect, err.Error())}
 	case reach.Held:
 		return nil
 	}
-	why := fmt.Sprintf("%s, and %d path(s) they changed read differently in your checkout's HEAD, first %s (`%s`; `git diff %.12s HEAD -- %s`)",
-		commits, len(reach.Differ), reach.Differ[0], inspect, head, reach.Differ[0])
+	diff := fmt.Sprintf("git diff %.12s HEAD -- %s", head, reach.Differ[0])
+	if drv.Name() != "git" {
+		diff = fmt.Sprintf("%s diff --from %.12s --to @ %s", drv.Name(), head, reach.Differ[0])
+	}
+	why := fmt.Sprintf("%s, and %d path(s) they changed read differently in your checkout's %s, first %s (`%s`; `%s`)",
+		commits, len(reach.Differ), shown, reach.Differ[0], inspect, diff)
 	if err != nil {
 		why += "; whether merging them would change anything was not checked: " + err.Error()
 	}
@@ -676,9 +763,11 @@ func unreached(ctx context.Context, drv types.VCSDriver, dir, callDir, head, bas
 
 // removalSite is where a located removal or unlock acts.
 type removalSite struct {
-	// target is the worktree it names, absolute, and gitDir the directory git runs in.
-	target, gitDir string
-	unlock         bool
+	// target is the worktree it names, absolute, and dir where its version control runs.
+	target, dir string
+	// vcs names the version control that registers target.
+	vcs    string
+	unlock bool
 	// force counts -f and --force, since only a second one removes a locked worktree.
 	force int
 }
@@ -696,7 +785,7 @@ func locateRemoval(c locatedCall) (removalSite, string) {
 	if !ok || len(g.rest) != len(c.args)-g.at-1 {
 		return removalSite{}, "a word on it is not literal or the directory it runs in is not knowable without running it"
 	}
-	s := removalSite{unlock: g.rest[0] == "unlock"}
+	s := removalSite{vcs: "git", unlock: g.rest[0] == "unlock"}
 	var operands []string
 	rest := g.rest[1:]
 	for i, a := range rest {
@@ -720,17 +809,17 @@ func locateRemoval(c locatedCall) (removalSite, string) {
 	if len(operands) != 1 || strings.HasPrefix(operands[0], "~") {
 		return removalSite{}, "it does not name exactly one worktree as a literal path"
 	}
-	s.gitDir = at.dir
-	if !filepath.IsAbs(s.gitDir) {
-		abs, err := filepath.Abs(s.gitDir)
+	s.dir = at.dir
+	if !filepath.IsAbs(s.dir) {
+		abs, err := filepath.Abs(s.dir)
 		if err != nil {
 			return removalSite{}, "the directory it runs in cannot be resolved"
 		}
-		s.gitDir = abs
+		s.dir = abs
 	}
 	s.target = operands[0]
 	if !filepath.IsAbs(s.target) {
-		s.target = filepath.Join(s.gitDir, s.target)
+		s.target = filepath.Join(s.dir, s.target)
 	}
 	s.target = filepath.Clean(s.target)
 	return s, ""

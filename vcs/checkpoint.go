@@ -73,29 +73,36 @@ func Checkpoint(ctx context.Context, dir string, res types.VCSResolution, preser
 	return cp, nil
 }
 
-// PrunePreserved drops every git capture in dir whose content reads the
-// same in res.Base, and reports the handles it dropped. A capture with a
-// change the base lacks stays, however old.
-//
-// Only git captures are judged. Mercurial and Sapling captures
-// accumulate and Jujutsu mints none; all answer with an empty list.
+// PrunePreserved drops every capture in dir whose changed paths read the same
+// in res.Base, and reports the handles it dropped. Other captures stay, however
+// old. Sapling cannot drop one and Jujutsu mints none, so both return an error
+// wrapping [types.ErrVCSUnsupported].
 func PrunePreserved(ctx context.Context, dir string, res types.VCSResolution) ([]string, error) {
 	if res.VCS == nil {
 		return nil, errors.New("vcs prune-preserved: no VCS resolved for this workspace, there is nothing to prune")
 	}
-	if _, ok := res.VCS.(gitVCS); !ok {
-		return nil, nil
+	var prune func(context.Context, string, string) ([]string, error)
+	switch res.VCS.(type) {
+	case gitVCS:
+		prune = pruneReachedRefs
+	case hgVCS:
+		prune = pruneReachedShelves
+	case saplingVCS:
+		return nil, fmt.Errorf("vcs prune-preserved: sl has no command that drops a captured commit: %w", types.ErrVCSUnsupported)
+	case jjVCS:
+		return nil, fmt.Errorf("vcs prune-preserved: jj makes no captures to drop: %w", types.ErrVCSUnsupported)
+	default:
+		return nil, fmt.Errorf("vcs prune-preserved: %s captures cannot be judged: %w", res.Name, types.ErrVCSUnsupported)
 	}
 	if res.Base == "" {
 		return nil, errors.New("vcs prune-preserved: no base to judge a capture against")
 	}
-	return pruneReachedGit(ctx, dir, res.Base)
+	return prune(ctx, dir, res.Base)
 }
 
-// pruneReachedGit deletes the refs Preserve anchored whose changed paths read
-// the same in into. [Reached]'s other rules are not proof enough to delete the
-// only copy. A ref it cannot judge stays, and the failure is returned.
-func pruneReachedGit(ctx context.Context, dir, into string) ([]string, error) {
+// pruneReachedRefs is [PrunePreserved] over the refs git's Preserve anchored.
+// A ref it cannot judge stays, and the failure is returned.
+func pruneReachedRefs(ctx context.Context, dir, into string) ([]string, error) {
 	opts := gitOpts{Isolated: true}
 	listed, err := gitOutput(ctx, dir, opts, "for-each-ref", "--sort=committerdate",
 		"--format=%(refname) %(objectname) %(contents:subject)", preservedRefPrefix)

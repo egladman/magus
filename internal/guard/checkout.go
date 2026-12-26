@@ -10,6 +10,7 @@ import (
 
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/vcs"
 )
 
 // The sibling-checkout rule: a magus command aimed at a DIFFERENT CHECKOUT of the
@@ -161,6 +162,72 @@ func gitCheckout(dir string) (root, common string, ok bool) {
 		}
 		abs = parent
 	}
+}
+
+// claimedCheckout is the nearest claimed directory at or above dir, with each
+// claimant's name: a colocated checkout has two. root is "" when none is.
+func claimedCheckout(dir string) (root string, names []string) {
+	abs := canonicalPath(dir)
+	for {
+		for _, m := range vcs.Markers() {
+			if _, err := os.Lstat(filepath.Join(abs, m)); err == nil {
+				names = append(names, strings.TrimPrefix(m, "."))
+			}
+		}
+		if len(names) > 0 {
+			return abs, names
+		}
+		parent := filepath.Dir(abs)
+		if parent == abs {
+			return "", nil
+		}
+		abs = parent
+	}
+}
+
+// repositoryStores names the stores the checkout holding dir records into, so
+// two checkouts of one repository share one.
+func repositoryStores(dir string) []string {
+	root, names := claimedCheckout(dir)
+	var stores []string
+	for _, name := range names {
+		switch name {
+		case "git":
+			if _, common, ok := gitCheckout(root); ok {
+				stores = append(stores, common)
+			}
+		case "jj":
+			stores = append(stores, sharedStore(filepath.Join(root, ".jj"), "repo"))
+		case "hg":
+			stores = append(stores, sharedStore(filepath.Join(root, ".hg"), "sharedpath"))
+		default:
+			stores = append(stores, canonicalPath(filepath.Join(root, "."+name)))
+		}
+	}
+	return stores
+}
+
+// sharedStore follows meta/pointer. A jj secondary workspace and an hg share
+// hold a file there naming the store. Otherwise the checkout holds its own.
+func sharedStore(meta, pointer string) string {
+	p := filepath.Join(meta, pointer)
+	info, err := os.Stat(p)
+	switch {
+	case err != nil:
+		return canonicalPath(meta)
+	case info.IsDir():
+		return canonicalPath(p)
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return canonicalPath(p)
+	}
+	at := strings.TrimSpace(string(b))
+	if !filepath.IsAbs(at) {
+		at = filepath.Join(meta, at)
+	}
+	// hg names the source's .hg, which is what an unshared checkout answers.
+	return canonicalPath(at)
 }
 
 // gitFileCommonDir reads the common git directory out of a `.git` FILE, the shape

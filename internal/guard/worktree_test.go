@@ -14,6 +14,7 @@ import (
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
+	"github.com/egladman/magus/vcs/vcstest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -826,4 +827,52 @@ func (s *RmOfAWorktreeSuite) TestElsewhereIsNotJudged() {
 	} {
 		s.Equal(ShellVerdict{}, r.judge(command), "%q", command)
 	}
+}
+
+// secondCheckout is a repository of backend holding one commit, and a second
+// checkout of it.
+func secondCheckout(t *testing.T, backend string) (main, second string) {
+	t.Helper()
+	parent := t.TempDir()
+	main, second = filepath.Join(parent, "main"), filepath.Join(parent, "second")
+	require.NoError(t, os.Mkdir(main, 0o755))
+	vcstest.Init(t, backend, main, map[string]string{"a.txt": "a\n"})
+	vcstest.AddCheckout(t, backend, main, second)
+	return main, second
+}
+
+// removalVerdict judges an rm -r of target run in main against an empty job store.
+func removalVerdict(t *testing.T, main, target string) ShellVerdict {
+	t.Helper()
+	ctx := jobs.WithSnapshot(t.Context(), jobs.Snapshot{})
+	at := location{cacheDir: t.TempDir(), workspace: main, dir: main}
+	return denyWorktreeRemove(ctx, Dependencies{}, at, main, "rm -rf "+target, DialectBash)
+}
+
+func TestRmOfAJJWorkspaceIsJudgedByWhatItsCommitsHold(t *testing.T) {
+	main, second := secondCheckout(t, "jj")
+	vcstest.Write(t, second, "work.txt", "work\n")
+	vcstest.Commit(t, "jj", second, "work")
+
+	assertRemovalDenied(t, removalVerdict(t, main, second), "read differently", "work.txt", "jj does not support")
+
+	vcstest.Write(t, main, "work.txt", "work\n")
+	vcstest.Commit(t, "jj", main, "the same work")
+
+	assert.Equal(t, ShellVerdict{}, removalVerdict(t, main, second))
+}
+
+func TestRmOfAnHgShareIsRefusedNamingTheMissingStep(t *testing.T) {
+	main, second := secondCheckout(t, "hg")
+
+	assertRemovalDenied(t, removalVerdict(t, main, second), "hg does not support")
+	assert.Equal(t, ShellVerdict{}, removalVerdict(t, main, filepath.Join(main, "a.txt")))
+}
+
+// Sapling has no second checkout, so nothing under one is a checkout to lose.
+func TestRmInASaplingCheckoutPasses(t *testing.T) {
+	dir := t.TempDir()
+	vcstest.Init(t, "sl", dir, map[string]string{"sub/a.txt": "a\n"})
+
+	assert.Equal(t, ShellVerdict{}, removalVerdict(t, dir, filepath.Join(dir, "sub")))
 }

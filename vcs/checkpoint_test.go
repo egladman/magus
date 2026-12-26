@@ -11,6 +11,7 @@ import (
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 	typesvcs "github.com/egladman/magus/types/vcs"
+	"github.com/egladman/magus/vcs/vcstest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -321,4 +322,34 @@ func (s *PreserveChangedSuite) TestAnAbsorbedCaptureIsDropped() {
 	s.Require().NoError(err)
 	s.Equal([]string{cp.Preserved}, dropped)
 	s.Empty(gitListPreserved(s.T(), s.dir))
+}
+
+func TestPrunePreservedJudgesAnHgShelfByContent(t *testing.T) {
+	dir := t.TempDir()
+	vcstest.Init(t, "hg", dir, map[string]string{"a.txt": "a\n"})
+	res := types.VCSResolution{Name: "hg", VCS: hgVCS{}, Base: "."}
+	vcstest.Write(t, dir, "a.txt", "changed\n")
+	handle, err := hgVCS{}.Preserve(t.Context(), dir)
+	require.NoError(t, err)
+
+	dropped, err := PrunePreserved(t.Context(), dir, res)
+	require.NoError(t, err)
+	assert.Empty(t, dropped, "the base lacks the change")
+
+	vcstest.Commit(t, "hg", dir, "land it")
+	dropped, err = PrunePreserved(t.Context(), dir, res)
+	require.NoError(t, err)
+	assert.Equal(t, []string{handle}, dropped)
+}
+
+func TestPrunePreservedSaysWhyABackendCannotDropACapture(t *testing.T) {
+	for _, c := range []struct {
+		drv  types.VCSDriver
+		says string
+	}{{saplingVCS{}, "sl has no command"}, {jjVCS{}, "jj makes no captures"}} {
+		_, err := PrunePreserved(t.Context(), t.TempDir(), types.VCSResolution{VCS: c.drv})
+
+		require.ErrorIs(t, err, types.ErrVCSUnsupported)
+		assert.ErrorContains(t, err, c.says)
+	}
 }
