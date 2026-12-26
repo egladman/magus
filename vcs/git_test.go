@@ -3336,21 +3336,24 @@ func TestGitRegisteredCheckouts(t *testing.T) {
 		got[i].Root = realPath(got[i].Root)
 	}
 	assert.Equal(t, []types.RegisteredCheckout{
-		{Root: realPath(dir), Primary: true, Head: head},
+		{Root: realPath(dir), Primary: true, Head: head, Branch: gitTestOutput(t, dir, "branch", "--show-current")},
 		{Root: filepath.Join(realPath(parent), "gone"), Head: head},
 		{Root: realPath(locked), Head: head, Locked: true, LockReason: "in use"},
-		{Root: realPath(plain), Head: head},
+		{Root: realPath(plain), Head: head, Branch: "topic"},
 	}, got)
 }
 
-// An unborn branch has no revision, and a lock with no reason is still a lock.
+// An unborn branch has a name and no revision. A lock with no reason is still a lock,
+// and a bare repository has neither head nor branch.
 func TestParseWorktreeList(t *testing.T) {
 	t.Parallel()
 	out := fmt.Sprintf("worktree /r\x00HEAD %s\x00branch refs/heads/main\x00\x00worktree /w\x00HEAD %s\x00detached\x00locked\x00prunable gitdir file points to non-existent location\x00\x00", strings.Repeat("0", 40), strings.Repeat("a", 40))
 	assert.Equal(t, []types.RegisteredCheckout{
-		{Root: "/r", Primary: true},
+		{Root: "/r", Primary: true, Branch: "main"},
 		{Root: "/w", Head: strings.Repeat("a", 40), Locked: true},
-	}, parseWorktreeList(out))
+	}, ParseWorktreeList(out))
+	assert.Equal(t, []types.RegisteredCheckout{{Root: "/r.git", Primary: true, Bare: true}},
+		ParseWorktreeList("worktree /r.git\x00bare\x00\x00"))
 }
 
 // UnpublishedRevisions names the commits no remote-tracking ref and no base reaches, and

@@ -33,6 +33,7 @@ import (
 	"github.com/egladman/magus/types/feedback"
 	imagetypes "github.com/egladman/magus/types/image"
 	vcstypes "github.com/egladman/magus/types/vcs"
+	"github.com/egladman/magus/vcs/checkout"
 )
 
 // DecodeAck decodes a Buzz Ack, an object instance or a map, into a types.Ack.
@@ -10305,6 +10306,39 @@ func decodeArchiveOptions(v vm.Value, path string) (types.ArchiveOptions, error)
 			out.FollowSymlinks = bFollowSymlinks
 		default:
 			return out, unknownMember(path, "Options", key)
+		}
+	}
+	return out, nil
+}
+
+// DecodeCheckoutListOptions decodes a Buzz ListOptions, an object instance or a map, into a checkout.ListOptions.
+func DecodeCheckoutListOptions(v vm.Value) (checkout.ListOptions, error) {
+	return decodeCheckoutListOptions(v, "listOptions")
+}
+
+func decodeCheckoutListOptions(v vm.Value, path string) (checkout.ListOptions, error) {
+	var out checkout.ListOptions
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "ListOptions", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "paths":
+			strsPaths, err := decodeStringList(item, path+".paths")
+			if err != nil {
+				return out, err
+			}
+			out.Paths = strsPaths
+		case "measure":
+			bMeasure, err := decodeBool(item, path+".measure")
+			if err != nil {
+				return out, err
+			}
+			out.Measure = bMeasure
+		default:
+			return out, unknownMember(path, "ListOptions", key)
 		}
 	}
 	return out, nil

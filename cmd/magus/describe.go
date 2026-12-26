@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"slices"
+	"time"
 
 	"github.com/egladman/magus"
 	cliflags "github.com/egladman/magus/cmd/magus/gen/flags"
@@ -34,6 +35,7 @@ import (
 	"github.com/egladman/magus/libs/termkit"
 	"github.com/egladman/magus/project"
 	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/vcs/checkout"
 )
 
 // describeAlias normalizes a noun to its canonical singular form. Singular and
@@ -53,6 +55,7 @@ var describeAlias = map[string]string{
 	"job": "job", "jobs": "job",
 	"rule": "rule", "rules": "rule",
 	"harness": "harness", "harnesses": "harness",
+	"checkout": "checkout", "checkouts": "checkout",
 }
 
 func describeCommand(ctx context.Context, root string, args []string) error {
@@ -89,6 +92,8 @@ func describeCommand(ctx context.Context, root string, args []string) error {
 		return describeRules(ctx, rest)
 	case "harness":
 		return describeHarness(ctx, root, rest)
+	case "checkout":
+		return describeCheckout(ctx, root, rest)
 	default:
 		if noun == "knowledge" {
 			// Removed noun: the knowledge-graph export moved to the graph home.
@@ -140,6 +145,39 @@ func describeJobRecord(pos []string, in io.Reader, out io.Writer) error {
 	return emitFormatted(opts, jobs.RecordOutput{Terms: terms, Problems: problems})
 }
 
+// describeCheckout details each checkout a directory names, or every checkout.
+func describeCheckout(ctx context.Context, root string, args []string) error {
+	pos, err := commandParse("describe checkout", args, func(fs *flag.FlagSet) {
+		fs.Usage = func() { printRegisteredHelp(fs) }
+	})
+	if err != nil {
+		return err
+	}
+	opts, err := outputOptionsOrDefault()
+	if err != nil {
+		return err
+	}
+	list, err := readCheckouts(ctx, root, checkout.ListOptions{Paths: pos})
+	if err != nil {
+		return err
+	}
+	switch opts.Format {
+	case outputJSON, outputYAML, outputJSONL, outputTemplate:
+		return emitFormatted(opts, list)
+	case outputName:
+		return emitNames(os.Stdout, checkoutPaths(list))
+	case outputText:
+	}
+	cwd, now := clientCurrentWorkingDirectory(ctx), time.Now()
+	for i, c := range list {
+		if i > 0 {
+			fmt.Println()
+		}
+		printCheckout(os.Stdout, c, cwd, now)
+	}
+	return nil
+}
+
 func describeUnknownNounUsage() {
 	fmt.Fprintln(os.Stderr, "")
 	describeUsage()
@@ -165,6 +203,7 @@ func describeUsage() {
 	termkit.ProseItem(os.Stderr, termkit.SystemProbe, "  tool         ", "binaries the spells drive, their probed versions, and the window each is held to")
 	termkit.ProseItem(os.Stderr, termkit.SystemProbe, "  rule         ", "the guard rules enforced here; `rule <name>` details the one a verdict named")
 	termkit.ProseItem(os.Stderr, termkit.SystemProbe, "  harness      ", "host config a wired harness needs, and the command you run to merge it")
+	termkit.ProseItem(os.Stderr, termkit.SystemProbe, "  checkout     ", "checkouts the repository registers; `checkout <dir>` says why one stands")
 	fmt.Fprintln(os.Stderr, "")
 	termkit.Prose(os.Stderr, termkit.SystemProbe, "Each noun accepts -o text|json|yaml|name|wide|template=<go-template>")
 	termkit.Prose(os.Stderr, termkit.SystemProbe,

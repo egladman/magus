@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/egladman/magus/vcs/checkout"
 )
 
 var guardPath = regexp.MustCompile(`^/[a-zA-Z0-9/._-]+$`)
@@ -138,7 +140,8 @@ func (r *Reclaimer) remove(ctx context.Context, opts Options, it Item) string {
 	}
 	// The guard can take time. Recheck the identity, protections and holders
 	// after it returns, immediately before the non-forced git operation.
-	if err := r.recheck(ctx, opts, it); err != nil {
+	o, err := r.recheck(ctx, opts, it)
+	if err != nil {
 		return "skipped: " + err.Error()
 	}
 	held, err := r.otherRef(ctx, it.Tip, "")
@@ -148,41 +151,54 @@ func (r *Reclaimer) remove(ctx context.Context, opts Options, it Item) string {
 	if held == "" {
 		return fmt.Sprintf("skipped: no ref holds its head %s", it.Tip)
 	}
+	// Only magus's own lock on a checkout a row made survives the recheck. Git refuses
+	// to remove a locked tree, and forcing would also drop its uncommitted work.
+	if o.Lock != nil {
+		if _, err := r.git(ctx, r.Root, "worktree", "unlock", it.Path); err != nil {
+			return "failed: " + err.Error()
+		}
+	}
 	if _, err := r.git(ctx, r.Root, "worktree", "remove", it.Path); err != nil {
+		if o.Lock != nil {
+			if _, relock := r.git(ctx, r.Root, "worktree", "lock", "--reason", *o.Lock, it.Path); relock != nil {
+				return fmt.Sprintf("failed: %v, and relocking it failed: %v", err, relock)
+			}
+		}
 		return "failed: " + err.Error()
 	}
 	return "removed"
 }
 
-func (r *Reclaimer) recheck(ctx context.Context, opts Options, it Item) error {
-	trees, err := r.worktrees(ctx)
+func (r *Reclaimer) recheck(ctx context.Context, opts Options, it Item) (checkout.Observation, error) {
+	s := r.survey()
+	trees, err := s.Worktrees(ctx)
 	if err != nil {
-		return err
+		return checkout.Observation{}, err
 	}
-	i := slices.IndexFunc(trees, func(t worktree) bool { return t.Path == it.Path })
-	if i < 0 || trees[i].Branch != it.Branch || trees[i].Tip != it.Tip {
-		return errors.New("worktree identity changed")
+	i := slices.IndexFunc(trees, func(t checkout.Worktree) bool { return t.Path == it.Path })
+	if i < 0 || trees[i].Branch != it.Branch || trees[i].Head != it.Tip {
+		return checkout.Observation{}, errors.New("worktree identity changed")
 	}
-	base, err := r.base(ctx)
+	base, err := s.ResolveBase(ctx)
 	if err != nil {
-		return err
+		return checkout.Observation{}, err
 	}
-	o, err := r.observe(ctx, trees[i], base)
+	o, err := s.Observe(ctx, trees[i], base)
 	if err != nil {
-		return err
+		return checkout.Observation{}, err
 	}
-	p, err := r.protections(ctx, opts, trees)
+	rules, err := s.Rules(ctx, trees, opts.Include, opts.KeepRecent)
 	if err != nil {
-		return err
+		return checkout.Observation{}, err
 	}
-	current := p.classify(o)
+	current := classify(rules, o)
 	if current.Class != "removable" {
-		return fmt.Errorf("now protected: %s", strings.Join(current.Reasons, "; "))
+		return checkout.Observation{}, fmt.Errorf("now protected: %s", strings.Join(current.Reasons, "; "))
 	}
 	if current.Identity != it.Identity {
-		return errors.New("worktree identity changed")
+		return checkout.Observation{}, errors.New("worktree identity changed")
 	}
-	return nil
+	return o, nil
 }
 
 // otherRef names a ref other than except that reaches tip, "" for none. A commit only a
@@ -201,11 +217,12 @@ func (r *Reclaimer) otherRef(ctx context.Context, tip, except string) (string, e
 }
 
 func (r *Reclaimer) deleteBranch(ctx context.Context, it Item) string {
-	base, err := r.base(ctx)
+	s := r.survey()
+	base, err := s.ResolveBase(ctx)
 	if err != nil {
 		return "skipped: " + err.Error()
 	}
-	trees, err := r.worktrees(ctx)
+	trees, err := s.Worktrees(ctx)
 	if err != nil {
 		return "skipped: " + err.Error()
 	}

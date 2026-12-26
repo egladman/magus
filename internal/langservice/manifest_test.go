@@ -46,6 +46,7 @@ func TestExcludedModules(t *testing.T) {
 		"lcov",       // reads a coverage file from disk
 		"pipe",       // reads and writes the process's own stdio
 		"disk",       // samples space, removes worktrees and trims build caches
+		"checkout",   // reads the repository's checkouts and the job store
 		"mergequeue", // builds candidates and runs targets in a sandboxed box
 		// The terminal UI library draws on a terminal, which a browser lacks.
 		"termkit", "layout", "notify", "pick", "progress", "screen",

@@ -26,6 +26,7 @@ import (
 	impacttypes "github.com/egladman/magus/types/impact"
 	releasetypes "github.com/egladman/magus/types/release"
 	vcstypes "github.com/egladman/magus/types/vcs"
+	"github.com/egladman/magus/vcs/checkout"
 	"time"
 )
 
@@ -143,6 +144,37 @@ func ObjectCharm(v spells.Charm, enums ffi.EnumCases) vm.Value {
 		itemsOps[indexOps] = ObjectPatchOp(v.Ops[indexOps], enums)
 	}
 	out.MapSet("ops", vm.ListValue(itemsOps))
+	return out
+}
+
+func ObjectCheckoutProtection(v checkout.Protection) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("key", vm.StringValue(v.Key))
+	out.MapSet("reason", vm.StringValue(v.Reason))
+	return out
+}
+
+func ObjectCheckout(v checkout.Checkout, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("kind", enums.Case("Kind", string(v.Kind)))
+	out.MapSet("branch", vm.StringValue(v.Branch))
+	out.MapSet("head", vm.StringValue(v.Head))
+	out.MapSet("madeBy", vm.StringValue(v.MadeBy))
+	itemsUsedBy := make([]vm.Value, len(v.UsedBy))
+	for indexUsedBy := range v.UsedBy {
+		itemsUsedBy[indexUsedBy] = vm.StringValue(v.UsedBy[indexUsedBy])
+	}
+	out.MapSet("usedBy", vm.ListValue(itemsUsedBy))
+	out.MapSet("phase", enums.Case("Phase", string(v.Phase)))
+	out.MapSet("policy", enums.Case("Policy", string(v.Policy)))
+	itemsProtections := make([]vm.Value, len(v.Protections))
+	for indexProtections := range v.Protections {
+		itemsProtections[indexProtections] = ObjectCheckoutProtection(v.Protections[indexProtections])
+	}
+	out.MapSet("protections", vm.ListValue(itemsProtections))
+	out.MapSet("touched", vm.IntValue(int64(v.Touched)))
+	out.MapSet("kib", vm.IntValue(int64(v.KiB)))
 	return out
 }
 
@@ -7533,6 +7565,17 @@ func ObjectArchiveOptions(v types.ArchiveOptions) vm.Value {
 	}
 	out.MapSet("level", optLevel)
 	out.MapSet("followSymlinks", vm.BoolValue(v.FollowSymlinks))
+	return out
+}
+
+func ObjectCheckoutListOptions(v checkout.ListOptions) vm.Value {
+	out := vm.NewMap()
+	itemsPaths := make([]vm.Value, len(v.Paths))
+	for indexPaths := range v.Paths {
+		itemsPaths[indexPaths] = vm.StringValue(v.Paths[indexPaths])
+	}
+	out.MapSet("paths", vm.ListValue(itemsPaths))
+	out.MapSet("measure", vm.BoolValue(v.Measure))
 	return out
 }
 

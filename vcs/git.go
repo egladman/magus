@@ -4449,10 +4449,12 @@ func gitWorktrees(ctx context.Context, dir string) ([]types.RegisteredCheckout, 
 	if err != nil {
 		return nil, fmt.Errorf("git worktree list: %w", err)
 	}
-	return parseWorktreeList(out), nil
+	return ParseWorktreeList(out), nil
 }
 
-func parseWorktreeList(out string) []types.RegisteredCheckout {
+// ParseWorktreeList reads the output of `git worktree list --porcelain -z`, the main
+// checkout first. A caller that runs git under its own checks parses it here.
+func ParseWorktreeList(out string) []types.RegisteredCheckout {
 	var all []types.RegisteredCheckout
 	var cur *types.RegisteredCheckout
 	for _, line := range strings.Split(out, "\x00") {
@@ -4472,6 +4474,10 @@ func parseWorktreeList(out string) []types.RegisteredCheckout {
 			}
 		case "locked":
 			cur.Locked, cur.LockReason = true, value
+		case "branch":
+			cur.Branch = strings.TrimPrefix(value, "refs/heads/")
+		case "bare":
+			cur.Bare = true
 		case "":
 			cur = nil
 		}

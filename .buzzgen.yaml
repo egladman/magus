@@ -24,6 +24,8 @@ packages:
     config: {module: ""}
   github.com/egladman/magus/types/check:
     config: {module: magus/check}
+  github.com/egladman/magus/vcs/checkout:
+    config: {module: checkout}
   github.com/egladman/magus/types/feedback:
     config: {module: magus/feedback}
   github.com/egladman/magus/types/impact:

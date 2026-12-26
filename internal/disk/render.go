@@ -3,7 +3,6 @@ package disk
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/egladman/magus/libs/text/plural"
 )
@@ -19,17 +18,6 @@ func Size(kib int64) string {
 		return fmt.Sprintf("%d MiB", kib/1024)
 	default:
 		return fmt.Sprintf("%d.%d GiB", kib>>20, kib%(1<<20)*10>>20)
-	}
-}
-
-func age(idle time.Duration) string {
-	switch {
-	case idle < 2*time.Hour:
-		return fmt.Sprintf("%dm", idle/time.Minute)
-	case idle < 48*time.Hour:
-		return fmt.Sprintf("%dh", idle/time.Hour)
-	default:
-		return fmt.Sprintf("%dd", idle/(24*time.Hour))
 	}
 }
 
