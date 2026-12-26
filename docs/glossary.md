@@ -305,7 +305,7 @@ The human act of closing an attention request: a judgment rendered, recorded wit
 
 ### Job
 
-The unit of delegated work, and one row of the job store: what an orchestrating agent handed out, with its goal, the checkpoint it was cut against, the paths it may write or must not touch, and the one check it runs. A job's holder is either a session, for work an orchestrator handed out, or the daemon, for its own maintenance. The store records; the agent guard is what reads those facts back when grading a write. [Job in full](glossary/job.md).
+The unit of delegated work, and one row of the job store: what an orchestrating agent handed out, with its goal, the checkpoint it was cut against, the paths it may write or must not touch, and the postconditions that say it is done. A job's holder is either a session, for work an orchestrator handed out, or the daemon, for its own maintenance. The store records; the agent guard is what reads those facts back when grading a write. [Job in full](glossary/job.md).
 
 ### Run
 
@@ -337,7 +337,7 @@ How much a job spends. A tier is one rung of a workspace's ladder: it has a rank
 
 ### Job kind
 
-What a job may change: read changes nothing, write changes files only inside its write paths, and integrate changes its checkout by merging other jobs' branches. A read job may be open, meaning a reader judges its written answer; every other job is done when its check passes. [Job kind in full](glossary/job-kind.md).
+What a job changes: read changes nothing, write changes files only inside its write paths, and integrate changes its checkout by merging other jobs' branches. Where it may write is its paths, what it spends is its model tier, and when it is done is its postconditions. [Job kind in full](glossary/job-kind.md).
 
 ## Console
 

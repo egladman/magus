@@ -12,20 +12,25 @@ limits (`maxLive`, `maxContext`) and a skill variant, and each host maps it to a
 model and an effort. A job row names its tier, never a model. A tier says nothing
 about what the job may change; that is its [job kind](job-kind.md).
 
-[ADR 0095](../decisions/0095-a-model-tier-is-spend-and-a-job-kind-is-rights.md)
-names the reference ladder, cheapest first:
+[ADR 0095](../decisions/0095-a-tier-is-spend-a-kind-is-change-and-postconditions-say-done.md)
+names the reference ladder, cheapest first. A fork names its tier with `--tier`:
 
-| tier | on Claude Code | replaces |
-| --- | --- | --- |
-| `basic` | Haiku, 100k context | `routine` |
-| `basic-wide` | Haiku, 400k context | `bulk` |
-| `standard` | Sonnet | `bounded` |
-| `advanced` | Opus | `design` |
-| `advanced-deep` | Fable | `frontier` |
+| tier            | on Claude Code      | replaces   |
+| --------------- | ------------------- | ---------- |
+| `basic`         | Haiku, 100k context | `routine`  |
+| `basic-wide`    | Haiku, 400k context | `bulk`     |
+| `standard`      | Sonnet              | `bounded`  |
+| `advanced`      | Opus                | `design`   |
+| `advanced-deep` | Fable               | `frontier` |
 
 A suffix has one meaning. `-wide` is the same model with a larger context window.
-`-deep` is the same level with a stronger reasoning model. Today the shipped enum
-in `magus/modeltiers` still has the old names.
+`-deep` is the same level with a stronger reasoning model. The names above are
+the ones printed and typed. A hyphen cannot be a Buzz enum case, so the shipped
+enum's cases are `basicWide` and `advancedDeep`, and a name table beside it prints
+the hyphenated names. Today the shipped enum in `magus/modeltiers` still has the
+old names.
+
+A job's `timeout` and `max_attempts` are limits on the row, not on its tier.
 
 ## Elsewhere
 

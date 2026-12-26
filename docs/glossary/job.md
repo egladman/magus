@@ -1,7 +1,7 @@
 ---
 title: Job
 order: 6
-description: "The unit of delegated work, and one row of the job store: what an orchestrating agent handed out, with its goal, the checkpoint it was cut against, the paths it may write or must not touch, and the one check it runs. A job's holder is either a session, for work an orchestrator handed out, or the daemon, for its own maintenance. The store records; the agent guard is what reads those facts back when grading a write."
+description: "The unit of delegated work, and one row of the job store: what an orchestrating agent handed out, with its goal, the checkpoint it was cut against, the paths it may write or must not touch, and the postconditions that say it is done. A job's holder is either a session, for work an orchestrator handed out, or the daemon, for its own maintenance. The store records; the agent guard is what reads those facts back when grading a write."
 tags: [glossary, sessions-and-leases]
 ---
 
@@ -9,7 +9,7 @@ tags: [glossary, sessions-and-leases]
 
 The unit of delegated work, and one row of the job store: what an orchestrating
 agent handed out, with its goal, the checkpoint it was cut against, the paths it
-may write or must not touch, and the one check it runs. A job's holder is either
+may write or must not touch, and the postconditions that say it is done. A job's holder is either
 a session, for work an orchestrator handed out, or the daemon, for its own
 maintenance. The store records; the agent guard is what reads those facts back
 when grading a write.
@@ -23,7 +23,7 @@ console's Jobs view; runs are listed in the Runs view.
 
 A GitHub Actions job is a set of steps on one runner; a Kubernetes Job runs pods to
 completion; a cron job runs on a schedule. A magus job is delegated work with a boundary: the
-paths it may write and the one check that says it is done.
+paths it may write and the postconditions that say it is done.
 
 ## Example
 

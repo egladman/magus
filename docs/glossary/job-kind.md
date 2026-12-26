@@ -1,33 +1,39 @@
 ---
 title: Job kind
 order: 14
-description: "What a job may change: read changes nothing, write changes files only inside its write paths, and integrate changes its checkout by merging other jobs' branches. A read job may be open, meaning a reader judges its written answer; every other job is done when its check passes."
+description: "What a job changes: read changes nothing, write changes files only inside its write paths, and integrate changes its checkout by merging other jobs' branches. Where it may write is its paths, what it spends is its model tier, and when it is done is its postconditions."
 tags: [glossary, sessions-and-leases]
 ---
 
 # Job kind
 
-What a [job](job.md) may change. The kind says rights only; how much the job
-spends is its [model tier](model-tier.md).
+What a [job](job.md) changes. Where it may write is its paths, what it spends is
+its [model tier](model-tier.md), and when it is done is its postconditions.
 
 - `read`: the job changes nothing.
 - `write`: the job changes files, and only inside its write paths.
 - `integrate`: the job changes its checkout by merging other jobs' branches.
 
-`open` is a field of the job spec, valid only on `read`: a reader judges the
-result, and a written answer settles the job. A `read` job needs a check or
-`open: true`, and the fork refuses one with neither. Every other job is done when
-its check passes.
+Rights stay in the row's paths and the agent type's access class. The kind is
+checked against them and does not hold them.
 
-Until [ADR 0095](../decisions/0095-a-model-tier-is-spend-and-a-job-kind-is-rights.md)
+Every job declares at least one postcondition, and is done when every one is met.
+A `findings` postcondition grades that the result its holder files carries
+findings: the store checks they are there and never what they say, and whoever
+forked the job reads them. A `write` or `integrate` job needs a postcondition that
+is not `findings`.
+
+Until [ADR 0095](../decisions/0095-a-tier-is-spend-a-kind-is-change-and-postconditions-say-done.md)
 is built, a row says its kind through three fields: `read_only`, `delivery:
-findings` (a `read` job with a check) and `integrates`.
+findings` (a `read` job with a check and the `findings` postcondition) and
+`integrates`.
 
 ## Elsewhere
 
-In Kubernetes a kind is the type of an object, and in `magus query` it is the type
-of a graph node. A job kind is narrower: it is the set of changes the store lets
-the job make, graded when it ends.
+In Kubernetes a kind selects the shape of an object's spec and the controller that
+acts on it, and in `magus query` it is the type of a graph node. A job kind does
+what a Kubernetes kind does for a row: it says which of write paths or branches the
+row must declare, and how the store grades it.
 
 ## Example
 
