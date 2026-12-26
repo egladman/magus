@@ -45,25 +45,25 @@ and none replaces the others.
 A **seat** is what running work holds. Four mechanisms decide whether work may start,
 and each answers a different question:
 
-| Mechanism | Question it answers | Unit | Scope | Full means |
-| --- | --- | --- | --- | --- |
-| Budget seat ([machine budget](#across-the-whole-machine-the-budget)) | Can the machine carry this? | slots and MiB | every magus of one user on the host | waits up to `budget_wait` (30 minutes), then [MGS3009](../reference/codes/sandbox/MGS3009.md), exit 75 |
-| Validation seat (`jobs.max_validations`) | May this job tree run another check now? | one run | one root job's tree | waits for a sibling's run to end, with no bound |
-| Project lock ([workspace lock](#across-separate-runs-the-workspace-lock)) | May two runs touch this project? | one `flock` per project | one cache directory | refused at once, exit 75 |
-| Job limits (`jobs.max_live`, `jobs.max_depth`, a model tier's live cap) | How many rows may exist? | job rows | one root job's tree | `magus job fork` refused, [MGS3042](../reference/codes/sandbox/MGS3042.md) |
+| Mechanism                                                                 | Question it answers                      | Unit                    | Scope                               | Full means                                                                                             |
+| ------------------------------------------------------------------------- | ---------------------------------------- | ----------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Budget seat ([machine budget](#across-the-whole-machine-the-budget))      | Can the machine carry this?              | slots and MiB           | every magus of one user on the host | waits up to `budget_wait` (30 minutes), then [MGS3009](../reference/codes/sandbox/MGS3009.md), exit 75 |
+| Validation seat (`jobs.max_validations`)                                  | May this job tree run another check now? | one run                 | one root job's tree                 | waits for a sibling's run to end, with no bound                                                        |
+| Project lock ([workspace lock](#across-separate-runs-the-workspace-lock)) | May two runs touch this project?         | one `flock` per project | one cache directory                 | refused at once, exit 75                                                                               |
+| Job limits (`jobs.max_live`, `jobs.max_depth`, a model tier's live cap)   | How many rows may exist?                 | job rows                | one root job's tree                 | `magus job fork` refused, [MGS3042](../reference/codes/sandbox/MGS3042.md)                             |
 
 A slot is about executing, not about writing. A fully cached run writes the cache and
 takes no budget seat; `magus session --brief` only reads and takes one.
 
 These take a budget seat, each for as long as its work runs:
 
-| Taker | Claim | Waits for a full budget |
-| --- | --- | --- |
-| A step that executes in `magus run` or `magus affected` | its declared `slots`, else its slot policy's floor up to its ceiling, and its declared or measured memory | up to `budget_wait`; a leased worker's check runs with `--budget-wait 0` and is refused at once |
-| `magus job fork`, for every row, read-only included | 1 slot and 2048 MiB while it validates the row, released before the worktree is provisioned | up to `budget_wait` |
-| `magus graph build` | 1 slot and 2400 MiB | up to `budget_wait` |
-| `magus session --brief`, which the SessionStart hook runs | 1 slot and 512 MiB while it loads the workspace | up to `budget_wait` and the hook's deadline |
-| A symbol refresh, from `--refresh` or started in the background by a read on a stale index | 1 slot and 2048 MiB while it finds which indexes are behind, given back before any indexer runs, and again while it writes the guard and scripts indexes; each indexer is a step and claims what its target declares | up to `budget_wait` |
+| Taker                                                                                      | Claim                                                                                                                                                                                                                | Waits for a full budget                                                                         |
+| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| A step that executes in `magus run` or `magus affected`                                    | its declared `slots`, else its slot policy's floor up to its ceiling, and its declared or measured memory                                                                                                            | up to `budget_wait`; a leased worker's check runs with `--budget-wait 0` and is refused at once |
+| `magus job fork`, for every row, read-only included                                        | 1 slot and 2048 MiB while it validates the row, released before the worktree is provisioned                                                                                                                          | up to `budget_wait`                                                                             |
+| `magus graph build`                                                                        | 1 slot and 2400 MiB                                                                                                                                                                                                  | up to `budget_wait`                                                                             |
+| `magus session --brief`, which the SessionStart hook runs                                  | 1 slot and 512 MiB while it loads the workspace                                                                                                                                                                      | up to `budget_wait` and the hook's deadline                                                     |
+| A symbol refresh, from `--refresh` or started in the background by a read on a stale index | 1 slot and 2048 MiB while it finds which indexes are behind, given back before any indexer runs, and again while it writes the guard and scripts indexes; each indexer is a step and claims what its target declares | up to `budget_wait`                                                                             |
 
 These take none:
 
@@ -137,14 +137,14 @@ Exit 75 (`EX_TEMPFAIL`) says nothing ran and the same command may succeed later.
 several causes, and they free on different time scales. Every one but the bare lock
 refusal carries a diagnostic code:
 
-| Cause | Code | Frees when |
-| --- | --- | --- |
-| Another magus holds a project's lock | none: the message names the holder | the holder's whole invocation ends |
-| The machine budget stayed full past `budget_wait` | [MGS3009](../reference/codes/sandbox/MGS3009.md) | a holder's step ends |
-| The kernel reports memory in a bad state | [MGS3053](../reference/codes/sandbox/MGS3053.md) | memory pressure eases |
-| A `ci` gate deferred as redundant | [MGS3010](../reference/codes/sandbox/MGS3010.md) | the branch changes, or `--no-redundancy-check` |
-| A later gate on the same tree superseded this one, or took the project from a background refresh | [MGS3014](../reference/codes/sandbox/MGS3014.md) | nothing to retry: the later gate is running |
-| `magus job exec` for a paused job | none: the message names the pause | `magus job resume` |
+| Cause                                                                                            | Code                                             | Frees when                                     |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------ | ---------------------------------------------- |
+| Another magus holds a project's lock                                                             | none: the message names the holder               | the holder's whole invocation ends             |
+| The machine budget stayed full past `budget_wait`                                                | [MGS3009](../reference/codes/sandbox/MGS3009.md) | a holder's step ends                           |
+| The kernel reports memory in a bad state                                                         | [MGS3053](../reference/codes/sandbox/MGS3053.md) | memory pressure eases                          |
+| A `ci` gate deferred as redundant                                                                | [MGS3010](../reference/codes/sandbox/MGS3010.md) | the branch changes, or `--no-redundancy-check` |
+| A later gate on the same tree superseded this one, or took the project from a background refresh | [MGS3014](../reference/codes/sandbox/MGS3014.md) | nothing to retry: the later gate is running    |
+| `magus job exec` for a paused job                                                                | none: the message names the pause                | `magus job resume`                             |
 
 A declaration larger than the whole budget exits 78 (`EX_CONFIG`) instead, and
 `broker: required` with no broker exits 69.
