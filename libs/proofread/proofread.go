@@ -303,7 +303,7 @@ func isHouse(r Rule) bool {
 var checks = slices.Concat(coreChecks, cssChecks, codeCommentChecks, toneChecks, slopChecks, markupChecks, messageChecks, commitChecks, helpChecks,
 	issueChecks, densityChecks, reviewChecks, reviewKindChecks, suppressChecks, agentReplyChecks, toolChecks, listChecks, voiceChecks, uniformChecks,
 	compactChecks, skillChecks, []check{templateCheck, gradeCheck}, triadChecks, nextChecks,
-	roundaboutChecks, sentenceCapChecks)
+	roundaboutChecks, sentenceCapChecks, parenthesesChecks)
 
 var messageChecks = []check{
 	{rule: RuleMessageLength, reads: []Format{FormatMessage}, judge: messageLength},

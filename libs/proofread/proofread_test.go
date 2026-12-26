@@ -109,7 +109,7 @@ func TestRulesListsEveryRuleInReportOrder(t *testing.T) {
 		ruleNames(helpChecks), ruleNames(issueChecks), ruleNames(densityChecks), ruleNames(reviewChecks),
 		ruleNames(reviewKindChecks), ruleNames(suppressChecks), ruleNames(agentReplyChecks), ruleNames(toolChecks), ruleNames(listChecks), []Rule{RuleVoiceDrift, RuleUniform},
 		ruleNames(compactChecks), ruleNames(skillChecks), []Rule{RuleTemplate, RuleGrade}, ruleNames(triadChecks), ruleNames(nextChecks),
-		ruleNames(roundaboutChecks), ruleNames(sentenceCapChecks))
+		ruleNames(roundaboutChecks), ruleNames(sentenceCapChecks), ruleNames(parenthesesChecks))
 
 	if got := Rules(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Rules() = %q, want %q", got, want)

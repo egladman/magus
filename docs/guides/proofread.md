@@ -239,6 +239,11 @@ proofread change-description --set --stdin --voice <voice file> --minimum 0 -o t
 
 The set is pooled as one window, and its findings name no line.
 
+`voice-drift` counts only more parentheses than yours as drift. If you set asides in
+parentheses, [few-parentheses](../reference/proofread/few-parentheses.md) advises on a
+draft or a set of 200 words or more with fewer per 100 words than 95% of your windows.
+When 5% or more of your windows hold none, it never fires.
+
 The voice rules wait for 200 words, and most pull request descriptions run shorter.
 [roundabout](../reference/proofread/roundabout.md) reads one sentence at a time, so it
 judges a description of any length, with or without a voice. It advises on an infinitive
