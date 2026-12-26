@@ -193,8 +193,13 @@ It never leaves your machine, and you never commit it.
    file: `proofread voice build --kind review-reply reply1.md reply2.md`. For a forge
    export, pass JSON lines with `--field body`, and `--kind-field kind` when each line
    names its own kind.
-3. Read the summary on stderr. A kind under 1000 words keeps its counts, and
-   `voice-drift` does not judge it.
+
+   Then build your pull request descriptions and review replies into the same file, one
+   text per file: `proofread voice build --kind change-description pr1.md pr2.md`. A
+   build replaces the kinds it measures and keeps the rest of the file.
+3. Read the summary on stderr. It names each kind built and from how many texts, each
+   kept from the file, and each with no texts. A kind under 1000 words keeps its counts
+   and has no reference.
 4. Judge a draft with the file, at the path the summary's `wrote` line names:
 
    ```sh
@@ -219,9 +224,11 @@ features it is not ranked on. One measurement changes a decision: when 30 or mor
 those texts use "will" at 2 or more per 1000 words, `tense` advises rather than denies
 on your change descriptions, since writing about later work is how you write.
 
-A voice file that does not read, from an earlier proofread or damaged, is a notice on
-stderr naming the rebuild, and the text is judged with no voice. A file named with
-`--voice` that does not exist is an error.
+A voice file that does not read, from an earlier proofread or damaged, fails the run
+and names the rebuild. So does a file with no reference for the kind judged: a voice
+built from commit messages alone refuses a pull request description. A file named with
+`--voice` that does not exist is an error. With `--voice default` and no file at all,
+the text is judged with no voice, and stderr says so.
 
 ## 9. Judge a coding agent's replies
 

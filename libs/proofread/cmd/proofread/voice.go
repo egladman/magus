@@ -111,13 +111,38 @@ func runVoiceBuild(o *voiceBuildOptions, args []string, stdin io.Reader, stderr 
 		}
 	}
 
+	kept, replaced := keepOtherKinds(path, v)
+
 	if err := writeVoice(path, v); err != nil {
 		return failure(stderr, err)
 	}
 
-	fmt.Fprint(stderr, voiceSummary(v, path))
+	fmt.Fprint(stderr, voiceSummary(v, voiceBuilt{path: path, texts: texts, kept: kept, replaced: replaced, named: o.out != ""}))
 
 	return exitOK
+}
+
+// keepOtherKinds copies into v each kind the file at path holds and v lacks,
+// so a build from one source keeps what other sources built. A file that
+// does not read is replaced whole, and replaced says why.
+func keepOtherKinds(path string, v *proofread.Voice) (kept []proofread.Kind, replaced error) {
+	old, err := readVoiceFile(path)
+
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	}
+
+	for k, stats := range old.Kinds {
+		if _, built := v.Kinds[k]; !built {
+			v.Kinds[k] = stats
+			kept = append(kept, k)
+		}
+	}
+
+	return kept, nil
 }
 
 // runVoiceEval scores, per kind, how far each shape feature separates the
@@ -475,25 +500,54 @@ func writeVoice(path string, v *proofread.Voice) error {
 	return nil
 }
 
-// voiceSummary says per kind how many texts and words v measured and the
-// reference voice-drift judges it by, or that it skipped the kind and why,
-// then whether v relaxes tense and where v went.
-func voiceSummary(v *proofread.Voice, path string) string {
+// voiceBuilt is what one `voice build` read and where it wrote.
+type voiceBuilt struct {
+	path  string
+	texts map[proofread.Kind][]string
+	kept  []proofread.Kind
+	// replaced is why the file at path did not read, nil when it did or
+	// did not exist.
+	replaced error
+	// named is set when --out named path.
+	named bool
+}
+
+// voiceSummary says per voice kind what v measured from which kinds, or that
+// it was kept from the file, and its reference. A kind with no reference or
+// no source names the command that builds it.
+func voiceSummary(v *proofread.Voice, built voiceBuilt) string {
 	var b strings.Builder
 
-	for _, k := range slices.Sorted(maps.Keys(v.Kinds)) {
-		kv := v.Kinds[k]
-		fmt.Fprintf(&b, "%s: %d texts, %d words", k, kv.Texts, kv.Words)
+	if built.replaced != nil {
+		fmt.Fprintf(&b, "replaced %s, which did not read: %v\n", built.path, built.replaced)
+	}
+
+	for _, k := range slices.Sorted(slices.Values(proofread.VoiceKinds())) {
+		judged := orList(proofread.VoiceSources(k))
+		refuses := fmt.Sprintf("judging %s with this voice refuses", judged)
+
+		kv, ok := v.Kinds[k]
+		if !ok {
+			fmt.Fprintf(&b, "%s: no texts, so %s; %s builds it\n", k, refuses, voiceSource(k, built))
+
+			continue
+		}
+
+		if slices.Contains(built.kept, k) {
+			fmt.Fprintf(&b, "%s: kept from %s, %d texts, %d words", k, built.path, kv.Texts, kv.Words)
+		} else {
+			fmt.Fprintf(&b, "%s: %d texts (%s), %d words", k, kv.Texts, givenTexts(k, built.texts), kv.Words)
+		}
 
 		switch {
 		case kv.Words < proofread.MinVoiceWords:
-			fmt.Fprintf(&b, ", under %d, so voice-drift skips it", proofread.MinVoiceWords)
+			fmt.Fprintf(&b, ", under %d, so it has no reference and %s", proofread.MinVoiceWords, refuses)
 		case kv.SubjectP95 > 0:
 			fmt.Fprintf(&b, ", subjects of %.0f characters or fewer 95%% of the time", kv.SubjectP95)
 		case kv.Windows != nil:
 			fmt.Fprintf(&b, ", %d windows", len(kv.Windows))
 		default:
-			b.WriteString(", but no window measured two features, so voice-drift skips it")
+			fmt.Fprintf(&b, ", but no window measured two features, so %s", refuses)
 		}
 
 		b.WriteString("\n")
@@ -503,9 +557,61 @@ func voiceSummary(v *proofread.Voice, path string) string {
 		b.WriteString("tense advises rather than denies on your change descriptions\n")
 	}
 
-	fmt.Fprintf(&b, "wrote %s\n", path)
+	fmt.Fprintf(&b, "wrote %s\n", built.path)
 
 	return b.String()
+}
+
+// givenTexts counts, per kind pooled into voice, the texts given with a
+// non-blank line: "90 change-description, 30 review-reply".
+func givenTexts(voice proofread.Kind, texts map[proofread.Kind][]string) string {
+	var parts []string
+
+	for _, k := range proofread.VoiceSources(voice) {
+		n := 0
+
+		for _, text := range texts[k] {
+			if strings.TrimSpace(text) != "" {
+				n++
+			}
+		}
+
+		if n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, k))
+		}
+	}
+
+	return strings.Join(parts, ", ")
+}
+
+// voiceSource is the command that builds voice into the file built names:
+// commit messages from git log, any other voice from one file per text.
+func voiceSource(voice proofread.Kind, built voiceBuilt) string {
+	out := ""
+	if built.named {
+		out = " --out " + built.path
+	}
+
+	if voice == proofread.KindCommitMessage {
+		return "git log --author=\"$(git config user.email)\" --format=%B%x00 | proofread voice build --stdin --kind commit-message" + out
+	}
+
+	return fmt.Sprintf("proofread voice build --kind %s%s FILE..., one file per %s you wrote,", voice, out,
+		orList(proofread.VoiceSources(voice)))
+}
+
+// orList joins kinds as "a", "a or b" or "a, b or c".
+func orList(kinds []proofread.Kind) string {
+	names := make([]string, len(kinds))
+	for i, k := range kinds {
+		names[i] = string(k)
+	}
+
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+
+	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
 }
 
 // readVoiceFile reads the voice file -voice names.
@@ -524,10 +630,10 @@ func readVoiceFile(path string) (*proofread.Voice, error) {
 	return v, nil
 }
 
-// voiceOptions reads the voice file -voice names, default for the one voice
-// build writes. A missing default, or a file that does not read, is a notice
-// on stderr and no option. A missing named file is an error.
-func voiceOptions(name string, stderr io.Writer) ([]proofread.Option, error) {
+// voiceOptions reads the voice file --voice names to judge s with. A missing
+// default is a notice, so a machine with no voice still judges. Any other
+// failure is an error naming the rebuild.
+func voiceOptions(name string, s proofread.KindSpec, stderr io.Writer) ([]proofread.Option, error) {
 	path := name
 	if name == "default" {
 		var err error
@@ -535,6 +641,8 @@ func voiceOptions(name string, stderr io.Writer) ([]proofread.Option, error) {
 			return nil, err
 		}
 	}
+
+	built := voiceBuilt{path: path, named: name != "default"}
 
 	v, err := readVoiceFile(path)
 
@@ -544,23 +652,18 @@ func voiceOptions(name string, stderr io.Writer) ([]proofread.Option, error) {
 			"proofread voice build writes one\n", path)
 
 		return []proofread.Option{}, nil
-	case errors.Is(err, os.ErrNotExist):
+	case errors.Is(err, os.ErrNotExist), errors.Is(err, proofread.ErrOldVoice):
 		return nil, err
-	case errors.Is(err, proofread.ErrOldVoice):
-		fmt.Fprintf(stderr, "proofread: voice file %s is from an earlier proofread, so the author-voice rules are off for this run; "+
-			"proofread voice build rebuilds it\n", path)
-
-		return []proofread.Option{}, nil
 	case err != nil:
-		fmt.Fprintf(stderr, "proofread: voice file %s does not read (%v), so the author-voice rules are off for this run; "+
-			"proofread voice build rebuilds it\n", path, err)
+		return nil, fmt.Errorf("%w: rebuild it from your texts with proofread voice build", err)
+	}
 
-		return []proofread.Option{}, nil
+	if err := v.Covers(s); err != nil {
+		return nil, fmt.Errorf("voice %s: %w: %s builds it", path, err, voiceSource(s.Voice, built))
 	}
 
 	return []proofread.Option{proofread.WithVoice(v)}, nil
 }
-
 // pairedEval is what `voice eval --paired` was asked for.
 type pairedEval struct {
 	owner, other, field, kindField, idField, format string
