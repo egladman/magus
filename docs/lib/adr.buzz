@@ -99,16 +99,17 @@ export fun parts(md: str) > Parts {
 }
 
 // frozenProblems holds a record that shipped in a stable release (was) to what it says now.
-// Front matter other than the status stays editable.
+// State cells, proof columns and front matter other than the status stay editable.
 export fun frozenProblems(path: str, now: str, was: str) > [str] {
     final found: mut [str] = mut [<str>];
     final a = parts(was);
     final b = parts(now);
-    final rule = "A shipped record changes only by a dated H3 under ## Amendments, or by status: superseded (ADR NNNN).";
-    if (a.body != b.body) {
+    final rule = "A shipped record changes only in State and proof cells, by a dated H3 under ## Amendments, "
+        + "or by status: superseded (ADR NNNN).";
+    if (withoutProgress(a.body) != withoutProgress(b.body)) {
         found.append("{path} shipped in a stable release, and its body changed before ## Amendments. {rule}");
     }
-    if (b.amendments.startsWith(a.amendments) == false) {
+    if (withoutProgress(b.amendments).startsWith(withoutProgress(a.amendments)) == false) {
         found.append("{path} shipped in a stable release, and its shipped amendments changed. {rule}");
     }
     if (isDraft(status(now))) {
@@ -170,13 +171,25 @@ fun realDate(s: str) > bool {
     return month >= 1 and month <= 12 and day >= 1 and day <= daysIn(year, month: month);
 }
 
-// lastCell is a table row's final cell. An escaped `\|` inside an earlier cell splits
-// wrongly, which cannot move the last one.
-fun lastCell(row: str) > str {
-    var t = row.trim();
-    if (t.endsWith("|")) { t = t.sub(0, len: t.len() - 1); }
-    final cells = t.split("|");
-    return cells[cells.len() - 1].trim();
+// splitRow is a table row's cells, trimmed. An escaped `\|` stays in its cell, as written.
+fun splitRow(row: str) > [str] {
+    final t = row.trim();
+    final cells: mut [str] = mut [<str>];
+    var begin = if (t.startsWith("|")) 1 else 0;
+    var i = begin;
+    while (i < t.len()) {
+        if (t.byte(i) == 92) {   // backslash
+            i = i + 2;
+            continue;
+        }
+        if (t.byte(i) == 124) {   // |
+            cells.append(t.sub(begin, len: i - begin).trim());
+            begin = i + 1;
+        }
+        i = i + 1;
+    }
+    if (begin < t.len()) { cells.append(t.sub(begin).trim()); }
+    return cells;
 }
 
 fun isSeparatorRow(t: str) > bool {
@@ -196,6 +209,235 @@ export fun fenceRun(t: str) > str {
     var n = 0;
     while (n < t.len() and t.byte(n) == ch) { n = n + 1; }
     return t.sub(0, len: n);
+}
+
+// Table is a pipe table outside a code fence. Its header is line start and its last row is
+// line end - 1, both indexes into the page's lines.
+object Table {
+    start: int,
+    end: int,
+    columns: [str],
+
+    fun isState() > bool {
+        return this.columns.len() > 0 and this.columns[this.columns.len() - 1] == "State";
+    }
+
+    // proofColumn is the proof column's index, or -1: only the column before State is one.
+    fun proofColumn() > int {
+        final at = this.columns.len() - 2;
+        return if (this.isState() and at >= 0 and this.columns[at] == "proof") at else -1;
+    }
+}
+
+fun tables(lines: [str]) > [Table] {
+    final found: mut [Table] = mut [<Table>];
+    var marker = "";
+    var i = 0;
+    while (i < lines.len()) {
+        final t = lines[i].trim();
+        final run = fenceRun(t);
+        if (marker != "") {
+            if (run != "" and run.byte(0) == marker.byte(0) and run.len() >= marker.len() and run.len() == t.len()) { marker = ""; }
+        } else if (run != "") {
+            marker = run;
+        } else if (t.startsWith("|") and i + 1 < lines.len() and isSeparatorRow(lines[i + 1].trim())) {
+            var end = i + 2;
+            while (end < lines.len() and lines[end].trim().startsWith("|")) { end = end + 1; }
+            found.append(Table{ start = i, end = end, columns = splitRow(t) });
+            i = end;
+            continue;
+        }
+        i = i + 1;
+    }
+    return found;
+}
+
+// ProofCell is a proof cell split into its code spans and whatever sits outside them.
+object ProofCell {
+    spans: [str],
+    prose: [str],
+    emptySpan: bool,
+}
+
+fun backtickRun(s: str, at: int) > int {
+    var i = at;
+    while (i < s.len() and s.byte(i) == 96) { i = i + 1; }   // 96 = backtick
+    return i - at;
+}
+
+// closingRun is where the next run of exactly n backticks starts, or -1.
+fun closingRun(s: str, at: int, n: int) > int {
+    var i = at;
+    while (i < s.len()) {
+        final run = backtickRun(s, at: i);
+        if (run == n) { return i; }
+        i = i + (if (run > 0) run else 1);
+    }
+    return -1;
+}
+
+// addProse keeps what of a stretch outside the spans is more than separators.
+fun addProse(prose: mut [str], stretch: str) > void {
+    var lo = 0;
+    var hi = stretch.len();
+    while (lo < hi and (stretch.byte(lo) == 44 or stretch.byte(lo) == 32)) { lo = lo + 1; }   // , space
+    while (hi > lo and (stretch.byte(hi - 1) == 44 or stretch.byte(hi - 1) == 32)) { hi = hi - 1; }
+    if (hi > lo) { prose.append(stretch.sub(lo, len: hi - lo)); }
+}
+
+fun proofCell(cell: str) > ProofCell {
+    final spans: mut [str] = mut [<str>];
+    final prose: mut [str] = mut [<str>];
+    var emptySpan = false;
+    var outside = 0;
+    var i = 0;
+    while (i < cell.len()) {
+        final n = backtickRun(cell, at: i);
+        if (n == 0) {
+            i = i + 1;
+            continue;
+        }
+        final close = closingRun(cell, at: i + n, n: n);
+        // A bare `` is no span to markdown, but it is an author's empty one.
+        if (close < 0 and n != 2) {
+            i = i + n;
+            continue;
+        }
+        addProse(prose, stretch: cell.sub(outside, len: i - outside));
+        if (close < 0) {
+            emptySpan = true;
+            i = i + n;
+        } else {
+            final text = cell.sub(i + n, len: close - i - n).replace("\\|", with: "|").trim();
+            if (text == "") { emptySpan = true; } else { spans.append(text); }
+            i = close + n;
+        }
+        outside = i;
+    }
+    addProse(prose, stretch: cell.sub(outside));
+    return ProofCell{ spans = spans, prose = prose, emptySpan = emptySpan };
+}
+
+// StateRow is one row of a State table. line counts from 1 in the whole page. state is the
+// State cell without its parenthetical, or the cell as written when that is not one of the five
+// states. proofs are the proof cell's code spans, empty when the table has no proof column.
+export object StateRow {
+    line: int,
+    state: str,
+    proofs: [str],
+    cells: [str],
+}
+
+fun leadingState(cell: str) > str {
+    foreach (s in STATES) {
+        if (oneOf(cell, set: [s])) { return s; }
+    }
+    return cell;
+}
+
+fun tableRows(lines: [str], table: Table) > [StateRow] {
+    final rows: mut [StateRow] = mut [<StateRow>];
+    final stateAt = table.columns.len() - 1;
+    final proofColumn = table.proofColumn();
+    var i = table.start + 2;
+    while (i < table.end) {
+        final t = lines[i].trim();
+        i = i + 1;
+        if (isSeparatorRow(t)) { continue; }
+        final cells = splitRow(t);
+        final state = if (cells.len() > stateAt) cells[stateAt] else "";
+        var proofs: [str] = [<str>];
+        if (proofColumn >= 0 and cells.len() > proofColumn) { proofs = proofCell(cells[proofColumn]).spans; }
+        rows.append(StateRow{ line = i, state = leadingState(state), proofs = proofs, cells = cells });
+    }
+    return rows;
+}
+
+// stateRows is every row of every table whose last column is State, in page order.
+export fun stateRows(md: str) > [StateRow] {
+    final lines = md.split("\n");
+    final rows: mut [StateRow] = mut [<StateRow>];
+    foreach (table in tables(lines)) {
+        if (table.isState() == false) { continue; }
+        foreach (row in tableRows(lines, table: table)) { rows.append(row); }
+    }
+    return rows;
+}
+
+// Tally counts a page's State rows; byState holds all five states, zeroes included.
+export object Tally {
+    rows: int,
+    byState: {str: int},
+}
+
+export fun tally(md: str) > Tally {
+    final rows = stateRows(md);
+    final byState: mut {str: int} = mut {<str: int>};
+    foreach (s in STATES) { byState[s] = 0; }
+    foreach (row in rows) {
+        if (byState[row.state] -> count) { byState[row.state] = count + 1; }
+    }
+    return Tally{ rows = rows.len(), byState = byState };
+}
+
+// withoutProgress drops from each State table what a shipped record may still edit. That is
+// the proof column, the State cells, and the padding a formatter redoes around them.
+fun withoutProgress(md: str) > str {
+    final lines = md.split("\n");
+    final reduced = lines.cloneMutable();
+    foreach (table in tables(lines)) {
+        if (table.isState() == false) { continue; }
+        final stateAt = table.columns.len() - 1;
+        final proofColumn = table.proofColumn();
+        var i = table.start;
+        while (i < table.end) {
+            final kept: mut [str] = mut [<str>];
+            foreach (at, cell in splitRow(lines[i])) {
+                if (at == proofColumn) { continue; }
+                if (i == table.start + 1) {
+                    kept.append((if (cell.startsWith(":")) ":" else "") + "-" + (if (cell.endsWith(":")) ":" else ""));
+                } else if (i > table.start and at == stateAt) {
+                    kept.append("");
+                } else {
+                    kept.append(cell);
+                }
+            }
+            reduced[i] = lines[i].sub(0, len: lines[i].indexOf("|") ?? 0) + "|" + kept.join("|") + "|";
+            i = i + 1;
+        }
+    }
+    return reduced.join("\n");
+}
+
+fun tableProblems(lines: [str], problems: mut [AdrProblem]) > void {
+    foreach (table in tables(lines)) {
+        final proofColumn = table.proofColumn();
+        foreach (at, column in table.columns) {
+            if (column == "proof" and at != proofColumn) {
+                problems.append(AdrProblem{ line = table.start + 1,
+                    message = "a `proof` column goes immediately before `State`; move it there" });
+            }
+        }
+        if (table.isState() == false) { continue; }
+        foreach (row in tableRows(lines, table: table)) {
+            if (STATES.indexOf(row.state) == null) {
+                problems.append(AdrProblem{ line = row.line, message = "state `{row.state}` is not done, in progress, "
+                    + "planned, proposed or not built; use one, optionally followed by a parenthetical" });
+            }
+            if (proofColumn < 0 or row.cells.len() <= proofColumn) { continue; }
+            final cell = proofCell(row.cells[proofColumn]);
+            if (cell.prose.len() > 0) {
+                final text = cell.prose.join("`, `");
+                problems.append(AdrProblem{ line = row.line, message = "proof cell has `{text}` outside a code span; "
+                    + "the cell holds only code spans, separated by `,`: a tracked path, `pkg/dir.Symbol`, "
+                    + "`<file>#<Symbol>` or a `magus` command" });
+            }
+            if (cell.emptySpan) {
+                problems.append(AdrProblem{ line = row.line,
+                    message = "proof cell has an empty code span; name the proof or leave the cell empty" });
+            }
+        }
+    }
 }
 
 fun frontMatterProblems(num: str, lines: [str], close: int, problems: mut [AdrProblem]) > str {
@@ -333,7 +575,6 @@ export fun adrProblems(file: str, md: str) > [AdrProblem] {
     var lastTitle = "";
     final seen: mut [bool] = mut [false, false, false, false, false, false];
     var inAmendments = false;
-    var stateTable = false;
     var i = close + 1;
     while (i < lines.len()) {
         final line = lines[i];
@@ -349,18 +590,6 @@ export fun adrProblems(file: str, md: str) > [AdrProblem] {
         }
         final open = fenceRun(t);
         if (open != "") { marker = open; continue; }
-
-        if (stateTable) {
-            if (t.startsWith("|") == false) {
-                stateTable = false;
-            } else if (isSeparatorRow(t) == false and oneOf(lastCell(t), set: STATES) == false) {
-                problems.append(AdrProblem{ line = n, message = "state `{lastCell(t)}` is not done, in progress, "
-                    + "planned, proposed or not built; use one, optionally followed by a parenthetical" });
-            }
-        } else if (t.startsWith("|") and lastCell(t) == "State" and i < lines.len()
-                and isSeparatorRow(lines[i].trim())) {
-            stateTable = true;
-        }
 
         if (line.startsWith("# ")) {
             if (h1 == 0) {
@@ -409,6 +638,8 @@ export fun adrProblems(file: str, md: str) > [AdrProblem] {
             }
         }
     }
+
+    tableProblems(lines, problems: problems);
 
     final at = if (h1 > 0) h1 else close + 2;
     if (h1 == 0) {
@@ -565,3 +796,71 @@ test "an amendment opens with its date" {
 test "a State column takes only the five states" {
     assert\equal(onlyProblem(GOOD.replace("| a | done |", with: "| a | shipped |"), line: 22, has: "state `shipped`").error?.message ?? "", want: "", message: "one problem, as described");
 }
+
+final PROVED = GOOD.replace("| Item | State |\n|---|---|\n| a | done |\n| b | in progress (#550) |",
+    with: "| Item | proof | State |\n|---|---|---|\n| a \\| b | `docs/lib/adr.buzz#tally`, `a \\| b` | done |\n| b | | in progress (#550) |");
+
+test "a State row keeps an escaped pipe in its cell and lists its proof spans" {
+    final rows = stateRows(PROVED);
+    assert\equal(rows.len(), want: 2, message: "rows");
+    assert\equal(rows[0].line, want: 22, message: "line in the whole page");
+    assert\equal(rows[0].cells.len(), want: 3, message: "cells");
+    assert\equal(rows[0].cells[0], want: "a \\| b", message: "the escaped pipe");
+    assert\equal(rows[0].proofs.join(";"), want: "docs/lib/adr.buzz#tally;a | b", message: "both spans");
+    assert\equal(rows[1].proofs.len(), want: 0, message: "an empty proof cell");
+    assert\equal(rows[1].state, want: "in progress", message: "no parenthetical");
+    assert\equal(problemsFor(PROVED).len(), want: 0, message: "the page passes");
+}
+
+test "a proof column anywhere but before State is refused" {
+    assert\equal(onlyProblem(GOOD.replace("| Item | State |\n|---|---|\n| a | done |\n| b | in progress (#550) |",
+        with: "| proof | Item | State |\n|---|---|---|\n| | a | done |"), line: 20, has: "immediately before `State`").error?.message ?? "", want: "", message: "before the item");
+    assert\equal(onlyProblem(GOOD.replace("| Item | State |\n|---|---|\n| a | done |\n| b | in progress (#550) |",
+        with: "| Item | State | proof |\n|---|---|---|\n| a | done | |"), line: 20, has: "immediately before `State`").error?.message ?? "", want: "", message: "after State");
+}
+
+test "a proof cell holds only code spans" {
+    assert\equal(onlyProblem(PROVED.replace("`docs/lib/adr.buzz#tally`, ", with: "`docs/lib/adr.buzz#tally` and "),
+        line: 22, has: "has `and` outside a code span").error?.message ?? "", want: "", message: "prose between spans");
+    assert\equal(onlyProblem(PROVED.replace("| b | |", with: "| b | the tests |"),
+        line: 23, has: "has `the tests` outside a code span").error?.message ?? "", want: "", message: "prose alone");
+    assert\equal(onlyProblem(PROVED.replace("| b | |", with: "| b | `` |"),
+        line: 23, has: "empty code span").error?.message ?? "", want: "", message: "a bare pair of backticks");
+    assert\equal(onlyProblem(PROVED.replace("| b | |", with: "| b | ` ` |"),
+        line: 23, has: "empty code span").error?.message ?? "", want: "", message: "a span of a space");
+}
+
+test "a State table inside a fence is not read" {
+    final md = GOOD.replace("## Not a section", with: "| Item | proof | State |\n|---|---|---|\n| c | prose | shipped |");
+    assert\equal(stateRows(md).len(), want: 2, message: "only the live table");
+    assert\equal(problemsFor(md).len(), want: 0, message: "nothing judged");
+}
+
+test "tally counts the State rows by state" {
+    final got = tally(GOOD);
+    assert\equal(got.rows, want: 2, message: "rows");
+    assert\equal(got.byState.size(), want: 5, message: "every state is a key");
+    assert\equal(got.byState["done"] ?? -1, want: 1, message: "done");
+    assert\equal(got.byState["in progress"] ?? -1, want: 1, message: "in progress");
+    assert\equal(got.byState["planned"] ?? -1, want: 0, message: "planned");
+}
+
+test "a shipped record may change State and proof cells" {
+    final now = PROVED.replace("| done |", with: "| not built (dropped) |")
+        .replace("| b | |", with: "| b | `magus ls` |");
+    assert\equal(frozenProblems(FILE, now: now, was: PROVED).len(), want: 0, message: "cells");
+}
+
+test "a shipped record may gain a proof column, realigned" {
+    final now = GOOD.replace("| Item | State |\n|---|---|\n| a | done |\n| b | in progress (#550) |",
+        with: "| Item | proof      | State              |\n| ---- | ---------- | ------------------ |\n| a    | `magus ls` | done               |\n| b    |            | in progress (#550) |");
+    assert\equal(frozenProblems(FILE, now: now, was: GOOD).len(), want: 0, message: "a proof column added");
+}
+
+test "a shipped record's item cells stay frozen" {
+    assert\equal(frozenProblems(FILE, now: PROVED.replace("| b | |", with: "| c | |"), was: PROVED).len(), want: 1, message: "item cell");
+    final amended = GOOD + "\n| Item | State |\n|---|---|\n| z | planned |\n";
+    assert\equal(frozenProblems(FILE, now: amended.replace("| planned |", with: "| done |"), was: amended).len(), want: 0, message: "a State in an amendment");
+    assert\equal(frozenProblems(FILE, now: amended.replace("| z |", with: "| y |"), was: amended).len(), want: 1, message: "an item in an amendment");
+}
+
