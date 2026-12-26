@@ -230,6 +230,13 @@ built from commit messages alone refuses a pull request description. A file name
 `--voice` that does not exist is an error. With `--voice default` and no file at all,
 the text is judged with no voice, and stderr says so.
 
+The voice rules wait for 200 words, and most pull request descriptions run shorter.
+[roundabout](../reference/proofread/roundabout.md) reads one sentence at a time, so it
+judges a description of any length, with or without a voice. It advises on an infinitive
+of telling before a question word ("a tier to say only what the work may spend") and on
+"a separate kind to say". Give each subject its own verb instead: "the tier says what a
+job may spend".
+
 ## 9. Judge a coding agent's replies
 
 `proofread agent-reply` judges what a coding agent writes back to you: a reply that opens
