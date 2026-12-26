@@ -39,14 +39,14 @@ func declaredTiers(t *testing.T) *tier.Set {
 	return set
 }
 
-func tierOutcomes(name string, kind types.JobKind, source tier.Source, reason string, passed, failed int) []types.JobOutcome {
+func tierOutcomes(name string, evidence types.JobEvidence, source tier.Source, reason string, passed, failed int) []types.JobOutcome {
 	var out []types.JobOutcome
 	for i := range passed + failed {
 		state := job.StatePass
 		if i >= passed {
 			state = job.StateFail
 		}
-		o := types.JobOutcome{Job: fmt.Sprintf("%s-%s-%s-job-%d", name, kind, source, i), ModelTier: name, Kind: kind, Source: source, Reason: reason, State: state}
+		o := types.JobOutcome{Job: fmt.Sprintf("%s-%s-%s-job-%d", name, evidence, source, i), ModelTier: name, Evidence: evidence, Source: source, Reason: reason, State: state}
 		if source == tier.SourceMatrix {
 			o.Site = "magusfile.buzz:40"
 		}
@@ -69,9 +69,9 @@ func tierFitRunner(t *testing.T, set *tier.Set, outcomes ...[]types.JobOutcome) 
 
 func TestModelTierFitNamesTheLineThatRoutedAFailingTier(t *testing.T) {
 	r := tierFitRunner(t, declaredTiers(t),
-		tierOutcomes("economy", types.JobKindSymbol, tier.SourceMatrix, "small and checked", 2, 6),
-		tierOutcomes("economy", types.JobKindSymbol, tier.SourceDefault, "the declared default", 1, 1),
-		tierOutcomes("standard", types.JobKindCheck, tier.SourceDefault, "the declared default", 12, 0),
+		tierOutcomes("economy", types.JobEvidenceSymbol, tier.SourceMatrix, "small and checked", 2, 6),
+		tierOutcomes("economy", types.JobEvidenceSymbol, tier.SourceDefault, "the declared default", 1, 1),
+		tierOutcomes("standard", types.JobEvidenceCheck, tier.SourceDefault, "the declared default", 12, 0),
 	)
 
 	got := r.checkModelTierFit(t.Context(), nil)
@@ -87,7 +87,7 @@ func TestModelTierFitNamesTheLineThatRoutedAFailingTier(t *testing.T) {
 
 func TestModelTierFitIsQuietUntilAPairHasEnoughJobs(t *testing.T) {
 	r := tierFitRunner(t, declaredTiers(t),
-		tierOutcomes("economy", types.JobKindSymbol, tier.SourceDefault, "", 0, modelTierFitJobs-1),
+		tierOutcomes("economy", types.JobEvidenceSymbol, tier.SourceDefault, "", 0, modelTierFitJobs-1),
 	)
 
 	got := r.checkModelTierFit(t.Context(), nil)
@@ -98,18 +98,18 @@ func TestModelTierFitIsQuietUntilAPairHasEnoughJobs(t *testing.T) {
 
 func TestModelTierFitKeepsATierThatPasses(t *testing.T) {
 	r := tierFitRunner(t, declaredTiers(t),
-		tierOutcomes("economy", types.JobKindCheck, tier.SourceMatrix, "small", 11, 1),
+		tierOutcomes("economy", types.JobEvidenceCheck, tier.SourceMatrix, "small", 11, 1),
 	)
 
 	got := r.checkModelTierFit(t.Context(), nil)
 
 	assert.Equal(t, check.OK, got.Status)
-	assert.Contains(t, got.Message, "1 model tier and job kind pair(s)")
+	assert.Contains(t, got.Message, "1 model tier and evidence pair(s)")
 }
 
 func TestModelTierFitSkipsATierTheDeclarationDropped(t *testing.T) {
 	r := tierFitRunner(t, declaredTiers(t),
-		tierOutcomes("retired", types.JobKindCheck, tier.SourceDefault, "", 0, 20),
+		tierOutcomes("retired", types.JobEvidenceCheck, tier.SourceDefault, "", 0, 20),
 	)
 
 	got := r.checkModelTierFit(t.Context(), nil)
@@ -119,7 +119,7 @@ func TestModelTierFitSkipsATierTheDeclarationDropped(t *testing.T) {
 }
 
 func TestModelTierFitHasNothingToSayWithoutADeclaration(t *testing.T) {
-	r := tierFitRunner(t, nil, tierOutcomes("economy", types.JobKindCheck, tier.SourceDefault, "", 0, 20))
+	r := tierFitRunner(t, nil, tierOutcomes("economy", types.JobEvidenceCheck, tier.SourceDefault, "", 0, 20))
 
 	got := r.checkModelTierFit(t.Context(), nil)
 

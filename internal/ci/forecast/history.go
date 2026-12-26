@@ -33,7 +33,11 @@ import (
 // v7 adds Jobs, the log of terminal job outcomes the model-tier lens reads.
 // v8 adds each job outcome's parent, projects and work profile, which the grouping lens reads.
 // v9 adds Outcome.Curve, the run's memory over its own duration.
-const HistoryVersion object.Version = "magus.forecast-history/v1alpha1"
+const HistoryVersion object.Version = "magus.forecast-history/v1alpha2"
+
+// historyKindVersion keeps a job outcome's evidence under kind and spells findings prose.
+// Job outcomes outlive their rows and cannot be rebuilt, so [upgradeHistory] converts it.
+const historyKindVersion object.Version = "magus.forecast-history/v1alpha1"
 
 // SampleWindow is the rolling window for duration percentiles (100 runs ≈ 5 CI days).
 const SampleWindow = 100
@@ -930,6 +934,110 @@ func historyLog(path string) (file.JSONL[historyLine], error) {
 	})
 }
 
+// upgradeHistory rewrites a history at [historyKindVersion] at [HistoryVersion] once, under
+// the store's lock. Any other file is left for Load to judge. Like a compaction, the rewrite
+// drops a last line no writer finished.
+func upgradeHistory(ctx context.Context, path string) error {
+	read, err := codeclines.Read(path)
+	if err != nil || !holdsVersion(read, historyKindVersion) {
+		return err
+	}
+	err = codeclines.Locked(ctx, path, func() error {
+		read, err := codeclines.Read(path)
+		if err != nil || !holdsVersion(read, historyKindVersion) {
+			return err
+		}
+		lines := make([][]byte, 0, len(read.Lines))
+		for _, l := range read.Lines {
+			b, err := evidenceNamed(l.Text)
+			if err != nil {
+				return fmt.Errorf("line %d: %w", l.N, err)
+			}
+			lines = append(lines, b)
+		}
+		return codeclines.Rewrite(path, lines, 0o644)
+	})
+	if err != nil {
+		return fmt.Errorf("forecast: upgrade history %q from %s to %s: %w", path, historyKindVersion, HistoryVersion, err)
+	}
+	return nil
+}
+
+// holdsVersion reports whether the last workspace line of f is at version v. A line that
+// does not decode reports false.
+func holdsVersion(f codeclines.File, v object.Version) bool {
+	var at object.Version
+	for _, l := range f.Lines {
+		var line struct {
+			Workspace *struct {
+				Version object.Version `json:"api_version"`
+			} `json:"workspace"`
+		}
+		if json.Unmarshal(l.Text, &line) != nil {
+			return false
+		}
+		if line.Workspace != nil {
+			at = line.Workspace.Version
+		}
+	}
+	return at == v
+}
+
+// evidenceNamed is one line of a [historyKindVersion] history as [HistoryVersion] writes it.
+// A job outcome holding both kind and evidence is refused: neither can be told for the one
+// it means.
+func evidenceNamed(text []byte) ([]byte, error) {
+	var line map[string]json.RawMessage
+	if err := json.Unmarshal(text, &line); err != nil {
+		return nil, err
+	}
+	if raw, ok := line["workspace"]; ok {
+		var w map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &w); err != nil {
+			return nil, err
+		}
+		version, err := json.Marshal(HistoryVersion)
+		if err != nil {
+			return nil, err
+		}
+		w["api_version"] = version
+		if line["workspace"], err = json.Marshal(w); err != nil {
+			return nil, err
+		}
+	}
+	raw, ok := line["job"]
+	if !ok {
+		return json.Marshal(line)
+	}
+	var o map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &o); err != nil {
+		return nil, err
+	}
+	stored, ok := o["kind"]
+	if !ok {
+		return json.Marshal(line)
+	}
+	if _, both := o["evidence"]; both {
+		return nil, fmt.Errorf("job outcome holds both kind and evidence")
+	}
+	var evidence types.JobEvidence
+	if err := json.Unmarshal(stored, &evidence); err != nil {
+		return nil, err
+	}
+	if evidence == "prose" {
+		evidence = types.JobEvidenceFindings
+	}
+	var err error
+	if o["evidence"], err = json.Marshal(evidence); err != nil {
+		return nil, err
+	}
+	delete(o, "kind")
+	if line["job"], err = json.Marshal(o); err != nil {
+		return nil, err
+	}
+	return json.Marshal(line)
+}
+
 // UnsupportedVersionError is a history file a newer magus wrote. Load leaves the file
 // alone: rewriting it would drop the fields this build cannot decode.
 type UnsupportedVersionError struct {
@@ -952,6 +1060,9 @@ func (e *UnsupportedVersionError) Is(target error) bool {
 // History). A last line no writer finished is an append in flight and is left unread.
 func (h *History) Load(ctx context.Context, path string) error {
 	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := upgradeHistory(ctx, path); err != nil {
 		return err
 	}
 	log, err := historyLog(path)
@@ -1047,6 +1158,9 @@ func (h *History) lines() []historyLine {
 // Such a writer keeps what IT learned and replays that here instead. ctx bounds only
 // the wait for the lock.
 func UpdateHistory(ctx context.Context, path string, fn func(*History) error) error {
+	if err := upgradeHistory(ctx, path); err != nil {
+		return err
+	}
 	log, err := historyLog(path)
 	if err != nil {
 		return fmt.Errorf("update history: %w", err)

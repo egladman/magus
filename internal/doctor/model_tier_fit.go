@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	// modelTierFitJobs is how many recorded outcomes a (tier, job kind) pair needs before it
+	// modelTierFitJobs is how many recorded outcomes a (tier, evidence) pair needs before it
 	// is judged: a handful of failures is a bad week, not a verdict about a model.
 	modelTierFitJobs = 10
 	// modelTierFitFloor is the Wilson lower bound of the pass rate below which a pair is
@@ -30,7 +30,7 @@ type modelTiered interface {
 	ModelTiers(ctx context.Context) *tier.Set
 }
 
-// checkModelTierFit reports each (model tier, job kind) pair whose recorded jobs mostly did
+// checkModelTierFit reports each (model tier, evidence) pair whose recorded jobs mostly did
 // not pass, and names the line a person would change: the declared default when the default
 // chose the tier, the function registered with magus\modelTier when the matrix did, the
 // job's own model when a person named it.
@@ -77,21 +77,21 @@ func (r *runner) checkModelTierFit(ctx context.Context, _ []*types.Project) chec
 			Name:     name,
 			Status:   check.OK,
 			Evidence: check.EvidenceMeasured,
-			Message:  fmt.Sprintf("no model tier has %d recorded jobs of one kind yet, so none is judged", modelTierFitJobs),
+			Message:  fmt.Sprintf("no model tier has %d recorded jobs judged by one evidence yet, so none is judged", modelTierFitJobs),
 		}
 	case len(details) == 0:
 		return check.Check{
 			Name:     name,
 			Status:   check.OK,
 			Evidence: check.EvidenceMeasured,
-			Message:  fmt.Sprintf("%d model tier and job kind pair(s) pass often enough to keep their tier", judged),
+			Message:  fmt.Sprintf("%d model tier and evidence pair(s) pass often enough to keep their tier", judged),
 		}
 	}
 	return check.Check{
 		Name:     name,
 		Status:   check.Advice,
 		Evidence: check.EvidenceMeasured,
-		Message: fmt.Sprintf("%d of %d model tier and job kind pair(s) passed too rarely to trust at that tier; magus changes none of them",
+		Message: fmt.Sprintf("%d of %d model tier and evidence pair(s) passed too rarely to trust at that tier; magus changes none of them",
 			len(details), judged),
 		Details: details,
 	}
@@ -100,12 +100,12 @@ func (r *runner) checkModelTierFit(ctx context.Context, _ []*types.Project) chec
 // modelTierFitDetail is one pair's finding: how it did, what it cost, and the line to edit.
 func modelTierFitDetail(rec types.ModelTierRecord, set *tier.Set, outcomes []types.JobOutcome) string {
 	lead := fmt.Sprintf("%s on %s jobs: %d of %d passed (pass rate lower bound %.2f), %.1f check(s), %.1f rework round(s) and %.1f widening(s) per job",
-		rec.ModelTier, rec.Kind, rec.Pass, rec.Jobs, rec.PassLower, rec.ChecksPerJob, rec.ReworkPerJob, rec.WideningsPerJob)
+		rec.ModelTier, rec.Evidence, rec.Pass, rec.Jobs, rec.PassLower, rec.ChecksPerJob, rec.ReworkPerJob, rec.WideningsPerJob)
 
 	chose := map[tier.Source]int{}
 	reasons, sites := map[string]int{}, map[string]int{}
 	for _, o := range outcomes {
-		if o.ModelTier != rec.ModelTier || o.Kind != rec.Kind || !o.State.Terminal() {
+		if o.ModelTier != rec.ModelTier || o.Evidence != rec.Evidence || !o.State.Terminal() {
 			continue
 		}
 		chose[o.Source]++
@@ -126,7 +126,7 @@ func modelTierFitDetail(rec types.ModelTierRecord, set *tier.Set, outcomes []typ
 			matrix += " at " + site
 		}
 		fixes = append(fixes, fmt.Sprintf("%d were routed here by %s (most often %q): route %s jobs to another tier there",
-			n, matrix, commonest(reasons), rec.Kind))
+			n, matrix, commonest(reasons), rec.Evidence))
 	}
 	if n := chose[tier.SourceJob]; n > 0 {
 		fixes = append(fixes, fmt.Sprintf("%d named the tier or model themselves: fork them with another --model", n))

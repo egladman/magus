@@ -221,7 +221,7 @@ packages:
       HTTPRetry: {config: {name: Retry, module: http}}
       HTTPServerOptions: {config: {name: ServerOptions, module: http}}
       ImpactResult: {config: {name: Impact}}
-      JobKind: {config: {zeroCase: ""}}
+      JobEvidence: {config: {zeroCase: ""}}
       KnowledgeEdgeRef: {config: {name: EdgeRef}}
       KnowledgeExplainOutput: {config: {name: ExplainResult}}
       KnowledgeMatch: {config: {name: Match}}

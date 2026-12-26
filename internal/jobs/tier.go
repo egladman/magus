@@ -39,7 +39,7 @@ func newModelTierRequest(row job.Job, rows []job.Job, set *tier.Set, models []mo
 		ReadOnly:       row.ReadOnly,
 		Check:          view.Check,
 		Postconditions: view.Postconditions,
-		Kind:           modelTierKind(row),
+		Evidence:       jobEvidence(row),
 		WritePaths:     slices.Clone(row.Paths.Write),
 		ReadPaths:      slices.Clone(row.Paths.Read),
 		DependsOn:      slices.Clone(row.DependsOn),
@@ -60,10 +60,10 @@ func newModelTierRequest(row job.Job, rows []job.Job, set *tier.Set, models []mo
 	return req, nil
 }
 
-// modelTierKind is what row is judged by, the first that applies: a script check, symbol
-// postconditions, path postconditions, a target check, else a reader of its prose. A check that does not read
+// jobEvidence is what row is judged by, the first that applies: a script check, symbol
+// postconditions, path postconditions, a target check, else the findings its holder files. A check that does not read
 // as a lease check, which no store keeps, is judged as a target check.
-func modelTierKind(row job.Job) types.JobKind {
+func jobEvidence(row job.Job) types.JobEvidence {
 	var symbol, paths, target bool
 	for _, g := range row.EffectivePostconditions() {
 		g = g.Resolve()
@@ -74,7 +74,7 @@ func modelTierKind(row job.Job) types.JobKind {
 			}
 			c, err := PostconditionCheck(g)
 			if err == nil && c.Script != "" {
-				return types.JobKindScript
+				return types.JobEvidenceScript
 			}
 			target = target || err != nil || c.Target != ""
 		case job.PostconditionKindSymbol:
@@ -85,13 +85,13 @@ func modelTierKind(row job.Job) types.JobKind {
 	}
 	switch {
 	case symbol:
-		return types.JobKindSymbol
+		return types.JobEvidenceSymbol
 	case paths:
-		return types.JobKindPaths
+		return types.JobEvidencePaths
 	case target:
-		return types.JobKindCheck
+		return types.JobEvidenceCheck
 	}
-	return types.JobKindProse
+	return types.JobEvidenceFindings
 }
 
 // writeFileCount counts files, so a glob is one and a claim on a declaration counts as the
