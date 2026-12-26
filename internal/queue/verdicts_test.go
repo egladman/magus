@@ -210,6 +210,24 @@ func TestPollRejectsAnUnreadableStreamForItsChangesAlone(t *testing.T) {
 	assert.Equal(t, "2", batch.Rejected[0].Change)
 }
 
+// Two rungs regenerate a change they both cover. Apply keeps the first merge it reads,
+// so the bundle handed out is the first stream's too.
+func TestPollHandsOutTheFirstStreamsBundleOfAChangeTwoRungsCover(t *testing.T) {
+	path := t.TempDir()
+	for _, rung := range []string{"1", "2"} {
+		bundle := filepath.Join(t.TempDir(), "pr-1.bundle")
+		require.NoError(t, os.WriteFile(bundle, []byte("rung "+rung), 0o600))
+		s := newStream(t, filepath.Join(path, rung), "verdicts.jsonl")
+		require.NoError(t, s.Record(green("pr-1"), bundle))
+		require.NoError(t, s.End(base))
+	}
+	batch, err := (&VerdictDir{Path: path}).Poll(context.Background())
+	require.NoError(t, err)
+	got, err := os.ReadFile(batch.Bundles["pr-1"])
+	require.NoError(t, err)
+	assert.Equal(t, "rung 1", string(got))
+}
+
 func planWith(t *testing.T, ids ...string) types.Plan {
 	t.Helper()
 	p, err := ReadPlan(bytes.NewReader(planBytes(t, ids...)))

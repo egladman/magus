@@ -25,7 +25,7 @@ import (
 // an [Applier] rebuilds each candidate itself before merging it.
 type Validator struct {
 	// Only, when set, validates that one change: the changes beneath it in its
-	// partition are merged under it but not gated, since their own runs gate them.
+	// partition are merged under it and gated with it, so a green gate covers them too.
 	// This is how a CI system spreads one plan's candidates over separate jobs.
 	Only string
 	// Parallel caps the candidates being built or gated at once across every partition,
@@ -212,6 +212,8 @@ type flight struct {
 	// merged is cand's merge before its regeneration, which cand is when the
 	// regeneration committed nothing.
 	merged string
+	// covers are the flights beneath this one, lowest first, that its gate gates with it.
+	covers []*flight
 }
 
 type outcome struct {
@@ -383,9 +385,9 @@ func (r *validation) hold(f *flight, err error) error {
 	return fmt.Errorf("build the candidate of %s onto %s: %w", f.change.Label(), short(f.onto), err)
 }
 
-// only builds v.Only's chain one candidate at a time and gates just the top. What is
-// red on top of changes this run did not gate cannot be pinned on the top change, so it
-// waits for a run where they are validated rather than kicking its author back.
+// only builds v.Only's chain one candidate at a time and gates the top on every unit the
+// chain reaches. Green covers each change beneath it. Red on top of changes gated only
+// together cannot be pinned on the top change, so it waits rather than kicking its author.
 func (r *validation) only(ctx context.Context) error {
 	gi, pos, ok := find(r.plan, r.Only)
 	if !ok {
@@ -399,6 +401,7 @@ func (r *validation) only(ctx context.Context) error {
 		}
 	}()
 	skipped := map[string]bool{}
+	var chain []*flight
 	for i, c := range r.plan.Partitions[gi][:pos+1] {
 		f := &flight{change: c, onto: onto, after: after, depth: len(built) + 1, done: make(chan outcome, 1)}
 		if skipped[c.Below] {
@@ -423,11 +426,13 @@ func (r *validation) only(ctx context.Context) error {
 			return r.hold(f, err)
 		}
 		built = append(built, cand)
+		f.cand = cand
 		if i < pos {
+			chain = append(chain, f)
 			onto, after = cand.Commit, c.ID
 			continue
 		}
-		f.cand = cand
+		f.covers = chain
 		if err := r.acquire(ctx); err != nil {
 			return err
 		}
@@ -437,8 +442,23 @@ func (r *validation) only(ctx context.Context) error {
 		if out.err != nil {
 			return fmt.Errorf("gate %s: %w", c.Label(), out.err)
 		}
-		_, err = r.verdict(ctx, f, out, f.depth == 1)
-		return err
+		decision, err := r.verdict(ctx, f, out, f.depth == 1)
+		if err != nil || decision != types.DecisionMerge {
+			return err
+		}
+		return r.cover(ctx, f)
+	}
+	return nil
+}
+
+// cover records a merge on each change top's green gate covers, as top's chain built it.
+func (r *validation) cover(ctx context.Context, top *flight) error {
+	for _, f := range top.covers {
+		v := types.Verdict{Change: f.change, After: f.after, Onto: f.onto, CandidateCommit: f.cand.Commit, Method: f.change.Method,
+			Depth: f.depth, Decision: types.DecisionMerge, Reason: f.resolved, Result: types.ResultPassed, CoveredBy: top.change.ID}
+		if err := r.decideGreen(ctx, f, v); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -507,19 +527,37 @@ func (r *validation) start(ctx context.Context, group int, f *flight) {
 	go func() {
 		defer r.release()
 		start := time.Now()
-		res, err := r.validate(fctx, f.cand, f.change)
+		res, err := r.validate(fctx, f)
 		f.done <- outcome{green: res.Green, summary: res.Summary, fault: res.Fault, err: err, took: time.Since(start), argv: res.Argv, code: res.ExitCode}
 	}()
 }
 
-// validate gates c's units in cand. A change that reaches no unit has nothing to gate.
-func (r *validation) validate(ctx context.Context, cand types.Candidate, c types.Change) (types.GateResult, error) {
-	units, all, err := r.units(c)
+// validate gates f's candidate. A candidate that reaches no unit has nothing to gate.
+func (r *validation) validate(ctx context.Context, f *flight) (types.GateResult, error) {
+	units, all, err := r.gateUnits(f)
 	if err != nil || len(units) == 0 {
 		return types.GateResult{Green: err == nil}, err
 	}
+	cand := f.cand
 	cand.AllUnits = all
 	return r.gate.Validate(ctx, cand, units)
+}
+
+// gateUnits is what f's gate takes: the units of its change and of every change it
+// covers, or every unit when any of their sets is no proof.
+func (r *validation) gateUnits(f *flight) ([]string, bool, error) {
+	if len(f.covers) == 0 {
+		return r.units(f.change)
+	}
+	var union []string
+	for _, c := range slices.Concat(f.covers, []*flight{f}) {
+		if !proven(c.change) {
+			return r.units(c.change)
+		}
+		union = append(union, c.change.Affected...)
+	}
+	slices.Sort(union)
+	return slices.Compact(union), false, nil
 }
 
 // baseRed reports whether the gate is red on onto itself for c: a red there is not c's to
@@ -595,6 +633,11 @@ func (r *validation) baseWait(ctx context.Context, f *flight, out outcome) (base
 func (r *validation) verdict(ctx context.Context, f *flight, out outcome, attributable bool) (types.Decision, error) {
 	v := types.Verdict{Change: f.change, After: f.after, Onto: f.onto, CandidateCommit: f.cand.Commit, Method: f.change.Method,
 		Depth: f.depth, DurationMS: out.took.Milliseconds(), Argv: out.argv, ExitCode: out.code, Result: types.ResultPassed}
+	if out.refused == nil {
+		for _, below := range f.covers {
+			v.Covers = append(v.Covers, below.change.ID)
+		}
+	}
 	if !out.green {
 		v.Result = types.ResultFailed
 		what := "the gate failed"
@@ -604,7 +647,7 @@ func (r *validation) verdict(ctx context.Context, f *flight, out outcome, attrib
 		}
 		if !attributable {
 			v.Decision, v.Code, v.Paths = types.DecisionWait, types.CodeWaitBehind, nil
-			v.Reason = fmt.Sprintf("%s on top of #%s, which this run did not validate; retried once it is", what, f.after)
+			v.Reason = fmt.Sprintf("%s on top of #%s, which no gate validated alone; retried once one does", what, f.after)
 			return v.Decision, r.decide(v)
 		}
 		if out.refused == nil {
@@ -634,15 +677,21 @@ Building the candidate %s; the gate ran on that merge.
 		return v.Decision, r.decide(v)
 	}
 	v.Decision, v.Reason = types.DecisionMerge, f.resolved
+	return v.Decision, r.decideGreen(ctx, f, v)
+}
+
+// decideGreen records v, a merge on f, with f's regenerated candidate beside it when
+// the regeneration committed anything.
+func (r *validation) decideGreen(ctx context.Context, f *flight, v types.Verdict) error {
 	if f.merged == "" || f.merged == f.cand.Commit {
-		return v.Decision, r.decide(v)
+		return r.decide(v)
 	}
 	bundle, cleanup, err := r.bundle(ctx, f)
 	if err != nil {
-		return 0, fmt.Errorf("bundle the candidate of %s: %w", f.change.Label(), err)
+		return fmt.Errorf("bundle the candidate of %s: %w", f.change.Label(), err)
 	}
 	defer cleanup()
-	return v.Decision, r.decideWithBundle(v, bundle)
+	return r.decideWithBundle(v, bundle)
 }
 
 // redOnBase is the wait a red candidate earns from the base, false when the
