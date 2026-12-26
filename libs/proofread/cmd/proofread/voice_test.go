@@ -438,9 +438,9 @@ func TestRunRefusesAVoiceWithNoReferenceForTheKind(t *testing.T) {
 
 	for _, kind := range []string{"review-reply", "change-description"} {
 		code, stdout, stderr := runVoiceArgs(t, drafted, kind, "--stdin", "-voice", path, "--minimum", "0")
-		if want := "proofread: voice " + path + ": it holds no change-description texts, which " + kind + " is judged against: " +
-			"proofread voice build --kind change-description --out " + path + " FILE..., one file per " + sources +
-			" you wrote, builds it\n"; code != exitError || stdout != "" || stderr != want {
+		if want := "proofread: voice " + path + ": proofread voice build --kind change-description --out " + path +
+			" FILE..., one file per " + sources + " you wrote, builds what it lacks: " +
+			"it holds no change-description texts, which " + kind + " is judged against\n"; code != exitError || stdout != "" || stderr != want {
 			t.Errorf("%s with a commit-message voice: code %d stdout %s stderr %q, want a refusal %q", kind, code, stdout, stderr, want)
 		}
 	}

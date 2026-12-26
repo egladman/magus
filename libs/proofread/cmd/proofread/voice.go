@@ -659,7 +659,7 @@ func voiceOptions(name string, s proofread.KindSpec, stderr io.Writer) ([]proofr
 	}
 
 	if err := v.Covers(s); err != nil {
-		return nil, fmt.Errorf("voice %s: %w: %s builds it", path, err, voiceSource(s.Voice, built))
+		return nil, fmt.Errorf("voice %s: %s builds what it lacks: %w", path, voiceSource(s.Voice, built), err)
 	}
 
 	return []proofread.Option{proofread.WithVoice(v)}, nil
