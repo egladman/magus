@@ -67,7 +67,10 @@ func TestVoiceBuildMeasuresFilesIntoAPrivateFile(t *testing.T) {
 	}
 
 	path := filepath.Join(dir, "out", "voice.json")
-	if !strings.HasPrefix(stderr, "change-description: 100 texts, ") || !strings.Contains(stderr, " windows\n") ||
+	if !strings.HasPrefix(stderr, "change-description: 100 texts (100 review-reply), ") || !strings.Contains(stderr, " windows\n") ||
+		!strings.Contains(stderr, "commit-message: no texts, so judging commit-message with this voice refuses; "+
+			"git log --author=\"$(git config user.email)\" --format=%B%x00 | proofread voice build --stdin --kind commit-message --out "+
+			path+" builds it\n") ||
 		!strings.HasSuffix(stderr, "wrote "+path+"\n") {
 		t.Errorf("stderr = %q", stderr)
 	}
@@ -110,7 +113,8 @@ func TestVoiceBuildReadsJSONLinesAndNULSeparatedStdin(t *testing.T) {
 	nul := filepath.Join(dir, "nul.json")
 	if code, _, stderr := runVoiceArgs(t, "fix the build\n\nIt failed.\x00add a flag\x00\n", "voice", "build",
 		"--stdin", "-kind", "commit-message", "--out", nul); code != exitOK ||
-		!strings.Contains(stderr, "commit-message: 2 texts, 8 words, under 1000, so voice-drift skips it\n") {
+		!strings.Contains(stderr, "commit-message: 2 texts (2 commit-message), 8 words, under 1000, "+
+			"so it has no reference and judging commit-message with this voice refuses\n") {
 		t.Fatalf("voice build from stdin: code %d stderr %q", code, stderr)
 	}
 
@@ -390,9 +394,9 @@ func TestRunJudgesWithAVoiceFile(t *testing.T) {
 
 	bad := writeFile(t, dir, "bad.json", `{"api_version":"other"}`)
 	code, stdout, stderr = runVoiceArgs(t, drafted, "review-reply", "--stdin", "-voice", bad, "-only", "voice-drift")
-	if code != exitOK || stdout != "[]\n" || !strings.Contains(stderr, "voice file "+bad+" does not read") ||
-		!strings.Contains(stderr, `api_version "other"`) || !strings.Contains(stderr, "proofread voice build rebuilds it") {
-		t.Errorf("a bad voice file: code %d stdout %s stderr %q, want it set aside with a notice", code, stdout, stderr)
+	if want := "proofread: voice " + bad + `: api_version "other" is not ` + proofread.VoiceSchema +
+		": rebuild it from your texts with proofread voice build\n"; code != exitError || stdout != "" || stderr != want {
+		t.Errorf("a bad voice file: code %d stdout %s stderr %q, want a refusal %q", code, stdout, stderr, want)
 	}
 
 	missing := filepath.Join(dir, "missing.json")
@@ -403,9 +407,100 @@ func TestRunJudgesWithAVoiceFile(t *testing.T) {
 
 	old := writeFile(t, dir, "old.json", `{"schema":"proofread-voice/1","kinds":{"issue":{"ranges":{}}}}`)
 	code, stdout, stderr = runVoiceArgs(t, drafted, "review-reply", "--stdin", "-voice", old, "-only", "voice-drift")
-	if code != exitOK || stdout != "[]\n" || !strings.Contains(stderr, old) ||
-		!strings.Contains(stderr, "author-voice rules are off for this run") || !strings.Contains(stderr, "proofread voice build") {
-		t.Errorf("a voice file from an earlier proofread: code %d stdout %s stderr %q, want it set aside with a warning", code, stdout, stderr)
+	if want := "proofread: voice " + old + ": voice file is from an earlier proofread: schema \"proofread-voice/1\": " +
+		"rerun `proofread voice build` to rebuild the voice file\n"; code != exitError || stdout != "" || stderr != want {
+		t.Errorf("a voice file from an earlier proofread: code %d stdout %s stderr %q, want a refusal %q", code, stdout, stderr, want)
+	}
+}
+
+func TestRunRefusesAVoiceWithNoReferenceForTheKind(t *testing.T) {
+	dir := t.TempDir()
+
+	commits := make([]string, 200)
+	for i := range commits {
+		commits[i] = fmt.Sprintf("fix case %d in the build\n\nIt failed on the second run, so it runs once now.", i)
+	}
+
+	v, err := proofread.BuildVoice(map[proofread.Kind][]string{proofread.KindCommitMessage: commits})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	path := filepath.Join(dir, "voice.json")
+	if err := writeVoice(path, v); err != nil {
+		t.Fatal(err)
+	}
+
+	sources := "change-description, review-summary, review-inline, review-reply or issue"
+	if got := orList(proofread.VoiceSources(proofread.KindChangeDescription)); got != sources {
+		t.Fatalf("change-description pools %s, want %s", got, sources)
+	}
+
+	for _, kind := range []string{"review-reply", "change-description"} {
+		code, stdout, stderr := runVoiceArgs(t, drafted, kind, "--stdin", "-voice", path, "--minimum", "0")
+		if want := "proofread: voice " + path + ": proofread voice build --kind change-description --out " + path +
+			" FILE..., one file per " + sources + " you wrote, builds what it lacks: " +
+			"it holds no change-description texts, which " + kind + " is judged against\n"; code != exitError || stdout != "" || stderr != want {
+			t.Errorf("%s with a commit-message voice: code %d stdout %s stderr %q, want a refusal %q", kind, code, stdout, stderr, want)
+		}
+	}
+
+	if code, _, stderr := runVoiceArgs(t, "fix the build\n\nIt failed.\n", "commit-message", "--stdin", "-voice", path,
+		"--minimum", "0"); code != exitOK {
+		t.Errorf("commit-message with a commit-message voice: code %d stderr %q, want it judged", code, stderr)
+	}
+
+	short, err := proofread.BuildVoice(map[proofread.Kind][]string{proofread.KindReviewReply: synthReplies(5)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	shortPath := filepath.Join(dir, "short.json")
+	if err := writeVoice(shortPath, short); err != nil {
+		t.Fatal(err)
+	}
+
+	code, _, stderr := runVoiceArgs(t, drafted, "review-reply", "--stdin", "-voice", shortPath)
+	if code != exitError || !strings.Contains(stderr, "words of change-description, under 1000, so review-reply has no reference") {
+		t.Errorf("review-reply with a short voice: code %d stderr %q, want a refusal", code, stderr)
+	}
+}
+
+func TestVoiceBuildKeepsTheKindsItDidNotBuild(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "voice.json")
+
+	if code, _, stderr := runVoiceArgs(t, "fix the build\n\nIt failed.\x00add a flag\x00", "voice", "build", "--stdin",
+		"-kind", "commit-message", "--out", out); code != exitOK {
+		t.Fatalf("voice build of commit messages: code %d stderr %q", code, stderr)
+	}
+
+	args := []string{"voice", "build", "-kind", "review-reply", "--out", out}
+	for i, text := range synthReplies(100) {
+		args = append(args, writeFile(t, dir, fmt.Sprintf("r%d.md", i), text))
+	}
+
+	code, _, stderr := runVoiceArgs(t, "", args...)
+	if code != exitOK || !strings.Contains(stderr, "commit-message: kept from "+out+", 2 texts, 8 words, under 1000") ||
+		!strings.HasPrefix(stderr, "change-description: 100 texts (100 review-reply), ") {
+		t.Fatalf("voice build of replies into a commit-message voice: code %d stderr %q", code, stderr)
+	}
+
+	if v := readVoice(t, out); v.Kinds[proofread.KindCommitMessage].Texts != 2 ||
+		v.Kinds[proofread.KindChangeDescription].Windows == nil {
+		t.Errorf("voice = %+v, want the commit messages kept beside the replies' windows", v.Kinds)
+	}
+
+	stale := writeFile(t, dir, "stale.json", `{"schema":"proofread-voice/4","kinds":{}}`)
+
+	code, _, stderr = runVoiceArgs(t, "It works.", "voice", "build", "--stdin", "-kind", "review-reply", "--out", stale)
+	if want := "replaced " + stale + ", which did not read: voice " + stale + ": voice file is from an earlier proofread"; code != exitOK ||
+		!strings.HasPrefix(stderr, want) {
+		t.Errorf("voice build over a stale file: code %d stderr %q, want it to start %q", code, stderr, want)
+	}
+
+	if v := readVoice(t, stale); len(v.Kinds) != 1 {
+		t.Errorf("voice built over a stale file = %+v, want the one kind built", v.Kinds)
 	}
 }
 

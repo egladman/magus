@@ -19,14 +19,23 @@ already stands. The row records which (`Worktree.Made`), why a checkout stayed
 Before this record the rule was: a checkout a fork made is removed when its job ends,
 unless this call runs inside it, a live job's checkout is that directory, or it holds
 uncommitted work or commits on no branch. An adopted checkout is never removed.
-Removal runs in four places, all through `endCheckout` in `internal/jobs/end.go`:
+Removal runs in these places, all through `endCheckout` in `internal/jobs/end.go`:
 
-| path                                        | entry                                    | rows revisited      |
-| ------------------------------------------- | ---------------------------------------- | ------------------- |
-| `magus job exit` with a result that ends it | `jobs.EndCheckouts(..., onlyNamed=true)` | the named job only  |
-| `magus job exit` without a result (abandon) | `jobs.EndCheckouts(..., onlyNamed=true)` | the named jobs only |
-| `magus job wait`, `job prune`, the sweep    | `Store.EndCheckouts`                     | every ended row     |
-| deleting a row (`job rm`, retention)        | the store's `StageDelete` hook           | the deleted row     |
+| path                                        | entry                                    | rows revisited            |
+| ------------------------------------------- | ---------------------------------------- | ------------------------- |
+| `magus job exit` with a result that ends it | `jobs.EndCheckouts(..., onlyNamed=true)` | the named job only        |
+| `magus job exit` without a result (abandon) | `jobs.EndCheckouts(..., onlyNamed=true)` | the named jobs only       |
+| `magus job reap`                            | `jobs.EndCheckouts(..., onlyNamed=true)` | the reaped job only       |
+| `magus job fork`, after its prune           | `jobs.EndCheckouts(..., onlyNamed=true)` | the rows that prune ended |
+| `magus job prune`                           | `Store.EndCheckouts`                     | every ended row           |
+| the disk tick, on each due sample           | `Store.EndCheckouts`                     | every ended row           |
+| deleting a row (`job rm`, retention)        | the store's `StageDelete` hook           | the deleted row           |
+
+The sweep on every `Store.List` ends rows provably dead, including those past
+`jobs.stale_after`, but never revisits their checkouts. A worker's `job exit` runs inside
+its own checkout, so that end keeps it too and points at `job reap`. Until the disk tick
+called `Store.EndCheckouts`, nothing came back for such a checkout but a person's
+`job prune`, and on 2026-12-25 ended jobs' checkouts filled the disk.
 
 On 2026-12-15 several jobs were forked into one landing checkout: the first made it and
 the rest adopted it. Ending the maker kept the checkout while an adopter was live, but
@@ -50,6 +59,13 @@ for a delay.
 | Removal still never loses work: uncommitted paths or commits on no branch keep the checkout, with the reason recorded in `Kept`.          | `removeWorktree`, `TestSharedCheckout/TestADirtyCheckoutStaysWithItsReasonAfterTheLastJobEnds` | done  |
 | An adopted checkout that no fork made is never removed.                                                                                   | `TestEndCheckoutsNeverRemovesACheckoutTheForkDidNotMake`                                       | done  |
 | No row field and no workspace config key was added.                                                                                       | `job.Worktree`, `internal/config/config.go` unchanged                                          | done  |
+| The disk tick ends every ended job's checkout on each due sample, whatever the free space, within a third of its time.                    | `Watch.Tick` in `internal/disk/tick.go`, `TestTickEndCheckouts`                                | done  |
+| A failure to end checkouts never stops the tick's reclaim under pressure: the line names it and the reclaim runs.                         | `TestTickEndCheckouts/TestAFailureStillReclaimsUnderPressure`                                  | done  |
+| A pass reads the rows again before each removal, so a job that takes the checkout after the pass began keeps it.                          | `TestEndCheckoutsPass/TestARowTakenMidPassKeepsItsCheckout`                                    | done  |
+| A pass stops once its context ends and writes no kept reason its deadline caused.                                                         | `TestEndCheckoutsPass/TestAnEndedContextWritesNoKeptReason`                                    | done  |
+| A pass tries rows with no kept reason before those the last pass kept.                                                                    | `untriedFirst`, `TestEndCheckoutsPass/TestRowsTheLastPassKeptComeLast`                         | done  |
+| A worktree locked with any reason but `magus checkout` is never removed, so its checkout stays with that reason in `Kept`.                | `foreignCheckout` in `vcs/git.go`, `TestRemoveCheckoutKeepsAWorktreeLockedForAnotherReason`    | done  |
+| The disk reclaim's worktree chunk keeps its own rule: outside its directories a checkout is foreign, and any lock keeps it.               | `classify` in `internal/disk/policy.go`                                                        | done  |
 
 Ownership survives the maker's row: deleting a maker row whose checkout stays is refused
 (`StageDelete` in `internal/jobs/store.go`), so the holder relation never outlives its record.
@@ -103,11 +119,28 @@ A delay, if added, follows the workspace pattern beside `jobs.retain` and
 Lost: a counter is a second record of what the rows already say, and it drifts when a row
 ends without the counter's write. Reopen if reading every row at each end becomes measurably slow.
 
+### End checkouts from the sweep
+
+Lost: the sweep ends a row once, so a checkout kept at that moment (a `job exit` run inside
+it, a live adopter, a run lock, work committed later) has no retry. The disk tick runs on a
+schedule of its own, from the prompt hook, `job fork` and `magus run`, and revisits every
+ended row each time.
+
+### Let the disk reclaim own every checkout a fork made, and lift magus's lock to remove it
+
+Lost: `Store.EndCheckouts` already removes a magus-locked checkout through `RemoveCheckout`,
+whose doubled `--force` passes the lock, so the reclaim would only reach what the job store
+had just refused. The guard refuses the reclaim's `git worktree remove` on a magus-locked
+tree, so the route never ran. It would also have reached a forked job not yet taken, which
+the reclaim protects only through `CheckoutRoot`.
+
 ## Consequences
 
 - A shared landing checkout stands while any job forked into it is live and goes when the last one ends.
 - `job exit` output names the job still using a kept checkout.
 - An ended adopter's row still records the checkout as standing after the maker removes it.
+- A row the sweep ended loses its checkout at the next due disk sample, not at the next `job prune`.
+  The tick's notice counts the checkouts it removed.
 
 ## Open questions
 

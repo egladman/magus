@@ -29,7 +29,7 @@ magus query "kind=docsection id=~decisions/0075 layer"
 In the docs:
 
 - [When you've left the charm layer](../concepts/charms.md#when-youve-left-the-charm-layer)
-- [Two kinds of layer](../concepts/image-layers.md#two-kinds-of-layer)
+- [The job layer](../concepts/concurrency.md#the-job-layer)
 - [2026-12-09: a container module runs one process and writes one layer](../decisions/0018-magus-assembles-oci-images.md#2026-12-09-a-container-module-runs-one-process-and-writes-one-layer)
 - [The Go layer under the doors is uneven](../decisions/0030-buzz-reads-state-through-typed-repositories.md#the-go-layer-under-the-doors-is-uneven)
 - [Abstract at the right layer, or not at all](../design/principles/abstract-at-the-right-layer.md#abstract-at-the-right-layer-or-not-at-all)

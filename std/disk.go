@@ -309,7 +309,7 @@ func DiskTick(ctx context.Context, opts types.DiskTickOptions) (types.DiskTickRe
 	}
 	w := disk.Watch{
 		Store: store, CWD: cwd, Config: config.Stdout, ListCommand: declared.ListCommand,
-		Usage: FsDiskUsage, Attention: MagusFileDiskAttention, Chunk: diskChunk,
+		Usage: FsDiskUsage, Attention: MagusFileDiskAttention, Chunk: diskChunk, EndCheckouts: endDiskCheckouts,
 		Trim: func(ctx context.Context, fence time.Duration) ([]string, bool, error) {
 			lines, freed := trimDiskCaches(ctx, fence, false)
 			return lines, freed, nil
@@ -317,6 +317,23 @@ func DiskTick(ctx context.Context, opts types.DiskTickOptions) (types.DiskTickRe
 	}
 	ran, line, err := w.Tick(ctx, opts.Force)
 	return types.DiskTickReport{Ran: ran, Line: line}, err
+}
+
+// endDiskCheckouts is `job prune`'s checkout pass, restoring nothing magus wrote.
+// Such a file counts as work and keeps the checkout, with its reason on the row.
+func endDiskCheckouts(ctx context.Context) (int, error) {
+	store, err := jobStoreFromContext(ctx, "disk\\tick")
+	if err != nil {
+		return 0, err
+	}
+	changed, err := store.EndCheckouts(ctx, nil)
+	removed := 0
+	for _, row := range changed {
+		if row.Worktree != nil && row.Worktree.Removed != 0 {
+			removed++
+		}
+	}
+	return removed, err
 }
 
 func diskChunk(ctx context.Context) (int, string, error) {

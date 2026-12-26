@@ -235,7 +235,7 @@ func TestModelTierLensReportsWhatTheJobHistoryHolds(t *testing.T) {
 	assert.Equal(t, types.ModelTiers{Definition: types.ModelTiersDefinition, Models: []types.ModelTierRecord{}}, empty)
 
 	require.NoError(t, forecast.UpdateHistory(t.Context(), m.cfg.HistoryPath, func(h *forecast.History) error {
-		h.RecordJob(types.JobOutcome{Job: "a", ModelTier: "economy", Kind: types.JobKindCheck, State: job.StatePass, ChecksRun: 2})
+		h.RecordJob(types.JobOutcome{Job: "a", ModelTier: "economy", Evidence: types.JobEvidenceCheck, State: job.StatePass, ChecksRun: 2})
 		return nil
 	}))
 	got, err := m.ModelTierLens(t.Context())

@@ -1,7 +1,7 @@
 ---
 title: Concurrency
 order: 8
-description: "How magus coordinates parallel work: the intra-process scheduler that parallelizes a single run, the cross-process workspace lock that keeps two separate magus invocations from clobbering each other's outputs and cache, and the broker-held machine budget that keeps every magus on the host from oversubscribing it."
+description: "How magus coordinates parallel work: the intra-process scheduler that parallelizes a single run, the cross-process workspace lock that keeps two separate magus invocations from clobbering each other's outputs and cache, the broker-held machine budget that keeps every magus on the host from oversubscribing it, the validation seat and job limits that bound a job tree, and what takes a seat."
 tags:
   [
     concurrency,
@@ -11,6 +11,10 @@ tags:
     broker,
     needs,
     machine budget,
+    seat,
+    validation seat,
+    max_validations,
+    exit 75,
     admission,
     memory_mb,
     jobserver,
@@ -19,7 +23,7 @@ tags:
 
 # Concurrency
 
-magus coordinates parallel work at two distinct scopes, and it helps to keep them
+magus coordinates parallel work at several scopes, and it helps to keep them
 apart:
 
 - Within one run, the scheduler fans a single invocation out across projects
@@ -29,9 +33,121 @@ apart:
   processes from mutating the same project at the same time.
 - Across the whole machine, the **machine budget** stops every magus on the
   host, in every worktree, from starting more work than the machine can carry.
+- Across one job tree, the **validation seat** caps how many runs its leased
+  workers have going at once, and the **job limits** cap how many rows it holds.
 
 The first is about _ordering and fan-out_, the second about _mutual exclusion_, the
-third about _capacity_. They solve different problems and none replaces the others.
+third about _capacity_, the last about _delegated work_. They solve different problems
+and none replaces the others.
+
+## What takes a seat
+
+A **seat** is what running work holds. Four mechanisms decide whether work may start,
+and each answers a different question:
+
+| Mechanism                                                                 | Question it answers                      | Unit                    | Scope                               | Full means                                                                                             |
+| ------------------------------------------------------------------------- | ---------------------------------------- | ----------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Budget seat ([machine budget](#across-the-whole-machine-the-budget))      | Can the machine carry this?              | slots and MiB           | every magus of one user on the host | waits up to `budget_wait` (30 minutes), then [MGS3009](../reference/codes/sandbox/MGS3009.md), exit 75 |
+| Validation seat (`jobs.max_validations`)                                  | May this job tree run another check now? | one run                 | one root job's tree                 | waits for a sibling's run to end, with no bound                                                        |
+| Project lock ([workspace lock](#across-separate-runs-the-workspace-lock)) | May two runs touch this project?         | one `flock` per project | one cache directory                 | refused at once, exit 75                                                                               |
+| Job limits (`jobs.max_live`, `jobs.max_depth`, a model tier's live cap)   | How many rows may exist?                 | job rows                | one root job's tree                 | `magus job fork` refused, [MGS3042](../reference/codes/sandbox/MGS3042.md)                             |
+
+A slot is about executing, not about writing. A fully cached run writes the cache and
+takes no budget seat; `magus session --brief` only reads and takes one.
+
+These take a budget seat, each for as long as its work runs:
+
+| Taker                                                                                      | Claim                                                                                                                                                                                                                | Waits for a full budget                                                                         |
+| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| A step that executes in `magus run` or `magus affected`                                    | its declared `slots`, else its slot policy's floor up to its ceiling, and its declared or measured memory                                                                                                            | up to `budget_wait`; a leased worker's check runs with `--budget-wait 0` and is refused at once |
+| `magus job fork`, for every row, read-only included                                        | 1 slot and 2048 MiB while it validates the row, released before the worktree is provisioned                                                                                                                          | up to `budget_wait`                                                                             |
+| `magus graph build`                                                                        | 1 slot and 2400 MiB                                                                                                                                                                                                  | up to `budget_wait`                                                                             |
+| `magus session --brief`, which the SessionStart hook runs                                  | 1 slot and 512 MiB while it loads the workspace                                                                                                                                                                      | up to `budget_wait` and the hook's deadline                                                     |
+| A symbol refresh, from `--refresh` or started in the background by a read on a stale index | 1 slot and 2048 MiB while it finds which indexes are behind, given back before any indexer runs, and again while it writes the guard and scripts indexes; each indexer is a step and claims what its target declares | up to `budget_wait`                                                                             |
+
+These take none:
+
+- `magus ls`, `describe`, `query`, `explain` and `refs`. A read on a stale symbol index
+  starts a refresh in the background and says so in its answer; the refresh takes the
+  seats above, and its indexer runs take the project lock as background work that any
+  run wanting the lock stops.
+- A step replayed from the cache, a dry run, and a plan (`magus affected --plan`).
+- An agent, a subagent, a job row and `magus job exec`, with or without a command. A
+  `magus job exec --timeout` holds no slots; a magus it starts claims its own seat.
+- A guard hook judging a call. It reads the broker's status and claims nothing.
+- A `magus buzz` script, unless it runs targets.
+- Everything, under `broker: off`.
+
+Nothing holds a budget seat while it waits for one: a holder is running work. The
+validation seat is different. A run takes it before it asks the
+budget and keeps it until its connection to the broker closes, so a run that waits for
+the budget holds its tree's validation seat meanwhile.
+
+The gates a step passes before it executes, in order:
+
+```text
+magus run / magus affected, one step
+ |
+ 1  project lock          one flock per project,     held: refused at once, exit 75
+ |                        once per run
+ |
+ 2  validation seat       leased runs only,          full: waits for a sibling's run,
+ |  (broker)              jobs.max_validations       no bound
+ |                        per job tree
+ |
+ 3  machine budget        slots = cores,             full: waits budget_wait, then
+ |  (broker)              MiB = RAM less a reserve   MGS3009; bad memory: MGS3053
+ |
+ 4  scheduler pool        --concurrency or the       full: queues; wedged 3 s: MGS3013
+ |  (this process)        profile's width
+ |
+ executes, holding its seat; a replayed step claims neither 2 nor 3
+```
+
+`magus job fork`, `magus graph build`, `magus session --brief` and a symbol refresh skip
+1 and 4: they claim only 2 (under a lease) and 3. `magus graph build` and a symbol
+refresh also wait on the graph build lock, one at a time on the machine.
+
+### The job layer
+
+A job row is a piece of delegated work, and a [lease](../glossary/lease.md) is the
+grant over its paths, taken with `magus job exec`. Neither holds a slot. Two limits
+count them: `jobs.max_live` caps the live rows under one root and `jobs.max_depth`
+the levels below it, both unset by default, and past either `magus job fork` is
+refused with [MGS3042](../reference/codes/sandbox/MGS3042.md). A model tier may cap its
+own live jobs. Two forks racing can each pass a `max_live` the pair exceeds: the limit
+brakes a runaway fan-out and is not a quota. `magus job pause` and a job's `weight`
+act on the budget's queue, not on these counts. The
+[leases guide](../guides/integrations/agents/leases.md) has the whole job lifecycle.
+
+What an agent starts is what costs:
+
+- Forking a row takes one budget seat, 1 slot and 2048 MiB, and waits up to
+  `budget_wait`. A fork from a leased session takes its tree's validation seat first,
+  as every claim under a lease does.
+- A leased worker's check takes its tree's validation seat first, waiting for it with
+  no bound, then a budget seat, which refuses it at once; the check is filed owed.
+- A read on a stale index takes nothing itself, then starts a refresh whose indexers
+  claim what the workspace declares.
+- Starting a session runs `magus session --brief`, 1 slot and 512 MiB, which waits.
+
+### Exit 75
+
+Exit 75 (`EX_TEMPFAIL`) says nothing ran and the same command may succeed later. It has
+several causes, and they free on different time scales. Every one but the bare lock
+refusal carries a diagnostic code:
+
+| Cause                                                                                            | Code                                             | Frees when                                     |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------ | ---------------------------------------------- |
+| Another magus holds a project's lock                                                             | none: the message names the holder               | the holder's whole invocation ends             |
+| The machine budget stayed full past `budget_wait`                                                | [MGS3009](../reference/codes/sandbox/MGS3009.md) | a holder's step ends                           |
+| The kernel reports memory in a bad state                                                         | [MGS3053](../reference/codes/sandbox/MGS3053.md) | memory pressure eases                          |
+| A `ci` gate deferred as redundant                                                                | [MGS3010](../reference/codes/sandbox/MGS3010.md) | the branch changes, or `--no-redundancy-check` |
+| A later gate on the same tree superseded this one, or took the project from a background refresh | [MGS3014](../reference/codes/sandbox/MGS3014.md) | nothing to retry: the later gate is running    |
+| `magus job exec` for a paused job                                                                | none: the message names the pause                | `magus job resume`                             |
+
+A declaration larger than the whole budget exits 78 (`EX_CONFIG`) instead, and
+`broker: required` with no broker exits 69.
 
 ## Within one run: the scheduler
 
@@ -80,11 +196,11 @@ for every step that runs holding **two or more** slots.
   grant. A step replayed from the cache opens none.
 - `proc\withSlots(n, callback)` seats a pool of `n` for its callback, replacing the
   step's.
-- A step holding one slot gets no pool, and that covers every target that declares
-  nothing. A pool of zero tokens would make `cargo build` run one `rustc` at a time
-  where it uses every core today. Declaring `slots` (or a `memory_mb` that converts
-  to more than one slot) is what opts a target in. [ADR 0071](../decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md), not yet built,
-  gives a step with no history a floor of two slots, so it gets a pool too.
+- A step holding one slot gets no pool. A pool of zero tokens would make `cargo build`
+  run one `rustc` at a time where it uses every core today. A target that declares
+  nothing claims a floor of two slots or a quarter of the cores under the built-in slot
+  policy of [ADR 0071](../decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md),
+  so it gets a pool. Only a step whose `slots` or slot policy asks for one runs without.
 
 The pipe form (`--jobserver-auth=3,4`) is the only one every GNU make reads: 3.81
 (macOS's `/usr/bin/make`) knows only `--jobserver-fds`, and 4.2 and 4.3 exit with an
@@ -141,7 +257,9 @@ running 12s, in /Users/me/src/acme); not waiting
 
 75 is the transient-failure convention, so a caller can branch on "the machine is
 busy, retry later" without treating a genuinely broken build the same way. Nothing
-ran, and the same invocation succeeds once the holder finishes.
+ran, and the same invocation succeeds once the holder finishes. A lock is held for the
+holder's whole invocation, while a budget seat frees step by step; [Exit 75](#exit-75)
+lists every cause that shares the status.
 
 Two exceptions queue instead, because the holder shares something with the run that
 wants the lock:
@@ -294,10 +412,12 @@ Key properties:
 - **Per machine, not per workspace.** The whole point is the worktree this run
   cannot see. The budget is a share of the memory the broker may commit, and the
   machine's cores, both sized by the same `concurrency_profile` that
-  decided the pool's width above: `balanced` and `conservative` reserve a quarter of
-  memory for the OS, magus's own processes, and everything else sharing the
-  machine; `aggressive`, the default, reserves an eighth, and never less than 1 GiB, so
-  a desktop keeps memory. A 24 GiB machine budgets 21 GiB. No profile budgets the whole
+  decided the pool's width above: `balanced`, the default, and `conservative` reserve a
+  quarter of memory for the OS, magus's own processes, and everything else sharing the
+  machine, so a 24 GiB machine budgets 18 GiB; `aggressive` reserves an eighth, and
+  never less than 1 GiB, so the same machine budgets 21 GiB. Its slots are the
+  machine's cores whatever the profile, so a ten-core host shows a pool of 8 and a
+  budget of 10. No profile budgets the whole
   machine, and `magus server status` names the total, the reserve and the profile that set it.
 - **A claim is declared or measured; a failing machine refuses anyway.** The budget
   arbitrates what targets say they need ([`memory_mb`](targets.md) and `slots`) and what
@@ -314,13 +434,14 @@ Key properties:
   separately while a run works. A declaration always wins: `slots` is claimed as
   written, and `memory_mb` is a ceiling a measurement only narrows. A target that
   declares nothing claims, once it has three successful measured runs, their highest peak memory, with no margin, and the 75th percentile of their CPU time
-  over wall time as slots, rounded up; before that, no memory and one slot. A target that
-  declares `slots` claims that width as its floor and its ceiling; any other target asks
-  from one slot up to its measured width, and the broker grants what is free.
-  [ADR 0071](../decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md) replaces the floor of one, not yet built: a slot
-  policy in the repository's Buzz claims a floor of two slots or a quarter of the cores,
-  whichever is larger, and a ceiling of the budget, and only a serial tool claims one;
-  the fair share never grants below that floor. A composer's
+  over wall time as slots, rounded up; before that, no memory. A target that
+  declares `slots` claims that width as its floor and its ceiling. Any other target asks
+  a slot policy ([ADR 0071](../decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md)):
+  its project's, then its spell's, then the workspace's, then the built-in default, which
+  claims a floor of two slots or a quarter of the cores, whichever is larger, and a
+  ceiling of that floor widened to the measured width. A target whose body reaches
+  several ops folds their answers by the larger floor and the larger ceiling. The broker
+  grants what is free, and the fair share never grants below the floor. A composer's
   claim covers its own body: each inline `ctx.needs` member claims a seat of its own, sized
   from its own runs, while the composer's claim is lent. A run that kept 90% of its slots busy
   is saturated: its claim capped it, so it sits out the percentile and the next claim
@@ -335,10 +456,12 @@ Key properties:
   waiters plus one, and never less than one, so a burst starts narrow instead of queuing
   behind holders that took every slot. A narrow grant runs longer, and its outcome records
   the grant. So a Go target's measured width never exceeds its grant, and saturation above
-  is how it widens. [ADR 0071](../decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md) moves this out of core, not yet built:
-  the go spell passes `GOMAXPROCS` and `-p`, every other spell op passes the grant as its
-  tool's own flag, or an environment variable where it has none, core keeps only the
-  jobserver, and the grant never enters a cache key.
+  is how it widens. [ADR 0071](../decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md)
+  moves this out of core, in part so far: spell ops pass the grant as their tool's own
+  flag through `$MAGUS_SLOTS`, or as an environment variable the spell names in
+  `slotsEnv` (the go spell passes `-p=$MAGUS_SLOTS` and sets `GOMAXPROCS`), and the grant
+  never enters a cache key. Core still sets `GOMAXPROCS` and `-p` on every process a step
+  starts.
 - **It waits for its seat, bounded.** `budget_wait` defaults to 30 minutes, or the run's
   own deadline when that is sooner, so a step kept out by another magus invocation waits in
   the broker's queue. `--budget-wait 0`, `MAGUS_BUDGET_WAIT` or `budget_wait` in
@@ -358,8 +481,20 @@ Key properties:
   `budget-admissions`: refusals in the last day, and waits past a quarter of their bound.
   It changes nothing.
 - **A leased worker never waits for the budget.** Its check runs with `--budget-wait 0`,
-  and the guard denies a worker's `magus run` that omits the flag, naming the check. A
-  refused check is filed owed, and the integrator runs it.
+  and the guard denies a worker's run of its check that omits the flag, naming the
+  check. A refused check is filed owed, and the integrator runs it. The integrator is
+  exempt: its check waits for a seat itself. The flag bounds only the budget's wait,
+  not the validation seat's below.
+- **A job tree runs one validation at a time by default.** `jobs.max_validations` in
+  `magus.yaml` (default 1, 0 for no cap) is how many runs one job tree's leased workers
+  may have going at once. The broker counts every claim made under a lease, a leased
+  session's `magus job fork` included; a run with no lease, the root's or a person's, is
+  never counted. A run past the cap waits for a sibling's run to end and says whose run
+  holds the seat. That wait has no bound: `budget_wait` does not time it and
+  `--budget-wait 0` does not refuse it. A nested magus under a seated run shares its
+  seat, and the seat is held until the run's connection to the broker closes, through
+  any wait for the budget in between. `magus job stop` frees the seats of the job it
+  stops.
 - **A gate goes first.** A gate is `magus affected ci` or `magus run ci`, and every magus
   it runs. Gates queue ahead of every other request, in the order they asked, and while a
   gate's claim waits no other run is seated in the room it waits for. Two gates on
@@ -376,10 +511,8 @@ Key properties:
   waiting at most four times, so a light job is never starved, and once the head of the
   queue has been passed four times nothing behind it takes its room. Weight decides no
   verdict.
-- **`magus job exec --timeout` shares its slots and nothing else.** A magus under the
-  command runs in the slots the wrapper holds, so it never competes with them. The
-  wrapper runs no step, so a machine strangers fill makes that magus wait as it would
-  without the wrapper, bounded by the sooner of `budget_wait` and the wrapper's timeout,
+- **`magus job exec --timeout` holds no slots.** The wrapper runs no step, so it claims
+  nothing. A magus under the command claims its own seat and waits for it like any run,
   and bad memory refuses it.
 - **What a missing broker means is a setting.** `broker: best-effort` (the default)
   leaves a run whose broker does not start, or dies mid-run, unarbitrated and
@@ -390,12 +523,13 @@ Key properties:
   closes that connection.
 - **Runs pay for it, and so does host work that loads a workspace the same way.**
   `magus ls`, `describe`, and `query` cost the same however loaded the machine is, so
-  none of them starts a broker. `magus session --brief` is the exception among
-  non-run verbs: it Inspects the workspace for classification and harness wiring, so
-  it starts the broker and claims a declared `session-brief` seat (slots + memory)
-  for the duration of that load. A full budget makes it wait, bounded by `budget_wait`
-  and the hook's own deadline, rather than letting parallel agent hooks stack Inspects
-  past what the machine can hold. The
+  none of them starts a broker. Four non-run verbs do claim, each one slot and a
+  measured memory figure, because each loads multiple GiB and parallel agents start
+  them together: `magus job fork` while it validates a row, `magus graph build`,
+  `magus session --brief` while it Inspects the workspace, and a symbol refresh at its
+  two ends. [What takes a seat](#what-takes-a-seat) lists their sizes. A full budget
+  makes each wait, bounded by `budget_wait` and, for the session brief, the hook's own
+  deadline. The
   broker exits by itself ten minutes after it last held a claim or a service with a
   dependent.
 
@@ -427,3 +561,5 @@ three compose: ordering inside a run, exclusion per project, capacity per machin
 - [The broker and the daemon](../guides/integrations/server.md): the process that owns the machine budget, and the one a person starts.
 - [Cache](cache.md): what a run writes, and why concurrent writers are serialized.
 - [MGS3009](../reference/codes/sandbox/MGS3009.md): the machine budget, its bounded wait, and the ways it refuses.
+- [Leases](../guides/integrations/agents/leases.md): job rows, leases, and the job limits.
+- [Seat](../glossary/seat.md) and [machine budget](../glossary/machine-budget.md): the glossary entries.

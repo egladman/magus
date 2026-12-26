@@ -169,9 +169,9 @@ export fun median(values: [int]) > result\Result::<double> {
     return result\ok::<double>((std\toDouble(sorted[mid - 1]) + std\toDouble(sorted[mid])) / 2.0);
 }
 
-// rowsFor decodes the Shape rows and orders them as files, matching each by the source it
+// orderedRows decodes the Shape rows and orders them as files, matching each by the source it
 // names. A missing, extra or repeated row is an error.
-export fun rowsFor(files: [str], rows: [any]) > result\Result::<[Row]> {
+export fun orderedRows(files: [str], rows: [any]) > result\Result::<[Row]> {
     try {
         if (rows.len() != files.len()) {
             return result\fail::<[Row]>("proofread answered {rows.len()} rows for {files.len()} pages");
@@ -207,7 +207,7 @@ fun measureKind(root: str, kind: str, files: [str]) > result\Result::<[Row]> {
         }
         final run = proc\exec(bin, args: args, dir: root, opts: proc\ExecOptions{ quiet = true });
         final rows: [any] = json\parse(run.stdout);
-        return rowsFor(files, rows: rows);
+        return orderedRows(files, rows: rows);
     } catch (err: any) {
         return result\caught::<[Row]>(err, doing: "measure the {kind} pages");
     }
@@ -389,16 +389,16 @@ test "median takes the middle value, or the mean of the middle two, and has none
     assert\equal(median([]).error != null, want: true, message: "empty list");
 }
 
-test "rowsFor matches rows to pages by source, and refuses a short, foreign or partial answer" {
+test "orderedRows matches rows to pages by source, and refuses a short, foreign or partial answer" {
     final files = ["docs/a.md", "docs/b.md"];
     final a: any = {"source": "docs/a.md", "shape": {"words": 1.0, "sentences": 1.0}};
     final b: any = {"source": "docs/b.md", "shape": {"words": 2.0, "sentences": 1.0}};
     final c: any = {"source": "docs/c.md", "shape": {"words": 3.0, "sentences": 1.0}};
     final partial: any = {"source": "docs/b.md", "shape": {"words": 2.0}};
-    assert\equal(rowsFor(files, rows: [b, a]).value![0].words, want: 1, message: "reordered rows follow the files");
-    assert\equal(rowsFor(files, rows: [a]).error != null, want: true, message: "a skipped file");
-    assert\equal(rowsFor(files, rows: [a, c]).error != null, want: true, message: "a foreign row");
-    assert\equal(rowsFor(files, rows: [a, partial]).error != null, want: true, message: "a missing count");
+    assert\equal(orderedRows(files, rows: [b, a]).value![0].words, want: 1, message: "reordered rows follow the files");
+    assert\equal(orderedRows(files, rows: [a]).error != null, want: true, message: "a skipped file");
+    assert\equal(orderedRows(files, rows: [a, c]).error != null, want: true, message: "a foreign row");
+    assert\equal(orderedRows(files, rows: [a, partial]).error != null, want: true, message: "a missing count");
 }
 
 test "findingsIn refuses a finding with a missing field" {

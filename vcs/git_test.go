@@ -3252,6 +3252,16 @@ func TestRemoveCheckoutOfAWorktreeItDidNotCreate(t *testing.T) {
 	}
 }
 
+// A lock with any reason but magus's own holds the tree, clean or not.
+func TestRemoveCheckoutKeepsAWorktreeLockedForAnotherReason(t *testing.T) {
+	dir := testkit.NewRepository(t, map[string]string{"a.txt": "a\n"}).Root()
+	co := filepath.Join(t.TempDir(), "co")
+	gitRun(t, dir, "worktree", "add", "-q", "--lock", "--reason", "reviewing", "--detach", co, "HEAD")
+
+	require.ErrorContains(t, gitVCS{}.RemoveCheckout(t.Context(), dir, co), `is locked ("reviewing")`)
+	assert.DirExists(t, co)
+}
+
 // RemoveCheckout never removes the main checkout or a directory git does not register as
 // a worktree of root.
 func TestRemoveCheckoutRefusesWhatIsNotALinkedWorktree(t *testing.T) {

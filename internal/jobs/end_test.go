@@ -335,6 +335,57 @@ func TestEndCheckoutsKeepsACheckoutALiveJobIsHeldIn(t *testing.T) {
 	assert.DirExists(t, row.Worktree.Root)
 }
 
+// endCheckoutsPassSuite covers a pass over many rows: what changes while it runs, and
+// where its deadline stops it.
+type endCheckoutsPassSuite struct{ suite.Suite }
+
+func TestEndCheckoutsPass(t *testing.T) { suite.Run(t, new(endCheckoutsPassSuite)) }
+
+// A live job that takes a checkout after the pass read the rows still keeps it.
+func (s *endCheckoutsPassSuite) TestARowTakenMidPassKeepsItsCheckout() {
+	t := s.T()
+	store, _ := gitRepository(t, map[string]string{"a.txt": "a\n"})
+	first := endedFork(t, store, "w1")
+	second := endedFork(t, store, "w2")
+	s.Require().NoError(os.WriteFile(filepath.Join(first.Worktree.Root, "b.txt"), []byte("work\n"), 0o644))
+	written := func(context.Context, string, []string) ([]string, error) {
+		seed(t, store, job.Job{ID: "w3", State: job.StateRunning, ReadOnly: true, CheckoutRoot: second.Worktree.Root})
+		return []string{}, nil
+	}
+
+	_, err := store.EndCheckouts(t.Context(), written)
+	s.Require().NoError(err)
+	s.DirExists(second.Worktree.Root)
+	s.Equal("job w3 (running) still uses it; it is removed once no live job does", storedRows(t, store)["w2"].Worktree.Kept)
+}
+
+// An ended context stops the pass and writes nothing about why the checkout stays.
+func (s *endCheckoutsPassSuite) TestAnEndedContextWritesNoKeptReason() {
+	t := s.T()
+	store, _ := gitRepository(t, map[string]string{"a.txt": "a\n"})
+	row := endedFork(t, store, "w1")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	changed, err := store.EndCheckouts(ctx, nil)
+	s.Require().ErrorIs(err, context.Canceled)
+	s.Empty(changed)
+	s.DirExists(row.Worktree.Root)
+	s.Empty(storedRows(t, store)["w1"].Worktree.Kept)
+}
+
+func (s *endCheckoutsPassSuite) TestRowsTheLastPassKeptComeLast() {
+	kept := job.Job{ID: "kept", Worktree: &job.Worktree{Kept: "dirty"}}
+	none := job.Job{ID: "none"}
+	untried := job.Job{ID: "untried", Worktree: &job.Worktree{}}
+	got := untriedFirst([]job.Job{kept, none, untried})
+	ids := make([]string, len(got))
+	for i, r := range got {
+		ids[i] = r.ID
+	}
+	s.Equal([]string{"none", "untried", "kept"}, ids)
+}
+
 // sharedCheckoutSuite has job maker's fork make a checkout and job adopter's fork adopt it.
 type sharedCheckoutSuite struct {
 	suite.Suite

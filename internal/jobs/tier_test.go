@@ -112,19 +112,19 @@ func TestNewModelTierRequestDerivesKindFromTheRow(t *testing.T) {
 	tests := []struct {
 		name string
 		row  job.Job
-		want types.JobKind
+		want types.JobEvidence
 	}{
-		{"a script check outranks everything", job.Job{Check: fixtureCheck(*script), Postconditions: []job.Postcondition{symbol, paths}}, types.JobKindScript},
-		{"a script check inside a postcondition counts", job.Job{Postconditions: []job.Postcondition{{ID: "g", Kind: job.PostconditionKindCheck, Check: fixtureCheck(*script)}, symbol}}, types.JobKindScript},
-		{"symbol postconditions outrank paths and a target check", job.Job{Check: fixtureCheck(*target), Postconditions: []job.Postcondition{paths, symbol}}, types.JobKindSymbol},
-		{"path postconditions outrank a target check", job.Job{Check: fixtureCheck(*target), Postconditions: []job.Postcondition{paths}}, types.JobKindPaths},
-		{"a target check alone", job.Job{Check: fixtureCheck(*target)}, types.JobKindCheck},
-		{"nothing graded is prose", job.Job{Agent: job.Instructed("tidy the docs")}, types.JobKindProse},
+		{"a script check outranks everything", job.Job{Check: fixtureCheck(*script), Postconditions: []job.Postcondition{symbol, paths}}, types.JobEvidenceScript},
+		{"a script check inside a postcondition counts", job.Job{Postconditions: []job.Postcondition{{ID: "g", Kind: job.PostconditionKindCheck, Check: fixtureCheck(*script)}, symbol}}, types.JobEvidenceScript},
+		{"symbol postconditions outrank paths and a target check", job.Job{Check: fixtureCheck(*target), Postconditions: []job.Postcondition{paths, symbol}}, types.JobEvidenceSymbol},
+		{"path postconditions outrank a target check", job.Job{Check: fixtureCheck(*target), Postconditions: []job.Postcondition{paths}}, types.JobEvidencePaths},
+		{"a target check alone", job.Job{Check: fixtureCheck(*target)}, types.JobEvidenceCheck},
+		{"nothing graded is judged by findings", job.Job{Agent: job.Instructed("tidy the docs")}, types.JobEvidenceFindings},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tt.want, mustTierRequest(t, tt.row, nil, nil, nil, nil).Kind)
+			assert.Equal(t, tt.want, mustTierRequest(t, tt.row, nil, nil, nil, nil).Evidence)
 		})
 	}
 }
@@ -171,6 +171,30 @@ func TestNewModelTierRequestCarriesTheRowAndItsParentsRank(t *testing.T) {
 
 	req.Check.Args[0] = "changed"
 	assert.Equal(t, "-run", checkIn(t, row.Check).Args[0], "the request owns its copy of the check")
+}
+
+// tierRequestKindSuite pins that a matrix reads the kind of the row it chooses for.
+type tierRequestKindSuite struct{ suite.Suite }
+
+func TestTierRequestKind(t *testing.T) {
+	t.Parallel()
+	suite.Run(t, new(tierRequestKindSuite))
+}
+
+func (s *tierRequestKindSuite) request(row job.Job) types.ModelTierRequest {
+	return mustTierRequest(s.T(), row, nil, tierSet(s.T()), nil, nil)
+}
+
+func (s *tierRequestKindSuite) TestAReadOnlyRowAsksAsARead() {
+	s.Equal(job.KindRead, s.request(job.Job{ID: "a", ReadOnly: true}).Kind)
+}
+
+func (s *tierRequestKindSuite) TestAnIntegratingRowAsksAsAnIntegrate() {
+	s.Equal(job.KindIntegrate, s.request(job.Job{ID: "a", Integrates: []string{"wave/b"}}).Kind)
+}
+
+func (s *tierRequestKindSuite) TestARowWithWritePathsAsksAsAWrite() {
+	s.Equal(job.KindWrite, s.request(job.Job{ID: "a", Paths: job.Paths{Write: []string{"a.go"}}}).Kind)
 }
 
 func TestNewModelTierRequestLeavesRanksNilWhenNoneIsKnown(t *testing.T) {
@@ -462,12 +486,12 @@ func tieredStore(t *testing.T, set *tier.Set, matrix func(context.Context, types
 	t.Helper()
 	loc := tempLocation(t, t.TempDir())
 	loc.ModelTiers, loc.ModelTierMatrix, loc.SpawnRule = set, matrix, tierWithin
-	loc.RuleSetting = settingAt(builtin.Setting{Decision: builtin.Advise})
+	loc.RuleSetting = fixedSetting(builtin.Setting{Decision: builtin.Advise})
 	return NewStore(loc)
 }
 
-// settingAt reads every rule's setting as s.
-func settingAt(s builtin.Setting) func(context.Context, string) (builtin.Setting, error) {
+// fixedSetting reads every rule's setting as s.
+func fixedSetting(s builtin.Setting) func(context.Context, string) (builtin.Setting, error) {
 	return func(context.Context, string) (builtin.Setting, error) { return s, nil }
 }
 
@@ -692,7 +716,7 @@ func TestStoreRefusesAChildAboveItsParentsTierUnderDeny(t *testing.T) {
 	t.Parallel()
 
 	s := tieredStore(t, tierSet(t), nil)
-	s.ruleSetting = settingAt(denied)
+	s.ruleSetting = fixedSetting(denied)
 	parent := lease("p")
 	parent.Agent.Model = job.Model{Tier: "routine"}
 	seed(t, s, parent)
@@ -743,7 +767,7 @@ func TestStoreRefusesReparentingUnderALowerTierUnderDeny(t *testing.T) {
 	t.Parallel()
 
 	s := tieredStore(t, tierSet(t), nil)
-	s.ruleSetting = settingAt(denied)
+	s.ruleSetting = fixedSetting(denied)
 	low := lease("low")
 	low.Agent.Model = job.Model{Tier: "routine"}
 	seed(t, s, low)
@@ -773,7 +797,7 @@ func (s *refuseAboveParentSuite) SetupTest() {
 }
 
 func (s *refuseAboveParentSuite) refuse(plan []job.Job, ceiling builtin.Setting) error {
-	return refuseAboveParent(s.T().Context(), s.set, tierWithin, settingAt(ceiling), s.child, plan)
+	return refuseAboveParent(s.T().Context(), s.set, tierWithin, fixedSetting(ceiling), s.child, plan)
 }
 
 func (s *refuseAboveParentSuite) TestAParentMissingFromThePlanBoundsNothing() {
@@ -805,12 +829,12 @@ func (s *refuseAboveParentSuite) TestAProvenPairUnderOffIsAllowed() {
 }
 
 func (s *refuseAboveParentSuite) TestAWorkspaceWithoutTiersBoundsNothing() {
-	s.NoError(refuseAboveParent(s.T().Context(), nil, tierWithin, settingAt(denied), s.child, s.proven))
+	s.NoError(refuseAboveParent(s.T().Context(), nil, tierWithin, fixedSetting(denied), s.child, s.proven))
 }
 
 // A proven pair with no rule is refused, never allowed.
 func (s *refuseAboveParentSuite) TestAProvenPairWithNoRuleIsRefused() {
-	s.ErrorContains(refuseAboveParent(s.T().Context(), s.set, nil, settingAt(denied), s.child, s.proven), "no spawn rule")
+	s.ErrorContains(refuseAboveParent(s.T().Context(), s.set, nil, fixedSetting(denied), s.child, s.proven), "no spawn rule")
 }
 
 func (s *refuseAboveParentSuite) TestAProvenPairWithNoSettingReaderIsRefused() {
@@ -879,7 +903,7 @@ func (s *forkAboveParentSuite) TestForkNotesSayNothingOfAForkAtItsParentsTier() 
 }
 
 func (s *forkAboveParentSuite) TestOffLetsAForkThroughAndSilencesForkNotes() {
-	s.store.ruleSetting = settingAt(builtin.Setting{Decision: builtin.Off})
+	s.store.ruleSetting = fixedSetting(builtin.Setting{Decision: builtin.Off})
 
 	notes := s.notes()
 
@@ -986,7 +1010,7 @@ func (s *modelTierScopeSuite) notes(row job.Job) []string {
 // record keeps a routine outcome that peaked at peak tokens over scope bytes.
 func (s *modelTierScopeSuite) record(id string, peak, scope int64) {
 	s.Require().NoError(forecast.UpdateHistory(s.T().Context(), s.history, func(h *forecast.History) error {
-		h.RecordJob(types.JobOutcome{Job: id, ModelTier: "routine", Kind: types.JobKindCheck, State: job.StatePass,
+		h.RecordJob(types.JobOutcome{Job: id, ModelTier: "routine", Evidence: types.JobEvidenceCheck, State: job.StatePass,
 			ScopeBytes: scope, Work: &types.JobWork{PeakTokens: &peak}})
 		return nil
 	}))

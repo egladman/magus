@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/libs/codec/json"
@@ -1339,6 +1340,92 @@ func TestWhatNoVerdictReachedWaitsForTheNextRun(t *testing.T) {
 	plan := newPlan([]types.Change{one}, []types.Change{two})
 	a := newApplier(t, d, plan, held)
 	require.NoError(t, a.Run(t.Context(), plan))
+}
+
+// foldSuite pins how apply reads a ladder's rungs: several verdicts on one change, a
+// merge another change's gate earned, and a gap no rung decided.
+type foldSuite struct {
+	suite.Suite
+	d   doubles
+	one types.Change
+}
+
+func TestFoldSuite(t *testing.T) { suite.Run(t, new(foldSuite)) }
+
+func (s *foldSuite) SetupTest() {
+	s.d = newDoubles(s.T())
+	s.d.caps()
+	s.one = change("1", "a")
+}
+
+func (s *foldSuite) covered() types.Verdict {
+	v := validated(s.one, base, "")
+	v.CoveredBy = "2"
+	return v
+}
+
+func (s *foldSuite) redRung() types.Verdict {
+	return types.Verdict{BaseCommit: base, Change: s.one, Decision: types.DecisionWait, Code: types.CodeWaitBehind, Reason: "red", Result: types.ResultFailed}
+}
+
+func (s *foldSuite) apply(plan types.Plan, verdicts ...types.Verdict) string {
+	var out bytes.Buffer
+	a := newApplier(s.T(), s.d, plan, verdicts...)
+	a.Events = NewEvents(&out)
+	s.Require().NoError(a.Run(s.T().Context(), plan))
+	return out.String()
+}
+
+func (s *foldSuite) TestACoveredChangeMergesNamingTheGateThatCoveredIt() {
+	v := s.covered()
+	s.d.cleanMerge(v, types.MergeResult{})
+	out := s.apply(newPlan([]types.Change{s.one}), v)
+	s.Contains(out, `"kind":"merged","change":"1"`)
+	s.Contains(out, "gate, which covered it")
+}
+
+func (s *foldSuite) TestAGreenRungAboveOutranksARedOneReadFirst() {
+	v := s.covered()
+	s.d.cleanMerge(v, types.MergeResult{})
+	s.apply(newPlan([]types.Change{s.one}), s.redRung(), v)
+}
+
+func (s *foldSuite) TestARedRungReadAfterAGreenOneChangesNothing() {
+	v := s.covered()
+	s.d.cleanMerge(v, types.MergeResult{})
+	s.apply(newPlan([]types.Change{s.one}), v, s.redRung())
+}
+
+func (s *foldSuite) TestAKickOutranksAWait() {
+	kick := types.Verdict{BaseCommit: base, Change: s.one, Decision: types.DecisionKick, Code: types.CodeKickRed, Onto: base,
+		Reason: "the gate exited 1", Result: types.ResultFailed}
+	s.d.kicks(s.one, types.CodeKickRed, "The merge queue built this change")
+	s.apply(newPlan([]types.Change{s.one}), s.redRung(), kick)
+}
+
+// A rung's chain skips a change it could not build; that change waits alone.
+func (s *foldSuite) TestAGapNoRungDecidedHoldsOnlyItself() {
+	two := change("2", "b")
+	v := validated(two, base, "")
+	s.d.waits(s.one, s.one.Head, "not validated in this run")
+	s.d.cleanMerge(v, types.MergeResult{})
+	s.apply(newPlan([]types.Change{s.one, two}), v)
+}
+
+// A rung still to report may cover the change a red rung beneath it waited.
+func (s *foldSuite) TestARedRungIsNotSettledWhileRungsAreStillToReport() {
+	v := s.covered()
+	s.d.cleanMerge(v, types.MergeResult{})
+	s.d.noCheckouts()
+	s.d.noneGreen()
+	s.d.marks(nil)
+	s.d.provider.EXPECT().RequiredChecks(mock.Anything, mock.Anything, mock.Anything).Return(nil, nil).Maybe()
+	s.d.src.EXPECT().Poll(mock.Anything).Return(types.VerdictBatch{Verdicts: []types.Verdict{s.redRung()}}, nil).Once()
+	s.d.src.EXPECT().Poll(mock.Anything).Return(types.VerdictBatch{Verdicts: []types.Verdict{v}, Done: true}, nil).Once()
+	a, err := NewApplier(s.d.vcs, clone, s.d.provider, s.d.src, s.d.facts, s.T().TempDir())
+	s.Require().NoError(err)
+	a.Base = "main"
+	s.Require().NoError(a.Run(s.T().Context(), newPlan([]types.Change{s.one})))
 }
 
 // A complete source holding no verdict at all is a validation that recorded nothing,

@@ -157,6 +157,66 @@ func TestAClosedChangeIsCheckedLikeEveryListedOne(t *testing.T) {
 	require.EqualError(t, dup.Check(), `closed[0]: id "9" appears twice`)
 }
 
+// CoverSuite pins what a verdict may say about a fold: which changes its gate covered,
+// and which change's gate covered it.
+type CoverSuite struct{ suite.Suite }
+
+func TestCoverSuite(t *testing.T) { suite.Run(t, new(CoverSuite)) }
+
+func (s *CoverSuite) covered() Verdict {
+	v := green("1")
+	v.CoveredBy = "2"
+	return v
+}
+
+func (s *CoverSuite) TestAGreenVerdictMayBeCoveredByAnother() {
+	s.NoError(s.covered().Check())
+}
+
+func (s *CoverSuite) TestAGateMayCoverTheChangesBeneathIt() {
+	v := green("3")
+	v.Covers = []string{"1", "2"}
+	s.NoError(v.Check())
+}
+
+func (s *CoverSuite) TestOnlyAMergeIsCovered() {
+	v := Verdict{Change: change("1"), Decision: DecisionWait, Code: CodeWaitBehind, CoveredBy: "2"}
+	s.EqualError(v.Check(), "wait verdict on #1 is covered by #2, and only a merge is")
+}
+
+func (s *CoverSuite) TestACoveredVerdictNamesNoGateOfItsOwn() {
+	v := s.covered()
+	v.Argv = []string{"gate"}
+	s.EqualError(v.Check(), "verdict on #1 is covered by #2 and names a gate of its own")
+	v = s.covered()
+	v.Covers = []string{"3"}
+	s.EqualError(v.Check(), "verdict on #1 is covered by #2 and names a gate of its own")
+}
+
+func (s *CoverSuite) TestNoVerdictCoversItself() {
+	v := s.covered()
+	v.CoveredBy = "1"
+	s.EqualError(v.Check(), "verdict on #1 is covered by itself")
+	v = green("1")
+	v.Covers = []string{"1"}
+	s.EqualError(v.Check(), "verdict on #1 covers #1 twice or covers itself")
+}
+
+func (s *CoverSuite) TestAGateCoversAChangeOnce() {
+	v := green("3")
+	v.Covers = []string{"1", "1"}
+	s.EqualError(v.Check(), "verdict on #3 covers #1 twice or covers itself")
+}
+
+func (s *CoverSuite) TestACoverNamesValidIDs() {
+	v := s.covered()
+	v.CoveredBy = "x y"
+	s.ErrorContains(v.Check(), "verdict on #1: covered by:")
+	v = green("1")
+	v.Covers = []string{"x y"}
+	s.ErrorContains(v.Check(), "verdict on #1: covers:")
+}
+
 type MergedAndClosedSuite struct{ suite.Suite }
 
 func TestMergedAndClosedSuite(t *testing.T) { suite.Run(t, new(MergedAndClosedSuite)) }

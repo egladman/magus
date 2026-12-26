@@ -253,6 +253,7 @@
 {"group":"file:changes/unreleased/libs-xdg.md","path":"changes/unreleased/libs-xdg.md"}
 {"group":"file:changes/unreleased/lifecycle-provider-console.md","path":"changes/unreleased/lifecycle-provider-console.md"}
 {"group":"file:changes/unreleased/lint-goal-grades-what-the-row-changed.md","path":"changes/unreleased/lint-goal-grades-what-the-row-changed.md"}
+{"group":"file:changes/unreleased/lint-postcondition-own-files.md","path":"changes/unreleased/lint-postcondition-own-files.md"}
 {"group":"file:changes/unreleased/log-format-jsonl-refused.md","path":"changes/unreleased/log-format-jsonl-refused.md"}
 {"group":"file:changes/unreleased/magus-affected-plan-prints-affected-unbounded.md","path":"changes/unreleased/magus-affected-plan-prints-affected-unbounded.md"}
 {"group":"file:changes/unreleased/magus-must-be-imported.md","path":"changes/unreleased/magus-must-be-imported.md"}
@@ -286,6 +287,7 @@
 {"group":"file:changes/unreleased/model-tier-guard.md","path":"changes/unreleased/model-tier-guard.md"}
 {"group":"file:changes/unreleased/model-tier-rework-widening.md","path":"changes/unreleased/model-tier-rework-widening.md"}
 {"group":"file:changes/unreleased/more-libs-never-compose-format.md","path":"changes/unreleased/more-libs-never-compose-format.md"}
+{"group":"file:changes/unreleased/names-say-what-not-where.md","path":"changes/unreleased/names-say-what-not-where.md"}
 {"group":"file:changes/unreleased/needs-approval-fork.md","path":"changes/unreleased/needs-approval-fork.md"}
 {"group":"file:changes/unreleased/needs-at-width-one.md","path":"changes/unreleased/needs-at-width-one.md"}
 {"group":"file:changes/unreleased/needs-failure-is-catchable.md","path":"changes/unreleased/needs-failure-is-catchable.md"}
@@ -319,6 +321,7 @@
 {"group":"file:changes/unreleased/proofread-train.md","path":"changes/unreleased/proofread-train.md"}
 {"group":"file:changes/unreleased/pulls-board-reads-every-check-state-state-dir.md","path":"changes/unreleased/pulls-board-reads-every-check-state-state-dir.md"}
 {"group":"file:changes/unreleased/push-gate-accepts-narrow-evidence.md","path":"changes/unreleased/push-gate-accepts-narrow-evidence.md"}
+{"group":"file:changes/unreleased/push-names-the-commit-through-the-repository.md","path":"changes/unreleased/push-names-the-commit-through-the-repository.md"}
 {"group":"file:changes/unreleased/query-invocation-shows-refs.md","path":"changes/unreleased/query-invocation-shows-refs.md"}
 {"group":"file:changes/unreleased/query-ref.md","path":"changes/unreleased/query-ref.md"}
 {"group":"file:changes/unreleased/queue-accepts-all-units.md","path":"changes/unreleased/queue-accepts-all-units.md"}
@@ -343,6 +346,7 @@
 {"group":"file:changes/unreleased/repeated-guard-deny-one-line-ref.md","path":"changes/unreleased/repeated-guard-deny-one-line-ref.md"}
 {"group":"file:changes/unreleased/replay-log.md","path":"changes/unreleased/replay-log.md"}
 {"group":"file:changes/unreleased/result-type.md","path":"changes/unreleased/result-type.md"}
+{"group":"file:changes/unreleased/retro-refused-then-passed.md","path":"changes/unreleased/retro-refused-then-passed.md"}
 {"group":"file:changes/unreleased/review-1-rest-2.md","path":"changes/unreleased/review-1-rest-2.md"}
 {"group":"file:changes/unreleased/review-merged-while-reading.md","path":"changes/unreleased/review-merged-while-reading.md"}
 {"group":"file:changes/unreleased/review-reading-mark.md","path":"changes/unreleased/review-reading-mark.md"}
@@ -351,6 +355,7 @@
 {"group":"file:changes/unreleased/root-from-another-directory-reads-its-config.md","path":"changes/unreleased/root-from-another-directory-reads-its-config.md"}
 {"group":"file:changes/unreleased/root-reads-cited-results-worker-computed-spawns.md","path":"changes/unreleased/root-reads-cited-results-worker-computed-spawns.md"}
 {"group":"file:changes/unreleased/root-test-narrows-args.md","path":"changes/unreleased/root-test-narrows-args.md"}
+{"group":"file:changes/unreleased/routine-context-cap.md","path":"changes/unreleased/routine-context-cap.md"}
 {"group":"file:changes/unreleased/run-document-carries-target-status.md","path":"changes/unreleased/run-document-carries-target-status.md"}
 {"group":"file:changes/unreleased/run-false-alarms.md","path":"changes/unreleased/run-false-alarms.md"}
 {"group":"file:changes/unreleased/runs-wait-for-the-budget.md","path":"changes/unreleased/runs-wait-for-the-budget.md"}
@@ -391,6 +396,7 @@
 {"group":"file:changes/unreleased/splice-removes-files.md","path":"changes/unreleased/splice-removes-files.md"}
 {"group":"file:changes/unreleased/stale-binary-advisory-go-c-deny.md","path":"changes/unreleased/stale-binary-advisory-go-c-deny.md"}
 {"group":"file:changes/unreleased/stale-binary-lets-recovery-through.md","path":"changes/unreleased/stale-binary-lets-recovery-through.md"}
+{"group":"file:changes/unreleased/stale-judge-names-a-publish-route.md","path":"changes/unreleased/stale-judge-names-a-publish-route.md"}
 {"group":"file:changes/unreleased/stale-remedy-runs-checkout-bootstrap.md","path":"changes/unreleased/stale-remedy-runs-checkout-bootstrap.md"}
 {"group":"file:changes/unreleased/status-drops-waiter-kind.md","path":"changes/unreleased/status-drops-waiter-kind.md"}
 {"group":"file:changes/unreleased/std-api-lock.md","path":"changes/unreleased/std-api-lock.md"}
@@ -753,6 +759,7 @@
 {"group":"dir:docs/glossary","path":"docs/glossary/lease-id.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/lease.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/live-link.md"}
+{"group":"dir:docs/glossary","path":"docs/glossary/machine-budget.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/magusfile.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/magusmd.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/manifest.md"}
@@ -769,6 +776,7 @@
 {"group":"dir:docs/glossary","path":"docs/glossary/pool-mode.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/pool.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/project.md"}
+{"group":"dir:docs/glossary","path":"docs/glossary/provider.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/queued.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/remote-cache.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/retained-image.md"}
@@ -776,6 +784,7 @@
 {"group":"dir:docs/glossary","path":"docs/glossary/run.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/sandbox.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/scope-test.md"}
+{"group":"dir:docs/glossary","path":"docs/glossary/seat.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/service.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/session.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/skill.md"}
@@ -836,6 +845,7 @@
 {"group":"dir:docs/reference/codes/knowledge","path":"docs/reference/codes/knowledge/MGS7005.md"}
 {"group":"dir:docs/reference/codes/knowledge","path":"docs/reference/codes/knowledge/MGS7006.md"}
 {"group":"dir:docs/reference/codes/knowledge","path":"docs/reference/codes/knowledge/MGS7007.md"}
+{"group":"dir:docs/reference/codes/knowledge","path":"docs/reference/codes/knowledge/MGS7008.md"}
 {"group":"dir:docs/reference/codes/knowledge","path":"docs/reference/codes/knowledge/README.md"}
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1001.md"}
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1002.md"}
@@ -938,6 +948,7 @@
 {"group":"file:docs/reference/rules/job-record-read.md","path":"docs/reference/rules/job-record-read.md"}
 {"group":"file:docs/reference/rules/lease-gate.md","path":"docs/reference/rules/lease-gate.md"}
 {"group":"file:docs/reference/rules/lease-paused.md","path":"docs/reference/rules/lease-paused.md"}
+{"group":"file:docs/reference/rules/model-tier-scope.md","path":"docs/reference/rules/model-tier-scope.md"}
 {"group":"file:docs/reference/rules/output-redirect.md","path":"docs/reference/rules/output-redirect.md"}
 {"group":"file:docs/reference/rules/person-advisory.md","path":"docs/reference/rules/person-advisory.md"}
 {"group":"file:docs/reference/rules/process-poll.md","path":"docs/reference/rules/process-poll.md"}
@@ -1058,6 +1069,7 @@
 {"group":"dir:hack/dev","path":"hack/dev/show-review-context.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/show-session-diagram.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/split-into-branches.buzz"}
+{"group":"dir:hack/dev","path":"hack/dev/summarize-docs.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/summarize-root-cost.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/summarize-transcript.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/update-magus-module-calls.buzz"}
@@ -1092,6 +1104,8 @@
 {"group":"dir:hack/lint","path":"hack/lint/magusfile-modules-have-no-main.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/markdown-proofread.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/measured-claims-cite-their-run.buzz"}
+{"group":"dir:hack/lint","path":"hack/lint/names-say-what-not-where.buzz"}
+{"group":"dir:hack/lint","path":"hack/lint/names-say-what-not-where_test.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/new-names-follow-the-workspace-convention.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/no-hand-bound-flags.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/no-throw.buzz"}
@@ -1100,6 +1114,7 @@
 {"group":"dir:hack/lint","path":"hack/lint/prose-names-targets-that-exist.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/provider-io-is-buzz.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/published-magus-is-built-first-and-verified-by-digest.buzz"}
+{"group":"dir:hack/lint","path":"hack/lint/references-resolve.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/root-project-declares-the-configs-its-tools-read.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/run.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/sdk-exports.buzz"}
@@ -1117,7 +1132,6 @@
 {"group":"dir:hack/lint","path":"hack/lint/whole-tree-targets-key-on-the-go-tree.buzz"}
 {"group":"dir:hack/remote","path":"hack/remote/on-actions.buzz"}
 {"group":"dir:hack/remote","path":"hack/remote/on-linux.buzz"}
-{"group":"dir:internal/agent/skills/gopherbuzz-self-improve","path":"internal/agent/skills/gopherbuzz-self-improve/SKILL.md"}
 {"group":"dir:internal/agent/skills/magus-sdk","path":"internal/agent/skills/magus-sdk/SKILL.md"}
 {"group":"dir:internal/coverage","path":"internal/coverage/buzz.go"}
 {"group":"dir:internal/coverage","path":"internal/coverage/buzz_test.go"}
@@ -1336,6 +1350,7 @@
 {"group":"dir:internal/guard","path":"internal/guard/mcp_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/messaging.go"}
 {"group":"dir:internal/guard","path":"internal/guard/messaging_test.go"}
+{"group":"dir:internal/guard","path":"internal/guard/model_tier_scope.go"}
 {"group":"dir:internal/guard","path":"internal/guard/monitor.go"}
 {"group":"dir:internal/guard","path":"internal/guard/monitor_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/native.go"}
@@ -1866,6 +1881,8 @@
 {"group":"dir:libs/clikit/command","path":"libs/clikit/command/command_test.go"}
 {"group":"dir:libs/clikit/command","path":"libs/clikit/command/duration.go"}
 {"group":"dir:libs/clikit/command","path":"libs/clikit/command/duration_test.go"}
+{"group":"dir:libs/clikit/command","path":"libs/clikit/command/resolve.go"}
+{"group":"dir:libs/clikit/command","path":"libs/clikit/command/resolve_test.go"}
 {"group":"dir:libs/clikit/command","path":"libs/clikit/command/run.go"}
 {"group":"dir:libs/clikit/command","path":"libs/clikit/command/run_test.go"}
 {"group":"dir:libs/clikit/exit","path":"libs/clikit/exit/exit.go"}

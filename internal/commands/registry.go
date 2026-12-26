@@ -323,7 +323,7 @@ plan renders more than once without being computed again.`,
 		{Code: 0, Meaning: "Every selected project's target succeeded, whether it ran or replayed from cache."},
 		{Code: 1, Meaning: "At least one target failed. The failure was already reported with the path to its captured log, so there is no second error line here. This is the default failure status, not the only one: a magusfile calling os.exit(code) has that code honored verbatim, so a target may exit with a status this list does not name."},
 		{Code: 2, Meaning: "Misuse: an unknown target, no project matched the filters, a flag that does not apply to this invocation, or a saved plan that cannot be run as asked (MGS3029)."},
-		{Code: 75, Meaning: "Nothing ran, and trying again later would succeed; 75 is EX_TEMPFAIL, the transient-failure convention. A selected project's workspace lock or the machine's build budget was held by another magus invocation (magus never queues behind one; the error names the holder's pid, command and directory), or a ci gate was deferred as redundant under load (MGS3010; the error names the green gate it found and --no-redundancy-check overrides)."},
+		{Code: 75, Meaning: "Nothing ran, and trying again later would succeed; 75 is EX_TEMPFAIL, the transient-failure convention. Another magus invocation held a selected project's workspace lock (refused at once; the error names the holder's pid, command and directory); the machine budget stayed full past budget_wait (MGS3009) or memory was under pressure (MGS3053); a later gate on the same tree superseded this one (MGS3014); or a ci gate was deferred as redundant (MGS3010; the error names the green gate it found and --no-redundancy-check overrides)."},
 	},
 }
 
@@ -489,7 +489,7 @@ that way: magus affected generate --no-default-charms | magus affected ci --plan
 		{Code: 0, Meaning: "Every affected project's target succeeded. An empty affected set is also 0: nothing changed is a pass, not a fault, so a CI job gating on this stays green on a docs-only commit."},
 		{Code: 1, Meaning: "At least one target failed, already reported with the path to its captured log."},
 		{Code: 2, Meaning: "Misuse: no target named, or --step without an interactive terminal."},
-		{Code: 75, Meaning: "Nothing ran, and trying again later would succeed; 75 is EX_TEMPFAIL, the transient-failure convention. A selected project's workspace lock or the machine's build budget was held by another magus invocation (magus never queues behind one; the error names the holder's pid, command and directory), or a ci gate was deferred as redundant under load (MGS3010; the error names the green gate it found and --no-redundancy-check overrides)."},
+		{Code: 75, Meaning: "Nothing ran, and trying again later would succeed; 75 is EX_TEMPFAIL, the transient-failure convention. Another magus invocation held a selected project's workspace lock (refused at once; the error names the holder's pid, command and directory); the machine budget stayed full past budget_wait (MGS3009) or memory was under pressure (MGS3053); a later gate on the same tree superseded this one (MGS3014); or a ci gate was deferred as redundant (MGS3010; the error names the green gate it found and --no-redundancy-check overrides)."},
 	},
 }
 
@@ -1291,7 +1291,8 @@ var serverBrokerCommand = command.Command{
 	Long: `The broker holds this host's capacity: the concurrency slots and declared
 memory_mb every magus on it shares, and the services runs keep warm between
 them. Every run asks it before starting a step; a step that does not fit
-alongside what other invocations hold is refused with MGS3009 (exit 75).
+alongside what other invocations hold waits up to budget_wait, then is
+refused with MGS3009 (exit 75).
 
 A run starts a broker when none answers, and prints one line saying so. It
 loads no workspace, records no telemetry and listens on a unix socket only

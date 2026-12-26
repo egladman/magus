@@ -549,6 +549,7 @@ func PrintApply(out io.Writer, applied []Applied, claims map[string][]string, dr
 			fmt.Fprintf(out, "would create %s with %d write path(s)\n", a.Next.ID, len(a.Next.Paths.Write))
 		case a.Created:
 			fmt.Fprintf(out, "created %s, %s, with %d write path(s)\n", a.Next.ID, a.Next.State, len(a.Next.Paths.Write))
+			fmt.Fprintf(out, "kind: %s\n", a.Next.Kind())
 			if a.Next.ModelTier != nil {
 				fmt.Fprintf(out, "model tier: %s\n", a.Next.ModelTier)
 			}

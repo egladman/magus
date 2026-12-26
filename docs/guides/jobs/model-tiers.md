@@ -237,7 +237,7 @@ it never falls through to the default.
 The matrix is a function of the job's declared record and the workspace's
 recorded history. The record's `writeProjects` are the projects that own the
 job's write paths, found the way `magus describe job` finds a job's projects.
-`history` holds one record per tier and job kind, folded from the outcomes magus
+`history` holds one record per tier and evidence, folded from the outcomes magus
 keeps in the run history (`history_path`). An outcome is recorded when a job that
 ran at a tier ends: its holder ends it, the sweep or `magus job prune` ends it as
 `no_return`, or the session holding it closes.
@@ -256,7 +256,7 @@ object Choice { tier: modeltiers\ModelTier, skills: magus\agent\SkillVariant, re
 
 fun routineHolds(req: ModelTierRequest) > bool {
     foreach (r in req.history) {
-        if (r.rank == 0 and r.kind == req.kind and r.jobs >= 10 and r.passLower < 0.5) { return false; }
+        if (r.rank == 0 and r.evidence == req.evidence and r.jobs >= 10 and r.passLower < 0.5) { return false; }
     }
     return true;
 }
@@ -267,13 +267,13 @@ fun choose(req: ModelTierRequest) > Choice? {
         return Choice{
             tier = modeltiers\ModelTier.routine,
             skills = magus\agent\SkillVariant.full,
-            reason = "{req.kind.value} job, {req.writeFiles} files",
+            reason = "{req.evidence.value} job, {req.writeFiles} files",
         };
     }
     return Choice{
         tier = modeltiers\ModelTier.bounded,
         skills = magus\agent\SkillVariant.short,
-        reason = "wide write set, or routine failing {req.kind.value}",
+        reason = "wide write set, or routine failing {req.evidence.value}",
     };
 }
 
@@ -281,7 +281,7 @@ magus\modelTier(choose);
 ```
 
 This one sends small, checked jobs to routine until routine has failed half of
-ten or more jobs of the same kind. The history is the same set of numbers
+ten or more jobs judged by the same evidence. The history is the same set of numbers
 the `model-tier-fit` check in `magus doctor` judges,
 so the matrix and a person read one record.
 The same file is the compiled example under `std/examples/magus`.

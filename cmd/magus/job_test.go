@@ -700,7 +700,7 @@ func TestJobForkTakesTheTierOfAWiredHarnessModelRow(t *testing.T) {
 	out := captureStdout(t, func() {
 		require.NoError(t, jobFork(t.Context(), root, []string{"--stdin"}))
 	})
-	assert.Contains(t, out, "model tier: routine (rank 0)")
+	assert.Contains(t, out, "kind: write\nmodel tier: routine (rank 0)")
 }
 
 // The tool rows a wired harness installs in a checkout are magus's, so ending its job

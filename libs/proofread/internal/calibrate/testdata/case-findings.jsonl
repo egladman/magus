@@ -1113,6 +1113,8 @@
 {"file":"empty-request-changes.txtar","line":13,"kind":"review-summary","defaults":[],"house":[]}
 {"file":"empty-request-changes.txtar","line":17,"kind":"review-summary","defaults":[],"house":[]}
 {"file":"empty-request-changes.txtar","line":19,"kind":"review-summary","defaults":[],"house":[]}
+{"file":"few-parentheses.txtar","line":49,"kind":"change-description","defaults":[{"rule":"few-parentheses","decision":"advise","line":0}],"house":[{"rule":"few-parentheses","decision":"deny","line":0}]}
+{"file":"few-parentheses.txtar","line":53,"kind":"change-description","defaults":[],"house":[]}
 {"file":"filler.txtar","line":4,"kind":"doc-comment","defaults":[{"rule":"filler","decision":"advise","line":0,"match":"Note that","weight":0.65}],"house":[{"rule":"filler","decision":"deny","line":0,"match":"Note that"}]}
 {"file":"filler.txtar","line":5,"kind":"doc-comment","defaults":[{"rule":"filler","decision":"advise","line":0,"match":"simply","weight":0.65}],"house":[{"rule":"filler","decision":"deny","line":0,"match":"simply"}]}
 {"file":"filler.txtar","line":6,"kind":"doc-comment","defaults":[{"rule":"filler","decision":"advise","line":0,"match":"This function","weight":0.65}],"house":[{"rule":"filler","decision":"deny","line":0,"match":"This function"}]}
@@ -2178,6 +2180,10 @@
 {"file":"review-length.txtar","line":10,"kind":"review-inline","defaults":[],"house":[]}
 {"file":"review-length.txtar","line":12,"kind":"review-summary","defaults":[],"house":[]}
 {"file":"review-length.txtar","line":14,"kind":"review-reply","defaults":[],"house":[]}
+{"file":"roundabout.txtar","line":4,"kind":"change-description","defaults":[{"rule":"roundabout","decision":"advise","line":3,"column":22,"match":"to say only what"},{"rule":"roundabout","decision":"advise","line":3,"column":83,"match":"to say what"},{"rule":"roundabout","decision":"advise","line":3,"column":63,"match":"a separate job kind to say"}],"house":[{"rule":"roundabout","decision":"deny","line":3,"column":22,"match":"to say only what"},{"rule":"roundabout","decision":"deny","line":3,"column":83,"match":"to say what"},{"rule":"roundabout","decision":"deny","line":3,"column":63,"match":"a separate job kind to say"}]}
+{"file":"roundabout.txtar","line":8,"kind":"review-reply","defaults":[{"rule":"roundabout","decision":"advise","line":1,"column":13,"match":"to describe when"}],"house":[{"rule":"roundabout","decision":"deny","line":1,"column":13,"match":"to describe when"}]}
+{"file":"roundabout.txtar","line":10,"kind":"change-description","defaults":[],"house":[]}
+{"file":"roundabout.txtar","line":14,"kind":"review-reply","defaults":[],"house":[]}
 {"file":"second-person.txtar","line":27,"kind":"guide","defaults":[{"rule":"second-person","decision":"deny","line":1,"column":29,"match":"us"}],"house":[{"rule":"second-person","decision":"deny","line":1,"column":29,"match":"us"}]}
 {"file":"second-person.txtar","line":28,"kind":"guide","defaults":[{"rule":"second-person","decision":"deny","line":1,"column":1,"match":"We"},{"rule":"second-person","decision":"deny","line":1,"column":9,"match":"our"},{"rule":"second-person","decision":"deny","line":1,"column":32,"match":"ours"}],"house":[{"rule":"second-person","decision":"deny","line":1,"column":1,"match":"We"},{"rule":"second-person","decision":"deny","line":1,"column":9,"match":"our"},{"rule":"second-person","decision":"deny","line":1,"column":32,"match":"ours"}]}
 {"file":"second-person.txtar","line":29,"kind":"guide","defaults":[{"rule":"second-person","decision":"deny","line":1,"column":1,"match":"We"}],"house":[{"rule":"change-actor","decision":"deny","line":1,"column":1,"match":"We added"}]}
@@ -2201,6 +2207,8 @@
 {"file":"second-person.txtar","line":51,"kind":"guide","defaults":[],"house":[]}
 {"file":"second-person.txtar","line":52,"kind":"guide","defaults":[],"house":[{"rule":"first-person","decision":"deny","line":1,"column":6,"match":"I"}]}
 {"file":"second-person.txtar","line":53,"kind":"guide","defaults":[],"house":[{"rule":"first-person","decision":"deny","line":1,"column":1,"match":"I"}]}
+{"file":"sentence-cap.txtar","line":4,"kind":"change-description","defaults":[{"rule":"sentence-cap","decision":"advise","line":3}],"house":[{"rule":"sentence-cap","decision":"deny","line":3}]}
+{"file":"sentence-cap.txtar","line":8,"kind":"change-description","defaults":[],"house":[]}
 {"file":"short-reply-heading.txtar","line":4,"kind":"agent-reply","defaults":[{"rule":"short-reply-heading","decision":"advise","line":1,"column":4,"match":"Status","weight":0.91}],"house":[{"rule":"short-reply-heading","decision":"deny","line":1,"column":4,"match":"Status"}]}
 {"file":"short-reply-heading.txtar","line":8,"kind":"agent-reply","defaults":[{"rule":"short-reply-heading","decision":"advise","line":3,"column":5,"match":"Still open","weight":0.91}],"house":[{"rule":"short-reply-heading","decision":"deny","line":3,"column":5,"match":"Still open"}]}
 {"file":"short-reply-heading.txtar","line":14,"kind":"agent-reply","defaults":[],"house":[]}
@@ -2708,7 +2716,7 @@
 {"file":"unbacked-done.txtar","line":69,"kind":"change-description","defaults":[],"house":[]}
 {"file":"unbacked-done.txtar","line":70,"kind":"change-description","defaults":[],"house":[]}
 {"file":"unbacked-done.txtar","line":71,"kind":"change-description","defaults":[],"house":[]}
-{"file":"uniform.txtar","line":204,"kind":"change-description","defaults":[{"rule":"lead-context","decision":"deny","line":3},{"rule":"uniform","decision":"deny","line":0}],"house":[{"rule":"lead-context","decision":"deny","line":3},{"rule":"repeated-opener","decision":"deny","line":5,"column":3,"match":"Updated"},{"rule":"uniform","decision":"deny","line":0}]}
+{"file":"uniform.txtar","line":204,"kind":"change-description","defaults":[{"rule":"lead-context","decision":"deny","line":3},{"rule":"uniform","decision":"deny","line":0},{"rule":"few-parentheses","decision":"advise","line":0}],"house":[{"rule":"lead-context","decision":"deny","line":3},{"rule":"repeated-opener","decision":"deny","line":5,"column":3,"match":"Updated"},{"rule":"uniform","decision":"deny","line":0},{"rule":"few-parentheses","decision":"deny","line":0}]}
 {"file":"uniform.txtar","line":231,"kind":"change-description","defaults":[{"rule":"claim","decision":"advise","line":14,"column":80,"match":"faster","weight":0.4},{"rule":"claim","decision":"advise","line":17,"column":3,"match":"Smaller","weight":0.4}],"house":[{"rule":"intent","decision":"deny","line":12,"column":38,"match":"guessed"},{"rule":"claim","decision":"deny","line":14,"column":80,"match":"faster"},{"rule":"claim","decision":"deny","line":17,"column":3,"match":"Smaller"},{"rule":"list-parallel","decision":"deny","line":5,"column":3,"match":"Rewrote"},{"rule":"list-parallel","decision":"deny","line":8,"column":3,"match":"Moved"},{"rule":"list-parallel","decision":"deny","line":11,"column":3,"match":"Cache"},{"rule":"list-parallel","decision":"deny","line":15,"column":3,"match":"Moved"}]}
 {"file":"vague.txtar","line":4,"kind":"reference","defaults":[{"rule":"vague","decision":"deny","line":1,"column":1,"match":"The stakes are high"}],"house":[{"rule":"vague","decision":"deny","line":1,"column":1,"match":"The stakes are high"}]}
 {"file":"vague.txtar","line":5,"kind":"reference","defaults":[{"rule":"vague","decision":"deny","line":1,"column":1,"match":"Experts argue"}],"house":[{"rule":"vague","decision":"deny","line":1,"column":1,"match":"Experts argue"}]}

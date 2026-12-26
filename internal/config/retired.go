@@ -24,7 +24,7 @@ type retiredVar struct {
 // MAGUS_DAEMON_SOCKET is absent on purpose: see inheritedEnv.
 var retiredEnv = map[string]retiredVar{
 	"MAGUS_ASSUME_INTERACTIVE": {release: "v0.4.2", instead: "delete it; x and tail need a real terminal"},
-	"MAGUS_NO_WAIT":            {release: "v0.5.0", instead: "delete it; magus never waits on another invocation, a held lock or budget refuses at once with exit 75"},
+	"MAGUS_NO_WAIT":            {release: "v0.5.0", instead: "delete it; a held project lock refuses at once with exit 75, and --budget-wait 0 makes a full machine budget refuse at once"},
 
 	"MAGUS_DAEMON_ENABLED":                       {release: "v0.5.0", replacement: "MAGUS_SERVER_ENABLED"},
 	"MAGUS_DAEMON_ADDRESS":                       {release: "v0.5.0", replacement: "MAGUS_SERVER_ADDRESS"},

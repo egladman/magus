@@ -207,7 +207,7 @@ func TestTermsRendersTheInterfaceFirstThenWhatMayBreak(t *testing.T) {
 
 	got := NewTerms(row, facts).String()
 
-	want := "job: harness/ledger-per-repo\n" +
+	want := "job: harness/ledger-per-repo\nkind: write\n" +
 		"\ninterface\n" +
 		"  Open (signature): func Open(root string) error\n" +
 		"    opens the ledger at root\n" +
@@ -273,12 +273,12 @@ func TestTermsNamesTheModelTierAndItsSource(t *testing.T) {
 		{
 			name: "a matrix answer names its reason and site",
 			tier: tier.Assignment{Name: "routine", Rank: 0, Skills: tier.SkillVariantFull, Source: tier.SourceMatrix, Reason: "small checked job", Site: "magusfile.buzz:20"},
-			want: "job: harness/ledger-per-repo\nmodel tier: routine (rank 0), matrix: \"small checked job\" at magusfile.buzz:20\nskills: full\n",
+			want: "job: harness/ledger-per-repo\nkind: write\nmodel tier: routine (rank 0), matrix: \"small checked job\" at magusfile.buzz:20\nskills: full\n",
 		},
 		{
 			name: "a default has no site",
 			tier: tier.Assignment{Name: "bounded", Rank: 1, Skills: tier.SkillVariantShort, Source: tier.SourceDefault, Reason: "the declared default"},
-			want: "job: harness/ledger-per-repo\nmodel tier: bounded (rank 1), default: \"the declared default\"\nskills: short\n",
+			want: "job: harness/ledger-per-repo\nkind: write\nmodel tier: bounded (rank 1), default: \"the declared default\"\nskills: short\n",
 		},
 	}
 	for _, tt := range tests {
@@ -295,6 +295,27 @@ func TestTermsPrintsNoModelTierForARowWithout(t *testing.T) {
 	t.Parallel()
 
 	assert.NotContains(t, NewTerms(briefRow(), TermsFacts{}).String(), "model tier")
+}
+
+// termsKindSuite pins the kind line under the job's id, so a holder reads what it may
+// change before anything else.
+type termsKindSuite struct{ suite.Suite }
+
+func TestTermsKind(t *testing.T) {
+	t.Parallel()
+	suite.Run(t, new(termsKindSuite))
+}
+
+func (s *termsKindSuite) TestAReadOnlyRowReadsRead() {
+	row := briefRow()
+	row.ReadOnly, row.Paths.Write = true, nil
+	s.True(strings.HasPrefix(NewTerms(row, TermsFacts{}).String(), "job: harness/ledger-per-repo\nkind: read\n"))
+}
+
+func (s *termsKindSuite) TestAnIntegratingRowReadsIntegrate() {
+	row := briefRow()
+	row.Integrates = []string{"wave/b"}
+	s.True(strings.HasPrefix(NewTerms(row, TermsFacts{}).String(), "job: harness/ledger-per-repo\nkind: integrate\n"))
 }
 
 // retriedRow is a job on its third attempt of four.

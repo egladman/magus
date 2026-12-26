@@ -301,14 +301,14 @@ func TestModelTierMatrixChoosesAfterTheLoadCloses(t *testing.T) {
 	reg, _, err := loadModelTiers(t, matrixDecl+`
 magus\modelTier(fun (req: ModelTierRequest) > Choice? {
     if (req.id == "default-me") { return null; }
-    return Choice{ tier = Level.high, skills = magus\agent\SkillVariant.full, reason = "{req.id}: {req.kind.value}" };
+    return Choice{ tier = Level.high, skills = magus\agent\SkillVariant.full, reason = "{req.id}: {req.evidence.value}" };
 });
 `, "claude-code")
 	require.NoError(t, err)
 	matrix := reg.ModelTierMatrix()
 	require.NotNil(t, matrix, "the root magusfile's registration reaches the registry")
 
-	got, err := matrix(t.Context(), types.ModelTierRequest{ID: "wide", Kind: types.JobKindCheck})
+	got, err := matrix(t.Context(), types.ModelTierRequest{ID: "wide", Evidence: types.JobEvidenceCheck})
 	require.NoError(t, err)
 	assert.Equal(t, &tier.Assignment{
 		Name: "high", Rank: 1, Skills: tier.SkillVariantFull,
