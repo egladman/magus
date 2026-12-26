@@ -1444,6 +1444,7 @@ func ObjectModelTierRecord(v types.ModelTierRecord, enums ffi.EnumCases) vm.Valu
 	out := vm.NewMap()
 	out.MapSet("rank", vm.IntValue(int64(v.Rank)))
 	out.MapSet("modelTier", vm.StringValue(v.ModelTier))
+	out.MapSet("kind", enums.Case("JobKind", string(v.Kind)))
 	out.MapSet("evidence", enums.Case("JobEvidence", string(v.Evidence)))
 	out.MapSet("jobs", vm.IntValue(int64(v.Jobs)))
 	out.MapSet("pass", vm.IntValue(int64(v.Pass)))
@@ -5011,6 +5012,7 @@ func ObjectModelTierRequest(v types.ModelTierRequest, enums ffi.EnumCases) vm.Va
 	out.MapSet("parent", vm.StringValue(v.Parent))
 	out.MapSet("instructions", vm.StringValue(v.Instructions))
 	out.MapSet("readOnly", vm.BoolValue(v.ReadOnly))
+	out.MapSet("kind", enums.Case("JobKind", string(v.Kind)))
 	optCheck := vm.Null
 	if v.Check != nil {
 		optCheck = ObjectLeaseCheck((*v.Check))

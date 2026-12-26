@@ -2762,6 +2762,7 @@ github.com/egladman/magus/types.Job.HoldsNoBuildSeat method func() bool
 github.com/egladman/magus/types.Job.Instructions method func() string
 github.com/egladman/magus/types.Job.Integrating method func() bool
 github.com/egladman/magus/types.Job.Job embedded github.com/egladman/magus/libs/safetyscissors/job.Job
+github.com/egladman/magus/types.Job.Kind method func() github.com/egladman/magus/libs/safetyscissors/job.Kind
 github.com/egladman/magus/types.Job.MarshalYAML method func() (any, error)
 github.com/egladman/magus/types.Job.Module method func() (github.com/egladman/magus/libs/safetyscissors/job.Job, error)
 github.com/egladman/magus/types.Job.Overdue method func(now int64) bool
@@ -2795,6 +2796,7 @@ github.com/egladman/magus/types.JobOutcome.DurationMs field int64 "json:\"durati
 github.com/egladman/magus/types.JobOutcome.Ended field int64 "json:\"ended\"                   yaml:\"ended\""
 github.com/egladman/magus/types.JobOutcome.Evidence field JobEvidence "json:\"evidence\"                yaml:\"evidence\""
 github.com/egladman/magus/types.JobOutcome.Job field string "json:\"job\"                     yaml:\"job\""
+github.com/egladman/magus/types.JobOutcome.Kind field github.com/egladman/magus/libs/safetyscissors/job.Kind "json:\"kind,omitempty\"          yaml:\"kind,omitempty\""
 github.com/egladman/magus/types.JobOutcome.Model field string "json:\"model,omitempty\"         yaml:\"model,omitempty\""
 github.com/egladman/magus/types.JobOutcome.ModelTier field string "json:\"model_tier,omitempty\"    yaml:\"model_tier,omitempty\""
 github.com/egladman/magus/types.JobOutcome.Parent field string "json:\"parent,omitempty\"        yaml:\"parent,omitempty\""
@@ -3534,6 +3536,7 @@ github.com/egladman/magus/types.ModelTierRecord.FirstPass field int "json:\"firs
 github.com/egladman/magus/types.ModelTierRecord.FirstPassLower field float64 "json:\"first_pass_lower\"  yaml:\"first_pass_lower\""
 github.com/egladman/magus/types.ModelTierRecord.ForksPerID field float64 "json:\"forks_per_id\"      yaml:\"forks_per_id\""
 github.com/egladman/magus/types.ModelTierRecord.Jobs field int "json:\"jobs\"              yaml:\"jobs\""
+github.com/egladman/magus/types.ModelTierRecord.Kind field github.com/egladman/magus/libs/safetyscissors/job.Kind "json:\"kind\"              yaml:\"kind\""
 github.com/egladman/magus/types.ModelTierRecord.MeanCostUSD field *float64 "json:\"mean_cost_usd\"     yaml:\"mean_cost_usd\""
 github.com/egladman/magus/types.ModelTierRecord.MedianTokens field *int64 "json:\"median_tokens\"     yaml:\"median_tokens\""
 github.com/egladman/magus/types.ModelTierRecord.ModelTier field string "json:\"model_tier\"        yaml:\"model_tier\""
@@ -3552,6 +3555,7 @@ github.com/egladman/magus/types.ModelTierRequest.Evidence field JobEvidence
 github.com/egladman/magus/types.ModelTierRequest.History field []ModelTierRecord
 github.com/egladman/magus/types.ModelTierRequest.ID field string
 github.com/egladman/magus/types.ModelTierRequest.Instructions field string
+github.com/egladman/magus/types.ModelTierRequest.Kind field github.com/egladman/magus/libs/safetyscissors/job.Kind
 github.com/egladman/magus/types.ModelTierRequest.Model field github.com/egladman/magus/libs/safetyscissors/job.Model
 github.com/egladman/magus/types.ModelTierRequest.Parent field string
 github.com/egladman/magus/types.ModelTierRequest.ParentRank field *int

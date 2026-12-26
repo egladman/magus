@@ -1,4 +1,5 @@
 job: harness/retry
+kind: write
 
 task
 Retry the store.

@@ -173,6 +173,30 @@ func TestNewModelTierRequestCarriesTheRowAndItsParentsRank(t *testing.T) {
 	assert.Equal(t, "-run", checkIn(t, row.Check).Args[0], "the request owns its copy of the check")
 }
 
+// tierRequestKindSuite pins that a matrix reads the kind of the row it chooses for.
+type tierRequestKindSuite struct{ suite.Suite }
+
+func TestTierRequestKind(t *testing.T) {
+	t.Parallel()
+	suite.Run(t, new(tierRequestKindSuite))
+}
+
+func (s *tierRequestKindSuite) request(row job.Job) types.ModelTierRequest {
+	return mustTierRequest(s.T(), row, nil, tierSet(s.T()), nil, nil)
+}
+
+func (s *tierRequestKindSuite) TestAReadOnlyRowAsksAsARead() {
+	s.Equal(job.KindRead, s.request(job.Job{ID: "a", ReadOnly: true}).Kind)
+}
+
+func (s *tierRequestKindSuite) TestAnIntegratingRowAsksAsAnIntegrate() {
+	s.Equal(job.KindIntegrate, s.request(job.Job{ID: "a", Integrates: []string{"wave/b"}}).Kind)
+}
+
+func (s *tierRequestKindSuite) TestARowWithWritePathsAsksAsAWrite() {
+	s.Equal(job.KindWrite, s.request(job.Job{ID: "a", Paths: job.Paths{Write: []string{"a.go"}}}).Kind)
+}
+
 func TestNewModelTierRequestLeavesRanksNilWhenNoneIsKnown(t *testing.T) {
 	t.Parallel()
 

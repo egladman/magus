@@ -1014,6 +1014,28 @@ func (s *PathsSuite) TestWithinNeverHoldsTheWholeTreeOrNothingInsideAnything() {
 	s.within("internal/job/a.go", "", false)
 }
 
+// KindSuite pins the kind read off a row that stores none.
+type KindSuite struct{ suite.Suite }
+
+func TestKindSuite(t *testing.T) { suite.Run(t, new(KindSuite)) }
+
+func (s *KindSuite) TestAReadOnlyRowReads() {
+	s.Equal(KindRead, Job{ID: "a", ReadOnly: true}.Kind())
+}
+
+func (s *KindSuite) TestARowNamingBranchesIntegrates() {
+	s.Equal(KindIntegrate, Job{ID: "a", Integrates: []string{"wave/b"}, Paths: Paths{Write: []string{"a.go"}}}.Kind())
+}
+
+func (s *KindSuite) TestAnyOtherRowWrites() {
+	s.Equal(KindWrite, Job{ID: "a", Paths: Paths{Write: []string{"a.go"}}}.Kind())
+	s.Equal(KindWrite, Job{ID: "a"}.Kind(), "a row with no paths still is not read-only")
+}
+
+func (s *KindSuite) TestReadOnlyDecidesBeforeIntegrates() {
+	s.Equal(KindRead, Job{ID: "a", ReadOnly: true, Integrates: []string{"wave/b"}}.Kind())
+}
+
 type ClaimEvidenceSuite struct{ suite.Suite }
 
 func TestClaimEvidenceSuite(t *testing.T) { suite.Run(t, new(ClaimEvidenceSuite)) }

@@ -29,11 +29,13 @@ const (
 type ModelTierMatrix func(ctx context.Context, req ModelTierRequest) (*tier.Assignment, error)
 
 // ModelTierRequest is what a matrix function reads to choose a job's tier: the row's
-// typed declaration plus the workspace's recorded outcomes. ParentRank and DeclaredRank
-// are nil when the parent or the row carries no tier.
+// typed declaration plus the workspace's recorded outcomes. Kind is the row's
+// [job.Job.Kind]. ParentRank and DeclaredRank are nil when the parent or the row carries
+// no tier.
 type ModelTierRequest struct {
 	ID, Parent, Instructions             string
 	ReadOnly                             bool
+	Kind                                 job.Kind
 	Check                                *LeaseCheck
 	Postconditions                       []Postcondition
 	Evidence                             JobEvidence
@@ -45,15 +47,16 @@ type ModelTierRequest struct {
 	History                              []ModelTierRecord
 }
 
-// ModelTierRecord is the recorded outcome of jobs at one tier and evidence. PassLower is
-// the Wilson lower bound of the pass rate; the per-job figures are means. FirstAttempts
-// counts the endings of a job's first attempt and FirstPass those that passed, with
-// FirstPassLower their Wilson lower bound; NotRetryable counts the endings classified as
-// needing a change before another attempt could help. MeanCostUSD and MedianTokens are nil,
-// unknown, unless every counted outcome carries the figure.
+// ModelTierRecord is the outcome of jobs at one tier, kind and evidence; Kind is empty
+// for outcomes stored without one. PassLower is the Wilson lower bound of the pass rate;
+// per-job figures are means. FirstAttempts counts endings of a job's first attempt,
+// FirstPass those that passed, FirstPassLower their Wilson bound. NotRetryable counts
+// endings that needed a change before a retry could help. MeanCostUSD and MedianTokens
+// are nil unless every counted outcome carries the figure.
 type ModelTierRecord struct {
 	Rank            int         `json:"rank"              yaml:"rank"`
 	ModelTier       string      `json:"model_tier"        yaml:"model_tier"`
+	Kind            job.Kind    `json:"kind"              yaml:"kind"`
 	Evidence        JobEvidence `json:"evidence"          yaml:"evidence"`
 	Jobs            int         `json:"jobs"              yaml:"jobs"`
 	Pass            int         `json:"pass"              yaml:"pass"`
@@ -89,6 +92,7 @@ type ModelTierRecord struct {
 type JobOutcome struct {
 	Job          string            `json:"job"                     yaml:"job"`
 	ModelTier    string            `json:"model_tier,omitempty"    yaml:"model_tier,omitempty"`
+	Kind         job.Kind          `json:"kind,omitempty"          yaml:"kind,omitempty"`
 	Evidence     JobEvidence       `json:"evidence"                yaml:"evidence"`
 	Skills       tier.SkillVariant `json:"skills,omitempty"        yaml:"skills,omitempty"`
 	Model        string            `json:"model,omitempty"         yaml:"model,omitempty"`

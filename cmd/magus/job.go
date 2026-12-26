@@ -1029,6 +1029,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 		fmt.Printf("forked %s, %s, with %d write path(s). Its holder reads the terms with `%s` and takes it with `%s`\n",
 			stored.ID, orDash(string(stored.State)), len(stored.Paths.Write),
 			hint.DescribeJob.With(stored.ID), hint.JobExec.With(stored.ID))
+		fmt.Printf("kind: %s\n", stored.Kind())
 		if stored.ModelTier != nil {
 			fmt.Printf("model tier: %s\n", stored.ModelTier)
 		}

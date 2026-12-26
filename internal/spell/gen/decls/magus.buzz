@@ -122,6 +122,13 @@ export enum<str> AttemptEnd {
     job = "job",
 }
 
+export enum<str> JobKind {
+    none = "",
+    read = "read",
+    write = "write",
+    integrate = "integrate",
+}
+
 export enum<str> JobEvidence {
     check = "check",
     symbol = "symbol",
@@ -1121,6 +1128,7 @@ export object UnverifiedReport {
 export object ModelTierRecord {
     rank: int = 0,
     modelTier: str = "",
+    kind: JobKind = JobKind.none,
     evidence: JobEvidence = JobEvidence.check,
     jobs: int = 0,
     pass: int = 0,
@@ -2849,6 +2857,7 @@ export object ModelTierRequest {
     parent: str = "",
     instructions: str = "",
     readOnly: bool = false,
+    kind: JobKind = JobKind.none,
     check: LeaseCheck? = null,
     postconditions: [Postcondition] = [],
     evidence: JobEvidence = JobEvidence.check,

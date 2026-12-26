@@ -37,6 +37,7 @@ func newModelTierRequest(row job.Job, rows []job.Job, set *tier.Set, models []mo
 		Parent:         row.Parent,
 		Instructions:   row.Instructions(),
 		ReadOnly:       row.ReadOnly,
+		Kind:           row.Kind(),
 		Check:          view.Check,
 		Postconditions: view.Postconditions,
 		Evidence:       jobEvidence(row),
