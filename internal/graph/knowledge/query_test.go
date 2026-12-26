@@ -834,6 +834,7 @@ func TestDirRecord(t *testing.T) {
 			{Dir: "internal/handler/mcp", Transport: "grpc", Marker: "marker:internal/httpx/b.go:40", Source: "internal/httpx/b.go:40"},
 		},
 		CalledBy: []types.DirCall{}, Children: []string{}, Files: 2,
+		Placement: types.DirPlacement{Audience: []string{"internal/handler/mcp"}, Owner: "internal/handler/mcp"},
 	}, d)
 
 	mcp, err := g.Dir("dir:internal/handler/mcp", fixtureLayers)
@@ -847,7 +848,7 @@ func TestDirRecord(t *testing.T) {
 			{Dir: "internal/httpx", Transport: "http", Marker: "marker:internal/httpx/a.go:12", Source: "internal/httpx/a.go:12"},
 			{Dir: "internal/httpx", Transport: "grpc", Marker: "marker:internal/httpx/b.go:40", Source: "internal/httpx/b.go:40"},
 		},
-		Children: []string{}, Files: 1,
+		Children: []string{}, Files: 1, Placement: types.DirPlacement{Audience: []string{}},
 	}, mcp)
 
 	root, err := g.Dir("internal", nil)

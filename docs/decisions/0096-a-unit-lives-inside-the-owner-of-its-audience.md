@@ -122,8 +122,8 @@ vocabulary there.
 
 | part | decision                                                            | State   |
 | ---- | ------------------------------------------------------------------- | ------- |
-| D1   | audience, owner and reach on each Dir record                        | planned |
-| D2   | spells declare reach segments, tests and generated files            | planned |
+| D1   | audience, owner and reach on each Dir record                        | in progress (on `graph().dir`, `dirs` and `explain dir:`; a missing path waits on D5) |
+| D2   | spells declare reach segments, tests and generated files            | planned (reach reads "not declared" until it lands) |
 | D3   | one shipped rule over the measure, judging declared zones only      | planned |
 | D4   | `types/*` declared as a zone, with its policy                       | planned |
 | D5   | `creates` on a job row, refused at fork when missing                | planned |
@@ -195,10 +195,14 @@ vocabulary there.
 
 ## Open questions
 
-- Whether `graph.imports()` separates test-file imports; the audience counts above may
-  include test-only edges.
-- How often D5 asks: the count of new directories per week was not measured.
-- The precision of D3 inside declared zones beyond the ten `types/<x>` cases; the replay
-  over the last 40 merged pull requests' new directories measures it before a tier is set.
+- How often D5 asks. The last 40 merged pull requests, `ef971658f3` to `0137f5ded0`,
+  created no directory. The last 200 created 191, 58 of them indexed packages.
+- The precision of D3 inside declared zones. In those 200, the measure put 17 new
+  packages outside their owner, and none sat under `types/`. Read by hand, 1 of the 17
+  should nest; the other 16 are wired parts, `libs/` modules or public packages. So outside
+  a declared zone it holds about 6 percent, far under the 0.8 a refusal needs.
 - What `magus session dispose` records today, and whether its record is stamped from the
   transport, which decides whether D8 extends it or adds a door.
+
+The dir imports edges leave out imports made from test files, so the audience counts above
+hold no test-only edge.

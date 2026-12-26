@@ -1662,6 +1662,9 @@ type KnowledgeExplainOutput struct {
 	// PublicAPIGap says the graph holds no symbols of the dir's language for the dir, so an
 	// empty PublicAPI is not read as a dir that offers nothing.
 	PublicAPIGap string `json:"public_api_gap,omitempty" yaml:"public_api_gap,omitempty"`
+	// Placement is a dir node's audience, owner and reach, as Dir carries them. Nil for
+	// other kinds.
+	Placement *DirPlacement `json:"placement,omitempty" yaml:"placement,omitempty"`
 }
 
 // KnowledgeResolution is how a lookup turned the name it was given into one node.
@@ -1785,6 +1788,29 @@ type Dir struct {
 	// Files counts the file nodes this directory contains directly, the ones a diagram
 	// can anchor to here.
 	Files int `json:"files" yaml:"files"`
+	// Placement is where this directory's importers say it belongs. It is a measure; a
+	// workspace's policy judges it.
+	Placement DirPlacement `json:"placement" yaml:"placement"`
+}
+
+// DirPlacement is a directory's audience, the unit owning all of it, and its reach, read
+// off the graph's imports edges. Test files and generated directories add no edge to it.
+// Readers the graph cannot see, such as another repository, are absent.
+type DirPlacement struct {
+	// Audience is every hand-written directory outside this one's subtree that imports
+	// it, sorted and never nil. Empty means no importer, or no symbol index read: see
+	// Dir.ImportsIndexed.
+	Audience []string `json:"audience" yaml:"audience"`
+	// Owner is the member of Audience that every other member is, sits under, or imports
+	// directly, the outermost when several do. Empty means the directory is shared, or
+	// has no audience.
+	Owner string `json:"owner" yaml:"owner"`
+	// Reach is the directory whose subtree this one's path lets import it, "." for any
+	// importer. It comes from the path segments the spells declare as narrowing.
+	Reach string `json:"reach" yaml:"reach"`
+	// ReachDeclared is false when no spell declares those segments. Reach is then empty
+	// and says nothing.
+	ReachDeclared bool `json:"reach_declared" yaml:"reach_declared"`
 }
 
 // DirCall is one declared call seen from a Dir.

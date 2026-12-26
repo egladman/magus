@@ -1962,12 +1962,18 @@ github.com/egladman/magus/types.Dir.ImportsIndexed field bool "json:\"imports_in
 github.com/egladman/magus/types.Dir.Language field string "json:\"language\" yaml:\"language\""
 github.com/egladman/magus/types.Dir.Layer field string "json:\"layer\" yaml:\"layer\""
 github.com/egladman/magus/types.Dir.Path field string "json:\"path\" yaml:\"path\""
+github.com/egladman/magus/types.Dir.Placement field DirPlacement "json:\"placement\" yaml:\"placement\""
 github.com/egladman/magus/types.DirCall type struct
 github.com/egladman/magus/types.DirCall.Dir field string "json:\"dir\" yaml:\"dir\""
 github.com/egladman/magus/types.DirCall.Marker field string "json:\"marker\" yaml:\"marker\""
 github.com/egladman/magus/types.DirCall.Source field string "json:\"source\" yaml:\"source\""
 github.com/egladman/magus/types.DirCall.Transport field string "json:\"transport\" yaml:\"transport\""
 github.com/egladman/magus/types.DirNotInGraph const DiagnosticCode = "MGS7005"
+github.com/egladman/magus/types.DirPlacement type struct
+github.com/egladman/magus/types.DirPlacement.Audience field []string "json:\"audience\" yaml:\"audience\""
+github.com/egladman/magus/types.DirPlacement.Owner field string "json:\"owner\" yaml:\"owner\""
+github.com/egladman/magus/types.DirPlacement.Reach field string "json:\"reach\" yaml:\"reach\""
+github.com/egladman/magus/types.DirPlacement.ReachDeclared field bool "json:\"reach_declared\" yaml:\"reach_declared\""
 github.com/egladman/magus/types.DirectCall type struct
 github.com/egladman/magus/types.DirectCall.Anchor field string "json:\"anchor\""
 github.com/egladman/magus/types.DirectCall.Project field string "json:\"project\""
@@ -2950,6 +2956,7 @@ github.com/egladman/magus/types.KnowledgeExplainOutput.DocsURL field string "jso
 github.com/egladman/magus/types.KnowledgeExplainOutput.In field []KnowledgeEdgeRef "json:\"in,omitempty\"   yaml:\"in,omitempty\""
 github.com/egladman/magus/types.KnowledgeExplainOutput.Node field KnowledgeNode "json:\"node\"           yaml:\"node\""
 github.com/egladman/magus/types.KnowledgeExplainOutput.Out field []KnowledgeEdgeRef "json:\"out,omitempty\"  yaml:\"out,omitempty\""
+github.com/egladman/magus/types.KnowledgeExplainOutput.Placement field *DirPlacement "json:\"placement,omitempty\" yaml:\"placement,omitempty\""
 github.com/egladman/magus/types.KnowledgeExplainOutput.PublicAPI field []PublicSymbol "json:\"public_api,omitempty\" yaml:\"public_api,omitempty\""
 github.com/egladman/magus/types.KnowledgeExplainOutput.PublicAPIGap field string "json:\"public_api_gap,omitempty\" yaml:\"public_api_gap,omitempty\""
 github.com/egladman/magus/types.KnowledgeExplainOutput.Resolution field KnowledgeResolution "json:\"resolution,omitempty\" yaml:\"resolution,omitempty\""
