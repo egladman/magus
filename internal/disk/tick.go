@@ -109,8 +109,9 @@ func (w Watch) begin(ctx context.Context, force bool, t thresholds) (tickPlan, e
 }
 
 // Tick samples the disk, ends the checkouts of ended jobs on every sample whatever the
-// free space, and runs at most one reclaim. A forced tick skips the sampling interval
-// and free-space triggers. The deadline comes from ctx.
+// free space, and runs at most one reclaim. Failing to end them never stops the reclaim:
+// the line says so and the error is returned after it. A forced tick skips the sampling
+// interval and free-space triggers. The deadline comes from ctx.
 func (w Watch) Tick(ctx context.Context, force bool) (ran bool, line string, err error) {
 	if err := ctx.Err(); err != nil {
 		return false, "", err
@@ -129,9 +130,12 @@ func (w Watch) Tick(ctx context.Context, force bool) (ran bool, line string, err
 	if !plan.sampled {
 		return false, "", nil
 	}
-	ended, err := w.endCheckouts(ctx)
-	if err != nil {
-		return false, "", w.stopped(ctx, "ending ended jobs' checkouts", err)
+	ended, endErr := w.endCheckouts(ctx)
+	if endErr != nil && !plan.run {
+		return false, "", w.stopped(ctx, "ending ended jobs' checkouts", endErr)
+	}
+	if endErr != nil {
+		ended = "ending ended jobs' checkouts stopped: " + endErr.Error()
 	}
 	if !plan.run {
 		if ended == "" {
@@ -142,9 +146,9 @@ func (w Watch) Tick(ctx context.Context, force bool) (ran bool, line string, err
 	}
 	line, err = w.reclaim(ctx, plan.fence, force || plan.critical, ended)
 	if err != nil {
-		return false, "", w.stopped(ctx, "a disk reclaim", err)
+		return false, "", w.stopped(ctx, "a disk reclaim", errors.Join(endErr, err))
 	}
-	return true, line, nil
+	return true, line, endErr
 }
 
 // stopped records the failure as the next notice, so the person hears of it.

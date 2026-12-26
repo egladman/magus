@@ -249,6 +249,21 @@ func (s *TickEndCheckoutsSuite) TestAFailureIsTheNextNotice() {
 	s.Equal("magus: ending ended jobs' checkouts stopped: store locked", pending)
 }
 
+func (s *TickEndCheckoutsSuite) TestAFailureStillReclaimsUnderPressure() {
+	s.w.Config = strings.Replace(s.w.Config, `"min_free_mb":0`, `"min_free_mb":51200`, 1)
+	s.err = errors.New("store locked")
+	chunks := 0
+	s.w.Chunk = func(context.Context) (int, string, error) {
+		chunks++
+		return 1, "", nil
+	}
+	ran, line, err := s.w.Tick(s.T().Context(), false)
+	s.Require().ErrorIs(err, s.err)
+	s.True(ran)
+	s.Equal(1, chunks)
+	s.Contains(line, "Did: ending ended jobs' checkouts stopped: store locked; removed 1 worktree.")
+}
+
 func (s *TickEndCheckoutsSuite) TestItsOwnLimitIsAPartialPass() {
 	s.w.EndCheckouts = func(ctx context.Context) (int, error) {
 		<-ctx.Done()
