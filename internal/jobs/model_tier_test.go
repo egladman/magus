@@ -462,12 +462,12 @@ func tieredStore(t *testing.T, set *tier.Set, matrix func(context.Context, types
 	t.Helper()
 	loc := tempLocation(t, t.TempDir())
 	loc.ModelTiers, loc.ModelTierMatrix, loc.SpawnRule = set, matrix, tierWithin
-	loc.RuleSetting = settingAt(builtin.Setting{Decision: builtin.Advise})
+	loc.RuleSetting = fixedSetting(builtin.Setting{Decision: builtin.Advise})
 	return NewStore(loc)
 }
 
-// settingAt reads every rule's setting as s.
-func settingAt(s builtin.Setting) func(context.Context, string) (builtin.Setting, error) {
+// fixedSetting reads every rule's setting as s.
+func fixedSetting(s builtin.Setting) func(context.Context, string) (builtin.Setting, error) {
 	return func(context.Context, string) (builtin.Setting, error) { return s, nil }
 }
 
@@ -692,7 +692,7 @@ func TestStoreRefusesAChildAboveItsParentsTierUnderDeny(t *testing.T) {
 	t.Parallel()
 
 	s := tieredStore(t, tierSet(t), nil)
-	s.ruleSetting = settingAt(denied)
+	s.ruleSetting = fixedSetting(denied)
 	parent := lease("p")
 	parent.Agent.Model = job.Model{Tier: "routine"}
 	seed(t, s, parent)
@@ -743,7 +743,7 @@ func TestStoreRefusesReparentingUnderALowerTierUnderDeny(t *testing.T) {
 	t.Parallel()
 
 	s := tieredStore(t, tierSet(t), nil)
-	s.ruleSetting = settingAt(denied)
+	s.ruleSetting = fixedSetting(denied)
 	low := lease("low")
 	low.Agent.Model = job.Model{Tier: "routine"}
 	seed(t, s, low)
@@ -773,7 +773,7 @@ func (s *refuseAboveParentSuite) SetupTest() {
 }
 
 func (s *refuseAboveParentSuite) refuse(plan []job.Job, ceiling builtin.Setting) error {
-	return refuseAboveParent(s.T().Context(), s.set, tierWithin, settingAt(ceiling), s.child, plan)
+	return refuseAboveParent(s.T().Context(), s.set, tierWithin, fixedSetting(ceiling), s.child, plan)
 }
 
 func (s *refuseAboveParentSuite) TestAParentMissingFromThePlanBoundsNothing() {
@@ -805,12 +805,12 @@ func (s *refuseAboveParentSuite) TestAProvenPairUnderOffIsAllowed() {
 }
 
 func (s *refuseAboveParentSuite) TestAWorkspaceWithoutTiersBoundsNothing() {
-	s.NoError(refuseAboveParent(s.T().Context(), nil, tierWithin, settingAt(denied), s.child, s.proven))
+	s.NoError(refuseAboveParent(s.T().Context(), nil, tierWithin, fixedSetting(denied), s.child, s.proven))
 }
 
 // A proven pair with no rule is refused, never allowed.
 func (s *refuseAboveParentSuite) TestAProvenPairWithNoRuleIsRefused() {
-	s.ErrorContains(refuseAboveParent(s.T().Context(), s.set, nil, settingAt(denied), s.child, s.proven), "no spawn rule")
+	s.ErrorContains(refuseAboveParent(s.T().Context(), s.set, nil, fixedSetting(denied), s.child, s.proven), "no spawn rule")
 }
 
 func (s *refuseAboveParentSuite) TestAProvenPairWithNoSettingReaderIsRefused() {
@@ -879,7 +879,7 @@ func (s *forkAboveParentSuite) TestForkNotesSayNothingOfAForkAtItsParentsTier() 
 }
 
 func (s *forkAboveParentSuite) TestOffLetsAForkThroughAndSilencesForkNotes() {
-	s.store.ruleSetting = settingAt(builtin.Setting{Decision: builtin.Off})
+	s.store.ruleSetting = fixedSetting(builtin.Setting{Decision: builtin.Off})
 
 	notes := s.notes()
 
