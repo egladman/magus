@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egladman/magus/libs/conventions/internal/gitdiff"
+	"github.com/egladman/magus/libs/conventions/internal/deviation"
 	"github.com/egladman/magus/libs/conventions/internal/source"
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
@@ -21,10 +21,10 @@ const message = "this rewrites a whole JSON document as local state: keep an " +
 // Options configures the analyzer returned by [New]. At least one of
 // StateRoots, StateSegments and StateFields must name where state lives.
 type Options struct {
-	// Base is the revision a change is measured against, such as origin/main.
-	// Only a write on a line changed since its merge base with HEAD is
-	// reported.
-	Base string `json:"base"`
+	// Module makes each file answer to the analyzers.yaml of the nearest module
+	// at or above it. Empty reads the one analyzers.yaml in the working
+	// directory.
+	Module string `json:"module"`
 
 	// StateRoots are functions returning a state directory, as
 	// "<import path>.<name>".
@@ -50,15 +50,14 @@ type Options struct {
 	Hint string `json:"hint"`
 }
 
-// New returns the analyzer configured by opts. It reports a write, or an
-// os.Rename into place, that publishes the bytes of a JSON marshal at a state
-// path. Rewriting the document erases a concurrent writer's update.
+// New returns the analyzer configured by opts. It reports every write, or
+// os.Rename into place, that publishes JSON marshal bytes at a state path.
+// Rewriting the document erases a concurrent writer's update. Its exits and
+// baseline rows, the jsonlstate key of analyzers.yaml, name the enclosing
+// function.
 //
-// New errors when no base or state path is named or a name is malformed.
+// New errors when no state path is named or a name is malformed.
 func New(opts Options) (*analysis.Analyzer, error) {
-	if opts.Base == "" {
-		return nil, errors.New("jsonlstate: no base revision to measure a change against")
-	}
 	if len(opts.StateRoots) == 0 && len(opts.StateSegments) == 0 &&
 		len(opts.StateFields) == 0 {
 		return nil, errors.New("jsonlstate: no state-roots, state-segments or " +
@@ -78,61 +77,55 @@ func New(opts Options) (*analysis.Analyzer, error) {
 	if slices.Contains(opts.StateSegments, "") {
 		return nil, errors.New("jsonlstate: an empty state segment matches every path")
 	}
-	return newWith(opts, gitdiff.New(opts.Base)), nil
-}
-
-func newWith(opts Options, changes changeSource) *analysis.Analyzer {
+	ledgers := deviation.NewLedgers("jsonlstate", opts.Module)
 	return &analysis.Analyzer{
 		Name: "jsonlstate",
 		Doc:  "report a whole JSON document written as local state",
-		Run:  func(pass *analysis.Pass) (any, error) { return nil, run(pass, opts, changes) },
-	}
+		Run:  func(pass *analysis.Pass) (any, error) { return nil, run(pass, opts, ledgers) },
+	}, nil
 }
 
-type changeSource interface {
-	// Lines returns the changed lines of the working copy.
-	Lines(path string) ([]gitdiff.Span, error)
-}
-
-func run(pass *analysis.Pass, opts Options, changes changeSource) error {
+func run(pass *analysis.Pass, opts Options, ledgers *deviation.Ledgers) error {
+	tally := ledgers.Tally(pass)
 	// Only type-checked files: an ignored file has no types to resolve a call.
 	for _, f := range pass.Files {
 		if source.IsTest(pass, f) {
 			continue
 		}
-		changed, err := changes.Lines(source.Name(pass, f))
-		if err != nil {
-			return fmt.Errorf("jsonlstate: %w", err)
-		}
-		if len(changed) == 0 {
-			continue
-		}
 		for _, decl := range f.Decls {
-			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Body != nil {
-				w := &walker{
-					pass: pass, opts: opts, changed: changed,
-					doc: map[types.Object]bool{}, state: map[types.Object]bool{},
-				}
-				w.function(fn.Body)
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			w := &walker{pass: pass, opts: opts, doc: map[types.Object]bool{}, state: map[types.Object]bool{}}
+			w.function(fn.Body)
+			if len(w.found) == 0 {
+				continue
+			}
+			kept, err := tally.Keeps(f, source.FuncKey(fn))
+			if err != nil {
+				return err
+			}
+			if kept {
+				continue
+			}
+			for _, call := range w.found {
+				pass.Reportf(call.Pos(), "%s", source.Hint(message, opts.Hint))
 			}
 		}
 	}
-	return nil
+	return tally.ReportStale(opts.Hint)
 }
 
 func (w *walker) report(call *ast.CallExpr) {
-	from := w.pass.Fset.Position(call.Pos()).Line
-	to := w.pass.Fset.Position(call.End()).Line
-	if gitdiff.Overlaps(w.changed, from, to) {
-		w.pass.Reportf(call.Pos(), "%s", source.Hint(message, w.opts.Hint))
-	}
+	w.found = append(w.found, call)
 }
 
 type walker struct {
 	pass *analysis.Pass
 	opts Options
-	// changed holds this file's lines changed since the base.
-	changed []gitdiff.Span
+	// found holds the calls that publish a document at a state path.
+	found []*ast.CallExpr
 	// doc holds variables assigned a marshal result; state, a state path.
 	doc   map[types.Object]bool
 	state map[types.Object]bool

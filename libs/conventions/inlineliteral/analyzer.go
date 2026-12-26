@@ -6,7 +6,6 @@ import (
 	"go/types"
 
 	"github.com/egladman/magus/libs/conventions/internal/deviation"
-	"github.com/egladman/magus/libs/conventions/internal/gitdiff"
 	"github.com/egladman/magus/libs/conventions/internal/thin"
 	"golang.org/x/tools/go/analysis"
 )
@@ -17,10 +16,6 @@ type Options struct {
 	// to the analyzers.yaml of the nearest module at or above it. Empty reads
 	// the one analyzers.yaml in the working directory.
 	Module string `json:"module"`
-
-	// Base is the revision a change is measured against, such as origin/main.
-	// The comparison point is its merge base with HEAD.
-	Base string `json:"base"`
 
 	// MaxSites is the most use sites a reported function has. A function
 	// used more often than this has earned its name.
@@ -35,28 +30,21 @@ type Options struct {
 	Hint string `json:"hint"`
 }
 
-// New returns the analyzer configured by opts. It reports a private function
-// returning one literal value, with at most MaxSites use sites, once a change
-// touches it. Its exits are the inlineliteral key of each project's
-// analyzers.yaml. New errors on no base or a max-sites below 1.
+// New returns the analyzer configured by opts. It reports every private
+// function of the package returning one literal value, with at most MaxSites
+// use sites. Its exits and baseline rows are the inlineliteral key of each
+// project's analyzers.yaml. New errors on a max-sites below 1.
 func New(opts Options) (*analysis.Analyzer, error) {
-	if opts.Base == "" {
-		return nil, errors.New("inlineliteral: no base revision to measure a change against")
-	}
-	return newWith(opts, gitdiff.New(opts.Base))
-}
-
-func newWith(opts Options, changes thin.Changes) (*analysis.Analyzer, error) {
 	if opts.MaxSites < 1 {
 		return nil, errors.New("inlineliteral: max-sites is required and must be at least 1")
 	}
 	rule := thin.Rule{
 		Keep: keep, MaxSites: opts.MaxSites, MaxRepeatedText: opts.MaxRepeatedText,
-		Changes: changes, Ledgers: deviation.NewLedgers("inlineliteral", opts.Module), Hint: opts.Hint,
+		Ledgers: deviation.NewLedgers("inlineliteral", opts.Module), Hint: opts.Hint,
 	}
 	return &analysis.Analyzer{
 		Name: "inlineliteral",
-		Doc:  "report a private function that a change touches, that returns one literal value and has few use sites",
+		Doc:  "report a private function that returns one literal value and has few use sites",
 		Run: func(pass *analysis.Pass) (any, error) {
 			departures, err := thin.Judge(pass, rule)
 			if err != nil {

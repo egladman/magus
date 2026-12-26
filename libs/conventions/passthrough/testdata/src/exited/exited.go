@@ -1,4 +1,4 @@
-package exited // want `exit for gone in exited/exited.go names no helper`
+package exited // want `for gone in exited/exited.go names nothing this rule reports`
 
 import "strings"
 

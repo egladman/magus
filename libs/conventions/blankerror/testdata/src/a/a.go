@@ -3,11 +3,11 @@ package a
 import "os"
 
 func untouched() {
-	_ = os.Remove("x")
+	_ = os.Remove("flagged")
 }
 
 func edited() {
-	_ = os.Remove("x")
+	_ = os.Remove("flagged")
 	println("after")
 }
 

@@ -1,9 +1,10 @@
 package jsonlstate
 
 import (
+	"os"
+	"strings"
 	"testing"
 
-	"github.com/egladman/magus/libs/conventions/internal/gitdiff"
 	"github.com/stretchr/testify/suite"
 	"golang.org/x/tools/go/analysis/analysistest"
 )
@@ -18,7 +19,6 @@ func TestAnalyzerSuite(t *testing.T) {
 
 func (s *AnalyzerSuite) options() Options {
 	return Options{
-		Base:          "origin/main",
 		StateRoots:    []string{"a.stateDir"},
 		StateSegments: []string{".magus"},
 		StateFields:   []string{"a.store.path"},
@@ -27,36 +27,56 @@ func (s *AnalyzerSuite) options() Options {
 	}
 }
 
+// policy writes body as analyzers.yaml in a fresh working directory, where an
+// analyzer with no module reads it. It returns the testdata directory it left.
+func (s *AnalyzerSuite) policy(body string) string {
+	testdata := analysistest.TestData()
+	s.T().Chdir(s.T().TempDir())
+	s.Require().NoError(os.WriteFile("analyzers.yaml", []byte(body), 0o600))
+	return testdata
+}
+
+// TestReportsWholeDocumentWrites judges every function of the package, with no
+// change to measure.
 func (s *AnalyzerSuite) TestReportsWholeDocumentWrites() {
-	analyzer := newWith(s.options(), lines{{From: 1, To: 1000}})
-	analysistest.Run(s.T(), analysistest.TestData(), analyzer, "a")
+	testdata := s.policy("")
+	analyzer, err := New(s.options())
+	s.Require().NoError(err)
+	analysistest.Run(s.T(), testdata, analyzer, "a")
 }
 
-func (s *AnalyzerSuite) TestUnchangedLinesAreNotReported() {
-	analyzer := newWith(s.options(), lines{{From: 1, To: 1}})
-	for _, r := range analysistest.Run(discard{}, analysistest.TestData(), analyzer, "a") {
-		s.Empty(r.Diagnostics)
+func (s *AnalyzerSuite) TestABaselineRowAbsorbsAndAStaleOneIsReported() {
+	testdata := s.policy(`jsonlstate:
+  baseline:
+    - {path: a/a.go, symbol: rewriteUnderRoot}
+    - {path: a/a.go, symbol: gone}
+`)
+	analyzer, err := New(s.options())
+	s.Require().NoError(err)
+	var writes, stale int
+	for _, r := range analysistest.Run(discard{}, testdata, analyzer, "a") {
+		for _, d := range r.Diagnostics {
+			switch {
+			case strings.Contains(d.Message, "rewrites a whole JSON document"):
+				writes++
+			case strings.Contains(d.Message, "the baseline row for gone in a/a.go names nothing this rule reports"):
+				stale++
+			default:
+				s.Fail("unexpected diagnostic", d.Message)
+			}
+		}
 	}
+	s.Equal(5, writes, "the six writes less rewriteUnderRoot's")
+	s.Equal(1, stale)
 }
 
-func (s *AnalyzerSuite) TestNewRequiresABase() {
-	opts := s.options()
-	opts.Base = ""
-	_, err := New(opts)
-	s.Require().ErrorContains(err, "no base revision")
-}
-
-type lines []gitdiff.Span
-
-func (l lines) Lines(string) ([]gitdiff.Span, error) { return l, nil }
-
-// discard drops analysistest's verdict: the want comments expect reports.
+// discard drops analysistest's verdict: the want comments expect every write.
 type discard struct{}
 
 func (discard) Errorf(string, ...any) {}
 
 func (s *AnalyzerSuite) TestNewNeedsAStatePath() {
-	_, err := New(Options{Base: "origin/main"})
+	_, err := New(Options{})
 	s.Require().ErrorContains(err, "no state-roots")
 }
 

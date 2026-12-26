@@ -51,10 +51,37 @@ func (s *LedgerSuite) TestAnUnknownFieldIsRefused() {
 	s.ErrorContains(err, "field resaon not found")
 }
 
-func (s *LedgerSuite) TestABaselineIsRefused() {
+func (s *LedgerSuite) TestABaselineRowIsAccepted() {
 	s.policy("inlineliteral:\n  baseline:\n    - {path: a.go, symbol: f}\n")
+	l, err := load("inlineliteral", ".", false)
+	s.Require().NoError(err)
+	s.True(l.Accepts("a.go", "f"))
+	s.Equal([]Row{{Path: "a.go", Symbol: "f"}}, l.Baseline("a.go"))
+	s.Empty(l.In("a.go"))
+}
+
+func (s *LedgerSuite) TestABaselineRowNamesASymbol() {
+	s.policy("inlineliteral:\n  baseline:\n    - {path: a.go}\n")
 	_, err := load("inlineliteral", ".", false)
-	s.ErrorContains(err, "field baseline not found")
+	s.ErrorContains(err, "a baseline row needs a path and a symbol")
+}
+
+func (s *LedgerSuite) TestABaselineRowCarriesNoReason() {
+	s.policy("inlineliteral:\n  baseline:\n    - {path: a.go, symbol: f, reason: later}\n")
+	_, err := load("inlineliteral", ".", false)
+	s.ErrorContains(err, "field reason not found")
+}
+
+func (s *LedgerSuite) TestARowBothExitAndBaselineIsRefused() {
+	s.policy("inlineliteral:\n  exits:\n    - {path: a.go, symbol: f, reason: kept}\n  baseline:\n    - {path: a.go, symbol: f}\n")
+	_, err := load("inlineliteral", ".", false)
+	s.ErrorContains(err, "f in a.go is both an exit and a baseline row")
+}
+
+func (s *LedgerSuite) TestADuplicateBaselineRowIsRefused() {
+	s.policy("inlineliteral:\n  baseline:\n    - {path: a.go, symbol: f}\n    - {path: a.go, symbol: f}\n")
+	_, err := load("inlineliteral", ".", false)
+	s.ErrorContains(err, "f in a.go is listed twice")
 }
 
 func (s *LedgerSuite) TestNoFileHoldsNoExits() {
@@ -75,4 +102,10 @@ func (s *LedgerSuite) TestAnExitNamingAMissingFileIsALoadError() {
 	s.policy(file)
 	_, err := load("inlineliteral", ".", true)
 	s.ErrorContains(err, "the exit for defaults names a/b.go, which is not a file under .")
+}
+
+func (s *LedgerSuite) TestABaselineRowNamingAMissingFileIsALoadError() {
+	s.policy("inlineliteral:\n  baseline:\n    - {path: a/b.go, symbol: f}\n")
+	_, err := load("inlineliteral", ".", true)
+	s.ErrorContains(err, "the baseline row for f names a/b.go, which is not a file under .")
 }

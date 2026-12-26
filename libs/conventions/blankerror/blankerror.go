@@ -1,119 +1,81 @@
 package blankerror
 
 import (
-	"errors"
-	"fmt"
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"go/types"
 	"strings"
 
-	"github.com/egladman/magus/libs/conventions/internal/gitdiff"
+	"github.com/egladman/magus/libs/conventions/internal/deviation"
 	"github.com/egladman/magus/libs/conventions/internal/source"
 	"golang.org/x/tools/go/analysis"
 )
 
-const message = "this drops an error with a blank assignment, and %s holds more of them than at %s: " +
+const message = "this drops an error with a blank assignment: " +
 	"handle it, return it, or say why dropping it is safe in a comment on the same line"
 
 // Options configures the analyzer returned by [New].
 type Options struct {
-	// Base is the revision a change is measured against, such as origin/main.
-	// The comparison point is its merge base with HEAD.
-	Base string `json:"base"`
+	// Module makes each file answer to the analyzers.yaml of the nearest module
+	// at or above it. Empty reads the one analyzers.yaml in the working
+	// directory.
+	Module string `json:"module"`
 
 	// Hint is appended to every diagnostic: the repository's own remedy.
 	Hint string `json:"hint"`
 }
 
-// New returns the analyzer configured by opts. It reports a blank-assigned
-// error on a changed line of a touched function, when the function holds more
-// of them than at the base. A comment on the assignment's line is its reason.
-// New errors on no base, which would leave every function a bystander.
+// New returns the analyzer configured by opts. It reports every blank-assigned
+// error in the package's non-test files. A comment on the assignment's line is
+// its reason. Its exits and baseline rows are the blankerror key of each
+// project's analyzers.yaml, naming a function as "Name" or "Recv.Name".
 func New(opts Options) (*analysis.Analyzer, error) {
-	if opts.Base == "" {
-		return nil, errors.New("blankerror: no base revision to measure a change against")
-	}
-	return newWith(opts, gitdiff.New(opts.Base)), nil
-}
-
-func newWith(opts Options, changes changeSource) *analysis.Analyzer {
+	ledgers := deviation.NewLedgers("blankerror", opts.Module)
 	return &analysis.Analyzer{
 		Name: "blankerror",
-		Doc:  "report a blank-assigned error that a change adds to a function it touches",
+		Doc:  "report a blank-assigned error with no reason on its line",
 		Run: func(pass *analysis.Pass) (any, error) {
-			return nil, run(pass, opts, changes)
+			return nil, run(pass, opts, ledgers)
 		},
-	}
+	}, nil
 }
 
-type changeSource interface {
-	// File returns the changed lines of the working copy and the file's text
-	// at the base, nil when the base lacks the file.
-	File(path string) (changed []gitdiff.Span, base []byte, err error)
-
-	Rev() string
-}
-
-func run(pass *analysis.Pass, opts Options, changes changeSource) error {
-	files, err := source.Files(pass)
-	if err != nil {
-		return err
-	}
-	for _, f := range files {
+func run(pass *analysis.Pass, opts Options, ledgers *deviation.Ledgers) error {
+	tally := ledgers.Tally(pass)
+	for _, f := range pass.Files {
 		if source.IsTest(pass, f) {
 			continue
 		}
-		name := source.Name(pass, f)
-		changed, base, err := changes.File(name)
-		if err != nil {
-			return fmt.Errorf("blankerror: %w", err)
-		}
-		if len(changed) == 0 {
-			continue
-		}
-		before, err := baseCounts(base)
-		if err != nil {
-			return fmt.Errorf("counting blank errors at the base of %s: %w", name, err)
-		}
-		checkFile(pass, opts, f, changed, before, changes.Rev())
-	}
-	return nil
-}
-
-func checkFile(pass *analysis.Pass, opts Options, f *ast.File, changed []gitdiff.Span, before map[string]int, rev string) {
-	touched := map[string]bool{}
-	sites := map[string][]*ast.AssignStmt{}
-	var order []string
-	for _, decl := range f.Decls {
-		d, ok := decl.(*ast.FuncDecl)
-		if !ok || d.Body == nil {
-			continue
-		}
-		key := source.FuncKey(d)
-		if _, seen := sites[key]; !seen {
-			order = append(order, key)
-		}
-		start, end := pass.Fset.Position(d.Pos()).Line, pass.Fset.Position(d.End()).Line
-		touched[key] = touched[key] || gitdiff.Overlaps(changed, start, end)
-		sites[key] = append(sites[key], sitesIn(pass.Fset, f, d)...)
-	}
-	for _, key := range order {
-		if !touched[key] || len(sites[key]) <= before[key] {
-			continue
-		}
-		for _, as := range sites[key] {
-			from, to := pass.Fset.Position(as.Pos()).Line, pass.Fset.Position(as.End()).Line
-			if gitdiff.Overlaps(changed, from, to) && dropsError(pass, as) {
-				pass.Reportf(as.Pos(), "%s", source.Hint(fmt.Sprintf(message, key, rev), opts.Hint))
+		for _, decl := range f.Decls {
+			d, ok := decl.(*ast.FuncDecl)
+			if !ok || d.Body == nil {
+				continue
+			}
+			var dropped []*ast.AssignStmt
+			for _, as := range sitesIn(pass.Fset, f, d) {
+				if dropsError(pass, as) {
+					dropped = append(dropped, as)
+				}
+			}
+			if len(dropped) == 0 {
+				continue
+			}
+			kept, err := tally.Keeps(f, source.FuncKey(d))
+			if err != nil {
+				return err
+			}
+			if kept {
+				continue
+			}
+			for _, as := range dropped {
+				pass.Reportf(as.Pos(), "%s", source.Hint(message, opts.Hint))
 			}
 		}
 	}
+	return tally.ReportStale(opts.Hint)
 }
 
-// sitesIn lists the reasonless blank assignments from a call in d. It reads
-// syntax only, so the count means the same at the base, where nothing is typed.
+// sitesIn lists the reasonless blank assignments from a call in d.
 func sitesIn(fset *token.FileSet, f *ast.File, d *ast.FuncDecl) []*ast.AssignStmt {
 	var sites []*ast.AssignStmt
 	ast.Inspect(d.Body, func(n ast.Node) bool {
@@ -195,24 +157,4 @@ func dropsError(pass *analysis.Pass, as *ast.AssignStmt) bool {
 		}
 	}
 	return false
-}
-
-// baseCounts counts the reasonless blank assignments per function in the base
-// text. A file the base lacks counts nothing.
-func baseCounts(base []byte) (map[string]int, error) {
-	counts := map[string]int{}
-	if base == nil {
-		return counts, nil
-	}
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "base.go", base, parser.ParseComments|parser.SkipObjectResolution)
-	if err != nil {
-		return nil, err
-	}
-	for _, decl := range f.Decls {
-		if d, ok := decl.(*ast.FuncDecl); ok && d.Body != nil {
-			counts[source.FuncKey(d)] += len(sitesIn(fset, f, d))
-		}
-	}
-	return counts, nil
 }

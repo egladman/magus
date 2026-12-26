@@ -2,7 +2,6 @@ package blankerror
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -19,74 +18,74 @@ func TestBlankError(t *testing.T) {
 	suite.Run(t, new(AnalyzerSuite))
 }
 
-func (s *AnalyzerSuite) TestNewRequiresABase() {
-	_, err := New(Options{})
-	s.Require().Error(err)
+// finding is one diagnostic by line.
+type finding struct {
+	line    int
+	message string
 }
 
-const baseSource = `package a
-
-import "os"
-
-func untouched() {
-	_ = os.Remove("x")
-}
-
-func edited() {
-	_ = os.Remove("x")
-	println("before")
-}
-
-func adds() {
-	println("before")
-}
-
-func reasoned() {
-	println("before")
-}
-
-func fixes() {
-	println("before")
-}
-`
-
-// TestOnlyTouchedFunctionsAreCharged commits baseSource, then analyzes
-// testdata/src/a/a.go as the working copy of that repository.
-func (s *AnalyzerSuite) TestOnlyTouchedFunctionsAreCharged() {
-	if _, err := exec.LookPath("git"); err != nil {
-		s.T().Skip("needs git")
-	}
-	root := s.T().TempDir()
-	pkg := filepath.Join(root, "src", "a")
-	s.Require().NoError(os.MkdirAll(pkg, 0o755))
-	head, err := os.ReadFile(filepath.Join("testdata", "src", "a", "a.go"))
+// run analyzes testdata/src/a with body as the analyzers.yaml of a fresh
+// working directory.
+func (s *AnalyzerSuite) run(body string) []finding {
+	testdata, err := filepath.Abs("testdata")
 	s.Require().NoError(err)
-	s.Require().NoError(os.WriteFile(filepath.Join(pkg, "a.go"), []byte(baseSource), 0o644))
-	for _, args := range [][]string{
-		{"init", "-q"},
-		{"add", "."},
-		{"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "base"},
-	} {
-		out, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput()
-		s.Require().NoError(err, string(out))
-	}
-	s.Require().NoError(os.WriteFile(filepath.Join(pkg, "a.go"), head, 0o644))
-
-	analyzer, err := New(Options{Base: "HEAD"})
+	s.T().Chdir(s.T().TempDir())
+	s.Require().NoError(os.WriteFile("analyzers.yaml", []byte(body), 0o600))
+	analyzer, err := New(Options{})
 	s.Require().NoError(err)
-	var got []int
-	for _, r := range analysistest.Run(discard{}, root, analyzer, "a") {
+	var got []finding
+	for _, r := range analysistest.Run(discard{}, testdata, analyzer, "a") {
 		for _, d := range r.Diagnostics {
-			got = append(got, r.Pass.Fset.Position(d.Pos).Line)
+			got = append(got, finding{line: r.Pass.Fset.Position(d.Pos).Line, message: d.Message})
 		}
 	}
+	return got
+}
+
+// flagged lists the lines of a.go that drop an error with no reason, except
+// those inside the functions skip names.
+func (s *AnalyzerSuite) flagged(skip ...string) []int {
+	src, err := os.ReadFile(filepath.Join("testdata", "src", "a", "a.go"))
+	s.Require().NoError(err)
 	var want []int
-	for i, line := range strings.Split(string(head), "\n") {
-		if strings.Contains(line, `"flagged"`) {
+	skipping := false
+	for i, line := range strings.Split(string(src), "\n") {
+		if strings.HasPrefix(line, "func ") {
+			skipping = false
+			for _, name := range skip {
+				skipping = skipping || strings.HasPrefix(line, "func "+name+"(")
+			}
+		}
+		if !skipping && strings.Contains(line, `"flagged"`) {
 			want = append(want, i+1)
 		}
 	}
-	s.Equal(want, got)
+	return want
+}
+
+func lines(fs []finding) []int {
+	var out []int
+	for _, f := range fs {
+		out = append(out, f.line)
+	}
+	return out
+}
+
+func (s *AnalyzerSuite) TestEveryReasonlessBlankErrorIsReported() {
+	s.Equal(s.flagged(), lines(s.run("")))
+}
+
+func (s *AnalyzerSuite) TestABaselineRowAbsorbsAndAStaleOneIsReported() {
+	want := s.flagged("untouched")
+	got := s.run(`blankerror:
+  baseline:
+    - {path: a/a.go, symbol: untouched}
+    - {path: a/a.go, symbol: gone}
+`)
+	s.Require().NotEmpty(got)
+	s.Equal(1, got[len(got)-1].line)
+	s.Contains(got[len(got)-1].message, "the baseline row for gone in a/a.go names nothing this rule reports")
+	s.Equal(want, lines(got[:len(got)-1]))
 }
 
 // discard takes analysistest's verdict out of the run: a want comment would

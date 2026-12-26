@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/egladman/magus/libs/conventions/internal/deviation"
-	"github.com/egladman/magus/libs/conventions/internal/gitdiff"
 	"github.com/egladman/magus/libs/conventions/internal/source"
 	"golang.org/x/tools/go/analysis"
 )
@@ -29,17 +28,8 @@ type Rule struct {
 	// ValueUseExempt skips a helper some site passes as a value.
 	ValueUseExempt bool
 
-	// Changes scopes the rule to a change. A helper is reported only when a
-	// changed line meets its declaration, so the tree's helpers are bystanders.
-	Changes Changes
-
 	Ledgers *deviation.Ledgers
 	Hint    string
-}
-
-// Changes reports the changed lines of a file, as [gitdiff.Changes] does.
-type Changes interface {
-	Lines(path string) ([]gitdiff.Span, error)
 }
 
 // Departure is a helper the rule reports, with the shape Keep named.
@@ -48,9 +38,9 @@ type Departure struct {
 	Shape string
 }
 
-// Judge returns the helpers of pass that depart from rule, that a change
-// touches, and that no exit accepts. It reports each exit naming a file of
-// pass whose function does not depart, which is stale.
+// Judge returns the helpers of pass that depart from rule and that no exit or
+// baseline row keeps. It reports each row naming a file of pass whose function
+// does not depart, which is stale.
 func Judge(pass *analysis.Pass, rule Rule) ([]Departure, error) {
 	files, err := source.Files(pass)
 	if err != nil {
@@ -63,8 +53,8 @@ func Judge(pass *analysis.Pass, rule Rule) ([]Departure, error) {
 		shapes[h] = shape
 		return ok
 	})
+	tally := rule.Ledgers.Tally(pass)
 	var out []Departure
-	departing := map[string]bool{}
 	for _, h := range helpers {
 		if h.Uses() > rule.MaxSites || (rule.ValueUseExempt && h.ValueUse()) {
 			continue
@@ -72,49 +62,18 @@ func Judge(pass *analysis.Pass, rule Rule) ([]Departure, error) {
 		if h.Uses() > 1 && textRunes(h.Expr) > rule.MaxRepeatedText {
 			continue
 		}
-		ledger, rel, ok, err := rule.Ledgers.Place(pass, h.File)
+		kept, err := tally.Keeps(h.File, h.Func.Name())
 		if err != nil {
 			return nil, err
 		}
-		if ok && ledger.Accepts(rel, h.Func.Name()) {
-			departing[rel+"#"+h.Func.Name()] = true
-			continue
-		}
-		touched, err := touches(pass, rule.Changes, h)
-		if err != nil {
-			return nil, err
-		}
-		if touched {
+		if !kept {
 			out = append(out, Departure{Helper: h, Shape: shapes[h]})
 		}
 	}
-	// An exit for a file this build excludes cannot be judged here; the
-	// platform that compiles it reads it.
-	for _, f := range pass.Files {
-		ledger, rel, ok, err := rule.Ledgers.Place(pass, f)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			continue
-		}
-		for _, x := range ledger.In(rel) {
-			if !departing[rel+"#"+x.Symbol] {
-				pass.Reportf(f.Package, "%s", source.Hint(fmt.Sprintf(
-					"the exit for %s in %s names no helper this rule reports: delete it", x.Symbol, rel), rule.Hint))
-			}
-		}
+	if err := tally.ReportStale(rule.Hint); err != nil {
+		return nil, err
 	}
 	return out, nil
-}
-
-func touches(pass *analysis.Pass, changes Changes, h *Helper) (bool, error) {
-	changed, err := changes.Lines(source.Name(pass, h.File))
-	if err != nil {
-		return false, fmt.Errorf("%s: %w", pass.Analyzer.Name, err)
-	}
-	from, to := pass.Fset.Position(h.Decl.Pos()).Line, pass.Fset.Position(h.Decl.End()).Line
-	return gitdiff.Overlaps(changed, from, to), nil
 }
 
 // Report reports d at each site with the edit that inlines it. Sites in
