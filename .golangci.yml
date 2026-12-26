@@ -115,6 +115,24 @@ linters:
             - pkg: github.com/egladman/magus/
               desc: types may depend on spells, libs/text/identifier, libs/diagnostics, libs/reagent/object, libs/reagent/enum, libs/safetyscissors/budget, verdict, tier and job, libs/codec/json and its own domain packages, nothing else in magus
 
+        # vcs/checkout records checkouts and asks its caller who made and uses each. Every
+        # deny ends in `$`, since depguard matches prefixes.
+        checkout-knows-no-jobs:
+          list-mode: lax
+          files:
+            - "${base-path}/vcs/checkout/*.go"
+          deny:
+            - pkg: github.com/egladman/magus/types$
+              desc: the job rows live there, and a caller passes what it read from them
+            - pkg: github.com/egladman/magus/internal/jobs$
+              desc: a caller joins the job rows to the checkouts
+            - pkg: github.com/egladman/magus/libs/safetyscissors/job$
+              desc: a checkout's makers and users are names here
+            - pkg: github.com/egladman/magus/internal/disk$
+              desc: the disk reclaim reads this package, never the reverse
+            - pkg: github.com/egladman/magus/std$
+              desc: std wires this package to the host
+
         # libs/conventions, libs/proofread and libs/testpairing are magus-repo policy, never shipped.
         root-imports-no-repo-policy:
           list-mode: lax

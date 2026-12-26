@@ -1868,3 +1868,30 @@ func (s *unheldSuite) listed(store *Store) []job.Job {
 	s.Require().NoError(err)
 	return rows
 }
+
+type checkoutMapsSuite struct{ suite.Suite }
+
+func TestCheckoutMaps(t *testing.T) { suite.Run(t, new(checkoutMapsSuite)) }
+
+func (s *checkoutMapsSuite) TestACheckoutAJobMadeIsKnownWhereverItSits() {
+	row := func(id, root string, made bool, removed int64) types.Job {
+		return types.Job{Job: job.Job{ID: id, State: job.StatePass, Worktree: &job.Worktree{Root: root, Made: made, Removed: removed}}}
+	}
+	made := MadeCheckouts(types.JobList{Jobs: []types.Job{
+		row("made", "/repos/magus-wt-made", true, 0),
+		row("adopted", "/repos/magus-wt-adopted", false, 0),
+		row("removed", "/repos/magus-wt-removed", true, 1766650000),
+		row("relative", "magus-wt-relative", true, 0),
+		{Job: job.Job{ID: "no-checkout", State: job.StatePass}},
+	}})
+	s.Equal(map[string]string{"/repos/magus-wt-made": "made"}, made)
+}
+
+func (s *checkoutMapsSuite) TestOnlyALiveJobUsesACheckout() {
+	used := UsedCheckouts(types.JobList{Jobs: []types.Job{
+		{Job: job.Job{ID: "fix/login", State: job.StateRunning, CheckoutRoot: "/repos/magus-wt-made/"}},
+		{Job: job.Job{ID: "fix/old", State: job.StatePass, CheckoutRoot: "/repos/magus-wt-made"}},
+		{Job: job.Job{ID: "nowhere", State: job.StateRunning}},
+	}})
+	s.Equal(map[string][]string{"/repos/magus-wt-made": {"fix/login"}}, used)
+}

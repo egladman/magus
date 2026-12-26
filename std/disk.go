@@ -13,6 +13,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -415,13 +416,12 @@ func newDiskReclaimer(ctx context.Context, base string) (*disk.Reclaimer, error)
 	if err != nil {
 		return nil, err
 	}
+	madeBy, usedBy := jobCheckouts(root)
 	return &disk.Reclaimer{
 		Root: root, Base: base, CacheHome: cache,
 		Git: diskGit, Processes: diskProcesses, Usage: diskUsageKiB,
 		Stat: diskStat, ReadFile: FsReadFile, Guard: diskGuard,
-		Jobs: func(ctx context.Context) (types.JobList, error) {
-			return MagusWorkspaceJobs(ctx, types.MagusWorkspace{Root: root})
-		},
+		MadeBy: madeBy, UsedBy: usedBy,
 	}, nil
 }
 
@@ -431,8 +431,8 @@ func diskGit(ctx context.Context, args []string, dir string) (string, int, error
 	if err := checkRead(ctx, dir); err != nil {
 		return "", 0, err
 	}
-	if len(args) >= 3 && args[0] == "worktree" && args[1] == "remove" {
-		if err := CheckWrite(ctx, args[2]); err != nil {
+	if len(args) >= 3 && args[0] == "worktree" && slices.Contains([]string{"remove", "unlock", "lock"}, args[1]) {
+		if err := CheckWrite(ctx, args[len(args)-1]); err != nil {
 			return "", 0, err
 		}
 	}

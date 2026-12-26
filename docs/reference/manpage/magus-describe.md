@@ -1,8 +1,8 @@
 ---
 title: magus describe
 generated_from: internal/commands/registry.go
-description: Define a magus concept (spell, charm, target, project, workspace, module, mcp-tool, tool, file, graph, harness) and list every entity of that kind, or detail one when a name is given.
-tags: [cli, magus describe, spell, charm, target, project, workspace, module, mcp-tool, tool, file, graph, harness, introspection]
+description: Define a magus concept (spell, charm, target, project, workspace, module, mcp-tool, tool, file, graph, harness, checkout) and list every entity of that kind, or detail one when a name is given.
+tags: [cli, magus describe, spell, charm, target, project, workspace, module, mcp-tool, tool, file, graph, harness, checkout, introspection]
 ---
 
 # magus-describe
@@ -17,7 +17,7 @@ Define a magus concept and list its entities
 
 Define a magus concept and list every entity of that kind. The noun is
 one of spell, charm, target, project, workspace, module, mcp-tool, tool, file,
-graph, or harness; singular and plural are interchangeable. Pass a name after the noun
+graph, harness, or checkout; singular and plural are interchangeable. Pass a name after the noun
 to detail a single entity instead of listing them all. (The knowledge graph
 lives under magus graph: export for the merged graph, stats for its shape.)
 
@@ -163,6 +163,12 @@ step at a time.
 
 **rule**
 : Detail one guard rule, by the name a verdict reported
+
+**checkout**
+: Detail checkouts by directory: kind, policy, the jobs using each, and every protection
+
+**checkouts**
+: The same listing; the noun takes either spelling
 
 **harness**
 : Print the host config a wired harness needs and the command you run to merge it

@@ -645,6 +645,10 @@ type RegisteredCheckout struct {
 	Primary bool
 	// Head is the full id of the revision checked out, "" when there is none yet.
 	Head string
+	// Branch is the local branch checked out, "" for a detached head.
+	Branch string
+	// Bare marks a repository with no working tree, which has no head or branch.
+	Bare bool
 	// Locked reports a checkout locked against removal; LockReason is why, "" when the
 	// lock gave none.
 	Locked     bool

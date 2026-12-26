@@ -58,6 +58,13 @@ var modules = []Module{
 		},
 	},
 	{
+		Name: "checkout",
+		Doc:  "Every checkout the repository registers: who made it, the live jobs using it, and what stops magus removing it.",
+		Methods: []Method{
+			{Name: "list", Doc: "Read the record of each checkout, the primary one first. paths selects some by directory and fails on one no checkout holds. measure fills kib.", Sig: "checkout\\list(opts: ListOptions? = null) > result\\Result::<[Checkout]>"},
+		},
+	},
+	{
 		Name: "container",
 		Doc:  "Run one process in a container made from an image layout, and write a new layout holding one more layer: the paths that process changed. The container API is the one user.container.socket names; nothing is detected.",
 		Methods: []Method{

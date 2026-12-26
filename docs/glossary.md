@@ -347,6 +347,10 @@ How much a job spends. A tier is one rung of a workspace's ladder: it has a rank
 
 What a job changes: read changes nothing, write changes files only inside its write paths, and integrate changes its checkout by merging other jobs' branches. Where it may write is its paths, what it spends is its model tier, and when it is done is its postconditions. [Job kind in full](glossary/job-kind.md).
 
+### Checkout
+
+A directory holding one revision of the repository to work in: the primary one, or one a job's fork, magus vcs checkout or another tool added. magus keeps one record of each: who made it, who is using it, and what stops its removal. [Checkout in full](glossary/checkout.md).
+
 ## Console
 
 ### Console

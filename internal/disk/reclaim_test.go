@@ -28,7 +28,6 @@ func (s *ReclaimSuite) TestChunkLimitAndBranchHolders() {
 	s.Equal(items[5:], pickChunk(items, 0))
 	s.Equal("5.2 GiB", Size(5452596))
 	s.Equal("878 MiB", Size(900000))
-	s.Equal("3d", age(72*time.Hour))
 }
 
 func (s *ReclaimSuite) TestTighteningAggregatesBothPasses() {
