@@ -48,7 +48,7 @@ func TestFewParenthesesAbstains(t *testing.T) {
 	none.Kinds[KindChangeDescription] = stats
 
 	for name, opts := range map[string][]Option{
-		"with no voice": nil,
+		"with no voice":                          nil,
 		"an author whose 5th percentile is none": {WithVoice(none)},
 	} {
 		if got := JudgeText(plainDraft, KindChangeDescription, append(opts, WithOnly(RuleFewParentheses))...); len(got) != 0 {

@@ -18,7 +18,7 @@ func TestSentenceCapReportsALongSentenceInAShortDescription(t *testing.T) {
 
 func TestSentenceCapPassesASentenceAtTheCap(t *testing.T) {
 	for name, text := range map[string]string{
-		"45 words": "Read the key\n\n" + strings.Repeat("the cache reads the key ", 8) + "the cache reads it first.\n",
+		"45 words":  "Read the key\n\n" + strings.Repeat("the cache reads the key ", 8) + "the cache reads it first.\n",
 		"a heading": "Read the key\n\n## " + strings.Repeat("the cache reads the key ", 10) + "\n\nIt reads it.\n",
 		"two sentences": "Read the key\n\n" + strings.Repeat("the cache reads the key ", 6) + "first. " +
 			strings.Repeat("the cache writes the key ", 6) + "last.\n",
