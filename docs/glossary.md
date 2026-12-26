@@ -331,6 +331,14 @@ One read-only check from the advice suite: it reads the changeset through magus 
 
 The declared half of a job row: what the parent wrote and the store validated (criteria, checkpoint, write and read paths, the check, the postconditions and the model). The child reads it with magus describe job, and a view renders it as Markdown at read time, never stored. [Spec in full](glossary/spec.md).
 
+### Model tier
+
+How much a job spends. A tier is one rung of a workspace's ladder: it has a rank, limits and a skill variant, and each host maps it to a model and an effort. A tier says nothing about what the job may change; that is its job kind. [Model tier in full](glossary/model-tier.md).
+
+### Job kind
+
+What a job may change: read changes nothing, write changes files only inside its write paths, and integrate changes its checkout by merging other jobs' branches. A read job may be open, meaning a reader judges its written answer; every other job is done when its check passes. [Job kind in full](glossary/job-kind.md).
+
 ## Console
 
 ### Console
