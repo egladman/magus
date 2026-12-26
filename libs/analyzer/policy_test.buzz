@@ -1,0 +1,66 @@
+import "assert";
+import "fs";
+import "result";
+import "policy" as policy;
+
+fun tree(files: {str: str}) > result\Result::<str> {
+    try {
+        final root = fs\tempDir("analyzer-remaining-");
+        foreach (path, text in files) {
+            fs\mkdirAll(fs\dirname(root + "/" + path));
+            fs\writeFile(root + "/" + path, content: text);
+        }
+        return result\ok::<str>(root);
+    } catch (err: any) {
+        return result\caught::<str>(err, doing: "write the test tree");
+    }
+}
+
+fun summed(left: [policy\Remaining]) > [str] {
+    return left.map(fun (i: int, r: policy\Remaining) > str => "{r.rule} {r.project} {r.file} {r.rows} {r.count}");
+}
+
+test "remaining sums every baseline shape per rule and project, in that order" {
+    final root = tree({
+        "analyzers.yaml": "zones: \{a: [b]}\n"
+            + "thin:\n  baseline:\n    - \{path: a.go, symbol: f}\n    - \{path: b.go, symbol: g, count: 2}\n"
+            + "prose:\n  baseline:\n    a.go: \{caps: 3, doc-path: 1}\n    b.go: \{caps: 2}\n"
+            + "names:\n  baseline:\n    a.go: [readAt, writeAt]\n"
+            + "kinds:\n  baseline:\n    throw: \{}\n    signature:\n      a.buzz: 4\n",
+        "lib/analyzers.yaml": "prose:\n  baseline:\n    c.go: 5\n",
+    }).value!;
+    final got = policy\remaining(["lib", "."], root: root);
+    assert\equal(got.error == null, want: true, message: "reads");
+    assert\equal(summed(got.value!).join("; "), want: "kinds . analyzers.yaml 1 4; names . analyzers.yaml 2 2; "
+        + "prose . analyzers.yaml 3 6; prose lib lib/analyzers.yaml 1 5; thin . analyzers.yaml 2 3", message: "rows");
+}
+
+test "remaining counts no exit, no empty baseline and no project without a file" {
+    final root = tree({
+        "analyzers.yaml": "thin:\n  exits:\n    - \{path: a.go, symbol: f, reason: kept}\n  baseline: []\n"
+            + "prose:\n  baseline: \{}\n",
+    }).value!;
+    final got = policy\remaining([".", "absent"], root: root);
+    assert\equal(got.error == null, want: true, message: "reads");
+    assert\equal(got.value!.len(), want: 0, message: "nothing owed");
+}
+
+test "remaining errors on a file it cannot read or count, naming it" {
+    final cases = {
+        "thin:\n  baselines: []\n": "lib/analyzers.yaml: thin.baselines is not a policy key",
+        "thin:\n  baseline: everything\n": "lib/analyzers.yaml: thin.baseline is not a count",
+        "thin:\n  baseline:\n    a.go: 0\n": "lib/analyzers.yaml: thin.baseline.a.go is 0",
+        "thin:\n  baseline:\n    - \{symbol: f}\n": "lib/analyzers.yaml: thin.baseline[0] is neither",
+        "thin: [\n": "lib/analyzers.yaml",
+    };
+    foreach (text, want in cases) {
+        final got = policy\remaining(["lib"], root: tree({"lib/analyzers.yaml": text}).value!);
+        assert\equal(got.error != null, want: true, message: "refuses {want}");
+        assert\equal(got.error!.message.indexOf(want) != null, want: true, message: got.error!.message);
+    }
+}
+
+test "remaining reads this repository's own files" {
+    final got = policy\remaining([".", "libs/gopherbuzz", "libs/scipbuzz"]);
+    assert\equal(got.error == null, want: true, message: "every shape in use is counted");
+}

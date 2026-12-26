@@ -175,3 +175,15 @@ Three moves lock a session out of every state-changing call. Each needs the pers
 ## 13. Learn splice from its examples
 
 Read `std/examples/splice/` before writing a splice change: one fragment per method, and whole patterns with `test` blocks, run with `./magus buzz -t --embedded <file>`.
+
+<!-- rule: a-baseline-row-is-the-authors-debt; added: 2026-12-26; origin: person, Eli;
+     evidence: policy\remaining in libs/analyzer/policy.buzz and the `baseline rows` blocker in magusfiles/release/blockers.buzz;
+     retire-when: no analyzer takes a baseline -->
+## 14. A baseline row is the lint rule author's debt
+
+Read this before you add or change a lint rule, or edit a `baseline` in any `analyzers.yaml`.
+
+- A row for an old instance belongs to the lint rule's author. It is never a later editor's debt.
+- `magus doctor` lists what is left per lint rule.
+- Fixing an instance and deleting its row is always welcome work.
+- A release refuses while any baseline row remains. `exits` are not counted.
