@@ -1,6 +1,7 @@
 package std
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -451,6 +452,39 @@ func TestPrecedentsFreshenEveryIndexBeforeJudgingIt(t *testing.T) {
 	stale.Detail = "docs changed\nscip-buzz is not on PATH"
 	assert.Equal(t, []types.SymbolIndexStatus{fresh, stale}, report.Indexes,
 		"the freshen's error rides on the index it left stale, and a current index carries none")
+}
+
+// Not parallel: slog.SetDefault is global.
+func TestJudgedGraphLogsItsPhasesAtDebug(t *testing.T) {
+	g := knowledge.NewGraph()
+	documentedFunc(g, "internal/a/open.go", "Open", "Open reads the file.")
+	ctx := types.WithWorkspace(t.Context(), &precedentGraphs{builtGraphWorkspace: &builtGraphWorkspace{g: g, cacheDir: t.TempDir()}})
+
+	var buf bytes.Buffer
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	read := func(level slog.Level) types.Symbols {
+		buf.Reset()
+		slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: level})))
+		got, err := MagusSymbols(ctx, nil, nil)
+		require.NoError(t, err)
+		return got
+	}
+
+	quiet := read(slog.LevelInfo)
+	assert.Empty(t, buf.String())
+	assert.Equal(t, quiet, read(slog.LevelDebug), "logging changes no answer")
+
+	var record map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &record), "one line: %s", buf.String())
+	assert.Equal(t, "built the judged graph", record["msg"])
+	assert.Equal(t, "DEBUG", record["level"])
+	assert.Equal(t, "Graph.symbols", record["member"])
+	assert.EqualValues(t, 2, record["nodes"])
+	assert.EqualValues(t, 1, record["files"])
+	for _, phase := range []string{"freshen", "load", "classify"} {
+		assert.Contains(t, record, phase)
+	}
 }
 
 // documentedFunc declares func name in file, package internal/a, with doc as its doc comment.

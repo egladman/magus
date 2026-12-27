@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"github.com/egladman/magus/types/diff"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/graph/knowledge"
@@ -222,6 +224,7 @@ func judgedGraph(ctx context.Context, member string, languages, scope []string) 
 	if err != nil {
 		return indexedGraph{}, err
 	}
+	start := time.Now()
 	freshErr := pw.FreshenSymbolIndexes(ctx, scope, languages)
 	indexes := pw.SymbolIndexStatusByStamp(ctx)
 	if len(scope) > 0 {
@@ -235,7 +238,9 @@ func judgedGraph(ctx context.Context, member string, languages, scope []string) 
 			}
 		}
 	}
+	freshened := time.Now()
 	kg, err := g.KnowledgeGraph(ctx, types.GraphRequest{Symbols: symbolScope(scope)})
+	loaded := time.Now()
 	if err != nil {
 		return indexedGraph{}, err
 	}
@@ -245,7 +250,8 @@ func judgedGraph(ctx context.Context, member string, languages, scope []string) 
 		files = slices.DeleteFunc(files, func(f string) bool { return !slices.Contains(scope, owner(f)) })
 	}
 	slices.Sort(files)
-	entries, err := pw.ClassifyFiles(ctx, slices.Compact(files))
+	files = slices.Compact(files)
+	entries, err := pw.ClassifyFiles(ctx, files)
 	if err != nil {
 		return indexedGraph{}, fmt.Errorf("magus\\%s: %w", member, err)
 	}
@@ -254,6 +260,13 @@ func judgedGraph(ctx context.Context, member string, languages, scope []string) 
 		if e.Role == diff.RoleOutput {
 			generated[e.Path] = true
 		}
+	}
+	// Counting nodes copies and sorts them all, so only a debug run pays for it.
+	if slog.Default().Enabled(ctx, slog.LevelDebug) {
+		slog.DebugContext(ctx, "built the judged graph", slog.String("member", member),
+			slog.Duration("freshen", freshened.Sub(start)), slog.Duration("load", loaded.Sub(freshened)),
+			slog.Duration("classify", time.Since(loaded)),
+			slog.Int("nodes", len(kg.Nodes())), slog.Int("files", len(files)))
 	}
 	return indexedGraph{ws: pw, kg: kg, indexes: indexes, generated: generated}, nil
 }
