@@ -172,7 +172,7 @@ fun rules(w: analyzer\Walk) > [analyzer\Analyzer] {
         rule("core-reads-no-analyzer-policy", tier: MECHANICAL, reads: corepolicy\reads(), check: corepolicy\check),
         rule("core-names-nothing-of-this-repository", tier: MECHANICAL, reads: corenames\reads(), check: corenames\check),
         rule("orphans", tier: MECHANICAL, reads: orphans\reads(), check: fun (files: [Path]) > [Finding] !> any {
-            final found = orphans\check(WALK);
+            final found = orphans\check(w);
             if (found.error -> e) {
                 throw e.message;
             }
