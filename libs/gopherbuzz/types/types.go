@@ -2,6 +2,7 @@ package types
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -177,9 +178,14 @@ type ObjectType struct {
 	// IsProtocol marks this as a `protocol` rather than an `object`: a set of method
 	// signatures that other object types declare conformance to.
 	IsProtocol bool
-	// Conforms names the protocols this object type declared (`object<A, B> Name`).
-	// Compat consults it, so an object is assignable to a protocol only when it said
-	// so -- matching upstream, where conformance is declared and not inferred.
+	// Module is the qualifier of the module that declared the type. That is its
+	// namespace, else what its loader tells it apart by. The entry's is empty.
+	// Compat matches a protocol by it. An object still matches by name.
+	Module string
+	// Conforms holds the ProtocolName of each protocol this object type declared
+	// (`object<A, B> Name`). Compat consults it, so an object is assignable to a
+	// protocol only when it said so -- matching upstream, where conformance is
+	// declared and not inferred.
 	Conforms []string
 	// TypeParams names the declaration's `object Name::<K, V>` parameters.
 	TypeParams []string
@@ -189,6 +195,16 @@ type ObjectType struct {
 }
 
 func (o *ObjectType) TypeName() string { return o.Name + argsSpelling(o.Args) }
+
+// ProtocolName is what conformance to protocol o is matched by: its module and
+// its name, as upstream interns a protocol on `{qualifier}.{name}`. Two modules
+// may each declare a Drawable, and an object conforms to the one it named.
+func (o *ObjectType) ProtocolName() string {
+	if o.Module == "" {
+		return o.Name
+	}
+	return o.Module + `\` + o.Name
+}
 
 // argsSpelling renders a `::<A, B>` type-argument list, "" when there is none.
 func argsSpelling(args []Type) string {
@@ -396,12 +412,17 @@ func Compat(got, want Type) bool {
 	if gmOK && wmOK {
 		return (gm.Mut || !wm.Mut) && Compat(gm.Key, wm.Key) && Compat(gm.Val, wm.Val)
 	}
+	gotObj, gotIsObj := got.(*ObjectType)
+	wantObj, wantIsObj := want.(*ObjectType)
+	// A protocol is its module and its name, so a shared bare name says nothing
+	// of one: only declared conformance joins an object to it.
+	if gotIsObj && wantIsObj && (gotObj.IsProtocol != wantObj.IsProtocol || wantObj.IsProtocol && gotObj.Module != wantObj.Module) {
+		return wantObj.IsProtocol && slices.Contains(gotObj.Conforms, wantObj.ProtocolName())
+	}
 	// Two instantiations of one generic object are compatible when their type
 	// arguments are; one without arguments (a raw `Name`) matches any of them.
-	if gotObj, gOK := got.(*ObjectType); gOK {
-		if wantObj, wOK := want.(*ObjectType); wOK && gotObj.Name == wantObj.Name && !gotObj.IsNamespace {
-			return argsCompat(gotObj.Args, wantObj.Args)
-		}
+	if gotIsObj && wantIsObj && gotObj.Name == wantObj.Name && !gotObj.IsNamespace {
+		return argsCompat(gotObj.Args, wantObj.Args)
 	}
 	if SizedKind(got) != 0 || SizedKind(want) != 0 {
 		return got == want
@@ -422,16 +443,7 @@ func Compat(got, want Type) bool {
 	// to have matching methods but never named the protocol, and a structural check
 	// here would silently accept it. This sits AFTER the name comparison above so a
 	// protocol stays compatible with itself, which has no Conforms entry of its own.
-	if gotObj, gOK := got.(*ObjectType); gOK {
-		if wantObj, wOK := want.(*ObjectType); wOK && wantObj.IsProtocol {
-			for _, name := range gotObj.Conforms {
-				if name == wantObj.Name {
-					return true
-				}
-			}
-		}
-	}
-	return false
+	return gotIsObj && wantIsObj && wantObj.IsProtocol && slices.Contains(gotObj.Conforms, wantObj.ProtocolName())
 }
 
 // argsCompat compares type arguments pairwise. An unresolved NamedType is an

@@ -150,6 +150,28 @@ func TestInstantiate_SubstitutesFieldsAndMethods(t *testing.T) {
 	assert.Equal(t, "T", box.Fields["item"].TypeName(), "the declaration is left unchanged")
 }
 
+// Upstream interns a protocol on its module's qualifier and its name, so two
+// modules' Named are two protocols and conformance is to one of them.
+func TestCompat_ProtocolConformanceIsByDeclaringModule(t *testing.T) {
+	cats := &ObjectType{Name: "Named", Module: "cats", IsProtocol: true}
+	dogs := &ObjectType{Name: "Named", Module: "dogs", IsProtocol: true}
+	entry := &ObjectType{Name: "Named", IsProtocol: true}
+	assert.Equal(t, `cats\Named`, cats.ProtocolName())
+	assert.Equal(t, "Named", entry.ProtocolName(), "the entry's protocol keeps its bare name")
+
+	cat := &ObjectType{Name: "Cat", Conforms: []string{cats.ProtocolName()}}
+	assert.True(t, Compat(cat, cats))
+	assert.False(t, Compat(cat, dogs), "conformance to one module's Named is not to another's")
+	assert.False(t, Compat(cat, entry))
+	assert.True(t, Compat(&ObjectType{Name: "Mine", Conforms: []string{"Named"}}, entry))
+
+	assert.True(t, Compat(cats, cats))
+	assert.False(t, Compat(cats, dogs), "one module's protocol is not another's")
+	assert.False(t, Compat(cats, entry))
+	assert.False(t, Compat(&ObjectType{Name: "Named"}, entry), "an object named like a protocol does not conform to it")
+	assert.False(t, Compat(entry, &ObjectType{Name: "Named"}))
+}
+
 func TestCompat_GenericInstances(t *testing.T) {
 	box := &ObjectType{Name: "Box", TypeParams: []string{"T"}, Fields: map[string]Type{}}
 	ofInt, ofStr := Instantiate(box, []Type{Int}), Instantiate(box, []Type{Str})

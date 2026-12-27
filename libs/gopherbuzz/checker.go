@@ -604,6 +604,11 @@ type checker struct {
 	// default, and not optional, which upstream defaults to null. types.ObjectType
 	// erases both facts, so they are kept beside it; see requiredFields.
 	required map[*types.ObjectType][]string
+	// homes says which module each imported object or protocol declaration came
+	// from. A declaration it does not hold is the checked program's own.
+	homes map[*ast.ObjectDecl]*declHome
+	// own is the checked program's declHome; nil reads as the entry's.
+	own *declHome
 }
 
 // checkPrelude is what every check in a session registers before reading the
@@ -639,18 +644,19 @@ func newCheckPrelude() *checkPrelude {
 
 // sync returns p brought up to imported: it registers the declarations appended
 // since the last check, or starts over when imported does not extend what p
-// registered. A nil p starts over.
-func (p *checkPrelude) sync(imported []ast.Node) *checkPrelude {
+// registered. A nil p starts over. homes holds the module of each declaration.
+func (p *checkPrelude) sync(imported []ast.Node, homes map[*ast.ObjectDecl]*declHome) *checkPrelude {
 	if p == nil || len(imported) < len(p.imported) || !slices.Equal(imported[:len(p.imported)], p.imported) {
 		p = newCheckPrelude()
 	}
+	p.adoptConformance(homes)
 	added := imported[len(p.imported):]
 	if len(added) == 0 {
 		return p
 	}
 	// Registered in order against the types before them, exactly as a check that
 	// registered the whole list itself would.
-	c := &checker{types: p.types, scopes: []map[string]scopeEntry{p.scope}, required: p.required}
+	c := &checker{types: p.types, scopes: []map[string]scopeEntry{p.scope}, required: p.required, homes: homes}
 	c.registerTypeDecls(added)
 	p.imported = append(p.imported, added...)
 	for name, e := range p.ns {
@@ -662,6 +668,30 @@ func (p *checkPrelude) sync(imported []ast.Node) *checkPrelude {
 		}
 	}
 	return p
+}
+
+// adoptConformance gives each registered object the conformance its module's
+// own compile resolved. That compile runs after the module's declarations are
+// registered here, so every sync looks again.
+func (p *checkPrelude) adoptConformance(homes map[*ast.ObjectDecl]*declHome) {
+	for _, d := range p.imported {
+		v, ok := d.(*ast.ObjectDecl)
+		if !ok || len(v.Conforms) == 0 {
+			continue
+		}
+		home := homes[v]
+		if home == nil {
+			continue
+		}
+		resolved, ok := home.resolved[protocolName(home.qualifier, v.Name)]
+		if !ok {
+			continue
+		}
+		// A later import of the same name holds the bare name, not v's type.
+		if ot, ok := p.types[v.Name].(*types.ObjectType); ok && ot.Module == home.qualifier {
+			ot.Conforms = resolved
+		}
+	}
 }
 
 // clone copies p for a sub-session, whose own imports must not reach p.
@@ -735,7 +765,7 @@ func (c *checker) baseEntry(name string) (scopeEntry, bool) {
 // the missing `export` instead of a bare "undefined". embedded mirrors
 // Session.embedded (see checker.embedded).
 func checkWithGlobals(prog *ast.Program, extraGlobals []string, imported []ast.Node, moduleFuncs map[string][]*ast.FunDecl, moduleTypes map[string][]ast.Node, moduleVars map[string][]*ast.DeclStmt, private map[string]bool, embedded bool) (errs []typeError, warnings []typeError) {
-	return checkWithPrelude(prog, extraGlobals, (*checkPrelude)(nil).sync(imported), moduleFuncs, moduleTypes, moduleVars, nil, private, embedded, nil, nil, nil, nil)
+	return checkWithPrelude(prog, extraGlobals, (*checkPrelude)(nil).sync(imported, nil), moduleFuncs, moduleTypes, moduleVars, nil, private, embedded, nil, nil, nil, nil, nil, nil)
 }
 
 // checkWithPrelude is checkWithGlobals with the builtins and imported types
@@ -749,8 +779,13 @@ func checkWithGlobals(prog *ast.Program, extraGlobals []string, imported []ast.N
 //	measured: BenchmarkSessionImportedTypes -43% B/op, -77% allocs/op (benchstat, n=10).
 //	trade-off: a global resolves through two map layers (scopes[0], then base), and
 //	a type a check rewrites must be copied out of base first (ownBaseObject).
-func checkWithPrelude(prog *ast.Program, extraGlobals []string, prelude *checkPrelude, moduleFuncs map[string][]*ast.FunDecl, moduleTypes map[string][]ast.Node, moduleVars map[string][]*ast.DeclStmt, declImports map[string]map[string]string, private map[string]bool, embedded bool, valueImports map[string]bool, nested *chunkNamespaces, importNamespaces map[string]string, closedEnums map[string]bool, typeExports ...map[string]types.Type) (errs []typeError, warnings []typeError) {
+func checkWithPrelude(prog *ast.Program, extraGlobals []string, prelude *checkPrelude, moduleFuncs map[string][]*ast.FunDecl, moduleTypes map[string][]ast.Node, moduleVars map[string][]*ast.DeclStmt, declImports map[string]map[string]string, private map[string]bool, embedded bool, valueImports map[string]bool, nested *chunkNamespaces, importNamespaces map[string]string, closedEnums map[string]bool, homes map[*ast.ObjectDecl]*declHome, own *declHome, typeExports ...map[string]types.Type) (errs []typeError, warnings []typeError) {
+	if own == nil {
+		own = programHome(prog, "")
+	}
 	c := &checker{
+		homes:            homes,
+		own:              own,
 		nested:           nested,
 		importNamespaces: importNamespaces,
 		closedEnums:      closedEnums,
@@ -795,6 +830,9 @@ func (c *checker) checkProgram(prog *ast.Program, extraGlobals []string, typeExp
 		c.define(name, types.Unknown, false)
 	}
 	c.collectTopLevel(prog)
+	// Again, now that every import is bound: a conformance list may name a
+	// namespace the file imports below the declaration.
+	c.resolveConformance(prog.Stmts, c.types)
 	c.inferUnannotatedReturns(prog)
 	c.checkTypeNames(prog)
 	for _, s := range prog.Stmts {
@@ -872,6 +910,7 @@ func (c *checker) buildNamespaceType(name string, fds []*ast.FunDecl, decls []as
 			c.enumNS[v.Name] = name
 		}
 	}
+	c.resolveConformance(decls, c.nsTypes)
 	for _, fd := range fds {
 		nt.Fields[fd.Name] = c.funDeclType(fd)
 	}
@@ -1208,6 +1247,124 @@ func (c *checker) registerTypeDecls(decls []ast.Node) {
 			delete(c.enumNS, v.Name)
 		}
 	}
+	c.resolveConformance(decls, c.types)
+}
+
+// declHome is what a declaration's own module says about protocols.
+type declHome struct {
+	// qualifier names the module's protocols: its namespace, else what its loader
+	// tells it apart by. Empty for the entry program.
+	qualifier string
+	// protocols are the protocols the module declares, exported or not. A bare
+	// name in one of its conformance lists means these first.
+	protocols map[string]bool
+	// resolved is the session's record of each loaded module's conformance lists
+	// as its own compile resolved them, by protocolName of module and object.
+	// Only that compile sees the module's imports. Nil outside a session.
+	resolved map[string][]string
+}
+
+// programHome is prog's declHome. fallback qualifies a prog with no namespace.
+func programHome(prog *ast.Program, fallback string) *declHome {
+	home := &declHome{qualifier: fallback}
+	for _, stmt := range prog.Stmts {
+		switch d := stmt.(type) {
+		case *ast.NamespaceStmt:
+			home.qualifier = d.Name
+		case *ast.ObjectDecl:
+			if !d.IsProtocol {
+				continue
+			}
+			if home.protocols == nil {
+				home.protocols = map[string]bool{}
+			}
+			home.protocols[d.Name] = true
+		}
+	}
+	return home
+}
+
+// protocolName is the name conformance to a protocol is matched by: the
+// qualifier of the module that declared it, and its name. The entry's qualifier
+// is empty, so its protocols keep their bare names. See types.ObjectType.ProtocolName.
+func protocolName(qualifier, name string) string {
+	if qualifier == "" {
+		return name
+	}
+	return QualifiedTypeKey(qualifier, name)
+}
+
+// homeOf is the declHome of the module that declared v, and whether an import
+// brought v here.
+func (c *checker) homeOf(v *ast.ObjectDecl) (home declHome, imported bool) {
+	if h, ok := c.homes[v]; ok {
+		return *h, true
+	}
+	if c.own != nil {
+		return *c.own, false
+	}
+	return declHome{}, false
+}
+
+// resolveConformance fills the Conforms of each object type built from decls, once
+// every type beside it is registered in built.
+func (c *checker) resolveConformance(decls []ast.Node, built map[string]types.Type) {
+	for _, d := range decls {
+		v, ok := d.(*ast.ObjectDecl)
+		if !ok || len(v.Conforms) == 0 {
+			continue
+		}
+		if ot, ok := built[v.Name].(*types.ObjectType); ok {
+			ot.Conforms = c.conformance(v)
+		}
+	}
+}
+
+// conformance names each protocol v declares by its ProtocolName. A bare name
+// is read where v was declared: its own module's protocol first, and for an
+// imported v never one the importing program declares.
+func (c *checker) conformance(v *ast.ObjectDecl) []string {
+	if len(v.Conforms) == 0 {
+		return nil
+	}
+	home, imported := c.homeOf(v)
+	if resolved, ok := home.resolved[protocolName(home.qualifier, v.Name)]; ok && imported {
+		return resolved
+	}
+	names := make([]string, 0, len(v.Conforms))
+	for _, name := range v.Conforms {
+		bare := strings.IndexByte(name, '\\') < 0
+		if bare && home.protocols[name] {
+			names = append(names, protocolName(home.qualifier, name))
+			continue
+		}
+		var resolved types.Type
+		if bare && imported {
+			resolved = c.importedNamed(name)
+		} else {
+			resolved = c.resolveAnnot(name)
+		}
+		if pt, ok := resolved.(*types.ObjectType); ok && pt.IsProtocol {
+			names = append(names, pt.ProtocolName())
+		} else if bare && !imported {
+			// No declaration in reach: an earlier chunk of this module declared it.
+			names = append(names, protocolName(home.qualifier, name))
+		}
+	}
+	return names
+}
+
+// importedNamed is the type a bare name means inside an imported module: one
+// of the namespace being built, else an imported one. The checked program's own
+// types are out of its reach.
+func (c *checker) importedNamed(name string) types.Type {
+	if t, ok := c.nsTypes[name]; ok {
+		return t
+	}
+	if c.base != nil {
+		return c.base.types[name]
+	}
+	return c.types[name]
 }
 
 func (c *checker) buildObjectType(v *ast.ObjectDecl) *types.ObjectType {
@@ -1215,10 +1372,8 @@ func (c *checker) buildObjectType(v *ast.ObjectDecl) *types.ObjectType {
 		Name: v.Name, Fields: map[string]types.Type{}, Methods: map[string]*types.FuncType{},
 		IsProtocol: v.IsProtocol, TypeParams: v.TypeParams,
 	}
-	// types.Compat names a protocol by its bare name, as it names every object.
-	for _, name := range v.Conforms {
-		ot.Conforms = append(ot.Conforms, name[strings.LastIndexByte(name, '\\')+1:])
-	}
+	home, _ := c.homeOf(v)
+	ot.Module = home.qualifier
 	var required []string
 	for _, f := range v.Fields {
 		ot.Fields[f.Name] = c.fieldType(f.TypeAnnot)
@@ -1999,6 +2154,7 @@ func (c *checker) checkObjectDecl(v *ast.ObjectDecl) {
 	}
 	if ot == nil {
 		ot = c.buildObjectType(v)
+		ot.Conforms = c.conformance(v)
 	}
 	c.checkProtocolConformance(v, ot)
 	// Field defaults were previously never inferred at all. They have to be, because
@@ -3755,7 +3911,9 @@ func (c *checker) compat(got, want types.Type) bool {
 			return (g.Mut || !w.Mut) && c.compat(g.Key, w.Key) && c.compat(g.Val, w.Val)
 		}
 	case *types.ObjectType:
-		if g, ok := got.(*types.ObjectType); ok && g.Name == w.Name && !g.IsNamespace {
+		// A protocol of another module, or a protocol against an object, is not the
+		// same type for sharing a name: types.Compat settles it by conformance.
+		if g, ok := got.(*types.ObjectType); ok && g.Name == w.Name && !g.IsNamespace && g.IsProtocol == w.IsProtocol && (!w.IsProtocol || g.Module == w.Module) {
 			return c.argsCompat(g.Args, w.Args)
 		}
 	}
