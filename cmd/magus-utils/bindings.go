@@ -682,6 +682,9 @@ func objectName(goType reflect.Type) string {
 		// Bracketed, so the descriptor states the shape as a magusfile annotation
 		// spells it and no consumer has to reflect to recover the list-ness.
 		return fmt.Sprintf("[%s]", buzzObjectName(goType.Elem()))
+	case goType.Kind() == reflect.Pointer && goType.Elem().Kind() == reflect.Struct && isBoundaryType(goType.Elem()):
+		// A nil pointer crosses as null.
+		return buzzObjectName(goType.Elem()) + "?"
 	}
 	return ""
 }
@@ -904,8 +907,16 @@ func (e *buzzValueEmitter) valueFunc(t reflect.Type, src string, pkgs *argPackag
 			return fmt.Sprintf("ffi.ObjectSlice(%s, func(v %s) vm.Value { return %s })", src, e.qualify(t.Elem()), e.call(t.Elem(), "v")), nil
 		}
 		return fmt.Sprintf("ffi.ObjectSlice(%s, %s)", src, e.funcName(t.Elem())), nil
+	case reflect.Pointer:
+		if t.Elem().Kind() != reflect.Struct {
+			return "", fmt.Errorf("object return %s is not a pointer to a struct", t)
+		}
+		if err := e.emitStruct(t.Elem()); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("func() vm.Value {\nif %s == nil {\nreturn vm.Null\n}\nreturn %s\n}()", src, e.call(t.Elem(), "*"+src)), nil
 	default:
-		return "", fmt.Errorf("object return %s is not a struct or slice of structs", t)
+		return "", fmt.Errorf("object return %s is not a struct, a pointer to one or a slice of structs", t)
 	}
 }
 
