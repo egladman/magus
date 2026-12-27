@@ -350,7 +350,7 @@ func (s *AttentionSuite) TestWithdrawRequestResolvesTheRequestItRepeats() {
 func (s *AttentionSuite) TestAttentionReadsTheOriginOfTheRaisingInvocation() {
 	t := s.T()
 	start := session.InvocationStart{
-		Origin:    job.Origin{User: "eli", Harness: "claude-code", Session: "s1", Agent: "a1"},
+		Origin:    job.Origin{User: "eli", EntryPoint: job.EntryPointHook, Harness: "claude-code", Session: "s1", Agent: "a1"},
 		Lease:     "fleet/f3",
 		LeaseFrom: job.LeaseSourceCheckout,
 	}
@@ -379,17 +379,38 @@ func (s *AttentionSuite) TestAttentionReadsTheOriginOfTheRaisingInvocation() {
 	}, all[0].Record())
 }
 
-// A lease the raiser only claimed is marked in the listing; one the checkout's record
-// names is not.
-func (s *AttentionSuite) TestRenderAttentionTextMarksAClaimedLease() {
+// raisedBy is the origin a request raised by start shows.
+func (s *AttentionSuite) raisedBy(start session.InvocationStart) types.AttentionOrigin {
+	all := Attention(session.Fold{Records: []session.Record{
+		attRecord(s.T(), "agent1", 1, 100, session.KindInvocationStart, start),
+		attRecord(s.T(), "agent1", 2, 100, KindAttentionOpen, openPayload("att-1", "waiting on a decision")),
+	}})
+	s.Require().Len(all, 1)
+	return all[0].Origin
+}
+
+// A hook and a session make an origin, and a lease adds nothing to it.
+func (s *AttentionSuite) TestOnlyAHookNamingItsSessionIsVerified() {
+	hook := job.Origin{EntryPoint: job.EntryPointHook, Session: "s1"}
+	typed := job.Origin{EntryPoint: job.EntryPointCLI, Session: "s1"}
+
+	s.False(s.raisedBy(session.InvocationStart{Origin: hook}).Unverified, "a root session holds no job")
+	s.True(s.raisedBy(session.InvocationStart{Origin: job.Origin{EntryPoint: job.EntryPointHook}}).Unverified)
+	s.True(s.raisedBy(session.InvocationStart{Origin: typed, Lease: "fleet/f3", LeaseFrom: job.LeaseSourceBinding}).Unverified)
+}
+
+// A raiser no hook named is marked in the listing, with a lease or without one.
+func (s *AttentionSuite) TestRenderAttentionTextMarksAnUnverifiedRaiser() {
 	t := s.T()
 	claimed := openPayload("att-1", "waiting on a decision")
-	claimed.Lease, claimed.LeaseFrom = "fleet/f3", job.LeaseSourceEnvironment
+	claimed.Lease, claimed.LeaseFrom = "fleet/f3", job.LeaseSourceCheckout
 	recorded := openPayload("att-2", "waiting on another")
-	recorded.Lease, recorded.LeaseFrom = "fleet/f9", job.LeaseSourceCheckout
+	recorded.Lease, recorded.LeaseFrom = "fleet/f9", job.LeaseSourceBinding
 	fold := session.Fold{Records: []session.Record{
 		attRecord(t, "agent1", 1, 100, KindAttentionOpen, claimed),
-		attRecord(t, "agent2", 1, 200, KindAttentionOpen, recorded),
+		attRecord(t, "agent2", 1, 200, session.KindInvocationStart, session.InvocationStart{Origin: job.Origin{EntryPoint: job.EntryPointHook, Session: "s1"}}),
+		attRecord(t, "agent2", 2, 200, KindAttentionOpen, recorded),
+		attRecord(t, "agent3", 1, 300, KindAttentionOpen, openPayload("att-3", "waiting on a third")),
 	}}
 
 	var out strings.Builder
@@ -397,6 +418,7 @@ func (s *AttentionSuite) TestRenderAttentionTextMarksAClaimedLease() {
 
 	assert.Contains(t, out.String(), "fleet/f3 (unverified)")
 	assert.NotContains(t, out.String(), "fleet/f9 (unverified)")
+	assert.Contains(t, out.String(), "- (unverified)")
 }
 
 func (s *AttentionSuite) TestRenderClosedTextTellsAnAnswerFromAWithdrawal() {

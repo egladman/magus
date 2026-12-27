@@ -46,7 +46,7 @@ func fileRequest(t *testing.T, root string, loc Location, ev types.Event) (id st
 		loc.Root = root
 		return loc, nil
 	}
-	return FileAttention(t.Context(), root, ev, job.Origin{EntryPoint: job.EntryPointHook}, "test", place)
+	return FileAttention(t.Context(), root, ev, job.Origin{EntryPoint: job.EntryPointCLI}, "test", place)
 }
 
 func fileBlockHeld(t *testing.T, root string, loc Location, ev types.Event) (bool, error) {
@@ -356,9 +356,10 @@ func TestFileAttentionSaysThereIsNoRepository(t *testing.T) {
 	assert.Contains(t, logged, "--root", "the note names the fix")
 }
 
-// raiseStart is a caller holding lease by its binding, or no job when lease is empty.
+// raiseStart is a caller a hook named, holding lease by its binding, or no job when lease
+// is empty.
 func raiseStart(lease string) session.InvocationStart {
-	start := session.InvocationStart{Origin: job.Origin{EntryPoint: job.EntryPointCLI}, Version: "test"}
+	start := session.InvocationStart{Origin: job.Origin{EntryPoint: job.EntryPointHook, Harness: "claude-code", Session: "s1"}, Version: "test"}
 	if lease != "" {
 		start.Lease, start.LeaseFrom = lease, job.LeaseSourceBinding
 	}
@@ -412,6 +413,18 @@ func TestRaiseAttentionStampsTheJobItConcerns(t *testing.T) {
 	assert.Equal(t, sessions.RequestID(root, sessions.AttentionOpen{Source: raiseSource, Where: root, Message: "which name?"}), got.ID, "the raiser is handed this id before its job is known")
 }
 
+// A person may answer from another worktree, once the raiser's own is gone.
+func TestRaiseAttentionKeysOnTheCheckoutItWasRaisedIn(t *testing.T) {
+	root, _ := attentionRoot(t)
+	start := raiseStart("")
+	start.Workspace = "/gone/worktree"
+
+	got, err := raiseAttention(t.Context(), tempLocation(t, root), types.AttentionRaise{Summary: "which name?"}, start)
+	require.NoError(t, err)
+
+	assert.Equal(t, sessions.RequestID("/gone/worktree", sessions.AttentionOpen{Source: raiseSource, Where: "/gone/worktree", Message: "which name?"}), got.ID)
+}
+
 func TestRaiseAttentionRefusesWhatAPersonCouldNotAnswer(t *testing.T) {
 	root, _ := attentionRoot(t)
 	loc := tempLocation(t, root)
@@ -442,7 +455,7 @@ func TestWithdrawAttentionResolvesWhatItCites(t *testing.T) {
 	raised, err := raiseAttention(t.Context(), loc, types.AttentionRaise{Summary: "which name?"}, raiseStart("fleet/a"))
 	require.NoError(t, err)
 
-	for _, why := range []types.AttentionWithdrawal{
+	for _, why := range []types.AttentionReason{
 		{Evidence: []string{"out000000000000"}},
 		{Evidence: []string{"missing.md"}},
 		{Evidence: []string{"../outside.md"}},
@@ -454,7 +467,7 @@ func TestWithdrawAttentionResolvesWhatItCites(t *testing.T) {
 	}
 	assert.Equal(t, []string{raised.ID}, openRequestIDs(t, root), "a refused withdrawal leaves the request open")
 
-	got, err := withdrawAttention(t.Context(), loc, raised.ID, types.AttentionWithdrawal{Evidence: []string{"out7d9854884403", "answer.md"}}, raiseStart("fleet/a"), run)
+	got, err := withdrawAttention(t.Context(), loc, raised.ID, types.AttentionReason{Evidence: []string{"out7d9854884403", "answer.md"}}, raiseStart("fleet/a"), run)
 	require.NoError(t, err)
 	assert.True(t, got.Closed())
 	assert.False(t, got.Disposed, "a withdrawal is never an answer")

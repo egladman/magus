@@ -1619,7 +1619,7 @@ not block every tool call.`,
 		{Name: "duration", Kind: command.Duration, Effect: command.EffectLocalWrite, Unit: "ms", Doc: "Read the input as a tool's name and record how long the host says it ran (e.g. 420ms), without judging: the verdict is always pass"},
 		{Name: "call-digest", Kind: command.String, Doc: "With --duration, a fingerprint of the call the host ran, so a repeat of it can be counted; never the call's text"},
 		{Name: "result-digest", Kind: command.String, Doc: "With --duration, a fingerprint of the call's result, so an equal answer can be told from a changed one; never the result's text. Absent means the host gave none, and the record says so"},
-		{Name: "after-call", Kind: command.Bool, Effect: command.EffectLocalWrite, Default: false, Doc: "Read the input as the host's own after-call payload, to file the attention requests that call emitted, without judging it. Filing is not built yet: nothing is recorded, and a warning says so"},
+		{Name: "after-call", Kind: command.Bool, Effect: command.EffectLocalWrite, Default: false, Doc: "Read the input as the host's own after-call payload, to file the attention requests that call emitted, without judging it. One it cannot tie to the call stays unverified. With --duration, one older than the call is not filed"},
 	},
 	Examples: []command.Example{
 		{Comment: "Check one command", Command: "magus shell 'go test ./...'"},

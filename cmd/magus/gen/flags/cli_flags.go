@@ -1167,7 +1167,7 @@ func BindShell(fs *flag.FlagSet) *ShellFlags {
 	command.DurationVar(fs, &f.Duration, FlagShellDuration, 0, "ms", "Read the input as a tool's name and record how long the host says it ran (e.g. 420ms), without judging: the verdict is always pass. Bare numbers are milliseconds.")
 	fs.StringVar(&f.CallDigest, FlagShellCallDigest, "", "With --duration, a fingerprint of the call the host ran, so a repeat of it can be counted; never the call's text")
 	fs.StringVar(&f.ResultDigest, FlagShellResultDigest, "", "With --duration, a fingerprint of the call's result, so an equal answer can be told from a changed one; never the result's text. Absent means the host gave none, and the record says so")
-	fs.BoolVar(&f.AfterCall, FlagShellAfterCall, false, "Read the input as the host's own after-call payload, to file the attention requests that call emitted, without judging it. Filing is not built yet: nothing is recorded, and a warning says so")
+	fs.BoolVar(&f.AfterCall, FlagShellAfterCall, false, "Read the input as the host's own after-call payload, to file the attention requests that call emitted, without judging it. One it cannot tie to the call stays unverified. With --duration, one older than the call is not filed")
 	command.NegatedBoolVar(fs, &f.AfterCall, FlagShellAfterCall)
 	return &f
 }

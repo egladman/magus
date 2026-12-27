@@ -7,8 +7,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types"
@@ -43,16 +44,23 @@ const emittedMarker = "magus:attention-emitted "
 // emittedExt ends a whole, unfiled emission's name. A file still being written lacks it.
 const emittedExt = ".json"
 
+// claimedExt ends the name of an emission a [FileEmitted] call has taken to file.
+const claimedExt = ".claimed"
+
+// noncePattern is the whole of a nonce. A nonce names a file, so nothing else may.
+var noncePattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
 var emittedPattern = regexp.MustCompile(regexp.QuoteMeta(emittedMarker) + `([0-9a-f]{32})\b`)
 
 // errBadEmission reports an emission that asks for neither one raise nor one withdrawal.
 var errBadEmission = errors.New("the request cannot be emitted as written")
 
-// EmitAttention writes e for the guard's after-call hook to file, then prints its marker
-// line to marker. It opens and closes no request. The caller sets
-// Argv, Dir and the body; the nonce, root and time are set here. The returned id is the
-// one the filed request will carry. A body a person could not answer writes nothing.
-func EmitAttention(ctx context.Context, loc Location, e Emission, marker io.Writer) (types.AttentionEmitted, error) {
+// EmitAttention writes e for the guard's after-call hook to file, then logs the marker
+// that hook looks for. The caller sets Argv, Dir and the body. The returned id is the one
+// the filed request will carry. A body a person could not answer writes nothing.
+//
+// A display that hides info hints hides the marker, and the emission stays unverified.
+func EmitAttention(ctx context.Context, loc Location, e Emission) (types.AttentionEmitted, error) {
 	if err := ctx.Err(); err != nil {
 		return types.AttentionEmitted{}, err
 	}
@@ -72,9 +80,7 @@ func EmitAttention(ctx context.Context, loc Location, e Emission, marker io.Writ
 	if err := writeEmission(e); err != nil {
 		return types.AttentionEmitted{}, fmt.Errorf("write the emission of request %s: %w", id, err)
 	}
-	if _, err := fmt.Fprintln(marker, emittedMarker+e.Nonce); err != nil {
-		return types.AttentionEmitted{}, fmt.Errorf("request %s is written but its marker is not, so it stays listed as unverified: %w", id, err)
-	}
+	slog.InfoContext(ctx, emittedMarker+e.Nonce, attr.Hint())
 	return types.AttentionEmitted{ID: id}, nil
 }
 
@@ -175,8 +181,8 @@ func EmittedIn(response any) []string {
 }
 
 // PendingAttention lists the unfiled emissions of root's repository, oldest first, from
-// every checkout of it. None is an empty list. An emission that cannot be read is
-// reported in the error, beside the ones that can.
+// every checkout of it. None is an empty list. An emission that cannot be read, or whose
+// filing was cut short, is reported in the error, beside the ones that can.
 func PendingAttention(ctx context.Context, root string) ([]Emission, error) {
 	dir, err := emittedDir(root)
 	if err != nil {
@@ -195,10 +201,15 @@ func PendingAttention(ctx context.Context, root string) ([]Emission, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if entry.IsDir() || filepath.Ext(entry.Name()) != emittedExt {
+		path := filepath.Join(dir, entry.Name())
+		if whole, claimed := strings.CutSuffix(path, claimedExt); claimed {
+			unread = append(unread, fmt.Errorf("the emission %s is being filed, or its filing was cut short, so if it stays, rename it to %s to list it again", path, whole+emittedExt))
 			continue
 		}
-		path := filepath.Join(dir, entry.Name())
+		nonce, whole := strings.CutSuffix(entry.Name(), emittedExt)
+		if entry.IsDir() || !whole {
+			continue
+		}
 		body, err := os.ReadFile(path)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // filed since the listing
@@ -206,6 +217,9 @@ func PendingAttention(ctx context.Context, root string) ([]Emission, error) {
 		var e Emission
 		if err == nil {
 			err = json.Unmarshal(body, &e)
+		}
+		if err == nil && e.Nonce != nonce {
+			err = fmt.Errorf("it names itself %q", e.Nonce)
 		}
 		if err != nil {
 			unread = append(unread, fmt.Errorf("read the emission %s: %w", path, err))

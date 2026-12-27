@@ -1,14 +1,22 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/session"
+	"github.com/egladman/magus/libs/secrets"
+	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/suite"
 )
@@ -184,6 +192,197 @@ func (s *attentionSuite) TestQuietCountsOnlyOpenRequestsUnderAll() {
 	s.Require().Error(err)
 	s.Equal(exit.Failure, exit.Code(err))
 	s.True(exit.AlreadyReported(err))
+}
+
+// emit leaves e waiting for a hook that never comes, and returns its request's id.
+func (s *attentionSuite) emit(e jobs.Emission) string {
+	emitted, err := jobs.EmitAttention(s.T().Context(), jobs.Location{Root: s.root}, e)
+	s.Require().NoError(err)
+	return emitted.ID
+}
+
+func (s *attentionSuite) emitRaise(summary string) string {
+	return s.emit(jobs.Emission{Raise: &types.AttentionRaise{Summary: summary, Options: []types.AttentionOption{{Label: "yes"}}}})
+}
+
+func (s *attentionSuite) pending() []jobs.Emission {
+	pending, err := jobs.PendingAttention(s.T().Context(), s.root)
+	s.Require().NoError(err)
+	return pending
+}
+
+func (s *attentionSuite) TestLsListsAnUnfiledRaiseAsUnverified() {
+	filed := s.raise("Which flag name?")
+	id := s.emitRaise(" Restore the dropped call? ")
+	s.Equal(id, s.emitRaise("Restore the dropped call?"), "a repeat is one request")
+
+	got := s.records("ls")
+
+	s.Require().Len(got, 2)
+	s.Contains(got, filed)
+	s.Equal(types.AttentionRequest{
+		ID:       id,
+		OpenedMs: s.pending()[0].Time,
+		Outcome:  "waiting",
+		Severity: "warning",
+		Source:   "magus/raise",
+		Where:    s.root,
+		Summary:  "Restore the dropped call?",
+		Options:  []types.AttentionOption{{Label: "yes"}},
+		Origin:   types.AttentionOrigin{Unverified: true},
+	}, got[id])
+	s.Contains(s.run("ls", "-o", "text"), "- (unverified)")
+	s.Contains(s.records("ls", "--all"), id)
+	s.Len(s.pending(), 2, "listing files nothing")
+}
+
+func (s *attentionSuite) TestQuietCountsAnUnfiledRaise() {
+	s.emitRaise("Restore the dropped call?")
+
+	s.Require().NoError(attentionCommand(s.T().Context(), s.root, []string{"ls", "-q"}))
+}
+
+func (s *attentionSuite) TestLsReportsAWithdrawalNoHookFiled() {
+	id := s.raise("Which flag name?")
+	s.emit(jobs.Emission{Withdraw: id, Why: &types.AttentionReason{Job: "fleet/b"}})
+
+	s.Contains(s.run("ls"), id)
+	logged := captureStderr(s.T(), func() {
+		s.Empty(unfiledRequests(s.T().Context(), s.root, attentionRequests(s.T(), s.root)))
+	})
+	s.Contains(logged, fmt.Sprintf("a withdrawal of %s is not applied", id))
+}
+
+func (s *attentionSuite) TestLsSaysWhatItCouldNotRead() {
+	s.emitRaise("Restore the dropped call?")
+	broken := filepath.Join(s.dir(), "emitted", "broken.json")
+	s.Require().NoError(os.WriteFile(broken, []byte("{"), 0o600))
+
+	s.Contains(s.run("ls"), "Restore the dropped call?")
+	logged := captureStderr(s.T(), func() { s.Len(unfiledRequests(s.T().Context(), s.root, nil), 1) })
+	s.Contains(logged, broken)
+}
+
+// The answer needs a terminal, so this covers the step that files what it answers.
+func (s *attentionSuite) TestAnsweringAnUnfiledRaiseFilesItFirst() {
+	id := s.emitRaise("Restore the dropped call?")
+	s.emitRaise("Restore the dropped call?")
+
+	got, err := fileUnfiled(s.T().Context(), s.root, s.dir(), id[:9])
+
+	s.Require().NoError(err)
+	s.Equal(id, got)
+	s.Empty(s.pending(), "a repeat left waiting would list again after the answer")
+	s.answer(id, "yes")
+	requests := attentionRequests(s.T(), s.root)
+	s.Require().Len(requests, 1)
+	s.True(requests[0].Origin.Unverified, "a person filing it does not vouch for who raised it")
+	s.Equal("yes", requests[0].Answer.Option)
+}
+
+func (s *attentionSuite) TestAnsweringAFiledRequestLeavesTheUnfiledAlone() {
+	filed := s.raise("Which flag name?")
+	s.emitRaise("Restore the dropped call?")
+
+	got, err := fileUnfiled(s.T().Context(), s.root, s.dir(), filed)
+
+	s.Require().NoError(err)
+	s.Equal(filed, got)
+	s.Len(s.pending(), 1)
+}
+
+func (s *attentionSuite) TestAnsweringAPrefixOfTwoRequestsNamesBoth() {
+	filed := s.raise("Which flag name?")
+	id := s.emitRaise("Restore the dropped call?")
+
+	_, err := fileUnfiled(s.T().Context(), s.root, s.dir(), "att-")
+
+	var ambiguous *sessions.AmbiguousRequestError
+	s.Require().ErrorAs(err, &ambiguous)
+	s.ElementsMatch([]string{filed, id}, ambiguous.Candidates)
+	s.Len(s.pending(), 1)
+}
+
+const askBody = " {\n    _ = magus\\session().raise(magus\\AttentionRaise{ summary = \"Which flag name?\" });\n}\n"
+
+// ask runs a script that raises a request, in a magus process of its own given flags. found
+// is the nonces the after-call hook reads from what it printed.
+func (s *attentionSuite) ask(flags ...string) (found []string, emitted jobs.Emission) {
+	script := "import \"magus\";\n\nfun main(args: [str]) > void !> any" + askBody
+	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "ask.buzz"), []byte(script), 0o600))
+	return s.spawn(append(flags, "buzz", "ask.buzz")...)
+}
+
+// askTarget is ask from a target, since `magus buzz` takes no -o.
+func (s *attentionSuite) askTarget(flags ...string) (found []string, emitted jobs.Emission) {
+	magusfile := "import \"magus\";\n\nexport fun ask(ctx: magus\\Context, args: [str]) > void !> any" + askBody
+	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "magusfile.buzz"), []byte(magusfile), 0o600))
+	return s.spawn(append(flags, "run", "ask", ".")...)
+}
+
+func (s *attentionSuite) spawn(args ...string) (found []string, emitted jobs.Emission) {
+	s.T().Setenv("MAGUS_SERVER_ENABLED", "false")
+	s.T().Setenv("MAGUS_BROKER", "off")
+	cmd := exec.Command(magusBin(s.T()), args...)
+	cmd.Dir = s.root
+	out, err := cmd.CombinedOutput()
+	s.Require().NoError(err, string(out))
+	pending := s.pending()
+	s.Require().Len(pending, 1, string(out))
+	return jobs.EmittedIn(string(out)), pending[0]
+}
+
+func (s *attentionSuite) TestTheMarkerShowsByDefault() {
+	found, emitted := s.ask()
+	s.Equal([]string{emitted.Nonce}, found)
+	s.Equal([]string{"buzz", "ask.buzz"}, emitted.Argv[1:], "the hook matches the line's own words")
+}
+
+func (s *attentionSuite) TestTheMarkerSurvivesQuiet() {
+	found, emitted := s.ask("-q")
+	s.Equal([]string{emitted.Nonce}, found)
+}
+
+func (s *attentionSuite) TestTheMarkerSurvivesSilent() {
+	found, emitted := s.ask("-s")
+	s.Equal([]string{emitted.Nonce}, found)
+}
+
+func (s *attentionSuite) TestTheMarkerSurvivesJSONL() {
+	found, emitted := s.askTarget("-o", "jsonl")
+	s.Equal([]string{emitted.Nonce}, found)
+}
+
+// The member's doc names these two displays as ones that leave a request unverified.
+func (s *attentionSuite) TestQuietJSONLHidesTheMarker() {
+	found, _ := s.askTarget("-q", "-o", "jsonl")
+	s.Empty(found)
+}
+
+func (s *attentionSuite) TestALogLevelAboveInfoHidesTheMarker() {
+	s.T().Setenv("MAGUS_LOG_LEVEL", "warn")
+	found, _ := s.ask()
+	s.Empty(found)
+}
+
+func (s *attentionSuite) TestTheMarkerSurvivesRedaction() {
+	const token = "ghp_never_print_me"
+	s.T().Setenv("ATTENTION_TEST_TOKEN", token)
+	resolver := testkit.EnvResolver(s.T())
+	ctx := secrets.WithResolver(s.T().Context(), resolver)
+	_, err := resolver.Read(ctx, "ATTENTION_TEST_TOKEN")
+	s.Require().NoError(err)
+	var printed bytes.Buffer
+	prev := slog.Default()
+	s.T().Cleanup(func() { slog.SetDefault(prev) })
+	slog.SetDefault(slog.New(secrets.NewRedactingHandler(slog.NewTextHandler(&printed, nil))))
+
+	slog.InfoContext(ctx, token)
+	_, err = jobs.EmitAttention(ctx, jobs.Location{Root: s.root}, jobs.Emission{Raise: &types.AttentionRaise{Summary: "Which flag name?"}})
+
+	s.Require().NoError(err)
+	s.NotContains(printed.String(), token)
+	s.Equal([]string{s.pending()[0].Nonce}, jobs.EmittedIn(printed.String()))
 }
 
 func (s *attentionSuite) TestAnswerNeedsAnIDAndTheTextAsOneArgument() {

@@ -94,7 +94,8 @@ func fileEvent(ctx context.Context, root string, ev types.Event) (held bool) {
 			attr.Why("have the agent wrapper send source.id, the harness's own session identifier, in the event envelope"))
 		return false
 	}
-	_, held, err := jobs.FileAttention(ctx, resolveRootOrEmpty(root), ev, localOrigin(ctx, jobtypes.EntryPointHook), version, jobPlace)
+	// A wrapper's hook runs this command, but so can anyone, so it never counts as a hook.
+	_, held, err := jobs.FileAttention(ctx, resolveRootOrEmpty(root), ev, localOrigin(ctx, jobtypes.EntryPointCLI), version, jobPlace)
 	if err != nil {
 		log.Warn(fmt.Sprintf("the attention request was not recorded, so `%s` will not list it", hint.SessionAttention.String()),
 			attr.Error(err))

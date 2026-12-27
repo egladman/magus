@@ -525,9 +525,12 @@ var magusObjects = []Object{
 				Doc: "Raise a question for a person: {summary, detail, options, evidence}. summary is the one line a " +
 					"listing shows. options are the answers offered, each {label, means, recommended}, at most one " +
 					"recommended. evidence holds output refs or paths. Returns {id}, the request's id. This only emits the " +
-					"request and prints one marker line to stderr. The guard's after-call hook is what files it, with the " +
-					"caller and job it knows, so the request names neither. A dry run emits nothing and returns an empty " +
-					"id. Raises on a request a person could not answer, and MGS1022 outside a workspace.",
+					"request and logs one marker line. The guard's after-call hook files it when the call's own output " +
+					"holds that line, with the caller and job it knows, so the request names neither. Without the line " +
+					"the request waits, listed as unverified: a call run in the background, one whose output was cut " +
+					"short, or one that hides info records (log.level above info, or -q with -o jsonl). A dry run emits " +
+					"nothing and returns an empty id. Raises on a request a person could not answer, and MGS1022 outside " +
+					"a workspace.",
 				Args:    []Arg{{Name: "request", Object: "AttentionRaise"}},
 				Returns: []Ret{{Object: "AttentionEmitted"}},
 				Raises:  true,

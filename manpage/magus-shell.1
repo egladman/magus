@@ -74,7 +74,7 @@ not block every tool call.
 .RS
 .TP
 \fB\-\-[no\-]after\-call\fR (default: off)
-Read the input as the host's own after\-call payload, to file the attention requests that call emitted, without judging it. Filing is not built yet: nothing is recorded, and a warning says so
+Read the input as the host's own after\-call payload, to file the attention requests that call emitted, without judging it. One it cannot tie to the call stays unverified. With \-\-duration, one older than the call is not filed
 .TP
 \fB\-\-agent\fR \fIstring\fR
 The host's id for the subagent making this call, empty for the main conversation; a subagent magus saw spawned is graded under its job

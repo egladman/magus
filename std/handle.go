@@ -582,7 +582,7 @@ func emitAttention(ctx context.Context, member string, e jobs.Emission) (types.A
 		return types.AttentionEmitted{}, err
 	}
 	e.Argv, e.Dir = os.Args, dir
-	return jobs.EmitAttention(ctx, jobs.Location{Root: ws.Root()}, e, os.Stderr)
+	return jobs.EmitAttention(ctx, jobs.Location{Root: ws.Root()}, e)
 }
 
 // MagusWorkspaceJobs answers Workspace.jobs.

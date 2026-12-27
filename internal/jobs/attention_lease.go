@@ -96,9 +96,9 @@ const raiseSource = "magus/raise"
 // errBadRaise reports a raised request a person could not answer as written.
 var errBadRaise = errors.New("the request cannot be raised as written")
 
-// raiseAttention files raise as a waiting request and returns it as the store reads it.
-// start is who raises it. The checkout keys it, whatever the lease: [EmitAttention]
-// hands out that id before anything knows the raiser's job.
+// raiseAttention files raise as start's and returns it as the store reads it. The checkout
+// it was raised in keys it, start.Workspace or else loc's: [EmitAttention] hands out that
+// id before anything knows the raiser's job.
 func raiseAttention(ctx context.Context, loc Location, raise types.AttentionRaise, start session.InvocationStart) (sessions.AttentionRequest, error) {
 	if err := checkRaise(raise); err != nil {
 		return sessions.AttentionRequest{}, err
@@ -107,11 +107,12 @@ func raiseAttention(ctx context.Context, loc Location, raise types.AttentionRais
 	if err != nil {
 		return sessions.AttentionRequest{}, err
 	}
+	start.Workspace = cmp.Or(start.Workspace, loc.Root)
 	open := sessions.AttentionOpen{
 		Outcome:  string(types.OutcomeWaiting),
 		Severity: string(types.SeverityWarning),
 		Source:   raiseSource,
-		Where:    loc.Root,
+		Where:    start.Workspace,
 		Message:  strings.TrimSpace(raise.Summary),
 		Detail:   raise.Detail,
 		Options:  raise.Options,
@@ -123,8 +124,7 @@ func raiseAttention(ctx context.Context, loc Location, raise types.AttentionRais
 			return sessions.AttentionRequest{}, err
 		}
 	}
-	start.Workspace = loc.Root
-	id, _, err := sessions.OpenRequest(ctx, dir, loc.Root, open, start)
+	id, _, err := sessions.OpenRequest(ctx, dir, start.Workspace, open, start)
 	if err != nil {
 		return sessions.AttentionRequest{}, err
 	}
@@ -193,15 +193,43 @@ func storedRequest(ctx context.Context, dir, id string) (sessions.AttentionReque
 // errUnresolved reports a withdrawal whose citation names something magus cannot find.
 var errUnresolved = errors.New("the withdrawal cites something that does not resolve")
 
-// withdrawAttention withdraws the open request ref names once what why cites resolves.
-// An evidence entry is an output ref run finds, or a path in the checkout. A job is a
-// row of the store. start is who withdraws it.
-//
-// TODO: refuse a caller that did not raise the request, once how a caller is tied to
-// the guard's record is settled.
-func withdrawAttention(ctx context.Context, loc Location, ref string, why types.AttentionWithdrawal, start session.InvocationStart, run func(ctx context.Context, ref string) (job.CapturedRun, error)) (sessions.AttentionRequest, error) {
+// errNotRaiser reports a withdrawal by a caller not known to have raised the request.
+var errNotRaiser = errors.New("only the caller that raised a request may withdraw it")
+
+// checkRaiser refuses a withdrawal of req by anyone but the caller a hook recorded raising
+// it. The user is not compared, since every agent runs as one, and neither is the job,
+// since a binding can move.
+func checkRaiser(req sessions.AttentionRequest, by job.Origin) error {
+	raiser := req.Origin
+	switch {
+	case raiser.Unverified:
+		return fmt.Errorf("%w: no hook recorded who raised %s, so a person has to answer it", errNotRaiser, req.ID)
+	case by.Session == "":
+		return fmt.Errorf("%w: the withdrawal of %s names no session", errNotRaiser, req.ID)
+	case by.Harness != raiser.Harness || by.Session != raiser.Session || by.Agent != raiser.Agent:
+		return fmt.Errorf("%w: another caller raised %s, so a person has to answer it", errNotRaiser, req.ID)
+	}
+	return nil
+}
+
+// withdrawAttention withdraws the open request ref names, once start is its raiser and
+// what why cites resolves. Evidence is an output ref run finds, or a path in the checkout.
+// A refused withdrawal leaves the request open.
+func withdrawAttention(ctx context.Context, loc Location, ref string, why types.AttentionReason, start session.InvocationStart, run func(ctx context.Context, ref string) (job.CapturedRun, error)) (sessions.AttentionRequest, error) {
 	dir, err := sessions.Dir(loc.Root)
 	if err != nil {
+		return sessions.AttentionRequest{}, err
+	}
+	fold, err := session.ReadAll(ctx, dir)
+	if err != nil {
+		return sessions.AttentionRequest{}, err
+	}
+	id, err := sessions.ResolveRequestID(fold, ref)
+	if err != nil {
+		return sessions.AttentionRequest{}, fmt.Errorf("withdraw %q: %w", ref, err)
+	}
+	req, _ := sessions.Latest(sessions.Attention(fold), id)
+	if err := checkRaiser(req, start.Origin); err != nil {
 		return sessions.AttentionRequest{}, err
 	}
 	for _, cited := range why.Evidence {
@@ -210,12 +238,13 @@ func withdrawAttention(ctx context.Context, loc Location, ref string, why types.
 		}
 	}
 	if why.Job != "" {
-		if err := resolveCitedJob(ctx, loc, dir, ref, why.Job); err != nil {
+		if err := resolveCitedJob(ctx, loc, req, why.Job); err != nil {
 			return sessions.AttentionRequest{}, err
 		}
 	}
-	start.Workspace = loc.Root
-	return sessions.WithdrawRequest(ctx, dir, ref, why, start)
+	start.Workspace = cmp.Or(start.Workspace, loc.Root)
+	withdrawal := types.AttentionWithdrawal{Evidence: why.Evidence, Job: why.Job, Repeats: why.Repeats, Note: why.Note}
+	return sessions.WithdrawRequest(ctx, dir, id, withdrawal, start)
 }
 
 // resolveEvidence checks one cited entry: an output ref a run recorded here, or a path
@@ -240,9 +269,9 @@ func resolveEvidence(ctx context.Context, root, cited string, run func(ctx conte
 	return nil
 }
 
-// resolveCitedJob checks the job a withdrawal cites is a row of the store. The job the
-// request itself concerns must also have ended.
-func resolveCitedJob(ctx context.Context, loc Location, dir, ref, cited string) error {
+// resolveCitedJob checks the job a withdrawal of req cites is a row of the store. The job
+// req itself concerns must also have ended.
+func resolveCitedJob(ctx context.Context, loc Location, req sessions.AttentionRequest, cited string) error {
 	f, err := NewStore(loc).Read(ctx)
 	if err != nil {
 		return err
@@ -251,17 +280,8 @@ func resolveCitedJob(ctx context.Context, loc Location, dir, ref, cited string) 
 	if at < 0 {
 		return fmt.Errorf("%w: the job store holds no row %q, so cite the job that ended or carries the work now", errUnresolved, cited)
 	}
-	fold, err := session.ReadAll(ctx, dir)
-	if err != nil {
-		return err
-	}
-	id, err := sessions.ResolveRequestID(fold, ref)
-	if err != nil {
-		return err
-	}
-	req, _ := sessions.Latest(sessions.Attention(fold), id)
 	if req.Lease == cited && !f.Jobs[at].State.Terminal() {
-		return fmt.Errorf("%w: job %s is the one request %s concerns, and it has not ended, so cite the job that carries the work now, or the evidence that answers it", errUnresolved, cited, id)
+		return fmt.Errorf("%w: job %s is the one request %s concerns, and it has not ended, so cite the job that carries the work now, or the evidence that answers it", errUnresolved, cited, req.ID)
 	}
 	return nil
 }

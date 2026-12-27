@@ -1,11 +1,13 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -70,12 +72,12 @@ func attentionList(ctx context.Context, root, name string, args []string) error 
 	if err != nil {
 		return err
 	}
-	var all *bool
+	var closedToo *bool
 	rest, err := commandParse(name, args, func(fs *flag.FlagSet) {
 		if name == "session attention ls" {
-			all = &flags.BindSessionAttentionLs(fs).All
+			closedToo = &flags.BindSessionAttentionLs(fs).All
 		} else {
-			all = &flags.BindSessionAttention(fs).All
+			closedToo = &flags.BindSessionAttention(fs).All
 		}
 		fs.Usage = func() { printRegisteredHelp(fs) }
 	})
@@ -94,7 +96,9 @@ func attentionList(ctx context.Context, root, name string, args []string) error 
 	if err != nil {
 		return err
 	}
-	open := sessions.AttentionQueue(fold)
+	all := sessions.Attention(fold)
+	unfiled := unfiledRequests(ctx, root, all)
+	open := byAge(sessions.AttentionQueue(fold), unfiled)
 
 	// -q answers the question instead of printing it, before the output format is even
 	// resolved: the caller asked for no output, so the format it would have used cannot
@@ -109,8 +113,8 @@ func attentionList(ctx context.Context, root, name string, args []string) error 
 	}
 
 	listed := open
-	if *all {
-		listed = sessions.Attention(fold)
+	if *closedToo {
+		listed = byAge(all, unfiled)
 	}
 
 	opts, err := outputOptionsOrDefault()
@@ -122,7 +126,7 @@ func attentionList(ctx context.Context, root, name string, args []string) error 
 		if err := sessions.RenderAttentionText(os.Stdout, open, dir); err != nil {
 			return err
 		}
-		if *all {
+		if *closedToo {
 			sessions.RenderClosedText(os.Stdout, listed)
 		}
 		return nil
@@ -139,6 +143,118 @@ func attentionList(ctx context.Context, root, name string, args []string) error 
 		records = append(records, req.Record())
 	}
 	return emitFormatted(opts, attentionListOutput{Requests: records, Store: dir})
+}
+
+// raisedSource is the source label internal/jobs gives a request raised through
+// Session.raise. It feeds the request's id, so a row listed here before it is filed keeps
+// its id once it is.
+const raisedSource = "magus/raise"
+
+// unfiledRequest is e, a raise no hook filed, as the row it would be.
+func unfiledRequest(e jobs.Emission) sessions.AttentionRequest {
+	summary := strings.TrimSpace(e.Raise.Summary)
+	return sessions.AttentionRequest{
+		ID:       sessions.RequestID(e.Root, sessions.AttentionOpen{Source: raisedSource, Where: e.Root, Message: summary}),
+		OpenedMs: e.Time,
+		Outcome:  string(types.OutcomeWaiting),
+		Severity: string(types.SeverityWarning),
+		Source:   raisedSource,
+		Where:    e.Root,
+		Message:  summary,
+		Detail:   e.Raise.Detail,
+		Options:  e.Raise.Options,
+		Evidence: e.Raise.Evidence,
+		Origin:   types.AttentionOrigin{Unverified: true},
+	}
+}
+
+// pendingAttention is what root's repository holds unfiled. One that does not read is
+// reported and left out.
+func pendingAttention(ctx context.Context, root string) []jobs.Emission {
+	pending, err := jobs.PendingAttention(ctx, root)
+	if err != nil {
+		slog.WarnContext(ctx, "a raised request may be missing here, because what was raised could not all be read", attr.Error(err), attr.Unchecked())
+	}
+	return pending
+}
+
+// unfiledRequests are the raises no hook filed, one row per request, without those filed
+// already holds open. It reports each withdrawal still waiting on an open request.
+func unfiledRequests(ctx context.Context, root string, filed []sessions.AttentionRequest) []sessions.AttentionRequest {
+	var rows []sessions.AttentionRequest
+	open := func(id string) bool {
+		req, ok := sessions.Latest(filed, id)
+		if !ok || req.Closed() {
+			_, ok = sessions.Latest(rows, id)
+		}
+		return ok
+	}
+	for _, e := range pendingAttention(ctx, root) {
+		if e.Raise == nil {
+			if open(e.Withdraw) {
+				slog.WarnContext(ctx, fmt.Sprintf("a withdrawal of %s is not applied, since no hook filed it as the raiser's, so the request stays open", e.Withdraw), attr.Notice(""))
+			}
+			continue
+		}
+		if row := unfiledRequest(e); !open(row.ID) {
+			rows = append(rows, row)
+		}
+	}
+	return rows
+}
+
+// byAge joins filed and unfiled, the oldest first.
+func byAge(filed, unfiled []sessions.AttentionRequest) []sessions.AttentionRequest {
+	joined := slices.Concat(filed, unfiled)
+	slices.SortStableFunc(joined, func(a, b sessions.AttentionRequest) int { return cmp.Compare(a.OpenedMs, b.OpenedMs) })
+	return joined
+}
+
+// fileUnfiled files the raises waiting under the request ref names, so a person can answer
+// it, and returns its id, or ref when none waits. Filed as this command's, they stay
+// unverified.
+func fileUnfiled(ctx context.Context, root, dir, ref string) (string, error) {
+	waiting := map[string][]string{}
+	var ids []string
+	for _, e := range pendingAttention(ctx, root) {
+		if e.Raise != nil {
+			id := unfiledRequest(e).ID
+			waiting[id] = append(waiting[id], e.Nonce)
+			ids = append(ids, id)
+		}
+	}
+	if ref == "" || len(ids) == 0 {
+		return ref, nil
+	}
+	fold, err := session.ReadAll(ctx, dir)
+	if err != nil {
+		return "", err
+	}
+	for _, req := range sessions.Attention(fold) {
+		ids = append(ids, req.ID)
+	}
+	slices.Sort(ids)
+	named := slices.DeleteFunc(slices.Compact(ids), func(id string) bool { return !strings.HasPrefix(id, ref) })
+	if slices.Contains(named, ref) {
+		named = []string{ref}
+	}
+	if !slices.ContainsFunc(named, func(id string) bool { return len(waiting[id]) > 0 }) {
+		return ref, nil
+	}
+	if len(named) > 1 {
+		return "", &sessions.AmbiguousRequestError{Prefix: ref, Candidates: named}
+	}
+	loc, err := jobPlace(root)
+	if err != nil {
+		return "", err
+	}
+	by := jobs.AttentionCaller{Origin: localOrigin(ctx, jobtypes.EntryPointCLI)}
+	for _, nonce := range waiting[named[0]] {
+		if _, err := jobs.FileEmitted(ctx, loc, nonce, by, outputsIn(root)); err != nil {
+			return "", fmt.Errorf("file the waiting request %s: %w", named[0], err)
+		}
+	}
+	return named[0], nil
 }
 
 func attentionAnswer(ctx context.Context, root string, args []string) error {
@@ -169,7 +285,11 @@ func attentionAnswer(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	req, err := sessions.DisposeRequest(ctx, dir, rest[0], rest[1], session.InvocationStart{
+	id, err := fileUnfiled(ctx, root, dir, rest[0])
+	if err != nil {
+		return sessions.DisposeError(err, rest[0], dir)
+	}
+	req, err := sessions.DisposeRequest(ctx, dir, id, rest[1], session.InvocationStart{
 		Origin:    localOrigin(ctx, jobtypes.EntryPointCLI),
 		Workspace: root,
 		Version:   version,

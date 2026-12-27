@@ -372,12 +372,11 @@ func attentionOrigin(start session.InvocationStart, lease string, from job.Lease
 	return origin
 }
 
-// raiserOrigin is [attentionOrigin] for a raising or a withdrawing. It is unverified
-// unless a record the guard wrote names its lease: a claim is not a proof.
+// raiserOrigin is [attentionOrigin] for a raising or a withdrawing. It is verified only
+// when a host's hook wrote the record and named the session. Anything else is a claim.
 func raiserOrigin(start session.InvocationStart, lease string, from job.LeaseSource) types.AttentionOrigin {
 	origin := attentionOrigin(start, lease, from)
-	held := origin.Lease
-	origin.Unverified = held == nil || (!held.Contested && held.Source != "binding" && held.Source != "checkout")
+	origin.Unverified = start.EntryPoint != job.EntryPointHook || start.Session == ""
 	return origin
 }
 
@@ -740,10 +739,10 @@ func RenderAttentionText(w io.Writer, requests []AttentionRequest, dir string) e
 	return nil
 }
 
-// leaseCell is the lease a row shows, marked when no guard record backs the claim.
+// leaseCell is the lease a row shows, marked when no hook recorded who raised the request.
 func leaseCell(req AttentionRequest) string {
-	if req.Lease != "" && req.Origin.Unverified {
-		return fmt.Sprintf("%s (unverified)", req.Lease)
+	if req.Origin.Unverified {
+		return fmt.Sprintf("%s (unverified)", OrDash(req.Lease))
 	}
 	return OrDash(req.Lease)
 }

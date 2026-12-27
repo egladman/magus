@@ -62,7 +62,7 @@ type AttentionOrigin struct {
 	Session string          `json:"session,omitempty"`
 	Agent   string          `json:"agent,omitempty"`
 	Lease   *AttentionLease `json:"lease,omitempty"`
-	// Unverified marks a raiser or withdrawer whose lease no guard record names.
+	// Unverified marks a raiser or withdrawer that no host's hook named with a session.
 	Unverified bool `json:"unverified,omitempty"`
 }
 

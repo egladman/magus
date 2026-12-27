@@ -63,6 +63,15 @@ func (s *notifySuite) TestAnEnvelopeWithASourceIDOpensOneRequest() {
 	s.Equal(1, s.toasts, "a repeat of a held request raises no second notification")
 }
 
+// Anyone can type the command, so an envelope naming a session proves nothing.
+func (s *notifySuite) TestNotifyIsNeverVerified() {
+	s.notify(waitingEnvelope)
+
+	requests := attentionRequests(s.T(), s.root)
+	s.Require().Len(requests, 1)
+	s.True(requests[0].Origin.Unverified)
+}
+
 // A hook's event keys its request on source.id. Plain text has none, so it raises the
 // notification and opens nothing.
 func (s *notifySuite) TestPlainTextOpensNoRequestAndSaysWhy() {

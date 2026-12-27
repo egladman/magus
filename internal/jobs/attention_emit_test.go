@@ -3,7 +3,7 @@ package jobs
 import (
 	"bytes"
 	"fmt"
-	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
@@ -15,12 +15,12 @@ import (
 )
 
 // attentionEmitSuite emits into a store of its own. The clock moves one second a reading,
-// so emissions are told apart by when they were made.
+// so emissions are told apart by when they were made. logged is what the display shows.
 type attentionEmitSuite struct {
 	suite.Suite
 	loc    Location
 	at     time.Time
-	marker bytes.Buffer
+	logged bytes.Buffer
 }
 
 func TestAttentionEmit(t *testing.T) { suite.Run(t, new(attentionEmitSuite)) }
@@ -33,7 +33,15 @@ func (s *attentionEmitSuite) SetupTest() {
 		s.at = s.at.Add(time.Second)
 		return s.at
 	}
-	s.marker.Reset()
+	s.showing(slog.LevelInfo)
+}
+
+// showing makes the display show records from level up.
+func (s *attentionEmitSuite) showing(level slog.Level) {
+	s.logged.Reset()
+	prev := slog.Default()
+	s.T().Cleanup(func() { slog.SetDefault(prev) })
+	slog.SetDefault(slog.New(slog.NewTextHandler(&s.logged, &slog.HandlerOptions{Level: level})))
 }
 
 func (s *attentionEmitSuite) emission() Emission {
@@ -47,7 +55,7 @@ func (s *attentionEmitSuite) raise(summary string) Emission {
 }
 
 func (s *attentionEmitSuite) emit(e Emission) types.AttentionEmitted {
-	emitted, err := EmitAttention(s.T().Context(), s.loc, e, &s.marker)
+	emitted, err := EmitAttention(s.T().Context(), s.loc, e)
 	s.Require().NoError(err)
 	return emitted
 }
@@ -73,8 +81,8 @@ func (s *attentionEmitSuite) TestEmitWritesOneFileAndOneMarker() {
 	want := e
 	want.Nonce, want.Root, want.Time = pending[0].Nonce, s.loc.Root, 2_000
 	s.Equal(want, pending[0])
-	s.Equal(fmt.Sprintf("magus:attention-emitted %s\n", want.Nonce), s.marker.String())
-	s.Equal([]string{want.Nonce}, EmittedIn(s.marker.String()))
+	s.Contains(s.logged.String(), fmt.Sprintf(`msg="magus:attention-emitted %s" notice=hint`, want.Nonce))
+	s.Equal([]string{want.Nonce}, EmittedIn(s.logged.String()))
 
 	dir, err := emittedDir(s.loc.Root)
 	s.Require().NoError(err)
@@ -112,10 +120,10 @@ func (s *attentionEmitSuite) TestEmitCarriesAWithdrawal() {
 
 func (s *attentionEmitSuite) refuses(e Emission, want error) {
 	s.T().Helper()
-	_, err := EmitAttention(s.T().Context(), s.loc, e, &s.marker)
+	_, err := EmitAttention(s.T().Context(), s.loc, e)
 	s.Require().ErrorIs(err, want)
 	s.Empty(s.pending())
-	s.Empty(s.marker.String())
+	s.Empty(s.logged.String())
 }
 
 func (s *attentionEmitSuite) TestEmitRefusesAnUnanswerableRaise() {
@@ -145,13 +153,12 @@ func (s *attentionEmitSuite) TestEmitRefusesAWithdrawalCitingTwoReasons() {
 }
 
 // With no marker no hook can file it, and it must not be lost as well.
-func (s *attentionEmitSuite) TestEmitKeepsTheFileWhenTheMarkerFails() {
-	r, w := io.Pipe()
-	s.Require().NoError(r.Close())
+func (s *attentionEmitSuite) TestEmitKeepsTheFileWhenTheDisplayHidesTheMarker() {
+	s.showing(slog.LevelWarn)
 
-	_, err := EmitAttention(s.T().Context(), s.loc, s.raise("which name?"), w)
+	s.emit(s.raise("which name?"))
 
-	s.Require().ErrorIs(err, io.ErrClosedPipe)
+	s.Empty(s.logged.String())
 	s.Len(s.pending(), 1)
 }
 
@@ -179,6 +186,32 @@ func (s *attentionEmitSuite) TestPendingReportsABrokenEmissionBesideTheRest() {
 
 	s.Require().ErrorContains(err, broken)
 	s.Len(pending, 1)
+}
+
+// A hook killed while filing leaves its claim, which must not hide the request.
+func (s *attentionEmitSuite) TestPendingReportsAClaimLeftBehind() {
+	s.emit(s.raise("first?"))
+	dir, err := emittedDir(s.loc.Root)
+	s.Require().NoError(err)
+	path := filepath.Join(dir, s.pending()[0].Nonce)
+	s.Require().NoError(os.Rename(path+emittedExt, path+claimedExt))
+
+	pending, err := PendingAttention(s.T().Context(), s.loc.Root)
+
+	s.Require().ErrorContains(err, path+claimedExt)
+	s.Empty(pending)
+}
+
+func (s *attentionEmitSuite) TestPendingReportsAnEmissionUnderAnotherName() {
+	s.emit(s.raise("first?"))
+	dir, err := emittedDir(s.loc.Root)
+	s.Require().NoError(err)
+	s.Require().NoError(os.Rename(filepath.Join(dir, s.pending()[0].Nonce+emittedExt), filepath.Join(dir, "other"+emittedExt)))
+
+	pending, err := PendingAttention(s.T().Context(), s.loc.Root)
+
+	s.Require().ErrorContains(err, "it names itself")
+	s.Empty(pending)
 }
 
 // The request store's readers must never meet an emission.
