@@ -672,6 +672,8 @@ const (
 	FlagSessionAdviseExpect = "expect"
 	// session advisories: --all
 	FlagSessionAdvisoriesAll = "all"
+	// session attention: --all
+	FlagSessionAttentionAll = "all"
 	// session checkpoint: --agent-name
 	FlagSessionCheckpointAgentName = "agent-name"
 	// session checkpoint: --note
@@ -1596,6 +1598,19 @@ type SessionLoadFlags struct {
 func BindSessionLoad(fs *flag.FlagSet) *SessionLoadFlags {
 	var f SessionLoadFlags
 	fs.StringVar(&f.File, FlagSessionLoadFile, "", "Read the event stream from this file instead of stdin")
+	return &f
+}
+
+// SessionAttentionFlags are the flags declared for `magus session attention`.
+type SessionAttentionFlags struct {
+	All bool // --[no-]all
+}
+
+// BindSessionAttention registers `magus session attention`'s flags on fs and returns the destination.
+func BindSessionAttention(fs *flag.FlagSet) *SessionAttentionFlags {
+	var f SessionAttentionFlags
+	fs.BoolVar(&f.All, FlagSessionAttentionAll, false, "List answered requests too, each with the reason given when it was disposed")
+	command.NegatedBoolVar(fs, &f.All, FlagSessionAttentionAll)
 	return &f
 }
 

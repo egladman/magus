@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 
 	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/commands"
@@ -32,10 +33,9 @@ import (
 // invoke this from a hook without a missing desktop notifier breaking the agent
 // session that the notification is meant to help.
 //
-// This is the ONLY producer of attention requests. An event that means the work
-// has stopped until a person acts also opens a durable request `magus session attention`
-// lists; there is deliberately no `attention raise` twin, because one ingest path
-// is what keeps the queue's contents traceable to a single normalization.
+// An event that means the work has stopped until a person acts also opens a durable
+// request `magus session attention` lists. This is the one door a caller raises one
+// through; magus files others itself, such as a stalled lease.
 func notifyCommand(ctx context.Context, root string, in io.Reader, out io.Writer, args []string) error {
 	fset := flag.NewFlagSet("session notify", flag.ContinueOnError)
 	bindDisplayFlags(fset)
@@ -58,6 +58,7 @@ func notifyCommand(ctx context.Context, root string, in io.Reader, out io.Writer
 	}
 
 	ev := sessions.EventFromStdin(ctx, body)
+	demoted := demotedEnvelope(ev)
 	if nf.Outcome != "" {
 		ev.Outcome = sessions.ClassifyOutcome(nf.Outcome)
 	} else {
@@ -65,10 +66,16 @@ func notifyCommand(ctx context.Context, root string, in io.Reader, out io.Writer
 	}
 	sessions.NormalizeEvent(&ev)
 
-	held, err := jobs.FileAttention(ctx, resolveRootOrEmpty(root), ev, localOrigin(ctx, jobtypes.EntryPointHook), version, jobPlace)
-	if err != nil {
-		slog.With(attr.Component("session notify")).Warn(fmt.Sprintf("the attention request was not recorded, so `%s` will not list it", hint.SessionAttention.String()),
-			attr.Error(err))
+	var (
+		id   string
+		held bool
+	)
+	if !demoted {
+		id, held, err = jobs.FileAttention(ctx, resolveRootOrEmpty(root), ev, localOrigin(ctx, jobtypes.EntryPointHook), version, jobPlace)
+		if err != nil {
+			slog.With(attr.Component("session notify")).Warn(fmt.Sprintf("the attention request was not recorded, so `%s` will not list it", hint.SessionAttention.String()),
+				attr.Error(err))
+		}
 	}
 
 	// A repeat of a block the queue already holds would ask for a yes on it twice.
@@ -80,6 +87,13 @@ func notifyCommand(ctx context.Context, root string, in io.Reader, out io.Writer
 	case outputText:
 		title, message := sessions.RenderNotification(ev)
 		fmt.Fprintf(out, "%s: %s\n", title, message)
+		if id != "" {
+			state := "opened"
+			if held {
+				state = "was already open"
+			}
+			fmt.Fprintf(out, "request %s %s; once a person disposes it, `%s` lists it with the reason they gave\n", id, state, hint.SessionAttention.With("--all"))
+		}
 		return nil
 	case outputName:
 		return emitNames(os.Stdout, []string{string(ev.Outcome)})
@@ -96,12 +110,25 @@ func notifyUsage(w io.Writer) {
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "An event whose outcome is waiting or permission also opens a durable request")
 	fmt.Fprintf(w, "in this repository, which `%s` lists and only a person closes.\n", hint.SessionAttention.String())
+	fmt.Fprintf(w, "Its id is printed, and `%s` shows the reason it was closed with.\n", hint.SessionAttention.With("--all"))
 	fmt.Fprintln(w, "A repeat of a request the queue already holds does not raise another desktop")
 	fmt.Fprintln(w, "notification. A failure still does.")
+	fmt.Fprintln(w, "")
+	fmt.Fprintln(w, "A request is keyed on source.id when the event carries one. Plain text carries")
+	fmt.Fprintln(w, "none, so its request is keyed on the job the caller acts under, and failing")
+	fmt.Fprintln(w, "that on the checkout, which the command then says. A JSON object that is not a")
+	fmt.Fprintln(w, "complete envelope opens none.")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Examples:")
 	fmt.Fprintf(w, "  printf '%%s\\n' 'needs approval' | magus session notify --outcome permission --desktop\n")
 	fmt.Fprintf(w, "  printf '%%s\\n' '{\"outcome\":\"permission\",\"source\":{\"kind\":\"agent\"},\"message\":\"needs approval\"}' | magus session notify --desktop\n")
+}
+
+// demotedEnvelope reports a body [sessions.EventFromStdin] took for a JSON envelope and
+// could not use, read before the event is normalized. It warned that no request opens:
+// a host's raw hook payload is not a question.
+func demotedEnvelope(ev types.Event) bool {
+	return ev.Source.Kind == "" && strings.HasPrefix(ev.Message, "{")
 }
 
 // raiseDesktop posts the OS notification. Tests replace it; production calls

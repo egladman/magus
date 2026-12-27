@@ -37,13 +37,35 @@ func blockedEvent(message string) types.Event {
 	}
 }
 
-func fileBlockHeld(t *testing.T, root string, loc Location, ev types.Event) (bool, error) {
+func fileRequest(t *testing.T, root string, loc Location, ev types.Event) (id string, held bool, err error) {
 	t.Helper()
 	place := func(root string) (Location, error) {
 		loc.Root = root
 		return loc, nil
 	}
 	return FileAttention(t.Context(), root, ev, job.Origin{EntryPoint: job.EntryPointHook}, "test", place)
+}
+
+func fileBlockHeld(t *testing.T, root string, loc Location, ev types.Event) (bool, error) {
+	t.Helper()
+	_, held, err := fileRequest(t, root, loc, ev)
+	return held, err
+}
+
+// unkeyedEvent is blockedEvent as a caller's own text arrives: with no source id.
+func unkeyedEvent(message string) types.Event {
+	ev := blockedEvent(message)
+	ev.Source.ID = ""
+	return ev
+}
+
+// keyedRequestID is the id ev gets when key stands in for its source id.
+func keyedRequestID(key string, ev types.Event) string {
+	return sessions.RequestID(key, sessions.AttentionOpen{
+		Source:  sessions.SourceLabel(ev.Source.Kind, ev.Source.Sub),
+		Where:   sessions.AttentionWhere(ev.Where),
+		Message: ev.Message,
+	})
 }
 
 func fileBlock(t *testing.T, root string, loc Location, ev types.Event) error {
@@ -220,32 +242,111 @@ func TestFileAttentionDedupesARefiredBlock(t *testing.T) {
 	assert.Len(t, openRequestIDs(t, root), 2)
 }
 
-// The request id keys on the agent session that raised the block. An event with none
-// would key every such producer on "", folding unrelated blocks into one row that a
-// single dispose closes.
-func TestFileAttentionRefusesAnEventWithNoSourceID(t *testing.T) {
+// The caller reads its answer by this id. A re-fire hands back the id of the row the
+// queue already holds.
+func TestFileAttentionReturnsTheRequestID(t *testing.T) {
 	root, loc := attentionRoot(t)
 
-	ev := blockedEvent("needs a decision")
-	ev.Source.ID = ""
+	id, held, err := fileRequest(t, root, loc, blockedEvent("needs a decision"))
+	require.NoError(t, err)
+	assert.False(t, held)
+	assert.Equal(t, []string{id}, openRequestIDs(t, root))
+
+	again, held, err := fileRequest(t, root, loc, blockedEvent("needs a decision"))
+	require.NoError(t, err)
+	assert.True(t, held)
+	assert.Equal(t, id, again)
+
+	news := blockedEvent("something happened")
+	news.Outcome = types.OutcomeFailed
+	none, held, err := fileRequest(t, root, loc, news)
+	require.NoError(t, err)
+	assert.False(t, held)
+	assert.Empty(t, none, "news opens no request, so there is no id to hand back")
+}
+
+// A caller's own text carries no source id. The job it acts under stands in, so one job
+// asking one question twice holds one row, and two jobs asking it hold two.
+func TestFileAttentionKeysAnUnkeyedEventOnTheJob(t *testing.T) {
+	root, loc := attentionRoot(t)
+	t.Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=fleet/f3")
+	ev := unkeyedEvent("which name?")
+
+	var id string
 	logged := captureWarnings(t, func() {
-		held, err := fileBlockHeld(t, root, loc, ev)
-		require.NoError(t, err, "a missing source.id must not fail the notification")
+		var err error
+		id, _, err = fileRequest(t, root, loc, ev)
+		require.NoError(t, err)
+	})
+	assert.Equal(t, keyedRequestID("fleet/f3", ev), id)
+	assert.NotContains(t, logged, "keyed on the checkout", "a job answered, so nothing fell back")
+
+	again, held, err := fileRequest(t, root, loc, ev)
+	require.NoError(t, err)
+	assert.True(t, held)
+	assert.Equal(t, id, again)
+
+	t.Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=fleet/f9")
+	other, held, err := fileRequest(t, root, loc, ev)
+	require.NoError(t, err)
+	assert.False(t, held)
+	assert.Equal(t, keyedRequestID("fleet/f9", ev), other)
+
+	leases := map[string]string{}
+	for _, req := range openRequests(t, root) {
+		leases[req.ID] = req.Lease
+	}
+	assert.Equal(t, map[string]string{id: "fleet/f3", other: "fleet/f9"}, leases, "each row names the job that asked")
+}
+
+// With no job either, the checkout is the key and the caller is told. It is the widest
+// key: every unbound caller there sending the same text shares it.
+func TestFileAttentionKeysAnUnkeyedEventOnTheCheckoutAndSaysSo(t *testing.T) {
+	root, loc := attentionRoot(t)
+	ev := unkeyedEvent("which name?")
+
+	var id string
+	logged := captureWarnings(t, func() {
+		var err error
+		id, _, err = fileRequest(t, root, loc, ev)
+		require.NoError(t, err)
+	})
+
+	assert.Equal(t, keyedRequestID(root, ev), id)
+	assert.Equal(t, []string{id}, openRequestIDs(t, root))
+	assert.Contains(t, logged, "keyed on the checkout "+root)
+	assert.Contains(t, logged, recorder.BaggageLease, "and how to key it narrower")
+}
+
+// Only the text tells one unkeyed block from the next. An empty one is no request:
+// every such call would merge into one row that asks nothing.
+func TestFileAttentionRefusesAnUnkeyedEventWithNoText(t *testing.T) {
+	root, loc := attentionRoot(t)
+
+	logged := captureWarnings(t, func() {
+		id, held, err := fileRequest(t, root, loc, unkeyedEvent(" \n"))
+		require.NoError(t, err, "an empty body must not fail the notification")
+		assert.Empty(t, id)
 		assert.False(t, held, "no row holds it, so the notification must still fire")
 	})
 
 	assert.Empty(t, openRequestIDs(t, root))
-	assert.Contains(t, logged, "source.id", "the note names the field that is missing")
-	assert.Contains(t, logged, "wrapper", "and who has to send it")
+	assert.Contains(t, logged, "no attention request was opened")
+	assert.Contains(t, logged, "stdin", "the note names where the question goes")
 }
 
-func TestFileAttentionSkipsWhenThereIsNoRepository(t *testing.T) {
+func TestFileAttentionSaysThereIsNoRepository(t *testing.T) {
 	_, loc := attentionRoot(t)
 	// An empty root: notify still notifies, and the request has nowhere durable to live
 	// rather than landing in a store keyed on "".
-	held, err := fileBlockHeld(t, "", loc, blockedEvent("needs a decision"))
-	require.NoError(t, err)
-	assert.False(t, held)
+	logged := captureWarnings(t, func() {
+		id, held, err := fileRequest(t, "", loc, blockedEvent("needs a decision"))
+		require.NoError(t, err)
+		assert.Empty(t, id)
+		assert.False(t, held)
+	})
+	assert.Contains(t, logged, "no attention request was opened")
+	assert.Contains(t, logged, "--root", "the note names the fix")
 }
 
 // The SOURCE column and the request id read the same label, so a producer that renders

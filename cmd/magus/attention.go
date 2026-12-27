@@ -4,10 +4,13 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
+	"slices"
 	"time"
 
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
@@ -50,21 +53,10 @@ func attentionList(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
+	var af *flags.SessionAttentionFlags
 	rest, err := commandParse("session attention", args, func(fs *flag.FlagSet) {
-		fs.Usage = func() {
-			fmt.Fprintln(os.Stderr, "Usage: magus session attention [flags]")
-			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "List every open request, oldest first. Disposed requests are not listed;")
-			fmt.Fprintln(os.Stderr, "they stay in the session store and are visible with -o json after disposal.")
-			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "With -q, print nothing and report the queue as an exit status: 0 when at")
-			fmt.Fprintln(os.Stderr, "least one request is open, 1 when the queue is empty. Nothing is wrong in")
-			fmt.Fprintln(os.Stderr, "either case; the status answers `is anyone waiting on me` for a shell")
-			fmt.Fprintln(os.Stderr, "prompt or a wrapper script.")
-			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "Flags (global flags also accepted, see `magus -h`):")
-			printOwnDefaults(fs)
-		}
+		af = flags.BindSessionAttention(fs)
+		fs.Usage = func() { printRegisteredHelp(fs) }
 	})
 	if err != nil {
 		return err
@@ -81,7 +73,7 @@ func attentionList(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	requests := sessions.AttentionQueue(fold)
+	open := sessions.AttentionQueue(fold)
 
 	// -q answers the question instead of printing it, before the output format is even
 	// resolved: the caller asked for no output, so the format it would have used cannot
@@ -89,10 +81,15 @@ func attentionList(ctx context.Context, root string, args []string) error {
 	// the GOOD state and printing an error for it would train people to ignore the
 	// command that reports a real block.
 	if global.quiet {
-		if len(requests) == 0 {
+		if len(open) == 0 {
 			return exit.Reported(exit.Failure)
 		}
 		return nil
+	}
+
+	requests := open
+	if af.All {
+		requests = sessions.Attention(fold)
 	}
 
 	opts, err := outputOptionsOrDefault()
@@ -101,7 +98,13 @@ func attentionList(ctx context.Context, root string, args []string) error {
 	}
 	switch opts.Format {
 	case outputText:
-		return sessions.RenderAttentionText(os.Stdout, requests, dir)
+		if err := sessions.RenderAttentionText(os.Stdout, open, dir); err != nil {
+			return err
+		}
+		if af.All {
+			renderAnswered(os.Stdout, requests)
+		}
+		return nil
 	case outputName:
 		names := make([]string, 0, len(requests))
 		for _, req := range requests {
@@ -111,6 +114,28 @@ func attentionList(ctx context.Context, root string, args []string) error {
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
 	}
 	return emitFormatted(opts, attentionListOutput{Requests: requests, Store: dir})
+}
+
+// renderAnswered prints the disposed requests of all, oldest first, under the open
+// queue. Each keeps its question beside the reason it closed with, flattened to a line;
+// -o json carries both verbatim.
+func renderAnswered(w io.Writer, all []sessions.AttentionRequest) {
+	answered := slices.DeleteFunc(slices.Clone(all), func(req sessions.AttentionRequest) bool { return !req.Disposed })
+	if len(answered) == 0 {
+		fmt.Fprintln(w, "\nno answered requests: nobody has disposed one")
+		return
+	}
+	now := time.Now()
+	fmt.Fprintf(w, "\n%d answered request(s), oldest first:\n", len(answered))
+	for _, req := range answered {
+		fmt.Fprintf(w, "%s  answered %s ago, raised by %s, lease %s\n",
+			req.ID,
+			orDash(sessions.FormatDur(now.Sub(time.UnixMilli(req.DisposedMs)))),
+			orDash(req.Source),
+			orDash(req.Lease))
+		fmt.Fprintf(w, "  asked:  %s\n", sessions.OneLine(req.Message))
+		fmt.Fprintf(w, "  reason: %s\n", orDash(sessions.OneLine(req.Note)))
+	}
 }
 
 func attentionDispose(ctx context.Context, root string, args []string) error {

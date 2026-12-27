@@ -2309,10 +2309,18 @@ A request is opened by ` + "`session notify`" + `: an event whose outcome is wai
 request instead of a notification that scrolls past. Any other outcome opens
 nothing.
 
+--all lists the answered requests too, each with when it was disposed and the
+reason the person gave. That reason is the answer, so this is how the session
+that raised a request reads it back.
+
 With the global -q, print nothing and answer with the exit status instead:
 0 when at least one request is open, 1 when the queue is empty. Neither status
 reports a fault - an empty queue is the good state - so this is the form to
-test from a shell prompt or a wrapper script.`,
+test from a shell prompt or a wrapper script. --all does not change it.`,
+			Usage: "magus session attention [flags]",
+			Flags: []command.Flag{
+				{Name: "all", Kind: command.Bool, Default: false, Doc: "List answered requests too, each with the reason given when it was disposed"},
+			},
 		},
 		{
 			Name:   "dispose",
@@ -2444,7 +2452,15 @@ without it the event is recorded and nothing pops up.
 An event whose outcome is waiting (blocked on input) or permission (blocked on
 approval) additionally opens a durable request in this repository, listed by
 ` + "`session attention`" + ` and closed only by a person. Any other outcome opens
-none. This is the only command that opens one.
+none. The request's id is printed, and ` + "`session attention --all`" + ` shows the
+reason it was closed with.
+
+A request is keyed on source.id, the host's own session id, when the event
+carries one. Plain text carries none, so its request is keyed on the job the
+caller acts under, and failing that on the checkout, which the command then
+says: two callers in one checkout that send the same text share one request.
+A JSON object that is not a complete envelope opens none, so a host's raw hook
+payload never becomes a request.
 
 A repeat of a request the queue already holds does not raise another desktop
 notification. The open row is the block, and a second toast asks for a yes on
