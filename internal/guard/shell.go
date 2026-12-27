@@ -3039,7 +3039,7 @@ func evaluateLine(ctx context.Context, deps Dependencies, held *heldAdvice, comm
 			return v
 		}
 	}
-	if name, msg, ok := misconfiguredMagusEnv(command, d); ok {
+	if name, msg, ok := misconfiguredMagusEnv(command, d, 0); ok {
 		if v, ok := held.ends(deps, ShellVerdict{Deny: denyMisconfiguredMagusEnv(msg), Rule: denyRule{Name: denyRuleUnknownEnv, Arg: name}}); ok {
 			return v
 		}

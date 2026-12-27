@@ -38,7 +38,7 @@ exhaustive-switch:
     - {path: internal/guard/lease.go, symbol: workerVCSDenial}
     - {path: internal/guard/load_restore.go, symbol: loadRestore}
     - {path: internal/guard/policy.go, symbol: recordedRule}
-    - {path: internal/guard/push.go, symbol: gateCoverageAt}
+    - {path: internal/guard/push.go, symbol: readGateCoverage}
     - {path: internal/guard/push.go, symbol: readGateOutcome}
     - {path: internal/guard/push.go, symbol: readUngated, count: 2}
     - {path: internal/guard/push_coverage.go, symbol: admits}
@@ -47,7 +47,7 @@ exhaustive-switch:
     - {path: internal/guard/script.go, symbol: judgeScript}
     - {path: internal/guard/search.go, symbol: judgeSearch}
     - {path: internal/guard/search.go, symbol: placeSearch}
-    - {path: internal/guard/search.go, symbol: searchVerdictAt}
+    - {path: internal/guard/search.go, symbol: dirSearchVerdict}
     - {path: internal/guard/search_pattern.go, symbol: splitAlternation}
     - {path: internal/guard/stall.go, symbol: observeStall}
     - {path: internal/guard/step.go, symbol: stepDecisionRank}
