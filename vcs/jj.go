@@ -220,17 +220,17 @@ func (v jjVCS) ChangedSince(ctx context.Context, dir, rev string, paths []string
 	return splitStatusLines(out), nil
 }
 
-// ListFilesAt implements types.RevisionLister via `jj file list`. "" is
-// `@-`, as for ReadFileAt. It runs from root, where its paths are
+// ListRevisionFiles implements types.RevisionLister via `jj file list`. "" is
+// `@-`, as for ReadRevisionFile. It runs from root, where its paths are
 // root-relative.
-func (v jjVCS) ListFilesAt(ctx context.Context, root, rev, dir string) ([]string, error) {
+func (v jjVCS) ListRevisionFiles(ctx context.Context, root, rev, subdir string) ([]string, error) {
 	if rev == "" {
 		rev = "@-"
 	}
 	if err := checkRef(rev); err != nil {
 		return nil, err
 	}
-	out, err := vcsOutput(ctx, root, "jj", "file", "list", "-r", rev, "--", fmt.Sprintf("root:%q", dir))
+	out, err := vcsOutput(ctx, root, "jj", "file", "list", "-r", rev, "--", fmt.Sprintf("root:%q", subdir))
 	if err != nil {
 		return nil, fmt.Errorf("jj file list -r %s: %w", rev, err)
 	}
@@ -1014,7 +1014,7 @@ func jjRepositoryDir(dir string) (string, bool) {
 	return target, true
 }
 
-// ReadFileAt implements types.RevisionFileReader via `jj file show -r <rev>`.
+// ReadRevisionFile implements types.RevisionFileReader via `jj file show -r <rev>`.
 //
 // "" is `@-`, NOT `@` as everywhere else in this driver. jj's working copy IS a commit and
 // is snapshotted continuously, so `@` holds the edit in progress; asking it for a file
@@ -1027,7 +1027,7 @@ func jjRepositoryDir(dir string) (string, bool) {
 //
 // `file show`, not the older `cat`: this driver already speaks modern jj elsewhere
 // (bookmarks rather than branches), and `cat` is the spelling that was renamed away.
-func (v jjVCS) ReadFileAt(ctx context.Context, root, rev, path string) (string, error) {
+func (v jjVCS) ReadRevisionFile(ctx context.Context, root, rev, path string) (string, error) {
 	if rev == "" {
 		rev = "@-"
 	}

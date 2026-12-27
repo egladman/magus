@@ -427,7 +427,7 @@ func (h headPolicy) ReadFile(ctx context.Context, path string) ([]byte, error) {
 		}
 		return []byte(content), nil
 	}
-	content, err := h.driver.ReadFileAt(ctx, repoRoot, h.revision, relSlash)
+	content, err := h.driver.ReadRevisionFile(ctx, repoRoot, h.revision, relSlash)
 	if err != nil {
 		return nil, h.missing(ctx, repoRoot, relSlash, err)
 	}
@@ -441,7 +441,7 @@ func (h headPolicy) missing(ctx context.Context, repoRoot, rel string, err error
 	if !ok || !errors.Is(err, vcs.ErrObjectMissing) {
 		return err
 	}
-	if held, listErr := lister.ListFilesAt(ctx, repoRoot, h.revision, rel); listErr == nil && slices.Contains(held, rel) {
+	if held, listErr := lister.ListRevisionFiles(ctx, repoRoot, h.revision, rel); listErr == nil && slices.Contains(held, rel) {
 		return fmt.Errorf("the approved state holds %s, but its read failed: %s", rel, err.Error())
 	}
 	return err

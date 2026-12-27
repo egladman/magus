@@ -315,8 +315,8 @@ func (ev *runEvidence) at(ctx context.Context, rev, file string) fileAt {
 	}
 	got := fileAt{}
 	if ev.known(ctx, rev) {
-		// ReadFileAt errs on a path the revision lacks.
-		body, err := ev.driver.ReadFileAt(ctx, ev.root, rev, file)
+		// ReadRevisionFile errs on a path the revision lacks.
+		body, err := ev.driver.ReadRevisionFile(ctx, ev.root, rev, file)
 		if ctx.Err() != nil {
 			// A cut-short read is not an absent file; absent at both covers.
 			return fileAt{}

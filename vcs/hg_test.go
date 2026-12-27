@@ -371,7 +371,7 @@ func TestHgObjectBatchReadsCommittedFiles(t *testing.T) {
 	defer func() { require.NoError(t, batch.Close()) }()
 
 	for _, rel := range []string{"a.buzz", "dir/b.buzz"} {
-		want, err := hgVCS{}.ReadFileAt(t.Context(), dir, ".", rel)
+		want, err := hgVCS{}.ReadRevisionFile(t.Context(), dir, ".", rel)
 		require.NoError(t, err)
 		got, err := batch.Read(rel)
 		require.NoError(t, err)
@@ -379,7 +379,7 @@ func TestHgObjectBatchReadsCommittedFiles(t *testing.T) {
 	}
 	_, err = batch.Read("no/such.buzz")
 	require.ErrorIs(t, err, ErrObjectMissing)
-	_, err = (hgVCS{}).ReadFileAt(t.Context(), dir, ".", "no/such.buzz")
+	_, err = (hgVCS{}).ReadRevisionFile(t.Context(), dir, ".", "no/such.buzz")
 	require.ErrorIs(t, err, ErrObjectMissing)
 	got, err := batch.Read("a.buzz")
 	require.NoError(t, err)

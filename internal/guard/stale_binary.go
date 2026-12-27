@@ -188,11 +188,11 @@ type revisionTree struct {
 	batch vcs.ObjectBatch
 }
 
-func (r revisionTree) ReadFileAt(ctx context.Context, root, rev, path string) (string, error) {
+func (r revisionTree) ReadRevisionFile(ctx context.Context, root, rev, path string) (string, error) {
 	if r.batch != nil && rev == r.rev {
 		return r.batch.Read(path)
 	}
-	return r.RevisionFileReader.ReadFileAt(ctx, root, rev, path)
+	return r.RevisionFileReader.ReadRevisionFile(ctx, root, rev, path)
 }
 
 func (r revisionTree) close() error {

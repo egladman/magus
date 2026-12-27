@@ -797,7 +797,7 @@ func (ev *evidence) readContentIDs(ctx context.Context, files []string) error {
 		return nil
 	}
 	defer jobs.TimeCall(ctx, callIDs)()
-	ids, err := identifier.ContentIDsAt(ctx, ev.root, ev.commit, files)
+	ids, err := identifier.RevisionContentIDs(ctx, ev.root, ev.commit, files)
 	if err != nil {
 		return err
 	}

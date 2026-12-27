@@ -495,7 +495,7 @@ func (x *expander) converge(ctx context.Context, changes []types.SpliceChange) {
 			if !edited {
 				continue
 			}
-			at := acrossAt(c, p)
+			at := singleFile(c, p)
 			if left, again := x.reapply(at, rel, body, texts); again {
 				x.diverges(i, at, rel, left)
 			}

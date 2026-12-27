@@ -2979,7 +2979,7 @@ func vcsOutputRaw(ctx context.Context, dir, name string, args ...string) (string
 //
 // This is file CONTENT, not a status line. A trailing newline is part of the file, and a
 // helper that ate it would hand back something that is not what the revision holds, which
-// is the one promise ReadFileAt makes.
+// is the one promise ReadRevisionFile makes.
 func revFileOutput(cmd *exec.Cmd, what string) (string, error) {
 	var out, errBuf bytes.Buffer
 	cmd.Stdout = &out
@@ -3006,12 +3006,12 @@ func splitLines(out []byte) []string {
 	return lines
 }
 
-// ReadFileAt implements types.RevisionFileReader via `git show <rev>:<path>`.
+// ReadRevisionFile implements types.RevisionFileReader via `git show <rev>:<path>`.
 //
 // The path is passed with forward slashes and rooted at the repository, which is how git
 // spells a revision:path pair on every platform; it is an object lookup, not a filesystem
 // one, so filepath.FromSlash here would break it on Windows rather than fix it.
-func (gitVCS) ReadFileAt(ctx context.Context, root, rev, path string) (string, error) {
+func (gitVCS) ReadRevisionFile(ctx context.Context, root, rev, path string) (string, error) {
 	if rev == "" {
 		rev = "HEAD"
 	}
@@ -3025,16 +3025,16 @@ func (gitVCS) ReadFileAt(ctx context.Context, root, rev, path string) (string, e
 // ErrObjectMissing is an object batch's answer that the revision has no such path.
 var ErrObjectMissing = errors.New("vcs: object missing")
 
-// ListFilesAt implements types.RevisionLister via `git ls-tree`. --full-tree
-// reads dir from the top, as ReadFileAt's rev:path does, wherever root sits.
-func (gitVCS) ListFilesAt(ctx context.Context, root, rev, dir string) ([]string, error) {
+// ListRevisionFiles implements types.RevisionLister via `git ls-tree`. --full-tree
+// reads subdir from the top, as ReadRevisionFile's rev:path does, wherever root sits.
+func (gitVCS) ListRevisionFiles(ctx context.Context, root, rev, subdir string) ([]string, error) {
 	if rev == "" {
 		rev = "HEAD"
 	}
 	if err := checkRev(rev); err != nil {
 		return nil, err
 	}
-	out, err := gitOutput(ctx, root, gitOpts{KeepLeadingSpace: true}, "ls-tree", "-r", "-z", "--name-only", "--full-tree", rev, "--", dir)
+	out, err := gitOutput(ctx, root, gitOpts{KeepLeadingSpace: true}, "ls-tree", "-r", "-z", "--name-only", "--full-tree", rev, "--", subdir)
 	if err != nil {
 		return nil, fmt.Errorf("git ls-tree %s: %w", rev, err)
 	}
@@ -3055,7 +3055,7 @@ type ObjectBatch interface {
 }
 
 // ObjectBatchOpener is a driver that can open an ObjectBatch. Drivers without
-// it are read one path at a time through ReadFileAt.
+// it are read one path at a time through ReadRevisionFile.
 type ObjectBatchOpener interface {
 	OpenObjectBatch(ctx context.Context, root, rev string) (ObjectBatch, error)
 }

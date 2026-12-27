@@ -297,7 +297,7 @@ func committedFiles(ctx context.Context, root string) edit.CommittedFile {
 		if err != nil {
 			return "", err
 		}
-		return drv.ReadFileAt(ctx, top, "", filepath.ToSlash(path))
+		return drv.ReadRevisionFile(ctx, top, "", filepath.ToSlash(path))
 	}
 }
 

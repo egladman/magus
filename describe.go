@@ -1382,7 +1382,7 @@ func (m *Magus) describeFile(ctx context.Context, raw string, all, owners []*typ
 	magusSectionOnly := false
 	if types.IsMagusMaintained(path) {
 		if res, err := vcs.Resolve(ctx, m.ws.Root, "", m.ws.VCSOptions); err == nil && res.VCS != nil && res.Source != types.VCSSourceDisabled {
-			committed, rerr := res.VCS.ReadFileAt(ctx, m.ws.Root, "", path)
+			committed, rerr := res.VCS.ReadRevisionFile(ctx, m.ws.Root, "", path)
 			current, cerr := os.ReadFile(filepath.Join(m.ws.Root, filepath.FromSlash(path)))
 			if rerr == nil && cerr == nil {
 				magusSectionOnly, _ = vcs.ConfinedToGeneratedSection(committed, string(current))

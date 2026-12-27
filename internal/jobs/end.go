@@ -755,7 +755,7 @@ func restoreWritten(ctx context.Context, drv types.VCSDriver, root string, dirty
 	var restored []string
 	for _, p := range paths {
 		full := filepath.Join(root, filepath.FromSlash(p))
-		body, err := drv.ReadFileAt(ctx, root, "", p)
+		body, err := drv.ReadRevisionFile(ctx, root, "", p)
 		if err != nil {
 			tracked, terr := drv.TrackedFiles(ctx, root, []string{p})
 			if terr != nil || len(tracked) > 0 {
@@ -785,7 +785,7 @@ func formatOnly(ctx context.Context, drv types.VCSDriver, root, p string) bool {
 	if path.Ext(p) != ".go" {
 		return false
 	}
-	committed, err := drv.ReadFileAt(ctx, root, "", p)
+	committed, err := drv.ReadRevisionFile(ctx, root, "", p)
 	if err != nil {
 		return false
 	}
