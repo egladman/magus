@@ -323,8 +323,7 @@ func jobsPath(loc Location) (string, error) {
 	if loc.StateBase == "" {
 		return "", errors.New("jobs: no user state dir: the caller passes Location.StateBase")
 	}
-	id, legacy := vcs.StateKeys(loc.Root)
-	dir, err := state.Dir(loc.StateBase, "jobs", id, legacy)
+	dir, err := state.Dir(loc.StateBase, "jobs", loc.Root)
 	if err != nil {
 		return "", fmt.Errorf("jobs: %w", err)
 	}

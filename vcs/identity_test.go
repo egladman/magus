@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/egladman/magus/state"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -254,60 +253,6 @@ func TestRemoteIdentity(t *testing.T) {
 // recovery.
 func TestRemoteIdentityFoldsTheHostAndNotThePath(t *testing.T) {
 	assert.Equal(t, "github.com/Egladman/Magus", remoteIdentity("https://GitHub.com/Egladman/Magus.git"))
-}
-
-// stateDir files kind under the checkout's identity, adopting its checkout-path key.
-func stateDir(base, kind, root string) (string, error) {
-	id, legacy := StateKeys(root)
-	return state.Dir(base, kind, id, legacy)
-}
-
-func TestStateDirIsSharedByEveryCloneAndAdoptsTheLegacyKey(t *testing.T) {
-	base := t.TempDir()
-	a := clone(t, t.TempDir(), "git@github.com:egladman/magus.git")
-	b := clone(t, t.TempDir(), "https://github.com/egladman/magus.git")
-
-	legacy := state.LegacyDir(base, "sessions", pathIdentity(a))
-	require.NoError(t, os.MkdirAll(legacy, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(legacy, "kept.jsonl"), []byte("{}\n"), 0o644))
-
-	dirA, err := stateDir(base, "sessions", a)
-	require.NoError(t, err)
-	dirB, err := stateDir(base, "sessions", b)
-	require.NoError(t, err)
-
-	assert.Equal(t, dirA, dirB, "two clones, one store")
-	assert.FileExists(t, filepath.Join(dirA, "kept.jsonl"), "the legacy store came with it")
-	assert.NoDirExists(t, legacy)
-	assert.Contains(t, dirA, filepath.Join(base, "magus", "sessions"))
-}
-
-func TestWorkspaceStoreSeparatesSameNamedRepositories(t *testing.T) {
-	base := t.TempDir()
-	store := func(remote string) string {
-		t.Helper()
-		dir, err := stateDir(base, "workspaces", clone(t, t.TempDir(), remote))
-		require.NoError(t, err)
-		assert.Equal(t, filepath.Join(base, "magus", "workspaces", "my-api"), filepath.Dir(dir))
-		assert.Regexp(t, "^[0-9a-f]{12}$", filepath.Base(dir))
-		return dir
-	}
-	a := store("git@github.com:one/my-api.git")
-	assert.Equal(t, a, store("https://github.com/one/my-api"))
-	assert.NotEqual(t, a, store("git@github.com:two/my-api.git"))
-}
-
-// Two kinds of state never share a directory, or one store's listing reads the other's
-// records.
-func TestStateDirSeparatesKinds(t *testing.T) {
-	base, root := t.TempDir(), clone(t, t.TempDir(), "git@github.com:egladman/magus.git")
-
-	sessions, err := stateDir(base, "sessions", root)
-	require.NoError(t, err)
-	memory, err := stateDir(base, "memory", root)
-	require.NoError(t, err)
-
-	assert.NotEqual(t, sessions, memory)
 }
 
 // TestCheckoutRelativeReducesHostPathsToTheCheckout pins the join between loaded

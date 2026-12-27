@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// StateKeys returns the keys state.Dir files a checkout's stores under: its repository identity and its checkout-path key.
+// StateKeys returns the keys package state files a checkout's stores under: its repository identity and its checkout-path key.
 func StateKeys(root string) (id, legacyID string) {
 	return identity(root), pathIdentity(root)
 }

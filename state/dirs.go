@@ -8,13 +8,22 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/egladman/magus/libs/xdg"
+	"github.com/egladman/magus/vcs"
 )
 
-// Dir returns the store directory for kind, keyed by id, the repository identity.
-// When that directory is new, it adopts the store filed under legacyID, the checkout path.
-func Dir(base, kind, id, legacyID string) (string, error) {
+// Base returns the user's state directory, which every state store is filed under.
+func Base() (string, error) {
+	return xdg.StateDir()
+}
+
+// Dir returns the store directory for kind, keyed by the identity of the repository behind root.
+// When that directory is new, it adopts the store filed under the checkout path.
+func Dir(base, kind, root string) (string, error) {
+	id, legacyID := vcs.StateKeys(root)
 	dir := storePath(base, kind, id)
-	if err := Adopt(LegacyDir(base, kind, legacyID), dir); err != nil {
+	if err := Adopt(storePath(base, kind, legacyID), dir); err != nil {
 		return "", err
 	}
 	return dir, nil
@@ -22,7 +31,8 @@ func Dir(base, kind, id, legacyID string) (string, error) {
 
 // LegacyDir is where Dir looks for a store filed under the checkout path.
 // Exported so a test can plant one. Nothing writes there.
-func LegacyDir(base, kind, legacyID string) string {
+func LegacyDir(base, kind, root string) string {
+	_, legacyID := vcs.StateKeys(root)
 	return storePath(base, kind, legacyID)
 }
 

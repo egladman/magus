@@ -7,9 +7,7 @@ import (
 
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/safetyscissors/session"
-	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/state"
-	"github.com/egladman/magus/vcs"
 )
 
 // The invocation store is repository-scoped and spans worktrees. The execution journal is per
@@ -23,16 +21,24 @@ import (
 // directory, so a session started in one is visible from another. Keyed through
 // state.Dir so it agrees with every other per-repo store about what a repo is.
 func Dir(root string) (string, error) {
-	base, err := xdg.StateDir()
+	base, err := state.Base()
 	if err != nil {
 		return "", fmt.Errorf("sessions: resolve state dir, set XDG_STATE_HOME to a writable absolute path: %w", err)
 	}
-	id, legacy := vcs.StateKeys(root)
-	dir, err := state.Dir(base, "sessions", id, legacy)
+	dir, err := state.Dir(base, "sessions", root)
 	if err != nil {
 		return "", fmt.Errorf("sessions: %w", err)
 	}
 	return dir, nil
+}
+
+// SkillsDir returns the directory recording the skills agents loaded in the repository behind root.
+func SkillsDir(root string) (string, error) {
+	base, err := state.Base()
+	if err != nil {
+		return "", err
+	}
+	return state.Dir(base, "skills", root)
 }
 
 // StoreConfig is the [session.Config] every magus writer of the store at dir opens with:

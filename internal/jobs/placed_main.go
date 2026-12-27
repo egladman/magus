@@ -5,9 +5,7 @@ import (
 
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
-	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/state"
-	"github.com/egladman/magus/vcs"
 )
 
 // placedMainFile holds each row head a placement read found on a base, beside
@@ -24,12 +22,11 @@ type placedMain struct {
 
 // placedMainPath is "" when no state dir answers, which only keeps rows longer.
 func placedMainPath(root string) string {
-	base, err := xdg.StateDir()
+	base, err := state.Base()
 	if err != nil {
 		return ""
 	}
-	id, legacy := vcs.StateKeys(root)
-	dir, err := state.Dir(base, "jobs", id, legacy)
+	dir, err := state.Dir(base, "jobs", root)
 	if err != nil {
 		return ""
 	}

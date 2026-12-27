@@ -15,7 +15,6 @@ import (
 	"github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
-	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/state"
 	magustypes "github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
@@ -37,12 +36,11 @@ type Snapshot struct {
 // snapshotDir is the repository's queue state: every worktree and clone of it reads the
 // one read any of them made.
 func snapshotDir(root string) (string, error) {
-	base, err := xdg.StateDir()
+	base, err := state.Base()
 	if err != nil {
 		return "", fmt.Errorf("queue: resolve state dir: %w", err)
 	}
-	id, legacy := vcs.StateKeys(root)
-	return state.Dir(base, "queue", id, legacy)
+	return state.Dir(base, "queue", root)
 }
 
 func snapshotName(base string) string { return fmt.Sprintf("changes-%s.json", url.PathEscape(base)) }

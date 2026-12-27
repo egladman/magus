@@ -1,6 +1,7 @@
 package state
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,38 +10,49 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestDirSharesOneStoreAcrossIdentitiesAndAdoptsTheLegacyKey(t *testing.T) {
-	base := t.TempDir()
-	const id, legacyID = "github.com/egladman/magus", "/work/magus"
+// clone writes a plain checkout at dir whose origin is url.
+func clone(t *testing.T, dir, url string) string {
+	t.Helper()
+	git := filepath.Join(dir, ".git")
+	require.NoError(t, os.MkdirAll(git, 0o755))
+	body := fmt.Sprintf("[core]\n\trepositoryformatversion = 0\n[remote \"origin\"]\n\turl = %s\n", url)
+	require.NoError(t, os.WriteFile(filepath.Join(git, "config"), []byte(body), 0o644))
+	return dir
+}
 
-	legacy := LegacyDir(base, "sessions", legacyID)
+func TestDirIsSharedByEveryCloneAndAdoptsTheLegacyKey(t *testing.T) {
+	base := t.TempDir()
+	a := clone(t, t.TempDir(), "git@github.com:egladman/magus.git")
+	b := clone(t, t.TempDir(), "https://github.com/egladman/magus.git")
+
+	legacy := LegacyDir(base, "sessions", a)
 	require.NoError(t, os.MkdirAll(legacy, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(legacy, "kept.jsonl"), []byte("{}\n"), 0o644))
 
-	dir, err := Dir(base, "sessions", id, legacyID)
+	dirA, err := Dir(base, "sessions", a)
 	require.NoError(t, err)
-	again, err := Dir(base, "sessions", id, "/work/magus-clone")
+	dirB, err := Dir(base, "sessions", b)
 	require.NoError(t, err)
 
-	assert.Equal(t, dir, again, "two checkouts with one identity, one store")
-	assert.FileExists(t, filepath.Join(dir, "kept.jsonl"), "the legacy store came with it")
+	assert.Equal(t, dirA, dirB, "two clones, one store")
+	assert.FileExists(t, filepath.Join(dirA, "kept.jsonl"), "the legacy store came with it")
 	assert.NoDirExists(t, legacy)
-	assert.Contains(t, dir, filepath.Join(base, "magus", "sessions"))
+	assert.Contains(t, dirA, filepath.Join(base, "magus", "sessions"))
 }
 
 func TestDirWorkspaceLayoutGroupsSameNamedRepositories(t *testing.T) {
 	base := t.TempDir()
-	store := func(id string) string {
+	store := func(remote string) string {
 		t.Helper()
-		dir, err := Dir(base, "workspaces", id, "/checkout/"+filepath.Base(id))
+		dir, err := Dir(base, "workspaces", clone(t, t.TempDir(), remote))
 		require.NoError(t, err)
 		assert.Equal(t, filepath.Join(base, "magus", "workspaces", "my-api"), filepath.Dir(dir))
 		assert.Regexp(t, "^[0-9a-f]{12}$", filepath.Base(dir))
 		return dir
 	}
-	a := store("github.com/one/my-api")
-	assert.Equal(t, a, store("github.com/one/my-api"))
-	assert.NotEqual(t, a, store("github.com/two/my-api"))
+	a := store("git@github.com:one/my-api.git")
+	assert.Equal(t, a, store("https://github.com/one/my-api"))
+	assert.NotEqual(t, a, store("git@github.com:two/my-api.git"))
 }
 
 // Two kinds of state never share a directory, or one store's listing reads the other's
@@ -48,9 +60,9 @@ func TestDirWorkspaceLayoutGroupsSameNamedRepositories(t *testing.T) {
 func TestDirSeparatesKinds(t *testing.T) {
 	base := t.TempDir()
 
-	sessions, err := Dir(base, "sessions", "github.com/egladman/magus", "/work/magus")
+	sessions, err := Dir(base, "sessions", "/work/magus")
 	require.NoError(t, err)
-	memory, err := Dir(base, "memory", "github.com/egladman/magus", "/work/magus")
+	memory, err := Dir(base, "memory", "/work/magus")
 	require.NoError(t, err)
 
 	assert.NotEqual(t, sessions, memory)

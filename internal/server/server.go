@@ -64,7 +64,6 @@ import (
 	"github.com/egladman/magus/state"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/daemon"
-	"github.com/egladman/magus/vcs"
 )
 
 // connectReadMax bounds every Connect request body the server accepts. connect-go
@@ -927,8 +926,7 @@ func newPullsService(ctx context.Context, opts mcp.Options, svc *console.Service
 	if err != nil {
 		return nil, nil, fmt.Errorf("server: resolve the state dir that holds the pull authors: %w", err)
 	}
-	id, legacy := vcs.StateKeys(opts.Magus.Root())
-	dir, err := state.Dir(stateBase, "pulls", id, legacy)
+	dir, err := state.Dir(stateBase, "pulls", opts.Magus.Root())
 	if err != nil {
 		return nil, nil, fmt.Errorf("server: resolve the pull authors dir: %w", err)
 	}

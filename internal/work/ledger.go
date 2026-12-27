@@ -17,10 +17,8 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
-	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/state"
 	"github.com/egladman/magus/types"
-	"github.com/egladman/magus/vcs"
 )
 
 // readBudget is what one survey spends on the version control. A stop
@@ -51,12 +49,11 @@ type ledger struct {
 // open is the ledger of the repository whose primary checkout is repo,
 // under $XDG_STATE_HOME/magus/work. It reads nothing until asked.
 func open(repo string) (*ledger, error) {
-	base, err := xdg.StateDir()
+	base, err := state.Base()
 	if err != nil {
 		return nil, fmt.Errorf("work ledger: %w", err)
 	}
-	id, legacy := vcs.StateKeys(repo)
-	dir, err := state.Dir(base, "work", id, legacy)
+	dir, err := state.Dir(base, "work", repo)
 	if err != nil {
 		return nil, fmt.Errorf("work ledger: %w", err)
 	}
