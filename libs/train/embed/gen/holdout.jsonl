@@ -39,10 +39,12 @@
 {"group":"dir:broker","path":"broker/units_test.go"}
 {"group":"dir:broker","path":"broker/wire.go"}
 {"group":"file:changes/unreleased/a-floating-comment-is-not-inside-a-body.md","path":"changes/unreleased/a-floating-comment-is-not-inside-a-body.md"}
+{"group":"file:changes/unreleased/a-fork-judges-again-when-a-related-row-moves.md","path":"changes/unreleased/a-fork-judges-again-when-a-related-row-moves.md"}
 {"group":"file:changes/unreleased/a-fork-prunes-first.md","path":"changes/unreleased/a-fork-prunes-first.md"}
 {"group":"file:changes/unreleased/a-fragment-is-never-judged-as-a-file.md","path":"changes/unreleased/a-fragment-is-never-judged-as-a-file.md"}
 {"group":"file:changes/unreleased/a-load-failure-is-said-once.md","path":"changes/unreleased/a-load-failure-is-said-once.md"}
 {"group":"file:changes/unreleased/a-session-start-names-its-model.md","path":"changes/unreleased/a-session-start-names-its-model.md"}
+{"group":"file:changes/unreleased/a-splice-plan-indexes-each-file-once.md","path":"changes/unreleased/a-splice-plan-indexes-each-file-once.md"}
 {"group":"file:changes/unreleased/a-splice-plan-keeps-the-workspace-loading.md","path":"changes/unreleased/a-splice-plan-keeps-the-workspace-loading.md"}
 {"group":"file:changes/unreleased/a-stopped-run-records-its-end.md","path":"changes/unreleased/a-stopped-run-records-its-end.md"}
 {"group":"file:changes/unreleased/a-worker-builds-at-its-product-path.md","path":"changes/unreleased/a-worker-builds-at-its-product-path.md"}
@@ -61,6 +63,7 @@
 {"group":"file:changes/unreleased/analyzer-library.md","path":"changes/unreleased/analyzer-library.md"}
 {"group":"file:changes/unreleased/approval-carry-over.md","path":"changes/unreleased/approval-carry-over.md"}
 {"group":"file:changes/unreleased/attribution-gap.md","path":"changes/unreleased/attribution-gap.md"}
+{"group":"file:changes/unreleased/audience-measure.md","path":"changes/unreleased/audience-measure.md"}
 {"group":"file:changes/unreleased/audit-rewalk.md","path":"changes/unreleased/audit-rewalk.md"}
 {"group":"file:changes/unreleased/bootstrap-verification.md","path":"changes/unreleased/bootstrap-verification.md"}
 {"group":"file:changes/unreleased/branch-name-covers-topics.md","path":"changes/unreleased/branch-name-covers-topics.md"}
@@ -1122,6 +1125,8 @@
 {"group":"dir:hack/lint","path":"hack/lint/new-names-follow-the-workspace-convention.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/no-hand-bound-flags.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/no-throw.buzz"}
+{"group":"dir:hack/lint","path":"hack/lint/orphans.buzz"}
+{"group":"dir:hack/lint","path":"hack/lint/orphans_test.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/prompts-stay-interactive.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/proofread-case-moves-name-their-origin.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/prose-names-targets-that-exist.buzz"}
@@ -1139,8 +1144,6 @@
 {"group":"dir:hack/lint","path":"hack/lint/tool-descriptions-follow-proofread-rules.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/touched-functions-keep-change-risk-under-10.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/trusted-jobs-restore-no-actions-cache.buzz"}
-{"group":"dir:hack/lint","path":"hack/lint/types-hold-domain-types.buzz"}
-{"group":"dir:hack/lint","path":"hack/lint/types-hold-domain-types_test.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/typescript-never-throws.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/whole-tree-targets-key-on-the-go-tree.buzz"}
 {"group":"dir:hack/remote","path":"hack/remote/on-actions.buzz"}
@@ -2276,6 +2279,8 @@
 {"group":"dir:proto/gen/go/magus/query/v1alpha1","path":"proto/gen/go/magus/query/v1alpha1/query.pb.go"}
 {"group":"dir:proto/gen/go/magus/tool/v1alpha1/toolv1alpha1connect","path":"proto/gen/go/magus/tool/v1alpha1/toolv1alpha1connect/tool.connect.go"}
 {"group":"dir:proto","path":"proto/magusfile.buzz"}
+{"group":"dir:state","path":"state/dirs.go"}
+{"group":"dir:state","path":"state/dirs_test.go"}
 {"group":"dir:std/encoding/hex","path":"std/encoding/hex/hex.go"}
 {"group":"dir:std/encoding/hex","path":"std/encoding/hex/hex_test.go"}
 {"group":"dir:std/encoding/hex","path":"std/encoding/hex/register.go"}

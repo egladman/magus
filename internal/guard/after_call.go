@@ -83,7 +83,7 @@ func (e HookEnv) afterCall(ctx context.Context, call HookCall, in io.Reader, end
 		window.began = ended.Add(-sf.Duration - hookStartLag)
 	}
 	deps := Dependencies{CacheDir: e.CacheDir(""), BinaryVersion: e.Version}
-	left := fileEmissions(hookContextAt(ctx, deps, env.Cwd), deps, env, who, nonces, window)
+	left := fileEmissions(withHookContext(ctx, deps, env.Cwd), deps, env, who, nonces, window)
 	if len(left) > 0 {
 		unfiled("no magus command on this call's line emitted it")
 	}
@@ -113,7 +113,7 @@ func fileEmissions(ctx context.Context, deps Dependencies, env hookRequest, who 
 		}
 		at := hookLocation(ctx, deps)
 		if !samePath(at.workspace, root) {
-			at = hookLocationAt(deps, root)
+			at = locateHook(deps, root)
 		}
 		pending, err := jobs.PendingAttention(ctx, root)
 		if err != nil {
