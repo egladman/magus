@@ -118,6 +118,8 @@ concepts/sandbox/
 concepts/secrets/
 concepts/secrets/providers/
 concepts/services/
+concepts/shipped-and-yours/
+concepts/spells-and-skills/
 concepts/spells/
 concepts/spells/bash/
 concepts/spells/buf/
@@ -235,6 +237,16 @@ decisions/0080-sized-integers-in-buzz/
 decisions/0081-a-job-checkout-stands-until-the-last-job-using-it-ends/
 decisions/0082-the-workspace-root-is-not-the-application/
 decisions/0083-test-the-behavior-at-its-own-boundary/
+decisions/0085-an-agent-may-label-a-green-pull-request/
+decisions/0086-harness-drift-reads-without-installing/
+decisions/0087-skills-nest-provider-parts/
+decisions/0088-the-agent-table-is-yaml/
+decisions/0089-names-say-what-not-where/
+decisions/0090-one-exact-resolver-for-workspace-names/
+decisions/0092-a-signed-text-speaks-as-its-author/
+decisions/0093-a-checkout-magus-may-remove-stands-for-a-grace-first/
+decisions/0094-a-green-gate-covers-the-chain-beneath-it/
+decisions/0095-a-tier-is-spend-a-kind-is-change-and-postconditions-say-done/
 dependencies/
 design/
 design/judgment/
@@ -338,6 +350,7 @@ development/libs-proofread/
 development/libs-reagent/
 development/libs-safetyscissors/
 development/libs-scipbuzz/
+development/libs-scry/
 development/libs-secrets/
 development/libs-spell/
 development/libs-ssg/
@@ -383,6 +396,7 @@ glossary/cache/
 glossary/cantrip/
 glossary/change-risk/
 glossary/charm/
+glossary/checkout/
 glossary/chord/
 glossary/ci/
 glossary/command-bar/
@@ -402,6 +416,7 @@ glossary/hotspot/
 glossary/inner-harness/
 glossary/insight/
 glossary/invocation/
+glossary/job-kind/
 glossary/job/
 glossary/knowledge-graph/
 glossary/latency/
@@ -410,9 +425,11 @@ glossary/layout/
 glossary/lease-id/
 glossary/lease/
 glossary/live-link/
+glossary/machine-budget/
 glossary/magusfile/
 glossary/magusmd/
 glossary/manifest/
+glossary/model-tier/
 glossary/module/
 glossary/one-off/
 glossary/one-vocabulary-rule/
@@ -426,6 +443,7 @@ glossary/persistent-directory/
 glossary/pool-mode/
 glossary/pool/
 glossary/project/
+glossary/provider/
 glossary/queued/
 glossary/remote-cache/
 glossary/retained-image/
@@ -433,6 +451,7 @@ glossary/root-filesystem/
 glossary/run/
 glossary/sandbox/
 glossary/scope-test/
+glossary/seat/
 glossary/service/
 glossary/session/
 glossary/skill/
@@ -638,6 +657,7 @@ reference/buzz/archive/
 reference/buzz/base64/
 reference/buzz/buzz/
 reference/buzz/charm/
+reference/buzz/checkout/
 reference/buzz/container/
 reference/buzz/crypto/
 reference/buzz/csv/
@@ -758,6 +778,8 @@ reference/codes/knowledge/MGS7003/
 reference/codes/knowledge/MGS7004/
 reference/codes/knowledge/MGS7005/
 reference/codes/knowledge/MGS7006/
+reference/codes/knowledge/MGS7007/
+reference/codes/knowledge/MGS7008/
 reference/codes/magusfile/
 reference/codes/magusfile/MGS1001/
 reference/codes/magusfile/MGS1002/
@@ -1015,6 +1037,7 @@ reference/proofread/aside/
 reference/proofread/attribution/
 reference/proofread/banned-word/
 reference/proofread/banner/
+reference/proofread/bare-date/
 reference/proofread/bare-imperative/
 reference/proofread/bare-lgtm/
 reference/proofread/bare-rule/
@@ -1025,6 +1048,7 @@ reference/proofread/body-separator/
 reference/proofread/bold-label/
 reference/proofread/buzzword-weak/
 reference/proofread/buzzword/
+reference/proofread/change-actor/
 reference/proofread/changelog-entry/
 reference/proofread/changelog-group/
 reference/proofread/changelog-heading/
@@ -1057,6 +1081,7 @@ reference/proofread/doc-path/
 reference/proofread/docstub/
 reference/proofread/emphasis/
 reference/proofread/empty-request-changes/
+reference/proofread/few-parentheses/
 reference/proofread/filler/
 reference/proofread/first-person/
 reference/proofread/grade/
@@ -1099,7 +1124,9 @@ reference/proofread/request-recap/
 reference/proofread/restates-diff/
 reference/proofread/restates/
 reference/proofread/review-length/
+reference/proofread/roundabout/
 reference/proofread/second-person/
+reference/proofread/sentence-cap/
 reference/proofread/short-reply-heading/
 reference/proofread/signpost/
 reference/proofread/skill-description-budget/
@@ -1119,6 +1146,7 @@ reference/proofread/tense/
 reference/proofread/terms/
 reference/proofread/terse-paragraph/
 reference/proofread/terse-sentence/
+reference/proofread/third-person/
 reference/proofread/tool-boundary/
 reference/proofread/tool-lead/
 reference/proofread/tool-length/
@@ -1212,6 +1240,7 @@ reference/rules/magus-timeout/
 reference/rules/memory-write/
 reference/rules/merge-side-checkout/
 reference/rules/model-tier-context-cap/
+reference/rules/model-tier-scope/
 reference/rules/monitor-duplicate/
 reference/rules/monitor-pile/
 reference/rules/needs-approval/
@@ -1276,6 +1305,7 @@ reference/rules/stall/
 reference/rules/stdin-closed/
 reference/rules/step-input/
 reference/rules/stop-unfiled/
+reference/rules/stop-unpushed/
 reference/rules/symbol-search/
 reference/rules/throwaway-copy/
 reference/rules/timed-magus/
@@ -1421,6 +1451,7 @@ tags/claude-code/
 tags/claude/
 tags/cli/
 tags/client/
+tags/clikit/
 tags/code/
 tags/codegen/
 tags/codex/
@@ -1822,6 +1853,7 @@ tags/terminology/
 tags/termkit/
 tags/test/
 tags/testing/
+tags/tiers/
 tags/timeout/
 tags/token/
 tags/tokens/
@@ -1868,6 +1900,7 @@ tags/worktrees/
 tags/write-paths/
 tags/write/
 tags/writes-files/
+tags/writing/
 tags/xdg-cache-home/
 tags/xdg-state-home/
 tags/yaml/

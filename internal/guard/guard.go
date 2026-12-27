@@ -896,11 +896,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 				v = verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Defer}
 			}
 			lease, _ := resolveLease(who, req.Lease, boundJob(who, at).Job)
-			if v.Decision != verdict.Deny {
-				if unfiled, judged := judgeStopUnfiled(withJobStoreRows(ctx, at), deps, input, who, at, lease); judged && (unfiled.Decision == verdict.Deny || v.Decision == verdict.Defer) {
-					v = unfiled
-				}
-			}
+			v = judgeStopHeld(ctx, deps, input, who, at, lease, v)
 			v, handed := gradeHandedStop(withJobStoreRows(ctx, at), deps, req, v, who, at, lease)
 			if !req.DryRun && !req.Observe {
 				recordHandedReply(hint.NewGate(at.cacheDir, who.factsKey()), who.Agent, handed)

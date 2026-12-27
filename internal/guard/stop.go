@@ -23,6 +23,7 @@ import (
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/text/plural"
+	"github.com/egladman/magus/vcs"
 	"mvdan.cc/sh/v3/syntax"
 )
 
@@ -116,6 +117,94 @@ func unfiledStopReason(row jobtypes.Job) string {
 	return fmt.Sprintf("magus workspace: job %s filed no result, stop refused once [%s]\n"+
 		"Run `magus job exit %s --stdin` naming %s; shape: magus job exit --schema",
 		row.ID, denyRuleStopUnfiled, row.ID, changed)
+}
+
+// judgeStopHeld is v after the rules that hold a stop for work left undone:
+// an unfiled result, then an unpushed revision. A deny outranks advice.
+func judgeStopHeld(ctx context.Context, deps Dependencies, raw string, who hookAttribution, at location, lease string, v verdict.Judgment) verdict.Judgment {
+	rules := []func() (verdict.Judgment, bool){
+		func() (verdict.Judgment, bool) {
+			return judgeStopUnfiled(withJobStoreRows(ctx, at), deps, raw, who, at, lease)
+		},
+		func() (verdict.Judgment, bool) { return judgeStopUnpushed(ctx, deps, raw, who, at, lease) },
+	}
+	for _, rule := range rules {
+		if v.Decision == verdict.Deny {
+			break
+		}
+		if held, judged := rule(); judged && (held.Decision == verdict.Deny || v.Decision == verdict.Defer) {
+			v = held
+		}
+	}
+	return v
+}
+
+// denyRuleStopUnpushed names the refusal of a root's stop while its checkout
+// holds a revision no remote has and the push rules would let out.
+const denyRuleStopUnpushed denyRuleName = "stop-unpushed"
+
+// pushLines are, per backend, the line that publishes the checkout's revision.
+var pushLines = map[string]string{"git": "git push", "hg": "hg push", "sl": "sl push", "jj": "jj git push"}
+
+// judgeStopUnpushed refuses a root session's first stop while its checkout's
+// revision is on no remote and the guard would let its push out. A lease
+// holder, a subagent, a second stop and a dirty tree all go unjudged.
+func judgeStopUnpushed(ctx context.Context, deps Dependencies, raw string, who hookAttribution, at location, lease string) (verdict.Judgment, bool) {
+	setting, ok := deps.setting(string(denyRuleStopUnpushed))
+	if !ok || setting.Decision == builtin.Off || lease != "" || who.Agent != "" || !slices.Contains(stopEvents, who.Event) {
+		return verdict.Judgment{}, false
+	}
+	env, ok := decodeStop(raw)
+	if !ok || (env.StopHookActive != nil && *env.StopHookActive) {
+		return verdict.Judgment{}, false
+	}
+	commit, push, unpushed := unpushedRevision(ctx, deps, at.workspace)
+	if !unpushed {
+		return verdict.Judgment{}, false
+	}
+	// The push is judged as the call would be, so a workspace's own push rules count.
+	pushed := Judge(ctx, deps, Request{Input: push, DryRun: true, Dir: at.workspace,
+		Host: who.Host, Form: who.Form, Session: who.Session, Transcript: who.Transcript, Window: who.Window})
+	if pushed.Decision == verdict.Deny || pushed.Decision == verdict.Ask {
+		return verdict.Judgment{}, false
+	}
+	v := verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Deny, Rule: string(denyRuleStopUnpushed)}
+	say := fmt.Sprintf("magus workspace: %s is on no remote and its push would pass, stop refused once [%s]\n"+
+		"Run `%s`; stop again to leave it unpushed.", commit, denyRuleStopUnpushed, push)
+	if setting.Decision == builtin.Advise {
+		v.Decision, v.Context = verdict.Advise, say
+		return v, true
+	}
+	v.Reason = say
+	return v, true
+}
+
+// unpushedRevision is the revision dir's clean checkout stands at, with the
+// line that publishes it. A remote is configured and none of its refs reaches it.
+func unpushedRevision(ctx context.Context, deps Dependencies, dir string) (commit, push string, unpushed bool) {
+	res, err := vcs.Resolve(ctx, dir, "", deps.VCS)
+	if err != nil || res.VCS == nil {
+		return "", "", false
+	}
+	push, ok := pushLines[res.VCS.Name()]
+	if !ok {
+		return "", "", false
+	}
+	if remote, err := res.VCS.ConfiguredRemote(dir); err != nil || remote == "" {
+		return "", "", false
+	}
+	if dirty, err := res.VCS.Dirty(ctx, dir, nil); err != nil || dirty {
+		return "", "", false
+	}
+	commit = deps.revision(ctx, dir, "")
+	if commit == "" {
+		return "", "", false
+	}
+	local, err := res.VCS.UnpublishedRevisions(ctx, dir, commit)
+	if err != nil || len(local) == 0 {
+		return "", "", false
+	}
+	return commit, push, true
 }
 
 // denyRuleBackgroundLeft names the refusal of an agent's stop while shell commands it ran in

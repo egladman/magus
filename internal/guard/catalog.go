@@ -62,6 +62,7 @@ const (
 var ruleDocRegistry = []ruleDocEntry{
 	{doc: ruleDocBackgroundLeft, audience: audienceAgent},
 	{doc: ruleDocStopUnfiled, audience: audienceAgent},
+	{doc: ruleDocStopUnpushed, audience: audienceAgent},
 	{doc: ruleDocBackgroundSilent, audience: audienceAgent},
 	{doc: ruleDocBackgroundUnbounded, audience: audienceAgent},
 	{doc: ruleDocBacktickSubstitution, audience: audiencePerson},
@@ -214,6 +215,15 @@ var ruleDocStopUnfiled = types.RuleDoc{
 		"A stop that waits on its own `magus job exec --timeout` run passes with advice naming the run and its deadline, since its completion notice resumes the holder. " +
 		"The second stop passes with a note, since the host marks it as one a stop rule already held: nothing re-prompts the child, and `magus job reap` shows the row never passed. " +
 		"Where the host's stop hook can block, the refusal blocks the stop, so the child files the record itself. A host that reports no child stop never reaches it. Set to advise, the stop stands and the note says what was not filed.",
+}
+
+var ruleDocStopUnpushed = types.RuleDoc{
+	Name:    string(denyRuleStopUnpushed),
+	Catches: "a root session stopping on a revision no remote has, though a push of it would pass",
+	Why: "A revision whose checks passed and that sits only in one checkout is work nobody else can review, rebase onto or recover. A session that holds it back, to wait for another change that touches the same files, guesses at a conflict the backend settles when it happens: whichever change merges second rebases. Nothing refuses a push that was never made, so the stop is where the hold shows. " +
+		"At a root session's first stop, when the checkout is clean, a remote is configured, none of its refs reaches the checkout's revision and the push rules would admit that revision, the stop is refused once and says to push. " +
+		"A lease holder and a subagent are never asked: a worker's commits reach a remote through its orchestrator. A revision the push rules would refuse is not asked for either, so work in progress never meets this rule. " +
+		"The second stop passes, since the host marks it as one a stop rule already held: a deliberate hold costs one more stop. Set to advise, the stop stands and the note says what is unpushed.",
 }
 
 var ruleDocBackgroundLeft = types.RuleDoc{

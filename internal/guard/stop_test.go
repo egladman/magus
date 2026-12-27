@@ -845,3 +845,99 @@ func (s *HostedRunWaitSuite) TestAnotherCommandGetsNoHostedWait() {
 	s.True(d.refused())
 	s.NotContains(d.Say, "gh run watch")
 }
+
+// publishFirstCommit gives the repository a remote that holds its first commit.
+func (s *NarrowPushSuite) publishFirstCommit() {
+	remote := s.T().TempDir()
+	s.repo.Git("init", "-q", "--bare", remote)
+	s.repo.Git("remote", "add", "origin", remote)
+	s.repo.Git("push", "-q", "origin", "HEAD:refs/heads/main")
+}
+
+// coveredChange commits a change narrow runs cover, and returns it.
+func (s *NarrowPushSuite) coveredChange() string {
+	s.gateAtFirstCommit()
+	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.passed("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "go-test", head)
+	return head
+}
+
+// rootStop is a root session's stop at head, judged by stop-unpushed alone.
+func (s *NarrowPushSuite) rootStop(head string, fields map[string]any, lease string) (verdict.Judgment, bool) {
+	s.deps.Revision = func(context.Context, string, string) string { return head[:12] }
+	env := map[string]any{"session_id": "8f2c6a1e", "cwd": s.repo.Root(), "hook_event_name": "Stop", "stop_hook_active": false}
+	for k, v := range fields {
+		env[k] = v
+	}
+	ctx := context.WithValue(withSecrets(s.T().Context()), locationKey{}, s.at)
+	return judgeStopUnpushed(ctx, s.deps, hookJSON(s.T(), env), hookAttribution{Event: "Stop"}, s.at, lease)
+}
+
+func (s *NarrowPushSuite) TestACoveredRevisionOnNoRemoteRefusesTheFirstStop() {
+	s.publishFirstCommit()
+	head := s.coveredChange()
+
+	v, judged := s.rootStop(head, nil, "")
+
+	s.Require().True(judged)
+	s.Equal(ruledAs(verdict.Deny, string(denyRuleStopUnpushed)), judgedAs(v))
+	s.Contains(v.Reason, head[:12]+" is on no remote and its push would pass")
+	s.Contains(v.Reason, "Run `git push`; stop again to leave it unpushed.")
+}
+
+func (s *NarrowPushSuite) TestAPushedRevisionLetsTheStopStand() {
+	s.publishFirstCommit()
+	head := s.coveredChange()
+	s.repo.Git("push", "-q", "origin", "HEAD:refs/heads/topic")
+
+	_, judged := s.rootStop(head, nil, "")
+
+	s.False(judged)
+}
+
+func (s *NarrowPushSuite) TestARevisionWhosePushIsRefusedLetsTheStopStand() {
+	s.publishFirstCommit()
+	s.gateAtFirstCommit()
+	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+
+	_, judged := s.rootStop(head, nil, "")
+
+	s.False(judged)
+}
+
+func (s *NarrowPushSuite) TestTheSecondStopLeavesTheRevisionUnpushed() {
+	s.publishFirstCommit()
+	head := s.coveredChange()
+
+	_, judged := s.rootStop(head, map[string]any{"stop_hook_active": true}, "")
+
+	s.False(judged)
+}
+
+// A worker's commits reach a remote through its orchestrator.
+func (s *NarrowPushSuite) TestALeaseHolderIsNotAskedToPush() {
+	s.publishFirstCommit()
+	head := s.coveredChange()
+
+	_, judged := s.rootStop(head, nil, "spec/worker")
+
+	s.False(judged)
+}
+
+func (s *NarrowPushSuite) TestACheckoutWithNoRemoteLetsTheStopStand() {
+	head := s.coveredChange()
+
+	_, judged := s.rootStop(head, nil, "")
+
+	s.False(judged)
+}
+
+func (s *NarrowPushSuite) TestAnUncommittedEditLetsTheStopStand() {
+	s.publishFirstCommit()
+	head := s.coveredChange()
+	s.repo.Git("rm", "-q", "--cached", "a.go")
+
+	_, judged := s.rootStop(head, nil, "")
+
+	s.False(judged)
+}

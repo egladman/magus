@@ -494,6 +494,7 @@ guard-rule stale-binary
 guard-rule stall
 guard-rule step-input
 guard-rule stop-unfiled
+guard-rule stop-unpushed
 guard-rule symbol-search
 guard-rule throwaway-copy
 guard-rule timed-magus

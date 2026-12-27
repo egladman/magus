@@ -295,6 +295,7 @@ var defaults = map[string]decision{
 	"stage-all":                 Deny,
 	"step-input":                Deny,
 	"stop-unfiled":              Deny,
+	"stop-unpushed":             Deny,
 	"symbol-search":             Deny,
 	"throwaway-copy":            Deny,
 	"unjudged-step":             Deny,

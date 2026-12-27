@@ -112,6 +112,7 @@ Rules for written text, such as pull request descriptions and docs, are the
 | [stale-binary](stale-binary.md)                           | a state-changing call while the judging magus cannot load the tree, or predates its load contract    |
 | [step-input](step-input.md)                               | a judged step whose input fails its row's schema, or holds the wrong type where the row points       |
 | [stop-unfiled](stop-unfiled.md)                           | a lease holder stopping before it filed its job's result                                             |
+| [stop-unpushed](stop-unpushed.md)                         | a root session stopping on a revision no remote has, though a push of it would pass                  |
 | [symbol-search](symbol-search.md)                         | a text search of the tree for a symbol, a declaration or a diagnostic code the graph answers         |
 | [throwaway-copy](throwaway-copy.md)                       | a run inside a temp or scratchpad copy, which leaves the real tree unverified                        |
 | [token-state](token-state.md)                             | an agent reading or writing the token secrets: the operator token file or the token store            |
@@ -161,12 +162,12 @@ Rules for written text, such as pull request descriptions and docs, are the
 | [timed-magus](timed-magus.md)                           | `time` around a silent magus run, which already reports its own durations                       |
 | [unleased-write](unleased-write.md)                     | a write magus cannot attribute while a fleet is running                                         |
 | [workspace-command-failed](workspace-command-failed.md) | a command the workspace's rule could not judge, so only the built-in rules graded it            |
-| [workspace-spawn-failed](workspace-spawn-failed.md)     | a spawn the workspace's rule could not judge, so only the built-in rules graded it              |
-| [workspace-write-failed](workspace-write-failed.md)     | a file write the workspace's rule could not judge, so only the built-in rules graded it         |
 | [root-context-budget](root-context-budget.md)           | a session's main thread whose context has grown past its level's size                           |
 | [root-heavy-command](root-heavy-command.md)             | a main thread running delegable commands one after another without spawning                     |
 | [root-repeat](root-repeat.md)                           | a main thread running the same delegable command again with no write since                      |
 | [root-result-cap](root-result-cap.md)                   | one tool result too large for a main thread's context, said on its next call                    |
 | [spawn-above-model-tier](spawn-above-model-tier.md)     | a subagent spawned on a model whose tier ranks above the tier its job was forked at             |
 | [spawn-names-model](spawn-names-model.md)               | a spawn omitting its model, or (at deny) using a model outside its row's tier                   |
+| [workspace-spawn-failed](workspace-spawn-failed.md)     | a spawn the workspace's rule could not judge, so only the built-in rules graded it              |
+| [workspace-write-failed](workspace-write-failed.md)     | a file write the workspace's rule could not judge, so only the built-in rules graded it         |
 | [stall](stall.md)                                       | a leased worker refused by something only the root can clear                                    |
