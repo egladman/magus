@@ -1178,9 +1178,9 @@ func binaryRemedy(ctx context.Context, _ bool, root, lease string, builds bool) 
 	if !unleased || known && !dirty {
 		return fix
 	}
-	// A fallback judge takes a replacement only with a clean stamp, so a build
-	// from the changes would stay refused.
-	if !judgesAsOwn(root) {
+	// A session's binary takes a checkout's ./magus as its judge only on a clean
+	// stamp. A build from the changes would lose a handed-on judge its seat.
+	if !judgesAsOwn(root) || delegatedBy(ctx) != "" {
 		fix.say += "; that script refuses a checkout holding changes, and a ./magus built from them would not judge in place of this one, " +
 			"so a person commits or restores any changes first"
 		return fix
