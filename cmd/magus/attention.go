@@ -18,7 +18,6 @@ import (
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/clikit/exit"
-	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/types"
 )
@@ -248,7 +247,7 @@ func fileUnfiled(ctx context.Context, root, dir, ref string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	by := jobs.AttentionCaller{Origin: localOrigin(ctx, jobtypes.EntryPointCLI)}
+	by := jobs.AttentionCaller{Origin: localOrigin(ctx)}
 	for _, nonce := range waiting[named[0]] {
 		if _, err := jobs.FileEmitted(ctx, loc, nonce, by, outputsIn(root)); err != nil {
 			return "", fmt.Errorf("file the waiting request %s: %w", named[0], err)
@@ -290,7 +289,7 @@ func attentionAnswer(ctx context.Context, root string, args []string) error {
 		return sessions.DisposeError(err, rest[0], dir)
 	}
 	req, err := sessions.DisposeRequest(ctx, dir, id, rest[1], session.InvocationStart{
-		Origin:    localOrigin(ctx, jobtypes.EntryPointCLI),
+		Origin:    localOrigin(ctx),
 		Workspace: root,
 		Version:   version,
 	})
