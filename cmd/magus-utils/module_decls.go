@@ -399,6 +399,9 @@ func docComment(doc string) string {
 // documentedExternDecl is externDecl behind m's doc. A variadic method has no
 // typed signature to show, so its doc opens with std.BuzzSignature.
 func documentedExternDecl(mod std.Module, m std.Method) (string, error) {
+	if err := checkProtocolArgs(mod, m); err != nil {
+		return "", err
+	}
 	decl, err := externDecl(m)
 	if err != nil {
 		return "", err
@@ -408,6 +411,18 @@ func documentedExternDecl(mod std.Module, m std.Method) (string, error) {
 		doc = fmt.Sprintf("%s\n%s", std.BuzzSignature(mod, m), doc)
 	}
 	return docComment(doc) + decl, nil
+}
+
+// checkProtocolArgs refuses an argument of m naming a protocol mod does not
+// declare: the file would name a type nothing in it defines.
+func checkProtocolArgs(mod std.Module, m std.Method) error {
+	for _, a := range m.Args {
+		declared := slices.ContainsFunc(mod.Protocols, func(p std.Protocol) bool { return p.Name == a.Protocol })
+		if a.Protocol != "" && !declared {
+			return fmt.Errorf("arg %s: protocol %q is not one of module %s's Protocols", a.Name, a.Protocol, mod.Name)
+		}
+	}
+	return nil
 }
 
 // externDecl renders one method as `export extern fun name(params) > ret;`.
@@ -454,6 +469,10 @@ func externDecl(m std.Method) (string, error) {
 		if name := argumentEnum(m, i); name != "" {
 			typ = name
 		}
+		// Same rule for an object that must conform: `any` enforces nothing.
+		if a.Protocol != "" {
+			typ = a.Protocol
+		}
 		// A byte-slice argument takes a str or a list, which Buzz cannot spell as
 		// a union, so it is `any`. A byte-slice return stays [int].
 		if a.Type == std.TypeByteSlice {
@@ -486,6 +505,10 @@ func externDecl(m std.Method) (string, error) {
 // It defaults to null, not `T{}`, which could name another module's record.
 func optionalRecord(m std.Method, i int) bool {
 	a := m.Args[i]
+	// A protocol has no literal to default to.
+	if a.Protocol != "" {
+		return a.Optional
+	}
 	return a.Optional && a.Object != "" && !strings.HasPrefix(a.Object, "[")
 }
 

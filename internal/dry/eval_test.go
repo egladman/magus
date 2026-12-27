@@ -1,16 +1,20 @@
 package dry
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
 
+	"github.com/egladman/magus/internal/hostmodules"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/testkit"
+	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -504,6 +508,62 @@ final drawn = diagram\draw(diagram\of("t").actor(a).actor(b).flowAcross(a, dst: 
 return drawn.value!;`)
 	require.True(t, r.OK, "eval failed: %+v", r.Diag)
 	assert.True(t, strings.HasPrefix(r.Result, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg"), r.Result)
+}
+
+// An Extern is declared by std and bound outside the generated Register, so a
+// host can declare one and bind nothing behind it.
+func TestThePlaygroundBindsEveryExternOfAWASMModule(t *testing.T) {
+	sess, err := plainSession(context.Background(), io.Discard)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sess.Close() })
+
+	checked := 0
+	for _, mod := range hostmodules.All() {
+		if !mod.WASM {
+			continue
+		}
+		bound, ok := sess.NativeModule(mod.ImportPath())
+		require.True(t, ok, "the playground binds no %s", mod.Name)
+		for _, meth := range mod.Methods {
+			if meth.Extern == nil {
+				continue
+			}
+			checked++
+			name := cmp.Or(meth.BuzzName, std.CamelCase(meth.Name))
+			member, ok := bound.MapGet(name)
+			assert.True(t, ok && member.IsFun(), `%s\%s is declared Extern and the playground binds nothing behind it`, mod.Name, name)
+		}
+	}
+	assert.NotZero(t, checked, "no WASM module declares an Extern, so this proves nothing")
+}
+
+// The playground routes log through an installed sink as a run does.
+func TestEvalRoutesLogThroughAnInstalledSink(t *testing.T) {
+	r := Eval(context.Background(), `import "log";
+final seen: mut [str] = mut [];
+object<log\Logger> Recorder {
+    fun at(level: log\LogLevel, message: str, attrs: {str: any} = {<str: any>}) > void !> any { seen.append("at {message}"); }
+    fun debug(message: str, attrs: {str: any} = {<str: any>}) > void { seen.append("debug {message}"); }
+    fun error(message: str, attrs: {str: any} = {<str: any>}) > void { seen.append("error {message}"); }
+    fun info(message: str, attrs: {str: any} = {<str: any>}) > void { seen.append("info {message}"); }
+    fun trace(message: str, attrs: {str: any} = {<str: any>}) > void { seen.append("trace {message}"); }
+    fun warn(message: str, attrs: {str: any} = {<str: any>}) > void { seen.append("warn {message}"); }
+}
+log\sink(Recorder{});
+log\info("built");
+log\warn("slow");
+return seen.join(",");`)
+	require.True(t, r.OK, "eval failed: %+v", r.Diag)
+	assert.Contains(t, r.Result, "info built,warn slow")
+
+	r = Eval(context.Background(), `import "log";
+object Lookalike {}
+final hidden: any = Lookalike{};
+log\sink(hidden);
+return 1;`)
+	require.False(t, r.OK, "a value that declares no Logger was installed")
+	require.NotNil(t, r.Diag)
+	assert.Contains(t, r.Diag.Msg, `log.sink: logger must be an object declared as object<log\Logger>, got Lookalike`)
 }
 
 func TestPlaygroundSourceModules(t *testing.T) {
