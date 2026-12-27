@@ -46,7 +46,7 @@ func commitNew(t *testing.T, b parityBackend, dir, name, msg string) string {
 
 // A range that changes an input and no output owes its project. The fold rewrites the
 // commit that changed the input, and nothing is recorded to say so.
-func TestParityRangeOwesAnInputWithoutItsOutput(t *testing.T) {
+func TestParityStaleOutputsAnInputWithoutItsOutput(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b parityBackend) {
 		dir := t.TempDir()
 		b.init(t, dir, map[string]string{"README": "r\n"})
@@ -54,15 +54,15 @@ func TestParityRangeOwesAnInputWithoutItsOutput(t *testing.T) {
 		changed := commitNew(t, b, dir, "api/src.proto", "change the input")
 		head := commitNew(t, b, dir, "notes.txt", "an unrelated commit on top")
 
-		owed, err := RangeOwes(t.Context(), b.drv, dir, base, head, apiRoles, everyProjectGenerates)
-		require.NoErrorf(t, err, "%s RangeOwes", b.name)
-		assert.Equalf(t, RangeOwed{Base: base, Head: head, Projects: []string{"api"}, Last: changed}, owed,
+		owed, err := StaleOutputs(t.Context(), b.drv, dir, base, head, apiRoles, everyProjectGenerates)
+		require.NoErrorf(t, err, "%s StaleOutputs", b.name)
+		assert.Equalf(t, StaleOutput{Base: base, Head: head, Projects: []string{"api"}, Last: changed}, owed,
 			"%s: the fold rewrites the commit that changed the input", b.name)
 	})
 }
 
 // An output that moves in the range settles its project, whichever commit moved it.
-func TestParityRangeOwesNothingOnceTheOutputMoves(t *testing.T) {
+func TestParityStaleOutputsNothingOnceTheOutputMoves(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b parityBackend) {
 		dir := t.TempDir()
 		b.init(t, dir, map[string]string{"README": "r\n"})
@@ -70,46 +70,46 @@ func TestParityRangeOwesNothingOnceTheOutputMoves(t *testing.T) {
 		commitNew(t, b, dir, "api/src.proto", "change the input")
 		head := commitNew(t, b, dir, "api/gen.go", "regenerate")
 
-		owed, err := RangeOwes(t.Context(), b.drv, dir, base, head, apiRoles, everyProjectGenerates)
-		require.NoErrorf(t, err, "%s RangeOwes", b.name)
-		assert.Equalf(t, RangeOwed{Base: base, Head: head}, owed, "%s", b.name)
+		owed, err := StaleOutputs(t.Context(), b.drv, dir, base, head, apiRoles, everyProjectGenerates)
+		require.NoErrorf(t, err, "%s StaleOutputs", b.name)
+		assert.Equalf(t, StaleOutput{Base: base, Head: head}, owed, "%s", b.name)
 	})
 }
 
 // A project with no generator owes nothing, since no regeneration could settle it.
-func TestParityRangeOwesOnlyGenerators(t *testing.T) {
+func TestParityStaleOutputsOnlyGenerators(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b parityBackend) {
 		dir := t.TempDir()
 		b.init(t, dir, map[string]string{"README": "r\n"})
 		base := initialCommitID(t, b, dir)
 		head := commitNew(t, b, dir, "api/src.proto", "change the input")
 
-		owed, err := RangeOwes(t.Context(), b.drv, dir, base, head, apiRoles, func(string) bool { return false })
-		require.NoErrorf(t, err, "%s RangeOwes", b.name)
+		owed, err := StaleOutputs(t.Context(), b.drv, dir, base, head, apiRoles, func(string) bool { return false })
+		require.NoErrorf(t, err, "%s StaleOutputs", b.name)
 		assert.Emptyf(t, owed.Projects, "%s", b.name)
 	})
 }
 
 // A range the backend cannot read is unknown, never a range that owes nothing.
-func TestParityRangeOwesRefusesAnUnreadableRange(t *testing.T) {
+func TestParityStaleOutputsRefusesAnUnreadableRange(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b parityBackend) {
 		dir := t.TempDir()
 		b.init(t, dir, map[string]string{"README": "r\n"})
 		base := initialCommitID(t, b, dir)
 
-		_, err := RangeOwes(t.Context(), b.drv, dir, base, "no-such-revision", apiRoles, everyProjectGenerates)
+		_, err := StaleOutputs(t.Context(), b.drv, dir, base, "no-such-revision", apiRoles, everyProjectGenerates)
 		assert.Errorf(t, err, "%s", b.name)
 	})
 }
 
 // A base the repository lacks names the setting that declares the right one.
-func TestParityRangeOwesNamesTheBaseSetting(t *testing.T) {
+func TestParityStaleOutputsNamesTheBaseSetting(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b parityBackend) {
 		dir := t.TempDir()
 		b.init(t, dir, map[string]string{"README": "r\n"})
 		head := initialCommitID(t, b, dir)
 
-		_, err := RangeOwes(t.Context(), b.drv, dir, "no-such-base", head, apiRoles, everyProjectGenerates)
+		_, err := StaleOutputs(t.Context(), b.drv, dir, "no-such-base", head, apiRoles, everyProjectGenerates)
 		require.Errorf(t, err, "%s", b.name)
 		assert.Containsf(t, err.Error(), "set vcs.base_ref in magus.yaml or MAGUS_VCS_BASE_REF", "%s", b.name)
 	})

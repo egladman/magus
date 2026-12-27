@@ -9,9 +9,9 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// RangeOwed is what a branch's range owes: the projects to regenerate, and the commit a
+// StaleOutput is what a branch's range owes: the projects to regenerate, and the commit a
 // fold of their outputs rewrites.
-type RangeOwed struct {
+type StaleOutput struct {
 	Base, Head string
 	// Projects are the owing projects, sorted; empty when the range owes nothing.
 	Projects []string
@@ -20,12 +20,12 @@ type RangeOwed struct {
 	Last string
 }
 
-// RangeOwes reads what base..head owes: each project generates accepts whose declared
+// StaleOutputs reads what base..head owes: each project generates accepts whose declared
 // source the range changes while none of its declared outputs moves. It is computed from
 // the range and the declarations alone, so an aborted rebase, a dropped commit or a jj
 // rewrite needs no record. An error means unknown, never that nothing is owed.
-func RangeOwes(ctx context.Context, drv types.RangeReporter, dir, base, head string, classify func(context.Context, []string) ([]types.FileEntry, error), generates func(project string) bool) (RangeOwed, error) {
-	owed := RangeOwed{Base: base, Head: head}
+func StaleOutputs(ctx context.Context, drv types.RangeReporter, dir, base, head string, classify func(context.Context, []string) ([]types.FileEntry, error), generates func(project string) bool) (StaleOutput, error) {
+	owed := StaleOutput{Base: base, Head: head}
 	changed, err := drv.RangeFiles(ctx, dir, base, head, nil)
 	if err != nil {
 		return owed, fmt.Errorf("read the range %s..%s (if %s is not this repository's base, set vcs.base_ref in magus.yaml or MAGUS_VCS_BASE_REF): %w", base, head, base, err)
