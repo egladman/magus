@@ -11,8 +11,9 @@ One unit of capacity to execute, about one core. Two counts use it: a process's
 [pool](pool.md), `min(cores, 8)` by default, and the host's
 [machine budget](machine-budget.md), one slot per core. A step is granted slots from
 both, between its claim's floor and ceiling, while it executes, and releases them
-when it finishes; a cached step takes none. A declared `slots` is both ends. How a
-spell sizes its claim and tells its tool the grant is
+when it finishes; a cached step takes none. A declared `slots` is a cap: the step is
+charged the width its runs measured, never more than the cap, and the cap itself until
+runs measure one. How a spell sizes its claim and tells its tool the grant is
 [ADR 0071](../decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md).
 What a step holds is its [seat](seat.md).
 

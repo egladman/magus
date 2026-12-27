@@ -4358,6 +4358,7 @@ github.com/egladman/magus/types.SlotMeasures.Ops field []string "json:\"ops,omit
 github.com/egladman/magus/types.SlotMeasures.Target field string "json:\"target\""
 github.com/egladman/magus/types.SlotPolicy type func(ctx context.Context, m SlotMeasures) (SlotClaim, error)
 github.com/egladman/magus/types.SlotPolicyImportsHostModule const DiagnosticCode = "MGS1082"
+github.com/egladman/magus/types.SlotsDeclarationDrift const DiagnosticCode = "MGS1085"
 github.com/egladman/magus/types.SocketPeerNotOwner const DiagnosticCode = "MGS9022"
 github.com/egladman/magus/types.SourceGlobInAnotherProject const DiagnosticCode = "MGS1060"
 github.com/egladman/magus/types.SourceIsAlsoOutput const DiagnosticCode = "MGS1034"
