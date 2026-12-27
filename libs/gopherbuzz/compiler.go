@@ -1188,10 +1188,11 @@ func (c *compiler) typeIdentity(annot, base string) int32 {
 	return c.nameConst(key) + 1
 }
 
-// protocolOf is the qualified name of the protocol annot names, whose runtime
-// shape is base, and whether it names one. A protocol binds nothing at run
-// time, so its module's qualifier is the only identity the VM can compare.
-func (c *compiler) protocolOf(annot, base string) (string, bool) {
+// resolveProtocol returns the qualified name of the protocol annot names,
+// whose runtime shape is base, and whether it names one. A protocol binds
+// nothing at run time, so its module's qualifier is the only identity the VM
+// can compare.
+func (c *compiler) resolveProtocol(annot, base string) (string, bool) {
 	if builtinTypeShapes[base] || strings.HasPrefix(base, "obj{") {
 		return "", false
 	}
@@ -1228,7 +1229,7 @@ func (c *compiler) conformance(names []string) []string {
 	qualified := make([]string, len(names))
 	for i, name := range names {
 		base := name[strings.LastIndexByte(name, '\\')+1:]
-		switch resolved, ok := c.protocolOf(name, base); {
+		switch resolved, ok := c.resolveProtocol(name, base); {
 		case ok:
 			qualified[i] = resolved
 		case base == name:
@@ -1244,7 +1245,7 @@ func (c *compiler) conformance(names []string) []string {
 // base. A protocol is tested by declared conformance (IsProtocolBit); any
 // other declared type by its definition (typeIdentity).
 func (c *compiler) emitTypeTest(op vmpackage.OpCode, annot, base string, flag int32) {
-	if name, ok := c.protocolOf(annot, base); ok {
+	if name, ok := c.resolveProtocol(annot, base); ok {
 		c.chunk.Emit(op, c.nameConst(name), flag|vmpackage.IsProtocolBit)
 		return
 	}
@@ -1966,7 +1967,7 @@ func (c *compiler) compileMatchExpr(v *ast.MatchExpr) error {
 			test := c.chunk.Emit(vmpackage.OpMatchTest, 0, 0)
 			if te, isType := cond.(*ast.TypeExpr); isType {
 				base, _ := vmpackage.TypeShape(te.Annot)
-				if name, ok := c.protocolOf(te.Annot, base); ok {
+				if name, ok := c.resolveProtocol(te.Annot, base); ok {
 					c.chunk.Code[test].A = c.nameConst(name)
 					c.chunk.Code[test].B = vmpackage.IsProtocolBit
 				} else {

@@ -1294,9 +1294,9 @@ func protocolName(qualifier, name string) string {
 	return QualifiedTypeKey(qualifier, name)
 }
 
-// homeOf is the declHome of the module that declared v, and whether an import
-// brought v here.
-func (c *checker) homeOf(v *ast.ObjectDecl) (home declHome, imported bool) {
+// resolveHome returns the declHome of the module that declared v, and whether
+// an import brought v here.
+func (c *checker) resolveHome(v *ast.ObjectDecl) (home declHome, imported bool) {
 	if h, ok := c.homes[v]; ok {
 		return *h, true
 	}
@@ -1327,7 +1327,7 @@ func (c *checker) conformance(v *ast.ObjectDecl) []string {
 	if len(v.Conforms) == 0 {
 		return nil
 	}
-	home, imported := c.homeOf(v)
+	home, imported := c.resolveHome(v)
 	if resolved, ok := home.resolved[protocolName(home.qualifier, v.Name)]; ok && imported {
 		return resolved
 	}
@@ -1372,7 +1372,7 @@ func (c *checker) buildObjectType(v *ast.ObjectDecl) *types.ObjectType {
 		Name: v.Name, Fields: map[string]types.Type{}, Methods: map[string]*types.FuncType{},
 		IsProtocol: v.IsProtocol, TypeParams: v.TypeParams,
 	}
-	home, _ := c.homeOf(v)
+	home, _ := c.resolveHome(v)
 	ot.Module = home.qualifier
 	var required []string
 	for _, f := range v.Fields {
