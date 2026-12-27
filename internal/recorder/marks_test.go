@@ -88,6 +88,31 @@ func (s *MarksSuite) TestReadFeedbackMarksNamesAnUndecodableLine() {
 	assert.Contains(t, err.Error(), marksFile+":2")
 }
 
+// An interrupted write leaves a line with no newline, which the next append
+// must not glue itself onto.
+func (s *MarksSuite) TestATornLastMarkLineKeepsTheOthersReadable() {
+	t := s.T()
+	dir := t.TempDir()
+	_, err := appendMark(dir, validMark(), time.UnixMilli(1))
+	require.NoError(t, err)
+	f, err := os.OpenFile(filepath.Join(dir, marksFile), os.O_APPEND|os.O_WRONLY, 0o644)
+	require.NoError(t, err)
+	_, err = f.WriteString(`{"id":"fb01`)
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+
+	marks, err := readMarks(testContext(t), dir)
+	require.NoError(t, err)
+	require.Len(t, marks, 1)
+
+	_, err = appendMark(dir, validMark(), time.UnixMilli(2))
+	require.NoError(t, err)
+	marks, err = readMarks(testContext(t), dir)
+	require.NoError(t, err)
+	require.Len(t, marks, 2)
+	assert.Equal(t, int64(2), marks[1].At)
+}
+
 func (s *MarksSuite) TestReadFeedbackMarksOfAnEmptyStore() {
 	t := s.T()
 	marks, err := readMarks(testContext(t), t.TempDir())
