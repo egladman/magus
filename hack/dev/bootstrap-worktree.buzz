@@ -22,8 +22,8 @@ final USAGE = "usage: magus buzz hack/dev/bootstrap-worktree.buzz -- (--job <id>
 final HELP = "cost: a binary copy, a graph build and a lease, in seconds; this script compiles magus only under --build-from\n{USAGE}\n\n"
     + "Makes a fresh worktree of this repository usable for the worker holding <id>: places the root checkout's ./magus\n"
     + "(the main checkout, or the one --from names), seeds its symbol index from there, takes the job's lease, refuses\n"
-    + "unless the row names this worktree as its checkout and the base it recorded matches the row's checkpoint, and builds\n"
-    + "the graph last. The lease comes first so an edit made while the graph builds lands after the base is recorded. A\n"
+    + "unless the row names this worktree as its checkout, and builds the graph last. A base that differs from the row's\n"
+    + "checkpoint is printed, not refused. The lease comes first so an edit made while the graph builds lands after the base is recorded. A\n"
     + "graph build that fails prints a line naming `./magus graph build` and does not fail the bootstrap. The last line\n"
     + "printed says the worktree is ready: act on that line, never on partial output. Writes ./magus, the job row and\n"
     + "the graph, and never the harness wiring: hack/dev/bootstrap-harnesses.buzz is the person's run for that.\n\n"
@@ -99,39 +99,21 @@ final stampProbe = `import "std"; import "magus"; std\print(magus\guard.binary()
 // hack/policy/stale.buzz. The binary running it only has to run a script, never to load the magusfile.
 final buildStampProbe = `import "std"; import "./hack/policy/stale" as stale; std\print(stale\buildStamp(".") catch "");`;
 
-// A previous claim's reported base can predate this worktree.
 // isOwnCheckout is whether source is the checkout the job row names.
 fun isOwnCheckout(row: Row, source: str) > bool {
     return source != "" and row.checkoutRoot != "" and path\clean(source) == path\clean(row.checkoutRoot);
 }
 
-// A job's own checkout is exempt: the worker has moved it past the checkpoint.
-fun checkHead(row: Row, head: str, source: str = "") > result\Result::<bool> {
-    if (isOwnCheckout(row, source: source)) {
-        return result\ok::<bool>(true);
-    }
-    if (row.checkpoint != "" and row.checkpoint.split("+")[0] != head) {
-        final named = if (row.checkoutRoot == "") "" else "; or build from the job's own checkout with `--build-from {row.checkoutRoot}`";
-        return result\fail::<bool>("bootstrap-worktree: job {row.id} has checkpoint {row.checkpoint}, but this checkout is at {head}; bootstrap in a worktree at the checkpoint{named}");
-    }
-    return result\ok::<bool>(true);
-}
-
 // checkFit fails with every way the taken lease is unfit for a worker in root.
-// A row with no checkpoint has no base to check, which render reports.
-// trackedClean is whether root's tracked files match its HEAD.
-export fun checkFit(row: Row, root: str, main: str, trackedClean: bool) > result\Result::<bool> {
+// The base is not judged: the fork makes the checkout at the checkpoint, and
+// job exec records a divergence.
+export fun checkFit(row: Row, root: str, main: str) > result\Result::<bool> {
     final found = mut [<str>];
     if (path\clean(row.checkoutRoot) != path\clean(root)) {
         final where = if (row.checkoutRoot == "") "no checkout" else row.checkoutRoot;
         final why = if (row.checkoutRoot != "" and path\clean(row.checkoutRoot) == path\clean(main))
             " (the main checkout: every write the worker makes here is graded against the wrong tree)" else "";
         found.append("job {row.id} names {where} as its checkout, not {root}{why}; rerun `./magus job exec {row.id}` from {root}");
-    }
-    final sameTree = row.baseVerdict == "match" or (row.baseVerdict == "revision-match" and trackedClean);
-    if (row.checkpoint != "" and !sameTree) {
-        found.append("job {row.id} recorded base {row.reportedBase}, verdict {row.baseVerdict}, but its checkpoint is {row.checkpoint}; "
-            + "`git switch --detach {row.checkpoint}` (or the row's branch at it), then bootstrap again");
     }
     if (["declared", "running"].indexOf(row.state) == null) {
         found.append("job {row.id} is {row.state}, so nobody may work it; ask whoever declared it");
@@ -510,17 +492,6 @@ export fun bootstrap(root: str, job: str, source: str) > result\Result::<Row> {
     // The job's own checkout already holds its built binary. Judge that tree, not this script's.
     final own = isOwnCheckout(jobRow.value!, source: source);
     final at = if (own) source else root;
-    try {
-        final headResult = vcs\cmd(["rev-parse", "HEAD"], opts: vcs\CommandOptions{ dir = at, quiet = true });
-        if (headResult.error -> failed) { throw failed.message; }
-        final head = headResult.value!.stdout.trim();
-        final checked = checkHead(jobRow.value!, head: head, source: source);
-        if (checked.error -> err) {
-            return result\Result::<Row>{ error = err };
-        }
-    } catch (err: any) {
-        return result\caught::<Row>(err, doing: "bootstrap-worktree: read HEAD in {at}");
-    }
     final local = "{at}/magus";
     final binary = reusable(at, source: origin);
     if (binary.error -> why) {
@@ -554,17 +525,6 @@ export fun bootstrap(root: str, job: str, source: str) > result\Result::<Row> {
         root: at,
         job: job,
         main: main,
-        trackedClean: fun () > result\Result::<bool> {
-            try {
-                final cmdResult = vcs\cmd(["diff", "HEAD", "--quiet"], opts: vcs\CommandOptions{ dir = at, quiet = true, allowFailure = true });
-                if (cmdResult.error -> failed) {
-                    return result\fail::<bool>(failed.message);
-                }
-                return result\ok::<bool>((cmdResult.value!.code) == 0);
-            } catch (err: any) {
-                return result\caught::<bool>(err, doing: "bootstrap-worktree: diff the tracked files against HEAD");
-            }
-        },
     );
 }
 
@@ -602,7 +562,7 @@ fun heldElsewhere(run: fun (args: [str]) > result\Result::<str>, job: str, execE
 // run executes a magus subcommand and returns its output. When the exec fails on a running
 // job, its holder already holds the lease: that is said on stderr, and the row comes back
 // with no id, taken by nobody here.
-export fun claimThenIndex(run: fun (args: [str]) > result\Result::<str>, root: str, job: str, main: str, trackedClean: fun () > result\Result::<bool>) > result\Result::<Row> {
+export fun claimThenIndex(run: fun (args: [str]) > result\Result::<str>, root: str, job: str, main: str) > result\Result::<Row> {
     final took = run(["job", "exec", job]);
     if (took.error -> e) {
         return heldElsewhere(run, job: job, execError: e);
@@ -617,11 +577,7 @@ export fun claimThenIndex(run: fun (args: [str]) > result\Result::<str>, root: s
         return result\Result::<Row>{ error = err };
     }
     final row = first.value!;
-    final cleanNow = trackedClean();
-    if (cleanNow.error -> err) {
-        return result\Result::<Row>{ error = err };
-    }
-    final fit = checkFit(row, root: root, main: main, trackedClean: cleanNow.value!);
+    final fit = checkFit(row, root: root, main: main);
     if (fit.error -> e) {
         return result\fail::<Row>("bootstrap-worktree: REFUSED, job {job} is not fit to work here:\n  {e.message}");
     }
@@ -636,12 +592,12 @@ export fun claimThenIndex(run: fun (args: [str]) > result\Result::<str>, root: s
 
 // settle takes the job in root, unless own: a job's own checkout is taken by its worker's job exec.
 // An empty row says nothing was taken.
-export fun settle(run: fun (args: [str]) > result\Result::<str>, own: bool, root: str, job: str, main: str, trackedClean: fun () > result\Result::<bool>) > result\Result::<Row> {
+export fun settle(run: fun (args: [str]) > result\Result::<str>, own: bool, root: str, job: str, main: str) > result\Result::<Row> {
     if (own) {
         std\print("built and kept ./magus in {root}; take job {job} there with `./magus job exec {job}`");
         return result\ok::<Row>(Row{ id = "", state = "", checkpoint = "", reportedBase = "", baseVerdict = "", checkoutRoot = root });
     }
-    return claimThenIndex(run, root: root, job: job, main: main, trackedClean: trackedClean);
+    return claimThenIndex(run, root: root, job: job, main: main);
 }
 
 // graphBuildFailed is the line printed when the graph build fails after the lease is taken: the
@@ -660,7 +616,9 @@ export fun render(row: Row, root: str) > [str] {
     if (row.checkpoint == "") {
         base = "base {row.reportedBase} recorded; the row names no checkpoint, so nothing verified it";
     } else if (row.baseVerdict == "revision-match") {
-        base = "base {row.checkpoint} is the row's checkpoint; the tree adds only untracked files, which job exec reads as a patch";
+        base = "base {row.checkpoint} is the row's checkpoint; the tree carries uncommitted changes, which job exec reads as a patch";
+    } else if (row.baseVerdict != "match") {
+        base = "base {row.reportedBase}, verdict {row.baseVerdict}: the row's checkpoint is {row.checkpoint}; job exec recorded that and nothing is refused";
     }
     return [
         "took job {row.id} in {root}: checkout verified",
@@ -773,8 +731,8 @@ fun fixture(name: str) > Row {
 }
 
 // fitReasons is each reason checkFit failed with, empty when the row fits.
-fun fitReasons(row: Row, root: str, main: str, trackedClean: bool) > [str] {
-    final fit = checkFit(row, root: root, main: main, trackedClean: trackedClean);
+fun fitReasons(row: Row, root: str, main: str) > [str] {
+    final fit = checkFit(row, root: root, main: main);
     if (fit.error -> e) {
         return e.message.split("\n  ");
     }
@@ -792,12 +750,12 @@ fun reuseReason(stamped: str, digest: str) > str {
 
 test "a row taken here at its checkpoint is fit" {
     final row = fixture("bootstrap-match.json");
-    assert\equal(fitReasons(row, root: WT, main: MAIN, trackedClean: true), want: [<str>], message: "fit");
+    assert\equal(fitReasons(row, root: WT, main: MAIN), want: [<str>], message: "fit");
     assert\equal(render(row, root: WT)[1], want: "base 7472f16fc709ab3827cd38ff281fecc0a217ca88 matches the row's checkpoint", message: "base line");
 }
 
 test "a row bound to the main checkout is refused, naming it" {
-    assert\equal(fitReasons(fixture("bootstrap-main.json"), root: WT, main: MAIN, trackedClean: true), want: [
+    assert\equal(fitReasons(fixture("bootstrap-main.json"), root: WT, main: MAIN), want: [
         "job agent-scripts names /work/magus as its checkout, not /work/magus/.claude/worktrees/w1 (the main checkout: every write the worker makes here is graded against the wrong tree); rerun `./magus job exec agent-scripts` from /work/magus/.claude/worktrees/w1",
     ], message: "main");
 }
@@ -814,15 +772,15 @@ test "bootstrap ends on a line that says the worktree is ready" {
     assert\equal(readyLine(row, root: WT), want: "ready: job {row.id} is taken in {WT}; setup is finished and edits may begin", message: "ready");
 }
 
-test "a diverged base is refused with the checkpoint to switch to" {
-    assert\equal(fitReasons(fixture("bootstrap-diverged.json"), root: WT, main: MAIN, trackedClean: true), want: [
-        "job agent-scripts recorded base 1111111111111111111111111111111111111111, verdict diverged, but its checkpoint is 7472f16fc709ab3827cd38ff281fecc0a217ca88; `git switch --detach 7472f16fc709ab3827cd38ff281fecc0a217ca88` (or the row's branch at it), then bootstrap again",
-    ], message: "diverged");
+test "a diverged base is fit, and the base line says it diverged" {
+    final row = fixture("bootstrap-diverged.json");
+    assert\equal(fitReasons(row, root: WT, main: MAIN), want: [<str>], message: "fit");
+    assert\equal(render(row, root: WT)[1], want: "base 1111111111111111111111111111111111111111, verdict diverged: the row's checkpoint is 7472f16fc709ab3827cd38ff281fecc0a217ca88; job exec recorded that and nothing is refused", message: "said");
 }
 
 test "a row with no checkpoint passes and says nothing verified its base" {
     final row = Row{ id = "j", state = "declared", checkpoint = "", reportedBase = "abc", baseVerdict = "unknown", checkoutRoot = WT };
-    assert\equal(fitReasons(row, root: WT, main: MAIN, trackedClean: true), want: [<str>], message: "fit");
+    assert\equal(fitReasons(row, root: WT, main: MAIN), want: [<str>], message: "fit");
     assert\equal(render(row, root: WT)[1], want: "base abc recorded; the row names no checkpoint, so nothing verified it", message: "note");
 }
 
@@ -837,24 +795,9 @@ test "the lease is taken before the graph is built" {
         root: "/work/magus/.claude/worktrees/w1",
         job: "agent-scripts",
         main: "/work/magus",
-        trackedClean: fun () > result\Result::<bool> => result\ok::<bool>(true),
     );
     assert\isTrue(taken.error == null, message: "the bootstrap succeeds");
     assert\equal(ran.join("|"), want: "job exec agent-scripts|describe job agent-scripts -o json|graph build --silent", message: "step order");
-}
-
-test "bootstrap refuses a checkout ahead of the job before placing its binary" {
-    final row = fixture("bootstrap-diverged.json");
-    final refused = checkHead(row, head: row.reportedBase);
-    assert\isTrue(refused.error!.message.indexOf(row.checkpoint) != null, message: "name the checkpoint");
-    assert\isTrue(checkHead(row, head: row.checkpoint).error == null, message: "a fresh checkout at the checkpoint passes despite a previous divergent claim");
-}
-
-test "a source that is the job's own checkout is not held to the checkpoint" {
-    final row = Row{ id = "j", state = "declared", checkpoint = "abc", reportedBase = "abc", baseVerdict = "match", checkoutRoot = "/j" };
-    assert\isTrue(checkHead(row, head: "def", source: "/j/").error == null, message: "own checkout");
-    final refused = checkHead(row, head: "def", source: "/other");
-    assert\isTrue(refused.error!.message.indexOf("checkpoint abc") != null and refused.error!.message.indexOf("at def") != null and refused.error!.message.indexOf("--build-from /j") != null, message: "names both commits and the build-from");
 }
 
 test "an orchestrator root differing from the job checkout is judged by the job checkout" {
@@ -871,17 +814,16 @@ test "an orchestrator root differing from the job checkout is judged by the job 
         root: "/j",
         job: "j",
         main: MAIN,
-        trackedClean: fun () > result\Result::<bool> => result\ok::<bool>(false),
     );
     assert\isTrue(taken.error == null, message: "the own-checkout path succeeds");
     assert\equal(taken.value!.id, want: "", message: "no row is taken, so main prints no took-job lines");
     assert\equal(ran.len(), want: 0, message: "no job exec, describe or graph build: the worker takes the job in its checkout");
 }
 
-test "a diverged worktree with tracked edits is still refused and not detached" {
+test "a diverged worktree is taken and its graph built" {
     final diverged = fs\readFile("hack/testdata/bootstrap-diverged.json");
     final ran = mut [<str>];
-    final refused = claimThenIndex(
+    final taken = claimThenIndex(
         fun (args: [str]) > result\Result::<str> {
             ran.append(args.join(" "));
             return result\ok::<str>(if (args[0] == "describe") diverged else "");
@@ -889,23 +831,20 @@ test "a diverged worktree with tracked edits is still refused and not detached" 
         root: WT,
         job: "agent-scripts",
         main: MAIN,
-        trackedClean: fun () > result\Result::<bool> => result\ok::<bool>(false),
     );
-    final said = refused.error!.message;
-    assert\equal(said.indexOf("verdict diverged") != null, want: true, message: said);
-    assert\equal(ran.join("|"), want: "job exec agent-scripts|describe job agent-scripts -o json", message: "refuse before indexing");
+    assert\isTrue(taken.error == null, message: "not refused");
+    assert\equal(ran.join("|"), want: "job exec agent-scripts|describe job agent-scripts -o json|graph build --silent", message: "taken and indexed");
 }
 
 test "an ended job is refused" {
     final row = Row{ id = "j", state = "pass", checkpoint = "", reportedBase = "", baseVerdict = "", checkoutRoot = WT };
-    assert\equal(fitReasons(row, root: WT, main: MAIN, trackedClean: true), want: ["job j is pass, so nobody may work it; ask whoever declared it"], message: "ended");
+    assert\equal(fitReasons(row, root: WT, main: MAIN), want: ["job j is pass, so nobody may work it; ask whoever declared it"], message: "ended");
 }
 
-test "revision-match passes only while the tracked files are the checkpoint's" {
+test "revision-match is said as uncommitted changes over the checkpoint" {
     final row = Row{ id = "j", state = "declared", checkpoint = "abc", reportedBase = "abc+e3b0", baseVerdict = "revision-match", checkoutRoot = WT };
-    assert\equal(fitReasons(row, root: WT, main: MAIN, trackedClean: true), want: [<str>], message: "untracked only");
-    assert\equal(render(row, root: WT)[1], want: "base abc is the row's checkpoint; the tree adds only untracked files, which job exec reads as a patch", message: "note");
-    assert\equal(fitReasons(row, root: WT, main: MAIN, trackedClean: false).len(), want: 1, message: "tracked edits");
+    assert\equal(fitReasons(row, root: WT, main: MAIN), want: [<str>], message: "fit");
+    assert\equal(render(row, root: WT)[1], want: "base abc is the row's checkpoint; the tree carries uncommitted changes, which job exec reads as a patch", message: "note");
 }
 
 test "a binary is this worktree's build while its stamped Go input digest is this worktree's" {
