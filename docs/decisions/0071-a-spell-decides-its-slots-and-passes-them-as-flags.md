@@ -725,3 +725,89 @@ row is now set from the code, with the file that proves it. Four items stay open
 `RestoreGoWidth` is still called, `cmdAll` calls each read the whole grant rather than a
 `Split` share, and no run ends with a slots report. A spell without `mgs_getSlotPolicy`
 is not refused; it answers nothing and the next policy does.
+
+### 2026-12-26: a declared `slots` is a cap, and admission charges what runs measured
+
+On 2026-12-26 this machine ran out of cores under several concurrent runs. Two read-only
+passes over the run history, on rows `admission/scout-width` and `admission/scout-cpu`,
+traced it to one line of this record: "A magusfile `slots` pin stays exact", which is
+layer 1 of the policy order.
+
+- A declared `slots` was both the most a target could take and the amount admission
+  charged. limiter.go `claimSlots` returned a floor and a ceiling of the pin before it
+  read history, so the figure had to be tuned by hand for each machine.
+- The six targets in this workspace that declare 4 slots used about 2 to 3 cores at the
+  75th percentile, so each was charged for slots it left idle.
+- A tool that ignores its grant was charged too little. The TypeScript indexer used 2.0
+  cores on a 1-slot grant over 100 runs, and the docs playground build used 4.5 cores on a
+  grant of 1 to 2. A spell's policy may answer a fixed claim and read no history, as the
+  typescript spell's does, so the measured width never reached those targets.
+
+The person decided the items below on 2026-12-26. They replace the pin line and the word
+"exact" in layer 1. The rest of the record stands, and the change note records the
+break in what a declared `slots` means.
+
+| item                                                                                                                                              | State                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| The magusfile keeps one optional `slots` key, and it is a cap; no second key and no config key                                                    | done (limiter.go `slotMeasures`)                                                       |
+| A capped target is charged its measured width, never above the cap, and the cap itself until three runs measure it                                | done (limiter.go `slotMeasures`)                                                       |
+| A capped claim stays exact, its floor equal to its ceiling, and answers before any policy                                                         | done (limiter.go `claimSlots`)                                                         |
+| An undeclared target's claim is raised to its runs whichever policy answered: the floor to the width they used, the ceiling to the measured width | done (limiter.go `slotWidth.widen`; internal/ci/forecast/history.go `UsedWidth`)       |
+| Both ends are clamped to the budget, a cap included, so a step running alone always seats                                                         | done (limiter.go `slotMeasures` and `clampClaim`)                                      |
+| A cap is never overridden, and a run that uses more than its cap is never throttled or stopped                                                    | done (admission charges the cap; `slots-declarations` reports the rest)                |
+| A claim's sizing says which case applied: `measured`, `declared` or `unmeasured`                                                                  | done (limiter.go `slotMeasures`; `magus session -o json`)                              |
+| Measurements stay in machine state, and no advice names a figure to commit                                                                        | done (internal/doctor/slots_drift.go)                                                  |
+| `magus doctor` gains `slots-declarations`, MGS1085, which is advice and never a failure                                                           | done (internal/doctor/slots_drift.go)                                                  |
+| `SlotMeasures.DeclaredSlots` carries the cap                                                                                                      | done (limiter.go `slotMeasures`; a cap answers before any policy, so a policy reads 0) |
+
+The floor and the ceiling take different figures. `MeasuredRuns.Width` doubles a claim
+its runs saturated, so a tool held to its grant measures its way wider. That doubled
+figure is a probe. As a floor it would make a scaling tool wait for twice what it used,
+then four times, until it needed the whole machine free to start. So the floor takes
+`MeasuredRuns.UsedWidth`, the 75th percentile of what every run kept busy with nothing
+doubled, and only the ceiling takes the probe. The floor is the end that had to move:
+while others wait the broker grants a claim its floor, so a tool that ignored its grant
+was charged its spell's floor exactly when the machine was full.
+
+Under a cap the claim is exact, so the doubling can only return the charge to the cap,
+which is what the target was charged before this amendment. A target charged below its
+cap that saturates the narrower grant is charged more on a later run, comes back
+unsaturated, and settles. The swing never passes the cap.
+
+A faster target is not a faster build. Slots one target holds are slots every other
+target waits for, so what a target costs the machine is its slot-seconds, the slots it
+held times how long it held them, and not its wall time alone. `slots-declarations`
+prints wall time, cores used and slot-seconds for each grant the history holds, side by
+side: 2 slots for 40s is 80 slot-seconds, and 4 slots for 31s is 124. Where the history
+holds one width the check says a wider one is untested, and it never predicts a
+speed-up. It argues for lowering or removing a cap the runs do not use, and for raising
+one only where wider runs were measured and cost no more slot-seconds.
+
+Kubernetes is the comparison that set the shape. It asks for two hand-written numbers
+per workload, a request and a limit, and both go stale. A CPU limit throttles a workload
+while cores sit idle, so the common advice is to set CPU requests and no CPU limits. A
+request below its limit overcommits a node. The autoscaler that derives requests from
+measured use came later. magus therefore keeps one optional number a person writes,
+measures the charge, never throttles or stops a run for exceeding its cap, and says how
+each claim was sized.
+
+Two limits are known and left open:
+
+- The history has no field saying a run waited or ran beside others. A width measured on
+  a saturated machine understates what the target uses alone. No field is added for it.
+- A capped claim is exact, so under a queue a capped target waits for its whole charge
+  where an undeclared one starts at its floor.
+
+Principles this amendment was checked against:
+
+- [Measured, not asserted](../design/principles/measured-not-asserted.md): relied on. The
+  charge is the measurement, and the declaration only bounds it.
+- [No silent defaults](../design/judgment/no-silent-defaults.md): relied on. Every claim
+  names how it was sized, and a cap that holds a wider measurement is reported.
+- [magus is its own first consumer](../design/principles/magus-is-its-own-first-consumer.md):
+  relied on. The rule reads slots, runs and a cap, and nothing of a language, a tool or
+  this repository.
+- [A deliberate break never merges red](../design/principles/a-deliberate-break-never-merges-red.md):
+  relied on. What a declared `slots` means breaks on purpose, and the change note says so.
+- [A record of refusals](../design/refusals.md): relied on. Live load is still no
+  measure: the charge reads declarations and history alone.

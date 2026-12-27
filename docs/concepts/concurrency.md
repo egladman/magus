@@ -59,7 +59,7 @@ These take a budget seat, each for as long as its work runs:
 
 | Taker                                                                                      | Claim                                                                                                                                                                                                                | Waits for a full budget                                                                         |
 | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| A step that executes in `magus run` or `magus affected`                                    | its declared `slots`, else its slot policy's floor up to its ceiling, and its declared or measured memory                                                                                                            | up to `budget_wait`; a leased worker's check runs with `--budget-wait 0` and is refused at once |
+| A step that executes in `magus run` or `magus affected`                                    | its measured width up to its declared `slots`, else its slot policy's floor up to its ceiling, and its declared or measured memory                                                                                                            | up to `budget_wait`; a leased worker's check runs with `--budget-wait 0` and is refused at once |
 | `magus job fork`, for every row, read-only included                                        | 1 slot and 2048 MiB while it validates the row, released before the worktree is provisioned                                                                                                                          | up to `budget_wait`                                                                             |
 | `magus graph build`                                                                        | 1 slot and 2400 MiB                                                                                                                                                                                                  | up to `budget_wait`                                                                             |
 | `magus session --brief`, which the SessionStart hook runs                                  | 1 slot and 512 MiB while it loads the workspace                                                                                                                                                                      | up to `budget_wait` and the hook's deadline                                                     |
@@ -431,23 +431,34 @@ Key properties:
   once seated. Running steps are never stopped, and a run nested under one passes,
   including through a `magus job exec --timeout` between them. A
   missing or partial reading says so once per run. A low-headroom warning still speaks
-  separately while a run works. A declaration always wins: `slots` is claimed as
-  written, and `memory_mb` is a ceiling a measurement only narrows. A target that
-  declares nothing claims, once it has three successful measured runs, their highest peak memory, with no margin, and the 75th percentile of their CPU time
-  over wall time as slots, rounded up; before that, no memory. A target that
-  declares `slots` claims that width as its floor and its ceiling. Any other target asks
-  a slot policy ([ADR 0071](../decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md)):
+  separately while a run works. A declaration is a ceiling a measurement only narrows,
+  on both axes: `memory_mb` caps the measured peak, and `slots` caps the measured width.
+  A target with three successful measured runs claims their highest peak memory, with no
+  margin, and the 75th percentile of their CPU time over wall time as slots, rounded up;
+  before that, no memory. A target that declares `slots` claims the measured width, never
+  above the cap, as its floor and its ceiling, and the cap itself until it has those
+  runs. Nothing throttles or stops a run that uses more than its cap: admission charges
+  the cap, and [MGS1085](../reference/codes/magusfile/MGS1085.md) reports the rest. Any
+  other target asks a slot policy
+  ([ADR 0071](../decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md)):
   its project's, then its spell's, then the workspace's, then the built-in default, which
   claims a floor of two slots or a quarter of the cores, whichever is larger, and a
-  ceiling of that floor widened to the measured width. A target whose body reaches
-  several ops folds their answers by the larger floor and the larger ceiling. The broker
-  grants what is free, and the fair share never grants below the floor. A composer's
+  ceiling equal to it. A target whose body reaches several ops folds their answers by the
+  larger floor and the larger ceiling. Measured runs then raise the answer, whichever
+  layer gave it: the floor to the width the runs used and the ceiling to the measured
+  width, so a spell that decided fewer slots than its tool uses is charged what the tool
+  uses. Both ends are clamped to the budget, so a step running alone always seats. The
+  broker grants what is free, and the fair share never grants below the floor. A composer's
   claim covers its own body: each inline `ctx.needs` member claims a seat of its own, sized
   from its own runs, while the composer's claim is lent. A run that kept 90% of its slots busy
-  is saturated: its claim capped it, so it sits out the percentile and the next claim
-  doubles, up to the budget, until a run granted more slots comes back unsaturated. A
-  replayed step claims nothing. [MGS3009](../reference/codes/sandbox/MGS3009.md) has the
-  whole rule, and `magus session -o json` records how each step's claim was sized.
+  is saturated: its claim capped it, so it sits out the percentile and the next claim's
+  ceiling doubles, up to the budget and never past a declared `slots`, until a run
+  granted more slots comes back unsaturated. The floor never doubles: it is what the
+  runs used, so a step never waits for slots it has not been seen to use. A replayed
+  step claims nothing. [MGS3009](../reference/codes/sandbox/MGS3009.md) has the whole
+  rule, and `magus session -o json` records how each step's slots were sized: `measured`,
+  `declared` for a cap with no runs or with runs wider than it, `unmeasured` for a policy's
+  or the built-in claim, or `memory`.
 - **A step runs Go as wide as the broker grants it.** Every process a step starts gets
   `GOMAXPROCS` and `-p` equal to its granted slots, one included, since `go` reads no
   jobserver and would otherwise take every core the budget counted as free. A grant can
