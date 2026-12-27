@@ -24,7 +24,6 @@ magus session attention answer <id> <text>
 In the docs:
 
 - [Agents propose, humans dispose](../design/judgment/agents-propose-humans-dispose.md#agents-propose-humans-dispose)
-- [session dispose options](../reference/manpage/magus-session.md#session-dispose-options)
 
 <!-- END GLOSSARY USAGE -->
 
