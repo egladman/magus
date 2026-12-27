@@ -1,6 +1,7 @@
 package magus
 
 import (
+	"context"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -288,8 +289,8 @@ func TestSizeClaimSizesOnlyTheTargetsOwnFigure(t *testing.T) {
 }
 
 // A target that declares neither memory nor slots claims what its runs measured once it
-// has minMeasuredRuns of them, and nothing before; a declaration on either axis wins
-// over the measurement on that axis.
+// has minMeasuredRuns of them, and nothing before. Declared memory caps the measured
+// peak, and declared slots cap the measured width.
 func TestSizeClaimMeasuresAnUndeclaredTarget(t *testing.T) {
 	shape := forecast.NewShape(nil, nil)
 	// 1.6 GiB peaks and three of four claimed cores busy over wall time, the shape of a
@@ -315,16 +316,60 @@ func TestSizeClaimMeasuresAnUndeclaredTarget(t *testing.T) {
 
 	floor := builtinSlots(8)
 	measuredSlots := budget.SlotSizing{Source: budget.SlotsMeasured, Samples: minMeasuredRuns}
+	declaredSlots := budget.SlotSizing{Source: budget.SlotsDeclared}
 	flat := "scip: no memory curve for this shape (0 of 3 runs); claimed the 1.6 GiB peak"
-	assert.Equal(t, cache.Step{MemoryMB: 1600, MemoryDeclaredBy: "scip", MemorySizing: budget.Sizing{Samples: minMeasuredRuns, Slots: measuredSlots, Fallback: flat}, Slots: max(floor, 3), SlotsFloor: floor},
-		claim(types.Target{}, minMeasuredRuns), "the 1600 MiB peak, and three slots widening the built-in ceiling, never below its floor")
+	assert.Equal(t, cache.Step{MemoryMB: 1600, MemoryDeclaredBy: "scip", MemorySizing: budget.Sizing{Samples: minMeasuredRuns, Slots: measuredSlots, Fallback: flat}, Slots: max(floor, 3), SlotsFloor: max(floor, 3)},
+		claim(types.Target{}, minMeasuredRuns), "the 1600 MiB peak, and the three slots its runs used as floor and ceiling, never below the built-in floor")
 	assert.Equal(t, cache.Step{MemorySizing: budget.Sizing{Slots: budget.SlotSizing{Source: budget.SlotsUnmeasured}}, Slots: floor, SlotsFloor: floor},
 		claim(types.Target{}, minMeasuredRuns-1), "too few runs claim no memory and the built-in default's slots")
-	assert.Equal(t, cache.Step{MemoryMB: 1600, MemoryDeclaredBy: "scip", MemorySizing: budget.Sizing{Samples: minMeasuredRuns, Slots: budget.SlotSizing{Source: budget.SlotsDeclared}, Fallback: flat}, Slots: 1, SlotsFloor: 1},
-		claim(types.Target{Slots: 1}, minMeasuredRuns), "declared slots beat the measured width")
+	assert.Equal(t, cache.Step{MemoryMB: 1600, MemoryDeclaredBy: "scip", MemorySizing: budget.Sizing{Samples: minMeasuredRuns, Slots: declaredSlots, Fallback: flat}, Slots: 1, SlotsFloor: 1},
+		claim(types.Target{Slots: 1}, minMeasuredRuns), "a cap below the measured width is charged, and says it was the declaration")
+	assert.Equal(t, cache.Step{MemoryMB: 1600, MemoryDeclaredBy: "scip", MemorySizing: budget.Sizing{Samples: minMeasuredRuns, Slots: measuredSlots, Fallback: flat}, Slots: 3, SlotsFloor: 3},
+		claim(types.Target{Slots: 6}, minMeasuredRuns), "a cap above the measured width charges the width, exactly, and says it was measured")
+	assert.Equal(t, cache.Step{MemorySizing: budget.Sizing{Slots: declaredSlots}, Slots: 6, SlotsFloor: 6},
+		claim(types.Target{Slots: 6}, minMeasuredRuns-1), "too few runs charge the cap")
+	assert.Equal(t, cache.Step{MemorySizing: budget.Sizing{Slots: declaredSlots}, Slots: 8, SlotsFloor: 8},
+		claim(types.Target{Slots: 16}, minMeasuredRuns-1), "a cap wider than the machine charges the machine, so the step seats alone")
 	capped := "scip: no memory curve for this shape (0 of 3 runs); claimed the 1.0 GiB peak"
-	assert.Equal(t, cache.Step{MemoryMB: 1024, MemoryDeclaredBy: "scip", MemorySizing: budget.Sizing{Slots: measuredSlots, Fallback: capped}, Slots: max(floor, 3), SlotsFloor: floor},
+	assert.Equal(t, cache.Step{MemoryMB: 1024, MemoryDeclaredBy: "scip", MemorySizing: budget.Sizing{Slots: measuredSlots, Fallback: capped}, Slots: max(floor, 3), SlotsFloor: max(floor, 3)},
 		claim(types.Target{MemoryMB: 1024}, minMeasuredRuns), "declared memory caps the measured peak")
+
+	measures, _, _ := slotMeasures(chainProject(".", map[string]types.Target{"scip": {Slots: 6}}, nil), "scip", nil, 8)
+	assert.Equal(t, 6, measures.DeclaredSlots, "the measures record names the cap")
+}
+
+// A policy that decides fewer slots than the target's runs used is raised to them, and
+// stands while the target is unmeasured.
+func TestSizeClaimNeverChargesBelowTheUsedWidth(t *testing.T) {
+	shape := forecast.NewShape(nil, nil)
+	// Two cores busy on a one-slot grant: a tool that ignores what it was granted.
+	run := forecast.Outcome{Result: forecast.OutcomePass, CPUMs: 2000, DurationMs: 1000, Slots: 1, Charms: shape.Charms, ArgsHash: shape.ArgsHash}
+	h := forecast.History{Projects: map[string]map[string]forecast.Stats{
+		".": {"typescript/index": {RecentOutcomes: slices.Repeat([]forecast.Outcome{run}, minMeasuredRuns)}},
+	}}
+	x := h.MeasuredRuns()
+	m := &Magus{}
+	m.limOnce.Do(func() { m.lim = cache.NewLimiter(8) })
+	m.hostMemOnce.Do(func() { m.hostMemBytes = 1 << 40 })
+	p := chainProject(".", map[string]types.Target{"index": {}}, nil)
+	p.TargetSpellOps = map[string][]types.TargetSpellUse{"index": {{Spell: "typescript", Ops: []string{"scip"}}}}
+	p.SlotPolicy = func(context.Context, types.SlotMeasures) (types.SlotClaim, error) {
+		return types.SlotClaim{Floor: 1, Ceiling: 1}, nil
+	}
+
+	var step cache.Step
+	sizing := m.sizeClaim(t.Context(), &step, p, "index", newClaimSizer(&x, shape, m.chainReadsCharm))
+	require.NoError(t, step.ClaimErr)
+	measured := budget.Sizing{Slots: budget.SlotSizing{Source: budget.SlotsMeasured, Samples: minMeasuredRuns}}
+	assert.Equal(t, measured, sizing)
+	assert.Equal(t, cache.Step{Slots: 2, SlotsFloor: 2, SlotOps: []string{"typescript::scip"}, MemorySizing: measured}, step,
+		"the two slots it used where its policy decided one, and no fewer while others wait")
+
+	step = cache.Step{}
+	m.sizeClaim(t.Context(), &step, p, "index", nil)
+	require.NoError(t, step.ClaimErr)
+	assert.Equal(t, cache.Step{Slots: 1, SlotsFloor: 1, SlotOps: []string{"typescript::scip"}, MemorySizing: budget.Sizing{Slots: budget.SlotSizing{Source: budget.SlotsUnmeasured}}}, step,
+		"an unmeasured target keeps its policy's claim")
 }
 
 // A memory claim worth more slots than the target's own count says so, since a reader
@@ -355,14 +400,15 @@ func TestSizeClaimNamesSlotsTakenForMemory(t *testing.T) {
 }
 
 // A Go target runs only as wide as its claim, so a claim its runs saturate doubles, up
-// to the budget, rather than settling at what the cap let them measure.
+// to the budget, rather than settling at what the cap let them measure. Only the
+// ceiling doubles: the step starts once the slots it used are free.
 func TestSizeClaimGrowsASaturatedClaim(t *testing.T) {
 	shape := forecast.NewShape(nil, nil)
 	m := &Magus{}
 	m.limOnce.Do(func() { m.lim = cache.NewLimiter(8) })
 	m.hostMemOnce.Do(func() { m.hostMemBytes = 1 << 40 })
-	slots := func(claimed int) int {
-		run := forecast.Outcome{Result: forecast.OutcomePass, CPUMs: int64(claimed) * 1000, DurationMs: 1000, Slots: claimed, Charms: shape.Charms, ArgsHash: shape.ArgsHash}
+	claim := func(claimed int, cores float64) cache.Step {
+		run := forecast.Outcome{Result: forecast.OutcomePass, CPUMs: int64(cores * 1000), DurationMs: 1000, Slots: claimed, Charms: shape.Charms, ArgsHash: shape.ArgsHash}
 		h := forecast.History{Projects: map[string]map[string]forecast.Stats{
 			".": {"go/test": {RecentOutcomes: slices.Repeat([]forecast.Outcome{run}, minMeasuredRuns)}},
 		}}
@@ -370,11 +416,16 @@ func TestSizeClaimGrowsASaturatedClaim(t *testing.T) {
 		var step cache.Step
 		m.sizeClaim(t.Context(), &step, chainProject(".", map[string]types.Target{"test": {}}, nil), "test", newClaimSizer(&x, shape, m.chainReadsCharm))
 		require.NoError(t, step.ClaimErr)
-		return step.Slots
+		return step
 	}
-	assert.Equal(t, max(builtinSlots(8), 2), slots(1), "one slot kept busy claims two, never below the built-in floor")
-	assert.Equal(t, 8, slots(4), "four slots kept busy claim eight")
-	assert.Equal(t, 8, slots(8), "the budget caps the doubling")
+	floor := builtinSlots(8)
+	assert.Equal(t, max(floor, 2), claim(1, 1).Slots, "one slot kept busy claims two, never below the built-in floor")
+	measured := budget.Sizing{Slots: budget.SlotSizing{Source: budget.SlotsMeasured, Samples: minMeasuredRuns}}
+	assert.Equal(t, cache.Step{Slots: 8, SlotsFloor: max(floor, 4), MemorySizing: measured}, claim(4, 4),
+		"four slots kept busy claim eight, and start once the four they used are free")
+	assert.Equal(t, 8, claim(8, 8).Slots, "the budget caps the doubling")
+	assert.Equal(t, cache.Step{Slots: max(floor, 5), SlotsFloor: max(floor, 5), MemorySizing: measured}, claim(1, 4.5),
+		"a tool that ignores a one-slot grant claims the five it used, not twice the grant")
 }
 
 // shapedRun is a passing run of shape that peaked at peakMB.

@@ -2048,7 +2048,7 @@ var capabilityMatrix = map[types.VCSCapability]map[string]bool{
 	types.CapGeneratedPathReporter: {"git": true},
 	types.CapCheckoutProvisioner:   {"git": true, "hg": true, "jj": true},
 	types.CapCheckoutLister:        {"git": true},
-	types.CapCheckoutReporter:      {"git": true},
+	types.CapCheckoutReporter:      {"git": true, "jj": true},
 	types.CapRevisionFetcher:       {"git": true},
 	types.CapPusher:                {"git": true},
 	types.CapBundler:               {"git": true},

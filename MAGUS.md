@@ -62,7 +62,7 @@ magus graph export -o json  # the whole graph
 
 | Kind       | List them                     | Anchors (most connected)                                                                                                                                                         |
 | ---------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| project    | `magus query kind=project`    | `magus`, `docs`, `libs/train`                                                                                                                                                    |
+| project    | `magus query kind=project`    | `magus`, `docs`, `libs/gopherbuzz`                                                                                                                                               |
 | target     | `magus query kind=target`     | `conventions`, `lint`, `catalog-docs-generate`                                                                                                                                   |
 | spell      | `magus query kind=spell`      | `go`, `typescript`, `json`                                                                                                                                                       |
 | op         | `magus query kind=op`         | `go-test`, `go-build`, `go-run`                                                                                                                                                  |
@@ -74,7 +74,7 @@ magus graph export -o json  # the whole graph
 | doc        | `magus query kind=doc`        | `docs/reference/rules/index.md`, `docs/reference/proofread/index.md`, `docs/guides/integrations/agents/guard.md`                                                                 |
 | dir        | `magus query kind=dir`        | `changes/unreleased`, `docs/reference/rules`, `docs/reference/proofread`                                                                                                         |
 | file       | `magus query kind=file`       | `magusfile.buzz`, `hack/policy/pull_requests.buzz`, `libs/diagram/diagram.buzz`                                                                                                  |
-| function   | `magus query kind=function`   | `apiBase`, `judgeText`, `main`                                                                                                                                                   |
+| function   | `magus query kind=function`   | `judgeText`, `apiBase`, `main`                                                                                                                                                   |
 | import     | `magus query kind=import`     | `std`, `magus`, `result`                                                                                                                                                         |
 | rationale  | `magus query kind=rationale`  | `TODO`, `TODO`, `WHY`                                                                                                                                                            |
 | package    | `magus query kind=package`    | `github.com/stretchr/testify`, `gopkg.in/yaml.v3`, `github.com/pmezard/go-difflib`                                                                                               |

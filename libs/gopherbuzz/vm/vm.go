@@ -1531,9 +1531,9 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 		case OpIs:
 			name := vm.asString(f.chunk.Consts[ins.A]).V
 			val := vm.pop()
-			// B=1 marks a nullable annotation (`x is int?`). The compiler already
+			// B's low bit marks a nullable annotation (`x is int?`). The compiler already
 			// stripped the "?" and reduced the name, so this stays a flag test.
-			vm.push(BoolValue((ins.B == 1 && val.tag() == tagNull) || vm.buzzIsType(val, name) && vm.sameTypeDef(val, f, ins.C)))
+			vm.push(BoolValue((ins.B&1 == 1 && val.tag() == tagNull) || vm.inhabits(val, name, f, ins)))
 
 		case OpMatchTest:
 			cond := vm.pop()
@@ -1543,21 +1543,25 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 				return Null, err
 			}
 			// A `<Node>` arm is an `is` test, so it carries the same identity check.
-			if hit && cond.tag() == tagType && subject.tag() != tagType {
-				hit = vm.sameTypeDef(subject, f, ins.C)
+			if cond.tag() == tagType && subject.tag() != tagType {
+				if ins.B&IsProtocolBit != 0 {
+					hit = subject.Conforms(vm.asString(f.chunk.Consts[ins.A]).V)
+				} else if hit {
+					hit = vm.sameTypeDef(subject, f, ins.C)
+				}
 			}
 			vm.push(BoolValue(hit))
 
 		case OpAs:
 			name := vm.asString(f.chunk.Consts[ins.A]).V
 			val := vm.pop()
-			if ins.B == 1 {
+			if ins.B&1 == 1 {
 				// `as?` is upstream's CHECKED cast, not a conversion: it yields the value
 				// when it already inhabits the type and null when it does not. Routing it
 				// through buzzCast instead made `12 as? str` answer "12" rather than null,
 				// because that helper coerces. Bare `as` below keeps coercing, which is a
 				// gopherbuzz divergence its own testdata relies on (3.9 as int == 3).
-				if vm.buzzIsType(val, name) && vm.sameTypeDef(val, f, ins.C) {
+				if vm.inhabits(val, name, f, ins) {
 					vm.push(val)
 				} else {
 					vm.push(Null)
@@ -2535,10 +2539,8 @@ func (vm *VM) buildObjectDef(decl *ast.ObjectDecl, methodCount, staticFieldCount
 		Name:         decl.Name,
 		Fields:       decl.Fields,
 		StaticFields: statics,
+		Conforms:     decl.Conforms,
 		Env:          env,
-	}
-	for _, name := range decl.Conforms {
-		def.Conforms = append(def.Conforms, name[strings.LastIndexByte(name, '\\')+1:])
 	}
 	// Emitted closures align by index with decl.Methods minus its extern methods,
 	// which emit nothing (see compileObjectDecl), so route each into the instance
@@ -2688,6 +2690,19 @@ func (vm *VM) purgeCatchFrame(frameIdx int) {
 	}
 }
 
+// IsProtocolBit is set in the B operand of an OpIs, OpAs or OpMatchTest whose
+// A operand holds a protocol's qualified name. A protocol binds no definition
+// to compare, so the test is the object's declared conformance and nothing else.
+const IsProtocolBit int32 = 2
+
+// inhabits answers the type test of OpIs or OpAs instruction ins for v.
+func (vm *VM) inhabits(v Value, name string, f *frame, ins Instr) bool {
+	if ins.B&IsProtocolBit != 0 {
+		return v.Conforms(name)
+	}
+	return vm.buzzIsType(v, name) && vm.sameTypeDef(v, f, ins.C)
+}
+
 // sameTypeDef reports whether v, which already matched an OpIs, OpAs or
 // OpMatchTest type by name, belongs to the very object or enum the annotation names. keyConst is the
 // instruction's C operand: one past the const holding that type's Env key, or 0
@@ -2780,6 +2795,9 @@ func (vm *VM) buzzIsType(v Value, typeName string) bool {
 	}
 	if v.tag() == tagObject {
 		def := vm.asObject(v).Def
+		// A name the compiler resolved to a protocol goes through inhabits. An
+		// unresolved one may be a protocol an earlier entry chunk declared, known
+		// by its bare name.
 		return def.Name == typeName || slices.Contains(def.Conforms, typeName)
 	}
 	if v.tag() == tagEnumVal {

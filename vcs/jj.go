@@ -83,6 +83,58 @@ func (v jjVCS) FoldCommand(rev string, _ bool) (string, bool) {
 // itself a commit, so the interesting comparison is against @-, not @.
 func (v jjVCS) ParentRef() string { return "@-" }
 
+// RegisteredCheckouts implements types.CheckoutReporter from `jj workspace list`,
+// the primary workspace first. It does not snapshot the working copy, so a
+// Head is the workspace's commit as of its last jj command. jj reports no path
+// for a workspace whose directory is gone, so that one is left out.
+func (v jjVCS) RegisteredCheckouts(ctx context.Context, dir string) ([]types.RegisteredCheckout, error) {
+	listed, err := vcsOutputRaw(ctx, dir, "jj", "workspace", "list", "--ignore-working-copy", "-T", `target.commit_id() ++ "\t" ++ root ++ "\n"`)
+	if err != nil {
+		return nil, fmt.Errorf("jj workspace list: %w", err)
+	}
+	var all []types.RegisteredCheckout
+	for _, line := range splitLines([]byte(listed)) {
+		// The output is trimmed, so a last line with no root has no tab either.
+		head, root, _ := strings.Cut(line, "\t")
+		if root == "" {
+			continue
+		}
+		// Only the primary holds the store itself.
+		info, err := os.Stat(filepath.Join(root, ".jj", "repo"))
+		co := types.RegisteredCheckout{Root: root, Head: head, Primary: err == nil && info.IsDir()}
+		if co.Primary {
+			all = append([]types.RegisteredCheckout{co}, all...)
+			continue
+		}
+		all = append(all, co)
+	}
+	return all, nil
+}
+
+// UnpublishedRevisions implements types.CheckoutReporter with one revset. An
+// empty commit with no description holds nothing, so it is left out: every new
+// workspace sits on one.
+func (v jjVCS) UnpublishedRevisions(ctx context.Context, dir, rev string, bases ...string) ([]string, error) {
+	if err := checkRequiredRevsetRef(rev); err != nil {
+		return nil, err
+	}
+	revset := fmt.Sprintf(`::(%s) ~ ::remote_bookmarks() ~ root() ~ (empty() & description(exact:""))`, rev)
+	for _, base := range bases {
+		// A base may be a revset, as the default trunk() is, so its commit is
+		// what joins this one.
+		c, err := v.FindCommit(ctx, dir, base)
+		if err != nil {
+			return nil, err
+		}
+		revset += " ~ ::" + c.ID
+	}
+	out, err := vcsOutput(ctx, dir, "jj", "log", "--ignore-working-copy", "-r", revset, "--no-graph", "-T", `commit_id ++ "\n"`)
+	if err != nil {
+		return nil, fmt.Errorf("jj log %s: %w", revset, err)
+	}
+	return splitLines([]byte(out)), nil
+}
+
 // IsSecondaryCheckout reports whether dir is a secondary `jj workspace add`
 // checkout: the primary workspace holds its store in a .jj/repo DIRECTORY, while a
 // secondary workspace's .jj/repo is a FILE pointing at that primary store, so

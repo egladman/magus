@@ -1422,7 +1422,7 @@ func (s *checkerLinearSuite) checkCounted(src string) ([]typeError, int) {
 		types:    map[string]types.Type{},
 		required: map[*types.ObjectType][]string{},
 		embedded: true,
-		base:     (*checkPrelude)(nil).sync(nil),
+		base:     (*checkPrelude)(nil).sync(nil, nil),
 	}
 	errs, _ := c.checkProgram(prog, nil, nil)
 	return errs, c.inferCalls
@@ -1900,15 +1900,15 @@ func TestCheckPrelude_NamespaceRebuiltWhenItsTypeArrives(t *testing.T) {
 	prog, err := ParseEmbedded("final x = 1;\n")
 	require.NoError(t, err)
 
-	p := (*checkPrelude)(nil).sync(nil)
-	checkWithPrelude(prog, []string{"host"}, p, funcs, nil, nil, nil, nil, true, nil, nil, nil, nil)
+	p := (*checkPrelude)(nil).sync(nil, nil)
+	checkWithPrelude(prog, []string{"host"}, p, funcs, nil, nil, nil, nil, true, nil, nil, nil, nil, nil, nil)
 	before := p.ns["host"]
 	require.NotNil(t, before)
 	assert.IsType(t, &types.NamedType{}, before.typ.Fields["make"].(*types.FuncType).Ret)
 
-	p = p.sync(late.Stmts)
+	p = p.sync(late.Stmts, nil)
 	assert.Nil(t, p.ns["host"])
-	checkWithPrelude(prog, []string{"host"}, p, funcs, nil, nil, nil, nil, true, nil, nil, nil, nil)
+	checkWithPrelude(prog, []string{"host"}, p, funcs, nil, nil, nil, nil, true, nil, nil, nil, nil, nil, nil)
 	assert.Same(t, p.types["Late"], p.ns["host"].typ.Fields["make"].(*types.FuncType).Ret)
 }
 
@@ -1916,8 +1916,8 @@ func TestCheckPrelude_NamespaceRebuiltWhenItsTypeArrives(t *testing.T) {
 func TestCheckPrelude_CloneIsIsolated(t *testing.T) {
 	late, err := ParseEmbedded("export object Late { n: int = 0 }\n")
 	require.NoError(t, err)
-	parent := (*checkPrelude)(nil).sync(nil)
-	child := parent.clone().sync(late.Stmts)
+	parent := (*checkPrelude)(nil).sync(nil, nil)
+	child := parent.clone().sync(late.Stmts, nil)
 	assert.Contains(t, child.types, "Late")
 	assert.NotContains(t, parent.types, "Late")
 	assert.Empty(t, parent.imported)
@@ -2110,6 +2110,124 @@ final _s = show(Box{});`))
 	err = compile(t, `import "shapes"; object<shapes\Drawable> Box {}`)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `object Box is declared as conforming to protocol shapes\Drawable but does not implement method "draw"`)
+}
+
+// Two modules may each declare a Named. An object conforms to the one it names:
+// upstream interns a protocol on its module's qualifier and name.
+func TestCheck_ProtocolConformanceIsByDeclaringModule(t *testing.T) {
+	ctx := context.Background()
+	const decls = `export protocol Named { fun name() > str; }
+export fun greet(n: Named) > str { return n.name(); }`
+	compile := func(t *testing.T, src string) error {
+		t.Helper()
+		sess := NewSession(ctx, WithEmbedded())
+		t.Cleanup(func() { _ = sess.Close() })
+		sess.SetModuleDecls("cats", decls)
+		sess.SetModuleDecls("dogs", decls)
+		_, err := sess.Compile(src)
+		return err
+	}
+	const cat = `object<cats\Named> Cat { fun name() > str { return "cat"; } }
+`
+
+	t.Run("flat imports", func(t *testing.T) {
+		const imports = `import "cats"; import "dogs";
+`
+		require.NoError(t, compile(t, imports+cat+`final _s = cats\greet(Cat{});`))
+		err := compile(t, imports+cat+`final _s = dogs\greet(Cat{});`)
+		require.Error(t, err, "a conformer of cats\\Named is no dogs\\Named")
+		assert.Contains(t, err.Error(), `cannot pass Cat as argument "n" of type Named`)
+		err = compile(t, imports+cat+`final _n: dogs\Named = Cat{};`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `cannot assign Cat to Named variable "_n"`)
+	})
+
+	t.Run("aliased imports", func(t *testing.T) {
+		const imports = `import "cats" as c; import "dogs" as d;
+`
+		const aliased = `object<c\Named> Cat { fun name() > str { return "cat"; } }
+`
+		require.NoError(t, compile(t, imports+aliased+`final _s = c\greet(Cat{});`))
+		err := compile(t, imports+aliased+`final _s = d\greet(Cat{});`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `cannot pass Cat as argument "n" of type Named`)
+	})
+
+	t.Run("the entry's own protocol is not a module's", func(t *testing.T) {
+		const own = `import "cats" as c;
+protocol Named { fun name() > str; }
+object<Named> Mine { fun name() > str { return "mine"; } }
+fun hail(n: Named) > str { return n.name(); }
+`
+		require.NoError(t, compile(t, own+`final _s = hail(Mine{});`))
+		err := compile(t, own+`final _s = c\greet(Mine{});`)
+		require.Error(t, err, "the entry's Named must not satisfy the module's")
+		assert.Contains(t, err.Error(), `cannot pass Mine as argument "n" of type Named`)
+		err = compile(t, own+`object<c\Named> Cat { fun name() > str { return "cat"; } }
+final _s = hail(Cat{});`)
+		require.Error(t, err, "the module's Named must not satisfy the entry's")
+		assert.Contains(t, err.Error(), `cannot pass Cat as argument "n" of type Named`)
+	})
+
+	t.Run("a module's object conforms to that module's protocol", func(t *testing.T) {
+		sess := NewSession(ctx, WithEmbedded())
+		t.Cleanup(func() { _ = sess.Close() })
+		sess.SetModuleDecls("cats", decls+`
+export object<Named> Tabby { fun name() > str { return "tabby"; } }`)
+		_, err := sess.Compile(`import "cats";
+protocol Named { fun name() > str; }
+fun hail(n: Named) > str { return n.name(); }
+final _ok = cats\greet(cats\Tabby{});`)
+		require.NoError(t, err)
+		_, err = sess.Compile(`import "cats";
+protocol Named { fun name() > str; }
+fun hail(n: Named) > str { return n.name(); }
+final _no = hail(cats\Tabby{});`)
+		require.Error(t, err, "an imported object's bare conformance is never the importer's protocol")
+		assert.Contains(t, err.Error(), `cannot pass Tabby as argument "n" of type Named`)
+	})
+}
+
+// An object may conform to a protocol its own module imported under an alias
+// the importer never binds. Only that module's compile resolves the alias.
+func TestCheck_ImportedObjectConformsThroughItsOwnModulesImports(t *testing.T) {
+	sess := NewSession(context.Background(), WithEmbedded())
+	t.Cleanup(func() { _ = sess.Close() })
+	sess.SetModuleDecls("app", `export protocol Repository { fun name() > str; }
+export fun hello(r: Repository) > str { return r.name(); }`)
+	sess.SetModuleDecls("store", `import "app" as a;
+export protocol Repository { fun size() > int; }
+export fun count(r: Repository) > int { return r.size(); }
+export object<a\Repository, Repository> Names {
+    fun name() > str { return "ada"; }
+    fun size() > int { return 1; }
+}
+export object<Repository> Sized { fun size() > int { return 2; } }`)
+	const imports = `import "app" as app; import "store" as store;
+`
+	_, err := sess.Compile(imports + `final _h = app\hello(store\Names{});
+final _c = store\count(store\Names{}) + store\count(store\Sized{});`)
+	require.NoError(t, err)
+
+	_, err = sess.Compile(imports + `final _h = app\hello(store\Sized{});`)
+	require.Error(t, err, "store's own Repository is not app's")
+	assert.Contains(t, err.Error(), `cannot pass Sized as argument "r" of type Repository`)
+}
+
+// Upstream is silent on two files sharing a namespace and a protocol name.
+// They intern as one type there, so they are one here: no rule is added.
+func TestCheck_ProtocolsOfOneNamespaceInTwoModulesAreOneTypeAsUpstream(t *testing.T) {
+	sess := NewSession(context.Background(), WithEmbedded())
+	t.Cleanup(func() { _ = sess.Close() })
+	const decls = `namespace pets;
+export protocol Named { fun name() > str; }
+export fun greet(n: Named) > str { return n.name(); }`
+	sess.SetModuleDecls("cats", decls)
+	sess.SetModuleDecls("dogs", decls)
+	_, err := sess.Compile(`import "cats" as c; import "dogs" as d;
+object<c\Named> Cat { fun name() > str { return "cat"; } }
+final _s = d\greet(Cat{});`)
+	require.NoError(t, err)
 }
 
 // Upstream refuses a literal that leaves a field with no default unset

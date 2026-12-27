@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `12684396b889` |
+| `skill-content` | `c603d6cb0f0d` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -226,6 +226,8 @@ State observed convention in proposal, plus command showing it.
 [Details](reference.md#fold-before-adding)
 
 ## Placing or renaming a package
+
+`script/propose-restructure.buzz`, in this skill's directory, proposes folds, moves and cycle breaks from the import graph. Before you propose a layout, run it with `magus buzz`, adding `-- --scope <dir>`.
 
 1. Say in one sentence what package does, from its code, not its name. Sentence needs "and" -> more than one concept: list each, with files carrying it.
 2. Count users: `magus explain dir:<path>`, `imported by` edges. Never guess.
@@ -514,6 +516,8 @@ an imported ideal. State the observed convention in the proposal, with the
 command that shows it.
 
 ## Placing or renaming a package
+
+`script/propose-restructure.buzz`, in this skill's directory, proposes folds, moves and cycle breaks from the import graph. Before you propose a layout, run it with `magus buzz`, adding `-- --scope <dir>`.
 
 1. Say what the package does in one sentence, from its code, not its name. If the sentence needs "and", the package holds more than one concept: list each concept and the files that carry it. The name can mislead; the code cannot.
 2. Count its users with `magus explain dir:<path>` and read the `imported by` edges. Never guess the count. Every importer must reach across the boundary, so the count prices it.

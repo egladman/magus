@@ -431,8 +431,9 @@ type objectDefObj struct {
 	// which is sound because buildObjectDef allocates a fresh def per execution of
 	// the declaration rather than sharing one across VMs.
 	StaticFields []staticFieldEntry
-	// Conforms names the protocols declared by object<A, B> Name, by bare name.
-	// Upstream's is and as? answer true for them, so buzzIsType reads this.
+	// Conforms names the protocols declared by object<A, B> Name, each qualified
+	// by the module that declared it, as the compiler resolved it. Upstream's is
+	// and as? answer true for them.
 	Conforms []string
 	Env      *Env
 }
@@ -832,6 +833,15 @@ func newDirect(name string, fn Callable) *directObj {
 	return &directObj{Name: name, Fn: fn}
 }
 
+// ObjDecl is the declaration an ObjDeclValue constant carries, as the compiler
+// stored it: its Conforms name each protocol by module. Nil for any other value.
+func (v Value) ObjDecl() *ast.ObjectDecl {
+	if v.tag() != tagObjDecl {
+		return nil
+	}
+	return v.asObjDecl()
+}
+
 // ObjDeclValue wraps *ast.ObjectDecl as a Buzz value (used by the compiler).
 func ObjDeclValue(decl *ast.ObjectDecl) Value {
 	return heapValue(tagObjDecl, &objDeclPayload{decl})
@@ -914,6 +924,18 @@ func (v Value) IsObjectDef() bool { return v.tag() == tagObjectDef }
 
 // IsObject reports whether v is an object instance.
 func (v Value) IsObject() bool { return v.tag() == tagObject }
+
+// Conforms reports whether v is an object instance whose declaration named
+// protocol. protocol is the qualified name: the declaring module's qualifier,
+// `\` and the name, or the bare name for the entry program's own. Sharing a
+// protocol's name or methods is not conformance.
+func (v Value) Conforms(protocol string) bool {
+	if v.tag() != tagObject {
+		return false
+	}
+	def := v.asObject().Def
+	return def != nil && slices.Contains(def.Conforms, protocol)
+}
 
 // ObjectTypeName returns the declared type name of an object DEF or an INSTANCE,
 // and "" for anything else. A host module needs it to recognize a foreign struct

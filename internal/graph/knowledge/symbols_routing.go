@@ -288,6 +288,7 @@ func (s *Store) mergeShardsNamed(ctx context.Context, g *Graph, man *manifest, n
 		}
 	}
 	g.supersedeBuzzFunctions()
+	g.citeSymbolClaims()
 	// Both overlays are single small shards, so load them whenever symbols are pulled in:
 	// the routed subset still gets the coverage ratio and agent contact on what it merged.
 	s.mergeOverlayShard(ctx, g, man, coverageShardName)

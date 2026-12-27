@@ -1396,6 +1396,21 @@ func curveProfile(outcomes []Outcome, shape Shape) budget.Profile {
 // the two. A percentile rather than the maximum, so one run that burst wide does not
 // size every run after it.
 func (x MeasuredRuns) Width(project, target string, shape Shape) (sameShape, anyShape Measurement) {
+	return x.sizeWidth(project, target, shape, widthSlots)
+}
+
+// UsedWidth returns how many slots target's runs in project kept busy, over the runs
+// [MeasuredRuns.Width] reads and split the same way.
+//
+// It is the 75th percentile of CPU time over wall time, rounded up and never below
+// one. A saturated claim is never doubled. A tool that ignores its grant counts at what
+// it used, which Width can understate.
+func (x MeasuredRuns) UsedWidth(project, target string, shape Shape) (sameShape, anyShape Measurement) {
+	return x.sizeWidth(project, target, shape, usedSlots)
+}
+
+// sizeWidth folds size over the runs of target that measured a width, split by shape.
+func (x MeasuredRuns) sizeWidth(project, target string, shape Shape, size func([]Outcome) Measurement) (sameShape, anyShape Measurement) {
 	for _, s := range targetHistories(x.projects[project], target) {
 		var same, all []Outcome
 		for _, o := range s.RecentOutcomes {
@@ -1407,9 +1422,100 @@ func (x MeasuredRuns) Width(project, target string, shape Shape) (sameShape, any
 				same = append(same, o)
 			}
 		}
-		sameShape, anyShape = sameShape.fold(widthSlots(same)), anyShape.fold(widthSlots(all))
+		sameShape, anyShape = sameShape.fold(size(same)), anyShape.fold(size(all))
 	}
 	return sameShape, anyShape
+}
+
+// usedSlots is the width runs kept busy, as [MeasuredRuns.UsedWidth] describes.
+func usedSlots(runs []Outcome) Measurement {
+	if len(runs) == 0 {
+		return Measurement{}
+	}
+	return Measurement{Value: max((usedMilli(runs)+999)/1000, 1), Runs: len(runs)}
+}
+
+// usedMilli is the 75th percentile of runs' CPU time over wall time, in thousandths of
+// a core.
+func usedMilli(runs []Outcome) int64 {
+	milli := make([]int64, len(runs))
+	for i, o := range runs {
+		milli[i] = o.CPUMs * 1000 / o.DurationMs
+	}
+	return percentile(milli, 0.75)
+}
+
+// GrantRuns is a target's full runs that held one grant of slots.
+type GrantRuns struct {
+	// Slots is the grant every run counted here held.
+	Slots int
+	Runs  int
+	// WallMs is the runs' median wall time.
+	WallMs int64
+	// CPUMilli is what [MeasuredRuns.UsedWidth] rounds up: the 75th percentile of CPU
+	// time over wall time, in thousandths of a core.
+	CPUMilli int64
+}
+
+// SlotSeconds is what one run at this grant costs the rest of the machine: the slots
+// it held, for as long as it held them.
+func (g GrantRuns) SlotSeconds() float64 {
+	return float64(g.Slots) * float64(g.WallMs) / 1000
+}
+
+// Saturated reports whether the grant, rather than the target, set the runs' width.
+// It is the rule [MeasuredRuns.Width] doubles a claim by.
+func (g GrantRuns) Saturated() bool {
+	return g.CPUMilli >= saturatedMilli*int64(g.Slots)
+}
+
+// Grants returns the full runs of each target in project, keyed by bare target name
+// and grouped by the slots they held, narrowest first. Narrowed runs are left out, as
+// a full run's claim leaves them out. Where several spells serve a target, it answers
+// for the one whose runs used the most.
+func (x MeasuredRuns) Grants(project string) map[string][]GrantRuns {
+	out := map[string][]GrantRuns{}
+	used := map[string]int64{}
+	// Sorted, so two spells that used the same always answer with the same one.
+	for _, key := range slices.Sorted(maps.Keys(x.projects[project])) {
+		var runs []Outcome
+		for _, o := range x.projects[project][key].RecentOutcomes {
+			if measuredWidth(o) && !o.narrowed() {
+				runs = append(runs, o)
+			}
+		}
+		if len(runs) == 0 {
+			continue
+		}
+		name := key
+		if i := strings.LastIndex(key, "/"); i >= 0 {
+			name = key[i+1:]
+		}
+		milli := usedMilli(runs)
+		if _, seen := out[name]; seen && used[name] >= milli {
+			continue
+		}
+		out[name], used[name] = grantRuns(runs), milli
+	}
+	return out
+}
+
+// grantRuns groups runs by the slots they held, narrowest first.
+func grantRuns(runs []Outcome) []GrantRuns {
+	held := map[int][]Outcome{}
+	for _, o := range runs {
+		held[o.Slots] = append(held[o.Slots], o)
+	}
+	out := make([]GrantRuns, 0, len(held))
+	for slots, group := range held {
+		wall := make([]int64, len(group))
+		for i, o := range group {
+			wall[i] = o.DurationMs
+		}
+		out = append(out, GrantRuns{Slots: slots, Runs: len(group), WallMs: percentile(wall, 0.5), CPUMilli: usedMilli(group)})
+	}
+	slices.SortFunc(out, func(a, b GrantRuns) int { return cmp.Compare(a.Slots, b.Slots) })
+	return out
 }
 
 // widthSlots sizes a slot claim from runs that each measured a width, as

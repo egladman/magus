@@ -4515,31 +4515,6 @@ func (gitVCS) StrandedRevisions(ctx context.Context, dir string, bases ...string
 	return splitLines([]byte(out)), nil
 }
 
-// UnlandedPaths implements types.LandingReporter with two `diff-tree` reads, which compare
-// trees git already stores; a merge-tree would write the merged tree to answer the same.
-func (v gitVCS) UnlandedPaths(ctx context.Context, dir, rev, into string) ([]string, error) {
-	changed, err := v.RangeFiles(ctx, dir, into, rev, nil)
-	if err != nil || len(changed) == 0 {
-		return nil, err
-	}
-	differs, err := gitDiffTree(ctx, dir, rev, into, nil)
-	if err != nil {
-		return nil, err
-	}
-	set := make(map[string]bool, len(changed))
-	for _, p := range changed {
-		set[p] = true
-	}
-	var unlanded []string
-	for _, p := range differs {
-		if set[p] {
-			unlanded = append(unlanded, p)
-		}
-	}
-	slices.Sort(unlanded)
-	return unlanded, nil
-}
-
 // checkConfiguredRemote refuses a remote name the repository has not configured. git
 // reads an unconfigured name as a path or URL, so without this "evil" would fetch from
 // ./evil.

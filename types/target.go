@@ -118,7 +118,7 @@ type Target struct {
 	// were once workarounds for a snapshot error that no longer exists, and a bare
 	// bool gave no way to tell them from the real ones.
 	SkipCacheReason string `json:"skip_cache_reason,omitempty" buzz:"skip_cache_reason"`
-	Slots           int    `json:"slots,omitempty"` // concurrency slots to hold while running (0 or 1 = one slot); throttles parallel work around a resource-heavy target. Clamped to the run's total slot budget.
+	Slots           int    `json:"slots,omitempty"` // most slots the target is charged; 0 is no cap
 	// MemoryMB is the peak resident memory this target needs, in megabytes; 0 means
 	// undeclared. It is a portable way to spell Slots: an author knows a race-enabled
 	// test suite wants 8GB, but nobody can say how many slots that is on a machine

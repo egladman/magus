@@ -137,19 +137,36 @@ are named in the table, with its State.
 
 ### Parts and state
 
-| part | decision                                                                   | job                                                              | State   |
-| ---- | -------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------- |
-| D1   | `Graph.Cite` in `internal/graph/knowledge`, a three-state verdict          | `shared-refs/graph-cite`                                         | planned |
-| D2   | `libs/text/nearest`, gopherbuzz included                                   | `shared-refs/nearest`                                            | planned |
-| D3   | `command.Resolve`, closed groups declared on `Command`                     | #1259                                                            | done    |
-| D4   | config keys from `ConfigurationSpec`                                       | `shared-refs/config-key-lookup`                                  | planned |
-| D5   | the tracked set, persisted in the graph                                    | `shared-refs/graph-cite`                                         | planned |
-| D6   | docs claims resolve in a pass after assembly                               | `shared-refs/graph-cite`                                         | planned |
-| D7   | `Cite(command)` delegates to `command.Resolve`; no command nodes           | `shared-refs/graph-cite`                                         | planned |
-| D8   | `conventions.buzz` path check deleted after a parity run; lint pair folded | `shared-refs/conventions-paths-delete`, `shared-refs/lints-fold` | planned |
-| D9   | deletion candidates show `cited_by`, refuse nothing                        | `shared-refs/candidates-cited-by`                                | planned |
-| D10  | `pkg/dir.Symbol` resolves to the symbol; `unknown` without an index        | `shared-refs/graph-cite`                                         | planned |
-| D11  | this ADR and a refusals row against fuzzy citation matching                | `shared-refs/adr`                                                | done    |
+| part | decision                                                                   | job                                                              | State       |
+| ---- | -------------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------- |
+| D1   | `Graph.Cite` in `internal/graph/knowledge`, a three-state verdict          | `shared-refs/graph-cite`                                         | in progress |
+| D2   | `libs/text/nearest`, gopherbuzz included                                   | `shared-refs/nearest`                                            | planned     |
+| D3   | `command.Resolve`, closed groups declared on `Command`                     | #1259                                                            | done        |
+| D4   | config keys from `ConfigurationSpec`                                       | `shared-refs/config-key-lookup`                                  | planned     |
+| D5   | the tracked set, persisted in the graph                                    | `shared-refs/graph-cite`                                         | planned     |
+| D6   | docs claims resolve in a pass after assembly                               | `shared-refs/graph-cite`                                         | in progress |
+| D7   | `Cite(command)` delegates to `command.Resolve`; no command nodes           | `shared-refs/graph-cite`                                         | planned     |
+| D8   | `conventions.buzz` path check deleted after a parity run; lint pair folded | `shared-refs/conventions-paths-delete`, `shared-refs/lints-fold` | planned     |
+| D9   | deletion candidates show `cited_by`, refuse nothing                        | `shared-refs/candidates-cited-by`                                | planned     |
+| D10  | `pkg/dir.Symbol` resolves to the symbol; `unknown` without an index        | `shared-refs/graph-cite`                                         | done        |
+| D11  | this ADR and a refusals row against fuzzy citation matching                | `shared-refs/adr`                                                | done        |
+
+What is built and what `in progress` leaves out, read on 2026-12-26:
+
+- **D1.** `Graph.Cite` judges a path and a path-qualified symbol. It has no command kind
+  (D7) and no config-key kind (D4), and no Buzz or SDK door. A name that picks several
+  symbols is `unknown` with the candidates, so the verdict stays three-state.
+- **D5.** The tracked set is not persisted. A path claim is judged while the docs shard
+  builds, against the walk's files that the VCS does not ignore, and `Cite` on a stored
+  graph answers `unknown` for a path with no node. A node per tracked path was measured
+  and left out: 10,410 tracked files against 23,393 nodes in the default graph.
+- **D6.** Path and symbol claims resolve after extraction. A held path becomes a
+  `documents` edge from its section in the links shard. A symbol claim waits on its
+  section as a `claim.N` attr, since a domain build holds no symbol index, and is judged
+  wherever symbol shards merge. Commands and config keys still resolve inside the adapter.
+- **D10.** After a directory only a capitalized name is read as a symbol, the rule the
+  adapter already had. After a file any dotted identifiers are, so a language with
+  lowercase names is cited through its file.
 
 ### Principles checked
 
