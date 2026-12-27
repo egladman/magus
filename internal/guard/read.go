@@ -599,10 +599,10 @@ func readVerdict(deps Dependencies, command string, d Dialect) (ShellVerdict, bo
 	if !ok {
 		return ShellVerdict{}, false
 	}
-	return judgeRead(deps, dir, command, d)
+	return judgeRead(deps, command, dir, d)
 }
 
-func judgeRead(deps Dependencies, dir, command string, d Dialect) (ShellVerdict, bool) {
+func judgeRead(deps Dependencies, command, dir string, d Dialect) (ShellVerdict, bool) {
 	if deps.scope.root == "" {
 		return ShellVerdict{}, false
 	}
