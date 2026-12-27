@@ -8,7 +8,7 @@ tags: [log, module, stdlib, magusfile]
 
 # log
 
-Emit a message at a level through magus's own logger, so it honors -q/-v/-vv, renders in the run's format, is redacted, and is captured in the run log. Unlike std\print, which is an uncontrolled bare line. Message text uses Buzz `{expr}` interpolation; pass structured fields as `attrs` so they stay queryable in the run log rather than baked into the string. `Logger` is the protocol for an injectable logger (same methods as the free functions): `import "log" as _` then `object<Logger>` to swap Std for Quiet without rewriting call sites.
+Emit a message at a level through magus's own logger, so it honors -q/-v/-vv, renders in the run's format, is redacted, and is captured in the run log. Unlike std\print, which is an uncontrolled bare line. Message text uses Buzz `{expr}` interpolation; pass structured fields as `attrs` so they stay queryable in the run log rather than baked into the string. `Logger` is the protocol of a logger a script supplies, with the same methods as the free functions: declare an `object<log\Logger>` and pass one to `log\sink`, and the six functions call it for the rest of the run.
 
 > **Naming convention:** import the module under its bare name (`import "log"`), reach members with a backslash, and call methods in `camelCase`: `log\someMethod`.
 
@@ -80,4 +80,14 @@ Log at a level chosen at runtime. Use it when the level is DATA rather than a li
 | `level`   | `string`         |          |             |
 | `message` | `string`         |          |             |
 | `attrs`   | `map[string]any` | yes      |             |
+
+### sink
+
+Install logger as where the six functions of this module send every message, for the rest of the run. Each call then runs the logger's method of the same name with the same arguments, and magus's own logger is not written to. A log call the logger itself makes does reach magus's logger, so it can forward. A second call replaces the first. Refuses a value that does not conform to `Logger`.
+
+**Signature:** `log\sink(logger)`
+
+| Parameter | Type  | Optional | Description |
+| --------- | ----- | -------- | ----------- |
+| `logger`  | `any` |          |             |
 
