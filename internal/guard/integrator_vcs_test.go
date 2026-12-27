@@ -36,7 +36,7 @@ func (s *IntegratorVCSSuite) SetupTest() {
 
 func (s *IntegratorVCSSuite) integrateAs(title string) {
 	ctx, deps := integratorFixture(s.T(), s.row, title)
-	s.at, s.deps = ledgerAt(s.T(), ctx), deps
+	s.at, s.deps = ledgerLocation(s.T(), ctx), deps
 	s.deps.callDir = s.landing
 }
 

@@ -627,8 +627,8 @@ func (g *Graph) Select(input string, budget int) types.KnowledgeGraphOutput {
 // Explain resolves ref to a node and returns its context card, or ok=false when
 // nothing resolves. Resolution says whether ref was the node's ID, its exact path, or a
 // ranked guess. A package node that is not replaced carries the documentation URL of the
-// version its version attr names. A dir node carries its public API, or, when that is empty
-// for want of symbols, the gap that says so.
+// version its version attr names. A dir node carries its placement and public API, or the
+// gap that left the API empty.
 func (g *Graph) Explain(ref string) (types.KnowledgeExplainOutput, bool) {
 	id, how, ok := g.resolve(ref)
 	if !ok {
@@ -650,6 +650,8 @@ func (g *Graph) Explain(ref string) (types.KnowledgeExplainOutput, bool) {
 		if out.PublicAPI = g.PublicAPI([]string{dir}); len(out.PublicAPI) == 0 {
 			out.PublicAPIGap = g.publicAPIGap(dir)
 		}
+		placement := g.placement(dir, undeclaredReach)
+		out.Placement = &placement
 	}
 	for _, e := range g.outgoing(id) {
 		out.Out = append(out.Out, g.edgeRef(e, types.EdgeOut, e.Target))
@@ -1224,8 +1226,14 @@ func (g *Graph) dirRecord(n types.KnowledgeNode, tree dirTree, layers map[string
 	}
 	slices.SortFunc(d.Calls, byDirThenSource)
 	slices.SortFunc(d.CalledBy, byDirThenSource)
+	d.Placement = g.placement(p, undeclaredReach)
 	return d
 }
+
+// undeclaredReach is the reach segments every Dir is measured with until a spell can
+// declare its language's.
+// TODO: read the segments the spells declare (ADR 0096 D2).
+var undeclaredReach []string
 
 // declaredCalls expands one dir -calls-> dir edge into a DirCall per `magus:calls` marker
 // declaring it: a marker in a file directly under the caller that references the callee.

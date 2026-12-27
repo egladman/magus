@@ -155,7 +155,7 @@ func (s *claimSettle) settle(ctx context.Context, p string, writers []job.Job) (
 	}
 	var content [3][]byte
 	for i, rev := range []string{base, s.ours, s.theirs} {
-		text, err := s.drv.ReadFileAt(ctx, s.m.Root(), rev, p)
+		text, err := s.drv.ReadRevisionFile(ctx, s.m.Root(), rev, p)
 		if err != nil {
 			return nil, "", unsettledf("it cannot be read at %s: %v", rev, err)
 		}

@@ -2897,7 +2897,7 @@ func TestAWideningApplyKeepsTheHoldersBinding(t *testing.T) {
 				require.NoError(t, os.MkdirAll(filepath.Join(dir, "std"), 0o755))
 				require.NoError(t, os.WriteFile(filepath.Join(dir, "magusfile.buzz"), nil, 0o644))
 			}
-			store := storeAt(ctx)
+			store := openTestStore(ctx)
 			_, err := store.Update(ctx, "held-job", func(cur *jobtypes.Job) {
 				*cur = jobtypes.Job{ID: "held-job", Agent: jobtypes.Instructed("widen me"), Paths: jobtypes.Paths{Write: []string{"std/*.go"}}, State: state,
 					Checkpoint: "rev-a", ReportedBase: "rev-a", BaseVerdict: jobtypes.BaseMatch, Registered: 1, CheckoutRoot: own}
@@ -4165,7 +4165,7 @@ func (s *guardSuite) regenerateBesideIn(deps Dependencies, checkout func(root st
 	first, row := regeneratingLease("a/first"), regeneratingLease("z/flag")
 	ctx, root := fleetFixture(t)
 	first.CheckoutRoot, row.CheckoutRoot = checkout(root), root
-	store := storeAt(ctx)
+	store := openTestStore(ctx)
 	for _, r := range []jobtypes.Job{first, row} {
 		_, err := store.Update(ctx, r.ID, func(cur *jobtypes.Job) { *cur = r })
 		s.Require().NoError(err)
@@ -4246,7 +4246,7 @@ func (s *guardSuite) writeHeldBesideIn(deps Dependencies, file string, checkout 
 	holder := jobtypes.Job{ID: "a/gen", Agent: jobtypes.Instructed("regenerate"), Paths: jobtypes.Paths{Write: []string{file}}, State: jobtypes.StateRunning, Registered: 1}
 	ctx, root := fleetFixture(t)
 	holder.CheckoutRoot = checkout(root)
-	_, err := storeAt(ctx).Update(ctx, holder.ID, func(cur *jobtypes.Job) { *cur = holder })
+	_, err := openTestStore(ctx).Update(ctx, holder.ID, func(cur *jobtypes.Job) { *cur = holder })
 	s.Require().NoError(err)
 	return gradeLeasedWrite(ctx, deps, "", filepath.Join(root, filepath.FromSlash(file)))
 }

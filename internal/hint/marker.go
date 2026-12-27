@@ -76,6 +76,27 @@ func NewGate(cacheDir, key string) Gate {
 	return Gate{cacheDir: cacheDir, session: strings.TrimSpace(key)}
 }
 
+// Copy calls copyFile for each marker file g holds and the path a same-key gate under
+// cacheDir reads. It returns the first error. A gate with no cache dir holds none.
+func (g Gate) Copy(cacheDir string, copyFile func(from, to string) error) error {
+	if g.cacheDir == "" {
+		return nil
+	}
+	from := MarkerPath(g.cacheDir, g.session, "")
+	to := MarkerPath(cacheDir, g.session, "")
+	// A directory that does not list holds nothing to copy.
+	entries, _ := os.ReadDir(filepath.Dir(from))
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), filepath.Base(from)) {
+			continue
+		}
+		if err := copyFile(filepath.Join(filepath.Dir(from), e.Name()), filepath.Join(filepath.Dir(to), e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // WindowFromTerminal names the terminal window a caller runs in, the key a gate holds
 // notices under when no host delivered a session. Empty when there is no terminal to
 // read, which is the pipeline and CI case and correctly falls back to anonWindow.

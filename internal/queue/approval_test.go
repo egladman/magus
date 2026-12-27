@@ -128,9 +128,9 @@ func (d doubles) carry(c types.Change, cc carryCase, generated ...string) {
 				side = e.head
 			}
 			if side == nil {
-				d.vcs.EXPECT().ReadFileAt(mock.Anything, clone.Root, rev, p).Return("", errors.New("absent"))
+				d.vcs.EXPECT().ReadRevisionFile(mock.Anything, clone.Root, rev, p).Return("", errors.New("absent"))
 			} else {
-				d.vcs.EXPECT().ReadFileAt(mock.Anything, clone.Root, rev, p).Return(string(side), nil)
+				d.vcs.EXPECT().ReadRevisionFile(mock.Anything, clone.Root, rev, p).Return(string(side), nil)
 			}
 		}
 	}
@@ -313,8 +313,8 @@ func TestCarryApprovalIgnoresTheChangesOwnListedHead(t *testing.T) {
 	d.vcs.EXPECT().MergeTrees(mock.Anything, clone.Root, magustypes.TreeMerge{Base: fork, Ours: fork, Theirs: approved}).Return(magustypes.TreeMergeResult{Tree: replayedTree}, nil)
 	d.vcs.EXPECT().TreeID(mock.Anything, clone.Root, reviewed).Return(headTree, nil)
 	d.vcs.EXPECT().DiffTrees(mock.Anything, clone.Root, replayedTree, headTree).Return([]string{"docs/a.md"}, nil)
-	d.vcs.EXPECT().ReadFileAt(mock.Anything, clone.Root, replayedTree, "docs/a.md").Return("# a\n", nil)
-	d.vcs.EXPECT().ReadFileAt(mock.Anything, clone.Root, reviewed, "docs/a.md").Return("# b\n", nil)
+	d.vcs.EXPECT().ReadRevisionFile(mock.Anything, clone.Root, replayedTree, "docs/a.md").Return("# a\n", nil)
+	d.vcs.EXPECT().ReadRevisionFile(mock.Anything, clone.Root, reviewed, "docs/a.md").Return("# b\n", nil)
 	d.facts.EXPECT().ClassifyEdit(mock.Anything, mock.Anything, mock.Anything, mock.Anything).RunAndReturn(classifyWith())
 	refs := planRefs(types.Changes{Base: "main", Changes: []types.Change{c}})
 

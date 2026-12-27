@@ -15,7 +15,7 @@ import (
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/session"
-	"github.com/egladman/magus/libs/xdg"
+	"github.com/egladman/magus/state"
 	"github.com/egladman/magus/types"
 )
 
@@ -249,7 +249,7 @@ func ReleaseRequestDisposed(ctx context.Context, root string, req sessions.Atten
 	if req.Source != releaseRequestSource {
 		return nil
 	}
-	base, err := xdg.StateDir()
+	base, err := state.Base()
 	if err != nil {
 		return fmt.Errorf("jobs: resolve the user state dir: %w", err)
 	}

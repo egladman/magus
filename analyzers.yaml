@@ -38,7 +38,7 @@ exhaustive-switch:
     - {path: internal/guard/lease.go, symbol: workerVCSDenial}
     - {path: internal/guard/load_restore.go, symbol: loadRestore}
     - {path: internal/guard/policy.go, symbol: recordedRule}
-    - {path: internal/guard/push.go, symbol: gateCoverageAt}
+    - {path: internal/guard/push.go, symbol: readGateCoverage}
     - {path: internal/guard/push.go, symbol: readGateOutcome}
     - {path: internal/guard/push.go, symbol: readUngated, count: 2}
     - {path: internal/guard/push_coverage.go, symbol: admits}
@@ -47,7 +47,7 @@ exhaustive-switch:
     - {path: internal/guard/script.go, symbol: judgeScript}
     - {path: internal/guard/search.go, symbol: judgeSearch}
     - {path: internal/guard/search.go, symbol: placeSearch}
-    - {path: internal/guard/search.go, symbol: searchVerdictAt}
+    - {path: internal/guard/search.go, symbol: dirSearchVerdict}
     - {path: internal/guard/search_pattern.go, symbol: splitAlternation}
     - {path: internal/guard/stall.go, symbol: observeStall}
     - {path: internal/guard/step.go, symbol: stepDecisionRank}
@@ -120,13 +120,12 @@ core-names-nothing-of-this-repository:
     internal/guard/clear_cache.go: 1
     internal/guard/hook_checkout.go: 1
     internal/guard/load_contract.go: 1
-    internal/guard/stale_binary.go: 3
     internal/interp/bindings/project.go: 1
     internal/jobs/isolation.go: 1
     internal/jobs/store.go: 1
     internal/jobs/worktree.go: 1
     internal/ward/gorun.go: 1
-    internal/ward/version.go: 6
+    internal/ward/version.go: 2
     libs/testkit/environ.go: 1
 
 generated-code-lives-in-gen:
@@ -2437,7 +2436,6 @@ namewords:
     hack/lint/no-throw.buzz: [entryFor]
     hack/lint/proofread-case-moves-name-their-origin.buzz: [fileAt]
     hack/lint/skill-renders-follow-markdown-and-description-budgets.buzz: [budgetsOf, descriptionOf]
-    hack/lint/types-hold-domain-types.buzz: [dirOf, ownerOf]
     hack/policy/branches_test.buzz: [placedAt]
     hack/policy/builds.buzz: [buildOf]
     hack/policy/cadence.buzz: [personAt]
@@ -2465,39 +2463,10 @@ namewords:
     internal/changeset/session.go: [Store.ContentAt]
     internal/config/stale_remedy.go: [CheckoutFallbackAt, CheckoutHookAt, RequiredVersionAt]
     internal/contract/contract.go: [CheckAt, readLockAt, treeAt]
-    internal/contract/contract_test.go: [revisionFiles.ListFilesAt, revisionFiles.ReadFileAt]
     internal/doctor/checks_test.go: [touchAt]
     internal/doctor/worktrees_test.go: [sampleAt]
-    internal/edit/edit.go: [lineOffsets.offsetAt, positionAt]
-    internal/edit/kind_replace_across.go: [acrossAt]
     internal/graph/knowledge/guard.go: [GuardCheckout.StaleAt]
     internal/graph/knowledge/impact.go: [Graph.SymbolAt]
-    internal/guard/cost.go: [accountAt]
-    internal/guard/env.go: [misconfiguredMagusEnvAt]
-    internal/guard/grant.go: [gateWaiverAt]
-    internal/guard/guard.go: [hookContextAt, hookLocationAt]
-    internal/guard/guard_test.go: [unbatchedDriver.ReadFileAt, unreadableDriver.ListFilesAt, unreadableDriver.ReadFileAt]
-    internal/guard/hook_checkout_test.go: [HeldRefusalSuite.buildAt]
-    internal/guard/hook_deps.go: [HookEnv.loadDependenciesAt]
-    internal/guard/hook_run.go: [HookEnv.judgeAt]
-    internal/guard/lease.go: [workTreeAt]
-    internal/guard/policy_test.go: [sourcesAt]
-    internal/guard/push.go: [gateCoverageAt, gateHistory.recordAt, gateLineageAt, gateVerdictAt, gitCallAt, locateCallsAt]
-    internal/guard/push_coverage.go: [narrowCoverageAt]
-    internal/guard/push_test.go: [GateScopeSuite.recordAt]
-    internal/guard/read.go: [readVerdictAt]
-    internal/guard/root.go: [heldAt]
-    internal/guard/scope.go: [scopeAt]
-    internal/guard/script.go: [scriptRunsAt]
-    internal/guard/search.go: [searchVerdictAt]
-    internal/guard/session_load_next_test.go: [shellAt]
-    internal/guard/spawn.go: [spawnedAgent.assignmentAt]
-    internal/guard/stale_binary.go: [placementScriptAt, revisionTree.ReadFileAt]
-    internal/guard/target_policy.go: [policiesAt]
-    internal/guard/worker_vcs_test.go: [ledgerAt]
-    internal/guard/workspace_rules.go: [checkoutStateAt, revisionAt, trackedFilesAt]
-    internal/guard/worktree.go: [jobRowsAt]
-    internal/guard/write_test.go: [storeAt]
     internal/handler/activity/service_test.go: [seedAt]
     internal/interactive/difftui/earned_sync_test.go: [rootOnly.FileAt]
     internal/interactive/difftui/model.go: [Model.RowAt]
@@ -2561,19 +2530,10 @@ namewords:
     std/log.go: [LogAt]
     std/vcs.go: [resolveVCSAt, vcsAt]
     types/job_view.go: [decodeAt]
-    types/vcs.go: [RevisionFileReader.ReadFileAt, RevisionLister.ListFilesAt]
     types/version.go: [MagusBuild.stampedAt]
     vcs/checkouts.go: [madeCheckoutAt]
-    vcs/compare_test.go: [unreadableRevision.ReadFileAt]
-    vcs/content_id.go: [ContentIdentifier.ContentIDsAt, gitVCS.ContentIDsAt]
-    vcs/git.go: [gitVCS.ListFilesAt, gitVCS.ReadFileAt]
-    vcs/hg.go: [filesAt, hgVCS.ListFilesAt, hgVCS.ReadFileAt]
     vcs/hg_test.go: [hgForwardSuite.commitAt]
-    vcs/jj.go: [jjVCS.ListFilesAt, jjVCS.ReadFileAt]
     vcs/jj_test.go: [jjForwardSuite.commitAt]
-    vcs/sapling.go: [saplingVCS.ListFilesAt, saplingVCS.ReadFileAt]
-    vcs/unsupported.go: [declines.ReadFileAt]
-    vcs/vcs_test.go: [listFilesAt]
   # A name a wire or an op binds, kept with the reason.
   exits:
     - path: benchmarks/large-monorepo/queue-local.buzz

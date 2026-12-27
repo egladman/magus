@@ -184,7 +184,7 @@ func classifyChanged(ctx context.Context, v types.ReadVCS, f types.BuildFacts, r
 // readSide is path's content at rev, nil where rev does not hold it. An unreadable path
 // reads as absent, which no comment-only edit is.
 func readSide(ctx context.Context, v types.ReadVCS, root, rev, path string) []byte {
-	content, err := v.ReadFileAt(ctx, root, rev, path)
+	content, err := v.ReadRevisionFile(ctx, root, rev, path)
 	if err != nil {
 		return nil
 	}

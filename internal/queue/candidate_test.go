@@ -204,9 +204,9 @@ func TestMergeInSettlesConflictsInGeneratedFilesAndRefusesTheRest(t *testing.T) 
 // base's side and the change's.
 func (d doubles) sides(ours, theirs, path, was, oursContent, theirsContent string) {
 	d.vcs.EXPECT().MergeBase(mock.Anything, mock.Anything, ours, theirs).Return(head("mb"), true, nil)
-	d.vcs.EXPECT().ReadFileAt(mock.Anything, mock.Anything, head("mb"), path).Return(was, nil)
-	d.vcs.EXPECT().ReadFileAt(mock.Anything, mock.Anything, ours, path).Return(oursContent, nil)
-	d.vcs.EXPECT().ReadFileAt(mock.Anything, mock.Anything, theirs, path).Return(theirsContent, nil)
+	d.vcs.EXPECT().ReadRevisionFile(mock.Anything, mock.Anything, head("mb"), path).Return(was, nil)
+	d.vcs.EXPECT().ReadRevisionFile(mock.Anything, mock.Anything, ours, path).Return(oursContent, nil)
+	d.vcs.EXPECT().ReadRevisionFile(mock.Anything, mock.Anything, theirs, path).Return(theirsContent, nil)
 }
 
 // genOutput is the build tool's answer that gen/a.go is generated and nothing else is.
@@ -283,7 +283,7 @@ func TestMergeInLeavesWhatAutoResolutionDoesNotSettle(t *testing.T) {
 		"the base lacks the file": {kind: magustypes.ConflictKindContent,
 			sides: func(d doubles) {
 				d.vcs.EXPECT().MergeBase(mock.Anything, mock.Anything, base, c.Head).Return(head("mb"), true, nil)
-				d.vcs.EXPECT().ReadFileAt(mock.Anything, mock.Anything, head("mb"), "CHANGELOG.md").Return("", errors.New("does not exist"))
+				d.vcs.EXPECT().ReadRevisionFile(mock.Anything, mock.Anything, head("mb"), "CHANGELOG.md").Return("", errors.New("does not exist"))
 			},
 			declined: []string{"CHANGELOG.md: absent at the merge base"}},
 		"one side deleted it": {kind: magustypes.ConflictKindDeleted, sides: func(doubles) {}},
@@ -372,9 +372,9 @@ func TestCheckMergeAdmitsWhatAutoResolutionSettles(t *testing.T) {
 		d.vcs.EXPECT().MergeTrees(mock.Anything, clone.Root, magustypes.TreeMerge{Base: below.Head, Ours: tip, Theirs: s.Head}).
 			Return(magustypes.TreeMergeResult{Tree: "t", Conflicts: conflicts}, nil)
 		d.facts.EXPECT().Classify(mock.Anything, []string{"CHANGELOG.md"}).Return(genOutput, nil)
-		d.vcs.EXPECT().ReadFileAt(mock.Anything, clone.Root, below.Head, "CHANGELOG.md").Return("a\nz\n", nil)
-		d.vcs.EXPECT().ReadFileAt(mock.Anything, clone.Root, tip, "CHANGELOG.md").Return("a\np\nz\n", nil)
-		d.vcs.EXPECT().ReadFileAt(mock.Anything, clone.Root, s.Head, "CHANGELOG.md").Return("a\nq\nz\n", nil)
+		d.vcs.EXPECT().ReadRevisionFile(mock.Anything, clone.Root, below.Head, "CHANGELOG.md").Return("a\nz\n", nil)
+		d.vcs.EXPECT().ReadRevisionFile(mock.Anything, clone.Root, tip, "CHANGELOG.md").Return("a\np\nz\n", nil)
+		d.vcs.EXPECT().ReadRevisionFile(mock.Anything, clone.Root, s.Head, "CHANGELOG.md").Return("a\nq\nz\n", nil)
 		d.allows("CHANGELOG.md", "a\nz\n", "a\np\nq\nz\n", chVerdict, true)
 		require.NoError(t, checkMerge(t.Context(), d.vcs, d.facts, clone.Root, tip, s))
 	})
@@ -416,7 +416,7 @@ func TestRegenerateInCommitsOnlyDeclaredWrites(t *testing.T) {
 			}
 			restored := slices.Contains(tc.written, ".gitattributes")
 			if restored {
-				d.vcs.EXPECT().ReadFileAt(mock.Anything, dir, head("cand"), ".gitattributes").Return("the change's\n", nil)
+				d.vcs.EXPECT().ReadRevisionFile(mock.Anything, dir, head("cand"), ".gitattributes").Return("the change's\n", nil)
 			}
 			if tc.committed != nil {
 				d.vcs.EXPECT().Commit(mock.Anything, dir, magustypes.CheckoutCommit{CommitMeta: queueMeta("regenerate generated files", when), Paths: tc.committed}).Return(tc.want, nil)
@@ -488,7 +488,7 @@ func TestRestoreNeverWritesThroughALink(t *testing.T) {
 	require.NoError(t, os.Symlink(victim, filepath.Join(dir, ".gitattributes")))
 	d := newDoubles(t)
 	cand := types.Candidate{Commit: head("cand"), Dir: dir}
-	d.vcs.EXPECT().ReadFileAt(mock.Anything, dir, head("cand"), ".gitattributes").Return("the change's\n", nil)
+	d.vcs.EXPECT().ReadRevisionFile(mock.Anything, dir, head("cand"), ".gitattributes").Return("the change's\n", nil)
 	require.ErrorContains(t, restore(t.Context(), d.vcs, cand, ".gitattributes"), ".gitattributes is a symbolic link")
 	content, err := os.ReadFile(victim)
 	require.NoError(t, err)

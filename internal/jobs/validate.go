@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"os"
 	"path"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
@@ -884,6 +886,10 @@ type ForkPlan struct {
 	id      string
 	merge   func(*job.Job)
 	read    planRead
+	// declared and symbols are what [WriteFork] needs to judge the fork
+	// again: the merge before it was settled, and the reader that settles it.
+	declared func(*job.Job)
+	symbols  SymbolReader
 }
 
 // PlanFork settles the merge into job id and validates it once:
@@ -901,15 +907,18 @@ func PlanFork(ctx context.Context, store *Store, id string, merge func(*job.Job)
 		return ForkPlan{}, err
 	}
 	v, settled, notices := validateFork(ctx, store, rows, id, merge, limits, read)
-	return ForkPlan{Validation: v, Notices: notices, id: id, merge: settled, read: readPlan(rows)}, nil
+	return ForkPlan{Validation: v, Notices: notices, id: id, merge: settled, read: readPlan(rows), declared: merge, symbols: read}, nil
 }
 
-// WriteFork stores plan's merge and then amend, which may be nil.
-// amend sets only what the fork learned after validating, such as its
-// checkout. Nothing is written while a problem remains, or once a row
-// related to the forked one moved (see [planRead.movedIn]). An unrelated
-// move rejudges only what reads every row: a new row's contention and
-// the write proof.
+// maxRejudges bounds how often [WriteFork] judges a fork again, so rows
+// that keep moving end in a refusal rather than a loop.
+const maxRejudges = 3
+
+// WriteFork stores plan's merge and then amend, which may be nil. Nothing
+// is written while a problem remains. A related row's move (see
+// [planRead.movedIn]) judges the fork again, so a harmless move keeps the
+// work done since [PlanFork]. The forked row's own move is refused, as
+// validation cannot weigh another fork of it.
 func WriteFork(ctx context.Context, store *Store, plan ForkPlan, amend func(*job.Job), limits config.Jobs) (job.Job, error) {
 	if err := plan.Validation.Error(); err != nil {
 		return job.Job{}, err
@@ -918,10 +927,39 @@ func WriteFork(ctx context.Context, store *Store, plan ForkPlan, amend func(*job
 	if err != nil {
 		return job.Job{}, err
 	}
-	planned := plan.Validation.Job
-	related, moved := plan.read.movedIn(readPlan(rows), planned, WorkingCheckout(store.root, planned), lineageIDs(rows, planned))
-	if related != "" {
-		return job.Job{}, fmt.Errorf("jobs: %s changed after %s was validated, so the plan it was judged against no longer stands: fork it again", related, plan.id)
+	var planned job.Job
+	var moved bool
+	for round := 1; ; round++ {
+		planned = plan.Validation.Job
+		var related string
+		related, moved = plan.read.movedIn(readPlan(rows), planned, WorkingCheckout(store.root, planned), lineageIDs(rows, planned))
+		if related == "" {
+			break
+		}
+		if related == planned.ID {
+			return job.Job{}, fmt.Errorf("jobs: %s changed after %s was validated (before round %d of %d): the fork's own row is never judged again, so fork it again",
+				related, plan.id, round, maxRejudges)
+		}
+		if round > maxRejudges {
+			return job.Job{}, fmt.Errorf("jobs: %s changed after %s was validated, and rows were still moving after round %d of %d: fork it again",
+				related, plan.id, maxRejudges, maxRejudges)
+		}
+		slog.InfoContext(ctx, fmt.Sprintf("%s changed after %s was validated; judging %s again against the rows as they stand (round %d of %d)",
+			related, plan.id, plan.id, round, maxRejudges), attr.Notice("note"))
+		v, settled, notices := validateFork(ctx, store, rows, plan.id, plan.declared, limits, plan.symbols)
+		if err := v.Error(); err != nil {
+			return job.Job{}, fmt.Errorf("jobs: %s changed after %s was validated, and judging %s again (round %d of %d) refused it: %w",
+				related, plan.id, plan.id, round, maxRejudges, err)
+		}
+		for _, n := range notices {
+			if !slices.Contains(plan.Notices, n) {
+				slog.InfoContext(ctx, n, attr.Notice("note"))
+			}
+		}
+		plan.Validation, plan.merge, plan.read = v, settled, readPlan(rows)
+		if rows, err = store.List(ctx, job.Swept(), job.IncludingEnded()); err != nil {
+			return job.Job{}, err
+		}
 	}
 	proof := plan.Validation.WriteProof
 	if moved {

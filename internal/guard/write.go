@@ -880,7 +880,7 @@ func holderLastCall(ctx context.Context, deps Dependencies, at location, owner j
 	}
 	cacheDir := at.cacheDir
 	if canonicalPath(owner.CheckoutRoot) != canonicalPath(at.workspace) {
-		cacheDir = hookLocationAt(deps, owner.CheckoutRoot).cacheDir
+		cacheDir = locateHook(deps, owner.CheckoutRoot).cacheDir
 	}
 	var last time.Time
 	for e, err := range recorder.ReadCalls(ctx, cacheDir, holderTrailWindow) {

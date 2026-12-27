@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -290,18 +291,15 @@ func (s *forkPlanSuite) TestForkWritesThePlanItValidated() {
 	s.Equal(RetryDeclaration(want), RetryDeclaration(stored), "the plan's settled merge, lint postcondition included, then the amend")
 }
 
-func (s *forkPlanSuite) TestForkRefusesWhenALiveRowAppeared() {
-	plan := s.plan(func(u *job.Job) {
-		u.Paths.Write, u.Check = []string{"cli/registry.go"}, forkCheck()
-		u.Deviations = []job.Deviation{{Code: job.Code(types.OutputOutsideWritePaths), Subject: "**", Reason: job.ReasonIntegratorRegenerates}}
-	}, false)
+func (s *forkPlanSuite) TestForkJudgesAgainWhenASamePathRowAppeared() {
+	plan := s.plan(permitted, false)
 	s.Require().Empty(plan.Validation.Problems)
 	seed(s.T(), s.store, job.Job{ID: "other", State: job.StateRunning, Paths: job.Paths{Write: []string{"cli/registry.go"}}, Check: forkCheck()})
 
-	_, err := WriteFork(s.T().Context(), s.store, plan, nil, config.Jobs{})
+	stored, err := WriteFork(s.T().Context(), s.store, plan, nil, config.Jobs{})
 
-	s.Require().Error(err)
-	s.Contains(err.Error(), "other changed after w was validated")
+	s.Require().NoError(err)
+	s.Equal(job.WriteProofOverlapping, stored.WriteProof, "the proof records the overlap the new row brought")
 }
 
 func (s *forkPlanSuite) TestForkWritesWhenALiveRowOnlyNarrowed() {
@@ -334,26 +332,66 @@ func (s *forkPlanSuite) TestForkWritesWhenAnUnrelatedRowAppeared() {
 	s.NoError(err, "a row sharing no path, checkout or lineage with w leaves its plan standing")
 }
 
-func (s *forkPlanSuite) TestForkRefusesWhenASamePathRowAppearedInAnotherCheckout() {
-	plan := s.plan(permitted, false)
-	s.Require().Empty(plan.Validation.Problems)
-	seed(s.T(), s.store, job.Job{ID: "other", State: job.StateRunning, CheckoutRoot: s.T().TempDir(), Paths: job.Paths{Write: []string{"cli/**"}}, Check: forkCheck()})
-
-	_, err := WriteFork(s.T().Context(), s.store, plan, nil, config.Jobs{})
-
-	s.Require().Error(err)
-	s.Contains(err.Error(), "other changed after w was validated")
-}
-
-func (s *forkPlanSuite) TestForkRefusesWhenARowAppearedInItsCheckout() {
+// A fork that bootstrapped for minutes is written when the rows that moved
+// meanwhile leave its plan standing, so the checkout it built is kept.
+func (s *forkPlanSuite) TestForkWritesWhenARowAppearedInItsCheckoutAndThePlanStillHolds() {
 	plan := s.plan(permitted, false)
 	s.Require().Empty(plan.Validation.Problems)
 	seed(s.T(), s.store, job.Job{ID: "other", State: job.StateRunning, CheckoutRoot: s.store.root, Paths: job.Paths{Write: []string{"docs/rules/guard.md"}}, Check: forkCheck()})
 
+	var stored job.Job
+	var err error
+	said := testkit.CaptureLog(s.T(), slog.LevelInfo, func() {
+		stored, err = WriteFork(s.T().Context(), s.store, plan, nil, config.Jobs{})
+	})
+
+	s.Require().NoError(err)
+	s.Equal([]string{"cli/registry.go"}, stored.Paths.Write)
+	s.Contains(said, "other changed after w was validated; judging w again against the rows as they stand (round 1 of 3)")
+}
+
+func (s *forkPlanSuite) TestForkRefusesWithTheProblemARowThatAppearedRaises() {
+	limits := config.Jobs{MaxLive: 2}
+	seed(s.T(), s.store, job.Job{ID: "p", State: job.StateRunning, CheckoutRoot: s.T().TempDir(), Paths: job.Paths{Write: []string{"docs/index.md"}}, Check: forkCheck()})
+	plan, err := PlanFork(s.T().Context(), s.store, "w", func(u *job.Job) {
+		permitted(u)
+		u.Parent = "p"
+	}, limits, nil, false)
+	s.Require().NoError(err)
+	s.Require().NotContains(codes(plan.Validation.Problems), types.JobForkLimitExceeded)
+	seed(s.T(), s.store, job.Job{ID: "sibling", Parent: "p", State: job.StateRunning, CheckoutRoot: s.store.root, Paths: job.Paths{Write: []string{"docs/rules/guard.md"}}, Check: forkCheck()})
+
+	_, err = WriteFork(s.T().Context(), s.store, plan, nil, limits)
+
+	s.Require().ErrorIs(err, types.JobForkLimitExceeded)
+	s.ErrorContains(err, "sibling changed after w was validated, and judging w again (round 1 of 3) refused it")
+	s.NotContains(err.Error(), "fork it again")
+}
+
+// Judging again cannot weigh the fork's own row moving: another fork of the
+// same job may hold a checkout this write would drop.
+func (s *forkPlanSuite) TestForkRefusesWhenItsOwnRowAppeared() {
+	plan := s.plan(permitted, false)
+	s.Require().Empty(plan.Validation.Problems)
+	seed(s.T(), s.store, job.Job{ID: "w", State: job.StateRunning, Paths: job.Paths{Write: []string{"cli/registry.go"}}, Check: forkCheck()})
+
 	_, err := WriteFork(s.T().Context(), s.store, plan, nil, config.Jobs{})
 
-	s.Require().Error(err)
-	s.Contains(err.Error(), "other changed after w was validated")
+	s.ErrorContains(err, "w changed after w was validated (before round 1 of 3): the fork's own row is never judged again")
+}
+
+func (s *forkPlanSuite) TestForkStopsJudgingAgainWhileRelatedRowsKeepMoving() {
+	seeded := 0
+	plan := s.plan(func(u *job.Job) {
+		permitted(u)
+		seeded++
+		seed(s.T(), s.store, job.Job{ID: fmt.Sprintf("other%d", seeded), State: job.StateRunning, CheckoutRoot: s.store.root, Paths: job.Paths{Write: []string{fmt.Sprintf("docs/%d.md", seeded)}}, Check: forkCheck()})
+	}, false)
+	s.Require().Empty(plan.Validation.Problems)
+
+	_, err := WriteFork(s.T().Context(), s.store, plan, nil, config.Jobs{})
+
+	s.ErrorContains(err, "changed after w was validated, and rows were still moving after round 3 of 3")
 }
 
 func (s *forkPlanSuite) TestForkRecordsTheProofOfTheRowsItWroteBeside() {

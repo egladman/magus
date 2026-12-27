@@ -1015,7 +1015,7 @@ func TestGradeLeasedWriteNamesARevokedPath(t *testing.T) {
 	leases := fixture.FleetLeases()
 	leases[1].Paths.Write = append(leases[1].Paths.Write, "internal/thing/new.go")
 	ctx, root := fleetFixture(t, leases...)
-	store := storeAt(ctx)
+	store := openTestStore(ctx)
 	revoked, err := store.Update(ctx, "lease-b", func(u *jobtypes.Job) {
 		u.Paths.Write = slices.DeleteFunc(u.Paths.Write, func(p string) bool { return p == "internal/thing/new.go" })
 	})
@@ -1209,7 +1209,7 @@ func holderCalled(t *testing.T, ctx context.Context, lease string, ago time.Dura
 // denied again.
 func TestEnterAdmitsAnOrchestratorIntoALiveJobsWritePath(t *testing.T) {
 	ctx, root := fleetFixture(t)
-	store := storeAt(ctx)
+	store := openTestStore(ctx)
 	for _, row := range entryFleet(root) {
 		_, err := store.Update(ctx, row.ID, func(cur *jobtypes.Job) { *cur = row })
 		require.NoError(t, err)
@@ -1258,7 +1258,7 @@ func TestEnterAdmitsAnOrchestratorIntoALiveJobsWritePath(t *testing.T) {
 // TestEnterRefuses pins what the store will not record as an entry.
 func TestEnterRefuses(t *testing.T) {
 	ctx, root := fleetFixture(t)
-	store := storeAt(ctx)
+	store := openTestStore(ctx)
 	for _, row := range append(entryFleet(root), jobtypes.Job{ID: "done", Paths: jobtypes.Paths{Write: []string{"docs/**"}}, State: jobtypes.StatePass}) {
 		_, err := store.Update(ctx, row.ID, func(cur *jobtypes.Job) { *cur = row })
 		require.NoError(t, err)
@@ -1289,8 +1289,8 @@ func TestEnterRefuses(t *testing.T) {
 	assert.Len(t, jobs.Entries(rows, "orch/worker"), jobtypes.MaxJobEntries)
 }
 
-// storeAt is the job store the fixture's context pins.
-func storeAt(ctx context.Context) *jobs.Store {
+// openTestStore is the job store the fixture's context pins.
+func openTestStore(ctx context.Context) *jobs.Store {
 	at := hookLocation(ctx, Dependencies{})
 	return jobs.NewStore(at.jobs())
 }
@@ -1305,7 +1305,7 @@ func movedRowFleet(t *testing.T) (context.Context, string) {
 	repo := testkit.NewRepository(t, map[string]string{"magusfile.buzz": "", "magus.yaml": declared, "old.go": body, "keep.go": "package k\n", "lint-baseline.yaml": rekeyFile})
 	base := repo.Head()
 	ctx := withSecrets(context.WithValue(t.Context(), locationKey{}, location{cacheDir: t.TempDir(), workspace: repo.Root()}))
-	_, err := storeAt(ctx).Update(ctx, "w", func(cur *jobtypes.Job) {
+	_, err := openTestStore(ctx).Update(ctx, "w", func(cur *jobtypes.Job) {
 		*cur = jobtypes.Job{ID: "w", Paths: jobtypes.Paths{Write: []string{"pkg/*.go"}}, State: jobtypes.StateRunning,
 			Checkpoint: base, ReportedBase: base, BaseVerdict: jobtypes.BaseMatch, Registered: 1, CheckoutRoot: repo.Root()}
 	})
@@ -1468,7 +1468,7 @@ func TestGradeLeasedWriteInTheLeasesOwnCheckout(t *testing.T) {
 		require.NoError(t, os.MkdirAll(filepath.Join(dir, "std"), 0o755))
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "magusfile.buzz"), nil, 0o644))
 	}
-	_, err := storeAt(ctx).Update(ctx, "w", func(cur *jobtypes.Job) {
+	_, err := openTestStore(ctx).Update(ctx, "w", func(cur *jobtypes.Job) {
 		*cur = jobtypes.Job{ID: "w", Paths: jobtypes.Paths{Write: []string{"std/*.go"}}, State: jobtypes.StateRunning,
 			Checkpoint: "rev-a", ReportedBase: "rev-a", BaseVerdict: jobtypes.BaseMatch, Registered: 1, CheckoutRoot: wt}
 	})
@@ -1499,7 +1499,7 @@ func TestGradeLeasedWriteToAPathAWideningAddedInTheLeasesCheckout(t *testing.T) 
 				require.NoError(t, os.MkdirAll(filepath.Join(dir, "std"), 0o755))
 				require.NoError(t, os.WriteFile(filepath.Join(dir, "magusfile.buzz"), nil, 0o644))
 			}
-			store := storeAt(ctx)
+			store := openTestStore(ctx)
 			_, err := store.Update(ctx, "w", func(cur *jobtypes.Job) {
 				*cur = jobtypes.Job{ID: "w", Agent: jobtypes.Instructed("widen me"), Paths: jobtypes.Paths{Write: []string{"std/*.go"}}, State: state,
 					Checkpoint: "rev-a", ReportedBase: "rev-a", BaseVerdict: jobtypes.BaseMatch, Registered: 1, CheckoutRoot: own}

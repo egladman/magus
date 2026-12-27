@@ -1200,7 +1200,7 @@ func TestSessionCopyHoldsItsGatesUntilRelease(t *testing.T) {
 	const kind = hint.MarkerKind("told")
 	require.False(t, hint.NewGate(cacheDir, "s1").MarkFired(kind))
 
-	dir, release := sessionCopy(cacheDir, "", "s1")
+	dir, release := sessionCopy(cacheDir, hint.Gate{}, "s1")
 	require.DirExists(t, dir)
 	assert.True(t, hint.NewGate(dir, "s1").AlreadyFired(kind), "the copy carries the session's marker")
 	release()
@@ -1225,7 +1225,7 @@ func TestSessionCopyRemovesTheCopyOfAnExitedProcess(t *testing.T) {
 		require.NoError(t, os.Mkdir(dir, 0o755))
 	}
 
-	dir, release := sessionCopy(t.TempDir(), "", "s1")
+	dir, release := sessionCopy(t.TempDir(), hint.Gate{}, "s1")
 	assert.NoDirExists(t, orphan)
 	assert.DirExists(t, live)
 	assert.DirExists(t, unnamed, "a copy that names no process is never guessed at")
@@ -1931,9 +1931,9 @@ type unbatchedDriver struct {
 	reads *[]string
 }
 
-func (d unbatchedDriver) ReadFileAt(ctx context.Context, root, rev, rel string) (string, error) {
+func (d unbatchedDriver) ReadRevisionFile(ctx context.Context, root, rev, rel string) (string, error) {
 	*d.reads = append(*d.reads, rel)
-	return d.VCSDriver.ReadFileAt(ctx, root, rev, rel)
+	return d.VCSDriver.ReadRevisionFile(ctx, root, rev, rel)
 }
 
 // Without a batch every approved read is a process, so a file the whole
@@ -1996,11 +1996,11 @@ func TestAnUnreadableApprovedFileIsNotAbsent(t *testing.T) {
 // unreadableDriver lists held.buzz and calls every object missing.
 type unreadableDriver struct{ types.VCSDriver }
 
-func (unreadableDriver) ReadFileAt(context.Context, string, string, string) (string, error) {
+func (unreadableDriver) ReadRevisionFile(context.Context, string, string, string) (string, error) {
 	return "", vcs.ErrObjectMissing
 }
 
-func (unreadableDriver) ListFilesAt(context.Context, string, string, string) ([]string, error) {
+func (unreadableDriver) ListRevisionFiles(context.Context, string, string, string) ([]string, error) {
 	return []string{"held.buzz"}, nil
 }
 
@@ -2251,22 +2251,22 @@ func TestLoadApprovedBuiltinsWithoutAnAuthority(t *testing.T) {
 
 // Push facts come from the checkout's version control: a detached checkout names no
 // branch, and a directory under none is unknown.
-func TestCheckoutStateAt(t *testing.T) {
+func TestReadCheckoutState(t *testing.T) {
 	repo := testkit.NewRepository(t, map[string]string{"README": "x\n"})
 	root := repo.Root()
 	repo.Git("update-ref", "refs/remotes/origin/main", "HEAD")
 
-	got := checkoutStateAt(withSecrets(t.Context()), root)
+	got := readCheckoutState(withSecrets(t.Context()), root)
 	require.NotNil(t, got)
 	assert.NotNil(t, got.Branch)
 	assert.Equal(t, []string{"origin/main"}, got.RemoteBranches)
 
 	repo.Git("checkout", "-q", "--detach")
-	got = checkoutStateAt(withSecrets(t.Context()), root)
+	got = readCheckoutState(withSecrets(t.Context()), root)
 	require.NotNil(t, got)
 	assert.Nil(t, got.Branch)
 
-	assert.Nil(t, checkoutStateAt(withSecrets(t.Context()), t.TempDir()), "outside any version control")
+	assert.Nil(t, readCheckoutState(withSecrets(t.Context()), t.TempDir()), "outside any version control")
 }
 
 // The job store's read can run the VCS once per row, so the deadline bounds

@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/egladman/magus/types"
@@ -376,11 +377,11 @@ func insideRoot(root, abs string) bool {
 // byteRange resolves a site's positions to offsets into content and checks that they hold
 // Old, or says why not.
 func (lines lineOffsets) byteRange(content []byte, s Site) (int, int, string) {
-	start, ok := lines.offsetAt(content, s.Start)
+	start, ok := lines.offset(content, s.Start)
 	if !ok {
 		return 0, 0, fmt.Sprintf("%d:%d is not a position in the file", s.Start.Line, s.Start.Column)
 	}
-	end, ok := lines.offsetAt(content, s.End)
+	end, ok := lines.offset(content, s.End)
 	if !ok || end < start {
 		return 0, 0, fmt.Sprintf("%d:%d is not a position in the file after the start", s.End.Line, s.End.Column)
 	}
@@ -403,9 +404,9 @@ func indexLines(content []byte) lineOffsets {
 	return lines
 }
 
-// offsetAt is the byte offset of a 1-based line and column. A column may sit one past the
+// offset is the byte offset of a 1-based line and column. A column may sit one past the
 // line's last byte, where an exclusive end lands, but never past its terminator.
-func (lines lineOffsets) offsetAt(content []byte, at types.EditPosition) (int, bool) {
+func (lines lineOffsets) offset(content []byte, at types.EditPosition) (int, bool) {
 	if at.Line < 1 || at.Line > len(lines) || at.Column < 1 {
 		return 0, false
 	}
@@ -420,10 +421,11 @@ func (lines lineOffsets) offsetAt(content []byte, at types.EditPosition) (int, b
 	return lineStart + (at.Column - 1), true
 }
 
-// positionAt is the 1-based line and byte column of offset.
-func positionAt(content []byte, offset int) types.EditPosition {
-	lineStart := bytes.LastIndexByte(content[:offset], '\n') + 1
-	return types.EditPosition{Line: bytes.Count(content[:offset], []byte{'\n'}) + 1, Column: offset - lineStart + 1}
+// position is the 1-based line and byte column of offset.
+func (lines lineOffsets) position(offset int) types.EditPosition {
+	// The first line start past offset is one past the line holding it.
+	line, _ := slices.BinarySearch(lines, offset+1)
+	return types.EditPosition{Line: line, Column: offset - lines[line-1] + 1}
 }
 
 // compose writes spans, sorted and disjoint, into before.
@@ -559,15 +561,8 @@ func (p *Plan) Apply() error {
 			made = append(made, dir)
 		}
 	}
-	for i, f := range p.files {
-		if f.removed {
-			continue
-		}
-		s, err := stage(root, f.path, f.after, f.mode)
-		if err != nil {
-			return errors.Join(fmt.Errorf("stage %s, nothing written: %w", f.path, err), discard())
-		}
-		staged[i] = s
+	if err := p.stageAll(root, staged); err != nil {
+		return errors.Join(err, discard())
 	}
 	if p.opts.spend != nil {
 		for _, f := range p.files {
@@ -612,6 +607,36 @@ func (p *Plan) Apply() error {
 }
 
 // removeDirs removes the directories Apply made, innermost first.
+// stagers bounds the files staged at once. A stage ends in a sync,
+// which waits on the disk, so staging in turn costs one wait per file.
+const stagers = 8
+
+// stageAll stages every file the plan writes and records each temp
+// name in staged at the file's index. It returns the failure of the
+// first file in plan order; the others stay recorded for discarding.
+func (p *Plan) stageAll(root *os.Root, staged []string) error {
+	errs := make([]error, len(p.files))
+	slots := make(chan struct{}, stagers)
+	var wg sync.WaitGroup
+	for i, f := range p.files {
+		if f.removed {
+			continue
+		}
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			staged[i], errs[i] = stage(root, f.path, f.after, f.mode)
+		})
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			return fmt.Errorf("stage %s, nothing written: %w", p.files[i].path, err)
+		}
+	}
+	return nil
+}
+
 func removeDirs(root *os.Root, made []string) error {
 	var errs []error
 	for _, d := range slices.Backward(made) {

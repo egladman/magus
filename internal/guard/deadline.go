@@ -475,11 +475,11 @@ func unjudged(ctx context.Context, base Dependencies, req Request, log *phaseLog
 	input, isPath, callDir := req.Input, req.IsPath, ""
 	if filepath.IsAbs(req.Dir) {
 		callDir = req.Dir
-		ctx = hookContextAt(ctx, base, req.Dir)
+		ctx = withHookContext(ctx, base, req.Dir)
 	}
 	env, isEnvelope := decodeHookEnvelope(req.Input, req.Tools)
 	if isEnvelope {
-		ctx = hookContextAt(ctx, base, env.Cwd)
+		ctx = withHookContext(ctx, base, env.Cwd)
 		if callDir == "" && filepath.IsAbs(env.Cwd) {
 			callDir = env.Cwd
 		}

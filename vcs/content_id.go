@@ -24,9 +24,9 @@ type EditedPath struct {
 // the same bytes then compare by id, and no caller reads a body to compare them. Drivers
 // without it answer no content ids, and a run over uncommitted edits verifies nothing.
 type ContentIdentifier interface {
-	// ContentIDsAt is the object id of each of paths, repository-relative, as rev holds
+	// RevisionContentIDs is the object id of each of paths, repository-relative, as rev holds
 	// it. A path rev lacks, or holds as a directory, is absent from the map.
-	ContentIDsAt(ctx context.Context, root, rev string, paths []string) (map[string]string, error)
+	RevisionContentIDs(ctx context.Context, root, rev string, paths []string) (map[string]string, error)
 	// EditedContentIDs lists every path the working tree under root holds unlike rev,
 	// untracked files included and ignored ones left out.
 	EditedContentIDs(ctx context.Context, root, rev string) ([]EditedPath, error)
@@ -35,8 +35,8 @@ type ContentIdentifier interface {
 // lsTreeChunk bounds one ls-tree call's argv.
 const lsTreeChunk = 512
 
-// ContentIDsAt implements ContentIdentifier with one ls-tree per lsTreeChunk paths.
-func (gitVCS) ContentIDsAt(ctx context.Context, root, rev string, paths []string) (map[string]string, error) {
+// RevisionContentIDs implements ContentIdentifier with one ls-tree per lsTreeChunk paths.
+func (gitVCS) RevisionContentIDs(ctx context.Context, root, rev string, paths []string) (map[string]string, error) {
 	if err := checkRequiredRev(rev); err != nil {
 		return nil, err
 	}

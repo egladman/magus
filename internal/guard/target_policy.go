@@ -52,8 +52,8 @@ type declaredIndex struct {
 	note string
 }
 
-// policiesAt reads what the workspace at root declares the first time a rule asks.
-func policiesAt(ctx context.Context, deps Dependencies, root string) func() declaredIndex {
+// lazyPolicies reads what the workspace at root declares the first time a rule asks.
+func lazyPolicies(ctx context.Context, deps Dependencies, root string) func() declaredIndex {
 	return sync.OnceValue(func() declaredIndex {
 		if root == "" {
 			return declaredIndex{}

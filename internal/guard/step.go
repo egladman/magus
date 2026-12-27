@@ -295,7 +295,7 @@ func gradeWorkspaceStep(ctx context.Context, deps Dependencies, req Request, ste
 		}
 		return judged
 	}
-	at := hookLocationAt(deps, step.Dir)
+	at := locateHook(deps, step.Dir)
 	who := hookAttribution{Host: req.Host, Form: req.Form, Session: cmp.Or(step.Session, req.Session), Agent: cmp.Or(step.Agent, req.Agent), Window: req.Window}
 	facts := hint.NewGate(at.cacheDir, who.factsKey())
 	bind := func(rule steps.Rule) ruleCall {

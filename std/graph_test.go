@@ -59,6 +59,7 @@ func TestDirReturnsTheTypedRecord(t *testing.T) {
 			Marker: "marker:internal/httpx/a.go:12", Source: "internal/httpx/a.go:12",
 		}},
 		CalledBy: []types.DirCall{}, Children: []string{}, Files: 1,
+		Placement: types.DirPlacement{Audience: []string{"internal/handler/mcp"}, Owner: "internal/handler/mcp"},
 	}, d)
 }
 
@@ -91,7 +92,7 @@ func TestDirsAndLayerReadEveryProjectsDeclarations(t *testing.T) {
 			Dir: "internal/httpx", Transport: "http",
 			Marker: "marker:internal/httpx/a.go:12", Source: "internal/httpx/a.go:12",
 		}},
-		Children: []string{},
+		Children: []string{}, Placement: types.DirPlacement{Audience: []string{}},
 	}, dirs[0])
 
 	l, err := MagusLayer(ctx, "transport")
