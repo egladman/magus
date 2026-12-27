@@ -2696,11 +2696,11 @@ func sessionCopy(cacheDir string, skills hint.Gate, keys ...string) (dir string,
 			return err
 		}
 		for _, key := range keys {
-			if err := hint.NewGate(cacheDir, key).CopyTo(dir, copyWithModTime); err != nil {
+			if err := hint.NewGate(cacheDir, key).Copy(dir, copyWithModTime); err != nil {
 				return err
 			}
 		}
-		return skills.CopyTo(dir, copyWithModTime)
+		return skills.Copy(dir, copyWithModTime)
 	}
 	if copyAll() != nil {
 		_ = os.RemoveAll(dir)

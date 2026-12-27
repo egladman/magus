@@ -76,9 +76,9 @@ func NewGate(cacheDir, key string) Gate {
 	return Gate{cacheDir: cacheDir, session: strings.TrimSpace(key)}
 }
 
-// CopyTo calls copyFile for each marker file g holds and the path a same-key gate under
+// Copy calls copyFile for each marker file g holds and the path a same-key gate under
 // cacheDir reads. It returns the first error. A gate with no cache dir holds none.
-func (g Gate) CopyTo(cacheDir string, copyFile func(from, to string) error) error {
+func (g Gate) Copy(cacheDir string, copyFile func(from, to string) error) error {
 	if g.cacheDir == "" {
 		return nil
 	}
