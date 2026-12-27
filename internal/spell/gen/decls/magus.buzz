@@ -1461,6 +1461,13 @@ export object PublicSymbol {
     usedBy: int = 0,
 }
 
+export object DirPlacement {
+    audience: [str] = [],
+    owner: str = "",
+    reach: str = "",
+    reachDeclared: bool = false,
+}
+
 export object ExplainResult {
     definition: str = "",
     apiVersion: str = "",
@@ -1472,6 +1479,7 @@ export object ExplainResult {
     resolution: KnowledgeResolution = KnowledgeResolution.none,
     publicAPI: [PublicSymbol] = [],
     publicAPIGap: str = "",
+    placement: DirPlacement? = null,
 }
 
 export object PathOptions {
@@ -1644,6 +1652,7 @@ export object Dir {
     calledBy: [DirCall] = [],
     children: [str] = [],
     files: int = 0,
+    placement: DirPlacement = DirPlacement{},
 }
 
 export object DirsOptions {
