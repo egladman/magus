@@ -476,6 +476,7 @@ export object Facts {
     changed: [str] = [<str>],
     added: [str] = [<str>],
     texts: {str: str} = {<str: str>},
+    earlier: [str] = [<str>],
     why: str = "",
 }
 
@@ -758,9 +759,64 @@ export fun branchDiff(workspace: str) > fun (base: str) > Facts {
 }
 
 // PullRef is the head revision and base branch `gh pr view` reports for a pull request.
+// earlier are its texts a new description is pooled with (see pullTexts).
 export object PullRef {
     head: str,
     base: str,
+    earlier: [str] = [<str>],
+}
+
+// pooledReplies caps the author's replies a description is pooled with: the recent ones
+// are in the voice the author writes in now.
+final pooledReplies = 10;
+
+// Reply is one comment or review body the author posted on a pull request, at the time
+// gh stamps it.
+object Reply {
+    at: str,
+    text: str,
+}
+
+// pullTexts are the texts of a pull request a new description is pooled with. They are the
+// description it replaces, then the author's recent comments and review bodies, oldest
+// first. gh keeps no earlier edit of a description.
+export fun pullTexts(doc: {str: any}) > result\Result::<[str]> {
+    try {
+        final texts = mut [<str>];
+        final body: str = doc["body"] ?? "";
+        if (body.trim() != "") {
+            texts.append(body);
+        }
+        final author: {str: any} = doc["author"] ?? {<str: any>};
+        final login: str = author["login"] ?? "";
+        if (login == "") {
+            return result\ok::<[str]>(texts);
+        }
+        final replies = mut [<Reply>];
+        foreach (field, stamp in {"comments": "createdAt", "reviews": "submittedAt"}) {
+            final items: [any] = doc[field] ?? [<any>];
+            foreach (item in items) {
+                final by: {str: any} = item["author"] ?? {<str: any>};
+                final who: str = by["login"] ?? "";
+                final text: str = item["body"] ?? "";
+                final at: str = item[stamp] ?? "";
+                if (who == login and text.trim() != "") {
+                    replies.append(Reply{ at = at, text = text });
+                }
+            }
+        }
+        _ = replies.sort(fun (a: Reply, b: Reply) > bool => a.at < b.at);
+        var first = 0;
+        if (replies.len() > pooledReplies) {
+            first = replies.len() - pooledReplies;
+        }
+        foreach (reply in replies.sub(first)) {
+            texts.append(reply.text);
+        }
+        return result\ok::<[str]>(texts);
+    } catch (err: any) {
+        return result\caught::<[str]>(err, doing: "read the pull request's earlier texts");
+    }
 }
 
 // diffReader reads the Facts of the pull request a description command is about, through
@@ -772,12 +828,14 @@ export fun diffReader(workspace: str, view: fun (number: str) > PullRef?, stat: 
     return fun (head: str, base: str, number: str) > Facts {
         var rev = head;
         var name = base;
+        var earlier = [<str>];
         if (number != "") {
             final pull = view(number);
             if (pull == null) {
                 return unreadableFacts("`gh pr view {number}` could not read that pull request: check the number and `gh auth status`, then retry");
             }
             rev = pull!.head;
+            earlier = pull!.earlier;
             if (name == "") {
                 name = pull!.base;
             }
@@ -810,7 +868,7 @@ export fun diffReader(workspace: str, view: fun (number: str) > PullRef?, stat: 
         }
         return Facts{ known = facts.known, fragments = facts.fragments, shipped = facts.shipped, lines = facts.lines,
             paths = facts.paths, areas = changedAreas(workspace, paths: facts.paths), changed = facts.changed,
-            added = facts.added, texts = texts };
+            added = facts.added, texts = texts, earlier = earlier };
     };
 }
 
@@ -819,18 +877,22 @@ export fun diffReader(workspace: str, view: fun (number: str) > PullRef?, stat: 
 // a revision range.
 export fun pullRequestDiff(workspace: str) > fun (head: str, base: str, number: str) > Facts {
     final view = fun (number: str) > PullRef? {
-        final run = proc\exec("gh", args: ["pr", "view", number, "--json", "headRefOid,baseRefName"],
+        final run = proc\exec("gh", args: ["pr", "view", number, "--json", "headRefOid,baseRefName,body,author,comments,reviews"],
             opts: proc\ExecOptions{quiet = true, allowFailure = true}) catch null;
         if (run == null or run!.code != 0) {
             return null;
         }
-        final fields: {str: str} = json\parse(run!.stdout) catch {<str: str>};
-        final rev = fields["headRefOid"] ?? "";
-        final name = fields["baseRefName"] ?? "";
+        final fields: {str: any} = json\parse(run!.stdout) catch {<str: any>};
+        final rev: str = fields["headRefOid"] ?? "";
+        final name: str = fields["baseRefName"] ?? "";
         if (rev == "" or name == "") {
             return null;
         }
-        return PullRef{ head = rev, base = name };
+        final earlier = pullTexts(fields);
+        if (earlier.error != null) {
+            return null;
+        }
+        return PullRef{ head = rev, base = name, earlier = earlier.value! };
     };
     final stat = fun (head: str, ref: str) > [FileStat]? {
         if (head == "") {
@@ -1042,7 +1104,7 @@ export fun judgeRunner(workspace: str) > fun (text: str, kind: str) > [Judged] {
             found.append(f);
         }
         foreach (outside in OUTSIDE_JUDGES) {
-            if (outside.kinds.indexOf(words[0]) != null) {
+            if (outside.kinds.indexOf(words[0]) != null and words.indexOf(setFlag) == null) {
                 foreach (f in outsideFindings(outside, text: text)) {
                     found.append(f);
                 }
@@ -1050,6 +1112,37 @@ export fun judgeRunner(workspace: str) > fun (text: str, kind: str) > [Judged] {
         }
         return found;
     };
+}
+
+// setFlag asks proofread to judge NUL-separated texts as one set. Its rules, such as
+// voice-drift, judge no text under 200 words alone. No outside judge reads a set.
+final setFlag = "--set";
+
+// unpooled is the advice on a description with nothing to pool it with.
+final unpooled = "nothing to pool: the guard read no earlier description or reply by this pull request's author, so "
+    + "voice-drift and few-parentheses judged this description alone, and they judge no text under 200 words";
+
+// pooledAdvice judges draft with earlier, the pull request's texts before it, as one set.
+// A set's finding names no line in the draft, so each is advice, never a denial. With
+// nothing to pool, it runs nothing and says so.
+fun pooledAdvice(draft: str, earlier: [str], judge: fun (text: str, kind: str) > [Judged]) > [str] {
+    final texts = mut [draft];
+    foreach (text in earlier) {
+        if (text.trim() != "") {
+            texts.append(text);
+        }
+    }
+    if (texts.len() < 2) {
+        return [unpooled];
+    }
+    final nul = std\char(0);
+    final set = texts.map(fun (index: int, text: str) > str => text + nul).join("");
+    final pooled = strings\pluralCount(texts.len() - 1, one: "earlier text", many: "earlier texts");
+    final notes = mut [<str>];
+    foreach (f in judge(set, kind: "{descriptionKind} {setFlag}")) {
+        notes.append("pooled with {pooled}: {f.message} [{f.rule}]");
+    }
+    return notes;
 }
 
 // ranFindings are what a proofread run reported, or why it did not run.
@@ -1705,6 +1798,9 @@ export fun judgeText(t: Text, facts: fun () > Facts, judge: fun (text: str, kind
             advice.append(reproduceHint);
         }
         final read = facts();
+        foreach (note in pooledAdvice(text, earlier: read.earlier, judge: judge)) {
+            advice.append(note);
+        }
         final units = countUnits(t.title ?? "", facts: read);
         final shape = judgeShape(visibleDescription(t.body!), oneChange: isOneChange(units));
         foreach (note in shape.advice) {
@@ -2417,11 +2513,86 @@ fun create(title: str, body: str) > [helpers\Program] {
     return helpers\request([["gh", "pr", "create", "--base", "main", "--title", title, "--body", body]]);
 }
 
-// facts is a diff reader that answers f and never touches a repository.
+// facts is a diff reader that answers f and never touches a repository. An f with no
+// earlier text gains one, so a case sees this rule's verdicts and not the lone-draft note.
 fun facts(f: Facts) > fun (head: str, base: str, number: str) > Facts {
+    final answered = if (f.earlier.len() > 0) f else pooledWith(f, earlier: ["An earlier reply."]);
+    return fun (head: str, base: str, number: str) > Facts {
+        return answered;
+    };
+}
+
+// pooledWith is f with earlier as the pull request's texts before the draft.
+fun pooledWith(f: Facts, earlier: [str]) > Facts {
+    return Facts{ known = f.known, fragments = f.fragments, shipped = f.shipped, lines = f.lines, paths = f.paths,
+        areas = f.areas, changed = f.changed, added = f.added, texts = f.texts, earlier = earlier, why = f.why };
+}
+
+// alone is a diff reader that answers f as it is, so a description has nothing to pool.
+fun alone(f: Facts) > fun (head: str, base: str, number: str) > Facts {
     return fun (head: str, base: str, number: str) > Facts {
         return f;
     };
+}
+
+// pooling is a judge that keeps each text and kind it is handed, and reports f on a set.
+fun pooling(asked: mut [Call], f: Judged) > fun (text: str, kind: str) > [Judged] {
+    return fun (text: str, kind: str) > [Judged] {
+        asked.append(Call{ text = text, kind = kind });
+        if (kind.endsWith(" {setFlag}")) {
+            return [f];
+        }
+        return [<Judged>];
+    };
+}
+
+test "a draft pooled with the pull request's earlier texts is advised on the set, never denied" {
+    final asked = mut [<Call>];
+    final drift = Judged{ rule = "voice-drift", line = 0, decision = "deny", message = "Fewer asides than your voice." };
+    final body = "The key drifted between runs; this pins it to the source digest.";
+    final v = decided(create(goodTitle, body: body), line: "", files: {<str: str>},
+        diff: facts(pooledWith(readable(), earlier: ["The old description.", " ", "A reply."])),
+        judge: pooling(asked, f: drift), once: helpers\counter());
+    std\assert(v.decision == magus\GuardDecision.advise, message: "{v.decision}: {v.reason}");
+    std\assert(v.reason.indexOf("pooled with 2 earlier texts: Fewer asides than your voice. [voice-drift]") != null, message: v.reason);
+    final nul = std\char(0);
+    std\assert(asked.len() == 2 and asked[1].kind == "change-description --set"
+        and asked[1].text == "{goodTitle}\n{body}{nul}The old description.{nul}A reply.{nul}", message: "{asked.len()} asks");
+}
+
+test "a lone draft runs no set and says there was nothing to pool" {
+    final asked = mut [<Call>];
+    final drift = Judged{ rule = "voice-drift", line = 0, decision = "advise", message = "Drift." };
+    final found = judgeText(Text{ kind = descriptionKind, title = goodTitle, body = "Pins the key." },
+        facts: fun () > Facts => readable(), judge: pooling(asked, f: drift), cited: skipCited);
+    std\assert(asked.len() == 1 and asked[0].kind == descriptionKind, message: "{asked.len()} asks");
+    std\assert(found.denies.len() == 0 and found.advice.indexOf(unpooled) != null, message: "{found.advice}");
+    final v = decided(create(goodTitle, body: "Pins the key."), line: "", files: {<str: str>},
+        diff: alone(readable()), judge: passing(), once: helpers\counter());
+    std\assert(v.decision == magus\GuardDecision.advise and v.reason.indexOf("nothing to pool") != null, message: v.reason);
+}
+
+test "pullTexts are the description a draft replaces, then its author's latest replies, oldest first" {
+    final replies = mut [<any>];
+    for (var i = 0; i < 12; i = i + 1) {
+        final at = "2026-12-{10 + i}T00:00:00Z";
+        replies.append({"author": {"login": "author"}, "body": "reply {i}", "createdAt": at});
+    }
+    replies.append({"author": {"login": "reviewer"}, "body": "a reviewer's word", "createdAt": "2026-12-30T00:00:00Z"});
+    replies.append({"author": {"login": "author"}, "body": "  ", "createdAt": "2026-12-31T00:00:00Z"});
+    final doc = {
+        "body": "The old description.",
+        "author": {"login": "author"},
+        "comments": replies,
+        "reviews": [{"author": {"login": "author"}, "body": "a review body", "submittedAt": "2026-12-15T12:00:00Z"}],
+    };
+    final read = pullTexts(doc);
+    std\assert(read.error == null, message: "{read.error}");
+    final texts = read.value ?? [<str>];
+    std\assert(texts.len() == 11 and texts[0] == "The old description.", message: "{texts}");
+    std\assert(texts[1] == "reply 3" and texts[4] == "a review body" and texts[10] == "reply 11", message: "{texts}");
+    final none = pullTexts({"headRefOid": "abc"}).value ?? [<str>];
+    std\assert(none.len() == 0, message: "{none}");
 }
 
 // passing is a judge that finds nothing, so a case sees only this rule's own verdicts;
@@ -2432,9 +2603,12 @@ fun passing() > fun (text: str, kind: str) > [Judged] {
     };
 }
 
-// reporting is a judge that reports f whatever it reads.
+// reporting is a judge that reports f on whatever it reads but a pooled set.
 fun reporting(f: Judged) > fun (text: str, kind: str) > [Judged] {
     return fun (text: str, kind: str) > [Judged] {
+        if (kind.endsWith(" {setFlag}")) {
+            return [<Judged>];
+        }
         return [f];
     };
 }
@@ -2486,12 +2660,14 @@ test "a conventional title and a plain description pass" {
     foreach (argv in [
         ["gh", "pr", "create", "--title", goodTitle, "--body", "The key drifted between runs; this pins it to the source digest."],
         ["gh", "pr", "create", "-t", "feat: add a commit-msg hook", "-b", "Adds the hook.", "--base", "main"],
-        ["gh", "pr", "edit", "412", "--body", "Moves the rule under .claude/skills/ and hack/policy; an agent reads it at spawn."],
         ["gh", "-R", "egladman/magus", "pr", "edit", "412", "--title=docs: README framing; one line per audience"],
     ]) {
         final v = judged(helpers\request([argv]), line: argv.join(" "), files: {<str: str>});
         std\assert(v.decision == magus\GuardDecision.defer, message: "{argv.join(" ")}: {v.reason}");
     }
+    final untitled = ["gh", "pr", "edit", "412", "--body", "Moves the rule under .claude/skills/ and hack/policy; an agent reads it at spawn."];
+    final v = judged(helpers\request([untitled]), line: untitled.join(" "), files: {<str: str>});
+    std\assert(v.decision == magus\GuardDecision.advise and v.reason.indexOf(unpooled) != null, message: "an edit with no title reads no pull request: {v.reason}");
 }
 
 test "a spaced hyphen is denied with the shape and its example" {
@@ -2636,18 +2812,18 @@ test "proofread reads the title and the description as one pull request" {
         return [<Judged>];
     };
     _ = decided(create(goodTitle, body: "Pins the key."), line: "", files: {<str: str>},
-        diff: facts(readable()), judge: recording, once: helpers\counter());
+        diff: alone(readable()), judge: recording, once: helpers\counter());
     std\assert(seen.len() == 1 and seen[0].text == goodTitle + "\nPins the key." and seen[0].kind == "change-description",
         message: "{seen.len()}");
     final unread = helpers\request([["gh", "pr", "create", "--title", goodTitle, "--body", ""]]);
     _ = decided(unread, line: "gh pr create --body \"$BODY\"", files: {<str: str>},
-        diff: facts(readable()), judge: recording, once: helpers\counter());
+        diff: alone(readable()), judge: recording, once: helpers\counter());
     std\assert(seen.len() == 2 and seen[1].text == "gh pr create --body $BODY", message: "an unreadable description is judged as its line");
     final held = decided(unread, line: "gh pr create --title \"$TITLE\" --body \"$BODY\"", files: {<str: str>},
-        diff: facts(readable()), judge: recording, once: helpers\counter());
+        diff: alone(readable()), judge: recording, once: helpers\counter());
     std\assert(held.decision == magus\GuardDecision.deny and held.reason.indexOf("--body-file <file>") != null, message: "a held body is refused with the fix: {held.reason}");
     final held = decided(unread, line: "gh pr create --title \"$TITLE\" --body \"$BODY\"", files: {<str: str>},
-        diff: facts(readable()), judge: recording, once: helpers\counter());
+        diff: alone(readable()), judge: recording, once: helpers\counter());
     std\assert(held.decision == magus\GuardDecision.deny and held.reason.indexOf("--body-file <file>") != null, message: "a held body is refused with the fix: {held.reason}");
 }
 
@@ -2679,7 +2855,7 @@ test "each forge command is judged as the kind it writes" {
             return [<Judged>];
         };
         _ = decidePullRequest(helpers\request([argv]), line: argv.join(" "), files: {"reply.md": "From a file."},
-            diff: facts(readable()), judge: recording, once: helpers\counter(), workflow: noFilter);
+            diff: alone(readable()), judge: recording, once: helpers\counter(), workflow: noFilter);
         final got = if (seen.len() > 0) seen[0].kind + "|" + seen[0].text else "not judged";
         std\assert(seen.len() == 1 and got == want, message: "{argv.join(" ")}: {got}");
     }
@@ -2753,14 +2929,14 @@ test "a commit message is judged as a commit message, its subject on line 1" {
         return [<Judged>];
     };
     _ = decidePullRequest(commit("trim a fragment"), line: "", files: {<str: str>},
-        diff: facts(readable()), judge: recording, once: helpers\counter(), workflow: noFilter);
+        diff: alone(readable()), judge: recording, once: helpers\counter(), workflow: noFilter);
     std\assert(seen.len() == 1 and seen[0].kind == "commit-message" and seen[0].text == "trim a fragment", message: "{seen.len()}");
     _ = decidePullRequest(helpers\vcsRequest([["git", "commit", "-m", "trim a fragment", "-m", "why"]]), line: "",
-        files: {<str: str>}, diff: facts(readable()), judge: recording, once: helpers\counter(), workflow: noFilter);
+        files: {<str: str>}, diff: alone(readable()), judge: recording, once: helpers\counter(), workflow: noFilter);
     std\assert(seen.len() == 2 and seen[1].text == "trim a fragment\n\nwhy", message: "each -m is a paragraph");
-    _ = decidePullRequest(commit(""), line: "", files: {<str: str>}, diff: facts(readable()), judge: recording, once: helpers\counter(), workflow: noFilter);
+    _ = decidePullRequest(commit(""), line: "", files: {<str: str>}, diff: alone(readable()), judge: recording, once: helpers\counter(), workflow: noFilter);
     _ = decidePullRequest(helpers\vcsRequest([["git", "status"]]), line: "", files: {<str: str>},
-        diff: facts(readable()), judge: recording, once: helpers\counter(), workflow: noFilter);
+        diff: alone(readable()), judge: recording, once: helpers\counter(), workflow: noFilter);
     std\assert(seen.len() == 2, message: "a message known only at run time, and another subcommand, go unjudged");
 }
 
@@ -2955,9 +3131,12 @@ test "pull request text is judged with the author's voice, and a notice proofrea
     std\assert(replied.len() == 1, message: "{replied.len()} findings on a reply");
     final committed = judgeRunner(ws)("fix a key", kind: "commit-message");
     std\assert(committed.len() == 1, message: "{committed.len()} findings on a commit message");
+    final pooled = judgeRunner(ws)("docs: a title\nA body.{std\char(0)}An earlier one.{std\char(0)}", kind: "change-description --set");
+    std\assert(pooled.len() == 1, message: "{pooled.len()} findings on a set");
 
     final argv = fs\readLines(calls) catch [<str>];
-    std\assert(argv.len() == 3, message: "{argv.len()} calls");
+    std\assert(argv.len() == 4, message: "{argv.len()} calls");
+    std\assert(argv[3].startsWith("change-description --set --voice default --stdin --decisions "), message: argv[3]);
     std\assert(argv[0].startsWith("change-description --voice default --stdin"), message: argv[0]);
     std\assert(argv[1].startsWith("review-reply --voice default --stdin"), message: argv[1]);
     std\assert(argv[2].indexOf("--voice") == null, message: argv[2]);
@@ -3142,7 +3321,7 @@ test "gh pr edit <n> reads its head and base from gh and counts the lines betwee
     final asked = mut [<str>];
     final view = fun (number: str) > PullRef? {
         asked.append(number);
-        return PullRef{ head = "0123abc", base = "release" };
+        return PullRef{ head = "0123abc", base = "release", earlier = ["The old description."] };
     };
     final stat = fun (head: str, ref: str) > [FileStat]? {
         asked.append("{head}...{ref}");
@@ -3160,6 +3339,7 @@ test "gh pr edit <n> reads its head and base from gh and counts the lines betwee
     std\assert(asked.join(",") == "12,0123abc...origin/release,0123abc:changes/unreleased/key.md", message: "asked {asked}");
     std\assert(read.texts.size() == 1 and (read.texts["changes/unreleased/key.md"] ?? "").startsWith("### Fixed"), message: "the added fragment is read at the pull request's head: {read.texts}");
     std\assert(read.known and read.shipped == 1 and read.fragments == 1 and read.lines == 16, message: "counts {read}");
+    std\assert(read.earlier.join(",") == "The old description.", message: "the pull request's texts are pooled: {read.earlier}");
     std\assert(read.paths.join(",") == "internal/cache/key.go,changes/unreleased/key.md", message: "paths {read.paths}");
     std\assert(read.changed.len() == 3 and read.added.join(",") == "changes/unreleased/key.md", message: "changed {read.changed}, added {read.added}");
 
@@ -3309,7 +3489,7 @@ test "fix descriptions invite a reproducer without requiring one" {
     std\assert(check("fix: sort the inputs", text: body).denies.len() == 0, message: "advice must not block a fix");
     final details = "\n\n<details>\n<summary>Example</summary>\n\nRun twice.\n\n~~~sh\nmagus run build .\n~~~\n\nThe second run hits the cache.\n\n</details>";
     final shown = check("fix: sort the inputs", text: body + details);
-    std\assert(shown.advice.len() == 0, message: "collapsed example");
+    std\assert(shown.advice.len() == 1 and shown.advice[0] == unpooled, message: "collapsed example: {shown.advice}");
     std\assert(judgeShape(visibleDescription(body + details), oneChange: false).denies.len() == 0, message: "collapsed prose");
     std\assert(!hasReproduction("<details>\n<summary>Reproduction</summary>\n</details>"), message: "empty summary");
     std\assert(hasReproduction("[Reproduction](https://example.org/demo)"), message: "linked example");
@@ -3365,12 +3545,12 @@ test "a description read from a heredoc or a body file is judged" {
         seen.append(text);
         return [<Judged>];
     };
-    _ = decided(filled, line: line, files: {<str: str>}, diff: facts(readable()), judge: recording, once: helpers\counter());
+    _ = decided(filled, line: line, files: {<str: str>}, diff: alone(readable()), judge: recording, once: helpers\counter());
     std\assert(seen.len() == 1 and seen[0] == "fix: pin the key\nClaude pinned the key.", message: "{seen}");
 
     final fromFile = helpers\request([["gh", "pr", "create", "--title", goodTitle, "--body-file", "pr.md"]]);
     std\assert(bodyFiles(fromFile)[0] == "pr.md", message: "the file to read");
-    _ = decided(fromFile, line: "", files: {"pr.md": "Claude wanted this."}, diff: facts(readable()), judge: recording, once: helpers\counter());
+    _ = decided(fromFile, line: "", files: {"pr.md": "Claude wanted this."}, diff: alone(readable()), judge: recording, once: helpers\counter());
     std\assert(seen.len() == 2 and seen[1] == goodTitle + "\nClaude wanted this.", message: "{seen}");
 }
 
@@ -3396,7 +3576,7 @@ test "an unreadable description reaches proofread without its shell quotes" {
     };
     final programs = helpers\request([["gh", "pr", "create", "--title", "feat: add a Claude Code mod", "--body-file", "/elsewhere/pr.md"]]);
     final line = "gh pr create --title \"feat: add a Claude Code mod\" --body 'written by Claude'";
-    _ = decidePullRequest(programs, line: line, files: {<str: str>}, diff: facts(readable()), judge: recording, once: helpers\counter(), workflow: noFilter);
+    _ = decidePullRequest(programs, line: line, files: {<str: str>}, diff: alone(readable()), judge: recording, once: helpers\counter(), workflow: noFilter);
     std\assert(seen.len() == 1 and seen[0] == "gh pr create --title feat: add a Claude Code mod --body written by Claude", message: "{seen}");
 }
 
@@ -3520,8 +3700,8 @@ test "every example a denial teaches passes proofread and this rule" {
         }) catch void;
         fs\removeAll(config) catch void;
         final found = judged[0];
-        std\assert(found.denies.len() == 0 and found.advice.len() == 1 and found.advice[0].indexOf("no voice file at {config}/") != null,
-            message: "{lines[1]}: {found.denies} {found.advice}");
+        std\assert(found.denies.len() == 0 and found.advice.len() == 2 and found.advice[0].indexOf("no voice file at {config}/") != null
+            and found.advice[1] == unpooled, message: "{lines[1]}: {found.denies} {found.advice}");
     }
 }
 

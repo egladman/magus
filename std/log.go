@@ -17,8 +17,8 @@ const logLevelTrace slog.Level = slog.LevelDebug - 4
 
 // Log is the "log" host module: a magusfile's way to say something at a level.
 //
-// NOT a second logger: every method calls slog at magus's process-wide default, the
-// one cmd/magus installs from the verbosity flags. A magusfile therefore inherits,
+// NOT a second logger: every method calls slog at magus's process-wide default,
+// unless the script installed a Logger with sink. A magusfile therefore inherits,
 // with nothing to wire up:
 //
 //   - LEVEL FILTERING from -q/-v/-vv/-vvv, so log.debug costs nothing on a normal
@@ -38,7 +38,7 @@ const logLevelTrace slog.Level = slog.LevelDebug - 4
 var Log = Module{
 	Name: "log",
 	WASM: true,
-	Doc:  "Emit a message at a level through magus's own logger, so it honors -q/-v/-vv, renders in the run's format, is redacted, and is captured in the run log. Unlike std\\print, which is an uncontrolled bare line. Message text uses Buzz `{expr}` interpolation; pass structured fields as `attrs` so they stay queryable in the run log rather than baked into the string. `Logger` is the protocol for an injectable logger (same methods as the free functions): `import \"log\" as _` then `object<Logger>` to swap Std for Quiet without rewriting call sites.",
+	Doc:  "Emit a message at a level through magus's own logger, so it honors -q/-v/-vv, renders in the run's format, is redacted, and is captured in the run log. Unlike std\\print, which is an uncontrolled bare line. Message text uses Buzz `{expr}` interpolation; pass structured fields as `attrs` so they stay queryable in the run log rather than baked into the string. `Logger` is the protocol of a logger a script supplies, with the same methods as the free functions: declare an `object<log\\Logger>` and pass one to `log\\sink`, and the six functions call it for the rest of the run.",
 
 	Methods: []Method{
 		{
@@ -89,8 +89,34 @@ var Log = Module{
 			Raises:  true,
 			Impl:    LogAt,
 		},
+		// Extern: bound by internal/interp/bindings/ffi/log_sink.go, which needs
+		// the Buzz object itself to call its methods.
+		{
+			Name:   "sink",
+			Doc:    "Install logger as where the six functions of this module send every message, for the rest of the run. Each call then runs the logger's method of the same name with the same arguments, and magus's own logger is not written to. A log call the logger itself makes does reach magus's logger, so it can forward. A second call replaces the first. Refuses a value that does not conform to `Logger`.",
+			Args:   []Arg{{Name: "logger", Protocol: "Logger"}},
+			Extern: (func(context.Context, any) error)(nil),
+		},
 	},
+	Protocols: []Protocol{{
+		Name: "Logger",
+		Doc:  "A logger a script supplies, with the methods of the free log functions. Install one with sink.",
+		Methods: []Method{
+			{Name: "at", Args: []Arg{{Name: "level", Enum: "LogLevel"}, {Name: "message"}, {Name: "attrs", Optional: true}}, Raises: true, Extern: logAtSignature},
+			{Name: "debug", Args: []Arg{{Name: "message"}, {Name: "attrs", Optional: true}}, Extern: logSignature},
+			{Name: "error", Args: []Arg{{Name: "message"}, {Name: "attrs", Optional: true}}, Extern: logSignature},
+			{Name: "info", Args: []Arg{{Name: "message"}, {Name: "attrs", Optional: true}}, Extern: logSignature},
+			{Name: "trace", Args: []Arg{{Name: "message"}, {Name: "attrs", Optional: true}}, Extern: logSignature},
+			{Name: "warn", Args: []Arg{{Name: "message"}, {Name: "attrs", Optional: true}}, Extern: logSignature},
+		},
+	}},
 }
+
+// The Go signatures of Logger's methods, which mirror LogInfo and LogAt.
+var (
+	logSignature   = (func(ctx context.Context, message string, attrs map[string]any) error)(nil)
+	logAtSignature = (func(ctx context.Context, level, message string, attrs map[string]any) error)(nil)
+)
 
 // LogTrace logs message at trace level.
 func LogTrace(ctx context.Context, message string, attrs map[string]any) error {

@@ -22,6 +22,7 @@ import (
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/vcs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -1592,12 +1593,12 @@ func sequentialBranches(ctx context.Context, driver types.VCSDriver, root string
 		if row.Head == "" {
 			continue
 		}
-		_, missing, err := reached(ctx, driver, root, meta.ID, row.Head)
+		reach, err := vcs.Reached(ctx, driver, root, meta.ID, row.Head)
 		if err != nil {
 			continue
 		}
-		if missing > 0 {
-			out = append(out, Unintegrated{Job: row.ID, Branch: row.ID, Commits: missing})
+		if reach.Missing > 0 {
+			out = append(out, Unintegrated{Job: row.ID, Branch: row.ID, Commits: reach.Missing})
 		}
 	}
 	return out, nil

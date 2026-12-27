@@ -52,7 +52,7 @@ func TestLineCoverageIgnoresImportBodies(t *testing.T) {
 	// Simulate what resolveImport does for a flat file import: execImport with
 	// the entry stamp still set on the session. The clear inside execImport is
 	// what this pins.
-	_, err := s.execImport(context.Background(), "export fun helper() > int { return 1; }\n")
+	_, err := s.execImport(context.Background(), "", "export fun helper() > int { return 1; }\n")
 	require.NoError(t, err)
 
 	report := cov.Report()

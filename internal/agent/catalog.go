@@ -76,11 +76,15 @@ type AgentSkill struct {
 	// always writes the short body and its linked reference.
 	Variant   tier.SkillVariant
 	Reference string
+	// scripts is what the skill ships under script/, named relative to its directory.
+	scripts []installedFile
 }
 
 // referenceFile is the one reference file a skill may carry beside its SKILL.md, in
 // source and installed alike.
 const referenceFile = "reference.md"
+
+const scriptDir = "script"
 
 // installedFile is one file an install writes for a skill, relative to the skill's
 // directory.
@@ -430,6 +434,14 @@ func (c *Catalog) computeSkillDigests() map[string]string {
 				continue
 			}
 		}
+		scripts, err := c.scripts(source)
+		if err != nil {
+			out[source.name] = unreadableDigest
+			continue
+		}
+		for _, script := range scripts {
+			_, _ = fmt.Fprintf(h, "\n%s\n%s", script.name, script.body) // a hash never fails a write
+		}
 		out[source.name] = hex.EncodeToString(h.Sum(nil))[:12]
 	}
 	return out
@@ -452,12 +464,38 @@ func (c *Catalog) EmbeddedSkills() ([]AgentSkill, error) {
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
-		skills = append(skills, AgentSkill{Name: source.name, Description: source.description, Body: strings.TrimSpace(string(body)), Reference: strings.TrimSpace(string(ref))})
+		scripts, err := c.scripts(source)
+		if err != nil {
+			return nil, err
+		}
+		skills = append(skills, AgentSkill{Name: source.name, Description: source.description, Body: strings.TrimSpace(string(body)), Reference: strings.TrimSpace(string(ref)), scripts: scripts})
 	}
 	return skills, nil
 }
 
 func (s skillSource) referencePath() string { return path.Join(path.Dir(s.bodyPath), referenceFile) }
+
+// scripts reads every file under source's script/ directory except its tests, in
+// path order. A skill without the directory has none.
+func (c *Catalog) scripts(source skillSource) ([]installedFile, error) {
+	root := path.Dir(source.bodyPath)
+	var scripts []installedFile
+	err := fs.WalkDir(c.sourceFS, path.Join(root, scriptDir), func(p string, d fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil || d.IsDir() || strings.HasSuffix(p, "_test.buzz") {
+			return err
+		}
+		body, err := fs.ReadFile(c.sourceFS, p)
+		if err != nil {
+			return err
+		}
+		scripts = append(scripts, installedFile{name: strings.TrimPrefix(p, root+"/"), body: body})
+		return nil
+	})
+	return scripts, err
+}
 
 // Render expands one source at the level of detail requested by the reader.
 // The installable body links to the longer sections of the same template.
@@ -661,13 +699,18 @@ func (c *Catalog) installBytes(skill AgentSkill) []byte {
 }
 
 // installFiles is every file an install writes for skill: SKILL.md, its reference file
-// when it has one, then each switch file. The reference carries the footer too, so a
-// reader sees how to refresh it.
+// when it has one, its scripts, then each switch file. The reference and each script
+// carry the footer too, so a reader sees how to refresh them.
 func (c *Catalog) installFiles(skill AgentSkill) []installedFile {
 	files := []installedFile{{name: "SKILL.md", body: c.installBytes(skill)}}
 	if skill.Reference != "" {
 		body := fmt.Sprintf("%s\n%s", strings.TrimRight(skill.Reference, "\n"), c.footer(skill.Name, skill.Variant))
 		files = append(files, installedFile{name: referenceFile, body: []byte(body)})
+	}
+	for _, script := range skill.scripts {
+		// The footer trails as a line comment so the file still parses.
+		body := fmt.Sprintf("%s\n// %s\n", strings.TrimRight(string(script.body), "\n"), strings.TrimSpace(c.footer(skill.Name, skill.Variant)))
+		files = append(files, installedFile{name: filepath.FromSlash(script.name), body: []byte(body)})
 	}
 	switches := c.installSwitches()
 	for _, file := range switches.fileNames() {
@@ -1115,6 +1158,13 @@ func (c *Catalog) skillSourceFiles() ([]string, error) {
 		paths = append(paths, source.bodyPath)
 		if _, err := fs.Stat(c.sourceFS, source.referencePath()); err == nil {
 			paths = append(paths, source.referencePath())
+		}
+		scripts, err := c.scripts(source)
+		if err != nil {
+			return nil, err
+		}
+		for _, script := range scripts {
+			paths = append(paths, path.Join(path.Dir(source.bodyPath), script.name))
 		}
 	}
 	sort.Strings(paths)
