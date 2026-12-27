@@ -360,15 +360,16 @@ func TestSizeClaimNeverChargesBelowTheUsedWidth(t *testing.T) {
 	var step cache.Step
 	sizing := m.sizeClaim(t.Context(), &step, p, "index", newClaimSizer(&x, shape, m.chainReadsCharm))
 	require.NoError(t, step.ClaimErr)
-	assert.Equal(t, 2, step.Slots, "the two slots it used, where its policy decided one")
-	assert.Equal(t, 2, step.SlotsFloor, "and no fewer while others wait")
-	assert.Equal(t, budget.SlotSizing{Source: budget.SlotsMeasured, Samples: minMeasuredRuns}, sizing.Slots)
+	measured := budget.Sizing{Slots: budget.SlotSizing{Source: budget.SlotsMeasured, Samples: minMeasuredRuns}}
+	assert.Equal(t, measured, sizing)
+	assert.Equal(t, cache.Step{Slots: 2, SlotsFloor: 2, SlotOps: []string{"typescript::scip"}, MemorySizing: measured}, step,
+		"the two slots it used where its policy decided one, and no fewer while others wait")
 
 	step = cache.Step{}
 	m.sizeClaim(t.Context(), &step, p, "index", nil)
 	require.NoError(t, step.ClaimErr)
-	assert.Equal(t, 1, step.Slots, "an unmeasured target keeps its policy's claim")
-	assert.Equal(t, 1, step.SlotsFloor)
+	assert.Equal(t, cache.Step{Slots: 1, SlotsFloor: 1, SlotOps: []string{"typescript::scip"}, MemorySizing: budget.Sizing{Slots: budget.SlotSizing{Source: budget.SlotsUnmeasured}}}, step,
+		"an unmeasured target keeps its policy's claim")
 }
 
 // A memory claim worth more slots than the target's own count says so, since a reader
@@ -419,13 +420,12 @@ func TestSizeClaimGrowsASaturatedClaim(t *testing.T) {
 	}
 	floor := builtinSlots(8)
 	assert.Equal(t, max(floor, 2), claim(1, 1).Slots, "one slot kept busy claims two, never below the built-in floor")
-	four := claim(4, 4)
-	assert.Equal(t, 8, four.Slots, "four slots kept busy claim eight")
-	assert.Equal(t, max(floor, 4), four.SlotsFloor, "and start once the four they used are free")
+	measured := budget.Sizing{Slots: budget.SlotSizing{Source: budget.SlotsMeasured, Samples: minMeasuredRuns}}
+	assert.Equal(t, cache.Step{Slots: 8, SlotsFloor: max(floor, 4), MemorySizing: measured}, claim(4, 4),
+		"four slots kept busy claim eight, and start once the four they used are free")
 	assert.Equal(t, 8, claim(8, 8).Slots, "the budget caps the doubling")
-	ignored := claim(1, 4.5)
-	assert.Equal(t, max(floor, 5), ignored.Slots, "a tool that ignores a one-slot grant claims the five it used, not twice the grant")
-	assert.Equal(t, max(floor, 5), ignored.SlotsFloor)
+	assert.Equal(t, cache.Step{Slots: max(floor, 5), SlotsFloor: max(floor, 5), MemorySizing: measured}, claim(1, 4.5),
+		"a tool that ignores a one-slot grant claims the five it used, not twice the grant")
 }
 
 // shapedRun is a passing run of shape that peaked at peakMB.

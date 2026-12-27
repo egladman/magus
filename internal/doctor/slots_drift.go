@@ -77,9 +77,11 @@ func (r *runner) checkSlotsDeclarations(ctx context.Context, projects []*types.P
 // agree. It judges the widest grant enough runs held. A grant wider than the cap
 // predates it, and is evidence only.
 func gradeSlots(project, target string, declared int, grants []forecast.GrantRuns) string {
+	// Fewer runs than admission sizes a claim from are no evidence, at any width.
+	grants = slices.DeleteFunc(slices.Clone(grants), func(g forecast.GrantRuns) bool { return g.Runs < slotRunsFloor })
 	var widest forecast.GrantRuns
 	for _, g := range slices.Backward(grants) {
-		if g.Runs >= slotRunsFloor && (declared == 0 || g.Slots <= declared) {
+		if declared == 0 || g.Slots <= declared {
 			widest = g
 			break
 		}

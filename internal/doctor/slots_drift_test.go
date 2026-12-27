@@ -1,6 +1,7 @@
 package doctor
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -39,11 +40,12 @@ func slotsCheck(t *testing.T, slots int, runs ...[]forecast.Outcome) check.Check
 func TestSlotsDeclarationsReportsALooseCap(t *testing.T) {
 	got := slotsCheck(t, 4, widthRuns(5, 2, 1.5, 40_000), widthRuns(12, 4, 2, 31_000))
 
-	assert.Equal(t, check.Advice, got.Status)
-	assert.Contains(t, got.Message, "a slot one target holds is a slot every other target waits for")
-	assert.Equal(t, []string{types.ProjectDisplayName(".", ".", "") + " build declares slots: 4 and its runs used 2.0 cores of the 4 they were granted: the cap is loose. " +
-		"Measured side by side: 2 slot(s) over 5 run(s): 40s wall, 1.5 cores, 80 slot-seconds; 4 slot(s) over 12 run(s): 31s wall, 2.0 cores, 124 slot-seconds. " +
-		"Lower or remove the declaration: admission already charges what the runs used, so the cap bounds nothing they reach"}, got.Details)
+	assert.Equal(t, check.Check{
+		Name:    "slots-declarations",
+		Status:  check.Advice,
+		Message: fmt.Sprintf("1 target(s) hold slots their runs do not match; a slot one target holds is a slot every other target waits for (see %s)", types.CodeURL(types.SlotsDeclarationDrift)),
+		Details: []string{fmt.Sprintf("%s build declares slots: 4 and its runs used 2.0 cores of the 4 they were granted: the cap is loose. Measured side by side: 2 slot(s) over 5 run(s): 40s wall, 1.5 cores, 80 slot-seconds; 4 slot(s) over 12 run(s): 31s wall, 2.0 cores, 124 slot-seconds. Lower or remove the declaration: admission already charges what the runs used, so the cap bounds nothing they reach", types.ProjectDisplayName(".", ".", ""))},
+	}, got)
 }
 
 // A cap its runs keep busy is doing its job. With one width on record the check says
@@ -70,6 +72,20 @@ func TestSlotsDeclarationsWeighsWiderRunsBySlotSeconds(t *testing.T) {
 	require.Len(t, costly.Details, 1)
 	assert.Contains(t, costly.Details[0], "4 slot(s) over 3 run(s): 31s wall, 3.9 cores, 124 slot-seconds")
 	assert.Contains(t, costly.Details[0], "Runs that held 4 slots cost more slot-seconds, so the time they saved was taken from every other target. Keep it as a cap")
+}
+
+// A width too few runs held is no evidence. It is neither printed beside the others
+// nor argued from.
+func TestSlotsDeclarationsLeavesOutAWidthTooFewRunsHeld(t *testing.T) {
+	undeclared := slotsCheck(t, 0, widthRuns(22, 1, 4.8, 38_400), widthRuns(2, 2, 0.2, 8_600))
+	require.Len(t, undeclared.Details, 1)
+	assert.Contains(t, undeclared.Details[0], "Every measured run held one width, so no other is compared: 1 slot(s) over 22 run(s): 38.4s wall, 4.8 cores, 38 slot-seconds")
+	assert.NotContains(t, undeclared.Details[0], "2 slot(s)")
+
+	capped := slotsCheck(t, 2, widthRuns(4, 2, 2, 40_000), widthRuns(2, 4, 3.9, 18_000))
+	require.Len(t, capped.Details, 1)
+	assert.Contains(t, capped.Details[0], "No run held more, so a wider cap is untested here")
+	assert.NotContains(t, capped.Details[0], "4 slot(s)")
 }
 
 // A tool that ignores its grant runs wider than its cap. Admission charges the cap, so
