@@ -2469,7 +2469,7 @@ namewords:
     internal/contract/contract_test.go: [revisionFiles.ListFilesAt, revisionFiles.ReadFileAt]
     internal/doctor/checks_test.go: [touchAt]
     internal/doctor/worktrees_test.go: [sampleAt]
-    internal/edit/edit.go: [lineOffsets.offsetAt, positionAt]
+    internal/edit/edit.go: [lineOffsets.offsetAt]
     internal/edit/kind_replace_across.go: [acrossAt]
     internal/graph/knowledge/guard.go: [GuardCheckout.StaleAt]
     internal/graph/knowledge/impact.go: [Graph.SymbolAt]

@@ -420,10 +420,11 @@ func (lines lineOffsets) offsetAt(content []byte, at types.EditPosition) (int, b
 	return lineStart + (at.Column - 1), true
 }
 
-// positionAt is the 1-based line and byte column of offset.
-func positionAt(content []byte, offset int) types.EditPosition {
-	lineStart := bytes.LastIndexByte(content[:offset], '\n') + 1
-	return types.EditPosition{Line: bytes.Count(content[:offset], []byte{'\n'}) + 1, Column: offset - lineStart + 1}
+// position is the 1-based line and byte column of offset.
+func (lines lineOffsets) position(offset int) types.EditPosition {
+	// The first line start past offset is one past the line holding it.
+	line, _ := slices.BinarySearch(lines, offset+1)
+	return types.EditPosition{Line: line, Column: offset - lines[line-1] + 1}
 }
 
 // compose writes spans, sorted and disjoint, into before.

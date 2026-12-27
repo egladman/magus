@@ -100,6 +100,35 @@ type expander struct {
 	spans   []span
 	owners  []int
 	current int
+
+	// lines and texts hold one line index and one string copy per
+	// path, so a plan of many changes to a file builds each once.
+	lines map[string]lineOffsets
+	texts map[string]string
+}
+
+func (x *expander) lineIndex(rel string, body []byte) lineOffsets {
+	lines, ok := x.lines[rel]
+	if !ok {
+		if x.lines == nil {
+			x.lines = map[string]lineOffsets{}
+		}
+		lines = indexLines(body)
+		x.lines[rel] = lines
+	}
+	return lines
+}
+
+func (x *expander) text(rel string, body []byte) string {
+	text, ok := x.texts[rel]
+	if !ok {
+		if x.texts == nil {
+			x.texts = map[string]string{}
+		}
+		text = string(body)
+		x.texts[rel] = text
+	}
+	return text
 }
 
 func (x *expander) refuse(c types.SpliceChange, reason string) {
@@ -131,10 +160,11 @@ func (x *expander) readCommitted(rel string) (string, error) {
 }
 
 func (x *expander) site(rel string, body []byte, start, end int, repl string) {
+	lines := x.lineIndex(rel, body)
 	x.out.Sites = append(x.out.Sites, Site{
 		Path:  rel,
-		Start: positionAt(body, start),
-		End:   positionAt(body, end),
+		Start: lines.position(start),
+		End:   lines.position(end),
 		Old:   string(body[start:end]),
 		New:   repl,
 	})
@@ -278,7 +308,7 @@ func (x *expander) remove(c types.SpliceChange) {
 }
 
 func (x *expander) literal(c types.SpliceChange, body []byte) {
-	content := string(body)
+	content := x.text(c.Path, body)
 	olds := occurrences(content, c.Old)
 	if strings.Contains(c.New, c.Old) {
 		// Old inside an applied New is not Old: without this, replacing
@@ -366,8 +396,9 @@ func absentFix(c types.SpliceChange) string {
 
 func (x *expander) ambiguous(c types.SpliceChange, body []byte, at []int, what, fix string) {
 	where := make([]string, len(at))
+	lines := x.lineIndex(c.Path, body)
 	for i, off := range at {
-		pos := positionAt(body, off)
+		pos := lines.position(off)
 		where[i] = fmt.Sprintf("%s:%d:%d", c.Path, pos.Line, pos.Column)
 	}
 	x.refuse(c, fmt.Sprintf("%s %d times, at %s: %s", what, len(at), strings.Join(where, ", "), fix))
@@ -438,6 +469,7 @@ func (x *expander) unproven(c types.SpliceChange, count func(committed string) i
 // [Resolve], which refuses the overlap.
 func (x *expander) converge(ctx context.Context, changes []types.SpliceChange) {
 	after := map[string][]byte{}
+	texts := map[string]string{}
 	for rel, spans := range x.spansByFile(-1) {
 		if ctx.Err() != nil {
 			return
@@ -464,7 +496,7 @@ func (x *expander) converge(ctx context.Context, changes []types.SpliceChange) {
 				continue
 			}
 			at := acrossAt(c, p)
-			if left, again := x.reapply(at, rel, body); again {
+			if left, again := x.reapply(at, rel, body, texts); again {
 				x.diverges(i, at, rel, left)
 			}
 		}
@@ -485,8 +517,8 @@ func (x *expander) spansByFile(owner int) map[string][]span {
 
 // reapply expands c alone over body, the text of rel once edited,
 // and returns the first site it would still make.
-func (x *expander) reapply(c types.SpliceChange, rel string, body []byte) (Site, bool) {
-	again := expander{root: x.root, files: map[string]readResult{rel: {body: body}}}
+func (x *expander) reapply(c types.SpliceChange, rel string, body []byte, texts map[string]string) (Site, bool) {
+	again := expander{root: x.root, files: map[string]readResult{rel: {body: body}}, texts: texts}
 	again.expand(c)
 	if len(again.out.Sites) == 0 {
 		return Site{}, false
@@ -498,7 +530,8 @@ func (x *expander) reapply(c types.SpliceChange, rel string, body []byte) (Site,
 // fix depends on whose output it rematches: its own or another's.
 func (x *expander) diverges(i int, c types.SpliceChange, rel string, left Site) {
 	alone, _ := composed(x.files[rel].body, x.spansByFile(i)[rel])
-	_, self := x.reapply(c, rel, alone)
+	// alone is not the body the plan writes, so it shares no text.
+	_, self := x.reapply(c, rel, alone, nil)
 	var what, fix string
 	switch {
 	case self && c.Syntax == types.MatchRegex:

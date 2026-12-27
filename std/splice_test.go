@@ -775,6 +775,109 @@ func (s *SpliceModuleSuite) TestSpliceIsANativeModule() {
 	s.True(slices.ContainsFunc(nativeModules, func(m Module) bool { return m.Name == "splice" }))
 }
 
+type spliceShape struct {
+	name    string
+	files   map[string]string
+	changes []types.SpliceChange
+}
+
+// spliceShapes numbers every marked line, so each replace-once change
+// meets one site and the plan converges.
+func spliceShapes() []spliceShape {
+	body := func(lines int, marked func(line int) string) string {
+		var b strings.Builder
+		for line := 1; line <= lines; line++ {
+			if text := marked(line); text != "" {
+				b.WriteString(text)
+				continue
+			}
+			fmt.Fprintf(&b, "line %05d stays where it is\n", line)
+		}
+		return b.String()
+	}
+	old := func(line int) string { return fmt.Sprintf("old value %05d\n", line) }
+	once := func(path string, line int) types.SpliceChange {
+		return types.SpliceChange{Kind: types.ChangeReplace, Path: path, Old: old(line),
+			New: fmt.Sprintf("new value %05d\n", line), Count: types.ReplaceOnce, Syntax: types.MatchLiteral}
+	}
+	every := func(step int) func(int) string {
+		return func(line int) string {
+			if line%step == 0 {
+				return old(line)
+			}
+			return ""
+		}
+	}
+	shapes := []spliceShape{
+		{name: "32-lines/1-edit", files: map[string]string{"a.txt": body(32, every(16))},
+			changes: []types.SpliceChange{once("a.txt", 16)}},
+		{name: "8192-lines/1-edit", files: map[string]string{"a.txt": body(8192, every(4096))},
+			changes: []types.SpliceChange{once("a.txt", 4096)}},
+		{name: "8192-lines/128-edits", files: map[string]string{"a.txt": body(8192, every(64))}},
+		{name: "8192-lines/1-edit-2048-sites", files: map[string]string{"a.txt": body(8192, func(line int) string {
+			if line%4 == 0 {
+				return "old value\n"
+			}
+			return ""
+		})}, changes: []types.SpliceChange{{Kind: types.ChangeReplace, Path: "a.txt", Old: "old value\n",
+			New: "new value\n", Count: types.ReplaceEvery, Syntax: types.MatchLiteral}}},
+		{name: "128-files/1-edit-each", files: map[string]string{}},
+	}
+	for line := 64; line <= 8192; line += 64 {
+		shapes[2].changes = append(shapes[2].changes, once("a.txt", line))
+	}
+	for file := range 128 {
+		path := fmt.Sprintf("pkg/file%03d.txt", file)
+		shapes[4].files[path] = body(64, every(32))
+		shapes[4].changes = append(shapes[4].changes, once(path, 32))
+	}
+	return shapes
+}
+
+func BenchmarkSpliceModule(b *testing.B) {
+	for _, shape := range spliceShapes() {
+		root := filesystem.ResolveRulePath(b.TempDir())
+		ctx := WithCurrentWorkingDirectory(context.Background(), root)
+		reset := func() {
+			for rel, text := range shape.files {
+				abs := filepath.Join(root, filepath.FromSlash(rel))
+				if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+					b.Fatal(err)
+				}
+				if err := os.WriteFile(abs, []byte(text), 0o644); err != nil {
+					b.Fatal(err)
+				}
+			}
+		}
+		plan := func() types.Plan {
+			p, err := SplicePlan(ctx, shape.changes)
+			if err != nil || len(p.Refused) > 0 || len(p.Spans) == 0 {
+				b.Fatalf("plan: %v, refused %v, %d spans", err, p.Refused, len(p.Spans))
+			}
+			return p
+		}
+		b.Run(shape.name+"/plan", func(b *testing.B) {
+			reset()
+			b.ReportAllocs()
+			for b.Loop() {
+				plan()
+			}
+		})
+		b.Run(shape.name+"/plan-apply", func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				b.StopTimer()
+				reset()
+				b.StartTimer()
+				r, err := SpliceApply(ctx, plan())
+				if err != nil || !r.IsOk() || len(r.Value.Written) != len(shape.files) {
+					b.Fatalf("apply: %v, %+v", err, r)
+				}
+			}
+		})
+	}
+}
+
 type SpliceDiffSuite struct {
 	suite.Suite
 	root string
