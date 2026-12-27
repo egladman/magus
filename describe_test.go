@@ -1778,27 +1778,114 @@ func TestMatchedClaims(t *testing.T) {
 	}
 
 	assert.Equal(t, []types.FileClaim{{Project: "web", Target: "", Role: "output", Glob: "web/dist/**"}},
-		matchedClaims(p, nil, "web/dist/app.js"))
+		matchedClaims(rootDecls(p, nil), "web/dist/app.js"))
 
 	assert.Equal(t, []types.FileClaim{{Project: "web", Target: "generate", Role: "output", Glob: "web/gen/**"}},
-		matchedClaims(p, nil, "web/gen/types.go"))
+		matchedClaims(rootDecls(p, nil), "web/gen/types.go"))
 
 	assert.Equal(t, []types.FileClaim{{Project: "web", Target: "generate", Role: "output", Glob: "site/index.html"}},
-		matchedClaims(p, nil, "site/index.html"),
+		matchedClaims(rootDecls(p, nil), "site/index.html"),
 		"a cross-project ref is rooted at the tree its glob is relative to")
 
 	assert.Equal(t, []types.FileClaim{
 		{Project: "web", Target: "", Role: "source", Glob: "web/src/**"},
 		{Project: "web", Target: "build", Role: "source", Glob: "web/src/**"},
-	}, matchedClaims(p, types.MustParseGlobs("web/src/**"), "web/src/main.go"),
+	}, matchedClaims(rootDecls(p, types.MustParseGlobs("web/src/**")), "web/src/main.go"),
 		"the project-wide source and the per-target one are distinct declarations")
 
 	assert.Equal(t, []types.FileClaim{{Project: "web", Target: "generate", Role: "update", Glob: "web/README.md"}},
-		matchedClaims(p, nil, "web/README.md"))
+		matchedClaims(rootDecls(p, nil), "web/README.md"))
 
-	assert.Empty(t, matchedClaims(p, nil, "p2/vendor/lib.js"),
+	assert.Empty(t, matchedClaims(rootDecls(p, nil), "p2/vendor/lib.js"),
 		"an inbound glob belongs to the writer's own walk, not the owner's")
-	assert.Empty(t, matchedClaims(p, nil, "other/file.txt"))
+	assert.Empty(t, matchedClaims(rootDecls(p, nil), "other/file.txt"))
+
+	every := &types.Project{
+		Path:    "web",
+		Outputs: types.MustParseGlobs("*.go", "a.*"),
+		TargetOutputs: map[string][]types.OutputRef{
+			"zed":   {{Glob: "a.go"}},
+			"alpha": {{Glob: "a.go"}},
+		},
+		TargetInputs: map[string][]types.InputRef{
+			"zed":   {{Glob: "a.go"}},
+			"alpha": {{Glob: "a.go"}},
+		},
+		TargetUpdates: map[string][]types.UpdateRef{
+			"zed":   {{Glob: "a.go"}},
+			"alpha": {{Glob: "a.go"}},
+		},
+	}
+	assert.Equal(t, []types.FileClaim{
+		{Project: "web", Role: "output", Glob: "web/*.go"},
+		{Project: "web", Role: "output", Glob: "web/a.*"},
+		{Project: "web", Target: "alpha", Role: "output", Glob: "web/a.go"},
+		{Project: "web", Target: "zed", Role: "output", Glob: "web/a.go"},
+		{Project: "web", Role: "source", Glob: "web/a.go"},
+		{Project: "web", Target: "alpha", Role: "source", Glob: "web/a.go"},
+		{Project: "web", Target: "zed", Role: "source", Glob: "web/a.go"},
+		{Project: "web", Target: "alpha", Role: "update", Glob: "web/a.go"},
+		{Project: "web", Target: "zed", Role: "update", Glob: "web/a.go"},
+	}, matchedClaims(rootDecls(every, types.MustParseGlobs("web/b.go", "web/a.go")), "web/a.go"),
+		"outputs, then sources, then updates, per-target ones by target name")
+}
+
+// TestMatchedClaims_Duplicates pins that a declaration repeated under one target, role
+// and pattern is reported once, at the first copy whose exclusions leave the path in.
+func TestMatchedClaims_Duplicates(t *testing.T) {
+	p := &types.Project{
+		Path: "web",
+		TargetInputs: map[string][]types.InputRef{
+			"build": {
+				{Glob: "src/*.go", Except: []string{"src/main.go"}},
+				{Glob: "src/*.go"},
+				{Glob: "src/main.*"},
+				{Glob: "src/*.go", Except: []string{"src/other.go"}},
+			},
+		},
+	}
+	sources := types.MustParseGlobs("web/src/**", "web/**/*.go", "web/src/**")
+
+	assert.Equal(t, []types.FileClaim{
+		{Project: "web", Role: "source", Glob: "web/src/**"},
+		{Project: "web", Role: "source", Glob: "web/**/*.go"},
+		{Project: "web", Target: "build", Role: "source", Glob: "web/src/*.go"},
+		{Project: "web", Target: "build", Role: "source", Glob: "web/src/main.*"},
+	}, matchedClaims(rootDecls(p, sources), "web/src/main.go"))
+
+	assert.Equal(t, []types.FileClaim{
+		{Project: "web", Role: "source", Glob: "web/src/**"},
+		{Project: "web", Role: "source", Glob: "web/**/*.go"},
+		{Project: "web", Target: "build", Role: "source", Glob: "web/src/*.go"},
+	}, matchedClaims(rootDecls(p, sources), "web/src/other.go"))
+}
+
+// TestClassifyFiles_ClaimsFollowProjectOrder pins that claims from several projects
+// come in the workspace's project order, and that matching a path leaves the next
+// match of it unchanged.
+func TestClassifyFiles_ClaimsFollowProjectOrder(t *testing.T) {
+	w := testkit.NewWorkspace(t)
+	w.WriteTree(map[string]string{
+		"a/magusfile.buzz": "import \"magus\";\nexport fun build(ctx: magus\\Context, args: [str]) > void { ctx.writesFiles([\"gen/*\"]); }\n",
+		"b/magusfile.buzz": `import "magus";
+import "project/../a";
+export fun read(ctx: magus\Context, args: [str]) > void {
+    ctx.readsFiles([a.file("gen/x.txt")]);
+}
+`,
+	})
+	ws, err := Inspect(context.Background(), w.Root(), WithSpawnRule(tier.Ceiling))
+	require.NoError(t, err, "Inspect")
+
+	entries, err := ws.ClassifyFiles(context.Background(), []string{"a/gen/x.txt", "a/gen/x.txt"})
+	require.NoError(t, err, "ClassifyFiles")
+	require.Len(t, entries, 2)
+
+	assert.Equal(t, []types.FileClaim{
+		{Project: "a", Target: "build", Role: "output", Glob: "a/gen/*"},
+		{Project: "b", Target: "read", Role: "source", Glob: "a/gen/x.txt"},
+	}, entries[0].Claims)
+	assert.Equal(t, entries[0], entries[1])
 }
 
 type FoldedEdgeSuite struct{ suite.Suite }
