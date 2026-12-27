@@ -87,7 +87,8 @@ export fun runs() > result\Result::<[Run]> {
     patterns.append("std/lib/*.buzz");
     modes.append(true);
     skips.append("");
-    foreach (dir in ["hack/dev", "hack/remote", "hack/bench", "hack/ci", "hack/retro", "hack/lint"]) {
+    foreach (dir in ["hack/dev", "hack/remote", "hack/bench", "hack/ci", "hack/retro", "hack/lint",
+                  "internal/agent/skills/*/script"]) {
         patterns.append(dir + "/*.buzz");
         modes.append(false);
         skips.append("");
