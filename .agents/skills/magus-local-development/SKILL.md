@@ -187,3 +187,17 @@ Read this before you add or change a lint rule, or edit a `baseline` in any `ana
 - `magus doctor` lists what is left per lint rule.
 - Fixing an instance and deleting its row is always welcome work.
 - A release refuses while any baseline row remains. `exits` are not counted.
+
+<!-- rule: a-guard-exists-because-something-broke; added: 2026-12-27; origin: person, Eli;
+     evidence: the person ruled that every guard rule, bootstrap script and safety standard here was written after a failure, and that no upgrade may lock a session out;
+     retire-when: the guard and the bootstrap each name the incident that added them, and a check refuses a removal that has no recorded verdict -->
+## 15. Each guard exists because something broke
+
+Every guard rule, bootstrap script and odd-looking check here was written after something broke.
+Two instructions follow.
+
+- Before you remove, bypass or rewrite one, run the `chestertons-fence` skill. Record its verdict as an
+  ADR under `docs/decisions/` or a row in `docs/design/refusals.md`. No verdict, no removal.
+- No change to the guard, the contract, the bootstrap or a pinned binary may make lockout possible.
+  Each one leaves a route out that the main session or the orchestrator can take without the person.
+  A change that can wedge a checkout or refuse every caller is not ready.
