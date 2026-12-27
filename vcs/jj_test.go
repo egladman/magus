@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/vcs/vcstest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -294,4 +295,26 @@ func (s *jjOperationCommandsSuite) TestASquashFoldsBelowTheTip() {
 	cmd, ok := jjVCS{}.FoldCommand("kxyz", false)
 	s.True(ok)
 	s.Equal("jj squash --into kxyz", cmd)
+}
+
+func TestJJRegisteredCheckoutsListsThePrimaryFirstAndDropsAGoneWorkspace(t *testing.T) {
+	parent := t.TempDir()
+	main, second := filepath.Join(parent, "main"), filepath.Join(parent, "second")
+	require.NoError(t, os.Mkdir(main, 0o755))
+	vcstest.Init(t, "jj", main, map[string]string{"a.txt": "a\n"})
+	vcstest.AddCheckout(t, "jj", main, second)
+
+	all, err := jjVCS{}.RegisteredCheckouts(t.Context(), second)
+
+	require.NoError(t, err)
+	require.Len(t, all, 2)
+	assert.True(t, all[0].Primary)
+	assert.False(t, all[1].Primary)
+	assert.Equal(t, "second", filepath.Base(all[1].Root))
+
+	require.NoError(t, os.RemoveAll(second))
+	all, err = jjVCS{}.RegisteredCheckouts(t.Context(), main)
+
+	require.NoError(t, err)
+	assert.Len(t, all, 1)
 }

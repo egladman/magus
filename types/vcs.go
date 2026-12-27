@@ -645,6 +645,10 @@ type RegisteredCheckout struct {
 	Primary bool
 	// Head is the full id of the revision checked out, "" when there is none yet.
 	Head string
+	// Branch is the local branch checked out, "" for a detached head.
+	Branch string
+	// Bare marks a repository with no working tree, which has no head or branch.
+	Bare bool
 	// Locked reports a checkout locked against removal; LockReason is why, "" when the
 	// lock gave none.
 	Locked     bool
@@ -662,18 +666,6 @@ type CheckoutReporter interface {
 	// remote-tracking ref and none of bases reaches, newest first, nil when every one is.
 	// A base that names nothing is an error, not an empty reach.
 	UnpublishedRevisions(ctx context.Context, dir, rev string, bases ...string) ([]string, error)
-}
-
-// LandingReporter is the capability to report whether a revision's changes have landed in
-// another, by content rather than by ancestry: a cherry-pick under a new id, or one folded
-// into a larger commit, has landed. Unlike the capabilities VCSDriver embeds it is
-// optional, and a driver that does not implement it cannot prove anything landed.
-type LandingReporter interface {
-	// UnlandedPaths returns the repo-relative paths rev changed since merge-base(rev, into)
-	// whose content in into differs from rev's, sorted; empty means every change rev made
-	// reads the same in into. It writes nothing to the repository. Revisions with no merge
-	// base are an error.
-	UnlandedPaths(ctx context.Context, dir, rev, into string) ([]string, error)
 }
 
 // DefaultRefReporter is the capability (sibling of RemoteReporter) to report the
@@ -902,7 +894,7 @@ type RangeReporter interface {
 	//
 	// Symmetric difference, not a two-dot comparison: the answer is what head added since it
 	// diverged, never what base gained meanwhile. A reviewer asking about a branch is asking what
-	// its author did, and two-dot would charge them for every commit that landed on the base while
+	// its author did, and two-dot would charge them for every commit the base gained while
 	// they were not looking.
 	//
 	// Reads what the repository already has and never fetches, matching BranchChanges. An
@@ -926,10 +918,11 @@ type RangeReporter interface {
 	// those with more than one parent. paths, when non-empty, keeps only the commits that
 	// changed one of those literal repository-relative paths.
 	RangeCommits(ctx context.Context, dir, base, head string, paths []string) ([]Commit, error)
-	// MissingCommits counts head's commits branch lacks a copy of, by ancestry,
-	// content or a same-subject commit carrying its changed lines. Reverted
-	// work reads as held. So does a squash: one commit with every net line.
-	// A commit with only some of them holds nothing.
+	// MissingCommits counts head's commits branch lacks. It is zero when
+	// [vcs.Reached] finds head's changes on branch, so a squash and reverted
+	// work miss nothing. Otherwise a commit counts unless a branch commit by
+	// its author, with its subject, carries its changed lines; a merge never
+	// counts.
 	MissingCommits(ctx context.Context, dir, branch, head string) (int, error)
 }
 

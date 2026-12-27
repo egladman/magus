@@ -557,8 +557,8 @@ func sessionBriefCommand(ctx context.Context, root string) error {
 		return fmt.Errorf("magus session --brief: no workspace here: the brief is read out of a checkout, so run from inside one or pass --root <path>")
 	}
 	// Claim the host budget before Inspect: the load is what panics measured stacking
-	// across parallel hooks. A full budget refuses (exit 75) so a sessionStart hook
-	// keeps env-only rather than outspending the machine next to a go-build.
+	// across parallel hooks. A full budget makes it wait, bounded by budget_wait, then
+	// refuse (exit 75), so parallel sessionStart hooks never outspend the machine.
 	release, err := admitSessionBrief(ctx, processBrokerClient(), root)
 	if err != nil {
 		return err

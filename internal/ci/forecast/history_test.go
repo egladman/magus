@@ -55,7 +55,7 @@ func TestHistorySchemaLockIsStructural(t *testing.T) {
 			// Ids, enum cases, the sentence that chose a tier and the file:line of the
 			// declaration that chose it: names the workspace declared and numbers about a
 			// job, never its prose, file contents or output.
-			"job": true, "model_tier": true, "kind": true, "skills": true, "model": true,
+			"job": true, "model_tier": true, "evidence": true, "skills": true, "model": true,
 			"source": true, "reason": true, "site": true, "write_files": true, "state": true,
 			// What a host reported the job used, absent when none did.
 			"checks_run": true, "usage_tokens": true, "usage_cost_usd": true,
@@ -66,6 +66,8 @@ func TestHistorySchemaLockIsStructural(t *testing.T) {
 			// project paths, the same kind of path Projects keys on.
 			"parent": true, "parent_attempt": true, "unattributed": true, "projects": true,
 			"work": true,
+			// An enum of read, write and integrate: holds no path or content.
+			"kind": true,
 			// A byte count of the job instructions and write files, none of their content.
 			"scope_bytes": true,
 		},
@@ -150,7 +152,7 @@ func TestHistorySchemaLock(t *testing.T) {
 		Alpha:               []int64{4_800, 5_200},
 		WorkspaceFallbackMs: 9_000,
 		Runs:                []Run{{Commit: "39e02449", Ref: "main", Target: "ci", Status: RunPassed, At: time.Now()}},
-		Jobs:                []types.JobOutcome{{Job: "docs", ModelTier: "economy", Kind: types.JobKindCheck, State: job.StatePass, Ended: 1, ScopeBytes: 4096}},
+		Jobs:                []types.JobOutcome{{Job: "docs", ModelTier: "economy", Kind: job.KindWrite, Evidence: types.JobEvidenceCheck, State: job.StatePass, Ended: 1, ScopeBytes: 4096}},
 	}
 
 	path := filepath.Join(t.TempDir(), "history.jsonl")
@@ -981,7 +983,7 @@ func TestLoad_versionTooNew(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), "future.jsonl")
 	// Hand-crafted, since UpdateHistory stamps the build's own version.
-	future, err := codecjson.Marshal(historyLine{Workspace: &workspaceEntry{Version: "magus.forecast-history/v1alpha2"}})
+	future, err := codecjson.Marshal(historyLine{Workspace: &workspaceEntry{Version: "magus.forecast-history/v1alpha3"}})
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(path, append(future, '\n'), 0o644))
 
@@ -990,7 +992,7 @@ func TestLoad_versionTooNew(t *testing.T) {
 	require.ErrorIs(t, err, types.StoreRecordsNewer)
 	var skew *UnsupportedVersionError
 	require.ErrorAs(t, err, &skew)
-	assert.Equal(t, UnsupportedVersionError{Have: "magus.forecast-history/v1alpha2", Max: HistoryVersion, Path: path}, *skew)
+	assert.Equal(t, UnsupportedVersionError{Have: "magus.forecast-history/v1alpha3", Max: HistoryVersion, Path: path}, *skew)
 }
 
 // TestLoad_setsAsideNumericVersion pins that a history stamped with the integer form
@@ -1602,6 +1604,69 @@ func TestMeasuredRunsWidthSaturation(t *testing.T) {
 		"saturated and unsaturated at one claim: the claim grows")
 }
 
+// TestMeasuredRunsUsedWidth pins what runs kept busy, apart from the claim they argue
+// for. A saturated claim is not doubled. A tool that ignores its grant counts at what
+// it used.
+func TestMeasuredRunsUsedWidth(t *testing.T) {
+	t.Parallel()
+
+	shape := NewShape(nil, nil)
+	run := func(slots int, cores float64) Outcome {
+		return Outcome{Result: OutcomePass, CPUMs: int64(cores * 1000), DurationMs: 1000, Slots: slots, Charms: shape.Charms, ArgsHash: shape.ArgsHash}
+	}
+	used := func(runs ...Outcome) Measurement {
+		h := History{Projects: map[string]map[string]Stats{".": {"go/test": {RecentOutcomes: runs}}}}
+		same, _ := h.MeasuredRuns().UsedWidth(".", "test", shape)
+		return same
+	}
+
+	assert.Equal(t, Measurement{Value: 1, Runs: 3}, used(run(1, 1), run(1, 1), run(1, 0.95)),
+		"one slot kept busy used one, where Width answers two")
+	assert.Equal(t, Measurement{Value: 3, Runs: 3}, used(run(4, 2), run(4, 2.5), run(4, 3)),
+		"the p75 of every run: 2.75 cores, three slots")
+	assert.Equal(t, Measurement{Value: 4, Runs: 4}, used(run(4, 2), run(4, 3.8), run(4, 3.8), run(4, 3.8)),
+		"saturated runs count at what they used, not at twice their claim")
+	assert.Equal(t, Measurement{Value: 5, Runs: 3}, used(run(1, 4.5), run(1, 4.5), run(1, 4.5)),
+		"a tool that ignores a one-slot grant used five, where Width answers two")
+	assert.Equal(t, Measurement{}, used(), "no runs measured nothing")
+}
+
+// TestMeasuredRunsGrants pins the evidence a slots declaration is judged by: a
+// target's full runs side by side, one row per grant they held.
+func TestMeasuredRunsGrants(t *testing.T) {
+	t.Parallel()
+
+	full := NewShape(nil, nil)
+	run := func(slots int, cores float64, wallMs int64, shape Shape) Outcome {
+		return Outcome{Result: OutcomePass, CPUMs: int64(cores * float64(wallMs)), DurationMs: wallMs, Slots: slots, Charms: shape.Charms, ArgsHash: shape.ArgsHash}
+	}
+	failed := run(8, 8, 1000, full)
+	failed.Result = OutcomeFail
+	h := History{Projects: map[string]map[string]Stats{".": {
+		"go/test": {RecentOutcomes: []Outcome{
+			run(4, 3, 31000, full), run(2, 1.5, 40000, full), run(4, 2, 29000, full), run(4, 2.5, 33000, full),
+			run(1, 1, 500, NewShape(nil, []string{"-run", "TestOne"})), failed,
+		}},
+		"go/lint":    {RecentOutcomes: []Outcome{run(1, 1, 9000, full)}},
+		"other/lint": {RecentOutcomes: []Outcome{run(1, 2, 7000, full)}},
+		"go/vet":     {RecentOutcomes: []Outcome{{Result: OutcomePass, DurationMs: 1000}}},
+	}}}
+
+	grants := h.MeasuredRuns().Grants(".")
+	assert.Equal(t, []GrantRuns{
+		{Slots: 2, Runs: 1, WallMs: 40000, CPUMilli: 1500},
+		{Slots: 4, Runs: 3, WallMs: 31000, CPUMilli: 2750},
+	}, grants["test"], "the narrowed run and the failed one are left out; the median wall and the p75 cores of each grant")
+	assert.InDelta(t, 80, grants["test"][0].SlotSeconds(), 0.001, "two slots for forty seconds")
+	assert.InDelta(t, 124, grants["test"][1].SlotSeconds(), 0.001, "four slots for thirty-one seconds")
+	assert.False(t, grants["test"][1].Saturated(), "2.75 cores of four slots left room")
+	assert.True(t, grants["lint"][0].Saturated(), "two cores on one slot did not")
+	assert.Equal(t, []GrantRuns{{Slots: 1, Runs: 1, WallMs: 7000, CPUMilli: 2000}}, grants["lint"],
+		"of two spells serving one target, the one whose runs used the most")
+	assert.NotContains(t, grants, "vet", "a run that measured no width is no evidence")
+	assert.Empty(t, h.MeasuredRuns().Grants("absent"))
+}
+
 // TestCurveRoundTripsThroughJSONL pins that an outcome's curve survives the store as 20
 // numbers, and that an outcome without one writes no key.
 func TestCurveRoundTripsThroughJSONL(t *testing.T) {
@@ -1716,6 +1781,65 @@ func TestOutcomeWithoutCurveIsUnprofiled(t *testing.T) {
 	same, _ := x.Peak(".", "test", full)
 	assert.Equal(t, 1, same.Runs, "the v8 outcome still sizes a peak")
 	assert.Zero(t, x.Profile(".", "test", full))
+}
+
+// HistoryUpgradeSuite pins the one step that reads a job outcome's kind key. A history at
+// historyKindVersion is rewritten once; every later read is of the new version.
+type HistoryUpgradeSuite struct{ suite.Suite }
+
+func TestHistoryUpgrade(t *testing.T) { suite.Run(t, new(HistoryUpgradeSuite)) }
+
+func (s *HistoryUpgradeSuite) write(lines ...string) string {
+	path := filepath.Join(s.T().TempDir(), "history.jsonl")
+	s.Require().NoError(os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o644))
+	return path
+}
+
+func (s *HistoryUpgradeSuite) read(path string) (string, time.Time) {
+	b, err := os.ReadFile(path)
+	s.Require().NoError(err)
+	info, err := os.Stat(path)
+	s.Require().NoError(err)
+	return string(b), info.ModTime()
+}
+
+func (s *HistoryUpgradeSuite) TestAProseOutcomeReadsBackAsFindingsAndASecondLoadRewritesNothing() {
+	path := s.write(
+		`{"workspace":{"api_version":"magus.forecast-history/v1alpha1"}}`,
+		`{"job":{"job":"research","model_tier":"design","kind":"prose","state":"pass","ended":1}}`,
+		`{"job":{"job":"fix","model_tier":"routine","kind":"check","state":"pass","ended":2}}`,
+	)
+
+	var h History
+	s.Require().NoError(h.Load(s.T().Context(), path))
+	s.Equal(HistoryVersion, h.Version)
+	s.Require().Len(h.Jobs, 2)
+	s.Equal(types.JobEvidenceFindings, h.Jobs[0].Evidence)
+	s.Equal(types.JobEvidenceCheck, h.Jobs[1].Evidence)
+
+	upgraded, at := s.read(path)
+	s.NotContains(upgraded, `"kind"`)
+	s.Contains(upgraded, `"api_version":"`+string(HistoryVersion)+`"`)
+
+	var again History
+	s.Require().NoError(again.Load(s.T().Context(), path))
+	s.Equal(h.Jobs, again.Jobs)
+	after, afterAt := s.read(path)
+	s.Equal(upgraded, after)
+	s.Equal(at, afterAt, "the second load wrote nothing")
+}
+
+func (s *HistoryUpgradeSuite) TestAnOutcomeHoldingKindAndEvidenceIsRefusedAndLeftAsItWas() {
+	path := s.write(
+		`{"workspace":{"api_version":"magus.forecast-history/v1alpha1"}}`,
+		`{"job":{"job":"fix","kind":"check","evidence":"check","state":"pass","ended":1}}`,
+	)
+	before, _ := s.read(path)
+
+	var h History
+	s.ErrorContains(h.Load(s.T().Context(), path), "line 2: job outcome holds both kind and evidence")
+	after, _ := s.read(path)
+	s.Equal(before, after)
 }
 
 // syntheticHistory builds a History with n projects × 2 targets, each with

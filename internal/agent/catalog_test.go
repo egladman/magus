@@ -1,10 +1,15 @@
 package agent
 
 import (
+	"archive/tar"
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -348,6 +353,71 @@ func TestReferenceDrift(t *testing.T) {
 	}
 }
 
+func TestSkillScriptsInstallDigestAndDrift(t *testing.T) {
+	const skill = "magus-architecture-review"
+	const script = "fun main(args: [str]) > void {}\n"
+	i := slices.IndexFunc(skillSources, func(s skillSource) bool { return s.name == skill })
+	require.GreaterOrEqual(t, i, 0)
+	dir := path.Dir(skillSources[i].bodyPath)
+	catalogWith := func(body string) *Catalog {
+		files := make(fstest.MapFS, len(skillSources)+2)
+		for _, source := range skillSources {
+			files[source.bodyPath] = &fstest.MapFile{Data: []byte(fmt.Sprintf("# %s\n", source.name))}
+		}
+		files[path.Join(dir, "script/list-things.buzz")] = &fstest.MapFile{Data: []byte(body)}
+		files[path.Join(dir, "script/list-things_test.buzz")] = &fstest.MapFile{Data: []byte("test \"x\" {}\n")}
+		return NewCatalog(files, "## Magus\n", "magus.knowledge/v1alpha6").withHarnessSkills(hostSwitches{})
+	}
+	catalog := catalogWith(script)
+
+	edited := catalogWith(script + "// edited\n")
+	assert.NotEqual(t, catalog.SkillDigest(skill), edited.SkillDigest(skill))
+	assert.NotEqual(t, catalog.computeContentDigest(), edited.computeContentDigest())
+
+	const dest = ".agents/skills"
+	rel := filepath.Join(dest, skill, "script", "list-things.buzz")
+	testRel := filepath.Join(dest, skill, "script", "list-things_test.buzz")
+
+	planned, err := catalog.PlanSkillTree(t.TempDir(), dest)
+	require.NoError(t, err)
+	assert.Contains(t, planned, rel)
+	assert.NotContains(t, planned, testRel)
+
+	archive, err := catalog.SkillTar(dest)
+	require.NoError(t, err)
+	var archived []string
+	for reader := tar.NewReader(bytes.NewReader(archive)); ; {
+		header, err := reader.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		require.NoError(t, err)
+		archived = append(archived, header.Name)
+	}
+	assert.Contains(t, archived, filepath.ToSlash(rel))
+	assert.NotContains(t, archived, filepath.ToSlash(testRel))
+
+	root := t.TempDir()
+	writeTestHarness(t, root)
+	written, _, err := catalog.WriteSkillTree(root, dest, false)
+	require.NoError(t, err)
+	assert.Contains(t, written, rel)
+	assert.NoFileExists(t, filepath.Join(root, testRel))
+
+	installed, err := os.ReadFile(filepath.Join(root, rel))
+	require.NoError(t, err)
+	stamp, ok := strings.CutPrefix(string(installed), script+"// ")
+	require.True(t, ok, "the script must be its source followed by one comment line: %q", installed)
+	assert.Contains(t, stamp, "skill-content: "+catalog.SkillDigest(skill))
+	assert.Equal(t, 1, strings.Count(strings.TrimSuffix(stamp, "\n"), "\n")+1)
+	assert.False(t, catalog.CheckStatuses(context.Background(), root, "test-host")[0].Stale)
+
+	require.NoError(t, os.WriteFile(filepath.Join(root, rel), append(installed, "hand edit\n"...), 0o644))
+	assert.True(t, catalog.CheckStatuses(context.Background(), root, "test-host")[0].Stale)
+	require.NoError(t, os.Remove(filepath.Join(root, rel)))
+	assert.True(t, catalog.CheckStatuses(context.Background(), root, "test-host")[0].Stale)
+}
+
 func TestBundledSkillSections(t *testing.T) {
 	catalog := shippedCatalog()
 	defs, err := catalog.EmbeddedSkills()
@@ -357,10 +427,10 @@ func TestBundledSkillSections(t *testing.T) {
 			skill, err := catalog.Render(def, tier.SkillVariantShort)
 			require.NoError(t, err)
 			files := catalog.installFiles(skill)
-			require.Len(t, files, 3)
+			require.Len(t, files, 3+len(def.scripts))
 			assert.Equal(t, "SKILL.md", files[0].name)
 			assert.Equal(t, referenceFile, files[1].name)
-			assert.Equal(t, filepath.FromSlash(testSwitchFile), files[2].name)
+			assert.Equal(t, filepath.FromSlash(testSwitchFile), files[len(files)-1].name)
 			for _, file := range files[:2] {
 				assert.Contains(t, string(file.body), "skill-content: "+catalog.SkillDigest(def.Name))
 			}

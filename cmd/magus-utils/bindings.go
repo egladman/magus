@@ -991,6 +991,7 @@ var boundaryPackages = []boundaryPackage{
 	{path: "github.com/egladman/magus/types", alias: "types"},
 	{path: "github.com/egladman/magus/libs/codec/json/patch", alias: "patch", prefix: "Patch", prefixEnums: true},
 	{path: "github.com/egladman/magus/types/check", alias: "check", prefix: "Check"},
+	{path: "github.com/egladman/magus/vcs/checkout", alias: "checkout", prefix: "Checkout"},
 	{path: "github.com/egladman/magus/types/impact", alias: "impacttypes", prefix: "Impact"},
 	{path: "github.com/egladman/magus/types/vcs", alias: "vcstypes", prefix: "VCS"},
 	{path: "github.com/egladman/magus/types/release", alias: "releasetypes", prefix: "Release"},

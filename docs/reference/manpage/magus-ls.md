@@ -20,8 +20,9 @@ pack, source files, outputs, dependencies, and tool requirements.
 
 An optional noun narrows the listing, singular or plural: "magus ls targets"
 lists what the selected projects can run, with the doc or spell ops behind each,
-and takes project paths after the noun. The noun defaults to projects, so a bare
-"magus ls" keeps its meaning.
+and takes project paths after the noun; "magus ls jobs" lists live jobs and
+"magus ls checkouts" every checkout the repository registers. The noun defaults
+to projects, so a bare "magus ls" keeps its meaning.
 
 Output defaults to a human-readable text format. Use the global -o flag with
 json or yaml for structured output suitable for scripting. -o name prints one
@@ -52,6 +53,12 @@ against the value -o json emits, so its field names are the json keys.
 **job**
 : The same listing; the noun takes either spelling
 
+**checkouts**
+: List every checkout the repository registers, who made it, and what keeps it
+
+**checkout**
+: The same listing; the noun takes either spelling
+
 ## Examples
 
 *List all projects*
@@ -70,6 +77,12 @@ magus ls targets
 
 ```sh
 magus ls targets libs/foo
+```
+
+*Every checkout and what keeps it*
+
+```sh
+magus ls checkouts
 ```
 
 *Pipe-friendly: one path per line*

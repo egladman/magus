@@ -447,6 +447,30 @@ func HeldIn(rows []job.Job, root string) []job.Job {
 	return out
 }
 
+// MadeCheckouts maps every standing checkout a job's fork made, wherever it sits, to that
+// job's id. The job store's record, not the path, says magus owns it.
+func MadeCheckouts(list types.JobList) map[string]string {
+	made := make(map[string]string)
+	for _, j := range list.Jobs {
+		if wt := j.Worktree; wt.Standing() && wt.Made && filepath.IsAbs(wt.Root) {
+			made[filepath.Clean(wt.Root)] = j.ID
+		}
+	}
+	return made
+}
+
+// UsedCheckouts maps each checkout to the ids of the live jobs whose rows name it.
+func UsedCheckouts(list types.JobList) map[string][]string {
+	used := make(map[string][]string)
+	for _, j := range list.Jobs {
+		if j.CheckoutRoot != "" && j.State.Live() {
+			root := filepath.Clean(j.CheckoutRoot)
+			used[root] = append(used[root], j.ID)
+		}
+	}
+	return used
+}
+
 // Editing reports whether row's holder may still be writing its paths: declared or
 // running. An exited row stays live until it is graded, but its holder returned, so its
 // write paths no longer collide with another fork's.
@@ -1004,75 +1028,6 @@ func branchUpstreams(ctx context.Context, driver types.VCSDriver, root string) (
 		return map[string]string{}, nil
 	}
 	return reporter.BranchUpstreams(ctx, root)
-}
-
-// reached reports whether base holds what tip changed since they split, by content
-// alone, so a squash reads as reached. Merging tip may change nothing, or a commit
-// since the split may read as tip. Else missing counts tip's commits.
-func reached(ctx context.Context, driver types.VCSDriver, root, base, tip string) (bool, int, error) {
-	paths, err := driver.RangeFiles(ctx, root, base, tip, nil)
-	if err != nil {
-		return false, 0, err
-	}
-	if len(paths) == 0 {
-		return true, 0, nil
-	}
-	return reachedPaths(ctx, driver, root, base, tip, "", paths)
-}
-
-func reachedPastCheckpoint(ctx context.Context, driver types.VCSDriver, root, base, tip, checkpoint string) (bool, int, error) {
-	if checkpoint == "" || checkpoint == tip {
-		return reached(ctx, driver, root, base, tip)
-	}
-	inherited, err := driver.IsAncestor(ctx, root, checkpoint, base)
-	if err != nil || inherited {
-		return reached(ctx, driver, root, base, tip)
-	}
-	ancestor, err := driver.IsAncestor(ctx, root, checkpoint, tip)
-	if err != nil || !ancestor {
-		return reached(ctx, driver, root, base, tip)
-	}
-	paths, err := driver.RangeFiles(ctx, root, checkpoint, tip, nil)
-	if err != nil || len(paths) == 0 {
-		return reached(ctx, driver, root, base, tip)
-	}
-	return reachedPaths(ctx, driver, root, base, tip, checkpoint, paths)
-}
-
-func reachedPaths(ctx context.Context, driver types.VCSDriver, root, base, tip, checkpoint string, paths []string) (bool, int, error) {
-	differ, err := vcs.DifferingPaths(ctx, driver, root, base, tip, paths)
-	if err != nil {
-		return false, 0, err
-	}
-	if len(differ) == 0 || mergeChangesNothing(ctx, driver, root, checkpoint, types.Commit{ID: tip}, types.Commit{ID: base}) {
-		return true, 0, nil
-	}
-	// A squash the base edited since, with a conflict, reads as tip at the commit that landed it.
-	landed, err := driver.RangeCommits(ctx, root, tip, base, paths)
-	if err != nil {
-		return false, 0, err
-	}
-	asked := make(map[string][]string, len(landed))
-	for _, c := range landed {
-		asked[c.ID] = paths
-	}
-	answers, err := vcs.DifferingPathsByRevision(ctx, driver, root, tip, asked)
-	if err != nil {
-		return false, 0, err
-	}
-	for _, off := range answers {
-		if len(off) == 0 {
-			return true, 0, nil
-		}
-	}
-	if checkpoint != "" {
-		base = checkpoint
-	}
-	commits, err := driver.RangeCommits(ctx, root, base, tip, nil)
-	if err != nil {
-		return false, 0, err
-	}
-	return false, max(1, len(commits)), nil
 }
 
 // forkObservationsCall is what [ForkObservations] times itself as: the host call

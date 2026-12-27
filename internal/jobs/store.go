@@ -76,7 +76,7 @@ type storeConfig struct {
 	// outputs is Location.Outputs, and activityBase Location.ActivityBase.
 	outputs      func(root string) AttemptResolver
 	activityBase func(checkoutRoot string) (string, error)
-	// landed is the sweep's landing probe, nil for [Store.landedOnBase]; see [sweeper.landed].
+	// landed is the sweep's landing probe, nil for [Store.reachedBase]; see [sweeper.landed].
 	landed func(context.Context, job.Job) string
 	// grader is Location.Grader.
 	grader CheckGrader

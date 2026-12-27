@@ -440,7 +440,7 @@ func runKind(kind proofread.Kind, o *kindOptions, args []string, stdin io.Reader
 	opts = append(opts, listed...)
 
 	if o.voice != "" {
-		voice, err := voiceOptions(o.voice, stderr)
+		voice, err := voiceOptions(o.voice, s, stderr)
 		if err != nil {
 			return failure(stderr, err)
 		}

@@ -7,7 +7,7 @@ magus\-describe \- Define a magus concept and list its entities
 .SH DESCRIPTION
 Define a magus concept and list every entity of that kind. The noun is
 one of spell, charm, target, project, workspace, module, mcp\-tool, tool, file,
-graph, or harness; singular and plural are interchangeable. Pass a name after the noun
+graph, harness, or checkout; singular and plural are interchangeable. Pass a name after the noun
 to detail a single entity instead of listing them all. (The knowledge graph
 lives under magus graph: export for the merged graph, stats for its shape.)
 .PP
@@ -158,6 +158,12 @@ List the guard rules this workspace enforces, and what each one catches
 .TP
 \fBrule\fR
 Detail one guard rule, by the name a verdict reported
+.TP
+\fBcheckout\fR
+Detail checkouts by directory: kind, policy, the jobs using each, and every protection
+.TP
+\fBcheckouts\fR
+The same listing; the noun takes either spelling
 .TP
 \fBharness\fR
 Print the host config a wired harness needs and the command you run to merge it

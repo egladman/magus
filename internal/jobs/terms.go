@@ -208,7 +208,7 @@ func Guidance(row job.Job, models map[string]config.AgentModel) string {
 // Naming one check and no others is what stops `ci` leaking into every job's terms.
 func (b Terms) String() string {
 	var s strings.Builder
-	fmt.Fprintf(&s, "job: %s\n", b.Lease.ID)
+	fmt.Fprintf(&s, "job: %s\nkind: %s\n", b.Lease.ID, b.Lease.Kind())
 	if t := b.Lease.ModelTier; t != nil {
 		fmt.Fprintf(&s, "model tier: %s\nskills: %s\n", t, t.Skills)
 	}

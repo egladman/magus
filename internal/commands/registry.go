@@ -34,8 +34,9 @@ pack, source files, outputs, dependencies, and tool requirements.
 
 An optional noun narrows the listing, singular or plural: "magus ls targets"
 lists what the selected projects can run, with the doc or spell ops behind each,
-and takes project paths after the noun. The noun defaults to projects, so a bare
-"magus ls" keeps its meaning.
+and takes project paths after the noun; "magus ls jobs" lists live jobs and
+"magus ls checkouts" every checkout the repository registers. The noun defaults
+to projects, so a bare "magus ls" keeps its meaning.
 
 Output defaults to a human-readable text format. Use the global -o flag with
 json or yaml for structured output suitable for scripting. -o name prints one
@@ -65,11 +66,37 @@ Use --all to include ended jobs, their unmerged work and every change.`,
 			},
 		},
 		{Name: "job", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling", Flags: listJobFlags},
+		{
+			Name:   "checkouts",
+			Effect: command.EffectRead,
+			Short:  "List every checkout the repository registers, who made it, and what keeps it",
+			Usage:  "magus ls checkouts [flags]",
+			Long: `Print one row per checkout the repository registers, the primary one first:
+its phase, its kind, the policy that kind fixes, how long ago it was last
+touched, the live jobs using it, and each protection that stops magus
+removing it now.
+
+A checkout is used while a live job names it and unused otherwise. Its kind
+says who made it: primary, job (a job's fork), magus (a review, queue or
+merge checkout), managed (under a directory magus may remove from) or other.
+Policy remove means magus may remove it once nothing protects it; keep
+means it stays.
+
+-o wide measures each checkout's size and adds its branch and head.
+-o json prints the records checkout\list returns. It removes nothing.`,
+			Examples: []command.Example{
+				{Comment: "What stands, and why", Command: "magus ls checkouts"},
+				{Comment: "With sizes, branches and heads", Command: "magus ls checkouts -o wide"},
+				{Comment: "Unused checkouts magus may remove", Command: `magus ls checkouts -o template='{{range .}}{{if and (eq .phase "unused") (eq .policy "remove")}}{{.path}}{{"\n"}}{{end}}{{end}}'`},
+			},
+		},
+		{Name: "checkout", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling"},
 	},
 	Examples: []command.Example{
 		{Comment: "List all projects", Command: "magus ls"},
 		{Comment: "What the cwd project can run", Command: "magus ls targets"},
 		{Comment: "What one project can run", Command: "magus ls targets libs/foo"},
+		{Comment: "Every checkout and what keeps it", Command: "magus ls checkouts"},
 		{Comment: "Pipe-friendly: one path per line", Command: "magus ls -o name"},
 		{Comment: "JSON output", Command: "magus ls -o json"},
 		{Comment: "Custom Go template", Command: `magus ls -o template='{{range .projects}}{{.path}}{{"\n"}}{{end}}'`},
@@ -79,11 +106,11 @@ Use --all to include ended jobs, their unmerged work and every change.`,
 var describeCommand = command.Command{
 	Name:        "describe",
 	Short:       "Define a magus concept and list its entities",
-	Description: "Define a magus concept (spell, charm, target, project, workspace, module, mcp-tool, tool, file, graph, harness) and list every entity of that kind, or detail one when a name is given.",
-	Tags:        []string{"cli", "magus describe", "spell", "charm", "target", "project", "workspace", "module", "mcp-tool", "tool", "file", "graph", "harness", "introspection"},
+	Description: "Define a magus concept (spell, charm, target, project, workspace, module, mcp-tool, tool, file, graph, harness, checkout) and list every entity of that kind, or detail one when a name is given.",
+	Tags:        []string{"cli", "magus describe", "spell", "charm", "target", "project", "workspace", "module", "mcp-tool", "tool", "file", "graph", "harness", "checkout", "introspection"},
 	Long: `Define a magus concept and list every entity of that kind. The noun is
 one of spell, charm, target, project, workspace, module, mcp-tool, tool, file,
-graph, or harness; singular and plural are interchangeable. Pass a name after the noun
+graph, harness, or checkout; singular and plural are interchangeable. Pass a name after the noun
 to detail a single entity instead of listing them all. (The knowledge graph
 lives under magus graph: export for the merged graph, stats for its shape.)
 
@@ -208,6 +235,24 @@ for. It writes no job state.`,
 		{Name: "rules", Effect: command.EffectRead, Short: "List the guard rules this workspace enforces, and what each one catches"},
 		{Name: "rule", Effect: command.EffectRead, Short: "Detail one guard rule, by the name a verdict reported"},
 		{
+			Name:   "checkout",
+			Effect: command.EffectRead,
+			Short:  "Detail checkouts by directory: kind, policy, the jobs using each, and every protection",
+			Usage:  "magus describe checkout [<dir>...] [flags]",
+			Long: `Print the record of each checkout a directory names, relative to the working
+directory or absolute: its phase and the live jobs using it, its kind and the
+job whose fork made it, the policy that kind fixes, its branch and head, when
+it was last touched, and each protection that stops magus removing it now,
+with its reason. Without a directory it details every checkout.
+
+A directory no checkout holds is an error. -o json prints the records
+checkout\list returns. It removes nothing.`,
+			Examples: []command.Example{
+				{Comment: "Why one checkout stands", Command: "magus describe checkout ../app-wt-old"},
+			},
+		},
+		{Name: "checkouts", Effect: command.EffectRead, Short: "The same listing; the noun takes either spelling"},
+		{
 			Name:   "harness",
 			Effect: command.EffectRead,
 			Short:  "Print the host config a wired harness needs and the command you run to merge it",
@@ -323,7 +368,7 @@ plan renders more than once without being computed again.`,
 		{Code: 0, Meaning: "Every selected project's target succeeded, whether it ran or replayed from cache."},
 		{Code: 1, Meaning: "At least one target failed. The failure was already reported with the path to its captured log, so there is no second error line here. This is the default failure status, not the only one: a magusfile calling os.exit(code) has that code honored verbatim, so a target may exit with a status this list does not name."},
 		{Code: 2, Meaning: "Misuse: an unknown target, no project matched the filters, a flag that does not apply to this invocation, or a saved plan that cannot be run as asked (MGS3029)."},
-		{Code: 75, Meaning: "Nothing ran, and trying again later would succeed; 75 is EX_TEMPFAIL, the transient-failure convention. A selected project's workspace lock or the machine's build budget was held by another magus invocation (magus never queues behind one; the error names the holder's pid, command and directory), or a ci gate was deferred as redundant under load (MGS3010; the error names the green gate it found and --no-redundancy-check overrides)."},
+		{Code: 75, Meaning: "Nothing ran, and trying again later would succeed; 75 is EX_TEMPFAIL, the transient-failure convention. Another magus invocation held a selected project's workspace lock (refused at once; the error names the holder's pid, command and directory); the machine budget stayed full past budget_wait (MGS3009) or memory was under pressure (MGS3053); a later gate on the same tree superseded this one (MGS3014); or a ci gate was deferred as redundant (MGS3010; the error names the green gate it found and --no-redundancy-check overrides)."},
 	},
 }
 
@@ -489,7 +534,7 @@ that way: magus affected generate --no-default-charms | magus affected ci --plan
 		{Code: 0, Meaning: "Every affected project's target succeeded. An empty affected set is also 0: nothing changed is a pass, not a fault, so a CI job gating on this stays green on a docs-only commit."},
 		{Code: 1, Meaning: "At least one target failed, already reported with the path to its captured log."},
 		{Code: 2, Meaning: "Misuse: no target named, or --step without an interactive terminal."},
-		{Code: 75, Meaning: "Nothing ran, and trying again later would succeed; 75 is EX_TEMPFAIL, the transient-failure convention. A selected project's workspace lock or the machine's build budget was held by another magus invocation (magus never queues behind one; the error names the holder's pid, command and directory), or a ci gate was deferred as redundant under load (MGS3010; the error names the green gate it found and --no-redundancy-check overrides)."},
+		{Code: 75, Meaning: "Nothing ran, and trying again later would succeed; 75 is EX_TEMPFAIL, the transient-failure convention. Another magus invocation held a selected project's workspace lock (refused at once; the error names the holder's pid, command and directory); the machine budget stayed full past budget_wait (MGS3009) or memory was under pressure (MGS3053); a later gate on the same tree superseded this one (MGS3014); or a ci gate was deferred as redundant (MGS3010; the error names the green gate it found and --no-redundancy-check overrides)."},
 	},
 }
 
@@ -1291,7 +1336,8 @@ var serverBrokerCommand = command.Command{
 	Long: `The broker holds this host's capacity: the concurrency slots and declared
 memory_mb every magus on it shares, and the services runs keep warm between
 them. Every run asks it before starting a step; a step that does not fit
-alongside what other invocations hold is refused with MGS3009 (exit 75).
+alongside what other invocations hold waits up to budget_wait, then is
+refused with MGS3009 (exit 75).
 
 A run starts a broker when none answers, and prints one line saying so. It
 loads no workspace, records no telemetry and listens on a unix socket only

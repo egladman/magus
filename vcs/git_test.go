@@ -3336,21 +3336,24 @@ func TestGitRegisteredCheckouts(t *testing.T) {
 		got[i].Root = realPath(got[i].Root)
 	}
 	assert.Equal(t, []types.RegisteredCheckout{
-		{Root: realPath(dir), Primary: true, Head: head},
+		{Root: realPath(dir), Primary: true, Head: head, Branch: gitTestOutput(t, dir, "branch", "--show-current")},
 		{Root: filepath.Join(realPath(parent), "gone"), Head: head},
 		{Root: realPath(locked), Head: head, Locked: true, LockReason: "in use"},
-		{Root: realPath(plain), Head: head},
+		{Root: realPath(plain), Head: head, Branch: "topic"},
 	}, got)
 }
 
-// An unborn branch has no revision, and a lock with no reason is still a lock.
+// An unborn branch has a name and no revision. A lock with no reason is still a lock,
+// and a bare repository has neither head nor branch.
 func TestParseWorktreeList(t *testing.T) {
 	t.Parallel()
 	out := fmt.Sprintf("worktree /r\x00HEAD %s\x00branch refs/heads/main\x00\x00worktree /w\x00HEAD %s\x00detached\x00locked\x00prunable gitdir file points to non-existent location\x00\x00", strings.Repeat("0", 40), strings.Repeat("a", 40))
 	assert.Equal(t, []types.RegisteredCheckout{
-		{Root: "/r", Primary: true},
+		{Root: "/r", Primary: true, Branch: "main"},
 		{Root: "/w", Head: strings.Repeat("a", 40), Locked: true},
-	}, parseWorktreeList(out))
+	}, ParseWorktreeList(out))
+	assert.Equal(t, []types.RegisteredCheckout{{Root: "/r.git", Primary: true, Bare: true}},
+		ParseWorktreeList("worktree /r.git\x00bare\x00\x00"))
 }
 
 // UnpublishedRevisions names the commits no remote-tracking ref and no base reaches, and
@@ -3382,36 +3385,6 @@ func TestGitUnpublishedRevisions(t *testing.T) {
 	_, err = g.UnpublishedRevisions(t.Context(), clone, "HEAD", "no-such-branch")
 	require.Error(t, err, "a base naming nothing is not an empty reach")
 	_, err = g.UnpublishedRevisions(t.Context(), clone, "HEAD", "")
-	require.Error(t, err)
-}
-
-// A worker's change has landed once every path it touched reads the same in the root's
-// HEAD, whatever ids carried it there and whatever else came with them.
-func TestGitUnlandedPaths(t *testing.T) {
-	root := testkit.NewRepository(t, map[string]string{"a.txt": "a\n", "b.txt": "b\n"})
-	worker := root.AddWorktree("worker")
-	require.NoError(t, os.Remove(worker.Path("b.txt")))
-	picked := worker.Commit("work", map[string]string{"a.txt": "a2\n", "c.txt": "c\n"})
-	var g types.LandingReporter = gitVCS{}
-
-	got, err := g.UnlandedPaths(t.Context(), root.Root(), picked, "HEAD")
-	require.NoError(t, err)
-	assert.Equal(t, []string{"a.txt", "b.txt", "c.txt"}, got, "nothing landed yet; the deletion counts")
-
-	root.Git("cherry-pick", "--no-commit", picked)
-	root.Commit("pick", map[string]string{"d.txt": "extra\n"})
-	objects := root.Git("count-objects")
-	got, err = g.UnlandedPaths(t.Context(), root.Root(), picked, "HEAD")
-	require.NoError(t, err)
-	assert.Empty(t, got, "a pick under a new id with an extra file landed")
-	assert.Equal(t, objects, root.Git("count-objects"), "the comparison writes no object")
-
-	root.Commit("edit", map[string]string{"c.txt": "changed\n"})
-	got, err = g.UnlandedPaths(t.Context(), root.Root(), picked, "HEAD")
-	require.NoError(t, err)
-	assert.Equal(t, []string{"c.txt"}, got)
-
-	_, err = g.UnlandedPaths(t.Context(), root.Root(), picked, "")
 	require.Error(t, err)
 }
 

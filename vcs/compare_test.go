@@ -334,7 +334,7 @@ func (s *missingCommitsSuite) TestABranchFarAheadCostsNoGitCallPerCommit() {
 			logs++
 		}
 	}
-	s.Equal(3, logs, "one log per side, then the path-narrowed candidates:\n%s", logged)
+	s.Equal(4, logs, "one log per side, then Reached's path-narrowed candidates and its count:\n%s", logged)
 }
 
 func (s *missingCommitsSuite) TestADifferentCommitSharingASubjectIsMissing() {
@@ -367,6 +367,22 @@ func (s *missingCommitsSuite) TestACommitAndItsRevertLeaveNothingMissing() {
 	s.Zero(s.missing())
 }
 
+func (s *missingCommitsSuite) TestAPathWithEdgeWhitespaceIsNotReadAsItsTrimmedName() {
+	s.repo.Git("switch", "-q", "side")
+	s.repo.Commit("spaced", map[string]string{" lead": "x\n", "trail ": "x\n"})
+	s.repo.Git("switch", "-q", s.main)
+	paths := []string{" lead", "trail "}
+
+	for _, r := range []revisionReader{gitVCS{}, treeless{}} {
+		differ, err := DifferingPaths(s.T().Context(), r, s.repo.Root(), s.main, "side", paths)
+		s.Require().NoError(err)
+		s.Equal(paths, differ)
+		byRevision, err := DifferingPathsByRevision(s.T().Context(), r, s.repo.Root(), "side", map[string][]string{s.main: paths})
+		s.Require().NoError(err)
+		s.Equal(paths, byRevision[s.main])
+	}
+}
+
 // treeless declines DiffTrees, as hg, jj and sapling do.
 type treeless struct{ gitVCS }
 
@@ -395,10 +411,12 @@ func (s *missingCommitsSuite) TestASquashLandingADeletionIsHeldByEveryBackend() 
 	s.Zero(got)
 }
 
-func (s *missingCommitsSuite) TestATreeDiffThatFailsProvesNothing() {
+func (s *missingCommitsSuite) TestATreeDiffThatFailsIsAnError() {
 	s.repo.Commit("squash", map[string]string{"lock": "one\n2\n3\n4\n5\n6\n7\n8\n9\n"})
 
-	s.False(contentOnBranch(s.T().Context(), brokenTrees{}, s.repo.Root(), s.main, "side"))
+	_, err := missingCommits(s.T().Context(), brokenTrees{}, s.repo.Root(), s.main, "side")
+
+	s.ErrorContains(err, "diff-tree failed")
 }
 
 func (s *missingCommitsSuite) TestAnUnknownRevisionIsAnError() {
@@ -498,5 +516,5 @@ func (s *missingCommitsSuite) TestCommitsSharingASubjectDiffEachCommitOnce() {
 
 	s.Require().NoError(err)
 	s.Equal(2, missing)
-	s.Equal(6, counted.diffs, "five commits once each, then the net patch")
+	s.Equal(5, counted.diffs, "five commits once each")
 }

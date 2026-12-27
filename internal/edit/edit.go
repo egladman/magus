@@ -428,7 +428,8 @@ func positionAt(content []byte, offset int) types.EditPosition {
 
 // compose writes spans, sorted and disjoint, into before.
 func compose(before []byte, spans []span) []byte {
-	var after bytes.Buffer
+	// Not nil even when empty: a grader reads a nil after as a removed file.
+	after := bytes.NewBuffer([]byte{})
 	prev := 0
 	for _, s := range spans {
 		after.Write(before[prev:s.start])

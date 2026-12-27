@@ -33,7 +33,11 @@ import (
 // v7 adds Jobs, the log of terminal job outcomes the model-tier lens reads.
 // v8 adds each job outcome's parent, projects and work profile, which the grouping lens reads.
 // v9 adds Outcome.Curve, the run's memory over its own duration.
-const HistoryVersion object.Version = "magus.forecast-history/v1alpha1"
+const HistoryVersion object.Version = "magus.forecast-history/v1alpha2"
+
+// historyKindVersion keeps a job outcome's evidence under kind and spells findings prose.
+// Job outcomes outlive their rows and cannot be rebuilt, so [upgradeHistory] converts it.
+const historyKindVersion object.Version = "magus.forecast-history/v1alpha1"
 
 // SampleWindow is the rolling window for duration percentiles (100 runs ≈ 5 CI days).
 const SampleWindow = 100
@@ -930,6 +934,110 @@ func historyLog(path string) (file.JSONL[historyLine], error) {
 	})
 }
 
+// upgradeHistory rewrites a history at [historyKindVersion] at [HistoryVersion] once, under
+// the store's lock. Any other file is left for Load to judge. Like a compaction, the rewrite
+// drops a last line no writer finished.
+func upgradeHistory(ctx context.Context, path string) error {
+	read, err := codeclines.Read(path)
+	if err != nil || !holdsVersion(read, historyKindVersion) {
+		return err
+	}
+	err = codeclines.Locked(ctx, path, func() error {
+		read, err := codeclines.Read(path)
+		if err != nil || !holdsVersion(read, historyKindVersion) {
+			return err
+		}
+		lines := make([][]byte, 0, len(read.Lines))
+		for _, l := range read.Lines {
+			b, err := evidenceNamed(l.Text)
+			if err != nil {
+				return fmt.Errorf("line %d: %w", l.N, err)
+			}
+			lines = append(lines, b)
+		}
+		return codeclines.Rewrite(path, lines, 0o644)
+	})
+	if err != nil {
+		return fmt.Errorf("forecast: upgrade history %q from %s to %s: %w", path, historyKindVersion, HistoryVersion, err)
+	}
+	return nil
+}
+
+// holdsVersion reports whether the last workspace line of f is at version v. A line that
+// does not decode reports false.
+func holdsVersion(f codeclines.File, v object.Version) bool {
+	var at object.Version
+	for _, l := range f.Lines {
+		var line struct {
+			Workspace *struct {
+				Version object.Version `json:"api_version"`
+			} `json:"workspace"`
+		}
+		if json.Unmarshal(l.Text, &line) != nil {
+			return false
+		}
+		if line.Workspace != nil {
+			at = line.Workspace.Version
+		}
+	}
+	return at == v
+}
+
+// evidenceNamed is one line of a [historyKindVersion] history as [HistoryVersion] writes it.
+// A job outcome holding both kind and evidence is refused: neither can be told for the one
+// it means.
+func evidenceNamed(text []byte) ([]byte, error) {
+	var line map[string]json.RawMessage
+	if err := json.Unmarshal(text, &line); err != nil {
+		return nil, err
+	}
+	if raw, ok := line["workspace"]; ok {
+		var w map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &w); err != nil {
+			return nil, err
+		}
+		version, err := json.Marshal(HistoryVersion)
+		if err != nil {
+			return nil, err
+		}
+		w["api_version"] = version
+		if line["workspace"], err = json.Marshal(w); err != nil {
+			return nil, err
+		}
+	}
+	raw, ok := line["job"]
+	if !ok {
+		return json.Marshal(line)
+	}
+	var o map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &o); err != nil {
+		return nil, err
+	}
+	stored, ok := o["kind"]
+	if !ok {
+		return json.Marshal(line)
+	}
+	if _, both := o["evidence"]; both {
+		return nil, fmt.Errorf("job outcome holds both kind and evidence")
+	}
+	var evidence types.JobEvidence
+	if err := json.Unmarshal(stored, &evidence); err != nil {
+		return nil, err
+	}
+	if evidence == "prose" {
+		evidence = types.JobEvidenceFindings
+	}
+	var err error
+	if o["evidence"], err = json.Marshal(evidence); err != nil {
+		return nil, err
+	}
+	delete(o, "kind")
+	if line["job"], err = json.Marshal(o); err != nil {
+		return nil, err
+	}
+	return json.Marshal(line)
+}
+
 // UnsupportedVersionError is a history file a newer magus wrote. Load leaves the file
 // alone: rewriting it would drop the fields this build cannot decode.
 type UnsupportedVersionError struct {
@@ -952,6 +1060,9 @@ func (e *UnsupportedVersionError) Is(target error) bool {
 // History). A last line no writer finished is an append in flight and is left unread.
 func (h *History) Load(ctx context.Context, path string) error {
 	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := upgradeHistory(ctx, path); err != nil {
 		return err
 	}
 	log, err := historyLog(path)
@@ -1047,6 +1158,9 @@ func (h *History) lines() []historyLine {
 // Such a writer keeps what IT learned and replays that here instead. ctx bounds only
 // the wait for the lock.
 func UpdateHistory(ctx context.Context, path string, fn func(*History) error) error {
+	if err := upgradeHistory(ctx, path); err != nil {
+		return err
+	}
 	log, err := historyLog(path)
 	if err != nil {
 		return fmt.Errorf("update history: %w", err)
@@ -1282,6 +1396,21 @@ func curveProfile(outcomes []Outcome, shape Shape) budget.Profile {
 // the two. A percentile rather than the maximum, so one run that burst wide does not
 // size every run after it.
 func (x MeasuredRuns) Width(project, target string, shape Shape) (sameShape, anyShape Measurement) {
+	return x.sizeWidth(project, target, shape, widthSlots)
+}
+
+// UsedWidth returns how many slots target's runs in project kept busy, over the runs
+// [MeasuredRuns.Width] reads and split the same way.
+//
+// It is the 75th percentile of CPU time over wall time, rounded up and never below
+// one. A saturated claim is never doubled. A tool that ignores its grant counts at what
+// it used, which Width can understate.
+func (x MeasuredRuns) UsedWidth(project, target string, shape Shape) (sameShape, anyShape Measurement) {
+	return x.sizeWidth(project, target, shape, usedSlots)
+}
+
+// sizeWidth folds size over the runs of target that measured a width, split by shape.
+func (x MeasuredRuns) sizeWidth(project, target string, shape Shape, size func([]Outcome) Measurement) (sameShape, anyShape Measurement) {
 	for _, s := range targetHistories(x.projects[project], target) {
 		var same, all []Outcome
 		for _, o := range s.RecentOutcomes {
@@ -1293,9 +1422,100 @@ func (x MeasuredRuns) Width(project, target string, shape Shape) (sameShape, any
 				same = append(same, o)
 			}
 		}
-		sameShape, anyShape = sameShape.fold(widthSlots(same)), anyShape.fold(widthSlots(all))
+		sameShape, anyShape = sameShape.fold(size(same)), anyShape.fold(size(all))
 	}
 	return sameShape, anyShape
+}
+
+// usedSlots is the width runs kept busy, as [MeasuredRuns.UsedWidth] describes.
+func usedSlots(runs []Outcome) Measurement {
+	if len(runs) == 0 {
+		return Measurement{}
+	}
+	return Measurement{Value: max((usedMilli(runs)+999)/1000, 1), Runs: len(runs)}
+}
+
+// usedMilli is the 75th percentile of runs' CPU time over wall time, in thousandths of
+// a core.
+func usedMilli(runs []Outcome) int64 {
+	milli := make([]int64, len(runs))
+	for i, o := range runs {
+		milli[i] = o.CPUMs * 1000 / o.DurationMs
+	}
+	return percentile(milli, 0.75)
+}
+
+// GrantRuns is a target's full runs that held one grant of slots.
+type GrantRuns struct {
+	// Slots is the grant every run counted here held.
+	Slots int
+	Runs  int
+	// WallMs is the runs' median wall time.
+	WallMs int64
+	// CPUMilli is what [MeasuredRuns.UsedWidth] rounds up: the 75th percentile of CPU
+	// time over wall time, in thousandths of a core.
+	CPUMilli int64
+}
+
+// SlotSeconds is what one run at this grant costs the rest of the machine: the slots
+// it held, for as long as it held them.
+func (g GrantRuns) SlotSeconds() float64 {
+	return float64(g.Slots) * float64(g.WallMs) / 1000
+}
+
+// Saturated reports whether the grant, rather than the target, set the runs' width.
+// It is the rule [MeasuredRuns.Width] doubles a claim by.
+func (g GrantRuns) Saturated() bool {
+	return g.CPUMilli >= saturatedMilli*int64(g.Slots)
+}
+
+// Grants returns the full runs of each target in project, keyed by bare target name
+// and grouped by the slots they held, narrowest first. Narrowed runs are left out, as
+// a full run's claim leaves them out. Where several spells serve a target, it answers
+// for the one whose runs used the most.
+func (x MeasuredRuns) Grants(project string) map[string][]GrantRuns {
+	out := map[string][]GrantRuns{}
+	used := map[string]int64{}
+	// Sorted, so two spells that used the same always answer with the same one.
+	for _, key := range slices.Sorted(maps.Keys(x.projects[project])) {
+		var runs []Outcome
+		for _, o := range x.projects[project][key].RecentOutcomes {
+			if measuredWidth(o) && !o.narrowed() {
+				runs = append(runs, o)
+			}
+		}
+		if len(runs) == 0 {
+			continue
+		}
+		name := key
+		if i := strings.LastIndex(key, "/"); i >= 0 {
+			name = key[i+1:]
+		}
+		milli := usedMilli(runs)
+		if _, seen := out[name]; seen && used[name] >= milli {
+			continue
+		}
+		out[name], used[name] = grantRuns(runs), milli
+	}
+	return out
+}
+
+// grantRuns groups runs by the slots they held, narrowest first.
+func grantRuns(runs []Outcome) []GrantRuns {
+	held := map[int][]Outcome{}
+	for _, o := range runs {
+		held[o.Slots] = append(held[o.Slots], o)
+	}
+	out := make([]GrantRuns, 0, len(held))
+	for slots, group := range held {
+		wall := make([]int64, len(group))
+		for i, o := range group {
+			wall[i] = o.DurationMs
+		}
+		out = append(out, GrantRuns{Slots: slots, Runs: len(group), WallMs: percentile(wall, 0.5), CPUMilli: usedMilli(group)})
+	}
+	slices.SortFunc(out, func(a, b GrantRuns) int { return cmp.Compare(a.Slots, b.Slots) })
+	return out
 }
 
 // widthSlots sizes a slot claim from runs that each measured a width, as

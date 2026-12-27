@@ -3,6 +3,7 @@
 // adapter. An analyzer nothing names here never runs.
 //
 //	magus buzz analyzers.buzz -- [--only <name>] [<path>...]
+import "fs";
 import "os";
 import "assert";
 import "magus";
@@ -74,14 +75,23 @@ import "hack/lint/whole-tree-targets-key-on-the-go-tree" as wholetree;
 final MECHANICAL = analyzer\Tier.mechanical;
 final MEASURED = analyzer\Tier.measured;
 
-// WALK leaves out gen, tracked output no ignore rule excludes, and other checkouts.
-// It keeps the generated trees a rule reads, and the ignored .claude rules read.
-final WALK = analyzer\Walk{
-    pruned = ["node_modules", ".pnpm-store", ".testcache", "gen"],
-    prunedPaths = [".claude/worktrees", ".claude/tmp"],
-    keptPaths = ["docs/site/diagrams/gen", "internal/handler/mcp/gen"],
-    keptIgnored = [".claude"],
-};
+// walk leaves out gen, tracked output no ignore rule excludes, other checkouts, and each
+// shipped skill's installed scripts, whose source is judged. It keeps the generated trees
+// a rule reads, and the ignored .claude rules read.
+fun walk(shipped: [str]) > analyzer\Walk {
+    final pruned = mut [".claude/worktrees", ".claude/tmp"];
+    foreach (name in shipped) {
+        foreach (dest in skills\DESTINATIONS) {
+            pruned.append("{dest}/{name}/script");
+        }
+    }
+    return analyzer\Walk{
+        pruned = ["node_modules", ".pnpm-store", ".testcache", "gen"],
+        prunedPaths = pruned,
+        keptPaths = ["docs/site/diagrams/gen", "internal/handler/mcp/gen"],
+        keptIgnored = [".claude"],
+    };
+}
 
 // rule is the hack/lint rule name as an analyzer. rootOnly keeps check to the root project's
 // files; every other project's lint runs the rule over its own through prose-lint.buzz.
@@ -102,7 +112,7 @@ fun rule(name: str, tier: analyzer\Tier, reads: [str], check: fun (files: [Path]
 }
 
 // rules is every hack/lint rule that runs.
-fun rules() > [analyzer\Analyzer] {
+fun rules(w: analyzer\Walk) > [analyzer\Analyzer] {
     return [
         lockfiles\lockfiles(),
         rule("trusted-jobs-restore-no-actions-cache", tier: MECHANICAL, reads: trustedcache\reads(), check: trustedcache\check),
@@ -127,7 +137,7 @@ fun rules() > [analyzer\Analyzer] {
         rule("banned-words", tier: MECHANICAL, reads: bannedwords\reads(), check: bannedwords\check),
         rule("no-hand-bound-flags", tier: MECHANICAL, reads: handboundflags\reads(), check: handboundflags\check),
         rule("no-throw", tier: MEASURED, reads: nothrow\reads(), check: nothrow\check, rootOnly: true),
-        rule("names-say-what-not-where", tier: MECHANICAL, reads: namessaywhat\reads(), check: namessaywhat\checker(WALK)),
+        rule("names-say-what-not-where", tier: MECHANICAL, reads: namessaywhat\reads(), check: namessaywhat\checker(w)),
         rule("provider-io-is-buzz", tier: MECHANICAL, reads: providerio\reads(), check: providerio\check),
         rule("hack-scripts-start-with-a-verb", tier: MECHANICAL, reads: hackverbs\reads(), check: hackverbs\check),
         rule("hack-scripts-parse-argv-with-flags", tier: MECHANICAL, reads: scriptflags\reads(), check: scriptflags\check),
@@ -175,11 +185,11 @@ fun rules() > [analyzer\Analyzer] {
 
 // footprint is hack/lint/run.buzz's check over globs, every rule's reads. It reads
 // magusfile.buzz, where its findings sit, and walks the tree itself.
-fun footprint(globs: [str]) > analyzer\Analyzer {
+fun footprint(globs: [str], w: analyzer\Walk) > analyzer\Analyzer {
     return adapter\rule(lintrun\FOOTPRINT, tier: MECHANICAL, fix: "Key what the rules read in the conventions target.",
         source: "hack/lint/run.buzz", reads: ["magusfile.buzz"],
         check: fun (files: [Path]) > [Finding] !> any {
-            final found = lintrun\footprint(globs, w: WALK);
+            final found = lintrun\footprint(globs, w: w);
             if (found.error -> e) {
                 throw e.message;
             }
@@ -199,8 +209,8 @@ final STATISTICS_REASON = "a workspace statistic; judged on the project's whole 
 
 // plan is every analyzer this repository runs: the library's, the rules, then the
 // footprint over their reads. A narrowed run declines STATISTICS.
-fun plan(spells: [magus\Spell], narrowed: bool = false) > analyzer\Plan {
-    final own = rules();
+fun plan(spells: [magus\Spell], w: analyzer\Walk, narrowed: bool = false) > analyzer\Plan {
+    final own = rules(w);
     final use = [stubs\stubs(spells)];
     final globs = mut [<str>];
     foreach (a in use + own) {
@@ -210,24 +220,25 @@ fun plan(spells: [magus\Spell], narrowed: bool = false) > analyzer\Plan {
     }
     final kept = mut [<analyzer\Analyzer>];
     final declines = mut [<analyzer\Declined>];
-    foreach (a in own + [footprint(globs)]) {
+    foreach (a in own + [footprint(globs, w: w)]) {
         if (narrowed and STATISTICS.indexOf(a.name) != null) {
             declines.append(analyzer\declined(a, reason: STATISTICS_REASON));
         } else {
             kept.append(a);
         }
     }
-    return analyzer\Plan{ use = use, decline = declines, own = kept, walk = WALK };
+    return analyzer\Plan{ use = use, decline = declines, own = kept, walk = w };
 }
 
 fun main(args: [str]) > void !> any {
     final spells = magus\describe.spell();
-    final names = analyzer\listed(plan(spells)).map(fun (i: int, a: analyzer\Analyzer) > str => a.name);
+    final w = walk(fs\listDir(skills\SHIPPED));
+    final names = analyzer\listed(plan(spells, w: w)).map(fun (i: int, a: analyzer\Analyzer) > str => a.name);
     final parsed = runner\parse(args, names: names);
     if (parsed.error -> failure) {
         throw failure.message;
     }
-    final code = runner\lint(args, plan: plan(spells, narrowed: parsed.value!.paths.len() > 0));
+    final code = runner\lint(args, plan: plan(spells, w: w, narrowed: parsed.value!.paths.len() > 0));
     if (code.error -> e) {
         throw e.message;
     }
@@ -237,7 +248,7 @@ fun main(args: [str]) > void !> any {
 }
 
 test "a narrowed selection declines the three workspace statistics with their reason" {
-    final narrowed = plan([<magus\Spell>], narrowed: true);
+    final narrowed = plan([<magus\Spell>], w: walk([<str>]), narrowed: true);
     final declined = narrowed.decline.map(fun (i: int, d: analyzer\Declined) > str => d.name);
     assert\equal(declined, want: STATISTICS, message: "declined");
     foreach (d in narrowed.decline) {
@@ -251,7 +262,7 @@ test "a narrowed selection declines the three workspace statistics with their re
 }
 
 test "an unnarrowed selection runs the three workspace statistics" {
-    final whole = plan([<magus\Spell>]);
+    final whole = plan([<magus\Spell>], w: walk([<str>]));
     assert\equal(whole.decline.len(), want: 0, message: "declined");
     final ran = analyzer\listed(whole).map(fun (i: int, a: analyzer\Analyzer) > str => a.name);
     foreach (name in STATISTICS) {
@@ -260,7 +271,7 @@ test "an unnarrowed selection runs the three workspace statistics" {
 }
 
 test "a declined analyzer prints with its reason" {
-    final lines = runner\declinedLines(plan([<magus\Spell>], narrowed: true));
+    final lines = runner\declinedLines(plan([<magus\Spell>], w: walk([<str>]), narrowed: true));
     assert\equal(lines.len(), want: 3, message: "lines");
     assert\equal(lines[0], want: "analyzers: declined code-follows-mined-precedents: {STATISTICS_REASON}", message: "first line");
 }

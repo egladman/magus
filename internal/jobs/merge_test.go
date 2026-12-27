@@ -168,7 +168,7 @@ func TestALandingSweepStopsOnceItsContextIsDone(t *testing.T) {
 }
 
 // A single squash can contain both jobs without preserving either branch in its ancestry.
-func TestLandedJobsEndWhenSquashedIntoOneBaseCommit(t *testing.T) {
+func TestReachedJobsEndWhenSquashedIntoOneBaseCommit(t *testing.T) {
 	repo := testkit.NewRepository(t, map[string]string{"a.go": "package a\n", "b.go": "package b\n", "c.go": "package c\n", "d.go": "package d\n"})
 	root := repo.Root()
 	seedRev := repo.Head()
@@ -204,7 +204,7 @@ func TestLandedJobsEndWhenSquashedIntoOneBaseCommit(t *testing.T) {
 		head := wt.Head()
 		assert.Equal(t, job.StateNoReturn, got[id].State, id)
 		var base, short string
-		_, err := fmt.Sscanf(got[id].EndReason, "its work landed on origin/main at %s the 1 changed path(s) at %s", &base, &short)
+		_, err := fmt.Sscanf(got[id].EndReason, "its work reached origin/main at %s the 1 changed path(s) at %s", &base, &short)
 		require.NoError(t, err, got[id].EndReason)
 		assert.True(t, strings.HasPrefix(squash, strings.TrimSuffix(base, ":")), "names the squash commit: %s", got[id].EndReason)
 		assert.True(t, strings.HasPrefix(head, short), "names the job's own HEAD: %s", got[id].EndReason)
@@ -271,7 +271,7 @@ func TestARunningRowWithNoResultEndsWhenItsCommittedWorkLanded(t *testing.T) {
 
 	assert.Equal(t, job.StateNoReturn, got.State)
 	assert.True(t, got.Landed)
-	assert.Contains(t, got.EndReason, "its work landed on origin/main")
+	assert.Contains(t, got.EndReason, "its work reached origin/main")
 }
 
 // main-green-proto was ended under its worker once part of its diff was on
@@ -373,10 +373,58 @@ func workerMergedIntoIntegration(t *testing.T, state job.State, dirty bool) {
 	ended := exited("job-a", wa, "a.go")
 	ended.State, ended.Updated = job.StateNoReturn, got["job-a"].Updated
 	ended.Landed = true
-	ended.EndReason = fmt.Sprintf("its work landed in integration job integration at %s: the 1 changed path(s) at %s in %s read the same there",
+	ended.EndReason = fmt.Sprintf("its work reached integration job integration at %s: the 1 changed path(s) at %s in %s read the same there",
 		integration.Head()[:7], wa.Head()[:7], wa.Root())
 	assert.Equal(t, ended, got["job-a"])
 	assert.Equal(t, state, got["job-b"].State, "named by the integration row, but its checkout lacks the work")
+}
+
+// reachedWordingSuite pins how an end reason says a base holds a job's work when
+// its paths read otherwise there.
+type reachedWordingSuite struct {
+	suite.Suite
+	repo, wt *testkit.Repo
+	seed     string
+}
+
+func TestReachedWording(t *testing.T) { suite.Run(t, new(reachedWordingSuite)) }
+
+func (s *reachedWordingSuite) SetupTest() {
+	s.repo = testkit.NewRepository(s.T(), map[string]string{"a.go": "package a\n"})
+	s.seed = s.repo.Head()
+	s.wt = s.repo.AddWorktree("job")
+	s.wt.Write("a.go", "package a // job\n")
+	s.wt.Git("commit", "-q", "-am", "job")
+}
+
+func (s *reachedWordingSuite) ended() job.Job {
+	s.repo.Git("update-ref", "refs/remotes/origin/main", s.repo.Head())
+	store := tempStore(s.T(), s.repo.Root())
+	store.notices = io.Discard
+	plant(s.T(), store, job.Job{ID: "job", State: job.StateRunning, Checkpoint: s.seed, CheckoutRoot: s.wt.Root(),
+		Paths: job.Paths{Write: []string{"a.go"}}, Updated: 1})
+	return states(s.T(), store)["job"]
+}
+
+// The later edit conflicts with a merge, so only the squash commit itself holds the work.
+func (s *reachedWordingSuite) TestASquashEditedOnTheSameLineSinceIsHeldByItsCommit() {
+	s.repo.Commit("squash", map[string]string{"a.go": "package a // job\n"})
+	s.repo.Commit("later", map[string]string{"a.go": "package a // later\n"})
+
+	got := s.ended()
+
+	s.Equal(job.StateNoReturn, got.State)
+	s.Contains(got.EndReason, "read the same at one commit there, though 1 read otherwise since the base edited them")
+}
+
+func (s *reachedWordingSuite) TestAMergedHeadEditedSinceIsNotSaidToReadTheSame() {
+	s.repo.Git("merge", "-q", "--no-ff", "-m", "merge job", "job")
+	s.repo.Commit("later", map[string]string{"a.go": "package a // later\n"})
+
+	got := s.ended()
+
+	s.Equal(job.StateNoReturn, got.State)
+	s.Contains(got.EndReason, "are in its history, though 1 read otherwise since the base edited them")
 }
 
 type unmergedSuite struct {

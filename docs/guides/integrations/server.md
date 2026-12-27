@@ -49,9 +49,10 @@ MAGUS_CONCURRENCY=4 magus run build
 
 That limit is per process. The **host capacity** is the one that spans them: every
 `magus run` and `magus affected` takes its concurrency slots and its declared
-`memory_mb` from the broker, so runs in separate worktrees are refused rather than each
-admitting a full machine's worth of work. See
-[Concurrency](../../concepts/concurrency.md#across-the-whole-machine-the-budget) and
+`memory_mb` from the broker, so runs in separate worktrees wait for room rather than each
+admitting a full machine's worth of work. A run kept out waits up to `budget_wait`, 30
+minutes by default, then is refused; `--budget-wait 0` refuses at once. See
+[Concurrency](../../concepts/concurrency.md#what-takes-a-seat) and
 [MGS3009](../../reference/codes/sandbox/MGS3009.md).
 
 The broker arbitrates capacity; it does not run your work. A top-level `magus run`

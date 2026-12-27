@@ -576,7 +576,10 @@ func (d *VerdictDir) Poll(context.Context) (types.VerdictBatch, error) {
 				if batch.Bundles == nil {
 					batch.Bundles = map[string]string{}
 				}
-				batch.Bundles[v.Change.ID] = bundle
+				// Several rungs regenerate one change; apply keeps the first merge it reads.
+				if _, ok := batch.Bundles[v.Change.ID]; !ok {
+					batch.Bundles[v.Change.ID] = bundle
+				}
 			}
 		}
 	}

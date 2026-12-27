@@ -12,10 +12,9 @@ import (
 // blob of any other. Bump it whenever an older reader would misread a newer
 // blob: an opcode, constant kind or AST field added, renumbered or reordered.
 //
-// v23 adds the sized integer constant kind, the sized opcodes OpRawConv,
-// OpSizedCheck, OpSizedIs and OpSizedConv, and the checker's sized marks on
-// AST nodes.
-const BytecodeVersion uint16 = 23
+// v24 adds an object declaration's conformance list, each protocol qualified
+// by its module, and marks a protocol test with IsProtocolBit.
+const BytecodeVersion uint16 = 24
 
 var (
 	// bcMagic prefixes the bytecode (.bo) blob; bdbMagic the debug-info (.bdb)
@@ -613,6 +612,8 @@ func (e *enc) node(n ast.Node) error {
 				return err
 			}
 		}
+		// What `is` and `as?` answer for a protocol rides on the declaration.
+		e.strings(v.Conforms)
 	case *ast.EnumDecl:
 		e.u8(nodeEnumDecl)
 		e.pos(p)
@@ -1704,7 +1705,11 @@ func (d *dec) node() (ast.Node, error) {
 			}
 			methods[i] = fd
 		}
-		return &ast.ObjectDecl{Pos: p, Name: name, Fields: fields, StaticFields: statics, Methods: methods}, nil
+		conforms, err := d.strings()
+		if err != nil {
+			return nil, err
+		}
+		return &ast.ObjectDecl{Pos: p, Name: name, Fields: fields, StaticFields: statics, Methods: methods, Conforms: conforms}, nil
 	case nodeEnumDecl:
 		name, err := d.string()
 		if err != nil {

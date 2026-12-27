@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -172,7 +171,11 @@ func (a *Applier) Run(ctx context.Context, plan types.Plan) error {
 		for _, v := range batch.Verdicts {
 			r.accept(v)
 		}
-		maps.Copy(r.bundles, batch.Bundles)
+		for id, bundle := range batch.Bundles {
+			if _, ok := r.bundles[id]; !ok {
+				r.bundles[id] = bundle
+			}
+		}
 		for _, rej := range batch.Rejected {
 			r.reject(rej)
 		}
@@ -193,16 +196,6 @@ func (a *Applier) Run(ctx context.Context, plan types.Plan) error {
 			remaining += len(queues[gi])
 		}
 		if remaining == 0 {
-			return nil
-		}
-		if batch.Done && !progress {
-			for _, q := range queues {
-				for _, c := range q {
-					if err := r.wait(ctx, c, c.Head, types.CodeWaitBehind, "not validated in this run"); err != nil {
-						return err
-					}
-				}
-			}
 			return nil
 		}
 		if progress {
@@ -281,7 +274,27 @@ func (r *applyRun) accept(v types.Verdict) {
 	default:
 		v.Change = planned
 	}
-	r.got[planned.ID] = v
+	r.file(v)
+}
+
+// file keeps v unless its change holds a verdict of equal or higher rank. A green rung
+// above outranks a red one beneath; otherwise the first verdict read stands.
+func (r *applyRun) file(v types.Verdict) {
+	if held, ok := r.got[v.Change.ID]; ok && rank(v.Decision) <= rank(held.Decision) {
+		return
+	}
+	r.got[v.Change.ID] = v
+}
+
+func rank(d types.Decision) int {
+	switch d {
+	case types.DecisionMerge, types.DecisionMerged:
+		return 3
+	case types.DecisionKick:
+		return 2
+	case types.DecisionWait:
+	}
+	return 1
 }
 
 // reject holds a change whose verdict could not be read; nothing else is affected.
@@ -292,15 +305,18 @@ func (r *applyRun) reject(rej types.RejectedVerdict) {
 		return
 	}
 	planned := r.plan.Partitions[gi][pos]
-	r.got[planned.ID] = types.Verdict{Change: planned, Decision: types.DecisionWait, Code: types.CodeWaitRevalidate, Reason: "its verdict could not be read: " + rej.Reason}
+	r.file(types.Verdict{Change: planned, Decision: types.DecisionWait, Code: types.CodeWaitRevalidate, Reason: "its verdict could not be read: " + rej.Reason})
 }
 
 // settleFront settles what it can from the front of one partition's queue and returns
-// how many changes that was: none while the front's verdict, or a stack run's, is still
-// to come.
+// how many changes that was. Until the source is done, only a merge settles: a rung yet
+// to report may still cover the front.
 func (r *applyRun) settleFront(ctx context.Context, q []types.Change, done bool) (int, error) {
 	v, ok := r.got[q[0].ID]
-	if !ok {
+	switch {
+	case !ok && done:
+		return 1, r.wait(ctx, q[0], q[0].Head, types.CodeWaitBehind, "not validated in this run")
+	case !ok, !done && v.Decision != types.DecisionMerge:
 		return 0, nil
 	}
 	run := stackRun(q, r.caps.StackMerge == types.StackMergeAtomic && !r.DryRun)
@@ -1068,8 +1084,16 @@ func (r *applyRun) hand(ctx context.Context, rd *ready) (bool, error) {
 		return false, err
 	}
 	r.anchor = after
-	r.mergedEvent(ctx, c, Event{Kind: EventMerged, Change: c.ID, Commit: commit, ByProvider: res.ByProvider})
+	r.mergedEvent(ctx, c, Event{Kind: EventMerged, Change: c.ID, Commit: commit, ByProvider: res.ByProvider, Reason: coveredNote(v)})
 	return true, nil
+}
+
+// coveredNote names the gate that vouched for v's change when that was another's.
+func coveredNote(v types.Verdict) string {
+	if v.CoveredBy == "" {
+		return ""
+	}
+	return fmt.Sprintf("green on #%s's gate, which covered it", v.CoveredBy)
 }
 
 // A provider can acknowledge a merge before the remote advertises the new
@@ -1573,7 +1597,8 @@ func (r *applyRun) mergeRun(ctx context.Context, run []types.Change) (int, error
 	}
 	for _, st := range steps[:merged] {
 		r.merged[st.v.Change.ID] = true
-		r.mergedEvent(ctx, st.v.Change, Event{Kind: EventMerged, Change: st.v.Change.ID, Commit: st.v.Change.Head, ByProvider: res.ByProvider})
+		r.mergedEvent(ctx, st.v.Change, Event{Kind: EventMerged, Change: st.v.Change.ID, Commit: st.v.Change.Head, ByProvider: res.ByProvider,
+			Reason: coveredNote(st.v)})
 	}
 	if merged < len(steps) {
 		err := &partialMergeError{top: top.v.Change.ID, merged: merged, total: len(steps), cause: mergeErr}

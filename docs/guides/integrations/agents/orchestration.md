@@ -170,12 +170,23 @@ job. Widening a boundary and verifying a result are the forking session's.
 
 ## The broker holds one budget per machine
 
-Editing costs nothing; validation contends. Every magus run on the machine, in
-every worktree, takes its slots and memory from one budget the
-[broker](../server.md) holds, so N workers each running a check cannot start N
-budgets of work. A step the budget cannot seat is refused at once with
-MGS3009, naming who holds it, rather than queued. `magus server status` shows what is
-held and by whom. See [Concurrency](../../../concepts/concurrency.md#across-the-whole-machine-the-budget).
+Editing costs nothing. Every magus run on the machine, in every worktree, takes its
+slots and memory from one budget the [broker](../server.md) holds, so N workers each
+running a check cannot start N budgets of work. A seat in it is taken by what
+executes: a worker's check, `magus job fork` while it validates a row (1 slot and
+2048 MiB, read-only rows included), and `magus session --brief` when a session starts.
+
+A worker's check runs with `--budget-wait 0`, so a full budget refuses it at once with
+MGS3009, naming who holds it, and the check is filed owed. Any other run, a fork or the
+integrator's check included, waits up to `budget_wait` (30 minutes by default).
+
+A leased run also takes its job tree's validation seat before it asks the budget:
+`jobs.max_validations` runs at once per tree, 1 by default. A run past it waits for a
+sibling's run to end, with no bound, and `--budget-wait 0` does not refuse it. So under
+one root, workers run their checks one at a time unless the workspace raises the cap.
+
+`magus server status` shows what is held and by whom. See
+[What takes a seat](../../../concepts/concurrency.md#what-takes-a-seat).
 
 ## Each checkout gets its own ./magus
 

@@ -11,7 +11,7 @@ import (
 	"github.com/egladman/magus/vcs"
 )
 
-// missingCommitsFile holds [reached] answers beside jobs.jsonl. An answer
+// missingCommitsFile holds [vcs.Reached] answers beside jobs.jsonl. An answer
 // depends only on its two commits, so none goes stale. The last line per pair
 // is its entry. Its name keeps a commit-copy answer from being read as one.
 const missingCommitsFile = "reached-from.jsonl"

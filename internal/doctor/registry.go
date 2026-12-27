@@ -148,6 +148,16 @@ var allChecks = []checkDef{
 		},
 	},
 	{
+		Name:           "slots-declarations",
+		Doc:            "a target's declared slots, or its grant when it declares none, against the width its runs used and what the slots cost",
+		Code:           types.SlotsDeclarationDrift,
+		Evidence:       check.EvidenceMeasured,
+		NeedsWorkspace: true,
+		run: func(ctx context.Context, r *runner, projects []*types.Project) check.Check {
+			return r.checkSlotsDeclarations(ctx, projects)
+		},
+	},
+	{
 		Name:           "retry-declarations",
 		Doc:            "a target's declared retry_on_volatile against whether its retries have ever rescued a run",
 		Evidence:       check.EvidenceMeasured,

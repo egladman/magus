@@ -11,42 +11,42 @@ import (
 
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
-	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/vcs"
+	"github.com/egladman/magus/vcs/checkout"
 )
 
 type WorktreeSuite struct{ suite.Suite }
 
 func TestWorktree(t *testing.T) { suite.Run(t, new(WorktreeSuite)) }
 
-func (s *WorktreeSuite) TestPorcelain() {
-	text := "worktree /repo\nHEAD 1\nbranch refs/heads/main\n\nworktree /repo/topic\nHEAD 2\ndetached"
-	want := []worktree{{Path: "/repo", Branch: "main", Tip: "1"}, {Path: "/repo/topic", Branch: "(detached)", Tip: "2"}}
-	s.Equal(want, parseWorktrees(text))
-	s.Equal(want, parseWorktrees(strings.ReplaceAll(text, "\n", "\x00")+"\x00\x00"))
+func (s *WorktreeSuite) TestDisplayAndGuardLine() {
 	s.Equal("topic", displayPath("/repo/topic", "/repo"))
 	s.Equal("/repository", displayPath("/repository", "/repo"))
-
-	root := s.T().TempDir()
-	r := Reclaimer{Stat: func(_ context.Context, path string) (os.FileInfo, error) { return os.Lstat(path) }}
-	o, err := r.observe(s.T().Context(), worktree{Path: root}, "main")
-	s.Require().NoError(err)
-	s.Contains((policy{}).classify(o).Keys, "gone")
-	o, err = r.observe(s.T().Context(), worktree{Path: root, Tip: strings.Repeat("0", 40)}, "main")
-	s.Require().NoError(err)
-	s.Contains((policy{}).classify(o).Keys, "unborn")
-}
-
-func (s *WorktreeSuite) TestOwnership() {
-	roots := ownedRoots("/c", []string{"/extra/", ""})
-	s.True(owns("/c/magus/tmp/job", roots))
-	s.True(owns("/c/magus/checkouts/job", roots))
-	s.True(owns("/extra/a", roots))
-	s.True(owns("/r/.claude/worktrees/a", roots))
-	s.False(owns("/c/magus/tmpx/job", roots))
-	s.False(owns("/extra/../elsewhere", roots))
-	s.False(owns("/other", roots))
 	s.Empty(guardLine("/root space", "/elsewhere"))
 	s.Empty(guardLine("/root", "/else where"))
+}
+
+func (s *WorktreeSuite) TestThePlanKeepsItsKeyNames() {
+	now := time.Now()
+	rules := checkout.Rules{
+		Main: "/repos/magus", Own: "/repos/magus", Now: now, KeepRecent: time.Hour,
+		MadeBy: map[string]string{"/repos/magus-wt-made": "made"},
+		UsedBy: map[string][]string{"/repos/magus-wt-made": {"fix"}},
+	}
+	at := func(path string) checkout.Observation {
+		return checkout.Observation{Worktree: checkout.Worktree{Path: path, Branch: "agent-x", Head: "abc"}, Touched: now.Add(-2 * time.Hour)}
+	}
+	s.Equal([]string{"main", "own", "foreign"}, classify(rules, at("/repos/magus")).Keys)
+	s.Equal([]string{"foreign"}, classify(rules, at("/repos/magus-wt-adopted")).Keys)
+
+	held := at("/repos/magus-wt-made")
+	held.Dirty, held.Unpublished = 2, 1
+	s.Equal([]string{"dirty", "unique", "lease"}, classify(rules, held).Keys)
+
+	ours := vcs.CheckoutLockReason
+	adopted := at("/repos/magus-wt-adopted")
+	adopted.Lock = &ours
+	s.Equal([]string{"foreign", "locked"}, classify(rules, adopted).Keys)
 }
 
 func (s *WorktreeSuite) TestFixture() {
@@ -77,26 +77,34 @@ func (s *WorktreeSuite) TestFixture() {
 	s.Require().NoError(json.Unmarshal(data, &f))
 	recent, err := time.ParseDuration(f.KeepRecent)
 	s.Require().NoError(err)
-	var list types.JobList
+	usedBy := make(map[string][]string)
 	for _, j := range f.Jobs {
-		list.Jobs = append(list.Jobs, types.Job{Job: job.Job{ID: j.ID, State: j.State, CheckoutRoot: j.CheckoutRoot}})
+		if j.State.Live() {
+			usedBy[j.CheckoutRoot] = append(usedBy[j.CheckoutRoot], j.ID)
+		}
 	}
-	var trees []worktree
+	var trees []checkout.Worktree
 	for _, w := range f.Worktrees {
-		trees = append(trees, worktree{Path: w.Path, Branch: w.Branch})
+		trees = append(trees, checkout.Worktree{Path: w.Path, Branch: w.Branch, Head: "abc"})
 	}
-	pids, err := processesByTree(strings.Join(f.Lsof, "\n"), trees)
+	survey := checkout.Survey{
+		Root:      f.Own,
+		MadeBy:    func(context.Context) (map[string]string, error) { return nil, nil },
+		UsedBy:    func(context.Context) (map[string][]string, error) { return usedBy, nil },
+		Processes: func(context.Context) (string, error) { return strings.Join(f.Lsof, "\n"), nil },
+	}
+	rules, err := survey.Rules(s.T().Context(), trees, []string{"/work"}, recent)
 	s.Require().NoError(err)
-	p := policy{main: f.Main, own: f.Own, now: time.UnixMilli(f.Now), keepRecent: recent,
-		leases: liveLeases(list), pids: pids, roots: []string{"/work"}}
+	s.Equal(f.Main, rules.Main)
+	rules.Now = time.UnixMilli(f.Now)
 	got := make(map[string]Item)
 	var items []Item
 	for i, w := range f.Worktrees {
-		o := observed{worktree: trees[i], dirty: w.Dirty, unique: w.Unique, touched: p.now.Add(-time.Duration(w.IdleMinutes) * time.Minute)}
+		o := checkout.Observation{Worktree: trees[i], Dirty: w.Dirty, Unpublished: w.Unique, Touched: rules.Now.Add(-time.Duration(w.IdleMinutes) * time.Minute)}
 		if w.Locked != "" || w.LockedWithoutReason {
-			o.locked = &w.Locked
+			o.Lock = &w.Locked
 		}
-		item := p.classify(o)
+		item := classify(rules, o)
 		s.Equal(w.Want, item.Class, w.Path)
 		got[item.Name] = item
 		items = append(items, item)
@@ -108,7 +116,7 @@ func (s *WorktreeSuite) TestFixture() {
 	s.Equal([]string{"locked", "dirty", "unique", "lease", "recent"}, got[dir+"many"].Keys)
 	s.Equal([]string{"3 uncommitted files"}, got[dir+"dirty"].Reasons)
 	s.Equal([]string{"2 commits on no remote and not in the base"}, got[dir+"unique"].Reasons)
-	s.Equal([]string{"live job reclaim-disk-space (running)"}, got[dir+"leased"].Reasons)
+	s.Equal([]string{"reclaim-disk-space is working in it"}, got[dir+"leased"].Reasons)
 	s.Equal([]string{"the caller's own checkout", "touched 5m ago, within --keep-recent"}, got[dir+"own"].Reasons)
 	s.Equal([]string{"working directory of pid 4242"}, got[dir+"busy"].Reasons)
 	s.Len(pickChunk(items, len(items)), 3)

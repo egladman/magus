@@ -151,6 +151,7 @@ list items when the document is 200 words or more.
 | `uniform`; `list-parallel` checks grammatical shape and `repeated-opener` checks the words | done (`uniform` ships off) |
 | Protected spans in `-o json` and the text output; a fix that covers one is advise at most  | done (economy rules)       |
 | Short texts judged as a set: the items of one list, or the texts passed together on stdin  | done (`--set`)             |
+| A voice file that does not read, or holds no reference for the kind judged, fails the run  | done (`Voice.Covers`)      |
 
 ### Principles checked
 
@@ -191,7 +192,9 @@ list items when the document is 200 words or more.
 
 - With a voice file, a text is judged against its author and two authors get different
   budgets for the same rule. Without one, nothing changes.
-- A `proofread-voice/3` file is refused until it is rebuilt.
+- A voice file from an earlier proofread is refused until it is rebuilt, and so is one
+  with no reference for the kind judged. The voice rules never switch off for a file the
+  author set up.
 - The calibration re-run's numbers decide which spread measures ship, so some named in
   part 1 may be measured and never read by a rule.
 

@@ -4449,10 +4449,12 @@ func gitWorktrees(ctx context.Context, dir string) ([]types.RegisteredCheckout, 
 	if err != nil {
 		return nil, fmt.Errorf("git worktree list: %w", err)
 	}
-	return parseWorktreeList(out), nil
+	return ParseWorktreeList(out), nil
 }
 
-func parseWorktreeList(out string) []types.RegisteredCheckout {
+// ParseWorktreeList reads the output of `git worktree list --porcelain -z`, the main
+// checkout first. A caller that runs git under its own checks parses it here.
+func ParseWorktreeList(out string) []types.RegisteredCheckout {
 	var all []types.RegisteredCheckout
 	var cur *types.RegisteredCheckout
 	for _, line := range strings.Split(out, "\x00") {
@@ -4472,6 +4474,10 @@ func parseWorktreeList(out string) []types.RegisteredCheckout {
 			}
 		case "locked":
 			cur.Locked, cur.LockReason = true, value
+		case "branch":
+			cur.Branch = strings.TrimPrefix(value, "refs/heads/")
+		case "bare":
+			cur.Bare = true
 		case "":
 			cur = nil
 		}
@@ -4507,31 +4513,6 @@ func (gitVCS) StrandedRevisions(ctx context.Context, dir string, bases ...string
 		return nil, fmt.Errorf("git rev-list HEAD: %w", err)
 	}
 	return splitLines([]byte(out)), nil
-}
-
-// UnlandedPaths implements types.LandingReporter with two `diff-tree` reads, which compare
-// trees git already stores; a merge-tree would write the merged tree to answer the same.
-func (v gitVCS) UnlandedPaths(ctx context.Context, dir, rev, into string) ([]string, error) {
-	changed, err := v.RangeFiles(ctx, dir, into, rev, nil)
-	if err != nil || len(changed) == 0 {
-		return nil, err
-	}
-	differs, err := gitDiffTree(ctx, dir, rev, into, nil)
-	if err != nil {
-		return nil, err
-	}
-	set := make(map[string]bool, len(changed))
-	for _, p := range changed {
-		set[p] = true
-	}
-	var unlanded []string
-	for _, p := range differs {
-		if set[p] {
-			unlanded = append(unlanded, p)
-		}
-	}
-	slices.Sort(unlanded)
-	return unlanded, nil
 }
 
 // checkConfiguredRemote refuses a remote name the repository has not configured. git

@@ -8,7 +8,7 @@ object Choice { tier: modeltiers\ModelTier, skills: magus\agent\SkillVariant, re
 // and fewer than half passed.
 fun routineHolds(req: ModelTierRequest) > bool {
     foreach (r in req.history) {
-        if (r.rank == 0 and r.kind == req.kind and r.jobs >= 10 and r.passLower < 0.5) { return false; }
+        if (r.rank == 0 and r.evidence == req.evidence and r.jobs >= 10 and r.passLower < 0.5) { return false; }
     }
     return true;
 }
@@ -19,13 +19,13 @@ fun choose(req: ModelTierRequest) > Choice? {
         return Choice{
             tier = modeltiers\ModelTier.routine,
             skills = magus\agent\SkillVariant.full,
-            reason = "{req.kind.value} job, {req.writeFiles} files",
+            reason = "{req.evidence.value} job, {req.writeFiles} files",
         };
     }
     return Choice{
         tier = modeltiers\ModelTier.bounded,
         skills = magus\agent\SkillVariant.short,
-        reason = "wide write set, or routine failing {req.kind.value}",
+        reason = "wide write set, or routine failing {req.evidence.value}",
     };
 }
 
