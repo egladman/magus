@@ -38,8 +38,8 @@ Don't date a decision. "On 12-23 I ruled it out" points at a conversation the re
 can't open. Say the reason, or link the run, issue or record that holds it.
 
 The guard caps the words after the lead, and the cap grows with each doubling of the
-changes. One change earns 110 words, 2 to 3 earn 160, 4 to 7 earn 210, 8 to 15 earn
-260, and more earn 300. It's meant to be a little tight, so choose your words.
+changes. One change earns 70 words, 2 to 3 earn 100, 4 to 7 earn 130, and more earn
+160. It's tight on purpose.
 
 Considerations is optional and holds three bullets at most: the trade-off taken, a
 constraint, the alternative set aside, a risk. Never a reading order ("Start with X");

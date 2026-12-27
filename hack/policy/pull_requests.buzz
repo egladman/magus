@@ -131,14 +131,13 @@ final releaseLine = "Rewrite the notes for the person upgrading: one entry per c
     + "Deprecated, Removed, Fixed or Security, each saying what changed for them. For example:\n"
     + "    ### Fixed\n    - **Warm builds hit the cache again.** The key sorts its inputs before hashing.";
 
-// The budget's constants, each a norm this repository or its sources already set.
-// wordsPerTheme is the 60-word changelog fragment cap (changelogEntryWordCap in
-// cmd/magus-utils/release.go) less its bold headline; linesPerChange is Google's "100
-// lines is usually a reasonable size" for one change (eng-practices, small CLs).
-// baseWords is blockWords, room for a Considerations section beside the bullets.
-final baseWords = 60;
-final wordsPerTheme = 50;
-final ceilingWords = 300;
+// The budget's constants. baseWords, wordsPerTheme and ceilingWords are set tight on
+// purpose: the diff carries what changed, so a description holds only the why and what's
+// missing. linesPerChange is Google's "100 lines is usually a reasonable size" for one
+// change (eng-practices, small CLs).
+final baseWords = 40;
+final wordsPerTheme = 30;
+final ceilingWords = 160;
 final linesPerChange = 100;
 // A lead or bullet past the fragment cap is carrying more than one change.
 final blockWords = 60;
@@ -1329,8 +1328,8 @@ fun themes(units: Units) > int {
     return 1 + floorLog2(units.count);
 }
 
-// wordBudget is 110 words for one change, 160 for 2 to 3, 210 for 4 to 7 and 260 for 8
-// to 15. Past that it stays at ceilingWords.
+// wordBudget is 70 words for one change, 100 for 2 to 3 and 130 for 4 to 7. Past that it
+// stays at ceilingWords.
 export fun wordBudget(units: Units) > int {
     final words = baseWords + wordsPerTheme * themes(units);
     if (words > ceilingWords) {
@@ -2976,7 +2975,7 @@ test "a title is judged for the imperative after its prefix" {
 
 test "the budget counts the changes the diff proves" {
     final one = countUnits(goodTitle, facts: shipping(1, lines: 40));
-    std\assert(one.count == 2 and wordBudget(one) == 160, message: "one shipped file earns a second change: {one.count}");
+    std\assert(one.count == 2 and wordBudget(one) == 100, message: "one shipped file earns a second change: {one.count}");
     std\assert(countUnits(goodTitle, facts: shipping(0, lines: 0)).count == 1, message: "nothing proven is still one change");
     std\assert(countUnits("fix: a; b; c", facts: shipping(0, lines: 0)).count == 3, message: "each title clause");
     std\assert(countUnits("feat!: drop x", facts: Facts{ known = true, fragments = 1, shipped = 0, lines = 0 }).count == 2, message: "a breaking title adds to the fragments");
@@ -2986,7 +2985,7 @@ test "the budget counts the changes the diff proves" {
     foreach (lines, want in {99: 1, 100: 2, 300: 3, 700: 4, 1500: 5}) {
         std\assert(countUnits(goodTitle, facts: shipping(0, lines: lines)).lines == want, message: "{lines} lines");
     }
-    std\assert(wordBudget(countUnits(goodTitle, facts: unknownFacts())) == 110, message: "the title alone earns 110 words");
+    std\assert(wordBudget(countUnits(goodTitle, facts: unknownFacts())) == 70, message: "the title alone earns 70 words");
 }
 
 // changes is a pull request whose title proves n changes and whose diff proves none.
@@ -2998,39 +2997,39 @@ fun changes(n: int) > Units {
     return countUnits("fix: " + clauses.join("; "), facts: shipping(0, lines: 0));
 }
 
-test "one change earns 110 words" {
-    std\assert(changes(1).count == 1 and wordBudget(changes(1)) == 110, message: "{wordBudget(changes(1))}");
+test "one change earns 70 words" {
+    std\assert(changes(1).count == 1 and wordBudget(changes(1)) == 70, message: "{wordBudget(changes(1))}");
 }
 
-test "2 to 3 changes earn 160 words" {
-    std\assert(wordBudget(changes(2)) == 160 and wordBudget(changes(3)) == 160, message: "{wordBudget(changes(3))}");
+test "2 to 3 changes earn 100 words" {
+    std\assert(wordBudget(changes(2)) == 100 and wordBudget(changes(3)) == 100, message: "{wordBudget(changes(3))}");
 }
 
-test "4 to 7 changes earn 210 words" {
-    std\assert(wordBudget(changes(4)) == 210 and wordBudget(changes(7)) == 210, message: "{wordBudget(changes(7))}");
+test "4 to 7 changes earn 130 words" {
+    std\assert(wordBudget(changes(4)) == 130 and wordBudget(changes(7)) == 130, message: "{wordBudget(changes(7))}");
 }
 
-test "8 to 15 changes earn 260 words" {
-    std\assert(wordBudget(changes(8)) == 260 and wordBudget(changes(15)) == 260, message: "{wordBudget(changes(15))}");
+test "8 to 15 changes earn 160 words" {
+    std\assert(wordBudget(changes(8)) == 160 and wordBudget(changes(15)) == 160, message: "{wordBudget(changes(15))}");
 }
 
-test "past 15 changes the budget stays at 300 words" {
-    std\assert(wordBudget(changes(16)) == 300 and wordBudget(changes(100)) == 300, message: "{wordBudget(changes(100))}");
+test "past 15 changes the budget stays at 160 words" {
+    std\assert(wordBudget(changes(16)) == 160 and wordBudget(changes(100)) == 160, message: "{wordBudget(changes(100))}");
 }
 
 test "words after the lead past the budget are denied with the budget and why; the lead is free" {
     final small = shipping(0, lines: 10);
-    std\assert(verdictWith(goodTitle, body: sized(110), f: small).decision == magus\GuardDecision.defer, message: "110 is the budget for one change");
-    final over = verdictWith(goodTitle, body: sized(111), f: small);
+    std\assert(verdictWith(goodTitle, body: sized(70), f: small).decision == magus\GuardDecision.defer, message: "70 is the budget for one change");
+    final over = verdictWith(goodTitle, body: sized(71), f: small);
     std\assert(over.decision == magus\GuardDecision.deny, message: over.reason);
-    std\assert(over.reason.indexOf("111 words after the lead, past this pull request's budget of 110 (60 + 50 for each of 1 theme, one more per doubling of 1 change, at most 300; the changes are the most of 0 changelog fragments, 1 title clause, 0 shipped source files (counting 1) and 10 changed lines outside generated files (counting 1))") != null, message: over.reason);
+    std\assert(over.reason.indexOf("71 words after the lead, past this pull request's budget of 70 (40 + 30 for each of 1 theme, one more per doubling of 1 change, at most 160; the changes are the most of 0 changelog fragments, 1 title clause, 0 shipped source files (counting 1) and 10 changed lines outside generated files (counting 1))") != null, message: over.reason);
     std\assert(over.reason.indexOf("split the pull request") != null, message: "names the other fix");
-    final wide = verdictWith(goodTitle, body: sized(160), f: shipping(3, lines: 250));
-    std\assert(wide.decision == magus\GuardDecision.defer, message: "three changes earn 160 words: {wide.reason}");
-    final past = verdictWith(goodTitle, body: sized(161), f: shipping(3, lines: 250));
-    std\assert(past.decision == magus\GuardDecision.deny, message: "three changes earn no more than 160 words");
-    std\assert(verdictWith(goodTitle, body: sized(80) + "\n\n```\n" + "code ".repeat(200) + "\n```", f: small).decision == magus\GuardDecision.defer, message: "fenced code is not counted");
-    final longLead = "word ".repeat(55) + "\n\n" + sized(100).sub(sized(0).len() + 1);
+    final wide = verdictWith(goodTitle, body: sized(100), f: shipping(3, lines: 250));
+    std\assert(wide.decision == magus\GuardDecision.defer, message: "three changes earn 100 words: {wide.reason}");
+    final past = verdictWith(goodTitle, body: sized(101), f: shipping(3, lines: 250));
+    std\assert(past.decision == magus\GuardDecision.deny, message: "three changes earn no more than 100 words");
+    std\assert(verdictWith(goodTitle, body: sized(60) + "\n\n```\n" + "code ".repeat(200) + "\n```", f: small).decision == magus\GuardDecision.defer, message: "fenced code is not counted");
+    final longLead = "word ".repeat(55) + "\n\n" + sized(60).sub(sized(0).len() + 1);
     std\assert(verdictWith(goodTitle, body: longLead, f: small).decision == magus\GuardDecision.defer, message: "the lead is not counted");
 }
 
@@ -3484,21 +3483,22 @@ test "every example a denial teaches passes proofread and this rule" {
 }
 
 // Fixture is a merged or closed pull request's title and description, the Facts its diff
-// gives, and the verdict the rule must reach on it.
+// gives, and the verdict the rule must reach on it. denial is text a deny must name.
 object Fixture {
     number: int,
     title: str,
     facts: Facts,
     verdict: str,
+    denial: str = "",
     body: str,
 }
 
-test "the ten pull requests the budget was calibrated on keep their verdicts" {
+test "the ten pull requests the budget was calibrated on reach their verdicts" {
     foreach (fx in calibration()) {
         final v = verdictWith(fx.title, body: fx.body, f: fx.facts);
         std\assert(v.decision.value == fx.verdict, message: "#{fx.number}: want {fx.verdict}, got {v.decision}: {v.reason}");
         if (fx.verdict == "deny") {
-            std\assert(v.reason.indexOf("prose between the lead and the first heading") != null, message: "#{fx.number}: {v.reason}");
+            std\assert(v.reason.indexOf(fx.denial) != null, message: "#{fx.number}: {v.reason}");
         }
     }
 }
@@ -3552,6 +3552,7 @@ fun calibration() > [Fixture] {
             title = "fix(vcs): settle hook stages only what the regeneration wrote",
             facts = Facts{ known = true, fragments = 0, shipped = 1, lines = 40 },
             verdict = "deny",
+            denial = "prose between the lead and the first heading",
             body = "A merge that deleted a generated file stopped every merge commit after it. The settle hook listed paths from `git status --porcelain`, including one already staged as deleted and gone from disk, and `git add -- <path>` refused it: \"pathspec did not match any files\". Merging main after #422 retired `docs/reference/rules/cd.md` hit this on every open branch.\n"
                 + "\n"
                 + "`HookDirtyFiles` now lists only paths whose working tree differs from the operation's index, which is what a regeneration wrote and what staging has left to add. A generator that deletes an output still shows as ` D` and is still staged.\n"
@@ -3563,6 +3564,7 @@ fun calibration() > [Fixture] {
             title = "revert: gate ci shards in the merge queue's candidate box (#412)",
             facts = Facts{ known = true, fragments = 0, shipped = 7, lines = 661 },
             verdict = "deny",
+            denial = "prose between the lead and the first heading",
             body = "#412 landed with shard 0 and the docs shard red, and every main run since has failed them.\n"
                 + "\n"
                 + "Inside the box:\n"
@@ -3603,7 +3605,8 @@ fun calibration() > [Fixture] {
             number = 424,
             title = "feat(queue): add queue gate --go-cache; carry the go toolchain cache around ci's boxed gate",
             facts = Facts{ known = true, fragments = 1, shipped = 4, lines = 262 },
-            verdict = "defer",
+            verdict = "deny",
+            denial = "111 words after the lead, past this pull request's budget of 100",
             body = "The boxed CI gate withheld the runner's Go caches, so every shard compiled cold.\n"
                 + "\n"
                 + "- `magus queue gate --go-cache <dir>` makes `<dir>/go-build` and `<dir>/pkg/mod` the gate's GOCACHE and GOMODCACHE. The box grants those two paths only, in the go spell's modes.\n"
