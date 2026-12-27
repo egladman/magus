@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/libs/codec/json"
@@ -122,8 +123,7 @@ func emittedDir(root string) (string, error) {
 	return filepath.Join(dir, "emitted"), nil
 }
 
-// writeEmission stores e under its nonce. The rename keeps a reader from meeting half a
-// file.
+// writeEmission stores e under its nonce. A reader meets the whole file or none of it.
 func writeEmission(e Emission) error {
 	dir, err := emittedDir(e.Root)
 	if err != nil {
@@ -136,19 +136,7 @@ func writeEmission(e Emission) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	partial := filepath.Join(dir, e.Nonce)
-	f, err := os.OpenFile(partial, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(append(body, '\n'))
-	if err = errors.Join(err, f.Close()); err == nil {
-		err = os.Rename(partial, partial+emittedExt)
-	}
-	if err != nil {
-		return errors.Join(err, os.Remove(partial))
-	}
-	return nil
+	return file.WriteFileAtomic(filepath.Join(dir, e.Nonce+emittedExt), append(body, '\n'), 0o600)
 }
 
 // EmittedIn lists the nonces response's strings carry, each once, in the order met. A
