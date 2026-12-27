@@ -3253,6 +3253,95 @@ func TestSessionCallMethod_ProtocolObject(t *testing.T) {
 	assert.Equal(t, "Chili1", got.AsString())
 }
 
+// conformanceSuite pins that a protocol is the one its module declared. is,
+// as? and a match arm tell two modules' Named apart, as upstream does.
+type conformanceSuite struct {
+	suite.Suite
+}
+
+func TestConformanceSuite(t *testing.T) {
+	suite.Run(t, new(conformanceSuite))
+}
+
+const namedDecls = `export protocol Named { fun name() > str; }`
+
+// session execs code against two modules that each declare a Named.
+func (s *conformanceSuite) session(code string) *Session {
+	ctx := context.Background()
+	sess := NewSession(ctx, WithEmbedded())
+	s.T().Cleanup(func() { _ = sess.Close() })
+	sess.SetModuleDecls("cats", namedDecls)
+	sess.SetModuleDecls("dogs", namedDecls)
+	s.Require().NoError(sess.Exec(ctx, code))
+	return sess
+}
+
+func (s *conformanceSuite) global(sess *Session, name string) string {
+	return sess.GetGlobal(name).String()
+}
+
+const catProbes = `
+object<cats\Named> Cat { fun name() > str { return "cat"; } }
+fun make() > any { return Cat{}; }
+fun arm(v: any) > str {
+    return match (v) { <dogs\Named> -> "dog", <cats\Named> -> "cat", else -> "neither" };
+}
+final cat: any = Cat{};
+final isCat = cat is cats\Named;
+final isDog = cat is dogs\Named;
+final asCat = (cat as? cats\Named) != null;
+final asDog = (cat as? dogs\Named) != null;
+final matched = arm(cat);
+`
+
+func (s *conformanceSuite) TestIsAndAsTellTwoModulesProtocolsApart() {
+	sess := s.session(`import "cats"; import "dogs";` + catProbes)
+	s.Equal("true", s.global(sess, "isCat"))
+	s.Equal("false", s.global(sess, "isDog"), "is")
+	s.Equal("true", s.global(sess, "asCat"))
+	s.Equal("false", s.global(sess, "asDog"), "as?")
+	s.Equal("cat", s.global(sess, "matched"), "a match arm")
+}
+
+func (s *conformanceSuite) TestTheEntrysProtocolIsNotAModules() {
+	sess := s.session(`import "cats" as c;
+protocol Named { fun name() > str; }
+object<Named> Mine { fun name() > str { return "mine"; } }
+object<c\Named> Cat { fun name() > str { return "cat"; } }
+fun mine() > any { return Mine{}; }
+final own: any = Mine{};
+final cat: any = Cat{};
+final ownIsOwn = own is Named;
+final ownIsModule = own is c\Named;
+final catIsOwn = cat is Named;
+final catIsModule = cat is c\Named;
+`)
+	s.Equal("true", s.global(sess, "ownIsOwn"))
+	s.Equal("false", s.global(sess, "ownIsModule"), "the entry's Named must not satisfy the module's")
+	s.Equal("false", s.global(sess, "catIsOwn"))
+	s.Equal("true", s.global(sess, "catIsModule"))
+}
+
+// A module's own conformer is of its module's protocol, never another's.
+func (s *conformanceSuite) TestAModulesOwnConformerIsQualifiedByItsModule() {
+	ctx := context.Background()
+	sess := NewSession(ctx, WithEmbedded())
+	s.T().Cleanup(func() { _ = sess.Close() })
+	const conformer = `
+export object<Named> Rex { fun name() > str { return "rex"; } }
+export fun rex() > Named { return Rex{}; }`
+	sess.SetModuleDecls("shop/toys", namedDecls+conformer)
+	sess.SetModuleDecls("kennel", "namespace pets;\n"+namedDecls+conformer)
+	s.Require().NoError(sess.Exec(ctx, `import "shop/toys" as toys; import "kennel" as kennel;
+fun toy() > any { return toys\rex(); }
+fun pet() > any { return kennel\rex(); }
+final toyIsToy = toys\rex() is toys\Named;
+final toyIsPet = toys\rex() is kennel\Named;
+`))
+	s.Equal("true", s.global(sess, "toyIsToy"))
+	s.Equal("false", s.global(sess, "toyIsPet"))
+}
+
 func TestSessionCallMethod_FailsLoudly(t *testing.T) {
 	ctx := context.Background()
 	s, pet := protocolPet(t)

@@ -12,7 +12,8 @@ import (
 // blob of any other. Bump it whenever an older reader would misread a newer
 // blob: an opcode, constant kind or AST field added, renumbered or reordered.
 //
-// v24 adds an object declaration's conformance list.
+// v24 adds an object declaration's conformance list, each protocol qualified
+// by its module, and marks a protocol test with IsProtocolBit.
 const BytecodeVersion uint16 = 24
 
 var (

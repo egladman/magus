@@ -230,6 +230,19 @@ type Session struct {
 	// declImports maps a module's namespace key to its declarations' imports, by
 	// qualifier; declDeps and declLoading track collection. See collectDeclImports.
 	declImports map[string]map[string]string
+	// declHomes says which module each collected object or protocol declaration
+	// came from, so a protocol is matched by its module and not its bare name.
+	declHomes map[*ast.ObjectDecl]*declHome
+	// conformance is each loaded module's conformance lists as its own compile
+	// resolved them; see declHome.resolved. An isolated import's sub-session
+	// shares it.
+	conformance map[string][]string
+	// module marks the sub-session an isolated import runs in: what it compiles
+	// is that module, never an entry program.
+	module bool
+	// importing is the import path a host registered the declaration module being
+	// loaded under; "" while loading a file, and for the entry.
+	importing string
 	// importNamespaces maps an unaliased file import's path to the namespace its
 	// module declares; see noteDeclaredNamespace.
 	importNamespaces map[string]string
@@ -457,11 +470,11 @@ func (s *Session) declareHostTypes(boundName, src string, bare bool) error {
 	if err := s.collectDeclImports(boundName, "", prog); err != nil {
 		return err
 	}
-	s.collectDecls(boundName, prog, bare)
+	s.collectDecls(boundName, "", src, prog, bare)
 	if err := s.checkDeclTypeNames(boundName, boundName, prog); err != nil {
 		return err
 	}
-	*s.hostTypes = append(*s.hostTypes, hostTypeDecl{boundName: boundName, prog: prog, bare: bare})
+	*s.hostTypes = append(*s.hostTypes, hostTypeDecl{boundName: boundName, src: src, prog: prog, bare: bare})
 	s.hostTypesSeen = len(*s.hostTypes)
 	return nil
 }
@@ -470,6 +483,7 @@ func (s *Session) declareHostTypes(boundName, src string, bare bool) error {
 // shares it. bare is false for DeclareNamespaceTypes.
 type hostTypeDecl struct {
 	boundName string
+	src       string
 	prog      *ast.Program
 	bare      bool
 }
@@ -489,7 +503,7 @@ func (s *Session) syncHostTypes() {
 	for _, d := range unseen {
 		// DeclareModuleTypes already refused a source whose imports fail.
 		_ = s.collectDeclImports(d.boundName, "", d.prog)
-		s.collectDecls(d.boundName, d.prog, d.bare)
+		s.collectDecls(d.boundName, "", d.src, d.prog, d.bare)
 	}
 	s.importedTypes = append(s.importedTypes, decls...)
 	s.importedModuleFuncs = prependEach(s.importedModuleFuncs, funcs)
@@ -1044,6 +1058,7 @@ func (s *Session) execCached(ctx context.Context, code string, compiled func() e
 		return nil, err
 	}
 	if hit {
+		s.noteConformance(s.ownQualifier(code), chunk)
 		if err := compiled(); err != nil {
 			return nil, err
 		}
@@ -1122,10 +1137,13 @@ func (s *Session) noteChunk(chunk *vmpackage.Chunk) []string {
 // sourceFile is cleared for the duration: an entry-file coverprofile must not
 // attribute an import's lines to the file under test (those lines are measured
 // when that import is itself the -t subject).
-func (s *Session) execImport(ctx context.Context, code string) ([]string, error) {
+func (s *Session) execImport(ctx context.Context, module, code string) ([]string, error) {
 	prev := s.collectImportPrivate
 	s.collectImportPrivate = true
 	defer func() { s.collectImportPrivate = prev }()
+	prevModule := s.importing
+	s.importing = module
+	defer func() { s.importing = prevModule }()
 	prevSF := s.sourceFile
 	s.sourceFile = ""
 	defer func() { s.sourceFile = prevSF }()
@@ -1380,6 +1398,7 @@ func (s *Session) compileShared(ctx context.Context, code string) (*vmpackage.Ch
 	// DebugLines so magus.pry() / the REPL can report a paused frame's line and
 	// drive line-level stepping; the cost is one parallel int32 slice per chunk.
 	compileStart := time.Now()
+	home := s.ownHome(prog, code)
 	chunk, err := CompileWith(prog, CompileOptions{
 		SharedGlobals:   true,
 		DebugLines:      true,
@@ -1395,7 +1414,12 @@ func (s *Session) compileShared(ctx context.Context, code string) (*vmpackage.Ch
 		ModuleTypes: s.importedModuleTypes,
 		ModuleScope: s.moduleScope(code),
 		SourceFile:  s.sourceFile,
+		home:        home,
+		homes:       s.declHomes,
 	})
+	if err == nil {
+		s.noteConformance(home.qualifier, chunk)
+	}
 	if obs := s.compileObserver; obs != nil {
 		obs.Phase(PhaseCompile, time.Since(compileStart), err)
 	}
@@ -1417,6 +1441,71 @@ func (s *Session) moduleScope(code string) string {
 	}
 	sum := sha256.Sum256([]byte(code))
 	return hex.EncodeToString(sum[:8])
+}
+
+// moduleHome is the declHome of an imported module. With no namespace, where
+// upstream uses the script path, it is qualified by module, the import path its
+// declarations are registered under, else by a digest of its source code.
+func (s *Session) moduleHome(prog *ast.Program, module, code string) *declHome {
+	home := programHome(prog, "")
+	if home.qualifier == "" {
+		home.qualifier = unnamedQualifier(module, code)
+	}
+	if s.conformance == nil {
+		s.conformance = map[string][]string{}
+	}
+	home.resolved = s.conformance
+	return home
+}
+
+// unnamedQualifier qualifies a module that declares no namespace; see moduleHome.
+func unnamedQualifier(module, code string) string {
+	if module != "" {
+		return strings.ReplaceAll(module, "/", `\`)
+	}
+	// No path, for the reason moduleScope carries none.
+	sum := sha256.Sum256([]byte(code))
+	return "#" + hex.EncodeToString(sum[:8])
+}
+
+// ownHome is the declHome of the program being compiled from code: an imported
+// module's while this session loads one, else the entry's.
+func (s *Session) ownHome(prog *ast.Program, code string) *declHome {
+	if s.collectImportPrivate || s.module {
+		return s.moduleHome(prog, s.importing, code)
+	}
+	return programHome(prog, "")
+}
+
+// ownQualifier is ownHome's qualifier, read off code's leading statements: a
+// chunk taken from the bytecode store runs with no program parsed.
+func (s *Session) ownQualifier(code string) string {
+	if !s.collectImportPrivate && !s.module {
+		return ""
+	}
+	if ns := s.declaredNamespace(code); ns != nil {
+		return strings.Join(ns, `\`)
+	}
+	return unnamedQualifier(s.importing, code)
+}
+
+// noteConformance records the conformance lists of the objects chunk declares
+// for the module qualifier names. The entry, qualified by nothing, has no
+// importer to read them.
+func (s *Session) noteConformance(qualifier string, chunk *vmpackage.Chunk) {
+	if qualifier == "" {
+		return
+	}
+	for _, c := range chunk.Consts {
+		decl := c.ObjDecl()
+		if decl == nil || len(decl.Conforms) == 0 {
+			continue
+		}
+		if s.conformance == nil {
+			s.conformance = map[string][]string{}
+		}
+		s.conformance[protocolName(qualifier, decl.Name)] = decl.Conforms
+	}
 }
 
 // importExportedNames are the names only imports exported, which they bound bare.
@@ -1626,8 +1715,8 @@ func (s *Session) checkShared(ctx context.Context, code string) (prog *ast.Progr
 	}
 	checkStart := time.Now()
 	s.syncHostTypes()
-	s.checkPrelude = s.checkPrelude.sync(s.importedTypes)
-	errs, checkWarnings := checkWithPrelude(s.withEntryTypes(prog), globals, s.checkPrelude, s.importedModuleFuncs, s.importedModuleTypes, s.importedModuleVars, s.declImports, s.importPrivateHint(), s.embedded, s.resolverBound, s.programNestedImports(prog), s.importNamespaces, s.closedEnums, s.importedTypeExports)
+	s.checkPrelude = s.checkPrelude.sync(s.importedTypes, s.declHomes)
+	errs, checkWarnings := checkWithPrelude(s.withEntryTypes(prog), globals, s.checkPrelude, s.importedModuleFuncs, s.importedModuleTypes, s.importedModuleVars, s.declImports, s.importPrivateHint(), s.embedded, s.resolverBound, s.programNestedImports(prog), s.importNamespaces, s.closedEnums, s.declHomes, s.ownHome(prog, code), s.importedTypeExports)
 	s.adviseImports(errs)
 	warnings = append(warnings, checkWarnings...)
 	if obs := s.compileObserver; obs != nil {
@@ -2135,7 +2224,7 @@ func (s *Session) resolveImport(ctx context.Context, imp *ast.ImportStmt) (outco
 				if err := s.collectDeclImports(boundName, resolvePath, prog); err != nil {
 					return ImportNative, err
 				}
-				s.collectProgram(boundName, prog)
+				s.collectProgram(boundName, resolvePath, src, prog)
 				if err := s.checkDeclTypeNames(boundName, resolvePath, prog); err != nil {
 					return ImportNative, err
 				}
@@ -2237,7 +2326,7 @@ func (s *Session) resolveImport(ctx context.Context, imp *ast.ImportStmt) (outco
 		}
 		s.loadedPaths[key] = true
 		if len(imp.Only) > 0 || aliased {
-			cached, err := s.loadIsolated(ctx, src, "")
+			cached, err := s.loadIsolated(ctx, resolvePath, src, "")
 			if err != nil {
 				delete(s.loadedPaths, key)
 				return ImportDecls, err
@@ -2257,9 +2346,9 @@ func (s *Session) resolveImport(ctx context.Context, imp *ast.ImportStmt) (outco
 			}
 			// Upstream names a nested namespace's types only
 			// qualified, so they never shadow a bare name.
-			s.collectDecls(boundName, prog, nested == "")
+			s.collectDecls(boundName, resolvePath, src, prog, nested == "")
 		}
-		exports, err := s.execImport(ctx, src)
+		exports, err := s.execImport(ctx, resolvePath, src)
 		if err != nil {
 			// Forget the attempt, so a later import in a long-lived session retries it
 			// rather than finding it loaded with nothing to bind.
@@ -2268,6 +2357,7 @@ func (s *Session) resolveImport(ctx context.Context, imp *ast.ImportStmt) (outco
 		}
 		s.bindQualifiedTypes(boundName, prog)
 		s.importCache[key] = s.cacheBindings(src, exports)
+		s.importCache[key].module = resolvePath
 		s.bindNamespaceObject(boundName, s.importCache[key].values)
 		if ns := s.declaredNamespace(src); ns != nil {
 			if err := s.bindNamespacePath(ns, s.importCache[key].values, imp.Path); err != nil {
@@ -2354,7 +2444,7 @@ func (s *Session) resolveImport(ctx context.Context, imp *ast.ImportStmt) (outco
 
 	if len(imp.Only) > 0 || imp.Alias != "" && imp.Alias != "_" {
 		// The importer sees only the selected names or the alias.
-		cached, err := s.loadIsolated(ctx, string(data), moduleDir)
+		cached, err := s.loadIsolated(ctx, "", string(data), moduleDir)
 		if err != nil {
 			return ImportFile, importFailed(imp.Path, path, err)
 		}
@@ -2372,9 +2462,9 @@ func (s *Session) resolveImport(ctx context.Context, imp *ast.ImportStmt) (outco
 	// Flat import: merge file's globals directly into this env, and
 	// collect its exported types and functions so the importer can name
 	// them (Exec only merges runtime values, not type declarations).
-	prog := s.collectImportedModule(boundName, string(data))
+	prog := s.collectImportedModule(boundName, "", string(data))
 	s.noteDeclaredNamespace(imp, string(data))
-	exports, err := s.execImport(ctx, string(data))
+	exports, err := s.execImport(ctx, "", string(data))
 	if err != nil {
 		return ImportFile, importFailed(imp.Path, path, err)
 	}
@@ -2414,13 +2504,13 @@ func (s *Session) resolveImport(ctx context.Context, imp *ast.ImportStmt) (outco
 // It returns the parsed program, whose declarations the session now holds, so a
 // caller reading them again does not parse src a second time; nil when src does
 // not parse.
-func (s *Session) collectImportedModule(boundName, src string) *ast.Program {
+func (s *Session) collectImportedModule(boundName, module, src string) *ast.Program {
 	prog, err := s.parse(src)
 	if err != nil {
 		return nil
 	}
 	s.closeEnums(prog)
-	s.collectProgram(boundName, prog)
+	s.collectProgram(boundName, module, src, prog)
 	return prog
 }
 
@@ -2444,16 +2534,16 @@ func (s *Session) noteDeclaredNamespace(imp *ast.ImportStmt, src string) {
 	}
 	s.importNamespaces[imp.Path] = ns[0]
 	s.closeEnums(prog)
-	s.collectDecls(ns[0], prog, false)
+	s.collectDecls(ns[0], "", src, prog, false)
 }
 
 // collectAliasedModule is collectImportedModule for an import bound as alias.
 // Its types are nameable only as `alias\Name`: upstream resolves a bare name
 // in the importer's own namespace alone (Parser.zig resolveGlobal).
-func (s *Session) collectAliasedModule(alias, src string) {
+func (s *Session) collectAliasedModule(alias, module, src string) {
 	if prog, err := s.parse(src); err == nil {
 		s.closeEnums(prog)
-		s.collectDecls(alias, prog, false)
+		s.collectDecls(alias, module, src, prog, false)
 	}
 }
 
@@ -2474,17 +2564,26 @@ func (s *Session) closeEnums(prog *ast.Program) {
 
 // collectProgram records prog's exported declarations under boundName; see
 // collectImportedModule.
-func (s *Session) collectProgram(boundName string, prog *ast.Program) {
-	s.collectDecls(boundName, prog, true)
+func (s *Session) collectProgram(boundName, module, src string, prog *ast.Program) {
+	s.collectDecls(boundName, module, src, prog, true)
 }
 
-// collectDecls records prog's exported declarations under boundName. bare
-// also makes its types nameable unqualified, as a flat import does.
-func (s *Session) collectDecls(boundName string, prog *ast.Program, bare bool) {
+// collectDecls records the exported declarations of prog under boundName. bare
+// also makes its types nameable unqualified, as a flat import does. module and
+// src tell its module apart; see moduleHome.
+func (s *Session) collectDecls(boundName, module, src string, prog *ast.Program, bare bool) {
+	var home *declHome
 	for _, stmt := range prog.Stmts {
 		switch d := stmt.(type) {
 		case *ast.ObjectDecl:
 			if d.IsExported {
+				if home == nil {
+					home = s.moduleHome(prog, module, src)
+				}
+				if s.declHomes == nil {
+					s.declHomes = map[*ast.ObjectDecl]*declHome{}
+				}
+				s.declHomes[d] = home
 				if bare {
 					s.importedTypes = append(s.importedTypes, d)
 				}
@@ -2583,7 +2682,7 @@ func (s *Session) collectDeclImports(key, path string, prog *ast.Program) error 
 		if err := s.collectDeclImports(declDepKey(dep), dep, depProg); err != nil {
 			return err
 		}
-		s.collectDecls(declDepKey(dep), depProg, len(programNamespace(depProg)) < 2)
+		s.collectDecls(declDepKey(dep), dep, src, depProg, len(programNamespace(depProg)) < 2)
 		if s.declDeps == nil {
 			s.declDeps = map[string]bool{}
 		}
@@ -2691,7 +2790,7 @@ func (s *Session) bindNestedRelative(ns, path string) {
 		cur = parent
 	}
 	s.env.Define(segs[0], cur)
-	s.collectDecls(rel, prog, false)
+	s.collectDecls(rel, cached.module, cached.src, prog, false)
 }
 
 // relativeNamespace is ns less the segments it shares with the importing
@@ -2795,7 +2894,7 @@ func (s *Session) declareObjectTypes(boundName, resolvePath, src string, prog *a
 	// as it was before this existed: collected, checkable, and with its objects
 	// annotate-only. Returning the error instead would take a working import down
 	// over a capability it never had.
-	if _, err := s.execImport(s.ctx, src); err == nil {
+	if _, err := s.execImport(s.ctx, resolvePath, src); err == nil {
 		s.bindNativeObjectTypes(boundName, resolvePath, prog, mod)
 	}
 	return nil
@@ -2870,7 +2969,7 @@ func (s *Session) execObjectMethods(boundName, resolvePath, src string, prog *as
 		}
 		s.bindPrivateExtern(d.Name, member)
 	}
-	if _, err := s.execImport(s.ctx, src); err != nil {
+	if _, err := s.execImport(s.ctx, resolvePath, src); err != nil {
 		return bzz.Errorf(UnresolvedImport, "buzz: module %s: its object methods cannot load: %v", resolvePath, err)
 	}
 	s.bindNativeObjectTypes(boundName, resolvePath, prog, mod)
@@ -2931,7 +3030,10 @@ func (s *Session) bindNamespaceObject(name string, exports vmpackage.Value) {
 // cachedImport is what one evaluation of a module bound: its source, which each later
 // importer's checker collects for itself, and its exported values by name.
 type cachedImport struct {
-	src    string
+	src string
+	// module is the import path a host registered a declaration module under;
+	// "" for a file.
+	module string
 	names  []string
 	values vmpackage.Value // exported names only
 	// An alias also exposes private globals from an isolated file.
@@ -2975,7 +3077,7 @@ func (s *Session) bindSelected(boundName string, imp *ast.ImportStmt, cached *ca
 	if err != nil {
 		return err
 	}
-	s.collectDecls(boundName, prog, false)
+	s.collectDecls(boundName, cached.module, cached.src, prog, false)
 	for _, decl := range prog.Stmts {
 		switch d := decl.(type) {
 		case *ast.ObjectDecl:
@@ -3000,7 +3102,7 @@ func (s *Session) bindSelected(boundName string, imp *ast.ImportStmt, cached *ca
 // object under boundName, and the namespace path it declares. relative adds the
 // importer-relative namespace spellings, which only a file import gets.
 func (s *Session) bindCachedFlat(boundName, importPath string, c *cachedImport, relative bool) error {
-	s.collectImportedModule(boundName, c.src)
+	s.collectImportedModule(boundName, c.module, c.src)
 	for _, n := range c.names {
 		// An export, as if the module had run here; importExportedNames reads it.
 		s.exportedNames[n] = true
@@ -3032,7 +3134,7 @@ func (s *Session) bindCachedFlat(boundName, importPath string, c *cachedImport, 
 // bindCachedAlias binds a file another session already evaluated the way an
 // aliased import binds it. See loadIsolated.
 func (s *Session) bindCachedAlias(alias string, c *cachedImport) {
-	s.collectAliasedModule(alias, c.src)
+	s.collectAliasedModule(alias, c.module, c.src)
 	values := c.values
 	if c.aliasValues.IsMap() {
 		values = c.aliasValues
@@ -3319,7 +3421,7 @@ func (s *Session) bindNamespacePath(segments []string, exports vmpackage.Value, 
 // loadIsolated keeps module globals out of the importer's scope. dir is the module
 // file's directory, "" for a source with no file; the module's own imports resolve
 // against it first, as a flat import's do.
-func (s *Session) loadIsolated(ctx context.Context, src, dir string) (*cachedImport, error) {
+func (s *Session) loadIsolated(ctx context.Context, module, src, dir string) (*cachedImport, error) {
 	sub := newSession(s.ctx, withOwner(s.owner))
 	if dir != "" {
 		sub.importingDirs = []string{dir}
@@ -3376,6 +3478,13 @@ func (s *Session) loadIsolated(ctx context.Context, src, dir string) (*cachedImp
 	sub.collectedDecls = maps.Clone(s.collectedDecls)
 	sub.nativeBound = maps.Clone(s.nativeBound)
 	sub.declImports = maps.Clone(s.declImports)
+	sub.declHomes = maps.Clone(s.declHomes)
+	if s.conformance == nil {
+		s.conformance = map[string][]string{}
+	}
+	sub.conformance = s.conformance
+	sub.module = true
+	sub.importing = module
 	sub.importNamespaces = maps.Clone(s.importNamespaces)
 	sub.closedEnums = maps.Clone(s.closedEnums)
 	sub.declDeps = maps.Clone(s.declDeps)
@@ -3409,6 +3518,7 @@ func (s *Session) loadIsolated(ctx context.Context, src, dir string) (*cachedImp
 	}
 
 	cached := sub.cacheBindings(src, exports)
+	cached.module = module
 
 	// A name this module defines belongs in its alias map even when the parent
 	// already bound it. Skipping every host snapshot name dropped that export,
