@@ -152,6 +152,15 @@ func hookFleet(t *testing.T, leases ...jobtypes.Job) (ctx context.Context, root,
 	return withSecrets(WithLocation(t.Context(), cacheDir, root, "")), root, cacheDir
 }
 
+// claimInBaggage has the hook's process claim lease in its BAGGAGE, and none for "".
+func claimInBaggage(t *testing.T, lease string) {
+	t.Helper()
+	if lease != "" {
+		lease = fmt.Sprintf("%s=%s", recorder.BaggageLease, lease)
+	}
+	t.Setenv(recorder.EnvBaggage, lease)
+}
+
 // TestHookCmd covers the stdin-only guard boundary, the standard output arm,
 // and the fail-open contract for empty input. Host-specific event extraction
 // happens before the command is piped to magus.
@@ -957,10 +966,11 @@ func TestHookCmdDeniesTheCacheDirAheadOfTheBoundaryItSitsIn(t *testing.T) {
 	// boundary that covers the path and says nothing leaves the rank unobserved.
 	lease.Registered = 0
 	ctx, _, _ := hookFleet(t, lease)
+	claimInBaggage(t, lease.ID)
 
 	var out bytes.Buffer
 	err := hookStdin(ctx, strings.NewReader(".magus/lease"), &out,
-		[]string{"--path", "--lease", lease.ID, "-o", "json"})
+		[]string{"--path", "-o", "json"})
 	require.Error(t, err)
 	assert.Contains(t, out.String(), "magus cache dir")
 	assert.Contains(t, out.String(), "which only magus writes")
@@ -972,17 +982,16 @@ func TestHookCmdDeniesTheCacheDirAheadOfTheBoundaryItSitsIn(t *testing.T) {
 // above; what this pins is that hookCmd reaches it, because a rule nothing calls never
 // fires however well it is tested.
 func TestHookCmdDeniesTheGateUnderANarrowLease(t *testing.T) {
-	// The hook falls back to the environment for the lease, so a developer or CI job that
-	// exported one would decide the control case below.
 	ctx, _, _ := hookFleet(t, narrowLease())
 	command := "./magus affected ci --no-default-charms"
 
+	claimInBaggage(t, "harness/lease-scoped-deny")
 	var denied bytes.Buffer
-	err := hookStdin(ctx, strings.NewReader(command), &denied,
-		[]string{"--lease", "harness/lease-scoped-deny", "-o", "name"})
+	err := hookStdin(ctx, strings.NewReader(command), &denied, []string{"-o", "name"})
 	require.Error(t, err, "a deny that exits 0 blocks nothing: the host runs the command anyway")
 	assert.Equal(t, "deny\n", denied.String())
 
+	claimInBaggage(t, "")
 	var unleased bytes.Buffer
 	require.NoError(t, hookStdin(ctx, strings.NewReader(command), &unleased, []string{"-o", "name"}))
 	assert.Equal(t, "defer\n", unleased.String(), "a caller naming no lease is scoped by nobody's row")
@@ -994,6 +1003,7 @@ func TestHookCmdJudgesTheMCPLedgerInput(t *testing.T) {
 	wide := narrowLease()
 	wide.Paths.Write = []string{"cmd/magus/**", "internal/hint/**"}
 	ctx, _, _ := hookFleet(t, wide)
+	claimInBaggage(t, wide.ID)
 
 	client := func(script string) string {
 		return fmt.Sprintf(`{"script":%q}`, `import "magus"; `+script)
@@ -1016,7 +1026,7 @@ func TestHookCmdJudgesTheMCPLedgerInput(t *testing.T) {
 	} {
 		envelope := fmt.Sprintf("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"mcp-%s\",\"tool_name\":\"mcp__magus__client\",\"tool_input\":%s}", name, tc.toolInput)
 		var out bytes.Buffer
-		err := hookStdin(ctx, strings.NewReader(envelope), &out, []string{"--lease", wide.ID, "-o", "name"})
+		err := hookStdin(ctx, strings.NewReader(envelope), &out, []string{"-o", "name"})
 		if tc.want == "deny\n" {
 			require.Error(t, err, name)
 		} else {
@@ -1031,9 +1041,10 @@ func TestHookCmdJudgesTheMCPLedgerInput(t *testing.T) {
 // looked exactly like a guarded one.
 func TestHookCmdErrorsOnAnUndeclaredLease(t *testing.T) {
 	ctx, _, _ := hookFleet(t, narrowLease())
+	claimInBaggage(t, "harness/typo")
 
 	var out bytes.Buffer
-	err := hookStdin(ctx, strings.NewReader("magus run test ."), &out, []string{"--lease", "harness/typo", "-o", "json"})
+	err := hookStdin(ctx, strings.NewReader("magus run test ."), &out, []string{"-o", "json"})
 	var silent reportedExit
 	require.ErrorAs(t, err, &silent, "an assertion that does not resolve must not exit 0")
 	assert.Equal(t, guardDenyExitCode, silent.ExitCode())
@@ -1046,6 +1057,7 @@ func TestHookCmdErrorsOnAnUndeclaredLease(t *testing.T) {
 // a checkout whose row had moved could not read the plan, print a schema, or bind again.
 func TestHookCmdLetsAnUndeclaredLeaseRepairItself(t *testing.T) {
 	ctx, _, _ := hookFleet(t, narrowLease())
+	claimInBaggage(t, "harness/typo")
 
 	for _, command := range []string{
 		"magus ls jobs",
@@ -1055,14 +1067,14 @@ func TestHookCmdLetsAnUndeclaredLeaseRepairItself(t *testing.T) {
 		"ls internal/job",
 	} {
 		var out bytes.Buffer
-		err := hookStdin(ctx, strings.NewReader(command), &out, []string{"--lease", "harness/typo", "-o", "json"})
+		err := hookStdin(ctx, strings.NewReader(command), &out, []string{"-o", "json"})
 		require.NoError(t, err, command)
 		assert.NotContains(t, out.String(), "is not declared", command)
 	}
 
 	// One reader in front of the work does not launder it.
 	var out bytes.Buffer
-	err := hookStdin(ctx, strings.NewReader("ls && magus run test ."), &out, []string{"--lease", "harness/typo", "-o", "json"})
+	err := hookStdin(ctx, strings.NewReader("ls && magus run test ."), &out, []string{"-o", "json"})
 	require.Error(t, err)
 	assert.Contains(t, out.String(), "is not declared")
 }
@@ -1073,16 +1085,17 @@ func TestHookCmdNoticesATerminalLease(t *testing.T) {
 	done := narrowLease()
 	done.State = jobtypes.StatePass
 	ctx, _, _ := hookFleet(t, done)
+	claimInBaggage(t, done.ID)
 
 	var first bytes.Buffer
 	require.NoError(t, hookStdin(ctx, strings.NewReader("ls"), &first,
-		[]string{"--lease", done.ID, "--session", "session-terminal"}))
+		[]string{"--session", "session-terminal"}))
 	assert.Contains(t, first.String(), "is in state pass")
 	assert.Contains(t, first.String(), "its rules are inert")
 
 	var second bytes.Buffer
 	require.NoError(t, hookStdin(ctx, strings.NewReader("ls"), &second,
-		[]string{"--lease", done.ID, "--session", "session-terminal"}))
+		[]string{"--session", "session-terminal"}))
 	assert.Equal(t, "defer\n", second.String(), "a standing fact is said once per session")
 }
 
@@ -1091,40 +1104,32 @@ func TestHookCmdNoticesATerminalLease(t *testing.T) {
 func TestHookVerdictCarriesTheActingLease(t *testing.T) {
 	ctx, _, _ := hookFleet(t, narrowLease())
 
+	claimInBaggage(t, narrowLease().ID)
 	var leased bytes.Buffer
-	require.NoError(t, hookStdin(ctx, strings.NewReader("ls"), &leased,
-		[]string{"--lease", narrowLease().ID, "-o", "json"}))
+	require.NoError(t, hookStdin(ctx, strings.NewReader("ls"), &leased, []string{"-o", "json"}))
 	assert.Contains(t, leased.String(), `"lease": "harness/lease-scoped-deny"`)
-	assert.Contains(t, leased.String(), `"lease_from": "flag"`)
+	assert.Contains(t, leased.String(), `"lease_from": "env"`)
 
+	claimInBaggage(t, "")
 	var unbound bytes.Buffer
 	require.NoError(t, hookStdin(ctx, strings.NewReader("ls"), &unbound, []string{"-o", "json"}))
 	assert.NotContains(t, unbound.String(), `"lease`, "a session nobody leased names no row and no source")
-
-	// --lease takes no default from the environment, so a BAGGAGE claim reaches the verdict
-	// as the claim it is rather than as a flag that would outrank every record.
-	t.Setenv(recorder.EnvBaggage, fmt.Sprintf("%s=%s", recorder.BaggageLease, narrowLease().ID))
-	var claimed bytes.Buffer
-	require.NoError(t, hookStdin(ctx, strings.NewReader("ls"), &claimed, []string{"-o", "json"}))
-	assert.Contains(t, claimed.String(), `"lease_from": "env"`)
 }
 
-// TestHookCmdRefusesAnInvalidLeaseOnEveryInput: the check lived inside gradeLeasedWrite,
+// TestJudgeRefusesAnInvalidClaimOnEveryInput: the check lived inside gradeLeasedWrite,
 // which runs on the path input only, so a COMMAND under a typo'd id ran fully un-enrolled
 // with nothing said about it.
-func TestHookCmdRefusesAnInvalidLeaseOnEveryInput(t *testing.T) {
-	for name, args := range map[string][]string{
-		"the shell-command input": {"--lease", "has spaces", "--session", "invalid-command", "-o", "json"},
-		"the file-write input":    {"--path", "--lease", "has spaces", "--session", "invalid-path", "-o", "json"},
+func TestJudgeRefusesAnInvalidClaimOnEveryInput(t *testing.T) {
+	for name, req := range map[string]Request{
+		"the shell-command input": {Input: "README.md", Claim: "has spaces", Session: "invalid-command"},
+		"the file-write input":    {Input: "README.md", IsPath: true, Claim: "has spaces", Session: "invalid-path"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, _, _ := hookFleet(t, narrowLease())
 
-			var out bytes.Buffer
-			var silent reportedExit
-			require.ErrorAs(t, hookStdin(ctx, strings.NewReader("README.md"), &out, args), &silent)
-			assert.Equal(t, guardDenyExitCode, silent.ExitCode())
-			assert.Contains(t, out.String(), "is not a valid lease id")
+			v := Judge(ctx, Dependencies{}, req)
+			assert.Equal(t, verdict.Deny, v.Decision)
+			assert.Contains(t, v.Reason, "is not a valid lease id")
 		})
 	}
 }
@@ -1134,10 +1139,11 @@ func TestHookCmdRefusesAnInvalidLeaseOnEveryInput(t *testing.T) {
 // files' stated order.
 func TestHookCmdRanksTheCacheDirAboveTheUndeclaredLease(t *testing.T) {
 	ctx, _, _ := hookFleet(t, narrowLease())
+	claimInBaggage(t, "harness/nobody-declared-this")
 
 	var out bytes.Buffer
 	err := hookStdin(ctx, strings.NewReader(".magus/lease"), &out,
-		[]string{"--path", "--lease", "harness/nobody-declared-this", "-o", "json"})
+		[]string{"--path", "-o", "json"})
 	require.Error(t, err)
 	assert.Contains(t, out.String(), "magus cache dir")
 	assert.NotContains(t, out.String(), "is not declared",
@@ -1150,13 +1156,14 @@ func TestHookCmdRanksTheCacheDirAboveTheUndeclaredLease(t *testing.T) {
 func TestHookCmdDeniesTheGateThroughTheMCPDoor(t *testing.T) {
 	lease := narrowLease()
 	ctx, _, _ := hookFleet(t, lease)
+	claimInBaggage(t, lease.ID)
 
 	for name, toolCall := range map[string]string{
 		"the affected gate": `"tool_name":"mcp__magus__client","tool_input":{"script":"import \"magus\"; fun main(args: [str]) > any !> str { return magus\\cmd(\"affected\", [\"ci\"]); }"}`,
 	} {
 		envelope := fmt.Sprintf("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"mcp-gate\",\"%s}", toolCall[1:])
 		var out bytes.Buffer
-		err := hookStdin(ctx, strings.NewReader(envelope), &out, []string{"--lease", lease.ID, "-o", "name"})
+		err := hookStdin(ctx, strings.NewReader(envelope), &out, []string{"-o", "name"})
 		require.Error(t, err, name)
 		assert.Equal(t, "deny\n", out.String(), name)
 	}
@@ -1165,7 +1172,7 @@ func TestHookCmdDeniesTheGateThroughTheMCPDoor(t *testing.T) {
 	envelope := `{"hook_event_name":"PreToolUse","session_id":"mcp-plan",` +
 		`"tool_name":"mcp__magus__client","tool_input":{"script":"import \"magus\"; fun main(args: [str]) > any !> str { return magus\\cmd(\"affected\", [\"ci\", \"--plan\"]); }"}}`
 	var out bytes.Buffer
-	require.NoError(t, hookStdin(ctx, strings.NewReader(envelope), &out, []string{"--lease", lease.ID, "-o", "name"}))
+	require.NoError(t, hookStdin(ctx, strings.NewReader(envelope), &out, []string{"-o", "name"}))
 	assert.Equal(t, "defer\n", out.String())
 }
 
@@ -1173,12 +1180,13 @@ func TestHookCmdDeniesTheGateThroughTheMCPDoor(t *testing.T) {
 // role-scoped rule and cleared once magus is the one that suggested it.
 func TestHookCmdStandsDownOnAServedNext(t *testing.T) {
 	ctx, _, cacheDir := hookFleet(t, narrowLease())
+	claimInBaggage(t, narrowLease().ID)
 	gate := hint.NewGate(cacheDir, "session-preauth")
 	command := "./magus affected ci --no-default-charms"
 
 	var denied bytes.Buffer
 	err := hookStdin(ctx, strings.NewReader(command), &denied,
-		[]string{"--lease", narrowLease().ID, "--session", "session-preauth", "-o", "name"})
+		[]string{"--session", "session-preauth", "-o", "name"})
 	require.Error(t, err, "the gate rule refuses a lease that was handed a narrower check")
 	assert.Equal(t, "deny\n", denied.String())
 
@@ -1186,7 +1194,7 @@ func TestHookCmdStandsDownOnAServedNext(t *testing.T) {
 
 	var cleared bytes.Buffer
 	require.NoError(t, hookStdin(ctx, strings.NewReader(command), &cleared,
-		[]string{"--lease", narrowLease().ID, "--session", "session-preauth", "-o", "name"}))
+		[]string{"--session", "session-preauth", "-o", "name"}))
 	assert.Equal(t, "defer\n", cleared.String(),
 		"magus refusing the command magus served is the tool disagreeing with itself")
 }
@@ -1216,12 +1224,14 @@ func TestHookCmdDeniesAWiringWriteUnderALease(t *testing.T) {
 	lease.Paths.Write = []string{".claude/**", "cmd/magus/**"}
 	ctx, _, _ := hookFleet(t, lease)
 
+	claimInBaggage(t, lease.ID)
 	var denied bytes.Buffer
 	err := hookStdin(ctx, strings.NewReader(".claude/settings.json"), &denied,
-		[]string{"--path", "--lease", lease.ID, "-o", "name"})
+		[]string{"--path", "-o", "name"})
 	require.Error(t, err, "a deny that exits 0 blocks nothing")
 	assert.Equal(t, "deny\n", denied.String())
 
+	claimInBaggage(t, "")
 	var unbound bytes.Buffer
 	require.NoError(t, hookStdin(ctx, strings.NewReader(".claude/settings.json"), &unbound,
 		[]string{"--path", "-o", "name"}))
@@ -1229,8 +1239,8 @@ func TestHookCmdDeniesAWiringWriteUnderALease(t *testing.T) {
 }
 
 // TestHookCmdGradesAgainstTheLedger drives the wire contract rather than the grader: the
-// flag reaches the rule, a denial exits with the blocking status, and the flag outranks
-// the environment.
+// caller's lease reaches the rule, a denial exits with the blocking status, and a record
+// outranks the environment.
 func TestHookCmdGradesAgainstTheLedger(t *testing.T) {
 	ctx, root, cacheDir := hookFleet(t, fixture.FleetLeases()...)
 	run := func(stdin string, args ...string) (string, error) {
@@ -1240,20 +1250,13 @@ func TestHookCmdGradesAgainstTheLedger(t *testing.T) {
 	}
 	owned := filepath.Join(root, "internal/ledger/store.go")
 
-	t.Run("--lease denies a write into another lease's paths", func(t *testing.T) {
-		got, err := run(owned, "--path", "--lease", "lease-b", "-o", "name")
+	t.Run("the baggage claim answers when no record does", func(t *testing.T) {
+		t.Setenv(recorder.EnvBaggage, "userId=alice,"+recorder.BaggageLease+"=lease-b")
+		got, err := run(owned, "--path", "-o", "name")
 		var silent reportedExit
 		require.ErrorAs(t, err, &silent)
 		require.Equal(t, guardDenyExitCode, silent.ExitCode())
 		assert.Equal(t, "deny\n", got)
-	})
-
-	t.Run("the baggage claim answers when no record does", func(t *testing.T) {
-		t.Setenv(recorder.EnvBaggage, "userId=alice,"+recorder.BaggageLease+"=lease-b")
-		_, err := run(owned, "--path", "-o", "name")
-		var silent reportedExit
-		require.ErrorAs(t, err, &silent)
-		require.Equal(t, guardDenyExitCode, silent.ExitCode())
 	})
 
 	// Baggage a magus member does not appear in is a fleet nobody enrolled: another tenant's
@@ -1264,17 +1267,7 @@ func TestHookCmdGradesAgainstTheLedger(t *testing.T) {
 		require.NoError(t, err, "an un-enrolled writer is advised, never blocked")
 	})
 
-	t.Run("the flag wins over the environment", func(t *testing.T) {
-		// The path belongs to lease-a. Acting AS lease-a it is the writer's own ground,
-		// so a pass here proves the flag replaced the environment's lease-b rather than
-		// joining it.
-		t.Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=lease-b")
-		_, err := run(owned, "--path", "--lease", "lease-a", "-o", "name")
-		require.NoError(t, err, "acting as the owner must not be denied")
-	})
-
-	// The claim ranks below every record. Before, --lease defaulted to BAGGAGE, so the
-	// hook's inherited lease-b was passed in as a flag and outranked both of these.
+	// The claim ranks below every record.
 	t.Run("the session's binding outranks the baggage claim", func(t *testing.T) {
 		t.Setenv(recorder.EnvBaggage, "")
 		require.NoError(t, jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).
@@ -1315,7 +1308,6 @@ func TestHookCmdRefusesAHarnessRewireUnderEveryLeaseSource(t *testing.T) {
 		args  []string
 		want  string
 	}{
-		"flag": {args: []string{"--lease", "lease-a"}, want: `"lease_from": "flag"`},
 		"env": {
 			setup: func(t *testing.T, _ context.Context, _, _ string) {
 				t.Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=lease-a")
@@ -1366,8 +1358,9 @@ func TestHookCmdRefusesAHarnessRewireUnderEveryLeaseSource(t *testing.T) {
 
 	t.Run("verify is a read", func(t *testing.T) {
 		ctx, _, _ := hookFleet(t, fixture.FleetLeases()...)
+		claimInBaggage(t, "lease-a")
 		var out bytes.Buffer
-		_ = hookStdin(ctx, strings.NewReader("magus agent harness verify"), &out, []string{"--lease", "lease-a", "-o", "json"})
+		_ = hookStdin(ctx, strings.NewReader("magus agent harness verify"), &out, []string{"-o", "json"})
 		assert.NotContains(t, out.String(), "leave the host harness alone")
 	})
 }
@@ -1433,9 +1426,10 @@ func TestShellReadsHowTheHostRunsTheCall(t *testing.T) {
 	_, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).Update(t.Context(), row.ID, func(cur *jobtypes.Job) { *cur = row })
 	require.NoError(t, err)
 	ctx := WithLocation(t.Context(), cacheDir, root, "")
+	claimInBaggage(t, row.ID)
 	run := func(flags ...string) verdict.Judgment {
 		var out bytes.Buffer
-		args := append([]string{"--lease", row.ID, "-o", "json"}, flags...)
+		args := append([]string{"-o", "json"}, flags...)
 		_ = hookStdin(ctx, strings.NewReader("magus run test . --budget-wait 0"), &out, args)
 		var v verdict.Judgment
 		require.NoError(t, json.Unmarshal(out.Bytes(), &v), out.String())

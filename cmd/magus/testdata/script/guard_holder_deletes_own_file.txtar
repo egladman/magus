@@ -23,11 +23,12 @@ exec git commit -q -m 'add a helper'
 stdin $WORK/narrow.json
 exec magus job apply --stdin
 
-exec magus shell --lease cents 'rm pricing/scratch.sh'
-exec magus shell --lease cents 'rm pricing/added.sh'
-! exec magus shell --lease cents 'rm pricing/format.sh'
+env BAGGAGE=magus.lease=cents
+exec magus shell 'rm pricing/scratch.sh'
+exec magus shell 'rm pricing/added.sh'
+! exec magus shell 'rm pricing/format.sh'
 stdout 'pricing/format.sh is outside the paths lease cents was given'
-! exec magus shell --lease cents 'rm -r pricing'
+! exec magus shell 'rm -r pricing'
 
 -- shop/.gitignore --
 .magus/

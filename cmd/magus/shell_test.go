@@ -91,8 +91,9 @@ func TestDryRunShellRecordsNoTrailRowAndNoJobState(t *testing.T) {
 	judge := func(dryRun bool, lease, command string) {
 		globalCfg.DryRun = dryRun
 		args := []string{"-o", "name", command}
+		t.Setenv(recorder.EnvBaggage, "")
 		if lease != "" {
-			args = append(args, "--lease", lease)
+			t.Setenv(recorder.EnvBaggage, fmt.Sprintf("%s=%s", recorder.BaggageLease, lease))
 		}
 		var out bytes.Buffer
 		// A deny is the error; the verdict itself is not what this test is about.
@@ -832,7 +833,7 @@ func (s *durationGlueSuite) finish(event map[string]any) (calls []string, envelo
 
 // emittedResponse is a tool response nested as a host may nest it, holding a marker.
 func emittedResponse() map[string]any {
-	return map[string]any{"output": []any{map[string]any{"text": "hint: magus:attention-emitted " + strings.Repeat("0", 32) + "\n"}}}
+	return map[string]any{"output": []any{map[string]any{"text": fmt.Sprintf("hint: magus:attention-emitted %s\n", strings.Repeat("0", 32))}}}
 }
 
 func (s *durationGlueSuite) TestAnEmittingCallIsFiledThenTimed() {

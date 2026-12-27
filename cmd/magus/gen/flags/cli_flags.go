@@ -714,8 +714,6 @@ const (
 	FlagShellDuration = "duration"
 	// shell: --event
 	FlagShellEvent = "event"
-	// shell: --lease
-	FlagShellLease = "lease"
 	// shell: --message
 	FlagShellMessage = "message"
 	// shell: --observe
@@ -1124,7 +1122,6 @@ type ShellFlags struct {
 	Path           bool          // --[no-]path
 	Observe        bool          // --[no-]observe
 	Message        bool          // --[no-]message
-	Lease          string        // --lease
 	AgentName      string        // --agent-name
 	Transport      string        // --transport
 	Session        string        // --session
@@ -1150,7 +1147,6 @@ func BindShell(fs *flag.FlagSet) *ShellFlags {
 	command.NegatedBoolVar(fs, &f.Observe, FlagShellObserve)
 	fs.BoolVar(&f.Message, FlagShellMessage, false, "Read the input as a message the person typed, without judging it: it records the topics the message raises, which a later rule reads, and the verdict is always pass")
 	command.NegatedBoolVar(fs, &f.Message, FlagShellMessage)
-	fs.StringVar(&f.Lease, FlagShellLease, "", "The lease this call is acting as, graded against the ledger's declared write boundary; outranks the spawn record, the checkout's marker and magus.lease in $BAGGAGE")
 	fs.StringVar(&f.AgentName, FlagShellAgentName, "", "Name of the agent host this invocation came from, required with --transport; magus reads the host's tool rows, foreground limits, resume release and whether it observes skill loads from the harness spell of that name")
 	fs.StringVar(&f.Transport, FlagShellTransport, "", "The form of the hook calling, such as sh or buzz; the once-per-session notices and deny explanations are kept per host, transport and session. Without --agent-name it is refused (MGS3024)")
 	fs.StringVar(&f.Session, FlagShellSession, "", "The host's own session id for this invocation")

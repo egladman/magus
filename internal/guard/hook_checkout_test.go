@@ -1047,9 +1047,10 @@ func (s *StoreCheckoutDelegateSuite) pin(own string) string {
 
 // call is a hook call under lease writing into a scratch directory outside any checkout.
 func (s *StoreCheckoutDelegateSuite) call(lease string) (HookCall, string) {
+	claimInBaggage(s.T(), lease)
 	input := fmt.Sprintf(`{"cwd":%q,"tool_name":"Write","tool_input":{"file_path":%q}}`, s.session, filepath.Join(s.scrap, "notes.txt"))
 	return HookCall{
-		Flags:  flags.ShellFlags{Lease: lease, Transport: "hooks"},
+		Flags:  flags.ShellFlags{Transport: "hooks"},
 		Argv:   []string{"shell", "--transport", "hooks"},
 		Output: output.Options{Format: output.Text},
 	}, input

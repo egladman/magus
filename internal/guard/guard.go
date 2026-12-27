@@ -655,7 +655,8 @@ type Request struct {
 	// since the short form cites a stored verdict. A spawn or continuation is refused, as
 	// judging one records it.
 	DryRun bool
-	// Lease is an explicit --lease; empty resolves through jobs.LeaseQuery.Resolve.
+	// Lease is the lease an outer judgment already resolved, above every record. Empty
+	// resolves through jobs.LeaseQuery.Resolve.
 	Lease string
 	// Claim is the lease the caller says it acts under, ranked below every record as a
 	// BAGGAGE claim is. Empty reads this process's own BAGGAGE.

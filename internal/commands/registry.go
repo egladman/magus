@@ -1582,12 +1582,13 @@ one key, host/transport/session. A session id alone is not enough: two hosts can
 present the same id, and two forms of one hook wired into a session are two
 callers, each told a rule in full once.
 
---lease is the exception: it IS policy. It names the lease the caller is acting
-as, and a write is then graded against that lease's declared write boundary in
-this workspace's lease ledger. Inside its write paths passes; inside its deny
-paths, or inside another live lease's write paths, is denied and the reason
-names the owning lease. It defaults to the magus.lease member of $BAGGAGE - the
-W3C baggage list a spawning tool exports - and the flag wins when both are set.
+The lease a caller acts as IS policy, and no flag sets it. It is the job the
+guard recorded for the caller, else the one recorded for the checkout, else the
+magus.lease member of $BAGGAGE, the W3C baggage list a spawning tool exports. A
+write is then graded against that lease's declared write boundary in this
+workspace's lease ledger. Inside its write paths passes; inside its deny paths,
+or inside another live lease's write paths, is denied and the reason names the
+owning lease.
 
 A call that names no valid lease while a fleet is running is ADVISED and never
 blocked: a person editing their own repository has no lease id, and the guard is
@@ -1605,7 +1606,6 @@ not block every tool call.`,
 		{Name: "path", Kind: command.Bool, Default: false, Doc: "Judge the input as a file path an edit is about to write, not as a shell command"},
 		{Name: "observe", Kind: command.Bool, Effect: command.EffectLocalWrite, Default: false, Doc: "Record the input as a path the agent reached, without judging it: no rule applies and the verdict is always pass"},
 		{Name: "message", Kind: command.Bool, Effect: command.EffectLocalWrite, Default: false, Doc: "Read the input as a message the person typed, without judging it: it records the topics the message raises, which a later rule reads, and the verdict is always pass"},
-		{Name: "lease", Kind: command.String, Doc: "The lease this call is acting as, graded against the ledger's declared write boundary; outranks the spawn record, the checkout's marker and magus.lease in $BAGGAGE"},
 		{Name: "agent-name", Kind: command.String, Doc: "Name of the agent host this invocation came from, required with --transport; magus reads the host's tool rows, foreground limits, resume release and whether it observes skill loads from the harness spell of that name"},
 		{Name: "transport", Kind: command.String, Doc: "The form of the hook calling, such as sh or buzz; the once-per-session notices and deny explanations are kept per host, transport and session. Without --agent-name it is refused (MGS3024)"},
 		{Name: "session", Kind: command.String, Doc: "The host's own session id for this invocation"},
@@ -1628,7 +1628,7 @@ not block every tool call.`,
 		{Comment: "As a host's pre-tool-use hook", Command: "printf '%s' 'go build ./...' | magus shell"},
 		{Comment: "Record a path an agent read, without judging it", Command: "printf '%s' 'internal/cache/output.go' | magus shell --observe"},
 		{Comment: "Record how long a tool ran", Command: "printf '%s' 'Bash' | magus shell --duration 420ms"},
-		{Comment: "Grade a write as a lease", Command: "printf '%s' 'internal/job/store.go' | magus shell --path --lease f2-guard"},
+		{Comment: "Grade a write as a lease", Command: "printf '%s' 'internal/job/store.go' | BAGGAGE=magus.lease=f2-guard magus shell --path"},
 		{Comment: "The verdict as JSON", Command: "magus shell 'git add -A' -o json"},
 	},
 	// The status IS the enforcement: a host that reads only the exit code blocks on 2

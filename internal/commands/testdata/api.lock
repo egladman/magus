@@ -337,7 +337,6 @@ flag shell/call-digest
 flag shell/call-timeout
 flag shell/duration
 flag shell/event
-flag shell/lease
 flag shell/message
 flag shell/no-after-call
 flag shell/no-call-background
