@@ -2,6 +2,7 @@ package guard
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -101,6 +102,7 @@ var ruleDocRegistry = []ruleDocEntry{
 	{doc: ruleDocPolicyUnloaded, audience: audienceAgent},
 	{doc: ruleDocRawTool, audience: audiencePerson},
 	{doc: ruleDocAgentSignOff, audience: audienceAgent},
+	{doc: ruleDocHookImpersonation, audience: audienceAgent},
 	{doc: ruleDocAgentSetAside, audience: audienceAgent},
 	{doc: ruleDocPersonAdvisory, audience: audienceAgent},
 	{doc: ruleDocSedInPlace, audience: audiencePerson},
@@ -593,6 +595,17 @@ var ruleDocAgentSignOff = types.RuleDoc{
 		"Report what is unread instead: `magus diff --impact` names every changed file carrying no receipt, and `magus diff -o json` puts read_state on each file for a caller to branch on. " +
 		"Waiting on a request instead: say you are waiting on its id and hand it back; `magus session attention answer <id> <text>` is a person's to run.",
 }
+
+var ruleDocHookImpersonation = types.RuleDoc{
+	Name:    string(denyRuleHookImpersonation),
+	Catches: "an agent posing as a host's hook: a piped or caller-named `magus shell`, or a harness glue script",
+	Why: fmt.Sprintf("%s %s", denyHookImpersonationWhy, hookImpersonationScope),
+}
+
+// hookImpersonationScope is what hook-impersonation leaves alone, and what it cannot see.
+const hookImpersonationScope = "The refused flags are `--session`, `--agent`, `--agent-name` and `--after-call`. `magus shell '<command>'` stays allowed, and so does any dry run. " +
+	"A host starts its hooks itself, so the guard never judges a hook's own command line and the installed hooks do not meet this rule. " +
+	"It reads the command an agent typed. A script or another binary that pipes an envelope is not seen, so this is a seatbelt, not a boundary."
 
 var ruleDocAgentSetAside = types.RuleDoc{
 	Name:    string(denyRuleAgentSetAside),

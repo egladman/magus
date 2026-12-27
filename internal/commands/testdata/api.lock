@@ -409,6 +409,7 @@ guard-rule graph-stale
 guard-rule grep-reader
 guard-rule guard-unfinished
 guard-rule heredoc-write
+guard-rule hook-impersonation
 guard-rule hook-wiring
 guard-rule hook-wiring-write
 guard-rule hooks-off

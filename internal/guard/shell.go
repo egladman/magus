@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -125,6 +126,7 @@ type denyRuleName string
 const (
 	denyRuleNotesAuthor       denyRuleName = "notes-author"
 	denyRuleAgentSignOff      denyRuleName = "agent-sign-off"
+	denyRuleHookImpersonation denyRuleName = "hook-impersonation"
 	denyRuleSedInPlace        denyRuleName = "sed-in-place"
 	denyRuleBusyWait          denyRuleName = "busy-wait"
 	denyRuleProcessPoll       denyRuleName = "process-poll"
@@ -2036,6 +2038,10 @@ var (
 	// The unparsable-line fallback for magusInvokes, as above.
 	agentSignOffRe = regexp.MustCompile(`\bmagus\s+diff\b[^&|;]*\s--ack\b|\bmagus\s+session\s+(attention\s+answer|advise|retract)\b`)
 
+	// hookImpersonationRe is the unparsable-line fallback, as above. It cannot see
+	// --dry-run, so it refuses a dry run too.
+	hookImpersonationRe = regexp.MustCompile(`\|&?\s*(\S*/)?magus\s+shell\b|\bmagus\s+shell\b[^&|;]*(\s--?(session|agent|agent-name|after-call)\b|<)|\bmagus\s+buzz\b[^&|;]*\.magus/harness/hooks/`)
+
 	// An IN-PLACE stream edit. Reading with sed is untouched; only -i is refused.
 	//
 	// The flag is not portable and the two spellings silently destroy each other's work:
@@ -2121,6 +2127,12 @@ var (
 	pushGuardContext    = fmt.Sprintf("magus workspace: run `%s` before publishing if you have not since your last change.", hint.Affected.With("ci"))
 	pushGuardContextWhy = "The gate runs over every project the diff reaches, including ones you never edited.\n" +
 		"Already ran it, or pushing deliberate work-in-progress? Push."
+
+	denyHookImpersonation = fmt.Sprintf("only a host's own hook may name a caller to `%s`, pipe it a call, or run a harness glue script; to ask about a command: `%s`.",
+		hint.Shell.String(), hint.Shell.With("'<command>'"))
+	denyHookImpersonationWhy = fmt.Sprintf("The guard records who did what from the envelope a host's hook hands it. An agent that writes its own envelope can act, take a job or raise a request as another session.\n"+
+		"To judge a call that arrives on stdin or as another caller, `%s` answers and records nothing.",
+		dryRunShell())
 
 	denyAgentSignOff    = fmt.Sprintf("only a person may stamp a read receipt, answer an attention request, or post or retract an advisory; report what is unread: `%s`.", hint.Diff.With("--impact"))
 	denyAgentSignOffWhy = fmt.Sprintf("A read receipt records that a PERSON read a change, disposing an attention request records that a PERSON answered it, and an advisory is shown to every session as a PERSON's own words, so every spelling of each is refused.\n"+
@@ -2641,6 +2653,96 @@ func agentSignOffFires(cmds []hint.Invocation, parsed bool, command string) bool
 		magusInvokes(cmds, "session", "advise") || magusInvokes(cmds, "session", "retract")
 }
 
+// hookImpersonationVerdicts is hook-impersonation's denial of a line, empty when it does
+// not fire.
+func hookImpersonationVerdicts(cmds []hint.Invocation, parsed bool, command string) []ShellVerdict {
+	if !hookImpersonationFires(cmds, parsed, command) {
+		return nil
+	}
+	return []ShellVerdict{{Deny: denyHookImpersonation, Why: denyHookImpersonationWhy, Rule: denyRule{Name: denyRuleHookImpersonation}}}
+}
+
+// hookImpersonationFires reports a line that runs what only a host's hook runs. A host
+// starts its hooks itself, so their own command lines are never judged.
+func hookImpersonationFires(cmds []hint.Invocation, parsed bool, command string) bool {
+	return ruleFires(cmds, parsed, command, func(cmds []hint.Invocation) bool {
+		return slices.ContainsFunc(cmds, func(c hint.Invocation) bool {
+			return isMagusInvocation(c) && (posesAsHook(c.Args) || runsHookGlue(c.Args))
+		})
+	}, hookImpersonationRe)
+}
+
+// hookOnlyFlags are the `magus shell` flags that name a caller or file as one.
+var hookOnlyFlags = []string{flags.FlagShellSession, flags.FlagShellAgent, flags.FlagShellAgentName, flags.FlagShellAfterCall}
+
+// posesAsHook reports a magus argv whose `magus shell` names its caller or reads stdin,
+// as it does with no operand. An operand holding an envelope names its caller too. A dry
+// run records nothing.
+func posesAsHook(args []string) bool {
+	words, set := shellArgv(args)
+	if len(words) == 0 || words[0] != hint.Shell.Leaf() || set["dry-run"] || set["h"] || set["help"] {
+		return false
+	}
+	if len(words) == 1 || slices.ContainsFunc(hookOnlyFlags, func(name string) bool { return set[name] }) {
+		return true
+	}
+	var envelope map[string]any
+	return codecjson.Unmarshal([]byte(words[1]), &envelope) == nil && envelope != nil
+}
+
+var shellCommandFlags = sync.OnceValue(func() *flag.FlagSet {
+	fs := flag.NewFlagSet(hint.Shell.Leaf(), flag.ContinueOnError)
+	flags.BindShell(fs)
+	return fs
+})
+
+// shellArgv is the words of a `magus shell` argv and the flags it leaves set. A flag that
+// takes a value takes the next word whatever it looks like, so `--session --dry-run` names
+// a session and is no dry run.
+func shellArgv(args []string) (words []string, set map[string]bool) {
+	set = map[string]bool{}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			return append(words, args[i+1:]...), set
+		}
+		if len(a) < 2 || a[0] != '-' {
+			words = append(words, a)
+			continue
+		}
+		name, value, joined := strings.Cut(strings.TrimPrefix(a[1:], "-"), "=")
+		if name == "u" {
+			name = "dry-run"
+		}
+		takesValue, _ := MagusFlagTakesValue(name)
+		if f := shellCommandFlags().Lookup(name); f != nil {
+			b, isBool := f.Value.(interface{ IsBoolFlag() bool })
+			takesValue = !isBool || !b.IsBoolFlag()
+		}
+		on, err := strconv.ParseBool(value)
+		set[name] = takesValue || !joined || err != nil || on
+		if takesValue && !joined {
+			i++
+		}
+	}
+	return words, set
+}
+
+// runsHookGlue reports a magus argv that runs a harness glue script: any file where magus
+// installs glue, or one named as the glue it ships. Checking or testing one runs no hook.
+func runsHookGlue(args []string) bool {
+	words := magusSubcommandWords(args)
+	if len(words) < 2 || words[0] != hint.Buzz.Head() || magusFlag(args, "check", "t", "test") {
+		return false
+	}
+	script := filepath.ToSlash(filepath.Clean(words[1]))
+	if strings.Contains("/"+script, "/.magus/harness/hooks/") {
+		return true
+	}
+	_, err := agent.GlueAsset(agent.GlueSource + filepath.Base(script))
+	return err == nil
+}
+
 // precedentIdentRe is the identifier shape the transcript mining classified as a
 // precedent hunt: CamelCase, or snake_case with a real separator. A run of lowercase
 // letters is as likely to be prose, and routing that to refs spends the session's one
@@ -2824,7 +2926,7 @@ func evaluateLine(ctx context.Context, deps Dependencies, held *heldAdvice, comm
 	}
 	// Beside the notes rule and for the same reason: both refuse an agent AUTHORING a
 	// human's statement, and both have to hold however the command is spelled.
-	for _, verdict := range personOnlyVerdicts(cmds, parsed, command, deps.callDir, d) {
+	for _, verdict := range append(personOnlyVerdicts(cmds, parsed, command, deps.callDir, d), hookImpersonationVerdicts(cmds, parsed, command)...) {
 		if v, ok := held.ends(deps, verdict); ok {
 			return v
 		}
