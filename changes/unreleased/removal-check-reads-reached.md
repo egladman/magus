@@ -7,3 +7,5 @@
 - **Removal checks and capture pruning cover more backends.** `rm -r` judges jj
   workspaces and refuses an hg share, which hg cannot list. Preserved captures
   are pruned on hg as on git; sl and jj say why they cannot.
+- **Breaking: `types.LandingReporter` and `UnlandedPaths` are removed.** Callers use `vcs.Reached`. On hg, sl and jj, a job no rule can prove now reads as unread, not unmerged with a count.
+
