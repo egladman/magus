@@ -53,6 +53,7 @@
 {"group":"file:changes/unreleased/affected-ci-sizes-its-gate.md","path":"changes/unreleased/affected-ci-sizes-its-gate.md"}
 {"group":"file:changes/unreleased/agent-guard-hook-longer-loads-workspace.md","path":"changes/unreleased/agent-guard-hook-longer-loads-workspace.md"}
 {"group":"file:changes/unreleased/agent-skills-teach-the-fix-loop.md","path":"changes/unreleased/agent-skills-teach-the-fix-loop.md"}
+{"group":"file:changes/unreleased/an-agent-may-not-pose-as-a-hook.md","path":"changes/unreleased/an-agent-may-not-pose-as-a-hook.md"}
 {"group":"file:changes/unreleased/an-unbound-shell-write-into-a-job-checkout-is-denied.md","path":"changes/unreleased/an-unbound-shell-write-into-a-job-checkout-is-denied.md"}
 {"group":"file:changes/unreleased/analyzer-adr.md","path":"changes/unreleased/analyzer-adr.md"}
 {"group":"file:changes/unreleased/analyzer-dirs-must-match-go-files.md","path":"changes/unreleased/analyzer-dirs-must-match-go-files.md"}
@@ -87,6 +88,7 @@
 {"group":"file:changes/unreleased/buzz-fiber-errors-keep-their-value.md","path":"changes/unreleased/buzz-fiber-errors-keep-their-value.md"}
 {"group":"file:changes/unreleased/buzz-module-layers.md","path":"changes/unreleased/buzz-module-layers.md"}
 {"group":"file:changes/unreleased/buzz-parse.md","path":"changes/unreleased/buzz-parse.md"}
+{"group":"file:changes/unreleased/buzz-session-conforms.md","path":"changes/unreleased/buzz-session-conforms.md"}
 {"group":"file:changes/unreleased/buzz-term-prompts.md","path":"changes/unreleased/buzz-term-prompts.md"}
 {"group":"file:changes/unreleased/buzz-test-runs-are-recorded.md","path":"changes/unreleased/buzz-test-runs-are-recorded.md"}
 {"group":"file:changes/unreleased/buzz-untyped-member-call-position.md","path":"changes/unreleased/buzz-untyped-member-call-position.md"}
@@ -448,6 +450,7 @@
 {"group":"dir:cmd/magus","path":"cmd/magus/agent.go"}
 {"group":"dir:cmd/magus","path":"cmd/magus/agent_test.go"}
 {"group":"dir:cmd/magus","path":"cmd/magus/attention.go"}
+{"group":"dir:cmd/magus","path":"cmd/magus/attention_test.go"}
 {"group":"dir:cmd/magus","path":"cmd/magus/bisect.go"}
 {"group":"dir:cmd/magus","path":"cmd/magus/bootstrap_exec.go"}
 {"group":"dir:cmd/magus","path":"cmd/magus/bootstrap_exec_test.go"}
@@ -518,6 +521,7 @@
 {"group":"dir:cmd/magus","path":"cmd/magus/notes.go"}
 {"group":"dir:cmd/magus","path":"cmd/magus/notes_test.go"}
 {"group":"dir:cmd/magus","path":"cmd/magus/notify.go"}
+{"group":"dir:cmd/magus","path":"cmd/magus/notify_test.go"}
 {"group":"dir:cmd/magus","path":"cmd/magus/output.go"}
 {"group":"dir:cmd/magus","path":"cmd/magus/pipe.go"}
 {"group":"dir:cmd/magus","path":"cmd/magus/pipe_test.go"}
@@ -938,6 +942,7 @@
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1082.md"}
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1083.md"}
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1084.md"}
+{"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1085.md"}
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/README.md"}
 {"group":"file:docs/reference/rules/busy-wait.md","path":"docs/reference/rules/busy-wait.md"}
 {"group":"file:docs/reference/rules/buzz-before-skill.md","path":"docs/reference/rules/buzz-before-skill.md"}
@@ -951,6 +956,7 @@
 {"group":"file:docs/reference/rules/focus.md","path":"docs/reference/rules/focus.md"}
 {"group":"file:docs/reference/rules/guard-unfinished.md","path":"docs/reference/rules/guard-unfinished.md"}
 {"group":"file:docs/reference/rules/heredoc-write.md","path":"docs/reference/rules/heredoc-write.md"}
+{"group":"file:docs/reference/rules/hook-impersonation.md","path":"docs/reference/rules/hook-impersonation.md"}
 {"group":"file:docs/reference/rules/hooks-off.md","path":"docs/reference/rules/hooks-off.md"}
 {"group":"file:docs/reference/rules/installed-skill.md","path":"docs/reference/rules/installed-skill.md"}
 {"group":"file:docs/reference/rules/job-record-read.md","path":"docs/reference/rules/job-record-read.md"}
@@ -1215,6 +1221,8 @@
 {"group":"dir:internal/guard","path":"internal/guard/adoption_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/advisory.go"}
 {"group":"dir:internal/guard","path":"internal/guard/advisory_test.go"}
+{"group":"dir:internal/guard","path":"internal/guard/after_call.go"}
+{"group":"dir:internal/guard","path":"internal/guard/after_call_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/ambiguous_ci_word.go"}
 {"group":"dir:internal/guard","path":"internal/guard/ambiguous_ci_word_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/apply_patch.go"}
@@ -1567,6 +1575,7 @@
 {"group":"dir:internal/interp/bindings/ffi","path":"internal/interp/bindings/ffi/convert_test.go"}
 {"group":"dir:internal/interp/bindings/ffi","path":"internal/interp/bindings/ffi/enums.go"}
 {"group":"dir:internal/interp/bindings/ffi","path":"internal/interp/bindings/ffi/enums_test.go"}
+{"group":"dir:internal/interp/bindings/ffi","path":"internal/interp/bindings/ffi/log_sink.go"}
 {"group":"dir:internal/interp/bindings/ffi","path":"internal/interp/bindings/ffi/modules.go"}
 {"group":"dir:internal/interp/bindings/ffi","path":"internal/interp/bindings/ffi/modules_test.go"}
 {"group":"dir:internal/interp/bindings/ffi","path":"internal/interp/bindings/ffi/objects.go"}
