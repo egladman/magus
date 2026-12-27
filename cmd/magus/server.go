@@ -716,8 +716,8 @@ func serverPrunePreserved(ctx context.Context, root string, args []string) error
 // prune can drop, and why. It is a notice, not an error: nothing is left unpruned that
 // this backend could have pruned.
 func noticeUnsupportedPrune(ctx context.Context, vcsName string, err error) {
-	slog.InfoContext(ctx, fmt.Sprintf("prune-preserved skipped: %s has no preserved captures to drop (%s)", vcsName, err),
-		attr.Notice(""), attr.Component("magus"))
+	slog.InfoContext(ctx, fmt.Sprintf("prune-preserved skipped: %s has no preserved captures to drop", vcsName),
+		attr.Error(err), attr.Notice(""), attr.Component("magus"))
 }
 
 // serverReload drops the workspaces a running server holds open, so the next command
