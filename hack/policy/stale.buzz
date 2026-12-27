@@ -173,7 +173,32 @@ final scopesProbe = `import "std"; import "proc"; import "libs/spell/golang/spel
     + ` fun main(args: [str]) > void !> any { final c = go\mgs_getScopes();`
     + ` std\print(proc\exec(c.bin, args: c.args + ["./cmd/magus"], dir: ".", opts: proc\ExecOptions{ quiet = true }).stdout); }`;
 
-// goInputsDigest hashes every file under root the go spell's mgs_getScopes
+// goToolchain is the Go release, target, experiments and cgo setting that build
+// root's ./magus, one per line. Every build of it sets jsonv2, so the question does too.
+export fun goToolchain(root: str) > result\Result::<str> {
+    try {
+        final asked = proc\exec("env",
+            args: ["GOEXPERIMENT=jsonv2", "go", "env", "GOVERSION", "GOOS", "GOARCH", "GOEXPERIMENT", "CGO_ENABLED"],
+            dir: root, opts: proc\ExecOptions{ quiet = true, allowFailure = true });
+        if (asked.code != 0) {
+            return result\fail::<str>("`go env` in {root} exited {asked.code}:\n{asked.stderr.trim()}");
+        }
+        return result\ok::<str>(asked.stdout.trim());
+    } catch (err: any) {
+        return result\caught::<str>(err, doing: "stale: read the Go toolchain of {root}");
+    }
+}
+
+// digestInputs is the digest of a toolchain and the `<path> <sha256>` lines it compiles.
+export fun digestInputs(toolchain: str, files: [str]) > result\Result::<str> {
+    try {
+        return result\ok::<str>(crypto\sha256Hex(toolchain + "\n" + files.join("\n")).sub(0, len: 16));
+    } catch (err: any) {
+        return result\caught::<str>(err, doing: "stale: digest the Go build inputs");
+    }
+}
+
+// goInputsDigest hashes goToolchain and every file under root the go spell's mgs_getScopes
 // names for ./cmd/magus. Two trees with one digest build one binary.
 export fun goInputsDigest(root: str) > result\Result::<str> {
     try {
@@ -193,7 +218,11 @@ export fun goInputsDigest(root: str) > result\Result::<str> {
         foreach (rel in files) {
             lines.append("{rel} {crypto\sha256File("{base}/{rel}")}");
         }
-        return result\ok::<str>(crypto\sha256Hex(lines.join("\n")).sub(0, len: 16));
+        final toolchain = goToolchain(base);
+        if (toolchain.error != null) {
+            return result\Result::<str>{ error = toolchain.error };
+        }
+        return digestInputs(toolchain.value!, files: lines);
     } catch (err: any) {
         return result\caught::<str>(err, doing: "stale: digest the Go build inputs of {root}");
     }
@@ -626,6 +655,31 @@ test "the Go input digest of one tree is stable" {
     final digest = goInputsDigest(root).value ?? "";
     std\assert(digest.len() == 16, message: "a digest: {digest}");
     std\assert((goInputsDigest(root).value ?? "") == digest, message: "stable across calls");
+}
+
+test "the Go input digest moves with the toolchain, at the same files" {
+    final files = ["run.go abc"];
+    final here = digestInputs("go1.27.0\nlinux\namd64\njsonv2\n1", files: files).value ?? "";
+    std\assert(here.len() == 16, message: "a digest: {here}");
+    std\assert((digestInputs("go1.27.0\nlinux\namd64\njsonv2\n1", files: files).value ?? "") == here, message: "stable");
+    foreach (other in ["go1.28.0\nlinux\namd64\njsonv2\n1", "go1.27.0\ndarwin\namd64\njsonv2\n1",
+            "go1.27.0\nlinux\narm64\njsonv2\n1", "go1.27.0\nlinux\namd64\n\n1", "go1.27.0\nlinux\namd64\njsonv2\n0"]) {
+        std\assert((digestInputs(other, files: files).value ?? here) != here, message: other);
+    }
+}
+
+test "the toolchain is five settings, and reads the environment's cgo setting" {
+    final root = vcs\root().value ?? "";
+    final read = mut [<str>];
+    foreach (cgo in ["0", "1"]) {
+        os\withEnv({"CGO_ENABLED": cgo}, callback: fun () > void !> any {
+            read.append(goToolchain(root).value ?? "");
+        });
+    }
+    final off = read[0].split("\n");
+    std\assert(off.len() == 5, message: read[0]);
+    std\assert(off[3] == "jsonv2", message: "the build's experiment: {read[0]}");
+    std\assert(off[4] == "0" and read[1].split("\n")[4] == "1", message: "cgo: {read.join(" / ")}");
 }
 
 test "the stamp names its commit, which movedSince never reads as a source" {

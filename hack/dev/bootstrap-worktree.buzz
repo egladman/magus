@@ -30,7 +30,7 @@ final HELP = "cost: a binary copy, a graph build and a lease, in seconds; this s
     + "The orchestrator builds one ./magus per base commit, in the root, and every worker checkout receives a copy. A copy is\n"
     + "placed only when it is provably the binary this worktree would build: go-build stamps it with a digest of its Go\n"
     + "build inputs (each file the go spell's mgs_getScopes names for ./cmd/magus: what it compiles or embeds, and its\n"
-    + "modules' go.mod, go.sum or go.work), and that digest must be this worktree's. Docs, console, tests, a package nothing links and a separate module such as\n"
+    + "modules' go.mod, go.sum or go.work) and of the Go toolchain (GOVERSION, GOOS, GOARCH, GOEXPERIMENT, CGO_ENABLED), and that digest must be this worktree's. Docs, console, tests, a package nothing links and a separate module such as\n"
     + "libs/train do not count, so a base commit later than the binary's usually qualifies, and so does a binary built\n"
     + "from uncommitted changes. Otherwise the script refuses and names what to build in the root.\n"
     + "--build-from <checkout> is --from after building: it links <checkout>/magus with `go build`, stamped as go-build stamps it, then\n"
@@ -86,7 +86,7 @@ export fun checkReusable(stamped: str, digest: str) > result\Result::<bool> {
         return result\fail::<bool>("it carries no Go input digest: a bare `go build` linked it, or a go-build from before the digest");
     }
     if (stamped != digest) {
-        return result\fail::<bool>("its Go build inputs (digest {stamped}) differ from this worktree's ({digest})");
+        return result\fail::<bool>("its Go build inputs or toolchain (digest {stamped}) differ from this worktree's ({digest})");
     }
     return result\ok::<bool>(true);
 }
@@ -851,7 +851,7 @@ test "a binary is this worktree's build while its stamped Go input digest is thi
     assert\equal(reuseReason("0123456789abcdef", digest: "0123456789abcdef"), want: "",
         message: "equal inputs, at any commit and from any dirty tree");
     assert\equal(reuseReason("fedcba9876543210", digest: "0123456789abcdef"),
-        want: "its Go build inputs (digest fedcba9876543210) differ from this worktree's (0123456789abcdef)", message: "an input moved");
+        want: "its Go build inputs or toolchain (digest fedcba9876543210) differ from this worktree's (0123456789abcdef)", message: "an input moved");
     assert\equal(reuseReason("", digest: "0123456789abcdef"),
         want: "it carries no Go input digest: a bare `go build` linked it, or a go-build from before the digest", message: "no digest");
     assert\equal(placed("/r/magus", digest: "0123456789abcdef"),
