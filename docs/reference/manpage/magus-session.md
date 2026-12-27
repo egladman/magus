@@ -77,6 +77,11 @@ session-start event and hand the model state instead of prose.
 **--file** *string*
 : Read the event stream from this file instead of stdin
 
+### session attention options
+
+**--[no-]all** (default: off)
+: List answered requests too, each with the reason given when it was disposed
+
 ### session dispose options
 
 **--reason** *string*

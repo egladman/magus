@@ -2311,7 +2311,9 @@ nothing.
 
 --all lists the answered requests too, each with when it was disposed and the
 reason the person gave. That reason is the answer, so this is how the session
-that raised a request reads it back.
+that raised a request reads it back. A request raised again after it was
+answered is open again and its earlier reason is no longer listed, so read an
+answer here and never by raising the question again.
 
 With the global -q, print nothing and answer with the exit status instead:
 0 when at least one request is open, 1 when the queue is empty. Neither status
