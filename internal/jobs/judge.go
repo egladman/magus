@@ -22,11 +22,10 @@ const JudgeAPIVersion types.APIVersion = "magus.judge/v1alpha1"
 // repository reads one.
 const judgesName = "judges.jsonl"
 
-// Judge is the build accepted to judge the leased calls of rows whose authority is the
-// commit Authority. Binary is its hash, Path where it stands outside every checkout and
-// Inputs the vouched inputs it was built from. Recorded is unix seconds. A line keeps the
-// members this build does not declare.
-type Judge struct {
+// judge is the build accepted to judge leased calls of rows whose authority is the commit
+// Authority. Path is outside every checkout. Inputs hashes the vouched inputs it was built
+// from. Recorded is unix seconds.
+type judge struct {
 	Authority string `json:"authority"`
 	Binary    string `json:"binary"`
 	Path      string `json:"path"`
@@ -46,7 +45,7 @@ type judgeWire struct {
 }
 
 // MarshalJSON writes j as one judge record line, with the members it kept.
-func (j Judge) MarshalJSON() ([]byte, error) {
+func (j judge) MarshalJSON() ([]byte, error) {
 	return json.MarshalWithUnknown(judgeWire{
 		APIVersion: JudgeAPIVersion, Authority: j.Authority, Binary: j.Binary, Path: j.Path, Inputs: j.Inputs, Recorded: j.Recorded,
 	}, j.unknown)
@@ -54,7 +53,7 @@ func (j Judge) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON reads one judge record line, refusing another api_version and keeping
 // the members it does not declare.
-func (j *Judge) UnmarshalJSON(data []byte) error {
+func (j *judge) UnmarshalJSON(data []byte) error {
 	var w judgeWire
 	unknown, err := json.UnmarshalWithUnknown(data, &w)
 	if err != nil {
@@ -63,57 +62,57 @@ func (j *Judge) UnmarshalJSON(data []byte) error {
 	if w.APIVersion != JudgeAPIVersion {
 		return fmt.Errorf("jobs: a judge record line is %q, not %s", w.APIVersion, JudgeAPIVersion)
 	}
-	*j = Judge{Authority: w.Authority, Binary: w.Binary, Path: w.Path, Inputs: w.Inputs, Recorded: w.Recorded, unknown: unknown}
+	*j = judge{Authority: w.Authority, Binary: w.Binary, Path: w.Path, Inputs: w.Inputs, Recorded: w.Recorded, unknown: unknown}
 	return nil
 }
 
-func (s *Store) judges() (file.JSONL[Judge], error) {
+func (s *Store) judges() (file.JSONL[judge], error) {
 	if s.err != nil {
-		return file.JSONL[Judge]{}, s.err
+		return file.JSONL[judge]{}, s.err
 	}
-	return file.NewJSONL(lines.Config[Judge]{
+	return file.NewJSONL(lines.Config[judge]{
 		Log:  slog.With(attr.Component("magus")),
 		Path: filepath.Join(filepath.Dir(s.path), judgesName),
 		Perm: 0o644,
-		Key:  func(j Judge) string { return j.Authority },
+		Key:  func(j judge) string { return j.Authority },
 	})
 }
 
-// AcceptedBuild is the judge recorded for authority. The commit is the key, so a patch digest
+// acceptedBuild is the judge recorded for authority. The commit is the key, so a patch digest
 // on authority is ignored. ok is false when none is recorded. A record that cannot be
 // read is an error, never an empty answer.
-func (s *Store) AcceptedBuild(_ context.Context, authority string) (Judge, bool, error) {
+func (s *Store) acceptedBuild(_ context.Context, authority string) (judge, bool, error) {
 	rev, _ := types.ParseCheckpointToken(authority)
 	if rev == "" {
-		return Judge{}, false, errors.New("jobs: no authority to look its judge up for")
+		return judge{}, false, errors.New("jobs: no authority to look its judge up for")
 	}
 	record, err := s.judges()
 	if err != nil {
-		return Judge{}, false, err
+		return judge{}, false, err
 	}
 	judges, err := record.Load()
 	if err != nil {
-		return Judge{}, false, err
+		return judge{}, false, err
 	}
 	for i := len(judges) - 1; i >= 0; i-- {
 		if judges[i].Authority == rev {
 			return judges[i], true, nil
 		}
 	}
-	return Judge{}, false, nil
+	return judge{}, false, nil
 }
 
-// RecordJudge records the vouched build that judges row's authority and returns it.
+// recordJudge records the vouched build that judges row's authority and returns it.
 //
 // Recording is not built, so every row is refused with [types.BinaryUnvouched].
-func (s *Store) RecordJudge(_ context.Context, row job.Job) (Judge, error) {
+func (s *Store) recordJudge(_ context.Context, row job.Job) (judge, error) {
 	if s.err != nil {
-		return Judge{}, s.err
+		return judge{}, s.err
 	}
 	rev, _ := types.ParseCheckpointToken(row.Authority)
 	if rev == "" {
-		return Judge{}, fmt.Errorf("jobs: %s records no authority, so no build can judge it", row.ID)
+		return judge{}, fmt.Errorf("jobs: %s records no authority, so no build can judge it", row.ID)
 	}
-	return Judge{}, types.DiagnosticErrorf(types.BinaryUnvouched,
+	return judge{}, types.DiagnosticErrorf(types.BinaryUnvouched,
 		"no accepted build is recorded for %s: recording one is not built", ShortRevision(rev))
 }

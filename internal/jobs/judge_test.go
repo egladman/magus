@@ -27,15 +27,15 @@ func (s *JudgeSuite) SetupTest() {
 
 func (s *JudgeSuite) store() *Store { return NewStore(s.loc) }
 
-func (s *JudgeSuite) record(judges ...Judge) {
+func (s *JudgeSuite) record(judges ...judge) {
 	record, err := s.store().judges()
 	s.Require().NoError(err)
-	s.Require().NoError(record.Update(s.T().Context(), func([]Judge) []Judge { return judges }))
+	s.Require().NoError(record.Update(s.T().Context(), func([]judge) []judge { return judges }))
 }
 
 func (s *JudgeSuite) TestALineRoundTripsKeepingAnUnknownMember() {
 	line := `{"api_version":"magus.judge/v1alpha1","authority":"abc","binary":"sha256:1","path":"/j/magus","inputs":"sha256:2","recorded":7,"later":true}`
-	var j Judge
+	var j judge
 	s.Require().NoError(json.Unmarshal([]byte(line), &j))
 	out, err := json.Marshal(j)
 	s.Require().NoError(err)
@@ -43,20 +43,20 @@ func (s *JudgeSuite) TestALineRoundTripsKeepingAnUnknownMember() {
 }
 
 func (s *JudgeSuite) TestALineOfAnotherVersionIsRefused() {
-	var j Judge
+	var j judge
 	s.ErrorContains(json.Unmarshal([]byte(`{"api_version":"magus.judge/v9","authority":"abc"}`), &j), "magus.judge/v9")
 }
 
 func (s *JudgeSuite) TestNoneRecordedIsNotFound() {
-	_, ok, err := s.store().AcceptedBuild(s.T().Context(), "abc")
+	_, ok, err := s.store().acceptedBuild(s.T().Context(), "abc")
 	s.Require().NoError(err)
 	s.False(ok)
 }
 
 func (s *JudgeSuite) TestTheLastLineWinsAndAPatchDigestIsIgnored() {
-	s.record(Judge{Authority: "abc", Binary: "sha256:old"})
-	s.record(Judge{Authority: "abc", Binary: "sha256:new"}, Judge{Authority: "def", Binary: "sha256:other"})
-	j, ok, err := s.store().AcceptedBuild(s.T().Context(), "abc+0123abcd")
+	s.record(judge{Authority: "abc", Binary: "sha256:old"})
+	s.record(judge{Authority: "abc", Binary: "sha256:new"}, judge{Authority: "def", Binary: "sha256:other"})
+	j, ok, err := s.store().acceptedBuild(s.T().Context(), "abc+0123abcd")
 	s.Require().NoError(err)
 	s.Require().True(ok)
 	s.Equal("sha256:new", j.Binary)
@@ -65,19 +65,19 @@ func (s *JudgeSuite) TestTheLastLineWinsAndAPatchDigestIsIgnored() {
 func (s *JudgeSuite) TestAnUnreadableRecordIsAnError() {
 	record, err := s.store().judges()
 	s.Require().NoError(err)
-	s.record(Judge{Authority: "abc"})
+	s.record(judge{Authority: "abc"})
 	s.Require().NoError(os.WriteFile(record.Path(), []byte("not json\n"), 0o644))
-	_, _, err = s.store().AcceptedBuild(s.T().Context(), "abc")
+	_, _, err = s.store().acceptedBuild(s.T().Context(), "abc")
 	s.Error(err)
 }
 
 func (s *JudgeSuite) TestRecordJudgeRefusesEveryRow() {
-	_, err := s.store().RecordJudge(s.T().Context(), job.Job{ID: "w", Authority: s.repo.Head()})
+	_, err := s.store().recordJudge(s.T().Context(), job.Job{ID: "w", Authority: s.repo.Head()})
 	s.Require().ErrorIs(err, types.BinaryUnvouched)
 	s.ErrorContains(err, "no accepted build is recorded for "+ShortRevision(s.repo.Head()))
 }
 
 func (s *JudgeSuite) TestRecordJudgeNamesARowWithNoAuthority() {
-	_, err := s.store().RecordJudge(s.T().Context(), job.Job{ID: "w"})
+	_, err := s.store().recordJudge(s.T().Context(), job.Job{ID: "w"})
 	s.ErrorContains(err, "w records no authority")
 }
