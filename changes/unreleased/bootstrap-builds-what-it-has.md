@@ -6,3 +6,6 @@
 - **Breaking: `bootstrap-checkout.buzz` builds a dirty tree.** It builds through
   `go-relink`, installs no harness in that step and prints how many uncommitted
   changes the binary carries. `--onto` still refuses a dirty tree.
+- **The Go input digest covers the toolchain.** Go version, `GOOS`, `GOARCH`,
+  `GOEXPERIMENT` and `CGO_ENABLED` count, so each existing `./magus` mismatches
+  once and is rebuilt once.
