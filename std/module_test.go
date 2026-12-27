@@ -47,7 +47,7 @@ func covResolverBare() (string, error) { return "", nil }
 
 // TestValidateModuleAcceptsWellFormedDeclarations covers the shapes the registry
 // lets through: a plain method, a variadic one, an Extern with no Impl, a namespace of
-// Externs, a protocol argument, and both Field Resolver arities.
+// Externs, and both Field Resolver arities.
 func TestValidateModuleAcceptsWellFormedDeclarations(t *testing.T) {
 	tests := []struct {
 		name string
@@ -76,14 +76,6 @@ func TestValidateModuleAcceptsWellFormedDeclarations(t *testing.T) {
 			mod: Module{Name: "covok", Namespaces: []Namespace{{
 				Name: "ns", Methods: []Method{{Name: "f", Extern: (func(context.Context) error)(nil)}},
 			}}},
-		},
-		{
-			name: "protocol argument on an extern taking any",
-			mod: Module{
-				Name:      "covok",
-				Methods:   []Method{{Name: "f", Args: []Arg{{Name: "a", Protocol: "P"}}, Extern: (func(context.Context, any) error)(nil)}},
-				Protocols: []Protocol{{Name: "P", Methods: []Method{{Name: "m", Args: []Arg{{Name: "a"}}, Extern: (func(context.Context, string) error)(nil)}}}},
-			},
 		},
 		{
 			name: "field resolver taking a context",
@@ -189,32 +181,6 @@ func TestValidateModuleRejectsMismatchedDeclarations(t *testing.T) {
 			want: `namespace "ns" method "f": method is Extern but carries an Impl`,
 		},
 		{
-			name: "protocol argument naming a protocol the module does not declare",
-			mod:  method(Method{Name: "f", Args: []Arg{{Name: "a", Protocol: "P"}}, Extern: (func(context.Context, any) error)(nil)}),
-			want: `method "f": arg a: protocol "P" is not one of the module's Protocols`,
-		},
-		{
-			name: "protocol argument whose Go type is not any",
-			mod: Module{
-				Name:      "covbad",
-				Methods:   []Method{{Name: "f", Args: []Arg{{Name: "a", Protocol: "P"}}, Extern: (func(context.Context, string) error)(nil)}},
-				Protocols: []Protocol{{Name: "P"}},
-			},
-			want: `method "f": arg a: protocol "P" needs an argument of type any, got string`,
-		},
-		{
-			name: "protocol method with no signature",
-			mod:  Module{Name: "covbad", Protocols: []Protocol{{Name: "P", Methods: []Method{{Name: "m"}}}}},
-			want: `protocol "P" method "m" must hold its signature in Extern`,
-		},
-		{
-			name: "protocol method whose signature disagrees",
-			mod: Module{Name: "covbad", Protocols: []Protocol{{
-				Name: "P", Methods: []Method{{Name: "m", Args: []Arg{{Name: "a"}}, Extern: (func(context.Context) error)(nil)}},
-			}}},
-			want: `protocol "P" method "m": method Impl takes 1 args, declaration has 2 (incl. ctx)`,
-		},
-		{
 			name: "nil field resolver",
 			mod:  field(Field{Name: "v"}),
 			want: `field "v": field Resolver must not be nil`,
@@ -252,6 +218,36 @@ func TestValidateModuleRejectsMismatchedDeclarations(t *testing.T) {
 			assert.Contains(t, err.Error(), tc.want)
 		})
 	}
+}
+
+// A protocol argument is accepted on a method that takes `any` and names one of
+// the module's Protocols, whose methods each hold a signature.
+func TestValidateModuleChecksAProtocolArgument(t *testing.T) {
+	takesAny := (func(context.Context, any) error)(nil)
+	takesString := (func(context.Context, string) error)(nil)
+	sink := Method{Name: "f", Args: []Arg{{Name: "a", Protocol: "P"}}, Extern: takesAny}
+	protocol := Protocol{Name: "P", Methods: []Method{{Name: "m", Args: []Arg{{Name: "a"}}, Extern: takesString}}}
+
+	require.NoError(t, ValidateModule(Module{Name: "covok", Methods: []Method{sink}, Protocols: []Protocol{protocol}}))
+
+	err := ValidateModule(Module{Name: "covbad", Methods: []Method{sink}})
+	require.ErrorContains(t, err, `method "f": arg a: protocol "P" is not one of the module's Protocols`)
+
+	sink.Extern = takesString
+	err = ValidateModule(Module{Name: "covbad", Methods: []Method{sink}, Protocols: []Protocol{protocol}})
+	require.ErrorContains(t, err, `method "f": arg a: protocol "P" needs an argument of type any, got string`)
+}
+
+// A protocol method has no Impl, so its types are read from its Extern. That
+// signature is checked as any other is.
+func TestValidateModuleRequiresAProtocolMethodSignature(t *testing.T) {
+	err := ValidateModule(Module{Name: "covbad", Protocols: []Protocol{{Name: "P", Methods: []Method{{Name: "m"}}}}})
+	require.ErrorContains(t, err, `protocol "P" method "m" must hold its signature in Extern`)
+
+	err = ValidateModule(Module{Name: "covbad", Protocols: []Protocol{{
+		Name: "P", Methods: []Method{{Name: "m", Args: []Arg{{Name: "a"}}, Extern: (func(context.Context) error)(nil)}},
+	}}})
+	require.ErrorContains(t, err, `protocol "P" method "m": method Impl takes 1 args, declaration has 2 (incl. ctx)`)
 }
 
 // TestIndexModulesPanicsRatherThanIndexingABadModule covers both of the registry's
