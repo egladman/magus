@@ -675,18 +675,21 @@ func isBoundaryType(rt reflect.Type) bool {
 // It reads the Impl's reflected type at generation time. Runtime conversion is
 // emitted as direct field access in internal/interp/bindings/gen.
 func objectName(goType reflect.Type) string {
-	switch {
-	case goType.Kind() == reflect.Struct && isBoundaryType(goType):
-		return buzzObjectName(goType)
-	case goType.Kind() == reflect.Slice && goType.Elem().Kind() == reflect.Struct && isBoundaryType(goType.Elem()):
+	object, shape := goType, "%s"
+	switch goType.Kind() {
+	case reflect.Slice:
 		// Bracketed, so the descriptor states the shape as a magusfile annotation
 		// spells it and no consumer has to reflect to recover the list-ness.
-		return fmt.Sprintf("[%s]", buzzObjectName(goType.Elem()))
-	case goType.Kind() == reflect.Pointer && goType.Elem().Kind() == reflect.Struct && isBoundaryType(goType.Elem()):
+		object, shape = goType.Elem(), "[%s]"
+	case reflect.Pointer:
 		// A nil pointer crosses as null.
-		return buzzObjectName(goType.Elem()) + "?"
+		object, shape = goType.Elem(), "%s?"
+	default:
 	}
-	return ""
+	if object.Kind() != reflect.Struct || !isBoundaryType(object) {
+		return ""
+	}
+	return fmt.Sprintf(shape, buzzObjectName(object))
 }
 
 // buzzObjectName is the public Buzz object name for t, resolved through the boundary
@@ -889,34 +892,27 @@ func newBuzzValueEmitter() *buzzValueEmitter {
 // valueFunc renders the encoder call for an object return. A closure spells the element
 // type in the caller's file, so pkgs records its package for that file's imports.
 func (e *buzzValueEmitter) valueFunc(t reflect.Type, src string, pkgs *argPackages) (string, error) {
+	object := t
+	if t.Kind() == reflect.Slice || t.Kind() == reflect.Pointer {
+		object = t.Elem()
+	}
+	if object.Kind() != reflect.Struct {
+		return "", fmt.Errorf("object return %s is not a struct, a pointer to a struct or a slice of structs", t)
+	}
+	if err := e.emitStruct(object); err != nil {
+		return "", err
+	}
 	switch t.Kind() {
-	case reflect.Struct:
-		if err := e.emitStruct(t); err != nil {
-			return "", err
-		}
-		return e.call(t, src), nil
-	case reflect.Slice:
-		if t.Elem().Kind() != reflect.Struct {
-			return "", fmt.Errorf("object return %s is not a slice of structs", t)
-		}
-		if err := e.emitStruct(t.Elem()); err != nil {
-			return "", err
-		}
-		if e.reachesEnum(t.Elem()) {
-			pkgs.spell(t.Elem())
-			return fmt.Sprintf("ffi.ObjectSlice(%s, func(v %s) vm.Value { return %s })", src, e.qualify(t.Elem()), e.call(t.Elem(), "v")), nil
-		}
-		return fmt.Sprintf("ffi.ObjectSlice(%s, %s)", src, e.funcName(t.Elem())), nil
 	case reflect.Pointer:
-		if t.Elem().Kind() != reflect.Struct {
-			return "", fmt.Errorf("object return %s is not a pointer to a struct", t)
+		return fmt.Sprintf("func() vm.Value {\nif %s == nil {\nreturn vm.Null\n}\nreturn %s\n}()", src, e.call(object, "*"+src)), nil
+	case reflect.Slice:
+		if e.reachesEnum(object) {
+			pkgs.spell(object)
+			return fmt.Sprintf("ffi.ObjectSlice(%s, func(v %s) vm.Value { return %s })", src, e.qualify(object), e.call(object, "v")), nil
 		}
-		if err := e.emitStruct(t.Elem()); err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("func() vm.Value {\nif %s == nil {\nreturn vm.Null\n}\nreturn %s\n}()", src, e.call(t.Elem(), "*"+src)), nil
+		return fmt.Sprintf("ffi.ObjectSlice(%s, %s)", src, e.funcName(object)), nil
 	default:
-		return "", fmt.Errorf("object return %s is not a struct, a pointer to one or a slice of structs", t)
+		return e.call(object, src), nil
 	}
 }
 

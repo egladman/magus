@@ -136,7 +136,7 @@ func (s *NullableObjectReturnSuite) TestAPointerToABoundaryObjectWrapsAsNullable
 
 func (s *NullableObjectReturnSuite) TestAPointerToAScalarIsRefused() {
 	_, err := newBuzzValueEmitter().valueFunc(reflect.TypeFor[*int](), "ret0", &argPackages{})
-	s.ErrorContains(err, "is not a pointer to a struct")
+	s.ErrorContains(err, "object return *int is not a struct, a pointer to a struct")
 }
 
 func TestWrappedResultOfAScalarNeedsNoObjectEncoder(t *testing.T) {
