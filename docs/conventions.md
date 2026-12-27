@@ -600,11 +600,11 @@ to it later, a teammate or contributor who was not there, so it opens with what 
 change set out to do and why, then what it changes, then what a reviewer should weigh.
 It stays short and in the author's own words.
 
-| Part              | Required                            | What it holds                                                                                                 |
-| ----------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Lead (no heading) | yes                                 | The intent: what the change set out to do and why, and how the work came up, in one to three sentences.       |
-| What changes      | yes                                 | One bullet per theme of what the code does, present tense, each backed by an output ref, a test or a path.    |
-| Considerations    | when a reviewer needs more to weigh | One bullet each: the alternative set aside, a constraint, a risk, unfinished work; never what was run.        |
+| Part              | Required                            | What it holds                                                                                              |
+| ----------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Lead (no heading) | yes                                 | The intent: what the change set out to do and why, and how the work came up, in one to three sentences.    |
+| What changes      | yes                                 | One bullet per theme of what the code does, present tense, each backed by an output ref, a test or a path. |
+| Considerations    | when a reviewer needs more to weigh | One bullet each: the alternative set aside, a constraint, a risk, unfinished work; never what was run.     |
 
 Unfinished work under Considerations is an unchecked GitHub task that opens with what is
 missing, so a draft's next steps stay legible and cannot read as done:
