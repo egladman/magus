@@ -62,12 +62,13 @@ one key, host/transport/session. A session id alone is not enough: two hosts can
 present the same id, and two forms of one hook wired into a session are two
 callers, each told a rule in full once.
 
---lease is the exception: it IS policy. It names the lease the caller is acting
-as, and a write is then graded against that lease's declared write boundary in
-this workspace's lease ledger. Inside its write paths passes; inside its deny
-paths, or inside another live lease's write paths, is denied and the reason
-names the owning lease. It defaults to the magus.lease member of $BAGGAGE - the
-W3C baggage list a spawning tool exports - and the flag wins when both are set.
+The lease a caller acts as IS policy, and no flag sets it. It is the job the
+guard recorded for the caller, else the one recorded for the checkout, else the
+magus.lease member of $BAGGAGE, the W3C baggage list a spawning tool exports. A
+write is then graded against that lease's declared write boundary in this
+workspace's lease ledger. Inside its write paths passes; inside its deny paths,
+or inside another live lease's write paths, is denied and the reason names the
+owning lease.
 
 A call that names no valid lease while a fleet is running is ADVISED and never
 blocked: a person editing their own repository has no lease id, and the guard is
@@ -82,6 +83,9 @@ the way in; an EMPTY input passes, because a wrapper that hands this nothing mus
 not block every tool call.
 
 ## Options
+
+**--[no-]after-call** (default: off)
+: Read the input as the host's own after-call payload, to file the attention requests that call emitted, without judging it. One it cannot tie to the call stays unverified. With --duration, one older than the call is not filed
 
 **--agent** *string*
 : The host's id for the subagent making this call, empty for the main conversation; a subagent magus saw spawned is graded under its job
@@ -103,9 +107,6 @@ not block every tool call.
 
 **--event** *string*
 : The host's hook event name (e.g. PreToolUse)
-
-**--lease** *string*
-: The lease this call is acting as, graded against the ledger's declared write boundary; outranks the spawn record, the checkout's marker and magus.lease in $BAGGAGE
 
 **--[no-]message** (default: off)
 : Read the input as a message the person typed, without judging it: it records the topics the message raises, which a later rule reads, and the verdict is always pass
@@ -137,7 +138,7 @@ not block every tool call.
 ## Exit status
 
 **0**
-: The input is allowed: pass, or advise, which attaches context and does not block. --observe and --message always land here, because they judge nothing. An EMPTY input is also 0: a wrapper that hands this nothing must not block every tool call.
+: The input is allowed: pass, or advise, which attaches context and does not block. --observe, --message and --after-call always land here, because they judge nothing. An EMPTY input is also 0: a wrapper that hands this nothing must not block every tool call.
 
 **1**
 : Not returned by a verdict. A wrapper should treat anything other than 2 as allowed rather than enumerating codes, so that a future signal added here does not start blocking commands.
@@ -186,7 +187,7 @@ printf '%s' 'Bash' | magus shell --duration 420ms
 *Grade a write as a lease*
 
 ```sh
-printf '%s' 'internal/job/store.go' | magus shell --path --lease f2-guard
+printf '%s' 'internal/job/store.go' | BAGGAGE=magus.lease=f2-guard magus shell --path
 ```
 
 *The verdict as JSON*
