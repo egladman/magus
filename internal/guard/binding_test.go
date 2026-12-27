@@ -103,17 +103,22 @@ func (s *ExitedHolderBindingSuite) claiming(lease string) verdict.Judgment {
 	return Judge(s.testContext(), Dependencies{}, Request{Input: bashCall(s.T(), s.who.Session, s.who.Agent, "sed -n 1,5p x"), Host: s.who.Host, Claim: lease})
 }
 
+// leasedAs is v as judged under lease, answered by from. The rest of v is not what these
+// tests are about.
+func leasedAs(v verdict.Judgment, lease string, from jobtypes.LeaseSource) verdict.Judgment {
+	v.Lease, v.LeaseFrom = lease, string(from)
+	return v
+}
+
 func (s *ExitedHolderBindingSuite) TestABindingInFlightOutranksARequestsClaim() {
 	v := s.claiming("next-job")
-	s.Equal(heldJob, v.Lease)
-	s.Equal(string(jobtypes.LeaseSourceContested), v.LeaseFrom)
+	s.Equal(leasedAs(v, heldJob, jobtypes.LeaseSourceContested), v)
 }
 
 func (s *ExitedHolderBindingSuite) TestARequestsClaimReplacesAnExitedBinding() {
 	s.exitOwnJob()
 	v := s.claiming("next-job")
-	s.Equal("next-job", v.Lease)
-	s.Equal(string(jobtypes.LeaseSourceEnvironment), v.LeaseFrom)
+	s.Equal(leasedAs(v, "next-job", jobtypes.LeaseSourceEnvironment), v)
 }
 
 func (s *ExitedHolderBindingSuite) TestPassedWaitReleasesTheBinding() {
