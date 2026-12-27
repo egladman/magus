@@ -1554,10 +1554,10 @@ fun visibleDescription(body: str) > str {
     return visible.join("\n");
 }
 
-// judgeShape advises on body's shape past the lead: bullets and at most one closing
+// judgeShape judges body's shape past the lead: bullets and at most one closing
 // sentence after them, then headed sections, whose prose is free. One change may instead
-// follow its lead with one paragraph. A missing lead and a stock heading are proofread's
-// (lead-context and reply-voice), so this denies nothing.
+// follow its lead with one paragraph. Prose outside the bullets is denied; a long lead
+// or bullet is advice. A missing lead and a stock heading are proofread's.
 export fun judgeShape(body: str, oneChange: bool) > Findings {
     final denies = mut [<str>];
     final advice = mut [<str>];
@@ -1603,7 +1603,7 @@ export fun judgeShape(body: str, oneChange: bool) > Findings {
     }
     final oneParagraph = oneChange and walls == 1 and lastList < 0;
     if (walls > 0 and !oneParagraph) {
-        advice.append("prose between the lead and the first heading outside the bullets ({strings\pluralCount(walls, one: "paragraph", many: "paragraphs")}): "
+        denies.append("prose between the lead and the first heading outside the bullets ({strings\pluralCount(walls, one: "paragraph", many: "paragraphs")}): "
             + "make each theme a bullet, and put the rest under a Considerations heading");
     }
     return Findings{ denies = denies, advice = advice };
@@ -1689,6 +1689,14 @@ export fun judgeText(t: Text, facts: fun () > Facts, judge: fun (text: str, kind
         final shape = judgeShape(visibleDescription(t.body!), oneChange: isOneChange(units));
         foreach (note in shape.advice) {
             advice.append(note);
+        }
+        // An unread diff counts as one change, which would deny a paragraph it allows.
+        foreach (note in shape.denies) {
+            if (units.facts.known) {
+                problems.append(note);
+            } else {
+                advice.append(note);
+            }
         }
         final words = wordsAfterLead(t.body!);
         if (words > wordBudget(units)) {
@@ -2488,9 +2496,10 @@ test "the example a verdict teaches is picked by its text, and one speaks in the
 test "a one-change description may follow its lead with one paragraph and no bullets" {
     final lead = "Pin the key to the source digest. It drifted between runs, so warm builds missed.";
     final one = lead + "\n\nI kept the old key readable for a release; `TestKeyStable` pins the new one.";
-    std\assert(judgeShape(one, oneChange: true).advice.len() == 0, message: "one change, one paragraph");
-    std\assert(judgeShape(one, oneChange: false).advice.len() == 1, message: "two changes want bullets");
-    std\assert(judgeShape(one + "\n\nAnd one more paragraph.", oneChange: true).advice.len() == 1, message: "two paragraphs");
+    std\assert(judgeShape(one, oneChange: true).denies.len() == 0, message: "one change, one paragraph");
+    std\assert(judgeShape(one, oneChange: false).denies.len() == 1, message: "two changes want bullets");
+    std\assert(judgeShape(one + "\n\nAnd one more paragraph.", oneChange: true).denies.len() == 1, message: "two paragraphs");
+    std\assert(judgeShape(one, oneChange: false).advice.len() == 0, message: "prose outside the bullets is a denial, not advice");
     std\assert(isOneChange(countUnits("fix(cache): pin the key", facts: shipping(6, lines: 400))), message: "files and lines");
     std\assert(!isOneChange(countUnits("fix(cache): pin the key; drop the old one", facts: shipping(1, lines: 4))), message: "two clauses");
 }
@@ -3278,7 +3287,7 @@ test "fix descriptions invite a reproducer without requiring one" {
     final details = "\n\n<details>\n<summary>Example</summary>\n\nRun twice.\n\n~~~sh\nmagus run build .\n~~~\n\nThe second run hits the cache.\n\n</details>";
     final shown = check("fix: sort the inputs", text: body + details);
     std\assert(shown.advice.len() == 0, message: "collapsed example");
-    std\assert(judgeShape(visibleDescription(body + details), oneChange: false).advice.len() == 0, message: "collapsed prose");
+    std\assert(judgeShape(visibleDescription(body + details), oneChange: false).denies.len() == 0, message: "collapsed prose");
     std\assert(!hasReproduction("<details>\n<summary>Reproduction</summary>\n</details>"), message: "empty summary");
     std\assert(hasReproduction("[Reproduction](https://example.org/demo)"), message: "linked example");
     std\assert(!hasReproduction("~~~sh\n\n~~~"), message: "empty code fence");
@@ -3300,10 +3309,16 @@ test "the shape is a lead, bullets, at most one closing sentence, then headed se
         final v = verdictWith(goodTitle, body: body, f: readable());
         std\assert(v.decision == magus\GuardDecision.defer, message: "{body}: {v.reason}");
     }
+    foreach (body in [
+        lead + "\n\nIt now pins the digest.\n\nAnd drops the old key.",
+        lead + "\n\n- Pins it.\n\nA test pins it. Another test drops it.",
+        lead + "\n\nFirst.\n\n- Pins it.",
+    ]) {
+        final v = verdictWith(goodTitle, body: body, f: shipping(5, lines: 500));
+        std\assert(v.decision == magus\GuardDecision.deny, message: "{body}: {v.decision}");
+        std\assert(v.reason.indexOf("prose between the lead and the first heading") != null, message: v.reason);
+    }
     final advised = {
-        lead + "\n\nIt now pins the digest.\n\nAnd drops the old key.": "prose between the lead and the first heading",
-        lead + "\n\n- Pins it.\n\nA test pins it. Another test drops it.": "prose between the lead and the first heading",
-        lead + "\n\nFirst.\n\n- Pins it.": "prose between the lead and the first heading",
         lead + "\n\n- " + "word ".repeat(61): "a bullet of 61 words",
         "word ".repeat(61): "a lead of 61 words",
     };
@@ -3482,7 +3497,7 @@ test "the ten pull requests the budget was calibrated on keep their verdicts" {
     foreach (fx in calibration()) {
         final v = verdictWith(fx.title, body: fx.body, f: fx.facts);
         std\assert(v.decision.value == fx.verdict, message: "#{fx.number}: want {fx.verdict}, got {v.decision}: {v.reason}");
-        if (fx.verdict == "advise") {
+        if (fx.verdict == "deny") {
             std\assert(v.reason.indexOf("prose between the lead and the first heading") != null, message: "#{fx.number}: {v.reason}");
         }
     }
@@ -3536,7 +3551,7 @@ fun calibration() > [Fixture] {
             number = 428,
             title = "fix(vcs): settle hook stages only what the regeneration wrote",
             facts = Facts{ known = true, fragments = 0, shipped = 1, lines = 40 },
-            verdict = "advise",
+            verdict = "deny",
             body = "A merge that deleted a generated file stopped every merge commit after it. The settle hook listed paths from `git status --porcelain`, including one already staged as deleted and gone from disk, and `git add -- <path>` refused it: \"pathspec did not match any files\". Merging main after #422 retired `docs/reference/rules/cd.md` hit this on every open branch.\n"
                 + "\n"
                 + "`HookDirtyFiles` now lists only paths whose working tree differs from the operation's index, which is what a regeneration wrote and what staging has left to add. A generator that deletes an output still shows as ` D` and is still staged.\n"
@@ -3547,7 +3562,7 @@ fun calibration() > [Fixture] {
             number = 427,
             title = "revert: gate ci shards in the merge queue's candidate box (#412)",
             facts = Facts{ known = true, fragments = 0, shipped = 7, lines = 661 },
-            verdict = "advise",
+            verdict = "deny",
             body = "#412 landed with shard 0 and the docs shard red, and every main run since has failed them.\n"
                 + "\n"
                 + "Inside the box:\n"
