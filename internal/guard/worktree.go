@@ -260,7 +260,7 @@ func judgeRemovalSite(ctx context.Context, deps Dependencies, at location, callD
 	drv := res.VCS
 
 	r.failed = append(r.failed, checkoutStateFailures(ctx, drv, s.vcs, co)...)
-	rows, err := jobRowsAt(ctx, at)
+	rows, err := readJobRows(ctx, at)
 	var tries job.Attempts
 	if err == nil {
 		tries, err = leaseAttempts(ctx, at)
@@ -627,7 +627,7 @@ func ownsCheckout(ctx context.Context, deps Dependencies, at location, root stri
 // ownedCheckouts are the roots, cleaned, of the standing checkouts forks made for jobs the
 // caller may work in (see [mayWorkIn]). A store that cannot be read owns nothing.
 func ownedCheckouts(ctx context.Context, deps Dependencies, at location) []string {
-	rows, err := jobRowsAt(ctx, at)
+	rows, err := readJobRows(ctx, at)
 	if err != nil {
 		return nil
 	}
@@ -659,7 +659,7 @@ func lineLeaseOwnsCheckout(ctx context.Context, deps Dependencies, at location, 
 	if lease == "" || deps.lease != "" && deps.lease != lease {
 		return false
 	}
-	rows, err := jobRowsAt(ctx, at)
+	rows, err := readJobRows(ctx, at)
 	if err != nil {
 		return false
 	}
@@ -825,9 +825,9 @@ func locateRemoval(c locatedCall) (removalSite, string) {
 	return s, ""
 }
 
-// jobRowsAt is leaseRows for a rule that must refuse without a store: no cache directory
+// readJobRows is leaseRows for a rule that must refuse without a store: no cache directory
 // is no job store to read, not an empty one.
-func jobRowsAt(ctx context.Context, at location) ([]job.Job, error) {
+func readJobRows(ctx context.Context, at location) ([]job.Job, error) {
 	if at.cacheDir == "" {
 		return nil, errors.New("no cache directory resolved for this workspace")
 	}
