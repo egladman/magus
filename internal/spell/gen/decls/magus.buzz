@@ -150,15 +150,6 @@ export enum<str> GroupingVerdict {
     unknown = "unknown",
 }
 
-export enum<str> LeaseSource {
-    none = "",
-    flag = "flag",
-    agent = "agent",
-    marker = "marker",
-    contested = "contested",
-    env = "env",
-}
-
 export enum<str> RelationID {
     none = "",
     dependsOn = "depends_on",
@@ -1265,6 +1256,50 @@ export object FileRef {
     isDir: bool = false,
 }
 
+export object AttentionOption {
+    label: str = "",
+    means: str = "",
+    recommended: bool = false,
+}
+
+export object AttentionJob {
+    id: str = "",
+    parent: str = "",
+    dependents: [str] = [],
+    checkpoint: str = "",
+}
+
+export object AttentionLease {
+    job: str = "",
+    source: str = "",
+    contested: bool = false,
+}
+
+export object AttentionOrigin {
+    user: str = "",
+    harness: str = "",
+    session: str = "",
+    agent: str = "",
+    lease: AttentionLease? = null,
+    unverified: bool = false,
+}
+
+export object AttentionAnswer {
+    text: str = "",
+    option: str = "",
+    origin: AttentionOrigin = AttentionOrigin{},
+    time: int = 0,
+}
+
+export object AttentionWithdrawal {
+    evidence: [str] = [],
+    job: str = "",
+    repeats: str = "",
+    note: str = "",
+    origin: AttentionOrigin = AttentionOrigin{},
+    time: int = 0,
+}
+
 export object AttentionRequest {
     id: str = "",
     invocation: str = "",
@@ -1273,15 +1308,15 @@ export object AttentionRequest {
     severity: str = "",
     source: str = "",
     where: str = "",
-    lease: str = "",
-    leaseFrom: LeaseSource = LeaseSource.none,
     files: [FileRef] = [],
-    message: str = "",
-    disposed: bool = false,
-    disposedMs: int = 0,
-    disposedBy: str = "",
-    note: str = "",
-    disposes: int = 0,
+    summary: str = "",
+    detail: str = "",
+    options: [AttentionOption] = [],
+    evidence: [str] = [],
+    job: AttentionJob? = null,
+    origin: AttentionOrigin = AttentionOrigin{},
+    answer: AttentionAnswer? = null,
+    withdrawal: AttentionWithdrawal? = null,
 }
 
 export object AttentionList {

@@ -386,7 +386,7 @@ A worker blocked on input or approval pipes the request to
 respectively, and keeps its row open. Across worktrees,
 `{{cmd "session attention"}}` lists the repository's requests. Its `-q` form
 exits 1 when empty. The worker waits for the orchestrator or a person to run
-`{{cmd "session dispose"}} <id> --reason "<why>"`.
+`{{cmd "session attention answer"}} <id> "<why>"`.
 
 Audit runs across worktrees with `{{cmd "session"}} --since 2h -o json`.
 Each invocation records target outcomes and the caller's claimed lease,

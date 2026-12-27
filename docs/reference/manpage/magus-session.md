@@ -23,7 +23,7 @@ each one ran and how those runs ended, the OS user that ran it, and the host
 session it ran in (a dash when no host delivered one: the invocation is
 unattributed); \`session attention\` lists the requests
 agents have raised - work blocked on input or on approval - and
-\`session dispose\` closes one. Nothing closes a request automatically: there is
+\`session attention answer\` closes one. Nothing closes a request automatically: there is
 no expiry, no severity inference and no auto-dispose flag, because a request
 magus could answer by itself would not have needed a person - see the design
 principles.
@@ -80,12 +80,12 @@ session-start event and hand the model state instead of prose.
 ### session attention options
 
 **--[no-]all** (default: off)
-: List answered requests too, each with the reason given when it was disposed
+: List closed requests too: each answer, and each withdrawal with what its raiser cited
 
-### session dispose options
+### session attention ls options
 
-**--reason** *string*
-: Record why the request is being closed, alongside the disposition
+**--[no-]all** (default: off)
+: List closed requests too: each answer, and each withdrawal with what its raiser cited
 
 ### session advise options
 
@@ -134,10 +134,7 @@ session-start event and hand the model state instead of prose.
 : Report uptake per hint id: served, followed, rejected, reflex
 
 **attention**
-: List the open requests agents raised, oldest first; with -q, print nothing and exit 1 when the queue is empty
-
-**dispose**
-: Close one open request by id or unambiguous id prefix
+: The requests waiting on a person: ls lists them, answer closes one; with no subcommand it lists
 
 **advise**
 : Tell every agent session in this repository one thing, in your own words
@@ -160,10 +157,10 @@ session-start event and hand the model state instead of prose.
 : Sessions or requests were listed, a request was disposed, or an event was normalized and emitted. A plain listing exits 0 whether or not anything was listed, because an empty queue is the good state. notify's delivery is best-effort and never changes this: a desktop notification that could not be raised, and a durable request that could not be opened, are both reported as warnings and still exit 0.
 
 **1**
-: dispose: the request named is not in the store, or was already disposed; a request closes once and stays closed. attention with -q: the queue is empty, so a prompt or watch loop can branch on status instead of parsing the listing. notify: stdin could not be read. Text that is not a complete event envelope becomes the event's message rather than an error. load: at least one line was rejected; usable lines are still loaded and the summary is printed, so fix the adapter and run it again. show: the session named has no loaded events.
+: attention answer: the request named is not in the store, or was already closed; a request closes once and stays closed. attention with -q: the queue is empty, so a prompt or watch loop can branch on status instead of parsing the listing. notify: stdin could not be read. Text that is not a complete event envelope becomes the event's message rather than an error. load: at least one line was rejected; usable lines are still loaded and the summary is printed, so fix the adapter and run it again. show: the session named has no loaded events.
 
 **2**
-: Misuse: an unknown subcommand, an argument to a listing, or a dispose naming other than exactly one id.
+: Misuse: an unknown subcommand, an argument to a listing, or an answer naming other than exactly one id and its text.
 
 ## Examples
 
@@ -215,10 +212,10 @@ magus session attention
 magus session attention -q
 ```
 
-*Close one request, saying why*
+*Answer one request*
 
 ```sh
-magus session dispose att-3f9c -reason "approved and pushed by hand"
+magus session attention answer att-3f9c "approved and pushed by hand"
 ```
 
 *Tell every agent session one thing, and count who pushes after reading it*

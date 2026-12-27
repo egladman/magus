@@ -201,7 +201,7 @@ func TestAbandonWaitsOnAPersonWhenARestatedDescendantHoldsWork(t *testing.T) {
 	require.Len(t, requests, 1)
 	req := requests[0]
 	assert.Equal(t, sessions.AttentionRequest{
-		ID: req.ID, Invocation: req.Invocation, OpenedMs: req.OpenedMs,
+		ID: req.ID, Invocation: req.Invocation, OpenedMs: req.OpenedMs, Origin: req.Origin,
 		Outcome: "permission", Severity: "warning", Source: "job/end",
 		Where: "plan plan/w", Files: []types.FileRef{{Value: filepath.Join(repo.Root(), "a.txt")}}, Message: req.Message,
 	}, req)

@@ -2171,7 +2171,7 @@ each one ran and how those runs ended, the OS user that ran it, and the host
 session it ran in (a dash when no host delivered one: the invocation is
 unattributed); ` + "`session attention`" + ` lists the requests
 agents have raised - work blocked on input or on approval - and
-` + "`session dispose`" + ` closes one. Nothing closes a request automatically: there is
+` + "`session attention answer`" + ` closes one. Nothing closes a request automatically: there is
 no expiry, no severity inference and no auto-dispose flag, because a request
 magus could answer by itself would not have needed a person - see the design
 principles.
@@ -2301,42 +2301,58 @@ nothing, which is a fact about the store rather than about the hints.`,
 		{
 			Name:   "attention",
 			Effect: command.EffectRead,
-			Short:  "List the open requests agents raised, oldest first; with -q, print nothing and exit 1 when the queue is empty",
-			Long: `List the requests agents have raised in this repository.
+			Short:  "The requests waiting on a person: ls lists them, answer closes one; with no subcommand it lists",
+			Long: `The requests agents have raised for a person in this repository.
 
 A request is opened by ` + "`session notify`" + `: an event whose outcome is waiting
 (blocked on input) or permission (blocked on approval) becomes a durable
 request instead of a notification that scrolls past. Any other outcome opens
 nothing.
 
---all lists the answered requests too, each with when it was disposed and the
-reason the person gave. That reason is the answer, so this is how the session
-that raised a request reads it back. A request raised again after it was
-answered is open again and its earlier reason is no longer listed, so read an
-answer here and never by raising the question again.
+` + "`ls`" + ` lists what is waiting, and ` + "`answer`" + ` closes one request with a person's
+text. With no subcommand this lists, exactly as ` + "`ls`" + ` does.`,
+			Usage: "magus session attention [ls|answer] [flags]",
+			Flags: []command.Flag{
+				{Name: "all", Kind: command.Bool, Default: false, Doc: "List closed requests too: each answer, and each withdrawal with what its raiser cited"},
+			},
+			Children: []command.Command{
+				{
+					Name:   "ls",
+					Effect: command.EffectRead,
+					Short:  "List the open requests, oldest first; with -q, print nothing and exit 1 when the queue is empty",
+					Long: `List every open request, oldest first.
+
+--all lists the closed requests too. An answered one shows the text a person
+answered with, and the option it picked when the text was an option's label. A
+withdrawn one shows what its raiser cited. A request raised again after it
+closed is a new entry, and the closed entry keeps its answer.
 
 With the global -q, print nothing and answer with the exit status instead:
 0 when at least one request is open, 1 when the queue is empty. Neither status
 reports a fault - an empty queue is the good state - so this is the form to
 test from a shell prompt or a wrapper script. --all does not change it.`,
-			Usage: "magus session attention [flags]",
-			Flags: []command.Flag{
-				{Name: "all", Kind: command.Bool, Default: false, Doc: "List answered requests too, each with the reason given when it was disposed"},
-			},
-		},
-		{
-			Name:   "dispose",
-			Effect: command.EffectLocalWrite,
-			Short:  "Close one open request by id or unambiguous id prefix",
-			Long: `Close one open request. A request closes once and stays closed;
-re-raising a block that is already open updates nothing and adds no second row.
+					Usage: "magus session attention ls [flags]",
+					Flags: []command.Flag{
+						{Name: "all", Kind: command.Bool, Default: false, Doc: "List closed requests too: each answer, and each withdrawal with what its raiser cited"},
+					},
+				},
+				{
+					Name:   "answer",
+					Effect: command.EffectLocalWrite,
+					Short:  "Answer one open request, by id or unambiguous id prefix, with text or one of its options",
+					Long: `Answer one open request, which closes it. The text is what the raiser reads
+back. When the text is the label of one of the request's options, that option
+is recorded as the one picked.
+
+A request closes once and stays closed; raising it again opens a new entry.
 
 The id may be any unambiguous prefix of a request id, the way a short revision
 names a commit. An ambiguous prefix is refused and names every candidate rather
-than picking one, because the id addresses a person's decision to close a
-block.`,
-			Flags: []command.Flag{
-				{Name: "reason", Kind: command.String, Doc: "Record why the request is being closed, alongside the disposition"},
+than picking one, because the id addresses a person's decision.
+
+Only a person answers. An agent that runs this is refused.`,
+					Usage: "magus session attention answer <id> <text>",
+				},
 			},
 		},
 		{
@@ -2454,15 +2470,8 @@ without it the event is recorded and nothing pops up.
 An event whose outcome is waiting (blocked on input) or permission (blocked on
 approval) additionally opens a durable request in this repository, listed by
 ` + "`session attention`" + ` and closed only by a person. Any other outcome opens
-none. The request's id is printed, and ` + "`session attention --all`" + ` shows the
-reason it was closed with.
-
-A request is keyed on source.id, the host's own session id, when the event
-carries one. Plain text carries none, so its request is keyed on the job the
-caller acts under, and failing that on the checkout, which the command then
-says: two callers in one checkout that send the same text share one request.
-A JSON object that is not a complete envelope opens none, so a host's raw hook
-payload never becomes a request.
+none. The request's id keys on source.id, the harness's own session id, so an
+envelope without one and plain text raise the notification and open nothing.
 
 A repeat of a request the queue already holds does not raise another desktop
 notification. The open row is the block, and a second toast asks for a yes on
@@ -2484,15 +2493,15 @@ could not be filed, because that one has no row.`,
 		{Comment: "Read one loaded session back", Command: "magus session show 8f1c2d4e"},
 		{Comment: "List open attention requests", Command: "magus session attention"},
 		{Comment: "Ask whether anyone is waiting", Command: "magus session attention -q"},
-		{Comment: "Close one request, saying why", Command: `magus session dispose att-3f9c -reason "approved and pushed by hand"`},
+		{Comment: "Answer one request", Command: `magus session attention answer att-3f9c "approved and pushed by hand"`},
 		{Comment: "Tell every agent session one thing, and count who pushes after reading it", Command: `magus session advise "push what you have; we squash into one PR" --expect "git push"`},
 		{Comment: "See how many sessions each advisory reached", Command: "magus session advisories"},
 		{Comment: "Raise a permission prompt on the desktop (host-wired)", Command: "printf '%s\\n' 'needs approval' | magus session notify --outcome permission --desktop"},
 	},
 	ExitStatus: []command.ExitCode{
 		{Code: 0, Meaning: "Sessions or requests were listed, a request was disposed, or an event was normalized and emitted. A plain listing exits 0 whether or not anything was listed, because an empty queue is the good state. notify's delivery is best-effort and never changes this: a desktop notification that could not be raised, and a durable request that could not be opened, are both reported as warnings and still exit 0."},
-		{Code: 1, Meaning: "dispose: the request named is not in the store, or was already disposed; a request closes once and stays closed. attention with -q: the queue is empty, so a prompt or watch loop can branch on status instead of parsing the listing. notify: stdin could not be read. Text that is not a complete event envelope becomes the event's message rather than an error. load: at least one line was rejected; usable lines are still loaded and the summary is printed, so fix the adapter and run it again. show: the session named has no loaded events."},
-		{Code: 2, Meaning: "Misuse: an unknown subcommand, an argument to a listing, or a dispose naming other than exactly one id."},
+		{Code: 1, Meaning: "attention answer: the request named is not in the store, or was already closed; a request closes once and stays closed. attention with -q: the queue is empty, so a prompt or watch loop can branch on status instead of parsing the listing. notify: stdin could not be read. Text that is not a complete event envelope becomes the event's message rather than an error. load: at least one line was rejected; usable lines are still loaded and the summary is printed, so fix the adapter and run it again. show: the session named has no loaded events."},
+		{Code: 2, Meaning: "Misuse: an unknown subcommand, an argument to a listing, or an answer naming other than exactly one id and its text."},
 	},
 }
 

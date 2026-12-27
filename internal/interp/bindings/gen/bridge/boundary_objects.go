@@ -1671,7 +1671,75 @@ func ObjectFileRef(v types.FileRef) vm.Value {
 	return out
 }
 
-func ObjectAttentionRequest(v types.AttentionRequest, enums ffi.EnumCases) vm.Value {
+func ObjectAttentionOption(v types.AttentionOption) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("label", vm.StringValue(v.Label))
+	out.MapSet("means", vm.StringValue(v.Means))
+	out.MapSet("recommended", vm.BoolValue(v.Recommended))
+	return out
+}
+
+func ObjectAttentionJob(v types.AttentionJob) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("id", vm.StringValue(v.ID))
+	out.MapSet("parent", vm.StringValue(v.Parent))
+	itemsDependents := make([]vm.Value, len(v.Dependents))
+	for indexDependents := range v.Dependents {
+		itemsDependents[indexDependents] = vm.StringValue(v.Dependents[indexDependents])
+	}
+	out.MapSet("dependents", vm.ListValue(itemsDependents))
+	out.MapSet("checkpoint", vm.StringValue(v.Checkpoint))
+	return out
+}
+
+func ObjectAttentionLease(v types.AttentionLease) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("job", vm.StringValue(v.Job))
+	out.MapSet("source", vm.StringValue(v.Source))
+	out.MapSet("contested", vm.BoolValue(v.Contested))
+	return out
+}
+
+func ObjectAttentionOrigin(v types.AttentionOrigin) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("user", vm.StringValue(v.User))
+	out.MapSet("harness", vm.StringValue(v.Harness))
+	out.MapSet("session", vm.StringValue(v.Session))
+	out.MapSet("agent", vm.StringValue(v.Agent))
+	optLease := vm.Null
+	if v.Lease != nil {
+		optLease = ObjectAttentionLease((*v.Lease))
+	}
+	out.MapSet("lease", optLease)
+	out.MapSet("unverified", vm.BoolValue(v.Unverified))
+	return out
+}
+
+func ObjectAttentionAnswer(v types.AttentionAnswer) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("text", vm.StringValue(v.Text))
+	out.MapSet("option", vm.StringValue(v.Option))
+	out.MapSet("origin", ObjectAttentionOrigin(v.Origin))
+	out.MapSet("time", vm.IntValue(int64(v.Time)))
+	return out
+}
+
+func ObjectAttentionWithdrawal(v types.AttentionWithdrawal) vm.Value {
+	out := vm.NewMap()
+	itemsEvidence := make([]vm.Value, len(v.Evidence))
+	for indexEvidence := range v.Evidence {
+		itemsEvidence[indexEvidence] = vm.StringValue(v.Evidence[indexEvidence])
+	}
+	out.MapSet("evidence", vm.ListValue(itemsEvidence))
+	out.MapSet("job", vm.StringValue(v.Job))
+	out.MapSet("repeats", vm.StringValue(v.Repeats))
+	out.MapSet("note", vm.StringValue(v.Note))
+	out.MapSet("origin", ObjectAttentionOrigin(v.Origin))
+	out.MapSet("time", vm.IntValue(int64(v.Time)))
+	return out
+}
+
+func ObjectAttentionRequest(v types.AttentionRequest) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("id", vm.StringValue(v.ID))
 	out.MapSet("invocation", vm.StringValue(v.Invocation))
@@ -1680,27 +1748,47 @@ func ObjectAttentionRequest(v types.AttentionRequest, enums ffi.EnumCases) vm.Va
 	out.MapSet("severity", vm.StringValue(v.Severity))
 	out.MapSet("source", vm.StringValue(v.Source))
 	out.MapSet("where", vm.StringValue(v.Where))
-	out.MapSet("lease", vm.StringValue(v.Lease))
-	out.MapSet("leaseFrom", enums.Case("LeaseSource", string(v.LeaseFrom)))
 	itemsFiles := make([]vm.Value, len(v.Files))
 	for indexFiles := range v.Files {
 		itemsFiles[indexFiles] = ObjectFileRef(v.Files[indexFiles])
 	}
 	out.MapSet("files", vm.ListValue(itemsFiles))
-	out.MapSet("message", vm.StringValue(v.Message))
-	out.MapSet("disposed", vm.BoolValue(v.Disposed))
-	out.MapSet("disposedMs", vm.IntValue(int64(v.DisposedMs)))
-	out.MapSet("disposedBy", vm.StringValue(v.DisposedBy))
-	out.MapSet("note", vm.StringValue(v.Note))
-	out.MapSet("disposes", vm.IntValue(int64(v.Disposes)))
+	out.MapSet("summary", vm.StringValue(v.Summary))
+	out.MapSet("detail", vm.StringValue(v.Detail))
+	itemsOptions := make([]vm.Value, len(v.Options))
+	for indexOptions := range v.Options {
+		itemsOptions[indexOptions] = ObjectAttentionOption(v.Options[indexOptions])
+	}
+	out.MapSet("options", vm.ListValue(itemsOptions))
+	itemsEvidence := make([]vm.Value, len(v.Evidence))
+	for indexEvidence := range v.Evidence {
+		itemsEvidence[indexEvidence] = vm.StringValue(v.Evidence[indexEvidence])
+	}
+	out.MapSet("evidence", vm.ListValue(itemsEvidence))
+	optJob := vm.Null
+	if v.Job != nil {
+		optJob = ObjectAttentionJob((*v.Job))
+	}
+	out.MapSet("job", optJob)
+	out.MapSet("origin", ObjectAttentionOrigin(v.Origin))
+	optAnswer := vm.Null
+	if v.Answer != nil {
+		optAnswer = ObjectAttentionAnswer((*v.Answer))
+	}
+	out.MapSet("answer", optAnswer)
+	optWithdrawal := vm.Null
+	if v.Withdrawal != nil {
+		optWithdrawal = ObjectAttentionWithdrawal((*v.Withdrawal))
+	}
+	out.MapSet("withdrawal", optWithdrawal)
 	return out
 }
 
-func ObjectAttentionList(v types.AttentionList, enums ffi.EnumCases) vm.Value {
+func ObjectAttentionList(v types.AttentionList) vm.Value {
 	out := vm.NewMap()
 	itemsRequests := make([]vm.Value, len(v.Requests))
 	for indexRequests := range v.Requests {
-		itemsRequests[indexRequests] = ObjectAttentionRequest(v.Requests[indexRequests], enums)
+		itemsRequests[indexRequests] = ObjectAttentionRequest(v.Requests[indexRequests])
 	}
 	out.MapSet("requests", vm.ListValue(itemsRequests))
 	out.MapSet("store", vm.StringValue(v.Store))

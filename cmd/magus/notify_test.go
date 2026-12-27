@@ -3,20 +3,18 @@ package main
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sessions"
-	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
 
-// attentionRequests is every request in root's session store, answered ones included.
+// attentionRequests is every request in root's session store, closed ones included.
 func attentionRequests(t *testing.T, root string) []sessions.AttentionRequest {
 	t.Helper()
 	dir, err := sessions.Dir(root)
@@ -52,93 +50,46 @@ func (s *notifySuite) notify(body string, args ...string) string {
 	return out.String()
 }
 
-// filed is the one request the store holds, after comparing it whole with what a
-// waiting message keyed on key and raised under lease files.
-func (s *notifySuite) filed(key, lease string, from jobtypes.LeaseSource, message string) sessions.AttentionRequest {
+const waitingEnvelope = `{"outcome":"waiting","source":{"kind":"agent","sub":"claude","id":"sess-1"},"message":"needs a decision"}`
+
+func (s *notifySuite) TestAnEnvelopeWithASourceIDOpensOneRequest() {
+	s.notify(waitingEnvelope, "--desktop")
+	s.notify(waitingEnvelope, "--desktop")
+
 	requests := attentionRequests(s.T(), s.root)
 	s.Require().Len(requests, 1)
-	got := requests[0]
-	want := sessions.AttentionRequest{
-		Invocation: got.Invocation,
-		OpenedMs:   got.OpenedMs,
-		Outcome:    string(types.OutcomeWaiting),
-		Severity:   string(types.SeverityWarning),
-		Source:     "magus/notify",
-		Where:      got.Where,
-		Lease:      lease,
-		LeaseFrom:  from,
-		Message:    message,
-	}
-	want.ID = sessions.RequestID(key, sessions.AttentionOpen{Source: want.Source, Where: want.Where, Message: message})
-	s.Equal(want, got)
-	return got
+	want := sessions.RequestID("sess-1", sessions.AttentionOpen{Source: "agent/claude", Where: requests[0].Where, Message: "needs a decision"})
+	s.Equal(want, requests[0].ID)
+	s.Equal(1, s.toasts, "a repeat of a held request raises no second notification")
 }
 
-func (s *notifySuite) TestPlainTextOpensARequestAndPrintsItsID() {
-	out := s.notify("Which flag name?\n", "--outcome", "waiting")
-
-	req := s.filed(s.root, "", "", "Which flag name?")
-	s.Contains(out, "magus: waiting for you: Which flag name?")
-	s.Contains(out, fmt.Sprintf("request %s opened", req.ID))
-	s.Contains(out, "magus session attention --all", "the line names where the answer is read")
-}
-
-func (s *notifySuite) TestARepeatHandsBackTheSameIDAndRaisesNoSecondToast() {
-	first := s.notify("Which flag name?", "--outcome", "waiting", "--desktop")
-	again := s.notify("Which flag name?", "--outcome", "waiting", "--desktop")
-
-	req := s.filed(s.root, "", "", "Which flag name?")
-	s.Contains(first, fmt.Sprintf("request %s opened", req.ID))
-	s.Contains(again, fmt.Sprintf("request %s was already open", req.ID))
-	s.Equal(1, s.toasts)
-}
-
-func (s *notifySuite) TestPlainTextUnderAJobIsKeyedOnThatJob() {
-	s.T().Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=fleet/env")
+// A hook's event keys its request on source.id. Plain text has none, so it raises the
+// notification and opens nothing.
+func (s *notifySuite) TestPlainTextOpensNoRequestAndSaysWhy() {
 	var out string
-	logged := captureStderr(s.T(), func() { out = s.notify("Which flag name?", "--outcome", "waiting") })
-
-	req := s.filed("fleet/env", "fleet/env", jobtypes.LeaseSourceEnv, "Which flag name?")
-	s.Contains(out, fmt.Sprintf("request %s opened", req.ID))
-	s.NotContains(logged, "keyed on the checkout")
-}
-
-func (s *notifySuite) TestAnUnboundCallerIsToldTheCheckoutKeysItsRequest() {
-	logged := captureStderr(s.T(), func() { s.notify("Which flag name?", "--outcome", "waiting") })
-
-	s.filed(s.root, "", "", "Which flag name?")
-	s.Contains(logged, "keyed on the checkout "+s.root)
-}
-
-// A host's raw hook payload is a JSON object that is no event. It keeps raising the
-// notification and opens no request, as the warning it draws says.
-func (s *notifySuite) TestAnIncompleteEnvelopeOpensNoRequest() {
-	var out string
-	logged := captureStderr(s.T(), func() {
-		out = s.notify(`{"hook_event_name":"Notification","message":"needs input"}`, "--outcome", "waiting", "--desktop")
-	})
+	logged := captureStderr(s.T(), func() { out = s.notify("needs a decision", "--outcome", "waiting", "--desktop") })
 
 	s.Empty(attentionRequests(s.T(), s.root))
-	s.NotContains(out, "request ")
-	s.Contains(logged, "not a complete event envelope")
-	s.Contains(logged, "opens no attention request")
-	s.NotContains(logged, "keyed on the checkout")
+	s.Contains(out, "magus: waiting for you: needs a decision")
+	s.Contains(logged, "no source.id")
+	s.Contains(logged, "wrapper", "the note names who has to send it")
 	s.Equal(1, s.toasts, "no row holds it, so the notification still fires")
 }
 
-func (s *notifySuite) TestNewsOpensNoRequestAndPrintsNoID() {
-	out := s.notify("the build finished", "--outcome", "finished")
+func (s *notifySuite) TestAnEnvelopeWithoutASourceIDOpensNoRequest() {
+	logged := captureStderr(s.T(), func() {
+		s.notify(`{"outcome":"permission","source":{"kind":"agent"},"message":"needs approval"}`)
+	})
+
+	s.Empty(attentionRequests(s.T(), s.root))
+	s.Contains(logged, "no source.id")
+}
+
+func (s *notifySuite) TestNewsOpensNoRequestAndWarnsOfNothing() {
+	var out string
+	logged := captureStderr(s.T(), func() { out = s.notify("the build finished", "--outcome", "finished") })
 
 	s.Empty(attentionRequests(s.T(), s.root))
 	s.Contains(out, "magus: finished: the build finished")
-	s.NotContains(out, "request ")
-}
-
-func (s *notifySuite) TestEmptyTextOpensNoRequest() {
-	var out string
-	logged := captureStderr(s.T(), func() { out = s.notify("", "--outcome", "waiting") })
-
-	s.Empty(attentionRequests(s.T(), s.root))
-	s.NotContains(out, "request ")
-	s.Contains(logged, "no attention request was opened")
+	s.NotContains(logged, "source.id")
 }

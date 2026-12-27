@@ -378,7 +378,7 @@ func RegisterMagus(ctx context.Context, sess *buzz.Session) vm.Value {
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		return ObjectAttentionList(ret0, enums), nil
+		return ObjectAttentionList(ret0), nil
 	}))
 	m.MapSet("magus__Workspace__fileDiskAttention", vm.DirectValue("magus.magus__Workspace__fileDiskAttention", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		recv, err := ffi.Object("magus\\magus__Workspace__fileDiskAttention", "recv", bzArgs, 0, decode.DecodeMagusWorkspace)

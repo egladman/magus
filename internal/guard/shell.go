@@ -689,7 +689,7 @@ func authoringInvocation(call hint.Invocation, dynamic bool) bool {
 		case "job":
 			return len(words) > 1 && (words[1] != "exec" || !slices.Contains(words, "--"))
 		case "session":
-			return len(words) > 1 && (words[1] == "checkpoint" || words[1] == "dispose")
+			return len(words) > 1 && (words[1] == "checkpoint" || len(words) > 2 && words[1] == "attention" && words[2] == "answer")
 		case "graph":
 			// It writes only magus's own index, and a stale-index refusal names it as the fix.
 			return len(words) > 1 && words[1] == "build"
@@ -2034,7 +2034,7 @@ var (
 	// agent hosts, so every command reaching it came from an agent by construction. A
 	// person at a terminal never meets this rule.
 	// The unparsable-line fallback for magusInvokes, as above.
-	agentSignOffRe = regexp.MustCompile(`\bmagus\s+diff\b[^&|;]*\s--ack\b|\bmagus\s+session\s+(dispose|advise|retract)\b`)
+	agentSignOffRe = regexp.MustCompile(`\bmagus\s+diff\b[^&|;]*\s--ack\b|\bmagus\s+session\s+(attention\s+answer|advise|retract)\b`)
 
 	// An IN-PLACE stream edit. Reading with sed is untouched; only -i is refused.
 	//
@@ -2122,11 +2122,11 @@ var (
 	pushGuardContextWhy = "The gate runs over every project the diff reaches, including ones you never edited.\n" +
 		"Already ran it, or pushing deliberate work-in-progress? Push."
 
-	denyAgentSignOff    = fmt.Sprintf("only a person may stamp a read receipt, dispose an attention request, or post or retract an advisory; report what is unread: `%s`.", hint.Diff.With("--impact"))
+	denyAgentSignOff    = fmt.Sprintf("only a person may stamp a read receipt, answer an attention request, or post or retract an advisory; report what is unread: `%s`.", hint.Diff.With("--impact"))
 	denyAgentSignOffWhy = fmt.Sprintf("A read receipt records that a PERSON read a change, disposing an attention request records that a PERSON answered it, and an advisory is shown to every session as a PERSON's own words, so every spelling of each is refused.\n"+
 		"`%s` names every changed file carrying no receipt (`%s` puts read_state on each one). Say you cannot ack and hand back the unread list.\n"+
 		"Waiting on a request instead: say you are waiting on its id and hand it back; `%s` is a person's to run.",
-		hint.Diff.With("--impact"), hint.Diff.With("-o", "json"), hint.SessionDispose.With("<id>"))
+		hint.Diff.With("--impact"), hint.Diff.With("-o", "json"), hint.SessionAnswer.With("<id>", "<text>"))
 
 	denyCredentialVerb    = "minting, printing, rotating or revoking a credential is a person's to do; use the token you were given."
 	denyCredentialVerbWhy = fmt.Sprintf("`%s` mints one holding mcp=write, and the person runs it for you.\n"+
@@ -2631,13 +2631,13 @@ func notesWriteFires(cmds []hint.Invocation, parsed bool, command string) bool {
 
 // agentSignOffFires is magusRuleFires over two shapes it cannot express as one word set:
 // minting a read receipt (`diff --ack`) and closing an attention request (`session
-// dispose`) are different verbs recording different acts, but both record that a PERSON
+// attention answer`) are verbs recording different acts, but both record that a PERSON
 // did something, so one rule and one deny cover both rather than a third rule per verb.
 func agentSignOffFires(cmds []hint.Invocation, parsed bool, command string) bool {
 	if !parsed {
 		return agentSignOffRe.MatchString(command)
 	}
-	return magusInvokes(cmds, "diff", "--ack") || magusInvokes(cmds, "session", "dispose") ||
+	return magusInvokes(cmds, "diff", "--ack") || magusInvokes(cmds, "session", "attention", "answer") ||
 		magusInvokes(cmds, "session", "advise") || magusInvokes(cmds, "session", "retract")
 }
 

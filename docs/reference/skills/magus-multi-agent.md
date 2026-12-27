@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `547176204918` |
+| `skill-content` | `1d65700ffb37` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -866,7 +866,7 @@ A worker blocked on input or approval pipes the request to
 respectively, and keeps its row open. Across worktrees,
 `magus session attention` lists the repository's requests. Its `-q` form
 exits 1 when empty. The worker waits for the orchestrator or a person to run
-`magus session dispose <id> --reason "<why>"`.
+`magus session attention answer <id> "<why>"`.
 
 Audit runs across worktrees with `magus session --since 2h -o json`.
 Each invocation records target outcomes and the caller's claimed lease,

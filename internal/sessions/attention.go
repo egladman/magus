@@ -22,14 +22,13 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// Kinds carrying the attention queue: an agent raises a block, a person closes it.
-//
-// Nothing else closes one. There is no expiry, no severity inference and no
-// auto-triage, because an event whose whole meaning is "blocked on a human" stops
-// meaning that the moment the tool answers it for them; see docs/design/judgment/manual-on-purpose.md.
+// Kinds carrying the attention queue: an agent raises a block and a person answers it.
+// Its raiser may withdraw it with evidence, since a request can outlive its reason. A
+// withdrawal is never an answer, and nothing expires.
 const (
-	KindAttentionOpen    = "attention_open"
-	KindAttentionDispose = "attention_dispose"
+	KindAttentionOpen     = "attention_open"
+	KindAttentionDispose  = "attention_dispose"
+	kindAttentionWithdraw = "attention_withdraw"
 )
 
 // AttentionOpen is the payload of a raised block: one normalized attention event,
@@ -57,6 +56,12 @@ type AttentionOpen struct {
 	// one the queue keeps.
 	Files   []types.FileRef `json:"files,omitempty"`
 	Message string          `json:"message"` // clamped to MaxMessageBytes when written
+	// Detail, Options and Evidence are what a raiser said beyond the one line.
+	Detail   string                  `json:"detail,omitempty"`
+	Options  []types.AttentionOption `json:"options,omitempty"`
+	Evidence []string                `json:"evidence,omitempty"`
+	// Job is the job the request concerns, as magus stamped it when the request was raised.
+	Job *types.AttentionJob `json:"job,omitempty"`
 }
 
 // MaxMessageBytes bounds the Message one [AttentionOpen] may carry into the store.
@@ -82,6 +87,7 @@ const messageTruncated = "... [truncated]"
 // from this copy, so two long blocks that share a 4 KiB prefix stay two requests.
 func (o AttentionOpen) bounded() AttentionOpen {
 	o.Message = boundMessage(o.Message)
+	o.Detail = boundMessage(o.Detail)
 	return o
 }
 
@@ -111,6 +117,19 @@ func boundMessage(s string) string {
 type AttentionDispose struct {
 	Request string `json:"request"`
 	Note    string `json:"note,omitempty"`
+	// Option is the label of the request's option the answer named, empty for free text.
+	Option string `json:"option,omitempty"`
+}
+
+// attentionWithdraw is the payload of a raiser withdrawing its own request. Exactly one
+// of Evidence, Job and Repeats says why; see [WithdrawRequest]. It is its own kind so no
+// reader, old or new, can take a withdrawal for an answer.
+type attentionWithdraw struct {
+	Request  string   `json:"request"`
+	Evidence []string `json:"evidence,omitempty"`
+	Job      string   `json:"job,omitempty"`
+	Repeats  string   `json:"repeats,omitempty"`
+	Note     string   `json:"note,omitempty"`
 }
 
 // RequestID derives the identity of one blocked request from sourceID, the id the raising
@@ -172,17 +191,56 @@ type AttentionRequest struct {
 	// means two people answered the same request, which is worth showing rather than
 	// discarding.
 	Disposes int `json:"disposes,omitempty"`
+
+	Detail   string                  `json:"detail,omitempty"`
+	Options  []types.AttentionOption `json:"options,omitempty"`
+	Evidence []string                `json:"evidence,omitempty"`
+	Job      *types.AttentionJob     `json:"job,omitempty"`
+	// Origin is who raised it. Answer and Withdrawal are how it closed, each nil while
+	// it has not closed that way.
+	Origin     types.AttentionOrigin      `json:"origin"`
+	Answer     *types.AttentionAnswer     `json:"answer,omitempty"`
+	Withdrawal *types.AttentionWithdrawal `json:"withdrawal,omitempty"`
 }
 
-// Attention folds a store into one entry per request id, oldest first.
+// Closed reports a request a person answered or its raiser withdrew.
+func (r AttentionRequest) Closed() bool { return r.Disposed || r.Withdrawal != nil }
+
+// Record is r as a listing prints it and a typed caller reads it: nested, with one way
+// of saying how it closed.
+func (r AttentionRequest) Record() types.AttentionRequest {
+	record := types.AttentionRequest{
+		ID:         r.ID,
+		Invocation: r.Invocation,
+		OpenedMs:   r.OpenedMs,
+		Outcome:    r.Outcome,
+		Severity:   r.Severity,
+		Source:     r.Source,
+		Where:      r.Where,
+		Files:      r.Files,
+		Summary:    r.Message,
+		Detail:     r.Detail,
+		Options:    r.Options,
+		Evidence:   r.Evidence,
+		Job:        r.Job,
+		Origin:     r.Origin,
+		Answer:     r.Answer,
+		Withdrawal: r.Withdrawal,
+	}
+	if record.Job == nil && r.Lease != "" {
+		record.Job = &types.AttentionJob{ID: r.Lease}
+	}
+	return record
+}
+
+// Attention folds a store into one entry per raising of a request, oldest first.
 //
 // Three rules, all decided HERE rather than at write time, because the producers are
 // separate processes in separate worktrees and nothing serializes them:
 //
 //   - An open of an id that is already open collapses into the request the earlier
-//     open created. An open of an id that has been disposed raises it again: the
-//     block came back, and a queue that swallowed it would be hiding a live wait
-//     behind an answer that was given to a different one.
+//     open created. An open of an id that has closed raises it again as a new
+//     entry: the block came back, and the closed entry keeps its answer.
 //   - The first dispose closes the request. A later dispose of the same id is still a
 //     record in the store (nothing here rewrites one), but it only advances
 //     Disposes, and cannot change who closed the request or when.
@@ -196,23 +254,32 @@ type AttentionRequest struct {
 // request was last raised.
 func Attention(fold session.Fold) []AttentionRequest {
 	var order []string
+	var closed []AttentionRequest
 	byID := make(map[string]*AttentionRequest)
+	starts := make(map[string]session.InvocationStart)
 
 	for _, rec := range fold.Records {
 		switch rec.Kind {
+		case session.KindInvocationStart:
+			var start session.InvocationStart
+			if json.Unmarshal(rec.Payload, &start) == nil {
+				starts[rec.Invocation] = start
+			}
 		case KindAttentionOpen:
 			var open AttentionOpen
 			if json.Unmarshal(rec.Payload, &open) != nil || open.Request == "" {
 				continue
 			}
 			req := byID[open.Request]
-			if req != nil && !req.Disposed {
+			if req != nil && !req.Closed() {
 				continue
 			}
 			if req == nil {
 				req = &AttentionRequest{}
 				byID[open.Request] = req
 				order = append(order, open.Request)
+			} else {
+				closed = append(closed, *req)
 			}
 			*req = AttentionRequest{
 				ID:         open.Request,
@@ -226,6 +293,11 @@ func Attention(fold session.Fold) []AttentionRequest {
 				LeaseFrom:  open.LeaseFrom,
 				Files:      open.Files,
 				Message:    open.Message,
+				Detail:     open.Detail,
+				Options:    open.Options,
+				Evidence:   open.Evidence,
+				Job:        open.Job,
+				Origin:     raiserOrigin(starts[rec.Invocation], open.Lease, open.LeaseFrom),
 			}
 		case KindAttentionDispose:
 			var dispose AttentionDispose
@@ -237,17 +309,41 @@ func Attention(fold session.Fold) []AttentionRequest {
 				continue
 			}
 			req.Disposes++
-			if req.Disposed {
+			if req.Closed() {
 				continue
 			}
 			req.Disposed = true
 			req.DisposedMs = rec.Ts
 			req.DisposedBy = rec.Invocation
 			req.Note = dispose.Note
+			req.Answer = &types.AttentionAnswer{
+				Text:   dispose.Note,
+				Option: dispose.Option,
+				Origin: attentionOrigin(starts[rec.Invocation], "", ""),
+				Time:   rec.Ts,
+			}
+		case kindAttentionWithdraw:
+			var withdraw attentionWithdraw
+			if json.Unmarshal(rec.Payload, &withdraw) != nil {
+				continue
+			}
+			req := byID[withdraw.Request]
+			if req == nil || req.Closed() {
+				continue
+			}
+			req.Withdrawal = &types.AttentionWithdrawal{
+				Evidence: withdraw.Evidence,
+				Job:      withdraw.Job,
+				Repeats:  withdraw.Repeats,
+				Note:     withdraw.Note,
+				Origin:   raiserOrigin(starts[rec.Invocation], "", ""),
+				Time:     rec.Ts,
+			}
 		}
 	}
 
-	out := make([]AttentionRequest, 0, len(order))
+	out := make([]AttentionRequest, 0, len(closed)+len(order))
+	out = append(out, closed...)
 	for _, id := range order {
 		out = append(out, *byID[id])
 	}
@@ -263,17 +359,67 @@ func Attention(fold session.Fold) []AttentionRequest {
 	return out
 }
 
-// AttentionQueue is [Attention] narrowed to the requests nobody has disposed of: the
+// attentionOrigin is who an invocation was, as a request shows it. lease and from stand
+// in for a start that recorded no lease of its own.
+func attentionOrigin(start session.InvocationStart, lease string, from job.LeaseSource) types.AttentionOrigin {
+	origin := types.AttentionOrigin{User: start.User, Harness: start.Host, Session: start.Session, Agent: start.Agent}
+	if start.Lease != "" {
+		lease, from = start.Lease, start.LeaseFrom
+	}
+	if lease != "" {
+		origin.Lease = &types.AttentionLease{Job: lease, Source: leaseSourceWord(from), Contested: from == job.LeaseSourceContested}
+	}
+	return origin
+}
+
+// raiserOrigin is [attentionOrigin] for a raising or a withdrawing. It is unverified
+// unless a record the guard wrote names its lease: a claim is not a proof.
+func raiserOrigin(start session.InvocationStart, lease string, from job.LeaseSource) types.AttentionOrigin {
+	origin := attentionOrigin(start, lease, from)
+	held := origin.Lease
+	origin.Unverified = held == nil || (!held.Contested && held.Source != "binding" && held.Source != "checkout")
+	return origin
+}
+
+// leaseSourceWord spells a lease source as a request shows it. A contested lease names
+// no source: the record that won is not kept.
+func leaseSourceWord(from job.LeaseSource) string {
+	switch from {
+	case job.LeaseSourceAgent:
+		return "binding"
+	case job.LeaseSourceMarker:
+		return "checkout"
+	case job.LeaseSourceEnv:
+		return "environment"
+	case job.LeaseSourceFlag:
+		return "flag"
+	case job.LeaseSourceContested:
+	}
+	return ""
+}
+
+// AttentionQueue is [Attention] narrowed to the requests nobody has closed: the
 // queue itself. Oldest first, so whatever has been waiting longest reads at the top.
 func AttentionQueue(fold session.Fold) []AttentionRequest {
 	all := Attention(fold)
 	out := make([]AttentionRequest, 0, len(all))
 	for _, req := range all {
-		if !req.Disposed {
+		if !req.Closed() {
 			out = append(out, req)
 		}
 	}
 	return out
+}
+
+// Latest is the newest raising of id in all, which [Attention] folded. A request raised
+// again after it closed has more than one entry, and only the newest can be open.
+func Latest(all []AttentionRequest, id string) (AttentionRequest, bool) {
+	for i := len(all) - 1; i >= 0; i-- {
+		if all[i].ID == id {
+			return all[i], true
+		}
+	}
+	return AttentionRequest{}, false
 }
 
 // SourceLabel renders an event's producer as one addressable label.
@@ -341,7 +487,10 @@ func ResolveRequestID(fold session.Fold, ref string) (string, error) {
 func resolveRequestID(all []AttentionRequest, ref string) (string, error) {
 	ids := make([]string, 0, len(all))
 	for _, req := range all {
-		ids = append(ids, req.ID)
+		// A request raised again has one entry per raising, and one id.
+		if !slices.Contains(ids, req.ID) {
+			ids = append(ids, req.ID)
+		}
 	}
 	id, candidates := resolveIDPrefix(ids, ref)
 	switch {
@@ -448,9 +597,9 @@ func DisposeRequest(ctx context.Context, dir, ref, reason string, start session.
 	if err != nil {
 		return AttentionRequest{}, err
 	}
-	req := all[slices.IndexFunc(all, func(r AttentionRequest) bool { return r.ID == id })]
-	if req.Disposed {
-		return req, &DisposedError{ID: id, DisposedBy: req.DisposedBy, DisposedMs: req.DisposedMs}
+	req, _ := Latest(all, id)
+	if err := closedError(req); err != nil {
+		return req, err
 	}
 
 	start.Command = "session dispose " + id
@@ -458,18 +607,103 @@ func DisposeRequest(ctx context.Context, dir, ref, reason string, start session.
 	if err != nil {
 		return AttentionRequest{}, err
 	}
-	if err := w.Append(ctx, KindAttentionDispose, AttentionDispose{Request: id, Note: reason}); err != nil {
+	dispose := AttentionDispose{Request: id, Note: reason, Option: optionLabel(req.Options, reason)}
+	if err := w.Append(ctx, KindAttentionDispose, dispose); err != nil {
 		return AttentionRequest{}, err
+	}
+	return reread(ctx, dir, req)
+}
+
+// WithdrawRequest closes the open request ref names under dir as withdrawn and returns
+// it as the store reads it afterwards. It never answers one: nothing that reads answers
+// sees a withdrawal.
+//
+// why sets exactly one of evidence, job and repeats, and a repeated request must be
+// another one in this store. The caller proves who withdraws and that the rest resolves.
+func WithdrawRequest(ctx context.Context, dir, ref string, why types.AttentionWithdrawal, start session.InvocationStart) (AttentionRequest, error) {
+	if err := citesOne(why); err != nil {
+		return AttentionRequest{}, err
+	}
+	fold, err := session.ReadAll(ctx, dir)
+	if err != nil {
+		return AttentionRequest{}, err
+	}
+	all := Attention(fold)
+	id, err := resolveRequestID(all, ref)
+	if err != nil {
+		return AttentionRequest{}, err
+	}
+	req, _ := Latest(all, id)
+	if err := closedError(req); err != nil {
+		return req, err
+	}
+	if why.Repeats != "" {
+		if _, known := Latest(all, why.Repeats); !known || why.Repeats == id {
+			return req, fmt.Errorf("request %s cannot be withdrawn as a repeat of %q, which is not another request in this store: %w", id, why.Repeats, ErrNoRequest)
+		}
 	}
 
-	if fold, err = session.ReadAll(ctx, dir); err != nil {
+	start.Command = "attention withdraw " + id
+	w, err := openWriter(ctx, dir, NewID(), start)
+	if err != nil {
 		return AttentionRequest{}, err
 	}
-	all = Attention(fold)
-	if i := slices.IndexFunc(all, func(r AttentionRequest) bool { return r.ID == id }); i >= 0 {
-		req = all[i]
+	withdraw := attentionWithdraw{Request: id, Evidence: why.Evidence, Job: why.Job, Repeats: why.Repeats, Note: boundMessage(why.Note)}
+	if err := w.Append(ctx, kindAttentionWithdraw, withdraw); err != nil {
+		return AttentionRequest{}, err
+	}
+	return reread(ctx, dir, req)
+}
+
+// errUncited reports a withdrawal that cites nothing, or more than one thing.
+var errUncited = errors.New("a withdrawal cites exactly one of evidence, job and repeats")
+
+// citesOne checks that why sets exactly one of its three citations.
+func citesOne(why types.AttentionWithdrawal) error {
+	cited := 0
+	for _, set := range []bool{len(why.Evidence) > 0, why.Job != "", why.Repeats != ""} {
+		if set {
+			cited++
+		}
+	}
+	if cited != 1 {
+		return fmt.Errorf("%w: this one cites %d, say what made the request moot with the output refs or paths, the job, or the request that show it", errUncited, cited)
+	}
+	return nil
+}
+
+// closedError is why req takes no answer and no withdrawal, nil while it is open.
+func closedError(req AttentionRequest) error {
+	switch {
+	case req.Disposed:
+		return &DisposedError{ID: req.ID, DisposedBy: req.DisposedBy, DisposedMs: req.DisposedMs}
+	case req.Withdrawal != nil:
+		return &withdrawnError{ID: req.ID, WithdrawnMs: req.Withdrawal.Time}
+	}
+	return nil
+}
+
+// reread is req as the store reads it after a write. It is read back rather than
+// patched in memory, so the answer agrees with what every other worktree reads.
+func reread(ctx context.Context, dir string, req AttentionRequest) (AttentionRequest, error) {
+	fold, err := session.ReadAll(ctx, dir)
+	if err != nil {
+		return AttentionRequest{}, err
+	}
+	if latest, ok := Latest(Attention(fold), req.ID); ok {
+		return latest, nil
 	}
 	return req, nil
+}
+
+// optionLabel is the label of the option answer names, "" when it names none.
+func optionLabel(options []types.AttentionOption, answer string) string {
+	for _, o := range options {
+		if strings.EqualFold(strings.TrimSpace(answer), o.Label) {
+			return o.Label
+		}
+	}
+	return ""
 }
 
 // RenderAttentionText prints the open queue, oldest first.
@@ -478,7 +712,7 @@ func RenderAttentionText(w io.Writer, requests []AttentionRequest, dir string) e
 		// An empty queue is the good state, so this says how a request would get here
 		// rather than reporting a fault.
 		fmt.Fprintf(w, "no open attention requests in %s\n", dir)
-		fmt.Fprintf(w, "requests arrive through `%s`: an agent hook raising an event whose outcome is waiting or permission opens one, and it stays open until someone runs `%s`\n", hint.SessionNotify.String(), hint.SessionDispose.With("<id>"))
+		fmt.Fprintf(w, "requests arrive through `%s`: an agent hook raising an event whose outcome is waiting or permission opens one, and it stays open until someone runs `%s`\n", hint.SessionNotify.String(), hint.SessionAnswer.With("<id>", "<text>"))
 		return nil
 	}
 
@@ -491,7 +725,7 @@ func RenderAttentionText(w io.Writer, requests []AttentionRequest, dir string) e
 			OrDash(FormatDur(now.Sub(time.UnixMilli(req.OpenedMs)))),
 			OrDash(req.Outcome),
 			OrDash(req.Source),
-			OrDash(req.Lease),
+			leaseCell(req),
 			OrDash(req.Where),
 			OrDash(attentionFileList(req.Files)),
 			OneLine(req.Message))
@@ -499,8 +733,85 @@ func RenderAttentionText(w io.Writer, requests []AttentionRequest, dir string) e
 	if err := tw.Flush(); err != nil {
 		return err
 	}
-	fmt.Fprintf(w, "\n%d open request(s); close one with `%s`. Nothing here closes on its own.\n", len(requests), hint.SessionDispose.With("<id>", "-reason", "<text>"))
+	for _, req := range requests {
+		renderAsked(w, req)
+	}
+	fmt.Fprintf(w, "\n%d open request(s); answer one with `%s`. Nothing here closes on its own.\n", len(requests), hint.SessionAnswer.With("<id>", "<text>"))
 	return nil
+}
+
+// leaseCell is the lease a row shows, marked when no guard record backs the claim.
+func leaseCell(req AttentionRequest) string {
+	if req.Lease != "" && req.Origin.Unverified {
+		return fmt.Sprintf("%s (unverified)", req.Lease)
+	}
+	return OrDash(req.Lease)
+}
+
+// renderAsked prints what a request says beyond its one line, under its id. A request
+// that is only a line prints nothing here.
+func renderAsked(w io.Writer, req AttentionRequest) {
+	if req.Detail == "" && len(req.Options) == 0 && len(req.Evidence) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "\n%s\n", req.ID)
+	if req.Detail != "" {
+		fmt.Fprintf(w, "  detail:   %s\n", OneLine(req.Detail))
+	}
+	for _, o := range req.Options {
+		line := o.Label
+		if o.Means != "" {
+			line = fmt.Sprintf("%s: %s", o.Label, OneLine(o.Means))
+		}
+		if o.Recommended {
+			line += " (recommended)"
+		}
+		fmt.Fprintf(w, "  option:   %s\n", line)
+	}
+	if len(req.Evidence) > 0 {
+		fmt.Fprintf(w, "  evidence: %s\n", strings.Join(req.Evidence, ", "))
+	}
+}
+
+// RenderClosedText prints the closed requests of all, oldest first: each answer with its
+// text, each withdrawal with what it cited. Text is flattened to a line; -o json carries
+// it verbatim.
+func RenderClosedText(w io.Writer, all []AttentionRequest) {
+	closed := slices.DeleteFunc(slices.Clone(all), func(req AttentionRequest) bool { return !req.Closed() })
+	if len(closed) == 0 {
+		fmt.Fprintln(w, "\nno closed requests: none was answered or withdrawn")
+		return
+	}
+	now := time.Now()
+	fmt.Fprintf(w, "\n%d closed request(s), oldest first:\n", len(closed))
+	for _, req := range closed {
+		if req.Withdrawal != nil {
+			fmt.Fprintf(w, "%s  withdrawn %s ago, raised by %s, lease %s\n", req.ID, OrDash(FormatDur(now.Sub(time.UnixMilli(req.Withdrawal.Time)))), OrDash(req.Source), OrDash(req.Lease))
+			fmt.Fprintf(w, "  asked:     %s\n", OneLine(req.Message))
+			fmt.Fprintf(w, "  withdrawn: %s\n", cited(*req.Withdrawal))
+			continue
+		}
+		fmt.Fprintf(w, "%s  answered %s ago, raised by %s, lease %s\n", req.ID, OrDash(FormatDur(now.Sub(time.UnixMilli(req.DisposedMs)))), OrDash(req.Source), OrDash(req.Lease))
+		fmt.Fprintf(w, "  asked:  %s\n", OneLine(req.Message))
+		fmt.Fprintf(w, "  answer: %s\n", OrDash(OneLine(req.Note)))
+	}
+}
+
+// cited is a withdrawal's citation on one line, with its note after it.
+func cited(why types.AttentionWithdrawal) string {
+	var line string
+	switch {
+	case len(why.Evidence) > 0:
+		line = fmt.Sprintf("the answer is in %s", strings.Join(why.Evidence, ", "))
+	case why.Job != "":
+		line = fmt.Sprintf("job %s ended or carries it now", why.Job)
+	case why.Repeats != "":
+		line = fmt.Sprintf("it repeats %s", why.Repeats)
+	}
+	if why.Note != "" {
+		line = fmt.Sprintf("%s; %s", line, OneLine(why.Note))
+	}
+	return OrDash(line)
 }
 
 // OneLine flattens a message onto the row it belongs to. An agent writes
@@ -537,16 +848,30 @@ func DisposeError(err error, ref, dir string) error {
 	var (
 		ambiguous *AmbiguousRequestError
 		disposed  *DisposedError
+		withdrawn *withdrawnError
 	)
 	switch {
 	case errors.Is(err, ErrNoRequest):
-		return fmt.Errorf("magus session dispose: no request matches %q in the session store at %s, run `%s` to list the open ids", ref, dir, hint.SessionAttention.String())
+		return fmt.Errorf("magus session attention answer: no request matches %q in the session store at %s, run `%s` to list the open ids", ref, dir, hint.SessionAttention.String())
 	case errors.As(err, &ambiguous):
-		return fmt.Errorf("magus session dispose, name one of them or add enough characters to tell them apart: %w", ambiguous)
+		return fmt.Errorf("magus session attention answer, name one of them or add enough characters to tell them apart: %w", ambiguous)
 	case errors.As(err, &disposed):
-		return fmt.Errorf("magus session dispose, a request closes once and stays closed so run `%s` to see what is still open: %w", hint.SessionAttention.String(), disposed)
+		return fmt.Errorf("magus session attention answer, a request closes once and stays closed so run `%s` to see what is still open: %w", hint.SessionAttention.String(), disposed)
+	case errors.As(err, &withdrawn):
+		return fmt.Errorf("magus session attention answer, its raiser withdrew it so run `%s` to read why: %w", hint.SessionAttention.With("--all"), withdrawn)
 	}
 	return err
+}
+
+// withdrawnError reports a request its raiser already withdrew. A closed request takes
+// no answer and no second withdrawal.
+type withdrawnError struct {
+	ID          string
+	WithdrawnMs int64
+}
+
+func (e *withdrawnError) Error() string {
+	return fmt.Sprintf("request %s was withdrawn at %s", e.ID, time.UnixMilli(e.WithdrawnMs).Format(time.RFC3339))
 }
 
 // AttentionFiles is the paths the event named, dropped by [AttentionWhere] because

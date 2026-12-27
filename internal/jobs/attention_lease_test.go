@@ -2,8 +2,11 @@ package jobs
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/egladman/magus/internal/recorder"
@@ -99,6 +102,7 @@ func wantRequest(got sessions.AttentionRequest, lease string, from job.LeaseSour
 		Lease:      lease,
 		LeaseFrom:  from,
 		Message:    ev.Message,
+		Origin:     got.Origin,
 	}
 }
 
@@ -173,6 +177,7 @@ func TestFileAttentionStoresTheClaimAlone(t *testing.T) {
 	open := openRequests(t, root)
 	require.Len(t, open, 1)
 	assert.Equal(t, wantRequest(open[0], "fleet/f3", job.LeaseSourceEnv), open[0])
+	assert.Equal(t, types.AttentionOrigin{Lease: &types.AttentionLease{Job: "fleet/f3", Source: "environment"}, Unverified: true}, open[0].Origin)
 }
 
 func TestFileAttentionStoresTheBindingAlone(t *testing.T) {
@@ -183,6 +188,7 @@ func TestFileAttentionStoresTheBindingAlone(t *testing.T) {
 	open := openRequests(t, root)
 	require.Len(t, open, 1)
 	assert.Equal(t, wantRequest(open[0], "fleet/bound", job.LeaseSourceMarker), open[0])
+	assert.Equal(t, &types.AttentionLease{Job: "fleet/bound", Source: "checkout"}, open[0].Origin.Lease)
 }
 
 func TestFileAttentionStoresTheBindingOverADifferentClaim(t *testing.T) {
@@ -194,6 +200,7 @@ func TestFileAttentionStoresTheBindingOverADifferentClaim(t *testing.T) {
 	open := openRequests(t, root)
 	require.Len(t, open, 1)
 	assert.Equal(t, wantRequest(open[0], "fleet/bound", job.LeaseSourceContested), open[0])
+	assert.Equal(t, &types.AttentionLease{Job: "fleet/bound", Contested: true}, open[0].Origin.Lease)
 }
 
 // An id that fails the rule attributes nothing rather than smuggling free text into a field the
@@ -349,6 +356,112 @@ func TestFileAttentionSaysThereIsNoRepository(t *testing.T) {
 	assert.Contains(t, logged, "--root", "the note names the fix")
 }
 
+func raiseStart() session.InvocationStart {
+	return session.InvocationStart{Origin: job.Origin{EntryPoint: job.EntryPointCLI}, Version: "test"}
+}
+
+func TestRaiseAttentionFilesWhatTheRaiserSaid(t *testing.T) {
+	root, _ := attentionRoot(t)
+	loc := tempLocation(t, root)
+	raise := types.AttentionRaise{
+		Summary:  " Restore the dropped call here, or in its own change? ",
+		Detail:   "two harnesses get no advisories without it",
+		Options:  []types.AttentionOption{{Label: "own change", Means: "a separate pull request", Recommended: true}, {Label: "here"}},
+		Evidence: []string{"out7d9854884403", "internal/guard/guard.go"},
+	}
+
+	var got sessions.AttentionRequest
+	logged := captureWarnings(t, func() {
+		var err error
+		got, err = raiseAttention(t.Context(), loc, raise, raiseStart())
+		require.NoError(t, err)
+	})
+
+	summary := "Restore the dropped call here, or in its own change?"
+	assert.Equal(t, sessions.AttentionRequest{
+		ID:         sessions.RequestID(root, sessions.AttentionOpen{Source: raiseSource, Where: root, Message: summary}),
+		Invocation: got.Invocation,
+		OpenedMs:   got.OpenedMs,
+		Outcome:    string(types.OutcomeWaiting),
+		Severity:   string(types.SeverityWarning),
+		Source:     raiseSource,
+		Where:      root,
+		Message:    summary,
+		Detail:     raise.Detail,
+		Options:    raise.Options,
+		Evidence:   raise.Evidence,
+		Origin:     got.Origin,
+	}, got)
+	assert.Equal(t, []string{got.ID}, openRequestIDs(t, root))
+	assert.Contains(t, logged, "keyed on the checkout "+root, "no job is named, so the fallback is said")
+}
+
+func TestRaiseAttentionStampsTheJobItConcerns(t *testing.T) {
+	root, _ := attentionRoot(t)
+	loc := tempLocation(t, root)
+	store := NewStore(loc)
+	seed(t, store, job.Job{ID: "fleet", State: job.StateRunning})
+	seed(t, store, job.Job{ID: "fleet/a", Parent: "fleet", State: job.StateRunning})
+	seed(t, store, job.Job{ID: "fleet/b", State: job.StateDeclared, DependsOn: []string{"fleet/a"}})
+
+	got, err := raiseAttention(t.Context(), loc, types.AttentionRaise{Summary: "which name?", Job: "fleet/a"}, raiseStart())
+	require.NoError(t, err)
+
+	require.NotNil(t, got.Job)
+	assert.Equal(t, types.AttentionJob{ID: "fleet/a", Parent: "fleet", Dependents: []string{"fleet/b"}, Checkpoint: got.Job.Checkpoint}, *got.Job)
+	assert.Equal(t, sessions.RequestID("fleet/a", sessions.AttentionOpen{Source: raiseSource, Where: root, Message: "which name?"}), got.ID, "a named job keys the request")
+}
+
+func TestRaiseAttentionRefusesWhatAPersonCouldNotAnswer(t *testing.T) {
+	root, _ := attentionRoot(t)
+	loc := tempLocation(t, root)
+	two := []types.AttentionOption{{Label: "here", Recommended: true}, {Label: "there", Recommended: true}}
+
+	for _, raise := range []types.AttentionRaise{
+		{Summary: "  "},
+		{Summary: "which?", Options: []types.AttentionOption{{Means: "no label"}}},
+		{Summary: "which?", Options: []types.AttentionOption{{Label: "here"}, {Label: "Here"}}},
+		{Summary: "which?", Options: two},
+		{Summary: "which?", Job: "fleet/none"},
+	} {
+		_, err := raiseAttention(t.Context(), loc, raise, raiseStart())
+		require.ErrorIs(t, err, errBadRaise, "%+v", raise)
+	}
+	assert.Empty(t, openRequestIDs(t, root))
+}
+
+// A withdrawal is filed only once what it cites resolves. That is a ref a run recorded,
+// a path in the checkout, or a row of the job store.
+func TestWithdrawAttentionResolvesWhatItCites(t *testing.T) {
+	root, _ := attentionRoot(t)
+	loc := tempLocation(t, root)
+	seed(t, NewStore(loc), job.Job{ID: "fleet/a", State: job.StateRunning})
+	require.NoError(t, os.WriteFile(filepath.Join(root, "answer.md"), []byte("yes"), 0o600))
+	run := func(_ context.Context, ref string) (job.CapturedRun, error) {
+		return job.CapturedRun{Found: ref == "out7d9854884403"}, nil
+	}
+	raised, err := raiseAttention(t.Context(), loc, types.AttentionRaise{Summary: "which name?", Job: "fleet/a"}, raiseStart())
+	require.NoError(t, err)
+
+	for _, why := range []types.AttentionWithdrawal{
+		{Evidence: []string{"out000000000000"}},
+		{Evidence: []string{"missing.md"}},
+		{Evidence: []string{"../outside.md"}},
+		{Job: "fleet/none"},
+		{Job: "fleet/a"},
+	} {
+		_, err := withdrawAttention(t.Context(), loc, raised.ID, why, raiseStart(), run)
+		require.ErrorIs(t, err, errUnresolved, "%+v", why)
+	}
+	assert.Equal(t, []string{raised.ID}, openRequestIDs(t, root), "a refused withdrawal leaves the request open")
+
+	got, err := withdrawAttention(t.Context(), loc, raised.ID, types.AttentionWithdrawal{Evidence: []string{"out7d9854884403", "answer.md"}}, raiseStart(), run)
+	require.NoError(t, err)
+	assert.True(t, got.Closed())
+	assert.False(t, got.Disposed, "a withdrawal is never an answer")
+	assert.Empty(t, openRequestIDs(t, root))
+}
+
 // The SOURCE column and the request id read the same label, so a producer that renders
 // one way in the listing cannot key another way in the digest.
 func TestFileAttentionLabelsTheProducer(t *testing.T) {
@@ -375,5 +488,6 @@ func TestFileAttentionLabelsTheProducer(t *testing.T) {
 		Lease:      got.Lease, // answered by the checkout and the environment
 		LeaseFrom:  got.LeaseFrom,
 		Message:    ev.Message,
+		Origin:     got.Origin,
 	}, got)
 }

@@ -132,7 +132,7 @@ var magusObjects = []Object{
 			},
 			{
 				Name:    "attention",
-				Doc:     "List the OPEN attention requests of this repository's session store: {requests, store}, each request {id, outcome, source, where, lease, message, ...} as `magus session attention -o json` reports them. Read-only by design: a magusfile may refuse to proceed while a request is open, but disposing one is a human act (see docs/design/judgment/manual-on-purpose.md), so no method here closes anything - the person runs `magus session dispose <id> -reason <text>`. Runs a nested magus, so it works from a `magus buzz` script as well as a magusfile; opts.root and opts.dir as on doctor. Raises only when the subprocess cannot run or its output cannot decode.",
+				Doc:     "List the OPEN attention requests of this repository's session store: {requests, store}, each request {id, summary, job, origin, ...} as `magus session attention -o json` reports them. Pass --all in args to list the closed ones too, each with its answer or its withdrawal. Read-only by design: a magusfile may refuse to proceed while a request is open, but disposing one is a human act (see docs/design/judgment/manual-on-purpose.md), so no method here closes anything - the person runs `magus session attention answer <id> <text>`. Runs a nested magus, so it works from a `magus buzz` script as well as a magusfile; opts.root and opts.dir as on doctor. Raises only when the subprocess cannot run or its output cannot decode.",
 				Args:    []Arg{{Name: "args"}, {Name: "opts", Optional: true, Object: "CommandOptions"}},
 				Returns: []Ret{{Object: "AttentionList"}},
 				Raises:  true,

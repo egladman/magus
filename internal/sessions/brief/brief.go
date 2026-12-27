@@ -999,7 +999,7 @@ func (b Payload) writeAttention(s *strings.Builder) {
 		briefLine(s, "attention: none open")
 		return
 	}
-	briefLine(s, "attention: %d open; `%s` lists them, `%s` closes one", a.Open, hint.SessionAttention, hint.SessionDispose.With("<id>"))
+	briefLine(s, "attention: %d open; `%s` lists them, `%s` closes one", a.Open, hint.SessionAttention, hint.SessionAnswer.With("<id>", "<text>"))
 	if o := a.Oldest; o != nil {
 		briefLine(s, "  oldest: %s %s, raised %s", o.ID, attentionRule(*o), sessions.HumanAge(time.UnixMilli(o.OpenedMs)))
 	}

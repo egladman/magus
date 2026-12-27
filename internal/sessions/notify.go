@@ -56,7 +56,7 @@ func noteUnusableEnvelope(ctx context.Context, err error, ev types.Event) {
 	}
 	slog.With(attr.Component("session notify")).WarnContext(ctx, "stdin parsed as JSON but is not a complete event envelope, so it was sent as plain text and opens no attention request",
 		slog.String("missing", strings.Join(missing, ", ")),
-		attr.Why("send message, outcome and source.kind together; add source.id to key the request on the host session, not on the job or the checkout"))
+		attr.Why("send message, outcome and source.kind together, and source.id to make the event addressable as a request"))
 }
 
 // NormalizeEvent fills the fields a producer may leave out.

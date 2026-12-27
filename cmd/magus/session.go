@@ -64,9 +64,7 @@ func sessionCommand(ctx context.Context, root string, args []string) error {
 	case "hints":
 		return sessionHints(ctx, root, rest)
 	case "attention":
-		return attentionList(ctx, root, rest)
-	case "dispose":
-		return attentionDispose(ctx, root, rest)
+		return attentionCommand(ctx, root, rest)
 	case "advise":
 		return adviseCommand(ctx, root, rest)
 	case "advisories":
@@ -85,7 +83,7 @@ func sessionCommand(ctx context.Context, root string, args []string) error {
 		// and "unknown subcommand" does not tell whoever reads that log what to re-run.
 		return exit.Usagef("magus session hook is now `%s`, which takes the same flags and stdin. Re-run `%s` to rewrite host wiring that still calls the old path", hint.Shell, hint.AgentHarnessInstall)
 	default:
-		return exit.Usagef("magus session: unknown subcommand %q (want ls, show, hints, load, checkpoint, attention, dispose, advise, advisories, retract, or notify); the bare command lists recent sessions, bounded by --limit and --since. Taking a job is `%s`", verb, hint.JobExec)
+		return exit.Usagef("magus session: unknown subcommand %q (want ls, show, hints, load, checkpoint, attention, advise, advisories, retract, or notify); the bare command lists recent sessions, bounded by --limit and --since. Taking a job is `%s`", verb, hint.JobExec)
 	}
 }
 

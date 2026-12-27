@@ -401,7 +401,7 @@ func TestSharedCheckoutRefusalNamesTheHoldersUnusedPaths(t *testing.T) {
 	req := requests[0]
 	assert.Contains(t, req.Message, "job wave/worker-one holds magusfile.buzz")
 	assert.Equal(t, sessions.AttentionRequest{
-		ID: req.ID, Invocation: req.Invocation, OpenedMs: req.OpenedMs,
+		ID: req.ID, Invocation: req.Invocation, OpenedMs: req.OpenedMs, Origin: req.Origin,
 		Outcome: "waiting", Severity: "warning", Source: "magus/job-release",
 		Where: "magusfile.buzz", Files: []types.FileRef{{Value: "magusfile.buzz"}}, Message: req.Message,
 	}, req)

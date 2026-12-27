@@ -599,7 +599,7 @@ func TestHelpRequestsPassRoutingRules(t *testing.T) {
 		// helpSafePrograms, since BSD sed reads `-i --help` as a backup suffix.
 		{command: "magus config token print --help", rule: denyRule{Name: denyRuleCredentialVerb}},
 		{command: "magus notes capture --help", rule: denyRule{Name: denyRuleNotesAuthor}},
-		{command: "magus session dispose --help", rule: denyRule{Name: denyRuleAgentSignOff}},
+		{command: "magus session attention answer --help", rule: denyRule{Name: denyRuleAgentSignOff}},
 		{command: "magus job apply --help"},
 		{command: "sed -i --help", rule: denyRule{Name: denyRuleSedInPlace}},
 		{command: "MAGUS_NO_WAIT=1 go clean --help", rule: denyRule{Name: denyRuleUnknownEnv, Arg: "MAGUS_NO_WAIT"}},
@@ -1862,20 +1862,20 @@ func TestGuardDeniesReadAck(t *testing.T) {
 func TestGuardDeniesSessionDispose(t *testing.T) {
 	t.Parallel()
 	for _, cmd := range []string{
-		`magus session dispose att-3f9a`,
-		`./magus session dispose att-3f9a --reason "done"`,
-		`cd /tmp && magus session dispose att-3f9a`,
+		`magus session attention answer att-3f9a`,
+		`./magus session attention answer att-3f9a "done"`,
+		`cd /tmp && magus session attention answer att-3f9a`,
 		// A GLOBAL FLAG before the verb is the same invocation, the same gap the
 		// anchored --ack pattern used to leave open.
-		`magus -o json session dispose att-3f9a`,
-		`magus --root . session dispose att-3f9a`,
+		`magus -o json session attention answer att-3f9a`,
+		`magus --root . session attention answer att-3f9a`,
 		// A line the parser cannot read still falls back to the pattern.
-		`magus session dispose att-3f9a && (`,
+		`magus session attention answer att-3f9a && (`,
 	} {
 		v := Evaluate(t.Context(), strict(testDependencies()), cmd)
 		assert.NotEmpty(t, v.Deny, "expected a deny for %q", cmd)
-		assert.Contains(t, v.Deny, "only a person may stamp a read receipt, dispose an attention request")
-		assert.Contains(t, v.Why, "session dispose")
+		assert.Contains(t, v.Deny, "only a person may stamp a read receipt, answer an attention request")
+		assert.Contains(t, v.Why, "session attention answer")
 	}
 }
 

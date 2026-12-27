@@ -101,6 +101,7 @@ func TestAttentionHandler_ServesTheOpenQueue(t *testing.T) {
 		Source:     "claude/Notification",
 		Where:      "/repo",
 		Message:    "needs the deploy key",
+		Origin:     got.Origin,
 	}
 	assert.Equal(t, want, got, "want the raised block verbatim")
 	if out.Requests[0].OpenedMs == 0 {

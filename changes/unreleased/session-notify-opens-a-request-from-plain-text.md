@@ -1,7 +1,7 @@
-### Added
+### Changed
 
-- **A session files a question from plain text and reads the answer back.**
-  `magus session notify --outcome waiting` now opens a request from plain text and prints
-  its id, keyed on the caller's job, else on the checkout, which it says.
-  `magus session attention --all` lists answered requests with the reason each was
-  disposed with.
+- **Breaking: `magus session dispose` is removed; a person answers with `magus session attention answer <id> <text>`.**
+  The text may be one of the request's options. `magus session attention ls --all`
+  lists closed requests, each with its answer or its withdrawal, and a request raised
+  again keeps its earlier answer. `-o json` prints nested records: `summary`, `job`,
+  `origin`, `answer`, `withdrawal`.

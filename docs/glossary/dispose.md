@@ -14,7 +14,7 @@ a disposition answers a request; it does not merge anything.
 ## Example
 
 ```sh
-magus session dispose
+magus session attention answer <id> <text>
 ```
 
 ## Used in

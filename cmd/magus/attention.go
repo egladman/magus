@@ -4,10 +4,9 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
-	"slices"
+	"strings"
 	"time"
 
 	"github.com/egladman/magus/cmd/magus/gen/flags"
@@ -19,10 +18,11 @@ import (
 	"github.com/egladman/magus/libs/clikit/exit"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/session"
+	"github.com/egladman/magus/types"
 )
 
 // The attention queue: blocks waiting on a person (what agents raised, and the one
-// command that closes one). Both subverbs live under sessionCommand.
+// command that answers one). Both subverbs live under attentionCommand.
 //
 // Discovery is automated and disposition is not, which is the whole shape of the
 // feature (docs/design/judgment/manual-on-purpose.md). There is no expiry, no
@@ -43,26 +43,47 @@ func attentionRoot(root string) (string, error) {
 	return root, nil
 }
 
-type attentionListOutput struct {
-	Requests []sessions.AttentionRequest `json:"requests"`
-	Store    string                      `json:"store"`
+// attentionCommand routes `session attention`. With no subcommand it lists, the way
+// `magus session` does, so a leading flag belongs to ls.
+func attentionCommand(ctx context.Context, root string, args []string) error {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return attentionList(ctx, root, "session attention", args)
+	}
+	switch args[0] {
+	case "ls":
+		return attentionList(ctx, root, "session attention ls", args[1:])
+	case "answer":
+		return attentionAnswer(ctx, root, args[1:])
+	}
+	return exit.Usagef("magus session attention: unknown subcommand %q (want ls or answer); with no subcommand it lists the open requests", args[0])
 }
 
-func attentionList(ctx context.Context, root string, args []string) error {
+type attentionListOutput struct {
+	Requests []types.AttentionRequest `json:"requests"`
+	Store    string                   `json:"store"`
+}
+
+// attentionList lists the queue under name, the command path it was reached by. The bare
+// form and ls each declare the flag on their own entry of the command tree.
+func attentionList(ctx context.Context, root, name string, args []string) error {
 	root, err := attentionRoot(root)
 	if err != nil {
 		return err
 	}
-	var af *flags.SessionAttentionFlags
-	rest, err := commandParse("session attention", args, func(fs *flag.FlagSet) {
-		af = flags.BindSessionAttention(fs)
+	var all *bool
+	rest, err := commandParse(name, args, func(fs *flag.FlagSet) {
+		if name == "session attention ls" {
+			all = &flags.BindSessionAttentionLs(fs).All
+		} else {
+			all = &flags.BindSessionAttention(fs).All
+		}
 		fs.Usage = func() { printRegisteredHelp(fs) }
 	})
 	if err != nil {
 		return err
 	}
 	if len(rest) > 0 {
-		return exit.Usagef("magus session attention: takes no arguments (got %q); close one request with `%s`", rest[0], hint.SessionDispose.With("<id>"))
+		return exit.Usagef("magus session attention: ls takes no arguments (got %q); answer one request with `%s`", rest[0], hint.SessionAnswer.With("<id>", "<text>"))
 	}
 
 	dir, err := sessions.Dir(root)
@@ -87,9 +108,9 @@ func attentionList(ctx context.Context, root string, args []string) error {
 		return nil
 	}
 
-	requests := open
-	if af.All {
-		requests = sessions.Attention(fold)
+	listed := open
+	if *all {
+		listed = sessions.Attention(fold)
 	}
 
 	opts, err := outputOptionsOrDefault()
@@ -101,79 +122,46 @@ func attentionList(ctx context.Context, root string, args []string) error {
 		if err := sessions.RenderAttentionText(os.Stdout, open, dir); err != nil {
 			return err
 		}
-		if af.All {
-			renderAnswered(os.Stdout, requests)
+		if *all {
+			sessions.RenderClosedText(os.Stdout, listed)
 		}
 		return nil
 	case outputName:
-		names := make([]string, 0, len(requests))
-		for _, req := range requests {
+		names := make([]string, 0, len(listed))
+		for _, req := range listed {
 			names = append(names, req.ID)
 		}
 		return emitNames(os.Stdout, names)
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
 	}
-	return emitFormatted(opts, attentionListOutput{Requests: requests, Store: dir})
+	records := make([]types.AttentionRequest, 0, len(listed))
+	for _, req := range listed {
+		records = append(records, req.Record())
+	}
+	return emitFormatted(opts, attentionListOutput{Requests: records, Store: dir})
 }
 
-// renderAnswered prints the disposed requests of all, oldest first, under the open
-// queue. Each keeps its question beside the reason it closed with, flattened to a line;
-// -o json carries both verbatim.
-func renderAnswered(w io.Writer, all []sessions.AttentionRequest) {
-	answered := slices.DeleteFunc(slices.Clone(all), func(req sessions.AttentionRequest) bool { return !req.Disposed })
-	if len(answered) == 0 {
-		fmt.Fprintln(w, "\nno answered requests: nobody has disposed one")
-		return
-	}
-	now := time.Now()
-	fmt.Fprintf(w, "\n%d answered request(s), oldest first:\n", len(answered))
-	for _, req := range answered {
-		fmt.Fprintf(w, "%s  answered %s ago, raised by %s, lease %s\n",
-			req.ID,
-			orDash(sessions.FormatDur(now.Sub(time.UnixMilli(req.DisposedMs)))),
-			orDash(req.Source),
-			orDash(req.Lease))
-		fmt.Fprintf(w, "  asked:  %s\n", sessions.OneLine(req.Message))
-		fmt.Fprintf(w, "  reason: %s\n", orDash(sessions.OneLine(req.Note)))
-	}
-}
-
-func attentionDispose(ctx context.Context, root string, args []string) error {
+func attentionAnswer(ctx context.Context, root string, args []string) error {
 	root, err := attentionRoot(root)
 	if err != nil {
 		return err
 	}
-	var reason string
-	rest, err := commandParse("session dispose", args, func(fs *flag.FlagSet) {
-		fs.StringVar(&reason, "reason", "", "Record why the request is being closed, alongside the disposition")
-		fs.Usage = func() {
-			fmt.Fprintln(os.Stderr, "Usage: magus session dispose <id> [-reason <text>]")
-			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "Close one open request. The disposition is appended to the session store,")
-			fmt.Fprintln(os.Stderr, "so every worktree of this repo sees the request close. A request closes")
-			fmt.Fprintln(os.Stderr, "once: disposing an already-closed id is an error, not a second closure.")
-			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "<id> may be any unambiguous prefix of a request id, the way a short")
-			fmt.Fprintln(os.Stderr, "revision names a commit. An ambiguous prefix is refused and lists what it")
-			fmt.Fprintln(os.Stderr, "matched.")
-			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "Flags (global flags also accepted, see `magus -h`):")
-			printOwnDefaults(fs)
-		}
+	rest, err := commandParse("session attention answer", args, func(fs *flag.FlagSet) {
+		fs.Usage = func() { printRegisteredHelp(fs) }
 	})
 	if err != nil {
 		return err
 	}
-	if len(rest) != 1 {
-		return exit.Usagef("magus session dispose: needs exactly one request id (got %d); run `%s` to list the open ids", len(rest), hint.SessionAttention.String())
+	if len(rest) != 2 {
+		return exit.Usagef("magus session attention answer: needs a request id and the answer as one argument (got %d); quote the text, and run `%s` to list the open ids", len(rest), hint.SessionAttention.String())
 	}
 
-	// Disposing closes a request that exists to reach a PERSON (docs/design/judgment/manual-on-purpose.md,
+	// Answering closes a request that exists to reach a PERSON (docs/design/judgment/manual-on-purpose.md,
 	// "Manual on purpose"): an agent answering its own block, or another agent's,
 	// removes the person the queue exists to reach. The guard denies this outright
 	// (rule agent-sign-off), but it fails OPEN where it is not wired, the same gap
 	// --ack closed this way first (diff.go).
-	if err := requirePerson(ctx, "session dispose records that a person closed this request"); err != nil {
+	if err := requirePerson(ctx, "session attention answer records that a person answered this request"); err != nil {
 		return err
 	}
 
@@ -181,7 +169,7 @@ func attentionDispose(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	req, err := sessions.DisposeRequest(ctx, dir, rest[0], reason, session.InvocationStart{
+	req, err := sessions.DisposeRequest(ctx, dir, rest[0], rest[1], session.InvocationStart{
 		Origin:    localOrigin(ctx, jobtypes.EntryPointCLI),
 		Workspace: root,
 		Version:   version,
@@ -190,7 +178,7 @@ func attentionDispose(ctx context.Context, root string, args []string) error {
 		return sessions.DisposeError(err, rest[0], dir)
 	}
 	if err := jobs.ReleaseRequestDisposed(ctx, root, req); err != nil {
-		slog.WarnContext(ctx, fmt.Sprintf("disposed %s, but its holder's row still carries it", req.ID), attr.Error(err), attr.Unchecked())
+		slog.WarnContext(ctx, fmt.Sprintf("answered %s, but its holder's row still carries it", req.ID), attr.Error(err), attr.Unchecked())
 	}
 
 	opts, err := outputOptionsOrDefault()
@@ -198,16 +186,17 @@ func attentionDispose(ctx context.Context, root string, args []string) error {
 		return err
 	}
 	if opts.Format != outputText {
-		return emitRecord(opts, req, []string{req.ID})
+		return emitRecord(opts, req.Record(), []string{req.ID})
 	}
-	fmt.Fprintf(os.Stdout, "disposed %s, open %s, raised by %s from invocation %s\n",
+	fmt.Fprintf(os.Stdout, "answered %s, open %s, raised by %s from invocation %s\n",
 		req.ID,
 		orDash(sessions.FormatDur(time.Since(time.UnixMilli(req.OpenedMs)))),
 		orDash(req.Source),
 		req.Invocation)
-	fmt.Fprintf(os.Stdout, "  %s\n", sessions.OneLine(req.Message))
-	if reason != "" {
-		fmt.Fprintf(os.Stdout, "  reason: %s\n", reason)
+	fmt.Fprintf(os.Stdout, "  asked:  %s\n", sessions.OneLine(req.Message))
+	fmt.Fprintf(os.Stdout, "  answer: %s\n", sessions.OneLine(rest[1]))
+	if req.Answer != nil && req.Answer.Option != "" {
+		fmt.Fprintf(os.Stdout, "  option: %s\n", req.Answer.Option)
 	}
 	return nil
 }

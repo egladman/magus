@@ -1,7 +1,5 @@
 package types
 
-import "github.com/egladman/magus/libs/safetyscissors/job"
-
 // ConformanceReport is Change.conformance()'s answer: the lens beside the
 // freshness of the indexes it was drawn from.
 type ConformanceReport struct {
@@ -16,23 +14,96 @@ type AttentionList struct {
 	Store    string             `json:"store"`
 }
 
-// AttentionRequest is one open request as AttentionList carries it. A copy
-// of sessions.AttentionRequest's JSON: types cannot import sessions.
+// AttentionRequest is one request as AttentionList carries it and a listing prints it.
+// It is open while Answer and Withdrawal are both nil. sessions.AttentionRequest builds
+// it: types cannot import sessions.
 type AttentionRequest struct {
-	ID         string          `json:"id"`
-	Invocation string          `json:"invocation"`
-	OpenedMs   int64           `json:"opened_ms"`
-	Outcome    string          `json:"outcome"`
-	Severity   string          `json:"severity,omitempty"`
-	Source     string          `json:"source,omitempty"`
-	Where      string          `json:"where,omitempty"`
-	Lease      string          `json:"lease,omitempty"`
-	LeaseFrom  job.LeaseSource `json:"lease_from,omitempty"`
-	Files      []FileRef       `json:"files,omitempty"`
-	Message    string          `json:"message"`
-	Disposed   bool            `json:"disposed"`
-	DisposedMs int64           `json:"disposed_ms,omitempty"`
-	DisposedBy string          `json:"disposed_by,omitempty"`
-	Note       string          `json:"note,omitempty"`
-	Disposes   int             `json:"disposes,omitempty"`
+	ID         string               `json:"id"`
+	Invocation string               `json:"invocation"`
+	OpenedMs   int64                `json:"opened_ms"`
+	Outcome    string               `json:"outcome"`
+	Severity   string               `json:"severity,omitempty"`
+	Source     string               `json:"source,omitempty"`
+	Where      string               `json:"where,omitempty"`
+	Files      []FileRef            `json:"files,omitempty"`
+	Summary    string               `json:"summary"`
+	Detail     string               `json:"detail,omitempty"`
+	Options    []AttentionOption    `json:"options,omitempty"`
+	Evidence   []string             `json:"evidence,omitempty"`
+	Job        *AttentionJob        `json:"job,omitempty"`
+	Origin     AttentionOrigin      `json:"origin"`
+	Answer     *AttentionAnswer     `json:"answer,omitempty"`
+	Withdrawal *AttentionWithdrawal `json:"withdrawal,omitempty"`
+}
+
+// AttentionOption is one answer a raised request offers the person. At most one
+// option of a request is Recommended.
+type AttentionOption struct {
+	Label       string `json:"label"`
+	Means       string `json:"means,omitempty"`
+	Recommended bool   `json:"recommended,omitempty"`
+}
+
+// AttentionJob is the job a request concerns, stamped by magus when the request was
+// raised. Dependents are the live jobs that depend on it. Checkpoint is the checkout's.
+type AttentionJob struct {
+	ID         string   `json:"id"`
+	Parent     string   `json:"parent,omitempty"`
+	Dependents []string `json:"dependents,omitempty"`
+	Checkpoint string   `json:"checkpoint,omitempty"`
+}
+
+// AttentionOrigin is who raised, answered or withdrew a request, as the invocation that
+// wrote the record started. Each field is a label its channel supplied, empty when it
+// supplied none.
+type AttentionOrigin struct {
+	User    string          `json:"user,omitempty"`
+	Harness string          `json:"harness,omitempty"`
+	Session string          `json:"session,omitempty"`
+	Agent   string          `json:"agent,omitempty"`
+	Lease   *AttentionLease `json:"lease,omitempty"`
+	// Unverified marks a raiser or withdrawer whose lease no guard record names.
+	Unverified bool `json:"unverified,omitempty"`
+}
+
+// AttentionLease is the job an origin acted under and how magus learned it. Source is
+// binding, checkout, environment or flag, empty when Contested: a record answered while
+// a weaker source named another job.
+type AttentionLease struct {
+	Job       string `json:"job"`
+	Source    string `json:"source,omitempty"`
+	Contested bool   `json:"contested,omitempty"`
+}
+
+// AttentionAnswer is a person's answer to a request. Option is the label Text named,
+// empty for free text. Time is unix milliseconds.
+type AttentionAnswer struct {
+	Text   string          `json:"text,omitempty"`
+	Option string          `json:"option,omitempty"`
+	Origin AttentionOrigin `json:"origin"`
+	Time   int64           `json:"time"`
+}
+
+// AttentionRaise is the request a caller raises for a person. Summary is the one line
+// a listing shows. Evidence holds output refs or paths. Job is the job the request
+// concerns.
+type AttentionRaise struct {
+	Summary  string            `json:"summary"`
+	Detail   string            `json:"detail,omitempty"`
+	Options  []AttentionOption `json:"options,omitempty"`
+	Evidence []string          `json:"evidence,omitempty"`
+	Job      string            `json:"job,omitempty"`
+}
+
+// AttentionWithdrawal is why a request's raiser withdrew it. Exactly one of three is
+// set. Evidence is the output refs or paths that hold the answer it found. Job is the
+// job that ended or carries the work now. Repeats is the request it repeats. Note is
+// prose beside them. magus stamps Origin and Time, in unix milliseconds.
+type AttentionWithdrawal struct {
+	Evidence []string        `json:"evidence,omitempty"`
+	Job      string          `json:"job,omitempty"`
+	Repeats  string          `json:"repeats,omitempty"`
+	Note     string          `json:"note,omitempty"`
+	Origin   AttentionOrigin `json:"origin"`
+	Time     int64           `json:"time,omitempty"`
 }

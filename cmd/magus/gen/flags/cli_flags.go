@@ -672,6 +672,8 @@ const (
 	FlagSessionAdviseExpect = "expect"
 	// session advisories: --all
 	FlagSessionAdvisoriesAll = "all"
+	// session attention ls: --all
+	FlagSessionAttentionLsAll = "all"
 	// session attention: --all
 	FlagSessionAttentionAll = "all"
 	// session checkpoint: --agent-name
@@ -682,8 +684,6 @@ const (
 	FlagSessionCheckpointSession = "session"
 	// session checkpoint: --transcript
 	FlagSessionCheckpointTranscript = "transcript"
-	// session dispose: --reason
-	FlagSessionDisposeReason = "reason"
 	// session load: --file
 	FlagSessionLoadFile = "file"
 	// session notify: --desktop
@@ -1609,20 +1609,21 @@ type SessionAttentionFlags struct {
 // BindSessionAttention registers `magus session attention`'s flags on fs and returns the destination.
 func BindSessionAttention(fs *flag.FlagSet) *SessionAttentionFlags {
 	var f SessionAttentionFlags
-	fs.BoolVar(&f.All, FlagSessionAttentionAll, false, "List answered requests too, each with the reason given when it was disposed")
+	fs.BoolVar(&f.All, FlagSessionAttentionAll, false, "List closed requests too: each answer, and each withdrawal with what its raiser cited")
 	command.NegatedBoolVar(fs, &f.All, FlagSessionAttentionAll)
 	return &f
 }
 
-// SessionDisposeFlags are the flags declared for `magus session dispose`.
-type SessionDisposeFlags struct {
-	Reason string // --reason
+// SessionAttentionLsFlags are the flags declared for `magus session attention ls`.
+type SessionAttentionLsFlags struct {
+	All bool // --[no-]all
 }
 
-// BindSessionDispose registers `magus session dispose`'s flags on fs and returns the destination.
-func BindSessionDispose(fs *flag.FlagSet) *SessionDisposeFlags {
-	var f SessionDisposeFlags
-	fs.StringVar(&f.Reason, FlagSessionDisposeReason, "", "Record why the request is being closed, alongside the disposition")
+// BindSessionAttentionLs registers `magus session attention ls`'s flags on fs and returns the destination.
+func BindSessionAttentionLs(fs *flag.FlagSet) *SessionAttentionLsFlags {
+	var f SessionAttentionLsFlags
+	fs.BoolVar(&f.All, FlagSessionAttentionLsAll, false, "List closed requests too: each answer, and each withdrawal with what its raiser cited")
+	command.NegatedBoolVar(fs, &f.All, FlagSessionAttentionLsAll)
 	return &f
 }
 
