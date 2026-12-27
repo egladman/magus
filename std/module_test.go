@@ -47,7 +47,7 @@ func covResolverBare() (string, error) { return "", nil }
 
 // TestValidateModuleAcceptsWellFormedDeclarations covers the shapes the registry
 // lets through: a plain method, a variadic one, an Extern with no Impl, a namespace of
-// Externs, and both Field Resolver arities.
+// Externs, a protocol argument, and both Field Resolver arities.
 func TestValidateModuleAcceptsWellFormedDeclarations(t *testing.T) {
 	tests := []struct {
 		name string
@@ -76,6 +76,14 @@ func TestValidateModuleAcceptsWellFormedDeclarations(t *testing.T) {
 			mod: Module{Name: "covok", Namespaces: []Namespace{{
 				Name: "ns", Methods: []Method{{Name: "f", Extern: (func(context.Context) error)(nil)}},
 			}}},
+		},
+		{
+			name: "protocol argument on an extern taking any",
+			mod: Module{
+				Name:      "covok",
+				Methods:   []Method{{Name: "f", Args: []Arg{{Name: "a", Protocol: "P"}}, Extern: (func(context.Context, any) error)(nil)}},
+				Protocols: []Protocol{{Name: "P", Methods: []Method{{Name: "m", Args: []Arg{{Name: "a"}}, Extern: (func(context.Context, string) error)(nil)}}}},
+			},
 		},
 		{
 			name: "field resolver taking a context",
@@ -179,6 +187,32 @@ func TestValidateModuleRejectsMismatchedDeclarations(t *testing.T) {
 				Name: "ns", Methods: []Method{{Name: "f", Extern: (func(context.Context) error)(nil), Impl: covImplementationStringString}},
 			}}},
 			want: `namespace "ns" method "f": method is Extern but carries an Impl`,
+		},
+		{
+			name: "protocol argument naming a protocol the module does not declare",
+			mod:  method(Method{Name: "f", Args: []Arg{{Name: "a", Protocol: "P"}}, Extern: (func(context.Context, any) error)(nil)}),
+			want: `method "f": arg a: protocol "P" is not one of the module's Protocols`,
+		},
+		{
+			name: "protocol argument whose Go type is not any",
+			mod: Module{
+				Name:      "covbad",
+				Methods:   []Method{{Name: "f", Args: []Arg{{Name: "a", Protocol: "P"}}, Extern: (func(context.Context, string) error)(nil)}},
+				Protocols: []Protocol{{Name: "P"}},
+			},
+			want: `method "f": arg a: protocol "P" needs an argument of type any, got string`,
+		},
+		{
+			name: "protocol method with no signature",
+			mod:  Module{Name: "covbad", Protocols: []Protocol{{Name: "P", Methods: []Method{{Name: "m"}}}}},
+			want: `protocol "P" method "m" must hold its signature in Extern`,
+		},
+		{
+			name: "protocol method whose signature disagrees",
+			mod: Module{Name: "covbad", Protocols: []Protocol{{
+				Name: "P", Methods: []Method{{Name: "m", Args: []Arg{{Name: "a"}}, Extern: (func(context.Context) error)(nil)}},
+			}}},
+			want: `protocol "P" method "m": method Impl takes 1 args, declaration has 2 (incl. ctx)`,
 		},
 		{
 			name: "nil field resolver",

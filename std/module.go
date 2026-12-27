@@ -124,6 +124,13 @@ type Arg struct {
 	// closed-set parameter reads as `str`, and naming an algorithm magus does not
 	// implement is a runtime throw rather than something the checker catches.
 	Enum string
+	// Protocol names the Buzz protocol this argument's object must conform to. It
+	// must be one of the module's Protocols, on an argument whose Type is TypeAny.
+	// The checker refuses any other object.
+	//
+	// An Impl receives the object as a Go copy with no methods. A method that
+	// calls it is an Extern whose binding asks Session.Conforms first.
+	Protocol string
 }
 
 // Ret is one return value of a Method.
@@ -215,12 +222,13 @@ func (o Object) MethodName(meth Method) string {
 	return CamelCase(meth.Name)
 }
 
-// Protocol is a Buzz `protocol` the module exports: a set of method signatures a
-// Buzz `object<P>` must implement. Declared here so moduledecls emits it beside the
-// free-function externs; CallMethod is how Go invokes a conforming object.
+// Protocol is a Buzz `protocol` the module exports: the method signatures a Buzz
+// `object<P>` must implement. moduledecls emits it, and CallMethod is how Go
+// invokes a conforming object.
 //
-// Methods carry Args/Returns/Raises like a Method, but no Impl: a protocol is a
-// type, not a binding. Pioneer: log.Logger.
+// A method carries Args, Returns and Raises but no Impl: a protocol is a type,
+// not a binding. Its Extern holds the Go signature its types come from.
+// Pioneer: log.Logger.
 type Protocol struct {
 	Name    string
 	Doc     string
@@ -497,6 +505,10 @@ func (m Module) WithTags() Module {
 		}
 		m.Objects[i].Methods = methods
 	}
+	m.Protocols = slices.Clone(m.Protocols)
+	for i := range m.Protocols {
+		m.Protocols[i].Methods = methodsWithTags(m.Protocols[i].Methods)
+	}
 	return m
 }
 
@@ -562,7 +574,11 @@ func validateObjects(m Module) error {
 			if meth.Extern != nil {
 				return fmt.Errorf("object %q method %q is Extern, an object method needs an Impl", o.Name, meth.Name)
 			}
-			if err := validateMethod(m.ObjectExtern(o, meth)); err != nil {
+			ext := m.ObjectExtern(o, meth)
+			if err := validateMethod(ext); err != nil {
+				return fmt.Errorf("object %q method %q: %w", o.Name, meth.Name, err)
+			}
+			if err := validateProtocolArgs(m, ext); err != nil {
 				return fmt.Errorf("object %q method %q: %w", o.Name, meth.Name, err)
 			}
 		}
