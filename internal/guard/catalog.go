@@ -599,7 +599,7 @@ var ruleDocAgentSignOff = types.RuleDoc{
 var ruleDocHookImpersonation = types.RuleDoc{
 	Name:    string(denyRuleHookImpersonation),
 	Catches: "an agent posing as a host's hook: a piped or caller-named `magus shell`, or a harness glue script",
-	Why: fmt.Sprintf("%s %s", denyHookImpersonationWhy, hookImpersonationScope),
+	Why:     fmt.Sprintf("%s %s", denyHookImpersonationWhy, hookImpersonationScope),
 }
 
 // hookImpersonationScope is what hook-impersonation leaves alone, and what it cannot see.
