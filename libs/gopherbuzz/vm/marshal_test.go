@@ -229,6 +229,25 @@ func TestMarshalRoundTripSemantics(t *testing.T) {
 	}
 }
 
+// A chunk read back from the bytecode store declares the conformance it was
+// compiled with: `is` and `as?` read it off the object's definition.
+func TestMarshalKeepsDeclaredConformance(t *testing.T) {
+	chunk := compileChunk(t, `protocol Named { fun name() > str; }
+		object<Named> Cat { fun name() > str { return "cat"; } }
+		object Stone {}
+		final cat: any = Cat{};
+		final stone: any = Stone{};
+		return [cat is Named, stone is Named, (cat as? Named) != null];`)
+	const want = "[true, false, true]"
+	require.Equal(t, want, runChunk(t, chunk), "original chunk result")
+
+	data, err := chunk.Marshal()
+	require.NoError(t, err, "Marshal")
+	decoded, err := vm.UnmarshalChunk(data)
+	require.NoError(t, err, "UnmarshalChunk")
+	assert.Equal(t, want, runChunk(t, decoded), "decoded chunk result")
+}
+
 // TestMarshalDebugRoundTrip pins the .bo/.bdb pair: DebugOnly yields a separate
 // blob, AttachDebug folds it back onto a freshly decoded chunk, and a debug blob
 // from a DIFFERENT chunk is rejected rather than silently mismatching lines.
