@@ -83,7 +83,7 @@ func (e HookEnv) afterCall(ctx context.Context, call HookCall, in io.Reader, end
 		window.began = ended.Add(-sf.Duration - hookStartLag)
 	}
 	deps := Dependencies{CacheDir: e.CacheDir(""), BinaryVersion: e.Version}
-	left := fileEmissions(hookContextAt(ctx, deps, env.Cwd), deps, who, env, nonces, window)
+	left := fileEmissions(hookContextAt(ctx, deps, env.Cwd), deps, env, who, nonces, window)
 	if len(left) > 0 {
 		unfiled("no magus command on this call's line emitted it")
 	}
@@ -99,7 +99,7 @@ func (w callWindow) holds(ms int64) bool {
 
 // fileEmissions files each emission of nonces that a magus call on env's line made, as
 // who's, and returns the nonces no such call made. One that fails to file is logged.
-func fileEmissions(ctx context.Context, deps Dependencies, who hookAttribution, env hookRequest, nonces []string, window callWindow) []string {
+func fileEmissions(ctx context.Context, deps Dependencies, env hookRequest, who hookAttribution, nonces []string, window callWindow) []string {
 	log := slog.With(attr.Component("magus shell"))
 	calls, _ := locateCalls(env.Value, DialectBash, env.Cwd, isMagusInvocation, false)
 	for _, c := range calls {
