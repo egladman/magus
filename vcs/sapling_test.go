@@ -442,7 +442,7 @@ func TestSlObjectBatchReadsCommittedFiles(t *testing.T) {
 	defer func() { require.NoError(t, batch.Close()) }()
 
 	for _, rel := range []string{"a.buzz", "dir/b.buzz"} {
-		want, err := saplingVCS{}.ReadFileAt(t.Context(), dir, ".", rel)
+		want, err := saplingVCS{}.ReadRevisionFile(t.Context(), dir, ".", rel)
 		require.NoError(t, err)
 		got, err := batch.Read(rel)
 		require.NoError(t, err)
@@ -450,7 +450,7 @@ func TestSlObjectBatchReadsCommittedFiles(t *testing.T) {
 	}
 	_, err = batch.Read("no/such.buzz")
 	require.ErrorIs(t, err, ErrObjectMissing)
-	_, err = (saplingVCS{}).ReadFileAt(t.Context(), dir, ".", "no/such.buzz")
+	_, err = (saplingVCS{}).ReadRevisionFile(t.Context(), dir, ".", "no/such.buzz")
 	require.ErrorIs(t, err, ErrObjectMissing)
 	got, err := batch.Read("a.buzz")
 	require.NoError(t, err)

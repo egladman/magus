@@ -1190,7 +1190,7 @@ func TestADeadlineCutReadCoversNothing(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	driver := typestest.NewMockVCSDriver(t)
 	driver.On("FindCommit", mock.Anything, "/repo", mock.Anything).Return(types.Commit{}, nil)
-	driver.On("ReadFileAt", mock.Anything, "/repo", mock.Anything, "a.go").
+	driver.On("ReadRevisionFile", mock.Anything, "/repo", mock.Anything, "a.go").
 		Run(func(mock.Arguments) { cancel() }).
 		Return("", context.Canceled)
 	ev := runEvidence{

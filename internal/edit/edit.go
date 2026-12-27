@@ -377,11 +377,11 @@ func insideRoot(root, abs string) bool {
 // byteRange resolves a site's positions to offsets into content and checks that they hold
 // Old, or says why not.
 func (lines lineOffsets) byteRange(content []byte, s Site) (int, int, string) {
-	start, ok := lines.offsetAt(content, s.Start)
+	start, ok := lines.offset(content, s.Start)
 	if !ok {
 		return 0, 0, fmt.Sprintf("%d:%d is not a position in the file", s.Start.Line, s.Start.Column)
 	}
-	end, ok := lines.offsetAt(content, s.End)
+	end, ok := lines.offset(content, s.End)
 	if !ok || end < start {
 		return 0, 0, fmt.Sprintf("%d:%d is not a position in the file after the start", s.End.Line, s.End.Column)
 	}
@@ -404,9 +404,9 @@ func indexLines(content []byte) lineOffsets {
 	return lines
 }
 
-// offsetAt is the byte offset of a 1-based line and column. A column may sit one past the
+// offset is the byte offset of a 1-based line and column. A column may sit one past the
 // line's last byte, where an exclusive end lands, but never past its terminator.
-func (lines lineOffsets) offsetAt(content []byte, at types.EditPosition) (int, bool) {
+func (lines lineOffsets) offset(content []byte, at types.EditPosition) (int, bool) {
 	if at.Line < 1 || at.Line > len(lines) || at.Column < 1 {
 		return 0, false
 	}

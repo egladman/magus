@@ -142,15 +142,15 @@ func (v hgVCS) ChangedSince(ctx context.Context, dir, rev string, paths []string
 	return statusSince(ctx, v, "hg", dir, rev, paths)
 }
 
-// ListFilesAt implements types.RevisionLister via `hg files`.
-func (v hgVCS) ListFilesAt(ctx context.Context, root, rev, dir string) ([]string, error) {
-	return filesAt(ctx, "hg", root, rev, dir)
+// ListRevisionFiles implements types.RevisionLister via `hg files`.
+func (v hgVCS) ListRevisionFiles(ctx context.Context, root, rev, dir string) ([]string, error) {
+	return mercurialRevisionFiles(ctx, "hg", root, rev, dir)
 }
 
-// filesAt is ListFilesAt for the Mercurial family. It runs from root, so
+// mercurialRevisionFiles is ListRevisionFiles for the Mercurial family. It runs from root, so
 // the cwd-relative paths files prints are root-relative. files exits 1 when
 // nothing matches, which is an empty listing.
-func filesAt(ctx context.Context, bin, root, rev, dir string) ([]string, error) {
+func mercurialRevisionFiles(ctx context.Context, bin, root, rev, dir string) ([]string, error) {
 	if rev == "" {
 		rev = "."
 	}
@@ -1097,9 +1097,9 @@ func (hgVCS) OpenObjectBatch(ctx context.Context, root, rev string) (ObjectBatch
 	return hgOpenObjectBatch(ctx, "hg", root, rev)
 }
 
-// ReadFileAt implements types.RevisionFileReader via `hg cat -r <rev>`. "" is `.`, hg's
+// ReadRevisionFile implements types.RevisionFileReader via `hg cat -r <rev>`. "" is `.`, hg's
 // spelling of the working directory's parent: the committed revision, as HEAD is for git.
-func (v hgVCS) ReadFileAt(ctx context.Context, root, rev, path string) (string, error) {
+func (v hgVCS) ReadRevisionFile(ctx context.Context, root, rev, path string) (string, error) {
 	if rev == "" {
 		rev = "."
 	}

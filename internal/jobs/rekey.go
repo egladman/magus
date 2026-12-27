@@ -197,7 +197,7 @@ func readFates(ctx context.Context, reader types.RevisionFileReader, tree, rev s
 		if _, err := os.Stat(filepath.Join(tree, filepath.FromSlash(p))); err != nil {
 			continue
 		}
-		if _, err := reader.ReadFileAt(ctx, tree, rev, p); err != nil {
+		if _, err := reader.ReadRevisionFile(ctx, tree, rev, p); err != nil {
 			added = append(added, p)
 		}
 	}
@@ -208,7 +208,7 @@ func readFates(ctx context.Context, reader types.RevisionFileReader, tree, rev s
 		if _, err := os.Stat(filepath.Join(tree, filepath.FromSlash(p))); err == nil {
 			return fate{}
 		}
-		old, err := reader.ReadFileAt(ctx, tree, rev, p)
+		old, err := reader.ReadRevisionFile(ctx, tree, rev, p)
 		if err != nil {
 			return fate{}
 		}
@@ -276,7 +276,7 @@ func RekeyChange(ctx context.Context, tree string, row job.Job, keyed PathKeyed,
 }
 
 func rekeyAgainst(ctx context.Context, driver types.VCSDriver, tree, base string, entry config.PathKeyedFile, file, after string) Rekeying {
-	before, err := driver.ReadFileAt(ctx, tree, base, file)
+	before, err := driver.ReadRevisionFile(ctx, tree, base, file)
 	if err != nil {
 		return Rekeying{Refusal: fmt.Sprintf("%s did not exist at %s, so this job has no row of it to re-key: %v", file, base, err)}
 	}

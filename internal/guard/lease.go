@@ -4580,7 +4580,7 @@ func denyWriteOutsideLease(ctx context.Context, deps Dependencies, actingLease, 
 		if _, err := res.VCS.FindCommit(ctx, checkout, revision); err != nil {
 			return false
 		}
-		_, err = res.VCS.ReadFileAt(ctx, checkout, revision, rel)
+		_, err = res.VCS.ReadRevisionFile(ctx, checkout, revision, rel)
 		return err != nil
 	}
 	landings := directoryLandings(command, dialect, start, home, checkout, me)

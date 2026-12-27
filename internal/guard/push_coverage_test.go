@@ -107,7 +107,7 @@ func BenchmarkRunEvidenceWeighsALargePush(b *testing.B) {
 	driver := typestest.NewMockVCSDriver(b)
 	driver.On("FindCommit", mock.Anything, dir, "c1").Return(types.Commit{ID: "c1"}, nil)
 	driver.On("FindCommit", mock.Anything, dir, mock.Anything).Return(types.Commit{}, os.ErrNotExist)
-	driver.On("ReadFileAt", mock.Anything, dir, "c1", mock.Anything).Return("", os.ErrNotExist)
+	driver.On("ReadRevisionFile", mock.Anything, dir, "c1", mock.Anything).Return("", os.ErrNotExist)
 	ctx := b.Context()
 	declared := types.IndexTargetPolicies(ws)
 	for b.Loop() {

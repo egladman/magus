@@ -293,7 +293,7 @@ func (m *Magus) newRiskMeter(ctx context.Context, set touchedSet, base string) (
 	}
 	r.commit, r.atBase, r.done = commit, profiles.read, profiles.remove
 	r.readAt = func(p string) (string, bool) {
-		text, err := v.ReadFileAt(ctx, m.ws.Root, commit, p)
+		text, err := v.ReadRevisionFile(ctx, m.ws.Root, commit, p)
 		return text, err == nil
 	}
 	return r, nil

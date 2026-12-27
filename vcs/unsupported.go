@@ -162,7 +162,7 @@ func (declines[N]) IgnoredPaths(context.Context, string, []string) (map[string]b
 	return nil, decline[N](types.CapConflictResolver)
 }
 
-func (declines[N]) ReadFileAt(context.Context, string, string, string) (string, error) {
+func (declines[N]) ReadRevisionFile(context.Context, string, string, string) (string, error) {
 	return "", decline[N](types.CapRevisionFileReader)
 }
 

@@ -1931,9 +1931,9 @@ type unbatchedDriver struct {
 	reads *[]string
 }
 
-func (d unbatchedDriver) ReadFileAt(ctx context.Context, root, rev, rel string) (string, error) {
+func (d unbatchedDriver) ReadRevisionFile(ctx context.Context, root, rev, rel string) (string, error) {
 	*d.reads = append(*d.reads, rel)
-	return d.VCSDriver.ReadFileAt(ctx, root, rev, rel)
+	return d.VCSDriver.ReadRevisionFile(ctx, root, rev, rel)
 }
 
 // Without a batch every approved read is a process, so a file the whole
@@ -1996,11 +1996,11 @@ func TestAnUnreadableApprovedFileIsNotAbsent(t *testing.T) {
 // unreadableDriver lists held.buzz and calls every object missing.
 type unreadableDriver struct{ types.VCSDriver }
 
-func (unreadableDriver) ReadFileAt(context.Context, string, string, string) (string, error) {
+func (unreadableDriver) ReadRevisionFile(context.Context, string, string, string) (string, error) {
 	return "", vcs.ErrObjectMissing
 }
 
-func (unreadableDriver) ListFilesAt(context.Context, string, string, string) ([]string, error) {
+func (unreadableDriver) ListRevisionFiles(context.Context, string, string, string) ([]string, error) {
 	return []string{"held.buzz"}, nil
 }
 

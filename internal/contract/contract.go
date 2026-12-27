@@ -145,7 +145,7 @@ func treeAt(ctx context.Context, vc Revision, root, rev string) (string, error) 
 	}
 	var names []string
 	for _, dir := range buzzDirs {
-		files, err := vc.ListFilesAt(ctx, root, rev, path.Join(spellDir, dir))
+		files, err := vc.ListRevisionFiles(ctx, root, rev, path.Join(spellDir, dir))
 		if err != nil {
 			return "", fmt.Errorf("contract: list %s at %s: %w", dir, rev, err)
 		}
@@ -156,22 +156,22 @@ func treeAt(ctx context.Context, vc Revision, root, rev string) (string, error) 
 		}
 	}
 	return digestFiles(lock, names, func(name string) ([]byte, error) {
-		body, err := vc.ReadFileAt(ctx, root, rev, path.Join(spellDir, name))
+		body, err := vc.ReadRevisionFile(ctx, root, rev, path.Join(spellDir, name))
 		return []byte(body), err
 	})
 }
 
-// readLockAt is readLock at rev. ReadFileAt cannot tell an absent file from
+// readLockAt is readLock at rev. ReadRevisionFile cannot tell an absent file from
 // a failed read, so the listing says whether rev carries one.
 func readLockAt(ctx context.Context, vc Revision, root, rev string) ([]byte, error) {
-	files, err := vc.ListFilesAt(ctx, root, rev, path.Dir(lockPath))
+	files, err := vc.ListRevisionFiles(ctx, root, rev, path.Dir(lockPath))
 	if err != nil {
 		return nil, fmt.Errorf("contract: list %s at %s: %w", path.Dir(lockPath), rev, err)
 	}
 	if !slices.Contains(files, lockPath) {
 		return nil, ErrNotCarried
 	}
-	lock, err := vc.ReadFileAt(ctx, root, rev, lockPath)
+	lock, err := vc.ReadRevisionFile(ctx, root, rev, lockPath)
 	if err != nil {
 		return nil, fmt.Errorf("contract: %w", err)
 	}
