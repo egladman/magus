@@ -2,9 +2,9 @@
 title: "ADR 0077: hack is emptied before it is judged"
 order: 77
 description: >-
-  Whether this repository should have a hack/ directory, which the person suspects is a crutch. This record does not dissolve it and does not keep it. It empties it first: the scripts any workspace would want move into libraries, the finished one-time scripts are deleted, and the docs and bench scripts go to the projects that own them. Whether what remains is dissolved or kept under a written rule is decided on what remains, and stays an open question. The AGENTS.md line that sends repository-only code to hack/ stays for now. Nothing is built. Amended 2026-12-11: the person kept hack/ for what a person or an agent runs locally, sent every file a target reaches to magusfiles/ and every file a workflow runs to .github/actions/, and replaced the plan to empty hack/ into libraries with that layout, which is built in stages. Amended 2026-12-23: a script moves into a skill's script/ directory when that skill is how an agent reaches it (ADR 0087).
+  Whether this repository should have a hack/ directory, which the person suspects is a crutch. This record does not dissolve it and does not keep it. It empties it first: the scripts any workspace would want move into libraries, the finished one-time scripts are deleted, and the docs and bench scripts go to the projects that own them. Whether what remains is dissolved or kept under a written rule is decided on what remains, and stays an open question. The AGENTS.md line that sends repository-only code to hack/ stays for now. Nothing is built. Amended 2026-12-11: the person kept hack/ for what a person or an agent runs locally, sent every file a target reaches to magusfiles/ and every file a workflow runs to .github/actions/, and replaced the plan to empty hack/ into libraries with that layout, which is built in stages. Amended 2026-12-23: a script moves into a skill's script/ directory when that skill is how an agent reaches it (ADR 0087). Amended 2026-12-27: the person dissolved hack/, sent lint rules to lint/ and guard policy to guard/, and put shared modules beside their owner.
 tags: [adr, decision, hack, scripts, libraries, policy, scope, layout]
-status: accepted (amended 2026-12-11, 2026-12-23)
+status: accepted (amended 2026-12-11, 2026-12-23, 2026-12-27)
 date: 2026-12-09
 ---
 
@@ -312,3 +312,45 @@ into a `hack/` directory.
 
 The rule a file follows is still what reaches it. A skill is one more thing that
 reaches a file.
+
+### 2026-12-27: hack/ is dissolved
+
+This amendment reverses two rows: the 2026-12-11 row "`hack/` stays. It holds what a person or an agent runs locally", and the 2026-12-23 row "a script no skill reaches stays in `hack/`". The text above stays as it was written.
+
+The person ruled on 2026-12-27: "I want to get rid of this hack directory though. It's not helpful." `hack/` is dissolved, not only emptied. No directory named `hack/` remains once the layout is built. Each file goes to the home its reader reaches it by.
+
+Decided by the person on 2026-12-27. A row marked _planned_ is decided and not built.
+
+| Item | Enforcement | State |
+| --- | --- | --- |
+| `hack/` is dissolved. Nothing is added under `hack/`, and each file moves in the stage that moves what reaches it | review | planned |
+| Guard policy under `hack/policy/` goes to `guard/`, at the repository root | review | planned |
+| Lint rules under `hack/lint/` go to `lint/`, at the repository root | review | planned |
+| A shared module sits beside its owner. There is no shared directory | review | planned |
+| A file goes under `magusfiles/` only when an edit to it should re-run every target | review | planned |
+| A script a person or an agent runs goes into the `script/` directory of the skill that reaches it, `.agents/skills/<skill>/script/`. The pull request scripts' skill is `pull-requests` | review | planned |
+| Workflow Buzz goes under `.github/actions/` | review | planned |
+| `hack/docs/check-recorder-parity.buzz` and `hack/retro/cursor-audit.buzz` are deleted | review | planned |
+
+Lint rules and guard policy stay out of `magusfiles/` because every `.buzz` file under the root `magusfiles/` is in every target's cache key, so an edit to a rule would re-run every target. A stray top-level file there beside `magusfile.buzz` also stops the workspace loading.
+
+The rows change as follows:
+
+- `guard/` supersedes `magusfiles/guard`, from the 2026-12-11 row on guard rules.
+- `lint/` supersedes `magusfiles/analyzer`, from the 2026-12-11 row on analyzer rules. Each file is still named as its `analyzers.yaml` key.
+- A module beside its owner supersedes `magusfiles/shared`, from the 2026-12-11 row on other imported code.
+- The 2026-12-11 row "A file goes under `magusfiles/` only when a target reaches it" is narrowed: reach is no longer enough.
+- The 2026-12-11 row "`hack/` stays" and the 2026-12-23 row "a script no skill reaches stays in `hack/`" are reversed.
+- The 2026-12-11 row "Nothing a workflow runs lives in `hack/`" stands as written, and the destination it names is `.github/actions/`.
+
+Principles checked for this amendment:
+
+- [magus is its own first consumer](../design/principles/magus-is-its-own-first-consumer.md): relied on. Repository scripts stay in this repository's workspace, and product Go learns no path.
+- [Capability is not a reason](../design/principles/capability-is-not-a-reason.md): relied on. The skills are repo-local and linked, not installed, so magus ships no new capability.
+- [Enforcement, not pinky promises](../design/principles/enforcement-not-pinky-promises.md): departed from, for now. The rule that refuses a file under `hack/` lands with the close-out stage. Until then the layout holds by review. The person decided this on 2026-12-27.
+
+Still open:
+
+- Which owner the prompt library and the screenshot script sit beside, and what happens to a script that no skill reaches.
+- ADR 0087 names the PR skill `babysit-pull-requests`. This amendment names `pull-requests`, the person's pick. The two are not yet reconciled, and ADR 0087 stays as written.
+
