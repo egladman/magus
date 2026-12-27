@@ -203,15 +203,7 @@ func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGr
 			node.Attrs[attrUnknownTargets] = strings.Join(unknownTargets, ",")
 		}
 		extents := sectionExtents([]byte(body), headings, bodyLine)
-		refs.collect(len(s.Nodes), rel, content, []byte(body), bodyLine, func(line int) string {
-			from := dID
-			for i, x := range extents {
-				if x.StartLine > 0 && x.StartLine <= line {
-					from = docSectionID(rel, headings[i].anchor)
-				}
-			}
-			return from
-		})
+		refs.collect(len(s.Nodes), rel, content, []byte(body), bodyLine, sectionAt(rel, dID, headings, extents))
 		s.Nodes = append(s.Nodes, node)
 
 		// Index each markdown heading as its own node so an agent retrieves the relevant
@@ -286,10 +278,22 @@ func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGr
 			}
 		}
 	}
-	refs.record(s.Nodes)
-	cites.Claims = refs.claims
-	recordSymbolClaims(s.Nodes, refs.claims)
+	cites.Claims = refs.record(s.Nodes)
 	return s, cites
+}
+
+// sectionAt returns the section a body line belongs to: the last heading starting at or
+// above it. Lines above the first heading belong to the doc itself.
+func sectionAt(rel, doc string, headings []docHeading, extents []types.MarkdownSection) func(line int) string {
+	return func(line int) string {
+		from := doc
+		for i, x := range extents {
+			if x.StartLine > 0 && x.StartLine <= line {
+				from = docSectionID(rel, headings[i].anchor)
+			}
+		}
+		return from
+	}
 }
 
 // headingMD mirrors the site's markdown config (std/markdown.go) for the one thing the graph
@@ -1191,9 +1195,10 @@ func (ix *refIndex) collect(node int, rel, content string, body []byte, bodyLine
 	}
 }
 
-// record writes each node's unknown references onto its attrs. A path the VCS
-// ignores is build output a fresh checkout lacks, so it claims nothing.
-func (ix *refIndex) record(nodes []types.KnowledgeNode) {
+// record writes each node's unknown references onto its attrs and returns the
+// symbol claims behind them. A path the VCS ignores is build output a fresh checkout
+// lacks, so it claims nothing.
+func (ix *refIndex) record(nodes []types.KnowledgeNode) []docClaim {
 	var forms []string
 	for _, c := range ix.paths {
 		forms = append(forms, c.forms...)
@@ -1219,6 +1224,8 @@ func (ix *refIndex) record(nodes []types.KnowledgeNode) {
 			nodes[i].Attrs[attrUnknownRef+strconv.Itoa(n)] = encodeRef(r)
 		}
 	}
+	recordSymbolClaims(nodes, ix.claims)
+	return ix.claims
 }
 
 // encodeRef gives up the suggested name before the graph would cut the record.
