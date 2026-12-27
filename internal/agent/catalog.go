@@ -77,7 +77,7 @@ type AgentSkill struct {
 	Variant   tier.SkillVariant
 	Reference string
 	// scripts is what the skill ships under script/, named relative to its directory.
-	scripts   []installedFile
+	scripts []installedFile
 }
 
 // referenceFile is the one reference file a skill may carry beside its SKILL.md, in
