@@ -461,7 +461,7 @@ func TestHookCmd_RecordsHostAttribution(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, journal.Call{
 		Kind:      journal.CallKindAgentCommand,
-		Origin:    recorder.StampOrigin(ctx, jobtypes.Origin{EntryPoint: jobtypes.EntryPointHook, Host: "claude-code", Session: "abc123"}),
+		Origin:    recorder.StampOrigin(ctx, jobtypes.Origin{EntryPoint: jobtypes.EntryPointHook, Harness: "claude-code", Session: "abc123"}),
 		Workspace: "/repo/magus",
 		Name:      "shell.command",
 		Outcome:   journal.OutcomeOK,
@@ -492,7 +492,7 @@ func TestHookCmd_AttributionIsOptional(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, events, 1)
 	got := events[0]
-	assert.Empty(t, got.Host)
+	assert.Empty(t, got.Harness)
 	assert.Empty(t, got.Session)
 
 	// Omitted rather than recorded empty: the blob says nothing was known, not that the host is "".
@@ -591,7 +591,7 @@ func TestHookCmd_TranscriptFlagRecordsThePointer(t *testing.T) {
 	require.Len(t, events, 1)
 	got := events[0]
 	assert.Equal(t,
-		hookCommandEvent(ctx, got, jobtypes.Origin{EntryPoint: jobtypes.EntryPointHook, Host: "claude-code", Session: "s9"}, "file.read", "observed"),
+		hookCommandEvent(ctx, got, jobtypes.Origin{EntryPoint: jobtypes.EntryPointHook, Harness: "claude-code", Session: "s9"}, "file.read", "observed"),
 		got)
 
 	body, err := loggedPayload(dir, got.Request.Ref)
@@ -651,7 +651,7 @@ func TestHookCmd_RecordsSpawnFromEnvelope(t *testing.T) {
 	assertJudgedBy(t, &got)
 	assert.Equal(t, journal.Call{
 		Kind:      journal.CallKindAgentSpawn,
-		Origin:    recorder.StampOrigin(ctx, jobtypes.Origin{EntryPoint: jobtypes.EntryPointHook, Host: "claude-code", Session: "abc123"}),
+		Origin:    recorder.StampOrigin(ctx, jobtypes.Origin{EntryPoint: jobtypes.EntryPointHook, Harness: "claude-code", Session: "abc123"}),
 		Workspace: "/repo/magus",
 		Name:      "Explore",
 		Lease:     "notes-store-6b",

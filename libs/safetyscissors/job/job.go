@@ -187,20 +187,22 @@ const (
 // answers only when no other source does.
 type LeaseSource string
 
+// compat(until: the stored origin rename lands): three constants were renamed ahead of
+// their stored values, which stay "agent", "marker" and "env".
 const (
 	// LeaseSourceFlag is an explicit --lease on the call.
 	LeaseSourceFlag LeaseSource = "flag"
-	// LeaseSourceAgent is the job the guard recorded for the caller its host named: a
+	// LeaseSourceBinding is the job the guard recorded for the caller its host named: a
 	// subagent or a session that took it.
-	LeaseSourceAgent LeaseSource = "agent"
-	// LeaseSourceMarker is the checkout's record, written by the guard when a caller whose
+	LeaseSourceBinding LeaseSource = "agent"
+	// LeaseSourceCheckout is the checkout's record, written by the guard when a caller whose
 	// host names no session or agent takes the job.
-	LeaseSourceMarker LeaseSource = "marker"
+	LeaseSourceCheckout LeaseSource = "marker"
 	// LeaseSourceContested is a record answering while a lower source named a different
 	// lease. The record's lease is the one graded; the other is ignored.
 	LeaseSourceContested LeaseSource = "contested"
-	// LeaseSourceEnv is the lease member of the process's BAGGAGE.
-	LeaseSourceEnv LeaseSource = "env"
+	// LeaseSourceEnvironment is the lease member of the process's BAGGAGE.
+	LeaseSourceEnvironment LeaseSource = "env"
 )
 
 // Unresolved records caveats about the work. FollowUps names work still to do.

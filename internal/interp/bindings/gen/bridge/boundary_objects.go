@@ -798,7 +798,7 @@ func ObjectJobOrigin(v job.Origin, enums ffi.EnumCases) vm.Value {
 	out.MapSet("user", vm.StringValue(v.User))
 	out.MapSet("uid", vm.StringValue(v.UID))
 	out.MapSet("entryPoint", enums.Case("EntryPoint", string(v.EntryPoint)))
-	out.MapSet("host", vm.StringValue(v.Host))
+	out.MapSet("harness", vm.StringValue(v.Harness))
 	out.MapSet("session", vm.StringValue(v.Session))
 	out.MapSet("agent", vm.StringValue(v.Agent))
 	out.MapSet("credential", ObjectJobCredential(v.Credential))

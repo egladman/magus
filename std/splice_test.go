@@ -502,7 +502,7 @@ func (s *SpliceModuleSuite) removing() context.Context {
 	_, err = jobs.NewStore(loc).Update(s.T().Context(), row.ID, func(cur *jobtypes.Job) { *cur = row })
 	s.Require().NoError(err)
 	base := &sandbox.Policy{FS: filesystem.Ruleset{Rules: []filesystem.Rule{{Path: s.root, Read: true, Write: true}}}}
-	p, err := sandbox.NarrowToLease(s.T().Context(), base, loc, row.ID, jobtypes.LeaseSourceMarker)
+	p, err := sandbox.NarrowToLease(s.T().Context(), base, loc, row.ID, jobtypes.LeaseSourceCheckout)
 	s.Require().NoError(err)
 	ctx := WithEditJudge(sandbox.WithPolicy(context.Background(), p), EditJudge{
 		Covers: func(_ context.Context, path string) bool { return strings.HasPrefix(path, s.root) },

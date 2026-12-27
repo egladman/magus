@@ -358,7 +358,7 @@ func recentLoadedSessions(ctx context.Context, root string) []briefSession {
 		if s.Events == 0 {
 			continue
 		}
-		out = append(out, briefSession{Session: s.Session, Host: s.Host, LastMs: s.LastMs, Events: s.Events})
+		out = append(out, briefSession{Session: s.Session, Host: s.Harness, LastMs: s.LastMs, Events: s.Events})
 		if len(out) == briefRecentSessions {
 			break
 		}

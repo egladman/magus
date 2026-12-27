@@ -24,7 +24,7 @@ const (
 
 // Origin is where a record came from, as far as its writer could see. Each field is one
 // channel: User and UID are the OS account the writing process ran as, EntryPoint is
-// where the request entered the writer, Host is the label the host's wiring gave itself,
+// where the request entered the writer, Harness is the label the host's wiring gave itself,
 // and Session and Agent are the ids the host delivered. An empty field means that
 // channel had nothing; it never means "a person".
 type Origin struct {
@@ -34,9 +34,12 @@ type Origin struct {
 	UID  string `json:"uid,omitempty" yaml:"uid,omitempty"`
 	// EntryPoint is where the request entered the writer.
 	EntryPoint EntryPoint `json:"entry_point,omitempty" yaml:"entry_point,omitempty"`
-	// Host is the program running the session (an agent host, the console), as its wiring
+	// Harness is the program running the session (an agent host, the console), as its wiring
 	// named itself. A label, not a verified identity.
-	Host string `json:"host,omitempty" yaml:"host,omitempty"`
+	//
+	// compat(until: the stored origin rename lands): the field was renamed ahead of its
+	// stored key, which stays "host".
+	Harness string `json:"host,omitempty" yaml:"host,omitempty"`
 	// Session is the host's conversation id, as the host delivered it.
 	Session string `json:"session,omitempty" yaml:"session,omitempty"`
 	// Agent is the host's subagent id within Session, empty for the main conversation.
@@ -83,7 +86,7 @@ func (o Origin) Label() string {
 		return string(EntryPointServer)
 	}
 	label := o.User
-	for _, via := range []string{o.Host, phrase("agent", o.Agent), o.Credential.phrase()} {
+	for _, via := range []string{o.Harness, phrase("agent", o.Agent), o.Credential.phrase()} {
 		switch {
 		case via == "":
 		case label == "":
@@ -105,7 +108,7 @@ func phrase(what, name string) string {
 	return fmt.Sprintf("%s %s", what, name)
 }
 
-// Names reports whether any channel of the origin (User, Host, Agent, the credential's
+// Names reports whether any channel of the origin (User, Harness, Agent, the credential's
 // kind, id or name, or the EntryPoint) is exactly name. An activity filter matches each
 // field separately, so "eli" never matches a host that merely contains it and rewording
 // [Origin.Label] cannot change what a filter selects.
@@ -114,7 +117,7 @@ func (o Origin) Names(name string) bool {
 		return false
 	}
 	c := o.Credential
-	for _, field := range []string{o.User, o.Host, o.Agent, string(c.Kind), c.ID, c.Name, string(o.EntryPoint)} {
+	for _, field := range []string{o.User, o.Harness, o.Agent, string(c.Kind), c.ID, c.Name, string(o.EntryPoint)} {
 		if field == name {
 			return true
 		}

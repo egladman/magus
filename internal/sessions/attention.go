@@ -362,7 +362,7 @@ func Attention(fold session.Fold) []AttentionRequest {
 // attentionOrigin is who an invocation was, as a request shows it. lease and from stand
 // in for a start that recorded no lease of its own.
 func attentionOrigin(start session.InvocationStart, lease string, from job.LeaseSource) types.AttentionOrigin {
-	origin := types.AttentionOrigin{User: start.User, Harness: start.Host, Session: start.Session, Agent: start.Agent}
+	origin := types.AttentionOrigin{User: start.User, Harness: start.Harness, Session: start.Session, Agent: start.Agent}
 	if start.Lease != "" {
 		lease, from = start.Lease, start.LeaseFrom
 	}
@@ -385,11 +385,11 @@ func raiserOrigin(start session.InvocationStart, lease string, from job.LeaseSou
 // no source: the record that won is not kept.
 func leaseSourceWord(from job.LeaseSource) string {
 	switch from {
-	case job.LeaseSourceAgent:
+	case job.LeaseSourceBinding:
 		return "binding"
-	case job.LeaseSourceMarker:
+	case job.LeaseSourceCheckout:
 		return "checkout"
-	case job.LeaseSourceEnv:
+	case job.LeaseSourceEnvironment:
 		return "environment"
 	case job.LeaseSourceFlag:
 		return "flag"

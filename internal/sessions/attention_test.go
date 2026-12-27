@@ -350,9 +350,9 @@ func (s *AttentionSuite) TestWithdrawRequestResolvesTheRequestItRepeats() {
 func (s *AttentionSuite) TestAttentionReadsTheOriginOfTheRaisingInvocation() {
 	t := s.T()
 	start := session.InvocationStart{
-		Origin:    job.Origin{User: "eli", Host: "claude-code", Session: "s1", Agent: "a1"},
+		Origin:    job.Origin{User: "eli", Harness: "claude-code", Session: "s1", Agent: "a1"},
 		Lease:     "fleet/f3",
-		LeaseFrom: job.LeaseSourceMarker,
+		LeaseFrom: job.LeaseSourceCheckout,
 	}
 	fold := session.Fold{Records: []session.Record{
 		attRecord(t, "agent1", 1, 100, session.KindInvocationStart, start),
@@ -384,9 +384,9 @@ func (s *AttentionSuite) TestAttentionReadsTheOriginOfTheRaisingInvocation() {
 func (s *AttentionSuite) TestRenderAttentionTextMarksAClaimedLease() {
 	t := s.T()
 	claimed := openPayload("att-1", "waiting on a decision")
-	claimed.Lease, claimed.LeaseFrom = "fleet/f3", job.LeaseSourceEnv
+	claimed.Lease, claimed.LeaseFrom = "fleet/f3", job.LeaseSourceEnvironment
 	recorded := openPayload("att-2", "waiting on another")
-	recorded.Lease, recorded.LeaseFrom = "fleet/f9", job.LeaseSourceMarker
+	recorded.Lease, recorded.LeaseFrom = "fleet/f9", job.LeaseSourceCheckout
 	fold := session.Fold{Records: []session.Record{
 		attRecord(t, "agent1", 1, 100, KindAttentionOpen, claimed),
 		attRecord(t, "agent2", 1, 200, KindAttentionOpen, recorded),

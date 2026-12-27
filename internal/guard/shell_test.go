@@ -2670,11 +2670,11 @@ func TestRefsRenameEditIsGradedUnderTheClaimedLease(t *testing.T) {
 	}
 
 	t.Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=lease-a")
-	assert.Equal(t, graded{false, "lease-a", jobtypes.LeaseSourceEnv}, gradedAs(edit("internal/ledger/store.go")))
-	assert.Equal(t, graded{true, "lease-a", jobtypes.LeaseSourceEnv}, gradedAs(edit("cmd/magus/main.go")))
+	assert.Equal(t, graded{false, "lease-a", jobtypes.LeaseSourceEnvironment}, gradedAs(edit("internal/ledger/store.go")))
+	assert.Equal(t, graded{true, "lease-a", jobtypes.LeaseSourceEnvironment}, gradedAs(edit("cmd/magus/main.go")))
 
 	t.Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=lease-b")
-	assert.Equal(t, graded{true, "lease-b", jobtypes.LeaseSourceEnv}, gradedAs(edit("internal/ledger/store.go")))
+	assert.Equal(t, graded{true, "lease-b", jobtypes.LeaseSourceEnvironment}, gradedAs(edit("internal/ledger/store.go")))
 
 	t.Setenv(recorder.EnvBaggage, "")
 	assert.Equal(t, graded{}, gradedAs(edit("internal/ledger/store.go")), "no lease held in this checkout")
@@ -2785,8 +2785,8 @@ func (s *GradeEditSuite) TestAMoveDestinationTellsTheWriteRuleItsSource() {
 func (s *GradeEditSuite) TestTheCheckoutBindingNamesTheLease() {
 	s.T().Setenv(recorder.EnvBaggage, "")
 	bindCaller(s.T(), s.testContext(), hookAttribution{}, "lease-a")
-	s.Equal(graded{false, "lease-a", jobtypes.LeaseSourceMarker}, gradedAs(s.edit("internal/ledger/store.go")))
-	s.Equal(graded{true, "lease-a", jobtypes.LeaseSourceMarker}, gradedAs(s.edit("cmd/magus/main.go")))
+	s.Equal(graded{false, "lease-a", jobtypes.LeaseSourceCheckout}, gradedAs(s.edit("internal/ledger/store.go")))
+	s.Equal(graded{true, "lease-a", jobtypes.LeaseSourceCheckout}, gradedAs(s.edit("cmd/magus/main.go")))
 }
 
 func (s *GradeEditSuite) TestAnUnreadLeaseStoreRefusesLoudly() {
@@ -2848,7 +2848,7 @@ func (s *PersonLeaseSuite) TestAPersonMayWriteTheHookWiringInALeasedCheckout() {
 func (s *PersonLeaseSuite) TestAClaimStillBindsTheProcess() {
 	s.holdHere("lease-c", "web/**")
 	s.T().Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=lease-a")
-	s.Equal(graded{true, "lease-a", jobtypes.LeaseSourceEnv}, gradedAs(s.edit("cmd/magus/main.go")))
+	s.Equal(graded{true, "lease-a", jobtypes.LeaseSourceEnvironment}, gradedAs(s.edit("cmd/magus/main.go")))
 }
 
 const (
@@ -2878,7 +2878,7 @@ func (s *PersonLeaseSuite) TestASessionBoundRenameDryRunIsRefusedUntilItNamesIts
 	v := s.judgeBound(renameDryRun)
 	s.Contains(v.Reason, "start the line with `export BAGGAGE=magus.lease=lease-a;`")
 	v.Reason = ""
-	s.Equal(verdict.Judgment{APIVersion: v.APIVersion, Decision: verdict.Deny, Rule: string(denyRuleEditUngraded), Lease: "lease-a", LeaseFrom: string(jobtypes.LeaseSourceAgent)}, v)
+	s.Equal(verdict.Judgment{APIVersion: v.APIVersion, Decision: verdict.Deny, Rule: string(denyRuleEditUngraded), Lease: "lease-a", LeaseFrom: string(jobtypes.LeaseSourceBinding)}, v)
 }
 
 func (s *PersonLeaseSuite) TestTheClaimedRenameGradesPathsOutsideTheRow() {
@@ -2886,8 +2886,8 @@ func (s *PersonLeaseSuite) TestTheClaimedRenameGradesPathsOutsideTheRow() {
 	s.NotEqual(verdict.Deny, claimed.Decision, claimed.Reason)
 
 	s.T().Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=lease-a")
-	s.Equal(graded{true, "lease-a", jobtypes.LeaseSourceEnv}, gradedAs(s.edit("cmd/magus/main.go")), "outside the row")
-	s.Equal(graded{false, "lease-a", jobtypes.LeaseSourceEnv}, gradedAs(s.edit("internal/ledger/store.go")), "inside the row")
+	s.Equal(graded{true, "lease-a", jobtypes.LeaseSourceEnvironment}, gradedAs(s.edit("cmd/magus/main.go")), "outside the row")
+	s.Equal(graded{false, "lease-a", jobtypes.LeaseSourceEnvironment}, gradedAs(s.edit("internal/ledger/store.go")), "inside the row")
 }
 
 func (s *PersonLeaseSuite) TestARewriteClaimingAnotherLeaseIsRefused() {

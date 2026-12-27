@@ -250,7 +250,7 @@ func TestAToolTimeRecordsTheToolsRunTimeAndJudgesNothing(t *testing.T) {
 	}
 	assert.Equal(t, journal.Call{
 		Kind:     journal.CallKindAgentCommand,
-		Origin:   job.Origin{EntryPoint: job.EntryPointHook, Host: "claude-code", Session: "s1"},
+		Origin:   job.Origin{EntryPoint: job.EntryPointHook, Harness: "claude-code", Session: "s1"},
 		Name:     "Bash",
 		Outcome:  journal.OutcomeOK,
 		Duration: 420 * time.Millisecond,

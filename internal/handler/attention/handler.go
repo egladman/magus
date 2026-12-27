@@ -136,7 +136,7 @@ func (h *Handler) dispose(w http.ResponseWriter, r *http.Request) {
 	}
 
 	req, err := sessions.DisposeRequest(r.Context(), dir, body.ID, body.Reason, session.InvocationStart{
-		Origin:    recorder.StampOrigin(r.Context(), jobtypes.Origin{Host: consoleHost}),
+		Origin:    recorder.StampOrigin(r.Context(), jobtypes.Origin{Harness: consoleHost}),
 		Workspace: h.root,
 		Version:   h.version,
 	})

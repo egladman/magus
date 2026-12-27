@@ -449,7 +449,7 @@ func TestScopedKeepsTheLeaseBoundary(t *testing.T) {
 	o, root := hostOptions(t)
 	require.NoError(t, os.Mkdir(filepath.Join(o.Workspace, "pkg"), 0o755))
 	b, ok := scissors.LeaseBoundary(jobtypes.Job{ID: "l1", Parent: "root", State: jobtypes.StateRunning, Paths: jobtypes.Paths{Write: []string{"pkg"}}},
-		jobtypes.LeaseSourceMarker, o.Workspace)
+		jobtypes.LeaseSourceCheckout, o.Workspace)
 	require.True(t, ok)
 	p := narrow(BuildPolicy(o), b)
 	scoped := p.Scoped([]string{"go"}, nil)

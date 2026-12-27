@@ -121,7 +121,7 @@ func TestActingLeasePrefersTheMarkerOverTheEnvironment(t *testing.T) {
 	// checkout nobody bound is the unattributed case the guard fails open on.
 	lease, from = jobs.ActingLease(place(t, t.TempDir(), ""), recorder.LeaseFromEnv())
 	assert.Equal(t, "adj/from-env", lease)
-	assert.Equal(t, jobtypes.LeaseSourceEnv, from)
+	assert.Equal(t, jobtypes.LeaseSourceEnvironment, from)
 }
 
 func TestBoundLeaseReportsAnUnreadableLedgerAsUnknown(t *testing.T) {

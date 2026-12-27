@@ -851,7 +851,7 @@ func (s *LoadSuite) TestLoadEventsRecordsTheHostOnTheInvocationStart() {
 	s.Require().Len(summaries, 1)
 	got := summaries[0]
 	origin := got.Origin
-	origin.Host, origin.Session = "h1", "s1"
+	origin.Harness, origin.Session = "h1", "s1"
 	s.Equal(Summary{
 		Invocation: got.Invocation,
 		Origin:     origin, // a load names the host session the events came from

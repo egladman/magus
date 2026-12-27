@@ -140,7 +140,7 @@ func TestServeStdioRoundTrip(t *testing.T) {
 		Time: ev.Time,
 		Kind: journal.CallKindMCPTool,
 		Origin: jobtypes.Origin{
-			User: ev.User, UID: ev.UID, EntryPoint: jobtypes.EntryPointMCP, Host: "stdio-test/1.0", Credential: auth.CredentialStdio().Recorded(),
+			User: ev.User, UID: ev.UID, EntryPoint: jobtypes.EntryPointMCP, Harness: "stdio-test/1.0", Credential: auth.CredentialStdio().Recorded(),
 		},
 		Workspace: ev.Workspace,
 		UserAgent: ev.UserAgent,

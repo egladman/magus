@@ -5624,12 +5624,12 @@ func decodeJobOrigin(v vm.Value, path string) (job.Origin, error) {
 				return out, err
 			}
 			out.EntryPoint = job.EntryPoint(sEntryPoint)
-		case "host":
-			sHost, err := decodeString(item, path+".host")
+		case "harness":
+			sHarness, err := decodeString(item, path+".harness")
 			if err != nil {
 				return out, err
 			}
-			out.Host = sHost
+			out.Harness = sHarness
 		case "session":
 			sSession, err := decodeString(item, path+".session")
 			if err != nil {

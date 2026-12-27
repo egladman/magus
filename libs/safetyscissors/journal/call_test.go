@@ -179,7 +179,7 @@ func (s *CallsSuite) TestTheOriginReadsInline() {
 	s.writeLines(`{"ts":1,"kind":"job","user":"eli","host":"claude","action":"a","outcome":"ok"}`)
 	got, _ := s.read(1)
 	s.Require().Len(got, 1)
-	s.Equal(job.Origin{User: "eli", Host: "claude"}, got[0].Origin)
+	s.Equal(job.Origin{User: "eli", Harness: "claude"}, got[0].Origin)
 }
 
 func (s *CallsSuite) TestDurMsIsNotRead() {

@@ -95,9 +95,9 @@ func (q LeaseQuery) Resolve() (string, job.LeaseSource) {
 		from  job.LeaseSource
 	}{
 		{q.Flag, job.LeaseSourceFlag},
-		{q.CallerJob, job.LeaseSourceAgent},
-		{q.CheckoutJob, job.LeaseSourceMarker},
-		{q.Claim, job.LeaseSourceEnv},
+		{q.CallerJob, job.LeaseSourceBinding},
+		{q.CheckoutJob, job.LeaseSourceCheckout},
+		{q.Claim, job.LeaseSourceEnvironment},
 	}
 	for i, s := range sources {
 		if s.lease == "" {

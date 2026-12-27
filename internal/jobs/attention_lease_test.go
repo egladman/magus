@@ -176,7 +176,7 @@ func TestFileAttentionStoresTheClaimAlone(t *testing.T) {
 
 	open := openRequests(t, root)
 	require.Len(t, open, 1)
-	assert.Equal(t, wantRequest(open[0], "fleet/f3", job.LeaseSourceEnv), open[0])
+	assert.Equal(t, wantRequest(open[0], "fleet/f3", job.LeaseSourceEnvironment), open[0])
 	assert.Equal(t, types.AttentionOrigin{Lease: &types.AttentionLease{Job: "fleet/f3", Source: "environment"}, Unverified: true}, open[0].Origin)
 }
 
@@ -187,7 +187,7 @@ func TestFileAttentionStoresTheBindingAlone(t *testing.T) {
 
 	open := openRequests(t, root)
 	require.Len(t, open, 1)
-	assert.Equal(t, wantRequest(open[0], "fleet/bound", job.LeaseSourceMarker), open[0])
+	assert.Equal(t, wantRequest(open[0], "fleet/bound", job.LeaseSourceCheckout), open[0])
 	assert.Equal(t, &types.AttentionLease{Job: "fleet/bound", Source: "checkout"}, open[0].Origin.Lease)
 }
 
