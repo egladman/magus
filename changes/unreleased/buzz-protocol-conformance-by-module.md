@@ -1,11 +1,3 @@
-### Added
-
-- **`Session.Conforms(v, protocol)` asks whether a Buzz value declared conformance to a
-  protocol.** `protocol` is the qualified name, `shapes\Drawable`. It reads the object's
-  declaration only. An object that shares the protocol's name or methods does not conform,
-  nor does a non-object, and a released session answers false. `vm.Value.Conforms` is the
-  same test without a session.
-
 ### Changed
 
 - **Breaking: gopherbuzz matches protocol conformance by the module that declared the
@@ -20,9 +12,3 @@
 - **Two modules that declare one namespace and one protocol name share a protocol, as
   upstream interns them.**
 - **The bytecode format is version 24.** A chunk stored by an older build compiles again.
-
-### Fixed
-
-- **An object read back from the bytecode store keeps its declared conformance.** The
-  chunk codec dropped the `object<P>` list, so `is P` and `as? P` answered false for an
-  object of a module loaded from the store.
