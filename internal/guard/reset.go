@@ -26,7 +26,7 @@ func hardResetAsSwitch(ctx context.Context, deps Dependencies, at location, call
 	if !ok || len(calls) == 0 {
 		return line
 	}
-	rows, err := readJobRows(ctx, at)
+	rows, err := jobRowsAt(ctx, at)
 	if err != nil {
 		return line
 	}
