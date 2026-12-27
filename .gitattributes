@@ -1,4 +1,4 @@
-# BEGIN magus-generated - do not edit this section manually; written by magus v0.5.0-rc.3-681-gdebcf22174 (commit debcf221743f88e86e652c3cb8c32631f411dc56, 2026-12-26T02:52:56-05:00)
+# BEGIN magus-generated - do not edit this section manually; written by magus v0.5.0-rc.3-694-g801f56d5ec (commit 801f56d5ec39a8aef1a6da1d8788f3f037598def, 2026-12-27T06:22:14-05:00)
 *.go diff=golang
 *.py diff=python
 *.rs diff=rust
