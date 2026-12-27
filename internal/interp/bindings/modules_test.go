@@ -2009,6 +2009,38 @@ run();
 	s.Contains(s.host.String(), `msg="[p] again"`)
 }
 
+// A child shares its parent's log module, and a sink belongs to the session
+// that received the call.
+func (s *logSinkSuite) TestAChildsSinkLeavesItsParentsLogFunctionsUntouched() {
+	parent := scriptSession(s.T())
+	ctx := context.Background()
+	s.Require().NoError(parent.Exec(ctx, `import "log";`))
+
+	child := parent.NewChild()
+	s.T().Cleanup(func() { _ = child.Close() })
+	s.Require().NoError(child.Exec(ctx, recorderLogger+`
+fun run() > void {
+    log\sink(Recorder{});
+    log\info("in the child");
+}
+run();
+`))
+	seen, err := ffi.ValueToAny(child.GetGlobal("seen"))
+	s.Require().NoError(err)
+	s.Equal([]any{"first info in the child 0"}, seen)
+
+	s.Require().NoError(parent.Exec(ctx, `
+fun run() > void {
+    log\info("in the parent");
+}
+run();
+`))
+	seen, err = ffi.ValueToAny(child.GetGlobal("seen"))
+	s.Require().NoError(err)
+	s.Equal([]any{"first info in the child 0"}, seen, "the parent's call reached the child's logger")
+	s.Contains(s.host.String(), `msg="in the parent"`)
+}
+
 // lookalikeLogger has every method of Logger and does not declare the protocol.
 const lookalikeLogger = `
 object Lookalike {

@@ -13,10 +13,14 @@ import (
 // declares no namespace, so its import path qualifies the name.
 const loggerProtocol = `log\Logger`
 
-// logSink holds the Logger a script installed with log\sink, for the sessions
-// that share one log module.
+// logSink holds the loggers installed through one log module. A child session
+// shares its parent's module, so each logger is kept by the session that
+// received log\sink.
 type logSink struct {
-	// pin is nil until a script installs a logger.
+	installed map[*buzz.Session]*installedLogger
+}
+
+type installedLogger struct {
 	pin *vm.Pin
 	// calling is true while the logger runs. A log call it makes reaches the
 	// host, so a logger can forward without calling itself.
@@ -24,13 +28,13 @@ type logSink struct {
 }
 
 // RegisterLogSink adds sink to m, the log module map, and routes its six
-// functions through the logger sink installs. With none installed they run as
-// generated. Every host that binds log calls this.
+// functions through the installed logger. Every host that binds log calls this.
 //
-// No std.Method can declare these: a trampoline hands its Impl a Go copy of the
-// object, which has no methods.
+// A sink lasts until its session is released: nothing marks where a run ends.
+// A pooled session that installs one inside a target keeps it for later
+// targets: install it where the run starts.
 func RegisterLogSink(m vm.Value) {
-	sink := &logSink{}
+	sink := &logSink{installed: map[*buzz.Session]*installedLogger{}}
 	m.MapSet("sink", vm.DirectValue("log.sink", sink.install))
 	for _, name := range []string{"trace", "debug", "info", "warn", "error"} {
 		sink.route(m, name, 2)
@@ -50,11 +54,11 @@ func (l *logSink) install(ctx context.Context, args []vm.Value) (vm.Value, error
 		}
 		return vm.Null, Error(fmt.Errorf("log.sink: logger must be an object declared as object<%s>, got %s", loggerProtocol, got))
 	}
-	if l.pin != nil {
-		l.pin.Release()
+	if prev := l.installed[sess]; prev != nil {
+		prev.pin.Release()
 	}
 	// No stack names the logger between log calls.
-	l.pin = sess.Pin(args[0])
+	l.installed[sess] = &installedLogger{pin: sess.Pin(args[0])}
 	return vm.Null, nil
 }
 
@@ -66,20 +70,19 @@ func (l *logSink) route(m vm.Value, name string, params int) {
 	label := "log." + name
 	// Captured: once replaced, only this closure names the host function.
 	m.MapSet(name, vm.DirectClosure(label, func(ctx context.Context, args []vm.Value) (vm.Value, error) {
-		if l.pin == nil || l.calling {
+		// A call no session runs has no logger to reach.
+		sess, _ := buzz.SessionFromContext(ctx)
+		logger := l.installed[sess]
+		if logger == nil || logger.calling {
 			return vm.CallDirect(ctx, host, args)
-		}
-		sess, err := buzz.SessionFromContext(ctx)
-		if err != nil {
-			return vm.Null, Error(fmt.Errorf("%s: %w", label, err))
 		}
 		// CallMethod takes every parameter, so an omitted attrs gets its default.
 		if len(args) == params-1 {
 			args = append(slices.Clone(args), vm.NewMap())
 		}
-		l.calling = true
-		defer func() { l.calling = false }()
-		_, err = sess.CallMethod(ctx, l.pin.Value(), name, args)
+		logger.calling = true
+		defer func() { logger.calling = false }()
+		_, err := sess.CallMethod(ctx, logger.pin.Value(), name, args)
 		return vm.Null, err
 	}, host))
 }
