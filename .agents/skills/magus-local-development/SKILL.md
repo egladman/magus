@@ -188,7 +188,7 @@ Read this before you add or change a lint rule, or edit a `baseline` in any `ana
 - Fixing an instance and deleting its row is always welcome work.
 - A release refuses while any baseline row remains. `exits` are not counted.
 
-<!-- rule: a-guard-exists-because-something-broke; added: 2026-12-27; origin: person;
+<!-- rule: a-guard-exists-because-something-broke; added: 2026-12-27; origin: person, Eli;
      evidence: the person ruled that every guard rule, bootstrap script and safety standard here was written after a failure, and that no upgrade may lock a session out;
      retire-when: the guard and the bootstrap each name the incident that added them, and a check refuses a removal that has no recorded verdict -->
 ## 15. Each guard exists because something broke
