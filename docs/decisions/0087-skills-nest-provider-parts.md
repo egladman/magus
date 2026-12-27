@@ -101,7 +101,8 @@ One shape for a shipped skill's source, a local skill and an installed copy:
 | No part is written for a provider nobody uses                                                                                                                         | review                           | planned |
 | `steps.md` and `calls.buzz` are working names, settled when the first part is written                                                                                 | review                           | planned |
 | `script/` and `provider/` are singular, as every directory this repository names                                                                                      | ADR 0077's singular-name rule    | planned |
-| A shipped skill installs every file in its directory and only the parts its workspace states. Built when the first shipped skill carries a script or a part           | catalog tests                    | planned |
+| A shipped skill installs every file in its `script/` directory except its tests                                                                                       | catalog tests                    | done    |
+| A shipped skill installs only the provider parts its workspace states. Built when the first shipped skill carries a part                                              | catalog tests                    | planned |
 
 `calls.buzz` is where calls wait until the contract has them. As the review and CI
 contracts gain rerun, label and open ([ADR 0011](0011-typed-provider-calls.md)),
@@ -257,8 +258,7 @@ The person picks the name before more reads depend on the key.
 `magus-self-improvement` ships in the binary, and the retro scripts are this
 repository's. Either the shipped skill holds the generic checklist and a local skill
 beside it carries the scripts, or the scripts become something any workspace runs and
-ship with it. How an installed skill's script is run is also open: a path relative to
-the skill directory, or the binary's embedded copy by name.
+ship with it. An installed script is run by its path under the skill directory.
 
 ### 3. What is the demand call named, and how does Buzz name a local skill?
 
