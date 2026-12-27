@@ -226,6 +226,23 @@ func TestRoutingIgnoresGitHistoryEdges(t *testing.T) {
 	assert.Equal(t, want, g.Routing(), "co_changes edges do not count toward counts or degree")
 }
 
+// The committed index is drift-gated. Anchors tied on degree therefore order by ID,
+// which is the same in every checkout, never by label or map order.
+func TestRoutingBreaksDegreeTiesByID(t *testing.T) {
+	g := NewGraph()
+	hack := functionID("hack/policy/pull_requests.buzz", "judgeText")
+	queue := functionID("libs/spell/github/queue/spell.buzz", "apiBase")
+	g.AddNode(types.KnowledgeNode{ID: queue, Kind: types.KindFunction, Label: "apiBase"})
+	g.AddNode(types.KnowledgeNode{ID: hack, Kind: types.KindFunction, Label: "judgeText"})
+	g.AddEdge(extractedEdge(hack, queue, types.RelationCalls, ""))
+
+	for range 20 {
+		row, ok := routingKind(g.Routing(), types.KindFunction)
+		require.True(t, ok)
+		require.Equal(t, []string{"judgeText", "apiBase"}, row.Anchors)
+	}
+}
+
 // TestRoutingIgnoresCatalogShape pins anchors against the binary rendering the index. The
 // two catalogs differ the way a binary built from another branch differs: typescript
 // carries three extra install ops that run pnpm. Counting catalog edges, that lifted
