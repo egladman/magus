@@ -1071,8 +1071,8 @@ type RevisionFileReader interface {
 // It is optional: VCSDriver does not embed it, and a caller asserts it.
 type RevisionLister interface {
 	// ListRevisionFiles is the sorted root-relative paths of each file rev holds
-	// under dir, rev spelled as for ReadRevisionFile. An absent dir lists nothing.
-	ListRevisionFiles(ctx context.Context, root, rev, dir string) ([]string, error)
+	// under subdir, rev spelled as for ReadRevisionFile. An absent subdir lists nothing.
+	ListRevisionFiles(ctx context.Context, root, rev, subdir string) ([]string, error)
 }
 
 // RevisionExporter is the capability to materialize a revision's tracked files into a

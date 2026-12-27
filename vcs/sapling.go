@@ -121,8 +121,8 @@ func (v saplingVCS) ChangedSince(ctx context.Context, dir, rev string, paths []s
 }
 
 // ListRevisionFiles implements types.RevisionLister, as hg's does.
-func (v saplingVCS) ListRevisionFiles(ctx context.Context, root, rev, dir string) ([]string, error) {
-	return mercurialRevisionFiles(ctx, "sl", root, rev, dir)
+func (v saplingVCS) ListRevisionFiles(ctx context.Context, root, rev, subdir string) ([]string, error) {
+	return mercurialRevisionFiles(ctx, "sl", root, rev, subdir)
 }
 
 func (v saplingVCS) DiffCommands(ctx context.Context, dir, base string) (types.DiffCommandHints, error) {

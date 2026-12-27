@@ -143,21 +143,21 @@ func (v hgVCS) ChangedSince(ctx context.Context, dir, rev string, paths []string
 }
 
 // ListRevisionFiles implements types.RevisionLister via `hg files`.
-func (v hgVCS) ListRevisionFiles(ctx context.Context, root, rev, dir string) ([]string, error) {
-	return mercurialRevisionFiles(ctx, "hg", root, rev, dir)
+func (v hgVCS) ListRevisionFiles(ctx context.Context, root, rev, subdir string) ([]string, error) {
+	return mercurialRevisionFiles(ctx, "hg", root, rev, subdir)
 }
 
 // mercurialRevisionFiles is ListRevisionFiles for the Mercurial family. It runs from root, so
 // the cwd-relative paths files prints are root-relative. files exits 1 when
 // nothing matches, which is an empty listing.
-func mercurialRevisionFiles(ctx context.Context, bin, root, rev, dir string) ([]string, error) {
+func mercurialRevisionFiles(ctx context.Context, bin, root, rev, subdir string) ([]string, error) {
 	if rev == "" {
 		rev = "."
 	}
 	if err := checkRef(rev); err != nil {
 		return nil, err
 	}
-	cmd := vcsExec(ctx, bin, "files", "-r", rev, "--", "path:"+dir)
+	cmd := vcsExec(ctx, bin, "files", "-r", rev, "--", "path:"+subdir)
 	cmd.Dir = root
 	out, err := cmd.Output()
 	var exitErr *exec.ExitError

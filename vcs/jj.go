@@ -223,14 +223,14 @@ func (v jjVCS) ChangedSince(ctx context.Context, dir, rev string, paths []string
 // ListRevisionFiles implements types.RevisionLister via `jj file list`. "" is
 // `@-`, as for ReadRevisionFile. It runs from root, where its paths are
 // root-relative.
-func (v jjVCS) ListRevisionFiles(ctx context.Context, root, rev, dir string) ([]string, error) {
+func (v jjVCS) ListRevisionFiles(ctx context.Context, root, rev, subdir string) ([]string, error) {
 	if rev == "" {
 		rev = "@-"
 	}
 	if err := checkRef(rev); err != nil {
 		return nil, err
 	}
-	out, err := vcsOutput(ctx, root, "jj", "file", "list", "-r", rev, "--", fmt.Sprintf("root:%q", dir))
+	out, err := vcsOutput(ctx, root, "jj", "file", "list", "-r", rev, "--", fmt.Sprintf("root:%q", subdir))
 	if err != nil {
 		return nil, fmt.Errorf("jj file list -r %s: %w", rev, err)
 	}
