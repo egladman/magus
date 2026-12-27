@@ -129,6 +129,7 @@
 {"group":"file:changes/unreleased/degraded-run-section.md","path":"changes/unreleased/degraded-run-section.md"}
 {"group":"file:changes/unreleased/delete-ci-shard-max-shards-advice.md","path":"changes/unreleased/delete-ci-shard-max-shards-advice.md"}
 {"group":"file:changes/unreleased/delete-run-gate.md","path":"changes/unreleased/delete-run-gate.md"}
+{"group":"file:changes/unreleased/derived-job-kind.md","path":"changes/unreleased/derived-job-kind.md"}
 {"group":"file:changes/unreleased/descendant-write-race.md","path":"changes/unreleased/descendant-write-race.md"}
 {"group":"file:changes/unreleased/describe-job-cross-checkout.md","path":"changes/unreleased/describe-job-cross-checkout.md"}
 {"group":"file:changes/unreleased/diff-judges-conformance-thresholds.md","path":"changes/unreleased/diff-judges-conformance-thresholds.md"}
@@ -223,6 +224,7 @@
 {"group":"file:changes/unreleased/job-carries-an-agent-section.md","path":"changes/unreleased/job-carries-an-agent-section.md"}
 {"group":"file:changes/unreleased/job-edit.md","path":"changes/unreleased/job-edit.md"}
 {"group":"file:changes/unreleased/job-end-two-person-rule.md","path":"changes/unreleased/job-end-two-person-rule.md"}
+{"group":"file:changes/unreleased/job-evidence.md","path":"changes/unreleased/job-evidence.md"}
 {"group":"file:changes/unreleased/job-exit-many.md","path":"changes/unreleased/job-exit-many.md"}
 {"group":"file:changes/unreleased/job-exit-narrows-to-changes.md","path":"changes/unreleased/job-exit-narrows-to-changes.md"}
 {"group":"file:changes/unreleased/job-footprint-cache.md","path":"changes/unreleased/job-footprint-cache.md"}
@@ -317,6 +319,7 @@
 {"group":"file:changes/unreleased/proofread-local-path.md","path":"changes/unreleased/proofread-local-path.md"}
 {"group":"file:changes/unreleased/proofread-notice-reaches-only-the-agent.md","path":"changes/unreleased/proofread-notice-reaches-only-the-agent.md"}
 {"group":"file:changes/unreleased/proofread-round-gates.md","path":"changes/unreleased/proofread-round-gates.md"}
+{"group":"file:changes/unreleased/proofread-rules-at-any-length.md","path":"changes/unreleased/proofread-rules-at-any-length.md"}
 {"group":"file:changes/unreleased/proofread-tells.md","path":"changes/unreleased/proofread-tells.md"}
 {"group":"file:changes/unreleased/proofread-train.md","path":"changes/unreleased/proofread-train.md"}
 {"group":"file:changes/unreleased/pulls-board-reads-every-check-state-state-dir.md","path":"changes/unreleased/pulls-board-reads-every-check-state-state-dir.md"}
@@ -327,6 +330,7 @@
 {"group":"file:changes/unreleased/queue-accepts-all-units.md","path":"changes/unreleased/queue-accepts-all-units.md"}
 {"group":"file:changes/unreleased/queue-apply-token-waits.md","path":"changes/unreleased/queue-apply-token-waits.md"}
 {"group":"file:changes/unreleased/queue-cache-read.md","path":"changes/unreleased/queue-cache-read.md"}
+{"group":"file:changes/unreleased/queue-fold-ladder.md","path":"changes/unreleased/queue-fold-ladder.md"}
 {"group":"file:changes/unreleased/queue-generator-label.md","path":"changes/unreleased/queue-generator-label.md"}
 {"group":"file:changes/unreleased/queue-hooks-allowlisted-env.md","path":"changes/unreleased/queue-hooks-allowlisted-env.md"}
 {"group":"file:changes/unreleased/queue-keeps-regenerated-changes.md","path":"changes/unreleased/queue-keeps-regenerated-changes.md"}
@@ -345,6 +349,7 @@
 {"group":"file:changes/unreleased/renderedskills-takes-form-not-variant.md","path":"changes/unreleased/renderedskills-takes-form-not-variant.md"}
 {"group":"file:changes/unreleased/repeated-guard-deny-one-line-ref.md","path":"changes/unreleased/repeated-guard-deny-one-line-ref.md"}
 {"group":"file:changes/unreleased/replay-log.md","path":"changes/unreleased/replay-log.md"}
+{"group":"file:changes/unreleased/restructure-script-ships-in-the-skill.md","path":"changes/unreleased/restructure-script-ships-in-the-skill.md"}
 {"group":"file:changes/unreleased/result-type.md","path":"changes/unreleased/result-type.md"}
 {"group":"file:changes/unreleased/retro-refused-then-passed.md","path":"changes/unreleased/retro-refused-then-passed.md"}
 {"group":"file:changes/unreleased/review-1-rest-2.md","path":"changes/unreleased/review-1-rest-2.md"}
@@ -733,6 +738,7 @@
 {"group":"dir:docs/glossary","path":"docs/glossary/cantrip.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/change-risk.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/charm.md"}
+{"group":"dir:docs/glossary","path":"docs/glossary/checkout.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/chord.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/ci.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/command-bar.md"}
@@ -751,6 +757,7 @@
 {"group":"dir:docs/glossary","path":"docs/glossary/hotspot.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/inner-harness.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/invocation.md"}
+{"group":"dir:docs/glossary","path":"docs/glossary/job-kind.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/job.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/knowledge-graph.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/latency.md"}
@@ -763,6 +770,7 @@
 {"group":"dir:docs/glossary","path":"docs/glossary/magusfile.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/magusmd.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/manifest.md"}
+{"group":"dir:docs/glossary","path":"docs/glossary/model-tier.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/module.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/one-off.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/one-vocabulary-rule.md"}
@@ -1064,8 +1072,6 @@
 {"group":"dir:hack/dev","path":"hack/dev/show-interrupted-session.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/show-job.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/show-memory-kills.buzz"}
-{"group":"dir:hack/dev","path":"hack/dev/show-restructure-options.buzz"}
-{"group":"dir:hack/dev","path":"hack/dev/show-restructure-options_test.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/show-review-context.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/show-session-diagram.buzz"}
 {"group":"dir:hack/dev","path":"hack/dev/split-into-branches.buzz"}
@@ -1572,6 +1578,7 @@
 {"group":"dir:internal/interp/bindings/gen/bridge","path":"internal/interp/bindings/gen/bridge/buzz.go"}
 {"group":"dir:internal/interp/bindings/gen/bridge","path":"internal/interp/bindings/gen/bridge/callbacks.go"}
 {"group":"dir:internal/interp/bindings/gen/bridge","path":"internal/interp/bindings/gen/bridge/charm.go"}
+{"group":"dir:internal/interp/bindings/gen/bridge","path":"internal/interp/bindings/gen/bridge/checkout.go"}
 {"group":"dir:internal/interp/bindings/gen/bridge","path":"internal/interp/bindings/gen/bridge/container.go"}
 {"group":"dir:internal/interp/bindings/gen/bridge","path":"internal/interp/bindings/gen/bridge/crypto.go"}
 {"group":"dir:internal/interp/bindings/gen/bridge","path":"internal/interp/bindings/gen/bridge/csv.go"}

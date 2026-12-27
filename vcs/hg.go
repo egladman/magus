@@ -1234,6 +1234,123 @@ func (v hgVCS) Preserve(ctx context.Context, dir string) (string, error) {
 	return name, nil
 }
 
+// hgShelf is a shelf Preserve minted, and when its name says it did.
+type hgShelf struct {
+	name   string
+	minted time.Time
+}
+
+// hgPreservedShelves lists the shelves Preserve minted in dir, oldest first.
+func hgPreservedShelves(ctx context.Context, dir string) ([]hgShelf, error) {
+	// Not --quiet, which prints bare names and so cannot say who wrote a shelf. The full
+	// listing is "<name>(<age>)<spaces><message>", parsed by hgShelfListing.
+	cmd := vcsExec(ctx, "hg", "--config", "extensions.shelve=", "shelve", "--list")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("shelve --list: %w", err)
+	}
+	var shelves []hgShelf
+	for name, message := range hgShelfListing(string(out)) {
+		if message != preserveMessage {
+			continue
+		}
+		if minted, ok := shelfMinted(name); ok {
+			shelves = append(shelves, hgShelf{name: name, minted: minted})
+		}
+	}
+	// By the stamped time rather than the listing order: `hg shelve --list` prints newest first.
+	slices.SortFunc(shelves, func(a, b hgShelf) int { return a.minted.Compare(b.minted) })
+	return shelves, nil
+}
+
+func hgDropShelf(ctx context.Context, dir, name string) error {
+	del := vcsExec(ctx, "hg", "--config", "extensions.shelve=", "shelve", "--delete", name)
+	del.Dir = dir
+	if out, err := del.CombinedOutput(); err != nil {
+		return fmt.Errorf("shelve --delete %s: %w", name, withOutput(err, string(out)))
+	}
+	return nil
+}
+
+// pruneReachedShelves is [PrunePreserved] over the shelves hg's Preserve made.
+// A shelf it cannot judge stays, and the failure is returned.
+func pruneReachedShelves(ctx context.Context, dir, into string) ([]string, error) {
+	if err := checkRequiredRevsetRef(into); err != nil {
+		return nil, err
+	}
+	root, err := vcsOutput(ctx, dir, "hg", "root")
+	if err != nil {
+		return nil, fmt.Errorf("vcs prune-preserved: hg root: %w", err)
+	}
+	shelves, err := hgPreservedShelves(ctx, root)
+	if err != nil {
+		return nil, fmt.Errorf("vcs prune-preserved: %w", err)
+	}
+	var (
+		dropped []string
+		failed  []error
+	)
+	for _, s := range shelves {
+		held, err := hgShelfReadsAs(ctx, root, s.name, into)
+		if err != nil {
+			failed = append(failed, fmt.Errorf("capture %s: %w", s.name, err))
+			continue
+		}
+		if !held {
+			continue
+		}
+		if err := hgDropShelf(ctx, root, s.name); err != nil {
+			failed = append(failed, err)
+			continue
+		}
+		dropped = append(dropped, s.name)
+	}
+	if err := errors.Join(failed...); err != nil {
+		return dropped, fmt.Errorf("vcs prune-preserved: kept what it could not judge: %w", err)
+	}
+	return dropped, nil
+}
+
+// hgShelfReadsAs reports whether every path the shelf changed reads the same
+// at into. The shelved commit is read from the shelf's bundle.
+func hgShelfReadsAs(ctx context.Context, root, name, into string) (bool, error) {
+	base := filepath.Join(root, ".hg", "shelved", name)
+	info, err := os.ReadFile(base + ".shelve")
+	if err != nil {
+		return false, err
+	}
+	var node string
+	for _, line := range splitLines(info) {
+		if v, ok := strings.CutPrefix(line, "node="); ok {
+			node = v
+		}
+	}
+	if err := checkCommitID(node); err != nil {
+		return false, err
+	}
+	read := func(args ...string) (string, error) {
+		return vcsOutput(ctx, root, "hg", append([]string{"-R", base + ".hg", "--hidden"}, args...)...)
+	}
+	split, err := read("log", "-r", fmt.Sprintf("ancestor(%s, %s)", into, node), "-T", "{node}")
+	if err != nil {
+		return false, err
+	}
+	changed, err := read("status", "--no-status", "--rev", split, "--rev", node)
+	if err != nil {
+		return false, err
+	}
+	if changed == "" {
+		return true, nil
+	}
+	args := []string{"status", "--no-status", "--rev", into, "--rev", node, "--"}
+	for _, p := range splitLines([]byte(changed)) {
+		args = append(args, "path:"+p)
+	}
+	differ, err := read(args...)
+	return err == nil && differ == "", err
+}
+
 // PrunePreserved deletes the magus shelves older than before.
 //
 // TWO things have to agree before a shelf is in scope: the name shelfName minted, which
@@ -1244,41 +1361,19 @@ func (v hgVCS) Preserve(ctx context.Context, dir string) (string, error) {
 // a plain `hg shelve` REVERTS the working copy, making that shelf the only copy of the
 // work.
 func (v hgVCS) PrunePreserved(ctx context.Context, dir string, before time.Time) ([]string, error) {
-	// Not --quiet, which prints bare names and so cannot say who wrote a shelf. The full
-	// listing is "<name>(<age>)<spaces><message>", parsed by hgShelfListing.
-	cmd := vcsExec(ctx, "hg", "--config", "extensions.shelve=", "shelve", "--list")
-	cmd.Dir = dir
-	out, err := cmd.Output()
+	shelves, err := hgPreservedShelves(ctx, dir)
 	if err != nil {
-		return nil, fmt.Errorf("hg prune-preserved: shelve --list: %w", err)
+		return nil, fmt.Errorf("hg prune-preserved: %w", err)
 	}
-	type shelf struct {
-		name   string
-		minted time.Time
-	}
-	var stale []shelf
-	for name, message := range hgShelfListing(string(out)) {
-		if message != preserveMessage {
-			continue
-		}
-		minted, ok := shelfMinted(name)
-		if !ok || !minted.Before(before) {
-			continue
-		}
-		stale = append(stale, shelf{name: name, minted: minted})
-	}
-	// Oldest first, as the contract says, and by the stamped time rather than the listing
-	// order: `hg shelve --list` prints newest first.
-	slices.SortFunc(stale, func(a, b shelf) int { return a.minted.Compare(b.minted) })
 	var dropped []string
-	for _, s := range stale {
-		name := s.name
-		del := vcsExec(ctx, "hg", "--config", "extensions.shelve=", "shelve", "--delete", name)
-		del.Dir = dir
-		if delOut, err := del.CombinedOutput(); err != nil {
-			return dropped, fmt.Errorf("hg prune-preserved: shelve --delete %s: %w", name, withOutput(err, string(delOut)))
+	for _, s := range shelves {
+		if !s.minted.Before(before) {
+			continue
 		}
-		dropped = append(dropped, name)
+		if err := hgDropShelf(ctx, dir, s.name); err != nil {
+			return dropped, fmt.Errorf("hg prune-preserved: %w", err)
+		}
+		dropped = append(dropped, s.name)
 	}
 	return dropped, nil
 }

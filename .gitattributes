@@ -1,4 +1,4 @@
-# BEGIN magus-generated - do not edit this section manually; written by magus v0.5.0-rc.3-671-g5a30c74bba (commit 5a30c74bba2ff5d0508e0f69888e55481c0b975b, 2026-12-25T15:34:28-05:00)
+# BEGIN magus-generated - do not edit this section manually; written by magus v0.5.0-rc.3-694-g801f56d5ec (commit 801f56d5ec39a8aef1a6da1d8788f3f037598def, 2026-12-27T06:22:14-05:00)
 *.go diff=golang
 *.py diff=python
 *.rs diff=rust
@@ -55,7 +55,12 @@
 .magus/coverage*.out merge=magus linguist-generated
 .magus/coverage.cmd*.out merge=magus linguist-generated
 .magus/coverage.out merge=magus linguist-generated
-.magus/coverage.race*.out merge=magus linguist-generated
+.magus/coverage.race.-*.out merge=magus linguist-generated
+.magus/coverage.race.guard*.out merge=magus linguist-generated
+.magus/coverage.race.interp*.out merge=magus linguist-generated
+.magus/coverage.race.out merge=magus linguist-generated
+.magus/coverage.race.rest*.out merge=magus linguist-generated
+.magus/coverage.race.server*.out merge=magus linguist-generated
 .magus/harness/** merge=magus linguist-generated
 .opencode/agents/*.md merge=magus linguist-generated
 .opencode/magus/magus-opencode.wasm merge=magus linguist-generated
@@ -286,4 +291,6 @@ tapes/core-loop.capture merge=magus linguist-generated
 tapes/showcase.capture merge=magus linguist-generated
 testdata/latex/onepage/build/** merge=magus linguist-generated
 types/mocks_test.go merge=magus linguist-generated
+proto/gen/go/go.mod !merge !linguist-generated
+proto/gen/go/go.sum !merge !linguist-generated
 # END magus-generated

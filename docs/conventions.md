@@ -600,15 +600,15 @@ to it later, a teammate or contributor who was not there, so it opens with what 
 change set out to do and why, then what it changes, then what a reviewer should weigh.
 It stays short and in the author's own words.
 
-| Part              | Required                            | What it holds                                                                                                 |
-| ----------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Lead (no heading) | yes                                 | The intent: what the change set out to do and why, and how the work came up, in one to three sentences.       |
-| What changes      | yes                                 | One bullet per theme of what the code does, present tense, each backed by an output ref, a test or a path.    |
-| Considerations    | when a reviewer needs more to weigh | One bullet each: the alternative set aside, how a claim was checked, where to start reading, unfinished work. |
+| Part              | Required                            | What it holds                                                                                              |
+| ----------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Lead (no heading) | yes                                 | The intent: what the change set out to do and why, and how the work came up, in one to three sentences.    |
+| What changes      | yes                                 | One bullet per theme of what the code does, present tense, each backed by an output ref, a test or a path. |
+| Considerations    | when a reviewer needs more to weigh | One bullet each: the alternative set aside, a constraint, a risk, unfinished work; never what was run.     |
 
 Unfinished work under Considerations is an unchecked GitHub task that opens with what is
 missing, so a draft's next steps stay legible and cannot read as done:
-`- [ ] Not verified: a cold cache on Windows.`
+`- [ ] Not done: the Windows path.`
 
 The lead is at least 12 words and states the intent. A lead that opens on the defect
 names a purpose within two sentences (`lead-context`). A change in a series names the
@@ -626,9 +626,9 @@ A sentence that states a measurement (`410ms to 260ms`, `7 of 50`), a comparison
 (`faster`, `fewer`), a completion (`fixes`, `no longer flakes`) or an absolute about
 behavior carries its evidence in the same sentence or bullet: a code span naming the
 command, test or benchmark, a link, or an output ref (`claim`). A claim covers exactly
-what was measured. A judgment call is labeled as one, with its reason. What is not known
-is a Considerations task opening `Not verified:`, or opens a sentence with `Not measured`, `Not tested` or
-`Untested`.
+what was measured. A judgment call is labeled as one, with its reason. A sentence opening
+`Not measured`, `Not tested` or `Untested` states what is not known, beside the claim it
+limits and never under Considerations.
 
 A softener on a claim (`might fix`, `may help`, `probably`, `aims to`) stays refused
 (`hedge`): it lets a claim stand with no evidence. A `may` that grants a permission or

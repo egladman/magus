@@ -229,6 +229,42 @@ func TestExternDeclTypesACallback(t *testing.T) {
 	assert.Equal(t, "export extern fun retry(fn: fun () > any !> any) > any;\n", got)
 }
 
+// A protocol argument declares the protocol, where its tag alone would declare
+// `any`. An optional one is nullable: a protocol has no literal to default to.
+func TestExternDeclTypesAProtocolArgument(t *testing.T) {
+	sink := std.Method{Name: "sink", Args: []std.Arg{{Name: "logger", Protocol: "Logger"}},
+		Extern: (func(context.Context, any) error)(nil)}.WithTags()
+	got, err := externDecl(sink)
+	require.NoError(t, err)
+	assert.Equal(t, "export extern fun sink(logger: Logger) > void;\n", got)
+
+	sink.Args[0].Optional = true
+	got, err = externDecl(sink)
+	require.NoError(t, err)
+	assert.Equal(t, "export extern fun sink(logger: Logger? = null) > void;\n", got)
+}
+
+// A module's declarations hold the protocol an argument names, and an argument
+// naming one the module does not declare is refused.
+func TestRenderModuleDeclsDeclaresTheProtocolAnArgumentNames(t *testing.T) {
+	mod := std.Module{
+		Name: "probe",
+		Methods: []std.Method{{Name: "sink", Args: []std.Arg{{Name: "logger", Protocol: "Logger"}},
+			Extern: (func(context.Context, any) error)(nil)}},
+		Protocols: []std.Protocol{{Name: "Logger", Methods: []std.Method{
+			{Name: "info", Args: []std.Arg{{Name: "message"}}, Extern: (func(context.Context, string) error)(nil)},
+		}}},
+	}
+	got, err := renderModuleDecls(mod)
+	require.NoError(t, err)
+	assert.Contains(t, got, "export extern fun sink(logger: Logger) > void;\n")
+	assert.Contains(t, got, "export protocol Logger {\n    fun info(message: str) > void;\n}\n")
+
+	mod.Protocols = nil
+	_, err = renderModuleDecls(mod)
+	assert.ErrorContains(t, err, `sink: arg logger: protocol "Logger" is not one of module probe's Protocols`)
+}
+
 // One adapter per callback type, named for its parameter and result types.
 func TestImplCallbacksNamesOneAdapterPerType(t *testing.T) {
 	cbs, err := implementationCallbacks(hostmodules.All())

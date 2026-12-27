@@ -30,6 +30,7 @@ import (
 	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
+	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -178,6 +179,16 @@ func TestNoticeBrokerSaysWhatItLeftBehind(t *testing.T) {
 
 	none := notices(t, func() { noticeBroker(t.Context(), 0) })
 	assert.Empty(t, none, "a broker this run did not start is not announced")
+}
+
+// TestNoticeUnsupportedPruneNamesTheBackend pins the one line a backend with no captures
+// to drop prints: the backend's name and the reason, never an error.
+func TestNoticeUnsupportedPruneNamesTheBackend(t *testing.T) {
+	err := fmt.Errorf("vcs prune-preserved: sl has no command that drops a captured commit: %w", types.ErrVCSUnsupported)
+	text := notices(t, func() { noticeUnsupportedPrune(t.Context(), "sl", err) })
+	assert.Contains(t, text, "prune-preserved skipped: sl has no preserved captures to drop")
+	assert.Contains(t, text, "no command that drops a captured commit")
+	assert.Zero(t, strings.Count(strings.TrimSpace(text), "\n"), "the notice is one line")
 }
 
 func TestConsoleURLsDegradeToEmpty(t *testing.T) {

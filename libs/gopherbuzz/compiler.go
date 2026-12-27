@@ -83,6 +83,12 @@ type CompileOptions struct {
 	// passes the entry file under test so line coverage and DebugFrame.Source
 	// attribute hits to a path rather than a function name.
 	SourceFile string
+
+	// home is the compiled program's declHome and homes the one of each imported
+	// declaration, which a Session sets. Unset, the program is its own module,
+	// qualified by the namespace it declares.
+	home  *declHome
+	homes map[*ast.ObjectDecl]*declHome
 }
 
 // CompileWith compiles prog under opts. See CompileOptions. Pass the zero
@@ -121,6 +127,10 @@ func CompileWith(prog *ast.Program, opts CompileOptions) (*vmpackage.Chunk, erro
 	c.typeBound = opts.TypeBound
 	c.moduleTypes = opts.ModuleTypes
 	c.entryTypes = opts.EntryTypes
+	c.home, c.homes = opts.home, opts.homes
+	if c.home == nil {
+		c.home = programHome(prog, "")
+	}
 	for _, s := range prog.Stmts {
 		if od, ok := s.(*ast.ObjectDecl); ok {
 			c.declareType(od)
@@ -675,7 +685,10 @@ type compiler struct {
 	typeBound   func(key string) bool
 	entryTypes  map[string]*ast.ObjectDecl
 	moduleTypes map[string][]ast.Node
-	loops       []loopInfo
+	// home and homes are CompileOptions.home and homes, top-level only.
+	home  *declHome
+	homes map[*ast.ObjectDecl]*declHome
+	loops []loopInfo
 	// blockExprs is a stack, one entry per `from { ... }` currently being
 	// compiled, holding the jump indexes each `out` inside it emitted. They are
 	// patched to the block's end once its body is done.
@@ -1173,6 +1186,71 @@ func (c *compiler) typeIdentity(annot, base string) int32 {
 		_, _, key = c.qualifiedType(ns, base)
 	}
 	return c.nameConst(key) + 1
+}
+
+// resolveProtocol returns the qualified name of the protocol annot names,
+// whose runtime shape is base, and whether it names one. A protocol binds
+// nothing at run time, so its module's qualifier is the only identity the VM
+// can compare.
+func (c *compiler) resolveProtocol(annot, base string) (string, bool) {
+	if builtinTypeShapes[base] || strings.HasPrefix(base, "obj{") {
+		return "", false
+	}
+	root := c
+	for root.parent != nil {
+		root = root.parent
+	}
+	var decl *ast.ObjectDecl
+	if at := strings.LastIndex(annot, `\`+base); at >= 0 {
+		ns := strings.TrimPrefix(strings.TrimSpace(annot[:at]), "mut ")
+		decl, _, _ = c.qualifiedType(ns, base)
+	} else if root.home.protocols[base] {
+		return protocolName(root.home.qualifier, base), true
+	} else {
+		decl, _ = c.typeDecl(base)
+	}
+	if decl == nil || !decl.IsProtocol {
+		return "", false
+	}
+	if home, imported := root.homes[decl]; imported {
+		return protocolName(home.qualifier, base), true
+	}
+	return protocolName(root.home.qualifier, base), true
+}
+
+// conformance names each protocol of a conformance list as the VM matches it.
+// A bare name that resolves to nothing is this module's own: an earlier chunk
+// of the entry may have declared it.
+func (c *compiler) conformance(names []string) []string {
+	root := c
+	for root.parent != nil {
+		root = root.parent
+	}
+	qualified := make([]string, len(names))
+	for i, name := range names {
+		base := name[strings.LastIndexByte(name, '\\')+1:]
+		switch resolved, ok := c.resolveProtocol(name, base); {
+		case ok:
+			qualified[i] = resolved
+		case base == name:
+			qualified[i] = protocolName(root.home.qualifier, name)
+		default:
+			qualified[i] = name
+		}
+	}
+	return qualified
+}
+
+// emitTypeTest emits op, an OpIs or OpAs, for annot, whose runtime shape is
+// base. A protocol is tested by declared conformance (IsProtocolBit); any
+// other declared type by its definition (typeIdentity).
+func (c *compiler) emitTypeTest(op vmpackage.OpCode, annot, base string, flag int32) {
+	if name, ok := c.resolveProtocol(annot, base); ok {
+		c.chunk.Emit(op, c.nameConst(name), flag|vmpackage.IsProtocolBit)
+		return
+	}
+	test := c.chunk.Emit(op, c.nameConst(base), flag)
+	c.chunk.Code[test].C = c.typeIdentity(annot, base)
 }
 
 // builtinTypeShapes are the bases vm.TypeShape reduces an annotation to that name
@@ -1889,7 +1967,12 @@ func (c *compiler) compileMatchExpr(v *ast.MatchExpr) error {
 			test := c.chunk.Emit(vmpackage.OpMatchTest, 0, 0)
 			if te, isType := cond.(*ast.TypeExpr); isType {
 				base, _ := vmpackage.TypeShape(te.Annot)
-				c.chunk.Code[test].C = c.typeIdentity(te.Annot, base)
+				if name, ok := c.resolveProtocol(te.Annot, base); ok {
+					c.chunk.Code[test].A = c.nameConst(name)
+					c.chunk.Code[test].B = vmpackage.IsProtocolBit
+				} else {
+					c.chunk.Code[test].C = c.typeIdentity(te.Annot, base)
+				}
 			}
 			hit = append(hit, c.chunk.EmitJump(vmpackage.OpJumpTrue))
 		}
@@ -1963,13 +2046,8 @@ func (c *compiler) compileTryCatch(v *ast.TryStmt) error {
 		nextClause := -1
 		if cl.TypeName != "" {
 			base, nullable := vmpackage.TypeShape(cl.TypeName)
-			var nul int32
-			if nullable {
-				nul = 1
-			}
 			c.emitGetLocal(errSlot, 0)
-			is := c.chunk.Emit(vmpackage.OpIs, c.nameConst(base), nul)
-			c.chunk.Code[is].C = c.typeIdentity(cl.TypeName, base)
+			c.emitTypeTest(vmpackage.OpIs, cl.TypeName, base, boolOperand(nullable))
 			nextClause = c.chunk.EmitJump(vmpackage.OpJumpFalse)
 		}
 		c.enterBlock()
@@ -2269,8 +2347,16 @@ func (c *compiler) compileObjectDecl(v *ast.ObjectDecl) error {
 	}
 	c.declareType(v)
 	nameIdx := c.nameConst(c.globalName(v.Name))
+	decl := v
+	if len(v.Conforms) > 0 {
+		// The VM cannot tell which module a conformance entry means, so the
+		// declaration it reads carries each one already qualified.
+		resolved := *v
+		resolved.Conforms = c.conformance(v.Conforms)
+		decl = &resolved
+	}
 	// Store the ObjectDecl as a const so the VM can access field info.
-	declIdx := c.chunk.AddConst(vmpackage.ObjDeclValue(v))
+	declIdx := c.chunk.AddConst(vmpackage.ObjDeclValue(decl))
 	newObj := c.chunk.Emit(vmpackage.OpNewObject, declIdx, int32(emitted))
 	// A and B are both spoken for (decl const, method count), so the static-field
 	// count rides in C rather than sharing B with the method count: B's high bits
@@ -2571,12 +2657,7 @@ func (c *compiler) compileExpr(n ast.Node) error {
 		// work is exactly what the hot path cannot afford. B carries nullability so
 		// the VM spends one branch instead of a scan.
 		base, nullable := vmpackage.TypeShape(v.TypeName)
-		var nul int32
-		if nullable {
-			nul = 1
-		}
-		is := c.chunk.Emit(vmpackage.OpIs, c.nameConst(base), nul)
-		c.chunk.Code[is].C = c.typeIdentity(v.TypeName, base)
+		c.emitTypeTest(vmpackage.OpIs, v.TypeName, base, boolOperand(nullable))
 	case *ast.AsExpr:
 		if err := c.compileExpr(v.Expr); err != nil {
 			return err
@@ -2589,18 +2670,13 @@ func (c *compiler) compileExpr(n ast.Node) error {
 			c.chunk.Emit(vmpackage.OpSizedConv, int32(v.Sized), int32(mode))
 			return nil
 		}
-		var opt int32
-		if v.Optional {
-			opt = 1
-		}
 		// Reduce the annotation to its runtime shape, the same way `is` does above, so
 		// A means one thing regardless of B. `as?` needs it because it is a type TEST
 		// (a `mut ns\Name` annotation has to match a def's bare name); the coercing
 		// bare-`as` path is unaffected, since every name it does not recognise as a
 		// primitive returns the value untouched either way.
 		base, _ := vmpackage.TypeShape(v.TypeName)
-		as := c.chunk.Emit(vmpackage.OpAs, c.nameConst(base), opt)
-		c.chunk.Code[as].C = c.typeIdentity(v.TypeName, base)
+		c.emitTypeTest(vmpackage.OpAs, v.TypeName, base, boolOperand(v.Optional))
 	case *ast.MatchExpr:
 		return c.compileMatchExpr(v)
 	case *ast.CatchExpr:
