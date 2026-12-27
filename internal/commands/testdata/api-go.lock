@@ -412,6 +412,7 @@ github.com/egladman/magus/std.Arg.Enum field string
 github.com/egladman/magus/std.Arg.Name field string
 github.com/egladman/magus/std.Arg.Object field string
 github.com/egladman/magus/std.Arg.Optional field bool
+github.com/egladman/magus/std.Arg.Protocol field string
 github.com/egladman/magus/std.Arg.Type field TypeTag
 github.com/egladman/magus/std.Arg.Variadic field bool
 github.com/egladman/magus/std.Buzz var Module
@@ -441,6 +442,8 @@ github.com/egladman/magus/std.CharmTest func(_ context.Context, argv []string, a
 github.com/egladman/magus/std.CharmTestFunc func(ctx context.Context, argv []string, fn func(ctx context.Context, s string) (bool, error)) (github.com/egladman/magus/libs/spell.Charm, error)
 github.com/egladman/magus/std.CheckRead func(ctx context.Context, path string) error
 github.com/egladman/magus/std.CheckWrite func(ctx context.Context, path string) error
+github.com/egladman/magus/std.Checkout var Module
+github.com/egladman/magus/std.CheckoutList func(ctx context.Context, opts github.com/egladman/magus/vcs/checkout.ListOptions) ([]github.com/egladman/magus/vcs/checkout.Checkout, error)
 github.com/egladman/magus/std.Container var Module
 github.com/egladman/magus/std.ContainerLayer func(ctx context.Context, from string, to string, process github.com/egladman/magus/types/container.Process, network string, mounts []github.com/egladman/magus/types/container.Mount, persistentDirs []github.com/egladman/magus/types/container.PersistentDir) (github.com/egladman/magus/types/image.Layout, error)
 github.com/egladman/magus/std.ContainerWrap func(_ context.Context, line string, shell github.com/egladman/magus/types/container.Shell) ([]string, error)
@@ -585,6 +588,7 @@ github.com/egladman/magus/std.ImageReferrers func(ctx context.Context, path stri
 github.com/egladman/magus/std.ImageWriteProvenance func(ctx context.Context, layout string, p github.com/egladman/magus/types/image.Provenance, path string) (github.com/egladman/magus/types/image.Document, error)
 github.com/egladman/magus/std.ImageWriteSBOM func(ctx context.Context, layout string, path string) (github.com/egladman/magus/types/image.Document, error)
 github.com/egladman/magus/std.IsEditPreview func(ctx context.Context) bool
+github.com/egladman/magus/std.IsRemoval func(ctx context.Context) bool
 github.com/egladman/magus/std.LanguagesFromContext func(ctx context.Context) ([]github.com/egladman/magus/libs/spell.Language, bool)
 github.com/egladman/magus/std.Limiter type interface
 github.com/egladman/magus/std.Limiter.Acquire imethod func(ctx context.Context, weight int) (release func(), err error)
@@ -1033,6 +1037,7 @@ github.com/egladman/magus/std.WithCurrentWorkingDirectory func(ctx context.Conte
 github.com/egladman/magus/std.WithEditJudge func(ctx context.Context, j EditJudge) context.Context
 github.com/egladman/magus/std.WithLanguages func(ctx context.Context, resolved []*github.com/egladman/magus/libs/spell.Spell) context.Context
 github.com/egladman/magus/std.WithMoveSource func(ctx context.Context, source string) context.Context
+github.com/egladman/magus/std.WithRemoval func(ctx context.Context) context.Context
 github.com/egladman/magus/std.WithRuntime func(ctx context.Context, rt Runtime) context.Context
 github.com/egladman/magus/types.APIVersion type string
 github.com/egladman/magus/types.APIVersion.Compare method func(w APIVersion) int
@@ -1525,6 +1530,9 @@ github.com/egladman/magus/types.CheckoutTamperedError.Error method(ptr) func() s
 github.com/egladman/magus/types.CheckoutTamperedError.File field string
 github.com/egladman/magus/types.ChurnReporter type interface
 github.com/egladman/magus/types.ChurnReporter.ChangesByCommit imethod func(ctx context.Context, dir string, commits int, since string) ([]CommitChange, error)
+github.com/egladman/magus/types.CiteAbsent const KnowledgeCiteVerdict = "absent"
+github.com/egladman/magus/types.CitePresent const KnowledgeCiteVerdict = "present"
+github.com/egladman/magus/types.CiteUnknown const KnowledgeCiteVerdict = "unknown"
 github.com/egladman/magus/types.ClassDigest type struct
 github.com/egladman/magus/types.ClassDigest.Class field string "json:\"class\""
 github.com/egladman/magus/types.ClassDigest.Count field int "json:\"count\""
@@ -2768,6 +2776,7 @@ github.com/egladman/magus/types.Job.HoldsNoBuildSeat method func() bool
 github.com/egladman/magus/types.Job.Instructions method func() string
 github.com/egladman/magus/types.Job.Integrating method func() bool
 github.com/egladman/magus/types.Job.Job embedded github.com/egladman/magus/libs/safetyscissors/job.Job
+github.com/egladman/magus/types.Job.Kind method func() github.com/egladman/magus/libs/safetyscissors/job.Kind
 github.com/egladman/magus/types.Job.MarshalYAML method func() (any, error)
 github.com/egladman/magus/types.Job.Module method func() (github.com/egladman/magus/libs/safetyscissors/job.Job, error)
 github.com/egladman/magus/types.Job.Overdue method func(now int64) bool
@@ -2778,16 +2787,16 @@ github.com/egladman/magus/types.Job.SpecChangedSince method func(observed int) b
 github.com/egladman/magus/types.Job.Unmet method func() []string
 github.com/egladman/magus/types.JobCheckUnrunnable const DiagnosticCode = "MGS3040"
 github.com/egladman/magus/types.JobCheckpointUnplaceable const DiagnosticCode = "MGS3041"
+github.com/egladman/magus/types.JobEvidence type string
+github.com/egladman/magus/types.JobEvidence.String method func() string
+github.com/egladman/magus/types.JobEvidence.Valid method func() bool
+github.com/egladman/magus/types.JobEvidence.Values method func() []string
+github.com/egladman/magus/types.JobEvidenceCheck const JobEvidence = "check"
+github.com/egladman/magus/types.JobEvidenceFindings const JobEvidence = "findings"
+github.com/egladman/magus/types.JobEvidencePaths const JobEvidence = "paths"
+github.com/egladman/magus/types.JobEvidenceScript const JobEvidence = "script"
+github.com/egladman/magus/types.JobEvidenceSymbol const JobEvidence = "symbol"
 github.com/egladman/magus/types.JobForkLimitExceeded const DiagnosticCode = "MGS3042"
-github.com/egladman/magus/types.JobKind type string
-github.com/egladman/magus/types.JobKind.String method func() string
-github.com/egladman/magus/types.JobKind.Valid method func() bool
-github.com/egladman/magus/types.JobKind.Values method func() []string
-github.com/egladman/magus/types.JobKindCheck const JobKind = "check"
-github.com/egladman/magus/types.JobKindPaths const JobKind = "paths"
-github.com/egladman/magus/types.JobKindProse const JobKind = "prose"
-github.com/egladman/magus/types.JobKindScript const JobKind = "script"
-github.com/egladman/magus/types.JobKindSymbol const JobKind = "symbol"
 github.com/egladman/magus/types.JobList type struct
 github.com/egladman/magus/types.JobList.Flag method func(now int64, staleAfter time.Duration) github.com/egladman/magus/libs/safetyscissors/job.List
 github.com/egladman/magus/types.JobList.Jobs field []Job "json:\"jobs\" yaml:\"jobs\""
@@ -2799,8 +2808,9 @@ github.com/egladman/magus/types.JobOutcome.ChecksRun field int "json:\"checks_ru
 github.com/egladman/magus/types.JobOutcome.CostUSD field *float64 "json:\"usage_cost_usd,omitzero\" yaml:\"usage_cost_usd,omitempty\""
 github.com/egladman/magus/types.JobOutcome.DurationMs field int64 "json:\"duration_ms\"             yaml:\"duration_ms\""
 github.com/egladman/magus/types.JobOutcome.Ended field int64 "json:\"ended\"                   yaml:\"ended\""
+github.com/egladman/magus/types.JobOutcome.Evidence field JobEvidence "json:\"evidence\"                yaml:\"evidence\""
 github.com/egladman/magus/types.JobOutcome.Job field string "json:\"job\"                     yaml:\"job\""
-github.com/egladman/magus/types.JobOutcome.Kind field JobKind "json:\"kind\"                    yaml:\"kind\""
+github.com/egladman/magus/types.JobOutcome.Kind field github.com/egladman/magus/libs/safetyscissors/job.Kind "json:\"kind,omitempty\"          yaml:\"kind,omitempty\""
 github.com/egladman/magus/types.JobOutcome.Model field string "json:\"model,omitempty\"         yaml:\"model,omitempty\""
 github.com/egladman/magus/types.JobOutcome.ModelTier field string "json:\"model_tier,omitempty\"    yaml:\"model_tier,omitempty\""
 github.com/egladman/magus/types.JobOutcome.Parent field string "json:\"parent,omitempty\"        yaml:\"parent,omitempty\""
@@ -2896,6 +2906,19 @@ github.com/egladman/magus/types.KnowledgeAnswer.StaleIndexDetails field []Knowle
 github.com/egladman/magus/types.KnowledgeAnswer.StaleIndexes field []string "json:\"stale_indexes,omitempty\" yaml:\"stale_indexes,omitempty\""
 github.com/egladman/magus/types.KnowledgeAnswer.Text field *KnowledgeTextPresence "json:\"text,omitempty\"          yaml:\"text,omitempty\""
 github.com/egladman/magus/types.KnowledgeAnswer.Verdict field KnowledgeVerdict "json:\"verdict\"                 yaml:\"verdict\""
+github.com/egladman/magus/types.KnowledgeCiteDefinition const untyped string = "cite judges one name a doc cites, a workspace path or a path followed by a symbol defined under it, as present, absent or unknown, with what decided it."
+github.com/egladman/magus/types.KnowledgeCiteOutput type struct
+github.com/egladman/magus/types.KnowledgeCiteOutput.APIVersion field APIVersion "json:\"api_version\" yaml:\"api_version\""
+github.com/egladman/magus/types.KnowledgeCiteOutput.Candidates field []string "json:\"candidates,omitempty\" yaml:\"candidates,omitempty\""
+github.com/egladman/magus/types.KnowledgeCiteOutput.Definition field string "json:\"definition\"  yaml:\"definition\""
+github.com/egladman/magus/types.KnowledgeCiteOutput.Name field string "json:\"name\"    yaml:\"name\""
+github.com/egladman/magus/types.KnowledgeCiteOutput.Node field string "json:\"node,omitempty\" yaml:\"node,omitempty\""
+github.com/egladman/magus/types.KnowledgeCiteOutput.Reason field string "json:\"reason,omitempty\" yaml:\"reason,omitempty\""
+github.com/egladman/magus/types.KnowledgeCiteOutput.Verdict field KnowledgeCiteVerdict "json:\"verdict\" yaml:\"verdict\""
+github.com/egladman/magus/types.KnowledgeCiteVerdict type string
+github.com/egladman/magus/types.KnowledgeCiteVerdict.String method func() string
+github.com/egladman/magus/types.KnowledgeCiteVerdict.Valid method func() bool
+github.com/egladman/magus/types.KnowledgeCiteVerdict.Values method func() []string
 github.com/egladman/magus/types.KnowledgeCoChange type struct
 github.com/egladman/magus/types.KnowledgeCoChange.A field string "json:\"a\""
 github.com/egladman/magus/types.KnowledgeCoChange.B field string "json:\"b\""
@@ -3309,8 +3332,6 @@ github.com/egladman/magus/types.KnowledgeVCS.LastCommit field string "json:\"las
 github.com/egladman/magus/types.KnowledgeVCS.LastModified field time.Time "json:\"last_modified\""
 github.com/egladman/magus/types.KnowledgeVCS.Path field string "json:\"path\""
 github.com/egladman/magus/types.KnowledgeVerdict type string
-github.com/egladman/magus/types.LandingReporter type interface
-github.com/egladman/magus/types.LandingReporter.UnlandedPaths imethod func(ctx context.Context, dir string, rev string, into string) ([]string, error)
 github.com/egladman/magus/types.Layer type struct
 github.com/egladman/magus/types.Layer.Declared field []string "json:\"declared\" yaml:\"declared\""
 github.com/egladman/magus/types.Layer.Dirs field []Dir "json:\"dirs\" yaml:\"dirs\""
@@ -3534,13 +3555,14 @@ github.com/egladman/magus/types.ModelTierDeclarationUnusable const DiagnosticCod
 github.com/egladman/magus/types.ModelTierMatrix type func(ctx context.Context, req ModelTierRequest) (*github.com/egladman/magus/libs/safetyscissors/tier.Assignment, error)
 github.com/egladman/magus/types.ModelTierRecord type struct
 github.com/egladman/magus/types.ModelTierRecord.ChecksPerJob field float64 "json:\"checks_per_job\"    yaml:\"checks_per_job\""
+github.com/egladman/magus/types.ModelTierRecord.Evidence field JobEvidence "json:\"evidence\"          yaml:\"evidence\""
 github.com/egladman/magus/types.ModelTierRecord.Fail field int "json:\"fail\"              yaml:\"fail\""
 github.com/egladman/magus/types.ModelTierRecord.FirstAttempts field int "json:\"first_attempts\"    yaml:\"first_attempts\""
 github.com/egladman/magus/types.ModelTierRecord.FirstPass field int "json:\"first_pass\"        yaml:\"first_pass\""
 github.com/egladman/magus/types.ModelTierRecord.FirstPassLower field float64 "json:\"first_pass_lower\"  yaml:\"first_pass_lower\""
 github.com/egladman/magus/types.ModelTierRecord.ForksPerID field float64 "json:\"forks_per_id\"      yaml:\"forks_per_id\""
 github.com/egladman/magus/types.ModelTierRecord.Jobs field int "json:\"jobs\"              yaml:\"jobs\""
-github.com/egladman/magus/types.ModelTierRecord.Kind field JobKind "json:\"kind\"              yaml:\"kind\""
+github.com/egladman/magus/types.ModelTierRecord.Kind field github.com/egladman/magus/libs/safetyscissors/job.Kind "json:\"kind\"              yaml:\"kind\""
 github.com/egladman/magus/types.ModelTierRecord.MeanCostUSD field *float64 "json:\"mean_cost_usd\"     yaml:\"mean_cost_usd\""
 github.com/egladman/magus/types.ModelTierRecord.MedianTokens field *int64 "json:\"median_tokens\"     yaml:\"median_tokens\""
 github.com/egladman/magus/types.ModelTierRecord.ModelTier field string "json:\"model_tier\"        yaml:\"model_tier\""
@@ -3555,10 +3577,11 @@ github.com/egladman/magus/types.ModelTierRequest type struct
 github.com/egladman/magus/types.ModelTierRequest.Check field *LeaseCheck
 github.com/egladman/magus/types.ModelTierRequest.DeclaredRank field *int
 github.com/egladman/magus/types.ModelTierRequest.DependsOn field []string
+github.com/egladman/magus/types.ModelTierRequest.Evidence field JobEvidence
 github.com/egladman/magus/types.ModelTierRequest.History field []ModelTierRecord
 github.com/egladman/magus/types.ModelTierRequest.ID field string
 github.com/egladman/magus/types.ModelTierRequest.Instructions field string
-github.com/egladman/magus/types.ModelTierRequest.Kind field JobKind
+github.com/egladman/magus/types.ModelTierRequest.Kind field github.com/egladman/magus/libs/safetyscissors/job.Kind
 github.com/egladman/magus/types.ModelTierRequest.Model field github.com/egladman/magus/libs/safetyscissors/job.Model
 github.com/egladman/magus/types.ModelTierRequest.Parent field string
 github.com/egladman/magus/types.ModelTierRequest.ParentRank field *int
@@ -4077,6 +4100,8 @@ github.com/egladman/magus/types.RegionReporter.Regions imethod func(ctx context.
 github.com/egladman/magus/types.RegionReporter.RegionsBetween imethod func(ctx context.Context, root string, path string, before []byte, after []byte) ([]github.com/egladman/magus/libs/safetyscissors/job.RegionChange, error)
 github.com/egladman/magus/types.RegisterDiagnosticPrefix func(prefix string) error
 github.com/egladman/magus/types.RegisteredCheckout type struct
+github.com/egladman/magus/types.RegisteredCheckout.Bare field bool
+github.com/egladman/magus/types.RegisteredCheckout.Branch field string
 github.com/egladman/magus/types.RegisteredCheckout.Head field string
 github.com/egladman/magus/types.RegisteredCheckout.LockReason field string
 github.com/egladman/magus/types.RegisteredCheckout.Locked field bool
@@ -4356,6 +4381,7 @@ github.com/egladman/magus/types.SlotMeasures.Ops field []string "json:\"ops,omit
 github.com/egladman/magus/types.SlotMeasures.Target field string "json:\"target\""
 github.com/egladman/magus/types.SlotPolicy type func(ctx context.Context, m SlotMeasures) (SlotClaim, error)
 github.com/egladman/magus/types.SlotPolicyImportsHostModule const DiagnosticCode = "MGS1082"
+github.com/egladman/magus/types.SlotsDeclarationDrift const DiagnosticCode = "MGS1085"
 github.com/egladman/magus/types.SocketPeerNotOwner const DiagnosticCode = "MGS9022"
 github.com/egladman/magus/types.SourceGlobInAnotherProject const DiagnosticCode = "MGS1060"
 github.com/egladman/magus/types.SourceIsAlsoOutput const DiagnosticCode = "MGS1034"
