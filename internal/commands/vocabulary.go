@@ -121,7 +121,6 @@ var vocabulary = []concept{
 	{Flag: "keep-last"},
 	{Flag: "kind"},
 	{Flag: "kinds"},
-	{Flag: "lease"},
 	{Flag: "limit"},
 	{Flag: "lines"},
 	{Flag: "list"},
