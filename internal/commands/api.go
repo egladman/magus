@@ -9,10 +9,12 @@ import (
 	"slices"
 
 	"github.com/egladman/magus/internal/guard/builtin"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/clikit/generate"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/vouch"
 )
 
 // storeFormats are the shared store shapes this build reads.
@@ -20,6 +22,7 @@ import (
 var storeFormats = []types.APIVersion{
 	types.APIVersion(job.APIVersion), job.ResultAPIVersion,
 	types.EventAPIVersion, types.StoredOutputAPIVersion,
+	vouch.APIVersion, jobs.JudgeAPIVersion,
 }
 
 // API is the contract testdata/api.lock holds, as sorted lines.

@@ -160,3 +160,36 @@ func (s *PinSuite) TestADirtyAdoptedBinaryIsRefused() {
 	s.Require().NoError(os.WriteFile(wt.Binary, []byte(versionScript("adopted", types.MagusBuild{Version: "v0.5.0", Commit: s.repo.Head(), Dirty: true})), 0o755))
 	s.ErrorContains(s.store().AdoptedPinRefusal(s.T().Context(), s.row(), wt, readsAnyTree), "uncommitted changes")
 }
+
+func (s *PinSuite) TestVerifiedPinRefusesAStandingBinary() {
+	_, err := s.store().VerifiedPin(s.T().Context(), job.Worktree{Root: s.repo.Root()}, s.repo.Head(), s.bin)
+	s.Require().ErrorIs(err, types.BinaryUnvouched)
+	s.ErrorContains(err, "is not built")
+}
+
+func (s *PinSuite) TestVerifiedPinIsEmptyWhereNoBinaryStands() {
+	digest, err := s.store().VerifiedPin(s.T().Context(), job.Worktree{Root: s.T().TempDir()}, s.repo.Head(), s.bin)
+	s.Require().NoError(err)
+	s.Empty(digest)
+}
+
+func (s *PinSuite) TestRevisionHookReadsTheRevisionNotTheDisk() {
+	rev := s.repo.Commit("hook", map[string]string{"magus.yaml": "checkout:\n  bootstrap: hack/boot.buzz\n", "hack/boot.buzz": "x\n"})
+	s.Require().NoError(os.WriteFile(filepath.Join(s.repo.Root(), "magus.yaml"), []byte("checkout:\n  bootstrap: hack/other.buzz\n"), 0o644))
+	hook, err := s.store().RevisionHook(s.T().Context(), rev+"+0123abcd")
+	s.Require().NoError(err)
+	s.Equal("hack/boot.buzz", hook)
+}
+
+func (s *PinSuite) TestRevisionHookIsNoneWhereNoneIsDeclared() {
+	hook, err := s.store().RevisionHook(s.T().Context(), s.repo.Head())
+	s.Require().NoError(err)
+	s.Empty(hook)
+}
+
+func (s *PinSuite) TestRevisionHookRefusesAHookTheRevisionDoesNotHold() {
+	rev := s.repo.Commit("hook", map[string]string{"magus.yaml": "checkout:\n  bootstrap: hack/boot.buzz\n"})
+	s.repo.WriteTree(map[string]string{"hack/boot.buzz": "x\n"})
+	_, err := s.store().RevisionHook(s.T().Context(), rev)
+	s.ErrorContains(err, "which that revision does not hold")
+}

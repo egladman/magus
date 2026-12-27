@@ -15,6 +15,7 @@ config cache.size_mb
 config cache.write.enabled
 config checkout.bootstrap
 config checkout.fallback
+config checkout.inputs
 config ci.machine.cores
 config ci.machine.memory_mb
 config ci.machine.name
@@ -197,6 +198,7 @@ flag buzz/no-restart
 flag buzz/profile
 flag buzz/record
 flag buzz/restart
+flag buzz/rev
 flag buzz/t
 flag buzz/test
 flag clean/cache
@@ -558,6 +560,8 @@ spell toml
 spell typescript
 spell yaml
 store magus.event/v1alpha1
+store magus.judge/v1alpha1
+store magus.known-binary/v1alpha1
 store magus.output-record/v1alpha1
 store safetyscissors.job-result/v1alpha2
 store safetyscissors.job/v1alpha1

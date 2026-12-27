@@ -6,8 +6,46 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/vcs"
 )
+
+// RevisionHook is the checkout.bootstrap the magus.yaml at authority declares, read from that
+// revision and never from the disk. A patch digest on authority is ignored. It is "" when
+// none is declared, and an error when the revision does not hold the declared script.
+func (s *Store) RevisionHook(ctx context.Context, authority string) (string, error) {
+	rev, _ := types.ParseCheckpointToken(authority)
+	switch {
+	case rev == "":
+		return "", errors.New("jobs: no authority to read the bootstrap hook at")
+	case s.root == "":
+		return "", errors.New("jobs: this job store has no checkout to read a revision in")
+	}
+	driver, why := resolveDriver(ctx, s.root)
+	if driver == nil {
+		return "", errors.New(why)
+	}
+	for _, name := range []string{config.Filename, config.DottedFilename} {
+		data, err := driver.ReadFileAt(ctx, s.root, rev, name)
+		if errors.Is(err, vcs.ErrObjectMissing) {
+			continue
+		}
+		if err != nil {
+			return "", fmt.Errorf("jobs: read %s at %s: %w", name, ShortRevision(rev), err)
+		}
+		hook := config.ParseCheckout([]byte(data)).Bootstrap
+		if hook == "" {
+			return "", nil
+		}
+		if _, err := driver.ReadFileAt(ctx, s.root, rev, hook); err != nil {
+			return "", fmt.Errorf("jobs: %s at %s declares checkout.bootstrap %s, which that revision does not hold: %w", name, ShortRevision(rev), hook, err)
+		}
+		return hook, nil
+	}
+	return "", nil
+}
 
 // noteNoAuthority says a fork stored row with no authority. The guard refuses
 // its holder's work, and the forker hears it before the worker does.

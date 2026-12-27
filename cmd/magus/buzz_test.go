@@ -1536,6 +1536,23 @@ func (s *BuzzRunnerTestSuite) TestATestRunIsRecordedWithItsTestLines() {
 	s.Contains(string(s.records[1].Out), "0 passed, 1 failed, 0 skipped")
 }
 
+// BuzzRevSuite pins `magus buzz --rev` while reading a script at a revision is not built:
+// it refuses before the working copy's script runs.
+type BuzzRevSuite struct{ suite.Suite }
+
+func TestBuzzRevSuite(t *testing.T) { suite.Run(t, new(BuzzRevSuite)) }
+
+func (s *BuzzRevSuite) TestTheWorkingCopyIsNotRun() {
+	dir := s.T().TempDir()
+	marker := filepath.Join(dir, "ran")
+	script := filepath.Join(dir, "hook.buzz")
+	body := fmt.Sprintf("import \"fs\";\nfun main(args: [str]) > void !> any { fs\\writeFile(%q, content: \"x\"); }\n", marker)
+	s.Require().NoError(os.WriteFile(script, []byte(body), 0o644))
+	err := buzzCommand(s.T().Context(), "", []string{"-s", "--rev", "HEAD", script})
+	s.Require().ErrorContains(err, "reading a script at a revision is not built")
+	s.NoFileExists(marker)
+}
+
 // BrokenLoadSuite edits a consumer's workspace that does not load: committed guard rules,
 // no hack/policy, no lease. Splice is the one way an agent writes it.
 type BrokenLoadSuite struct {

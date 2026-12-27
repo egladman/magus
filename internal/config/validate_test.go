@@ -108,6 +108,16 @@ func (s *configSuite) TestSourcesRefusesAnEntryWithNoURL() {
 	s.Equal(FieldFailure{Field: "user.sources[0].url", Tag: "required"}, failures[0])
 }
 
+func (s *configSuite) TestCheckoutInputsLeavingTheWorkspaceIsRefused() {
+	cfg := Defaults()
+	cfg.CI.MaxShards = -1
+	cfg.Checkout.Inputs = "../x"
+	var ve *ValidationError
+	s.Require().ErrorAs(Validate(cfg), &ve)
+	s.Equal([]FieldFailure{{Field: "checkout.inputs", Tag: "checkout_script_path", Value: "../x"}}, ve.Failures)
+	s.Equal(`checkout.inputs: must be a script inside the workspace, relative to magus.yaml (got "../x")`, ve.Failures[0].String())
+}
+
 func TestValidate_ValidMinimal(t *testing.T) {
 	// ci.max_shards must be -1 (unlimited) or in [1,256]; use -1 for a minimal valid config.
 	// The duplication and conformance thresholds have no valid zero, so they carry their defaults.

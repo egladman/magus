@@ -98,6 +98,8 @@ const (
 	FlagBuzzRecord = "record"
 	// buzz: --restart
 	FlagBuzzRestart = "restart"
+	// buzz: --rev
+	FlagBuzzRev = "rev"
 	// buzz: --t
 	FlagBuzzT = "t"
 	// buzz: --test
@@ -2279,6 +2281,7 @@ type BuzzFlags struct {
 	Embedded     bool   // --[no-]embedded
 	Autoload     bool   // --[no-]autoload
 	C            string // -C
+	Rev          string // --rev
 }
 
 // BindBuzz registers `magus buzz`'s flags on fs and returns the destination.
@@ -2302,6 +2305,7 @@ func BindBuzz(fs *flag.FlagSet) *BuzzFlags {
 	fs.BoolVar(&f.Autoload, FlagBuzzAutoload, true, "Execute the magusfile when the REPL starts; --no-autoload starts without it")
 	command.NegatedBoolVar(fs, &f.Autoload, FlagBuzzAutoload)
 	fs.StringVar(&f.C, FlagBuzzC, "", "Change to `dir` before anything else, as go -C does, so script paths and imports resolve from it; lsp takes it only as the first flag")
+	fs.StringVar(&f.Rev, FlagBuzzRev, "", "Read the script and the files it imports at revision `rev`, not from the working copy")
 	return &f
 }
 

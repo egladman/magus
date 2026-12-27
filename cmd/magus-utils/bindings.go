@@ -1013,6 +1013,7 @@ var boundaryPackages = []boundaryPackage{
 	{path: "github.com/egladman/magus/libs/safetyscissors/journal/stream", alias: "stream", prefix: "Stream"},
 	{path: "github.com/egladman/magus/types/diff", alias: "difftypes", prefix: "Diff"},
 	{path: "github.com/egladman/magus/internal/queue/types", alias: "queuetypes", prefix: "Queue"},
+	{path: "github.com/egladman/magus/vouch", alias: "vouch", prefix: "Vouch"},
 	{path: "github.com/egladman/magus/libs/diagnostics", alias: "diagnostics"},
 	{path: "github.com/egladman/magus/libs/termkit", alias: "termkit", prefix: "Termkit"},
 	{path: "github.com/egladman/magus/libs/termkit/layout", alias: "layout", prefix: "Layout"},

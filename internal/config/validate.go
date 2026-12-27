@@ -103,6 +103,7 @@ func Validate(cfg Config) error {
 	failures = append(failures, conformanceFailures(cfg.Knowledge.Conformance)...)
 	failures = append(failures, diagnosticsFailures(cfg.Diagnostics)...)
 	failures = append(failures, sourceFailures(cfg.User.Sources)...)
+	failures = append(failures, checkoutFailures(cfg.Checkout)...)
 	if !cfg.Broker.Valid() {
 		failures = append(failures, FieldFailure{Field: "broker", Tag: "oneof",
 			Param: strings.Join(cfg.Broker.Values(), " "), Value: string(cfg.Broker)})
@@ -114,6 +115,14 @@ func Validate(cfg Config) error {
 		return cmp.Compare(a.Field, b.Field)
 	})
 	return &ValidationError{Failures: failures}
+}
+
+// checkoutFailures refuses a checkout.inputs that leaves the workspace.
+func checkoutFailures(c Checkout) []FieldFailure {
+	if c.Inputs == "" || filepath.IsLocal(filepath.FromSlash(c.Inputs)) {
+		return nil
+	}
+	return []FieldFailure{{Field: "checkout.inputs", Tag: "checkout_script_path", Value: c.Inputs}}
 }
 
 // spellsReservedKeys are the fields that share the spells mapping with the inline
@@ -403,6 +412,8 @@ func humanReason(f FieldFailure) string {
 		return fmt.Sprintf("an embedded spell ships inside magus and has no tag; declare path to replace it with a workspace copy (got %q)", f.Value)
 	case "spell_tag":
 		return fmt.Sprintf("must be a registry tag, [A-Za-z0-9_][A-Za-z0-9._-]{0,127} (got %q)", f.Value)
+	case "checkout_script_path":
+		return fmt.Sprintf("must be a script inside the workspace, relative to magus.yaml (got %q)", f.Value)
 	case "spell_override_path":
 		return fmt.Sprintf("must be a directory inside the workspace, relative to magus.yaml (got %q)", f.Value)
 	case "cache_write_required":

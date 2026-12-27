@@ -101,6 +101,9 @@ func buzzCommand(ctx context.Context, root string, args []string) (retErr error)
 	if err != nil {
 		return err
 	}
+	if bf.Rev != "" {
+		return fmt.Errorf("magus buzz: --%s %s: reading a script at a revision is not built", flags.FlagBuzzRev, bf.Rev)
+	}
 	if bf.C != "" {
 		if err := buzzChdir(bf.C); err != nil {
 			return err

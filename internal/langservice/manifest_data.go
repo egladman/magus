@@ -62,6 +62,8 @@ var modules = []Module{
 		Doc:  "Every checkout the repository registers: who made it, the live jobs using it, and what stops magus removing it.",
 		Methods: []Method{
 			{Name: "list", Doc: "Read the record of each checkout, the primary one first. paths selects some by directory and fails on one no checkout holds. measure fills kib.", Sig: "checkout\\list(opts: ListOptions? = null) > result\\Result::<[Checkout]>"},
+			{Name: "recordBinary", Doc: "Vouch that the bytes hashing to binary, sha256:<hex>, were built from inputs, the sha256:<hex> digest the workspace's checkout.inputs script prints. Returns the entry that stands afterwards: an earlier one whose file still holds its bytes wins, and the caller places those. Not built yet: every call fails.", Sig: "checkout\\recordBinary(inputs: str, binary: str) > result\\Result::<Entry>"},
+			{Name: "findBinary", Doc: "The vouched binary recorded for inputs, from the user's index: its hash and the path its bytes were put at. null when none is recorded; an index that cannot be read fails.", Sig: "checkout\\findBinary(inputs: str) > result\\Result::<Entry?>"},
 		},
 	},
 	{

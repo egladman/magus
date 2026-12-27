@@ -21,7 +21,9 @@ charm.set
 charm.setFunc
 charm.test
 charm.testFunc
+checkout.findBinary
 checkout.list
+checkout.recordBinary
 container.layer
 container.wrap
 crypto.base64DecodeBytes
