@@ -290,7 +290,9 @@ func (s *PreserveChangedSuite) TestAnUnabsorbedCaptureIsKept() {
 // Merging the capture onto a base that made its edit beside another changes
 // nothing, yet the file reads otherwise there, so the capture stays.
 func (s *PreserveChangedSuite) TestACaptureOnlyAMergeHoldsIsKept() {
-	lines := func(first, ninth string) string { return fmt.Sprintf("%s\n2\n3\n4\n5\n6\n7\n8\n%s\n10\n", first, ninth) }
+	lines := func(first, ninth string) string {
+		return fmt.Sprintf("%s\n2\n3\n4\n5\n6\n7\n8\n%s\n10\n", first, ninth)
+	}
 	writeFile(s.T(), s.dir, "m.txt", lines("1", "9"))
 	gitRun(s.T(), s.dir, "add", "m.txt")
 	gitRun(s.T(), s.dir, "commit", "-qm", "shared")
