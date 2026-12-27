@@ -100,7 +100,7 @@ func largePush(b *testing.B) (largeWorkspace, []cache.OutputDescriptor, []string
 }
 
 // BenchmarkRunEvidenceWeighsALargePush weighs each changed file as
-// narrowCoverageAt does. The repository holds the commit and no run's
+// readNarrowCoverage does. The repository holds the commit and no run's
 // revision, so the rest measures matching files to runs.
 func BenchmarkRunEvidenceWeighsALargePush(b *testing.B) {
 	ws, runs, files, dir := largePush(b)

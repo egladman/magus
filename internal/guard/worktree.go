@@ -139,7 +139,7 @@ func pruneSite(c locatedCall, callDir string) (gitDir, why string) {
 	case c.args == nil:
 		return "", "it is reached through a wrapper, whose arguments cannot be read as literal words"
 	}
-	at, _, ok := gitCallAt(c.args, c.at)
+	at, _, ok := parseGitCall(c.args, c.at)
 	if !ok {
 		return "", "a word on it is not literal or the directory it runs in is not knowable without running it"
 	}
@@ -250,7 +250,7 @@ func judgeRemovalSite(ctx context.Context, deps Dependencies, at location, callD
 	drv := res.VCS
 
 	r.failed = append(r.failed, checkoutStateFailures(ctx, drv, co)...)
-	rows, err := jobRowsAt(ctx, at)
+	rows, err := readJobRows(ctx, at)
 	var tries job.Attempts
 	if err == nil {
 		tries, err = leaseAttempts(ctx, at)
@@ -556,7 +556,7 @@ func ownsCheckout(ctx context.Context, deps Dependencies, at location, root stri
 // ownedCheckouts are the roots, cleaned, of the standing checkouts forks made for jobs the
 // caller may work in (see [mayWorkIn]). A store that cannot be read owns nothing.
 func ownedCheckouts(ctx context.Context, deps Dependencies, at location) []string {
-	rows, err := jobRowsAt(ctx, at)
+	rows, err := readJobRows(ctx, at)
 	if err != nil {
 		return nil
 	}
@@ -588,7 +588,7 @@ func lineLeaseOwnsCheckout(ctx context.Context, deps Dependencies, at location, 
 	if lease == "" || deps.lease != "" && deps.lease != lease {
 		return false
 	}
-	rows, err := jobRowsAt(ctx, at)
+	rows, err := readJobRows(ctx, at)
 	if err != nil {
 		return false
 	}
@@ -692,7 +692,7 @@ func locateRemoval(c locatedCall) (removalSite, string) {
 	case c.args == nil:
 		return removalSite{}, "it is reached through a wrapper, whose arguments cannot be read as literal words"
 	}
-	at, g, ok := gitCallAt(c.args, c.at)
+	at, g, ok := parseGitCall(c.args, c.at)
 	if !ok || len(g.rest) != len(c.args)-g.at-1 {
 		return removalSite{}, "a word on it is not literal or the directory it runs in is not knowable without running it"
 	}
@@ -736,9 +736,9 @@ func locateRemoval(c locatedCall) (removalSite, string) {
 	return s, ""
 }
 
-// jobRowsAt is leaseRows for a rule that must refuse without a store: no cache directory
+// readJobRows is leaseRows for a rule that must refuse without a store: no cache directory
 // is no job store to read, not an empty one.
-func jobRowsAt(ctx context.Context, at location) ([]job.Job, error) {
+func readJobRows(ctx context.Context, at location) ([]job.Job, error) {
 	if at.cacheDir == "" {
 		return nil, errors.New("no cache directory resolved for this workspace")
 	}

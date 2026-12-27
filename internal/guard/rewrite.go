@@ -144,7 +144,7 @@ func denyInterpreterRewrite(ctx context.Context, location location, command stri
 			name := path.Base(c.Name)
 			if name == "magus" {
 				if script, ok := inlineBuzz(c.Args, heredocText(st)); ok {
-					hit = existingWorkspaceFile(scopeAt(location), buzzWriteDestinations(script))
+					hit = existingWorkspaceFile(locationScope(location), buzzWriteDestinations(script))
 				}
 				if hit != "" {
 					return false
@@ -165,7 +165,7 @@ func denyInterpreterRewrite(ctx context.Context, location location, command stri
 		}
 		return true
 	})
-	if hit == "" || rewriteStaysOutside(scopeAt(location), command, d) {
+	if hit == "" || rewriteStaysOutside(locationScope(location), command, d) {
 		return ""
 	}
 	return interpreterRewriteDenial(hit) + scriptLines(servedScripts(ctx, location.workspace, denyRuleInterpreterRewrite, nil))
@@ -181,7 +181,7 @@ func denyInterpreterRewrite(ctx context.Context, location location, command stri
 // it writes to scratch, is data.
 func rewrittenWorkspaceFile(location location, name, script string, args []string) string {
 	candidates, _ := writeCandidates(name, script, args)
-	return existingWorkspaceFile(scopeAt(location), candidates)
+	return existingWorkspaceFile(locationScope(location), candidates)
 }
 
 // writeCandidates are the paths the program's writes may land on, less any aimed at a

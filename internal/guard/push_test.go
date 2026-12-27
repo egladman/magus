@@ -52,15 +52,15 @@ func TestGateCoverageReadsTheRunLog(t *testing.T) {
 	t.Run("a green gate at this commit covers the push", func(t *testing.T) {
 		dir := t.TempDir()
 		runLog(t, dir, "a.jsonl", "v0.4.3-97-gabc1234-dirty", "pass", "affected", "ci")
-		assert.Equal(t, gatePassed, gateCoverageAt(dir, "abc1234"))
-		decision, _ := gradePushWithoutGate(pushEvidence{cover: gateCoverageAt(dir, "abc1234"), commit: "abc1234"}, "")
+		assert.Equal(t, gatePassed, readGateCoverage(dir, "abc1234"))
+		decision, _ := gradePushWithoutGate(pushEvidence{cover: readGateCoverage(dir, "abc1234"), commit: "abc1234"}, "")
 		assert.Empty(t, decision)
 	})
 
 	t.Run("a failed gate is not coverage", func(t *testing.T) {
 		dir := t.TempDir()
 		runLog(t, dir, "a.jsonl", "v0.4.3-97-gabc1234", "fail", "affected", "ci")
-		assert.Equal(t, gateFailed, gateCoverageAt(dir, "abc1234"))
+		assert.Equal(t, gateFailed, readGateCoverage(dir, "abc1234"))
 	})
 
 	t.Run("an interrupted gate is not coverage", func(t *testing.T) {
@@ -68,8 +68,8 @@ func TestGateCoverageReadsTheRunLog(t *testing.T) {
 		// not red and it is not green, and the deny must not call it either.
 		dir := t.TempDir()
 		runLog(t, dir, "a.jsonl", "v0.4.3-97-gabc1234", "", "affected", "ci")
-		assert.Equal(t, gateIncomplete, gateCoverageAt(dir, "abc1234"))
-		_, reason := gradePushWithoutGate(pushEvidence{cover: gateCoverageAt(dir, "abc1234"), commit: "abc1234"}, "")
+		assert.Equal(t, gateIncomplete, readGateCoverage(dir, "abc1234"))
+		_, reason := gradePushWithoutGate(pushEvidence{cover: readGateCoverage(dir, "abc1234"), commit: "abc1234"}, "")
 		assert.NotContains(t, reason, "RED")
 	})
 
@@ -78,15 +78,15 @@ func TestGateCoverageReadsTheRunLog(t *testing.T) {
 		// since is exactly what nothing has checked.
 		dir := t.TempDir()
 		runLog(t, dir, "a.jsonl", "v0.4.3-97-gdeadbee", "pass", "affected", "ci")
-		assert.Equal(t, gateAbsent, gateCoverageAt(dir, "abc1234"))
-		decision, _ := gradePushWithoutGate(pushEvidence{cover: gateCoverageAt(dir, "abc1234"), commit: "abc1234"}, "")
+		assert.Equal(t, gateAbsent, readGateCoverage(dir, "abc1234"))
+		decision, _ := gradePushWithoutGate(pushEvidence{cover: readGateCoverage(dir, "abc1234"), commit: "abc1234"}, "")
 		assert.Equal(t, verdict.Deny, decision)
 	})
 
 	t.Run("a green NON-gate run is not coverage", func(t *testing.T) {
 		dir := t.TempDir()
 		runLog(t, dir, "a.jsonl", "v0.4.3-97-gabc1234", "pass", "run", "go-build", ".")
-		assert.Equal(t, gateAbsent, gateCoverageAt(dir, "abc1234"))
+		assert.Equal(t, gateAbsent, readGateCoverage(dir, "abc1234"))
 	})
 
 	t.Run("one green gate among many runs is enough", func(t *testing.T) {
@@ -94,7 +94,7 @@ func TestGateCoverageReadsTheRunLog(t *testing.T) {
 		runLog(t, dir, "a.jsonl", "v0.4.3-97-gabc1234", "fail", "affected", "ci")
 		runLog(t, dir, "b.jsonl", "v0.4.3-97-gabc1234", "pass", "run", "go-build", ".")
 		runLog(t, dir, "c.jsonl", "v0.4.3-97-gabc1234", "pass", "affected", "ci")
-		assert.Equal(t, gatePassed, gateCoverageAt(dir, "abc1234"))
+		assert.Equal(t, gatePassed, readGateCoverage(dir, "abc1234"))
 	})
 }
 
@@ -108,9 +108,9 @@ func TestPushGateStandsDownWithNothingToProve(t *testing.T) {
 	t.Parallel()
 
 	for name, cover := range map[string]gateCoverage{
-		"no run log":         gateCoverageAt("", "abc1234"),
-		"no commit to match": gateCoverageAt(t.TempDir(), ""),
-		"no such directory":  gateCoverageAt(filepath.Join(t.TempDir(), "absent"), "abc1234"),
+		"no run log":         readGateCoverage("", "abc1234"),
+		"no commit to match": readGateCoverage(t.TempDir(), ""),
+		"no such directory":  readGateCoverage(filepath.Join(t.TempDir(), "absent"), "abc1234"),
 	} {
 		assert.Equal(t, gateUnknown, cover, name)
 		for _, lease := range []string{"", "harness/worker"} {
@@ -160,11 +160,11 @@ func TestGateMatchesEachBackendsRevision(t *testing.T) {
 			require.NoError(t, sessions.RecordGate(t.Context(), dir, sessions.GateResult{
 				Target: types.TargetCI, Scope: sessions.GateScopeAffected, Commit: rev.full, Outcome: session.OutcomePass,
 			}, session.InvocationStart{Workspace: root}))
-			assert.Equal(t, gatePassed, gateVerdictAt(t.Context(), root, rev.short))
+			assert.Equal(t, gatePassed, readGateVerdict(t.Context(), root, rev.short))
 
 			runs := t.TempDir()
 			runLog(t, runs, "a.jsonl", "v0.4.3-1-g"+rev.full, "pass", "affected", "ci")
-			assert.Equal(t, gatePassed, gateCoverageAt(runs, rev.short))
+			assert.Equal(t, gatePassed, readGateCoverage(runs, rev.short))
 		})
 	}
 }
@@ -180,14 +180,14 @@ func TestGateVerdictSeesAGateRecordedAfterTheLastRead(t *testing.T) {
 	require.NoError(t, sessions.RecordGate(t.Context(), dir, sessions.GateResult{
 		Target: types.TargetCI, Scope: sessions.GateScopeAffected, Commit: commit, Outcome: session.OutcomeFail,
 	}, session.InvocationStart{Workspace: root}))
-	assert.Equal(t, gateFailed, gateVerdictAt(t.Context(), root, commit[:12]))
+	assert.Equal(t, gateFailed, readGateVerdict(t.Context(), root, commit[:12]))
 
 	// Records order by millisecond; a later one puts the pass after the fail.
 	time.Sleep(2 * time.Millisecond)
 	require.NoError(t, sessions.RecordGate(t.Context(), dir, sessions.GateResult{
 		Target: types.TargetCI, Scope: sessions.GateScopeAffected, Commit: commit, Outcome: session.OutcomePass,
 	}, session.InvocationStart{Workspace: root}))
-	assert.Equal(t, gatePassed, gateVerdictAt(t.Context(), root, commit[:12]))
+	assert.Equal(t, gatePassed, readGateVerdict(t.Context(), root, commit[:12]))
 }
 
 func TestACancelledGateDoesNotCoverThePush(t *testing.T) {
@@ -199,7 +199,7 @@ func TestACancelledGateDoesNotCoverThePush(t *testing.T) {
 	require.NoError(t, sessions.RecordGate(t.Context(), dir, sessions.GateResult{
 		Target: types.TargetCI, Scope: sessions.GateScopeAffected, Commit: commit, Outcome: session.OutcomeCancelled,
 	}, session.InvocationStart{Workspace: root}))
-	assert.NotEqual(t, gatePassed, gateVerdictAt(t.Context(), root, commit[:12]))
+	assert.NotEqual(t, gatePassed, readGateVerdict(t.Context(), root, commit[:12]))
 }
 
 // TestGateStandsDownOnARevisionItCannotMatch pins the other half: an id that is not a
@@ -216,7 +216,7 @@ func TestGateStandsDownOnARevisionItCannotMatch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			runs := t.TempDir()
 			runLog(t, runs, "a.jsonl", "v0.4.3-1-g42a1c0cc84b21f0e9d8c7b6a5f4e3d2c1b0a9f8", "pass", "affected", "ci")
-			assert.Equal(t, gateUnknown, gateCoverageAt(runs, id))
+			assert.Equal(t, gateUnknown, readGateCoverage(runs, id))
 			assert.False(t, namesCommit("v0.4.3-1-g42a1c0cc84b21f0e9d8c7b6a5f4e3d2c1b0a9f8", id))
 
 			testkit.Isolate(t)
@@ -226,7 +226,7 @@ func TestGateStandsDownOnARevisionItCannotMatch(t *testing.T) {
 			require.NoError(t, sessions.RecordGate(t.Context(), dir, sessions.GateResult{
 				Target: types.TargetCI, Scope: sessions.GateScopeAffected, Commit: "42a1c0cc84b21f0e9d8c7b6a5f4e3d2c1b0a9f8", Outcome: session.OutcomeFail,
 			}, session.InvocationStart{Workspace: root}))
-			assert.Equal(t, gateUnknown, gateVerdictAt(t.Context(), root, id))
+			assert.Equal(t, gateUnknown, readGateVerdict(t.Context(), root, id))
 		})
 	}
 }
@@ -644,7 +644,7 @@ func coverageAtPush(ctx context.Context, repo *testkit.Repo, commit string) gate
 func TestPushGateAcceptsAPassingGateOnTheIdenticalTree(t *testing.T) {
 	ctx, repo, gated, replayed := replayedBranch(t)
 
-	lineage := gateLineageAt(ctx, types.VCSOptions{}, repo.Root(), replayed, readGateHistory(t.Context(), repo.Root()))
+	lineage := readGateLineage(ctx, types.VCSOptions{}, repo.Root(), replayed, readGateHistory(t.Context(), repo.Root()))
 	rec, ok := lineage.replay, lineage.replayed
 	require.True(t, ok)
 	assert.Equal(t, sessions.GateRecord{
@@ -673,7 +673,7 @@ func TestPushGateStillNeedsItsOwnGateForADifferentTree(t *testing.T) {
 	repo.Commit("more", map[string]string{"b.go": "package a\n"})
 	changed := fixtureGit(t, repo.Root(), "rev-parse", "HEAD")
 
-	ok := gateLineageAt(ctx, types.VCSOptions{}, repo.Root(), changed, readGateHistory(t.Context(), repo.Root())).replayed
+	ok := readGateLineage(ctx, types.VCSOptions{}, repo.Root(), changed, readGateHistory(t.Context(), repo.Root())).replayed
 	assert.False(t, ok)
 	assert.Equal(t, gateAbsent, coverageAtPush(ctx, repo, changed))
 }
@@ -687,7 +687,7 @@ type GateScopeSuite struct {
 
 func TestGateScopeSuite(t *testing.T) { suite.Run(t, new(GateScopeSuite)) }
 
-func (s *GateScopeSuite) recordAt(root string, g sessions.GateResult) {
+func (s *GateScopeSuite) writeGateRecord(root string, g sessions.GateResult) {
 	dir, err := sessions.Dir(root)
 	s.Require().NoError(err)
 	s.Require().NoError(sessions.RecordGate(withSecrets(s.T().Context()), dir, g, session.InvocationStart{Workspace: root}))
@@ -703,7 +703,7 @@ func (s *GateScopeSuite) projectPass(commit string) sessions.GateResult {
 
 func (s *GateScopeSuite) TestAProjectPassAfterARedAffectedGateLeavesTheBranchRed() {
 	ctx, repo := verifyRepeatRepository(s.T(), 2, session.OutcomeFail)
-	s.recordAt(repo.Root(), s.projectPass(repo.Head()))
+	s.writeGateRecord(repo.Root(), s.projectPass(repo.Head()))
 
 	s.Empty(denyRepeatVerify(ctx, Dependencies{}, "", "./magus affected ci"), "the affected gate is not a repeat of a green one")
 	s.Equal(gateFailed, coverageAtPush(ctx, repo, repo.Head()), "and the push is graded on the red affected verdict")
@@ -712,7 +712,7 @@ func (s *GateScopeSuite) TestAProjectPassAfterARedAffectedGateLeavesTheBranchRed
 func (s *GateScopeSuite) TestAProjectPassAloneCoversNoPush() {
 	ctx, repo := verifyRepeatRepository(s.T(), 0, session.OutcomeFail)
 	other := repo.Commit("more", map[string]string{"b.go": "package a\n"})
-	s.recordAt(repo.Root(), s.projectPass(other))
+	s.writeGateRecord(repo.Root(), s.projectPass(other))
 
 	s.Equal(gateProjectScoped, coverageAtPush(ctx, repo, other))
 	decision, reason := gradePushWithoutGate(pushEvidence{cover: gateProjectScoped, commit: other[:12]}, "")
@@ -723,11 +723,11 @@ func (s *GateScopeSuite) TestAProjectPassAloneCoversNoPush() {
 func (s *GateScopeSuite) TestAProjectPassIsNoReplayOfTheTree() {
 	ctx, repo := verifyRepeatRepository(s.T(), 0, session.OutcomeFail)
 	gated := repo.Commit("more", map[string]string{"b.go": "package a\n"})
-	s.recordAt(repo.Root(), s.projectPass(gated))
+	s.writeGateRecord(repo.Root(), s.projectPass(gated))
 	fixtureGit(s.T(), repo.Root(), "commit", "-q", "--amend", "-m", "reworded")
 	replayed := fixtureGit(s.T(), repo.Root(), "rev-parse", "HEAD")
 
-	ok := gateLineageAt(ctx, types.VCSOptions{}, repo.Root(), replayed, readGateHistory(withSecrets(s.T().Context()), repo.Root())).replayed
+	ok := readGateLineage(ctx, types.VCSOptions{}, repo.Root(), replayed, readGateHistory(withSecrets(s.T().Context()), repo.Root())).replayed
 	s.False(ok)
 }
 
@@ -741,7 +741,7 @@ func (s *GateScopeSuite) TestAPreScopeVerdictSaysItReadsAsProjectScope() {
 	const commit = "42a1c0cc84b21f0e9d8c7b6a5f4e3d2c1b0a9f8"
 	s.Require().NoError(w.Append(withSecrets(s.T().Context()), sessions.KindGateResult, map[string]string{"target": "ci", "commit": commit, "outcome": session.OutcomePass}))
 
-	s.Equal(gateUnscoped, gateVerdictAt(withSecrets(s.T().Context()), root, commit[:12]))
+	s.Equal(gateUnscoped, readGateVerdict(withSecrets(s.T().Context()), root, commit[:12]))
 	decision, reason := gradePushWithoutGate(pushEvidence{cover: gateUnscoped, commit: commit[:12]}, "")
 	s.Equal(verdict.Deny, decision)
 	s.Contains(reason, "recorded before gate records named their scope, so it reads as project scope")
@@ -751,10 +751,10 @@ func (s *GateScopeSuite) TestARunLogOfAProjectGateCoversNoPush() {
 	const version = "v0.4.3-1-g42a1c0cc84b21f0e9d8c7b6a5f4e3d2c1b0a9f8"
 	runs := s.T().TempDir()
 	runLog(s.T(), runs, "a.jsonl", version, "pass", "run", "ci", "libs/cmdline")
-	s.Equal(gateProjectScoped, gateCoverageAt(runs, "42a1c0cc84b2"))
+	s.Equal(gateProjectScoped, readGateCoverage(runs, "42a1c0cc84b2"))
 
 	runLog(s.T(), runs, "b.jsonl", version, "pass", "affected", "ci")
-	s.Equal(gatePassed, gateCoverageAt(runs, "42a1c0cc84b2"))
+	s.Equal(gatePassed, readGateCoverage(runs, "42a1c0cc84b2"))
 }
 
 // NarrowPushSuite pins the push gate admitting narrow runs in place of a
@@ -1096,7 +1096,7 @@ func (s *UnrunGateSuite) record(outcome string, scope sessions.GateScope) {
 
 func (s *UnrunGateSuite) TestAPushTheGateCouldNotFullyRunPassesNamingWhatIsOwed() {
 	s.record(sessions.OutcomeUnrun, sessions.GateScopeAffected)
-	cover, rec := readGateHistory(withSecrets(s.T().Context()), s.root).recordAt(unrunCommit[:12])
+	cover, rec := readGateHistory(withSecrets(s.T().Context()), s.root).findRecord(unrunCommit[:12])
 	s.Require().Equal(gateUnrun, cover)
 
 	ev := pushEvidence{cover: cover, commit: unrunCommit[:12], unrun: rec}
@@ -1108,18 +1108,18 @@ func (s *UnrunGateSuite) TestAPushTheGateCouldNotFullyRunPassesNamingWhatIsOwed(
 func (s *UnrunGateSuite) TestAFailedGateAtTheCommitOutranksALaterUnrunOne() {
 	s.record(session.OutcomeFail, sessions.GateScopeAffected)
 	s.record(sessions.OutcomeUnrun, sessions.GateScopeAffected)
-	s.Equal(gateFailed, gateVerdictAt(withSecrets(s.T().Context()), s.root, unrunCommit[:12]))
+	s.Equal(gateFailed, readGateVerdict(withSecrets(s.T().Context()), s.root, unrunCommit[:12]))
 }
 
 func (s *UnrunGateSuite) TestAnUnrunGateOverNamedProjectsIsProjectScope() {
 	s.record(sessions.OutcomeUnrun, sessions.GateScopeProject)
-	s.Equal(gateProjectScoped, gateVerdictAt(withSecrets(s.T().Context()), s.root, unrunCommit[:12]))
+	s.Equal(gateProjectScoped, readGateVerdict(withSecrets(s.T().Context()), s.root, unrunCommit[:12]))
 }
 
 func (s *UnrunGateSuite) TestAnUnrunBranchGateOutranksAProjectPass() {
 	s.record(sessions.OutcomeUnrun, sessions.GateScopeAffected)
 	s.record(session.OutcomePass, sessions.GateScopeProject)
-	s.Equal(gateUnrun, gateVerdictAt(withSecrets(s.T().Context()), s.root, unrunCommit[:12]))
+	s.Equal(gateUnrun, readGateVerdict(withSecrets(s.T().Context()), s.root, unrunCommit[:12]))
 }
 
 // RemoteGatePushSuite pins the push gate under ci.remote_gate.

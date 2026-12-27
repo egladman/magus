@@ -161,9 +161,9 @@ func appendGateWaiver(ctx context.Context, store *jobs.Store, w gateWaiver) (gat
 	return w, log.Update(ctx, func([]gateWaiver) []gateWaiver { return []gateWaiver{w} })
 }
 
-// gateWaiverAt is the waiver covering commit in the workspace at, if one does. A waivers
+// findGateWaiver is the waiver covering commit in the workspace at, if one does. A waivers
 // file that cannot be read covers nothing, so the push gate keeps refusing.
-func gateWaiverAt(at location, commit string) (gateWaiver, bool) {
+func findGateWaiver(at location, commit string) (gateWaiver, bool) {
 	log, err := gateWaivers(jobs.NewStore(at.jobs()))
 	if err != nil {
 		return gateWaiver{}, false

@@ -38,7 +38,7 @@ exhaustive-switch:
     - {path: internal/guard/lease.go, symbol: workerVCSDenial}
     - {path: internal/guard/load_restore.go, symbol: loadRestore}
     - {path: internal/guard/policy.go, symbol: recordedRule}
-    - {path: internal/guard/push.go, symbol: gateCoverageAt}
+    - {path: internal/guard/push.go, symbol: readGateCoverage}
     - {path: internal/guard/push.go, symbol: readGateOutcome}
     - {path: internal/guard/push.go, symbol: readUngated, count: 2}
     - {path: internal/guard/push_coverage.go, symbol: admits}
@@ -47,7 +47,7 @@ exhaustive-switch:
     - {path: internal/guard/script.go, symbol: judgeScript}
     - {path: internal/guard/search.go, symbol: judgeSearch}
     - {path: internal/guard/search.go, symbol: placeSearch}
-    - {path: internal/guard/search.go, symbol: searchVerdictAt}
+    - {path: internal/guard/search.go, symbol: dirSearchVerdict}
     - {path: internal/guard/search_pattern.go, symbol: splitAlternation}
     - {path: internal/guard/stall.go, symbol: observeStall}
     - {path: internal/guard/step.go, symbol: stepDecisionRank}
@@ -2470,31 +2470,6 @@ namewords:
     internal/doctor/worktrees_test.go: [sampleAt]
     internal/graph/knowledge/guard.go: [GuardCheckout.StaleAt]
     internal/graph/knowledge/impact.go: [Graph.SymbolAt]
-    internal/guard/cost.go: [accountAt]
-    internal/guard/env.go: [misconfiguredMagusEnvAt]
-    internal/guard/grant.go: [gateWaiverAt]
-    internal/guard/guard.go: [hookContextAt, hookLocationAt]
-    internal/guard/hook_checkout_test.go: [HeldRefusalSuite.buildAt]
-    internal/guard/hook_deps.go: [HookEnv.loadDependenciesAt]
-    internal/guard/hook_run.go: [HookEnv.judgeAt]
-    internal/guard/lease.go: [workTreeAt]
-    internal/guard/policy_test.go: [sourcesAt]
-    internal/guard/push.go: [gateCoverageAt, gateHistory.recordAt, gateLineageAt, gateVerdictAt, gitCallAt, locateCallsAt]
-    internal/guard/push_coverage.go: [narrowCoverageAt]
-    internal/guard/push_test.go: [GateScopeSuite.recordAt]
-    internal/guard/read.go: [readVerdictAt]
-    internal/guard/root.go: [heldAt]
-    internal/guard/scope.go: [scopeAt]
-    internal/guard/script.go: [scriptRunsAt]
-    internal/guard/search.go: [searchVerdictAt]
-    internal/guard/session_load_next_test.go: [shellAt]
-    internal/guard/spawn.go: [spawnedAgent.assignmentAt]
-    internal/guard/stale_binary.go: [placementScriptAt]
-    internal/guard/target_policy.go: [policiesAt]
-    internal/guard/worker_vcs_test.go: [ledgerAt]
-    internal/guard/workspace_rules.go: [checkoutStateAt, revisionAt, trackedFilesAt]
-    internal/guard/worktree.go: [jobRowsAt]
-    internal/guard/write_test.go: [storeAt]
     internal/handler/activity/service_test.go: [seedAt]
     internal/interactive/difftui/earned_sync_test.go: [rootOnly.FileAt]
     internal/interactive/difftui/model.go: [Model.RowAt]

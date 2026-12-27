@@ -601,7 +601,7 @@ func recoveryLine(ctx context.Context, command string, d Dialect, lease string, 
 	}
 	// denyCheckoutBootstrap still judges who may build which checkout.
 	places := onlyBaggageAssigns(call.Assigns) && len(words) >= 3 && path.Base(words[0]) == "magus" && words[1] == "buzz" &&
-		(words[2] == placementScriptAt(ctx, at.workspace) || words[2] == checkoutHook(at.workspace))
+		(words[2] == readPlacementScript(ctx, at.workspace) || words[2] == checkoutHook(at.workspace))
 	if places {
 		return true
 	}
@@ -1314,9 +1314,9 @@ func placementArgv(ctx context.Context, root, lease string) ([]string, bool) {
 	return append([]string{mainCheckout + "/magus"}, argv[1:]...), true
 }
 
-// placementScriptAt is the workspace-relative path of the script serving the
+// readPlacementScript is the workspace-relative path of the script serving the
 // placement, "" when none does.
-func placementScriptAt(ctx context.Context, root string) string {
+func readPlacementScript(ctx context.Context, root string) string {
 	argv, ok := placementArgv(ctx, root, "lease")
 	if !ok {
 		return ""

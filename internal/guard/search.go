@@ -96,10 +96,10 @@ func searchVerdict(ctx context.Context, deps Dependencies, cmds []hint.Invocatio
 	if !ok {
 		return ShellVerdict{}, false
 	}
-	return searchVerdictAt(ctx, deps, dir, cmds)
+	return dirSearchVerdict(ctx, deps, dir, cmds)
 }
 
-func searchVerdictAt(ctx context.Context, deps Dependencies, dir string, cmds []hint.Invocation) (ShellVerdict, bool) {
+func dirSearchVerdict(ctx context.Context, deps Dependencies, dir string, cmds []hint.Invocation) (ShellVerdict, bool) {
 	noGraph := ""
 	var walk matchWalk
 	for i, typed := range cmds {

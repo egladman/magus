@@ -139,10 +139,10 @@ const accountTTL = 10 * time.Second
 
 var accounts sync.Map
 
-// accountAt is the billing mode and agents.models rows in effect for the workspace at
+// loadAccount is the billing mode and agents.models rows in effect for the workspace at
 // root. A magus.yaml that does not load leaves billing unknown and no rows, and a declared
 // mode the environment contradicts yields the detected one.
-func accountAt(root string) account {
+func loadAccount(root string) account {
 	if got, ok := accounts.Load(root); ok {
 		if cached, ok := got.(account); ok && time.Since(cached.read) < accountTTL {
 			return cached
@@ -163,13 +163,13 @@ func accountAt(root string) account {
 
 // modelTable is every model row in effect for the request judged at at: the rows its
 // harnesses publish, then the workspace's agents.models over them. The harness rows can
-// take a workspace load, so a call that needs only billing reads accountAt instead.
+// take a workspace load, so a call that needs only billing reads loadAccount instead.
 func (at location) modelTable() model.Table {
 	var harness []model.Row
 	if at.models != nil {
 		harness = at.models()
 	}
-	return model.InEffect(harness, accountAt(at.workspace).overrides)
+	return model.InEffect(harness, loadAccount(at.workspace).overrides)
 }
 
 // costState is what magus keeps about a session's main thread for the cost rules. It is
@@ -716,7 +716,7 @@ func observeCall(ctx context.Context, at location, input string, who hookAttribu
 	if judged.Decision == "" {
 		return out
 	}
-	out.Billing = accountAt(at.workspace).billing
+	out.Billing = loadAccount(at.workspace).billing
 	free := false
 	if tool == hookToolCommand {
 		out.DelegableClass = delegableClass(input, at)

@@ -582,7 +582,7 @@ func judgeAgentEvent(ctx context.Context, deps Dependencies, req Request, env ho
 	}
 	// A continuation carries a brief as much as a spawn does, so both are graded.
 	if judged.Decision != verdict.Deny {
-		deps.scope = scopeAt(at)
+		deps.scope = locationScope(at)
 		_, bound := continuedRow(ctx, at, facts, env)
 		brief := briefInput{text: env.Value, title: env.Spawn.Description, isolated: env.IsSpawn && spawnIsolated(env, titled), bound: bound}
 		if v, refused := held.hold(deps, judgeBriefCommand(ctx, deps, brief)); refused {
@@ -1029,7 +1029,7 @@ func JoinSpawnUsage(events []session.LoadEvent, cacheDir string) {
 			records[k] = rec
 		}
 		if rec.ID == k.child {
-			line.Event.Assignment = rec.assignmentAt(line.Event.AtMs)
+			line.Event.Assignment = rec.stampedAssignment(line.Event.AtMs)
 		}
 	}
 }
@@ -1057,7 +1057,7 @@ func (rec *spawnedAgent) observeExecution(row jobtypes.Job, try jobtypes.Attempt
 	rec.Executions = append(rec.Executions, spawnExecution{Since: since, Assignment: a})
 }
 
-func (rec spawnedAgent) assignmentAt(ms int64) *session.SpawnAssignment {
+func (rec spawnedAgent) stampedAssignment(ms int64) *session.SpawnAssignment {
 	if rec.UntrustedJob != "" || !jobtypes.ValidID(rec.Job) || ms == 0 && len(rec.Executions) != 1 {
 		return nil
 	}

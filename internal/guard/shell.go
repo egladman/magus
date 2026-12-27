@@ -737,7 +737,7 @@ func denyUngradedRewrite(ctx context.Context, deps Dependencies, actingLease, co
 		return true
 	})
 	calls, ok := locateCalls(command, d, cmp.Or(deps.callDir, at.dir, at.workspace), isMagusInvocation, false)
-	hook, placement := checkoutHook(at.workspace), placementScriptAt(ctx, at.workspace)
+	hook, placement := checkoutHook(at.workspace), readPlacementScript(ctx, at.workspace)
 	if !ok || !slices.ContainsFunc(calls, func(c locatedCall) bool { return rewritesThroughGrader(c, heredoc.String(), hook, placement) }) {
 		return denial{}
 	}
@@ -798,7 +798,7 @@ func judgeEdit(ctx context.Context, deps Dependencies, root, rel string, before,
 			"new_string": string(after),
 		},
 	})
-	at := hookLocation(hookContextAt(ctx, deps, root), deps)
+	at := hookLocation(withHookContext(ctx, deps, root), deps)
 	ungraded := func(say, why string) verdict.Judgment {
 		return verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Deny,
 			Rule: string(denyRuleEditUngraded), Reason: denial{Say: say, Why: why}.full()}
@@ -3039,7 +3039,7 @@ func evaluateLine(ctx context.Context, deps Dependencies, held *heldAdvice, comm
 			return v
 		}
 	}
-	if name, msg, ok := misconfiguredMagusEnv(command, d); ok {
+	if name, msg, ok := misconfiguredMagusEnv(command, d, 0); ok {
 		if v, ok := held.ends(deps, ShellVerdict{Deny: denyMisconfiguredMagusEnv(msg), Rule: denyRule{Name: denyRuleUnknownEnv, Arg: name}}); ok {
 			return v
 		}
