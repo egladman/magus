@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
+	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sessions"
@@ -124,6 +126,16 @@ func (s *afterCallSuite) unfiled() {
 	s.Empty(s.requests())
 	s.Len(s.pending(), 1)
 	s.Contains(s.logged.String(), "stays unverified")
+}
+
+func (s *afterCallSuite) TestADryRunFilesNothing() {
+	nonce := s.emit(s.emission(askLine), time.Now())
+	envelope := hookJSON(s.T(), s.finished("s1", "", askLine, nonce))
+	call := HookCall{Flags: flags.ShellFlags{AfterCall: true, AgentName: "claude-code"}, DryRun: true}
+
+	s.Require().NoError(testHookEnv().RunHook(s.at(), call, strings.NewReader(envelope), &s.out, io.Discard))
+
+	s.unfiled()
 }
 
 func (s *afterCallSuite) TestAfterCallNeverDenies() {

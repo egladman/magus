@@ -48,6 +48,10 @@ func (e HookEnv) afterCall(ctx context.Context, call HookCall, in io.Reader, end
 	if len(nonces) == 0 {
 		return
 	}
+	if call.DryRun {
+		unfiled("a dry run files nothing")
+		return
+	}
 
 	req := Request{Input: input, Host: sf.AgentName}
 	limits, known, refusal := e.applyHostFacts(ctx, &req)
