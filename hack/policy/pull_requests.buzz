@@ -45,32 +45,29 @@ final maxConsiderations = 3;
 final FUTURE_SECTIONS = "Next,Later";
 
 // examples are the shapes a denial teaches, since an agent sees only the denial text. Each
-// differs in shape, and one is in the first person, so no one example becomes the template
+// differs in shape, and two are in the first person, so no one example becomes the template
 // every lead copies. seededExample picks one.
 final examples = [
     "    fix(cache): sort the key's inputs before hashing\n"
-        + "    I want warm builds to hit the cache again. The key hashed its inputs in map order, so\n"
-        + "    two runs of one tree kept missing each other's entries. It sorts them first now, and\n"
-        + "    `TestKeyStable` pins one key across 50 runs.",
+        + "    I want warm builds to hit the cache. Before the fix the key hashed its inputs in map\n"
+        + "    order (Go randomizes it), so two runs of one tree missed each other's entries. It\n"
+        + "    sorts them first.",
     "    feat(run): list the slowest targets after a run\n"
-        + "    I'd like to see where a slow run spends its time without opening the trace, so the\n"
+        + "    I want to see where a slow run spends its time without opening the trace, so the\n"
         + "    summary after a run lists the five slowest targets with their wall time.\n"
         + "\n"
-        + "    The count stays fixed at five; a flag felt like more knobs than it's worth.\n"
-        + "    `TestSlowest` covers the order.",
+        + "    The count is fixed at five (a flag is one more knob).",
     "    fix(cache): sort the key's inputs before hashing\n"
-        + "    Make warm builds hit the cache again. A CI run showed the key hashing its inputs in\n"
-        + "    map order, so two runs of one tree missed each other's entries.\n"
+        + "    Make warm builds hit the cache. Steps to trigger: build one tree twice, and the\n"
+        + "    second build misses every entry.\n"
+        + "\n"
+        + "    - The key sorts its inputs before hashing them (map order differs per run).\n"
+        + "    - The remote cache reads the same key.",
+    "    fix(cache): sort the key's inputs before hashing\n"
+        + "    Make warm builds hit the cache. Before the fix the key hashed its inputs in map order,\n"
+        + "    so two runs of one tree missed each other's entries.\n"
         + "\n"
         + "    - The key sorts its inputs before hashing them.\n"
-        + "    - The remote cache reads the same key, so it hits as well.\n"
-        + "\n"
-        + "    `TestKeyStable` pins one key across 50 runs.",
-    "    fix(cache): sort the key's inputs before hashing\n"
-        + "    Make warm builds hit the cache again. A CI run showed the key hashing its inputs in\n"
-        + "    map order, so two runs of one tree missed each other's entries.\n"
-        + "\n"
-        + "    - The key sorts its inputs before hashing them; `TestKeyStable` pins one key across 50 runs.\n"
         + "\n"
         + "    ## Considerations\n"
         + "\n"
@@ -93,13 +90,13 @@ fun seededExample(seed: str) > str {
 
 final shapeRule = "a conventional title; a lead of one to three sentences saying what you set out to do "
     + "and why, in your own words, as yourself (\"I\" is fine). One change may stop at the lead or "
-    + "add one short paragraph; more get one present-tense bullet per theme. Give the evidence "
-    + "once, not per bullet: an output ref, a test or a path. Considerations (at most "
-    + "{maxConsiderations} bullets of trade-offs and risks, never a reading order) and a Next "
-    + "section of substantive follow-up work are optional; Later may name the pull requests this "
-    + "one lays groundwork for. Leave out CI, review and merge reminders, and the date of a "
-    + "conversation the reader never saw. Keep it short, casual and in plain ASCII, within the "
-    + "budget the change earns";
+    + "add one short paragraph; more get one present-tense bullet per theme. Considerations (at "
+    + "most {maxConsiderations} bullets of trade-offs, constraints and risks, never a reading order "
+    + "or what was run) and a Next section of substantive follow-up work are optional; Later may "
+    + "name the pull requests this one lays groundwork for. Leave out CI, review and merge "
+    + "reminders, and the date of a conversation the reader never saw. Write it terse and plain, "
+    + "in ASCII: say why and what's missing, put an aside in parentheses if you have one, and "
+    + "leave out warmth, hedging and reassurance. Stay within the budget the change earns";
 
 // fixLine is what a denial on a description teaches, with the example seed picks.
 fun fixLine(seed: str) > str {
@@ -112,8 +109,8 @@ fun shapeLine(seed: str) > str {
     return "The shape: {shapeRule}. This is said once per pull request. For example:\n" + seededExample(seed);
 }
 final replyLine = "Rewrite the reply: say whether you made the change, and if not, why, in a sentence or "
-    + "two. For example: \"Done, the retry is in the client now.\" or \"Kept it here, since the client "
-    + "never sees the backoff state. Happy to move it if you see a cleaner seam.\"";
+    + "two. For example: \"Done, the retry is in the client now.\" or \"Kept it here: the client "
+    + "never sees the backoff state.\"";
 final summaryLine = "Rewrite the review's body short: the verdict and what blocks it, pointing at the "
     + "inline comments that do; mark the rest optional. For example: \"Requesting changes: "
     + "`Cache.put` races with `Cache.get` (see the comment on cache.go). The naming notes are optional.\"";
@@ -164,6 +161,10 @@ final sentenceEnd = $"[.!?]+(\s|$)";
 final considerationsHeading = $"^#{1,6}\s+considerations\s*$";
 // readingOpener is a Considerations item that says where to begin reading.
 final readingOpener = $"^(\[ \]\s+)?(start (with|at)|begin (with|at)|(read|look at|review)\b.*\bfirst\b)";
+// testTalk is a Considerations item about testing or validation: a word for it, a test
+// function, or a magus run. A target name like go-test or race-test-guard matches on its
+// test or lint part.
+final testTalk = $"(?i:\b(tested|tests?|testing|passed|failed|ran|run|verified|lint|ci|checks?)\b|\bmagus (run|affected)\b)|\bTest[A-Z]\w*";
 final sourceLine = $":([0-9]+)$";
 final outputRef = $"\bout[0-9a-f]{6,}\b";
 final maxCitedRefs = 10;
@@ -1468,23 +1469,43 @@ fun considerationProblems(body: str) > [str] {
     return problems;
 }
 
-// readingOrderProblems flags a Considerations item that opens with a reading
-// instruction. A file belongs there only with the reason it matters.
-fun readingOrderProblems(body: str) > [str] {
-    final problems = mut [<str>];
+// considerationItems are the list items under a Considerations heading.
+fun considerationItems(body: str) > [str] {
+    final items = mut [<str>];
     var considerations = false;
     foreach (b in splitBlocks(body)) {
         if (b.kind == "heading") {
             considerations = considerationsHeading.match(b.lines[0].trim().lower()) != null;
             continue;
         }
-        if (!considerations or b.kind != "list") {
-            continue;
-        }
-        foreach (item in listItems(b)) {
-            if (readingOpener.match(item.lower()) != null) {
-                problems.append("a Considerations item tells the reader where to start: `{item}`. Considerations holds implementation notes: a trade-off, a constraint, an alternative set aside, a risk, or unfinished work. Name a file only with why it matters, for example: `broker/budget.go` holds the queue every claim parks in.");
+        if (considerations and b.kind == "list") {
+            foreach (item in listItems(b)) {
+                items.append(item);
             }
+        }
+    }
+    return items;
+}
+
+// readingOrderProblems flags a Considerations item that opens with a reading
+// instruction. A file belongs there only with the reason it matters.
+fun readingOrderProblems(body: str) > [str] {
+    final problems = mut [<str>];
+    foreach (item in considerationItems(body)) {
+        if (readingOpener.match(item.lower()) != null) {
+                problems.append("a Considerations item tells the reader where to start: `{item}`. Considerations holds implementation notes: a trade-off, a constraint, an alternative set aside, a risk, or unfinished work. Name a file only with why it matters, for example: `broker/budget.go` holds the queue every claim parks in.");
+        }
+    }
+    return problems;
+}
+
+// testTalkProblems flags a Considerations item about testing or validation. Evidence for a
+// claim sits beside the claim, in the lead or a bullet.
+fun testTalkProblems(body: str) > [str] {
+    final problems = mut [<str>];
+    foreach (item in considerationItems(body)) {
+        if (testTalk.match(item) != null or outputRef.match(item) != null) {
+            problems.append("a Considerations item talks about testing or validation (`{item}`). Considerations hold trade-offs, constraints and risks, never what was run: cut it, or name the risk it points at");
         }
     }
     return problems;
@@ -1715,6 +1736,9 @@ export fun judgeText(t: Text, facts: fun () > Facts, judge: fun (text: str, kind
             problems.append(problem);
         }
         foreach (problem in readingOrderProblems(t.body!)) {
+            problems.append(problem);
+        }
+        foreach (problem in testTalkProblems(t.body!)) {
             problems.append(problem);
         }
     }
@@ -3411,7 +3435,7 @@ test "follow-up work accepts prose and checklists while limitations stay with co
     final note = "## Considerations\n- The key trades a longer digest for fewer misses.\n";
     std\assert(taskDenies(note + "\n## Next\n- [ ] Extend the remote cache.").len() == 0, message: "tasks under Next");
     std\assert(taskDenies(note + "\n## Next\n- [x] Extend the remote cache.").len() == 0, message: "a ticked task");
-    final unchecked = taskDenies(note + "- Not verified: the full CI gate.");
+    final unchecked = taskDenies(note + "- Not done: the Windows path.");
     std\assert(unchecked.len() == 0, message: "{unchecked}");
     final misplaced = taskDenies(note + "- [ ] Extend the remote cache.");
     std\assert(misplaced.len() == 0, message: "{misplaced}");
@@ -3453,6 +3477,25 @@ test "a Considerations trade-off passes" {
         body = "The fix is ready for review.\n\n## Considerations\n- A per-process cache suited one worker. It stops holding at eight." },
         facts: fun () > Facts => unknownFacts(), judge: passing(), cited: skipCited);
     std\assert(v.denies.len() == 0, message: "{v.denies}");
+}
+
+test "a Considerations item about testing or what was run is denied" {
+    foreach (item in ["`TestKeyStable` pins one key across 50 runs.", "Tested on macOS only.", "The lint is clean.",
+        "out1a2b3c4d5e6f holds the run.", "`go-test` is green.", "All checks passed."]) {
+        final denies = taskDenies("## Considerations\n- " + item);
+        std\assert(denies.len() == 1, message: "{item}: {denies}");
+    }
+}
+
+test "a test-talk denial says what Considerations hold" {
+    final denies = taskDenies("## Considerations\n- Tested on macOS only.");
+    std\assert(denies.len() == 1 and denies[0] == "a Considerations item talks about testing or validation (`Tested on macOS only.`). "
+        + "Considerations hold trade-offs, constraints and risks, never what was run: cut it, or name the risk it points at", message: "{denies}");
+}
+
+test "a Considerations trade-off near the test words passes" {
+    final denies = taskDenies("## Considerations\n- The checkout keeps its sort order, which costs a copy per key (contest it if memory matters).");
+    std\assert(denies.len() == 0, message: "{denies}");
 }
 
 test "every example a denial teaches passes proofread and this rule" {

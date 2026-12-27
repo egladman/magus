@@ -31,8 +31,8 @@ bullets when there are themes to separate: one per theme, the code as subject
 ("`Evict` drops the oldest entry first"). A theme gathers the changes that serve one
 purpose, so a large pull request summarizes instead of listing every change.
 
-Give the evidence once: the output ref, test or path that backs the change. Don't hang
-a test name off every bullet.
+Leave out what you ran. Considerations hold trade-offs, constraints and risks, never
+what was run.
 
 Don't date a decision. "On 12-23 I ruled it out" points at a conversation the reader
 can't open. Say the reason, or link the run, issue or record that holds it.
@@ -57,8 +57,8 @@ Next is not a checklist for finishing the current pull request. Do not fill it w
 monitoring PR checks, requesting review, waiting for approval or merging. State a material
 limitation in the implementation description or Considerations instead.
 
-An opinion is welcome ("I'd rather pin it now"). Your own words carry your voice, so
-draft from what you said about the change, and keep it casual.
+An opinion is welcome ("I'd rather pin it now"). Draft from what you said about the
+change, in your own words. A tangent in parentheses is fine.
 
 Keep it short. A reviewer reads the diff anyway, so don't restate it. Say what the diff
 can't: why, and what's missing.
@@ -68,8 +68,8 @@ may leave on their own draft.
 
 ## Voice
 
-Write the way you'd explain it to a teammate at your desk, in plain words, and be candid
-about what's rough. Contractions are fine. Watch for these tells:
+Terse, first person, plain. Say why and what's missing. Asides in parentheses are
+welcome. No warmth, no hedging, no reassurance. Watch for these tells:
 
 - lists of exactly three
 - stacked colons in one sentence
@@ -80,8 +80,8 @@ about what's rough. Contractions are fine. Watch for these tells:
 - puffery ("robust", "seamless", "significantly")
 - bullets that repeat the diff line by line
 
-A claim covers what you measured. If you ran it, give the number. If you did not verify
-a material claim, say what remains unknown beside that claim.
+A claim covers what the change does and no more. Say what's missing beside the claim
+it limits.
 
 ## Review comments
 
