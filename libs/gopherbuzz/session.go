@@ -3765,3 +3765,17 @@ func (s *Session) CallMethod(ctx context.Context, recv vmpackage.Value, name str
 	s.owner.FreeIfDue()
 	return result, err
 }
+
+// Conforms reports whether v is an object whose declaration names protocol.
+// Matching methods or a matching name is not conformance. False for a
+// non-object and on a released session.
+//
+// protocol is spelled as a script qualifies a type, `shapes\Drawable`: the
+// module's namespace, else the import path its declarations are registered
+// under. An entry program's protocol has its bare name.
+func (s *Session) Conforms(v vmpackage.Value, protocol string) bool {
+	if s.released.Load() {
+		return false
+	}
+	return v.Conforms(protocol)
+}

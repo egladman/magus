@@ -3253,8 +3253,24 @@ func TestSessionCallMethod_ProtocolObject(t *testing.T) {
 	assert.Equal(t, "Chili1", got.AsString())
 }
 
+func TestSessionConforms(t *testing.T) {
+	s, pet := protocolPet(t)
+
+	assert.True(t, s.Conforms(pet, "Petlike"), "the entry's protocol is named bare")
+	assert.False(t, s.Conforms(pet, "Pet"), "an object's own type is no protocol")
+	assert.False(t, s.Conforms(pet, `pets\Petlike`), "no module pets declared it")
+
+	// Only an object instance declares conformance.
+	assert.False(t, s.Conforms(vm.Null, "Petlike"))
+	assert.False(t, s.Conforms(vm.StringValue("Petlike"), "Petlike"))
+	assert.False(t, s.Conforms(vm.NewMap(), "Petlike"))
+	assert.False(t, s.Conforms(s.Globals()["make"], "Petlike"))
+	assert.False(t, s.Conforms(s.GetGlobal("Pet"), "Petlike"), "the type is not an instance of it")
+}
+
 // conformanceSuite pins that a protocol is the one its module declared. is,
-// as? and a match arm tell two modules' Named apart, as upstream does.
+// as?, a match arm and Session.Conforms tell two modules' Named apart, as
+// upstream does.
 type conformanceSuite struct {
 	suite.Suite
 }
@@ -3303,7 +3319,20 @@ func (s *conformanceSuite) TestIsAndAsTellTwoModulesProtocolsApart() {
 	s.Equal("cat", s.global(sess, "matched"), "a match arm")
 }
 
+func (s *conformanceSuite) TestSessionConformsTellsTwoModulesProtocolsApart() {
+	ctx := context.Background()
+	sess := s.session(`import "cats"; import "dogs";` + catProbes)
+	cat, err := sess.CallValue(ctx, sess.GetGlobal("make"), nil)
+	s.Require().NoError(err)
+	s.T().Cleanup(sess.Pin(cat).Release)
+
+	s.True(sess.Conforms(cat, `cats\Named`))
+	s.False(sess.Conforms(cat, `dogs\Named`), "another module's protocol of the same name")
+	s.False(sess.Conforms(cat, "Named"), "the bare name is the entry's protocol, which nothing declared")
+}
+
 func (s *conformanceSuite) TestTheEntrysProtocolIsNotAModules() {
+	ctx := context.Background()
 	sess := s.session(`import "cats" as c;
 protocol Named { fun name() > str; }
 object<Named> Mine { fun name() > str { return "mine"; } }
@@ -3320,9 +3349,16 @@ final catIsModule = cat is c\Named;
 	s.Equal("false", s.global(sess, "ownIsModule"), "the entry's Named must not satisfy the module's")
 	s.Equal("false", s.global(sess, "catIsOwn"))
 	s.Equal("true", s.global(sess, "catIsModule"))
+
+	own, err := sess.CallValue(ctx, sess.GetGlobal("mine"), nil)
+	s.Require().NoError(err)
+	s.T().Cleanup(sess.Pin(own).Release)
+	s.True(sess.Conforms(own, "Named"))
+	s.False(sess.Conforms(own, `cats\Named`))
 }
 
-// A module's own conformer is of its module's protocol, never another's.
+// A module with no namespace is qualified by the import path its declarations
+// are registered under, and one with a namespace by that.
 func (s *conformanceSuite) TestAModulesOwnConformerIsQualifiedByItsModule() {
 	ctx := context.Background()
 	sess := NewSession(ctx, WithEmbedded())
@@ -3340,6 +3376,19 @@ final toyIsPet = toys\rex() is kennel\Named;
 `))
 	s.Equal("true", s.global(sess, "toyIsToy"))
 	s.Equal("false", s.global(sess, "toyIsPet"))
+
+	toy, err := sess.CallValue(ctx, sess.GetGlobal("toy"), nil)
+	s.Require().NoError(err)
+	s.T().Cleanup(sess.Pin(toy).Release)
+	pet, err := sess.CallValue(ctx, sess.GetGlobal("pet"), nil)
+	s.Require().NoError(err)
+	s.T().Cleanup(sess.Pin(pet).Release)
+
+	s.True(sess.Conforms(toy, `shop\toys\Named`), "the import path, with a backslash for each slash")
+	s.False(sess.Conforms(toy, `toys\Named`), "the importer's alias is not the module's name")
+	s.True(sess.Conforms(pet, `pets\Named`), "the namespace")
+	s.False(sess.Conforms(pet, `kennel\Named`), "a namespace wins over the import path")
+	s.False(sess.Conforms(pet, `shop\toys\Named`))
 }
 
 func TestSessionCallMethod_FailsLoudly(t *testing.T) {
@@ -3880,6 +3929,17 @@ func (s *SessionReleaseSuite) TestCallValueOnAReleasedSessionIsAnError() {
 	s.Error(err, "CallValue on a released session")
 	_, err = sess.CallMethod(context.Background(), fn, "call", nil)
 	s.Error(err, "CallMethod on a released session")
+}
+
+func (s *SessionReleaseSuite) TestConformsOnAReleasedSessionIsFalse() {
+	sess, release := s.keptSession(`protocol Named { fun name() > str; }
+object<Named> Cat { fun name() > str { return "cat"; } }
+fun make() > Named { return Cat{}; }`)
+	cat, err := sess.CallValue(context.Background(), sess.GetGlobal("make"), nil)
+	require.NoError(s.T(), err)
+	s.True(sess.Conforms(cat, "Named"))
+	release()
+	s.False(sess.Conforms(cat, "Named"), "Conforms on a released session")
 }
 
 func (s *SessionReleaseSuite) TestSecondReleaseLeavesAReusedSlotAlone() {
