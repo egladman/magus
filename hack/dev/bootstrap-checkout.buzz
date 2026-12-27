@@ -15,7 +15,7 @@ import "assert";
 import "./hack/dev/modules/bootstrap-timing" as timing;
 
 final USAGE = "usage: magus buzz hack/dev/bootstrap-checkout.buzz -- [-C <dir>] [--restart | --force | --recover | --onto <ref>] [--install <p,q|none>]";
-final HELP = "cost: two Go compiles of magus in the checkout\n{USAGE}\n\n--onto <ref> resumes work in a checkout made for something else: it fast-forwards the clean checkout onto <ref> (a dirty tree or a non-fast-forward refuses, and nothing is reset), places ./magus (built when it cannot load the tree), installs dependencies and every harness, ends running rows whose head is already in <ref>, then prunes rows nobody collected like `magus job prune`. It prints a line per thing done. It never fetches.\n--recover only places ./magus from a dirty tree: nothing moves and no row changes. --onto shares its daemon stop and build, and refuses a dirty tree.";
+final HELP = "cost: two Go compiles of magus in the checkout\n{USAGE}\n\nA tree holding uncommitted changes is built as it stands, and the build says how many it carries.\n--onto <ref> resumes work in a checkout made for something else: it fast-forwards the clean checkout onto <ref> (a dirty tree or a non-fast-forward refuses, and nothing is reset), places ./magus (built when it cannot load the tree), installs dependencies and every harness, ends running rows whose head is already in <ref>, then prunes rows nobody collected like `magus job prune`. It prints a line per thing done. It never fetches.\n--recover only places ./magus from the working tree: nothing moves and no row changes.";
 final SUMMARY = "build ./magus in a checkout at its own revision";
 final SERVES = ["code:MGS1021 -- -C \{checkout}", "rule:stale-binary/recover -- -C \{checkout} --recover"];
 
@@ -62,15 +62,15 @@ export fun miseTrustArgv(dir: str, hasMise: bool, hasConfig: bool) > [str] {
     return ["trust", "{dir}/mise.toml"];
 }
 
-// dirtyRefusal is why a checkout holding uncommitted changes gets no binary, "" when it
-// holds none: the binary would carry changes its HEAD does not.
+// dirtyRefusal is why buildIn outside recovery, and --onto, leave alone a tree holding
+// uncommitted changes, "" when it holds none.
 export fun dirtyRefusal(dir: str, porcelain: str, recovery: bool = false) > str {
     if (recovery) { return ""; }
     final changed = lines(porcelain);
     if (changed.len() == 0) {
         return "";
     }
-    return "bootstrap-checkout: {dir} holds {changed.len()} uncommitted change(s) ({changed.join(", ")}), which a binary stamped with its HEAD would carry unrecorded: commit or drop them first";
+    return "bootstrap-checkout: {dir} holds {changed.len()} uncommitted change(s) ({changed.join(", ")}): commit or drop them first";
 }
 
 // versionMismatch is why the built binary is not the checkout's, "" when its commit is head
@@ -402,16 +402,24 @@ export fun binaryAtHead(h: Host, dir: str) > result\Result::<bool> {
     return result\ok::<bool>((mismatch.value ?? "unreadable") == "");
 }
 
-// placeBinary builds ./magus in dir at its HEAD unless one stands there or force
-// is set, seeds its index, installs dependencies and builds proofread. Without
-// proofread the comment judge refuses every edit. The daemon stops before a
-// build. With restart it starts on the new binary, which must then name HEAD.
-// install "" installs every project's.
+// placeBinary builds ./magus in dir unless a clean HEAD build stands there or
+// force is set. It seeds the index, installs dependencies and builds proofread,
+// which the comment judge needs. With restart the daemon starts on a binary
+// naming HEAD, -dirty only if the tree was. install "" installs every project's.
 export fun placeBinary(h: Host, dir: str, restart: bool = false, install: str = "", force: bool = false) > [str] !> any {
     final did = mut [<str>];
     final atHead = binaryAtHead(h, dir: dir);
     if (atHead.error -> err) {
         throw err.message;
+    }
+    // Read before the build: what its generators rewrite must not excuse a -dirty binary.
+    var dirty = false;
+    if (restart) {
+        final status = must(gitRan(h, dir: dir, args: ["status", "--porcelain"]), what: "git status --porcelain");
+        if (status.error -> err) {
+            throw err.message;
+        }
+        dirty = lines(status.value!).len() > 0;
     }
     if (atHead.value! and !force) {
         note(h, did: did, line: "kept {dir}/magus, already built at HEAD");
@@ -423,7 +431,7 @@ export fun placeBinary(h: Host, dir: str, restart: bool = false, install: str = 
             }
             note(h, did: did, line: stopped.value!);
         });
-        did.append(timing\timed(h.say, clock: h.clock, start: "building {dir}/magus at its HEAD with go; a cold build cache takes a minute or more", step: timing\BUILD, run: fun () > str !> any => h.build(dir)));
+        did.append(timing\timed(h.say, clock: h.clock, start: "building {dir}/magus from its tree with go; a cold build cache takes a minute or more", step: timing\BUILD, run: fun () > str !> any => h.build(dir)));
     }
     did.append(timing\timed(h.say, clock: h.clock, start: "installing every declared harness", step: timing\HARNESS, run: fun () > str !> any {
         final installed = installHarnesses(h, dir: dir);
@@ -473,7 +481,7 @@ export fun placeBinary(h: Host, dir: str, restart: bool = false, install: str = 
         if (version.error -> err) {
             throw err.message;
         }
-        final stale = versionMismatch(version.value!.stdout, head: head.value!.trim());
+        final stale = versionMismatch(version.value!.stdout, head: head.value!.trim(), recovery: dirty);
         if (stale.error -> err) {
             throw err.message;
         }
@@ -523,7 +531,7 @@ export fun readyCheckout(h: Host, dir: str, restart: bool = false) > [str] !> an
     if (built) {
         note(h, did: did, line: "./magus is built at HEAD {head}");
     } else {
-        did.append(timing\timed(h.say, clock: h.clock, start: "building {dir}/magus at its HEAD with go; a cold build cache takes a minute or more", step: timing\BUILD, run: fun () > str !> any => h.build(dir)));
+        did.append(timing\timed(h.say, clock: h.clock, start: "building {dir}/magus from its tree with go; a cold build cache takes a minute or more", step: timing\BUILD, run: fun () > str !> any => h.build(dir)));
     }
     did.append(timing\timed(h.say, clock: h.clock, start: "installing every declared harness", step: timing\HARNESS, run: fun () > str !> any {
         final installed = installHarnesses(h, dir: dir);
@@ -1000,8 +1008,8 @@ fun hasMise() > bool {
     }
 }
 
-// build places ./magus in dir, built from its HEAD; recovery builds the working tree as it
-// stands. record is buildIn's.
+// build places ./magus in dir, built from the tree as it stands; recovery forces the
+// go-relink path. record is buildIn's.
 fun build(dir: str, recovery: bool = false, record: bool = false) > result\Result::<str> {
     try {
         if (!fs\isDir(dir)) {
@@ -1014,10 +1022,23 @@ fun build(dir: str, recovery: bool = false, record: bool = false) > result\Resul
         if (trust.len() > 0) {
             _ = proc\exec("mise", args: trust, dir: dir);
         }
-        return buildIn(liveHost(), dir: dir, recovery: recovery, record: record);
+        if (recovery) {
+            return buildIn(liveHost(), dir: dir, recovery: true);
+        }
+        return buildTree(liveHost(), dir: dir, record: record);
     } catch (err: any) {
         return result\caught::<str>(err, doing: "bootstrap-checkout: build {dir}");
     }
+}
+
+// buildTree builds dir's tree. A dirty one takes the go-relink path rather than a refusal,
+// since the stamp records the Go inputs the binary was built from.
+export fun buildTree(h: Host, dir: str, record: bool = false) > result\Result::<str> {
+    final status = must(gitRan(h, dir: dir, args: ["status", "--porcelain"]), what: "git status --porcelain");
+    if (status.error -> err) {
+        return result\Result::<str>{ error = err };
+    }
+    return buildIn(h, dir: dir, recovery: lines(status.value!).len() > 0, record: record);
 }
 
 // buildIn refuses a dirty tree, compiles, and refuses a binary that is not a clean build of
@@ -1050,7 +1071,7 @@ export fun buildIn(h: Host, dir: str, recovery: bool = false, record: bool = fal
     final mismatch = checked.value!;
     if (mismatch == "") {
         if (recovery) {
-            return result\ok::<str>("placed {bin} for recovery from the working tree at {head}. Harnesses were left untouched. Run ./magus run go-build . to install and verify them before using this as a clean build");
+            return result\ok::<str>("placed {bin} from the working tree at {head} with {lines(before.value!).len()} uncommitted change(s). It is not a clean build, and go-relink installs no harness");
         }
         return result\ok::<str>("placed {bin}, built at {head}");
     }
@@ -1500,7 +1521,7 @@ test "each slow step says what it does before it runs, and its result with the t
     _ = placeBinary(h, dir: "/c", install: "docs");
     assert\equal(said, want: [
         "stopped the daemon",
-        "building /c/magus at its HEAD with go; a cold build cache takes a minute or more",
+        "building /c/magus from its tree with go; a cold build cache takes a minute or more",
         "placed /c/magus (0ms)",
         "installing every declared harness",
         "installed every declared harness (0ms)",
@@ -1875,6 +1896,32 @@ test "explicit recovery permits a dirty tree without accepting another revision"
     assert\equal(versionMismatch(`{"commit":"abc123","version":"v0.5.0-dirty"}`, head: "abc123", recovery: true).value, want: "", message: "dirty recovery is explicit");
     final why = versionMismatch(`{"commit":"other","version":"v0.5.0-dirty"}`, head: "abc123", recovery: true).value!;
     assert\equal(why.indexOf("not the checkout") != null, want: true, message: why);
+}
+
+test "a dirty tree is built as it stands through go-relink, and the result says what it carries" {
+    final calls = mut [<str>];
+    final h = treeHost(["a.go"], outputs: [<str>], calls: calls, dirtyBefore: " M a.go\n");
+    final built = buildTree(h, dir: "/c", record: true);
+    assert\equal(built.value ?? built.error?.message ?? "", want: "placed /c/magus from the working tree at abc123 with 1 uncommitted change(s). It is not a clean build, and go-relink installs no harness", message: "said");
+    assert\equal(called(calls, prefix: "exec /c: {bootstrapArgv(recovery: true).join(" ")}").len(), want: 1, message: "relinked once");
+    assert\equal(called(calls, prefix: "git commit"), want: [<str>], message: "nothing committed");
+}
+
+test "a clean tree is built with go-build" {
+    final calls = mut [<str>];
+    final h = treeHost([<str>], outputs: [<str>], calls: calls);
+    assert\equal(buildTree(h, dir: "/c").value, want: "placed /c/magus, built at abc123", message: "clean");
+    assert\equal(called(calls, prefix: "exec /c: {bootstrapArgv().join(" ")}").len(), want: 1, message: "go-build");
+}
+
+test "restart accepts the -dirty binary a dirty tree built" {
+    final h = stubHost({
+        "git status --porcelain": Ran{ stdout = " M a.go\n" },
+        "git rev-parse HEAD": Ran{ stdout = "abc123\n" },
+        "magus version -o json": Ran{ stdout = `\{"commit": "abc123", "version": "v0.5.0-dirty"}` },
+    }, stamps: {}, calls: mut [<str>]);
+    final did = placeBinary(h, dir: "/c", restart: true);
+    assert\equal(did[did.len() - 1], want: "started the daemon", message: "not refused");
 }
 
 test "a failed harness installation stops bootstrap before restarting the daemon" {
