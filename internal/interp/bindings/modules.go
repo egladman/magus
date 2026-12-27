@@ -99,6 +99,10 @@ func hostModuleBinds(modules ffi.Set) []buzz.Module {
 				if name == "http" {
 					registerHTTPBytes(mod)
 				}
+				// log's sink calls methods of a Buzz object, which no trampoline sees.
+				if name == "log" {
+					ffi.RegisterLogSink(mod)
+				}
 				// Layer this module's DECLARATIONS on as a source companion: the same
 				// "native value + declaration source under one import path" mechanism
 				// crypto/io already use for their own signatures (see

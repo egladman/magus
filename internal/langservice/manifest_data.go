@@ -314,7 +314,7 @@ var modules = []Module{
 	},
 	{
 		Name: "log",
-		Doc:  "Emit a message at a level through magus's own logger, so it honors -q/-v/-vv, renders in the run's format, is redacted, and is captured in the run log. Unlike std\\print, which is an uncontrolled bare line. Message text uses Buzz `{expr}` interpolation; pass structured fields as `attrs` so they stay queryable in the run log rather than baked into the string. `Logger` is the protocol for an injectable logger (same methods as the free functions): `import \"log\" as _` then `object<Logger>` to swap Std for Quiet without rewriting call sites.",
+		Doc:  "Emit a message at a level through magus's own logger, so it honors -q/-v/-vv, renders in the run's format, is redacted, and is captured in the run log. Unlike std\\print, which is an uncontrolled bare line. Message text uses Buzz `{expr}` interpolation; pass structured fields as `attrs` so they stay queryable in the run log rather than baked into the string. `Logger` is the protocol of a logger a script supplies, with the same methods as the free functions: declare an `object<log\\Logger>` and pass one to `log\\sink`, and the six functions call it for the rest of the run.",
 		Methods: []Method{
 			{Name: "trace", Doc: "Log at trace level (shown at -vvv). For detail worth having when reconstructing a run and noise at any other time.", Sig: "log\\trace(message: str, attrs: {str: any} = {<str: any>}) > void"},
 			{Name: "debug", Doc: "Log at debug level (shown at -v).", Sig: "log\\debug(message: str, attrs: {str: any} = {<str: any>}) > void"},
@@ -322,6 +322,7 @@ var modules = []Module{
 			{Name: "warn", Doc: "Log at warn level: something the reader should act on eventually.", Sig: "log\\warn(message: str, attrs: {str: any} = {<str: any>}) > void"},
 			{Name: "error", Doc: "Log at error level. This RECORDS a problem; it does not fail the target - raise (or os\\exit) is what ends a run.", Sig: "log\\error(message: str, attrs: {str: any} = {<str: any>}) > void"},
 			{Name: "at", Doc: "Log at a level chosen at runtime. Use it when the level is DATA rather than a literal - mapping a scanner's severity onto magus's levels, say - and the five named methods when it is not.", Sig: "log\\at(level: LogLevel, message: str, attrs: {str: any} = {<str: any>}) > void !> any"},
+			{Name: "sink", Doc: "Install logger as where the six functions of this module send every message, for the rest of the run. Each call then runs the logger's method of the same name with the same arguments, and magus's own logger is not written to. A log call the logger itself makes does reach magus's logger, so it can forward. A second call replaces the first. Refuses a value that does not conform to `Logger`.", Sig: "log\\sink(logger: Logger) > void"},
 		},
 	},
 	{

@@ -437,6 +437,10 @@ func TestKnowledgeRelationShapesForMarkersAndPackages(t *testing.T) {
 		{RelationOwns, KindOwner, KindDir},
 		{RelationDocuments, KindDoc, KindTarget},
 		{RelationDocuments, KindDocSection, KindTarget},
+		{RelationDocuments, KindDocSection, KindFile},
+		{RelationDocuments, KindDocSection, KindDir},
+		{RelationDocuments, KindDocSection, KindSymbol},
+		{RelationDocuments, KindDoc, KindSymbol},
 		{RelationAnnotates, KindNote, KindMarker},
 	} {
 		assert.Truef(t, KnowledgeRelationAllows(tc.rel, tc.source, tc.target),

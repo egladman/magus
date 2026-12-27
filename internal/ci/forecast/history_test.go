@@ -1604,6 +1604,69 @@ func TestMeasuredRunsWidthSaturation(t *testing.T) {
 		"saturated and unsaturated at one claim: the claim grows")
 }
 
+// TestMeasuredRunsUsedWidth pins what runs kept busy, apart from the claim they argue
+// for. A saturated claim is not doubled. A tool that ignores its grant counts at what
+// it used.
+func TestMeasuredRunsUsedWidth(t *testing.T) {
+	t.Parallel()
+
+	shape := NewShape(nil, nil)
+	run := func(slots int, cores float64) Outcome {
+		return Outcome{Result: OutcomePass, CPUMs: int64(cores * 1000), DurationMs: 1000, Slots: slots, Charms: shape.Charms, ArgsHash: shape.ArgsHash}
+	}
+	used := func(runs ...Outcome) Measurement {
+		h := History{Projects: map[string]map[string]Stats{".": {"go/test": {RecentOutcomes: runs}}}}
+		same, _ := h.MeasuredRuns().UsedWidth(".", "test", shape)
+		return same
+	}
+
+	assert.Equal(t, Measurement{Value: 1, Runs: 3}, used(run(1, 1), run(1, 1), run(1, 0.95)),
+		"one slot kept busy used one, where Width answers two")
+	assert.Equal(t, Measurement{Value: 3, Runs: 3}, used(run(4, 2), run(4, 2.5), run(4, 3)),
+		"the p75 of every run: 2.75 cores, three slots")
+	assert.Equal(t, Measurement{Value: 4, Runs: 4}, used(run(4, 2), run(4, 3.8), run(4, 3.8), run(4, 3.8)),
+		"saturated runs count at what they used, not at twice their claim")
+	assert.Equal(t, Measurement{Value: 5, Runs: 3}, used(run(1, 4.5), run(1, 4.5), run(1, 4.5)),
+		"a tool that ignores a one-slot grant used five, where Width answers two")
+	assert.Equal(t, Measurement{}, used(), "no runs measured nothing")
+}
+
+// TestMeasuredRunsGrants pins the evidence a slots declaration is judged by: a
+// target's full runs side by side, one row per grant they held.
+func TestMeasuredRunsGrants(t *testing.T) {
+	t.Parallel()
+
+	full := NewShape(nil, nil)
+	run := func(slots int, cores float64, wallMs int64, shape Shape) Outcome {
+		return Outcome{Result: OutcomePass, CPUMs: int64(cores * float64(wallMs)), DurationMs: wallMs, Slots: slots, Charms: shape.Charms, ArgsHash: shape.ArgsHash}
+	}
+	failed := run(8, 8, 1000, full)
+	failed.Result = OutcomeFail
+	h := History{Projects: map[string]map[string]Stats{".": {
+		"go/test": {RecentOutcomes: []Outcome{
+			run(4, 3, 31000, full), run(2, 1.5, 40000, full), run(4, 2, 29000, full), run(4, 2.5, 33000, full),
+			run(1, 1, 500, NewShape(nil, []string{"-run", "TestOne"})), failed,
+		}},
+		"go/lint":    {RecentOutcomes: []Outcome{run(1, 1, 9000, full)}},
+		"other/lint": {RecentOutcomes: []Outcome{run(1, 2, 7000, full)}},
+		"go/vet":     {RecentOutcomes: []Outcome{{Result: OutcomePass, DurationMs: 1000}}},
+	}}}
+
+	grants := h.MeasuredRuns().Grants(".")
+	assert.Equal(t, []GrantRuns{
+		{Slots: 2, Runs: 1, WallMs: 40000, CPUMilli: 1500},
+		{Slots: 4, Runs: 3, WallMs: 31000, CPUMilli: 2750},
+	}, grants["test"], "the narrowed run and the failed one are left out; the median wall and the p75 cores of each grant")
+	assert.InDelta(t, 80, grants["test"][0].SlotSeconds(), 0.001, "two slots for forty seconds")
+	assert.InDelta(t, 124, grants["test"][1].SlotSeconds(), 0.001, "four slots for thirty-one seconds")
+	assert.False(t, grants["test"][1].Saturated(), "2.75 cores of four slots left room")
+	assert.True(t, grants["lint"][0].Saturated(), "two cores on one slot did not")
+	assert.Equal(t, []GrantRuns{{Slots: 1, Runs: 1, WallMs: 7000, CPUMilli: 2000}}, grants["lint"],
+		"of two spells serving one target, the one whose runs used the most")
+	assert.NotContains(t, grants, "vet", "a run that measured no width is no evidence")
+	assert.Empty(t, h.MeasuredRuns().Grants("absent"))
+}
+
 // TestCurveRoundTripsThroughJSONL pins that an outcome's curve survives the store as 20
 // numbers, and that an outcome without one writes no key.
 func TestCurveRoundTripsThroughJSONL(t *testing.T) {

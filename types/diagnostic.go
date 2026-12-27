@@ -334,6 +334,12 @@ const MemoryDeclarationDrift DiagnosticCode = "MGS1030"
 // from, so the evidence for that finding does not exist.
 const TimeoutDeclarationDrift DiagnosticCode = "MGS1032"
 
+// SlotsDeclarationDrift is a target whose `slots` cap and measured width disagree. Its
+// runs use half the cap or less, saturate it, or exceed it; or it declares none and
+// runs wider than its grant. Advice, never a failure: the cap is the author's, and one
+// machine's measurement is no figure to commit.
+const SlotsDeclarationDrift DiagnosticCode = "MGS1085"
+
 // CacheableExternalOp is a cacheable target composing a spell op that declares a
 // relation to the world outside the tree (spells.External) the cache key cannot
 // see: a scanner reading a vulnerability feed, or a push, signature or deploy.
@@ -1277,6 +1283,7 @@ var allDiagnosticCodes = []DiagnosticCode{
 	SlotPolicyImportsHostModule,
 	EditDirNotEmpty,
 	EditPathMissing,
+	SlotsDeclarationDrift,
 	PathReadDenied,
 	PathWriteDenied,
 	EnvStripped,

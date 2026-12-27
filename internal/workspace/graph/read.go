@@ -116,6 +116,10 @@ func (r Reads) ExplainNode(ctx context.Context, ws ReadWorkspace, cfg config.Con
 	seeded := knowledge.SeedsLazyLayer(read.Input)
 	stop := tr.Phase("explain.load_graph")
 	g, err := r.LoadGraph(ctx, ws, cfg, refresh, global, seeded)
+	// A doc's symbol claims are judged only against merged symbol shards.
+	if err == nil && !seeded && g.HasUnjudgedClaims(read.Input) {
+		g, err = r.LoadGraph(ctx, ws, cfg, refresh, global, true)
+	}
 	stop()
 	if err != nil {
 		return knowledge.ExplainResult{}, err
