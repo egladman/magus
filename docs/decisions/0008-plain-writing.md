@@ -110,8 +110,8 @@ or the section's subject. The stock labels a reply generator emits (`Summary`, `
 plan`, `Overview`, `Changes`) and bold-label bullets stay refused, because they are the
 shape of an answer to a prompt the reader never saw.
 
-The lead is exempt from the word budget. The budget, `60 + 50 * U`, applies to
-everything after the lead, so a cut never removes the origin or the reason.
+The lead is exempt from the word budget. The budget, 40 words plus 30 per theme (a theme
+per doubling of the changes) up to 160, applies to everything after the lead, so a cut never removes the origin or the reason.
 
 ### 2. Decisions, the guard's vocabulary
 
