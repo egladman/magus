@@ -18,6 +18,7 @@ import (
 	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/xdg"
+	"github.com/egladman/magus/state"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
@@ -54,7 +55,8 @@ func open(repo string) (*ledger, error) {
 	if err != nil {
 		return nil, fmt.Errorf("work ledger: %w", err)
 	}
-	dir, err := vcs.StateDir(base, "work", repo)
+	id, legacy := vcs.StateKeys(repo)
+	dir, err := state.Dir(base, "work", id, legacy)
 	if err != nil {
 		return nil, fmt.Errorf("work ledger: %w", err)
 	}

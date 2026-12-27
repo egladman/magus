@@ -16,6 +16,7 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/xdg"
+	"github.com/egladman/magus/state"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
@@ -134,7 +135,8 @@ func (at location) skillsDir(ctx context.Context) string {
 	stateBase, err := xdg.StateDir()
 	if err == nil {
 		var dir string
-		if dir, err = vcs.StateDir(stateBase, "skills", at.workspace); err == nil {
+		id, legacy := vcs.StateKeys(at.workspace)
+		if dir, err = state.Dir(stateBase, "skills", id, legacy); err == nil {
 			return dir
 		}
 	}

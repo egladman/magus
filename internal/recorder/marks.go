@@ -14,6 +14,7 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/xdg"
+	"github.com/egladman/magus/state"
 	"github.com/egladman/magus/types/feedback"
 	"github.com/egladman/magus/vcs"
 )
@@ -33,7 +34,8 @@ var feedbackID = regexp.MustCompile(`^fb[0-9a-f]{12}$`)
 func marksDir(root string) (string, error) {
 	base, err := xdg.StateDir()
 	if err == nil {
-		return vcs.StateDir(base, "feedback", root)
+		id, legacy := vcs.StateKeys(root)
+		return state.Dir(base, "feedback", id, legacy)
 	}
 	return "", fmt.Errorf("recorder: resolve state dir, set XDG_STATE_HOME to a writable absolute path: %w", err)
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/xdg"
+	"github.com/egladman/magus/state"
 	"github.com/egladman/magus/vcs"
 )
 
@@ -111,7 +112,8 @@ func missingCommitsPath(root string) string {
 	if err != nil {
 		return ""
 	}
-	dir, err := vcs.StateDir(base, "jobs", root)
+	id, legacy := vcs.StateKeys(root)
+	dir, err := state.Dir(base, "jobs", id, legacy)
 	if err != nil {
 		return ""
 	}

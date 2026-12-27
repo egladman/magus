@@ -61,6 +61,7 @@ import (
 	"github.com/egladman/magus/proto/gen/go/magus/token/v1alpha1/tokenv1alpha1connect"
 	"github.com/egladman/magus/proto/gen/go/magus/tool/v1alpha1/toolv1alpha1connect"
 	"github.com/egladman/magus/proto/gen/go/magus/viewer/v1alpha1/viewerv1alpha1connect"
+	"github.com/egladman/magus/state"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/daemon"
 	"github.com/egladman/magus/vcs"
@@ -926,7 +927,8 @@ func newPullsService(ctx context.Context, opts mcp.Options, svc *console.Service
 	if err != nil {
 		return nil, nil, fmt.Errorf("server: resolve the state dir that holds the pull authors: %w", err)
 	}
-	dir, err := vcs.StateDir(stateBase, "pulls", opts.Magus.Root())
+	id, legacy := vcs.StateKeys(opts.Magus.Root())
+	dir, err := state.Dir(stateBase, "pulls", id, legacy)
 	if err != nil {
 		return nil, nil, fmt.Errorf("server: resolve the pull authors dir: %w", err)
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/xdg"
+	"github.com/egladman/magus/state"
 	magustypes "github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
@@ -40,7 +41,8 @@ func snapshotDir(root string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("queue: resolve state dir: %w", err)
 	}
-	return vcs.StateDir(base, "queue", root)
+	id, legacy := vcs.StateKeys(root)
+	return state.Dir(base, "queue", id, legacy)
 }
 
 func snapshotName(base string) string { return fmt.Sprintf("changes-%s.json", url.PathEscape(base)) }

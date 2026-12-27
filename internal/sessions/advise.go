@@ -19,6 +19,7 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/xdg"
+	"github.com/egladman/magus/state"
 	"github.com/egladman/magus/vcs"
 )
 
@@ -150,7 +151,8 @@ func OpenDirectiveStore(root string) (DirectiveStore, error) {
 	if err != nil {
 		return DirectiveStore{}, fmt.Errorf("advisories: resolve state dir, set XDG_STATE_HOME to a writable absolute path: %w", err)
 	}
-	dir, err := vcs.StateDir(base, "advisories", root)
+	id, legacy := vcs.StateKeys(root)
+	dir, err := state.Dir(base, "advisories", id, legacy)
 	if err != nil {
 		return DirectiveStore{}, fmt.Errorf("advisories: %w", err)
 	}

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/egladman/magus/state"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -97,7 +98,6 @@ func TestIdentityIsSharedAcrossClones(t *testing.T) {
 	b := clone(t, t.TempDir(), "https://github.com/egladman/magus.git")
 
 	assert.Equal(t, identity(a), identity(b))
-	assert.Equal(t, dirName(identity(a)), dirName(identity(b)))
 	assert.NotEqual(t, pathIdentity(a), pathIdentity(b), "the paths differ; only the remote makes them one repo")
 }
 
@@ -256,23 +256,10 @@ func TestRemoteIdentityFoldsTheHostAndNotThePath(t *testing.T) {
 	assert.Equal(t, "github.com/Egladman/Magus", remoteIdentity("https://GitHub.com/Egladman/Magus.git"))
 }
 
-func TestDirNameIsDeterministicAndScopedToOneSegment(t *testing.T) {
-	name := dirName("github.com/egladman/magus")
-
-	assert.Equal(t, name, dirName("github.com/egladman/magus"))
-	assert.NotEqual(t, name, dirName("github.com/someone/magus"), "the digest separates same-named repos")
-	assert.NotContains(t, name, string(os.PathSeparator), "a name is one directory, never a path")
-	assert.True(t, filepath.IsLocal(name), "a name can never escape the store directory")
-}
-
-// filepath.Base answers "/" and "." for these, and neither may be joined onto the store
-// directory. The digest still separates them.
-func TestDirNameSurvivesAnUnnameableIdentity(t *testing.T) {
-	for _, id := range []string{"/", "", "."} {
-		name := dirName(id)
-		assert.True(t, filepath.IsLocal(name), "identity %q produced %q", id, name)
-	}
-	assert.NotEqual(t, dirName("/"), dirName(""))
+// stateDir files kind under the checkout's identity, adopting its checkout-path key.
+func stateDir(base, kind, root string) (string, error) {
+	id, legacy := StateKeys(root)
+	return state.Dir(base, kind, id, legacy)
 }
 
 func TestStateDirIsSharedByEveryCloneAndAdoptsTheLegacyKey(t *testing.T) {
@@ -280,13 +267,13 @@ func TestStateDirIsSharedByEveryCloneAndAdoptsTheLegacyKey(t *testing.T) {
 	a := clone(t, t.TempDir(), "git@github.com:egladman/magus.git")
 	b := clone(t, t.TempDir(), "https://github.com/egladman/magus.git")
 
-	legacy := LegacyDir(base, "sessions", a)
+	legacy := state.LegacyDir(base, "sessions", pathIdentity(a))
 	require.NoError(t, os.MkdirAll(legacy, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(legacy, "kept.jsonl"), []byte("{}\n"), 0o644))
 
-	dirA, err := StateDir(base, "sessions", a)
+	dirA, err := stateDir(base, "sessions", a)
 	require.NoError(t, err)
-	dirB, err := StateDir(base, "sessions", b)
+	dirB, err := stateDir(base, "sessions", b)
 	require.NoError(t, err)
 
 	assert.Equal(t, dirA, dirB, "two clones, one store")
@@ -299,7 +286,7 @@ func TestWorkspaceStoreSeparatesSameNamedRepositories(t *testing.T) {
 	base := t.TempDir()
 	store := func(remote string) string {
 		t.Helper()
-		dir, err := StateDir(base, "workspaces", clone(t, t.TempDir(), remote))
+		dir, err := stateDir(base, "workspaces", clone(t, t.TempDir(), remote))
 		require.NoError(t, err)
 		assert.Equal(t, filepath.Join(base, "magus", "workspaces", "my-api"), filepath.Dir(dir))
 		assert.Regexp(t, "^[0-9a-f]{12}$", filepath.Base(dir))
@@ -315,51 +302,12 @@ func TestWorkspaceStoreSeparatesSameNamedRepositories(t *testing.T) {
 func TestStateDirSeparatesKinds(t *testing.T) {
 	base, root := t.TempDir(), clone(t, t.TempDir(), "git@github.com:egladman/magus.git")
 
-	sessions, err := StateDir(base, "sessions", root)
+	sessions, err := stateDir(base, "sessions", root)
 	require.NoError(t, err)
-	memory, err := StateDir(base, "memory", root)
+	memory, err := stateDir(base, "memory", root)
 	require.NoError(t, err)
 
 	assert.NotEqual(t, sessions, memory)
-}
-
-func TestAdoptCarriesALegacyStoreForward(t *testing.T) {
-	base := t.TempDir()
-	legacy, dir := filepath.Join(base, "old"), filepath.Join(base, "new")
-	require.NoError(t, os.MkdirAll(legacy, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(legacy, "record.md"), []byte("kept"), 0o644))
-
-	require.NoError(t, Adopt(legacy, dir))
-
-	body, err := os.ReadFile(filepath.Join(dir, "record.md"))
-	require.NoError(t, err)
-	assert.Equal(t, "kept", string(body))
-	assert.NoDirExists(t, legacy)
-}
-
-func TestAdoptLeavesAnExistingStoreAlone(t *testing.T) {
-	base := t.TempDir()
-	legacy, dir := filepath.Join(base, "old"), filepath.Join(base, "new")
-	require.NoError(t, os.MkdirAll(legacy, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(legacy, "record.md"), []byte("legacy"), 0o644))
-	require.NoError(t, os.MkdirAll(dir, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "record.md"), []byte("current"), 0o644))
-
-	require.NoError(t, Adopt(legacy, dir))
-
-	body, err := os.ReadFile(filepath.Join(dir, "record.md"))
-	require.NoError(t, err)
-	assert.Equal(t, "current", string(body), "the newer store wins")
-	assert.DirExists(t, legacy, "and the older one is left for a human to reconcile")
-}
-
-func TestAdoptIsANoOpWithNothingToMove(t *testing.T) {
-	base := t.TempDir()
-	dir := filepath.Join(base, "new")
-
-	require.NoError(t, Adopt(filepath.Join(base, "absent"), dir))
-	require.NoError(t, Adopt(dir, dir))
-	assert.NoDirExists(t, dir, "adoption never creates a store; the store's own writer does")
 }
 
 // TestCheckoutRelativeReducesHostPathsToTheCheckout pins the join between loaded

@@ -8,6 +8,7 @@ import (
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/libs/xdg"
+	"github.com/egladman/magus/state"
 	"github.com/egladman/magus/vcs"
 )
 
@@ -20,13 +21,14 @@ import (
 // The hash keys on repository IDENTITY rather than the checkout path, which is the
 // whole point: every worktree AND every clone of one repo resolves to the same
 // directory, so a session started in one is visible from another. Keyed through
-// vcs.StateDir so it agrees with every other per-repo store about what a repo is.
+// state.Dir so it agrees with every other per-repo store about what a repo is.
 func Dir(root string) (string, error) {
 	base, err := xdg.StateDir()
 	if err != nil {
 		return "", fmt.Errorf("sessions: resolve state dir, set XDG_STATE_HOME to a writable absolute path: %w", err)
 	}
-	dir, err := vcs.StateDir(base, "sessions", root)
+	id, legacy := vcs.StateKeys(root)
+	dir, err := state.Dir(base, "sessions", id, legacy)
 	if err != nil {
 		return "", fmt.Errorf("sessions: %w", err)
 	}
