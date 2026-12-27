@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/egladman/magus/types"
@@ -560,15 +561,8 @@ func (p *Plan) Apply() error {
 			made = append(made, dir)
 		}
 	}
-	for i, f := range p.files {
-		if f.removed {
-			continue
-		}
-		s, err := stage(root, f.path, f.after, f.mode)
-		if err != nil {
-			return errors.Join(fmt.Errorf("stage %s, nothing written: %w", f.path, err), discard())
-		}
-		staged[i] = s
+	if err := p.stageAll(root, staged); err != nil {
+		return errors.Join(err, discard())
 	}
 	if p.opts.spend != nil {
 		for _, f := range p.files {
@@ -613,6 +607,36 @@ func (p *Plan) Apply() error {
 }
 
 // removeDirs removes the directories Apply made, innermost first.
+// stagers bounds the files staged at once. A stage ends in a sync,
+// which waits on the disk, so staging in turn costs one wait per file.
+const stagers = 8
+
+// stageAll stages every file the plan writes and records each temp
+// name in staged at the file's index. It returns the failure of the
+// first file in plan order; the others stay recorded for discarding.
+func (p *Plan) stageAll(root *os.Root, staged []string) error {
+	errs := make([]error, len(p.files))
+	slots := make(chan struct{}, stagers)
+	var wg sync.WaitGroup
+	for i, f := range p.files {
+		if f.removed {
+			continue
+		}
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			staged[i], errs[i] = stage(root, f.path, f.after, f.mode)
+		})
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			return fmt.Errorf("stage %s, nothing written: %w", p.files[i].path, err)
+		}
+	}
+	return nil
+}
+
 func removeDirs(root *os.Root, made []string) error {
 	var errs []error
 	for _, d := range slices.Backward(made) {
