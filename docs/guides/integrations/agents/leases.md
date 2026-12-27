@@ -657,8 +657,8 @@ the lease its client forwarded, and none when the client sent none: the daemon's
 own `BAGGAGE` names nobody it serves. Every tier but the last is a record; `BAGGAGE`
 is the worker's claim about itself, so it answers only when no record does, and
 a record that disagrees with it wins. The verdict names the tier that answered as
-`lease_from`: `agent` (the caller's record, session-only callers included),
-`marker` (the checkout's), `env`, or `contested` for a record that overruled a
+`lease_from`: `binding` (the caller's record, session-only callers included),
+`checkout` (the checkout's), `environment`, or `contested` for a record that overruled a
 different claim.
 
 A host runs its hooks from wherever it likes, so the guard locates that checkout

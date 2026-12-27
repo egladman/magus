@@ -111,7 +111,7 @@ func TestListActivityEvents_MapsAndOrdersNewestFirst(t *testing.T) {
 	assert.Equal(t, "hook", events[0].GetEntryPoint())
 	assert.Equal(t, "a1", events[0].GetAgent())
 	assert.Equal(t, "fleet/a", events[0].GetUnit())
-	assert.Equal(t, "marker", events[0].GetLeaseFrom(), "which source answered the lease rides beside it")
+	assert.Equal(t, "checkout", events[0].GetLeaseFrom(), "which source answered the lease rides beside it")
 	assert.Equal(t, "codex", events[0].GetHost())
 	assert.Equal(t, "abc", events[0].GetSession())
 	assert.Equal(t, "/ws/a", events[0].GetWorkspace())

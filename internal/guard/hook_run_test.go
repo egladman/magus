@@ -1108,7 +1108,7 @@ func TestHookVerdictCarriesTheActingLease(t *testing.T) {
 	var leased bytes.Buffer
 	require.NoError(t, hookStdin(ctx, strings.NewReader("ls"), &leased, []string{"-o", "json"}))
 	assert.Contains(t, leased.String(), `"lease": "harness/lease-scoped-deny"`)
-	assert.Contains(t, leased.String(), `"lease_from": "env"`)
+	assert.Contains(t, leased.String(), `"lease_from": "environment"`)
 
 	claimInBaggage(t, "")
 	var unbound bytes.Buffer
@@ -1308,17 +1308,17 @@ func TestHookCmdRefusesAHarnessRewireUnderEveryLeaseSource(t *testing.T) {
 		args  []string
 		want  string
 	}{
-		"env": {
+		"environment": {
 			setup: func(t *testing.T, _ context.Context, _, _ string) {
 				t.Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=lease-a")
 			},
-			want: `"lease_from": "env"`,
+			want: `"lease_from": "environment"`,
 		},
-		"marker": {
+		"checkout": {
 			setup: func(t *testing.T, _ context.Context, cacheDir, _ string) {
 				bindCheckout(t, cacheDir, "lease-a")
 			},
-			want: `"lease_from": "marker"`,
+			want: `"lease_from": "checkout"`,
 		},
 		"session": {
 			setup: func(t *testing.T, _ context.Context, cacheDir, root string) {
@@ -1326,14 +1326,14 @@ func TestHookCmdRefusesAHarnessRewireUnderEveryLeaseSource(t *testing.T) {
 					Bind(jobs.Caller{Session: "bound-session"}, "lease-a"))
 			},
 			args: []string{"--session", "bound-session"},
-			want: `"lease_from": "agent"`,
+			want: `"lease_from": "binding"`,
 		},
 		"agent": {
 			setup: func(t *testing.T, ctx context.Context, _, _ string) {
 				require.NoError(t, hookStdin(ctx, strings.NewReader(spawned), io.Discard, []string{"--agent-name", "claude-code", "-o", "name"}))
 			},
 			args: []string{"--agent-name", "claude-code", "--session", "spawn-session", "--agent", "a1b2c3"},
-			want: `"lease_from": "agent"`,
+			want: `"lease_from": "binding"`,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

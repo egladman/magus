@@ -399,6 +399,24 @@ func (s *AttentionSuite) TestOnlyAHookNamingItsSessionIsVerified() {
 	s.True(s.raisedBy(session.InvocationStart{Origin: typed, Lease: "fleet/f3", LeaseFrom: job.LeaseSourceBinding}).Unverified)
 }
 
+// A request shows the stored source word, including one an older binary wrote. A
+// contested lease names none.
+func (s *AttentionSuite) TestALeaseSourceShowsAsStored() {
+	hook := job.Origin{EntryPoint: job.EntryPointHook, Session: "s1"}
+	for stored, shown := range map[job.LeaseSource]string{
+		job.LeaseSourceFlag:        "flag",
+		job.LeaseSourceBinding:     "binding",
+		job.LeaseSourceCheckout:    "checkout",
+		job.LeaseSourceEnvironment: "environment",
+		job.LeaseSourceContested:   "",
+		"agent":                    "agent",
+	} {
+		got := s.raisedBy(session.InvocationStart{Origin: hook, Lease: "fleet/f3", LeaseFrom: stored})
+		s.Require().NotNil(got.Lease, stored)
+		s.Equal(shown, got.Lease.Source, stored)
+	}
+}
+
 // A raiser no hook named is marked in the listing, with a lease or without one.
 func (s *AttentionSuite) TestRenderAttentionTextMarksAnUnverifiedRaiser() {
 	t := s.T()

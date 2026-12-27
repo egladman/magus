@@ -235,7 +235,7 @@ func (c Call) LogValue() slog.Value {
 	attrs = appendString(attrs, "user", l.User)
 	attrs = appendString(attrs, "uid", l.UID)
 	attrs = appendString(attrs, "entry_point", string(l.EntryPoint))
-	attrs = appendString(attrs, "host", l.Harness)
+	attrs = appendString(attrs, "harness", l.Harness)
 	attrs = appendString(attrs, "session", l.Session)
 	attrs = appendString(attrs, "agent", l.Agent)
 	attrs = appendString(attrs, "workspace", l.Workspace)

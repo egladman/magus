@@ -36,10 +36,7 @@ type Origin struct {
 	EntryPoint EntryPoint `json:"entry_point,omitempty" yaml:"entry_point,omitempty"`
 	// Harness is the program running the session (an agent host, the console), as its wiring
 	// named itself. A label, not a verified identity.
-	//
-	// compat(until: the stored origin rename lands): the field was renamed ahead of its
-	// stored key, which stays "host".
-	Harness string `json:"host,omitempty" yaml:"host,omitempty"`
+	Harness string `json:"harness,omitempty" yaml:"harness,omitempty"`
 	// Session is the host's conversation id, as the host delivered it.
 	Session string `json:"session,omitempty" yaml:"session,omitempty"`
 	// Agent is the host's subagent id within Session, empty for the main conversation.

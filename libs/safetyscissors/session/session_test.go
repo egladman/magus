@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	codecjson "github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/safetyscissors/job"
 )
 
 // writeRaw lays down an invocation file directly, so a test can pin timestamps and
@@ -548,6 +549,38 @@ func (s *ReadSuite) TestSummarizeOrdersMostRecentFirst() {
 		ids = append(ids, sum.Invocation)
 	}
 	s.Equal([]string{"new", "mid", "old"}, ids)
+}
+
+func (s *ReadSuite) TestAStartRecordWritesItsHarness() {
+	dir := s.T().TempDir()
+	w, err := openAt(s.T(), dir, "sess1", InvocationStart{Origin: job.Origin{Harness: "claude-code"}})
+	s.Require().NoError(err)
+	s.Require().NoError(w.Append(s.T().Context(), KindTargetResult, TargetResult{Target: "build", Outcome: OutcomePass}))
+
+	body, err := os.ReadFile(filepath.Join(dir, "sess1"+FileExt))
+
+	s.Require().NoError(err)
+	s.Contains(string(body), `"harness":"claude-code"`)
+	s.NotContains(string(body), `"host":`)
+}
+
+// A start written with the older "host" key is still read under the same version: only
+// its harness is lost.
+func (s *ReadSuite) TestAnOlderHostKeyFoldsWithoutAHarness() {
+	dir := s.T().TempDir()
+	line := `{"v":"` + string(APIVersion) + `","invocation":"sess1","seq":1,"kind":"` + KindInvocationStart + `","ts":10,` +
+		`"payload":{"host":"claude-code","session":"s1","lease":"fleet/f3","lease_from":"agent"}}`
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "sess1"+FileExt), []byte(line+"\n"), 0o644))
+
+	fold, err := ReadAll(s.T().Context(), dir)
+
+	s.Require().NoError(err)
+	s.Zero(fold.Legacy)
+	s.Require().Len(fold.Records, 1)
+	var start InvocationStart
+	s.Require().NoError(codecjson.Unmarshal(fold.Records[0].Payload, &start))
+	s.Equal(job.Origin{Session: "s1"}, start.Origin)
+	s.Equal(job.LeaseSource("agent"), start.LeaseFrom)
 }
 
 // The lease rides BOTH payloads, and the target result is the one that matters: a reader

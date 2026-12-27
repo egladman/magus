@@ -380,21 +380,14 @@ func raiserOrigin(start session.InvocationStart, lease string, from job.LeaseSou
 	return origin
 }
 
-// leaseSourceWord spells a lease source as a request shows it. A contested lease names
-// no source: the record that won is not kept.
+// leaseSourceWord spells a lease source as a request shows it: the stored word, so one
+// an older binary wrote still shows. A contested lease names no source: the record that
+// won is not kept.
 func leaseSourceWord(from job.LeaseSource) string {
-	switch from {
-	case job.LeaseSourceBinding:
-		return "binding"
-	case job.LeaseSourceCheckout:
-		return "checkout"
-	case job.LeaseSourceEnvironment:
-		return "environment"
-	case job.LeaseSourceFlag:
-		return "flag"
-	case job.LeaseSourceContested:
+	if from == job.LeaseSourceContested {
+		return ""
 	}
-	return ""
+	return string(from)
 }
 
 // AttentionQueue is [Attention] narrowed to the requests nobody has closed: the

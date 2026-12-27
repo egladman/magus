@@ -206,6 +206,8 @@ func checkRaiser(req sessions.AttentionRequest, by job.Origin) error {
 		return fmt.Errorf("%w: no hook recorded who raised %s, so a person has to answer it", errNotRaiser, req.ID)
 	case by.Session == "":
 		return fmt.Errorf("%w: the withdrawal of %s names no session", errNotRaiser, req.ID)
+	case raiser.Harness == "" && by.Harness != "":
+		return fmt.Errorf("%w: the record of %s names no harness, so a person has to answer it", errNotRaiser, req.ID)
 	case by.Harness != raiser.Harness || by.Session != raiser.Session || by.Agent != raiser.Agent:
 		return fmt.Errorf("%w: another caller raised %s, so a person has to answer it", errNotRaiser, req.ID)
 	}

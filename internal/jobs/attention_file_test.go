@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -205,4 +206,29 @@ func (s *attentionFileSuite) TestWithdrawRefusesAnUnverifiedRequest() {
 	s.Require().NoError(err)
 
 	s.refusesWithdrawal(id, s.withdrawal(id), raiser())
+}
+
+// A record written with the older "host" key names no harness, so its raiser is told that
+// rather than that somebody else raised it.
+func (s *attentionFileSuite) TestWithdrawRefusesARecordNamingNoHarness() {
+	id := s.raised()
+	dir, err := sessions.Dir(s.loc.Root)
+	s.Require().NoError(err)
+	files, err := filepath.Glob(filepath.Join(dir, "*.jsonl"))
+	s.Require().NoError(err)
+	rewritten := 0
+	for _, path := range files {
+		body, err := os.ReadFile(path)
+		s.Require().NoError(err)
+		rewritten += bytes.Count(body, []byte(`"harness":`))
+		s.Require().NoError(os.WriteFile(path, bytes.ReplaceAll(body, []byte(`"harness":`), []byte(`"host":`)), 0o600))
+	}
+	s.Require().Positive(rewritten)
+	nonce := s.withdrawal(id)
+
+	_, err = s.file(nonce, raiser())
+
+	s.Require().ErrorIs(err, errNotRaiser)
+	s.ErrorContains(err, "names no harness")
+	s.Equal([]string{id}, openRequestIDs(s.T(), s.loc.Root))
 }
