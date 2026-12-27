@@ -73,8 +73,13 @@ fun devShims() > result\Result::<Blocker> {
 }
 
 // judgeBaselines is the baseline-rows blocker for what policy\remaining found.
-export fun judgeBaselines(left: [analyzerpolicy\Remaining]) > Blocker {
+// An empty version means HEAD carries no release tag, and such a build is not refused.
+export fun judgeBaselines(version: str, left: [analyzerpolicy\Remaining]) > Blocker {
     final name = "baseline rows";
+    if (version == "") {
+        return Blocker{ name = name, ok = true,
+            detail = "baseline rows were not judged: no release tag" };
+    }
     if (left.len() == 0) {
         return Blocker{ name = name, ok = true, detail = "no baseline row remains" };
     }
@@ -90,12 +95,15 @@ export fun judgeBaselines(left: [analyzerpolicy\Remaining]) > Blocker {
         + "A release ships with none: fix each instance and delete its row.\n" + lines.join("\n") };
 }
 
-fun baselineRows() > result\Result::<Blocker> {
+fun baselineRows(version: str) > result\Result::<Blocker> {
     try {
+        if (version == "") {
+            return result\ok::<Blocker>(judgeBaselines(version, left: [<analyzerpolicy\Remaining>]));
+        }
         final projects = magus\describe.project().projects.map(fun (i: int, p: magus\ProjectEntry) > str => p.path);
         final left = analyzerpolicy\remaining(projects);
         if (left.error -> failed) { return result\fail::<Blocker>(failed.message); }
-        return result\ok::<Blocker>(judgeBaselines(left.value!));
+        return result\ok::<Blocker>(judgeBaselines(version, left: left.value!));
     } catch (err: any) {
         return result\fail::<Blocker>("counting the baseline rows: {err}");
     }
@@ -110,7 +118,7 @@ export fun blockers(version: str) > result\Result::<[Blocker]> {
     final drafts = draftDecisions(version);
     if (drafts.error -> draftsFailed) { return result\fail::<[Blocker]>(draftsFailed.message); }
     found.append(drafts.value!);
-    final baselines = baselineRows();
+    final baselines = baselineRows(version);
     if (baselines.error -> baselinesFailed) { return result\fail::<[Blocker]>(baselinesFailed.message); }
     found.append(baselines.value!);
     return result\ok::<[Blocker]>(found);
@@ -141,9 +149,17 @@ test "a release candidate and an empty version are not judged for drafts" {
     assert\equal(rc.detail.startsWith("drafts were not judged"), want: true, message: "says so");
     assert\equal(judgeDrafts("", texts: pageWith("draft")).detail.startsWith("drafts were not judged"), want: true, message: "empty version");
 }
-test "no baseline row passes, and any row refuses with a line per rule and project" {
-    assert\equal(judgeBaselines([<analyzerpolicy\Remaining>]).ok, want: true, message: "none");
-    final held = judgeBaselines([
+test "an untagged build passes with baseline rows present" {
+    final untagged = judgeBaselines("", left: [
+        analyzerpolicy\Remaining{ rule = "names", project = ".", file = "analyzers.yaml", rows = 2, count = 3 },
+    ]);
+    assert\equal(untagged.ok, want: true, message: "passes");
+    assert\equal(untagged.detail, want: "baseline rows were not judged: no release tag", message: "says so");
+}
+
+test "a tagged release passes with no baseline row, and any row refuses with a line per rule and project" {
+    assert\equal(judgeBaselines("v0.5.0", left: [<analyzerpolicy\Remaining>]).ok, want: true, message: "none");
+    final held = judgeBaselines("v0.5.0-rc.1", left: [
         analyzerpolicy\Remaining{ rule = "names", project = ".", file = "analyzers.yaml", rows = 2, count = 3 },
         analyzerpolicy\Remaining{ rule = "prose", project = "lib", file = "lib/analyzers.yaml", rows = 1, count = 5 },
     ]);
