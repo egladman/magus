@@ -97,8 +97,8 @@ const raiseSource = "magus/raise"
 var errBadRaise = errors.New("the request cannot be raised as written")
 
 // raiseAttention files raise as a waiting request and returns it as the store reads it.
-// start is who raises it, as the caller established. The request concerns raise.Job,
-// else the lease start names, else only the checkout.
+// start is who raises it. The checkout keys it, whatever the lease: [EmitAttention]
+// hands out that id before anything knows the raiser's job.
 func raiseAttention(ctx context.Context, loc Location, raise types.AttentionRaise, start session.InvocationStart) (sessions.AttentionRequest, error) {
 	if err := checkRaise(raise); err != nil {
 		return sessions.AttentionRequest{}, err
@@ -117,21 +117,14 @@ func raiseAttention(ctx context.Context, loc Location, raise types.AttentionRais
 		Options:  raise.Options,
 		Evidence: raise.Evidence,
 	}
-	switch {
-	case raise.Job != "":
-		open.Lease, open.LeaseFrom = raise.Job, job.LeaseSourceFlag
-	case start.Lease != "":
+	if start.Lease != "" {
 		open.Lease, open.LeaseFrom = start.Lease, start.LeaseFrom
-	}
-	if open.Lease != "" {
-		stamped, err := stampJob(ctx, loc, open.Lease, raise.Job != "")
-		if err != nil {
+		if open.Job, err = stampJob(ctx, loc, start.Lease); err != nil {
 			return sessions.AttentionRequest{}, err
 		}
-		open.Job = stamped
 	}
 	start.Workspace = loc.Root
-	id, _, err := sessions.OpenRequest(ctx, dir, requestKey(ctx, "", open.Lease, loc.Root), open, start)
+	id, _, err := sessions.OpenRequest(ctx, dir, loc.Root, open, start)
 	if err != nil {
 		return sessions.AttentionRequest{}, err
 	}
@@ -164,9 +157,8 @@ func checkRaise(raise types.AttentionRaise) error {
 }
 
 // stampJob is the job record a request about id carries: its parent, the live jobs that
-// depend on it, and the checkout's checkpoint. A named job with no row is refused; a
-// lease with none keeps what is known.
-func stampJob(ctx context.Context, loc Location, id string, named bool) (*types.AttentionJob, error) {
+// depend on it, and the checkout's checkpoint. An id with no row keeps what is known.
+func stampJob(ctx context.Context, loc Location, id string) (*types.AttentionJob, error) {
 	stamped := &types.AttentionJob{ID: id, Checkpoint: committedRevisionAt(ctx, loc.Root)}
 	f, err := NewStore(loc).Read(ctx)
 	if err != nil {
@@ -174,9 +166,6 @@ func stampJob(ctx context.Context, loc Location, id string, named bool) (*types.
 	}
 	at := slices.IndexFunc(f.Jobs, func(row job.Job) bool { return row.ID == id })
 	if at < 0 {
-		if named {
-			return nil, fmt.Errorf("%w: it names job %q, and the job store holds no such row", errBadRaise, id)
-		}
 		return stamped, nil
 	}
 	stamped.Parent = f.Jobs[at].Parent

@@ -42,6 +42,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "Attempt", Zero: job.Attempt{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobAttempt(v.(job.Attempt), enums) }},
 	{Name: "AttemptStatus", Zero: job.AttemptStatus{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobAttemptStatus(v.(job.AttemptStatus), enums) }},
 	{Name: "AttentionAnswer", Zero: types.AttentionAnswer{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAttentionAnswer(v.(types.AttentionAnswer)) }},
+	{Name: "AttentionEmitted", Zero: types.AttentionEmitted{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAttentionEmitted(v.(types.AttentionEmitted)) }},
 	{Name: "AttentionJob", Zero: types.AttentionJob{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAttentionJob(v.(types.AttentionJob)) }},
 	{Name: "AttentionLease", Zero: types.AttentionLease{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAttentionLease(v.(types.AttentionLease)) }},
 	{Name: "AttentionList", Zero: types.AttentionList{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAttentionList(v.(types.AttentionList)) }},

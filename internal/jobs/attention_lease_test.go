@@ -356,8 +356,13 @@ func TestFileAttentionSaysThereIsNoRepository(t *testing.T) {
 	assert.Contains(t, logged, "--root", "the note names the fix")
 }
 
-func raiseStart() session.InvocationStart {
-	return session.InvocationStart{Origin: job.Origin{EntryPoint: job.EntryPointCLI}, Version: "test"}
+// raiseStart is a caller holding lease by its binding, or no job when lease is empty.
+func raiseStart(lease string) session.InvocationStart {
+	start := session.InvocationStart{Origin: job.Origin{EntryPoint: job.EntryPointCLI}, Version: "test"}
+	if lease != "" {
+		start.Lease, start.LeaseFrom = lease, job.LeaseSourceBinding
+	}
+	return start
 }
 
 func TestRaiseAttentionFilesWhatTheRaiserSaid(t *testing.T) {
@@ -370,12 +375,8 @@ func TestRaiseAttentionFilesWhatTheRaiserSaid(t *testing.T) {
 		Evidence: []string{"out7d9854884403", "internal/guard/guard.go"},
 	}
 
-	var got sessions.AttentionRequest
-	logged := captureWarnings(t, func() {
-		var err error
-		got, err = raiseAttention(t.Context(), loc, raise, raiseStart())
-		require.NoError(t, err)
-	})
+	got, err := raiseAttention(t.Context(), loc, raise, raiseStart(""))
+	require.NoError(t, err)
 
 	summary := "Restore the dropped call here, or in its own change?"
 	assert.Equal(t, sessions.AttentionRequest{
@@ -393,7 +394,6 @@ func TestRaiseAttentionFilesWhatTheRaiserSaid(t *testing.T) {
 		Origin:     got.Origin,
 	}, got)
 	assert.Equal(t, []string{got.ID}, openRequestIDs(t, root))
-	assert.Contains(t, logged, "keyed on the checkout "+root, "no job is named, so the fallback is said")
 }
 
 func TestRaiseAttentionStampsTheJobItConcerns(t *testing.T) {
@@ -404,12 +404,12 @@ func TestRaiseAttentionStampsTheJobItConcerns(t *testing.T) {
 	seed(t, store, job.Job{ID: "fleet/a", Parent: "fleet", State: job.StateRunning})
 	seed(t, store, job.Job{ID: "fleet/b", State: job.StateDeclared, DependsOn: []string{"fleet/a"}})
 
-	got, err := raiseAttention(t.Context(), loc, types.AttentionRaise{Summary: "which name?", Job: "fleet/a"}, raiseStart())
+	got, err := raiseAttention(t.Context(), loc, types.AttentionRaise{Summary: "which name?"}, raiseStart("fleet/a"))
 	require.NoError(t, err)
 
 	require.NotNil(t, got.Job)
 	assert.Equal(t, types.AttentionJob{ID: "fleet/a", Parent: "fleet", Dependents: []string{"fleet/b"}, Checkpoint: got.Job.Checkpoint}, *got.Job)
-	assert.Equal(t, sessions.RequestID("fleet/a", sessions.AttentionOpen{Source: raiseSource, Where: root, Message: "which name?"}), got.ID, "a named job keys the request")
+	assert.Equal(t, sessions.RequestID(root, sessions.AttentionOpen{Source: raiseSource, Where: root, Message: "which name?"}), got.ID, "the raiser is handed this id before its job is known")
 }
 
 func TestRaiseAttentionRefusesWhatAPersonCouldNotAnswer(t *testing.T) {
@@ -422,9 +422,8 @@ func TestRaiseAttentionRefusesWhatAPersonCouldNotAnswer(t *testing.T) {
 		{Summary: "which?", Options: []types.AttentionOption{{Means: "no label"}}},
 		{Summary: "which?", Options: []types.AttentionOption{{Label: "here"}, {Label: "Here"}}},
 		{Summary: "which?", Options: two},
-		{Summary: "which?", Job: "fleet/none"},
 	} {
-		_, err := raiseAttention(t.Context(), loc, raise, raiseStart())
+		_, err := raiseAttention(t.Context(), loc, raise, raiseStart(""))
 		require.ErrorIs(t, err, errBadRaise, "%+v", raise)
 	}
 	assert.Empty(t, openRequestIDs(t, root))
@@ -440,7 +439,7 @@ func TestWithdrawAttentionResolvesWhatItCites(t *testing.T) {
 	run := func(_ context.Context, ref string) (job.CapturedRun, error) {
 		return job.CapturedRun{Found: ref == "out7d9854884403"}, nil
 	}
-	raised, err := raiseAttention(t.Context(), loc, types.AttentionRaise{Summary: "which name?", Job: "fleet/a"}, raiseStart())
+	raised, err := raiseAttention(t.Context(), loc, types.AttentionRaise{Summary: "which name?"}, raiseStart("fleet/a"))
 	require.NoError(t, err)
 
 	for _, why := range []types.AttentionWithdrawal{
@@ -450,12 +449,12 @@ func TestWithdrawAttentionResolvesWhatItCites(t *testing.T) {
 		{Job: "fleet/none"},
 		{Job: "fleet/a"},
 	} {
-		_, err := withdrawAttention(t.Context(), loc, raised.ID, why, raiseStart(), run)
+		_, err := withdrawAttention(t.Context(), loc, raised.ID, why, raiseStart("fleet/a"), run)
 		require.ErrorIs(t, err, errUnresolved, "%+v", why)
 	}
 	assert.Equal(t, []string{raised.ID}, openRequestIDs(t, root), "a refused withdrawal leaves the request open")
 
-	got, err := withdrawAttention(t.Context(), loc, raised.ID, types.AttentionWithdrawal{Evidence: []string{"out7d9854884403", "answer.md"}}, raiseStart(), run)
+	got, err := withdrawAttention(t.Context(), loc, raised.ID, types.AttentionWithdrawal{Evidence: []string{"out7d9854884403", "answer.md"}}, raiseStart("fleet/a"), run)
 	require.NoError(t, err)
 	assert.True(t, got.Closed())
 	assert.False(t, got.Disposed, "a withdrawal is never an answer")

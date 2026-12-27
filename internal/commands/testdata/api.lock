@@ -329,6 +329,7 @@ flag session/limit
 flag session/no-all
 flag session/no-brief
 flag session/since
+flag shell/after-call
 flag shell/agent
 flag shell/agent-name
 flag shell/call-background
@@ -338,6 +339,7 @@ flag shell/duration
 flag shell/event
 flag shell/lease
 flag shell/message
+flag shell/no-after-call
 flag shell/no-call-background
 flag shell/no-message
 flag shell/no-observe

@@ -3639,6 +3639,12 @@ func ObjectFeedbackMark(v feedback.Mark, enums ffi.EnumCases) vm.Value {
 	return out
 }
 
+func ObjectAttentionEmitted(v types.AttentionEmitted) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("id", vm.StringValue(v.ID))
+	return out
+}
+
 func ObjectMarkdownSection(v types.MarkdownSection) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("anchor", vm.StringValue(v.Anchor))
@@ -6370,6 +6376,36 @@ func ObjectAgentFile(v types.AgentFile) vm.Value {
 	out.MapSet("path", vm.StringValue(v.Path))
 	out.MapSet("content", vm.StringValue(v.Content))
 	out.MapSet("hint", vm.StringValue(v.Hint))
+	return out
+}
+
+func ObjectAttentionRaise(v types.AttentionRaise) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("summary", vm.StringValue(v.Summary))
+	out.MapSet("detail", vm.StringValue(v.Detail))
+	itemsOptions := make([]vm.Value, len(v.Options))
+	for indexOptions := range v.Options {
+		itemsOptions[indexOptions] = ObjectAttentionOption(v.Options[indexOptions])
+	}
+	out.MapSet("options", vm.ListValue(itemsOptions))
+	itemsEvidence := make([]vm.Value, len(v.Evidence))
+	for indexEvidence := range v.Evidence {
+		itemsEvidence[indexEvidence] = vm.StringValue(v.Evidence[indexEvidence])
+	}
+	out.MapSet("evidence", vm.ListValue(itemsEvidence))
+	return out
+}
+
+func ObjectAttentionReason(v types.AttentionReason) vm.Value {
+	out := vm.NewMap()
+	itemsEvidence := make([]vm.Value, len(v.Evidence))
+	for indexEvidence := range v.Evidence {
+		itemsEvidence[indexEvidence] = vm.StringValue(v.Evidence[indexEvidence])
+	}
+	out.MapSet("evidence", vm.ListValue(itemsEvidence))
+	out.MapSet("job", vm.StringValue(v.Job))
+	out.MapSet("repeats", vm.StringValue(v.Repeats))
+	out.MapSet("note", vm.StringValue(v.Note))
 	return out
 }
 

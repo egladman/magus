@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/agent"
@@ -1477,6 +1479,50 @@ func TestShellDurationRecordsTheToolAndPasses(t *testing.T) {
 	event := events[0]
 	event.Time, event.Origin, event.Workspace, event.Request, event.Response = time.Time{}, jobtypes.Origin{}, "", journal.Payload{}, journal.Payload{}
 	assert.Equal(t, journal.Call{Kind: journal.CallKindAgentCommand, Name: "Bash", Outcome: journal.OutcomeOK, Duration: 420 * time.Millisecond, Preview: "observed"}, event)
+}
+
+// afterCallSuite runs the shell command's --after-call form and keeps what it logged.
+type afterCallSuite struct {
+	suite.Suite
+	root     string
+	cacheDir string
+	out      bytes.Buffer
+	logged   bytes.Buffer
+}
+
+func TestAfterCall(t *testing.T) { suite.Run(t, new(afterCallSuite)) }
+
+func (s *afterCallSuite) SetupTest() {
+	testkit.Isolate(s.T())
+	s.out.Reset()
+	s.logged.Reset()
+	s.root, s.cacheDir = s.T().TempDir(), s.T().TempDir()
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&s.logged, nil)))
+	s.T().Cleanup(func() { slog.SetDefault(prev) })
+}
+
+func (s *afterCallSuite) at() context.Context {
+	return WithLocation(s.T().Context(), s.cacheDir, s.root, "")
+}
+
+func (s *afterCallSuite) TestAfterCallNeverDenies() {
+	envelope := `{"session_id":"s1","tool_name":"Bash","tool_input":{"command":"git stash"},"tool_response":{"stderr":"magus:attention-emitted 0123456789abcdef0123456789abcdef"}}`
+
+	s.Require().NoError(hookStdin(s.at(), strings.NewReader(envelope), &s.out, []string{"--after-call", "-o", "json"}))
+
+	s.Empty(s.out.String(), "it prints no verdict")
+	s.Contains(s.logged.String(), "--after-call files nothing yet")
+	events, err := loggedCalls(s.at(), s.cacheDir, 1)
+	s.Require().NoError(err)
+	s.Empty(events, "it records nothing")
+}
+
+func (s *afterCallSuite) TestAfterCallNeverDeniesUnreadableInput() {
+	s.Require().NoError(hookStdin(s.at(), iotest.ErrReader(errors.New("cut off")), &s.out, []string{"--after-call"}))
+
+	s.Empty(s.out.String())
+	s.Contains(s.logged.String(), "cut off")
 }
 
 // installHostRows writes the tool rows directory install writes for host under the working

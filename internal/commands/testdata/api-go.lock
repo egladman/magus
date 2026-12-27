@@ -707,7 +707,9 @@ github.com/egladman/magus/std.MagusRun func(ctx context.Context, args []string, 
 github.com/egladman/magus/std.MagusSessionMark func(ctx context.Context, _ github.com/egladman/magus/types.Session, mark map[string]any) (github.com/egladman/magus/types/feedback.Mark, error)
 github.com/egladman/magus/std.MagusSessionMarks func(ctx context.Context, _ github.com/egladman/magus/types.Session) ([]github.com/egladman/magus/types/feedback.Mark, error)
 github.com/egladman/magus/std.MagusSessionOpen func(ctx context.Context, opts github.com/egladman/magus/types/feedback.ReadOptions) (github.com/egladman/magus/types.Session, error)
+github.com/egladman/magus/std.MagusSessionRaise func(ctx context.Context, _ github.com/egladman/magus/types.Session, r github.com/egladman/magus/types.AttentionRaise) (github.com/egladman/magus/types.AttentionEmitted, error)
 github.com/egladman/magus/std.MagusSessionTrail func(ctx context.Context, s github.com/egladman/magus/types.Session) (github.com/egladman/magus/types/feedback.Report, error)
+github.com/egladman/magus/std.MagusSessionWithdraw func(ctx context.Context, _ github.com/egladman/magus/types.Session, id string, why github.com/egladman/magus/types.AttentionReason) (github.com/egladman/magus/types.AttentionEmitted, error)
 github.com/egladman/magus/std.MagusStats func(ctx context.Context, kind string) (github.com/egladman/magus/types.KnowledgeStats, error)
 github.com/egladman/magus/std.MagusSymbolIndexDigest func(ctx context.Context, languages []string, projects []string) (github.com/egladman/magus/types.SymbolIndexDigest, error)
 github.com/egladman/magus/std.MagusSymbols func(ctx context.Context, languages []string, scope []string) (github.com/egladman/magus/types.Symbols, error)
@@ -1165,6 +1167,8 @@ github.com/egladman/magus/types.AttentionAnswer.Option field string "json:\"opti
 github.com/egladman/magus/types.AttentionAnswer.Origin field AttentionOrigin "json:\"origin\""
 github.com/egladman/magus/types.AttentionAnswer.Text field string "json:\"text,omitempty\""
 github.com/egladman/magus/types.AttentionAnswer.Time field int64 "json:\"time\""
+github.com/egladman/magus/types.AttentionEmitted type struct
+github.com/egladman/magus/types.AttentionEmitted.ID field string "json:\"id\""
 github.com/egladman/magus/types.AttentionJob type struct
 github.com/egladman/magus/types.AttentionJob.Checkpoint field string "json:\"checkpoint,omitempty\""
 github.com/egladman/magus/types.AttentionJob.Dependents field []string "json:\"dependents,omitempty\""
@@ -1191,9 +1195,13 @@ github.com/egladman/magus/types.AttentionOrigin.User field string "json:\"user,o
 github.com/egladman/magus/types.AttentionRaise type struct
 github.com/egladman/magus/types.AttentionRaise.Detail field string "json:\"detail,omitempty\""
 github.com/egladman/magus/types.AttentionRaise.Evidence field []string "json:\"evidence,omitempty\""
-github.com/egladman/magus/types.AttentionRaise.Job field string "json:\"job,omitempty\""
 github.com/egladman/magus/types.AttentionRaise.Options field []AttentionOption "json:\"options,omitempty\""
 github.com/egladman/magus/types.AttentionRaise.Summary field string "json:\"summary\""
+github.com/egladman/magus/types.AttentionReason type struct
+github.com/egladman/magus/types.AttentionReason.Evidence field []string "json:\"evidence,omitempty\""
+github.com/egladman/magus/types.AttentionReason.Job field string "json:\"job,omitempty\""
+github.com/egladman/magus/types.AttentionReason.Note field string "json:\"note,omitempty\""
+github.com/egladman/magus/types.AttentionReason.Repeats field string "json:\"repeats,omitempty\""
 github.com/egladman/magus/types.AttentionRequest type struct
 github.com/egladman/magus/types.AttentionRequest.Answer field *AttentionAnswer "json:\"answer,omitempty\""
 github.com/egladman/magus/types.AttentionRequest.Detail field string "json:\"detail,omitempty\""

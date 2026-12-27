@@ -557,24 +557,14 @@ func buildMagus(sess *buzz.Session, tr *Tracer) vm.Value {
 	}))
 
 	// The real shape parser pulls vcs and os/user into the WASM playground,
-	// so shape answers as an unreadable line. mark echoes a zero row, as
-	// job.put does.
-
-	m.MapSet("magus__Session__trail", function("magus.Session.trail", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
-		return bridge.ObjectFeedbackReport(feedback.Report{}), nil
-	}))
+	// so shape answers as an unreadable line.
 	guard.MapSet("shape", function("magus.guard.shape", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
 		return vm.StringValue(""), nil
 	}))
 	guard.MapSet("shapes", function("magus.guard.shapes", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
 		return vm.ListValue(nil), nil
 	}))
-	m.MapSet("magus__Session__marks", function("magus.Session.marks", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
-		return vm.ListValue(nil), nil
-	}))
-	m.MapSet("magus__Session__mark", function("magus.Session.mark", func(ctx context.Context, _ []vm.Value) (vm.Value, error) {
-		return bridge.ObjectFeedbackMark(feedback.Mark{}, ffi.SessionEnums(ctx, sess, "magus")), nil
-	}))
+	addSessionMembers(m, sess)
 
 	// A tier is proven from a checkout's diff and go list, neither of which the sandbox has,
 	// so assess raises rather than answer a tier nothing measured.
@@ -640,6 +630,25 @@ func buildMagus(sess *buzz.Session, tr *Tracer) vm.Value {
 	}
 
 	return m
+}
+
+// addSessionMembers stubs the Session object's methods. mark echoes a zero row, as job.put
+// does. raise and withdraw emit nothing, so the id they answer is empty.
+func addSessionMembers(m vm.Value, sess *buzz.Session) {
+	m.MapSet("magus__Session__trail", function("magus.Session.trail", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
+		return bridge.ObjectFeedbackReport(feedback.Report{}), nil
+	}))
+	m.MapSet("magus__Session__marks", function("magus.Session.marks", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
+		return vm.ListValue(nil), nil
+	}))
+	m.MapSet("magus__Session__mark", function("magus.Session.mark", func(ctx context.Context, _ []vm.Value) (vm.Value, error) {
+		return bridge.ObjectFeedbackMark(feedback.Mark{}, ffi.SessionEnums(ctx, sess, "magus")), nil
+	}))
+	emitted := func(_ context.Context, _ []vm.Value) (vm.Value, error) {
+		return bridge.ObjectAttentionEmitted(types.AttentionEmitted{}), nil
+	}
+	m.MapSet("magus__Session__raise", function("magus.Session.raise", emitted))
+	m.MapSet("magus__Session__withdraw", function("magus.Session.withdraw", emitted))
 }
 
 // recordMethod removes the receiver before a tracing stub reads user arguments.

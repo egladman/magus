@@ -486,7 +486,8 @@ var magusObjects = []Object{
 	},
 	{
 		Name: "Session",
-		Doc:  "Which session guard record a read covers, and inside which window: magus\\session(opts).",
+		Doc: "Which session guard record a read covers, and inside which window: magus\\session(opts). raise and " +
+			"withdraw read no record and ignore both.",
 		Methods: []Method{
 			{
 				Name: "trail",
@@ -518,6 +519,31 @@ var magusObjects = []Object{
 				Returns: []Ret{{Object: `magus\feedback\Mark`}},
 				Raises:  true,
 				Impl:    MagusSessionMark,
+			},
+			{
+				Name: "raise",
+				Doc: "Raise a question for a person: {summary, detail, options, evidence}. summary is the one line a " +
+					"listing shows. options are the answers offered, each {label, means, recommended}, at most one " +
+					"recommended. evidence holds output refs or paths. Returns {id}, the request's id. This only emits the " +
+					"request and prints one marker line to stderr. The guard's after-call hook is what files it, with the " +
+					"caller and job it knows, so the request names neither. A dry run emits nothing and returns an empty " +
+					"id. Raises on a request a person could not answer, and MGS1022 outside a workspace.",
+				Args:    []Arg{{Name: "request", Object: "AttentionRaise"}},
+				Returns: []Ret{{Object: "AttentionEmitted"}},
+				Raises:  true,
+				Impl:    MagusSessionRaise,
+			},
+			{
+				Name: "withdraw",
+				Doc: "Withdraw the request id names, for its raiser, once it is moot. why sets exactly one of evidence " +
+					"(the output refs or paths that hold the answer), job (the one that ended or carries the work now) and " +
+					"repeats (the request it repeats), and may add a note. Returns {id}. Emitted and filed as raise is, so " +
+					"the request stays open until the hook files the withdrawal. A dry run emits nothing. Raises when why " +
+					"cites none or several, and MGS1022 outside a workspace.",
+				Args:    []Arg{{Name: "id"}, {Name: "why", Object: "AttentionReason"}},
+				Returns: []Ret{{Object: "AttentionEmitted"}},
+				Raises:  true,
+				Impl:    MagusSessionWithdraw,
 			},
 		},
 	},

@@ -698,6 +698,8 @@ const (
 	FlagSessionLimit = "limit"
 	// session: --since
 	FlagSessionSince = "since"
+	// shell: --after-call
+	FlagShellAfterCall = "after-call"
 	// shell: --agent
 	FlagShellAgent = "agent"
 	// shell: --agent-name
@@ -1136,6 +1138,7 @@ type ShellFlags struct {
 	Duration       time.Duration // --duration
 	CallDigest     string        // --call-digest
 	ResultDigest   string        // --result-digest
+	AfterCall      bool          // --[no-]after-call
 }
 
 // BindShell registers `magus shell`'s flags on fs and returns the destination.
@@ -1164,6 +1167,8 @@ func BindShell(fs *flag.FlagSet) *ShellFlags {
 	command.DurationVar(fs, &f.Duration, FlagShellDuration, 0, "ms", "Read the input as a tool's name and record how long the host says it ran (e.g. 420ms), without judging: the verdict is always pass. Bare numbers are milliseconds.")
 	fs.StringVar(&f.CallDigest, FlagShellCallDigest, "", "With --duration, a fingerprint of the call the host ran, so a repeat of it can be counted; never the call's text")
 	fs.StringVar(&f.ResultDigest, FlagShellResultDigest, "", "With --duration, a fingerprint of the call's result, so an equal answer can be told from a changed one; never the result's text. Absent means the host gave none, and the record says so")
+	fs.BoolVar(&f.AfterCall, FlagShellAfterCall, false, "Read the input as the host's own after-call payload, to file the attention requests that call emitted, without judging it. Filing is not built yet: nothing is recorded, and a warning says so")
+	command.NegatedBoolVar(fs, &f.AfterCall, FlagShellAfterCall)
 	return &f
 }
 

@@ -552,6 +552,39 @@ func MagusSessionMark(ctx context.Context, _ types.Session, mark map[string]any)
 	return MagusFeedbackMark(ctx, mark)
 }
 
+// MagusSessionRaise answers Session.raise.
+// It leaves r for the guard's after-call hook to file.
+func MagusSessionRaise(ctx context.Context, _ types.Session, r types.AttentionRaise) (types.AttentionEmitted, error) {
+	return emitAttention(ctx, "session.raise", jobs.Emission{Raise: &r})
+}
+
+// MagusSessionWithdraw answers Session.withdraw.
+// It leaves the withdrawal for the guard's after-call hook to file.
+func MagusSessionWithdraw(ctx context.Context, _ types.Session, id string, why types.AttentionReason) (types.AttentionEmitted, error) {
+	return emitAttention(ctx, "session.withdraw", jobs.Emission{Withdraw: id, Why: &why})
+}
+
+// emitAttention emits e from this process. The hook later matches the arguments and
+// directory recorded here against the command it saw run.
+func emitAttention(ctx context.Context, member string, e jobs.Emission) (types.AttentionEmitted, error) {
+	if jobs.HasSnapshot(ctx) {
+		return types.AttentionEmitted{}, fmt.Errorf("magus\\%s: a guard rule judges a call and asks nobody, so it cannot emit a request", member)
+	}
+	ws := types.WorkspaceFromContext(ctx)
+	if ws == nil {
+		return types.AttentionEmitted{}, errorNoWorkspace(member)
+	}
+	if types.Stubbed(ctx, "magus."+member) {
+		return types.AttentionEmitted{}, nil
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return types.AttentionEmitted{}, err
+	}
+	e.Argv, e.Dir = os.Args, dir
+	return jobs.EmitAttention(ctx, jobs.Location{Root: ws.Root()}, e, os.Stderr)
+}
+
 // MagusWorkspaceJobs answers Workspace.jobs.
 // It reads the workspace on ctx and raises MGS1022 outside one.
 func MagusWorkspaceJobs(ctx context.Context, _ types.MagusWorkspace) (types.JobList, error) {

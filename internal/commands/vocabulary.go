@@ -26,6 +26,7 @@ var vocabulary = []concept{
 	{Flag: "ack"},
 	{Flag: "add"},
 	{Flag: "after"},
+	{Flag: "after-call"},
 	{Flag: "against"},
 	{Flag: "agent"},
 	{Flag: "agent-name"},

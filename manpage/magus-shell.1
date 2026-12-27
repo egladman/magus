@@ -73,6 +73,9 @@ not block every tool call.
 .SH OPTIONS
 .RS
 .TP
+\fB\-\-[no\-]after\-call\fR (default: off)
+Read the input as the host's own after\-call payload, to file the attention requests that call emitted, without judging it. Filing is not built yet: nothing is recorded, and a warning says so
+.TP
 \fB\-\-agent\fR \fIstring\fR
 The host's id for the subagent making this call, empty for the main conversation; a subagent magus saw spawned is graded under its job
 .TP
@@ -128,7 +131,7 @@ The form of the hook calling, such as sh or buzz; the once\-per\-session notices
 .RS
 .TP
 \fB0\fR
-The input is allowed: pass, or advise, which attaches context and does not block. \-\-observe and \-\-message always land here, because they judge nothing. An EMPTY input is also 0: a wrapper that hands this nothing must not block every tool call.
+The input is allowed: pass, or advise, which attaches context and does not block. \-\-observe, \-\-message and \-\-after\-call always land here, because they judge nothing. An EMPTY input is also 0: a wrapper that hands this nothing must not block every tool call.
 .TP
 \fB1\fR
 Not returned by a verdict. A wrapper should treat anything other than 2 as allowed rather than enumerating codes, so that a future signal added here does not start blocking commands.

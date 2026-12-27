@@ -85,14 +85,30 @@ type AttentionAnswer struct {
 }
 
 // AttentionRaise is the request a caller raises for a person. Summary is the one line
-// a listing shows. Evidence holds output refs or paths. Job is the job the request
-// concerns.
+// a listing shows. Evidence holds output refs or paths. A raiser names no job: magus
+// stamps the one it holds.
 type AttentionRaise struct {
 	Summary  string            `json:"summary"`
 	Detail   string            `json:"detail,omitempty"`
 	Options  []AttentionOption `json:"options,omitempty"`
 	Evidence []string          `json:"evidence,omitempty"`
-	Job      string            `json:"job,omitempty"`
+}
+
+// AttentionReason is why a raiser withdraws its request. Exactly one of the first three
+// is set. Evidence is the output refs or paths that hold the answer it found. Job is the
+// job that ended or carries the work now. Repeats is the request it repeats. Note is
+// prose beside them.
+type AttentionReason struct {
+	Evidence []string `json:"evidence,omitempty"`
+	Job      string   `json:"job,omitempty"`
+	Repeats  string   `json:"repeats,omitempty"`
+	Note     string   `json:"note,omitempty"`
+}
+
+// AttentionEmitted is what raising or withdrawing answers. ID names the request, which
+// the queue holds only once the guard's after-call hook files the emission.
+type AttentionEmitted struct {
+	ID string `json:"id"`
 }
 
 // AttentionWithdrawal is why a request's raiser withdrew it. Exactly one of three is

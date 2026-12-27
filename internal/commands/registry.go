@@ -1619,6 +1619,7 @@ not block every tool call.`,
 		{Name: "duration", Kind: command.Duration, Effect: command.EffectLocalWrite, Unit: "ms", Doc: "Read the input as a tool's name and record how long the host says it ran (e.g. 420ms), without judging: the verdict is always pass"},
 		{Name: "call-digest", Kind: command.String, Doc: "With --duration, a fingerprint of the call the host ran, so a repeat of it can be counted; never the call's text"},
 		{Name: "result-digest", Kind: command.String, Doc: "With --duration, a fingerprint of the call's result, so an equal answer can be told from a changed one; never the result's text. Absent means the host gave none, and the record says so"},
+		{Name: "after-call", Kind: command.Bool, Effect: command.EffectLocalWrite, Default: false, Doc: "Read the input as the host's own after-call payload, to file the attention requests that call emitted, without judging it. Filing is not built yet: nothing is recorded, and a warning says so"},
 	},
 	Examples: []command.Example{
 		{Comment: "Check one command", Command: "magus shell 'go test ./...'"},
@@ -1634,7 +1635,7 @@ not block every tool call.`,
 	// and runs the command on 0, so a wrapper author has to be told that advise passes
 	// and that 2 is overloaded.
 	ExitStatus: []command.ExitCode{
-		{Code: 0, Meaning: "The input is allowed: pass, or advise, which attaches context and does not block. --observe and --message always land here, because they judge nothing. An EMPTY input is also 0: a wrapper that hands this nothing must not block every tool call."},
+		{Code: 0, Meaning: "The input is allowed: pass, or advise, which attaches context and does not block. --observe, --message and --after-call always land here, because they judge nothing. An EMPTY input is also 0: a wrapper that hands this nothing must not block every tool call."},
 		{Code: 1, Meaning: "Not returned by a verdict. A wrapper should treat anything other than 2 as allowed rather than enumerating codes, so that a future signal added here does not start blocking commands."},
 		{Code: 2, Meaning: "A DENIED command or path, and also input that could not be READ - the two share the code deliberately: a guard that could not parse its input has not cleared the command either, so a host that blocks on 2 fails closed in both cases. Misuse (an unquoted command, an unknown flag) is also 2."},
 	},

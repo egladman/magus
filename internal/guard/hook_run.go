@@ -29,6 +29,10 @@ func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, 
 	ctx, started := takeHookStamps(ctx)
 	ctx, cancelInherited, deadlineErr := takeDelegation(ctx)
 	defer cancelInherited()
+	if sf.AfterCall {
+		afterCall(ctx, in)
+		return nil
+	}
 	// A deadline the handing magus spent is answered as a deny, never as an exit: a host
 	// reads a failed guard as no verdict. --observe and --message carry no verdict to deny.
 	if deadlineErr != nil && !sf.Observe && !sf.Message && sf.Duration == 0 {
@@ -184,6 +188,18 @@ func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, 
 			attr.Error(err), attr.Component("magus shell"))
 	}
 	return exitErr
+}
+
+// afterCall reads a finished call's envelope. The call already ran, so a failure here is
+// logged and never denied.
+//
+// TODO: file the attention requests the envelope's reply names.
+func afterCall(ctx context.Context, in io.Reader) {
+	log := slog.With(attr.Component("magus shell"))
+	if _, err := readGuardInput(in); err != nil {
+		log.WarnContext(ctx, "the after-call payload could not be read", attr.Error(err))
+	}
+	log.WarnContext(ctx, "--after-call files nothing yet, so an attention request this call emitted stays unfiled")
 }
 
 // judgeOrHandOn judges req here. A judgment that refuses the call can offer

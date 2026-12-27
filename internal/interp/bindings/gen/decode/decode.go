@@ -169,6 +169,145 @@ func decodeAgentFile(v vm.Value, path string) (types.AgentFile, error) {
 	return out, nil
 }
 
+// DecodeAttentionOption decodes a Buzz AttentionOption, an object instance or a map, into a types.AttentionOption.
+func DecodeAttentionOption(v vm.Value) (types.AttentionOption, error) {
+	return decodeAttentionOption(v, "attentionOption")
+}
+
+func decodeAttentionOption(v vm.Value, path string) (types.AttentionOption, error) {
+	var out types.AttentionOption
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "AttentionOption", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "label":
+			sLabel, err := decodeString(item, path+".label")
+			if err != nil {
+				return out, err
+			}
+			out.Label = sLabel
+		case "means":
+			sMeans, err := decodeString(item, path+".means")
+			if err != nil {
+				return out, err
+			}
+			out.Means = sMeans
+		case "recommended":
+			bRecommended, err := decodeBool(item, path+".recommended")
+			if err != nil {
+				return out, err
+			}
+			out.Recommended = bRecommended
+		default:
+			return out, unknownMember(path, "AttentionOption", key)
+		}
+	}
+	return out, nil
+}
+
+// DecodeAttentionRaise decodes a Buzz AttentionRaise, an object instance or a map, into a types.AttentionRaise.
+func DecodeAttentionRaise(v vm.Value) (types.AttentionRaise, error) {
+	return decodeAttentionRaise(v, "attentionRaise")
+}
+
+func decodeAttentionRaise(v vm.Value, path string) (types.AttentionRaise, error) {
+	var out types.AttentionRaise
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "AttentionRaise", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "summary":
+			sSummary, err := decodeString(item, path+".summary")
+			if err != nil {
+				return out, err
+			}
+			out.Summary = sSummary
+		case "detail":
+			sDetail, err := decodeString(item, path+".detail")
+			if err != nil {
+				return out, err
+			}
+			out.Detail = sDetail
+		case "options":
+			listOptions, err := decodeList(item, path+".options", "[AttentionOption]")
+			if err != nil {
+				return out, err
+			}
+			if len(listOptions) > 0 {
+				itemsOptions := make([]types.AttentionOption, len(listOptions))
+				for indexOptions, itemOptions := range listOptions {
+					xOptionsItem, err := decodeAttentionOption(itemOptions, fmt.Sprintf("%s[%d]", path+".options", indexOptions))
+					if err != nil {
+						return out, err
+					}
+					itemsOptions[indexOptions] = xOptionsItem
+				}
+				out.Options = itemsOptions
+			}
+		case "evidence":
+			strsEvidence, err := decodeStringList(item, path+".evidence")
+			if err != nil {
+				return out, err
+			}
+			out.Evidence = strsEvidence
+		default:
+			return out, unknownMember(path, "AttentionRaise", key)
+		}
+	}
+	return out, nil
+}
+
+// DecodeAttentionReason decodes a Buzz AttentionReason, an object instance or a map, into a types.AttentionReason.
+func DecodeAttentionReason(v vm.Value) (types.AttentionReason, error) {
+	return decodeAttentionReason(v, "attentionReason")
+}
+
+func decodeAttentionReason(v vm.Value, path string) (types.AttentionReason, error) {
+	var out types.AttentionReason
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "AttentionReason", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "evidence":
+			strsEvidence, err := decodeStringList(item, path+".evidence")
+			if err != nil {
+				return out, err
+			}
+			out.Evidence = strsEvidence
+		case "job":
+			sJob, err := decodeString(item, path+".job")
+			if err != nil {
+				return out, err
+			}
+			out.Job = sJob
+		case "repeats":
+			sRepeats, err := decodeString(item, path+".repeats")
+			if err != nil {
+				return out, err
+			}
+			out.Repeats = sRepeats
+		case "note":
+			sNote, err := decodeString(item, path+".note")
+			if err != nil {
+				return out, err
+			}
+			out.Note = sNote
+		default:
+			return out, unknownMember(path, "AttentionReason", key)
+		}
+	}
+	return out, nil
+}
+
 // DecodeBaseBranch decodes a Buzz BaseBranch, an object instance or a map, into a types.BaseBranch.
 func DecodeBaseBranch(v vm.Value) (types.BaseBranch, error) {
 	return decodeBaseBranch(v, "baseBranch")
