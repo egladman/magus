@@ -670,7 +670,6 @@ func (p *checkPrelude) sync(imported []ast.Node, homes map[*ast.ObjectDecl]*decl
 	return p
 }
 
-// clone copies p for a sub-session, whose own imports must not reach p.
 // adoptConformance gives each registered object the conformance its module's
 // own compile resolved. That compile runs after the module's declarations are
 // registered here, so every sync looks again.
@@ -695,6 +694,7 @@ func (p *checkPrelude) adoptConformance(homes map[*ast.ObjectDecl]*declHome) {
 	}
 }
 
+// clone copies p for a sub-session, whose own imports must not reach p.
 func (p *checkPrelude) clone() *checkPrelude {
 	if p == nil {
 		return nil
