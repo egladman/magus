@@ -78,7 +78,7 @@ const (
 	// compat: see sessions.GateScope.Unscoped.
 	gateUnscoped
 	// gateNarrow is no passing gate at this commit, and passing narrow runs
-	// covering every file changed since the last one (narrowCoverageAt).
+	// covering every file changed since the last one (readNarrowCoverage).
 	gateNarrow
 	// gateUnrun is a branch gate at this commit that passed everything this
 	// host could run. What it could not run is owed to PR CI.
@@ -89,7 +89,7 @@ const (
 	gateRemote
 )
 
-// gateCoverageAt reads the run log for gate invocations built from commit.
+// readGateCoverage reads the run log for gate invocations built from commit.
 //
 // COMMIT, not tree state. An exact tree match is available -- the checkpoint digest would
 // give it -- and it is the wrong threshold: it invalidates on the first comment typo after
@@ -99,7 +99,7 @@ const (
 //
 // Empty commit, or no run log, reports nothing known: this rule stands down rather than
 // refusing on an absence it cannot account for.
-func gateCoverageAt(runsDir, commit string) gateCoverage {
+func readGateCoverage(runsDir, commit string) gateCoverage {
 	if runsDir == "" || !matchableRevision(commit) {
 		return gateUnknown
 	}
@@ -132,7 +132,7 @@ func gateCoverageAt(runsDir, commit string) gateCoverage {
 	return out
 }
 
-// gateVerdictAt is the verdict the gate recorded for commit in the repository's session
+// readGateVerdict is the verdict the gate recorded for commit in the repository's session
 // store, or gateUnknown when there is none to read.
 //
 // Consulted before the run log, because the store is keyed by the commit a gate ran AT,
@@ -140,8 +140,8 @@ func gateCoverageAt(runsDir, commit string) gateCoverage {
 // one commit behind HEAD, which is every gate after a commit that was not rebuilt, reads
 // as absent in the log while the redundancy check (MGS3010) refuses to run it again: two
 // rules each blocking the only way past the other.
-func gateVerdictAt(ctx context.Context, workspace, commit string) gateCoverage {
-	cover, _ := readGateHistory(ctx, workspace).recordAt(commit)
+func readGateVerdict(ctx context.Context, workspace, commit string) gateCoverage {
+	cover, _ := readGateHistory(ctx, workspace).findRecord(commit)
 	return cover
 }
 
@@ -199,8 +199,8 @@ func (h gateHistory) passedBranchGates() []sessions.GateRecord {
 	return out
 }
 
-// recordAt is the verdict h holds for commit, with the record it read.
-func (h gateHistory) recordAt(commit string) (gateCoverage, sessions.GateRecord) {
+// findRecord is the verdict h holds for commit, with the record it read.
+func (h gateHistory) findRecord(commit string) (gateCoverage, sessions.GateRecord) {
 	if !h.read || !matchableRevision(commit) {
 		return gateUnknown, sessions.GateRecord{}
 	}
@@ -442,7 +442,7 @@ func pushCoverageWithin(ctx context.Context, budget time.Duration, deps Dependen
 	}
 	at := hook
 	if push.relocated {
-		at = hookLocationAt(deps, push.dir)
+		at = locateHook(deps, push.dir)
 	}
 	ev = pushEvidence{commit: pushStep(ctx, r, phasePushRevision, func() string { return deps.revision(ctx, push.dir, push.rev) })}
 	dir := cmp.Or(push.dir, at.workspace)
@@ -462,18 +462,18 @@ func pushCoverageWithin(ctx context.Context, budget time.Duration, deps Dependen
 func (ev *pushEvidence) readGates(ctx context.Context, r *pushReads, deps Dependencies, at location, dir string) gateLineage {
 	gates := pushStep(ctx, r, phasePushGateHistory, func() gateHistory { return readGateHistory(ctx, at.workspace) })
 	var rec sessions.GateRecord
-	ev.cover, rec = gates.recordAt(ev.commit)
+	ev.cover, rec = gates.findRecord(ev.commit)
 	if ev.cover == gateUnrun {
 		ev.unrun = rec
 	}
 	if ev.cover == gateUnknown {
-		ev.cover = pushStep(ctx, r, phasePushRunLog, func() gateCoverage { return gateCoverageAt(workspaceRunsDir(at.cacheDir), ev.commit) })
+		ev.cover = pushStep(ctx, r, phasePushRunLog, func() gateCoverage { return readGateCoverage(workspaceRunsDir(at.cacheDir), ev.commit) })
 	}
 	var lineage gateLineage
 	// A replay (cherry-pick, rebase) mints new commits over a tree a gate already passed.
 	if ev.cover != gatePassed {
 		lineage = pushStep(ctx, r, phasePushLineage, func() gateLineage {
-			return gateLineageAt(ctx, deps.VCS, dir, ev.commit, gates)
+			return readGateLineage(ctx, deps.VCS, dir, ev.commit, gates)
 		})
 		if lineage.replayed {
 			ev.cover, ev.replay = gatePassed, lineage.replay
@@ -485,7 +485,7 @@ func (ev *pushEvidence) readGates(ctx context.Context, r *pushReads, deps Depend
 			waived bool
 		}
 		got := pushStep(ctx, r, phasePushWaiver, func() waiver {
-			w, waived := gateWaiverAt(at, ev.commit)
+			w, waived := findGateWaiver(at, ev.commit)
 			return waiver{w, waived}
 		})
 		if got.waived {
@@ -518,7 +518,7 @@ func (ev *pushEvidence) readUngated(ctx context.Context, r *pushReads, deps Depe
 	case gateAbsent, gateIncomplete, gateProjectScoped, gateUnscoped:
 		ev.narrow = pushStep(ctx, r, phasePushNarrow, func() narrowCoverage {
 			n, err := awaitDeadline(ctx, func() (narrowCoverage, error) {
-				return narrowCoverageAt(ctx, deps, at, dir, ev.commit, lineage), nil
+				return readNarrowCoverage(ctx, deps, at, dir, ev.commit, lineage), nil
 			})
 			if err != nil {
 				return narrowCoverage{}
@@ -690,11 +690,11 @@ type locatedCall struct {
 // runs them, each with the directory it runs in, starting from cwd. first stops at the
 // first match. False when the line does not parse.
 func locateCalls(command string, d Dialect, cwd string, match func(hint.Invocation) bool, first bool) ([]locatedCall, bool) {
-	return locateCallsAt(command, d, shellDir{dir: cwd, known: true}, match, first)
+	return locateCallsWithin(command, d, shellDir{dir: cwd, known: true}, match, first)
 }
 
-// locateCallsAt is locateCalls for a line that starts at start.
-func locateCallsAt(command string, d Dialect, start shellDir, match func(hint.Invocation) bool, first bool) ([]locatedCall, bool) {
+// locateCallsWithin is locateCalls for a line that starts at start.
+func locateCallsWithin(command string, d Dialect, start shellDir, match func(hint.Invocation) bool, first bool) ([]locatedCall, bool) {
 	f, err := parseFile(command, d)
 	if err != nil {
 		return nil, false
@@ -1014,18 +1014,18 @@ func vcsRelocates(program string, args []string) bool {
 // gitPushSite is parsePush for git: where its -C chain leads from at, and the revision the
 // refspec names.
 func gitPushSite(args []*syntax.Word, at shellDir) (pushSite, bool) {
-	at, g, ok := gitCallAt(args, at)
+	at, g, ok := parseGitCall(args, at)
 	if !ok {
 		return pushSite{}, false
 	}
 	return pushSite{dir: at.dir, relocated: at.moved, rev: pushedRev(args[g.at+1:])}, true
 }
 
-// gitCallAt is where a git call spelled with args runs, starting from at, and the literal
+// parseGitCall is where a git call spelled with args runs, starting from at, and the literal
 // prefix of its argv as git reads it. False when a word git reads before its subcommand is
 // not literal, since a variable there may be the subcommand itself, or when --git-dir or
 // --work-tree name the repository by a path no checkout can be read off.
-func gitCallAt(args []*syntax.Word, at shellDir) (shellDir, gitCommand, bool) {
+func parseGitCall(args []*syntax.Word, at shellDir) (shellDir, gitCommand, bool) {
 	lits := make([]string, 0, len(args))
 	for _, w := range args {
 		lit, ok := literalArg(w.Parts)
@@ -1207,10 +1207,10 @@ type gateLineage struct {
 	descends bool
 }
 
-// gateLineageAt places commit, in the checkout holding dir, against the
+// readGateLineage places commit, in the checkout holding dir, against the
 // passing branch gates h holds. An unread revision places nothing, so the
 // push is graded by its commit alone.
-func gateLineageAt(ctx context.Context, opts types.VCSOptions, dir, commit string, h gateHistory) gateLineage {
+func readGateLineage(ctx context.Context, opts types.VCSOptions, dir, commit string, h gateHistory) gateLineage {
 	gates := h.passedBranchGates()
 	if dir == "" || !matchableRevision(commit) || len(gates) == 0 {
 		return gateLineage{}

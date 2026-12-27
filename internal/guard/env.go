@@ -24,10 +24,10 @@ import (
 // prefix, an `env NAME=value` or `env -u NAME` operand, or an `export`. A bare
 // `NAME=value` statement is not one: it sets a shell variable no child process sees.
 func misconfiguredMagusEnv(command string, d Dialect) (name, msg string, ok bool) {
-	return misconfiguredMagusEnvAt(command, d, 0)
+	return findMisconfiguredMagusEnv(command, d, 0)
 }
 
-func misconfiguredMagusEnvAt(command string, d Dialect, depth int) (name, msg string, ok bool) {
+func findMisconfiguredMagusEnv(command string, d Dialect, depth int) (name, msg string, ok bool) {
 	if depth > writeScanDepth {
 		return "", "", false
 	}
@@ -52,7 +52,7 @@ func misconfiguredMagusEnvAt(command string, d Dialect, depth int) (name, msg st
 			words := literalWords(n.Args)
 			names = append(names, envOperandNames(words)...)
 			if script, isShell := shellPayload(words); isShell {
-				if inner, innerMsg, found := misconfiguredMagusEnvAt(script, d, depth+1); found {
+				if inner, innerMsg, found := findMisconfiguredMagusEnv(script, d, depth+1); found {
 					name, msg, ok = inner, innerMsg, true
 					return false
 				}

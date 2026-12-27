@@ -2251,22 +2251,22 @@ func TestLoadApprovedBuiltinsWithoutAnAuthority(t *testing.T) {
 
 // Push facts come from the checkout's version control: a detached checkout names no
 // branch, and a directory under none is unknown.
-func TestCheckoutStateAt(t *testing.T) {
+func TestReadCheckoutState(t *testing.T) {
 	repo := testkit.NewRepository(t, map[string]string{"README": "x\n"})
 	root := repo.Root()
 	repo.Git("update-ref", "refs/remotes/origin/main", "HEAD")
 
-	got := checkoutStateAt(withSecrets(t.Context()), root)
+	got := readCheckoutState(withSecrets(t.Context()), root)
 	require.NotNil(t, got)
 	assert.NotNil(t, got.Branch)
 	assert.Equal(t, []string{"origin/main"}, got.RemoteBranches)
 
 	repo.Git("checkout", "-q", "--detach")
-	got = checkoutStateAt(withSecrets(t.Context()), root)
+	got = readCheckoutState(withSecrets(t.Context()), root)
 	require.NotNil(t, got)
 	assert.Nil(t, got.Branch)
 
-	assert.Nil(t, checkoutStateAt(withSecrets(t.Context()), t.TempDir()), "outside any version control")
+	assert.Nil(t, readCheckoutState(withSecrets(t.Context()), t.TempDir()), "outside any version control")
 }
 
 // The job store's read can run the VCS once per row, so the deadline bounds

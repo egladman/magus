@@ -238,7 +238,7 @@ func (s *NarrowedRunPriceSuite) SetupTest() {
 	s.lease = row.ID
 	var ctx context.Context
 	ctx, s.root = fleetFixture(s.T(), row)
-	s.at = ledgerAt(s.T(), ctx)
+	s.at = ledgerLocation(s.T(), ctx)
 	recordRun(s.T(), s.root, "docs", "diagrams-generate", 13*time.Minute)
 }
 

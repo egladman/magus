@@ -20,11 +20,11 @@ import (
 	"github.com/egladman/magus/vcs"
 )
 
-// narrowCoverageAt weighs the passing runs the checkout's output store holds
+// readNarrowCoverage weighs the passing runs the checkout's output store holds
 // against each file commit changed since its newest gated ancestor, else since
 // the merge base. dir is the checkout the push runs in, and lineage names
 // that ancestor.
-func narrowCoverageAt(ctx context.Context, deps Dependencies, at location, dir, commit string, lineage gateLineage) narrowCoverage {
+func readNarrowCoverage(ctx context.Context, deps Dependencies, at location, dir, commit string, lineage gateLineage) narrowCoverage {
 	if deps.Inspect == nil || at.workspace == "" || at.cacheDir == "" || !matchableRevision(commit) {
 		return narrowCoverage{unread: "this caller cannot open the workspace or its output store"}
 	}

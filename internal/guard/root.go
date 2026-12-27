@@ -344,7 +344,7 @@ func gradeMainCommand(ctx context.Context, deps Dependencies, judged verdict.Jud
 		return applyFindings(gate, judged, []costFinding{f}, from)
 	}
 	st := sessionCostState(at, who, liveRowLookup(ctx, at), time.Now())
-	call := mainCall{from: from, billing: accountAt(at.workspace).billing, window: contextWindow(st, at), class: delegableClass(in.command, at), free: costFree(in.command, at), line: in.command,
+	call := mainCall{from: from, billing: loadAccount(at.workspace).billing, window: contextWindow(st, at), class: delegableClass(in.command, at), free: costFree(in.command, at), line: in.command,
 		orchestration: orchestration(st, from), root: at.workspace}
 	if call.orchestration != "" {
 		call.work = mainWork(ctx, at, st, in.command)
@@ -889,7 +889,7 @@ func (r refresh) lands(ctx context.Context, at location) bool {
 	if exec.CommandContext(ctx, "git", "-C", r.root, "diff", "--cached", "--quiet").Run() != nil {
 		return false
 	}
-	return !heldAt(rows, r.root)
+	return !isHeld(rows, r.root)
 }
 
 // integrationResult reports moved, a full commit, as a fast-forward of root's HEAD to the
@@ -964,9 +964,9 @@ func baseBranch(ctx context.Context, root string) (string, bool) {
 	return strings.CutPrefix(strings.TrimSpace(string(out)), "refs/remotes/origin/")
 }
 
-// heldAt reports a live row editing the checkout at root, a canonical path. A row records
+// isHeld reports a live row editing the checkout at root, a canonical path. A row records
 // its checkout as spelled, so it is resolved before it compares.
-func heldAt(rows []jobtypes.Job, root string) bool {
+func isHeld(rows []jobtypes.Job, root string) bool {
 	return slices.ContainsFunc(rows, func(row jobtypes.Job) bool {
 		return row.CheckoutRoot != "" && canonicalPath(row.CheckoutRoot) == root && len(jobs.HeldIn([]jobtypes.Job{row}, row.CheckoutRoot)) > 0
 	})

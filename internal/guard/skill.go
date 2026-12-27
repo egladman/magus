@@ -228,7 +228,7 @@ func denyUntilSkillLoaded(markers hint.Gate, observesSkillLoads bool, workspace 
 	}
 	// No cache dir means no marker can be WRITTEN. hint.Gate refuses to write one and
 	// reports every kind unfired, so the load a reader performs records nothing and the
-	// next attempt is denied in the same three lines. hookLocationAt returns an empty
+	// next attempt is denied in the same three lines. locateHook returns an empty
 	// location whenever the envelope's cwd sits outside a workspace or the cache dir will
 	// not resolve, so this is reachable rather than theoretical.
 	//

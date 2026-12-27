@@ -105,13 +105,13 @@ func denyConflictRewrite(ctx context.Context, location location, command string,
 			return true
 		}
 		for _, c := range peelWrappers(literalWords(call.Args), d) {
-			if hit, found = conflictRewriteTarget(scopeAt(location), c, heredocText(st)); found {
+			if hit, found = conflictRewriteTarget(locationScope(location), c, heredocText(st)); found {
 				return false
 			}
 		}
 		return true
 	})
-	if !found || rewriteStaysOutside(scopeAt(location), command, d) {
+	if !found || rewriteStaysOutside(locationScope(location), command, d) {
 		return ""
 	}
 	return conflictRewriteDenial(ctx, location.workspace, hit)

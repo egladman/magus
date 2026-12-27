@@ -1328,9 +1328,9 @@ func workspaceDependencies(ctx context.Context, w Wiring) (Dependencies, *Worksp
 		StoreDir:             w.StoreDir,
 		NotesShared:          w.Config.Knowledge.Notes.Shared,
 		Spells:               project.DefaultSpellRegistry().All,
-		Revision:             revisionAt,
-		TrackedFiles:         trackedFilesAt,
-		CheckoutState:        checkoutStateAt,
+		Revision:             resolveRevision,
+		TrackedFiles:         listTrackedFiles,
+		CheckoutState:        readCheckoutState,
 		VCS:                  w.vcsOptions(),
 		DefaultCharms:        w.Config.DefaultCharms,
 		BinaryVersion:        w.BinaryVersion,
@@ -1440,7 +1440,7 @@ func (w Wiring) approvedBuiltins(ctx context.Context, registry func(context.Cont
 	return approvedBuiltins(w.Root, reg)
 }
 
-// revisionAt answers the revision rev names in the checkout holding dir, for the push gate,
+// resolveRevision answers the revision rev names in the checkout holding dir, for the push gate,
 // or "" when it cannot be read. Empty rev is the checkout's current revision; empty dir is
 // this process's working directory.
 //
@@ -1449,7 +1449,7 @@ func (w Wiring) approvedBuiltins(ctx context.Context, registry func(context.Cont
 // "": no VCS, an unreadable one, a rev that names nothing, or a repository with no commit
 // yet all mean the push gate has nothing to match a recorded run against, and it stands
 // down rather than refusing on an absence it cannot account for.
-func revisionAt(ctx context.Context, dir, rev string) string {
+func resolveRevision(ctx context.Context, dir, rev string) string {
 	root, err := workspace.FindRoot(dir)
 	if err != nil {
 		return ""
@@ -1467,11 +1467,11 @@ func revisionAt(ctx context.Context, dir, rev string) string {
 	return cmp.Or(c.Short, c.ID)
 }
 
-// checkoutStateAt reads the checkout holding dir through the version control that resolves
+// readCheckoutState reads the checkout holding dir through the version control that resolves
 // there, for a rule judging a push or a commit, with the base ref that resolution chose.
 // Nil when there is none, when its driver cannot report the state, or when the read fails:
 // a rule reads nil as unknown.
-func checkoutStateAt(ctx context.Context, dir string) *types.CheckoutState {
+func readCheckoutState(ctx context.Context, dir string) *types.CheckoutState {
 	if dir == "" {
 		return nil
 	}
@@ -1487,9 +1487,9 @@ func checkoutStateAt(ctx context.Context, dir string) *types.CheckoutState {
 	return &state
 }
 
-// trackedFilesAt lists every file the checkout at root tracks, through whichever version
+// listTrackedFiles lists every file the checkout at root tracks, through whichever version
 // control the workspace uses; false when it cannot say before ctx ends.
-func trackedFilesAt(ctx context.Context, root string) ([]string, bool) {
+func listTrackedFiles(ctx context.Context, root string) ([]string, bool) {
 	res, err := vcs.Resolve(ctx, root, "", types.VCSOptions{})
 	if err != nil || res.VCS == nil {
 		return nil, false

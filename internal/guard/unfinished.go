@@ -67,11 +67,11 @@ func BeginJudgment(ctx context.Context, cacheDir func(root string) (string, erro
 	deps := Dependencies{CacheDir: cacheDir}
 	at := ctx
 	if filepath.IsAbs(req.Dir) {
-		at = hookContextAt(at, deps, req.Dir)
+		at = withHookContext(at, deps, req.Dir)
 	}
 	if env, ok := decodeHookEnvelope(req.Input, req.Tools); ok {
 		who.Session = cmp.Or(who.Session, env.Who.Session)
-		at = hookContextAt(at, deps, env.Cwd)
+		at = withHookContext(at, deps, env.Cwd)
 	}
 	m := beginJudgment(hookLocation(at, deps).cacheDir, who.factsKey(), time.Now())
 	if m.path == "" {
