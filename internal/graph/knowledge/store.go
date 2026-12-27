@@ -1451,29 +1451,29 @@ func RecordRuntimeEvents(cacheDir string, fresh []types.DiagnosticEvent) error {
 	if len(fresh) == 0 {
 		return nil
 	}
-	merged := LoadRuntimeEvents(cacheDir)
-	seen := make(map[string]bool, len(merged))
-	for _, e := range merged {
-		seen[runtimeKey(e)] = true
-	}
-	for _, e := range fresh {
-		if e.Unit == "" || e.Code == "" || seen[runtimeKey(e)] {
-			continue
+	// The context bounds only the wait for the lock, which has its own limit.
+	return file.WithLock(context.Background(), filepath.Join(StoreDir(cacheDir), ".sync.lock"), syncLockWait, func() error {
+		merged := LoadRuntimeEvents(cacheDir)
+		seen := make(map[string]bool, len(merged))
+		for _, e := range merged {
+			seen[runtimeKey(e)] = true
 		}
-		seen[runtimeKey(e)] = true
-		merged = append(merged, e)
-	}
-	if len(merged) > defaultRuntimeCap {
-		merged = merged[len(merged)-defaultRuntimeCap:]
-	}
-	b, err := json.MarshalIndent(merged, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(StoreDir(cacheDir), 0o755); err != nil {
-		return err
-	}
-	return file.WriteFileAtomic(RuntimeRecordsPath(cacheDir), b, 0o644)
+		for _, e := range fresh {
+			if e.Unit == "" || e.Code == "" || seen[runtimeKey(e)] {
+				continue
+			}
+			seen[runtimeKey(e)] = true
+			merged = append(merged, e)
+		}
+		if len(merged) > defaultRuntimeCap {
+			merged = merged[len(merged)-defaultRuntimeCap:]
+		}
+		b, err := json.MarshalIndent(merged, "", "  ")
+		if err != nil {
+			return err
+		}
+		return file.WriteFileAtomic(RuntimeRecordsPath(cacheDir), b, 0o644)
+	})
 }
 
 func runtimeKey(e types.DiagnosticEvent) string {
