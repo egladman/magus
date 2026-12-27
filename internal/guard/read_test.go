@@ -203,7 +203,7 @@ func TestReadNavigationDeniesWholeReads(t *testing.T) {
 		{`cat internal/store/small.go docs/a.md`, pastLines(deps, 120), []string{pageMap}, nil},
 		{`cat CLAUDE.md internal/store/store.go`, deps, []string{storeMap}, nil},
 	} {
-		v, ok := judgeRead(tt.deps, root, tt.command, DialectBash)
+		v, ok := judgeRead(tt.deps, tt.command, root, DialectBash)
 		require.True(t, ok, tt.command)
 		assert.Equal(t, denyRuleReadNavigation, v.Rule.Name, tt.command)
 		assert.Empty(t, v.Context, tt.command)
@@ -263,7 +263,7 @@ func TestReadNavigationStaysSilent(t *testing.T) {
 		{`sed -n 4,20p docs/a.md`, deps},
 		{`grep -n Open internal/store/store.go`, deps},
 	} {
-		v, ok := judgeRead(tt.deps, root, tt.command, DialectBash)
+		v, ok := judgeRead(tt.deps, tt.command, root, DialectBash)
 		assert.False(t, ok, "%s: %s%s", tt.command, v.Deny, v.Context)
 	}
 }
@@ -279,11 +279,11 @@ func TestReadNavigationRoutesWorkspaceIndex(t *testing.T) {
 	deps.Inspect = func(context.Context, string) (types.WorkspaceRepository, error) { return ws, nil }
 
 	for _, line := range []string{"cat pkg/MAGUS.md", "head -n 2 MAGUS.md", "cat MAGUS.md | head", "cat MAGUS.md > saved", "cat MAGUS.md pkg/MAGUS.md"} {
-		_, ok := judgeRead(deps, root, line, DialectBash)
+		_, ok := judgeRead(deps, line, root, DialectBash)
 		assert.False(t, ok, line)
 	}
 
-	v, ok := judgeRead(deps, root, readLine("MAGUS.md", nil), DialectBash)
+	v, ok := judgeRead(deps, readLine("MAGUS.md", nil), root, DialectBash)
 	require.True(t, ok)
 	assert.Empty(t, readDeps(root).grade(v).Deny, "the default read-navigation policy must still allow the snapshot")
 	assert.Contains(t, v.Context, "magus describe graph --routing -o json")
@@ -293,7 +293,7 @@ func TestReadNavigationRoutesWorkspaceIndex(t *testing.T) {
 	assert.Empty(t, gate.OnceOrBrief(v.Kind, v.Context, v.Brief))
 
 	other := writeTree(t, map[string]string{"MAGUS.md": "# Targets\n\nOur own notes.\n"})
-	_, ok = judgeRead(pastLines(readDeps(other), 120), other, "cat MAGUS.md", DialectBash)
+	_, ok = judgeRead(pastLines(readDeps(other), 120), "cat MAGUS.md", other, DialectBash)
 	assert.False(t, ok)
 }
 
@@ -306,7 +306,7 @@ func TestReadNavigationSkipsGeneratedOutput(t *testing.T) {
 	deps := readDeps(root)
 	deps.Inspect = func(context.Context, string) (types.WorkspaceRepository, error) { return ws, nil }
 
-	_, ok := judgeRead(deps, root, `cat internal/store/store.go`, DialectBash)
+	_, ok := judgeRead(deps, `cat internal/store/store.go`, root, DialectBash)
 	assert.False(t, ok)
 }
 
@@ -368,7 +368,7 @@ func TestReadSymbolAdvisesBoundedReads(t *testing.T) {
 		{`sed -n 10,12p internal/store/store.go`, "Open", "lines 10-12"},
 		{`sed -n 3,4p internal/store/store.go`, "Store", "lines 3-4"},
 	} {
-		v, ok := judgeRead(deps, root, tt.command, DialectBash)
+		v, ok := judgeRead(deps, tt.command, root, DialectBash)
 		require.True(t, ok, tt.command)
 		assert.Equal(t, denyRule{Name: advisoryReadSymbol, Arg: tt.name}, v.Rule, tt.command)
 		assert.Empty(t, v.Deny, tt.command)
@@ -384,15 +384,15 @@ func TestReadVerdictWalksPastADemotedRead(t *testing.T) {
 	root := readFixture(t)
 	deps := advising(readDeps(root), string(denyRuleReadNavigation))
 	const line = `cat internal/store/small.go && sed -n 7,30p internal/store/store.go`
-	whole, _ := judgeRead(deps, root, `cat internal/store/small.go`, DialectBash)
-	bounded, _ := judgeRead(deps, root, `sed -n 7,30p internal/store/store.go`, DialectBash)
+	whole, _ := judgeRead(deps, `cat internal/store/small.go`, root, DialectBash)
+	bounded, _ := judgeRead(deps, `sed -n 7,30p internal/store/store.go`, root, DialectBash)
 
-	v, ok := judgeRead(deps, root, line, DialectBash)
+	v, ok := judgeRead(deps, line, root, DialectBash)
 	require.True(t, ok)
 	assert.Equal(t, whole, v, "the demoted whole read outranks the read-symbol advisory")
 
 	deps.Builtins[string(advisoryReadSymbol)] = builtin.Setting{Decision: builtin.Deny}
-	v, ok = judgeRead(deps, root, line, DialectBash)
+	v, ok = judgeRead(deps, line, root, DialectBash)
 	require.True(t, ok)
 	assert.Equal(t, bounded, v)
 	assert.Equal(t, ShellVerdict{Deny: bounded.Context, Why: bounded.Why, Rule: denyRule{Name: advisoryReadSymbol}}, deps.grade(v))
@@ -412,14 +412,14 @@ func TestReadNavigationLinesComeFromTheWorkspace(t *testing.T) {
 	deps := readDeps(root)
 
 	// No lines declared: every whole read of a mapped file is judged, however short.
-	v, ok := judgeRead(deps, root, `cat internal/store/small.go`, DialectBash)
+	v, ok := judgeRead(deps, `cat internal/store/small.go`, root, DialectBash)
 	require.True(t, ok)
 	assert.Equal(t, denyRuleReadNavigation, v.Rule.Name)
 
 	deps.Builtins = map[string]builtin.Setting{string(denyRuleReadNavigation): {Decision: builtin.Advise, Lines: 120}}
-	_, ok = judgeRead(deps, root, `cat internal/store/small.go`, DialectBash)
+	_, ok = judgeRead(deps, `cat internal/store/small.go`, root, DialectBash)
 	assert.False(t, ok, "under the declared lines")
-	v, ok = judgeRead(deps, root, `cat internal/store/store.go`, DialectBash)
+	v, ok = judgeRead(deps, `cat internal/store/store.go`, root, DialectBash)
 	require.True(t, ok)
 	assert.Equal(t, denyRuleReadNavigation, v.Rule.Name, "past the declared lines")
 }
