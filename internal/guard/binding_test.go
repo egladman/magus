@@ -98,6 +98,24 @@ func (s *ExitedHolderBindingSuite) TestOwnClientExitKeepsTheBinding() {
 	s.Equal(jobs.Binding{Job: heldJob}, boundJob(s.who, s.at))
 }
 
+// claiming judges a read as the holder, whose request claims lease.
+func (s *ExitedHolderBindingSuite) claiming(lease string) verdict.Judgment {
+	return Judge(s.testContext(), Dependencies{}, Request{Input: bashCall(s.T(), s.who.Session, s.who.Agent, "sed -n 1,5p x"), Host: s.who.Host, Claim: lease})
+}
+
+func (s *ExitedHolderBindingSuite) TestABindingInFlightOutranksARequestsClaim() {
+	v := s.claiming("next-job")
+	s.Equal(heldJob, v.Lease)
+	s.Equal(string(jobtypes.LeaseSourceContested), v.LeaseFrom)
+}
+
+func (s *ExitedHolderBindingSuite) TestARequestsClaimReplacesAnExitedBinding() {
+	s.exitOwnJob()
+	v := s.claiming("next-job")
+	s.Equal("next-job", v.Lease)
+	s.Equal(string(jobtypes.LeaseSourceEnvironment), v.LeaseFrom)
+}
+
 func (s *ExitedHolderBindingSuite) TestPassedWaitReleasesTheBinding() {
 	s.Require().NotEqual(verdict.Deny, s.judge("./magus job reap held-job", true).Decision)
 	s.setState(jobtypes.StatePass)

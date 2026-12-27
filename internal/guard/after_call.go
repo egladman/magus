@@ -155,7 +155,7 @@ func attentionCaller(ctx context.Context, who hookAttribution, at location) jobs
 	by := jobs.AttentionCaller{Origin: recorder.StampOrigin(ctx, jobtypes.Origin{
 		EntryPoint: jobtypes.EntryPointHook, Harness: who.Host, Session: who.Session, Agent: who.Agent,
 	})}
-	if held := bindingUnlessEnded(ctx, at, boundJob(who, at)); held.Job != "" && !held.Gone {
+	if held := bindingUnlessEnded(ctx, at, who, boundJob(who, at)); held.Job != "" && !held.Gone {
 		by.Lease, by.LeaseFrom = resolveLease(who, "", held.Job)
 	}
 	return by

@@ -657,6 +657,9 @@ type Request struct {
 	DryRun bool
 	// Lease is an explicit --lease; empty resolves through jobs.LeaseQuery.Resolve.
 	Lease string
+	// Claim is the lease the caller says it acts under, ranked below every record as a
+	// BAGGAGE claim is. Empty reads this process's own BAGGAGE.
+	Claim string
 	// Authority is the revision a caller with no row is judged from (ADR
 	// 0045). CI passes its target branch's, so a pull request cannot
 	// approve its own loosening.
@@ -796,7 +799,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 	deps.opens = &workspaceOpens{byRoot: map[string]workspaceOpen{}, shared: deps.Opens}
 	input := req.Input
 	hasInput := input != ""
-	who := hookAttribution{Host: req.Host, Form: req.Form, Session: req.Session, Agent: req.Agent, Transcript: req.Transcript, Event: req.Event, Window: req.Window}
+	who := hookAttribution{Host: req.Host, Form: req.Form, Session: req.Session, Agent: req.Agent, Transcript: req.Transcript, Event: req.Event, Window: req.Window, claim: req.Claim}
 	if req.Session != "" && req.Transcript != "" && (req.Message || req.ToolMs > 0 || !strings.HasPrefix(input, "{")) {
 		who = who.withTranscriptCaller(true)
 	}
@@ -983,7 +986,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		started = beginJudgment(stateAt.cacheDir, who.factsKey(), time.Now())
 	}
 	bound := boundJob(who, location)
-	binding := bindingUnlessEnded(ctx, location, bound)
+	binding := bindingUnlessEnded(ctx, location, who, bound)
 	if persists && binding.Job == "" && bound.Job != "" && !bound.Gone {
 		jobs.NewStore(location.jobs()).Release(who.caller(), bound.Job)
 	}
@@ -2412,6 +2415,8 @@ type hookAttribution struct {
 	Agent string
 	// Window is the terminal the call runs in; see [Request.Window].
 	Window string
+	// claim is [Request.Claim].
+	claim string
 }
 
 // callerID is the id this caller goes by: the host's session, else the terminal window.
