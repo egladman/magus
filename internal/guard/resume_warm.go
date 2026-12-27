@@ -75,7 +75,7 @@ func denyWarmSpawn(ctx context.Context, at location, facts hint.Gate, row jobtyp
 	if at.models != nil {
 		models = at.models()
 	}
-	ttl := resumeTTL(accountAt(at.workspace))
+	ttl := resumeTTL(loadAccount(at.workspace))
 	w, warm := findWarmWorker(facts, rows, row, title, models, ttl.ttl, time.Now())
 	if !warm {
 		return denial{}, false

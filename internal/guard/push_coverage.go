@@ -20,11 +20,11 @@ import (
 	"github.com/egladman/magus/vcs"
 )
 
-// narrowCoverageAt weighs the passing runs the checkout's output store holds
+// readNarrowCoverage weighs the passing runs the checkout's output store holds
 // against each file commit changed since its newest gated ancestor, else since
 // the merge base. dir is the checkout the push runs in, and lineage names
 // that ancestor.
-func narrowCoverageAt(ctx context.Context, deps Dependencies, at location, dir, commit string, lineage gateLineage) narrowCoverage {
+func readNarrowCoverage(ctx context.Context, deps Dependencies, at location, dir, commit string, lineage gateLineage) narrowCoverage {
 	if deps.Inspect == nil || at.workspace == "" || at.cacheDir == "" || !matchableRevision(commit) {
 		return narrowCoverage{unread: "this caller cannot open the workspace or its output store"}
 	}
@@ -315,8 +315,8 @@ func (ev *runEvidence) at(ctx context.Context, rev, file string) fileAt {
 	}
 	got := fileAt{}
 	if ev.known(ctx, rev) {
-		// ReadFileAt errs on a path the revision lacks.
-		body, err := ev.driver.ReadFileAt(ctx, ev.root, rev, file)
+		// ReadRevisionFile errs on a path the revision lacks.
+		body, err := ev.driver.ReadRevisionFile(ctx, ev.root, rev, file)
 		if ctx.Err() != nil {
 			// A cut-short read is not an absent file; absent at both covers.
 			return fileAt{}

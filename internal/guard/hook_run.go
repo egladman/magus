@@ -74,7 +74,7 @@ func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, 
 		}
 		judge, judgeRoot = declined.note, e.unloadableCheckout(ctx, declined.root)
 	}
-	judge, judgeRoot, placementErr := e.judgeAt(ctx, call, input, judge, judgeRoot)
+	judge, judgeRoot, placementErr := e.judgeInRoot(ctx, call, input, judge, judgeRoot)
 	if placementErr != nil {
 		return e.unplacedHook(ctx, call, placementErr, out, errOut)
 	}
@@ -195,7 +195,7 @@ func (e HookEnv) judgeOrHandOn(ctx context.Context, call HookCall, base Dependen
 	v = JudgeWithin(ctx, base, req, func(ctx context.Context) verdict.Judgment {
 		// A leased call is judged by its row's checkout and authority, so
 		// the lease resolves before the policy loads.
-		deps, _ := e.loadDependenciesAt(ctx, judgeRoot, ResolveAuthority(ctx, base, req))
+		deps, _ := e.loadRootDependencies(ctx, judgeRoot, ResolveAuthority(ctx, base, req))
 		stopJudge := e.phase(ctx, "guard.judge")
 		defer stopJudge()
 		return Judge(ctx, deps, req)
@@ -233,9 +233,9 @@ func (e HookEnv) withJudgeLocation(ctx context.Context, root string) (context.Co
 	return WithLocation(ctx, cache, root, root), nil
 }
 
-// judgeAt is the note naming the binary that judges, and the checkout it judges in, from
+// judgeInRoot is the note naming the binary that judges, and the checkout it judges in, from
 // the note and root a declined hand-off left.
-func (e HookEnv) judgeAt(ctx context.Context, call HookCall, input, note, root string) (string, string, error) {
+func (e HookEnv) judgeInRoot(ctx context.Context, call HookCall, input, note, root string) (string, string, error) {
 	if root != "" {
 		return note, root, nil
 	}

@@ -88,10 +88,10 @@ func ResolveAuthority(ctx context.Context, base Dependencies, req Request) CallA
 	}
 	who := hookAttribution{Host: req.Host, Form: req.Form, Session: req.Session, Agent: req.Agent, Transcript: req.Transcript}
 	if filepath.IsAbs(req.Dir) {
-		ctx = hookContextAt(ctx, base, req.Dir)
+		ctx = withHookContext(ctx, base, req.Dir)
 	}
 	if env, ok := decodeHookEnvelope(req.Input, req.Tools); ok {
-		ctx = hookContextAt(ctx, base, env.Cwd)
+		ctx = withHookContext(ctx, base, env.Cwd)
 		who = who.withEnvelopeCaller(env.Who, false)
 	} else {
 		who = who.withTranscriptCaller(false)

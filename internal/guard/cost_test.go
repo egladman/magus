@@ -283,7 +283,7 @@ func TestModelTableReadsHarnessRowsOnlyForTheTableAndUnderAgentsModels(t *testin
 	require.NoError(t, os.WriteFile(filepath.Join(at.workspace, "magus.yaml"),
 		[]byte("agents:\n  billing: metered\n  models:\n    claude-opus-5-5: {window: 1000000, input: 3}\n"), 0o600))
 
-	assert.Equal(t, types.AgentBillingMetered, accountAt(at.workspace).billing)
+	assert.Equal(t, types.AgentBillingMetered, loadAccount(at.workspace).billing)
 	assert.Zero(t, loads, "billing alone never loads the harness rows")
 	opus, ok := at.modelTable().Lookup("claude-opus-5-5")
 	require.True(t, ok)

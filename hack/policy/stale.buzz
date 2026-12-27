@@ -318,7 +318,8 @@ export fun decideStale(bin: HookBinary, once: fun (key: str) > bool) > GuardVerd
     }
     final text = "./magus was built before {movedList(bin)}. "
         + "This verdict, and the workspace it loads, come from the PREVIOUS sources. "
-        + "Rebuild: `./magus run go-build .`.";
+        + "Rebuild: `./magus run go-build .`. Commit first in a checkout this session did not start in: "
+        + "a build over uncommitted changes carries no clean stamp, and the session's magus stops handing it calls.";
     var declsMoved = false;
     foreach (rel in bin.moved) {
         if (rel.startsWith("internal/spell/gen/decls/")) { declsMoved = true; }

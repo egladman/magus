@@ -687,14 +687,14 @@ func readsAsRevision(ctx context.Context, driver types.VCSDriver, root, revision
 	info, err := os.Lstat(full)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		_, err := driver.ReadFileAt(ctx, root, revision, p)
+		_, err := driver.ReadRevisionFile(ctx, root, revision, p)
 		return err != nil, true
 	case err != nil:
 		return false, true
 	case info.IsDir():
 		return false, false
 	}
-	then, err := driver.ReadFileAt(ctx, root, revision, p)
+	then, err := driver.ReadRevisionFile(ctx, root, revision, p)
 	if err != nil {
 		return false, true
 	}

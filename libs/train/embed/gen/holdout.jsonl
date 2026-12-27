@@ -39,10 +39,12 @@
 {"group":"dir:broker","path":"broker/units_test.go"}
 {"group":"dir:broker","path":"broker/wire.go"}
 {"group":"file:changes/unreleased/a-floating-comment-is-not-inside-a-body.md","path":"changes/unreleased/a-floating-comment-is-not-inside-a-body.md"}
+{"group":"file:changes/unreleased/a-fork-judges-again-when-a-related-row-moves.md","path":"changes/unreleased/a-fork-judges-again-when-a-related-row-moves.md"}
 {"group":"file:changes/unreleased/a-fork-prunes-first.md","path":"changes/unreleased/a-fork-prunes-first.md"}
 {"group":"file:changes/unreleased/a-fragment-is-never-judged-as-a-file.md","path":"changes/unreleased/a-fragment-is-never-judged-as-a-file.md"}
 {"group":"file:changes/unreleased/a-load-failure-is-said-once.md","path":"changes/unreleased/a-load-failure-is-said-once.md"}
 {"group":"file:changes/unreleased/a-session-start-names-its-model.md","path":"changes/unreleased/a-session-start-names-its-model.md"}
+{"group":"file:changes/unreleased/a-splice-plan-indexes-each-file-once.md","path":"changes/unreleased/a-splice-plan-indexes-each-file-once.md"}
 {"group":"file:changes/unreleased/a-splice-plan-keeps-the-workspace-loading.md","path":"changes/unreleased/a-splice-plan-keeps-the-workspace-loading.md"}
 {"group":"file:changes/unreleased/a-stopped-run-records-its-end.md","path":"changes/unreleased/a-stopped-run-records-its-end.md"}
 {"group":"file:changes/unreleased/a-worker-builds-at-its-product-path.md","path":"changes/unreleased/a-worker-builds-at-its-product-path.md"}
@@ -87,6 +89,7 @@
 {"group":"file:changes/unreleased/buzz-fiber-errors-keep-their-value.md","path":"changes/unreleased/buzz-fiber-errors-keep-their-value.md"}
 {"group":"file:changes/unreleased/buzz-module-layers.md","path":"changes/unreleased/buzz-module-layers.md"}
 {"group":"file:changes/unreleased/buzz-parse.md","path":"changes/unreleased/buzz-parse.md"}
+{"group":"file:changes/unreleased/buzz-session-conforms.md","path":"changes/unreleased/buzz-session-conforms.md"}
 {"group":"file:changes/unreleased/buzz-term-prompts.md","path":"changes/unreleased/buzz-term-prompts.md"}
 {"group":"file:changes/unreleased/buzz-test-runs-are-recorded.md","path":"changes/unreleased/buzz-test-runs-are-recorded.md"}
 {"group":"file:changes/unreleased/buzz-untyped-member-call-position.md","path":"changes/unreleased/buzz-untyped-member-call-position.md"}
@@ -938,6 +941,7 @@
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1082.md"}
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1083.md"}
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1084.md"}
+{"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1085.md"}
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/README.md"}
 {"group":"file:docs/reference/rules/busy-wait.md","path":"docs/reference/rules/busy-wait.md"}
 {"group":"file:docs/reference/rules/buzz-before-skill.md","path":"docs/reference/rules/buzz-before-skill.md"}
@@ -1567,6 +1571,7 @@
 {"group":"dir:internal/interp/bindings/ffi","path":"internal/interp/bindings/ffi/convert_test.go"}
 {"group":"dir:internal/interp/bindings/ffi","path":"internal/interp/bindings/ffi/enums.go"}
 {"group":"dir:internal/interp/bindings/ffi","path":"internal/interp/bindings/ffi/enums_test.go"}
+{"group":"dir:internal/interp/bindings/ffi","path":"internal/interp/bindings/ffi/log_sink.go"}
 {"group":"dir:internal/interp/bindings/ffi","path":"internal/interp/bindings/ffi/modules.go"}
 {"group":"dir:internal/interp/bindings/ffi","path":"internal/interp/bindings/ffi/modules_test.go"}
 {"group":"dir:internal/interp/bindings/ffi","path":"internal/interp/bindings/ffi/objects.go"}

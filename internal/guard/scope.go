@@ -21,9 +21,9 @@ type workspaceScope struct {
 	home string
 }
 
-// scopeAt is the scope of a call graded at loc. An unreadable home leaves `~` unresolved,
+// locationScope is the scope of a call graded at loc. An unreadable home leaves `~` unresolved,
 // which keeps every home-relative path in scope.
-func scopeAt(loc location) workspaceScope {
+func locationScope(loc location) workspaceScope {
 	return workspaceScope{root: loc.workspace, dir: loc.dir, home: userHome()}
 }
 

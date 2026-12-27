@@ -224,7 +224,7 @@ func ReadSymbolDelta(ctx context.Context, root string, g *knowledge.Graph, drive
 	for _, p := range changed {
 		// A path missing on either side reads as empty: an added file held nothing at base,
 		// and a deleted one holds nothing now.
-		before[p], _ = driver.ReadFileAt(ctx, root, base, p) // an absent path reads as empty, as the comment above says
+		before[p], _ = driver.ReadRevisionFile(ctx, root, base, p) // an absent path reads as empty, as the comment above says
 		if b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p))); err == nil {
 			after[p] = string(b)
 		}

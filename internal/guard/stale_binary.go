@@ -188,11 +188,11 @@ type revisionTree struct {
 	batch vcs.ObjectBatch
 }
 
-func (r revisionTree) ReadFileAt(ctx context.Context, root, rev, path string) (string, error) {
+func (r revisionTree) ReadRevisionFile(ctx context.Context, root, rev, path string) (string, error) {
 	if r.batch != nil && rev == r.rev {
 		return r.batch.Read(path)
 	}
-	return r.RevisionFileReader.ReadFileAt(ctx, root, rev, path)
+	return r.RevisionFileReader.ReadRevisionFile(ctx, root, rev, path)
 }
 
 func (r revisionTree) close() error {
@@ -601,7 +601,7 @@ func recoveryLine(ctx context.Context, command string, d Dialect, lease string, 
 	}
 	// denyCheckoutBootstrap still judges who may build which checkout.
 	places := onlyBaggageAssigns(call.Assigns) && len(words) >= 3 && path.Base(words[0]) == "magus" && words[1] == "buzz" &&
-		(words[2] == placementScriptAt(ctx, at.workspace) || words[2] == checkoutHook(at.workspace))
+		(words[2] == readPlacementScript(ctx, at.workspace) || words[2] == checkoutHook(at.workspace))
 	if places {
 		return true
 	}
@@ -1178,9 +1178,9 @@ func binaryRemedy(ctx context.Context, _ bool, root, lease string, builds bool) 
 	if !unleased || known && !dirty {
 		return fix
 	}
-	// A fallback judge takes a replacement only with a clean stamp, so a build
-	// from the changes would stay refused.
-	if !judgesAsOwn(root) {
+	// A session's binary takes a checkout's ./magus as its judge only on a clean
+	// stamp. A build from the changes would lose a handed-on judge its seat.
+	if !judgesAsOwn(root) || delegatedBy(ctx) != "" {
 		fix.say += "; that script refuses a checkout holding changes, and a ./magus built from them would not judge in place of this one, " +
 			"so a person commits or restores any changes first"
 		return fix
@@ -1314,9 +1314,9 @@ func placementArgv(ctx context.Context, root, lease string) ([]string, bool) {
 	return append([]string{mainCheckout + "/magus"}, argv[1:]...), true
 }
 
-// placementScriptAt is the workspace-relative path of the script serving the
+// readPlacementScript is the workspace-relative path of the script serving the
 // placement, "" when none does.
-func placementScriptAt(ctx context.Context, root string) string {
+func readPlacementScript(ctx context.Context, root string) string {
 	argv, ok := placementArgv(ctx, root, "lease")
 	if !ok {
 		return ""

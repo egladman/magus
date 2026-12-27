@@ -44,8 +44,8 @@ func DifferingPaths(ctx context.Context, r contentReader, dir, a, b string, path
 			}
 			continue
 		}
-		ours, oursErr := r.ReadFileAt(ctx, dir, a, p)
-		theirs, theirsErr := r.ReadFileAt(ctx, dir, b, p)
+		ours, oursErr := r.ReadRevisionFile(ctx, dir, a, p)
+		theirs, theirsErr := r.ReadRevisionFile(ctx, dir, b, p)
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}

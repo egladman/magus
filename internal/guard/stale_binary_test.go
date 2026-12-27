@@ -1241,6 +1241,23 @@ func TestRecoveryLine(t *testing.T) {
 	}
 }
 
+// The checkout's ./magus judges here because the session's binary handed it the
+// call on its clean stamp. A build from the changes carries none.
+func TestAHandedOnJudgeNamesNoBuildFromTheChanges(t *testing.T) {
+	root := t.TempDir()
+	judgeAsOwn(t, root)
+	declareCheckoutHook(t, root)
+	out, err := exec.Command("git", "init", "-q", root).CombinedOutput()
+	require.NoError(t, err, string(out))
+	servesScript(t, root, testCheckoutHook, "build ./magus in a checkout", recoverSituation+" -- -C {checkout} --recover")
+	handed := context.WithValue(t.Context(), delegatedByKey{}, "/session/magus")
+
+	fix := binaryRemedy(handed, true, root, "", true)
+
+	assert.Contains(t, fix.say, "a person commits or restores any changes first")
+	assert.NotContains(t, fix.say, "--recover")
+}
+
 // A stale-binary deny never names a command the same rule would deny. In a root
 // checkout holding changes, which the checkout.bootstrap script refuses, it names
 // the script that places ./magus from them.
