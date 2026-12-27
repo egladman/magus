@@ -3026,15 +3026,15 @@ func (gitVCS) ReadRevisionFile(ctx context.Context, root, rev, path string) (str
 var ErrObjectMissing = errors.New("vcs: object missing")
 
 // ListRevisionFiles implements types.RevisionLister via `git ls-tree`. --full-tree
-// reads dir from the top, as ReadRevisionFile's rev:path does, wherever root sits.
-func (gitVCS) ListRevisionFiles(ctx context.Context, root, rev, dir string) ([]string, error) {
+// reads subdir from the top, as ReadRevisionFile's rev:path does, wherever root sits.
+func (gitVCS) ListRevisionFiles(ctx context.Context, root, rev, subdir string) ([]string, error) {
 	if rev == "" {
 		rev = "HEAD"
 	}
 	if err := checkRev(rev); err != nil {
 		return nil, err
 	}
-	out, err := gitOutput(ctx, root, gitOpts{KeepLeadingSpace: true}, "ls-tree", "-r", "-z", "--name-only", "--full-tree", rev, "--", dir)
+	out, err := gitOutput(ctx, root, gitOpts{KeepLeadingSpace: true}, "ls-tree", "-r", "-z", "--name-only", "--full-tree", rev, "--", subdir)
 	if err != nil {
 		return nil, fmt.Errorf("git ls-tree %s: %w", rev, err)
 	}
