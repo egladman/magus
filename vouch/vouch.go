@@ -2,11 +2,8 @@ package vouch
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -213,7 +210,7 @@ func (x *Index) Record(ctx context.Context, e Entry) (standing Entry, err error)
 	var unchecked error
 	err = x.store.Update(ctx, func(entries []Entry) []Entry {
 		if cur, ok := find(entries, e.Inputs); ok {
-			digest, err := fileDigest(cur.Path)
+			digest, err := file.Digest(cur.Path)
 			switch {
 			case err == nil && digest == cur.Binary:
 				standing = cur
@@ -233,19 +230,4 @@ func (x *Index) Record(ctx context.Context, e Entry) (standing Entry, err error)
 		return Entry{}, fmt.Errorf("vouch: the entry standing for %s could not be checked: %w", e.Inputs, unchecked)
 	}
 	return standing, nil
-}
-
-// fileDigest copies jobs.BinaryDigest, which this package cannot import: jobs reads the
-// index.
-func fileDigest(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", fmt.Errorf("vouch: hash %s: %w", path, err)
-	}
-	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
 }
