@@ -4186,7 +4186,7 @@ github.com/egladman/magus/types.RevisionFetcher.FetchRef imethod func(ctx contex
 github.com/egladman/magus/types.RevisionFileReader type interface
 github.com/egladman/magus/types.RevisionFileReader.ReadRevisionFile imethod func(ctx context.Context, root string, rev string, path string) (string, error)
 github.com/egladman/magus/types.RevisionLister type interface
-github.com/egladman/magus/types.RevisionLister.ListRevisionFiles imethod func(ctx context.Context, root string, rev string, dir string) ([]string, error)
+github.com/egladman/magus/types.RevisionLister.ListRevisionFiles imethod func(ctx context.Context, root string, rev string, subdir string) ([]string, error)
 github.com/egladman/magus/types.RevisionReader type interface
 github.com/egladman/magus/types.RevisionReader.embeds Bisector
 github.com/egladman/magus/types.RevisionReader.embeds GeneratedPathReporter
