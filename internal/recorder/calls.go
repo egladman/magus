@@ -848,7 +848,11 @@ func appendCall(ctx context.Context, base string, c journal.Call) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return codeclines.Append(path, [][]byte{line}, 0o600, codeclines.WithoutSync())
+	// Locked against [rotate], whose rewrite would drop a line appended after its
+	// read. A call recording its own cancellation is still written.
+	return codeclines.Locked(context.WithoutCancel(ctx), path, func() error {
+		return codeclines.Append(path, [][]byte{line}, 0o600, codeclines.WithoutSync())
+	})
 }
 
 // WritePayload stores data under a registered prefix such as [journal.RefMCP] and
@@ -978,8 +982,8 @@ func statLog(ctx context.Context, path string) (size, count int64, err error) {
 
 // RotateCalls keeps the newest maxEvents calls and deletes payloads no kept
 // call names. An error leaves the log as it was, and a payload it could not
-// delete is kept. It takes no lock, so an append racing the rewrite can be
-// dropped. A small log costs one stat, so the server's schedule is the only
+// delete is kept. It holds the lock appends take, so the rewrite drops none
+// of them. A small log costs one stat, so the server's schedule is the only
 // trigger: a hook process has nowhere to keep an append counter.
 func RotateCalls(ctx context.Context, base string) error {
 	return rotate(ctx, base, maxEvents)
@@ -1090,29 +1094,36 @@ func rotate(ctx context.Context, base string, keep int) error {
 	if info.Size() < int64(keep)*minEventBytes {
 		return nil
 	}
-	data, err := os.ReadFile(path)
+	var kept []string
+	err = codeclines.Locked(ctx, path, func() error {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+		if len(lines) <= keep {
+			return nil
+		}
+		kept = selectKept(lines, keep)
+
+		var b strings.Builder
+		for _, l := range kept {
+			if l != "" {
+				b.WriteString(l + "\n")
+			}
+		}
+		// Synced, unlike a blob: a crash that emptied this file would lose the whole trail,
+		// where an unsynced blob loses one payload.
+		return file.WriteFileAtomic(path, []byte(b.String()), 0o600)
+	})
 	if err != nil {
 		return fmt.Errorf("recorder: rotate: %w", err)
 	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
-	if len(lines) <= keep {
+	if kept == nil {
 		return nil
-	}
-	kept := selectKept(lines, keep)
-
-	var b strings.Builder
-	for _, l := range kept {
-		if l != "" {
-			b.WriteString(l + "\n")
-		}
-	}
-	// Synced, unlike a blob: a crash that emptied this file would lose the whole trail,
-	// where an unsynced blob loses one payload.
-	if err := file.WriteFileAtomic(path, []byte(b.String()), 0o600); err != nil {
-		return fmt.Errorf("recorder: rotate: %w", err)
 	}
 	return gcBlobs(base, kept)
 }

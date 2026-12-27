@@ -678,6 +678,41 @@ func (s *CallsSuite) TestRotate_CapsEventsAndGCsOrphanBlobs() {
 	}
 }
 
+// TestRotate_KeepsAnAppendMadeDuringTheRewrite: a rewrite replaces the file, so a
+// line appended between its read and its rename would be lost.
+func (s *CallsSuite) TestRotate_KeepsAnAppendMadeDuringTheRewrite() {
+	t := s.T()
+	dir := t.TempDir()
+	const keep, appends = 2000, 100
+	seedEvents(t, dir, keep+1)
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := range appends {
+			AppendCall(testContext(t), dir, journal.Call{Time: atMs(int64(keep + 2 + i)), Kind: journal.CallKindMCPTool, Name: fmt.Sprintf("late-%d", i)})
+		}
+	}()
+	for running := true; running; {
+		select {
+		case <-done:
+			running = false
+		default:
+		}
+		require.NoError(t, rotate(testContext(t), dir, keep))
+	}
+
+	calls, err := RecentCalls(testContext(t), dir, keep)
+	require.NoError(t, err)
+	late := 0
+	for _, c := range calls {
+		if strings.HasPrefix(c.Name, "late-") {
+			late++
+		}
+	}
+	assert.Equal(t, appends, late, "a rotate dropped calls appended while it ran")
+}
+
 // TestGCBlobs_ProtectsPendingBlob reproduces the window between WritePayload
 // and the AppendCall naming its blob: a rotate there must not collect it.
 func (s *CallsSuite) TestGCBlobs_ProtectsPendingBlob() {
