@@ -62,7 +62,7 @@ magus graph export -o json  # the whole graph
 
 | Kind       | List them                     | Anchors (most connected)                                                                                                                                                         |
 | ---------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| project    | `magus query kind=project`    | `magus`, `docs`, `libs/train`                                                                                                                                                    |
+| project    | `magus query kind=project`    | `magus`, `docs`, `libs/gopherbuzz`                                                                                                                                               |
 | target     | `magus query kind=target`     | `conventions`, `lint`, `catalog-docs-generate`                                                                                                                                   |
 | spell      | `magus query kind=spell`      | `go`, `typescript`, `json`                                                                                                                                                       |
 | op         | `magus query kind=op`         | `go-test`, `go-build`, `go-run`                                                                                                                                                  |
