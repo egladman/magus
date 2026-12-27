@@ -247,6 +247,8 @@ func (idx docIndex) resolveDocsURL(c citation) (string, bool) {
 type docCitations struct {
 	URLs    []docURLCite
 	Sources []docSourceCite
+	// Claims are the code spans that name a path the tree holds.
+	Claims []docClaim
 }
 
 type docURLCite struct {
@@ -426,6 +428,14 @@ func assembleLinksIn(w *TreeWalk, projects []types.TargetGraphProject, idx docIn
 			target = noteFile(rel)
 		}
 		s.Edges = append(s.Edges, extractedEdge(docID(sc.Doc), target, types.RelationDocuments, sc.Doc+" generated_from"))
+	}
+
+	for _, c := range cites.Claims {
+		// A page naming another page is a markdown link's job, and a references edge.
+		if idx.docs[c.Path] {
+			continue
+		}
+		s.Edges = append(s.Edges, extractedEdge(c.From, noteFile(c.Path), types.RelationDocuments, fmt.Sprintf("%s:%s", c.Doc, strconv.Itoa(c.Line))))
 	}
 	return s
 }

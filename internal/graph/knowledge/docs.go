@@ -202,7 +202,16 @@ func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGr
 		if len(unknownTargets) > 0 {
 			node.Attrs[attrUnknownTargets] = strings.Join(unknownTargets, ",")
 		}
-		refs.collect(len(s.Nodes), rel, content, []byte(body), bodyLine)
+		extents := sectionExtents([]byte(body), headings, bodyLine)
+		refs.collect(len(s.Nodes), rel, content, []byte(body), bodyLine, func(line int) string {
+			from := dID
+			for i, x := range extents {
+				if x.StartLine > 0 && x.StartLine <= line {
+					from = docSectionID(rel, headings[i].anchor)
+				}
+			}
+			return from
+		})
 		s.Nodes = append(s.Nodes, node)
 
 		// Index each markdown heading as its own node so an agent retrieves the relevant
@@ -216,7 +225,6 @@ func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGr
 			id    string
 		}
 		stack := []frame{{level: 0, id: dID}}
-		extents := sectionExtents([]byte(body), headings, bodyLine)
 		for i, h := range headings {
 			sID := docSectionID(rel, h.anchor)
 			attrs := map[string]string{attrAnchor: h.anchor, attrLevel: strconv.Itoa(h.level)}
@@ -279,6 +287,8 @@ func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGr
 		}
 	}
 	refs.record(s.Nodes)
+	cites.Claims = refs.claims
+	recordSymbolClaims(s.Nodes, refs.claims)
 	return s, cites
 }
 
@@ -1012,6 +1022,96 @@ type refIndex struct {
 	// unjudged is set once a page cites a command and there is no cli to judge it.
 	unjudged bool
 	held     func() heldTree
+	claims   []docClaim
+}
+
+// recordSymbolClaims writes each symbol claim onto its doc or section node. A
+// domain build holds no symbol index, so the claim waits unjudged.
+func recordSymbolClaims(nodes []types.KnowledgeNode, claims []docClaim) {
+	at := make(map[string]int, len(nodes))
+	for i, n := range nodes {
+		at[n.ID] = i
+	}
+	count := map[string]int{}
+	seen := map[[3]string]bool{}
+	for _, c := range claims {
+		i, ok := at[c.From]
+		if !ok || len(c.Symbol) == 0 {
+			continue
+		}
+		symbol := strings.Join(c.Symbol, ".")
+		k := [3]string{c.From, c.Path, symbol}
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		if nodes[i].Attrs == nil {
+			nodes[i].Attrs = map[string]string{}
+		}
+		nodes[i].Attrs[attrClaim+strconv.Itoa(count[c.From])] = encodeClaim(symbolClaim{Path: c.Path, Symbol: symbol, Line: c.Line})
+		count[c.From]++
+	}
+}
+
+// citeBases are the directories a span's path may be relative to: the root, the
+// page's own directory, and the page's top directory.
+func citeBases(rel string) []string {
+	top, _, nested := strings.Cut(rel, "/")
+	bases := []string{".", path.Dir(rel)}
+	if nested {
+		bases = append(bases, top)
+	}
+	return slices.Compact(bases)
+}
+
+// citedPath returns the path a code span names, without its anchor, line range or
+// target. ok is false for a span that is not one path.
+func citedPath(span string) (string, bool) {
+	if !strings.Contains(span, "/") || strings.ContainsAny(span, " \t<>{}$*?|()[]\"'=,\\…") ||
+		strings.Contains(span, "://") || strings.Contains(span, "::") || strings.Contains(span, "...") ||
+		strings.ContainsAny(span[:1], "/~-@:#+") || strings.HasPrefix(span, "..") {
+		return "", false
+	}
+	name, _, _ := strings.Cut(span, "#")
+	// What follows a colon is a line range or a target, not the path.
+	name, _, _ = strings.Cut(name, ":")
+	return name, true
+}
+
+// claim returns the held path a span names, and the symbol names after it. After
+// a file, any dotted identifiers are a symbol. After a directory only a capitalized
+// name is: a lowercase one reads as a file extension.
+func (ix *refIndex) claim(rel, span string) (held string, symbol []string, ok bool) {
+	name, ok := citedPath(span)
+	if !ok {
+		return "", nil, false
+	}
+	clean := path.Clean(strings.TrimSuffix(name, "/"))
+	if clean == "." || clean == ".." {
+		return "", nil, false
+	}
+	tree := ix.held()
+	bases := citeBases(rel)
+	for _, base := range bases {
+		if full := path.Join(base, clean); tree.all[full] {
+			return full, nil, true
+		}
+	}
+	dir, last := path.Split(clean)
+	parts := strings.Split(last, ".")
+	for _, base := range bases {
+		for i := len(parts) - 1; i >= 1; i-- {
+			prefix := path.Join(base, dir, strings.Join(parts[:i], "."))
+			if !tree.all[prefix] || !allIdentifiers(parts[i:]) {
+				continue
+			}
+			if tree.dirs[prefix] && !symbolSuffixRe.MatchString(name) {
+				continue
+			}
+			return prefix, parts[i:], true
+		}
+	}
+	return "", nil, false
 }
 
 // heldTree is every file the walk holds that the VCS does not ignore, and every
@@ -1046,7 +1146,7 @@ func newRefIndex(w *TreeWalk, known map[string]bool, cli types.CommandTree) *ref
 
 // collect records the names the doc at rel cites that do not exist. node is the
 // index of its doc node.
-func (ix *refIndex) collect(node int, rel, content string, body []byte, bodyLine int) {
+func (ix *refIndex) collect(node int, rel, content string, body []byte, bodyLine int, from func(line int) string) {
 	seen := map[unknownRef]bool{}
 	add := func(r unknownRef) {
 		if !seen[r] {
@@ -1080,6 +1180,10 @@ func (ix *refIndex) collect(node int, rel, content string, body []byte, bodyLine
 		}
 		if key, nearest, ok := unknownConfigKey(sp.text); ok {
 			add(unknownRef{Kind: refConfigKey, Name: key, Line: line, Nearest: nearest})
+		}
+		if held, symbol, ok := ix.claim(rel, sp.text); ok {
+			ix.claims = append(ix.claims, docClaim{From: from(line), Doc: rel, Line: line, Path: held, Symbol: symbol})
+			continue
 		}
 		if name, forms := ix.missingPath(rel, sp.text); len(forms) > 0 {
 			ix.paths = append(ix.paths, pathClaim{node: node, ref: unknownRef{Kind: refPath, Name: name, Line: line}, forms: forms})
@@ -1135,14 +1239,10 @@ var symbolSuffixRe = regexp.MustCompile(`^(.*/[a-z0-9_]+)\.[A-Z]\w*(\.\w+)*$`)
 // first segment must be a real directory, so example paths claim nothing.
 // Beside the doc only a file name claims, as import specifiers look like dirs.
 func (ix *refIndex) missingPath(rel, span string) (string, []string) {
-	if !strings.Contains(span, "/") || strings.ContainsAny(span, " \t<>{}$*?|()[]\"'=,\\…") ||
-		strings.Contains(span, "://") || strings.Contains(span, "::") || strings.Contains(span, "...") ||
-		strings.ContainsAny(span[:1], "/~-@:#+") || strings.HasPrefix(span, "..") {
+	name, ok := citedPath(span)
+	if !ok {
 		return "", nil
 	}
-	name, _, _ := strings.Cut(span, "#")
-	// What follows a colon is a line range or a target, not the path.
-	name, _, _ = strings.Cut(name, ":")
 	if m := symbolSuffixRe.FindStringSubmatch(name); m != nil {
 		name = m[1]
 	}
@@ -1153,13 +1253,8 @@ func (ix *refIndex) missingPath(rel, span string) (string, []string) {
 	}
 	held := ix.held()
 	first, _, _ := strings.Cut(clean, "/")
-	top, _, nested := strings.Cut(rel, "/")
-	bases := []string{".", path.Dir(rel)}
-	if nested {
-		bases = append(bases, top)
-	}
 	var forms []string
-	for _, base := range slices.Compact(bases) {
+	for _, base := range citeBases(rel) {
 		full := path.Join(base, clean)
 		if held.all[full] {
 			return "", nil
