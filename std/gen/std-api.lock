@@ -124,6 +124,7 @@ log.at
 log.debug
 log.error
 log.info
+log.sink
 log.trace
 log.warn
 markdown.frontmatter

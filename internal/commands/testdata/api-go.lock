@@ -412,6 +412,7 @@ github.com/egladman/magus/std.Arg.Enum field string
 github.com/egladman/magus/std.Arg.Name field string
 github.com/egladman/magus/std.Arg.Object field string
 github.com/egladman/magus/std.Arg.Optional field bool
+github.com/egladman/magus/std.Arg.Protocol field string
 github.com/egladman/magus/std.Arg.Type field TypeTag
 github.com/egladman/magus/std.Arg.Variadic field bool
 github.com/egladman/magus/std.Buzz var Module

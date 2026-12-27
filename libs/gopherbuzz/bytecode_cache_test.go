@@ -281,6 +281,38 @@ func TestBytecodeStoreReplayKeepsImportTypes(t *testing.T) {
 	assert.Equal(t, []string{"1", "8"}, run("import \"lib\";\nreport(lib\\Obj{}.x + 1);\n"))
 }
 
+// A module replayed from the store compiles nothing, and its importer's checker
+// still learns what its objects conform to: the stored chunk names each protocol.
+func TestBytecodeStoreReplayKeepsDeclaredConformance(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{
+		"app.buzz": `export protocol Repository { fun name() > str; }
+export fun hello(r: Repository) > str { return r.name(); }
+`,
+		"store.buzz": `import "app" as a;
+export protocol Repository { fun size() > int; }
+export object<a\Repository, Repository> Names {
+    fun name() > str { return "ada"; }
+    fun size() > int { return 1; }
+}
+`,
+	})
+	store := &memBytecodeStore{}
+	const imports = `import "app" as app;
+import "store" as store;
+`
+	run := func(entry string) []string {
+		t.Helper()
+		var got []string
+		sess := cachingSession(t, store, dir, &got)
+		require.NoError(t, sess.Exec(context.Background(), imports+entry))
+		return got
+	}
+	run(`report(app\hello(store\Names{}));`)
+	assert.Equal(t, []string{"ada", "true", "true"}, run(`final n: any = store\Names{};
+report(app\hello(store\Names{}), n is app\Repository, n is store\Repository);`))
+}
+
 // A module's private names stay hidden from its importer's checker whether
 // the module compiled or came from the store.
 func TestBytecodeStoreHitKeepsImportPrivate(t *testing.T) {

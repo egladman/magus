@@ -280,3 +280,23 @@ func TestIsAndAsMatchDeclaredProtocols(t *testing.T) {
 	assert.False(t, m.buzzIsType(Null, "Sizer"))
 	assert.False(t, m.buzzIsType(NewMap(), "Sizer"))
 }
+
+// A protocol is known by the module that declared it and its name, as upstream
+// interns it. Conformance is what the declaration said, never a shared name.
+func TestConformsMatchesAProtocolByItsDeclaringModule(t *testing.T) {
+	m := NewVM(context.Background())
+	cat := m.allocObject(&objectInst{Def: &objectDefObj{Name: "Named", Conforms: []string{`cats\Named`}}})
+
+	assert.True(t, cat.Conforms(`cats\Named`))
+	assert.False(t, cat.Conforms(`dogs\Named`), "another module's protocol of the same name")
+	assert.False(t, cat.Conforms("Named"), "an object named like a protocol does not conform to it")
+	assert.False(t, Null.Conforms(`cats\Named`))
+	assert.False(t, IntValue(1).Conforms(`cats\Named`))
+	assert.False(t, NewMap().Conforms(`cats\Named`))
+
+	// What OpIs and OpAs answer for a name the compiler resolved to a protocol.
+	test := Instr{Op: OpIs, B: IsProtocolBit}
+	assert.True(t, m.inhabits(cat, `cats\Named`, nil, test))
+	assert.False(t, m.inhabits(cat, `dogs\Named`, nil, test))
+	assert.False(t, m.inhabits(cat, "Named", nil, test), "the type's own name is not a protocol")
+}

@@ -220,6 +220,36 @@ func TestValidateModuleRejectsMismatchedDeclarations(t *testing.T) {
 	}
 }
 
+// A protocol argument is accepted on a method that takes `any` and names one of
+// the module's Protocols, whose methods each hold a signature.
+func TestValidateModuleChecksAProtocolArgument(t *testing.T) {
+	takesAny := (func(context.Context, any) error)(nil)
+	takesString := (func(context.Context, string) error)(nil)
+	sink := Method{Name: "f", Args: []Arg{{Name: "a", Protocol: "P"}}, Extern: takesAny}
+	protocol := Protocol{Name: "P", Methods: []Method{{Name: "m", Args: []Arg{{Name: "a"}}, Extern: takesString}}}
+
+	require.NoError(t, ValidateModule(Module{Name: "covok", Methods: []Method{sink}, Protocols: []Protocol{protocol}}))
+
+	err := ValidateModule(Module{Name: "covbad", Methods: []Method{sink}})
+	require.ErrorContains(t, err, `method "f": arg a: protocol "P" is not one of the module's Protocols`)
+
+	sink.Extern = takesString
+	err = ValidateModule(Module{Name: "covbad", Methods: []Method{sink}, Protocols: []Protocol{protocol}})
+	require.ErrorContains(t, err, `method "f": arg a: protocol "P" needs an argument of type any, got string`)
+}
+
+// A protocol method has no Impl, so its types are read from its Extern. That
+// signature is checked as any other is.
+func TestValidateModuleRequiresAProtocolMethodSignature(t *testing.T) {
+	err := ValidateModule(Module{Name: "covbad", Protocols: []Protocol{{Name: "P", Methods: []Method{{Name: "m"}}}}})
+	require.ErrorContains(t, err, `protocol "P" method "m" must hold its signature in Extern`)
+
+	err = ValidateModule(Module{Name: "covbad", Protocols: []Protocol{{
+		Name: "P", Methods: []Method{{Name: "m", Args: []Arg{{Name: "a"}}, Extern: (func(context.Context) error)(nil)}},
+	}}})
+	require.ErrorContains(t, err, `protocol "P" method "m": method Impl takes 1 args, declaration has 2 (incl. ctx)`)
+}
+
 // TestIndexModulesPanicsRatherThanIndexingABadModule covers both of the registry's
 // refusals. It indexes a throwaway list, so the real registry is untouched.
 func TestIndexModulesPanicsRatherThanIndexingABadModule(t *testing.T) {

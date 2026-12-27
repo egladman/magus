@@ -3,6 +3,7 @@ package std
 import (
 	"fmt"
 	"reflect"
+	"slices"
 )
 
 // validateModule checks each Method's Impl signature against its declared
@@ -18,6 +19,9 @@ func validateModule(m Module) error {
 	}
 	for _, meth := range m.Methods {
 		if err := validateMethod(meth); err != nil {
+			return fmt.Errorf("method %q: %w", meth.Name, err)
+		}
+		if err := validateProtocolArgs(m, meth); err != nil {
 			return fmt.Errorf("method %q: %w", meth.Name, err)
 		}
 	}
@@ -36,6 +40,40 @@ func validateModule(m Module) error {
 			if err := validateMethod(meth); err != nil {
 				return fmt.Errorf("namespace %q method %q: %w", ns.Name, meth.Name, err)
 			}
+			if err := validateProtocolArgs(m, meth); err != nil {
+				return fmt.Errorf("namespace %q method %q: %w", ns.Name, meth.Name, err)
+			}
+		}
+	}
+	for _, p := range m.Protocols {
+		for _, meth := range p.Methods {
+			// A protocol method has no other source for its argument types.
+			if meth.Extern == nil {
+				return fmt.Errorf("protocol %q method %q must hold its signature in Extern, a conforming object binds it", p.Name, meth.Name)
+			}
+			if err := validateMethod(meth); err != nil {
+				return fmt.Errorf("protocol %q method %q: %w", p.Name, meth.Name, err)
+			}
+			if err := validateProtocolArgs(m, meth); err != nil {
+				return fmt.Errorf("protocol %q method %q: %w", p.Name, meth.Name, err)
+			}
+		}
+	}
+	return nil
+}
+
+// validateProtocolArgs checks each argument of meth that names a protocol. It
+// runs after validateMethod, which matches the arguments to the signature.
+func validateProtocolArgs(m Module, meth Method) error {
+	for i, a := range meth.Args {
+		if a.Protocol == "" {
+			continue
+		}
+		if !slices.ContainsFunc(m.Protocols, func(p Protocol) bool { return p.Name == a.Protocol }) {
+			return fmt.Errorf("arg %s: protocol %q is not one of the module's Protocols", a.Name, a.Protocol)
+		}
+		if tag := meth.ArgTag(i); tag != TypeAny {
+			return fmt.Errorf("arg %s: protocol %q needs an argument of type any, got %s", a.Name, a.Protocol, tag.GoType())
 		}
 	}
 	return nil
