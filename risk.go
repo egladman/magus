@@ -83,7 +83,9 @@ func (m *Magus) AssessChange(ctx context.Context, target string, o AssessOptions
 				rev = mb
 			}
 		}
-		at = func(ctx context.Context, rev, p string) (string, error) { return drv.ReadRevisionFile(ctx, m.Root(), rev, p) }
+		at = func(ctx context.Context, rev, p string) (string, error) {
+			return drv.ReadRevisionFile(ctx, m.Root(), rev, p)
+		}
 	}
 	working := func(p string) (string, error) {
 		b, err := os.ReadFile(filepath.Join(m.Root(), filepath.FromSlash(p)))
