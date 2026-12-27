@@ -412,6 +412,7 @@ github.com/egladman/magus/std.Arg.Enum field string
 github.com/egladman/magus/std.Arg.Name field string
 github.com/egladman/magus/std.Arg.Object field string
 github.com/egladman/magus/std.Arg.Optional field bool
+github.com/egladman/magus/std.Arg.Protocol field string
 github.com/egladman/magus/std.Arg.Type field TypeTag
 github.com/egladman/magus/std.Arg.Variadic field bool
 github.com/egladman/magus/std.Buzz var Module
@@ -1529,6 +1530,9 @@ github.com/egladman/magus/types.CheckoutTamperedError.Error method(ptr) func() s
 github.com/egladman/magus/types.CheckoutTamperedError.File field string
 github.com/egladman/magus/types.ChurnReporter type interface
 github.com/egladman/magus/types.ChurnReporter.ChangesByCommit imethod func(ctx context.Context, dir string, commits int, since string) ([]CommitChange, error)
+github.com/egladman/magus/types.CiteAbsent const KnowledgeCiteVerdict = "absent"
+github.com/egladman/magus/types.CitePresent const KnowledgeCiteVerdict = "present"
+github.com/egladman/magus/types.CiteUnknown const KnowledgeCiteVerdict = "unknown"
 github.com/egladman/magus/types.ClassDigest type struct
 github.com/egladman/magus/types.ClassDigest.Class field string "json:\"class\""
 github.com/egladman/magus/types.ClassDigest.Count field int "json:\"count\""
@@ -2896,6 +2900,19 @@ github.com/egladman/magus/types.KnowledgeAnswer.StaleIndexDetails field []Knowle
 github.com/egladman/magus/types.KnowledgeAnswer.StaleIndexes field []string "json:\"stale_indexes,omitempty\" yaml:\"stale_indexes,omitempty\""
 github.com/egladman/magus/types.KnowledgeAnswer.Text field *KnowledgeTextPresence "json:\"text,omitempty\"          yaml:\"text,omitempty\""
 github.com/egladman/magus/types.KnowledgeAnswer.Verdict field KnowledgeVerdict "json:\"verdict\"                 yaml:\"verdict\""
+github.com/egladman/magus/types.KnowledgeCiteDefinition const untyped string = "cite judges one name a doc cites, a workspace path or a path followed by a symbol defined under it, as present, absent or unknown, with what decided it."
+github.com/egladman/magus/types.KnowledgeCiteOutput type struct
+github.com/egladman/magus/types.KnowledgeCiteOutput.APIVersion field APIVersion "json:\"api_version\" yaml:\"api_version\""
+github.com/egladman/magus/types.KnowledgeCiteOutput.Candidates field []string "json:\"candidates,omitempty\" yaml:\"candidates,omitempty\""
+github.com/egladman/magus/types.KnowledgeCiteOutput.Definition field string "json:\"definition\"  yaml:\"definition\""
+github.com/egladman/magus/types.KnowledgeCiteOutput.Name field string "json:\"name\"    yaml:\"name\""
+github.com/egladman/magus/types.KnowledgeCiteOutput.Node field string "json:\"node,omitempty\" yaml:\"node,omitempty\""
+github.com/egladman/magus/types.KnowledgeCiteOutput.Reason field string "json:\"reason,omitempty\" yaml:\"reason,omitempty\""
+github.com/egladman/magus/types.KnowledgeCiteOutput.Verdict field KnowledgeCiteVerdict "json:\"verdict\" yaml:\"verdict\""
+github.com/egladman/magus/types.KnowledgeCiteVerdict type string
+github.com/egladman/magus/types.KnowledgeCiteVerdict.String method func() string
+github.com/egladman/magus/types.KnowledgeCiteVerdict.Valid method func() bool
+github.com/egladman/magus/types.KnowledgeCiteVerdict.Values method func() []string
 github.com/egladman/magus/types.KnowledgeCoChange type struct
 github.com/egladman/magus/types.KnowledgeCoChange.A field string "json:\"a\""
 github.com/egladman/magus/types.KnowledgeCoChange.B field string "json:\"b\""
@@ -3308,8 +3325,6 @@ github.com/egladman/magus/types.KnowledgeVCS.LastCommit field string "json:\"las
 github.com/egladman/magus/types.KnowledgeVCS.LastModified field time.Time "json:\"last_modified\""
 github.com/egladman/magus/types.KnowledgeVCS.Path field string "json:\"path\""
 github.com/egladman/magus/types.KnowledgeVerdict type string
-github.com/egladman/magus/types.LandingReporter type interface
-github.com/egladman/magus/types.LandingReporter.UnlandedPaths imethod func(ctx context.Context, dir string, rev string, into string) ([]string, error)
 github.com/egladman/magus/types.Layer type struct
 github.com/egladman/magus/types.Layer.Declared field []string "json:\"declared\" yaml:\"declared\""
 github.com/egladman/magus/types.Layer.Dirs field []Dir "json:\"dirs\" yaml:\"dirs\""
