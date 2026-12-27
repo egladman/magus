@@ -118,24 +118,18 @@ func recordSkillLoad(markers hint.Gate, name string) bool {
 	return markers.AlreadyFired(skillMarker(name))
 }
 
-// skillGate holds the skills the calling agent has loaded.
+// skillGate spans the repository's checkouts, since an agent keeps its context between
+// them. It is empty without a workspace.
 func (at location) skillGate(ctx context.Context, who hookAttribution) hint.Gate {
-	return hint.NewGate(at.skillsDir(ctx), who.skillsKey())
-}
-
-// skillsDir is one directory for every checkout of the repository, because an agent
-// keeps its context when it moves between them. "" without a workspace, where the
-// skill rules stand down.
-func (at location) skillsDir(ctx context.Context) string {
 	if at.cacheDir == "" || at.skillCopy != "" || at.workspace == "" {
-		return cmp.Or(at.skillCopy, at.cacheDir)
+		return hint.NewGate(cmp.Or(at.skillCopy, at.cacheDir), who.skillsKey())
 	}
-	dir, err := sessions.SkillsDir(at.workspace)
+	gate, err := sessions.SkillGate(at.workspace, who.skillsKey())
 	if err == nil {
-		return dir
+		return gate
 	}
 	slog.WarnContext(ctx, "a skill load counts in this checkout alone, as the repository's state directory did not resolve", attr.Error(err), attr.Component("magus shell"))
-	return at.cacheDir
+	return hint.NewGate(at.cacheDir, who.skillsKey())
 }
 
 // Offer context after grading. A skill load and an offer of more context

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/state"
@@ -32,13 +33,17 @@ func Dir(root string) (string, error) {
 	return dir, nil
 }
 
-// SkillsDir returns the directory recording the skills agents loaded in the repository behind root.
-func SkillsDir(root string) (string, error) {
+// SkillGate returns the gate holding the skills the agent keyed by key has loaded in the repository behind root.
+func SkillGate(root, key string) (hint.Gate, error) {
 	base, err := state.Base()
 	if err != nil {
-		return "", err
+		return hint.Gate{}, err
 	}
-	return state.Dir(base, "skills", root)
+	dir, err := state.Dir(base, "skills", root)
+	if err != nil {
+		return hint.Gate{}, err
+	}
+	return hint.NewGate(dir, key), nil
 }
 
 // StoreConfig is the [session.Config] every magus writer of the store at dir opens with:
