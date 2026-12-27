@@ -174,30 +174,6 @@ func (e HookEnv) leaseStoreCheckout(ctx context.Context, call HookCall, input st
 	return ResolveAuthority(ctx, Dependencies{CacheDir: e.CacheDir("")}, req).Store
 }
 
-// denyPinnedMismatch refuses a leased line while the ./magus its row pins
-// carries neither its checkout's contract nor its authority's. The holder
-// still ends its row. ok is false when another binary judges.
-func denyPinnedMismatch(ctx context.Context, deps Dependencies, at location, line string, d Dialect, authority contract.Skew) (reason string, ok bool) {
-	row, found := leaseRow(ctx, at, deps.lease)
-	if !found {
-		return "", false
-	}
-	own, ok := checkoutContract(at, row)
-	if !ok {
-		return "", false
-	}
-	if endsRow(line, d, deps.lease) {
-		return "", true
-	}
-	fix := placementFix(ctx, at.workspace, row, own.Tree != authority.Tree)
-	return denial{
-		Say: fmt.Sprintf("magus workspace: %s (%s) embeds contract %.12s, and job %s's checkout %s carries %.12s and %s carries %.12s; %s.",
-			deps.Binary, cmp.Or(deps.BinaryVersion, "an unknown version"), own.Binary, row.ID, own.Root, own.Tree,
-			authority.TreeName(), authority.Tree, fix),
-		Why: withPolicyNote(onePerBase, runPolicyNote(line, at)),
-	}.full(), true
-}
-
 // placementFix is the fix whose reason is onePerBase: the session that forked row
 // readies row's checkout. moved says its contract moved off its authority's, a change
 // the checkout.bootstrap script refuses, so intoSituation's script builds there.

@@ -120,10 +120,12 @@ binary's file name, so the guard treats a line running it as a magus line for ev
 rule. A worker may run the product target and write the product path; its relink of
 `./magus` is still refused. The hook hands no call to the product path, since no row pins it.
 
-The contract digest stays. It compares the judging binary with the tree at the authority's
-revision, so a worker's own edit to `api.lock` is its work, not skew.
-A binary a live row pins in its own checkout also passes when it carries that checkout's
-contract, so a branch that changes the load contract is judged by the binary built from it.
+The contract digest stays, and a difference alone refuses no line (amended 2026-12-27,
+below). It explains a policy that fails to load: it compares the judging binary with the
+tree at the authority's revision, so a worker's own edit to `api.lock` is its work, not
+skew. A binary a live row pins in its own checkout also passes when it carries that
+checkout's contract, so a branch that changes the load contract is judged by the binary
+built from it.
 
 ### 5. The integrator relinks, re-pins and advances
 
@@ -295,6 +297,22 @@ Today's behavior. A worker approves its own loosening by committing it.
 - Whether a workspace that installs magus should pin its tool version the same way.
 
 ## Amendments
+
+### 2026-12-27: a contract mismatch alone refuses nothing
+
+Removed: the guard refused every changing shell line while the binary's contract differed
+from a tree it still loaded. It blocked a binary that loaded the tree after a merge and a
+regeneration that moved one generated type. It did not see a changed rule body: since
+2026-11-14, 133 commits touched guard code and 34 of them moved the contract. It also
+named paths only magus's own source has, against
+[magus is its own first consumer](../design/principles/magus-is-its-own-first-consumer.md).
+
+A failed load still refuses, and `hack/policy/stale.buzz` still reports guard sources that
+moved since the build, now including `internal/guard/builtin/`. A binary that loads the
+tree but lacks a rule change nobody named keeps judging.
+
+The job store keeps its refusal on the same comparison (`RefuseSkew`). It was added after
+live job rows were lost, so removing it is a separate decision.
 
 ### 2026-12-03: a moved contract is built into the job's checkout
 
