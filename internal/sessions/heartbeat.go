@@ -16,7 +16,7 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
-	"github.com/egladman/magus/libs/xdg"
+	"github.com/egladman/magus/state"
 )
 
 // heartbeatInterval is the most often a (session, lease) pair is stamped. A stamp costs a
@@ -61,7 +61,7 @@ func (h Heartbeat) key() string { return fmt.Sprintf("%s\x00%s", h.Session, h.Le
 // heartbeatStore is the stamps of the workspace at root, one file per workspace under the
 // user state dir. No cache wipe should erase a fact about a live session.
 func heartbeatStore(root string) (file.JSONL[Heartbeat], error) {
-	stateBase, err := xdg.StateDir()
+	stateBase, err := state.Base()
 	if err != nil {
 		return file.JSONL[Heartbeat]{}, fmt.Errorf("resolve the user state dir for the session heartbeat: %w", err)
 	}

@@ -18,8 +18,7 @@ import (
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
-	"github.com/egladman/magus/libs/xdg"
-	"github.com/egladman/magus/vcs"
+	"github.com/egladman/magus/state"
 )
 
 // directiveKind is what one line of the advisories store records. See
@@ -146,11 +145,11 @@ func newDirectiveStore(dir string) (DirectiveStore, error) {
 // under [Dir], because [session.Prune] removes files there at retention and an
 // advisory stands until retracted. It touches nothing until used.
 func OpenDirectiveStore(root string) (DirectiveStore, error) {
-	base, err := xdg.StateDir()
+	base, err := state.Base()
 	if err != nil {
 		return DirectiveStore{}, fmt.Errorf("advisories: resolve state dir, set XDG_STATE_HOME to a writable absolute path: %w", err)
 	}
-	dir, err := vcs.StateDir(base, "advisories", root)
+	dir, err := state.Dir(base, "advisories", root)
 	if err != nil {
 		return DirectiveStore{}, fmt.Errorf("advisories: %w", err)
 	}

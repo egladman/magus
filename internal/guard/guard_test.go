@@ -1200,7 +1200,7 @@ func TestSessionCopyHoldsItsGatesUntilRelease(t *testing.T) {
 	const kind = hint.MarkerKind("told")
 	require.False(t, hint.NewGate(cacheDir, "s1").MarkFired(kind))
 
-	dir, release := sessionCopy(cacheDir, "", "s1")
+	dir, release := sessionCopy(cacheDir, hint.Gate{}, "s1")
 	require.DirExists(t, dir)
 	assert.True(t, hint.NewGate(dir, "s1").AlreadyFired(kind), "the copy carries the session's marker")
 	release()
@@ -1225,7 +1225,7 @@ func TestSessionCopyRemovesTheCopyOfAnExitedProcess(t *testing.T) {
 		require.NoError(t, os.Mkdir(dir, 0o755))
 	}
 
-	dir, release := sessionCopy(t.TempDir(), "", "s1")
+	dir, release := sessionCopy(t.TempDir(), hint.Gate{}, "s1")
 	assert.NoDirExists(t, orphan)
 	assert.DirExists(t, live)
 	assert.DirExists(t, unnamed, "a copy that names no process is never guessed at")

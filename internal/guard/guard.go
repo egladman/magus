@@ -2663,7 +2663,7 @@ func dryRunCopies() string {
 
 // dryRunCopy is at with its session state in a throwaway copy, which release removes.
 func (at location) dryRunCopy(ctx context.Context, who hookAttribution) (location, func()) {
-	dir, release := sessionCopy(at.cacheDir, at.skillsDir(ctx), who.callerKey(), who.factsKey(), who.skillsKey())
+	dir, release := sessionCopy(at.cacheDir, at.skillGate(ctx, who), who.callerKey(), who.factsKey(), who.skillsKey())
 	at.cacheDir, at.skillCopy = dir, dir
 	return at, release
 }
@@ -2677,7 +2677,7 @@ func (at location) dryRunCopy(ctx context.Context, who hookAttribution) (locatio
 // still reads its gates, and a gate's write recreates a removed copy. A hook process exits
 // without waiting for a judgment that ran out of time, so the next copy removes every copy
 // whose process has exited.
-func sessionCopy(cacheDir, skillsDir string, keys ...string) (dir string, release func()) {
+func sessionCopy(cacheDir string, skills hint.Gate, keys ...string) (dir string, release func()) {
 	release = func() {}
 	if cacheDir == "" {
 		return "", release
@@ -2696,24 +2696,11 @@ func sessionCopy(cacheDir, skillsDir string, keys ...string) (dir string, releas
 			return err
 		}
 		for _, key := range keys {
-			to := hint.MarkerPath(dir, key, "")
-			for _, source := range []string{cacheDir, skillsDir} {
-				if source == "" {
-					continue
-				}
-				from := hint.MarkerPath(source, key, "")
-				entries, _ := os.ReadDir(filepath.Dir(from))
-				for _, e := range entries {
-					if !strings.HasPrefix(e.Name(), filepath.Base(from)) {
-						continue
-					}
-					if err := copyWithModTime(filepath.Join(filepath.Dir(from), e.Name()), filepath.Join(filepath.Dir(to), e.Name())); err != nil {
-						return err
-					}
-				}
+			if err := hint.NewGate(cacheDir, key).Copy(dir, copyWithModTime); err != nil {
+				return err
 			}
 		}
-		return nil
+		return skills.Copy(dir, copyWithModTime)
 	}
 	if copyAll() != nil {
 		_ = os.RemoveAll(dir)

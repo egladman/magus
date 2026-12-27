@@ -31,6 +31,7 @@ import (
 	"github.com/egladman/magus/libs/reagent/object"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/state"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
@@ -120,7 +121,7 @@ type Location struct {
 	// trail. The ledger itself never lives there.
 	CacheDir string
 	// Root is the checkout this Store was opened from. It answers two questions: which
-	// REPOSITORY owns the rows (through vcs.StateDir, which folds every worktree and clone of
+	// REPOSITORY owns the rows (through state.Dir, which folds every worktree and clone of
 	// one repo onto a single directory), and what a row's paths are relative to when a
 	// release is digested. A Store built with an empty root still records releases; it just
 	// cannot say what was in them.
@@ -204,7 +205,7 @@ type Location struct {
 //
 // THE CACHE DIRECTORY IS NOT THE HOME: a cache dir belongs to one CHECKOUT, and the rows
 // describe a repository's plan, so they key on repository identity exactly as
-// internal/sessions does, under vcs.StateDir.
+// internal/sessions does, under state.Dir.
 //
 // A resolution failure is held rather than returned: every operation reports it, so a
 // caller cannot mistake an unplaceable ledger for an empty one.
@@ -322,7 +323,7 @@ func jobsPath(loc Location) (string, error) {
 	if loc.StateBase == "" {
 		return "", errors.New("jobs: no user state dir: the caller passes Location.StateBase")
 	}
-	dir, err := vcs.StateDir(loc.StateBase, "jobs", loc.Root)
+	dir, err := state.Dir(loc.StateBase, "jobs", loc.Root)
 	if err != nil {
 		return "", fmt.Errorf("jobs: %w", err)
 	}
