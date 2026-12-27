@@ -54,6 +54,7 @@
 {"group":"file:changes/unreleased/agent-guard-hook-longer-loads-workspace.md","path":"changes/unreleased/agent-guard-hook-longer-loads-workspace.md"}
 {"group":"file:changes/unreleased/agent-skills-teach-the-fix-loop.md","path":"changes/unreleased/agent-skills-teach-the-fix-loop.md"}
 {"group":"file:changes/unreleased/an-agent-may-not-pose-as-a-hook.md","path":"changes/unreleased/an-agent-may-not-pose-as-a-hook.md"}
+{"group":"file:changes/unreleased/an-agent-raises-a-request.md","path":"changes/unreleased/an-agent-raises-a-request.md"}
 {"group":"file:changes/unreleased/an-unbound-shell-write-into-a-job-checkout-is-denied.md","path":"changes/unreleased/an-unbound-shell-write-into-a-job-checkout-is-denied.md"}
 {"group":"file:changes/unreleased/analyzer-adr.md","path":"changes/unreleased/analyzer-adr.md"}
 {"group":"file:changes/unreleased/analyzer-dirs-must-match-go-files.md","path":"changes/unreleased/analyzer-dirs-must-match-go-files.md"}
