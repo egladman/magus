@@ -1,12 +1,114 @@
 package proofread
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
+
+func sweepFindings(t *testing.T, path, text string) []Finding {
+	t.Helper()
+
+	if filepath.Ext(path) == ".md" {
+		return JudgeText(text, KindReference, WithOnly(RuleFocus, RuleDigression))
+	}
+
+	language, ok := PathLanguage(path)
+	if !ok {
+		t.Fatalf("unsupported input path %q", path)
+	}
+
+	return JudgeText(text, KindCodeComment, WithLanguage(language),
+		WithOnly(RuleFocus, RuleDigression, RuleCodeCommentBudget, RuleCodeCommentSentence))
+}
+
+func TestReaderControls(t *testing.T) {
+	for _, path := range []string{"sample.md", "sample.go", "sample.ts", "sample.tsx", "sample.buzz"} {
+		t.Run(path, func(t *testing.T) {
+			judge := func(body string) []Finding {
+				if path != "sample.md" {
+					body = "// " + body + "\n"
+				}
+
+				return sweepFindings(t, path, body)
+			}
+
+			assertRules(t, judge("Keep the lock. Release the lock."))
+			assertRules(t, judge("Keep the lock. Keep the lock."), RuleFocus)
+			assertRules(t, judge("Open the file. To digress, winter is cold. Close the file."), RuleDigression)
+
+			long := strings.Repeat("word ", 25) + "end."
+			block := strings.Repeat("word ", 20) + "end. " + strings.Repeat("term ", 20) + "stop. " +
+				strings.Repeat("part ", 20) + "done."
+
+			if path == "sample.md" {
+				assertRules(t, judge(long))
+				assertRules(t, judge(block))
+
+				return
+			}
+
+			assertRules(t, judge(long), RuleCodeCommentSentence)
+			assertRules(t, judge(block), RuleCodeCommentBudget)
+		})
+	}
+}
+
+// TestReaderSweep reads one path and its complete text per JSON line.
+// The path selects the reader. Only the supplied text is judged.
+func TestReaderSweep(t *testing.T) {
+	data, err := os.ReadFile("testdata/sweep.jsonl")
+	if errors.Is(err, os.ErrNotExist) {
+		t.Skip("supply testdata/sweep.jsonl to replay the inputs")
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	seen := make(map[string]bool)
+	total := make(map[Rule]int)
+
+	for line := range bytes.Lines(data) {
+		var row struct {
+			Path string
+			Text *string
+		}
+
+		if err := json.Unmarshal(line, &row); err != nil {
+			t.Fatalf("line %d: %v", len(seen)+1, err)
+		}
+
+		if row.Path == "" || row.Text == nil || seen[row.Path] {
+			t.Fatalf("line %d needs a unique path and text, got path %q", len(seen)+1, row.Path)
+		}
+
+		seen[row.Path] = true
+		lines := make(map[Rule][]int)
+
+		for _, hit := range sweepFindings(t, row.Path, *row.Text) {
+			lines[hit.Rule] = append(lines[hit.Rule], hit.Line)
+			total[hit.Rule]++
+		}
+
+		if len(lines) > 0 {
+			t.Logf("%s %v", row.Path, lines)
+		}
+	}
+
+	if len(seen) == 0 {
+		t.Fatal("empty input file")
+	}
+
+	t.Logf("%d files, findings by rule %v", len(seen), total)
+}
 
 // judgeCase judges Doc alone on a symbol whose name trips no rule, so a case
 // sees only the findings its doc earns.
