@@ -1788,7 +1788,7 @@ func (s *EvalChoicesSuite) TestIdenticalChoicesAcrossMagusfilesPass() {
 
 func (s *EvalChoicesSuite) TestDifferentChoicesAcrossMagusfilesAreRefused() {
 	_, err := s.open(chooseFakeCache, "import \"magus\";\nmagus\\cache.remote({\"name\": \"other-cache\"});\n")
-	var conflict *ChoiceConflictError
+	var conflict *types.ChoiceConflictError
 	s.Require().ErrorAs(err, &conflict)
 	s.Equal(`magus\cache.remote`, conflict.Declaration)
 	s.ElementsMatch([]string{"fake-cache", "other-cache"}, []string{conflict.First, conflict.Second})

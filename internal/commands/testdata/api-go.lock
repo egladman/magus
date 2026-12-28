@@ -14,13 +14,6 @@ github.com/egladman/magus.CacheStats.SavedMs field int64
 github.com/egladman/magus.CatalogFingerprint func() string
 github.com/egladman/magus.CharmsForCI func(charms []string) []string
 github.com/egladman/magus.CheckGrader type = github.com/egladman/magus/internal/jobs.CheckGrader
-github.com/egladman/magus.ChoiceConflictError type = github.com/egladman/magus/internal/interp.ChoiceConflictError
-github.com/egladman/magus.ChoiceConflictError.Declaration field string
-github.com/egladman/magus.ChoiceConflictError.Error method(ptr) func() string
-github.com/egladman/magus.ChoiceConflictError.First field string
-github.com/egladman/magus.ChoiceConflictError.FirstProject field string
-github.com/egladman/magus.ChoiceConflictError.Second field string
-github.com/egladman/magus.ChoiceConflictError.SecondProject field string
 github.com/egladman/magus.CleanedOutputs type struct
 github.com/egladman/magus.CleanedOutputs.Removed field []string
 github.com/egladman/magus.CleanedOutputs.Tracked field []string
@@ -1573,6 +1566,13 @@ github.com/egladman/magus/types.CheckoutTamperedError type struct
 github.com/egladman/magus/types.CheckoutTamperedError.Checkout field string
 github.com/egladman/magus/types.CheckoutTamperedError.Error method(ptr) func() string
 github.com/egladman/magus/types.CheckoutTamperedError.File field string
+github.com/egladman/magus/types.ChoiceConflictError type struct
+github.com/egladman/magus/types.ChoiceConflictError.Declaration field string
+github.com/egladman/magus/types.ChoiceConflictError.Error method(ptr) func() string
+github.com/egladman/magus/types.ChoiceConflictError.First field string
+github.com/egladman/magus/types.ChoiceConflictError.FirstProject field string
+github.com/egladman/magus/types.ChoiceConflictError.Second field string
+github.com/egladman/magus/types.ChoiceConflictError.SecondProject field string
 github.com/egladman/magus/types.ChurnReporter type interface
 github.com/egladman/magus/types.ChurnReporter.ChangesByCommit imethod func(ctx context.Context, dir string, commits int, since string) ([]CommitChange, error)
 github.com/egladman/magus/types.CiteAbsent const KnowledgeCiteVerdict = "absent"
