@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 
@@ -376,7 +377,8 @@ func (s Store) upHeader(i int, header Entry) (Entry, error) {
 	return next, nil
 }
 
-// rewrite replaces the file with entries, one line each.
+// rewrite replaces the file with entries, one line each, keeping the file's permissions:
+// migrating a private store must not publish it.
 func (s Store) rewrite(entries []Entry) error {
 	lines := make([][]byte, 0, len(entries))
 	for _, e := range entries {
@@ -386,7 +388,11 @@ func (s Store) rewrite(entries []Entry) error {
 		}
 		lines = append(lines, b)
 	}
-	if err := codeclines.Rewrite(s.Path, lines, 0o644); err != nil {
+	info, err := os.Stat(s.Path)
+	if err != nil {
+		return fmt.Errorf("%s: %w", s.Name, err)
+	}
+	if err := codeclines.Rewrite(s.Path, lines, info.Mode().Perm()); err != nil {
 		return fmt.Errorf("%s: %w", s.Name, err)
 	}
 	return nil
