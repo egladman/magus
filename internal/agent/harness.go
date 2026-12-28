@@ -812,7 +812,7 @@ func enabledPluginID(s types.Setting) (string, bool) {
 	return s.Key[1], true
 }
 
-// pluginMissingReason names the one-time install line. The marketplace repo comes from the
+// pluginMissingReason names the one-time install line. The marketplace source comes from the
 // extraKnownMarketplaces setting the descriptor keeps for the plugin's marketplace, and
 // falls back to the marketplace name when it keeps none.
 func pluginMissingReason(d HarnessDescriptor, enabled types.Setting, id string) string {
@@ -822,8 +822,8 @@ func pluginMissingReason(d HarnessDescriptor, enabled types.Setting, id string) 
 		if len(s.Key) != 2 || s.Key[0] != "extraKnownMarketplaces" || s.Key[1] != marketplace {
 			continue
 		}
-		if repo := marketplaceRepository(s.Value); repo != "" {
-			source = repo
+		if location := marketplaceLocation(s.Value); location != "" {
+			source = location
 		}
 	}
 	fix := pluginCommand("install", id)
@@ -841,9 +841,13 @@ func pluginCommand(verb, arg string) string {
 	return fmt.Sprintf("claude plugin %s %s", verb, arg) //nolint:hostagnostic // only the host spell that has plugins sets enabledPlugins
 }
 
-func marketplaceRepository(value any) string {
+func marketplaceLocation(value any) string {
 	spec, _ := value.(map[string]any)
 	source, _ := spec["source"].(map[string]any)
+	if source["source"] == "directory" {
+		path, _ := source["path"].(string)
+		return path
+	}
 	repo, _ := source["repo"].(string)
 	return repo
 }

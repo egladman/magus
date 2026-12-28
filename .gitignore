@@ -131,8 +131,9 @@ coverage.cmd.out
 *.swo
 
 # Tool-specific installations are local outputs of the neutral harness sources.
-# Bootstrap renders every declared harness; personal additions remain local.
+# Bootstrap installs guard harnesses. The optional Claude Code mod adds its catalog.
 /.claude/
+/.claude-plugin/
 /.codex/
 /.cursor/
 /.opencode/
