@@ -3304,7 +3304,9 @@ export fun coverage_render(ctx: magus\Context, args: [str]) > void !> any {
 export fun coverage_measure(ctx: magus\Context, args: [str]) > void !> any {
     ctx.writesFiles([".magus/coverage.out"]);
     // The units ci runs under gha, not test: a replay needs the target a shard stored.
-    ctx.needs(generate, race_test_guard, race_test_server, race_test_interp, race_test_rest,
+    // Finish installing skills before buzz_test lists their script directories.
+    ctx.needs(generate);
+    ctx.needs(race_test_guard, race_test_server, race_test_interp, race_test_rest,
         cli_test, gopherbuzz\test, diagnostics\test,
         conventionslib\test, testpairing\test, scipbuzz\test, xdg\test, textlib\test, clikit\test, termkit\test,
         safetyscissors\test, oci\test, secrets\test, codec\test, spelllib\test, buzz_test);
