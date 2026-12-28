@@ -1,4 +1,4 @@
-package file
+package recordlog
 
 import (
 	"io/fs"

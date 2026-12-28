@@ -1,4 +1,4 @@
-package file
+package recordlog
 
 import (
 	"bufio"
@@ -800,7 +800,7 @@ func rows(n, note int) []row {
 	out := make([]row, n)
 	for i := range out {
 		out[i] = row{ID: rowID(i), Status: "running", Owner: "worker-7", Rev: i,
-			Paths: []string{"libs/codec/file/store.go", "libs/codec/file/tx.go"}, Note: strings.Repeat("a note ", note/7)}
+			Paths: []string{"libs/codec/recordlog/store.go", "libs/codec/recordlog/tx.go"}, Note: strings.Repeat("a note ", note/7)}
 	}
 	return out
 }
