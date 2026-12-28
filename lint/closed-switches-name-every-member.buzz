@@ -23,11 +23,11 @@ import "encoding/yaml";
 import "magus/lint";
 import "libs/analyzer/support" as support;
 
-final THIS = "hack/lint/closed-switches-name-every-member.buzz";
+final THIS = "lint/closed-switches-name-every-member.buzz";
 final POLICY = "analyzers.yaml";
 final CEILING = "exhaustive-switch baseline in its project's " + POLICY;
 final SECTION = "exhaustive-switch";
-final PARSER = "hack/lint/closed-switches-name-every-member.mjs";
+final PARSER = "lint/closed-switches-name-every-member.mjs";
 
 final COUNT_FIX = "The " + CEILING + " may only shrink; fix this switch rather than raise it.";
 

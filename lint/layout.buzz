@@ -1,7 +1,7 @@
 namespace layout;
 
 // layout names where this repository keeps its Buzz scripts and imported modules, for
-// the hack/lint rules that check them. Not a rule itself, so hack/lint/run.buzz does not
+// the lint rules that check them. Not a rule itself, so lint/run.buzz does not
 // name it.
 
 // SCRIPT_DIRS holds directories whose immediate .buzz children run as scripts.

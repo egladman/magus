@@ -1,7 +1,7 @@
 namespace sdkexports;
 
 // sdk-exports holds the root package, the public SDK, to a committed allow list: every
-// exported name and method in api-go.lock needs a key in hack/lint/sdk-exports.yaml saying
+// exported name and method in api-go.lock needs a key in lint/sdk-exports.yaml saying
 // why it is exported, and a key naming something no longer exported is stale. The SDK is a
 // substrate that should shrink, so growing it takes a stated reason.
 
@@ -13,7 +13,7 @@ import "encoding/yaml";
 import "libs/analyzer/support" as support;
 
 final LOCK = "internal/commands/testdata/api-go.lock";
-final ALLOWED = "hack/lint/sdk-exports.yaml";
+final ALLOWED = "lint/sdk-exports.yaml";
 final PREFIX = "github.com/egladman/magus.";
 
 export fun reads() > [str] {

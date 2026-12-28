@@ -10,13 +10,13 @@ final FIELD_MESSAGE = std\pattern("[\{,]\\s*message\\s*=\\s*(\"\"|``)?");
 final FIELD_HINT = std\pattern("[\{,]\\s*hint\\s*=\\s*(\"\"|``)?");
 
 export fun reads() > [str] {
-    return ["hack/lint/*.buzz"];
+    return ["lint/*.buzz"];
 }
 
 export fun check(files: [Path]) > [Finding] !> any {
     final found = mut [<Finding>];
     foreach (f in files) {
-        if (!f.value.startsWith("hack/lint/") or !f.value.endsWith(".buzz")) {
+        if (!f.value.startsWith("lint/") or !f.value.endsWith(".buzz")) {
             continue;
         }
         final readResult = support\read(f);

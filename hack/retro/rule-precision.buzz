@@ -19,7 +19,7 @@ import "./trace" as trace;
 
 final USAGE = "usage: magus buzz hack/retro/rule-precision.buzz -- [--trail <checkout>]... [--firings <file>] [--labels <file>] [--findings <file>] [--author <name>] [--since <duration>] [-o jsonl]";
 final HELP = "cost: reads the firings file, the guard trail of each --trail checkout, the labels and findings files and one git show per recorded commit; writes nothing\n{USAGE}\n"
-    + "--firings and --labels default to firings.jsonl and labels.jsonl under $XDG_STATE_HOME/magus; hack/lint/run.buzz --record writes the first.\n"
+    + "--firings and --labels default to firings.jsonl and labels.jsonl under $XDG_STATE_HOME/magus; lint/run.buzz --record writes the first.\n"
     + "--findings names a findings.jsonl of reviewed defects; without it no recall is computed.\n"
     + "--author is a substring of the commit author whose own text is the house-style oracle; without it oracle-fp is not computed.\n"
     + "-o jsonl prints one JSON object per rule, then one per class with escaped defects and one per gap.";
@@ -871,7 +871,7 @@ fun firingsFrom(records: [trace\Record], verdicts: {str: str}, file: str, missin
     }
     try {
         if (!fs\exists(file)) {
-            missing.append("every lint firing: no {file}; run hack/lint/run.buzz with --record");
+            missing.append("every lint firing: no {file}; run lint/run.buzz with --record");
             return result\ok::<[Firing]>(firings);
         }
     } catch (err: any) {
@@ -1202,6 +1202,6 @@ test "appending keeps earlier lines" {
     fs\removeAll(dir);
 }
 
-test "a lint fingerprint matches the one hack/lint/run.buzz records" {
+test "a lint fingerprint matches the one lint/run.buzz records" {
     assert\equal(fingerprint("lint", rule: "banned-words", path: "a.md", text: "m"), want: "lint/v1:ea581ab5bd37c1de", message: "pinned to run.buzz");
 }

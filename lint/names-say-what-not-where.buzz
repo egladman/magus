@@ -12,7 +12,7 @@ import "libs/analyzer/analyzer" as analyzer;
 import "libs/analyzer/policy" as policy;
 import "libs/analyzer/runner" as runner;
 import "libs/analyzer/support" as support;
-import "hack/lint/buzz-sources-pass-the-static-check" as buzzcheck;
+import "lint/buzz-sources-pass-the-static-check" as buzzcheck;
 
 final TABLE = "libs/conventions/namewords/refused-words.yaml";
 final KEY = "namewords";

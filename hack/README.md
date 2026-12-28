@@ -18,7 +18,7 @@ magus buzz hack/dev/bootstrap-checkout.buzz -- --help
 | Find a failing Go test | `hack/dev/ls-test-failures.buzz` |
 | Babysit selected pull requests | `hack/ci/pull-requests.buzz` reads status and handles one authorized action per event. See the [babysitter skill](../.agents/skills/babysit-pull-requests/SKILL.md) for worker checks and handoff. |
 | Compare two directories | `hack/dev/diff-dirs.buzz` |
-| Check a writing rule | `hack/lint/run.buzz` |
+| Check a writing rule | `lint/run.buzz` |
 | Look back at a session: what it called, what the guard refused and how often it retried | `hack/dev/summarize-transcript.buzz` for one Claude Code transcript; `hack/dev/show-feedback.buzz` for the guard's own record of any host; `hack/retro/denials.buzz` for the denial texts across sessions |
 | Rebuild the timeline of a job or a commit from the guard trail | `hack/retro/trace.buzz` |
 | See what a candidate guard rule would have denied, before adopting it | `hack/retro/replay.buzz` |
@@ -168,7 +168,7 @@ Build targets, scripts and guard policies import these modules.
 ## lib/
 
 A script's `main` imports these. A prompt waits on a person, so nothing a hook, a target
-or a bootstrap runs may import them; `hack/lint/prompts-stay-interactive.buzz` holds that.
+or a bootstrap runs may import them; `lint/prompts-stay-interactive.buzz` holds that.
 
 | module | holds |
 | --- | --- |
@@ -176,7 +176,7 @@ or a bootstrap runs may import them; `hack/lint/prompts-stay-interactive.buzz` h
 
 ## lint/
 
-`magus buzz hack/lint/run.buzz -- [--rule <name>] [<path>...]` runs every rule, one rule,
+`magus buzz lint/run.buzz -- [--rule <name>] [<path>...]` runs every rule, one rule,
 or only the findings at the named files. Each other file is a rule named for the sentence
 it holds true, except `support.buzz`, which the rules share.
 

@@ -17,7 +17,7 @@ import "libs/analyzer/support" as support;
 
 // UNREACHABLE is the one file whose throw is the sanctioned one: unreachable(x: never) ends a
 // branch the type system proves cannot run, and a switch over a closed set calls it
-// (hack/lint/closed-switches-name-every-member.buzz).
+// (lint/closed-switches-name-every-member.buzz).
 final UNREACHABLE = "console/src/lib/unreachable.ts";
 
 // REJECTED holds the one sanctioned Promise.reject, for test doubles.

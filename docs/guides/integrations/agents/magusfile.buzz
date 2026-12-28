@@ -175,7 +175,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
                     "**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md",
                     "!README.md", "!guard-templates.md", "!MAGUS.md", "analyzers.yaml",
                     "../../../../.gitattributes", "../../../../.markdownlintignore", "../../../../magus.yaml",
-                    "../../../../magusfiles/quality/prose-lint.buzz", "../../../../hack/lint/*.buzz", "../../../../hack/lint/*.mjs",
+                    "../../../../magusfiles/quality/prose-lint.buzz", "../../../../lint/*.buzz", "../../../../lint/*.mjs",
                     "../../../../hack/policy/*.buzz", "../../../../hack/policy/gen/proofread-decisions.json",
                     "../../../../libs/proofread/proofread.buzz"]);
     final checkedProse = prose\lint("docs/guides/integrations/agents", root: "../../../..", args: args);

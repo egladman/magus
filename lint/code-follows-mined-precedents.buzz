@@ -34,7 +34,7 @@ export final SANCTIONED = {
 };
 
 // THIS is where a finding sends a reader to sanction a departure.
-final THIS = "hack/lint/code-follows-mined-precedents.buzz";
+final THIS = "lint/code-follows-mined-precedents.buzz";
 
 // reads keys conventions on every Go source the indexes cover: a tree glob
 // stops at a nested project, so each project holding Go is named. proto's Go is

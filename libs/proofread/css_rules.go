@@ -61,7 +61,7 @@ var cssTexts = map[Rule]ruleText{
 		code:      "PRF5006",
 		dimension: DimensionConventions,
 		catches:   "a word this repository bans, in a stylesheet comment",
-		why: "House style: the banned words of hack/lint/banned-words.buzz, one of them only as a noun. " +
+		why: "House style: the banned words of lint/banned-words.buzz, one of them only as a noun. " +
 			"Each names nothing, and the fix says what the thing is. A word in backticks or double quotes " +
 			"is a mention.",
 	},
@@ -205,7 +205,7 @@ var commentHistoryPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`\bW[0-9]+\b`),
 }
 
-// Banned words, from hack/lint/banned-words.buzz and the owner's rule against
+// Banned words, from lint/banned-words.buzz and the owner's rule against
 // the first two in code. Each names nothing, and the fix says what the thing
 // is. A word in backticks or in double quotes is a mention and passes. Two are
 // spelled in halves so that lint does not read this file as a use of them.

@@ -23,7 +23,7 @@ CHANGELOG.md
 changes/unreleased/
 
 # A shipped skill body is a Go template that interleaves its short and full forms, not a
-# document. hack/lint/skill-renders-follow-markdown-and-description-budgets.buzz lints its full render
+# document. lint/skill-renders-follow-markdown-and-description-budgets.buzz lints its full render
 # instead; proofread judges the short render as agent-compact.
 internal/agent/skills/*/SKILL.md
 

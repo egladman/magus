@@ -14,7 +14,7 @@ import "result";
 import "encoding/json";
 import "magus/lint";
 import "libs/analyzer/support" as support;
-import "hack/lint/cli-help-follows-proofread-rules" as clihelp;
+import "lint/cli-help-follows-proofread-rules" as clihelp;
 import "hack/policy/proofread" as decisions;
 import "libs/proofread/proofread" as proofread;
 

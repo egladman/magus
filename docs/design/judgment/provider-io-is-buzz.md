@@ -24,7 +24,7 @@ missing or wrong, by which point it is load-bearing.
 
 - `providerio` in [`libs/conventions`](https://github.com/egladman/magus/tree/main/libs/conventions) fails a `net/http` client or a provider
   SDK import outside a reasoned allowlist.
-- `provider-io-is-buzz` in [`hack/lint/run.buzz`](https://github.com/egladman/magus/blob/main/hack/lint/run.buzz) fails a real `gh`, `curl` or
+- `provider-io-is-buzz` in [`lint/run.buzz`](https://github.com/egladman/magus/blob/main/lint/run.buzz) fails a real `gh`, `curl` or
   `http` call at a provider host from a Buzz file outside the ones named above.
 - The console's CSP allows only its own daemon.
 

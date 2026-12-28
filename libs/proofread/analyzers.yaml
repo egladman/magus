@@ -10,7 +10,7 @@ clikitmain:
 
 proofread:
   # file: {rule: count} of the code-comment deny findings a file still holds,
-  # which hack/lint/code-comments-follow-proofread-rules.buzz holds it to. A
+  # which lint/code-comments-follow-proofread-rules.buzz holds it to. A
   # count may only fall.
   baseline:
     agent_reply.go: {code-comment-budget: 1, code-comment-sentence: 4}
@@ -99,7 +99,7 @@ proofread:
 namewords:
   # file: [Recv.Name or Name] of each function or method whose name ends in a word
   # libs/conventions/namewords/refused-words.yaml refuses. namewords judges the .go
-  # rows, hack/lint/names-say-what-not-where.buzz the .buzz rows. The list only shrinks.
+  # rows, lint/names-say-what-not-where.buzz the .buzz rows. The list only shrinks.
   baseline:
     cmd/proofread/main.go: [sourceAt, table.decisionsAt]
     diagnostic.go: [lineAt]

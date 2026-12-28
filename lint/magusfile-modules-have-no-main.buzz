@@ -7,7 +7,7 @@ import "assert";
 import "std";
 import "magus/lint";
 import "libs/analyzer/support" as support;
-import "hack/lint/layout" as layout;
+import "lint/layout" as layout;
 
 
 final MAIN = std\pattern(`^(export\s+)?fun\s+main\s*\(`);

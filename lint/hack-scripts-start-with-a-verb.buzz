@@ -20,7 +20,7 @@ import "assert";
 import "path";
 import "magus/lint";
 import "libs/analyzer/support" as support;
-import "hack/lint/layout" as layout;
+import "lint/layout" as layout;
 
 final READ_VERBS = ["ls", "show", "count", "diff", "summarize", "example", "time", "render", "check"];
 final RUN_VERBS = ["run"];
@@ -33,7 +33,7 @@ final PERSON_VERBS = ["issue"];
 // TODO: rename hack/ci/labels to show-labels; it only prints gh commands.
 // TODO: rename hack/ci/pull-requests to show-pull-requests once apply and dashboard write
 // only behind --apply, the contract every write verb here keeps.
-final NOUNS = ["hack/ci/merge-queue", "hack/ci/labels", "hack/ci/pull-requests", "hack/dev/host-schemas"];
+final NOUNS = ["hack/ci/labels", "hack/ci/pull-requests", "hack/dev/host-schemas"];
 
 final REMOTE = "hack/remote/";
 
@@ -50,7 +50,7 @@ fun listed(p: str) > bool {
 export fun nameProblem(p: str) > str {
     final dir = layout\scriptDir(p);
     if (dir == "") {
-        if (p.indexOf("/", from: 5) == null) {
+        if (p.startsWith("hack/") and p.indexOf("/", from: "hack/".len()) == null) {
             return "{p} sits at the root of hack/, which holds no script";
         }
         return "";
@@ -115,8 +115,8 @@ test "a verb in a script directory, on- in hack/remote, a module or a listed nou
                    "hack/dev/bootstrap-worktree.buzz", "hack/dev/check-guard-blocks.buzz", "hack/dev/reclaim-disk-space.buzz",
                    "hack/dev/merge-job-branches.buzz", "hack/dev/resolve-conflicts.buzz", "hack/dev/run-gate.buzz",
                    "hack/dev/land-commits.buzz", "hack/dev/merge-base-into-branches.buzz", "hack/dev/issue-mandate.buzz", "hack/bench/time-startup.buzz",
-                   "hack/remote/on-linux.buzz", "magusfiles/release/changelog.buzz", "hack/ci/merge-queue.buzz",
-                   "hack/lint/layout.buzz", "hack/policy/guard.buzz"]) {
+                   "hack/remote/on-linux.buzz", "magusfiles/release/changelog.buzz", ".github/actions/queue/merge-queue.buzz",
+                   "lint/layout.buzz", "hack/policy/guard.buzz"]) {
         assert\equal(nameProblem(p), want: "", message: p);
     }
 }
@@ -137,7 +137,7 @@ test "the README lists every script and module, and nothing under lint or policy
         "hack/dev/ls-worktrees.buzz": "",
         "hack/dev/count-things.buzz": "",
         "magusfiles/quality/drift.buzz": "",
-        "hack/lint/layout.buzz": "",
+        "lint/layout.buzz": "",
     }).value!);
     assert\equal(support\messages(got), want: [
         "hack/README.md does not list hack/dev/count-things.buzz",

@@ -1,11 +1,11 @@
 // Prints every switch statement in the TypeScript files named on stdin, one JSON object per
-// line, for hack/lint/closed-switches-name-every-member.buzz to judge. It parses with the
+// line, for lint/closed-switches-name-every-member.buzz to judge. It parses with the
 // TypeScript compiler API, so a switch inside a string or a comment is never counted. Each
 // site says whether the switch has a default clause and whether the statement after it is
 // an unreachable assertion for its value or union object. The rule decides
 // what fails.
 //
-//	node hack/lint/closed-switches-name-every-member.mjs <root> < paths
+//	node lint/closed-switches-name-every-member.mjs <root> < paths
 //
 // typescript resolves from libs/textsearch/node_modules, which
 // `magus run install libs/textsearch` fills. TypeScript 7 parses in tsgo,
@@ -137,7 +137,7 @@ const sitesIn = (ts, path, sf) => {
 const root = process.argv[2];
 const compiler = await loadCompiler();
 if (root === undefined) {
-  process.stderr.write("usage: node hack/lint/closed-switches-name-every-member.mjs <root> < paths\n");
+  process.stderr.write("usage: node lint/closed-switches-name-every-member.mjs <root> < paths\n");
   process.exitCode = 2;
 } else if (compiler.error !== undefined) {
   process.stderr.write(`${compiler.error}\n`);

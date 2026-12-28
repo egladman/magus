@@ -1,6 +1,6 @@
 namespace orphans;
 
-// orphans is the inverse of run.buzz's footprint: every rule file under hack/lint is
+// orphans is the inverse of run.buzz's footprint: every rule file under lint is
 // reached by something that runs it. Every hack/ script a skill names exists. analyzers.buzz
 // lists it.
 
@@ -13,7 +13,7 @@ import "libs/analyzer/analyzer" as analyzer;
 import "libs/analyzer/runner" as runner;
 import "libs/analyzer/support" as support;
 
-export final RULES = "hack/lint/*.buzz";
+export final RULES = "lint/*.buzz";
 
 // ROOTS run rules: the registry the conventions target runs, the root magusfile and CI.
 export final ROOTS = ["analyzers.buzz", "magusfile.buzz", ".github/**/*.buzz", ".github/workflows/*.yaml"];
@@ -26,15 +26,15 @@ export final SCRIPTS = "hack/**/*.buzz";
 // PENDING are rules written and tested but held out of the registry, each with its reason.
 // A pending rule that a root reaches, or that is missing, is reported.
 export final PENDING = {
-    "hack/lint/touched-functions-keep-change-risk-under-10.buzz":
+    "lint/touched-functions-keep-change-risk-under-10.buzz":
         "ADR 0023: listed once main's CI publishes its base coverage profile",
 };
 
 // SELF names the pending rules, which runs none of them.
-final SELF = "hack/lint/orphans.buzz";
+final SELF = "lint/orphans.buzz";
 
 // An import names a rule without its extension; a string names it with one.
-final RULE_REF = std\pattern(`hack/lint/([A-Za-z0-9_-]+)(\.[A-Za-z]+)?`);
+final RULE_REF = std\pattern(`(?:^|[^A-Za-z0-9_./-])(?:\./)?lint/([A-Za-z0-9_-]+)(\.[A-Za-z]+)?`);
 
 final SCRIPT_REF = std\pattern(`hack/[A-Za-z0-9_./-]+\.buzz`);
 
@@ -49,7 +49,7 @@ fun commented(line: str) > bool {
     return t.startsWith("//") or t.startsWith("#");
 }
 
-// named is every hack/lint .buzz path src's code names, by import or by string.
+// named is every lint .buzz path src's code names, by import or by string.
 export fun named(src: str) > [str] {
     final acc = mut [<str>];
     foreach (line in src.split("\n")) {
@@ -59,7 +59,7 @@ export fun named(src: str) > [str] {
         foreach (m in RULE_REF.matchAll(line) ?? [<[str]>]) {
             final ext = if (m.len() > 2) m[2] else "";
             if (ext == "" or ext == ".buzz") {
-                acc.append("hack/lint/" + m[1] + ".buzz");
+                acc.append("lint/" + m[1] + ".buzz");
             }
         }
     }
@@ -105,8 +105,8 @@ export fun orphanFindings(rules: [str], roots: {str: str}, texts: {str: str}) > 
         final pending = PENDING[p];
         if (pending != null) {
             if (runs) {
-                found.append(Finding{ path = p, line = 1, message = "{p} is pending in hack/lint/orphans.buzz, yet a root now runs it",
-                    hint = "Drop it from PENDING in hack/lint/orphans.buzz." });
+                found.append(Finding{ path = p, line = 1, message = "{p} is pending in lint/orphans.buzz, yet a root now runs it",
+                    hint = "Drop it from PENDING in lint/orphans.buzz." });
             }
         } else if (!runs) {
             final what = if (tested == "") "a rule file" else "a test of {tested}, a rule file";
@@ -117,7 +117,7 @@ export fun orphanFindings(rules: [str], roots: {str: str}, texts: {str: str}) > 
     }
     foreach (p in support\sorted(PENDING.keys())) {
         if (rules.indexOf(p) == null) {
-            found.append(Finding{ path = "hack/lint/orphans.buzz", line = 1,
+            found.append(Finding{ path = "lint/orphans.buzz", line = 1,
                 message = "PENDING names {p}, which does not exist",
                 hint = "Drop it from PENDING." });
         }

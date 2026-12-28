@@ -1,11 +1,11 @@
 // Prints every throw statement, and every exported async function whose declared return type is
 // no Result, in the TypeScript and JavaScript files named on stdin, one JSON object per line,
-// for hack/lint/no-throw.buzz to judge. It parses with the TypeScript compiler
+// for lint/no-throw.buzz to judge. It parses with the TypeScript compiler
 // API, so a throw inside a string, a comment or a template is never counted. Each site carries
 // the chain of classes and functions enclosing it; the rule, not this script, decides which are
 // exempt.
 //
-//	node hack/lint/no-throw.mjs <root> < paths
+//	node lint/no-throw.mjs <root> < paths
 //
 // typescript resolves from libs/textsearch/node_modules, which
 // `magus run install libs/textsearch` fills. TypeScript 7 parses in tsgo,
@@ -184,7 +184,7 @@ const sitesIn = (ts, path, sf) => {
 const root = process.argv[2];
 const compiler = await loadCompiler();
 if (root === undefined) {
-  process.stderr.write("usage: node hack/lint/no-throw.mjs <root> < paths\n");
+  process.stderr.write("usage: node lint/no-throw.mjs <root> < paths\n");
   process.exitCode = 2;
 } else if (compiler.error !== undefined) {
   process.stderr.write(`${compiler.error}\n`);

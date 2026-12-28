@@ -32,14 +32,14 @@ a verdict nobody in the repository can read or change.
 
 ## Enforced by
 
-- `hack/lint/code-stays-within-the-conformance-ceiling.buzz` judges with the
+- `lint/code-stays-within-the-conformance-ceiling.buzz` judges with the
   policy in `magusfiles/quality/conformance-ceiling.buzz`; magus supplies only the
   head and base measures.
 - The typed `analyzer\Tier` in each registration governs enforcement.
   Mechanical and measured rules can fail a check. Judgment rules advise.
 - The Go analyzers take their paths, word lists and ceilings from config, never
   from code ([the conventions README](https://github.com/egladman/magus/blob/main/libs/conventions/README.md)).
-- Planned, not yet written: `hack/lint/core-reads-no-analyzer-policy.buzz`
+- Planned, not yet written: `lint/core-reads-no-analyzer-policy.buzz`
   refuses a root-module Go file that names `analyzers.yaml`, the verdict that
   would otherwise slip into core ([ADR 0062](../../decisions/0062-analyzers-live-outside-the-binary.md)).
   Until it lands, the split holds in review alone.

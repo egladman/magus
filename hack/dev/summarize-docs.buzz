@@ -12,7 +12,7 @@ import "path";
 import "proc";
 import "result";
 import "std";
-import "hack/lint/markdown-proofread" as mdproofread;
+import "lint/markdown-proofread" as mdproofread;
 import "hack/policy/proofread" as decisions;
 import "libs/proofread/proofread" as proofread;
 

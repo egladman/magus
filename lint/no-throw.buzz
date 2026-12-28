@@ -33,7 +33,7 @@ import "libs/analyzer/support" as support;
 
 final POLICY = "analyzers.yaml";
 final CEILING = "no-throw.baseline in its project's " + POLICY;
-final PARSER = "hack/lint/no-throw.mjs";
+final PARSER = "lint/no-throw.mjs";
 
 // EXEMPTING are comment texts that claim to waive a site. Each is split in two
 // so this file does not trip its own rule.
@@ -686,7 +686,7 @@ test "a Buzz function declaring !> fails unless it is an entry" {
 test "generated and planted Buzz is not read" {
     assert\equal(scannedBuzz("internal/spell/gen/decls/fs.buzz"), want: false, message: "gen");
     assert\equal(scannedBuzz("x/testdata/a.buzz"), want: false, message: "testdata");
-    assert\equal(scannedBuzz("hack/lint/a.buzz"), want: true, message: "hand-written");
+    assert\equal(scannedBuzz("lint/a.buzz"), want: true, message: "hand-written");
 }
 
 test "an exported async function with no Result return is counted" {

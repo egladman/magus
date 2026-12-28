@@ -26,7 +26,7 @@ import "std";
 import "magus/lint";
 import "libs/analyzer/support" as support;
 
-final THIS = "hack/lint/banned-words.buzz";
+final THIS = "lint/banned-words.buzz";
 
 export fun reads() > [str] {
     return ["**/*.go", "**/*.buzz", "**/*.md", "**/*.ts", "**/*.css", "**/*.html", "**/*.mjs",
@@ -414,7 +414,7 @@ test "generated output and the skipped trees are not read" {
         "testdata/hosts/claude/schema.md": "the lane\n",
         "libs/proofread/testdata/commit-history.txtar": "the lane\n",
         "changes/unreleased/surface-names.md": "the lane\n",
-        "hack/lint/banned-words.buzz": "the lane\n",
+        "lint/banned-words.buzz": "the lane\n",
         "docs/page.md": "the lane\n",
     }).value!).value!;
     final paths = mut [<str>];

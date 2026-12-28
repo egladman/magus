@@ -3,7 +3,7 @@ import "buzz";
 import "encoding/yaml";
 import "magus/lint";
 import "libs/analyzer/support" as support;
-import "./hack/lint/names-say-what-not-where" as _;
+import "./lint/names-say-what-not-where" as _;
 
 fun refused() > [Refusal] {
     return table(support\read(Path{ value = "libs/conventions/namewords/refused-words.yaml" }).value!).value!;

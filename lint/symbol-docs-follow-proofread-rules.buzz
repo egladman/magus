@@ -20,7 +20,7 @@ export final LANGUAGES = ["go", "typescript"];
 export final SANCTIONED = {<str: str>};
 
 // THIS is where a finding sends a reader to sanction a symbol.
-final THIS = "hack/lint/symbol-docs-follow-proofread-rules.buzz";
+final THIS = "lint/symbol-docs-follow-proofread-rules.buzz";
 
 // reads keys conventions on every source the indexes cover: a tree glob stops
 // at a nested project, so each project holding Go or TypeScript is named.

@@ -14,7 +14,7 @@ linters:
     # testpair reports every X_test.go with no X.go beside it, with no exemptions:
     # no conventional names, no allow list, no marker, no exclusion below. It is a
     # linter of its own so the //nolint:testpairing an import cycle earns cannot
-    # silence it, and hack/lint/testpairing-pairing-has-no-exemptions.buzz refuses
+    # silence it, and lint/testpairing-pairing-has-no-exemptions.buzz refuses
     # any directive or exclusion that would. testpairing reports a test file outside
     # its package and a _unix file name. The reasoning is in libs/testpairing/README.md.
     #
@@ -468,7 +468,7 @@ linters:
             internal/handler/diff: the optimization comment on Handler keeps the changed set the patch was read with, which is a correctness choice, not a measured speedup
 
       # A switch over a named type with declared constants names every member and has no
-      # default arm. hack/lint/closed-switches-name-every-member.buzz explains the contract;
+      # default arm. lint/closed-switches-name-every-member.buzz explains the contract;
       # the exhaustive-switch key of each project's analyzers.yaml holds today's violating
       # switches per function, which may only shrink, and the exits a person accepted.
       # A //nolint is no exit.

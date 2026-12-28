@@ -46,7 +46,7 @@ export fun reads() > [str] {
 fun judged(p: str) > bool {
     final rooted = "/" + p;
     return rooted.indexOf("/testdata/") == null and rooted.indexOf("/gen/") == null
-        and !p.startsWith("hack/lint/") and !p.startsWith("std/examples/");
+        and !p.startsWith("lint/") and !p.startsWith("std/examples/");
 }
 
 fun unattended(p: str) > bool {
@@ -211,7 +211,7 @@ test "a module importing the helper is reported at the import" {
 }
 
 test "fixtures, generated code and doc fragments are not judged" {
-    assert\equal(judged("hack/lint/prompts-stay-interactive.buzz"), want: false, message: "lint fixtures");
+    assert\equal(judged("lint/prompts-stay-interactive.buzz"), want: false, message: "lint fixtures");
     assert\equal(judged("std/examples/term/pick.buzz"), want: false, message: "doc fragments");
     assert\equal(judged("internal/spell/gen/decls/term.buzz"), want: false, message: "generated");
     assert\equal(judged("hack/dev/reclaim-disk-space.buzz"), want: true, message: "a script");

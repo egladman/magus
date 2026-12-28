@@ -11,7 +11,7 @@ import "assert";
 import "std";
 import "magus/lint";
 import "libs/analyzer/support" as support;
-import "hack/lint/layout" as layout;
+import "lint/layout" as layout;
 
 // ALLOWED_DIRS are the module directories that may reach a provider, every *.buzz file
 // inside them at any depth.
@@ -28,7 +28,7 @@ export final ALLOWED_FILES = {
     // This rule's own test fixtures write gh/curl/http call shapes as literal text, to
     // prove the check fires and passes; they are not real calls, but this rule reads
     // its own source text like any other file and cannot tell the difference.
-    "hack/lint/provider-io-is-buzz.buzz": "its test fixtures ARE gh/curl/http call shapes, written to be scanned, not run",
+    "lint/provider-io-is-buzz.buzz": "its test fixtures ARE gh/curl/http call shapes, written to be scanned, not run",
     "hack/policy/pull_requests.buzz": "pullRequestDiff reads a pull request's head and base with gh pr view; no allowed file exports that read, and the policy module cannot import a hack/ci script",
 };
 
@@ -59,7 +59,7 @@ final providerHost = std\pattern("(github\\.com|gitlab\\.com|bitbucket\\.org|dev
 // names, plus the root magusfile - not "**/*.buzz", which would reach into every
 // nested project's own magusfile and its generated output.
 export fun reads() > [str] {
-    return ["libs/spell/**/*.buzz", "hack/**/*.buzz",
+    return ["libs/spell/**/*.buzz", "hack/**/*.buzz", "lint/*.buzz",
             ".github/**/*.buzz", "magusfile.buzz"];
 }
 
@@ -107,7 +107,7 @@ export fun check(files: [Path]) > [Finding] !> any {
                 found.append(Finding{ path = f.value, line = n,
                     message = "runs gh outside the Buzz files that may reach a provider",
                     hint = "move the call into a provider spell, a script in " + layout\SCRIPT_DIRS.join(", ") + ", "
-                        + "or a workflow action; or add the path to ALLOWED_FILES in hack/lint/provider-io-is-buzz.buzz, naming why" });
+                        + "or a workflow action; or add the path to ALLOWED_FILES in lint/provider-io-is-buzz.buzz, naming why" });
             } else if (curlExec.match(line) != null and providerHost.match(line) != null) {
                 found.append(Finding{ path = f.value, line = n,
                     message = "curls a CI/VCS provider host outside the Buzz files that may reach one",
@@ -122,7 +122,7 @@ export fun check(files: [Path]) > [Finding] !> any {
     foreach (p in support\sorted(ALLOWED_FILES.keys())) {
         if (seenAllowFile[p] == null) {
             found.append(Finding{ path = p, message = "ALLOWED_FILES names " + p + ", which is not in the tree",
-                hint = "delete the entry from hack/lint/provider-io-is-buzz.buzz" });
+                hint = "delete the entry from lint/provider-io-is-buzz.buzz" });
         }
     }
     return found;
@@ -132,7 +132,7 @@ export fun check(files: [Path]) > [Finding] !> any {
 // test that is not about them would otherwise trip the stale-entry check by omission.
 final namedStubs = {
     "magusfile.buzz": "namespace root;\n",
-    "hack/lint/provider-io-is-buzz.buzz": "namespace providerio;\n",
+    "lint/provider-io-is-buzz.buzz": "namespace providerio;\n",
     "hack/policy/pull_requests.buzz": "namespace agentpolicy\\pullRequests;\n",
 };
 
@@ -224,19 +224,19 @@ fun a() > void \{ proc\exec("gh", args: ["api", "x"]); \}
 
 fun a() > void \{ proc\exec("gh", args: ["pr", "create"]); \}
 `,
-        "hack/lint/other-rule.buzz": `namespace x;
+        "lint/other-rule.buzz": `namespace x;
 
 fun a() > void \{ proc\exec("gh", args: ["api", "x"]); \}
 `,
     })).value!);
     assert\equal(support\messages(got), want: ["runs gh outside the Buzz files that may reach a provider"],
-        message: "only the hack/lint file, outside the script directories, is reported");
+        message: "only the lint file, outside the script directories, is reported");
 }
 
 test "a stale ALLOWED_FILES entry is reported" {
     assert\equal(support\messages(check([<Path>])),
-        want: ["ALLOWED_FILES names hack/lint/provider-io-is-buzz.buzz, which is not in the tree",
-               "ALLOWED_FILES names hack/policy/pull_requests.buzz, which is not in the tree",
+        want: ["ALLOWED_FILES names hack/policy/pull_requests.buzz, which is not in the tree",
+               "ALLOWED_FILES names lint/provider-io-is-buzz.buzz, which is not in the tree",
                "ALLOWED_FILES names magusfile.buzz, which is not in the tree"],
         message: "all three entries are stale when the tree carries none of the files");
 }

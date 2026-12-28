@@ -25,7 +25,7 @@ import "libs/proofread/proofread" as proofread;
 export final REGISTRY = "internal/commands/registry.go";
 
 // THIS is where a finding sends a reader to baseline a text.
-final THIS = "hack/lint/cli-help-follows-proofread-rules.buzz";
+final THIS = "lint/cli-help-follows-proofread-rules.buzz";
 
 final JUDGE = "{proofread\home}/{proofread\command}";
 

@@ -14,7 +14,7 @@ import "magus";
 import "magus/lint";
 import "libs/analyzer/support" as support;
 
-final THIS = "hack/lint/file-name-words-tell-siblings-apart.buzz";
+final THIS = "lint/file-name-words-tell-siblings-apart.buzz";
 
 // ALLOW holds each kept file by workspace path, with why. An entry that is
 // no longer a finding is itself a finding.

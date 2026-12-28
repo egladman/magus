@@ -37,14 +37,14 @@ turns into four risks, and each has a stated answer.
 
 - The change-risk gate judges each touched function against itself at base,
   and a function it cannot score is a finding that names why
-  (`hack/lint/touched-functions-keep-change-risk-under-10.buzz`).
+  (`lint/touched-functions-keep-change-risk-under-10.buzz`).
 - A docs section on a gate's score, ceiling, floor or threshold that says what
   it measures also says what it does not
-  (`hack/lint/gate-pages-say-what-they-do-not-measure.buzz`).
+  (`lint/gate-pages-say-what-they-do-not-measure.buzz`).
 - A lint finding with no message or no fix is itself a finding
-  (`hack/lint/lint-findings-carry-a-message-and-a-fix.buzz`).
+  (`lint/lint-findings-carry-a-message-and-a-fix.buzz`).
 - An unreleased change note that claims a measured gain links the run behind it
-  (`hack/lint/measured-claims-cite-their-run.buzz`).
+  (`lint/measured-claims-cite-their-run.buzz`).
 
 ## Good
 

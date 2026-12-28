@@ -471,7 +471,7 @@ func TestRunCommands(t *testing.T) {
 		{"magus run ls", nil},
 		{"# magus run lint docs", nil},
 		{"go run ./cmd/magus run go-build .", nil},
-		{"magus buzz hack/lint.buzz", nil},
+		{"magus buzz lint.buzz", nil},
 	}
 	for _, c := range cases {
 		assert.Equal(t, c.want, runCommands(c.line), c.line)

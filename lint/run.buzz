@@ -19,7 +19,7 @@ export final FOOTPRINT = "conventions-keys-on-what-the-rules-read";
 
 // SOURCES are the linter's own files, which conventions keys on beside what the rules
 // read.
-export final SOURCES = ["hack/lint/*.buzz", "analyzers.buzz", "libs/analyzer/*.buzz"];
+export final SOURCES = ["lint/*.buzz", "analyzers.buzz", "libs/analyzer/*.buzz"];
 
 // claims reports whether a readsFiles glob of the root project keys rel. It mirrors
 // types.GlobClaims: a file inside a nested project is that project's, so only a glob

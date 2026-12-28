@@ -503,7 +503,7 @@ export fun proseFindings(file: str, md: str) > [Finding] {
             if (word != "") {
                 found.append(Finding{ path = file, line = n,
                     message = "heading word `{word}` is capitalized; headings are sentence case",
-                    hint = "Lowercase it. A proper noun or identifier goes in ALLOW in hack/lint/markdown-proofread.buzz." });
+                    hint = "Lowercase it. A proper noun or identifier goes in ALLOW in lint/markdown-proofread.buzz." });
             }
         }
     }
