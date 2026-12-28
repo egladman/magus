@@ -70,7 +70,7 @@ test "a binding added by an uncommitted edit is reported" {
 test "a renamed file is judged under its new name" {
     final held = repository({"cmd/magus/before.go": BOUND}).value!;
     final dir = held[0].base;
-    git(dir, args: ["mv", "cmd/magus/before.go", "cmd/magus/after.go"]).value!;
+    _ = git(dir, args: ["mv", "cmd/magus/before.go", "cmd/magus/after.go"]).value!;
     final found = check([Path{ value = "cmd/magus/after.go", base = dir }]);
     assert\equal(support\messages(found), want: [ADDED], message: "renamed");
 }
@@ -100,9 +100,9 @@ test "one change holding every state reports each new binding in file order" {
         "cmd/magus/kept.go": bound("unchanged"), "cmd/magus/moved_from.go": bound("renamed")}).value!;
     final dir = held[0].base;
     fs\writeFile(dir + "/cmd/magus/committed.go", content: bound("committed"));
-    git(dir, args: ["add", "cmd/magus/committed.go"]).value!;
-    git(dir, args: ["commit", "--quiet", "-m", "change"]).value!;
-    git(dir, args: ["mv", "cmd/magus/moved_from.go", "cmd/magus/moved_to.go"]).value!;
+    _ = git(dir, args: ["add", "cmd/magus/committed.go"]).value!;
+    _ = git(dir, args: ["commit", "--quiet", "-m", "change"]).value!;
+    _ = git(dir, args: ["mv", "cmd/magus/moved_from.go", "cmd/magus/moved_to.go"]).value!;
     fs\writeFile(dir + "/cmd/magus/edited.go", content: bound("edited"));
     fs\writeFile(dir + "/cmd/magus/untracked.go", content: bound("untracked"));
     final files = mut [<Path>];
@@ -160,7 +160,7 @@ fun agrees(files: [Path], found: [Finding], reported: [str], message: str) > voi
 test "a new file is reported, staged or not" {
     final dir = repository({"cmd/magus/kept.go": bound("kept")}).value![0].base;
     fs\writeFile(dir + "/cmd/magus/staged.go", content: bound("staged"));
-    git(dir, args: ["add", "cmd/magus/staged.go"]).value!;
+    _ = git(dir, args: ["add", "cmd/magus/staged.go"]).value!;
     fs\writeFile(dir + "/cmd/magus/untracked.go", content: bound("untracked"));
     final files = at(dir, names: ["cmd/magus/kept.go", "cmd/magus/staged.go", "cmd/magus/untracked.go"]);
     agrees(files, found: check(files), reported: ["cmd/magus/staged.go", "cmd/magus/untracked.go"], message: "new");
@@ -190,7 +190,7 @@ test "an ignored file is judged" {
 
 test "an edit git was told to assume unchanged is judged" {
     final dir = repository({"cmd/magus/assumed.go": PLAIN}).value![0].base;
-    git(dir, args: ["update-index", "--assume-unchanged", "cmd/magus/assumed.go"]).value!;
+    _ = git(dir, args: ["update-index", "--assume-unchanged", "cmd/magus/assumed.go"]).value!;
     fs\writeFile(dir + "/cmd/magus/assumed.go", content: bound("assumed"));
     final files = at(dir, names: ["cmd/magus/assumed.go"]);
     agrees(files, found: check(files), reported: ["cmd/magus/assumed.go"], message: "assumed");
@@ -198,7 +198,7 @@ test "an edit git was told to assume unchanged is judged" {
 
 test "an edit git was told to skip is judged" {
     final dir = repository({"cmd/magus/skipped.go": PLAIN}).value![0].base;
-    git(dir, args: ["update-index", "--skip-worktree", "cmd/magus/skipped.go"]).value!;
+    _ = git(dir, args: ["update-index", "--skip-worktree", "cmd/magus/skipped.go"]).value!;
     fs\writeFile(dir + "/cmd/magus/skipped.go", content: bound("skipped"));
     final files = at(dir, names: ["cmd/magus/skipped.go"]);
     agrees(files, found: check(files), reported: ["cmd/magus/skipped.go"], message: "skipped");
@@ -208,7 +208,7 @@ test "a file in a nested repository is judged" {
     final dir = repository({"cmd/magus/kept.go": PLAIN}).value![0].base;
     fs\mkdirAll(dir + "/internal/nested");
     fs\writeFile(dir + "/internal/nested/n.go", content: bound("nested"));
-    git(dir + "/internal/nested", args: ["init", "--quiet"]).value!;
+    _ = git(dir + "/internal/nested", args: ["init", "--quiet"]).value!;
     final files = at(dir, names: ["internal/nested/n.go"]);
     agrees(files, found: check(files), reported: ["internal/nested/n.go"], message: "nested repository");
 }
