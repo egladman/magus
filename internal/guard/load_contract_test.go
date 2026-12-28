@@ -15,94 +15,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/contract"
 	jobstore "github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/safetyscissors/verdict"
 )
-
-type ContractSkewSuite struct {
-	suite.Suite
-	root string
-	deps Dependencies
-}
-
-func TestContractSkewSuite(t *testing.T) {
-	suite.Run(t, new(ContractSkewSuite))
-}
-
-func (s *ContractSkewSuite) SetupTest() {
-	s.root = s.T().TempDir()
-	s.deps = Dependencies{Binary: filepath.Join(s.root, "magus"), BinaryVersion: "v0-test"}
-	s.Require().NoError(os.WriteFile(s.deps.Binary, []byte("#!/bin/sh\n"), 0o755))
-}
-
-func (s *ContractSkewSuite) carryContract() {
-	for _, dir := range []string{"internal/commands/testdata", "internal/spell/gen/decls", "internal/spell/gen/types"} {
-		s.Require().NoError(os.MkdirAll(filepath.Join(s.root, dir), 0o755))
-	}
-	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "internal/commands/testdata/api.lock"), []byte("another contract\n"), 0o644))
-}
-
-func (s *ContractSkewSuite) deny(line string) string {
-	at := location{workspace: s.root, dir: s.root, cacheDir: s.T().TempDir()}
-	return denyContractSkew(s.T().Context(), s.deps, at, line, DialectBash)
-}
-
-func (s *ContractSkewSuite) TestADifferingContractWithNoScriptSaysItFellBack() {
-	s.carryContract()
-	msg := s.deny("touch notes.txt")
-	s.Contains(msg, "declares no checkout.bootstrap script, so this falls back to installing a release with `magus self update`")
-	s.NotContains(msg, "relink")
-}
-
-func (s *ContractSkewSuite) TestADifferingContractNamesTheCheckoutBootstrapScript() {
-	s.carryContract()
-	declareCheckoutHook(s.T(), s.root)
-	msg := s.deny("touch notes.txt")
-	s.Contains(msg, rebuildOwnFix(s.root))
-	s.Contains(msg, fmt.Sprintf("buzz %s -- -C %s", testCheckoutHook, s.root))
-	s.NotContains(msg, "relink")
-}
-
-func (s *ContractSkewSuite) TestADifferingContractAsksAWorkerToHaveTheScriptRun() {
-	s.carryContract()
-	declareCheckoutHook(s.T(), s.root)
-	s.deps.lease = "worker"
-	msg := s.deny("touch notes.txt")
-	s.Contains(msg, "ask the main session to ready this checkout with its checkout.bootstrap script")
-	s.Contains(msg, onePerBase)
-	s.NotContains(msg, "job pin")
-	s.NotContains(msg, config.SourceCommand(s.root, "", "", true))
-}
-
-func (s *ContractSkewSuite) TestAnUnreadableContractAtMagusSourceNamesTheOneLineRebuild() {
-	s.Require().NoError(os.MkdirAll(filepath.Join(s.root, "internal/commands/testdata/api.lock"), 0o755))
-	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "go.mod"), fmt.Appendf(nil, "module %s\n\ngo 1.26\n", ownModule), 0o644))
-	msg := s.deny("touch notes.txt")
-	s.Contains(msg, "cannot read the contract")
-	s.Contains(msg, rebuildOwnFix(s.root))
-}
-
-func (s *ContractSkewSuite) TestADifferingContractLetsAReadThrough() {
-	s.carryContract()
-	s.Empty(s.deny("git status"))
-}
-
-func (s *ContractSkewSuite) TestADifferingContractLetsTheCheckoutBootstrapThrough() {
-	s.carryContract()
-	declareCheckoutHook(s.T(), s.root)
-	s.Empty(s.deny(jobstore.CheckoutBootstrap(testCheckoutHook, s.root)))
-}
-
-func (s *ContractSkewSuite) TestATreeCarryingNoContractNeverDiffers() {
-	s.Empty(s.deny("touch notes.txt"))
-}
-
-func (s *ContractSkewSuite) TestAnUnreadableContractRefusesAChange() {
-	s.Require().NoError(os.MkdirAll(filepath.Join(s.root, "internal/commands/testdata/api.lock"), 0o755))
-	s.Contains(s.deny("touch notes.txt"), "cannot read the contract")
-}
 
 // authorityRows is a job store holding the given rows.
 type authorityRows []job.Job
@@ -154,60 +71,22 @@ func (s *AuthorityContractSuite) at(authority string) location {
 		rows: authorityRows{{ID: "worker", State: job.StateRunning, Authority: authority, CheckoutRoot: s.root}}}
 }
 
-func (s *AuthorityContractSuite) deny(lease, authority string) string {
-	s.deps.lease = lease
-	return denyContractSkew(s.T().Context(), s.deps, s.at(authority), "touch notes.txt", DialectBash)
+// cause is why a failed load under lease is refused, for a row recording
+// authority.
+func (s *AuthorityContractSuite) cause(lease, authority string) unloadKind {
+	return unloadCause(s.T().Context(), errMissingMember, s.at(authority), lease)
 }
 
 func (s *AuthorityContractSuite) TestTheWorkingTreeCarriesAnotherContract() {
 	s.True(differs(contract.Check(s.root)))
 }
 
-func (s *AuthorityContractSuite) TestALeasedCallMatchingItsAuthorityIsJudged() {
-	s.Empty(s.deny("worker", s.authority))
-}
-
-func (s *AuthorityContractSuite) TestAnUnleasedCallReadsTheWorkingTree() {
-	s.Contains(s.deny("", s.authority), rebuildOwnFix(s.root))
-}
-
-func (s *AuthorityContractSuite) TestARowWithNoAuthorityReadsTheWorkingTree() {
-	declareCheckoutHook(s.T(), s.root)
-	s.Contains(s.deny("worker", ""), "ask the main session to ready this checkout with its checkout.bootstrap script")
-}
-
-func (s *AuthorityContractSuite) TestAnAuthorityCarryingAnotherContractIsRefused() {
-	moved := s.commit("another contract")
-	carryOwnContract(s.T(), s.root)
-	s.git("add", "--", "internal/commands/testdata/api.lock")
-	for _, line := range []string{"./magus job advance worker", "touch notes.txt", "./magus job exit other --stdin"} {
-		s.deps.lease = "worker"
-		msg := denyContractSkew(s.T().Context(), s.deps, s.at(moved), line, DialectBash)
-		s.Contains(msg, s.root)
-		s.Contains(msg, moved[:12])
-		s.Contains(msg, "matches the working tree")
-		s.Contains(msg, "end it with `./magus job exit worker`")
-		s.Contains(msg, "git status --short")
-		s.Contains(msg, "./magus job advance worker")
-		s.NotContains(msg, "relink")
-	}
-}
-
-func (s *AuthorityContractSuite) TestTheHolderEndsOrAwaitsARowAtAnotherContract() {
-	moved := s.commit("another contract")
-	carryOwnContract(s.T(), s.root)
-	s.deps.lease = "worker"
-	for _, line := range []string{
-		"./magus job exit worker --stdin <<'EOF'\n{}\nEOF",
-		"./magus job exit worker --stdin < result.json",
-		"export BAGGAGE=lease=worker && magus job exit worker",
-		"./magus job reap worker",
-	} {
-		s.Empty(denyContractSkew(s.T().Context(), s.deps, s.at(moved), line, DialectBash), line)
-	}
-	for _, line := range []string{"./magus job exit worker > out.txt", "./magus job exit worker && touch x", "./magus job reap worker other"} {
-		s.NotEmpty(denyContractSkew(s.T().Context(), s.deps, s.at(moved), line, DialectBash), line)
-	}
+func (s *AuthorityContractSuite) TestAFailedLoadIsStaleAgainstTheTreeTheCallIsJudgedBy() {
+	s.Equal(unloadNone, s.cause("worker", s.authority), "a leased call reads its authority")
+	s.Equal(unloadNone, s.cause("worker", s.authority+"+0123456789abcdef"), "a checkpoint token is read at its revision")
+	s.Equal(unloadStale, s.cause("", s.authority), "an unleased call reads the working tree")
+	s.Equal(unloadStale, s.cause("worker", ""), "so does a row with no authority")
+	s.Equal(unloadStale, s.cause("worker", "0123456789abcdef0123456789abcdef01234567"), "an unreadable authority")
 }
 
 // A row pins the contract its call is judged by only while it is declared or
@@ -216,13 +95,12 @@ func (s *AuthorityContractSuite) TestTheHolderEndsOrAwaitsARowAtAnotherContract(
 func (s *AuthorityContractSuite) TestAnEndedRowPinsNothing() {
 	moved := s.commit("another contract")
 	carryOwnContract(s.T(), s.root)
-	s.deps.lease = "worker"
 	for _, state := range []job.State{job.StatePass, job.StateFail, job.StateNoReturn, job.StateExited} {
 		at := s.at(moved)
 		at.rows = authorityRows{{ID: "worker", State: state, Authority: moved, CheckoutRoot: s.root}}
-		s.Empty(denyContractSkew(s.T().Context(), s.deps, at, "touch notes.txt", DialectBash), string(state))
+		s.Equal(unloadNone, unloadCause(s.T().Context(), errMissingMember, at, "worker"), string(state))
 	}
-	s.NotEmpty(denyContractSkew(s.T().Context(), s.deps, s.at(moved), "touch notes.txt", DialectBash), "a running row stays pinned")
+	s.Equal(unloadStale, s.cause("worker", moved), "a running row stays pinned")
 }
 
 func TestOnlyALiveRowPinsItsAuthorityRevision(t *testing.T) {
@@ -235,40 +113,35 @@ func TestOnlyALiveRowPinsItsAuthorityRevision(t *testing.T) {
 	}
 }
 
-// A fork records a checkpoint token, a revision plus the dirty-patch digest,
-// and the contract is read at its revision half.
-func (s *AuthorityContractSuite) TestAnAuthorityTokenIsReadAtItsRevision() {
-	s.Empty(s.deny("worker", s.authority+"+0123456789abcdef"))
-}
-
-func (s *AuthorityContractSuite) TestAnUnreadableAuthorityIsRefused() {
-	s.Contains(s.deny("worker", "0123456789abcdef0123456789abcdef01234567"), "cannot read the contract")
-}
-
 func (s *AuthorityContractSuite) TestRecoveryNamesTheJobCheckoutWhenTheCallLandsElsewhere() {
 	moved := s.commit("another contract")
 	carryOwnContract(s.T(), s.root)
 	checkout := s.T().TempDir()
 	at := s.at(moved)
 	at.rows = authorityRows{{ID: "worker", State: job.StateRunning, Authority: moved, CheckoutRoot: checkout}}
-	s.deps.lease = "worker"
-	reason := denyContractSkew(s.T().Context(), s.deps, at, "./magus job advance worker", DialectBash)
-	summary, _, _ := strings.Cut(reason, "\n")
-	s.Contains(summary, checkout)
-	s.NotContains(summary, s.root)
-	s.Contains(summary, "unleased orchestrator")
-	s.Contains(reason, "job exit worker")
 
 	asked := rulesAnswer{unloaded: true, loadFailure: errMissingMember}
 	s.Require().True(denyUnloaded(s.T().Context(), &asked, judgedCall{changes: true, lease: "worker"}, at))
+
 	s.Equal(denyRuleStaleBinary, asked.rule)
-	s.Equal(reason, asked.answer.Reason)
+	summary, _, _ := strings.Cut(asked.answer.Reason, "\n")
+	s.Contains(summary, checkout)
+	s.NotContains(summary, s.root)
+	s.Contains(summary, "unleased orchestrator")
+	s.Contains(asked.answer.Reason, "job exit worker")
 }
 
-func (s *AuthorityContractSuite) TestALeasedLoadFailureMatchingItsAuthorityIsNotStale() {
-	ctx, failure := s.T().Context(), errors.New("magusfile.buzz:3:1: expected expression")
-	s.Equal(unloadNone, unloadCause(ctx, failure, s.at(s.authority), "worker"))
-	s.Equal(unloadStale, unloadCause(ctx, failure, s.at(s.authority), ""))
+func (s *AuthorityContractSuite) TestTheHolderStillEndsARowAtAnotherContract() {
+	moved := s.commit("another contract")
+	carryOwnContract(s.T(), s.root)
+	at := s.at(moved)
+	judge := func(line string) verdict.Decision {
+		asked := rulesAnswer{unloaded: true, loadFailure: errMissingMember}
+		denyUnloaded(s.T().Context(), &asked, judgedCall{command: line, dialect: DialectBash, changes: true, lease: "worker"}, at)
+		return asked.answer.Decision
+	}
+	s.NotEqual(verdict.Deny, judge("./magus job exit worker --stdin < result.json"))
+	s.Equal(verdict.Deny, judge("./magus job exit other --stdin < result.json"))
 }
 
 // OwnCheckoutContractSuite reproduces a row whose branch changed the contract.
@@ -328,32 +201,28 @@ func (s *OwnCheckoutContractSuite) at(root string) location {
 	return location{workspace: root, dir: root, cacheDir: s.T().TempDir(), rows: authorityRows{s.row}}
 }
 
-func (s *OwnCheckoutContractSuite) deny(root, line string) string {
-	return denyContractSkew(s.T().Context(), s.deps, s.at(root), line, DialectBash)
-}
-
 func (s *OwnCheckoutContractSuite) TestTheAuthorityCarriesAnotherContract() {
 	skew, err := authorityContract(s.T().Context(), s.session, s.authority)
 	s.Require().NoError(err)
 	s.True(skew.Differs())
 }
 
-func (s *OwnCheckoutContractSuite) TestThePinnedBinaryMatchingItsCheckoutIsJudged() {
-	for _, root := range []string{s.session, s.checkout} {
-		s.Empty(s.deny(root, "touch notes.txt"), root)
-	}
+// cause is why a failed load under the worker's lease is refused in root.
+func (s *OwnCheckoutContractSuite) cause(root string) unloadKind {
+	return unloadCause(s.T().Context(), errors.New("magusfile.buzz:3:1: expected expression"), s.at(root), "worker")
 }
 
 func (s *OwnCheckoutContractSuite) TestALoadFailureUnderThePinnedBinaryIsNotStale() {
-	failure := errors.New("magusfile.buzz:3:1: expected expression")
-	s.Equal(unloadNone, unloadCause(s.T().Context(), failure, s.at(s.session), "worker"))
+	for _, root := range []string{s.session, s.checkout} {
+		s.Equal(unloadNone, s.cause(root), root)
+	}
 }
 
-func (s *OwnCheckoutContractSuite) TestABinaryTheRowDoesNotPinStaysRefused() {
+func (s *OwnCheckoutContractSuite) TestABinaryTheRowDoesNotPinIsStale() {
 	s.row.Worktree.BinaryDigest = "sha256:0000"
-	s.Contains(s.deny(s.session, "touch notes.txt"), "embeds contract")
+	s.Equal(unloadStale, s.cause(s.session))
 	s.row.Worktree.BinaryDigest = ""
-	s.Contains(s.deny(s.session, "touch notes.txt"), "embeds contract")
+	s.Equal(unloadStale, s.cause(s.session))
 }
 
 // The pin is hashed through the job store's digest cache, not rehashed on every call.
@@ -382,25 +251,19 @@ func (s *OwnCheckoutContractSuite) TestAnEndedRowsCheckoutJudgesNothing() {
 func (s *OwnCheckoutContractSuite) TestAMismatchedPinnedBinaryIsServedTheCheckoutBootstrap() {
 	s.git(s.checkout, "reset", "-q", "--hard", s.authority)
 	declareCheckoutHook(s.T(), s.checkout)
-	msg := s.deny(s.session, "touch notes.txt")
-	s.Contains(msg, "places a matching ./magus")
-	s.Contains(msg, fmt.Sprintf("buzz %s -- -C %s`", testCheckoutHook, s.checkout))
-	s.NotContains(msg, "job pin")
-	s.NotContains(msg, "relink")
-	s.NotContains(msg, mainCheckout)
-	s.Empty(s.deny(s.session, "./magus job exit worker --stdin < result.json"), "the holder still ends its row")
+	say := jobCheckoutFix(s.T().Context(), s.checkout, s.row).say
+	s.Contains(say, "places a matching ./magus")
+	s.Contains(say, fmt.Sprintf("buzz %s -- -C %s`", testCheckoutHook, s.checkout))
 }
 
 // The checkout's contract moved off its authority's, so its script builds there.
 func (s *OwnCheckoutContractSuite) TestAMovedContractIsServedTheCheckoutBootstrap() {
 	carryContract(s.T(), s.checkout, "config third.key\n")
 	declareCheckoutHook(s.T(), s.checkout)
-	msg := s.deny(s.session, "touch notes.txt")
-	s.Contains(msg, "builds a ./magus matching its moved contract")
-	s.Contains(msg, fmt.Sprintf("buzz %s -- -C %s`", testCheckoutHook, s.checkout))
-	s.Contains(msg, "no script serves "+intoSituation+", so this falls back")
-	s.NotContains(msg, "job pin")
-	s.Empty(s.deny(s.session, "./magus job exit worker --stdin < result.json"), "the holder still ends its row")
+	say := jobCheckoutFix(s.T().Context(), s.checkout, s.row).say
+	s.Contains(say, "builds a ./magus matching its moved contract")
+	s.Contains(say, fmt.Sprintf("buzz %s -- -C %s`", testCheckoutHook, s.checkout))
+	s.Contains(say, "no script serves "+intoSituation+", so this falls back")
 }
 
 // movedAndServed moves the checkout's contract, leaves a change in it, and indexes
@@ -413,21 +276,14 @@ func (s *OwnCheckoutContractSuite) movedAndServed() {
 	servesPlacement(s.T(), s.session)
 }
 
-func (s *OwnCheckoutContractSuite) TestAMovedContractNamesTheIntoLine() {
-	s.movedAndServed()
-	msg := s.deny(s.session, "touch notes.txt")
-	s.Contains(msg, "builds a ./magus matching its moved contract from that checkout's own tree")
-	s.Contains(msg, fmt.Sprintf("/magus buzz hack/dev/bootstrap-worktree.buzz -- --job worker --into %s`", s.checkout))
-	s.NotContains(msg, " -C ")
-	s.NotContains(msg, mainCheckout)
-}
-
 // Naming the route loosens nothing: the worker's own changes stay refused, and so
 // does its build of ./magus.
 func (s *OwnCheckoutContractSuite) TestAMovedCheckoutStillRefusesTheWorker() {
 	s.movedAndServed()
 	for _, line := range []string{"git commit -qam x", "git checkout -- notes.txt", "touch notes.txt"} {
-		s.NotEmpty(s.deny(s.checkout, line), line)
+		asked := rulesAnswer{unloaded: true, loadFailure: errMissingMember}
+		call := judgedCall{changes: true, lease: "worker", command: line, dialect: DialectBash}
+		s.True(denyUnloaded(s.T().Context(), &asked, call, s.at(s.checkout)), line)
 	}
 	command := fmt.Sprintf("./magus buzz %s -- -C %s", testCheckoutHook, s.checkout)
 	s.True(denyCheckoutBootstrap(s.T().Context(), s.deps, command, testCheckoutHook, s.checkout).refused())
@@ -440,7 +296,10 @@ func (s *OwnCheckoutContractSuite) TestTheRootIsServedTheIntoLine() {
 	s.movedAndServed()
 	ctx := context.WithValue(s.T().Context(), locationKey{}, s.at(s.checkout))
 	fix := binaryRemedy(ctx, true, s.checkout, "", true)
+	s.Contains(fix.say, "builds a ./magus matching its moved contract from that checkout's own tree")
 	s.Contains(fix.say, "--into "+s.checkout)
+	s.NotContains(fix.say, " -C ")
+	s.NotContains(fix.say, mainCheckout)
 	next := fix.next(ctx, denyRuleStaleBinary)
 	s.Require().Len(next, 1)
 	s.Equal([]string{"buzz", "hack/dev/bootstrap-worktree.buzz", "--", "--job", "worker", "--into", s.checkout}, next[0].Argv[1:])
@@ -453,7 +312,7 @@ func (s *OwnCheckoutContractSuite) TestTheRootIsServedTheIntoLine() {
 
 func (s *OwnCheckoutContractSuite) TestAMismatchWithNoScriptSaysItFellBack() {
 	carryContract(s.T(), s.checkout, "config third.key\n")
-	s.Contains(s.deny(s.session, "touch notes.txt"), "declares no checkout.bootstrap script, so this falls back to a release")
+	s.Contains(jobCheckoutFix(s.T().Context(), s.checkout, s.row).say, "declares no checkout.bootstrap script, so this falls back to a release")
 }
 
 func TestLoadContractNamesTheTriggerPaths(t *testing.T) {

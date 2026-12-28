@@ -205,7 +205,6 @@
 {"group":"file:changes/unreleased/guard-scout-no-skill-demand.md","path":"changes/unreleased/guard-scout-no-skill-demand.md"}
 {"group":"file:changes/unreleased/guard-session-copy-fixes-orphans.md","path":"changes/unreleased/guard-session-copy-fixes-orphans.md"}
 {"group":"file:changes/unreleased/guard-session-copy-fixes.md","path":"changes/unreleased/guard-session-copy-fixes.md"}
-{"group":"file:changes/unreleased/guard-skew-one-line.md","path":"changes/unreleased/guard-skew-one-line.md"}
 {"group":"file:changes/unreleased/guard-stale-binary-denies.md","path":"changes/unreleased/guard-stale-binary-denies.md"}
 {"group":"file:changes/unreleased/guard-stale-binary.md","path":"changes/unreleased/guard-stale-binary.md"}
 {"group":"file:changes/unreleased/guard-stops-folding-the-store-the-trail-says-where.md","path":"changes/unreleased/guard-stops-folding-the-store-the-trail-says-where.md"}
@@ -285,6 +284,7 @@
 {"group":"file:changes/unreleased/mgs1037-tool-observation-keyed-as-version.md","path":"changes/unreleased/mgs1037-tool-observation-keyed-as-version.md"}
 {"group":"file:changes/unreleased/mgs1038-removed-magus-project-option-stops.md","path":"changes/unreleased/mgs1038-removed-magus-project-option-stops.md"}
 {"group":"file:changes/unreleased/mgs3014-newer-gate-supersedes-older-one.md","path":"changes/unreleased/mgs3014-newer-gate-supersedes-older-one.md"}
+{"group":"file:changes/unreleased/migrated-stores-stay-private.md","path":"changes/unreleased/migrated-stores-stay-private.md"}
 {"group":"file:changes/unreleased/mod-attention-removes-settings.md","path":"changes/unreleased/mod-attention-removes-settings.md"}
 {"group":"file:changes/unreleased/mod-plugin-validates.md","path":"changes/unreleased/mod-plugin-validates.md"}
 {"group":"file:changes/unreleased/mod-role-tints.md","path":"changes/unreleased/mod-role-tints.md"}

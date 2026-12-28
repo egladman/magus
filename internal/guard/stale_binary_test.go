@@ -18,6 +18,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/egladman/magus/internal/agent"
+	"github.com/egladman/magus/internal/contract"
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/guard/steps"
 	"github.com/egladman/magus/internal/hint"
@@ -60,6 +62,8 @@ func (s *StoreCheckoutSuite) SetupTest() {
 	s.git(s.session, "add", "-A")
 	s.git(s.session, "commit", "-q", "-m", "authority")
 	s.authority = s.git(s.session, "rev-parse", "HEAD")
+	// A checkout with no ./magus is refused before its contract is read.
+	s.Require().NoError(os.WriteFile(filepath.Join(s.session, "magus"), []byte("#!/bin/sh\n"), 0o755))
 
 	s.store = filepath.Join(s.T().TempDir(), "store")
 	s.git(s.session, "worktree", "add", "-q", "-b", "store", s.store)
@@ -91,25 +95,26 @@ func (s *StoreCheckoutSuite) at(rows ...jobtypes.Job) location {
 	return location{workspace: s.session, dir: s.session, cacheDir: s.T().TempDir(), rows: authorityRows(rows)}
 }
 
-func (s *StoreCheckoutSuite) deny(at location) string {
-	return denyContractSkew(s.T().Context(), s.deps, at, "touch notes.txt", DialectBash)
+func (s *StoreCheckoutSuite) cause(at location) unloadKind {
+	return unloadCause(s.T().Context(), errMissingMember, at, "reader")
 }
 
 func (s *StoreCheckoutSuite) TestTheMeasuredRowIsJudgedInItsStoreCheckout() {
 	skew, err := judgedContract(s.T().Context(), s.at(s.reader, s.pinner), "reader", s.session)
 	s.Require().NoError(err)
 	s.False(skew.Differs())
-	s.Empty(s.deny(s.at(s.reader, s.pinner)))
+	s.Equal(unloadNone, s.cause(s.at(s.reader, s.pinner)))
 }
 
 func (s *StoreCheckoutSuite) TestAnUnpinnedStoreBinaryIsRefusedWithTheRoute() {
 	skew, err := judgedContract(s.T().Context(), s.at(s.reader), "reader", s.session)
 	s.Require().NoError(err)
 	s.True(skew.Differs())
-	msg := s.deny(s.at(s.reader))
-	s.Contains(msg, "Job reader records no checkout")
-	s.Contains(msg, "`./magus job fork reader --checkout <dir>`")
-	s.Contains(msg, "`./magus job exit reader`")
+	asked := rulesAnswer{unloaded: true, loadFailure: errMissingMember}
+	s.Require().True(denyUnloaded(s.T().Context(), &asked, judgedCall{changes: true, lease: "reader"}, s.at(s.reader)))
+	s.Contains(asked.answer.Reason, "Job reader records no checkout")
+	s.Contains(asked.answer.Reason, "`./magus job fork reader --checkout <dir>`")
+	s.Contains(asked.answer.Reason, "`./magus job exit reader`")
 }
 
 func (s *StoreCheckoutSuite) TestAnotherStoreBinaryIsOfferedToTheHook() {
@@ -194,25 +199,6 @@ func replayLine(t *testing.T, denial string) string {
 	spans := commandSpans(say)
 	require.Len(t, spans, 1, "the verdict hands one command: %q", say)
 	return spans[0]
-}
-
-func (s *ContractSkewSuite) TestEverySkewRemedyReplaysAsTheRoleThatRunsIt() {
-	s.carryContract()
-	declareCheckoutHook(s.T(), s.root)
-	for _, lease := range []string{"", "worker"} {
-		s.deps.lease = lease
-		line := replayLine(s.T(), s.deny("touch notes.txt"))
-		// A worker's line is the main session's to run.
-		s.deps.lease = ""
-		s.Empty(s.deny(line), "lease %q: %s", lease, line)
-	}
-}
-
-func (s *ContractSkewSuite) TestTheFallbackReplaysForTheRoot() {
-	s.carryContract()
-	line := replayLine(s.T(), s.deny("touch notes.txt"))
-	s.Equal("magus self update", line)
-	s.Empty(s.deny(line))
 }
 
 func TestEveryStaleRemedyReplaysAsTheRoleThatRunsIt(t *testing.T) {
@@ -427,6 +413,57 @@ func TestUnloadedTreeWithoutAVisibleRuleDeniesAChange(t *testing.T) {
 	ownCheckout(t, ctx, false)
 	v := judgeUnloaded(ctx, unloadedDependencies(errMissingMember), "touch notes.txt")
 	assert.Equal(t, verdict.Deny, v.Decision, v.Reason)
+}
+
+// A contract that differs is no reason to refuse while the binary still loads
+// the tree. Only a failed load is, which the tests below cover.
+func TestABinaryOfAnotherContractThatLoadsTheTreeMayChangeIt(t *testing.T) {
+	ctx, _ := spawnFixture(t)
+	root := ownCheckout(t, ctx, true)
+	require.True(t, differs(contract.Check(root)))
+
+	v := Judge(ctx, testDependencies(), Request{Input: "touch notes.txt", Host: "claude-code", Session: "s1"})
+
+	assert.NotEqual(t, verdict.Deny, v.Decision, v.Reason)
+}
+
+// unknownRuleWorkspace commits, in a repository that is not magus, a policy
+// naming a built-in rule this binary lacks, and returns what the hook loads.
+func unknownRuleWorkspace(t *testing.T) (context.Context, Dependencies) {
+	t.Helper()
+	ctx, cacheDir := spawnFixture(t)
+	root := hookLocation(ctx, Dependencies{}).workspace
+	for name, body := range map[string]string{
+		"magus.yaml":     "{}\n",
+		"magusfile.buzz": "import \"magus\";\nmagus\\guard.builtins({\"no-such-rule\": {\"decision\": \"deny\"}});\n",
+	} {
+		require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte(body), 0o644))
+	}
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "policy"}} {
+		out, err := exec.Command("git", append([]string{"-C", root, "-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false"}, args...)...).CombinedOutput()
+		require.NoError(t, err, string(out))
+	}
+	deps, _ := NewDependencies(ctx, Wiring{Root: root, CacheDir: func(string) (string, error) { return cacheDir, nil }})
+	require.ErrorContains(t, deps.LoadFailure, `unknown built-in rule "no-such-rule"`)
+	return ctx, deps
+}
+
+func TestAPolicyNamingAnUnknownRuleRefusesAChange(t *testing.T) {
+	ctx, deps := unknownRuleWorkspace(t)
+
+	v := judgeUnloaded(ctx, deps, "touch notes.txt")
+
+	want := verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Deny, Reason: v.Reason, Rule: string(denyRuleStaleBinary)}
+	assert.Equal(t, want, v)
+}
+
+func TestAPolicyNamingAnUnknownRuleLetsTheRepairRun(t *testing.T) {
+	ctx, deps := unknownRuleWorkspace(t)
+
+	for _, line := range []string{"git status", "magus self update"} {
+		v := judgeUnloaded(ctx, deps, line)
+		assert.NotEqual(t, verdict.Deny, v.Decision, "%s: %s", line, v.Reason)
+	}
 }
 
 // A ./magus older than the tree denies an edit, a spawn, a push and a state-writing magus
@@ -816,6 +853,12 @@ func (s *UnloadCauseSuite) TestTheSameContractIsTheTreesOwnFailure() {
 	carryOwnContract(s.T(), root)
 	s.Equal(unloadNone, s.cause(s.stale, root))
 	s.Equal(unloadNone, s.cause(errMissingMember, root), "the wording is never read")
+}
+
+func (s *UnloadCauseSuite) TestAnUnreadableContractIsStale() {
+	root := s.withBinary()
+	require.NoError(s.T(), os.MkdirAll(filepath.Join(root, "internal", "commands", "testdata", "api.lock"), 0o755))
+	s.Equal(unloadStale, s.cause(s.stale, root))
 }
 
 func (s *UnloadCauseSuite) TestATreeCarryingNoContractIsTheTreesOwnFailure() {

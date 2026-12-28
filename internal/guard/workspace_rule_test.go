@@ -122,20 +122,38 @@ func (s *AuthorityContractSuite) TestAnUnloadedPolicyServesHumanAuthorityRecover
 	call := judgedCall{changes: true, lease: "worker"}
 	s.True(denyUnloaded(s.T().Context(), &asked, call, at))
 	s.Equal(denyRuleStaleBinary, asked.rule)
+	s.Contains(asked.answer.Reason, s.root)
+	s.Contains(asked.answer.Reason, moved[:12])
 	s.Contains(asked.answer.Reason, "matches the working tree")
+	s.Contains(asked.answer.Reason, "git status --short")
 	s.Contains(asked.answer.Reason, "./magus job advance worker")
 	s.Contains(asked.answer.Reason, "end it with `./magus job exit worker`")
+	s.NotContains(asked.answer.Reason, "relink")
 	s.Empty(asked.next)
 }
 
 func (s *AuthorityContractSuite) TestAnUnloadedPolicyLetsTheHolderEndItsRow() {
 	moved := s.commit("another contract")
 	carryOwnContract(s.T(), s.root)
-	for _, line := range []string{"./magus job exit worker --stdin < result.json", "./magus job reap worker"} {
+	judged := func(line string) (rulesAnswer, bool) {
 		asked := rulesAnswer{unloaded: true, loadFailure: errMissingMember}
 		call := judgedCall{changes: true, lease: "worker", command: line, dialect: DialectBash}
-		s.False(denyUnloaded(s.T().Context(), &asked, call, s.at(moved)), line)
+		denied := denyUnloaded(s.T().Context(), &asked, call, s.at(moved))
+		return asked, denied
+	}
+	for _, line := range []string{
+		"./magus job exit worker --stdin <<'EOF'\n{}\nEOF",
+		"./magus job exit worker --stdin < result.json",
+		"export BAGGAGE=lease=worker && magus job exit worker",
+		"./magus job reap worker",
+	} {
+		asked, denied := judged(line)
+		s.False(denied, line)
 		s.NotEqual(verdict.Deny, asked.answer.Decision, line)
+	}
+	for _, line := range []string{"./magus job exit worker > out.txt", "./magus job exit worker && touch x", "./magus job reap worker other"} {
+		_, denied := judged(line)
+		s.True(denied, line)
 	}
 }
 

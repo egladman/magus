@@ -30,7 +30,8 @@ export fun sameFile(a: str, b: str) > bool {
 // what a magusfile loads against. go-build links a digest of each into the binary.
 // The contract digest covers only api.lock and generated Buzz.
 final stampGlobs = [
-    "internal/guard/*.go", "internal/interp/bindings/guard_*.go", "cmd/magus/shell*.go",
+    "internal/guard/*.go", "internal/guard/builtin/*.go",
+    "internal/interp/bindings/guard_*.go", "cmd/magus/shell*.go",
     "cmd/magus/guard_*.go", "internal/agent/*.go", "internal/agent/skills/*/SKILL.md",
     "internal/spell/gen/decls/**/*.buzz", "libs/spell/*/*.buzz",
 ];
@@ -597,6 +598,19 @@ test "the stamp records every stamped source, and movedSince names what changed"
     fs\remove("{root}/internal/guard/shell.go") catch void;
     final moved = movedSince(root, stamp: stamp, builtAt: 0.0).value ?? [<str>];
     std\assert(moved.join(",") == "internal/guard/policy.go,internal/spell/gen/decls/magus.buzz,internal/guard/shell.go", message: moved.join(","));
+    fs\removeAll(root) catch void;
+}
+
+test "a change to the built-in rule names counts as moved" {
+    final root = fs\tempDir("builtin") catch "";
+    std\assert(root != "", message: "a temp dir");
+    fs\mkdirAll("{root}/internal/guard/builtin") catch void;
+    fs\writeFile("{root}/internal/guard/builtin/builtin.go", content: "package builtin\n") catch void;
+
+    final stamp = stampEntries(root).value ?? "";
+    fs\writeFile("{root}/internal/guard/builtin/builtin.go", content: "package builtin // moved\n") catch void;
+    final moved = movedSince(root, stamp: stamp, builtAt: 0.0).value ?? [<str>];
+    std\assert(moved.join(",") == "internal/guard/builtin/builtin.go", message: moved.join(","));
     fs\removeAll(root) catch void;
 }
 

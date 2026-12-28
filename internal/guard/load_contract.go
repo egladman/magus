@@ -1,7 +1,6 @@
 package guard
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"os/exec"
@@ -13,7 +12,6 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/types"
 )
 
 // The load contract is what a magus built before a change needs to load the tree after it:
@@ -150,53 +148,6 @@ func rankContractPick(v ShellVerdict, reason string) ShellVerdict {
 		return v
 	}
 	return ShellVerdict{Deny: reason, Rule: denyRule{Name: denyRuleStaleBinary}}
-}
-
-// denyContractSkew refuses a state-changing line while the binary's
-// contract differs from a tree it still loads, as judgedContract reads it.
-// A failed load is the stale-binary rule's, whose denial names the failure.
-// Reads, VCS recovery and the relink still run.
-func denyContractSkew(ctx context.Context, deps Dependencies, at location, line string, d Dialect) string {
-	root := at.workspace
-	if root == "" || deps.LoadFailure != nil {
-		return ""
-	}
-	skew, err := judgedContract(ctx, at, deps.lease, root)
-	if err == nil && !skew.Differs() {
-		return ""
-	}
-	if readOnlyLine(line, d) || recoveryLine(ctx, line, d, deps.lease, deps.lease == "", at) || replacesStaleMagus(line, at) {
-		return ""
-	}
-	fix, why := skewRemedy(ctx, at, deps.lease, root)
-	if err != nil {
-		return denial{
-			Say: fmt.Sprintf("magus workspace: cannot read the contract %s carries (%v); %s.", root, err, fix),
-			Why: withPolicyNote(why, runPolicyNote(line, at)),
-		}.full()
-	}
-	if currentTreeAtOtherAuthority(root, skew) {
-		if endsRow(line, d, deps.lease) {
-			return ""
-		}
-		return authorityRecovery(ctx, at, deps.lease, skew.Revision).full()
-	}
-	if reason, ok := denyPinnedMismatch(ctx, deps, at, line, d, skew); ok {
-		return reason
-	}
-	return denial{
-		Say: fmt.Sprintf("magus workspace: %s (%s) embeds contract %.12s, and %s carries %.12s; %s.",
-			deps.Binary, cmp.Or(deps.BinaryVersion, "an unknown version"), skew.Binary, skew.TreeName(), skew.Tree, fix),
-		Why: withPolicyNote(why, runPolicyNote(line, at)),
-	}.full()
-}
-
-// skewRemedy is binaryRemedy's fix for a contract skew at root, and its reason.
-// The root and the integrator build; a worker asks.
-func skewRemedy(ctx context.Context, at location, lease, root string) (fix, why string) {
-	role, _ := actingRole(ctx, at, lease, "")
-	f := binaryRemedy(ctx, false, root, lease, lease == "" || role == types.AgentRoleIntegrator)
-	return f.say, f.why
 }
 
 // endsRow reports a lone `magus job exit <lease>` or `magus job reap <lease>`,

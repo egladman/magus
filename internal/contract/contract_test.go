@@ -109,15 +109,6 @@ func (s *DigestSuite) TestAChangedLockDiffers() {
 	s.True(skew.Differs())
 }
 
-func (s *DigestSuite) TestFilesEmbedLeavesOutAreNotHashed() {
-	s.carry()
-	s.write(filepath.Join(spellDir, "gen/decls/.DS_Store"), []byte("x"))
-	s.write(filepath.Join(spellDir, "gen/decls/notes.txt"), []byte("x"))
-	skew, err := Check(s.root)
-	s.Require().NoError(err)
-	s.False(skew.Differs())
-}
-
 func (s *DigestSuite) TestATreeCarryingNoContractNeverDiffers() {
 	_, err := Tree(s.root)
 	s.ErrorIs(err, ErrNotCarried)
@@ -126,24 +117,23 @@ func (s *DigestSuite) TestATreeCarryingNoContractNeverDiffers() {
 	s.False(skew.Differs())
 }
 
-func (s *DigestSuite) TestTheDigestIsOrderFree() {
-	a := fstest.MapFS{"gen/decls/a.buzz": {Data: []byte("a")}, "gen/types/b.buzz": {Data: []byte("b")}}
-	b := fstest.MapFS{"gen/types/b.buzz": {Data: []byte("b")}, "gen/decls/a.buzz": {Data: []byte("a")}}
-	da, err := digest([]byte("lock"), a)
-	s.Require().NoError(err)
-	db, err := digest([]byte("lock"), b)
-	s.Require().NoError(err)
-	s.Equal(da, db)
-}
+func (s *DigestSuite) TestTheDigestHashesExactlyWhatIsEmbeddedByName() {
+	sum := func(files fstest.MapFS) string {
+		d, err := digest(nil, files)
+		s.Require().NoError(err)
+		return d
+	}
+	a, b := "gen/decls/a.buzz", "gen/types/b.buzz"
+	whole := sum(fstest.MapFS{a: {Data: []byte("ab")}, b: {}})
+	s.Equal(whole, sum(fstest.MapFS{b: {}, a: {Data: []byte("ab")}}), "order")
+	s.NotEqual(whole, sum(fstest.MapFS{a: {Data: []byte("a")}, b: {Data: []byte("b")}}), "moved bytes")
 
-func (s *DigestSuite) TestMovingBytesBetweenFilesChangesTheDigest() {
-	a := fstest.MapFS{"gen/decls/a.buzz": {Data: []byte("ab")}, "gen/types/b.buzz": {Data: []byte("")}}
-	b := fstest.MapFS{"gen/decls/a.buzz": {Data: []byte("a")}, "gen/types/b.buzz": {Data: []byte("b")}}
-	da, err := digest(nil, a)
+	s.carry()
+	s.write(filepath.Join(spellDir, "gen/decls/.DS_Store"), []byte("x"))
+	s.write(filepath.Join(spellDir, "gen/decls/notes.txt"), []byte("x"))
+	skew, err := Check(s.root)
 	s.Require().NoError(err)
-	db, err := digest(nil, b)
-	s.Require().NoError(err)
-	s.NotEqual(da, db)
+	s.False(skew.Differs(), "files embed leaves out")
 }
 
 func (s *DigestSuite) TestReadsFormatReadsTheStoreLines() {

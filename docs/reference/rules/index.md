@@ -110,7 +110,7 @@ Rules for written text, such as pull request descriptions and docs, are the
 | [spawn-waiter](spawn-waiter.md)                           | a spawn whose child exists to wait on, poll or watch other work                                      |
 | [spawn-warm-worker](spawn-warm-worker.md)                 | a fresh spawn for follow-up work while the worker that wrote the code is still warm                  |
 | [stage-all](stage-all.md)                                 | a whole-tree `git add` (-A, -u, ., --all, --update), which sweeps in regenerated output              |
-| [stale-binary](stale-binary.md)                           | a state-changing call while the judging magus cannot load the tree, or predates its load contract    |
+| [stale-binary](stale-binary.md)                           | a state change while magus cannot load the tree, or a pick or merge of a load-contract change        |
 | [step-input](step-input.md)                               | a judged step whose input fails its row's schema, or holds the wrong type where the row points       |
 | [stop-unfiled](stop-unfiled.md)                           | a lease holder stopping before it filed its job's result                                             |
 | [symbol-search](symbol-search.md)                         | a text search of the tree for a symbol, a declaration or a diagnostic code the graph answers         |
