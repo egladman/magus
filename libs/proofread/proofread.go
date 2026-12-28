@@ -303,7 +303,7 @@ func isHouse(r Rule) bool {
 var checks = slices.Concat(coreChecks, cssChecks, codeCommentChecks, toneChecks, slopChecks, markupChecks, messageChecks, commitChecks, helpChecks,
 	issueChecks, densityChecks, reviewChecks, reviewKindChecks, suppressChecks, agentReplyChecks, toolChecks, listChecks, voiceChecks, uniformChecks,
 	compactChecks, skillChecks, []check{templateCheck, gradeCheck}, triadChecks, nextChecks,
-	roundaboutChecks, sentenceCapChecks, parenthesesChecks)
+	roundaboutChecks, sentenceCapChecks, parenthesesChecks, focusChecks)
 
 var messageChecks = []check{
 	{rule: RuleMessageLength, reads: []Format{FormatMessage}, judge: messageLength},
@@ -609,10 +609,10 @@ func run(in input) []Finding {
 	return out
 }
 
-// locate gives f the columns its Match spans on its line as written. A Match
-// that occurs twice on its line is placed at the first occurrence.
+// locate fills in missing columns from the first occurrence of the match.
+// A judge that knows the precise span can supply its own columns.
 func (in input) locate(f Finding) Finding {
-	if f.Match == "" || f.Line < 1 || f.Line > len(in.source) {
+	if f.Column != 0 || f.Match == "" || f.Line < 1 || f.Line > len(in.source) {
 		return f
 	}
 
@@ -890,19 +890,26 @@ func (p paragraph) lineAt(offset int) int {
 // before the join, preserving its length.
 func paragraphs(prose []proseLine, mask func(string) string) []paragraph {
 	var out []paragraph
+	var joined strings.Builder
 
 	for _, ln := range prose {
 		body := mask(ln.body())
 		if ln.opens || len(out) == 0 {
+			joined.Reset()
 			out = append(out, paragraph{text: body, head: ln, starts: []lineStart{{0, ln.line}}})
 
 			continue
 		}
 
 		p := &out[len(out)-1]
-		p.text += " "
-		p.starts = append(p.starts, lineStart{len(p.text), ln.line})
-		p.text += body
+		if len(p.starts) == 1 {
+			joined.WriteString(p.text)
+		}
+
+		joined.WriteByte(' ')
+		p.starts = append(p.starts, lineStart{joined.Len(), ln.line})
+		joined.WriteString(body)
+		p.text = joined.String()
 	}
 
 	return out

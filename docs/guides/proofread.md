@@ -343,3 +343,26 @@ in the decisions file's `kinds` object, then judge with its name as the subcomma
 A declared kind only chooses among the built-in rules. An unknown rule, an unknown base,
 or a rule the format cannot read is an error that names the field. A weight you set is
 marked `weight_set` on each finding, and the grade names it as set, not measured.
+
+### Check the steps of a runbook
+
+Add the rules you want to the kind's `rules` object. The first three checks below
+start off and carry no measured weight. Set each to `advise` to try it.
+
+- `focus` compares nearby sentences within one paragraph or list item. It catches
+  a repeated instruction even when a condition moves from the start to the end.
+  Changing a value, a flag or a condition can change what a reader must do.
+- `digression` looks for a marked change of topic or a general aside between
+  related steps. A reason can use different words from the step it explains.
+- `procedure` flags steps such as "Bake for 20" or "Monitor the rollout for a while."
+  Give a unit or an observable result, such as "Wait until all replicas report healthy."
+  "Retry once" already tells the reader when to stop.
+- `claim` checks whether a result cites evidence in its sentence or bullet.
+  A guarantee such as "It passed 50 trials, so it can never fail" goes beyond the
+  sample. The check also flags "latency rose from 12 ms to 8 ms" because the
+  figures fall. It compares values in the same unit and leaves verification to
+  the reviewer.
+
+These checks use English wording. Repetition preserves Unicode text and identifier
+case. A rule can miss a paraphrase or flag deliberate emphasis. Read the marked
+passage in context before editing.

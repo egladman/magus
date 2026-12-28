@@ -100,7 +100,7 @@ func TestCodeCommentBudgetCountsWords(t *testing.T) {
 }
 
 func TestCodeCommentFloatingIsNamedBetweenDeclarations(t *testing.T) {
-	long := strings.Repeat("word word end. ", 11)
+	long := strings.Repeat("word word end. word word stop. ", 5) + "word word end."
 	floating := judgeGo("package p\n\nfunc f() {}\n\n// " + long + "\n\nfunc g() {}\n")
 	assertRules(t, floating, RuleCodeCommentBudget)
 
@@ -119,9 +119,9 @@ func TestCodeCommentFloatingIsNamedBetweenDeclarations(t *testing.T) {
 func TestCodeCommentExportedDocOfFiftyFiveWordsPasses(t *testing.T) {
 	doc := []string{
 		"one two three four five six seven eight nine ten eleven.",
+		"one two three four five six seven eight nine ten twelve.",
 		"one two three four five six seven eight nine ten eleven.",
-		"one two three four five six seven eight nine ten eleven.",
-		"one two three four five six seven eight nine ten eleven.",
+		"one two three four five six seven eight nine ten twelve.",
 		"one two three four five six seven eight nine ten eleven.",
 	}
 

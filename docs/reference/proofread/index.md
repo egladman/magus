@@ -51,6 +51,9 @@ Each rule also has a dimension, the cost its findings name to the reader:
 | [voice-drift](voice-drift.md)               | PRF1040 | stance      | advise      | a draft that reads further from its author's own texts of its kind than 95 percent of them do, or a commit subject longer than 95 percent of the author's                                                   |
 | [uniform](uniform.md)                       | PRF1041 | stance      | off (house) | a text more even than its author writes: list items of one length, items on one opening word, or sentences that all open on one part of speech, past the author's own 5th percentile on two or more of them |
 | [few-parentheses](few-parentheses.md)       | PRF1042 | stance      | advise      | a draft with fewer parentheses per 100 words than 95 percent of its author's own windows of text                                                                                                            |
+| [focus](focus.md)                           | PRF1043 | economy     | off         | a sentence repeated within one paragraph or list item                                                                                                                                                       |
+| [digression](digression.md)                 | PRF1044 | structure   | off         | a labeled detour or a general aside between related steps                                                                                                                                                   |
+| [procedure](procedure.md)                   | PRF1045 | structure   | off         | an instruction with a vague amount, an unnamed object or an unclear stopping point                                                                                                                          |
 | [list-marks](list-marks.md)                 | PRF1060 | conventions | off         | a list item whose initial capital or closing full stop differs from the list's other items                                                                                                                  |
 | [list-parallel](list-parallel.md)           | PRF1061 | structure   | off         | a list item that opens with a verb where the others open with a noun phrase, or in another tense                                                                                                            |
 | [repeated-opener](repeated-opener.md)       | PRF1062 | structure   | off (house) | a bulleted list of 5 or more items where one opening word starts 70% of them                                                                                                                                |
@@ -70,10 +73,10 @@ Each rule also has a dimension, the cost its findings name to the reader:
 
 ## Claims and hedges
 
-| Rule              | Code    | Dimension | Default | Catches                                                                                |
-| ----------------- | ------- | --------- | ------- | -------------------------------------------------------------------------------------- |
-| [claim](claim.md) | PRF3001 | evidence  | advise  | a measurement, a comparison or a completion with no evidence in its sentence or bullet |
-| [hedge](hedge.md) | PRF3002 | evidence  | advise  | a softener qualifying a claim ("might fix", "could potentially")                       |
+| Rule              | Code    | Dimension | Default | Catches                                                                                    |
+| ----------------- | ------- | --------- | ------- | ------------------------------------------------------------------------------------------ |
+| [claim](claim.md) | PRF3001 | evidence  | advise  | an uncited result, a guarantee drawn from a sample or a direction at odds with its figures |
+| [hedge](hedge.md) | PRF3002 | evidence  | advise  | a softener qualifying a claim ("might fix", "could potentially")                           |
 
 ## Generated-writing tells
 

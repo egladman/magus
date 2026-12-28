@@ -113,9 +113,9 @@ func TestMessageTagReportsAComponentTagOrMarker(t *testing.T) {
 
 func TestMessageRulesJudgeOnlyMessages(t *testing.T) {
 	want := []Rule{RuleMessageLength, RuleMessageRationale, RuleMessageCommands, RuleMessageTag}
-	got := slices.DeleteFunc(KindRules(KindDiagnostic), func(r Rule) bool { return r == RuleSuppressionUnused })
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("KindRules(KindDiagnostic) = %q, want %q", got, want)
+	all := slices.Concat(want, []Rule{RuleSuppressionUnused, RuleFocus, RuleDigression})
+	if got := KindRules(KindDiagnostic); !reflect.DeepEqual(got, all) {
+		t.Errorf("KindRules(KindDiagnostic) = %q, want %q", got, all)
 	}
 
 	text := "server: refused because x, so y"

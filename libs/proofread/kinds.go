@@ -181,6 +181,7 @@ var builtinKinds = []KindSpec{
 		Name:   KindDocComment,
 		Reader: Reader{Format: FormatDocComment},
 		Rules: rules(
+			advise(RuleFocus, RuleDigression),
 			deny(RuleSuppressionUnused, RuleGrade),
 			advise(RuleFiller, RuleLeak),
 			house(RuleCommentBlock, RuleCommentSentence, RuleTerms, RuleAside, RuleHistory, RuleDocStub),
@@ -190,6 +191,7 @@ var builtinKinds = []KindSpec{
 		Name:   KindReference,
 		Reader: markdownPage,
 		Rules: rules(
+			advise(RuleFocus, RuleDigression),
 			deny(RuleCondescension, RuleChatbot, RuleBuzzword, RuleVague, RuleCloser, RuleSuppressionUnused, RuleGrade),
 			advise(RuleFiller, RuleReplyVoice, RuleHedge, RuleWordy, RuleSignpost, RuleLeak, RuleBuzzwordWeak,
 				RuleContrast, RuleIngTail, RuleStaccato, RuleHeadingCase, RuleParticiples, RuleNominalizations,
@@ -204,6 +206,7 @@ var builtinKinds = []KindSpec{
 		Name:   KindPrinciple,
 		Reader: markdownPage,
 		Rules: rules(
+			advise(RuleFocus, RuleDigression),
 			deny(RuleCondescension, RuleChatbot, RuleBuzzword, RuleVague, RuleCloser, RuleSuppressionUnused, RuleGrade),
 			advise(RuleFiller, RuleReplyVoice, RuleHedge, RuleWordy, RuleSignpost, RuleLeak, RuleBuzzwordWeak,
 				RuleContrast, RuleIngTail, RuleStaccato, RuleHeadingCase, RuleParticiples, RuleNominalizations,
@@ -217,6 +220,7 @@ var builtinKinds = []KindSpec{
 			Format: FormatMarkdown, Titled: true, Headings: true, Sections: true, Quotes: true,
 		},
 		Rules: rules(
+			advise(RuleFocus, RuleDigression),
 			deny(RuleLeadContext, RuleNextHousekeeping, RuleCondescension, RuleChatbot, RuleBuzzword, RuleVague, RuleCloser,
 				RuleSuppressionUnused, RuleGrade),
 			advise(RuleFiller, RuleReplyVoice, RuleHedge, RuleWordy, RuleBlame, RuleVerdict, RuleAbsolute, RuleIntent,
@@ -232,6 +236,7 @@ var builtinKinds = []KindSpec{
 		Name:   KindAgentBrief,
 		Reader: markdownPage,
 		Rules: rules(
+			advise(RuleFocus, RuleDigression, RuleProcedure),
 			deny(RuleCondescension, RuleChatbot, RuleBuzzword, RuleVague, RuleCloser, RuleSuppressionUnused, RuleGrade),
 			advise(RuleFiller, RuleReplyVoice, RuleHedge, RuleWordy, RuleSignpost, RuleLeak, RuleBuzzwordWeak,
 				RuleContrast, RuleIngTail, RuleHeadingCase, RuleListMarks, RuleListParallel, RuleDateFormat),
@@ -265,6 +270,7 @@ var builtinKinds = []KindSpec{
 		Name:   KindGuide,
 		Reader: markdownPage,
 		Rules: rules(
+			advise(RuleFocus, RuleDigression, RuleProcedure),
 			deny(RuleSecondPerson, RuleStepVerb, RuleCondescension, RuleChatbot, RuleBuzzword, RuleVague, RuleCloser,
 				RuleSuppressionUnused, RuleGrade),
 			advise(RuleFiller, RuleReplyVoice, RuleHedge, RuleWordy, RuleSignpost, RuleLeak, RuleBuzzwordWeak,
@@ -279,6 +285,7 @@ var builtinKinds = []KindSpec{
 		Name:   KindReviewSummary,
 		Reader: reviewReader,
 		Rules: rules(
+			advise(RuleFocus, RuleDigression),
 			deny(RuleCondescension, RuleChatbot, RuleBuzzword, RuleVague, RuleCloser, RuleSuppressionUnused, RuleGrade),
 			advise(RuleFiller, RuleReplyVoice, RuleBlame, RuleVerdict, RuleAbsolute, RuleIntent, RuleClaim,
 				RuleReplyOpener, RuleJudgmentAsFact, RuleStackedHedge, RuleLongThread, RuleSignpost, RuleLeak,
@@ -295,6 +302,7 @@ var builtinKinds = []KindSpec{
 		Name:   KindReviewInline,
 		Reader: reviewReader,
 		Rules: rules(
+			advise(RuleFocus, RuleDigression),
 			deny(RuleCondescension, RuleChatbot, RuleBuzzword, RuleVague, RuleCloser, RuleSuppressionUnused, RuleGrade),
 			advise(RuleFiller, RuleReplyVoice, RuleBlame, RuleVerdict, RuleAbsolute, RuleIntent, RuleClaim,
 				RuleReplyOpener, RuleJudgmentAsFact, RuleStackedHedge, RuleLongThread, RuleSignpost, RuleLeak,
@@ -310,6 +318,7 @@ var builtinKinds = []KindSpec{
 		Name:   KindReviewReply,
 		Reader: reviewReader,
 		Rules: rules(
+			advise(RuleFocus, RuleDigression),
 			deny(RuleCondescension, RuleChatbot, RuleBuzzword, RuleVague, RuleCloser, RuleSuppressionUnused, RuleGrade),
 			advise(RuleFiller, RuleReplyVoice, RuleBlame, RuleVerdict, RuleAbsolute, RuleIntent, RuleClaim,
 				RuleReplyOpener, RuleJudgmentAsFact, RuleStackedHedge, RuleLongThread, RuleSignpost, RuleLeak,
@@ -323,10 +332,11 @@ var builtinKinds = []KindSpec{
 		Voice: KindChangeDescription, Review: true, ToReviewers: true, ReviewWords: 80,
 	},
 	{
-		// Every message rule denies, so a diagnostic has no grade.
+		// A diagnostic has no grade. The message rules deny.
 		Name:   KindDiagnostic,
 		Reader: Reader{Format: FormatMessage},
 		Rules: rules(
+			advise(RuleFocus, RuleDigression),
 			deny(RuleMessageLength, RuleMessageRationale, RuleMessageCommands, RuleMessageTag, RuleSuppressionUnused),
 		),
 	},
@@ -399,6 +409,7 @@ var builtinKinds = []KindSpec{
 		Name:   KindAgentReply,
 		Reader: Reader{Format: FormatMarkdown, Headings: true, FrontMatter: true, Quotes: true},
 		Rules: rules(
+			advise(RuleFocus, RuleDigression),
 			deny(RuleCondescension, RuleBuzzword, RuleVague, RuleCloser, RuleSuppressionUnused, RuleGrade),
 			advise(RuleFiller, RuleHedge, RuleWordy, RuleBlame, RuleIntent, RuleClaim, RuleSignpost, RuleLeak,
 				RuleBuzzwordWeak, RuleContrast, RuleIngTail, RuleBoldLabel, RuleClosingOffer, RuleRequestRecap,
@@ -429,6 +440,7 @@ var builtinKinds = []KindSpec{
 		Name:   KindCodeComment,
 		Reader: Reader{Format: FormatCode},
 		Rules: rules(
+			advise(RuleFocus, RuleDigression),
 			deny(RuleSuppressionUnused, RuleCodeCommentBudget, RuleCodeCommentSentence, RuleBanner, RuleCommentHistory,
 				RuleProvenance, RuleDocPath, RuleCommentCaps, RuleCommentFirstPerson),
 			house(RuleRestates),

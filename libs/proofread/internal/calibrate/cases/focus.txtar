@@ -1,0 +1,17 @@
+Constructed repetitions and distinct facts, kept in their original order.
+-- hit/reference --
+If disconnected, the sender buffers packets. The sender buffers packets if disconnected.
+-- hit/code-comment whole lang=go --
+package p
+
+func close() {
+	drain() // Drain the queue. Drain the queue.
+}
+-- pass/reference --
+The sender buffers packets if disconnected. The sender drops packets if the buffer fills.
+-- pass/code-comment whole lang=go --
+package p
+
+func close() {
+	drain() // Drain the queue. A late write would lose its acknowledgment.
+}

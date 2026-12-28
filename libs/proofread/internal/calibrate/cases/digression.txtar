@@ -1,0 +1,9 @@
+Constructed interruptions and explanations.
+-- hit/guide --
+Stop the worker. On an unrelated note, the logo changed. Restart the worker.
+-- hit/doc-comment --
+Flush the buffer. Files come in many forms. Close the buffer.
+-- pass/guide --
+Stop the worker. Otherwise a stale entry may survive. Restart the worker.
+-- pass/doc-comment --
+Flush the buffer. A partial record cannot be recovered. Close the buffer.

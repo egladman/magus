@@ -1,5 +1,12 @@
 Cases from labeling round 2 (2026-10-11, two labelers, adjudicated).
 A claim with no evidence beside it.
+-- hit/review-reply --
+Startup drops to 260ms. See [the run](https://example.com).
+The test passed 40 trials, so it can never fail again.
+The transfer size increased from 18 MB to 12 MB (`bench`).
+-- pass/review-reply --
+The test passed 40 of 40 trials with `-count=40`.
+The transfer size decreased from 18 MB to 12 MB (`bench`).
 -- hit/change-description --
 - Fixes the flaky cache test.
 - Makes startup much faster.

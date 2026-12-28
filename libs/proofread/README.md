@@ -17,6 +17,25 @@ The [user guide](https://eli.gladman.cc/magus/guides/proofread/) covers
 installation, hooks, custom kinds, and rule settings. Use
 `proofread explain <rule>` to see why a rule fired.
 
+## Check a runbook
+
+Save this policy as `decisions.json` and run
+`proofread runbook --decisions decisions.json runbook.md`.
+
+```json
+{
+  "kinds": {
+    "runbook": {
+      "reader": {"format": "markdown"},
+      "rules": {"focus": "advise", "digression": "advise", "procedure": "advise", "claim": "advise"}
+    }
+  }
+}
+```
+
+The first three checks start off on built-in kinds. Set each decision separately.
+The [guide](https://eli.gladman.cc/magus/guides/proofread/) gives examples.
+
 ## Findings
 
 The CLI writes a JSON array to standard output. An empty array means the

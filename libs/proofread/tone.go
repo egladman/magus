@@ -30,8 +30,8 @@ const (
 	// RuleCredit reports a pull request that removes or replaces something and
 	// says nothing of what it was for.
 	RuleCredit Rule = "credit"
-	// RuleClaim reports a measurement, a comparison or a completion with no
-	// evidence in its sentence or bullet.
+	// RuleClaim reports an uncited result, a guarantee inferred from a
+	// limited trial or a direction inconsistent with the stated figures.
 	RuleClaim Rule = "claim"
 	// RuleReplyOpener reports a sentence of a reply that opens by
 	// contradicting ("No,", "As I said").
@@ -650,8 +650,9 @@ func claim(in input) []Finding {
 		"a link, an issue or commit, or a run's output ref, as in 'Cold `magus ls` drops from 410ms to 260ms " +
 		"(5 runs each, `hack/bench/startup.buzz`).'"
 
-	masked := paragraphs(in.prose, mentionsMasked)
-	plain := paragraphs(in.prose, keep)
+	prose := claimProse(in)
+	masked := paragraphs(prose, mentionsMasked)
+	plain := paragraphs(prose, keep)
 	limits := limitSections(masked)
 
 	var out []Finding
@@ -664,9 +665,14 @@ func claim(in input) []Finding {
 		for _, span := range claimSpans(para) {
 			text := para.text[span[0]:span[1]]
 
+			if f, ok := claimScope(text, para, span[0]); ok {
+				out = append(out, f)
+
+				continue
+			}
+
 			at := firstClaim(text)
-			if at == nil || statesLimit(para, false, span[0]+at[0]) ||
-				cited(plain[i].text[span[0]:span[1]], in.source, para.lineAt(span[0]), para.lineAt(span[1]-1)) {
+			if at == nil || statesLimit(para, false, span[0]+at[0]) || citationIn(plain[i].text[span[0]:span[1]]) {
 				continue
 			}
 
@@ -778,10 +784,8 @@ func hasObject(rest string) bool {
 	return !notAnObject[strings.ToLower(leadingWord(rest))]
 }
 
-// cited reports evidence in text, the claim's sentence or item as written,
-// or a link on its source lines from first to last.
-func cited(text string, source []string, first, last int) bool {
-	if strings.Contains(text, "`") || citation.MatchString(text) {
+func citationIn(text string) bool {
+	if strings.Contains(text, "`") || citation.MatchString(text) || strings.Contains(text, "][") {
 		return true
 	}
 
@@ -789,6 +793,15 @@ func cited(text string, source []string, first, last int) bool {
 		if strings.ContainsAny(h, "0123456789") {
 			return true
 		}
+	}
+
+	return false
+}
+
+// A completion report can cite any line of the same paragraph.
+func cited(text string, source []string, first, last int) bool {
+	if citationIn(text) {
+		return true
 	}
 
 	for l := first; l <= last && l <= len(source); l++ {
