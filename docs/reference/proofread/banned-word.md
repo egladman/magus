@@ -20,7 +20,7 @@ the dimension of its rule, the cost it names to the reader.
 
 ## Why
 
-House style: the banned words of hack/lint/banned-words.buzz, one of them only as a noun. Each names nothing, and the fix says what the thing is. A word in backticks or double quotes is a mention.
+House style: the banned words of lint/banned-words.buzz, one of them only as a noun. Each names nothing, and the fix says what the thing is. A word in backticks or double quotes is a mention.
 
 ## Default decision
 
