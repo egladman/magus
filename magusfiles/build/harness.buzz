@@ -23,17 +23,18 @@ export fun copyGlue(files: [str], source: str, dest: str, write: bool) > result\
     }
 }
 
-// The mod changes the person's Claude Code session. Only an explicit install opts in.
-export fun defaultHarness(id: str) > bool => id != "claude-code-mod";
+// Choose providers before asking for plans. Planning the optional mod would
+// reject an existing marketplace setting even when installing only guards.
+export final DEFAULT_HARNESSES = ["claude-code", "codex", "cursor", "opencode"];
+export final OPTIONAL_HARNESSES = ["claude-code-mod"];
 
 // OpenCode needs its guard plugin installed. Only hook guards can be verified here.
 export fun installAndVerifyHooks(opts: magus\CommandOptions) > result\Result::<bool> {
     try {
-        foreach (plan in magus\describe.harness(opts: opts)) {
-            if (!defaultHarness(plan.id)) { continue; }
-            _ = magus\cmd("agent", args: ["harness", "install", "--id", plan.id], opts: opts);
-            if (plan.guard == "hooks") {
-                _ = magus\harness.verify(plan.id, opts: opts);
+        foreach (id in DEFAULT_HARNESSES) {
+            _ = magus\cmd("agent", args: ["harness", "install", "--id", id], opts: opts);
+            if (magus\describe.harness(id, opts: opts)[0].guard == "hooks") {
+                _ = magus\harness.verify(id, opts: opts);
             }
         }
         return result\ok::<bool>(true);
@@ -59,7 +60,6 @@ export fun stale(plans: [magus\HarnessInstallation]) > Drift {
     final files = mut [<str>];
     final merges = mut [<str>];
     foreach (plan in plans) {
-        if (!defaultHarness(plan.id)) { continue; }
         final paths = mut [<str>];
         foreach (path in plan.files.keys()) { paths.append(path); }
         if (paths.len() == 0) { continue; }
@@ -101,12 +101,13 @@ test "a drifted plan names each file and its merge command" {
         message: "carries the merge command whole");
 }
 
-test "a missing optional Claude Code marketplace is not guard drift" {
-    final mod = magus\HarnessInstallation{
-        id = "claude-code-mod",
-        files = {".claude-plugin/marketplace.json": magus\HarnessFile{ exists = false }},
-    };
-    assert\equal(stale([mod]).failure, want: "", message: "the mod is opt-in");
+test "each wired provider has an explicit installation policy" {
+    final declared = DEFAULT_HARNESSES + OPTIONAL_HARNESSES;
+    final plans = magus\describe.harness();
+    assert\equal(plans.len(), want: declared.len(), message: "decide whether new providers should install by default");
+    foreach (plan in plans) {
+        assert\isTrue(declared.indexOf(plan.id) != null, message: "{plan.id} has no installation policy");
+    }
 }
 
 test "no plans is a failure" {

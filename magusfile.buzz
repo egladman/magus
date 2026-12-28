@@ -3492,9 +3492,12 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
 // lint leaves it out: an install first would write what it reads.
 export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["magusfile.buzz", "magusfiles/build/harness.buzz", "libs/spell/*/harness/**/*.buzz", "libs/spell/claude-code/mod/*.buzz",
-                    ".claude/settings.json", ".claude-plugin/marketplace.json", ".cursor/hooks.json", ".codex/hooks.json",
+                    ".claude/settings.json", ".cursor/hooks.json", ".codex/hooks.json",
                     ".codex/rules/*.rules", "opencode.json"]);
-    final plans = magus\describe.harness();
+    final plans = mut [<magus\HarnessInstallation>];
+    foreach (id in hostconfig\DEFAULT_HARNESSES) {
+        plans.append(magus\describe.harness(id)[0]);
+    }
     final report = hostconfig\stale(plans);
     if (report.failure != "") {
         magus\log.info(report.merges);

@@ -67,19 +67,11 @@ fun dirtyGuarded() > result\Result::<[str]> {
     }
 }
 
-fun loadedHarnesses() > result\Result::<[str]> {
-    try {
-        final names = magus\cmd("describe", args: ["harness", "-o", "name"], opts: magus\CommandOptions{ quiet = true }).stdout.trim();
-        return result\ok::<[str]>(if (names == "") [<str>] else names.split("\n"));
-    } catch (err: any) {
-        return result\caught::<[str]>(err, doing: "harness-sync: list the loaded harnesses");
-    }
-}
-
-export fun pickHarnesses(id: str?, loaded: [str]) > result\Result::<[str]> {
+export fun pickHarnesses(id: str?) > result\Result::<[str]> {
     if (id == null) {
-        return result\ok::<[str]>(loaded.filter(fun (i: int, name: str) > bool => hostconfig\defaultHarness(name)));
+        return result\ok::<[str]>(hostconfig\DEFAULT_HARNESSES);
     }
+    final loaded = hostconfig\DEFAULT_HARNESSES + hostconfig\OPTIONAL_HARNESSES;
     if (loaded.indexOf(id!) == null) {
         return result\fail::<[str]>("harness-sync: --id {id!} names no harness this workspace loads; one of {loaded.join(", ")}");
     }
@@ -229,9 +221,7 @@ export fun main(args: [str]) > void !> any {
     final refused = refuseDirty(dirty.value!);
     if (refused.error -> err) { throw err.message; }
     final id = parsed.values["--id"];
-    final loaded = loadedHarnesses();
-    if (loaded.error -> err) { throw err.message; }
-    final picked = pickHarnesses(id, loaded: loaded.value!);
+    final picked = pickHarnesses(id);
     if (picked.error -> err) { throw err.message; }
     final installed = installHarnesses(picked.value!);
     if (installed.error -> err) { throw err.message; }
@@ -250,18 +240,19 @@ export fun main(args: [str]) > void !> any {
 }
 
 test "the Claude Code mod needs an explicit selection" {
-    final loaded = ["claude-code", "claude-code-mod", "opencode"];
-    assert\equal(pickHarnesses(null, loaded: loaded).value!, want: ["claude-code", "opencode"], message: "keep both guard transports");
-    assert\equal(pickHarnesses("claude-code-mod", loaded: loaded).value!, want: ["claude-code-mod"], message: "opt in");
+    final defaults = pickHarnesses(null).value!;
+    assert\isTrue(defaults.indexOf("claude-code-mod") == null, message: "no mod by default");
+    assert\isTrue(defaults.indexOf("claude-code") != null, message: "keep Claude Code hooks");
+    assert\equal(pickHarnesses("claude-code-mod").value!, want: ["claude-code-mod"], message: "opt in");
 }
 
 test "an id selects one loaded harness" {
-    assert\equal(pickHarnesses("beta", loaded: ["alpha", "beta"]).value!, want: ["beta"], message: "selected");
+    assert\equal(pickHarnesses("claude-code").value!, want: ["claude-code"], message: "selected");
     assert\equal(installArgs("beta"), want: ["harness", "install", "-o", "json", "--id", "beta"], message: "selection forwarded");
 }
 
 test "an unknown id is refused" {
-    assert\isTrue(pickHarnesses("missing", loaded: ["alpha"]).error != null, message: "unknown");
+    assert\isTrue(pickHarnesses("missing").error != null, message: "unknown");
 }
 
 test "a dirty declared output is not wiring" {
