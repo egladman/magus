@@ -12,10 +12,8 @@
 // reached through its typescript/unstable/sync API.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-
-const workspace = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 // Files are served to tsgo under this root, which holds no tsconfig, so
 // each parses alone in the inferred project rather than in its own program.
@@ -23,7 +21,7 @@ const VIRTUAL_ROOT = "/closed-switches";
 
 const loadCompiler = async () => {
   try {
-    const resolve = createRequire(join(workspace, "libs", "textsearch", "package.json")).resolve;
+    const resolve = createRequire(new URL("../libs/textsearch/package.json", import.meta.url)).resolve;
     const load = (name) => import(pathToFileURL(resolve(name)).href);
     const [api, ast, is] = await Promise.all([
       load("typescript/unstable/sync"), load("typescript/unstable/ast"), load("typescript/unstable/ast/is"),
