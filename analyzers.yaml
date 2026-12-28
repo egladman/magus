@@ -421,6 +421,7 @@ proofread:
     describe.go: {code-comment-budget: 44, code-comment-sentence: 72, comment-caps: 36, comment-first-person: 1, comment-history: 1, doc-path: 5}
     describe_test.go: {code-comment-budget: 31, code-comment-sentence: 34, comment-caps: 23, comment-history: 1, doc-path: 1}
     diff.go: {code-comment-budget: 8, code-comment-sentence: 14, comment-history: 2}
+    .github/actions/queue/merge-queue.buzz: {code-comment-budget: 8, code-comment-sentence: 18, comment-caps: 2}
     diff_order.go: {code-comment-budget: 7, code-comment-sentence: 8}
     diff_test.go: {code-comment-budget: 2, code-comment-sentence: 4}
     evals/buzz/grade.buzz: {code-comment-sentence: 1, comment-caps: 1}
@@ -428,7 +429,6 @@ proofread:
     graph.go: {code-comment-sentence: 2}
     hack/bench/time-startup.buzz: {code-comment-budget: 2, code-comment-sentence: 3}
     hack/ci/labels.buzz: {provenance: 1}
-    hack/ci/merge-queue.buzz: {code-comment-budget: 8, code-comment-sentence: 18, comment-caps: 2}
     hack/ci/modules/deviations.buzz: {code-comment-sentence: 1}
     hack/ci/modules/regressions.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-history: 1}
     hack/ci/pull-requests.buzz: {code-comment-budget: 6, code-comment-sentence: 24, comment-caps: 9, provenance: 1}
@@ -2395,13 +2395,13 @@ namewords:
   # rows, hack/lint/names-say-what-not-where.buzz the .buzz rows. The list only shrinks.
   baseline:
     .github/actions/advice/trusted-script-moved.buzz: [movedFrom, workflowAt]
+    .github/actions/queue/merge-queue.buzz: [pullsAt, queuedAt]
     benchmarks/agent/internal/bench/analyze_test.go: [benchSuite.analyzeAt]
     cmd/magus-spelldocs/main.go: [argAt]
     cmd/magus/globals.go: [commandAt]
     cmd/magus/shell_test.go: [judgeSpawnAt]
     diff_order_test.go: [orderTreeAt]
     evals/buzz/solutions/levels.buzz: [levelOf]
-    hack/ci/merge-queue.buzz: [pullsAt, queuedAt]
     hack/ci/modules/deviations.buzz: [patchOf, readAt, readLedgerAt]
     hack/ci/modules/regressions.buzz: [stateOf]
     hack/ci/pull-requests.buzz: [branchesFrom]

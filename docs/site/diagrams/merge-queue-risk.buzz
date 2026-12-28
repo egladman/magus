@@ -17,7 +17,7 @@ export fun mergeQueueRiskDiagram() > result\Result::<diagram\Diagram> {
         final low = diagram\external("low risk?", look: diagram\Look.decision);
         final gate = diagram\external("Gate the projects", sub: "every one when unbounded", look: diagram\Look.plain);
         final verdict = diagram\external("Verdict", sub: "green, red or kicked back", look: diagram\Look.plain);
-        // No gate-sizing tier table: this repository's queue gate, hack/ci/merge-queue.buzz, runs
+        // No gate-sizing tier table: this repository's queue gate, .github/actions/queue/merge-queue.buzz, runs
         // no sizing.
         return result\ok::<diagram\Diagram>(diagram\of("merge-queue-risk",
                 title: "The queue settles a low-risk conflict and kicks code back",

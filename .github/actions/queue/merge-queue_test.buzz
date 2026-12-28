@@ -1,5 +1,5 @@
 import "assert";
-import "./hack/ci/merge-queue" as queue;
+import ".github/actions/queue/merge-queue" as queue;
 
 test "a new intent supersedes a rejection only on the live queued head" {
     final pull = `{"state":"open","head":{"sha":"new","repo":{"full_name":"o/r"}},"base":{"ref":"main"},"labels":[{"name":"merge-queue: squash"},{"name":"queue: kicked back"}]}`;

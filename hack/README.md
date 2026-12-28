@@ -120,7 +120,6 @@ workflow has no terminal and passes every argument as a flag, so nothing asks th
 
 | script | does | cost |
 | --- | --- | --- |
-| `hack/ci/merge-queue.buzz` | the merge queue's workflow steps, one subcommand each | network |
 | [`hack/ci/pull-requests.buzz`](ci/pull-requests.buzz) | `status` shows the action each pull request needs; `wake` checks a single head and action; `apply` queues and reruns; `queue-apply.yaml` renders `dashboard` into its run summary | network |
 | [`hack/ci/show-failures.buzz`](ci/show-failures.buzz) | read-only: writes the output records of a commit's failed CI targets, from the run's `magus-logs-*` artifacts, to stdout for `magus query output --stdin` to print; exits 3 when the commit has no CI run | network |
 | [`hack/ci/labels.buzz`](ci/labels.buzz) | named before the verb rule: prints the `gh label` commands for this repository's label taxonomy | none |
