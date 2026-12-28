@@ -69,7 +69,8 @@ var Magus = Module{
 		"(the job store, run outcomes, skills, disk), `magus\\graph()` (the knowledge graph at one " +
 		"symbol index), `magus\\change(base)` (one change against one tree), `magus\\history(opts)` " +
 		"(one window of history), `magus\\job(id)` (one row) and `magus\\session(opts)` (one " +
-		"session's guard record). They, `describe.project`, `where` and `output` answer in-process. " +
+		"session's guard record, and the door that raises a request for a person). They, " +
+		"`describe.project`, `where` and `output` answer in-process. " +
 		"The `magus job` CLI subcommand is another write door onto " +
 		"the same job rows: ls and describe read, fork declares a row, exec records a worker's " +
 		"landed base, and wait blocks on a dependency. Only the members that DECLARE into " +
@@ -253,7 +254,7 @@ var Magus = Module{
 		},
 		{
 			Name: "session",
-			Doc: "Which session's guard record a read covers, as a Session whose methods are trail, marks and mark. " +
+			Doc: "Which session's guard record a read covers, as a Session whose methods are trail, marks, mark, raise and withdraw. " +
 				"opts.session is the host's session id, empty for the one with the newest observation; opts.since is a " +
 				"duration back from opts.until (`6h`) or an RFC3339 time, default 24h; opts.until is an RFC3339 time, " +
 				"default now. An unknown option raises, and MGS1022 outside a workspace.",

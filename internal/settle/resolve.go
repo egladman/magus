@@ -190,7 +190,7 @@ func CommittedMagusfiles(ctx context.Context, root string) map[string]string {
 		}
 		// "" is the committed revision in whichever backend this is; naming HEAD here
 		// would be correct for git alone.
-		content, rerr := res.VCS.ReadFileAt(ctx, root, "", c.Path)
+		content, rerr := res.VCS.ReadRevisionFile(ctx, root, "", c.Path)
 		if rerr != nil {
 			return nil
 		}

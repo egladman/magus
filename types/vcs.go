@@ -1040,7 +1040,7 @@ type ConflictResolver interface {
 //
 // Every backend magus ships implements it.
 type RevisionFileReader interface {
-	// ReadFileAt returns the content of a root-relative slash path at rev, EXACTLY as the
+	// ReadRevisionFile returns the content of a root-relative slash path at rev, EXACTLY as the
 	// revision holds it: no trimming, and a trailing newline is part of the file.
 	//
 	// rev is a backend-native revision expression. Empty means "the committed revision",
@@ -1050,18 +1050,18 @@ type RevisionFileReader interface {
 	//
 	// A path absent at that revision is an error, not empty content: the caller cannot
 	// tell those apart otherwise.
-	ReadFileAt(ctx context.Context, root, rev, path string) (string, error)
+	ReadRevisionFile(ctx context.Context, root, rev, path string) (string, error)
 }
 
 // RevisionLister lists the files a revision holds under one directory,
-// without materializing a tree. With ReadFileAt it reads a subtree at a
+// without materializing a tree. With ReadRevisionFile it reads a subtree at a
 // revision, as the contract digest of an authority does (ADR 0045).
 //
 // It is optional: VCSDriver does not embed it, and a caller asserts it.
 type RevisionLister interface {
-	// ListFilesAt is the sorted root-relative paths of each file rev holds
-	// under dir, rev spelled as for ReadFileAt. An absent dir lists nothing.
-	ListFilesAt(ctx context.Context, root, rev, dir string) ([]string, error)
+	// ListRevisionFiles is the sorted root-relative paths of each file rev holds
+	// under subdir, rev spelled as for ReadRevisionFile. An absent subdir lists nothing.
+	ListRevisionFiles(ctx context.Context, root, rev, subdir string) ([]string, error)
 }
 
 // RevisionExporter is the capability to materialize a revision's tracked files into a

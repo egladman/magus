@@ -881,7 +881,7 @@ func (s *LeaseWriteMoveSuite) testContext() context.Context { return s.layers.of
 
 func (s *standingWorker) testContext() context.Context { return s.layers.of(s.T()) }
 
-func ledgerAt(t *testing.T, ctx context.Context) location {
+func ledgerLocation(t *testing.T, ctx context.Context) location {
 	t.Helper()
 	at, ok := ctx.Value(locationKey{}).(location)
 	require.True(t, ok)
@@ -910,7 +910,7 @@ func (s *workerRevert) build() {
 
 func (s *workerRevert) ledger() {
 	ctx, _ := fleetFixture(s.T(), s.worker)
-	s.at = ledgerAt(s.T(), ctx)
+	s.at = ledgerLocation(s.T(), ctx)
 }
 
 func (s *workerRevert) judge(command string) string {

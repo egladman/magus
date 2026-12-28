@@ -88,11 +88,11 @@ type unreadableRevision struct {
 	revision string
 }
 
-func (r unreadableRevision) ReadFileAt(ctx context.Context, root, rev, path string) (string, error) {
+func (r unreadableRevision) ReadRevisionFile(ctx context.Context, root, rev, path string) (string, error) {
 	if r.revision == "" || rev == r.revision {
 		return "", fmt.Errorf("read revision: %w", fs.ErrPermission)
 	}
-	return r.gitVCS.ReadFileAt(ctx, root, rev, path)
+	return r.gitVCS.ReadRevisionFile(ctx, root, rev, path)
 }
 
 func (s *differingPathsSuite) TestTwoFailedReadsDoNotProveEqualContent() {
@@ -114,12 +114,12 @@ func (s *differingPathsSuite) TestAFailedLaterReadDoesNotProveAnAddition() {
 }
 
 func (s *differingPathsSuite) TestAMissingRevisionPathHasATypedError() {
-	_, err := (gitVCS{}).ReadFileAt(s.T().Context(), s.repo.Root(), s.a, "on-neither.txt")
+	_, err := (gitVCS{}).ReadRevisionFile(s.T().Context(), s.repo.Root(), s.a, "on-neither.txt")
 	s.ErrorIs(err, ErrObjectMissing)
 }
 
 func (s *differingPathsSuite) TestAnInvalidRevisionIsNotAMissingPath() {
-	_, err := (gitVCS{}).ReadFileAt(s.T().Context(), s.repo.Root(), "not-a-revision", "same.txt")
+	_, err := (gitVCS{}).ReadRevisionFile(s.T().Context(), s.repo.Root(), "not-a-revision", "same.txt")
 	s.Error(err)
 	s.NotErrorIs(err, ErrObjectMissing)
 }

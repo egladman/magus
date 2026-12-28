@@ -186,8 +186,8 @@ change its own credential opened), which is invisible in the forge's record and
 known only here.
 
 `magus.attention.disposition.duration` counts the disposals made through the
-console route. `magus session dispose` closes a request from a one-shot process
-with no collector, so those are absent: the instrument is a wait-time
+console route. `magus session attention answer` closes a request from a one-shot
+process with no collector, so those are absent: the instrument is a wait-time
 distribution rather than a queue depth, which would read as the whole queue and
 be neither. `severity` is re-read from the store and clamped to the declared
 tiers (`info`, `notice`, `warning`, `critical`, plus `unset`), so a record written

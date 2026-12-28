@@ -1356,12 +1356,12 @@ exits 0.
 // magus duration hook: records how long a tool ran, as the host says.
 // It judges nothing and always exits 0.
 // Run as `magus buzz -s magus-duration.buzz -- --agent-name <host>`.
-// An event with no duration records nothing.
+// An event with no duration records no time.
 // The HOST_*_PATH variables retarget a field, as in magus-observe.buzz.
 //
 // It also sends digests of the call (HOST_INPUT_PATH) and of its result
-// (HOST_RESULT_PATH), never the text. A host that sends no result gets no
-// digest, and magus records the result as unobserved. HOST_AGENT_PATH names
+// (HOST_RESULT_PATH), never the text. A result carrying an attention marker
+// sends the whole event, to file the request. HOST_AGENT_PATH names
 // the subagent, which tells a worker from its parent.
 //
 // magus-guard-template: magus.guard-template/v1alpha1
@@ -1427,6 +1427,30 @@ fun readAgentName(args: [str]) > str {
     return parsed!.values[AGENT_NAME_FLAG] ?? "";
 }
 
+// What magus logs when a process raises or withdraws an attention request.
+final EMITTED_MARKER = "magus:attention-emitted ";
+
+fun emittedAttention(event: any?) > bool {
+    final value = hook\dig(event, dotPath: hook\envOr("HOST_RESULT_PATH", fallback: "tool_response"));
+    if (value == null) { return false; }
+    return (json\stringify(value) catch "").indexOf(EMITTED_MARKER) != null;
+}
+
+// magus reads the caller from the envelope, so it gets the event as the host sent it.
+fun fileAttention(bin: str, agentName: str, ms: int, dir: str, envelope: str) > void {
+    final args = mut ["shell", "--after-call", "--agent-name", agentName];
+    if (ms > 0) {
+        args.append("--duration");
+        args.append("{ms}ms");
+    }
+    final filed = proc\exec(bin, args: args, dir: dir, opts: proc\ExecOptions{quiet = true, allowFailure = true, stdin = envelope}) catch null;
+    if (filed == null) {
+        warn("could not run {bin} to file an attention request, so it stays unverified.");
+        return;
+    }
+    if (filed!.stderr != "") { io\stderr.write(filed!.stderr) catch void; }
+}
+
 fun main(args: [str]) > void {
     final agentName = readAgentName(args);
     if (agentName == "") {
@@ -1445,7 +1469,9 @@ fun main(args: [str]) > void {
     final tool = field(event, dotPath: hook\envOr("HOST_TOOL_PATH", fallback: "tool_name"));
     var ms = milliseconds(event, dotPath: hook\envOr("HOST_DURATION_PATH", fallback: "duration_ms"));
     if (ms == 0) { ms = milliseconds(event, dotPath: "duration"); }
-    if (tool == "" or ms == 0) { return; }
+    final timed = tool != "" and ms > 0;
+    final emitted = emittedAttention(event);
+    if (!timed and !emitted) { return; }
 
     final bin = hook\resolveBin(cwd: cwd);
     if (bin == "" or !hook\isExecutable(bin)) {
@@ -1453,6 +1479,8 @@ fun main(args: [str]) > void {
             host: agentName, file: "magus-duration.buzz", root: hook\workspaceRootAt(cwd))) catch void;
         return;
     }
+    if (emitted) { fileAttention(bin, agentName: agentName, ms: ms, dir: cwd, envelope: raw); }
+    if (!timed) { return; }
 
     final args = mut [
         "shell", "--duration", "{ms}ms",

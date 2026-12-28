@@ -28,7 +28,7 @@ type Judgment struct {
 	// Lease is the job this judgment was graded under, empty when the call named none.
 	// It tells a typo'd id, a finished job and no lease apart.
 	Lease string `json:"lease,omitempty"`
-	// LeaseFrom is which source answered Lease, such as flag, agent or env.
+	// LeaseFrom is which source answered Lease, such as flag, binding or environment.
 	LeaseFrom string `json:"lease_from,omitempty"`
 	// NextSteps is a deny's remedy, served only when it passes the guard for the acting
 	// lease, and pre-authorized for the calls after it. Reason renders it too.

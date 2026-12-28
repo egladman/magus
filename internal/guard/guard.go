@@ -655,8 +655,12 @@ type Request struct {
 	// since the short form cites a stored verdict. A spawn or continuation is refused, as
 	// judging one records it.
 	DryRun bool
-	// Lease is an explicit --lease; empty resolves through jobs.LeaseQuery.Resolve.
+	// Lease is the lease an outer judgment already resolved, above every record. Empty
+	// resolves through jobs.LeaseQuery.Resolve.
 	Lease string
+	// Claim is the lease the caller says it acts under, ranked below every record as a
+	// BAGGAGE claim is. Empty reads this process's own BAGGAGE.
+	Claim string
 	// Authority is the revision a caller with no row is judged from (ADR
 	// 0045). CI passes its target branch's, so a pull request cannot
 	// approve its own loosening.
@@ -796,7 +800,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 	deps.opens = &workspaceOpens{byRoot: map[string]workspaceOpen{}, shared: deps.Opens}
 	input := req.Input
 	hasInput := input != ""
-	who := hookAttribution{Host: req.Host, Form: req.Form, Session: req.Session, Agent: req.Agent, Transcript: req.Transcript, Event: req.Event, Window: req.Window}
+	who := hookAttribution{Host: req.Host, Form: req.Form, Session: req.Session, Agent: req.Agent, Transcript: req.Transcript, Event: req.Event, Window: req.Window, claim: req.Claim}
 	if req.Session != "" && req.Transcript != "" && (req.Message || req.ToolMs > 0 || !strings.HasPrefix(input, "{")) {
 		who = who.withTranscriptCaller(true)
 	}
@@ -821,7 +825,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 	callDir := ""
 	if filepath.IsAbs(req.Dir) {
 		callDir = req.Dir
-		ctx = hookContextAt(ctx, deps, req.Dir)
+		ctx = withHookContext(ctx, deps, req.Dir)
 	}
 	description := ""
 	mcpTool, readOnlyTool := "", false
@@ -842,7 +846,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		// session that made it, and a session read after the return is read too late.
 		// Request.Dir, when the caller set one, has already pinned the location, and decides
 		// the call's directory too.
-		ctx = hookContextAt(ctx, deps, env.Cwd)
+		ctx = withHookContext(ctx, deps, env.Cwd)
 		if callDir == "" && filepath.IsAbs(env.Cwd) {
 			callDir = env.Cwd
 		}
@@ -949,7 +953,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 	// session on that host would share the anonymous bucket. The acting lease is resolved
 	// here for the same reason: the envelope's cwd is what locates the worker's marker.
 	location := hookLocation(ctx, deps)
-	deps.scope = scopeAt(location)
+	deps.scope = locationScope(location)
 	deps.caller = who.caller()
 	deps.callerType = env.CallerType
 	policyDigest := ""
@@ -983,7 +987,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		started = beginJudgment(stateAt.cacheDir, who.factsKey(), time.Now())
 	}
 	bound := boundJob(who, location)
-	binding := bindingUnlessEnded(ctx, location, bound)
+	binding := bindingUnlessEnded(ctx, location, who, bound)
 	if persists && binding.Job == "" && bound.Job != "" && !bound.Gone {
 		jobs.NewStore(location.jobs()).Release(who.caller(), bound.Job)
 	}
@@ -1313,7 +1317,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		// The rules below read and spend the caller's own session record, which is why they
 		// sit here rather than in the pure rule set a remedy is graded by.
 		now := time.Now()
-		// readVerdictAt lets this caller's next whole read of the file through.
+		// judgeRead lets this caller's next whole read of the file through.
 		if v.Deny != "" && v.Rule.Name == denyRuleReadNavigation {
 			facts.MarkFired(hint.MarkerKind(fmt.Sprintf("whole-read-%s-%s", shortHash(who.Agent), shortHash(v.Rule.Arg))))
 		}
@@ -2412,6 +2416,8 @@ type hookAttribution struct {
 	Agent string
 	// Window is the terminal the call runs in; see [Request.Window].
 	Window string
+	// claim is [Request.Claim].
+	claim string
 }
 
 // callerID is the id this caller goes by: the host's session, else the terminal window.
@@ -2905,7 +2911,7 @@ func appendHookSpawn(ctx context.Context, deps Dependencies, req hookRequest, wh
 	facts := hint.NewGate(location.cacheDir, who.factsKey())
 	lease, _ := resolveActingLease(who, location, "")
 	thread, from := callerThread(who, lease)
-	cost := types.AgentFacts{Thread: thread, ThreadFrom: from, Billing: accountAt(location.workspace).billing}
+	cost := types.AgentFacts{Thread: thread, ThreadFrom: from, Billing: loadAccount(location.workspace).billing}
 	setContext(&cost, callerContext(location, who, thread, facts))
 	recordAgentCalls(ctx, cost, nil)
 	spawn := recorder.AgentSpawn{
@@ -2936,7 +2942,7 @@ func appendHookSpawn(ctx context.Context, deps Dependencies, req hookRequest, wh
 
 // hookLocation resolves the local workspace cache because a hook runs as a short-lived
 // client process, outside the server's memory. Tests can pin a temporary base through context so
-// a guard unit test never writes its checkout's real activity trail; hookContextAt pins the
+// a guard unit test never writes its checkout's real activity trail; withHookContext pins the
 // checkout a host's envelope named the same way.
 func hookLocation(ctx context.Context, deps Dependencies) location {
 	if at, ok := ctx.Value(locationKey{}).(location); ok {
@@ -2944,7 +2950,7 @@ func hookLocation(ctx context.Context, deps Dependencies) location {
 			at.models = deps.ModelRows
 		}
 		if at.policies == nil {
-			at.policies = policiesAt(ctx, deps, at.workspace)
+			at.policies = lazyPolicies(ctx, deps, at.workspace)
 		}
 		if at.rows == nil {
 			at.rows = deps.JobReader
@@ -2954,24 +2960,24 @@ func hookLocation(ctx context.Context, deps Dependencies) location {
 		}
 		return at
 	}
-	at := hookLocationAt(deps, "")
+	at := locateHook(deps, "")
 	at.rows = deps.JobReader
 	at.reviewed = func(file string) bool { return reviewedScript(ctx, file) }
 	return at
 }
 
-// hookLocationAt resolves the workspace holding dir, or the process cwd for "".
+// locateHook resolves the workspace holding dir, or the process cwd for "".
 // The process cwd's workspace is the one the caller's config was loaded for, so its
 // resolved config applies; another checkout reads its own magus.yaml, because a cache dir
 // configured in the orchestrator's tree says nothing about where a worker's cache lives.
-func hookLocationAt(deps Dependencies, dir string) location {
+func locateHook(deps Dependencies, dir string) location {
 	if dir == "" && deps.Workspace != "" {
 		cacheDir, err := deps.cacheDir("")
 		if err != nil {
 			return location{}
 		}
 		return location{cacheDir: cacheDir, workspace: deps.Workspace, dir: deps.Workspace, models: deps.ModelRows,
-			policies: policiesAt(context.Background(), deps, deps.Workspace)}
+			policies: lazyPolicies(context.Background(), deps, deps.Workspace)}
 	}
 	root, err := workspace.FindRoot(dir)
 	if err != nil {
@@ -2994,7 +3000,7 @@ func hookLocationAt(deps Dependencies, dir string) location {
 		}
 	}
 	return location{cacheDir: cacheDir, workspace: root, dir: dir, models: deps.ModelRows,
-		policies: policiesAt(context.Background(), deps, root)}
+		policies: lazyPolicies(context.Background(), deps, root)}
 }
 
 // LineWorkspace is the root of the workspace every call on a bash line runs in, the line
@@ -3030,21 +3036,21 @@ func LineWorkspace(command, cwd string) string {
 	return root
 }
 
-// hookContextAt pins the trail location to the checkout holding cwd, the directory the host
+// withHookContext pins the trail location to the checkout holding cwd, the directory the host
 // reported its tool call runs in. A host runs its hooks from wherever it likes, and the
 // process cwd is then the orchestrator's tree rather than the worker's: the binding
 // `magus job exec` records lives in the worker's checkout, so the envelope's cwd is the
 // only thing that finds it. A location already pinned (a test's) wins, and a cwd magus
 // cannot resolve to a workspace changes nothing. A relative cwd is ignored rather than
 // resolved against the hook process, whose directory is the thing it must not stand for.
-func hookContextAt(ctx context.Context, deps Dependencies, cwd string) context.Context {
+func withHookContext(ctx context.Context, deps Dependencies, cwd string) context.Context {
 	if !filepath.IsAbs(cwd) {
 		return ctx
 	}
 	if _, pinned := ctx.Value(locationKey{}).(location); pinned {
 		return ctx
 	}
-	location := hookLocationAt(deps, cwd)
+	location := locateHook(deps, cwd)
 	if location.cacheDir == "" {
 		return ctx
 	}

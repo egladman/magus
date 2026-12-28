@@ -87,7 +87,7 @@ func (s *Service) ListJobs(ctx context.Context, _ *connect.Request[jobv1.ListJob
 	running := s.runningByArgv(ctx)
 	list, err := s.report(ctx)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("job: read the job store: %w", err))
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("list the stored jobs: %w", err))
 	}
 	tries := job.NewAttempts(list.Attempts)
 	byID := make(map[string]job.Job, len(list.Jobs))
@@ -163,17 +163,16 @@ func (s *Service) row(ctx context.Context, name string) (job.Job, error) {
 	return job.Job{}, nil
 }
 
-// result is what the job named name's live attempt filed, nil when it
-// filed nothing.
-func (s *Service) result(ctx context.Context, name string) (*job.Result, error) {
+// attempts is the stored attempts grouped by job, empty when there is no store.
+func (s *Service) attempts(ctx context.Context) (job.Attempts, error) {
 	if s.store == nil {
-		return nil, nil
+		return job.NewAttempts(nil), nil
 	}
 	tries, err := s.store.Attempts(ctx)
 	if err != nil {
-		return nil, err
+		return job.NewAttempts(nil), err
 	}
-	return job.NewAttempts(tries).Result(name), nil
+	return job.NewAttempts(tries), nil
 }
 
 // wireOverlaps maps the overlaps [jobstore.Store.Report] derived and measured.
@@ -224,12 +223,12 @@ func (s *Service) submit(ctx context.Context, name string) (*connect.Response[jo
 	}
 	// The job is already submitted, so an unreadable store does not fail the call.
 	row, rowErr := s.row(ctx, j.Name)
-	result, resultErr := s.result(ctx, j.Name)
-	if err := errors.Join(rowErr, resultErr); err != nil {
+	tries, triesErr := s.attempts(ctx)
+	if err := errors.Join(rowErr, triesErr); err != nil {
 		slog.WarnContext(ctx, "reading the job store failed; the reply omits what it holds about the job", attr.Unchecked(),
 			attr.Error(err))
 	}
-	info := s.job(ctx, j, running, row, result)
+	info := s.job(ctx, j, running, row, tries.Result(j.Name))
 
 	state := jobv1.SubmitState_SUBMIT_STATE_SUBMITTED
 	if inv == "" { // the server coalesced this into an identical in-flight job
@@ -373,7 +372,7 @@ func wireOrigin(o job.Origin) *jobv1.JobOrigin {
 	}
 	w := &jobv1.JobOrigin{
 		User: o.User, Uid: o.UID, EntryPoint: string(o.EntryPoint),
-		Host: o.Host, Session: o.Session, Agent: o.Agent,
+		Host: o.Harness, Session: o.Session, Agent: o.Agent,
 	}
 	if c := o.Credential; c != (job.Credential{}) {
 		w.Credential = &activityv1.Credential{Class: string(c.Kind), Id: c.ID, Name: c.Name}

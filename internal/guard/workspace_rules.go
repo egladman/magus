@@ -52,6 +52,8 @@ type headPolicy struct {
 	// can open one. One hook reads every pending policy source; a process per
 	// source was most of that wait.
 	batch *objectBatchState
+	// held is the shared listing missing asks.
+	held *heldFiles
 	// cacheDir resolves the cache directory Pending records its answers in. Nil records
 	// nothing, and every scoped Pending asks the VCS.
 	cacheDir func(root string) (string, error)
@@ -62,6 +64,14 @@ type headPolicy struct {
 type objectBatchState struct {
 	once  sync.Once
 	batch vcs.ObjectBatch
+}
+
+// heldFiles is the one listing of the authority's tree, shared as objectBatchState is.
+// Most of an import's candidate paths are misses, so a listing each would be a process each.
+type heldFiles struct {
+	once  sync.Once
+	paths map[string]struct{}
+	err   error
 }
 
 // loadShapingFiles are the files besides Buzz sources whose edit can change what a load
@@ -427,24 +437,61 @@ func (h headPolicy) ReadFile(ctx context.Context, path string) ([]byte, error) {
 		}
 		return []byte(content), nil
 	}
-	content, err := h.driver.ReadFileAt(ctx, repoRoot, h.revision, relSlash)
+	content, err := h.driver.ReadRevisionFile(ctx, repoRoot, h.revision, relSlash)
 	if err != nil {
 		return nil, h.missing(ctx, repoRoot, relSlash, err)
 	}
 	return []byte(content), nil
 }
 
-// missing is err, a failed read of rel, as a plain failure when err says the file is absent
-// and a listing holds it. A batch calls an unreadable object missing too.
+// missing is err, a failed read of rel. It stops saying the file is absent when the listing
+// holds it or failed. A batch calls an unreadable object missing too.
 func (h headPolicy) missing(ctx context.Context, repoRoot, rel string, err error) error {
 	lister, ok := h.driver.(types.RevisionLister)
 	if !ok || !errors.Is(err, vcs.ErrObjectMissing) {
 		return err
 	}
-	if held, listErr := lister.ListFilesAt(ctx, repoRoot, h.revision, rel); listErr == nil && slices.Contains(held, rel) {
+	held, listErr := h.listHeld(ctx, lister, repoRoot)
+	if listErr != nil {
+		// Flattened: a wrapped fs.ErrNotExist would read as the file's absence.
+		return fmt.Errorf("the approved state could not be listed, so whether it holds %s is unknown: %s", rel, listErr.Error())
+	}
+	if _, ok := held[rel]; ok {
 		return fmt.Errorf("the approved state holds %s, but its read failed: %s", rel, err.Error())
 	}
 	return err
+}
+
+// listHeld is every file the authority holds, listed on first use.
+func (h headPolicy) listHeld(ctx context.Context, lister types.RevisionLister, repoRoot string) (map[string]struct{}, error) {
+	h.held.once.Do(func() {
+		files, err := lister.ListRevisionFiles(ctx, repoRoot, h.revision, ".")
+		if err != nil && !h.uncommitted(ctx, repoRoot) {
+			h.held.err = err
+			return
+		}
+		h.held.paths = make(map[string]struct{}, len(files))
+		for _, f := range files {
+			h.held.paths[f] = struct{}{}
+		}
+	})
+	return h.held.paths, h.held.err
+}
+
+// uncommitted reports a checkout with no commit yet, which has no revision to list. A
+// failed query is false.
+func (h headPolicy) uncommitted(ctx context.Context, repoRoot string) bool {
+	reporter, ok := h.driver.(types.CheckoutReporter)
+	if !ok || h.revision != "" {
+		return false
+	}
+	checkouts, err := reporter.RegisteredCheckouts(ctx, repoRoot)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(checkouts, func(c types.RegisteredCheckout) bool {
+		return c.Head == "" && !c.Bare && samePath(c.Root, repoRoot)
+	})
 }
 
 // readBatch serves rel from the authority's object batch. ok is false when this
@@ -517,7 +564,7 @@ func approvalAuthority(ctx context.Context, root, revision string, opts types.VC
 		})
 		return repoRoot, rootErr
 	}
-	return headPolicy{workspace: root, revision: revision, driver: driver, repoRoot: resolveRoot, batch: &objectBatchState{}, cacheDir: cacheDir}, true, nil
+	return headPolicy{workspace: root, revision: revision, driver: driver, repoRoot: resolveRoot, batch: &objectBatchState{}, held: &heldFiles{}, cacheDir: cacheDir}, true, nil
 }
 
 // loadScope is every path whose pending state can change what the root load registers,
@@ -716,11 +763,15 @@ func loadApprovedRegistry(ctx context.Context, root, revision string) (*ruleLoad
 // because the caller passed the whole tree's pending answer.
 func approvedReader(ctx context.Context, approved headPolicy, pending []string) func(string) ([]byte, error) {
 	memo := map[string][]byte{}
+	absent := map[string]error{}
 	disk := !approved.batched()
 	changed := newPendingSet(pending)
 	return func(path string) ([]byte, error) {
 		if data, ok := memo[path]; ok {
 			return data, nil
+		}
+		if err, ok := absent[path]; ok {
+			return nil, err
 		}
 		if disk && !changed.covers(path) {
 			if data, err := os.ReadFile(path); err == nil {
@@ -730,7 +781,8 @@ func approvedReader(ctx context.Context, approved headPolicy, pending []string) 
 		}
 		data, err := approved.ReadFile(ctx, path)
 		if errors.Is(err, vcs.ErrObjectMissing) {
-			return nil, errors.Join(fs.ErrNotExist, err)
+			absent[path] = errors.Join(fs.ErrNotExist, err)
+			return nil, absent[path]
 		}
 		if err != nil {
 			return nil, err
@@ -1328,9 +1380,9 @@ func workspaceDependencies(ctx context.Context, w Wiring) (Dependencies, *Worksp
 		StoreDir:             w.StoreDir,
 		NotesShared:          w.Config.Knowledge.Notes.Shared,
 		Spells:               project.DefaultSpellRegistry().All,
-		Revision:             revisionAt,
-		TrackedFiles:         trackedFilesAt,
-		CheckoutState:        checkoutStateAt,
+		Revision:             resolveRevision,
+		TrackedFiles:         listTrackedFiles,
+		CheckoutState:        readCheckoutState,
 		VCS:                  w.vcsOptions(),
 		DefaultCharms:        w.Config.DefaultCharms,
 		BinaryVersion:        w.BinaryVersion,
@@ -1440,7 +1492,7 @@ func (w Wiring) approvedBuiltins(ctx context.Context, registry func(context.Cont
 	return approvedBuiltins(w.Root, reg)
 }
 
-// revisionAt answers the revision rev names in the checkout holding dir, for the push gate,
+// resolveRevision answers the revision rev names in the checkout holding dir, for the push gate,
 // or "" when it cannot be read. Empty rev is the checkout's current revision; empty dir is
 // this process's working directory.
 //
@@ -1449,7 +1501,7 @@ func (w Wiring) approvedBuiltins(ctx context.Context, registry func(context.Cont
 // "": no VCS, an unreadable one, a rev that names nothing, or a repository with no commit
 // yet all mean the push gate has nothing to match a recorded run against, and it stands
 // down rather than refusing on an absence it cannot account for.
-func revisionAt(ctx context.Context, dir, rev string) string {
+func resolveRevision(ctx context.Context, dir, rev string) string {
 	root, err := workspace.FindRoot(dir)
 	if err != nil {
 		return ""
@@ -1467,11 +1519,11 @@ func revisionAt(ctx context.Context, dir, rev string) string {
 	return cmp.Or(c.Short, c.ID)
 }
 
-// checkoutStateAt reads the checkout holding dir through the version control that resolves
+// readCheckoutState reads the checkout holding dir through the version control that resolves
 // there, for a rule judging a push or a commit, with the base ref that resolution chose.
 // Nil when there is none, when its driver cannot report the state, or when the read fails:
 // a rule reads nil as unknown.
-func checkoutStateAt(ctx context.Context, dir string) *types.CheckoutState {
+func readCheckoutState(ctx context.Context, dir string) *types.CheckoutState {
 	if dir == "" {
 		return nil
 	}
@@ -1487,9 +1539,9 @@ func checkoutStateAt(ctx context.Context, dir string) *types.CheckoutState {
 	return &state
 }
 
-// trackedFilesAt lists every file the checkout at root tracks, through whichever version
+// listTrackedFiles lists every file the checkout at root tracks, through whichever version
 // control the workspace uses; false when it cannot say before ctx ends.
-func trackedFilesAt(ctx context.Context, root string) ([]string, bool) {
+func listTrackedFiles(ctx context.Context, root string) ([]string, bool) {
 	res, err := vcs.Resolve(ctx, root, "", types.VCSOptions{})
 	if err != nil || res.VCS == nil {
 		return nil, false

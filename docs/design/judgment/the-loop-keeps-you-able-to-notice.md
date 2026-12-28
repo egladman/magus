@@ -31,7 +31,7 @@ The second is a toll, the same test
   yes on it.
 - The console shows a permission's close control only after that row is
   opened, so the paths the event named, and the message, have been on screen.
-- `session dispose` stays a typed id.
+- `session attention answer` takes a typed id.
 - A failure still notifies, because it is news and news does not enter the
   queue.
 

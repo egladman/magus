@@ -500,7 +500,7 @@ func (s *Store) confirmEnd(ctx context.Context, ids []string, holding []descenda
 		Lease:    s.Actor().Lease,
 		Files:    files,
 		Message: fmt.Sprintf("ending %s also ends %s, which hold uncommitted work or a running check; a person disposes this request (`%s`) to confirm, and the same end then proceeds",
-			strings.Join(ending, " "), strings.Join(held, " "), hint.SessionDispose.With("<request>")),
+			strings.Join(ending, " "), strings.Join(held, " "), hint.SessionAnswer.With("<request>", "<text>")),
 	}
 	id := sessions.RequestID(endSource, open)
 	fold, err := session.ReadAll(ctx, dir)
@@ -516,7 +516,7 @@ func (s *Store) confirmEnd(ctx context.Context, ids []string, holding []descenda
 		}
 	}
 	return fmt.Errorf("jobs: ending %s takes down work only a person may discard: %s: a person disposes attention request %s (`%s`), which an agent may not, then the same end proceeds",
-		open.Where, joinDescendants(holding), id, hint.SessionDispose.With(id))
+		open.Where, joinDescendants(holding), id, hint.SessionAnswer.With(id, "<text>"))
 }
 
 // treeEndings are the rows of out that end only because an ancestor in out ends: neither
@@ -755,7 +755,7 @@ func restoreWritten(ctx context.Context, drv types.VCSDriver, root string, dirty
 	var restored []string
 	for _, p := range paths {
 		full := filepath.Join(root, filepath.FromSlash(p))
-		body, err := drv.ReadFileAt(ctx, root, "", p)
+		body, err := drv.ReadRevisionFile(ctx, root, "", p)
 		if err != nil {
 			tracked, terr := drv.TrackedFiles(ctx, root, []string{p})
 			if terr != nil || len(tracked) > 0 {
@@ -785,7 +785,7 @@ func formatOnly(ctx context.Context, drv types.VCSDriver, root, p string) bool {
 	if path.Ext(p) != ".go" {
 		return false
 	}
-	committed, err := drv.ReadFileAt(ctx, root, "", p)
+	committed, err := drv.ReadRevisionFile(ctx, root, "", p)
 	if err != nil {
 		return false
 	}

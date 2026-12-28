@@ -1350,7 +1350,7 @@ func (m *Magus) FileAt(ctx context.Context, rev, path string) (string, error) {
 				"this workspace has version control disabled, so there is no revision to read %s at", path),
 			types.ErrVCSUnsupported)
 	}
-	return res.VCS.ReadFileAt(ctx, m.ws.Root, rev, path)
+	return res.VCS.ReadRevisionFile(ctx, m.ws.Root, rev, path)
 }
 
 // ReviewOrigin reports the branch this tree is on and the remote it would be pushed to, for a

@@ -46,7 +46,7 @@ test "a commit traces back through exit, release, resume and unleased writes" {
         "root forks demo-job, guard passes, naming no rule",
         "row demo-job created (job fork)",
         "root spawns a general-purpose worker whose prompt names demo-job: \"JOB ID: demo-job. Take the row with ./magus job exec demo-job.\"",
-        "agent-a: calls carry lease demo-job from here (lease_from agent)",
+        "agent-a: calls carry lease demo-job from here (lease_from binding)",
         "agent-a takes demo-job (job exec) under lease demo-job, guard passes, naming no rule",
         "row demo-job records a holder's base (job exec)",
         "agent-a writes a.buzz, inside demo-job's write paths under lease demo-job, guard passes, naming no rule",

@@ -832,7 +832,7 @@ func eachBackend(t *testing.T, fn func(t *testing.T, b parityBackend)) {
 // `magus vcs resolve` reads the committed magusfile this way when the working copy's is
 // mid-merge, so a backend answering with the CONFLICTED text would defeat the whole point:
 // it would parse as badly as the file on disk.
-func TestParityReadFileAtReturnsCommittedContent(t *testing.T) {
+func TestParityReadRevisionFileReturnsCommittedContent(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b parityBackend) {
 		reader := b.drv
 
@@ -840,8 +840,8 @@ func TestParityReadFileAtReturnsCommittedContent(t *testing.T) {
 		b.init(t, dir, map[string]string{"magusfile.buzz": "committed\n"})
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "magusfile.buzz"), []byte("working\n"), 0o644))
 
-		got, err := reader.ReadFileAt(t.Context(), dir, "", "magusfile.buzz")
-		require.NoErrorf(t, err, "%s ReadFileAt", b.name)
+		got, err := reader.ReadRevisionFile(t.Context(), dir, "", "magusfile.buzz")
+		require.NoErrorf(t, err, "%s ReadRevisionFile", b.name)
 		assert.Equalf(t, "committed\n", got,
 			"%s returned the working copy, not the committed revision", b.name)
 	})
@@ -850,7 +850,7 @@ func TestParityReadFileAtReturnsCommittedContent(t *testing.T) {
 // Content comes back EXACTLY. The shared output helpers trim, which is right for a status
 // line and wrong for a file: a magusfile whose trailing newline was eaten is not the file
 // the revision holds, and this is the capability whose whole promise is that it is.
-func TestParityReadFileAtDoesNotTrim(t *testing.T) {
+func TestParityReadRevisionFileDoesNotTrim(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b parityBackend) {
 		reader := b.drv
 
@@ -858,8 +858,8 @@ func TestParityReadFileAtDoesNotTrim(t *testing.T) {
 		const body = "  leading\n\ntrailing blank line\n\n"
 		b.init(t, dir, map[string]string{"a.txt": body})
 
-		got, err := reader.ReadFileAt(t.Context(), dir, "", "a.txt")
-		require.NoErrorf(t, err, "%s ReadFileAt", b.name)
+		got, err := reader.ReadRevisionFile(t.Context(), dir, "", "a.txt")
+		require.NoErrorf(t, err, "%s ReadRevisionFile", b.name)
 		assert.Equalf(t, body, got, "%s trimmed the content", b.name)
 	})
 }
@@ -867,14 +867,14 @@ func TestParityReadFileAtDoesNotTrim(t *testing.T) {
 // A path the revision does not hold is an ERROR, not empty content. A caller building a
 // magusfile overlay would otherwise load an empty magusfile and report a workspace with no
 // projects rather than a file it could not read.
-func TestParityReadFileAtMissingPathErrors(t *testing.T) {
+func TestParityReadRevisionFileMissingPathErrors(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b parityBackend) {
 		reader := b.drv
 
 		dir := t.TempDir()
 		b.init(t, dir, map[string]string{"a.txt": "one\n"})
 
-		_, err := reader.ReadFileAt(t.Context(), dir, "", "nosuchfile.buzz")
+		_, err := reader.ReadRevisionFile(t.Context(), dir, "", "nosuchfile.buzz")
 		require.Errorf(t, err, "%s reported no error for a path absent at that revision", b.name)
 	})
 }
@@ -2114,7 +2114,7 @@ func capabilityProbes(t *testing.T) []capabilityProbe {
 		{types.CapConflictResolver, "MarkResolved", func(d types.VCSDriver, dir string) error { return d.MarkResolved(ctx, dir, nil) }},
 		{types.CapConflictResolver, "RemoveConflicts", func(d types.VCSDriver, dir string) error { return d.RemoveConflicts(ctx, dir, nil) }},
 		{types.CapConflictResolver, "IgnoredPaths", func(d types.VCSDriver, dir string) error { return errOf(d.IgnoredPaths(ctx, dir, nil)) }},
-		{types.CapRevisionFileReader, "ReadFileAt", func(d types.VCSDriver, dir string) error { return errOf(d.ReadFileAt(ctx, dir, "-x", "a")) }},
+		{types.CapRevisionFileReader, "ReadRevisionFile", func(d types.VCSDriver, dir string) error { return errOf(d.ReadRevisionFile(ctx, dir, "-x", "a")) }},
 		{types.CapRevisionExporter, "ExportRevision", func(d types.VCSDriver, dir string) error {
 			return d.ExportRevision(ctx, dir, "-x", filepath.Join(dir, "out"))
 		}},
@@ -2484,19 +2484,19 @@ func TestChangedSinceRejectsAFlagLikeRevision(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// listFilesAt is b's ListFilesAt, failing the test for a driver without it.
-func listFilesAt(t *testing.T, b parityBackend, dir, rev, sub string) []string {
+// mustListRevisionFiles is b's ListRevisionFiles, failing the test for a driver without it.
+func mustListRevisionFiles(t *testing.T, b parityBackend, dir, rev, sub string) []string {
 	t.Helper()
 	lister, ok := b.drv.(types.RevisionLister)
 	require.Truef(t, ok, "%s cannot list the files a revision holds", b.name)
-	got, err := lister.ListFilesAt(t.Context(), dir, rev, sub)
+	got, err := lister.ListRevisionFiles(t.Context(), dir, rev, sub)
 	require.NoError(t, err)
 	return got
 }
 
 // An authority's contract is its subtree at that revision, so a file only
 // the working tree holds stays out of the listing.
-func TestParityListFilesAtReadsTheRevisionsSubtree(t *testing.T) {
+func TestParityListRevisionFilesReadsTheRevisionsSubtree(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b parityBackend) {
 		dir := t.TempDir()
 		b.init(t, dir, map[string]string{"top.txt": "t\n", "sub/a.txt": "a\n", "sub/deep/b.txt": "b\n"})
@@ -2505,35 +2505,35 @@ func TestParityListFilesAtReadsTheRevisionsSubtree(t *testing.T) {
 		commitAll(t, b, dir, "later")
 		writeRepositoryFile(t, dir, "sub/edit.txt", "edit\n")
 
-		assert.Equal(t, []string{"sub/a.txt", "sub/deep/b.txt"}, listFilesAt(t, b, dir, rev, "sub"), b.name)
+		assert.Equal(t, []string{"sub/a.txt", "sub/deep/b.txt"}, mustListRevisionFiles(t, b, dir, rev, "sub"), b.name)
 	})
 }
 
-func TestParityListFilesAtOfAnAbsentDirectoryListsNothing(t *testing.T) {
+func TestParityListRevisionFilesOfAnAbsentDirectoryListsNothing(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b parityBackend) {
 		dir := t.TempDir()
 		b.init(t, dir, map[string]string{"top.txt": "t\n"})
 		rev := committedRevision(t, b, dir)
 
-		assert.Empty(t, listFilesAt(t, b, dir, rev, "absent"), b.name)
+		assert.Empty(t, mustListRevisionFiles(t, b, dir, rev, "absent"), b.name)
 	})
 }
 
-func TestParityListFilesAtOfAnUnknownRevisionIsAnError(t *testing.T) {
+func TestParityListRevisionFilesOfAnUnknownRevisionIsAnError(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b parityBackend) {
 		dir := t.TempDir()
 		b.init(t, dir, map[string]string{"top.txt": "t\n"})
 		lister, ok := b.drv.(types.RevisionLister)
 		require.Truef(t, ok, "%s cannot list the files a revision holds", b.name)
 
-		_, err := lister.ListFilesAt(t.Context(), dir, "no-such-revision", "top")
+		_, err := lister.ListRevisionFiles(t.Context(), dir, "no-such-revision", "top")
 		assert.Error(t, err, b.name)
 	})
 }
 
-func TestListFilesAtRejectsAFlagLikeRevision(t *testing.T) {
+func TestListRevisionFilesRejectsAFlagLikeRevision(t *testing.T) {
 	repo := testkit.NewRepository(t, map[string]string{"a.txt": "one\n"})
-	_, err := (gitVCS{}).ListFilesAt(t.Context(), repo.Root(), "--output=x", "")
+	_, err := (gitVCS{}).ListRevisionFiles(t.Context(), repo.Root(), "--output=x", "")
 	assert.Error(t, err)
 }
 
@@ -2595,13 +2595,13 @@ func (s *PinSuite) TestPinUncommittedHoldsTheWorkAndCostsNoState() {
 		s.Require().NoError(err)
 		s.Equal(beforeDiff, afterDiff, "pinning changed the uncommitted diff")
 
-		tracked, err := b.drv.ReadFileAt(ctx, dir, id, "tracked.txt")
+		tracked, err := b.drv.ReadRevisionFile(ctx, dir, id, "tracked.txt")
 		s.Require().NoError(err)
 		s.Equal("v2\n", tracked)
-		untracked, err := b.drv.ReadFileAt(ctx, dir, id, "untracked.txt")
+		untracked, err := b.drv.ReadRevisionFile(ctx, dir, id, "untracked.txt")
 		s.Require().NoError(err)
 		s.Equal("scratch\n", untracked)
-		_, err = b.drv.ReadFileAt(ctx, dir, id, "deleted.txt")
+		_, err = b.drv.ReadRevisionFile(ctx, dir, id, "deleted.txt")
 		s.Error(err, "the pinned commit still holds the deleted file")
 
 		loose, err := b.drv.Unreferenced(ctx, dir, id)
@@ -2633,7 +2633,7 @@ func (s *PinSuite) TestRepinningAfterADiscardKeepsTheFirstCapture() {
 		loose, err := b.drv.Unreferenced(ctx, dir, first)
 		s.Require().NoError(err)
 		s.Empty(loose, "moving the pin stranded the uncommitted work it held")
-		tracked, err := b.drv.ReadFileAt(ctx, dir, first, "tracked.txt")
+		tracked, err := b.drv.ReadRevisionFile(ctx, dir, first, "tracked.txt")
 		s.Require().NoError(err)
 		s.Equal("v2\n", tracked)
 	})

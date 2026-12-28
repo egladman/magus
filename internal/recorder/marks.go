@@ -55,12 +55,6 @@ func ReadFeedbackMarks(ctx context.Context, root string) ([]feedback.Mark, error
 	return readMarks(ctx, dir)
 }
 
-// markLog is the mark store at dir. An interrupted write leaves an unfinished
-// last line, which a read skips and the next append drops.
-func markLog(dir string) file.Log[feedback.Mark] {
-	return file.Log[feedback.Mark]{Path: filepath.Join(dir, marksFile), SkipSync: true}
-}
-
 // appendMark appends m to the store at dir. Marks are never rewritten: a
 // later mark on an id supersedes an earlier one, and the cross-session fold
 // counts the history.
@@ -82,20 +76,22 @@ func appendMark(dir string, m feedback.Mark, now time.Time) (feedback.Mark, erro
 	}
 	m.At = now.UnixMilli()
 	// The context bounds only the wait for the lock, which has its own limit.
-	if err := markLog(dir).Append(context.Background(), m); err != nil {
+	// An append drops the unfinished line an interrupted write left.
+	log := file.Log[feedback.Mark]{Path: filepath.Join(dir, marksFile), SkipSync: true}
+	if err := log.Append(context.Background(), m); err != nil {
 		return m, fmt.Errorf("recorder: %w", err)
 	}
 	return m, nil
 }
 
 // readMarks returns every mark in the store at dir, oldest first. A store
-// nobody wrote holds none. A complete line that does not decode is an error:
-// a dropped verdict reads as one the person never gave.
+// nobody wrote holds none. A torn last line is skipped. A complete line that
+// does not decode is an error: a dropped verdict reads as never given.
 func readMarks(ctx context.Context, dir string) ([]feedback.Mark, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	marks, err := markLog(dir).Load()
+	marks, err := file.Log[feedback.Mark]{Path: filepath.Join(dir, marksFile)}.Load()
 	if err != nil {
 		return nil, fmt.Errorf("recorder: %w", err)
 	}

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
@@ -115,6 +116,7 @@ func (s *AttentionSuite) TestAttentionOpenAppearsInTheQueue() {
 		Source:     "agent/claude",
 		Where:      "/repo",
 		Message:    "waiting on a decision",
+		Origin:     types.AttentionOrigin{Unverified: true},
 	}, open[0])
 }
 
@@ -144,6 +146,8 @@ func (s *AttentionSuite) TestAttentionDisposeEmptiesTheQueue() {
 		DisposedBy: "human1",
 		Note:       "approved by hand",
 		Disposes:   1,
+		Answer:     &types.AttentionAnswer{Text: "approved by hand", Time: 200},
+		Origin:     types.AttentionOrigin{Unverified: true},
 	}, all[0])
 }
 
@@ -185,6 +189,8 @@ func (s *AttentionSuite) TestAttentionFirstDisposeWins() {
 		DisposedMs: 200,
 		DisposedBy: "sessA",
 		Note:       "first",
+		Answer:     &types.AttentionAnswer{Text: "first", Time: 200},
+		Origin:     types.AttentionOrigin{Unverified: true},
 		Disposes:   2, // the second dispose is recorded, so a reader can see two people answered one request
 	}, all[0])
 	assert.Empty(t, AttentionQueue(fold))
@@ -207,6 +213,250 @@ func (s *AttentionSuite) TestAttentionReopensAfterADispose() {
 	assert.Equal(t, int64(300), open[0].OpenedMs)
 	assert.Zero(t, open[0].Disposes, "the earlier disposition does not carry over to the new wait")
 	assert.Empty(t, open[0].Note)
+
+	all := Attention(fold)
+	require.Len(t, all, 2, "the closed raising stays listed beside the new one")
+	assert.Equal(t, AttentionRequest{
+		ID:         "att-1",
+		Invocation: "agent1",
+		OpenedMs:   100,
+		Outcome:    "waiting",
+		Severity:   "warning",
+		Source:     "agent/claude",
+		Where:      "/repo",
+		Message:    "waiting on a decision",
+		Disposed:   true,
+		DisposedMs: 200,
+		DisposedBy: "human1",
+		Note:       "answered",
+		Disposes:   1,
+		Origin:     types.AttentionOrigin{Unverified: true},
+		Answer:     &types.AttentionAnswer{Text: "answered", Time: 200},
+	}, all[0], "raising it again must not hide the answer it was given")
+	assert.False(t, all[1].Closed())
+}
+
+func (s *AttentionSuite) TestDisposeRequestAnswersTheNewestRaising() {
+	t := s.T()
+	dir := t.TempDir()
+
+	id, _, err := OpenRequest(t.Context(), dir, "sess-1", blocked("needs a decision"), session.InvocationStart{})
+	require.NoError(t, err)
+	_, err = DisposeRequest(t.Context(), dir, id, "first answer", session.InvocationStart{})
+	require.NoError(t, err)
+	_, _, err = OpenRequest(t.Context(), dir, "sess-1", blocked("needs a decision"), session.InvocationStart{})
+	require.NoError(t, err)
+
+	got, err := DisposeRequest(t.Context(), dir, id[:8], "second answer", session.InvocationStart{})
+	require.NoError(t, err, "a prefix names one request however often it was raised")
+	assert.Equal(t, "second answer", got.Note)
+
+	fold, err := session.ReadAll(t.Context(), dir)
+	require.NoError(t, err)
+	var notes []string
+	for _, req := range Attention(fold) {
+		notes = append(notes, req.Note)
+	}
+	assert.Equal(t, []string{"first answer", "second answer"}, notes)
+}
+
+func (s *AttentionSuite) TestDisposeRequestRecordsTheOptionTheAnswerNames() {
+	t := s.T()
+	dir := t.TempDir()
+	open := blocked("restore the call here?")
+	open.Options = []types.AttentionOption{{Label: "own change", Recommended: true}, {Label: "here"}}
+
+	picked, _, err := OpenRequest(t.Context(), dir, "sess-1", open, session.InvocationStart{})
+	require.NoError(t, err)
+	got, err := DisposeRequest(t.Context(), dir, picked, " Own Change ", session.InvocationStart{})
+	require.NoError(t, err)
+	require.NotNil(t, got.Answer)
+	want := &types.AttentionAnswer{Text: " Own Change ", Option: "own change", Time: got.Answer.Time}
+	assert.Equal(t, want, got.Answer, "the text is kept as the person typed it")
+
+	open.Message = "and the other one?"
+	free, _, err := OpenRequest(t.Context(), dir, "sess-1", open, session.InvocationStart{})
+	require.NoError(t, err)
+	got, err = DisposeRequest(t.Context(), dir, free, "neither, drop it", session.InvocationStart{})
+	require.NoError(t, err)
+	assert.Empty(t, got.Answer.Option, "free text names no option")
+}
+
+// A withdrawal closes the request and is never an answer: nothing that tests Disposed
+// may read it as one.
+func (s *AttentionSuite) TestWithdrawRequestClosesWithoutAnswering() {
+	t := s.T()
+	dir := t.TempDir()
+	id, _, err := OpenRequest(t.Context(), dir, "sess-1", blocked("needs a decision"), session.InvocationStart{})
+	require.NoError(t, err)
+
+	why := types.AttentionWithdrawal{Evidence: []string{"out7d9854884403"}, Note: "the run shows it"}
+	got, err := WithdrawRequest(t.Context(), dir, id, why, session.InvocationStart{})
+	require.NoError(t, err)
+
+	assert.Empty(t, queueIDs(t, dir))
+	assert.True(t, got.Closed())
+	assert.False(t, got.Disposed)
+	assert.Nil(t, got.Answer)
+	require.NotNil(t, got.Withdrawal)
+	assert.Equal(t, types.AttentionWithdrawal{
+		Evidence: why.Evidence,
+		Note:     why.Note,
+		Origin:   got.Withdrawal.Origin,
+		Time:     got.Withdrawal.Time,
+	}, *got.Withdrawal)
+
+	_, err = DisposeRequest(t.Context(), dir, id, "too late", session.InvocationStart{})
+	var withdrawn *withdrawnError
+	require.ErrorAs(t, err, &withdrawn)
+	_, err = WithdrawRequest(t.Context(), dir, id, why, session.InvocationStart{})
+	require.ErrorAs(t, err, &withdrawn)
+}
+
+func (s *AttentionSuite) TestWithdrawRequestRefusesACitationThatIsNotExactlyOne() {
+	t := s.T()
+	dir := t.TempDir()
+	id, _, err := OpenRequest(t.Context(), dir, "sess-1", blocked("needs a decision"), session.InvocationStart{})
+	require.NoError(t, err)
+
+	_, err = WithdrawRequest(t.Context(), dir, id, types.AttentionWithdrawal{Note: "no longer needed"}, session.InvocationStart{})
+	require.ErrorIs(t, err, errUncited, "prose never stands in for a citation")
+	_, err = WithdrawRequest(t.Context(), dir, id, types.AttentionWithdrawal{Job: "fleet/f3", Repeats: "att-other"}, session.InvocationStart{})
+	require.ErrorIs(t, err, errUncited)
+	assert.Equal(t, []string{id}, queueIDs(t, dir))
+}
+
+func (s *AttentionSuite) TestWithdrawRequestResolvesTheRequestItRepeats() {
+	t := s.T()
+	dir := t.TempDir()
+	id, _, err := OpenRequest(t.Context(), dir, "sess-1", blocked("needs a decision"), session.InvocationStart{})
+	require.NoError(t, err)
+	other, _, err := OpenRequest(t.Context(), dir, "sess-1", blocked("needs the same decision"), session.InvocationStart{})
+	require.NoError(t, err)
+
+	_, err = WithdrawRequest(t.Context(), dir, id, types.AttentionWithdrawal{Repeats: "att-000000000000"}, session.InvocationStart{})
+	require.ErrorIs(t, err, ErrNoRequest)
+	_, err = WithdrawRequest(t.Context(), dir, id, types.AttentionWithdrawal{Repeats: id}, session.InvocationStart{})
+	require.ErrorIs(t, err, ErrNoRequest, "a request does not repeat itself")
+
+	got, err := WithdrawRequest(t.Context(), dir, id, types.AttentionWithdrawal{Repeats: other}, session.InvocationStart{})
+	require.NoError(t, err)
+	assert.Equal(t, other, got.Withdrawal.Repeats)
+	assert.Equal(t, []string{other}, queueIDs(t, dir))
+}
+
+// The origin is the start of the invocation that wrote the record, spelled as a request
+// shows it.
+func (s *AttentionSuite) TestAttentionReadsTheOriginOfTheRaisingInvocation() {
+	t := s.T()
+	start := session.InvocationStart{
+		Origin:    job.Origin{User: "eli", EntryPoint: job.EntryPointHook, Harness: "claude-code", Session: "s1", Agent: "a1"},
+		Lease:     "fleet/f3",
+		LeaseFrom: job.LeaseSourceCheckout,
+	}
+	fold := session.Fold{Records: []session.Record{
+		attRecord(t, "agent1", 1, 100, session.KindInvocationStart, start),
+		attRecord(t, "agent1", 2, 100, KindAttentionOpen, openPayload("att-1", "waiting on a decision")),
+	}}
+
+	all := Attention(fold)
+	require.Len(t, all, 1)
+	want := types.AttentionOrigin{
+		User: "eli", Harness: "claude-code", Session: "s1", Agent: "a1",
+		Lease: &types.AttentionLease{Job: "fleet/f3", Source: "checkout"},
+	}
+	assert.Equal(t, want, all[0].Origin)
+	assert.Equal(t, types.AttentionRequest{
+		ID:         "att-1",
+		Invocation: "agent1",
+		OpenedMs:   100,
+		Outcome:    "waiting",
+		Severity:   "warning",
+		Source:     "agent/claude",
+		Where:      "/repo",
+		Summary:    "waiting on a decision",
+		Origin:     want,
+	}, all[0].Record())
+}
+
+// raisedBy is the origin a request raised by start shows.
+func (s *AttentionSuite) raisedBy(start session.InvocationStart) types.AttentionOrigin {
+	all := Attention(session.Fold{Records: []session.Record{
+		attRecord(s.T(), "agent1", 1, 100, session.KindInvocationStart, start),
+		attRecord(s.T(), "agent1", 2, 100, KindAttentionOpen, openPayload("att-1", "waiting on a decision")),
+	}})
+	s.Require().Len(all, 1)
+	return all[0].Origin
+}
+
+// A hook and a session make an origin, and a lease adds nothing to it.
+func (s *AttentionSuite) TestOnlyAHookNamingItsSessionIsVerified() {
+	hook := job.Origin{EntryPoint: job.EntryPointHook, Session: "s1"}
+	typed := job.Origin{EntryPoint: job.EntryPointCLI, Session: "s1"}
+
+	s.False(s.raisedBy(session.InvocationStart{Origin: hook}).Unverified, "a root session holds no job")
+	s.True(s.raisedBy(session.InvocationStart{Origin: job.Origin{EntryPoint: job.EntryPointHook}}).Unverified)
+	s.True(s.raisedBy(session.InvocationStart{Origin: typed, Lease: "fleet/f3", LeaseFrom: job.LeaseSourceBinding}).Unverified)
+}
+
+// A request shows the stored source word, including one an older binary wrote. A
+// contested lease names none.
+func (s *AttentionSuite) TestALeaseSourceShowsAsStored() {
+	hook := job.Origin{EntryPoint: job.EntryPointHook, Session: "s1"}
+	for stored, shown := range map[job.LeaseSource]string{
+		job.LeaseSourceFlag:        "flag",
+		job.LeaseSourceBinding:     "binding",
+		job.LeaseSourceCheckout:    "checkout",
+		job.LeaseSourceEnvironment: "environment",
+		job.LeaseSourceContested:   "",
+		"agent":                    "agent",
+	} {
+		got := s.raisedBy(session.InvocationStart{Origin: hook, Lease: "fleet/f3", LeaseFrom: stored})
+		s.Require().NotNil(got.Lease, stored)
+		s.Equal(shown, got.Lease.Source, stored)
+	}
+}
+
+// A raiser no hook named is marked in the listing, with a lease or without one.
+func (s *AttentionSuite) TestRenderAttentionTextMarksAnUnverifiedRaiser() {
+	t := s.T()
+	claimed := openPayload("att-1", "waiting on a decision")
+	claimed.Lease, claimed.LeaseFrom = "fleet/f3", job.LeaseSourceCheckout
+	recorded := openPayload("att-2", "waiting on another")
+	recorded.Lease, recorded.LeaseFrom = "fleet/f9", job.LeaseSourceBinding
+	fold := session.Fold{Records: []session.Record{
+		attRecord(t, "agent1", 1, 100, KindAttentionOpen, claimed),
+		attRecord(t, "agent2", 1, 200, session.KindInvocationStart, session.InvocationStart{Origin: job.Origin{EntryPoint: job.EntryPointHook, Session: "s1"}}),
+		attRecord(t, "agent2", 2, 200, KindAttentionOpen, recorded),
+		attRecord(t, "agent3", 1, 300, KindAttentionOpen, openPayload("att-3", "waiting on a third")),
+	}}
+
+	var out strings.Builder
+	require.NoError(t, RenderAttentionText(&out, AttentionQueue(fold), "/store"))
+
+	assert.Contains(t, out.String(), "fleet/f3 (unverified)")
+	assert.NotContains(t, out.String(), "fleet/f9 (unverified)")
+	assert.Contains(t, out.String(), "- (unverified)")
+}
+
+func (s *AttentionSuite) TestRenderClosedTextTellsAnAnswerFromAWithdrawal() {
+	t := s.T()
+	fold := session.Fold{Records: []session.Record{
+		attRecord(t, "agent1", 1, 100, KindAttentionOpen, openPayload("att-1", "restore the call?")),
+		attRecord(t, "human1", 1, 200, KindAttentionDispose, AttentionDispose{Request: "att-1", Note: "yes,\nhere"}),
+		attRecord(t, "agent1", 2, 300, KindAttentionOpen, openPayload("att-2", "which name?")),
+		attRecord(t, "agent1", 3, 400, kindAttentionWithdraw, attentionWithdraw{Request: "att-2", Repeats: "att-1"}),
+		attRecord(t, "agent1", 4, 500, KindAttentionOpen, openPayload("att-3", "still waiting")),
+	}}
+
+	var out strings.Builder
+	RenderClosedText(&out, Attention(fold))
+
+	text := out.String()
+	assert.Contains(t, text, "2 closed request(s), oldest first:")
+	assert.Contains(t, text, "  answer: yes, here\n")
+	assert.Contains(t, text, "  withdrawn: it repeats att-1\n")
+	assert.NotContains(t, text, "att-3", "an open request is not a closed one")
 }
 
 func (s *AttentionSuite) TestAttentionIgnoresADisposeWithNoOpen() {
@@ -437,6 +687,8 @@ func (s *AttentionSuite) TestDisposeRequestClosesItAndReportsWhatTheStoreRecorde
 		DisposedBy: req.DisposedBy,
 		Note:       "approved by hand",
 		Disposes:   1,
+		Answer:     &types.AttentionAnswer{Text: "approved by hand", Time: req.DisposedMs},
+		Origin:     types.AttentionOrigin{Unverified: true},
 	}, req)
 	assert.Empty(t, queueIDs(t, dir))
 }
@@ -600,7 +852,7 @@ func (s *AttentionSuite) TestRenderAttentionTextLeadsWithTheFilesTheEventNamed()
 	assert.Contains(t, out.String(), "FILES")
 	assert.Contains(t, out.String(), "cmd/magus/notify.go, cmd/magus/attention.go")
 	assert.Contains(t, out.String(), "needs a decision on the schema", "the message stays on the row, after the paths")
-	assert.Contains(t, out.String(), "magus session dispose", "the listing names the one command that closes a request")
+	assert.Contains(t, out.String(), "magus session attention answer", "the listing names the one command that closes a request")
 	assert.Contains(t, out.String(), "Nothing here closes on its own.")
 }
 

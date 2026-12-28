@@ -91,7 +91,7 @@ func (s *MessageBoundSuite) TestOversizedOpenDoesNotHideALaterOne() {
 
 	open := AttentionQueue(fold)
 	s.Require().Len(open, 1, "the open after the oversized line must still fold")
-	s.Equal(AttentionRequest{ID: "att-small", Invocation: "sess1", OpenedMs: 2, Outcome: "waiting", Message: "needs a decision"}, open[0])
+	s.Equal(AttentionRequest{ID: "att-small", Invocation: "sess1", OpenedMs: 2, Outcome: "waiting", Message: "needs a decision", Origin: open[0].Origin}, open[0])
 }
 
 type DirSuite struct{ suite.Suite }

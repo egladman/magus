@@ -318,6 +318,21 @@ func (s *RecordSuite) TestARowsLineIsPinned() {
 		`"registered_by":{"user":"eli","entry_point":"cli","credential":{"class":"socket-peer","id":"c1"}},"created":10,"updated":20}}`, string(out))
 }
 
+// The job store's schema is closed, so a renamed key would stop every older checkout
+// reading the store. A harness is stored as "host".
+func (s *RecordSuite) TestAStoredOriginKeepsItsHostKey() {
+	row := Job{ID: "a", State: StateRunning, RegisteredBy: Origin{Harness: "claude-code"}}
+
+	out, err := MarshalRecord(row, nil)
+
+	s.Require().NoError(err)
+	s.Contains(string(out), `"registered_by":{"host":"claude-code"}`)
+	s.NotContains(string(out), `"harness"`)
+	back, _, err := readRecord(out)
+	s.Require().NoError(err)
+	s.Equal("claude-code", back.RegisteredBy.Harness)
+}
+
 func (s *RecordSuite) TestAnAttemptsLineIsPinned() {
 	a := Attempt{Job: "a", N: 2, Status: AttemptStatus{Started: 1, Ended: 2, End: AttemptEndHandback, State: StateNoReturn,
 		DenialsKnown: true, Retry: RetryVerdict{Retryable: true, Change: RetryAfterWidening}}}

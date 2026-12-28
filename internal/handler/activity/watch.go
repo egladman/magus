@@ -180,7 +180,7 @@ func wireFeedEvent(e jobstore.FeedEvent) *activityv1.ActivityEvent {
 		Action:     e.Action,
 		User:       e.Origin.User,
 		EntryPoint: string(e.Origin.EntryPoint),
-		Host:       e.Origin.Host,
+		Host:       e.Origin.Harness,
 		Session:    e.Origin.Session,
 		Agent:      e.Origin.Agent,
 		Credential: wireCredential(e.Origin.Credential),
@@ -219,7 +219,7 @@ func matchWire(e *activityv1.ActivityEvent, q *activityv1.ActivityQuery) bool {
 	probe := journal.Call{
 		Time: e.GetTime().AsTime(),
 		Origin: job.Origin{
-			User: e.GetUser(), EntryPoint: job.EntryPoint(e.GetEntryPoint()), Host: e.GetHost(),
+			User: e.GetUser(), EntryPoint: job.EntryPoint(e.GetEntryPoint()), Harness: e.GetHost(),
 			Session: e.GetSession(), Agent: e.GetAgent(),
 			// The filter matches a credential by kind, id and name; the grant is not a filter.
 			Credential: job.Credential{

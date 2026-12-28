@@ -30,7 +30,7 @@ func (x *expander) replaceAcross(c types.SpliceChange) {
 	var skipped []string
 	for _, rel := range rels {
 		before := len(x.out.Refused)
-		x.planReplace(acrossAt(c, rel))
+		x.planReplace(singleFile(c, rel))
 		if len(x.out.Refused) == before+1 && strings.HasPrefix(x.out.Refused[before].Reason, absentFromBoth) {
 			skipped = append(skipped, fmt.Sprintf("%s: %s", rel, x.out.Refused[before].Reason))
 			x.out.Refused = x.out.Refused[:before]
@@ -45,8 +45,8 @@ func (x *expander) replaceAcross(c types.SpliceChange) {
 	}
 }
 
-// acrossAt is c as the single-file replacement of rel.
-func acrossAt(c types.SpliceChange, rel string) types.SpliceChange {
+// singleFile is c as the single-file replacement of rel.
+func singleFile(c types.SpliceChange, rel string) types.SpliceChange {
 	c.Paths = nil
 	c.Path = rel
 	return c

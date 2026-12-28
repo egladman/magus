@@ -57,7 +57,7 @@ func (s *PolicySuite) TestAnUnknownModeAndAnEmptyPathAreRefused() {
 }
 
 func (s *PolicySuite) TestCheckRefusesOutsideTheBinds() {
-	p, err := New(Config{Binds: []Bind{{Path: s.dir}}}, WithLease("fleet/w1", job.LeaseSourceMarker))
+	p, err := New(Config{Binds: []Bind{{Path: s.dir}}}, WithLease("fleet/w1", job.LeaseSourceCheckout))
 	s.Require().NoError(err)
 	s.Require().NoError(p.Check(filesystem.Read, filepath.Join(s.dir, "f")))
 
@@ -67,7 +67,7 @@ func (s *PolicySuite) TestCheckRefusesOutsideTheBinds() {
 	s.ErrorIs(err, filesystem.ErrDenied)
 	s.Equal(DeniedError{
 		Access: filesystem.Write, Path: filepath.Join(s.dir, "f"),
-		Lease: "fleet/w1", LeaseFrom: job.LeaseSourceMarker, Err: denied.Err,
+		Lease: "fleet/w1", LeaseFrom: job.LeaseSourceCheckout, Err: denied.Err,
 	}, *denied)
 }
 

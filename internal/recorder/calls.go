@@ -279,7 +279,7 @@ func AppendAgentCommand(ctx context.Context, base string, command AgentCommand) 
 	AppendCall(ctx, base, journal.Call{
 		Time:      time.Now(),
 		Kind:      journal.CallKindAgentCommand,
-		Origin:    hookOrigin(job.Origin{EntryPoint: command.EntryPoint, Host: command.Host, Session: command.Session, Agent: command.Agent}),
+		Origin:    hookOrigin(job.Origin{EntryPoint: command.EntryPoint, Harness: command.Host, Session: command.Session, Agent: command.Agent}),
 		Workspace: command.Workspace,
 		Name:      action,
 		Lease:     lease,
@@ -470,7 +470,7 @@ func AppendAgentSpawn(ctx context.Context, base string, spawn AgentSpawn) {
 	AppendCall(ctx, base, journal.Call{
 		Time:      time.Now(),
 		Kind:      journal.CallKindAgentSpawn,
-		Origin:    hookOrigin(job.Origin{EntryPoint: spawn.EntryPoint, Host: spawn.Host, Session: spawn.Session, Agent: spawn.Agent}),
+		Origin:    hookOrigin(job.Origin{EntryPoint: spawn.EntryPoint, Harness: spawn.Host, Session: spawn.Session, Agent: spawn.Agent}),
 		Workspace: spawn.Workspace,
 		Name:      action,
 		Lease:     lease,
@@ -615,7 +615,7 @@ func LastAgentActivity(ctx context.Context, base string) (AgentActivity, bool) {
 		// A missing time would clock to 1970 and print half a century of age.
 		return AgentActivity{}, false
 	}
-	return AgentActivity{Session: e.Session, Host: e.Host, At: e.Time}, true
+	return AgentActivity{Session: e.Session, Host: e.Harness, At: e.Time}, true
 }
 
 // agentKindTag is the encoded prefix both agent kinds share.

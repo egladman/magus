@@ -508,9 +508,9 @@ Exporting it is the ORCHESTRATOR's job today. The shipped
 [guard templates](guard-templates.md) pass `--agent-name` and `--session`, which
 are attribution, and nothing that names a job, so a worker whose orchestrator
 never exported the variable is graded as an editor magus cannot attribute, which
-is an advisory rather than a deny and leaves every rule above it inert. A
-wrapper that builds its own argv can pass `magus shell --lease <id>` instead;
-an explicit flag outranks every other source.
+is an advisory rather than a deny and leaves every rule above it inert. No
+`magus shell` flag names a job: a record the guard wrote outranks anything the
+caller says about itself.
 
 ## What the guard enforces under a lease
 
@@ -648,8 +648,7 @@ no write paths, or when the sandbox is off. A `read_only` row narrows the checko
 the cache directory and the private temp dir alone, which is the sandbox's reading of the guard
 refusing every write under such a job.
 
-Both tiers resolve the acting lease the same way, in this order: an explicit
-`--lease`, the job the guard recorded for the calling session or subagent (by
+Both tiers resolve the acting lease the same way, in this order: the job the guard recorded for the calling session or subagent (by
 spawn attribution or its `magus job exec`), the checkout's record for a caller
 that reports neither id, then the `BAGGAGE` a worker inherited. A process that is
 not a hook, the sandbox's included, knows no caller id and reads only the
@@ -658,9 +657,9 @@ the lease its client forwarded, and none when the client sent none: the daemon's
 own `BAGGAGE` names nobody it serves. Every tier but the last is a record; `BAGGAGE`
 is the worker's claim about itself, so it answers only when no record does, and
 a record that disagrees with it wins. The verdict names the tier that answered as
-`lease_from`: `flag`, `agent` (the caller's record, session-only callers
-included), `marker` (the checkout's), `env`, or `contested` for a record that
-overruled a different claim.
+`lease_from`: `binding` (the caller's record, session-only callers included),
+`checkout` (the checkout's), `environment`, or `contested` for a record that overruled a
+different claim.
 
 A host runs its hooks from wherever it likes, so the guard locates that checkout
 from the `cwd` its hook envelope reports and falls back to the hook process's

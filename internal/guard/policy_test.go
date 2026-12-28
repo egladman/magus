@@ -86,9 +86,9 @@ func TestPolicyMarkerIgnoresALegacyFile(t *testing.T) {
 	assert.Equal(t, held, string(raw))
 }
 
-// sourcesAt builds the lazy approved-id callback a hook hands RecordPolicy, counting how
+// countedSources builds the lazy approved-id callback a hook hands RecordPolicy, counting how
 // often it runs: it costs a process per file, so steady state must not call it.
-func sourcesAt(calls *int, pairs ...PolicySource) func(context.Context) []PolicySource {
+func countedSources(calls *int, pairs ...PolicySource) func(context.Context) []PolicySource {
 	return func(context.Context) []PolicySource {
 		*calls++
 		return pairs
@@ -109,7 +109,7 @@ func policyActions(t *testing.T, base string) []string {
 func TestRecordPolicyWritesOneEventPerChange(t *testing.T) {
 	base := t.TempDir()
 	calls := 0
-	clean := sourcesAt(&calls, PolicySource{Path: "/w/magusfile.buzz", Worktree: "a", Approved: "a"})
+	clean := countedSources(&calls, PolicySource{Path: "/w/magusfile.buzz", Worktree: "a", Approved: "a"})
 
 	assert.Empty(t, RecordPolicy(withSecrets(t.Context()), base, "/w", PolicyState{}, false), "no rules, nothing to record")
 	assert.Empty(t, policyActions(t, base))
@@ -176,8 +176,8 @@ func TestARulelessRecordThatCannotBeReplacedIsRemoved(t *testing.T) {
 func TestRecordPolicyClassifiesTheChange(t *testing.T) {
 	base := t.TempDir()
 	calls := 0
-	clean := sourcesAt(&calls, PolicySource{Path: "/w/magusfile.buzz", Worktree: "a", Approved: "a"})
-	dirty := sourcesAt(&calls, PolicySource{Path: "/w/magusfile.buzz", Worktree: "b", Approved: "a"})
+	clean := countedSources(&calls, PolicySource{Path: "/w/magusfile.buzz", Worktree: "a", Approved: "a"})
+	dirty := countedSources(&calls, PolicySource{Path: "/w/magusfile.buzz", Worktree: "b", Approved: "a"})
 	ctx := withSecrets(t.Context())
 
 	RecordPolicy(ctx, base, "/w", PolicyState{Digest: "d1", ShellRules: 1, Sources: clean}, false)
@@ -199,7 +199,7 @@ func TestRecordPolicyClassifiesTheChange(t *testing.T) {
 func TestRecordPolicyShellRuleDropIsCommitted(t *testing.T) {
 	base := t.TempDir()
 	calls := 0
-	dirty := sourcesAt(&calls, PolicySource{Path: "/w/magusfile.buzz", Worktree: "b", Approved: "a"})
+	dirty := countedSources(&calls, PolicySource{Path: "/w/magusfile.buzz", Worktree: "b", Approved: "a"})
 	RecordPolicy(withSecrets(t.Context()), base, "/w", PolicyState{Digest: "d1", ShellRules: 2, SpawnRule: true, Sources: dirty}, false)
 	RecordPolicy(withSecrets(t.Context()), base, "/w", PolicyState{Digest: "d2", ShellRules: 1, SpawnRule: true, Sources: dirty}, false)
 	assert.Equal(t, []string{PolicyLoaded, PolicyCommitted}, policyActions(t, base))
@@ -210,8 +210,8 @@ func TestRecordPolicyEventCarriesRefsNotBodies(t *testing.T) {
 	base := t.TempDir()
 	calls := 0
 	src := PolicySource{Path: "/w/magusfile.buzz", Worktree: "b", Approved: "a"}
-	RecordPolicy(withSecrets(t.Context()), base, "/w", PolicyState{Digest: "d1", SpawnRule: true, Sources: sourcesAt(&calls)}, false)
-	RecordPolicy(withSecrets(t.Context()), base, "/w", PolicyState{Digest: "d2", SpawnRule: true, Sources: sourcesAt(&calls, src)}, false)
+	RecordPolicy(withSecrets(t.Context()), base, "/w", PolicyState{Digest: "d1", SpawnRule: true, Sources: countedSources(&calls)}, false)
+	RecordPolicy(withSecrets(t.Context()), base, "/w", PolicyState{Digest: "d2", SpawnRule: true, Sources: countedSources(&calls, src)}, false)
 
 	events := callsOfKind(t, base, journal.CallKindGuardPolicy)
 	require.Len(t, events, 2)
@@ -250,7 +250,7 @@ func TestAToolTimeRecordsTheToolsRunTimeAndJudgesNothing(t *testing.T) {
 	}
 	assert.Equal(t, journal.Call{
 		Kind:     journal.CallKindAgentCommand,
-		Origin:   job.Origin{EntryPoint: job.EntryPointHook, Host: "claude-code", Session: "s1"},
+		Origin:   job.Origin{EntryPoint: job.EntryPointHook, Harness: "claude-code", Session: "s1"},
 		Name:     "Bash",
 		Outcome:  journal.OutcomeOK,
 		Duration: 420 * time.Millisecond,

@@ -242,11 +242,14 @@ test("sessionLabel names the host, the counts and the leases", () => {
   // The source a command's lease came from rides beside it, so a claim reads apart from a record.
   const [s3] = sessionLineage([
     cmd("s3", { unit: "harness/one", leaseFrom: "contested" }),
-    cmd("s3", { unit: "harness/two", leaseFrom: "env" }),
-    cmd("s3", { unit: "harness/one", leaseFrom: "marker" }),
+    cmd("s3", { unit: "harness/two", leaseFrom: "environment" }),
+    cmd("s3", { unit: "harness/one", leaseFrom: "checkout" }),
   ]);
   assert.ok(s3);
-  assert.equal(sessionLabel(s3), "claude, 3 commands, harness/one (contested), harness/two (env)");
+  assert.equal(
+    sessionLabel(s3),
+    "claude, 3 commands, harness/one (contested), harness/two (environment)",
+  );
 
   const [s2] = sessionLineage([cmd("s2", { host: "" })]);
   assert.ok(s2);

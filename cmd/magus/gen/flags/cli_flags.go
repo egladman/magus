@@ -672,6 +672,10 @@ const (
 	FlagSessionAdviseExpect = "expect"
 	// session advisories: --all
 	FlagSessionAdvisoriesAll = "all"
+	// session attention ls: --all
+	FlagSessionAttentionLsAll = "all"
+	// session attention: --all
+	FlagSessionAttentionAll = "all"
 	// session checkpoint: --agent-name
 	FlagSessionCheckpointAgentName = "agent-name"
 	// session checkpoint: --note
@@ -680,8 +684,6 @@ const (
 	FlagSessionCheckpointSession = "session"
 	// session checkpoint: --transcript
 	FlagSessionCheckpointTranscript = "transcript"
-	// session dispose: --reason
-	FlagSessionDisposeReason = "reason"
 	// session load: --file
 	FlagSessionLoadFile = "file"
 	// session notify: --desktop
@@ -696,6 +698,8 @@ const (
 	FlagSessionLimit = "limit"
 	// session: --since
 	FlagSessionSince = "since"
+	// shell: --after-call
+	FlagShellAfterCall = "after-call"
 	// shell: --agent
 	FlagShellAgent = "agent"
 	// shell: --agent-name
@@ -710,8 +714,6 @@ const (
 	FlagShellDuration = "duration"
 	// shell: --event
 	FlagShellEvent = "event"
-	// shell: --lease
-	FlagShellLease = "lease"
 	// shell: --message
 	FlagShellMessage = "message"
 	// shell: --observe
@@ -1120,7 +1122,6 @@ type ShellFlags struct {
 	Path           bool          // --[no-]path
 	Observe        bool          // --[no-]observe
 	Message        bool          // --[no-]message
-	Lease          string        // --lease
 	AgentName      string        // --agent-name
 	Transport      string        // --transport
 	Session        string        // --session
@@ -1134,6 +1135,7 @@ type ShellFlags struct {
 	Duration       time.Duration // --duration
 	CallDigest     string        // --call-digest
 	ResultDigest   string        // --result-digest
+	AfterCall      bool          // --[no-]after-call
 }
 
 // BindShell registers `magus shell`'s flags on fs and returns the destination.
@@ -1145,7 +1147,6 @@ func BindShell(fs *flag.FlagSet) *ShellFlags {
 	command.NegatedBoolVar(fs, &f.Observe, FlagShellObserve)
 	fs.BoolVar(&f.Message, FlagShellMessage, false, "Read the input as a message the person typed, without judging it: it records the topics the message raises, which a later rule reads, and the verdict is always pass")
 	command.NegatedBoolVar(fs, &f.Message, FlagShellMessage)
-	fs.StringVar(&f.Lease, FlagShellLease, "", "The lease this call is acting as, graded against the ledger's declared write boundary; outranks the spawn record, the checkout's marker and magus.lease in $BAGGAGE")
 	fs.StringVar(&f.AgentName, FlagShellAgentName, "", "Name of the agent host this invocation came from, required with --transport; magus reads the host's tool rows, foreground limits, resume release and whether it observes skill loads from the harness spell of that name")
 	fs.StringVar(&f.Transport, FlagShellTransport, "", "The form of the hook calling, such as sh or buzz; the once-per-session notices and deny explanations are kept per host, transport and session. Without --agent-name it is refused (MGS3024)")
 	fs.StringVar(&f.Session, FlagShellSession, "", "The host's own session id for this invocation")
@@ -1162,6 +1163,8 @@ func BindShell(fs *flag.FlagSet) *ShellFlags {
 	command.DurationVar(fs, &f.Duration, FlagShellDuration, 0, "ms", "Read the input as a tool's name and record how long the host says it ran (e.g. 420ms), without judging: the verdict is always pass. Bare numbers are milliseconds.")
 	fs.StringVar(&f.CallDigest, FlagShellCallDigest, "", "With --duration, a fingerprint of the call the host ran, so a repeat of it can be counted; never the call's text")
 	fs.StringVar(&f.ResultDigest, FlagShellResultDigest, "", "With --duration, a fingerprint of the call's result, so an equal answer can be told from a changed one; never the result's text. Absent means the host gave none, and the record says so")
+	fs.BoolVar(&f.AfterCall, FlagShellAfterCall, false, "Read the input as the host's own after-call payload, to file the attention requests that call emitted, without judging it. One it cannot tie to the call stays unverified. With --duration, one older than the call is not filed")
+	command.NegatedBoolVar(fs, &f.AfterCall, FlagShellAfterCall)
 	return &f
 }
 
@@ -1599,15 +1602,29 @@ func BindSessionLoad(fs *flag.FlagSet) *SessionLoadFlags {
 	return &f
 }
 
-// SessionDisposeFlags are the flags declared for `magus session dispose`.
-type SessionDisposeFlags struct {
-	Reason string // --reason
+// SessionAttentionFlags are the flags declared for `magus session attention`.
+type SessionAttentionFlags struct {
+	All bool // --[no-]all
 }
 
-// BindSessionDispose registers `magus session dispose`'s flags on fs and returns the destination.
-func BindSessionDispose(fs *flag.FlagSet) *SessionDisposeFlags {
-	var f SessionDisposeFlags
-	fs.StringVar(&f.Reason, FlagSessionDisposeReason, "", "Record why the request is being closed, alongside the disposition")
+// BindSessionAttention registers `magus session attention`'s flags on fs and returns the destination.
+func BindSessionAttention(fs *flag.FlagSet) *SessionAttentionFlags {
+	var f SessionAttentionFlags
+	fs.BoolVar(&f.All, FlagSessionAttentionAll, false, "List closed requests too: each answer, and each withdrawal with what its raiser cited")
+	command.NegatedBoolVar(fs, &f.All, FlagSessionAttentionAll)
+	return &f
+}
+
+// SessionAttentionLsFlags are the flags declared for `magus session attention ls`.
+type SessionAttentionLsFlags struct {
+	All bool // --[no-]all
+}
+
+// BindSessionAttentionLs registers `magus session attention ls`'s flags on fs and returns the destination.
+func BindSessionAttentionLs(fs *flag.FlagSet) *SessionAttentionLsFlags {
+	var f SessionAttentionLsFlags
+	fs.BoolVar(&f.All, FlagSessionAttentionLsAll, false, "List closed requests too: each answer, and each withdrawal with what its raiser cited")
+	command.NegatedBoolVar(fs, &f.All, FlagSessionAttentionLsAll)
 	return &f
 }
 

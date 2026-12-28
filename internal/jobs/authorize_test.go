@@ -401,7 +401,7 @@ func TestRowRecordsTheDoorThatDeclaredIt(t *testing.T) {
 	stored, err := NewStore(loc).Update(ctx, row.ID, func(cur *job.Job) { *cur = row })
 	require.NoError(t, err)
 	want := recorder.LocalOrigin(t.Context())
-	want.EntryPoint, want.Credential, want.Host = job.EntryPointMCP, cred.Recorded(), "claude-code"
+	want.EntryPoint, want.Credential, want.Harness = job.EntryPointMCP, cred.Recorded(), "claude-code"
 	require.NotEmpty(t, want.UID, "the OS always answers with a uid")
 	assert.Equal(t, want, stored.RegisteredBy, "the door's facts, plus the OS account the store read itself")
 
@@ -632,10 +632,10 @@ func TestRunLeaseResolvesTheStampedLeaseBeforeTheEnvironment(t *testing.T) {
 		want                      answer
 	}{
 		"nothing":                          {unstamped: true},
-		"an unstamped ctx reads BAGGAGE":   {unstamped: true, baggage: "fleet/env", want: answer{"fleet/env", job.LeaseSourceEnv}},
+		"an unstamped ctx reads BAGGAGE":   {unstamped: true, baggage: "fleet/env", want: answer{"fleet/env", job.LeaseSourceEnvironment}},
 		"a stamped absence over BAGGAGE":   {baggage: "fleet/env"},
-		"the forwarded lease":              {forwarded: "fleet/client", want: answer{"fleet/client", job.LeaseSourceEnv}},
-		"the forwarded lease over BAGGAGE": {forwarded: "fleet/client", baggage: "fleet/env", want: answer{"fleet/client", job.LeaseSourceEnv}},
+		"the forwarded lease":              {forwarded: "fleet/client", want: answer{"fleet/client", job.LeaseSourceEnvironment}},
+		"the forwarded lease over BAGGAGE": {forwarded: "fleet/client", baggage: "fleet/env", want: answer{"fleet/client", job.LeaseSourceEnvironment}},
 		"the record over a claim":          {forwarded: "fleet/client", bound: "fleet/bound", want: answer{"fleet/bound", job.LeaseSourceContested}},
 	} {
 		t.Run(name, func(t *testing.T) {

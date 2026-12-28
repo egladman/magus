@@ -593,8 +593,8 @@ func (s *HeldRefusalSuite) SetupTest() {
 	s.authority = s.repo.Commit("the root's", map[string]string{".gitignore": "/magus\n"})
 }
 
-// buildAt writes a ./magus into the checkout that reports a go-build stamp of commit.
-func (s *HeldRefusalSuite) buildAt(version, commit string, dirty bool) string {
+// stampedBuild writes a ./magus into the checkout that reports a go-build stamp of commit.
+func (s *HeldRefusalSuite) stampedBuild(version, commit string, dirty bool) string {
 	own := filepath.Join(s.repo.Root(), "magus")
 	body := fmt.Sprintf(`{"version":%q,"commit":%q,"dirty":%t,"build_date":"2026-11-20T00:00:00Z"}`, version, commit, dirty)
 	s.Require().NoError(os.WriteFile(own, []byte(fmt.Sprintf("#!/bin/sh\nprintf '%%s' '%s'\n", body)), 0o755))
@@ -609,26 +609,26 @@ func (s *HeldRefusalSuite) refusal(own string, holders ...jobtypes.Job) string {
 }
 
 func (s *HeldRefusalSuite) TestABuildAtTheAuthorityJudges() {
-	s.Empty(s.refusal(s.buildAt("v0.4.0-3-gabc", s.authority, false)))
+	s.Empty(s.refusal(s.stampedBuild("v0.4.0-3-gabc", s.authority, false)))
 }
 
 func (s *HeldRefusalSuite) TestABuildOfAnAncestorOfTheAuthorityJudges() {
 	older := s.repo.Head()
 	s.authority = s.repo.Commit("the root's next", nil)
-	s.Empty(s.refusal(s.buildAt("v0.4.0-3-gabc", older, false)))
+	s.Empty(s.refusal(s.stampedBuild("v0.4.0-3-gabc", older, false)))
 }
 
 // A worker that commits its work and rebuilds ./magus stamps a commit past its authority.
 func (s *HeldRefusalSuite) TestABuildOfAWorkersCommitIsRefusedAndNamesTheAdvance() {
 	ahead := s.repo.Commit("the worker's", nil)
-	why := s.refusal(s.buildAt("v0.4.0-4-gdef", ahead, false))
+	why := s.refusal(s.stampedBuild("v0.4.0-4-gdef", ahead, false))
 	s.Contains(why, "which the authority of job w1 does not hold")
 	s.Contains(why, fmt.Sprintf("`%s --root %s job advance w1`", filepath.Join(s.session, "magus"), s.repo.Root()))
 }
 
 func (s *HeldRefusalSuite) TestEveryHolderMustHoldTheCommit() {
 	ahead := s.repo.Commit("the root's later", nil)
-	why := s.refusal(s.buildAt("v0.4.0-4-gdef", ahead, false),
+	why := s.refusal(s.stampedBuild("v0.4.0-4-gdef", ahead, false),
 		jobtypes.Job{ID: "w1", Authority: ahead}, jobtypes.Job{ID: "w2", Authority: s.authority})
 	s.Contains(why, "the authority of job w2 does not hold")
 	s.NotContains(why, "job w1")
@@ -637,20 +637,20 @@ func (s *HeldRefusalSuite) TestEveryHolderMustHoldTheCommit() {
 func (s *HeldRefusalSuite) TestABuildHeadDoesNotHoldIsRefused() {
 	elsewhere := s.repo.Commit("elsewhere", nil)
 	s.repo.Git("reset", "-q", "--hard", s.authority)
-	s.Contains(s.refusal(s.buildAt("v0.4.0-4-gdef", elsewhere, false)), "nor does the checkout's HEAD")
+	s.Contains(s.refusal(s.stampedBuild("v0.4.0-4-gdef", elsewhere, false)), "nor does the checkout's HEAD")
 }
 
 func (s *HeldRefusalSuite) TestABuildOfAModifiedTreeNeverTakesOver() {
-	s.Contains(s.refusal(s.buildAt("v0.4.0-3-gabc-dirty", s.authority, true)), "built from a modified tree")
+	s.Contains(s.refusal(s.stampedBuild("v0.4.0-3-gabc-dirty", s.authority, true)), "built from a modified tree")
 }
 
 // A relink carries the tree's commit through the Go VCS stamp, which go-build did not write.
 func (s *HeldRefusalSuite) TestABuildGoBuildDidNotStampNeverTakesOver() {
-	s.Contains(s.refusal(s.buildAt(buildinfo.UnknownVersion, s.authority, false)), "go-build did not stamp it")
+	s.Contains(s.refusal(s.stampedBuild(buildinfo.UnknownVersion, s.authority, false)), "go-build did not stamp it")
 }
 
 func (s *HeldRefusalSuite) TestAHolderWithNoAuthorityHandsNothingOn() {
-	why := s.refusal(s.buildAt("v0.4.0-3-gabc", s.authority, false), jobtypes.Job{ID: "w1"})
+	why := s.refusal(s.stampedBuild("v0.4.0-3-gabc", s.authority, false), jobtypes.Job{ID: "w1"})
 	s.Contains(why, "job w1 carries no authority")
 }
 
@@ -675,18 +675,18 @@ func (s *HeldRefusalSuite) TestABuildThatAloneLoadsTheTreeStillNeedsTheAuthority
 
 func (s *HeldRefusalSuite) TestAnOlderBuildNeverTakesOver() {
 	s.self = types.StampedBuild("v0.5.0", "1111111", "2026-12-01T00:00:00Z")
-	s.Contains(s.refusal(s.buildAt("v0.4.0-3-gabc", s.authority, false)), "is not newer than the running")
+	s.Contains(s.refusal(s.stampedBuild("v0.4.0-3-gabc", s.authority, false)), "is not newer than the running")
 }
 
 // A fork from a tree holding changes records its commit plus a patch digest.
 func (s *HeldRefusalSuite) TestAnAuthorityWithAPatchDigestHoldsItsCommit() {
-	why := s.refusal(s.buildAt("v0.4.0-3-gabc", s.authority, false), jobtypes.Job{ID: "w1", Authority: s.authority + "+0123abcd"})
+	why := s.refusal(s.stampedBuild("v0.4.0-3-gabc", s.authority, false), jobtypes.Job{ID: "w1", Authority: s.authority + "+0123abcd"})
 	s.Empty(why)
 }
 
 func (s *HeldRefusalSuite) TestTheAdvancePassesAsTheUnleasedCallerItNames() {
 	ahead := s.repo.Commit("the worker's", nil)
-	why := s.refusal(s.buildAt("v0.4.0-4-gdef", ahead, false))
+	why := s.refusal(s.stampedBuild("v0.4.0-4-gdef", ahead, false))
 	spans := commandSpans(why)
 	s.Require().Len(spans, 1, why)
 	at := magusRepoAt
@@ -698,7 +698,7 @@ func (s *HeldRefusalSuite) TestTheAdvancePassesAsTheUnleasedCallerItNames() {
 func (s *HeldRefusalSuite) TestAModifiedTreeIsNamedNoAdvance() {
 	ahead := s.repo.Commit("the worker's", nil)
 	s.Require().NoError(os.WriteFile(filepath.Join(s.repo.Root(), "magus.yaml"), []byte("{} # edited\n"), 0o644))
-	why := s.refusal(s.buildAt("v0.4.0-4-gdef", ahead, false))
+	why := s.refusal(s.stampedBuild("v0.4.0-4-gdef", ahead, false))
 	s.Contains(why, "which the authority of job w1 does not hold")
 	s.NotContains(why, "job advance")
 	s.Contains(why, "a person commits or restores them")
@@ -1047,9 +1047,10 @@ func (s *StoreCheckoutDelegateSuite) pin(own string) string {
 
 // call is a hook call under lease writing into a scratch directory outside any checkout.
 func (s *StoreCheckoutDelegateSuite) call(lease string) (HookCall, string) {
+	claimInBaggage(s.T(), lease)
 	input := fmt.Sprintf(`{"cwd":%q,"tool_name":"Write","tool_input":{"file_path":%q}}`, s.session, filepath.Join(s.scrap, "notes.txt"))
 	return HookCall{
-		Flags:  flags.ShellFlags{Lease: lease, Transport: "hooks"},
+		Flags:  flags.ShellFlags{Transport: "hooks"},
 		Argv:   []string{"shell", "--transport", "hooks"},
 		Output: output.Options{Format: output.Text},
 	}, input
@@ -1103,7 +1104,7 @@ func (s *StoreCheckoutDelegateSuite) delegatedJudgment(lease string) (note, root
 	s.runAs(own)
 	call, input := s.call(lease)
 	ctx := context.WithValue(s.T().Context(), delegatedByKey{}, filepath.Join(s.session, "magus"))
-	return s.env.judgeAt(ctx, call, input, "", "")
+	return s.env.judgeInRoot(ctx, call, input, "", "")
 }
 
 func (s *StoreCheckoutDelegateSuite) TestTheStoreBinaryJudgesACallHandedToItUnderTheLease() {

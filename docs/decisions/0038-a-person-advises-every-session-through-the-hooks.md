@@ -64,8 +64,8 @@ posts of one text are two advisories.
 | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | `magus session advise "<text>" [--expect <command prefix>]` posts one advisory and prints its id                                                   | done  |
 | `magus session advisories [--all]` lists open advisories, oldest first, with how many sessions each reached and acted; `--all` adds retracted ones | done  |
-| `magus session retract <id>` closes one by id or unambiguous prefix, as `session dispose` does                                                     | done  |
-| The guard denies `session advise` and `session retract` to an agent, beside `session dispose` and `diff --ack`                                     | done  |
+| `magus session retract <id>` closes one by id or unambiguous prefix, as `session attention answer` does                                            | done  |
+| The guard denies `session advise` and `session retract` to an agent, beside `session attention answer` and `diff --ack`                            | done  |
 
 Nothing closes an advisory but `retract`: no expiry and no count of deliveries. A
 session started after the post sees it too, because the person's word stands until the

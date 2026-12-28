@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
-	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"io"
 	"log/slog"
 	"os"
@@ -32,10 +31,9 @@ import (
 // invoke this from a hook without a missing desktop notifier breaking the agent
 // session that the notification is meant to help.
 //
-// This is the ONLY producer of attention requests. An event that means the work
-// has stopped until a person acts also opens a durable request `magus session attention`
-// lists; there is deliberately no `attention raise` twin, because one ingest path
-// is what keeps the queue's contents traceable to a single normalization.
+// An event that means the work has stopped until a person acts also opens a durable
+// request `magus session attention` lists. This is the door a hook raises one through;
+// magus files others itself, such as a stalled lease.
 func notifyCommand(ctx context.Context, root string, in io.Reader, out io.Writer, args []string) error {
 	fset := flag.NewFlagSet("session notify", flag.ContinueOnError)
 	bindDisplayFlags(fset)
@@ -65,11 +63,7 @@ func notifyCommand(ctx context.Context, root string, in io.Reader, out io.Writer
 	}
 	sessions.NormalizeEvent(&ev)
 
-	held, err := jobs.FileAttention(ctx, resolveRootOrEmpty(root), ev, localOrigin(ctx, jobtypes.EntryPointHook), version, jobPlace)
-	if err != nil {
-		slog.With(attr.Component("session notify")).Warn(fmt.Sprintf("the attention request was not recorded, so `%s` will not list it", hint.SessionAttention.String()),
-			attr.Error(err))
-	}
+	held := fileEvent(ctx, root, ev)
 
 	// A repeat of a block the queue already holds would ask for a yes on it twice.
 	if nf.Desktop && !held {
@@ -88,6 +82,26 @@ func notifyCommand(ctx context.Context, root string, in io.Reader, out io.Writer
 	return writeFormatted(out, opts, ev)
 }
 
+// fileEvent opens the request a blocked event raises and reports that the queue already
+// held it. The event must carry source.id: without one, every producer in a checkout
+// would share a request.
+func fileEvent(ctx context.Context, root string, ev types.Event) (held bool) {
+	log := slog.With(attr.Component("session notify"))
+	blocked := ev.Outcome == types.OutcomeWaiting || ev.Outcome == types.OutcomePermission
+	if blocked && ev.Source.ID == "" {
+		log.WarnContext(ctx, "the event carries no source.id, so no attention request was opened; a request id keys on the agent session that raised the block, and an empty one would merge unrelated producers into a single row",
+			attr.Why("have the agent wrapper send source.id, the harness's own session identifier, in the event envelope"))
+		return false
+	}
+	// A wrapper's hook runs this command, but so can anyone, so it never counts as a hook.
+	_, held, err := jobs.FileAttention(ctx, resolveRootOrEmpty(root), ev, localOrigin(ctx), version, jobPlace)
+	if err != nil {
+		log.Warn(fmt.Sprintf("the attention request was not recorded, so `%s` will not list it", hint.SessionAttention.String()),
+			attr.Error(err))
+	}
+	return held
+}
+
 func notifyUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage: magus session notify [--outcome <vocab>] [--desktop]")
 	fmt.Fprintln(w, "")
@@ -96,6 +110,7 @@ func notifyUsage(w io.Writer) {
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "An event whose outcome is waiting or permission also opens a durable request")
 	fmt.Fprintf(w, "in this repository, which `%s` lists and only a person closes.\n", hint.SessionAttention.String())
+	fmt.Fprintln(w, "It needs source.id: an envelope without one and plain text open none.")
 	fmt.Fprintln(w, "A repeat of a request the queue already holds does not raise another desktop")
 	fmt.Fprintln(w, "notification. A failure still does.")
 	fmt.Fprintln(w, "")

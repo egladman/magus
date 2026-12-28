@@ -53,7 +53,7 @@ func RenderInvocations(ctx context.Context, root string, w io.Writer, summaries 
 			time.UnixMilli(s.LastMs).Format("2006-01-02 15:04:05"),
 			OrDash(s.Session),
 			OrDash(s.User),
-			OrDash(s.Host),
+			OrDash(s.Harness),
 			OrDash(s.Lease),
 			OrDash(s.Spawner),
 			OrDash(invocationParent(bySpan, s.ParentSpanID)),

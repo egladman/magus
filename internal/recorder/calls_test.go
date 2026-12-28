@@ -174,7 +174,7 @@ func (s *CallsSuite) TestAppendAgentCommand_NormalizesHookObservation() {
 	// point came through the hook.
 	require.Equal(t, stamped(t, event, journal.Call{
 		Kind:      journal.CallKindAgentCommand,
-		Origin:    job.Origin{EntryPoint: job.EntryPointHook, Host: "codex", Session: "abc123"},
+		Origin:    job.Origin{EntryPoint: job.EntryPointHook, Harness: "codex", Session: "abc123"},
 		Workspace: "/repo/magus",
 		Name:      "Bash",
 		Outcome:   journal.OutcomeOK,
@@ -443,7 +443,7 @@ func (s *CallsSuite) TestAppendAgentSpawn_RecordsHandedContext() {
 	event.Time, event.Request = time.Time{}, journal.Payload{}
 	require.Equal(t, journal.Call{
 		Kind:      journal.CallKindAgentSpawn,
-		Origin:    StampOrigin(testContext(t), job.Origin{EntryPoint: job.EntryPointHook, Host: "claude-code", Session: "abc123"}),
+		Origin:    StampOrigin(testContext(t), job.Origin{EntryPoint: job.EntryPointHook, Harness: "claude-code", Session: "abc123"}),
 		Workspace: "/repo/magus",
 		Name:      "Explore",
 		Lease:     "notes-store-6b",
@@ -565,7 +565,7 @@ func (s *CallsSuite) TestAppendAgentCommand_RecordsOnlyTheSuppliedLease() {
 	t := s.T()
 	t.Setenv(EnvBaggage, BaggageLease+"=fleet/from-env")
 	dir := t.TempDir()
-	AppendAgentCommand(testContext(t), dir, AgentCommand{Tool: "Bash", Command: "ls", Lease: "fleet/supplied", LeaseFrom: job.LeaseSourceMarker})
+	AppendAgentCommand(testContext(t), dir, AgentCommand{Tool: "Bash", Command: "ls", Lease: "fleet/supplied", LeaseFrom: job.LeaseSourceCheckout})
 	// A supplied lease that fails the charset is not stamped, and nothing stands in for it.
 	AppendAgentCommand(testContext(t), dir, AgentCommand{Tool: "Bash", Command: "ls -l", Lease: "not a lease id", LeaseFrom: job.LeaseSourceFlag})
 	AppendAgentCommand(testContext(t), dir, AgentCommand{Tool: "Bash", Command: "magus run test .", Decision: verdict.Defer})
@@ -581,7 +581,7 @@ func (s *CallsSuite) TestAppendAgentCommand_RecordsOnlyTheSuppliedLease() {
 		Origin:    job.Origin{EntryPoint: job.EntryPointHook},
 		Name:      "Bash",
 		Lease:     "fleet/supplied",
-		LeaseFrom: job.LeaseSourceMarker,
+		LeaseFrom: job.LeaseSourceCheckout,
 		Outcome:   journal.OutcomeOK,
 		Preview:   "observed",
 	}), events[2])
@@ -1029,7 +1029,7 @@ func (s *CallsSuite) TestTrailKeepsStructuralFields() {
 	AppendCall(ctx, base, journal.Call{
 		Time:      time.Now(),
 		Kind:      journal.CallKindAgentCommand,
-		Origin:    job.Origin{Host: "agent-7"},
+		Origin:    job.Origin{Harness: "agent-7"},
 		Workspace: "/repos/magus",
 		Name:      "Bash",
 		Outcome:   journal.OutcomeOK,

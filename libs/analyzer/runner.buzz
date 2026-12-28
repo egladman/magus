@@ -9,6 +9,7 @@ import "path";
 import "crypto";
 import "encoding/json";
 import "env";
+import "log";
 import "magus";
 import "result";
 import "std";
@@ -385,6 +386,7 @@ export fun run(analyzers: [analyzer\Analyzer], tree: Tree) > result\Result::<Ran
         if (sel.unmatched.len() > 0) {
             continue;
         }
+        log\debug("analyzers: start", attrs: {"analyzer": a.name, "files": sel.matched.len()});
         final started = os\time();
         foreach (input in inputs(a, matched: sel.matched, tree: tree)) {
             final checked = judged(a, input: input);
@@ -395,7 +397,9 @@ export fun run(analyzers: [analyzer\Analyzer], tree: Tree) > result\Result::<Ran
                 found.append(stamped(a, f: f));
             }
         }
-        timings.append(Timing{ analyzer = a.name, ms = std\toInt(os\time() - started) });
+        final ms = std\toInt(os\time() - started);
+        timings.append(Timing{ analyzer = a.name, ms = ms });
+        log\info("analyzers: done", attrs: {"analyzer": a.name, "ms": ms, "files": sel.matched.len()});
     }
     return result\ok::<Ran>(Ran{ found = found, timings = timings });
 }
@@ -604,20 +608,26 @@ export fun check(plan: analyzer\Plan, sel: Selection) > result\Result::<Report> 
     if (picked.error != null) {
         return result\Result::<Report>{ error = picked.error };
     }
+    final began = os\time();
     final files = walk(".", w: plan.walk);
     if (files.error != null) {
         return result\Result::<Report>{ error = files.error };
     }
+    log\info("analyzers: walked the tree", attrs: {"files": files.value!.len(), "ms": std\toInt(os\time() - began)});
+    final reading = os\time();
     final tree = treeOf(files.value!, picked: picked.value!);
     if (tree.error != null) {
         return result\Result::<Report>{ error = tree.error };
     }
+    log\info("analyzers: read the policies", attrs: {"projects": tree.value!.policies.size(), "ms": std\toInt(os\time() - reading)});
     final ran = run(picked.value!, tree: tree.value!);
     if (ran.error != null) {
         return result\Result::<Report>{ error = ran.error };
     }
     final found = if (sel.only == null) planned(plan) + ran.value!.found else ran.value!.found;
-    return result\ok::<Report>(split(at(found, paths: sel.paths), analyzers: all, ran: picked.value!.len(), timings: ran.value!.timings));
+    final kept = at(found, paths: sel.paths);
+    log\info("analyzers: checked", attrs: {"analyzers": ran.value!.timings.len(), "findings": kept.len(), "ms": std\toInt(os\time() - began)});
+    return result\ok::<Report>(split(kept, analyzers: all, ran: picked.value!.len(), timings: ran.value!.timings));
 }
 
 // Firing is one line of firings.jsonl. hack/retro/rule-precision.buzz reads the same

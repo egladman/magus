@@ -224,10 +224,10 @@ type scriptRun struct {
 // file operand, or a path executed directly. A `-c` payload is a script too, so it is
 // parsed and its own runs collected.
 func scriptRuns(command string, d Dialect) []scriptRun {
-	return scriptRunsAt(command, d, 0)
+	return findScriptRuns(command, d, 0)
 }
 
-func scriptRunsAt(command string, d Dialect, depth int) []scriptRun {
+func findScriptRuns(command string, d Dialect, depth int) []scriptRun {
 	if depth > writeScanDepth {
 		return nil
 	}
@@ -250,7 +250,7 @@ func scriptRunsAt(command string, d Dialect, depth int) []scriptRun {
 			words[i] = scopeWord(command, w, vars)
 		}
 		if script, ok := shellPayload(literalWords(call.Args)); ok {
-			out = append(out, scriptRunsAt(script, d, depth+1)...)
+			out = append(out, findScriptRuns(script, d, depth+1)...)
 			return true
 		}
 		if run, ok := parseScriptRun(words); ok {
