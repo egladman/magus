@@ -135,9 +135,9 @@ func TestCiteAnswersThreeVerdicts(t *testing.T) {
 func TestDocsClaimAPathAndASymbolACodeSpanNames(t *testing.T) {
 	ws := testkit.NewWorkspace(t)
 	ws.WriteTree(map[string]string{
-		"lint/ceiling.buzz":   "fun main() > void {\n}\n",
+		"lint/ceiling.buzz":        "fun main() > void {\n}\n",
 		"internal/hint/nearest.go": "package hint\n",
-		"docs/principle.md": "# Principle\n\nThe checks live in `lint`.\n\n## Enforced by\n\n" +
+		"docs/principle.md": "# Principle\n\nThe checks live in `lint/`.\n\n## Enforced by\n\n" +
 			"`lint/ceiling.buzz` holds it with `internal/hint.Nearest` and `lint/ceiling.buzz.main`.\n" +
 			"`lint/gone.buzz` is gone, and `Nearest` alone names nothing.\n",
 	})
