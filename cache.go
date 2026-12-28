@@ -416,12 +416,8 @@ func ResolveStoreDir(root string, opts ...Option) (string, error) {
 // mismatch worth reporting rather than treating as changed inputs.
 const CacheKeyVersion = cache.KeyVersion
 
-// OutputDescriptor is a stored target execution's identity and outcome, the metadata
-// behind a target-output ref.
-type OutputDescriptor = types.OutputDescriptor
-
-func newOutputDescriptor(d cache.OutputDescriptor) OutputDescriptor {
-	return OutputDescriptor{
+func newOutputDescriptor(d cache.OutputDescriptor) types.OutputDescriptor {
+	return types.OutputDescriptor{
 		Ref: d.Ref, Project: d.Project, Target: d.Target, Inv: d.Inv,
 		Failed: d.Failed, ErrMsg: d.ErrMsg, FailedNeeds: d.FailedNeeds,
 		TimestampMs: d.TimestampMs, DurationMs: d.DurationMs,
@@ -442,7 +438,7 @@ func newOutputDescriptor(d cache.OutputDescriptor) OutputDescriptor {
 // records as having run it, read-only, with a notice naming that checkout on ctx's logger.
 // A miss is a *cache.RefNotFoundError (through errors.As) that names that checkout and the
 // command to read it there.
-func (m *Magus) OutputByRef(ctx context.Context, ref string) ([]byte, OutputDescriptor, error) {
+func (m *Magus) OutputByRef(ctx context.Context, ref string) ([]byte, types.OutputDescriptor, error) {
 	var data []byte
 	var d cache.OutputDescriptor
 	err := m.readRef(ctx, ref, func(dir string) (err error) {
@@ -450,7 +446,7 @@ func (m *Magus) OutputByRef(ctx context.Context, ref string) ([]byte, OutputDesc
 		return err
 	})
 	if err != nil {
-		return nil, OutputDescriptor{}, err
+		return nil, types.OutputDescriptor{}, err
 	}
 	return data, newOutputDescriptor(d), nil
 }
@@ -461,7 +457,7 @@ func (m *Magus) OutputByRef(ctx context.Context, ref string) ([]byte, OutputDesc
 // workspaces work too, and reads another checkout's as OutputByRef does. Returns an error
 // that is fs.ErrNotExist when no ref matches, or *cache.AmbiguousRefError when a prefix
 // matches several.
-func (m *Magus) OutputAttempts(ctx context.Context, ref string) ([]OutputDescriptor, error) {
+func (m *Magus) OutputAttempts(ctx context.Context, ref string) ([]types.OutputDescriptor, error) {
 	var list []cache.OutputDescriptor
 	err := m.readRef(ctx, ref, func(dir string) (err error) {
 		list, err = cache.NewOutputStore(dir).Attempts(ref)
@@ -470,7 +466,7 @@ func (m *Magus) OutputAttempts(ctx context.Context, ref string) ([]OutputDescrip
 	if err != nil {
 		return nil, err
 	}
-	out := make([]OutputDescriptor, len(list))
+	out := make([]types.OutputDescriptor, len(list))
 	for i, d := range list {
 		out[i] = newOutputDescriptor(d)
 	}
@@ -496,7 +492,7 @@ func (m *Magus) PublishOutput(ctx context.Context, ref string) (string, error) {
 // inspect line pasted from CI or a teammate resolves even on a machine that never ran
 // the target. Requires a live cache (the remote backend and trust set live there); on
 // an Inspect workspace it degrades to the local-only path.
-func (m *Magus) OutputByRefRemote(ctx context.Context, ref string) ([]byte, OutputDescriptor, error) {
+func (m *Magus) OutputByRefRemote(ctx context.Context, ref string) ([]byte, types.OutputDescriptor, error) {
 	data, desc, err := m.OutputByRef(ctx, ref)
 	var miss *refMiss
 	if m.cache == nil || !errors.As(err, &miss) {
@@ -516,14 +512,14 @@ func (m *Magus) OutputByRefRemote(ctx context.Context, ref string) ([]byte, Outp
 // the output blob. The metadata views (`query output <ref> --meta`, `describe target
 // --cache --against <ref>`) want the identity, not the bytes, and a captured log can
 // be large. It reads another checkout's store as [Magus.OutputByRef] does.
-func (m *Magus) OutputDescriptorByRef(ctx context.Context, ref string) (OutputDescriptor, error) {
+func (m *Magus) OutputDescriptorByRef(ctx context.Context, ref string) (types.OutputDescriptor, error) {
 	var d cache.OutputDescriptor
 	err := m.readRef(ctx, ref, func(dir string) (err error) {
 		d, err = cache.NewOutputStore(dir).DescriptorByRef(ref)
 		return err
 	})
 	if err != nil {
-		return OutputDescriptor{}, err
+		return types.OutputDescriptor{}, err
 	}
 	return newOutputDescriptor(d), nil
 }
@@ -585,7 +581,7 @@ func (w internals) LastRecordedRun(ctx context.Context, projectPath, target stri
 	return m.cache.LastRecordedRun(projectPath, target)
 }
 
-// InvocationByID resolves an invocation id (OutputDescriptor.Inv) to its run header (the command
+// InvocationByID resolves an invocation id (types.OutputDescriptor.Inv) to its run header (the command
 // lineage (subcommand/args/trigger), timing, and outcome) read from the union run log. It is the
 // lineage source for `magus query output <ref> --meta` and the viewer. Returns fs.ErrNotExist when
 // the run log has aged out.

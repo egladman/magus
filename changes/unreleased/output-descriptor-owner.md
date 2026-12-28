@@ -1,0 +1,5 @@
+### Changed
+
+- **Breaking change for Go callers.** Replace `magus.OutputDescriptor` with
+  `types.OutputDescriptor` from `github.com/egladman/magus/types`. The output
+  methods return that type directly. Stored output records keep the same JSON fields.
