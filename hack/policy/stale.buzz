@@ -173,12 +173,15 @@ final scopesProbe = `import "std"; import "proc"; import "libs/spell/golang/spel
     + ` fun main(args: [str]) > void !> any { final c = go\mgs_getScopes();`
     + ` std\print(proc\exec(c.bin, args: c.args + ["./cmd/magus"], dir: ".", opts: proc\ExecOptions{ quiet = true }).stdout); }`;
 
-// goToolchain is the Go release, target, experiments and cgo setting that build
-// root's ./magus, one per line. Every build of it sets jsonv2, so the question does too.
+// Ask Go for effective settings, including defaults and saved values.
+// Every link sets jsonv2. Keep absolute paths out of the stamp
+// so identical inputs in different worktrees can share a binary.
 export fun goToolchain(root: str) > result\Result::<str> {
     try {
         final asked = proc\exec("env",
-            args: ["GOEXPERIMENT=jsonv2", "go", "env", "GOVERSION", "GOOS", "GOARCH", "GOEXPERIMENT", "CGO_ENABLED"],
+            args: ["GOEXPERIMENT=jsonv2", "go", "env", "-json", "GOVERSION", "GOOS", "GOARCH",
+                "GOEXPERIMENT", "CGO_ENABLED", "GOFLAGS", "GO386", "GOAMD64", "GOARM", "GOARM64",
+                "GOMIPS", "GOMIPS64", "GOPPC64", "GORISCV64", "GOWASM"],
             dir: root, opts: proc\ExecOptions{ quiet = true, allowFailure = true });
         if (asked.code != 0) {
             return result\fail::<str>("`go env` in {root} exited {asked.code}:\n{asked.stderr.trim()}");
@@ -668,18 +671,24 @@ test "the Go input digest moves with the toolchain, at the same files" {
     }
 }
 
-test "the toolchain is five settings, and reads the environment's cgo setting" {
+test "the toolchain reads effective build flags, architecture tuning and cgo" {
     final root = vcs\root().value ?? "";
     final read = mut [<str>];
-    foreach (cgo in ["0", "1"]) {
-        os\withEnv({"CGO_ENABLED": cgo}, callback: fun () > void !> any {
-            read.append(goToolchain(root).value ?? "");
+    foreach (setting in [
+        {"GOFLAGS": "-tags=a", "GOAMD64": "v1", "CGO_ENABLED": "0"},
+        {"GOFLAGS": "-tags=b", "GOAMD64": "v1", "CGO_ENABLED": "0"},
+        {"GOFLAGS": "-tags=a", "GOAMD64": "v3", "CGO_ENABLED": "0"},
+        {"GOFLAGS": "-tags=a", "GOAMD64": "v1", "CGO_ENABLED": "1"},
+    ]) {
+        os\withEnv({"GOOS": "linux", "GOARCH": "amd64", "GOFLAGS": setting["GOFLAGS"]!,
+            "GOAMD64": setting["GOAMD64"]!, "CGO_ENABLED": setting["CGO_ENABLED"]!}, callback: fun () > void !> any {
+            read.append(goToolchain(root).value!);
         });
     }
-    final off = read[0].split("\n");
-    std\assert(off.len() == 5, message: read[0]);
-    std\assert(off[3] == "jsonv2", message: "the build's experiment: {read[0]}");
-    std\assert(off[4] == "0" and read[1].split("\n")[4] == "1", message: "cgo: {read.join(" / ")}");
+    std\assert(read[0].indexOf("jsonv2") != null, message: "the build's experiment: {read[0]}");
+    std\assert(read[0] != read[1], message: "GOFLAGS");
+    std\assert(read[0] != read[2], message: "GOAMD64");
+    std\assert(read[0] != read[3], message: "CGO_ENABLED");
 }
 
 test "the stamp names its commit, which movedSince never reads as a source" {
