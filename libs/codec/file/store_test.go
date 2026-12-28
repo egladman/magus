@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -33,25 +34,61 @@ type env struct {
 
 func envKey(e env) string { return e.Name }
 
-// openPath opens the one store a directory declares.
-func openPath[T any](path string, key func(T) string, opts ...Option) (*Store[T], error) {
-	d, err := OpenDir(filepath.Dir(path), Prefix(filepath.Base(path), opts...))
+var quiet = slog.New(slog.DiscardHandler)
+
+// openPath opens the one store a directory declares, with the settings in p.
+func openPath[T any](path string, key func(T) string, logger *slog.Logger, p Prefix) (*Store[T], error) {
+	p.Name = filepath.Base(path)
+	d, err := OpenDir(filepath.Dir(path), logger, p)
 	if err != nil {
 		return nil, err
 	}
-	return Open(d, filepath.Base(path), key)
+	return Open(d, p.Name, key)
 }
 
-func openEnv(path string, opts ...Option) (*Store[env], error) {
-	return openPath(path, envKey, append([]Option{WithHolds("env")}, opts...)...)
+func openEnv(path string) (*Store[env], error) {
+	return openPath(path, envKey, quiet, Prefix{Holds: "env"})
 }
 
-func openEnvs(t testing.TB, path string, opts ...Option) *Store[env] {
+func openEnvs(t testing.TB, path string) *Store[env] {
 	t.Helper()
-	s, err := openEnv(path, opts...)
+	return openLoggedEnvs(t, path, quiet)
+}
+
+func openLoggedEnvs(t testing.TB, path string, logger *slog.Logger) *Store[env] {
+	t.Helper()
+	s, err := openPath(path, envKey, logger, Prefix{Holds: "env"})
+	return closeAfter(t, s, err)
+}
+
+func openUnsyncedEnvs(t testing.TB, path string) *Store[env] {
+	t.Helper()
+	s, err := openPath(path, envKey, quiet, Prefix{Holds: "env", NoSync: true})
+	return closeAfter(t, s, err)
+}
+
+// closeAfter closes s when the test ends.
+func closeAfter[T any](t testing.TB, s *Store[T], err error) *Store[T] {
+	t.Helper()
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, s.Close()) })
 	return s
+}
+
+// addCount adds one to the record named count, and creates it at first.
+func addCount(tx *Tx[env]) error {
+	count, err := tx.Get("count")
+	if errors.Is(err, ErrNotFound) {
+		return tx.Put(env{Name: "count", Version: "1"})
+	}
+	if err != nil {
+		return err
+	}
+	n, err := strconv.Atoi(count.Version)
+	if err != nil {
+		return err
+	}
+	return tx.Put(env{Name: "count", Version: strconv.Itoa(n + 1)})
 }
 
 func splitLines(t testing.TB, path string) [][]byte {
@@ -90,7 +127,7 @@ func runRole(role string, args []string) error {
 			return err
 		}
 		return errors.Join(readLoop(func() error {
-			_, err := s.Load()
+			_, err := s.Load(context.Background())
 			return err
 		}), s.Close())
 	case "write":
@@ -100,7 +137,7 @@ func runRole(role string, args []string) error {
 		if err != nil {
 			return err
 		}
-		got, err := s.Load()
+		got, err := s.Load(context.Background())
 		for _, e := range got {
 			fmt.Println(e.Name, e.Version)
 		}
@@ -121,11 +158,7 @@ func writeMany(path, who string) error {
 	}
 	for i := range perProcess {
 		err := s.RunTransaction(context.Background(), func(_ context.Context, tx *Tx[env]) error {
-			return errors.Join(tx.Put(env{Name: fmt.Sprintf("%s/%d", who, i)}), tx.Update("count", func(e *env) error {
-				n, _ := strconv.Atoi(e.Version)
-				*e = env{Name: "count", Version: strconv.Itoa(n + 1)}
-				return nil
-			}, AllowMissing()))
+			return errors.Join(tx.Put(env{Name: fmt.Sprintf("%s/%d", who, i)}), addCount(tx))
 		})
 		if err != nil {
 			return errors.Join(err, s.Close())
@@ -159,8 +192,8 @@ func TestStore(t *testing.T) { suite.Run(t, new(StoreSuite)) }
 
 func (s *StoreSuite) SetupTest() { s.path = filepath.Join(s.T().TempDir(), "envs") }
 
-func (s *StoreSuite) load(path string, opts ...Option) []env {
-	got, err := openEnvs(s.T(), path, opts...).Load()
+func (s *StoreSuite) load(path string) []env {
+	got, err := openEnvs(s.T(), path).Load(s.T().Context())
 	require.NoError(s.T(), err)
 	return got
 }
@@ -182,12 +215,12 @@ func (s *StoreSuite) TestStoresOnOneFileSeeEachOther() {
 	for i := range 5 {
 		want := env{Name: "a", Version: strconv.Itoa(i)}
 		require.NoError(s.T(), a.Put(s.T().Context(), want))
-		got, err := b.Get("a")
+		got, err := b.Get(s.T().Context(), "a")
 		require.NoError(s.T(), err)
 		assert.Equal(s.T(), want, got)
 		require.NoError(s.T(), b.Put(s.T().Context(), env{Name: "b", Version: strconv.Itoa(i)}))
 	}
-	got, err := a.Load()
+	got, err := a.Load(s.T().Context())
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), []env{{Name: "a", Version: "4"}, {Name: "b", Version: "4"}}, got)
 }
@@ -196,7 +229,7 @@ func (s *StoreSuite) TestRefusesAFileThatIsNotItsOwn() {
 	for _, text := range []string{"hello", "hello\n", "{\"a\":1}\n", `{"codec":"jsonl","format":"codec.file/v1alpha1","holds":"job"}` + "\n"} {
 		require.NoError(s.T(), os.WriteFile(s.path, []byte(text), 0o600))
 		_, err := openEnv(s.path)
-		require.ErrorIs(s.T(), err, ErrForeign, text)
+		require.ErrorIs(s.T(), err, ErrWrongFile, text)
 	}
 }
 
@@ -206,25 +239,17 @@ func (s *StoreSuite) TestAForeignFileFailsEveryRead() {
 	require.NoError(s.T(), os.WriteFile(s.path+".new", []byte("hello\n"), 0o600))
 	require.NoError(s.T(), os.Rename(s.path+".new", s.path))
 	for range 2 {
-		_, err := st.Load()
-		require.ErrorIs(s.T(), err, ErrForeign)
+		_, err := st.Load(s.T().Context())
+		require.ErrorIs(s.T(), err, ErrWrongFile)
 	}
-	require.ErrorIs(s.T(), st.Put(s.T().Context(), env{Name: "b"}), ErrForeign)
+	require.ErrorIs(s.T(), st.Put(s.T().Context(), env{Name: "b"}), ErrWrongFile)
 }
 
 func (s *StoreSuite) TestAnEmptyFileIsAnEmptyStore() {
 	require.NoError(s.T(), os.WriteFile(s.path, nil, 0o600))
-	st := openEnvs(s.T(), s.path)
-	require.NoError(s.T(), st.Put(s.T().Context(), env{Name: "a"}))
+	assert.Empty(s.T(), s.load(s.path))
+	require.NoError(s.T(), openEnvs(s.T(), s.path).Put(s.T().Context(), env{Name: "a"}))
 	assert.Equal(s.T(), []env{{Name: "a"}}, s.load(s.path))
-}
-
-func (s *StoreSuite) TestAClosedStoreFails() {
-	st := openEnvs(s.T(), s.path)
-	require.NoError(s.T(), st.Close())
-	_, err := st.Load()
-	require.ErrorIs(s.T(), err, ErrClosed)
-	require.ErrorIs(s.T(), st.Put(s.T().Context(), env{Name: "a"}), ErrClosed)
 }
 
 func (s *StoreSuite) TestNewDirectoriesFollowThePermission() {
@@ -249,7 +274,6 @@ func (s *StoreSuite) TestACrashAtEachByteLeavesAllOrNoneOfASave() {
 	after, err := os.ReadFile(s.path)
 	require.NoError(s.T(), err)
 
-	quiet := WithLog(slog.New(slog.DiscardHandler))
 	for n := len(before); n <= len(after); n++ {
 		path := filepath.Join(s.T().TempDir(), strconv.Itoa(n))
 		require.NoError(s.T(), os.WriteFile(path, after[:n], 0o600))
@@ -257,8 +281,8 @@ func (s *StoreSuite) TestACrashAtEachByteLeavesAllOrNoneOfASave() {
 		if n >= len(after)-1 {
 			want = []env{{Name: "a", Version: "v2"}, {Name: "b", Version: "v2"}}
 		}
-		next := openEnvs(s.T(), path, quiet, WithoutSync())
-		got, err := next.Load()
+		next := openUnsyncedEnvs(s.T(), path)
+		got, err := next.Load(s.T().Context())
 		require.NoError(s.T(), err, "cut at byte %d", n)
 		require.Equal(s.T(), want, got, "cut at byte %d", n)
 
@@ -273,8 +297,8 @@ func (s *StoreSuite) sharedFlush() (before string, flush []byte) {
 	require.NoError(s.T(), openEnvs(s.T(), s.path).Put(s.T().Context(), env{Name: "a"}))
 	before = s.read()
 	var bodies [][]byte
-	for _, r := range []record{{key: "a", raw: []byte(`{"name":"a","version":"v2"}`)},
-		{key: "b", raw: []byte(`{"name":"b"}`)}, {key: "c", raw: []byte(`{"name":"c"}`)}} {
+	for _, r := range []record{{kind: recordPut, key: "a", raw: []byte(`{"name":"a","version":"v2"}`)},
+		{kind: recordPut, key: "b", raw: []byte(`{"name":"b"}`)}, {kind: recordPut, key: "c", raw: []byte(`{"name":"c"}`)}} {
 		body, err := appendBody(nil, []record{r})
 		require.NoError(s.T(), err)
 		bodies = append(bodies, body)
@@ -295,7 +319,7 @@ func (s *StoreSuite) TestACrashAtEachByteLeavesAllOrNoneOfASharedFlush() {
 			want = []env{{Name: "a", Version: "v2"}, {Name: "b"}, {Name: "c"}}
 		}
 		require.Equal(s.T(), want, s.load(s.path), "cut at byte %d", n)
-		next := openEnvs(s.T(), s.path, WithLog(slog.New(slog.DiscardHandler)), WithoutSync())
+		next := openUnsyncedEnvs(s.T(), s.path)
 		require.NoError(s.T(), next.Put(s.T().Context(), env{Name: "d"}))
 		require.Equal(s.T(), append(want, env{Name: "d"}), s.load(s.path), "cut at byte %d", n)
 	}
@@ -309,7 +333,7 @@ func (s *StoreSuite) TestALostPageDropsTheWholeFlush() {
 		clear(lost[at : at+20])
 		s.write(before + string(lost))
 		assert.Equal(s.T(), []env{{Name: "a"}}, s.load(s.path))
-		next := openEnvs(s.T(), s.path, WithLog(slog.New(slog.DiscardHandler)))
+		next := openEnvs(s.T(), s.path)
 		require.NoError(s.T(), next.Put(s.T().Context(), env{Name: "z"}))
 		assert.Equal(s.T(), []env{{Name: "a"}, {Name: "z"}}, s.load(s.path))
 	}
@@ -321,7 +345,7 @@ func (s *StoreSuite) TestDamageToAnyByteOfASharedFlushIsAnError() {
 		bad := bytes.Clone(flush)
 		bad[i] ^= 1
 		s.write(before + string(bad))
-		_, err := openEnvs(s.T(), s.path).Load()
+		_, err := openEnvs(s.T(), s.path).Load(s.T().Context())
 		require.ErrorIs(s.T(), err, ErrDamaged, "byte %d", i)
 	}
 }
@@ -332,7 +356,7 @@ func (s *StoreSuite) TestASaveThatLacksOnlyItsNewlineIsKept() {
 	require.NoError(s.T(), st.Put(s.T().Context(), env{Name: "a"}))
 	whole := s.read()
 	require.NoError(s.T(), os.Truncate(s.path, int64(len(whole)-1)))
-	require.NoError(s.T(), st.withLock(s.T().Context(), func() error {
+	require.NoError(s.T(), st.file.withLock(s.T().Context(), func() error {
 		assert.Empty(s.T(), s.load(s.path), "a held lock means it may still be taken back")
 		return nil
 	}))
@@ -340,18 +364,40 @@ func (s *StoreSuite) TestASaveThatLacksOnlyItsNewlineIsKept() {
 	assert.Equal(s.T(), whole, s.read())
 }
 
+// cutNewline saves a, then takes the last newline off as a power cut can.
+func (s *StoreSuite) cutNewline() {
+	require.NoError(s.T(), openEnvs(s.T(), s.path).Put(s.T().Context(), env{Name: "a"}))
+	require.NoError(s.T(), os.Truncate(s.path, int64(len(s.read())-1)))
+}
+
+func (s *StoreSuite) TestASaveThatCannotBeJudgedIsAnError() {
+	s.cutNewline()
+	require.NoError(s.T(), os.Remove(s.path+lockSuffix))
+	require.NoError(s.T(), os.Mkdir(s.path+lockSuffix, 0o700))
+	_, err := openEnv(s.path)
+	require.ErrorContains(s.T(), err, "could not take the lock to check the last save")
+}
+
+func (s *StoreSuite) TestASaveThatCannotBeFinishedIsAnError() {
+	s.cutNewline()
+	require.NoError(s.T(), os.Chmod(s.path, 0o400))
+	_, err := openEnv(s.path)
+	require.ErrorIs(s.T(), err, os.ErrPermission)
+	require.ErrorContains(s.T(), err, "finish the last save")
+}
+
 func (s *StoreSuite) TestASaveOnlyAddsToAFileItDoesNotReplace() {
 	st := openEnvs(s.T(), s.path)
 	require.NoError(s.T(), st.Put(s.T().Context(), env{Name: "a"}))
-	works, replaced := st.save, 0
-	st.compactFloor = 0
+	works, replaced := st.file.write, 0
+	st.file.compactFloor = 0
 	for i := range 100 {
 		before := s.read()
 		was, err := os.Stat(s.path)
 		require.NoError(s.T(), err)
-		st.save = works
+		st.file.write = works
 		if i%7 == 0 {
-			st.save = full(i)
+			st.file.write = full(i)
 		}
 		if err := st.Put(s.T().Context(), env{Name: strconv.Itoa(i % 3), Version: strconv.Itoa(i)}); i%7 != 0 {
 			require.NoError(s.T(), err)
@@ -381,11 +427,11 @@ func (s *StoreSuite) TestDamageToAnySavedByteIsAnError() {
 		require.NoError(s.T(), os.WriteFile(path, bad, 0o600))
 		damaged, err := openEnv(path)
 		if i < bytes.IndexByte(raw, '\n')+1 {
-			require.ErrorIs(s.T(), err, ErrForeign, "byte %d", i)
+			require.ErrorIs(s.T(), err, ErrWrongFile, "byte %d", i)
 			continue
 		}
 		require.NoError(s.T(), err)
-		_, err = damaged.Load()
+		_, err = damaged.Load(s.T().Context())
 		require.ErrorIs(s.T(), err, ErrDamaged, "byte %d", i)
 		require.ErrorIs(s.T(), damaged.Put(s.T().Context(), env{Name: "d"}), ErrDamaged, "byte %d", i)
 		after, err := os.ReadFile(path)
@@ -404,7 +450,7 @@ func (s *StoreSuite) TestDamageStillGivesTheOtherRecords() {
 	require.NoError(s.T(), err)
 	raw[bytes.Index(raw, []byte(`"name":"b"`))]++
 	require.NoError(s.T(), os.WriteFile(s.path, raw, 0o600))
-	got, err := openEnvs(s.T(), s.path).Load()
+	got, err := openEnvs(s.T(), s.path).Load(s.T().Context())
 	require.ErrorContains(s.T(), err, s.path+":3: ")
 	assert.Equal(s.T(), []env{{Name: "a"}, {Name: "c"}}, got)
 }
@@ -413,22 +459,22 @@ func (s *StoreSuite) TestDamageStillGivesTheOtherRecords() {
 func (s *StoreSuite) reportsDamage(st *Store[env]) {
 	ctx, before := s.T().Context(), s.read()
 	for range 2 {
-		got, err := st.Load()
+		got, err := st.Load(s.T().Context())
 		require.ErrorIs(s.T(), err, ErrDamaged, "Load")
 		require.Equal(s.T(), []env{{Name: "a"}, {Name: "c"}}, got)
-		_, err = st.Get("a")
+		_, err = st.Get(s.T().Context(), "a")
 		require.ErrorIs(s.T(), err, ErrDamaged, "Get of a whole record")
-		_, err = st.Get("b")
+		_, err = st.Get(s.T().Context(), "b")
 		require.ErrorIs(s.T(), err, ErrDamaged, "Get of the damaged record")
-		require.ErrorIs(s.T(), err, ErrMissing, "Get of the damaged record")
+		require.ErrorIs(s.T(), err, ErrNotFound, "Get of the damaged record")
 	}
 	require.ErrorIs(s.T(), st.Put(ctx, env{Name: "a"}), ErrDamaged, "Put")
 	require.ErrorIs(s.T(), st.Put(ctx), ErrDamaged, "Put of nothing")
 	unused := func(*env) error { s.Fail("ran on a damaged file"); return nil }
 	require.ErrorIs(s.T(), st.Update(ctx, "a", unused), ErrDamaged, "Update")
-	require.ErrorIs(s.T(), st.Update(ctx, "b", unused, AllowMissing()), ErrDamaged, "Update")
+	require.ErrorIs(s.T(), st.Update(ctx, "b", unused), ErrDamaged, "Update")
 	require.ErrorIs(s.T(), st.Delete(ctx, "a"), ErrDamaged, "Delete")
-	require.ErrorIs(s.T(), st.Delete(ctx, "b", AllowMissing()), ErrDamaged, "Delete")
+	require.ErrorIs(s.T(), st.Delete(ctx, "b"), ErrDamaged, "Delete")
 	require.ErrorIs(s.T(), st.RunTransaction(ctx, func(context.Context, *Tx[env]) error {
 		s.Fail("ran on a damaged file")
 		return nil
@@ -462,7 +508,7 @@ func (s *StoreSuite) TestEveryCallReportsDamageFoundByOpen() {
 func (s *StoreSuite) TestEveryCallReportsDamageDoneToAnOpenStore() {
 	damage := s.damageB()
 	st := openEnvs(s.T(), s.path)
-	_, err := st.Load()
+	_, err := st.Load(s.T().Context())
 	require.NoError(s.T(), err)
 	damage()
 	s.reportsDamage(st)
@@ -497,8 +543,8 @@ func (s *StoreSuite) TestARefusedWriteNamesTheFileTheLinesAndTheRepair() {
 		"Delete":         st.Delete(ctx, "a"),
 		"RunTransaction": st.RunTransaction(ctx, func(context.Context, *Tx[env]) error { return nil }),
 	} {
-		assert.EqualError(s.T(), err, "write "+st.path+": refused until Store.Repair sets the damaged lines aside: "+
-			st.path+":3: line is damaged\n"+st.path+":4: line is damaged", name)
+		assert.EqualError(s.T(), err, "write "+st.file.path+": refused until Store.Repair removes the damaged lines: "+
+			st.file.path+":3: line is damaged\n"+st.file.path+":4: line is damaged", name)
 	}
 }
 
@@ -508,14 +554,16 @@ func (s *StoreSuite) TestDamageIsReportedWhenTheLockCannotBeTaken() {
 	require.NoError(s.T(), os.Mkdir(s.path+lockSuffix, 0o700))
 	st := openEnvs(s.T(), s.path)
 	for range 2 {
-		_, err := st.Load()
+		_, err := st.Load(s.T().Context())
 		require.ErrorIs(s.T(), err, ErrDamaged)
-		_, err = st.Get("a")
+		_, err = st.Get(s.T().Context(), "a")
 		require.ErrorIs(s.T(), err, ErrDamaged)
 	}
 }
 
-var writeSynced = saver((*os.File).Sync)
+func writeSynced(f *os.File, data []byte, at int64) error {
+	return (&storeFile{sync: (*os.File).Sync}).writeThenSync(f, data, at)
+}
 
 // full fails a save the way a full disk does, after part of it is written.
 func full(at int) func(*os.File, []byte, int64) error {
@@ -531,18 +579,18 @@ func (s *StoreSuite) TestAFullDiskKeepsTheOldData() {
 	require.NoError(s.T(), st.Put(ctx, env{Name: "a", Version: "v1"}))
 	before, err := os.ReadFile(s.path)
 	require.NoError(s.T(), err)
-	works := st.save
+	works := st.file.write
 	for _, at := range []int{0, 1, 30, 1 << 20} {
-		st.save = full(at)
+		st.file.write = full(at)
 		require.ErrorIs(s.T(), st.Put(ctx, env{Name: "a", Version: "v2"}), syscall.ENOSPC)
 		after, err := os.ReadFile(s.path)
 		require.NoError(s.T(), err)
 		assert.Equal(s.T(), string(before), string(after))
-		got, err := st.Get("a")
+		got, err := st.Get(s.T().Context(), "a")
 		require.NoError(s.T(), err)
 		assert.Equal(s.T(), "v1", got.Version)
 	}
-	st.save = works
+	st.file.write = works
 	require.NoError(s.T(), st.Put(ctx, env{Name: "a", Version: "v3"}))
 	assert.Equal(s.T(), []env{{Name: "a", Version: "v3"}}, s.load(s.path))
 }
@@ -551,14 +599,14 @@ func (s *StoreSuite) TestNoReaderSeesASaveThatIsTakenBack() {
 	ctx := s.T().Context()
 	st, reader := openEnvs(s.T(), s.path), openEnvs(s.T(), s.path)
 	require.NoError(s.T(), st.Put(ctx, env{Name: "a", Version: "v1"}))
-	_, err := reader.Load()
+	_, err := reader.Load(s.T().Context())
 	require.NoError(s.T(), err)
-	works, looked := st.save, 0
-	st.save = saver(func(f *os.File) error {
+	works, looked := st.file.sync, 0
+	st.file.sync = func(*os.File) error {
 		looked++
 		assert.Contains(s.T(), s.read(), `"version":"v2"`, "the save is in the file")
 		want := []env{{Name: "a", Version: "v1"}}
-		got, err := reader.Load()
+		got, err := reader.Load(s.T().Context())
 		require.NoError(s.T(), err)
 		assert.Equal(s.T(), want, got, "a store that was open")
 		assert.Equal(s.T(), want, s.load(s.path), "a store opened during the flush")
@@ -566,12 +614,12 @@ func (s *StoreSuite) TestNoReaderSeesASaveThatIsTakenBack() {
 		require.NoError(s.T(), err)
 		assert.Equal(s.T(), "a v1\n", string(out), "another process")
 		return syscall.EIO
-	})
+	}
 	require.ErrorIs(s.T(), st.Put(ctx, env{Name: "a", Version: "v2"}), syscall.EIO)
 	require.Equal(s.T(), 1, looked)
-	st.save = works
+	st.file.sync = works
 	require.NoError(s.T(), st.Put(ctx, env{Name: "b", Version: "v2"}), "as long as the save taken back")
-	got, err := reader.Load()
+	got, err := reader.Load(s.T().Context())
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), []env{{Name: "a", Version: "v1"}, {Name: "b", Version: "v2"}}, got)
 }
@@ -582,11 +630,11 @@ func (s *StoreSuite) TestCompactionKeepsOneLinePerRecord() {
 	require.NoError(s.T(), st.Put(ctx, env{Name: "kept"}, env{Name: "gone"}))
 	require.NoError(s.T(), st.Delete(ctx, "gone"))
 	fewest := 1000
-	st.compactFloor = 0
+	st.file.compactFloor = 0
 	for i := range 200 {
 		want := env{Name: "a", Version: strconv.Itoa(i)}
 		require.NoError(s.T(), st.Put(ctx, want))
-		got, err := reader.Load()
+		got, err := reader.Load(s.T().Context())
 		require.NoError(s.T(), err)
 		require.Equal(s.T(), []env{{Name: "kept"}, want}, got)
 		if i > 50 {
@@ -598,8 +646,8 @@ func (s *StoreSuite) TestCompactionKeepsOneLinePerRecord() {
 
 func (s *StoreSuite) TestAFailedCompactionStillSaves() {
 	var said bytes.Buffer
-	st := openEnvs(s.T(), s.path, WithLog(slog.New(slog.NewTextHandler(&said, nil))))
-	st.compactFloor = 0
+	st := openLoggedEnvs(s.T(), s.path, slog.New(slog.NewTextHandler(&said, nil)))
+	st.file.compactFloor = 0
 	require.NoError(s.T(), st.Put(s.T().Context(), env{Name: "a"}))
 	require.NoError(s.T(), os.Mkdir(s.path+".next", 0o700))
 	require.NoError(s.T(), os.WriteFile(filepath.Join(s.path+".next", "x"), nil, 0o600))
@@ -611,8 +659,8 @@ func (s *StoreSuite) TestAFailedCompactionStillSaves() {
 }
 
 func (s *StoreSuite) TestReadersDuringCompactionsSeeWholeStates() {
-	st := openEnvs(s.T(), s.path, WithoutSync())
-	st.compactFloor = 0
+	st := openUnsyncedEnvs(s.T(), s.path)
+	st.file.compactFloor = 0
 	require.NoError(s.T(), st.Put(s.T().Context(), env{Name: "a", Version: "0"}, env{Name: "b", Version: "0"}))
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
@@ -625,7 +673,7 @@ func (s *StoreSuite) TestReadersDuringCompactionsSeeWholeStates() {
 					return
 				default:
 				}
-				got, err := reader.Load()
+				got, err := reader.Load(s.T().Context())
 				if err != nil || len(got) != 2 || got[0].Version != got[1].Version {
 					s.Failf("not a whole state", "%v %v", got, err)
 					return
@@ -652,10 +700,10 @@ func (s *StoreSuite) TestProcessesWritingAtOnceLoseNothing() {
 	}
 	wg.Wait()
 	st := openEnvs(s.T(), s.path)
-	got, err := st.Load()
+	got, err := st.Load(s.T().Context())
 	require.NoError(s.T(), err)
 	assert.Len(s.T(), got, processes*perProcess+1)
-	count, err := st.Get("count")
+	count, err := st.Get(s.T().Context(), "count")
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), strconv.Itoa(processes*perProcess), count.Version)
 }
@@ -666,11 +714,7 @@ func (s *StoreSuite) TestGoroutinesWritingAtOnceLoseNothing() {
 	var wg sync.WaitGroup
 	for i := range 200 {
 		wg.Go(func() {
-			assert.NoError(s.T(), st.Update(ctx, "count", func(e *env) error {
-				n, _ := strconv.Atoi(e.Version)
-				*e = env{Name: "count", Version: strconv.Itoa(n + 1)}
-				return nil
-			}, AllowMissing()), i)
+			assert.NoError(s.T(), st.RunTransaction(ctx, func(_ context.Context, tx *Tx[env]) error { return addCount(tx) }), i)
 		})
 	}
 	wg.Wait()
@@ -701,13 +745,12 @@ func (s *StoreSuite) TestAProcessKilledHoldingTheLockBlocksNobody() {
 	assert.Equal(s.T(), []env{{Name: "a"}, {Name: "b"}}, s.load(s.path))
 }
 
-func (s *StoreSuite) TestARemovedFileIsAnEmptyStore() {
+func (s *StoreSuite) TestAPutCreatesARemovedFileAgain() {
 	st := openEnvs(s.T(), s.path)
 	require.NoError(s.T(), st.Put(s.T().Context(), env{Name: "a"}))
 	require.NoError(s.T(), os.Remove(s.path))
-	got, err := st.Load()
-	require.NoError(s.T(), err)
-	assert.Empty(s.T(), got)
+	_, err := st.Load(s.T().Context())
+	require.ErrorIs(s.T(), err, fs.ErrNotExist)
 	require.NoError(s.T(), st.Put(s.T().Context(), env{Name: "b"}))
 	assert.Equal(s.T(), []env{{Name: "b"}}, s.load(s.path))
 }
@@ -715,8 +758,8 @@ func (s *StoreSuite) TestARemovedFileIsAnEmptyStore() {
 func (s *StoreSuite) TestASaveToAReplacedFileIsAnError() {
 	st := openEnvs(s.T(), s.path)
 	require.NoError(s.T(), st.Put(s.T().Context(), env{Name: "a"}))
-	works := st.save
-	st.save = func(f *os.File, data []byte, at int64) error {
+	works := st.file.write
+	st.file.write = func(f *os.File, data []byte, at int64) error {
 		require.NoError(s.T(), os.Rename(s.path, s.path+".moved"))
 		return works(f, data, at)
 	}
@@ -754,16 +797,14 @@ type size struct {
 
 var sizes = []size{{"100", 100, 0}, {"10000", 10_000, 0}, {"13MB", 10_000, 1170}}
 
-func openRow(path string, opts ...Option) (*Store[row], error) {
-	return openPath(path, rowKey, append([]Option{WithHolds("row")}, opts...)...)
+func openRow(path string) (*Store[row], error) {
+	return openPath(path, rowKey, quiet, Prefix{Holds: "row"})
 }
 
-func openRows(b testing.TB, path string, opts ...Option) *Store[row] {
+func openRows(b testing.TB, path string) *Store[row] {
 	b.Helper()
-	s, err := openRow(path, opts...)
-	require.NoError(b, err)
-	b.Cleanup(func() { require.NoError(b, s.Close()) })
-	return s
+	s, err := openRow(path)
+	return closeAfter(b, s, err)
 }
 
 func lineStore(path string) (lines.Store[row], error) {
@@ -815,7 +856,7 @@ func BenchmarkOpenLoadClose(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			got, err := s.Load()
+			got, err := s.Load(b.Context())
 			if err != nil || len(got) != z.records || s.Close() != nil {
 				b.Fatal(err)
 			}
@@ -837,7 +878,7 @@ func BenchmarkOpenGetClose(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			if _, err := s.Get(rowID(50)); err != nil || s.Close() != nil {
+			if _, err := s.Get(b.Context(), rowID(50)); err != nil || s.Close() != nil {
 				b.Fatal(err)
 			}
 		}
@@ -855,7 +896,7 @@ func BenchmarkLoadAgain(b *testing.B) {
 	}, func(b *testing.B, path string, _ size) {
 		s := openRows(b, path)
 		for b.Loop() {
-			if _, err := s.Load(); err != nil {
+			if _, err := s.Load(b.Context()); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -873,7 +914,7 @@ func BenchmarkGetAgain(b *testing.B) {
 	}, func(b *testing.B, path string, _ size) {
 		s := openRows(b, path)
 		for b.Loop() {
-			if _, err := s.Get(rowID(50)); err != nil {
+			if _, err := s.Get(b.Context(), rowID(50)); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -911,7 +952,8 @@ func BenchmarkChangeOneUnsynced(b *testing.B) {
 	for _, z := range sizes {
 		b.Run("file/"+z.name, func(b *testing.B) {
 			all := rows(z.records, z.note)
-			s := openRows(b, filepath.Join(b.TempDir(), "rows"), WithoutSync())
+			opened, err := openPath(filepath.Join(b.TempDir(), "rows"), rowKey, quiet, Prefix{Holds: "row", NoSync: true})
+			s := closeAfter(b, opened, err)
 			require.NoError(b, s.Put(b.Context(), all...))
 			b.ReportAllocs()
 			for n := 1; b.Loop(); n++ {
@@ -941,7 +983,7 @@ func BenchmarkReadParts(b *testing.B) {
 		})
 		b.Run("sum/"+z.name, func(b *testing.B) {
 			for b.Loop() {
-				sumPrefix(data)
+				checksumField(data)
 			}
 		})
 	}
@@ -954,15 +996,15 @@ func BenchmarkCheckOldBytes(b *testing.B) {
 		path := filepath.Join(b.TempDir(), "rows")
 		s := openRows(b, path)
 		require.NoError(b, s.Put(b.Context(), rows(z.records, z.note)...))
-		require.NoError(b, s.rewrite(s.records()))
-		all := make([]byte, s.view.end)
+		require.NoError(b, s.file.compact(b.Context()))
+		all := make([]byte, s.file.snapshot.end)
 		check := func(buf []byte) func(*testing.B) {
 			return func(b *testing.B) {
 				for b.Loop() {
-					if _, err := s.view.f.ReadAt(buf, 0); err != nil {
+					if _, err := s.file.snapshot.file.ReadAt(buf, 0); err != nil {
 						b.Fatal(err)
 					}
-					sumPrefix(buf)
+					checksumField(buf)
 				}
 			}
 		}
@@ -970,7 +1012,7 @@ func BenchmarkCheckOldBytes(b *testing.B) {
 		b.Run("64KiB/"+z.name, check(all[:min(len(all), 64<<10)]))
 		b.Run("reread/"+z.name, func(b *testing.B) {
 			for b.Loop() {
-				if err := s.reread(); err != nil {
+				if err := s.file.readAll(); err != nil {
 					b.Fatal(err)
 				}
 			}

@@ -5,34 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"reflect"
 	"slices"
-	"sync"
 	"sync/atomic"
-	"time"
 
-	"github.com/egladman/magus/libs/codec"
 	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/libs/codec/json/lines"
 )
-
-// MissingOption says what [Store.Update], [Store.Delete] and their [Tx] forms do about a key
-// with no record.
-type MissingOption func(*missingOptions)
-
-type missingOptions struct{ allow bool }
-
-// AllowMissing accepts a key with no record: an Update's function gets the zero T to fill
-// in, and a Delete changes nothing. Without it both fail with [ErrMissing].
-func AllowMissing() MissingOption { return func(o *missingOptions) { o.allow = true } }
-
-func missingAllowed(opts []MissingOption) bool {
-	var o missingOptions
-	for _, opt := range opts {
-		opt(&o)
-	}
-	return o.allow
-}
 
 // Put saves records together, each replacing the one with its key. A record equal to the
 // stored one writes nothing. Fields the stored record has and T does not declare are kept.
@@ -42,242 +21,69 @@ func (s *Store[T]) Put(ctx context.Context, records ...T) error {
 	return s.RunTransaction(ctx, func(_ context.Context, tx *Tx[T]) error { return tx.Put(records...) })
 }
 
-// Update changes the record named key with fn and saves it. When fn fails, nothing is saved
-// and its error comes back as it is. No other change lands between what fn is given and what
-// is saved.
-func (s *Store[T]) Update(ctx context.Context, key string, fn func(*T) error, opts ...MissingOption) error {
-	return s.RunTransaction(ctx, func(_ context.Context, tx *Tx[T]) error { return tx.Update(key, fn, opts...) })
+// Update changes the record with this key and saves it, or fails with [ErrNotFound]. When fn
+// fails, nothing is saved and its error comes back as it is. No other writer can change the
+// record between what fn is given and what is saved.
+//
+// To change a record or create it, call Get and Put in [Store.RunTransaction].
+func (s *Store[T]) Update(ctx context.Context, key string, fn func(*T) error) error {
+	return s.RunTransaction(ctx, func(_ context.Context, tx *Tx[T]) error { return tx.Update(key, fn) })
 }
 
-// Delete removes the record named key.
-func (s *Store[T]) Delete(ctx context.Context, key string, opts ...MissingOption) error {
-	return s.RunTransaction(ctx, func(_ context.Context, tx *Tx[T]) error { return tx.Delete(key, opts...) })
+// Delete removes the record with this key, or fails with [ErrNotFound].
+func (s *Store[T]) Delete(ctx context.Context, key string) error {
+	return s.RunTransaction(ctx, func(_ context.Context, tx *Tx[T]) error { return tx.Delete(key) })
 }
 
 // RunTransaction runs fn holding the file lock, then saves all its changes as one line. When
 // fn fails or panics it saves none.
 //
 // ctx bounds the wait for the lock, 10 seconds without a deadline. Pass on the context fn is
-// given: with it, another write to this file fails with [ErrNested].
+// given: with it, another write to this file fails with [ErrInTransaction].
 func (s *Store[T]) RunTransaction(ctx context.Context, fn func(ctx context.Context, tx *Tx[T]) error) error {
-	inner, err := s.enter(ctx)
+	txCtx, err := s.file.markInTransaction(ctx)
 	if err != nil {
 		return err
 	}
-	stage := func(b *batch) error { return s.stage(inner, b, fn) }
-	ctx, cancel := boundWait(ctx)
-	defer cancel()
-	w, first := s.writers.join()
-	if first {
-		return s.lead(ctx, stage)
-	}
-	b, err := s.writers.wait(ctx, w, s.lockPath)
-	if err != nil {
-		return err
-	}
-	if b == nil {
-		return s.lead(ctx, stage)
-	}
-	if err := w.follow(b, stage); err != nil {
-		return err
-	}
-	<-b.done
-	return b.err
+	return s.file.save(ctx, func(b *batch) error { return s.addToBatch(txCtx, b, fn) })
 }
 
-// openFiles keys the paths a context is in a transaction on.
-type openFiles struct{}
+// txFilesKey is the context key of the files a call is in a transaction on.
+type txFilesKey struct{}
 
-// enter is ctx for use in a transaction on this file, and fails when ctx is already in one.
-func (s *Store[T]) enter(ctx context.Context) (context.Context, error) {
-	open, _ := ctx.Value(openFiles{}).([]string)
-	if slices.Contains(open, s.path) {
-		return ctx, fmt.Errorf("%s: %w", s.path, ErrNested)
+// markInTransaction is ctx for use in a transaction on this file. It fails when ctx is already
+// in one.
+func (f *storeFile) markInTransaction(ctx context.Context) (context.Context, error) {
+	paths, _ := ctx.Value(txFilesKey{}).([]string)
+	if slices.Contains(paths, f.path) {
+		return nil, fmt.Errorf("%s: %w", f.path, ErrInTransaction)
 	}
-	return context.WithValue(ctx, openFiles{}, append(slices.Clone(open), s.path)), nil
-}
-
-// queue is the goroutines waiting to write. The one leading holds the file lock and saves
-// the changes of all the others with one flush.
-type queue struct {
-	mu      sync.Mutex
-	leading bool
-	waiting []*writer
-}
-
-// writer is a goroutine in the queue. Its turn is a batch to add to, or nil to lead.
-type writer struct {
-	turn   chan *batch
-	staged chan struct{}
-}
-
-// join leads when nobody does, and waits in the queue otherwise.
-func (q *queue) join() (w *writer, first bool) {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	w = &writer{turn: make(chan *batch, 1), staged: make(chan struct{}, 1)}
-	if !q.leading {
-		q.leading = true
-		return w, true
-	}
-	q.waiting = append(q.waiting, w)
-	return w, false
-}
-
-// wait returns w's turn, or an error when ctx ends before it comes.
-func (q *queue) wait(ctx context.Context, w *writer, lockPath string) (*batch, error) {
-	start := time.Now()
-	select {
-	case b := <-w.turn:
-		return b, nil
-	case <-ctx.Done():
-	}
-	q.mu.Lock()
-	i := slices.Index(q.waiting, w)
-	if i >= 0 {
-		q.waiting = slices.Delete(q.waiting, i, i+1)
-	}
-	q.mu.Unlock()
-	if i < 0 {
-		return <-w.turn, nil
-	}
-	return nil, errors.Join(&codec.LockHeldError{Path: lockPath, Wait: time.Since(start)}, ctx.Err())
-}
-
-// takeAll empties the queue. A goroutine that joins later waits for the next flush.
-func (q *queue) takeAll() []*writer {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	all := q.waiting
-	q.waiting = nil
-	return all
-}
-
-// pass makes the next in the queue lead.
-func (q *queue) pass() {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	if len(q.waiting) == 0 {
-		q.leading = false
-		return
-	}
-	next := q.waiting[0]
-	q.waiting = slices.Delete(q.waiting, 0, 1)
-	next.turn <- nil
-}
-
-// follow adds this goroutine's transaction to b, and tells the leader even if it panics.
-func (w *writer) follow(b *batch, stage func(*batch) error) error {
-	defer func() { w.staged <- struct{}{} }()
-	return stage(b)
-}
-
-// lead waits until the caller leads, adding nothing to a batch it is offered.
-func (q *queue) lead(ctx context.Context, lockPath string) error {
-	for {
-		w, first := q.join()
-		if first {
-			return nil
-		}
-		b, err := q.wait(ctx, w, lockPath)
-		if err != nil || b == nil {
-			return err
-		}
-		w.staged <- struct{}{}
-	}
-}
-
-// whileLeading runs fn under the file lock, then makes the next in the queue lead.
-func (s *Store[T]) whileLeading(ctx context.Context, fn func() error) error {
-	defer s.writers.pass()
-	s.writing.Lock()
-	defer s.writing.Unlock()
-	return s.withLock(ctx, fn)
-}
-
-// lead saves this goroutine's transaction and those waiting behind it. When its own fails,
-// the next in the queue leads.
-func (s *Store[T]) lead(ctx context.Context, stage func(*batch) error) error {
-	return s.whileLeading(ctx, func() error {
-		b, err := s.begin()
-		if err != nil {
-			return err
-		}
-		if err := stage(b); err != nil {
-			return err
-		}
-		defer close(b.done)
-		for _, w := range s.writers.takeAll() {
-			w.turn <- b
-			<-w.staged
-		}
-		if b.changes == 0 {
-			b.err = nil
-		} else {
-			b.err = s.commit(ctx, b)
-		}
-		return b.err
-	})
-}
-
-// errNotSaved is a batch's error until its save ends, so a leader that dies tells the others.
-var errNotSaved = errors.New("the save did not finish")
-
-// batch is the changes one flush saves, a body for each transaction. err is how that went,
-// once done is closed.
-type batch struct {
-	bodies  [][]byte
-	changes int
-	table   table
-	// compact says the file is due a compaction, and that all of it has just been read.
-	compact bool
-	done    chan struct{}
-	err     error
-}
-
-// begin starts a batch on the file as it is. The caller holds the file lock.
-func (s *Store[T]) begin() (*batch, error) {
-	err := s.refresh(true)
-	s.mu.RLock()
-	due := s.view.end > s.compactFloor && lines.CompactDue(s.view.changes, len(s.view.table.at))
-	s.mu.RUnlock()
-	if err == nil && due {
-		// A refresh trusts the lines it read before. A compaction must not, or it would hide
-		// damage done to one since.
-		err = s.reread()
-	}
-	if errors.Is(err, ErrDamaged) {
-		err = fmt.Errorf("refused until Store.Repair sets the damaged lines aside: %w", err)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("write %s: %w", s.path, err)
-	}
-	return &batch{compact: due, done: make(chan struct{}), err: errNotSaved}, nil
+	return context.WithValue(ctx, txFilesKey{}, append(slices.Clone(paths), f.path)), nil
 }
 
 // startFunction counts a transaction's function as running, unless the store is closing.
-func (s *Store[T]) startFunction() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closing {
-		return fmt.Errorf("write %s: %w", s.path, ErrClosed)
+func (f *storeFile) startFunction() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closing {
+		return fmt.Errorf("write %s: %w", f.path, fs.ErrClosed)
 	}
-	s.running++
+	f.running++
 	return nil
 }
 
-func (s *Store[T]) endFunction() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.running--
+func (f *storeFile) endFunction() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.running--
 }
 
-// stage runs one transaction and adds its line to b.
-func (s *Store[T]) stage(ctx context.Context, b *batch, fn func(context.Context, *Tx[T]) error) error {
-	if err := s.startFunction(); err != nil {
+// addToBatch runs one transaction and adds its line to b.
+func (s *Store[T]) addToBatch(ctx context.Context, b *batch, fn func(context.Context, *Tx[T]) error) error {
+	if err := s.file.startFunction(); err != nil {
 		return err
 	}
-	defer s.endFunction()
+	defer s.file.endFunction()
 	tx := &Tx[T]{store: s, earlier: &b.table}
 	defer tx.done.Store(true)
 	if err := fn(ctx, tx); err != nil {
@@ -288,7 +94,14 @@ func (s *Store[T]) stage(ctx context.Context, b *batch, fn func(context.Context,
 	}
 	var changes []record
 	for _, r := range tx.changes.records {
-		if !r.dead && !bytes.Equal(tx.stored(r.key).raw, r.raw) {
+		if r.kind == recordEmptied {
+			continue
+		}
+		differs, err := tx.changesStored(r)
+		if err != nil {
+			return err
+		}
+		if differs {
 			changes = append(changes, r)
 		}
 	}
@@ -319,15 +132,19 @@ type Tx[T any] struct {
 	err error
 }
 
-// Load is [Store.Load] with this transaction's changes made.
+// Load is [Store.Load] with this transaction's changes made. A missing file gives no records
+// and no error, since the transaction is what creates it.
 func (tx *Tx[T]) Load() ([]T, error) {
 	if tx.done.Load() {
 		return nil, ErrTxDone
 	}
-	tx.store.mu.RLock()
-	base := table{records: tx.store.view.table.merged(tx.earlier)}
-	tx.store.mu.RUnlock()
-	return tx.store.decodeAll(base.merged(&tx.changes))
+	saved, err := tx.store.file.records()
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("load %s: %w", tx.store.file.path, err)
+	}
+	base := table{records: saved}
+	base = table{records: base.merged(tx.earlier)}
+	return tx.store.decodeRecords(base.merged(&tx.changes))
 }
 
 // Get is [Store.Get] with this transaction's changes made.
@@ -336,9 +153,12 @@ func (tx *Tx[T]) Get(key string) (T, error) {
 	if tx.done.Load() {
 		return zero, ErrTxDone
 	}
-	r := tx.current(key)
-	if r.raw == nil {
-		return zero, tx.store.missing(key)
+	r, found, err := tx.current(key)
+	if err != nil {
+		return zero, err
+	}
+	if !found {
+		return zero, tx.store.file.notFoundError(key)
 	}
 	return tx.store.decode(r)
 }
@@ -357,49 +177,62 @@ func (tx *Tx[T]) Put(records ...T) error {
 }
 
 // Update is [Store.Update] in this transaction.
-func (tx *Tx[T]) Update(key string, fn func(*T) error, opts ...MissingOption) error {
+func (tx *Tx[T]) Update(key string, fn func(*T) error) error {
 	v, err := tx.Get(key)
-	if err != nil && (!errors.Is(err, ErrMissing) || !missingAllowed(opts)) {
+	if err != nil {
 		return err
 	}
 	if err := fn(&v); err != nil {
 		return err
 	}
 	if got := tx.store.key(v); got != key {
-		return tx.fail(fmt.Errorf("update %s from %q to %q: %w", tx.store.path, key, got, ErrKeyChanged))
+		return tx.fail(fmt.Errorf("update %s from %q to %q: %w", tx.store.file.path, key, got, ErrKeyChanged))
 	}
 	return tx.put(key, v)
 }
 
 // Delete is [Store.Delete] in this transaction.
-func (tx *Tx[T]) Delete(key string, opts ...MissingOption) error {
+func (tx *Tx[T]) Delete(key string) error {
 	if tx.done.Load() {
 		return ErrTxDone
 	}
-	if tx.current(key).raw != nil {
-		tx.changes.set(record{key: key})
-		return nil
+	_, found, err := tx.current(key)
+	if err != nil {
+		return err
 	}
-	if missingAllowed(opts) {
-		return nil
+	if !found {
+		return tx.store.file.notFoundError(key)
 	}
-	return tx.store.missing(key)
+	tx.changes.set(record{kind: recordDeleted, key: key})
+	return nil
 }
 
 func (tx *Tx[T]) put(key string, v T) error {
-	raw, err := json.Marshal(v)
-	if stored := tx.current(key); err == nil && stored.raw != nil && !bytes.Equal(raw, stored.raw) {
-		if _, err := tx.store.decode(stored); err != nil {
-			return tx.fail(fmt.Errorf("put %q in %s: the stored record does not decode, and Delete removes it: %w",
-				key, tx.store.path, err))
-		}
-		raw, err = keepUnknown(v, raw, stored.raw)
-	}
+	raw, err := tx.encode(key, v)
 	if err != nil {
-		return tx.fail(fmt.Errorf("put %q in %s: %w", key, tx.store.path, err))
+		return tx.fail(fmt.Errorf("put %q in %s: %w", key, tx.store.file.path, err))
 	}
-	tx.changes.set(record{key: key, raw: raw})
+	tx.changes.set(record{kind: recordPut, key: key, raw: raw})
 	return nil
+}
+
+// encode is the JSON of v, with the stored record's fields that T does not declare.
+func (tx *Tx[T]) encode(key string, v T) ([]byte, error) {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	stored, found, err := tx.current(key)
+	if err != nil {
+		return nil, err
+	}
+	if !found || bytes.Equal(raw, stored.raw) {
+		return raw, nil
+	}
+	if _, err := tx.store.decode(stored); err != nil {
+		return nil, fmt.Errorf("the stored record does not decode, and Delete removes it: %w", err)
+	}
+	return keepUnknown(v, raw, stored.raw)
 }
 
 func (tx *Tx[T]) fail(err error) error {
@@ -407,24 +240,36 @@ func (tx *Tx[T]) fail(err error) error {
 	return err
 }
 
-// current is key's record with this transaction's changes made. It has no raw bytes when
-// there is none.
-func (tx *Tx[T]) current(key string) record {
+// current finds key's record with this transaction's changes made.
+func (tx *Tx[T]) current(key string) (r record, found bool, err error) {
 	if r, ok := tx.changes.find(key); ok {
-		return r
+		return r, r.kind == recordPut, nil
 	}
 	return tx.stored(key)
 }
 
 // stored is current without this transaction's changes.
-func (tx *Tx[T]) stored(key string) record {
+func (tx *Tx[T]) stored(key string) (r record, found bool, err error) {
 	if r, ok := tx.earlier.find(key); ok {
-		return r
+		return r, r.kind == recordPut, nil
 	}
-	tx.store.mu.RLock()
-	defer tx.store.mu.RUnlock()
-	r, _ := tx.store.view.table.find(key)
-	return r
+	r, found, err = tx.store.file.record(key)
+	if err != nil {
+		return record{}, false, fmt.Errorf("read %q in %s: %w", key, tx.store.file.path, err)
+	}
+	return r, found, nil
+}
+
+// changesStored reports whether saving r would change what is stored.
+func (tx *Tx[T]) changesStored(r record) (bool, error) {
+	stored, found, err := tx.stored(r.key)
+	if err != nil {
+		return false, err
+	}
+	if r.kind == recordDeleted {
+		return found, nil
+	}
+	return !found || !bytes.Equal(stored.raw, r.raw), nil
 }
 
 var marshaler = reflect.TypeFor[interface{ MarshalJSON() ([]byte, error) }]()

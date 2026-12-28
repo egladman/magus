@@ -3,6 +3,7 @@ package file
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -11,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -39,27 +39,24 @@ func (s *TxSuite) TestUpdateChangesOneRecord() {
 		e.Version = "v2"
 		return nil
 	}))
-	got, err := s.s.Get("a")
+	got, err := s.s.Get(s.T().Context(), "a")
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), env{Name: "a", Version: "v2"}, got)
 }
 
-func (s *TxSuite) TestAMissingKeyIsAnErrorUnlessAllowed() {
+func (s *TxSuite) TestAMissingKeyIsAnError() {
 	ctx := s.T().Context()
-	keep := func(e *env) error {
-		e.Name = "a"
-		return nil
+	for range 2 {
+		_, err := s.s.Get(ctx, "a")
+		require.ErrorIs(s.T(), err, ErrNotFound)
+		require.ErrorIs(s.T(), s.s.Update(ctx, "a", func(*env) error {
+			s.Fail("ran without a record")
+			return nil
+		}), ErrNotFound)
+		require.ErrorIs(s.T(), s.s.Delete(ctx, "a"), ErrNotFound)
+		require.NoError(s.T(), s.s.Put(ctx, env{Name: "b"}))
 	}
-	_, err := s.s.Get("a")
-	require.ErrorIs(s.T(), err, ErrMissing)
-	require.ErrorIs(s.T(), s.s.Update(ctx, "a", keep), ErrMissing)
-	require.ErrorIs(s.T(), s.s.Delete(ctx, "a"), ErrMissing)
-	require.NoError(s.T(), s.s.Delete(ctx, "a", AllowMissing()))
-	require.NoFileExists(s.T(), s.path, "nothing changed, so nothing was written")
-	require.NoError(s.T(), s.s.Update(ctx, "a", keep, AllowMissing()))
-	got, err := s.s.Get("a")
-	require.NoError(s.T(), err)
-	assert.Equal(s.T(), env{Name: "a"}, got)
+	assert.Equal(s.T(), 2, s.lines(), "the header and the put")
 }
 
 func (s *TxSuite) TestATransactionIsOneLine() {
@@ -74,7 +71,7 @@ func (s *TxSuite) TestATransactionIsOneLine() {
 		return errors.Join(tx.Put(env{Name: "production", Version: staging.Version}), tx.Delete("staging"))
 	}))
 	assert.Equal(s.T(), before+1, s.lines())
-	got, err := s.s.Load()
+	got, err := s.s.Load(s.T().Context())
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), []env{{Name: "production", Version: "v2"}}, got)
 }
@@ -86,10 +83,20 @@ func (s *TxSuite) TestReadsSeeTheTransactionsOwnChanges() {
 		require.NoError(s.T(), tx.Put(env{Name: "a", Version: "v2"}))
 		require.NoError(s.T(), tx.Delete("b"))
 		_, err := tx.Get("b")
-		require.ErrorIs(s.T(), err, ErrMissing)
+		require.ErrorIs(s.T(), err, ErrNotFound)
 		got, err := tx.Load()
 		require.NoError(s.T(), err)
 		assert.Equal(s.T(), []env{{Name: "c"}, {Name: "a", Version: "v2"}}, got)
+		return nil
+	}))
+}
+
+func (s *TxSuite) TestALoadSeesARecordPutTwiceOnce() {
+	require.NoError(s.T(), s.s.RunTransaction(s.T().Context(), func(_ context.Context, tx *Tx[env]) error {
+		require.NoError(s.T(), tx.Put(env{Name: "a"}, env{Name: "a", Version: "v2"}))
+		got, err := tx.Load()
+		require.NoError(s.T(), err)
+		assert.Equal(s.T(), []env{{Name: "a", Version: "v2"}}, got)
 		return nil
 	}))
 }
@@ -118,7 +125,7 @@ func (s *TxSuite) TestAPanicSavesNothingAndFreesTheLock() {
 		})
 	})
 	require.NoError(s.T(), s.s.Put(ctx, env{Name: "b"}))
-	got, err := s.s.Load()
+	got, err := s.s.Load(s.T().Context())
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), []env{{Name: "a"}, {Name: "b"}}, got)
 }
@@ -127,8 +134,8 @@ func (s *TxSuite) TestATransactionInsideAnotherFailsAtOnce() {
 	other := openEnvs(s.T(), s.path)
 	elsewhere := openEnvs(s.T(), filepath.Join(s.T().TempDir(), "other"))
 	require.NoError(s.T(), s.s.RunTransaction(s.T().Context(), func(ctx context.Context, tx *Tx[env]) error {
-		require.ErrorIs(s.T(), s.s.Put(ctx, env{Name: "a"}), ErrNested)
-		require.ErrorIs(s.T(), other.Put(ctx, env{Name: "a"}), ErrNested, "another store on the same file")
+		require.ErrorIs(s.T(), s.s.Put(ctx, env{Name: "a"}), ErrInTransaction)
+		require.ErrorIs(s.T(), other.Put(ctx, env{Name: "a"}), ErrInTransaction, "another store on the same file")
 		require.NoError(s.T(), elsewhere.Put(ctx, env{Name: "a"}), "another file is free")
 		return tx.Put(env{Name: "b"})
 	}))
@@ -160,7 +167,7 @@ func (s *TxSuite) TestAnUnchangedRecordWritesNothing() {
 	tags[0] = "changed through the caller's slice"
 	require.NoError(s.T(), s.s.Put(ctx, env{Name: "a", Tags: tags}))
 	assert.Equal(s.T(), before+1, s.lines(), "the comparison is with the file")
-	got, err := openEnvs(s.T(), s.path).Get("a")
+	got, err := openEnvs(s.T(), s.path).Get(s.T().Context(), "a")
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), tags, got.Tags)
 }
@@ -188,8 +195,8 @@ func (s *TxSuite) TestAnUpdateMayNotChangeTheKey() {
 		return tx.Put(env{Name: "c"})
 	})
 	require.ErrorIs(s.T(), err, ErrKeyChanged, "a refused change fails the transaction that dropped its error")
-	_, err = s.s.Get("c")
-	require.ErrorIs(s.T(), err, ErrMissing)
+	_, err = s.s.Get(s.T().Context(), "c")
+	require.ErrorIs(s.T(), err, ErrNotFound)
 }
 
 func (s *TxSuite) TestAnOlderProgramKeepsAFieldItDoesNotKnow() {
@@ -198,7 +205,7 @@ func (s *TxSuite) TestAnOlderProgramKeepsAFieldItDoesNotKnow() {
 		env
 		Region string `json:"region"`
 	}
-	n, err := openPath(s.path, func(v newer) string { return v.Name }, WithHolds("env"))
+	n, err := openPath(s.path, func(v newer) string { return v.Name }, quiet, Prefix{Holds: "env"})
 	require.NoError(s.T(), err)
 	defer func() { require.NoError(s.T(), n.Close()) }()
 	require.NoError(s.T(), n.Put(ctx, newer{env{Name: "a"}, "eu"}, newer{env{Name: "b"}, "us"}))
@@ -208,7 +215,7 @@ func (s *TxSuite) TestAnOlderProgramKeepsAFieldItDoesNotKnow() {
 		e.Version = "v3"
 		return nil
 	}))
-	got, err := n.Load()
+	got, err := n.Load(s.T().Context())
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), []newer{{env{Name: "a", Version: "v2"}, "eu"}, {env{Name: "b", Version: "v3"}, "us"}}, got)
 }
@@ -219,31 +226,31 @@ func (s *TxSuite) TestARecordThatDoesNotDecodeStopsOnlyItsOwnChange() {
 		Name    string `json:"name"`
 		Version int    `json:"version"`
 	}
-	o, err := openPath(s.path, func(v other) string { return v.Name }, WithHolds("env"))
+	o, err := openPath(s.path, func(v other) string { return v.Name }, quiet, Prefix{Holds: "env"})
 	require.NoError(s.T(), err)
 	defer func() { require.NoError(s.T(), o.Close()) }()
 	require.NoError(s.T(), o.Put(ctx, other{Name: "a", Version: 7}))
 
 	require.NoError(s.T(), s.s.Put(ctx, env{Name: "b"}))
 	err = s.s.Put(ctx, env{Name: "a"})
-	require.ErrorIs(s.T(), err, lines.ErrUndecodable, "it would replace a record this program cannot read")
+	require.ErrorIs(s.T(), err, ErrUndecodable, "it would replace a record this program cannot read")
 	require.ErrorContains(s.T(), err, `put "a"`)
 	require.ErrorContains(s.T(), err, "Delete removes it")
-	got, err := s.s.Load()
-	require.ErrorIs(s.T(), err, lines.ErrUndecodable)
+	got, err := s.s.Load(s.T().Context())
+	require.ErrorIs(s.T(), err, ErrUndecodable)
 	assert.Equal(s.T(), []env{{Name: "b"}}, got)
 	require.NoError(s.T(), s.s.Delete(ctx, "a"), "deleting it is how to be rid of it")
-	_, err = s.s.Load()
+	_, err = s.s.Load(s.T().Context())
 	require.NoError(s.T(), err)
 }
 
 func (s *TxSuite) TestATypeThatIsNotAStructReplacesOnlyWhatItCanRead() {
 	ctx := s.T().Context()
 	require.NoError(s.T(), s.s.Put(ctx, env{Name: "a", Tags: []string{"x"}}))
-	m, err := openPath(s.path, func(v map[string]string) string { return v["name"] }, WithHolds("env"))
+	m, err := openPath(s.path, func(v map[string]string) string { return v["name"] }, quiet, Prefix{Holds: "env"})
 	require.NoError(s.T(), err)
 	defer func() { require.NoError(s.T(), m.Close()) }()
-	require.ErrorIs(s.T(), m.Put(ctx, map[string]string{"name": "a"}), lines.ErrUndecodable)
+	require.ErrorIs(s.T(), m.Put(ctx, map[string]string{"name": "a"}), ErrUndecodable)
 	require.NoError(s.T(), m.Delete(ctx, "a"))
 	require.NoError(s.T(), m.Put(ctx, map[string]string{"name": "a"}))
 	require.NoError(s.T(), m.Put(ctx, map[string]string{"name": "a", "version": "v2"}))
@@ -263,10 +270,10 @@ func (s *TxSuite) closeSoon() error {
 
 func (s *TxSuite) TestCloseInsideATransactionFailsAtOnceAndClosesNothing() {
 	require.NoError(s.T(), s.s.RunTransaction(s.T().Context(), func(_ context.Context, tx *Tx[env]) error {
-		assert.ErrorIs(s.T(), s.closeSoon(), ErrNested)
+		assert.ErrorIs(s.T(), s.closeSoon(), ErrInTransaction)
 		return tx.Put(env{Name: "a"})
 	}))
-	_, err := s.s.Get("a")
+	_, err := s.s.Get(s.T().Context(), "a")
 	require.NoError(s.T(), err)
 	require.NoError(s.T(), s.s.Put(s.T().Context(), env{Name: "b"}))
 }
@@ -279,17 +286,17 @@ func (s *TxSuite) TestCloseWaitsForASaveAndTurnsAwayTheWritersBehindIt() {
 		}
 		// No writer joins the queue until Close has begun to wait.
 		assert.Eventually(s.T(), func() bool {
-			s.s.mu.RLock()
-			defer s.s.mu.RUnlock()
-			return s.s.closing
+			s.s.file.mu.RLock()
+			defer s.s.file.mu.RUnlock()
+			return s.s.file.closing
 		}, 5*time.Second, time.Millisecond)
 		return s.put(i)
 	})
 	require.NoError(s.T(), <-closed)
 	for _, err := range errs {
-		require.ErrorIs(s.T(), err, ErrClosed)
+		require.ErrorIs(s.T(), err, fs.ErrClosed)
 	}
-	got, err := openEnvs(s.T(), s.path).Load()
+	got, err := openEnvs(s.T(), s.path).Load(s.T().Context())
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), []env{{Name: "seed"}, {Name: "blocker"}}, got, "the save in progress finished")
 }
@@ -300,7 +307,7 @@ func (s *TxSuite) group(n int, save func(*os.File, []byte, int64) error, write f
 	require.NoError(s.T(), s.s.Put(s.T().Context(), env{Name: "seed"}))
 	started, release := make(chan struct{}), make(chan struct{})
 	first := true
-	s.s.save = func(f *os.File, data []byte, at int64) error {
+	s.s.file.write = func(f *os.File, data []byte, at int64) error {
 		if !first {
 			return save(f, data, at)
 		}
@@ -317,9 +324,9 @@ func (s *TxSuite) group(n int, save func(*os.File, []byte, int64) error, write f
 		all.Go(func() { errs[i] = write(i) })
 	}
 	require.Eventually(s.T(), func() bool {
-		s.s.writers.mu.Lock()
-		defer s.s.writers.mu.Unlock()
-		return len(s.s.writers.waiting) == n
+		s.s.file.writers.mu.Lock()
+		defer s.s.file.writers.mu.Unlock()
+		return len(s.s.file.writers.waiting) == n
 	}, 5*time.Second, time.Millisecond)
 	close(release)
 	all.Wait()
@@ -339,7 +346,7 @@ func (s *TxSuite) TestWaitingWritersShareOneFlush() {
 	require.NoError(s.T(), errors.Join(errs...))
 	assert.Equal(s.T(), 1, saves)
 	assert.Equal(s.T(), 23, s.lines(), "each transaction keeps a line of its own")
-	got, err := openEnvs(s.T(), s.path).Load()
+	got, err := openEnvs(s.T(), s.path).Load(s.T().Context())
 	require.NoError(s.T(), err)
 	assert.Len(s.T(), got, 22)
 }
@@ -348,7 +355,7 @@ func (s *TxSuite) TestAFailedFlushFailsEveryWriterInIt() {
 	for _, err := range s.group(20, full(50), s.put) {
 		require.ErrorIs(s.T(), err, syscall.ENOSPC)
 	}
-	got, err := openEnvs(s.T(), s.path).Load()
+	got, err := openEnvs(s.T(), s.path).Load(s.T().Context())
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), []env{{Name: "seed"}, {Name: "blocker"}}, got)
 }
@@ -374,7 +381,7 @@ func (s *TxSuite) TestOneWritersFailureLeavesTheOthersInItsFlush() {
 	for i, err := range errs {
 		assert.Equal(s.T(), i%3 == 2, err == nil, "writer %d: %v", i, err)
 	}
-	got, err := openEnvs(s.T(), s.path).Load()
+	got, err := openEnvs(s.T(), s.path).Load(s.T().Context())
 	require.NoError(s.T(), err)
 	assert.ElementsMatch(s.T(), []env{{Name: "seed"}, {Name: "blocker"}, {Name: "2"}, {Name: "5"}, {Name: "8"}}, got)
 }

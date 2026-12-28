@@ -7,155 +7,147 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"slices"
 	"unicode/utf8"
 
 	"github.com/egladman/magus/libs/codec/json"
 )
 
-// SetAside is what a repair could not keep.
-type SetAside struct {
-	// Path is the file that holds the lines, empty when there are none.
-	Path  string
-	Lines []DamagedLine
+// RepairResult is what a successful [Store.Repair] did.
+type RepairResult struct {
+	// Rewritten is false when nothing was damaged. The file was left alone, and the other
+	// fields are empty.
+	Rewritten bool
+	// Removed is the lines taken out, in file order. When Rewritten is true and Removed is
+	// empty, the damage was mended and no record was lost.
+	Removed []*LineError
+	// SavedPath is the file the removed lines were added to. It is set only when Removed has
+	// lines.
+	SavedPath string
 }
 
-// DamagedLine is a line of a store's file that does not read.
-type DamagedLine struct {
-	// Line counts from 1, and Offset is where in the file the line began.
-	Line   int
-	Offset int64
-	Text   []byte
-	Err    error
-}
+// damagedSuffix holds a dot, so no store can have the name.
+const damagedSuffix = ".damaged"
 
-// MarshalJSON gives the text as a string, or in base64 as "bytes" when it is not UTF-8.
-func (l DamagedLine) MarshalJSON() ([]byte, error) {
-	out := struct {
-		Line   int    `json:"line"`
-		Offset int64  `json:"offset"`
-		Error  string `json:"error"`
-		Text   string `json:"text,omitzero"`
-		Bytes  []byte `json:"bytes,omitempty"`
-	}{Line: l.Line, Offset: l.Offset, Error: l.Err.Error()}
-	if utf8.Valid(l.Text) {
-		out.Text = string(l.Text)
-	} else {
-		out.Bytes = l.Text
-	}
-	return json.Marshal(out)
-}
-
-// asideSuffix holds a dot, so no store can have the name.
-const asideSuffix = ".damaged"
-
-// Repair rewrites a damaged file with every record that still reads, once the other lines are
-// safe in a file beside it. It leaves a whole file alone.
+// Repair rewrites a damaged file with every record that still reads. It first adds the other
+// lines to a second file beside it. It leaves an undamaged file alone.
 //
-// Check the lines it returns. A key whose newer change was lost has its older record again,
+// Check the lines it removed. A key whose newer change was lost has its older record again,
 // even if that change deleted it. Repairing again after an error is safe.
-func (s *Store[T]) Repair(ctx context.Context) (SetAside, error) {
-	if _, err := s.enter(ctx); err != nil {
-		return SetAside{}, err
+func (s *Store[T]) Repair(ctx context.Context) (RepairResult, error) { return s.file.repair(ctx) }
+
+func (f *storeFile) repair(ctx context.Context) (RepairResult, error) {
+	if _, err := f.markInTransaction(ctx); err != nil {
+		return RepairResult{}, err
 	}
-	ctx, cancel := boundWait(ctx)
-	defer cancel()
-	if err := s.writers.lead(ctx, s.lockPath); err != nil {
-		return SetAside{}, err
-	}
-	var out SetAside
-	err := s.whileLeading(ctx, func() (err error) {
-		out, err = s.repair()
+	var result RepairResult
+	err := f.saveAlone(ctx, func() error {
+		var err error
+		result, err = f.repairLocked()
 		return err
 	})
 	if err != nil {
-		return out, fmt.Errorf("repair %s: %w", s.path, err)
+		return RepairResult{}, fmt.Errorf("repair %s: %w", f.path, err)
 	}
-	return out, nil
+	return result, nil
 }
 
-// repair is Repair for a caller that holds the file lock.
-func (s *Store[T]) repair() (SetAside, error) {
-	for _, step := range []func() error{s.reread, s.finish} {
-		if err := step(); err != nil && !errors.Is(err, ErrDamaged) {
-			return SetAside{}, err
-		}
+// repairLocked is repair for a caller that holds the file lock.
+func (f *storeFile) repairLocked() (result RepairResult, err error) {
+	if err := f.readAll(); err != nil && !isLineError(err) {
+		return RepairResult{}, err
 	}
-	s.mu.RLock()
-	damage, readOnly := s.view.damage(), s.view.readOnly
-	kept, lost := s.view.salvage()
-	s.mu.RUnlock()
+	if err := f.addMissingNewline(); err != nil && !isLineError(err) {
+		return RepairResult{}, err
+	}
+	whole, err := f.readWholeFile()
+	if err != nil {
+		return RepairResult{}, err
+	}
+	defer func() { err = errors.Join(err, whole.reset()) }()
 	switch {
-	case damage == nil:
-		return SetAside{}, nil
-	case readOnly != nil:
-		return SetAside{}, readOnly
+	case whole.state == fileMissing:
+		return RepairResult{}, fs.ErrNotExist
+	case whole.lineErrors() == nil:
+		return RepairResult{Rewritten: false}, nil
+	case whole.notWritable != nil:
+		return RepairResult{}, whole.notWritable
 	}
-	for _, l := range lost {
-		if errors.Is(l.Err, errUnknownLine) {
-			return SetAside{}, fmt.Errorf("line %d has a good checksum, so a newer build may read it: %w", l.Line, l.Err)
+	kept, removed := whole.salvage()
+	for _, line := range removed {
+		if errors.Is(line, ErrUnknownFormat) {
+			return RepairResult{}, fmt.Errorf("a newer program may read this line: %w", line)
 		}
 	}
-	var out SetAside
-	if len(lost) > 0 {
-		if err := s.setAside(lost); err != nil {
-			return SetAside{}, fmt.Errorf("set the damaged lines aside: %w", err)
+	if len(removed) == 0 {
+		if err := f.replace(whole, kept); err != nil {
+			return RepairResult{}, fmt.Errorf("rewrite the file: %w", err)
 		}
-		out = SetAside{Path: s.path + asideSuffix, Lines: lost}
+		return RepairResult{Rewritten: true}, nil
 	}
-	return out, s.rewrite(kept)
+	savedPath := f.path + damagedSuffix
+	// On the disk before the store changes, so a crash loses nothing.
+	if err := appendDamaged(savedPath, removed, whole.info.Mode().Perm()); err != nil {
+		return RepairResult{}, fmt.Errorf("save the damaged lines: %w", err)
+	}
+	if err := f.replace(whole, kept); err != nil {
+		return RepairResult{}, fmt.Errorf("rewrite without the lines saved in %s: %w", savedPath, err)
+	}
+	return RepairResult{Rewritten: true, Removed: removed, SavedPath: savedPath}, nil
 }
 
-// setAside adds lost to the file beside the store. It replaces that file with a longer one, so
+// damagedEntry is one line in the file of damaged lines.
+type damagedEntry struct {
+	Line   int    `json:"line"`
+	Offset int64  `json:"offset"`
+	Error  string `json:"error"`
+	// Text is the line when it is UTF-8, and Bytes is the line when it is not.
+	Text  string `json:"text,omitzero"`
+	Bytes []byte `json:"bytes,omitempty"`
+}
+
+func newDamagedEntry(l *LineError) damagedEntry {
+	entry := damagedEntry{Line: l.Line, Offset: l.Offset, Error: l.Err.Error()}
+	if utf8.Valid(l.Text) {
+		entry.Text = string(l.Text)
+	} else {
+		entry.Bytes = l.Text
+	}
+	return entry
+}
+
+// appendDamaged adds removed to the file at path. It replaces that file with a longer one, so
 // a crash leaves the lines of every earlier repair.
-func (s *Store[T]) setAside(lost []DamagedLine) error {
-	path := s.path + asideSuffix
-	var data []byte
-	info, err := os.Lstat(path)
+func appendDamaged(path string, removed []*LineError, perm fs.FileMode) error {
+	var entries [][]byte
+	earlier, err := readDamaged(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if err == nil {
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("%s is not a plain file", path)
-		}
-		if data, err = os.ReadFile(path); err != nil {
-			return err
-		}
+	if len(earlier) > 0 {
+		entries = append(entries, earlier)
 	}
-	data = bytes.TrimSuffix(data, []byte{'\n'})
-	for _, l := range lost {
-		text, err := json.Marshal(l)
+	for _, line := range removed {
+		entry, err := json.Marshal(newDamagedEntry(line))
 		if err != nil {
 			return err
 		}
-		if len(data) > 0 {
-			data = append(data, '\n')
-		}
-		data = append(data, text...)
+		entries = append(entries, entry)
 	}
-	return replaceWith(path, data, s.perm())
+	return replaceContents(path, bytes.Join(entries, []byte{'\n'}), perm)
 }
 
-// salvage is every record that still reads, and the lines that do not.
-func (v *view) salvage() (kept []record, lost []DamagedLine) {
-	lost = slices.Clone(v.bad)
-	var later table
-	for i, l := range v.left {
-		if v.tail == nil {
-			l.err = errNotSaved
-		}
-		if l.err != nil {
-			lost = append(lost, l.damaged(v.lines+i+1))
-			continue
-		}
-		for _, r := range l.changes {
-			later.set(r)
-		}
+// readDamaged returns the lines of earlier repairs, less the last newline.
+func readDamaged(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
 	}
-	return v.table.merged(&later), lost
-}
-
-func (l *line) damaged(n int) DamagedLine {
-	return DamagedLine{Line: n, Offset: l.at, Text: l.text, Err: l.err}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a plain file", path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(data, []byte{'\n'}), nil
 }

@@ -1,6 +1,7 @@
 package file
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,53 +12,51 @@ import (
 	"strings"
 )
 
-var (
-	// ErrUndeclared is a store name under no prefix its [Dir] declares.
-	ErrUndeclared = errors.New("name is under no declared prefix")
-	// ErrBadName is a prefix or store name a [Dir] does not accept.
-	ErrBadName = errors.New("bad name")
-	// ErrEscapes is a store name that a link leads out of its [Dir].
-	ErrEscapes = errors.New("name leads outside the directory")
-)
+// Prefix describes the records kept under one name. Name and Holds are required.
+type Prefix struct {
+	// Name is where the stores are, such as "deploys/history". It covers the store with that
+	// name and every store below it.
+	//
+	// It is lowercase segments joined by slashes, with no file extension. No segment repeats a
+	// word of its parent.
+	Name string
+	// Holds is what each record is, such as "deploy". It is written in the file, and a file
+	// that holds something else fails with [ErrWrongFile].
+	Holds string
+	// Perm is the mode of a new store file. Zero means 0600, so only its owner can read or
+	// write it. An existing file keeps its mode. A new directory is searchable by whoever may
+	// read the file.
+	Perm fs.FileMode
+	// NoSync skips the disk flush on each save. Saves are faster and survive the program
+	// crashing, but a power cut may lose or damage recent ones.
+	NoSync bool
+}
 
-// Dir is a directory of stores and the prefixes that say where in it they go. It holds
-// nothing open and never changes, so goroutines may share one.
+// Dir is a directory of stores. It holds nothing open and never changes, so goroutines may
+// share one.
 type Dir struct {
-	root     string
-	prefixes []prefix
-}
-
-type prefix struct {
-	name string
-	opts options
-}
-
-// DirOption declares part of a [Dir].
-type DirOption func(*Dir)
-
-// Prefix declares that the store called name, and those below it, are kept with opts. The
-// longest prefix that matches a store by whole segments wins.
-//
-// [WithHolds] is required. A prefix takes nothing from a shorter one: any other option left
-// out has its default, the safe choice.
-func Prefix(name string, opts ...Option) DirOption {
-	return func(d *Dir) {
-		o := options{perm: 0o600, log: slog.Default()}
-		for _, opt := range opts {
-			opt(&o)
-		}
-		d.prefixes = append(d.prefixes, prefix{name: name, opts: o})
-	}
+	root   string
+	logger *slog.Logger
+	// prefixes has the longest name first, so the first that covers a store is the closest.
+	prefixes []Prefix
 }
 
 // OpenDir describes the stores under root. The first save creates root if it is missing.
 //
-// A prefix is lowercase segments joined by slashes, such as "deploys/history". It has no
-// file extension, and no segment repeats a word of its parent. The error names every
-// declaration at fault.
-func OpenDir(root string, prefixes ...DirOption) (*Dir, error) {
+// The logger is told of problems that did not stop a save, so no call returns them. It is
+// required.
+//
+// The longest prefix that covers a store applies, and takes nothing from a shorter one. The
+// error names every prefix at fault.
+func OpenDir(root string, logger *slog.Logger, prefixes ...Prefix) (*Dir, error) {
 	if root == "" {
 		return nil, errors.New("open directory: empty path")
+	}
+	if logger == nil {
+		return nil, fmt.Errorf("open directory %s: needs a logger", root)
+	}
+	if err := checkPrefixes(prefixes); err != nil {
+		return nil, fmt.Errorf("open directory %s: %w", root, err)
 	}
 	abs, err := filepath.Abs(root)
 	if err == nil {
@@ -66,57 +65,62 @@ func OpenDir(root string, prefixes ...DirOption) (*Dir, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open directory %s: %w", root, err)
 	}
-	d := &Dir{root: abs}
-	for _, declare := range prefixes {
-		declare(d)
+	d := &Dir{root: abs, logger: logger, prefixes: slices.Clone(prefixes)}
+	for i := range d.prefixes {
+		d.prefixes[i].Perm = cmp.Or(d.prefixes[i].Perm, 0o600)
 	}
-	if err := d.check(); err != nil {
-		return nil, fmt.Errorf("open directory %s: %w", root, err)
-	}
+	slices.SortStableFunc(d.prefixes, func(a, b Prefix) int { return cmp.Compare(len(b.Name), len(a.Name)) })
 	return d, nil
 }
 
-func (d *Dir) check() error {
-	if len(d.prefixes) == 0 {
+func checkPrefixes(prefixes []Prefix) error {
+	if len(prefixes) == 0 {
 		return errors.New("declares no prefix, so no store could open")
 	}
 	var errs []error
 	seen := map[string]bool{}
-	for _, p := range d.prefixes {
-		errs = append(errs, checkName(p.name), checkRepeats(p.name))
-		if seen[p.name] {
-			errs = append(errs, fmt.Errorf("%w: %q is declared twice", ErrBadName, p.name))
+	for _, p := range prefixes {
+		_, err := parseName(p.Name)
+		errs = append(errs, err, checkRepeats(p.Name))
+		if seen[p.Name] {
+			errs = append(errs, fmt.Errorf("%w: %q is declared twice", ErrInvalidName, p.Name))
 		}
-		seen[p.name] = true
-		if p.opts.holds == "" {
-			errs = append(errs, fmt.Errorf("prefix %q needs WithHolds, to say what its records are", p.name))
+		seen[p.Name] = true
+		if p.Holds == "" {
+			errs = append(errs, fmt.Errorf("prefix %q needs Holds, to say what its records are", p.Name))
 		}
-		if p.opts.log == nil || p.opts.perm == 0 || p.opts.perm&^fs.ModePerm != 0 {
-			errs = append(errs, fmt.Errorf("prefix %q needs a logger and a nonzero permission mode, got %v", p.name, p.opts.perm))
+		if p.Perm&^fs.ModePerm != 0 {
+			errs = append(errs, fmt.Errorf("prefix %q has mode %v, and only permission bits are allowed", p.Name, p.Perm))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-// checkName allows only bytes that name one file on every system. A dot could name a store's
+// storeName is a store's name once parseName has checked it.
+type storeName string
+
+// parseName allows only bytes that name one file on every system. A dot could name a store's
 // own lock file, and capitals name the same file twice where case is ignored.
-func checkName(name string) error {
+func parseName(name string) (storeName, error) {
 	for segment := range strings.SplitSeq(name, "/") {
 		if segment == "" {
-			return fmt.Errorf("%w: %q has an empty segment", ErrBadName, name)
+			return "", fmt.Errorf("%w: %q has an empty segment", ErrInvalidName, name)
 		}
 		for _, r := range segment {
 			if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' && r != '_' {
-				return fmt.Errorf("%w: %q holds %q, and a segment is lowercase letters, digits, '-' and '_'",
-					ErrBadName, name, string(r))
+				return "", fmt.Errorf("%w: %q holds %q, and a segment is lowercase letters, digits, '-' and '_'",
+					ErrInvalidName, name, string(r))
 			}
 		}
 	}
 	if !filepath.IsLocal(filepath.FromSlash(name)) {
-		return fmt.Errorf("%w: %q is not a file name on this system", ErrBadName, name)
+		return "", fmt.Errorf("%w: %q is not a file name on this system", ErrInvalidName, name)
 	}
-	return nil
+	return storeName(name), nil
 }
+
+// isBelow reports whether n is in the directory called parent.
+func (n storeName) isBelow(parent string) bool { return strings.HasPrefix(string(n), parent+"/") }
 
 // checkRepeats refuses "deploys/deploy-history", which says no more than "deploys/history".
 func checkRepeats(name string) error {
@@ -125,7 +129,7 @@ func checkRepeats(name string) error {
 		parent := singulars(segments[i-1])
 		for _, w := range singulars(segments[i]) {
 			if slices.Contains(parent, w) {
-				return fmt.Errorf("%w: in %q, %q repeats its parent %q", ErrBadName, name, segments[i], segments[i-1])
+				return fmt.Errorf("%w: in %q, %q repeats its parent %q", ErrInvalidName, name, segments[i], segments[i-1])
 			}
 		}
 	}
@@ -141,42 +145,30 @@ func singulars(segment string) []string {
 	return out
 }
 
-// place finds the file and options of the store called name.
-func (d *Dir) place(name string) (string, options, error) {
-	if err := checkName(name); err != nil {
-		return "", options{}, err
-	}
-	var best prefix
+// prefix finds the prefix that covers the store called name.
+func (d *Dir) prefix(name storeName) (Prefix, error) {
 	for _, p := range d.prefixes {
-		if below(p.name, name) {
-			return "", options{}, fmt.Errorf("%w: %q is the directory of the declared prefix %q", ErrBadName, name, p.name)
-		}
-		if (name == p.name || below(name, p.name)) && len(p.name) > len(best.name) {
-			best = p
+		if storeName(p.Name).isBelow(string(name)) {
+			return Prefix{}, fmt.Errorf("%w: %q is the directory of the declared prefix %q", ErrInvalidName, name, p.Name)
 		}
 	}
-	if best.name == "" {
-		return "", options{}, fmt.Errorf("%w: %q, the closest is %q", ErrUndeclared, name, d.closest(name))
+	for _, p := range d.prefixes {
+		if p.Name == string(name) || name.isBelow(p.Name) {
+			return p, nil
+		}
 	}
-	path, err := d.resolve(filepath.FromSlash(name))
-	return path, best.opts, err
+	return Prefix{}, d.undeclaredError(name)
 }
 
-func below(name, parent string) bool { return strings.HasPrefix(name, parent+"/") }
-
-// closest is the prefix the fewest edits turn the start of name into, the longer of two.
-func (d *Dir) closest(name string) string {
-	segments := strings.Split(name, "/")
-	var best string
-	fewest := -1
-	for _, p := range d.prefixes {
-		n := min(strings.Count(p.name, "/")+1, len(segments))
-		cost := edits(strings.Join(segments[:n], "/"), p.name)
-		if fewest < 0 || cost < fewest || (cost == fewest && len(p.name) > len(best)) {
-			best, fewest = p.name, cost
-		}
+// undeclaredError names the prefix that the fewest edits turn the start of name into.
+func (d *Dir) undeclaredError(name storeName) error {
+	segments := strings.Split(string(name), "/")
+	cost := func(p Prefix) int {
+		n := min(strings.Count(p.Name, "/")+1, len(segments))
+		return edits(strings.Join(segments[:n], "/"), p.Name)
 	}
-	return best
+	closest := slices.MinFunc(d.prefixes, func(a, b Prefix) int { return cmp.Compare(cost(a), cost(b)) })
+	return fmt.Errorf("%w: %q is under no declared prefix, the closest is %q", ErrInvalidName, name, closest.Name)
 }
 
 // edits is the Levenshtein distance between a and b.
@@ -200,24 +192,23 @@ func edits(a, b string) int {
 	return row[len(b)]
 }
 
-// resolve is the path of name with its links followed, so a rewrite replaces the file and not
-// a link to it. [os.Root] refuses a link that leaves root, a dangling one included.
-func (d *Dir) resolve(name string) (string, error) {
-	path := filepath.Join(d.root, name)
-	linked, err := d.hasLink(name)
+// resolve is the path of the store called name with its links followed, so a rewrite replaces
+// the file and not a link to it. [os.Root] refuses a link that leaves root, a dangling one
+// included.
+func (d *Dir) resolve(name storeName) (string, error) {
+	local := filepath.FromSlash(string(name))
+	path := filepath.Join(d.root, local)
+	linked, err := d.hasLink(local)
 	if err != nil || !linked {
 		return path, err
 	}
 	root, err := os.OpenRoot(d.root)
-	if errors.Is(err, fs.ErrNotExist) {
-		return followLinks(path)
-	}
 	if err != nil {
 		return "", err
 	}
-	for _, each := range []string{name, name + lockSuffix} {
+	for _, each := range []string{local, local + lockSuffix} {
 		if _, err := root.Stat(each); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return "", errors.Join(fmt.Errorf("%w: %w", ErrEscapes, err), root.Close())
+			return "", errors.Join(fmt.Errorf("%w: it leads outside the directory: %w", ErrInvalidName, err), root.Close())
 		}
 	}
 	if err := root.Close(); err != nil {
@@ -226,11 +217,11 @@ func (d *Dir) resolve(name string) (string, error) {
 	return followLinks(path)
 }
 
-// hasLink reports whether any part of name below root, or its lock file, is a link. Asking
-// first keeps [os.OpenRoot] out of the usual open.
-func (d *Dir) hasLink(name string) (bool, error) {
-	parts := []string{name + lockSuffix}
-	for p := name; p != "."; p = filepath.Dir(p) {
+// hasLink reports whether any part of the path local below root, or its lock file, is a link.
+// Asking first keeps [os.OpenRoot] out of the usual open.
+func (d *Dir) hasLink(local string) (bool, error) {
+	parts := []string{local + lockSuffix}
+	for p := local; p != "."; p = filepath.Dir(p) {
 		parts = append(parts, p)
 	}
 	for _, p := range parts {

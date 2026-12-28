@@ -20,16 +20,14 @@ func TestDir(t *testing.T) { suite.Run(t, new(DirSuite)) }
 
 func (s *DirSuite) SetupTest() { s.root = s.T().TempDir() }
 
-func (s *DirSuite) dir(prefixes ...DirOption) *Dir {
-	d, err := OpenDir(s.root, prefixes...)
+func (s *DirSuite) dir(prefixes ...Prefix) *Dir {
+	d, err := OpenDir(s.root, quiet, prefixes...)
 	require.NoError(s.T(), err)
 	return d
 }
 
-// envs declares a prefix whose stores hold env records.
-func envs(name string, opts ...Option) DirOption {
-	return Prefix(name, append([]Option{WithHolds("env")}, opts...)...)
-}
+// envs is a prefix whose stores hold env records.
+func envs(name string) Prefix { return Prefix{Name: name, Holds: "env"} }
 
 func (s *DirSuite) save(d *Dir, name string) error {
 	st, err := Open(d, name, envKey)
@@ -53,16 +51,17 @@ func (s *DirSuite) TestAPrefixCanBeAStore() {
 }
 
 func (s *DirSuite) TestTheLongestPrefixWinsAndTakesNothingFromAShorterOne() {
-	d := s.dir(envs("deploys", WithPerm(0o640), WithoutSync()), Prefix("deploys/history", WithHolds("deploy")))
-	_, o, err := d.place("deploys/staging")
+	deploys := Prefix{Name: "deploys", Holds: "env", Perm: 0o640, NoSync: true}
+	d := s.dir(deploys, Prefix{Name: "deploys/history", Holds: "deploy"})
+	p, err := d.prefix("deploys/staging")
 	require.NoError(s.T(), err)
-	assert.Equal(s.T(), options{holds: "env", perm: 0o640, noSync: true, log: o.log}, o)
-	_, o, err = d.place("deploys/history/staging")
+	assert.Equal(s.T(), deploys, p)
+	p, err = d.prefix("deploys/history/staging")
 	require.NoError(s.T(), err)
-	assert.Equal(s.T(), options{holds: "deploy", perm: 0o600, log: o.log}, o)
-	_, o, err = d.place("deploys/history-of-staging")
+	assert.Equal(s.T(), Prefix{Name: "deploys/history", Holds: "deploy", Perm: 0o600}, p)
+	p, err = d.prefix("deploys/history-of-staging")
 	require.NoError(s.T(), err)
-	assert.Equal(s.T(), "env", o.holds, "a prefix matches whole segments")
+	assert.Equal(s.T(), "env", p.Holds, "a prefix matches whole segments")
 }
 
 func (s *DirSuite) TestAnUndeclaredNameNamesTheClosestPrefix() {
@@ -74,7 +73,7 @@ func (s *DirSuite) TestAnUndeclaredNameNamesTheClosestPrefix() {
 		"deploys-old":            "deploys",
 	} {
 		err := s.save(d, name)
-		require.ErrorIs(s.T(), err, ErrUndeclared, name)
+		require.ErrorIs(s.T(), err, ErrInvalidName, name)
 		assert.ErrorContains(s.T(), err, `the closest is "`+closest+`"`, name)
 	}
 	left, err := os.ReadDir(s.root)
@@ -83,29 +82,34 @@ func (s *DirSuite) TestAnUndeclaredNameNamesTheClosestPrefix() {
 }
 
 func (s *DirSuite) TestTheDirectoryOfAPrefixIsNotAStore() {
-	require.ErrorIs(s.T(), s.save(s.dir(envs("deploys"), envs("deploys/history")), "deploys"), ErrBadName)
+	require.ErrorIs(s.T(), s.save(s.dir(envs("deploys"), envs("deploys/history")), "deploys"), ErrInvalidName)
 }
 
 func (s *DirSuite) TestEveryBadPrefixIsReportedAtOnce() {
-	_, err := OpenDir(s.root, envs("Deploys"), envs("jobs.jsonl"), envs("a"), envs("a"),
+	_, err := OpenDir(s.root, quiet, envs("Deploys"), envs("jobs.jsonl"), envs("a"), envs("a"),
 		envs("deploys/deploy-history"), envs("b//c"), envs("/abs"), envs("../up"), envs(""),
-		envs("mode", WithPerm(0)), envs("log", WithLog(nil)))
-	require.ErrorIs(s.T(), err, ErrBadName)
+		Prefix{Name: "mode", Holds: "env", Perm: fs.ModeDir | 0o700})
+	require.ErrorIs(s.T(), err, ErrInvalidName)
 	for _, want := range []string{`"Deploys" holds "D"`, `"jobs.jsonl" holds "."`, `"a" is declared twice`,
 		`"deploy-history" repeats its parent "deploys"`, `"b//c" has an empty segment`, `"/abs" has an empty segment`,
-		`"../up" holds "."`, `"" has an empty segment`, `prefix "mode" needs`, `prefix "log" needs`} {
+		`"../up" holds "."`, `"" has an empty segment`, `prefix "mode" has mode d`} {
 		assert.ErrorContains(s.T(), err, want)
 	}
-	_, err = OpenDir(s.root)
+	_, err = OpenDir(s.root, quiet)
 	require.Error(s.T(), err)
-	_, err = OpenDir("", envs("a"))
+	_, err = OpenDir("", quiet, envs("a"))
 	require.Error(s.T(), err)
 }
 
+func (s *DirSuite) TestADirectoryNeedsALogger() {
+	_, err := OpenDir(s.root, nil, envs("a"))
+	require.ErrorContains(s.T(), err, "needs a logger")
+}
+
 func (s *DirSuite) TestEveryPrefixSaysWhatItsStoresHold() {
-	_, err := OpenDir(s.root, Prefix("deploys"), envs("jobs"), Prefix("builds", WithoutSync()), Prefix("runs", WithHolds("")))
-	for _, name := range []string{"deploys", "builds", "runs"} {
-		require.ErrorContains(s.T(), err, `prefix "`+name+`" needs WithHolds`)
+	_, err := OpenDir(s.root, quiet, Prefix{Name: "deploys"}, envs("jobs"), Prefix{Name: "builds", NoSync: true})
+	for _, name := range []string{"deploys", "builds"} {
+		require.ErrorContains(s.T(), err, `prefix "`+name+`" needs Holds`)
 	}
 	assert.NotContains(s.T(), err.Error(), `"jobs"`)
 }
@@ -113,7 +117,7 @@ func (s *DirSuite) TestEveryPrefixSaysWhatItsStoresHold() {
 func (s *DirSuite) TestANameCannotLeaveTheRoot() {
 	d := s.dir(envs("envs"))
 	for _, name := range []string{"envs/../../x", "../x", "/etc/x", "envs/./x", "envs/", "envs/x.lock", `envs\x`, ""} {
-		require.ErrorIs(s.T(), s.save(d, name), ErrBadName, name)
+		require.ErrorIs(s.T(), s.save(d, name), ErrInvalidName, name)
 	}
 }
 
@@ -131,7 +135,7 @@ func (s *DirSuite) TestALinkCannotLeaveTheRoot() {
 	}
 	d := s.dir(envs("envs"))
 	for _, name := range []string{"envs/file", "envs/there/x", "envs/up", "envs/up/x", "envs/plain"} {
-		require.ErrorIs(s.T(), s.save(d, name), ErrEscapes, name)
+		require.ErrorIs(s.T(), s.save(d, name), ErrInvalidName, name)
 	}
 	left, err := os.ReadDir(outside)
 	require.NoError(s.T(), err)
@@ -146,7 +150,7 @@ func (s *DirSuite) TestASaveThroughALinkInsideTheRootKeepsTheLink() {
 	st, err := Open(d, "envs/two", envKey)
 	require.NoError(s.T(), err)
 	defer func() { require.NoError(s.T(), st.Close()) }()
-	st.compactFloor = 0
+	st.file.compactFloor = 0
 	for i := range 200 {
 		require.NoError(s.T(), st.Put(s.T().Context(), env{Name: "a", Tags: make([]string, i%2+1)}))
 	}
@@ -156,7 +160,7 @@ func (s *DirSuite) TestASaveThroughALinkInsideTheRootKeepsTheLink() {
 	one, err := Open(d, "envs/one", envKey)
 	require.NoError(s.T(), err)
 	defer func() { require.NoError(s.T(), one.Close()) }()
-	got, err := one.Load()
+	got, err := one.Load(s.T().Context())
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), []env{{Name: "a", Tags: make([]string, 2)}}, got)
 }
@@ -176,11 +180,19 @@ func (s *DirSuite) TestOpenNeedsADirectoryAndAKey() {
 	require.Error(s.T(), err)
 }
 
+// BenchmarkPlace is turning a store's name into its prefix and its path.
 func BenchmarkPlace(b *testing.B) {
-	d, err := OpenDir(b.TempDir(), envs("deploys"), envs("deploys/history"), envs("jobs"))
+	d, err := OpenDir(b.TempDir(), quiet, envs("deploys"), envs("deploys/history"), envs("jobs"))
 	require.NoError(b, err)
 	for b.Loop() {
-		if _, _, err := d.place("deploys/history/staging"); err != nil {
+		name, err := parseName("deploys/history/staging")
+		if err != nil {
+			b.Fatal(err)
+		}
+		if _, err := d.prefix(name); err != nil {
+			b.Fatal(err)
+		}
+		if _, err := d.resolve(name); err != nil {
 			b.Fatal(err)
 		}
 	}
