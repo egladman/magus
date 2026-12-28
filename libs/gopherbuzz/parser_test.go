@@ -963,7 +963,7 @@ func FuzzFrontEnd(f *testing.F) {
 		c := &checker{
 			types:    map[string]types.Type{},
 			required: map[*types.ObjectType][]string{},
-			base:     (*checkPrelude)(nil).sync(nil),
+			base:     (*checkPrelude)(nil).sync(nil, nil),
 		}
 		errs, _ := c.checkProgram(prog, nil, nil)
 		if c.inferCalls > 4*nodes {

@@ -668,18 +668,6 @@ type CheckoutReporter interface {
 	UnpublishedRevisions(ctx context.Context, dir, rev string, bases ...string) ([]string, error)
 }
 
-// LandingReporter is the capability to report whether a revision's changes have landed in
-// another, by content rather than by ancestry: a cherry-pick under a new id, or one folded
-// into a larger commit, has landed. Unlike the capabilities VCSDriver embeds it is
-// optional, and a driver that does not implement it cannot prove anything landed.
-type LandingReporter interface {
-	// UnlandedPaths returns the repo-relative paths rev changed since merge-base(rev, into)
-	// whose content in into differs from rev's, sorted; empty means every change rev made
-	// reads the same in into. It writes nothing to the repository. Revisions with no merge
-	// base are an error.
-	UnlandedPaths(ctx context.Context, dir, rev, into string) ([]string, error)
-}
-
 // DefaultRefReporter is the capability (sibling of RemoteReporter) to report the
 // repository's default branch, e.g. "main", independent of whatever branch is currently
 // checked out. Committed artifacts (MAGUS.md's forge links) use it so their URLs stay
@@ -906,7 +894,7 @@ type RangeReporter interface {
 	//
 	// Symmetric difference, not a two-dot comparison: the answer is what head added since it
 	// diverged, never what base gained meanwhile. A reviewer asking about a branch is asking what
-	// its author did, and two-dot would charge them for every commit that landed on the base while
+	// its author did, and two-dot would charge them for every commit the base gained while
 	// they were not looking.
 	//
 	// Reads what the repository already has and never fetches, matching BranchChanges. An
@@ -930,10 +918,11 @@ type RangeReporter interface {
 	// those with more than one parent. paths, when non-empty, keeps only the commits that
 	// changed one of those literal repository-relative paths.
 	RangeCommits(ctx context.Context, dir, base, head string, paths []string) ([]Commit, error)
-	// MissingCommits counts head's commits branch lacks a copy of, by ancestry,
-	// content or a same-subject commit carrying its changed lines. Reverted
-	// work reads as held. So does a squash: one commit with every net line.
-	// A commit with only some of them holds nothing.
+	// MissingCommits counts head's commits branch lacks. It is zero when
+	// [vcs.Reached] finds head's changes on branch, so a squash and reverted
+	// work miss nothing. Otherwise a commit counts unless a branch commit by
+	// its author, with its subject, carries its changed lines; a merge never
+	// counts.
 	MissingCommits(ctx context.Context, dir, branch, head string) (int, error)
 }
 
@@ -1051,7 +1040,7 @@ type ConflictResolver interface {
 //
 // Every backend magus ships implements it.
 type RevisionFileReader interface {
-	// ReadFileAt returns the content of a root-relative slash path at rev, EXACTLY as the
+	// ReadRevisionFile returns the content of a root-relative slash path at rev, EXACTLY as the
 	// revision holds it: no trimming, and a trailing newline is part of the file.
 	//
 	// rev is a backend-native revision expression. Empty means "the committed revision",
@@ -1061,18 +1050,18 @@ type RevisionFileReader interface {
 	//
 	// A path absent at that revision is an error, not empty content: the caller cannot
 	// tell those apart otherwise.
-	ReadFileAt(ctx context.Context, root, rev, path string) (string, error)
+	ReadRevisionFile(ctx context.Context, root, rev, path string) (string, error)
 }
 
 // RevisionLister lists the files a revision holds under one directory,
-// without materializing a tree. With ReadFileAt it reads a subtree at a
+// without materializing a tree. With ReadRevisionFile it reads a subtree at a
 // revision, as the contract digest of an authority does (ADR 0045).
 //
 // It is optional: VCSDriver does not embed it, and a caller asserts it.
 type RevisionLister interface {
-	// ListFilesAt is the sorted root-relative paths of each file rev holds
-	// under dir, rev spelled as for ReadFileAt. An absent dir lists nothing.
-	ListFilesAt(ctx context.Context, root, rev, dir string) ([]string, error)
+	// ListRevisionFiles is the sorted root-relative paths of each file rev holds
+	// under subdir, rev spelled as for ReadRevisionFile. An absent subdir lists nothing.
+	ListRevisionFiles(ctx context.Context, root, rev, subdir string) ([]string, error)
 }
 
 // RevisionExporter is the capability to materialize a revision's tracked files into a

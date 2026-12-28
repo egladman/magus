@@ -20,7 +20,7 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
-	"github.com/egladman/magus/libs/xdg"
+	"github.com/egladman/magus/state"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
@@ -66,7 +66,7 @@ func landingCandidate(row job.Job) bool {
 func (s *Store) landings(ctx context.Context, rows []job.Job, now int64) map[string]landing {
 	probe := s.landed
 	if probe == nil {
-		probe = s.landedOnBase
+		probe = s.reachedBase
 	}
 	var log probeLog
 	var history map[string]landingProbe
@@ -114,7 +114,7 @@ func (s *Store) landings(ctx context.Context, rows []job.Job, now int64) map[str
 		pctx, cancel := context.WithTimeout(ctx, landingProbeTimeout)
 		reason := probe(pctx, row)
 		if reason == "" {
-			reason = s.landedInIntegration(pctx, row, rows)
+			reason = s.reachedIntegration(pctx, row, rows)
 		}
 		cancel()
 		if reason != "" {
@@ -190,8 +190,8 @@ func (s *Store) writeLandingProbes(log probeLog, next map[string]landingProbe) e
 	return codeclines.Rewrite(path, all, 0o644)
 }
 
-// landedOnBase checks local content because squash merges can hide ancestry. It uses the full checkout diff because a job may report only some paths.
-func (s *Store) landedOnBase(ctx context.Context, row job.Job) string {
+// reachedBase checks local content because squash merges can hide ancestry. It uses the full checkout diff because a job may report only some paths.
+func (s *Store) reachedBase(ctx context.Context, row job.Job) string {
 	if s.root == "" {
 		return ""
 	}
@@ -211,16 +211,16 @@ func (s *Store) landedOnBase(ctx context.Context, row job.Job) string {
 	if err != nil {
 		return ""
 	}
-	paths, held := contentLanded(ctx, driver, row, head, s.root, base)
+	paths, held := reachedContent(ctx, driver, row, head, s.root, base)
 	if paths == 0 {
 		return ""
 	}
-	return fmt.Sprintf("its work landed on %s at %s: the %d changed path(s) at %s in %s %s",
+	return fmt.Sprintf("its work reached %s at %s: the %d changed path(s) at %s in %s %s",
 		res.Base, shortRevision(base), paths, shortRevision(head), row.CheckoutRoot, held)
 }
 
-// landedInIntegration checks the live integration checkout that names this worker. It can contain the work before the base does.
-func (s *Store) landedInIntegration(ctx context.Context, row job.Job, rows []job.Job) string {
+// reachedIntegration checks the live integration checkout that names this worker. It can contain the work before the base does.
+func (s *Store) reachedIntegration(ctx context.Context, row job.Job, rows []job.Job) string {
 	for _, into := range rows {
 		if into.State != job.StateRunning || into.CheckoutRoot == "" || !slices.Contains(into.Integrates, row.ID) {
 			continue
@@ -241,16 +241,17 @@ func (s *Store) landedInIntegration(ctx context.Context, row job.Job, rows []job
 		if err != nil {
 			continue
 		}
-		if paths, held := contentLanded(ctx, driver, row, head, into.CheckoutRoot, tip); paths > 0 {
-			return fmt.Sprintf("its work landed in integration job %s at %s: the %d changed path(s) at %s in %s %s",
+		if paths, held := reachedContent(ctx, driver, row, head, into.CheckoutRoot, tip); paths > 0 {
+			return fmt.Sprintf("its work reached integration job %s at %s: the %d changed path(s) at %s in %s %s",
 				into.ID, shortRevision(tip), paths, shortRevision(head), row.CheckoutRoot, held)
 		}
 	}
 	return ""
 }
 
-// contentLanded counts changed paths only if all were committed and match the target or would leave it unchanged. The second case covers later edits.
-func contentLanded(ctx context.Context, driver types.VCSDriver, row job.Job, head types.Commit, targetRoot string, target types.Commit) (paths int, held string) {
+// reachedContent counts changed paths only if all were committed and target
+// holds them ([vcs.Reached]); held words how, for an end reason.
+func reachedContent(ctx context.Context, driver types.VCSDriver, row job.Job, head types.Commit, targetRoot string, target types.Commit) (paths int, held string) {
 	checkpoint := checkpointRevision(row.Checkpoint)
 	// A checkout on target holds target's content, not work of its own: every path
 	// reads the same there whatever the row did.
@@ -266,34 +267,32 @@ func contentLanded(ctx context.Context, driver types.VCSDriver, row job.Job, hea
 	if err != nil || len(changed) == 0 {
 		return 0, ""
 	}
-	off, err := vcs.DifferingPaths(ctx, driver, targetRoot, head.ID, target.ID, changed)
-	switch {
-	case err != nil:
+	reach, err := vcs.Reached(ctx, driver, targetRoot, target.ID, head.ID, vcs.Since(checkpoint))
+	if err != nil || !reach.Held {
 		return 0, ""
-	case len(off) == 0:
+	}
+	switch reach.By {
+	case vcs.ReachSame:
+		// A head already in target's history reads as the same however target
+		// edited its paths since, so the paths are read again to say which.
+		off, err := vcs.DifferingPaths(ctx, driver, targetRoot, head.ID, target.ID, changed)
+		if err != nil {
+			return 0, ""
+		}
 		held = "read the same there"
-	case mergeChangesNothing(ctx, driver, targetRoot, checkpoint, head, target):
-		held = fmt.Sprintf("merge there changing nothing, though %d read otherwise since the base edited them", len(off))
-	default:
-		return 0, ""
+		if len(off) > 0 {
+			held = fmt.Sprintf("are in its history, though %d read otherwise since the base edited them", len(off))
+		}
+	case vcs.ReachMerge:
+		held = fmt.Sprintf("merge there changing nothing, though %d read otherwise since the base edited them", len(reach.Differ))
+	case vcs.ReachCommit:
+		held = fmt.Sprintf("read the same at one commit there, though %d read otherwise since the base edited them", len(reach.Differ))
 	}
 	committed, err := vcs.DifferingPaths(ctx, driver, row.CheckoutRoot, checkpoint, head.ID, changed)
 	if err != nil || len(committed) < len(changed) {
 		return 0, ""
 	}
 	return len(changed), held
-}
-
-// mergeChangesNothing reports whether merging what head changed since
-// checkpoint onto target leaves target's tree as it is, with no conflict.
-// A backend that cannot merge trees reports false.
-func mergeChangesNothing(ctx context.Context, driver types.VCSDriver, root, checkpoint string, head, target types.Commit) bool {
-	merged, err := driver.MergeTrees(ctx, root, types.TreeMerge{Base: checkpoint, Ours: target.ID, Theirs: head.ID, TextOnly: true})
-	if err != nil || len(merged.Conflicts) > 0 {
-		return false
-	}
-	tree, err := driver.TreeID(ctx, root, target.ID)
-	return err == nil && tree != "" && tree == merged.Tree
 }
 
 // Unmerged is [UnmergedAgainst] with no change list, so work an open change
@@ -305,7 +304,7 @@ func Unmerged(ctx context.Context, root string, rows []job.Job, tries job.Attemp
 }
 
 // UnmergedAgainst reports the work of job trees forked from root that no
-// base, open change or merged change in open holds ([reached], [mergedHeads]).
+// base, open change or merged change in open holds ([vcs.Reached], [mergedHeads]).
 // An answer stands until a head or base moves. A read spends [unmergedBudget] at
 // most, so a stop hook can call it; Unknown names what it left unread.
 // tries holds each row's filed result.
@@ -677,27 +676,28 @@ func (r *unmergedRead) check(ctx context.Context, rr *unmergedRow, row job.Job) 
 }
 
 // holds reports whether the branch, the remote default branch or an open
-// change holds f's head's content ([reached]). A merged change may hold the
+// change holds f's head's content ([vcs.Reached]). A merged change may hold the
 // head itself. Else it counts the commits the branch lacks.
 func (r *unmergedRead) holds(ctx context.Context, f *unmergedFact) (bool, int, error) {
-	held, missing, err := reachedPastCheckpoint(ctx, r.driver, r.root, r.tip, f.Head, f.Checkpoint)
-	if err != nil || held {
-		return held, missing, err
+	since := vcs.Since(f.Checkpoint)
+	own, err := vcs.Reached(ctx, r.driver, r.root, r.tip, f.Head, since)
+	if err != nil || own.Held {
+		return own.Held, own.Missing, err
 	}
 	if r.remote != "" {
-		if held, _, err = reachedPastCheckpoint(ctx, r.driver, r.root, r.remote, f.Head, f.Checkpoint); err != nil || held {
-			return held, 0, err
+		if there, err := vcs.Reached(ctx, r.driver, r.root, r.remote, f.Head, since); err != nil || there.Held {
+			return there.Held, 0, err
 		}
 	}
 	for _, c := range r.changes {
-		if held, _, err = reachedPastCheckpoint(ctx, r.driver, r.root, c.Head, f.Head, f.Checkpoint); err == nil && held {
+		if there, err := vcs.Reached(ctx, r.driver, r.root, c.Head, f.Head, since); err == nil && there.Held {
 			return true, 0, nil
 		}
 	}
 	if r.merged.holding(ctx, f.Head) != "" {
 		return true, 0, nil
 	}
-	return false, missing, nil
+	return false, own.Missing, nil
 }
 
 // facts is what row's work leaves off the branch: uncommitted paths, commits,
@@ -784,11 +784,11 @@ func unmergedKey(id, branch string) string { return fmt.Sprintf("%s\x00%s", id, 
 // unmergedFactsPath is "" when no state dir answers, which only costs the
 // stored answers.
 func unmergedFactsPath(root string) string {
-	base, err := xdg.StateDir()
+	base, err := state.Base()
 	if err != nil {
 		return ""
 	}
-	dir, err := vcs.StateDir(base, "jobs", root)
+	dir, err := state.Dir(base, "jobs", root)
 	if err != nil {
 		return ""
 	}

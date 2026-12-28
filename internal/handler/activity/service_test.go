@@ -67,7 +67,7 @@ func seedTrail(t *testing.T) (dir, respRef string) {
 	respRef = response.Ref
 	recorder.AppendCall(withSecrets(t.Context()), dir, journal.Call{
 		Time: time.UnixMilli(1), Kind: journal.CallKindMCPTool, UserAgent: "claude-code/1.2.3",
-		Origin: jobtypes.Origin{EntryPoint: jobtypes.EntryPointMCP, Host: "claude"},
+		Origin: jobtypes.Origin{EntryPoint: jobtypes.EntryPointMCP, Harness: "claude"},
 		Name:   "client", Outcome: journal.OutcomeOK,
 		Response: response, Preview: "the result body", Duration: 12 * time.Millisecond,
 	})
@@ -87,8 +87,8 @@ func seedTrail(t *testing.T) (dir, respRef string) {
 	verdict := recorder.WritePayload(withSecrets(t.Context()), dir, "agent", agentRespBody)
 	recorder.AppendCall(withSecrets(t.Context()), dir, journal.Call{
 		Time: time.UnixMilli(4), Kind: journal.CallKindAgentCommand, Workspace: "/ws/a",
-		Origin: jobtypes.Origin{EntryPoint: jobtypes.EntryPointHook, Host: "codex", Session: "abc", Agent: "a1"},
-		Lease:  "fleet/a", LeaseFrom: jobtypes.LeaseSourceMarker,
+		Origin: jobtypes.Origin{EntryPoint: jobtypes.EntryPointHook, Harness: "codex", Session: "abc", Agent: "a1"},
+		Lease:  "fleet/a", LeaseFrom: jobtypes.LeaseSourceCheckout,
 		Name: "Bash", Outcome: journal.OutcomeOK, Request: request, Response: verdict, Preview: "guard: deny",
 	})
 	return dir, respRef
@@ -106,12 +106,12 @@ func TestListActivityEvents_MapsAndOrdersNewestFirst(t *testing.T) {
 	assert.Equal(t, "Bash", events[0].GetAction())
 	assert.Equal(t, activityv1.Kind_KIND_AGENT_COMMAND, events[0].GetKind())
 	user := recorder.LocalOrigin(t.Context()).User
-	assert.Equal(t, jobtypes.Origin{User: user, Host: "codex", Agent: "a1"}.Label(), events[0].GetActor())
+	assert.Equal(t, jobtypes.Origin{User: user, Harness: "codex", Agent: "a1"}.Label(), events[0].GetActor())
 	assert.Equal(t, user, events[0].GetUser(), "the OS account rides the wire on its own field")
 	assert.Equal(t, "hook", events[0].GetEntryPoint())
 	assert.Equal(t, "a1", events[0].GetAgent())
 	assert.Equal(t, "fleet/a", events[0].GetUnit())
-	assert.Equal(t, "marker", events[0].GetLeaseFrom(), "which source answered the lease rides beside it")
+	assert.Equal(t, "checkout", events[0].GetLeaseFrom(), "which source answered the lease rides beside it")
 	assert.Equal(t, "codex", events[0].GetHost())
 	assert.Equal(t, "abc", events[0].GetSession())
 	assert.Equal(t, "/ws/a", events[0].GetWorkspace())
@@ -142,10 +142,10 @@ func TestListActivityEvents_MapsAndOrdersNewestFirst(t *testing.T) {
 }
 
 func TestEncodeHost_RecordedHostWinsAndMCPFallsBackToUserAgent(t *testing.T) {
-	assert.Equal(t, "codex", encodeHost(journal.Call{Kind: journal.CallKindAgentCommand, Origin: jobtypes.Origin{Host: "codex"}}))
+	assert.Equal(t, "codex", encodeHost(journal.Call{Kind: journal.CallKindAgentCommand, Origin: jobtypes.Origin{Harness: "codex"}}))
 	assert.Equal(t, "claude-code/1.2.3", encodeHost(journal.Call{Kind: journal.CallKindMCPTool, UserAgent: "claude-code/1.2.3"}))
 	// A recorded host is what its producer observed, so it wins over the header reading.
-	assert.Equal(t, "codex", encodeHost(journal.Call{Kind: journal.CallKindMCPTool, Origin: jobtypes.Origin{Host: "codex"}, UserAgent: "curl/8"}))
+	assert.Equal(t, "codex", encodeHost(journal.Call{Kind: journal.CallKindMCPTool, Origin: jobtypes.Origin{Harness: "codex"}, UserAgent: "curl/8"}))
 	// Only an MCP call's User-Agent stands in for a host; no other kind borrows one.
 	assert.Empty(t, encodeHost(journal.Call{Kind: journal.CallKindServerActivity, UserAgent: "curl/8"}))
 	assert.Empty(t, encodeHost(journal.Call{Kind: journal.CallKindAgentCommand}))
@@ -594,7 +594,7 @@ func TestWatchActivityEventsMergesThreeProducersForOneJob(t *testing.T) {
 	dir := t.TempDir()
 	recorder.AppendCall(withSecrets(t.Context()), dir, journal.Call{
 		Time: time.UnixMilli(10), Kind: journal.CallKindAgentCommand, Name: "edit",
-		Lease: "pwa/job-watch", Origin: jobtypes.Origin{Session: "s1", Host: "claude-code"},
+		Lease: "pwa/job-watch", Origin: jobtypes.Origin{Session: "s1", Harness: "claude-code"},
 		Outcome: journal.OutcomeOK, Preview: "guard: deny",
 	})
 	recorder.AppendCall(withSecrets(t.Context()), dir, journal.Call{

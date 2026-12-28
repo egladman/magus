@@ -103,7 +103,7 @@ func (v gitVCS) Regions(ctx context.Context, root, base string, files []job.File
 			}
 			var body []byte
 			if side == job.RegionOld {
-				text, err := v.ReadFileAt(ctx, root, base, f.path)
+				text, err := v.ReadRevisionFile(ctx, root, base, f.path)
 				if err != nil {
 					return placement{}, err
 				}

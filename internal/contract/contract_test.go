@@ -175,7 +175,7 @@ func (s *DigestSuite) writeLock() string {
 // revisionFiles is version control holding each revision's files by path.
 type revisionFiles map[string]map[string]string
 
-func (r revisionFiles) ReadFileAt(_ context.Context, _, rev, p string) (string, error) {
+func (r revisionFiles) ReadRevisionFile(_ context.Context, _, rev, p string) (string, error) {
 	body, ok := r[rev][p]
 	if !ok {
 		return "", fmt.Errorf("%s is absent at %s", p, rev)
@@ -183,7 +183,7 @@ func (r revisionFiles) ReadFileAt(_ context.Context, _, rev, p string) (string, 
 	return body, nil
 }
 
-func (r revisionFiles) ListFilesAt(_ context.Context, _, rev, dir string) ([]string, error) {
+func (r revisionFiles) ListRevisionFiles(_ context.Context, _, rev, dir string) ([]string, error) {
 	files, ok := r[rev]
 	if !ok {
 		return nil, fmt.Errorf("unknown revision %s", rev)

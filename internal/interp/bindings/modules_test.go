@@ -1,8 +1,10 @@
 package bindings
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,6 +29,7 @@ import (
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 func writeMagusfile(t *testing.T, dir, body string) {
@@ -1861,6 +1864,219 @@ export fun check(ctx: magus\Context, args: [str]) > void !> any {
 }`)
 	_, runErr := interp.RunDir(testContext(), dir, "check", nil)
 	require.NoError(t, runErr, "term.notify with a LogLevel case")
+}
+
+// logSinkSuite pins log\sink, the first host function whose parameter is a Buzz
+// protocol. The host logger is slog's process default, so it cannot run in parallel.
+type logSinkSuite struct {
+	suite.Suite
+	host     bytes.Buffer
+	previous *slog.Logger
+}
+
+func TestLogSinkSuite(t *testing.T) {
+	suite.Run(t, new(logSinkSuite))
+}
+
+func (s *logSinkSuite) SetupTest() {
+	s.host.Reset()
+	s.previous = slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&s.host, &slog.HandlerOptions{Level: slog.LevelDebug - 4})))
+}
+
+func (s *logSinkSuite) TearDownTest() { slog.SetDefault(s.previous) }
+
+// recorderLogger declares Recorder, a Logger that appends each call to seen.
+const recorderLogger = `
+import "log";
+
+final seen: mut [str] = mut [];
+
+object<log\Logger> Recorder {
+    name: str = "first",
+
+    fun at(level: log\LogLevel, message: str, attrs: {str: any} = {<str: any>}) > void !> any {
+        seen.append("{this.name} at {level.value} {message} {attrs.len()}");
+    }
+    fun debug(message: str, attrs: {str: any} = {<str: any>}) > void {
+        seen.append("{this.name} debug {message} {attrs.len()}");
+    }
+    fun error(message: str, attrs: {str: any} = {<str: any>}) > void {
+        seen.append("{this.name} error {message} {attrs.len()}");
+    }
+    fun info(message: str, attrs: {str: any} = {<str: any>}) > void {
+        seen.append("{this.name} info {message} {attrs.len()}");
+    }
+    fun trace(message: str, attrs: {str: any} = {<str: any>}) > void {
+        seen.append("{this.name} trace {message} {attrs.len()}");
+    }
+    fun warn(message: str, attrs: {str: any} = {<str: any>}) > void {
+        seen.append("{this.name} warn {message} {attrs.len()}");
+    }
+}
+`
+
+// run executes code in a fresh script session and returns what Recorder saw.
+func (s *logSinkSuite) run(code string) ([]any, error) {
+	sess := scriptSession(s.T())
+	err := sess.Exec(context.Background(), code)
+	seen, convErr := ffi.ValueToAny(sess.GetGlobal("seen"))
+	s.Require().NoError(convErr)
+	calls, _ := seen.([]any)
+	return calls, err
+}
+
+func (s *logSinkSuite) TestTheSixFunctionsReachTheInstalledLogger() {
+	seen, err := s.run(recorderLogger + `
+fun run() > void {
+    log\sink(Recorder{});
+    log\trace("t");
+    log\debug("d");
+    log\info("i", attrs: {"n": 1});
+    log\warn("w");
+    log\error("e");
+    try {
+        log\at(log\LogLevel.warn, message: "a", attrs: {"n": 1, "m": 2});
+    } catch (err: any) {
+        seen.append("raised {err}");
+    }
+}
+run();
+`)
+	s.Require().NoError(err)
+	s.Equal([]any{
+		"first trace t 0", "first debug d 0", "first info i 1",
+		"first warn w 0", "first error e 0", "first at warn a 2",
+	}, seen)
+	s.Empty(s.host.String(), "the host logger is not written to while a sink is installed")
+}
+
+func (s *logSinkSuite) TestWithNoSinkTheHostLoggerReceivesTheCall() {
+	seen, err := s.run(recorderLogger + `
+fun run() > void {
+    log\info("plain", attrs: {"n": 1});
+    try {
+        log\at(log\LogLevel.warn, message: "levelled");
+    } catch (err: any) {
+        seen.append("raised {err}");
+    }
+}
+run();
+`)
+	s.Require().NoError(err)
+	s.Empty(seen)
+	s.Contains(s.host.String(), "level=INFO msg=plain n=1")
+	s.Contains(s.host.String(), "level=WARN msg=levelled")
+}
+
+func (s *logSinkSuite) TestASecondSinkReplacesTheFirst() {
+	seen, err := s.run(recorderLogger + `
+fun run() > void {
+    log\sink(Recorder{});
+    log\info("one");
+    log\sink(Recorder{ name = "second" });
+    log\info("two");
+}
+run();
+`)
+	s.Require().NoError(err)
+	s.Equal([]any{"first info one 0", "second info two 0"}, seen)
+}
+
+// A logger that calls log\info reaches the host, not itself.
+func (s *logSinkSuite) TestALoggerCanForwardToTheHost() {
+	_, err := s.run(recorderLogger + `
+object<log\Logger> Prefixer {
+    fun at(level: log\LogLevel, message: str, attrs: {str: any} = {<str: any>}) > void !> any {
+        log\at(level, message: "[p] {message}", attrs: attrs);
+    }
+    fun debug(message: str, attrs: {str: any} = {<str: any>}) > void { log\debug("[p] {message}", attrs: attrs); }
+    fun error(message: str, attrs: {str: any} = {<str: any>}) > void { log\error("[p] {message}", attrs: attrs); }
+    fun info(message: str, attrs: {str: any} = {<str: any>}) > void { log\info("[p] {message}", attrs: attrs); }
+    fun trace(message: str, attrs: {str: any} = {<str: any>}) > void { log\trace("[p] {message}", attrs: attrs); }
+    fun warn(message: str, attrs: {str: any} = {<str: any>}) > void { log\warn("[p] {message}", attrs: attrs); }
+}
+
+fun run() > void {
+    log\sink(Prefixer{});
+    log\info("built", attrs: {"n": 1});
+    log\info("again");
+}
+run();
+`)
+	s.Require().NoError(err)
+	s.Contains(s.host.String(), `msg="[p] built" n=1`)
+	s.Contains(s.host.String(), `msg="[p] again"`)
+}
+
+// A child shares its parent's log module, and a sink belongs to the session
+// that received the call.
+func (s *logSinkSuite) TestAChildsSinkLeavesItsParentsLogFunctionsUntouched() {
+	parent := scriptSession(s.T())
+	ctx := context.Background()
+	s.Require().NoError(parent.Exec(ctx, `import "log";`))
+
+	child := parent.NewChild()
+	s.T().Cleanup(func() { _ = child.Close() })
+	s.Require().NoError(child.Exec(ctx, recorderLogger+`
+fun run() > void {
+    log\sink(Recorder{});
+    log\info("in the child");
+}
+run();
+`))
+	seen, err := ffi.ValueToAny(child.GetGlobal("seen"))
+	s.Require().NoError(err)
+	s.Equal([]any{"first info in the child 0"}, seen)
+
+	s.Require().NoError(parent.Exec(ctx, `
+fun run() > void {
+    log\info("in the parent");
+}
+run();
+`))
+	seen, err = ffi.ValueToAny(child.GetGlobal("seen"))
+	s.Require().NoError(err)
+	s.Equal([]any{"first info in the child 0"}, seen, "the parent's call reached the child's logger")
+	s.Contains(s.host.String(), `msg="in the parent"`)
+}
+
+// lookalikeLogger has every method of Logger and does not declare the protocol.
+const lookalikeLogger = `
+object Lookalike {
+    fun at(level: log\LogLevel, message: str, attrs: {str: any} = {<str: any>}) > void !> any {}
+    fun debug(message: str, attrs: {str: any} = {<str: any>}) > void {}
+    fun error(message: str, attrs: {str: any} = {<str: any>}) > void {}
+    fun info(message: str, attrs: {str: any} = {<str: any>}) > void {}
+    fun trace(message: str, attrs: {str: any} = {<str: any>}) > void {}
+    fun warn(message: str, attrs: {str: any} = {<str: any>}) > void {}
+}
+`
+
+func (s *logSinkSuite) TestTheCheckerRefusesAnObjectThatDoesNotDeclareTheProtocol() {
+	_, err := s.run(recorderLogger + lookalikeLogger + `
+fun run() > void {
+    log\sink(Lookalike{});
+}
+run();
+`)
+	s.Require().Error(err)
+	s.Contains(err.Error(), "Logger")
+}
+
+// The checker cannot see through any, so the binding asks Session.Conforms.
+func (s *logSinkSuite) TestTheBindingRefusesAnObjectThatDoesNotDeclareTheProtocol() {
+	seen, err := s.run(recorderLogger + lookalikeLogger + `
+fun run() > void {
+    final hidden: any = Lookalike{};
+    log\sink(hidden);
+    log\info("after");
+}
+run();
+`)
+	s.Require().Error(err)
+	s.Contains(err.Error(), `log.sink: logger must be an object declared as object<log\Logger>, got Lookalike`)
+	s.Empty(seen)
 }
 
 // BenchmarkBindingsDeclareMagusTypes declares the magus mirrors into a fresh session,

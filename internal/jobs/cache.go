@@ -7,11 +7,10 @@ import (
 
 	"github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
-	"github.com/egladman/magus/libs/xdg"
-	"github.com/egladman/magus/vcs"
+	"github.com/egladman/magus/state"
 )
 
-// missingCommitsFile holds [reached] answers beside jobs.jsonl. An answer
+// missingCommitsFile holds [vcs.Reached] answers beside jobs.jsonl. An answer
 // depends only on its two commits, so none goes stale. The last line per pair
 // is its entry. Its name keeps a commit-copy answer from being read as one.
 const missingCommitsFile = "reached-from.jsonl"
@@ -107,11 +106,11 @@ func (c *missingCache) write(revs ...string) error {
 
 // missingCommitsPath is "" when no state dir answers.
 func missingCommitsPath(root string) string {
-	base, err := xdg.StateDir()
+	base, err := state.Base()
 	if err != nil {
 		return ""
 	}
-	dir, err := vcs.StateDir(base, "jobs", root)
+	dir, err := state.Dir(base, "jobs", root)
 	if err != nil {
 		return ""
 	}

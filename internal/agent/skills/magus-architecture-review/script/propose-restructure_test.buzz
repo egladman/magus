@@ -1,5 +1,5 @@
 import "std";
-import "./hack/dev/show-restructure-options" as opts;
+import "./propose-restructure" as opts;
 
 fun fixture() > {str: [str]} {
     return {

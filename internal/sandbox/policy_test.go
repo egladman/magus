@@ -278,7 +278,7 @@ func TestDenialLandsOnTheTrail(t *testing.T) {
 // boundary was hit and whether it was bound or only claimed.
 func TestDenialNamesTheLeaseThatNarrowedThePolicy(t *testing.T) {
 	base := t.TempDir()
-	policy := &Policy{Lease: "fleet/worker-3", LeaseFrom: job.LeaseSourceMarker}
+	policy := &Policy{Lease: "fleet/worker-3", LeaseFrom: job.LeaseSourceCheckout}
 	ctx := recorder.ContextWithBase(testkit.WithEnvResolver(t.Context()), base)
 
 	require.Error(t, policy.CheckExec(ctx, "/definitely/not/allowed/f"))
@@ -290,7 +290,7 @@ func TestDenialNamesTheLeaseThatNarrowedThePolicy(t *testing.T) {
 		Kind:      journal.CallKindSandboxDenial,
 		Origin:    events[0].Origin,
 		Lease:     "fleet/worker-3",
-		LeaseFrom: job.LeaseSourceMarker,
+		LeaseFrom: job.LeaseSourceCheckout,
 		Name:      "exec of /definitely/not/allowed/f",
 		Outcome:   journal.OutcomeError,
 		Error:     events[0].Error,

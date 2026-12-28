@@ -3388,36 +3388,6 @@ func TestGitUnpublishedRevisions(t *testing.T) {
 	require.Error(t, err)
 }
 
-// A worker's change has landed once every path it touched reads the same in the root's
-// HEAD, whatever ids carried it there and whatever else came with them.
-func TestGitUnlandedPaths(t *testing.T) {
-	root := testkit.NewRepository(t, map[string]string{"a.txt": "a\n", "b.txt": "b\n"})
-	worker := root.AddWorktree("worker")
-	require.NoError(t, os.Remove(worker.Path("b.txt")))
-	picked := worker.Commit("work", map[string]string{"a.txt": "a2\n", "c.txt": "c\n"})
-	var g types.LandingReporter = gitVCS{}
-
-	got, err := g.UnlandedPaths(t.Context(), root.Root(), picked, "HEAD")
-	require.NoError(t, err)
-	assert.Equal(t, []string{"a.txt", "b.txt", "c.txt"}, got, "nothing landed yet; the deletion counts")
-
-	root.Git("cherry-pick", "--no-commit", picked)
-	root.Commit("pick", map[string]string{"d.txt": "extra\n"})
-	objects := root.Git("count-objects")
-	got, err = g.UnlandedPaths(t.Context(), root.Root(), picked, "HEAD")
-	require.NoError(t, err)
-	assert.Empty(t, got, "a pick under a new id with an extra file landed")
-	assert.Equal(t, objects, root.Git("count-objects"), "the comparison writes no object")
-
-	root.Commit("edit", map[string]string{"c.txt": "changed\n"})
-	got, err = g.UnlandedPaths(t.Context(), root.Root(), picked, "HEAD")
-	require.NoError(t, err)
-	assert.Equal(t, []string{"c.txt"}, got)
-
-	_, err = g.UnlandedPaths(t.Context(), root.Root(), picked, "")
-	require.Error(t, err)
-}
-
 // A checkout reached through a symlink that lands inside the repository is inside it.
 func TestCreateCheckoutResolvesSymlinksBeforeRefusingAPathInside(t *testing.T) {
 	dir := testkit.NewRepository(t, map[string]string{"a.txt": "a\n"}).Root()
@@ -3622,7 +3592,7 @@ func TestAnObjectPlantedInTheStore(t *testing.T) {
 		plantObject(t, f.clone, blob, "blob", "forged\n")
 
 		require.NoError(t, g.FetchCommit(t.Context(), f.clone, "origin", head))
-		got, err := g.ReadFileAt(t.Context(), f.clone, head, "new.txt")
+		got, err := g.ReadRevisionFile(t.Context(), f.clone, head, "new.txt")
 		require.NoError(t, err)
 		assert.Equal(t, "forged\n", got)
 	})
@@ -3637,7 +3607,7 @@ func TestAnObjectPlantedInTheStore(t *testing.T) {
 		writeRepositoryFile(t, root, "a.txt", "merged\n")
 		id, err := g.Commit(t.Context(), root, types.CheckoutCommit{CommitMeta: types.CommitMeta{Message: "m", Author: queueIdentity, Committer: queueIdentity}, Paths: []string{"a.txt"}})
 		require.NoError(t, err)
-		got, err := g.ReadFileAt(t.Context(), root, id, "a.txt")
+		got, err := g.ReadRevisionFile(t.Context(), root, id, "a.txt")
 		require.NoError(t, err)
 		assert.Equal(t, "forged\n", got)
 	})
@@ -3735,7 +3705,7 @@ func TestACandidateBuildsOnTheCommitOfTheOneBeneathIt(t *testing.T) {
 
 	top, err := buildStack(t, root)
 	require.NoError(t, err)
-	got, err := gitVCS{}.ReadFileAt(t.Context(), root, top, "m7.txt")
+	got, err := gitVCS{}.ReadRevisionFile(t.Context(), root, top, "m7.txt")
 	require.NoError(t, err)
 	assert.Contains(t, got, "m7 five\n")
 	assert.Contains(t, got, "m7 forty-five\n")
@@ -3908,7 +3878,7 @@ func TestGitObjectBatchReadsCommittedFiles(t *testing.T) {
 	defer func() { require.NoError(t, batch.Close()) }()
 
 	for _, rel := range []string{"magusfile.buzz", "hack/policy/guard.buzz"} {
-		want, err := gitVCS{}.ReadFileAt(t.Context(), dir, "HEAD", rel)
+		want, err := gitVCS{}.ReadRevisionFile(t.Context(), dir, "HEAD", rel)
 		require.NoError(t, err)
 		got, err := batch.Read(rel)
 		require.NoError(t, err)

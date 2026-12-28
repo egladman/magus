@@ -24,8 +24,8 @@ func (s *ContentIDSuite) SetupTest() {
 	s.head = gitTestOutput(s.T(), s.dir, "rev-parse", "HEAD")
 }
 
-func (s *ContentIDSuite) TestContentIDsAtNamesBlobsAndSkipsWhatTheRevisionLacks() {
-	got, err := gitVCS{}.ContentIDsAt(s.T().Context(), s.dir, s.head, []string{"a.txt", "dir/b.txt", "dir", "missing.txt"})
+func (s *ContentIDSuite) TestRevisionContentIDsNamesBlobsAndSkipsWhatTheRevisionLacks() {
+	got, err := gitVCS{}.RevisionContentIDs(s.T().Context(), s.dir, s.head, []string{"a.txt", "dir/b.txt", "dir", "missing.txt"})
 	s.Require().NoError(err)
 	s.Equal(map[string]string{
 		"a.txt":     gitTestOutput(s.T(), s.dir, "rev-parse", "HEAD:a.txt"),

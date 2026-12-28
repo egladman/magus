@@ -26,6 +26,13 @@ tuned so far that its operator no longer forms the judgment it depends on, it
 has automated the wrong half. Each row above removes the person at the point
 where the mechanism needs their judgment, so each stays out.
 
+The first row has one exception, added with the typed request. The agent that
+raised a request may withdraw it, because a request can outlive its reason: the
+asker found the answer, the job ended, or the same question was raised twice.
+A withdrawal says which, and cites the output refs or paths, the job, or the
+other request that show it. It is recorded apart from an answer and never
+counts as one, so answering stays a person's keystroke.
+
 [Sending a review](../../concepts/review.md) is the newest of them and the one with
 the most to give away, so its refusals are worth naming: no review
 command carries a `--publish` flag, a self-review is always a comment rather
@@ -37,7 +44,8 @@ person confirms into a series of small ones nobody does.
 ## Enforced by
 
 - No review command carries a `--publish` flag.
-- `session dispose` takes a typed id.
+- `session attention answer` takes a typed id.
+- A withdrawal cites evidence, a job or the request it repeats; prose alone is refused.
 - Notes have no author field; authorship rides version control.
 
 ## Good
@@ -54,7 +62,7 @@ The second run replays; nothing new was learned by running it again.
 ## Bad
 
 ```sh
-magus session dispose --all --yes
+magus session attention answer --all --yes
 ```
 
 magus has no such flag, on purpose. It would answer every open request without

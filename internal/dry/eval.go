@@ -76,9 +76,16 @@ func wasmCompatibleMagusModules() map[string]func(context.Context, *buzz.Session
 // on sess, so `import "strings"; strings.camelCase("hi")` etc. run in-browser.
 func registerWASMCompatibleMagusModules(ctx context.Context, sess *buzz.Session) {
 	for name, reg := range bridge.Modules {
-		if reg.Capabilities.Has(ffi.WASM) {
-			installHostModule(sess, name, reg, reg.Register(ctx, sess))
+		if !reg.Capabilities.Has(ffi.WASM) {
+			continue
 		}
+		mod := reg.Register(ctx, sess)
+		// Hand-bound, so Register holds no sink: declared alone it would check
+		// and then call nothing.
+		if name == "log" {
+			ffi.RegisterLogSink(mod)
+		}
+		installHostModule(sess, name, reg, mod)
 	}
 }
 

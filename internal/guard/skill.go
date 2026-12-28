@@ -13,11 +13,10 @@ import (
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/log/attr"
+	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
-	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/types"
-	"github.com/egladman/magus/vcs"
 )
 
 // Rules that require a skill to have been READ before an act magus cannot correct
@@ -119,27 +118,18 @@ func recordSkillLoad(markers hint.Gate, name string) bool {
 	return markers.AlreadyFired(skillMarker(name))
 }
 
-// skillGate holds the skills the calling agent has loaded.
+// skillGate spans the repository's checkouts, since an agent keeps its context between
+// them. It is empty without a workspace.
 func (at location) skillGate(ctx context.Context, who hookAttribution) hint.Gate {
-	return hint.NewGate(at.skillsDir(ctx), who.skillsKey())
-}
-
-// skillsDir is one directory for every checkout of the repository, because an agent
-// keeps its context when it moves between them. "" without a workspace, where the
-// skill rules stand down.
-func (at location) skillsDir(ctx context.Context) string {
 	if at.cacheDir == "" || at.skillCopy != "" || at.workspace == "" {
-		return cmp.Or(at.skillCopy, at.cacheDir)
+		return hint.NewGate(cmp.Or(at.skillCopy, at.cacheDir), who.skillsKey())
 	}
-	stateBase, err := xdg.StateDir()
+	gate, err := sessions.SkillGate(at.workspace, who.skillsKey())
 	if err == nil {
-		var dir string
-		if dir, err = vcs.StateDir(stateBase, "skills", at.workspace); err == nil {
-			return dir
-		}
+		return gate
 	}
 	slog.WarnContext(ctx, "a skill load counts in this checkout alone, as the repository's state directory did not resolve", attr.Error(err), attr.Component("magus shell"))
-	return at.cacheDir
+	return hint.NewGate(at.cacheDir, who.skillsKey())
 }
 
 // Offer context after grading. A skill load and an offer of more context
@@ -228,7 +218,7 @@ func denyUntilSkillLoaded(markers hint.Gate, observesSkillLoads bool, workspace 
 	}
 	// No cache dir means no marker can be WRITTEN. hint.Gate refuses to write one and
 	// reports every kind unfired, so the load a reader performs records nothing and the
-	// next attempt is denied in the same three lines. hookLocationAt returns an empty
+	// next attempt is denied in the same three lines. locateHook returns an empty
 	// location whenever the envelope's cwd sits outside a workspace or the cache dir will
 	// not resolve, so this is reachable rather than theoretical.
 	//

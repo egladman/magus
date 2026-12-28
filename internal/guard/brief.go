@@ -173,7 +173,7 @@ func judgeBriefOffCheck(deps Dependencies, brief briefInput) ShellVerdict {
 		return briefUngraded("the spawn's role is "+integrateRole+", and the checkout's integrator runs any target there", runs)
 	}
 	ctx := context.Background()
-	at := hookLocationAt(deps, deps.scope.root)
+	at := locateHook(deps, deps.scope.root)
 	if at.cacheDir == "" {
 		return ShellVerdict{}
 	}

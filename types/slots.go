@@ -14,10 +14,11 @@ type SlotPolicy func(ctx context.Context, m SlotMeasures) (SlotClaim, error)
 //
 // A target's claim folds one policy call per op its body reaches. Ops lists the fold
 // and Op is the one this call sizes; both are empty when the body reaches no op.
-// DeclaredSlots is the magusfile's `slots` pin, 0 when none.
+// DeclaredSlots is the magusfile's `slots` cap, 0 when none.
 type SlotMeasures struct {
-	Cores         int         `json:"cores"`
-	BudgetSlots   int         `json:"budget_slots"`
+	Cores       int `json:"cores"`
+	BudgetSlots int `json:"budget_slots"`
+	// A cap answers before any policy is asked, so a policy reads 0 here.
 	DeclaredSlots int         `json:"declared_slots,omitzero"`
 	Target        string      `json:"target"`
 	Op            string      `json:"op,omitempty"`

@@ -381,12 +381,22 @@ runs and changes under the write paths. A contested path credits neither holder.
 Use `{{cmd "describe job"}} <job>` for completion and the console link for a
 person following the job. Message a worker to change its assignment.
 
-A worker blocked on input or approval pipes the request to
-`{{cmd "session notify"}} --outcome waiting` or `--outcome permission`,
-respectively, and keeps its row open. Across worktrees,
-`{{cmd "session attention"}}` lists the repository's requests. Its `-q` form
-exits 1 when empty. The worker waits for the orchestrator or a person to run
-`{{cmd "session dispose"}} <id> --reason "<why>"`.
+A worker blocked on input or approval raises a request from a
+`{{cmd "buzz"}}` script and keeps its row open:
+
+```buzz
+_ = magus\session().raise(magus\AttentionRaise{ summary = "Which flag name?" });
+```
+
+The guard's after-call hook files it under the worker's identity, so leave the
+run's output unsilenced for the hook to read. A request no hook filed is listed
+as unverified. Across worktrees, `{{cmd "session attention"}}` lists the
+repository's requests. Its `-q` form exits 1 when empty.
+
+Only a person answers, with `{{cmd "session attention answer"}} <id> <text>`.
+The orchestrator never does. A worker whose own request no longer needs an answer
+calls `magus\session().withdraw` with its id and a `magus\AttentionReason` that
+sets exactly one of `evidence`, `job` or `repeats`.
 
 Audit runs across worktrees with `{{cmd "session"}} --since 2h -o json`.
 Each invocation records target outcomes and the caller's claimed lease,

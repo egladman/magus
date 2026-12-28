@@ -55,6 +55,7 @@ Rules for written text, such as pull request descriptions and docs, are the
 | [graph-pipe](graph-pipe.md)                               | a read-only graph verb piped into a text filter, when magus projects the record itself               |
 | [grep-reader](grep-reader.md)                             | a definition lookup with a context flag (`grep -A40 'func X'`), which uses grep to read the body     |
 | [heredoc-write](heredoc-write.md)                         | a here-document written to a file, judged as the file write it is                                    |
+| [hook-impersonation](hook-impersonation.md)               | an agent posing as a host's hook: a piped or caller-named `magus shell`, or a harness glue script    |
 | [hook-wiring-write](hook-wiring-write.md)                 | a leased or agent-attributed write to the host hook wiring or the workspace's ./magus                |
 | [hooks-off](hooks-off.md)                                 | a git call with the repository's hooks switched off                                                  |
 | [inline-alias](inline-alias.md)                           | a VCS alias defined inline (`git -c alias.x=...`), which hides the command it runs                   |
@@ -161,12 +162,12 @@ Rules for written text, such as pull request descriptions and docs, are the
 | [timed-magus](timed-magus.md)                           | `time` around a silent magus run, which already reports its own durations                       |
 | [unleased-write](unleased-write.md)                     | a write magus cannot attribute while a fleet is running                                         |
 | [workspace-command-failed](workspace-command-failed.md) | a command the workspace's rule could not judge, so only the built-in rules graded it            |
-| [workspace-spawn-failed](workspace-spawn-failed.md)     | a spawn the workspace's rule could not judge, so only the built-in rules graded it              |
-| [workspace-write-failed](workspace-write-failed.md)     | a file write the workspace's rule could not judge, so only the built-in rules graded it         |
 | [root-context-budget](root-context-budget.md)           | a session's main thread whose context has grown past its level's size                           |
 | [root-heavy-command](root-heavy-command.md)             | a main thread running delegable commands one after another without spawning                     |
 | [root-repeat](root-repeat.md)                           | a main thread running the same delegable command again with no write since                      |
 | [root-result-cap](root-result-cap.md)                   | one tool result too large for a main thread's context, said on its next call                    |
 | [spawn-above-model-tier](spawn-above-model-tier.md)     | a subagent spawned on a model whose tier ranks above the tier its job was forked at             |
 | [spawn-names-model](spawn-names-model.md)               | a spawn omitting its model, or (at deny) using a model outside its row's tier                   |
+| [workspace-spawn-failed](workspace-spawn-failed.md)     | a spawn the workspace's rule could not judge, so only the built-in rules graded it              |
+| [workspace-write-failed](workspace-write-failed.md)     | a file write the workspace's rule could not judge, so only the built-in rules graded it         |
 | [stall](stall.md)                                       | a leased worker refused by something only the root can clear                                    |

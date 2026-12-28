@@ -112,6 +112,12 @@ func (v KnowledgeResolution) Values() []string { return knowledgeResolutions.Str
 func (v KnowledgeResolution) Valid() bool      { return knowledgeResolutions.Valid(v) }
 func (v KnowledgeResolution) String() string   { return enum.String(v) }
 
+var knowledgeCiteVerdicts = enum.Set[KnowledgeCiteVerdict]{CitePresent, CiteAbsent, CiteUnknown}
+
+func (v KnowledgeCiteVerdict) Values() []string { return knowledgeCiteVerdicts.Strings() }
+func (v KnowledgeCiteVerdict) Valid() bool      { return knowledgeCiteVerdicts.Valid(v) }
+func (v KnowledgeCiteVerdict) String() string   { return enum.String(v) }
+
 // SandboxMode's String names the zero value as off rather than unset (see sandbox.go).
 var sandboxModes = enum.Set[SandboxMode]{SandboxModeOff, SandboxModeBestEffort, SandboxModeRequired}
 

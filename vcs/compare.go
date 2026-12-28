@@ -37,15 +37,15 @@ func DifferingPaths(ctx context.Context, r contentReader, dir, a, b string, path
 	readEach := err != nil
 	var out []string
 	for _, changed := range paths {
-		p := path.Clean(filepath.ToSlash(strings.TrimSpace(changed)))
+		p := path.Clean(filepath.ToSlash(changed))
 		if !readEach {
 			if slices.Contains(differ, p) {
 				out = append(out, p)
 			}
 			continue
 		}
-		ours, oursErr := r.ReadFileAt(ctx, dir, a, p)
-		theirs, theirsErr := r.ReadFileAt(ctx, dir, b, p)
+		ours, oursErr := r.ReadRevisionFile(ctx, dir, a, p)
+		theirs, theirsErr := r.ReadRevisionFile(ctx, dir, b, p)
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -123,7 +123,7 @@ func askedPaths(byRevision map[string][]string) []string {
 	seen := map[string]bool{}
 	for _, paths := range byRevision {
 		for _, p := range paths {
-			seen[path.Clean(filepath.ToSlash(strings.TrimSpace(p)))] = true
+			seen[path.Clean(filepath.ToSlash(p))] = true
 		}
 	}
 	return slices.Sorted(maps.Keys(seen))
@@ -137,28 +137,29 @@ func pathsAmong(changed, paths []string) []string {
 	}
 	var out []string
 	for _, p := range paths {
-		if p = path.Clean(filepath.ToSlash(strings.TrimSpace(p))); differ[p] {
+		if p = path.Clean(filepath.ToSlash(p)); differ[p] {
 			out = append(out, p)
 		}
 	}
 	return out
 }
 
-// workReader is what missingCommits reads, which every backend answers.
-type workReader interface {
-	types.RangeReporter
-	contentReader
-}
-
-// missingCommits is MissingCommits for every backend. It merges nothing, so
-// no merge driver runs. Only commits since the two diverged can be copies of
-// head's, so it reads no further back.
-func missingCommits(ctx context.Context, r workReader, dir, branch, head string) (int, error) {
+// missingCommits is MissingCommits for every backend. Work [Reached] finds on
+// branch misses nothing; else a head commit counts unless a branch commit
+// copies it. Only commits since the split can be copies.
+func missingCommits(ctx context.Context, r reachReader, dir, branch, head string) (int, error) {
 	commits, err := r.RangeCommits(ctx, dir, branch, head, nil)
 	if err != nil {
 		return 0, err
 	}
-	if len(commits) == 0 || contentOnBranch(ctx, r, dir, branch, head) {
+	if len(commits) == 0 {
+		return 0, nil
+	}
+	reach, err := Reached(ctx, r, dir, branch, head)
+	if err != nil && !errors.Is(err, types.ErrVCSUnsupported) {
+		return 0, err
+	}
+	if reach.Held {
 		return 0, nil
 	}
 	onBranch, err := r.RangeCommits(ctx, dir, head, branch, nil)
@@ -184,50 +185,7 @@ func missingCommits(ctx context.Context, r workReader, dir, branch, head string)
 			missing++
 		}
 	}
-	if missing > 0 {
-		held, err := heldByNetPatch(ctx, r, lines, dir, branch, head)
-		if err != nil {
-			return 0, err
-		}
-		if held {
-			return 0, nil
-		}
-	}
 	return missing, nil
-}
-
-// heldByNetPatch reports one commit on branch carrying every line head
-// changed since the split, as a squash does. Part of them is not held.
-func heldByNetPatch(ctx context.Context, r workReader, lines *commitLines, dir, branch, head string) (bool, error) {
-	diff, err := r.RangeDiff(ctx, dir, branch, head, nil)
-	if err != nil {
-		return false, err
-	}
-	net := diffLines(diff, head)
-	if len(net) == 0 {
-		return false, nil
-	}
-	paths, err := r.RangeFiles(ctx, dir, branch, head, nil)
-	if err != nil {
-		return false, err
-	}
-	candidates, err := r.RangeCommits(ctx, dir, head, branch, paths)
-	if err != nil {
-		return false, err
-	}
-	for _, c := range candidates {
-		if len(c.Parents) != 1 {
-			continue
-		}
-		theirs, err := lines.of(ctx, c)
-		if err != nil {
-			return false, err
-		}
-		if carriesAll(theirs, net) {
-			return true, nil
-		}
-	}
-	return false, nil
 }
 
 // heldByCopy reports a candidate carrying every line c changed. Author and
@@ -259,7 +217,7 @@ func heldByCopy(ctx context.Context, lines *commitLines, c types.Commit, candida
 // commitLines keeps each commit's changed lines for one missingCommits call,
 // since commits sharing a subject compare against each other.
 type commitLines struct {
-	r    workReader
+	r    reachReader
 	dir  string
 	read map[string]map[string]bool
 }
@@ -288,7 +246,7 @@ func carriesAll(theirs, ours map[string]bool) bool {
 // changedLines is what c changed against its first parent, without the hunk
 // positions, context and similarity a replay shifts. A binary's patch says
 // nothing but its blob ids. One with none carries c's id, so none matches it.
-func changedLines(ctx context.Context, r workReader, dir string, c types.Commit) (map[string]bool, error) {
+func changedLines(ctx context.Context, r reachReader, dir string, c types.Commit) (map[string]bool, error) {
 	diff, err := r.RangeDiff(ctx, dir, c.Parents[0], c.ID, nil)
 	if err != nil {
 		return nil, err
@@ -317,18 +275,6 @@ func diffLines(diff, id string) map[string]bool {
 		}
 	}
 	return lines
-}
-
-// contentOnBranch reports whether every file head changed since it diverged
-// reads the same at branch. A squash of several branches holds no commit of
-// any of them. See [DifferingPaths] for what reads the same.
-func contentOnBranch(ctx context.Context, r workReader, dir, branch, head string) bool {
-	paths, err := r.RangeFiles(ctx, dir, branch, head, nil)
-	if err != nil {
-		return false
-	}
-	differ, err := DifferingPaths(ctx, r, dir, branch, head, paths)
-	return err == nil && len(differ) == 0
 }
 
 // BranchUpstreams maps each local branch that tracks an upstream to the

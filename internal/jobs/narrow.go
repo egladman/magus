@@ -15,7 +15,7 @@ import (
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/session"
-	"github.com/egladman/magus/libs/xdg"
+	"github.com/egladman/magus/state"
 	"github.com/egladman/magus/types"
 )
 
@@ -186,7 +186,7 @@ func (s *Store) requestRelease(ctx context.Context, holder, file string, wanted,
 		Files:    files,
 		Message: fmt.Sprintf("job %s holds %s, and a fork that needs part of it was refused (its claims are this request's files)."+
 			" %s. %s narrows to what it edits (`%s#<declaration>`, or `%s` without the unused paths) or exits; then `%s` closes this request",
-			holder, file, describeUnused(holder, unused), holder, file, hint.JobApply.With("-f", "<record>"), hint.SessionDispose.With("<request>")),
+			holder, file, describeUnused(holder, unused), holder, file, hint.JobApply.With("-f", "<record>"), hint.SessionAnswer.With("<request>", "<text>")),
 	}
 	filed, err := s.FileReleaseRequest(ctx, holder, job.ReleaseRequest{
 		ID: sessions.RequestID(holder, open), File: file, Wanted: wanted, By: open.Lease, Message: open.Message,
@@ -249,7 +249,7 @@ func ReleaseRequestDisposed(ctx context.Context, root string, req sessions.Atten
 	if req.Source != releaseRequestSource {
 		return nil
 	}
-	base, err := xdg.StateDir()
+	base, err := state.Base()
 	if err != nil {
 		return fmt.Errorf("jobs: resolve the user state dir: %w", err)
 	}

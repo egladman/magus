@@ -369,7 +369,7 @@ func TestListJobs_EmptyStoreServesEmptyList(t *testing.T) {
 // reader watching the plan needs, and `magus ls jobs` already prints every one.
 func TestDelegatedJob_CarriesEveryStoredFact(t *testing.T) {
 	by := job.Origin{
-		User: "eli", UID: "501", EntryPoint: job.EntryPointHook, Host: "mac", Session: "s1", Agent: "a1",
+		User: "eli", UID: "501", EntryPoint: job.EntryPointHook, Harness: "mac", Session: "s1", Agent: "a1",
 		Credential: job.Credential{Kind: auth.KindOperator, ID: "deadbeef"},
 	}
 	row := job.Job{

@@ -3,7 +3,7 @@
 ///
 /// Provider namespaces are wired by the runtime rather than declared here, so they do not appear in the method list below: `magus\cache.remote(<spell>)` selects a remote cache provider, `magus\ci.provider(<spell>)` a CI provider, `magus\secret.provider(<spell>)` / `magus\secret.read(<ref>)` a secret provider and the credentials read through it, `magus\harness.provider(<spell>)` an agent-host harness (many hosts; like workspace.provider, unlike cache.remote's one), and `magus\guard.shell(<rule>)` an additive shell-guard rule (strengthen-only), and `magus\guard.spawn(<fun>)` the one function the agent guard calls on every spawn and continuation (see [magus\guard.spawn](../guard-spawn.md)), and `magus\guard.command(<fun>)` the one function it calls on every agent shell command (see [magus\guard.command](../guard-command.md)), and `magus\guard.write(<fun>)` the one function it calls on every agent file write. Each provider takes an imported spell handle. `magus\secret.endpoint(<grant>)` serves the case `read` cannot: it returns a loopback base URL a CHILD PROCESS is pointed at instead of the real API, so magus attaches the credential on the way upstream and the child never holds it. It takes an object with ref/host/header/prefix fields, declared in your own magusfile. For your own code, `read` is the ordinary choice. See [Secrets](../../concepts/secrets.md), [Remote cache](../../concepts/cache/remote.md) and [CI integration](../../guides/integrations/ci.md).
 ///
-/// `import "magus"` is how you reach any of this. The namespace is an ordinary host module, like `fs` or `vcs`: without the import line `magus` is undefined, and the import is what attaches these signatures to your call sites. It resolves in a `magus buzz` script as well as in a magusfile, and a script run inside a workspace reads that workspace. The reads hang off six root constructors, each returning a record whose methods ask about it: `magus\workspace()` (the job store, run outcomes, skills, disk), `magus\graph()` (the knowledge graph at one symbol index), `magus\change(base)` (one change against one tree), `magus\history(opts)` (one window of history), `magus\job(id)` (one row) and `magus\session(opts)` (one session's guard record). They, `describe.project`, `where` and `output` answer in-process. The `magus job` CLI subcommand is another write door onto the same job rows: ls and describe read, fork declares a row, exec records a worker's landed base, and wait blocks on a dependency. Only the members that DECLARE into the workspace being loaded (`magus\project`, the provider selections above) raise [MGS1022](../codes/magusfile/MGS1022.md) in a script: there is nothing for them to declare into. Run a script outside any workspace and the reading members raise it too, since there is no workspace to read. The nested-command methods (`cmd`, `run`, `doctor`, and the `magus\describe` methods that fork) work there either way and discover the workspace themselves. `CommandOptions.binary` selects an executable for a nested call; relative paths resolve from the child's directory. Omit it to use the caller's executable. An explicitly selected executable never falls back to PATH or to the caller.
+/// `import "magus"` is how you reach any of this. The namespace is an ordinary host module, like `fs` or `vcs`: without the import line `magus` is undefined, and the import is what attaches these signatures to your call sites. It resolves in a `magus buzz` script as well as in a magusfile, and a script run inside a workspace reads that workspace. The reads hang off six root constructors, each returning a record whose methods ask about it: `magus\workspace()` (the job store, run outcomes, skills, disk), `magus\graph()` (the knowledge graph at one symbol index), `magus\change(base)` (one change against one tree), `magus\history(opts)` (one window of history), `magus\job(id)` (one row) and `magus\session(opts)` (one session's guard record, and the door that raises a request for a person). They, `describe.project`, `where` and `output` answer in-process. The `magus job` CLI subcommand is another write door onto the same job rows: ls and describe read, fork declares a row, exec records a worker's landed base, and wait blocks on a dependency. Only the members that DECLARE into the workspace being loaded (`magus\project`, the provider selections above) raise [MGS1022](../codes/magusfile/MGS1022.md) in a script: there is nothing for them to declare into. Run a script outside any workspace and the reading members raise it too, since there is no workspace to read. The nested-command methods (`cmd`, `run`, `doctor`, and the `magus\describe` methods that fork) work there either way and discover the workspace themselves. `CommandOptions.binary` selects an executable for a nested call; relative paths resolve from the child's directory. Omit it to use the caller's executable. An explicitly selected executable never falls back to PATH or to the caller.
 //
 // Buzz declarations for the magus host module: the object mirrors its methods
 // return, then one `export extern fun` per method. Registered with SetModuleDecls
@@ -148,15 +148,6 @@ export enum<str> GroupingVerdict {
     none = "",
     measured = "measured",
     unknown = "unknown",
-}
-
-export enum<str> LeaseSource {
-    none = "",
-    flag = "flag",
-    agent = "agent",
-    marker = "marker",
-    contested = "contested",
-    env = "env",
 }
 
 export enum<str> RelationID {
@@ -629,7 +620,7 @@ export object Origin {
     user: str = "",
     uid: str = "",
     entryPoint: EntryPoint = EntryPoint.none,
-    host: str = "",
+    harness: str = "",
     session: str = "",
     agent: str = "",
     credential: Credential = Credential{},
@@ -876,6 +867,14 @@ export object Session {
 
     fun mark(mark: magus\feedback\Mark) > magus\feedback\Mark !> any {
         return magus__Session__mark(this, mark: mark);
+    }
+
+    fun raise(request: AttentionRaise) > AttentionEmitted !> any {
+        return magus__Session__raise(this, request: request);
+    }
+
+    fun withdraw(id: str, why: AttentionReason) > AttentionEmitted !> any {
+        return magus__Session__withdraw(this, id: id, why: why);
     }
 }
 
@@ -1265,6 +1264,50 @@ export object FileRef {
     isDir: bool = false,
 }
 
+export object AttentionOption {
+    label: str = "",
+    means: str = "",
+    recommended: bool = false,
+}
+
+export object AttentionJob {
+    id: str = "",
+    parent: str = "",
+    dependents: [str] = [],
+    checkpoint: str = "",
+}
+
+export object AttentionLease {
+    job: str = "",
+    source: str = "",
+    contested: bool = false,
+}
+
+export object AttentionOrigin {
+    user: str = "",
+    harness: str = "",
+    session: str = "",
+    agent: str = "",
+    lease: AttentionLease? = null,
+    unverified: bool = false,
+}
+
+export object AttentionAnswer {
+    text: str = "",
+    option: str = "",
+    origin: AttentionOrigin = AttentionOrigin{},
+    time: int = 0,
+}
+
+export object AttentionWithdrawal {
+    evidence: [str] = [],
+    job: str = "",
+    repeats: str = "",
+    note: str = "",
+    origin: AttentionOrigin = AttentionOrigin{},
+    time: int = 0,
+}
+
 export object AttentionRequest {
     id: str = "",
     invocation: str = "",
@@ -1273,15 +1316,15 @@ export object AttentionRequest {
     severity: str = "",
     source: str = "",
     where: str = "",
-    lease: str = "",
-    leaseFrom: LeaseSource = LeaseSource.none,
     files: [FileRef] = [],
-    message: str = "",
-    disposed: bool = false,
-    disposedMs: int = 0,
-    disposedBy: str = "",
-    note: str = "",
-    disposes: int = 0,
+    summary: str = "",
+    detail: str = "",
+    options: [AttentionOption] = [],
+    evidence: [str] = [],
+    job: AttentionJob? = null,
+    origin: AttentionOrigin = AttentionOrigin{},
+    answer: AttentionAnswer? = null,
+    withdrawal: AttentionWithdrawal? = null,
 }
 
 export object AttentionList {
@@ -1461,6 +1504,13 @@ export object PublicSymbol {
     usedBy: int = 0,
 }
 
+export object DirPlacement {
+    audience: [str] = [],
+    owner: str = "",
+    reach: str = "",
+    reachDeclared: bool = false,
+}
+
 export object ExplainResult {
     definition: str = "",
     apiVersion: str = "",
@@ -1472,6 +1522,7 @@ export object ExplainResult {
     resolution: KnowledgeResolution = KnowledgeResolution.none,
     publicAPI: [PublicSymbol] = [],
     publicAPIGap: str = "",
+    placement: DirPlacement? = null,
 }
 
 export object PathOptions {
@@ -1644,6 +1695,7 @@ export object Dir {
     calledBy: [DirCall] = [],
     children: [str] = [],
     files: int = 0,
+    placement: DirPlacement = DirPlacement{},
 }
 
 export object DirsOptions {
@@ -2214,6 +2266,24 @@ export object JobStatus {
 export object JobRegistration {
     job: Job = Job{},
     advice: str = "",
+}
+
+export object AttentionRaise {
+    summary: str = "",
+    detail: str = "",
+    options: [AttentionOption] = [],
+    evidence: [str] = [],
+}
+
+export object AttentionEmitted {
+    id: str = "",
+}
+
+export object AttentionReason {
+    evidence: [str] = [],
+    job: str = "",
+    repeats: str = "",
+    note: str = "",
 }
 
 export object GuardVerdict {
@@ -2947,6 +3017,8 @@ extern fun magus__Job__register(recv: Job) > JobRegistration !> any;
 extern fun magus__Session__trail(recv: Session) > magus\feedback\Report !> any;
 extern fun magus__Session__marks(recv: Session) > [magus\feedback\Mark] !> any;
 extern fun magus__Session__mark(recv: Session, mark: magus\feedback\Mark) > magus\feedback\Mark !> any;
+extern fun magus__Session__raise(recv: Session, request: AttentionRaise) > AttentionEmitted !> any;
+extern fun magus__Session__withdraw(recv: Session, id: str, why: AttentionReason) > AttentionEmitted !> any;
 
 /// The canonical form of a magus entity name - a target, charm, or spell op. `build2` gains a '-' you did not type; `HTTPServer` breaks before its last letter. Returns the NAME, never a spell handle: a handle can only come from a literal import, because the target graph is built by reading imports statically.
 export extern fun canonicalName(name: str) > str;
@@ -2986,7 +3058,7 @@ export extern fun pry() > void;
 export extern fun raise(code: DiagnosticCode, message: str, opts: RaiseOptions? = null) > void !> any;
 /// Run `magus run <args>` recursively in the target's project directory and capture its output. Child invocations share the parent's concurrency budget over the local socket. Returns {stdout, stderr, code, ok}; raises on non-zero exit unless opts.AllowFailure is set. opts.root sets the global --root workspace; opts.dir runs it in another directory (relative to the target's, like proc\exec); opts.quiet captures the output without echoing it to the console; opts.stdin feeds the child's standard input.
 export extern fun run(args: [str], opts: CommandOptions? = null) > ExecResult !> any;
-/// Which session's guard record a read covers, as a Session whose methods are trail, marks and mark. opts.session is the host's session id, empty for the one with the newest observation; opts.since is a duration back from opts.until (`6h`) or an RFC3339 time, default 24h; opts.until is an RFC3339 time, default now. An unknown option raises, and MGS1022 outside a workspace.
+/// Which session's guard record a read covers, as a Session whose methods are trail, marks, mark, raise and withdraw. opts.session is the host's session id, empty for the one with the newest observation; opts.since is a duration back from opts.until (`6h`) or an RFC3339 time, default 24h; opts.until is an RFC3339 time, default now. An unknown option raises, and MGS1022 outside a workspace.
 export extern fun session(opts: magus\feedback\ReadOptions? = null) > Session !> any;
 /// Declare the workspace-wide slot policy, fun(m: SlotMeasures) > SlotClaim: the claim of a step whose ops no spell or project policy answers, and of a step that reaches no op. m carries the host's cores, the budget's slots, the declared slots, the target, the ops its claim folds and its history; the answer is a floor and a ceiling of slots, each at least 1, the floor at most the ceiling (MGS1081). The policy runs with no host modules, so its claim is a function of m alone (MGS1082): define it in a module of its own that imports only magus, and pass it here. Declared at the top level of the root magusfile, once.
 export extern fun slotPolicy(policy: fun (m: SlotMeasures) > SlotClaim !> any) > void;

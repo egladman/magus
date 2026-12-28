@@ -13,9 +13,8 @@ import (
 
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
-	"github.com/egladman/magus/libs/xdg"
+	"github.com/egladman/magus/state"
 	"github.com/egladman/magus/types/feedback"
-	"github.com/egladman/magus/vcs"
 )
 
 const marksFile = "marks.jsonl"
@@ -31,9 +30,9 @@ var feedbackID = regexp.MustCompile(`^fb[0-9a-f]{12}$`)
 // marksDir is root's mark store, <XDG state>/magus/feedback/<repo>-<hash12>.
 // It keys on repository identity, so every worktree reads one store.
 func marksDir(root string) (string, error) {
-	base, err := xdg.StateDir()
+	base, err := state.Base()
 	if err == nil {
-		return vcs.StateDir(base, "feedback", root)
+		return state.Dir(base, "feedback", root)
 	}
 	return "", fmt.Errorf("recorder: resolve state dir, set XDG_STATE_HOME to a writable absolute path: %w", err)
 }

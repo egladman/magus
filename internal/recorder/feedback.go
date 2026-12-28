@@ -101,7 +101,7 @@ func ReadFeedback(ctx context.Context, bases []string, w FeedbackWindow) (feedba
 			continue
 		}
 		if out.Host == "" {
-			out.Host = e.Host
+			out.Host = e.Harness
 		}
 		if !slices.Contains(out.Checkouts, filepath.Dir(s.base)) {
 			out.Checkouts = append(out.Checkouts, filepath.Dir(s.base))

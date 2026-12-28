@@ -212,17 +212,17 @@ func resolveFile(ctx context.Context, v types.ReadVCS, f types.BuildFacts, root,
 	if base == "" {
 		return settledSource{}, path + ": the sides share no one merge base", nil
 	}
-	was, err := v.ReadFileAt(ctx, root, base, path)
+	was, err := v.ReadRevisionFile(ctx, root, base, path)
 	if err != nil {
 		// No capability tells a path the base lacks from a failed read. Either way the
 		// file stays conflicted, the safe side.
 		return settledSource{}, path + ": absent at the merge base", nil //nolint:nilerr // no base version to merge from
 	}
-	ours, err := v.ReadFileAt(ctx, root, m.Ours, path)
+	ours, err := v.ReadRevisionFile(ctx, root, m.Ours, path)
 	if err != nil {
 		return settledSource{}, "", err
 	}
-	theirs, err := v.ReadFileAt(ctx, root, m.Theirs, path)
+	theirs, err := v.ReadRevisionFile(ctx, root, m.Theirs, path)
 	if err != nil {
 		return settledSource{}, "", err
 	}
@@ -584,7 +584,7 @@ func unprovenWhy(g types.Generation, outputs []string) (string, []string) {
 // regular file. It writes through an [os.Root] on the checkout and refuses a path at or
 // under a symbolic link, so nothing the regeneration left can redirect the write.
 func restore(ctx context.Context, v types.BuildVCS, cand types.Candidate, path string) error {
-	content, err := v.ReadFileAt(ctx, cand.Dir, cand.Commit, path)
+	content, err := v.ReadRevisionFile(ctx, cand.Dir, cand.Commit, path)
 	if err != nil {
 		return fmt.Errorf("restore %s: %w", path, err)
 	}

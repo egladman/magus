@@ -38,8 +38,7 @@ func (jjName) name() string      { return "jj" }
 //     bookmark, the reader's own included, would report as another line of work.
 //   - jj, Bisector: jj has no bisect command.
 //   - hg and sl, BranchChangeReporter: not built yet, though their revsets could answer.
-//   - hg, sl and jj, CheckoutReporter: not built yet, though hg's shares and jj's
-//     workspaces are registered checkouts too.
+//   - hg and sl, CheckoutReporter: hg lists no shares; sl has none.
 //   - sl, CheckoutProvisioner: Sapling has no secondary checkout (see
 //     saplingVCS.IsSecondaryCheckout).
 //   - sl, CheckoutFastForwarder: with no secondary checkout, nothing holds one
@@ -162,7 +161,7 @@ func (declines[N]) IgnoredPaths(context.Context, string, []string) (map[string]b
 	return nil, decline[N](types.CapConflictResolver)
 }
 
-func (declines[N]) ReadFileAt(context.Context, string, string, string) (string, error) {
+func (declines[N]) ReadRevisionFile(context.Context, string, string, string) (string, error) {
 	return "", decline[N](types.CapRevisionFileReader)
 }
 

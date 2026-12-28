@@ -14,7 +14,7 @@ import (
 
 func TestDefaults(t *testing.T) {
 	got := Defaults()
-	assert.Len(t, got, 144)
+	assert.Len(t, got, 145)
 	assert.NotContains(t, got, "stdin-closed")
 	assert.NotContains(t, got, "spawn-principal-for-economy")
 	want := map[string]decision{
@@ -56,6 +56,7 @@ func TestDefaults(t *testing.T) {
 		"spawn-nested-waiter":  Deny,
 		"heredoc-write":        Deny,
 		"hooks-off":            Deny,
+		"hook-impersonation":   Deny,
 		"spawn-duplicate":      Deny,
 		"background-left":      Deny,
 		"background-silent":    Deny,

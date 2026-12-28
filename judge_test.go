@@ -256,6 +256,10 @@ func (s *jobReaderSuite) TestATaskWithNoAuthorityIsRefusedWork() {
 	}, j)
 }
 
+func (s *jobReaderSuite) TestTheContextsLeaseIsAClaim() {
+	s.Equal(string(job.LeaseSourceEnvironment), s.judge("0123abcd").LeaseFrom)
+}
+
 func (s *jobReaderSuite) TestATaskWithAnAuthorityIsNotRefusedForIt() {
 	s.NotEqual("lease-authority", s.judge("0123abcd").Rule)
 }

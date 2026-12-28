@@ -375,7 +375,7 @@ func wireOrigin(o job.Origin) *jobv1.JobOrigin {
 	}
 	w := &jobv1.JobOrigin{
 		User: o.User, Uid: o.UID, EntryPoint: string(o.EntryPoint),
-		Host: o.Host, Session: o.Session, Agent: o.Agent,
+		Host: o.Harness, Session: o.Session, Agent: o.Agent,
 	}
 	if c := o.Credential; c != (job.Credential{}) {
 		w.Credential = &activityv1.Credential{Class: string(c.Kind), Id: c.ID, Name: c.Name}

@@ -4403,12 +4403,12 @@ func (_c *MockVCSDriver_RangeFiles_Call) RunAndReturn(run func(ctx context.Conte
 	return _c
 }
 
-// ReadFileAt provides a mock function for the type MockVCSDriver
-func (_mock *MockVCSDriver) ReadFileAt(ctx context.Context, root string, rev string, path string) (string, error) {
+// ReadRevisionFile provides a mock function for the type MockVCSDriver
+func (_mock *MockVCSDriver) ReadRevisionFile(ctx context.Context, root string, rev string, path string) (string, error) {
 	ret := _mock.Called(ctx, root, rev, path)
 
 	if len(ret) == 0 {
-		panic("no return value specified for ReadFileAt")
+		panic("no return value specified for ReadRevisionFile")
 	}
 
 	var r0 string
@@ -4429,21 +4429,21 @@ func (_mock *MockVCSDriver) ReadFileAt(ctx context.Context, root string, rev str
 	return r0, r1
 }
 
-// MockVCSDriver_ReadFileAt_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReadFileAt'
-type MockVCSDriver_ReadFileAt_Call struct {
+// MockVCSDriver_ReadRevisionFile_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReadRevisionFile'
+type MockVCSDriver_ReadRevisionFile_Call struct {
 	*mock.Call
 }
 
-// ReadFileAt is a helper method to define mock.On call
+// ReadRevisionFile is a helper method to define mock.On call
 //   - ctx context.Context
 //   - root string
 //   - rev string
 //   - path string
-func (_e *MockVCSDriver_Expecter) ReadFileAt(ctx interface{}, root interface{}, rev interface{}, path interface{}) *MockVCSDriver_ReadFileAt_Call {
-	return &MockVCSDriver_ReadFileAt_Call{Call: _e.mock.On("ReadFileAt", ctx, root, rev, path)}
+func (_e *MockVCSDriver_Expecter) ReadRevisionFile(ctx interface{}, root interface{}, rev interface{}, path interface{}) *MockVCSDriver_ReadRevisionFile_Call {
+	return &MockVCSDriver_ReadRevisionFile_Call{Call: _e.mock.On("ReadRevisionFile", ctx, root, rev, path)}
 }
 
-func (_c *MockVCSDriver_ReadFileAt_Call) Run(run func(ctx context.Context, root string, rev string, path string)) *MockVCSDriver_ReadFileAt_Call {
+func (_c *MockVCSDriver_ReadRevisionFile_Call) Run(run func(ctx context.Context, root string, rev string, path string)) *MockVCSDriver_ReadRevisionFile_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -4471,12 +4471,12 @@ func (_c *MockVCSDriver_ReadFileAt_Call) Run(run func(ctx context.Context, root 
 	return _c
 }
 
-func (_c *MockVCSDriver_ReadFileAt_Call) Return(s string, err error) *MockVCSDriver_ReadFileAt_Call {
+func (_c *MockVCSDriver_ReadRevisionFile_Call) Return(s string, err error) *MockVCSDriver_ReadRevisionFile_Call {
 	_c.Call.Return(s, err)
 	return _c
 }
 
-func (_c *MockVCSDriver_ReadFileAt_Call) RunAndReturn(run func(ctx context.Context, root string, rev string, path string) (string, error)) *MockVCSDriver_ReadFileAt_Call {
+func (_c *MockVCSDriver_ReadRevisionFile_Call) RunAndReturn(run func(ctx context.Context, root string, rev string, path string) (string, error)) *MockVCSDriver_ReadRevisionFile_Call {
 	_c.Call.Return(run)
 	return _c
 }

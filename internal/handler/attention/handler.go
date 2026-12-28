@@ -64,7 +64,7 @@ type dispositionRecorder interface {
 // the same checkout even if the state directory moves under a long-lived server.
 //
 // tel may be nil; it records how long each closed request waited. Only the disposals that come
-// through THIS route are measured (the CLI's `magus session dispose` closes requests in a
+// through THIS route are measured (the CLI's `session attention answer` closes requests in a
 // one-shot process with no collector), which is why the instrument is a wait-time distribution
 // and not a queue depth that would read as the whole queue and be neither.
 func NewHandler(root, version string, log *slog.Logger, tel dispositionRecorder) *Handler {
@@ -136,7 +136,7 @@ func (h *Handler) dispose(w http.ResponseWriter, r *http.Request) {
 	}
 
 	req, err := sessions.DisposeRequest(r.Context(), dir, body.ID, body.Reason, session.InvocationStart{
-		Origin:    recorder.StampOrigin(r.Context(), jobtypes.Origin{Host: consoleHost}),
+		Origin:    recorder.StampOrigin(r.Context(), jobtypes.Origin{Harness: consoleHost}),
 		Workspace: h.root,
 		Version:   h.version,
 	})
@@ -148,7 +148,7 @@ func (h *Handler) dispose(w http.ResponseWriter, r *http.Request) {
 	if err := jobs.ReleaseRequestDisposed(r.Context(), h.root, req); err != nil {
 		slog.WarnContext(r.Context(), "a disposed release request stays on its holder's row", "request", req.ID, "error", err)
 	}
-	// The disposed request as the store now reads it, matching what `magus session dispose
+	// The disposed request as the store now reads it, matching what `session attention answer
 	// -o json` prints. The caller re-reads the queue on its next poll; answering with the row
 	// that closed lets it say WHICH one closed without waiting for that.
 	handler.WriteJSON(w, r, req)

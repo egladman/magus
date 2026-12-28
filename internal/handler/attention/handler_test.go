@@ -101,6 +101,7 @@ func TestAttentionHandler_ServesTheOpenQueue(t *testing.T) {
 		Source:     "claude/Notification",
 		Where:      "/repo",
 		Message:    "needs the deploy key",
+		Origin:     got.Origin,
 	}
 	assert.Equal(t, want, got, "want the raised block verbatim")
 	if out.Requests[0].OpenedMs == 0 {
@@ -183,8 +184,8 @@ func TestAttentionHandler_DisposeStampsTheConsoleAsTheDisposer(t *testing.T) {
 			continue
 		}
 		found = true
-		if s.Host != consoleHost {
-			t.Errorf("want the disposing invocation stamped %q, got %q", consoleHost, s.Host)
+		if s.Harness != consoleHost {
+			t.Errorf("want the disposing invocation stamped %q, got %q", consoleHost, s.Harness)
 		}
 		// Version is stamped on the record but Summarize does not surface it, so the
 		// fold can only prove the workspace half of the CLI parity here.

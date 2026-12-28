@@ -239,12 +239,12 @@ func checkoutJudgeDeps(ctx context.Context, deps Dependencies, root, binary stri
 // LoadDependencies is Dependencies that also returns the rules it loaded, nil
 // when none loaded, for a caller that must know which files they came from.
 func (e HookEnv) LoadDependencies(ctx context.Context, rootOverride string) (Dependencies, *WorkspaceRules) {
-	return e.loadDependenciesAt(ctx, rootOverride, CallAuthority{})
+	return e.loadRootDependencies(ctx, rootOverride, CallAuthority{})
 }
 
-// loadDependenciesAt is LoadDependencies for a call whose authority
+// loadRootDependencies is LoadDependencies for a call whose authority
 // resolved: its policy loads from the row's checkout at the row's revision.
-func (e HookEnv) loadDependenciesAt(ctx context.Context, rootOverride string, authority CallAuthority) (Dependencies, *WorkspaceRules) {
+func (e HookEnv) loadRootDependencies(ctx context.Context, rootOverride string, authority CallAuthority) (Dependencies, *WorkspaceRules) {
 	root, err := e.FindRoot(rootOverride)
 	if err != nil {
 		root = ""

@@ -1440,7 +1440,7 @@ func (r *applyRun) settledAsValidated(ctx context.Context, rd *ready, plain magu
 		if !slices.Contains(src, s.path) {
 			continue
 		}
-		got, err := r.vcs.ReadFileAt(ctx, r.clone.Root, rd.tree, s.path)
+		got, err := r.vcs.ReadRevisionFile(ctx, r.clone.Root, rd.tree, s.path)
 		if err != nil {
 			return nil, nil, err
 		}

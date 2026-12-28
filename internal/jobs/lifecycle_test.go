@@ -356,6 +356,7 @@ func (s *exitEvidenceSuite) TestARowOnlyTheHarnessBlockedWaitsForTheRoot() {
 	got := queue[0]
 	s.Contains(got.Message, id+" stays exited for the root")
 	got.ID, got.Invocation, got.OpenedMs, got.Message = "", "", 0, ""
+	got.Origin = types.AttentionOrigin{}
 	s.Equal(sessions.AttentionRequest{
 		Lease: id, Source: blockedSource, Outcome: string(types.OutcomeFailed), Severity: string(types.SeverityWarning),
 	}, got)

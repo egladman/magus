@@ -30,7 +30,7 @@ export interface SessionNode {
   denied: number;
   leases: string[];
   // leaseFrom names the source that first answered each lease on this session's commands
-  // (flag, agent, marker, contested, env). A lease only a spawn declared has no entry.
+  // (flag, binding, checkout, contested, environment). A lease only a spawn declared has no entry.
   leaseFrom: Map<string, string>;
   spawns: SessionSpawn[];
   children: SessionNode[];
@@ -158,7 +158,7 @@ export function sessionLabel(node: SessionNode): string {
   return parts.join(", ");
 }
 
-// leaseWithSource renders a lease with the source that answered it, "fleet/a (marker)", or the
+// leaseWithSource renders a lease with the source that answered it, "fleet/a (checkout)", or the
 // bare id when no command recorded one.
 function leaseWithSource(node: SessionNode, lease: string): string {
   const from = node.leaseFrom.get(lease);

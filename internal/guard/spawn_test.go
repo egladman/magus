@@ -1657,8 +1657,8 @@ func TestAWorkerInItsOwnWorktreeIsGradedUnderItsJob(t *testing.T) {
 		From     jobtypes.LeaseSource
 	}
 	inside, outside := edit("internal/guard/guard.go"), edit("internal/job/store.go")
-	assert.Equal(t, graded{verdict.Defer, "guard-facts", jobtypes.LeaseSourceAgent}, graded{inside.Decision, inside.Lease, jobtypes.LeaseSource(inside.LeaseFrom)})
-	assert.Equal(t, graded{verdict.Deny, "guard-facts", jobtypes.LeaseSourceAgent}, graded{outside.Decision, outside.Lease, jobtypes.LeaseSource(outside.LeaseFrom)})
+	assert.Equal(t, graded{verdict.Defer, "guard-facts", jobtypes.LeaseSourceBinding}, graded{inside.Decision, inside.Lease, jobtypes.LeaseSource(inside.LeaseFrom)})
+	assert.Equal(t, graded{verdict.Deny, "guard-facts", jobtypes.LeaseSourceBinding}, graded{outside.Decision, outside.Lease, jobtypes.LeaseSource(outside.LeaseFrom)})
 
 	rows, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: workerCache, Root: workerRoot}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
@@ -1669,7 +1669,7 @@ func TestAWorkerInItsOwnWorktreeIsGradedUnderItsJob(t *testing.T) {
 	events := callsOfKind(t, workerCache, journal.CallKindAgentCommand)
 	require.Len(t, events, 2)
 	for _, e := range events {
-		assert.Equal(t, graded{Lease: "guard-facts", From: jobtypes.LeaseSourceAgent}, graded{Lease: e.Lease, From: e.LeaseFrom})
+		assert.Equal(t, graded{Lease: "guard-facts", From: jobtypes.LeaseSourceBinding}, graded{Lease: e.Lease, From: e.LeaseFrom})
 	}
 }
 
@@ -2056,7 +2056,7 @@ func TestARecordOutranksTheBaggageClaim(t *testing.T) {
 	}{
 		"the claim, when no record answers": {
 			Request{Input: "ls", Host: "claude-code", Session: "free-session"},
-			answer{"claimed-job", jobtypes.LeaseSourceEnv},
+			answer{"claimed-job", jobtypes.LeaseSourceEnvironment},
 		},
 		"the session's binding over the claim": {
 			Request{Input: "ls", Host: "claude-code", Session: "bound-session"},
@@ -2130,7 +2130,7 @@ func TestASubagentsExecNeverBindsItsParent(t *testing.T) {
 	require.NoError(t, err, "the CLI half of the exec")
 
 	child := Judge(ctx, Dependencies{}, Request{Input: bashCall(t, session, "a1b2c3", "ls"), Host: "claude-code"})
-	assert.Equal(t, graded{Lease: research.ID, From: jobtypes.LeaseSourceAgent}, gradedAs(child), "the child is graded under the job it took")
+	assert.Equal(t, graded{Lease: research.ID, From: jobtypes.LeaseSourceBinding}, gradedAs(child), "the child is graded under the job it took")
 
 	got := map[string]graded{}
 	for _, command := range []string{"./magus job fork harness-audit/next --instructions 'the next step'", "git merge linux-platform-design"} {
@@ -2199,7 +2199,7 @@ func TestExecAfterAnEndedJobRebinds(t *testing.T) {
 			v := Judge(ctx, Dependencies{}, Request{Input: "magus job exec next-job", Host: who.Host, Session: who.Session, Agent: who.Agent})
 			want := graded{}
 			if state.Live() {
-				want = graded{Lease: held.ID, From: jobtypes.LeaseSourceAgent}
+				want = graded{Lease: held.ID, From: jobtypes.LeaseSourceBinding}
 			}
 			assert.Equal(t, want, gradedAs(v))
 			assert.Equal(t, jobs.Binding{Job: next.ID}, boundJob(who, hookLocation(ctx, Dependencies{})))
@@ -2221,9 +2221,9 @@ func TestExecUnderARunningJobIsRefused(t *testing.T) {
 				return gradedAs(Judge(ctx, Dependencies{}, Request{Input: input, Host: who.Host, Session: who.Session, Agent: who.Agent}))
 			}
 
-			assert.Equal(t, graded{Denied: true, Lease: held.ID, From: jobtypes.LeaseSourceAgent}, judge("magus job exec other-job"))
-			assert.Equal(t, graded{Denied: true, Lease: held.ID, From: jobtypes.LeaseSourceAgent}, judge("client op=register id=other-job"))
-			assert.Equal(t, graded{Lease: held.ID, From: jobtypes.LeaseSourceAgent}, judge("magus job exec held-job"))
+			assert.Equal(t, graded{Denied: true, Lease: held.ID, From: jobtypes.LeaseSourceBinding}, judge("magus job exec other-job"))
+			assert.Equal(t, graded{Denied: true, Lease: held.ID, From: jobtypes.LeaseSourceBinding}, judge("client op=register id=other-job"))
+			assert.Equal(t, graded{Lease: held.ID, From: jobtypes.LeaseSourceBinding}, judge("magus job exec held-job"))
 			assert.Equal(t, jobs.Binding{Job: held.ID}, boundJob(who, hookLocation(ctx, Dependencies{})), "a refused exec rebinds nothing")
 		})
 	}
@@ -2253,7 +2253,7 @@ func TestAttributedWorkersExecIsIdempotent(t *testing.T) {
 	require.Len(t, before, 1, "the spawn recorded the child")
 
 	v := Judge(ctx, Dependencies{}, Request{Input: bashCall(t, who.Session, who.Agent, "magus job exec guard-facts"), Host: "claude-code"})
-	assert.Equal(t, graded{Lease: row.ID, From: jobtypes.LeaseSourceAgent}, gradedAs(v))
+	assert.Equal(t, graded{Lease: row.ID, From: jobtypes.LeaseSourceBinding}, gradedAs(v))
 
 	assert.Equal(t, before, records(), "no second record")
 	assert.Equal(t, row.ID, store.Bound(who.caller()))
@@ -2444,13 +2444,13 @@ func TestAnExitedBindingYieldsToABaggageClaim(t *testing.T) {
 		bound jobs.Binding
 	}{
 		{"an exited job and a claim on a running one", jobtypes.StateExited, "next-job",
-			graded{Lease: "next-job", From: jobtypes.LeaseSourceEnv}, jobs.Binding{}},
+			graded{Lease: "next-job", From: jobtypes.LeaseSourceEnvironment}, jobs.Binding{}},
 		{"an exited job and a claim on a declared one", jobtypes.StateExited, "fresh-job",
-			graded{Lease: "fresh-job", From: jobtypes.LeaseSourceEnv}, jobs.Binding{}},
+			graded{Lease: "fresh-job", From: jobtypes.LeaseSourceEnvironment}, jobs.Binding{}},
 		{"an exited job and no claim", jobtypes.StateExited, "",
-			graded{Lease: "held-job", From: jobtypes.LeaseSourceAgent}, jobs.Binding{Job: "held-job"}},
+			graded{Lease: "held-job", From: jobtypes.LeaseSourceBinding}, jobs.Binding{Job: "held-job"}},
 		{"an exited job and a claim on itself", jobtypes.StateExited, "held-job",
-			graded{Lease: "held-job", From: jobtypes.LeaseSourceAgent}, jobs.Binding{Job: "held-job"}},
+			graded{Lease: "held-job", From: jobtypes.LeaseSourceBinding}, jobs.Binding{Job: "held-job"}},
 		{"an exited job and a claim on another exited one", jobtypes.StateExited, "done-job",
 			graded{Lease: "held-job", From: jobtypes.LeaseSourceContested}, jobs.Binding{Job: "held-job"}},
 		{"an exited job and a claim on no job", jobtypes.StateExited, "absent-job",

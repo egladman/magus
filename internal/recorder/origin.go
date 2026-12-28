@@ -89,7 +89,7 @@ func LocalOrigin(ctx context.Context) job.Origin {
 	name, uid := osAccount()
 	return job.Origin{
 		User: name, UID: uid,
-		EntryPoint: EntryPointFromContext(ctx), Credential: CredentialFromContext(ctx).Recorded(), Host: HostFromContext(ctx),
+		EntryPoint: EntryPointFromContext(ctx), Credential: CredentialFromContext(ctx).Recorded(), Harness: HostFromContext(ctx),
 	}
 }
 
@@ -114,8 +114,8 @@ func StampOrigin(ctx context.Context, o job.Origin) job.Origin {
 	if o.Credential == (job.Credential{}) {
 		o.Credential = local.Credential
 	}
-	if o.Host == "" {
-		o.Host = local.Host
+	if o.Harness == "" {
+		o.Harness = local.Harness
 	}
 	return o
 }

@@ -1,42 +1,15 @@
 package vcs
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 )
 
-// StateDir keys each store by repository identity. Workspace caches group
-// same-named repositories under one directory. Other stores use a single
-// name-hash segment. Both layouts adopt older checkout-path keys.
-func StateDir(base, kind, root string) (string, error) {
-	dir := storePath(base, kind, identity(root))
-	if err := Adopt(LegacyDir(base, kind, root), dir); err != nil {
-		return "", err
-	}
-	return dir, nil
-}
-
-// LegacyDir is the directory StateDir adopts from: the same location keyed on the
-// checkout path, which is how magus keyed state before remotes.
-//
-// Exported so a caller can look for what an older binary left, and so a test can plant
-// it. Nothing should WRITE here.
-func LegacyDir(base, kind, root string) string {
-	return storePath(base, kind, pathIdentity(root))
-}
-
-func storePath(base, kind, id string) string {
-	if kind == "workspaces" {
-		name, hash := identityParts(id)
-		return filepath.Join(base, "magus", kind, name, hash)
-	}
-	return filepath.Join(base, "magus", kind, dirName(id))
+// StateKeys returns the keys package state files a checkout's stores under: its repository identity and its checkout-path key.
+func StateKeys(root string) (id, legacyID string) {
+	return identity(root), pathIdentity(root)
 }
 
 // identity returns the stable identity of the repository behind root: its default
@@ -79,62 +52,6 @@ func pathIdentity(root string) string {
 		return filepath.Clean(gitdir[:i])
 	}
 	return filepath.Clean(gitdir)
-}
-
-func dirName(id string) string {
-	name, hash := identityParts(id)
-	return fmt.Sprintf("%s-%s", name, hash)
-}
-
-func identityParts(id string) (string, string) {
-	sum := sha256.Sum256([]byte(id))
-	base := filepath.Base(id)
-	if !fs.ValidPath(base) || !filepath.IsLocal(base) || base == "." {
-		base = "repo"
-	}
-	return base, hex.EncodeToString(sum[:6])
-}
-
-// Adopt moves a legacy store directory onto dir so records written under an older key
-// stay reachable. There is nothing to do when the paths match, the legacy directory is
-// absent, or dir already exists.
-//
-// Exported for the legacy this package's own key cannot name: a store that lived
-// somewhere else entirely before it moved here, such as the job store's old home in
-// the workspace cache directory. The caller supplies that path and the rule stays here,
-// so there is one answer to what adoption does.
-//
-// An existing dir wins and the legacy directory is left where it is. Merging two stores
-// means deciding which of two records with one name is current, and a store that
-// guesses that silently is worse than one a human reconciles. That leaves a SECOND
-// clone's legacy store stranded where it lies: both clones now read the adopted one, so
-// nothing is lost that was not already invisible, and recovering it is a copy a person
-// makes deliberately.
-func Adopt(legacy, dir string) error {
-	if legacy == dir || !present(legacy) || present(dir) {
-		return nil
-	}
-	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
-		return fmt.Errorf("repo: prepare %s: %w", dir, err)
-	}
-	// A concurrent adopter that got there first leaves dir present, which is the same
-	// outcome as the guard above and not a failure. Asked as "is it there now" rather
-	// than by matching the rename's error, which differs per platform.
-	if err := os.Rename(legacy, dir); err != nil && !present(dir) {
-		return fmt.Errorf("repo: adopt %s into %s: %w", legacy, dir, err)
-	}
-	return nil
-}
-
-// present reports whether path is there, treating a path it cannot stat for any reason
-// OTHER than absence as present.
-//
-// The asymmetry is the safe direction on both sides of adoption. An unreadable legacy
-// directory is one this process must not move; an unreadable destination is one it must
-// not rename over, and reading it as absent would do exactly that to an empty one.
-func present(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil || !errors.Is(err, fs.ErrNotExist)
 }
 
 // remoteIdentity reduces a remote URL to what two spellings of one repository share:

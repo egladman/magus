@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/egladman/magus/libs/xdg"
-	"github.com/egladman/magus/vcs"
+	"github.com/egladman/magus/state"
 )
 
 // CacheDir resolves the workspace cache directory: cfg's Cache.Dir, which MAGUS_CACHE_DIR
@@ -34,5 +34,5 @@ func StoreDir(root string, cfg Config) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve the shared cache dir, set XDG_CACHE_HOME to a writable absolute path or cache.dir: %w", err)
 	}
-	return vcs.StateDir(base, "workspaces", root)
+	return state.Dir(base, "workspaces", root)
 }

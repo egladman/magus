@@ -210,7 +210,7 @@ func gateUnchanged(ctx context.Context, deps Dependencies, workspace string) (se
 //
 // An unresolved cache dir answers "" rather than falling back to the literal name: that
 // name is relative, and joining it against the hook PROCESS's directory is the
-// cross-checkout mistake hookLocationAt exists to prevent. No runs dir means no
+// cross-checkout mistake locateHook exists to prevent. No runs dir means no
 // count, which is the honest answer.
 func workspaceRunsDir(cacheDir string) string {
 	if cacheDir == "" {
@@ -2784,7 +2784,7 @@ func placedLocation(ctx context.Context, deps Dependencies, command string) loca
 	if slices.ContainsFunc(calls, func(c placedCall) bool { return c.root == "" || !samePath(c.root, root) }) || samePath(root, at.workspace) {
 		return at
 	}
-	if there := hookLocationAt(deps, root); there.cacheDir != "" {
+	if there := locateHook(deps, root); there.cacheDir != "" {
 		return there
 	}
 	at.workspace, at.dir = root, root
@@ -2989,7 +2989,7 @@ func denyLeaseLineVCS(ctx context.Context, deps Dependencies, actingLease, comma
 		matches = func(c hint.Invocation) bool { return workerVCSOp(c) != "" || placed(c) || placedByWords(c) }
 	}
 	d := effectiveDialect(deps.ShellDialect)
-	calls, ok := locateCallsAt(command, d, deps.callShellDir(), matches, false)
+	calls, ok := locateCallsWithin(command, d, deps.callShellDir(), matches, false)
 	if !ok {
 		unparsed := vcsRefusal{op: "commit", kind: vcsOpLands, why: "The line does not parse, so where it commits cannot be read."}
 		return workerVCSDecision(fmt.Sprintf("`%s`", command), unparsed, me, role)
@@ -3065,7 +3065,7 @@ func vcsCommandRefusal(ctx context.Context, row jobtypes.Job, backend string, ar
 	}
 	if unlocated == "" && !relocated && backend == "git" && !isInit(inv) &&
 		(repositoryLocal(inv) || otherRepositoryWorktreeAdd(ctx, row, inv, site)) &&
-		inOtherRepository(site, row.CheckoutRoot) && workTreeAt(ctx, site.dir, row.CheckoutRoot) {
+		inOtherRepository(site, row.CheckoutRoot) && isWorkTree(ctx, site.dir, row.CheckoutRoot) {
 		return nil
 	}
 	if unlocated == "" && !relocated && integrationScratchCall(ctx, row, inv, site) {
@@ -3175,10 +3175,10 @@ func repositoryLocal(inv hint.Invocation) bool {
 	return g.at >= 0 && g.sub != "push" && g.sub != "worktree" && !g.configured
 }
 
-// workTreeAt reports whether git, run in dir, takes dir's own checkout as its work tree
+// isWorkTree reports whether git, run in dir, takes dir's own checkout as its work tree
 // and that work tree lies outside checkout. git is asked rather than the directory read:
 // the repository's config, or one it includes, can set core.worktree to the job's checkout.
-func workTreeAt(ctx context.Context, dir, checkout string) bool {
+func isWorkTree(ctx context.Context, dir, checkout string) bool {
 	root, _, ok := gitCheckout(dir)
 	if !ok {
 		return false
@@ -3573,7 +3573,7 @@ func denyScriptRunVCS(ctx context.Context, deps Dependencies, lease string, run 
 // the walk cannot reach, as in a command substitution, runs from start only on
 // a line that never moves.
 func scriptRunDirs(command string, d Dialect, start shellDir, run scriptRun) []shellDir {
-	calls, ok := locateCallsAt(command, d, start, func(c hint.Invocation) bool {
+	calls, ok := locateCallsWithin(command, d, start, func(c hint.Invocation) bool {
 		if c.Name == path.Base(run.path) {
 			return true
 		}
@@ -4580,7 +4580,7 @@ func denyWriteOutsideLease(ctx context.Context, deps Dependencies, actingLease, 
 		if _, err := res.VCS.FindCommit(ctx, checkout, revision); err != nil {
 			return false
 		}
-		_, err = res.VCS.ReadFileAt(ctx, checkout, revision, rel)
+		_, err = res.VCS.ReadRevisionFile(ctx, checkout, revision, rel)
 		return err != nil
 	}
 	landings := directoryLandings(command, dialect, start, home, checkout, me)

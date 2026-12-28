@@ -120,9 +120,9 @@ func (v saplingVCS) ChangedSince(ctx context.Context, dir, rev string, paths []s
 	return statusSince(ctx, v, "sl", dir, rev, paths)
 }
 
-// ListFilesAt implements types.RevisionLister, as hg's does.
-func (v saplingVCS) ListFilesAt(ctx context.Context, root, rev, dir string) ([]string, error) {
-	return filesAt(ctx, "sl", root, rev, dir)
+// ListRevisionFiles implements types.RevisionLister, as hg's does.
+func (v saplingVCS) ListRevisionFiles(ctx context.Context, root, rev, subdir string) ([]string, error) {
+	return mercurialRevisionFiles(ctx, "sl", root, rev, subdir)
 }
 
 func (v saplingVCS) DiffCommands(ctx context.Context, dir, base string) (types.DiffCommandHints, error) {
@@ -488,9 +488,9 @@ func (saplingVCS) OpenObjectBatch(ctx context.Context, root, rev string) (Object
 	return hgOpenObjectBatch(ctx, "sl", root, rev)
 }
 
-// ReadFileAt implements types.RevisionFileReader via `sl cat -r <rev>`. "" is `.`, the
+// ReadRevisionFile implements types.RevisionFileReader via `sl cat -r <rev>`. "" is `.`, the
 // committed revision, matching hg's spelling rather than git's.
-func (v saplingVCS) ReadFileAt(ctx context.Context, root, rev, path string) (string, error) {
+func (v saplingVCS) ReadRevisionFile(ctx context.Context, root, rev, path string) (string, error) {
 	if rev == "" {
 		rev = "."
 	}
