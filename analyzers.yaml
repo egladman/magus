@@ -458,8 +458,6 @@ proofread:
     hack/dev/rebase-branches-onto-base.buzz: {code-comment-sentence: 8}
     hack/dev/reclaim-disk-space.buzz: {code-comment-budget: 2, code-comment-sentence: 3}
     hack/dev/reclaim-lost-work.buzz: {code-comment-sentence: 1}
-    hack/dev/rename-gate-to-verification.buzz: {comment-history: 2}
-    hack/dev/rename-goal-to-postcondition.buzz: {code-comment-budget: 2, code-comment-sentence: 1, provenance: 1}
     hack/dev/rename-symbol.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
     hack/dev/resolve-conflicts.buzz: {code-comment-budget: 1, code-comment-sentence: 5, comment-first-person: 3}
     hack/dev/show-feedback.buzz: {code-comment-budget: 1, code-comment-sentence: 5}
@@ -470,7 +468,6 @@ proofread:
     hack/dev/split-into-branches.buzz: {code-comment-budget: 12, code-comment-sentence: 33}
     hack/dev/summarize-root-cost.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
     hack/dev/summarize-transcript.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
-    hack/dev/update-magus-module-calls.buzz: {comment-history: 2}
     hack/lib/prompt.buzz: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1}
     hack/lint/banned-words.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-history: 1}
     hack/lint/buzz-glue-is-wired-as-plain-argv.buzz: {code-comment-budget: 1, code-comment-sentence: 1, provenance: 1}
@@ -2419,14 +2416,11 @@ namewords:
     hack/dev/modules/recompose.buzz: [describeAt, ownerOf, readsFor, subjectFrom]
     hack/dev/prune-comment-baseline.buzz: [scopeOf]
     hack/dev/reclaim-lost-work.buzz: [revOf, stateOf]
-    hack/dev/rename-gate-to-verification.buzz: [pathOf]
-    hack/dev/rename-goal-to-postcondition.buzz: [pathOf]
     hack/dev/resolve-conflicts.buzz: [markerOf, sidesFor]
     hack/dev/show-dependency.buzz: [versionsOf]
     hack/dev/show-review-context.buzz: [termFrom]
     hack/dev/split-into-branches.buzz: [contentAt]
     hack/dev/summarize-transcript.buzz: [trailOf]
-    hack/dev/update-magus-module-calls.buzz: [memberAt, ruleFor]
     hack/lint/cli-help-follows-proofread-rules.buzz: [keyOf]
     hack/lint/code-comments-follow-proofread-rules.buzz: [movedTo]
     hack/lint/code-stays-within-the-conformance-ceiling.buzz: [fixFor]
