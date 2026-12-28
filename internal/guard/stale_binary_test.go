@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/contract"
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/guard/steps"
@@ -452,8 +453,8 @@ func TestAPolicyNamingAnUnknownRuleRefusesAChange(t *testing.T) {
 
 	v := judgeUnloaded(ctx, deps, "touch notes.txt")
 
-	assert.Equal(t, verdict.Deny, v.Decision, v.Reason)
-	assert.Equal(t, string(denyRuleStaleBinary), v.Rule)
+	want := verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Deny, Reason: v.Reason, Rule: string(denyRuleStaleBinary)}
+	assert.Equal(t, want, v)
 }
 
 func TestAPolicyNamingAnUnknownRuleLetsTheRepairRun(t *testing.T) {
