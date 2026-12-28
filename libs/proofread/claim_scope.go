@@ -50,7 +50,7 @@ func claimProse(in input) []proseLine {
 var (
 	trialCount = regexp.MustCompile(`(?i)\b(?:[0-9]+ (?:of|out of) [0-9]+|[0-9]+(?:/[0-9]+)? (?:local |test )?(?:runs?|tests?|samples?|trials?|requests?|cases?))\b`)
 	conclusion = regexp.MustCompile(`(?i)\b(?:so|therefore|which (?:means|proves)(?: that)?|this proves(?: that)?) ` +
-		`(?:it |this |the [\pL-]+ )?(?:(?:can|will|is|works?|passes?|supports?|handles?) )?` +
+		`(?:it |this |the [\pL-]+ )(?:(?:can|will|is|works?|passes?|supports?|handles?) )?` +
 		`(never [\pL -]+|always [\pL -]+|(?:in |on |for )?(?:all|every) (?:cases?|inputs?|systems?|platforms?|workloads?|environments?|requests?)|everywhere)[.!]?$`)
 )
 
@@ -71,7 +71,7 @@ func claimScope(text string, p paragraph, offset int) (Finding, bool) {
 	}
 
 	count := trialCount.FindString(text[:at[0]])
-	if count == "" || statesLimit(p, false, offset+at[2]) {
+	if count == "" || quotedFigure(text[:at[2]]) {
 		return Finding{}, false
 	}
 
@@ -95,7 +95,7 @@ func reversedMeasurement(text string, p paragraph, offset int) (Finding, bool) {
 	}
 
 	for _, at := range direction.FindAllStringSubmatchIndex(text, -1) {
-		if text[at[6]:at[7]] != text[at[10]:at[11]] || statesLimit(p, false, offset+at[0]) {
+		if text[at[6]:at[7]] != text[at[10]:at[11]] || quotedFigure(text[:at[0]]) {
 			continue
 		}
 

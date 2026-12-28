@@ -35,6 +35,12 @@ func procedure(_, previous, step localSentence) (localSentence, string) {
 
 		if m := test.pattern.FindStringSubmatchIndex(step.text); m != nil {
 			fragment := step.text[m[2]:m[3]]
+			if strings.EqualFold(fragment, "a bit") {
+				tail := strings.TrimRight(step.text[m[3]:], ".!")
+				if tail != "" && !strings.HasPrefix(tail, " of ") {
+					continue
+				}
+			}
 
 			return localSentence{fragment, step.start + m[2]}, test.hint + " Check the wording around “" + fragment + "”."
 		}

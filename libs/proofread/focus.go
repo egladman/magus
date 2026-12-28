@@ -3,7 +3,6 @@ package proofread
 import (
 	"fmt"
 	"regexp"
-	"sort"
 	"strings"
 	"unicode"
 )
@@ -142,7 +141,7 @@ func sentenceEnd(masked string, offset int) int {
 
 func localFinding(in input, p paragraph, at localSentence, message string) Finding {
 	position := func(offset int) (int, int) {
-		i := sort.Search(len(p.starts), func(i int) bool { return p.starts[i].offset > offset }) - 1
+		i := p.lineIndex(offset)
 		start := p.starts[i]
 		end := len(p.text)
 		if i+1 < len(p.starts) {
@@ -281,11 +280,24 @@ func digression(a, b, c localSentence) (localSentence, string) {
 		return b, "This aside announces a change of topic. Move it out of the sequence or show how it affects the next step."
 	}
 
-	if genericAside.MatchString(b.text) && sameTopic(a.text, c.text) {
+	if genericAside.MatchString(b.text) && sameTopic(a.text, c.text) && !continuesSubject(a.text, b.text, c.text) {
 		return b, fmt.Sprintf("The text returns to %q after this general aside. Show why the aside matters here.", c.text)
 	}
 
 	return localSentence{}, ""
+}
+
+func continuesSubject(a, b, c string) bool {
+	subject, _, _ := strings.Cut(b, " ")
+	for _, neighbor := range []string{a, c} {
+		for word := range strings.FieldsSeq(neighbor) {
+			if strings.EqualFold(strings.Trim(word, ".,:;"), subject) {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 func sameTopic(a, c string) bool {

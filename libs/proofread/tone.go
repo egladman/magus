@@ -662,8 +662,12 @@ func claim(in input) []Finding {
 			continue
 		}
 
-		for _, span := range claimSpans(para) {
+		itemCovered := para.head.item && citationIn(plain[i].text)
+		for _, span := range sentenceBounds(para.text) {
 			text := para.text[span[0]:span[1]]
+			if limitOpener.MatchString(strings.TrimLeft(text, "*_(")) {
+				continue
+			}
 
 			if f, ok := claimScope(text, para, span[0]); ok {
 				out = append(out, f)
@@ -671,13 +675,18 @@ func claim(in input) []Finding {
 				continue
 			}
 
+			if itemCovered || (!para.head.item && citationIn(plain[i].text[span[0]:span[1]])) {
+				continue
+			}
+
 			at := firstClaim(text)
-			if at == nil || statesLimit(para, false, span[0]+at[0]) || citationIn(plain[i].text[span[0]:span[1]]) {
+			if at == nil {
 				continue
 			}
 
 			m := text[at[0]:at[1]]
 			out = append(out, Finding{Message: fmt.Sprintf(message, m), Match: m, Line: para.lineAt(span[0] + at[0])})
+			itemCovered = para.head.item
 		}
 	}
 
@@ -769,10 +778,13 @@ var (
 // a confidence or a ratio derived from counts beside it, or quotes a figure.
 func notMeasured(text string, at []int) bool {
 	before := text[:at[0]]
-	quoted := strings.Count(before, "“") > strings.Count(before, "”") || strings.Count(before, `"`)%2 == 1
 
-	return quoted || settingBefore.MatchString(before) || certaintyAfter.MatchString(text[at[1]:]) ||
+	return quotedFigure(before) || settingBefore.MatchString(before) || certaintyAfter.MatchString(text[at[1]:]) ||
 		countedChange.MatchString(text)
+}
+
+func quotedFigure(before string) bool {
+	return strings.Count(before, "“") > strings.Count(before, "”") || strings.Count(before, `"`)%2 == 1
 }
 
 func hasObject(rest string) bool {

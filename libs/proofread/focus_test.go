@@ -137,6 +137,7 @@ func TestDigressionNeedsEvidence(t *testing.T) {
 		{"background", KindGuide, "Pause ingestion. Queues have a rich history. Resume after the migration.",
 			[]string{"1:Queues have a rich history.:advise"}},
 		{"rationale", KindGuide, "Pause ingestion. Queues have a long history of failing here, so drain them first. Resume after the migration.", nil},
+		{"shared subject", KindGuide, "Compare the locks. Locks come in many forms. Choose locks by workload.", nil},
 		{"no return", KindReference, "Stop the worker. On an unrelated note, restart the router.", nil},
 	})
 }
@@ -171,6 +172,46 @@ func TestFocusStandalonePolicy(t *testing.T) {
 
 		if got := JudgeText(text, "runbook", WithKinds(specs...), WithDecisions(map[Rule]Decision{rule: DecisionOff})); len(got) > 0 {
 			t.Errorf("%s stayed on: %+v", rule, got)
+		}
+	}
+}
+
+func BenchmarkLocalEvidence(b *testing.B) {
+	for _, n := range []int{128, 256, 512, 1024} {
+		for _, tc := range []struct {
+			rule Rule
+			kind Kind
+			unit string
+		}{
+			{RuleFocus, KindReference, "Wait 5 ms. "},
+			{RuleClaim, KindReviewReply, "The median fell from 12 ms to 7 ms (#123). "},
+		} {
+			body := strings.Repeat(tc.unit, n)
+			b.Run(string(tc.rule)+"/"+strconv.Itoa(n), func(b *testing.B) {
+				b.ReportAllocs()
+				b.SetBytes(int64(len(body)))
+				for b.Loop() {
+					_ = JudgeText(body, tc.kind, WithOnly(tc.rule))
+				}
+			})
+		}
+	}
+}
+
+func TestFocusProtectsEveryLineOfAMatch(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		want string
+	}{
+		{"Wait 5 ms. Wait 5 ms.", "5 ms"},
+		{"Wait 5 ms. Wait\n5 ms.", "5 ms"},
+		{"Wait 15 ms before more work. Wait 15 ms\nbefore more work.", "15 ms"},
+		{"Wait 5 ms before restarting. Wait\n5 ms before\nrestarting.", "5 ms"},
+		{"Wait 1 s then 2 s then 3 s. Wait 1 s\nthen 2 s\nthen 3 s. Wait 4 s.", "1 s,2 s,3 s"},
+	} {
+		got := JudgeText(tc.body, KindReference, WithOnly(RuleFocus), WithDecisions(map[Rule]Decision{RuleFocus: DecisionDeny}))
+		if len(got) != 1 || got[0].Decision != DecisionAdvise || strings.Join(spanTexts(got[0].Protected), ",") != tc.want {
+			t.Errorf("%q: %+v", tc.body, got)
 		}
 	}
 }

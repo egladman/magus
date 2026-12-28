@@ -21,6 +21,8 @@ func TestClaimFiniteSample(t *testing.T) {
 	runDecisionCases(t, RuleClaim, []textCase{
 		{"guarantee", KindReviewReply, "The test passed 50 of 50 local runs, so it can never flake again.",
 			[]string{"1:never flake again:advise"}},
+		{"scope in item", KindReviewReply, "- `Smoke` passed 12 trials, so it always works. See #123.",
+			[]string{"1:always works:advise"}},
 		{"cited", KindReviewReply, "`Smoke` passed 12 trials, therefore it works on all platforms.",
 			[]string{"1:on all platforms:advise"}},
 		{"bounded", KindReviewReply, "`Smoke` passed 12 of 12 local runs.", nil},
@@ -29,6 +31,22 @@ func TestClaimFiniteSample(t *testing.T) {
 		{"separate", KindReviewReply, "`Smoke` passed 12 trials. The server must always ack.", nil},
 		{"quoted", KindReviewReply, "`Smoke` passed 12 trials. The old wording was “it never fails”.", nil},
 	})
+}
+
+func TestClaimLeavesMentionsAndInstructions(t *testing.T) {
+	shipEvidence(t)
+
+	for _, text := range []string{
+		"The old label said “latency rose from 7 ms to 4 ms in production.”",
+		"- `Smoke` ran 12 trials. The suite is mandatory, so it always runs.",
+		"We saw failures in 12 trials, so always close the pool.",
+		"A failure occurred in 12 trials, so never reuse the handle.",
+		"The report said “we ran 12 trials, so it always works.”",
+	} {
+		if got := JudgeText(text, KindReviewReply, WithOnly(RuleClaim)); len(got) > 0 {
+			t.Errorf("%q: %+v", text, got)
+		}
+	}
 }
 
 func TestClaimStatedDirection(t *testing.T) {

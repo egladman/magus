@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/egladman/magus/libs/diagnostics"
@@ -872,17 +873,15 @@ type lineStart struct{ offset, line int }
 
 // lineAt returns the line holding offset of text.
 func (p paragraph) lineAt(offset int) int {
-	line := p.head.line
-
-	for _, s := range p.starts {
-		if s.offset > offset {
-			break
-		}
-
-		line = s.line
+	if i := p.lineIndex(offset); i >= 0 {
+		return p.starts[i].line
 	}
 
-	return line
+	return p.head.line
+}
+
+func (p paragraph) lineIndex(offset int) int {
+	return sort.Search(len(p.starts), func(i int) bool { return p.starts[i].offset > offset }) - 1
 }
 
 // paragraphs joins the bodies of prose into one paragraph per paragraph or
