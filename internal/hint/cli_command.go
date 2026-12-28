@@ -155,7 +155,7 @@ var (
 	SessionLoad         = command("session", "load")
 	SessionShow         = command("session", "show")
 	SessionAttention    = command("session", "attention")
-	SessionDispose      = command("session", "dispose")
+	SessionAnswer       = command("session", "attention", "answer")
 	SessionNotify       = command("session", "notify")
 	SessionCheckpoint   = command("session", "checkpoint")
 	VCSLsFiles          = command("vcs", "ls-files")
@@ -216,7 +216,7 @@ var AllCommands = []Command{
 	Describe, DescribeTargets, DescribeTarget, DescribeProject, DescribeFile, DescribeGraph,
 	DescribeMCPTools, DescribeJob, DescribeRule, DescribeRules, DescribeHarness, Explain, Diff, Init, Clean, Doctor, Where, Buzz, X, Ls, LsTargets, LsJobs, Refs, Shell,
 	JobFork, JobApply, JobWritePaths, JobExec, JobExit, JobReap, JobPrune, JobWatch, JobRun, JobRm, JobStop, NotesLs, NotesGet, NotesEdit,
-	Session, SessionLoad, SessionShow, SessionAttention, SessionCheckpoint, SessionDispose, SessionNotify,
+	Session, SessionLoad, SessionShow, SessionAttention, SessionAnswer, SessionCheckpoint, SessionNotify,
 	VCSLsFiles, VCSResolve, VCSCheckpoint, AgentInstall, AgentStarter,
 	AgentHarnessInstall, AgentHarnessVerify,
 	ConfigView, ConfigSet, ConfigToken, ConfigTokenPrint, MCPTokenGenerate,

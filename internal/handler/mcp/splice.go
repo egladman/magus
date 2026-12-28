@@ -129,13 +129,13 @@ func (t *spliceTool) scopedContext(ctx context.Context) (context.Context, error)
 		if err != nil {
 			return nil, err
 		}
-		boundary, narrowed := scissors.LeaseBoundary(row, jobtypes.LeaseSourceEnv, root)
+		boundary, narrowed := scissors.LeaseBoundary(row, jobtypes.LeaseSourceEnvironment, root)
 		if narrowed {
 			rules = boundary.Narrow(rules)
 			// The boundary also answers which paths the lease holds only to remove.
 			policy = policy.Narrowed(boundary)
 		}
-		policy.Lease, policy.LeaseFrom = lease, jobtypes.LeaseSourceEnv
+		policy.Lease, policy.LeaseFrom = lease, jobtypes.LeaseSourceEnvironment
 	}
 	if base != nil {
 		rules = intersectSpliceGrants(rules, base.FS.Rules)

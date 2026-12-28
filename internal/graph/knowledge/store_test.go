@@ -12,6 +12,7 @@ import (
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 	"io"
 	"os"
 	"path/filepath"
@@ -249,6 +250,27 @@ func TestRuntimeRecordsRoundTripDedupAndCap(t *testing.T) {
 		{Unit: "b:test", Code: types.RaceDetected},
 	}))
 	assert.Len(t, LoadRuntimeEvents(dir), 2)
+}
+
+type runtimeEventsSuite struct{ suite.Suite }
+
+func TestRuntimeEventsSuite(t *testing.T) { suite.Run(t, new(runtimeEventsSuite)) }
+
+// Each record is a read, merge and replace, so unserialized runs drop each
+// other's events.
+func (s *runtimeEventsSuite) TestConcurrentRecordsAllSurvive() {
+	dir := s.T().TempDir()
+	const writers = 32
+
+	var wg sync.WaitGroup
+	for i := range writers {
+		wg.Go(func() {
+			s.NoError(RecordRuntimeEvents(dir, []types.DiagnosticEvent{{Unit: fmt.Sprintf("p%d:build", i), Code: types.ExecDenied}}))
+		})
+	}
+	wg.Wait()
+
+	s.Len(LoadRuntimeEvents(dir), writers)
 }
 
 // memoryRemote is an in-memory RemoteShards for tests: content-addressed by key.

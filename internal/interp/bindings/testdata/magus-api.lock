@@ -96,7 +96,9 @@ magus__Job__register
 magus__Job__wait
 magus__Session__mark
 magus__Session__marks
+magus__Session__raise
 magus__Session__trail
+magus__Session__withdraw
 magus__Workspace__attention
 magus__Workspace__bustCache
 magus__Workspace__clearJobs

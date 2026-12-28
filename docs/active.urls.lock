@@ -247,6 +247,7 @@ decisions/0092-a-signed-text-speaks-as-its-author/
 decisions/0093-a-checkout-magus-may-remove-stands-for-a-grace-first/
 decisions/0094-a-green-gate-covers-the-chain-beneath-it/
 decisions/0095-a-tier-is-spend-a-kind-is-change-and-postconditions-say-done/
+decisions/0096-a-unit-lives-inside-the-owner-of-its-audience/
 dependencies/
 design/
 design/judgment/
@@ -1213,6 +1214,7 @@ reference/rules/graph-stale/
 reference/rules/grep-reader/
 reference/rules/guard-unfinished/
 reference/rules/heredoc-write/
+reference/rules/hook-impersonation/
 reference/rules/hook-wiring-write/
 reference/rules/hook-wiring/
 reference/rules/hooks-off/
@@ -1705,6 +1707,7 @@ tags/outputs/
 tags/overlap/
 tags/override/
 tags/ownership/
+tags/packages/
 tags/passthrough/
 tags/path/
 tags/performance/

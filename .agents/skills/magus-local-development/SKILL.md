@@ -175,3 +175,29 @@ Three moves lock a session out of every state-changing call. Each needs the pers
 ## 13. Learn splice from its examples
 
 Read `std/examples/splice/` before writing a splice change: one fragment per method, and whole patterns with `test` blocks, run with `./magus buzz -t --embedded <file>`.
+
+<!-- rule: a-baseline-row-is-the-authors-debt; added: 2026-12-26; origin: person, Eli;
+     evidence: policy\remaining in libs/analyzer/policy.buzz and the `baseline rows` blocker in magusfiles/release/blockers.buzz;
+     retire-when: no analyzer takes a baseline -->
+## 14. A baseline row is the lint rule author's debt
+
+Read this before you add or change a lint rule, or edit a `baseline` in any `analyzers.yaml`.
+
+- A row for an old instance belongs to the lint rule's author. It is never a later editor's debt.
+- `magus doctor` lists what is left per lint rule.
+- Fixing an instance and deleting its row is always welcome work.
+- A release refuses while any baseline row remains. `exits` are not counted.
+
+<!-- rule: a-guard-exists-because-something-broke; added: 2026-12-27; origin: person, Eli;
+     evidence: the person ruled that every guard rule, bootstrap script and safety standard here was written after a failure, and that no upgrade may lock a session out;
+     retire-when: the guard and the bootstrap each name the incident that added them, and a check refuses a removal that has no recorded verdict -->
+## 15. Each guard exists because something broke
+
+Every guard rule, bootstrap script and odd-looking check here was written after something broke.
+Two instructions follow.
+
+- Before you remove, bypass or rewrite one, run the `chestertons-fence` skill. Record its verdict as an
+  ADR under `docs/decisions/` or a row in `docs/design/refusals.md`. No verdict, no removal.
+- No change to the guard, the contract, the bootstrap or a pinned binary may make lockout possible.
+  Each one leaves a route out that the main session or the orchestrator can take without the person.
+  A change that can wedge a checkout or refuse every caller is not ready.

@@ -72,10 +72,6 @@ func shellUsage(w io.Writer) {
 	fmt.Fprintln(w, "                        write, not as a shell command")
 	fmt.Fprintln(w, "  --observe             record the path as one the agent REACHED and judge")
 	fmt.Fprintln(w, "                        nothing; wire it to the tools that only look")
-	fmt.Fprintln(w, "  --lease <id>          the job row this call acts as; the lease-scoped")
-	fmt.Fprintln(w, "                        rules are graded against it, and the verdict names")
-	fmt.Fprintln(w, "                        it. Defaults to magus.lease in $BAGGAGE; an id this")
-	fmt.Fprintln(w, "                        workspace's job store does not declare is an error")
 	fmt.Fprintln(w, "  --agent-name <name>   agent host this invocation came from (attribution")
 	fmt.Fprintln(w, "                        only; the verdict never reads it)")
 	fmt.Fprintln(w, "  --session <id>        the host's own session id, recorded on the event")
@@ -124,9 +120,6 @@ func shellCommandWithErrorWriter(ctx context.Context, in io.Reader, out, errOut 
 	// verdict. The one requirement is that installed glue (--transport) names its
 	// host at all; guard.Judge refuses it otherwise (MGS3024).
 	sf := flags.BindShell(fset)
-	// --lease has no environment default: the guard reads BAGGAGE itself and ranks it below
-	// the spawn record and the marker, and a default here would pass that claim in as a
-	// flag that outranks both.
 	// The whole display set, not a hand-rolled -o: this command used to define
 	// its own output flag and so silently lacked -s, -q, -v and --tee. That gap
 	// is the reason for the rule: a flag accepted on most commands teaches

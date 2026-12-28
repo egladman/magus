@@ -107,7 +107,7 @@ func (s *ConfinesSuite) TestNewRefusesAnEmptyLauncherName() {
 }
 
 func (s *ConfinesSuite) TestNewRefusesEveryInvalidOptionAtOnce() {
-	_, err := New(Config{}, WithMode(Mode(7)), WithUnconfined(nil), WithLease("", job.LeaseSourceMarker), WithKernelProbe(nil))
+	_, err := New(Config{}, WithMode(Mode(7)), WithUnconfined(nil), WithLease("", job.LeaseSourceCheckout), WithKernelProbe(nil))
 	var refused []string
 	for _, e := range err.(interface{ Unwrap() []error }).Unwrap() {
 		opt, ok := errors.AsType[*OptionError](e)

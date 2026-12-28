@@ -158,7 +158,7 @@ func (s *InvocationFactsSuite) leaseStamped(verb string, args ...string) {
 	t := s.T()
 	testkit.Isolate(t)
 	root := t.TempDir()
-	sinks := withJournalLease(context.Background(), nil, root, verb, args, leaseResolver("fleet/f3", job.LeaseSourceEnv, nil))
+	sinks := withJournalLease(context.Background(), nil, root, verb, args, leaseResolver("fleet/f3", job.LeaseSourceEnvironment, nil))
 	s.Require().Len(sinks, 1)
 	emitJournalEvent(t, sinks[0], "inv1", journal.Run{Target: "ci", Project: "api", Status: journal.StatusPass})
 
@@ -171,7 +171,7 @@ func (s *InvocationFactsSuite) leaseStamped(verb string, args ...string) {
 	s.Require().Len(summaries, 1)
 	s.Equal("fleet/f3", summaries[0].Lease)
 	s.Equal([]session.TargetResult{
-		{Target: "ci", Project: "api", Outcome: session.OutcomePass, Lease: "fleet/f3", LeaseFrom: job.LeaseSourceEnv},
+		{Target: "ci", Project: "api", Outcome: session.OutcomePass, Lease: "fleet/f3", LeaseFrom: job.LeaseSourceEnvironment},
 	}, summaries[0].Targets)
 }
 
@@ -183,7 +183,7 @@ func (s *InvocationFactsSuite) TestWithInvocationFactsRecordsNoLeaseWhenTheBindi
 	root := t.TempDir()
 
 	sinks := withJournalLease(context.Background(), nil, root, "run", []string{"ci"},
-		leaseResolver("fleet/claimed", job.LeaseSourceEnv, errors.New("marker unreadable")))
+		leaseResolver("fleet/claimed", job.LeaseSourceEnvironment, errors.New("marker unreadable")))
 	require.Len(t, sinks, 1)
 	emitJournalEvent(t, sinks[0], "inv1", journal.Run{Target: "ci", Status: journal.StatusPass})
 

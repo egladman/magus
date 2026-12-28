@@ -305,6 +305,7 @@ var defaults = map[string]decision{
 	// Irreversible, or a boundary someone else drew.
 	"agent-set-aside":       Deny,
 	"agent-sign-off":        Deny,
+	"hook-impersonation":    Deny,
 	"background-left":       Deny,
 	backgroundSilent:        Deny,
 	backgroundUnbounded:     Deny,

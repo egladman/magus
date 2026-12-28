@@ -202,11 +202,11 @@ export type ActivityEvent = Message<"magus.activity.v1alpha1.ActivityEvent"> & {
   agent: string;
 
   /**
-   * Which source answered unit (the lease), where the producer resolved one: flag, agent (the
-   * spawn magus recorded for the calling subagent), marker (the checkout's `magus job exec`
-   * binding), contested (the marker, over a BAGGAGE claim naming another lease), or env (the
-   * BAGGAGE claim alone). Empty on events whose unit is a prompt's lease line. A new field, so
-   * it takes magus's word for the concept rather than unit's.
+   * Which source answered unit (the lease), where the producer resolved one: flag, binding (the
+   * job magus recorded for the calling subagent or session), checkout (the checkout's
+   * `magus job exec` record), contested (a record, over a BAGGAGE claim naming another lease), or
+   * environment (the BAGGAGE claim alone). Empty on events whose unit is a prompt's lease line. A
+   * new field, so it takes magus's word for the concept rather than unit's.
    *
    * @generated from field: string lease_from = 22;
    */

@@ -580,14 +580,14 @@ type credentialRecord struct {
 }
 
 func recordOrigin(o Origin) originRecord {
-	return originRecord{User: o.User, UID: o.UID, EntryPoint: string(o.EntryPoint), Host: o.Host,
+	return originRecord{User: o.User, UID: o.UID, EntryPoint: string(o.EntryPoint), Host: o.Harness,
 		Session: o.Session, Agent: o.Agent, Credential: credentialRecord{
 			Kind: string(o.Credential.Kind), ID: o.Credential.ID, Name: o.Credential.Name,
 		}}
 }
 
 func (r originRecord) origin(bad *wireReads, creds wireEnum[CredentialKind]) Origin {
-	return Origin{User: r.User, UID: r.UID, EntryPoint: wireEntryPoint().read(r.EntryPoint, bad), Host: r.Host,
+	return Origin{User: r.User, UID: r.UID, EntryPoint: wireEntryPoint().read(r.EntryPoint, bad), Harness: r.Host,
 		Session: r.Session, Agent: r.Agent, Credential: Credential{
 			Kind: creds.read(r.Credential.Kind, bad), ID: r.Credential.ID, Name: r.Credential.Name,
 		}}

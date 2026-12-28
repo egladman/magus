@@ -3,6 +3,7 @@ package job
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -369,7 +370,7 @@ func TestListJobs_EmptyStoreServesEmptyList(t *testing.T) {
 // reader watching the plan needs, and `magus ls jobs` already prints every one.
 func TestDelegatedJob_CarriesEveryStoredFact(t *testing.T) {
 	by := job.Origin{
-		User: "eli", UID: "501", EntryPoint: job.EntryPointHook, Host: "mac", Session: "s1", Agent: "a1",
+		User: "eli", UID: "501", EntryPoint: job.EntryPointHook, Harness: "mac", Session: "s1", Agent: "a1",
 		Credential: job.Credential{Kind: auth.KindOperator, ID: "deadbeef"},
 	}
 	row := job.Job{
@@ -547,6 +548,56 @@ func (s *listJobsSuite) TestDropsAGeneratedOutputHeldInAnotherCheckout() {
 
 func (s *listJobsSuite) TestKeepsAGeneratedOutputHeldInOneCheckout() {
 	s.Len(s.overlaps(true, []*types.Project{{Path: ".", TargetOutputs: map[string][]types.OutputRef{"generate": {{Glob: "gen/**"}}}}}), 1)
+}
+
+// An empty list would tell the reader that no job holds anything.
+func (s *listJobsSuite) TestAnUnreadableStoreIsAnError() {
+	t := s.T()
+	dir := t.TempDir()
+	store := jobstore.NewStore(jobstore.Location{StateBase: t.TempDir(), CacheDir: dir, Root: dir})
+	_, err := store.Update(t.Context(), "job-a", func(row *job.Job) { row.State = job.StateRunning })
+	require.NoError(t, err)
+	path, err := store.Path()
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, []byte("not json\n"), 0o600))
+
+	svc := newTestService(trailWorkspace{dir: dir}, nil,
+		func(context.Context, string) (*proc.StatusReply, error) { return &proc.StatusReply{}, nil })
+	svc.store = store
+
+	_, err = svc.ListJobs(t.Context(), connect.NewRequest(&jobv1.ListJobsRequest{}))
+	require.Error(t, err)
+	require.Equal(t, connect.CodeInternal, connect.CodeOf(err))
+}
+
+// The job is already queued when submit reads the store, so the reads report the
+// failure and the call still succeeds.
+func (s *listJobsSuite) TestSubmitSurvivesAnUnreadableStore() {
+	t := s.T()
+	dir := t.TempDir()
+	store := jobstore.NewStore(jobstore.Location{StateBase: t.TempDir(), CacheDir: dir, Root: dir})
+	_, err := store.Update(t.Context(), "job-a", func(row *job.Job) { row.State = job.StateRunning })
+	require.NoError(t, err)
+	path, err := store.Path()
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, []byte("not json\n"), 0o600))
+	// Attempts live beside the rows, in a file of their own.
+	attempts := filepath.Join(filepath.Dir(path), "attempts.jsonl")
+	require.NoError(t, os.WriteFile(attempts, []byte("not json\n"), 0o600))
+
+	svc := newTestService(trailWorkspace{dir: dir},
+		func(context.Context, string, []string, string) (string, error) { return "inv-new", nil },
+		func(context.Context, string) (*proc.StatusReply, error) { return &proc.StatusReply{}, nil })
+	svc.store = store
+
+	_, err = svc.attempts(t.Context())
+	require.Error(t, err)
+	_, err = svc.row(t.Context(), "clear-cache")
+	require.Error(t, err)
+
+	resp, err := svc.RunJob(t.Context(), connect.NewRequest(&jobv1.RunJobRequest{Name: "jobs/clear-cache"}))
+	require.NoError(t, err)
+	require.Equal(t, "inv-new", resp.Msg.InvocationId)
 }
 
 func (s *listJobsSuite) TestKeepsThePairWhenTheWorkspaceListsNoProjects() {

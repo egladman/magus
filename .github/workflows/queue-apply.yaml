@@ -281,7 +281,7 @@ jobs:
       github.event.workflow_run.head_branch == github.event.repository.default_branch &&
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 300
     permissions:
       contents: read
       actions: read
@@ -363,9 +363,10 @@ jobs:
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
     runs-on: ubuntu-latest
     environment: magus-queue
-    # Validation jobs cap at 120 minutes. Reserve setup time plus the app
-    # token's one-hour lifetime after validation completes.
-    timeout-minutes: 200
+    # Validation jobs cap at 270 minutes. Reserve setup time plus the app
+    # token's one-hour lifetime after validation completes. 360 is the ceiling:
+    # GitHub stops a hosted job there.
+    timeout-minutes: 350
     permissions:
       contents: read # check out main
       actions: read # wait for and download validation's artifacts
