@@ -3330,7 +3330,8 @@ export fun buzz_test(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["libs/spell/**/*.buzz", "docs/lib/*.buzz", "std/lib/*.buzz", "hack/dev/*.buzz", "hack/remote/*.buzz", "hack/bench/*.buzz",
         "hack/ci/*.buzz", "hack/retro/*.buzz", "hack/retro/testdata/**", "magusfiles/*/*.buzz", "hack/dev/modules/*.buzz", "hack/ci/modules/*.buzz", "hack/policy/*.buzz", "hack/lint/*.buzz", "hack/lint/*.mjs", "internal/agent/skills/*/script/*.buzz", "hack/testdata/*", "changes/testdata/*", "docs/templates/changelog.mustache",
         "releases/*.yaml", "hack/policy/gen/proofread-decisions.json", ".github/workflows/pr.yaml",
-        ".github/workflows/queue-intent.yaml", ".github/workflows/deliberate-break.yaml"]);
+        ".github/workflows/queue-intent.yaml", ".github/workflows/deliberate-break.yaml",
+        ".github/actions/queue/*.buzz"]);
     // lcov.info is the profile the buzz spell declares for change risk.
     ctx.writesFiles(["coverage/buzz/*.lcov", "coverage/buzz/coverage.txt", "coverage/buzz/lcov.info"]);
     // proofread_build above links the binary that hack/lint/run.buzz invokes.
