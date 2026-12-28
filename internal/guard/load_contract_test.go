@@ -18,6 +18,7 @@ import (
 	"github.com/egladman/magus/internal/contract"
 	jobstore "github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/safetyscissors/verdict"
 )
 
 // authorityRows is a job store holding the given rows.
@@ -128,6 +129,19 @@ func (s *AuthorityContractSuite) TestRecoveryNamesTheJobCheckoutWhenTheCallLands
 	s.NotContains(summary, s.root)
 	s.Contains(summary, "unleased orchestrator")
 	s.Contains(asked.answer.Reason, "job exit worker")
+}
+
+func (s *AuthorityContractSuite) TestTheHolderStillEndsARowAtAnotherContract() {
+	moved := s.commit("another contract")
+	carryOwnContract(s.T(), s.root)
+	at := s.at(moved)
+	judge := func(line string) verdict.Decision {
+		asked := rulesAnswer{unloaded: true, loadFailure: errMissingMember}
+		denyUnloaded(s.T().Context(), &asked, judgedCall{command: line, dialect: DialectBash, changes: true, lease: "worker"}, at)
+		return asked.answer.Decision
+	}
+	s.NotEqual(verdict.Deny, judge("./magus job exit worker --stdin < result.json"))
+	s.Equal(verdict.Deny, judge("./magus job exit other --stdin < result.json"))
 }
 
 // OwnCheckoutContractSuite reproduces a row whose branch changed the contract.

@@ -739,8 +739,10 @@ Pages under about 45 seconds get no chip at all. The whole calculation is
 
 If the host requests trust for a checkout, review that checkout and resolve
 the host's trust prompt first. For a missing checkout binary, follow the
-bootstrap command in the guard denial. For a binary whose contract differs
-from the working tree, use the relink command for the named checkout.
+bootstrap command in the guard denial. For a binary that cannot load the
+working tree, use the command the denial names. A binary that loads the tree
+but was built from another contract is refused nothing by the guard; the job
+store refuses its writes with MGS1021, so rebuild it before writing a job.
 
 If the guard says the binary matches the working tree but names a different
 job authority, a human can recover in a terminal. Change to the checkout in
