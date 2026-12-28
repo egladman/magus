@@ -580,7 +580,10 @@ func (s *listJobsSuite) TestSubmitSurvivesAnUnreadableStore() {
 	require.NoError(t, err)
 	path, err := store.Path()
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(path, []byte("not json\\n"), 0o600))
+	require.NoError(t, os.WriteFile(path, []byte("not json\n"), 0o600))
+	// Attempts live beside the rows, in a file of their own.
+	attempts := filepath.Join(filepath.Dir(path), "attempts.jsonl")
+	require.NoError(t, os.WriteFile(attempts, []byte("not json\n"), 0o600))
 
 	svc := newTestService(trailWorkspace{dir: dir},
 		func(context.Context, string, []string, string) (string, error) { return "inv-new", nil },
