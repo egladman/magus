@@ -221,7 +221,7 @@ there; until they land, steps 3 and 6 are done by hand. For a vendor with produc
 6. Put the guard rules for the vendor's CLI in that vendor's guard policy directory, as
    ADR 0087 plans it.
 7. Put Buzz the vendor's pipeline runs beside its pipeline file, such as `.gitlab/`.
-8. Add `libs/spell/x/` to `ALLOWED_DIRS` in `hack/lint/provider-io-is-buzz.buzz`.
+8. Add `libs/spell/x/` to `ALLOWED_DIRS` in `lint/provider-io-is-buzz.buzz`.
 9. Run the parts' tests: `magus run buzz-test .`.
 
 Steps 3 to 5 touch no generic prose and no script logic. If one does, the fence leaked:
@@ -389,10 +389,10 @@ order and stop at the first yes.
 | a call that cannot be undone                                      | compiled guard rule that denies                                         | a whole-tree `git reset --hard` destroys a concurrent agent's work ([The guard](https://github.com/egladman/magus/blob/main/docs/guides/integrations/agents/guard.md))                                                                  |
 | a call a later command can redo, where a command answers it       | compiled guard rule that denies and serves that command                 | `stage-all` refuses `git add -A` and serves `magus vcs ls-files`                                                                                                                                                                        |
 | a call this repository refuses and a user's task runner would not | a rule in `hack/policy/*.buzz`, wired in the root magusfile             | `brief-builds-magus` and `worker-builds-magus` in `hack/policy/builds.buzz`                                                                                                                                                             |
-| a property of files, checked at the gate                          | a lint rule in `hack/lint/` or a test                                   | `banned-words`, `provider-io-is-buzz` and `typescript-never-throws` in `hack/lint/`; `adr-template` in `docs/lib/adr.buzz`                                                                                                              |
-| a flag bound by hand outside `gen/`                               | a lint rule in `hack/lint/`, landing with its sweep                     | not built yet; the rule fails on a hand-bound flag outside `gen/`                                                                                                                                                                       |
-| a `throw` below the top-level entry                               | a lint rule in `hack/lint/` whose counts may only fall                  | `no-throw` in `hack/lint/`, counted in each project's `analyzers.yaml`                                                                                                                                                                  |
-| a touched function over change risk 10                            | a lint rule in `hack/lint/`, refusing only functions the change touches | built, not run yet: `touched-functions-keep-change-risk-under-10` ([ADR 0023](https://github.com/egladman/magus/blob/main/docs/decisions/0023-touched-functions-meet-change-risk-and-their-mutants.md)); change risk takes no exception |
+| a property of files, checked at the gate                          | a lint rule in `lint/` or a test                                        | `banned-words`, `provider-io-is-buzz` and `typescript-never-throws` in `lint/`; `adr-template` in `docs/lib/adr.buzz`                                                                                                                   |
+| a flag bound by hand outside `gen/`                               | a lint rule in `lint/`, landing with its sweep                          | not built yet; the rule fails on a hand-bound flag outside `gen/`                                                                                                                                                                       |
+| a `throw` below the top-level entry                               | a lint rule in `lint/` whose counts may only fall                       | `no-throw` in `lint/`, counted in each project's `analyzers.yaml`                                                                                                                                                                       |
+| a touched function over change risk 10                            | a lint rule in `lint/`, refusing only functions the change touches      | built, not run yet: `touched-functions-keep-change-risk-under-10` ([ADR 0023](https://github.com/egladman/magus/blob/main/docs/decisions/0023-touched-functions-meet-change-risk-and-their-mutants.md)); change risk takes no exception |
 | a name that must keep resolving                                   | a drift test                                                            | every command path in a hint is walked against the registry ([Hints belong in `hint`](#hints-belong-in-hint))                                                                                                                           |
 | a refusal by the verb that owns the decision                      | a coded error that names the next step                                  | a budget magus cannot fit is refused with MGS3009                                                                                                                                                                                       |
 | structure the tool reads                                          | a magusfile declaration                                                 | a target declares its outputs, and CI runs the target ([Workflow targets, not inline logic](#workflow-targets-not-inline-logic))                                                                                                        |
@@ -460,7 +460,7 @@ kind and must never be annoyed by it, so a shipped rule needs all of:
 - a denial that names a remedy the caller can take now, or a notice when there is none;
 - a default that a workspace can change by name with `magus\guard.builtins`.
 
-A rule that fails any of these is repository policy: write it in `hack/lint`,
+A rule that fails any of these is repository policy: write it in `lint/`,
 `hack/policy` or `.golangci.yml`, and the root magusfile applies it here. Policy
 that proves itself on other trees can graduate into the binary later; the
 reverse never happens by default.
@@ -468,28 +468,19 @@ reverse never happens by default.
 ### Where this repository's own files go
 
 A file sits by what reaches it
-([ADR 0077](https://github.com/egladman/magus/blob/main/docs/decisions/0077-hack-is-emptied-before-it-is-judged.md)):
+([ADR 0077](https://github.com/egladman/magus/blob/main/docs/decisions/0077-hack-is-emptied-before-it-is-judged.md)).
 
-- A file a target imports or runs goes under `magusfiles/`. The root magusfile splits
-  into top-level `magusfiles/*.buzz` target files plus a `workspace.buzz` beside them, which
-  declares no target. Guard rules go in `magusfiles/guard`, analyzer rules in
-  `magusfiles/analyzer`, and other imported code in `magusfiles/shared`.
-- A script goes in a skill's `script/` when that skill is how an agent reaches it
+- Put a rule in `lint/` and name it after its key in `analyzers.yaml`.
+- Guard policy moves from `hack/policy/` to `guard/` in a separate change.
+- Put a module beside its owner. Use `magusfiles/` only when editing that file
+  should invalidate every target in the project.
+- Put a script in the `script/` directory of the skill that uses it
   ([ADR 0087](https://github.com/egladman/magus/blob/main/docs/decisions/0087-skills-nest-provider-parts.md)).
-  Any other script a person or an agent runs locally goes in `hack/`, in a directory
-  named for its subject. Two directories read with their file names as one sentence:
-  `hack/needs-a-person/to-<verb>-<object>` and `hack/runs-elsewhere/on-<where>`. Another
-  directory opts in to that pattern with a row in `analyzers.yaml`.
-- Buzz a workflow runs goes under `.github/actions/`, never in `hack/`.
-- Directory names under `hack/` and `magusfiles/` are singular, as Go package names are.
-  A file under `hack/` is a verb phrase that never repeats its directory's noun, singular
-  or plural: `symbol/rename`, not `symbol/rename-symbol`. The two clause directories are
-  the exception.
+  Workflow scripts belong under `.github/actions/`.
+- Use singular directory names.
 
-The layout is built in stages, each one change with main green after it, so the paths
-named elsewhere on this page, such as `hack/policy/` and `hack/lint/`, hold until the
-stage that moves them. Analyzer rules enforce the layout, starting from baseline rows
-that may only fall.
+The move happens in stages. Leave existing scripts in `hack/` until their owners
+move them. Add new files directly to their destination.
 
 Rules for a user's own workspace use the same homes with different owners.
 [Where guidance belongs](https://github.com/egladman/magus/blob/main/docs/guides/integrations/agents/skills.md#where-guidance-belongs)

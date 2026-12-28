@@ -66,17 +66,17 @@ those 29, because they are scripts in this repository and not something magus sh
 Decided by the person on 2026-12-09. `hack/` is emptied first and judged afterward. A row
 marked _planned_ is decided and not built.
 
-| Item                                                                                                                                        | Enforcement                                                      | State     |
-| ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | --------- |
-| A script any workspace would want moves into a library a workspace can import. Each move is its own change, and each names the library      | review; `hack/README.md` loses the row in the same change        | planned   |
-| A library that such a script becomes is generic under `libs/<name>` or magus-specific under `libs/magus/<name>`, by ADR 0076's checks       | ADR 0076's checks                                                | planned   |
-| The three finished one-time scripts are deleted: `rename-gate-to-verification`, `rename-goal-to-postcondition`, `update-magus-module-calls` | `hack/lint/hack-scripts-start-with-a-verb.buzz` reads the README | planned   |
-| `hack/docs/` moves into the `docs` project                                                                                                  | the `docs` magusfile declares the capture                        | planned   |
-| `hack/bench/` moves into `benchmarks/`                                                                                                      | review                                                           | planned   |
-| The generic rules of `hack/policy/` and `hack/lint/` move as ADR 0062 already decided, to the paths ADR 0076 amended                        | ADR 0062                                                         | planned   |
-| The `AGENTS.md` line that sends repository-only code to `hack/` stays as written until the open question is answered                        | review                                                           | done      |
-| Whether what remains is dissolved or kept                                                                                                   | open question 1                                                  | not built |
-| Where `libs/conventions` and `libs/train` go                                                                                                | open question 2                                                  | not built |
+| Item                                                                                                                                        | Enforcement                                                 | State     |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | --------- |
+| A script any workspace would want moves into a library a workspace can import. Each move is its own change, and each names the library      | review; `hack/README.md` loses the row in the same change   | planned   |
+| A library that such a script becomes is generic under `libs/<name>` or magus-specific under `libs/magus/<name>`, by ADR 0076's checks       | ADR 0076's checks                                           | planned   |
+| The three finished one-time scripts are deleted: `rename-gate-to-verification`, `rename-goal-to-postcondition`, `update-magus-module-calls` | `lint/hack-scripts-start-with-a-verb.buzz` reads the README | planned   |
+| `hack/docs/` moves into the `docs` project                                                                                                  | the `docs` magusfile declares the capture                   | planned   |
+| `hack/bench/` moves into `benchmarks/`                                                                                                      | review                                                      | planned   |
+| The generic rules of `hack/policy/` and `hack/lint/` move as ADR 0062 already decided, to the paths ADR 0076 amended                        | ADR 0062                                                    | planned   |
+| The `AGENTS.md` line that sends repository-only code to `hack/` stays as written until the open question is answered                        | review                                                      | done      |
+| Whether what remains is dissolved or kept                                                                                                   | open question 1                                             | not built |
+| Where `libs/conventions` and `libs/train` go                                                                                                | open question 2                                             | not built |
 
 ### Principles checked
 
@@ -299,11 +299,11 @@ once.
 
 Decided by the person on 2026-12-23:
 
-| Item                                                                                                                                                          | Enforcement                                  | State   |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ------- |
-| A script moves into a skill's `script/` directory when that skill is how an agent reaches it, one family at a time, in the shape ADR 0087 gives               | `hack/README.md` and `hack/lint/layout.buzz` | planned |
-| The pull request family moves first, into `babysit-pull-requests`; the retro family follows into `magus-self-improvement`                                     | review                                       | planned |
-| A script no skill reaches stays in `hack/` under the layout above: one a person runs, one the guard or `magus.yaml` names by path, and families with no skill | the analyzer rules above                     | planned |
+| Item                                                                                                                                                          | Enforcement                             | State   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | ------- |
+| A script moves into a skill's `script/` directory when that skill is how an agent reaches it, one family at a time, in the shape ADR 0087 gives               | `hack/README.md` and `lint/layout.buzz` | planned |
+| The pull request family moves first, into `babysit-pull-requests`; the retro family follows into `magus-self-improvement`                                     | review                                  | planned |
+| A script no skill reaches stays in `hack/` under the layout above: one a person runs, one the guard or `magus.yaml` names by path, and families with no skill | the analyzer rules above                | planned |
 
 The row "Nothing a workflow runs lives in `hack/`" is unchanged: workflow Buzz, such as
 the dashboard half of `pull-requests.buzz`, still goes under `.github/actions/`. Open
@@ -330,7 +330,7 @@ Decided by the person on 2026-12-27. A row marked _planned_ is decided and not b
 | A file goes under `magusfiles/` only when an edit to it should re-run every target                                                                                                      | review      | planned |
 | A script a person or an agent runs goes into the `script/` directory of the skill that reaches it, `.agents/skills/<skill>/script/`. The pull request scripts' skill is `pull-requests` | review      | planned |
 | Workflow Buzz goes under `.github/actions/`                                                                                                                                             | review      | planned |
-| `hack/docs/check-recorder-parity.buzz` and `hack/retro/cursor-audit.buzz` are deleted                                                                                                   | review      | planned |
+| Delete `check-recorder-parity.buzz` and `cursor-audit.buzz`                                                                                                                             | review      | done    |
 
 Lint rules and guard policy stay out of `magusfiles/` because every `.buzz` file under the root `magusfiles/` is in every target's cache key, so an edit to a rule would re-run every target. A stray top-level file there beside `magusfile.buzz` also stops the workspace loading.
 

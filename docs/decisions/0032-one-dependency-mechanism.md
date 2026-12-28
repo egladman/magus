@@ -232,7 +232,7 @@ MGS1063 accepts nothing; it is a refusal with a remedy, so a magusfile that stil
 writes `depends_on` fails to load. The change that makes the break rewrites this
 workspace's three `depends_on` keys and 125 bare `ctx.needs` lines in the same diff,
 regenerates `magus-api.lock` and `std-api.lock`, records the break in
-`changes/unreleased/`, and updates the SDK lock (`hack/lint/sdk-exports.buzz`) for the
+`changes/unreleased/`, and updates the SDK lock (`lint/sdk-exports.buzz`) for the
 `DependsOn` fields leaving. If a comparison gate reads the removal as a finding, the
 change carries the `.deviations.jsonl` line, written by Eli.
 

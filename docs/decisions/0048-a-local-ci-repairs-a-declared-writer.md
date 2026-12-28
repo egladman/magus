@@ -129,7 +129,7 @@ projects define.
 
 No rule drops a departure that follows from another. A project whose `format` does
 not reach `generate` also departs from `ci` reaching `generate`, and both are listed:
-fixing the cause clears them together. `hack/lint/code-follows-mined-precedents.buzz`
+fixing the cause clears them together. `lint/code-follows-mined-precedents.buzz`
 judges the family once, with no language, and a sanction names the node and the pair.
 It is not a shipped doctor check: the doctor runner has no graph, and the known false
 firings (a test fixture, a target that does a different job under a common name, a

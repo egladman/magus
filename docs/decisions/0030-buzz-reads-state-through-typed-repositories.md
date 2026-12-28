@@ -28,7 +28,7 @@ skeptic) over the store layer:
 | `hack/dev/issue-mandate.buzz` (3)                         | mandate, attention                                      | appends, splits, last line wins                                                                       | none                                             |
 | the former disk sampling module                           | disk samples (`$XDG_STATE_HOME/magus/disk/space.jsonl`) | the only writer: `append`, compaction, `read`, `storePath` over `fs`; Go's doctor reads the same file | none: two owners                                 |
 | `hack/retro/trace.buzz`                                   | guard trail                                             | reads `events.jsonl` and blobs, splits, filters                                                       | `session().trail()`, which drops the request ref |
-| `hack/retro/cursor-audit.buzz`                            | guard trail                                             | reads `.magus/activity/events.jsonl`, splits                                                          | `session().trail()`                              |
+| `cursor-audit.buzz` (removed)                             | guard trail                                             | reads `.magus/activity/events.jsonl`, splits                                                          | `session().trail()`                              |
 | `hack/ci/show-failures.buzz`                              | `.magus/logs/failed-outputs.jsonl`                      | names the path, splits; a shell step in `.github/workflows/ci.yaml:836` writes it                     | none: no magus owner                             |
 | `hack/dev/bootstrap-checkout.buzz`                        | jobs                                                    | parses `magus ls jobs -o json` text                                                                   | `workspace().jobs()`                             |
 | `hack/dev/bootstrap-worktree.buzz`                        | jobs                                                    | parses `magus describe job -o json` text                                                              | `magus\job(id)`                                  |
@@ -307,7 +307,7 @@ Made on purpose, pre-1.0, with no shim, dual reader or alias
   fails with the CLI's unknown-flag error.
 - Every store on `file.JSONL` lists in first-appearance order.
 - The trail's free functions and `job.Store.Path()` leave the exported Go API; the SDK
-  lock (`hack/lint/sdk-exports.buzz`) records the change.
+  lock (`lint/sdk-exports.buzz`) records the change.
 
 ### Principles checked
 
