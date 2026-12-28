@@ -194,7 +194,7 @@ func TestWrapCapturesExchange(t *testing.T) {
 		Time: ev.Time,
 		Kind: journal.CallKindMCPTool,
 		// The MCP client's own name is its host label.
-		Origin:    job.Origin{User: ev.User, UID: ev.UID, EntryPoint: job.EntryPointMCP, Host: "test-agent"},
+		Origin:    job.Origin{User: ev.User, UID: ev.UID, EntryPoint: job.EntryPointMCP, Harness: "test-agent"},
 		UserAgent: "claude-code/1.2.3", // the session User-Agent is recorded on the event
 		Name:      "client",
 		Outcome:   journal.OutcomeOK,

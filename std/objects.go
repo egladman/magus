@@ -132,7 +132,7 @@ var magusObjects = []Object{
 			},
 			{
 				Name:    "attention",
-				Doc:     "List the OPEN attention requests of this repository's session store: {requests, store}, each request {id, outcome, source, where, lease, message, ...} as `magus session attention -o json` reports them. Read-only by design: a magusfile may refuse to proceed while a request is open, but disposing one is a human act (see docs/design/judgment/manual-on-purpose.md), so no method here closes anything - the person runs `magus session dispose <id> -reason <text>`. Runs a nested magus, so it works from a `magus buzz` script as well as a magusfile; opts.root and opts.dir as on doctor. Raises only when the subprocess cannot run or its output cannot decode.",
+				Doc:     "List the OPEN attention requests of this repository's session store: {requests, store}, each request {id, summary, job, origin, ...} as `magus session attention -o json` reports them. Pass --all in args to list the closed ones too, each with its answer or its withdrawal. Read-only by design: a magusfile may refuse to proceed while a request is open, but disposing one is a human act (see docs/design/judgment/manual-on-purpose.md), so no method here closes anything - the person runs `magus session attention answer <id> <text>`. Runs a nested magus, so it works from a `magus buzz` script as well as a magusfile; opts.root and opts.dir as on doctor. Raises only when the subprocess cannot run or its output cannot decode.",
 				Args:    []Arg{{Name: "args"}, {Name: "opts", Optional: true, Object: "CommandOptions"}},
 				Returns: []Ret{{Object: "AttentionList"}},
 				Raises:  true,
@@ -486,7 +486,8 @@ var magusObjects = []Object{
 	},
 	{
 		Name: "Session",
-		Doc:  "Which session guard record a read covers, and inside which window: magus\\session(opts).",
+		Doc: "Which session guard record a read covers, and inside which window: magus\\session(opts). raise and " +
+			"withdraw read no record and ignore both.",
 		Methods: []Method{
 			{
 				Name: "trail",
@@ -518,6 +519,34 @@ var magusObjects = []Object{
 				Returns: []Ret{{Object: `magus\feedback\Mark`}},
 				Raises:  true,
 				Impl:    MagusSessionMark,
+			},
+			{
+				Name: "raise",
+				Doc: "Raise a question for a person: {summary, detail, options, evidence}. summary is the one line a " +
+					"listing shows. options are the answers offered, each {label, means, recommended}, at most one " +
+					"recommended. evidence holds output refs or paths. Returns {id}, the request's id. This only emits the " +
+					"request and logs one marker line. The guard's after-call hook files it when the call's own output " +
+					"holds that line, with the caller and job it knows, so the request names neither. Without the line " +
+					"the request waits, listed as unverified: a call run in the background, one whose output was cut " +
+					"short, or one that hides info records (log.level above info, or -q with -o jsonl). A dry run emits " +
+					"nothing and returns an empty id. Raises on a request a person could not answer, and MGS1022 outside " +
+					"a workspace.",
+				Args:    []Arg{{Name: "request", Object: "AttentionRaise"}},
+				Returns: []Ret{{Object: "AttentionEmitted"}},
+				Raises:  true,
+				Impl:    MagusSessionRaise,
+			},
+			{
+				Name: "withdraw",
+				Doc: "Withdraw the request id names, for its raiser, once it is moot. why sets exactly one of evidence " +
+					"(the output refs or paths that hold the answer), job (the one that ended or carries the work now) and " +
+					"repeats (the request it repeats), and may add a note. Returns {id}. Emitted and filed as raise is, so " +
+					"the request stays open until the hook files the withdrawal. A dry run emits nothing. Raises when why " +
+					"cites none or several, and MGS1022 outside a workspace.",
+				Args:    []Arg{{Name: "id"}, {Name: "why", Object: "AttentionReason"}},
+				Returns: []Ret{{Object: "AttentionEmitted"}},
+				Raises:  true,
+				Impl:    MagusSessionWithdraw,
 			},
 		},
 	},

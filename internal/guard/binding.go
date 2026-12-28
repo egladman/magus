@@ -51,13 +51,19 @@ func resolveActingLease(who hookAttribution, at location, explicit string) (stri
 // job answers, naming the job the binding ended on. Exact: a host hands a subagent its
 // parent's session id, so a fallback would grade it as its parent.
 func resolveLease(who hookAttribution, explicit, bound string) (string, jobtypes.LeaseSource) {
-	q := jobs.LeaseQuery{Flag: explicit, Claim: recorder.LeaseFromEnv()}
+	q := jobs.LeaseQuery{Flag: explicit, Claim: who.claimedLease()}
 	if who.caller().Identified() {
 		q.CallerJob = bound
 	} else {
 		q.CheckoutJob = bound
 	}
 	return q.Resolve()
+}
+
+// claimedLease is the lease who says it acts under, or its process's BAGGAGE when the
+// request made no claim.
+func (who hookAttribution) claimedLease() string {
+	return cmp.Or(who.claim, recorder.LeaseFromEnv())
 }
 
 // CallAuthority is where a call's policy loads and the revision its approved
@@ -86,7 +92,7 @@ func ResolveAuthority(ctx context.Context, base Dependencies, req Request) CallA
 		unleased.Lease = req.PendingRow.ID
 		return unleased
 	}
-	who := hookAttribution{Host: req.Host, Form: req.Form, Session: req.Session, Agent: req.Agent, Transcript: req.Transcript}
+	who := hookAttribution{Host: req.Host, Form: req.Form, Session: req.Session, Agent: req.Agent, Transcript: req.Transcript, claim: req.Claim}
 	if filepath.IsAbs(req.Dir) {
 		ctx = withHookContext(ctx, base, req.Dir)
 	}
@@ -100,7 +106,7 @@ func ResolveAuthority(ctx context.Context, base Dependencies, req Request) CallA
 	if at.cacheDir == "" && at.rows == nil {
 		return unleased
 	}
-	binding := bindingUnlessEnded(ctx, at, boundJob(who, at))
+	binding := bindingUnlessEnded(ctx, at, who, boundJob(who, at))
 	lease, _ := resolveLease(who, req.Lease, binding.Job)
 	unleased.Lease = lease
 	row, ok := leaseRow(ctx, at, lease)
@@ -311,11 +317,11 @@ func releaseOnEnd(at location, who hookAttribution, command string) {
 // releases it instead.
 //
 // An exited row still holds its holder, since a rejected wait sends it back to the same
-// paths, until the caller's BAGGAGE claims another job still declared or running. The
+// paths, until the caller claims another job still declared or running. The
 // holder filed its result, so nothing of the exited job is left to grade, and keeping the
 // binding graded a resumed worker under the job it had finished. A binding to a job in
 // flight still outranks the claim: a worker cannot rewrite its own grading from a shell.
-func bindingUnlessEnded(ctx context.Context, at location, b jobs.Binding) jobs.Binding {
+func bindingUnlessEnded(ctx context.Context, at location, who hookAttribution, b jobs.Binding) jobs.Binding {
 	if b.Job == "" || b.Gone {
 		return b
 	}
@@ -333,7 +339,7 @@ func bindingUnlessEnded(ctx context.Context, at location, b jobs.Binding) jobs.B
 	case held.Terminal():
 		return jobs.Binding{}
 	case held == jobtypes.StateExited:
-		if claim := recorder.LeaseFromEnv(); claim != b.Job && state(claim).Editing() {
+		if claim := who.claimedLease(); claim != b.Job && state(claim).Editing() {
 			return jobs.Binding{}
 		}
 	}

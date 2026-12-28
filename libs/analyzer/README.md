@@ -18,6 +18,15 @@ reports each problem with a location and a fix.
 
 Run `magus buzz analyzers.buzz -- --only <name>` to try one check.
 
+## Watch a run
+
+The runner logs to stderr as each check finishes, with its time and file
+count. Add `-v` to see each check start too:
+`magus -v buzz analyzers.buzz`. A passing target's output is withheld under
+`magus run`, so set `MAGUS_LOG_STREAM=1` there. `MAGUS_LOG_SILENT=true`
+hides all of these lines. Under `magus run`, ask for the starts with
+`MAGUS_LOG_LEVEL=debug`.
+
 ## Configure a project
 
 The [policy reader](policy.buzz) reads `analyzers.yaml` from the project root.

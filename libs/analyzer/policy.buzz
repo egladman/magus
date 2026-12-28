@@ -113,6 +113,96 @@ export fun read(project: str, root: str = ".") > result\Result::<{str: Policy}> 
     }
 }
 
+// Remaining is the baseline debt one analyzer still allows in one project. rows is the
+// number of baseline entries and count the findings they absorb; file is the
+// analyzers.yaml holding them.
+export object Remaining {
+    rule: str,
+    project: str,
+    file: str,
+    rows: int,
+    count: int,
+}
+
+// remaining is every baseline row in every project's analyzers.yaml under root, summed
+// per rule and project and ordered by both. A rule with no row is left out, and exits
+// are not counted. It errors, naming the file, on one it cannot read or count.
+export fun remaining(projects: [str], root: str = ".") > result\Result::<[Remaining]> {
+    final got = mut [<Remaining>];
+    foreach (project in projects) {
+        final policies = read(project, root: root);
+        if (policies.error != null) {
+            return result\Result::<[Remaining]>{ error = policies.error };
+        }
+        final path = file(project);
+        foreach (rule, block in policies.value!) {
+            final allowed = allowances(block.baseline, at: "{path}: {rule}.baseline");
+            if (allowed.error != null) {
+                return result\Result::<[Remaining]>{ error = allowed.error };
+            }
+            if (allowed.value!.len() == 0) {
+                continue;
+            }
+            var total = 0;
+            foreach (n in allowed.value!) {
+                total = total + n;
+            }
+            got.append(Remaining{ rule = rule, project = project, file = path, rows = allowed.value!.len(), count = total });
+        }
+    }
+    return result\ok::<[Remaining]>(got.sort(fun (left: Remaining, right: Remaining) > bool =>
+        left.rule < right.rule or (left.rule == right.rule and left.project < right.project)));
+}
+
+// allowances is one count per row under node, one analyzer's baseline. Each analyzer
+// keeps its own shape. Mappings nest to any depth and end in a count or a list.
+fun allowances(node: any, at: str) > result\Result::<[int]> {
+    final got = mut [<int>];
+    if (node == null) {
+        return result\ok::<[int]>(got);
+    }
+    if (node is int) {
+        if (std\toInt(node) < 1) {
+            return result\fail::<[int]>("{at} is {node}, not a count of 1 or more");
+        }
+        got.append(std\toInt(node));
+        return result\ok::<[int]>(got);
+    }
+    if (node is [any]) {
+        final list: [any] = node;
+        foreach (i, entry in list) {
+            if (entry is str) {
+                got.append(1);
+                continue;
+            }
+            if (entry is {str: any}) {
+                final row: {str: any} = entry;
+                final count = row["count"] ?? 1;
+                if (row["path"] != null and count is int and std\toInt(count) >= 1) {
+                    got.append(std\toInt(count));
+                    continue;
+                }
+            }
+            return result\fail::<[int]>("{at}[{i}] is neither a name nor a row with a path and a count of 1 or more");
+        }
+        return result\ok::<[int]>(got);
+    }
+    if (node is {str: any}) {
+        final entries: {str: any} = node;
+        foreach (key, value in entries) {
+            final under = allowances(value, at: "{at}.{key}");
+            if (under.error != null) {
+                return under;
+            }
+            foreach (n in under.value!) {
+                got.append(n);
+            }
+        }
+        return result\ok::<[int]>(got);
+    }
+    return result\fail::<[int]>("{at} is not a count, a list of rows or a mapping of them");
+}
+
 // Row is one baseline or exits row. item "" names the whole file; count is how many
 // findings a baseline row absorbs; reason is what an exit is kept for.
 export object Row {

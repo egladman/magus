@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -25,6 +26,7 @@ import (
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/maintenance"
 	"github.com/egladman/magus/internal/recorder"
@@ -89,8 +91,9 @@ func TestDryRunShellRecordsNoTrailRowAndNoJobState(t *testing.T) {
 	judge := func(dryRun bool, lease, command string) {
 		globalCfg.DryRun = dryRun
 		args := []string{"-o", "name", command}
+		t.Setenv(recorder.EnvBaggage, "")
 		if lease != "" {
-			args = append(args, "--lease", lease)
+			t.Setenv(recorder.EnvBaggage, fmt.Sprintf("%s=%s", recorder.BaggageLease, lease))
 		}
 		var out bytes.Buffer
 		// A deny is the error; the verdict itself is not what this test is about.
@@ -776,6 +779,83 @@ func (s *staleConfigSuite) TestTheBootstrapItServesRuns() {
 		v := s.judge(line)
 		s.NotEqual(verdict.Deny, v.Decision, v.Reason)
 	}
+}
+
+// durationGlueSuite runs the shipped duration glue over a finished call, against a magus
+// that records what it was handed.
+type durationGlueSuite struct {
+	suite.Suite
+	log string
+}
+
+func TestDurationGlueSuite(t *testing.T) { suite.Run(t, new(durationGlueSuite)) }
+
+func (s *durationGlueSuite) SetupTest() {
+	if runtime.GOOS == "windows" {
+		s.T().Skip("the recording magus is a shell script")
+	}
+	testkit.Isolate(s.T())
+	dir := s.T().TempDir()
+	s.log = filepath.Join(dir, "calls")
+	bin := filepath.Join(dir, "magus")
+	script := fmt.Sprintf("#!/bin/sh\n{ printf '%%s\\n' \"$*\"; cat; printf '\\036'; } >>'%s'\n", s.log)
+	s.Require().NoError(os.WriteFile(bin, []byte(script), 0o755))
+	s.T().Setenv("__MAGUS_BIN", bin)
+}
+
+// finish hands the glue event and returns each magus call it made: the arguments on the
+// first line, then the input.
+func (s *durationGlueSuite) finish(event map[string]any) (calls []string, envelope string) {
+	s.T().Helper()
+	event["cwd"], event["session_id"], event["tool_name"] = filepath.Dir(s.log), "s1", "Bash"
+	body, err := json.Marshal(event)
+	s.Require().NoError(err)
+	path := filepath.Join(s.T().TempDir(), "event.json")
+	s.Require().NoError(os.WriteFile(path, body, 0o600))
+	stdin, err := os.Open(path)
+	s.Require().NoError(err)
+	defer stdin.Close()
+	prev := os.Stdin
+	os.Stdin = stdin
+	defer func() { os.Stdin = prev }()
+
+	const name = "magus-duration.buzz"
+	installed := filepath.Join(filepath.Dir(s.log), ".magus", "harness", "hooks", name)
+	s.Require().NoError(runEmbeddedHook(testkit.WithEnvResolver(s.T().Context()), "", interp.ScriptOptions{}, installed, name, []string{"--agent-name", "claude-code"}))
+
+	recorded, err := os.ReadFile(s.log)
+	if !errors.Is(err, fs.ErrNotExist) {
+		s.Require().NoError(err)
+	}
+	calls = strings.Split(string(recorded), "\x1e")
+	return calls[:len(calls)-1], string(body)
+}
+
+// emittedResponse is a tool response nested as a host may nest it, holding a marker.
+func emittedResponse() map[string]any {
+	return map[string]any{"output": []any{map[string]any{"text": fmt.Sprintf("hint: magus:attention-emitted %s\n", strings.Repeat("0", 32))}}}
+}
+
+func (s *durationGlueSuite) TestAnEmittingCallIsFiledThenTimed() {
+	calls, envelope := s.finish(map[string]any{"duration_ms": 420, "tool_response": emittedResponse()})
+
+	s.Require().Len(calls, 2)
+	s.Equal("shell --after-call --agent-name claude-code --duration 420ms\n"+envelope, calls[0])
+	s.True(strings.HasPrefix(calls[1], "shell --duration 420ms "), calls[1])
+}
+
+func (s *durationGlueSuite) TestAnEmittingCallWithNoDurationIsStillFiled() {
+	calls, envelope := s.finish(map[string]any{"tool_response": emittedResponse()})
+
+	s.Equal([]string{"shell --after-call --agent-name claude-code\n" + envelope}, calls)
+}
+
+func (s *durationGlueSuite) TestAnyOtherCallHandsOverNoText() {
+	calls, _ := s.finish(map[string]any{"duration_ms": 420, "tool_response": map[string]any{"stdout": "secret"}})
+
+	s.Require().Len(calls, 1)
+	s.NotContains(calls[0], "--after-call")
+	s.NotContains(calls[0], "secret")
 }
 
 // touchedProjects reads the marker recording which projects this session has written

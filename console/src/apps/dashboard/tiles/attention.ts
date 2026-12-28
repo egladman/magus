@@ -2,7 +2,7 @@
 //
 // Its headline is the ATTENTION QUEUE - the durable list of blocks agents have raised that are
 // waiting on a person, read from GET /api/v1/attention, the same queue `magus session attention`
-// lists and `magus session dispose` closes from any worktree of this repo.
+// lists and `session attention answer` closes from any worktree of this repo.
 //
 // The verdict comes from the queue and only from the queue. It used to derive from the live run
 // counts instead, and the two disagreed in both directions: "All clear" while three agents sat
@@ -479,7 +479,7 @@ export function attentionTile(): Tile {
   //
   // The id is shown in full and in mono, because it is the handle for the OTHER app: a
   // person reading this tile on a shared screen closes the request from their terminal with
-  // `magus session dispose <id>`, and a truncated id cannot be typed.
+  // `session attention answer <id>`, and a truncated id cannot be typed.
   //
   // A permission's close control stays off the row until it is opened. The paths are the
   // subject and the agent's message is the caption; opening shows the full text before
@@ -523,7 +523,13 @@ export function attentionTile(): Tile {
     if (req.message && req.message !== summary && !disposeStartsHidden(req.outcome)) {
       li.append(moreControl(li, message, req.message, summary));
     }
-    li.append(h("code", "console-dashboard-attention__command", "magus session dispose " + req.id));
+    li.append(
+      h(
+        "code",
+        "console-dashboard-attention__command",
+        "magus session attention answer " + req.id + " <text>",
+      ),
+    );
     return li;
   }
 

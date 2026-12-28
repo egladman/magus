@@ -56,10 +56,10 @@ func (s *OriginSuite) TestStampOriginReadsTheCredentialFromTheContext() {
 	cred := auth.Credential{Kind: auth.KindStored, ID: "3fa9c1d2", Name: "console-1", Grant: auth.AccessConsole()}
 	ctx := ContextWithCredential(ContextWithEntryPoint(testContext(t), job.EntryPointRPC), cred)
 
-	got := StampOrigin(ctx, job.Origin{Host: "console"})
+	got := StampOrigin(ctx, job.Origin{Harness: "console"})
 	local := LocalOrigin(ctx)
 	assert.Equal(t, job.Origin{
-		User: local.User, UID: local.UID, EntryPoint: job.EntryPointRPC, Host: "console", Credential: cred.Recorded(),
+		User: local.User, UID: local.UID, EntryPoint: job.EntryPointRPC, Harness: "console", Credential: cred.Recorded(),
 	}, got, "the origin records the credential without its grant")
 	share := job.Credential{Kind: auth.KindShare, ID: "9b2e04aa"}
 	assert.Equal(t, share, StampOrigin(ctx, job.Origin{Credential: share}).Credential, "a named credential is kept")

@@ -29,6 +29,10 @@ func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, 
 	ctx, started := takeHookStamps(ctx)
 	ctx, cancelInherited, deadlineErr := takeDelegation(ctx)
 	defer cancelInherited()
+	if sf.AfterCall {
+		e.afterCall(ctx, call, in, started)
+		return nil
+	}
 	// A deadline the handing magus spent is answered as a deny, never as an exit: a host
 	// reads a failed guard as no verdict. --observe and --message carry no verdict to deny.
 	if deadlineErr != nil && !sf.Observe && !sf.Message && sf.Duration == 0 {
@@ -105,7 +109,6 @@ func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, 
 		IsPath:     sf.Path,
 		Observe:    sf.Observe,
 		Message:    sf.Message,
-		Lease:      sf.Lease,
 		Host:       sf.AgentName,
 		Form:       sf.Transport,
 		Session:    strings.TrimSpace(sf.Session),

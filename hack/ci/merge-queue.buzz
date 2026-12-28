@@ -571,8 +571,9 @@ export fun verdictReady(view: str) > result\Result::<bool> {
     }
 }
 
-// Leave forty minutes for outstanding jobs and twenty for writes. An upload
-// cannot open the gate by itself. GitHub must have finished the producer.
+// The age is queue.yaml's validation limit less forty minutes: change them together.
+// Twenty more are for writes. An upload cannot open the gate by itself. GitHub must
+// have finished the producer.
 fun canFollow(jobs: [serialize\Boxed], now: double) > result\Result::<bool> {
     try {
         var ready = false;
@@ -590,7 +591,7 @@ fun canFollow(jobs: [serialize\Boxed], now: double) > result\Result::<bool> {
             }
             final stamp = job.q("started_at").stringValue();
             if (job.q("status").stringValue() != "in_progress" or stamp == "") { return result\ok::<bool>(false); }
-            if (now - time\parse(TIMESTAMP, value: stamp) < 4800000.0) { return result\ok::<bool>(false); }
+            if (now - time\parse(TIMESTAMP, value: stamp) < 13800000.0) { return result\ok::<bool>(false); }
         }
         return result\ok::<bool>(ready);
     } catch (err: any) {

@@ -119,7 +119,7 @@ func recordCheckpoint(ctx context.Context, wsRoot string, c sessions.Checkpoint)
 		return sessions.Checkpoint{}, false, fmt.Errorf("magus session checkpoint: %w", err)
 	}
 	origin := recorder.LocalOrigin(ctx)
-	origin.Host, origin.Session = c.Host, c.HostSession
+	origin.Harness, origin.Session = c.Host, c.HostSession
 	stored, recorded, err := sessions.RecordCheckpoint(ctx, dir, c, session.InvocationStart{
 		Origin:    origin,
 		Workspace: wsRoot,

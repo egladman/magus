@@ -57,7 +57,7 @@ func (s *CallsSuite) read(limit int) ([]Call, []error) {
 // moved into this module, and a ledger write.
 var writtenCalls = []string{
 	`{"ts":1794086077260,"kind":"job","user":"eli","workspace":"/repo","action":"graph build","outcome":"ok","duration_ms":1200,"guard_ms":0,"request_bytes":0,"response_bytes":0}`,
-	`{"ts":1794086077261,"kind":"agent_command","host":"claude","session":"s1","workspace":"/repo","action":"Bash","lease":"fold","lease_from":"env","outcome":"ok","duration_ms":0,"guard_ms":12,"request_ref":"agent0123456789abcdef","response_ref":"agentfedcba9876543210","preview":"guard: deny","request_bytes":40,"response_bytes":60,"verdict_ref":"grd0123456789abcdef","policy_digest":"sha256:1","decided_by":"builtin","binary":"/bin/magus","binary_version":"v1","cwd":"/repo","phases":[{"name":"load","elapsed_ms":3,"budget_ms":0,"lapsed":false}]}`,
+	`{"ts":1794086077261,"kind":"agent_command","harness":"claude","session":"s1","workspace":"/repo","action":"Bash","lease":"fold","lease_from":"environment","outcome":"ok","duration_ms":0,"guard_ms":12,"request_ref":"agent0123456789abcdef","response_ref":"agentfedcba9876543210","preview":"guard: deny","request_bytes":40,"response_bytes":60,"verdict_ref":"grd0123456789abcdef","policy_digest":"sha256:1","decided_by":"builtin","binary":"/bin/magus","binary_version":"v1","cwd":"/repo","phases":[{"name":"load","elapsed_ms":3,"budget_ms":0,"lapsed":false}]}`,
 	`{"ts":1794086077262,"kind":"job_mutation","workspace":"/repo","action":"exec","lease":"parent","job":"worker","actor":"bound","committed":true,"outcome":"ok","duration_ms":0,"guard_ms":0,"request_bytes":0,"response_bytes":0}`,
 }
 
@@ -176,10 +176,20 @@ func (s *CallsSuite) TestALongLineIsALineErrorAndTheRestRead() {
 }
 
 func (s *CallsSuite) TestTheOriginReadsInline() {
-	s.writeLines(`{"ts":1,"kind":"job","user":"eli","host":"claude","action":"a","outcome":"ok"}`)
+	s.writeLines(`{"ts":1,"kind":"job","user":"eli","harness":"claude","action":"a","outcome":"ok"}`)
 	got, _ := s.read(1)
 	s.Require().Len(got, 1)
-	s.Equal(job.Origin{User: "eli", Host: "claude"}, got[0].Origin)
+	s.Equal(job.Origin{User: "eli", Harness: "claude"}, got[0].Origin)
+}
+
+func (s *CallsSuite) TestAnOlderHostKeyReadsNoHarness() {
+	s.writeLines(`{"ts":1,"kind":"agent_command","host":"claude","session":"s1","action":"a","lease":"fold","lease_from":"env","outcome":"ok"}`)
+	got, errs := s.read(1)
+	s.Empty(errs)
+	s.Require().Len(got, 1)
+	s.Equal(job.Origin{Session: "s1"}, got[0].Origin)
+	s.Equal("fold", got[0].Lease)
+	s.Equal(job.LeaseSource("env"), got[0].LeaseFrom)
 }
 
 func (s *CallsSuite) TestDurMsIsNotRead() {

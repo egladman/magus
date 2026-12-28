@@ -8,6 +8,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -1153,7 +1154,7 @@ func TestDryRunJudgesAsTheCallAndWritesNothing(t *testing.T) {
 				commitCheckout(t, root)
 				return ctx, Dependencies{}, Request{Input: filepath.Join(root, "app", "main.go"), IsPath: true}
 			},
-			want: verdict.Judgment{Decision: verdict.Defer, Lease: "worker", LeaseFrom: string(jobtypes.LeaseSourceMarker)},
+			want: verdict.Judgment{Decision: verdict.Defer, Lease: "worker", LeaseFrom: string(jobtypes.LeaseSourceCheckout)},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1788,6 +1789,7 @@ func gitPolicy(t *testing.T, files map[string]string) (root string, h headPolicy
 		driver:    res.VCS,
 		repoRoot:  func(ctx context.Context) (string, error) { return res.VCS.Root(ctx, root) },
 		batch:     &objectBatchState{},
+		held:      &heldFiles{},
 		cacheDir:  WorkspaceCacheDir,
 	}, git
 }
@@ -2002,6 +2004,81 @@ func (unreadableDriver) ReadRevisionFile(context.Context, string, string, string
 
 func (unreadableDriver) ListRevisionFiles(context.Context, string, string, string) ([]string, error) {
 	return []string{"held.buzz"}, nil
+}
+
+// listingDriver counts whole-tree listings and fails each with err when it is set.
+type listingDriver struct {
+	types.VCSDriver
+	listed *int
+	err    error
+}
+
+func (d listingDriver) ListRevisionFiles(ctx context.Context, root, rev, dir string) ([]string, error) {
+	*d.listed++
+	if d.err != nil {
+		return nil, d.err
+	}
+	return d.VCSDriver.(types.RevisionLister).ListRevisionFiles(ctx, root, rev, dir)
+}
+
+// An absence no listing confirmed is unknown, and unknown refuses the load, even when the
+// listing's own error wraps fs.ErrNotExist.
+func TestAFailedListingRefusesTheApprovedLoad(t *testing.T) {
+	root, h, _ := gitPolicy(t, map[string]string{"magusfile.buzz": "import \"./gone\" as gone;\n"})
+	listed := 0
+	h.driver = listingDriver{VCSDriver: h.driver, listed: &listed, err: fmt.Errorf("git ls-tree: %w", fs.ErrNotExist)}
+	ctx := withSecrets(t.Context())
+	gone := filepath.Join(root, "gone.buzz")
+	require.NoError(t, os.WriteFile(gone, []byte("export fun x() > int { return 1; }\n"), 0o644))
+	pending, err := h.Pending(ctx, nil)
+	require.NoError(t, err)
+
+	_, err = approvedReader(ctx, h, pending)(gone)
+	require.ErrorContains(t, err, "could not be listed")
+	assert.False(t, approvedLacks(err))
+
+	_, err = approvedRegistry(ctx, root, h, pending)
+	require.ErrorContains(t, err, "could not be listed")
+	assert.Equal(t, 1, listed, "a failed listing is not retried within the load")
+}
+
+// An answered miss hides no committed file, whether or not the working tree deleted it. A
+// file only the working tree has stays absent.
+func TestOneListingAnswersEveryApprovedProbe(t *testing.T) {
+	root, h, _ := gitPolicy(t, map[string]string{"a/held.buzz": "held\n", "b/kept.buzz": "kept\n"})
+	listed := 0
+	h.driver = listingDriver{VCSDriver: h.driver, listed: &listed}
+	ctx := withSecrets(t.Context())
+	require.NoError(t, os.RemoveAll(filepath.Join(root, "a")))
+	untracked := filepath.Join(root, "untracked.buzz")
+	require.NoError(t, os.WriteFile(untracked, []byte("loosened\n"), 0o644))
+	pending, err := h.Pending(ctx, nil)
+	require.NoError(t, err)
+	read := approvedReader(ctx, h, pending)
+
+	for _, p := range []string{untracked, filepath.Join(root, "b", "held.buzz"), untracked} {
+		_, err := read(p)
+		require.Error(t, err)
+		assert.True(t, approvedLacks(err), p)
+	}
+	for rel, want := range map[string]string{"a/held.buzz": "held\n", "b/kept.buzz": "kept\n"} {
+		got, err := read(filepath.Join(root, filepath.FromSlash(rel)))
+		require.NoError(t, err)
+		assert.Equal(t, want, string(got))
+	}
+	assert.Equal(t, 1, listed)
+}
+
+// A repository with no commit has no approved policy, which is an answer and not a failure.
+func TestARepositoryWithoutACommitHoldsNoApprovedFile(t *testing.T) {
+	root, h, git := gitPolicy(t, map[string]string{"magusfile.buzz": "x\n"})
+	git("switch", "-q", "--orphan", "fresh")
+	defer func() { _ = h.Close() }()
+
+	_, err := h.ReadFile(withSecrets(t.Context()), filepath.Join(root, "magusfile.buzz"))
+
+	require.Error(t, err)
+	assert.True(t, approvedLacks(err), err)
 }
 
 // The recorded answer is the guard's own state, private to its owner.

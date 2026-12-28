@@ -64,9 +64,7 @@ func sessionCommand(ctx context.Context, root string, args []string) error {
 	case "hints":
 		return sessionHints(ctx, root, rest)
 	case "attention":
-		return attentionList(ctx, root, rest)
-	case "dispose":
-		return attentionDispose(ctx, root, rest)
+		return attentionCommand(ctx, root, rest)
 	case "advise":
 		return adviseCommand(ctx, root, rest)
 	case "advisories":
@@ -85,7 +83,7 @@ func sessionCommand(ctx context.Context, root string, args []string) error {
 		// and "unknown subcommand" does not tell whoever reads that log what to re-run.
 		return exit.Usagef("magus session hook is now `%s`, which takes the same flags and stdin. Re-run `%s` to rewrite host wiring that still calls the old path", hint.Shell, hint.AgentHarnessInstall)
 	default:
-		return exit.Usagef("magus session: unknown subcommand %q (want ls, show, hints, load, checkpoint, attention, dispose, advise, advisories, retract, or notify); the bare command lists recent sessions, bounded by --limit and --since. Taking a job is `%s`", verb, hint.JobExec)
+		return exit.Usagef("magus session: unknown subcommand %q (want ls, show, hints, load, checkpoint, attention, advise, advisories, retract, or notify); the bare command lists recent sessions, bounded by --limit and --since. Taking a job is `%s`", verb, hint.JobExec)
 	}
 }
 
@@ -172,9 +170,9 @@ func invocationListRecord(ctx context.Context, root, dir string, summaries []ses
 	return out
 }
 
-// localOrigin is this process's OS account, entering through e.
-func localOrigin(ctx context.Context, e jobtypes.EntryPoint) jobtypes.Origin {
-	return recorder.StampOrigin(ctx, jobtypes.Origin{EntryPoint: e})
+// localOrigin is this process's OS account, entering through the CLI.
+func localOrigin(ctx context.Context) jobtypes.Origin {
+	return recorder.StampOrigin(ctx, jobtypes.Origin{EntryPoint: jobtypes.EntryPointCLI})
 }
 
 // sessionLoad implements `magus session load`.
@@ -219,7 +217,7 @@ func sessionLoad(ctx context.Context, root string, args []string) error {
 	guard.JoinServedNext(summary.Events, summary.Commands, hint.ReadServedNext(cacheDir))
 	guard.JoinSpawnUsage(summary.Events, cacheDir)
 	result, err := session.LoadEvents(ctx, sessions.StoreConfig(dir, "", session.InvocationStart{
-		Origin:    localOrigin(ctx, jobtypes.EntryPointCLI),
+		Origin:    localOrigin(ctx),
 		Workspace: root,
 		Command:   "session load",
 		Version:   version,
@@ -351,7 +349,7 @@ func adviseCommand(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	a, err := store.Post(ctx, text, expect, localOrigin(ctx, jobtypes.EntryPointCLI).User, time.Now())
+	a, err := store.Post(ctx, text, expect, localOrigin(ctx).User, time.Now())
 	if err != nil {
 		return err
 	}
@@ -373,7 +371,7 @@ func retractCommand(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	a, err := store.Retract(ctx, rest[0], localOrigin(ctx, jobtypes.EntryPointCLI).User, time.Now())
+	a, err := store.Retract(ctx, rest[0], localOrigin(ctx).User, time.Now())
 	if errors.Is(err, sessions.ErrNoDirective) {
 		return fmt.Errorf("magus session retract: run `magus session advisories --all` to list every id: %w", err)
 	}

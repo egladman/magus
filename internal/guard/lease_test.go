@@ -1702,8 +1702,8 @@ func TestIdentityLessCallersShareTheCheckoutRecord(t *testing.T) {
 		got[name] = graded{v.Lease, jobtypes.LeaseSource(v.LeaseFrom)}
 	}
 	assert.Equal(t, map[string]graded{
-		"an identity-less hook":      {narrowLease().ID, jobtypes.LeaseSourceMarker},
-		"another identity-less hook": {narrowLease().ID, jobtypes.LeaseSourceMarker},
+		"an identity-less hook":      {narrowLease().ID, jobtypes.LeaseSourceCheckout},
+		"another identity-less hook": {narrowLease().ID, jobtypes.LeaseSourceCheckout},
 		"a session in the checkout":  {},
 		"a subagent in the checkout": {},
 	}, got)

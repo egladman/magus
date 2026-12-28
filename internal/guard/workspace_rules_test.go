@@ -4,7 +4,10 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -152,6 +155,128 @@ func (s *approvedSpellSuite) TestALoadableSpellEditStillEvaluatesTheApprovedPoli
 
 	s.Require().NoError(err)
 	s.NotNil(rule, "the edited spell was not counted as a source the load read")
+}
+
+const (
+	policyGroups = 10
+	groupLeaves  = 4
+)
+
+// modularPolicy is a root magusfile importing 50 modules in groups. A group names its
+// leaves from the workspace root, so the search of its own directory misses.
+func modularPolicy() map[string]string {
+	files := map[string]string{"magus.yaml": "{}\n"}
+	var root strings.Builder
+	root.WriteString("import \"magus\";\n")
+	for g := range policyGroups {
+		fmt.Fprintf(&root, "import \"./policy/group%d\" as group%d;\n", g, g)
+		var group strings.Builder
+		for l := range groupLeaves {
+			fmt.Fprintf(&group, "import \"./policy/leaf%d_%d\" as leaf%d;\n", g, l, l)
+			files[fmt.Sprintf("policy/leaf%d_%d.buzz", g, l)] = fmt.Sprintf("export fun leaf() > int { return %d; }\n", l)
+		}
+		fmt.Fprintf(&group, "export fun group() > int { return leaf0\\leaf() + %d; }\n", g)
+		files[fmt.Sprintf("policy/group%d.buzz", g)] = group.String()
+	}
+	root.WriteString(strings.TrimPrefix(shellAndCommandRules, "import \"magus\";\n"))
+	files["magusfile.buzz"] = root.String()
+	return files
+}
+
+// countGit puts a git on PATH that logs each call. calls returns those since it was last
+// called, and restore puts the plain PATH back.
+func countGit(tb testing.TB) (calls func() []string, restore func()) {
+	tb.Helper()
+	if runtime.GOOS == "windows" {
+		tb.Skip("the git shim is a shell script")
+	}
+	git, err := exec.LookPath("git")
+	require.NoError(tb, err)
+	shim := tb.TempDir()
+	log := filepath.Join(shim, "calls")
+	script := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> %q\nexec %q \"$@\"\n", log, git)
+	require.NoError(tb, os.WriteFile(filepath.Join(shim, "git"), []byte(script), 0o755))
+	plain := os.Getenv("PATH")
+	tb.Setenv("PATH", fmt.Sprintf("%s%c%s", shim, os.PathListSeparator, plain))
+	calls = func() []string {
+		logged, err := os.ReadFile(log)
+		if !os.IsNotExist(err) {
+			require.NoError(tb, err)
+		}
+		require.NoError(tb, os.WriteFile(log, nil, 0o644))
+		return slices.Collect(strings.Lines(string(logged)))
+	}
+	return calls, func() { tb.Setenv("PATH", plain) }
+}
+
+func listings(calls []string) int {
+	n := 0
+	for _, call := range calls {
+		if slices.Contains(strings.Fields(call), "ls-tree") {
+			n++
+		}
+	}
+	return n
+}
+
+// Most of an import's candidate paths do not exist, so a process per miss grows with the
+// policy. The approved load asks for one listing however many modules it imports.
+func TestAnApprovedLoadListsTheRevisionOnce(t *testing.T) {
+	testkit.Isolate(t)
+	repo := testkit.NewRepository(t, modularPolicy())
+	repo.Write("policy/leaf0_0.buzz", "export fun leaf() > int { return 100; }\n")
+	calls, _ := countGit(t)
+
+	for _, store := range []string{"cold", "warm"} {
+		calls()
+		deps, _ := guard.NewDependencies(t.Context(), guard.Wiring{Root: repo.Root()})
+		require.NoError(t, deps.LoadFailure)
+		rule, err := deps.ApprovedCommandRule(t.Context())
+		require.NoError(t, err)
+		require.NotNil(t, rule)
+
+		got := calls()
+		t.Logf("%s bytecode store: %d git processes, %d of them ls-tree", store, len(got), listings(got))
+		assert.Equal(t, 1, listings(got), "%s bytecode store", store)
+	}
+}
+
+func BenchmarkApprovedPolicy(b *testing.B) {
+	testkit.Isolate(b)
+	repo := testkit.NewRepository(b, modularPolicy())
+	repo.Write("policy/leaf0_0.buzz", "export fun leaf() > int { return 100; }\n")
+	load := func() guard.Dependencies {
+		deps, _ := guard.NewDependencies(b.Context(), guard.Wiring{Root: repo.Root()})
+		require.NoError(b, deps.LoadFailure)
+		return deps
+	}
+	approve := func(deps guard.Dependencies) {
+		_, err := deps.ApprovedCommandRule(b.Context())
+		require.NoError(b, err)
+	}
+	approve(load())
+	calls, restore := countGit(b)
+	deps := load()
+	calls()
+	approve(deps)
+	processes := len(calls())
+	restore()
+
+	b.Run("working", func(b *testing.B) {
+		for b.Loop() {
+			_, err := guard.LoadWorkspaceRules(b.Context(), repo.Root(), types.VCSOptions{})
+			require.NoError(b, err)
+		}
+	})
+	b.Run("approved", func(b *testing.B) {
+		for b.Loop() {
+			b.StopTimer()
+			deps := load()
+			b.StartTimer()
+			approve(deps)
+		}
+		b.ReportMetric(float64(processes), "git/op")
+	})
 }
 
 func TestHostJudgedMarksOnlyItsContext(t *testing.T) {

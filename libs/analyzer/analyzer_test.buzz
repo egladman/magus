@@ -1,5 +1,7 @@
 import "assert";
+import "env";
 import "fs";
+import "magus";
 import "vcs";
 import "magus/lint";
 import "analyzer" as analyzer;
@@ -141,6 +143,38 @@ test "the plan refuses an analyzer listed twice, run and declined, or declined w
 test "timings sort slowest first" {
     final sorted = runner\slowestFirst([runner\Timing{ analyzer = "fast", ms = 1 }, runner\Timing{ analyzer = "slow", ms = 9 }, runner\Timing{ analyzer = "mid", ms = 4 }]);
     assert\equal(sorted.map(fun (i: int, t: runner\Timing) > str => t.analyzer), want: ["slow", "mid", "fast"], message: "slowest first");
+}
+
+// LOGGED_PLAN is a workspace's analyzers.buzz with one analyzer that finds something.
+// It runs over this library's own directory, so the child imports the runner as it is.
+final LOGGED_PLAN = `import "analyzer" as analyzer;
+import "finding" as finding;
+import "runner" as runner;
+
+final a = analyzer\check("each", tier: analyzer\Tier.mechanical, fix: "f", source: "s.buzz", files: ["README.md"], reach: analyzer\Reach.workspace,
+    run: fun (input: analyzer\Input) > [finding\Finding] !> any
+        => input.files.map(fun (i: int, f: str) > finding\Finding => finding\Finding\{ path = f, message = "m" }));
+final ran = runner\lint([<str>], plan: analyzer\Plan\{ own = [a], walk = analyzer\Walk\{} });
+if (ran.error -> e) \{
+    throw e.message;
+}
+`;
+
+test "the log lines go to stderr and leave stdout as it is without them" {
+    // Either one, inherited from the caller, would override the -q and -v below.
+    env\unset("MAGUS_LOG_SILENT");
+    env\unset("MAGUS_LOG_LEVEL");
+    final opts = magus\CommandOptions{ dir = "libs/analyzer", quiet = true };
+    final silent = magus\cmd("buzz", args: ["-q", "-e", LOGGED_PLAN], opts: opts);
+    final logged = magus\cmd("buzz", args: ["-v", "-e", LOGGED_PLAN], opts: opts);
+
+    assert\isTrue(silent.stdout.indexOf("README.md: m [each]") != null, message: silent.stdout);
+    assert\equal(logged.stdout, want: silent.stdout, message: "stdout");
+    assert\equal(logged.code, want: silent.code, message: "exit status");
+    assert\isTrue(silent.stderr.indexOf("analyzers:") == null, message: silent.stderr);
+    foreach (line in ["walked the tree", "read the policies", "start", "done", "checked"]) {
+        assert\isTrue(logged.stderr.indexOf("analyzers: " + line) != null, message: "no {line} line in {logged.stderr}");
+    }
 }
 
 test "render names the position, message, analyzer and indented fix" {

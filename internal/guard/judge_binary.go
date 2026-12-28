@@ -169,7 +169,7 @@ func (e HookEnv) delegateToStore(ctx context.Context, call HookCall, offered str
 // returns its row's [storeCheckout], "" for none.
 func (e HookEnv) leaseStoreCheckout(ctx context.Context, call HookCall, input string) string {
 	sf := call.Flags
-	req := Request{Input: input, Lease: sf.Lease, Host: sf.AgentName, Form: sf.Transport,
+	req := Request{Input: input, Host: sf.AgentName, Form: sf.Transport,
 		Session: strings.TrimSpace(sf.Session), Agent: strings.TrimSpace(sf.Agent), Transcript: sf.Transcript}
 	return ResolveAuthority(ctx, Dependencies{CacheDir: e.CacheDir("")}, req).Store
 }

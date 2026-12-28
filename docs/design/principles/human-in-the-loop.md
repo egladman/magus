@@ -59,11 +59,11 @@ the rule that refused, not a decision point.
 
 ## Good
 
-A blocked agent waits until a person has read what it asks and disposes of it
-by typing its id:
+A blocked agent waits until a person has read what it asks and answers it by
+typing its id:
 
 ```sh
-magus session dispose <id>
+magus session attention answer <id> <text>
 ```
 
 ## Bad

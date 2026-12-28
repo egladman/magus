@@ -402,7 +402,7 @@ func TestSharedCheckoutRefusalNamesTheHoldersUnusedPaths(t *testing.T) {
 	req := requests[0]
 	assert.Contains(t, req.Message, "job wave/worker-one holds magusfile.buzz")
 	assert.Equal(t, sessions.AttentionRequest{
-		ID: req.ID, Invocation: req.Invocation, OpenedMs: req.OpenedMs,
+		ID: req.ID, Invocation: req.Invocation, OpenedMs: req.OpenedMs, Origin: req.Origin,
 		Outcome: "waiting", Severity: "warning", Source: "magus/job-release",
 		Where: "magusfile.buzz", Files: []types.FileRef{{Value: "magusfile.buzz"}}, Message: req.Message,
 	}, req)
@@ -441,15 +441,15 @@ func TestLeaseQueryResolvesInOneOrder(t *testing.T) {
 		"nothing answers": {LeaseQuery{}, answer{}},
 		"the claim alone": {
 			LeaseQuery{Claim: "wave/claim"},
-			answer{"wave/claim", job.LeaseSourceEnv},
+			answer{"wave/claim", job.LeaseSourceEnvironment},
 		},
 		"the checkout's record alone": {
 			LeaseQuery{CheckoutJob: "wave/marker"},
-			answer{"wave/marker", job.LeaseSourceMarker},
+			answer{"wave/marker", job.LeaseSourceCheckout},
 		},
 		"a claim that agrees with the checkout's record": {
 			LeaseQuery{CheckoutJob: "wave/marker", Claim: "wave/marker"},
-			answer{"wave/marker", job.LeaseSourceMarker},
+			answer{"wave/marker", job.LeaseSourceCheckout},
 		},
 		"the checkout's record over a different claim": {
 			LeaseQuery{CheckoutJob: "wave/marker", Claim: "wave/claim"},
@@ -457,11 +457,11 @@ func TestLeaseQueryResolvesInOneOrder(t *testing.T) {
 		},
 		"the caller's record alone": {
 			LeaseQuery{CallerJob: "wave/agent"},
-			answer{"wave/agent", job.LeaseSourceAgent},
+			answer{"wave/agent", job.LeaseSourceBinding},
 		},
 		"the caller's record agreeing with the claim": {
 			LeaseQuery{CallerJob: "wave/agent", Claim: "wave/agent"},
-			answer{"wave/agent", job.LeaseSourceAgent},
+			answer{"wave/agent", job.LeaseSourceBinding},
 		},
 		"the caller's record over a different claim": {
 			LeaseQuery{CallerJob: "wave/agent", Claim: "wave/claim"},
@@ -508,7 +508,7 @@ func TestMarkerLivesOutsideTheCacheDir(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, LeaseMarkerName), []byte("wave/root\n"), 0o644))
 	lease, from := ActingLease(placeAt(t, cacheDir), "")
 	assert.Equal(t, "wave/worker", lease, "a marker-shaped file in the cache dir binds nothing")
-	assert.Equal(t, job.LeaseSourceMarker, from)
+	assert.Equal(t, job.LeaseSourceCheckout, from)
 }
 
 // A binding is state private to its owner.
@@ -586,7 +586,7 @@ func TestNoRecordAnswersForAnotherKey(t *testing.T) {
 		"an agent with no session":   "",
 	}, got)
 	lease, from := ActingLease(placeAt(t, filepath.Join(root, ".magus")), "")
-	assert.Equal(t, []any{"wave/checkout", job.LeaseSourceMarker}, []any{lease, from},
+	assert.Equal(t, []any{"wave/checkout", job.LeaseSourceCheckout}, []any{lease, from},
 		"a process that is not a hook reads the checkout's record")
 }
 
@@ -600,7 +600,7 @@ func TestARecordThatDoesNotReadIsNone(t *testing.T) {
 	writeMarker(t, cacheDir, "not a lease id!\n")
 	assert.Empty(t, s.Bound(Caller{}))
 	lease, from := ActingLease(placeAt(t, cacheDir), "wave/claim")
-	assert.Equal(t, []any{"wave/claim", job.LeaseSourceEnv}, []any{lease, from})
+	assert.Equal(t, []any{"wave/claim", job.LeaseSourceEnvironment}, []any{lease, from})
 
 	require.NoError(t, s.Bind(Caller{}, "wave/worker"), "a binding replaces what did not read")
 	assert.Equal(t, "wave/worker", s.Bound(Caller{}))

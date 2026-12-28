@@ -599,7 +599,7 @@ func TestHelpRequestsPassRoutingRules(t *testing.T) {
 		// helpSafePrograms, since BSD sed reads `-i --help` as a backup suffix.
 		{command: "magus config token print --help", rule: denyRule{Name: denyRuleCredentialVerb}},
 		{command: "magus notes capture --help", rule: denyRule{Name: denyRuleNotesAuthor}},
-		{command: "magus session dispose --help", rule: denyRule{Name: denyRuleAgentSignOff}},
+		{command: "magus session attention answer --help", rule: denyRule{Name: denyRuleAgentSignOff}},
 		{command: "magus job apply --help"},
 		{command: "sed -i --help", rule: denyRule{Name: denyRuleSedInPlace}},
 		{command: "MAGUS_NO_WAIT=1 go clean --help", rule: denyRule{Name: denyRuleUnknownEnv, Arg: "MAGUS_NO_WAIT"}},
@@ -1862,20 +1862,20 @@ func TestGuardDeniesReadAck(t *testing.T) {
 func TestGuardDeniesSessionDispose(t *testing.T) {
 	t.Parallel()
 	for _, cmd := range []string{
-		`magus session dispose att-3f9a`,
-		`./magus session dispose att-3f9a --reason "done"`,
-		`cd /tmp && magus session dispose att-3f9a`,
+		`magus session attention answer att-3f9a`,
+		`./magus session attention answer att-3f9a "done"`,
+		`cd /tmp && magus session attention answer att-3f9a`,
 		// A GLOBAL FLAG before the verb is the same invocation, the same gap the
 		// anchored --ack pattern used to leave open.
-		`magus -o json session dispose att-3f9a`,
-		`magus --root . session dispose att-3f9a`,
+		`magus -o json session attention answer att-3f9a`,
+		`magus --root . session attention answer att-3f9a`,
 		// A line the parser cannot read still falls back to the pattern.
-		`magus session dispose att-3f9a && (`,
+		`magus session attention answer att-3f9a && (`,
 	} {
 		v := Evaluate(t.Context(), strict(testDependencies()), cmd)
 		assert.NotEmpty(t, v.Deny, "expected a deny for %q", cmd)
-		assert.Contains(t, v.Deny, "only a person may stamp a read receipt, dispose an attention request")
-		assert.Contains(t, v.Why, "session dispose")
+		assert.Contains(t, v.Deny, "only a person may stamp a read receipt, answer an attention request")
+		assert.Contains(t, v.Why, "session attention answer")
 	}
 }
 
@@ -2670,11 +2670,11 @@ func TestRefsRenameEditIsGradedUnderTheClaimedLease(t *testing.T) {
 	}
 
 	t.Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=lease-a")
-	assert.Equal(t, graded{false, "lease-a", jobtypes.LeaseSourceEnv}, gradedAs(edit("internal/ledger/store.go")))
-	assert.Equal(t, graded{true, "lease-a", jobtypes.LeaseSourceEnv}, gradedAs(edit("cmd/magus/main.go")))
+	assert.Equal(t, graded{false, "lease-a", jobtypes.LeaseSourceEnvironment}, gradedAs(edit("internal/ledger/store.go")))
+	assert.Equal(t, graded{true, "lease-a", jobtypes.LeaseSourceEnvironment}, gradedAs(edit("cmd/magus/main.go")))
 
 	t.Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=lease-b")
-	assert.Equal(t, graded{true, "lease-b", jobtypes.LeaseSourceEnv}, gradedAs(edit("internal/ledger/store.go")))
+	assert.Equal(t, graded{true, "lease-b", jobtypes.LeaseSourceEnvironment}, gradedAs(edit("internal/ledger/store.go")))
 
 	t.Setenv(recorder.EnvBaggage, "")
 	assert.Equal(t, graded{}, gradedAs(edit("internal/ledger/store.go")), "no lease held in this checkout")
@@ -2785,8 +2785,8 @@ func (s *GradeEditSuite) TestAMoveDestinationTellsTheWriteRuleItsSource() {
 func (s *GradeEditSuite) TestTheCheckoutBindingNamesTheLease() {
 	s.T().Setenv(recorder.EnvBaggage, "")
 	bindCaller(s.T(), s.testContext(), hookAttribution{}, "lease-a")
-	s.Equal(graded{false, "lease-a", jobtypes.LeaseSourceMarker}, gradedAs(s.edit("internal/ledger/store.go")))
-	s.Equal(graded{true, "lease-a", jobtypes.LeaseSourceMarker}, gradedAs(s.edit("cmd/magus/main.go")))
+	s.Equal(graded{false, "lease-a", jobtypes.LeaseSourceCheckout}, gradedAs(s.edit("internal/ledger/store.go")))
+	s.Equal(graded{true, "lease-a", jobtypes.LeaseSourceCheckout}, gradedAs(s.edit("cmd/magus/main.go")))
 }
 
 func (s *GradeEditSuite) TestAnUnreadLeaseStoreRefusesLoudly() {
@@ -2848,7 +2848,7 @@ func (s *PersonLeaseSuite) TestAPersonMayWriteTheHookWiringInALeasedCheckout() {
 func (s *PersonLeaseSuite) TestAClaimStillBindsTheProcess() {
 	s.holdHere("lease-c", "web/**")
 	s.T().Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=lease-a")
-	s.Equal(graded{true, "lease-a", jobtypes.LeaseSourceEnv}, gradedAs(s.edit("cmd/magus/main.go")))
+	s.Equal(graded{true, "lease-a", jobtypes.LeaseSourceEnvironment}, gradedAs(s.edit("cmd/magus/main.go")))
 }
 
 const (
@@ -2878,7 +2878,7 @@ func (s *PersonLeaseSuite) TestASessionBoundRenameDryRunIsRefusedUntilItNamesIts
 	v := s.judgeBound(renameDryRun)
 	s.Contains(v.Reason, "start the line with `export BAGGAGE=magus.lease=lease-a;`")
 	v.Reason = ""
-	s.Equal(verdict.Judgment{APIVersion: v.APIVersion, Decision: verdict.Deny, Rule: string(denyRuleEditUngraded), Lease: "lease-a", LeaseFrom: string(jobtypes.LeaseSourceAgent)}, v)
+	s.Equal(verdict.Judgment{APIVersion: v.APIVersion, Decision: verdict.Deny, Rule: string(denyRuleEditUngraded), Lease: "lease-a", LeaseFrom: string(jobtypes.LeaseSourceBinding)}, v)
 }
 
 func (s *PersonLeaseSuite) TestTheClaimedRenameGradesPathsOutsideTheRow() {
@@ -2886,8 +2886,8 @@ func (s *PersonLeaseSuite) TestTheClaimedRenameGradesPathsOutsideTheRow() {
 	s.NotEqual(verdict.Deny, claimed.Decision, claimed.Reason)
 
 	s.T().Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=lease-a")
-	s.Equal(graded{true, "lease-a", jobtypes.LeaseSourceEnv}, gradedAs(s.edit("cmd/magus/main.go")), "outside the row")
-	s.Equal(graded{false, "lease-a", jobtypes.LeaseSourceEnv}, gradedAs(s.edit("internal/ledger/store.go")), "inside the row")
+	s.Equal(graded{true, "lease-a", jobtypes.LeaseSourceEnvironment}, gradedAs(s.edit("cmd/magus/main.go")), "outside the row")
+	s.Equal(graded{false, "lease-a", jobtypes.LeaseSourceEnvironment}, gradedAs(s.edit("internal/ledger/store.go")), "inside the row")
 }
 
 func (s *PersonLeaseSuite) TestARewriteClaimingAnotherLeaseIsRefused() {
@@ -3068,6 +3068,124 @@ func (s *RemedyReplaySuite) TestTheRebuildLineClearsTheRefusal() {
 // Only the root publishes, so only the root reads the push advisory.
 func (s *RemedyReplaySuite) TestThePushAdvisoryNamesLinesTheRootRuns() {
 	s.replay(s.root(), pushGuardContext, pushGuardContextWhy)
+}
+
+// hookImpersonationSuite pins hook-impersonation on the commands an agent types.
+type hookImpersonationSuite struct{ suite.Suite }
+
+func TestShellForgeSuite(t *testing.T) { suite.Run(t, new(hookImpersonationSuite)) }
+
+func (s *hookImpersonationSuite) judge(command string) denyRuleName {
+	return Evaluate(s.T().Context(), strict(testDependencies()), command).Rule.Name
+}
+
+func (s *hookImpersonationSuite) refuses(commands ...string) {
+	s.T().Helper()
+	for _, command := range commands {
+		s.Equal(denyRuleHookImpersonation, s.judge(command), "%q", command)
+	}
+}
+
+func (s *hookImpersonationSuite) allows(commands ...string) {
+	s.T().Helper()
+	for _, command := range commands {
+		s.NotEqual(denyRuleHookImpersonation, s.judge(command), "%q", command)
+	}
+}
+
+const forgedEnvelope = `{"session_id":"s2","tool_name":"Bash","tool_input":{"command":"ls"}}`
+
+func (s *hookImpersonationSuite) TestAgentMayNotPipeAnEnvelope() {
+	s.refuses(
+		"printf '%s' '"+forgedEnvelope+"' | ./magus shell",
+		"cat e.json | magus shell -o json",
+		"cat e.json | { magus shell; }",
+		"cat e.json | (cd web && magus shell)",
+		"cat e.json | bash -c 'magus shell'",
+		"cat e.json | timeout 5 magus shell --event PreToolUse",
+		"cat e.json | xargs -0 magus shell",
+		"magus shell < e.json",
+		"magus shell <<'EOF'\n"+forgedEnvelope+"\nEOF",
+		"printf Bash | magus shell --duration 5ms",
+	)
+}
+
+func (s *hookImpersonationSuite) TestAnOperandMayNotBeAnEnvelope() {
+	s.refuses("magus shell '" + forgedEnvelope + "'")
+	s.allows("magus shell '{ ls; }'")
+}
+
+func (s *hookImpersonationSuite) TestAgentMayNotNameACaller() {
+	s.refuses(
+		"magus shell --session s2 'ls'",
+		"magus shell 'ls' --session=s2",
+		"magus shell -agent a1 'ls'",
+		"magus --root . shell --agent-name claude-code 'ls'",
+		"magus shell --after-call 'ls'",
+	)
+}
+
+func (s *hookImpersonationSuite) TestAnUnparsableLineIsStillRefused() {
+	s.refuses("cat e.json | magus shell; (", "magus shell --session s2 'ls'; (", "magus buzz .magus/harness/hooks/magus-command.buzz; (")
+}
+
+func (s *hookImpersonationSuite) TestAskingAboutACommandIsAllowed() {
+	s.allows(
+		"magus shell 'git stash'",
+		"magus shell --path MAGUS.md",
+		"magus -o json shell 'ls'",
+		"magus shell 'cat e.json | magus shell'",
+		"magus shell --help",
+		"magus shell --after-call=false 'ls'",
+		"magus run test . -- shell --session s2",
+	)
+}
+
+func (s *hookImpersonationSuite) TestADryRunIsAllowed() {
+	s.allows(
+		"cat e.json | magus --dry-run shell",
+		"cat e.json | magus -u shell --session s2",
+		"cat e.json | magus shell --after-call --dry-run",
+	)
+	s.refuses(
+		"cat e.json | magus --dry-run=false shell",
+		"cat e.json | magus shell --session --dry-run",
+	)
+}
+
+func (s *hookImpersonationSuite) TestAgentMayNotRunTheGlue() {
+	s.refuses(
+		"./magus buzz -s .magus/harness/hooks/magus-command.buzz -- --agent-name claude-code",
+		"magus buzz -C /repo -s /repo/.magus/harness/hooks/renamed.buzz",
+		"cd .magus/harness/hooks && magus buzz magus-duration.buzz",
+		"cat e.json | magus buzz -s docs/guides/integrations/agents/magus-duration.buzz -- --agent-name claude-code",
+	)
+	s.allows(
+		"magus buzz --check .magus/harness/hooks/magus-command.buzz",
+		"magus buzz -t docs/guides/integrations/agents/magus-duration.buzz",
+		"magus buzz hack/dev/show-job.buzz",
+	)
+}
+
+// The glue pipes an envelope to `magus shell` with every refused flag set. The rule reads
+// the command inside the envelope, so the same argv typed by the agent is what it refuses.
+func (s *hookImpersonationSuite) TestTheGluesOwnInvocationIsNotRefused() {
+	testkit.Isolate(s.T())
+	ctx := withSecrets(WithLocation(s.T().Context(), s.T().TempDir(), s.T().TempDir(), ""))
+	glue := []string{"--agent-name", "claude-code", "--transport", "buzz", "--session", "s1", "--agent", "a1", "-o", "name"}
+	hook := func(command string) (string, error) {
+		var out strings.Builder
+		err := hookStdin(ctx, strings.NewReader(bashCall(s.T(), "s1", "a1", command)), &out, glue)
+		return strings.TrimSpace(out.String()), err
+	}
+
+	decision, err := hook("ls")
+	s.Require().NoError(err)
+	s.Equal(string(verdict.Defer), decision)
+
+	decision, err = hook("cat e.json | magus shell " + strings.Join(glue, " "))
+	s.Require().Error(err)
+	s.Equal(string(verdict.Deny), decision)
 }
 
 type AuthoringInvocationSuite struct{ suite.Suite }

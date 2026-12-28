@@ -19,8 +19,8 @@ import (
 // A body that LOOKS like an envelope and fails is warned about first. The demotion is
 // still the right outcome (the notification fires either way, and a hook must not exit
 // non-zero over metadata), but silence made it undiagnosable: a producer sending a
-// half-built envelope saw a working notification, an empty source, and therefore no
-// attention request, with nothing anywhere saying why.
+// half-built envelope saw a working notification and no attention request, with
+// nothing anywhere saying why.
 func EventFromStdin(ctx context.Context, body []byte) types.Event {
 	trimmed := strings.TrimSpace(string(body))
 	if len(trimmed) > 0 && trimmed[0] == '{' {
@@ -40,7 +40,7 @@ func EventFromStdin(ctx context.Context, body []byte) types.Event {
 // same working plain-text notification.
 func noteUnusableEnvelope(ctx context.Context, err error, ev types.Event) {
 	if err != nil {
-		slog.With(attr.Component("session notify")).WarnContext(ctx, "stdin looks like a JSON envelope but did not parse, so it was sent as plain text; no attention request can be opened from a prose message",
+		slog.With(attr.Component("session notify")).WarnContext(ctx, "stdin looks like a JSON envelope but did not parse, so it was sent as plain text and opens no attention request",
 			attr.Error(err))
 		return
 	}
@@ -54,7 +54,7 @@ func noteUnusableEnvelope(ctx context.Context, err error, ev types.Event) {
 	if ev.Source.Kind == "" {
 		missing = append(missing, "source.kind")
 	}
-	slog.With(attr.Component("session notify")).WarnContext(ctx, "stdin parsed as JSON but is not a complete event envelope, so it was sent as plain text; no attention request can be opened from a prose message",
+	slog.With(attr.Component("session notify")).WarnContext(ctx, "stdin parsed as JSON but is not a complete event envelope, so it was sent as plain text and opens no attention request",
 		slog.String("missing", strings.Join(missing, ", ")),
 		attr.Why("send message, outcome and source.kind together, and source.id to make the event addressable as a request"))
 }
