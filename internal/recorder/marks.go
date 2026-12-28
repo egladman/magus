@@ -1,18 +1,15 @@
 package recorder
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
-	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/libs/codec/json/lines"
+	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/state"
 	"github.com/egladman/magus/types/feedback"
 )
@@ -78,44 +75,25 @@ func appendMark(dir string, m feedback.Mark, now time.Time) (feedback.Mark, erro
 		m.Examples = m.Examples[:maxMarkExamples]
 	}
 	m.At = now.UnixMilli()
-	line, err := json.Marshal(m)
-	if err != nil {
-		return m, err
-	}
-	if err := lines.Append(filepath.Join(dir, marksFile), [][]byte{line}, 0o644, lines.WithoutSync()); err != nil {
+	// The context bounds only the wait for the lock, which has its own limit.
+	// An append drops the unfinished line an interrupted write left.
+	log := file.Log[feedback.Mark]{Path: filepath.Join(dir, marksFile), SkipSync: true}
+	if err := log.Append(context.Background(), m); err != nil {
 		return m, fmt.Errorf("recorder: %w", err)
 	}
 	return m, nil
 }
 
 // readMarks returns every mark in the store at dir, oldest first. A store
-// nobody wrote holds none. A line that does not decode is an error: a
-// dropped verdict reads as one the person never gave.
+// nobody wrote holds none. A torn last line is skipped. A complete line that
+// does not decode is an error: a dropped verdict reads as never given.
 func readMarks(ctx context.Context, dir string) ([]feedback.Mark, error) {
-	path := filepath.Join(dir, marksFile)
-	f, err := os.Open(path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil
-		}
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	var out []feedback.Mark
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	for n := 1; sc.Scan(); n++ {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if len(sc.Bytes()) == 0 {
-			continue
-		}
-		var m feedback.Mark
-		if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
-			return nil, fmt.Errorf("recorder: %s:%d: %w", path, n, err)
-		}
-		out = append(out, m)
+	marks, err := file.Log[feedback.Mark]{Path: filepath.Join(dir, marksFile)}.Load()
+	if err != nil {
+		return nil, fmt.Errorf("recorder: %w", err)
 	}
-	return out, sc.Err()
+	return marks, nil
 }

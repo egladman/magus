@@ -85,7 +85,10 @@ const jobsPrefix = "jobs/"
 // binary, and a job with no row has not run rather than not existing.
 func (s *Service) ListJobs(ctx context.Context, _ *connect.Request[jobv1.ListJobsRequest]) (*connect.Response[jobv1.ListJobsResponse], error) {
 	running := s.runningByArgv(ctx)
-	list := s.report(ctx)
+	list, err := s.report(ctx)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("list the stored jobs: %w", err))
+	}
 	tries := job.NewAttempts(list.Attempts)
 	byID := make(map[string]job.Job, len(list.Jobs))
 	for _, row := range list.Jobs {
@@ -120,24 +123,17 @@ func (s *Service) ListJobs(ctx context.Context, _ *connect.Request[jobv1.ListJob
 }
 
 // report is the store's [jobstore.Store.Report], the list `magus ls jobs` prints, empty
-// when there is no store or it will not read. A listing that drops the delegated jobs
-// beats one that fails: the catalog beside it is still true, and the server's maintenance
-// service must not go dark because a plan file is unreadable. An unreadable stale window
-// flags no row stale and is logged, for the same reason.
-func (s *Service) report(ctx context.Context) job.List {
+// when there is no store. An unreadable stale window flags no row stale and is logged.
+func (s *Service) report(ctx context.Context) (job.List, error) {
 	if s.store == nil {
-		return job.NewList(nil)
+		return job.NewList(nil), nil
 	}
 	staleAfter, err := s.store.StaleAfter()
 	if err != nil {
 		slog.WarnContext(ctx, "reading jobs.stale_after failed; no row is flagged stale", attr.Unchecked(),
 			attr.Error(err))
 	}
-	list, err := s.store.InWorkspace(s.jobWorkspace(ctx)).Report(ctx, time.Now().Unix(), staleAfter, job.IncludingEnded())
-	if err != nil {
-		return job.NewList(nil)
-	}
-	return list
+	return s.store.InWorkspace(s.jobWorkspace(ctx)).Report(ctx, time.Now().Unix(), staleAfter, job.IncludingEnded())
 }
 
 // jobWorkspace is the served workspace as the job store's checks read it, Unavailable when
@@ -150,39 +146,33 @@ func (s *Service) jobWorkspace(ctx context.Context) jobstore.Workspace {
 	return jobstore.Workspace{Projects: projects, Ignored: jobstore.VCSIgnored(ctx, s.ws.Root())}
 }
 
-// rows reads the job store, empty when there is none or it will not read; see [Service.report].
-func (s *Service) rows(ctx context.Context) []job.Job {
+// row is the stored row for the job named name, zero when nothing has recorded one.
+func (s *Service) row(ctx context.Context, name string) (job.Job, error) {
 	if s.store == nil {
-		return nil
+		return job.Job{}, nil
 	}
 	rows, err := s.store.List(ctx, job.IncludingEnded())
 	if err != nil {
-		return nil
+		return job.Job{}, err
 	}
-	return rows
-}
-
-// row is the stored row for the job named name, zero when nothing has recorded one.
-func (s *Service) row(ctx context.Context, name string) job.Job {
-	for _, r := range s.rows(ctx) {
+	for _, r := range rows {
 		if r.ID == name {
-			return r
+			return r, nil
 		}
 	}
-	return job.Job{}
+	return job.Job{}, nil
 }
 
-// result is what the job named name's live attempt filed, nil when it
-// filed nothing or the store will not read; see [Service.report].
-func (s *Service) result(ctx context.Context, name string) *job.Result {
+// attempts is the stored attempts grouped by job, empty when there is no store.
+func (s *Service) attempts(ctx context.Context) (job.Attempts, error) {
 	if s.store == nil {
-		return nil
+		return job.NewAttempts(nil), nil
 	}
 	tries, err := s.store.Attempts(ctx)
 	if err != nil {
-		return nil
+		return job.NewAttempts(nil), err
 	}
-	return job.NewAttempts(tries).Result(name)
+	return job.NewAttempts(tries), nil
 }
 
 // wireOverlaps maps the overlaps [jobstore.Store.Report] derived and measured.
@@ -231,7 +221,14 @@ func (s *Service) submit(ctx context.Context, name string) (*connect.Response[jo
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	info := s.job(ctx, j, running, s.row(ctx, j.Name), s.result(ctx, j.Name))
+	// The job is already submitted, so an unreadable store does not fail the call.
+	row, rowErr := s.row(ctx, j.Name)
+	tries, triesErr := s.attempts(ctx)
+	if err := errors.Join(rowErr, triesErr); err != nil {
+		slog.WarnContext(ctx, "reading the job store failed; the reply omits what it holds about the job", attr.Unchecked(),
+			attr.Error(err))
+	}
+	info := s.job(ctx, j, running, row, tries.Result(j.Name))
 
 	state := jobv1.SubmitState_SUBMIT_STATE_SUBMITTED
 	if inv == "" { // the server coalesced this into an identical in-flight job
