@@ -65,6 +65,19 @@ read is the policy of project under root. A project with no analyzers.yaml has n
 
 **Returns:** result\Result::<{str:Policy}>
 
+### remaining
+
+remaining is every baseline row in every project's analyzers.yaml under root, summed
+
+**Signature:** `magus/analyzer/policy\remaining(projects, [root]) -> result\Result::<[Remaining]>`
+
+| Parameter  | Type    | Optional | Description |
+| ---------- | ------- | -------- | ----------- |
+| `projects` | `[str]` |          |             |
+| `root`     | `str`   | yes      |             |
+
+**Returns:** result\Result::<[Remaining]>
+
 ### apply
 
 apply is found with policy.exits applied, then policy.baseline. An exit drops the
