@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	codecjson "github.com/egladman/magus/libs/codec/json"
@@ -241,6 +242,24 @@ func (s *migrateSuite) TestAbsentFileIsLeftAbsent() {
 	s.Require().NoError(err)
 	s.False(res.Migrated())
 	s.NoFileExists(st.Path)
+}
+
+func (s *migrateSuite) TestARewriteKeepsTheFilesMode() {
+	if runtime.GOOS == "windows" {
+		s.T().Skip("windows has no permission bits to keep")
+	}
+	for _, mode := range []os.FileMode{0o600, 0o640} {
+		st := s.store("{\"id\":\"a\",\"attempt\":1}\n", renameMember(1, "attempt", "run"))
+		s.Require().NoError(os.Chmod(st.Path, mode))
+
+		res, err := st.Apply()
+		s.Require().NoError(err)
+		s.Require().True(res.Migrated())
+
+		info, err := os.Stat(st.Path)
+		s.Require().NoError(err)
+		s.Equal(mode, info.Mode().Perm(), "a file at %v", mode)
+	}
 }
 
 func (s *migrateSuite) TestNewerIsRefusedNamingBothVersions() {
