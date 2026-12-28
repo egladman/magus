@@ -59,11 +59,20 @@ func (d *Dir) openStoreFile(name string) (*storeFile, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := d.checkRoot(); err != nil {
+		return nil, err
+	}
 	path, err := d.resolve(parsed)
 	if err != nil {
 		return nil, err
 	}
+	parent, err := existingDir(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
 	f := newStoreFile(path, prefix, d.logger)
+	f.parent = parent
+	f.dir = d
 	if err := f.refresh(context.Background()); err != nil && !isLineError(err) {
 		return nil, errors.Join(fmt.Errorf("read %s: %w", path, err), f.close())
 	}
@@ -164,6 +173,8 @@ func (s *Store[T]) decodeSome(records []record) ([]T, error) {
 type storeFile struct {
 	path     string
 	lockPath string
+	parent   directory
+	dir      *Dir
 	prefix   Prefix
 	logger   *slog.Logger
 	// write is writeThenSync, and sync flushes a file to the disk. A test replaces them to fail.
@@ -368,6 +379,11 @@ func (f *storeFile) tryLock(ctx context.Context, fn func() error) (ran bool, err
 		return false, fmt.Errorf("lock %s: %w", f.lockPath, err)
 	}
 	err = codec.WithLock(ctx, f.lockPath, 0, func() error {
+		// The lock helper creates missing directories. Check again in case the
+		// directory changed between the first check and acquiring the lock.
+		if err := f.checkParent(); err != nil {
+			return err
+		}
 		ran = true
 		return fn()
 	})
@@ -416,12 +432,37 @@ func withLockDeadline(ctx context.Context) (context.Context, context.CancelFunc)
 // makeParentDirs creates the file's directory, searchable by whoever may read the file, before
 // [codec.WithLock] would create it with a mode of its own.
 func (f *storeFile) makeParentDirs() error {
-	f.mu.RLock()
-	defer f.mu.RUnlock()
-	if f.snapshot.file != nil {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.parent.check(); err != nil {
+		return err
+	}
+	dir := filepath.Dir(f.path)
+	if f.parent.path == dir {
 		return nil
 	}
-	return makeDirs(filepath.Dir(f.path), f.prefix.Perm|(f.prefix.Perm&0o444)>>2)
+	if err := f.dir.checkRoot(); err != nil {
+		return err
+	}
+	perm := f.prefix.Perm
+	if err := makeDirs(dir, f.parent.path, perm|(perm&0o444)>>2); err != nil {
+		return err
+	}
+	if err := f.dir.checkRoot(); err != nil {
+		return err
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		return err
+	}
+	f.parent = directory{path: dir, info: info}
+	return nil
+}
+
+func (f *storeFile) checkParent() error {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	return f.parent.check()
 }
 
 // commit saves the changes in b. The caller holds the file lock and has refreshed under it.
@@ -629,13 +670,12 @@ func replaceContents(path string, data []byte, perm fs.FileMode) error {
 	return replaceFile(next, path)
 }
 
-// makeDirs creates dir and its missing parents.
-func makeDirs(dir string, perm fs.FileMode) error {
-	_, err := os.Stat(dir)
-	if !errors.Is(err, fs.ErrNotExist) || filepath.Dir(dir) == dir {
-		return err
+// makeDirs creates only the part of the path missing at open.
+func makeDirs(dir, existing string, perm fs.FileMode) error {
+	if dir == existing {
+		return nil
 	}
-	if err := makeDirs(filepath.Dir(dir), perm); err != nil {
+	if err := makeDirs(filepath.Dir(dir), existing, perm); err != nil {
 		return err
 	}
 	return makeDir(dir, perm)

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // Prefix describes the records kept under one name. Name and Holds are required.
@@ -32,19 +33,21 @@ type Prefix struct {
 	NoSync bool
 }
 
-// Dir is a directory of stores. It holds nothing open and never changes, so goroutines may
-// share one.
+// Dir describes a directory of stores. Goroutines may share one.
 type Dir struct {
 	root   string
 	logger *slog.Logger
 	// prefixes has the longest name first, so the first that covers a store is the closest.
 	prefixes []Prefix
+
+	mu     sync.Mutex
+	anchor directory
 }
 
-// OpenDir describes the stores under root. The first save creates root if it is missing.
+// OpenDir describes the stores under root. The first save creates missing directories.
+// Once seen, a directory that disappears or is replaced stops a save.
 //
-// The logger is told of problems that did not stop a save, so no call returns them. It is
-// required.
+// The required logger reports problems that did not stop a save.
 //
 // The longest prefix that covers a store applies, and takes nothing from a shorter one. The
 // error names every prefix at fault.
@@ -65,12 +68,67 @@ func OpenDir(root string, logger *slog.Logger, prefixes ...Prefix) (*Dir, error)
 	if err != nil {
 		return nil, fmt.Errorf("open directory %s: %w", root, err)
 	}
-	d := &Dir{root: abs, logger: logger, prefixes: slices.Clone(prefixes)}
+	anchor, err := existingDir(abs)
+	if err != nil {
+		return nil, fmt.Errorf("open directory %s: %w", root, err)
+	}
+	d := &Dir{root: abs, logger: logger, prefixes: slices.Clone(prefixes), anchor: anchor}
 	for i := range d.prefixes {
 		d.prefixes[i].Perm = cmp.Or(d.prefixes[i].Perm, 0o600)
 	}
 	slices.SortStableFunc(d.prefixes, func(a, b Prefix) int { return cmp.Compare(len(b.Name), len(a.Name)) })
 	return d, nil
+}
+
+// directory remembers the identity of an existing directory. A mount point
+// may still exist after the drive holding the store has disappeared.
+type directory struct {
+	path string
+	info fs.FileInfo
+}
+
+func existingDir(path string) (directory, error) {
+	for {
+		info, err := os.Stat(path)
+		if err == nil {
+			return directory{path: path, info: info}, nil
+		}
+		parent := filepath.Dir(path)
+		if !errors.Is(err, fs.ErrNotExist) || parent == path {
+			return directory{}, err
+		}
+		path = parent
+	}
+}
+
+func (d directory) check() error {
+	info, err := os.Stat(d.path)
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(info, d.info) {
+		return fmt.Errorf("directory %s was replaced: %w", d.path, fs.ErrNotExist)
+	}
+	return nil
+}
+
+// checkRoot remembers the root as soon as it exists, including when a
+// different store created it.
+func (d *Dir) checkRoot() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.anchor.check(); err != nil {
+		return err
+	}
+	if d.anchor.path == d.root {
+		return nil
+	}
+	current, err := existingDir(d.root)
+	if err != nil {
+		return err
+	}
+	d.anchor = current
+	return nil
 }
 
 func checkPrefixes(prefixes []Prefix) error {

@@ -173,6 +173,22 @@ func (s *DirSuite) TestTheFirstSaveCreatesTheRoot() {
 	assert.FileExists(s.T(), filepath.Join(s.root, "envs", "a"))
 }
 
+func (s *DirSuite) TestOpeningAnotherStoreAfterTheRootDisappears() {
+	for _, lazy := range []bool{false, true} {
+		s.root = filepath.Join(s.T().TempDir(), "data")
+		if !lazy {
+			require.NoError(s.T(), os.Mkdir(s.root, 0o700))
+		}
+		d := s.dir(envs("envs"))
+		if lazy {
+			require.NoError(s.T(), s.save(d, "envs/a"))
+		}
+		require.NoError(s.T(), os.Rename(s.root, s.root+".moved"))
+		require.ErrorIs(s.T(), s.save(d, "envs/b"), fs.ErrNotExist)
+		assert.NoDirExists(s.T(), s.root)
+	}
+}
+
 func (s *DirSuite) TestOpenNeedsADirectoryAndAKey() {
 	_, err := Open(nil, "envs", envKey)
 	require.Error(s.T(), err)

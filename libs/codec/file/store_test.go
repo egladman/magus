@@ -745,6 +745,22 @@ func (s *StoreSuite) TestAProcessKilledHoldingTheLockBlocksNobody() {
 	assert.Equal(s.T(), []env{{Name: "a"}, {Name: "b"}}, s.load(s.path))
 }
 
+func (s *StoreSuite) TestSaveRefusesAVanishedParent() {
+	parent := filepath.Join(s.T().TempDir(), "data")
+	path := filepath.Join(parent, "envs")
+	st := openEnvs(s.T(), path)
+	require.NoError(s.T(), st.Put(s.T().Context(), env{Name: "a"}))
+	require.NoError(s.T(), os.Rename(parent, parent+".moved"))
+
+	require.ErrorIs(s.T(), st.Put(s.T().Context(), env{Name: "b"}), fs.ErrNotExist)
+	assert.NoDirExists(s.T(), parent)
+
+	require.NoError(s.T(), os.Mkdir(parent, 0o700))
+	require.Error(s.T(), st.Put(s.T().Context(), env{Name: "c"}))
+	assert.NoFileExists(s.T(), path)
+	assert.Equal(s.T(), []env{{Name: "a"}}, s.load(filepath.Join(parent+".moved", "envs")))
+}
+
 func (s *StoreSuite) TestAPutCreatesARemovedFileAgain() {
 	st := openEnvs(s.T(), s.path)
 	require.NoError(s.T(), st.Put(s.T().Context(), env{Name: "a"}))
