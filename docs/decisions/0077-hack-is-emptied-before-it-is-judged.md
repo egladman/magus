@@ -321,16 +321,16 @@ The person ruled on 2026-12-27: "I want to get rid of this hack directory though
 
 Decided by the person on 2026-12-27. A row marked _planned_ is decided and not built.
 
-| Item | Enforcement | State |
-| --- | --- | --- |
-| `hack/` is dissolved. Nothing is added under `hack/`, and each file moves in the stage that moves what reaches it | review | planned |
-| Guard policy under `hack/policy/` goes to `guard/`, at the repository root | review | planned |
-| Lint rules under `hack/lint/` go to `lint/`, at the repository root | review | planned |
-| A shared module sits beside its owner. There is no shared directory | review | planned |
-| A file goes under `magusfiles/` only when an edit to it should re-run every target | review | planned |
-| A script a person or an agent runs goes into the `script/` directory of the skill that reaches it, `.agents/skills/<skill>/script/`. The pull request scripts' skill is `pull-requests` | review | planned |
-| Workflow Buzz goes under `.github/actions/` | review | planned |
-| `hack/docs/check-recorder-parity.buzz` and `hack/retro/cursor-audit.buzz` are deleted | review | planned |
+| Item                                                                                                                                                                                    | Enforcement | State   |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------- |
+| `hack/` is dissolved. Nothing is added under `hack/`, and each file moves in the stage that moves what reaches it                                                                       | review      | planned |
+| Guard policy under `hack/policy/` goes to `guard/`, at the repository root                                                                                                              | review      | planned |
+| Lint rules under `hack/lint/` go to `lint/`, at the repository root                                                                                                                     | review      | done    |
+| A shared module sits beside its owner. There is no shared directory                                                                                                                     | review      | planned |
+| A file goes under `magusfiles/` only when an edit to it should re-run every target                                                                                                      | review      | planned |
+| A script a person or an agent runs goes into the `script/` directory of the skill that reaches it, `.agents/skills/<skill>/script/`. The pull request scripts' skill is `pull-requests` | review      | planned |
+| Workflow Buzz goes under `.github/actions/`                                                                                                                                             | review      | planned |
+| `hack/docs/check-recorder-parity.buzz` and `hack/retro/cursor-audit.buzz` are deleted                                                                                                   | review      | planned |
 
 Lint rules and guard policy stay out of `magusfiles/` because every `.buzz` file under the root `magusfiles/` is in every target's cache key, so an edit to a rule would re-run every target. A stray top-level file there beside `magusfile.buzz` also stops the workspace loading.
 
@@ -353,4 +353,3 @@ Still open:
 
 - Which owner the prompt library and the screenshot script sit beside, and what happens to a script that no skill reaches.
 - ADR 0087 names the PR skill `babysit-pull-requests`. This amendment names `pull-requests`, the person's pick. The two are not yet reconciled, and ADR 0087 stays as written.
-
