@@ -33,6 +33,7 @@ final HELP = "cost: a binary copy, a graph build and a lease, in seconds; this s
     + "modules' go.mod, go.sum or go.work) and of the Go toolchain (version, target, CPU tuning, experiments, cgo and GOFLAGS), and that digest must be this worktree's. Docs, console, tests, a package nothing links and a separate module such as\n"
     + "libs/train do not count, so a base commit later than the binary's usually qualifies, and so does a binary built\n"
     + "from uncommitted changes. Otherwise the script refuses and names what to build in the root.\n"
+    + "Reuse requires empty GOFLAGS because flags can point to files outside the digest. Use --into to build in place.\n"
     + "--build-from <checkout> is --from after building: it links <checkout>/magus with `go build`, stamped as go-build stamps it, then\n"
     + "judges that binary the same way. It runs after the main-checkout refusal and never loads <checkout>'s magusfile, so a checkout whose\n"
     + "own change its old ./magus cannot load still builds; it links the checked-in generated files, and regenerating a stale one is the\n"
@@ -192,7 +193,7 @@ fun reusable(root: str, source: str) > result\Result::<Binary> {
         return result\fail::<Binary>("{bin} is not this worktree's build:\n  {source} cannot print its build stamp, so it predates go-build stamping one: {e.message}");
     }
     final stamped = stale\stampedInputs(printed.value!.trim());
-    final digested = stale\goInputsDigest(root);
+    final digested = stale\goInputsDigest(root, reuse: true);
     if (digested.error -> e) {
         return result\fail::<Binary>("bootstrap-worktree: digest the Go build inputs of {root}: {e.message}");
     }

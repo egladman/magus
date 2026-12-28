@@ -9,6 +9,7 @@ import "os";
 import "path";
 import "proc";
 import "crypto";
+import "encoding/json";
 import "result";
 import "vcs";
 import "./hack/policy/helpers" as helpers;
@@ -176,7 +177,7 @@ final scopesProbe = `import "std"; import "proc"; import "libs/spell/golang/spel
 // Ask Go for effective settings, including defaults and saved values.
 // Every link sets jsonv2. Keep absolute paths out of the stamp
 // so identical inputs in different worktrees can share a binary.
-export fun goToolchain(root: str) > result\Result::<str> {
+export fun goToolchain(root: str, reuse: bool = false) > result\Result::<str> {
     try {
         final asked = proc\exec("env",
             args: ["GOEXPERIMENT=jsonv2", "go", "env", "-json", "GOVERSION", "GOOS", "GOARCH",
@@ -185,6 +186,11 @@ export fun goToolchain(root: str) > result\Result::<str> {
             dir: root, opts: proc\ExecOptions{ quiet = true, allowFailure = true });
         if (asked.code != 0) {
             return result\fail::<str>("`go env` in {root} exited {asked.code}:\n{asked.stderr.trim()}");
+        }
+        // An overlay can replace a source with bytes outside the checkout.
+        // GOFLAGS records only the path. Keep local builds stampable.
+        if (reuse and json\parse(asked.stdout)["GOFLAGS"] != "") {
+            return result\fail::<str>("cannot reuse ./magus while GOFLAGS may name untracked files. Clear GOFLAGS for both build and placement, or build locally with --into.");
         }
         return result\ok::<str>(asked.stdout.trim());
     } catch (err: any) {
@@ -202,10 +208,14 @@ export fun digestInputs(toolchain: str, files: [str]) > result\Result::<str> {
 }
 
 // goInputsDigest hashes goToolchain and every file under root the go spell's mgs_getScopes
-// names for ./cmd/magus. Two trees with one digest build one binary.
-export fun goInputsDigest(root: str) > result\Result::<str> {
+// names for ./cmd/magus. Placement also requires a toolchain safe to reuse.
+export fun goInputsDigest(root: str, reuse: bool = false) > result\Result::<str> {
     try {
         final base = path\abs(root);
+        final toolchain = goToolchain(base, reuse: reuse);
+        if (toolchain.error != null) {
+            return result\Result::<str>{ error = toolchain.error };
+        }
         final listed = proc\exec(os\executable(), args: ["buzz", "-C", base, "-e", scopesProbe],
             dir: base, opts: proc\ExecOptions{ quiet = true, allowFailure = true });
         if (listed.code != 0) {
@@ -220,10 +230,6 @@ export fun goInputsDigest(root: str) > result\Result::<str> {
         final lines = mut [<str>];
         foreach (rel in files) {
             lines.append("{rel} {crypto\sha256File("{base}/{rel}")}");
-        }
-        final toolchain = goToolchain(base);
-        if (toolchain.error != null) {
-            return result\Result::<str>{ error = toolchain.error };
         }
         return digestInputs(toolchain.value!, files: lines);
     } catch (err: any) {
@@ -668,6 +674,17 @@ test "the Go input digest moves with the toolchain, at the same files" {
     foreach (other in ["go1.28.0\nlinux\namd64\njsonv2\n1", "go1.27.0\ndarwin\namd64\njsonv2\n1",
             "go1.27.0\nlinux\narm64\njsonv2\n1", "go1.27.0\nlinux\namd64\n\n1", "go1.27.0\nlinux\namd64\njsonv2\n0"]) {
         std\assert((digestInputs(other, files: files).value ?? here) != here, message: other);
+    }
+}
+
+test "GOFLAGS allow a build stamp but cannot prove reuse" {
+    final root = vcs\root().value ?? "";
+    foreach (flags in ["-overlay=overlay.json", "-tags=local"]) {
+        os\withEnv({"GOFLAGS": flags}, callback: fun () > void !> any {
+            std\assert(goToolchain(root).value!.indexOf(flags) != null, message: "the build records {flags}");
+            final refused = goToolchain(root, reuse: true);
+            std\assert((refused.error?.message ?? "").indexOf("GOFLAGS") != null, message: flags);
+        });
     }
 }
 
