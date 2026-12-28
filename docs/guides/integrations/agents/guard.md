@@ -943,9 +943,8 @@ an `ask`, and every shipped template refuses a decision it does not know rather
 than allowing it.
 
 Every verdict carries `lease`: the ledger row it was graded under, absent when the
-call named none. `--lease <id>` sets it and `magus.lease` in `$BAGGAGE` is the
-default, so a shell that exported one for a whole session is still overridable per
-call. The field answers a question nothing else on the wire did, which
+call acts under none. The job the guard recorded for the caller or its checkout
+answers first, and `magus.lease` in `$BAGGAGE` only when neither does. The field answers a question nothing else on the wire did, which
 declaration decided this, and two of the three ways to get it wrong used to look
 identical to a guarded session:
 

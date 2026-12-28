@@ -927,7 +927,7 @@ func loadEvents(ctx context.Context, c Config, events []LoadEvent) (LoadResult, 
 			}
 			sc := c
 			sc.Invocation = ev.Session
-			sc.Start.Host, sc.Start.Session = ev.Event.Host, ev.Session
+			sc.Start.Harness, sc.Start.Session = ev.Event.Host, ev.Session
 			if w, err = open(ctx, sc); err != nil {
 				return result, err
 			}

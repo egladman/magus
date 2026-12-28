@@ -330,8 +330,8 @@ func matchFilter(e journal.Call, q *activityv1.ActivityQuery) bool {
 // should keep saying exactly what its producer observed: a User-Agent is not a host name, it is
 // being READ as one.
 func encodeHost(e journal.Call) string {
-	if e.Host != "" {
-		return e.Host
+	if e.Harness != "" {
+		return e.Harness
 	}
 	if e.Kind == journal.CallKindMCPTool {
 		return e.UserAgent

@@ -41,7 +41,7 @@ func (s *LeaseBoundarySuite) worker(write, deny []string) job.Job {
 }
 
 func (s *LeaseBoundarySuite) narrowed(row job.Job) *Policy {
-	b, ok := LeaseBoundary(row, job.LeaseSourceMarker, s.root, s.cache)
+	b, ok := LeaseBoundary(row, job.LeaseSourceCheckout, s.root, s.cache)
 	s.Require().True(ok, "row %s narrows", row.ID)
 	return b.Apply(s.base)
 }
@@ -55,7 +55,7 @@ func (s *LeaseBoundarySuite) TestOnlyTheWritePathsAreWritable() {
 
 	id, from := p.Lease()
 	s.Equal("fleet/w1", id)
-	s.Equal(job.LeaseSourceMarker, from)
+	s.Equal(job.LeaseSourceCheckout, from)
 	s.Require().NoError(s.writes(p, "pkg/a/x.txt"))
 	s.Error(s.writes(p, "pkg/b/x.txt"))
 	s.Error(s.writes(p, "x.txt"))
@@ -67,7 +67,7 @@ func (s *LeaseBoundarySuite) TestOnlyTheWritePathsAreWritable() {
 
 func (s *LeaseBoundarySuite) TestARemoveEntryIsGrantedAndHeldForRemoval() {
 	row := job.Job{ID: "fleet/w1", Parent: "fleet/root", State: job.StateRunning, Paths: job.Paths{Remove: []string{"pkg/b"}}}
-	b, ok := LeaseBoundary(row, job.LeaseSourceMarker, s.root, s.cache)
+	b, ok := LeaseBoundary(row, job.LeaseSourceCheckout, s.root, s.cache)
 	s.Require().True(ok, "a row that only removes still narrows")
 	p := b.Apply(s.base)
 
@@ -105,7 +105,7 @@ func (s *LeaseBoundarySuite) TestALiteralPathToCreateGrantsItsDirectory() {
 }
 
 func (s *LeaseBoundarySuite) TestALiteralPathUnderAMissingDirectoryGrantsNoAncestor() {
-	b, ok := LeaseBoundary(s.worker([]string{"pkg/a/missing/deeper/new.go"}, nil), job.LeaseSourceMarker, s.root)
+	b, ok := LeaseBoundary(s.worker([]string{"pkg/a/missing/deeper/new.go"}, nil), job.LeaseSourceCheckout, s.root)
 	s.Require().True(ok)
 	p := b.Apply(s.base)
 
@@ -144,7 +144,7 @@ func (s *LeaseBoundarySuite) TestARowWithNoNarrowerBoundaryNarrowsNothing() {
 		"terminal row":      {ID: "fleet/w1", Parent: "fleet/root", State: job.StatePass, Paths: write},
 		"no state":          {ID: "fleet/w1", Parent: "fleet/root", Paths: write},
 	} {
-		b, ok := LeaseBoundary(row, job.LeaseSourceMarker, s.root)
+		b, ok := LeaseBoundary(row, job.LeaseSourceCheckout, s.root)
 		s.False(ok, name)
 		s.Equal(Boundary{}, b, name)
 	}

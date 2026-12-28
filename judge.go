@@ -19,12 +19,13 @@ import (
 
 // JudgeCommand judges command, a shell line about to run in dir, as the guard hook judges
 // an agent's command: the compiled rules, the workspace's magus\guard rules beside their
-// approved copies, and what session did before. The lease ctx carries (see
-// job.WithLease) is the one the call acts under. The judgment is recorded on the
-// workspace's trail as a hook's is.
+// approved copies, and what session did before. It is recorded on the workspace's trail.
 //
-// A deny is a judgment, returned with its Reason, Rule and Next and a nil error; a rule
-// that would ask the person denies, since no host is here to put the question.
+// The lease ctx carries (see job.WithLease) is a claim. The job the store binds session to
+// outranks it, and the judgment's LeaseFrom says which answered.
+//
+// A deny is a judgment with a nil error. A rule that would ask the person denies, since no
+// host is here to put the question.
 //
 // A working tree whose rules do not load is judged by its approved
 // sources, as the hook judges it. The error is a
@@ -56,18 +57,21 @@ func (m *Magus) JudgeWrite(ctx context.Context, session, dir, path string) (verd
 // or takes the step. An undeclared kind is a deny. The error is a step
 // that cannot be judged, or a failed StepRule.
 func (m *Magus) Judge(ctx context.Context, st step.Step) (verdict.Judgment, error) {
-	req := guard.Request{Dir: st.Dir, Session: st.Session, Agent: st.Agent, Lease: job.LeaseFromContext(ctx)}
+	req := guard.Request{Dir: st.Dir, Session: st.Session, Agent: st.Agent, Claim: job.LeaseFromContext(ctx)}
 	req.Authority, _ = ctx.Value(authorityKey{}).(string)
 	authority := guard.ResolveAuthority(ctx, guard.Dependencies{CacheDir: m.guardCacheDir, JobReader: m.jobReader}, req)
 	deps, err := m.guardDependenciesAt(ctx, authority)
 	if err != nil {
 		return verdict.Judgment{}, err
 	}
+	// A step no built-in rule judges reports the lease it is handed, so it gets the
+	// resolved one.
+	req.Lease = authority.Lease
 	return guard.JudgeStep(ctx, deps, req, st)
 }
 
 func (m *Magus) judge(ctx context.Context, req guard.Request) (verdict.Judgment, error) {
-	req.Lease = job.LeaseFromContext(ctx)
+	req.Claim = job.LeaseFromContext(ctx)
 	req.Authority, _ = ctx.Value(authorityKey{}).(string)
 	authority := guard.ResolveAuthority(ctx, guard.Dependencies{CacheDir: m.guardCacheDir, JobReader: m.jobReader}, req)
 	deps, err := m.guardDependenciesAt(ctx, authority)

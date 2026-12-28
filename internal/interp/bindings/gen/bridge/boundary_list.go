@@ -41,9 +41,16 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "ArtifactVersion", Zero: types.ArtifactVersion{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectArtifactVersion(v.(types.ArtifactVersion)) }},
 	{Name: "Attempt", Zero: job.Attempt{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobAttempt(v.(job.Attempt), enums) }},
 	{Name: "AttemptStatus", Zero: job.AttemptStatus{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobAttemptStatus(v.(job.AttemptStatus), enums) }},
-	{Name: "AttentionList", Zero: types.AttentionList{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAttentionList(v.(types.AttentionList), enums) }},
-	{Name: "AttentionRequest", Zero: types.AttentionRequest{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
-		return ObjectAttentionRequest(v.(types.AttentionRequest), enums)
+	{Name: "AttentionAnswer", Zero: types.AttentionAnswer{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAttentionAnswer(v.(types.AttentionAnswer)) }},
+	{Name: "AttentionEmitted", Zero: types.AttentionEmitted{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAttentionEmitted(v.(types.AttentionEmitted)) }},
+	{Name: "AttentionJob", Zero: types.AttentionJob{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAttentionJob(v.(types.AttentionJob)) }},
+	{Name: "AttentionLease", Zero: types.AttentionLease{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAttentionLease(v.(types.AttentionLease)) }},
+	{Name: "AttentionList", Zero: types.AttentionList{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAttentionList(v.(types.AttentionList)) }},
+	{Name: "AttentionOption", Zero: types.AttentionOption{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAttentionOption(v.(types.AttentionOption)) }},
+	{Name: "AttentionOrigin", Zero: types.AttentionOrigin{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAttentionOrigin(v.(types.AttentionOrigin)) }},
+	{Name: "AttentionRequest", Zero: types.AttentionRequest{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAttentionRequest(v.(types.AttentionRequest)) }},
+	{Name: "AttentionWithdrawal", Zero: types.AttentionWithdrawal{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
+		return ObjectAttentionWithdrawal(v.(types.AttentionWithdrawal))
 	}},
 	{Name: "Branch", Zero: layout.Branch{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectLayoutBranch(v.(layout.Branch), enums) }},
 	{Name: "BuzzFile", Zero: types.BuzzFile{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectBuzzFile(v.(types.BuzzFile)) }},

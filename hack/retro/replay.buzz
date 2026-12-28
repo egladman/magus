@@ -266,13 +266,10 @@ export fun summaryRows(report: Report) > [{str: any}] {
 // judgeLive asks side's own ./magus. -u records nothing and lifts the hook deadline.
 fun judgeLive(side: Side, cwd: str, lease: str, command: str) > result\Result::<Verdict> {
     try {
-        final args = mut ["-u", "shell", "-o", "json"];
-        if (lease != "") {
-            args.append("--lease");
-            args.append(lease);
-        }
+        // SESSION is bound to no job, so the claim is what the call is graded under.
+        env\set("BAGGAGE", value: if (lease == "") "" else "magus.lease={lease}");
         final input = json\stringify({"session_id": SESSION, "cwd": cwd, "tool_input": {"command": command}});
-        final ran = proc\exec(fs\join(side.checkout, name: "magus"), args: args, dir: side.checkout,
+        final ran = proc\exec(fs\join(side.checkout, name: "magus"), args: ["-u", "shell", "-o", "json"], dir: side.checkout,
             opts: proc\ExecOptions{ quiet = true, allowFailure = true, stdin = input, timeoutMs = TIMEOUT_MS });
         final doc = json\parse(ran.stdout) catch null;
         if (doc == null or doc["decision"] == null) {

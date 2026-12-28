@@ -1153,7 +1153,7 @@ func TestDryRunJudgesAsTheCallAndWritesNothing(t *testing.T) {
 				commitCheckout(t, root)
 				return ctx, Dependencies{}, Request{Input: filepath.Join(root, "app", "main.go"), IsPath: true}
 			},
-			want: verdict.Judgment{Decision: verdict.Defer, Lease: "worker", LeaseFrom: string(jobtypes.LeaseSourceMarker)},
+			want: verdict.Judgment{Decision: verdict.Defer, Lease: "worker", LeaseFrom: string(jobtypes.LeaseSourceCheckout)},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -355,7 +355,7 @@ func TestConfigRefusalRequestsOneRelease(t *testing.T) {
 	assert.Contains(t, requests[0].Message, "job cfg holds magusfile.buzz")
 	assert.Contains(t, requests[0].Message, "cfg has changed nothing under **/*.buzz", "the request lists the holder's unused paths")
 	assert.Contains(t, requests[0].Message, "magus job apply -f <record>")
-	assert.Contains(t, requests[0].Message, "magus session dispose")
+	assert.Contains(t, requests[0].Message, "magus session attention answer")
 
 	// MGS3032: a holder in another checkout already claims the key the fork wants.
 	seed(t, s, job.Job{ID: "keys", State: job.StateRunning, Paths: job.Paths{Write: []string{"magusfile.buzz#project.name"}}, Checkpoint: elsewhere.Head(), CheckoutRoot: elsewhere.Root()})

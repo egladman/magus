@@ -64,7 +64,7 @@ func stateDir(t *testing.T) string {
 func narrowed(t *testing.T, root, cacheDir, leaseID string) *Policy {
 	t.Helper()
 	base := fromConfig(t, root, cacheDir, config.SandboxConfig{})
-	p, err := NarrowToLease(t.Context(), base, jobs.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root}, leaseID, jobtypes.LeaseSourceMarker)
+	p, err := NarrowToLease(t.Context(), base, jobs.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root}, leaseID, jobtypes.LeaseSourceCheckout)
 	require.NoError(t, err)
 	return p
 }
@@ -89,13 +89,13 @@ func (s *UnreadableJobStoreSuite) SetupTest() {
 }
 
 func (s *UnreadableJobStoreSuite) TestAClaimedLeaseIsAnError() {
-	p, err := NarrowToLease(s.T().Context(), s.base, s.loc, "fleet/w1", jobtypes.LeaseSourceMarker)
+	p, err := NarrowToLease(s.T().Context(), s.base, s.loc, "fleet/w1", jobtypes.LeaseSourceCheckout)
 	s.Require().ErrorContains(err, "fleet/w1")
 	s.Nil(p, "no policy, so no caller can run with the workspace write grant")
 }
 
 func (s *UnreadableJobStoreSuite) TestNoLeaseNeverReadsTheStore() {
-	p, err := NarrowToLease(s.T().Context(), s.base, s.loc, "", jobtypes.LeaseSourceMarker)
+	p, err := NarrowToLease(s.T().Context(), s.base, s.loc, "", jobtypes.LeaseSourceCheckout)
 	s.Require().NoError(err)
 	s.Same(s.base, p)
 }
@@ -112,7 +112,7 @@ func TestNarrowToLeaseGrantsOnlyTheWritePaths(t *testing.T) {
 	ctx := t.Context()
 
 	assert.Equal(t, "fleet/w1", p.Lease)
-	assert.Equal(t, jobtypes.LeaseSourceMarker, p.LeaseFrom, "the narrowed policy carries where its lease came from")
+	assert.Equal(t, jobtypes.LeaseSourceCheckout, p.LeaseFrom, "the narrowed policy carries where its lease came from")
 	require.NoError(t, p.CheckWrite(ctx, filepath.Join(root, "pkg", "a", "x.txt")))
 	assert.Error(t, p.CheckWrite(ctx, filepath.Join(root, "pkg", "b", "x.txt")))
 	assert.Error(t, p.CheckWrite(ctx, filepath.Join(root, "x.txt")))
@@ -149,7 +149,7 @@ func TestNarrowToLeaseGrantsTheDeclaredProductPath(t *testing.T) {
 		Paths: jobtypes.Paths{Write: []string{"pkg/a/**"}},
 	})
 	base := fromConfig(t, root, cacheDir, config.SandboxConfig{})
-	p, err := NarrowToLease(t.Context(), base, jobs.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root}, "fleet/w1", jobtypes.LeaseSourceMarker, "pkg/b/product")
+	p, err := NarrowToLease(t.Context(), base, jobs.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root}, "fleet/w1", jobtypes.LeaseSourceCheckout, "pkg/b/product")
 	require.NoError(t, err)
 
 	require.NoError(t, p.CheckWrite(t.Context(), filepath.Join(root, "pkg", "b", "product")))
@@ -162,7 +162,7 @@ func TestNarrowToLeaseGrantsNoProductPathToAReadOnlyRow(t *testing.T) {
 		ID: "fleet/r1", Parent: "fleet/root", State: jobtypes.StateRunning, ReadOnly: true,
 	})
 	base := fromConfig(t, root, cacheDir, config.SandboxConfig{})
-	p, err := NarrowToLease(t.Context(), base, jobs.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root}, "fleet/r1", jobtypes.LeaseSourceMarker, "pkg/b/product")
+	p, err := NarrowToLease(t.Context(), base, jobs.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root}, "fleet/r1", jobtypes.LeaseSourceCheckout, "pkg/b/product")
 	require.NoError(t, err)
 
 	assert.Error(t, p.CheckWrite(t.Context(), filepath.Join(root, "pkg", "b", "product")))
@@ -261,7 +261,7 @@ func TestNarrowToLeaseLeavesEveryUnnarrowableCaseAlone(t *testing.T) {
 			root, cacheDir := leaseWorkspace(t, tc.row)
 			base := fromConfig(t, root, cacheDir, config.SandboxConfig{})
 
-			p, err := NarrowToLease(t.Context(), base, jobs.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root}, tc.acted, jobtypes.LeaseSourceMarker)
+			p, err := NarrowToLease(t.Context(), base, jobs.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root}, tc.acted, jobtypes.LeaseSourceCheckout)
 
 			require.NoError(t, err)
 			assert.Same(t, base, p)

@@ -243,7 +243,7 @@ func TestADraftRoundTripsThroughItsFile(t *testing.T) {
 	want := diff.Comment{
 		ID: "c7", Path: "internal/a.go", Hunk: 2, Author: diff.AuthorUnattributed, AgentName: "claude",
 		Body: "why not `x`?\n\nand\ttabs", Resolved: true, Line: 41,
-		Origin: job.Origin{User: "eli", UID: "501", EntryPoint: "console", Host: "h", Session: "s", Agent: "a",
+		Origin: job.Origin{User: "eli", UID: "501", EntryPoint: "console", Harness: "h", Session: "s", Agent: "a",
 			Credential: auth.CredentialStdio().Recorded()},
 		Anchor: diff.CommentAnchor{Digest: "d", Quote: "return nil", Declaration: "func f()",
 			Before: []string{"", "x := 1"}, After: []string{"}", ""}},

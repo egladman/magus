@@ -708,7 +708,9 @@ github.com/egladman/magus/std.MagusRun func(ctx context.Context, args []string, 
 github.com/egladman/magus/std.MagusSessionMark func(ctx context.Context, _ github.com/egladman/magus/types.Session, mark map[string]any) (github.com/egladman/magus/types/feedback.Mark, error)
 github.com/egladman/magus/std.MagusSessionMarks func(ctx context.Context, _ github.com/egladman/magus/types.Session) ([]github.com/egladman/magus/types/feedback.Mark, error)
 github.com/egladman/magus/std.MagusSessionOpen func(ctx context.Context, opts github.com/egladman/magus/types/feedback.ReadOptions) (github.com/egladman/magus/types.Session, error)
+github.com/egladman/magus/std.MagusSessionRaise func(ctx context.Context, _ github.com/egladman/magus/types.Session, r github.com/egladman/magus/types.AttentionRaise) (github.com/egladman/magus/types.AttentionEmitted, error)
 github.com/egladman/magus/std.MagusSessionTrail func(ctx context.Context, s github.com/egladman/magus/types.Session) (github.com/egladman/magus/types/feedback.Report, error)
+github.com/egladman/magus/std.MagusSessionWithdraw func(ctx context.Context, _ github.com/egladman/magus/types.Session, id string, why github.com/egladman/magus/types.AttentionReason) (github.com/egladman/magus/types.AttentionEmitted, error)
 github.com/egladman/magus/std.MagusStats func(ctx context.Context, kind string) (github.com/egladman/magus/types.KnowledgeStats, error)
 github.com/egladman/magus/std.MagusSymbolIndexDigest func(ctx context.Context, languages []string, projects []string) (github.com/egladman/magus/types.SymbolIndexDigest, error)
 github.com/egladman/magus/std.MagusSymbols func(ctx context.Context, languages []string, scope []string) (github.com/egladman/magus/types.Symbols, error)
@@ -1161,26 +1163,70 @@ github.com/egladman/magus/types.ArtifactVersion.Entry field string
 github.com/egladman/magus/types.ArtifactVersion.Short field string
 github.com/egladman/magus/types.ArtifactVersion.Size field int64
 github.com/egladman/magus/types.ArtifactVersion.Target field string
+github.com/egladman/magus/types.AttentionAnswer type struct
+github.com/egladman/magus/types.AttentionAnswer.Option field string "json:\"option,omitempty\""
+github.com/egladman/magus/types.AttentionAnswer.Origin field AttentionOrigin "json:\"origin\""
+github.com/egladman/magus/types.AttentionAnswer.Text field string "json:\"text,omitempty\""
+github.com/egladman/magus/types.AttentionAnswer.Time field int64 "json:\"time\""
+github.com/egladman/magus/types.AttentionEmitted type struct
+github.com/egladman/magus/types.AttentionEmitted.ID field string "json:\"id\""
+github.com/egladman/magus/types.AttentionJob type struct
+github.com/egladman/magus/types.AttentionJob.Checkpoint field string "json:\"checkpoint,omitempty\""
+github.com/egladman/magus/types.AttentionJob.Dependents field []string "json:\"dependents,omitempty\""
+github.com/egladman/magus/types.AttentionJob.ID field string "json:\"id\""
+github.com/egladman/magus/types.AttentionJob.Parent field string "json:\"parent,omitempty\""
+github.com/egladman/magus/types.AttentionLease type struct
+github.com/egladman/magus/types.AttentionLease.Contested field bool "json:\"contested,omitempty\""
+github.com/egladman/magus/types.AttentionLease.Job field string "json:\"job\""
+github.com/egladman/magus/types.AttentionLease.Source field string "json:\"source,omitempty\""
 github.com/egladman/magus/types.AttentionList type struct
 github.com/egladman/magus/types.AttentionList.Requests field []AttentionRequest "json:\"requests\""
 github.com/egladman/magus/types.AttentionList.Store field string "json:\"store\""
+github.com/egladman/magus/types.AttentionOption type struct
+github.com/egladman/magus/types.AttentionOption.Label field string "json:\"label\""
+github.com/egladman/magus/types.AttentionOption.Means field string "json:\"means,omitempty\""
+github.com/egladman/magus/types.AttentionOption.Recommended field bool "json:\"recommended,omitempty\""
+github.com/egladman/magus/types.AttentionOrigin type struct
+github.com/egladman/magus/types.AttentionOrigin.Agent field string "json:\"agent,omitempty\""
+github.com/egladman/magus/types.AttentionOrigin.Harness field string "json:\"harness,omitempty\""
+github.com/egladman/magus/types.AttentionOrigin.Lease field *AttentionLease "json:\"lease,omitempty\""
+github.com/egladman/magus/types.AttentionOrigin.Session field string "json:\"session,omitempty\""
+github.com/egladman/magus/types.AttentionOrigin.Unverified field bool "json:\"unverified,omitempty\""
+github.com/egladman/magus/types.AttentionOrigin.User field string "json:\"user,omitempty\""
+github.com/egladman/magus/types.AttentionRaise type struct
+github.com/egladman/magus/types.AttentionRaise.Detail field string "json:\"detail,omitempty\""
+github.com/egladman/magus/types.AttentionRaise.Evidence field []string "json:\"evidence,omitempty\""
+github.com/egladman/magus/types.AttentionRaise.Options field []AttentionOption "json:\"options,omitempty\""
+github.com/egladman/magus/types.AttentionRaise.Summary field string "json:\"summary\""
+github.com/egladman/magus/types.AttentionReason type struct
+github.com/egladman/magus/types.AttentionReason.Evidence field []string "json:\"evidence,omitempty\""
+github.com/egladman/magus/types.AttentionReason.Job field string "json:\"job,omitempty\""
+github.com/egladman/magus/types.AttentionReason.Note field string "json:\"note,omitempty\""
+github.com/egladman/magus/types.AttentionReason.Repeats field string "json:\"repeats,omitempty\""
 github.com/egladman/magus/types.AttentionRequest type struct
-github.com/egladman/magus/types.AttentionRequest.Disposed field bool "json:\"disposed\""
-github.com/egladman/magus/types.AttentionRequest.DisposedBy field string "json:\"disposed_by,omitempty\""
-github.com/egladman/magus/types.AttentionRequest.DisposedMs field int64 "json:\"disposed_ms,omitempty\""
-github.com/egladman/magus/types.AttentionRequest.Disposes field int "json:\"disposes,omitempty\""
+github.com/egladman/magus/types.AttentionRequest.Answer field *AttentionAnswer "json:\"answer,omitempty\""
+github.com/egladman/magus/types.AttentionRequest.Detail field string "json:\"detail,omitempty\""
+github.com/egladman/magus/types.AttentionRequest.Evidence field []string "json:\"evidence,omitempty\""
 github.com/egladman/magus/types.AttentionRequest.Files field []FileRef "json:\"files,omitempty\""
 github.com/egladman/magus/types.AttentionRequest.ID field string "json:\"id\""
 github.com/egladman/magus/types.AttentionRequest.Invocation field string "json:\"invocation\""
-github.com/egladman/magus/types.AttentionRequest.Lease field string "json:\"lease,omitempty\""
-github.com/egladman/magus/types.AttentionRequest.LeaseFrom field github.com/egladman/magus/libs/safetyscissors/job.LeaseSource "json:\"lease_from,omitempty\""
-github.com/egladman/magus/types.AttentionRequest.Message field string "json:\"message\""
-github.com/egladman/magus/types.AttentionRequest.Note field string "json:\"note,omitempty\""
+github.com/egladman/magus/types.AttentionRequest.Job field *AttentionJob "json:\"job,omitempty\""
 github.com/egladman/magus/types.AttentionRequest.OpenedMs field int64 "json:\"opened_ms\""
+github.com/egladman/magus/types.AttentionRequest.Options field []AttentionOption "json:\"options,omitempty\""
+github.com/egladman/magus/types.AttentionRequest.Origin field AttentionOrigin "json:\"origin\""
 github.com/egladman/magus/types.AttentionRequest.Outcome field string "json:\"outcome\""
 github.com/egladman/magus/types.AttentionRequest.Severity field string "json:\"severity,omitempty\""
 github.com/egladman/magus/types.AttentionRequest.Source field string "json:\"source,omitempty\""
+github.com/egladman/magus/types.AttentionRequest.Summary field string "json:\"summary\""
 github.com/egladman/magus/types.AttentionRequest.Where field string "json:\"where,omitempty\""
+github.com/egladman/magus/types.AttentionRequest.Withdrawal field *AttentionWithdrawal "json:\"withdrawal,omitempty\""
+github.com/egladman/magus/types.AttentionWithdrawal type struct
+github.com/egladman/magus/types.AttentionWithdrawal.Evidence field []string "json:\"evidence,omitempty\""
+github.com/egladman/magus/types.AttentionWithdrawal.Job field string "json:\"job,omitempty\""
+github.com/egladman/magus/types.AttentionWithdrawal.Note field string "json:\"note,omitempty\""
+github.com/egladman/magus/types.AttentionWithdrawal.Origin field AttentionOrigin "json:\"origin\""
+github.com/egladman/magus/types.AttentionWithdrawal.Repeats field string "json:\"repeats,omitempty\""
+github.com/egladman/magus/types.AttentionWithdrawal.Time field int64 "json:\"time,omitempty\""
 github.com/egladman/magus/types.AttrBuildTags const untyped string = "build_tags"
 github.com/egladman/magus/types.AttrEndLine const untyped string = "end_line"
 github.com/egladman/magus/types.AttrLanguage const untyped string = "language"

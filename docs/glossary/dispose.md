@@ -14,7 +14,7 @@ a disposition answers a request; it does not merge anything.
 ## Example
 
 ```sh
-magus session dispose
+magus session attention answer <id> <text>
 ```
 
 ## Used in
@@ -24,7 +24,6 @@ magus session dispose
 In the docs:
 
 - [Agents propose, humans dispose](../design/judgment/agents-propose-humans-dispose.md#agents-propose-humans-dispose)
-- [session dispose options](../reference/manpage/magus-session.md#session-dispose-options)
 
 <!-- END GLOSSARY USAGE -->
 

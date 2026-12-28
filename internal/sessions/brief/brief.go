@@ -358,7 +358,7 @@ func recentLoadedSessions(ctx context.Context, root string) []briefSession {
 		if s.Events == 0 {
 			continue
 		}
-		out = append(out, briefSession{Session: s.Session, Host: s.Host, LastMs: s.LastMs, Events: s.Events})
+		out = append(out, briefSession{Session: s.Session, Host: s.Harness, LastMs: s.LastMs, Events: s.Events})
 		if len(out) == briefRecentSessions {
 			break
 		}
@@ -999,7 +999,7 @@ func (b Payload) writeAttention(s *strings.Builder) {
 		briefLine(s, "attention: none open")
 		return
 	}
-	briefLine(s, "attention: %d open; `%s` lists them, `%s` closes one", a.Open, hint.SessionAttention, hint.SessionDispose.With("<id>"))
+	briefLine(s, "attention: %d open; `%s` lists them, `%s` closes one", a.Open, hint.SessionAttention, hint.SessionAnswer.With("<id>", "<text>"))
 	if o := a.Oldest; o != nil {
 		briefLine(s, "  oldest: %s %s, raised %s", o.ID, attentionRule(*o), sessions.HumanAge(time.UnixMilli(o.OpenedMs)))
 	}
