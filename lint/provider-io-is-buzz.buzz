@@ -59,7 +59,7 @@ final providerHost = std\pattern("(github\\.com|gitlab\\.com|bitbucket\\.org|dev
 // names, plus the root magusfile - not "**/*.buzz", which would reach into every
 // nested project's own magusfile and its generated output.
 export fun reads() > [str] {
-    return ["libs/spell/**/*.buzz", "hack/**/*.buzz", "lint/*.buzz",
+    return ["libs/spell/**/*.buzz", layout\WORKSPACE_BUZZ, "lint/*.buzz",
             ".github/**/*.buzz", "magusfile.buzz"];
 }
 

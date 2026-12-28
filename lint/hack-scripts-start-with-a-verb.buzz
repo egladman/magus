@@ -38,12 +38,12 @@ final NOUNS = ["hack/ci/labels", "hack/ci/pull-requests", "hack/dev/host-schemas
 final REMOTE = "hack/remote/";
 
 export fun reads() > [str] {
-    return ["hack/**/*.buzz", "magusfiles/*/*.buzz", "hack/README.md"];
+    return [layout\WORKSPACE_BUZZ, layout\TARGET_MODULE, "hack/README.md"];
 }
 
-// listed reports whether the README must name p: every script and every magusfile module.
+// listed reports whether the README must name p: hack scripts and magusfile modules.
 fun listed(p: str) > bool {
-    return layout\scriptDir(p) != "" or layout\importedModule(p);
+    return (p.startsWith("hack/") and layout\scriptDir(p) != "") or layout\importedModule(p);
 }
 
 // nameProblem is why the name of the .buzz file at p breaks the rule, or "".
@@ -136,6 +136,7 @@ test "the README lists every script and module, and nothing under lint or policy
         "hack/README.md": "| `magus buzz hack/dev/ls-worktrees.buzz` | read-only |\n",
         "hack/dev/ls-worktrees.buzz": "",
         "hack/dev/count-things.buzz": "",
+        ".agents/skills/review/script/show-status.buzz": "",
         "magusfiles/quality/drift.buzz": "",
         "lint/layout.buzz": "",
     }).value!);
