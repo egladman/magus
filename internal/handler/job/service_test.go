@@ -570,6 +570,33 @@ func (s *listJobsSuite) TestAnUnreadableStoreIsAnError() {
 	require.Equal(t, connect.CodeInternal, connect.CodeOf(err))
 }
 
+// The job is already queued when submit reads the store, so the reads report the
+// failure and the call still succeeds.
+func (s *listJobsSuite) TestSubmitSurvivesAnUnreadableStore() {
+	t := s.T()
+	dir := t.TempDir()
+	store := jobstore.NewStore(jobstore.Location{StateBase: t.TempDir(), CacheDir: dir, Root: dir})
+	_, err := store.Update(t.Context(), "job-a", func(row *job.Job) { row.State = job.StateRunning })
+	require.NoError(t, err)
+	path, err := store.Path()
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, []byte("not json\\n"), 0o600))
+
+	svc := newTestService(trailWorkspace{dir: dir},
+		func(context.Context, string, []string, string) (string, error) { return "inv-new", nil },
+		func(context.Context, string) (*proc.StatusReply, error) { return &proc.StatusReply{}, nil })
+	svc.store = store
+
+	_, err = svc.attempts(t.Context())
+	require.Error(t, err)
+	_, err = svc.row(t.Context(), "clear-cache")
+	require.Error(t, err)
+
+	resp, err := svc.RunJob(t.Context(), connect.NewRequest(&jobv1.RunJobRequest{Name: "jobs/clear-cache"}))
+	require.NoError(t, err)
+	require.Equal(t, "inv-new", resp.Msg.InvocationId)
+}
+
 func (s *listJobsSuite) TestKeepsThePairWhenTheWorkspaceListsNoProjects() {
 	s.Len(s.overlaps(false, nil), 1, "with no projects the scope check cannot run, so the hold stays")
 }
