@@ -45,14 +45,14 @@ export fun check(files: [Path]) > [Finding] !> any {
         return [Finding{ path = ".", message = "cannot tell which lines this change touched: no git merge base",
             hint = "Run the lint in a git checkout that holds the base branch: fetch it, then rerun lint." }];
     }
-    final changed = changedSince(base, dir: dir);
-    if (changed.error -> failed) {
+    final unchanged = unchangedSince(base, dir: dir);
+    if (unchanged.error -> failed) {
         return [Finding{ path = ".", message = "cannot tell which files this change touched: {failed.message}",
             hint = "Run `git status` in the checkout, fix what it reports, then rerun lint." }];
     }
     foreach (f in todo) {
         // An unchanged file holds the same bindings on both sides, so it can report nothing.
-        if (!changed.value!.hasKey(f.value)) {
+        if (unchanged.value!.hasKey(f.value)) {
             continue;
         }
         final was = fileAt(base, p: f.value, dir: dir) ?? "";
@@ -83,21 +83,38 @@ fun mergeBase(dir: str) > str {
     return found!.stdout.trim();
 }
 
-// changedSince is each file under dir differing from base, untracked ones too, relative
-// to dir. vcs\changedFiles mixes root and workspace paths below the repository root.
-fun changedSince(base: str, dir: str) > result\Result::<{str: bool}> {
-    final changed = mut {<str: bool>};
-    foreach (args in [["diff", "--name-only", "--no-renames", "--relative", "-z", base],
-        ["ls-files", "--others", "--exclude-standard", "-z"]]) {
-        final ran = vcs\cmd(args, opts: vcs\CommandOptions{ quiet = true, dir = dir });
-        if (ran.error -> failed) {
-            return result\fail::<{str: bool}>("git {args[0]} failed: {failed.message}");
-        }
-        foreach (p in ran.value!.stdout.split(std\char(0))) {
-            changed[p] = true;
+// unchangedSince lists files under dir that match base: tagged H and outside the diff. A
+// path base lacks shows in the diff. The diff never looks at an assume-unchanged or
+// skip-worktree path. vcs\changedFiles mixes root and workspace paths.
+fun unchangedSince(base: str, dir: str) > result\Result::<{str: bool}> {
+    final differs = listed(["diff", "--name-only", "--no-renames", "--relative", "-z", base], dir: dir);
+    if (differs.error -> failed) {
+        return result\fail::<{str: bool}>(failed.message);
+    }
+    final index = listed(["ls-files", "-v", "-z"], dir: dir);
+    if (index.error -> failed) {
+        return result\fail::<{str: bool}>(failed.message);
+    }
+    final unchanged = mut {<str: bool>};
+    foreach (entry in index.value!) {
+        // Each entry is a tag, a space and the path.
+        if (entry.startsWith("H ")) {
+            unchanged[entry.sub(2, len: entry.len() - 2)] = true;
         }
     }
-    return result\ok::<{str: bool}>(changed);
+    foreach (p in differs.value!) {
+        _ = unchanged.remove(p);
+    }
+    return result\ok::<{str: bool}>(unchanged);
+}
+
+// listed is the NUL-terminated records git prints for args, run in dir.
+fun listed(args: [str], dir: str) > result\Result::<[str]> {
+    final ran = vcs\cmd(args, opts: vcs\CommandOptions{ quiet = true, dir = dir });
+    if (ran.error -> failed) {
+        return result\fail::<[str]>("git {args[0]} failed: {failed.message}");
+    }
+    return result\ok::<[str]>(ran.value!.stdout.split(std\char(0)));
 }
 
 // fileAt is the file at base, or null when it did not exist there.
