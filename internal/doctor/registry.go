@@ -565,6 +565,16 @@ var allChecks = []checkDef{
 		},
 	},
 	{
+		Name:           "implicit-project-reads",
+		Doc:            "target reads rooted in a different project from the one the input names",
+		Code:           types.SourceGlobInAnotherProject,
+		Evidence:       check.EvidenceInferred,
+		NeedsWorkspace: true,
+		run: func(_ context.Context, _ *runner, projects []*types.Project) check.Check {
+			return checkImplicitProjectReads(projects)
+		},
+	},
+	{
 		Name:           "output-is-another-projects-source",
 		Doc:            "a file one project generates that another project declares as a source",
 		Code:           types.OutputIsAnotherProjectsSource,
