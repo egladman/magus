@@ -39,11 +39,11 @@ func TestGraphFoldedReadAgainstBuildOrder(t *testing.T) {
 	require.NoError(t, err)
 	g, err := ws.Graph()
 	require.NoError(t, err)
-	view := g.View()
-	assert.Equal(t, []string{"web", "."}, view.Nodes)
-	assert.Empty(t, view.DependsOn["web"])
-	assert.Equal(t, []string{"web"}, view.DependsOn["."])
-	assert.Equal(t, map[string]int{".": 2, "web": 2}, view.BlastRadius)
+	assert.Equal(t, types.ProjectGraph{
+		Nodes:       []string{"web", "."},
+		DependsOn:   map[string][]string{"web": nil, ".": {"web"}},
+		BlastRadius: map[string]int{".": 2, "web": 2},
+	}, g.View())
 	assert.Equal(t, []string{".", "web"}, g.ReverseClosure([]string{"."}))
 }
 
