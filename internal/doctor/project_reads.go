@@ -60,8 +60,8 @@ func checkImplicitProjectReads(projects []*types.Project) check.Check {
 	}
 	slices.Sort(details)
 	return check.Check{
-		Name:    name,
-		Status:  check.Advice,
+		Name:   name,
+		Status: check.Advice,
 		Message: fmt.Sprintf("%d target and owner pair(s) have file inputs naming the wrong project. "+
 			"Run analysis in the owning project or import it and use alias.file(...) for shared files. "+
 			"Order generated files with ctx.needs (see %s)", len(details), types.CodeURL(types.SourceGlobInAnotherProject)),
