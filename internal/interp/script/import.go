@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/egladman/magus/internal/workspace"
+	"github.com/egladman/magus/libs/gopherbuzz/token"
 )
 
 // IncludeDirs adds the workspace root after the script's directory, for
@@ -32,4 +33,29 @@ func FindImport(p, dir string, includeDirs []string) string {
 		}
 	}
 	return ""
+}
+
+// ImportPaths lists the paths code's import statements name, or none when code
+// does not lex; the session reports that error itself.
+func ImportPaths(code string) []string {
+	toks, err := token.Tokenize(code)
+	if err != nil {
+		return nil
+	}
+	var paths []string
+	for i, t := range toks {
+		if t.Kind != token.Import {
+			continue
+		}
+		for _, next := range toks[i+1:] {
+			if next.Kind == token.String {
+				paths = append(paths, next.Val)
+				break
+			}
+			if next.Kind != token.Ident && next.Kind != token.Comma {
+				break
+			}
+		}
+	}
+	return paths
 }
