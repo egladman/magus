@@ -7,6 +7,8 @@
   "diagram": "buzz-engine",
   "findings": [],
   "level": "package",
-  "stamp": "sha256:493cdb124272770cd422c1308a18522c29ca33121dfa26b6d53dcad0d9a728c0",
-  "undrilled": []
+  "stamp": "sha256:d55160e664fb8ab1df00b475c0bfe99fec96f866e4a0544cc2bfefefe6014922",
+  "undrilled": [
+    "Magusfile engine"
+  ]
 }
