@@ -671,9 +671,8 @@ func TestConformanceFileSplit(t *testing.T) {
 	assert.Equal(t, "internal/r/r_cache.go", row.Violations[0].ID, "r.go with r_tasks.go would pass 1000 lines, so that split is owed")
 }
 
-// splitNameSymbols is two packages whose job.go is past 1500 lines. internal/a has no
-// job_claim.go; internal/b has one, beside a test and a platform build that each name two
-// concepts after job.go.
+// Both roots exceed 1500 lines. Only internal/b has the intermediate
+// job_claim.go beside a test and a platform build.
 func splitNameSymbols() []types.KnowledgeSymbol {
 	const (
 		a, b                    = "/internal/a", "/internal/b"
