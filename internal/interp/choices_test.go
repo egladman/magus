@@ -10,6 +10,7 @@ import (
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/testkit"
+	"github.com/egladman/magus/types"
 )
 
 type ChoicesSuite struct {
@@ -73,9 +74,9 @@ func (s *ChoicesSuite) TestRecordConflictIsTyped() {
 	ctx, rec := withChoiceRecord(s.T().Context())
 	s.Require().NoError(RecordSecretProvider(ctx, "onepassword"))
 	err := RecordSecretProvider(ctx, "system-keychain")
-	var conflict *ChoiceConflictError
+	var conflict *types.ChoiceConflictError
 	s.Require().ErrorAs(err, &conflict)
-	s.Equal(ChoiceConflictError{Declaration: declSecretProvider, First: "onepassword", Second: "system-keychain"}, *conflict)
+	s.Equal(types.ChoiceConflictError{Declaration: declSecretProvider, First: "onepassword", Second: "system-keychain"}, *conflict)
 	s.Equal("onepassword", rec.Choices().SecretProvider, "the first choice stands")
 }
 
@@ -100,9 +101,9 @@ func (s *ChoicesSuite) TestMergeRefusesDifferentChoices() {
 	var m ChoiceMerge
 	s.Require().NoError(m.Add("api", Choices{RemoteBackend: "aws-s3"}))
 	err := m.Add("web", Choices{RemoteBackend: "gcs-cache", SecretProvider: "onepassword"})
-	var conflict *ChoiceConflictError
+	var conflict *types.ChoiceConflictError
 	s.Require().ErrorAs(err, &conflict)
-	s.Equal(ChoiceConflictError{
+	s.Equal(types.ChoiceConflictError{
 		Declaration: declRemoteBackend, First: "aws-s3", Second: "gcs-cache",
 		FirstProject: "api", SecondProject: "web",
 	}, *conflict)

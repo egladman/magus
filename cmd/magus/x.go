@@ -290,7 +290,7 @@ func shortRev(r string) string {
 // "different inputs" is true and useless: the reader already knows it did not
 // replay, and what they need is which of the handful of possible causes it was.
 // Only differing fields are printed, so the rows that appear are the diagnosis.
-func reportForeignMachine(ctx context.Context, m *magus.Magus, sink *magus.Sink, ref string, d magus.OutputDescriptor) {
+func reportForeignMachine(ctx context.Context, m *magus.Magus, sink *magus.Sink, ref string, d types.OutputDescriptor) {
 	type row struct{ field, recorded, here string }
 	var rows []row
 	add := func(field, recorded, here string) {

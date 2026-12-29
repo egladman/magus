@@ -15,6 +15,25 @@ var ErrSpellNotRegistered = errors.New("spell not registered")
 // ErrSpellNameRequired is returned by magus.WithSpell when called with an empty name.
 var ErrSpellNameRequired = errors.New("spell name required")
 
+// ChoiceConflictError is two different spells named for one workspace-wide choice.
+// FirstProject and SecondProject are empty when both calls ran in one evaluation, and
+// name the two magusfiles' projects when separate evaluations disagree.
+type ChoiceConflictError struct {
+	Declaration   string
+	First, Second string
+
+	FirstProject, SecondProject string
+}
+
+func (e *ChoiceConflictError) Error() string {
+	if e.FirstProject == "" && e.SecondProject == "" {
+		return fmt.Sprintf("%s: this magusfile chose %q and then %q, and a workspace has one, so keep one",
+			e.Declaration, e.First, e.Second)
+	}
+	return fmt.Sprintf("%s: project %q chose %q and project %q chose %q, and a workspace has one, so keep one",
+		e.Declaration, e.FirstProject, e.First, e.SecondProject, e.Second)
+}
+
 // NoHarnessProvidersError means the workspace declares no harness providers.
 // Listing providers cannot succeed without a declaration to inspect.
 type NoHarnessProvidersError struct{}

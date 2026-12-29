@@ -1205,7 +1205,7 @@ func openOutputRef(ctx context.Context, m *magus.Magus, ref string, o outputRefO
 
 // noticeFailedNeeds names each ctx.needs member a composed target failed on, with the
 // command that reads its output when it recorded one. That output holds the findings the parent only restates.
-func noticeFailedNeeds(ctx context.Context, d magus.OutputDescriptor) {
+func noticeFailedNeeds(ctx context.Context, d types.OutputDescriptor) {
 	article := "the"
 	if len(d.FailedNeeds) > 1 {
 		article = "a"
@@ -1541,7 +1541,7 @@ func printIdentifyRefSuggestion(ctx context.Context, m *magus.Magus, ref string)
 
 // openOutputInViewer builds the viewer URL and opens a browser; --print emits the
 // URL instead. It warns when the link nears browser URL-length limits.
-func openOutputInViewer(ctx context.Context, desc magus.OutputDescriptor, events []journal.Record, inv magus.Invocation, keyDigests string, o outputRefOpts) error {
+func openOutputInViewer(ctx context.Context, desc types.OutputDescriptor, events []journal.Record, inv magus.Invocation, keyDigests string, o outputRefOpts) error {
 	if err := hostedPageAllowed(ctx, "log viewer", "magus query output --open", o.viewerBase, o.printURL); err != nil {
 		return err
 	}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"sync"
+
+	"github.com/egladman/magus/types"
 )
 
 const (
@@ -18,25 +20,6 @@ const (
 type Choices struct {
 	SecretProvider string
 	RemoteBackend  string
-}
-
-// ChoiceConflictError is two different spells named for one workspace-wide choice.
-// FirstProject and SecondProject are empty when both calls ran in one evaluation, and
-// name the two magusfiles' projects when separate evaluations disagree.
-type ChoiceConflictError struct {
-	Declaration   string
-	First, Second string
-
-	FirstProject, SecondProject string
-}
-
-func (e *ChoiceConflictError) Error() string {
-	if e.FirstProject == "" && e.SecondProject == "" {
-		return fmt.Sprintf("%s: this magusfile chose %q and then %q, and a workspace has one, so keep one",
-			e.Declaration, e.First, e.Second)
-	}
-	return fmt.Sprintf("%s: project %q chose %q and project %q chose %q, and a workspace has one, so keep one",
-		e.Declaration, e.FirstProject, e.First, e.SecondProject, e.Second)
 }
 
 // outsideMagusfileError is a workspace-wide declaration called where no magusfile
@@ -72,7 +55,7 @@ func (r *choiceRecord) Choices() Choices {
 }
 
 // RecordSecretProvider records spell as the evaluation's secret provider. It returns an
-// [*outsideMagusfileError] when ctx carries no record, and a [*ChoiceConflictError] when
+// [*outsideMagusfileError] when ctx carries no record, and a [*types.ChoiceConflictError] when
 // the evaluation already chose a different spell. Naming the same spell again passes.
 func RecordSecretProvider(ctx context.Context, spell string) error {
 	return record(ctx, declSecretProvider, spell, func(c *Choices) *string { return &c.SecretProvider })
@@ -93,7 +76,7 @@ func record(ctx context.Context, decl, spell string, field func(*Choices) *strin
 	defer rec.mu.Unlock()
 	slot := field(&rec.choices)
 	if *slot != "" && *slot != spell {
-		return &ChoiceConflictError{Declaration: decl, First: *slot, Second: spell}
+		return &types.ChoiceConflictError{Declaration: decl, First: *slot, Second: spell}
 	}
 	*slot = spell
 	return nil
@@ -107,7 +90,7 @@ type ChoiceMerge struct {
 }
 
 // Add folds project's choices in. Two projects naming the same spell pass; different
-// spells are a [*ChoiceConflictError] naming both projects, and c is not folded.
+// spells are a [*types.ChoiceConflictError] naming both projects, and c is not folded.
 func (m *ChoiceMerge) Add(project string, c Choices) error {
 	if err := conflict(declSecretProvider, m.choices.SecretProvider, m.secretProject, c.SecretProvider, project); err != nil {
 		return err
@@ -131,5 +114,5 @@ func conflict(decl, held, heldProject, next, nextProject string) error {
 	if held == "" || next == "" || held == next {
 		return nil
 	}
-	return &ChoiceConflictError{Declaration: decl, First: held, Second: next, FirstProject: heldProject, SecondProject: nextProject}
+	return &types.ChoiceConflictError{Declaration: decl, First: held, Second: next, FirstProject: heldProject, SecondProject: nextProject}
 }

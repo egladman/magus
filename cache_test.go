@@ -299,7 +299,7 @@ func TestNewOutputDescriptorCarriesEveryField(t *testing.T) {
 		Lease: "wave/api",
 	})
 
-	assert.Equal(t, OutputDescriptor{
+	assert.Equal(t, types.OutputDescriptor{
 		Ref: "outdeadbe", Project: "api", Target: "build", Inv: "inv1",
 		Failed: true, ErrMsg: "exit 1", TimestampMs: 1700000000000, DurationMs: 1234,
 		Key: "abc123", KeyVersion: "magus.cache-key/v1alpha0", Attempt: "att1", MagusVersion: "v0.9.0",
@@ -308,7 +308,7 @@ func TestNewOutputDescriptorCarriesEveryField(t *testing.T) {
 		Lease: "wave/api",
 	}, got)
 
-	assert.Equal(t, OutputDescriptor{}, newOutputDescriptor(cache.OutputDescriptor{}))
+	assert.Equal(t, types.OutputDescriptor{}, newOutputDescriptor(cache.OutputDescriptor{}))
 }
 
 // TestResolveCacheDirReadsAnExplicitConfigFile covers WithConfigFile on the narrow

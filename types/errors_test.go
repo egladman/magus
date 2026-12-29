@@ -9,6 +9,14 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestChoiceConflictError_Error(t *testing.T) {
+	err := &ChoiceConflictError{Declaration: "provider", First: "a", Second: "b"}
+	assert.EqualError(t, err, `provider: this magusfile chose "a" and then "b", and a workspace has one, so keep one`)
+
+	err.FirstProject, err.SecondProject = "api", "web"
+	assert.EqualError(t, err, `provider: project "api" chose "a" and project "web" chose "b", and a workspace has one, so keep one`)
+}
+
 func TestUnregisteredDepError_Error(t *testing.T) {
 	err := &UnregisteredDepError{
 		Missing: []UnregisteredDep{

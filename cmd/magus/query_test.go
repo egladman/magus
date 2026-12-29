@@ -1195,7 +1195,7 @@ magus\project({"targets": {
 
 	require.Error(t, m.Run(ctx, []types.Target{{Path: ".", Name: "lint"}}))
 
-	byTarget := func(target string) magus.OutputDescriptor {
+	byTarget := func(target string) types.OutputDescriptor {
 		key, _, err := m.ComputeTargetKey(ctx, ".", target, nil)
 		require.NoError(t, err, target)
 		_, d, err := m.OutputByRef(ctx, cache.PortableRef(key))
