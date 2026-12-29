@@ -39,7 +39,7 @@ In the code (`magus refs <name>` lists every site):
 - `queue.Snapshot` (Go)
 - `race.snapshot` (Go)
 - `daemon.Snapshot` (Go)
-- `budget.Snapshot` (Go)
+- `recordlog.snapshot` (Go)
 
 <!-- END GLOSSARY USAGE -->
 
