@@ -6,7 +6,7 @@
   in Buzz. `splice\render` returns a template as the text of an output path.
 - **`splice\createFrom` and `splice\replaceFrom` plan a template as a new file or a
   replacement.** `splice\plan` renders them beside other changes, `splice\diff` previews
-  and `splice\apply` writes. Run `magus buzz std/examples/splice/create-from.buzz` to
+  and `splice\apply` writes. Run `magus buzz std/examples/splice/create_from.buzz` to
   preview one.
 - **Codes MGS1064 to MGS1079 name each template, value and plan refusal.** Each has a
   page under

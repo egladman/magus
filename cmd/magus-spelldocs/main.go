@@ -630,11 +630,14 @@ func sortedCharmNames(charms map[string]spells.Charm) []string {
 	return names
 }
 
-// readExample reads libs/spell/examples/<name>/<op>.buzz, or "" when absent so a
-// missing example skips the Example section (same contract as
-// cmd/magus-docs.readExample).
+// exampleFile maps public op names such as go-build to go_build.buzz.
+func exampleFile(op string) string {
+	return strings.ReplaceAll(op, "-", "_") + ".buzz"
+}
+
 func readExample(spell, op string) string {
-	data, err := os.ReadFile(filepath.Join(spellsDir, "examples", spell, op+".buzz"))
+	file := exampleFile(op)
+	data, err := os.ReadFile(filepath.Join(spellsDir, "examples", spell, file))
 	if err != nil {
 		return ""
 	}

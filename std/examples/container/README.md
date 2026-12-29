@@ -1,6 +1,6 @@
 # Container examples
 
-[Compile from source](compile-from-source.buzz) builds a toolchain layer,
+[Compile from source](compile_from_source.buzz) builds a toolchain layer,
 mounts the source, and copies the compiled program into a smaller image.
 Each `container\layer` call runs in its own target.
 

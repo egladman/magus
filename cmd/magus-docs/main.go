@@ -191,11 +191,10 @@ func methodSourceLink(meth std.Method) string {
 	return fmt.Sprintf(" - [source](%s)", docs.SourceURL(src))
 }
 
-// readExample reads a per-method example from std/examples/<module>/<method>.buzz
-// (resolved against repoRoot so tests and `go run` both find it). Returns "" if
-// the file is absent or unreadable, so a missing example just skips rendering.
-func readExample(module, method string) string {
-	p := filepath.Join(repoRoot, "std", "examples", module, method+".buzz")
+// readExample uses the declaration name (create_from) for the file.
+// The heading uses the callable Buzz name (createFrom).
+func readExample(module string, method std.Method) string {
+	p := filepath.Join(repoRoot, "std", "examples", module, method.Name+".buzz")
 	data, err := os.ReadFile(p)
 	if err != nil {
 		return ""
@@ -208,7 +207,7 @@ func readExample(module, method string) string {
 // appears only where a reader would actually meet a Run-less example.
 func moduleHasExample(m std.Module) bool {
 	for _, meth := range m.Methods {
-		if readExample(m.Name, meth.Name) != "" {
+		if readExample(m.Name, meth) != "" {
 			return true
 		}
 	}
@@ -372,7 +371,7 @@ func renderModule(m std.Module) string {
 			// The IO-heavy leaves (fs, os, http, archive, env, vcs, magus) do
 			// real filesystem/network/process IO the browser sandbox can't
 			// provide, so their examples stay plain reference-only fences.
-			if ex := readExample(m.Name, meth.Name); ex != "" {
+			if ex := readExample(m.Name, meth); ex != "" {
 				fmt.Fprintln(&b, "**Example:**")
 				fmt.Fprintln(&b)
 				if _, ok := dry.WASMCompatibleMagusModules[m.Name]; ok {

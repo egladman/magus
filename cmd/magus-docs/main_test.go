@@ -42,6 +42,20 @@ func TestSourceLinksNameTheFileNotTheLine(t *testing.T) {
 	assert.Equal(t, fmt.Sprintf(" - [source](%s/%s)", docs.RepoBlob, file), methodSourceLink(std.Method{Impl: std.FsGlob}))
 }
 
+func TestMethodExampleUsesDeclarationName(t *testing.T) {
+	ex, err := os.ReadFile(filepath.Join(repoRoot, "std", "examples", "splice", "create_from.buzz"))
+	require.NoError(t, err)
+	for _, m := range loadModules() {
+		if m.Name == "splice" {
+			body := renderModule(m)
+			assert.Contains(t, body, "### createFrom\n")
+			assert.Contains(t, body, "```buzz\n"+string(ex))
+			return
+		}
+	}
+	t.Fatal("missing splice module")
+}
+
 func TestRenderedTypesAreNeverInvalid(t *testing.T) {
 	for _, m := range loadModules() {
 		assert.NotContains(t, renderModule(m), "<invalid>", "module %s", m.Name)
