@@ -376,9 +376,16 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/finding",
-		Doc:  "finding is what an analyzer reports and how the runner prints it.",
+		Doc:  "The finding module of the analyzer library.",
 		Methods: []Method{
 			{Name: "render", Doc: "render is f as two or more lines: `path:line:col: message [analyzer]`, then the", Sig: "magus/analyzer/finding\\render(f: Finding) > str"},
+		},
+	},
+	{
+		Name: "magus/analyzer/fix",
+		Doc:  "The fix module of the analyzer library.",
+		Methods: []Method{
+			{Name: "replace", Doc: "replace derives both positions and the expected bytes from the same snapshot.", Sig: "magus/analyzer/fix\\replace(path: str, source: str, start: int, stop: int, replacement: str) > Edit"},
 		},
 	},
 	{
@@ -421,7 +428,7 @@ var modules = []Module{
 		Methods: []Method{
 			{Name: "lockfiles", Doc: "lockfiles is the analyzer over reads, by default every .lock file.", Sig: "magus/analyzer/lockfiles-are-sorted\\lockfiles(reads: [str] = [\"**/*.lock\"]) > analyzer\\Analyzer"},
 			{Name: "encoderOrdered", Doc: "encoderOrdered is the encoder-ordered setting, lockfile path to reason.", Sig: "magus/analyzer/lockfiles-are-sorted\\encoderOrdered(settings: {str: any}) > {str: str}"},
-			{Name: "check", Doc: "", Sig: "magus/analyzer/lockfiles-are-sorted\\check(files: [Path], settings: {str: any}) > [Finding] !> any"},
+			{Name: "check", Doc: "", Sig: "magus/analyzer/lockfiles-are-sorted\\check(files: [Path], settings: {str: any}) > [finding\\Finding] !> any"},
 		},
 	},
 	{
