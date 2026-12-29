@@ -20,13 +20,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egladman/magus/internal/gen/typestest"
 	"github.com/egladman/magus/internal/stamp"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
@@ -2673,12 +2671,17 @@ func TestGitRefReadsAnEditedPackedRefs(t *testing.T) {
 
 // Asking whether a backend installs a merge driver reads nothing and writes nothing.
 func TestInstallsMergeDriverAsksWithoutEnsuring(t *testing.T) {
-	// Only the read is expected, so any EnsureMergeDriver call, which may write, fails the test.
-	probe := typestest.NewMockVCSDriver(t)
-	probe.EXPECT().MergeDriverCommand(mock.Anything, "").Return("", context.Canceled).Once()
-	assert.True(t, installsMergeDriver(probe))
-	assert.True(t, installsMergeDriver(gitVCS{}), "git registers a merge driver")
-	assert.True(t, installsMergeDriver(jjVCS{}), "jj registers a merge tool for jj resolve")
+	calls := 0
+	read := func(ctx context.Context, root string) (string, error) {
+		calls++
+		assert.ErrorIs(t, ctx.Err(), context.Canceled)
+		assert.Empty(t, root)
+		return "", ctx.Err()
+	}
+	assert.True(t, installsMergeDriver(read))
+	assert.Equal(t, 1, calls)
+	assert.True(t, installsMergeDriver(gitVCS{}.MergeDriverCommand), "git registers a merge driver")
+	assert.True(t, installsMergeDriver(jjVCS{}.MergeDriverCommand), "jj registers a merge tool for jj resolve")
 }
 
 // queueIdentity is who the tests commit as through the capabilities, which read no

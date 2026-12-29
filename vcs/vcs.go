@@ -146,7 +146,7 @@ func lookupImplementation(name string) (types.VCSDriver, bool) { //nolint:iretur
 func InstallableVCSes() []string {
 	var names []string
 	for _, v := range builtin {
-		if installsMergeDriver(v) {
+		if installsMergeDriver(v.MergeDriverCommand) {
 			names = append(names, v.Name())
 		}
 	}
@@ -157,19 +157,19 @@ func InstallableVCSes() []string {
 // unknown name or a backend that cannot install one.
 func Installer(name string) (types.MergeDriverInstaller, bool) { //nolint:ireturn // the VCS driver is picked by detection at runtime
 	v, ok := lookupImplementation(name)
-	if !ok || !installsMergeDriver(v) {
+	if !ok || !installsMergeDriver(v.MergeDriverCommand) {
 		return nil, false
 	}
 	return v, true
 }
 
-// installsMergeDriver asks v through a read, under a context already cancelled, so nothing
+// installsMergeDriver calls read with a context already cancelled, so nothing
 // runs: a backend that declines answers with its *VCSUnsupportedError before looking at
 // the context, and one that installs fails to start its read.
-func installsMergeDriver(v types.VCSDriver) bool {
+func installsMergeDriver(read func(context.Context, string) (string, error)) bool {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := v.MergeDriverCommand(ctx, "")
+	_, err := read(ctx, "")
 	var declined *types.VCSUnsupportedError
 	return !errors.As(err, &declined)
 }
