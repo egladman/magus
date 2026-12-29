@@ -5,9 +5,9 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
+	"github.com/egladman/magus/internal/interp/script"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/clikit/exit"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
@@ -80,13 +80,13 @@ func (r *ScriptRunner) CheckFile(ctx context.Context, path string, embedded bool
 // CheckSource checks host-owned code with the same diagnostics as a file.
 func (r *ScriptRunner) CheckSource(ctx context.Context, resolved string, data []byte, embedded bool) ([]buzz.Diagnostic, error) {
 	code := string(data)
-	sibling, err := testSibling(resolved, code)
+	sibling, err := script.TestSibling(resolved, code)
 	if err != nil {
 		return nil, err
 	}
 	hostCode := code
-	if sibling.path != "" {
-		hostCode += "\n" + sibling.code
+	if sibling.Path != "" {
+		hostCode += "\n" + sibling.Code
 	}
 	prelude, err := std.PreludeOption()
 	if err != nil {
@@ -95,14 +95,14 @@ func (r *ScriptRunner) CheckSource(ctx context.Context, resolved string, data []
 	opts := []buzz.Option{prelude}
 	// A file importing a spell module is only ever loaded by the workspace loader,
 	// which reads it embedded, so --check judges it by those rules and not upstream's.
-	if embedded || ImportsSpell(code) || (sibling.path != "" && ImportsSpell(sibling.code)) {
+	if embedded || ImportsSpell(code) || (sibling.Path != "" && ImportsSpell(sibling.Code)) {
 		opts = append(opts, buzz.WithEmbedded())
 	}
 	sess := buzz.NewSession(ctx, opts...)
 	std.DeclareResult(sess)
 	defer func() { _ = sess.Close() }() // the diagnostics are already decided; a close error has no reader
 	if dir := scriptImportDir(resolved); dir != "" {
-		sess.SetIncludeDirs(append(scriptIncludeDirs(dir), sess.IncludeDirs()...))
+		sess.SetIncludeDirs(append(script.IncludeDirs(dir), sess.IncludeDirs()...))
 	}
 	// Script output goes to STDERR on this path, unlike a run. A check prints no
 	// program output of its own, so anything reaching stdout here came from an
@@ -118,20 +118,7 @@ func (r *ScriptRunner) CheckSource(ctx context.Context, resolved string, data []
 	// magus.yaml override applies: every import binds the spell this build ships.
 	r.Host.RegisterSpellImports(sess)
 
-	var diags []buzz.Diagnostic
-	if sibling.path != "" {
-		sibling.prepare(sess)
-		diags = sess.Diagnostics(sibling.code)
-		for i := range diags {
-			if diags[i].File == "" {
-				diags[i].File = sibling.path
-			}
-		}
-		sibling.activate(sess)
-	}
-	if !slices.ContainsFunc(diags, func(d buzz.Diagnostic) bool { return d.Severity != buzz.SeverityWarning }) {
-		diags = append(diags, sess.Diagnostics(code)...)
-	}
+	diags := sibling.Diagnostics(sess, code)
 	if err := lateErr(); err != nil {
 		return nil, err
 	}

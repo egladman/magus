@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/egladman/magus/internal/interp/script"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/token"
 	"github.com/egladman/magus/std"
@@ -152,7 +153,7 @@ func scriptReachesMagus(sess *buzz.Session, code string) bool {
 				}
 				continue
 			}
-			path := findScriptImport(p, dir, sess.IncludeDirs())
+			path := script.FindImport(p, dir, sess.IncludeDirs())
 			if path == "" || seen[path] {
 				continue
 			}
@@ -190,20 +191,4 @@ func scriptImportPaths(code string) []string {
 		}
 	}
 	return paths
-}
-
-// findScriptImport resolves p the way the session does for a file import: beside the
-// importing file first, then each include dir.
-func findScriptImport(p, dir string, includeDirs []string) string {
-	dirs := includeDirs
-	if dir != "" {
-		dirs = append([]string{dir}, includeDirs...)
-	}
-	for _, d := range dirs {
-		candidate := filepath.Join(d, p+".buzz")
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-			return candidate
-		}
-	}
-	return ""
 }

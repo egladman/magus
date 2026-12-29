@@ -17,6 +17,7 @@ import (
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/interp/engine"
 	_ "github.com/egladman/magus/internal/interp/engine/buzz"
+	"github.com/egladman/magus/internal/interp/script"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/parsecache"
 	"github.com/egladman/magus/internal/sandbox"
@@ -788,7 +789,14 @@ func auditCheck(t *testing.T, root string, c auditFile) []buzz.Diagnostic {
 	}
 	defer func() { _ = sess.Close() }()
 
-	diags := sess.Diagnostics(c.src)
+	var diags []buzz.Diagnostic
+	if c.mode == auditScript || c.mode == auditModule {
+		sibling, err := script.TestSibling(c.path, c.src)
+		require.NoError(t, err)
+		diags = sibling.Diagnostics(sess, c.src)
+	} else {
+		diags = sess.Diagnostics(c.src)
+	}
 	for i := range diags {
 		file := diags[i].File
 		if file == "" {
@@ -800,6 +808,37 @@ func auditCheck(t *testing.T, root string, c auditFile) []buzz.Diagnostic {
 		diags[i].File = file
 	}
 	return diags
+}
+
+func (s *bindingsSuite) TestAuditScriptSibling() {
+	const prod = "namespace pair;\nfun local() > int { return 42; }"
+	const test = "namespace pair;\ntest \"private\" { final _n: int = local(); }"
+	for _, tc := range []struct {
+		name, source, code, file, message string
+	}{
+		{"paired", prod, test, "", ""},
+		{"standalone", "", "namespace pair;\ntest \"alone\" { local(); }", "pair_test.buzz", "local"},
+		{"explicit import", prod, "namespace pair;\nimport \"./pair\";\ntest \"explicit\" { local(); }", "pair_test.buzz", "local"},
+		{"invalid sibling", "namespace pair;\nfun local() > int { return missing; }", test, "pair.buzz", "missing"},
+	} {
+		s.Run(tc.name, func() {
+			dir := s.T().TempDir()
+			if tc.source != "" {
+				s.Require().NoError(os.WriteFile(filepath.Join(dir, "pair.buzz"), []byte(tc.source), 0o600))
+			}
+			for _, mode := range []auditMode{auditScript, auditModule} {
+				c := auditFile{path: filepath.Join(dir, "pair_test.buzz"), src: tc.code, mode: mode, dirs: []string{dir}}
+				diags := auditCheck(s.T(), dir, c)
+				if tc.file == "" {
+					s.Empty(diags, mode.String())
+					continue
+				}
+				s.Require().NotEmpty(diags, mode.String())
+				s.Equal(tc.file, diags[0].File)
+				s.Contains(diags[0].Msg, tc.message)
+			}
+		})
+	}
 }
 
 // auditSearchPaths is magusSearchPaths over dirs, without the remote spell view an
