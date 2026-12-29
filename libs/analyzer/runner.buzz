@@ -483,6 +483,11 @@ export fun parse(args: [str], names: [str]) > result\Result::<Selection> {
                 paths.append(word);
             }
         }
+        foreach (p in paths) {
+            if (fs\isDir(p)) {
+                return result\fail::<Selection>("analyzers: {p} is a directory. Pass individual files or omit paths to check the whole tree.");
+            }
+        }
         // walk yields paths with no ./ prefix, and at compares against them.
         final clean = paths.map(fun (index: int, p: str) > str => if (p.startsWith("./")) p.sub(2, len: p.len() - 2) else p);
         final only = parsed.values["--only"];

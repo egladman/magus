@@ -1,0 +1,9 @@
+import "assert";
+import "runner" as runner;
+
+test "a directory cannot silently select zero analyzers" {
+    final dir = runner\parse(["./"], names: ["a"]);
+    assert\isTrue(dir.error!.message.startsWith("analyzers: ./ is a directory"), message: "before stripping ./");
+    final mixed = runner\parse(["file.go", "."], names: ["a"]);
+    assert\isTrue(mixed.error!.message.startsWith("analyzers: . is a directory"), message: "even alongside a file");
+}
