@@ -80,7 +80,7 @@ func (r *ScriptRunner) CheckFile(ctx context.Context, path string, embedded bool
 // CheckSource checks host-owned code with the same diagnostics as a file.
 func (r *ScriptRunner) CheckSource(ctx context.Context, resolved string, data []byte, embedded bool) ([]buzz.Diagnostic, error) {
 	code := string(data)
-	sibling, err := script.TestSibling(resolved, code)
+	sibling, err := script.LoadTestSibling(resolved, code)
 	if err != nil {
 		return nil, err
 	}

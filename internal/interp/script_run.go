@@ -255,7 +255,7 @@ func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src cove
 	var sibling script.Sibling
 	hostCode := src.Code
 	if o.Test {
-		sibling, err = script.TestSibling(src.Name, src.Code)
+		sibling, err = script.LoadTestSibling(src.Name, src.Code)
 		if err != nil {
 			return err
 		}
@@ -269,13 +269,11 @@ func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src cove
 	}
 	enableScriptCoverage(sess, cov)
 	if sibling.Path != "" {
-		sibling.Prepare(sess)
 		stampScriptSource(sess, sibling.Path)
-		if err := sess.Exec(ctx, sibling.Code); err != nil {
+		if err := sibling.Exec(ctx, sess); err != nil {
 			return scriptExecError(sibling.Path, err, lateErr)
 		}
 		r.printWarnings(ctx, sess, sibling.Path)
-		sibling.Activate(sess)
 	}
 	stampScriptSource(sess, src.Name)
 	stopExec := r.phase("buzz.exec")

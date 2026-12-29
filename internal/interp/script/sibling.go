@@ -1,6 +1,7 @@
 package script
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -14,13 +15,12 @@ import (
 // Sibling holds the source paired with a test. Its zero value means no pairing.
 type Sibling struct {
 	Path, Code string
-	program    *ast.Program
 }
 
-// TestSibling finds the source paired with a test file.
+// LoadTestSibling reads the source paired with a test file.
 // A matching explicit namespace opts in. An ordinary import of the sibling
 // keeps its usual exports-only visibility, including through a relative path.
-func TestSibling(path, code string) (Sibling, error) {
+func LoadTestSibling(path, code string) (Sibling, error) {
 	stem, ok := strings.CutSuffix(path, "_test.buzz")
 	if !ok {
 		return Sibling{}, nil
@@ -58,37 +58,47 @@ func TestSibling(path, code string) (Sibling, error) {
 	return Sibling{Path: file, Code: src}, nil
 }
 
-// Prepare keeps the parsed declarations for the test chunk. Inline tests belong to
-// the production file's own run and must not be registered a second time.
-func (s *Sibling) Prepare(sess *buzz.Session) {
+// prepareSibling captures declarations for this session only. Inline tests
+// belong to the production file's own run.
+func prepareSibling(sess *buzz.Session) func() {
+	var program *ast.Program
 	sess.SetEntryFilter("test-sibling", func(prog *ast.Program, _ buzz.ImportLookup) {
 		prog.Stmts = slices.DeleteFunc(prog.Stmts, func(stmt ast.Node) bool {
 			_, test := stmt.(*ast.TestDecl)
 			return test
 		})
-		s.program = prog
+		program = prog
 	})
+	return func() {
+		sess.SetEntryFilter("", nil)
+		sess.SetTestSibling(program)
+	}
 }
 
-// Activate makes the source declarations visible to the test chunk.
-func (s *Sibling) Activate(sess *buzz.Session) {
-	sess.SetEntryFilter("", nil)
-	sess.SetTestSibling(s.program)
+// Exec runs the source and makes its declarations visible to the test chunk.
+func (s Sibling) Exec(ctx context.Context, sess *buzz.Session) error {
+	activate := prepareSibling(sess)
+	if err := sess.Exec(ctx, s.Code); err != nil {
+		sess.SetEntryFilter("", nil)
+		return err
+	}
+	activate()
+	return nil
 }
 
 // Diagnostics checks the source before its tests and names any source errors.
-func (s *Sibling) Diagnostics(sess *buzz.Session, code string) []buzz.Diagnostic {
+func (s Sibling) Diagnostics(sess *buzz.Session, code string) []buzz.Diagnostic {
 	if s.Path == "" {
 		return sess.Diagnostics(code)
 	}
-	s.Prepare(sess)
+	activate := prepareSibling(sess)
 	diags := sess.Diagnostics(s.Code)
 	for i := range diags {
 		if diags[i].File == "" {
 			diags[i].File = s.Path
 		}
 	}
-	s.Activate(sess)
+	activate()
 	if !slices.ContainsFunc(diags, func(d buzz.Diagnostic) bool { return d.Severity != buzz.SeverityWarning }) {
 		diags = append(diags, sess.Diagnostics(code)...)
 	}

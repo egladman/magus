@@ -791,7 +791,7 @@ func auditCheck(t *testing.T, root string, c auditFile) []buzz.Diagnostic {
 
 	var diags []buzz.Diagnostic
 	if c.mode == auditScript || c.mode == auditModule {
-		sibling, err := script.TestSibling(c.path, c.src)
+		sibling, err := script.LoadTestSibling(c.path, c.src)
 		require.NoError(t, err)
 		diags = sibling.Diagnostics(sess, c.src)
 	} else {

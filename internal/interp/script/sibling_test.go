@@ -8,10 +8,27 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/testkit"
 )
 
 func TestMain(m *testing.M) { testkit.Main(m) }
+
+func TestSiblingSessions(t *testing.T) {
+	first := buzz.NewSession(t.Context())
+	second := buzz.NewSession(t.Context())
+	defer func() { require.NoError(t, first.Close()) }()
+	defer func() { require.NoError(t, second.Close()) }()
+
+	activateFirst := prepareSibling(first)
+	activateSecond := prepareSibling(second)
+	require.Empty(t, first.Diagnostics("namespace pair; fun left() > int { return 1; }"))
+	require.Empty(t, second.Diagnostics("namespace pair; fun right() > int { return 2; }"))
+	activateFirst()
+	activateSecond()
+	require.Empty(t, first.Diagnostics(`namespace pair; test "left" { final _n: int = left(); }`))
+	require.Empty(t, second.Diagnostics(`namespace pair; test "right" { final _n: int = right(); }`))
+}
 
 func TestSiblingImport(t *testing.T) {
 	dir := t.TempDir()
@@ -22,7 +39,7 @@ func TestSiblingImport(t *testing.T) {
 
 	for _, name := range []string{"pair", "./pair", "buzz:pair", "other"} {
 		t.Run(name, func(t *testing.T) {
-			sibling, err := TestSibling(path, fmt.Sprintf("%s\nimport %q;", code, name))
+			sibling, err := LoadTestSibling(path, fmt.Sprintf("%s\nimport %q;", code, name))
 			require.NoError(t, err)
 			var want Sibling
 			if name == "other" {
