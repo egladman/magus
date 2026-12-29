@@ -22,6 +22,20 @@ func buildClosure(g *Graph) *bitClosure {
 		rev:   make([]uint64, int(n)*int(words)),
 	}
 
+	// A cycle of target reads has no topological sweep. Walk each seed
+	// once and fill both directions from the same reachable pairs.
+	if g.topo == nil {
+		var reached []ID
+		for seed := range g.Nodes() {
+			reached = g.reverseClosureBFS(reached[:0], []ID{seed})
+			for _, v := range reached {
+				c.revRow(seed)[v/64] |= 1 << (v % 64)
+				c.fwdRow(v)[seed/64] |= 1 << (seed % 64)
+			}
+		}
+		return c
+	}
+
 	for i := int(n) - 1; i >= 0; i-- {
 		v := g.topo[i]
 		row := c.fwdRow(v)

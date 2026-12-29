@@ -2,8 +2,8 @@ package types
 
 import "context"
 
-// Graph is the project dependency DAG; cycles are caught at construction. The
-// DepGraphRepository it wraps (the query engine) lives in repository.go.
+// Graph orders builds by project dependencies. Impact queries also follow
+// cross-project target reads, which may form cycles across different targets.
 type Graph struct {
 	repo     DepGraphRepository
 	projects map[string]*Project // path → project; for spell-filter render
@@ -98,8 +98,8 @@ func (g *Graph) Project(path string) *Project { return g.projects[path] }
 //
 // Nodes are in topological order, so a caller that just iterates gets a valid
 // build order without sorting anything itself, which is the question a magusfile
-// asks the graph most often. dependsOn is the direct-predecessor set per node, so
-// the caller can still reconstruct the edges.
+// asks the graph most often. DependsOn lists direct build prerequisites.
+// BlastRadius also counts projects reached through target reads.
 type ProjectGraph struct {
 	Nodes     []string
 	DependsOn map[string][]string

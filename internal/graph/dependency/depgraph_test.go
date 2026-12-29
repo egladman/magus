@@ -127,6 +127,37 @@ func TestBuild_UnregisteredDepSuggestsNearest(t *testing.T) {
 	}, depErr.Missing[0])
 }
 
+func TestBuild_FoldedCycle(t *testing.T) {
+	for _, size := range []int{4, closureThreshold} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			w := workspace(
+				[]string{"app", "lib"},
+				[]string{"lib", "core"},
+				[]string{"core", "lib", "base"},
+				[]string{"base"},
+			)
+			for i := 4; i < size; i++ {
+				path := fmt.Sprint(i)
+				w.Projects[path] = &types.Project{Path: path}
+			}
+			w.ImpactOnly = map[string][]string{"core": {"lib"}}
+			g, err := Build(w)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"base"}, g.Successors("core"))
+			assert.Equal(t, []string{"app"}, g.Predecessors("lib"))
+			assert.Equal(t, []string{"app", "core", "lib"}, g.ReverseClosure([]string{"lib"}))
+			assert.Equal(t, []types.AffectedPath{
+				{Seed: "lib", Chain: []string{"lib", "core"}},
+			}, g.PathsFromSeeds([]string{"lib"}, "core"))
+			radius := g.BlastRadius()
+			assert.Equal(t, 3, radius["lib"])
+			assert.Equal(t, 3, radius["core"])
+			assert.Equal(t, 4, radius["base"])
+			assert.Equal(t, 1, radius["app"])
+		})
+	}
+}
+
 func TestBuild_CycleFails(t *testing.T) {
 	_, err := Build(workspace(
 		[]string{"a", "b"},
