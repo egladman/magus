@@ -30,7 +30,11 @@ type renameWorkspace interface {
 	SymbolOccurrences(context.Context, string) (types.SymbolOccurrenceRead, bool)
 }
 
-func renameSites(ctx context.Context, root, symbol, to string) ([]edit.Site, []types.Refusal) {
+// renameDestinations indexes declarations by their proposed name. Keep their
+// original IDs so RenameCollisions can compare package and receiver scopes.
+type renameDestinations map[string][]types.KnowledgeMatch
+
+func (destinations renameDestinations) renameSites(ctx context.Context, root, symbol, to string) ([]edit.Site, []types.Refusal) {
 	ws, ok := types.WorkspaceFromContext(ctx).(renameWorkspace)
 	if !ok {
 		return nil, []types.Refusal{{Reason: "splice\\rename needs a workspace with symbol indexes"}}
@@ -118,7 +122,13 @@ func renameSites(ctx context.Context, root, symbol, to string) ([]edit.Site, []t
 		}
 		return files
 	}
-	refused = edit.RenameCollisions(append([]string{id}, embedded...), to, g.Resolve(to, 0), definedIn, sites)
+	renamed := append([]string{id}, embedded...)
+	refused = edit.RenameCollisions(renamed, to, g.Resolve(to, 0), definedIn, sites)
+	for _, collision := range edit.RenameCollisions(renamed, to, destinations[to], definedIn, sites) {
+		refused = append(refused, types.Refusal{
+			Path: collision.Path, Reason: fmt.Sprintf("renames to %q in the same scope would collide", to),
+		})
+	}
 	importers := knowledge.BuzzImporters(g)
 	readFile := func(file string) ([]byte, error) {
 		path := filepath.Join(root, filepath.FromSlash(file))
@@ -129,5 +139,10 @@ func renameSites(ctx context.Context, root, symbol, to string) ([]edit.Site, []t
 	}
 	refused = append(refused, edit.BuzzNameCaptures(to, sites, importers, readFile)...)
 	refused = append(refused, edit.BuzzLabelUses(from, definedIn(id), sites, importers, readFile)...)
+	if len(refused) == 0 {
+		for _, symbol := range renamed {
+			destinations[to] = append(destinations[to], types.KnowledgeMatch{ID: symbol, Kind: types.KindSymbol, Label: to})
+		}
+	}
 	return sites, refused
 }

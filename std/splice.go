@@ -237,13 +237,14 @@ func planEdits(ctx context.Context, changes []types.SpliceChange, opts func(stri
 	}
 	var denied []types.Refusal
 	var renamed []edit.Site
+	destinations := make(renameDestinations)
 	readable := make([]types.SpliceChange, 0, len(changes))
 	for _, c := range changes {
 		if err := ctx.Err(); err != nil {
 			return editRun{refused: []types.Refusal{{Path: c.Path, Reason: err.Error()}}}
 		}
 		if c.Kind == types.ChangeRename {
-			sites, refused := renameSites(ctx, root, c.Symbol, c.To)
+			sites, refused := destinations.renameSites(ctx, root, c.Symbol, c.To)
 			if len(refused) > 0 {
 				denied = append(denied, refused...)
 			} else {
