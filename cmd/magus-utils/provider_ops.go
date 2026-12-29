@@ -45,6 +45,7 @@ var providerOps = []providerOp{
 	{Family: "ci", Op: "group_end", Req: reflect.TypeFor[types.CIGroupEnd](), Resp: reflect.TypeFor[types.Ack](), Optional: true},
 	{Family: "ci", Op: "annotate", Req: reflect.TypeFor[types.CIAnnotation](), Resp: reflect.TypeFor[types.Ack](), Optional: true},
 	{Family: "ci", Op: "quote_prefixes", Req: reflect.TypeFor[types.Empty](), Resp: reflect.TypeFor[types.Strings](), Optional: true},
+	{Family: "ci", Op: "quote_substrings", Req: reflect.TypeFor[types.Empty](), Resp: reflect.TypeFor[types.Strings](), Optional: true},
 	{Family: "ci", Op: "last_green_run", Req: reflect.TypeFor[types.Empty](), Resp: reflect.TypeFor[types.GreenRun](), Optional: true},
 
 	{Family: "cache", Op: "enabled", Req: reflect.TypeFor[types.Empty](), Resp: reflect.TypeFor[types.Ack](), Optional: true},

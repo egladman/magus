@@ -410,6 +410,11 @@ export fun quote_prefixes(target: Target, req: Empty) > Strings {
     return Strings{ items = ["::"] };
 }
 
+// quote_substrings covers commands the runner recognizes even after other text.
+export fun quote_substrings(target: Target, req: Empty) > Strings {
+    return Strings{ items = ["##["] };
+}
+
 // --- Secret provider contract ------------------------------------------------
 //
 // Wired with magus\secret.provider(github): the third contract this one spell

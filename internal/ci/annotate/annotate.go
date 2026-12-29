@@ -3,6 +3,7 @@ package annotate
 import (
 	"strings"
 	"sync"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -179,6 +180,17 @@ func Detect() Annotator { //nolint:ireturn // Annotator: Nop or the registered s
 	return Nop{}
 }
 
+// DefangSubstrings removes command markers that are active even mid-line.
+// A space keeps the surrounding text from joining into another command.
+func DefangSubstrings(text string, markers []string) string {
+	for _, marker := range markers {
+		if marker != "" {
+			text = strings.ReplaceAll(text, marker, " ")
+		}
+	}
+	return text
+}
+
 // DefangWith neutralizes any line in text that begins with one of the
 // given command prefixes, by dropping the prefix's first character so
 // the provider no longer recognizes the line as a command.
@@ -209,17 +221,24 @@ func DefangWith(text string, prefixes []string) string {
 	if !hit {
 		return text
 	}
-	lines := strings.Split(text, "\n")
-	for i, ln := range lines {
-		trimmed := strings.TrimLeft(ln, " \t")
-		rest := trimmed
-		for hasAnyPrefix(rest, prefixes) {
-			_, size := utf8.DecodeRuneInString(rest)
-			rest = rest[size:]
+	var out strings.Builder
+	for text != "" {
+		trimmed := strings.TrimLeftFunc(text, unicode.IsSpace)
+		out.WriteString(text[:len(text)-len(trimmed)])
+		if hasAnyPrefix(trimmed, prefixes) {
+			_, size := utf8.DecodeRuneInString(trimmed)
+			text = trimmed[size:]
+			continue
 		}
-		lines[i] = ln[:len(ln)-len(trimmed)] + rest
+		end := strings.IndexAny(trimmed, "\r\n")
+		if end < 0 {
+			out.WriteString(trimmed)
+			break
+		}
+		out.WriteString(trimmed[:end+1])
+		text = trimmed[end+1:]
 	}
-	return strings.Join(lines, "\n")
+	return out.String()
 }
 
 func hasAnyPrefix(s string, prefixes []string) bool {

@@ -59,8 +59,23 @@ export fun enabled(target: Target, req: Empty) > Ack { return Ack{ ok = false };
 func TestSpellAnnotatorReadsTheQuotePrefixesOnce(t *testing.T) {
 	a := &spellAnnotator{drv: buzzProvider(t, `
 export fun quote_prefixes(target: Target, req: Empty) > Strings { return Strings{ items = ["::"] }; }`)}
-	assert.Equal(t, []string{"::"}, a.quotePrefixes())
+	assert.Equal(t, ":error::message", a.Defang("::error::message"))
 	assert.True(t, a.prefixKnown)
+}
+
+func TestSpellAnnotatorQuotesInlineCommands(t *testing.T) {
+	a := &spellAnnotator{drv: buzzProvider(t, `
+export fun quote_prefixes(target: Target, req: Empty) > Strings { return Strings{ items = ["::"] }; }
+export fun quote_substrings(target: Target, req: Empty) > Strings { return Strings{ items = ["##["] }; }`)}
+	assert.Equal(t, "foo::bar  endgroup]", a.Defang("foo::bar ##[endgroup]"))
+	assert.Equal(t, " :error::message", a.Defang("##[::error::message"))
+}
+
+func TestSpellAnnotatorWithholdsOutputWhenQuotingFails(t *testing.T) {
+	a := &spellAnnotator{drv: buzzProvider(t, `
+export fun quote_substrings(target: Target, req: Empty) > Strings !> any { throw "failed"; }`)}
+	assert.Contains(t, a.Defang("::error::message"), "output withheld")
+	assert.False(t, a.prefixKnown)
 }
 
 // The last_green_run contract, decoded. Inheritance is an optimization, so every shape

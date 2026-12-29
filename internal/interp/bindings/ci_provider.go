@@ -68,6 +68,7 @@ func openSpellAnnotator() *spellAnnotator {
 //	group_end(target, CIGroupEnd) > Ack           close it
 //	annotate(target, CIAnnotation) > Ack          raise a notice
 //	quote_prefixes(target, Empty) > Strings       line prefixes that introduce a command
+//	quote_substrings(target, Empty) > Strings     commands anywhere on a line
 //	last_green_run(target, Empty) > GreenRun      the newest run that passed
 //
 // The adapter has no provider knowledge, so the binary stays CI-agnostic
@@ -84,6 +85,7 @@ type spellAnnotator struct {
 	activeKnown bool
 	active      bool
 	prefixes    []string
+	substrings  []string
 	prefixKnown bool
 }
 
@@ -176,30 +178,38 @@ func (a *spellAnnotator) LastGreenRun() (annotate.GreenRun, bool) {
 // asking it once costs nothing and keeps the syntax knowledge in the
 // spell where it belongs.
 func (a *spellAnnotator) Defang(text string) string {
-	return annotate.DefangWith(text, a.quotePrefixes())
+	prefixes, markers, err := a.quoteRules()
+	if err != nil {
+		return "[output withheld because the CI provider could not supply quoting rules]"
+	}
+	return annotate.DefangWith(annotate.DefangSubstrings(text, markers), prefixes)
 }
 
-// quotePrefixes reads the spell's optional quote_prefixes op once. A
-// spell that declares none contributes no prefixes, and replayed output
-// passes through untouched.
-func (a *spellAnnotator) quotePrefixes() []string {
+// quoteRules caches both lists together so a failed lookup can be retried.
+func (a *spellAnnotator) quoteRules() (prefixes, markers []string, err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.prefixKnown {
-		return a.prefixes
+		return a.prefixes, a.substrings, nil
 	}
 	ctx, cancel := spellContext()
 	defer cancel()
 	op := providerops.QuotePrefixes
 	got, _, err := CallOp(ctx, a.drv, op, providerTarget(ctx, op.Name, ""), types.Empty{})
 	if err != nil {
-		return nil // transient: do not latch an empty list
+		return nil, nil, err
+	}
+	op = providerops.QuoteSubstrings
+	inline, _, err := CallOp(ctx, a.drv, op, providerTarget(ctx, op.Name, ""), types.Empty{})
+	if err != nil {
+		return nil, nil, err
 	}
 	// A provider could otherwise make magus match an unbounded list against every
 	// replayed line, or hand over an empty prefix that matches all of them.
 	a.prefixes = annotate.ClampPrefixes(got.Items)
+	a.substrings = annotate.ClampPrefixes(inline.Items)
 	a.prefixKnown = true
-	return a.prefixes
+	return a.prefixes, a.substrings, nil
 }
 
 // callCI calls an optional formatting op, treating an undeclared op as success: a spell

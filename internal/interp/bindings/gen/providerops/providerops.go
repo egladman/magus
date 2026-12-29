@@ -31,47 +31,50 @@ var Annotate = bridge.ProviderOp[types.CIAnnotation, types.Ack]{Family: "ci", Na
 // QuotePrefixes is the ci provider's optional quote_prefixes op.
 var QuotePrefixes = bridge.ProviderOp[types.Empty, types.Strings]{Family: "ci", Name: "quote_prefixes", Encode: bridge.ObjectEmpty, Decode: decoded[types.Strings](decode.ProviderFuncs, 5)}
 
+// QuoteSubstrings is the ci provider's optional quote_substrings op.
+var QuoteSubstrings = bridge.ProviderOp[types.Empty, types.Strings]{Family: "ci", Name: "quote_substrings", Encode: bridge.ObjectEmpty, Decode: decoded[types.Strings](decode.ProviderFuncs, 6)}
+
 // LastGreenRun is the ci provider's optional last_green_run op.
-var LastGreenRun = bridge.ProviderOp[types.Empty, types.GreenRun]{Family: "ci", Name: "last_green_run", Encode: bridge.ObjectEmpty, Decode: decoded[types.GreenRun](decode.ProviderFuncs, 6)}
+var LastGreenRun = bridge.ProviderOp[types.Empty, types.GreenRun]{Family: "ci", Name: "last_green_run", Encode: bridge.ObjectEmpty, Decode: decoded[types.GreenRun](decode.ProviderFuncs, 7)}
 
 // CacheEnabled is the cache provider's optional enabled op.
-var CacheEnabled = bridge.ProviderOp[types.Empty, types.Ack]{Family: "cache", Name: "enabled", Encode: bridge.ObjectEmpty, Decode: decoded[types.Ack](decode.ProviderFuncs, 7)}
+var CacheEnabled = bridge.ProviderOp[types.Empty, types.Ack]{Family: "cache", Name: "enabled", Encode: bridge.ObjectEmpty, Decode: decoded[types.Ack](decode.ProviderFuncs, 8)}
 
 // GetArtifact is the cache provider's required get_artifact op.
-var GetArtifact = bridge.ProviderOp[types.ArtifactRequest, types.Ack]{Family: "cache", Name: "get_artifact", Encode: bridge.ObjectArtifactRequest, Decode: decoded[types.Ack](decode.ProviderFuncs, 8)}
+var GetArtifact = bridge.ProviderOp[types.ArtifactRequest, types.Ack]{Family: "cache", Name: "get_artifact", Encode: bridge.ObjectArtifactRequest, Decode: decoded[types.Ack](decode.ProviderFuncs, 9)}
 
 // HasArtifact is the cache provider's optional has_artifact op.
-var HasArtifact = bridge.ProviderOp[types.ArtifactRequest, types.Ack]{Family: "cache", Name: "has_artifact", Encode: bridge.ObjectArtifactRequest, Decode: decoded[types.Ack](decode.ProviderFuncs, 9)}
+var HasArtifact = bridge.ProviderOp[types.ArtifactRequest, types.Ack]{Family: "cache", Name: "has_artifact", Encode: bridge.ObjectArtifactRequest, Decode: decoded[types.Ack](decode.ProviderFuncs, 10)}
 
 // PutArtifact is the cache provider's required put_artifact op.
-var PutArtifact = bridge.ProviderOp[types.ArtifactRequest, types.Ack]{Family: "cache", Name: "put_artifact", Encode: bridge.ObjectArtifactRequest, Decode: decoded[types.Ack](decode.ProviderFuncs, 10)}
+var PutArtifact = bridge.ProviderOp[types.ArtifactRequest, types.Ack]{Family: "cache", Name: "put_artifact", Encode: bridge.ObjectArtifactRequest, Decode: decoded[types.Ack](decode.ProviderFuncs, 11)}
 
 // Prune is the cache provider's optional prune op.
-var Prune = bridge.ProviderOp[types.PruneRequest, types.PruneResult]{Family: "cache", Name: "prune", Encode: bridge.ObjectPruneRequest, Decode: decoded[types.PruneResult](decode.ProviderFuncs, 11)}
+var Prune = bridge.ProviderOp[types.PruneRequest, types.PruneResult]{Family: "cache", Name: "prune", Encode: bridge.ObjectPruneRequest, Decode: decoded[types.PruneResult](decode.ProviderFuncs, 12)}
 
 // ListLifecycles is the lifecycle provider's required list_lifecycles op.
-var ListLifecycles = bridge.ProviderOp[types.LifecycleQuery, []spells.Lifecycle]{Family: "lifecycle", Name: "list_lifecycles", Encode: bridge.ObjectLifecycleQuery, Decode: decoded[[]spells.Lifecycle](decode.ProviderFuncs, 12)}
+var ListLifecycles = bridge.ProviderOp[types.LifecycleQuery, []spells.Lifecycle]{Family: "lifecycle", Name: "list_lifecycles", Encode: bridge.ObjectLifecycleQuery, Decode: decoded[[]spells.Lifecycle](decode.ProviderFuncs, 13)}
 
 // FindReview is the review provider's required find_review op.
-var FindReview = bridge.ProviderOp[types.FindReviewRequest, difftypes.ReviewTarget]{Family: "review", Name: "find_review", Encode: bridge.ObjectFindReviewRequest, Decode: decoded[difftypes.ReviewTarget](decode.ProviderFuncs, 13)}
+var FindReview = bridge.ProviderOp[types.FindReviewRequest, difftypes.ReviewTarget]{Family: "review", Name: "find_review", Encode: bridge.ObjectFindReviewRequest, Decode: decoded[difftypes.ReviewTarget](decode.ProviderFuncs, 14)}
 
 // PublishReview is the review provider's required publish_review op.
-var PublishReview = bridge.ProviderOp[types.PublishReviewRequest, types.Ack]{Family: "review", Name: "publish_review", Encode: bridge.ObjectPublishReviewRequest, Decode: decoded[types.Ack](decode.ProviderFuncs, 14)}
+var PublishReview = bridge.ProviderOp[types.PublishReviewRequest, types.Ack]{Family: "review", Name: "publish_review", Encode: bridge.ObjectPublishReviewRequest, Decode: decoded[types.Ack](decode.ProviderFuncs, 15)}
 
 // ReplyReview is the review provider's required reply_review op.
-var ReplyReview = bridge.ProviderOp[types.ReplyReviewRequest, types.Ack]{Family: "review", Name: "reply_review", Encode: bridge.ObjectReplyReviewRequest, Decode: decoded[types.Ack](decode.ProviderFuncs, 15)}
+var ReplyReview = bridge.ProviderOp[types.ReplyReviewRequest, types.Ack]{Family: "review", Name: "reply_review", Encode: bridge.ObjectReplyReviewRequest, Decode: decoded[types.Ack](decode.ProviderFuncs, 16)}
 
 // ReviewThreads is the review provider's optional review_threads op.
-var ReviewThreads = bridge.ProviderOp[types.ReviewRef, []difftypes.ReviewComment]{Family: "review", Name: "review_threads", Encode: bridge.ObjectReviewRef, Decode: decoded[[]difftypes.ReviewComment](decode.ProviderFuncs, 16)}
+var ReviewThreads = bridge.ProviderOp[types.ReviewRef, []difftypes.ReviewComment]{Family: "review", Name: "review_threads", Encode: bridge.ObjectReviewRef, Decode: decoded[[]difftypes.ReviewComment](decode.ProviderFuncs, 17)}
 
 // ListPulls is the review provider's optional list_pulls op.
-var ListPulls = bridge.ProviderOp[types.ListPullsRequest, types.PullList]{Family: "review", Name: "list_pulls", Encode: bridge.ObjectListPullsRequest, Decode: decoded[types.PullList](decode.ProviderFuncs, 17)}
+var ListPulls = bridge.ProviderOp[types.ListPullsRequest, types.PullList]{Family: "review", Name: "list_pulls", Encode: bridge.ObjectListPullsRequest, Decode: decoded[types.PullList](decode.ProviderFuncs, 18)}
 
 // ListProjects is the workspace provider's required list_projects op.
-var ListProjects = bridge.ProviderOp[types.ProjectQuery, []spells.ProvidedProject]{Family: "workspace", Name: "list_projects", Encode: bridge.ObjectProjectQuery, Decode: decoded[[]spells.ProvidedProject](decode.ProviderFuncs, 18)}
+var ListProjects = bridge.ProviderOp[types.ProjectQuery, []spells.ProvidedProject]{Family: "workspace", Name: "list_projects", Encode: bridge.ObjectProjectQuery, Decode: decoded[[]spells.ProvidedProject](decode.ProviderFuncs, 19)}
 
 // DiscoverProjects is the discovery provider's required discover_projects op.
-var DiscoverProjects = bridge.ProviderOp[spells.DiscoveryQuery, []spells.DiscoveredProject]{Family: "discovery", Name: "discover_projects", Encode: bridge.ObjectDiscoveryQuery, Decode: decoded[[]spells.DiscoveredProject](decode.ProviderFuncs, 19)}
+var DiscoverProjects = bridge.ProviderOp[spells.DiscoveryQuery, []spells.DiscoveredProject]{Family: "discovery", Name: "discover_projects", Encode: bridge.ObjectDiscoveryQuery, Decode: decoded[[]spells.DiscoveredProject](decode.ProviderFuncs, 20)}
 
 // QueueDescribe is the queue provider's required describe op.
 var QueueDescribe = bridge.ProviderOp[queuetypes.DescribeRequest, queuetypes.DescribeResult]{Family: "queue", Name: "describe", Encode: bridge.ObjectQueueDescribeRequest, Decode: decoded[queuetypes.DescribeResult](decode.QueueFuncs, 0)}

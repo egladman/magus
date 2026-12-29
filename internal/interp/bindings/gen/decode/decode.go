@@ -11602,6 +11602,7 @@ var ProviderFuncs = []ContractFunc{
 	{Name: "group_end", Returns: "Ack", Params: "target: Target, req: CIGroupEnd", Required: false, Decode: func(v vm.Value) (any, error) { return decodeProviderGroupEnd(v) }},
 	{Name: "annotate", Returns: "Ack", Params: "target: Target, req: CIAnnotation", Required: false, Decode: func(v vm.Value) (any, error) { return decodeProviderAnnotate(v) }},
 	{Name: "quote_prefixes", Returns: "Strings", Params: "target: Target, req: Empty", Required: false, Decode: func(v vm.Value) (any, error) { return decodeProviderQuotePrefixes(v) }},
+	{Name: "quote_substrings", Returns: "Strings", Params: "target: Target, req: Empty", Required: false, Decode: func(v vm.Value) (any, error) { return decodeProviderQuoteSubstrings(v) }},
 	{Name: "last_green_run", Returns: "GreenRun", Params: "target: Target, req: Empty", Required: false, Decode: func(v vm.Value) (any, error) { return decodeProviderLastGreenRun(v) }},
 	{Name: "enabled", Returns: "Ack", Params: "target: Target, req: Empty", Required: false, Decode: func(v vm.Value) (any, error) { return decodeProviderCacheEnabled(v) }},
 	{Name: "get_artifact", Returns: "Ack", Params: "target: Target, req: ArtifactRequest", Required: false, Decode: func(v vm.Value) (any, error) { return decodeProviderGetArtifact(v) }},
@@ -11693,6 +11694,16 @@ func decodeProviderQuotePrefixes(v vm.Value) (types.Strings, error) {
 		return out, err
 	}
 	out = xQuotePrefixes
+	return out, nil
+}
+
+func decodeProviderQuoteSubstrings(v vm.Value) (types.Strings, error) {
+	var out types.Strings
+	xQuoteSubstrings, err := decodeStrings(v, "quote_substrings")
+	if err != nil {
+		return out, err
+	}
+	out = xQuoteSubstrings
 	return out, nil
 }
 
