@@ -1,6 +1,7 @@
 package edit
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"fmt"
@@ -518,6 +519,13 @@ func (x *expander) spansByFile(owner int) map[string][]span {
 // reapply expands c alone over body, the text of rel once edited,
 // and returns the first site it would still make.
 func (x *expander) reapply(c types.SpliceChange, rel string, body []byte, texts map[string]string) (Site, bool) {
+	// optimization: skip absence diagnostics when checking convergence.
+	//   measured: BenchmarkSpliceLiteral/distinct/plan -47.34% (benchstat, n=10).
+	//   trade-off: literals still present require a second search.
+	//   assumes: an absent literal produces no sites.
+	if c.Syntax == types.MatchLiteral && !bytes.Contains(body, []byte(c.Old)) {
+		return Site{}, false
+	}
 	again := expander{root: x.root, files: map[string]readResult{rel: {body: body}}, texts: texts}
 	again.expand(c)
 	if len(again.out.Sites) == 0 {
@@ -577,16 +585,18 @@ func occurrences(content, s string) []int {
 // outside drops each n-byte occurrence that lies within an m-byte
 // occurrence starting at one of within.
 func outside(at []int, n int, within []int, m int) []int {
-	var out []int
+	// optimization: scan the two occurrence lists together.
+	//   measured: BenchmarkSpliceLiteral/suffix/plan -92.00% (benchstat, n=10).
+	//   trade-off: filtering overwrites at.
+	//   assumes: occurrences returns offsets in ascending order.
+	out := at[:0]
 	for _, a := range at {
-		inside := false
-		for _, w := range within {
-			if w <= a && a+n <= w+m {
-				inside = true
-				break
-			}
+		// Both lists are sorted. Once a replacement ends too early
+		// to contain this match it cannot contain a later match.
+		for len(within) > 0 && within[0]+m < a+n {
+			within = within[1:]
 		}
-		if !inside {
+		if len(within) == 0 || within[0] > a {
 			out = append(out, a)
 		}
 	}

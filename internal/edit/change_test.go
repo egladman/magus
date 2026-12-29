@@ -506,6 +506,14 @@ func (s *ExpandSuite) TestACollapseThatConvergesIsOneSite() {
 	s.Len(x.Sites, 1)
 }
 
+func (s *ExpandSuite) TestOnlyFullyContainedMatchesAreSkipped() {
+	// For aa -> aaaaa, the last pair in each run crosses the end of
+	// an already-applied replacement and still counts as a bare match.
+	const text = "aa aaaaaa aaaaaa aa"
+	at := occurrences(text, "aa")
+	s.Equal([]int{0, 7, 14, 17}, outside(at, 2, occurrences(text, "aaaaa"), 5))
+}
+
 func (s *ExpandSuite) TestNewHoldingOldConverges() {
 	x := s.expand(map[string]string{"a.go": "a a\n"}, replaceAll("a.go", "a", "ab"))
 

@@ -234,6 +234,99 @@ func TestAScriptNamesResultWithNoImport(t *testing.T) {
 	require.NoError(t, sess.Exec(ctx, bareResultScript))
 }
 
+// BenchmarkSplice times one literal replacement per file outside version
+// control. Perl starts once per batch. Its child allocations are invisible
+// to Go, and it offers no plan or rollback.
+func BenchmarkSplice(b *testing.B) {
+	for _, size := range []struct{ files, bytes int }{
+		{1, 128}, {1, 1 << 20}, {32, 4096},
+	} {
+		name := fmt.Sprintf("%dx%dB", size.files, size.bytes)
+		for _, engine := range []string{"BuzzWarm", "BuzzCold", "Perl"} {
+			b.Run(fmt.Sprintf("%s/%s", name, engine), func(b *testing.B) {
+				b.Chdir(b.TempDir())
+				paths := make([]string, size.files)
+				for i := range paths {
+					paths[i] = fmt.Sprintf("input%d.txt", i)
+				}
+				run := spliceRunner(b, engine, paths)
+				before := []byte(strings.Repeat("padding\n", size.bytes/8-1) + "oldName\n")
+				after := bytes.Replace(before, []byte("oldName"), []byte("newName"), 1)
+				b.SetBytes(int64(len(paths) * len(before)))
+				for b.Loop() {
+					b.StopTimer()
+					for _, path := range paths {
+						require.NoError(b, os.WriteFile(path, before, 0o700))
+					}
+					b.StartTimer()
+					run()
+					b.StopTimer()
+					for _, path := range paths {
+						got, err := os.ReadFile(path)
+						require.NoError(b, err)
+						if !bytes.Equal(got, after) {
+							b.Fatalf("%s: wrong replacement", path)
+						}
+						info, err := os.Stat(path)
+						require.NoError(b, err)
+						require.Equal(b, os.FileMode(0o700), info.Mode().Perm())
+					}
+					b.StartTimer()
+				}
+			})
+		}
+	}
+}
+
+func spliceRunner(b *testing.B, engine string, paths []string) func() {
+	ctx := b.Context()
+	if engine == "Perl" {
+		args := append([]string{"-pi", "-e", "s/oldName/newName/"}, paths...)
+		return func() {
+			if output, err := exec.CommandContext(ctx, "perl", args...).CombinedOutput(); err != nil || len(output) != 0 {
+				b.Fatalf("perl: %v %s", err, output)
+			}
+		}
+	}
+
+	src := fmt.Sprintf(`import "splice";
+
+fun main(args: [str]) > void !> any {
+    final change = splice\replaceAcross(["%s"], old: "oldName", new: "newName");
+    final applied = splice\apply(splice\plan([change]));
+    if (applied.error -> err) { throw err.message; }
+}
+`, strings.Join(paths, `", "`))
+	// Cold includes reading the script, session setup, compilation, main
+	// and teardown in the existing Go process. Warm times only calling main.
+	if engine == "BuzzCold" {
+		require.NoError(b, os.WriteFile("edit.buzz", []byte(src), 0o600))
+		return func() {
+			_, warnings, err := RunScriptMain(ctx, ".", "edit.buzz")
+			if err != nil || len(warnings) != 0 {
+				b.Fatalf("Buzz: %v %v", err, warnings)
+			}
+		}
+	}
+
+	prelude, err := std.PreludeOption()
+	require.NoError(b, err)
+	sess := buzz.NewSession(ctx, prelude)
+	b.Cleanup(func() { require.NoError(b, sess.Close()) })
+	sess.SetIncludeDirs([]string{"."})
+	RegisterModules(ctx, sess)
+	RegisterMagusNamespace(ctx, sess)
+	require.NoError(b, registerSpellSourceModules(sess))
+	require.NoError(b, sess.Exec(ctx, src))
+	require.Empty(b, sess.Warnings())
+	mainFn := sess.GetGlobal("main")
+	return func() {
+		if _, err := sess.CallValue(ctx, mainFn, []vm.Value{vm.ListValue(nil)}); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 // TestAnExplicitResultImportStillChecks keeps a script that still writes the import
 // free of diagnostics beside the prelude.
 func TestAnExplicitResultImportStillChecks(t *testing.T) {
