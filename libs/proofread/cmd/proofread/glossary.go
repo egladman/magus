@@ -10,24 +10,22 @@ import (
 	"github.com/egladman/magus/libs/proofread"
 )
 
-func glossaryCommand() command.Command {
-	var stdin bool
+var glossaryStdin bool
 
-	return command.Command{
-		Name:  "glossary",
-		Short: "report project terms and exact matches in a separate text's findings",
-		Usage: "proofread glossary --stdin",
-		Flags: []command.Flag{
-			{Name: "stdin", Kind: command.Bool, Default: false, Doc: "read one JSON object with documents, optional symbols, kind and text", Target: &stdin},
-		},
-		Run: func(_ context.Context, inv command.Invocation) error {
-			if !stdin || len(inv.Args) != 0 {
-				return reported(failure(inv.Stderr, errors.New("use proofread glossary --stdin")))
-			}
+var glossaryCmd = command.Command{
+	Name:  "glossary",
+	Short: "report project terms and exact matches in a separate text's findings",
+	Usage: "proofread glossary --stdin",
+	Flags: []command.Flag{
+		{Name: "stdin", Kind: command.Bool, Default: false, Doc: "read one JSON object with documents, optional symbols, kind and text", Target: &glossaryStdin},
+	},
+	Run: func(_ context.Context, inv command.Invocation) error {
+		if !glossaryStdin || len(inv.Args) != 0 {
+			return reported(failure(inv.Stderr, errors.New("use proofread glossary --stdin")))
+		}
 
-			return reported(runGlossary(inv.Stdin, inv.Stdout, inv.Stderr))
-		},
-	}
+		return reported(runGlossary(inv.Stdin, inv.Stdout, inv.Stderr))
+	},
 }
 
 type termReport struct {

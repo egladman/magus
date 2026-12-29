@@ -11,7 +11,7 @@ import (
 func termExamples() GlossarySources {
 	return GlossarySources{
 		Documents: map[string]string{
-			"a.md": "Architecture Review Council (ARC) approves.\n\nWe turn the train green today.\n\nA spell means a recipe.\n\nTry ShipIt.",
+			"a.md": "Architecture Review Council (ARC) approves.\n\nWe turn the train green today.\n\nA spell means a charm.\n\nTry ShipIt.",
 			"b.md": "ARC (automatic reference counting) frees objects.\n\nPlease turn the train green now.\n\nCompare shipit.",
 			"c.md": "Our arc bends.\n\nAn unrelated phrase (BAD).",
 		},
@@ -30,7 +30,7 @@ func TestGlossary(t *testing.T) {
 		t.Fatalf("acronym: %+v", arc)
 	}
 
-	if got := terms.terms["spell"]; got == nil || !slices.Equal(got.Definitions, []TermDefinition{{"a.md", 5, "a recipe"}}) {
+	if got := terms.terms["spell"]; got == nil || !slices.Equal(got.Definitions, []TermDefinition{{"a.md", 5, "a charm"}}) {
 		t.Fatalf("definition: %+v", got)
 	}
 
