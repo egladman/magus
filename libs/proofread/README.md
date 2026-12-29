@@ -16,6 +16,25 @@ The [user guide](https://eli.gladman.cc/magus/guides/proofread/) covers
 installation, hooks, custom kinds, and rule settings. Use
 `proofread explain <rule>` to see why a rule fired.
 
+## Propose a spelling change
+
+Enable the glossary with `{"rules":{"terms":"deny"}}` in `decisions.json`.
+From the workspace root run
+`proofread reference --fix --decisions decisions.json docs/page.md`.
+Pass one slash-separated relative file path. The command writes a single
+Splice Fix as JSON to stdout and leaves the page untouched. It exits 2
+with a diagnostic if no term needs changing or any match is ambiguous,
+protected, or on a line changed by Markdown processing.
+
+In Go, pass the original UTF-8 file contents. Each edit carries the SHA-256
+digest of the whole file, including line endings. Lines and byte columns
+start at 1. LF starts a new line. The end is exclusive.
+
+```go
+rules := map[proofread.Rule]proofread.Decision{proofread.RuleTerms: proofread.DecisionDeny}
+fix, err := proofread.SuggestFix(path, text, proofread.KindReference, proofread.WithDecisions(rules))
+```
+
 ## Check a runbook
 
 Save this policy as `decisions.json` and run
