@@ -24,7 +24,7 @@ func TestEnumPrecedentFamilyClosesItsSet(t *testing.T) {
 func TestEnumSpliceSetsClose(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, []string{"create", "replace", "remove", "move", "patch", "json-patch"}, ChangeKind("").Values())
+	assert.Equal(t, []string{"create", "replace", "remove", "move", "patch", "fix", "json-patch"}, ChangeKind("").Values())
 	assert.Equal(t, []string{"once", "every"}, ReplaceCount("").Values())
 	assert.Equal(t, []string{"literal", "regex"}, MatchSyntax("").Values())
 	assert.Equal(t, []string{"regular", "executable"}, FileMode("").Values())
@@ -36,6 +36,7 @@ func TestEnumSpliceSetsClose(t *testing.T) {
 			MatchRegex.Valid(), MatchSyntax("glob").Valid(),
 			FileExecutable.Valid(), FileMode("0755").Valid(),
 		})
+	assert.True(t, ChangeFix.Valid())
 	assert.Equal(t, "unset", ChangeKind("").String())
 }
 
