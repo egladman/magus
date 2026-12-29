@@ -1,0 +1,40 @@
+import "assert";
+import "encoding/json";
+import "finding" as finding;
+import "fix" as fix;
+import "lockfiles-are-sorted" as lockfiles;
+import "runner" as runner;
+import "support" as support;
+
+test "a stamped suggestion encodes a complete Splice Fix in ProtoJSON" {
+    final files = support\fixture({"docs/tools.lock": "# tools\r\nz\r\na\r\n"}).value!;
+    final got = lockfiles\check(files, settings: {<str: any>});
+    final f: finding\Finding = runner\stamped(lockfiles\lockfiles(), f: got[0]);
+    assert\equal(f.path, want: "docs/tools.lock", message: "workspace path");
+    assert\equal(f.line, want: 3, message: "offending entry");
+    final want = "\{\"api_version\":\"magus.splice/v1alpha1\",\"edits\":[\{"
+        + "\"digest\":\"sha256:2521bc5688b948ab7ddae7999e31294bf017d5e9b2257105f4659f49d1cb4697\","
+        + "\"end\":\{\"column\":2,\"line\":3\},\"expected\":\"z\\r\\na\",\"path\":\"docs/tools.lock\","
+        + "\"replacement\":\"a\\r\\nz\",\"start\":\{\"column\":1,\"line\":2\}\}]\}";
+    assert\equal(json\stringify(f.suggestion!), want: want, message: "both entries and their separator");
+}
+
+test "byte columns and empty strings survive insertion and deletion" {
+    final insert = fix\replace("a", source: "é\n", start: 2, stop: 2, replacement: "!");
+    assert\equal(insert.start.column, want: 3, message: "UTF-8 byte column");
+    assert\equal(insert.end.column, want: 3, message: "empty range");
+    assert\equal(insert.expected, want: "", message: "insertion");
+    final delete = fix\replace("a", source: "é\n", start: 0, stop: 3, replacement: "");
+    assert\equal(delete.end.line, want: 2, message: "EOF after LF");
+    assert\equal(delete.end.column, want: 1, message: "exclusive");
+    assert\equal(delete.replacement, want: "", message: "deletion");
+}
+
+test "duplicates and longer blocks get advice alone" {
+    final files = support\fixture({"a.lock": "a\na\n# next\nc\nb\na"}).value!;
+    final got: [finding\Finding] = lockfiles\check(files, settings: {<str: any>});
+    assert\equal(got.len(), want: 3, message: "all findings retained");
+    foreach (f in got) {
+        assert\equal(f.suggestion, want: null, message: "ambiguous swap");
+    }
+}

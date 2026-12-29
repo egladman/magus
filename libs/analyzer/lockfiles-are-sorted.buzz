@@ -7,6 +7,8 @@ import "strings";
 import "magus/lint";
 import "analyzer" as analyzer;
 import "adapter" as adapter;
+import "finding" as finding;
+import "fix" as fix;
 import "support" as support;
 
 // NAME is the analyzer's name, which a workspace's analyzers.yaml keys.
@@ -14,8 +16,9 @@ export final NAME = "lockfiles-are-sorted";
 
 // lockfiles is the analyzer over reads, by default every .lock file.
 export fun lockfiles(reads: [str] = ["**/*.lock"]) > analyzer\Analyzer {
-    return adapter\configured(NAME, tier: analyzer\Tier.mechanical, fix: "Sort the entries of each block.",
-        source: "libs/analyzer/lockfiles-are-sorted.buzz", reads: reads, check: check);
+    return analyzer\check(NAME, tier: analyzer\Tier.mechanical, fix: "Sort the entries of each block.",
+        source: "libs/analyzer/lockfiles-are-sorted.buzz", files: reads, reach: analyzer\Reach.workspace,
+        run: fun (input: analyzer\Input) > [finding\Finding] !> any => check(adapter\paths(input.files), settings: input.settings));
 }
 
 // encoderOrdered is the encoder-ordered setting, lockfile path to reason.
@@ -28,40 +31,61 @@ export fun encoderOrdered(settings: {str: any}) > {str: str} {
     return reasons;
 }
 
-export fun check(files: [Path], settings: {str: any}) > [Finding] !> any {
+fun boundary(line: str) > bool {
+    final entry = line.trim();
+    return entry == "" or entry.startsWith("#");
+}
+
+// swap offers a complete repair only for a block of two distinct entries.
+// Leave indentation, trailing whitespace and the original line endings in place.
+fun swap(path: str, source: str, lines: [str], i: int, offset: int, prev: str, entry: str) > fix\Fix? {
+    if (prev == entry or (i > 1 and !boundary(lines[i - 2])) or (i + 1 < lines.len() and !boundary(lines[i + 1]))) {
+        return null;
+    }
+    final start = offset - lines[i - 1].len() - 1 + lines[i - 1].indexOf(prev)!;
+    final second = offset + lines[i].indexOf(entry)!;
+    final separator = source.sub(start + prev.len(), len: second - start - prev.len());
+    return fix\Fix{ edits = [fix\replace(path, source: source, start: start, stop: second + entry.len(),
+        replacement: entry + separator + prev)] };
+}
+
+export fun check(files: [Path], settings: {str: any}) > [finding\Finding] !> any {
     final ordered = encoderOrdered(settings);
-    final found = mut [<Finding>];
+    final found = mut [<finding\Finding>];
     final exempted = mut {<str: bool>};
     foreach (f in files) {
         if (ordered[f.value] != null) {
             exempted[f.value] = true;
             continue;
         }
-        var prev = "";
-        var n = 0;
         final readResult = support\read(f);
         if (readResult.error != null) {
             throw readResult.error!.message;
         }
-        foreach (line in readResult.value!.split("\n")) {
-            n = n + 1;
+        final source = readResult.value!;
+        final lines = source.split("\n");
+        var prev = "";
+        var offset = 0;
+        foreach (i, line in lines) {
             final entry = line.trim();
-            if (entry == "" or entry.startsWith("#")) {
+            if (boundary(line)) {
                 prev = "";
-                continue;
+            } else {
+                if (prev != "" and strings\compare(entry, b: prev) <= 0) {
+                    found.append(finding\Finding{ path = f.value, line = i + 1,
+                        message = "lockfile entry out of byte order (or duplicated) within its block: " + entry + " follows " + prev,
+                        fix = "Move the entry to its sorted place; a comment line starts a new block.",
+                        suggestion = swap(f.value, source: source, lines: lines, i: i, offset: offset, prev: prev, entry: entry) });
+                }
+                prev = entry;
             }
-            if (prev != "" and strings\compare(entry, b: prev) <= 0) {
-                found.append(Finding{ path = f.value, line = n,
-                    message = "lockfile entry out of byte order (or duplicated) within its block: " + entry + " follows " + prev,
-                    hint = "Move the entry to its sorted place; a comment line starts a new block." });
-            }
-            prev = entry;
+            offset = offset + line.len() + 1;
         }
     }
     foreach (p in support\sorted(ordered.keys())) {
         if (exempted[p] == null) {
-            found.append(Finding{ path = p, message = "encoder-ordered names " + p + ", which is not in the tree",
-                hint = "Delete the entry from {NAME}.settings.encoder-ordered in analyzers.yaml." });
+            found.append(finding\Finding{ path = p, message = "encoder-ordered names " + p + ", which is not in the tree",
+                fix = "Delete the entry from {NAME}.settings.encoder-ordered in analyzers.yaml." });
         }
     }
     return found;
@@ -87,5 +111,5 @@ test "an entry out of order or duplicated is reported at its line" {
 }
 
 test "an exemption naming no lockfile is stale" {
-    assert\equal(support\messages(check([<Path>], settings: BUF)), want: ["encoder-ordered names proto/buf.lock, which is not in the tree"], message: "stale");
+    assert\equal(check([<Path>], settings: BUF)[0].message, want: "encoder-ordered names proto/buf.lock, which is not in the tree", message: "stale");
 }

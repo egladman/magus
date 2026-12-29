@@ -18,6 +18,19 @@ reports each problem with a location and a fix.
 
 Run `magus buzz analyzers.buzz -- --only <name>` to try one check.
 
+## Suggest an edit
+
+Keep the human-readable `fix` and set `Finding.suggestion` when the check
+knows the exact change. Import [fix](fix.buzz) as `fix`. For example, to
+replace the first three bytes of `source`, use
+`fix\Fix{ edits = [fix\replace("a.md", source: source, start: 0, stop: 3, replacement: "new")] }`.
+
+Use workspace-relative slash paths and zero-based byte offsets at UTF-8
+boundaries. The end is exclusive. The helper hashes the original file and
+derives the expected text and one-based line and byte columns. Serialize
+the suggestion with `json\stringify` to propose all edits together.
+The runner never applies them.
+
 ## Watch a run
 
 The runner logs to stderr as each check finishes, with its time and file
