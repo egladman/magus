@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/libs/codec"
@@ -249,8 +250,9 @@ func (s *PruneSuite) TestOpenPrunesAtItsRetention() {
 // A store whose housekeeping fails still opens, and the caller hears why.
 func (s *PruneSuite) TestOpenHandsAFailedPruneToPruneErrors() {
 	s.writeAged("ancient", 400*24*time.Hour, []Record{s.result("ancient", 1, 400*24*time.Hour)})
-	s.Require().NoError(os.Chmod(s.dir, 0o500))
-	s.T().Cleanup(func() { s.Require().NoError(os.Chmod(s.dir, 0o700)) })
+	t, dir := s.T(), s.dir
+	s.Require().NoError(os.Chmod(dir, 0o500))
+	t.Cleanup(func() { assert.NoError(t, os.Chmod(dir, 0o700)) })
 
 	var heard []error
 	cfg := testConfig(s.T(), s.dir, "current", InvocationStart{})

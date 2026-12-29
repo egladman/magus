@@ -10,6 +10,7 @@ import (
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -71,7 +72,8 @@ func (s *lowering) session(modules map[string]Module, host map[string]string) *b
 		s.Require().NoError(os.WriteFile(path, []byte(m.Source), 0o644))
 	}
 	sess := buzz.NewSession(s.T().Context())
-	s.T().Cleanup(func() { s.Require().NoError(sess.Close()) })
+	t := s.T()
+	t.Cleanup(func() { assert.NoError(t, sess.Close()) })
 	buzzstd.Register(sess)
 	sess.SetIncludeDirs([]string{dir})
 	return sess

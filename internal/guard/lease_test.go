@@ -1383,7 +1383,8 @@ func (s *UpdateTargetLeaseSuite) refuse(l updateLease, command string) denial {
 		locked := filepath.Join(root, "docs/guides/locked")
 		s.Require().NoError(os.Chmod(locked, 0o000))
 		// The temp dir's removal needs to read it again.
-		s.T().Cleanup(func() { s.NoError(os.Chmod(locked, 0o755)) })
+		t := s.T()
+		t.Cleanup(func() { assert.NoError(t, os.Chmod(locked, 0o755)) })
 	}
 	var op spell.Command
 	if l.scoped {
