@@ -62,10 +62,10 @@ if result.SuggestB {
 
 [See the working example](personal_example_test.go) with synthetic labels.
 
-| Ask | Set `Source` to | Choose one question |
-| --- | --- | --- |
-| The author | `author` | `preference` |
-| An independent reader | `reader` | `warmth`, `excitement`, `directness` or `blame` |
+| Ask                   | Set `Source` to | Choose one question                             |
+| --------------------- | --------------- | ----------------------------------------------- |
+| The author            | `author`        | `preference`                                    |
+| An independent reader | `reader`        | `warmth`, `excitement`, `directness` or `blame` |
 
 Use English and separate chat, review and checklist labels. Verify each
 source. Record `A`, `B`, `tie` for both or neither, or `unsure` for missing
