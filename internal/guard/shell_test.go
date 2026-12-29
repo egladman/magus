@@ -2689,35 +2689,38 @@ func (s *GradeEditSuite) workspace(rel, role string) *typestest.MockWorkspaceRep
 	return ws
 }
 
-func (s *GradeEditSuite) grade(ws types.WorkspaceRepository, rel string, o editGrade) (string, string) {
-	return gradeEdit(s.testContext(), Dependencies{}, ws, rel, []byte("package x\n"), []byte("package y\n"), o)
+func (s *GradeEditSuite) grade(ctx context.Context, ws types.WorkspaceRepository, rel string) (string, string) {
+	g := EditGrader{Workspace: ws}
+	return g.grade(ctx, Dependencies{}, rel, []byte("package x\n"), []byte("package y\n"))
 }
 
 func (s *GradeEditSuite) TestADeclaredOutputIsRefusedWithNoRule() {
-	rule, reason := s.grade(s.workspace("internal/ledger/store.go", diff.RoleOutput), "internal/ledger/store.go", editGrade{})
+	rule, reason := s.grade(s.testContext(), s.workspace("internal/ledger/store.go", diff.RoleOutput), "internal/ledger/store.go")
 	s.Empty(rule)
 	s.Equal("a declared output of .:gen: change its source and regenerate it", reason)
 }
 
 func (s *GradeEditSuite) TestATargetRunWritesItsDeclaredOutput() {
-	rule, reason := s.grade(s.workspace("cmd/magus/main.go", diff.RoleOutput), "cmd/magus/main.go", editGrade{InRun: true})
+	ctx := types.WithActiveDispatch(s.testContext(), &types.ActiveDispatch{})
+	rule, reason := s.grade(ctx, s.workspace("cmd/magus/main.go", diff.RoleOutput), "cmd/magus/main.go")
 	s.Empty(rule+reason, "the lease would refuse it, and the run's output passes before it is asked")
 }
 
 func (s *GradeEditSuite) TestAnUnclassifiedPathIsRefusedEvenInARun() {
 	ws := typestest.NewMockWorkspaceRepository(s.T())
 	ws.EXPECT().ClassifyFiles(mock.Anything, []string{"a.go"}).Return(nil, errors.New("no graph"))
-	_, reason := s.grade(ws, "a.go", editGrade{InRun: true})
+	ctx := types.WithActiveDispatch(s.testContext(), &types.ActiveDispatch{})
+	_, reason := s.grade(ctx, ws, "a.go")
 	s.Equal("could not classify it against the workspace's declarations: no graph", reason)
 }
 
 func (s *GradeEditSuite) TestASourceOutsideTheLeaseMeetsTheLeaseRule() {
-	rule, reason := s.grade(s.workspace("cmd/magus/main.go", "source"), "cmd/magus/main.go", editGrade{})
+	rule, reason := s.grade(s.testContext(), s.workspace("cmd/magus/main.go", "source"), "cmd/magus/main.go")
 	s.Equal(string(denyRuleLeaseWrite), rule, reason)
 }
 
 func (s *GradeEditSuite) TestASourceInsideTheLeasePasses() {
-	rule, reason := s.grade(s.workspace("internal/ledger/store.go", "source"), "internal/ledger/store.go", editGrade{})
+	rule, reason := s.grade(s.testContext(), s.workspace("internal/ledger/store.go", "source"), "internal/ledger/store.go")
 	s.Empty(rule + reason)
 }
 
@@ -2755,7 +2758,7 @@ func (s *GradeEditSuite) TestTheCheckoutBindingNamesTheLease() {
 func (s *GradeEditSuite) TestAnUnreadLeaseStoreRefusesLoudly() {
 	s.T().Setenv(recorder.EnvBaggage, "")
 	s.layers = append(s.layers, snapshotLayer(jobs.Snapshot{Err: errors.New("store locked")}))
-	_, reason := s.grade(s.workspace("docs/readme.md", "source"), "docs/readme.md", editGrade{})
+	_, reason := s.grade(s.testContext(), s.workspace("docs/readme.md", "source"), "docs/readme.md")
 	s.Contains(reason, "store locked")
 }
 

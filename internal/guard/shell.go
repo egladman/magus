@@ -772,35 +772,6 @@ func judgeEdit(ctx context.Context, deps Dependencies, root, rel string, before,
 	return v
 }
 
-// editGrade says how gradeEdit grades one rewrite.
-type editGrade struct {
-	// DryRun judges as [Request.DryRun] does.
-	DryRun bool
-	// InRun passes a declared output:
-	// a target run is how one gets made.
-	InRun bool
-}
-
-// gradeEdit refuses a declared output before asking judgeEdit.
-// A pass returns two empty strings. An output refusal has no rule.
-func gradeEdit(ctx context.Context, deps Dependencies, ws types.WorkspaceRepository, rel string, before, after []byte, o editGrade) (rule, reason string) {
-	output, reason := declaredOutput(ctx, ws, rel)
-	switch {
-	case output && o.InRun:
-		return "", ""
-	case reason != "":
-		return "", reason
-	}
-	v := judgeEdit(ctx, deps, ws.Root(), rel, before, after, o.DryRun)
-	switch v.Decision {
-	case verdict.Deny, verdict.Ask:
-		return v.Rule, strings.TrimSpace(v.Reason)
-	case "", verdict.Defer, verdict.Advise:
-		return "", ""
-	}
-	return v.Rule, fmt.Sprintf("cannot grade edit: unknown decision %q", v.Decision)
-}
-
 // declaredOutput reports a path the workspace declares as an output,
 // with the reason a hand edit of it is refused.
 // A failed classification refuses too:
