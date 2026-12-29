@@ -294,6 +294,7 @@ type Session struct {
 	// compiler (CompileOptions.EntryTypes), in order for the checker (checkShared).
 	entryTypes     map[string]*ast.ObjectDecl
 	entryTypeDecls []ast.Node
+	testSibling    *ast.Program
 	// declaredNamespaces maps a flat-imported module's full `namespace a\b\c`
 	// path to the import path that first claimed it. Upstream Buzz exposes a
 	// no-alias import's exports under this declared path and rejects two imports
@@ -1414,6 +1415,7 @@ func (s *Session) compileShared(ctx context.Context, code string) (*vmpackage.Ch
 		ModuleTypes: s.importedModuleTypes,
 		ModuleScope: s.moduleScope(code),
 		SourceFile:  s.sourceFile,
+		skipSibling: len(s.siblingStatements(prog)),
 		home:        home,
 		homes:       s.declHomes,
 	})
@@ -1590,6 +1592,45 @@ func (s *Session) keepEntryTypes(prog *ast.Program, chunk *vmpackage.Chunk) {
 	}
 }
 
+// SetTestSibling makes an already checked production file visible to the
+// test entry in the same namespace. Use a fresh session per suite. Imports
+// never inherit these declarations, even if they share the namespace.
+func (s *Session) SetTestSibling(prog *ast.Program) {
+	s.testSibling = prog
+}
+
+func (s *Session) siblingStatements(prog *ast.Program) []ast.Node {
+	if s.testSibling == nil || s.collectImportPrivate {
+		return nil
+	}
+	ns := programNamespace(prog)
+	if len(ns) == 0 || !slices.Equal(ns, programNamespace(s.testSibling)) {
+		return nil
+	}
+	return s.testSibling.Stmts
+}
+
+// The sibling has already run in its own chunk. The checker and the
+// compiler need its declarations, but emitting them again would repeat
+// initializers and attribute their coverage to the test file.
+func prependSibling(prog *ast.Program, sibling []ast.Node) []typeError {
+	names := make(map[string]bool)
+	for _, stmt := range sibling {
+		if name, _ := topLevelPrivate(stmt); name != "" {
+			names[name] = true
+		}
+	}
+	var errs []typeError
+	for _, stmt := range prog.Stmts {
+		if name, _ := topLevelPrivate(stmt); names[name] {
+			pos := ast.NodePos(stmt)
+			errs = append(errs, typeError{Line: pos.Line, Col: pos.Col, Msg: "duplicate declaration of " + name + " in test and sibling"})
+		}
+	}
+	prog.Stmts = slices.Concat(sibling, prog.Stmts)
+	return errs
+}
+
 // withEntryTypes returns prog as a later chunk's checker should see it: the
 // types earlier chunks kept (keepEntryTypes) declared ahead of its own
 // statements, minus any it declares again. Only a namespace-less prog gets them.
@@ -1712,6 +1753,11 @@ func (s *Session) checkShared(ctx context.Context, code string) (prog *ast.Progr
 			continue
 		}
 		globals = append(globals, name)
+	}
+	if sibling := s.siblingStatements(prog); len(sibling) > 0 {
+		if errs := prependSibling(prog, sibling); len(errs) > 0 {
+			return prog, errs, warnings, nil
+		}
 	}
 	checkStart := time.Now()
 	s.syncHostTypes()
@@ -3183,6 +3229,13 @@ func (s *Session) rememberModuleType(boundName string, d ast.Node) {
 		s.importedModuleTypes = map[string][]ast.Node{}
 	}
 	s.importedModuleTypes[boundName] = append(s.importedModuleTypes[boundName], d)
+}
+
+// InNamespace reports whether src opens with the specified namespace,
+// even if a later declaration fails to parse.
+func InNamespace(src, name string) bool {
+	s := Session{embedded: true}
+	return name != "" && strings.Join(s.declaredNamespace(src), "\\") == name
 }
 
 // declaredNamespace returns the segments of a module's leading `namespace a\b\c`

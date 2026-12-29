@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/egladman/magus/internal/log/attr"
@@ -78,6 +79,15 @@ func (r *ScriptRunner) CheckFile(ctx context.Context, path string, embedded bool
 
 // CheckSource checks host-owned code with the same diagnostics as a file.
 func (r *ScriptRunner) CheckSource(ctx context.Context, resolved string, data []byte, embedded bool) ([]buzz.Diagnostic, error) {
+	code := string(data)
+	sibling, err := testSibling(resolved, code)
+	if err != nil {
+		return nil, err
+	}
+	hostCode := code
+	if sibling.path != "" {
+		hostCode += "\n" + sibling.code
+	}
 	prelude, err := std.PreludeOption()
 	if err != nil {
 		return nil, err
@@ -85,7 +95,7 @@ func (r *ScriptRunner) CheckSource(ctx context.Context, resolved string, data []
 	opts := []buzz.Option{prelude}
 	// A file importing a spell module is only ever loaded by the workspace loader,
 	// which reads it embedded, so --check judges it by those rules and not upstream's.
-	if embedded || ImportsSpell(string(data)) {
+	if embedded || ImportsSpell(code) || (sibling.path != "" && ImportsSpell(sibling.code)) {
 		opts = append(opts, buzz.WithEmbedded())
 	}
 	sess := buzz.NewSession(ctx, opts...)
@@ -99,7 +109,7 @@ func (r *ScriptRunner) CheckSource(ctx context.Context, resolved string, data []
 	// imported module's top level, which Diagnostics executes; that is incidental to
 	// the answer and must not be mixed into stdout with it.
 	addProfileObserver(ctx, sess)
-	lateErr, err := r.installHost(ctx, sess, string(data), os.Stderr)
+	lateErr, err := r.installHost(ctx, sess, hostCode, os.Stderr)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +118,20 @@ func (r *ScriptRunner) CheckSource(ctx context.Context, resolved string, data []
 	// magus.yaml override applies: every import binds the spell this build ships.
 	r.Host.RegisterSpellImports(sess)
 
-	diags := sess.Diagnostics(string(data))
+	var diags []buzz.Diagnostic
+	if sibling.path != "" {
+		sibling.prepare(sess)
+		diags = sess.Diagnostics(sibling.code)
+		for i := range diags {
+			if diags[i].File == "" {
+				diags[i].File = sibling.path
+			}
+		}
+		sibling.activate(sess)
+	}
+	if !slices.ContainsFunc(diags, func(d buzz.Diagnostic) bool { return d.Severity != buzz.SeverityWarning }) {
+		diags = append(diags, sess.Diagnostics(code)...)
+	}
 	if err := lateErr(); err != nil {
 		return nil, err
 	}
