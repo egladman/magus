@@ -235,7 +235,7 @@ func fixSites(ctx context.Context, root, payload string) ([]edit.Site, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if !fs.ValidPath(e.Path) || e.Path == "." || strings.ContainsAny(e.Path, "\\:\x00") || !filepath.IsLocal(e.Path) {
+		if !fs.ValidPath(e.Path) || e.Path == "." || strings.ContainsAny(e.Path, "\\:\x00\r\n") || !filepath.IsLocal(e.Path) {
 			return nil, fmt.Errorf("fix edit %d: expected a workspace-relative slash path, got %q", i+1, e.Path)
 		}
 		if e.Digest == "" || e.Start == nil || e.End == nil || e.Expected == nil || e.Replacement == nil {
@@ -553,6 +553,16 @@ func editRefused(refused []types.Refusal) types.Diagnostic {
 	}
 }
 
+// spliceLines preserves CRLF and marks a missing final LF so a preview
+// can show a change to line endings alone.
+func spliceLines(body []byte) []string {
+	lines := splitDiffLines(string(body))
+	if len(body) > 0 && body[len(body)-1] != '\n' {
+		lines[len(lines)-1] += "\n\\ No newline at end of file\n"
+	}
+	return lines
+}
+
 // SpliceDiff is splice\diff. It renders the tree as it reads now, so
 // a file changed since the plan diffs as it would be written.
 func SpliceDiff(ctx context.Context, plan types.Plan, opts types.DiffOptions) (types.Result[string], error) {
@@ -589,7 +599,7 @@ func SpliceDiff(ctx context.Context, plan types.Plan, opts types.DiffOptions) (t
 	}
 	for _, rel := range slices.Sorted(maps.Keys(seen)) {
 		c := seen[rel]
-		patch, err := DiffUnified(ctx, string(c.before), string(c.after), rel, "edited", contextLines)
+		patch, err := unifiedDiff(spliceLines(c.before), spliceLines(c.after), rel, "edited", contextLines)
 		if err != nil {
 			return types.Fail[string](types.Diagnostic{Message: fmt.Sprintf("%s: no diff: %v", rel, err)}), nil
 		}

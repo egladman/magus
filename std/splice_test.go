@@ -449,6 +449,33 @@ func (s *SpliceModuleSuite) TestFixPreviewAndApply() {
 	s.Equal("cats", s.read("two"))
 }
 
+func (s *SpliceModuleSuite) TestFixPreviewPreservesLineEndings() {
+	ctx := s.inRoot()
+	s.write("one", "a\r\n")
+	s.write("two", "b")
+	removeCR := fixEdit("one", "a\r\n", 2, 3, "\r", "")
+	addLF := fixEdit("two", "b", 2, 2, "", "\n")
+	for _, edits := range [][]string{{removeCR}, {removeCR, addLF}} {
+		plan := s.plan(ctx, s.fix(edits...))
+		s.Require().Empty(plan.Refused)
+		preview, err := SpliceDiff(ctx, plan, types.DiffOptions{})
+		s.Require().NoError(err)
+		s.Require().True(preview.IsOk())
+		s.Contains(preview.Value, "-a\r\n+a\n")
+		if len(edits) > 1 {
+			s.Contains(preview.Value, "-b\n\\ No newline at end of file\n+b\n")
+		}
+	}
+}
+
+func (s *SpliceModuleSuite) TestFixRejectsMultilineDiffLabels() {
+	for _, path := range []string{"one\n+++ two", "one\r--- two"} {
+		s.write(path, "a")
+		change := s.fix(fixEdit(path, "a", 1, 2, "a", "b"))
+		s.NotEmpty(s.plan(s.inRoot(), change).Refused)
+	}
+}
+
 func (s *SpliceModuleSuite) TestFixRefusesEntireProposal() {
 	ctx := s.inRoot()
 	const body = "éab\n"
