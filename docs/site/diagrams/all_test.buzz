@@ -1,25 +1,26 @@
+namespace diagrams;
+
 import "assert";
 import "fs";
 import "magus/diagram";
-import "site/diagrams/all" as diagrams;
 
 test "the stamp skips an XML declaration" {
-    assert\equal(diagrams\stamped("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg a=\"1\"><g/></svg>", id: "x", stamp: "s"),
+    assert\equal(stamped("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg a=\"1\"><g/></svg>", id: "x", stamp: "s"),
         want: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg a=\"1\"><metadata>\{\"diagram\":\"x\",\"stamp\":\"s\"}</metadata><g/></svg>",
         message: "after the root tag");
 }
 
 test "the stamp lands inside the svg element" {
-    assert\equal(diagrams\stamped("<svg a=\"1\"><g/></svg>", id: "x", stamp: "sha256:0"),
+    assert\equal(stamped("<svg a=\"1\"><g/></svg>", id: "x", stamp: "sha256:0"),
         want: "<svg a=\"1\"><metadata>\{\"diagram\":\"x\",\"stamp\":\"sha256:0\"}</metadata><g/></svg>",
         message: "first child of the svg");
 }
 
 test "a receipt counts the claims and records a finding" {
-    final a = diagrams\receipt(diagrams\DiagramRun{ id = "x", stamp = "sha256:0", imports = 2, flow = 1 }).value ?? "";
+    final a = receipt(DiagramRun{ id = "x", stamp = "sha256:0", imports = 2, flow = 1 }).value ?? "";
     assert\isTrue(a.indexOf("\"imports\": 2") != null, message: "claims counted: {a}");
     assert\isTrue(a.indexOf("symbolIndex") == null, message: "no index digest: {a}");
-    final c = diagrams\receipt(diagrams\DiagramRun{ id = "x", findings = ["diagram \"x\": gone"] }).value ?? "";
+    final c = receipt(DiagramRun{ id = "x", findings = ["diagram \"x\": gone"] }).value ?? "";
     assert\isTrue(a != c, message: "a finding is a change");
 }
 
@@ -29,7 +30,7 @@ test "prune removes an obsolete owned file and leaves the rest" {
     fs\writeFile(dir + "/diagram-ci-pipeline 3.svg", content: "stale copy");
     fs\writeFile(dir + "/diagram-gone.json", content: "stale receipt");
     fs\writeFile(dir + "/not-a-diagram.svg", content: "authored");
-    final pruned = diagrams\prune(dir, expected: {"diagram-ci-pipeline.svg": true});
+    final pruned = prune(dir, expected: {"diagram-ci-pipeline.svg": true});
     assert\isTrue(pruned.error == null, message: "prune succeeds");
     assert\equal(fs\exists(dir + "/diagram-ci-pipeline.svg"), want: true, message: "current diagram remains");
     assert\equal(fs\exists(dir + "/diagram-ci-pipeline 3.svg"), want: false, message: "stale copy removed");
@@ -39,29 +40,29 @@ test "prune removes an obsolete owned file and leaves the rest" {
 }
 
 test "a page's markers name its diagrams in order" {
-    assert\equal(diagrams\markedIds("a <!--diagram:x--> b <!--diagram:y-z-->"), want: ["x", "y-z"], message: "both ids");
-    assert\equal(diagrams\markedIds("none"), want: [<str>], message: "no marker");
+    assert\equal(markedIds("a <!--diagram:x--> b <!--diagram:y-z-->"), want: ["x", "y-z"], message: "both ids");
+    assert\equal(markedIds("none"), want: [<str>], message: "no marker");
 }
 
 test "a comment marker and a picture are replaced, an unrelated picture is not" {
-    final page = diagrams\inlineDiagrams("<p>a</p>\n<!--diagram:x-->\n<p>b</p>", svgById: {"x": "<svg/>"});
+    final page = inlineDiagrams("<p>a</p>\n<!--diagram:x-->\n<p>b</p>", svgById: {"x": "<svg/>"});
     assert\isTrue(page.indexOf("<figure class=\"magus-diagram-figure\" id=\"diagram-x\"><svg/>") != null and page.indexOf("<!--diagram:x-->") == null, message: "marker");
     final markup = "<picture><img src=\"assets/gen/core-loop.svg\"></picture><picture><source srcset=\"assets/gen/diagram-x-light.svg\">"
         + "<img src=\"assets/gen/diagram-x.svg\" alt=\"x\"></picture><p>b</p>";
-    final swapped = diagrams\inlineDiagrams(markup, svgById: {"x": "<svg/>"});
+    final swapped = inlineDiagrams(markup, svgById: {"x": "<svg/>"});
     assert\equal(swapped, want: "<picture><img src=\"assets/gen/core-loop.svg\"></picture><figure class=\"magus-diagram-figure\" id=\"diagram-x\"><svg/></figure><p>b</p>",
         message: "the diagram's picture goes whole, the recording stays");
 }
 
 test "a drill-down link points at the page holding its diagram" {
     final svg = "<svg><a href=\"#diagram-y\" data-drill=\"y\"><g/></a></svg>";
-    final page = diagrams\inlineDiagrams("<!--diagram:x-->", svgById: {"x": svg}, hrefs: {"y": "../cache/#diagram-y"});
+    final page = inlineDiagrams("<!--diagram:x-->", svgById: {"x": svg}, hrefs: {"y": "../cache/#diagram-y"});
     assert\isTrue(page.indexOf("<a href=\"../cache/#diagram-y\" data-drill=\"y\">") != null, message: page);
 }
 
 test "runDiagram counts the claims its diagram draws and records its level" {
     final f = diagram\of("t", title: "A runs before B").flowAcross(diagram\step("A"), dst: diagram\step("B")).unscoped(why: "a process");
-    final run = diagrams\runDiagram(diagram\atlas([f]), f: f);
+    final run = runDiagram(diagram\atlas([f]), f: f);
     assert\equal(run.findings, want: [<str>], message: "it draws");
     assert\equal(run.flow, want: 1, message: "the hand edge counts");
     assert\equal(run.level, want: "process", message: "steps derive a process");
@@ -70,10 +71,10 @@ test "runDiagram counts the claims its diagram draws and records its level" {
 test "a diagram marker naming no diagram is a finding" {
     final known: {str: bool} = {"server-http": true};
     final marked = [
-        diagrams\DiagramMarker{ source = "a.go:3", args = "server-http the guard" },
-        diagrams\DiagramMarker{ source = "b.go:9", args = "gone" },
+        DiagramMarker{ source = "a.go:3", args = "server-http the guard" },
+        DiagramMarker{ source = "b.go:9", args = "gone" },
     ];
-    assert\equal(diagrams\unknownMarkerFindings(known, marked: marked),
+    assert\equal(unknownMarkerFindings(known, marked: marked),
         want: ["b.go:9: marks diagram \"gone\", which no diagram declares"],
         message: "only the marker naming a missing diagram is reported");
 }

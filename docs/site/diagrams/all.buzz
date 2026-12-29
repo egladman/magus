@@ -134,7 +134,7 @@ export fun allDiagrams() > result\Result::<[diagram\Diagram]> {
 }
 
 // DiagramRun is one diagram's outcome: its paints, or the findings that stopped it.
-export object DiagramRun {
+object DiagramRun {
     id: str,
     stamp: str = "",
     level: str = "",
@@ -152,7 +152,7 @@ export object DiagramRun {
 // runDiagram lays f out once, with the atlas's drill-down links, and paints it three ways.
 // Only the page copy links: the dark and light files are opened on their own. A finding is
 // returned, never raised, so its receipt can record it.
-export fun runDiagram(a: diagram\Atlas, f: diagram\Diagram) > DiagramRun {
+fun runDiagram(a: diagram\Atlas, f: diagram\Diagram) > DiagramRun {
     final laid = a.layout(f);
     if (laid.error -> e) {
         return DiagramRun{ id = f.id, findings = e.message.split("\n") };
@@ -184,7 +184,7 @@ export fun runDiagram(a: diagram\Atlas, f: diagram\Diagram) > DiagramRun {
 
 // stamped puts the stamp in the SVG's metadata, so a reader of the file and a later run
 // compare the same fact.
-export fun stamped(svg: str, id: str, stamp: str) > str {
+fun stamped(svg: str, id: str, stamp: str) > str {
     final root = svg.indexOf("<svg");
     if (root == null) { return svg; }
     final open = svg.sub(root!).indexOf(">");
@@ -196,7 +196,7 @@ export fun stamped(svg: str, id: str, stamp: str) > str {
 
 // receipt is the JSON beside a diagram's SVGs. It carries no symbol index digest: that moves
 // on every indexed edit anywhere, and the receipt must move only with its diagram.
-export fun receipt(run: DiagramRun) > result\Result::<str> {
+fun receipt(run: DiagramRun) > result\Result::<str> {
     final record: {str: any} = {
         "diagram": run.id,
         "stamp": run.stamp,
@@ -274,7 +274,7 @@ fun writeIfMoved(path: str, content: str) > result\Result::<bool> {
 
 // prune removes every diagram-* file in dir no registered diagram wrote: an obsolete id, or
 // a filesystem-de-collided copy, which the cache would otherwise replay into other checkouts.
-export fun prune(dir: str, expected: {str: bool}) > result\Result::<bool> {
+fun prune(dir: str, expected: {str: bool}) > result\Result::<bool> {
     try {
         foreach (glob in ["/diagram-*.svg", "/diagram-*.json"]) {
             foreach (candidate in fs\glob(dir + glob)) {
@@ -342,7 +342,7 @@ export fun diagramPages() > result\Result::<{str: str}> {
 }
 
 // markedIds is every id a page's `<!--diagram:id-->` markers name, in order.
-export fun markedIds(md: str) > [str] {
+fun markedIds(md: str) > [str] {
     final ids: mut [str] = mut [<str>];
     final parts = md.split("<!--diagram:");
     var i = 1;
@@ -375,7 +375,7 @@ export fun inlinePageDiagrams(html: str, hrefs: {str: str} = {<str: str>}) > res
 // A docs page carries `<!--diagram:id-->`, which GitHub renders as nothing and goldmark
 // passes through. The README carries a real <picture> so GitHub shows the committed pair,
 // and the docs home page, which is the README, still gets the inline copy.
-export fun inlineDiagrams(html: str, svgById: {str: str}, hrefs: {str: str} = {<str: str>}) > str {
+fun inlineDiagrams(html: str, svgById: {str: str}, hrefs: {str: str} = {<str: str>}) > str {
     var page = html;
     foreach (id in svgById.keys()) {
         final svg = svgById[id] ?? "";
@@ -439,12 +439,12 @@ fun unknownMarkers(diagrams: [diagram\Diagram]) > result\Result::<[str]> {
 
 // DiagramMarker is the part of a graph marker node the reverse check reads: source is
 // "<file>:<line>" and args starts with the diagram id.
-export object DiagramMarker {
+object DiagramMarker {
     source: str,
     args: str,
 }
 
-export fun unknownMarkerFindings(known: {str: bool}, marked: [DiagramMarker]) > [str] {
+fun unknownMarkerFindings(known: {str: bool}, marked: [DiagramMarker]) > [str] {
     final found: mut [str] = mut [<str>];
     foreach (m in marked) {
         final args = m.args.trim();
