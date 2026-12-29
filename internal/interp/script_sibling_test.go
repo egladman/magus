@@ -39,7 +39,7 @@ func TestCheckFileSibling(t *testing.T) {
 			require.NotEmpty(t, diags)
 			d := diags[0]
 			require.NotEqual(t, buzz.SeverityWarning, d.Severity)
-			require.Contains(t, d.String(), filepath.Join(dir, tc.failure) + ":")
+			require.Contains(t, d.String(), filepath.Join(dir, tc.failure)+":")
 			require.Contains(t, d.Msg, tc.message)
 			if tc.message == "missing" || tc.message == "duplicate" {
 				require.Contains(t, d.String(), ":2:")
