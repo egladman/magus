@@ -7,8 +7,6 @@ CacheStats: value type a Run or query result returns to the caller
 CatalogFingerprint: "helper or hook the CLI, std or a test double needs from the root package"
 CharmsForCI: "helper or hook the CLI, std or a test double needs from the root package"
 CheckGrader: "Magus.CheckGrader returns it; the alias names internal/jobs's grader so no caller outside the module meets an internal type"
-ChoiceConflictError: "Open returns it when two magusfiles name different spells for one workspace-wide choice, and a caller matches it with errors.As"
-ChoiceConflictError.Error: the error method of the conflict Open returns
 CleanedOutputs: value type a Run or query result returns to the caller
 Command: value type a Run or query result returns to the caller
 ComposeGraph: entry point a Go program calls to load or inspect a workspace without the CLI
@@ -183,7 +181,6 @@ NewSink: value type a Run or query result returns to the caller
 NewWorkspaceRegistry: multi-workspace registry that lets one process serve several roots
 Open: entry point a Go program calls to load or inspect a workspace without the CLI
 Option: "option type taken by Open, Run, Plan or a declaration"
-OutputDescriptor: value type a Run or query result returns to the caller
 PlanOptions: "option type taken by Open, Run, Plan or a declaration"
 ProjectOption: "option type taken by Open, Run, Plan or a declaration"
 RecentSymbolRefreshFailures: "helper or hook the CLI, std or a test double needs from the root package"
