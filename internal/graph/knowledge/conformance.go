@@ -1061,6 +1061,10 @@ func (x *conformanceIndex) fileSplitSamples(add conformanceAdd) {
 				continue
 			}
 			root := x.g.nodes[e.Target]
+			// Two mains or two project declarations cannot share a Buzz file.
+			if entry := f.Attrs[attrBuzzEntry]; entry != "" && root.Attrs[attrBuzzEntry] == entry {
+				continue
+			}
 			lines, err := strconv.Atoi(f.Attrs[AttrLines])
 			rootLines, rootErr := strconv.Atoi(root.Attrs[AttrLines])
 			if _, measured := x.population(root.Source); err != nil || rootErr != nil || !measured {

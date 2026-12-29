@@ -19,6 +19,9 @@ import (
 // functions, imports, rationale comments) across the whole workspace.
 const buzzShardName = "@buzz"
 
+// Keep the entry point on the file. The symbol index replaces function nodes.
+const attrBuzzEntry = "buzz_entry"
+
 // markerRe matches a rationale marker inside a comment block (the Graphify idea
 // worth copying: NOTE/WHY/HACK/TODO comments carry the "why" a reader most wants).
 // It runs over the lexer's already-stripped comment text (no leading "//"), so a
@@ -78,7 +81,15 @@ func assembleBuzzIn(w *TreeWalk) Shard {
 		}
 		var fnLines []fnLine
 		for _, stmt := range prog.Stmts {
+			if expr, ok := stmt.(*ast.ExprStmt); ok && magusNS != "" {
+				if _, name, called := namespaceCall(expr.Expr, magusNS); called && name == "project" {
+					attrs[attrBuzzEntry] = "project"
+				}
+			}
 			if d, ok := stmt.(*ast.FunDecl); ok {
+				if d.Name == "main" && !d.IsExtern {
+					attrs[attrBuzzEntry] = "main"
+				}
 				sameFile[d.Name] = true
 				fnLines = append(fnLines, fnLine{d.Name, d.Line})
 			}
