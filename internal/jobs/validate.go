@@ -256,7 +256,7 @@ func derivedCheckPostconditions(ctx context.Context, root string, row job.Job, w
 			return false
 		}
 		// An imported input can require the whole check without supplying an operand.
-		r := newLintReader(ws.Projects, ws.Unavailable, p.Check.Project)
+		r := newLintReader(ws, p.Check.Project)
 		return !slices.ContainsFunc(kept, r.importsFile)
 	})
 	tested, goneNotes := absent.withoutGonePackages(root, ws, written)
@@ -553,8 +553,8 @@ func lintOverWritten(ctx context.Context, root string, row job.Job, ws Workspace
 		}
 	}
 	for _, g := range lint {
-		r := newLintReader(ws.Projects, ws.Unavailable, g.Project)
-		in := r.read(written)
+		r := newLintReader(ws, g.Project)
+		in := r.operands(written)
 		if unread := len(filesIn(r.path, written)) - len(in); unread > 0 {
 			notes = append(notes, fmt.Sprintf("left %d written file(s) under %s out of its lint postcondition: they are outside its lint scope, judged by %s", unread, r.path, r.judgedBy()))
 		}
@@ -602,7 +602,7 @@ func gradedRow(tree string, row job.Job, seen Observed, result job.Result) job.J
 			slices.Sort(changed)
 		}
 		grown := false
-		for _, f := range newLintReader(seen.projects, seen.projectsUnknown, c.Project).read(changed) {
+		for _, f := range seen.lintReader(c.Project).operands(changed) {
 			full := path.Join(c.Project, f)
 			if slices.Contains(c.Args, f) || !slices.Contains(written, full) {
 				continue
@@ -659,8 +659,8 @@ func withoutIgnored(ctx context.Context, root string, ws Workspace, files []stri
 	return kept, ""
 }
 
-// lintReader decides which files one project's lint reads: the inputs its lint target
-// declares, else its project's sources, as [targetSources] reads any target.
+// lintReader decides which files require a project's lint check and which
+// can be passed to it as project-relative operands.
 type lintReader struct {
 	path     string
 	project  *types.Project
@@ -674,13 +674,12 @@ type lintReader struct {
 	unknown string
 }
 
-// newLintReader is the lint reader of the project at project. unknown says why projects
-// cannot be trusted, "" when they can. A project that projects lacks is unknown too.
-func newLintReader(projects []*types.Project, unknown, project string) lintReader {
+func newLintReader(ws Workspace, project string) lintReader {
+	projects := ws.Projects
 	project = path.Clean(project)
 	switch {
-	case unknown != "":
-		return lintReader{path: project, unknown: unknown}
+	case ws.Unavailable != "":
+		return lintReader{path: project, unknown: ws.Unavailable}
 	case len(projects) == 0:
 		return lintReader{path: project, unknown: "no workspace projects were read"}
 	}
@@ -710,9 +709,13 @@ func (r lintReader) importsFile(file string) bool {
 	return slices.ContainsFunc(r.imports, func(g types.Glob) bool { return g.Match(file) })
 }
 
-// reads follows [byOwningProject] for lint operands. A nested project's lint
+func (r lintReader) requiresCheck(file string) bool {
+	return r.acceptsOperand(file) || r.importsFile(file)
+}
+
+// acceptsOperand follows [byOwningProject] for lint operands. A nested project's lint
 // takes a broad match unless the ancestor also names the path.
-func (r lintReader) reads(file string) bool {
+func (r lintReader) acceptsOperand(file string) bool {
 	if !r.holds(file) {
 		return false
 	}
@@ -731,12 +734,12 @@ func (r lintReader) holds(file string) bool {
 	return r.path == "." || strings.HasPrefix(file, r.path+"/")
 }
 
-// read is the files of files the lint reads, relative to its project as [filesIn] gives them.
-func (r lintReader) read(files []string) []string {
-	return filesIn(r.path, slices.DeleteFunc(slices.Clone(files), func(f string) bool { return !r.reads(f) }))
+// operands returns eligible files relative to the lint project's root.
+func (r lintReader) operands(files []string) []string {
+	return filesIn(r.path, slices.DeleteFunc(slices.Clone(files), func(f string) bool { return !r.acceptsOperand(f) }))
 }
 
-// judgedBy names what decided which files the lint reads, for a note.
+// judgedBy describes how the lint operands were selected.
 func (r lintReader) judgedBy() string {
 	switch {
 	case r.unknown != "":
