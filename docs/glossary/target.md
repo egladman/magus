@@ -39,9 +39,9 @@ In the code (`magus refs <name>` lists every site):
 
 - `dry.Target` (Go)
 - `interp.Target` (Go)
-- `types.Target` (Go)
 - `generate.Target` (Go)
 - `stream.Target` (Go)
+- `code.Target` (Go)
 
 <!-- END GLOSSARY USAGE -->
 

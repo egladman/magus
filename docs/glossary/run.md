@@ -40,9 +40,9 @@ In the code (`magus refs <name>` lists every site):
 
 - `forecast.Run` (Go)
 - `queue.run` (Go)
-- `daemon.Run` (Go)
 - `magus.run` (Go)
 - `rankeval.Run` (Go)
+- `job.Run` (Go)
 
 <!-- END GLOSSARY USAGE -->
 
