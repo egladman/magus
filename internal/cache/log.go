@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egladman/magus/internal/ci/annotate"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/secrets"
@@ -428,6 +429,9 @@ func (h *PrettyHandler) printf(ctx context.Context, format string, args ...any) 
 		h.fail(err)
 		return
 	}
+	if ci, ok := ctx.Value(ciKey{}).(annotate.Annotator); ok {
+		line = ci.Defang(line)
+	}
 	_, err = fmt.Fprintf(h.w, "%s", line)
 	h.fail(err)
 }
@@ -506,7 +510,14 @@ func (h *PrettyHandler) Handle(ctx context.Context, r slog.Record) error {
 	// "6.1s" and "6.1s, 4.2s remote" describe different problems with opposite fixes.
 	remote := remoteSuffix(recordDur(r, "remote_ns"), dur)
 
+	ci, _ := ctx.Value(ciKey{}).(annotate.Annotator)
+	target := recordString(r, "target")
 	switch r.Message {
+	case "cache.start":
+		h.ensureLease()
+		if !h.lease.Enabled() {
+			h.printf(ctx, "%s %s\n", Glyph(colorize, "run", colDim), runName(project, target))
+		}
 	case "cache.hit":
 		// Cached: passed without running. Dimmed green so a cache hit reads as
 		// low-signal next to work that actually ran. Cache state lives in the parens,
@@ -515,15 +526,27 @@ func (h *PrettyHandler) Handle(ctx context.Context, r slog.Record) error {
 		if tier := recordString(r, "remote"); tier != "" {
 			from = fmt.Sprintf(" from %s, %s", tier, FormatBytes(recordInt(r, "bytes")))
 		}
-		h.printf(ctx, "%s %s (cached%s, %s%s)\n", Glyph(colorize, "pass", colDimGreen), label, from, FormatDuration(dur), remote)
-		h.printRepro(ctx, project, recordString(r, "target"))
-		h.printRef(ctx, project, recordString(r, "target"), ref)
+		if ci != nil {
+			h.printf(ctx, "%s %s (cached%s, %s%s) %s\n", Glyph(colorize, "pass", colDimGreen), runName(project, target), from, FormatDuration(dur), remote, ref)
+			h.mintedRef = h.mintedRef || ref != ""
+		} else {
+			h.printf(ctx, "%s %s (cached%s, %s%s)\n", Glyph(colorize, "pass", colDimGreen), label, from, FormatDuration(dur), remote)
+			h.printRepro(ctx, project, target)
+			h.printRef(ctx, project, target, ref)
+		}
 		h.status.cached++
 		h.paintStatus()
 	case "cache.miss":
-		h.printf(ctx, "%s %s (ran, %s%s)\n", Glyph(colorize, "pass", colGreen), label, FormatDuration(dur), remote)
-		h.printRepro(ctx, project, recordString(r, "target"))
-		h.printRef(ctx, project, recordString(r, "target"), ref)
+		if ci != nil {
+			title := fmt.Sprintf("%s %s (ran, %s%s) %s", Glyph(colorize, "pass", colGreen), runName(project, target), FormatDuration(dur), remote, ref)
+			h.printf(ctx, "%s\n", title)
+			h.mintedRef = h.mintedRef || ref != ""
+			h.printCIOutput(ctx, ci, runName(project, target))
+		} else {
+			h.printf(ctx, "%s %s (ran, %s%s)\n", Glyph(colorize, "pass", colGreen), label, FormatDuration(dur), remote)
+			h.printRepro(ctx, project, target)
+			h.printRef(ctx, project, target, ref)
+		}
 		h.status.passed++
 		h.paintStatus()
 	case "cache.error":
@@ -538,6 +561,15 @@ func (h *PrettyHandler) Handle(ctx context.Context, r slog.Record) error {
 			logPath: recordString(r, "log"),
 			refused: recordBool(r, "refused"),
 		})
+		if ci != nil && ctx.Value(ciOutputKey{}) != nil {
+			h.printCIOutput(ctx, ci, "")
+			h.ciWarning(ctx, ci.Annotate(annotate.Annotation{
+				Level:   annotate.LevelError,
+				Title:   "magus: " + runName(project, target),
+				File:    project,
+				Message: recordString(r, "error"),
+			}))
+		}
 		h.status.failed++
 		h.paintStatus()
 	case "cache.warn":
@@ -821,6 +853,34 @@ func formatAttrs(r slog.Record, skip ...string) string {
 		return true
 	})
 	return b.String()
+}
+
+type ciKey struct{}
+type ciOutputKey struct{}
+
+// Handle holds the display lock across markers and body, including the
+// newline before a closing marker when the last write was a partial line.
+// An empty title leaves failures inline on every provider.
+func (h *PrettyHandler) printCIOutput(ctx context.Context, ci annotate.Annotator, title string) {
+	output, _ := ctx.Value(ciOutputKey{}).([]byte)
+	if len(output) == 0 {
+		return
+	}
+	if title != "" {
+		id := "magus-" + title
+		if err := ci.StartGroup(annotate.Group{ID: id, Title: title, Collapsed: true}); err != nil {
+			h.ciWarning(ctx, err)
+		} else {
+			defer func() { h.ciWarning(ctx, ci.EndGroup(id)) }()
+		}
+	}
+	h.printf(ctx, "%s\n", strings.TrimSuffix(string(output), "\n"))
+}
+
+func (h *PrettyHandler) ciWarning(ctx context.Context, err error) {
+	if err != nil {
+		h.printf(ctx, "[warn] CI provider: %v\n", err)
+	}
 }
 
 // printRepro prints the standalone `magus run <target> <project>` for a result.
