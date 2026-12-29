@@ -433,7 +433,7 @@ jobs:
   apply:
     environment: magus-queue
     steps:
-      - run: magus buzz hack/ci/merge-queue.buzz -- await-verdict --run "$RUN"
+      - run: magus buzz .github/actions/queue/merge-queue.buzz -- await-verdict --run "$RUN"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN: ${{ github.event.workflow_run.id }}
@@ -443,7 +443,7 @@ jobs:
           queue-app-client-id: ${{ vars.MAGUS_QUEUE_APP_CLIENT_ID }}
         env:
           MAGUS_QUEUE_APP_PRIVATE_KEY: ${{ secrets.MAGUS_QUEUE_APP_PRIVATE_KEY }}
-      - run: magus buzz hack/ci/merge-queue.buzz -- apply --run "$RUN" --base "$MAIN" --app "$APP" --committer "$COMMITTER"
+      - run: magus buzz .github/actions/queue/merge-queue.buzz -- apply --run "$RUN" --base "$MAIN" --app "$APP" --committer "$COMMITTER"
         env:
           GITHUB_TOKEN: ${{ steps.magus.outputs.queue-token }}
           MERGEQUEUE_TOKEN: ${{ steps.magus.outputs.queue-token }}

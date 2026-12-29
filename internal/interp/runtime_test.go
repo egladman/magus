@@ -285,7 +285,7 @@ func (s *WorkspaceImportsSuite) TestAnImportThroughAMissingWorkspaceRefusesWithM
 }
 
 func (s *WorkspaceImportsSuite) TestOtherImportsAreNotChecked() {
-	s.NoError(s.check("import \"magus\";\nimport \"./hack/lint\" as lint;\n"))
+	s.NoError(s.check("import \"magus\";\nimport \"./lint\" as lint;\n"))
 }
 
 func TestMentionsRemoteImport(t *testing.T) {

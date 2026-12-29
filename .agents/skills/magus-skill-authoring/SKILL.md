@@ -200,7 +200,7 @@ This reverses the older "terse, not de-grammared" guidance. The 2026-10-13 eval 
 The full form stays grammatical prose: it is the copy for people and weaker models.
 
 proofread judges a body under internal/agent/skills/ as the `skill-template` kind in
-hack/lint/markdown-proofread.buzz. The short form is `agent-compact`; text only the
+lint/markdown-proofread.buzz. The short form is `agent-compact`; text only the
 full form shows is `reference`. The compact lint rules advise and never deny until
 the short forms are compressed:
 

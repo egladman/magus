@@ -750,7 +750,7 @@ var envNamesNeverInEnvironment = map[string]string{
 // repoToolingPrefixes are the paths this repository builds and releases itself with,
 // which ship to nobody. A MAGUS_* name only they read is theirs, not magus's.
 var repoToolingPrefixes = []string{
-	"cmd/magus-utils/", ".github/", "benchmarks/", "hack/", "magusfile.buzz",
+	"cmd/magus-utils/", ".github/", "benchmarks/", "hack/", "lint/", "magusfile.buzz",
 }
 
 // shipsWithMagus reports whether slash (a slash-separated repo path) is code that ships:
@@ -1369,7 +1369,7 @@ func TestProjectAnalyzerCoverage(t *testing.T) {
 				}
 				assertLintBuildsNothing(t, p, analyzerDependencies(m, p, "lint"))
 				install := m.buildStep(p, "install")
-				for _, path := range []string{"libs/proofread/internal/wordclass/gen/model.gz", "libs/testpairing/.custom-gcl.yml", "magusfiles/quality/prose-lint.buzz", "hack/lint/no-throw.mjs"} {
+				for _, path := range []string{"libs/proofread/internal/wordclass/gen/model.gz", "libs/testpairing/.custom-gcl.yml", "magusfiles/quality/prose-lint.buzz", "lint/no-throw.mjs"} {
 					assert.True(t, slices.ContainsFunc(install.Sources, func(g types.Glob) bool { return g.Match(path) }), "install cache misses %s", path)
 				}
 				for _, plugin := range []string{"libs/testpairing", "libs/conventions", "libs/proofread"} {
@@ -1384,7 +1384,7 @@ func TestProjectAnalyzerCoverage(t *testing.T) {
 			}
 			deps := analyzerDependencies(m, p, "lint")
 			assertLintBuildsNothing(t, p, deps)
-			for _, path := range []string{".gitattributes", "magusfiles/quality/prose-lint.buzz", "hack/lint/no-throw.mjs", "hack/policy/gen/proofread-decisions.json", "libs/proofread/proofread.buzz"} {
+			for _, path := range []string{".gitattributes", "magusfiles/quality/prose-lint.buzz", "lint/no-throw.mjs", "hack/policy/gen/proofread-decisions.json", "libs/proofread/proofread.buzz"} {
 				checkInput(path)
 			}
 			outputs := p.AllOutputs()

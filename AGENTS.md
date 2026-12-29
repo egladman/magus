@@ -93,7 +93,7 @@ magus builds itself. Learn the layout from the graph (`magus ls`, `magus explain
 <path>`, MAGUS.md). This section holds only what no tool says yet; when one starts
 saying it, delete it here.
 
-- Scripts by task: [hack/README.md](hack/README.md#by-task).
+- Where a script goes: guard policy in `guard/`, lint rules in `lint/`, shared modules beside their owner. A script a person or an agent runs goes in its skill's `.agents/skills/<skill>/script/`. Workflow Buzz goes in `.github/actions/`. `hack/` is dissolved ([ADR 0077](docs/decisions/0077-hack-is-emptied-before-it-is-judged.md)).
 - A hand-written skill lives in `.agents/skills/<name>`. Track that source and its
   `.gitignore` negation. Bootstrap links it into every declared host's skill root;
   tool-specific directories are ignored local installations. Keep shared loop
@@ -135,10 +135,12 @@ can load the workspace skills.
   Go under `internal/`, `cmd/`, `libs/` or `std/`, ask whether it holds in a repository
   that is not magus. If not, it goes in this repository's workspace or behind a
   declaration Go reads.
-- A file in this repository's workspace sits by what reaches it. A target's file goes
-  under `magusfiles/`. A script a person or an agent runs goes in `hack/`. A workflow's
-  Buzz goes under `.github/actions/`. Directory names are singular. The layout is built
-  in stages ([ADR 0077](docs/decisions/0077-hack-is-emptied-before-it-is-judged.md)).
+- A file in this repository's workspace sits by what reaches it. `magusfiles/` holds
+  only what should re-run every target when edited. Guard policy goes in `guard/`, lint
+  rules in `lint/`, shared modules beside their owner, run scripts in their skill's
+  `.agents/skills/<skill>/script/`, workflow Buzz in `.github/actions/`. Directory names
+  are singular. The layout is built in
+  stages ([ADR 0077](docs/decisions/0077-hack-is-emptied-before-it-is-judged.md)).
 - Core holds no agent host or model provider format. A host's transcript is read
   by its adapter. The agent record joins to the job, never the other way
   ([design](docs/design/principles/a-session-belongs-to-no-agent.md)).

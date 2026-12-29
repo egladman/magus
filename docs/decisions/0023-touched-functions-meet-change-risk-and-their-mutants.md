@@ -113,24 +113,24 @@ number; it reports scores and mutants, and a lint rule decides.
 
 ### State
 
-| item                                                                        | State                                                 |
-| --------------------------------------------------------------------------- | ----------------------------------------------------- |
-| decision tokens and the coverage profile declared by spells as data         | done                                                  |
-| complexity carried in the pack beside SCIP (`SymbolInfo.Complexity`)        | done                                                  |
-| runner refs resolve inside a token for `MAGUS` and `MAGUS_` names           | done                                                  |
-| `Magus.ChangeRisk` and the change-risk check in `magus diff`                | done                                                  |
-| Buzz methods `Change.risk` and `Workspace.risk`                             | done                                                  |
-| lint rule `touched-functions-keep-change-risk-under-10`                     | done (tested; not yet listed in `hack/lint/run.buzz`) |
-| wiring the rule into `hack/lint/run.buzz` and warming it in `lint_rules`    | planned (once main's CI publishes the base profile)   |
-| head profile freshened through the cache; base profile kept per commit      | done                                                  |
-| each touched function judged against itself at base                         | done                                                  |
-| covered lines kept, in place of the 70% Go and 62% Buzz totals              | done                                                  |
-| `Change.risk` scoring this repository's own change                          | in progress (waits on main's CI base profile)         |
-| mutation: a go::mutate op, Go-native engine plus token fallback, one binary | not built (the next change)                           |
-| the mutant verdict cache, keyed by body, covering tests and Context         | not built (the next change)                           |
-| the `magus:mutant` marker and the kill-their-mutants rule                   | not built (the next change)                           |
-| coverage for bash                                                           | not built                                             |
-| Measured section (refusals and wall time over the last 20 merges)           | not built                                             |
+| item                                                                        | State                                               |
+| --------------------------------------------------------------------------- | --------------------------------------------------- |
+| decision tokens and the coverage profile declared by spells as data         | done                                                |
+| complexity carried in the pack beside SCIP (`SymbolInfo.Complexity`)        | done                                                |
+| runner refs resolve inside a token for `MAGUS` and `MAGUS_` names           | done                                                |
+| `Magus.ChangeRisk` and the change-risk check in `magus diff`                | done                                                |
+| Buzz methods `Change.risk` and `Workspace.risk`                             | done                                                |
+| lint rule `touched-functions-keep-change-risk-under-10`                     | done (tested; not yet listed in `lint/run.buzz`)    |
+| wiring the rule into `lint/run.buzz` and warming it in `lint_rules`         | planned (once main's CI publishes the base profile) |
+| head profile freshened through the cache; base profile kept per commit      | done                                                |
+| each touched function judged against itself at base                         | done                                                |
+| covered lines kept, in place of the 70% Go and 62% Buzz totals              | done                                                |
+| `Change.risk` scoring this repository's own change                          | in progress (waits on main's CI base profile)       |
+| mutation: a go::mutate op, Go-native engine plus token fallback, one binary | not built (the next change)                         |
+| the mutant verdict cache, keyed by body, covering tests and Context         | not built (the next change)                         |
+| the `magus:mutant` marker and the kill-their-mutants rule                   | not built (the next change)                         |
+| coverage for bash                                                           | not built                                           |
+| Measured section (refusals and wall time over the last 20 merges)           | not built                                           |
 
 On the building branch, change risk against `origin/main` ran the root `coverage` op for
 12m47s and failed: that op ran the whole Go suite, which was red. Listing the rules under
@@ -287,8 +287,8 @@ which the Go and Buzz profiles hold as written (see [Score](#score)). See [Cover
 The base profile comes only from main's CI cache, and main's CI keyed the base of this
 change before it changed the spell coverage contract, so the rule could only fail here.
 Decided by the parent session, logged for Eli: the rule, `Change.risk` and their tests
-land, and `hack/lint/run.buzz` does not list the rule yet. The follow-up is one line in
-`hack/lint/run.buzz` and the warm in `lint_rules`, once main's CI has published the base
+land, and `lint/run.buzz` does not list the rule yet. The follow-up is one line in
+`lint/run.buzz` and the warm in `lint_rules`, once main's CI has published the base
 profile for a merge base that includes this change. The touched magusfile targets `test`
 and `buzz_test` moved their logic into [hack/magusfile/coverage.buzz](https://github.com/egladman/magus/blob/73a13324df6902d0517c88b56f65a14e12dad85e/hack/magusfile/coverage.buzz) and
 [hack/magusfile/buzz-coverage.buzz](https://github.com/egladman/magus/blob/73a13324df6902d0517c88b56f65a14e12dad85e/hack/magusfile/buzz-coverage.buzz), which buzz-test measures, so they score under 3.

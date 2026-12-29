@@ -17,7 +17,7 @@ on:
   pull_request:
     # auto_merge_enabled is the entry, and a "merge-queue: <method>" label; synchronize
     # and a review can make a queued pull request ready without either again.
-    # hack/ci/merge-queue.buzz's tests hold these to the actions intent's if: weighs.
+    # .github/actions/queue/merge-queue.buzz's tests hold these to the actions intent's if: weighs.
     types: [auto_merge_enabled, labeled, synchronize]
   pull_request_review:
     types: [submitted]

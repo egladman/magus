@@ -278,7 +278,7 @@ func parseHeader(header string, doc proofread.RuleDoc) (labeledCase, bool, error
 			out.Language = lang
 		case "was":
 			// The label a case carried in a labeling round before a fix moved it, as
-			// fp:<round>:<id>; hack/lint holds a moved fp to it, and calibrate ignores it.
+			// fp:<round>:<id>; lint holds a moved fp to it, and calibrate ignores it.
 			if parts := strings.Split(value, ":"); len(parts) != 3 || slices.Contains(parts, "") {
 				return labeledCase{}, false, fmt.Errorf("was=%q is not <label>:<round>:<id>", value)
 			}

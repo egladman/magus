@@ -56,7 +56,7 @@ same case as any other capability.
 
 ## Enforced by
 
-- `hack/lint/core-names-nothing-of-this-repository.buzz` counts the product Go
+- `lint/core-names-nothing-of-this-repository.buzz` counts the product Go
   lines that name this repository's paths, targets, tools or script flags. Each
   file is held to its count in the root `analyzers.yaml` baseline, which may only
   fall, so no new line lands and each one removed stays removed. It counts names,

@@ -47,7 +47,7 @@ refuses rather than answers empty when the run's context is absent.
 - `TestDiskModulesRegisterAtTheirMagusPaths` in `std/lib_test.go` holds the
   disk modules at their `magus/` paths, so the hook's import is the one the
   layer names.
-- Planned, not yet written: a `hack/lint` analyzer fails a `.buzz` file under
+- Planned, not yet written: a `lint` analyzer fails a `.buzz` file under
   `libs/analyzer` or the guard rule library that imports a workspace path
   outside its own directory. It reads import statements, so the check is mechanical.
 

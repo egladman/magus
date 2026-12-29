@@ -53,7 +53,7 @@ says the same.
   machine, the date and the versions that produced it, so a number is read
   with its kitchen.
 - An unreleased change note that claims a measured gain links the run behind
-  it (`hack/lint/measured-claims-cite-their-run.buzz`), so the size and the
+  it (`lint/measured-claims-cite-their-run.buzz`), so the size and the
   workload of a claim can be checked.
 
 Nothing yet refuses a gain claimed from a benchmark alone, or a figure quoted

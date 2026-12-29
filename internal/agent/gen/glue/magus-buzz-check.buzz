@@ -94,7 +94,7 @@ fun fileWorkspace(path: str, session: str) > str {
 
 // EMBEDDED are the dirs the host loads in embedded mode. The static-check
 // lint rule holds the same line, and its test keeps the two equal.
-final EMBEDDED = ["magusfiles/", "libs/spell/", "hack/", "docs/", "std/examples/", "cmd/", "console/", "internal/queue/"];
+final EMBEDDED = ["magusfiles/", "libs/spell/", "hack/", "lint/", "docs/", "std/examples/", "cmd/", "console/", "internal/queue/"];
 
 // DOCS checks from docs/, where its lib/ and engine/ imports resolve.
 final DOCS = "docs/";

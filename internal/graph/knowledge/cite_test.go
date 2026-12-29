@@ -135,11 +135,11 @@ func TestCiteAnswersThreeVerdicts(t *testing.T) {
 func TestDocsClaimAPathAndASymbolACodeSpanNames(t *testing.T) {
 	ws := testkit.NewWorkspace(t)
 	ws.WriteTree(map[string]string{
-		"hack/lint/ceiling.buzz":   "fun main() > void {\n}\n",
+		"lint/ceiling.buzz":        "fun main() > void {\n}\n",
 		"internal/hint/nearest.go": "package hint\n",
-		"docs/principle.md": "# Principle\n\nThe checks live in `hack/lint`.\n\n## Enforced by\n\n" +
-			"`hack/lint/ceiling.buzz` holds it with `internal/hint.Nearest` and `hack/lint/ceiling.buzz.main`.\n" +
-			"`hack/lint/gone.buzz` is gone, and `Nearest` alone names nothing.\n",
+		"docs/principle.md": "# Principle\n\nThe checks live in `lint/`.\n\n## Enforced by\n\n" +
+			"`lint/ceiling.buzz` holds it with `internal/hint.Nearest` and `lint/ceiling.buzz.main`.\n" +
+			"`lint/gone.buzz` is gone, and `Nearest` alone names nothing.\n",
 	})
 	root := ws.Root()
 	docShard, cites := assembleDocs(root, nil, nil, "")
@@ -149,13 +149,13 @@ func TestDocsClaimAPathAndASymbolACodeSpanNames(t *testing.T) {
 
 	page := docSectionID("docs/principle.md", "principle")
 	section := docSectionID("docs/principle.md", "enforced-by")
-	assert.True(t, hasEdge(out, page, dirID("hack/lint"), types.RelationDocuments), "a span above the next heading cites from its own section")
-	assert.True(t, hasEdge(out, section, fileID("hack/lint/ceiling.buzz"), types.RelationDocuments))
+	assert.True(t, hasEdge(out, page, dirID("lint"), types.RelationDocuments), "a span above the next heading cites from its own section")
+	assert.True(t, hasEdge(out, section, fileID("lint/ceiling.buzz"), types.RelationDocuments))
 	assert.True(t, hasEdge(out, section, dirID("internal/hint"), types.RelationDocuments), "a symbol claim still names its directory")
-	_, ok := nodeByID(out, fileID("hack/lint/gone.buzz"))
+	_, ok := nodeByID(out, fileID("lint/gone.buzz"))
 	assert.False(t, ok, "a path the tree does not hold mints no node")
 
-	card, ok := g.Explain(fileID("hack/lint/ceiling.buzz"))
+	card, ok := g.Explain(fileID("lint/ceiling.buzz"))
 	require.True(t, ok)
 	var documentedBy []string
 	for _, e := range card.In {
@@ -166,7 +166,7 @@ func TestDocsClaimAPathAndASymbolACodeSpanNames(t *testing.T) {
 	assert.Equal(t, []string{section}, documentedBy, "the file lists the section that names it")
 
 	assert.Equal(t, symbolClaim{Path: "internal/hint", Symbol: "Nearest", Line: 7}, sectionClaim(t, g, section, "0"))
-	assert.Equal(t, symbolClaim{Path: "hack/lint/ceiling.buzz", Symbol: "main", Line: 7}, sectionClaim(t, g, section, "1"),
+	assert.Equal(t, symbolClaim{Path: "lint/ceiling.buzz", Symbol: "main", Line: 7}, sectionClaim(t, g, section, "1"),
 		"after a file, a lowercase name is a symbol")
 	node, _ := g.node(section)
 	assert.NotContains(t, node.Attrs, attrClaim+"2", "a bare name claims nothing")

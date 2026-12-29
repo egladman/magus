@@ -13,8 +13,8 @@ Three parts, each with one job:
   measures the base revision beside the head
   ([Measures in, verdicts out](../design/principles/measures-in-verdicts-out.md)).
 - **The analyzers judge.** The Go analyzers in `libs/conventions` and
-  `libs/testpairing` run inside golangci-lint. The Buzz rules in `hack/lint`
-  run through `hack/lint/run.buzz`, and the conformance ceiling policy is
+  `libs/testpairing` run inside golangci-lint. The Buzz rules in `lint/`
+  run through `lint/run.buzz`, and the conformance ceiling policy is
   `magusfiles/quality/conformance-ceiling.buzz`.
 - **`analyzers.yaml` configures them.** Each project root holds its own. An
   analyzer judges a file by the file of the project that owns it, and a project
@@ -62,7 +62,7 @@ An analyzer whose policy a person types (`accessorclone`, `closedswitch`,
 
 Each finding prints as `path:line:col: message [rule]` with its fix indented
 below, and a finding with no message or no fix is itself a finding
-(`hack/lint/lint-findings-carry-a-message-and-a-fix.buzz`). A cheap model in a
+(`lint/lint-findings-carry-a-message-and-a-fix.buzz`). A cheap model in a
 loop needs nothing else: it applies the fix and reruns the scoped
 `magus run lint -- <files>`.
 

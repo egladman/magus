@@ -40,7 +40,7 @@ Where scripts and skills sit:
   `gh` calls in `hack/ci/pull-requests.buzz` alone. The retro family is thirteen scripts
   across `hack/retro/` and `hack/dev/`. ADR 0077's 2026-12-11 amendment put every script
   a person or an agent runs in `hack/`.
-- `hack/lint/provider-io-is-buzz.buzz` lets every file under `hack/dev/`, `hack/ci/`,
+- `lint/provider-io-is-buzz.buzz` lets every file under `hack/dev/`, `hack/ci/`,
   `hack/remote/` and `hack/bench/` call a provider, so for scripts the fence is a whole
   directory.
 
@@ -121,7 +121,7 @@ contracts gain rerun, label and open ([ADR 0011](0011-typed-provider-calls.md)),
 
 | Item                                                                                                                                                           | Enforcement                                    | State   |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------- |
-| A script moves into a skill's `script/` when that skill is how an agent reaches it, one family at a time. Everything else stays where ADR 0077 puts it         | `hack/README.md` and `hack/lint/layout.buzz`   | planned |
+| A script moves into a skill's `script/` when that skill is how an agent reaches it, one family at a time. Everything else stays where ADR 0077 puts it         | `hack/README.md` and `lint/layout.buzz`        | planned |
 | The pull request family moves first, into `babysit-pull-requests`, which widens to cover delivery: open, update, check, merge the base in, queue. No new skill | `buzz-test`                                    | planned |
 | Buzz a workflow runs, such as the dashboard half of `pull-requests.buzz` and `merge-queue.buzz`, goes to `.github/actions/queue/`, as ADR 0077 already says    | ADR 0077's workflow rule                       | planned |
 | Retro joins `magus-workspace-rules`, which already holds the self-improvement checklist. That skill is renamed `magus-self-improvement`                        | `skill-names-resolve`                          | planned |
@@ -237,7 +237,7 @@ host starts loading skills by description reliably.
   [CONTRIBUTING.md](https://github.com/egladman/magus/blob/main/CONTRIBUTING.md#adding-a-provider)
   carries the steps.
 - `hack/` loses the pull request and retro families. `hack/README.md`,
-  `hack/lint/layout.buzz`, the root magusfile's globs, two docs pages, one workflow and
+  `lint/layout.buzz`, the root magusfile's globs, two docs pages, one workflow and
   about ten denial strings change with the moves. Denial text should be served from
   `scripts.idx` first, so a move edits no policy.
 - Renaming `magus-workspace-rules` and `ci.remote_gate` are deliberate breaks, each

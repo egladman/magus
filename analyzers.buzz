@@ -1,5 +1,5 @@
 // analyzers.buzz is this repository's plan: the analyzers the conventions target runs.
-// Each rule in hack/lint keeps its magus/lint shape and runs through the library's
+// Each rule in lint keeps its magus/lint shape and runs through the library's
 // adapter. An analyzer nothing names here never runs.
 //
 //	magus buzz analyzers.buzz -- [--only <name>] [<path>...]
@@ -12,65 +12,65 @@ import "libs/analyzer/analyzer" as analyzer;
 import "libs/analyzer/adapter" as adapter;
 import "libs/analyzer/runner" as runner;
 import "libs/analyzer/stubs-never-reach-main" as stubs;
-import "hack/lint/run" as lintrun;
+import "lint/run" as lintrun;
 import "libs/analyzer/support" as support;
-import "hack/lint/banned-words" as bannedwords;
-import "hack/lint/buzz-glue-is-wired-as-plain-argv" as buzzglue;
-import "hack/lint/buzz-sources-pass-the-static-check" as buzzcheck;
-import "hack/lint/cd-runs-agree-across-workflows" as cdruns;
-import "hack/lint/cli-help-follows-proofread-rules" as clihelp;
-import "hack/lint/code-comments-follow-proofread-rules" as codecomments;
-import "hack/lint/code-follows-mined-precedents" as precedents;
-import "hack/lint/closed-switches-name-every-member" as closedswitches;
-import "hack/lint/code-stays-within-the-conformance-ceiling" as conformanceceiling;
-import "hack/lint/new-names-follow-the-workspace-convention" as namingconformance;
-import "hack/lint/decisions-meet-their-evidence" as decisionsevidence;
-import "hack/lint/diagnostic-codes-have-docs-pages" as codepages;
-import "hack/lint/diagram-imports-are-named" as diagramimports;
-import "hack/lint/file-name-words-tell-siblings-apart" as filesiblings;
-import "hack/lint/diagram-modules-type-check-strictly" as diagramcheck;
-import "hack/lint/generate-drift-throw-names-the-engine-drift-code" as generatedrift;
-import "hack/lint/generators-declare-what-they-read" as generatorsread;
-import "hack/lint/gate-pages-say-what-they-do-not-measure" as gatemeasures;
+import "lint/banned-words" as bannedwords;
+import "lint/buzz-glue-is-wired-as-plain-argv" as buzzglue;
+import "lint/buzz-sources-pass-the-static-check" as buzzcheck;
+import "lint/cd-runs-agree-across-workflows" as cdruns;
+import "lint/cli-help-follows-proofread-rules" as clihelp;
+import "lint/code-comments-follow-proofread-rules" as codecomments;
+import "lint/code-follows-mined-precedents" as precedents;
+import "lint/closed-switches-name-every-member" as closedswitches;
+import "lint/code-stays-within-the-conformance-ceiling" as conformanceceiling;
+import "lint/new-names-follow-the-workspace-convention" as namingconformance;
+import "lint/decisions-meet-their-evidence" as decisionsevidence;
+import "lint/diagnostic-codes-have-docs-pages" as codepages;
+import "lint/diagram-imports-are-named" as diagramimports;
+import "lint/file-name-words-tell-siblings-apart" as filesiblings;
+import "lint/diagram-modules-type-check-strictly" as diagramcheck;
+import "lint/generate-drift-throw-names-the-engine-drift-code" as generatedrift;
+import "lint/generators-declare-what-they-read" as generatorsread;
+import "lint/gate-pages-say-what-they-do-not-measure" as gatemeasures;
 import "libs/analyzer/generated-go-packages-name-their-owner" as generatedpackages;
 import "libs/analyzer/generated-code-lives-in-gen" as generatedcode;
-import "hack/lint/hack-scripts-parse-argv-with-flags" as scriptflags;
-import "hack/lint/hack-scripts-start-with-a-verb" as hackverbs;
-import "hack/lint/landing-rotator-slots-match-headline-count" as landing;
-import "hack/lint/lint-findings-carry-a-message-and-a-fix" as findingshape;
-import "hack/lint/local-skills-reach-every-host" as localskills;
+import "lint/hack-scripts-parse-argv-with-flags" as scriptflags;
+import "lint/hack-scripts-start-with-a-verb" as hackverbs;
+import "lint/landing-rotator-slots-match-headline-count" as landing;
+import "lint/lint-findings-carry-a-message-and-a-fix" as findingshape;
+import "lint/local-skills-reach-every-host" as localskills;
 import "libs/analyzer/lockfiles-are-sorted" as lockfiles;
-import "hack/lint/library-imports-stay-inside" as libraryimports;
-import "hack/lint/core-reads-no-analyzer-policy" as corepolicy;
-import "hack/lint/core-names-nothing-of-this-repository" as corenames;
-import "hack/lint/orphans" as orphans;
-import "hack/lint/magusfile-modules-have-no-main" as magusfilemodules;
+import "lint/library-imports-stay-inside" as libraryimports;
+import "lint/core-reads-no-analyzer-policy" as corepolicy;
+import "lint/core-names-nothing-of-this-repository" as corenames;
+import "lint/orphans" as orphans;
+import "lint/magusfile-modules-have-no-main" as magusfilemodules;
 import "libs/analyzer/magusfiles-hold-no-tests" as magusfiletests;
 import "libs/analyzer/markdown-carries-no-mermaid" as nomermaid;
-import "hack/lint/markdown-proofread" as markdownproofread;
-import "hack/lint/measured-claims-cite-their-run" as measuredclaims;
-import "hack/lint/no-hand-bound-flags" as handboundflags;
-import "hack/lint/names-say-what-not-where" as namessaywhat;
-import "hack/lint/no-throw" as nothrow;
+import "lint/markdown-proofread" as markdownproofread;
+import "lint/measured-claims-cite-their-run" as measuredclaims;
+import "lint/no-hand-bound-flags" as handboundflags;
+import "lint/names-say-what-not-where" as namessaywhat;
+import "lint/no-throw" as nothrow;
 import "libs/analyzer/package-install-targets-never-replay" as installs;
 import "libs/analyzer/package-manifests-carry-no-scripts" as manifestscripts;
-import "hack/lint/proofread-case-moves-name-their-origin" as casemoves;
-import "hack/lint/prompts-stay-interactive" as promptsinteractive;
-import "hack/lint/provider-io-is-buzz" as providerio;
-import "hack/lint/prose-names-targets-that-exist" as prosetargets;
-import "hack/lint/published-magus-is-built-first-and-verified-by-digest" as publishedmagus;
-import "hack/lint/references-resolve" as proserefs;
-import "hack/lint/root-project-declares-the-configs-its-tools-read" as rootconfigs;
-import "hack/lint/sdk-exports" as sdkexports;
-import "hack/lint/setup-magus-mints-the-queue-app-token-only-as-an-output" as queuetoken;
-import "hack/lint/skill-renders-follow-markdown-and-description-budgets" as skillrenders;
-import "hack/lint/skills-generate-declares-every-shipped-skill" as skills;
-import "hack/lint/symbol-docs-follow-proofread-rules" as symbolproofread;
-import "hack/lint/testpairing-pairing-has-no-exemptions" as testpairing;
-import "hack/lint/tool-descriptions-follow-proofread-rules" as tooldesc;
-import "hack/lint/typescript-never-throws" as typescriptthrows;
-import "hack/lint/trusted-jobs-restore-no-actions-cache" as trustedcache;
-import "hack/lint/whole-tree-targets-key-on-the-go-tree" as wholetree;
+import "lint/proofread-case-moves-name-their-origin" as casemoves;
+import "lint/prompts-stay-interactive" as promptsinteractive;
+import "lint/provider-io-is-buzz" as providerio;
+import "lint/prose-names-targets-that-exist" as prosetargets;
+import "lint/published-magus-is-built-first-and-verified-by-digest" as publishedmagus;
+import "lint/references-resolve" as proserefs;
+import "lint/root-project-declares-the-configs-its-tools-read" as rootconfigs;
+import "lint/sdk-exports" as sdkexports;
+import "lint/setup-magus-mints-the-queue-app-token-only-as-an-output" as queuetoken;
+import "lint/skill-renders-follow-markdown-and-description-budgets" as skillrenders;
+import "lint/skills-generate-declares-every-shipped-skill" as skills;
+import "lint/symbol-docs-follow-proofread-rules" as symbolproofread;
+import "lint/testpairing-pairing-has-no-exemptions" as testpairing;
+import "lint/tool-descriptions-follow-proofread-rules" as tooldesc;
+import "lint/typescript-never-throws" as typescriptthrows;
+import "lint/trusted-jobs-restore-no-actions-cache" as trustedcache;
+import "lint/whole-tree-targets-key-on-the-go-tree" as wholetree;
 
 final MECHANICAL = analyzer\Tier.mechanical;
 final MEASURED = analyzer\Tier.measured;
@@ -93,7 +93,7 @@ fun walk(shipped: [str]) > analyzer\Walk {
     };
 }
 
-// rule is the hack/lint rule name as an analyzer. rootOnly keeps check to the root project's
+// rule is the lint rule name as an analyzer. rootOnly keeps check to the root project's
 // files; every other project's lint runs the rule over its own through prose-lint.buzz.
 fun rule(name: str, tier: analyzer\Tier, reads: [str], check: fun (files: [Path]) > [Finding] !> any, rootOnly: bool = false) > analyzer\Analyzer {
     final scoped = fun (files: [Path]) > [Finding] !> any {
@@ -107,11 +107,11 @@ fun rule(name: str, tier: analyzer\Tier, reads: [str], check: fun (files: [Path]
         final projects = listed.value!.projects.map(fun (i: int, p: magus\ProjectEntry) > str => p.path);
         return check(files.filter(fun (i: int, f: Path) > bool => codecomments\owner(f.value, projects: projects) == "."));
     };
-    return adapter\rule(name, tier: tier, fix: "Change the file as hack/lint/{name}.buzz says.",
-        source: "hack/lint/{name}.buzz", reads: reads, check: scoped);
+    return adapter\rule(name, tier: tier, fix: "Change the file as lint/{name}.buzz says.",
+        source: "lint/{name}.buzz", reads: reads, check: scoped);
 }
 
-// rules is every hack/lint rule that runs.
+// rules is every lint rule that runs.
 fun rules(w: analyzer\Walk) > [analyzer\Analyzer] {
     return [
         lockfiles\lockfiles(),
@@ -183,11 +183,11 @@ fun rules(w: analyzer\Walk) > [analyzer\Analyzer] {
     ];
 }
 
-// footprint is hack/lint/run.buzz's check over globs, every rule's reads. It reads
+// footprint is lint/run.buzz's check over globs, every rule's reads. It reads
 // magusfile.buzz, where its findings sit, and walks the tree itself.
 fun footprint(globs: [str], w: analyzer\Walk) > analyzer\Analyzer {
     return adapter\rule(lintrun\FOOTPRINT, tier: MECHANICAL, fix: "Key what the rules read in the conventions target.",
-        source: "hack/lint/run.buzz", reads: ["magusfile.buzz"],
+        source: "lint/run.buzz", reads: ["magusfile.buzz"],
         check: fun (files: [Path]) > [Finding] !> any {
             final found = lintrun\footprint(globs, w: w);
             if (found.error -> e) {

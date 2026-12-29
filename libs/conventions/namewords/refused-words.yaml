@@ -3,7 +3,7 @@
 # or does, and a trailing preposition says only where an argument sits.
 #
 # Two rules read this table: namewords for Go declarations, embedding it, and
-# hack/lint/names-say-what-not-where.buzz for Buzz declarations. A word matches
+# lint/names-say-what-not-where.buzz for Buzz declarations. A word matches
 # the last word of a name in any casing, so Format, Platform and Atom never
 # match, and a one-word name is never judged.
 refused:

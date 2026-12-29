@@ -11,7 +11,7 @@ export fun lintersLoopDiagram() > diagram\Diagram {
     final lint = diagram\step("magus run lint", sub: "scoped to the files", tag: "target");
     final measure = diagram\step("magus measures", sub: "graph, conformance rows", link: "#diagram-linters-boundary");
     final policy = diagram\step("analyzers.yaml", sub: "per project", look: diagram\Look.input);
-    final judge = diagram\step("Analyzers judge", sub: "libs/conventions, hack/lint", look: diagram\Look.focal,
+    final judge = diagram\step("Analyzers judge", sub: "libs/conventions, lint", look: diagram\Look.focal,
         link: "#diagram-linters-boundary");
     final finding = diagram\step("Finding", sub: "message and fix");
     final person = diagram\person("A person", sub: "the only one who excuses");
@@ -47,7 +47,7 @@ export fun lintersBoundaryDiagram() > result\Result::<diagram\Diagram> {
         final knowledge = magus\graph().dir("internal/graph/knowledge");
         final hostModules = magus\graph().dir("std");
         final records = magus\graph().dir("types");
-        final rules = diagram\external("hack/lint rules", sub: "Buzz, one file a rule");
+        final rules = diagram\external("lint rules", sub: "Buzz, one file a rule");
         final ceiling = diagram\external("Ceiling policy", sub: "conformance-ceiling.buzz");
         final conventions = magus\graph().dirs("libs/conventions/**", opts: magus\DirsOptions{ language = "go" });
         final pairing = [magus\graph().dir("libs/testpairing"), magus\graph().dir("libs/testpairing/plugin")];
@@ -56,7 +56,7 @@ export fun lintersBoundaryDiagram() > result\Result::<diagram\Diagram> {
                 title: "magus computes the measures; the analyzers import none of it",
                 eyebrow: "linters",
                 desc: "The knowledge graph measures conformance into the shared records, and the host "
-                    + "modules hand the measures to Buzz. The hack/lint rules and the ceiling policy "
+                    + "modules hand the measures to Buzz. The lint rules and the ceiling policy "
                     + "read them there and decide. The Go analyzers run inside golangci-lint and import "
                     + "no magus package. A rule that takes a baseline or an exit reads the analyzers.yaml "
                     + "of the project that owns the file.",

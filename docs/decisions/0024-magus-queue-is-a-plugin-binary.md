@@ -24,7 +24,7 @@ What it is, measured on this tree on 2026-11-05 at `aa1597183`:
   `internal/queue/client` and `internal/queue/provider`. They hold 11,076 lines of non-test
   Go and 9,053 lines of tests. `cmd/magus/queue.go` adds 946 lines and its test 1,039.
 - 42 of the 288 commits on this branch since 2026-09-23 touched `internal/queue` or
-  `cmd/magus/queue.go`. 68 did when the concept page, `hack/ci/merge-queue.buzz`,
+  `cmd/magus/queue.go`. 68 did when the concept page, `.github/actions/queue/merge-queue.buzz`,
   `.github/workflows/queue.yaml` and the command tree are counted.
 - It drives git alone. jj, Mercurial and Sapling refuse by name. The one built-in provider
   is GitHub. Setting it up takes a private GitHub App, a `magus-queue` environment holding

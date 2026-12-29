@@ -1,5 +1,5 @@
 // unreachable ends a branch the type system proves cannot run. It is the one
-// sanctioned throw below a program's entry (hack/lint/no-throw.buzz).
+// sanctioned throw below a program's entry (lint/no-throw.buzz).
 //
 // A switch over a union or an enum names every member, has no default arm, and
 // is followed by `return unreachable(x)`: tsc then fails at the call when a

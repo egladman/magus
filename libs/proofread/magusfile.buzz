@@ -78,7 +78,7 @@ export fun format(ctx: magus\Context, args: [str]) > void {
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(proofread_build, custom_gcl);
     ctx.readsFiles(["**/*.go", "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar",
-                    "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.md", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz", "../../hack/lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../../libs/proofread/proofread.buzz",
+                    "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.md", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../lint/*.buzz", "../../lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../../libs/proofread/proofread.buzz",
                     "go.mod", "go.sum", "go.work", "go.work.sum"]);
     final checked = prose\lint("libs/proofread", root: "../..", args: args);
     if (checked.error -> e) { throw e.message; }
@@ -98,7 +98,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
 // custom_gcl builds that binary first.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(custom_gcl);
-    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz", "../../hack/lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../../libs/proofread/proofread.buzz",
+    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../lint/*.buzz", "../../lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../../libs/proofread/proofread.buzz",
                     "../../.golangci.yml", "../../libs/testpairing/.custom-gcl.yml", "../../libs/testpairing/go.mod", "../../libs/testpairing/go.sum", "../../libs/testpairing/**/*.go", "../../libs/conventions/go.mod", "../../libs/conventions/go.sum", "../../libs/conventions/**/*.go", "../../libs/proofread/go.mod", "../../libs/proofread/go.sum", "../../libs/proofread/**/*.go", "../../libs/proofread/internal/wordclass/gen/model.gz", "../../magusfiles/quality/run-golangci.buzz"]);
     golangci\lintLib("libs/proofread", ctx.hasCharm("rw"));
 }
@@ -115,7 +115,7 @@ export fun custom_gcl(ctx: magus\Context, args: [str]) > void !> any {
                     "../conventions/**/*.go",
                     "go.mod", "go.sum", "**/*.go",
                     "internal/wordclass/gen/model.gz",
-                    "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.mjs"]);
+                    "../../magusfiles/quality/prose-lint.buzz", "../../lint/*.mjs"]);
     // Declared as this target's outputs. linkFresh, not a cache hit, keeps them current.
     ctx.writesFiles(["../../gen/custom-gcl/custom-gcl", "../../gen/custom-gcl/inputs"]);
     final fresh = golangci\linkFresh();

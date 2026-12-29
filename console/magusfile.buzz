@@ -234,7 +234,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     }
     ctx.needs(proofreadlib\proofread_build, textsearch\install);
     ctx.readsFiles(["../.gitattributes", "../.markdownlintignore", "../magus.yaml",
-                    "../magusfiles/quality/prose-lint.buzz", "../hack/lint/*.buzz", "../hack/lint/*.mjs",
+                    "../magusfiles/quality/prose-lint.buzz", "../lint/*.buzz", "../lint/*.mjs",
                     "../hack/policy/*.buzz", "../hack/policy/gen/proofread-decisions.json",
                     "../libs/proofread/proofread.buzz",
                     "*.buzz", "src/**/*.ts", "src/**/*.css", "src/**/*.html", "index.html",

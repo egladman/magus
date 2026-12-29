@@ -195,7 +195,7 @@ proofread:
   settings:
     skill-template: {description: 200, set: 2400}
   # file: {rule: count} of the code-comment deny findings a file still holds,
-  # which hack/lint/code-comments-follow-proofread-rules.buzz holds it to. A
+  # which lint/code-comments-follow-proofread-rules.buzz holds it to. A
   # count may only fall.
   baseline:
     .github/actions/advice/advice.buzz: {code-comment-budget: 36, code-comment-sentence: 48, comment-caps: 34, comment-first-person: 4, comment-history: 5}
@@ -420,6 +420,7 @@ proofread:
     describe.go: {code-comment-budget: 44, code-comment-sentence: 72, comment-caps: 36, comment-first-person: 1, comment-history: 1, doc-path: 5}
     describe_test.go: {code-comment-budget: 31, code-comment-sentence: 34, comment-caps: 23, comment-history: 1, doc-path: 1}
     diff.go: {code-comment-budget: 8, code-comment-sentence: 14, comment-history: 2}
+    .github/actions/queue/merge-queue.buzz: {code-comment-budget: 8, code-comment-sentence: 18, comment-caps: 2}
     diff_order.go: {code-comment-budget: 7, code-comment-sentence: 8}
     diff_test.go: {code-comment-budget: 2, code-comment-sentence: 4}
     evals/buzz/grade.buzz: {code-comment-sentence: 1, comment-caps: 1}
@@ -427,7 +428,6 @@ proofread:
     graph.go: {code-comment-sentence: 2}
     hack/bench/time-startup.buzz: {code-comment-budget: 2, code-comment-sentence: 3}
     hack/ci/labels.buzz: {provenance: 1}
-    hack/ci/merge-queue.buzz: {code-comment-budget: 8, code-comment-sentence: 18, comment-caps: 2}
     hack/ci/modules/deviations.buzz: {code-comment-sentence: 1}
     hack/ci/modules/regressions.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-history: 1}
     hack/ci/pull-requests.buzz: {code-comment-budget: 6, code-comment-sentence: 24, comment-caps: 9, provenance: 1}
@@ -457,8 +457,6 @@ proofread:
     hack/dev/rebase-branches-onto-base.buzz: {code-comment-sentence: 8}
     hack/dev/reclaim-disk-space.buzz: {code-comment-budget: 2, code-comment-sentence: 3}
     hack/dev/reclaim-lost-work.buzz: {code-comment-sentence: 1}
-    hack/dev/rename-gate-to-verification.buzz: {comment-history: 2}
-    hack/dev/rename-goal-to-postcondition.buzz: {code-comment-budget: 2, code-comment-sentence: 1, provenance: 1}
     hack/dev/rename-symbol.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
     hack/dev/resolve-conflicts.buzz: {code-comment-budget: 1, code-comment-sentence: 5, comment-first-person: 3}
     hack/dev/show-feedback.buzz: {code-comment-budget: 1, code-comment-sentence: 5}
@@ -469,42 +467,41 @@ proofread:
     hack/dev/split-into-branches.buzz: {code-comment-budget: 12, code-comment-sentence: 33}
     hack/dev/summarize-root-cost.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
     hack/dev/summarize-transcript.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
-    hack/dev/update-magus-module-calls.buzz: {comment-history: 2}
     hack/lib/prompt.buzz: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1}
-    hack/lint/banned-words.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-history: 1}
-    hack/lint/buzz-glue-is-wired-as-plain-argv.buzz: {code-comment-budget: 1, code-comment-sentence: 1, provenance: 1}
-    hack/lint/buzz-sources-pass-the-static-check.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
-    hack/lint/cd-runs-agree-across-workflows.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 2}
-    hack/lint/cli-help-follows-proofread-rules.buzz: {code-comment-budget: 1, code-comment-sentence: 4}
-    hack/lint/closed-switches-name-every-member.buzz: {code-comment-budget: 1, code-comment-sentence: 3}
-    hack/lint/code-follows-mined-precedents.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-history: 1, provenance: 1}
-    hack/lint/code-stays-within-the-conformance-ceiling.buzz: {code-comment-sentence: 4}
-    hack/lint/diagnostic-codes-have-docs-pages.buzz: {code-comment-budget: 1, code-comment-sentence: 3}
-    hack/lint/diagram-modules-type-check-strictly.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
-    hack/lint/file-name-words-tell-siblings-apart.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-history: 1}
-    hack/lint/generate-drift-throw-names-the-engine-drift-code.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
-    hack/lint/hack-scripts-parse-argv-with-flags.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
-    hack/lint/hack-scripts-start-with-a-verb.buzz: {code-comment-budget: 2, code-comment-sentence: 2, doc-path: 1}
-    hack/lint/landing-rotator-slots-match-headline-count.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 2}
-    hack/lint/markdown-proofread.buzz: {code-comment-budget: 3, code-comment-sentence: 12, comment-caps: 1, comment-first-person: 3, doc-path: 6}
-    hack/lint/no-throw.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
-    hack/lint/prompts-stay-interactive.buzz: {code-comment-budget: 2, code-comment-sentence: 3}
-    hack/lint/proofread-case-moves-name-their-origin.buzz: {code-comment-sentence: 3}
-    hack/lint/prose-names-targets-that-exist.buzz: {code-comment-budget: 1}
-    hack/lint/provider-io-is-buzz.buzz: {code-comment-budget: 5, code-comment-sentence: 8, doc-path: 2, provenance: 1}
-    hack/lint/published-magus-is-built-first-and-verified-by-digest.buzz: {code-comment-sentence: 1}
-    hack/lint/root-project-declares-the-configs-its-tools-read.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 1, comment-history: 1}
-    hack/lint/run.buzz: {code-comment-sentence: 1}
-    hack/lint/sdk-exports.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-history: 1}
-    hack/lint/setup-magus-mints-the-queue-app-token-only-as-an-output.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
-    hack/lint/skill-renders-follow-markdown-and-description-budgets.buzz: {code-comment-budget: 2, code-comment-sentence: 3, doc-path: 1}
-    hack/lint/skills-generate-declares-every-shipped-skill.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 1, comment-history: 1}
-    hack/lint/symbol-docs-follow-proofread-rules.buzz: {code-comment-sentence: 2, comment-history: 1}
-    hack/lint/testpairing-pairing-has-no-exemptions.buzz: {code-comment-budget: 2, code-comment-sentence: 1}
-    hack/lint/tool-descriptions-follow-proofread-rules.buzz: {code-comment-budget: 1, code-comment-sentence: 3}
-    hack/lint/trusted-jobs-restore-no-actions-cache.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-history: 1, doc-path: 1}
-    hack/lint/typescript-never-throws.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
-    hack/lint/whole-tree-targets-key-on-the-go-tree.buzz: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 1}
+    lint/banned-words.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-history: 1}
+    lint/buzz-glue-is-wired-as-plain-argv.buzz: {code-comment-budget: 1, code-comment-sentence: 1, provenance: 1}
+    lint/buzz-sources-pass-the-static-check.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
+    lint/cd-runs-agree-across-workflows.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 2}
+    lint/cli-help-follows-proofread-rules.buzz: {code-comment-budget: 1, code-comment-sentence: 4}
+    lint/closed-switches-name-every-member.buzz: {code-comment-budget: 1, code-comment-sentence: 3}
+    lint/code-follows-mined-precedents.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-history: 1, provenance: 1}
+    lint/code-stays-within-the-conformance-ceiling.buzz: {code-comment-sentence: 4}
+    lint/diagnostic-codes-have-docs-pages.buzz: {code-comment-budget: 1, code-comment-sentence: 3}
+    lint/diagram-modules-type-check-strictly.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
+    lint/file-name-words-tell-siblings-apart.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-history: 1}
+    lint/generate-drift-throw-names-the-engine-drift-code.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
+    lint/hack-scripts-parse-argv-with-flags.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
+    lint/hack-scripts-start-with-a-verb.buzz: {code-comment-budget: 2, code-comment-sentence: 2, doc-path: 1}
+    lint/landing-rotator-slots-match-headline-count.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 2}
+    lint/markdown-proofread.buzz: {code-comment-budget: 3, code-comment-sentence: 12, comment-caps: 1, comment-first-person: 3, doc-path: 6}
+    lint/no-throw.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
+    lint/prompts-stay-interactive.buzz: {code-comment-budget: 2, code-comment-sentence: 3}
+    lint/proofread-case-moves-name-their-origin.buzz: {code-comment-sentence: 3}
+    lint/prose-names-targets-that-exist.buzz: {code-comment-budget: 1}
+    lint/provider-io-is-buzz.buzz: {code-comment-budget: 5, code-comment-sentence: 8, doc-path: 2, provenance: 1}
+    lint/published-magus-is-built-first-and-verified-by-digest.buzz: {code-comment-sentence: 1}
+    lint/root-project-declares-the-configs-its-tools-read.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 1, comment-history: 1}
+    lint/run.buzz: {code-comment-sentence: 1}
+    lint/sdk-exports.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-history: 1}
+    lint/setup-magus-mints-the-queue-app-token-only-as-an-output.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
+    lint/skill-renders-follow-markdown-and-description-budgets.buzz: {code-comment-budget: 2, code-comment-sentence: 3, doc-path: 1}
+    lint/skills-generate-declares-every-shipped-skill.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 1, comment-history: 1}
+    lint/symbol-docs-follow-proofread-rules.buzz: {code-comment-sentence: 2, comment-history: 1}
+    lint/testpairing-pairing-has-no-exemptions.buzz: {code-comment-budget: 2, code-comment-sentence: 1}
+    lint/tool-descriptions-follow-proofread-rules.buzz: {code-comment-budget: 1, code-comment-sentence: 3}
+    lint/trusted-jobs-restore-no-actions-cache.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-history: 1, doc-path: 1}
+    lint/typescript-never-throws.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
+    lint/whole-tree-targets-key-on-the-go-tree.buzz: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 1}
     hack/policy/binaries.buzz: {code-comment-budget: 5, code-comment-sentence: 6, comment-caps: 1}
     hack/policy/branches.buzz: {code-comment-budget: 2, code-comment-sentence: 13, provenance: 5}
     hack/policy/branches_test.buzz: {provenance: 2}
@@ -2394,16 +2391,16 @@ namewords:
         reason: a third-party tool names a client's methods after its proto service
   # file: [Recv.Name or Name] of each function or method whose name ends in a word
   # libs/conventions/namewords/refused-words.yaml refuses. namewords judges the .go
-  # rows, hack/lint/names-say-what-not-where.buzz the .buzz rows. The list only shrinks.
+  # rows, lint/names-say-what-not-where.buzz the .buzz rows. The list only shrinks.
   baseline:
     .github/actions/advice/trusted-script-moved.buzz: [movedFrom, workflowAt]
+    .github/actions/queue/merge-queue.buzz: [pullsAt, queuedAt]
     benchmarks/agent/internal/bench/analyze_test.go: [benchSuite.analyzeAt]
     cmd/magus-spelldocs/main.go: [argAt]
     cmd/magus/globals.go: [commandAt]
     cmd/magus/shell_test.go: [judgeSpawnAt]
     diff_order_test.go: [orderTreeAt]
     evals/buzz/solutions/levels.buzz: [levelOf]
-    hack/ci/merge-queue.buzz: [pullsAt, queuedAt]
     hack/ci/modules/deviations.buzz: [patchOf, readAt, readLedgerAt]
     hack/ci/modules/regressions.buzz: [stateOf]
     hack/ci/pull-requests.buzz: [branchesFrom]
@@ -2418,24 +2415,21 @@ namewords:
     hack/dev/modules/recompose.buzz: [describeAt, ownerOf, readsFor, subjectFrom]
     hack/dev/prune-comment-baseline.buzz: [scopeOf]
     hack/dev/reclaim-lost-work.buzz: [revOf, stateOf]
-    hack/dev/rename-gate-to-verification.buzz: [pathOf]
-    hack/dev/rename-goal-to-postcondition.buzz: [pathOf]
     hack/dev/resolve-conflicts.buzz: [markerOf, sidesFor]
     hack/dev/show-dependency.buzz: [versionsOf]
     hack/dev/show-review-context.buzz: [termFrom]
     hack/dev/split-into-branches.buzz: [contentAt]
     hack/dev/summarize-transcript.buzz: [trailOf]
-    hack/dev/update-magus-module-calls.buzz: [memberAt, ruleFor]
-    hack/lint/cli-help-follows-proofread-rules.buzz: [keyOf]
-    hack/lint/code-comments-follow-proofread-rules.buzz: [movedTo]
-    hack/lint/code-stays-within-the-conformance-ceiling.buzz: [fixFor]
-    hack/lint/decisions-meet-their-evidence.buzz: [lineOf]
-    hack/lint/file-name-words-tell-siblings-apart.buzz: [groupOf, languagesOf]
-    hack/lint/markdown-proofread.buzz: [checkFrom, kindOf]
-    hack/lint/no-hand-bound-flags.buzz: [fileAt]
-    hack/lint/no-throw.buzz: [entryFor]
-    hack/lint/proofread-case-moves-name-their-origin.buzz: [fileAt]
-    hack/lint/skill-renders-follow-markdown-and-description-budgets.buzz: [budgetsOf, descriptionOf]
+    lint/cli-help-follows-proofread-rules.buzz: [keyOf]
+    lint/code-comments-follow-proofread-rules.buzz: [movedTo]
+    lint/code-stays-within-the-conformance-ceiling.buzz: [fixFor]
+    lint/decisions-meet-their-evidence.buzz: [lineOf]
+    lint/file-name-words-tell-siblings-apart.buzz: [groupOf, languagesOf]
+    lint/markdown-proofread.buzz: [checkFrom, kindOf]
+    lint/no-hand-bound-flags.buzz: [fileAt]
+    lint/no-throw.buzz: [entryFor]
+    lint/proofread-case-moves-name-their-origin.buzz: [fileAt]
+    lint/skill-renders-follow-markdown-and-description-budgets.buzz: [budgetsOf, descriptionOf]
     hack/policy/branches_test.buzz: [placedAt]
     hack/policy/builds.buzz: [buildOf]
     hack/policy/cadence.buzz: [personAt]

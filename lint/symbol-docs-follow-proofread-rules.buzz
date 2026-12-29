@@ -1,0 +1,325 @@
+namespace symbolproofread;
+
+import "assert";
+import "std";
+import "fs";
+import "proc";
+import "encoding/json";
+import "magus";
+import "magus/lint";
+import "libs/analyzer/support" as support;
+import "hack/policy/proofread" as decisions;
+import "libs/proofread/proofread" as proofread;
+
+// LANGUAGES are the indexes the rule judges. A language whose index judged no symbol is
+// reported, so an indexer that stops emitting docs cannot turn the rule into a pass.
+export final LANGUAGES = ["go", "typescript"];
+
+// SANCTIONED holds each finding kept on purpose, by the node the finding names, with why. An
+// entry whose node no longer has a finding is itself a finding, so the list only shrinks.
+export final SANCTIONED = {<str: str>};
+
+// THIS is where a finding sends a reader to sanction a symbol.
+final THIS = "lint/symbol-docs-follow-proofread-rules.buzz";
+
+// reads keys conventions on every source the indexes cover: a tree glob stops
+// at a nested project, so each project holding Go or TypeScript is named.
+// proto's Go is all generated. The proofread rules are the Go of
+// libs/proofread, so its module files key the rule too.
+export fun reads() > [str] {
+    return ["**/*.go", "libs/proofread/go.mod", "libs/proofread/go.sum",
+        "libs/proofread/**/*.go", "libs/proofread/proofread.buzz",
+        "hack/policy/proofread.buzz", "libs/conventions/**/*.go", "libs/diagnostics/**/*.go",
+        "libs/diagram/**/*.go", "libs/gopherbuzz/**/*.go", "libs/scipbuzz/**/*.go", "libs/testpairing/**/*.go",
+        "libs/text/**/*.go", "libs/xdg/**/*.go", "libs/clikit/**/*.go", "console/**/*.ts", "docs/**/*.ts", "docs/guides/integrations/agents/**/*.ts",
+        "libs/textsearch/**/*.ts", "libs/safetyscissors/**/*.go", "libs/oci/**/*.go", "libs/secrets/**/*.go", "libs/codec/**/*.go"];
+}
+
+// check fails every proofread finding hack/policy/proofread.buzz denies.
+// SANCTIONED findings pass.
+// magus\graph().symbols() supplies the docs and the indexes.
+// libs/proofread/cmd/proofread judges them, linked by proofread-build.
+// A stale index, a silent language or a failed runner is a finding.
+// It reads only the symbols of the projects owning files.
+export fun check(files: [Path]) > [Finding] !> any {
+    final scope = support\projectsOf(files);
+    if (scope.error -> e) {
+        throw e.message;
+    }
+    // magus\graph reads an empty projects list as the whole workspace.
+    if (scope.value!.len() == 0) {
+        return [<Finding>];
+    }
+    final data = magus\graph(languages: LANGUAGES, projects: scope.value!).symbols();
+    final symbols = ofLanguages(data.symbols);
+    final indexes = data.indexes.map(fun (i: int, idx: magus\SymbolIndexStatus) > any => indexRow(idx));
+    final bin = "{proofread\home}/{proofread\binary}";
+    final written = decisions\writeDecisions([<str>]);
+    if (written.error != null) {
+        throw written.error!.message;
+    }
+    final table = written.value!;
+    final run = proc\exec(bin, args: ["doc-comment", "--stdin", "--decisions", table],
+        opts: proc\ExecOptions{ stdin = json\stringify(symbols), quiet = true, allowFailure = true });
+    fs\remove(table) catch void;
+    // Exit 1 is a deny finding, written to stdout like any other.
+    if (run.code != 0 and run.code != 1) {
+        return [Finding{ path = "{proofread\home}/{proofread\command}",
+            message = "proofread exited {run.code}, so no doc was judged: " + run.stderr.trim(),
+            hint = "Run `{proofread\build}`, then {bin} doc-comment, and read why it stopped." }];
+    }
+    final findings: [any] = json\parse(run.stdout);
+    foreach (lang in outOfScope(indexes)) {
+        std\print("symbol-docs-follow-proofread-rules: no {lang} symbol index is declared, so {lang} docs are out of scope and none was judged");
+    }
+    return judge(findings, judged: judgedCounts(symbols), indexes: indexes, sanctioned: SANCTIONED);
+}
+
+// outOfScope is each of LANGUAGES no index in indexes is declared for. Nothing measures such
+// a language's docs, so the rule says so and judges the rest, rather than failing on a gap
+// no fix to a doc can close.
+export fun outOfScope(indexes: [any]) > [str] {
+    final missing = mut [<str>];
+    foreach (lang in LANGUAGES) {
+        var declared = false;
+        foreach (idx in indexes) {
+            if (idx["language"] == lang) {
+                declared = true;
+            }
+        }
+        if (!declared) {
+            missing.append(lang);
+        }
+    }
+    return missing;
+}
+
+// ofLanguages keeps the symbols of LANGUAGES.
+// magus\graph().symbols() returns every index, Buzz's once scip-buzz is in.
+// It reads keys none of the other languages' sources.
+fun ofLanguages(all: [magus\SymbolDecl]) > [any] {
+    final kept = mut [<any>];
+    foreach (s in all) {
+        if (LANGUAGES.indexOf(s.language) != null) {
+            kept.append({"node": s.node, "source": s.source, "language": s.language,
+                "name": s.name, "kind": s.kind, "owner": s.owner, "doc": s.doc});
+        }
+    }
+    return kept;
+}
+
+// indexRow is idx keyed as support\staleness and outOfScope read it.
+fun indexRow(idx: magus\SymbolIndexStatus) > any {
+    return {"freshness": idx.freshness.value, "project": {"path": idx.project.path},
+        "language": idx.language, "detail": idx.detail, "changed": idx.changed,
+        "changed_count": idx.changedCount};
+}
+
+// judgedCounts is how many symbols each language's index gave the runner.
+fun judgedCounts(symbols: [any]) > {str: int} {
+    final counts = mut {<str: int>};
+    foreach (symbol in symbols) {
+        final lang: str = symbol["language"] ?? "";
+        counts[lang] = (counts[lang] ?? 0) + 1;
+    }
+    return counts;
+}
+
+// judge is check over the runner's findings, the symbols each language judged and the
+// symbol indexes. It reads nothing else, so its tests need no workspace.
+export fun judge(rows: [any], judged: {str: int}, indexes: [any], sanctioned: {str: str}) > [Finding] {
+    final found = mut [<Finding>];
+    var judgeable = true;
+    final unindexed = outOfScope(indexes);
+    foreach (lang in LANGUAGES) {
+        if (unindexed.indexOf(lang) != null) {
+            continue;
+        }
+        foreach (idx in indexes) {
+            if (idx["language"] != lang) {
+                continue;
+            }
+            final stale = support\staleness(idx, judging: "docs");
+            judgeable = judgeable and stale.judgeable;
+            foreach (f in stale.findings) {
+                found.append(f);
+            }
+        }
+        if ((judged[lang] ?? 0) == 0) {
+            judgeable = false;
+            found.append(Finding{ path = ".", message = "no {lang} symbol was judged: silence, not a pass",
+                hint = "The indexer emitted no {lang} docs or names; read `magus\\graph().symbols()` before dropping the language." });
+        }
+    }
+    if (!judgeable) {
+        return found;
+    }
+
+    final flagged = mut {<str: bool>};
+    foreach (f in rows) {
+        final rule: str = f["rule"] ?? "";
+        if ((f["decision"] ?? "") != "deny") {
+            continue;
+        }
+        final node: str = f["node"] ?? "";
+        flagged[node] = true;
+        if (sanctioned[node] != null) {
+            continue;
+        }
+        final at = position(f["source"] ?? "");
+        final matched: str = f["match"] ?? "";
+        final said: str = f["message"] ?? "";
+        final shown = if (matched == "") "" else ": {matched}";
+        found.append(Finding{ path = at.path, line = at.line,
+            message = "{said}{shown} [{rule}]", url = f["url"] ?? "",
+            hint = "Reword the doc or the name, or add the node {node} to SANCTIONED in " + THIS + " with the reason it stays." });
+    }
+    foreach (node, reason in sanctioned) {
+        if (flagged[node] == null) {
+            found.append(Finding{ path = THIS, message = "sanctions {node}, which no longer has a finding",
+                hint = "Delete the entry: the list only shrinks." });
+        } else if (reason.trim() == "") {
+            found.append(Finding{ path = THIS, message = "sanctions {node} without a reason",
+                hint = "Say in one line why it stays." });
+        }
+    }
+    return found;
+}
+
+// Position is a finding's source split into a file and a line, 0 when the index named none.
+object Position {
+    path: str,
+    line: int,
+}
+
+fun position(source: str) > Position {
+    final colon = source.indexOf(":");
+    if (colon == null) {
+        return Position{ path = source, line = 0 };
+    }
+    return Position{ path = source.sub(0, len: colon!),
+        line = std\parseInt(source.sub(colon! + 1, len: source.len() - colon! - 1)) ?? 0 };
+}
+
+fun fresh(lang: str) > {str: any} {
+    return {"project": {"path": "."}, "language": lang, "freshness": "up-to-date"};
+}
+
+fun both() > [any] {
+    return [fresh("go"), fresh("typescript")];
+}
+
+fun counts() > {str: int} {
+    return {"go": 12, "typescript": 7};
+}
+
+fun finding(rule: str, node: str, source: str) > {str: any} {
+    return {"node": node, "source": source, "kind": "doc-comment", "rule": rule, "code": "PRF4001",
+        "decision": "deny", "message": "the doc opens with filler", "match": "simply",
+        "url": "https://eli.gladman.cc/magus/reference/proofread/{rule}/"};
+}
+
+fun symbol(language: str) > {str: any} {
+    return {"node": "symbol:x/Run().", "source": "a.go:1", "language": language, "name": "Run",
+        "kind": "function", "owner": "", "doc": "Run runs."};
+}
+
+fun decl(language: str) > magus\SymbolDecl {
+    return magus\SymbolDecl{ node = "symbol:x/Run().", source = "a.go:1", language = language,
+        name = "Run", kind = "function", doc = "Run runs." };
+}
+
+test "the graph is asked for the projects owning the files" {
+    assert\equal(support\owners(["libs/proofread/doc.go", "internal/a/a.go", "libs/proofread/cmd/x.go"],
+        projects: [".", "libs/proofread", "console"]), want: [".", "libs/proofread"], message: "scope");
+}
+
+test "a finding is reported at its declaration with the rule and the match" {
+    final got = judge([finding("filler", node: "symbol:x/Run().", source: "cmd/magus/run.go:41")],
+        judged: counts(), indexes: both(), sanctioned: {<str: str>});
+    assert\equal(got.len(), want: 1, message: "one finding");
+    assert\equal(got[0].path, want: "cmd/magus/run.go", message: "file");
+    assert\equal(got[0].line, want: 41, message: "line");
+    assert\equal(got[0].message, want: "the doc opens with filler: simply [filler]", message: got[0].message);
+    assert\equal(got[0].url, want: "https://eli.gladman.cc/magus/reference/proofread/filler/", message: "the rule's page");
+}
+
+test "a sanctioned finding is skipped and a sanction that no longer applies fails" {
+    final f = finding("filler", node: "symbol:x/Run().", source: "cmd/magus/run.go:41");
+    final kept = judge([f], judged: counts(), indexes: both(), sanctioned: {"symbol:x/Run().": "quotes a protocol phrase"});
+    assert\equal(kept.len(), want: 0, message: "sanctioned");
+    final stale = judge([<any>], judged: counts(), indexes: both(), sanctioned: {"symbol:x/Run().": "quotes a protocol phrase"});
+    assert\equal(stale.len(), want: 1, message: "the list only shrinks");
+    assert\equal(stale[0].path, want: THIS, message: "points at the list");
+    final bare = judge([f], judged: counts(), indexes: both(), sanctioned: {"symbol:x/Run().": " "});
+    assert\equal(bare.len(), want: 1, message: "a sanction needs a reason");
+}
+
+test "a stale index fails instead of passing on what it lacks" {
+    final stale: {str: any} = {"project": {"path": "console"}, "language": "typescript", "freshness": "out-of-date"};
+    final got = judge([<any>], judged: counts(), indexes: [fresh("go"), stale], sanctioned: {<str: str>});
+    assert\equal(got.len(), want: 1, message: "the stale index");
+    assert\equal(got[0].path, want: "console", message: "names the project");
+}
+
+test "a language with no declared index is out of scope, and the rest is judged" {
+    final indexes = [fresh("go")];
+    assert\equal(outOfScope(indexes).join(", "), want: "typescript", message: "typescript has no index");
+    final got = judge([finding("filler", node: "symbol:x/Run().", source: "cmd/magus/run.go:41")],
+        judged: {"go": 12}, indexes: indexes, sanctioned: {<str: str>});
+    assert\equal(got.len(), want: 1, message: "the go finding, and no failure for typescript");
+    assert\equal(got[0].path, want: "cmd/magus/run.go", message: got[0].message);
+    assert\equal(outOfScope(both()).len(), want: 0, message: "both declared");
+}
+
+test "a stale index listing its changes fails at each one and still judges the rest" {
+    final stale: {str: any} = {"project": {"path": "."}, "language": "go", "freshness": "out-of-date",
+        "changed": ["cmd/magus/edited.go"], "changed_count": 1.0};
+    final got = judge([finding("filler", node: "symbol:x/Run().", source: "cmd/magus/run.go:41")],
+        judged: counts(), indexes: [stale, fresh("typescript")], sanctioned: {<str: str>});
+    assert\equal(got.len(), want: 2, message: "the changed file and the finding");
+    assert\equal(got[0].path, want: "cmd/magus/edited.go", message: "staleness at the file");
+    assert\equal(got[1].path, want: "cmd/magus/run.go", message: "a current file is judged");
+}
+
+test "a language with no judged symbol is silence, not a pass" {
+    final got = judge([<any>], judged: {"go": 12}, indexes: both(), sanctioned: {<str: str>});
+    assert\equal(got.len(), want: 1, message: "typescript judged nothing");
+    assert\equal(got[0].message.indexOf("no typescript symbol was judged") != null, want: true, message: got[0].message);
+    final zero = judge([<any>], judged: {"go": 0, "typescript": 7}, indexes: both(), sanctioned: {<str: str>});
+    assert\equal(zero.len(), want: 1, message: "go judged zero");
+}
+
+test "a finding the decisions table denies is held and advice is not" {
+    final rows = mut [<any>];
+    final advised = finding("verdict", node: "symbol:x/Old().", source: "a/old.go:3").cloneMutable();
+    advised["decision"] = "advise";
+    rows.append(advised);
+    final held = ["comment-block", "comment-sentence", "filler", "terms", "aside", "docstub"];
+    foreach (rule in held) {
+        rows.append(finding(rule, node: "symbol:x/" + rule + ".", source: "a/" + rule + ".go:1"));
+    }
+    final got = judge(rows, judged: counts(), indexes: both(), sanctioned: {<str: str>});
+    assert\equal(got.len(), want: held.len(), message: "one per denied finding, none for advice");
+}
+
+test "the doc-comment budgets are denied and history stays off" {
+    foreach (rule in ["comment-block", "comment-sentence", "aside", "docstub"]) {
+        assert\equal(decisions\decide(rule, given: "off"), want: "deny", message: rule);
+    }
+    assert\equal(decisions\decide("history", given: "off"), want: "off", message: "history keeps its shipped off");
+}
+
+test "only the declared languages reach the runner" {
+    final got = ofLanguages([decl("go"), decl("buzz"), decl("typescript")]);
+    assert\equal(got[0], want: symbol("go"), message: "a decl crosses as the runner's keys");
+    assert\equal(got.len(), want: 2, message: "a Buzz symbol is not judged");
+    assert\equal(judgedCounts(got)["buzz"], want: null, message: "nor counted");
+}
+
+test "symbols are counted per language" {
+    final got = judgedCounts([symbol("go"), symbol("go"), symbol("typescript")]);
+    assert\equal(got["go"], want: 2, message: "go");
+    assert\equal(got["typescript"], want: 1, message: "typescript");
+    assert\equal(judgedCounts([<any>]).len(), want: 0, message: "nothing indexed, nothing counted");
+}

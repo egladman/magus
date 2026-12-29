@@ -341,7 +341,7 @@ Generated pages are their generator's to fix, and skip these checks.
 
 Hand-written Markdown anywhere in the repository keeps to plain punctuation, and
 `magus run conventions .` refuses a file that departs from it
-([`hack/lint/markdown-proofread.buzz`](https://github.com/egladman/magus/blob/main/hack/lint/markdown-proofread.buzz)):
+([`lint/markdown-proofread.buzz`](https://github.com/egladman/magus/blob/main/lint/markdown-proofread.buzz)):
 
 - **No typographic characters outside code.** No em or en dash, curly quote or ellipsis
   character: each has a plain spelling anyone can type and search for.

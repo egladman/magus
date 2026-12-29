@@ -37,6 +37,10 @@ fun covered(mod: str, embedded: bool) > Run {
 fun globbed(planned: mut [Run], pattern: str, embedded: bool, skip: str = "") > result\Result::<bool> {
     try {
         foreach (mod in fs\glob(pattern)) {
+            // Installed scripts run once, from their shipped source.
+            if (mod.value.startsWith(".agents/skills/") and fs\isFile("internal/agent/skills/" + mod.value.split("/")[2] + "/SKILL.md")) {
+                continue;
+            }
             // The project definition imports sibling projects and needs the workspace loader.
             if (mod.value == "libs/spell/magusfile.buzz") { continue; }
             // TestGitHubProviderBuzzTests loads these together with the queue's restricted bindings.
@@ -87,13 +91,14 @@ export fun runs() > result\Result::<[Run]> {
     patterns.append("std/lib/*.buzz");
     modes.append(true);
     skips.append("");
-    foreach (dir in ["hack/dev", "hack/remote", "hack/bench", "hack/ci", "hack/retro", "hack/lint",
-                  "internal/agent/skills/*/script"]) {
+    foreach (dir in ["hack/dev", "hack/remote", "hack/bench", "hack/ci", "hack/retro", "lint",
+                  ".github/actions/queue",
+                  ".agents/skills/*/script", "internal/agent/skills/*/script"]) {
         patterns.append(dir + "/*.buzz");
         modes.append(false);
         skips.append("");
     }
-    foreach (dir in ["magusfiles/*", "hack/dev/modules", "hack/ci/modules", "hack/policy"]) {
+    foreach (dir in ["magusfiles/*/**", "hack/dev/modules", "hack/ci/modules", "hack/policy"]) {
         patterns.append(dir + "/*.buzz");
         modes.append(true);
         skips.append("");
@@ -154,8 +159,8 @@ export fun report(fragments: [str]) > result\Result::<Report> {
 }
 
 test "a module runs from the root and writes its own fragment" {
-    final run = covered("hack/lint/run.buzz", embedded: false);
-    assert\equal(run.argv.join(" "), want: "-t --coverprofile coverage/buzz/hack_lint_run.buzz.lcov hack/lint/run.buzz",
+    final run = covered("lint/run.buzz", embedded: false);
+    assert\equal(run.argv.join(" "), want: "-t --coverprofile coverage/buzz/lint_run.buzz.lcov lint/run.buzz",
         message: "argv");
     assert\equal(run.dir, want: ".", message: "dir");
 }
@@ -198,8 +203,8 @@ test "every module in docs/lib and libs/ssg is listed" {
 }
 
 test "a root run's fragment is kept as written" {
-    final run = covered("hack/lint/run.buzz", embedded: false);
-    assert\equal(rebased(run, text: "SF:hack/lint/run.buzz\n"), want: "SF:hack/lint/run.buzz\n", message: "unchanged");
+    final run = covered("lint/run.buzz", embedded: false);
+    assert\equal(rebased(run, text: "SF:lint/run.buzz\n"), want: "SF:lint/run.buzz\n", message: "unchanged");
 }
 
 test "every lint rule is its own run and no spell example is" {
@@ -207,15 +212,20 @@ test "every lint rule is its own run and no spell example is" {
     foreach (run in runs().value!) {
         modules.append(run.argv[run.argv.len() - 1]);
     }
-    assert\equal(modules.indexOf("hack/lint/run.buzz") != null, want: true, message: "the runner");
-    assert\equal(modules.indexOf("hack/lint/touched-functions-keep-change-risk-under-10.buzz") != null, want: true,
+    assert\equal(modules.indexOf("lint/run.buzz") != null, want: true, message: "the runner");
+    assert\equal(modules.indexOf("lint/touched-functions-keep-change-risk-under-10.buzz") != null, want: true,
         message: "a rule");
     foreach (mod in ["magusfiles/quality/buzz-coverage.buzz", "hack/ci/modules/deviations.buzz",
-                    "hack/dev/modules/branch-stack.buzz", "magusfiles/release/commits.buzz"]) {
+                    "hack/dev/modules/branch-stack.buzz", "magusfiles/release/commits.buzz",
+                    ".github/actions/queue/merge-queue_test.buzz"]) {
         assert\equal(modules.indexOf(mod) != null, want: true, message: mod);
     }
     assert\equal(modules.indexOf("libs/spell/magusfile.buzz") == null, want: true, message: "project definition");
     assert\equal(modules.indexOf("libs/spell/golang/spell.buzz") != null, want: true, message: "built-in spell");
+    assert\equal(modules.indexOf("internal/agent/skills/magus-architecture-review/script/propose-restructure.buzz") != null,
+        want: true, message: "shipped source");
+    assert\equal(modules.indexOf(".agents/skills/magus-architecture-review/script/propose-restructure.buzz") == null,
+        want: true, message: "installed copy");
     foreach (mod in modules) {
         assert\equal(mod.startsWith("libs/spell/examples/"), want: false, message: "{mod} is an example");
         assert\equal(mod == "libs/spell/github/queue/spell.buzz" or mod == "libs/spell/testdata/github/queue_test.buzz", want: false, message: "{mod} requires the queue session");

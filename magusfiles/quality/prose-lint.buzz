@@ -7,10 +7,10 @@ import "result";
 import "std";
 import "magus";
 import "magus/lint";
-import "hack/lint/closed-switches-name-every-member" as switches;
-import "hack/lint/code-comments-follow-proofread-rules" as comments;
-import "hack/lint/markdown-proofread" as markdown;
-import "hack/lint/no-throw" as throwsites;
+import "lint/closed-switches-name-every-member" as switches;
+import "lint/code-comments-follow-proofread-rules" as comments;
+import "lint/markdown-proofread" as markdown;
+import "lint/no-throw" as throwsites;
 import "libs/analyzer/support" as support;
 
 export fun check(project: str, root: str, args: [str]) > result\Result::<[Finding]> {

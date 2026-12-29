@@ -5,6 +5,6 @@
 namewords:
   # file: [Recv.Name or Name] of each function or method whose name ends in a word
   # libs/conventions/namewords/refused-words.yaml refuses. namewords judges the .go
-  # rows, hack/lint/names-say-what-not-where.buzz the .buzz rows. The list only shrinks.
+  # rows, lint/names-say-what-not-where.buzz the .buzz rows. The list only shrinks.
   baseline:
     demo/capture.buzz: [previewOf, stateOf]

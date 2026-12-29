@@ -1,0 +1,62 @@
+namespace layout;
+
+// layout names where this repository keeps its Buzz scripts and imported modules, for
+// the lint rules that check them. Not a rule itself, so lint/run.buzz does not
+// name it.
+
+import "assert";
+import "path";
+
+// The runner rejects a glob with no matches. One glob covers both script roots
+// because either can be empty. The walk prunes installed copies.
+export final DEV_SCRIPTS = "\{hack/dev,.agents/skills/*/script}/*.buzz";
+export final WORKSPACE_BUZZ = "\{hack/**,.agents/skills/*/script}/*.buzz";
+export final TARGET_MODULE = "magusfiles/*/**/*.buzz";
+
+// SCRIPT_DIRS holds directories whose immediate .buzz children run as scripts.
+export final SCRIPT_DIRS = ["hack/dev/", "hack/remote/", "hack/bench/", "hack/ci/"];
+
+// importedModule identifies helpers covered by the layout checks.
+export fun importedModule(p: str) > bool {
+    return (p.startsWith("magusfiles/") and p.indexOf("/", from: "magusfiles/".len()) != null)
+        or p.startsWith("hack/dev/modules/") or p.startsWith("hack/ci/modules/")
+        or p == "hack/policy/models.buzz";
+}
+
+// scriptDir identifies runnable scripts. The test runner owns *_test.buzz.
+export fun scriptDir(p: str) > str {
+    if (p.endsWith("_test.buzz")) {
+        return "";
+    }
+    if (p.startsWith(".agents/skills/") and p.endsWith(".buzz")) {
+        final parts = p.split("/");
+        if (parts.len() == 5 and parts[2] != "" and parts[3] == "script") {
+            return ".agents/skills/" + parts[2] + "/script/";
+        }
+    }
+    foreach (dir in SCRIPT_DIRS) {
+        if (p.startsWith(dir) and p.endsWith(".buzz") and p.indexOf("/", from: dir.len()) == null) {
+            return dir;
+        }
+    }
+    return "";
+}
+
+test "only direct runnable files in the authored skill directory count as scripts" {
+    final dir = ".agents/skills/review/script/";
+    foreach (glob in [DEV_SCRIPTS, WORKSPACE_BUZZ]) {
+        assert\equal(path\matches(glob, path: dir + "show-status.buzz"), want: true, message: glob);
+        assert\equal(path\matches(glob, path: "hack/dev/show-status.buzz"), want: true, message: glob);
+    }
+    assert\equal(scriptDir(dir + "show-status.buzz"), want: dir, message: "skill script");
+    foreach (p in [dir + "show-status_test.buzz", dir + "lib/status.buzz", ".claude/skills/review/script/show-status.buzz",
+                   ".opencode/skills/review/script/show-status.buzz", ".agents/skills/review/show-status.buzz"]) {
+        assert\equal(scriptDir(p), want: "", message: p);
+    }
+}
+
+test "target modules include direct and nested imports" {
+    foreach (p in ["magusfiles/build/index.buzz", "magusfiles/build/image/index.buzz"]) {
+        assert\equal(path\matches(TARGET_MODULE, path: p), want: true, message: p);
+    }
+}

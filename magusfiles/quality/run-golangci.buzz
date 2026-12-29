@@ -112,8 +112,8 @@ export fun checkAnalyzers() > result\Result::<bool> {
     try {
         final root = magus\describe.project().workspace;
         _ = magus\cmd("buzz", args: ["--check", root + "/magusfiles/quality/prose-lint.buzz"]);
-        _ = proc\exec("node", args: ["--check", root + "/hack/lint/no-throw.mjs"], dir: root);
-        _ = proc\exec("node", args: ["--check", root + "/hack/lint/closed-switches-name-every-member.mjs"], dir: root);
+        _ = proc\exec("node", args: ["--check", root + "/lint/no-throw.mjs"], dir: root);
+        _ = proc\exec("node", args: ["--check", root + "/lint/closed-switches-name-every-member.mjs"], dir: root);
         return result\ok::<bool>(true);
     } catch (err: any) {
         return result\caught::<bool>(err, doing: "check the shared analyzer scripts");
@@ -239,7 +239,7 @@ test "root lint leaves a project's module to the project's lint" {
 }
 
 // gopherbuzz skips errmsg: its error text follows upstream Buzz. The list stays on one line,
-// which hack/lint/testpairing-pairing-has-no-exemptions.buzz needs to see testpair.
+// which lint/testpairing-pairing-has-no-exemptions.buzz needs to see testpair.
 fun libArgs(dir: str) > [str] {
     final errorStrings = if (fs\basename(dir) != "gopherbuzz") ",errmsg" else "";
     return ["--enable-only", "filenames,hostagnostic,internalalias,namewords,stutter,testifylint,testpairing,testpair,clikitmain,closedswitch" + errorStrings];

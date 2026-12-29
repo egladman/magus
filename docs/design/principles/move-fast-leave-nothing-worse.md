@@ -31,22 +31,22 @@ is cheap to carry after all, reopens this page.
 ## Enforced by
 
 - A baseline may only shrink. The `no-throw` rule
-  (`hack/lint/no-throw.buzz`), the `accessorclone` analyzer
+  (`lint/no-throw.buzz`), the `accessorclone` analyzer
   (`libs/conventions/accessorclone`) and the `closed-switches-name-every-member`
   rule read their `baseline` from `analyzers.yaml`; a count above the real one
   fails, and a new violation fails at once. A comment count
-  (`hack/lint/code-comments-follow-proofread-rules.buzz`) above the real one is
+  (`lint/code-comments-follow-proofread-rules.buzz`) above the real one is
   printed and passes; a file over its count fails.
 - A changed file may not hold more conformance violations than it held at base,
   and an item already past its anchor may not grow
-  (`hack/lint/code-stays-within-the-conformance-ceiling.buzz`, anchors under
+  (`lint/code-stays-within-the-conformance-ceiling.buzz`, anchors under
   `knowledge.conformance.checks` in `magus.yaml`).
 - A touched function may not score a change risk above 10 and worse than at
   base; an untouched one is never charged
-  (`hack/lint/touched-functions-keep-change-risk-under-10.buzz`,
+  (`lint/touched-functions-keep-change-risk-under-10.buzz`,
   [ADR 0023](../../decisions/0023-touched-functions-meet-change-risk-and-their-mutants.md)).
-- The expensive kinds have their own rules. `hack/lint/sdk-exports.buzz` makes
-  every SDK export carry a reason in `hack/lint/sdk-exports.yaml`; the
+- The expensive kinds have their own rules. `lint/sdk-exports.buzz` makes
+  every SDK export carry a reason in `lint/sdk-exports.yaml`; the
   `jsonlstate` analyzer holds stored state to JSON Lines; `libs/reagent/object`
   makes a record reader refuse a header but its own; the `breaking` target in
   `proto/magusfile.buzz` runs buf-breaking.
