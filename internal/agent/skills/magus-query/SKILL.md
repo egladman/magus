@@ -3,10 +3,10 @@
 ## Rename a symbol
 
 Run from the workspace root. Replace `<skill>` with the directory
-containing this skill and its [rename script](script/rename-symbol.buzz).
+containing this skill and its [rename script](script/rename_symbol.buzz).
 
 ```sh
-{{cmd "buzz"}} <skill>/script/rename-symbol.buzz -- --symbol Foo --to Bar
+{{cmd "buzz"}} <skill>/script/rename_symbol.buzz -- --symbol Foo --to Bar
 ```
 
 Review the diff. Add `--apply` to write. For an ambiguous name pass the

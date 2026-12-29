@@ -457,7 +457,6 @@ proofread:
     hack/dev/rebase-branches-onto-base.buzz: {code-comment-sentence: 8}
     hack/dev/reclaim-disk-space.buzz: {code-comment-budget: 2, code-comment-sentence: 3}
     hack/dev/reclaim-lost-work.buzz: {code-comment-sentence: 1}
-    hack/dev/rename-symbol.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
     hack/dev/resolve-conflicts.buzz: {code-comment-budget: 1, code-comment-sentence: 5, comment-first-person: 3}
     hack/dev/show-feedback.buzz: {code-comment-budget: 1, code-comment-sentence: 5}
     hack/dev/show-interrupted-session.buzz: {code-comment-budget: 1, code-comment-sentence: 3}

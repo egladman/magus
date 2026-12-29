@@ -5,7 +5,7 @@ import "result";
 import "splice";
 import "std";
 
-final USAGE = "usage: author-source.buzz -- [--apply] [--old VALUE] SCRIPT_DIR PATH NAME VALUE";
+final USAGE = "usage: author_source.buzz -- [--apply] [--old VALUE] SCRIPT_DIR PATH NAME VALUE";
 
 export fun declaration(dir: str, path: str, name: str, value: str) > result\Result::<splice\Template> {
     final values: {str: any} = {"name": name, "value": value};

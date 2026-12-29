@@ -1,4 +1,4 @@
-import "./author-source" as author;
+import "./author_source" as author;
 import "splice";
 import "std";
 

@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `48ae51a9a37a` |
+| `skill-content` | `eba84cd504c3` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -193,6 +193,31 @@ call to `fs\...`, `json\parse`, ... in plain function: declare function `!> any`
 name like `out`, `type`, `from`, `match`, `obj`, `str`: another name; `is a reserved word and cannot be used as a name`
 
 [Details](reference.md#coming-from-typescript-go-python-or-swift)
+
+## Create and edit Go or TypeScript with Splice
+
+Set `dir` to the `script` directory beside this SKILL.md. From a workspace
+with the destination language's spell, preview a new file in an empty directory.
+The Go example declares package `example`.
+
+```sh
+magus buzz "$dir/author_source.buzz" -- "$dir" greeting.go Greeting 'Hello "world"'
+magus buzz "$dir/author_source.buzz" -- "$dir" greeting.ts greeting 'Hello "world"'
+```
+
+To write a reviewed change, insert `--apply` immediately after `--`.
+Put all flags before the directory. To preview an edit, supply `--old`.
+Splice looks for one exact copy of the old declaration, including its newline.
+
+```sh
+magus buzz "$dir/author_source.buzz" -- --old 'Hello "world"' "$dir" greeting.go Greeting Welcome
+magus buzz "$dir/author_source.buzz" -- --old 'Hello "world"' "$dir" greeting.ts greeting Welcome
+```
+
+Open `example.go.tmpl` or `example.ts.tmpl` beside the script. The first
+line declares the interpolation delimiter. `splice\template` binds the names. The destination
+extension tells `splice\plan` how to check `:ident` and quote `:string` for
+`splice\createFrom` and `splice\replaceFrom`. Run the project's checks after applying.
 
 ## Built-in methods
 

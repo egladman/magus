@@ -3,7 +3,7 @@ import "flags";
 import "splice";
 import "std";
 
-final USAGE = "rename-symbol.buzz -- --symbol <name-or-id> --to <name> [--apply]";
+final USAGE = "rename_symbol.buzz -- --symbol <name-or-id> --to <name> [--apply]";
 
 export fun main(args: [str]) > void !> any {
     final parsed = flags\parse(args, switches: ["--apply", "--help"], valued: ["--symbol", "--to"]);

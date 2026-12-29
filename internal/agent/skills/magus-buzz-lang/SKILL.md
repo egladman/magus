@@ -218,8 +218,8 @@ with the destination language's spell, preview a new file in an empty directory.
 The Go example declares package `example`.
 
 ```sh
-{{cmd "buzz"}} "$dir/author-source.buzz" -- "$dir" greeting.go Greeting 'Hello "world"'
-{{cmd "buzz"}} "$dir/author-source.buzz" -- "$dir" greeting.ts greeting 'Hello "world"'
+{{cmd "buzz"}} "$dir/author_source.buzz" -- "$dir" greeting.go Greeting 'Hello "world"'
+{{cmd "buzz"}} "$dir/author_source.buzz" -- "$dir" greeting.ts greeting 'Hello "world"'
 ```
 
 To write a reviewed change, insert `--apply` immediately after `--`.
@@ -227,8 +227,8 @@ Put all flags before the directory. To preview an edit, supply `--old`.
 Splice looks for one exact copy of the old declaration, including its newline.
 
 ```sh
-{{cmd "buzz"}} "$dir/author-source.buzz" -- --old 'Hello "world"' "$dir" greeting.go Greeting Welcome
-{{cmd "buzz"}} "$dir/author-source.buzz" -- --old 'Hello "world"' "$dir" greeting.ts greeting Welcome
+{{cmd "buzz"}} "$dir/author_source.buzz" -- --old 'Hello "world"' "$dir" greeting.go Greeting Welcome
+{{cmd "buzz"}} "$dir/author_source.buzz" -- --old 'Hello "world"' "$dir" greeting.ts greeting Welcome
 ```
 
 Open `example.go.tmpl` or `example.ts.tmpl` beside the script. The first
