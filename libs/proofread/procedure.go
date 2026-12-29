@@ -10,11 +10,11 @@ import (
 var (
 	unitsMissing = regexp.MustCompile(`(?i)^(?:(?:bake|cook|simmer|boil|roast|wait|pause|sleep|monitor|observe)(?: [\pL -]+)? for |` +
 		`(?:heat|preheat|bake|roast)(?: [\pL -]+)? (?:to|at) |(?:add|measure|mix) )([0-9]+(?:[.,][0-9]+)?)(?: of [\pL -]+)?[.!]?$`)
-	noObject = regexp.MustCompile(`(?i)^(?:open|close|select|start|stop|add|remove|mix|restart|deploy|roll back|delete|increase|decrease|reduce|enable|disable|adjust) (it|them|something|the appropriate one)[.!]?$`)
+	noObject    = regexp.MustCompile(`(?i)^(?:open|close|select|start|stop|add|remove|mix|restart|deploy|roll back|delete|increase|decrease|reduce|enable|disable|adjust) (it|them|something|the appropriate one)[.!]?$`)
 	vagueAmount = regexp.MustCompile(`(?i)^(?:add|pour|mix in|send|route|direct|divert|increase|decrease|reduce|adjust|scale|raise|lower|roll out) ` +
 		`(?:[\pL -]+? )?(a bit|a little|some|a few|slightly|a small amount|as needed|as appropriate)(?: of)?(?: [\pL-]+){0,3}(?: (?:into|to|from|over) (?:the |a )?[\pL-]+(?: [\pL-]+)?)?[.!]?$`)
 	pairedObjects = regexp.MustCompile(`(?i)^(?:open|close|start|stop|select|load|install|enable|disable|connect|check) the [\pL-]+(?: [\pL-]+)? and the [\pL-]+(?: [\pL-]+)?[.!]$`)
-	noStop = regexp.MustCompile(`(?i)^(?:wait|monitor|observe|watch|cook|bake|stir|mix|heat|repeat|retry|continue)(?: [\pL -]+)? ` +
+	noStop        = regexp.MustCompile(`(?i)^(?:wait|monitor|observe|watch|cook|bake|stir|mix|heat|repeat|retry|continue)(?: [\pL -]+)? ` +
 		`(for a while|for some time|briefly|until (?:it is |it looks |it's |they are |things (?:are |look ))?(?:done|ready|good|fine|right|better|stable|enough))[.!]?$`)
 )
 
