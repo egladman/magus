@@ -45,6 +45,25 @@ func TestGraphFoldedReadAgainstBuildOrder(t *testing.T) {
 		BlastRadius: map[string]int{".": 2, "web": 2},
 	}, g.View())
 	assert.Equal(t, []string{".", "web"}, g.ReverseClosure([]string{"."}))
+	result, err := ws.AffectedFromPaths(t.Context(), []string{"magusfile.buzz"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{".", "web"}, result.Affected)
+}
+
+func TestRootMagusfileChangeDoesNotAffectPrerequisites(t *testing.T) {
+	w := testkit.NewWorkspace(t)
+	w.WriteTree(map[string]string{
+		"magusfile.buzz":     rootBuild,
+		"web/magusfile.buzz": rootBuild,
+	})
+	reg := NewWorkspaceRegistry()
+	reg.RegisterProject(".", WithDependsOn("web"))
+	reg.RegisterProject("web")
+	ws, err := Inspect(t.Context(), w.Root(), WithWorkspaceRegistry(reg), WithSpawnRule(tier.Ceiling))
+	require.NoError(t, err)
+	result, err := ws.AffectedFromPaths(t.Context(), []string{"magusfile.buzz"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"."}, result.Affected)
 }
 
 func TestComposeGraph(t *testing.T) {

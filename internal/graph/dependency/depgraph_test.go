@@ -146,6 +146,7 @@ func TestBuild_FoldedCycle(t *testing.T) {
 			assert.Equal(t, []string{"base"}, g.Successors("core"))
 			assert.Equal(t, []string{"app"}, g.Predecessors("lib"))
 			assert.Equal(t, []string{"app", "core", "lib"}, g.ReverseClosure([]string{"lib"}))
+			assert.Equal(t, []string{"app", "base", "core", "lib"}, g.ReverseClosure([]string{"base"}))
 			assert.Equal(t, []types.AffectedPath{
 				{Seed: "lib", Chain: []string{"lib", "core"}},
 			}, g.PathsFromSeeds([]string{"lib"}, "core"))
@@ -155,6 +156,22 @@ func TestBuild_FoldedCycle(t *testing.T) {
 			assert.Equal(t, 4, radius["base"])
 			assert.Equal(t, 1, radius["app"])
 		})
+	}
+}
+
+func BenchmarkImpactCycle(b *testing.B) {
+	builder := New()
+	for i := range closureThreshold {
+		builder.AddNode(fmt.Sprint(i))
+	}
+	for i := range closureThreshold {
+		require.NoError(b, builder.AddEdge(ID(i), ID((i+1)%closureThreshold)))
+	}
+	g, err := builder.build(&buildCfg{obs: types.NoopObserver{}, allowCycles: true})
+	require.NoError(b, err)
+	b.ReportAllocs()
+	for b.Loop() {
+		buildClosure(g)
 	}
 }
 
