@@ -91,14 +91,18 @@ func WithObserver(o types.Observer) BuildOption {
 
 // Build detects cycles (Kahn's algorithm) and returns an immutable Graph. Builder must not be reused.
 func (b *Builder) Build(opts ...BuildOption) (*Graph, error) {
+	return b.snapshot(opts...)
+}
+
+func allowCycles(c *buildCfg) { c.allowCycles = true }
+
+// snapshot copies nodes and edges so adding target reads leaves build order intact.
+func (b *Builder) snapshot(opts ...BuildOption) (*Graph, error) {
 	cfg := &buildCfg{obs: types.NoopObserver{}}
 	for _, o := range opts {
 		o(cfg)
 	}
-	return b.build(cfg)
-}
 
-func (b *Builder) build(cfg *buildCfg) (*Graph, error) {
 	start := time.Now()
 	n := int32(len(b.builderPaths))
 	if n == 0 {

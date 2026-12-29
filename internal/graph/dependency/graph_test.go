@@ -52,6 +52,25 @@ func mustPath(t *testing.T, g *Graph, id ID) string {
 	return p
 }
 
+func TestSnapshotKeepsEarlierEdges(t *testing.T) {
+	t.Parallel()
+	b := New()
+	lib := b.AddNode("lib")
+	app := b.AddNode("app")
+	require.NoError(t, b.AddEdge(app, lib))
+	order, err := b.snapshot()
+	require.NoError(t, err)
+
+	require.NoError(t, b.AddEdge(lib, app))
+	impact, err := b.snapshot(allowCycles)
+	require.NoError(t, err)
+	seed := []ID{pid(t, order, "app")}
+	assert.Len(t, order.ReverseClosure(nil, seed), 1)
+	assert.Len(t, impact.ReverseClosure(nil, seed), 2)
+	_, err = b.snapshot()
+	assert.ErrorIs(t, err, ErrCycle)
+}
+
 func TestBuildCycleDetected(t *testing.T) {
 	t.Parallel()
 	b := New()

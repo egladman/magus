@@ -167,7 +167,7 @@ func BenchmarkImpactCycle(b *testing.B) {
 	for i := range closureThreshold {
 		require.NoError(b, builder.AddEdge(ID(i), ID((i+1)%closureThreshold)))
 	}
-	g, err := builder.build(&buildCfg{obs: types.NoopObserver{}, allowCycles: true})
+	g, err := builder.snapshot(allowCycles)
 	require.NoError(b, err)
 	b.ReportAllocs()
 	for b.Loop() {

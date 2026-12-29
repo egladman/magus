@@ -161,7 +161,7 @@ func Build(w *types.Workspace, opts ...types.GraphOption) (*types.Graph, error) 
 				continue
 			}
 			toID := b.AddNode(dep)
-			if !w.Orders(p, dep) {
+			if w.IsImpactOnly(p.Path, dep) {
 				reads = append(reads, [2]ID{fromID, toID})
 				continue
 			}
@@ -175,7 +175,8 @@ func Build(w *types.Workspace, opts ...types.GraphOption) (*types.Graph, error) 
 		return nil, &types.UnregisteredDepError{Missing: missing}
 	}
 
-	g, err := b.build(&buildCfg{obs: cfg.Obs})
+	observer := WithObserver(cfg.Obs)
+	g, err := b.snapshot(observer)
 	if err != nil {
 		return nil, fmt.Errorf("magus/depgraph: build graph: %w", err)
 	}
@@ -187,7 +188,7 @@ func Build(w *types.Workspace, opts ...types.GraphOption) (*types.Graph, error) 
 				return nil, fmt.Errorf("magus/depgraph: add target read: %w", err)
 			}
 		}
-		impact, err = b.build(&buildCfg{obs: cfg.Obs, allowCycles: true})
+		impact, err = b.snapshot(observer, allowCycles)
 		if err != nil {
 			return nil, fmt.Errorf("magus/depgraph: build impact graph: %w", err)
 		}

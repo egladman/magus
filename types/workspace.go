@@ -45,9 +45,9 @@ type Workspace struct {
 	graphObs   Observer
 }
 
-// Orders reports whether dep in p.DependsOn orders same-name targets.
-func (w *Workspace) Orders(p *Project, dep string) bool {
-	return !slices.Contains(w.ImpactOnly[p.Path], dep)
+// IsImpactOnly reports whether from depends on to solely through target reads.
+func (w *Workspace) IsImpactOnly(from, to string) bool {
+	return slices.Contains(w.ImpactOnly[from], to)
 }
 
 // SetGraphObserver installs a default graph observer. Pass nil to clear.
