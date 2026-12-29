@@ -75,6 +75,13 @@ var Splice = Module{
 			Impl:    SpliceMove,
 		},
 		{
+			Name:    "fix",
+			Doc:     "One atomic change from a magus.splice/v1alpha1 Fix in ProtoJSON. Plan checks each relative path, sha256 digest, exact expected text and half-open range of one-based UTF-8 byte positions. Pass empty expected for insertion or empty replacement for deletion. Preview with diff and publish with apply under the lease.",
+			Args:    []Arg{{Name: "json"}},
+			Returns: []Ret{{Object: "Change"}},
+			Impl:    SpliceFix,
+		},
+		{
 			Name:    "patch",
 			Doc:     "A change applying a unified diff. Each file's hunks match by their context lines; line numbers are hints. Create, delete and rename headers are read.",
 			Args:    []Arg{{Name: "diff"}},
@@ -229,10 +236,20 @@ func planEdits(ctx context.Context, changes []types.SpliceChange, opts func(stri
 			{Reason: fmt.Sprintf("no working directory to resolve paths against: %v", err)}}}
 	}
 	var denied []types.Refusal
+	var fixes []edit.Site
 	readable := make([]types.SpliceChange, 0, len(changes))
 	for _, c := range changes {
 		if err := ctx.Err(); err != nil {
 			return editRun{refused: []types.Refusal{{Path: c.Path, Reason: err.Error()}}}
+		}
+		if c.Kind == types.ChangeFix {
+			sites, err := fixSites(ctx, root, c.FixJSON)
+			if err != nil {
+				denied = append(denied, types.Refusal{Reason: err.Error()})
+				continue
+			}
+			fixes = append(fixes, sites...)
+			continue
 		}
 		if refusal, ok := unreadable(ctx, root, c); ok {
 			denied = append(denied, refusal)
@@ -249,6 +266,7 @@ func planEdits(ctx context.Context, changes []types.SpliceChange, opts func(stri
 	if len(changes) > 0 && len(readable) == 0 {
 		x.Refused = nil
 	}
+	x.Sites = append(x.Sites, fixes...)
 	req := edit.Request{Sites: x.Sites, Creates: x.Creates, Removes: x.Removes, RemovesDirs: x.RemovesDirs, Moves: x.Moves, Kept: x.Kept}
 	p := edit.Resolve(root, req, opts(root, x.Moves)...)
 	return editRun{root: root, expansion: x, plan: p, refused: slices.Concat(denied, x.Refused, p.Refused())}

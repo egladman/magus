@@ -3902,6 +3902,7 @@ func ObjectSpliceChange(v types.SpliceChange, enums ffi.EnumCases) vm.Value {
 	out.MapSet("syntax", enums.Case("MatchSyntax", string(v.Syntax)))
 	out.MapSet("template", ObjectTemplate(v.Template))
 	out.MapSet("diff", vm.StringValue(v.Diff))
+	out.MapSet("fixJSON", vm.StringValue(v.FixJSON))
 	itemsOps := make([]vm.Value, len(v.Ops))
 	for indexOps := range v.Ops {
 		itemsOps[indexOps] = ObjectValueOp(v.Ops[indexOps], enums)

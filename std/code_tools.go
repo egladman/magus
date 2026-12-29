@@ -81,7 +81,7 @@ func preparable(c types.SpliceChange) bool {
 		return len(c.Paths) == 0 &&
 			(c.Count == types.ReplaceOnce || c.Count == types.ReplaceEvery) &&
 			(c.Syntax == types.MatchLiteral || c.Syntax == types.MatchRegex)
-	case types.ChangeRemove, types.ChangeMove, types.ChangePatch, types.ChangeJSONPatch:
+	case types.ChangeRemove, types.ChangeMove, types.ChangePatch, types.ChangeFix, types.ChangeJSONPatch:
 	}
 	return false
 }
