@@ -78,10 +78,13 @@ var Diff = Module{
 // An empty input is NO lines rather than one empty line: comparing "" against a
 // file must report every line as added, not report a phantom first line changed.
 func diffLines(s string) []string {
+	return splitDiffLines(strings.ReplaceAll(s, "\r\n", "\n"))
+}
+
+func splitDiffLines(s string) []string {
 	if s == "" {
 		return nil
 	}
-	s = strings.ReplaceAll(s, "\r\n", "\n")
 	lines := strings.SplitAfter(s, "\n")
 	// SplitAfter leaves a trailing "" when the text ends in a newline.
 	if lines[len(lines)-1] == "" {
@@ -92,6 +95,10 @@ func diffLines(s string) []string {
 
 // DiffUnified returns a unified diff of a and b, or "" when they are identical.
 func DiffUnified(_ context.Context, a, b, fromLabel, toLabel string, contextLines int) (string, error) {
+	return unifiedDiff(diffLines(a), diffLines(b), fromLabel, toLabel, contextLines)
+}
+
+func unifiedDiff(a, b []string, fromLabel, toLabel string, contextLines int) (string, error) {
 	if fromLabel == "" {
 		fromLabel = "a"
 	}
@@ -102,8 +109,8 @@ func DiffUnified(_ context.Context, a, b, fromLabel, toLabel string, contextLine
 		contextLines = diffDefaultContext
 	}
 	out, err := difflib.GetUnifiedDiffString(difflib.UnifiedDiff{
-		A:        diffLines(a),
-		B:        diffLines(b),
+		A:        a,
+		B:        b,
 		FromFile: fromLabel,
 		ToFile:   toLabel,
 		Context:  contextLines,
