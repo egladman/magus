@@ -1,0 +1,15 @@
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    // Preview the exact proposal a tool would send for this file.
+    final proposal = "\{\"api_version\":\"magus.splice/v1alpha1\",\"edits\":[\{" +
+        "\"path\":\"std/examples/splice/testdata/greeting/greeting.go\"," +
+        "\"digest\":\"sha256:a1605b80f671b6a81ec22aa50e75bd338b2c234b4327aa0b0dcb9ffc7c94161f\"," +
+        "\"start\":\{\"line\":4,\"column\":10\},\"end\":\{\"line\":4,\"column\":15\}," +
+        "\"expected\":\"hello\",\"replacement\":\"hi\"\}]\}";
+    final plan = splice\plan([splice\fix(proposal)]);
+    final preview = splice\diff(plan);
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+}
