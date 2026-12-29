@@ -2448,7 +2448,7 @@ namewords:
     internal/agent/gen/glue/magus-command.buzz: [replyOf]
     internal/agent/gen/glue/magus-duration.buzz: [digestOf]
     internal/agent/gen/glue/magus-session.buzz: [fixFor, leaseFrom]
-    internal/agent/skills/magus-architecture-review/script/propose-restructure.buzz: [baseOf, importersOf, nodesOf, parentOf]
+    internal/agent/skills/magus-architecture-review/script/propose_restructure.buzz: [baseOf, importersOf, nodesOf, parentOf]
     internal/cache/hash_iouring_linux_ring.go: [Ring.cqeAt, Ring.sqeAt]
     internal/cache/mutation.go: [writeWindows.peersAt]
     internal/cache/spell_test.go: [sourceRootsAt]
