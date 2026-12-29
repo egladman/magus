@@ -24,10 +24,18 @@ export object Fix {
     edits: [Edit],
 }
 
+// digest stamps every edit against the original bytes of one file.
+export fun digest(source: str) > str {
+    return "sha256:" + crypto\sha256Hex(source);
+}
+
 // replace derives both positions and the expected bytes from the same snapshot.
 // Offsets are zero-based byte boundaries in source, with stop exclusive.
-export fun replace(path: str, source: str, start: int, stop: int, replacement: str) > Edit {
-    return Edit{ path = path, digest = "sha256:" + crypto\sha256Hex(source),
+export fun replace(path: str, source: str, start: int, stop: int, replacement: str) > Edit? {
+    if (start < 0 or stop < start or stop > source.len()) {
+        return null;
+    }
+    return Edit{ path = path, digest = digest(source),
         start = position(source, offset: start), end = position(source, offset: stop),
         expected = source.sub(start, len: stop - start), replacement = replacement };
 }

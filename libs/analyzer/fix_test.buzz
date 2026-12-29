@@ -20,14 +20,33 @@ test "a stamped suggestion encodes a complete Splice Fix in ProtoJSON" {
 }
 
 test "byte columns and empty strings survive insertion and deletion" {
-    final insert = fix\replace("a", source: "é\n", start: 2, stop: 2, replacement: "!");
+    final insert = fix\replace("a", source: "é\n", start: 2, stop: 2, replacement: "!")!;
     assert\equal(insert.start.column, want: 3, message: "UTF-8 byte column");
     assert\equal(insert.end.column, want: 3, message: "empty range");
     assert\equal(insert.expected, want: "", message: "insertion");
-    final delete = fix\replace("a", source: "é\n", start: 0, stop: 3, replacement: "");
+    final delete = fix\replace("a", source: "é\n", start: 0, stop: 3, replacement: "")!;
     assert\equal(delete.end.line, want: 2, message: "EOF after LF");
     assert\equal(delete.end.column, want: 1, message: "exclusive");
     assert\equal(delete.replacement, want: "", message: "deletion");
+}
+
+test "invalid byte ranges never become edits" {
+    assert\equal(fix\replace("a", source: "abc", start: -1, stop: 1, replacement: "!"), want: null, message: "negative");
+    assert\equal(fix\replace("a", source: "abc", start: 2, stop: 1, replacement: "!"), want: null, message: "reversed");
+    assert\equal(fix\replace("a", source: "abc", start: 2, stop: 4, replacement: "!"), want: null, message: "past EOF");
+}
+
+test "each reversed pair uses the original digest and its own byte columns" {
+    final files = support\fixture({"a.lock": " z\na\n# next\n  é\r\n b  "}).value!;
+    final got: [finding\Finding] = lockfiles\check(files, settings: {<str: any>});
+    assert\equal(got.len(), want: 2, message: "both blocks");
+    final edit = got[1].suggestion!.edits[0];
+    assert\equal(edit.digest, want: got[0].suggestion!.edits[0].digest, message: "one snapshot");
+    assert\equal(edit.start.line, want: 4, message: "first entry");
+    assert\equal(edit.start.column, want: 3, message: "indentation");
+    assert\equal(edit.end.column, want: 3, message: "exclusive");
+    assert\equal(edit.expected, want: "é\r\n b", message: "original separator");
+    assert\equal(edit.replacement, want: "b\r\n é", message: "swapped");
 }
 
 test "duplicates and longer blocks get advice alone" {

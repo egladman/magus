@@ -40,12 +40,12 @@ encoderOrdered is the encoder-ordered setting, lockfile path to reason.
 
 ### check
 
-**Signature:** `magus/analyzer/lockfiles-are-sorted\check(files, settings) -> [Finding]`
+**Signature:** `magus/analyzer/lockfiles-are-sorted\check(files, settings) -> [finding\Finding]`
 
 | Parameter  | Type        | Optional | Description |
 | ---------- | ----------- | -------- | ----------- |
 | `files`    | `[Path]`    |          |             |
 | `settings` | `{str:any}` |          |             |
 
-**Returns:** [Finding]
+**Returns:** [finding\Finding]
 

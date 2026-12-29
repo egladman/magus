@@ -385,7 +385,8 @@ var modules = []Module{
 		Name: "magus/analyzer/fix",
 		Doc:  "The fix module of the analyzer library.",
 		Methods: []Method{
-			{Name: "replace", Doc: "replace derives both positions and the expected bytes from the same snapshot.", Sig: "magus/analyzer/fix\\replace(path: str, source: str, start: int, stop: int, replacement: str) > Edit"},
+			{Name: "digest", Doc: "digest stamps every edit against the original bytes of one file.", Sig: "magus/analyzer/fix\\digest(source: str) > str"},
+			{Name: "replace", Doc: "replace derives both positions and the expected bytes from the same snapshot.", Sig: "magus/analyzer/fix\\replace(path: str, source: str, start: int, stop: int, replacement: str) > Edit?"},
 		},
 	},
 	{

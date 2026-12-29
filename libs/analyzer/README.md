@@ -22,8 +22,10 @@ Run `magus buzz analyzers.buzz -- --only <name>` to try one check.
 
 Keep the human-readable `fix` and set `Finding.suggestion` when the check
 knows the exact change. Import [fix](fix.buzz) as `fix`. For example, to
-replace the first three bytes of `source`, use
-`fix\Fix{ edits = [fix\replace("a.md", source: source, start: 0, stop: 3, replacement: "new")] }`.
+replace the first three bytes of `source`, call
+`fix\replace("a.md", source: source, start: 0, stop: 3, replacement: "new")`.
+The helper returns `null` for a reversed range or an offset outside the file.
+If it returns an edit, include it in `fix\Fix{ edits = [edit] }`.
 
 Use workspace-relative slash paths and zero-based byte offsets at UTF-8
 boundaries. The end is exclusive. The helper hashes the original file and

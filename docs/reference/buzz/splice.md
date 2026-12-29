@@ -160,6 +160,38 @@ A change moving the file at path to the path to, keeping its bytes and mode.
 
 **Returns:** map[string]any
 
+### fix
+
+One atomic change from a magus.splice/v1alpha1 Fix in ProtoJSON. Plan checks each relative path, sha256 digest, exact expected text and half-open range of one-based UTF-8 byte positions. Pass empty expected for insertion or empty replacement for deletion. Preview with diff and publish with apply under the lease.
+
+**Signature:** `splice\fix(json) -> Change` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
+
+| Parameter | Type     | Optional | Description |
+| --------- | -------- | -------- | ----------- |
+| `json`    | `string` |          |             |
+
+**Returns:** map[string]any
+
+**Example:**
+
+```buzz
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    // Preview the exact proposal a tool would send for this file.
+    final proposal = "\{\"api_version\":\"magus.splice/v1alpha1\",\"edits\":[\{" +
+        "\"path\":\"std/examples/splice/testdata/greeting/greeting.go\"," +
+        "\"digest\":\"sha256:a1605b80f671b6a81ec22aa50e75bd338b2c234b4327aa0b0dcb9ffc7c94161f\"," +
+        "\"start\":\{\"line\":4,\"column\":10\},\"end\":\{\"line\":4,\"column\":15\}," +
+        "\"expected\":\"hello\",\"replacement\":\"hi\"\}]\}";
+    final plan = splice\plan([splice\fix(proposal)]);
+    final preview = splice\diff(plan);
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+}
+```
+
 ### patch
 
 A change applying a unified diff. Each file's hunks match by their context lines; line numbers are hints. Create, delete and rename headers are read.

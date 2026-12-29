@@ -38,15 +38,17 @@ fun boundary(line: str) > bool {
 
 // swap offers a complete repair only for a block of two distinct entries.
 // Leave indentation, trailing whitespace and the original line endings in place.
-fun swap(path: str, source: str, lines: [str], i: int, offset: int, prev: str, entry: str) > fix\Fix? {
+fun swap(path: str, digest: str, lines: [str], i: int, prev: str, entry: str) > fix\Fix? {
     if (prev == entry or (i > 1 and !boundary(lines[i - 2])) or (i + 1 < lines.len() and !boundary(lines[i + 1]))) {
         return null;
     }
-    final start = offset - lines[i - 1].len() - 1 + lines[i - 1].indexOf(prev)!;
-    final second = offset + lines[i].indexOf(entry)!;
-    final separator = source.sub(start + prev.len(), len: second - start - prev.len());
-    return fix\Fix{ edits = [fix\replace(path, source: source, start: start, stop: second + entry.len(),
-        replacement: entry + separator + prev)] };
+    final first = lines[i - 1].indexOf(prev)!;
+    final second = lines[i].indexOf(entry)!;
+    final separator = lines[i - 1].sub(first + prev.len()) + "\n" + lines[i].sub(0, len: second);
+    return fix\Fix{ edits = [fix\Edit{ path = path, digest = digest,
+        start = fix\Position{ line = i, column = first + 1 },
+        end = fix\Position{ line = i + 1, column = second + entry.len() + 1 },
+        expected = prev + separator + entry, replacement = entry + separator + prev }] };
 }
 
 export fun check(files: [Path], settings: {str: any}) > [finding\Finding] !> any {
@@ -65,21 +67,21 @@ export fun check(files: [Path], settings: {str: any}) > [finding\Finding] !> any
         final source = readResult.value!;
         final lines = source.split("\n");
         var prev = "";
-        var offset = 0;
+        var digest = "";
         foreach (i, line in lines) {
             final entry = line.trim();
             if (boundary(line)) {
                 prev = "";
             } else {
                 if (prev != "" and strings\compare(entry, b: prev) <= 0) {
+                    if (digest == "") { digest = fix\digest(source); }
                     found.append(finding\Finding{ path = f.value, line = i + 1,
                         message = "lockfile entry out of byte order (or duplicated) within its block: " + entry + " follows " + prev,
                         fix = "Move the entry to its sorted place; a comment line starts a new block.",
-                        suggestion = swap(f.value, source: source, lines: lines, i: i, offset: offset, prev: prev, entry: entry) });
+                        suggestion = swap(f.value, digest: digest, lines: lines, i: i, prev: prev, entry: entry) });
                 }
                 prev = entry;
             }
-            offset = offset + line.len() + 1;
         }
     }
     foreach (p in support\sorted(ordered.keys())) {
