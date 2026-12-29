@@ -1295,17 +1295,23 @@ func (m *Magus) ClassifyFiles(ctx context.Context, paths []string) ([]types.File
 		return cmp.Compare(a.Path, b.Path)
 	})
 
+	// Rooted once here: rooting cleans and formats each glob, too costly per file.
+	decls := make([]projectDecls, len(all))
+	for i, p := range all {
+		decls[i] = rootDecls(p, m.baseStep(p).Sources)
+	}
+
 	entries := make([]types.FileEntry, 0, len(paths))
 	for i, raw := range paths {
 		if ctx.Err() != nil {
 			return nil, describeCancelled(ctx, "files", i, len(paths))
 		}
-		entries = append(entries, m.describeFile(ctx, raw, all, owners))
+		entries = append(entries, m.describeFile(ctx, raw, decls, owners))
 	}
 	return entries, nil
 }
 
-func (m *Magus) describeFile(ctx context.Context, raw string, all, owners []*types.Project) types.FileEntry {
+func (m *Magus) describeFile(ctx context.Context, raw string, decls []projectDecls, owners []*types.Project) types.FileEntry {
 	path, _ := file.NormalizeWorkspacePath(raw, m.ws.Root)
 	path = filepath.ToSlash(path)
 	// NormalizeWorkspacePath hands its input back unchanged when it cannot place the
@@ -1334,20 +1340,15 @@ func (m *Magus) describeFile(ctx context.Context, raw string, all, owners []*typ
 			break
 		}
 	}
-	for _, p := range all {
-		step := m.baseStep(p)
-		entry.Claims = append(entry.Claims, matchedClaims(p, step.Sources, path)...)
-		// AllOutputs, not step.Outputs: the cache view is scoped to one target's
-		// project-wide globs, so a file declared only by a per-target ctx.writesFiles
-		// (the root MAGUS.md) or written in by another project would report as a
-		// hand-editable source. This is the "what lands in this tree" question, the
-		// same one clean and the merge driver ask.
-		if slices.ContainsFunc(p.AllOutputs(), func(g types.Glob) bool { return g.Root(p.Path).Match(path) }) {
-			entry.OutputOf = append(entry.OutputOf, p.Path)
+	for _, d := range decls {
+		claims := matchedClaims(d, path)
+		entry.Claims = append(entry.Claims, claims...)
+		if types.MatchGlobs(d.outputs, path) {
+			entry.OutputOf = append(entry.OutputOf, d.project)
 		}
-		// Per-target ctx.readsFiles folded in, for the same reason AllOutputs folds in
-		// per-target ctx.writesFiles above: baseStep is the project-wide baseline, so a
-		// file a target declares only in its own body was invisible here.
+		// A source claim covers per-target ctx.readsFiles too, for the same reason
+		// outputs fold in per-target ctx.writesFiles: baseStep is the project-wide
+		// baseline, so a file a target declares only in its own body was invisible here.
 		//
 		// Not cosmetic: `magus vcs ls-files` asks by PROJECT identity whether a drifted
 		// output has a dirty declared input behind it. A source declared only through
@@ -1358,12 +1359,8 @@ func (m *Magus) describeFile(ctx context.Context, raw string, all, owners []*typ
 		// Cross-project refs are KEPT here, unlike AllOutputs which drops them: the
 		// ownership rule inverts, because writing into another tree makes that project
 		// the owner, while READING one is a fact about THIS project's footprint.
-		sourced := types.MatchGlobs(step.Sources, path)
-		for _, refs := range p.TargetInputs {
-			sourced = sourced || slices.ContainsFunc(refs, func(ref types.InputRef) bool { return ref.Rooted(p.Path).Match(path) })
-		}
-		if sourced {
-			entry.SourceOf = append(entry.SourceOf, p.Path)
+		if slices.ContainsFunc(claims, func(c types.FileClaim) bool { return c.Role == "source" }) {
+			entry.SourceOf = append(entry.SourceOf, d.project)
 		}
 	}
 
@@ -1430,27 +1427,35 @@ func fileExists(p string) bool {
 	return err == nil
 }
 
-// matchedClaims returns every declaration of p that names path: the project-wide
-// output globs and the source globs the cache step already rooted (magusfiles
-// included), plus the per-target ctx.writesFiles, ctx.readsFiles, and
-// editsExistingSource refs, each rooted at the project its glob is relative
-// to and attributed to the target that declared it.
+// projectDecls is one project's declarations rooted at the workspace.
+type projectDecls struct {
+	project string
+	// claims is in the order they are reported. Repeats are kept: copies of one
+	// pattern can differ in exclusions, so only a path says which of them matches.
+	claims []declaredGlob
+	// outputs is what lands in this tree, whoever declared it.
+	outputs []types.Glob
+}
+
+type declaredGlob struct {
+	target, role string
+	glob         types.Glob
+}
+
+// rootDecls collects p's claimable declarations: the project-wide output globs and
+// the source globs the cache step already rooted (magusfiles included), plus the
+// per-target ctx.writesFiles, ctx.readsFiles, and editsExistingSource refs, each
+// rooted at the project its glob is relative to and attributed to the target that
+// declared it.
 //
-// Deliberately does NOT read p.InboundOutputs. An inbound glob is another project's
-// ctx.writesFiles ref re-filed on the tree it lands in, and the caller walks every
-// project, so reading it here would report one declaration twice: the second time
-// without the target name that makes it actionable.
-func matchedClaims(p *types.Project, sources []types.Glob, path string) []types.FileClaim {
-	type claimKey struct{ target, role, glob string }
-	seen := make(map[claimKey]bool)
-	var out []types.FileClaim
-	// A glob claims the path only when its own exclusions leave it in.
+// The claims deliberately do NOT read p.InboundOutputs. An inbound glob is another
+// project's ctx.writesFiles ref re-filed on the tree it lands in, and the caller
+// walks every project, so reading it here would report one declaration twice: the
+// second time without the target name that makes it actionable.
+func rootDecls(p *types.Project, sources []types.Glob) projectDecls {
+	d := projectDecls{project: p.Path}
 	add := func(target, role string, glob types.Glob) {
-		k := claimKey{target, role, glob.Pattern}
-		if !seen[k] && glob.Match(path) {
-			seen[k] = true
-			out = append(out, types.FileClaim{Project: p.Path, Target: target, Role: role, Glob: glob.Pattern})
-		}
+		d.claims = append(d.claims, declaredGlob{target: target, role: role, glob: glob})
 	}
 	for _, glob := range p.Outputs {
 		add("", "output", glob.Root(p.Path))
@@ -1471,6 +1476,33 @@ func matchedClaims(p *types.Project, sources []types.Glob, path string) []types.
 	for _, t := range slices.Sorted(maps.Keys(p.TargetUpdates)) {
 		for _, ref := range p.TargetUpdates[t] {
 			add(t, "update", ref.Rooted(p.Path))
+		}
+	}
+	// AllOutputs, not the cache step's outputs: the cache view is scoped to one
+	// target's project-wide globs, so a file declared only by a per-target
+	// ctx.writesFiles (the root MAGUS.md) or written in by another project would
+	// report as a hand-editable source. This is the "what lands in this tree"
+	// question, the same one clean and the merge driver ask.
+	for _, glob := range p.AllOutputs() {
+		d.outputs = append(d.outputs, glob.Root(p.Path))
+	}
+	return d
+}
+
+// matchedClaims returns every declaration in d that names path, one per target, role
+// and pattern.
+func matchedClaims(d projectDecls, path string) []types.FileClaim {
+	var out []types.FileClaim
+	for _, c := range d.claims {
+		// A glob claims the path only when its own exclusions leave it in.
+		if !c.glob.Match(path) {
+			continue
+		}
+		repeat := slices.ContainsFunc(out, func(have types.FileClaim) bool {
+			return have.Target == c.target && have.Role == c.role && have.Glob == c.glob.Pattern
+		})
+		if !repeat {
+			out = append(out, types.FileClaim{Project: d.project, Target: c.target, Role: c.role, Glob: c.glob.Pattern})
 		}
 	}
 	return out
