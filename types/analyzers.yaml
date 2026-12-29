@@ -1,0 +1,108 @@
+proofread:
+  baseline:
+    affected.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
+    agent.go: {code-comment-sentence: 2}
+    ancestry.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
+    ancestry_test.go: {code-comment-sentence: 1, comment-caps: 1}
+    brief.go: {code-comment-sentence: 1}
+    broker.go: {code-comment-budget: 1, code-comment-sentence: 2}
+    buzz_object.go: {code-comment-budget: 9, code-comment-sentence: 19, comment-caps: 11, doc-path: 1}
+    buzz_object_test.go: {code-comment-sentence: 1, comment-caps: 1}
+    cache_backend.go: {code-comment-budget: 1, code-comment-sentence: 3}
+    capture.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 1}
+    charm.go: {code-comment-budget: 5, code-comment-sentence: 11, doc-path: 1}
+    charm_test.go: {code-comment-sentence: 5, comment-history: 1}
+    check/check.go: {code-comment-budget: 2, code-comment-sentence: 1}
+    concurrency.go: {code-comment-budget: 1, code-comment-sentence: 2}
+    conformance.go: {code-comment-budget: 3, code-comment-sentence: 9, comment-first-person: 1, doc-path: 1}
+    crypto.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 1}
+    daemon/status.go: {code-comment-budget: 9, code-comment-sentence: 24, comment-caps: 6, comment-first-person: 1, comment-history: 1}
+    dependency.go: {code-comment-budget: 4, code-comment-sentence: 5, comment-caps: 10}
+    dependency_test.go: {code-comment-budget: 1, code-comment-sentence: 5, comment-caps: 2}
+    describe.go: {code-comment-budget: 36, code-comment-sentence: 90, comment-caps: 56, comment-history: 1, doc-path: 3}
+    describe_test.go: {code-comment-sentence: 2, comment-caps: 2}
+    diagnostic.go: {code-comment-budget: 31, code-comment-sentence: 110, comment-caps: 33, comment-history: 7, doc-path: 2, provenance: 1}
+    diagnostic_test.go: {code-comment-sentence: 1}
+    diff/diff.go: {code-comment-budget: 47, code-comment-sentence: 103, comment-caps: 67, comment-history: 9, provenance: 1}
+    diff/diff_test.go: {code-comment-sentence: 7}
+    disk.go: {code-comment-sentence: 4, comment-history: 1}
+    doctor.go: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 2}
+    errors.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 1, comment-history: 1}
+    errors_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1, comment-first-person: 1}
+    event.go: {code-comment-budget: 4, code-comment-sentence: 5, comment-caps: 8}
+    exec_cost.go: {code-comment-budget: 3, code-comment-sentence: 8, comment-caps: 7, comment-history: 1}
+    exec_cost_test.go: {code-comment-budget: 1}
+    exit.go: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 2}
+    feedback/feedback.go: {code-comment-sentence: 3}
+    graph.go: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 2}
+    graph_request.go: {code-comment-sentence: 1}
+    grouping.go: {code-comment-budget: 1, code-comment-sentence: 5, comment-history: 1, doc-path: 1}
+    guard.go: {code-comment-budget: 1, code-comment-sentence: 11}
+    harness.go: {code-comment-budget: 2, code-comment-sentence: 7}
+    harness_contract.go: {code-comment-budget: 5, code-comment-sentence: 14}
+    history.go: {code-comment-budget: 4, code-comment-sentence: 21, comment-caps: 1, doc-path: 6}
+    history_test.go: {doc-path: 1}
+    host_options.go: {code-comment-budget: 1, code-comment-sentence: 2}
+    http.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 13, provenance: 1}
+    hunks.go: {code-comment-budget: 13, code-comment-sentence: 19}
+    hunks_test.go: {code-comment-sentence: 5}
+    image/image.go: {comment-caps: 1}
+    impact.go: {code-comment-budget: 3, code-comment-sentence: 1, comment-caps: 1}
+    install.go: {code-comment-budget: 1, code-comment-sentence: 1}
+    job_problem.go: {code-comment-sentence: 4, comment-history: 2}
+    job_view.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 2}
+    job_view_test.go: {code-comment-sentence: 1}
+    knowledge.go: {code-comment-budget: 38, code-comment-sentence: 105, comment-caps: 44, comment-first-person: 2, comment-history: 3, doc-path: 5}
+    knowledge_test.go: {code-comment-budget: 3, code-comment-sentence: 11, comment-caps: 7, comment-history: 1, provenance: 1}
+    lease.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1}
+    log.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
+    magus_file_schema.go: {code-comment-budget: 5, code-comment-sentence: 8, comment-caps: 6, comment-history: 2}
+    model.go: {code-comment-budget: 3, code-comment-sentence: 5}
+    model_test.go: {code-comment-sentence: 1}
+    next_step.go: {code-comment-budget: 2, code-comment-sentence: 4, comment-caps: 2}
+    node.go: {code-comment-sentence: 1}
+    output.go: {code-comment-sentence: 2, comment-caps: 1}
+    path.go: {code-comment-budget: 1, code-comment-sentence: 6, comment-caps: 1}
+    plan.go: {code-comment-budget: 1, code-comment-sentence: 1}
+    platform.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 1}
+    project.go: {code-comment-budget: 16, code-comment-sentence: 42, comment-caps: 23, comment-history: 1}
+    project_test.go: {code-comment-budget: 3, code-comment-sentence: 6, comment-caps: 5, comment-history: 2, doc-path: 1}
+    provider_ops.go: {code-comment-budget: 1, code-comment-sentence: 1}
+    ref_match.go: {code-comment-sentence: 1}
+    release_stage.go: {code-comment-sentence: 1}
+    repository.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 3}
+    result.go: {code-comment-budget: 1}
+    retry.go: {code-comment-budget: 1, code-comment-sentence: 1}
+    returns.go: {code-comment-budget: 6, code-comment-sentence: 12, comment-caps: 4}
+    review_verdict.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
+    risk.go: {code-comment-sentence: 3}
+    risk_test.go: {code-comment-sentence: 1}
+    rule.go: {code-comment-budget: 1, code-comment-sentence: 5}
+    sandbox.go: {code-comment-budget: 1, code-comment-sentence: 3}
+    schema.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 1}
+    schema_test.go: {code-comment-budget: 1, code-comment-sentence: 2}
+    scored_functions.go: {comment-caps: 1}
+    spawn.go: {code-comment-sentence: 1, comment-caps: 4}
+    target.go: {code-comment-budget: 20, code-comment-sentence: 41, comment-caps: 26, comment-history: 2}
+    target_pattern.go: {code-comment-budget: 2, code-comment-sentence: 7, comment-caps: 4, comment-history: 1}
+    target_pattern_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 2, doc-path: 1}
+    target_test.go: {code-comment-budget: 2, code-comment-sentence: 4, comment-caps: 1, comment-history: 1}
+    term.go: {code-comment-budget: 2, code-comment-sentence: 3}
+    test_path.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 1}
+    threeway.go: {code-comment-budget: 1, code-comment-sentence: 6, comment-first-person: 5}
+    threeway_test.go: {code-comment-sentence: 2}
+    time.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 6, provenance: 2}
+    tool.go: {code-comment-budget: 2, comment-caps: 1}
+    trace.go: {code-comment-budget: 1, code-comment-sentence: 3}
+    unverified.go: {code-comment-sentence: 2}
+    vcs.go: {code-comment-budget: 54, code-comment-sentence: 113, comment-caps: 55, comment-first-person: 2, comment-history: 3, doc-path: 2}
+    vcs_test.go: {code-comment-sentence: 1, comment-caps: 3, comment-history: 1}
+    version.go: {code-comment-budget: 3, code-comment-sentence: 4}
+    volatility.go: {code-comment-budget: 1, code-comment-sentence: 2, doc-path: 1}
+    workspace.go: {code-comment-budget: 4, code-comment-sentence: 7, comment-caps: 1}
+    workspace_test.go: {comment-caps: 1}
+
+namewords:
+  baseline:
+    job_view.go: [decodeAt]
+    version.go: [MagusBuild.stampedAt]

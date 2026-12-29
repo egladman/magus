@@ -41,7 +41,7 @@ In the code (`magus refs <name>` lists every site):
 - `buzz.session` (Go)
 - `engine.Session` (Go)
 - `service.Session` (Go)
-- `types.Session` (Go)
+- `gopherbuzz.Session` (Go)
 
 <!-- END GLOSSARY USAGE -->
 

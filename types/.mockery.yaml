@@ -1,0 +1,9 @@
+template: testify
+dir: "{{.InterfaceDir}}"
+pkgname: "{{.SrcPackageName}}"
+filename: mocks_test.go
+packages:
+  github.com/egladman/magus/types:
+    interfaces:
+      Observer:
+      DepGraphRepository:
