@@ -155,7 +155,7 @@ const (
 // may declare, or an alias of a built-in kind, which judgeDeclared resolves.
 func root() command.Command {
 	r := rootCmd
-	r.Children = append([]command.Command{rulesCommand(), statsCommand(), explainCommand(), voiceCmd}, kindChildren()...)
+	r.Children = append([]command.Command{rulesCommand(), statsCommand(), explainCommand(), voiceCmd, glossaryCommand()}, kindChildren()...)
 
 	return r
 }
