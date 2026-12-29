@@ -189,7 +189,13 @@ jobs:
           MAGUS_CACHE_REMOTE_TRUSTED_KEYS: ${{ vars.MAGUS_CACHE_PUBLIC_KEY }}
           TMPDIR: ${{ runner.temp }}
           MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}:${{ runner.temp }}:/home/runner/.cache/magus/checkouts
-        run: magus buzz .github/actions/queue/merge-queue.buzz -- validate --change "$CHANGE"
+          MAGUS_LOG_STREAM: '1'
+        run: |
+          # Treat candidate output as text, including legacy runner commands.
+          marker=$(cat /proc/sys/kernel/random/uuid)
+          trap 'printf "\n::%s::\n" "$marker"' EXIT
+          printf '::stop-commands::%s\n' "$marker"
+          magus buzz .github/actions/queue/merge-queue.buzz -- validate --change "$CHANGE" 2>&1
 
       # The directory's contents become the artifact's root: verdicts.jsonl, and
       # <change>.bundle when the regeneration committed anything. A red candidate still

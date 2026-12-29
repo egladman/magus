@@ -688,6 +688,45 @@ func TestGateTagsEveryOutputLineWithTheCommitAndWhatItHolds(t *testing.T) {
 	assert.Equal(t, []string{"[fedcba987654 base] one"}, lines(&log))
 }
 
+// The child can reach its intended exit only if the log publishes its first
+// line while the gate is running. Both pipes end with independent fragments.
+func TestGateStreamsBeforeExitAndKeepsTheFaultTail(t *testing.T) {
+	dir := t.TempDir()
+	log := &gateHandshake{path: filepath.Join(dir, "seen")}
+	hooks := NewHookLog(log)
+	hooks.Stream = true
+	cmd := script(`printf 'ready\nout'
+		while ! test -f seen; do sleep 0.01; done
+		printf 'No space left on device' >&2
+		exit 3`)
+	g := CommandGate(cmd, HookEnv{CriticalFree: math.MaxInt64}, hooks)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	res, err := g.Validate(ctx, boxed(t, types.Candidate{Commit: "s", Change: "7", Dir: dir}), hookUnits)
+	require.NoError(t, err)
+	assert.Equal(t, types.GateResult{
+		Summary:  "the gate exited 3",
+		Fault:    types.FaultDisk,
+		Argv:     slices.Concat([]string(cmd), hookUnits),
+		ExitCode: new(3),
+	}, res)
+	assert.ElementsMatch(t, []string{"[s #7] ready", "[s #7] out", "[s #7] No space left on device"}, lines(&log.Buffer))
+}
+
+type gateHandshake struct {
+	bytes.Buffer
+	path string
+}
+
+func (w *gateHandshake) Write(p []byte) (int, error) {
+	if string(p) == "[s #7] ready\n" {
+		if err := os.WriteFile(w.path, nil, 0o600); err != nil {
+			return 0, err
+		}
+	}
+	return w.Buffer.Write(p)
+}
+
 func TestGateRunsATemporaryFailureAgainAndThenCallsItRed(t *testing.T) {
 	g := CommandGate(script(`echo x >> tries; test "$(wc -l < tries)" -ge 3 || exit 75`), HookEnv{}, nil)
 	res, err := g.Validate(context.Background(), boxed(t, types.Candidate{Commit: "s", Dir: t.TempDir()}), hookUnits)
@@ -771,14 +810,12 @@ func (s *gateFaultSuite) TestGateFaultNeedsTheOutputToSayNoSpace() {
 }
 
 func (s *gateFaultSuite) TestAnOutputTailKeepsTheEndOfALongOutput() {
-	var sink bytes.Buffer
-	tail := &outputTail{w: &sink, max: 8}
+	tail := &outputTail{max: 8}
 	for range 10 {
 		_, err := tail.Write([]byte("0123456789"))
 		s.Require().NoError(err)
 	}
 	s.Equal("23456789", tail.String())
-	s.Equal(100, sink.Len())
 }
 
 // Nothing a hook started outlives it: before, a background process kept running after

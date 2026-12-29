@@ -707,6 +707,9 @@ func TestCIShardsGateInTheBoxTheQueueGatesACandidateIn(t *testing.T) {
 		}
 	}
 	require.NotEmpty(t, validate.Run, "queue.yaml runs no validate step")
+	assert.Equal(t, "1", validate.Env["MAGUS_LOG_STREAM"])
+	assert.Contains(t, validate.Run, "::stop-commands::")
+	assert.Contains(t, validate.Run, "trap ")
 	for _, name := range []string{"TMPDIR", "MISE_TRUSTED_CONFIG_PATHS"} {
 		assert.Equal(t, validate.Env[name], step.Env[name], "%s differs from queue.yaml's validate", name)
 	}

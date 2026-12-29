@@ -348,11 +348,17 @@ jobs:
           failed=()
           run_generator() {
             local log="$RUNNER_TEMP/generator.log" project="${*: -1}" code
-            if magus run "$@" > "$log" 2>&1; then
-              cat "$log"
+            local -a statuses
+            if magus run "$@" 2>&1 | tee "$log"; then
               return 0
+            else
+              statuses=("${PIPESTATUS[@]}")
             fi
-            cat "$log"
+            # A partial log cannot tell us whether dependencies are missing.
+            if (( statuses[1] != 0 )); then
+              echo "::error::Cannot stream or save generator output for $project (magus exit ${statuses[0]}, tee exit ${statuses[1]})."
+              exit 1
+            fi
             code=$(grep -oE 'MGS3035' "$log" | head -n 1 || true)
             if [ -n "$code" ]; then
               echo "::error::$code in $project: a tool cannot run because the project's dependencies are not installed, so this is not stale output."

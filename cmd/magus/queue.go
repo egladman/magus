@@ -561,6 +561,7 @@ func queueValidate(ctx context.Context, e *queueEnv, args []string) error {
 // ending it.
 func (r *queueValidation) run(ctx context.Context, e *queueEnv) error {
 	log := queue.NewHookLog(e.stderr)
+	log.Stream = globalCfg.Log.IsStream()
 	// The sandbox is the base's, like the trust set: a candidate's magus.yaml widens
 	// neither.
 	hookEnv := queue.HookEnv{Sandbox: globalCfg.Sandbox, CriticalFree: int64(globalCfg.Disk.CriticalFreeMB) << 20}

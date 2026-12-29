@@ -698,13 +698,24 @@ func (g commandGate) Validate(ctx context.Context, cand types.Candidate, units [
 	if cand.Change != "" {
 		of = "#" + cand.Change
 	}
-	out, err := g.log.Captured(fmt.Sprintf("[%s %s] ", short(cand.Commit), of))
-	if err != nil {
-		return types.GateResult{}, err
+	prefix := fmt.Sprintf("[%s %s] ", short(cand.Commit), of)
+	tail := &outputTail{max: gateTailBytes}
+	var stdout, stderr io.Writer
+	if g.log != nil && g.log.Stream {
+		// Each pipe drains concurrently and can end with an unfinished line.
+		out, diag := g.log.Prefixed(prefix), g.log.Prefixed(prefix)
+		defer func() { err = errors.Join(err, out.Close(), diag.Close()) }()
+		stdout, stderr = io.MultiWriter(tail, out), io.MultiWriter(tail, diag)
+	} else {
+		out, captureErr := g.log.Captured(prefix)
+		if captureErr != nil {
+			return types.GateResult{}, captureErr
+		}
+		defer func() { err = errors.Join(err, out.Close()) }()
+		stdout = io.MultiWriter(tail, out)
+		stderr = stdout
 	}
-	defer func() { err = errors.Join(err, out.Close()) }()
-	tail := &outputTail{w: out, max: gateTailBytes}
-	argv, err := g.env.gate(ctx, g.cmd, units, "", cand, tail, tail)
+	argv, err := g.env.gate(ctx, g.cmd, units, "", cand, stdout, stderr)
 	var failed changeFailure
 	switch {
 	case errors.As(err, &failed):
@@ -735,9 +746,8 @@ func gateFault(failed changeFailure, output, dir string, floor int64) types.Faul
 // gateTailBytes is how much gate output is kept to look for a full disk.
 const gateTailBytes = 64 << 10
 
-// outputTail passes writes through to w and keeps the last max bytes.
+// outputTail keeps the last max bytes from the gate's two pipes.
 type outputTail struct {
-	w   io.Writer
 	max int
 
 	mu  sync.Mutex
@@ -751,7 +761,7 @@ func (t *outputTail) Write(p []byte) (int, error) {
 		t.buf = slices.Clone(t.buf[len(t.buf)-t.max:])
 	}
 	t.mu.Unlock()
-	return t.w.Write(p)
+	return len(p), nil
 }
 
 func (t *outputTail) String() string {
@@ -1005,6 +1015,9 @@ func (f commandFacts) AllUnits(ctx context.Context) ([]string, error) {
 // HookLog interleaves the output of concurrent hooks a whole line at a time, each line
 // tagged with its hook's prefix. A nil *HookLog discards.
 type HookLog struct {
+	// Stream prints gate lines as they arrive instead of grouping by candidate.
+	Stream bool
+
 	mu sync.Mutex
 	w  io.Writer
 }
