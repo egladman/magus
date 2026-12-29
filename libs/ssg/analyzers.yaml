@@ -6,7 +6,7 @@ no-throw:
   # construct: {file: count}
   baseline:
     buzz-error-signature:
-      csp.buzz: 4
+      csp.buzz: 2
       date.buzz: 3
       paths.buzz: 2
 
