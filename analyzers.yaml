@@ -483,7 +483,7 @@ proofread:
     lint/hack-scripts-parse-argv-with-flags.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
     lint/hack-scripts-start-with-a-verb.buzz: {code-comment-budget: 2, code-comment-sentence: 2, doc-path: 1}
     lint/landing-rotator-slots-match-headline-count.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 2}
-    lint/markdown-proofread.buzz: {code-comment-budget: 3, code-comment-sentence: 12, comment-caps: 1, comment-first-person: 3, doc-path: 6}
+    lint/markdown-proofread.buzz: {code-comment-budget: 3, code-comment-sentence: 5, doc-path: 6}
     lint/no-throw.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
     lint/prompts-stay-interactive.buzz: {code-comment-budget: 2, code-comment-sentence: 3}
     lint/proofread-case-moves-name-their-origin.buzz: {code-comment-sentence: 3}
