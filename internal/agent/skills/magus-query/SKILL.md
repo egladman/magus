@@ -9,7 +9,9 @@ containing this skill and its [rename script](script/rename_symbol.buzz).
 {{cmd "buzz"}} <skill>/script/rename_symbol.buzz -- --symbol Foo --to Bar
 ```
 
-Review the diff. Add `--apply` to write. For an ambiguous name pass the
+Review the diff. Add `--apply` to write. Renaming leaves strings and
+comments unchanged, so review doc comments for exported Go symbols.
+For an ambiguous name pass the
 symbol ID from `{{cmd "refs"}} Foo`. Rebuild a stale index with
 `{{cmd "graph build"}}` and preview again. In Buzz, combine
 `splice\rename("Foo", to: "Bar")` with other changes in one `splice\plan`.

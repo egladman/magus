@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `d8a586765240` |
+| `skill-content` | `3d06a0b686fe` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -49,7 +49,9 @@ containing this skill and its [rename script](script/rename_symbol.buzz).
 magus buzz <skill>/script/rename_symbol.buzz -- --symbol Foo --to Bar
 ```
 
-Review the diff. Add `--apply` to write. For an ambiguous name pass the
+Review the diff. Add `--apply` to write. Renaming leaves strings and
+comments unchanged, so review doc comments for exported Go symbols.
+For an ambiguous name pass the
 symbol ID from `magus refs Foo`. Rebuild a stale index with
 `magus graph build` and preview again. In Buzz, combine
 `splice\rename("Foo", to: "Bar")` with other changes in one `splice\plan`.
@@ -254,7 +256,9 @@ containing this skill and its [rename script](script/rename_symbol.buzz).
 magus buzz <skill>/script/rename_symbol.buzz -- --symbol Foo --to Bar
 ```
 
-Review the diff. Add `--apply` to write. For an ambiguous name pass the
+Review the diff. Add `--apply` to write. Renaming leaves strings and
+comments unchanged, so review doc comments for exported Go symbols.
+For an ambiguous name pass the
 symbol ID from `magus refs Foo`. Rebuild a stale index with
 `magus graph build` and preview again. In Buzz, combine
 `splice\rename("Foo", to: "Bar")` with other changes in one `splice\plan`.
