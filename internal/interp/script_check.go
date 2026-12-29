@@ -85,7 +85,7 @@ func (r *ScriptRunner) CheckSource(ctx context.Context, resolved string, data []
 		return nil, err
 	}
 	hostCode := code
-	if sibling != nil {
+	if sibling.path != "" {
 		hostCode += "\n" + sibling.code
 	}
 	prelude, err := std.PreludeOption()
@@ -95,7 +95,7 @@ func (r *ScriptRunner) CheckSource(ctx context.Context, resolved string, data []
 	opts := []buzz.Option{prelude}
 	// A file importing a spell module is only ever loaded by the workspace loader,
 	// which reads it embedded, so --check judges it by those rules and not upstream's.
-	if embedded || ImportsSpell(code) || (sibling != nil && ImportsSpell(sibling.code)) {
+	if embedded || ImportsSpell(code) || (sibling.path != "" && ImportsSpell(sibling.code)) {
 		opts = append(opts, buzz.WithEmbedded())
 	}
 	sess := buzz.NewSession(ctx, opts...)
@@ -119,7 +119,7 @@ func (r *ScriptRunner) CheckSource(ctx context.Context, resolved string, data []
 	r.Host.RegisterSpellImports(sess)
 
 	var diags []buzz.Diagnostic
-	if sibling != nil {
+	if sibling.path != "" {
 		sibling.prepare(sess)
 		diags = sess.Diagnostics(sibling.code)
 		for i := range diags {

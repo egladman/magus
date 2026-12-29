@@ -252,14 +252,14 @@ func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src cove
 		calls.Attach(sess)
 	}
 	addProfileObserver(ctx, sess)
-	var sibling *scriptSibling
+	var sibling scriptSibling
 	hostCode := src.Code
 	if o.Test {
 		sibling, err = testSibling(src.Name, src.Code)
 		if err != nil {
 			return err
 		}
-		if sibling != nil {
+		if sibling.path != "" {
 			hostCode += "\n" + sibling.code
 		}
 	}
@@ -268,7 +268,7 @@ func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src cove
 		return fmt.Errorf("%s: %w", src.Name, err)
 	}
 	enableScriptCoverage(sess, cov)
-	if sibling != nil {
+	if sibling.path != "" {
 		sibling.prepare(sess)
 		stampScriptSource(sess, sibling.path)
 		if err := sess.Exec(ctx, sibling.code); err != nil {
