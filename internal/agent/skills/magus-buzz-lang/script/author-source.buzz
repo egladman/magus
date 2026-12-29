@@ -1,0 +1,56 @@
+namespace authorsource;
+
+import "flags";
+import "result";
+import "splice";
+import "std";
+
+final USAGE = "usage: author-source.buzz -- [--apply] [--old VALUE] SCRIPT_DIR PATH NAME VALUE";
+
+export fun declaration(dir: str, path: str, name: str, value: str) > result\Result::<splice\Template> {
+    final values: {str: any} = {"name": name, "value": value};
+    if (path.endsWith(".go")) {
+        return splice\template("{dir}/example.go.tmpl", values: values);
+    }
+    if (path.endsWith(".ts")) {
+        return splice\template("{dir}/example.ts.tmpl", values: values);
+    }
+    return result\fail::<splice\Template>("choose a .go or .ts destination");
+}
+
+export fun change(dir: str, path: str, name: str, value: str, old: str?) > result\Result::<splice\Change> {
+    final next = declaration(dir, path: path, name: name, value: value);
+    if (next.error -> err) { return result\Result::<splice\Change>{error = err}; }
+    if (old -> previous) {
+        final before = declaration(dir, path: path, name: name, value: previous);
+        if (before.error -> err) { return result\Result::<splice\Change>{error = err}; }
+        final text = splice\render(before.value!, path: path);
+        if (text.error -> err) { return result\Result::<splice\Change>{error = err}; }
+        return result\ok::<splice\Change>(splice\replaceFrom(path, old: text.value!, template: next.value!));
+    }
+    var file = next.value!;
+    if (path.endsWith(".go")) {
+        file = splice\templateJoin([splice\templateText("package example\n\n"), file], sep: "");
+    }
+    return result\ok::<splice\Change>(splice\createFrom(path, template: file));
+}
+
+export fun main(args: [str]) > void !> any {
+    final parsed = flags\parse(args, switches: ["--apply"], valued: ["--old"]);
+    final p = parsed.positionals;
+    if (parsed.unknown.len() > 0 or p.len() != 4) { throw USAGE; }
+    final edit = change(p[0], path: p[1], name: p[2], value: p[3], old: parsed.values["--old"]);
+    if (edit.error -> err) { throw err.message; }
+    final plan = splice\plan([edit.value!]);
+    if (plan.refused.len() > 0) {
+        final first = plan.refused[0];
+        throw "{first.path}: {first.reason}";
+    }
+    final preview = splice\diff(plan);
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+    if (parsed.values["--apply"] != null) {
+        final applied = splice\apply(plan);
+        if (applied.error -> err) { throw err.message; }
+    }
+}

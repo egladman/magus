@@ -35,11 +35,11 @@ func (s *EffectSuite) TestTheVerbsTheGuardAdvisesRead() {
 
 func (s *EffectSuite) TestAFlagThatWritesIsNoRead() {
 	for _, line := range []string{
-		"vcs checkpoint --preserve", "refs x --rename y", "self update --check=false", "affected ci",
+		"vcs checkpoint --preserve", "self update --check=false", "affected ci",
 	} {
 		s.False(magusReadOnly(strings.Fields(line)), line)
 	}
-	s.True(magusReadOnly(strings.Fields("refs x --rename y --dry-run")))
+	s.True(magusReadOnly(strings.Fields("refs x --occurrences")))
 }
 
 func (s *EffectSuite) TestAnUnknownWordDeclaresNothing() {

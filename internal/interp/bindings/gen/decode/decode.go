@@ -11452,6 +11452,12 @@ func decodeSpliceChange(v vm.Value, path string) (types.SpliceChange, error) {
 				return out, err
 			}
 			out.Paths = strsPaths
+		case "symbol":
+			sSymbol, err := decodeString(item, path+".symbol")
+			if err != nil {
+				return out, err
+			}
+			out.Symbol = sSymbol
 		case "to":
 			sTo, err := decodeString(item, path+".to")
 			if err != nil {
@@ -12030,7 +12036,7 @@ var enumArchitectureValues = []string{"", "amd64", "arm64"}
 var enumBasisValues = []string{"", "witnessed", "attested", "reported"}
 var enumBindingStatusValues = []string{"", "bound", "unsupported"}
 var enumBriefFormatValues = []string{"", "markdown", "buzz"}
-var enumChangeKindValues = []string{"", "create", "replace", "remove", "move", "patch", "json-patch"}
+var enumChangeKindValues = []string{"", "create", "replace", "remove", "move", "rename", "patch", "json-patch"}
 var enumClaimKindValues = []string{"", "refs", "test", "output", "released", "dead"}
 var enumCoverageFormatValues = []string{"", "lcov", "go-coverprofile"}
 var enumDiagnosticOriginValues = []string{"", "builtin", "workspace"}

@@ -60,6 +60,13 @@ func Expand(ctx context.Context, root string, changes []types.SpliceChange, tree
 	if len(changes) == 0 {
 		x.refuse(types.SpliceChange{}, "nothing to edit")
 	}
+	// Index moves first so replacements at either endpoint share one
+	// source snapshot, regardless of the order the caller chose.
+	for i := range changes {
+		if changes[i].Kind == types.ChangeMove {
+			x.move(changes[i])
+		}
+	}
 	for i, c := range changes {
 		if err := ctx.Err(); err != nil {
 			return Expansion{Refused: []types.Refusal{{Path: c.Path, Reason: err.Error()}}}
@@ -94,6 +101,9 @@ type expander struct {
 	tree  Tree
 	heads map[string]committedRead
 	out   Expansion
+
+	// Each move maps both endpoints to its original file.
+	sources map[string]string
 
 	// spans and owners run parallel to out.Sites: each site's byte
 	// offsets, and the index of the change that made it.
@@ -186,6 +196,12 @@ func templated(c types.SpliceChange) bool { return len(c.Template.Strings) > 0 }
 // its own file, naming what to plan in its place.
 func (x *expander) expand(c types.SpliceChange) {
 	switch c.Kind {
+	case types.ChangeMove:
+		// The first pass already indexed this move.
+		return
+	case types.ChangeRename:
+		x.refuse(c, "plan symbol renames with splice\\plan so the workspace verifies each occurrence")
+		return
 	case types.ChangeCreate:
 		x.atPath(c, x.planCreate)
 		return
@@ -198,9 +214,6 @@ func (x *expander) expand(c types.SpliceChange) {
 		return
 	case types.ChangeRemove:
 		x.atPath(c, x.planRemove)
-		return
-	case types.ChangeMove:
-		x.move(c)
 		return
 	case types.ChangePatch:
 		x.patch(c)
@@ -221,6 +234,10 @@ func (x *expander) atPath(c types.SpliceChange, plan func(types.SpliceChange)) {
 		return
 	}
 	c.Path = rel
+	if x.sources[rel] != "" && c.Kind != types.ChangeReplace {
+		x.refuse(c, "cannot create or remove an endpoint of a move")
+		return
+	}
 	plan(c)
 }
 
@@ -240,6 +257,7 @@ func (x *expander) planCreate(c types.SpliceChange) {
 }
 
 func (x *expander) planReplace(c types.SpliceChange) {
+	c.Path = cmp.Or(x.sources[c.Path], c.Path)
 	regex := c.Syntax == types.MatchRegex
 	switch {
 	case c.Count != types.ReplaceOnce && c.Count != types.ReplaceEvery:
@@ -491,11 +509,12 @@ func (x *expander) converge(ctx context.Context, changes []types.SpliceChange) {
 		}
 		for _, p := range paths {
 			rel, _ := localPath(p)
+			rel = cmp.Or(x.sources[rel], rel)
 			body, edited := after[rel]
 			if !edited {
 				continue
 			}
-			at := singleFile(c, p)
+			at := singleFile(c, rel)
 			if left, again := x.reapply(at, rel, body, texts); again {
 				x.diverges(i, at, rel, left)
 			}

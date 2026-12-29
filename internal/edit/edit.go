@@ -44,11 +44,10 @@ type Site struct {
 	Old, New   string
 }
 
-// Request is every write one plan makes: sites in files that
-// exist, files that do not exist yet, files to remove and files to
-// move. RemovesDirs are directories to remove, each of which the
-// same request must empty. Kept are the files a recursive removal
-// leaves, which the plan reports and never writes.
+// Request lists the writes in one plan. Sites at either end of a
+// move use the original source coordinates. The request must empty
+// every directory in RemovesDirs. Kept lists files a recursive
+// removal leaves in place.
 type Request struct {
 	Sites       []Site
 	Creates     []Creation
@@ -168,9 +167,9 @@ func Resolve(root string, req Request, opts ...Option) *Plan {
 		}
 	}
 	if len(req.Moves) > 0 {
-		p.resolveMoves(req.Moves, func(rel string) bool {
+		p.resolveMoves(req.Moves, byPath, func(rel string) bool {
 			_, created := creates[rel]
-			return created || removes[rel] || len(byPath[rel]) > 0
+			return created || removes[rel]
 		})
 	}
 	for _, rel := range slices.Sorted(maps.Keys(byPath)) {
@@ -184,7 +183,7 @@ func Resolve(root string, req Request, opts ...Option) *Plan {
 		}
 	}
 	for _, rel := range slices.Sorted(maps.Keys(removes)) {
-		if f := p.removeFile(rel); f != nil {
+		if f := p.removeFile(rel); f != nil && p.graded(f) != nil {
 			p.files = append(p.files, f)
 		}
 	}
@@ -244,6 +243,19 @@ func (p *Plan) readFile(rel string, sites []Site) *fileEdit {
 		return nil
 	}
 
+	f := &fileEdit{path: rel, mode: mode, before: before, digestBefore: digest(before)}
+	f.after = p.resolveSites(f, sites)
+	if f.after == nil {
+		return nil
+	}
+	f.digestAfter = digest(f.after)
+	return p.graded(f)
+}
+
+// resolveSites records spans in the original file and returns the edited
+// bytes, or nil on refusal. A move publishes those bytes at another path.
+func (p *Plan) resolveSites(f *fileEdit, sites []Site) []byte {
+	rel, before := f.path, f.before
 	ok := true
 	spans := make([]span, 0, len(sites))
 	lines := indexLines(before)
@@ -275,13 +287,10 @@ func (p *Plan) readFile(rel string, sites []Site) *fileEdit {
 		return nil
 	}
 
-	f := &fileEdit{path: rel, mode: mode, before: before, digestBefore: digest(before)}
-	f.after = compose(before, spans)
-	f.digestAfter = digest(f.after)
 	for _, s := range spans {
 		f.spans = append(f.spans, types.EditSpan{Path: rel, Start: s.at, End: s.until})
 	}
-	return p.graded(f)
+	return compose(before, spans)
 }
 
 // createFile plans a new file and the parents it needs, or
@@ -347,7 +356,7 @@ func (p *Plan) removeFile(rel string) *fileEdit {
 		p.refuse(types.Refusal{Path: rel, Reason: reason})
 		return nil
 	}
-	return p.graded(&fileEdit{path: rel, mode: mode, before: before, digestBefore: digest(before), removed: true})
+	return &fileEdit{path: rel, mode: mode, before: before, digestBefore: digest(before), removed: true}
 }
 
 // graded returns f, or nil when the grader refuses it.

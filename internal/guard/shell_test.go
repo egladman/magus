@@ -1748,7 +1748,7 @@ func TestDenyTextsNameTheScriptsServingTheRule(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	placeFile(t, root, "internal/x.go", "")
-	servesScript(t, root, "hack/dev/rename-symbol.buzz", "rename a code symbol at every occurrence the index verifies",
+	servesScript(t, root, "hack/dev/example-rename.buzz", "rename a code symbol at every occurrence the index verifies",
 		"rule:sed-in-place", "rule:interpreter-rewrite")
 	servesScript(t, root, "hack/dev/example-typed-results.buzz", "read magus results as typed Buzz values",
 		"rule:output-pipe", "rule:output-redirect")
@@ -1757,7 +1757,7 @@ func TestDenyTextsNameTheScriptsServingTheRule(t *testing.T) {
 	servesScript(t, root, "hack/dev/resolve-conflicts.buzz", "settle a conflicted file", "rule:merge-side-checkout")
 	carries := strict(Dependencies{scope: workspaceScope{root: root}})
 	bare := strict(Dependencies{scope: workspaceScope{root: t.TempDir()}})
-	rename := "\nThis workspace's script for it, to rename a code symbol at every occurrence the index verifies: `magus buzz hack/dev/rename-symbol.buzz`"
+	rename := "\nThis workspace's script for it, to rename a code symbol at every occurrence the index verifies: `magus buzz hack/dev/example-rename.buzz`"
 	typed := "\nThis workspace's script for it, to read magus results as typed Buzz values: `magus buzz hack/dev/example-typed-results.buzz`"
 	prune := "\nThis workspace's script for it, to free disk by removing finished worktrees: `magus buzz hack/dev/prune-worktrees.buzz -- --go-cache`"
 	resolve := "\nThis workspace's script for it, to settle a conflicted file: `magus buzz hack/dev/resolve-conflicts.buzz`"
@@ -2607,34 +2607,12 @@ func TestGlobalFlagScannersAgreeExceptOnUnknownFlags(t *testing.T) {
 	}
 }
 
-func TestRefsRenameIsNotAGraphRead(t *testing.T) {
+func TestRefsIsAGraphRead(t *testing.T) {
 	read := hint.Invocation{Name: "./magus", Args: []string{"refs", "Foo"}}
-	dryRun := hint.Invocation{Name: "./magus", Args: []string{"refs", "Foo", "--rename", "Bar", "--dry-run"}}
-	short := hint.Invocation{Name: "./magus", Args: []string{"refs", "Foo", "--rename", "Bar", "-u"}}
-	write := hint.Invocation{Name: "./magus", Args: []string{"refs", "Foo", "--rename=Bar"}}
-	for _, args := range [][]string{
-		{"refs", "Foo", "-rename", "Bar"},
-		{"refs", "Foo", "-rename=Bar"},
-		{"refs", "Foo", "--rename", "Bar"},
-		{"refs", "-rename", "Bar", "Foo"},
-		{"refs", "Foo", "--rename", "Bar", "--dry-run=false"},
-		{"refs", "Foo", "--rename", "Bar", "--", "-u"},
-	} {
-		assert.False(t, graphReadOnly([]hint.Invocation{{Name: "./magus", Args: args}}), "%v writes", args)
-		assert.True(t, namesRename(args), "%v names a rename", args)
-	}
-	assert.False(t, namesRename([]string{"refs", "Foo", "--", "-rename"}), "past -- is an operand")
-	assert.True(t, graphReadOnly([]hint.Invocation{{Name: "./magus", Args: []string{"refs", "Foo", "-rename", "Bar", "-dry-run"}}}))
 	assert.True(t, graphReadOnly([]hint.Invocation{read}))
-	assert.True(t, graphReadOnly([]hint.Invocation{dryRun}))
-	assert.True(t, graphReadOnly([]hint.Invocation{short}))
-	assert.False(t, graphReadOnly([]hint.Invocation{write}))
 	assert.True(t, repairInvocation(hint.Invocation{Name: "magus", Args: read.Args}))
-	assert.False(t, repairInvocation(hint.Invocation{Name: "magus", Args: write.Args}))
 }
 
-// A rename's process names no session, so its writes are graded under the lease it claims,
-// and in a checkout where one lease is held, claiming none is graded under that one.
 func TestShellAuthoringGradesWorkspaceDestinations(t *testing.T) {
 	ctx, root, _ := writeFixture(t)
 	at := hookLocation(ctx, Dependencies{})
@@ -2643,12 +2621,12 @@ func TestShellAuthoringGradesWorkspaceDestinations(t *testing.T) {
 		require.NotEmpty(t, directAuthoringCommand(cmd, effectiveDialect(""), at, root), cmd)
 	}
 	outside := filepath.Join(t.TempDir(), "graph.json")
-	for _, cmd := range []string{"cat note.txt", "./magus run format .", "printf hello > /dev/null", "./magus describe graph -o json --tee " + outside, "./magus refs ledger.Store --rename Ledger"} {
+	for _, cmd := range []string{"cat note.txt", "./magus run format .", "printf hello > /dev/null", "./magus describe graph -o json --tee " + outside, "./magus refs ledger.Store --occurrences"} {
 		require.Empty(t, directAuthoringCommand(cmd, effectiveDialect(""), at, root), cmd)
 	}
 }
 
-func TestRefsRenameEditIsGradedUnderTheClaimedLease(t *testing.T) {
+func TestEditIsGradedUnderTheClaimedLease(t *testing.T) {
 	ctx, root := fleetFixture(t, fixture.FleetLeases()...)
 	edit := func(rel string) verdict.Judgment {
 		return judgeEdit(ctx, Dependencies{}, root, rel, []byte("package x\n"), []byte("package y\n"), false)
@@ -2665,7 +2643,7 @@ func TestRefsRenameEditIsGradedUnderTheClaimedLease(t *testing.T) {
 	assert.Equal(t, graded{}, gradedAs(edit("internal/ledger/store.go")), "no lease held in this checkout")
 }
 
-// `refs --rename --dry-run` grades each file as the rename would and leaves no activity line.
+// A preview grades every file and leaves no activity line.
 func TestEditDryRunRecordsNothing(t *testing.T) {
 	ctx, root := fleetFixture(t, fixture.FleetLeases()...)
 	t.Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=lease-a")
@@ -2686,7 +2664,7 @@ func TestEditDryRunRecordsNothing(t *testing.T) {
 		assert.NotContains(t, preview.Reason, verdictRefLine, rel)
 		assert.Equal(t, withoutAge(withoutVerdictRef(edit(rel, false))), withoutAge(preview), rel)
 	}
-	assert.Len(t, callsOfKind(t, cacheDir, journal.CallKindAgentCommand), 2, "the rename itself is recorded")
+	assert.Len(t, callsOfKind(t, cacheDir, journal.CallKindAgentCommand), 2, "the write itself is recorded")
 }
 
 type GradeEditSuite struct {
@@ -2711,35 +2689,35 @@ func (s *GradeEditSuite) workspace(rel, role string) *typestest.MockWorkspaceRep
 	return ws
 }
 
-func (s *GradeEditSuite) grade(ws types.WorkspaceRepository, rel string, o EditGrade) (string, string) {
-	return GradeEdit(s.testContext(), Dependencies{}, ws, rel, []byte("package x\n"), []byte("package y\n"), o)
+func (s *GradeEditSuite) grade(ws types.WorkspaceRepository, rel string, o editGrade) (string, string) {
+	return gradeEdit(s.testContext(), Dependencies{}, ws, rel, []byte("package x\n"), []byte("package y\n"), o)
 }
 
 func (s *GradeEditSuite) TestADeclaredOutputIsRefusedWithNoRule() {
-	rule, reason := s.grade(s.workspace("internal/ledger/store.go", diff.RoleOutput), "internal/ledger/store.go", EditGrade{})
+	rule, reason := s.grade(s.workspace("internal/ledger/store.go", diff.RoleOutput), "internal/ledger/store.go", editGrade{})
 	s.Empty(rule)
 	s.Equal("a declared output of .:gen: change its source and regenerate it", reason)
 }
 
 func (s *GradeEditSuite) TestATargetRunWritesItsDeclaredOutput() {
-	rule, reason := s.grade(s.workspace("cmd/magus/main.go", diff.RoleOutput), "cmd/magus/main.go", EditGrade{InRun: true})
+	rule, reason := s.grade(s.workspace("cmd/magus/main.go", diff.RoleOutput), "cmd/magus/main.go", editGrade{InRun: true})
 	s.Empty(rule+reason, "the lease would refuse it, and the run's output passes before it is asked")
 }
 
 func (s *GradeEditSuite) TestAnUnclassifiedPathIsRefusedEvenInARun() {
 	ws := typestest.NewMockWorkspaceRepository(s.T())
 	ws.EXPECT().ClassifyFiles(mock.Anything, []string{"a.go"}).Return(nil, errors.New("no graph"))
-	_, reason := s.grade(ws, "a.go", EditGrade{InRun: true})
+	_, reason := s.grade(ws, "a.go", editGrade{InRun: true})
 	s.Equal("could not classify it against the workspace's declarations: no graph", reason)
 }
 
 func (s *GradeEditSuite) TestASourceOutsideTheLeaseMeetsTheLeaseRule() {
-	rule, reason := s.grade(s.workspace("cmd/magus/main.go", "source"), "cmd/magus/main.go", EditGrade{})
+	rule, reason := s.grade(s.workspace("cmd/magus/main.go", "source"), "cmd/magus/main.go", editGrade{})
 	s.Equal(string(denyRuleLeaseWrite), rule, reason)
 }
 
 func (s *GradeEditSuite) TestASourceInsideTheLeasePasses() {
-	rule, reason := s.grade(s.workspace("internal/ledger/store.go", "source"), "internal/ledger/store.go", EditGrade{})
+	rule, reason := s.grade(s.workspace("internal/ledger/store.go", "source"), "internal/ledger/store.go", editGrade{})
 	s.Empty(rule + reason)
 }
 
@@ -2777,7 +2755,7 @@ func (s *GradeEditSuite) TestTheCheckoutBindingNamesTheLease() {
 func (s *GradeEditSuite) TestAnUnreadLeaseStoreRefusesLoudly() {
 	s.T().Setenv(recorder.EnvBaggage, "")
 	s.layers = append(s.layers, snapshotLayer(jobs.Snapshot{Err: errors.New("store locked")}))
-	_, reason := s.grade(s.workspace("docs/readme.md", "source"), "docs/readme.md", EditGrade{})
+	_, reason := s.grade(s.workspace("docs/readme.md", "source"), "docs/readme.md", editGrade{})
 	s.Contains(reason, "store locked")
 }
 
@@ -2837,7 +2815,7 @@ func (s *PersonLeaseSuite) TestAClaimStillBindsTheProcess() {
 }
 
 const (
-	renameDryRun    = "./magus refs ActingLease --rename ActingLeaseProbe --dry-run"
+	renameDryRun    = `./magus buzz -e 'import "splice"; _ = splice\plan([splice\rename("ActingLease", to: "ActingLeaseProbe")]);'`
 	claimForLeaseA  = "export BAGGAGE=magus.lease=lease-a; "
 	buzzWritesAFile = "import \"fs\";\nfun main(args: [str]) > void !> any { fs\\writeFile(\"cmd/magus/main.go\", content: \"x\"); }\n"
 )
@@ -2914,10 +2892,6 @@ func (s *PersonLeaseSuite) TestABuzzScriptThatOnlyReadsPasses() {
 func (s *PersonLeaseSuite) TestABuzzCheckOfAWritingScriptPasses() {
 	s.script("writes.buzz", buzzWritesAFile)
 	s.NotEqual(string(denyRuleEditUngraded), s.judgeBound("./magus buzz --check writes.buzz").Rule)
-}
-
-func (s *PersonLeaseSuite) TestRenameHelpPasses() {
-	s.NotEqual(string(denyRuleEditUngraded), s.judgeBound("./magus refs --rename --help").Rule)
 }
 
 func (s *PersonLeaseSuite) TestAnUnboundCallerIsNotAskedForAClaim() {

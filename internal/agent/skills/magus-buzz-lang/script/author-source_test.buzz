@@ -1,0 +1,35 @@
+import "./author-source" as author;
+import "splice";
+import "std";
+
+final dir = "internal/agent/skills/magus-buzz-lang/script";
+
+fun check(path: str, header: str, prefix: str, suffix: str) > void {
+    final value = "Hello \"world\"\n";
+    final expected = "{prefix}\"Hello \\\"world\\\"\\n\"{suffix}\n";
+    final created = author\change(dir, path: path, name: "Greeting", value: value, old: null).value!;
+    std\assert(created.kind == splice\ChangeKind.create, message: path);
+    final file = splice\render(created.template!, path: path).value!;
+    std\assert(file == header + expected, message: file);
+
+    final edit = author\change(dir, path: path, name: "Greeting", value: value, old: "Hi").value!;
+    std\assert(edit.kind == splice\ChangeKind.replace, message: path);
+    std\assert(edit.old == "{prefix}\"Hi\"{suffix}\n", message: edit.old);
+    final replacement = splice\render(edit.template!, path: path).value!;
+    std\assert(replacement == expected, message: replacement);
+}
+
+test "Go creation adds the package and replacement changes only the declaration" {
+    check("greeting.go", header: "package example\n\n", prefix: "const Greeting = ", suffix: "");
+}
+
+test "TypeScript creation and replacement quote the value" {
+    check("greeting.ts", header: "", prefix: "export const Greeting = ", suffix: ";");
+}
+
+test "each destination refuses an invalid identifier at render time" {
+    foreach (path in ["greeting.go", "greeting.ts"]) {
+        final bound = author\declaration(dir, path: path, name: "bad name", value: "Hi").value!;
+        std\assert(splice\render(bound, path: path).error != null, message: path);
+    }
+}

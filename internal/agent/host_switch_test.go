@@ -122,7 +122,8 @@ func (s *HostSwitchSuite) TestARemovedFileGradesStale() {
 func (s *HostSwitchSuite) TestAnInstallWithSwitchesRetiresALegacyTwin() {
 	root := s.T().TempDir()
 	const dest = ".agents/skills"
-	const base = "magus-query"
+	// Legacy twins predate scripts nested under the skill directory.
+	const base = "magus-run"
 	legacy := s.catalog.withHarnessSkills(hostSwitches{})
 	defs, err := legacy.EmbeddedSkills()
 	s.Require().NoError(err)

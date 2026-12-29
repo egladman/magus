@@ -2041,7 +2041,7 @@ func repairInvocation(c hint.Invocation) bool {
 			return true
 		}
 		words := magusSubcommandWords(c.Args)
-		return len(words) > 0 && (undeclaredLeaseVerbs[words[0]] || isServerStatus(words)) && !renamesSymbol(c.Args)
+		return len(words) > 0 && (undeclaredLeaseVerbs[words[0]] || isServerStatus(words))
 	}
 	if c.Name == "git" {
 		g := parseGit(c.Args)

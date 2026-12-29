@@ -211,6 +211,31 @@ its quotes need no escaping:{{end}}{{if .Full}}
 template\render(`Hello {{"{{name}}"}}!`, data: {"name": "world"});
 ```{{end}}
 
+## Create and edit Go or TypeScript with Splice
+
+Set `dir` to the `script` directory beside this SKILL.md. From a workspace
+with the destination language's spell, preview a new file in an empty directory.
+The Go example declares package `example`.
+
+```sh
+{{cmd "buzz"}} "$dir/author-source.buzz" -- "$dir" greeting.go Greeting 'Hello "world"'
+{{cmd "buzz"}} "$dir/author-source.buzz" -- "$dir" greeting.ts greeting 'Hello "world"'
+```
+
+To write a reviewed change, insert `--apply` immediately after `--`.
+Put all flags before the directory. To preview an edit, supply `--old`.
+Splice looks for one exact copy of the old declaration, including its newline.
+
+```sh
+{{cmd "buzz"}} "$dir/author-source.buzz" -- --old 'Hello "world"' "$dir" greeting.go Greeting Welcome
+{{cmd "buzz"}} "$dir/author-source.buzz" -- --old 'Hello "world"' "$dir" greeting.ts greeting Welcome
+```
+
+Open `example.go.tmpl` or `example.ts.tmpl` beside the script. The first
+line declares the interpolation delimiter. `splice\template` binds the names. The destination
+extension tells `splice\plan` how to check `:ident` and quote `:string` for
+`splice\createFrom` and `splice\replaceFrom`. Run the project's checks after applying.
+
 ## Built-in methods
 
 {{if .Full}}Values have these methods; anything else is `null is not callable` at run time.{{else}}Values have these methods; anything else `null is not callable` at run time.{{end}}

@@ -1,5 +1,19 @@
 # magus knowledge graph
 
+## Rename a symbol
+
+Run from the workspace root. Replace `<skill>` with the directory
+containing this skill and its [rename script](script/rename-symbol.buzz).
+
+```sh
+{{cmd "buzz"}} <skill>/script/rename-symbol.buzz -- --symbol Foo --to Bar
+```
+
+Review the diff. Add `--apply` to write. For an ambiguous name pass the
+symbol ID from `{{cmd "refs"}} Foo`. Rebuild a stale index with
+`{{cmd "graph build"}}` and preview again. In Buzz, combine
+`splice\rename("Foo", to: "Bar")` with other changes in one `splice\plan`.
+
 {{if .Full}}magus keeps a deterministic, cache-backed graph of its own domain. Query it to find
 and relate entities instead of grepping source. This skill teaches HOW to use
 the tools; the verbs below say WHAT is in this specific workspace. The division is

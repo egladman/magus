@@ -1689,17 +1689,7 @@ every other grep-shaped tool. It is the replacement a guard deny routes a
 recursive grep to, so it answers on a cold worktree with no index built.
 Its exit code is grep's (0 matched, 1 no match, 2 error), not the verdict
 codes the symbol lookup above uses - the two modes answer different
-questions and are not meant to share a contract.
-
---rename <new> is the one write: it replaces the symbol's name at every
-site --occurrences verified, and nowhere else. A bare name must resolve
-to exactly one symbol defined in the workspace; pass the symbol ID
-otherwise. Before anything is written, every file is checked and graded
-under the acting lease by the rules a host edit meets: a stale or
-missing index, an unverified site, a declared output, or a guard deny
-refuses the whole rename. Then every file is written or none is. The
-global --dry-run resolves and grades every site and prints them, writing
-nothing. The inverse is the same command with the two names swapped.`,
+questions and are not meant to share a contract.`,
 	Flags: []command.Flag{
 		{Name: "refresh", Kind: command.Bool, Default: false, Group: "Each file using a symbol: magus refs <symbol> [<path>...]", Doc: "Re-ingest the SCIP index before answering"},
 		{Name: "occurrences", Kind: command.Bool, Default: false, Group: "Every site: magus refs <symbol> --occurrences [<path>...]", Doc: "Every exact source range, uncapped and verified against the tree: the view a mechanical edit needs. The default line list is capped and describes fan-in."},
@@ -1717,7 +1707,6 @@ nothing. The inverse is the same command with the two names swapped.`,
 		{Name: "generated", Kind: command.Bool, Default: true, Group: "Search text with no index: magus refs --text <pattern> [<path>...]", Doc: "In the fallback text search shown beside a symbol miss, or with --text, search declared-output files and mark the ones that match; --no-generated excludes them entirely"},
 		{Name: "limit", Kind: command.Int, Group: "Every site: magus refs <symbol> --occurrences [<path>...]", Doc: "Print at most this many --text matches or --occurrences sites, then say how many there were (0 for all). What piping to head would do, without losing the count or the exit code"},
 		{Name: "offset", Kind: command.Int, Group: "Every site: magus refs <symbol> --occurrences [<path>...]", Doc: "With --occurrences, skip this many sites first; a cut page prints the next command"},
-		{Name: "rename", Kind: command.String, Effect: command.EffectLocalWrite, Group: "Rename: magus refs <symbol> --rename <new>", Doc: "Rename the symbol to this name at every verified occurrence, after grading every file under the acting lease; every file is written or none is"},
 	},
 	Usage: "magus refs <symbol> [<path>...] [flags]",
 	Examples: []command.Example{
@@ -1732,8 +1721,6 @@ nothing. The inverse is the same command with the two names swapped.`,
 		{Comment: "One page of sites", Command: "magus refs Open --occurrences --limit 5 --offset 5"},
 		{Comment: "The sites under one path", Command: "magus refs Open internal/guard --occurrences --context 2"},
 		{Comment: "Raw text search, no index needed", Command: "magus refs TODO --text"},
-		{Comment: "Preview a rename", Command: "magus refs parseQuery --rename parseTerms --dry-run"},
-		{Comment: "Rename a symbol at every verified site", Command: "magus refs parseQuery --rename parseTerms"},
 	},
 }
 

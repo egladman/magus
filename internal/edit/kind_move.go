@@ -18,6 +18,14 @@ func (x *expander) move(c types.SpliceChange) {
 		x.out.Refused = append(x.out.Refused, refusal)
 		return
 	}
+	if x.sources == nil {
+		x.sources = map[string]string{}
+	}
+	if x.sources[m.From] != "" || x.sources[m.To] != "" {
+		x.refuse(c, "another move uses the source or destination of the move to "+m.To)
+		return
+	}
+	x.sources[m.From], x.sources[m.To] = m.From, m.From
 	x.out.Moves = append(x.out.Moves, m)
 }
 
@@ -36,7 +44,7 @@ func cleanMove(m types.Move) (types.Move, types.Refusal) {
 	return types.Move{From: from, To: to}, types.Refusal{}
 }
 
-func (p *Plan) resolveMoves(moves []types.Move, busy func(string) bool) {
+func (p *Plan) resolveMoves(moves []types.Move, byPath map[string][]Site, busy func(string) bool) {
 	claimed := make(map[string]bool, 2*len(moves))
 	for _, raw := range moves {
 		m, refusal := cleanMove(raw)
@@ -49,15 +57,28 @@ func (p *Plan) resolveMoves(moves []types.Move, busy func(string) bool) {
 			continue
 		}
 		claimed[m.From], claimed[m.To] = true, true
+		sites := append(byPath[m.From], byPath[m.To]...)
+		delete(byPath, m.From)
+		delete(byPath, m.To)
 		source := p.removeFile(m.From)
 		if source == nil {
+			continue
+		}
+		after := source.before
+		if len(sites) > 0 {
+			after = p.resolveSites(source, sites)
+			if after == nil {
+				continue
+			}
+		}
+		if p.graded(source) == nil {
 			continue
 		}
 		mode := types.FileRegular
 		if source.mode&0o111 != 0 {
 			mode = types.FileExecutable
 		}
-		dest := p.newFile(m.To, source.before, source.mode, mode)
+		dest := p.newFile(m.To, after, source.mode, mode)
 		if dest == nil {
 			continue
 		}

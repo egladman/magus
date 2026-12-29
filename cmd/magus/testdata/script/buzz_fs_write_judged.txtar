@@ -1,5 +1,5 @@
 # A Buzz fs write to a computed path is judged at the write,
-# by the grader `refs --rename` uses.
+# by the grader splice uses.
 # A leased script rewriting a declaration another lease claims is refused
 # with the guard's rule; the claimant's own lease writes it.
 [!exec:git] skip 'the claims are placed by the golang git driver'

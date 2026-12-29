@@ -23,20 +23,6 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
-// `magus --root A refs x --rename y` run from inside checkout B grades its edits against A,
-// the workspace it loaded. Grading through the cwd asked inspectWorkspace for B after it
-// had loaded A, which panics.
-func TestRenameGradeInspectsTheLoadedRoot(t *testing.T) {
-	loaded := rootElsewhere(t)
-	ws, err := inspectWorkspace(t.Context(), loaded)
-	require.NoError(t, err)
-
-	grade := renameGrade(t.Context(), guardDependencies(t.Context(), loaded), ws, true)
-	var rule, reason string
-	require.NotPanics(t, func() { rule, reason = grade("a.go", []byte("package a\n"), []byte("package b\n")) })
-	assert.Empty(t, rule, reason)
-}
-
 // rootElsewhere stands up two workspaces, moves the test into the second, and returns the
 // first: the --root a command loads from inside another checkout. The workspace
 // load kept for the process is the test's own.
@@ -176,10 +162,6 @@ func (s *refsSourceSuite) TestAPathOnASymbolBodyIsRefusedNamingOccurrences() {
 	s.ErrorContains(err, "refs Foo --occurrences some/dir`")
 }
 
-func (s *refsSourceSuite) TestAPathOnARenameIsRefused() {
-	s.Equal(exit.Usage, exit.Code(s.check("--rename", "Bar", "Foo", "some/dir")))
-}
-
 func (s *refsSourceSuite) TestAPathOnThePlainListOrOccurrencesPasses() {
 	s.NoError(s.check("Foo", "some/dir"))
 	s.NoError(s.check("--occurrences", "Foo", "some/dir"))
@@ -210,24 +192,13 @@ func (s *refsSourceSuite) TestTextWithASymbolFlagIsRefusedNamingIt() {
 		s.Equal(exit.Usage, exit.Code(err), name)
 		s.ErrorContains(err, name)
 	}
-	s.ErrorContains(s.check("--text", "--rename", "Bar", "Foo"), "--rename")
 	s.ErrorContains(s.check("--text", "--offset", "1", "Foo"), "--offset")
 }
 
-// --refresh on a rename brings the indexes it grades up to the tree. Skipping it left the
-// stale-index refusal standing.
-func (s *refsSourceSuite) TestARenameWithRefreshRefreshesFirst() {
+func (s *refsSourceSuite) TestRefsRejectsTheRemovedRenameFlag() {
 	fs := flag.NewFlagSet("refs", flag.ContinueOnError)
-	rf := flags.BindRefs(fs)
-	s.Require().NoError(fs.Parse([]string{"--rename", "Bar", "--refresh"}))
-	s.True(refreshesFirst(rf))
-	s.Require().NoError(fs.Parse([]string{"--refresh=false"}))
-	s.False(refreshesFirst(rf))
-}
-
-func (s *refsSourceSuite) TestRenameWithAReadModeIsRefused() {
-	s.Equal(exit.Usage, exit.Code(s.check("--rename", "Bar", "--occurrences", "Foo")))
-	s.Equal(exit.Usage, exit.Code(s.check("--rename", "Bar", "--source", "Foo")))
+	flags.BindRefs(fs)
+	s.Nil(fs.Lookup("rename"))
 }
 
 func (s *refsSourceSuite) TestTheNextCommandKeepsTheWindowFlags() {

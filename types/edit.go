@@ -2,30 +2,6 @@ package types
 
 import "github.com/egladman/magus/libs/reagent/enum"
 
-// KnowledgeRenameDefinition is the human-readable description of the rename view.
-const KnowledgeRenameDefinition = "refs --rename replaces a symbol's name at every site its verified occurrences " +
-	"name, after grading every file under the acting lease: every file is written or none is. " +
-	"Its inverse is the same verb with the two names swapped."
-
-// KnowledgeRenameOutput is the result of `magus refs <symbol> --rename <new>`. A refused
-// rename carries Refused and wrote nothing; a dry run carries the sites it would
-// change and Applied false.
-type KnowledgeRenameOutput struct {
-	Definition string     `json:"definition"     yaml:"definition"`
-	APIVersion APIVersion `json:"api_version" yaml:"api_version"`
-	Symbol     string     `json:"symbol"         yaml:"symbol"`
-	Label      string     `json:"label"          yaml:"label"`
-	// From is the spelling every site held; To replaces it.
-	From      string       `json:"from"                yaml:"from"`
-	To        string       `json:"to"                  yaml:"to"`
-	Applied   bool         `json:"applied"             yaml:"applied"`
-	FileCount int          `json:"file_count"          yaml:"file_count"`
-	SiteCount int          `json:"site_count"          yaml:"site_count"`
-	Files     []EditedFile `json:"files,omitempty"     yaml:"files,omitempty"`
-	Sites     []EditSpan   `json:"sites,omitempty"     yaml:"sites,omitempty"`
-	Refused   []Refusal    `json:"refused,omitempty"   yaml:"refused,omitempty"`
-}
-
 // EditedFile is one file an edit rewrites, with its digest before and after.
 // DigestBefore is empty for a created file, DigestAfter for a removed one.
 // Mode is a created file's mode as its change set it, and empty for any
@@ -73,6 +49,7 @@ const (
 	ChangeReplace   ChangeKind = "replace"
 	ChangeRemove    ChangeKind = "remove"
 	ChangeMove      ChangeKind = "move"
+	ChangeRename    ChangeKind = "rename"
 	ChangePatch     ChangeKind = "patch"
 	ChangeJSONPatch ChangeKind = "json-patch"
 )
@@ -147,7 +124,9 @@ type SpliceChange struct {
 	// Paths are the files a replacement across files reads, in place
 	// of Path.
 	Paths []string `json:"paths,omitempty" yaml:"paths,omitempty"`
-	// To is where a move puts Path.
+	// Symbol is a name or a graph ID to rename.
+	Symbol string `json:"symbol,omitempty" yaml:"symbol,omitempty"`
+	// To is a move destination or the new spelling of Symbol.
 	To string `json:"to,omitempty" yaml:"to,omitempty"`
 	// Old is the text or pattern a replacement finds.
 	Old string `json:"old,omitempty" yaml:"old,omitempty"`

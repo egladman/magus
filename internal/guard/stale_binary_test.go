@@ -940,7 +940,6 @@ func TestReadOnlyLine(t *testing.T) {
 		"./magus job exit scout":                                    false,
 		"./magus buzz --record p.buzz":                              false,
 		"./magus agent install":                                     false,
-		"./magus refs foo --rename bar":                             false,
 		"magus --root . ls":                                         true,
 		"env FOO=1 ls":                                              true,
 		"bash -c 'rm -rf x'":                                        false,

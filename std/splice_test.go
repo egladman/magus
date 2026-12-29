@@ -108,7 +108,7 @@ func (s *SpliceModuleSuite) TestTheModuleDeclaresTheSeventeenMethods() {
 	}
 
 	s.Equal([]string{
-		"create", "createFrom", "replace", "replaceFrom", "replaceAcross", "remove", "move", "patch", "jsonPatch",
+		"create", "createFrom", "replace", "replaceFrom", "replaceAcross", "remove", "move", "rename", "patch", "jsonPatch",
 		"template", "templateText", "templateValue", "templateJoin", "render", "plan", "diff", "apply",
 	}, names)
 }
@@ -429,6 +429,90 @@ func (s *SpliceModuleSuite) TestMovePreviewAndApply() {
 	s.Require().Len(applied.Value.Written, 2)
 	s.Equal(want, s.read("nested/b.go"))
 	s.NoFileExists(filepath.Join(s.root, "a.go"))
+}
+
+func (s *SpliceModuleSuite) TestMoveWithEdits() {
+	for _, path := range []string{"a.go", "b.go"} {
+		for _, moveFirst := range []bool{false, true} {
+			s.Run(fmt.Sprintf("%s/move-first=%t", path, moveFirst), func() {
+				s.SetupTest()
+				ctx := s.inRoot()
+				move, err := SpliceMove(ctx, "a.go", "b.go")
+				s.Require().NoError(err)
+				change, err := SpliceReplace(ctx, path, "x = 1", "x = 2", types.ReplaceOptions{})
+				s.Require().NoError(err)
+				changes := []types.SpliceChange{change, move}
+				if moveFirst {
+					changes[0], changes[1] = move, change
+				}
+
+				p := s.plan(ctx, changes...)
+				s.Require().Empty(p.Refused)
+				one := 1
+				diff, err := SpliceDiff(ctx, p, types.DiffOptions{Context: &one})
+				s.Require().NoError(err)
+				s.Require().Nil(diff.Error)
+				s.Equal("rename from a.go\nrename to b.go\n--- a.go\n+++ b.go\n@@ -2,2 +2,2 @@\n \n-var x = 1\n+var x = 2\n", diff.Value)
+				s.Equal("package a\n\nvar x = 1\n", s.read("a.go"))
+				s.NoFileExists(filepath.Join(s.root, "b.go"))
+
+				r := s.apply(ctx, p)
+				s.Require().True(r.IsOk(), "%+v", r.Error)
+				s.Equal(p.Files, r.Value.Written)
+				s.Equal("package a\n\nvar x = 2\n", s.read("b.go"))
+				s.NoFileExists(filepath.Join(s.root, "a.go"))
+			})
+		}
+	}
+}
+
+func (s *SpliceModuleSuite) TestEditedMoveGradesFinalContentAndSpendsOnlyOnFreshApply() {
+	var spent int
+	ctx := WithEditJudge(s.inRoot(), EditJudge{
+		Covers: func(context.Context, string) bool { return true },
+		Grade: func(ctx context.Context, name string, _, after []byte) error {
+			if filepath.Base(name) == "b.go" && after != nil {
+				_, renamed := MoveSourceFromContext(ctx)
+				s.False(renamed)
+				s.Contains(string(after), "var x = 2")
+				if !IsEditPreview(ctx) {
+					spent++
+				}
+			}
+			return nil
+		},
+	})
+	move, err := SpliceMove(ctx, "a.go", "b.go")
+	s.Require().NoError(err)
+	change, err := SpliceReplace(ctx, "b.go", "x = 1", "x = 2", types.ReplaceOptions{})
+	s.Require().NoError(err)
+	stale := s.plan(ctx, move, change)
+	s.Require().Empty(stale.Refused)
+	const concurrent = "package a\n\nvar x = 1\n// concurrent\n"
+	s.write("a.go", concurrent)
+
+	s.False(s.apply(ctx, stale).IsOk())
+	s.Zero(spent)
+	s.Equal(concurrent, s.read("a.go"))
+	s.NoFileExists(filepath.Join(s.root, "b.go"))
+	s.True(s.apply(ctx, s.plan(ctx, move, change)).IsOk())
+	s.Equal(1, spent)
+}
+
+func (s *SpliceModuleSuite) TestEditedMoveRefusedAtSpendKeepsSource() {
+	var spent int
+	ctx := s.spending(&spent, "already spent")
+	move, err := SpliceMove(ctx, "a.go", "b.go")
+	s.Require().NoError(err)
+	change, err := SpliceReplace(ctx, "a.go", "x = 1", "x = 2", types.ReplaceOptions{})
+	s.Require().NoError(err)
+	p := s.plan(ctx, change, move)
+	s.Require().Empty(p.Refused)
+
+	s.False(s.apply(ctx, p).IsOk())
+	s.Equal(1, spent)
+	s.Equal("package a\n\nvar x = 1\n", s.read("a.go"))
+	s.NoFileExists(filepath.Join(s.root, "b.go"))
 }
 
 func (s *SpliceModuleSuite) TestDiffContextDefaultsToThreeLines() {
@@ -822,6 +906,8 @@ func spliceShapes() []spliceShape {
 		})}, changes: []types.SpliceChange{{Kind: types.ChangeReplace, Path: "a.txt", Old: "old value\n",
 			New: "new value\n", Count: types.ReplaceEvery, Syntax: types.MatchLiteral}}},
 		{name: "128-files/1-edit-each", files: map[string]string{}},
+		{name: "8192-lines/move-and-edit", files: map[string]string{"a.txt": body(8192, every(4096))},
+			changes: []types.SpliceChange{{Kind: types.ChangeMove, Path: "a.txt", To: "b.txt"}, once("b.txt", 4096)}},
 	}
 	for line := 64; line <= 8192; line += 64 {
 		shapes[2].changes = append(shapes[2].changes, once("a.txt", line))
@@ -838,7 +924,20 @@ func BenchmarkSpliceModule(b *testing.B) {
 	for _, shape := range spliceShapes() {
 		root := filesystem.ResolveRulePath(b.TempDir())
 		ctx := WithCurrentWorkingDirectory(context.Background(), root)
+		writes := len(shape.files)
+		var destinations []string
+		for _, change := range shape.changes {
+			if change.Kind == types.ChangeMove {
+				destinations = append(destinations, filepath.Join(root, change.To))
+				writes++
+			}
+		}
 		reset := func() {
+			for _, dest := range destinations {
+				if err := os.Remove(dest); err != nil && !os.IsNotExist(err) {
+					b.Fatal(err)
+				}
+			}
 			for rel, text := range shape.files {
 				abs := filepath.Join(root, filepath.FromSlash(rel))
 				if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
@@ -870,7 +969,7 @@ func BenchmarkSpliceModule(b *testing.B) {
 				reset()
 				b.StartTimer()
 				r, err := SpliceApply(ctx, plan())
-				if err != nil || !r.IsOk() || len(r.Value.Written) != len(shape.files) {
+				if err != nil || !r.IsOk() || len(r.Value.Written) != writes {
 					b.Fatalf("apply: %v, %+v", err, r)
 				}
 			}

@@ -808,7 +808,7 @@ var modules = []Module{
 	},
 	{
 		Name: "splice",
-		Doc:  "File changes as values: describe creations, replacements, removals and moves, fill code templates, then plan them under the lease, preview the diff and apply the plan.",
+		Doc:  "File changes as values: describe creations, replacements, removals, moves and symbol renames, fill code templates, then plan them under the lease, preview the diff and apply the plan.",
 		Methods: []Method{
 			{Name: "create", Doc: "A change creating path holding content, the whole body. path must not exist when planned, unless it already holds exactly content. opts is a CreateOptions: mode is regular or executable.", Sig: "splice\\create(path: str, content: str, opts: CreateOptions? = null) > Change"},
 			{Name: "createFrom", Doc: "A change creating path holding template rendered for it. plan renders the template and refuses a render problem, a path named twice and an output with no final newline. opts is a CreateOptions.", Sig: "splice\\createFrom(path: str, template: Template, opts: CreateOptions? = null) > Change"},
@@ -816,7 +816,8 @@ var modules = []Module{
 			{Name: "replaceFrom", Doc: "A change replacing the one occurrence of old in path with template rendered for path. plan renders the template and refuses a render problem.", Sig: "splice\\replaceFrom(path: str, old: str, template: Template) > Change"},
 			{Name: "replaceAcross", Doc: "A change replacing old with new in every file of paths that holds it. A file with no match is skipped; plan refuses only when nothing matched anywhere. opts is a ReplaceOptions, as replace reads it.", Sig: "splice\\replaceAcross(paths: [str], old: str, new: str, opts: ReplaceOptions? = null) > Change"},
 			{Name: "remove", Doc: "A change removing the file or directory at path. A directory goes only when the same plan removes or moves away every entry under it and removes each nested directory by name; otherwise plan refuses it with EditDirNotEmpty. An absent path is refused with EditPathMissing. opts is a RemoveOptions: allow_missing accepts an absent path as a change the tree holds; recursive is not built and plan refuses it.", Sig: "splice\\remove(path: str, opts: RemoveOptions? = null) > Change"},
-			{Name: "move", Doc: "A change moving the file at path to the path to, keeping its bytes and mode.", Sig: "splice\\move(path: str, to: str) > Change"},
+			{Name: "move", Doc: "Move the file from path to the destination, keeping its mode. Edits in the same plan can name either path and match the original contents in either order.", Sig: "splice\\move(path: str, to: str) > Change"},
+			{Name: "rename", Doc: "Rename a symbol by ID or unique name at its verified occurrences. Run at the workspace root. Missing or stale indexes, collisions and unverified sites refuse the plan.", Sig: "splice\\rename(symbol: str, to: str) > Change"},
 			{Name: "patch", Doc: "A change applying a unified diff. Each file's hunks match by their context lines; line numbers are hints. Create, delete and rename headers are read.", Sig: "splice\\patch(diff: str) > Change"},
 			{Name: "jsonPatch", Doc: "A change applying RFC 6902 operations to the JSON or YAML file at path, in order. Each ValueOp names its op, the JSON Pointer at as a list of tokens, fromAt for move and copy, and a value.", Sig: "splice\\jsonPatch(path: str, ops: [ValueOp]) > Change"},
 			{Name: "template", Doc: "Read the template file at path and bind every interpolation to its value. values must name every interpolation and nothing else, and no value may be null. Reads through the fs read policy and writes nothing. The Result's error lists every problem in the file, one per line.", Sig: "splice\\template(path: str, values: {str: any}) > result\\Result::<Template>"},

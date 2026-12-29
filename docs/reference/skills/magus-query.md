@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `307c72bcad60` |
+| `skill-content` | `17e3c00cb634` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -40,6 +40,20 @@ magus agent install --tar | tar -xO -f - magus-query/SKILL.md
 ````markdown
 # magus knowledge graph
 
+## Rename a symbol
+
+Run from the workspace root. Replace `<skill>` with the directory
+containing this skill and its [rename script](script/rename-symbol.buzz).
+
+```sh
+magus buzz <skill>/script/rename-symbol.buzz -- --symbol Foo --to Bar
+```
+
+Review the diff. Add `--apply` to write. For an ambiguous name pass the
+symbol ID from `magus refs Foo`. Rebuild a stale index with
+`magus graph build` and preview again. In Buzz, combine
+`splice\rename("Foo", to: "Bar")` with other changes in one `splice\plan`.
+
 magus keeps deterministic, cache-backed graph of its own domain; query it to find and relate entities, not grep source.
 
 Fast path: in magus workspace (magusfile.buzz at root), ask graph FIRST: "what exists", "what depends on X", "where is Y used", "how do A and B relate".
@@ -50,7 +64,7 @@ Lookup whose answer is all you need -> `magus-scout` agent, where harness instal
 `MAGUS.md` is NOT your source: generated index for humans, true only as of last regeneration.
 Read it only as last resort: no server AND no CLI, or human asking what committed index says.
 
-[Details](reference.md#magus-knowledge-graph)
+[Details](reference.md#rename-a-symbol)
 
 ## Order
 
@@ -219,7 +233,7 @@ magus agent install --tar | tar -xO -f - magus-query/reference.md
 
 ## Contents
 
-- magus knowledge graph
+- Rename a symbol
 - Act in this order
 - Rewriting a symbol everywhere it appears
 - Query grammar
@@ -231,7 +245,19 @@ magus agent install --tar | tar -xO -f - magus-query/reference.md
 - Do not render the graph yourself
 - Fetching current behavior
 
-## magus knowledge graph
+## Rename a symbol
+
+Run from the workspace root. Replace `<skill>` with the directory
+containing this skill and its [rename script](script/rename-symbol.buzz).
+
+```sh
+magus buzz <skill>/script/rename-symbol.buzz -- --symbol Foo --to Bar
+```
+
+Review the diff. Add `--apply` to write. For an ambiguous name pass the
+symbol ID from `magus refs Foo`. Rebuild a stale index with
+`magus graph build` and preview again. In Buzz, combine
+`splice\rename("Foo", to: "Bar")` with other changes in one `splice\plan`.
 
 magus keeps a deterministic, cache-backed graph of its own domain. Query it to find
 and relate entities instead of grepping source. This skill teaches HOW to use
