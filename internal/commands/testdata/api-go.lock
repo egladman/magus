@@ -5176,8 +5176,8 @@ github.com/egladman/magus/types.Workspace.All method(ptr) func() []*Project
 github.com/egladman/magus/types.Workspace.Get method(ptr) func(path string) *Project
 github.com/egladman/magus/types.Workspace.GraphObserver method(ptr) func() Observer
 github.com/egladman/magus/types.Workspace.ImpactOnly field map[string][]string "json:\"-\" yaml:\"-\""
+github.com/egladman/magus/types.Workspace.IsImpactOnly method(ptr) func(from string, to string) bool
 github.com/egladman/magus/types.Workspace.NestedDirs method(ptr) func(dir string) []string
-github.com/egladman/magus/types.Workspace.Orders method(ptr) func(p *Project, dep string) bool
 github.com/egladman/magus/types.Workspace.Projects field map[string]*Project
 github.com/egladman/magus/types.Workspace.Root field string
 github.com/egladman/magus/types.Workspace.SetGraphObserver method(ptr) func(o Observer)
