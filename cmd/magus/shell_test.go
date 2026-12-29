@@ -61,12 +61,11 @@ func filesUnder(t *testing.T, dir string) map[string]string {
 // The replay script judges recorded calls under -u and reads the same trail.
 // A dry run that wrote a row there would be replayed next time.
 func TestDryRunShellRecordsNoTrailRowAndNoJobState(t *testing.T) {
-	t.Cleanup(snapshotGlobals())
 	testkit.Isolate(t)
 	resetOpenedWorkspaces(t)
 	t.Setenv(recorder.EnvBaggage, "")
-	savedConfig, savedRoot := globalCfg, guardRoot
-	t.Cleanup(func() { globalCfg, guardRoot = savedConfig, savedRoot })
+	savedRoot := guardRoot
+	t.Cleanup(func() { guardRoot = savedRoot })
 
 	repo := committedDenyRule(t)
 	root := repo.Root()
@@ -204,7 +203,6 @@ func TestWriteGuardVerdictNameGoesToTheHandedWriterAndTheTee(t *testing.T) {
 // test picked would pass or fail on test ORDER, since the rule is silent whenever the
 // loaded workspace is not the one the host reported.
 func TestHookCmdRecordsTheProjectAWriteTouched(t *testing.T) {
-	t.Cleanup(snapshotGlobals())
 	resetOpenedWorkspaces(t)
 	t.Setenv(recorder.EnvBaggage, "")
 	ws, err := inspectWorkspace(t.Context(), "")
@@ -365,10 +363,28 @@ func judgeSpawnAt(t *testing.T, root string) verdict.Judgment {
 	return guard.Judge(ctx, guardDependencies(ctx, ""), guard.Request{Input: spawnEnvelope, Host: "claude-code"})
 }
 
-// resetOpenedWorkspaces gives a test its own workspace load and restores the
-// process-wide state afterwards.
+func TestResetOpenedWorkspacesRestoresGlobals(t *testing.T) {
+	t.Cleanup(snapshotGlobals())
+	globalCfg.DryRun = true
+	global = globalFlags{quiet: true}
+
+	t.Run("child", func(t *testing.T) {
+		resetOpenedWorkspaces(t)
+		assert.False(t, globalCfg.DryRun)
+		assert.False(t, global.quiet)
+		global.silent = true
+	})
+
+	assert.True(t, globalCfg.DryRun)
+	assert.True(t, global.quiet)
+	assert.False(t, global.silent)
+}
+
+// resetOpenedWorkspaces clears workspace loads on entry and exit. Cleanup
+// restores the caller's CLI settings after the final reset clears them.
 func resetOpenedWorkspaces(t *testing.T) {
 	t.Helper()
+	t.Cleanup(snapshotGlobals())
 	savedVersion := version
 	resetStartupSingletons()
 	t.Cleanup(func() {
