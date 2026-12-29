@@ -7,6 +7,8 @@ for steps readers can follow and reference pages for terms they can look up.
 
 Pass authored Markdown from one project's base revision and a separate draft.
 The keys name sources for the report. Proofread opens no files.
+For a `code-comment` draft, set `language` to `go`, `ts` or `buzz`
+and put the source code in `text`.
 
 ```sh
 libs/proofread/gen/proofread glossary --stdin <<'EOF'
@@ -34,12 +36,12 @@ navigation and dependencies out of both inputs.
 The report lists exact spellings, independent documents and definitions
 with line numbers. Identical passages count once. Phrases of two to five
 words need two documents. A shorter phrase seen only inside a longer one
-drops out. Ordinary single words need three documents, or two with a heading. An explicit
-definition or a matching identifier also qualifies a term.
+drops out. Ordinary single words need three documents, or two with a heading.
+An explicit definition or a matching identifier also qualifies a term.
 
 `matches` links each exact match to its term, rule and zero-based index in
-`findings`. It flags competing definitions or spellings. Review these before considering an exception. Even frequent
-misspellings can qualify. Readers may still need an acronym explained.
+`findings`. It flags competing definitions or spellings. Review these before
+considering an exception. Even frequent misspellings can qualify. Readers may still need an acronym explained.
 The report keeps every decision, uses the kind's default rules and reads
 no private voice profile. A successful report exits zero.
 

@@ -40,8 +40,9 @@ type termReport struct {
 func runGlossary(stdin io.Reader, stdout, stderr io.Writer) int {
 	var in struct {
 		proofread.GlossarySources
-		Kind string  `json:"kind"`
-		Text *string `json:"text"`
+		Kind     string  `json:"kind"`
+		Language string  `json:"language"`
+		Text     *string `json:"text"`
 	}
 
 	dec := json.NewDecoder(stdin)
@@ -55,16 +56,17 @@ func runGlossary(stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	kind, ok := proofread.ParseKind(in.Kind)
-	if kind == proofread.KindCodeComment {
-		return failure(stderr, errors.New("code comments require a language, use a prose kind for glossary review"))
-	}
-
 	if !ok || in.Text == nil || len(in.Documents) == 0 {
 		return failure(stderr, errors.New("supply documents, a built-in kind and a separate text"))
 	}
 
+	opts, err := inputOptions(kind, &kindOptions{stdin: true, language: in.Language})
+	if err != nil {
+		return failure(stderr, err)
+	}
+
 	terms := proofread.BuildGlossary(in.GlossarySources)
-	found := proofread.JudgeText(*in.Text, kind)
+	found := proofread.JudgeText(*in.Text, kind, opts...)
 	report := termReport{
 		SymbolsAvailable: in.Symbols != nil,
 		Candidates:       terms.Candidates(),
