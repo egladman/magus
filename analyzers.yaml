@@ -2247,107 +2247,6 @@ proofread:
     symbol_stamp_test.go: {code-comment-sentence: 1}
     symbol_test.go: {code-comment-budget: 19, code-comment-sentence: 25, comment-caps: 5, comment-history: 3}
     tools.go: {code-comment-budget: 1, code-comment-sentence: 1}
-    types/affected.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
-    types/agent.go: {code-comment-sentence: 2}
-    types/ancestry.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
-    types/ancestry_test.go: {code-comment-sentence: 1, comment-caps: 1}
-    types/brief.go: {code-comment-sentence: 1}
-    types/broker.go: {code-comment-budget: 1, code-comment-sentence: 2}
-    types/buzz_object.go: {code-comment-budget: 9, code-comment-sentence: 19, comment-caps: 11, doc-path: 1}
-    types/buzz_object_test.go: {code-comment-sentence: 1, comment-caps: 1}
-    types/cache_backend.go: {code-comment-budget: 1, code-comment-sentence: 3}
-    types/capture.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 1}
-    types/charm.go: {code-comment-budget: 5, code-comment-sentence: 11, doc-path: 1}
-    types/charm_test.go: {code-comment-sentence: 5, comment-history: 1}
-    types/check/check.go: {code-comment-budget: 2, code-comment-sentence: 1}
-    types/concurrency.go: {code-comment-budget: 1, code-comment-sentence: 2}
-    types/conformance.go: {code-comment-budget: 3, code-comment-sentence: 9, comment-first-person: 1, doc-path: 1}
-    types/crypto.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 1}
-    types/daemon/status.go: {code-comment-budget: 9, code-comment-sentence: 24, comment-caps: 6, comment-first-person: 1, comment-history: 1}
-    types/dependency.go: {code-comment-budget: 4, code-comment-sentence: 5, comment-caps: 10}
-    types/dependency_test.go: {code-comment-budget: 1, code-comment-sentence: 5, comment-caps: 2}
-    types/describe.go: {code-comment-budget: 36, code-comment-sentence: 90, comment-caps: 56, comment-history: 1, doc-path: 3}
-    types/describe_test.go: {code-comment-sentence: 2, comment-caps: 2}
-    types/diagnostic.go: {code-comment-budget: 31, code-comment-sentence: 110, comment-caps: 33, comment-history: 7, doc-path: 2, provenance: 1}
-    types/diagnostic_test.go: {code-comment-sentence: 1}
-    types/diff/diff.go: {code-comment-budget: 47, code-comment-sentence: 103, comment-caps: 67, comment-history: 9, provenance: 1}
-    types/diff/diff_test.go: {code-comment-sentence: 7}
-    types/disk.go: {code-comment-sentence: 4, comment-history: 1}
-    types/doctor.go: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 2}
-    types/errors.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 1, comment-history: 1}
-    types/errors_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1, comment-first-person: 1}
-    types/event.go: {code-comment-budget: 4, code-comment-sentence: 5, comment-caps: 8}
-    types/exec_cost.go: {code-comment-budget: 3, code-comment-sentence: 8, comment-caps: 7, comment-history: 1}
-    types/exec_cost_test.go: {code-comment-budget: 1}
-    types/exit.go: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 2}
-    types/feedback/feedback.go: {code-comment-sentence: 3}
-    types/graph.go: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 2}
-    types/graph_request.go: {code-comment-sentence: 1}
-    types/grouping.go: {code-comment-budget: 1, code-comment-sentence: 5, comment-history: 1, doc-path: 1}
-    types/guard.go: {code-comment-budget: 1, code-comment-sentence: 11}
-    types/harness.go: {code-comment-budget: 2, code-comment-sentence: 7}
-    types/harness_contract.go: {code-comment-budget: 5, code-comment-sentence: 14}
-    types/history.go: {code-comment-budget: 4, code-comment-sentence: 21, comment-caps: 1, doc-path: 6}
-    types/history_test.go: {doc-path: 1}
-    types/host_options.go: {code-comment-budget: 1, code-comment-sentence: 2}
-    types/http.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 13, provenance: 1}
-    types/hunks.go: {code-comment-budget: 13, code-comment-sentence: 19}
-    types/hunks_test.go: {code-comment-sentence: 5}
-    types/image/image.go: {comment-caps: 1}
-    types/impact.go: {code-comment-budget: 3, code-comment-sentence: 1, comment-caps: 1}
-    types/install.go: {code-comment-budget: 1, code-comment-sentence: 1}
-    types/job_problem.go: {code-comment-sentence: 4, comment-history: 2}
-    types/job_view.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 2}
-    types/job_view_test.go: {code-comment-sentence: 1}
-    types/knowledge.go: {code-comment-budget: 38, code-comment-sentence: 105, comment-caps: 44, comment-first-person: 2, comment-history: 3, doc-path: 5}
-    types/knowledge_test.go: {code-comment-budget: 3, code-comment-sentence: 11, comment-caps: 7, comment-history: 1, provenance: 1}
-    types/lease.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1}
-    types/log.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
-    types/magus_file_schema.go: {code-comment-budget: 5, code-comment-sentence: 8, comment-caps: 6, comment-history: 2}
-    types/model.go: {code-comment-budget: 3, code-comment-sentence: 5}
-    types/model_test.go: {code-comment-sentence: 1}
-    types/next_step.go: {code-comment-budget: 2, code-comment-sentence: 4, comment-caps: 2}
-    types/node.go: {code-comment-sentence: 1}
-    types/output.go: {code-comment-sentence: 2, comment-caps: 1}
-    types/path.go: {code-comment-budget: 1, code-comment-sentence: 6, comment-caps: 1}
-    types/plan.go: {code-comment-budget: 1, code-comment-sentence: 1}
-    types/platform.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 1}
-    types/project.go: {code-comment-budget: 16, code-comment-sentence: 42, comment-caps: 23, comment-history: 1}
-    types/project_test.go: {code-comment-budget: 3, code-comment-sentence: 6, comment-caps: 5, comment-history: 2, doc-path: 1}
-    types/provider_ops.go: {code-comment-budget: 1, code-comment-sentence: 1}
-    types/ref_match.go: {code-comment-sentence: 1}
-    types/release_stage.go: {code-comment-sentence: 1}
-    types/repository.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 3}
-    types/result.go: {code-comment-budget: 1}
-    types/retry.go: {code-comment-budget: 1, code-comment-sentence: 1}
-    types/returns.go: {code-comment-budget: 6, code-comment-sentence: 12, comment-caps: 4}
-    types/review_verdict.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
-    types/risk.go: {code-comment-sentence: 3}
-    types/risk_test.go: {code-comment-sentence: 1}
-    types/rule.go: {code-comment-budget: 1, code-comment-sentence: 5}
-    types/sandbox.go: {code-comment-budget: 1, code-comment-sentence: 3}
-    types/schema.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 1}
-    types/schema_test.go: {code-comment-budget: 1, code-comment-sentence: 2}
-    types/scored_functions.go: {comment-caps: 1}
-    types/spawn.go: {code-comment-sentence: 1, comment-caps: 4}
-    types/target.go: {code-comment-budget: 20, code-comment-sentence: 41, comment-caps: 26, comment-history: 2}
-    types/target_pattern.go: {code-comment-budget: 2, code-comment-sentence: 7, comment-caps: 4, comment-history: 1}
-    types/target_pattern_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 2, doc-path: 1}
-    types/target_test.go: {code-comment-budget: 2, code-comment-sentence: 4, comment-caps: 1, comment-history: 1}
-    types/term.go: {code-comment-budget: 2, code-comment-sentence: 3}
-    types/test_path.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 1}
-    types/threeway.go: {code-comment-budget: 1, code-comment-sentence: 6, comment-first-person: 5}
-    types/threeway_test.go: {code-comment-sentence: 2}
-    types/time.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 6, provenance: 2}
-    types/tool.go: {code-comment-budget: 2, comment-caps: 1}
-    types/trace.go: {code-comment-budget: 1, code-comment-sentence: 3}
-    types/unverified.go: {code-comment-sentence: 2}
-    types/vcs.go: {code-comment-budget: 54, code-comment-sentence: 113, comment-caps: 55, comment-first-person: 2, comment-history: 3, doc-path: 2}
-    types/vcs_test.go: {code-comment-sentence: 1, comment-caps: 3, comment-history: 1}
-    types/version.go: {code-comment-budget: 3, code-comment-sentence: 4}
-    types/volatility.go: {code-comment-budget: 1, code-comment-sentence: 2, doc-path: 1}
-    types/workspace.go: {code-comment-budget: 4, code-comment-sentence: 7, comment-caps: 1}
-    types/workspace_test.go: {comment-caps: 1}
     vcs/checkpoint.go: {code-comment-budget: 4, code-comment-sentence: 10, comment-caps: 7}
     vcs/checkpoint_test.go: {code-comment-budget: 4, code-comment-sentence: 8, comment-caps: 8, comment-history: 1}
     vcs/commit.go: {code-comment-budget: 2, code-comment-sentence: 3}
@@ -2523,8 +2422,6 @@ namewords:
     std/examples/image/multi-arch.buzz: [assembleFor]
     std/log.go: [LogAt]
     std/vcs.go: [resolveVCSAt, vcsAt]
-    types/job_view.go: [decodeAt]
-    types/version.go: [MagusBuild.stampedAt]
     vcs/checkouts.go: [madeCheckoutAt]
     vcs/hg_test.go: [hgForwardSuite.commitAt]
     vcs/jj_test.go: [jjForwardSuite.commitAt]
