@@ -832,6 +832,18 @@ func (s *slotsRefSuite) writeOp(arg string) spells.Op {
 	}}
 }
 
+func (s *slotsRefSuite) TestTraceKeepsSlotRefsSymbolic() {
+	ctx := types.WithTrace(testContext())
+	refs := runnerRefs(ctx, commandOpts{})
+	args := []string{"-p", "$MAGUS_SLOTS", "-p=$MAGUS_SLOTS"}
+	_, got, err := resolveRunnerRefs("go-vet", "go", args, refs)
+	s.Require().NoError(err)
+	s.Equal(args, got)
+
+	_, _, err = resolveRunnerRefs("go-vet", "go", []string{"-p=$MAGUS_SLOTZ"}, refs)
+	s.Require().ErrorContains(err, "$MAGUS_SLOTZ")
+}
+
 func (s *slotsRefSuite) TestRefExpandsToTheSeatsWidth() {
 	dir := s.T().TempDir()
 	ctx := budget.WithSlotsHeld(std.WithCurrentWorkingDirectory(testContext(), dir), 3)
@@ -886,6 +898,16 @@ func (s *slotsEnvSuite) envOp() spells.Op {
 		Args:     []string{"-c", `printf '%s %s' "${WIDTH-unset}" "${THREADS-unset}" > env.txt`},
 		SlotsEnv: []string{"WIDTH", "THREADS"},
 	}}
+}
+
+func (s *slotsEnvSuite) TestTraceKeepsSlotEnvSymbolic() {
+	ctx := types.WithTrace(testContext())
+	env, err := opEnv(ctx, s.envOp(), commandOpts{})
+	s.Require().NoError(err)
+	s.Equal(map[string]string{"WIDTH": "$MAGUS_SLOTS", "THREADS": "$MAGUS_SLOTS"}, env)
+
+	_, err = opEnv(ctx, s.envOp(), commandOpts{env: map[string]string{"WIDTH": "9"}})
+	s.Require().ErrorContains(err, "collides")
 }
 
 func (s *slotsEnvSuite) TestEachNameCarriesTheSeatsWidth() {
