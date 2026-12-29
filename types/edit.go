@@ -74,6 +74,7 @@ const (
 	ChangeRemove    ChangeKind = "remove"
 	ChangeMove      ChangeKind = "move"
 	ChangePatch     ChangeKind = "patch"
+	ChangeFix       ChangeKind = "fix"
 	ChangeJSONPatch ChangeKind = "json-patch"
 )
 
@@ -160,6 +161,8 @@ type SpliceChange struct {
 	Template Template `json:"template,omitzero" yaml:"template,omitempty"`
 	// Diff is a patch change's unified diff.
 	Diff string `json:"diff,omitempty" yaml:"diff,omitempty"`
+	// FixJSON is a single magus.splice/v1alpha1 Fix in ProtoJSON.
+	FixJSON string `json:"fix_json,omitempty" yaml:"fix_json,omitempty"`
 	// Ops are a JSON patch's operations, applied in order.
 	Ops  []ValueOp `json:"ops,omitempty"  yaml:"ops,omitempty"`
 	Mode FileMode  `json:"mode,omitempty" yaml:"mode,omitempty"`

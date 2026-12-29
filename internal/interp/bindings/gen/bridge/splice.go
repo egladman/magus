@@ -133,6 +133,14 @@ func RegisterSplice(ctx context.Context, sess *buzz.Session) vm.Value {
 		}
 		return ObjectSpliceChange(ret0, enums), nil
 	}))
+	m.MapSet("fix", vm.DirectValue("splice.fix", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		json := ffi.String(bzArgs, 0)
+		ret0, err := std.SpliceFix(ctx, json)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectSpliceChange(ret0, enums), nil
+	}))
 	m.MapSet("patch", vm.DirectValue("splice.patch", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		diff := ffi.String(bzArgs, 0)
 		ret0, err := std.SplicePatch(ctx, diff)

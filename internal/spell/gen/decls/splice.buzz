@@ -26,6 +26,7 @@ export enum<str> ChangeKind {
     remove = "remove",
     move = "move",
     patch = "patch",
+    fix = "fix",
     jsonPatch = "json-patch",
 }
 
@@ -78,6 +79,7 @@ export object Change {
     syntax: MatchSyntax = MatchSyntax.none,
     template: Template = Template{},
     diff: str = "",
+    fixJSON: str = "",
     ops: [ValueOp] = [],
     mode: FileMode = FileMode.none,
     recursive: bool = false,
@@ -164,6 +166,8 @@ export extern fun create(path: str, content: str, opts: CreateOptions? = null) >
 export extern fun createFrom(path: str, template: Template, opts: CreateOptions? = null) > Change;
 /// Render a plan as a unified diff. The Result carries the complete patch or the refusal. A created file diffs against nothing. opts is a DiffOptions: context is the unchanged lines around each hunk, 3 when null; paths limits the patch to those files.
 export extern fun diff(plan: Plan, opts: DiffOptions? = null) > result\Result::<str>;
+/// One atomic change from a magus.splice/v1alpha1 Fix in ProtoJSON. Plan checks each relative path, sha256 digest, exact expected text and half-open range of one-based UTF-8 byte positions. Pass empty expected for insertion or empty replacement for deletion. Preview with diff and publish with apply under the lease.
+export extern fun fix(json: str) > Change;
 /// A change applying RFC 6902 operations to the JSON or YAML file at path, in order. Each ValueOp names its op, the JSON Pointer at as a list of tokens, fromAt for move and copy, and a value.
 export extern fun jsonPatch(path: str, ops: [ValueOp]) > Change;
 /// A change moving the file at path to the path to, keeping its bytes and mode.

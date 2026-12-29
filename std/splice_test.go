@@ -101,14 +101,14 @@ func refusedDiagnostic(message string) types.Diagnostic {
 	}
 }
 
-func (s *SpliceModuleSuite) TestTheModuleDeclaresTheSeventeenMethods() {
+func (s *SpliceModuleSuite) TestTheModuleDeclaresItsMethods() {
 	names := make([]string, len(Splice.Methods))
 	for i, m := range Splice.Methods {
 		names[i] = BuzzMethodName(m)
 	}
 
 	s.Equal([]string{
-		"create", "createFrom", "replace", "replaceFrom", "replaceAcross", "remove", "move", "patch", "jsonPatch",
+		"create", "createFrom", "replace", "replaceFrom", "replaceAcross", "remove", "move", "fix", "patch", "jsonPatch",
 		"template", "templateText", "templateValue", "templateJoin", "render", "plan", "diff", "apply",
 	}, names)
 }
