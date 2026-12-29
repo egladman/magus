@@ -61,11 +61,12 @@ func filesUnder(t *testing.T, dir string) map[string]string {
 // The replay script judges recorded calls under -u and reads the same trail.
 // A dry run that wrote a row there would be replayed next time.
 func TestDryRunShellRecordsNoTrailRowAndNoJobState(t *testing.T) {
+	t.Cleanup(snapshotGlobals())
 	testkit.Isolate(t)
 	resetOpenedWorkspaces(t)
 	t.Setenv(recorder.EnvBaggage, "")
-	savedRoot := guardRoot
-	t.Cleanup(func() { guardRoot = savedRoot })
+	savedConfig, savedRoot := globalCfg, guardRoot
+	t.Cleanup(func() { globalCfg, guardRoot = savedConfig, savedRoot })
 
 	repo := committedDenyRule(t)
 	root := repo.Root()
@@ -203,6 +204,7 @@ func TestWriteGuardVerdictNameGoesToTheHandedWriterAndTheTee(t *testing.T) {
 // test picked would pass or fail on test ORDER, since the rule is silent whenever the
 // loaded workspace is not the one the host reported.
 func TestHookCmdRecordsTheProjectAWriteTouched(t *testing.T) {
+	t.Cleanup(snapshotGlobals())
 	resetOpenedWorkspaces(t)
 	t.Setenv(recorder.EnvBaggage, "")
 	ws, err := inspectWorkspace(t.Context(), "")
