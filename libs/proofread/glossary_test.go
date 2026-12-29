@@ -19,6 +19,45 @@ func termExamples() GlossarySources {
 	}
 }
 
+func TestGlossarySentenceDefinitions(t *testing.T) {
+	g := NewGlossary(GlossarySources{Documents: map[string]string{
+		"a.md": "A spell means a charm. A spell means a hex.\nA spell refers to a curse.",
+	}})
+	want := []TermDefinition{{"a.md", 1, "a charm"}, {"a.md", 1, "a hex"}, {"a.md", 2, "a curse"}}
+	if got := g.terms["spell"]; got == nil || !got.Ambiguous || !slices.Equal(got.Definitions, want) {
+		t.Fatalf("spell: %+v, want ambiguous with definitions %v", got, want)
+	}
+}
+
+func TestGlossaryAdjacentExpansions(t *testing.T) {
+	g := NewGlossary(GlossarySources{Documents: map[string]string{
+		"a.md": "One aside (unrelated). Architecture Review Council (ARC) meets.\nARC (automatic reference counting) frees objects.",
+	}})
+	want := []TermDefinition{{"a.md", 1, "Architecture Review Council"}, {"a.md", 2, "automatic reference counting"}}
+	if got := g.terms["ARC"]; got == nil || !got.Ambiguous || !slices.Equal(got.Definitions, want) {
+		t.Fatalf("ARC: %+v, want ambiguous with definitions %v", got, want)
+	}
+}
+
+func TestGlossaryPathAliases(t *testing.T) {
+	g := NewGlossary(GlossarySources{
+		Documents: map[string]string{
+			"./a.md": "Try ARC and ShipIt.",
+			"a.md":   "Compare ARC and ShipIt.",
+			"0.md":   "Run ShipIt.",
+		},
+		Symbols: map[string][]string{"./api.go": {"ShipIt"}, "api.go": {"ShipIt"}},
+	})
+	if got := g.terms["ARC"]; got != nil {
+		t.Fatalf("one document counted twice: %+v", got)
+	}
+
+	if got := g.terms["ShipIt"]; got == nil || !slices.Equal(got.Documents, []string{"0.md", "a.md"}) ||
+		!slices.Equal(got.Symbols, []string{"api.go"}) {
+		t.Fatalf("ShipIt: %+v", got)
+	}
+}
+
 func TestGlossaryZeroValue(t *testing.T) {
 	var g Glossary
 	if got := g.Candidates(); len(got) != 0 {

@@ -95,6 +95,16 @@ func authored(source string) bool {
 	return source != "" && !path.IsAbs(source)
 }
 
+// sourcePaths keeps aliases adjacent so appendSource counts each file once.
+func sourcePaths[T any](sources map[string]T) []string {
+	paths := slices.Sorted(maps.Keys(sources))
+	slices.SortStableFunc(paths, func(a, b string) int {
+		return strings.Compare(path.Clean(a), path.Clean(b))
+	})
+
+	return paths
+}
+
 // NewGlossary returns a snapshot of the supplied evidence. One definition or
 // corroborating identifier suffices. Otherwise a candidate needs distinct
 // passages in two documents, or three for a plain single word.
@@ -102,23 +112,23 @@ func NewGlossary(src GlossarySources) Glossary {
 	terms := make(map[string]*TermCandidate)
 	seen := make(map[string]bool)
 
-	for _, file := range slices.Sorted(maps.Keys(src.Documents)) {
+	for _, file := range sourcePaths(src.Documents) {
 		body := src.Documents[file]
 		if !authored(file) || generatedNotice.MatchString(body[:min(512, len(body))]) {
 			continue
 		}
 
-		indexDocument(terms, file, body, seen)
+		indexDocument(terms, path.Clean(file), body, seen)
 	}
 
-	for _, file := range slices.Sorted(maps.Keys(src.Symbols)) {
+	for _, file := range sourcePaths(src.Symbols) {
 		if !authored(file) {
 			continue
 		}
 
 		for _, name := range src.Symbols[file] {
 			if c := terms[name]; c != nil {
-				c.Symbols = appendSource(c.Symbols, file)
+				c.Symbols = appendSource(c.Symbols, path.Clean(file))
 			}
 		}
 	}

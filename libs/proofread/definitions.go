@@ -10,24 +10,30 @@ var (
 	termWord      = regexp.MustCompile(`[\pL\pN]+(?:[-_][\pL\pN]+)*`)
 	shortForm     = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,9}$`)
 	parenthetical = regexp.MustCompile(`\(([^()]+)\)`)
-	meaning       = regexp.MustCompile(`(?m)^(?:[Aa] |[Tt]he )?([\pL][\pL\pN_-]*(?: [\pL][\pL\pN_-]*){0,4}) (means|refers to|stands for|is) ([^.!?\n]+)`)
+	meaning       = regexp.MustCompile(`(?m)(?:^|[.!?]\s+)(?:[Aa] |[Tt]he )?([\pL][\pL\pN_-]*(?: [\pL][\pL\pN_-]*){0,4}) (means|refers to|stands for|is) ([^.!?\n]+)`)
 )
 
 // recordDefinitions accepts an acronym only when its letters align with
 // adjacent word initials. A parenthesis alone establishes no meaning.
 func recordDefinitions(text string, add func(string, string, int)) {
-	if m := meaning.FindStringSubmatch(text); m != nil {
-		word, gloss := m[1], strings.TrimSpace(m[3])
+	for _, at := range meaning.FindAllStringSubmatchIndex(text, -1) {
+		word, verb := text[at[2]:at[3]], text[at[4]:at[5]]
+		gloss := strings.TrimSpace(text[at[6]:at[7]])
 		switch {
-		case m[2] == "is" && !strings.HasPrefix(gloss, "how "):
-		case m[2] == "stands for" && initials(gloss) != word:
+		case verb == "is" && !strings.HasPrefix(gloss, "how "):
+		case verb == "stands for" && initials(gloss) != word:
 		default:
-			add(word, gloss, 0)
+			add(word, gloss, at[2])
 		}
 	}
 
+	// An expansion cannot span a previous parenthetical. Scan each gap once.
+	start := 0
 	for _, at := range parenthetical.FindAllStringSubmatchIndex(text, -1) {
-		before := strings.Fields(text[:at[0]])
+		gapStart := start
+		gap := text[gapStart:at[0]]
+		start = at[1]
+		before := strings.Fields(gap)
 		if len(before) == 0 {
 			continue
 		}
@@ -41,7 +47,7 @@ func recordDefinitions(text string, add func(string, string, int)) {
 				add(inside, long, at[2])
 			}
 		case shortForm.MatchString(last) && initials(inside) == last:
-			add(last, inside, strings.LastIndex(text[:at[0]], last))
+			add(last, inside, gapStart+strings.LastIndex(gap, last))
 		}
 	}
 }
