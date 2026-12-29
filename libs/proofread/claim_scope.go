@@ -78,7 +78,7 @@ func claimScope(text string, p paragraph, offset int) (Finding, bool) {
 	match := text[at[2]:at[3]]
 	return Finding{
 		Message: fmt.Sprintf("“%s” describes a bounded result. Limit “%s” to what was tested or give the reason it holds more broadly.", count, match),
-		Match: match, Line: p.lineAt(offset + at[2]),
+		Match:   match, Line: p.lineAt(offset + at[2]),
 	}, true
 }
 

@@ -2831,17 +2831,19 @@ func (r *runner) checkOutputIsAnotherProjectsSource(projects []*types.Project) c
 	// Rooted exact output paths, and who writes each.
 	exact := func(rooted types.Glob) bool { return !strings.ContainsAny(rooted.Pattern, "*?[") }
 	owners := map[string]string{}
+	producers := map[string][]types.CrossTargetRef{}
 	for _, p := range projects {
 		for _, glob := range p.AllOutputs() {
 			if rooted := glob.Root(p.Path); exact(rooted) {
 				owners[rooted.Pattern] = p.Path
 			}
 		}
-		for _, refs := range p.TargetOutputs {
+		for target, refs := range p.TargetOutputs {
 			for _, ref := range refs {
 				owner := cmp.Or(ref.Project, p.Path)
 				if rooted := ref.Rooted(p.Path); exact(rooted) {
 					owners[rooted.Pattern] = owner
+					producers[rooted.Pattern] = append(producers[rooted.Pattern], types.CrossTargetRef{Project: p.Path, Target: target})
 				}
 			}
 		}
@@ -2856,9 +2858,13 @@ func (r *runner) checkOutputIsAnotherProjectsSource(projects []*types.Project) c
 		for _, glob := range p.Sources {
 			sources = append(sources, glob.Root(p.Path))
 		}
-		for _, refs := range p.TargetInputs {
+		for target, refs := range p.TargetInputs {
 			for _, ref := range refs {
-				sources = append(sources, ref.Rooted(p.Path))
+				input := ref.Rooted(p.Path)
+				if ref.Project == owners[input.Pattern] && orderedOutput(p.TargetCrossDeps[target], producers[input.Pattern]) {
+					continue
+				}
+				sources = append(sources, input)
 			}
 		}
 		for path, owner := range owners {
