@@ -1,4 +1,5 @@
 ### Fixed
 
-- Cross-project target reads now count toward affected projects without imposing
-  a build order on unrelated targets. Magus still rejects cycles in build order.
+- **Cross-project target reads no longer cause false build cycles.** Magus
+  follows these reads when selecting affected projects and still rejects
+  cycles in the declared build order.
